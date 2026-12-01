@@ -3,9 +3,10 @@ id: TASK-546
 title: >-
   A saved field is written once: no record mirror where the file equals the
   model, no old-file readers
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-01T11:06:00Z'
+updated_date: '2026-12-01T13:29:00Z'
 labels:
   - agent:builder
   - architecture
@@ -41,3 +42,15 @@ A new field of a part or lane touches Part (crates/paw-core/src/model.rs:215, se
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+2026-12-01: started.
+
+2026-12-01: reported. Old-file readers deleted (ADR 0008); records stay where the file differs; Part::changed_fields is the one change list (sync and undo history read it); full-field fixture with 3 tests; per-edit change list designed as a target in ADR 0116. Owner action before merge: open and save each own project once with the paw of main. Review running.
+
+2026-12-01: review: send back. Old-format files open with silent data loss or a bare io error (no deny_unknown_fields); stale docs on old formats.
+
+2026-12-01: fix 3aa83bf: a file of an older paw is refused with one line (file, older paw, what to do); docs fixed; 214/214 suite, paw-core 703. Ready; held until the owner has saved own projects with main's paw.
+<!-- SECTION:NOTES:END -->

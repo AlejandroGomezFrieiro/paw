@@ -261,6 +261,7 @@ function K.startup()
   require("paw.views.pianoroll_lanes")
   require("paw.views.pianoroll_note")
   require("paw.views.pianoroll_takes")
+  require("paw.views.pianoroll_stack")
   require("paw.views.pianoroll_singer")
   paw.editor.controls = require("paw.editor.controls")
   paw.editor.velocity = require("paw.editor.velocity")
@@ -304,11 +305,11 @@ function K.startup()
   require("paw.ruler_builtin")
   -- The chain of a part's devices: splits, branches, linked racks (paw/chain.tl).
   paw.chain = require("paw.chain")
-  -- paw.chain is below the screen (tools/layers.txt): it shows its messages here.
+  -- paw.chain is below the screen (tools/lint/layers.txt): it shows its messages here.
   paw.chain.say = paw.notify
   -- Subprojects: parts with a timeline of their own (paw/nest.tl).
   paw.nest = require("paw.nest")
-  -- paw.nest is below this module (tools/layers.txt): it gets paw.flush here.
+  -- paw.nest is below this module (tools/lint/layers.txt): it gets paw.flush here.
   paw.nest.flush = paw.flush
   paw.pick.sources:put("nests", paw.nest.source)
   -- The keys and commands of the marks: they enter subprojects (paw/marks/keys.tl).

@@ -48,8 +48,10 @@ bitflags::bitflags! {
         const PREVIEW = 1 << 9;
         /// A measurement of the mix ended.
         const MEASURES = 1 << 10;
-        /// The thread of a normalize ended.
+        /// The job of a normalize ended.
         const CLIP_JOBS = 1 << 11;
+        /// The job that writes the undo file ended: nothing to take in.
+        const UNDO_FILE = 1 << 12;
     }
 }
 

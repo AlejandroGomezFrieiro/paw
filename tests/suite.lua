@@ -268,10 +268,12 @@ end
 -- says which clock runs). The audio engine runs on the stepped backend: it plays a block only when the
 -- clock gets to its end, so the sound, the meters and the playhead are one time with the
 -- clock, and a test that reads a meter after `T.next_block(n)` reads the
--- same value in each run. Work on other threads and in other processes
--- (bakes, plugin loads, renders) still takes wall time: a wait for it is
--- a wait for their bell (`api.settle`), and the one limit of wall time is
--- the stall guard. A test that needs real time is live (`T.live`), and
+-- same value in each run. The jobs of the session (bakes, hashes,
+-- measurements, renders) wait for the next turn and then run to their
+-- end in order, so a settle does not wait on the wall clock for them.
+-- Plugin loads, the threads of a plugin and helper processes still take
+-- wall time: a wait for them is a wait for their bell (`api.settle`), and
+-- the one limit of wall time is the stall guard. A test that needs real time is live (`T.live`), and
 -- runs in a second paw on the wall clock and the null backend.
 local MANUAL = api.clock() == "manual"
 
@@ -308,9 +310,9 @@ local TEST_CLOCK_MS = 600000
 local test_began
 
 --- Turn the loop until nothing is ready and no work is in flight: the
---- timers that are due fired, and the bakes, plugin loads and renders
---- ended (`api.settle`, which waits for their bells, and fails after 30
---- seconds of wall time). No schedule time passes, and idle work (the
+--- timers that are due fired, the jobs of the session ran, and the plugin
+--- loads ended (`api.settle`, which waits for their bells, and fails after
+--- 30 seconds of wall time). No schedule time passes, and idle work (the
 --- collector of garbage) is not waited for. Gives what `api.pending()`
 --- gives then.
 local function settle()
@@ -653,6 +655,9 @@ local function fresh()
   paw.ui.hover_close()
   paw.project.new()
   paw.transport.loop_enabled = false
+  -- The automatic marks (`'<`, `'[`), the jump list and the places of the
+  -- edits belong to the keymap, not to the project: a new project has none.
+  paw.keymap.shada_set_project({})
   -- The windows and tabs an earlier test opened would share the screen
   -- with this one's: each test starts from the default start layout.
   local L = require("paw.layout")

@@ -80,6 +80,31 @@ Behind the notes of the clip, the piano roll shows the notes of other parts that
 
 `paw.opt.roll_context` sets which parts show, with the values `"all"`, `"group"` (the parts of the group of the clip), `"none"`, or a list of part ids. `:roll.parts` lists the parts and their clips, and `Enter` on a part there shows or hides its notes.
 
+### What a modifier stack plays
+
+<!-- tags: roll-stack roll-look ghosts -->
+
+A clip can have a stack of modifiers, and its lane can have one too (see [Modifiers of a clip](arrange-view.md#modifiers-of-a-clip)). The notes that you edit are the ink. A `transpose` or a `velocity` that only adds, at the top of the stack of the clip, is part of the ink. The other entries, and the stack of the lane, change what plays without a change of the notes. The piano roll shows what plays behind the ink:
+
+| Mark | What it is |
+| --- | --- |
+| `░` with a name | A note that plays at another time, length or pitch than its note of the ink, or a note that an entry made, for example the second note of an echo. You can't edit it. |
+| `✕` at the end of a note | The stack drops the note, so it doesn't play. |
+| `▔` in the velocity lane | The velocity that a note plays at, in the column where it plays, where the stack moves the note, makes it, or changes its velocity. At the note under the cursor, the right of the lane gives both, for example `v96▔76` when the stack plays it 20 softer. |
+
+The header names the stack of the clip after `≡` and the stack of the lane after `lane`, then the look, for example `Keys › verse ≡ q8 echo · notes+played`.
+
+| Keys | Effect |
+| --- | --- |
+| `\m` | Shows the next look, in this order: `notes+played` (the ink, and what plays behind it), `played` (only what plays), `notes` (only the ink). The message line names the look. A look is not an undo step. On a clip without a stack, it says so and changes nothing. |
+| `K` | On a note of the ink, adds what it plays, for example `plays E5 v96 at 1.2.00 and 1 more (echo)`, or `dropped by range`. On a ghost, names the entry that made or moved it and its note of the ink, for example `made by echo from E5 at 1.2.00`. |
+
+- The look starts at `notes+played` when the stack has an entry that the ink doesn't hold, and else at `notes`. A clip with only a `transpose` shows its notes as before. Each window keeps its own look until it opens another clip.
+- In the look `played`, the piano roll doesn't edit the notes. An edit key, an operator, insert mode and a key of a lane say `the roll shows what plays: \m to edit the notes` and change nothing.
+- `zx`, `zM` and the fit at open keep the rows where something plays, in the looks `notes+played` and `played`.
+- A line under the lanes gives the legend of the marks and the keys `\m` and `<Space>cs` (the panel of the stack). `paw.opt.roll_legend` sets when it shows: `"auto"` (default) the first three times that the piano roll opens a clip with ghosts after paw opens the project, and after `\m`; `"always"` whenever ghosts show; `"never"`.
+- A modifier of an extension that has not run yet plays its notes as they come in, and its ghosts show when its result comes.
+
 ## Lanes
 
 Under the notes, the piano roll shows lanes on the same time as the notes. A lane shows one kind of data of the clip:

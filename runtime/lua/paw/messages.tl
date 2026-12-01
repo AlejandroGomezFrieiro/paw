@@ -1,6 +1,6 @@
 -- The messages of the program: what `paw.notify` says, and what an error
 -- that `paw.try` catches says. This module keeps every message and writes
--- it to the log. It is in a low layer (tools/layers.txt), so that each
+-- it to the log. It is in a low layer (tools/lint/layers.txt), so that each
 -- module can give a message. It does not draw: paw/ui.tl sets `show`, and
 -- shows the message on the command line.
 --

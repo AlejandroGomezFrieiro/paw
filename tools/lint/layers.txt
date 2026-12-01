@@ -1,7 +1,7 @@
 # The layers of the runtime (runtime/lua/paw), from low to high, and the
-# modules in each layer. tools/layers.lua reads this file: a module reads
+# modules in each layer. tools/lint/layers.lua reads this file: a module reads
 # the modules of its own layer and of the layers below it, and a reference
-# to a higher layer must be on tools/layers-allowed.txt.
+# to a higher layer must be on tools/lint/layers-allowed.txt.
 #
 # - `[name]` starts a layer.
 # - `paw.x` puts the module paw.x in the layer.

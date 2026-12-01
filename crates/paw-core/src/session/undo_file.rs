@@ -1,5 +1,5 @@
 //! The undo file as the session uses it: written after each save of a
-//! project folder, on a thread of its own, and read when the project opens
+//! project folder, in a job of the session, and read when the project opens
 //! again. The storage is [`crate::undofile`].
 //!
 //! Lua says where the undo file of a project is (`paw.loading.project_dir`,
@@ -14,7 +14,6 @@
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::thread::JoinHandle;
 
 use anyhow::{Context, Result};
 use serde_json::{Value, json};
@@ -23,7 +22,9 @@ use super::Session;
 use super::folder::{self, PROJECT_FILE};
 use super::media;
 use super::project_files::MemoryFiles;
+use crate::doorbell::Woken;
 use crate::history::{State, StateId};
+use crate::jobs::Handle;
 use crate::model::Project;
 use crate::undofile::{self, BlobId, StateEntry, Store, TreeFile};
 
@@ -116,7 +117,7 @@ impl SectionCache {
 
 enum Writer {
     Idle(Box<Book>),
-    Busy(JoinHandle<Box<Book>>),
+    Busy(Handle<Box<Book>>),
 }
 
 /// Where the files of a state to write come from.
@@ -174,7 +175,7 @@ impl UndoFile {
     fn book(&mut self, dir: &Path) -> Box<Book> {
         let book = match self.writer.take() {
             Some(Writer::Idle(book)) => Some(book),
-            Some(Writer::Busy(handle)) => handle.join().ok(),
+            Some(Writer::Busy(handle)) => handle.wait().and_then(Result::ok),
             None => None,
         };
         book.filter(|b| b.store.dir() == dir)
@@ -184,7 +185,7 @@ impl UndoFile {
     /// Wait for the write under way, if there is one.
     pub(super) fn wait(&mut self) {
         if let Some(Writer::Busy(handle)) = self.writer.take() {
-            self.writer = handle.join().ok().map(Writer::Idle);
+            self.writer = handle.wait().and_then(Result::ok).map(Writer::Idle);
         }
     }
 }
@@ -351,14 +352,12 @@ impl Session {
             states,
             byte_limit,
         };
-        let handle = std::thread::Builder::new()
-            .name("paw-undofile".into())
-            .spawn(move || {
-                if let Err(e) = job.run(&mut book) {
-                    book.error = Some(format!("{e:#}"));
-                }
-                book
-            });
+        let handle = self.jobs().submit(Woken::UNDO_FILE, "paw-undofile", move || {
+            if let Err(e) = job.run(&mut book) {
+                book.error = Some(format!("{e:#}"));
+            }
+            book
+        });
         self.undo_file.writer = handle.ok().map(Writer::Busy);
     }
 

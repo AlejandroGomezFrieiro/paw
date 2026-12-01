@@ -182,7 +182,8 @@ impl Kernel {
         session.places.dirs = opts.dirs;
         session.set_now(opts.clock.now());
         let waiter = Waiter::new().context("the wait of the kernel's loop")?;
-        session.set_doorbell(waiter.doorbell().clone());
+        let mode = if opts.clock.is_manual() { crate::jobs::Mode::Stepped } else { crate::jobs::Mode::Threads };
+        session.set_doorbell(waiter.doorbell().clone(), mode);
         let (tx, rx) = channel();
         let tx = KernelSender { tx, bell: waiter.doorbell().bell(Woken::MESSAGES) };
         let clients = Clients::default();
@@ -214,7 +215,7 @@ impl Kernel {
             desk: RefCell::new(reactor::Desk::new(clients.clone())),
             seats: Seats::new(clients),
             watchdog: Watchdog::new(started),
-            measures: crate::measure::Running::with_bell(waiter.doorbell().bell(Woken::MEASURES)),
+            measures: crate::measure::Running::default(),
             waiter,
             missed: Cell::new(Woken::empty()),
             missed_wakes: Cell::new(0),

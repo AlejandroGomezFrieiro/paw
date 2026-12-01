@@ -55,6 +55,7 @@ local record Fx
   user_presets: function(kind: string): {UserPreset}
   add: function(part: objects.Part, kind: string): objects.Device
   load: function(device: objects.Device, name: string)
+  name_rank: function(name: string, typed: string): number
 end
 
 --- An item that the picker of `a` lists besides the devices: a rack
@@ -703,6 +704,21 @@ function M.format(item: Extra): string
   end
   local p = item.preset
   return string.format("  %-40s preset %s", p.device .. ": " .. p.name, p.user and "user" or "built-in")
+end
+
+--- How well the typed text matches an extra, or nil when it does not
+--- match: by the same rule as a device (`paw.fx.rank`), so that a rack whose
+--- name is typed comes before a device whose line only holds its letters.
+function M.rank(item: Extra, query: string, line: string): number
+  if not query:match("%S") then
+    return 0
+  end
+  local score = paw.pick.match(query, line, false)
+  if not score then
+    return nil
+  end
+  local name = item.template and item.template.name or item.preset.name
+  return score + fx().name_rank(name, query)
 end
 
 --- The preview of an extra in the picker.

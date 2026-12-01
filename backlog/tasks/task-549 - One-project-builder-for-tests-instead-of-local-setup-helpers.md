@@ -1,9 +1,10 @@
 ---
 id: TASK-549
 title: One project builder for tests instead of local setup helpers
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-01T11:06:00Z'
+updated_date: '2026-12-01T12:44:00Z'
 labels:
   - agent:worker
   - tests
@@ -38,3 +39,15 @@ ordinal: 817000
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+2026-12-01: started.
+
+2026-12-01: reported (partial: full suite not run by the worker; the merge check runs it). tests/tools/project.lua behind T.start(spec); 41 local start helpers moved; the rest keep a reason. The part rule (test-suite parts, not music parts) stays in two places: the Rust harness lists parts before any paw runs; tests/runner.lua guards their agreement (accepted). Review running.
+
+2026-12-01: review: send back. nest.lua lost its engine restart; report file empty; builder tests thin (reset after, engine table, hide, setup order). AC #3: the part rule staying in two places is accepted (orchestrator).
+
+2026-12-01: fix 7cf9760 (nest engine restart, builder tests, report). Orchestrator: merge; the merge check runs the full suite. Queued after 545.
+<!-- SECTION:NOTES:END -->

@@ -1,10 +1,10 @@
 ---
 id: TASK-383
 title: 'Tests: T.fresh clears the marks, so no test leaks a mark into the next'
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-11-24T16:46:00Z'
-updated_date: '2026-12-01T09:30:00Z'
+updated_date: '2026-12-01T12:05:00Z'
 labels:
   - test
   - agent:worker
@@ -45,4 +45,6 @@ From the review of the order-leaks fix. Marks survive T.fresh: tests/pick.lua le
 2026-12-01: worker spawned.
 
 2026-12-01: reported. Letter marks were already cleared by paw.project.new(); the leak was the automatic marks, jump list and change list; T.fresh now calls paw.keymap.shada_set_project({}). Test fails on the old code. The doc note on snippets without an owner goes to m-18.
+
+On main in merge 2e61ad64cdcf1 (2026-12-01), set Done by tools/board-sync.sh.
 <!-- SECTION:NOTES:END -->

@@ -11,13 +11,19 @@ export XDG_DATA_HOME=$SCRATCH/xdg/data XDG_CONFIG_HOME=$SCRATCH/xdg/config
 # A test never finds the plugins of the machine: the plugin folders are an
 # empty folder, and the home is a scratch one, so neither ~/.clap nor ~/.vst3
 # is searched. A bundle in ~/.vst3 can be a yabridge bridge, which starts wine
-# in the owner's prefix. `suite.sh plugins` gives its own known plugins.
+# in the owner's prefix. `suite.sh plugins` gives its own known plugins in
+# PAW_TEST_WITH_PLUGINS: folders that each hold clap/, vst3/ and lv2/.
 # WINEPREFIX is a scratch one in case a bridge loads anyway.
 # Cargo keeps its own home (the registry), which the stub build needs.
 mkdir -p "$SCRATCH/home" "$SCRATCH/no-plugins"
 export CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}"
 export HOME=$SCRATCH/home
 export CLAP_PATH=$SCRATCH/no-plugins VST3_PATH=$SCRATCH/no-plugins LV2_PATH=$SCRATCH/no-plugins
+if [ -n "${PAW_TEST_WITH_PLUGINS:-}" ]; then
+  CLAP_PATH=$(echo "$PAW_TEST_WITH_PLUGINS" | sed "s#:#/clap:#g")/clap
+  VST3_PATH=$(echo "$PAW_TEST_WITH_PLUGINS" | sed "s#:#/vst3:#g")/vst3
+  LV2_PATH=$(echo "$PAW_TEST_WITH_PLUGINS" | sed "s#:#/lv2:#g")/lv2
+fi
 export LADSPA_PATH=$SCRATCH/no-plugins DSSI_PATH=$SCRATCH/no-plugins VST3_PRESET_PATH=$SCRATCH/no-plugins
 export WINEPREFIX=$SCRATCH/wine
 # The user name is not the owner's, so that no test finds the owner's

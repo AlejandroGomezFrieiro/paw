@@ -33,6 +33,8 @@ use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 use anyhow::Result;
+
+use crate::jobs::Jobs;
 use paw_engine::AudioData;
 
 use super::store::Entry;
@@ -132,9 +134,10 @@ pub(crate) trait Bake: Send + Sync + 'static {
     fn kept(&self) -> bool {
         false
     }
-    /// Start the work where its lane runs, and return at once. The work
-    /// ends by [`Task::end`]; it looks at [`Task::cancelled`] as it goes.
-    fn start(self: Arc<Self>, task: Task) -> Result<()>;
+    /// Start the work where its lane runs, and return at once. Work off
+    /// the kernel thread is a job of `jobs`. The work ends by
+    /// [`Task::end`]; it looks at [`Task::cancelled`] as it goes.
+    fn start(self: Arc<Self>, task: Task, jobs: &Jobs) -> Result<()>;
 }
 
 /// What a running bake and the scheduler share.
@@ -372,8 +375,10 @@ pub(crate) struct Scheduler<K> {
     lanes: [usize; 2],
     serial: u64,
     ended: (Sender<Ended>, Receiver<Ended>),
-    /// What each bake rings as it ends ([`set_bell`](Self::set_bell)).
+    /// What each bake rings as it ends ([`set_workers`](Self::set_workers)).
     bell: Bell,
+    /// Where the bakes run.
+    workers: Jobs,
     gate: Gate,
     /// Why bakes failed, not yet told.
     pub failures: Vec<String>,
@@ -402,6 +407,7 @@ impl<K> Scheduler<K> {
             serial: 0,
             ended: channel(),
             bell: Bell::none(),
+            workers: Jobs::default(),
             gate: Gate::Open,
             failures: Vec::new(),
             finished: Vec::new(),
@@ -411,10 +417,11 @@ impl<K> Scheduler<K> {
 }
 
 impl<K> Scheduler<K> {
-    /// The bakes started from now ring `bell` as they end, or as they
-    /// have sound to play.
-    pub(crate) fn set_bell(&mut self, bell: Bell) {
+    /// The bakes started from now run as jobs of `jobs`, and ring `bell`
+    /// as they end, or as they have sound to play.
+    pub(crate) fn set_workers(&mut self, bell: Bell, jobs: Jobs) {
         self.bell = bell;
+        self.workers = jobs;
     }
 }
 
@@ -773,7 +780,7 @@ impl<K: Clone + Eq + Hash> Scheduler<K> {
         let shared = Arc::new(Shared::default());
         let task = Task { shared: shared.clone(), serial: self.serial, ended: self.ended.0.clone(), bell: self.bell.clone() };
         let State::Waiting(since) = job.state else { unreachable!("only a waiting bake starts") };
-        match bake.start(task) {
+        match bake.start(task, &self.workers) {
             Ok(()) => {
                 self.started += 1;
                 job.state = State::Running { shared, serial: self.serial, since, started: now, told: false };
@@ -853,7 +860,7 @@ mod tests {
         fn what(&self) -> String {
             "holding".into()
         }
-        fn start(self: Arc<Self>, task: Task) -> Result<()> {
+        fn start(self: Arc<Self>, task: Task, _: &Jobs) -> Result<()> {
             self.0.lock().unwrap().push(task);
             Ok(())
         }
@@ -867,7 +874,7 @@ mod tests {
     fn a_bake_that_ends_rings_and_the_next_poll_has_news() {
         let waiter = crate::doorbell::Waiter::new().unwrap();
         let mut bakes: Scheduler<u32> = Scheduler::new(1, 1);
-        bakes.set_bell(waiter.doorbell().bell(crate::doorbell::Woken::BAKES));
+        bakes.set_workers(waiter.doorbell().bell(crate::doorbell::Woken::BAKES), Jobs::default());
         let held = Arc::new(Hold::default());
         let bake = held.clone();
         bakes.ask(&1, ScheduleTime::ZERO, move || Some(bake as Arc<dyn Bake>));
@@ -931,7 +938,7 @@ mod tests {
         fn what(&self) -> String {
             "refusing".into()
         }
-        fn start(self: Arc<Self>, _: Task) -> Result<()> {
+        fn start(self: Arc<Self>, _: Task, _: &Jobs) -> Result<()> {
             Err(anyhow::anyhow!("no room on the disk"))
         }
     }
@@ -972,7 +979,7 @@ mod tests {
         fn kept(&self) -> bool {
             true
         }
-        fn start(self: Arc<Self>, task: Task) -> Result<()> {
+        fn start(self: Arc<Self>, task: Task, _: &Jobs) -> Result<()> {
             task.kept();
             let sound = paw_engine::samples::Sink::memory().finish(48_000)?;
             task.end(Ok(Made::Sound(Arc::new(sound))));

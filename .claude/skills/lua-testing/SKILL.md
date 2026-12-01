@@ -260,12 +260,12 @@ T.check_keys(
   `os.clock()`, and no comparison of a time with a number. To guard a
   cost, count the work (compiles, renders, builds). A time goes to
   `bench/`, for example `bench/heavy.lua`.
-- The lint `tools/testlint.lua` refuses a new sleep, clock read or speed
-  check. The suite (`tests/testlint.lua`) and `nix flake check` run it.
+- The lint the rule testlint of `tools/lint.lua` refuses a new sleep, clock read or speed
+  check. The suite (`tests/lint.lua`) and `nix flake check` run it.
   It also fails on each `os.getenv("HOME")`, `os.getenv("USER")`,
   `/etc/passwd` or `'/home/` path in a test file. These have no
   allow-list: use `T.home()` or `T.scratch`.
-  Its allow-list `tests/timing-allowed.txt` holds the uses of today. A
+  Its allow-list `tools/lint/testlint-allowed.txt` holds the uses of today. A
   count that goes down fails until you make its line smaller.
 - A test does not sleep: no `api.sleep`, no `api.wait(ms)`, no
   `paw.wait(ms)` to let time pass, no `{ wait = N }` in a lesson of the

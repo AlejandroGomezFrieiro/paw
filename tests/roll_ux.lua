@@ -1217,3 +1217,179 @@ test("singer: an absent singer shows its data read-only, and K says why", functi
     "gR is refused"
   )
 end)
+
+local stack_looks = require("paw.views.pianoroll_stack")
+
+--- The init.lua of an extension that defines the modifier kind `echo`:
+--- each note at `from` or higher plays again `after` beats later, at 60 %
+--- of its velocity.
+local ECHO = [[
+paw.kinds.define("modifier", "echo", {
+  title = "Echo",
+  main = "after",
+  schema = {
+    after = { type = "number", minimum = 0, maximum = 4, default = 0.5 },
+    from = { type = "integer", minimum = 0, maximum = 127, default = 60 },
+  },
+  run = function(notes, params)
+    local count = #notes.pitch
+    notes.from = notes.from or {}
+    for i = 1, count do
+      notes.from[i] = notes.from[i] or i
+    end
+    for i = 1, count do
+      if notes.pitch[i] >= params.from then
+        local k = #notes.pitch + 1
+        notes.start[k] = notes.start[i] + params.after
+        notes.length[k] = notes.length[i]
+        notes.pitch[k] = notes.pitch[i]
+        notes.velocity[k] = math.max(1, math.floor(notes.velocity[i] * 0.6))
+        notes.from[k] = notes.from[i]
+      end
+    end
+    return notes
+  end,
+  short = function() return "echo" end,
+  describe = function(params) return "echo " .. params.after .. " beats later" end,
+})
+]]
+
+--- Load the extension of the kind `echo` from the scratch folder, and
+--- unload it after the test.
+local function echo_kind()
+  local dir = T.scratch .. "/roll-stack/echo"
+  os.execute("mkdir -p '" .. dir .. "'")
+  T.write_file(dir .. "/init.lua", ECHO)
+  T.after(function() paw.ext.unload("echo") end)
+  eq(paw.ext.load(dir).ok, true, "the extension of the kind echo loads")
+end
+
+--- The song of the design with the stack of the verse: a quantize to 1/8
+--- and an echo of the melody. The roll is open on the verse.
+local function stacked()
+  echo_kind()
+  local s = song()
+  api.clip_set(s.verse.id, {
+    modifiers = {
+      { kind = "quantize", params = { grid = 0.5, strength = 1 } },
+      { kind = "echo", params = { after = 0.5, from = 60 } },
+    },
+  })
+  paw.flush()
+  api.undo_checkpoint()
+  T.settle()
+  open()
+  return s
+end
+
+--- The velocities and the pitches of the notes of a clip, as `76/104`.
+local function stored(clip)
+  local out = {}
+  for _, n in ipairs(clip:notes()) do
+    out[#out + 1] = n.pitch .. "/" .. n.velocity
+  end
+  return table.concat(out, " ")
+end
+
+test("roll stack: the ghosts of a quantize and an echo at 80 by 24 and 120 by 40", function()
+  stacked()
+  eq(stack_looks.look(roll), "notes+played", "a stack past the ink shows the notes and what plays")
+  roll:set(76, 1.5)
+  T.expect_screen("stack-80", 80, 24)
+  T.expect_screen("stack-120", 120, 40)
+end)
+
+test("roll stack: \\m steps the looks, and the look played refuses each edit with the message", function()
+  local s = stacked()
+  roll:set(76, 1)
+  local before = stored(s.verse)
+  T.keys("\\m")
+  eq(paw.ui.message.text, "look: what plays, not edited: \\m to edit the notes", "\\m says the look")
+  eq(stack_looks.look(roll), "played", "the look played")
+  local refusal = "the roll shows what plays: \\m to edit the notes"
+  T.expect_error(refusal)
+  for _, key in ipairs({ "+", "]", "dd", "x", "i<Esc>", "<C-w>j+" }) do
+    paw.ui.message.text = ""
+    T.keys(key)
+    eq(stored(s.verse), before, key .. " changes no note")
+    eq(paw.ui.message.text:find(refusal, 1, true) ~= nil, true, key .. " says why")
+  end
+  T.keys("<Esc><C-w>k\\m")
+  eq(paw.ui.message.text, "look: the notes", "\\m again: the notes alone")
+  T.keys("\\m")
+  eq(paw.ui.message.text, "look: the notes, and what plays as ░", "and round to the notes and what plays")
+  T.keys("+")
+  eq(stored(s.verse) ~= before, true, "+ edits the notes again")
+  T.keys("u")
+  eq(stored(s.verse), before, "one u undoes it, and the looks were no undo step")
+end)
+
+test("roll stack: K on a ghost names the entry and its note, and K on the ink adds what it plays", function()
+  stacked()
+  roll:set(76, 1.5)
+  T.keys("K")
+  local ghost = T.hover_text()
+  eq(ghost:find("Plays  E5", 1, true) ~= nil, true, "K on a ghost: " .. ghost)
+  eq(ghost:find("made by echo from E5 at 1.2.00", 1, true) ~= nil, true, "the entry and the source note")
+  T.keys("<Esc>")
+  roll:set(76, 1)
+  T.keys("K")
+  local ink = T.hover_text()
+  eq(ink:find("Note  E5", 1, true) ~= nil, true, "K on the ink: " .. ink)
+  eq(ink:find("plays E5 v96 at 1.2.00 and 1 more (echo)", 1, true) ~= nil, true, "and what it plays")
+  T.keys("<Esc>")
+  roll:set(67, 5.9)
+  T.keys("K")
+  local moved = T.hover_text()
+  eq(moved:find("moved by quantize from G4 at 2.2.40", 1, true) ~= nil, true, "K on the moved G4: " .. moved)
+end)
+
+test("roll stack: a clip with only a transpose shows its notes as before, with no ghost and no legend", function()
+  local s = song()
+  api.clip_set(s.verse.id, { modifiers = { { kind = "transpose", params = { semitones = 2 } } } })
+  paw.flush()
+  open()
+  eq(stack_looks.look(roll), "notes", "the ink holds the whole stack")
+  local screen = T.screen(120, 40)
+  eq(screen:find("░", 1, true), nil, "no ghost")
+  eq(screen:find("what plays", 1, true), nil, "no legend")
+  eq(screen:find("≡ +2 · notes", 1, true) ~= nil, true, "the header names the stack and the look")
+  api.clip_set(s.verse.id, { modifiers = {} })
+  paw.flush()
+  T.keys("\\m")
+  eq(paw.ui.message.text, "the clip plays its notes as they are: <Space>ca adds a modifier", "\\m without a stack")
+end)
+
+test("roll stack: the fold keeps the rows of what plays, and a dropped note ends with a cross", function()
+  local s = song()
+  local lane = paw.lanes.clip_lanes(s.keys.id)[1]
+  api.lane_set(lane.id, { modifiers = { { kind = "transpose", params = { semitones = 12 } } } })
+  api.clip_set(s.verse.id, { modifiers = { { kind = "range", params = { low = 42, high = 80, mode = "drop" } } } })
+  paw.flush()
+  open()
+  T.keys("zM")
+  local screen = T.screen(120, 40)
+  eq(roll.geometry.map:line(91) ~= nil, true, "the row of G6, where the G5 plays an octave up, stays")
+  eq(roll.geometry.map:line(90), nil, "the empty row of F#6 folds")
+  eq(screen:find("✕", 1, true) ~= nil, true, "the range drops the F2, and its note ends with a cross")
+  eq(screen:find("lane +12", 1, true) ~= nil, true, "the header names the stack of the lane")
+end)
+
+test("roll stack: the legend shows the first three times, after \\m, and never with roll_legend never", function()
+  local s = stacked()
+  local function legend() return T.screen(80, 24):find("C4 you edit", 1, true) ~= nil end
+  eq(legend(), true, "the first open shows the legend")
+  for i = 2, 4 do
+    T.keys("<C-^>")
+    paw.cursor.set_part(s.keys)
+    paw.cursor.set_beat(0)
+    open()
+    eq(legend(), i <= 3, "open " .. i)
+  end
+  T.keys("\\m")
+  eq(legend(), true, "\\m shows it")
+  T.keys("\\m\\m")
+  eq(stack_looks.look(roll), "notes+played", "round to the notes and what plays")
+  paw.opt.roll_legend = "never"
+  eq(legend(), false, "roll_legend never hides it")
+end)

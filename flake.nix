@@ -501,59 +501,16 @@
         touch $out
       '';
 
-    # tools/layers.lua: no module of the runtime reads a higher layer
-    # (tools/layers.txt) beyond tools/layers-allowed.txt. It reads text only.
-    layersCheck = pkgs:
-      pkgs.runCommand "paw-layers" {
-        src = nixpkgs.lib.fileset.toSource {
-          root = ./.;
-          fileset = nixpkgs.lib.fileset.unions [
-            ./tools/layers.lua
-            ./tools/layers.txt
-            ./tools/layers-allowed.txt
-            ./runtime
-          ];
-        };
-        nativeBuildInputs = [pkgs.luajit pkgs.findutils];
-      } ''
-        cd $src && luajit tools/layers.lua
-        touch $out
-      '';
-
-    # tools/zoomlint.lua: no code of the runtime or of an extension turns
-    # beats into columns by its own `* zoom` or `/ zoom`, outside the time
-    # axis (runtime/lua/paw/axis.tl) and tools/zoomlint-allowed.txt.
-    # tools/gridlint.lua: no such code does grid arithmetic of its own,
-    # outside the grid of time (runtime/lua/paw/timegrid.tl) and
-    # tools/gridlint-allowed.txt. tools/writelint.lua: no such code writes,
-    # renames or removes a file by Lua outside tools/writelint-allowed.txt;
-    # the kernel's functions claim the paths that they change.
-    zoomLint = pkgs:
-      pkgs.runCommand "paw-zoomlint" {
-        src = nixpkgs.lib.fileset.toSource {
-          root = ./.;
-          fileset = nixpkgs.lib.fileset.unions [
-            ./tools/zoomlint.lua
-            ./tools/zoomlint-allowed.txt
-            ./tools/gridlint.lua
-            ./tools/gridlint-allowed.txt
-            ./tools/writelint.lua
-            ./tools/writelint-allowed.txt
-            ./runtime
-            ./extensions
-          ];
-        };
-        nativeBuildInputs = [pkgs.luajit pkgs.findutils];
-      } ''
-        cd $src && luajit tools/zoomlint.lua && luajit tools/gridlint.lua && luajit tools/writelint.lua
-        touch $out
-      '';
-
-    # tools/partlint.lua: no name, message, comment or page calls the
-    # container a track, outside tools/partlint-allowed.txt, which gives
-    # the reason of each other sense of the word.
-    partLint = pkgs:
-      pkgs.runCommand "paw-partlint" {
+    /**
+    tools/lint.lua: the text lints in one run, with one walk of the files.
+    Its rules (tools/lint/) are the word part, the time axis, the grid of
+    time, the writes of files, the names of the selection, the private path
+    to the piano roll, the chain crates, the tests that depend on time and
+    the order of layers. It reads text only. The source of the flake holds
+    only the files that git keeps, so the runner walks it with `find`.
+    */
+    lintCheck = pkgs:
+      pkgs.runCommand "paw-lint" {
         src = nixpkgs.lib.fileset.toSource {
           root = ./.;
           fileset = nixpkgs.lib.fileset.unions [
@@ -577,7 +534,7 @@
         };
         nativeBuildInputs = [pkgs.luajit pkgs.findutils];
       } ''
-        cd $src && luajit tools/partlint.lua
+        cd $src && luajit tools/lint.lua
         touch $out
       '';
 
@@ -634,24 +591,6 @@
         touch $out
       '';
 
-    # tools/chaindeps.lua: no crate of the chain language (crates/chain-*:
-    # chain-syntax and chain-lsp) depends on a crate of paw, so the
-    # language and its server stay generic. It reads the manifests as text.
-    chainDeps = pkgs:
-      pkgs.runCommand "paw-chaindeps" {
-        src = nixpkgs.lib.fileset.toSource {
-          root = ./.;
-          fileset = nixpkgs.lib.fileset.unions [
-            ./tools/chaindeps.lua
-            (nixpkgs.lib.fileset.fileFilter (file: file.name == "Cargo.toml") ./crates)
-          ];
-        };
-        nativeBuildInputs = [pkgs.luajit pkgs.coreutils];
-      } ''
-        cd $src && luajit tools/chaindeps.lua
-        touch $out
-      '';
-
     /**
     The tree-sitter grammar of the chain language (tools/tree-sitter-chain):
     it generates, passes its corpus and highlight tests, and parses each
@@ -673,27 +612,6 @@
         chmod -R u+w $TMPDIR/tree
         export HOME=$TMPDIR
         sh $TMPDIR/tree/tools/tree-sitter-chain/check.sh
-        touch $out
-      '';
-
-    # tools/testlint.lua: no test sleeps, reads the clock or checks a
-    # speed beyond tests/timing-allowed.txt. It reads text only.
-    testLint = pkgs:
-      pkgs.runCommand "paw-testlint" {
-        src = nixpkgs.lib.fileset.toSource {
-          root = ./.;
-          fileset = nixpkgs.lib.fileset.unions [
-            ./tools/testlint.lua
-            ./tests/timing-allowed.txt
-            (nixpkgs.lib.fileset.fileFilter (file: file.hasExt "lua") ./tests)
-            (nixpkgs.lib.fileset.fileFilter (file: file.hasExt "lua") ./extensions)
-            (nixpkgs.lib.fileset.fileFilter (file: file.hasExt "rs") ./crates)
-            (nixpkgs.lib.fileset.fileFilter (file: file.hasExt "rs") ./extensions)
-          ];
-        };
-        nativeBuildInputs = [pkgs.luajit];
-      } ''
-        cd $src && luajit tools/testlint.lua
         touch $out
       '';
 
@@ -741,12 +659,13 @@
       }
       // browserpodPackages pkgs);
 
-    # `nix flake check`: clippy, rustfmt, the Rust tests a sandbox can run,
-    # the program itself, Vale on the docs, the website with its link check, the strict check of the Teal,
-    # the API reference and the Teal declarations up to date (`apidoc check`),
-    # luacheck on the Lua, how much the formatters would change, and the
-    # check against tests that depend on time, the order of layers in
-    # the runtime, and the chain crates that depend on no paw crate.
+    /**
+    `nix flake check`: clippy, rustfmt, the Rust tests a sandbox can run,
+    the program itself, Vale on the docs, the website with its link check, the strict check of the Teal,
+    the API reference and the Teal declarations up to date (`apidoc check`),
+    luacheck on the Lua, how much the formatters would change, and the
+    text lints of tools/lint.lua.
+    */
     checks = forAll (pkgs:
       (rust pkgs).checks
       // {
@@ -756,15 +675,11 @@
         apidoc = apidocCheck pkgs;
         lua = luaCheck pkgs;
         format = formatCheck pkgs;
-        testlint = testLint pkgs;
-        layers = layersCheck pkgs;
-        zoomlint = zoomLint pkgs;
-        partlint = partLint pkgs;
+        lint = lintCheck pkgs;
         hygiene = hygiene pkgs;
         devtools = devtools pkgs;
         rustlint = rustlint pkgs;
         machete = machete pkgs;
-        chaindeps = chainDeps pkgs;
         tree-sitter-chain = treeSitterChain pkgs;
         website = website pkgs;
       });
