@@ -138,6 +138,9 @@ lanes.define(
     name = "phonemes",
     label = function(): string return "Phonemes" end,
     short = function(): string return "phon" end,
+    choices = function(): {Lane}
+      return controls.has_phonemes(singer()) and {{kind = "phonemes"}} or {}
+    end,
     before = "velocity",
     used = function(clip: objects.Clip): {Lane}
       return controls.has_phonemes(controls.singer(clip:get())) and {{kind = "phonemes"}} or {}
@@ -148,25 +151,44 @@ lanes.define(
   }
 )
 
---- The note at the cursor with its phonemes and the singer, or nil and
---- what is wrong. With `change`, an absent singer is refused.
-local function here(change: boolean): types.Note, integer, Portion, Singer, {Phoneme}, string
+--- The phoneme at the cursor: its note, the place of the note in the
+--- clip of `portion`, the singer, the phonemes of the note, and the place
+--- of the phoneme among them (`at`).
+local record Here
+  note: types.Note
+  place: integer
+  portion: Portion
+  singer: Singer
+  list: {Phoneme}
+  at: integer
+end
+
+--- The phoneme at the cursor, or nil and what is wrong. With `change`,
+--- an absent singer is refused.
+local function here(change: boolean): Here, string
   local s = singer()
   if not s then
-    return nil, nil, nil, nil, nil, "no producer sings this clip"
+    return nil, "no producer sings this clip"
   end
   if change and not s.spec then
-    return nil, nil, nil, nil, nil, controls.absent_text(s)
+    return nil, controls.absent_text(s)
   end
   local note, place, portion = note_here()
   if not note then
-    return nil, nil, nil, nil, nil, NO_NOTE
+    return nil, NO_NOTE
   end
   local list = controls.phonemes(s, note)
   if #list == 0 then
-    return nil, nil, nil, nil, nil, "the note has no phonemes: `\\w` gives it a lyric"
+    return nil, "the note has no phonemes: `\\w` gives it a lyric"
   end
-  return note, place, portion, s, list
+  local at = index_of(phoneme_lane() or {kind = "phonemes"}, list)
+  return {note = note, place = place, portion = portion, singer = s, list = list, at = at}
+end
+
+--- Keep `list` as the phonemes of the note of `h`, and say `said`.
+local function keep(h: Here, list: {Phoneme}, said: string)
+  h.portion.clip:set_note(h.place, {meta = controls.keep_phonemes(h.singer, h.note, list)})
+  paw.notify(said)
 end
 
 --- `]p` (`dir` 1) and `[p`: the next phoneme, after the last one of a note
@@ -178,13 +200,12 @@ local function by_phoneme(dir: integer): contracts.KeyFn
       return
     end
     for _ = 1, ctx.count or 1 do
-      local _, _, _, s, list, why = here(false)
-      if not list then
+      local h, why = here(false)
+      if not h then
         return paw.notify(why, "warn")
       end
-      local at = index_of(lane, list) + dir
-      if at >= 1 and at <= #list then
-        lane.field = at
+      if h.at + dir >= 1 and h.at + dir <= #h.list then
+        lane.field = h.at + dir
       else
         local before = view.tick
         view:to_note(dir, 1)
@@ -192,81 +213,70 @@ local function by_phoneme(dir: integer): contracts.KeyFn
         if view.tick == before or not next_note then
           return paw.notify(dir > 0 and "the last phoneme" or "the first phoneme", "warn")
         end
-        lane.field = dir > 0 and 1 or #controls.phonemes(s, next_note)
+        lane.field = dir > 0 and 1 or #controls.phonemes(h.singer, next_note)
       end
     end
     api.ui_redraw()
   end
 end
 
---- Keep `list` as the phonemes of the note at `place`, and say `said`.
-local function keep(s: Singer, note: types.Note, place: integer, portion: Portion, list: {Phoneme}, said: string)
-  portion.clip:set_note(place, {meta = controls.keep_phonemes(s, note, list)})
-  paw.notify(said)
-end
-
 --- `+` (`dir` 1) and `-`: the phoneme at the cursor `STEP_MS` later or earlier.
 local function shift(dir: integer): contracts.KeyFn
   return function(ctx: contracts.KeyContext)
-    local note, place, portion, s, list, why = here(true)
-    if not note then
+    local h, why = here(true)
+    if not h then
       return paw.notify(why, "warn")
     end
-    local i = index_of(phoneme_lane() or {kind = "phonemes"}, list)
-    list[i].ms = list[i].ms + dir * M.STEP_MS * (ctx.count or 1)
-    keep(s, note, place, portion, list, string.format("phoneme %s at %+g ms", list[i].phoneme, list[i].ms))
+    local p = h.list[h.at]
+    p.ms = p.ms + dir * M.STEP_MS * (ctx.count or 1)
+    keep(h, h.list, string.format("phoneme %s at %+g ms", p.phoneme, p.ms))
   end
 end
 
 --- `c`: type the phoneme at the cursor; words apart by spaces become
 --- phonemes of their own at its place.
 local function type_phoneme()
-  local note, place, portion, s, list, why = here(true)
-  if not note then
+  local h, why = here(true)
+  if not h then
     return paw.notify(why, "warn")
   end
-  local i = index_of(phoneme_lane() or {kind = "phonemes"}, list)
+  local typed = h.list[h.at]
   paw.ui.input(
-    {prompt = string.format("phoneme (%s): ", list[i].phoneme), text = list[i].phoneme},
+    {prompt = string.format("phoneme (%s): ", typed.phoneme), text = typed.phoneme},
     function(text: string)
-      local words: {string} = {}
-      for w in text:gmatch("%S+") do
-        words[#words + 1] = w
-      end
-      if #words == 0 then
-        return paw.notify("a phoneme is a word: `x` gives back the producer's phoneme", "warn")
-      end
       local out: {Phoneme} = {}
-      for k, p in ipairs(list) do
-        if k == i then
-          for _, w in ipairs(words) do
-            out[#out + 1] = {phoneme = w, ms = p.ms}
-          end
-        else
+      for k, p in ipairs(h.list) do
+        if k ~= h.at then
           out[#out + 1] = p
+        else
+          for w in text:gmatch("%S+") do
+            out[#out + 1] = {phoneme = w, ms = typed.ms}
+          end
         end
       end
-      keep(s, note, place, portion, out, "phonemes " .. controls.phonemes_text(out))
+      if #out < #h.list then
+        return paw.notify("a phoneme is a word: `x` gives back the producer's phoneme", "warn")
+      end
+      keep(h, out, "phonemes " .. controls.phonemes_text(out))
     end
   )
 end
 
 --- `x`: the phoneme at the cursor as the producer sings it.
 local function restore()
-  local note, place, portion, s, list, why = here(true)
-  if not note then
+  local h, why = here(true)
+  if not h then
     return paw.notify(why, "warn")
   end
-  local i = index_of(phoneme_lane() or {kind = "phonemes"}, list)
-  local own = controls.split(s, note)
-  if own[i] then
-    list[i] = {phoneme = own[i].phoneme, ms = own[i].ms}
+  local own = controls.split(h.singer, h.note)
+  local list = h.list
+  if own[h.at] then
+    list[h.at] = {phoneme = own[h.at].phoneme, ms = own[h.at].ms}
   elseif #own > 0 then
     list = own
   end
-  keep(
-    s, note, place, portion, list, "phoneme " .. list[math.min(i, #list)].phoneme .. " as " .. s.producer .. " sings it"
-  )
+  local p = list[math.min(h.at, #list)]
+  keep(h, list, "phoneme " .. p.phoneme .. " as " .. h.singer.producer .. " sings it")
 end
 
 local map = paw.keymap.set
