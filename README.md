@@ -137,6 +137,8 @@ mouse.
 
 ![The keys part is saved as a template with its devices and levels. Then a copy of it is made below the last part from a list where typing some of its name is enough, and the devices view shows the devices that came with it](docs/images/tui-templates.gif)
 
+![The devices view of the drums. A compressor is added and wrapped in a layer split, the compressed branch is lowered by 12 dB, and the solo plays that branch alone, and then both branches](docs/images/tui-devices-graph.gif)
+
 ![The keys of a view, the leader's list, K on a clip, and :help](docs/images/tui-help.gif)
 
 ![init.lua edited beside paw: :reload changes the playhead and adds a key](docs/images/tui-config.gif)
