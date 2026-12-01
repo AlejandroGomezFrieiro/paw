@@ -13,12 +13,24 @@
 //! the next sync compiles it again.
 
 use std::borrow::Cow;
+use std::ops::Range;
 use std::sync::Arc;
 
 use rustc_hash::{FxHashMap, FxHashSet};
 
-use crate::model::modifiers::{ChainKey, ExternJob, Midi, ModKind, ModKinds, Modifier, Progress, evaluate};
+use crate::model::modifiers::{ChainKey, ExternJob, Midi, ModKind, ModKinds, Modifier, Progress, Skipped, evaluate};
 use crate::model::{Clip, Control, Id, Notes, Part, Stack};
+
+/// Each entry of `entries` in `range` that cannot run, with why: what an
+/// evaluation of them reports, with no notes to run on.
+fn skips(kinds: &ModKinds, entries: &[Modifier], mut range: Range<usize>) -> Vec<(usize, Skipped)> {
+    let mut skipped = Vec::new();
+    let key = Midi::default().source_key();
+    while let Progress::Needs(job) = evaluate(kinds, entries, range, key, Midi::default(), &mut skipped) {
+        range = job.rest;
+    }
+    skipped
+}
 
 /// An entry of an extension kind that waits for the kernel to run it.
 #[derive(Clone, Debug)]
@@ -29,6 +41,15 @@ pub(crate) struct Waiting {
     pub clips: Vec<(Id, String, usize)>,
     /// It did not fit in the time of a turn, and waits for the next.
     pub stale: bool,
+}
+
+/// What [`Results::read`] gives: the result, its key, and each entry that
+/// passed its input through, by its place, with why.
+#[derive(Debug)]
+pub(crate) struct Reading {
+    pub result: Midi,
+    pub key: ChainKey,
+    pub passed: Vec<(usize, String)>,
 }
 
 /// The results of stacks, by the key after each entry that is on.
@@ -132,6 +153,48 @@ impl Results {
     /// The kept result of `key`, if a sync kept it.
     pub(crate) fn kept(&self, key: &ChainKey) -> Option<Arc<Midi>> {
         self.entries.get(key).map(|(result, _)| result.clone())
+    }
+
+    /// The result of the first `count` entries of `entries` over `source`,
+    /// read from the kept results and the built-in kinds. It keeps
+    /// nothing and starts no job, so a reader of a clip (`session/played.rs`)
+    /// gets the result that the sync made, or the same result again.
+    pub(crate) fn read(&self, kinds: &ModKinds, entries: &[Modifier], count: usize, source: Midi) -> Reading {
+        let count = count.min(entries.len());
+        let first = source.source_key();
+        let mut keys = Vec::with_capacity(count);
+        let mut key = first;
+        for (at, entry) in entries[..count].iter().enumerate().filter(|(_, m)| m.is_on()) {
+            key = key.then(entry, kinds);
+            keys.push((at, key));
+        }
+        let kept = keys.iter().rev().find_map(|&(at, k)| self.kept(&k).map(|result| (at, k, result)));
+        let (mut input, mut key, mut range) = match kept {
+            Some((at, k, result)) => (Midi::clone(&result), k, at + 1..count),
+            None => (source, first, 0..count),
+        };
+        let mut skipped = skips(kinds, entries, 0..range.start);
+        let mut not_run = Vec::new();
+        loop {
+            match evaluate(kinds, entries, range, key, input, &mut skipped) {
+                Progress::Done { key, result } => {
+                    let mut passed: Vec<(usize, String)> =
+                        skipped.into_iter().map(|(at, why)| (at, why.to_string())).chain(not_run).collect();
+                    passed.sort_by_key(|(at, _)| *at);
+                    return Reading { result, key, passed };
+                }
+                Progress::Needs(job) => {
+                    input = match self.kept(&job.key) {
+                        Some(result) => Midi::clone(&result),
+                        None => {
+                            not_run.push((job.rest.start - 1, format!("`{}` has not run yet", job.entry.kind)));
+                            job.input
+                        }
+                    };
+                    (key, range) = (job.key, job.rest);
+                }
+            }
+        }
     }
 
     /// A copy with the kept results only, for an offline render.

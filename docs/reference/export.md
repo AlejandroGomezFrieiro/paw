@@ -335,9 +335,18 @@ target that ends in `.midi2` writes one clip as the project keeps it (see
 | `:t/Keys/export riff.mid each=clip` | one file for each clip of the range, `riff Keys 01.mid` and the next files |
 | `:export clip riff.midi2` | the clip at the cursor as a MIDI 2 clip file |
 | `:'<,'>export riff.midi2 each=clip` | each clip of the selection as a MIDI 2 clip file |
+| `:export song.mid notes=source` | the notes as the clips keep them, before their modifiers |
 
-- A MIDI file takes `each=part`, `each=clip` and `in=`. paw refuses the
-  words of sound by name: `tap= is for sound; song.mid is MIDI`.
+- A MIDI file writes what each clip plays: its notes through the
+  modifiers of the clip and then of its lane (see
+  [Modifiers of a clip](arrange-view.md#modifiers-of-a-clip)).
+  `notes=source` writes the notes as the clip keeps them, and
+  `notes=played` is the default. A `.midi2` file takes `notes=` too.
+- When a modifier can't run, for example because no loaded extension
+  defines it, its notes go into the file as they come to it, and the
+  message names the modifier: `riff: modifier 2: ... , exported without it`.
+- A MIDI file takes `each=part`, `each=clip`, `in=` and `notes=`. paw
+  refuses the words of sound by name: `tap= is for sound; song.mid is MIDI`.
 - A `.midi2` file holds one clip, so it needs `clip` or `each=clip`.
 - The names and folders work as for sound files: a name with no folder
   goes into `renders/`, and the fields such as `{part}` fill in.

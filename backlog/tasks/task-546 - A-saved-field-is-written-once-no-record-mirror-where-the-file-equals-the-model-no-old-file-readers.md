@@ -1,0 +1,43 @@
+---
+id: TASK-546
+title: >-
+  A saved field is written once: no record mirror where the file equals the
+  model, no old-file readers
+status: To Do
+assignee: []
+created_date: '2026-12-01T11:06:00Z'
+labels:
+  - agent:builder
+  - architecture
+milestone: m-21
+dependencies: []
+priority: high
+ordinal: 814000
+---
+
+## Description
+
+<!-- SECTION:DESCRIPTION:BEGIN -->
+A new field of a part or lane touches Part (crates/paw-core/src/model.rs:215, serde try_from PartRecord), model/record.rs (446 lines, a mirror of the saved shape), session/folder/ (4860 lines), sync/*.rs, api/*.rs and the generated API files; 'mute' is in 16 files, and the stack panel commit touched about 27 files. The record mirror also holds readers of old files (OldArm and others, 6 files), which ADR 0008 (no compatibility before a tagged release) says need not exist. Save the model types as they are where the file shape equals the memory shape, keep a record only where they really differ, delete the old-file readers, and let sync learn what changed from one change-list interface of the project so that a plain new field needs no sync code.
+<!-- SECTION:DESCRIPTION:END -->
+
+## Acceptance Criteria
+<!-- AC:BEGIN -->
+- [ ] #1 Each old-file reader is deleted (ADR 0008); the test files and render-gate folders that held old shapes are updated
+- [ ] #2 Each record type that only mirrors its model type is gone; each one that stays has a doc comment that says why the file differs
+- [ ] #3 Sync reads changes through one interface; adding a plain saved field to a part needs the model, its test and nothing in sync/
+- [ ] #4 The folder round-trip test covers every saved field of parts and lanes without a test per field
+- [ ] #5 Render-gate stays bit-identical except for the documented shape changes; a proposed ADR records the change; architecture/08-concepts.md changes are listed
+<!-- AC:END -->
+
+## Definition of Done
+<!-- DOD:BEGIN -->
+- [ ] #1 Each acceptance criterion is met, and the notes give its evidence
+- [ ] #2 Tests: each change of behavior has a test (real keys for a UX change); tests are sealed and do not depend on time; prune-tests is applied
+- [ ] #3 Checks pass: clippy 0 warnings, tlcheck, luacheck, fmtcheck, testlint, layers, apidoc check, Vale 0 alerts on changed Markdown
+- [ ] #4 Docs: each page the change made untrue is fixed; the notes give the stale-docs search; generated files are generated, not edited
+- [ ] #5 Architecture: a contract change is in the architecture documentation; a design change has a proposed ADR
+- [ ] #6 Report: it starts with Changes for the orchestrator (file, place, exact edit), then commits, evidence, tests to run after the build, before and after screens for a UX change, owner questions
+- [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
+- [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
+<!-- DOD:END -->

@@ -1,10 +1,10 @@
 ---
 id: TASK-75.5
 title: 'Modifier stacks 5: the piano roll and the readers of the stack (M5)'
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-11-23T16:02:00Z'
-updated_date: '2026-12-01T09:09:00Z'
+updated_date: '2026-12-01T11:10:00Z'
 labels:
   - nondestructive
   - midi
@@ -59,4 +59,6 @@ This ticket has a title and a description only. The product owner adds the accep
 2026-12-01: agent spawned.
 
 2026-12-01: reported; AC1 met plus AC2-AC9 of the report (clip_played, exports write the result, chord names and servers read it, server fix refused on a stack that changes notes, bench under budget). ADR 0112 proposed. Decided: refuse server fixes for now; :export defaults to notes=played. Merge after TASK-75.4, full suite.
+
+On main in merge 4d103aa3c80a7 (2026-12-01), set Done by tools/board-sync.sh.
 <!-- SECTION:NOTES:END -->

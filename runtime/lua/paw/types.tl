@@ -1764,6 +1764,51 @@ local record types
     takes: {Take}
   end
 
+  --- What a clip plays in a range, beside its ink.
+  record Played
+    --- True when an entry of the stacks is on, so the clip plays a result,
+    --- not its notes.
+    changes: boolean
+    --- The controller moves that play and start in the range.
+    controls: {Control}
+    --- The ids of the ink notes in the range that play no note.
+    dropped: {integer}
+    --- A text that changes when what the clip plays changes.
+    key: string
+    --- For each of `notes`: true when an entry made it, as a second note
+    --- from one ink note.
+    made: {boolean}
+    --- For each of `notes`: true when it starts, ends or sounds at another
+    --- place than its ink note, or has no ink note.
+    moved: {boolean}
+    --- The notes that play in the range, in the order of their start, each
+    --- with the id of the note of the clip that it comes from.
+    notes: {Note}
+    --- Each entry that passes its notes through, in words, as
+    --- "modifier 2: `arp` has not run yet".
+    waits: {string}
+  end
+
+  --- One entry that changed what one note of a clip plays.
+  record PlayedStep
+    --- The place of the entry, from 1, in the stack of the clip, or in the
+    --- stack of its lane when `lane` is true.
+    entry: integer
+    kind: string
+    lane: boolean
+    --- What the note plays after the entry: none when the entry drops it,
+    --- two or more when the entry makes notes from it.
+    notes: {Note}
+  end
+
+  --- What one note of a clip plays, entry by entry after the ink.
+  record PlayedTrace
+    --- The note as the ink shows it; none when the ink drops it.
+    ink: Note
+    --- Each entry that changed what the note plays, in order.
+    steps: {PlayedStep}
+  end
+
   --- `paw.api.project_get()`.
   record Project
     --- Goes up with each change: compare two readings to see whether

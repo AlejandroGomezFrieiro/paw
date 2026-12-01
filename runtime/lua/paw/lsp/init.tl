@@ -523,7 +523,45 @@ function M.document(which: Which, uri: string): Doc
   return client and client.docs[uri]
 end
 
+--- Why a fix of a server cannot change the clip `id`, or nil: a server
+--- reads what the clip plays through its modifier stacks, and a fix
+--- changes the notes, so a fix on a clip whose stacks change its notes
+--- would put each change in the wrong place.
+local function stack_refusal(id: integer): string
+  local ok, played = pcall(api.clip_played, id, {from = math.huge}) as (boolean, types.Played)
+  if not ok or not played.changes then
+    return nil
+  end
+  local c = api.clip_get(id)
+  return c.name
+    .. ": its modifiers change what it plays, and a fix of a server is about what plays;"
+    .. " render the stack first (<Space>cA), or change the notes by hand"
+end
+
+--- Why a server cannot make the changes `changes`, or nil.
+local function edit_refusal(changes: {A.Change}): string
+  for _, change in ipairs(changes or {}) do
+    local p = A.parse(change.uri)
+    local why = p and p.clip and stack_refusal(p.clip)
+    if why then
+      return why
+    end
+  end
+end
+
 local function publish(client: Client, doc: Doc, list: {Published})
+  local id = A.parse(doc.address or doc.uri)
+  local why = id and id.kind == "clip" and stack_refusal(id.clip)
+  if why then
+    for _, d in ipairs(list) do
+      for i, fix in ipairs(d.fixes or {}) do
+        d.fixes[i] = {
+          title = fix.title,
+          apply = function() api.undo_label(nil); paw.notify(why, "warn") end,
+        }
+      end
+    end
+  end
   paw.diagnostic.set(client.name, doc.uri, list)
 end
 
@@ -809,6 +847,11 @@ end
 M.handlers["workspace/applyEdit"] = function(_: Client, payload: Payload): Payload
   local params = payload as standard.ApplyEdit
   local changes = type(params.edit) == "table" and params.edit.paw or {}
+  local refused = edit_refusal(changes)
+  if refused then
+    local result: standard.ApplyEditResult = {applied = false, failureReason = refused}
+    return result as Payload
+  end
   local ok, why = A.edit(changes, params.label or "An edit a server asked for")
   local result: standard.ApplyEditResult = {applied = ok == true, failureReason = why}
   return result as Payload
@@ -1622,6 +1665,10 @@ function M.code_actions(location?: Location)
           text = string.format("%s  (%s)", a.title, a.source),
           run = a.run
             or function()
+              local refused = edit_refusal(a.edit)
+              if refused then
+                return paw.notify(refused, "warn")
+              end
               local ok, why = A.edit(a.edit or {}, a.title)
               if not ok then
                 paw.notify("cannot: " .. tostring(why), "warn")
