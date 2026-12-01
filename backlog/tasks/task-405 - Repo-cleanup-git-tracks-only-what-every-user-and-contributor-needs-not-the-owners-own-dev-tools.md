@@ -6,7 +6,7 @@ title: >-
 status: In Progress
 assignee: []
 created_date: '2026-11-26T22:29:00Z'
-updated_date: '2026-12-01T08:21:00Z'
+updated_date: '2026-12-01T09:12:00Z'
 labels:
   - tooling
   - repo
@@ -66,4 +66,6 @@ Method: an audit first, as a table in backlog/docs/designs/ (path, who needs it,
 2026-12-01: step 1 done on branch task-405-repo-cleanup-audit: the audit page backlog/docs/designs/repo-cleanup-audit.md. 107 rows: keep 64, keep with edits 18, optional 4, move 17, owner decides 4. The moves wait for the owner's approval of the table and the answers to the seven questions in part 6 of the page.
 
 2026-12-01 owner: approved the audit, all seven questions as recommended (backlog/ and groma/ stay in git until the first tagged release; the cargo queue optional, heavy out of the dev shell; settings.json split; the architecture skill and archlint.sh move out with architecture/; delete ste-check.lua; zerv stays only if the release uses it, so it goes; agent.sh and apps.agent move to the owner's NixOS configuration). Owner rule: no developer or user depends on the owner's personal setup; nix develop gives all that is needed, at once. Step 2, the moves, starts.
+
+2026-12-01: moves done on branch task-405-repo-cleanup-audit (11 commits); fresh clone passes without heavy, pi, herdr, rtk. The .claude/ changes wait in .orchestrator/pending-claude and the owner's setup in .orchestrator/owner-setup. Merge held for a window with the owner: the merge removes .githooks/post-merge (board sync) and heavy from the dev shell (the cargo queue is off until heavy is on PATH through home-manager), and the owner applies the .claude/ changes in the same window.
 <!-- SECTION:NOTES:END -->

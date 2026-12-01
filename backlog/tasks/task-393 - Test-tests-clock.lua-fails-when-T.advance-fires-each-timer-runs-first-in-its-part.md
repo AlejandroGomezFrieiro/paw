@@ -3,10 +3,10 @@ id: TASK-393
 title: >-
   Test: tests/clock.lua fails when 'T.advance fires each timer' runs first in
   its part
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-11-24T19:22:00Z'
-updated_date: '2026-11-29T17:45:00Z'
+updated_date: '2026-12-01T09:55:00Z'
 labels:
   - agent:worker
 milestone: m-6
@@ -23,7 +23,7 @@ Found by TASK-391 (2026-11-24), already on base 39e07dcf: with only that test fi
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 tests/clock.lua passes 30 of 30 under -j4 with that test first
+- [x] #1 tests/clock.lua passes 30 of 30 under -j4 with that test first
 <!-- AC:END -->
 
 ## Definition of Done
@@ -37,3 +37,11 @@ Found by TASK-391 (2026-11-24), already on base 39e07dcf: with only that test fi
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+2026-12-01: worker spawned.
+
+2026-12-01: already fixed on main by decb94d598daf (timers_due no longer counts idle timers). Confirmed by reverting the filter (the test fails) and 30 of 30 runs first in its part under -j4 on main. No change, no merge.
+<!-- SECTION:NOTES:END -->

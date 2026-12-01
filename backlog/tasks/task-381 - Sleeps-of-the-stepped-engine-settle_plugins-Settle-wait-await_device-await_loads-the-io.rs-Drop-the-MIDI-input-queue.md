@@ -6,7 +6,7 @@ title: >-
 status: In Progress
 assignee: []
 created_date: '2026-11-24T16:08:00Z'
-updated_date: '2026-12-01T07:57:00Z'
+updated_date: '2026-12-01T09:28:00Z'
 labels:
   - engine
   - agent:builder
@@ -38,4 +38,6 @@ Rest of the sweep that the stepped-plugins work started (only device_load lost i
 
 <!-- SECTION:NOTES:BEGIN -->
 2026-12-01: agent spawned.
+
+2026-12-01: reported. The listed waits block on events (Starting::wait, Settle::look on threads_working and paw.busy, render_wait on the asks channel, pidfd on Linux, MIDI on the kernel channel); 6 Rust tests; full suite twice. ADR 0111 proposed. Decided: an in-process plugin is not waited for 500 ms after a saved state (same rule as ADR 0040). Before merge: suite.sh plugins (real plugins). Follow-ups in m-18.
 <!-- SECTION:NOTES:END -->

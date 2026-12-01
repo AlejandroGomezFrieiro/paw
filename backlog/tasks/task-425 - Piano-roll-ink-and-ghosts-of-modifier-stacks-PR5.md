@@ -1,10 +1,10 @@
 ---
 id: TASK-425
 title: Piano roll ink and ghosts of modifier stacks (PR5)
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-11-29T11:39:00Z'
-updated_date: '2026-12-01T06:36:00Z'
+updated_date: '2026-12-01T09:57:00Z'
 labels:
   - agent:builder
   - ux
@@ -24,12 +24,12 @@ Bundle PR5 of the piano roll design (backlog/docs/designs/piano-roll.md, part 18
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 The layers and glyphs of "The layers".
-- [ ] #2 `\m` with the default of Q11. The refusals of the look `played`.
-- [ ] #3 `K` on a ghost names the entry and the source note. `K` on ink adds what it plays.
-- [ ] #4 The fold includes the rows of the result. The played velocity is a tick in the velocity lane.
-- [ ] #5 The legend line (`paw.opt.roll_legend`).
-- [ ] #6 Golden screens `stack-80` and `stack-120`, and a test of the refusal.
+- [x] #1 The layers and glyphs of "The layers".
+- [x] #2 `\m` with the default of Q11. The refusals of the look `played`.
+- [x] #3 `K` on a ghost names the entry and the source note. `K` on ink adds what it plays.
+- [x] #4 The fold includes the rows of the result. The played velocity is a tick in the velocity lane.
+- [x] #5 The legend line (`paw.opt.roll_legend`).
+- [x] #6 Golden screens `stack-80` and `stack-120`, and a test of the refusal.
 <!-- AC:END -->
 
 ## Definition of Done
@@ -50,4 +50,8 @@ Bundle PR5 of the piano roll design (backlog/docs/designs/piano-roll.md, part 18
 2026-11-30 PO: waits on TASK-75.4 (M4, m-10). Recommendation: move it to m-15 when M4 is scheduled; no milestone is changed now.
 
 2026-12-01: moved to m-10. The roadmap puts this bundle before LOCK, and the rework (m-10, m-16, m-17) ends at LOCK; the owner agreed to move the LOCK tickets into a focus milestone.
+
+2026-12-01: builder spawned on the M5 branch.
+
+2026-12-01: reported, all six ACs met (ghosts ░, ✕ dropped, ▔ velocity tick, \m looks with refusals, K on ghosts, legend; goldens stack-80/120); bench j 11.5/15, l 12.4/15. ADR 0113 proposed. Decided: the legend count stays in memory; echo ticks stay in the velocity lane. paw-scene NoteProps gained dropped (serde default); the window ignores it. rust-skills not loaded for that one field: accepted. Merge after TASK-75.5.
 <!-- SECTION:NOTES:END -->
