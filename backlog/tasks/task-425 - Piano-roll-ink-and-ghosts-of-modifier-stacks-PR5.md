@@ -4,12 +4,12 @@ title: Piano roll ink and ghosts of modifier stacks (PR5)
 status: To Do
 assignee: []
 created_date: '2026-11-29T11:39:00Z'
-updated_date: '2026-11-30T09:39:00Z'
+updated_date: '2026-12-01T06:36:00Z'
 labels:
   - agent:builder
   - ux
   - bundle
-milestone: m-5
+milestone: m-10
 dependencies:
   - TASK-75.4
 priority: high
@@ -48,4 +48,6 @@ Bundle PR5 of the piano roll design (backlog/docs/designs/piano-roll.md, part 18
 
 <!-- SECTION:NOTES:BEGIN -->
 2026-11-30 PO: waits on TASK-75.4 (M4, m-10). Recommendation: move it to m-15 when M4 is scheduled; no milestone is changed now.
+
+2026-12-01: moved to m-10. The roadmap puts this bundle before LOCK, and the rework (m-10, m-16, m-17) ends at LOCK; the owner agreed to move the LOCK tickets into a focus milestone.
 <!-- SECTION:NOTES:END -->
