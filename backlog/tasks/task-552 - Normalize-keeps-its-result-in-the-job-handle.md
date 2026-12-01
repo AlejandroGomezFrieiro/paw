@@ -4,7 +4,7 @@ title: Normalize keeps its result in the job handle
 status: In Progress
 assignee: []
 created_date: '2026-12-01T11:46:00Z'
-updated_date: '2026-12-01T17:01:00Z'
+updated_date: '2026-12-01T18:03:00Z'
 labels:
   - agent:builder
   - refactor
@@ -32,3 +32,9 @@ session/clip_jobs.rs sends its peak over its own channel; return it through the 
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+2026-12-01: done on branch task-550-jobs-followups (626fa9b, 0c01c0f): plugin loads are jobs (Spawner), the kernel-thread waits block on an end, a normalize keeps its peak in its handle. Review running.
+<!-- SECTION:NOTES:END -->

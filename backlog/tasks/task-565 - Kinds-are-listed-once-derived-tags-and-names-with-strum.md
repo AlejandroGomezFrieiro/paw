@@ -1,10 +1,10 @@
 ---
 id: TASK-565
 title: 'Kinds are listed once: derived tags and names with strum'
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-01T17:00:00Z'
-updated_date: '2026-12-01T17:45:00Z'
+updated_date: '2026-12-01T18:10:00Z'
 labels:
   - agent:builder
   - refactor
@@ -45,4 +45,6 @@ Candidate 4 of the review: add strum (owner agreed; the paw-crates.md row is an 
 2026-12-01: reported: strum derives for BuiltinKind, Op, Quality/Category/DeviceFormat, BackendChoice, ArpMode; MixEdit and BandType renames; net -127 product lines. Review running.
 
 2026-12-01: review: merge (saved strings and wire bytes unchanged; no strum on the audio thread).
+
+On main in merge f1f30bdb24a6a (2026-12-01), set Done by tools/board-sync.sh.
 <!-- SECTION:NOTES:END -->
