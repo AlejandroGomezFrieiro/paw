@@ -101,6 +101,9 @@ paw.edit = {}
 ---@class paw.editor
 paw.editor = {}
 
+---@class paw.editor.controls
+paw.editor.controls = {}
+
 ---@class paw.editor.lanes
 paw.editor.lanes = {}
 
@@ -2295,6 +2298,7 @@ function paw.controls.is(control, kind, number) end
 --- height `f0` to `beat1` at `f1`. It replaces the moves of that kind
 --- between them, with one move on each step of the grid (each 32nd of a
 --- beat when `free`), with the two ends. The new moves are then selected.
+--- `step` is the step of the editor's note grid in beats.
 ---@param clip any
 ---@param kind any
 ---@param number any
@@ -2303,16 +2307,19 @@ function paw.controls.is(control, kind, number) end
 ---@param beat1 any
 ---@param f1 any
 ---@param free any
-function paw.controls.line(clip, kind, number, beat0, f0, beat1, f1, free) end
+---@param step any
+function paw.controls.line(clip, kind, number, beat0, f0, beat1, f1, free, step) end
 
 --- Move the selected moves `dbeat` later and `dfraction` of the height of
 --- the lane up. The first move goes onto the grid unless `free`. The other
 --- moves keep their distance from it. No move leaves the clip or the lane.
+--- `step` is the step of the editor's note grid in beats.
 ---@param clip any
 ---@param dbeat any
 ---@param dfraction any
 ---@param free any
-function paw.controls.move(clip, dbeat, dfraction, free) end
+---@param step any
+function paw.controls.move(clip, dbeat, dfraction, free, step) end
 
 --- Take the chosen moves away. Returns how many went.
 ---@param clip any
@@ -3244,6 +3251,12 @@ function paw.editor.follow() end
 ---@param name any
 function paw.editor.get(name) end
 
+--- The note grid of the note editor that the modules serve (`view`). An
+--- editor whose windows have a zoom of their own, as the piano roll, gives
+--- the grid of its window (`time_grid`). Else it is the grid of the note
+--- editors at the zoom of `paw.opt.note_zoom`.
+function paw.editor.grid() end
+
 --- Draw `paint(layer)` as a layer of every note editor, replacing one of
 --- the same name (nil removes it), from back to front by `order`.
 --- `contracts.NoteLayer` tells what `layer` holds. A failing layer is
@@ -3283,6 +3296,11 @@ function paw.editor.paint_layers(layer) end
 ---@param kind any
 function paw.editor.shown(kind) end
 
+--- The step of `paw.editor.grid()` in beats, at beat `at` of the song.
+--- Commands and keys that snap notes to the grid use it.
+---@param at any
+function paw.editor.step(at) end
+
 --- The clip that the window `win` shows in a note editor, or nil: the
 --- subject that the windows of its editors share a selection of.
 --- It makes no state of the window: a window that has none yet shows
@@ -3302,6 +3320,81 @@ function paw.editor.switch(name) end
 --- the kind when it is a view. Nil when neither is.
 ---@param kind any
 function paw.editor.view(kind) end
+
+--- What `K` and a refused key say of a producer that is not defined.
+---@param s any
+function paw.editor.controls.absent_text(s) end
+
+--- The controls of the singer of kind `kind` (each kind when nil).
+---@param s any
+---@param kind any
+function paw.editor.controls.controls(s, kind) end
+
+--- The curve control `n` of the singer (in the order of its curves), or nil.
+---@param s any
+---@param n any
+function paw.editor.controls.curve(s, n) end
+
+--- The values of the controls that `note` keeps for the singer.
+---@param s any
+---@param note any
+function paw.editor.controls.data(s, note) end
+
+--- The fields of the note line that the singer's controls add: a field
+--- for each value and record, and the phonemes. An absent producer shows
+--- what the notes keep, and nothing changes it.
+---@param s any
+function paw.editor.controls.fields(s) end
+
+--- Whether the singer has a phoneme row: a producer with `phonemes`, or
+--- an absent one.
+---@param s any
+function paw.editor.controls.has_phonemes(s) end
+
+--- The `meta` change that keeps `list` as the phonemes of `note`: nil
+--- (the producer's own) when it is what the producer sings.
+---@param s any
+---@param note any
+---@param list any
+function paw.editor.controls.keep_phonemes(s, note, list) end
+
+--- The phonemes of `note`: the ones the note keeps (after an edit), else
+--- the ones that the producer sings for its lyric.
+---@param s any
+---@param note any
+function paw.editor.controls.phonemes(s, note) end
+
+--- The phonemes of a note as the note line shows them: `ph k u (k 40 ms
+--- early)`. Empty when it has none.
+---@param list any
+function paw.editor.controls.phonemes_text(list) end
+
+--- How many times `singer` read the part graph and the lanes of a part,
+--- since paw started. A draw reads them once at most, for each clip.
+function paw.editor.controls.reads() end
+
+--- The producer that sings clip `c`, or nil: the first producer node of
+--- its part that reads its lane.
+---@param c any
+function paw.editor.controls.singer(c) end
+
+--- The phonemes that the producer sings for the lyric of `note`.
+---@param s any
+---@param note any
+function paw.editor.controls.split(s, note) end
+
+--- The title of the singer for the header of an editor:
+--- `singer: voice`, with `, absent` when it is not defined.
+---@param s any
+function paw.editor.controls.title(s) end
+
+--- The `meta` of `note` with the control `key` of the singer set to
+--- `value` (nil takes it away), for a change of the note.
+---@param s any
+---@param note any
+---@param key any
+---@param value any
+function paw.editor.controls.with(s, note, key, value) end
 
 --- Add `lane` at the end of the set, or find it there. Gives its place
 --- and whether it was new.
@@ -3439,20 +3532,30 @@ function paw.editor.noteline.describe(lane, note, clip) end
 ---@param ctx any
 function paw.editor.noteline.draw(ctx) end
 
---- The field that has the cursor in the note line `lane`.
+--- The field that has the cursor in the note line `lane`, for the notes
+--- of `clip`.
 ---@param lane any
-function paw.editor.noteline.field(lane) end
+---@param clip any
+function paw.editor.noteline.field(lane, clip) end
 
---- The place of the field that has the cursor in the note line `lane`.
+--- The fields of the note line for the notes of `clip`: the fields of
+--- every note (`paw.note_data`), then those of the singer of the clip.
+---@param clip any
+function paw.editor.noteline.fields(clip) end
+
+--- The place of the field that has the cursor in the note line `lane`,
+--- among `fields`.
 ---@param lane any
-function paw.editor.noteline.index(lane) end
+---@param fields any
+function paw.editor.noteline.index(lane, fields) end
 
 --- Move the cursor of the note line `lane` `by` fields to the right (to
---- the left when negative), as far as the first or the last field. Gives
---- the field that has it then.
+--- the left when negative), as far as the first or the last field of the
+--- notes of `clip`. Gives the field that has it then.
 ---@param lane any
 ---@param by any
-function paw.editor.noteline.step(lane, by) end
+---@param clip any
+function paw.editor.noteline.step(lane, by, clip) end
 
 --- Draw the takes lane: a row for each take, a line over each piece,
 --- thick where the take plays, dotted for a derived take, and its role at
@@ -11840,10 +11943,6 @@ function paw.timegrid.new(spec) end
 ---@param beats any
 function paw.timegrid.note_text(beats) end
 
---- The columns per beat of the window: its own after a fit or a zoom,
---- else `paw.opt.note_zoom`.
-function paw.timegrid.note_zoom() end
-
 --- What a grid setting stands for, or nil and what a setting can be.
 ---@param value any
 function paw.timegrid.parse(value) end
@@ -11851,13 +11950,19 @@ function paw.timegrid.parse(value) end
 --- The closed time folds of the window: the grid takes each as one cell.
 function paw.timegrid.spans() end
 
---- The step of the window's grid in beats, for code that needs a number:
---- a number setting as it is, a note value's step, else the width of the
---- cell at beat `at` (the start when not given). `which` is "note" for the
---- note editors' grid.
+--- The step of the window's grid in beats (`step_of`). `which` is "note"
+--- for the note editors' grid at the zoom of `paw.opt.note_zoom`: a note
+--- editor with a zoom of its own gives its step (`paw.editor.step()`).
 ---@param which any
 ---@param at any
 function paw.timegrid.step(which, at) end
+
+--- The step of a grid in beats, for code that needs a number: a number
+--- setting as it is, a note value's step, else the width of the cell at
+--- beat `at` (the start when not given).
+---@param g any
+---@param at any
+function paw.timegrid.step_of(g, at) end
 
 --- A beat as ticks: the nearest tick. The one place where a beat from the
 --- API, the kernel or the pointer becomes a tick.
