@@ -128,8 +128,7 @@ contract. A contract is a trait, a saved type, a file format, a
 ## How to work
 
 - Each session of Claude Code in the checkout runs its commands in the
-  sandbox of `.claude/settings.json`. Start an agent with
-  `nix run .#agent`: it adds limits on processes and memory
+  sandbox of `.claude/settings.json`
   ([the guide](docs/how-to/run-a-coding-agent-with-limits.md)).
 - Backlog: start the `Agent` description with `TASK-<id>:` to assign a
   ticket. Use its `agent:` label to choose `paw-builder` or `paw-worker`.

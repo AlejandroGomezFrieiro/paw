@@ -2,71 +2,10 @@
 
 <!-- tags: agent claude-code -->
 
-The guide shows you how to start Claude Code on a checkout of paw, so
-that the processes it starts can't use up the processes, the memory or the
-processor of the machine, and can't write outside the checkout and the
-caches of the build. It assumes Nix with flakes, a Linux desktop with a
-systemd user session, and the `claude` command on your `PATH`.
-
-## Start the agent
-
-1. In the checkout, run `nix run .#agent`. To give arguments to Claude
-   Code, put them after `--`, for example `nix run .#agent -- --resume`.
-2. Work with Claude Code as usual.
-
-The command starts the `claude` of your `PATH`, so your own wrapper,
-plugins and settings stay in use. It starts `claude` in a systemd scope in
-`paw-agents.slice`, with these limits:
-
-| Limit | Value | Variable to change it |
-| --- | --- | --- |
-| `TasksMax` (processes and threads) | 20000 | `PAW_AGENT_TASKS_MAX` |
-| `MemoryHigh` (the kernel slows the scope down above it) | 18G | `PAW_AGENT_MEMORY_HIGH` |
-| `MemoryMax` (the kernel stops a process above it) | 22G | `PAW_AGENT_MEMORY_MAX` |
-| `MemorySwapMax` | 8G | `PAW_AGENT_MEMORY_SWAP_MAX` |
-| `CPUWeight` (the default of other programs is 100) | 50 | `PAW_AGENT_CPU_WEIGHT` |
-
-The values suit a machine with 30 GB of memory and 24 processor cores. On
-a smaller machine, set lower values, for example
-`PAW_AGENT_MEMORY_HIGH=8G PAW_AGENT_MEMORY_MAX=10G nix run .#agent`.
-
-A command that forks without end, such as a fork bomb, gets an error from
-the kernel when the scope reaches `TasksMax`, and the rest of the desktop
-keeps working. An agent that runs `nix run .#agent` again stays in the
-scope that it is in. If the machine has no systemd user manager, the
-command says so and starts `claude` with no limits.
-
-To see the limits of a running agent, run
-`systemctl --user list-units 'paw-agent-*'` to find the name of its scope,
-and then `systemctl --user show -p TasksMax -p MemoryMax paw-agent-<number>.scope`.
-
-## Limit all the agents together
-
-Each agent gets its own scope, and the limits of a scope hold for that
-agent only. Two agents can use twice the memory of one, so the machine
-can still run out of memory when several agents work at the same time.
-To limit them together, give the slice a user unit:
-
-1. Write the file `~/.config/systemd/user/paw-agents.slice`:
-
-   ```ini
-   [Unit]
-   Description=Coding agents of paw
-
-   [Slice]
-   TasksMax=30000
-   MemoryHigh=20G
-   MemoryMax=24G
-   MemorySwapMax=8G
-   CPUWeight=50
-   ```
-
-2. Run `systemctl --user daemon-reload`.
-
-If you use home-manager, define the same slice with
-`systemd.user.slices.paw-agents` in place of the file. Without the unit,
-`nix run .#agent` says that the slice has no `MemoryMax`, and only the
-limits of each scope hold.
+The guide shows you how to work on a checkout of paw with Claude Code, so
+that the agent obeys the rules of the project and can't write outside the
+checkout and the caches of the build. It assumes Nix with flakes and the
+`claude` command on your `PATH`.
 
 ## Share the builds between agents
 
@@ -80,7 +19,7 @@ run at once. A command that waits says who holds each slot.
 1. To see who builds and who waits, run `tools/queue.sh`. It also shows
    how long the last builds waited and ran.
 2. To change the number of slots, set `PAW_CARGO_SLOTS` before you start
-   the agents, for example `PAW_CARGO_SLOTS=2 nix run .#agent`.
+   the agents, for example `PAW_CARGO_SLOTS=2 claude`.
 
 The queue lets each agent build and test its own worktree: the test
 suite builds the dev build of the worktree only when its Rust code
@@ -94,8 +33,7 @@ queue and a change of the queue's variables. CI runs the release builds.
 
 The project settings in `.claude/settings.json` turn on the sandbox of
 Claude Code for each command that the agent runs. The settings apply to
-every session of Claude Code in the checkout, whether or not you start it
-with `nix run .#agent`.
+every session of Claude Code in the checkout.
 
 - A command can write in the checkout, in the temporary folder of Claude
   Code (`/tmp/claude-` and your user id), in `~/.cargo`, in
