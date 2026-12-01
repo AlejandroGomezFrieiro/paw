@@ -55,6 +55,21 @@ command("registers", function()
       )
     elseif value.kind == "notes" then
       what = string.format("notes   %d over %g beats", #value.notes, value.length)
+    elseif value.kind == "pieces" then
+      local notes, clips = 0, 0
+      for _, piece in ipairs(value.pieces) do
+        notes = notes + #(piece.value.notes or {})
+        for _, row in ipairs(piece.value.rows or {}) do
+          clips = clips + #row
+        end
+      end
+      local things = notes > 0 and paw.util.amount(notes, "note") or paw.util.amount(clips, "clip")
+      what = string.format(
+        "pieces  %s over %s, %s",
+        paw.edit.pieces_words(#value.pieces),
+        paw.util.amount(paw.edit.pieces_span(value), "beat"),
+        things
+      )
     elseif value.kind == "device" then
       what = "device  " .. value.device.kind
     else

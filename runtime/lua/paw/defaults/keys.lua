@@ -147,6 +147,11 @@ map("?", "pick.keys", { mode = nx, desc = "Show key mappings" })
 map("u", "undo", { desc = "Undo", repeatable = false })
 map("<C-r>", "redo", { desc = "Redo", repeatable = false })
 map(".", function(ctx) keymap.repeat_last(ctx.count) end, { desc = "Repeat the last change", repeatable = false })
+map(
+  ".",
+  function(ctx) keymap.repeat_in_set(ctx.count) end,
+  { mode = "x", desc = "Do the last change on each member of the selection", repeatable = false }
+)
 map("q", function(ctx)
   -- `q:` and `q/` open a history to edit, as in Vim (paw/cmdwin.tl).
   if ctx.char == ":" or ctx.char == "/" then return require("paw.cmdwin").open(ctx.char) end
@@ -174,6 +179,11 @@ map("@", function(ctx)
     for _ = 1, ctx.count or 1 do
       paw.commands.exec(paw.state.last_cmdline or "")
     end
+  elseif ctx.mode == "x" and selection.get() then
+    local sel = selection.get()
+    local keys, name = keymap.macro(ctx.char)
+    if not keys then return keymap.set_mode("n") end
+    keymap.at_members(sel, keymap.parse(keys:rep(ctx.count or 1)), "played @" .. name)
   else
     keymap.play(ctx.char, ctx.count)
   end
@@ -181,7 +191,7 @@ end, {
   mode = nx,
   char = true,
   repeatable = false,
-  desc = "Play the keys in a register; `@@` the last one, `@:` the last command; `@19|` bar 19 of the song",
+  desc = "Play the keys in a register, in visual mode at each member; `@@` the last one, `@:` the last command; `@19|` bar 19 of the song",
 })
 local mark_keys = require("paw.marks.keys")
 map("m", function(ctx) mark_keys.mark_key(ctx.char) end, {

@@ -2288,7 +2288,7 @@ local last_paste: LastPaste
 --- at the cursor.
 function view:paste(value: EditModule.Yanked, before?: boolean, count?: integer)
   local clip = self:clip()
-  if not clip or paw.edit.refuses_pieces(value) then
+  if not clip then
     return
   end
   local at = self:beat()
@@ -2310,14 +2310,30 @@ function view:paste(value: EditModule.Yanked, before?: boolean, count?: integer)
     local portions = clips.portions()
     -- Several clips go as their list, one as the clip itself.
     local target = #portions > 1 and portions as EditModule.Target or clip as EditModule.Target
-    local finish = paw.edit.roll.paste(target, value, self.pitch, at, clips.target(at, portions) as EditModule.Portion)
-    if not finish then
-      return
+    if value and value.kind == "pieces" then
+      local pieces = (value as EditModule.Pieces).pieces
+      local top = pieces[1].value.top or 0
+      for _, piece in ipairs(pieces) do
+        local pitch = self.pitch + math.floor((piece.value.top or top) - top)
+        local here = at + piece.beat
+        if not paw.edit.roll.paste(target, piece.value, pitch, here, clips.target(here, portions) as EditModule.Portion) then
+          return
+        end
+      end
+      at = at + paw.edit.pieces_span(value as EditModule.Pieces)
+    else
+      local finish = paw.edit.roll.paste(target, value, self.pitch, at, clips.target(at, portions) as EditModule.Portion)
+      if not finish then
+        return
+      end
+      at = finish
     end
-    at = finish
   end
   self:set(nil, start)
   last_paste = {clip = clip.id, tick = self.tick, finish = at, edits = project_edits("edits")}
+  if value and value.kind == "pieces" then
+    paw.notify("pasted " .. paw.edit.pieces_words(#(value as EditModule.Pieces).pieces * (count or 1)))
+  end
 end
 
 -- The note length: what a click gives a note, and the step of step input.
