@@ -63,7 +63,6 @@ first edit of that kind. The skills hold the rules and the commands.
 | A Lua or Teal test, or a lesson of the tutor | `lua-testing` |
 | Before a commit with tests: delete the tests that guard no behavior | `prune-tests` |
 | An extension | `paw-extension` |
-| A design, a contract, an ADR | `architecture` |
 | A page of the docs, a README | `diataxis-docs` and `plain-writing` |
 | A GIF | `paw-gifs` |
 
@@ -78,10 +77,8 @@ The folder `architecture/` is at the top of the owner's checkout. It
 is local to that machine, and git does not keep it. In a clone it is
 absent. Then the pages in `docs/explanation` give the design.
 
-Use the skill in
-[.claude/skills/architecture](.claude/skills/architecture/SKILL.md)
-before you write a design, start a large change, or change a
-contract. A contract is a trait, a saved type, a file format, a
+Read the design before you write a design, start a large change, or
+change a contract. A contract is a trait, a saved type, a file format, a
 `paw.*` function, a message of the protocol, or a layer.
 
 - Do not change the design without an ADR. Agents propose an ADR, and
