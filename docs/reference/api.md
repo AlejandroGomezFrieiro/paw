@@ -1704,15 +1704,16 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.media.collect()`: Copy every file from outside the project's folder into `media` beside it and point the clips at the copies. A file with the same bytes as one the folder has already is not copied again. One undo step. Returns `{ copied, same, missing, dir }`.
 - `paw.media.edits(clip)`: An audio clip's edit list: `{ { kind, ... } }`.
 - `paw.media.gain_part(clip, from, to, db)`: A gain of `db` on a part of an audio clip, from `from` to `to` seconds of what it plays, in its edit list. Returns how many edits it has.
-- `paw.media.glue(clips)`: Join audio clips of one part into one clip that plays a new file: the clips of the list, by id or as clips. A list of one clip joins it and each audio clip that touches or overlaps it. Lua can also give one clip without a list. Returns { id, file, glued }.
+- `paw.media.glue(clips, done)`: Join audio clips of one part into one clip that plays a new file: the clips of the list, by id or as clips. A list of one clip joins it and each audio clip that touches or overlaps it. Lua can also give one clip without a list. The render runs in the background: the new clip lands as one undo step when it ends, and `done` (if given) gets `{ state, id, file, glued }`. Returns the number of the job.
 - `paw.media.list()`: Every file the project plays: `{ path, missing, inside, on_disk, hash, size }`. `hash` (`b3:` and 64 hexadecimal digits, the BLAKE3 hash of the file's bytes) and `size` are nil until paw has read the file.
 - `paw.media.missing()`: Files the project's clips play that are not there, once each.
-- `paw.media.normalize(clip, level)`: Bring the loudest sample an audio clip plays to `level` dB (0) by its gain. Returns the new gain.
+- `paw.media.normalize(clip, level, done)`: Bring the loudest sample an audio clip plays to `level` dB (0) by its gain. The work runs in the background: the new gain lands as one undo step when it ends, and `done` (if given) gets `{ state, gain }`. The same call again while it runs stops it. Returns the number of the job.
 - `paw.media.pencil(clip, at, values, channel)`: Samples drawn over an audio clip's (a pencil fix), from `at` seconds of what it plays, in one channel (0 or 1) or both, in its edit list. Returns how many edits it has.
 - `paw.media.relink(from, to, anyway)`: Make the clips that play `from` play the file `to`, and find the other files that paw cannot find in the folder of `to`. One undo step. Returns `{ clips, found, missing }`. A file with other sound than `from` had is refused, unless `anyway`.
 - `paw.media.relink_pick()`: Select a file for a file that paw cannot find, or a directory where paw finds all of them.
 - `paw.media.reverse(clip)`: Play an audio clip backwards: a `reverse` in its edit list, which leaves its file as it is (a second reverse takes it away). Returns `{ edits }`.
 - `paw.media.search(dir)`: Find in a directory tree each file that paw cannot find. One undo step. Returns `{ found, missing }`.
+- `paw.media.stop(job)`: Stop the job `job` of `M.normalize` or `M.glue`: nothing lands. Returns true when it ran.
 
 ## Module paw.messages
 
@@ -3096,10 +3097,12 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.api.clip_edits(id)`: An audio clip's edit list, as `clip_edit_add` takes its edits (with times in seconds of its sound).
 - `paw.api.clip_edits_clear(id)`: Take away an audio clip's edit list. Returns how many edits it had.
 - `paw.api.clip_get(id)`
-- `paw.api.clip_glue(ids)`
+- `paw.api.clip_glue(ids)`: Start a job that glues audio clips of one part into one clip that plays a new file, as `clip_normalize` starts a normalize.
+- `paw.api.clip_job_apply(job)`: Land the result of a clip job that ended, as one edit: `state` is "done", or "changed" or "gone" when what the result depends on is not as it was. The file of a glue that lands nowhere goes to `unused/`.
+- `paw.api.clip_job_cancel(job)`: Stop a clip job, or drop the result of one that ended: nothing lands, and the file of a glue goes to `unused/`. Returns whether it was there.
 - `paw.api.clip_link(id)`: Put a linked copy of a MIDI clip right after it, and return the id of the copy. The clips of a link share their notes and controller moves: an edit of one changes all of them. A clip that has no link yet starts one, named after the clip. `clip_get` gives a linked clip's `link` and `link_count`.
 - `paw.api.clip_list(part, from, to)`: --- clips --- The clips of a part, in timeline order. With `from` and `to` (beats), only those that overlap that stretch: a view that shows part of the song asks for what it shows.
-- `paw.api.clip_normalize(id, level)`
+- `paw.api.clip_normalize(id, level)`: Start a job that brings the loudest sample of an audio clip to `level` dB (0) by its gain. It returns at once; `clip.job` says when the work ended, and `clip_job_apply` lands it.
 - `paw.api.clip_note_add(id, note)`: One note at a time, by its place in the notes of the clip (from 1). The functions that add and change a note return its new place, because the notes stay in the order of their start.
 - `paw.api.clip_note_at(id, pitch, beat)`: The note on `pitch` that sounds at `beat`, and its place in the notes of the clip. Nothing when there is no such note.
 - `paw.api.clip_note_remove(id, index)`
