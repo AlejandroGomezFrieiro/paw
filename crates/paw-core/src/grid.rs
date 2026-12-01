@@ -8,7 +8,7 @@
 
 use std::collections::HashMap;
 
-pub use paw_scene::cells::{BOLD, Cell, Color, DIM, ITALIC, REVERSE, Rect, STRIKE, Style, UNDERLINE, rgb};
+pub use paw_scene::cells::{BOLD, Cell, Color, DIM, ITALIC, REVERSE, Rect, STRIKE, Style, UNDERLINE, rgb, visible};
 pub(crate) use paw_scene::cells::Run;
 use paw_scene::color::Rgba;
 
