@@ -303,38 +303,15 @@ function M.label(m: Mark): string
   return m.name or m.letter or ("mark " .. m.id)
 end
 
---- The first block of subproject `nest` in the project, or nil.
-local function first_block(nest: integer): types.Clip
-  local found: types.Clip
-  for _, part in ipairs(api.part_list({all = true}) as {integer}) do
-    for _, c in ipairs(api.clip_list(part) as {types.Clip}) do
-      if c.nest == nest and (not found or c.start < found.start) then
-        found = c
-      end
-    end
-  end
-  return found
-end
-
 --- The seconds of `beat` of timeline `nest` (nil for the song) from its
---- start, in the tempo map of that timeline: the song's map, the own map
---- of a subproject, or the song's map from the first block of a
---- subproject that follows the song.
+--- start: in the song's tempo map, or in the tempo of a subproject as its
+--- first block plays it. The kernel gives a held mark its beat by the same
+--- rule when the tempo changes.
 local function seconds_of(beat: number, nest: integer): number
   if not nest then
     return api.tempo_seconds(beat)
   end
-  if nest == M.timeline() then
-    return paw.time.seconds(beat)
-  end
-  local block = first_block(nest)
-  if not block then
-    return api.tempo_seconds(beat)
-  end
-  if api.nest_own_tempo(block.id) ~= nil then
-    return api.nest_tempo_seconds(block.id, beat)
-  end
-  return api.tempo_seconds(block.start + beat) - api.tempo_seconds(block.start)
+  return api.nest_held_seconds(nest, beat)
 end
 
 --- The text of a held time: `0:22.000`.
