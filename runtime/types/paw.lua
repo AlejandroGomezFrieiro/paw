@@ -3199,6 +3199,13 @@ function paw.edit.pieces_span(value) end
 ---@param n any
 function paw.edit.pieces_words(n) end
 
+--- Say what a paste of `total` pieces over `span` beats did: a warning
+--- when only `landed` of them fit.
+---@param landed any
+---@param total any
+---@param span any
+function paw.edit.say_pieces(landed, total, span) end
+
 --- The clips that a note editor edits, the active one first.
 ---@param v any
 function paw.editor.clips(v) end
@@ -5615,9 +5622,10 @@ function paw.keymap.all(view) end
 --- Type `keys` in normal mode at each member of `sel`, from the last
 --- member to the first, with the cursor on the thing of the member or at
 --- the start of its range. All the runs are a part of the command that
---- runs now, so one undo step. A run that fails stops the rest; the
---- members that ran stay changed. The message says what ran, as `what`
---- (`played @a`), and where it stopped. Gives true when every run ended.
+--- runs now, so one undo step. A run that fails (`run_at_member`) stops
+--- the rest; the members that ran stay changed. The message says what
+--- ran, as `what` (`played @a`), where it stopped, and how many warnings
+--- the other runs gave. Gives true when every run ended.
 ---@param sel any
 ---@param keys any
 ---@param what any

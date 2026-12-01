@@ -189,7 +189,9 @@ A selection of `v` or `Ctrl-v` includes the cell under the cursor, in the same w
 Pasted time replaces the music that was there. With `paw.opt.ripple = true`,
 a delete closes the gap and a paste moves the music after it.
 
-A yank or a delete of a selection of several ranges keeps one piece for each range, with its place from the first range in rows and beats. `p` and `P` in normal mode put every piece at the cursor at its place, so the gaps between the pieces stay, and the message says `pasted 2 pieces over 12 beats`. `p` in visual mode puts a register of one piece into each member, and a register of as many pieces as members puts piece 1 into member 1, piece 2 into member 2, and so on. Other counts refuse with `the register has 3 pieces and the selection 2`.
+A yank or a delete of a selection of several ranges keeps one piece for each range, with its place from the first range in rows and beats. `p` and `P` in normal mode put every piece at the cursor at its place, so the gaps between the pieces stay, and the message says `pasted 2 pieces over 12 beats`.
+
+The pieces go in one after another, in the order of the members, so a later piece replaces what an earlier piece put where they overlap. A piece that would go below the last part, before the start of the song, or outside the pitches 0 to 127 stays out, and the message warns: `pasted 1 of 2 pieces over 4 beats: the others do not fit`. `p` in visual mode puts a register of one piece into each member, and a register of as many pieces as members puts piece 1 into member 1, piece 2 into member 2, and so on. Other counts refuse with `the register has 3 pieces and the selection 2`.
 
 ## Repeat and macros
 
@@ -203,9 +205,11 @@ A yank or a delete of a selection of several ranges keeps one piece for each ran
 | `@@` | Plays the last macro again. |
 | `@:` | Repeats the last command line. |
 
-After a change in visual mode on a selection of several members, or of things, `.` remembers the change and the selection, not the keys that made them. In normal mode, `.` then puts the same shape at the cursor: the primary member goes to the cursor, and each other member keeps its place from it. After a change on a selection of things, such as clips or notes, `.` in normal mode acts on the thing under the cursor. In visual mode, `.` does the last change on each member of the selection that is open now.
+After a change in visual mode on a selection of several members, or of things, `.` remembers the change and the selection, not the keys that made them. In normal mode, `.` then puts the same shape at the cursor: the primary member goes to the cursor, and each other member keeps its place from it. After a change on a selection of things, such as clips or notes, `.` in normal mode acts on the thing under the cursor. In another view than the one of the change, `.` changes nothing and says where the change was. In visual mode, `.` does the last change on each member of the selection that is open now.
 
-`@a` in visual mode and `:'<,'>normal keys` type the keys in normal mode at each member, from the last member to the first, with the cursor on the thing of the member or at the start of its range. All of it is one undo step, and the message says where it ran: `played @a at 3 clips`. A run that fails stops the rest, and the members that ran before it stay changed in that undo step. The message names the member and the reason: `played @a at 1 of 3 clips: stopped at Pad 7: no notes`. `.` in visual mode after a change of normal mode types the keys of the change at each member in the same way.
+`@a` in visual mode and `:'<,'>normal keys` type the keys in normal mode at each member, from the last member to the first, with the cursor on the thing of the member or at the start of its range. All of it is one undo step, and the message says where it ran: `played @a at 3 clips`. `.` in visual mode after a change of normal mode types the keys of the change at each member in the same way.
+
+A run fails when a key gives an error, or when it gives a warning and changes nothing. A run that fails stops the rest, and the members that ran before it stay changed in that undo step. The message names the member and the reason: `played @a at 1 of 3 clips: stopped at Pad 7: no notes`. A warning of a run that did its work does not stop the rest, and the message counts the warnings at the end: `played @a at 50 clips, 3 warnings`.
 
 ## Prompts in insert mode
 

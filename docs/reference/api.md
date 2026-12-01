@@ -730,6 +730,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.edit.move_places(notes, moves, whole)`: Where each move of `moves` goes when its notes are cut into pieces, in beats of the notes: the start of the note that owns it when the notes stay `whole` past a cut (the kernel's rule, `paw.api.control_owners`), so a note that plays across the edge of a comp keeps its own bend and pressure; else, and for a move of the channel, its own start.
 - `paw.edit.pieces_span(value)`: The beats from the start of the first piece of `value` to the end of its last piece: the stretch that a paste of the pieces fills.
 - `paw.edit.pieces_words(n)`: What a paste says of `n` pieces.
+- `paw.edit.say_pieces(landed, total, span)`: Say what a paste of `total` pieces over `span` beats did: a warning when only `landed` of them fit.
 
 ## Module paw.editor
 
@@ -1296,7 +1297,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 
 - `paw.keymap.after_next(fn)`: Run `fn` after paw gets and does the next whole command. Insert mode uses it for Ctrl-o, to return to insert mode after one command.
 - `paw.keymap.all(view)`: Every mapping that can be typed while `view` has focus, each once: normal mode, then what only a selection, an operator or insert mode takes. Each comes with `kind`: "key", "motion", "operator", "object", "visual" or "insert".
-- `paw.keymap.at_members(sel, keys, what)`: Type `keys` in normal mode at each member of `sel`, from the last member to the first, with the cursor on the thing of the member or at the start of its range. All the runs are a part of the command that runs now, so one undo step. A run that fails stops the rest; the members that ran stay changed. The message says what ran, as `what` (`played @a`), and where it stopped. Gives true when every run ended.
+- `paw.keymap.at_members(sel, keys, what)`: Type `keys` in normal mode at each member of `sel`, from the last member to the first, with the cursor on the thing of the member or at the start of its range. All the runs are a part of the command that runs now, so one undo step. A run that fails (`run_at_member`) stops the rest; the members that ran stay changed. The message says what ran, as `what` (`played @a`), where it stopped, and how many warnings the other runs gave. Gives true when every run ended.
 - `paw.keymap.auto(name)`: The place of the automatic mark `name` in the timeline of the window, or nil.
 - `paw.keymap.change(n)`: Go to where an earlier edit happened (`n` back, a negative `n` forward again). The first step from the place of the last edit goes to the one before.
 - `paw.keymap.changed()`: Record a change that is not an edit of the project (the lines of a text buffer). Then `.` repeats the command that made it.

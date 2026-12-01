@@ -151,6 +151,7 @@ local record M
   move_places: function(notes: {types.Note}, moves: {types.Control}, whole: boolean): {number}
   pieces_span: function(value: Pieces): number
   pieces_words: function(n: integer): string
+  say_pieces: function(landed: integer, total: integer, span: number)
 end
 M.arrange, M.roll = A, R
 
@@ -167,6 +168,18 @@ end
 --- What a paste says of `n` pieces.
 function M.pieces_words(n: integer): string
   return n == 1 and "1 piece" or n .. " pieces"
+end
+
+--- Say what a paste of `total` pieces over `span` beats did: a warning
+--- when only `landed` of them fit.
+function M.say_pieces(landed: integer, total: integer, span: number)
+  local over = " over " .. util.amount(span, "beat")
+  if landed < total then
+    return paw.notify(
+      string.format("pasted %d of %s%s: the others do not fit", landed, M.pieces_words(total), over), "warn"
+    )
+  end
+  paw.notify("pasted " .. M.pieces_words(total) .. over)
 end
 
 -- Arrange ---------------------------------------------------------------------
@@ -481,9 +494,13 @@ end
 
 --- Put the stretch of time `value` at `at` on the part of row `row` and
 --- the parts below it: it replaces what is there, or with
---- `paw.opt.ripple` pushes it along.
-local function put_range(value: Yanked, row: integer, at: number)
+--- `paw.opt.ripple` pushes it along. Gives false, and puts nothing, when
+--- it does not fit: a row with no part, or a time before the song.
+local function put_range(value: Yanked, row: integer, at: number): boolean
   local list = paw.groups.rows()
+  if at < 0 or row < 1 or not list[row + #value.rows - 1] then
+    return false
+  end
   for i, clips in ipairs(value.rows) do
     local part = list[row + i - 1]
     if part then
@@ -496,6 +513,7 @@ local function put_range(value: Yanked, row: integer, at: number)
       paste_clips(clips, at, part)
     end
   end
+  return true
 end
 
 --- Put a register's value at the cursor, `count` times one after another.
@@ -555,12 +573,14 @@ function A.paste(value: Yanked, before?: boolean, count?: integer)
     end
   end
   local length = pieces and M.pieces_span(value as Pieces) or value.length
-  local start = at
+  local start, landed = at, 0
   for _ = 1, count or 1 do
     start = at
     if pieces then
       for _, member_piece in ipairs(pieces) do
-        put_range(member_piece.value, row + math.floor(member_piece.row), at + member_piece.beat)
+        if put_range(member_piece.value, row + math.floor(member_piece.row), at + member_piece.beat) then
+          landed = landed + 1
+        end
       end
     else
       put_range(value, row, at)
@@ -572,7 +592,7 @@ function A.paste(value: Yanked, before?: boolean, count?: integer)
   -- Said, so that what the screen said of the yank before is not taken
   -- for what the paste did.
   if pieces then
-    return paw.notify("pasted " .. M.pieces_words(#pieces * (count or 1)) .. " over " .. util.amount(length, "beat"))
+    return M.say_pieces(landed, #pieces * (count or 1), length)
   end
   paw.notify("pasted " .. util.amount(value.length * (count or 1), "beat"))
 end
@@ -1024,7 +1044,7 @@ end
 --- they reach past its end. Returns the beat where the pasted stretch ends.
 --- Given the clips the roll edits, notes yanked from one of them go back
 --- into it and the rest into `into` (one of them; the first by default).
-function R.paste(target: Target, value: Yanked, pitch: integer, beat: number, into?: Portion): number
+function R.paste(target: Target, value: Yanked, pitch: integer, beat: number, into?: Portion): number, integer
   if not value then
     paw.notify("nothing to paste yet", "warn")
     return
@@ -1071,7 +1091,7 @@ function R.paste(target: Target, value: Yanked, pitch: integer, beat: number, in
     end
   end
   paw.notify(pasted == 1 and "pasted 1 note" or "pasted " .. pasted .. " notes")
-  return value.shape == "line" and beat or beat + value.length
+  return value.shape == "line" and beat or beat + value.length, pasted
 end
 
 return M

@@ -2150,9 +2150,16 @@ registers.replay = M.normal
 --- The set that `.` in normal mode gives to the change `change` of a
 --- set: the shape of its ranges with the primary member at the cursor,
 --- or the thing under the cursor for a set of things. Nil, with a
---- warning, when the cursor is on no such thing.
+--- warning, when the cursor is on no such thing, or in another view than
+--- the set's.
 local function set_at_cursor(change: Change): contracts.Selection
   local set = change.set
+  if set.view and set.view ~= paw.ui.focused then
+    local view = paw.ui.views:get(set.view)
+    local name = view and view.title or set.view .. " view"
+    paw.notify("the last change was in the " .. name .. ": press `.` there to do it again", "warn")
+    return nil
+  end
   if set.family == "objects" then
     local spec = selection.kinds[set.kind]
     local ref = spec and spec.at()
@@ -2243,40 +2250,46 @@ function M.repeat_last(n?: integer)
   end
 end
 
---- What fails a run of keys: a key that gave an error, or a warning or an
---- error message that came after `before` (the last message before the
---- run). Gives its text, or nil.
-local function failure(ok: boolean, before: messages.Message): string
-  local list = messages.list
-  local from = 1
-  for i = #list, 1, -1 do
-    if list[i] == before then
-      from = i + 1
-      break
-    end
+--- The count of messages of `level` so far.
+local function count_of(level: string): integer
+  return messages.counts[level] or 0
+end
+
+--- How one run of keys at a member ended: the reason it failed, or nil,
+--- and how many warnings it gave when it did not fail. A run fails on a
+--- key that gave an error, on an error message, or on a warning when it
+--- changed nothing.
+local function run_at_member(keys: {string}): string, integer
+  local errors, warnings = count_of("error"), count_of("warn")
+  local edits_before, texts_before = edits(), text_changes
+  local ok = replay(keys)
+  local new_errors, new_warnings = count_of("error") - errors, count_of("warn") - warnings
+  if new_errors > 0 then
+    return messages.last_text.error
+  elseif not ok then
+    return "a key failed"
   end
-  for i = from, #list do
-    if list[i].level == "warn" or list[i].level == "error" then
-      return list[i].text
-    end
+  local changed = edits() ~= edits_before or text_changes ~= texts_before
+  if new_warnings > 0 and not changed then
+    return messages.last_text.warn
   end
-  return not ok and "a key failed" or nil
+  return nil, new_warnings
 end
 
 --- Type `keys` in normal mode at each member of `sel`, from the last
 --- member to the first, with the cursor on the thing of the member or at
 --- the start of its range. All the runs are a part of the command that
---- runs now, so one undo step. A run that fails stops the rest; the
---- members that ran stay changed. The message says what ran, as `what`
---- (`played @a`), and where it stopped. Gives true when every run ended.
+--- runs now, so one undo step. A run that fails (`run_at_member`) stops
+--- the rest; the members that ran stay changed. The message says what
+--- ran, as `what` (`played @a`), where it stopped, and how many warnings
+--- the other runs gave. Gives true when every run ended.
 function M.at_members(sel: contracts.Selection, keys: {string}, what: string): boolean
-  local done = 0
+  local done, warned = 0, 0
   for i = #sel.members, 1, -1 do
     local member = sel.members[i]
     M.set_mode("n")
     selection.go(member)
-    local before = messages.list[#messages.list]
-    local why = failure(replay(keys), before)
+    local why, warnings = run_at_member(keys)
     if why then
       M.set_mode("n")
       paw.notify(
@@ -2292,10 +2305,15 @@ function M.at_members(sel: contracts.Selection, keys: {string}, what: string): b
       )
       return false
     end
-    done = done + 1
+    done, warned = done + 1, warned + warnings
   end
   M.set_mode("n")
-  paw.notify(what .. " at " .. selection.count_words(sel))
+  local words = what .. " at " .. selection.count_words(sel)
+  if warned > 0 then
+    paw.notify(words .. ", " .. warned .. (warned == 1 and " warning" or " warnings"), "warn")
+  else
+    paw.notify(words)
+  end
   return true
 end
 

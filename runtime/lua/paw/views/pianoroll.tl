@@ -2304,7 +2304,7 @@ function view:paste(value: EditModule.Yanked, before?: boolean, count?: integer)
       end
     end
   end
-  local start = at
+  local start, landed = at, 0
   for _ = 1, count or 1 do
     start = at
     local portions = clips.portions()
@@ -2316,10 +2316,10 @@ function view:paste(value: EditModule.Yanked, before?: boolean, count?: integer)
       for _, piece in ipairs(pieces) do
         local pitch = self.pitch + math.floor((piece.value.top or top) - top)
         local here = at + piece.beat
-        if not paw.edit.roll.paste(
-          target, piece.value, pitch, here, clips.target(here, portions) as EditModule.Portion
-        ) then
-          return
+        local into = clips.target(here, portions) as EditModule.Portion
+        local _, pasted = paw.edit.roll.paste(target, piece.value, pitch, here, into)
+        if pasted and pasted == #(piece.value.notes or {}) then
+          landed = landed + 1
         end
       end
       at = at + paw.edit.pieces_span(value as EditModule.Pieces)
@@ -2336,7 +2336,8 @@ function view:paste(value: EditModule.Yanked, before?: boolean, count?: integer)
   self:set(nil, start)
   last_paste = {clip = clip.id, tick = self.tick, finish = at, edits = project_edits("edits")}
   if value and value.kind == "pieces" then
-    paw.notify("pasted " .. paw.edit.pieces_words(#(value as EditModule.Pieces).pieces * (count or 1)))
+    local pieces = value as EditModule.Pieces
+    paw.edit.say_pieces(landed, #pieces.pieces * (count or 1), paw.edit.pieces_span(pieces))
   end
 end
 

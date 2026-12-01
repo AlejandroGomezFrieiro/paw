@@ -120,6 +120,22 @@ local function a_set_after_a_change()
 end
 measure("a set of 1 000 notes: . then u", { ".", "u" }, 60, a_set_after_a_change)
 B.emit({ bench = "roll", key = "a set of 1 000 notes: . then u", notes = count, places_per_rep = places })
+--- `.` in normal mode after the same change: it makes a set of the note
+--- under the cursor and does the change on it.
+local function normal_after_a_change()
+  a_set_after_a_change()
+  paw.keymap.feed("<Esc><Esc>")
+  roll:set(60, middle)
+  api.ui_snapshot(120, 40)
+  places = 0
+end
+measure("after a change of 1 000 notes: . in normal mode then u", { ".", "u" }, 60, normal_after_a_change)
+B.emit({
+  bench = "roll",
+  key = "after a change of 1 000 notes: . in normal mode then u",
+  notes = count,
+  places_per_rep = places,
+})
 
 --- A drag of the note at the cursor and the 999 others of the set, 16
 --- columns to the right in two steps with a frame at each, let go, then

@@ -179,7 +179,7 @@ test("y, d and p on a set of two ranges in the piano roll keep every piece", fun
   keys("u")
   eq(T.melody(clip), "60@0+1 61@1+1 62@2+1 63@3+1", "one u takes both back")
   keys("0p")
-  eq(said(), "pasted 2 pieces", "p in normal mode puts every piece")
+  eq(said(), "pasted 2 pieces over 3 beats", "p in normal mode puts every piece")
   eq(
     T.melody(clip),
     "60@0+1 60@1+1 61@1+1 62@2+1 62@3+1 63@3+1",
