@@ -42,7 +42,7 @@ other projects.
   click on empty space selects the phrase there". `only` filters by the
   words of the name.
 - At the start, the runner compares the binary with the runtime. Each
-  function of `paw.api` that `runtime/types/paw.lua` declares must be in
+  function of `paw.api` that `runtime/types/paw/api.d.tl` declares must be in
   the binary. An old binary (`PAW_TEST_BIN`) with a new runtime fails
   "the binary has the kernel API of the runtime", and no test runs.
   Build paw again, or use a binary of the same commit.

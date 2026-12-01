@@ -161,7 +161,7 @@ Rules specific to paw:
   mention it as code and link to it.
 - **Tests read the docs**: a test checks every command and key an extension
   registers appears in its README or its doc/*.md; tutor tests check the course matches
-  the lessons; tests/apidoc.lua checks api.md is current. Run
+  the lessons; tests/apidoc.lua checks the kept declarations are current; the tests make api.md, and git does not keep it. Run
   `nix develop -c tests/tools/suite.sh` after any move.
 - **Links**: relative Markdown links; after moving a page, grep the whole
   repo (code comments, manifests, READMEs, tests, flake.nix) for the old

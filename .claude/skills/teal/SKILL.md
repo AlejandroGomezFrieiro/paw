@@ -22,7 +22,7 @@ The list below is the checklist.
 | What | Where | Edit it? |
 |---|---|---|
 | Runtime modules in Teal | `runtime/lua/paw/**/*.tl` | yes |
-| Kernel records (what crosses `paw.api`) | `runtime/lua/paw/types.tl` | yes, from the Rust that builds each table. **No** between the marks of `paw.api.api_schema`: `tools/apidoc.lua` writes those records from the `schemars` schema of the Rust types (`crates/paw-core/src/api_schema.rs`) |
+| Kernel records (what crosses `paw.api`) | `runtime/lua/paw/types.tl` | yes, from the Rust that builds each table. The records of the kernel's schema are in `runtime/lua/paw/types/schema.tl` (**no**: `tools/apidoc.lua` writes them from the `schemars` schema of `crates/paw-core/src/api_schema.rs`). The shapes that the schema names by `x-teal` are in `runtime/lua/paw/types/base.tl` (yes). `types.tl` extends both, so each is `types.Name`; inside types.tl write a generated or base type as `types.Name` |
 | Contracts extensions implement (`View`, `Buftype`, `PartKind`, Role, PickSource<T>, StatusComponent, QueryField, HealthCheck, Manifest…) | `runtime/lua/paw/contracts.tl` (`paw.contracts`) | yes |
 | Kernel event descriptors | `runtime/lua/paw/events/kernel.tl` | **no**: generated |
 | `paw` global, `paw.api`, Lua modules' records, options, role props | `runtime/types/paw.d.tl`, `paw/api.d.tl`, `paw/partial.d.tl`, `paw/opts.d.tl`, `paw/role_props.d.tl`, `paw/untyped.d.tl` | **no**: `tools/apidoc.lua` makes them |
@@ -41,6 +41,8 @@ After a change of one of these, make the files again:
 ```sh
 tests/tools/run.sh --clean --no-plugins -l tools/apidoc.lua
 tests/tools/run.sh --clean --no-plugins -l tools/apidoc.lua check
+# The API reference and runtime/meta/paw.lua are not in git: tools/apidoc.sh
+# makes them. Commit only the kept files that change.
 nix develop -c tools/tlcheck.sh
 ```
 

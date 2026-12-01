@@ -22,8 +22,9 @@ the source of truth; this page is the map):
 - `docs/reference/scripting.md` and the `lua-*.md` pages beside it — the API by area; `docs/reference/events.md` (every hook, one
   table) and buffer types / text buffer kinds.
 - `docs/reference/api.md` (`:help paw.<name>`) — every public function, generated.
-  `runtime/types/paw.lua` is the LuaLS meta file: point LuaLS's
-  `workspace.library` at `runtime/types` to get completion while writing.
+  `runtime/meta/paw.lua` is the LuaLS meta file (not in git; the tests
+  and `tools/apidoc.sh` make it): point LuaLS's `workspace.library` at
+  `runtime/meta` to get completion while writing.
 - `docs/reference/key-rule.md`, `docs/reference/grammar.md` and `docs/reference/keys.md` — the keys a user expects;
   `runtime/lua/paw/keyrule.tl` — the key rule your keys must follow.
 - A bundled extension close to what you want, as a model (below).
