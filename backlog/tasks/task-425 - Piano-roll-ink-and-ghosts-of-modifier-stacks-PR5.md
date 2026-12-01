@@ -1,10 +1,10 @@
 ---
 id: TASK-425
 title: Piano roll ink and ghosts of modifier stacks (PR5)
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-11-29T11:39:00Z'
-updated_date: '2026-12-01T09:57:00Z'
+updated_date: '2026-12-01T12:35:00Z'
 labels:
   - agent:builder
   - ux
@@ -54,4 +54,6 @@ Bundle PR5 of the piano roll design (backlog/docs/designs/piano-roll.md, part 18
 2026-12-01: builder spawned on the M5 branch.
 
 2026-12-01: reported, all six ACs met (ghosts ░, ✕ dropped, ▔ velocity tick, \m looks with refusals, K on ghosts, legend; goldens stack-80/120); bench j 11.5/15, l 12.4/15. ADR 0113 proposed. Decided: the legend count stays in memory; echo ticks stay in the velocity lane. paw-scene NoteProps gained dropped (serde default); the window ignores it. rust-skills not loaded for that one field: accepted. Merge after TASK-75.5.
+
+On main in merge d7998931253c6 (2026-12-01), set Done by tools/board-sync.sh.
 <!-- SECTION:NOTES:END -->
