@@ -12,6 +12,8 @@ Keep a test only if it depends on the intended behavior: it should change only w
 
 If another test already guards the same behavior, prune the copy.
 
+In paw, one test guards one behavior, at the deepest seam that shows it. Cases that differ only in their input are one table-driven test. A guide test checks only the steps of its guide. A test reads no private state (`paw._kernel`, `package.loaded`). Rust tests take their helpers from the `paw-test-support` crate.
+
 Prune tests that depend on:
 
 **The past:** it asserts that removed code stays gone. To bring it back is a decision, not a regression.
