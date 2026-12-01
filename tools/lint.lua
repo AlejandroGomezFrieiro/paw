@@ -67,7 +67,7 @@ function M.tracked(root)
   local top = lines_of("cd " .. quote(root) .. " && git rev-parse --show-toplevel 2>/dev/null")[1]
   local here = lines_of("cd " .. quote(root) .. " && pwd -P")[1]
   if not top or top ~= here then return M.find_files(root) end
-  local out = lines_of("cd " .. quote(root) .. " && git ls-files 2>/dev/null")
+  local out = lines_of("cd " .. quote(root) .. " && git -c core.quotepath=off ls-files 2>/dev/null")
   table.sort(out)
   return out
 end
@@ -87,6 +87,7 @@ function M.read_allowed(root, path, required)
     if not (line:match("^%s*#") or line:match("^%s*$")) then
       local key, count, reason = line:match("^(%S+)%s+(%d+)%s+(%S.*)$")
       if not key then return nil, string.format("%s:%d: not `<key> <count> <reason>`: %s", path, n, line) end
+      if out[key] then return nil, string.format("%s:%d: `%s` is also on line %d", path, n, key, out[key].line) end
       out[key] = { count = tonumber(count), line = n, reason = reason }
     end
   end

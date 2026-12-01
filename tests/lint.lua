@@ -38,6 +38,18 @@ test("lint: a rule that is not named is not run, and an allow-list line with no 
   )
 end)
 
+test("lint: a key twice in an allow-list fails", function()
+  local root = tree("twice", {
+    ["tools/lint/zoom-allowed.txt"] = "extensions/ext/lua/old.lua 1 pixels\nextensions/ext/lua/old.lua 2 more pixels\n",
+    ["extensions/ext/lua/old.lua"] = "local x = b * gui.zoom\n",
+  })
+  eq(
+    problems(root, "zoom"),
+    "tools/lint/zoom-allowed.txt:2: `extensions/ext/lua/old.lua` is also on line 1",
+    "the problem"
+  )
+end)
+
 test("lint: the counts of a rule are lines of its allow-list", function()
   local root = tree("counts", {
     ["extensions/ext/lua/old.lua"] = "local x = b * gui.zoom\nlocal y = b / zoom\n",
