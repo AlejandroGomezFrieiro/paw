@@ -47,7 +47,7 @@ function M.apply_to_clip(clip, pick, fn)
     finish = math.max(finish, n.start + n.length)
   end
   if finish > clip.length + EPS then
-    local grid = paw.timegrid.step("note")
+    local grid = paw.editor.step()
     clip.length = math.ceil(finish / grid - EPS) * grid
   end
   clip:set_notes(keep)
@@ -212,7 +212,7 @@ for lhs, mode in pairs({ gzp = "up", gzP = "down", gzb = "updown", gzB = "played
     function(notes, amount)
       return mo.arpeggiate(notes, {
         mode = mode,
-        step = amount and 1 / amount or opt("arp_step") or paw.timegrid.step("note"),
+        step = amount and 1 / amount or opt("arp_step") or paw.editor.step(),
         gate = opt("arp_gate"),
         tolerance = opt("together"),
       })
@@ -237,7 +237,7 @@ op(
   ALL,
   function(notes, amount, info)
     return mo.quantize(notes, {
-      grid = paw.timegrid.step("note"),
+      grid = paw.editor.step(),
       strength = pct(amount) or opt("strength"),
       swing = opt("swing"),
       offset = info.start,
@@ -250,7 +250,7 @@ op(
   ALL,
   function(notes, amount, info)
     return mo.quantize(notes, {
-      grid = paw.timegrid.step("note"),
+      grid = paw.editor.step(),
       strength = opt("strength"),
       swing = pct(amount) or opt("swing_amount"),
       offset = info.start,

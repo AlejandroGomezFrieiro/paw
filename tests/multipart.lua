@@ -136,7 +136,7 @@ local function cells(width, height)
   local at = function(beat, pitch)
     local x = roll.geometry.keys + math.floor((beat - roll.scroll) * roll.geometry.zoom + 0.5)
     local g = roll.geometry
-    local y = g.head + g.map.index[pitch] - g.first
+    local y = g.head + g.map.rows.index[pitch] - g.map.first
     for _, run in ipairs(shot.rows[y + 1] or {}) do
       if x >= run.x and x < run.x + run.w then
         local chars = {}

@@ -94,19 +94,16 @@ local function clamp(v: integer, lo: integer, hi: integer): integer
   return math.max(lo, math.min(hi, v))
 end
 
---- The window of `view` whose zoom is meant: the one being drawn, the
---- focused one, else the one whose state the view has now.
+--- The window of `view` whose zoom is meant: the one being drawn, else
+--- the one whose state the view's table holds (paw/layout.tl): the window
+--- under the pointer during a gesture, else the one that had the keys
+--- last. Else the focused window.
 function M.window(view: string): Window
-  local u = paw.ui
-  local w = u.drawing_win
+  local w = paw.ui.drawing_win
   if w and w.view == view then
     return w
   end
-  w = paw.layout.current()
-  if w and w.view == view then
-    return w
-  end
-  return paw.layout.bound(view) or w
+  return paw.layout.bound(view) or paw.layout.current()
 end
 
 --- The zoom of a window, nil fields where it has none.

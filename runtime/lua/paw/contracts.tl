@@ -669,6 +669,11 @@ local record contracts
     --- It takes more when it has less, as far as the `min` of the other
     --- windows allows.
     fit_rows: function(self: View, width: integer): integer
+    --- Before each draw of a window of the view, with the size of the
+    --- window: brings the window's state in line with what it can show
+    --- (keeps the cursor on screen, does a fit that waits). The one step of
+    --- a draw that changes state: `render` reads it and changes nothing.
+    settle: function(self: View, width: integer, height: integer, ctx?: RenderContext)
     --- Draws the view in cells.
     render: function(self: View, buf?: Buf, ctx?: RenderContext)
     --- A text of what `render` reads that no event announces, such as

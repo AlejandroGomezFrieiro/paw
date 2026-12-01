@@ -1889,7 +1889,7 @@ local function shift(ctx: Context, dir: integer)
   local changes: {Changed} = {}
   for i, item in ipairs(items) do
     if item.kind == "note" then
-      changes[i] = {item = item, change = {start = math.max(0, item.note.start + steps * timegrid.step("note"))}}
+      changes[i] = {item = item, change = {start = math.max(0, item.note.start + steps * editor.step())}}
     else
       changes[i] = {item = item, change = {start = math.max(0, item.clip.start + steps * timegrid.step())}}
     end
@@ -2028,7 +2028,7 @@ end
 
 local function grid_arg(text: string): number
   if text == "" then
-    return timegrid.step("note")
+    return editor.step()
   end
   local a, b = text:match("^(%d+)/(%d+)$")
   local n = a and 4 * tonumber(a) / tonumber(b) or tonumber(text)

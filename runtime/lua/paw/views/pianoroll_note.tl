@@ -523,7 +523,7 @@ local function step_field(dir: integer): contracts.KeyFn
     if not f.step then
       return paw.notify("the " .. f.key .. " has no steps: `c` types it", "warn")
     end
-    local change = f.step(note, dir * (ctx.count or 1), portion.clip)
+    local change = f.step(note, dir * (ctx.count or 1), portion.clip, view:grid_step())
     local after: types.Note = {
       start = change.start or note.start,
       length = change.length or note.length,

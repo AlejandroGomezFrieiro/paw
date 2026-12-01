@@ -776,7 +776,8 @@ command("clip.insert", function()
   local at = cursor.beat - clip.start
   local ok, why = paw.editor.open(clip)
   if not ok then return paw.notify(why, "warn") end
-  paw.editor.view("midi"):set(nil, math.floor(at / paw.timegrid.step("note") + 1e-9) * paw.timegrid.step("note"))
+  local step = paw.editor.step()
+  paw.editor.view("midi"):set(nil, math.floor(at / step + 1e-9) * step)
   keymap.set_mode("i")
 end, { desc = "Enter notes at the cursor from the keyboard, in a new clip if there is none" })
 command("clip.fade", function(ctx)

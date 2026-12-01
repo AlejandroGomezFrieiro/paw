@@ -420,10 +420,10 @@ test("roll frame: a note added in a folded run of rows shows its row", function(
   open()
   T.keys("zM")
   T.screen(80, 24)
-  eq(roll.geometry.map.list[roll.geometry.map.index[60]].count > 1, true, "C4 is in a gap row")
+  eq(roll.geometry.map.rows.list[roll.geometry.map.rows.index[60]].count > 1, true, "C4 is in a gap row")
   s.verse:add_note({ pitch = 60, start = 8, length = 1, velocity = 90 })
   T.screen(80, 24)
-  eq(roll.geometry.map.list[roll.geometry.map.index[60]].count, 1, "C4 has a row of its own")
+  eq(roll.geometry.map.rows.list[roll.geometry.map.rows.index[60]].count, 1, "C4 has a row of its own")
 end)
 
 test(
@@ -440,7 +440,7 @@ test(
     end
     local step = first_line(4)
     eq(step > first_line(16), true, "the grid on screen is wider than the option's")
-    eq(paw.timegrid.step("note"), step, "the step of the note grid is the window's")
+    eq(paw.editor.step(), step, "the step of the note grid is the window's")
     T.keys("0l")
     eq(roll:beat(), step, "l steps by the grid on screen")
     s.verse:add_note({ pitch = 60, start = 0.6 * step, length = step, velocity = 90 })
@@ -500,7 +500,7 @@ test("roll frame: after zM and a delete of every note, j, k and Enter work on th
   eq(#roll:clip():notes(), 0, "x deleted both notes")
   T.keys("jk")
   T.screen(80, 24)
-  eq(roll.geometry.map.index[roll.pitch] ~= nil, true, "the cursor is on a row that shows")
+  eq(roll.geometry.map.rows.index[roll.pitch] ~= nil, true, "the cursor is on a row that shows")
   T.keys("<CR>")
   T.screen(80, 24)
   eq(#roll:clip():notes(), 1, "Enter draws a note at the cursor")

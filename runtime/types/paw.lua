@@ -2291,6 +2291,7 @@ function paw.controls.is(control, kind, number) end
 --- height `f0` to `beat1` at `f1`. It replaces the moves of that kind
 --- between them, with one move on each step of the grid (each 32nd of a
 --- beat when `free`), with the two ends. The new moves are then selected.
+--- `grid` is the step of the editor's note grid in beats.
 ---@param clip any
 ---@param kind any
 ---@param number any
@@ -2299,16 +2300,19 @@ function paw.controls.is(control, kind, number) end
 ---@param beat1 any
 ---@param f1 any
 ---@param free any
-function paw.controls.line(clip, kind, number, beat0, f0, beat1, f1, free) end
+---@param grid any
+function paw.controls.line(clip, kind, number, beat0, f0, beat1, f1, free, grid) end
 
 --- Move the selected moves `dbeat` later and `dfraction` of the height of
 --- the lane up. The first move goes onto the grid unless `free`. The other
 --- moves keep their distance from it. No move leaves the clip or the lane.
+--- `grid` is the step of the editor's note grid in beats.
 ---@param clip any
 ---@param dbeat any
 ---@param dfraction any
 ---@param free any
-function paw.controls.move(clip, dbeat, dfraction, free) end
+---@param grid any
+function paw.controls.move(clip, dbeat, dfraction, free, grid) end
 
 --- Take the chosen moves away. Returns how many went.
 ---@param clip any
@@ -3234,6 +3238,12 @@ function paw.editor.follow() end
 ---@param name any
 function paw.editor.get(name) end
 
+--- The note grid of the note editor that the modules serve (`view`). An
+--- editor whose windows have a zoom of their own, as the piano roll, gives
+--- the grid of its window (`time_grid`). Else it is the grid of the note
+--- editors at the zoom of `paw.opt.note_zoom`.
+function paw.editor.grid() end
+
 --- Draw `paint(layer)` as a layer of every note editor, replacing one of
 --- the same name (nil removes it), from back to front by `order`.
 --- `contracts.NoteLayer` tells what `layer` holds. A failing layer is
@@ -3272,6 +3282,11 @@ function paw.editor.paint_layers(layer) end
 --- a window shows it. Nil when none shows.
 ---@param kind any
 function paw.editor.shown(kind) end
+
+--- The step of `paw.editor.grid()` in beats, at beat `at` of the song.
+--- Commands and keys that snap notes to the grid use it.
+---@param at any
+function paw.editor.step(at) end
 
 --- Show the clip of the window with the keys in the editor `name`, in
 --- the same window, with the same cursor. `Ctrl-^` shows the editor
@@ -11514,10 +11529,6 @@ function paw.timegrid.new(spec) end
 ---@param beats any
 function paw.timegrid.note_text(beats) end
 
---- The columns per beat of the window: its own after a fit or a zoom,
---- else `paw.opt.note_zoom`.
-function paw.timegrid.note_zoom() end
-
 --- What a grid setting stands for, or nil and what a setting can be.
 ---@param value any
 function paw.timegrid.parse(value) end
@@ -11525,13 +11536,19 @@ function paw.timegrid.parse(value) end
 --- The closed time folds of the window: the grid takes each as one cell.
 function paw.timegrid.spans() end
 
---- The step of the window's grid in beats, for code that needs a number:
---- a number setting as it is, a note value's step, else the width of the
---- cell at beat `at` (the start when not given). `which` is "note" for the
---- note editors' grid.
+--- The step of the window's grid in beats (`step_of`). `which` is "note"
+--- for the note editors' grid at the zoom of `paw.opt.note_zoom`: a note
+--- editor with a zoom of its own gives its step (`paw.editor.step()`).
 ---@param which any
 ---@param at any
 function paw.timegrid.step(which, at) end
+
+--- The step of a grid in beats, for code that needs a number: a number
+--- setting as it is, a note value's step, else the width of the cell at
+--- beat `at` (the start when not given).
+---@param g any
+---@param at any
+function paw.timegrid.step_of(g, at) end
 
 --- A beat as ticks: the nearest tick. The one place where a beat from the
 --- API, the kernel or the pointer becomes a tick.
