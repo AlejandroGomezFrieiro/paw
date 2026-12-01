@@ -189,12 +189,24 @@ impl Spare {
         self.cells.pop().unwrap_or_default()
     }
 
+    /// Keep the buffers of `parts` that hold memory. A part kept by
+    /// [`Grid::live_keep`] leaves empty buffers behind. Those must not go on
+    /// the stack: a frame takes as many buffers as it draws parts, so empty
+    /// ones on top would bury the full ones below them, for good.
     fn give(&mut self, parts: &mut Vec<Live>) {
         for part in parts.drain(..) {
-            self.cells.push(part.under);
-            self.cells.push(part.drawn);
-            self.over.push(part.over);
+            self.cells.extend([part.under, part.drawn].into_iter().filter(|cells| cells.capacity() > 0));
+            if part.over.capacity() > 0 {
+                self.over.push(part.over);
+            }
         }
+    }
+
+    /// Free what the next frame of `parts` live parts cannot take: two
+    /// buffers of cells and one of cells drawn over for each part.
+    fn trim(&mut self, parts: usize) {
+        self.cells.truncate(2 * parts);
+        self.over.truncate(parts);
     }
 }
 
@@ -405,6 +417,7 @@ impl Grid {
             self.live_changed = true;
         }
         self.spare.give(&mut self.live_before);
+        self.spare.trim(self.live.len());
     }
 
     /// Take the live parts off the frame, the last drawn first, to draw
@@ -734,6 +747,48 @@ mod tests {
         grid.live_seal();
         assert_eq!(row(&grid), "=bcde|g#ij");
         assert!(grid.live_changed());
+    }
+
+    /// The bytes that the live parts of `grid` hold, in use and spare.
+    fn live_bytes(grid: &Grid) -> usize {
+        let part_cells = |part: &Live| part.under.capacity() + part.drawn.capacity();
+        let cells = grid.spare.cells.iter().map(Vec::capacity).sum::<usize>()
+            + grid.live.iter().chain(&grid.live_before).map(part_cells).sum::<usize>();
+        let over = grid.spare.over.iter().map(Vec::capacity).sum::<usize>()
+            + grid.live.iter().chain(&grid.live_before).map(|part| part.over.capacity()).sum::<usize>();
+        cells * size_of::<Cell>()
+            + over * size_of::<(usize, Cell)>()
+            + grid.spare.cells.capacity() * size_of::<Vec<Cell>>()
+            + grid.spare.over.capacity() * size_of::<Vec<(usize, Cell)>>()
+    }
+
+    #[test]
+    fn live_frames_that_draw_one_part_and_keep_the_next_hold_the_same_memory() {
+        let mut grid = Grid::new(187, 56);
+        let clip = grid.rect();
+        let plain = Style::default();
+        let view = Rect { x: 0, y: 1, w: 187, h: 54 };
+        let status = Rect { x: 0, y: 55, w: 187, h: 1 };
+        let draw = |grid: &mut Grid, at: i32| {
+            let part = grid.live_begin(view).unwrap();
+            grid.text(clip, at, 1, "|", plain);
+            grid.live_end(part);
+            if grid.live_keep(1).is_none() {
+                let part = grid.live_begin(status).unwrap();
+                grid.text(clip, 0, 55, "playing", plain);
+                grid.live_end(part);
+            }
+        };
+        draw(&mut grid, 0);
+        grid.live_seal();
+        let mut held = Vec::new();
+        for frame in 1..=400 {
+            grid.live_restore();
+            draw(&mut grid, frame % 187);
+            grid.live_seal();
+            held.push(live_bytes(&grid));
+        }
+        assert_eq!(held[399], held[9], "the bytes held after 10 frames and after 400");
     }
 
     #[test]
