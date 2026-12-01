@@ -467,12 +467,7 @@ mod props;
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn scratch(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("paw-undofile-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        dir
-    }
+    use paw_test_support::scratch;
 
     fn entry(id: StateId, parent: Option<StateId>, children: Vec<StateId>, files: BlobId) -> StateEntry {
         StateEntry {
@@ -540,6 +535,5 @@ mod tests {
         assert_eq!(read_tree(&dir).unwrap().as_ref(), Some(&tree));
         assert!(store.get(ids[1]).is_err(), "its blobs are removed");
         assert_eq!(store.read_files(ids[2]).unwrap()[Path::new("parts/a/clips/x.midi2")][..], [2; 1000]);
-        let _ = std::fs::remove_dir_all(&dir);
     }
 }

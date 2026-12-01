@@ -1,9 +1,10 @@
 ---
 id: TASK-552
 title: Normalize keeps its result in the job handle
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-01T11:46:00Z'
+updated_date: '2026-12-01T17:01:00Z'
 labels:
   - agent:builder
   - refactor

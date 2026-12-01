@@ -1,6 +1,7 @@
 use super::*;
 use crate::session::project_files::MemoryFiles;
 use crate::model::{Clip, ClipContent, Note, Project, Part};
+use paw_test_support::scratch;
 
 #[test]
 fn the_ids_of_a_parts_text_are_the_own_ids_of_the_walk_and_its_chain() {
@@ -44,16 +45,6 @@ fn a_part_from_outside_gets_a_new_id_for_each_id_of_the_walk_that_the_project_ha
         }
         _ => {}
     });
-}
-
-fn scratch(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!(
-        "paw-folder-{name}-{}-{:?}",
-        std::process::id(),
-        std::thread::current().id()
-    ));
-    let _ = std::fs::remove_dir_all(&dir);
-    dir
 }
 
 fn clip(id: u64, name: &str, start: f64, seed: u64) -> Arc<Clip> {
@@ -141,7 +132,6 @@ fn a_change_of_one_modifier_value_is_one_changed_line_of_part_json() {
     let changed: Vec<_> = before.lines().zip(after.lines()).filter(|(a, b)| a != b).collect();
     assert_eq!(before.lines().count(), after.lines().count());
     assert_eq!(changed, [("            \"add\": -10", "            \"add\": -20")]);
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
@@ -229,7 +219,6 @@ fn custom_clips_save_their_data_in_one_canonical_form() {
     std::fs::write(dir.join(clips).join("intro.video.json"), "{\n  \"a\": }").unwrap();
     let err = format!("{:#}", read_err(&dir));
     assert!(err.contains("intro.video.json") && err.contains("line 2 column 8"), "{err}");
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 fn read_err(dir: &Path) -> anyhow::Error {
@@ -325,7 +314,6 @@ fn a_project_comes_back_from_its_folder() {
     assert_eq!(again.files, layout.files);
     let done = commit(&dir, &again, None, &OwnWrites::default()).unwrap();
     assert!(done.written.is_empty(), "{:?}", done.written);
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// A project with a part kind, a group of three levels and a sung note,
@@ -527,8 +515,6 @@ fn sections_of_an_absent_extension_are_saved_with_the_same_bytes() {
     let done = commit(&dir, &layout, None, &OwnWrites::default()).unwrap();
     assert_eq!(done.unused, [PathBuf::from("ext/gone/state.bin")]);
     assert_eq!(std::fs::read(dir.join("unused/ext/gone/state.bin")).unwrap(), files[0].1);
-    let _ = std::fs::remove_dir_all(&dir);
-    let _ = std::fs::remove_dir_all(&again);
 }
 
 #[cfg(unix)]
@@ -548,8 +534,6 @@ fn a_link_in_a_section_folder_stays_where_it_is_on_a_save() {
     assert!(done.unused.is_empty(), "{done:?}");
     assert!(link.symlink_metadata().unwrap().is_symlink());
     assert!(!dir.join("unused").exists());
-    let _ = std::fs::remove_dir_all(&dir);
-    let _ = std::fs::remove_dir_all(&outside);
 }
 
 /// The project as canonical text, its notes named as an open names them,
@@ -574,7 +558,8 @@ fn a_project_comes_back_from_its_files_in_memory() {
     .into();
     show.parts.push(Arc::new(part));
     // Nothing is on the disk: every file comes from the map.
-    let dir = scratch("memory");
+    let root = scratch("memory");
+    let dir = root.join("song");
     for p in [demo(), project(3, 4), show, chains(), interleaved()] {
         let layout = layout(&p, &json!({ "tempo": 1 }), Some(&json!({ "tabs": [] })), &SaveFolder::on_disk(&dir, &Home::default())).unwrap();
         let files = layout.files.into_iter().map(|(k, v)| (k, Arc::from(v))).collect();
@@ -732,7 +717,6 @@ fn timing() {
         "folder read: median {:.2} ms (min {:.2}, max {:.2}); one JSON parse: median {:.2} ms (min {:.2}, max {:.2})",
         folder[7], folder[0], folder[14], one[7], one[0], one[14]
     );
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// A session on the null backend with the project that it starts with.
@@ -744,7 +728,7 @@ pub(super) fn a_session() -> crate::session::Session {
 }
 
 /// The song `chains()` written in a new folder: its parts T1 and T2 link a rack.
-fn song_with_a_rack(name: &str) -> PathBuf {
+fn song_with_a_rack(name: &str) -> paw_test_support::Scratch {
     let dir = scratch(name);
     let files = layout(&chains(), &json!({}), None, &SaveFolder::on_disk(&dir, &Home::default())).unwrap();
     commit(&dir, &files, None, &crate::session::OwnWrites::default()).unwrap();
@@ -801,9 +785,6 @@ fn a_part_folder_of_a_song_with_a_rack_brings_the_definition_and_the_song_opens_
     back.project.validate().expect("the song opens again");
     assert_eq!(back.project.racks.iter().count(), 1, "the definition comes from the part folder");
     assert!(back.problems.is_empty(), "{:?}", back.problems);
-    for d in [other, dir] {
-        let _ = std::fs::remove_dir_all(&d);
-    }
 }
 
 /// The song `linked_song()` saved in a new folder: its part Lead has
@@ -856,7 +837,7 @@ fn a_part_folder_whose_link_has_no_notes_file_comes_in_with_plain_clips_and_says
 /// A session whose song has Bus (1) and Lead (2), with the part T2 of
 /// `song_with_a_rack(name)` from outside, which takes a new id since
 /// Lead has 2. Gives the session, the other song's folder and T2's id.
-fn a_song_with_t2_from_outside(name: &str) -> (crate::session::Session, PathBuf, u64) {
+fn a_song_with_t2_from_outside(name: &str) -> (crate::session::Session, paw_test_support::Scratch, u64) {
     let other = song_with_a_rack(name);
     let mut session = a_session();
     let parts = |p: &mut Project| {
@@ -876,7 +857,7 @@ fn a_song_with_t2_from_outside(name: &str) -> (crate::session::Session, PathBuf,
 #[test]
 fn routes_to_a_part_from_outside_name_it_after_the_song_grows_and_opens_again() {
     let dir = scratch("stable-here");
-    let (mut session, other, t2) = a_song_with_t2_from_outside("stable-other");
+    let (mut session, _other, t2) = a_song_with_t2_from_outside("stable-other");
     assert_ne!(t2, 2, "T2 takes a new id");
     let route = |p: &mut Project| {
         p.set_sends(2, &[crate::model::Send { target: t2, level: -6.0, pre: false }]);
@@ -908,15 +889,12 @@ fn routes_to_a_part_from_outside_name_it_after_the_song_grows_and_opens_again() 
     assert!(session.doc.undo(), "the growth is one step");
     let undone = layout(&session.doc.project, &json!({}), None, &SaveFolder::on_disk(&dir, &Home::default())).unwrap();
     assert_eq!(undone.files, routed.files, "and the song is as it was");
-    for d in [other, dir] {
-        let _ = std::fs::remove_dir_all(&d);
-    }
 }
 
 #[test]
 fn a_part_from_outside_keeps_its_id_when_a_device_of_a_chain_file_needs_a_new_one() {
     let dir = scratch("chain-file-here");
-    let (mut session, other, t2) = a_song_with_t2_from_outside("chain-file-other");
+    let (mut session, _other, t2) = a_song_with_t2_from_outside("chain-file-other");
     let arrange = |p: &mut Project| {
         Arc::make_mut(p.parts.iter_mut().find(|t| t.id() == t2).context("T2")?).set_id(1000);
         let bus = p.part_mut(1).context("Bus")?;
@@ -944,15 +922,12 @@ fn a_part_from_outside_keeps_its_id_when_a_device_of_a_chain_file_needs_a_new_on
     let lead_device = back.part(2).unwrap().devices()[0].id;
     assert!(![999, 1000].contains(&lead_device), "the device of the chain file takes a free id, not {lead_device}");
     assert_eq!(layout(&back, &json!({}), None, &SaveFolder::on_disk(&dir, &Home::default())).unwrap().files, files.files);
-    for d in [other, dir, library] {
-        let _ = std::fs::remove_dir_all(&d);
-    }
 }
 
 #[test]
 fn a_part_from_outside_whose_id_the_song_gives_another_part_takes_a_new_one_and_says_so() {
     let dir = scratch("taken-id-here");
-    let (session, other, t2) = a_song_with_t2_from_outside("taken-id-other");
+    let (session, _other, t2) = a_song_with_t2_from_outside("taken-id-other");
     let files = layout(&session.doc.project, &json!({}), None, &SaveFolder::on_disk(&dir, &Home::default())).unwrap();
     commit(&dir, &files, None, &crate::session::OwnWrites::default()).unwrap();
     let toml = dir.join(PROJECT_FILE);
@@ -968,9 +943,6 @@ fn a_part_from_outside_whose_id_the_song_gives_another_part_takes_a_new_one_and_
     let t2 = read.project.parts.iter().find(|t| t.name == "T2").expect("T2");
     assert_ne!(t2.id(), 1, "T2 takes a new id");
     assert!(read.problems.iter().any(|p| p.contains("parts/T2") && p.contains("takes a new id")), "{:?}", read.problems);
-    for d in [other, dir] {
-        let _ = std::fs::remove_dir_all(&d);
-    }
 }
 
 #[test]
@@ -998,9 +970,6 @@ fn an_edit_of_a_rack_that_only_a_part_from_outside_links_makes_the_part_the_song
     assert_eq!(layout(&back, &json!({}), None, &SaveFolder::on_disk(&dir, &Home::default())).unwrap().files, files.files);
     assert!(session.doc.undo(), "the edit is one step");
     assert!(session.doc.project.part(t2).unwrap().source.is_some(), "and T2 refers to its folder again");
-    for d in [other, dir] {
-        let _ = std::fs::remove_dir_all(&d);
-    }
 }
 
 #[test]
@@ -1025,9 +994,6 @@ fn a_part_folder_of_a_song_without_its_rack_is_refused_and_a_song_that_names_it_
     let part = back.project.parts.iter().find(|t| t.name == "T2").expect("T2");
     assert!(part.linked_racks().is_empty(), "the part keeps its devices and links nothing");
     assert!(!part.devices().is_empty());
-    for d in [other, dir] {
-        let _ = std::fs::remove_dir_all(&d);
-    }
 }
 
 /// The files of the folder `dir` of the corpus of the render gate, by

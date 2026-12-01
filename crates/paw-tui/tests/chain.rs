@@ -1,17 +1,13 @@
 //! `paw chain`: the schema of paw for other tools, and the verbs that
 //! check, lint, format, print and apply a text of the chain language.
 
-mod sealed;
-
 use std::path::{Path, PathBuf};
-use std::process::Command;
+
+use paw_test_support::{Scratch, scratch_in, sealed_command};
 
 /// A folder of this test's own under the target folder.
-fn scratch(name: &str) -> PathBuf {
-    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("chain-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).expect("a scratch folder");
-    dir
+fn scratch(name: &str) -> Scratch {
+    scratch_in(Path::new(env!("CARGO_TARGET_TMPDIR")), &format!("chain-{name}"))
 }
 
 /// Write `text` to the file `name` in `dir`.
@@ -22,8 +18,8 @@ fn write(dir: &Path, name: &str, text: impl AsRef<[u8]>) {
 /// Run `paw chain <args> --no-plugins` in `dir`: the exit code, what it
 /// printed and what it printed to the standard error.
 fn run(dir: &Path, args: &[&str]) -> (i32, String, String) {
-    let mut command = Command::new(env!("CARGO_BIN_EXE_paw"));
-    sealed::seal(&mut command, dir).current_dir(dir).arg("chain").args(args).arg("--no-plugins");
+    let mut command = sealed_command(env!("CARGO_BIN_EXE_paw"), dir);
+    command.current_dir(dir).arg("chain").args(args).arg("--no-plugins");
     let output = command.output().expect("paw runs");
     let stderr = String::from_utf8_lossy(&output.stderr).into_owned();
     let code = output.status.code().unwrap_or_else(|| panic!("paw chain {args:?} ends with a signal: {stderr}"));
@@ -46,7 +42,6 @@ fn paw_chain_schema_prints_the_schema_of_paw_as_json() {
     assert_eq!(schema.host, "paw");
     assert!(schema.device("compressor").is_some(), "a built-in device is in the schema");
     assert!(schema.split("band").is_some(), "a kind of split is in the schema");
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
@@ -70,7 +65,6 @@ fn check_lint_and_fmt_of_a_file_give_the_diagnostics_as_lines_or_json() {
     assert_eq!(chain(&dir, &["fmt", "lint.chain", "--check"]), (1, "lint.chain: not formatted\n".into()));
     assert_eq!(chain(&dir, &["fmt", "lint.chain"]), (0, "chain 1\ncompressor\n".into()), "the formatter leaves out a default");
     assert_eq!(chain(&dir, &["fmt", "good.chain", "--check"]), (0, String::new()));
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// A project folder `song` in `dir`, as paw saves it: the part Vox with a
@@ -81,8 +75,8 @@ fn song(dir: &Path) {
                      local verb = paw.add_part({ name = 'Verb' })\nvox.sends = { { target = verb.id, level = -9 } }\n\
                      paw.api.project_save(...)\n";
     std::fs::write(&script, make_song).expect("the script is written");
-    let mut make = Command::new(env!("CARGO_BIN_EXE_paw"));
-    sealed::seal(&mut make, dir).args(["--clean", "--no-plugins", "-l"]).arg(&script).arg(dir.join("song"));
+    let mut make = sealed_command(env!("CARGO_BIN_EXE_paw"), dir);
+    make.args(["--clean", "--no-plugins", "-l"]).arg(&script).arg(dir.join("song"));
     assert!(make.status().expect("paw runs").success(), "the project is made");
 }
 
@@ -140,7 +134,6 @@ fn print_gives_the_part_graph_of_a_part_and_apply_writes_an_edit_of_it_to_the_pr
     write(&dir, "inserts.chain", "chain 1\ncompressor #2 ratio=6\n");
     assert_eq!(chain(&dir, &["apply", "song", "Vox", "inserts.chain"]), (0, "applied: changed #2 ratio 2 to 6\n".into()), "a text of version 1 changes the inserts only");
     assert_eq!(chain(&dir, &["print", "song", "Nobody"]), (1, "the project has no part \"Nobody\"\n".into()));
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
@@ -161,7 +154,6 @@ fn apply_of_a_text_printed_before_a_change_is_refused_and_changes_no_byte_and_fo
     assert_eq!(chain(&dir, &["apply", "song", "Vox", "same.chain"]), (0, "Vox: no change\n".into()), "a print and an apply with no change between");
     write(&dir, "hand.chain", "chain 2 \"Vox\"\nstrip #1\n  compressor #2\nsend #s1 level=-9dB\n#1 -> #s1\n#s1 -> @\"Verb\"\n#1 -> @\"Master\"\n");
     assert_eq!(chain(&dir, &["apply", "song", "Vox", "hand.chain"]), (0, "Vox: send To Verb -3 dB to -9 dB\n".into()), "a text with no rev applies");
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
@@ -191,7 +183,6 @@ fn apply_and_test_refuse_a_part_graph_with_an_error_say_its_line_and_code_and_ch
     assert!(out.contains(&error), "the test names the line and the code of the error: {out}");
     assert!(out.ends_with("the text has an error: no check ran\n"), "{out}");
     assert_eq!(files(&dir.join("song")), before, "a test changes nothing on disk");
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
@@ -209,7 +200,6 @@ fn test_renders_the_inserts_of_the_head_of_a_part_graph_with_the_bypass_of_each_
     let (code, out) = chain(&dir, &["test", "half.chain"]);
     assert_eq!(code, 0, "the second gain is bypassed: {out}");
     assert!(out.starts_with("half.chain:7: pass gain pink -20dB = -6dB +- 0.5dB"), "{out}");
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
@@ -226,7 +216,6 @@ fn test_renders_a_test_signal_through_the_chain_and_says_each_check() {
     assert!(lines[2].starts_with("half.chain:6: pass peak <= -1dB"), "{out}");
     assert!(lines[3].starts_with("half.chain:7: FAIL gain pink -20dB = 0dB +- 0.5dB"), "{out}");
     assert_eq!(lines[4], "1 of 4 checks fail");
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
@@ -240,7 +229,6 @@ fn a_lint_of_an_extension_that_fails_stops_check_and_lint_with_one_line_and_no_t
         assert_eq!((code, stdout.as_str()), (1, "good.chain: error: the lint X009 failed: the lint is broken\n"), "{verb}: {stderr}");
         assert!(!stderr.contains("traceback"), "{verb} prints no traceback: {stderr}");
     }
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
@@ -259,7 +247,6 @@ fn a_text_with_no_header_or_an_unknown_version_is_an_error_with_its_line_and_cod
         assert!(out.starts_with(&format!("{file}:1:")), "{file}: {out}");
     }
     assert_eq!(files(&dir.join("song")), before, "a refused apply changes nothing on disk");
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
@@ -271,5 +258,4 @@ fn a_text_of_version_1_with_a_part_is_checked_and_tested_as_the_inserts_of_a_str
     let (code, out) = chain(&dir, &["test", "half.chain", "--project", "song", "--part", "Vox"]);
     assert_eq!(code, 0, "{out}");
     assert!(out.starts_with("half.chain:4: pass gain pink -20dB = -6dB +- 0.5dB"), "{out}");
-    let _ = std::fs::remove_dir_all(&dir);
 }

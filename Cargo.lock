@@ -3333,6 +3333,7 @@ dependencies = [
  "paw-proto",
  "paw-raster",
  "paw-scene",
+ "paw-test-support",
  "paw-types",
  "percent-encoding",
  "proptest",
@@ -3467,12 +3468,12 @@ dependencies = [
  "include_dir",
  "paw-measure",
  "paw-proto",
+ "paw-test-support",
  "paw-types",
  "rmcp",
  "rustix 1.1.6",
  "serde",
  "serde_json",
- "tempfile",
  "tokio",
  "tracing",
  "tracing-subscriber",
@@ -3556,6 +3557,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "paw-test-support"
+version = "0.1.0"
+dependencies = [
+ "tempfile",
+]
+
+[[package]]
 name = "paw-tui"
 version = "0.1.0"
 dependencies = [
@@ -3573,6 +3581,7 @@ dependencies = [
  "paw-proto",
  "paw-raster",
  "paw-scene",
+ "paw-test-support",
  "rustix 1.1.6",
  "serde_json",
  "signal-hook",
