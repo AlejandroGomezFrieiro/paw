@@ -131,9 +131,6 @@ contract. A contract is a trait, a saved type, a file format, a
   sandbox of `.claude/settings.json`. Start an agent with
   `nix run .#agent`: it adds limits on processes and memory
   ([the guide](docs/how-to/run-a-coding-agent-with-limits.md)).
-- Pi: use the [agent setup guide](docs/how-to/run-a-coding-agent-with-limits.md)
-  to install skills, check the hooks, or change the model. Pi has no
-  sandbox. Run it in a container when commands must not reach the host.
 - Backlog: start the `Agent` description with `TASK-<id>:` to assign a
   ticket. Use its `agent:` label to choose `paw-builder` or `paw-worker`.
 - Work in the dev shell of the flake (`nix develop`, or `direnv` with

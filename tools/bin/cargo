@@ -61,7 +61,6 @@ if [ -n "$root" ]; then
 fi
 
 . "$here/../queue-defaults.sh"
-paw_locks_shared "cargo (tools/bin)" || exit 2
 if ! command -v "$PAW_HEAVY" > /dev/null; then
   echo "cargo (tools/bin): heavy is not on PATH. Enter the dev shell again (direnv reload, or nix develop)." >&2
   exit 127

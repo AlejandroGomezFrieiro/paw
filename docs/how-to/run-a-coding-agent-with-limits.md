@@ -1,6 +1,6 @@
 # How to run a coding agent with limits
 
-<!-- tags: agent claude-code pi -->
+<!-- tags: agent claude-code -->
 
 The guide shows you how to start Claude Code on a checkout of paw, so
 that the processes it starts can't use up the processes, the memory or the
@@ -136,7 +136,7 @@ in a commit of its own, so that each agent gets the same rules.
 
 ## Check GitHub access
 
-Pi and Claude Code can use `git` for local work and `gh` for pull
+A coding agent can use `git` for local work and `gh` for pull
 requests. The dev shell includes `gh`. To check which repository and
 permissions are available to the agent, run from the checkout:
 
@@ -156,61 +156,3 @@ and approve the request in your browser.
 An agent in a sandbox may not see the GitHub login. In that case, run the
 authenticated command from a signed-in terminal. Keep tokens out of the
 checkout and out of the agent's chat.
-
-## Set up `pi`
-
-Start `pi` in the checkout and approve project trust after you review the
-configuration. Pi reads `AGENTS.md`, loads the skills in `.claude/skills`,
-and installs the packages in `.pi/settings.json`. The package list covers
-the agent team, pi-lens, MCP, the browser, terminal output, and cache statistics.
-The Teal server is in `.pi-lens.json`. Automatic format and fixes are off.
-
-To add the Matt Pocock skills, clone them into your Pi skill folder:
-
-```sh
-git clone --depth 1 https://github.com/mattpocock/skills.git \
-  ~/.pi/agent/skills/mattpocock-skills
-```
-
-Use `git pull` in that clone to update the skills. Start a new session after
-installation. Use `/skill:retro` to start a retrospective. Agents can load
-skills by name with the `Skill` tool. The paw reviewer uses `code-review`.
-
-## Assign a ticket in `pi`
-
-Start the `Agent` call's `description` with `TASK-<id>:` and add a short
-summary. Use the full ID for a child ticket, such as `TASK-<parent>.<child>:`.
-Use the ticket's `agent:` label to select the builder or worker, and use a
-separate call for each assignment. Pi reads the title from Backlog and shows
-the assignment in `/agents`. The footer shows up to three active agents and
-a count of the rest. Use `/agents` for the full list.
-
-## Check `pi` after a change
-
-Run `node tools/pi-smoke.mjs` after Pi has installed the project packages.
-The check needs Node.js 24 and Pi on `PATH`. It uses a scratch checkout and a
-local HTTP server. It needs no provider credentials and makes no paid requests.
-The pre-commit hook runs it when you stage a Pi configuration or test change.
-
-The project sets DeepSeek V4.1 Flash 1017 at `high` in `.pi/settings.json` and
-the paw agent files in `.pi/agents/`. OpenRouter serves it through other
-providers, and the model keeps one of them for the session, so the prompt
-cache holds. A model of the OpenAI family goes only to the OpenAI provider,
-and a request to it fails instead of switching when that provider is down.
-Use `/cache-optimizer stats` to inspect cache use. A cache hit alone does not
-prove which provider served a request.
-
-Pi uses the shell, Vale and comment hooks from Claude Code. The comment
-hook tells the agent about each comment that an edit adds, and the agent
-then removes it. When `rtk` is on your `PATH`, Pi also shortens the
-output of commands in the same way as the RTK hooks of Claude Code.
-Pi has no sandbox. The limits of `nix run .#agent` apply to Claude Code
-only, and a command of Pi can read and write each file of your account.
-Run Pi in a container when the work needs that limit.
-
-A container or sandbox for Pi must share `/tmp/paw-suite-locks` with the
-rest of the machine. The folder holds the queue for builds and the slots
-of the test suite. With `bwrap`, create the folder first and add
-`--bind /tmp/paw-suite-locks /tmp/paw-suite-locks` after `--tmpfs /tmp`.
-When Pi's sandbox sets `PI_SANDBOXED` and the folder is private,
-`tools/bin/cargo` and `tests/tools/suite.sh` refuse to start.

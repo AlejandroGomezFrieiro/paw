@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""A hook of Claude Code (.claude/settings.json, PreToolUse on Bash) and of
-pi (.pi/extensions/paw.ts, before a command of the tool `bash`).
+"""A hook of a coding agent before each shell command: Claude Code runs it
+(.claude/settings.json, PreToolUse on Bash).
 
 It refuses the commands that the rules of AGENTS.md forbid, before they run.
 Each one once cost a run of hours or put the machine under a load that it

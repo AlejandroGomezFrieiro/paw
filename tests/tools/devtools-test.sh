@@ -75,8 +75,6 @@ check "a build gets the cores of its slot" "$("$cargo" check)" "jobs=$cores args
 check "a build of paw writes its stamp" "$(cat target/debug/paw.stamp)" "$(tools/stamp.sh)"
 CARGO_TARGET_DIR=$work/other/target "$cargo" check > /dev/null 2>&1
 check "a target of another checkout is refused" "$?" 2
-PI_SANDBOXED=1 "$cargo" check > /dev/null 2>&1
-check "a pi sandbox without the shared lock folder is refused" "$?" 2
 
 mkfifo "$work/ready" "$work/gate"
 heavy --pool cargo --slots 1 --dir "$work/locks" -- sh -c "echo > '$work/ready'; read x < '$work/gate'" &
