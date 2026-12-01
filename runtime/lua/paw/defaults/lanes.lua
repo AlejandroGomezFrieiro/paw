@@ -45,6 +45,57 @@ local function point_under(lane_id)
   if at then return at, api.lane_points(lane_id)[at] end
 end
 
+--- The row of the part `part` in the arrange view, or nil.
+local function row_of(part)
+  for i, id in ipairs(paw.groups.rows()) do
+    if id == part then return i end
+  end
+end
+
+--- A point of an automation lane in a set: its tick is its id, its lane
+--- the owner.
+paw.selection.kind("point", {
+  view = "arrange",
+  noun = "point",
+  plural = "points",
+  at = function()
+    local id = cursor.lane_id()
+    local at = id and point_under(id)
+    return at and { kind = "point", id = point_ticks(id)[at], owner = id } or nil
+  end,
+  regions = function(refs)
+    local out, ticks = {}, {}
+    for i, ref in ipairs(refs) do
+      local ok, l = pcall(api.lane_get, ref.owner)
+      local row = ok and row_of(l.part)
+      if row then
+        ticks[ref.owner] = ticks[ref.owner] or point_ticks(ref.owner)
+        for _, t in ipairs(ticks[ref.owner]) do
+          if t == ref.id then
+            out[i] = {
+              view = "arrange",
+              kind = "char",
+              r0 = row,
+              r1 = row,
+              c0 = timegrid.beat(t),
+              c1 = timegrid.beat(t + 1),
+              made = "object",
+            }
+          end
+        end
+      end
+    end
+    return out
+  end,
+  name = function(ref) return "the point at " .. paw.time.format(timegrid.beat(ref.id)) end,
+  go = function(ref)
+    local ok, l = pcall(api.lane_get, ref.owner)
+    if not ok then return end
+    cursor.set_part(l.part, ref.owner)
+    cursor.set_tick(ref.id)
+  end,
+})
+
 command("lane.pick", function()
   local part = need_part()
   if not part then return end
@@ -288,6 +339,13 @@ lmap("c", "lane.point.set", "Type the value of the point under the cursor")
 lmap("x", "lane.point.remove", "Remove the point under the cursor")
 lmap("w", function(ctx) to_point(1, ctx.count) end, "Next point", motion)
 lmap("b", function(ctx) to_point(-1, ctx.count) end, "Previous point", motion)
+--- The lane that an operator acts on: the lane of the point of the
+--- member, else the cursor's.
+local function lane_of(ctx)
+  local ref = ctx and ctx.member and ctx.member.ref
+  if ref and ref.kind == "point" then return ref.owner end
+  return cursor.lane_id()
+end
 local function lx(lhs, fn, desc)
   map(lhs, nil, {
     view = "arrange.lane",
@@ -295,7 +353,7 @@ local function lx(lhs, fn, desc)
     desc = desc,
     each = true,
     operator = function(region, ctx)
-      local id = cursor.lane_id()
+      local id = lane_of(ctx)
       if id then fn(id, region, ctx) end
     end,
   })
@@ -365,7 +423,7 @@ lx("<C-x>", nudge_points(-1), "Lower the points selected by the count")
 -- On a lane row the time operators move points, not clips.
 for lhs, steps in pairs({ [">"] = 1, ["<lt>"] = -1 }) do
   keymap.operator(lhs, function(region, ctx)
-    local id = cursor.lane_id()
+    local id = lane_of(ctx)
     if id then move_points(steps)(id, region, ctx) end
   end, { view = "arrange.lane", desc = steps > 0 and "Move points later" or "Move points earlier", each = true })
 end

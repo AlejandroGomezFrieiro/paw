@@ -118,3 +118,39 @@ test("in the mixer m makes a set of strips apart, and gc and + act on each in on
   keys("gv+")
   eq({ a.volume, b.volume, c.volume }, { 1, 0, 1 }, "gv and + raise the volume of each member")
 end)
+
+--- The points of the lane `lane` as `beat:value`.
+local function points(lane)
+  local out = {}
+  for i, p in ipairs(api.lane_points(lane)) do
+    out[i] = string.format("%g:%g", p[1], p[2])
+  end
+  return table.concat(out, " ")
+end
+
+test("on a lane row m makes a set of points apart, and + and x act on each in one undo step", function()
+  T.start()
+  paw.ui.focus("arrange")
+  local t = paw.add_part({ name = "Lead", volume = -6 })
+  local lane = t:automate("volume")
+  lane:set_points({ { 0, -6 }, { 1, -3 }, { 2, 0 }, { 3, -10 } })
+  api.undo_checkpoint()
+  paw.opt.grid = 1
+  paw.lanes.open(t)
+  T.after(function() paw.lanes.open(t, false) end)
+  paw.cursor.set_part(t.id, lane.id)
+  paw.cursor.set_beat(0)
+  keys("vm")
+  eq(said(), "added the point at 1.1.00: 1 point", "v then m on a point makes a set of it")
+  keys("llm")
+  eq(said(), "added the point at 1.3.00: 2 points", "m adds a point two beats on")
+  T.expect_screen("point_set", 100, 24)
+  keys("+")
+  eq(points(lane.id), "0:-5 1:-3 2:1 3:-10", "+ raises the two members, not the point between")
+  keys("u")
+  eq(points(lane.id), "0:-6 1:-3 2:0 3:-10", "one u takes both back")
+  keys("gvx")
+  eq(points(lane.id), "1:-3 3:-10", "gv and x remove the members")
+  keys("u")
+  eq(points(lane.id), "0:-6 1:-3 2:0 3:-10", "one u puts both back")
+end)
