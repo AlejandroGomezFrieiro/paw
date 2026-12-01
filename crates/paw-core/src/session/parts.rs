@@ -36,7 +36,7 @@ impl Session {
             bail!("{} is not a part folder: it has no {}", folder.display(), folder::PART_FILE);
         }
         let mut used = self.used_ids();
-        let read = folder::read_part_folder(&project_files::DiskFiles, &self.home, &folder, &mut used)?;
+        let read = folder::read_part_folder(&project_files::DiskFiles, &self.places.home, &folder, &mut used)?;
         let folder::OutsidePart { part, links, racks, mut problems } = read;
         let mut candidate = self.doc.project.clone();
         let at = index.map_or(usize::MAX, |i| i.saturating_sub(1)).min(candidate.parts.len());

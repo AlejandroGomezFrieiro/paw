@@ -555,7 +555,7 @@ impl super::Session {
     /// Watch the open project's files: called when it is opened or saved.
     pub(super) fn watch_project_files(&mut self) {
         let root = self
-            .path
+            .opened.path
             .as_ref()
             .filter(|p| p.file_name().is_some_and(|n| n == PROJECT_FILE))
             .and_then(|p| p.parent())
@@ -592,7 +592,7 @@ impl super::Session {
         self.files_watch.follow_reads(project);
         let derived = std::cell::OnceCell::new();
         let remade = |path: &Path| derived.get_or_init(|| super::media::derived_files(project)).contains(path);
-        let Polled { read, asked, read_again } = self.files_watch.poll(self.now, may_ask, remade);
+        let Polled { read, asked, read_again } = self.files_watch.poll(self.clock.now, may_ask, remade);
         if !asked.is_empty() || !read_again.is_empty() {
             self.files_there.forget();
         }
@@ -615,7 +615,7 @@ impl super::Session {
         self.doc.emit(E::changed());
         self.play_new_files(&paths);
         self.files_watch.read_again.extend(paths.iter().cloned());
-        let changed = self.sources.check(paths.iter().map(PathBuf::as_path));
+        let changed = self.sounds.sources.check(paths.iter().map(PathBuf::as_path));
         self.tell_changed(changed);
     }
 
@@ -635,7 +635,7 @@ impl super::Session {
         if reserved.len() >= RESERVED_MAX {
             drop(reserved.remove(0));
         }
-        reserved.push((file, self.now));
+        reserved.push((file, self.clock.now));
         Ok(path)
     }
 
@@ -668,14 +668,14 @@ impl super::Session {
     /// as they are, so their plugins keep running.
     pub(crate) fn project_reload(&mut self) -> Result<()> {
         let Some(file) = self
-            .path
+            .opened.path
             .clone()
             .filter(|p| p.file_name().is_some_and(|n| n == PROJECT_FILE))
         else {
             bail!("only a project kept in a folder is read again");
         };
         let dir = file.parent().map(Path::to_path_buf).unwrap_or_default();
-        let read = folder::read(&self.home, &dir)?;
+        let read = folder::read(&self.places.home, &dir)?;
         let project = self
             .in_place(read.project)
             .with_context(|| format!("{} cannot be loaded", dir.display()))?;
@@ -712,7 +712,7 @@ impl super::Session {
     /// project, so that the engine keeps what it runs for that part.
     pub(super) fn in_place(&mut self, mut project: Project) -> Result<Project> {
         project.validate()?;
-        if let Some(file) = self.path.clone() {
+        if let Some(file) = self.opened.path.clone() {
             self.find_media(&mut project, &file);
         }
         project.refresh_tempo();
@@ -931,8 +931,8 @@ mod tests {
     fn session(home: &Path) -> Session {
         let backend = BackendOptions { backend: BackendChoice::Null, ..Default::default() };
         let mut session = Session::new(&backend, Registry::with_builtins()).unwrap();
-        session.dirs.data = Some(home.join("data"));
-        session.dirs.cache = Some(home.join("cache"));
+        session.places.dirs.data = Some(home.join("data"));
+        session.places.dirs.cache = Some(home.join("cache"));
         session
     }
 
@@ -950,7 +950,7 @@ mod tests {
     /// The changes from outside paw that the session sees once the watch
     /// settles: the files it asks about, then those it read again.
     fn settled(session: &mut Session) -> Vec<PathBuf> {
-        let now = session.now;
+        let now = session.clock.now;
         session.poll_file_changes();
         session.set_now(now + LATER);
         session.poll_file_changes();
@@ -1010,7 +1010,7 @@ mod tests {
         session.engine.mirror.map.held_files.insert(part, file.clone());
         session.doc.dirty = true;
         session.flush();
-        let seconds = |session: &Session| session.audio.playing(&file, 48_000).map(|data| data.whole_seconds());
+        let seconds = |session: &Session| session.sounds.audio.playing(&file, 48_000).map(|data| data.whole_seconds());
         let before = seconds(&session);
         assert!(before.is_some(), "the held part plays the file");
         let mut longer = paw_engine::wav::Writer::create(&file, 48_000, paw_engine::wav::WavFormat::Int16).unwrap();
@@ -1030,18 +1030,18 @@ mod tests {
         let home = tempfile::tempdir().unwrap();
         let kick = home.path().join("song/stems/kick.wav");
         let (mut session, _) = saved_with(home.path(), &kick);
-        session.audio.load(&kick).unwrap();
+        session.sounds.audio.load(&kick).unwrap();
         std::fs::write(&kick, b"RIFF edited in another program").unwrap();
-        session.sources.check([kick.as_path()]);
-        session.sources.finish_later();
+        session.sounds.sources.check([kick.as_path()]);
+        session.sounds.sources.finish_later();
         session.doc.warnings.clear();
         session.project_files().unwrap();
         assert_eq!(session.doc.warnings, Vec::<String>::new(), "the query tells nothing");
-        assert!(session.audio.on_disk(&kick).is_some(), "and forgets nothing");
+        assert!(session.sounds.audio.on_disk(&kick).is_some(), "and forgets nothing");
         assert!(session.poll_hashes(), "the hashes have news");
         let said = session.doc.warnings.join(" | ");
         assert!(said.contains("kick.wav changed since the project was saved"), "{said}");
-        assert!(session.audio.on_disk(&kick).is_none(), "the clips play the new file");
+        assert!(session.sounds.audio.on_disk(&kick).is_none(), "the clips play the new file");
     }
 
     #[test]
@@ -1110,7 +1110,7 @@ mod tests {
         let first = session.media_new_path("bounce.wav").unwrap();
         assert_eq!(first.file_name().unwrap(), "bounce.wav");
         assert_ne!(session.media_new_path("bounce.wav").unwrap(), first, "a path given out is kept");
-        session.set_now(session.now + RESERVED + LATER);
+        session.set_now(session.clock.now + RESERVED + LATER);
         session.poll_file_changes();
         assert_eq!(session.media_new_path("bounce.wav").unwrap(), first, "and let go when no render took it");
     }

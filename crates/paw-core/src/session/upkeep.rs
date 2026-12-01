@@ -169,7 +169,7 @@ impl Upkeep for Hashes {
         session.poll_hashes()
     }
     fn agenda(&self, session: &Session, _: ScheduleTime) -> Agenda {
-        Agenda { in_flight: count(session.sources.hashing()), ..Agenda::default() }
+        Agenda { in_flight: count(session.sounds.sources.hashing()), ..Agenda::default() }
     }
 }
 
@@ -324,7 +324,7 @@ impl Session {
 
     /// What the plugins leave for the loop: a tick, never work in flight.
     fn plugins_agenda(&self) -> Agenda {
-        let controllers = self.live.values().filter_map(|live| live.controller.as_ref());
+        let controllers = self.host.live.values().filter_map(|live| live.controller.as_ref());
         // A state that a plugin owes is read back on the frame tick, so that
         // an undo soon after its load finds it read.
         let lanes = (self.play.playing && !self.engine.mirror.map.state_main().is_empty()) || self.readbacks.len() > 0;

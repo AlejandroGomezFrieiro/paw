@@ -296,7 +296,7 @@ impl Session {
                 Scope::Block { path: &scope_path, from: asked.opts.start, to }
             }
         };
-        let registry = &self.registry;
+        let registry = &self.host.registry;
         let version = |kind: &str| registry.get(kind).map(|f| f.info().version.clone());
         let stamps = Stamps::of(&project, &snapshot, &scope, &version);
         let rate = self.engine.stream.info.sample_rate;
@@ -322,13 +322,13 @@ impl Session {
             what: format!("freezing {}", asked.name),
             key,
             job,
-            store: self.audio.bakes.clone(),
+            store: self.sounds.audio.bakes.clone(),
             starts: self.freezes.starts.0.clone(),
         };
         let kept = bake.kept();
         self.freezes.failed.remove(&key);
         self.freezes.asked.entry(key).or_insert(asked);
-        self.freezes.bakes.ask(&key, self.now, || Some(Arc::new(bake)));
+        self.freezes.bakes.ask(&key, self.clock.now, || Some(Arc::new(bake)));
         Ok(RenderBaked { key: key.to_string(), kept })
     }
 
@@ -342,7 +342,7 @@ impl Session {
         let instrument = t
             .devices()
             .iter()
-            .find(|d| self.registry.get(&d.kind).is_some_and(|f| f.info().category == paw_engine::Category::Instrument))
+            .find(|d| self.host.registry.get(&d.kind).is_some_and(|f| f.info().category == paw_engine::Category::Instrument))
             .or(t.devices().first())
             .map(|d| d.kind.clone());
         let mut params = Map::new();
@@ -450,7 +450,7 @@ impl Session {
     pub(super) fn freezes_agenda(&self) -> crate::clock::Agenda {
         let freezes = &self.freezes;
         let in_flight = freezes.bakes.summary().running + freezes.waiting.len();
-        let next_due = (!freezes.waiting.is_empty() && !self.rendering()).then_some(self.now);
+        let next_due = (!freezes.waiting.is_empty() && !self.rendering()).then_some(self.clock.now);
         crate::clock::Agenda { in_flight: u32::try_from(in_flight).unwrap_or(u32::MAX), next_due, ..Default::default() }
     }
 
@@ -459,7 +459,7 @@ impl Session {
     /// media folder, with `bake.rendered`. Gives true when a bake ended.
     pub(super) fn poll_freezes(&mut self) -> bool {
         let wants: HashMap<Digest, Priority> = self.freezes.asked.keys().map(|k| (*k, Priority::Export)).collect();
-        let news = self.freezes.bakes.poll(&wants, Duration::ZERO, self.now);
+        let news = self.freezes.bakes.poll(&wants, Duration::ZERO, self.clock.now);
         while let Ok(start) = self.freezes.starts.1.try_recv() {
             self.freezes.waiting.push_back(start);
         }
@@ -710,7 +710,7 @@ impl Session {
                 Scope::Block { path: &path, from: asked.opts.start, to }
             }
         };
-        let version = |kind: &str| self.registry.get(kind).map(|f| f.info().version.clone());
+        let version = |kind: &str| self.host.registry.get(kind).map(|f| f.info().version.clone());
         Ok(Stamps::of(project, &snapshot, &scope, &version))
     }
 }

@@ -61,7 +61,7 @@ impl Session {
         Ok(t.cues
             .iter()
             .map(|c| {
-                let mut view = super::clip_json(c, part, self.files_there.after(self.doc.changes(), self.now));
+                let mut view = super::clip_json(c, part, self.files_there.after(self.doc.changes(), self.clock.now));
                 view.cue = Some(true);
                 view.link = self.doc.project.link_name(c);
                 view

@@ -239,13 +239,13 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
         // edit, and the next save writes them (paw/layout.tl).
         // @return types.ProjectScreen
         fn project_screen(lua, sh, () => ()) {
-            to_lua(lua, &sh.session.borrow().screen)
+            to_lua(lua, &sh.session.borrow().opened.screen)
         }
         // @param value types.ProjectScreen
         // @return nil
         fn project_screen_set(lua, sh, value => LuaValue) {
             let value: Option<Value> = from_lua(lua, value)?;
-            sh.session.borrow_mut().screen = value;
+            sh.session.borrow_mut().opened.screen = value;
             Ok(())
         }
 

@@ -243,7 +243,7 @@ impl Session {
 
     /// Where this project's checkpoints go, or None for a project with no file.
     pub(crate) fn checkpoint_dir(&self) -> Option<PathBuf> {
-        self.path.as_ref().map(|p| p.with_extension("checkpoints"))
+        self.opened.path.as_ref().map(|p| p.with_extension("checkpoints"))
     }
 
     /// Write a state beside the project under `name`, and name it so in the

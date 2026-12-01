@@ -312,7 +312,7 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
             let keep = keep.map(|k| size_in_bytes("the size to keep", k, 1_073_741_824.0)).transpose().lua()?;
             let mut session = sh.session.borrow_mut();
             if let (Some(megabytes), Some(limit)) = (megabytes, limit) {
-                let dir = crate::peaks::media_dir(&session.dirs);
+                let dir = crate::peaks::media_dir(&session.places.dirs);
                 session.set_media_store(Some(dir), megabytes);
                 if let (Some(keep), Some((dir, _))) = (keep, session.media_store()) {
                     // Tidied apart: a big cache takes a while to look through.

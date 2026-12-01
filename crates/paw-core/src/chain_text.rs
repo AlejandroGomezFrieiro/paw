@@ -272,7 +272,7 @@ impl Session {
             bail!("line {}: {}", error.span.line, error.message);
         }
         let kinds = self.doc.split_kinds().clone();
-        let registry = &self.registry;
+        let registry = &self.host.registry;
         let plugin_name = |kind: &str| plugin_name(registry, kind);
         let plan = |new_id: &mut dyn FnMut() -> NodeId| {
             let (kind, values) = kinds.new_split_kind("chain", 1)?;
@@ -362,7 +362,7 @@ impl Session {
         let part = self.doc.project.owner(owner).with_context(|| format!("no {owner}"))?;
         let devices = part.devices().to_vec();
         let kinds = self.doc.split_kinds().clone();
-        let registry = &self.registry;
+        let registry = &self.host.registry;
         let plugin_name = |kind: &str| plugin_name(registry, kind);
         let make = |now: &Chain, new_id: &mut dyn FnMut() -> NodeId| {
             let inputs = apply::Inputs { now, devices: &devices, schema: &schema, kinds: &kinds, plugin_name: &plugin_name, fresh: options.fresh, racks: None };

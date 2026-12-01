@@ -94,7 +94,7 @@ impl Session {
         {
             Some(latch) => {
                 latch.value = value;
-                latch.touched = self.now;
+                latch.touched = self.clock.now;
                 latch.let_go = false;
             }
             None => self.writing.latched.push(Latch {
@@ -104,7 +104,7 @@ impl Session {
                 before,
                 last: None,
                 moving: false,
-                touched: self.now,
+                touched: self.clock.now,
                 held: false,
                 let_go: false,
                 original: None,
@@ -222,7 +222,7 @@ impl Session {
             }
             let let_go = mode == AutoMode::Touch
                 && !latch.held
-                && (latch.let_go || self.now - latch.touched >= TOUCH_RELEASE);
+                && (latch.let_go || self.clock.now - latch.touched >= TOUCH_RELEASE);
             let written = if let_go {
                 self.release_latch(latch, now)
             } else {

@@ -226,24 +226,24 @@ impl Session {
     /// warp markers are, as beats of the song.
     pub(super) fn note_stretching(&self, clip: &Clip, view: &mut super::ClipView<'_>) {
         let map = self.doc.project.tempo_map();
-        let key = Key::of(clip, self.engine.handle.sample_rate as u32, map, &self.sources);
+        let key = Key::of(clip, self.engine.handle.sample_rate as u32, map, &self.sounds.sources);
         if let Some(key) = key.as_ref() {
             // A file with no hash in the bakes yet waits for it, as a bake
             // waits to start: also when the hash came this turn, and the
             // next poll of the bakes asks for the bake.
-            let status = match self.audio.renders.status(key) {
-                Status::Unknown if self.audio.upkeep.unhashed.contains(&key.file) => Status::Waiting,
+            let status = match self.sounds.audio.renders.status(key) {
+                Status::Unknown if self.sounds.audio.upkeep.unhashed.contains(&key.file) => Status::Waiting,
                 status => status,
             };
             if matches!(status, Status::Waiting | Status::Held | Status::Running) {
                 // Played as far as it is made: how far that is.
                 view.stretching = Some(true);
-                view.made = Some(self.audio.renders.progress(key));
+                view.made = Some(self.sounds.audio.renders.progress(key));
             }
             if matches!(status, Status::Waiting | Status::Held) {
                 view.preview = Some(true);
             }
-            if status != Status::Ready && self.audio.upkeep.stale.contains(key) {
+            if status != Status::Ready && self.sounds.audio.upkeep.stale.contains(key) {
                 view.stale = Some(true);
             }
         }
@@ -380,12 +380,12 @@ impl Session {
     /// What the windows on screen show now: the bakes of the clips there
     /// start before the rest (`bake_wants`), at the next poll.
     pub(crate) fn view_ranges_set(&mut self, ranges: Vec<ViewRange>) {
-        self.audio.upkeep.views = ranges;
+        self.sounds.audio.upkeep.views = ranges;
     }
 
     /// What the windows on screen show, as they told it last.
     pub(crate) fn view_ranges(&self) -> &[ViewRange] {
-        &self.audio.upkeep.views
+        &self.sounds.audio.upkeep.views
     }
 
     /// What the bakes of stretched clips are wanted for: those the
@@ -398,17 +398,17 @@ impl Session {
         let rate = self.engine.handle.sample_rate as u32;
         let map = self.doc.project.tempo_map();
         let from = self.position();
-        let ahead = self.play.playing || self.audio.renders.gate() == Gate::Open;
+        let ahead = self.play.playing || self.sounds.audio.renders.gate() == Gate::Open;
         let to = if ahead { map.beat(map.seconds(from) + AHEAD) } else { from };
         let mut wants: HashMap<Key, Priority> = HashMap::new();
         let mut want = |key: Key, priority: Priority| {
             let was = wants.entry(key).or_default();
             *was = (*was).max(priority);
         };
-        let views = &self.audio.upkeep.views;
+        let views = &self.sounds.audio.upkeep.views;
         for part in self.doc.project.all_parts() {
             for clip in &part.clips {
-                if let Some(key) = Key::of(clip, rate, map, &self.sources) {
+                if let Some(key) = Key::of(clip, rate, map, &self.sounds.sources) {
                     let end = clip.start + clip.length;
                     let priority = if clip.start < to && end > from {
                         Priority::Playing
@@ -421,11 +421,11 @@ impl Session {
                 }
             }
             // Clips off the timeline play when they are launched: any time.
-            for key in part.cues.iter().filter_map(|c| Key::of(c, rate, map, &self.sources)) {
+            for key in part.cues.iter().filter_map(|c| Key::of(c, rate, map, &self.sounds.sources)) {
                 want(key, Priority::Background);
             }
         }
-        for key in &self.audio.upkeep.exporting {
+        for key in &self.sounds.audio.upkeep.exporting {
             want(key.clone(), Priority::Export);
         }
         wants
@@ -435,55 +435,55 @@ impl Session {
     /// project as it is, of the last undo states, and of a running render.
     pub(crate) fn bake_pins(&self) -> HashSet<String> {
         let rate = self.engine.handle.sample_rate as u32;
-        let mut keys = wanted(&self.doc.project, rate, &self.sources);
+        let mut keys = wanted(&self.doc.project, rate, &self.sounds.sources);
         let mut states: Vec<_> = self.doc.undo.history.states().collect();
         states.sort_by_key(|s| std::cmp::Reverse(s.id));
         for state in states.into_iter().take(UNDO_PINS) {
-            keys.extend(wanted(&state.snapshot, rate, &self.sources));
+            keys.extend(wanted(&state.snapshot, rate, &self.sounds.sources));
         }
-        keys.extend(self.audio.upkeep.exporting.iter().cloned());
-        self.audio.renders.entries(keys.iter()).cloned().collect()
+        keys.extend(self.sounds.audio.upkeep.exporting.iter().cloned());
+        self.sounds.audio.renders.entries(keys.iter()).cloned().collect()
     }
 
     /// Tidy the bake cache on a thread of its own, with its pins.
     fn tidy_bakes(&mut self) {
-        let Some(store) = self.audio.bakes.clone() else {
+        let Some(store) = self.sounds.audio.bakes.clone() else {
             return;
         };
-        if self.audio.upkeep.tidying.is_some() {
-            self.audio.upkeep.tidy_again = true;
+        if self.sounds.audio.upkeep.tidying.is_some() {
+            self.sounds.audio.upkeep.tidy_again = true;
             return;
         }
         let pins = self.bake_pins();
         let (tell, told) = std::sync::mpsc::channel();
-        let bell = self.bell.bell(Woken::BAKES);
+        let bell = self.clock.bell.bell(Woken::BAKES);
         let thread = std::thread::Builder::new().name("tidy".into()).spawn(move || {
             let _ = tell.send(store.tidy(&pins));
             bell.ring();
         });
         if thread.is_ok() {
-            self.audio.upkeep.tidying = Some(told);
+            self.sounds.audio.upkeep.tidying = Some(told);
         }
     }
 
     /// Take in a tidy that ended: when the pinned bakes alone are over
     /// the cache's limit, say so, once. Gives true when one ended.
     fn poll_tidy(&mut self) -> bool {
-        let Some(told) = &self.audio.upkeep.tidying else {
+        let Some(told) = &self.sounds.audio.upkeep.tidying else {
             return false;
         };
         let tidied = match told.try_recv() {
             Ok(tidied) => tidied,
             Err(std::sync::mpsc::TryRecvError::Empty) => return false,
             Err(std::sync::mpsc::TryRecvError::Disconnected) => {
-                self.audio.upkeep.tidying = None;
+                self.sounds.audio.upkeep.tidying = None;
                 return true;
             }
         };
-        self.audio.upkeep.tidying = None;
-        let limit = self.audio.bakes.as_ref().map_or(u64::MAX, |s| s.limit);
-        if tidied.over(limit) && !self.audio.upkeep.told_over {
-            self.audio.upkeep.told_over = true;
+        self.sounds.audio.upkeep.tidying = None;
+        let limit = self.sounds.audio.bakes.as_ref().map_or(u64::MAX, |s| s.limit);
+        if tidied.over(limit) && !self.sounds.audio.upkeep.told_over {
+            self.sounds.audio.upkeep.told_over = true;
             let gb = |bytes: u64| bytes as f64 / 1_073_741_824.0;
             self.doc.warnings.push(format!(
                 "the bakes this project needs now take {:.1} GB, more than the cache's limit of {:.1} GB: \
@@ -492,7 +492,7 @@ impl Session {
                 gb(limit)
             ));
         }
-        if std::mem::take(&mut self.audio.upkeep.tidy_again) {
+        if std::mem::take(&mut self.sounds.audio.upkeep.tidy_again) {
             self.tidy_bakes();
         }
         true
@@ -501,17 +501,17 @@ impl Session {
     /// Send `bake.progress` when it changed: at most 4 times a second of
     /// schedule time, and at once when the bakes start or all end.
     fn report_bakes(&mut self) {
-        let busy = self.audio.renders.summary() + self.freezes.summary();
+        let busy = self.sounds.audio.renders.summary() + self.freezes.summary();
         let idle = |b: &Busy| b.running + b.waiting == 0;
-        let upkeep = &mut self.audio.upkeep;
+        let upkeep = &mut self.sounds.audio.upkeep;
         let due = match &upkeep.reported {
             None => !idle(&busy),
-            Some((at, was)) => *was != busy && (idle(was) != idle(&busy) || self.now - *at >= REPORT),
+            Some((at, was)) => *was != busy && (idle(was) != idle(&busy) || self.clock.now - *at >= REPORT),
         };
         if !due {
             return;
         }
-        upkeep.reported = Some((self.now, busy));
+        upkeep.reported = Some((self.clock.now, busy));
         let Busy { running, waiting, held, fraction } = busy;
         self.doc.emit(E::BakeProgress(BakeProgress { running, waiting, held, fraction }));
     }
@@ -519,15 +519,15 @@ impl Session {
     /// A project opened: from now until its first edit, no bake starts
     /// that no action of the user waits for ([`Gate::Closed`]).
     pub(super) fn close_bakes(&mut self) {
-        self.audio.renders.set_gate(Gate::Closed);
+        self.sounds.audio.renders.set_gate(Gate::Closed);
         self.freezes.set_gate(Gate::Closed);
-        self.audio.upkeep.closed_at = Some(self.doc.changes());
-        self.audio.upkeep.opening = true;
-        self.audio.upkeep.opening_from = None;
+        self.sounds.audio.upkeep.closed_at = Some(self.doc.changes());
+        self.sounds.audio.upkeep.opening = true;
+        self.sounds.audio.upkeep.opening_from = None;
     }
 
     fn delivery_begins(&mut self) {
-        self.audio.upkeep.delivery_depth += 1;
+        self.sounds.audio.upkeep.delivery_depth += 1;
     }
 
     /// The events to deliver next (`paw.api.events_take`). Inside a
@@ -537,7 +537,7 @@ impl Session {
     pub(crate) fn take_events(&mut self) -> Vec<ModelEvent> {
         let events = std::mem::take(&mut self.doc.events);
         let changes = self.doc.changes();
-        let upkeep = &mut self.audio.upkeep;
+        let upkeep = &mut self.sounds.audio.upkeep;
         let marks = upkeep.opening && upkeep.opening_from.is_none() && upkeep.delivery_depth > 0;
         if marks && events.iter().any(|e| matches!(e.event, E::ProjectLoaded(_))) {
             upkeep.opening_from = upkeep.closed_at.map(|at| (changes, at));
@@ -552,7 +552,7 @@ impl Session {
     /// opening.
     fn delivery_ends(&mut self) {
         let changes = self.doc.changes();
-        let upkeep = &mut self.audio.upkeep;
+        let upkeep = &mut self.sounds.audio.upkeep;
         upkeep.delivery_depth = upkeep.delivery_depth.saturating_sub(1);
         if upkeep.delivery_depth > 0 {
             return;
@@ -569,7 +569,7 @@ impl Session {
 
     /// Open the gate when the user changed the project since it opened.
     pub(super) fn open_bakes_after_an_edit(&mut self) {
-        let upkeep = &self.audio.upkeep;
+        let upkeep = &self.sounds.audio.upkeep;
         if !upkeep.opening && upkeep.closed_at.is_some_and(|at| at != self.doc.changes()) {
             self.open_bakes();
         }
@@ -579,8 +579,8 @@ impl Session {
     /// recovered safety copy counts as changed) are part of the opening,
     /// not an action of the user.
     pub(super) fn count_as_opening(&mut self) {
-        if self.audio.upkeep.opening {
-            self.audio.upkeep.closed_at = Some(self.doc.changes());
+        if self.sounds.audio.upkeep.opening {
+            self.sounds.audio.upkeep.closed_at = Some(self.doc.changes());
         }
     }
 
@@ -589,21 +589,21 @@ impl Session {
     /// back.
     pub(super) fn settle_gate(&mut self) -> bool {
         self.open_bakes_after_an_edit();
-        self.audio.renders.gate() == Gate::Open
+        self.sounds.audio.renders.gate() == Gate::Open
     }
 
     /// Note the versions of `project` whose kept result was made from the
     /// bytes that a file of `changed` had: they are stale until made again.
     pub(super) fn note_stale(&mut self, project: &Project, changed: &[crate::media::Changed]) {
         let rate = self.engine.handle.sample_rate as u32;
-        let bakes = self.audio.bakes.as_ref();
-        for key in wanted(project, rate, &self.sources) {
+        let bakes = self.sounds.audio.bakes.as_ref();
+        for key in wanted(project, rate, &self.sounds.sources) {
             let Some(change) = changed.iter().find(|c| c.path == key.file) else {
                 continue;
             };
             let kept = key.with_source(change.was).kept(bakes);
             if kept.is_some_and(|kept| key.freshness(&kept) == Some(Freshness::StaleSources)) {
-                self.audio.upkeep.stale.insert(key);
+                self.sounds.audio.upkeep.stale.insert(key);
             }
         }
     }
@@ -611,23 +611,23 @@ impl Session {
     /// Let every bake start (`:bakes run`), as the first edit does. Gives
     /// how many the gate held.
     pub(crate) fn bakes_run(&mut self) -> usize {
-        let held = self.audio.renders.summary().held + self.freezes.summary().held;
+        let held = self.sounds.audio.renders.summary().held + self.freezes.summary().held;
         self.open_bakes();
         held
     }
 
     pub(super) fn open_bakes(&mut self) {
-        self.audio.renders.set_gate(Gate::Open);
+        self.sounds.audio.renders.set_gate(Gate::Open);
         self.freezes.set_gate(Gate::Open);
-        self.audio.upkeep.closed_at = None;
-        self.audio.upkeep.opening = false;
-        self.audio.upkeep.opening_from = None;
+        self.sounds.audio.upkeep.closed_at = None;
+        self.sounds.audio.upkeep.opening = false;
+        self.sounds.audio.upkeep.opening_from = None;
     }
 
     /// Forget the bakes that failed: the clips that play them ask for them
     /// again (`:bakes retry`). Gives how many.
     pub(crate) fn bakes_retry(&mut self) -> usize {
-        self.audio.renders.retry()
+        self.sounds.audio.renders.retry()
     }
 
     /// Each bake that is wanted or kept: what it makes, its state, why it
@@ -635,7 +635,7 @@ impl Session {
     /// has a hash. The ones at work first, then the ones that wait, are
     /// held, failed and made; each group by how much it is wanted.
     pub(crate) fn bakes_list(&self) -> Vec<BakeRow> {
-        let mut rows: Vec<_> = self.audio.renders.rows().collect();
+        let mut rows: Vec<_> = self.sounds.audio.renders.rows().collect();
         rows.sort_by(|a, b| {
             rank(a.status).cmp(&rank(b.status)).then(b.priority.cmp(&a.priority)).then(a.what.cmp(b.what))
         });
@@ -648,7 +648,7 @@ impl Session {
                 error: row.error.map(str::to_owned),
                 key: row.key.job().map(|job| job.input_key().to_string()),
                 kept: row.kept,
-                stale: row.status != Status::Ready && self.audio.upkeep.stale.contains(row.key),
+                stale: row.status != Status::Ready && self.sounds.audio.upkeep.stale.contains(row.key),
             }))
             .collect()
     }
@@ -662,36 +662,36 @@ impl Session {
     pub(super) fn poll_bakes(&mut self) -> bool {
         let decoded = self.poll_decodes();
         self.open_bakes_after_an_edit();
-        let renders = &self.audio.renders;
-        self.audio.upkeep.stale.retain(|key| renders.status(key) != Status::Ready);
+        let renders = &self.sounds.audio.renders;
+        self.sounds.audio.upkeep.stale.retain(|key| renders.status(key) != Status::Ready);
         let tidied = self.poll_tidy();
         if self.render_job.is_none() {
-            self.audio.upkeep.exporting.clear();
+            self.sounds.audio.upkeep.exporting.clear();
         }
         let hashed: HashSet<std::path::PathBuf> = self
-            .audio
+            .sounds.audio
             .upkeep
             .unhashed
-            .extract_if(|file| self.sources.record(file).is_some())
+            .extract_if(|file| self.sounds.sources.record(file).is_some())
             .collect();
-        let renders = &self.audio.renders;
+        let renders = &self.sounds.audio.renders;
         if !renders.busy() && renders.finished.is_empty() && hashed.is_empty() {
             return tidied || decoded;
         }
         let rate = self.engine.handle.sample_rate as u32;
         let wants = self.bake_wants();
-        let news = self.audio.renders.poll(&wants, SETTLE, self.now) || tidied || decoded;
-        self.doc.warnings.append(&mut self.audio.renders.failures);
+        let news = self.sounds.audio.renders.poll(&wants, SETTLE, self.clock.now) || tidied || decoded;
+        self.doc.warnings.append(&mut self.sounds.audio.renders.failures);
         self.report_bakes();
-        let finished: HashSet<Key> = self.audio.renders.finished.drain(..).collect();
+        let finished: HashSet<Key> = self.sounds.audio.renders.finished.drain(..).collect();
         if finished.is_empty() && hashed.is_empty() {
             return news;
         }
-        if finished.iter().any(|k| self.audio.renders.status(k) == Status::Ready) {
+        if finished.iter().any(|k| self.sounds.audio.renders.status(k) == Status::Ready) {
             self.tidy_bakes();
         }
         let map = self.doc.project.tempo_map().clone();
-        let sources = &self.sources;
+        let sources = &self.sounds.sources;
         self.engine.mirror.forget(|synced| super::editing::build_again(synced, |c| {
             Key::of(c, rate, &map, sources).is_some_and(|k| finished.contains(&k) || hashed.contains(&k.file))
         }));
@@ -705,18 +705,18 @@ impl Session {
     /// files; those that wait for their settle are due then, and a decode
     /// that waits is due at once.
     pub(super) fn bakes_agenda(&self) -> Agenda {
-        let decodes = &self.audio.decodes;
-        let running = self.audio.renders.summary().running
+        let decodes = &self.sounds.audio.decodes;
+        let running = self.sounds.audio.renders.summary().running
             + decodes.summary().running
-            + usize::from(self.audio.upkeep.tidying.is_some());
-        let next_due = [self.audio.renders.next_due(SETTLE), decodes.next_due(Duration::ZERO)].into_iter().flatten().min();
+            + usize::from(self.sounds.audio.upkeep.tidying.is_some());
+        let next_due = [self.sounds.audio.renders.next_due(SETTLE), decodes.next_due(Duration::ZERO)].into_iter().flatten().min();
         Agenda { in_flight: u32::try_from(running).unwrap_or(u32::MAX), next_due, ..Agenda::default() }
     }
 
     /// When a decode apart is asked for now, and the rate the engine plays
     /// at: for the waveforms, whose decode makes what plays too.
     pub(super) fn decode_ask(&self) -> Ask {
-        Ask { now: self.now, rate: self.engine.handle.sample_rate as u32 }
+        Ask { now: self.clock.now, rate: self.engine.handle.sample_rate as u32 }
     }
 
     /// Take in the decodes of long files that ended, and start those asked
@@ -726,11 +726,11 @@ impl Session {
     /// ([`correct_lengths`](Self::correct_lengths)). Gives true when a
     /// decode ended.
     fn poll_decodes(&mut self) -> bool {
-        if self.audio.decodes.is_empty() {
+        if self.sounds.audio.decodes.is_empty() {
             return false;
         }
-        let files: HashSet<std::path::PathBuf> = self.audio.poll_decodes(self.now).into_iter().collect();
-        self.doc.warnings.append(&mut self.audio.decodes.failures);
+        let files: HashSet<std::path::PathBuf> = self.sounds.audio.poll_decodes(self.clock.now).into_iter().collect();
+        self.doc.warnings.append(&mut self.sounds.audio.decodes.failures);
         if files.is_empty() {
             return false;
         }
@@ -754,14 +754,14 @@ impl Session {
     /// every clip it corrects, and is a step of its own, named, when not.
     /// Each file corrected says so.
     pub(super) fn correct_lengths(&mut self) {
-        if self.audio.corrections.is_empty()
+        if self.sounds.audio.corrections.is_empty()
             || self.audition.trial.is_some()
             || self.doc.undo.group.is_some()
             || self.doc.undo.touched
         {
             return;
         }
-        let corrections = std::mem::take(&mut self.audio.corrections);
+        let corrections = std::mem::take(&mut self.sounds.audio.corrections);
         let fixes = length_fixes(&self.doc.project, &corrections);
         if fixes.is_empty() {
             return;
@@ -795,7 +795,7 @@ impl Session {
                 minutes(fix.seconds)
             ));
         }
-        self.doc.checkpoint(self.now, crate::history::now());
+        self.doc.checkpoint(self.clock.now, crate::history::now());
     }
 
     /// Wait up to `limit` until each sound file that `project` plays at
@@ -813,8 +813,8 @@ impl Session {
         loop {
             let mut missing = false;
             for file in &files {
-                let played = self.audio.get(file, rate, self.now, &mut self.doc.warnings);
-                missing |= played.is_none() && !self.audio.unreadable(file);
+                let played = self.sounds.audio.get(file, rate, self.clock.now, &mut self.doc.warnings);
+                missing |= played.is_none() && !self.sounds.audio.unreadable(file);
             }
             if !missing {
                 return Ok(());
@@ -839,23 +839,23 @@ impl Session {
             .collect();
         let mut ready = true;
         for file in &files {
-            let played = self.audio.get(file, rate, self.now, &mut self.doc.warnings);
-            ready &= played.is_some() || self.audio.unreadable(file);
+            let played = self.sounds.audio.get(file, rate, self.clock.now, &mut self.doc.warnings);
+            ready &= played.is_some() || self.sounds.audio.unreadable(file);
         }
         if !ready {
             return false;
         }
-        let keys = wanted(project, rate, &self.sources);
+        let keys = wanted(project, rate, &self.sounds.sources);
         let unhashed: Vec<std::path::PathBuf> = keys.iter().filter(|key| key.source.is_none()).map(|key| key.file.clone()).collect();
         if !unhashed.is_empty() {
-            self.sources.notice(unhashed.iter().map(std::path::PathBuf::as_path));
+            self.sounds.sources.notice(unhashed.iter().map(std::path::PathBuf::as_path));
             return false;
         }
         for key in &keys {
-            self.audio.stretched(key, self.now, &mut self.doc.warnings);
+            self.sounds.audio.stretched(key, self.clock.now, &mut self.doc.warnings);
         }
-        self.audio.upkeep.exporting.extend(keys.iter().cloned());
-        !self.audio.renders.making(keys.iter())
+        self.sounds.audio.upkeep.exporting.extend(keys.iter().cloned());
+        !self.sounds.audio.renders.making(keys.iter())
     }
 
     /// Wait up to `limit` for every version `project`'s clips play at
@@ -877,32 +877,32 @@ impl Session {
                 _ => None,
             })
             .collect();
-        let changed = self.sources.complete(files.iter().map(std::path::PathBuf::as_path));
+        let changed = self.sounds.sources.complete(files.iter().map(std::path::PathBuf::as_path));
         if !changed.is_empty() {
             self.tell_changed(changed);
         }
-        let keys = wanted(project, rate, &self.sources);
+        let keys = wanted(project, rate, &self.sounds.sources);
         if keys.is_empty() {
             return Ok(());
         }
         for key in &keys {
-            self.audio.stretched(key, self.now, &mut self.doc.warnings);
+            self.sounds.audio.stretched(key, self.clock.now, &mut self.doc.warnings);
         }
-        self.audio.upkeep.exporting.extend(keys.iter().cloned());
+        self.sounds.audio.upkeep.exporting.extend(keys.iter().cloned());
         // A wait for other threads and processes: a budget of wall time.
         #[expect(clippy::disallowed_methods, reason = "a budget of wall time for the bakes of an export")]
         let deadline = Instant::now() + limit;
-        while self.audio.renders.making(keys.iter()) {
+        while self.sounds.audio.renders.making(keys.iter()) {
             #[expect(clippy::disallowed_methods, reason = "a budget of wall time for the bakes of an export")]
             let late = Instant::now() > deadline;
             if late {
                 bail!("the stretched clips are still being made");
             }
             let wants = self.bake_wants();
-            self.audio.renders.poll(&wants, Duration::ZERO, self.now);
+            self.sounds.audio.renders.poll(&wants, Duration::ZERO, self.clock.now);
             std::thread::sleep(Duration::from_millis(5));
         }
-        self.doc.warnings.append(&mut self.audio.renders.failures);
+        self.doc.warnings.append(&mut self.sounds.audio.renders.failures);
         Ok(())
     }
 
@@ -918,11 +918,11 @@ impl Session {
             return Err(not_audio(clip, "have a waveform"));
         };
         let map = self.doc.project.tempo_map().clone();
-        let key = Key::of(clip, self.engine.handle.sample_rate as u32, &map, &self.sources);
-        let source = self.sources.record(file).map(|r| r.hash);
+        let key = Key::of(clip, self.engine.handle.sample_rate as u32, &map, &self.sounds.sources);
+        let source = self.sounds.sources.record(file).map(|r| r.hash);
         let tempo = self.doc.project.tempo_stamp();
         let ask = self.decode_ask();
-        let audio = &mut self.audio;
+        let audio = &mut self.sounds.audio;
         let ready = key.as_ref().and_then(|k| audio.renders.ready(k));
         let kept = PlayedKey::of(clip, key.clone(), source, tempo, ready.is_some(), n, beats);
         if let Some(peaks) = audio.played.get(&kept) {
@@ -1149,7 +1149,7 @@ mod tests {
         let backend = BackendOptions { backend: BackendChoice::Null, ..Default::default() };
         let mut session = Session::new(&backend, Registry::with_builtins()).unwrap();
         session.set_doorbell(waiter.doorbell().clone());
-        session.audio.decode_apart_past(0.0);
+        session.sounds.audio.decode_apart_past(0.0);
         session
     }
 
@@ -1179,7 +1179,7 @@ mod tests {
         let rate = if engine == 22_050 { 32_000 } else { 22_050 };
         let project = session.doc.project.clone();
         session.await_decodes(&project, rate, Duration::from_secs(600)).unwrap();
-        let played = session.audio.get(&wav, rate, session.now, &mut Vec::new()).expect("decoded at the render's rate");
+        let played = session.sounds.audio.get(&wav, rate, session.clock.now, &mut Vec::new()).expect("decoded at the render's rate");
         assert_eq!(played.sample_rate, rate);
     }
 
@@ -1258,14 +1258,14 @@ mod tests {
     /// take it in.
     fn end_the_decode(session: &mut Session, waiter: &Waiter) {
         session.poll_bakes();
-        assert!(session.audio.decodes.making_any(|_| true), "a decode runs, whose end rings");
+        assert!(session.sounds.audio.decodes.making_any(|_| true), "a decode runs, whose end rings");
         waiter.wait(None).unwrap();
         session.poll_bakes();
     }
 
     /// The beats that the clip `id` takes to play `file` to its decoded end.
     fn decoded_beats(session: &mut Session, id: Id, file: &std::path::Path) -> f64 {
-        let seconds = session.audio.length(file).unwrap();
+        let seconds = session.sounds.audio.length(file).unwrap();
         let map = session.doc.project.tempo_map().clone();
         super::super::clips::beats_to_end(session.doc.project.clip(id).unwrap(), &map, seconds).unwrap()
     }

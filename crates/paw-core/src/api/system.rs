@@ -140,7 +140,7 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
             env.set("scripted", sh.env.scripted)?;
             // Where the program keeps what is the user's but not configuration:
             // recordings and the like, and what it needs between runs.
-            let dirs = sh.session.borrow().dirs.clone();
+            let dirs = sh.session.borrow().places.dirs.clone();
             env.set("data_dir", lua_path(&dirs.paw_data()))?;
             env.set("state_dir", lua_path(&dirs.paw_state()))?;
             env.set("pid", std::process::id())?;

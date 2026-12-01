@@ -265,12 +265,12 @@ impl Session {
     fn start_load(&mut self, id: Id) -> Option<String> {
         let device = self.doc.project.device(id)?;
         let state = device.state.as_deref().map(|text| BASE64.decode(text));
-        let why = match (self.registry.get(&device.kind), state) {
+        let why = match (self.host.registry.get(&device.kind), state) {
             (_, Some(Err(err))) => format!("its saved state is not base64: {err}"),
             (Some(factory), state) => {
                 let state = state.and_then(Result::ok);
                 let test = self.loads.tests.get(&id).map(|test| test.start).unwrap_or_default();
-                let ready = self.bell.bell(Woken::LOADS);
+                let ready = self.clock.bell.bell(Woken::LOADS);
                 match factory.start(self.engine.handle.sample_rate as f32, MAX_BLOCK, state, test, ready) {
                     Some(starting) => {
                         self.loads.devices.insert(id, Load::Starting(starting));
@@ -287,7 +287,7 @@ impl Session {
 
     /// The name a device kind is shown with.
     pub(super) fn device_name(&self, kind: &str) -> String {
-        self.registry
+        self.host.registry
             .get(kind)
             .map_or_else(|| kind.to_string(), |f| f.info().name.clone())
     }
@@ -352,11 +352,11 @@ pub(crate) struct OpenOpts {
 impl Session {
     /// Set offline what `opts` says to, in a project about to be opened.
     pub(super) fn apply_open_opts(&mut self, project: &mut crate::model::Project) {
-        let opts = std::mem::take(&mut self.open_opts);
+        let opts = std::mem::take(&mut self.opened.open_opts);
         if !opts.plugins_offline && opts.offline.is_empty() {
             return;
         }
-        let registry = &self.registry;
+        let registry = &self.host.registry;
         let plugin = |kind: &str| {
             use paw_engine::DeviceFormat::{Clap, Lua, Lv2, Vst3};
             registry
@@ -388,6 +388,6 @@ impl Session {
 
     /// Say how the next project is to be opened (see [`OpenOpts`]).
     pub(crate) fn set_open_opts(&mut self, opts: OpenOpts) {
-        self.open_opts = opts;
+        self.opened.open_opts = opts;
     }
 }

@@ -101,7 +101,7 @@ impl Session {
         }
         let (media, missing) = self.media_gather(&mut project, dir)?;
         let transport = serde_json::to_value(Transport::default())?;
-        let mut files = layout(&project, &transport, None, &SaveFolder::new(dir, &self.home))?;
+        let mut files = layout(&project, &transport, None, &SaveFolder::new(dir, &self.places.home))?;
         if !media.is_empty() {
             files.files.insert(MEDIA_FILE.into(), media.to_json());
         }
@@ -130,7 +130,7 @@ impl Session {
         if !dir.join(PROJECT_FILE).is_file() {
             bail!("{} is not a project folder: it has no {PROJECT_FILE}", dir.display());
         }
-        let read = read_nested(&DiskFiles, &self.home, &dir, 0)?;
+        let read = read_nested(&DiskFiles, &self.places.home, &dir, 0)?;
         let name = match read.project.name.trim() {
             "" => dir.file_name().map_or_else(|| "Subproject".into(), |n| n.to_string_lossy().into_owned()),
             name => name.to_string(),

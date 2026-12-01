@@ -41,7 +41,7 @@ fn value_now(d: &crate::model::DeviceInst, live: Option<&crate::sync::LiveDevice
 
 impl Session {
     pub(crate) fn device_types(&self) -> Value {
-        Value::Array(self.registry.iter().map(|f| type_json(f.info())).collect())
+        Value::Array(self.host.registry.iter().map(|f| type_json(f.info())).collect())
     }
 
     /// The kinds of device that answer a query, best first: by kind (an
@@ -59,14 +59,14 @@ impl Session {
             |info: &paw_engine::DeviceInfo| format.is_none_or(|f| f == Some(info.format));
         if let Some(kind) = &q.kind {
             return self
-                .registry
+                .host.registry
                 .get(kind)
                 .map(|f| f.info())
                 .filter(|i| in_format(i))
                 .map(|i| vec![type_json(i)])
                 .unwrap_or_default();
         }
-        let infos = || self.registry.iter().map(|f| f.info()).filter(|i| in_format(i));
+        let infos = || self.host.registry.iter().map(|f| f.info()).filter(|i| in_format(i));
         let mut out: Vec<Value> = Vec::new();
         if let Some(id) = q.id.as_deref().filter(|id| !id.is_empty()) {
             // A VST3 class id is written in either case.
@@ -131,8 +131,8 @@ impl Session {
         let owner = self.doc.project.part(part).with_context(|| format!("no part {part}"))?;
         let d = &owner.devices()[index];
         let tap = owner.chain().and_then(|c| c.tap_of(id.into())).map(|t| TapView { from: t.from.map(NodeId::get) });
-        let info = self.registry.get(&d.kind).map(|f| f.info());
-        let live = self.live.get(&id);
+        let info = self.host.registry.get(&d.kind).map(|f| f.info());
+        let live = self.host.live.get(&id);
         let (mut params, param_info) = self.device_params(id, part, d, live);
         let loading = self.loads.loading(id);
         let stopped = live
@@ -188,13 +188,13 @@ impl Session {
     }
 
     pub(crate) fn device_add(&mut self, part: Id, kind: &str, opts: DeviceOpts) -> Result<Id> {
-        if self.registry.get(kind).is_none() {
+        if self.host.registry.get(kind).is_none() {
             bail!("no device kind `{kind}`");
         }
         let id = self.doc.new_id();
         // A plugin's name, for when it is not installed.
         let name = self
-            .registry
+            .host.registry
             .get(kind)
             .map(|f| f.info())
             .filter(|info| info.format != DeviceFormat::Builtin)
@@ -230,7 +230,7 @@ impl Session {
         // and a plugin that fails to load should fail here, not later.
         let before = self.doc.warnings.len();
         self.flush();
-        let outcome = if self.live.contains_key(&id) || self.loads.loading(id) {
+        let outcome = if self.host.live.contains_key(&id) || self.loads.loading(id) {
             opts.params
                 .iter()
                 .try_for_each(|(name, value)| self.device_set_param(id, name, *value))
@@ -261,7 +261,7 @@ impl Session {
             .clone();
         self.flush();
         self.await_device(id);
-        let Some(live) = self.live.get(&id) else {
+        let Some(live) = self.host.live.get(&id) else {
             bail!("device `{kind}` is not loaded");
         };
         find_param(&live.params, name)
@@ -276,7 +276,7 @@ impl Session {
         let key = self.param_info(id, name)?.key;
         let value = {
             let d = self.doc.project.device(id).with_context(|| format!("no device {id}"))?;
-            let live = self.live.get(&id).context("the device is not loaded")?;
+            let live = self.host.live.get(&id).context("the device is not loaded")?;
             let at = live.params.iter().position(|p| p.key == key).context("the parameter is gone")?;
             value_now(d, Some(live), at, &live.params[at])
         };
@@ -297,7 +297,7 @@ impl Session {
     pub(crate) fn param_text(&mut self, id: Id, name: &str, value: f64) -> Result<String> {
         let value = finite("a parameter value", value)?;
         let param = self.param_info(id, name)?;
-        let live = self.live.get_mut(&id).context("the device is not loaded")?;
+        let live = self.host.live.get_mut(&id).context("the device is not loaded")?;
         let at = find_param(&live.params, &param.key).unwrap();
         let own = !crate::sync::is_host(&live.params, at);
         let text = live
@@ -312,7 +312,7 @@ impl Session {
     /// it, else as [`ParamInfo::parse`] does.
     pub(crate) fn param_parse(&mut self, id: Id, name: &str, text: &str) -> Result<f64> {
         let param = self.param_info(id, name)?;
-        let live = self.live.get_mut(&id).context("the device is not loaded")?;
+        let live = self.host.live.get_mut(&id).context("the device is not loaded")?;
         let at = find_param(&live.params, &param.key).unwrap();
         let own = !crate::sync::is_host(&live.params, at);
         let value = live
@@ -363,7 +363,7 @@ impl Session {
         let mut captured = Vec::new();
         let mut kept = Vec::new();
         let driven = statelanes::driven(&self.doc.project);
-        for (id, live) in &mut self.live {
+        for (id, live) in &mut self.host.live {
             // A device that stopped working has no state to give: the
             // project keeps the one it had, and its stop was told already.
             // One a state lane drives holds the lane's state, not its own.
@@ -422,7 +422,7 @@ impl Session {
             .with_context(|| format!("no device {id}"))?;
         self.flush();
         self.await_device(id);
-        let Some(controller) = self.live.get_mut(&id).and_then(|l| l.controller.as_mut()) else {
+        let Some(controller) = self.host.live.get_mut(&id).and_then(|l| l.controller.as_mut()) else {
             return Ok(None);
         };
         Ok(controller.save_state()?.map(|bytes| BASE64.encode(bytes)))
@@ -443,7 +443,7 @@ impl Session {
         self.forget_read_back(id);
         let load_id = self.next_load_id(id);
         let first = self.trial_loads(id);
-        let controller = self.live.get_mut(&id).and_then(|l| l.controller.as_mut());
+        let controller = self.host.live.get_mut(&id).and_then(|l| l.controller.as_mut());
         // What the plugin holds now goes into the step before this one, so
         // that undo comes back to it and not to an older state (in a trial,
         // what it held before the trial's first preset).
@@ -532,7 +532,7 @@ impl Session {
         // Nothing was added to the project: say only that the device changed.
         self.doc.events.truncate(before);
         self.doc.emit(E::DeviceChanged(Item::on(id, Some(part))));
-        if !self.live.contains_key(&id) && !self.loads.loading(id) {
+        if !self.host.live.contains_key(&id) && !self.loads.loading(id) {
             let why = self
                 .doc.warnings
                 .pop()
@@ -546,7 +546,7 @@ impl Session {
     /// its own window changed.
     pub(super) fn scan_devices(&mut self) -> DeviceScan {
         let mut scan = DeviceScan::default();
-        for (id, live) in &mut self.live {
+        for (id, live) in &mut self.host.live {
             // Any device, built in or not, that panicked or put out NaN or
             // infinity: the engine has bypassed or silenced it.
             if let Some(&slot) = self.engine.mirror.map.device_slots().get(id) {
@@ -627,7 +627,7 @@ impl Session {
             };
             let kind = self.doc.project.device(device).map_or("", |d| d.kind.as_str());
             let name = self
-                .registry
+                .host.registry
                 .get(kind)
                 .map_or(kind.to_string(), |f| f.info().name.clone());
             self.doc.emit(E::DeviceStopped(DeviceTrouble { device, part, name, reason: Some(why), loading: false }));
@@ -638,7 +638,7 @@ impl Session {
             };
             let kind = self.doc.project.device(device).map_or("", |d| d.kind.as_str());
             let name = self
-                .registry
+                .host.registry
                 .get(kind)
                 .map_or(kind.to_string(), |f| f.info().name.clone());
             self.doc.emit(E::DeviceInvalid(DeviceTrouble { device, part, name, reason: None, loading: false }));
@@ -700,10 +700,10 @@ impl Session {
         let name = self
             .doc.project
             .device(id)
-            .and_then(|d| self.registry.get(&d.kind))
+            .and_then(|d| self.host.registry.get(&d.kind))
             .map(|f| f.info().name.clone());
         let controller = self
-            .live
+            .host.live
             .get_mut(&id)
             .and_then(|live| live.controller.as_mut())
             .filter(|controller| controller.has_editor())
@@ -729,7 +729,7 @@ impl Session {
             .device(id)
             .is_some_and(|d| d.kind.starts_with("clap:"));
         let Some(controller) = self
-            .live
+            .host.live
             .get_mut(&id)
             .and_then(|live| live.controller.as_mut())
             .filter(|_| clap)
@@ -759,7 +759,7 @@ impl Session {
             .device(id)
             .with_context(|| format!("no device {id}"))?
             .kind;
-        self.live
+        self.host.live
             .get_mut(&id)
             .and_then(|live| live.controller.as_mut())
             .with_context(|| format!("device `{kind}` takes no calls"))?
@@ -795,7 +795,7 @@ impl Session {
         }
         let mut problems = Vec::new();
         let mut used = self.used_ids();
-        let devices = folder::read_chain_file(&project_files::DiskFiles, &self.home, &file, &mut used, &mut problems)?;
+        let devices = folder::read_chain_file(&project_files::DiskFiles, &self.places.home, &file, &mut used, &mut problems)?;
         let count = devices.len();
         self.doc.edit(|p| {
             let t = p.part_mut(part).with_context(|| format!("no part {part}"))?;

@@ -42,15 +42,15 @@ struct Split<'s> {
 impl Session {
     fn split(&mut self) -> Split<'_> {
         let world = World {
-            registry: &self.registry,
-            sources: &self.sources,
-            audio: &mut self.audio,
+            registry: &self.host.registry,
+            sources: &self.sounds.sources,
+            audio: &mut self.sounds.audio,
             warnings: &mut self.doc.warnings,
-            now: self.now,
+            now: self.clock.now,
             kinds: &self.doc.split_kinds,
             modifiers: &self.doc.kinds.modifiers,
         };
-        Split { world, live: &mut self.live, engine: &mut self.engine, project: &self.doc.project, events: &mut self.doc.events }
+        Split { world, live: &mut self.host.live, engine: &mut self.engine, project: &self.doc.project, events: &mut self.doc.events }
     }
 
     /// The live engine as a sync sees it.
@@ -60,7 +60,7 @@ impl Session {
             sample_rate: self.engine.handle.sample_rate as f32,
             offline: false,
             waker: self.engine.handle.waker(),
-            bell: self.bell.bell(crate::doorbell::Woken::PLUGINS),
+            bell: self.clock.bell.bell(crate::doorbell::Woken::PLUGINS),
         }
     }
 
@@ -314,7 +314,7 @@ impl Session {
         let shared = &self.engine.handle.shared;
         [
             u64::from(shared.xruns()),
-            self.live.values().filter_map(|l| l.controller.as_ref()).map(|c| c.late_blocks()).sum(),
+            self.host.live.values().filter_map(|l| l.controller.as_ref()).map(|c| c.late_blocks()).sum(),
             paw_engine::event::dropped(),
             self.rec.take.as_ref().map_or(0, |t| t.shared.dropped()),
             u64::from(shared.leaked()),
@@ -375,11 +375,11 @@ impl Session {
             loudness_frames: shared.loudness_frames(),
             engine_rests: shared.engine_rests(),
             shared_groups: shared.shared_groups(),
-            late_blocks: self.live.values().filter_map(|l| l.controller.as_ref()).map(|c| c.late_blocks()).sum(),
+            late_blocks: self.host.live.values().filter_map(|l| l.controller.as_ref()).map(|c| c.late_blocks()).sum(),
             midi_dropped: paw_engine::event::dropped(),
             record_dropped: self.rec.take.as_ref().map_or(0, |t| t.shared.dropped()),
-            devices_stopped: self.live.values().filter(|l| l.stopped.is_some()).count(),
-            audio_files: self.audio.len(),
+            devices_stopped: self.host.live.values().filter(|l| l.stopped.is_some()).count(),
+            audio_files: self.sounds.audio.len(),
             lost: self.audio_lost(),
         }
     }
@@ -541,7 +541,7 @@ impl Session {
             opts.buffer_size = (frames > 0).then_some(frames);
         }
         self.engine_restart(&opts)?;
-        if let Some(path) = &self.device_file
+        if let Some(path) = &self.places.device_file
             && !self.engine.stream.info.backend.is_null()
         {
             let remembered = crate::audio::Remembered {
@@ -652,7 +652,7 @@ impl Session {
         self.steps_restart();
         self.takes_let_go(position);
         self.send_settings();
-        self.live.clear();
+        self.host.live.clear();
         self.play.seeks = 0;
         self.engine.mirror.restart(self.loads.on);
         self.loads.devices.clear();

@@ -18,12 +18,18 @@ pub(crate) struct Waiting {
     pub files: usize,
 }
 
-/// The stepped audio backend on the schedule clock.
+/// The session on the schedule clock: the time of the turn, the time the
+/// engine started, and what wakes the kernel's loop.
 #[derive(Default)]
-pub(super) struct Steps {
-    /// The schedule time when the engine started: its blocks count from
-    /// it. Set at each start of the engine.
+pub(super) struct Clock {
+    /// The schedule time of the turn that runs (`Session::set_now`).
+    pub now: ScheduleTime,
+    /// The schedule time when the engine started: the blocks of the
+    /// stepped audio backend count from it. Set at each start of the engine.
     since: ScheduleTime,
+    /// Gives the workers of the session their bells
+    /// ([`set_doorbell`](Session::set_doorbell)).
+    pub bell: Doorbell,
 }
 
 impl Session {
@@ -31,14 +37,14 @@ impl Session {
     /// start of each turn, before any work of the turn: each "when" of the
     /// session reads it, and the session reads no clock.
     pub(crate) fn set_now(&mut self, now: ScheduleTime) {
-        self.now = now;
+        self.clock.now = now;
     }
 
     /// Run the blocks of the stepped audio backend up to the time of the
     /// turn: the audio and the clock are one time. Gives the blocks run.
     /// An engine on another backend runs on its own.
     pub(super) fn run_stepped_audio(&mut self) -> u64 {
-        let at = self.now - self.steps.since;
+        let at = self.clock.now - self.clock.since;
         self.engine.stream.run_to(at)
     }
 
@@ -52,27 +58,27 @@ impl Session {
     /// stepped audio backend have ended, or None when the engine runs on
     /// its own.
     pub(crate) fn stepped_end_of(&self, blocks: u64) -> Option<ScheduleTime> {
-        self.engine.stream.end_of(blocks).map(|end| self.steps.since + end)
+        self.engine.stream.end_of(blocks).map(|end| self.clock.since + end)
     }
 
     /// The engine restarted: its blocks count from the time of the turn.
     pub(super) fn steps_restart(&mut self) {
-        self.steps.since = self.now;
+        self.clock.since = self.clock.now;
     }
 
     /// Give the workers of the session their bells: what they ring wakes
     /// the kernel's loop. The kernel calls it once, at the start.
     pub(crate) fn set_doorbell(&mut self, doorbell: Doorbell) {
-        self.audio.renders.set_bell(doorbell.bell(Woken::BAKES));
-        self.audio.decodes.set_bell(doorbell.bell(Woken::BAKES));
+        self.sounds.audio.renders.set_bell(doorbell.bell(Woken::BAKES));
+        self.sounds.audio.decodes.set_bell(doorbell.bell(Woken::BAKES));
         self.freezes.set_bell(doorbell.bell(Woken::BAKES));
-        self.sources.set_bell(doorbell.bell(Woken::HASHES));
+        self.sounds.sources.set_bell(doorbell.bell(Woken::HASHES));
         self.files_watch.doorbell = doorbell.clone();
-        self.bell = doorbell;
+        self.clock.bell = doorbell;
     }
 
     /// The work that waits for the schedule clock.
     pub(crate) fn waiting(&self) -> Waiting {
-        Waiting { bakes: self.audio.renders.summary().waiting, files: self.files_watch.waiting() }
+        Waiting { bakes: self.sounds.audio.renders.summary().waiting, files: self.files_watch.waiting() }
     }
 }

@@ -9,7 +9,7 @@ impl Session {
     /// The project's folder and its files as a save would write them now,
     /// or `None` for a project that is not kept in a folder.
     fn folder_layout(&mut self) -> Result<Option<(PathBuf, Layout)>> {
-        let Some(file) = self.path.clone() else {
+        let Some(file) = self.opened.path.clone() else {
             return Ok(None);
         };
         if file.file_name().is_none_or(|n| n != PROJECT_FILE) {
@@ -19,7 +19,7 @@ impl Session {
         self.capture_states();
         let project = self.file_project(&file);
         let transport = serde_json::to_value(&self.transport)?;
-        let mut layout = folder::layout(&project, &transport, self.screen.as_ref(), &SaveFolder::on_disk(&dir, &self.home))?;
+        let mut layout = folder::layout(&project, &transport, self.opened.screen.as_ref(), &SaveFolder::on_disk(&dir, &self.places.home))?;
         self.add_media_file(&mut layout, &dir);
         Ok(Some((dir, layout)))
     }
@@ -62,7 +62,7 @@ impl Session {
     /// Returns the paths written.
     pub(crate) fn project_save_files(&mut self, paths: &[PathBuf]) -> Result<Vec<PathBuf>> {
         let Some(file) = self
-            .path
+            .opened.path
             .clone()
             .filter(|f| f.file_name().is_some_and(|n| n == PROJECT_FILE))
         else {
@@ -85,7 +85,7 @@ impl Session {
     pub(in crate::session) fn project_load_folder(&mut self, path: &Path) -> Result<()> {
         let file = std::path::absolute(folder::project_file(path))?;
         let dir = file.parent().map(Path::to_path_buf).unwrap_or_default();
-        let read = folder::read(&self.home, &dir)?;
+        let read = folder::read(&self.places.home, &dir)?;
         let mut project = read.project;
         project
             .validate()
@@ -97,7 +97,7 @@ impl Session {
         };
         let moved = self.find_media(&mut project, &file);
         self.replace_project(project, transport, Some(file));
-        self.screen = read.screen;
+        self.opened.screen = read.screen;
         for problem in read.problems {
             self.doc.warnings.push(problem);
         }
@@ -120,8 +120,8 @@ impl Session {
         let file = std::path::absolute(folder::project_file(path))?;
         let dir = file.parent().map(Path::to_path_buf).unwrap_or_default();
         let read = match files {
-            Some(files) => folder::read_from(&MemoryFiles::new(&dir, files), &self.home, &dir)?,
-            None => folder::read(&self.home, &dir)?,
+            Some(files) => folder::read_from(&MemoryFiles::new(&dir, files), &self.places.home, &dir)?,
+            None => folder::read(&self.places.home, &dir)?,
         };
         Ok(read.project)
     }
@@ -134,7 +134,7 @@ impl Session {
         let bak = std::path::absolute(bak)?;
         let dir = bak.parent().map(Path::to_path_buf).unwrap_or_default();
         let file = dir.join(PROJECT_FILE);
-        let read = folder::read_with(&DiskFiles, &self.home, &dir, &bak)?;
+        let read = folder::read_with(&DiskFiles, &self.places.home, &dir, &bak)?;
         let mut project = read.project;
         project
             .validate()
@@ -146,7 +146,7 @@ impl Session {
         };
         self.find_media(&mut project, &file);
         self.replace_project(project, transport, Some(file));
-        self.screen = read.screen;
+        self.opened.screen = read.screen;
         for problem in read.problems {
             self.doc.warnings.push(problem);
         }
@@ -184,7 +184,7 @@ impl Session {
             project.name = name.clone();
         }
         let transport = serde_json::to_value(&self.transport)?;
-        let mut layout = folder::layout(&project, &transport, self.screen.as_ref(), &SaveFolder::on_disk(&dir, &self.home))?;
+        let mut layout = folder::layout(&project, &transport, self.opened.screen.as_ref(), &SaveFolder::on_disk(&dir, &self.places.home))?;
         self.add_media_file(&mut layout, &dir);
         let done = folder::commit(&dir, &layout, only, &self.files_watch.own)?;
         self.files_there.forget();
@@ -200,8 +200,8 @@ impl Session {
         for rel in &done.unused {
             self.files_watch.own.wrote(dir.join(rel), None);
         }
-        let renamed = self.path.as_ref() != Some(&file);
-        self.path = Some(file.clone());
+        let renamed = self.opened.path.as_ref() != Some(&file);
+        self.opened.path = Some(file.clone());
         if let Some(name) = named {
             self.doc.project.name = name.clone();
             self.doc.undo.checkpoint.name = name;

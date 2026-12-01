@@ -56,7 +56,7 @@ impl Session {
             states,
             ..Lane::new(self.doc.new_id(), target.base())
         };
-        let points = Limits::of(Some(&target), &lane, &param_range(&self.live)).clean(opts.points)?;
+        let points = Limits::of(Some(&target), &lane, &param_range(&self.host.live)).clean(opts.points)?;
         let id = lane.id;
         self.doc.edit(|p| {
             p.part_in(part)?.add_lane(Lane { points, ..lane }, &target);
@@ -113,12 +113,12 @@ impl Session {
     }
 
     pub(crate) fn lane_view(&self, id: Id) -> Result<LaneView<'_>> {
-        self.doc.lane_view(id, &param_range(&self.live))
+        self.doc.lane_view(id, &param_range(&self.host.live))
     }
 
     /// The automation lanes of a part, without their points.
     pub(crate) fn lane_list(&self, part: Id) -> Result<Vec<LaneView<'_>>> {
-        self.doc.lane_list(part, &param_range(&self.live))
+        self.doc.lane_list(part, &param_range(&self.host.live))
     }
 
     /// Make the changes of `patch` to lane `id`, in the order of their keys.
@@ -131,7 +131,7 @@ impl Session {
 
     /// Replace a lane's points, or add one, replacing any already at its beat.
     pub(crate) fn lane_set_points(&mut self, id: Id, new: Vec<(f64, f64)>, add: bool) -> Result<()> {
-        self.doc.lane_set_points(id, new, add, &param_range(&self.live))
+        self.doc.lane_set_points(id, new, add, &param_range(&self.host.live))
     }
 }
 

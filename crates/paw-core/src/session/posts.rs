@@ -20,21 +20,21 @@ impl Session {
     ) -> Vec<(u64, String)> {
         self.flush();
         let data: Option<Arc<[u8]>> = data.map(Arc::from);
-        let kind = self.registry.resolve(kind).to_string();
+        let kind = self.host.registry.resolve(kind).to_string();
         let kind = kind.as_str();
-        self.registry.post(kind, topic, data.clone());
+        self.host.registry.post(kind, topic, data.clone());
         let Some(data) = data else {
             return Vec::new();
         };
         let mut refused = Vec::new();
-        for (id, live) in self.live.iter_mut() {
+        for (id, live) in self.host.live.iter_mut() {
             let Some(controller) = live.controller.as_mut() else {
                 continue;
             };
             if self
                 .doc.project
                 .device(*id)
-                .is_some_and(|d| self.registry.resolve(&d.kind) == kind)
+                .is_some_and(|d| self.host.registry.resolve(&d.kind) == kind)
                 && let Err(err) = controller.call(topic, &data)
             {
                 refused.push((*id, format!("{err:#}")));
