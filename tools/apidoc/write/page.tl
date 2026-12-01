@@ -119,6 +119,6 @@ local function text(m: model.Model): string
   return table.concat(out, "\n")
 end
 
-local writer: model.Writer = {path = "docs/reference/api.md", text = text}
+local writer: model.Writer = {path = "docs/reference/api.md", text = text, product = true}
 
 return writer

@@ -54,6 +54,10 @@ M.SKIP = {
   "bench/results/",
   "tools/partlint.lua",
   "tools/partlint-allowed.txt",
+  -- What tools/apidoc.lua makes from the doc comments, which this check
+  -- reads in their source. Git does not keep these files.
+  "docs/reference/api.md",
+  "runtime/meta/",
   -- The checkouts of agents inside the owner's checkout: each is checked in
   -- its own tree.
   ".claude/worktrees/",

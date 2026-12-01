@@ -37,6 +37,7 @@ paw.cmdline.history
 paw.timers
 paw.command
 paw.types
+paw.types.*
 paw.contracts
 paw.music
 paw.bytes

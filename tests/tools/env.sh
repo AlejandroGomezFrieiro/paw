@@ -81,15 +81,7 @@ paw_ready() {
       return 1
     fi
   else
-    main=$(git -C "$ROOT" rev-parse --path-format=absolute --git-common-dir 2> /dev/null)
-    main=${main%/.git}
-    BIN=
-    for dir in "$ROOT/target/$PROFILE_DIR" "$main/target/$PROFILE_DIR"; do
-      if [ "$(rust_of "$dir")" = "$want_rust" ] && [ -f "$dir/examples/libstub_clap.so" ]; then
-        BIN=$dir
-        break
-      fi
-    done
+    paw_found "$want_rust"
     if [ -z "$BIN" ]; then
       BIN=$ROOT/target/$PROFILE_DIR
       echo "env.sh: building paw (${PAW_TEST_PROFILE:-dev} profile) in $ROOT" >&2
@@ -109,5 +101,37 @@ paw_ready() {
       echo "$want_runtime" > "$runtime/stamp"
     fi
     export PAW_RUNTIME=$runtime
+  fi
+  api_products "$want"
+}
+
+# BIN is the folder of a paw built from the Rust sources whose hash is $1:
+# this checkout's, else the main checkout's. Else BIN is empty.
+paw_found() {
+  main=$(git -C "$ROOT" rev-parse --path-format=absolute --git-common-dir 2> /dev/null)
+  main=${main%/.git}
+  BIN=
+  for dir in "$ROOT/target/$PROFILE_DIR" "$main/target/$PROFILE_DIR"; do
+    if [ "$(sed -n 's/^rust //p' "$dir/paw.stamp" 2> /dev/null)" = "$1" ] && [ -f "$dir/examples/libstub_clap.so" ]; then
+      BIN=$dir
+      return 0
+    fi
+  done
+  return 1
+}
+
+# The files of tools/apidoc.lua that no build reads and git does not keep:
+# docs/reference/api.md and runtime/meta/paw.lua. paw makes them again when
+# the stamp of the sources ($1, tools/stamp.sh) changes.
+api_products() {
+  stamp=$ROOT/target/apidoc.stamp
+  if [ "$(cat "$stamp" 2> /dev/null)" = "$1" ] && [ -f "$ROOT/docs/reference/api.md" ] && [ -f "$ROOT/runtime/meta/paw.lua" ]; then
+    return 0
+  fi
+  echo "env.sh: making the API reference and the LuaLS types (tools/apidoc.lua products)" >&2
+  if (cd "$ROOT" && "$BIN/paw" --clean --no-plugins -l tools/apidoc.lua products > /dev/null); then
+    mkdir -p "$ROOT/target" && echo "$1" > "$stamp"
+  else
+    echo "env.sh: tools/apidoc.lua products failed: tests/tools/run.sh --clean --no-plugins -l tools/apidoc.lua products" >&2
   fi
 }

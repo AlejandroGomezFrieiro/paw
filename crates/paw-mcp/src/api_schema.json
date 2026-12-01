@@ -3954,11 +3954,68 @@
     ],
     "type": "object"
   },
+  "TakeContent": {
+    "description": "What a take of a clip holds, as the clip would hold it if the take\nplayed: `notes` and `controls` for a MIDI clip; `file`, `offset` and\n`gain` for an audio clip; for a block of a subproject or a clip of a\ncustom kind, the fields of that kind, which Lua passes on as they are.\nIt is the schema of `ClipContent` as Lua sees it, and only the schema\nreads it.",
+    "properties": {
+      "controls": {
+        "items": {
+          "$ref": "#/$defs/Control"
+        },
+        "type": [
+          "array",
+          "null"
+        ]
+      },
+      "file": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "gain": {
+        "format": "double",
+        "type": [
+          "number",
+          "null"
+        ]
+      },
+      "kind": {
+        "type": "string"
+      },
+      "notes": {
+        "items": {
+          "$ref": "#/$defs/Note"
+        },
+        "type": [
+          "array",
+          "null"
+        ]
+      },
+      "offset": {
+        "format": "double",
+        "type": [
+          "number",
+          "null"
+        ]
+      }
+    },
+    "required": [
+      "kind"
+    ],
+    "type": "object"
+  },
   "TakeData": {
     "description": "One take as `paw.api.clip_takes_set` takes it. Its content is what the\nclip would hold if the take played, with the offsets of now; or the\ncontent of take `from` of the clip (from 1); or, for the take that\nplays, nothing: the clip keeps what it plays.",
     "properties": {
       "content": {
-        "x-teal": "TakeContent"
+        "anyOf": [
+          {
+            "$ref": "#/$defs/TakeContent"
+          },
+          {
+            "type": "null"
+          }
+        ]
       },
       "from": {
         "format": "uint",

@@ -30,6 +30,8 @@ if mode == "module" then
   local rust = require("apidoc.read.rust")
   return {
     model = run.model,
+    -- Each file from a model, with its text now and the new text.
+    make = run.make,
     undocumented = run.undocumented,
     -- The functions of `paw.api` as the source shows them, by name.
     kernel_functions = rust.kernel_functions,

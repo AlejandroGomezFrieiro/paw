@@ -8,7 +8,7 @@ exclude_files = {
   -- The cache of direnv: the sources of the flake's inputs.
   ".direnv/",
   -- Copies of programs from outside paw, and generated files.
-  "runtime/lua/tl.lua", "runtime/lua/compat53/", "runtime/types/paw.lua",
+  "runtime/lua/tl.lua", "runtime/lua/compat53/", "runtime/meta/",
 }
 ignore = {
   "212", -- an unused argument: a callback takes what its contract gives

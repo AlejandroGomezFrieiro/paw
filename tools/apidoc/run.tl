@@ -1,7 +1,8 @@
 -- tools/apidoc.lua's work: the readers fill the model, and each writer
--- makes one file from it. `write` writes the files; `check` says what is
--- out of date, what function has no doc comment and what `any` the
--- allow-list does not allow.
+-- makes one file from it. `write` writes the files, or only the products
+-- (the files that no build reads and git does not keep); `check` says what
+-- kept file is out of date, what function has no doc comment and what
+-- `any` the allow-list does not allow.
 local api = require("paw.api")
 local model = require("apidoc.model")
 local source = require("apidoc.source")
@@ -83,18 +84,23 @@ function run.undocumented(m: model.Model): {string}
   return out
 end
 
---- Write every file. Returns the exit code.
-function run.write(): integer
-  os.execute("mkdir -p runtime/types/paw runtime/lua/paw/events")
+--- Write every file that changed, or only the products when `products`
+--- is true. A file with the same text is not written again, as the build
+--- of paw runs again when a file of runtime/lua or runtime/types changes.
+--- Returns the exit code.
+function run.write(products: boolean): integer
+  os.execute("mkdir -p runtime/types/paw runtime/lua/paw/events runtime/lua/paw/types runtime/meta docs/reference")
   local made = run.make(run.model())
   local paths: {string} = {}
-  for _, file in ipairs(made) do
-    local f = assert(io.open(file.path, "w"))
-    f:write(file.text)
-    f:close()
-    paths[#paths + 1] = file.path
+  for i, file in ipairs(made) do
+    if (run.WRITERS[i].product or not products) and file.current ~= file.text then
+      local f = assert(io.open(file.path, "w"))
+      f:write(file.text)
+      f:close()
+      paths[#paths + 1] = file.path
+    end
   end
-  print("wrote " .. table.concat(paths, ", "))
+  print(#paths == 0 and "every file is up to date" or "wrote " .. table.concat(paths, ", "))
   return 0
 end
 
@@ -105,8 +111,8 @@ function run.check(): integer
   local gaps = run.undocumented(m)
   local made, counts = run.make(m)
   local stale: {string} = {}
-  for _, file in ipairs(made) do
-    if file.current ~= file.text then
+  for i, file in ipairs(made) do
+    if not run.WRITERS[i].product and file.current ~= file.text then
       stale[#stale + 1] = file.path
     end
   end
@@ -123,9 +129,9 @@ function run.check(): integer
   return (#gaps == 0 and #stale == 0 and #loose == 0) and 0 or 1
 end
 
---- Run as `paw -l tools/apidoc.lua [check]`: quit with the exit code.
+--- Run as `paw -l tools/apidoc.lua [check|products]`: quit with the exit code.
 function run.main(mode: string)
-  api.quit(mode == "check" and run.check() or run.write())
+  api.quit(mode == "check" and run.check() or run.write(mode == "products"))
 end
 
 return run

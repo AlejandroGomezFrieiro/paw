@@ -1,7 +1,8 @@
 #!/bin/sh
 # Prints the hash of the sources of a paw binary in ROOT (default: this
-# checkout), with uncommitted changes: a line "rust <hash>" and a line
-# "runtime <hash>" for the Lua that the build compiles in.
+# checkout), with uncommitted changes: a line "rust <hash>", a line
+# "runtime <hash>" for the Lua that the build compiles in, and a line
+# "apidoc <hash>" for tools/apidoc.lua, which makes the API reference.
 #
 #   tools/stamp.sh [ROOT]
 root=${1:-$(cd "$(dirname "$0")/.." && pwd)}
@@ -15,3 +16,4 @@ tmp=$(mktemp) || exit 1
 trap 'rm -f "$tmp" "$tmp.gone" "$tmp.files"' EXIT
 echo "rust $(hash_of Cargo.toml Cargo.lock .cargo crates)"
 echo "runtime $(hash_of runtime tlconfig.lua)"
+echo "apidoc $(hash_of tools/apidoc.lua tools/apidoc)"

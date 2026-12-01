@@ -31,7 +31,7 @@ local api = paw.api
 --                     checkout's (for the tests of this runner, in
 --                     tests/runner.lua): its `*.lua` files, its own
 --                     `quarantine.txt`, and `declarations.txt` in place of
---                     runtime/types/paw.lua.
+--                     runtime/types/paw/api.d.tl.
 local only_part = os.getenv("PAW_TEST_PART")
 local list_parts = os.getenv("PAW_TEST_LIST") == "1"
 local rounds = tonumber(os.getenv("PAW_TEST_REPEAT") or "") or 1
@@ -51,8 +51,8 @@ end
 -- runtime. Then the runtime calls functions of the kernel that the binary
 -- does not have, and the tests fail with Lua errors far from the cause. The
 -- stamp of the kernel API is the list of its functions in
--- runtime/types/paw.lua, which tools/apidoc.lua writes from a binary of the
--- same commit (and its check fails when the list is out of date). Each
+-- runtime/types/paw/api.d.tl, which tools/apidoc.lua writes from a binary of
+-- the same commit (and its check fails when the list is out of date). Each
 -- function that the list declares must be in the binary. A newer binary
 -- with more functions passes: the runtime does not call them.
 local function missing_api(path)
@@ -60,14 +60,14 @@ local function missing_api(path)
   if not file then return {} end
   local missing = {}
   for line in file:lines() do
-    local name = line:match("^function paw%.api%.([%w_]+)%(")
+    local name = line:match("^   ([%w_]+): function")
     if name and api[name] == nil then missing[#missing + 1] = name end
   end
   file:close()
   return missing
 end
 
-local missing = missing_api(fixture and (fixture .. "/declarations.txt") or "runtime/types/paw.lua")
+local missing = missing_api(fixture and (fixture .. "/declarations.txt") or "runtime/types/paw/api.d.tl")
 if #missing > 0 then
   refuse(
     "the binary has the kernel API of the runtime",

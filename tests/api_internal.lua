@@ -45,16 +45,20 @@ end
 
 test("the reference lists no internal module, and no function with the tag", function()
   local internal = internal_modules()
-  local page = T.read_file("docs/reference/api.md")
+  local apidoc = assert(loadfile("tools/apidoc.lua"))("module")
+  local model = apidoc.model()
+  local made = {}
+  for _, file in ipairs(apidoc.make(model)) do
+    made[file.path] = file.text
+  end
+  local page = made["docs/reference/api.md"]
   for name in pairs(internal) do
     eq(page:find("## Module " .. name .. "\n", 1, true), nil, name .. " is not in api.md")
   end
-  local meta = T.read_file("runtime/types/paw.lua")
+  local meta = made["runtime/meta/paw.lua"]
   for name in pairs(internal) do
     eq(meta:find("---@class " .. name .. "\n", 1, true), nil, name .. " is not in the LuaLS file")
   end
-  local apidoc = assert(loadfile("tools/apidoc.lua"))("module")
-  local model = apidoc.model()
   local hidden = 0
   for _, f in ipairs(model.functions) do
     if f.internal then
