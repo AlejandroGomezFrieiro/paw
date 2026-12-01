@@ -142,7 +142,7 @@ for _, format in ipairs({ "clap", "lv2", "vst3" }) do
     )
     -- A new version of the plugin calls the parameter otherwise: here the
     -- project knows it by another key, which only the id ties to it.
-    T.write_file(path, (text:gsub('"input_gain"', '"in_level"')))
+    T.write_file(path, (text:gsub('([".])input_gain"', '%1in_level"')))
     fresh()
     paw.project.load(path)
     local loaded = paw.parts()[1]:devices()[1]

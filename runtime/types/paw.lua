@@ -4721,6 +4721,15 @@ function paw.fx.library() end
 ---@param preset any
 function paw.fx.load(device, preset) end
 
+--- How well the typed text `typed` matches the name of an item in the
+--- device picker. The picker adds it to the match of the whole line, so a
+--- match in the name counts for more than a match that needs the rest of
+--- the line. The whole name, or its start, counts for the most. Gives 0
+--- when the name doesn't match.
+---@param name any
+---@param typed any
+function paw.fx.name_rank(name, typed) end
+
 --- Note that a device was chosen, after `query` was typed if anything.
 ---@param kind any
 ---@param query any
@@ -4757,10 +4766,10 @@ function paw.fx.presets(device) end
 function paw.fx.presets_dir() end
 
 --- How well a device matches the typed text, or nil when it does not match.
---- The `@` words filter. The other words must match the whole line. A match
---- in the name alone counts for more than a match that needs the vendor.
---- The device selected last time for the same words comes first. A device
---- of the category `wanted` (see `preferred`) comes before the others.
+--- The `@` words filter. The other words must match the whole line, and
+--- `name_rank` weighs the name. The device selected last time for the same
+--- words comes first. A device of the category `wanted` (see `preferred`)
+--- comes before the others.
 ---@param info any
 ---@param query any
 ---@param line any

@@ -1098,6 +1098,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.fx.learn(device, param)`: Learn a controller for a device's parameter: the next one moved moves it.
 - `paw.fx.library()`: What is kept about kinds of device across sessions (`favourites`), read once.
 - `paw.fx.load(device, preset)`: Load a preset into the device by name (the user's first), or one from `paw.fx.presets(device)`. One undo step.
+- `paw.fx.name_rank(name, typed)`: How well the typed text `typed` matches the name of an item in the device picker. The picker adds it to the match of the whole line, so a match in the name counts for more than a match that needs the rest of the line. The whole name, or its start, counts for the most. Gives 0 when the name doesn't match.
 - `paw.fx.note_used(kind, query)`: Note that a device was chosen, after `query` was typed if anything.
 - `paw.fx.pick(device)`: Choose a preset of the device in a picker and load it.
 - `paw.fx.pick_param(device)`: Select one of the parameters of the device: type a part of its name. It shows first on the card of the window, and it is selected in the inspector.
@@ -1105,7 +1106,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.fx.preferred(part_id)`: The kind of device that a part probably needs next. "instrument" is for a part that makes sound from MIDI and has no instrument yet. "effect" is for the other parts (a part with an instrument, the master, a part of audio).
 - `paw.fx.presets(device)`: Every preset of the device: the user's first, then the factory's.
 - `paw.fx.presets_dir()`: Where presets are kept: `paw.opt.presets_dir`, or `presets` in the data directory.
-- `paw.fx.rank(info, query, line, wanted)`: How well a device matches the typed text, or nil when it does not match. The `@` words filter. The other words must match the whole line. A match in the name alone counts for more than a match that needs the vendor. The device selected last time for the same words comes first. A device of the category `wanted` (see `preferred`) comes before the others.
+- `paw.fx.rank(info, query, line, wanted)`: How well a device matches the typed text, or nil when it does not match. The `@` words filter. The other words must match the whole line, and `name_rank` weighs the name. The device selected last time for the same words comes first. A device of the category `wanted` (see `preferred`) comes before the others.
 - `paw.fx.reload_library()`: Forget what was read, for tests that change the file underneath.
 - `paw.fx.save(device, name)`: Save the device as it is now as a user preset. Returns the file's path.
 - `paw.fx.search(query, limit, wanted)`: The devices that match `query`, best first, at most `limit`. The "Add a device" box of the window shows this list.

@@ -1,10 +1,10 @@
 ---
 id: TASK-553
 title: The plugins suite fails 24 tests on main
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-01T12:08:00Z'
-updated_date: '2026-12-01T12:45:00Z'
+updated_date: '2026-12-01T13:56:00Z'
 labels:
   - agent:builder
   - bug
@@ -74,4 +74,6 @@ tests/tools/suite.sh plugins (the dev shell's real test plugins) fails 24 tests 
 2026-12-01: review: send back. Stale api.md/paw.lua from an older tree; document that racks/presets leave the a list when they do not match; guard the suite.sh re-exec.
 
 2026-12-01: fix 27b0f22 (api files current, devices-view docs, re-exec guard). Merge; queued after 544, before 545 (545 removes api.md from git).
+
+On main in merge a26a7585e8da4 (2026-12-01), set Done by tools/board-sync.sh.
 <!-- SECTION:NOTES:END -->

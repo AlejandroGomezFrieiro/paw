@@ -5,15 +5,15 @@
 #   tests/tools/suite.sh only "loop on"   the tests whose name holds the words
 #   tests/tools/suite.sh only fold "K o"  the tests whose name holds any of
 #                                         the words, 1 part at a time
-#   tests/tools/suite.sh plugins          with the dev shell's test plugins,
-#                                         in one paw
+#   tests/tools/suite.sh plugins          every test, with the dev shell's
+#                                         test plugins
 #   tests/tools/suite.sh plugins "words"  only some tests, with the plugins
 #                                         (PAW_PLUGIN_SANDBOX=0 loads them in-process)
 #
 # Options go before the words above:
 #
 #   -j 2           run 2 parts at a time (1 to 4); if not given, 4 for a run
-#                  of every test, and 1 for only, plugins or repeat
+#                  of every test, and 1 for only or repeat
 #   repeat 20      run the tests of each part 20 times in its paw, and stop
 #                  after the first run that fails: it finds a flaky test
 #   --shuffle 7    run the tests of each part in the order that the seed 7
@@ -29,8 +29,7 @@
 # processes. They run on a third of the cores ($PAW_SUITE_CPUS, a taskset
 # list), so that their bake and engine threads, which count the cores they
 # may use, leave the rest to the builds. A part that runs longer than
-# $PAW_SUITE_SLOW seconds (60) is named at the end. The plugins run does not use it: it needs the
-# plugin folders of the dev shell in place of the empty ones of env.sh.
+# $PAW_SUITE_SLOW seconds (60) is named at the end.
 #
 # Prints what nextest reports (the parts that fail, run long or leak), the
 # quarantined tests, and the last line ("all passed" or "N failed"). The
@@ -119,43 +118,40 @@ finish() {
 }
 
 if [ "$1" = plugins ]; then
+  # The plugins' variables come from the dev shell (direnv, nix develop).
+  if [ -z "$IN_NIX_SHELL" ]; then
+    if [ -n "${PAW_SUITE_REEXEC:-}" ]; then
+      echo "suite.sh: nix develop gave no dev shell (IN_NIX_SHELL is not set): the plugins run needs it" >&2
+      exit 2
+    fi
+    export PAW_SUITE_REEXEC=1
+    exec nix develop -c "$0" ${jobs:+-j "$jobs"} "$@"
+  fi
   # Plugins that are not in nixpkgs come in by their package's store
   # path (PAW_TEST_TONE3000, PAW_TEST_SOUNDSHED, PAW_TEST_MUSIO, and the
   # examples of extensions/plugstate/tests_frameworks.lua), or by one
-  # bundle (a path that ends in .vst3, .clap or .lv2). The plugins get a
-  # scratch home: some write beside it, not only to XDG_CONFIG_HOME.
-  mkdir -p "$SCRATCH/home"
+  # bundle (a path that ends in .vst3, .clap or .lv2). The run is the same
+  # as a run of only: each part in a paw of its own, with a scratch home
+  # (some plugins write beside it, not only to XDG_CONFIG_HOME). env.sh
+  # gives each paw the plugin folders of PAW_TEST_WITH_PLUGINS, and the
+  # harness lets paw scan them.
   rm -rf "$SCRATCH/bundles"
   mkdir -p "$SCRATCH/bundles/clap" "$SCRATCH/bundles/vst3" "$SCRATCH/bundles/lv2"
-  # In the dev shell already (direnv, nix develop), the plugins' variables are
-  # set: no second `nix develop`.
-  dev="nix develop -c"
-  [ -n "$IN_NIX_SHELL" ] && dev=""
-  # shellcheck disable=SC2086
-  PAW_TEST_IN_SUITE=1 PAW_SCRATCH_HOME=$SCRATCH/home PAW_BUNDLES=$SCRATCH/bundles $dev sh -c '
-    export HOME=$PAW_SCRATCH_HOME
-    for pkg in "$PAW_TEST_TONE3000" "$PAW_TEST_SOUNDSHED" "$PAW_TEST_MUSIO" "$PAW_TEST_DRAGONFLY" "$PAW_TEST_ILDAEIL" \
-        "$PAW_TEST_NEURALNOTE" "$PAW_TEST_DECENTSAMPLER" "$PAW_TEST_AMPLOCKER" "$PAW_TEST_DRUMLOCKER" "$PAW_TEST_MTPDK" \
-        "$PAW_TEST_GUITARIX" "$PAW_TEST_RATATOUILLE" "$PAW_TEST_VOLUM" "$PAW_TEST_UGRITONE" \
-        "$PAW_TEST_GUITARCATCHER" "$PAW_TEST_CIRCVIT"; do
-      case "$pkg" in
-        "") ;;
-        *.vst3|*.clap|*.lv2) ln -sf "$pkg" "$PAW_BUNDLES/${pkg##*.}/" ;;
-        *) PAW_TEST_PLUGINS=$PAW_TEST_PLUGINS:$pkg/lib ;;
-      esac
-    done
-    PAW_TEST_PLUGINS=$PAW_TEST_PLUGINS:$PAW_BUNDLES
-    export CLAP_PATH=$(echo $PAW_TEST_PLUGINS | sed "s#:#/clap:#g")/clap
-    export LV2_PATH=$(echo $PAW_TEST_PLUGINS | sed "s#:#/lv2:#g")/lv2
-    export VST3_PATH=$(echo $PAW_TEST_PLUGINS | sed "s#:#/vst3:#g")/vst3
-    "$0" --clean --clock manual --audio step -l tests/suite.lua ${1+"$1"}
-    manual=$?
-    PAW_TEST_LIVE=1 "$0" --clean -l tests/suite.lua ${1+"$1"}
-    live=$?
-    [ "$manual" -eq 0 ] && [ "$live" -eq 0 ]' "$BIN/paw" ${2:+"$2"} > "$out" 2>&1
-  code=$?
-  grep -A8 "^FAIL" "$out"
-  finish "$code"
+  folders=$PAW_TEST_PLUGINS
+  for pkg in "$PAW_TEST_TONE3000" "$PAW_TEST_SOUNDSHED" "$PAW_TEST_MUSIO" "$PAW_TEST_DRAGONFLY" "$PAW_TEST_ILDAEIL" \
+      "$PAW_TEST_NEURALNOTE" "$PAW_TEST_DECENTSAMPLER" "$PAW_TEST_AMPLOCKER" "$PAW_TEST_DRUMLOCKER" "$PAW_TEST_MTPDK" \
+      "$PAW_TEST_GUITARIX" "$PAW_TEST_RATATOUILLE" "$PAW_TEST_VOLUM" "$PAW_TEST_UGRITONE" \
+      "$PAW_TEST_GUITARCATCHER" "$PAW_TEST_CIRCVIT"; do
+    case "$pkg" in
+      "") ;;
+      *.vst3 | *.clap | *.lv2) ln -sf "$pkg" "$SCRATCH/bundles/${pkg##*.}/" ;;
+      *) folders=${folders:+$folders:}$pkg/lib ;;
+    esac
+  done
+  PAW_TEST_WITH_PLUGINS=${folders:+$folders:}$SCRATCH/bundles
+  export PAW_TEST_WITH_PLUGINS
+  shift
+  [ -n "$1" ] && set -- only "$@"
 fi
 
 # The words of `only` go to the harness in one variable, one word on each
