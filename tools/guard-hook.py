@@ -40,9 +40,6 @@ RULES = [
      "or run tools/bin/cargo."),
     (lambda w: w[:1] == ["heavy"] and any(x in ("--", "--slots", "--pool", "--dir") for x in w) and "--status" not in w,
      "The cargo queue sets the slots of heavy. Run cargo, and tools/queue.sh to see the queue."),
-    (lambda w: w[:3] == ["backlog", "task", "edit"] and any(x in ("-l", "--label") or x.startswith("--label=") for x in w),
-     "`backlog task edit -l` replaces every label of the ticket. "
-     "Use `--add-label <label>` or `--remove-label <label>`."),
 ]
 
 def builds_gui(words):
