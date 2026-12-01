@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use super::Document;
 use crate::model::provenance::{self, Freshness, Provenance};
 use crate::model::takes::{ClipTake, ClipTakes};
-use crate::model::{Clip, ClipContent, Id};
+use crate::model::{Clip, ClipContent, Control, Id, Note};
 
 /// The takes of a clip as `paw.api.clip_takes_set` takes them and
 /// `paw.api.clip_takes` gives them.
@@ -34,10 +34,27 @@ pub(crate) struct TakeData {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rendered: Option<Provenance>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[schemars(with = "Option<serde_json::Value>", extend("x-teal" = "TakeContent"))]
+    #[schemars(with = "Option<TakeContent>")]
     pub content: Option<ClipContent>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub from: Option<usize>,
+}
+
+/// What a take of a clip holds, as the clip would hold it if the take
+/// played: `notes` and `controls` for a MIDI clip; `file`, `offset` and
+/// `gain` for an audio clip; for a block of a subproject or a clip of a
+/// custom kind, the fields of that kind, which Lua passes on as they are.
+/// It is the schema of `ClipContent` as Lua sees it, and only the schema
+/// reads it.
+#[derive(schemars::JsonSchema)]
+#[expect(dead_code, reason = "a shape for the schema: the content itself is a ClipContent")]
+struct TakeContent {
+    kind: String,
+    notes: Option<Vec<Note>>,
+    controls: Option<Vec<Control>>,
+    file: Option<String>,
+    offset: Option<f64>,
+    gain: Option<f64>,
 }
 
 /// The takes of `clip`, or the error that says it has none.

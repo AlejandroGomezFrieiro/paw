@@ -1,10 +1,10 @@
 ---
 id: TASK-545
 title: Generated API files are built, not committed
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-01T11:06:00Z'
-updated_date: '2026-12-01T14:02:00Z'
+updated_date: '2026-12-01T15:32:00Z'
 labels:
   - agent:builder
   - architecture
@@ -55,4 +55,6 @@ tools/apidoc.lua writes docs/reference/api.md, runtime/types/paw.lua (15k lines)
 2026-12-01: fix 46f83f1 (a failed apidoc run stops paw_ready and leaves no stale product). Merge queued after 544.
 
 2026-12-01: main merged in (5d70797): lint runner edits moved to tools/lint/part.lua; checks pass. Merge queued after 546.
+
+On main in merge 4386fed86c521 (2026-12-01), set Done by tools/board-sync.sh.
 <!-- SECTION:NOTES:END -->

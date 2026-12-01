@@ -1149,13 +1149,9 @@ test("guide: configure an editor for paw's code", function()
   local include = table.concat(paw.lang.tlconfig().include_dir, " ")
   eq(include:find("runtime/types", 1, true) ~= nil, true, "tlconfig.lua points the Teal server at runtime/types")
   local luarc = T.read_file(".luarc.json")
-  eq(
-    luarc:find('"workspace.library": ["runtime/types"]', 1, true) ~= nil,
-    true,
-    ".luarc.json gives LuaLS runtime/types"
-  )
+  eq(luarc:find('"workspace.library": ["runtime/meta"]', 1, true) ~= nil, true, ".luarc.json gives LuaLS runtime/meta")
   eq(luarc:find('"diagnostics.globals": ["paw"]', 1, true) ~= nil, true, "and the global paw")
-  eq(T.read_file("runtime/types/paw.lua"):find("---@class paw\n", 1, true) ~= nil, true, "which declares paw")
+  eq(T.read_file("runtime/meta/paw.lua"):find("---@class paw\n", 1, true) ~= nil, true, "which declares paw")
   local example = page:match("for example\n   `([^`]+)`")
   eq(#paw.lang.check({ example }), 0, "the page's example file is there and checks")
 end)

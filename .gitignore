@@ -17,3 +17,8 @@ __pycache__/
 # Leftovers of patch and merge tools
 *.orig
 *.rej
+
+# What tools/apidoc.lua makes that no build reads: the API reference and the
+# LuaLS meta file. tests/tools/env.sh, the dev shell and the flake make them.
+/docs/reference/api.md
+/runtime/meta/

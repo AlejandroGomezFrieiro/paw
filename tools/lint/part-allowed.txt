@@ -14,7 +14,6 @@ crates/paw-engine/src/clip.rs 4 the API of symphonia: a track of a sound file
 crates/paw-engine/src/envelope.rs 4 the API of symphonia: a track of a sound file
 crates/paw-engine/src/probe.rs 3 the API of symphonia: a track of a sound file
 docs/how-to/export-a-song.md 1 the number of a track on an album (the TRACKNUMBER tag, the ID3 TRCK frame)
-docs/reference/api.md 9 generated: the tracks of a MIDI file (paw.midifile), and the track number of the album tags (paw.render_tags)
 docs/reference/export.md 2 the number of a track on an album (the TRACKNUMBER tag, the ID3 TRCK frame)
 docs/reference/key-rule.md 1 tells that earlier versions called a part a track
 docs/reference/window.md 1 the number of a track on an album (the TRACKNUMBER tag, the ID3 TRCK frame)
@@ -39,7 +38,6 @@ runtime/lua/paw/audition.tl 3 the tracks of a MIDI file
 runtime/lua/paw/export.tl 1 the number of a track on an album (the TRACKNUMBER tag, the ID3 TRCK frame)
 runtime/lua/paw/midifile.tl 121 the tracks of a MIDI file
 runtime/lua/paw/render.tl 3 the number of a track on an album (the TRACKNUMBER tag, the ID3 TRCK frame)
-runtime/types/paw.lua 9 generated: the tracks of a MIDI file (paw.midifile), and the track number of the album tags (paw.render_tags)
 tests/attr.lua 1 the tracks of a MIDI file
 tests/clip_overrides.lua 1 the tracks of a MIDI file
 tests/e2e/model.lua 4 the tracks of a MIDI file

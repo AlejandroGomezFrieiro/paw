@@ -1,6 +1,7 @@
--- The Lua API's reference: every public function says what it does, and
--- what tools/apidoc.lua makes of it (runtime/types/paw.lua, docs/reference/api.md) is
--- up to date. Loaded by tests/suite.lua with its helpers.
+-- The Lua API's reference: every public function says what it does, the
+-- files that tools/apidoc.lua makes and git keeps are up to date, and the
+-- products (docs/reference/api.md, runtime/meta/paw.lua) hold each
+-- function. Loaded by tests/suite.lua with its helpers.
 local T = ...
 local test, eq = T.test, T.eq
 local api = paw.api
@@ -29,21 +30,26 @@ test("apidoc: every public function of the paw modules has a doc comment", funct
   eq(table.concat(gaps, " "), "", "functions with no `---` comment over them")
 end)
 
-test("apidoc: the LuaLS meta file and the :help reference are up to date", function()
+test("apidoc: the declarations, the schemas and the event descriptors are up to date", function()
   local text = check()
   eq(text:match("out of date: [^\n]*") or "", "", "run `paw --clean --no-plugins -l tools/apidoc.lua`")
 end)
 
 test("apidoc: the reference is a page of help, and its names are tags", function()
   local apidoc = assert(loadfile("tools/apidoc.lua"))("module")
-  local page = T.read_file("docs/reference/api.md")
+  local model = apidoc.model()
+  local made = {}
+  for _, file in ipairs(apidoc.make(model)) do
+    made[file.path] = file.text
+  end
+  local page = made["docs/reference/api.md"]
   eq(
     page:find("- `paw.command.define(name, run, opts)`: Define or replace a command.", 1, true) ~= nil,
     true,
     "a function with its comment"
   )
   eq(page:find("- `paw.api.undo_discard()`", 1, true) ~= nil, true, "the kernel's functions too")
-  local meta = T.read_file("runtime/types/paw.lua")
+  local meta = made["runtime/meta/paw.lua"]
   eq(meta:find("---@meta", 1, true), 1, "a LuaLS meta file")
   eq(
     meta:find("function paw.command.define(name, run, opts) end", 1, true) ~= nil,
@@ -56,7 +62,7 @@ test("apidoc: the reference is a page of help, and its names are tags", function
     true,
     "a kernel function with its parameter's type"
   )
-  eq(#apidoc.model().functions > 500, true, "it finds the functions")
+  eq(#model.functions > 500, true, "it finds the functions")
   local tag = paw.help.lookup("paw.ext.unload")
   eq(tag ~= nil, true, ":help paw.ext.unload finds it")
 end)

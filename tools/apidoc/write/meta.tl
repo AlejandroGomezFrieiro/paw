@@ -1,5 +1,5 @@
--- The writer of runtime/types/paw.lua, a LuaLS meta file: point LuaLS at
--- runtime/types (`workspace.library`), and editors complete `paw.*` in a
+-- The writer of runtime/meta/paw.lua, a LuaLS meta file: point LuaLS at
+-- runtime/meta (`workspace.library`), and editors complete `paw.*` in a
 -- configuration or an extension.
 local model = require("apidoc.model")
 local names = require("apidoc.names")
@@ -107,6 +107,6 @@ local function text(m: model.Model): string
   return table.concat(out, "\n")
 end
 
-local writer: model.Writer = {path = "runtime/types/paw.lua", text = text}
+local writer: model.Writer = {path = "runtime/meta/paw.lua", text = text, product = true}
 
 return writer

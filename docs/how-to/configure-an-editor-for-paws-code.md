@@ -11,7 +11,9 @@ need:
   tells it where the types of paw are (`runtime/types`).
 - `lua-language-server`, for `.lua` files. It reads `.luarc.json`, which
   tells it about LuaJIT and the global `paw`, and gives it the file of
-  types that `tools/apidoc.lua` makes (`runtime/types/paw.lua`).
+  types that `tools/apidoc.lua` makes (`runtime/meta/paw.lua`). Git does
+  not keep that file. The dev shell makes it when your checkout has a
+  built paw, and so does the first run of the tests.
 
 1. In the checkout, run `nix develop`, and start your editor from the
    same shell so that it finds the two servers.
@@ -33,8 +35,11 @@ completion.
 ## Variations
 
 - The types of `paw` come from the source of paw. When you change a
-  function or its doc comment, run `tools/apidoc.lua` (see
-  [the teal skill](../../.claude/skills/teal/SKILL.md)), and the servers
+  function or its doc comment, run `tools/apidoc.sh` for the file of
+  LuaLS. When you change the signature of a function, also run
+  `tests/tools/run.sh --clean --no-plugins -l tools/apidoc.lua` for the
+  declarations of Teal (see
+  [the teal skill](../../.claude/skills/teal/SKILL.md)). Then the servers
   show the new types.
 - To check all of the Teal files at once, run `tools/tlcheck.sh`. It
   shows each problem with its file and line. It runs the paw of

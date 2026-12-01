@@ -223,10 +223,15 @@ local record model
     current: string
   end
 
-  --- A writer: the file it makes, and its text from the model.
+  --- A writer: the file it makes, and its text from the model. A product
+  --- is a file that no build reads (the API reference, the LuaLS meta
+  --- file): git does not keep it, `products` makes it, and `check` does
+  --- not compare it. The other files are inputs of the build of paw or of
+  --- paw-mcp, which needs them before a paw exists: git keeps them.
   record Writer
     path: string
     text: function(m: Model, run: Run): string
+    product: boolean
   end
 end
 

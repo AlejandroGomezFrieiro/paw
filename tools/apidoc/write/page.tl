@@ -71,7 +71,7 @@ local function text(m: model.Model): string
     "comment from its source. [Scripts](scripting.md) and",
     "[Extensions](extensions.md) tell how the functions work together. The",
     "functions of the kernel (`paw.api`, plain data in and out) are at the end.",
-    "`runtime/types/paw.lua` contains the same data for editors (LuaLS).",
+    "`runtime/meta/paw.lua` contains the same data for editors (LuaLS).",
     "",
   }
   local function add(line: string)
@@ -119,6 +119,6 @@ local function text(m: model.Model): string
   return table.concat(out, "\n")
 end
 
-local writer: model.Writer = {path = "docs/reference/api.md", text = text}
+local writer: model.Writer = {path = "docs/reference/api.md", text = text, product = true}
 
 return writer

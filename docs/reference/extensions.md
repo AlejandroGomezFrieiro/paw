@@ -594,11 +594,11 @@ The flake makes a package of each extension, which holds
 
 [The Lua API](api.md) lists every public function of the `paw` modules and of `paw.api`, with the comment from the source. It is a page of `:help` (`:help paw.ext.unload`).
 
-`tools/apidoc.lua` makes it (`paw --clean --no-plugins -l tools/apidoc.lua`), and it also writes `runtime/types/paw.lua`, a meta file for LuaLS. If you point the `workspace.library` of LuaLS at `runtime/types`, editors complete `paw.*` in a configuration or an extension. A test fails when a public function has no `---` comment, or when either file is not current.
+`tools/apidoc.lua` makes it from the doc comments, and it also writes `runtime/meta/paw.lua`, a meta file for LuaLS. If you point the `workspace.library` of LuaLS at `runtime/meta`, editors complete `paw.*` in a configuration or an extension. In the source tree, the tests and the dev shell make both files, and git does not keep them. The package of paw has the meta file in `share/paw/runtime/meta`. A test fails when a public function has no `---` comment.
 
 ### The public surface
 
-A module whose source file starts with the doc tag `@internal` is for the runtime, and so is a function whose doc comment has the tag. `tools/apidoc.lua` leaves them out of [the Lua API](api.md) and out of `runtime/types/paw.lua`, and the API lock does not cover them. They stay in the declarations that the runtime uses. No bundled extension requires an internal module, and a test checks this. An extension that needs something from an internal module needs a public form first. The following forms exist for what extensions used to take from internal modules.
+A module whose source file starts with the doc tag `@internal` is for the runtime, and so is a function whose doc comment has the tag. `tools/apidoc.lua` leaves them out of [the Lua API](api.md) and out of `runtime/meta/paw.lua`, and the API lock does not cover them. They stay in the declarations that the runtime uses. No bundled extension requires an internal module, and a test checks this. An extension that needs something from an internal module needs a public form first. The following forms exist for what extensions used to take from internal modules.
 
 | Name | Effect |
 | --- | --- |
