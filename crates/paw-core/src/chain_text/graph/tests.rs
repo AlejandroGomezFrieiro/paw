@@ -520,6 +520,8 @@ fn a_text_keeps_a_link_and_does_not_make_one() {
         assert!(applied.refused && applied.message.contains(why), "{from:?}: {applied:?}");
     }
     assert_eq!(session.part_graph_text(bass).expect("a text"), text, "nothing changed");
+}
+
 #[test]
 fn a_fresh_chain_apply_of_a_text_with_a_further_output_pair_keeps_no_route_and_no_parameter_of_that_name() {
     let Mix { mut session, .. } = mix();
