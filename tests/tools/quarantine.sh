@@ -2,7 +2,7 @@
 # Run the quarantined Rust tests and report them: part of the tier before a
 # push. A quarantined Rust test is `#[ignore = "quarantine: <the fix>"]`, with
 # a line in tests/quarantine.txt: its binary id and name as nextest prints
-# them (`paw-core::it model::a_test`), a tab, and the fix. tools/testlint.lua
+# them (`paw-core::it model::a_test`), a tab, and the fix. the rule `testlint` of tools/lint.lua
 # checks that the two agree. The Lua runner reads the Lua lines itself.
 #
 #   tests/tools/quarantine.sh

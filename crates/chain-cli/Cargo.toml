@@ -1,6 +1,6 @@
 # The command line of the chain language: check, lint and format a chain
 # file against the schema of any host. Like chain-syntax, it names no host
-# and depends on no crate of paw (tools/chaindeps.lua fails if it does).
+# and depends on no crate of paw (the rule `chaindeps` of tools/lint.lua fails if it does).
 # The render checks and the apply of a text to a project stay in the host:
 # for paw, `paw chain test` and `paw chain apply`.
 [package]

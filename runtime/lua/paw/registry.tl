@@ -21,7 +21,7 @@
 -- `registry.missing`, which loads that extension, and then gives the entry
 -- that the extension put.
 --
--- This module is in a low layer (tools/layers.txt). It does not read
+-- This module is in a low layer (tools/lint/layers.txt). It does not read
 -- paw.ext: paw.ext sets `registry.owner`, `registry.maker` and
 -- `registry.replaced`, and paw/lazy.tl sets `registry.missing` and
 -- `registry.waiting`.

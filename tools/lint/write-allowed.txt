@@ -1,6 +1,6 @@
 # The files of the runtime and of the extensions that write, rename or
 # remove a file with Lua's own io.open or os.rename and os.remove, each
-# with its reason (tools/writelint.lua): what it writes never reaches the
+# with its reason (tools/lint/write.lua): what it writes never reaches the
 # files of a project folder that the watch counts (its .json, .toml,
 # .midi2 and .state files and media/). The list only gets shorter:
 # `<file> <count> <reason>`.

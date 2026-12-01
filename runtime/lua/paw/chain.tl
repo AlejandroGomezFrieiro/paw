@@ -23,7 +23,7 @@ local record Chain
   --- text.
   lint: lint
   --- What shows the message of each edit. paw.chain is below the screen
-  --- (tools/layers.txt): paw/init.lua sets this to `paw.notify`.
+  --- (tools/lint/layers.txt): paw/init.lua sets this to `paw.notify`.
   say: function(message: string)
   --- What an edit of a chain gives back: the id it made, if any, and the
   --- message it showed.

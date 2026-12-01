@@ -1,25 +1,25 @@
--- The check of the order of layers in the runtime (runtime/lua/paw). It reads
--- the `require` calls and the `paw.x` references of each module, and fails on
--- a reference from a lower layer to a higher layer that is not on the
--- allow-list. It reads text only, so plain LuaJIT runs it (the flake's
--- `layers` check), and so does paw (the suite's tests/layers.lua).
+-- The order of layers in the runtime (runtime/lua/paw). The rule reads the
+-- `require` calls and the `paw.x` references of each module, and fails on a
+-- reference from a lower layer to a higher layer that is not on the
+-- allow-list.
 --
---   luajit tools/layers.lua          check the runtime against the two lists below
---   luajit tools/layers.lua graph    print the graph: one edge on each line (see M.format_graph)
---   luajit tools/layers.lua counts   print the upward references of today, in the format of the allow-list
+--   luajit tools/lint.lua layers          check the runtime against the two lists below
+--   luajit tools/lint.lua layers graph    print the graph: one edge on each line (see M.format_graph)
+--   luajit tools/lint.lua layers counts   print the upward references of today, in the format of the allow-list
 --
--- tools/layers.txt gives the layers, from low to high, and the modules in
--- each layer. tools/layers-allowed.txt holds one line `<from> <to> <count>`
--- for each upward reference that is there today. A count that goes up
--- fails. A count that goes down also fails, until its line is made smaller,
--- so the list only gets shorter. .claude/skills/paw-code/layers.md tells why
--- the layers are what they are and how to remove an upward reference.
+-- tools/lint/layers.txt gives the layers, from low to high, and the modules
+-- in each layer. tools/lint/layers-allowed.txt holds one line
+-- `<from>><to> <count> <reason>` for each upward reference that is there
+-- today. A count that goes up fails. A count that goes down also fails,
+-- until its line is made smaller, so the list only gets shorter.
+-- .claude/skills/paw-code/layers.md tells why the layers are what they are
+-- and how to remove an upward reference.
 local M = {}
 
 M.RUNTIME = "runtime/lua"
 M.TYPES = "runtime/types"
-M.LAYERS = "tools/layers.txt"
-M.ALLOWED = "tools/layers-allowed.txt"
+M.LAYERS = "tools/lint/layers.txt"
+M.ALLOWED = "tools/lint/layers-allowed.txt"
 
 local function read(path)
   local f = io.open(path, "rb")
@@ -27,16 +27,6 @@ local function read(path)
   local text = f:read("*a")
   f:close()
   return text
-end
-
-local function lines_of(cmd)
-  local out = {}
-  local pipe = assert(io.popen(cmd))
-  for line in pipe:lines() do
-    out[#out + 1] = line
-  end
-  pipe:close()
-  return out
 end
 
 local function sorted_keys(t)
@@ -50,24 +40,32 @@ end
 
 -- The modules ---------------------------------------------------------------------
 
---- The modules of the runtime under `root`: `{ [name] = file }`, with the
---- file relative to `root`. `paw/x/init.tl` is the module `paw.x`. A
+local function module_name(path)
+  return (path:gsub("%.d%.tl$", ""):gsub("%.tl$", ""):gsub("%.lua$", ""):gsub("/", "."):gsub("%.init$", ""))
+end
+
+--- The modules of the runtime in `files`: `{ [name] = file }`, with the
+--- file relative to the root. `paw/x/init.tl` is the module `paw.x`. A
 --- declaration of runtime/types/paw (`paw.api`, the kernel, and the types
 --- that tools/apidoc.lua makes) is a module too, with its `.d.tl` file: other
 --- modules read it, but it reads nothing (M.graph does not scan it).
-function M.modules(root)
+function M.modules(files)
   local modules = {}
-  local function add(folder, pattern)
-    local cmd = "cd '" .. root .. "/" .. folder .. "' 2>/dev/null && find paw " .. pattern .. " | sort"
-    for _, path in ipairs(lines_of(cmd)) do
-      local name = path:gsub("%.d%.tl$", ""):gsub("%.tl$", ""):gsub("%.lua$", ""):gsub("/", "."):gsub("%.init$", "")
-      modules[name] = modules[name] or folder .. "/" .. path
+  local function add(folder, wanted)
+    local prefix = folder .. "/"
+    for _, path in ipairs(files) do
+      if path:sub(1, #prefix + 4) == prefix .. "paw/" and wanted(path) then
+        local name = module_name(path:sub(#prefix + 1))
+        modules[name] = modules[name] or path
+      end
     end
   end
-  add(M.RUNTIME, "\\( -name '*.lua' -o -name '*.tl' \\) ! -name '*.d.tl'")
-  add(M.TYPES, "-name '*.d.tl'")
+  add(M.RUNTIME, function(path) return (path:match("%.lua$") or path:match("%.tl$")) and not path:match("%.d%.tl$") end)
+  add(M.TYPES, function(path) return path:match("%.d%.tl$") ~= nil end)
   return modules
 end
+
+function M.wants(path) return path:match("^runtime/lua/paw/") ~= nil or path:match("^runtime/types/paw/") ~= nil end
 
 -- The text of a module ----------------------------------------------------------
 
@@ -175,10 +173,10 @@ end
 --- - `function paw.x(` and other `paw.x = ...` give the module of the file.
 ---
 --- A line can set several names: `paw.on, paw.off = events.on, events.off`.
-function M.names(root, modules)
+function M.names(ctx, modules)
   local names, copies = {}, {}
   for _, module in ipairs(sorted_keys(modules)) do
-    local code, strings = M.strip(read(root .. "/" .. modules[module]) or "")
+    local code, strings = M.strip(ctx.read(modules[module]))
     local locals = {}
     for name, index in code:gmatch('local%s+([%w_]+)%s*=%s*require%s*%(?%s*"(%d+)"') do
       locals[name] = strings[tonumber(index)]
@@ -248,7 +246,7 @@ end
 -- Whether `module` is under `prefix`: `paw.x.y` is under `paw.x`, `paw.x` is not.
 local function is_under(module, prefix) return module:sub(1, #prefix + 1) == prefix .. "." end
 
---- The layers of tools/layers.txt: `{ order = { layer names }, layer = {
+--- The layers of tools/lint/layers.txt: `{ order = { layer names }, layer = {
 --- [layer] = { index, line } }, exact = { [module] = entry }, prefixes = {
 --- entries } }`, where an entry is `{ module, layer, line }`. A line
 --- `[name]` starts a layer. A line `paw.x` puts that module in the layer, and
@@ -285,7 +283,7 @@ function M.read_layers(path)
   return layers
 end
 
---- The entry of tools/layers.txt that gives `module` its layer, or nil.
+--- The entry of tools/lint/layers.txt that gives `module` its layer, or nil.
 function M.layer_of(layers, module)
   if layers.exact[module] then return layers.exact[module] end
   for _, entry in ipairs(layers.prefixes) do
@@ -296,7 +294,7 @@ end
 
 -- The graph ---------------------------------------------------------------------
 
---- The graph of the runtime at `root`: `{ modules, edges }`. `edges[from][to]`
+--- The graph of the runtime in `ctx`: `{ modules, edges }`. `edges[from][to]`
 --- is `{ count, names = { [name] = true }, kinds = { [kind] = count }, line }`.
 ---
 --- `names` holds the distinct names that `from` reads of `to`: the prefix
@@ -310,13 +308,13 @@ end
 ---
 --- `line` is the first line in `from`'s file that reads `to`. A module that
 --- reads itself is no edge. A declaration (`.d.tl`) is not read.
-function M.graph(root)
-  local modules = M.modules(root)
-  local names = M.names(root, modules)
+function M.graph(ctx)
+  local modules = M.modules(ctx.files)
+  local names = M.names(ctx, modules)
   local edges = {}
   for _, from in ipairs(sorted_keys(modules)) do
     local file = modules[from]
-    local refs = file:match("%.d%.tl$") and {} or M.references(read(root .. "/" .. file) or "")
+    local refs = file:match("%.d%.tl$") and {} or M.references(ctx.read(file))
     for _, ref in ipairs(refs) do
       local to, prefix = M.resolve(ref.name, modules, names)
       if to and to ~= from then
@@ -403,19 +401,17 @@ end
 
 --- The lines of the allow-list as `{ [from] = { [to] = { count, line } } }`,
 --- or nil and an error.
-function M.read_allowed(path)
-  local text = read(path)
-  if not text then return nil, path .. " is missing" end
+function M.read_allowed(ctx)
+  local list, err = ctx.allowed(M.ALLOWED, true)
+  if not list then return nil, err end
   local allowed = {}
-  local n = 0
-  for row in (text .. "\n"):gmatch("(.-)\n") do
-    n = n + 1
-    if not (row:match("^%s*#") or row:match("^%s*$")) then
-      local from, to, count = row:match("^(%S+) (%S+) (%d+)$")
-      if not from then return nil, string.format("%s:%d: not `<from> <to> <count>`: %s", path, n, row) end
-      allowed[from] = allowed[from] or {}
-      allowed[from][to] = { count = tonumber(count), line = n }
+  for key, entry in pairs(list) do
+    local from, to = key:match("^([^>]+)>(.+)$")
+    if not from then
+      return nil, string.format("%s:%d: the key is not `<from>><to>`: %s", M.ALLOWED, entry.line, key)
     end
+    allowed[from] = allowed[from] or {}
+    allowed[from][to] = { count = entry.count, line = entry.line }
   end
   return allowed
 end
@@ -425,10 +421,10 @@ function M.format_allowed(up)
   local out = {}
   for _, from in ipairs(sorted_keys(up)) do
     for _, to in ipairs(sorted_keys(up[from])) do
-      out[#out + 1] = string.format("%s %s %d", from, to, up[from][to])
+      out[#out + 1] = string.format("%s>%s %d", from, to, up[from][to])
     end
   end
-  return table.concat(out, "\n") .. "\n"
+  return out
 end
 
 --- The sum of the counts of an allow-list (from M.read_allowed).
@@ -446,14 +442,16 @@ end
 
 --- The problems of the tree at `root` (default "."): a list of lines, empty
 --- when the layers, the allow-list and the code agree. Each problem names the
---- line of tools/layers.txt or tools/layers-allowed.txt to change.
-function M.check(root)
-  root = root or "."
-  local layers, err = M.read_layers(root .. "/" .. M.LAYERS)
+--- line of tools/lint/layers.txt or tools/lint/layers-allowed.txt to change.
+function M.check(ctx, mode)
+  local layers, err = M.read_layers(ctx.root .. "/" .. M.LAYERS)
   if not layers then return { err } end
-  local allowed, err2 = M.read_allowed(root .. "/" .. M.ALLOWED)
+  local graph = M.graph(ctx)
+  if mode == "graph" then return M.format_graph(graph, layers) end
+  if mode == "counts" then return M.format_allowed(M.upward(graph, layers)) end
+  if mode then return nil end
+  local allowed, err2 = M.read_allowed(ctx)
   if not allowed then return { err2 } end
-  local graph = M.graph(root)
   local problems = {}
   local function add(...) problems[#problems + 1] = string.format(...) end
 
@@ -499,7 +497,7 @@ function M.check(root)
           "%s:%d: %s (layer %s, %s:%d) reads %d names of %s (layer %s, %s:%d), %d allowed: %s."
             .. " Give %s what it needs through an event or a callback."
             .. " If %s belongs higher, move %s:%d."
-            .. " If the names moved here from another module, move their count to the line `%s %s %d` of %s",
+            .. " If the names moved here from another module, move their count to the line `%s>%s %d ...` of %s",
           graph.modules[from],
           graph.edges[from][to].line,
           from,
@@ -532,9 +530,9 @@ function M.check(root)
       local n = up[from] and up[from][to] or 0
       if n < entry.count then
         if n == 0 then
-          add("%s:%d: no upward `%s %s` now: remove the line", M.ALLOWED, entry.line, from, to)
+          add("%s:%d: no upward `%s>%s` now: remove the line", M.ALLOWED, entry.line, from, to)
         else
-          add("%s:%d: %d now: make the line `%s %s %d`", M.ALLOWED, entry.line, n, from, to, n)
+          add("%s:%d: %d now: make the line `%s>%s %d ...`", M.ALLOWED, entry.line, n, from, to, n)
         end
       end
     end
@@ -543,28 +541,6 @@ function M.check(root)
   return problems, M.total(allowed)
 end
 
--- Run as a program ---------------------------------------------------------------------
-
-if arg and arg[0] and arg[0]:match("layers%.lua$") then
-  local layers, err = M.read_layers(M.LAYERS)
-  if arg[1] == "graph" or arg[1] == "counts" then
-    if not layers then
-      io.stderr:write(err, "\n")
-      os.exit(1)
-    end
-    local graph = M.graph(".")
-    io.write(arg[1] == "graph" and M.format_graph(graph, layers) or M.format_allowed(M.upward(graph, layers)))
-    os.exit(0)
-  end
-  local problems, total = M.check(".")
-  for _, line in ipairs(problems) do
-    print(line)
-  end
-  if #problems > 0 then
-    print(string.format("layers: %d problems", #problems))
-    os.exit(1)
-  end
-  print(string.format("layers: no upward reference beyond the %d of %s", total, M.ALLOWED))
-end
+M.ok = function(total) return string.format("no upward reference beyond the %d of %s", total, M.ALLOWED) end
 
 return M
