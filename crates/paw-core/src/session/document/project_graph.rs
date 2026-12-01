@@ -11,9 +11,11 @@ use serde::Serialize;
 use super::Document;
 use super::kinds::KindBook;
 use super::graph::{NodeView, WireEnd};
-use crate::model::graph::{Body, End, Wire};
+use paw_types::stream::Join;
+
+use crate::model::graph::{Body, ClipStreams, End, Wire, owner_of};
 use crate::model::ids::NodeId;
-use crate::model::{Id, LaneId, Part};
+use crate::model::{Id, LaneId, Part, Project};
 use crate::sync::compose::{Edge, ProjectGraph, compose};
 
 /// The project graph, as `paw.api.graph_project()` gives it.
@@ -48,6 +50,10 @@ struct ProjectWire {
     /// producer at its `from` end.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     store: bool,
+    /// The converter that paw puts on the wire, because the types of its
+    /// two ends differ: `mono` or `stereo`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    convert: Option<&'static str>,
 }
 
 /// What a wire carries.
@@ -91,7 +97,7 @@ impl Document {
         if graph.stats().order {
             self.composed.revision += 1;
         }
-        let view = View { graph: &graph, kinds: &self.kinds }.of(self.composed.revision);
+        let view = View { graph: &graph, kinds: &self.kinds, streams: self.kinds.clip_streams() }.of(self.composed.revision);
         self.composed.graph = Some(graph);
         view
     }
@@ -102,6 +108,7 @@ struct View<'a> {
     graph: &'a ProjectGraph,
     /// The kinds of clip, which give the stream of each lane.
     kinds: &'a KindBook,
+    streams: ClipStreams,
 }
 
 impl View<'_> {
@@ -131,15 +138,18 @@ impl View<'_> {
     }
 
     fn edge_wires(&self, edge: &Edge) -> Vec<ProjectWire> {
-        let audio = |from, to, kept_in: Option<Id>| ProjectWire { from, to, kind: WireKind::Audio, default: kept_in.is_none(), kept_in, store: false };
+        let audio = |from, to, kept_in: Option<Id>| ProjectWire { from, to, kind: WireKind::Audio, default: kept_in.is_none(), kept_in, store: false, convert: None };
+        let converted = |wire: ProjectWire, from: NodeId, to: NodeId| ProjectWire { convert: self.converter(from, to), ..wire };
         match *edge {
-            Edge::Output { from, to: Some(to) } => vec![audio(node_end(from, None), node_end(to, None), self.kept(from, to))],
+            Edge::Output { from, to: Some(to) } => {
+                vec![converted(audio(node_end(from, None), node_end(to, None), self.kept(from, to)), from, to)]
+            }
             Edge::Output { to: None, .. } => Vec::new(),
             Edge::Send { from, node, to, pre, .. } => {
                 let owner = crate::model::graph::owner_of(node);
                 vec![
                     audio(node_end(from, pre_port(pre)), node_end(node, None), Some(owner)),
-                    audio(node_end(node, None), node_end(to, None), self.kept(node, to).or(Some(owner))),
+                    converted(audio(node_end(node, None), node_end(to, None), self.kept(node, to).or(Some(owner))), from, to),
                 ]
             }
             Edge::Key { from, device, to, pre } => vec![ProjectWire {
@@ -149,6 +159,7 @@ impl View<'_> {
                 default: false,
                 kept_in: self.graph.part_of(to),
                 store: false,
+                convert: None,
             }],
             Edge::Out { from, device, pair, to } => {
                 vec![audio(device_end(device, format!("out{pair}")), node_end(to, None), self.graph.part_of(from))]
@@ -170,9 +181,23 @@ impl View<'_> {
                     _ => return None,
                 };
                 let from = WireEnd { lane: Some(lane.id.get()), ..WireEnd::default() };
-                Some(ProjectWire { from, to: node_end(head.id, port), kind, default: true, kept_in: None, store: false })
+                let convert = match Project::lane_join(part, lane, &self.streams) {
+                    Some(Join::Convert(converter)) => Some(converter.kind),
+                    _ => None,
+                };
+                Some(ProjectWire { from, to: node_end(head.id, port), kind, default: true, kept_in: None, store: false, convert })
             })
             .collect()
+    }
+
+    /// The converter on the sound from the head `from` into the head
+    /// `to`, when their types differ.
+    fn converter(&self, from: NodeId, to: NodeId) -> Option<&'static str> {
+        let (from, to) = (self.graph.part(owner_of(from))?, self.graph.part(owner_of(to))?);
+        match from.channels().audio().join(&to.channels().audio()) {
+            Join::Convert(converter) => Some(converter.kind),
+            Join::Same | Join::Gap(_) => None,
+        }
     }
 
     /// The kind of the wires of a lane: notes for a lane of MIDI, else
@@ -191,11 +216,11 @@ impl View<'_> {
             let kept_in = Some(part.id());
             for end in &producer.reads {
                 let kind = self.lane_kind(part, end.lane);
-                out.push(ProjectWire { from: WireEnd::lane(end.lane.get()), to: node(&end.port), kind, default: false, kept_in, store: false });
+                out.push(ProjectWire { from: WireEnd::lane(end.lane.get()), to: node(&end.port), kind, default: false, kept_in, store: false, convert: None });
             }
             if let Some(end) = &producer.store {
                 let kind = self.lane_kind(part, end.lane);
-                out.push(ProjectWire { from: node(&end.port), to: WireEnd::lane(end.lane.get()), kind, default: false, kept_in, store: true });
+                out.push(ProjectWire { from: node(&end.port), to: WireEnd::lane(end.lane.get()), kind, default: false, kept_in, store: true, convert: None });
             }
         }
         out
@@ -212,6 +237,7 @@ impl View<'_> {
                 default: false,
                 kept_in: self.graph.part_of(*member),
                 store: false,
+                convert: None,
             })
         })
         .collect()
@@ -227,7 +253,7 @@ fn curve_wires(part: &Part) -> impl Iterator<Item = ProjectWire> + '_ {
             to.node = None;
             to.device = Some(node);
         }
-        ProjectWire { from: WireEnd::lane(wire.lane), to, kind: WireKind::Control, default: false, kept_in: Some(part.id()), store: false }
+        ProjectWire { from: WireEnd::lane(wire.lane), to, kind: WireKind::Control, default: false, kept_in: Some(part.id()), store: false, convert: None }
     })
 }
 

@@ -23,7 +23,7 @@ use super::{ChainDiagnostic, ChainSeverity, apply, diagnostics};
 use crate::model::chain::SplitKinds;
 use crate::model::chain::edit::KeyFrom;
 use crate::model::graph::{
-    End as ModelEnd, Made, Node, PartPaths, Port, PortRef, ProducerRecord, Role, SendNode, Wire, made_of, made_word, owner_of,
+    Channels, End as ModelEnd, Made, Node, PartPaths, Port, PortRef, ProducerRecord, Role, SendNode, Wire, made_of, made_word, owner_of,
 };
 use crate::model::ids::{DeviceId, NodeId, PartId};
 use crate::model::owner::OwnerRef;
@@ -159,6 +159,9 @@ impl Printer<'_> {
         fields.extend(part.solo().then(|| field("solo", switch(true))));
         if role != Role::Vca && part.automation() != AutoMode::default() {
             fields.push(field("automation", Value::Text(mode_word(part.automation()))));
+        }
+        if !part.channels().is_stereo() {
+            fields.push(field("channels", Value::Number(Number::plain(f64::from(part.channels().get())))));
         }
         let mut inserts = match role {
             Role::Vca => Body::default(),
@@ -364,7 +367,14 @@ impl Reader<'_> {
     fn read(&mut self, document: &Document) -> Asked {
         let part = self.part;
         let head_id = part.graph.head.map(local).unwrap_or_default();
-        let fields = HeadFields { gain: part.volume(), pan: part.pan(), mute: part.is_muted(), solo: part.solo(), automation: part.automation() };
+        let fields = HeadFields {
+            gain: part.volume(),
+            pan: part.pan(),
+            mute: part.is_muted(),
+            solo: part.solo(),
+            automation: part.automation(),
+            channels: part.channels(),
+        };
         let mut routing = Routing {
             head: Lined { value: fields, line: 0 },
             sends: Vec::new(),
@@ -456,7 +466,8 @@ impl Reader<'_> {
     }
 
     fn head_fields(&mut self, node: &GraphNode) -> HeadFields {
-        let mut fields = HeadFields { gain: 0.0, pan: 0.0, mute: false, solo: false, automation: AutoMode::default() };
+        let mut fields =
+            HeadFields { gain: 0.0, pan: 0.0, mute: false, solo: false, automation: AutoMode::default(), channels: Channels::default() };
         for field in &node.fields {
             match (field.key.as_str(), &field.value) {
                 ("gain", Value::Number(number)) => fields.gain = number.value,
@@ -466,6 +477,10 @@ impl Reader<'_> {
                 ("automation", Value::Text(word)) => match serde_json::from_value(serde_json::Value::String(word.clone())) {
                     Ok(mode) => fields.automation = mode,
                     Err(_) => self.error(field.span.0.line, format!("no automation mode `{word}`")),
+                },
+                ("channels", Value::Number(number)) => match Channels::of_number(number.value) {
+                    Ok(channels) => fields.channels = channels,
+                    Err(error) => self.error(field.span.0.line, error.to_string()),
                 },
                 _ => {}
             }
