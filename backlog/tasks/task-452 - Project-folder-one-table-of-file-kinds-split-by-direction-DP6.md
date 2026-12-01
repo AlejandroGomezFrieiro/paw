@@ -1,10 +1,10 @@
 ---
 id: TASK-452
 title: 'Project folder: one table of file kinds, split by direction (DP6)'
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-11-29T17:52:00Z'
-updated_date: '2026-12-01T05:08:00Z'
+updated_date: '2026-12-01T05:38:00Z'
 labels:
   - agent:builder
   - files
@@ -46,4 +46,6 @@ Deepening review candidate 6. Deepening review 2026-11-29: https://claude.ai/art
 2026-12-01: builder spawned.
 
 2026-12-01: reported, all ACs met (762 saved files byte-identical, render gate 18/18, full suite). No ADR. Merge queue after TASK-313.
+
+On main in merge b2fd4646aa02 (2026-12-01), set Done by tools/board-sync.sh.
 <!-- SECTION:NOTES:END -->
