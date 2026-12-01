@@ -1,12 +1,12 @@
-# The device panel
+# The devices view
 
-<!-- tags: devices-panel -->
+<!-- tags: devices-view -->
 
-The device panel shows the devices of a part, and `<Space>dd` shows it. It has two windows. The devices view at the top draws the chain of the part as a graph, and the inspector under it shows the parameters of the node under the cursor of the graph. The inspector gets the keys, and `Ctrl-w k` goes up to the devices view.
+`<Space>dd` shows the devices of the part under the cursor in two windows. The devices view at the top draws the chain of the part as a graph, and the inspector under it shows the parameters of the node under the cursor of the graph. The inspector gets the keys, and `Ctrl-w k` goes up to the devices view. A page that says "the devices view" for a key that sets a parameter means the pair of windows.
 
-On a screen with fewer than 24 rows, the devices view keeps all the rows of the panel and the inspector has no window. `Enter` on a node then opens the inspector over the devices view, and `Esc` closes it. `\i` opens the inspector over the whole screen at any height.
+On a screen with fewer than 24 rows, the devices view keeps all the rows of the pair and the inspector has no window. `Enter` on a node then opens the inspector over the devices view, and `Esc` closes it. `\i` opens the inspector over the whole screen at any height.
 
-The terminal and the graphical window show the same panel, from the same Lua views (`runtime/lua/paw/views/devices.tl` and `runtime/lua/paw/views/inspector.tl`), and the window paints its parts as widgets, which are sliders, a power button and buttons with icons.
+The terminal and the graphical window show the same windows, from the same Lua views (`runtime/lua/paw/views/devices.tl` and `runtime/lua/paw/views/inspector.tl`), and the window paints its parts as widgets, which are sliders, a power button and buttons with icons.
 
 ## The devices view
 
@@ -48,7 +48,7 @@ The keys of the devices view work as the keys of Vim work on text. A node is a d
 | `>` `<` | Move nodes later or earlier in the signal. `3>>` moves the node three places. At the end of a branch, the node goes out of the split. |
 | `gc` `gcc` `~` | Bypass devices and mute branches. Again, they play. |
 | `=` | Matches the output gain of each device to the loudness of its input (short-term loudness in LUFS) over the last 3 seconds that played. `==` matches the device, and `=ib` each device of the branch. If less than 3 seconds played since the window opened, `=` matches on what played, and the message gives the time, for example `matched the loudness of 1 device over the 1.2 s that played since the window opened`. The message also names each device that `=` left as it was, and why, for example `skipped EQ (no input measured)`. |
-| `gs{kind}` | Wraps nodes in a split. The letter after it names the kind: `r` rack, `l` layer, `b` band, `m` mid/side, `s` left/right, `k` key, `v` velocity, and `x` select. A count before the letter gives the branches, as in `gs3b`. A rack asks for its name. |
+| `gs{motion}{kind}` | Wraps the nodes that the motion, the text object or the selection covers in a split, then waits for the letter of the kind: `r` rack, `l` layer, `b` band, `m` mid/side, `s` left/right, `k` key, `v` velocity, and `x` select. A count before the letter gives the branches, as in `gsin3b`. A rack asks for its name. |
 | `ds` | Unwraps the split around the cursor. The branch of the cursor stays, and the other branches go into the register. |
 | `cs{kind}` | Changes the kind of the split, with the letters of `gs`. |
 | `gm` | Links a macro or a modulator of the container to the main parameter of each device, at 25 % of its range. Out of a split, the container is the whole chain. With no source in the container, `gm` makes the macro `Macro 1` first. With more than one, it asks which one. |

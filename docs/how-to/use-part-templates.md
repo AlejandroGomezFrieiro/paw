@@ -53,7 +53,7 @@ changes. To make the rack of one part its own again, press `\Tu`.
 ## Add a rack in the devices view
 
 In the devices view, a rack goes after the cursor, and it keeps a name
-that you can find again. [Racks](../reference/device-panel.md#racks)
+that you can find again. [Racks](../reference/devices-view.md#racks)
 lists each key.
 
 1. Put the cursor on the device that the rack goes after.

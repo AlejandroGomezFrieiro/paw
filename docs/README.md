@@ -116,6 +116,12 @@ groups below link the main ones.
 - [How to check a mix before delivery](../extensions/mixdiag/README.md#how-to-check-a-mix-before-delivery): loudness, true peak, phase and the problems in the mix
 - [How to freeze a heavy part](how-to/freeze-a-heavy-part.md)
 - [How to duck a part under the kick](how-to/duck-a-part-under-the-kick.md)
+- [How to compress a part in parallel](how-to/compress-a-part-in-parallel.md): a layer split with the dry sound and a compressed copy
+- [How to split a part into frequency bands](how-to/split-a-part-into-frequency-bands.md): a band split with crossovers, and a device in one band
+- [How to save a rack and share it between parts](how-to/save-a-rack-and-share-it-between-parts.md): a rack template, a linked rack and a copy
+- [How to build a guitar bus for metal](how-to/build-a-guitar-bus-for-metal.md): the rack `Metal guitar bus` with a key from the kick and the vocal
+- [How to build a drum bus for metal](how-to/build-a-drum-bus-for-metal.md): the rack `Drum bus smash`
+- [How to build a vocal chain for screamed vocals](how-to/build-a-vocal-chain-for-metal.md): the rack `Scream vocal`
 - [How to route a part by its text](how-to/route-a-part-by-its-text.md): its output, sends and VCA as a text of the chain language
 - [How to route a part in the graph view](how-to/route-a-part-in-the-graph-view.md): wires, sends and side-chains with the keys of the graph view
 - [How to derive a lane and render it](how-to/derive-a-lane-and-render-it.md): a producer makes a lane from another lane, again after an edit, and its result becomes notes that you can edit
@@ -195,7 +201,7 @@ groups below link the main ones.
 - [Insert mode in the arrange view](reference/insert-mode.md): the keys that insert clips, regions, marks and automation points, `paw.insert`
 - [The piano roll](reference/piano-roll.md): its keys, insert mode, several clips, suggestions
 - [Several clips in the piano roll](reference/roll-clips.md): context notes, edit many clips, `paw.roll_clips`, layers
-- [The device panel](reference/device-panel.md): its keys
+- [The devices view](reference/devices-view.md): its keys, the inspector, racks and modulators
 - [The mixer](reference/mixer-view.md): its strips and keys
 - [The graph view](reference/graph-view.md): the routes of the song as a graph, its keys and commands, `paw.graph`
 - [The curve editor](reference/curve-editor.md): lanes, parameters, controllers and the tempo map as curves
@@ -297,6 +303,7 @@ groups below link the main ones.
 - [About time stretch](explanation/about-stretching.md): the two methods, formants, why paw stretches a file one time
 - [About cues](explanation/about-cues.md): clips off the timeline played from a beat, and why a render plays only the timeline
 - [About derived lanes and rendering](explanation/about-derived-lanes.md): why a derived lane keeps its result and its recipe, and why nothing runs by itself
+- [About device graphs](explanation/about-device-graphs.md): the chain as a tree, racks, templates and the chain language
 - [About groups and VCAs](explanation/about-groups-and-vcas.md): why groups and VCAs are usual parts, narrowing, freezing
 - [About scopes](explanation/about-scopes.md): narrowing, folds and subprojects as one model, why a fold is not an undo step, why a scope never copies
 - [About MIDI 2.0 in paw](explanation/about-midi-2.md): fractions, controllers for each note, ports, MPE

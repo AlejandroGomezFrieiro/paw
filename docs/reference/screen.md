@@ -4,7 +4,7 @@
 
 The screen page describes the parts of paw's screen in a terminal. Each view
 has a page for its keys, and the views are [the arrange view](arrange-view.md),
-[the piano roll](piano-roll.md), [the device panel](device-panel.md),
+[the piano roll](piano-roll.md), [the devices view](devices-view.md),
 [the mixer](mixer-view.md) and [the curve editor](curve-editor.md).
 
 ## Parts of the screen
@@ -16,12 +16,12 @@ From the top:
 - The status line. See [The status line](status-line.md).
 - The bottom line, which shows the most important keys of the view and the mode, and messages. In insert mode, a message goes to the right end of the line.
 
-A docked panel (the device panel, the mixer, the piano roll, the view of an
+A docked panel (the devices view, the mixer, the piano roll, the view of an
 extension) has a title bar of one row. The title bar of the focused panel
 shows in amber, inverted, and a panel next to a different panel has a rule on
 its left side.
 
-A screen narrower than 80 columns shows the device panel as a float over
+A screen narrower than 80 columns shows the devices view as a float over
 the arrange view. A screen smaller than 60 × 16 shows only a message that
 the screen is too small.
 

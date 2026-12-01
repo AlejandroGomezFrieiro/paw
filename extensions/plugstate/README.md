@@ -23,7 +23,7 @@ extensions/plugstate/
 
 1. Add Neural Amp Modeler to a guitar part: `:device.add neural amp`.
 2. Put some `.nam` models in `~/.local/share/paw/models`.
-3. Open the device panel and put its row on the amp. Press `]m`, and paw loads
+3. Open the devices view and put its row on the amp. Press `]m`, and paw loads
    the first model of the folder and says its name and what the model
    file says about itself.
 4. Press `]m` again, and the next model plays. Press `u`, and paw loads the
@@ -64,7 +64,7 @@ TONE3000, Neural Amp Modeler and the impulse response plugins of LSP.
 
 1. Sign in to your TONE3000 account with `:plugstate.tone3000_login`. See
    [How to sign in to TONE3000 from paw](../../docs/how-to/sign-in-to-tone3000.md).
-2. In the device panel, put the row on the plugin and press `\t`. Type
+2. In the devices view, put the row on the plugin and press `\t`. Type
    words, for example `plexi crunch`, and press Enter, or type
    `:plugstate.search plexi crunch`.
 3. A list of tones opens, 25 at a time, and the pane at the side shows the
@@ -130,7 +130,7 @@ paw reads the saved state of a plugin as a tree, and it knows the forms of
 JUCE, DPF, iPlug2, LSP, Dplug, nih-plug and LV2. For another plugin, it
 shows the bytes.
 
-1. Put the row of the device panel on the plugin.
+1. Put the row of the devices view on the plugin.
 2. Type `:plugstate.mark`, and paw keeps the state of the plugin.
 3. Change one setting in the window of the plugin.
 4. Type `:plugstate.changes`, and paw lists the paths that changed, for
@@ -150,7 +150,7 @@ names to the paths of a JUCE plugin, add a description, as
 
 ### Keys
 
-The keys below work in the device panel, and they act on the device of the row.
+The keys below work in the devices view, and they act on the device of the row.
 
 | Key | Effect |
 | --- | --- |
@@ -187,7 +187,7 @@ The keys below work in the device panel, and they act on the device of the row.
 | `:plugstate.tone3000_logout` | forgets the tokens of the sign-in, and stops a sign-in that waits for its code |
 | `:plugstate.tone3000_status` | tells you if paw is signed in, where the token comes from and when it expires, and it does not use the network |
 
-- The commands act on the device of the row of the device panel when
+- The commands act on the device of the row of the devices view when
   plugstate knows it, and otherwise they act on the first device of the cursor
   part that plugstate knows.
 - A load and a recall are each one undo step. The parameters of the device
@@ -365,7 +365,7 @@ The extension sends the events `plugstate.loaded` (`device`, `slot`,
   preset of a pack to `~/.local/share/paw/plugstate/<pack>`.
 - `:plugstate.tree`, `:plugstate.mark`, `:plugstate.changes`,
   `:plugstate.path` and `:plugstate.preset_write` act on the device of the
-  row of the device panel, else on the first plugin of the cursor part.
+  row of the devices view, else on the first plugin of the cursor part.
   `:plugstate.mark` keeps its state in memory and not in the project.
 - Surge XT as a VST3 plugin does not take a state from paw, but its presets
   load in CLAP and LV2.

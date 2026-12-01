@@ -11,7 +11,7 @@ The curve editor edits a curve in a window of its own. The curve can be an autom
 | Where | Curve |
 | --- | --- |
 | A lane row in the arrange view (`Enter` too) | the lane |
-| A parameter in the device panel (`Enter` too) | the parameter |
+| A parameter in the devices view (`Enter` too) | the parameter |
 | The fader or the pan in the mixer | the volume or the pan |
 | The piano roll | `gC` gives the keys to the lane of the controller, where the keys of the curve editor work on the time of the piano roll, and `Ctrl-w f` there opens the curve in a window of its own. `gX` gives the keys to the pitch bend lane of the note under the cursor, and `Ctrl-w f` there opens the curve of the note. |
 

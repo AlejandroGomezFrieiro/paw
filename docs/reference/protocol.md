@@ -448,7 +448,7 @@ without a new scene, when they change:
 | `peaks` | The recent peak of each part. |
 | `clips` | The parts whose clip light is on. A click on the peak clears it, as `paw.draw.clear_peak` does. |
 | `inputs` | The level at the input of each part. |
-| `params` | The parameters that lanes move, by their binding (`param:<device>:<key>`): `fraction`, where the slider is from 0 to 1, and `text`, the value in its unit. The device panel binds a parameter only while a lane moves it. |
+| `params` | The parameters that lanes move, by their binding (`param:<device>:<key>`): `fraction`, where the slider is from 0 to 1, and `text`, the value in its unit. The devices view binds a parameter only while a lane moves it. |
 
 ## A remote terminal
 

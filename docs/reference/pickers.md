@@ -13,7 +13,7 @@ A picker chooses one thing from many, and you type some letters of the thing to 
 | `<Space>ft` | `pick.parts` | the parts | moves the cursor to the part |
 | `<Space>fc` | `pick.clips` | every clip, with its part | goes to it |
 | `<Space>da` | `pick.devices` | the devices and plugins that you can add | adds it to the part of the cursor |
-| `<Space>fd` | `pick.part_devices` | the devices on the part | shows it in the device panel. `Ctrl-e` opens the window of the plugin. |
+| `<Space>fd` | `pick.part_devices` | the devices on the part | shows it in the devices view. `Ctrl-e` opens the window of the plugin. |
 | `<Space>f'` | `pick.marks` | the marks | goes to the mark |
 | `<Space>f"` | `pick.registers` | the registers | pastes it at the cursor, or plays a macro |
 | `<Space>fl` | `pick.messages` | the earlier messages, newest first | shows the full message |
@@ -38,7 +38,7 @@ A picker chooses one thing from many, and you type some letters of the thing to 
 
 ## The device picker
 
-`a` in the arrange view and the device panel, and `:device.add` with no name, choose the device in a picker. The picker lists your favorites first (`Ctrl-f` marks one, with `★`), then the devices that you added last, and then the others.
+`a` in the arrange view and the devices view, and `:device.add` with no name, choose the device in a picker. The picker lists your favorites first (`Ctrl-f` marks one, with `★`), then the devices that you added last, and then the others.
 
 | Typed | Filter |
 | --- | --- |
@@ -75,7 +75,7 @@ The keys below work in every picker. The own keys of a picker come before them, 
 | --- | --- |
 | `Tab` `Shift-Tab` | Mark the line and move (`+` marks it). |
 | `Ctrl-a` | Marks every line that matches, or none. |
-| `Ctrl-v` `Ctrl-x` `Ctrl-t` | Open the chosen thing in a window next to this one, below it, or in a new tab: a MIDI clip or a note in the piano roll, a device in the device panel, the others in the arrange view, and a help tag as a page. |
+| `Ctrl-v` `Ctrl-x` `Ctrl-t` | Open the chosen thing in a window next to this one, below it, or in a new tab: a MIDI clip or a note in the piano roll, a device in the devices view, the others in the arrange view, and a help tag as a page. |
 | `Ctrl-q` | Sends the marked lines (or every line that matches) to the quickfix list, with the picker and the typed text as its title, and opens its window. |
 | `Ctrl-l` | Sends them to the location list of the window. |
 | `Ctrl-y` | Types the line on the command line (for a Lua function, `lua paw.x(`). |

@@ -578,7 +578,7 @@ last popover again, with what you typed in it.
 The letters are the letters of Dorico, where the letter of Dorico is not a
 note name. They are on the local leader (`\`), not on the leader (`<Space>`), so
 the leader keeps its meaning in the notation view. There, as in all views,
-`<Space>dd` is the device panel, `<Space>mm` the mixer, `<Space>vs` the session view and `<Space>vp`
+`<Space>dd` is the devices view, `<Space>mm` the mixer, `<Space>vs` the session view and `<Space>vp`
 the piano roll. `<Space>l` starts the keys of the language servers (`<Space>la`, fixes and actions) and
 `<Space>m` the keys of the mix, as in all views. The clef is `\C` and text is `\X`. `\.`
 repeats the last popover.

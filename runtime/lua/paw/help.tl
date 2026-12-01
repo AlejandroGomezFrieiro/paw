@@ -1926,7 +1926,7 @@ M.view_topics = {
   arrange = "arrange-view",
   pianoroll = "piano-roll",
   mixer = "mixer",
-  devices = "device-panel",
+  devices = "devices-view",
   textbuf = "lists-edited-as-text",
   qflist = "quickfix-list",
 }

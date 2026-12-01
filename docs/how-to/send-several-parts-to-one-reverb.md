@@ -11,7 +11,7 @@ the parts share one room. The rules are in
 2. Press `a`, type `Reverb` and press `Enter`, and paw puts a reverb on the
    part.
 3. Set the reverb to give only the reverb sound, not the dry sound:
-   1. Press `<Space>dd` to show the device panel.
+   1. Press `<Space>dd` to show the devices view.
    2. Press `f`, type `Mix` and press `Enter`.
    3. Press `c`, type `100` and press `Enter`.
 4. Press `<Space>dd` to hide the panel.

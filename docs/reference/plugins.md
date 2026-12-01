@@ -54,11 +54,11 @@ paw loads the display libraries (`libX11` and related libraries) before each plu
 
 - paw lists the parameters of each instance, with keys made from their names, and the id that the plugin gives each parameter (see [Device parameters](device-parameters.md)).
 - VST3 values are from 0 to 1, and CLAP and LV2 values use the ranges of the plugin.
-- For a plugin with many parameters, `:param` (`f` in the device panel, or the line "and N more parameters" on the card in the graphical window) finds a parameter by a part of its name. `Enter` selects it in the panel and puts it first on the card, and the card shows sixteen parameters.
+- For a plugin with many parameters, `:param` (`f` in the devices view, or the line "and N more parameters" on the card in the graphical window) finds a parameter by a part of its name. `Enter` selects it in the panel and puts it first on the card, and the card shows sixteen parameters.
 - paw keeps the parameters that you select this way with the device in the project, and `Ctrl-x` in that picker removes one from the top of the card.
-- The last touched parameter is the parameter that moved last, in the editor of the plugin or in paw. The device panel goes to it when it moves in the editor, and the card shows it first.
+- The last touched parameter is the parameter that moved last, in the editor of the plugin or in paw. The devices view goes to it when it moves in the editor, and the card shows it first.
 
-| Command | Key (device panel) | Effect |
+| Command | Key (devices view) | Effect |
 | --- | --- | --- |
 | `:param` | `f` | Find a parameter by name. |
 | `:param.last` | `t` | Go to the last touched parameter. |
@@ -121,7 +121,7 @@ The method names are in `paw_engine::device::method`, where each host finds them
 Each plugin runs in a helper process, which is the `paw` program started again.
 
 - If a plugin crashes or hangs, paw loses only that plugin, and paw tells you which plugin and why. The part continues, so an effect that is gone lets the sound through and an instrument is silent.
-- `:device.restart` (`gR` in the device panel, the Restart button in the graphical window) starts the plugin again, with its last state in the project.
+- `:device.restart` (`gR` in the devices view, the Restart button in the graphical window) starts the plugin again, with its last state in the project.
 - The audio thread waits for a plugin for about the time of one block, so a slow plugin costs its own part a block of sound and does not cause a dropout for all parts. The notes and controllers of that block are not lost, because the plugin gets them at the start of the next block that it takes.
 - A plugin that gives no block for two seconds has hung, and paw stops it and reports it as a crash.
 - A render waits for a block of a plugin for 20 seconds at most, one time, and after that the render continues without the plugin and says so.
@@ -159,7 +159,7 @@ paw does not make an offline device, so it has no process and no sound, and the 
 
 | Way | Effect |
 | --- | --- |
-| `o` in the device panel, `:device.offline` | Set the selected device offline, or online again. |
+| `o` in the devices view, `:device.offline` | Set the selected device offline, or online again. |
 | `device:set_offline(true)` | The same in Lua. |
 | the plug button on the card of a plugin | The same in the graphical window. An offline card says so, and has an Online button. |
 | `:plugins.online` | Set every offline device online. |

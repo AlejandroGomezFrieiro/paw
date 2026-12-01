@@ -113,7 +113,7 @@ type.
 The mixer and the device picker are views like the other views, and a
 picker plays each item before you select it.
 
-![The mixer while the song plays: a fader moves, a part is muted, the picker adds a chorus, and a parameter of the chorus moves in the device panel](docs/images/tui-mixer.gif)
+![The mixer while the song plays: a fader moves, a part is muted, the picker adds a chorus, and a parameter of the chorus moves in the devices view](docs/images/tui-mixer.gif)
 
 The same views also open in the graphical window, where you can use the
 mouse.
@@ -135,7 +135,7 @@ mouse.
 
 ![Loop recording into takes (a script plays the notes), and a comp of one take](docs/images/tui-takes.gif)
 
-![The keys part is saved as a template with its devices and levels. Then a copy of it is made below the last part from a list where typing some of its name is enough, and the device panel shows the devices that came with it](docs/images/tui-templates.gif)
+![The keys part is saved as a template with its devices and levels. Then a copy of it is made below the last part from a list where typing some of its name is enough, and the devices view shows the devices that came with it](docs/images/tui-templates.gif)
 
 ![The keys of a view, the leader's list, K on a clip, and :help](docs/images/tui-help.gif)
 

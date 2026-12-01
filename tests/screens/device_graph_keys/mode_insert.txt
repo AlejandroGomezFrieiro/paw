@@ -21,7 +21,7 @@
 
 
 {11: INSERT·devices }{12: }{8:■}{13: 1.1.00}{7: │ }{8:0:00.0}{7: │ }{12:120 bpm 4/4}{7: │ }{8:grid 1/4}{12:                   }{14:● }{15:untitled}{7: │ }{8:cpu ▁ 0%}{12: }
-{16:                                                                                 }{8::help device-panel}{16: }
+{16:                                                                                 }{8::help devices-view}{16: }
 --
 0: fg=#c9ced8 bg=#101216
 1: fg=#101216 bg=#f5a95c bold

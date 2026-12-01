@@ -16,7 +16,7 @@ The steps assume a part with the plugin on it.
    to automate opens. Type `state` and press `Enter`. A row for the state
    lane of the plugin opens under the part, and the cursor is on it.
 2. Set the plugin to the first sound, in its window, with its preset, or
-   with the keys of the device panel.
+   with the keys of the devices view.
 3. Press `0` to go to the start, and press `\s`. The lane keeps the sound
    as the state `A`, from the start.
 

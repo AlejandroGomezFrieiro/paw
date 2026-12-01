@@ -5,11 +5,11 @@
 You can change the sound of an instrument or an effect on a part in
 three ways. You can change its parameters in paw, choose a preset, or use
 the editor of the plugin. Each key is listed in
-[The device panel](../reference/device-panel.md).
+[The devices view](../reference/devices-view.md).
 
 ## Change a parameter
 
-1. Put the cursor on the part, and press `<Space>dd`. The device panel shows
+1. Put the cursor on the part, and press `<Space>dd`. The devices view shows
    each device of the part, with its parameters under it.
 2. Press `j` and `k` to go to a parameter, for example `cutoff`.
 3. Change the value:
@@ -24,7 +24,7 @@ a part of its name.
 
 ## Choose a preset
 
-1. In the device panel, put the cursor on the row of the device.
+1. In the devices view, put the cursor on the row of the device.
 2. Press `c`, and the list of presets opens, with your presets first and
    then the presets of the device.
 3. Type a part of the name and press `Enter`. To hear a preset before you
@@ -35,7 +35,7 @@ the preset shows next to the name of the device.
 
 ## Keep your sound as a preset
 
-1. In the device panel, put the cursor on the device.
+1. In the devices view, put the cursor on the device.
 2. Press `<Space>dw`, type a name and press `Enter`.
 
 The preset is then first in the list of presets of that device, in all

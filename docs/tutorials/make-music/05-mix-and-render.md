@@ -33,20 +33,20 @@ render the song to a WAV file and an MP3 file, and listen to the file.
 
 ## Add an equalizer and a compressor
 
-1. Type `/Bass` and press Enter. Press `<Space>dd` to open the device panel.
+1. Type `/Bass` and press Enter. Press `<Space>dd` to open the devices view.
 2. Press `a`, type `eq` and press Enter.
    - The equalizer comes after the synth.
 3. Press `gg` (the first device) and `w` (the next device, EQ). Press `c`.
 4. Type `tighten` and press Enter.
    - The preset `Bass: tighten` takes away some of the muddy low
      frequencies, and the curve shows in the panel.
-5. Press `<Space>dd` to close the device panel.
+5. Press `<Space>dd` to close the devices view.
 6. Type `/Drums` and press Enter. Press `<Space>dd`.
 7. Press `a`, type `compressor` and press Enter.
 8. Press `gg`, `w` and `c`. Type `glue` and press Enter.
    - The preset `Drum bus: glue` compresses the kit a little. While the
      song plays, the panel shows the gain reduction.
-9. Press `<Space>dd` to close the device panel.
+9. Press `<Space>dd` to close the devices view.
 
 ## Send the chords and the lead to a reverb
 

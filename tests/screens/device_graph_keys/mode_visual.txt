@@ -21,7 +21,7 @@
 {3: }{16:+ add a device  }{3:                                                                                   }
 {3: }→ Master ▾{3:                                                                                 }+ send {3: }
 {17: VISUAL·devices }{18: }{12:■}{19: 1.1.00}{11: │ }{12:0:00.0}{11: │ }{18:120 bpm 4/4}{11: │ }{12:grid 1/4}{18:                   }{20:● }{21:untitled}{11: │ }{12:cpu ▁ 0%}{18: }
-{22:                                                                                 }{12::help device-panel}{22: }
+{22:                                                                                 }{12::help devices-view}{22: }
 --
 0: fg=#8a91a3 bg=#101216
 1: fg=#101216 bg=#f5a95c bold

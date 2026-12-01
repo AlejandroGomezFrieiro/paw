@@ -40,7 +40,7 @@ the mix report and the messages. Extensions add entries (see
 | `:cdo part.mute` | Runs a command on every entry. The cursor goes to each entry, and its address is the target of the command. All is one undo step. |
 | `:cfdo part.solo` | Runs a command one time for each part that has entries. All is one undo step. |
 | `:cfix`, `:cfix .` | Does the fix of every entry that has one, as one undo step. Does the fix of the current entry. |
-| `:lopen` `:lnext` `]l` `[l` `:ldiag` and more | The same for the location list of the window. `:ldiag` lists what the window shows (the piano roll its clip, the mixer and the device panel the part). `:lopen` shows it below the window. |
+| `:lopen` `:lnext` `]l` `[l` `:ldiag` and more | The same for the location list of the window. `:ldiag` lists what the window shows (the piano roll its clip, the mixer and the devices view the part). `:lopen` shows it below the window. |
 
 The list is a buffer like any other buffer. `:vs quickfix` shows it next to
 the window, and `:e quickfix` in the window. A layout keeps its window. The

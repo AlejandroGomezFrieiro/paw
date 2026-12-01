@@ -13,7 +13,7 @@ by opening it with its plugins offline. Each way and flag is in
    paw opens the project, each plugin shows as offline, and the parts
    play without the plugins.
 2. To find the plugin with the problem, set the plugins online one at a
-   time. In the device panel, select a device and press `o`. If a plugin
+   time. In the devices view, select a device and press `o`. If a plugin
    crashes again, press `o` on it again to keep it offline.
 3. To set all the other plugins online, type `:plugins.online`.
 4. Save the project, and the offline flags are saved with it.

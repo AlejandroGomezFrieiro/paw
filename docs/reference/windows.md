@@ -49,8 +49,8 @@ or `Ctrl-w n`. The start page is a buffer type, `empty`, with a buffer for each 
 in the new half. `Ctrl-w h` and `Ctrl-w l` go between the two. Each window
 takes its own keys, and a clip that you open shows in that window.
 
-- The arrange view, the piano roll, the notation view, the mixer, the device panel and the session view of the clip launcher show in any number of windows. Each window has its own state: the open clip, the cursor, the scroll and the zoom of the view. The edit cursor of the arrange view (the part and the time) is one for all the windows.
-- Each devices view follows the cursor part, or shows the part that it is pinned to (`devices://Bass`, `\p`). When the devices view shows, the inspector shows in a window under it, and when it hides, the inspector hides too. The devices window is as tall as its chain needs, and the inspector takes the other rows, but keeps at least 8. On a screen with fewer than 24 rows, the inspector gives its rows to the devices view and opens over it when it gets the keys. See [Two panels on two parts](device-panel.md#two-panels-on-two-parts).
+- The arrange view, the piano roll, the notation view, the mixer, the devices view and the session view of the clip launcher show in any number of windows. Each window has its own state: the open clip, the cursor, the scroll and the zoom of the view. The edit cursor of the arrange view (the part and the time) is one for all the windows.
+- Each devices view follows the cursor part, or shows the part that it is pinned to (`devices://Bass`, `\p`). When the devices view shows, the inspector shows in a window under it, and when it hides, the inspector hides too. The devices window is as tall as its chain needs, and the inspector takes the other rows, but keeps at least 8. On a screen with fewer than 24 rows, the inspector gives its rows to the devices view and opens over it when it gets the keys. See [Two panels on two parts](devices-view.md#two-panels-on-two-parts).
 - The views of extensions without a state for each window show in one window at a time, so if you show one of them in a different window, it moves there with a message.
 - A panel window closed with `Ctrl-w c` keeps its place, and the panel returns there. A second window of a view closes for good.
 - New windows go to the right of and below the window that you split. `:set splitright!` and `:set splitbelow!` put them to the left and above.
@@ -185,7 +185,7 @@ screen of a workspace is as you left it when you come back.
 | --- | --- | --- |
 | `<Space>wr` | record | The arrange view and the mixer. The cursor goes to the first armed part, and when no part is armed, the cursor stays and the message says so. |
 | `<Space>we` | edit | The arrange view and the piano roll. |
-| `<Space>wm` | mix | The mixer and the device panel. |
+| `<Space>wm` | mix | The mixer and the devices view. |
 | `<Space>wn` | score | The notation view, from the notation extension. |
 | `<Space>ww` | any | Chooses a workspace in a picker. |
 | `<Space>ws` | new | Keeps the screen as a workspace, and asks for its name. |
@@ -227,7 +227,7 @@ window keeps its own scope, as each window of Vim keeps its folds, and a
 split starts with the scope of the window that it comes from. The other
 windows of the tab show the scope of its arrange window that had the
 keyboard last. Everything in them sees only the parts of that group,
-including the mixer, the device panel, the session view of the clip
+including the mixer, the devices view, the session view of the clip
 launcher, `paw://parts`, the pickers, `:query`, the motions and the Ex
 ranges. `:widen` (`zw`) goes up one level.
 

@@ -1697,3 +1697,207 @@ test("guide: derive a lane and render it", function()
   keys("u")
   eq(paw.lane_derive.wire(part.id, voicing) ~= nil, true, "one u brings the producer back")
 end)
+
+local function shape(t)
+  local chain = paw.chain.get({ part = t.id })
+  if not chain then
+    local out = {}
+    for _, id in ipairs(api.part_get(t.id).devices) do
+      out[#out + 1] = api.device_get(id).kind
+    end
+    return table.concat(out, " ")
+  end
+  local split
+  local function nodes(list)
+    local out = {}
+    for _, n in ipairs(list) do
+      out[#out + 1] = n.split and split(n.split) or api.device_get(n.device).kind
+    end
+    return table.concat(out, " ")
+  end
+  split = function(s)
+    local bs = {}
+    for _, b in ipairs(s.branches) do
+      bs[#bs + 1] = nodes(b.nodes)
+    end
+    return s.kind .. ((s.name or "") ~= "" and (" " .. s.name) or "") .. "(" .. table.concat(bs, " | ") .. ")"
+  end
+  return nodes(chain.root.branches[1].nodes)
+end
+
+test("guide: compress a part in parallel", function()
+  start()
+  local drums = paw.add_part({ name = "Drums" })
+  drums:add_device("drums")
+  paw.cursor.set_part(drums)
+  api.undo_checkpoint()
+  keys("<Space>dd<C-w>k")
+  keys("acompressor<CR>")
+  keys("l")
+  eq(shape(drums), "drums compressor", "step 2: the compressor is after the instrument")
+  keys("gsinl")
+  eq(shape(drums), "drums layer(compressor | )", "step 3: a layer with the compressor in its first branch")
+  keys("zol12-")
+  local layer = paw.chain.get({ part = drums.id }).root.branches[1].nodes[2].split
+  eq(layer.branches[1].gain, -12, "step 4: the compressed branch is 12 dB lower")
+  eq(layer.branches[2].gain or 0, 0, "step 4: the dry branch stays at 0 dB")
+  keys("l<CR>")
+  eq(paw.ui.focused, "inspector", "step 5: Enter goes to the inspector")
+  keys("jjc<C-u>-35<CR>jc<C-u>10<CR>")
+  local compressor = api.device_get(api.part_get(drums.id).devices[2])
+  eq(compressor.params.threshold, -35, "step 5: the threshold")
+  eq(compressor.params.ratio, 10, "step 5: the ratio")
+  keys("<C-w>kh\\s")
+  shows("SOLO", "step 7: the title says that a branch is soloed")
+  keys("\\s")
+  eq(screen():find("SOLO", 1, true), nil, "step 7: again, no solo")
+  keys("uuu")
+  eq(api.device_get(api.part_get(drums.id).devices[2]).params.ratio, 2, "u takes back each change")
+end)
+
+test("guide: split a part into frequency bands", function()
+  start()
+  local bass = paw.add_part({ name = "Bass" })
+  bass:add_device("synth")
+  paw.cursor.set_part(bass)
+  api.undo_checkpoint()
+  keys("<Space>dd<C-w>k")
+  keys("asaturation<CR>l")
+  keys("gsin3b")
+  eq(shape(bass), "synth band(saturation |  | )", "step 3: a band split with three branches")
+  keys(":xover 120 2k<CR>")
+  local band = paw.chain.get({ part = bass.id }).root.branches[1].nodes[2].split
+  eq(band.values.xover, { 120, 2000 }, "step 4: the crossovers")
+  keys("zoll<A-j>")
+  eq(shape(bass), "synth band( | saturation | )", "step 5: the saturation moves to the middle band")
+  keys("\\s")
+  shows("SOLO", "step 6: a branch is soloed")
+  keys("\\s")
+  keys("<A-k>")
+  eq(shape(bass), "synth band(saturation |  | )", "Alt-k moves it back")
+  keys("u")
+  eq(shape(bass), "synth band( | saturation | )", "one u takes the move back")
+end)
+
+test("guide: save a rack and share it between parts", function()
+  start()
+  paw.opt.templates_dir = T.scratch .. "/guide-racks"
+  T.after(function() paw.opt.templates_dir = "" end)
+  local guitar = paw.add_part({ name = "Guitar" })
+  for _, kind in ipairs({ "eq", "compressor", "limiter" }) do
+    guitar:add_device(kind)
+  end
+  local bass = paw.add_part({ name = "Bass" })
+  bass:add_device("synth")
+  local keyboard = paw.add_part({ name = "Keys" })
+  keyboard:add_device("synth")
+  paw.cursor.set_part(guitar)
+  api.undo_checkpoint()
+  keys("<Space>dd<C-w>k")
+  keys("lvlgsr")
+  keys("<C-u>Glue<CR>")
+  eq(shape(guitar), "eq chain Glue(compressor limiter)", "step 2: the compressor and the limiter are a rack")
+  keys("\\Rs<CR>")
+  eq(
+    paw.ui.message.text:find("rack template “Glue” saved", 1, true) ~= nil,
+    true,
+    "step 3: " .. paw.ui.message.text
+  )
+  keys(":chain.link Bass<CR>")
+  eq(shape(bass), "synth chain Glue(compressor limiter)", "step 4: the rack is on Bass")
+  eq(paw.ui.message.text:find("linked rack “Glue” added to “Bass”", 1, true) ~= nil, true, paw.ui.message.text)
+  keys(":chain.copy Keys<CR>")
+  eq(shape(keyboard), "synth chain Glue(compressor limiter)", "step 5: a copy is on Keys")
+  keys(":e devices://Bass<CR>lzRl<CR>")
+  eq(paw.ui.focused, "inspector", "step 6: Enter goes to the inspector")
+  keys("jjc<C-u>-30<CR>")
+  keys("<C-w>k:template.update<CR>")
+  local function threshold(part)
+    local rack = paw.chain.get({ part = part.id }).root.branches[1].nodes
+    local inside = rack[#rack].split.branches[1].nodes[1].device
+    return api.device_get(inside).params.threshold
+  end
+  eq(threshold(bass), -30, "step 6: the value on Bass")
+  eq(threshold(guitar), -30, "step 7: the other linked rack follows")
+  eq(threshold(keyboard), -18, "step 7: the copy does not follow")
+  keys("u")
+  eq(threshold(guitar), -18, "one u takes the update back")
+end)
+
+--- A song with a Kick, a Vocal and the part `name`, which has the device
+--- `kind`, and the user's templates in a folder of the test.
+local function metal_song(name, kind)
+  start()
+  paw.opt.templates_dir = T.scratch .. "/guide-metal"
+  T.after(function() paw.opt.templates_dir = "" end)
+  local kick = paw.add_part({ name = "Kick" })
+  kick:add_device("drums")
+  local vocal = paw.add_part({ name = "Vocal" })
+  vocal:add_device("synth")
+  local part = paw.add_part({ name = name })
+  part:add_device(kind)
+  paw.cursor.set_part(part)
+  api.undo_checkpoint()
+  keys("<Space>dd<C-w>k")
+  return part, kick, vocal
+end
+
+local function keyed_parts(part)
+  local found = {}
+  local function walk(nodes)
+    for _, n in ipairs(nodes) do
+      if n.split then
+        for _, b in ipairs(n.split.branches) do
+          walk(b.nodes)
+        end
+      else
+        local d = api.device_get(n.device)
+        if d.sidechain then found[#found + 1] = d.sidechain end
+      end
+    end
+  end
+  walk(paw.chain.get({ part = part.id }).root.branches[1].nodes)
+  return found
+end
+
+test("guide: build a guitar bus for rhythm guitars of metal", function()
+  local guitar, kick, vocal = metal_song("Rhythm guitar", "synth")
+  keys("$ametal guitar<CR>")
+  shows("Metal guitar bus needs 2 keys", "step 2: a form shows the keys")
+  keys("<CR>")
+  eq(keyed_parts(guitar), { kick.id, vocal.id }, "step 3: the low band listens to Kick and the glue to Vocal")
+  eq(shape(guitar):find("^synth chain Metal guitar bus%(eq band Tame%(") ~= nil, true, shape(guitar))
+  eq(
+    paw.ui.message.text,
+    "rack “Metal guitar bus” added to “Rhythm guitar”: 14 devices; keys Kick ▸ Kick, Vocal ▸ Vocal"
+  )
+  keys("\\b")
+  eq(paw.ui.message.text:find("bypassed", 1, true) ~= nil, true, "step 5: " .. paw.ui.message.text)
+  keys("\\b")
+  keys("uuu")
+  eq(shape(guitar), "synth", "u takes back each step, the rack last")
+end)
+
+test("guide: build a drum bus for metal drums", function()
+  local drums = metal_song("Drums", "drums")
+  keys("$adrum bus smash<CR>")
+  eq(paw.ui.message.text, "rack “Drum bus smash” added to “Drums”: 9 devices", "step 2")
+  eq(
+    shape(drums):find(
+      "^drums chain Drum bus smash%(eq layer Crush%( | compressor eq saturation%) compressor band Peaks"
+    ) ~= nil,
+    true,
+    shape(drums)
+  )
+  keys("u")
+  eq(shape(drums), "drums", "u takes it back")
+end)
+
+test("guide: build a vocal chain for screamed vocals", function()
+  local vocal = metal_song("Scream", "synth")
+  keys("$ascream vocal<CR>")
+  eq(paw.ui.message.text, "rack “Scream vocal” added to “Scream”: 9 devices", "step 2")
+  eq(shape(vocal):find("^synth chain Scream vocal%(eq band De%-ess") ~= nil, true, shape(vocal))
+  keys("u")
+  eq(shape(vocal), "synth", "u takes it back")
+end)

@@ -55,7 +55,7 @@ The same words show in the message when you enter a scope.
 - Each arrange window keeps its own scope, as each window of Vim keeps its
   folds. A split can show the whole song beside the bridge.
 - A new split starts with the scope of the window that it comes from.
-- The other windows of a tab (the mixer, the device panel, the piano roll)
+- The other windows of a tab (the mixer, the devices view, the piano roll)
   show the scope of the arrange window of the tab that had the keyboard last.
 - The tab has the name of the scope of its current window.
 - Each arrange window shows where it is in the two left cells of its
@@ -88,7 +88,7 @@ Strings`.
 - To narrow and to widen change nothing in the project. They are not undo
   steps.
 - Only the parts of the scope show in these: the arrange view, the
-  mixer, the device panel, the session view of the clip launcher,
+  mixer, the devices view, the session view of the clip launcher,
   `paw://parts`, the pickers.
 - The part column numbers the parts of the scope from 1.
 - The part motions (`gg`, `G`, `j`) and the Ex ranges use only these

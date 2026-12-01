@@ -27,7 +27,7 @@ and press `Ctrl-Space`.
 
 ## Start from a preset
 
-1. Press `<Space>dd`, and the device panel shows the devices of the part.
+1. Press `<Space>dd`, and the devices view shows the devices of the part.
 2. Put the cursor on the row of the instrument, and press `c`. The list of
    presets opens.
 3. Type a part of the name, for example `pluck`, and press `Enter`.
@@ -42,7 +42,7 @@ To try the presets one after the other, press `]p` and `[p`.
 4. Press `gs` to put the playhead at the start, and then press `<Space><Space>`, and the note plays. You need `gs` first because `<Space><Space>` plays from the cursor, and the cursor is now after the note.
 
 In the graphical window, click `+ add a device` under the devices of the
-device panel, type the name in the picker and press `Enter`. To make an
+devices view, type the name in the picker and press `Enter`. To make an
 empty clip, double-click the timeline.
 
 ## See also

@@ -6,7 +6,7 @@ A template is something you saved under a name so that you can make it again in 
 
 ## Keys
 
-The keys are on the local leader of the arrange view. The devices view has its own keys of racks, which add after the cursor there (see [Racks](device-panel.md#racks)).
+The keys are on the local leader of the arrange view. The devices view has its own keys of racks, which add after the cursor there (see [Racks](devices-view.md#racks)).
 
 | Keys | Command | Effect |
 | --- | --- | --- |
@@ -46,7 +46,7 @@ A name that a file cannot hold, such as `Bass/Sub`, is kept as `Bass_Sub`, and t
 | Kind | File | What it holds |
 | --- | --- | --- |
 | `part` | `.json` | A part: its name, level, pan, color, input, devices with their parameters and plugin state, the splits and racks of its chain, automation lanes, and what extensions keep with it. A group holds the part of the group and every part in it. Clips only with `content=yes`. It does not hold the parts that the part played into or sent to, because they belong to the project that the template came from. |
-| `rack` | `.chain` | The devices of a part, or the rack at the cursor of the devices view, with their settings and the macros and modulators of the rack, as a text of the [chain language](chain-language.md). A node keeps its `#id` only when a macro moves it, and a copy links each macro to the new node in the same place. A copy is a rack with the name of the template. A device line can name a key, a part that the device listens to, as in `compressor -- key Kick` (see [Racks](device-panel.md#racks)). |
+| `rack` | `.chain` | The devices of a part, or the rack at the cursor of the devices view, with their settings and the macros and modulators of the rack, as a text of the [chain language](chain-language.md). A node keeps its `#id` only when a macro moves it, and a copy links each macro to the new node in the same place. A copy is a rack with the name of the template. A device line can name a key, a part that the device listens to, as in `compressor -- key Kick` (see [Racks](devices-view.md#racks)). |
 | `export` | `.json` | A preset of `:export` (see [Export](export.md#presets)). `:export.preset` saves one, and `:export <name>` uses it. |
 | `project` | `.json` | A song: its tempo, time signature and key, and each part at the top with the parts of each group, as a part template holds them. Clips, marks and regions only with `content=yes`. `:template.insert kind=project` makes it in an empty song only, so start one with `:new` first. |
 | `lane` | `.json` | An automation lane of the cursor part: what it moves (the volume, the pan, or a parameter or the state of a device, by the kind of the device) and the states of a state lane. Points only with `content=yes`. Put the cursor on the row of the lane to save it. Insert it on a part that has a device of that kind. A lane of a macro is not kept. |

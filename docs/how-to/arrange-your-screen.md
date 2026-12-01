@@ -35,7 +35,7 @@ or see the notation and the piano roll of one clip. `Ctrl-w v` and
 
 ## See the devices of two parts
 
-The device panel shows the devices of the part that the cursor is on. If
+The devices view shows the devices of the part that the cursor is on. If
 you want a panel to stay on one part, pin it:
 
 1. To put a panel for the part `Bass` on the right, type
@@ -114,7 +114,7 @@ another with `<Space>w` and a letter. paw has four workspaces:
 
 - `<Space>wr` goes to the record workspace, with the arrange view and the mixer. The cursor goes to the first armed part, so `R` records there.
 - `<Space>we` goes to the edit workspace, with the arrange view and the piano roll.
-- `<Space>wm` goes to the mix workspace, with the mixer and the device panel.
+- `<Space>wm` goes to the mix workspace, with the mixer and the devices view.
 - `<Space>wn` goes to the score workspace, with the notation view. It needs the notation extension.
 
 The status line shows the name of the workspace that you are in. When

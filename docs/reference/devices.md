@@ -29,7 +29,7 @@ A device is an instrument or an effect on a part. paw has built-in devices, host
 
 ### Displays and windows
 
-- In the device panel, some devices show a display below their names. The `eq` shows its curve, the `compressor`, `gate` and `limiter` show their gain reduction, the `meter` shows its loudness, and the `tuner` shows a needle.
+- In the devices view, some devices show a display below their names. The `eq` shows its curve, the `compressor`, `gate` and `limiter` show their gain reduction, the `meter` shows its loudness, and the `tuner` shows a needle.
 - `:eq` and `:tuner` show the equalizer or the tuner of the part, and add one if the part has none. `:loudness` shows the meter of the master.
 - In the graphical window, each of these opens a window of its own, also from the part menu, and from the timeline menu for the meter.
 - In the window of the equalizer, drag the dot of a band to move it, and use the wheel over a dot to change its Q. A double click on a dot disables the band, and a double click on empty space enables a band there as a bell.
@@ -79,7 +79,7 @@ Each device, built-in or plugin, has two parameters from paw after its own param
 
 A preset is the settings of a device, saved with a name. You can load it into the same kind of device in any project, and a load is one undo step.
 
-| Command | Key (device panel) | Effect |
+| Command | Key (devices view) | Effect |
 | --- | --- | --- |
 | `:preset` | `c` on a device | Select a preset in a picker: your presets first, then the presets of the device. |
 | `:preset Warm` | | Load a preset by name, or by a part of the name. |

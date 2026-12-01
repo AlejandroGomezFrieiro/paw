@@ -70,7 +70,7 @@ The limits page lists what paw does not do, and the known limits of what it does
   - The graphical window shows the pane of a picker as text, and the outline of a sound file in block characters, not as a waveform.
 - The waveform of an audio clip in cells (`paw.opt.wave_scale`) shows the lowest to the highest sample of each column, and it does not show the loudness, because there is no darker inner band for the RMS. The graphical window draws the peaks of a clip from the same data as before (`paw.frontend.peaks`, which gives the lowest, the highest and the loudness of each point).
 - Windows, buffers and tabs:
-  - The arrange view, the piano roll, the notation view, the mixer, the device panel and the session view of the clip launcher have a state for each window. The views of extensions that name no state for each window show in one window at a time.
+  - The arrange view, the piano roll, the notation view, the mixer, the devices view and the session view of the clip launcher have a state for each window. The views of extensions that name no state for each window show in one window at a time.
   - The edit cursor of the arrange view (the part and the time) and the selections are one for all the windows of a frontend.
   - Floats (help, pickers, pages) are not windows of a tab yet.
   - Each view draws its own window title bar (the winbar).
@@ -206,7 +206,7 @@ The limits page lists what paw does not do, and the known limits of what it does
   height of the graphical window, they fold into one row that counts them.
   The accent of the theme still differs between the terminal (amber focus)
   and the graphical window (blue selection), by decision of the owner.
-- The device panel of the graphical window is the device panel of the
+- The devices view of the graphical window is the devices view of the
   terminal, laid out in cells:
   - A row is one cell high, lower than the cards of the earlier panel of
     the window. A parameter has no row of its own for its buttons.

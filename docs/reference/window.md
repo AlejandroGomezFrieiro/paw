@@ -420,7 +420,7 @@ shows the members.
 
 ## Routing
 
-Under the devices of the selected part, in the device panel:
+Under the devices of the selected part, in the devices view:
 
 | Part | Effect |
 | --- | --- |
@@ -525,7 +525,7 @@ regions of the terminal, in fractions of a cell, so a fader moves smoothly.
 | Click or drag along the pan | Changes the pan. |
 | Double-click a fader or a pan | Sets 0 dB or the center. |
 | Wheel | Moves the fader. With `Shift`, scrolls the strips. |
-| Click a device | Shows it in the device panel. |
+| Click a device | Shows it in the devices view. |
 | Click the output | Opens a menu of outputs. |
 | Drag a send | Changes its level. |
 | Click `M`, `S`, `R` or `I` | Changes the switch. |
@@ -539,15 +539,15 @@ its VCA.
 When the mixer has the keyboard, its strip shows the row of its cursor, as
 in the terminal.
 
-## Device panel
+## Devices view
 
-The device panel is the kernel's device panel, drawn from the same scene
+The devices view is the kernel's devices view, drawn from the same scene
 as in the terminal, and the window paints its parts as widgets. The heading of
 a device is a band with a power button, a parameter is a slider with its
 value, and the buttons have icons.
 
 The pointer uses the hit regions and gestures of the
-terminal, in fractions of a cell. [The device panel](device-panel.md#the-pointer)
+terminal, in fractions of a cell. [The devices view](devices-view.md#the-pointer)
 lists the gestures.
 
 | Gesture | Effect |
@@ -768,7 +768,7 @@ its view needs.
 
 | View | How the window draws it |
 | --- | --- |
-| The arrange view, the mixer, the piano roll, the device panel, the drum grid | From the scene. The window paints the roles (clips, curves, faders, meters, switches, buttons, sliders, notes) as widgets. |
+| The arrange view, the mixer, the piano roll, the devices view, the drum grid | From the scene. The window paints the roles (clips, curves, faders, meters, switches, buttons, sliders, notes) as widgets. |
 | A view that paints (the notation, the vocal editor, the undo tree) | From the scene, as a picture. |
 | Any other buffer (a curve `paw://lane/3`, the quickfix list, a text buffer `paw://parts`, an empty window) | From the scene, cell by cell in the monospace font, as the terminal draws it. |
 
@@ -795,21 +795,21 @@ The keys and commands below do in the window what they do in the terminal.
 | `+` after the last tab | Opens a new tab with the start page, as `:tabnew` does. |
 | The close button of a pane | Closes its window, as `Ctrl-w c` does. The last window of a tab stays. |
 
-Two panes of one view (two piano rolls, two mixers, two device panels)
+Two panes of one view (two piano rolls, two mixers, two devices views)
 are two scenes. Each has the state of its window: its clip, cursor and
 scroll. A view moved into a window of its own keeps the state of the pane
 that it left, and then has its own, while the other panes of the view stay.
 When it returns to the main window, the pane shows what the window showed.
 
 Each attached window has its own tabs and windows. When a window shows its
-main area for the first time, the kernel shows the device panel if
+main area for the first time, the kernel shows the devices view if
 the tab has its closed place, as the default start layout has. A start layout of the
 configuration (`paw.ui.start_layout`) shows as it is.
 
 A window narrowed to a group (`:narrow Strings`, `znag`, see
 [Scopes](narrowing.md))
 gives the name of the group to its tab in the row of tabs. Its pane shows
-only the parts of the group, because the timeline, the mixer and the device panel take
+only the parts of the group, because the timeline, the mixer and the devices view take
 their rows from `paw.groups.rows()`.
 
 ## Views in windows of their own
