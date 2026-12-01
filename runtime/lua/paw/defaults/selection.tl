@@ -14,9 +14,25 @@ local type Context = commands.Context
 
 local keymap = paw.keymap
 
---- The views whose sets the keys of a set edit, and the kind of thing
---- that `v` then `m` takes in each.
-local VIEWS: {string: string} = {arrange = "clip", pianoroll = "note"}
+--- The views whose sets the keys of a set edit, and the kinds of thing
+--- that `v` then `m` takes in each: the first that is under the cursor.
+local VIEWS: {string: {string}} = {
+  arrange = {"point", "clip"},
+  pianoroll = {"note"},
+  devices = {"node"},
+  mixer = {"part"},
+}
+
+--- The kind of the thing under the cursor of the focused view, of the
+--- kinds that `v` then `m` takes there.
+local function kind_here(): string
+  for _, kind in ipairs(VIEWS[paw.ui.focused] or {}) do
+    local spec = selection.kinds[kind]
+    if spec and spec.at() then
+      return kind
+    end
+  end
+end
 
 --- Say `text`, or warn with `why` when there is no text.
 local function say(text: string, why?: string)
@@ -28,11 +44,11 @@ local function say(text: string, why?: string)
 end
 
 local function add(ctx?: contracts.KeyContext)
-  local kind = VIEWS[paw.ui.focused]
   local n = ctx and ctx.count or 1
   local text: string
   local why: string
   for i = 1, n do
+    local kind = kind_here()
     if kind and selection.toggle_first(kind) then
       local sel = selection.get()
       text = "added " .. selection.member_name(sel.members[sel.primary]) .. ": " .. selection.count_words(sel)

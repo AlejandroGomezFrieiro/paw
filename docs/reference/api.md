@@ -2513,7 +2513,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.selection.ids(sel)`: Clip ids, or note ids by clip, that a set of objects names: nil for a set of ranges.
 - `paw.selection.keep(sel, test)`: The members of `sel` that `test(member, index)` keeps, as a set: the primary member stays when it is kept, else the first kept one is the primary member. Nil when none is kept.
 - `paw.selection.keep_primary()`: `,`: keep only the primary member.
-- `paw.selection.kind(name, spec)`: Declare a kind of object that a selection can hold: `spec.view` the view whose sets hold it, `spec.noun` and `spec.plural` its words, `spec.at()` the thing under the cursor, `spec.regions(refs)` where each thing is (nil for one that is gone), `spec.name(ref, region)` its name in a message, and `spec.go(ref, region)` puts the cursor on it.
+- `paw.selection.kind(name, spec)`: Declare a kind of object that a selection can hold: `spec.view` the view whose sets hold it, `spec.noun` and `spec.plural` its words, `spec.at()` the thing under the cursor, `spec.regions(refs)` where each thing is (nil for one that is gone), `spec.name(ref, region)` its name in a message, and `spec.go(ref, region)` puts the cursor on it. The first kind of a view is its main kind.
 - `paw.selection.last(win)`: The last selection of `win`, as `'<,'>` and `gv` name it: the open one, or the one that visual mode closed last there. Nil if there is none.
 - `paw.selection.made_by(key, row, col)`: The text object that made the range that grows, when the cursor is where it left it (`vic` then `ic` takes in one more).
 - `paw.selection.main(view)`: The name of the main kind of `view`: the kind whose sets the view holds, or nil.

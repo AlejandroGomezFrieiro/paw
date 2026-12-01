@@ -10386,7 +10386,8 @@ function paw.selection.keep_primary() end
 --- view whose sets hold it, `spec.noun` and `spec.plural` its words,
 --- `spec.at()` the thing under the cursor, `spec.regions(refs)` where each
 --- thing is (nil for one that is gone), `spec.name(ref, region)` its name
---- in a message, and `spec.go(ref, region)` puts the cursor on it.
+--- in a message, and `spec.go(ref, region)` puts the cursor on it. The
+--- first kind of a view is its main kind.
 ---@param name any
 ---@param spec any
 function paw.selection.kind(name, spec) end

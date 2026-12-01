@@ -11,6 +11,7 @@ local util = require("paw.util")
 local songmaster = require("paw.songmaster")
 local graph = require("paw.graph")
 local strip = require("paw.views.mixer_strip")
+local selection = require("paw.selection")
 local type contracts = require("paw.contracts")
 
 local type Buf = contracts.Buf
@@ -189,6 +190,24 @@ local function column_parts(): {integer}
   return out
 end
 
+--- The rows of the strips that the set of the mixer holds, while the
+--- window has the keys.
+local function set_rows(focused: boolean): {integer: boolean}
+  local out: {integer: boolean} = {}
+  local sel = focused and selection.get()
+  if sel and sel.view == "mixer" then
+    selection.each(
+      sel,
+      function(region: contracts.Region)
+        for r = math.floor(region.r0), math.floor(region.r1) do
+          out[r] = true
+        end
+      end
+    )
+  end
+  return out
+end
+
 function view:render(buf?: Buf, ctx?: contracts.RenderContext)
   local g = paw.draw.g
   local list = column_parts()
@@ -230,6 +249,7 @@ function view:render(buf?: Buf, ctx?: contracts.RenderContext)
       top = 1
     end
   end
+  local chosen = set_rows(ctx.focused)
   local columns, xs, strips: {integer}, {integer}, {Placed} = {}, {}, {}
   local x, ruled, block = SCALE, false, nil as Placed
   for i = 1, shown do
@@ -241,7 +261,7 @@ function view:render(buf?: Buf, ctx?: contracts.RenderContext)
       x = x + RULE
     end
     local folded = paw.groups.is_group(id) and paw.groups.folded(id)
-    local selected = id == cursor_part
+    local selected = id == cursor_part or chosen[scroll + i]
     block = strip.draw(
       body,
       x,
@@ -293,7 +313,7 @@ end
 --- What a window of the mixer shows besides what events announce (the
 --- screen keeps the window while it is the same): its scroll.
 function view:stamp(_?: contracts.RenderContext): string
-  return tostring(self.scroll)
+  return tostring(self.scroll) .. " " .. selection.stamp()
 end
 
 paw.ui.view("mixer", view)

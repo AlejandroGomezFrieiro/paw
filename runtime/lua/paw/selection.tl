@@ -127,6 +127,9 @@ end
 M.changed = events.event("selection.changed")
 M.kinds = {}
 
+--- The main kind of each view: the first that names it.
+local mains: {string: string} = {}
+
 local state: Kept = {last = {}}
 paw.seats.keep(
   "selection",
@@ -252,9 +255,11 @@ end
 --- view whose sets hold it, `spec.noun` and `spec.plural` its words,
 --- `spec.at()` the thing under the cursor, `spec.regions(refs)` where each
 --- thing is (nil for one that is gone), `spec.name(ref, region)` its name
---- in a message, and `spec.go(ref, region)` puts the cursor on it.
+--- in a message, and `spec.go(ref, region)` puts the cursor on it. The
+--- first kind of a view is its main kind.
 function M.kind(name: string, spec: SelectionKind)
   M.kinds[name] = spec
+  mains[spec.view] = mains[spec.view] or name
 end
 
 --- The members of the things `refs`, where they are now; the things that
@@ -877,7 +882,9 @@ function M.span(sel: Selection): Region
       out = paw.util.copy(r)
     else
       out.r0, out.r1 = math.min(out.r0, r.r0), math.max(out.r1, r.r1)
-      out.c0, out.c1 = math.min(out.c0, r.c0), math.max(out.c1, r.c1)
+      if out.c0 and r.c0 then
+        out.c0, out.c1 = math.min(out.c0, r.c0), math.max(out.c1, r.c1)
+      end
       if out.kind ~= r.kind then
         out.kind = "block"
       end
@@ -982,11 +989,7 @@ end
 --- The name of the main kind of `view`: the kind whose sets the view
 --- holds, or nil.
 function M.main(view: string): string
-  for name, spec in pairs(M.kinds) do
-    if spec.view == view then
-      return name
-    end
-  end
+  return mains[view]
 end
 
 --- The members of `sel` that `test(member, index)` keeps, as a set: the

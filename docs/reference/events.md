@@ -129,6 +129,7 @@ paw.on(options.changed, function(e: options.Changed) print(e.name) end)
 | `startup` | `{}` | the runtime, the extensions and the configuration loaded | `paw.events.startup` |
 | `textbuf.changed` | `{ tick }` | the lines of a text buffer changed, by an edit, an undo or a read | `paw.textbuf.changed` |
 | `ui.focus` | `{ focused }` | the terminal (mode 1004) or the window got the focus of the desktop, or lost it | `paw.ui.desktop_focus` |
+| `view.focused` | `{ view, old }` | a view got the keys (`view`, and `old` the view that had them) | `paw.ui.view_focused` |
 
 <!-- The end of the rows from tools/apidoc.lua. -->
 

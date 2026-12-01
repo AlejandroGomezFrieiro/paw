@@ -351,6 +351,50 @@ view.grid = {
   extent = function(_: number, col: number): number return math.floor(col + 0.5) + 1 end,
 }
 
+--- The row of the part `id` in the mixer, or nil when it shows none.
+local function row_of(id: integer): integer
+  for i, other in ipairs(paw.groups.rows()) do
+    if other == id then
+      return i
+    end
+  end
+end
+
+selection.kind(
+  "part",
+  {
+    view = "mixer",
+    noun = "part",
+    plural = "parts",
+    at = function(): contracts.ObjectRef
+      local id = paw.cursor.part_id()
+      return id and row_of(id) and {kind = "part", id = id, owner = id} or nil
+    end,
+    regions = function(refs: {contracts.ObjectRef}): {Region}
+      local out: {Region} = {}
+      for i, ref in ipairs(refs) do
+        local row = row_of(ref.id)
+        if row then
+          out[i] = {view = "mixer", kind = "line", r0 = row, r1 = row, made = "object"}
+        end
+      end
+      return out
+    end,
+    inside = function(region: Region): {contracts.ObjectRef}
+      local out: {contracts.ObjectRef} = {}
+      for _, id in ipairs(strips(region)) do
+        out[#out + 1] = {kind = "part", id = id, owner = id}
+      end
+      return out
+    end,
+    name = function(ref: contracts.ObjectRef): string
+      local ok, name = pcall(part_name, ref.id, "name")
+      return ok and name or "the part"
+    end,
+    go = function(ref: contracts.ObjectRef) paw.cursor.set_part(ref.id) end,
+  }
+)
+
 local map = paw.keymap.set
 local motion: KeymapModule.MapOptions = {motion = true}
 local far: KeymapModule.MapOptions = {motion = true, jump = true}

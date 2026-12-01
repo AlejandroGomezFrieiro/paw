@@ -19,6 +19,7 @@ local type types = require("paw.types")
 local type contracts = require("paw.contracts")
 local type objects = require("paw.objects")
 local type LayoutModule = require("paw.layout")
+local type UiModule = require("paw.ui")
 local pictures = (require as function(name: string): {string: Picture})("paw.views.device_pictures")
 
 local type Place = devices.Place
@@ -120,7 +121,12 @@ local record Inspector is contracts.View
   row_node: string
   --- The node of the graph that the row was put on last.
   seen: integer
+  --- The devices that the value keys change together: the nodes of the
+  --- set that `Ctrl-w j` brought from the devices view, until the keys go
+  --- to another view.
+  members: {integer}
   geometry: Geometry
+  carry: function(ids: {integer})
   part_id: function(self: Inspector): integer
   part: function(self: Inspector): objects.Part
   node: function(self: Inspector): Place
@@ -383,8 +389,28 @@ paw.on(require("paw.events.kernel").project_loaded, function() view.row_node = n
 --- Its title where a window shows one over it: the node it shows.
 function view:title_of(): string
   local place = self:node()
-  return place and ("Inspector · " .. place.node.name) or "Inspector"
+  local title = place and ("Inspector · " .. place.node.name) or "Inspector"
+  if view.members then
+    title = title .. " · " .. #view.members .. " devices"
+  end
+  return title
 end
+
+--- Change the parameters of the devices `ids` together with the keys of
+--- the inspector, until the keys go to another view: what `Ctrl-w j`
+--- does on a set of nodes in the devices view.
+function view.carry(ids: {integer})
+  view.members = #ids > 1 and ids or nil
+end
+
+paw.on(
+  (paw.ui as UiModule).view_focused,
+  function(e: UiModule.ViewFocused)
+    if e.view ~= "inspector" then
+      view.members = nil
+    end
+  end
+)
 
 --- Pin the devices view to a part (an id), or with nil follow the cursor.
 function view:set_pin(part: integer)
@@ -1149,7 +1175,19 @@ function view:adjust(steps: number)
   -- The value now, not the row's: the rows are kept until the screen is
   -- drawn again, and keys typed faster than that (a macro, `.`) each count.
   local p = row.param
-  api.device_set_param(row.device.id, p.key, (paw.params as Params).step(p, view.value(row), steps))
+  local params = paw.params as Params
+  local others = view.members or {row.device.id}
+  local changed = 0
+  for _, id in ipairs(others) do
+    local now = id == row.device.id and view.value(row) or api.device_get(id).params[p.key]
+    if now then
+      api.device_set_param(id, p.key, params.step(p, now, steps))
+      changed = changed + 1
+    end
+  end
+  if view.members then
+    paw.notify(p.name .. " on " .. changed .. (changed == 1 and " device" or " devices"))
+  end
 end
 
 --- Change the depth of the link `link` by `steps` out of 100, from -100 %
