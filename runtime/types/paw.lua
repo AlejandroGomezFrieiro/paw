@@ -9240,7 +9240,8 @@ function paw.regions.list() end
 
 --- Move a region so that it starts at `beat`. It takes the regions, the
 --- marks and the key changes inside it along, in one undo step, unless
---- `alone`. Returns it and how many regions and marks moved with it.
+--- `alone`. Returns it, how many regions and marks moved with it, and how
+--- many key changes.
 ---@param id any
 ---@param beat any
 ---@param alone any
@@ -14408,6 +14409,13 @@ function paw.api.nest_export(id, dir) end
 ---@param id integer
 ---@param key string?
 function paw.api.nest_get(id, key) end
+
+--- The seconds from beat 0 of subproject `id` to its beat `beat`, in
+--- its tempo as its first block plays it. A mark of the subproject
+--- that holds a time keeps these seconds.
+---@param id integer
+---@param beat number
+function paw.api.nest_held_seconds(id, beat) end
 
 --- Make the project folder `dir` a subproject, as one undo step with
 --- the block that places it. The subproject refers to the folder: the
