@@ -13,7 +13,6 @@
 //! What is sent when, and to whom, is runtime/lua/paw/scene.tl's to say.
 #![expect(clippy::cast_lossless, reason = "debt: pay down")]
 #![expect(clippy::cast_possible_truncation, reason = "debt: pay down")]
-#![expect(clippy::cast_possible_wrap, reason = "debt: pay down")]
 #![expect(clippy::cast_precision_loss, reason = "debt: pay down")]
 #![cfg_attr(test, expect(clippy::float_cmp, reason = "debt: pay down"))]
 
@@ -28,7 +27,6 @@ use paw_scene::color::Rgba;
 use paw_scene::{Axis, Kind, Map, Node, Picture, Plane, Scene};
 use serde::Deserialize;
 use serde_json::Value;
-use unicode_width::UnicodeWidthStr;
 
 use crate::api::{Shared, from_lua, guarded, to_lua};
 
@@ -166,7 +164,7 @@ impl Scenes {
     /// Text written to the grid: a run, while a view is drawn for a scene.
     pub(crate) fn text(&mut self, clip: Rect, x: i32, y: i32, text: &str, style: Style) {
         let Some(b) = self.building.as_mut().filter(|b| b.recording) else { return };
-        let cols = text.width() as i32;
+        let cols = paw_scene::cells::text_width(text);
         let area = Rect { x, y, w: cols, h: 1 };
         if !b.visible(clip, area) {
             return;
