@@ -1,7 +1,6 @@
 local api = require("paw.api")
 local util = require("paw.util")
 local music = require("paw.music")
-local timegrid = require("paw.timegrid")
 local type types = require("paw.types")
 local type objects = require("paw.objects")
 local type partial = require("paw.partial")
@@ -17,14 +16,20 @@ local EPS = 1e-9
 --- `text` gives the field of a note in the units of the roll (`clip` is the
 --- note's clip, for times in bars). `parse` reads a typed value into a
 --- change of the note, or gives nil and what is wrong. `step` gives the
---- change that `+` (`by` 1) or `-` (`by` -1) makes, or nil when the field
---- has no steps. `label` names the field in `K` and in the completion.
+--- change that `+` (`by` 1) or `-` (`by` -1) makes, on the note grid of
+--- the window (`grid`, its step in beats), or nil when the field has no
+--- steps. `label` names the field in `K` and in the completion.
+--- `toggle` gives the change that `~` makes, for a field with a switch.
+--- `readonly` says why no key changes the field, for a field of data that
+--- nothing can change now.
 local record Field
   key: string
   label: string
   text: function(note: types.Note, clip: objects.Clip): string
   parse: function(text: string, note: types.Note, clip: objects.Clip): objects.NoteChangeInput, string
-  step: function(note: types.Note, by: integer, clip: objects.Clip): objects.NoteChangeInput
+  step: function(note: types.Note, by: integer, clip: objects.Clip, grid: number): objects.NoteChangeInput
+  toggle: function(note: types.Note, clip: objects.Clip): objects.NoteChangeInput
+  readonly: string
 end
 
 --- A move of a note's own, kept with its start from the note's start: what
@@ -206,10 +211,6 @@ local function whole(text: string, low: number, high: number, what: string): num
   return n
 end
 
-local function grid(): number
-  return timegrid.step("note")
-end
-
 M.fields = {
   {
     key = "pitch",
@@ -241,8 +242,8 @@ M.fields = {
       end
       return {start = beat - clip.start}
     end,
-    step = function(note: types.Note, by: integer): objects.NoteChangeInput
-      return {start = note.start + by * grid()}
+    step = function(note: types.Note, by: integer, _: objects.Clip, grid: number): objects.NoteChangeInput
+      return {start = note.start + by * grid}
     end,
   },
   {
@@ -256,8 +257,8 @@ M.fields = {
       end
       return {length = beats}
     end,
-    step = function(note: types.Note, by: integer): objects.NoteChangeInput
-      return {length = math.max(grid(), note.length + by * grid())}
+    step = function(note: types.Note, by: integer, _: objects.Clip, grid: number): objects.NoteChangeInput
+      return {length = math.max(grid, note.length + by * grid)}
     end,
   },
   {

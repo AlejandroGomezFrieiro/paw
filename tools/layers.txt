@@ -218,6 +218,7 @@ paw.workspace
 paw.roll_draw
 paw.roll_clips
 paw.roll_rows
+paw.roll_window
 paw.mixer_rows
 paw.device_rows
 paw.keybar

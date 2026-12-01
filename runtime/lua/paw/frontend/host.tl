@@ -4,7 +4,6 @@
 --
 -- Written in Teal (paw/lang.tl): the build compiles it to Lua.
 local api = require("paw.api")
-local timegrid = require("paw.timegrid")
 local motion = require("paw.motion")
 local type types = require("paw.types")
 local type KeymapModule = require("paw.keymap")
@@ -178,10 +177,18 @@ local record Controls
     clip: integer, kind: string, number: integer, beat0: number, low: number, beat1: number, high: number, mode?: string
   ): integer
   clear: function(clip: integer)
-  move: function(clip: integer, dbeat: number, dfraction: number, free: boolean): integer
+  move: function(clip: integer, dbeat: number, dfraction: number, free: boolean, grid?: number): integer
   remove: function(clip: integer): integer
   line: function(
-    clip: integer, kind: string, number: integer, beat0: number, f0: number, beat1: number, f1: number, free: boolean
+    clip: integer,
+    kind: string,
+    number: integer,
+    beat0: number,
+    f0: number,
+    beat1: number,
+    f1: number,
+    free: boolean,
+    grid?: number
   ): integer
 end
 local record MixerRowInfo
@@ -307,8 +314,9 @@ local snap = function(beat: number): number return motion.pointer_edge(beat) end
 local press = function(beat: number): number return motion.pointer_press(beat) end
 local relative = motion.pointer_by
 
-local function note_snap(beat: number): number
-  local grid = timegrid.step("note")
+--- A beat at the nearest step of `grid` beats (the step of the note
+--- editor's grid), not before 0.
+local function note_snap(beat: number, grid: number): number
   return math.max(0, math.floor(beat / grid + 0.5) * grid)
 end
 
@@ -354,7 +362,7 @@ local record Host
   snap: function(beat: number): number
   press: function(beat: number): number
   relative: function(beat: number, dbeat: number, free?: boolean): number
-  note_snap: function(beat: number): number
+  note_snap: function(beat: number, grid: number): number
   to_arrange: function()
   by_beat: function(a: Point, b: Point): boolean
   devices: function(): DevicePanel

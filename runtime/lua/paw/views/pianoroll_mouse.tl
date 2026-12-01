@@ -28,6 +28,7 @@ local selections = require("paw.selection")
 local motion = require("paw.motion")
 local strip = require("paw.views.pianoroll_strip")
 local type lanes = require("paw.editor.lanes")
+local type roll_window = require("paw.roll_window")
 local type contracts = require("paw.contracts")
 local type objects = require("paw.objects")
 local type Roll = require("paw.views.pianoroll")
@@ -78,45 +79,22 @@ local function end_at(self: PianoRoll, tx: number, free: boolean, fine: boolean)
   return timegrid.beat(self:time_grid():ceil(origin + timegrid.tick(beat) - 1) - origin)
 end
 
---- The pitch of a row of the view, which may be a fraction of one. A row
---- of the folds (paw/roll_rows.tl) gives its first pitch, a gap row the
---- top pitch of its run.
+--- The pitch of a line `y` of the window, which may be a fraction of one
+--- (paw/roll_window.tl). A gap row gives the top pitch of its run.
 local function pitch_of(self: PianoRoll, y: number): integer
   local g = self.geometry
-  local down = math.floor((y - g.head) / (g.per or 1))
-  local map = g.map
-  if map and g.first then
-    local row = map.list[math.floor(util.clamp(g.first + down, 1, #map.list))]
-    return row.pitch
-  end
-  return math.floor(util.clamp(self.top - down, 0, 127))
+  return g.map:pitch_at(y - g.head)
 end
 
---- Rows a drag went, as whole pitches: a pitch is `per` rows tall.
-local function rows_moved(d: MouseEvent, per?: integer): integer
-  return math.floor(d.dy / (per or 1) + 0.5)
-end
-
---- The pitch of a place on the axis of pitch of a window's plane, which
---- counts the rows of the folds from the bottom one up.
-local function pitch_at_rank(self: PianoRoll, rank: number): integer
-  local map = self.geometry.map
-  if not map then
-    return math.floor(util.clamp(math.floor(rank), 0, 127))
-  end
-  local at = #map.list - math.floor(rank)
-  return map.list[math.floor(util.clamp(at, 1, #map.list))].pitch
+--- Rows a drag went, as whole rows of pitch: a row is `per` lines tall.
+local function rows_moved(self: PianoRoll, d: MouseEvent): integer
+  return math.floor(d.dy / self.geometry.map.per + 0.5)
 end
 
 --- The pitch `rows` rows of the view under `pitch` (over it when
 --- negative), so that a drag over a gap row of the folds crosses one row.
 local function pitch_moved(self: PianoRoll, pitch: integer, rows: integer): integer
-  local map = self.geometry.map
-  local at = map and map.index[pitch]
-  if not at then
-    return math.floor(util.clamp(pitch - rows, 0, 127))
-  end
-  return map.list[math.floor(util.clamp(at + rows, 1, #map.list))].pitch
+  return self.geometry.map:moved(pitch, rows)
 end
 
 --- A note as a press finds it: its pitch, and its start in the roll's beats.
@@ -149,7 +127,7 @@ local function hit_of(self: PianoRoll, e: MouseEvent): Hit
   local out: Hit = {area = a.kind == "note" and "grid" or a.kind, tx = e.x - g.keys}
   out.beat = beat_at(self, out.tx)
   if a.kind == "grid" and e.at then
-    out.pitch = pitch_at_rank(self, e.at.y)
+    out.pitch = g.map:pitch_at_rank(e.at.y)
   elseif a.kind == "keys" or a.kind == "grid" then
     out.pitch = pitch_of(self, e.y)
   end
@@ -271,7 +249,7 @@ local function press_note(self: PianoRoll, e: MouseEvent, h: Hit, clip: objects.
         return
       end
       local dbeat = ax:beats(d.dx)
-      local dpitch = pitch_moved(self, n.pitch, rows_moved(d, self.geometry.per)) - n.pitch
+      local rows = rows_moved(self, d)
       held = held or grabbed(id, place, clip.id)
       for _, m in ipairs(held) do
         if part == "start" then
@@ -281,7 +259,7 @@ local function press_note(self: PianoRoll, e: MouseEvent, h: Hit, clip: objects.
         elseif part == "end" then
           ghost(p, m.start, math.max(1 / 64, m.length + dbeat), m.pitch)
         else
-          ghost(p, m.start + dbeat, m.length, math.floor(util.clamp(m.pitch + dpitch, 0, 127)))
+          ghost(p, m.start + dbeat, m.length, pitch_moved(self, m.pitch, rows))
         end
       end
     end,
@@ -291,7 +269,7 @@ local function press_note(self: PianoRoll, e: MouseEvent, h: Hit, clip: objects.
       local shown: Note = part == "start" and {pitch = n.pitch, start = n.start + dbeat, length = n.length - dbeat}
         or part == "end" and {pitch = n.pitch, start = n.start, length = n.length + dbeat}
         or {
-          pitch = pitch_moved(self, n.pitch, rows_moved(d, self.geometry.per)),
+          pitch = pitch_moved(self, n.pitch, rows_moved(self, d)),
           start = math.max(0, n.start + dbeat),
           length = n.length,
         }
@@ -310,7 +288,7 @@ local function press_note(self: PianoRoll, e: MouseEvent, h: Hit, clip: objects.
       elseif part == "end" then
         A.stretch_notes(id, place, nil, dbeat, free)
       else
-        local rows = rows_moved(u, self.geometry.per)
+        local rows = rows_moved(self, u)
         local dpitch = pitch_moved(self, n.pitch, rows) - n.pitch
         A.drag_notes(
           id, place, dbeat, dpitch, copy, free, function(p: integer): integer return pitch_moved(self, p, rows) end
@@ -488,6 +466,28 @@ local function leftmost(): number
   return math.min(0, math.floor((paw.roll_clips.span())))
 end
 
+--- Scrolling moves what is shown, so the cursor is brought along with it:
+--- to the nearest row on screen of the map `map` (the window's now when
+--- not given), and into the beats shown.
+local function follow(self: PianoRoll, map?: roll_window.Map)
+  local g = self.geometry
+  local span = g.span or 1
+  self.pitch = (map or g.map):keep(self.pitch)
+  local origin = self:origin()
+  local lo = origin + timegrid.tick(self.scroll)
+  local hi = math.max(lo, origin + timegrid.tick(self.scroll + span - 2 * self:grid_step()))
+  self.tick = math.floor(util.clamp(self.tick, lo, hi))
+  self.want = self.tick
+  api.ui_redraw()
+end
+
+--- Show the rows of `map`: its top row at the top of the window, and the
+--- cursor brought along onto its rows.
+local function scroll_rows(self: PianoRoll, map: roll_window.Map)
+  self.top = map:top()
+  follow(self, map)
+end
+
 --- The wheel: Ctrl zooms in time where the pointer is, Alt makes the keys
 --- taller or shorter, Shift (or a wheel to the side) scrolls in time, and
 --- the wheel alone scrolls through the pitches.
@@ -507,22 +507,9 @@ local function wheel(self: PianoRoll, e: MouseEvent, h: Hit)
   elseif sideways or mouse.has(e, "S") then
     self.scroll = math.max(leftmost(), self.scroll + step)
   else
-    self.top = math.floor(util.clamp(pitch_moved(self, self.top, 2 * step), g.rows - 1, 127))
+    return scroll_rows(self, g.map:scrolled(2 * step))
   end
-  self:follow()
-end
-
---- Scrolling moves what is shown, so the cursor is brought along with it.
-function view:follow()
-  local g = self.geometry
-  local span = g.span or 1
-  self.pitch = math.floor(util.clamp(self.pitch, self.top - g.rows + 1, self.top))
-  local origin = self:origin()
-  local lo = origin + timegrid.tick(self.scroll)
-  local hi = math.max(lo, origin + timegrid.tick(self.scroll + span - 2 * timegrid.step("note")))
-  self.tick = math.floor(util.clamp(self.tick, lo, hi))
-  self.want = self.tick
-  api.ui_redraw()
+  follow(self)
 end
 
 -- What the status line says under the pointer, by what it is over.
@@ -567,16 +554,13 @@ end
 
 --- The middle button held pans.
 local function press_pan(self: PianoRoll, e: MouseEvent)
-  local scroll, top, ax = self.scroll, self.top, axis_of(self)
+  local scroll, map, ax = self.scroll, self.geometry.map, axis_of(self)
   mouse.grab(
     e,
     {
       drag = function(d: MouseEvent)
         self.scroll = math.max(leftmost(), scroll - ax:beats(d.dx))
-        self.top = math.floor(
-          util.clamp(pitch_moved(self, top, -rows_moved(d, self.geometry.per)), self.geometry.rows - 1, 127)
-        )
-        self:follow()
+        scroll_rows(self, map:scrolled(-rows_moved(self, d)))
       end,
     }
   )
@@ -712,16 +696,11 @@ local function scrollbar(self: PianoRoll, e: MouseEvent): boolean
   end
   local g = self.geometry
   local map = g.map
-  local total = #map.list
-  local from = map.index[self.top] or 1
+  local _, _, total = map:bar()
   mouse.grab(
     e,
     {
-      drag = function(d: MouseEvent)
-        local at = from + math.floor(d.dy * total / g.lines + 0.5)
-        self.top = map.list[math.floor(util.clamp(at, 1, math.max(1, total - g.rows + 1)))].pitch
-        self:follow()
-      end,
+      drag = function(d: MouseEvent) scroll_rows(self, map:scrolled(math.floor(d.dy * total / g.lines + 0.5))) end,
     }
   )
 end

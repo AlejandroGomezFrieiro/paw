@@ -41,7 +41,6 @@ local registry = require("paw.registry")
 local type contracts = require("paw.contracts")
 local selections = require("paw.selection")
 local music = require("paw.music")
-local timegrid = require("paw.timegrid")
 local type types = require("paw.types")
 local type partial = require("paw.partial")
 local type KeymapModule = require("paw.keymap")
@@ -408,7 +407,7 @@ function M.context(trigger?: Trigger): Context
     pitch = r.pitch,
     notes = notes,
     selection = selection,
-    grid = timegrid.step("note"),
+    grid = editor.step(),
     view = "pianoroll",
     trigger = trigger or "manual",
     key = key,

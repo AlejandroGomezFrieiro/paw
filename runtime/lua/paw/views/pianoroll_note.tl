@@ -4,6 +4,7 @@ local lanes = require("paw.editor.lanes")
 local noteline = require("paw.editor.noteline")
 local note_data = require("paw.note_data")
 local strip = require("paw.views.pianoroll_strip")
+local controls = require("paw.editor.controls")
 local roll_draw = require("paw.roll_draw")
 local type types = require("paw.types")
 local type objects = require("paw.objects")
@@ -47,18 +48,38 @@ function M.note_here(): types.Note, integer, Portion
   return note, place, portion
 end
 
---- True if the move `c` is a move of the lane `lane`.
-local function of_lane(lane: Lane, c: types.Control): boolean
-  return c.type == CONTROL[lane.kind] and (lane.kind ~= "note_cc" or c.number == lane.number)
+--- The curve control of the singer of the roll's clip that the lane
+--- `lane` of kind `producer` shows, and the singer.
+local function producer_curve(lane: Lane): contracts.ProducerControl, controls.Singer
+  local clip = view:clip()
+  local singer = clip and controls.singer(clip:get())
+  return singer and controls.curve(singer, lane.number), singer
+end
+
+--- The type of the moves that the lane `lane` shows, and their number
+--- for a controller (nil for the other types).
+local function move_of(lane: Lane): types.ControlType, integer
+  if lane.kind == "producer" then
+    local c = producer_curve(lane)
+    if not c then
+      return nil
+    end
+    return c.move, c.move == "cc" and c.number or nil
+  end
+  return CONTROL[lane.kind], lane.kind == "note_cc" and lane.number or nil
 end
 
 --- The moves of `note` that the lane `lane` shows, in time order.
 local function moves(lane: Lane, note: types.Note, portion: Portion, info?: types.Clip): {types.Control}
   local out: {types.Control} = {}
+  local kind, number = move_of(lane)
+  if not kind then
+    return out
+  end
   local mine = portion.clip.id == (info and info.id) and info or nil
   local all = strip.all_controls(portion.clip, mine)
   for _, c in ipairs(note_data.own(all, note, roll_draw.owners_of(portion.clip, mine))) do
-    if of_lane(lane, c) then
+    if c.type == kind and (number == nil or c.number == number) then
       out[#out + 1] = c
     end
   end
@@ -67,12 +88,12 @@ end
 
 --- The address of the curve of the lane over `note` of the clip of `portion`.
 local function curve_of(lane: Lane, note: types.Note, portion: Portion): string
-  local kind = CONTROL[lane.kind]
+  local kind, number = move_of(lane)
   return string.format(
     "%s/control/%s%s#key=%d&from=%.17g&to=%.17g&note=%d",
     paw.address.clip(portion.id),
     kind,
-    kind == "cc" and "/" .. lane.number or "",
+    number and "/" .. number or "",
     note.pitch - (rawget(portion.clip as {string: integer}, "shift") or 0),
     note.start,
     note.start + note.length,
@@ -138,7 +159,7 @@ local function draw_note_lane(ctx: Context): string
     buf:fill(x0 + 1, 0, x1 - x0 - 2, 1, ascii and "-" or "─", ctx.hue.fg)
   end
   buf:text(x1 - 1, 0, ascii and "]" or "┐", ctx.hue.fg)
-  local kind = CONTROL[ctx.lane.kind]
+  local kind = move_of(ctx.lane)
   local list = moves(ctx.lane, note, portion, ctx.info)
   local reach = reach_of(list)
   local plot = math.max(1, rows - 1)
@@ -183,7 +204,7 @@ local function describe_note_lane(lane: Lane): contracts.Description
     lines[#lines + 1] = "  " .. NO_NOTE
     return lines
   end
-  local kind = CONTROL[lane.kind]
+  local kind = move_of(lane)
   local list = moves(lane, note, portion)
   local beat = view:beat() - portion.offset
   local start = portion.clip.start + note.start
@@ -249,6 +270,51 @@ lanes.define(
   }
 )
 
+--- A lane for each curve of the singer `singer`.
+local function curves_of(singer: controls.Singer): {Lane}
+  local out: {Lane} = {}
+  for n in ipairs(singer and controls.controls(singer, "curve") or {}) do
+    out[#out + 1] = {kind = "producer", number = n}
+  end
+  return out
+end
+
+lanes.define(
+  {
+    name = "producer",
+    over = "note",
+    label = function(lane: Lane): string
+      local c, singer = producer_curve(lane)
+      if not c then
+        return "A curve of the producer (none here)"
+      end
+      return string.format("%s of the note (%s%s)", c.label or c.key, singer.producer, c.unit and ", " .. c.unit or "")
+    end,
+    short = function(lane: Lane): string
+      local c = producer_curve(lane)
+      return c and (c.label or c.key):sub(1, 4) or "prod"
+    end,
+    choices = function(): {Lane} local clip = view:clip(); return curves_of(clip and controls.singer(clip:get())) end,
+    used = function(clip: objects.Clip): {Lane} return curves_of(controls.singer(clip:get())) end,
+    draw = function(ctx: Context): string
+      if not move_of(ctx.lane) then
+        ctx.buf:text(0, 0, util.fit("the clip's singer has no such curve", ctx.width), "Faint")
+        return nil
+      end
+      return draw_note_lane(ctx)
+    end,
+    describe = describe_note_lane,
+    curve = function(lane: Lane): string
+      local _, singer = producer_curve(lane)
+      if singer and not singer.spec then
+        return nil
+      end
+      return move_of(lane) and note_curve(lane) or nil
+    end,
+    scope = "pianoroll.lane.note",
+  }
+)
+
 --- The note line of the window of the roll that has the keys, or nil.
 local function note_line(): Lane
   local clip = view:clip()
@@ -268,6 +334,8 @@ lanes.define(
     over = "note",
     label = function(): string return "Note line" end,
     short = function(): string return "note" end,
+    before = "producer",
+    used = function(clip: objects.Clip): {Lane} return controls.singer(clip:get()) and {{kind = "note"}} or {} end,
     draw = noteline.draw,
     describe = describe_note_line,
     scope = "pianoroll.lane.noteline",
@@ -309,13 +377,43 @@ local function targets(range: paw.commands.Range): {Portion: {integer}}
   return out
 end
 
+--- The fields of the notes of the roll's clip: of every note, then of its singer.
+local function fields_here(): {note_data.Field}
+  return noteline.fields(view:clip())
+end
+
+--- The field `key` of the notes of `clip`, or nil.
+local function field_named(key: string, clip: objects.Clip): note_data.Field
+  for _, f in ipairs(noteline.fields(clip)) do
+    if f.key == key then
+      return f
+    end
+  end
+  return nil
+end
+
 --- The field names, for a message.
 local function keys_text(): string
   local names: {string} = {}
-  for _, f in ipairs(note_data.fields) do
-    names[#names + 1] = f.key
+  for _, f in ipairs(fields_here()) do
+    if not f.readonly then
+      names[#names + 1] = f.key
+    end
   end
   return table.concat(names, ", ")
+end
+
+--- Put the fields that `got` changes into `change`.
+local function merge(change: objects.NoteChangeInput, got: objects.NoteChangeInput)
+  change.start = got.start or change.start
+  change.length = got.length or change.length
+  change.pitch = got.pitch or change.pitch
+  change.velocity = got.velocity or change.velocity
+  change.lyric = got.lyric or change.lyric
+  change.meta = got.meta or change.meta
+  if got.attr ~= nil then
+    change.attr = got.attr
+  end
 end
 
 local function note_set(ctx: contracts.CommandContext)
@@ -325,8 +423,11 @@ local function note_set(ctx: contracts.CommandContext)
   end
   local pairs_given: {{string, string}} = {}
   for key, value in pairs(ctx.args as {string: contracts.CommandArg}) do
-    if not note_data.field(key) then
+    local f = field_named(key, view:clip())
+    if not f then
       return paw.notify("a note has no field `" .. key .. "`: " .. keys_text(), "error")
+    elseif f.readonly or not f.parse then
+      return paw.notify(f.readonly or ("the " .. key .. " cannot be set"), "error")
     end
     pairs_given[#pairs_given + 1] = {key, tostring(value)}
   end
@@ -334,7 +435,7 @@ local function note_set(ctx: contracts.CommandContext)
     return paw.notify(usage, "error")
   end
   local order: {string: integer} = {}
-  for i, f in ipairs(note_data.fields) do
+  for i, f in ipairs(fields_here()) do
     order[f.key] = i
   end
   table.sort(
@@ -346,14 +447,18 @@ local function note_set(ctx: contracts.CommandContext)
     local set: {objects.NoteChangeInput} = {}
     for _, place in ipairs(places) do
       local change: objects.NoteChangeInput = {index = place}
+      local note = notes[place]
       for _, kv in ipairs(pairs_given) do
-        local got, why = note_data.field(kv[1]).parse(kv[2], notes[place], portion.clip)
+        local f = field_named(kv[1], portion.clip)
+        if not (f and f.parse) then
+          return paw.notify("the notes of " .. portion.clip.name .. " have no field `" .. kv[1] .. "`", "error")
+        end
+        local got, why = f.parse(kv[2], note, portion.clip)
         if not got then
           return paw.notify(kv[1] .. ": " .. why, "error")
         end
-        for k, v in pairs(got as {string: number | string}) do
-          (change as {string: number | string})[k] = v
-        end
+        merge(change, got)
+        note.meta = got.meta or note.meta
       end
       set[#set + 1] = change
     end
@@ -377,15 +482,15 @@ local function complete_note_set(_: string, info: paw.commands.Info): {contracts
   local word = info and info.word or ""
   local key = word:match("^([%w_]+)=")
   if key then
-    local f = note_data.field(key)
     local note, _, portion = M.note_here()
+    local f = note and field_named(key, portion.clip)
     if f and note then
       out[1] = {text = key .. "=" .. f.text(note, portion.clip), desc = f.label}
     end
     return out
   end
-  for _, f in ipairs(note_data.fields) do
-    if f.key:sub(1, #word) == word then
+  for _, f in ipairs(fields_here()) do
+    if not f.readonly and f.key:sub(1, #word) == word then
       out[#out + 1] = {text = f.key .. "=", desc = f.label}
     end
   end
@@ -507,9 +612,24 @@ local function by_field(dir: integer): contracts.KeyFn
   return function(ctx: contracts.KeyContext)
     local lane = note_line()
     if lane then
-      paw.notify("field " .. noteline.step(lane, dir * (ctx.count or 1)).key)
+      local _, _, portion = M.note_here()
+      paw.notify("field " .. noteline.step(lane, dir * (ctx.count or 1), portion and portion.clip or view:clip()).key)
     end
   end
+end
+
+--- The field of the note line that has the cursor, for the notes of `clip`.
+local function field_here(clip: objects.Clip): note_data.Field
+  return noteline.field(note_line() or {kind = "note"}, clip)
+end
+
+--- What a change of field `f` says: its text, after the name of the field
+--- when the text does not start with it.
+local function said_of(f: note_data.Field, text: string): string
+  if text:sub(1, #f.key) == f.key then
+    return text
+  end
+  return f.key .. " " .. text
 end
 
 --- `+` (`dir` 1) and `-` in the note line: a step of the field.
@@ -519,20 +639,40 @@ local function step_field(dir: integer): contracts.KeyFn
     if not note then
       return paw.notify(NO_NOTE, "warn")
     end
-    local f = noteline.field(note_line() or {kind = "note"})
-    if not f.step then
+    local f = field_here(portion.clip)
+    if f.readonly then
+      return paw.notify(f.readonly, "warn")
+    elseif not f.step then
       return paw.notify("the " .. f.key .. " has no steps: `c` types it", "warn")
     end
-    local change = f.step(note, dir * (ctx.count or 1), portion.clip)
+    local change = f.step(note, dir * (ctx.count or 1), portion.clip, view:grid_step())
     local after: types.Note = {
       start = change.start or note.start,
       length = change.length or note.length,
       pitch = change.pitch as integer or note.pitch,
       velocity = change.velocity or note.velocity,
       lyric = note.lyric,
+      meta = change.meta or note.meta,
     }
-    change_here(change, f.key .. " " .. f.text(after, portion.clip))
+    change_here(change, said_of(f, f.text(after, portion.clip)))
   end
+end
+
+--- `~` in the note line: the switch of the field (a record of a producer).
+local function toggle_field()
+  local note, _, portion = M.note_here()
+  if not note then
+    return paw.notify(NO_NOTE, "warn")
+  end
+  local f = field_here(portion.clip)
+  if f.readonly then
+    return paw.notify(f.readonly, "warn")
+  elseif not f.toggle then
+    return paw.notify("the " .. f.key .. " has no switch: `h` `l` go to a field with one", "warn")
+  end
+  local change = f.toggle(note, portion.clip)
+  note.meta = change.meta
+  change_here(change, said_of(f, f.text(note, portion.clip)))
 end
 
 local function type_field()
@@ -540,7 +680,10 @@ local function type_field()
   if not note then
     return paw.notify(NO_NOTE, "warn")
   end
-  local f = noteline.field(note_line() or {kind = "note"})
+  local f = field_here(portion.clip)
+  if f.readonly or not f.parse then
+    return paw.notify(f.readonly or ("the " .. f.key .. " cannot be typed"), "warn")
+  end
   paw.ui.input(
     {prompt = string.format("%s (%s): ", f.key, f.text(note, portion.clip))},
     function(text: string)
@@ -569,11 +712,12 @@ lmap("-", step_field(-1), "The field down a step", {role = "main-"})
 lmap("<C-a>", step_field(1), "The field up by the count", {role = "main+"})
 lmap("<C-x>", step_field(-1), "The field down by the count", {role = "main-"})
 lmap("c", function() type_field() end, "Type the field")
+lmap("~", function() toggle_field() end, "Switch the field on or off")
 
 paw.ui.keybar.set(
   "pianoroll.lane.noteline",
   "n",
-  {{"h", "field"}, {"+", "up"}, {"-", "down"}, {"c", "type"}, {"w", "next note"}, {"K", "fields"}}
+  {{"h", "field"}, {"+", "up"}, {"-", "down"}, {"c", "type"}, {"~", "switch"}, {"w", "next note"}, {"K", "fields"}}
 )
 
 --- While a window shows the lane `pitch`, the pitch that the note at the

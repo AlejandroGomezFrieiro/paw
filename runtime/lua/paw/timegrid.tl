@@ -150,10 +150,6 @@ local record M
   --- A function that gives the time of the scope, `from, to` in beats, or
   --- nil for all of it: paw/scope.tl sets it.
   bounds: function(): number, number
-  --- A function that gives the columns per beat of the note editor's
-  --- window, or nil for `paw.opt.note_zoom`: the piano roll sets it, so
-  --- that the grid "auto" of an edit is the grid that the window shows.
-  note_zoom: function(): number
 end
 
 M.TPQ = TPQ
@@ -599,7 +595,7 @@ function M.window(opts?: WindowOptions): Grid
       swing = opt.swing,
       folds = not bare and window_folds() or nil,
       scope = opts.scope or (not bare and window_scope() or nil),
-      zoom = opts.zoom or (opts.note and (M.note_zoom and M.note_zoom() or opt.note_zoom) or opt.zoom),
+      zoom = opts.zoom or (opts.note and opt.note_zoom or opt.zoom),
       frame_rate = M.FRAME_RATE,
       seconds = function(t: integer): number return time.to_seconds(t / TPQ) end,
       tick_at = function(s: number): number return time.to_beat(s) * TPQ end,
@@ -607,21 +603,25 @@ function M.window(opts?: WindowOptions): Grid
   )
 end
 
---- The step of the window's grid in beats, for code that needs a number:
---- a number setting as it is, a note value's step, else the width of the
---- cell at beat `at` (the start when not given). `which` is "note" for the
---- note editors' grid.
-function M.step(which?: string, at?: number): number
-  local note_grid = which == "note"
-  local value = note_grid and options.opt.note_grid or options.opt.grid
-  if value is number then
-    return value
+--- The step of a grid in beats, for code that needs a number: a number
+--- setting as it is, a note value's step, else the width of the cell at
+--- beat `at` (the start when not given).
+function M.step_of(g: Grid, at?: number): number
+  local source = g.setting.source
+  if source is number then
+    return source
   end
-  local g = M.window({note = note_grid, bare = true})
   if g.setting.kind == "note" then
     return g.setting.num / g.setting.den / TPQ
   end
   return g:width(M.tick(at or 0)) / TPQ
+end
+
+--- The step of the window's grid in beats (`step_of`). `which` is "note"
+--- for the note editors' grid at the zoom of `paw.opt.note_zoom`: a note
+--- editor with a zoom of its own gives its step (`paw.editor.step()`).
+function M.step(which?: string, at?: number): number
+  return M.step_of(M.window({note = which == "note", bare = true}), at)
 end
 
 --- A number of beats as a note value: 1 is `1/4`, 0.25 is `1/16`, and

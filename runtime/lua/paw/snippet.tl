@@ -37,7 +37,6 @@ local seats = require("paw.seats")
 local limit = require("paw.limit")
 local util = require("paw.util")
 local music = require("paw.music")
-local timegrid = require("paw.timegrid")
 local type types = require("paw.types")
 local type contracts = require("paw.contracts")
 local selection = require("paw.selection")
@@ -577,7 +576,7 @@ function M.context(opts?: ContextOptions): Ctx, string
       pitch = roll.pitch,
       start = c.start,
       harmony = harmony,
-      grid = timegrid.step("note"),
+      grid = editor.step(),
       count = opts.count or 1,
       opt = opt,
       range = harmony.range(c.part),

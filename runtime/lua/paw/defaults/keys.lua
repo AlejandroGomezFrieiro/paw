@@ -1264,7 +1264,7 @@ command("notes.quantize", function(ctx)
   local clip = roll:clip()
   if not clip then return paw.notify("open a clip in the piano roll first", "warn") end
   local n = paw.frontend.act.quantize_notes(clip.id, tonumber(ctx.args[1]) and tonumber(ctx.args[1]) / 100 or 1)
-  paw.notify(string.format("%d note%s on the %g-beat grid", n, n == 1 and "" or "s", paw.timegrid.step("note")))
+  paw.notify(string.format("%d note%s on the %g-beat grid", n, n == 1 and "" or "s", roll:grid_step()))
 end, { desc = "Quantize the piano roll's chosen notes, or all, to its grid: `notes.quantize [strength%]`" })
 pmap("E", "notes.list", "The clip's notes and controller moves as a list, to change in place")
 command("notes.list", function()
@@ -1302,7 +1302,7 @@ command("controls.line", function(ctx)
     b0, b1 = span.c0, span.c1
   end
   -- The last step of the stretch reaches `to`.
-  b1 = math.max(b0, b1 - paw.timegrid.step("note"))
+  b1 = math.max(b0, b1 - roll:grid_step())
   local made = paw.frontend.act.line_controls(clip.id, kind, number, b0, height(from), b1, height(to), false)
   keymap.set_mode("n")
   paw.notify(string.format("%d %s moves in a line", made, kind == "cc" and "CC " .. number or kind))

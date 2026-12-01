@@ -83,6 +83,22 @@ test("paw.producers.define refuses a spec with a message that names the field", 
     { { tier = "kernel", run = run, ports = { { port = "in" } } }, "`ports%[1%]%.type` is the kind of stream" },
     { { tier = "kernel", run = run, span = 3 }, "`span` is a function" },
     { { tier = "kernel", run = run, head = 3 }, "`head` is the name of a lane head" },
+    { { tier = "kernel", run = run, controls = 3 }, "`controls` is a list" },
+    { { tier = "kernel", run = run, controls = { { kind = "value" } } }, "`controls%[1%]%.key` is the name" },
+    { { tier = "kernel", run = run, controls = { { key = "a", kind = "knob" } } }, "`controls%[1%]%.kind` is curve" },
+    {
+      { tier = "kernel", run = run, controls = { { key = "a", kind = "curve" } } },
+      "`controls%[1%]%.move` is the type",
+    },
+    {
+      { tier = "kernel", run = run, controls = { { key = "a", kind = "phonemes" } } },
+      "`controls%[1%]%.split` is a function",
+    },
+    {
+      { tier = "kernel", run = run, controls = { { key = "a", kind = "record" } } },
+      "`controls%[1%]%.fields` is a table",
+    },
+    { { tier = "kernel", run = run, meta = 3 }, "`meta` is the key" },
   }
   for _, case in ipairs(cases) do
     T.fails(function() paw.producers.define("test.bad", case[1]) end, case[2], case[2])

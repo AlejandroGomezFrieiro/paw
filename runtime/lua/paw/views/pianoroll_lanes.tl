@@ -97,7 +97,7 @@ local function curve_state(clip: objects.Clip, own: contracts.CurveState): contr
       elseif key == "zoom" then
         return view:note_zoom()
       elseif key == "grid" then
-        return timegrid.step("note")
+        return view:grid_step()
       elseif key == "origin" then
         return start
       end

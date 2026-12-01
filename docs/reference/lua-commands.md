@@ -167,7 +167,7 @@ view.grid.extent = function(row, beat) return beat + 1 end
 view.grid.label = function() return "1/8t" end
 ```
 
-The grid of time is in `paw.timegrid`. `paw.timegrid.step()` gives the step of the grid of the arrange view in beats, and `paw.timegrid.step("note")` the step of the grid of the piano roll. `paw.timegrid.window()` gives the lines of the grid as whole ticks, 61440 to a beat: `g:next(t)`, `g:prev(t)` and `g:lines(from, to)`.
+The grid of time is in `paw.timegrid`. `paw.timegrid.step()` gives the step of the grid of the arrange view in beats. `paw.editor.step()` gives the step of the note grid of the note editor that has the keys, at the zoom of its window, and `paw.timegrid.step("note")` the step of the note grid at the zoom of `paw.opt.note_zoom`. `paw.timegrid.window()` gives the lines of the grid as whole ticks, 61440 to a beat: `g:next(t)`, `g:prev(t)` and `g:lines(from, to)`.
 
 ## Options
 
