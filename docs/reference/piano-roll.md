@@ -207,7 +207,7 @@ A derived take is a take that a producer made from other clips, with its provena
 
 <!-- tags: roll-lyrics roll-singer phoneme-row -->
 
-A clip is sung when a producer in the part graph reads its lane, for example a singer that an extension defines (see [Derived lanes](takes.md#derived-lanes)). The roll then shows the lyric of each note on the note in place of its pitch name, the header names the singer, for example `Words › Lyrics · singer: diffsinger`, and the right of the header starts with the lyric under the cursor. A note keeps its lyric as its own data, and the values of the singer in its `meta`, under the name of the producer.
+A clip is sung when a producer in the part graph reads its lane, for example a singer that an extension defines (see [Derived lanes](takes.md#derived-lanes)). The roll then shows the lyric of each note on the note in place of its pitch name, the header names the singer, for example `Words › Lyrics · singer: voice`, and the right of the header starts with the lyric under the cursor. A note keeps its lyric as its own data, and the values of the singer in its `meta`, under the name of the producer.
 
 The controls that the producer gives (`controls` of `paw.producers.define`) decide what the roll shows:
 
@@ -238,7 +238,7 @@ In the phoneme row, each phoneme shows where it starts, and the phoneme under th
 
 A note keeps its phonemes only after you change them. Until then, the row shows the phonemes that the producer gives for the lyric.
 
-When the producer isn't loaded, it's absent. The header says `singer: diffsinger, absent`, the note line shows the data that the notes keep, and `K` says that the producer isn't loaded. Each key that would change that data is refused with the same message, and so is `gR`. The lyric is data of the note, so `\w` and `:note.set lyric=` still change it.
+When the producer isn't loaded, it's absent. The header says `singer: voice, absent`, the note line shows the data that the notes keep, and `K` says that the producer isn't loaded. Each key that would change that data is refused with the same message, and so is `gR`. The lyric is data of the note, so `\w` and `:note.set lyric=` still change it.
 
 ## Insert mode: draw notes
 

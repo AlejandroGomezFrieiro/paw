@@ -1046,7 +1046,7 @@ end)
 local define_singer = dofile("tests/fixtures/stub_singer.lua")
 
 --- The part Words with the clip Lyrics on its lane Notes, which the stub
---- singer `diffsinger` reads and keeps in the lane Voice. The notes are
+--- singer `voice` reads and keeps in the lane Voice. The notes are
 --- "ku mo ga na ri", the first an E5 at 2.1.00. With `absent`, the stub
 --- is removed after the wires are made: the producer is not loaded.
 local function singer_song(absent)
@@ -1064,7 +1064,7 @@ local function singer_song(absent)
   paw.flush()
   local applied = api.part_graph_apply(
     part.id,
-    api.part_graph_text(part.id) .. 'producer diffsinger #p1\n"Notes" -> #p1\n#p1 => "Voice"\n'
+    api.part_graph_text(part.id) .. 'producer voice #p1\n"Notes" -> #p1\n#p1 => "Voice"\n'
   )
   eq(applied.refused, false, "the singer applies: " .. applied.message)
   if absent then remove() end
@@ -1093,7 +1093,7 @@ end
 --- The data that the notes of `clip` keep for the singer, of the note at `start`.
 local function sung(clip, start)
   for _, n in ipairs(clip:notes()) do
-    if n.start == start then return n.meta and n.meta.diffsinger or {} end
+    if n.start == start then return n.meta and n.meta.voice or {} end
   end
 end
 
@@ -1104,7 +1104,7 @@ test(
     T.expect_screen("singer-120", 120, 40)
     T.expect_screen("singer-80", 80, 24)
     local text = T.screen(120, 40)
-    eq(text:find("Words › Lyrics · singer: diffsinger", 1, true) ~= nil, true, "the header names the singer")
+    eq(text:find("Words › Lyrics · singer: voice", 1, true) ~= nil, true, "the header names the singer")
     eq(text:find("ku E5 2.1.00", 1, true) ~= nil, true, "the header says the lyric at the cursor")
     eq(text:find("ph k u (k 40 ms early)", 1, true) ~= nil, true, "the note line has the phonemes")
     eq(lanes_text(), "phonemes velocity note producer1 producer2", "the lanes of a sung clip")
@@ -1161,7 +1161,7 @@ test("singer: the phoneme row moves, types and gives back a phoneme with ]p [p +
   T.keys("cg<CR>")
   eq(paw.ui.message.text, "phonemes ph g u (g 50 ms early, u 5 ms late)", "c types the phoneme")
   T.keys("x")
-  eq(paw.ui.message.text, "phoneme k as diffsinger sings it", "x gives back the producer's phoneme")
+  eq(paw.ui.message.text, "phoneme k as voice sings it", "x gives back the producer's phoneme")
   T.keys("]px")
   eq(sung(clip, 4).phonemes, nil, "the note keeps nothing when it is as the producer sings it")
   T.keys("]p]p")
@@ -1188,7 +1188,7 @@ end)
 test("singer: gR sings the clip again into the lane of its store wire", function()
   local part = singer_song()
   T.keys("gR")
-  eq(paw.ui.message.text, "diffsinger sings Voice again", "it says what it does")
+  eq(paw.ui.message.text, "voice sings Voice again", "it says what it does")
   T.settle()
   local voice
   for _, l in ipairs(paw.lanes.clip_lanes(part)) do
@@ -1203,17 +1203,17 @@ test("singer: an absent singer shows its data read-only, and K says why", functi
   T.keys("<C-w>j+")
   eq(
     paw.ui.message.text,
-    "absent: the producer diffsinger is not loaded, and its data on the notes does not change",
+    "absent: the producer voice is not loaded, and its data on the notes does not change",
     "a change is refused"
   )
   eq(lyrics(clip), "ka mo ga na ri", "the lyric is core data, and changes")
   T.keys("K")
-  eq(T.screen(120, 40):find("absent: the producer diffsinger", 1, true) ~= nil, true, "K says it is absent")
-  eq(T.screen(120, 40):find("singer: diffsinger, absent", 1, true) ~= nil, true, "the header says it")
+  eq(T.screen(120, 40):find("absent: the producer voice", 1, true) ~= nil, true, "K says it is absent")
+  eq(T.screen(120, 40):find("singer: voice, absent", 1, true) ~= nil, true, "the header says it")
   T.keys("gR")
   eq(
     paw.ui.message.text,
-    "absent: the producer diffsinger is not loaded, and its data on the notes does not change",
+    "absent: the producer voice is not loaded, and its data on the notes does not change",
     "gR is refused"
   )
 end)

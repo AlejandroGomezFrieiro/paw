@@ -293,7 +293,7 @@ local sung = voice:add_clip({ name = "sung", start = 0, length = count / 4, note
 paw.flush()
 api.part_graph_apply(
   voice.id,
-  api.part_graph_text(voice.id) .. 'producer diffsinger #p1\n"Notes" -> #p1\n#p1 => "Sung"\n'
+  api.part_graph_text(voice.id) .. 'producer voice #p1\n"Notes" -> #p1\n#p1 => "Sung"\n'
 )
 local held
 for _, n in ipairs(sung:notes()) do

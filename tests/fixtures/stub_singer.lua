@@ -1,4 +1,4 @@
---- A stub of a singer: the producer `diffsinger`, of tier kernel, that runs
+--- A stub of a singer: the producer `voice`, of tier kernel, that runs
 --- no outside program. It gives back the notes it reads, with their lyrics,
 --- and has the controls of a singer: a pitch curve and a breath curve over
 --- the note, a vibrato with a switch, a gender value and the phonemes. A
@@ -20,7 +20,7 @@ local function split(lyric)
 end
 
 return function()
-  paw.producers.define("diffsinger", {
+  paw.producers.define("voice", {
     tier = "kernel",
     ports = { { port = "in", type = "midi" }, { port = "out", out = true, type = "midi" } },
     run = function(run)
@@ -39,5 +39,5 @@ return function()
       { key = "gender", kind = "value", range = { -100, 100 }, step = 5, default = 0 },
     },
   })
-  return function() paw.producers.remove("diffsinger") end
+  return function() paw.producers.remove("voice") end
 end
