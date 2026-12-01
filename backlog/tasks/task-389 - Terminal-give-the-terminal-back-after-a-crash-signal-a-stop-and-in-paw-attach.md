@@ -6,7 +6,7 @@ title: >-
 status: In Progress
 assignee: []
 created_date: '2026-11-24T18:01:00Z'
-updated_date: '2026-12-01T06:36:00Z'
+updated_date: '2026-12-01T07:11:00Z'
 labels:
   - agent:builder
 milestone: m-6
@@ -44,4 +44,6 @@ From the TASK-384 audit (2026-11-24). (1) SIGSEGV, SIGBUS or SIGABRT (for exampl
 
 <!-- SECTION:NOTES:BEGIN -->
 2026-12-01: agent spawned.
+
+2026-12-01: reported, 3 ACs met with pty tests; handler reviewed (raw write, tcsetattr, raise only). Decided: Ctrl-z stays undo; test.panic stays. Merge queue.
 <!-- SECTION:NOTES:END -->
