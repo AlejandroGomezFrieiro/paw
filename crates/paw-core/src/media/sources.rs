@@ -23,7 +23,7 @@ pub struct Sources {
     /// ([`keep_index_in`](Self::keep_index_in)); `None` keeps the index in
     /// memory only, as in the unit tests.
     index_file: Option<PathBuf>,
-    worker: Option<Worker>,
+    worker: Worker,
     /// Files the worker has and has not answered for yet.
     pending: HashSet<PathBuf>,
     /// Files told as changed, with their new hash: each is told once.
@@ -32,7 +32,7 @@ pub struct Sources {
     noticed: HashSet<PathBuf>,
     /// When [`due`](Self::due) last said yes.
     looked: Option<ScheduleTime>,
-    /// What the worker rings as it learns a file.
+    /// What a change learned off the worker rings.
     bell: paw_engine::Bell,
     /// Changes learned off the hash worker, given by the next
     /// [`poll`](Self::poll) (see [`tell_later`](Self::tell_later)).
@@ -137,20 +137,15 @@ impl Sources {
     }
 
     fn queue(&mut self, path: &Path, known: Option<(Stamp, SourceHash)>) {
-        if self.worker.is_none() {
-            self.worker = Worker::start(self.bell.clone()).ok();
-        }
-        let Some(worker) = &self.worker else { return };
-        if worker.send(Job { path: path.to_path_buf(), known }) {
-            self.pending.insert(path.to_path_buf());
-        }
+        self.worker.send(Job { path: path.to_path_buf(), known });
+        self.pending.insert(path.to_path_buf());
     }
 
     /// Take what the worker learned: None when it learned nothing since the
     /// last call, else the files that hold other bytes than recorded. The
     /// index is written when the worker has nothing left to do.
     pub(crate) fn poll(&mut self) -> Option<Vec<Changed>> {
-        let learned: Vec<Learned> = self.worker.as_ref().map(|w| w.take().collect()).unwrap_or_default();
+        let learned = self.worker.take();
         if learned.is_empty() && self.later.is_empty() {
             return None;
         }
@@ -174,10 +169,11 @@ impl Sources {
         self.pending.len()
     }
 
-    /// The worker rings `bell` each time it learned a file. For a worker
-    /// that starts after this call.
-    pub(crate) fn set_bell(&mut self, bell: paw_engine::Bell) {
+    /// The worker hashes in `jobs`, and a change learned off it rings
+    /// `bell`.
+    pub(crate) fn set_workers(&mut self, bell: paw_engine::Bell, jobs: crate::jobs::Jobs) {
         self.bell = bell;
+        self.worker = Worker::new(jobs);
     }
 
     /// Wait for the worker to finish what it has (for tests).
@@ -185,11 +181,12 @@ impl Sources {
     pub(crate) fn finish(&mut self) -> Vec<Changed> {
         let mut changed = Vec::new();
         while !self.pending.is_empty() {
-            let Some(learned) = self.worker.as_ref().and_then(Worker::wait) else {
+            let learned = self.worker.wait();
+            if learned.is_empty() {
                 self.pending.clear();
                 break;
-            };
-            changed.extend(self.apply(learned));
+            }
+            changed.extend(learned.into_iter().filter_map(|l| self.apply(l)));
         }
         self.settle();
         changed

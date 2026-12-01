@@ -1,12 +1,13 @@
 //! The session on the schedule clock: the time of the turn that runs,
 //! which its debounce delays and the watch of the devices wait on, the
 //! blocks of the stepped audio backend, which keep step with it, the work
-//! that waits for that clock (`paw.api.pending`), and the bells of its
-//! workers.
+//! that waits for that clock (`paw.api.pending`), the bells of its
+//! workers, and the jobs that run its background work.
 
 use super::Session;
 use crate::clock::ScheduleTime;
 use crate::doorbell::{Doorbell, Woken};
+use crate::jobs::{self, Jobs};
 
 /// Work of the session that waits for the schedule clock: a test reads
 /// it (`paw.api.pending`).
@@ -30,6 +31,9 @@ pub(super) struct Clock {
     /// Gives the workers of the session their bells
     /// ([`set_doorbell`](Session::set_doorbell)).
     pub bell: Doorbell,
+    /// Where the work of the session off the kernel thread runs: on
+    /// threads, or stepped with the manual clock.
+    pub jobs: Jobs,
 }
 
 impl Session {
@@ -66,15 +70,23 @@ impl Session {
         self.clock.since = self.clock.now;
     }
 
-    /// Give the workers of the session their bells: what they ring wakes
-    /// the kernel's loop. The kernel calls it once, at the start.
-    pub(crate) fn set_doorbell(&mut self, doorbell: Doorbell) {
-        self.sounds.audio.renders.set_bell(doorbell.bell(Woken::BAKES));
-        self.sounds.audio.decodes.set_bell(doorbell.bell(Woken::BAKES));
-        self.freezes.set_bell(doorbell.bell(Woken::BAKES));
-        self.sounds.sources.set_bell(doorbell.bell(Woken::HASHES));
+    /// Give the workers of the session their bells, and the jobs that
+    /// run in `mode`: what they ring wakes the kernel's loop. The kernel
+    /// calls it once, at the start.
+    pub(crate) fn set_doorbell(&mut self, doorbell: Doorbell, mode: jobs::Mode) {
+        let jobs = Jobs::new(doorbell.clone(), mode);
+        self.sounds.audio.renders.set_workers(doorbell.bell(Woken::BAKES), jobs.clone());
+        self.sounds.audio.decodes.set_workers(doorbell.bell(Woken::BAKES), jobs.clone());
+        self.freezes.set_workers(doorbell.bell(Woken::BAKES), jobs.clone());
+        self.sounds.sources.set_workers(doorbell.bell(Woken::HASHES), jobs.clone());
         self.files_watch.doorbell = doorbell.clone();
         self.clock.bell = doorbell;
+        self.clock.jobs = jobs;
+    }
+
+    /// Where the work of the session off the kernel thread runs.
+    pub(crate) fn jobs(&self) -> &Jobs {
+        &self.clock.jobs
     }
 
     /// The work that waits for the schedule clock.

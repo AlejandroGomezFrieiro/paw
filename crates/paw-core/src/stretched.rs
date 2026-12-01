@@ -51,7 +51,7 @@ pub(crate) struct Upkeep {
     /// When `bake.progress` was last sent, and what it said.
     pub reported: Option<(crate::clock::ScheduleTime, crate::bake::scheduler::Busy)>,
     /// A tidy of the cache running on a thread of its own.
-    pub tidying: Option<std::sync::mpsc::Receiver<crate::bake::Tidied>>,
+    pub tidying: Option<crate::jobs::Handle<crate::bake::Tidied>>,
     /// A bake ended while the cache was being tidied: tidy again after.
     pub tidy_again: bool,
     /// The pinned bakes alone were over the cache's limit, and that was told.

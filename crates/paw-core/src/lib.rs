@@ -46,6 +46,7 @@ mod undofile;
 #[cfg(not(feature = "native"))]
 mod host;
 mod io;
+mod jobs;
 #[cfg(feature = "native")]
 mod io_runtime;
 mod kernel;

@@ -33,6 +33,7 @@ use crate::bake::Freshness;
 use crate::bake::scheduler::{Busy, Gate, Priority, Status};
 use crate::clock::Agenda;
 use crate::doorbell::Woken;
+use crate::jobs::Handle;
 use crate::events::{BakeProgress, KernelEvent as E, ModelEvent};
 use crate::stretched::{Key, SETTLE, ViewRange};
 use crate::media::Sources;
@@ -455,32 +456,20 @@ impl Session {
             return;
         }
         let pins = self.bake_pins();
-        let (tell, told) = std::sync::mpsc::channel();
-        let bell = self.clock.bell.bell(Woken::BAKES);
-        let thread = std::thread::Builder::new().name("tidy".into()).spawn(move || {
-            let _ = tell.send(store.tidy(&pins));
-            bell.ring();
-        });
-        if thread.is_ok() {
-            self.sounds.audio.upkeep.tidying = Some(told);
-        }
+        let tidy = self.jobs().submit(Woken::BAKES, "tidy", move || store.tidy(&pins));
+        self.sounds.audio.upkeep.tidying = tidy.ok();
     }
 
     /// Take in a tidy that ended: when the pinned bakes alone are over
     /// the cache's limit, say so, once. Gives true when one ended.
     fn poll_tidy(&mut self) -> bool {
-        let Some(told) = &self.sounds.audio.upkeep.tidying else {
+        let Some(tidied) = self.sounds.audio.upkeep.tidying.as_ref().and_then(Handle::take) else {
             return false;
         };
-        let tidied = match told.try_recv() {
-            Ok(tidied) => tidied,
-            Err(std::sync::mpsc::TryRecvError::Empty) => return false,
-            Err(std::sync::mpsc::TryRecvError::Disconnected) => {
-                self.sounds.audio.upkeep.tidying = None;
-                return true;
-            }
-        };
         self.sounds.audio.upkeep.tidying = None;
+        let Ok(tidied) = tidied else {
+            return true;
+        };
         let limit = self.sounds.audio.bakes.as_ref().map_or(u64::MAX, |s| s.limit);
         if tidied.over(limit) && !self.sounds.audio.upkeep.told_over {
             self.sounds.audio.upkeep.told_over = true;
@@ -822,6 +811,7 @@ impl Session {
             if Instant::now() > deadline {
                 bail!("the long sound files are still being decoded");
             }
+            self.clock.jobs.run_queued();
             self.poll_decodes();
             std::thread::sleep(Duration::from_millis(5));
         }
@@ -898,6 +888,7 @@ impl Session {
             if late {
                 bail!("the stretched clips are still being made");
             }
+            self.clock.jobs.run_queued();
             let wants = self.bake_wants();
             self.sounds.audio.renders.poll(&wants, Duration::ZERO, self.clock.now);
             std::thread::sleep(Duration::from_millis(5));
@@ -1148,7 +1139,7 @@ mod tests {
     fn decoding_apart(waiter: &Waiter) -> Session {
         let backend = BackendOptions { backend: BackendChoice::Null, ..Default::default() };
         let mut session = Session::new(&backend, Registry::with_builtins()).unwrap();
-        session.set_doorbell(waiter.doorbell().clone());
+        session.set_doorbell(waiter.doorbell().clone(), crate::jobs::Mode::Threads);
         session.sounds.audio.decode_apart_past(0.0);
         session
     }
