@@ -17,7 +17,7 @@ ordinal: 819000
 ## Description
 
 <!-- SECTION:DESCRIPTION:BEGIN -->
-await_decodes, await_stretches, bake_render_wait and render_wait/run_out still loop with a 2 to 5 ms sleep; they run the stepped queue each round. Block on the job handle or an event, in line with ADR 0111. (follow-up of TASK-544)
+await_decodes, await_stretches and bake_render_wait still loop (TASK-381 made run_out block on the render channel) with a 2 to 5 ms sleep; they run the stepped queue each round. Block on the job handle or an event, in line with ADR 0111. (follow-up of TASK-544)
 <!-- SECTION:DESCRIPTION:END -->
 
 ## Definition of Done

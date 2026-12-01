@@ -6,7 +6,7 @@ title: >-
 status: In Progress
 assignee: []
 created_date: '2026-11-24T16:08:00Z'
-updated_date: '2026-12-01T13:57:00Z'
+updated_date: '2026-12-01T15:21:00Z'
 labels:
   - engine
   - agent:builder
@@ -44,4 +44,8 @@ Rest of the sweep that the stepped-plugins work started (only device_load lost i
 2026-12-01: plugins suite compared: main fails 24, the branch 21, all 21 also fail on main (none new). Merge after TASK-544; render.rs run_out conflict to resolve (544 report part 1).
 
 2026-12-01: a builder merges main (jobs seam of TASK-544) into the branch: run_out takes the channel wait.
+
+2026-12-01: main merged (efeb008, a4d8c45, 7d92cd4): run_out blocks on the render channel, job_result uses Handle::wait. Full suite green; one plugins flake (parameters follow automation) once, not reproduced in 40 runs. Review of the merges running.
+
+2026-12-01: review of the merges: design ok (no hang, no deadlock); sent back to port onto the render/ modules that TASK-547 made.
 <!-- SECTION:NOTES:END -->
