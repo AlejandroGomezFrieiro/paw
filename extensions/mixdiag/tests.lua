@@ -128,6 +128,20 @@ test("mixdiag: a file of a -23 dBFS 1 kHz sine reads -23 LUFS", function()
   eq(#r.series.momentary, 120, "a point every 100 ms")
 end)
 
+test(
+  "mixdiag: a measure of a sound file decodes it on its thread, so a file that cannot be read fails in the poll",
+  function()
+    load()
+    local path = scratch .. "/not-a-sound.wav"
+    T.write_file(path, "these bytes are not a sound file")
+    local id = api.measure_start({ file = path })
+    T.settle()
+    local status = api.measure_poll(id)
+    eq(status.done, true, "the start returned before the decode, which ended on the thread")
+    eq(type(status.error), "string", "the poll gives why the file cannot be read")
+  end
+)
+
 test("mixdiag: a part's contribution is measured alone", function()
   load()
   fresh()

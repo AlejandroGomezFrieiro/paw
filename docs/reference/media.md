@@ -116,6 +116,10 @@ An edge that cuts into a recording always gets a fade of three milliseconds, so 
 
 No operation changes the original file. Each is one undo step.
 
+`:clip.normalize` and `:clip.glue` read the whole sound of their clips, so they run in the background, and the key returns at once with a message such as `normalizing Vox…`. When the work ends, the result is one undo step with its own message. The same command again on the same clip while it runs stops it, and so does `Esc`.
+
+If the sound of a clip changes, if a clip to glue moves, if the tempo changes or if a clip is deleted before the work ends, nothing changes, and the message says so. A new name changes nothing. The file of a glue that lands nowhere goes to the `unused/` folder beside `media/`, because paw never deletes a file. Opening another project stops the work too.
+
 | Function | Effect |
 | --- | --- |
 | `paw.media.reverse(clip)` | `:clip.reverse` |
@@ -123,8 +127,9 @@ No operation changes the original file. Each is one undo step.
 | `paw.media.pencil(clip, at, values, channel)` | Draw samples over the samples of the clip from `at` seconds of the clip (a pencil fix), in channel 0 or 1, or in both. |
 | `paw.media.edits(clip)` | The edit list: `{ { kind = "reverse" }, { kind = "gain", from, to, db }, { kind = "pencil", at, channel, values } }`, in seconds of the sound. |
 | `paw.media.clear_edits(clip)` | `:clip.edits.clear` |
-| `paw.media.normalize(clip, level)` | `:clip.normalize` |
-| `paw.media.glue(clip)`, `paw.media.glue({ a, b, c })` | `:clip.glue` |
+| `paw.media.normalize(clip, level, done)` | `:clip.normalize`. It returns the number of the job, and `done(result)` gets `{ state, gain }` when it lands. |
+| `paw.media.glue(clip, done)`, `paw.media.glue({ a, b, c }, done)` | `:clip.glue`. It returns the number of the job, and `done(result)` gets `{ state, id, file, glued, unused }` when it lands. |
+| `paw.media.stop(job)` | Stop a job of `normalize` or `glue`. Nothing lands. |
 
 ### The edit list of an audio clip
 

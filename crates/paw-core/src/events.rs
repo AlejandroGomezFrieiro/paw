@@ -256,6 +256,15 @@ pub(crate) struct BakeRendered {
     pub error: Option<String>,
 }
 
+/// A job on audio clips whose work ended (`paw.api.clip_normalize`,
+/// `paw.api.clip_glue`): `paw.api.clip_job_apply` lands its result.
+#[derive(Debug, Clone, Serialize)]
+pub(crate) struct ClipJobEnded {
+    pub job: u64,
+    /// @type types.ClipJobKind
+    pub kind: crate::session::ClipJobKind,
+}
+
 /// A render that stopped: its file, and why when it failed.
 #[derive(Debug, Clone, Serialize)]
 pub(crate) struct RenderEnd {
@@ -403,6 +412,8 @@ pub(crate) enum KernelEvent {
     BakeProgress(BakeProgress),
     #[serde(rename = "bake.rendered")]
     BakeRendered(BakeRendered),
+    #[serde(rename = "clip.job")]
+    ClipJobEnded(ClipJobEnded),
     #[serde(rename = "media.missing")]
     MediaMissing(MediaMissing),
     #[serde(rename = "proc.output")]

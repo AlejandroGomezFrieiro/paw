@@ -1004,6 +1004,7 @@ test("the chosen clips are split at the edit cursor and glued", function()
   act.select_clip(a1.id, 20, "only")
   act.select_clip(a2.id, 21, "toggle")
   act.glue_clips()
+  T.settle()
   local audio = {}
   for _, clip in ipairs(parts[2]:clips()) do
     if clip.kind == "audio" then audio[#audio + 1] = clip.start .. "+" .. clip.length end

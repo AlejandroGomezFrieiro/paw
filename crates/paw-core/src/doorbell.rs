@@ -48,6 +48,8 @@ bitflags::bitflags! {
         const PREVIEW = 1 << 9;
         /// A measurement of the mix ended.
         const MEASURES = 1 << 10;
+        /// The thread of a normalize ended.
+        const CLIP_JOBS = 1 << 11;
     }
 }
 
@@ -61,7 +63,8 @@ impl Woken {
         .union(Self::LOADS)
         .union(Self::RENDER)
         .union(Self::FILES)
-        .union(Self::PREVIEW);
+        .union(Self::PREVIEW)
+        .union(Self::CLIP_JOBS);
 }
 
 /// What a bell does to wake the loop.
