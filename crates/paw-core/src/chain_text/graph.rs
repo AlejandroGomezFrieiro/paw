@@ -866,6 +866,13 @@ impl Session {
         Ok((asked, device_fields, errors))
     }
 
+    /// Whether `document` names a `rev` that is not the rev of the part
+    /// graph of part `id` now. A text with no `rev` is never stale.
+    fn stale_text(&self, id: Id, schema: &Schema, document: &Document) -> Result<bool> {
+        let Some(rev) = super::rev_of(document) else { return Ok(false) };
+        Ok(rev != self.graph_printer(id, schema)?.rev())
+    }
+
     /// Apply `text` to the part graph of part `id` as one undo step: see
     /// [`GraphApplied`]. With `dry_run`, say what would change and change
     /// nothing.
@@ -879,10 +886,7 @@ impl Session {
         let parsed = chain_syntax::lint_text(text, &crate::chain_schema::with_device_fields(schema.clone()), Some(&context));
         let mut report =
             GraphApplied { applied: false, stale: false, refused: true, changes: Vec::new(), diagnostics: diagnostics(text, &parsed.diagnostics), message: String::new() };
-        if let Some(rev) = super::rev_of(&parsed.document)
-            && !options.force
-            && rev != self.graph_printer(id, &schema)?.rev()
-        {
+        if !options.force && self.stale_text(id, &schema, &parsed.document)? {
             report.stale = true;
             report.message = format!("{name} changed since this text was printed: print it again, or apply with force; nothing changed");
             return Ok(report);
