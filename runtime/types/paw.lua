@@ -1904,7 +1904,8 @@ function paw.chain.lint.add(code, check) end
 
 --- The errors of the routes of the part graph `linted` of `text`, as an
 --- apply to `part` gives them: none for a text of version 1, with no
---- part, or with an error of the text.
+--- part, or with an error of the text. A text with an old `rev` is
+--- checked too: the lint changes nothing.
 ---@param text any
 ---@param linted any
 ---@param part any
@@ -4817,7 +4818,9 @@ function paw.graph.head(part) end
 --- one undo step that says what changed. With `{ file = true }`, `source`
 --- is the path of a file, and an error names the file and the line:
 --- `bass.chain:7: no part or lane "Drumz"; nothing changed`. A part or a
---- file that is not there gives a refusal that says so.
+--- file that is not there gives a refusal that says so. A text that names
+--- a `rev` (a text that `export` made) is refused when the part changed
+--- after the print, unless `force`.
 ---@param owner any
 ---@param source any
 ---@param opts any
@@ -14522,8 +14525,9 @@ function paw.api.part_get(id, key) end
 --- Apply a text to the part graph of a part as one undo step, and say
 --- what changed. Each wire is kept in the part of its `to` end, and a
 --- wire equal to the default output is not kept. A text with an
---- error changes nothing. `opts.dry_run` says what would change and
---- changes nothing.
+--- error changes nothing, and neither does a text whose `rev` is not
+--- the part graph now, unless `opts.force`. `opts.dry_run` says what
+--- would change and changes nothing.
 ---@param part integer
 ---@param text string
 ---@param opts any
