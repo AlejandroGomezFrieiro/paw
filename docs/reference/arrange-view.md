@@ -277,7 +277,8 @@ The commands work on the clip under the cursor, and each one is one undo step th
 
 `:clip.render` takes the entries from the top of the stack. It refuses a range that doesn't start at 1, and the message asks you to move the entry to the top with `:clip.stack move`. It also refuses a linked clip, because the notes of a link are shared, an entry of a kind that can't run, and an entry of an extension that hasn't run yet.
 
-- The modifiers change what plays: the sound and `:export` to a sound file. `:export` to a MIDI file, the chord names and the piano roll read the notes through the `transpose` entries and the `velocity` entries that only `add` at the top of the stack. An entry that is off doesn't end that top part.
+- The modifiers change what plays: the sound, `:export` to a sound file or a MIDI file, the export to REAPER and to DAWproject, the chord names, and the documents that a language server gets. Each of them reads what the clip plays through its stack and then the stack of its lane. `:export song.mid notes=source` writes the notes as they are kept. The piano roll shows the notes through the `transpose` entries and the `velocity` entries that only `add` at the top of the stack. An entry that is off doesn't end that top part. The score, `:select` and the queries read the notes as they are kept.
+- A language server can't fix a clip whose stack changes its notes, because its fix is about the notes that play. The message asks you to render the stack first (`<Space>cA`) or to change the notes yourself.
 - The label of the clip shows the entries that are on after its name, as in `riff ≡ +3 v-10 q16`. A kind of an extension shows the words that the extension gives, or `?` when no loaded extension defines it, and more than three entries show as `ƒ4`. `K` says them, for example `plays with transpose +3, quantize 1/16 swing 20%`.
 - The piano roll shows the notes of the clip at the pitches they play. See [The piano roll](piano-roll.md#what-the-view-shows).
 - `&`, `y`, `p` and `S` keep the stack in the copy and in each half. `J` keeps the sound of the joined clips, because it moves the notes of a clip with another stack than the first clip by the difference. It refuses a clip whose stack has a kind of an extension, and the message asks you to render that clip first.
@@ -285,7 +286,7 @@ The commands work on the clip under the cursor, and each one is one undo step th
 
 ### The stack panel
 
-`<Space>cs` shows the stack panel at the right side of the screen and gives it the keys, and `<Space>cs` again hides it. The panel shows the stack of the MIDI clip under the cursor, or of the clip in the piano roll. On the row of a MIDI lane, which `za` shows on a part with two or more clip lanes, it shows the stack of the lane. When the keys are in another window, the panel follows the cursor, and `\p` pins it to its stack.
+`<Space>cs` shows the stack panel at the right side of the screen and gives it the keys, and `<Space>cs` again hides it. The panel shows the stack of the MIDI clip under the cursor, or of the clip in the piano roll. On the row of a MIDI lane, which `za` shows on a part with two or more clip lanes, it shows the stack of the lane. On a part with one MIDI lane, the part row off a clip stands for the lane, so there the panel shows the stack of that lane. When the keys are in another window, the panel follows the cursor, and `\p` pins it to its stack.
 
 Each entry has a heading row with its number, its words and `on`, `off` or `?`. A `?` means that no loaded extension defines the kind. Under the heading, each value of the entry has a row with its name, a bar for a number with a range, and the value as the recipe writes it, for example `1/16` or `60%`. The last row is `+ add a modifier`.
 

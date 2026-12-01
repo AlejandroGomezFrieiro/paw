@@ -13,12 +13,24 @@
 //! the next sync compiles it again.
 
 use std::borrow::Cow;
+use std::ops::Range;
 use std::sync::Arc;
 
 use rustc_hash::{FxHashMap, FxHashSet};
 
-use crate::model::modifiers::{ChainKey, ExternJob, Midi, ModKind, ModKinds, Modifier, Progress, evaluate};
+use crate::model::modifiers::{ChainKey, ExternJob, Midi, ModKind, ModKinds, Modifier, Progress, Skipped, evaluate};
 use crate::model::{Clip, Control, Id, Notes, Part, Stack};
+
+/// Each entry of `entries` in `range` that cannot run, with why: what an
+/// evaluation of them reports, with no notes to run on.
+fn skips(kinds: &ModKinds, entries: &[Modifier], mut range: Range<usize>) -> Vec<(usize, Skipped)> {
+    let mut skipped = Vec::new();
+    let key = Midi::default().source_key();
+    while let Progress::Needs(job) = evaluate(kinds, entries, range, key, Midi::default(), &mut skipped) {
+        range = job.rest;
+    }
+    skipped
+}
 
 /// An entry of an extension kind that waits for the kernel to run it.
 #[derive(Clone, Debug)]
@@ -161,7 +173,7 @@ impl Results {
             Some((at, k, result)) => (Midi::clone(&result), k, at + 1..count),
             None => (source, first, 0..count),
         };
-        let mut skipped = Vec::new();
+        let mut skipped = skips(kinds, entries, 0..range.start);
         let mut not_run = Vec::new();
         loop {
             match evaluate(kinds, entries, range, key, input, &mut skipped) {

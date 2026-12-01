@@ -2,7 +2,9 @@
 -- kernel runs the stack (crates/paw-core/src/model/modifiers.rs). This
 -- module gives the words of each entry (the label of a clip, `K`, the
 -- list of `:clip.stack`), the top of the stack that the piano roll and
--- the readers of a clip use (`prefix`), and a copy of a stack to change.
+-- the readers of a clip use (`prefix`), what a clip plays beside that
+-- top (`played`, `plays`, `ghost`, from `paw.api.clip_played`), and a
+-- copy of a stack to change.
 -- The top is the part of the stack that Lua can apply and take back: a
 -- `transpose` and a `velocity` change for all of the clip. The words of a
 -- kind of an extension come from its own functions (paw/modifier_kinds.tl
@@ -272,6 +274,13 @@ function M.played(c: types.Clip, range?: types.NoteRange): types.Played
   return api.clip_played(c.id, range, M.prefix(c.modifiers).entries)
 end
 
+--- A text that changes when what the MIDI clip `id` plays changes: its
+--- notes, its stack or the stack of its lane. A reader of the result
+--- keeps what it made by this key.
+function M.played_key(id: integer): string
+  return api.clip_played(id, {from = math.huge}).key
+end
+
 --- The name of the entry of a step of `paw.api.clip_played_note`, with
 --- `(lane)` for an entry of the stack of the lane.
 local function step_name(step: types.PlayedStep): string
@@ -309,7 +318,11 @@ function M.plays(c: types.Clip, id: integer): string
   local more = #last > 1 and string.format(" and %d more", #last - 1) or ""
   return string.format(
     "plays %s v%d at %s%s (%s)",
-    music.name(first.pitch), first.velocity, objects.time.format(c.start + first.start), more, table.concat(names, ", ")
+    music.name(first.pitch),
+    first.velocity,
+    objects.time.format(c.start + first.start),
+    more,
+    table.concat(names, ", ")
   )
 end
 

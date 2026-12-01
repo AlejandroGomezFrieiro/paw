@@ -1345,9 +1345,7 @@ end
 --- The notes and moves that a MIDI clip gives an export: what it plays,
 --- through its modifier stacks, or with `source` its notes as kept. Each
 --- modifier that passes its notes through goes into `lost.waits`.
-local function clip_content(
-  clip: Untyped, c: types.Clip, source: boolean, lost: M.Lost
-): {types.Note}, {types.Control}
+local function clip_content(clip: Untyped, c: types.Clip, source: boolean, lost: M.Lost): {types.Note}, {types.Control}
   if source then
     return api.clip_notes(c.id), c.control_count > 0 and api.clip_controls(c.id) or {}
   end

@@ -334,6 +334,14 @@ mod tests {
     }
 
     #[test]
+    fn an_entry_that_cannot_run_is_named_also_after_the_sync_kept_the_result_past_it() {
+        let (session, id) = with_clip(json!([{ "kind": "waits.for" }, { "kind": "transpose", "params": { "semitones": 1 } }]));
+        let played = session.clip_played(id, &all(), 0).unwrap();
+        assert_eq!(rows(&played.notes)[0], (1, 0.0, 61, 100));
+        assert_eq!(played.waits, ["modifier 1: `waits.for` waits: no extension that is loaded defines it"]);
+    }
+
+    #[test]
     fn a_change_of_the_stack_changes_the_key() {
         let (mut session, id) = with_clip(json!([{ "kind": "transpose", "params": { "semitones": 1 } }]));
         let before = session.clip_played(id, &all(), 0).unwrap().key;

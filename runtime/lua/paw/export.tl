@@ -1865,7 +1865,7 @@ local function clip_at_cursor(): integer
   return clip.id
 end
 
---- The words of a MIDI export, which are `each=` and `in=` only. A word
+--- The words of a MIDI export, which are `each=`, `in=` and `notes=`. A word
 --- of sound is refused by name.
 local function midi_words(args: Args, target: string): {string: string}
   local words: {string: string} = {}
