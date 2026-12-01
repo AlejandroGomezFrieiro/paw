@@ -18,7 +18,7 @@ mod value;
 #[cfg(test)]
 mod props;
 
-pub use assist::{Completion, CompletionKind, Hover, complete, definition, hover};
+pub use assist::{Completion, CompletionKind, Hover, complete, definition, hover, linked_definition};
 pub use check::check;
 pub use context::{CONTEXT_VERSION, Context, ContextError, Lane, Outside, OutsideEnd};
 pub use diagnostic::{Code, Diagnostic, Edit, Fix, Severity, Span};
@@ -32,8 +32,9 @@ pub use schema::{
     SplitKind, Stream, Tier, TimeBase, Trait,
 };
 pub use tree::{
-    Arrow, Body, Branch, Check, Checks, Compare, Content, Document, End, Field, GraphNode, Header,
-    Item, Link, Mods, Modulator, Node, Role, Spanned, Trivia, VERSION, VERSION_1, Wire,
+    Arrow, Body, Branch, Check, Checks, Compare, Content, Definition, Document, End, Field,
+    GraphNode, Header, Item, Keeps, Link, Mods, Modulator, Node, Role, Spanned, Trivia, VERSION,
+    VERSION_1, Wire,
 };
 pub use value::{Dimension, Feel, Note, Number, Reference, Unit, Value};
 

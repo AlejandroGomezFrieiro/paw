@@ -35,6 +35,7 @@ The guide shows you how to edit files of the [chain language](../reference/chain
    - `K` on a kind or a parameter shows what it takes.
    - `Ctrl-x Ctrl-o` in insert mode completes a kind, a parameter or a value.
    - `Ctrl-]` on `@1` or on `#1.ratio` goes to the line with `#1`.
+   - `Ctrl-]` on `link "Glue"` opens the definition of the linked rack, when you give the server its folders (see below).
    - `gra` on a line with a warning or a hint offers the fix of its lint, for example "Remove the field" for a value at its default.
    - `:lua vim.lsp.buf.format()` writes the file in its one layout.
 
@@ -43,6 +44,7 @@ The guide shows you how to edit files of the [chain language](../reference/chain
 - To check against the devices that paw has now, give the server the command in place of the file: `cmd = { "chain-lsp", "--schema-command", "paw", "chain", "schema" }`. The server then starts paw once each time that it starts.
 - If the editor gives `initializationOptions`, you can give the schema there as `schemaPath`, and the command line needs no option. The [README of chain-lsp](../../crates/chain-lsp/README.md) lists each option.
 - Without a schema, the server checks only the grammar, and Neovim shows a message that says so.
+- To open the definition of a linked rack from its `link`, give the server the folders of the rack templates, the nearest first. In the files of a paw project, add `"--link-folder", "templates/rack", "--link-folder", vim.fs.normalize("~/.local/share/paw/templates/rack")` to `cmd`, before `--schema-command` when you use it. The server finds `templates/rack` of the project from the folder of the file upward.
 
 ## See also
 

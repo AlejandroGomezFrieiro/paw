@@ -18,7 +18,7 @@ strip #1 "Gtr"
 - **Formatting.** The server writes the text in its one layout, with the fields in the order of the schema and no field at its default. It keeps the comments, and it leaves a text with an error as it is.
 - **Completion.** At the start of a line, the server offers the kinds of the schema, or the roles of a node line at the top level of a part. After a kind, it offers the parameters that the line does not have yet, and after `=`, the choices of a parameter or `on` and `off`. After an arrow, and in an outside end `@"`, it offers the lanes and outside ends of the context.
 - **Hover.** On a kind, the server shows its parameters. On a parameter, it shows the type, the unit, the range and the default. On a port of a wire, it shows its stream.
-- **Go to definition.** From a reference `@5` or a link target `#5.ratio`, the server goes to the line with `#5`.
+- **Go to definition.** From a reference `@5` or a link target `#5.ratio`, the server goes to the line with `#5`. From `link "Glue"` on a linked rack, it opens the file `Glue.chain` of the first folder of definitions that has it (see below).
 
 ## Install it
 
@@ -40,6 +40,16 @@ paw prints its schema with `paw chain schema`, so `chain-lsp --schema-command pa
 A host can also give the context of the part, as `chainContext` in the `initializationOptions` or with the notification `chain/context`. The context names the lanes of the part and the lanes and nodes of other parts, as the [schema page](https://github.com/AlejandroGomezFrieiro/custom_daw/blob/main/docs/reference/chain-schema.md#the-context) says. With a context, the server checks the streams of the lanes and offers them in completion. Without one, a lane gives the warning `W302`. A new context checks each open text again.
 
 The params `{ "uri": ..., "context": ... }` give the context of one text only, and that context takes the place of the context of the other texts for it. A `context` of `null` removes it.
+
+## Give it the folders of the linked racks
+
+A linked rack names its definition with `link "Name"`, and the definition is a file `Name.chain` in a folder of the host. For paw, the folders are `templates/rack` of the project, then `templates/rack` of your own templates. Give the folders, the nearest first, as `linkFolders` in the `initializationOptions` (a list) or with `--link-folder <dir>` once for each folder. The `initializationOptions` come first.
+
+```json
+{ "linkFolders": ["templates/rack", "/home/me/.local/share/paw/templates/rack"] }
+```
+
+The server looks for a relative folder in the folder of the text and in each folder above it, so `templates/rack` finds the project that holds the file of a part. An absolute folder is used as it is. The server can't open a definition that only lives inside the host, such as a rack template that comes with paw.
 
 ## Use it
 

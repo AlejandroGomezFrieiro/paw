@@ -1,0 +1,11 @@
+chain 2
+strip #1 "Bass"
+  rack #2 "Glue" link "Glue" mix=80% keeps mix, mix
+    compressor #3 ratio=3 keeps ratio, thresh
+    rack #4 link "Inner"
+      eq #5
+  compressor #6 link "Glue" keeps ratio
+  layer #7
+    | Dry keeps gain
+    mods
+      macro #8 value=10% keeps value

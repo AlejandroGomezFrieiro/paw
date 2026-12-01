@@ -67,6 +67,7 @@ The song keeps the definition and the linked racks, so it opens and plays when y
 - `\Tu` makes the linked rack at the cursor a plain copy.
 - `K` on the part names its linked template, where the definition is, and the overrides, for example `linked  rack template “Glue”: the definition is in the project, from user; overrides gain gain`.
 - The devices view shows `≡` after the name of a linked rack.
+- The text of the part graph, in the graph view or from `:graph.export`, writes `link "Glue"` on a linked rack and `keeps` on each line with an override, as the [chain language](chain-language.md#linked) describes. When you apply the text, a `keeps` that you add or remove changes the overrides, and a `link` that you delete makes the rack a plain copy.
 
 Only rack templates link. A part, a project or a lane template makes a copy.
 
