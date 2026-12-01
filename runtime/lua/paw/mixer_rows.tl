@@ -68,8 +68,12 @@ local function is_vca(id: integer): boolean
   return graph.role(id) == "vca"
 end
 
---- The rows of a part's strip, top to bottom.
+--- The rows of a part's strip, top to bottom: none for a folder, which
+--- has no strip.
 function M.rows(id: integer): {Row}
+  if graph.is_folder(id) then
+    return {}
+  end
   local t = api.part_get(id)
   local vca = is_vca(id)
   local out: {Row} = {}
@@ -526,10 +530,19 @@ function M.to_kind_end(n?: integer)
   M.to(i)
 end
 
---- Move the pan of part `id` by `by`, or say that a VCA has none.
+--- Say that folder `id` has no strip, and how to give it one.
+local function no_strip(id: integer)
+  paw.notify(part_name(id, "name") .. " is a folder: it has no fader or pan, and `:group.bus` gives it a bus", "warn")
+end
+
+--- Move the pan of part `id` by `by`, or say that a VCA or a folder has
+--- none.
 local function pan_by(id: integer, by: number)
   if is_vca(id) then
     return paw.notify(part_name(id, "name") .. " is a VCA: a VCA has no pan", "warn")
+  end
+  if graph.is_folder(id) then
+    return no_strip(id)
   end
   local part = paw.part(id)
   part.pan = util.clamp(util.round(part.pan + by, 0.01), -1, 1)
@@ -540,6 +553,8 @@ local function main(sign: integer): function(ctx: KeyContext)
     local row, id = M.current()
     if row then
       nudge(id, row, sign * (ctx.count or 1))
+    elseif id and graph.is_folder(id) then
+      no_strip(id)
     end
   end
 end
@@ -705,7 +720,7 @@ op(
 op(
   "gc",
   function(region: Region)
-    local ids = strips(region)
+    local ids = paw.groups.sounding(strips(region))
     local all = #ids > 0
     for _, id in ipairs(ids) do
       all = all and part_field(id, "mute")

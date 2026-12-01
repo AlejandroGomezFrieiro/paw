@@ -515,10 +515,13 @@ impl Document {
     }
 }
 
-/// The master part of `p` has no clips.
+/// The master part of `p` and a folder have no clips.
 pub(crate) fn check_clip_part(p: &Project, part: Id) -> Result<()> {
     if part == p.master.id() {
         bail!("the master part has no clips: put them on a part");
+    }
+    if let Some(folder) = p.part(part).filter(|t| t.is_folder()) {
+        bail!("{} is a folder, which holds parts and no clips: put the clip on a part in it", folder.name);
     }
     Ok(())
 }

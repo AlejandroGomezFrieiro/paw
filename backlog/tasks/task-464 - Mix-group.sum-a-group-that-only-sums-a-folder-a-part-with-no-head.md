@@ -1,10 +1,10 @@
 ---
 id: TASK-464
 title: 'Mix: :group.sum, a group that only sums (a folder, a part with no head)'
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-11-30T04:07:00Z'
-updated_date: '2026-12-01T01:20:00Z'
+updated_date: '2026-12-01T02:11:00Z'
 labels:
   - agent:builder
   - follow-up
@@ -56,4 +56,6 @@ Follow-up of TASK-312.3 (MX-3). :group.sum makes a group whose parts play straig
 2026-12-01: round 3 fixed all review findings (full suite 213/213). Merge queue after SS1; check HeadRole/node_set/head_owner against TY at merge.
 
 2026-12-01: merged main (TY, SS1) cleanly, full suite 216/216. Merge queue next.
+
+On main in merge 1958631e5cbf (2026-12-01), set Done by tools/board-sync.sh.
 <!-- SECTION:NOTES:END -->

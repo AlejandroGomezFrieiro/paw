@@ -34,6 +34,44 @@ below the group, indented one step, in its color.
   folds, and a fold is not an undo step.
 - For work on one group alone, see [Scopes](narrowing.md).
 
+### Folders
+
+A folder is a group with no strip of its own. Its members play straight
+into the place where the folder would play, so a folder changes no
+sound: it keeps parts together on the screen, and `za` folds them.
+
+| Keys, command | Effect |
+| --- | --- |
+| `:group.sum Drums` | Put the selected parts, or the part at the cursor, in a new folder. With no name, paw asks for one. |
+| `:group.bus` | Give the folder at the cursor, or the folder of the part at the cursor, a bus at 0 dB. It becomes a group, and its members play through the bus. |
+| `M`, `s` on a folder | Mute or solo each part in the folder, and the parts of the folders in it. When all of them are muted already, `M` unmutes them, and `s` works the same way. The message names the count: `muted the 2 parts of Drums`. One `u` undoes it. |
+
+- The arrange view shows `sum` on the row of a folder, where a group shows
+  `bus`, and the switches `M` and `S`. A switch is lit when all the parts
+  of the folder have it on, lit in lower case (`m`) when some of them
+  have it on, and dark when none has.
+- The mixer shows a folder as a header over the strips of its members: the
+  name, `sum`, the switches `M` and `S`, and the bracket. It has no fader,
+  meter or pan, and `j` `k` find no rows in it.
+- A folder has no fader, pan, devices, sends or output of its own. `+`,
+  `-`, `[` and `]` on a folder say so and name `:group.bus`. An output or
+  a send into a folder is refused.
+- `K` on a folder says where its members play.
+- A folder holds parts and no clips, and paw refuses a clip on it. It
+  cannot be frozen: freeze the parts in it, or give it a bus with
+  `:group.bus` first. A render or a bounce of a folder renders the parts
+  in it.
+- A command over many parts, such as `:t* volume -3`, `:t* mute` or
+  `:automation touch all`, changes the parts in a folder and passes over
+  the folder itself.
+- To take the bus from a group, type `:part.ungroup` on the group and then
+  `:group.sum` on its members.
+- `paw.groups.make(parts, "Drums", true)` makes a folder, and
+  `paw.graph.is_folder(id)` tells a folder.
+- A project file that gives a folder a fader, devices, sends or an output,
+  or that routes a part into a folder, opens without them, and paw names
+  each one in the messages of the open.
+
 ### Linked faders
 
 `:group.link` on a group, routed or not, links the faders of its members.

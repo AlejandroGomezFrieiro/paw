@@ -286,6 +286,13 @@ impl Project {
         let mut problems = Vec::new();
         for part in parts {
             let root = roots.contains(&part.id());
+            if root && part.is_folder() {
+                problems.push(format!("{} is a master, and a master is not a folder: it is a master now", part.name));
+                let part = Arc::make_mut(part);
+                let Ok(()) = part.give_head(Role::Strip) else { continue };
+                part.make_root(true);
+                continue;
+            }
             let role = part.role();
             if (role == Some(Role::Master)) != root && part.graph.head.is_some() {
                 if root && let Some(was @ (Role::Bus | Role::Vca)) = role {
@@ -511,6 +518,10 @@ impl Project {
             }
             if self.part(from).and_then(|t| t.role()) == Some(Role::Vca) {
                 problems.push(format!("{name} is a VCA, and a VCA plays no sound: {what} is left out"));
+                continue;
+            }
+            if let Some(folder) = self.part(target).filter(|t| t.is_folder()) {
+                problems.push(format!("{name}: {what} goes to {}, a folder with no strip to take it: it is left out", folder.name));
                 continue;
             }
             if let Some(part) = self.part_mut(target)

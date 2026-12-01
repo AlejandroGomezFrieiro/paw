@@ -101,6 +101,7 @@ end
 -- What this module reads of `paw`, which paw/init.lua makes.
 local record Groups
   rows: function(): {integer}
+  sounding: function(ids: {integer}): {integer}
 end
 local record Stretch
   carry: function(c: types.Clip, snap: ClipSnapshot, by: number): Moved
@@ -645,13 +646,16 @@ function A.quantize(region: Region, only?: {integer: boolean})
 end
 
 --- Mute what a region covers, or unmute it if all of it is muted already:
---- whole parts, or the clips reaching into a stretch of time.
+--- whole parts (the parts in a folder for a folder), or the clips reaching
+--- into a stretch of time.
 function A.mute(region: Region, only?: {integer: boolean})
   -- A part's `mute` or a clip's `muted`, read and written by its name.
   local things: {{string: boolean}} = {}
   local field = "muted"
-  for _, id in ipairs(A.parts(region)) do
-    if region.kind == "line" and not only then
+  local whole = region.kind == "line" and not only
+  local ids = whole and paw.groups.sounding(A.parts(region)) or A.parts(region)
+  for _, id in ipairs(ids) do
+    if whole then
       things[#things + 1], field = paw.part(id) as {string: boolean}, "mute"
     else
       for _, c in ipairs(touching(id, region, only)) do

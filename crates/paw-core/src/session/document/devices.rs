@@ -409,5 +409,6 @@ fn check_output(p: &Project, part: Id, pair: u32, to: Id) -> Result<()> {
     {
         bail!("output pair {pair} of {refusal}");
     }
+    p.check_feed(part, to)?;
     p.check_route(part, to, crate::model::Route::Pair)
 }

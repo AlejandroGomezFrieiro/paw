@@ -485,6 +485,24 @@ local function lower_rows(buf: Buf, drawn: Drawn, c: Column, area: integer, y: i
   end
 end
 
+--- The `M` and `S` switches of a folder at `x` on its second line: lit
+--- when all its parts have the switch on, in lower case when some have.
+local function folder_switches(buf: Buf, drawn: Drawn, id: integer, x: integer)
+  local looks: {{string, string, string}} = {{"mute", "M", "Mute"}, {"solo", "S", "Solo"}}
+  for i, look in ipairs(looks) do
+    local flag = look[1]
+    local on, some = head_kind.chip(id, flag as head_kind.Flag, false)
+    local switch: contracts.SwitchMark = {
+      letter = some and look[2]:lower() or look[2],
+      on = on,
+      style = look[3],
+      tone = flag,
+      hit = {kind = "flag", part = id, flag = flag},
+    }
+    mark(buf, drawn, "switch", x + (i - 1) * 2, 1, 1, 1, switch)
+  end
+end
+
 --- Draw a column at `x` from scratch, from line `c.top` of the mixer's
 --- body `buf`.
 local function fresh(buf: Buf, x: integer, c: Column): Drawn
@@ -506,6 +524,14 @@ local function fresh(buf: Buf, x: integer, c: Column): Drawn
     number = c.index,
   }
   body:mark("chip", x, 0, w, 1, chip)
+  if graph.is_folder(t.id) then
+    drawn.placed.fader, drawn.placed.rows = area, 0
+    body:text(x + 1, 1, util.fit("sum", w - 1), "PartInfo")
+    if w >= 8 then
+      folder_switches(body, drawn, t.id, x + 5)
+    end
+    return drawn
+  end
   local y = upper_rows(body, drawn, c, full, 1)
   info_row(body, drawn, c, full, y)
   lower_rows(body, drawn, c, area, M.above_fader(full))
@@ -554,7 +580,9 @@ function M.draw(buf: Buf, x: integer, c: Column): Placed
     end
     placed = drawn.placed
   end
-  live_marks(body, placed)
+  if placed.rows > 0 then
+    live_marks(body, placed)
+  end
   paw.ui.paint("mixer", "strip", {buf = body, x = x, y = 0, width = placed.w, height = height, part = placed.id})
   paw.ui.paint(
     "mixer",

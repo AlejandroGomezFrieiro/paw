@@ -838,7 +838,7 @@ local function main_value(sign)
   return function(region, ctx, only)
     local n = sign * (ctx.count or 1)
     if region.kind ~= "line" or only then return edit.arrange.transpose(region, n, only) end
-    for _, id in ipairs(edit.arrange.parts(region)) do
+    for _, id in ipairs(paw.groups.sounding(edit.arrange.parts(region))) do
       local part = paw.part(id)
       part.volume = util.fader_db(part.volume, part.volume + n)
     end
@@ -859,7 +859,7 @@ local function parts_of(region, only)
 end
 local function pan_value(sign)
   return function(region, ctx, only)
-    for _, id in ipairs(parts_of(region, only)) do
+    for _, id in ipairs(paw.groups.sounding(parts_of(region, only))) do
       local part = paw.part(id)
       part.pan = util.clamp(util.round(part.pan + 0.1 * sign * (ctx.count or 1), 0.01), -1, 1)
     end

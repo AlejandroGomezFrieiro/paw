@@ -703,6 +703,16 @@ local record types
     "closed"
   end
 
+  --- The role that `paw.api.node_set` gives a head, or `folder`, which
+  --- takes the head of its part away (ADR 0051).
+  enum HeadRole
+    "strip"
+    "bus"
+    "vca"
+    "master"
+    "folder"
+  end
+
   --- The base kind of the stream of a lane that moves a value.
   enum LaneBase
     "curve"
@@ -1486,8 +1496,10 @@ local record types
     --- Whether a send node takes the sound before the fader.
     pre: boolean
     --- The role of a head: `strip`, `bus` or `vca`. A strip and a bus keep
-    --- their devices; a part with devices does not become a VCA.
-    role: Role
+    --- their devices; a part with devices does not become a VCA. `folder`
+    --- takes the head away, and `strip` or `bus` on the id of a folder
+    --- gives it a head again.
+    role: HeadRole
     solo: boolean
   end
 

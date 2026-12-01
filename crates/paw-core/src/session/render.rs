@@ -164,20 +164,24 @@ pub(super) fn select_render_parts(project: &mut Project, opts: &RenderOpts) -> R
         return Ok(());
     }
     let tap = opts.listen_at()?;
+    let parts = project.sounding_parts(&opts.parts);
+    if parts.is_empty() && !opts.parts.is_empty() {
+        bail!("the folders to render hold no parts");
+    }
     match tap {
-        Tap::Pre | Tap::Post if opts.parts.is_empty() => {
+        Tap::Pre | Tap::Post if parts.is_empty() => {
             bail!("tap={} is a point on a part: name the parts with parts=", tap.name())
         }
-        Tap::Pre => crate::freeze::parts_alone(project, &opts.parts, Fader::Out)?,
-        Tap::Post => crate::freeze::parts_alone(project, &opts.parts, Fader::In)?,
-        Tap::Groups | Tap::Master if opts.parts.is_empty() => {}
+        Tap::Pre => crate::freeze::parts_alone(project, &parts, Fader::Out)?,
+        Tap::Post => crate::freeze::parts_alone(project, &parts, Fader::In)?,
+        Tap::Groups | Tap::Master if parts.is_empty() => {}
         // As when they are soloed.
         Tap::Groups | Tap::Master => {
-            if let Some(id) = opts.parts.iter().find(|id| project.part(**id).is_none()) {
+            if let Some(id) = parts.iter().find(|id| project.part(**id).is_none()) {
                 bail!("no part {id} to render");
             }
             for part in project.parts.iter_mut() {
-                let wanted = opts.parts.contains(&part.id());
+                let wanted = parts.contains(&part.id());
                 if part.solo() != wanted {
                     Arc::make_mut(part).set_solo(wanted);
                 }
