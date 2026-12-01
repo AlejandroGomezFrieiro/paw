@@ -1,0 +1,24 @@
+ Song 1.1     │1 ▏ ▏ ▏ 2 ▏ ▏ ▏ 3 ▏ ▏ ▏ 4│▌ Stack riff                 2 entries
+ 1 █ Keys     │▏riff +3▏       ▏       ▏│▌1 transpose +3                     on
+   █ ──── 0.0 │    ▄▄▄▄▏       ▏       ▏│   semitones    ━━━━━━━●───────      3
+   █          │▀▀▀▀    ▏       ▏       ▏│ 2 quantize 1/16 60%                on
+     o new par│                         │   strength     ━━━━━━━━●──────    60%
+              │                         │   grid                           1/16
+              │                         │   swing        ●──────────────     0%
+              │                         │   lengths                         off
+              │                         │  + add a modifier
+              │                         │
+              │                         │
+              │                         │
+              │                         │
+              │                         │
+              │                         │
+              │                         │
+              │                         │
+              │                         │
+              │                         │
+              │                         │
+   ▌ Master   │                         │
+   ▌ ▀▀▀▀ 0.0 │                         │
+ NORMAL·stack  ■ 1.1.00 │ 120 bpm 4/4                                ● untitled
+ j row · + raise · - lower · a add · gcc off · x remove · \a render

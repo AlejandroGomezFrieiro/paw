@@ -17,6 +17,8 @@ it, and `:textbuf.open marks` below it. `<Space>re` opens `paw://marks` on the l
 
 The part graph of a part, `paw://part/Bass/devices`, is a text in the chain language and not a list. [Route a part by its text](../how-to/route-a-part-by-its-text.md) tells how to edit it.
 
+The recipe of a stack, `paw://clip/12/recipe` or `paw://lane/4/recipe`, has one modifier on each line in the words of the chain language. `:clip.recipe` opens it, and [The recipe of a stack](arrange-view.md#the-recipe-of-a-stack) tells how to edit it.
+
 Two spaces separate the fields, and every field after the first starts with its word, so the fields can be in any order. A field that is missing has its default value, which is 0 dB, the center, not muted, the master, no group and no color. A name that has two spaces in it goes in quotes.
 
 ## Keys

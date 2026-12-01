@@ -46,6 +46,8 @@ pub(crate) fn definitions() -> Map<String, Value> {
     generator.subschema_for::<crate::session::TakesData>();
     generator.subschema_for::<crate::model::provenance::Freshness>();
     generator.subschema_for::<crate::session::Detached>();
+    // A recipe of a stack, as `modifier_recipe_read` reads it.
+    generator.subschema_for::<crate::model::modifiers::recipe::Recipe>();
     // A kind of a family, as `kinds_list` gives it.
     generator.subschema_for::<KindInfo>();
     // The words of a parameter of a Lua device (`dsp.lua`) and of a kind

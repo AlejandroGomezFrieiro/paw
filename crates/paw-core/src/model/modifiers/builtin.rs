@@ -40,13 +40,13 @@ const VELOCITY: &[Field] = &[
 ];
 const QUANTIZE: &[Field] = &[
     Field::number("strength", 0.0, 1.0, 1.0),
-    Field::number("grid", MIN_LENGTH, 16.0, 0.25),
+    Field::beats("grid", MIN_LENGTH, 16.0, 0.25),
     Field::number("swing", 0.0, 1.0, 0.0),
     Field::switch("lengths", false),
 ];
 const LENGTH: &[Field] = &[Field::number("factor", 0.01, 16.0, 1.0), Field::switch("legato", false)];
 const HUMANIZE: &[Field] = &[
-    Field::number("time", 0.0, 1.0, 0.02),
+    Field::beats("time", 0.0, 1.0, 0.02),
     Field::whole("velocity", 0.0, 127.0, 8.0),
     Field::number("length", 0.0, 1.0, 0.0),
     Field::whole("seed", 1.0, 2_147_483_646.0, 1.0),
@@ -56,14 +56,14 @@ const RANGE: &[Field] = &[
     Field::whole("high", 0.0, 127.0, 127.0),
     Field::choice("mode", &["fold", "drop"], "fold"),
 ];
-const DELAY: &[Field] = &[Field::number("beats", -16.0, 16.0, 0.0)];
+const DELAY: &[Field] = &[Field::beats("beats", -16.0, 16.0, 0.0)];
 const CHANCE: &[Field] =
     &[Field::percent("percent", 0.0, 100.0, 100.0), Field::whole("seed", 1.0, 2_147_483_646.0, 1.0)];
 const ARPEGGIATE: &[Field] = &[
-    Field::number("step", MIN_LENGTH, 16.0, 0.25),
+    Field::beats("step", MIN_LENGTH, 16.0, 0.25),
     Field::choice("mode", &["up", "down", "updown", "played"], "up"),
     Field::number("gate", 0.01, 1.0, 1.0),
-    Field::number("together", 0.0, 1.0, 1.0 / 16.0),
+    Field::beats("together", 0.0, 1.0, 1.0 / 16.0),
 ];
 
 impl BuiltinKind {

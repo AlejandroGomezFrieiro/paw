@@ -12,12 +12,13 @@
 //! not kept. When the result comes, each clip that waits for it is ready:
 //! the next sync compiles it again.
 
+use std::borrow::Cow;
 use std::sync::Arc;
 
 use rustc_hash::{FxHashMap, FxHashSet};
 
-use crate::model::modifiers::{ChainKey, ExternJob, Midi, ModKind, ModKinds, Progress, evaluate};
-use crate::model::{Clip, Control, Id, Notes, Part};
+use crate::model::modifiers::{ChainKey, ExternJob, Midi, ModKind, ModKinds, Modifier, Progress, evaluate};
+use crate::model::{Clip, Control, Id, Notes, Part, Stack};
 
 /// An entry of an extension kind that waits for the kernel to run it.
 #[derive(Clone, Debug)]
@@ -47,26 +48,33 @@ pub(crate) struct Results {
 
 impl Results {
     /// What `clip` plays of its `notes` and `controls`: `None` when no
-    /// entry of its stack is on (it plays them as they are), else the
-    /// result of its stack. An entry that cannot run passes its input
+    /// entry of its stack and of `lane`, the stack of its lane, is on (it
+    /// plays them as they are), else the result of its stack and then of
+    /// the stack of its lane. An entry that cannot run passes its input
     /// through and puts its reason in `warnings`, once, when it runs.
     pub(super) fn played(
         &mut self,
         clip: &Clip,
+        lane: &Stack,
         notes: &Notes,
         controls: &[Control],
         kinds: &ModKinds,
         warnings: &mut Vec<String>,
     ) -> Option<Arc<Midi>> {
-        if !clip.stack.changes() {
+        if !clip.stack.changes() && !lane.changes() {
             return None;
         }
+        let entries: Cow<'_, [Modifier]> = if lane.is_empty() {
+            Cow::Borrowed(&clip.stack.0)
+        } else {
+            Cow::Owned([clip.stack.0.as_slice(), &lane.0].concat())
+        };
         let source = Midi { notes: notes.clone(), controls: controls.into() };
         let first = source.source_key();
         // The key after each entry that is on, with its place.
-        let mut keys = Vec::with_capacity(clip.stack.0.len());
+        let mut keys = Vec::with_capacity(entries.len());
         let mut key = first;
-        for (at, entry) in clip.stack.0.iter().enumerate().filter(|(_, m)| m.is_on()) {
+        for (at, entry) in entries.iter().enumerate().filter(|(_, m)| m.is_on()) {
             key = key.then(entry, kinds);
             keys.push((at, key));
         }
@@ -79,7 +87,7 @@ impl Results {
         let mut skipped = Vec::new();
         let mut provisional = false;
         for &(at, after) in rest {
-            let result = match evaluate(kinds, &clip.stack.0, at..at + 1, key, Midi::clone(&input), &mut skipped) {
+            let result = match evaluate(kinds, &entries, at..at + 1, key, Midi::clone(&input), &mut skipped) {
                 Progress::Done { result, .. } => result,
                 Progress::Needs(job) => {
                     provisional = true;
@@ -94,8 +102,12 @@ impl Results {
             }
             key = after;
         }
+        let own = clip.stack.0.len();
         for (at, why) in skipped {
-            warnings.push(format!("{}: modifier {}: {why}", clip.name, at + 1));
+            match at.checked_sub(own) {
+                Some(on_lane) => warnings.push(format!("{}: lane modifier {}: {why}", clip.name, on_lane + 1)),
+                None => warnings.push(format!("{}: modifier {}: {why}", clip.name, at + 1)),
+            }
         }
         Some(input)
     }

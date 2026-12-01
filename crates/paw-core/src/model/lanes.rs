@@ -136,8 +136,8 @@ pub(crate) struct ClipLane {
     pub takes: Vec<Take>,
     /// The take that plays: one of `takes`.
     pub active: TakeId,
-    /// The modifiers of the lane, after the stack of each clip. Kept, not
-    /// played yet.
+    /// The modifiers of a MIDI lane: each clip of the lane plays the
+    /// result of its own stack and then of this one.
     #[serde(default, rename = "modifiers", skip_serializing_if = "Stack::is_empty")]
     pub stack: Stack,
     /// A muted lane plays nothing.
@@ -291,6 +291,22 @@ impl Part {
     /// The lane that holds take `take`.
     pub(crate) fn lane_of_take(&self, take: TakeId) -> Option<&ClipLane> {
         self.clip_lanes().map(|l| &**l).find(|l| l.has_take(take))
+    }
+
+    /// The stack of the lane that holds `clip`, which runs after the stack
+    /// of the clip. Empty for a clip on no lane.
+    pub(crate) fn lane_stack(&self, clip: &Clip) -> &Stack {
+        static EMPTY: Stack = Stack(Vec::new());
+        clip.take.and_then(|take| self.lane_of_take(take)).map_or(&EMPTY, |lane| &lane.stack)
+    }
+
+    /// Whether the stacks of the clip lanes are those of `before`, the
+    /// same part in an earlier state.
+    pub(crate) fn same_lane_stacks(&self, before: &Part) -> bool {
+        fn stacks(part: &Part) -> impl Iterator<Item = (LaneId, &Stack)> {
+            part.clip_lanes().map(|lane| (lane.id, &lane.stack))
+        }
+        self.same_clip_lanes(before) || stacks(self).eq(stacks(before))
     }
 
     /// Whether `clip` plays: it is on the playing take of a lane that is

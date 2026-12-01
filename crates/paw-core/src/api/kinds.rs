@@ -6,7 +6,8 @@ use mlua::{Lua, Table, Value as LuaValue};
 use serde_json::Value;
 
 use super::{LuaResult, Shared, from_lua, to_lua};
-use crate::model::modifiers::{Builtin, Columns, ModImpl, ModKind, Modifier, Placed, QuantizeOptions, chords, quantize, run};
+use crate::model::Stack;
+use crate::model::modifiers::{Builtin, Columns, ModImpl, ModKind, Modifier, Placed, QuantizeOptions, chords, quantize, recipe, run};
 
 pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Result<()> {
     define! { lua, api, shared;
@@ -47,6 +48,23 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
                 Ok(builtin) => to_lua(lua, &serde_json::json!({ "short": builtin.short(), "long": builtin.long() })),
                 Err(_) => Ok(LuaValue::Nil),
             }
+        }
+        // The entries `entries` of a stack as the text of a recipe, which
+        // `:clip.recipe` edits: one line for each entry, top to bottom, as
+        // `quantize strength=60% grid=1/16`, with `off` before the kind of
+        // an entry that is off.
+        // @type function(entries: {types.Modifier}): string
+        fn modifier_recipe(lua, sh, entries => LuaValue) {
+            let stack: Stack = if entries.is_nil() { Stack::default() } else { from_lua(lua, entries)? };
+            Ok(recipe::print(&stack, &sh.session.borrow().doc.kinds.modifiers))
+        }
+        // Read the text of a recipe: its entries, each checked as
+        // `clip_set` checks a stack, or the lines that do not read, each
+        // with why. It changes nothing.
+        // @type function(text: string): types.RecipeRead
+        fn modifier_recipe_read(lua, sh, text => String) {
+            let read = recipe::read(&text, &sh.session.borrow().doc.kinds.modifiers);
+            to_lua(lua, &recipe::Recipe::of(read))
         }
         // Run the built-in modifier kind `kind` with `params` over notes
         // given as columns: `start`, `length`, `pitch` and `velocity`, one

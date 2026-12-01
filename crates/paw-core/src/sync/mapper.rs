@@ -19,6 +19,8 @@ use crate::model::{Clip, Id};
 pub(super) struct CueEvents {
     pub clip: Arc<Clip>,
     pub events: Arc<[MidiEv]>,
+    /// The stack of the lane of the clip when it was compiled.
+    pub lane: crate::model::Stack,
 }
 
 /// What the engine was told, kept between two syncs: the shared slots and

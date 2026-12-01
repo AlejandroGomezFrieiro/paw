@@ -318,7 +318,7 @@ After the leader, the first key is a domain, and the next key is what to do in i
 | Domain | Keys |
 | --- | --- |
 | a: automation (A) | `<Space>aa` `<Space>aA` the lanes of the part, of every part; `<Space>al` choose what to automate; `<Space>am` the mode; `<Space>at` off and on; `<Space>aw` write; `<Space>ax` clear |
-| c: clip (A) | `<Space>cf` fade the clip in and out; `<Space>cl` put a linked copy after the clip; `<Space>cu` take the clip out of its link |
+| c: clip (A, R) | `<Space>cf` fade the clip in and out; `<Space>cl` put a linked copy after the clip; `<Space>cu` take the clip out of its link; `<Space>cs` show or hide the [stack panel](arrange-view.md#the-stack-panel); `<Space>ca` add a modifier; `<Space>cA` render all the modifiers of the clip |
 | d: devices | `<Space>dd` show or hide the devices view; `<Space>da` add a device; in I, `<Space>dw` save a preset and `<Space>dW` make it the default |
 | e: export | `<Space>em` the mix, `<Space>es` the stems, `<Space>et` the parts, `<Space>er` the regions, `<Space>ep` a preset from a list, `<Space>ee` the last export again; in visual mode, for the selection (see [Export](export.md#export)) |
 | f: find | `<Space>ff` files, `<Space>fg` any text, `<Space>fk` keys, `<Space>fc` clips, `<Space>fr` regions, `<Space>f'` marks, `<Space>ft` parts, `<Space>fd` the devices of the part, `<Space>fn` notes, `<Space>fa` audio files, `<Space>f:` commands, and more: [Pickers](pickers.md) |

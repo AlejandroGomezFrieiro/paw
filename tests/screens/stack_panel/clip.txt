@@ -1,0 +1,24 @@
+ Song 1.1           │1 ▏ ▏ ▏ 2 ▏ ▏ ▏ 3 ▏ ▏ ▏ 4 ▏ ▏ ▏▕5 ▏ ▏ ▏ 6 ▏ ▏ ▏ 7 ▏ ▏ ▏ 8 ▏│▌ Stack riff                 2 entries
+ 1 █ Keys      MSRI │▏riff +3▏       ▏       ▏       ▏       ▏       ▏       ▏  │▌1 transpose +3                     on
+   █in ──────── 0.0 │    ▄▄▄▄▏       ▏       ▏       ▏       ▏       ▏       ▏  │   semitones    ━━━━━━━●───────      3
+   █   C            │▀▀▀▀    ▏       ▏       ▏       ▏       ▏       ▏       ▏  │ 2 quantize 1/16 60%                on
+       o new part   │                                                           │   strength     ━━━━━━━━●──────    60%
+                    │                                                           │   grid                           1/16
+                    │                                                           │   swing        ●──────────────     0%
+                    │                                                           │   lengths                         off
+                    │                                                           │  + add a modifier
+                    │                                                           │
+                    │                                                           │
+                    │                                                           │
+                    │                                                           │
+                    │                                                           │
+                    │                                                           │
+                    │                                                           │
+                    │                                                           │
+                    │                                                           │
+                    │                                                           │
+                    │                                                           │
+   ▌ Master         │                                                           │
+   ▌   ▀▀▀▀▀▀▀▀ 0.0 │                                                           │
+ NORMAL·stack  ■ 1.1.00 │ 0:00.0 │ 120 bpm 4/4 │ grid 1/4 │ stack                  ● untitled │ step 48k 512 │ cpu ▁ 0%
+ j row · + raise · - lower · a add · gcc off · x remove · \a render

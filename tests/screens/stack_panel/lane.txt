@@ -1,0 +1,24 @@
+ Song 1.1           │1 ▏ ▏ ▏ 2 ▏ ▏ ▏ 3 ▏ ▏ ▏ 4 ▏ ▏ ▏▕5 ▏ ▏ ▏ 6 ▏ ▏ ▏ 7 ▏ ▏ ▏ 8 ▏│▌ Lane stack Notes             1 entry
+ 1 ▾▌ Keys     MSRI │▏riff +3▏       ▏       ▏       ▏       ▏       ▏       ▏  │  runs after the stack of each clip
+   │▌in ─────── 0.0 │    ▄▄▄▄▏       ▏       ▏       ▏       ▏       ▏       ▏  │ 1 velocity +1                      on
+   │▌   C           │▀▀▀▀    ▏       ▏       ▏       ▏       ▏       ▏       ▏  │ ▌ add          ━━━━━━━●───────      1
+   │▏ ↳ ♩ Notes  M R│▏riff   ▏       ▏       ▏       ▏       ▏       ▏       ▏  │   scale        ━━━━●──────────   100%
+   ╰▏ ↳ ♩ Lead   M R│▏       ▏       ▏       ▏       ▏       ▏       ▏       ▏  │   curve        ━━━━━━━●───────      0
+        o new part  │                                                           │   fixed        ●──────────────      0
+                    │                                                           │  + add a modifier
+                    │                                                           │
+                    │                                                           │
+                    │                                                           │
+                    │                                                           │
+                    │                                                           │
+                    │                                                           │
+                    │                                                           │
+                    │                                                           │
+                    │                                                           │
+                    │                                                           │
+                    │                                                           │
+                    │                                                           │
+    ▌ Master        │                                                           │
+    ▌   ▀▀▀▀▀▀▀ 0.0 │                                                           │
+ NORMAL·stack  ■ 1.1.00 │ 0:00.0 │ 120 bpm 4/4 │ grid 1/4 │ lane stack             ● untitled │ step 48k 512 │ cpu ▁ 0%
+the lane Notes: velocity add 1

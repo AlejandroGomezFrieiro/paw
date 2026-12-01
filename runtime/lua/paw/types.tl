@@ -1072,8 +1072,8 @@ local record types
     kind: ClipKind
     --- Free-form data for extensions.
     meta: Meta
-    --- The modifiers of the lane, after the stack of each clip. Kept, not
-    --- played yet.
+    --- The modifiers of a MIDI lane: each clip of the lane plays the
+    --- result of its own stack and then of this one.
     modifiers: {Modifier}
     --- A muted lane plays nothing.
     mute: boolean
@@ -1090,6 +1090,9 @@ local record types
   record ClipLaneChanges
     --- How the lane records: the fields that are given change.
     arm: LaneArmChanges
+    --- The modifiers of the lane: they run after the stack of each
+    --- clip of the lane. Only a MIDI lane takes them.
+    modifiers: {Modifier}
     --- A muted lane plays nothing.
     mute: boolean
     --- The properties of the stream of the lane, such as `channels`
@@ -1325,6 +1328,9 @@ local record types
     --- The family: `stream`, `clip`, `part`, `meta`, `modifier`,
     --- `producer` or `template`.
     family: string
+    --- The names of the values of a built-in modifier kind, in its order:
+    --- the main value first, then the second value that `] [` change.
+    fields: {string}
     --- The stream that the clips of a clip kind give to their lane.
     gives: string
     --- The value of a modifier kind that `+ -` change.
@@ -1744,8 +1750,8 @@ local record types
     kind: string
     --- Free-form data for extensions.
     meta: Meta
-    --- The modifiers of the lane, after the stack of each clip. Kept, not
-    --- played yet.
+    --- The modifiers of a MIDI lane: each clip of the lane plays the
+    --- result of its own stack and then of this one.
     modifiers: {Modifier}
     --- A muted lane plays nothing.
     mute: boolean
@@ -1847,6 +1853,21 @@ local record types
     --- producer at its `from` end.
     store: boolean
     to: WireEnd
+  end
+
+  --- A line of a recipe that does not read, with why.
+  record RecipeError
+    --- The line, from 1.
+    line: integer
+    message: string
+  end
+
+  --- A recipe as read: its entries, or each line that does not read.
+  record RecipeRead
+    --- The entries, top to bottom; nil when a line does not read.
+    entries: {Modifier}
+    --- Each line that does not read, in the order of the text.
+    errors: {RecipeError}
   end
 
   --- A named time of a timeline.
