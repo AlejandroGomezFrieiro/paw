@@ -61,7 +61,7 @@ The row shows the name of each point's state, up to the next point.
 ### Rules
 
 - A device has at most one state lane.
-- A rendered file waits for a plugin to be ready at its start and after each saved state. It waits until the process of the plugin uses no processor time for a moment, for at most `settle` seconds (default 5, a field of the render). A plugin in paw's own process gives no sign, so the render waits half a second after a saved state.
+- A rendered file waits for a plugin to be ready at its start and after each saved state. It waits until no thread of the plugin's helper process runs, apart from the thread that plays its blocks, and no attachment answers `paw.busy` with `1`. It waits at most `settle` seconds (default 5, a field of the render), then goes on with a warning that names the plugin. A plugin in paw's own process gives no sign, and the render does not wait for it.
 - A render gives each lane's state at its start before the first frame. With plugins, it then plays half a second of silence with the song stopped, so that a plugin can finish a fade to a new model.
 - While a state lane drives a device, the project keeps the device's own state and does not read the lane's state back. When the lane stops or goes, the device gets its own state and parameters again.
 - An instrument can stop its notes when it gets a saved state, so put the point a little before the notes that need the new state.

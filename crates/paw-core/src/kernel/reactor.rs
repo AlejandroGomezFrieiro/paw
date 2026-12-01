@@ -157,14 +157,11 @@ impl<'a> Reactor<'a> {
     /// came. In a nested turn only MIDI and helper output are heard: the
     /// input and the requests wait for the outer turn.
     fn take_messages(&self, nested: bool) {
-        {
-            let mut inbox = self.shared.inbox.waiting.borrow_mut();
-            inbox.extend(self.shared.inbox.rx.try_iter());
-            if nested {
-                inbox.retain(|msg| !matches!(msg, KernelMsg::Midi | KernelMsg::Output));
-            }
-        }
-        if !nested {
+        self.shared.inbox.take();
+        if nested {
+            self.shared.hear_midi();
+            self.shared.inbox.waiting.borrow_mut().retain(|msg| !matches!(msg, KernelMsg::Output));
+        } else {
             // Not held while a message is handled: a handler may turn the
             // loop again.
             loop {
@@ -173,9 +170,8 @@ impl<'a> Reactor<'a> {
                 self.handle(msg);
             }
         }
-        // `Midi` and `Output` only wake the loop: what came waits in
-        // queues of its own.
-        self.shared.hear_midi();
+        // `Output` only wakes the loop: what came waits in the queue of
+        // its helper.
         self.shared.hear_output();
     }
 
@@ -289,7 +285,7 @@ impl<'a> Reactor<'a> {
             Agenda { ready: timers.iter().any(|t| !t.idle && t.due <= now), next_due, ..Agenda::default() }
         };
         let messages = Agenda {
-            ready: !self.shared.inbox.waiting.borrow().is_empty() || !self.shared.inbox.midi.lock().expect("a thread panicked while it held the lock").is_empty(),
+            ready: !self.shared.inbox.waiting.borrow().is_empty(),
             ..Agenda::default()
         };
         let measures = Agenda {
@@ -633,9 +629,10 @@ impl<'a> Reactor<'a> {
     fn handle(&self, msg: KernelMsg) {
         match msg {
             KernelMsg::Input(event) => self.input(0, event),
-            // What came waits in queues of its own: the end of step 1
-            // hears it.
-            KernelMsg::Midi | KernelMsg::Output => {}
+            KernelMsg::Midi(port, kind) => self.shared.session.borrow_mut().midi_event(port, kind),
+            // What came waits in the queue of its helper: the end of step
+            // 1 hears it.
+            KernelMsg::Output => {}
             KernelMsg::Rpc {
                 client,
                 method,

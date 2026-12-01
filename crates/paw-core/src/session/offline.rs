@@ -88,7 +88,9 @@ impl Session {
         let map = &mirror.map;
         let unchanged = self.unchanged(&project, map);
         self.doc.warnings.extend(unchanged);
-        super::settle_plugins(&mut engine, &live);
+        if live.values().any(|device| device.controller.is_some()) {
+            super::play_silence(&mut engine, super::SETTLE_BLOCKS);
+        }
         handle.send_while(Msg::Seek(opts.start), &mut engine);
         handle.send_while(Msg::Play, &mut engine);
         // Devices that look ahead make the output late by this much. Run it

@@ -476,7 +476,6 @@ async fn reader(mut from: impl AsyncRead + Unpin, to: Arc<Mutex<Output>>, wake: 
 }
 
 impl Drop for Io {
-    #[expect(clippy::disallowed_methods, reason = "a budget of wall time for the helpers to finish at the end")]
     fn drop(&mut self) {
         let ids: Vec<u64> = self.listeners.keys().copied().collect();
         for id in ids {
@@ -488,19 +487,58 @@ impl Drop for Io {
         }
         // A closed connection is how most helpers learn to quit, so give them a
         // moment to finish what they are writing before stopping them.
-        let deadline = Instant::now() + Duration::from_millis(500);
-        while Instant::now() < deadline
-            && self
-                .procs
-                .values_mut()
-                .any(|child| matches!(child.try_wait(), Ok(None)))
-        {
-            std::thread::sleep(Duration::from_millis(10));
-        }
+        wait_for_exits(self.procs.values_mut(), HELPERS_FINISH);
         let ids: Vec<u64> = self.procs.keys().copied().collect();
         for id in ids {
             self.kill(id);
         }
+    }
+}
+
+/// How long the helpers have to finish when the kernel ends.
+const HELPERS_FINISH: Duration = Duration::from_millis(500);
+
+/// Wait until each child that runs has ended, at most `limit` of wall
+/// time. The wait is on the end of each process (a pidfd that can be read
+/// when the process ends), not in a loop of sleeps.
+#[cfg(target_os = "linux")]
+#[expect(clippy::disallowed_methods, reason = "a budget of wall time for the helpers to finish at the end")]
+fn wait_for_exits<'a>(children: impl Iterator<Item = &'a mut Child>, limit: Duration) {
+    use rustix::process::{Pid, PidfdFlags, pidfd_open};
+    let mut running: Vec<_> = children
+        .filter_map(|child| matches!(child.try_wait(), Ok(None)).then(|| child.id()))
+        .filter_map(|pid| Pid::from_raw(pid as i32))
+        .filter_map(|pid| pidfd_open(pid, PidfdFlags::empty()).ok())
+        .collect();
+    let deadline = Instant::now() + limit;
+    while !running.is_empty() {
+        let left = deadline.saturating_duration_since(Instant::now());
+        let Ok(left) = Timespec::try_from(left) else { return };
+        if left.tv_sec == 0 && left.tv_nsec == 0 {
+            return;
+        }
+        let mut fds: Vec<PollFd<'_>> = running.iter().map(|fd| PollFd::new(fd, PollFlags::IN)).collect();
+        match poll(&mut fds, Some(&left)) {
+            Ok(0) => return,
+            Ok(_) | Err(rustix::io::Errno::INTR) => {}
+            Err(_) => return,
+        }
+        let ended: Vec<bool> = fds.iter().map(|fd| !fd.revents().is_empty()).collect();
+        drop(fds);
+        let mut ended = ended.into_iter();
+        running.retain(|_| !ended.next().unwrap_or(false));
+    }
+}
+
+/// Wait until each child that runs has ended, at most `limit` of wall
+/// time. A system with no pidfd looks at the children again and again.
+#[cfg(not(target_os = "linux"))]
+#[expect(clippy::disallowed_methods, reason = "a budget of wall time for the helpers to finish at the end")]
+fn wait_for_exits<'a>(children: impl Iterator<Item = &'a mut Child>, limit: Duration) {
+    let mut children: Vec<&mut Child> = children.collect();
+    let deadline = Instant::now() + limit;
+    while Instant::now() < deadline && children.iter_mut().any(|child| matches!(child.try_wait(), Ok(None))) {
+        std::thread::sleep(Duration::from_millis(10));
     }
 }
 
@@ -625,6 +663,19 @@ mod tests {
         assert_eq!(io.read_output(id, 100).unwrap(), Some(Vec::new()), "nothing more yet");
         io.write_input(id, b"\n").unwrap();
         assert_eq!(read_to_end(&mut io, id), b"two".to_vec());
+    }
+
+    #[test]
+    fn the_end_of_the_kernel_waits_for_the_helpers_to_end_and_not_for_its_limit() {
+        let mut io = Io::default();
+        let dir = tempfile::tempdir().unwrap();
+        let done = dir.path().join("done");
+        let script = format!("cat >/dev/null; echo done > '{}'", done.display());
+        let id = piped(&mut io, &script);
+        io.pipes.get_mut(&id).unwrap().input = None;
+        wait_for_exits(io.procs.values_mut(), Duration::from_secs(3600));
+        assert_eq!(std::fs::read_to_string(&done).unwrap(), "done\n", "the helper finished its work");
+        assert!(io.procs.values_mut().all(|child| matches!(child.try_wait(), Ok(Some(_)))));
     }
 
     #[test]

@@ -5,7 +5,6 @@
 //! RPC socket exposes the same functions to other processes.
 
 #![expect(clippy::borrow_as_ptr, reason = "debt: pay down")]
-#![expect(clippy::unwrap_used, reason = "debt: pay down")]
 #![expect(clippy::allow_attributes, reason = "debt: pay down")]
 #![expect(clippy::cast_possible_truncation, reason = "debt: pay down")]
 #![expect(clippy::cast_precision_loss, reason = "debt: pay down")]
@@ -18,7 +17,6 @@ use std::marker::PhantomData;
 use std::panic::AssertUnwindSafe;
 use std::path::PathBuf;
 use std::rc::Rc;
-use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use mlua::serde::SerializeOptions;
@@ -131,28 +129,43 @@ pub(crate) struct Inbox {
     /// and a nested turn leaves the input and the requests here for the
     /// turn around it.
     pub waiting: RefCell<VecDeque<crate::kernel::KernelMsg>>,
-    /// MIDI that came in from ports and has not been made into `midi.in`
-    /// events yet.
-    pub midi: Arc<Mutex<VecDeque<(u32, EventKind)>>>,
 }
 
 impl Inbox {
-    pub(crate) fn new(
-        rx: std::sync::mpsc::Receiver<crate::kernel::KernelMsg>,
-        midi: Arc<Mutex<VecDeque<(u32, EventKind)>>>,
-    ) -> Self {
-        Self { rx, waiting: RefCell::default(), midi }
+    pub(crate) fn new(rx: std::sync::mpsc::Receiver<crate::kernel::KernelMsg>) -> Self {
+        Self { rx, waiting: RefCell::default() }
+    }
+
+    /// Take what came on the channel into `waiting`, in its order.
+    pub(crate) fn take(&self) {
+        self.waiting.borrow_mut().extend(self.rx.try_iter());
+    }
+
+    /// How many MIDI messages wait to be made into `midi.in` events.
+    pub(crate) fn midi_waiting(&self) -> usize {
+        self.take();
+        self.waiting.borrow().iter().filter(|msg| matches!(msg, crate::kernel::KernelMsg::Midi(..))).count()
     }
 }
 
 impl Shared {
-    /// Make `midi.in` events of what came in from ports since last time.
+    /// Make `midi.in` events of the MIDI that waits, in its order, and
+    /// leave the other messages waiting: a nested turn hears MIDI, and
+    /// leaves the input and the requests for the turn around it.
     pub(crate) fn hear_midi(&self) {
-        loop {
-            // Not held while the session works: the port's thread adds to it.
-            let Some((port, kind)) = self.inbox.midi.lock().unwrap().pop_front() else {
-                return;
-            };
+        let midi: Vec<(u32, EventKind)> = {
+            let mut waiting = self.inbox.waiting.borrow_mut();
+            let mut midi = Vec::new();
+            waiting.retain(|msg| match msg {
+                crate::kernel::KernelMsg::Midi(port, kind) => {
+                    midi.push((*port, *kind));
+                    false
+                }
+                _ => true,
+            });
+            midi
+        };
+        for (port, kind) in midi {
             self.session.borrow_mut().midi_event(port, kind);
         }
     }

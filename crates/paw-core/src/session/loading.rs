@@ -170,6 +170,17 @@ impl Session {
         Some(answer.map(|()| Vec::new()))
     }
 
+    /// The first device under way that no test holds: the load that
+    /// [`await_loads`](Self::await_loads) waits for next. A queued device
+    /// starts in [`poll_loads`](Self::poll_loads) when a load before it ends.
+    fn next_load_to_wait_for(&self) -> Option<Id> {
+        self.loads
+            .devices
+            .iter()
+            .find(|(id, load)| matches!(load, Load::Starting(_)) && !self.loads.held(**id))
+            .map(|(id, _)| *id)
+    }
+
     /// Start what is waiting, while there is room, and put in place what
     /// has been made. Called regularly, from [`idle`](Self::idle). Gives
     /// true when a device was made or could not be: the news that the
@@ -293,30 +304,50 @@ impl Session {
     }
 
     /// Wait for one device to be made, if it is being made: for what needs
-    /// the plugin itself (its parameters, its state, its window).
+    /// the plugin itself (its parameters, its state, its window). The wait
+    /// is for the load's answer, at most [`LONGEST`]. A device that a test
+    /// holds is not waited for.
     #[expect(clippy::disallowed_methods, reason = "a budget of wall time for a plugin load on another thread")]
     pub(super) fn await_device(&mut self, id: Id) {
         let deadline = Instant::now() + LONGEST;
-        while self.loads.loading(id) && Instant::now() < deadline {
+        while self.loads.loading(id) && !self.loads.held(id) {
             if matches!(self.loads.devices.get(&id), Some(Load::Queued))
                 && let Some(why) = self.start_load(id)
             {
                 self.doc.warnings.push(why);
             }
+            let left = deadline.saturating_duration_since(Instant::now());
+            if left.is_zero() || !self.wait_for_load(id, left) {
+                return;
+            }
             self.poll_loads();
-            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+
+    /// Block until the load of `id` has its answer, at most `limit`. Gives
+    /// false when it has none in that time, or when it is not under way.
+    fn wait_for_load(&mut self, id: Id, limit: Duration) -> bool {
+        match self.loads.devices.get_mut(&id) {
+            Some(Load::Starting(starting)) => starting.wait(limit),
+            _ => false,
         }
     }
 
     /// Wait up to `limit` for every device being made; then say which is
+    /// not ready, if one is not. For rendering, which needs them all. The
+    /// wait is for the answer of each load in turn. A device that a test
+    /// holds is not waited for: it is still loading.
     #[expect(clippy::disallowed_methods, reason = "a budget of wall time for the plugin loads on other threads")]
-    /// not ready, if one is not. For rendering, which needs them all.
     pub(crate) fn await_loads(&mut self, limit: Duration) -> Result<()> {
         self.flush();
         let deadline = Instant::now() + limit;
-        while self.loads.busy() && Instant::now() < deadline {
+        loop {
             self.poll_loads();
-            std::thread::sleep(Duration::from_millis(5));
+            let Some(id) = self.next_load_to_wait_for() else { break };
+            let left = deadline.saturating_duration_since(Instant::now());
+            if left.is_zero() || !self.wait_for_load(id, left) {
+                break;
+            }
         }
         let describe = |session: &Session, id: Id| {
             let device = session.doc.project.device(id);
@@ -389,5 +420,106 @@ impl Session {
     /// Say how the next project is to be opened (see [`OpenOpts`]).
     pub(crate) fn set_open_opts(&mut self, opts: OpenOpts) {
         self.opened.open_opts = opts;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::RefCell;
+    use std::rc::Rc;
+    use std::sync::mpsc::{Receiver, Sender, channel};
+    use std::time::Duration;
+
+    use paw_engine::backend::{BackendChoice, BackendOptions};
+    use paw_engine::device::{Device, DeviceFactory, DeviceInfo, Instance, Io, StartTest, Starting};
+    use paw_engine::{Bell, ProcessCtx, Registry};
+
+    use super::*;
+    use crate::session::document::PartOpts;
+
+    struct Silent;
+
+    impl Device for Silent {
+        fn process(&mut self, _ctx: &ProcessCtx, _io: &mut Io) {}
+        fn set_param(&mut self, _index: u32, _value: f32) {}
+    }
+
+    /// A device made apart that has its answer only after a wait for it
+    /// began: it tells `entered`, and is made when `go` comes.
+    struct Gate {
+        entered: Sender<()>,
+        go: Receiver<()>,
+        made: bool,
+    }
+
+    impl Starting for Gate {
+        fn poll(&mut self) -> Option<Result<Instance>> {
+            std::mem::take(&mut self.made).then(|| Ok(Instance { device: Box::new(Silent), controller: None }))
+        }
+
+        fn wait(&mut self, limit: Duration) -> bool {
+            let _ = self.entered.send(());
+            self.made |= self.go.recv_timeout(limit).is_ok();
+            self.made
+        }
+    }
+
+    /// The factory of [`Gate`]: it gives the channels of the test to the
+    /// device that it starts.
+    struct Gates(DeviceInfo, RefCell<Option<(Sender<()>, Receiver<()>)>>);
+
+    impl DeviceFactory for Gates {
+        fn info(&self) -> &DeviceInfo {
+            &self.0
+        }
+        fn create(&self, _sample_rate: f32, _max_block: usize) -> Result<Instance> {
+            Ok(Instance { device: Box::new(Silent), controller: None })
+        }
+        fn starts_apart(&self) -> bool {
+            true
+        }
+        fn start(&self, _: f32, _: usize, _: Option<Vec<u8>>, _: StartTest, _: Bell) -> Option<Box<dyn Starting>> {
+            let (entered, go) = self.1.borrow_mut().take()?;
+            Some(Box::new(Gate { entered, go, made: false }))
+        }
+    }
+
+    /// A session that makes devices apart, with one gate on a part, and
+    /// a thread that lets the gate be made once a wait for it began.
+    fn gated() -> (Session, Id, std::thread::JoinHandle<()>) {
+        let (entered, on_enter) = channel();
+        let (open, go) = channel();
+        let mut registry = Registry::with_builtins();
+        let info = DeviceInfo { kind: "gate".into(), ..Default::default() };
+        registry.register(Rc::new(Gates(info, RefCell::new(Some((entered, go))))));
+        let backend = BackendOptions { backend: BackendChoice::Step, ..Default::default() };
+        let mut session = Session::new(&backend, registry).unwrap();
+        session.set_load_apart(true);
+        let part = session.doc.part_add(PartOpts::default()).unwrap();
+        let id = session.device_add(part, "gate", Default::default()).unwrap();
+        session.flush();
+        let opener = std::thread::spawn(move || {
+            if on_enter.recv().is_ok() {
+                let _ = open.send(());
+            }
+        });
+        (session, id, opener)
+    }
+
+    #[test]
+    fn a_render_waits_for_the_answer_of_each_load() {
+        let (mut session, id, opener) = gated();
+        assert!(session.loads.loading(id), "the gate is made apart");
+        session.await_loads(LONGEST).unwrap();
+        assert!(!session.loads.loading(id), "made when its answer came");
+        opener.join().unwrap();
+    }
+
+    #[test]
+    fn a_call_that_needs_the_plugin_waits_for_the_answer_of_its_load() {
+        let (mut session, id, opener) = gated();
+        session.await_device(id);
+        assert!(!session.loads.loading(id), "made when its answer came");
+        opener.join().unwrap();
     }
 }

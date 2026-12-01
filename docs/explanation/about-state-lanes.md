@@ -86,12 +86,15 @@ A render does not have to keep time. It stops on the frame of the point,
 and the main thread gives the saved state. Then the render waits until the
 plugin is ready, and it continues.
 
-A plugin in a helper process tells paw that it is ready when its process
-uses no processor time for a moment. While a plugin loads a model, its
-process works, and when the process is quiet, the plugin is ready. paw
-waits for that sign, but not longer than the render's `settle` time (5
-seconds). A plugin in paw's own process gives no such sign, so paw waits a
-fixed half second.
+A plugin in a helper process is ready when no thread of its own runs. While
+a plugin loads a model, the thread that loads it runs, and paw reads the
+state of each thread of the helper. A plugin with an attachment can also
+say that it still works (`paw.busy`, see
+[the attachment interface](../reference/attachments.md)). paw waits until
+no plugin of the render works, but not longer than the render's `settle`
+time (5 seconds). When a plugin still works after that time, the render
+goes on and paw names the plugin in a warning. A plugin in paw's own
+process gives no such sign, so paw does not wait for it.
 
 paw also waits at the start of each render, and it plays half a second of
 silence with the song stopped. A plugin can fade over to a new model as it

@@ -148,18 +148,6 @@ impl RemoteController {
     }
 }
 
-/// The processor time a process has used, all its threads together.
-fn process_time(pid: u32) -> Option<Duration> {
-    let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
-    // The name, in parentheses, may hold spaces: the fields after it count
-    // from the state, the third field.
-    let rest = &stat[stat.rfind(')')? + 2..];
-    let fields: Vec<&str> = rest.split(' ').collect();
-    let ticks = fields.get(11)?.parse::<u64>().ok()? + fields.get(12)?.parse::<u64>().ok()?;
-    let per_second = rustix::param::clock_ticks_per_second().max(1);
-    Some(Duration::from_nanos(ticks * 1_000_000_000 / per_second))
-}
-
 /// Whether a thread of a process runs now or waits for the disk, apart
 /// from the thread that runs the plugin's blocks: the plugin's own work.
 /// None when the process's threads cannot be read.
@@ -395,13 +383,6 @@ impl Controller for RemoteController {
             data,
         };
         Ok(from_optional(self.ask(&request, STATE_LIMIT)?))
-    }
-
-    fn busy_time(&mut self) -> Option<Duration> {
-        if self.ended.is_some() {
-            return None;
-        }
-        process_time(self.child.id())
     }
 
     fn threads_working(&self) -> Option<bool> {

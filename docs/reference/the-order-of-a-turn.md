@@ -6,7 +6,7 @@ paw does its work in turns, and each turn runs the same steps in the same order.
 
 ## The steps of a turn
 
-1. **Messages.** paw takes the messages that came since the last turn, in the order they came. These are the keys, the mouse and the size of each terminal, and the requests of connections. Then paw hears the MIDI that came in from ports and the output of helper programs, with `midi.*` and `proc.output` events.
+1. **Messages.** paw takes the messages that came since the last turn, in the order they came. These are the keys, the mouse and the size of each terminal, the requests of connections, and the MIDI that came in from ports, which gives `midi.*` events. Then paw hears the output of helper programs, with `proc.output` events.
 2. **Upkeep.** paw looks after the plugins (their idle calls and their loads), the files that changed on the disk, the bakes and the renders. With the stepped audio backend of the tests (`paw --audio step`), the engine first plays the blocks up to the time of the turn.
 3. **Timers.** paw runs the timers that are due at the time of the turn, in the order of their due times.
 4. **The end of the turn.**
