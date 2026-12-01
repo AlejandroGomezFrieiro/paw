@@ -189,6 +189,36 @@ local record LaneHost
   grid: function(view: PianoRoll): contracts.Grid
 end
 
+--- How a window of the roll shows the modifier stack of its clips
+--- (`\m`): the notes alone, the notes with what plays behind them as
+--- ghosts, or only what plays, which the roll does not edit.
+local enum Look
+  "notes"
+  "notes+played"
+  "played"
+end
+
+--- The modifier stacks of the clips edited, which
+--- paw/views/pianoroll_stack.tl sets. `look` gives the look of the window,
+--- and `label` what the header says of the stacks after the name of the
+--- clip (nil with no stack). `dropped` gives the ids of the notes of a
+--- portion that the stacks drop, and `velocities` the notes that a portion
+--- plays where the stacks move them, make them or change their velocity
+--- (nil when the look shows no result). `pitches` gives the pitches of what plays, for
+--- the folds. `describe` gives what `K` says of a note that plays at the
+--- cursor, nil when it says nothing. `legend` is true while the line
+--- under the lanes shows, and `draw_legend` draws that line in `buf`.
+local record StackHost
+  look: function(view: PianoRoll): Look
+  label: function(view: PianoRoll, c: types.Clip): string
+  dropped: function(view: PianoRoll, portion: Portion): {integer: boolean}
+  velocities: function(view: PianoRoll, portion: Portion): {types.Note}
+  pitches: function(view: PianoRoll): {integer: boolean}
+  describe: function(view: PianoRoll, beat: number): contracts.Description
+  legend: function(view: PianoRoll): boolean
+  draw_legend: function(view: PianoRoll, buf: Buf)
+end
+
 --- A gesture of the pointer under way on the roll (`paw.mouse.grab`):
 --- what it draws over the notes (`roll`) and over the strip under them
 --- (`strip`, the lanes), and the last drag (`d`).
@@ -212,6 +242,7 @@ local record NoteMark is contracts.MarkProps
   bend: number
   bend_at: number
   late: boolean
+  dropped: boolean
 end
 
 --- What the pointer finds on a note, the start in the roll's beats.
@@ -280,6 +311,8 @@ local record Frame
   origin: integer
   lo: number
   hi: number
+  --- The rows of the legend of the stack under the lanes: 0 or 1.
+  legend: integer
 end
 
 --- A grid the row of tools offers: its name and its step in beats.
@@ -313,6 +346,9 @@ local record PianoRoll is contracts.NoteEditor, clips.Window
   frame: Frame
   --- The take that shows behind the notes as ghosts (`\t`), or nil.
   ghost_take: integer
+  --- The look that `\m` chose, or nil for the look that the stacks of
+  --- the clip give (paw/views/pianoroll_stack.tl).
+  look: Look
 
   -- What modules add.
   tools: {ToolEntry}
@@ -324,6 +360,7 @@ local record PianoRoll is contracts.NoteEditor, clips.Window
   enterers: {Enterer}
   grids: {GridChoice}
   lane_host: LaneHost
+  stack_host: StackHost
 
   clip: function(self: PianoRoll): objects.Clip
   play_beat: function(self: PianoRoll): number
@@ -397,6 +434,8 @@ local record M
   type BandContext = BandContext
   type Described = Described
   type LaneHost = LaneHost
+  type StackHost = StackHost
+  type Look = Look
   type Grab = Grab
   type NoteMark = NoteMark
   type NoteHit = NoteHit
@@ -467,6 +506,7 @@ local view: PianoRoll = {
     "tools_shown",
     "rulerrows",
     "ghost_take",
+    "look",
   },
   window_fresh = {"geometry", "frame"},
 }
@@ -919,11 +959,16 @@ view.layer(
 )
 
 -- The notes of the clips being edited: each a note on the roll's plane,
--- and what the pointer finds there.
+-- and what the pointer finds there. The look `played` shows what plays in
+-- their place (paw/views/pianoroll_stack.tl).
 view.layer(
   "notes",
   20,
   function(L: Layer)
+    local host = view.stack_host
+    if host and host.look(view) == "played" then
+      return
+    end
     local set = paw.ui.focused == "pianoroll" and selections.get()
     local named = selections.notes(set)
     local first = set and set.kind == "note" and #set.members > 1 and set.members[set.primary].ref
@@ -943,6 +988,7 @@ view.layer(
       local held = paw.roll_draw.hidden(portion.id) or {}
       local moves = #shown > 0 and paw.roll_draw.moves_of(portion.clip) or nil
       local ids: {integer: boolean} = named and named[portion.id] or {}
+      local dropped = host and #shown > 0 and host.dropped(view, portion) or {}
       for k, note in ipairs(shown) do
         if not held[note.id] then
           local place, start = places[k], note.start + portion.offset
@@ -983,6 +1029,7 @@ view.layer(
             bend = bend,
             bend_at = bend_at,
             late = at - axis.cell(at) >= 0.5 or nil,
+            dropped = dropped[note.id],
             hit = hit,
           }
           L.plane:mark("note", start, L.rank(note.pitch), note.length, 1, mark)
@@ -1250,9 +1297,10 @@ local function frame_of(self: PianoRoll, w: integer, h: integer, clip: objects.C
   -- The grid's lines, and the keys on them: a key is `per` lines tall
   -- with the window's vertical zoom (paw/vzoom.tl).
   local per = roll_window.per()
-  local placed = lanes.place(self:lanes(clip), h, h - head - LANE_ROOM)
+  local legend = h >= 12 and self.stack_host and self.stack_host.legend(self) and 1 or 0
+  local placed = lanes.place(self:lanes(clip), h, h - head - LANE_ROOM - legend)
   local vel = lanes.rows(placed)
-  local grid_h, tw = h - head - vel, w - keys - bar
+  local grid_h, tw = h - head - vel - legend, w - keys - bar
   return {
     w = w,
     h = h,
@@ -1279,6 +1327,7 @@ local function frame_of(self: PianoRoll, w: integer, h: integer, clip: objects.C
     origin = timegrid.tick(clip:get().start),
     lo = lo,
     hi = hi,
+    legend = legend,
   }
 end
 
@@ -1292,9 +1341,10 @@ local function too_small(f: Frame): boolean
   return f.w < MIN_COLUMNS or f.geometry.rows < MIN_ROWS
 end
 
---- The pitches with a note in the clips edited.
+--- The pitches with a note in the clips edited, and with a note of what
+--- they play when the look shows it.
 local function used_pitches(): {integer: boolean}
-  local out: {integer: boolean} = {}
+  local out: {integer: boolean} = view.stack_host and view.stack_host.pitches(view) or {}
   for _, n in ipairs(clips.notes()) do
     out[n.pitch] = true
   end
@@ -1454,11 +1504,13 @@ local function draw_title(
     right = said_now(clip, ctx)
   end
   local win = roll_window.window()
+  local stack = self.stack_host and self.stack_host.label(self, c)
   paw.ui.titlebar(
     buf,
     {
       focused = ctx.focused,
       name = string.format("%s › %s", part.name, c.name)
+        .. (stack and " " .. stack or "")
         .. (portions > 1 and not takes and string.format(" +%d", portions - 1) or "")
         .. (takes and " · " .. takes or "")
         .. (self.singer_label and self:singer_label(c) and " · " .. self:singer_label(c) or ""),
@@ -1801,6 +1853,9 @@ local function draw_roll(self: PianoRoll, buf: Buf, clip: objects.Clip, ctx: con
 
   if self.lane_host then
     self.lane_host.draw(self, buf, L, lines)
+  end
+  if f.legend > 0 then
+    self.stack_host.draw_legend(self, buf:sub(0, f.h - 1, f.w, 1))
   end
   draw_cursor(self, roll, f, ctx, under_place)
   if #L.portions == 1 and c.note_count == 0 then
@@ -2502,6 +2557,10 @@ function view:describe(): contracts.Description
   local lane = self.lane_host and self.lane_host.describe(self)
   if lane then
     return lane
+  end
+  local played = self.stack_host and self.stack_host.describe(self, self:beat())
+  if played then
+    return played
   end
   local note, _, portion = self:note_at(self.pitch, self:beat())
   if not note then

@@ -326,17 +326,37 @@ function M.plays(c: types.Clip, id: integer): string
   )
 end
 
+--- True when `a` and `b` start, last, sound and play alike.
+local function same_note(a: types.Note, b: types.Note): boolean
+  return a.start == b.start and a.length == b.length and a.pitch == b.pitch and a.velocity == b.velocity
+end
+
+--- The note of `notes` that plays as `note`, or nil.
+local function kept(notes: {types.Note}, note: types.Note): types.Note
+  for _, n in ipairs(notes) do
+    if same_note(n, note) then
+      return n
+    end
+  end
+end
+
 --- What a ghost of the MIDI clip `c` is, in words, for `K`: `n` is a note
 --- of `M.played`, and `made` its flag there. Gives `made by echo from E5
 --- at 1.2.00` for a note that an entry made, else `moved by quantize from
---- E5 at 1.2.10`, with the entries that changed it.
+--- E5 at 1.2.10`, with the entries that changed the note that continues
+--- the ink note: an entry that makes more notes and keeps it is not named.
 function M.ghost(c: types.Clip, n: types.Note, made: boolean): string
   local trace = api.clip_played_note(c.id, n.id, M.prefix(c.modifiers).entries)
   local names: {string} = {}
   local count = trace.ink and 1 or 0
+  local before = trace.ink
   for _, step in ipairs(trace.steps) do
     if not made then
-      names[#names + 1] = step_name(step)
+      local same = before and kept(step.notes, before)
+      if not same then
+        names[#names + 1] = step_name(step)
+      end
+      before = same or step.notes[1]
     elseif #step.notes > count and #names == 0 then
       names[1] = step_name(step)
     end

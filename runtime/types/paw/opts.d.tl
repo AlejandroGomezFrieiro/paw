@@ -99,6 +99,7 @@ local record Opts
    ripple: boolean
    roll_context: string | {string | number}
    roll_context_max: number
+   roll_legend: string
    roll_open: string
    rulerrows: {string | number}
    scope_rest: string
