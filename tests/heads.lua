@@ -305,6 +305,16 @@ test("the heads of the tempo lane, an automation lane and a return row draw thei
   expect_screen("lane_heads", 100, 20, { rows = { 1, 9 }, cols = { 1, 25 } })
 end)
 
+--- How many times `text` is in `screen`.
+local function count(screen, text)
+  local n, at = 0, 1
+  while true do
+    local found = screen:find(text, at, true)
+    if not found then return n end
+    n, at = n + 1, found + #text
+  end
+end
+
 test("a head of the core and a head of an extension draw a lane's row by the same path", function()
   lane_song()
   paw.opt.head_limit = 0
@@ -323,7 +333,7 @@ paw.heads.define("nest", { render = function(ctx) ctx:line(0, { "name" }, {}) ct
   eq(screen:find("my tempo", 1, true) ~= nil, true, "the extension's tempo head")
   eq(screen:find("my curve", 1, true) ~= nil, true, "the extension's curve head")
   eq(screen:find("my return", 1, true) ~= nil, true, "the extension's head of the return row")
-  eq(screen:find("120 bpm", 1, true), nil, "in place of the core's tempo head")
+  eq(count(screen, "120 bpm"), count(before, "120 bpm") - 1, "in place of the core's tempo head")
   paw.ext.unload("headlanes")
   paw.flush()
   expect_screen("lane_heads", 100, 20, { rows = { 1, 9 }, cols = { 1, 25 } })
