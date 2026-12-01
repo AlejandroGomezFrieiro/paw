@@ -58,6 +58,9 @@ end
 --- a lane with a curve has the keys of the curve editor after them.
 --- `over` is "note" for a lane that shows the data of one note, the note
 --- at the cursor (a note lane), and nil for a lane of the clip.
+--- `before` names a kind that the lanes of this kind go before among the
+--- lanes that a clip shows first (`defaults`); they go after the kinds
+--- defined before them when nil.
 local record Kind
   name: string
   label: function(lane: Lane): string
@@ -69,6 +72,7 @@ local record Kind
   curve: function(lane: Lane, clip: objects.Clip): string
   scope: string
   over: string
+  before: string
 end
 
 --- What a press on a lane finds (`buf:hit`): the lane's place among the
@@ -122,7 +126,14 @@ local order: {string} = {}
 --- Define a kind of lane, or define it again.
 function M.define(kind: Kind)
   if not kinds[kind.name] then
-    order[#order + 1] = kind.name
+    local at = #order + 1
+    for i, name in ipairs(order) do
+      if name == kind.before then
+        at = i
+        break
+      end
+    end
+    table.insert(order, at, kind.name)
   end
   kinds[kind.name] = kind
 end

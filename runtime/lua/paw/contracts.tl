@@ -2182,14 +2182,63 @@ local record contracts
     progress: function(self: ProducerRun, share: number)
   end
 
+  --- The kind of a control of a producer: a curve over the note, a value,
+  --- a record of values with a switch, or the phonemes of the lyric.
+  enum ProducerControlKind
+    "curve"
+    "value"
+    "record"
+    "phonemes"
+  end
+
+  --- A phoneme of a note: its text, and where it starts, in milliseconds
+  --- from the start of the note (below 0 before it).
+  record Phoneme
+    phoneme: string
+    ms: number
+  end
+
+  --- A value that a producer reads on each note (`controls` of a
+  --- `ProducerKind`). The note keeps it in its `meta`, under the key of
+  --- the producer (`meta` of the kind) and then `key`. `label` names it in
+  --- the editors (`key` when not given), and `unit` gives its unit.
+  --- - A `curve` is a lane of the note (`over` "note"): the own moves of
+  ---   the note of the type `move` (`bend`, `pressure` or `cc` with
+  ---   `number`), so that it goes with the note. `range` is its least and
+  ---   most value in `unit`.
+  --- - A `value` is a number from `range[1]` to `range[2]`, a field of the
+  ---   note line, `step` (1 when not given) for each `+` or `-`, and
+  ---   `default` when the note has none.
+  --- - A `record` is a field of the note line with values by name
+  ---   (`fields`: name to unit) and a switch (`toggle`: the name of the
+  ---   switch, which `~` switches).
+  --- - The `phonemes` are the phoneme row: `split(lyric)` gives the
+  ---   phonemes that the producer sings for a lyric.
+  record ProducerControl
+    key: string
+    kind: ProducerControlKind
+    label: string
+    unit: string
+    range: {number}
+    step: number
+    default: number
+    over: string
+    move: types.ControlType
+    number: integer
+    fields: {string: string}
+    toggle: string
+    split: function(lyric: string): {Phoneme}
+  end
+
   --- A kind of producer (`paw.producers.define`): what makes a derived
   --- take. `tier` says where it runs, `version` (1 when not given) is the
   --- version of what it makes, `ports` its inputs and outputs, `span`
   --- where its output goes for an input (the start and the length in
   --- beats), `run` makes the output of tier kernel from a `ProducerRun`,
   --- `job` makes the bake job of tier bake, `controls` gives the values
-  --- that it reads on each note, and `head` names the lane head that shows
-  --- it.
+  --- that it reads on each note (the roll shows them), `meta` the key of
+  --- the `meta` of a note that keeps them (the name of the producer when
+  --- not given), and `head` names the lane head that shows it.
   record ProducerKind is Kind
     tier: ProducerTier
     converts: boolean
@@ -2198,7 +2247,8 @@ local record contracts
     span: function(input: types.TakeContent): number, number
     run: function(run: ProducerRun): types.TakeContent
     job: function(run: ProducerRun): types.Meta
-    controls: {string: types.ParamSchema}
+    controls: {ProducerControl}
+    meta: string
     head: string
   end
 

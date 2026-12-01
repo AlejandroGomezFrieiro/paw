@@ -19,12 +19,17 @@ local EPS = 1e-9
 --- change that `+` (`by` 1) or `-` (`by` -1) makes, on the note grid of
 --- the window (`grid`, its step in beats), or nil when the field has no
 --- steps. `label` names the field in `K` and in the completion.
+--- `toggle` gives the change that `~` makes, for a field with a switch.
+--- `readonly` says why no key changes the field, for a field of data that
+--- nothing can change now.
 local record Field
   key: string
   label: string
   text: function(note: types.Note, clip: objects.Clip): string
   parse: function(text: string, note: types.Note, clip: objects.Clip): objects.NoteChangeInput, string
   step: function(note: types.Note, by: integer, clip: objects.Clip, grid: number): objects.NoteChangeInput
+  toggle: function(note: types.Note, clip: objects.Clip): objects.NoteChangeInput
+  readonly: string
 end
 
 --- A move of a note's own, kept with its start from the note's start: what

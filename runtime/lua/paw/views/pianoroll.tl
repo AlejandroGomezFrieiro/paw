@@ -375,6 +375,9 @@ local record PianoRoll is contracts.NoteEditor, clips.Window
   --- What the header says of the takes of the clips edited, and of the take
   --- at the cursor (paw/views/pianoroll_takes.tl); nil when they have none.
   takes_label: function(self: PianoRoll, c: types.Clip): string, string
+  --- What the header says of the producer that sings the clip
+  --- (paw/views/pianoroll_singer.tl); nil when none does.
+  singer_label: function(self: PianoRoll, c: types.Clip): string
   --- The edges of the takes and of the pieces of the comp that the roll
   --- edits, as ticks of the song in order: objects of `w` `b` `e`, as
   --- notes are (paw/views/pianoroll_takes.tl).
@@ -976,7 +979,9 @@ view.layer(
             length = note.length,
           }
           local mark: NoteMark = {
-            label = said and said.tag or music.name(note.pitch),
+            label = said and said.tag
+              or (note.lyric ~= nil and note.lyric ~= "" and note.lyric)
+              or music.name(note.pitch),
             style = style,
             color = colour,
             velocity = note.velocity,
@@ -1414,8 +1419,10 @@ local function draw_title(
   local portions = #clips.ids()
   local beat = timegrid.beat(self.tick)
   local note = self:note_at(self.pitch, timegrid.beat(self.tick - f.origin))
+  local sung = note and note.lyric ~= nil and note.lyric ~= "" and note.lyric .. " " or ""
   local right = string.format(
-    "%s %s%s · %s",
+    "%s%s %s%s · %s",
+    sung,
     music.name(self.pitch),
     paw.time.format(beat),
     note and " v" .. note.velocity or "",
@@ -1427,7 +1434,8 @@ local function draw_title(
   end
   if take_here then
     right = string.format(
-      "%s %s%s · %s · %s",
+      "%s%s %s%s · %s · %s",
+      sung,
       music.name(self.pitch),
       paw.time.format(beat),
       note and " v" .. note.velocity or "",
@@ -1447,7 +1455,8 @@ local function draw_title(
       focused = ctx.focused,
       name = string.format("%s › %s", part.name, c.name)
         .. (portions > 1 and not takes and string.format(" +%d", portions - 1) or "")
-        .. (takes and " · " .. takes or ""),
+        .. (takes and " · " .. takes or "")
+        .. (self.singer_label and self:singer_label(c) and " · " .. self:singer_label(c) or ""),
       context = roll_rows.label(win and win.pitch_folds, f.geometry.map.rows),
       right = right ~= "" and right or nil,
       reserve = reserve,
