@@ -339,8 +339,9 @@ only when a test moves it, so a test of a delay always gives the same
 result. On the `step` backend, the audio engine plays a block of sound only
 when the clock gets to the end of that block, so a meter after some blocks
 has the same value in each run. A test that starts the engine again with
-`paw.api.engine_restart` names no backend, and the engine stays on `step`. Work on other threads still takes its own time, for
-example a bake, the loading of a plugin or a render.
+`paw.api.engine_restart` names no backend, and the engine stays on `step`.
+
+The background work of paw, such as a bake, a render or a measurement of the mix, waits on this clock until the next turn of the kernel, and then runs to its end in the order it was asked for. So a test sees the end of each job in the same turn in each run. The loading of a plugin, the threads of a plugin and a helper program still take their own time.
 
 | Helper | What it does |
 | --- | --- |
@@ -357,7 +358,8 @@ example a bake, the loading of a plugin or a render.
 A test fails with `missed wakes` when work on another thread ended and
 paw found it only on its safety check, a quarter of a second later.
 The bug is in paw, not in the test: the thread did not wake paw when
-it ended. The `:messages` log names the kind of work.
+it ended. The `:messages` log names the kind of work. The background
+jobs of paw can't cause it, because paw wakes itself at the end of each job.
 
 For example, a test of a delay of 150 ms checks the state after
 `T.advance(149)` and again after `T.advance(1)`. On this clock,

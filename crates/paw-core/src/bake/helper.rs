@@ -1,5 +1,6 @@
 //! The helper lane: a bake made by another program (ffmpeg, an
-//! extension's helper), run and read on the kernel's I/O runtime.
+//! extension's helper). A job of the session runs it, and reads it with
+//! the kernel's I/O runtime.
 //!
 //! The helper writes its files into the entry's folder, which its command
 //! line names as `{out}`; the entry goes in place whole when the helper
@@ -18,6 +19,8 @@ use tokio::process::Command;
 use super::key::{BakeJob, EntryKey};
 use super::scheduler::{Bake, Lane, Made, Task};
 use super::store::{EntryWriter, Store, Write};
+use crate::doorbell::Woken;
+use crate::jobs::Jobs;
 
 /// The lines of a helper's errors kept for its failure message.
 const TAIL: usize = 4;
@@ -60,7 +63,7 @@ impl Bake for Helper {
         self.what.clone()
     }
 
-    fn start(self: Arc<Self>, task: Task) -> Result<()> {
+    fn start(self: Arc<Self>, task: Task, jobs: &Jobs) -> Result<()> {
         let key = EntryKey::new(&self.job, &self.tool);
         task.entry(key.id());
         let writer = match self.store.writer(&self.job, &key)? {
@@ -72,11 +75,12 @@ impl Bake for Helper {
             Write::Busy => bail!("another paw on this machine makes it now"),
         };
         let command = self.command(&writer)?;
-        crate::io_runtime::handle()?.spawn(async move {
-            let result = run(command, &self, &task).await;
+        let runtime = crate::io_runtime::handle()?;
+        let _ = jobs.submit(Woken::BAKES, "helper", move || {
+            let result = runtime.block_on(run(command, &self, &task));
             let result = result.and_then(|()| Ok(Made::Entry(writer.commit()?)));
             task.end(result);
-        });
+        })?;
         Ok(())
     }
 }
@@ -101,7 +105,7 @@ impl Helper {
             command.pre_exec(|| {
                 // Not to outlive paw, and to give way to it.
                 let _ = rustix::process::set_parent_process_death_signal(Some(rustix::process::Signal::TERM));
-                super::native::lower_priority();
+                crate::jobs::lower_priority();
                 Ok(())
             });
         }

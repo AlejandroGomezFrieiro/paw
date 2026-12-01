@@ -34,6 +34,7 @@ use crate::bake::key::{BakeJob, Digest, Operation, Output, RenderParams, Stream}
 use crate::bake::kept::{self, Found};
 use crate::bake::scheduler::{Bake, Gate, Lane, Made, Priority, Scheduler, Status, Task};
 use crate::bake::store::{EntryWriter, Store};
+use crate::jobs::Jobs;
 use crate::events::{BakeRendered, KernelEvent as E};
 use crate::freeze::key::{Scope, Stamps};
 use crate::freeze::{self, Replaces, States};
@@ -185,7 +186,7 @@ impl Bake for RenderBake {
         kept::is_kept(self.store.as_ref(), Some(&self.job), TOOL)
     }
 
-    fn start(self: Arc<Self>, task: Task) -> Result<()> {
+    fn start(self: Arc<Self>, task: Task, _: &Jobs) -> Result<()> {
         match kept::find(self.store.as_ref(), Some(&self.job), TOOL, &task) {
             Found::Kept(entry) => {
                 task.kept();
@@ -242,8 +243,8 @@ impl Freezes {
         self.stale.replace(None);
     }
 
-    pub(super) fn set_bell(&mut self, bell: paw_engine::Bell) {
-        self.bakes.set_bell(bell);
+    pub(super) fn set_workers(&mut self, bell: paw_engine::Bell, jobs: crate::jobs::Jobs) {
+        self.bakes.set_workers(bell, jobs);
     }
 
     pub(super) fn summary(&self) -> crate::bake::scheduler::Busy {
@@ -432,6 +433,7 @@ impl Session {
             if !self.freezes.asked.contains_key(&key) {
                 bail!("no freeze is asked for with the key {key}");
             }
+            self.clock.jobs.run_queued();
             self.render_poll();
             self.poll_freezes();
             std::thread::sleep(Duration::from_millis(2));

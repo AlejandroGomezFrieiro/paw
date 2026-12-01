@@ -220,3 +220,27 @@ fn a_ring_of_another_kind_does_not_clear_a_suspect() {
     assert_eq!(counted(&kernel), 1, "a render that ended with no ring");
     assert_eq!(kernel.shared.missed.get(), Woken::RENDER);
 }
+
+#[test]
+fn the_end_of_a_job_found_a_turn_before_its_ring_is_no_missed_wake_even_when_the_ring_lags_a_turn() {
+    let home = tempfile::tempdir().unwrap();
+    let log = Log::default();
+    let kernel = kernel(&home, &log);
+    let reactor = kernel.reactor();
+    let (release, wait) = std::sync::mpsc::channel::<()>();
+    let jobs = kernel.shared.session.borrow().jobs().clone();
+    let job = jobs.beside(Woken::RENDER, "test", move || wait.recv()).unwrap();
+
+    kernel.shared.looked_on_a_tick.set(true);
+    reactor.note_missed_wakes(Woken::empty(), Woken::RENDER);
+    reactor.note_missed_wakes(Woken::MESSAGES, Woken::empty());
+    assert_eq!(counted(&kernel), 0, "the job did not ring yet: its ring comes");
+
+    release.send(()).unwrap();
+    kernel.shared.waiter.wait(None).unwrap();
+    assert!(job.wait().is_some());
+    let woken = kernel.shared.waiter.doorbell().take();
+    reactor.note_missed_wakes(woken, Woken::empty());
+    assert_eq!(counted(&kernel), 0);
+    assert!(kernel.shared.missed.get().is_empty());
+}
