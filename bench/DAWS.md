@@ -228,6 +228,20 @@ set `window2-sweep` (the WINDOW2 build, two rounds) compare the window with
 REAPER at both sizes. The first table below comes from
 `window2-sweep`.
 
+### After the cleanup of 2026-12-01 (terminal only)
+
+Five interleaved pairs of 20 s at 187x56 cells, load average 1.2 to 2.8.
+The build before the cleanup (f937d89) uses 10.1 (9.3 to 10.4) % in the
+arrange view. It uses 10.4 (10.2 to 10.8) % in the mixer. `main` at 479d15e
+uses 10.8 (10.6 to 11.1) % and 11.3 (11.1 to 11.5) %. Both builds send
+the same bytes to the terminal.
+
+The terminal writer thread (`paw-terminal`) uses 0.9 % of a core while
+the demo song plays. It explains the difference. The values of the
+tables above (8.6 and 8.5 %) are lower than the build before the cleanup.
+The cause is in the 11 days before the cleanup, and was not searched.
+[The engine results](RESULTS.md) have the details.
+
 ## Where paw is still behind
 
 - **The arrange view and the mixer against REAPER on Xvfb.** In the

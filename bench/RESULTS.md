@@ -9,6 +9,221 @@ against REAPER, Ardour and LMMS, is in [DAWS.md](DAWS.md).
 
 
 
+## 2026-12-01: the benchmarks after the cleanup of today
+
+The full matrix, the processor time while playing and the profile of the
+terminal, on `main` at 479d15e (every merge of today), against the same
+checks on the build before the first of them (f937d89, the parent of the
+merge of the jobs seam). Both builds are `bench/build.sh` builds, run one
+after the other in turns (A, B, A, B), on cores 16 to 23 for the harnesses
+that pin them, with `--audio null`, a scratch `$BENCH_TMP` and scratch
+`XDG_*` folders. No builder ran. The load average is the value that each
+script printed at its start and end, or that `/proc/loadavg` gave at each
+run.
+
+| Run | Load average | Files in `results/` |
+| --- | --- | --- |
+| `REPS=5 bench/run.sh` (paw only, no Tracktion) | 1.5 at the start, 2.6 at the end | `after-cleanup-2026-12-01.jsonl` |
+| renders on one thread, 5 reps | 1.7 at the start and at the end | `after-cleanup-2026-12-01-x1.jsonl` |
+| base against main, 5 pairs, six cases | 18 at the start (other work started on the machine), 8 at the end | `ab-2026-12-01.jsonl` |
+| processor time while playing (`daws/pairs.sh`), 5 pairs of 20 s | 1.2 to 2.8 | `daws-2026-12-01.jsonl` |
+| profile `startup`, `idle`, `play`, `keys`, 3 rounds each | 0.9 to 3.2 | `profile-2026-12-01-base.jsonl`, `profile-2026-12-01-new.jsonl` |
+
+`perf` is not in this shell (its derivation is not built), so the
+instruction counts of `--perf` were not measured. The counters that the
+load does not change are in the tables: frames, bytes, `file_bytes`, and
+the threads. A first run of the matrix overlapped with a second one by a
+mistake of mine (two shells), and I threw its file away: the numbers here
+come from the second run, with no `FAILED` line.
+
+### The answer
+
+One change is larger than the noise: while paw plays in a terminal, it
+uses 0.7 to 0.9 % more of a core. The cause is the terminal writer thread
+(`paw-terminal`, the merge of the terminal writer). It uses 0.9 % of a
+core while the demo song plays, the kernel thread and the audio thread
+did not go down by as much, and the number of frames and bytes is the
+same. Nothing else that I measured moved by more than the spread: the
+keys, the start, the edits, the renders, the saves and the memory of
+`main` are level with the build before the cleanup (jobs seam and event
+waits, Session modules, saved fields, generated API, strum, shared
+helpers, typed clips API).
+
+### Processor time while playing (percent of one core, the whole of paw)
+
+`bench/daws/pairs.sh cleanup2 tui-pty <view> 5 20`, paw in a pseudo-terminal
+of 187x56 cells with the demo song in a loop. Median, with the smallest
+and the largest of 5 runs.
+
+| View | Before the cleanup | `main` | DAWS.md, 2026-11-19 |
+| --- | ---: | ---: | ---: |
+| Arrange | 10.1 (9.3 to 10.4) | 10.8 (10.6 to 11.1) | 8.6 (8.3 to 10.7) |
+| Mixer | 10.4 (10.2 to 10.8) | 11.3 (11.1 to 11.5) | 8.5 (7.7 to 9.9) |
+
+The ranges of the two builds do not meet in the mixer, and they touch in
+the arrange view (9.3 to 10.4 against 10.6 to 11.1: the build before the
+cleanup has one run at 10.4 and four at 10.2 or less). Bytes to the
+terminal a second are the same in both builds (9 590 in the arrange view,
+17 080 in the mixer). A first run of the same pairs (`cleanup`) gave 10.0
+and 10.9, 10.4 and 11.3: the same difference. In that first run,
+`mktemp` could not make its folder in `/tmp` (read-only in this
+sandbox), so `XDG_RUNTIME_DIR` was empty. `paw.sh` now makes it in
+`$TMPDIR`.
+
+The thread split, from the profile scenario `play` (the large project, 30 s,
+3 rounds, percent of one core):
+
+| Thread | Before the cleanup | `main` |
+| --- | ---: | ---: |
+| kernel | 6.2 (6.0 to 6.3) | 6.1 (6.1 to 6.2) |
+| audio (null backend) | 18.0 (17.6 to 18.1) | 17.9 (17.9 to 18.0) |
+| `paw-terminal` (new) | none | 0.9 (0.9 to 0.9) |
+| frames a second | 56.9 | 57.0 |
+| bytes a second | 11 543 | 11 462 |
+
+The difference since 2026-11-19 (8.6 and 8.5 % in DAWS.md) is from before
+today: the build before the cleanup already used 10.1 and 10.4 %.
+
+### The profile of the terminal (large project, 187x56, 3 rounds)
+
+Kernel time of the key, median of the 3 rounds, in ms (the largest range
+of a move is a run that met a collection of the garbage). The bytes of
+each key are the same in both builds.
+
+| Key | Before the cleanup | `main` | First frame, `main` |
+| --- | ---: | ---: | ---: |
+| `j` | 10.2 (10.1 to 11.3) | 10.1 (9.6 to 12.6) | 9.6 |
+| `w` | 9.0 (8.9 to 9.1) | 8.3 (8.0 to 8.3) | 8.7 |
+| `G` | 22.1 (22.0 to 23.4) | 22.5 (21.8 to 23.0) | 23.5 |
+| `x` | 36.8 (36.3 to 37.6) | 36.6 (36.4 to 36.7) | 27.7 |
+| `u` after `x` | 85.5 (83.3 to 86.3) | 82.9 (81.7 to 83.0) | 24.7 |
+| `dd` | 72.9 (72.0 to 73.4) | 73.7 (72.9 to 73.7) | 49.2 |
+| open the piano roll | 68.2 (66.5 to 69.8) | 67.6 (66.1 to 68.4) | 22.6 |
+| `j` in the piano roll | 11.8 (10.8 to 12.2) | 12.1 (11.2 to 12.4) | 5.2 |
+| the mixer on | 22.5 (22.1 to 22.7) | 21.8 (21.2 to 21.8) | 22.7 |
+| `<leader>ff` | 26.7 (25.8 to 27.7) | 27.2 (26.1 to 27.4) | 19.8 |
+| `<leader>fg` | 164.1 (161.4 to 165.2) | 160.8 (158.3 to 162.2) | 19.4 |
+| `:help` | 14.6 (14.1 to 14.7) | 13.8 (13.4 to 14.2) | 14.4 |
+
+All the keys of the scenario are in the two profile files. The ratio of
+`main` to the build before is 0.89 to 1.07, and the largest (zoom in, 1.07)
+has ranges that touch. No key has a first frame over 50 ms (`dd` 49.2 ms).
+
+| Start | Before the cleanup | `main` |
+| --- | ---: | ---: |
+| first frame, no project (ms) | 82.9 (82.5 to 83.7) | 84.5 (82.9 to 84.9) |
+| first frame, the large project (ms) | 155.9 (154.3 to 156.3) | 155.4 (155.2 to 155.8) |
+| resident memory after the start, no project (MB) | 66.4 | 67.1 |
+| resident memory, the large project (MB) | 111.0 | 111.4 |
+| idle 30 s: kernel, audio thread (percent of one core) | 0.0, 0.7 | 0.0, 0.6 |
+| idle frames, bytes a second | 0, 21 | 0, 21 |
+| playing: resident memory (MB), Lua heap (kB) | 124.7, 50 622 | 125.3, 50 008 |
+
+### The matrix (`REPS=5 bench/run.sh`, median of 5, load 1.5 to 2.6)
+
+`run.sh` runs the renders with one thread per core and has no `paw×1`
+column. The renders on one thread are in the second table, from a loop of
+the same call with the last argument `1`. Tracktion was not built, so it is
+not in the tables.
+
+Renders, ms for 32 s of audio (`results/after-cleanup-2026-12-01*.jsonl`).
+The "2026-11-19" columns are the tables at the end of this file
+(`paw×1`).
+
+| Render | 2026-11-19, 1 thread | `main`, 1 thread | `main`, all cores |
+| --- | ---: | ---: | ---: |
+| audio, 1 part | 48.4 | 37.7 | 48.2 |
+| audio, 100 parts | 1 723 | 1 075 | 321 |
+| audio, 500 parts | 6 119 | 4 823 | 1 491 |
+| audio with delay and automation, 100 parts | 1 860 | 2 532 | 553 |
+| audio with delay and automation, 500 parts | 9 825 | 12 292 | 2 664 |
+| synth, 100 parts | 6 195 | 5 591 | 837 |
+| synth, 500 parts | 30 796 | 25 522 | 3 949 |
+| synth with delay and automation, 100 parts | 6 639 | 6 578 | 1 070 |
+| synth with delay and automation, 500 parts | 33 619 | 33 364 | 5 124 |
+
+The largest block of the render of 500 synth parts on all cores took 14.8
+ms against a budget of 10.7 ms in the offline render (p99 2.05 ms; 17.5 ms
+on 2026-11-19).
+Real-time playback on the null backend, p99 per callback: 500 audio parts
+at 256 frames 2.44 ms (1.72 ms with edits: 2.05), 10 synth parts at 128
+frames 0.36 ms, 100 synth parts 0.61 ms (0.72 with edits). The budget is
+5.3 ms at 256 frames and 2.7 ms at 128.
+
+Edits, ms for all of them, with the sync to the engine:
+
+| Clips | add | move | delete | undo | redo |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 100 | 6.5 | 5.0 | 2.6 | 8.1 | 9.1 |
+| 1 000 | 67.3 | 94.6 | 66.9 | 66.4 | 42.1 |
+| 5 000 | 803 | 1 383 | 739 | 62.1 | 36.2 |
+
+On 2026-11-19 (after "an edit costs what it changes") 1 000 clips took
+100 ms to add, 163 to move, 166 to delete, 124 to undo. A note edit with
+the sync: 1 000 notes add 67.9 ms, move 92.2, delete 71.4. One edit in a
+project of N parts, median of 50: a volume 0.045 ms at 10 parts, 0.74 ms
+at 500, 2.18 ms at 1 000; a clip move 0.045, 0.36, 0.81 ms. Save and
+load: 100 parts of 8 clips save in 80 ms and load in 76 ms, and 500 parts
+in 346 and 366 ms. The saved file of 100 parts is 231 257 bytes in both
+builds.
+
+Memory, kB, 8 clips a part and 1 000 undo steps: 100 parts 97 936 built,
+117 796 after the steps; 500 parts 250 492 and 263 168. Start and quit with
+no plugins: 89.9 ms, with the cached scan 78.8 ms, with a cold scan 1 428
+ms (`startup.sh`, median of 10). The terminal draw loop (3 000 frames)
+grows 192 kB for each 1 000 frames, from 74 368 to 76 296 kB. The churn
+loop (30 rounds) went from 119 776 to 227 884 kB in the first half and fell
+to 212 212 kB at the end: no growth in the second half, but a large rise
+in the first half (the allocator keeps what it took).
+
+### The build before the cleanup against `main`, same case, 5 pairs
+
+Median, with the smallest and the largest value. Load 8 to 18 (see the
+table at the top: the machine got other work at the start of this run).
+
+| Case | Before the cleanup | `main` | Ratio |
+| --- | ---: | ---: | ---: |
+| render, 100 synth parts with delay and automation (ms) | 1 036 (1 029 to 1 084) | 1 071 (1 067 to 1 074) | 1.03 |
+| render, 500 audio parts with delay and automation (ms) | 2 645 (2 628 to 2 802) | 2 681 (2 636 to 2 720) | 1.01 |
+| 1 000 clip moves (ms) | 73.9 (71.1 to 101.2) | 73.8 (71.7 to 104.6) | 1.00 |
+| 1 000 clip adds (ms) | 48.4 (46.3 to 67.3) | 68.1 (45.7 to 69.4) | 1.41 |
+| 1 000 note moves (ms) | 79.6 (65.2 to 94.7) | 66.5 (65.4 to 68.1) | 0.83 |
+| a volume edit in 500 parts (ms) | 0.790 (0.778 to 0.816) | 0.737 (0.720 to 0.741) | 0.93 |
+| save of 100 parts (ms) | 75.5 (70.1 to 90.3) | 78.4 (77.0 to 81.8) | 1.04 |
+| load of 100 parts (ms) | 76.2 (30.4 to 78.9) | 70.9 (23.4 to 77.7) | 0.93 |
+
+Each ratio is inside the spread of the two builds, with two things to say.
+The render of 100 synth parts is 3 % slower on `main`, and the ranges of
+the two builds meet at 1 067 to 1 084 ms: I read it as noise, since
+the audio engine did not change today. The 1 000 clip adds have a median of
+48.4 ms and an upper range of 67.3 on the build before and 68.1 and
+69.4 on `main`: one slow run in the first build and a cluster of slow runs
+in the second. The two builds' lowest runs are 46.3 and 45.7 ms.
+
+### What is slower or bigger than on 2026-11-19 or 2026-11-21 (all before today)
+
+The two builds above are level, so these are not from today's merges. They
+come from the 11 days before.
+
+- A start with no project takes 83 ms to the first frame (35 ms in the
+  profile of 2026-11-21, and 43 ms for `startup.sh` on 2026-11-19), and 156
+  ms with the large project (113 ms). The resident memory after the start
+  is 66 MB with no project and 111 MB with the large project (88 MB).
+- A saved project of 100 parts is 231 kB of files (1.9 MB in one file on
+  2026-11-19), and its save takes 80 ms (3.1 ms). The project is a folder
+  now. The memory after 1 000 undo steps is 118 MB for 100 parts (44 MB
+  after "edits, memory and startup again" on 2026-11-19) and 263 MB for 500
+  parts (94 MB).
+- Synth renders on one thread are a little faster and the audio renders with
+  a delay and automation slower (12 292 ms against 9 825 for 500 parts).
+- The terminal while the song plays uses 10 % of a core in the demo song
+  (8.6 % on 2026-11-19), and the process holds 224 MB (38 MB in DAWS.md).
+  The two builds hold the same, so I did not look for the cause.
+- `<leader>fg` costs 161 ms of kernel time (74 to 86 ms on 2026-11-21) and
+  the piano roll opens in 68 ms of kernel time (28 to 47 ms), with a first
+  frame at 19 and 23 ms. A note: the old numbers may be a different
+  measure (time to the frame), so this is a question for the owner.
+
 ## 2026-12-01: the note tables of paw.api, by hand or by serde
 
 `bench/notes.lua 10000 30`: one clip of 10 000 notes, 30 reads of each

@@ -48,6 +48,7 @@ lane.
 The results go to `$BENCH_TMP/profile` (`BENCH_TMP` is `/tmp/paw-bench`
 when it is not set), one JSON line for each measurement in
 `results.jsonl`.
+The scratch folders of a run go to `$TMPDIR` (`/tmp` when it is not set).
 
 | Scenario | What it does | What it measures |
 | --- | --- | --- |

@@ -193,7 +193,7 @@ class Screen:
 class Paw:
     def __init__(self, opts, project, extra_args=(), env_extra=None):
         self.opts = opts
-        self.run = tempfile.mkdtemp(prefix="paw-prof.", dir="/tmp")
+        self.run = tempfile.mkdtemp(prefix="paw-prof.", dir=os.environ.get("TMPDIR", "/tmp"))
         os.chmod(self.run, 0o700)
         self.sock_path = os.path.join(self.run, "s")
         xdg = os.path.join(opts.out, "xdg", opts.label)
