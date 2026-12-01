@@ -1168,10 +1168,11 @@ local function pick_at(place: types.ChainPlace, insert: boolean, kept?: Kept)
         return e and racks.format(e) or source.format(item)
       end,
       rank = function(item: contracts.PickInfo, query: string, line: string): number
-        if not extra(item) then
-          return source.rank(item, query, line)
+        local e = extra(item)
+        if e then
+          return racks.rank(e, query, line)
         end
-        return query:match("%S") and paw.pick.match(query, line, false) or 0
+        return source.rank(item, query, line)
       end,
       preview = function(item: contracts.PickInfo, width: integer, height: integer): {string | contracts.PageLine}
         local e = extra(item)
