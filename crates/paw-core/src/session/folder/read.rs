@@ -1,0 +1,945 @@
+//! The read: a project put together again from the files of its folder,
+//! the disk's or those in memory ([`ProjectFiles`]).
+
+use super::*;
+
+/// A project folder read back.
+pub struct Read {
+    pub project: Project,
+    pub transport: Value,
+    pub screen: Option<Value>,
+    /// The file each MIDI clip's notes were read from, by clip id.
+    pub clip_files: HashMap<u64, PathBuf>,
+    /// What could not be read, said once each.
+    pub problems: Vec<String>,
+}
+
+pub(super) fn read_json(fs: &dyn ProjectFiles, path: &Path) -> Result<Value> {
+    let text = fs.read(path).with_context(|| format!("reading {}", path.display()))?;
+    serde_json::from_slice(&text).with_context(|| format!("parsing {}", path.display()))
+}
+
+pub(super) fn from_toml(value: toml::Value) -> Value {
+    match value {
+        toml::Value::String(s) => Value::String(s),
+        toml::Value::Integer(i) => json!(i),
+        toml::Value::Float(f) => json!(f),
+        toml::Value::Boolean(b) => Value::Bool(b),
+        toml::Value::Datetime(d) => Value::String(d.to_string()),
+        toml::Value::Array(list) => Value::Array(list.into_iter().map(from_toml).collect()),
+        toml::Value::Table(map) => {
+            Value::Object(map.into_iter().map(|(k, v)| (k, from_toml(v))).collect())
+        }
+    }
+}
+
+/// The JSON of a part from its folder, its clips' files still to read:
+/// (part, the files its MIDI clips name by the clips' place).
+fn read_part(
+    fs: &dyn ProjectFiles,
+    home: &Home,
+    dir: &Path,
+    folder: &Path,
+    problems: &mut Vec<String>,
+) -> Result<(Value, Option<chain_file::Links>)> {
+    let base = dir.join(folder);
+    let mut part = read_json(fs, &base.join(PART_FILE))?;
+    let graph = read_graph(fs, &base.join(CHAIN_FILE))?;
+    let chain_file = part
+        .as_object_mut()
+        .and_then(|t| t.remove("devices_file"))
+        .and_then(|v| v.as_str().map(|s| home.resolve(Path::new(s), &base)));
+    let (chain, chain_source) = match (chain_file, &graph) {
+        (Some(file), _) => match read_chain(fs, home, &file, problems) {
+            Ok(chain) => (chain, Some(file)),
+            Err(e) => {
+                problems.push(format!("{e:#}: the part has no devices until it is there"));
+                (Vec::new(), Some(file))
+            }
+        },
+        (None, Some(graph)) => {
+            let mut devices = graph.fields.get("devices").and_then(Value::as_array).cloned().unwrap_or_default();
+            for device in &mut devices {
+                load_device_files(fs, home, &base, device, problems);
+            }
+            (devices, None)
+        }
+        (None, None) => (read_chain(fs, home, &base.join(DEVICES_FILE), problems)?, None),
+    };
+    let links = graph.map(|graph| {
+        let chain_file::Read { mut fields, role, links, problems: lines } = graph;
+        problems.extend(lines);
+        fields.remove("devices");
+        if let Some(map) = part.as_object_mut() {
+            map.extend(fields);
+            if let Some(role) = role {
+                let meta = map.entry("meta").or_insert_with(|| json!({}));
+                meta[role] = json!(true);
+            }
+        }
+        links
+    });
+    if part.get(OLD_CLIP_LANES).is_some() {
+        bail!(
+            "{}: `{OLD_CLIP_LANES}` is the list of lanes of an older paw, which this paw does not read: it reads one list, `lanes`",
+            base.join(PART_FILE).display()
+        );
+    }
+    let (lanes, mut clips) = read_lanes(fs, &base, &part)?;
+    name_lane_wires(&mut part, &lanes, &base, problems);
+    let map = part.as_object_mut().context("a part")?;
+    if let Some(Value::Array(own)) = map.remove("clips") {
+        clips.splice(0..0, own);
+    }
+    if let Some(Value::Array(order)) = map.remove(CLIP_ORDER) {
+        let places: HashMap<u64, usize> = order.iter().enumerate().filter_map(|(i, id)| Some((id.as_u64()?, i))).collect();
+        clips.sort_by_cached_key(|clip| clip.get("id").and_then(Value::as_u64).and_then(|id| places.get(&id).copied()).unwrap_or(order.len()));
+    }
+    map.insert("clips".into(), Value::Array(clips));
+    map.insert("devices".into(), Value::Array(chain));
+    map.insert("lanes".into(), Value::Array(lanes));
+    if let Some(file) = chain_source {
+        map.insert("chain_source".into(), json!(file));
+    }
+    Ok((part, links))
+}
+
+/// Give the wire of each lane of a part record, which `devices.chain` names
+/// by the name of the lane, the id of its lane. A wire from a lane that
+/// the part does not have is left out, with a problem. A wire of a
+/// `part.json` of before names its lane by its id already.
+fn name_lane_wires(part: &mut Value, lanes: &[Value], base: &Path, problems: &mut Vec<String>) {
+    let Some(Value::Array(wires)) = part.get_mut(chain_file::LANE_WIRES) else { return };
+    wires.retain_mut(|wire| {
+        if wire.get("lane").is_some_and(Value::is_u64) {
+            return true;
+        }
+        let name = wire.get("lane").and_then(Value::as_str).unwrap_or_default().to_owned();
+        let id = lanes.iter().find(|lane| lane.get("name").and_then(Value::as_str) == Some(&name)).and_then(|lane| lane.get("id").cloned());
+        match id {
+            Some(id) => {
+                wire["lane"] = id;
+                true
+            }
+            None => {
+                problems.push(format!("{}: a wire from the lane \"{name}\", which the part does not have: it is left out", base.join(CHAIN_FILE).display()));
+                false
+            }
+        }
+    });
+}
+
+/// The records of the parts of a folder, the record of its master, and the
+/// links of each record read from a `devices.chain`, by its place (the
+/// master is after the parts).
+type ReadParts = (Vec<Value>, Value, Vec<(usize, chain_file::Links)>);
+
+/// The part graph of a part folder from its `devices.chain`, or `None` for
+/// a folder that has no such file: a folder of before, whose `part.json`
+/// and `devices.json` hold the mix.
+fn read_graph(fs: &dyn ProjectFiles, file: &Path) -> Result<Option<chain_file::Read>> {
+    if !fs.exists(file) {
+        return Ok(None);
+    }
+    let bytes = fs.read(file).with_context(|| format!("reading {}", file.display()))?;
+    let text = std::str::from_utf8(&bytes).with_context(|| format!("reading {}", file.display()))?;
+    chain_file::read(text, file).map(Some)
+}
+
+/// The key of `part.json` that held the names of the clip lanes before
+/// the lanes of every kind were one list, `lanes`.
+const OLD_CLIP_LANES: &str = "clip_lanes";
+
+/// The lanes that `part.json` names, read from `<base>/lanes/<lane>/`,
+/// each clip lane with its takes in place of their folders' names, and the
+/// clips of every take, each with its take.
+fn read_lanes(fs: &dyn ProjectFiles, base: &Path, part: &Value) -> Result<(Vec<Value>, Vec<Value>)> {
+    let names = |value: &Value, key: &str| -> Vec<String> {
+        value.get(key).and_then(Value::as_array).into_iter().flatten().filter_map(|n| n.as_str().map(str::to_string)).collect()
+    };
+    let mut lanes = Vec::new();
+    let mut clips = Vec::new();
+    for lane_name in names(part, "lanes") {
+        let lane_dir = base.join(LANES_DIR).join(&lane_name);
+        let mut lane = read_json(fs, &lane_dir.join(LANE_FILE))?;
+        if is_curve_lane(&lane) {
+            lanes.push(lane);
+            continue;
+        }
+        let mut takes = Vec::new();
+        for take_name in names(&lane, "takes") {
+            let mut take = read_json(fs, &lane_dir.join(TAKES_DIR).join(&take_name).join(TAKE_FILE))?;
+            let id = take.get("id").cloned().unwrap_or(Value::Null);
+            if let Some(Value::Array(list)) = take.as_object_mut().and_then(|t| t.remove("clips")) {
+                for mut clip in list {
+                    clip["take"] = id.clone();
+                    clips.push(clip);
+                }
+            }
+            takes.push(take);
+        }
+        lane["takes"] = Value::Array(takes);
+        lanes.push(lane);
+    }
+    Ok((lanes, clips))
+}
+
+/// The devices of a chain file (a `devices.json`), each with its state
+/// read from the file beside it that it names. A file that is not there is
+/// an empty chain.
+pub(crate) fn read_chain(
+    fs: &dyn ProjectFiles,
+    home: &Home,
+    file: &Path,
+    problems: &mut Vec<String>,
+) -> Result<Vec<Value>> {
+    let base = file.parent().map(Path::to_path_buf).unwrap_or_default();
+    let devices = match read_json(fs, file) {
+        Ok(Value::Array(list)) => list,
+        Ok(_) => bail!("{} is not a list of devices", file.display()),
+        Err(e) if !fs.exists(file) => {
+            let _ = e;
+            Vec::new()
+        }
+        Err(e) => return Err(e),
+    };
+    let mut chain = Vec::new();
+    for mut d in devices {
+        load_device_files(fs, home, &base, &mut d, problems);
+        chain.push(d);
+    }
+    Ok(chain)
+}
+
+/// Give the device `d` the state and the files beside it that it names
+/// (`state_file`, `file_names`), read from `base`.
+fn load_device_files(fs: &dyn ProjectFiles, home: &Home, base: &Path, d: &mut Value, problems: &mut Vec<String>) {
+    if let Some(name) = d.get("state_file").and_then(Value::as_str).map(str::to_string) {
+        let path = home.resolve(Path::new(&name), base);
+        match fs.read(&path) {
+            Ok(bytes) => d["state"] = json!(BASE64.encode(bytes)),
+            Err(e) => problems.push(format!("{}: {e}", path.display())),
+        }
+        d.as_object_mut().map(|o| o.remove("state_file"));
+    }
+    if let Some(names) = d.get("file_names").and_then(Value::as_object).cloned() {
+        let mut files = serde_json::Map::new();
+        for (key, name) in names {
+            let Some(name) = name.as_str() else { continue };
+            let path = home.resolve(Path::new(name), base);
+            match fs.read(&path) {
+                Ok(bytes) => {
+                    files.insert(key, json!(BASE64.encode(bytes)));
+                }
+                Err(e) => problems.push(format!("{}: {e}", path.display())),
+            }
+        }
+        d["files"] = Value::Object(files);
+        d.as_object_mut().map(|o| o.remove("file_names"));
+    }
+}
+
+/// The folder that the clip files of a part folder outside the project are
+/// named from: the project that the part folder is in (`<project>/parts/
+/// <name>`), or the part folder itself.
+pub(super) fn part_root(folder: &Path) -> PathBuf {
+    match folder.parent() {
+        Some(parts) if parts.file_name().is_some_and(|n| n == PARTS_DIR) => {
+            parts.parent().map(Path::to_path_buf).unwrap_or_default()
+        }
+        _ => folder.to_path_buf(),
+    }
+}
+
+/// A part folder outside a project, read as a part that refers to it:
+/// with the id `id` that the project gave it (when `None`, its id in the
+/// folder, or a new one when the project has that), the other ids the
+/// project does not have (`used`), and played into the master with no
+/// sends, no group and no VCAs, because the parts of its folder's song
+/// that they name are not here.
+pub(crate) fn read_outside_part(
+    fs: &dyn ProjectFiles,
+    home: &Home,
+    folder: &Path,
+    id: Option<u64>,
+    used: &mut BTreeSet<u64>,
+    problems: &mut Vec<String>,
+) -> Result<Value> {
+    let (mut part, _) = read_part(fs, home, Path::new(""), folder, problems)
+        .with_context(|| format!("reading the part {}", folder.display()))?;
+    let map = part.as_object_mut().with_context(|| format!("{}: a part is a table", folder.display()))?;
+    if id.is_some() {
+        map.remove("id");
+    }
+    renumber(&mut part, used, false);
+    if let Some(map) = part.as_object_mut() {
+        if let Some(id) = id {
+            map.insert("id".into(), json!(id));
+        }
+        map.insert("source".into(), json!(folder));
+        map.insert("output".into(), Value::Null);
+        map.insert("sends".into(), json!([]));
+        for key in ["origin", "chain_origin", "parent"] {
+            map.remove(key);
+        }
+        if let Some(Value::Object(meta)) = map.get_mut("meta") {
+            meta.remove("vcas");
+        }
+    }
+    if let Some(Value::Array(devices)) = part.get_mut("devices") {
+        for d in devices {
+            if let Some(o) = d.as_object_mut() {
+                o.remove("sidechain");
+                o.remove("outputs");
+            }
+        }
+    }
+    Ok(part)
+}
+
+/// Whether a name in `project.toml`'s list of parts is a part folder
+/// outside the project (a path), not a folder in its `parts`.
+fn is_outside_entry(name: &str) -> bool {
+    name.contains('/') || name.starts_with('~')
+}
+
+/// Take the file a clip's entry names out of it, leaving an empty note
+/// list to fill.
+pub(super) fn take_clip_file(
+    fs: &dyn ProjectFiles,
+    home: &Home,
+    clip: &mut Value,
+    files: &mut Vec<(u64, PathBuf)>,
+    dir: &Path,
+    problems: &mut Vec<String>,
+) -> Result<()> {
+    drop_old_recipes(clip, problems);
+    let id = clip.get("id").and_then(Value::as_u64).unwrap_or(0);
+    let Some(content) = clip.get_mut("content") else {
+        return Ok(());
+    };
+    if content.get("kind").and_then(Value::as_str) == Some("custom") {
+        return take_custom_files(fs, home, content, dir);
+    }
+    if content.get("kind").and_then(Value::as_str) == Some("audio") {
+        if let Some(file) = content.as_object_mut().and_then(|c| c.remove("edits_file")) {
+            let path = home.resolve(Path::new(file.as_str().unwrap_or_default()), dir);
+            content["edits"] = read_json(fs, &path).unwrap_or_else(|_| json!([]));
+        }
+        return Ok(());
+    }
+    if content.get("kind").and_then(Value::as_str) != Some("midi") {
+        return Ok(());
+    }
+    if let Some(file) = content.get("file").and_then(Value::as_str) {
+        files.push((id, home.resolve(Path::new(file), dir)));
+    }
+    *content = json!({ "kind": "midi", "notes": [] });
+    read_take_files(fs, home, clip, dir, problems);
+    Ok(())
+}
+
+/// Take the recipe and the seed that an older paw kept on a take of a
+/// clip's entry out of it, with a line in `problems`: a recipe has no hash
+/// of its source, so the take is a source take now.
+fn drop_old_recipes(clip: &mut Value, problems: &mut Vec<String>) {
+    let name = clip.get("name").and_then(Value::as_str).unwrap_or_default().to_owned();
+    let Some(list) = clip.pointer_mut("/takes/list").and_then(Value::as_array_mut) else { return };
+    for (i, take) in list.iter_mut().enumerate() {
+        let Some(take) = take.as_object_mut() else { continue };
+        take.remove("seed");
+        if take.remove("recipe").is_some() {
+            let label = take.get("name").and_then(Value::as_str).map_or_else(|| (i + 1).to_string(), str::to_owned);
+            problems.push(crate::model::takes::old_recipe(&name, &label));
+        }
+    }
+}
+
+/// Put the notes of each MIDI take of a clip's entry back into it, from the
+/// clip file that the take names as its `content.file`. A take whose file
+/// is missing or cannot be read is left out, and `problems` says so; with
+/// one take left, the clip keeps no takes.
+fn read_take_files(fs: &dyn ProjectFiles, home: &Home, clip: &mut Value, dir: &Path, problems: &mut Vec<String>) {
+    let name = clip.get("name").and_then(Value::as_str).unwrap_or_default().to_owned();
+    let Some(takes) = clip.get_mut("takes") else { return };
+    let active = takes.get("active").and_then(Value::as_u64).and_then(|a| usize::try_from(a).ok()).unwrap_or(0);
+    let Some(list) = takes.get_mut("list").and_then(Value::as_array_mut) else { return };
+    let mut kept = Vec::with_capacity(list.len());
+    let mut new_active = active;
+    for (i, mut take) in std::mem::take(list).into_iter().enumerate() {
+        if let Some(path) = take.pointer("/content/file").and_then(Value::as_str).map(|f| home.resolve(Path::new(f), dir)) {
+            let read = fs
+                .read(&path)
+                .with_context(|| format!("reading {}", path.display()))
+                .and_then(|bytes| clipfile::decode(&bytes));
+            match read {
+                Ok(read) => {
+                    if !read.skipped.is_empty() {
+                        problems.push(format!("{}: left out {}", path.display(), read.skipped.join(", ")));
+                    }
+                    let content = ClipContent::Midi { notes: Notes::from(read.notes), controls: read.controls };
+                    take["content"] = serde_json::to_value(content).unwrap_or_default();
+                }
+                Err(e) => {
+                    problems.push(format!("clip {name}: take {} is left out: {e:#}", i + 1));
+                    if i < active {
+                        new_active -= 1;
+                    }
+                    continue;
+                }
+            }
+        }
+        kept.push(take);
+    }
+    if kept.len() < 2 {
+        clip.as_object_mut().map(|c| c.remove("takes"));
+        return;
+    }
+    *list = kept;
+    takes["active"] = json!(new_active);
+}
+
+/// The text of a file that a custom clip's entry names.
+fn read_text(fs: &dyn ProjectFiles, home: &Home, file: &str, dir: &Path) -> Result<String> {
+    let path = home.resolve(Path::new(file), dir);
+    let bytes = fs.read(&path).with_context(|| format!("reading {}", path.display()))?;
+    String::from_utf8(bytes.into_owned()).with_context(|| format!("reading {}", path.display()))
+}
+
+/// Put the files that a custom clip's entry names back into it: its data,
+/// its signals and its sound when that is MIDI. An error names the file and,
+/// for JSON, the line and column.
+fn take_custom_files(fs: &dyn ProjectFiles, home: &Home, content: &mut Value, dir: &Path) -> Result<()> {
+    let Some(map) = content.as_object_mut() else {
+        return Ok(());
+    };
+    let data = map.get("data").and_then(Value::as_object);
+    if let Some(file) = data.and_then(|d| d.get("json_file")).and_then(Value::as_str) {
+        let value = read_json(fs, &home.resolve(Path::new(file), dir))?;
+        map.insert("data".into(), json!({ "json": value }));
+    } else if let Some(file) = data.and_then(|d| d.get("text_file")).and_then(Value::as_str) {
+        let ext = data.and_then(|d| d.get("ext")).cloned().unwrap_or(Value::Null);
+        let text = read_text(fs, home, file, dir)?;
+        map.insert("data".into(), json!({ "text": { "ext": ext, "text": text } }));
+    }
+    if let Some(file) = map.remove("signals_file") {
+        let path = home.resolve(Path::new(file.as_str().unwrap_or_default()), dir);
+        map.insert("signals".into(), read_json(fs, &path)?);
+    }
+    let sound = map.get("sound").and_then(|s| s.get("file")).and_then(Value::as_str);
+    if let Some(file) = sound {
+        let path = home.resolve(Path::new(file), dir);
+        let bytes = fs.read(&path).with_context(|| format!("reading {}", path.display()))?;
+        let read = clipfile::decode(&bytes).with_context(|| format!("reading {}", path.display()))?;
+        let midi = ClipContent::Midi { notes: Notes::from(read.notes), controls: read.controls };
+        map.insert("sound".into(), serde_json::to_value(&midi)?);
+    }
+    Ok(())
+}
+
+/// Read a project folder (`dir/project.toml`) from the disk.
+pub(crate) fn read(home: &Home, dir: &Path) -> Result<Read> {
+    read_from(&DiskFiles, home, dir)
+}
+
+/// Read the project folder `dir` from `fs`: the disk, or its files in
+/// memory.
+pub fn read_from(fs: &dyn ProjectFiles, home: &Home, dir: &Path) -> Result<Read> {
+    read_with(fs, home, dir, &dir.join(PROJECT_FILE))
+}
+
+/// Read a project folder with `head_path` in place of its `project.toml`
+/// (its `.bak`, for one that is damaged).
+pub(crate) fn read_with(fs: &dyn ProjectFiles, home: &Home, dir: &Path, head_path: &Path) -> Result<Read> {
+    read_at(fs, home, dir, head_path, 0)
+}
+
+/// [`read_with`] for a project folder that `depth` songs refer to as a
+/// subproject (`nests::adopt_references`).
+pub(super) fn read_at(fs: &dyn ProjectFiles, home: &Home, dir: &Path, head_path: &Path, depth: usize) -> Result<Read> {
+    let (mut head, order, nest_names, transport) = read_head(fs, head_path)?;
+    let mut problems = Vec::new();
+    let mut files = Vec::new();
+    let mut entries: Vec<PartEntry> = order.iter().map(|name| PartEntry::of(name, Path::new(""), None)).collect();
+    let mut references = Vec::new();
+    let mut nests = nests::read_heads(fs, dir, &nest_names, &mut entries, &mut references, &mut problems)?;
+    let (mut parts, mut master, links) = read_all_parts(fs, home, dir, &entries, &mut files, &mut problems)?;
+    let mut records: Vec<&mut Value> = parts.iter_mut().chain(std::iter::once(&mut master)).collect();
+    chain_file::settle(&mut records, links, &mut problems);
+    problems.extend(parts.iter().filter_map(crate::model::lost_at_load));
+    nests::tag_parts(&mut nests.heads, &entries, &mut parts)?;
+    let map = head
+        .as_object_mut()
+        .expect("read_head checked that the head is a table");
+    map.insert("parts".into(), Value::Array(parts));
+    if !nests.heads.is_empty() {
+        map.insert("nests".into(), Value::Array(std::mem::take(&mut nests.heads)));
+    }
+    map.insert("master".into(), master);
+    let meta = match read_json(fs, &dir.join(META_FILE)) {
+        Ok(v) => v,
+        Err(_) if !fs.exists(&dir.join(META_FILE)) => json!({}),
+        Err(e) => return Err(e),
+    };
+    map.insert("meta".into(), meta);
+    if fs.exists(&dir.join(RACKS_FILE)) {
+        map.insert("racks".into(), read_json(fs, &dir.join(RACKS_FILE))?);
+    }
+    let screen = read_json(fs, &dir.join(SCREEN_FILE)).ok();
+    let links = take_link_names(&mut head);
+    let mut project: Project =
+        serde_json::from_value(head).with_context(|| format!("reading {}", dir.display()))?;
+    project.sections = read_sections(fs, dir, &mut problems)?;
+    nests.give_sections(&mut project);
+    let clip_files = fill_clips(fs, &mut project, &files, &mut problems, dir);
+    problems.extend(project.link_by_names(&links));
+    for part in project.all_parts() {
+        part.check_lanes().with_context(|| format!("reading {}", dir.display()))?;
+    }
+    problems.extend(old_meta::convert(&mut project));
+    problems.extend(project.take_route_problems());
+    bring_outside_racks(fs, &mut project, &mut problems);
+    nests::adopt_references(fs, home, dir, &mut project, references, &mut problems, depth)?;
+    problems.extend(project.take_double_letters());
+    Ok(Read {
+        project,
+        transport,
+        screen,
+        clip_files,
+        problems,
+    })
+}
+
+/// Take the name of its link out of each linked clip of the parts of
+/// `head`: (clip id, link name), in the order of the parts and their
+/// clips. The project links them by name when the clips have their notes
+/// ([`Project::link_by_names`]).
+fn take_link_names(head: &mut Value) -> Vec<(u64, String)> {
+    let mut names = Vec::new();
+    if let Some(Value::Array(parts)) = head.get_mut("parts") {
+        for part in parts {
+            take_links_of_part(part, &mut names);
+        }
+    }
+    if let Some(master) = head.get_mut("master") {
+        take_links_of_part(master, &mut names);
+    }
+    names
+}
+
+pub(super) fn take_links_of_part(part: &mut Value, names: &mut Vec<(u64, String)>) {
+    for key in ["clips", "cues"] {
+        let Some(Value::Array(clips)) = part.get_mut(key) else { continue };
+        for clip in clips {
+            let Some(map) = clip.as_object_mut() else { continue };
+            let Some(id) = map.get("id").and_then(Value::as_u64) else { continue };
+            if let Some(Value::String(name)) = map.get("link") {
+                names.push((id, name.clone()));
+                map.remove("link");
+            }
+        }
+    }
+}
+
+/// The sections of the project folder `dir`: each file under `ext/` and
+/// `templates/`, as bytes. A file whose path is not a section path is left
+/// where it is and said in `problems`.
+pub(super) fn read_sections(fs: &dyn ProjectFiles, dir: &Path, problems: &mut Vec<String>) -> Result<Sections> {
+    let mut sections = Vec::new();
+    for root in SECTION_ROOTS {
+        for file in fs.files_under(&dir.join(root)) {
+            let rel = file.strip_prefix(dir).unwrap_or(&file);
+            let Some(path) = rel.to_str().and_then(|text| RelPath::parse(text).ok()) else {
+                problems.push(format!("{}: not a name that paw keeps; it stays as it is", rel.display()));
+                continue;
+            };
+            let bytes = fs.read(&file).with_context(|| format!("reading {}", file.display()))?;
+            sections.push((path, Arc::from(bytes.into_owned())));
+        }
+    }
+    Ok(sections.into_iter().collect())
+}
+
+/// The head of a project folder (`project.toml`): the head as JSON
+/// without the lists of parts and nests and the transport, which come
+/// back apart.
+fn read_head(fs: &dyn ProjectFiles, head_path: &Path) -> Result<(Value, Vec<PartListEntry>, Vec<String>, Value)> {
+    let bytes = fs.read(head_path).with_context(|| format!("reading {}", head_path.display()))?;
+    let text = std::str::from_utf8(&bytes).with_context(|| format!("reading {}", head_path.display()))?;
+    let head: toml::Value =
+        toml::from_str(text).with_context(|| format!("parsing {}", head_path.display()))?;
+    let mut head = from_toml(head);
+    let map = head
+        .as_object_mut()
+        .context("project.toml is not a table")?;
+    let version = map
+        .remove("version")
+        .and_then(|v| v.as_u64())
+        .unwrap_or(VERSION as u64);
+    if version > VERSION as u64 {
+        bail!("{} was saved by a newer version", head_path.display());
+    }
+    let order: Vec<PartListEntry> = match map.remove("parts") {
+        Some(v) => {
+            serde_json::from_value(v).context("project.toml: parts is a list of folder names and of { folder, id } entries")?
+        }
+        None => Vec::new(),
+    };
+    let nests: Vec<String> = match map.remove("nests") {
+        Some(v) => {
+            serde_json::from_value(v).context("project.toml: nests is a list of folder names")?
+        }
+        None => Vec::new(),
+    };
+    let transport = map.remove("transport").unwrap_or(Value::Null);
+    Ok((head, order, nests, transport))
+}
+
+/// The linked rack definitions of the song that has the folder `root`:
+/// its `racks.json`, or none when it has no such file.
+pub(super) fn read_song_racks(fs: &dyn ProjectFiles, root: &Path) -> Result<crate::model::linked::Defs<crate::model::RackDef>> {
+    let file = root.join(RACKS_FILE);
+    if !fs.exists(&file) {
+        return Ok(Default::default());
+    }
+    serde_json::from_value(read_json(fs, &file)?).with_context(|| format!("reading {}", file.display()))
+}
+
+/// Give each part that refers to a part folder outside the project the
+/// rack definitions that its chain links, from the racks.json of the song
+/// that the folder is in. The project does not save them: the folder has
+/// them. A part whose definition is not there plays as a copy, and a
+/// problem says so.
+fn bring_outside_racks(fs: &dyn ProjectFiles, project: &mut Project, problems: &mut Vec<String>) {
+    let outside: Vec<(u64, PathBuf)> = project
+        .all_parts()
+        .filter(|t| !t.linked_racks().is_empty())
+        .filter_map(|t| Some((t.id(), t.source.clone()?)))
+        .collect();
+    for (id, folder) in outside {
+        let brought = read_song_racks(fs, &part_root(&folder)).and_then(|racks| project.bring_racks(id, &racks));
+        if let Err(e) = brought {
+            problems.push(format!("{e:#}; it plays as a copy until then"));
+            project.unlink_racks_of(id);
+        }
+    }
+}
+
+/// A part to read: from its folder in the project, or from a part folder
+/// outside it, for the song or a nest.
+pub(super) struct PartEntry {
+    /// The folder in the project (`parts/Bass`, `nests/Bridge/master`), or
+    /// the path of one outside it as the list names it.
+    pub folder: PathBuf,
+    pub outside: bool,
+    pub nest: Option<u64>,
+    /// The nest's master part (`nests/<name>/master`).
+    pub master: bool,
+    /// The id that the project gives the part of a folder outside it.
+    pub id: Option<u64>,
+}
+
+impl PartEntry {
+    /// An entry of a list of parts (`project.toml`'s, a `nest.toml`'s)
+    /// whose folders are in `<root>/parts`.
+    pub(super) fn of(entry: &PartListEntry, root: &Path, nest: Option<u64>) -> Self {
+        let outside = |folder: &str, id| Self { folder: PathBuf::from(folder), outside: true, nest, master: false, id };
+        match entry {
+            PartListEntry::Outside { folder, id } => outside(folder, Some(*id)),
+            PartListEntry::Name(name) if is_outside_entry(name) => outside(name, None),
+            PartListEntry::Name(name) => {
+                Self { folder: root.join(PARTS_DIR).join(name), outside: false, nest, master: false, id: None }
+            }
+        }
+    }
+}
+
+/// Read every part and the master, outside parts included. The clips'
+/// files that the parts name are collected in `files`.
+///
+/// The ids that the project gave its parts from outside are reserved
+/// before a part with a chain file or a part from outside takes new ids,
+/// so that nothing else takes them. An id that a part of the project has
+/// (a file changed by hand) is not given, and `problems` says so. The
+/// project's own parts are read first: their ids are the project's.
+fn read_all_parts(
+    fs: &dyn ProjectFiles,
+    home: &Home,
+    dir: &Path,
+    entries: &[PartEntry],
+    files: &mut Vec<(u64, PathBuf)>,
+    problems: &mut Vec<String>,
+) -> Result<ReadParts> {
+    let mut parts = Vec::new();
+    let mut links = Vec::new();
+    let fix = |mut part: Value, files: &mut Vec<(u64, PathBuf)>, root: &Path, problems: &mut Vec<String>| -> Result<Value> {
+        for key in ["clips", "cues"] {
+            if let Some(Value::Array(clips)) = part.get_mut(key) {
+                for clip in clips {
+                    take_clip_file(fs, home, clip, files, root, problems)?;
+                }
+            }
+        }
+        Ok(part)
+    };
+    let mut read_parts: Vec<Option<Value>> = Vec::new();
+    let mut used = BTreeSet::new();
+    for entry in entries {
+        if entry.outside {
+            read_parts.push(None);
+            continue;
+        }
+        let (part, own) = read_part(fs, home, dir, &entry.folder, problems)
+            .with_context(|| format!("reading the part {}", entry.folder.display()))?;
+        ids_in(&part, &mut used);
+        links.extend(own.map(|own| (read_parts.len(), own)));
+        read_parts.push(Some(part));
+    }
+    let mut master = if fs.exists(&dir.join(MASTER_DIR).join(PART_FILE)) {
+        let (master, own) = read_part(fs, home, dir, Path::new(MASTER_DIR), problems)?;
+        links.extend(own.map(|own| (entries.len(), own)));
+        master
+    } else {
+        serde_json::to_value(&*Project::default().master)?
+    };
+    ids_in(&master, &mut used);
+    let mut given = Vec::with_capacity(entries.len());
+    for entry in entries {
+        let id = entry.id.filter(|id| used.insert(*id));
+        if let (Some(asked), None) = (entry.id, id) {
+            problems.push(format!(
+                "the part from {} takes a new id: the project gives its id {asked} to another part",
+                entry.folder.display()
+            ));
+        }
+        given.push(id);
+    }
+    for part in read_parts.iter_mut().flatten().chain(std::iter::once(&mut master)) {
+        if part.get("chain_source").is_some() {
+            renumber(part, &mut used, true);
+        }
+    }
+    for ((entry, part), id) in entries.iter().zip(read_parts).zip(given) {
+        if let Some(part) = part {
+            parts.push(fix(part, files, dir, problems)?);
+            continue;
+        }
+        let folder = home.resolve(&entry.folder, dir);
+        let part = read_outside_part(fs, home, &folder, id, &mut used, problems)?;
+        parts.push(fix(part, files, &part_root(&folder), problems)?);
+    }
+    let master = fix(master, files, dir, problems)?;
+    Ok((parts, master, links))
+}
+
+/// Give the clips of the project their notes from the clips' files, each
+/// file read once however many clips share it, and the clips that name one
+/// file (the clips of a link, the halves of a split clip) share its notes.
+/// A file outside the folder, or one that is missing, stays the source of
+/// its clip. Returns each clip's file.
+fn fill_clips(
+    fs: &dyn ProjectFiles,
+    project: &mut Project,
+    files: &[(u64, PathBuf)],
+    problems: &mut Vec<String>,
+    dir: &Path,
+) -> HashMap<u64, PathBuf> {
+    let unique: Vec<PathBuf> = files
+        .iter()
+        .map(|(_, p)| p.clone())
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect();
+    let decoded = read_clips(fs, &unique);
+    left_out(&unique, &decoded, problems);
+    type FileNotes<'r> = (Notes, &'r [Control]);
+    type Decoded<'r> = Result<FileNotes<'r>, &'r anyhow::Error>;
+    let decoded: Vec<Decoded<'_>> = decoded
+        .iter()
+        .map(|read| read.as_ref().map(|clip| (Notes::from(clip.notes.clone()), clip.controls.as_slice())))
+        .collect();
+    let mut by_path: HashMap<&Path, &Decoded<'_>> = HashMap::new();
+    for (path, clip) in unique.iter().zip(&decoded) {
+        by_path.insert(path, clip);
+    }
+    let mut clip_files = HashMap::new();
+    let mut contents: HashMap<u64, (Option<&FileNotes<'_>>, PathBuf)> = HashMap::new();
+    for (id, path) in files {
+        clip_files.insert(*id, path.clone());
+        let read = match by_path.get(path.as_path()) {
+            Some(Ok(clip)) => Some(clip),
+            Some(Err(e)) => {
+                problems.push(format!("{e:#}: the clip stays empty until it is there"));
+                None
+            }
+            None => None,
+        };
+        contents.insert(*id, (read, path.clone()));
+    }
+    let tidy_dir = tidy(dir);
+    let fill = |clip: &mut Arc<Clip>| {
+        let Some((read, path)) = contents.get(&clip.id) else {
+            return;
+        };
+        let clip = Arc::make_mut(clip);
+        if let Some((read_notes, read_controls)) = read
+            && let ClipContent::Midi { notes, controls } = &mut clip.content
+        {
+            *notes = read_notes.clone();
+            *controls = read_controls.to_vec();
+        }
+        if !path.starts_with(&tidy_dir) || read.is_none() {
+            clip.source = Some(path.clone());
+        }
+    };
+    for part in project
+        .parts
+        .iter_mut()
+        .chain(std::iter::once(&mut project.master))
+    {
+        let needs = part
+            .clips
+            .iter()
+            .chain(&part.cues)
+            .any(|c| contents.contains_key(&c.id));
+        if !needs {
+            continue;
+        }
+        let part = Arc::make_mut(part);
+        for clip in &mut part.clips {
+            fill(clip);
+        }
+        for clip in &mut part.cues {
+            fill(clip);
+        }
+    }
+    clip_files
+}
+
+/// Say what each clip file read had that its clip has no place for, such
+/// as a lyric with no note: an open tells it, as an import does.
+pub(super) fn left_out(paths: &[PathBuf], read: &[Result<clipfile::Clip>], problems: &mut Vec<String>) {
+    for (path, clip) in paths.iter().zip(read) {
+        if let Ok(clip) = clip
+            && !clip.skipped.is_empty()
+        {
+            problems.push(format!("{}: left out {}", path.display(), clip.skipped.join(", ")));
+        }
+    }
+}
+
+/// Read and decode clip files, in parallel.
+pub(super) fn read_clips(fs: &dyn ProjectFiles, paths: &[PathBuf]) -> Vec<Result<clipfile::Clip>> {
+    let one = |path: &PathBuf| -> Result<clipfile::Clip> {
+        let bytes = fs.read(path).with_context(|| format!("reading {}", path.display()))?;
+        clipfile::decode(&bytes)
+    };
+    let threads = std::thread::available_parallelism()
+        .map_or(1, |n| n.get())
+        .min(8);
+    if paths.len() < 64 || threads < 2 {
+        return paths.iter().map(one).collect();
+    }
+    let chunk = paths.len().div_ceil(threads);
+    std::thread::scope(|s| {
+        let handles: Vec<_> = paths
+            .chunks(chunk)
+            .map(|chunk| s.spawn(move || chunk.iter().map(one).collect::<Vec<_>>()))
+            .collect();
+        handles
+            .into_iter()
+            .flat_map(|h| h.join().unwrap_or_default())
+            .collect()
+    })
+}
+
+/// A part folder outside the project, read for an import.
+pub(crate) struct OutsidePart {
+    /// The part, which refers to the folder, with the notes of its clips.
+    pub part: Part,
+    /// The clips of the part that are linked: (clip id, name of the link).
+    pub links: Vec<(u64, String)>,
+    /// The definitions of the linked racks that the chain of the part
+    /// names, from the song that the folder is in.
+    pub racks: Defs<RackDef>,
+    /// What could not be read, said once each.
+    pub problems: Vec<String>,
+}
+
+/// Read the part folder `folder` outside the project for an import: each
+/// id that `used` has gets a new one, now in `used`. A clip whose file
+/// cannot be read stays empty and leaves its link.
+pub(crate) fn read_part_folder(fs: &dyn ProjectFiles, home: &Home, folder: &Path, used: &mut BTreeSet<u64>) -> Result<OutsidePart> {
+    let mut problems = Vec::new();
+    let mut value = read_outside_part(fs, home, folder, None, used, &mut problems)?;
+    let mut links = Vec::new();
+    take_links_of_part(&mut value, &mut links);
+    let root = part_root(folder);
+    let mut files = Vec::new();
+    for key in ["clips", "cues"] {
+        if let Some(Value::Array(clips)) = value.get_mut(key) {
+            for clip in clips {
+                take_clip_file(fs, home, clip, &mut files, &root, &mut problems)?;
+            }
+        }
+    }
+    let part: Part = serde_json::from_value(value).with_context(|| format!("reading {}", folder.display()))?;
+    let mut part = Arc::new(part);
+    problems.extend(old_meta::convert_one(&mut part));
+    let mut part = Arc::unwrap_or_clone(part);
+    let unique: Vec<PathBuf> = files.iter().map(|(_, p)| p.clone()).collect::<BTreeSet<_>>().into_iter().collect();
+    let read = read_clips(fs, &unique);
+    left_out(&unique, &read, &mut problems);
+    let decoded: HashMap<PathBuf, Result<clipfile::Clip>> = unique.iter().cloned().zip(read).collect();
+    let by_id: HashMap<u64, PathBuf> = files.into_iter().collect();
+    let mut empty = HashSet::new();
+    for clip in part.clips.iter_mut().chain(part.cues.iter_mut()) {
+        let Some(path) = by_id.get(&clip.id) else {
+            continue;
+        };
+        let clip = Arc::make_mut(clip);
+        match decoded.get(path) {
+            Some(Ok(read)) => {
+                if let ClipContent::Midi { notes, controls } = &mut clip.content {
+                    *notes = Notes::from(read.notes.clone());
+                    *controls = read.controls.clone();
+                }
+            }
+            Some(Err(e)) => {
+                problems.push(format!("{e:#}: the clip stays empty until it is there"));
+                empty.insert(clip.id);
+            }
+            None => {}
+        }
+        clip.source = Some(path.clone());
+    }
+    links.retain(|(clip, name)| {
+        let found = !empty.contains(clip);
+        if !found {
+            problems.push(format!("the notes of the link {name} are not there: clip {clip} leaves the link"));
+        }
+        found
+    });
+    let racks = if part.linked_racks().is_empty() {
+        Default::default()
+    } else {
+        read_song_racks(fs, &part_root(folder))?
+    };
+    Ok(OutsidePart { part, links, racks, problems })
+}
+
+/// The devices of the chain file `file` (a `devices.json` and the files
+/// beside it that it names): each id that `used` has gets a new one, now
+/// in `used`.
+pub(crate) fn read_chain_file(
+    fs: &dyn ProjectFiles,
+    home: &Home,
+    file: &Path,
+    used: &mut BTreeSet<u64>,
+    problems: &mut Vec<String>,
+) -> Result<Vec<Arc<DeviceInst>>> {
+    let chain = read_chain(fs, home, file, problems)?;
+    let mut value = json!({ "devices": chain });
+    renumber(&mut value, used, true);
+    serde_json::from_value(value["devices"].take()).with_context(|| format!("reading {}", file.display()))
+}

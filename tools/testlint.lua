@@ -127,8 +127,9 @@ function M.count_lua(text, lessons)
 end
 
 --- The uses of each pattern in the test code of a Rust file: the whole
---- file when it is in a `tests` folder, else the items marked
---- `#[cfg(test)]`, to the brace that closes each. Comments do not count.
+--- file when it is in a `tests` folder or is a `tests.rs` module, else
+--- the items marked `#[cfg(test)]`, to the brace that closes each.
+--- Comments do not count.
 function M.count_rust(text, whole)
   local counts = {}
   local inside, depth, opened = whole, 0, false
@@ -171,7 +172,8 @@ function M.counts(root)
     if next(counts) then out[file] = counts end
   end
   for _, file in ipairs(rust) do
-    local counts = M.count_rust(read(root .. "/" .. file) or "", file:find("/tests/") ~= nil)
+    local counts =
+      M.count_rust(read(root .. "/" .. file) or "", file:find("/tests/") ~= nil or file:find("/tests%.rs$") ~= nil)
     if next(counts) then out[file] = counts end
   end
   return out

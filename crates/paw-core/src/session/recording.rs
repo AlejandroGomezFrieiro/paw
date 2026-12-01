@@ -289,7 +289,7 @@ impl Session {
         match &self.path {
             Some(path) => std::path::absolute(path)
                 .unwrap_or_else(|_| path.clone())
-                .with_file_name("media"),
+                .with_file_name(folder::MEDIA_DIR),
             None => scratch_media_dir(&self.dirs),
         }
     }
@@ -867,7 +867,7 @@ impl Session {
     /// because earlier undo steps still refer to them.
     pub(super) fn adopt_recordings(&mut self, path: &Path) -> Result<()> {
         let scratch = scratch_media_dir(&self.dirs);
-        let media = std::path::absolute(path)?.with_file_name("media");
+        let media = std::path::absolute(path)?.with_file_name(folder::MEDIA_DIR);
         let mut moved: HashMap<PathBuf, PathBuf> = HashMap::new();
         for file in media::files(&self.doc.project) {
             if !file.starts_with(&scratch) || moved.contains_key(&file) {

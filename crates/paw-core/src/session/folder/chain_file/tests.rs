@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 
 use crate::model::graph::Role;
 use crate::model::{AutoMode, DeviceInst, MidiOutput, Part, Project, Send};
-use crate::session::folder::{Home, layout, read_from};
+use crate::session::folder::{Home, SaveFolder, layout, read_from};
 use crate::session::project_files::MemoryFiles;
 
 fn part(id: u64, name: &str) -> Part {
@@ -21,7 +21,7 @@ fn device(json: Value) -> Arc<DeviceInst> {
 
 /// The files that `project` saves, by path.
 fn saved(project: &Project, dir: &Path) -> BTreeMap<PathBuf, Arc<[u8]>> {
-    let layout = layout(project, &json!({}), None, dir, &Home::default()).expect("the project is laid out");
+    let layout = layout(project, &json!({}), None, &SaveFolder::on_disk(dir, &Home::default())).expect("the project is laid out");
     layout.files.into_iter().map(|(path, bytes)| (path, Arc::from(bytes))).collect()
 }
 
@@ -29,7 +29,7 @@ fn saved(project: &Project, dir: &Path) -> BTreeMap<PathBuf, Arc<[u8]>> {
 fn chain_texts(files: &BTreeMap<PathBuf, Arc<[u8]>>) -> String {
     files
         .iter()
-        .filter(|(path, _)| path.ends_with(super::FILE))
+        .filter(|(path, _)| path.ends_with(crate::session::folder::CHAIN_FILE))
         .map(|(path, bytes)| format!("=== {}\n{}", path.display(), String::from_utf8_lossy(bytes)))
         .collect()
 }
@@ -267,7 +267,7 @@ fn a_rename_writes_the_new_path_in_the_files_that_name_the_part_at_the_next_save
     project.set_sends(2, &[Send { target: 3, level: -9.0, pre: false }]);
     let mut cache = crate::session::folder::PartCache::default();
     let reverb = |project: &Project, cache: &mut crate::session::folder::PartCache| {
-        let layout = crate::session::folder::layout_cached(project, &json!({}), None, dir, &Home::default(), cache).expect("a layout");
+        let layout = crate::session::folder::layout_cached(project, &json!({}), None, &SaveFolder::on_disk(dir, &Home::default()), cache).expect("a layout");
         String::from_utf8_lossy(&layout.files[Path::new("parts/Reverb/devices.chain")]).into_owned()
     };
     assert!(reverb(&project, &mut cache).contains("@\"Bass#s1\" -> #3\n"), "the path before the rename");
