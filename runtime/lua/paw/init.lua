@@ -163,8 +163,9 @@ paw.audition = require("paw.audition")
 paw.regex = require("paw.regex")
 paw.pick = require("paw.pick")
 paw.part_kinds = require("paw.part_kinds")
--- Kinds of clip that extensions define (paw/clip_kinds.tl).
+-- Kinds of clip, built in and of extensions (paw/clip_kinds.tl).
 paw.clip_kinds = require("paw.clip_kinds")
+table.insert(paw.frontend.openers, paw.clip_kinds.open)
 -- Kinds of modifier that extensions define (paw/modifier_kinds.tl).
 paw.modifier_kinds = require("paw.modifier_kinds")
 paw.fx = require("paw.fx")

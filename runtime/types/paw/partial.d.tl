@@ -38,6 +38,7 @@ local record partial
       metamethod __index: function(Health, string): Untyped
    end
    record PartKinds
+      clip_kind: function(part: integer): string
       of: function(which: integer): string
       spec: function(which: integer): contracts.PartKind
       metamethod __index: function(PartKinds, string): Untyped

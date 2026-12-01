@@ -8,7 +8,7 @@ In the arrange view, `i` starts insert mode, as in Vim, and the status line show
 
 | Key | Inserts | `Enter` after it |
 | --- | --- | --- |
-| `m` | An empty MIDI clip, as long as `paw.opt.clip_length`. | Opens the clip in the piano roll, in insert mode. |
+| `m` | An empty MIDI clip, as long as `paw.opt.clip_length`. On a part whose kind names a `clip_kind`, a clip of that kind. | Opens the clip in the piano roll, in insert mode. |
 | `a` | An automation point at the value that the lane has there. On a lane row, the point goes on that lane. On a part, it goes on the volume lane. | Stops insert mode. |
 | `r` | A region, as long as `paw.opt.clip_length`. | Asks for the name of the region. |
 | `'` | A mark. | Asks for the name of the mark. |

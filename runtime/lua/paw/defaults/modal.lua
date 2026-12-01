@@ -175,9 +175,11 @@ local function under_cursor(full)
         lines[#lines + 1] = string.format("  refers to %s%s", c.source, c.offline and " (missing)" or "")
       end
       if c.origin then lines[#lines + 1] = string.format("  copied from %s", c.origin) end
-    else
+    elseif c.kind == "audio" then
       lines[#lines + 1] = string.format("  %s%s", c.file, lane_words(part.id, c))
       lines[#lines + 1] = string.format("  from %.3f s into the file, gain %+.1f dB", c.offset, c.gain)
+    else
+      lines[#lines + 1] = "  " .. (paw.clip_kinds.describe(c.id) or c.kind) .. lane_words(part.id, c)
     end
     lines[#lines + 1] = ""
   end

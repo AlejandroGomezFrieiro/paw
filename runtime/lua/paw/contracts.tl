@@ -2360,9 +2360,15 @@ local record contracts
   --- this kind. `editor` opens a clip, `describe` gives a few words for
   --- `K`, and `is` claims a part that does not say its kind. `head` names
   --- the head of its rows in the arrange view (`paw.heads`).
+  --- `clip_kind` names the kind of clip that `m` in insert mode and
+  --- `:clip.add` make on a part of the kind, so its clips and lanes are
+  --- of that kind. With `strip` false, the part has no strip: it is a
+  --- folder that does not sum, which holds parts and no clips.
   record PartKind is Kind
     letter: string
     head: string
+    clip_kind: string
+    strip: boolean
     create: function(part: PartHandle, args: PartKindArgs)
     editor: function(clip: integer): boolean
     describe: function(part: integer): string
@@ -2412,29 +2418,60 @@ local record contracts
   end
 
   --- A mark inside a clip in the arrange view: `at` in beats from the
-  --- clip's start, its text, and the role that draws it.
+  --- clip's start, its text, and the role that draws it (`label` if not
+  --- given). The marks go on the first row under the clip's name.
   record ClipMark
     at: number
     text: string
     role: string
   end
 
-  --- Where a kind's `look` draws: the clip's width in cells, and the
-  --- beats of the clip that the cells show.
+  --- Where a kind's `look` draws. `clip` is the clip as the view has it
+  --- (`paw.api.clip_get`), `width` its width in cells, and `from` and
+  --- `to` the beats of the clip that the cells show, from its start.
+  --- `axis` is the view's time axis, and the clip begins `phase` of a
+  --- cell into its first cell. `color` is the part's color, and `faint`
+  --- is true for a clip that is muted or does not play. `label` is the
+  --- name that the view writes on the clip, with its marks (muted,
+  --- linked, modifiers). `take` is the take to draw, on a take lane, and
+  --- nil for the take that plays. `content`, when the view has it, is a
+  --- text that changes exactly when the sound of that take changes. With
+  --- `overview`, the view asks for the clip in one line of text
+  --- (`ClipLook.line`), for a folded group.
   record ClipLookContext
+    clip: types.Clip
     width: integer
     from: number
     to: number
+    axis: axis.Axis
+    phase: number
+    color: string
+    faint: boolean
+    label: string
+    take: integer
+    content: string
+    overview: boolean
   end
 
-  --- How a clip of a kind looks in the arrange view: the label drawn in
-  --- its cells, marks inside it, pixels (as `buf:strip` draws them) and
-  --- a color. Each is optional.
+  --- How a clip of a kind looks in the arrange view. Each field is
+  --- optional. `label` takes the place of the name on the clip, `marks`
+  --- go inside it, `strip` draws pixels in its body (as `buf:strip`
+  --- does), and `color` takes the place of the part's color.
+  --- `body(box, ctx)` draws the rows of the clip under its name, in the
+  --- cells of `box`: row 0 is the name's row, so the body starts at row
+  --- 1. `moves` gives the height (0 to 1, or false) of a controller in
+  --- each column. A clip with `frame` is drawn in a frame, as a block of
+  --- a subproject. `line` is the clip in one line of text, when the
+  --- context asks for an `overview`.
   record ClipLook
     label: string
     marks: {ClipMark}
     strip: StripOptions
     color: string
+    body: function(box: Buf, ctx: ClipLookContext)
+    moves: {number | boolean}
+    frame: boolean
+    line: string
   end
 
   --- A signal of a clip at play, as the kind's `on_signal` gets it: its
@@ -2455,9 +2492,31 @@ local record contracts
     "part"
   end
 
+  --- A kind of modifier of an extension (`paw.kinds.define("modifier",
+  --- ...)`). `run` gives the notes after an entry of the kind from the
+  --- notes before it, as columns, and the values of the entry; it may
+  --- change, add or remove notes. `main` names the value of `schema` that
+  --- `+ -` change. `version` goes up when `run` gives other notes for the
+  --- same input. `short` gives the words of an entry in a clip's label,
+  --- and `describe` its words in `K` and `:clip.stack`.
+  record ModifierKind is Kind
+    version: integer
+    main: string
+    run: function(notes: ModifierNotes, params: ModifierValues, version: integer): ModifierNotes
+    short: function(params: ModifierValues): string
+    describe: function(params: ModifierValues): string
+  end
+
+  --- The notes that the `run` of a modifier kind takes and gives, as
+  --- columns.
+  type ModifierNotes = types.ModifierColumns
+
+  --- The values of an entry of a modifier kind, by name.
+  type ModifierValues = types.Meta
+
   --- A kind of clip (`paw.kinds.define("clip", ...)`). `D` is the record of its
   --- data. The core keeps the data and never looks inside it: saving it
-  --- is the kind's own job. `serialize` (required) turns `D` into plain
+  --- is the kind's own job. `serialize` (required but for a built-in kind) turns `D` into plain
   --- data (`KindJson`): text, numbers, booleans, lists and maps. It is
   --- an error to give anything else (a function, a cycle, a number that
   --- is not finite). `deserialize` (required) turns the plain data and
@@ -2481,28 +2540,15 @@ local record contracts
   --- run at play. `insert` is a key of the arrange view's insert mode
   --- that inserts a clip of the kind (`paw.insert`), and `editor` is what
   --- `<CR>` does after it.
-  --- A kind of modifier of an extension (`paw.kinds.define("modifier",
-  --- ...)`). `run` gives the notes after an entry of the kind from the
-  --- notes before it, as columns, and the values of the entry; it may
-  --- change, add or remove notes. `main` names the value of `schema` that
-  --- `+ -` change. `version` goes up when `run` gives other notes for the
-  --- same input. `short` gives the words of an entry in a clip's label,
-  --- and `describe` its words in `K` and `:clip.stack`.
-  record ModifierKind is Kind
-    version: integer
-    main: string
-    run: function(notes: ModifierNotes, params: ModifierValues, version: integer): ModifierNotes
-    short: function(params: ModifierValues): string
-    describe: function(params: ModifierValues): string
-  end
-
-  --- The notes that the `run` of a modifier kind takes and gives, as
-  --- columns.
-  type ModifierNotes = types.ModifierColumns
-
-  --- The values of an entry of a modifier kind, by name.
-  type ModifierValues = types.Meta
-
+  ---
+  --- The core defines the built-in kinds `midi`, `audio`, `nest` and
+  --- `curve` the same way, with `look` and no `serialize` or
+  --- `deserialize`: the kernel keeps their content. `keep_look` says
+  --- that a clip's look depends only on the clip (`paw.api.clip_get`)
+  --- and draws only text, so the arrange view can keep a row of such
+  --- clips and draw it again only when a clip changes. `wave` says that
+  --- the body of its clips shows sound as a waveform, for a frontend that
+  --- draws the body itself.
   record ClipKind<D> is Kind
     letter: string
     --- The stream kind that the clip plays into its lane (`midi` if not
@@ -2533,6 +2579,8 @@ local record contracts
 
     describe: function(clip: ClipHandle): string
     look: function(clip: ClipHandle, ctx: ClipLookContext): ClipLook
+    keep_look: boolean
+    wave: boolean
     editor: function(clip: ClipHandle): boolean
 
     formats: {string}

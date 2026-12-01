@@ -14,6 +14,8 @@
 --     editor = function(clip) return true end, -- open a clip (Enter, double click, clip.edit)
 --     describe = function(part) return "Kitane" end, -- a few words for K and the header
 --     is = function(part) end,         -- a part that is of the kind without saying so
+--     clip_kind = "comments",           -- the kind of clip that `m` and `clip.add` make on it
+--     strip = false,                    -- no strip: a folder that does not sum, for parts and no clips
 --   })
 --
 -- and from then on `:part.add vocal` (or `kind=vocal`), `:part.new` (a
@@ -135,8 +137,19 @@ function M.set(which, name, args)
   if not spec then error("no kind of part `" .. tostring(name) .. "`" .. M.known_words(), 2) end
   local part = part_of(which)
   api.part_set(part.id, { kind = name })
+  if spec.strip == false and not paw.graph.is_folder(part.id) then
+    api.node_set(paw.graph.head(part.id), { role = "folder" })
+  end
   if spec.create then spec.create(part, args or {}) end
   return part
+end
+
+--- The kind of clip that the generic keys and commands make on a part
+--- of its kind (`clip_kind`), or nil for a part with no such kind.
+--- @type function(part: integer): string
+function M.clip_kind(which)
+  local spec = M.spec(which)
+  return spec and spec.clip_kind
 end
 
 --- A new part of the kind `name`. `opts.name` is its name (if not given,

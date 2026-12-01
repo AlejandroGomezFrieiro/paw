@@ -1,17 +1,17 @@
 -- What the arrange view (paw/views/arrange.tl) draws of one part: the
--- props of its clips with what is drawn in their bodies (a small piano
--- roll, a waveform, the notes of a subproject's block). The head of the
--- part's row is in paw/heads.tl.
+-- props of its clips, each drawn by the look of its kind
+-- (`paw.clip_kinds.look`, the built-in looks in paw/views/clip_looks.tl).
+-- The head of the part's row is in paw/heads.tl.
 -- Nothing here knows where the view scrolls: the view places what this
 -- module draws, and gives it the time axis (paw/axis.tl) and how far into
 -- its first cell each clip begins (`phase`), so that what is drawn in a
 -- clip's cells is under the ruler's beats.
 --
 -- Written in Teal (paw/lang.tl): the build compiles it to Lua.
-local api = require("paw.api")
 local axis = require("paw.axis")
 local modifiers = require("paw.modifiers")
-local kernel = require("paw.events.kernel")
+local clip_kinds = require("paw.clip_kinds")
+local clip_looks = require("paw.views.clip_looks")
 local type types = require("paw.types")
 local type contracts = require("paw.contracts")
 local type DrawModule = require("paw.draw")
@@ -43,435 +43,119 @@ local record M
   take_body: function(
     props: roles.ClipProps, clip: Clip, take: integer, key: string, colour: string, active: boolean, ax: Axis
   )
+  waves: function(clip: Clip): boolean
+  keeps_look: function(clip: Clip): boolean
 end
 
--- What is kept between frames -------------------------------------------------------
+M.places_text = clip_looks.places_text
 
--- Small piano rolls and waveforms drawn inside clips. A waveform is kept
--- until the project changes. A piano roll is kept by what it is drawn
--- from (the stamp of the clip's notes, its length and its loop): an edit
--- elsewhere (a part deleted and put back, a fader) draws it again from
--- what is kept. They are forgotten when there are too many.
-local KEEP = 4096
-
---- A store of values made by a key, emptied when it holds KEEP: `n` is
---- how many it holds.
-local record Kept<T>
-  values: {string: T}
-  n: integer
-end
-
-local function kept_store<T>(): Kept<T>
-  return {values = {}, n = 0}
-end
-
---- What `kept` holds for `key`, or `make()` kept there.
-local function keep<T>(kept: Kept<T>, key: string, make: function(): T): T
-  local v = kept.values[key]
-  if v == nil then
-    v = make()
-    if kept.n >= KEEP then
-      kept.values, kept.n = {}, 0
-    end
-    kept.values[key], kept.n = v, kept.n + 1
-  end
-  return v
-end
-
---- What a clip's preview was drawn from, and what it drew: rows of text,
---- and the runs of a waveform's rows.
-local record Preview
-  width: integer
-  rows: integer
-  zoom: number
-  phase: number
-  scale: number | string
-  ascii: boolean
-  stamp: integer
-  length: number
-  loop: boolean
-  loop_start: number
-  loop_length: number
-  out: {string}
-  runs: {{DrawModule.WaveRun}}
-end
-
-local previews: {integer: Preview} = {}
-local waves: Kept<{types.Peak}> = kept_store()
-local rolls: Kept<{string}> = kept_store()
-
-paw.on(kernel.changed, function() previews, waves = {}, kept_store() end)
-
---- ` ×2` after the name of a subproject that the song plays in more
---- places than one; else nothing.
-function M.places_text(nest: integer): string
-  local n = paw.nest.places(nest)
-  return n > 1 and (" " .. draw.g.places .. n) or ""
-end
-
--- The clips -----------------------------------------------------------------------
-
---- A waveform as `n` { min, max, rms } across a box `width` cells wide, in
---- which the clip begins `phase` of a cell into the first cell, kept: for
---- `paw.plot.wave` and its twin in cells. Each point is the sound that
---- starts under it, so that the sound is under the ruler's beat
---- (paw/axis.tl) to the point. `id` names the sound that `of(n, from, to)`
---- gives for the clip's beats `from` to `to`.
-local function wave_in(
-  id: string,
-  of: function(n: integer, from: number, to: number): {types.Peak},
-  n: integer,
-  width: integer,
-  phase: number,
-  ax: Axis
-): {types.Peak}
-  if n < 1 or width < 1 then
-    return {}
-  end
-  local from, to = ax:beats(-phase), ax:beats(width - phase)
-  return keep(
-    waves, string.format("%s:%d:%.17g:%.17g", id, n, from, to), function(): {types.Peak} return of(n, from, to) end
-  )
-end
-
---- An audio clip's waveform across a box, as `wave_in` gives it. Nothing for
---- a missing file.
-local function wave_peaks(clip: Clip, n: integer, width: integer, phase: number, ax: Axis): {types.Peak}
-  local function of(m: integer, from: number, to: number): {types.Peak}
-    local ok, peaks = pcall(api.clip_peaks, clip.id, m, from, to)
-    return ok and peaks or {}
-  end
-  return wave_in(tostring(clip.id), of, n, width, phase, ax)
-end
-
---- Whether a clip's kept preview was drawn from what it would be drawn
---- from now.
-local function still_fits(kept: Preview, clip: Clip, width: integer, rows: integer, ax: Axis, phase: number): boolean
-  if not (kept.width == width and kept.rows == rows and kept.zoom == ax.zoom and kept.phase == phase) then
-    return false
-  end
-  if not (kept.scale == paw.opt.wave_scale and kept.ascii == paw.opt.ascii) then
-    return false
-  end
-  -- A waveform does not depend on the notes.
-  if clip.kind ~= "midi" then
-    return true
-  end
-  return kept.stamp == clip.stamp
-    and kept.length == clip.length
-    and kept.loop == clip.loop
-    and kept.loop_start == clip.loop_start
-    and kept.loop_length == clip.loop_length
-end
-
---- The rows under a clip's name: its notes as a small piano roll, or its
---- waveform, on the axis `ax`, the clip `phase` of a cell into its first
---- column.
-local function preview(
-  clip: Clip, width: integer, rows: integer, ax: Axis, phase: number
-): {string}, {{DrawModule.WaveRun}}
-  -- Kept by the clip, then compared field by field: a string key made on
-  -- each frame for each clip cost more than the look-up saved.
-  local scale, ascii = paw.opt.wave_scale, paw.opt.ascii
-  local kept = previews[clip.id]
-  if kept and still_fits(kept, clip, width, rows, ax, phase) then
-    return kept.out, kept.runs
-  end
-  local key = string.format(
-    "%d:%d:%d:%.17g:%.17g:%s%s", clip.id, width, rows, ax.zoom, phase, tostring(scale), ascii and "a" or ""
-  )
-  local out: {string}
-  local runs: {{DrawModule.WaveRun}}
-  if clip.kind == "midi" then
-    local roll = string.format(
-      "%s:%s:%.17g:%s:%.17g:%s",
-      key,
-      tostring(clip.stamp),
-      clip.length,
-      tostring(clip.loop),
-      clip.loop_start or 0,
-      tostring(clip.loop_length)
-    )
-    out = rolls.values[roll]
-    if out == nil then
-      out = keep(
-        rolls,
-        roll,
-        function(): {string}
-          local notes = paw.stretch.sounding(clip, api.clip_notes(clip.id)) as {types.Note}
-          return draw.miniroll(notes, width, rows, ax, phase)
-        end
-      )
-    end
-  else
-    out, runs = draw.waveform(wave_peaks(clip, width * 2, width, phase, ax), rows, true)
-  end
-  previews[clip.id] = {
-    width = width,
-    rows = rows,
-    zoom = ax.zoom,
-    phase = phase,
-    scale = scale,
-    ascii = ascii,
-    stamp = clip.stamp,
-    length = clip.length,
-    loop = clip.loop,
-    loop_start = clip.loop_start,
-    loop_length = clip.loop_length,
-    out = out,
-    runs = runs,
-  }
-  return out, runs
-end
-
---- A clip's notes in one line `width` cells wide (its waveform for an
---- audio clip), as its body draws them, for an overview of its part
---- (a member of a folded group): on the axis `ax`, the clip at place `at`
---- (`ax:view` of its start). Nil for a clip with nothing to draw in one
---- line: no notes, or a block of a subproject.
-function M.notes_line(clip: Clip, width: integer, ax: Axis, at: number): string
-  if clip.kind == "nest" or (clip.kind == "midi" and clip.note_count == 0) then
-    return nil
-  end
-  return (preview(clip, width, 1, ax, ax:phase_at(at)))[1]
-end
-
---- Style names for the runs of a waveform that `draw.waveform` marks.
-local wave_style: {string: string} = {flip = "ClipWaveFlip", clip = "ClipWaveClip", clipflip = "ClipWaveClipFlip"}
-
---- What each clip's props (`clip_props`) draw in its body: the clip, its
---- part's colour, its kind, the axis and how far into its first cell the
---- clip begins. Kept beside the props, not in them, as they are not data
---- for a frontend; and not in a closure made for each clip on each frame,
+--- What a clip's look draws in its body, with the context it was asked
+--- in. Kept beside the props, not in them, as they are not data for a
+--- frontend; and not in a closure made for each clip on each frame,
 --- which LuaJIT does not compile.
-local record Body
-  clip: Clip
-  colour: string
-  kind: string
-  ax: Axis
-  phase: number
+local record Drawn
+  look: contracts.ClipLook
+  ctx: contracts.ClipLookContext
 end
-local bodies: {roles.ClipProps: Body} = setmetatable({}, {__mode = "k"})
-
---- A waveform in the rows of `box` under its first: in pixels under the
---- cells where the terminal shows them, else in cells. `peaks(n)` gives it
---- at `n` points across the whole box (`wave_in`). `key` names the
---- picture, so that scrolling moves pieces already made.
-local function waveform(box: Buf, key: string, colour: string, peaks: function(n: integer): {types.Peak})
-  local cw, height = box.width, box.height
-  local body = box:sub(0, 1, cw, height - 1)
-  local pictured = body:strip(
-    0,
-    0,
-    cw,
-    height - 1,
-    {
-      key = key,
-      under = true,
-      draw = function(g: contracts.Painter, px: contracts.StripPixels)
-        paw.plot.wave(g, px, {peaks = peaks, color = colour})
-      end,
-    }
-  )
-  if not pictured then
-    paw.plot.wave_cells(body, {peaks = peaks})
-  end
-end
-
---- The colour that the cells draw a body in (`paw.draw.hue`'s body), by
---- its kind: "_off" for a muted clip or a take that does not play.
-local function body_colour(colour: string, kind: string): string
-  return draw.mix(require("paw.theme").palette.bg, colour, kind == "_off" and 0.30 or 0.75)
-end
-
---- An audio clip's waveform, the whole clip's.
-local function audio_body(box: Buf, of: Body)
-  local clip = of.clip
-  local function peaks(n: integer): {types.Peak}
-    return wave_peaks(clip, n, box.width, of.phase, of.ax)
-  end
-  waveform(box, "arrange:wave:" .. clip.id, body_colour(of.colour, of.kind), peaks)
-end
-
---- A block of a subproject: what it plays, as a small piano roll of the
---- notes of its subproject's parts.
-local function nest_body(box: Buf, of: Body)
-  local cw, height = box.width, box.height
-  local key = string.format("%s:%d:%d:%.17g:%.17g", paw.nest.content_key(of.clip), cw, height - 1, of.ax.zoom, of.phase)
-  local rows = rolls.values[key]
-  if rows == nil then
-    rows = keep(
-      rolls,
-      key,
-      function(): {string} return draw.miniroll(paw.nest.notes(of.clip), cw, height - 1, of.ax, of.phase) end
-    )
-  end
-  for row, text in ipairs(rows) do
-    box:text(0, row, text)
-  end
-end
+local drawn: {roles.ClipProps: Drawn} = setmetatable({}, {__mode = "k"})
 
 --- What is drawn in a clip's body (the `clip` role's `body(buf, props)`):
---- its waveform, or its notes as a small piano roll.
-local function clip_body(box: Buf, p: roles.ClipProps)
-  local of = bodies[p]
+--- what its look draws, then the look's pixels and its marks on the
+--- first row under the name.
+local function look_body(box: Buf, p: roles.ClipProps)
+  local of = drawn[p]
   if not of then
     return
   end
-  local clip = of.clip
-  if clip.kind == "audio" then
-    audio_body(box, of)
-  elseif clip.kind == "nest" then
-    nest_body(box, of)
-  elseif clip.note_count > 0 then
-    local rows, runs = preview(clip, box.width, box.height - 1, of.ax, of.phase)
-    for row, text in ipairs(rows) do
-      if runs then
-        for _, run in ipairs(runs[row]) do
-          box:text(run.column, row, run.text, wave_style[run.mark])
-        end
-      else
-        box:text(0, row, text)
-      end
-    end
+  local look, ctx = of.look, of.ctx
+  if look.body then
+    look.body(box, ctx)
   end
-end
-
---- What a take lane's clip draws in its body: take `take` of `clip`, on
---- the axis `ax`. `key` changes exactly when what the take plays changes
---- (`paw.frontend.take_rows`).
-local record TakeBody
-  clip: Clip
-  take: integer
-  key: string
-  colour: string
-  ax: Axis
-end
-local take_bodies: {roles.ClipProps: TakeBody} = setmetatable({}, {__mode = "k"})
-
---- The body of a take lane's clip: the take's waveform, or its notes as a
---- small piano roll, under the same time as the clip's own.
-local function take_body(box: Buf, p: roles.ClipProps)
-  local of = take_bodies[p]
-  if not of or box.height < 2 then
+  local w, h = box.width, box.height
+  if h < 2 then
     return
   end
-  local clip, take, rows = of.clip, of.take, box.height - 1
-  local ax, phase = of.ax, p.phase or 0
-  if clip.kind == "audio" then
-    local function sound(m: integer, from: number, to: number): {types.Peak}
-      return paw.takes.peaks(clip, take, m, from, to)
-    end
-    local function peaks(n: integer): {types.Peak}
-      return wave_in(of.key, sound, n, box.width, phase, ax)
-    end
-    waveform(box, "arrange:take:" .. clip.id .. ":" .. take, of.colour, peaks)
-    return
+  if look.strip then
+    box:sub(0, 1, w, h - 1):strip(0, 0, w, h - 1, look.strip)
   end
-  local key = string.format("%s:%d:%d:%.17g:%.17g", of.key, box.width, rows, ax.zoom, phase)
-  local out = rolls.values[key]
-  if out == nil then
-    out = keep(
-      rolls,
-      key,
-      function(): {string}
-        local notes = paw.takes.content(clip, take).notes
-        return draw.miniroll(paw.stretch.sounding(clip, notes) as {types.Note}, box.width, rows, ax, phase)
-      end
-    )
-  end
-  for row, text in ipairs(out) do
-    box:text(0, row, text)
+  for _, mark in ipairs(look.marks or {}) do
+    local x = axis.cell(ctx.phase + ctx.axis:cells(mark.at))
+    if x >= 0 and x < w then
+      box:mark(mark.role or "label", x, 1, w - x, 1, {text = mark.text} as contracts.LabelMark)
+    end
   end
 end
 
---- Give a take lane's clip (`props`, take `take` of `clip`) the take's
---- waveform or notes in its body. `key` is what the take plays
---- (`paw.frontend.take_rows`), `colour` its part's, and the take is faint
---- where it does not play (not `active`).
+--- Give `props` the body of `look`, asked in `ctx`, when it draws one.
+local function give_body(props: roles.ClipProps, look: contracts.ClipLook, ctx: contracts.ClipLookContext)
+  if look.body or look.strip or look.marks then
+    props.body = look_body
+    drawn[props] = {look = look, ctx = ctx}
+  end
+end
+
+--- True when the body of a clip of its kind shows sound as a waveform
+--- (the kind's `wave`).
+function M.waves(clip: Clip): boolean
+  local spec = clip_kinds.spec(clip.kind)
+  return spec ~= nil and spec.wave == true
+end
+
+--- True when the arrange view may keep a drawn row with the clip in it
+--- (its kind's `keep_look`).
+function M.keeps_look(clip: Clip): boolean
+  local spec = clip_kinds.spec(clip.kind)
+  return spec ~= nil and spec.keep_look == true
+end
+
+--- The width in cells of a clip that begins `phase` of a cell into its
+--- first cell on the axis `ax`.
+local function width_of(clip: Clip, ax: Axis, phase: number): integer
+  return math.max(1, axis.cell(phase + ax:cells(clip.length)))
+end
+
+--- A clip's notes in one line `width` cells wide (its waveform for an
+--- audio clip), as its look gives it (`overview`), for an overview of
+--- its part (a member of a folded group): on the axis `ax`, the clip at
+--- place `at` (`ax:view` of its start). Nil for a clip with nothing to
+--- draw in one line: no notes, or a block of a subproject.
+function M.notes_line(clip: Clip, width: integer, ax: Axis, at: number): string
+  local look = clip_kinds.look(
+    {clip = clip, width = width, from = 0, to = clip.length, axis = ax, phase = ax:phase_at(at), overview = true}
+  )
+  return look and look.line
+end
+
+--- Give a take lane's clip (`props`, take `take` of `clip`) what the
+--- look of its kind draws of the take in its body. `key` is what the
+--- take plays (`paw.frontend.take_rows`), `colour` its part's, and the
+--- take is faint where it does not play (not `active`).
 function M.take_body(
   props: roles.ClipProps, clip: Clip, take: integer, key: string, colour: string, active: boolean, ax: Axis
 )
-  if not key then
-    return
-  end
-  props.body = take_body
-  take_bodies[props] = {
-    clip = clip, take = take, key = key, colour = body_colour(colour, active and "" or "_off"), ax = ax
+  local phase = props.phase or 0
+  local ctx: contracts.ClipLookContext = {
+    clip = clip,
+    width = width_of(clip, ax, phase),
+    from = 0,
+    to = clip.length,
+    axis = ax,
+    phase = phase,
+    color = colour,
+    faint = not active,
+    label = props.label,
+    take = take,
+    content = key,
   }
+  local look = clip_kinds.look(ctx)
+  if look then
+    give_body(props, look, ctx)
+  end
 end
 
 --- The styles of a clip's title and body by its kind ("", "_cur", "_off").
 local title_of: {string: string} = {[""] = "title", _cur = "title_cur", _off = "title_off"}
 local body_of: {string: string} = {[""] = "body", _cur = "body_cur", _off = "body_off"}
-
---- The controller moves of a MIDI clip as the `clip` role's `moves`: in
---- each of its columns on the axis, the clip `phase` of a cell into the
---- first, the height (0 to 1) of the controller that moves most often,
---- where the column's middle is, and false before its first move. Kept by
---- the clip's controls, its length, its loop, the zoom and the phase. Nil
---- for a clip without controller moves.
-local curves: Kept<{number | boolean}> = kept_store()
-
---- A controller move as `paw.stretch.sounding` takes a note: it reads a
---- length, and a move has none. `height` is its value from 0 to 1.
-local record Move
-  start: number
-  length: number
-  height: number
-end
-
-local function moves(clip: Clip, ax: Axis, phase: number): {number | boolean}
-  if clip.kind ~= "midi" or (clip.control_count or 0) == 0 then
-    return nil
-  end
-  local key = string.format(
-    "%d:%s:%.17g:%s:%.17g:%.17g:%.17g:%.17g",
-    clip.id,
-    tostring(clip.control_stamp),
-    clip.length,
-    tostring(clip.loop),
-    clip.loop_start or 0,
-    clip.loop_length or 0,
-    ax.zoom,
-    phase
-  )
-  return keep(
-    curves,
-    key,
-    function(): {number | boolean}
-      -- The moves of each controller (its type, number and note), as they
-      -- sound in a looped clip; the one with the most moves is drawn.
-      local by: {string: {Move}} = {}
-      local most: string
-      for _, c in ipairs(api.clip_controls(clip.id)) do
-        if c.type ~= "program" then
-          local name = c.type .. ":" .. tostring(c.number or c.index or 0) .. ":" .. tostring(c.key)
-          local list = by[name] or {}
-          by[name] = list
-          list[#list + 1] = {start = c.start, length = 0, height = c.type == "bend" and (c.value + 1) / 2 or c.value}
-          if not most or #list > #by[most] then
-            most = name
-          end
-        end
-      end
-      local list = most and paw.stretch.sounding(clip, by[most]) as {Move} or {}
-      table.sort(list, function(a: Move, b: Move): boolean return a.start < b.start end)
-      local out: {number | boolean} = {}
-      local after = 1
-      local height: number | boolean = false
-      for x = 0, math.max(1, axis.cell(phase + ax:cells(clip.length))) - 1 do
-        local middle = ax:beats(x + 0.5 - phase)
-        while list[after] and list[after].start <= middle do
-          height = list[after].height
-          after = after + 1
-        end
-        out[x + 1] = height
-      end
-      return out
-    end
-  )
-end
 
 --- Where the window's scope (`paw.scope`) cuts a clip that crosses one of
 --- its edges, in beats from the clip's start: `cut_in` at its start,
@@ -488,8 +172,9 @@ function M.cuts(clip: Clip, from: number, to: number): number, number
   return cut_in, cut_out
 end
 
---- What a clip's title says: its name, and marks of what is done to it.
-local function clip_label(clip: Clip): string
+--- What a clip's title says before its kind's look: its name, and marks
+--- of what is done to it.
+local function name_label(clip: Clip): string
   local label = clip.offline and ("offline · " .. clip.name) or clip.name
   -- A muted clip: `⊘ riff`, beside its faint body, so it reads as off at a glance.
   if clip.muted then
@@ -503,15 +188,14 @@ local function clip_label(clip: Clip): string
   if stack then
     label = label .. " " .. stack
   end
-  -- A block of a subproject: its name after `⧉`, in a frame; the letter
-  -- of its kind after `⧉` for a kind of subproject (`⧉D Groove`).
-  if clip.kind == "nest" then
-    local letter = paw.nest.letter(clip.nest)
-    label = (letter and (draw.g.nest:gsub("%s+$", "") .. letter .. " ") or draw.g.nest)
-      .. label
-      .. M.places_text(clip.nest)
-  end
-  -- Stretched, shifted, looped: `×1.5 ↻ drums`.
+  return label
+end
+
+--- What a clip's title says: the label of its look (else its name with
+--- its marks), after the marks of a stretch, a shift and a loop
+--- (`×1.5 ↻ drums`).
+local function clip_label(clip: Clip, look: contracts.ClipLook, named: string): string
+  local label = look and look.label or named
   local mark = paw.stretch.badge(clip) as string
   if mark then
     label = mark .. " " .. label
@@ -541,7 +225,6 @@ function M.clip_props(
 ): roles.ClipProps
   colour = colour or draw.part_colour(part)
   local cut_in, cut_out = M.cuts(clip, from, to)
-  local block = clip.kind == "nest"
   local warps: {number}
   for i, m in ipairs(clip.warp or {}) do
     warps = warps or {}
@@ -549,10 +232,23 @@ function M.clip_props(
   end
   local hues = hue as {string: string}
   local phase = ax:phase_at(at)
+  local named = name_label(clip)
+  local ctx: contracts.ClipLookContext = {
+    clip = clip,
+    width = width_of(clip, ax, phase),
+    from = cut_in or 0,
+    to = cut_out or clip.length,
+    axis = ax,
+    phase = phase,
+    color = colour,
+    faint = kind == "_off",
+    label = named,
+  }
+  local look = clip_kinds.look(ctx)
   local props: roles.ClipProps = {
     key = "clip:" .. clip.id,
     name = clip.name,
-    label = clip_label(clip),
+    label = clip_label(clip, look, named),
     -- A clip with takes says which plays: `take 3 ‹2/4›` (the role puts
     -- the mark first where the label does not fit).
     mark = paw.takes.badge(clip),
@@ -560,22 +256,23 @@ function M.clip_props(
     phase = phase,
     repeats = clip.loop and paw.stretch.repeats(clip) as {number} or nil,
     warps = warps,
-    moves = moves(clip, ax, phase),
+    moves = look and look.moves,
     cut_in = cut_in,
     cut_out = cut_out,
     title_style = member == "primary" and "VisualPrimary" or member and "Visual" or hues[title_of[kind]],
     member = member,
     body_style = hues[body_of[kind]],
-    body = clip_body,
-    nest = block or nil,
+    nest = look and look.frame or nil,
   }
-  bodies[props] = {clip = clip, colour = colour, kind = kind, ax = ax, phase = phase}
+  if look then
+    give_body(props, look, ctx)
+  end
   -- What only a frontend that gets scenes reads: the terminal draws the
   -- same cells without it.
   if paw.ui.scene_drawing then
     props.id = clip.id
-    props.color = colour
-    props.midi = clip.kind ~= "audio"
+    props.color = look and look.color or colour
+    props.midi = not M.waves(clip)
     props.muted = clip.muted or nil
     props.current = kind == "_cur" or nil
     props.chosen = member and true or nil

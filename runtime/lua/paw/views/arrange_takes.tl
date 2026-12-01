@@ -180,7 +180,7 @@ function M.draw(input: Input): {Span}, {Span}
       name = entry.name,
       label = label,
       color = colour,
-      midi = clip.kind ~= "audio",
+      midi = not part_draw.waves(clip),
       length = clip.length,
       per = ax.zoom,
       phase = ax:phase_at(s.v),
