@@ -557,7 +557,7 @@ function paw.once(event, fn) end
 function paw.open(path, opts) end
 
 --- Open a chain file (a `devices.json`) alone, as a new project with no
---- file: one part with its devices, and the device panel on it. `:w`
+--- file: one part with its devices, and the devices view on it. `:w`
 --- writes the chain back to its file. Returns the part.
 ---@param path any
 function paw.open_chain(path) end
@@ -2711,7 +2711,7 @@ function paw.curves.editor.to_point(dir, n) end
 function paw.curves.editor.type_value() end
 
 --- The curve of the item under the cursor in the focused view. In the
---- arrange view, it is a lane row or the tempo lane. In the device panel,
+--- arrange view, it is a lane row or the tempo lane. In the devices view,
 --- it is a parameter. In the piano roll, it is the controller of the lane
 --- that has the keys (with `note`, only that of the note under the
 --- cursor). Nil and the reason when there is none.
@@ -7041,7 +7041,7 @@ function paw.learn.trigger(name, spec) end
 function paw.learn.unbind(which) end
 
 --- What the keyboard is on, if that is something a controller can move:
---- the parameter under the device panel's cursor, the mixer's fader.
+--- the parameter under the devices view's cursor, the mixer's fader.
 function paw.learn.under_cursor() end
 
 --- Call `fn(...)` with the time limit as `guard` does, but give its error
@@ -8437,7 +8437,7 @@ function paw.option.spec(name) end
 
 --- The size of the main area in pixels, from the frontend: at the start
 --- and each time that it changes. The first time that the window of a seat
---- gives it, paw shows the device panel when the tab has its place, closed,
+--- gives it, paw shows the devices view when the tab has its place, closed,
 --- as the default start layout has (`paw.layout.default_tree`): a window
 --- shows the devices of the selected part next to the timeline unless the
 --- user closes them. A start layout of the configuration's own is shown as
@@ -9000,7 +9000,7 @@ function paw.qf.from_diagnostics(target, filter) end
 --- best, and focus that view. A thing inside a subproject goes inside
 --- that subproject first. A note goes to the focused note editor, else
 --- the default editor of MIDI clips (`paw.editor`), and a device
---- or a parameter to the device panel. A clip, a part, a lane or a range
+--- or a parameter to the devices view. A clip, a part, a lane or a range
 --- of time goes to the arrange view. Returns true if there was a place to go.
 ---@param e any
 function paw.qf.go(e) end
@@ -14888,7 +14888,7 @@ function paw.api.rack_overrides(owner, split) end
 ---@param to any
 function paw.api.rack_place(owner, rack, to) end
 
---- Make the definition of a linked rack hold the devices of a text of
+--- Replace the devices of the definition of a linked rack with the devices of a text of
 --- version 1, as a rack template holds them, as one undo step. Each
 --- instance follows it and keeps the values that it overrides. A
 --- device in the place of a device of the same kind in the rack
