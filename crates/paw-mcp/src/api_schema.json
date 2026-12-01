@@ -1614,10 +1614,15 @@
       "refused": {
         "description": "True when paw refused the text: it has an error, or a route that\npaw cannot make. Nothing changed.",
         "type": "boolean"
+      },
+      "stale": {
+        "description": "True when the text names a `rev` that is not the part graph now:\nsomeone changed the part after the text was printed. Nothing\nchanged. `force` applies it anyway.",
+        "type": "boolean"
       }
     },
     "required": [
       "applied",
+      "stale",
       "refused",
       "changes",
       "diagnostics",
@@ -1631,6 +1636,11 @@
       "dry_run": {
         "default": false,
         "description": "Say what would change, and change nothing.",
+        "type": "boolean"
+      },
+      "force": {
+        "default": false,
+        "description": "Apply even when the `rev` of the text is not the part graph now.",
         "type": "boolean"
       }
     },

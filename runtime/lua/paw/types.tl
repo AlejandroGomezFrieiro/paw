@@ -1208,10 +1208,6 @@ local record types
   record GraphApplied
     --- True when the project changed.
     applied: boolean
-    --- True when the text names a `rev` that is not the part graph now:
-    --- someone changed the part after the text was printed. Nothing
-    --- changed. `force` applies it anyway.
-    stale: boolean
     --- Each change, in words: `send To Reverb -9 dB to -6 dB`.
     changes: {string}
     --- The diagnostics of the text, with the errors of its routes. An
@@ -1223,6 +1219,10 @@ local record types
     --- True when paw refused the text: it has an error, or a route that
     --- paw cannot make. Nothing changed.
     refused: boolean
+    --- True when the text names a `rev` that is not the part graph now:
+    --- someone changed the part after the text was printed. Nothing
+    --- changed. `force` applies it anyway.
+    stale: boolean
   end
 
   --- How `paw.api.part_graph_apply` applies a text.
