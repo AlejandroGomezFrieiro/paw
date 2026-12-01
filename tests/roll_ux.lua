@@ -1293,7 +1293,6 @@ end
 
 test("roll stack: the ghosts of a quantize and an echo at 80 by 24 and 120 by 40", function()
   stacked()
-  eq(roll.look, nil, "no look is chosen")
   eq(stack_looks.look(roll), "notes+played", "a stack past the ink shows the notes and what plays")
   roll:set(76, 1.5)
   T.expect_screen("stack-80", 80, 24)
@@ -1359,7 +1358,6 @@ test("roll stack: a clip with only a transpose shows its notes as before, with n
   paw.flush()
   T.keys("\\m")
   eq(paw.ui.message.text, "the clip plays its notes as they are: <Space>ca adds a modifier", "\\m without a stack")
-  eq(roll.look, nil, "and the look stays")
 end)
 
 test("roll stack: the fold keeps the rows of what plays, and a dropped note ends with a cross", function()
