@@ -168,7 +168,8 @@ impl View<'_> {
     }
 
     /// The wire from each lane of `part` that gives notes or sound into
-    /// its head, when the head sums sound: no part keeps it.
+    /// its head, when the head sums sound: no part keeps it. A lane with a
+    /// strip of its own feeds that strip, and the part keeps the wire.
     fn lane_wires(&self, part: &Part) -> Vec<ProjectWire> {
         let sums = |node: &&crate::model::graph::Node| matches!(node.body, Body::Strip(_) | Body::Bus(_) | Body::Master(_));
         let Some(head) = part.graph.head_node().filter(sums) else { return Vec::new() };
@@ -181,6 +182,9 @@ impl View<'_> {
                     _ => return None,
                 };
                 let from = WireEnd { lane: Some(lane.id.get()), ..WireEnd::default() };
+                if let Some(strip) = part.lane_strip(lane.id) {
+                    return Some(ProjectWire { from, to: node_end(strip, None), kind, default: false, kept_in: Some(part.id()), store: false, convert: None });
+                }
                 let convert = match Project::lane_join(part, lane, &self.streams) {
                     Some(Join::Convert(converter)) => Some(converter.kind),
                     _ => None,

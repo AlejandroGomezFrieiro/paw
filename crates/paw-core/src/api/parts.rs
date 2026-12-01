@@ -54,6 +54,8 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
             let patch: crate::session::PartPatch = patch(lua, key, value)?;
             sh.session.borrow_mut().part_patch(id, patch).lua()
         }
+        // The peak level after the fader of a part, or of a lane strip by
+        // the id of its node, from 0 to 1, left and right.
         // @return number, number
         fn part_meter(_, sh, id => Id) { Ok(sh.session.borrow().meter(id)) }
         // The milliseconds that the attribute map of the part moves a note with

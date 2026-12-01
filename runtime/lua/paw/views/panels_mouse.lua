@@ -38,12 +38,82 @@ local function along(e)
   return util.clamp(at / math.max(1, e.rect.w - 1), 0, 1)
 end
 
+--- A piece of the column of a lane strip (`hit.node`): as on a part's
+--- column, the wheel and a drag move the fader, a drag the pan, a click
+--- switches, a double click puts the fader or the pan back, and a press
+--- puts the cursor on the column. Moves of one control close together
+--- are one undo step, and a drag says where it ended when it lets go.
+local function lane_gesture(e)
+  local h = e.hit
+  local id = h.node
+  local rows = require("paw.mixer_rows")
+  local set = rows.lane_set
+  local function node() return api.node_get(id) end
+  local function gain(db, quiet)
+    db = util.clamp(db, -120, 24)
+    set(id, { gain = db }, not quiet and "volume " .. draw_db(db) or nil)
+  end
+  local function pan(p, quiet)
+    p = util.clamp(util.round(p, 0.01), -1, 1)
+    set(id, { pan = p }, not quiet and string.format("pan %+.2f", p) or nil)
+  end
+  local function held(get, move, say)
+    local start = get()
+    mouse.grab(e, { drag = function(d) move(start, d) end, up = say })
+  end
+  local step, sideways = mouse.wheel(e)
+  if step then
+    if sideways or mouse.has(e, "S") then
+      paw.cursor.move_part(step)
+    else
+      gain(util.fader_db(node().gain, node().gain - step))
+    end
+    return api.ui_redraw()
+  end
+  if e.kind == "move" then
+    return mouse.hint(
+      rows.lane_name(id) .. " · " .. draw_db(node().gain) .. " · drag the fader or the pan · double click resets"
+    )
+  end
+  if e.kind ~= "down" or e.button ~= "left" then return end
+  paw.cursor.set_part(h.part)
+  mixer.lane_strip = id
+  api.ui_redraw()
+  local kind = h.kind
+  local function said_gain() gain(node().gain) end
+  if kind == "fader" then
+    if e.double then return gain(0) end
+    local tall = e.rect.h
+    return held(function() return fader_position(node().gain) end, function(start, d)
+      local per = (mouse.has(d, "S") and 0.25 or 1) / math.max(1, tall - 1)
+      gain(fader_volume(start - d.dy * per), true)
+    end, said_gain)
+  elseif kind == "volume" then
+    if e.double then return gain(0) end
+    return held(
+      function() return node().gain end,
+      function(start, d) gain(start + d.dx * (mouse.has(d, "S") and 0.1 or 1), true) end,
+      said_gain
+    )
+  elseif kind == "pan" then
+    if e.double then return pan(0) end
+    local rect, fine = e.rect, e.fine
+    local function pan_at(d) return along({ x = d.x, rect = rect, fine = fine }) * 2 - 1 end
+    pan(pan_at(e), true)
+    return held(function() return 0 end, function(_, d) pan(pan_at(d), true) end, function() pan(node().pan) end)
+  elseif kind == "flag" then
+    local on = not node()[h.flag]
+    set(id, { [h.flag] = on }, h.flag == "mute" and (on and "muted" or "unmuted") or (on and "soloed" or "unsoloed"))
+  end
+end
+
 -- Every part of a strip (paw/views/mixer_strip.tl marks them) answers the
 -- pointer the same in the terminal and in a window: the wheel moves the
 -- fader (with Shift, or sideways, the strips), a move says what is there, a
 -- right click opens the part's menu, a press puts the cursor on the part.
 local function strip_gesture(_, e)
   local h = e.hit
+  if h.node then return lane_gesture(e) end
   local id = h.part
   local step, sideways = mouse.wheel(e)
   if step then
@@ -69,6 +139,7 @@ local function strip_gesture(_, e)
     )
   end
   if e.kind ~= "down" then return end
+  mixer.lane_strip = nil
   if not songmaster.is(id) then paw.cursor.set_part(id) end
   if e.button == "left" and h.kind == "peak" then
     paw.draw.clear_peak(id)

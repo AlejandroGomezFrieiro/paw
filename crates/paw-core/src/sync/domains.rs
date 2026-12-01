@@ -35,6 +35,7 @@ pub(super) struct Domains {
     pub items: super::items::Items,
     pub mix: mix::Mix,
     pub inputs: inputs::Inputs,
+    pub lane_strips: super::lane_strips::LaneStrips,
     pub latency: latency::Latency,
     pub plans: plans::Plans,
     pub routing: routing::Routing,
@@ -50,7 +51,7 @@ type Step = for<'a> fn(&'a mut Domains) -> &'a mut dyn Domain;
 /// before its devices, clips and mix; a plan comes after the devices it
 /// runs; the schedule comes after the slots and plans it names; and what
 /// is removed goes last.
-pub(super) const ORDER: [Step; 13] = [
+pub(super) const ORDER: [Step; 14] = [
     |d| &mut d.song,
     |d| &mut d.slots,
     |d| &mut d.parts,
@@ -58,6 +59,7 @@ pub(super) const ORDER: [Step; 13] = [
     |d| &mut d.items,
     |d| &mut d.mix,
     |d| &mut d.inputs,
+    |d| &mut d.lane_strips,
     |d| &mut d.latency,
     |d| &mut d.plans,
     |d| &mut d.routing,
@@ -111,6 +113,11 @@ pub(super) struct Told {
     /// The parts whose head lost its slot, with the node and the slot: the
     /// slot goes with the removals.
     pub unslotted: Vec<(Id, NodeId, PartSlot)>,
+    /// The lane strips that got a slot in this sync.
+    pub fresh_strips: HashSet<NodeId>,
+    /// The lane strips that lost their slot, with the slot: the slot goes
+    /// with the removals.
+    pub unslotted_strips: Vec<(NodeId, PartSlot)>,
     /// The parts whose copy in the engine the parts domain looked at.
     pub looked: HashSet<Id>,
     /// What kinds of item of the parts changed.

@@ -196,12 +196,15 @@ impl Part {
         self.first_lane(Records::Midi).and_then(ClipLane::midi_input)
     }
 
-    /// The audio lane whose input the strip of the part hears: the first
-    /// one with an input that is armed or monitored, else the first one
-    /// with an input. A strip hears one audio lane (ADR 0081).
+    /// The audio lane whose input the head strip of the part hears: the
+    /// first one with an input that is armed or monitored, else the first
+    /// one with an input. A strip hears one audio lane (ADR 0081), and a
+    /// lane with a strip of its own feeds that strip, not the head.
     pub(crate) fn heard_audio_lane(&self) -> Option<&ClipLane> {
         let with_input = || {
-            self.recording_lanes().filter(|l| l.records() == Some(Records::Audio) && l.audio_input().is_some())
+            self.recording_lanes().filter(|l| {
+                l.records() == Some(Records::Audio) && l.audio_input().is_some() && self.lane_strip(l.id).is_none()
+            })
         };
         with_input().find(|l| l.arm.heard()).or_else(|| with_input().next())
     }

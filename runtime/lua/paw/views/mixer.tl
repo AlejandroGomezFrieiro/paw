@@ -12,6 +12,7 @@ local songmaster = require("paw.songmaster")
 local graph = require("paw.graph")
 local strip = require("paw.views.mixer_strip")
 local type contracts = require("paw.contracts")
+local type types = require("paw.types")
 
 local type Buf = contracts.Buf
 local type Row = strip.Row
@@ -34,6 +35,12 @@ local record Mixer is contracts.View
   --- The row of a strip that the cursor is on (paw/mixer_rows.tl):
   --- "volume", "pan", "send2", "insert1", "mute" ...
   row: string
+  --- The lane strip whose column the cursor is on, when it is a lane
+  --- strip of the cursor's part (paw/mixer_rows.tl): `l` goes on to it.
+  lane_strip: integer
+  --- The columns in order, parts and lane strips, with the node of each
+  --- lane strip.
+  columns: function(): {integer}, {integer: types.GraphNode}
   geometry: Geometry
   strip_width: function(w: integer): integer
   fader_position: function(volume: number): number
@@ -172,26 +179,37 @@ end
 
 --- The parts that have a column: each row of the arrange view whose part
 --- has a head in the mix filter of the project graph, and each folder.
-local function column_parts(): {integer}
+local function column_parts(): {integer}, {integer: types.GraphNode}
   local mix = graph.project({filter = "mix"})
   local heads: {integer: boolean} = {}
+  local strips: {integer: {types.GraphNode}} = {}
+  local lane_nodes: {integer: types.GraphNode} = {}
   for _, node in ipairs(mix.nodes) do
-    if node.role then
+    if node.role and graph.head(node.part) == node.id then
       heads[node.part] = true
+    elseif node.role then
+      strips[node.part] = strips[node.part] or {}
+      table.insert(strips[node.part], node)
     end
   end
   local out: {integer} = {}
   for _, id in ipairs(paw.groups.rows()) do
     if heads[id] or not graph.head(id) then
       out[#out + 1] = id
+      for _, node in ipairs(strips[id] or {}) do
+        out[#out + 1] = node.id
+        lane_nodes[node.id] = node
+      end
     end
   end
-  return out
+  return out, lane_nodes
 end
+
+view.columns = column_parts
 
 function view:render(buf?: Buf, ctx?: contracts.RenderContext)
   local g = paw.draw.g
-  local list = column_parts()
+  local list, lane_nodes = column_parts()
   local row, row_part: Row, integer
   if view.current then
     row, row_part = view.current()
@@ -199,16 +217,19 @@ function view:render(buf?: Buf, ctx?: contracts.RenderContext)
   local here: string
   if row and ctx.focused then
     local name, value = view.describe_row(row_part, row)
-    here = (api.part_get as function(integer, string): string)(row_part, "name") .. " " .. name .. " " .. value
+    local lane = lane_nodes[row_part]
+    local owner = lane and lane.name or (api.part_get as function(integer, string): string)(row_part, "name")
+    here = owner .. " " .. name .. " " .. value
   end
   local body = paw.ui.titlebar(buf, {name = "Mixer", context = counts(), focused = ctx.focused, right = here})
   local w, h = body.width, body.height
   body:fill(0, 0, w, h, " ", "PartHeader")
   local sw = view.strip_width(w + 1)
   local cursor_part = paw.cursor.part_id()
+  local cursor_column = lane_nodes[row_part] and row_part or cursor_part
   local index = 1
   for i, id in ipairs(list) do
-    if id == cursor_part then
+    if id == cursor_column then
       index = i
     end
   end
@@ -226,7 +247,8 @@ function view:render(buf?: Buf, ctx?: contracts.RenderContext)
   local shown = math.min(room(list, scroll + 1, w, sw), #list - scroll)
   local top = 0
   for i = 1, #list do
-    if paw.vca.is_vca(list[i]) or (paw.groups.is_group(list[i]) and #paw.groups.members(list[i]) > 0) then
+    local group = paw.groups.is_group(list[i]) and #paw.groups.members(list[i]) > 0
+    if not lane_nodes[list[i]] and (paw.vca.is_vca(list[i]) or group) then
       top = 1
     end
   end
@@ -234,6 +256,20 @@ function view:render(buf?: Buf, ctx?: contracts.RenderContext)
   local x, ruled, block = SCALE, false, nil as Placed
   for i = 1, shown do
     local id = list[scroll + i]
+    local lane_node = lane_nodes[id]
+    if lane_node then
+      local owner = api.part_get(lane_node.part)
+      local on = id == cursor_column
+      local placed = strip.draw_lane(
+        body, x, {node = lane_node, part = owner, index = scroll + i, selected = on, width = sw, top = top}
+      )
+      if on and row and ctx.focused then
+        strip.mark_row(body, placed, row)
+      end
+      strips[#strips + 1] = placed
+      x = x + sw
+      goto continue
+    end
     if paw.vca.is_vca(id) and not ruled then
       ruled = true
       body:fill(x + 1, 0, 1, h, g.rule, "Rule")
@@ -241,7 +277,7 @@ function view:render(buf?: Buf, ctx?: contracts.RenderContext)
       x = x + RULE
     end
     local folded = paw.groups.is_group(id) and paw.groups.folded(id)
-    local selected = id == cursor_part
+    local selected = id == cursor_column
     block = strip.draw(
       body,
       x,
@@ -260,6 +296,7 @@ function view:render(buf?: Buf, ctx?: contracts.RenderContext)
     end
     columns[#columns + 1], xs[#xs + 1], strips[#strips + 1] = id, x, block
     x = x + sw
+    ::continue::
   end
   if scroll + shown < #list then
     body:text(x - 1, top, g.more, "PartIndex")

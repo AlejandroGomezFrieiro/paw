@@ -31,6 +31,7 @@ mod devices;
 mod domains;
 mod inputs;
 mod items;
+mod lane_strips;
 mod latency;
 mod mapper;
 mod mirror;

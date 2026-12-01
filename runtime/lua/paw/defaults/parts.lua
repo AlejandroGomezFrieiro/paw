@@ -674,6 +674,26 @@ for _, flag in ipairs({ "mute", "solo", "armed", "monitor" }) do
   end, { desc = "Toggle " .. flag .. "; on a lane row, of the lane; on a folder, of its parts" })
 end
 
+command("lane.strip", function(ctx)
+  local part = need_part()
+  if not part then return end
+  local lane = lane_row()
+  if not lane then
+    return paw.notify(
+      "the cursor is not on a clip lane: `" .. paw.keymap.human("<leader>aa") .. "` shows the lanes",
+      "warn"
+    )
+  end
+  local change = ctx.args[1] or "on"
+  if change ~= "on" and change ~= "off" and change ~= "toggle" then
+    return paw.notify("lane.strip takes on, off or toggle, not " .. tostring(change), "warn")
+  end
+  paw.lane_arm.strip(part.id, lane, change)
+end, {
+  desc = "Give the clip lane at the cursor a strip of its own; `lane.strip off` plays it into the part again",
+  complete = function() return { "on", "off", "toggle" } end,
+})
+
 command("part.volume", function(ctx)
   local part = need_part()
   if not part or folder_refuses(part, "fader") then return end

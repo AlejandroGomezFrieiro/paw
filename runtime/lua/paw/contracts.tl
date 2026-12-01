@@ -68,6 +68,9 @@ local record contracts
     --- The switch of a part that a click flips: `mute`, `solo`, `armed`
     --- or `monitor`.
     flag: string
+    --- The node that the region is a piece of, when it is not the head of
+    --- `part`: a lane strip of the mixer.
+    node: integer
   end
 
   --- The props of a mark (`buf:mark(role, x, y, w, h, props)`): what the

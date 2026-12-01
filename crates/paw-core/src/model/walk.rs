@@ -166,6 +166,16 @@ fn wires_mut(part: &mut Part, f: &mut impl FnMut(IdField, &mut Id)) {
         f(to(IdKind::Part), &mut id);
         *node = moved_node(*node, was, id);
     }
+    if !part.graph.lane_feeds.is_empty() {
+        let graph = Arc::make_mut(&mut part.graph);
+        graph.lane_feeds = std::mem::take(&mut graph.lane_feeds)
+            .into_iter()
+            .map(|(mut lane, strip)| {
+                f(to(IdKind::ClipLane), lane.raw_mut());
+                (lane, strip)
+            })
+            .collect();
+    }
     if part.graph.producers().next().is_none() {
         return;
     }
@@ -186,6 +196,9 @@ fn wires_ref(part: &Part, f: &mut impl FnMut(IdField, &Id)) {
         for end in producer.reads.iter().chain(producer.store.as_ref()) {
             f(to(IdKind::ClipLane), end.lane.raw());
         }
+    }
+    for lane in part.graph.lane_feeds.keys() {
+        f(to(IdKind::ClipLane), lane.raw());
     }
 }
 

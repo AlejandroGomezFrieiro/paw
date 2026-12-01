@@ -359,7 +359,7 @@ impl Part {
     /// Whether `lane` is a plain lane that no clip is on and that no
     /// producer reads or feeds.
     fn is_unused(&self, lane: &ClipLane, used: &HashSet<TakeId>) -> bool {
-        lane.is_plain() && !used.contains(&lane.active) && !self.producers_name(lane.id)
+        lane.is_plain() && !used.contains(&lane.active) && !self.producers_name(lane.id) && self.lane_strip(lane.id).is_none()
     }
 
     /// Whether a producer of the part graph reads lane `lane` or keeps its
@@ -487,6 +487,9 @@ impl Project {
             }
             if change.emptied && part.has_empty_lane() {
                 moved |= Arc::make_mut(part).drop_empty_lanes();
+            }
+            if change.lanes && !part.graph.lane_feeds.is_empty() {
+                moved |= Arc::make_mut(part).drop_lost_lane_strips();
             }
         }
         moved

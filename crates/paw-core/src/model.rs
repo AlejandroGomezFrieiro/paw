@@ -85,7 +85,8 @@ impl Serialize for Project {
 /// into the graphs of their targets ([`Project::settle_routes`]), drops the
 /// wires that break the rules of the mix ([`Project::keep_the_mix_rules`]),
 /// puts at rest the arms that their lanes cannot have
-/// ([`Project::rest_bad_arms`]), and keeps what it left out for
+/// ([`Project::rest_bad_arms`]), names the lanes of lane strips that the
+/// parts do not have ([`Project::take_lost_lane_strips`]), and keeps what it left out for
 /// [`Project::take_route_problems`].
 impl<'de> Deserialize<'de> for Project {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
@@ -95,6 +96,8 @@ impl<'de> Deserialize<'de> for Project {
         project.route_problems.extend(broken);
         let arms = project.rest_bad_arms();
         project.route_problems.extend(arms);
+        let lost = project.take_lost_lane_strips();
+        project.route_problems.extend(lost);
         Ok(project)
     }
 }
@@ -422,7 +425,10 @@ impl Part {
             ("devices", same_arcs(self.devices(), before.devices())),
             ("graph", self.chain() == before.chain() && self.role() == before.role() && self.graph.wires == before.graph.wires),
             ("clips", self.clips.same(&before.clips)),
-            ("lanes", self.same_lanes(before) && self.graph.lane_wires == before.graph.lane_wires),
+            (
+                "lanes",
+                self.same_lanes(before) && self.graph.lane_wires == before.graph.lane_wires && self.graph.lane_feeds == before.graph.lane_feeds,
+            ),
             ("color", self.color == before.color),
             ("meta", self.meta == before.meta),
             ("input", self.input() == before.input()),

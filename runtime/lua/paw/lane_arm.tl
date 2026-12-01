@@ -9,6 +9,8 @@
 ---   paw.lane_arm.solo(part, lane)     -- `s` on a lane row
 ---   paw.lane_arm.set_input(part, lane, "1/2") -- `I` on a lane row picks one of `choices`
 ---
+---   paw.lane_arm.strip(part, lane, "on") -- `:lane.strip` on a lane row
+---
 --- Each is one undo step and says what it did. The kernel keeps the
 --- fields (`paw.api.lane_set`); this module gives the keys their words.
 local api = require("paw.api")
@@ -36,6 +38,11 @@ local paw = (_G as {string: Paw}).paw
 
 local record M
   type Choice = Choice
+  enum StripChange
+    "on"
+    "off"
+    "toggle"
+  end
 end
 
 --- `part_get(id, key)`: one field of a part, without its clips.
@@ -44,6 +51,7 @@ local lanes_field = api.part_get as function(integer, string): {types.PartLane}
 local flag_of = api.part_get as function(integer, string): boolean
 local heard_of = api.part_get as function(integer, string): types.HeardLanes
 local meta_of = api.part_get as function(integer, string): types.Meta
+local strips_of = api.part_get as function(integer, string): {types.LaneStripView}
 
 local function name_of(part: integer): string
   return text_of(part, "name")
@@ -107,6 +115,39 @@ function M.mute(part: integer, id: integer)
   paw.notify((on and "muted " or "unmuted ") .. M.label(part, lane))
 end
 
+--- The node of the strip of lane `id` of `part`, or nil when the lane
+--- plays into the head of the part.
+function M.strip_of(part: integer, id: integer): integer
+  for _, entry in ipairs(strips_of(part, "lane_strips") or {}) do
+    if entry.lane == id then
+      return entry.strip
+    end
+  end
+  return nil
+end
+
+--- How `M.strip` changes the strip of a lane: give it, take it away, or
+--- the other of the two.
+--- Give lane `id` of `part` a strip of its own (`"on"`), or play it into
+--- the head of the part again (`"off"`), as one undo step. A lane strip
+--- plays the clips and the input of its lane, and plays into the head.
+function M.strip(part: integer, id: integer, change: M.StripChange)
+  local lane = lane_of(part, id)
+  local had = M.strip_of(part, id) ~= nil
+  local on = change == "on" or (change == "toggle" and not had)
+  if on == had then
+    return paw.notify(M.label(part, lane) .. (had and " has a strip of its own" or " plays into " .. name_of(part)))
+  end
+  local ok, err = pcall(api.lane_set, id, {strip = on} as types.ClipLaneChanges) as (boolean, string)
+  if not ok then
+    return paw.notify(tostring(err):match("^[^\n]*"), "warn")
+  end
+  if on then
+    return paw.notify(M.label(part, lane) .. ": a strip of its own, which plays into " .. name_of(part))
+  end
+  paw.notify(M.label(part, lane) .. " plays into " .. name_of(part) .. " again")
+end
+
 --- What a message adds about lane `lane` of `part` when the strip of the
 --- part does not play its input: a strip plays one audio lane and one
 --- MIDI lane (`part_get(id, "heard")`). An audio lane still records, and
@@ -114,12 +155,16 @@ end
 function M.unheard(part: integer, lane: types.ClipLane): string
   local heard = heard_of(part, "heard") or {} as types.HeardLanes
   local by = lane.kind == "audio" and heard.audio or heard.midi
-  if not by or by == lane.id then
+  if not by or by == lane.id or M.strip_of(part, lane.id) then
     return ""
   end
   local other = M.label(part, lane_of(part, by))
   if lane.kind == "audio" then
-    return ": it records, and " .. name_of(part) .. " plays the input of " .. other .. ", one lane at a time"
+    return ": it records, and "
+      .. name_of(part)
+      .. " plays the input of "
+      .. other
+      .. ", one lane at a time: :lane.strip gives it a strip of its own"
   end
   return ": it records nothing, " .. name_of(part) .. " records MIDI into " .. other .. ", one lane at a time"
 end

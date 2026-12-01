@@ -374,6 +374,68 @@ fn a_store_wire_makes_its_lane_of_clips_above_the_curve_lanes_and_refuses_a_curv
     assert_eq!(names(&session), ["Notes", "Voicing", "Volume"], "the lanes as they were");
 }
 
+/// The session of `mix` with two audio lanes on Bass, Gtr and Room, and
+/// the id of Room.
+fn two_audio_lanes(session: &mut Session, bass: Id) -> crate::model::LaneId {
+    use crate::model::arm::Records;
+    use crate::model::{ClipLane, LaneId, TakeId};
+    let room = LaneId::new(900);
+    session
+        .doc
+        .edit(|p| {
+            let part = p.part_in(bass)?;
+            for (lane, take, name) in [(LaneId::new(901), TakeId::new(902), "Gtr"), (room, TakeId::new(903), "Room")] {
+                let mut new = ClipLane::new(lane, take, Records::Audio.kind());
+                new.name = name.into();
+                part.lanes.push(new.into());
+            }
+            Ok(())
+        })
+        .expect("two audio lanes");
+    room
+}
+
+#[test]
+fn the_text_prints_a_lane_strip_and_an_apply_changes_it_and_takes_it_away() {
+    let Mix { mut session, bass, .. } = mix();
+    let room = two_audio_lanes(&mut session, bass);
+    let patch = serde_json::from_value(json!({ "strip": true })).expect("a patch");
+    session.doc.clip_lane_set(room.get(), patch).expect("a lane strip");
+    let text = without_rev(&session.part_graph_text(bass).expect("a text"));
+    for line in ["strip #l1\n", "\"Gtr\" -> #1\n", "\"Room\" -> #l1\n", "#l1 -> #1\n"] {
+        assert!(text.contains(line), "the text has {line:?}:\n{text}");
+    }
+    let context = session.part_graph_context(bass).expect("a context");
+    let linted = chain_syntax::lint_text(&text, &session.chain_schema(), Some(&context));
+    let found: Vec<String> = linted.diagnostics.iter().map(|d| format!("{} {}", d.code.as_str(), d.message)).collect();
+    assert_eq!(found, Vec::<String>::new(), "the diagnostics of {text}");
+    let louder = edited(&text, &[("strip #l1\n", "strip #l1 gain=-3dB\n")]);
+    let applied = session.part_graph_apply(bass, &louder, GraphApplyOptions::default()).expect("an apply");
+    assert_eq!(applied.message, "Bass: Room strip: gain 0 dB to -3 dB");
+    let head = edited(&louder, &[("strip #l1 gain=-3dB\n", ""), ("\"Room\" -> #l1\n", "\"Room\" -> #1\n"), ("#l1 -> #1\n", "")]);
+    let applied = session.part_graph_apply(bass, &head, GraphApplyOptions::default()).expect("an apply");
+    assert_eq!(applied.message, "Bass: Room: into the head");
+    assert_eq!(session.doc.project.part(bass).expect("Bass").lane_strips().count(), 0, "the lane strip is gone");
+    let back = session.part_graph_apply(bass, &text, GraphApplyOptions::default()).expect("an apply");
+    assert_eq!(back.message, "Bass: Room: a strip of its own");
+}
+
+#[test]
+fn an_apply_refuses_a_lane_strip_that_plays_into_another_part_or_that_a_missing_lane_feeds() {
+    let Mix { mut session, bass, .. } = mix();
+    two_audio_lanes(&mut session, bass);
+    let text = session.part_graph_text(bass).expect("a text");
+    for (edit, error) in [
+        ("strip #l1\n\"Room\" -> #l1\n#l1 -> @\"Drums\"\n", "the lane strip `#l1` plays into the head of its part: keep the line `#l1 -> #1`"),
+        ("\"Room\" -> #1\nstrip #l1\n\"Nobody\" -> #l1\n#l1 -> #1\n", "Bass has no lane \"Nobody\""),
+    ] {
+        let asked = format!("{}{edit}", text.replace("\"Room\" -> #1\n", ""));
+        let applied = session.part_graph_apply(bass, &asked, GraphApplyOptions::default()).expect("an apply");
+        assert!(applied.refused, "{asked}");
+        assert!(applied.message.contains(error), "{}\n{asked}", applied.message);
+    }
+}
+
 #[test]
 fn a_fresh_chain_apply_of_a_part_graph_takes_the_inserts_of_its_head_and_a_plain_one_is_refused() {
     let Mix { mut session, .. } = mix();

@@ -18,13 +18,14 @@ The mixer shows a column for each part, and `<Space>mm` opens it. A column is th
 - The top row of the meters is the clip light, which goes red when a level reaches full scale and stays red until you click it (or the peak) or until the transport starts again.
 - If there is room, the row under the name of a strip gives the part that it plays into (`→ Master`, `→ Drum bus`). A click there, or `:part.output`, chooses it. Four rows name its first devices, and the last row counts the others (`+2 more`). With less room, one row counts the devices and the sends.
 - The Master strip comes last, after a heavier rule, and the cursor goes to it with `$` or `l`. Its rows are its devices, the fader and the pan, and `a` adds a device to it, e.g., a limiter.
+- A clip lane with a strip of its own (`:lane.strip` in [the arrange view](arrange-view.md#clip-lanes-as-rows)) has a column after the column of its part. The column shows the name of the lane on a plate in the color of the part, the part that it plays into, the meters, the fader, the pan, and mute and solo. The cursor goes onto it with `h` and `l`. On it, `+` `-` and `Ctrl-a` `Ctrl-x` change its fader, `[` `]` its pan, and `M` and `s` mute and solo it. The mouse drags its fader and its pan and clicks its switches, as on the column of a part. Each change is one undo step, and paw says what changed, for example `Drums/Room: volume -2.0 dB`. A lane strip has no inserts, no sends and no curves. The text of the part graph (`\t` in the [graph view](graph-view.md)) also changes its gain, pan, mute and solo.
 - VCAs have a part of their own after the other columns, after a thin rule with the word `VCA` on top. A VCA column names the parts that it moves, and it has no pan. The arrange view makes VCAs (`<Space>tv` and the other keys of [the arrange view](arrange-view.md)). See [Export](export.md).
 
 ## Keys
 
 | Keys | Effect |
 | --- | --- |
-| `h` `l` | Go to the previous and the next strip. `l` on the last part goes to the Master strip. |
+| `h` `l` | Go to the previous and the next strip. A lane strip is a strip after the strip of its part. `l` on the last part goes to the Master strip. |
 | `0` `$`, `5\|` | Go to the first strip, the Master strip, the fifth strip. In a selection, `$` goes to the last part. |
 | `/master` | Goes to the Master strip. `/` finds a strip by its name. |
 | `j` `k` | Go along the rows of the strip. |
@@ -35,9 +36,9 @@ The mixer shows a column for each part, and `<Space>mm` opens it. A column is th
 | `Enter` | Types the value of the row. On a switch, switches it. On an insert, shows its window. |
 | `x` | Clears the row: 0 dB, the center, off. A send or an insert goes away. |
 | `gC` | Opens the curve of the fader or the pan in the [curve editor](curve-editor.md). |
-| `K` | Describes the row, then the part: its head, what feeds it, where it goes, its VCAs, its lanes and its sends. |
+| `K` | Describes the row, then the part: its head, what feeds it, where it goes, its VCAs, its lanes and its sends. On a lane strip, it describes the row and the strip, for example `Room, a strip of the lane Room of Drums, plays into Drums`. |
 | `za` | On the column of a group's bus, folds the group or opens it. |
-| `M` `s` `r` `Alt-i` | Mute, solo, arm, monitor the part. |
+| `M` `s` `r` `Alt-i` | Mute, solo, arm, monitor the part. On a lane strip, `M` and `s` mute and solo the strip. |
 | `dj` | Clears the fader and the pan. |
 | `yj`, then `p` | Copies the fader and the pan to a different strip. |
 | `gcc` | Mutes a strip. `gc2l` mutes three strips. |

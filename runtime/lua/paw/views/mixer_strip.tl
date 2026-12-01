@@ -89,10 +89,23 @@ local record Column
   top: integer
 end
 
+--- What `draw_lane` takes: the node of a lane strip, the part that owns
+--- it, whether the cursor is on it, the column's width with its gap and
+--- the first line of the strip.
+local record LaneColumn
+  node: types.GraphNode
+  part: Part
+  index: integer
+  selected: boolean
+  width: integer
+  top: integer
+end
+
 local record M
   type Row = Row
   type Placed = Placed
   type Column = Column
+  type LaneColumn = LaneColumn
   --- How many columns the mixer drew since paw started: tests count work
   --- with it. A kept column does not count.
   draws: integer
@@ -589,6 +602,84 @@ function M.draw(buf: Buf, x: integer, c: Column): Placed
     "strip_foot",
     {buf = body, x = x + 1, y = placed.fader + placed.rows, width = placed.w - 1, part = placed.id}
   )
+  local out = moved(placed, c.top)
+  out.y = out.fader
+  return out
+end
+
+--- Draw the column of a lane strip at `x` of the mixer's body `buf`: the
+--- name of its lane on a plate in the colour of its part, the part that
+--- it plays into, the meters, the fader, the pan and its mute and solo.
+--- Each piece is a hit region with the node of the strip (`hit.node`).
+function M.draw_lane(buf: Buf, x: integer, c: LaneColumn): Placed
+  M.draws = M.draws + 1
+  local g = paw.draw.g
+  local node = c.node
+  local w = c.width - 1
+  local area = buf.height - c.top
+  local body = buf:sub(0, c.top, buf.width, area)
+  local function on(kind: string, flag?: string): Hit
+    return {kind = kind, part = c.part.id, node = node.id, flag = flag}
+  end
+  body:fill(x, 0, w, area, " ", c.selected and "PartHeaderSel" or "PartHeader")
+  body:hit(x, 0, w, area, on("strip"))
+  local hue = paw.draw.part_hue(c.part, c.index)
+  local chip: contracts.ChipMark = {
+    text = node.name:match("[^/]*$"),
+    style = c.selected and hue.title_cur or hue.plate,
+    selected = c.selected,
+    color = paw.draw.part_colour(c.part, c.index),
+  }
+  body:mark("chip", x, 0, w, 1, chip)
+  if buf.height >= 14 then
+    body:text(x + 1, 1, util.fit(g.out .. " " .. c.part.name, w - 1), "PartInfo")
+  end
+  local y = M.above_fader(buf.height)
+  local rows = math.max(1, area - y - 4)
+  local volume = node.gain or 0
+  body:hit(x, y, w, rows, on("fader"))
+  local fader: contracts.FaderMark = {
+    at = M.fader_position(volume),
+    zero = M.fader_position(0),
+    value = volume,
+    selected = c.selected,
+  }
+  body:mark("fader", x + math.floor(w / 2), y, 3, rows, fader)
+  local pan_w = math.min(7, w - 1)
+  local placed: Placed = {
+    x = x,
+    w = w,
+    id = node.id,
+    fader = y,
+    rows = rows,
+    vol = y + rows + 1,
+    pan = y + rows + 2,
+    pan_w = pan_w,
+    chips = y + rows + 3,
+    chip_gap = w >= 8 and 1 or 0,
+    flags = {"mute", "solo"},
+  }
+  live_marks(body, placed)
+  local vol = paw.draw.db_text(volume)
+  body:hit(x, placed.vol, w, 1, on("volume"))
+  local label: contracts.LabelMark = {
+    text = vol,
+    style = c.selected and "Bright" or "PartInfo",
+    tone = c.selected and "text" or "text_2",
+  }
+  body:mark("label", x + w - #vol, placed.vol, #vol, 1, label)
+  local knob: contracts.KnobMark = {value = node.pan or 0, hit = on("pan")}
+  body:mark("knob", x + 1, placed.pan, pan_w, 1, knob)
+  for i, look in ipairs({{"M", "Mute", "mute", node.mute}, {"S", "Solo", "solo", node.solo}}) do
+    local switch: contracts.SwitchMark = {
+      letter = look[1] as string,
+      on = look[4] == true,
+      style = look[2] as string,
+      tone = look[3] as string,
+      hit = on("flag", look[3] as string),
+    }
+    body:mark("switch", x + 1 + (i - 1) * (1 + placed.chip_gap), placed.chips, 1, 1, switch)
+  end
   local out = moved(placed, c.top)
   out.y = out.fader
   return out
