@@ -3644,6 +3644,15 @@ function paw.editor.takes.source_of(made) end
 ---@param style any
 function paw.editor.velocity.bar(buf, x, rows, level, style) end
 
+--- A tick in column `x` of `rows` rows of `buf`, on the row that holds
+--- the top of a bar `level` eighths of a row high.
+---@param buf any
+---@param x any
+---@param rows any
+---@param level any
+---@param style any
+function paw.editor.velocity.tick(buf, x, rows, level, style) end
+
 --- Check the names of events that `paw.on` got as text. paw calls it when
 --- it has started: the runtime, the extensions and the configuration have
 --- declared their events then. After that, `paw.on` checks each name as it
@@ -9646,7 +9655,7 @@ function paw.roll_clips.editable_portions(portions) end
 --- scope shows (the active one always).
 function paw.roll_clips.ids() end
 
---- Why the roll does not edit clip `id` (a derived take plays), or nil.
+--- Why the roll does not edit clip `id`, or nil.
 ---@param id any
 function paw.roll_clips.locked_reason(id) end
 
@@ -9703,6 +9712,11 @@ function paw.roll_clips.pick() end
 --- length, part, name }` each, `clip` a handle (`paw.clip`) whose pitches
 --- are those that the clip plays (`Clip:shifted`).
 function paw.roll_clips.portions() end
+
+--- Why the roll does not edit a clip now for a reason of the roll, or
+--- nil: in the look `played`, it shows what plays and not the notes.
+---@param _ any
+function paw.roll_clips.refusal(_) end
 
 --- Each clip near the roll, as rows for a list. Each shown part is a row
 --- (`kind` "part", `on` tells if its notes show). Under it are its MIDI

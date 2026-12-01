@@ -17,7 +17,8 @@ local role = paw.roles.define
 --- draws the line the pitch takes. A note on rows taller than one (the
 --- piano roll's vertical zoom) fills them, its mark on the first. A note
 --- that starts in the second half of its first cell (`late`) has a half
---- block as its mark, so that a start off the grid shows.
+--- block as its mark, so that a start off the grid shows. A note that the
+--- modifier stack of its clip drops (`dropped`) ends with a cross.
 role("note", {
   props = {
     label = "string",
@@ -31,6 +32,7 @@ role("note", {
     bend = "semitones",
     bend_at = "number 0..1",
     late = "boolean",
+    dropped = "boolean",
   },
   cells = function(buf, p)
     local w = buf.width
@@ -46,6 +48,7 @@ role("note", {
       local up = p.bend > 0
       buf:text(w - 1, 0, paw.opt.ascii and (up and "/" or "\\") or (up and "↗" or "↘"))
     end
+    if p.dropped then buf:text(w - 1, 0, paw.opt.ascii and "x" or "✕") end
   end,
 })
 
