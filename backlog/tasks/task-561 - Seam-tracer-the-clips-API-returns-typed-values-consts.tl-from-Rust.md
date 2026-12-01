@@ -1,10 +1,10 @@
 ---
 id: TASK-561
 title: 'Seam tracer: the clips API returns typed values; consts.tl from Rust'
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-01T17:00:00Z'
-updated_date: '2026-12-01T19:52:00Z'
+updated_date: '2026-12-01T20:27:00Z'
 labels:
   - agent:builder
   - architecture
@@ -44,4 +44,6 @@ ADR 0118 (architecture/decisions/0118-rust-is-the-source-of-the-seam.md), decisi
 
 <!-- SECTION:NOTES:BEGIN -->
 2026-12-01: done on branch task-561-seam-tracer (a6a676f, 02eedfe): clips.rs typed through functions!, consts.tl from Rust, 20 records left types.tl, note tables on serde (bench at parity, bench/RESULTS.md). Gaps for 562 in the report part 9. Review running.
+
+On main in merge b4a92711f5738 (2026-12-01), set Done by tools/board-sync.sh.
 <!-- SECTION:NOTES:END -->
