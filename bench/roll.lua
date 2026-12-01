@@ -280,4 +280,70 @@ B.emit({
   cpu_ms_max = times[#times],
   load = B.load(),
 })
+
+--- A sung clip: the clip of `count` notes on the lane that a producer
+--- reads, and the curve lane of the producer with the keys, over a note
+--- with 500 points of its own pitch bend. `w` steps along the points,
+--- `+` `-` change one, and each turn draws a frame. The count of reads is how many times the roll
+--- read the part graph and the lanes of the part for the singer in a
+--- turn: a draw reads them once at most, whatever the number of points.
+dofile("tests/fixtures/stub_singer.lua")()
+local voice = paw.add_part({ name = "Voice" })
+local sung = voice:add_clip({ name = "sung", start = 0, length = count / 4, notes = notes })
+paw.flush()
+api.part_graph_apply(
+  voice.id,
+  api.part_graph_text(voice.id) .. 'producer diffsinger #p1\n"Notes" -> #p1\n#p1 => "Sung"\n'
+)
+local held
+for _, n in ipairs(sung:notes()) do
+  if n.start >= middle then
+    held = n
+    break
+  end
+end
+local points = {}
+for i = 0, 499 do
+  points[#points + 1] =
+    { start = held.start + held.length * i / 500, type = "bend", key = held.pitch, value = (i % 16) / 64 }
+end
+sung:set_controls(points)
+paw.flush()
+api.undo_checkpoint()
+roll:edit(sung)
+local sung_lanes = roll:lanes(sung)
+local curve = paw.editor.lanes.add(sung_lanes, { kind = "producer", number = 1 })
+local singer_controls = require("paw.editor.controls")
+local function sung_row(name, keys, budget)
+  local times, reads = {}, {}
+  for i = 1, reps do
+    roll:set(held.pitch, held.start)
+    paw.editor.lanes.focus(sung_lanes, curve)
+    api.ui_snapshot(120, 40)
+    local before = singer_controls.reads()
+    local t = B.cpu_ms()
+    for _, k in ipairs(keys) do
+      turn(k)
+    end
+    times[i] = B.cpu_ms() - t
+    reads[i] = singer_controls.reads() - before
+  end
+  table.sort(times)
+  table.sort(reads)
+  B.emit({
+    bench = "roll",
+    key = name,
+    notes = count,
+    points = #points,
+    reps = reps,
+    budget_ms = budget,
+    singer_reads_max = reads[#reads],
+    cpu_ms_median = times[math.ceil(#times / 2)],
+    cpu_ms_min = times[1],
+    cpu_ms_max = times[#times],
+    load = B.load(),
+  })
+end
+sung_row("a sung clip, a note with 500 points: w on a producer curve lane", { "w" }, 15)
+sung_row("a sung clip, a note with 500 points: + then - on a producer curve lane", { "w", "+", "-" }, 75)
 os.exit(0)

@@ -769,9 +769,10 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.editor.controls.keep_phonemes(s, note, list)`: The `meta` change that keeps `list` as the phonemes of `note`: nil (the producer's own) when it is what the producer sings.
 - `paw.editor.controls.phonemes(s, note)`: The phonemes of `note`: the ones the note keeps (after an edit), else the ones that the producer sings for its lyric.
 - `paw.editor.controls.phonemes_text(list)`: The phonemes of a note as the note line shows them: `ph k u (k 40 ms early)`. Empty when it has none.
+- `paw.editor.controls.reads()`: How many times `singer` read the part graph and the lanes of a part, since paw started. A draw reads them once at most, for each clip.
 - `paw.editor.controls.singer(c)`: The producer that sings clip `c`, or nil: the first producer node of its part that reads its lane.
 - `paw.editor.controls.split(s, note)`: The phonemes that the producer sings for the lyric of `note`.
-- `paw.editor.controls.title(s)`: The title of the singer for the header of an editor: `singer: diffsinger`, with `, absent` when it is not defined.
+- `paw.editor.controls.title(s)`: The title of the singer for the header of an editor: `singer: voice`, with `, absent` when it is not defined.
 - `paw.editor.controls.with(s, note, key, value)`: The `meta` of `note` with the control `key` of the singer set to `value` (nil takes it away), for a change of the note.
 
 ## Module paw.editor.lanes

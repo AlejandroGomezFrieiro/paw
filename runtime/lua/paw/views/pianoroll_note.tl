@@ -69,19 +69,17 @@ local function move_of(lane: Lane): types.ControlType, integer
   return CONTROL[lane.kind], lane.kind == "note_cc" and lane.number or nil
 end
 
---- True if the move `c` is a move of the lane `lane`.
-local function of_lane(lane: Lane, c: types.Control): boolean
-  local kind, number = move_of(lane)
-  return c.type == kind and (number == nil or c.number == number)
-end
-
 --- The moves of `note` that the lane `lane` shows, in time order.
 local function moves(lane: Lane, note: types.Note, portion: Portion, info?: types.Clip): {types.Control}
   local out: {types.Control} = {}
+  local kind, number = move_of(lane)
+  if not kind then
+    return out
+  end
   local mine = portion.clip.id == (info and info.id) and info or nil
   local all = strip.all_controls(portion.clip, mine)
   for _, c in ipairs(note_data.own(all, note, roll_draw.owners_of(portion.clip, mine))) do
-    if of_lane(lane, c) then
+    if c.type == kind and (number == nil or c.number == number) then
       out[#out + 1] = c
     end
   end
@@ -405,6 +403,19 @@ local function keys_text(): string
   return table.concat(names, ", ")
 end
 
+--- Put the fields that `got` changes into `change`.
+local function merge(change: objects.NoteChangeInput, got: objects.NoteChangeInput)
+  change.start = got.start or change.start
+  change.length = got.length or change.length
+  change.pitch = got.pitch or change.pitch
+  change.velocity = got.velocity or change.velocity
+  change.lyric = got.lyric or change.lyric
+  change.meta = got.meta or change.meta
+  if got.attr ~= nil then
+    change.attr = got.attr
+  end
+end
+
 local function note_set(ctx: contracts.CommandContext)
   local usage = "`:note.set` takes key=value, with a key of " .. keys_text()
   if #ctx.args > 0 then
@@ -436,10 +447,7 @@ local function note_set(ctx: contracts.CommandContext)
     local set: {objects.NoteChangeInput} = {}
     for _, place in ipairs(places) do
       local change: objects.NoteChangeInput = {index = place}
-      local note: types.Note = {}
-      for k, v in pairs(notes[place] as {string: any}) do
-        (note as {string: any})[k] = v
-      end
+      local note = notes[place]
       for _, kv in ipairs(pairs_given) do
         local f = field_named(kv[1], portion.clip)
         if not (f and f.parse) then
@@ -449,9 +457,7 @@ local function note_set(ctx: contracts.CommandContext)
         if not got then
           return paw.notify(kv[1] .. ": " .. why, "error")
         end
-        for k, v in pairs(got as {string: any}) do
-          (change as {string: any})[k] = v
-        end
+        merge(change, got)
         note.meta = got.meta or note.meta
       end
       set[#set + 1] = change
@@ -665,12 +671,8 @@ local function toggle_field()
     return paw.notify("the " .. f.key .. " has no switch: `h` `l` go to a field with one", "warn")
   end
   local change = f.toggle(note, portion.clip)
-  local after: types.Note = {}
-  for k, v in pairs(note as {string: any}) do
-    (after as {string: any})[k] = v
-  end
-  after.meta = change.meta
-  change_here(change, said_of(f, f.text(after, portion.clip)))
+  note.meta = change.meta
+  change_here(change, said_of(f, f.text(note, portion.clip)))
 end
 
 local function type_field()

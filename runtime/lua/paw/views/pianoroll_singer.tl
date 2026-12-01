@@ -301,71 +301,103 @@ paw.ui.keybar.set(
   {{"]p", "phoneme"}, {"+", "later"}, {"-", "earlier"}, {"c", "type"}, {"x", "producer's"}, {"K", "phonemes"}}
 )
 
---- The note after `note` in the clip of `portion` (by start, then pitch), and its place.
-local function next_note(portion: Portion, note: types.Note): types.Note, integer
-  local best, place: types.Note, integer
-  local notes = portion.clip:notes()
+--- The note with the id `id` in the clip of `portion`, and its place, or nil.
+local function find(portion: Portion, id: integer): types.Note, integer
+  local notes: {types.Note} = portion.clip:notes()
   for i, n in ipairs(notes) do
-    local after = n.start > note.start + 1e-9 or (math.abs(n.start - note.start) < 1e-9 and n.pitch < note.pitch)
-    if
-      after
-      and (not best or n.start < best.start - 1e-9 or (math.abs(n.start - best.start) < 1e-9 and n.pitch > best.pitch))
-    then
-      best, place = n, i
+    if n.id == id then
+      return n, i
     end
   end
-  return best, place
+  return nil
+end
+
+--- The note after `note` in the clip of `portion`: the next start, and at
+--- one start the next lower pitch.
+local function next_note(portion: Portion, note: types.Note): types.Note
+  local best: types.Note
+  local notes: {types.Note} = portion.clip:notes()
+  for _, n in ipairs(notes) do
+    local same = math.abs(n.start - note.start) < 1e-9
+    local after = n.start > note.start + 1e-9 or (same and n.pitch < note.pitch)
+    local better = not best
+      or n.start < best.start - 1e-9
+      or (math.abs(n.start - best.start) < 1e-9 and n.pitch > best.pitch)
+    if after and better then
+      best = n
+    end
+  end
+  return best
 end
 
 --- `\w`: type the lyrics from the note at the cursor on. The first key
 --- replaces the lyric, `Tab` keeps it and goes on to the next note,
 --- `Enter` keeps it and stops, `Esc` drops the one being typed. Words
 --- apart by spaces (pasted, for example) fill the notes in order. All of
---- it is one undo step.
+--- it is one undo step. The prompt keeps the id of its note, so an edit
+--- of the clip while it is open does not move it to another note.
 local function type_lyrics()
-  local note, place, portion = note_here()
-  if not note then
+  local first, _, portion = note_here()
+  if not first then
     return paw.notify(NO_NOTE, "warn")
   end
+  local id = first.id
   local group: integer
   local count = 0
+  local function join()
+    if group then
+      api.undo_group_join(group)
+      return
+    end
+    local ok, opened = pcall(api.undo_group_open) as (boolean, integer | string)
+    if ok then
+      group = opened as integer
+    else
+      paw.notify("each lyric is an undo step of its own: " .. tostring(opened), "warn")
+    end
+  end
   local function put(text: string): boolean
     local words: {string} = {}
     for w in text:gmatch("%S+") do
       words[#words + 1] = w
     end
-    if #words == 0 then
-      return true
+    local note, place = find(portion, id)
+    if #words == 0 or not note then
+      return note ~= nil
     end
-    if group then
-      api.undo_group_join(group)
-    else
-      local ok, id = pcall(api.undo_group_open) as (boolean, integer)
-      group = ok and id or nil
-    end
+    join()
     for k, w in ipairs(words) do
       portion.clip:set_note(place, {lyric = w})
       count = count + 1
       note.lyric = w
       if k < #words then
-        local after, at = next_note(portion, note)
+        local after = next_note(portion, note)
         if not after then
           paw.notify(string.format("%d lyric%s: no note for the rest", count, count == 1 and "" or "s"), "warn")
           return false
         end
-        note, place = after, at
+        id = after.id
+        note, place = find(portion, id)
       end
     end
     return true
   end
   local function advance(): boolean
-    local after, at = next_note(portion, note)
+    local note = find(portion, id)
+    local after = note and next_note(portion, note)
     if not after then
       return false
     end
-    note, place = after, at
-    view:set(note.pitch, note.start + portion.offset)
+    id = after.id
+    view:set(after.pitch, after.start + portion.offset)
     return true
+  end
+  local function said(): string
+    local note = find(portion, id)
+    if not note then
+      return "the note is gone"
+    end
+    return paw.music.name(note.pitch) .. (note.lyric and " " .. note.lyric or "")
   end
   local done = false
   local function finish()
@@ -397,7 +429,7 @@ local function type_lyrics()
           paw.defer(finish, 0)
           return nil
         end
-        return string.format("%s%s", paw.music.name(note.pitch), note.lyric and " " .. note.lyric or ""), nil
+        return said(), nil
       end,
     },
     function(text: string) put(text); finish() end

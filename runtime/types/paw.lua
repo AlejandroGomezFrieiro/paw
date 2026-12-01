@@ -3366,6 +3366,10 @@ function paw.editor.controls.phonemes(s, note) end
 ---@param list any
 function paw.editor.controls.phonemes_text(list) end
 
+--- How many times `singer` read the part graph and the lanes of a part,
+--- since paw started. A draw reads them once at most, for each clip.
+function paw.editor.controls.reads() end
+
 --- The producer that sings clip `c`, or nil: the first producer node of
 --- its part that reads its lane.
 ---@param c any
@@ -3377,7 +3381,7 @@ function paw.editor.controls.singer(c) end
 function paw.editor.controls.split(s, note) end
 
 --- The title of the singer for the header of an editor:
---- `singer: diffsinger`, with `, absent` when it is not defined.
+--- `singer: voice`, with `, absent` when it is not defined.
 ---@param s any
 function paw.editor.controls.title(s) end
 

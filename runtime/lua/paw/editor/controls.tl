@@ -1,4 +1,5 @@
-local api = require("paw.api")
+local events = require("paw.events")
+local graph_of = require("paw.graph")
 local util = require("paw.util")
 local lanes = require("paw.lanes")
 local producers = require("paw.producers")
@@ -53,18 +54,27 @@ local function lane_of(part: integer, take: integer): integer
   return nil
 end
 
---- The producer that sings clip `c`, or nil: the first producer node of
---- its part that reads its lane.
-function M.singer(c: types.Clip): Singer
-  if not (c and c.take) then
-    return nil
-  end
-  local ok, part = pcall(api.part_get, c.part) as (boolean, types.Part)
-  local graph = ok and part.graph
-  if not graph then
-    return nil
-  end
-  local lane = lane_of(c.part, c.take)
+--- The wires of a sung clip, as the part graph gives them: everything of
+--- a `Singer` but the kind, which `paw.producers` can change at any time.
+local record Wiring
+  part: integer
+  lane: integer
+  node: integer
+  producer: string
+  store: integer
+end
+
+--- The wiring of each clip by its id and take, while `events.stamp()`
+--- stays the same: false for a clip that no producer sings.
+local wirings: {string: Wiring | boolean} = {}
+local wirings_stamp = -1
+local reads = 0
+
+--- Read the wiring of clip `c` from the part graph and the lanes of its part.
+local function read_wiring(c: types.Clip): Wiring
+  reads = reads + 1
+  local graph = graph_of.of(c.part)
+  local lane = graph and lane_of(c.part, c.take)
   if not lane then
     return nil
   end
@@ -77,24 +87,55 @@ function M.singer(c: types.Clip): Singer
       node = w.to.node
     end
   end
-  if not node then
-    return nil
-  end
-  for _, n in ipairs(graph.nodes) do
+  for _, n in ipairs(node and graph.nodes or {}) do
     if n.id == node and n.producer then
-      local spec = producers.get(n.producer)
-      return {
-        part = c.part,
-        lane = lane,
-        node = node,
-        producer = n.producer,
-        store = store[node],
-        spec = spec,
-        meta = spec and spec.meta or n.producer,
-      }
+      return {part = c.part, lane = lane, node = node, producer = n.producer, store = store[node]}
     end
   end
   return nil
+end
+
+--- The wiring of clip `c`, read once for each change of the project.
+local function wiring(c: types.Clip): Wiring
+  local now = events.stamp()
+  if now ~= wirings_stamp then
+    wirings, wirings_stamp = {}, now
+  end
+  local key = c.id .. ":" .. c.take
+  local found = wirings[key]
+  if found == nil then
+    found = read_wiring(c) or false
+    wirings[key] = found
+  end
+  return found ~= false and found as Wiring or nil
+end
+
+--- How many times `singer` read the part graph and the lanes of a part,
+--- since paw started. A draw reads them once at most, for each clip.
+function M.reads(): integer
+  return reads
+end
+
+--- The producer that sings clip `c`, or nil: the first producer node of
+--- its part that reads its lane.
+function M.singer(c: types.Clip): Singer
+  if not (c and c.take) then
+    return nil
+  end
+  local w = wiring(c)
+  if not w then
+    return nil
+  end
+  local spec = producers.get(w.producer)
+  return {
+    part = w.part,
+    lane = w.lane,
+    node = w.node,
+    producer = w.producer,
+    store = w.store,
+    spec = spec,
+    meta = spec and spec.meta or w.producer,
+  }
 end
 
 --- What `K` and a refused key say of a producer that is not defined.
@@ -114,25 +155,38 @@ function M.controls(s: Singer, kind?: contracts.ProducerControlKind): {Control}
 end
 
 --- The values of the controls that `note` keeps for the singer.
-function M.data(s: Singer, note: types.Note): {string: any}
+function M.data(s: Singer, note: types.Note): types.Meta
   local meta = note.meta and note.meta[s.meta]
-  return type(meta) == "table" and meta as {string: any} or {}
+  return type(meta) == "table" and meta as types.Meta or {}
 end
 
---- The `meta` of `note` with the control `key` of the singer set to
---- `value` (nil takes it away), for a change of the note.
-function M.with(s: Singer, note: types.Note, key: string, value: any): types.Meta
+--- A copy of the `meta` of `note`, and a copy of the values that it keeps
+--- for the singer, to change and give to `meta_with`.
+local function copies(s: Singer, note: types.Note): types.Meta, types.Meta
   local meta: types.Meta = {}
   for k, v in pairs(note.meta or {}) do
     meta[k] = v
   end
-  local mine: {string: any} = {}
+  local mine: types.Meta = {}
   for k, v in pairs(M.data(s, note)) do
     mine[k] = v
   end
-  mine[key] = value
+  return meta, mine
+end
+
+--- `meta` with `mine` as the values of the singer, or with none when
+--- `mine` is empty.
+local function meta_with(s: Singer, meta: types.Meta, mine: types.Meta): types.Meta
   meta[s.meta] = next(mine) and mine or nil
   return meta
+end
+
+--- The `meta` of `note` with the control `key` of the singer set to
+--- `value` (nil takes it away), for a change of the note.
+function M.with(s: Singer, note: types.Note, key: string, value: number | boolean | types.Meta): types.Meta
+  local meta, mine = copies(s, note)
+  mine[key] = value
+  return meta_with(s, meta, mine)
 end
 
 --- The phonemes that the producer sings for the lyric of `note`.
@@ -151,7 +205,7 @@ function M.phonemes(s: Singer, note: types.Note): {Phoneme}
   local kept = M.data(s, note).phonemes
   if type(kept) == "table" then
     local out: {Phoneme} = {}
-    for i, p in ipairs(kept as {{string: any}}) do
+    for i, p in ipairs(kept as {types.Meta}) do
       out[i] = {phoneme = tostring(p.phoneme), ms = tonumber(p.ms) or 0}
     end
     return out
@@ -186,19 +240,22 @@ end
 --- The `meta` change that keeps `list` as the phonemes of `note`: nil
 --- (the producer's own) when it is what the producer sings.
 function M.keep_phonemes(s: Singer, note: types.Note, list: {Phoneme}): types.Meta
+  local meta, mine = copies(s, note)
   local own = M.split(s, note)
   local same = #own == #list
   for i, p in ipairs(list) do
     same = same and own[i].phoneme == p.phoneme and own[i].ms == p.ms
   end
   if same then
-    return M.with(s, note, "phonemes", nil)
+    mine.phonemes = nil
+  else
+    local kept: {types.Meta} = {}
+    for i, p in ipairs(list) do
+      kept[i] = {phoneme = p.phoneme, ms = p.ms}
+    end
+    mine.phonemes = kept
   end
-  local kept: {{string: any}} = {}
-  for i, p in ipairs(list) do
-    kept[i] = {phoneme = p.phoneme, ms = p.ms}
-  end
-  return M.with(s, note, "phonemes", kept)
+  return meta_with(s, meta, mine)
 end
 
 local function label_of(c: Control): string
@@ -240,17 +297,17 @@ end
 --- A field of the note line for a control of kind `record`: its switch,
 --- then each value by name.
 local function record_field(s: Singer, c: Control): Field
-  local function get(note: types.Note): {string: any}
+  local function get(note: types.Note): types.Meta
     local v = M.data(s, note)[c.key]
-    return type(v) == "table" and v as {string: any} or {}
+    return type(v) == "table" and v as types.Meta or {}
   end
   local names: {string} = {}
   for name in pairs(c.fields) do
     names[#names + 1] = name
   end
   table.sort(names)
-  local function changed(note: types.Note, field: string, value: any): types.Meta
-    local now: {string: any} = {}
+  local function changed(note: types.Note, field: string, value: number | boolean): types.Meta
+    local now: types.Meta = {}
     for k, v in pairs(get(note)) do
       now[k] = v
     end
@@ -315,7 +372,7 @@ local function phonemes_field(s: Singer): Field
         list[#list + 1] = {phoneme = word, ms = was[#list + 1] and was[#list + 1].ms or 0}
       end
       if #list == 0 then
-        return {meta = M.with(s, note, "phonemes", nil)}
+        return {meta = M.keep_phonemes(s, note, M.split(s, note))}
       end
       return {meta = M.keep_phonemes(s, note, list)}
     end,
@@ -384,7 +441,7 @@ function M.has_phonemes(s: Singer): boolean
 end
 
 --- The title of the singer for the header of an editor:
---- `singer: diffsinger`, with `, absent` when it is not defined.
+--- `singer: voice`, with `, absent` when it is not defined.
 function M.title(s: Singer): string
   return "singer: " .. s.producer .. (s.spec and "" or ", absent")
 end

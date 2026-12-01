@@ -1129,6 +1129,17 @@ test("singer: \\w types the lyrics from the note at the cursor on, Tab goes on, 
   eq(lyrics(clip), "xx mo ga na ri", "Esc drops the lyric being typed")
 end)
 
+test("singer: \\w keeps its note when another edit adds a note to the clip while the prompt is open", function()
+  local _, clip = singer_song()
+  T.keys("\\wla<Tab>")
+  clip:edit_notes({ add = { { pitch = 60, start = 0, length = 1, velocity = 90 } } })
+  api.undo_checkpoint()
+  T.keys("li<CR>")
+  eq(lyrics(clip), "- la li ga na ri", "the lyrics go to the notes of the prompt, not to the new note")
+  T.keys("u")
+  eq(lyrics(clip), "- la mo ga na ri", "the other edit closed the undo step: u takes back the lyric after it")
+end)
+
 test("singer: :note.set sets the lyric and the fields of the singer", function()
   local _, clip = singer_song()
   T.keys(":note.set lyric=sa gender=-20<CR>")
