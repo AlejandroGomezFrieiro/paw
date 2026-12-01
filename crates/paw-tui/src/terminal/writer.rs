@@ -178,7 +178,7 @@ struct Slot {
 #[derive(Default)]
 struct Shared {
     slot: Mutex<Slot>,
-    /// Rings when a frame, a repaint or the end comes into the slot.
+    /// Rings when a frame or the end comes into the slot.
     changed: Condvar,
 }
 
@@ -207,7 +207,7 @@ impl Writer {
                     while !slot.fresh && !slot.closed {
                         slot = theirs.changed.wait(slot).unwrap_or_else(PoisonError::into_inner);
                     }
-                    if slot.closed {
+                    if !slot.fresh {
                         break;
                     }
                     slot.fresh = false;
@@ -247,7 +247,8 @@ impl Writer {
         self.shared.slot().repaint = true;
     }
 
-    /// Stop the thread after the frame that it writes now, and wait for it.
+    /// Stop the thread after it writes the frame that it writes now and
+    /// the last frame sent, and wait for it.
     pub(crate) fn close(&mut self) {
         self.shared.slot().closed = true;
         self.shared.changed.notify_one();
@@ -265,10 +266,8 @@ impl Drop for Writer {
 
 #[cfg(test)]
 mod tests {
-    use std::cell::{Cell, RefCell};
     use std::fs::File;
     use std::os::unix::fs::OpenOptionsExt;
-    use std::rc::Rc;
     use std::sync::mpsc::{Receiver, Sender, channel};
 
     use paw_test_support::pty;
@@ -288,13 +287,13 @@ mod tests {
     /// A terminal that keeps what is written, at a size that the test sets.
     #[derive(Clone)]
     struct Recorded {
-        bytes: Rc<RefCell<Vec<u8>>>,
-        size: Rc<Cell<(u16, u16)>>,
+        bytes: Arc<Mutex<Vec<u8>>>,
+        size: Arc<Mutex<(u16, u16)>>,
     }
 
     impl Write for Recorded {
         fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
-            self.bytes.borrow_mut().extend_from_slice(buf);
+            self.bytes.lock().expect("the bytes").extend_from_slice(buf);
             Ok(buf.len())
         }
 
@@ -305,13 +304,13 @@ mod tests {
 
     impl Tty for Recorded {
         fn size(&self) -> Option<(u16, u16)> {
-            Some(self.size.get())
+            Some(*self.size.lock().expect("the size"))
         }
     }
 
     impl Recorded {
         fn take(&self) -> String {
-            String::from_utf8(std::mem::take(&mut *self.bytes.borrow_mut())).expect("UTF-8")
+            String::from_utf8(std::mem::take(&mut *self.bytes.lock().expect("the bytes"))).expect("UTF-8")
         }
     }
 
@@ -349,10 +348,11 @@ mod tests {
     #[test]
     fn frames_sent_while_the_terminal_does_not_read_leave_only_the_newest() {
         let (started, starts) = channel();
-        let (open, gate) = channel();
+        let (opener, gate) = channel();
         let (frames, written) = channel();
         let tty = Gated { pending: Vec::new(), started, gate, frames };
         let writer = Writer::start(Painter::new(tty, (4, 1), false, false, None)).expect("a thread");
+        let open = opener;
 
         writer.send(&filled(4, 1, 'a'), None).expect("no failed write");
         starts.recv().expect("the first frame is written");
@@ -365,7 +365,6 @@ mod tests {
         open.send(()).expect("the writer waits");
         let next = written.recv().expect("the next frame");
         drop(open);
-        drop(writer);
 
         assert!(first.contains("aaaa"), "the first frame: {first:?}");
         assert!(next.contains("dddd"), "the next frame is the newest: {next:?}");
@@ -409,12 +408,12 @@ mod tests {
 
     #[test]
     fn a_frame_of_the_old_size_after_a_resize_is_not_written() {
-        let tty = Recorded { bytes: Rc::default(), size: Rc::new(Cell::new((6, 1))) };
+        let tty = Recorded { bytes: Arc::default(), size: Arc::new(Mutex::new((6, 1))) };
         let mut painter = Painter::new(tty.clone(), (6, 1), false, false, None);
         painter.paint(&filled(6, 1, 'a'), None).expect("a frame");
         tty.take();
 
-        tty.size.set((4, 1));
+        *tty.size.lock().expect("the size") = (4, 1);
         painter.paint(&filled(6, 1, 'b'), None).expect("a frame");
         let old_size = tty.take();
         painter.paint(&filled(4, 1, 'c'), None).expect("a frame");
@@ -425,5 +424,17 @@ mod tests {
         assert_eq!(old_size, "", "the frame of the old size");
         assert!(new_size.contains("cccc"), "the frame of the new size: {new_size:?}");
         assert!(kept_size.contains("dddddd"), "a second frame of another size: {kept_size:?}");
+    }
+
+    #[test]
+    fn the_last_frame_sent_before_the_end_is_written() {
+        let tty = Recorded { bytes: Arc::default(), size: Arc::new(Mutex::new((4, 1))) };
+        let mut writer = Writer::start(Painter::new(tty.clone(), (4, 1), false, false, None)).expect("a thread");
+
+        writer.send(&filled(4, 1, 'a'), None).expect("no failed write");
+        writer.close();
+
+        let written = tty.take();
+        assert!(written.contains("aaaa"), "the last frame: {written:?}");
     }
 }
