@@ -14,6 +14,7 @@ Each extension has a README. Its pictures are in `extensions/<name>/images`, and
 | [`articulations`](../../extensions/articulations/README.md) | the articulation of each note as its MIDI 2.0 attribute, with names for each instrument from `.art.toml` maps, and keyswitches for MIDI 1.0 instruments. Maps from SFZ, Decent Sampler, folders and Reaticulate banks, and maps of plugins (MODO BASS 2, SINE Player) that bind themselves | none |
 | [`chainlsp`](../../extensions/chainlsp/README.md) | chain-lsp, the language server of the chain language, in `paw.lsp`: diagnostics of the chain files of the project | `processes` |
 | [`columnplus`](../../extensions/columnplus/README.md) | an example that personalizes the part column: a color strip, clip counts, signs for takes and frozen parts, other fold glyphs | none |
+| [`comments`](../../extensions/comments/README.md) | comments on the timeline: a kind of clip that holds notes in words at their beats, and the smallest example of a kind of clip | none |
 | [`continue`](../../extensions/continue/README.md) | a small completion source: how the phrase before the cursor in the piano roll can continue | none |
 | [`doctor`](../../extensions/doctor/README.md) | a guided check of the hardware (audio, MIDI, recording, plugins), with a written report, also from the shell | `ffi` |
 | [`drums`](../../extensions/drums/README.md) | drum parts in one step, and a grid of the pieces of the kit by name | none |
@@ -365,6 +366,8 @@ The core has parts that let an extension own a full feature, and the utau extens
 | `editor(clip)` | what Enter, a double click and `:clip.edit` open for its clips. It returns true when it opened an editor |
 | `describe(part)` | a few words for `K` and the part header of the graphical window |
 | `is(part)` | true for a part of the kind that does not say so |
+| `clip_kind` | the kind of clip that `m` in insert mode and `:clip.add` make on a part of the kind, so its clips and its clip lanes are of that kind |
+| `strip` | `false` for a part with no strip: a folder that does not sum. It holds parts and no clips, and its parts play where it would play |
 
 After that, `:part.add <name> [words]`, `:part.new` (a list of every kind), the buttons and menus of the graphical window that make a part, the header, `K` and `:clip.edit` know the kind.
 
@@ -439,7 +442,7 @@ The kind tells how its data is saved, and this is the job of the extension.
 | `compile(data, clip)` | gives `{ sound, signals, media, length }` |
 | `split`, `trim`, `slip` | optional: change the data for these edits. Without them, the clip keeps its data and moves its offset in it |
 | `describe(clip)` | a few words for `K` |
-| `look(clip, ctx)` | how the arrange view draws the clip: `{ label, marks, strip, color }` |
+| `look(clip, ctx)` | how the arrange view draws the clip (see [The look of a clip](#the-look-of-a-clip)) |
 | `editor(clip)` | opens the clip |
 | `insert` | a key of insert mode in the arrange view that inserts a clip of the kind. `Enter` after it calls `editor`. See [Insert mode](insert-mode.md) |
 | `on_signal`, `chase`, `chase_back`, `on_stop` | for the time when the project plays |
@@ -454,6 +457,25 @@ The functions of a kind must be fast, and each one stops after `paw.opt.clip_kin
 | `paw.clip_kinds.compile(clip)` | compiles the data again. One undo step |
 | `paw.clip_kinds.describe(clip)` | `Film clip · intro.mp4`, or `film (no extension here defines it)` |
 | `paw.clip_kinds.list()`, `spec(name)` | the kinds. `paw.kinds.remove("clip", name)` takes one away |
+
+#### The look of a clip
+
+The arrange view draws each clip by the `look` of its kind, and the built-in kinds `midi`, `audio`, `nest` and `curve` use the same `look`: a MIDI clip draws its notes, an audio clip its waveform, and a block of a subproject its notes in a frame. `paw.clip_kinds.spec("midi").look` is the look of MIDI clips. `look(clip, ctx)` gives a table, and each field is optional.
+
+| Field | Value |
+| --- | --- |
+| `label` | the text on the clip in place of its name. `ctx.label` is the name with its marks, to add to |
+| `marks` | marks inside the clip, on the row under the name: `{ at, text, role }` each, `at` in beats from the start of the clip |
+| `strip` | pixels in the body of the clip, as `buf:strip` takes them |
+| `color` | a color in place of the part's color, for the graphical window |
+| `body(box, ctx)` | draws the rows of the clip under its name, from row 1 of `box` |
+| `moves` | the height of a controller in each column, from 0 to 1, or `false` |
+| `frame` | true to draw the clip in a frame |
+| `line` | the clip in one line of text, when `ctx.overview` asks for it (the members of a folded group) |
+
+`ctx` gives the clip as `paw.api.clip_get` gives it (`ctx.clip`), its width in cells, the beats of the clip that the cells show (`from`, `to`), the time axis of the view (`axis`) and where the clip begins in its first cell (`phase`), the part's color, and `faint` for a clip that is muted or does not play. On a take lane, `ctx.take` is the take to draw. A clip whose kind no extension here defines draws as `?` and its kind, for example `?film intro`, and so does a clip whose `look` fails.
+
+A kind may also set `keep_look = true` when the look of a clip depends only on the clip and draws only text, so that the arrange view can keep a drawn row, and `wave = true` when its body shows sound as a waveform.
 
 Each clip keeps the version of its data. When the project opens, and when the kind is defined, paw migrates a clip with an older version, and a message tells how many clips changed. A clip with a newer version does not change, and paw shows a message such as `this clip was made by a newer film extension (data 2, this one knows 1)`. Without the extension, the clip keeps its data and its sound, and you can move, copy and delete it. When paw unloads the extension, its kinds go too.
 
