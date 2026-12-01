@@ -59,7 +59,7 @@ test("roll map: folds turn runs of empty pitches into gap rows, and rows move by
   local notes = used({ 90, 40 })
   local win = { pitch_folds = roll_rows.fit(notes(), 4) }
   local map = RW.map(win, notes, 3, 90)
-  eq(map:count(), 5, "a gap row, 90, a gap row, 40, a gap row")
+  eq(select(3, map:bar()), 5, "a gap row, 90, a gap row, 40, a gap row")
   eq(map:folded(), true, "rows are hidden")
   eq({ map:top(), map:low() }, { 90, 40 }, "the notes' rows on screen")
   eq(map:line(40), 2, "40 is two rows under 90")
@@ -138,7 +138,6 @@ end)
 
 test("roll window: l moves by the note grid of its own window", function()
   local left, right = two_rolls()
-  T.after(function() paw.opt.note_grid = paw.opt.note_grid end)
   paw.opt.note_grid = "auto"
   RW.set_zoom(left, 4)
   RW.set_zoom(right, 32)
@@ -207,4 +206,30 @@ test("roll window: the wheel over folded rows keeps the cursor on its row while 
   screen()
   eq(roll.pitch, 40, "the cursor stays on the row of 40")
   eq(roll.geometry.map:visible(40), true, "which shows")
+end)
+
+test("roll window: after Ctrl and the wheel over the other window, l acts in the window with the keys", function()
+  local left, right = two_rolls()
+  paw.opt.note_grid = "auto"
+  RW.set_zoom(left, 4)
+  RW.set_zoom(right, 32)
+  screen()
+  local r = rect_of(left)
+  paw.ui.mouse({
+    kind = "scroll_up",
+    x = r.x + math.floor(r.w / 2),
+    y = r.y + math.floor(r.h / 2),
+    button = "",
+    mods = "C",
+  })
+  screen()
+  local function ticks()
+    return L.within(left, function(v) return v.tick end, paw.ui.views:get("pianoroll")),
+      L.within(right, function(v) return v.tick end, paw.ui.views:get("pianoroll"))
+  end
+  local left_before, right_before = ticks()
+  T.keys("l")
+  local left_after, right_after = ticks()
+  eq(left_after, left_before, "the window under the pointer before keeps its cursor")
+  eq((right_after - right_before) / TPQ, RW.step(right), "the window with the keys moves by its own grid")
 end)

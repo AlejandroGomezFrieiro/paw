@@ -47,11 +47,6 @@ function Map:near(pitch: integer): integer
   return 1
 end
 
---- How many rows there are with the folds, on screen and off it.
-function Map:count(): integer
-  return #self.rows.list
-end
-
 --- True when the folds hide a row: fewer rows than pitches.
 function Map:folded(): boolean
   return #self.rows.list < 128
@@ -186,8 +181,10 @@ function M.window(): Window
   return paw.vzoom.window(VIEW)
 end
 
---- The lines of a row of pitch in `win` (its vertical zoom, paw/vzoom.tl).
-function M.per(win: Window): integer
+--- The lines of a row of pitch in `win` (its vertical zoom, paw/vzoom.tl),
+--- the window that acts (`window`) when not given.
+function M.per(win?: Window): integer
+  win = win or M.window()
   return win and win.vzoom and win.vzoom.key_rows or 1
 end
 
@@ -235,15 +232,17 @@ function M.fit(used: {integer: boolean}, shown: integer): contracts.PitchFolds, 
   return folds, rows.list[math.max(1, top - spare // 2)].pitch
 end
 
---- The columns a beat of `win`: its own after a fit or a zoom, else
---- `paw.opt.note_zoom`.
-function M.zoom(win: Window): number
+--- The columns a beat of `win` (the window that acts when not given): its
+--- own after a fit or a zoom, else `paw.opt.note_zoom`.
+function M.zoom(win?: Window): number
+  win = win or M.window()
   return win and win.note_zoom or opt.note_zoom
 end
 
---- Set the columns a beat of `win`, from 0.125 to 64. Without a window,
---- `paw.opt.note_zoom`.
+--- Set the columns a beat of `win` (the window that acts when nil), from
+--- 0.125 to 64. Without a window, `paw.opt.note_zoom`.
 function M.set_zoom(win: Window, zoom: number)
+  win = win or M.window()
   zoom = util.clamp(zoom, ZOOM_MIN, ZOOM_MAX)
   if win then
     win.note_zoom = zoom
@@ -252,16 +251,16 @@ function M.set_zoom(win: Window, zoom: number)
   end
 end
 
---- The note grid of `win`: the setting of the note editors
+--- The note grid of `win` (the window that acts when not given): the setting of the note editors
 --- (`paw.opt.note_grid`) at the zoom of the window, with the meter and
 --- the swing of the song. Its lines start again at each bar of the song.
 --- The folds and the scope of the arrange view are not the roll's.
-function M.grid(win: Window): timegrid.Grid
+function M.grid(win?: Window): timegrid.Grid
   return timegrid.window({note = true, bare = true, zoom = M.zoom(win)})
 end
 
---- The step of the note grid of `win` in beats, at beat `at` of the song
---- (paw/timegrid.tl, `step_of`).
+--- The step of the note grid of `win` in beats (the window that acts when
+--- nil), at beat `at` of the song (paw/timegrid.tl, `step_of`).
 function M.step(win: Window, at?: number): number
   return timegrid.step_of(M.grid(win), at)
 end
