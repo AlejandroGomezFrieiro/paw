@@ -1817,7 +1817,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.modifiers.describe(m)`: The entry in words, as `transpose +3` or `quantize 1/16 60%`. A kind of an extension gives its own words. A kind that no extension that is loaded defines shows as its name and a `?`, and it waits for its extension.
 - `paw.modifiers.extern(kind)`: The kind of an extension `kind` as defined now, or nil: its words and its main value.
 - `paw.modifiers.find(stack, kind)`: The first entry of `kind` in `stack`, and its place.
-- `paw.modifiers.ghost(c, n, made)`: What a ghost of the MIDI clip `c` is, in words, for `K`: `n` is a note of `M.played`, and `made` its flag there. Gives `made by echo from E5 at 1.2.00` for a note that an entry made, else `moved by quantize from E5 at 1.2.10`, with the entries that changed it.
+- `paw.modifiers.ghost(c, n, made)`: What a ghost of the MIDI clip `c` is, in words, for `K`: `n` is a note of `M.played`, and `made` its flag there. Gives `made by echo from E5 at 1.2.00` for a note that an entry made, else `moved by quantize from E5 at 1.2.10`, with the entries that changed the note that continues the ink note: an entry that makes more notes and keeps it is not named.
 - `paw.modifiers.key(stack)`: The stack as one line of text, which is the same for the same stack, for the key of a cache. It names each value, also of a kind that paw doesn't know.
 - `paw.modifiers.kinds()`: The names of the kinds that are defined now, sorted.
 - `paw.modifiers.label(stack)`: The label of a stack, as `+3 v-10 q16`, with the short form of each entry that is on. A kind that waits for its extension shows as `?`, and more than three entries show as `ƒ4`. Gives nil when no entry is on.

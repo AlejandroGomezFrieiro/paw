@@ -1355,6 +1355,11 @@ test("roll stack: a clip with only a transpose shows its notes as before, with n
   eq(screen:find("░", 1, true), nil, "no ghost")
   eq(screen:find("what plays", 1, true), nil, "no legend")
   eq(screen:find("≡ +2 · notes", 1, true) ~= nil, true, "the header names the stack and the look")
+  api.clip_set(s.verse.id, { modifiers = {} })
+  paw.flush()
+  T.keys("\\m")
+  eq(paw.ui.message.text, "the clip plays its notes as they are: <Space>ca adds a modifier", "\\m without a stack")
+  eq(roll.look, nil, "and the look stays")
 end)
 
 test("roll stack: the fold keeps the rows of what plays, and a dropped note ends with a cross", function()

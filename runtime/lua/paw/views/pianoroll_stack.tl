@@ -170,17 +170,25 @@ view.layer(
   end
 )
 
---- The result note of what plays at `beat` of the roll on the row of the
---- cursor that the look shows: the clip, the note and whether an entry
---- made it. Nil when none shows there.
-local function ghost_at(self: PianoRoll, beat: number): types.Clip, types.Note, boolean
+--- A note of what plays, as `ghost_at` finds it: its clip, the note, and
+--- whether an entry made it or it plays at another place than its ink.
+local record Ghost
+  clip: types.Clip
+  note: types.Note
+  made: boolean
+  moved: boolean
+end
+
+--- The note of what plays at `beat` of the roll on the row of the cursor,
+--- where the look shows one, or nil.
+local function ghost_at(self: PianoRoll, beat: number): Ghost
   local look = M.look(self)
   for _, portion in ipairs(paw.roll_clips.editable_portions(self:portions())) do
     local played = played_of(self, portion)
     local at = beat - portion.offset
     for i, n in ipairs(played and played.notes or {}) do
       if n.pitch == self.pitch and shows(look, played, i) and n.start <= at and at < n.start + n.length then
-        return clip_info(portion.id), n, played.made[i]
+        return {clip = clip_info(portion.id), note = n, made = played.made[i], moved = played.moved[i]}
       end
     end
   end
@@ -193,12 +201,13 @@ local function describe(self: PianoRoll, beat: number): contracts.Description
   if look == "notes" or (look == "notes+played" and self:note_at(self.pitch, beat)) then
     return nil
   end
-  local c, n, made = ghost_at(self, beat)
-  if not n then
+  local ghost = ghost_at(self, beat)
+  if not ghost then
     return nil
   end
-  local played = api.clip_played_note(c.id, n.id, modifiers.prefix(c.modifiers).entries)
-  local how = #played.steps > 0 and modifiers.ghost(c, n, made) or "plays as the note shows it"
+  local c, n = ghost.clip, ghost.note
+  local changed = ghost.made or ghost.moved
+  local how = changed and modifiers.ghost(c, n, ghost.made) or "plays where its note is"
   local m = paw.keymap.human("<localleader>m")
   return {
     {text = "Plays  " .. music.name(n.pitch), style = "Title"},
@@ -253,8 +262,31 @@ local function velocities(self: PianoRoll, portion: Portion): {types.Note}
   return out
 end
 
+--- The pitches that a clip plays, by the key of what it plays: each fold
+--- asks, and a read of all that a long clip plays is slow.
+local record Pitches
+  key: string
+  set: {integer: boolean}
+end
+local played_pitches: {integer: Pitches} = {}
+
+--- The pitches that the clip `c` plays.
+local function pitches_of(c: types.Clip): {integer: boolean}
+  local key = modifiers.played_key(c.id)
+  local hit = played_pitches[c.id]
+  if not (hit and hit.key == key) then
+    local set: {integer: boolean} = {}
+    for _, n in ipairs(modifiers.played(c).notes) do
+      set[n.pitch] = true
+    end
+    hit = {key = key, set = set}
+    played_pitches[c.id] = hit
+  end
+  return hit.set
+end
+
 --- The pitches of what the clips edited play, for the folds, in the looks
---- that show it.
+--- that show it, in a new table.
 local function pitches(self: PianoRoll): {integer: boolean}
   local out: {integer: boolean} = {}
   if M.look(self) == "notes" then
@@ -263,8 +295,8 @@ local function pitches(self: PianoRoll): {integer: boolean}
   for _, portion in ipairs(paw.roll_clips.editable_portions(self:portions())) do
     local c = clip_info(portion.id)
     if c and has_stack(c) then
-      for _, n in ipairs(modifiers.played(c).notes) do
-        out[n.pitch] = true
+      for pitch in pairs(pitches_of(c)) do
+        out[pitch] = true
       end
     end
   end
@@ -310,7 +342,9 @@ local function draw_legend(self: PianoRoll, buf: Buf)
   local wide = buf.width >= 110
   local m = paw.keymap.human("<localleader>m")
   local entries: {Entry} = {
-    {sample = (ascii and "|" or "▏") .. "C4", style = hue.note, text = wide and "notes (you edit them)" or "you edit"},
+    {
+      sample = (ascii and "|" or "▏") .. "C4", style = hue.note, text = wide and "notes (you edit them)" or "you edit"
+    },
     {sample = ascii and "::" or "░░", style = hue.body, text = wide and "what plays" or "plays"},
     {sample = ascii and "x" or "✕", style = "Normal", text = "dropped"},
     {sample = ascii and "-" or "▔", style = "Bright", text = wide and "played velocity" or "velocity"},
@@ -343,9 +377,7 @@ view.stack_host = {
 
 --- Why the roll does not edit a clip now for a reason of the roll, or
 --- nil: in the look `played`, it shows what plays and not the notes.
-paw.roll_clips.refusal = function(_: types.Clip): string
-  return view.look == "played" and played_refusal() or nil
-end
+paw.roll_clips.refusal = function(_: types.Clip): string return view.look == "played" and played_refusal() or nil end
 
 --- `K` on a note of the ink adds what it plays, where the stacks change it.
 view.describer(
@@ -365,9 +397,7 @@ local function step_look()
     return paw.notify("the piano roll has no clip open", "warn")
   end
   if not has_stack(c) then
-    return paw.notify(
-      "the clip plays its notes as they are: <Space>ca adds a modifier", "warn"
-    )
+    return paw.notify("the clip plays its notes as they are: <Space>ca adds a modifier", "warn")
   end
   local now = M.look(view)
   local next_look = ORDER[1]
@@ -395,7 +425,10 @@ paw.keymap.set(
 
 events.on(
   editor.opened,
-  function()
+  function(opened: editor.Opened)
+    if opened.editor ~= "pianoroll" then
+      return
+    end
     view.look = nil
     if M.look(view) == "notes" then
       return
@@ -416,10 +449,7 @@ events.on(
 
 events.on(
   kernel.project_loaded,
-  function()
-    opens_with_ghosts, legend_on = 0, false
-    known, cache = {}, {}
-  end
+  function() opens_with_ghosts, legend_on = 0, false; known, cache, played_pitches = {}, {}, {} end
 )
 
 return M

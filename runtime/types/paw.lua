@@ -7785,7 +7785,8 @@ function paw.modifiers.find(stack, kind) end
 --- What a ghost of the MIDI clip `c` is, in words, for `K`: `n` is a note
 --- of `M.played`, and `made` its flag there. Gives `made by echo from E5
 --- at 1.2.00` for a note that an entry made, else `moved by quantize from
---- E5 at 1.2.10`, with the entries that changed it.
+--- E5 at 1.2.10`, with the entries that changed the note that continues
+--- the ink note: an entry that makes more notes and keeps it is not named.
 ---@param c any
 ---@param n any
 ---@param made any
