@@ -1,5 +1,5 @@
 # The files that keep the word "track" in a sense that is not the
-# container, each with its reason (tools/partlint.lua). The list only
+# container, each with its reason (tools/lint/part.lua). The list only
 # gets shorter: `<file> <count> <reason>`.
 .claude/skills/diataxis-docs/SKILL.md 3 the glossary names the other senses of track
 AGENTS.md 6 the rule of the word names the other senses of track
