@@ -9,7 +9,7 @@
 --       one clip of many notes, `steps` one-note edits as undo steps (what
 --       each costs the undo history, and how long it takes), undo and redo
 --       them all, then `adds` notes added one at a time
---   paw --clean --no-plugins --audio null -l bench/memory.lua play <frames> [width] [height]
+--   paw --clean --no-plugins -l bench/memory.lua play <frames> [width] [height]
 --       the demo song plays in a loop while the terminal frame is drawn
 --       `frames` times, each a frame of the live parts only (the playhead,
 --       the meters, the status line), as the terminal draws it while a song
@@ -151,6 +151,7 @@ elseif mode == "churn" then
   })
 elseif mode == "play" then
   local frames, width, height = tonumber(a) or 2000, tonumber(b) or 187, tonumber(c) or 56
+  api.engine_restart({ backend = "null" })
   dofile(B.dir .. "/../examples/demo-song.lua")
   paw.flush()
   api.transport_set("loop_enabled", true)

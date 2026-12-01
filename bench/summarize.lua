@@ -193,4 +193,11 @@ tbl(
   { engine("paw") },
   { "rss_first_kb", "rss_mid_kb", "rss_last_kb", "growth_kb_per_round" }
 )
+tbl(
+  "Memory while a song plays and the terminal frame is drawn (kB)",
+  "play",
+  { "frames", "size" },
+  { engine("paw") },
+  { "rss_first_kb", "rss_last_kb", "growth_kb_per_1000_frames" }
+)
 tbl("Startup (ms)", "startup", { "plugins" }, { engine("paw"), engine("tracktion") }, { "ms" })
