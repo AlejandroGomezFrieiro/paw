@@ -273,3 +273,58 @@ paw.kinds.define("part", "picturekind", { title = "Picture part", head = "pictur
   T.until_meters_at_rest()
   expect_screen("picture", 100, 20, { rows = { 2, 4 }, cols = { 1, 25 } })
 end)
+
+--- A song of a part `Keys` with its volume lane open and a subproject
+--- `Ballad` on its return row, with the tempo lane shown and the cursor on
+--- `Keys` at the song's start.
+local function lane_song()
+  fresh()
+  paw.cmd("view.only")
+  paw.ui.views:get("arrange").scroll = 0
+  paw.opt.part_height = 2
+  paw.project.tempo = 120
+  paw.tempolane.show(true)
+  T.after(function() paw.tempolane.show(false) end)
+  local keys = paw.add_part({ name = "Keys" })
+  paw.api.lane_add(keys.id, { target = "volume", points = { { 0, -6 }, { 4, 0 } } })
+  T.keys("<Esc><Esc>")
+  paw.cursor.set_part(keys)
+  T.keys(":nest.new Ballad 2<CR>")
+  T.keys("zw")
+  paw.lanes.open(keys.id, true)
+  T.after(function() paw.lanes.open(keys.id, false) end)
+  paw.cursor.set_part(keys)
+  paw.cursor.set_beat(0)
+  paw.flush()
+  T.until_meters_at_rest()
+  return keys
+end
+
+test("the heads of the tempo lane, an automation lane and a return row draw their cells", function()
+  lane_song()
+  expect_screen("lane_heads", 100, 20, { rows = { 1, 9 }, cols = { 1, 25 } })
+end)
+
+test("a head of the core and a head of an extension draw a lane's row by the same path", function()
+  lane_song()
+  paw.opt.head_limit = 0
+  local before = T.screen(100, 20)
+  eq(before:find("120 bpm", 1, true) ~= nil, true, "the tempo head of the core")
+  eq(before:find("read", 1, true) ~= nil, true, "the curve head of the core")
+  load_ext(
+    "headlanes",
+    [[
+paw.heads.define("tempo", { render = function(ctx) ctx:text(1, 0, ctx.width - 2, "my tempo", "PartInfo") end })
+paw.heads.define("curve", { render = function(ctx) ctx:text(1, 0, ctx.width - 2, "my " .. ctx.subject.kind, "PartInfo") end })
+paw.heads.define("nest", { render = function(ctx) ctx:line(0, { "name" }, {}) ctx:text(1, 1, ctx.width - 2, "my return", "PartInfo") end })
+]]
+  )
+  local screen = T.screen(100, 20)
+  eq(screen:find("my tempo", 1, true) ~= nil, true, "the extension's tempo head")
+  eq(screen:find("my curve", 1, true) ~= nil, true, "the extension's curve head")
+  eq(screen:find("my return", 1, true) ~= nil, true, "the extension's head of the return row")
+  eq(screen:find("120 bpm", 1, true), nil, "in place of the core's tempo head")
+  paw.ext.unload("headlanes")
+  paw.flush()
+  expect_screen("lane_heads", 100, 20, { rows = { 1, 9 }, cols = { 1, 25 } })
+end)

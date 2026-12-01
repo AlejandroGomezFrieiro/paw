@@ -1244,7 +1244,8 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.heads.describe(part)`: The lines that `K` shows about the head of a part's row. When no extension here defines the head that the row asks for, or the head is out, the first line says so, and the head's own lines come after it.
 - `paw.heads.draw(row)`: Draw the head of a row with its frame, its kept cells or a new render, the lit switches, and what other modules mark there. Returns the places that a click reaches, in the columns and lines of the view.
 - `paw.heads.draw_lane(buf, x, y, w, part, lane, selected)`: Draw the head of the row of the derived lane `lane` of part `part` in `w` columns of `buf` from `x`, on line `y`. A head that fails draws nothing, and paw says so once.
-- `paw.heads.of(s)`: The head that a row uses, which is the first head that the row asks for that's defined and isn't out, or the default head when there's none.
+- `paw.heads.draw_lane_row(row)`: Draw the head of a lane's row: an automation lane or the tempo lane. The core draws the ground and the thin stripe, and the head draws in the cells after the stripe. A head that fails draws nothing more, and paw says so once.
+- `paw.heads.of(s)`: The head that a row uses, which is the first head that the row asks for that's defined and isn't out. A row of a part falls back to the default head; a lane's row has no head when none of its heads can draw.
 - `paw.heads.of_lane(part, lane)`: The head of the row of a derived lane: the head that the lane names in `meta.head`, else the `head` of the producer that feeds it, else `script`.
 - `paw.heads.piece(name, spec)`: Define a piece that heads draw with, such as the name or the meter (paw/heads/pieces.tl). Returns the piece.
 - `paw.heads.remove(name)`: Remove a head, so that the head it hid, if there's one, comes back.

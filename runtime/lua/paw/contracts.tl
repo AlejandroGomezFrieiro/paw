@@ -1545,13 +1545,15 @@ local record contracts
 
   --- The kind of row that a head shows: a part with zero or two or more
   --- lanes (`part`), one lane under its part (`lane`), a part with one
-  --- lane, shown in one head (`merged`), or the master (`master`). Until
-  --- parts have lanes of their own, each part row is `merged`.
+  --- lane, shown in one head (`merged`), the master (`master`), or the
+  --- tempo lane (`tempo`). Until parts have lanes of their own, each part
+  --- row is `merged`, and a `lane` row is an automation lane.
   enum HeadRow
     "part"
     "lane"
     "merged"
     "master"
+    "tempo"
   end
 
   --- How wide a head is, the stripe not counted: under 15 columns
@@ -1562,9 +1564,11 @@ local record contracts
     "wide"
   end
 
-  --- What a head shows: the row's kind, the part, the lane (nil on a part
-  --- row and on the master row), and `kind`, the name that chose the head
-  --- (a kind of part, or "default").
+  --- What a head shows: the row's kind, the part (nil on the tempo lane's
+  --- row), the lane (nil on a part row, the master row and the tempo
+  --- lane's row), and `kind`, the name that chose the head: a kind of
+  --- part, "nest" for the return row of a subproject, "curve" for an
+  --- automation lane, "tempo", or "default".
   record HeadSubject
     row: HeadRow
     part: integer
