@@ -15,13 +15,11 @@ use paw_types::kinds::{KindId, PartFamily};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
-use super::arm::OldArm;
 use super::curves::{end_of_text, end_text};
 use super::graph::{Body, Channels, Inserts, LaneStripRecord, LaneWire, Node, PartGraph, ProducerRecord, Strip, Vca, vca_wire};
 use super::ids::NodeId;
-use serde::de::IgnoredAny;
 
-use super::{AutoMode, Chain, Clips, DeviceInst, Id, InputChannels, MidiInput, MidiOutput, NestId, Part, PartLane, Send, is_default};
+use super::{AutoMode, Chain, Clips, DeviceInst, Id, MidiOutput, NestId, Part, PartLane, Send, is_default};
 
 /// A part as `part.json` and the project as JSON keep it: the fields of
 /// the mix are fields of the part.
@@ -35,10 +33,6 @@ pub(crate) struct PartRecord {
     pub(crate) pan: f64,
     pub(crate) mute: bool,
     pub(crate) solo: bool,
-    /// Read from old files only: the arm of the part moves to a lane
-    /// ([`OldArm`]).
-    #[serde(default, skip_serializing)]
-    pub(crate) armed: bool,
     /// The part this one feeds, or `None` for the master part.
     pub(crate) output: Option<Id>,
     pub(crate) sends: Vec<Send>,
@@ -57,10 +51,6 @@ pub(crate) struct PartRecord {
     /// The lanes of every kind, in order (`Part::lanes`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) lanes: Vec<PartLane>,
-    /// Read only, to refuse it: the list of clip lanes of an older paw,
-    /// which kept them apart from `lanes`.
-    #[serde(default, rename = "clip_lanes", skip_serializing)]
-    pub(crate) old_clip_lanes: Option<IgnoredAny>,
     /// The wire of each curve or state lane: the lane, and the end as the
     /// text of the part writes it (`28.gain`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -78,15 +68,6 @@ pub(crate) struct PartRecord {
     /// The lane strips of the part graph, with their lanes by name.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) lane_strips: Vec<LaneStripRecord>,
-    /// Read from old files only, as `armed` is.
-    #[serde(default, skip_serializing)]
-    pub(crate) input: Option<InputChannels>,
-    /// Read from old files only, as `armed` is.
-    #[serde(default, skip_serializing)]
-    pub(crate) monitor: bool,
-    /// Read from old files only, as `armed` is.
-    #[serde(default, skip_serializing)]
-    pub(crate) midi_input: Option<MidiInput>,
     /// The MIDI output port the part sends what it plays to (its clips'
     /// notes and controllers, and MIDI input passing through), and on which
     /// channel; `None` for none.
@@ -150,16 +131,8 @@ pub(crate) struct LaneWireRecord {
     pub(crate) to: String,
 }
 
-impl TryFrom<PartRecord> for Part {
-    type Error = String;
-
-    fn try_from(record: PartRecord) -> Result<Self, String> {
-        if record.old_clip_lanes.is_some() {
-            return Err(format!(
-                "part {} ({}) has `clip_lanes`, the list of lanes of an older paw, which this paw does not read: it reads one list, `lanes`",
-                record.id, record.name
-            ));
-        }
+impl From<PartRecord> for Part {
+    fn from(record: PartRecord) -> Self {
         let PartRecord {
             id,
             name,
@@ -167,23 +140,18 @@ impl TryFrom<PartRecord> for Part {
             pan,
             mute,
             solo,
-            armed,
             output,
             sends,
             devices,
             chain,
             clips,
             lanes,
-            old_clip_lanes: _,
             lane_wires,
             color,
             meta,
             unresolved,
             producers,
             lane_strips,
-            input,
-            monitor,
-            midi_input,
             midi_output,
             height,
             automation,
@@ -200,10 +168,6 @@ impl TryFrom<PartRecord> for Part {
         } = record;
         let mut meta = meta;
         let marks = Marks::take(&mut meta);
-        let parent = parent.or_else(|| meta.get("group").and_then(serde_json::Value::as_u64));
-        if meta.get("group").is_some_and(serde_json::Value::is_u64) {
-            meta.remove("group");
-        }
         let strip = Strip { gain_db: volume, pan, solo, inserts: Inserts { devices, chain }, attr_map, automation, channels };
         let body = match marks.role {
             MarkedRole::Vca => Some(Body::Vca(Vca { gain_db: volume, solo })),
@@ -250,8 +214,7 @@ impl TryFrom<PartRecord> for Part {
         part.set_producers(producers);
         let lost = part.set_lane_strips(lane_strips);
         Arc::make_mut(&mut part.graph).lost_lanes = lost;
-        OldArm { armed, monitor, input, midi_input }.put(&mut part, id);
-        Ok(part)
+        part
     }
 }
 
@@ -293,23 +256,18 @@ impl From<Part> for PartRecord {
             pan,
             mute,
             solo,
-            armed: false,
             output,
             sends,
             devices,
             chain,
             clips,
             lanes,
-            old_clip_lanes: None,
             lane_wires,
             color,
             meta,
             unresolved,
             producers,
             lane_strips,
-            input: None,
-            monitor: false,
-            midi_input: None,
             midi_output,
             height,
             automation,

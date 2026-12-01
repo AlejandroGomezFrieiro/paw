@@ -1,0 +1,4 @@
+chain 2 "Reverb"
+strip #177
+  reverb #178
+@"Snare#s1" -> #177

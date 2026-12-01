@@ -247,25 +247,9 @@ pub(crate) fn commit(dir: &Path, layout: &Layout, only: Option<&BTreeSet<PathBuf
     Ok(done)
 }
 
-/// The files that a save of a folder of before writes in each part folder,
-/// whatever it is asked to write: a wire into a part is in the
-/// `devices.chain` of that part, so one part alone in the new form loses the
-/// outputs and sends that the other parts give it. Empty when each part
-/// folder on the disk has its `devices.chain`.
-fn converted_files(dir: &Path, layout: &Layout) -> Vec<PathBuf> {
-    let new_form = |rel: &PathBuf| {
-        !rel.ends_with(CHAIN_FILE) || dir.join(rel).exists() || !dir.join(rel.with_file_name(PART_FILE)).exists()
-    };
-    if layout.files.keys().all(new_form) {
-        return Vec::new();
-    }
-    layout.files.keys().filter(|rel| rel.ends_with(CHAIN_FILE) || rel.ends_with(PART_FILE)).cloned().collect()
-}
-
 /// The files of `layout` that a save of `paths` (paths in the folder `dir`)
 /// writes: those, each file not on the disk yet that a file written names
-/// (the project file names all, a `part.json` the files in its folder),
-/// and the files that a folder of before needs ([`converted_files`]).
+/// (the project file names all, a `part.json` the files in its folder).
 pub(crate) fn files_to_save(dir: &Path, layout: &Layout, paths: &[PathBuf]) -> BTreeSet<PathBuf> {
     let mut only: BTreeSet<PathBuf> = paths.iter().cloned().collect();
     loop {
@@ -286,7 +270,6 @@ pub(crate) fn files_to_save(dir: &Path, layout: &Layout, paths: &[PathBuf]) -> B
         }
         only.extend(more);
     }
-    only.extend(converted_files(dir, layout));
     only
 }
 

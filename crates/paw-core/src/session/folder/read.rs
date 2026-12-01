@@ -41,56 +41,42 @@ fn read_part(
     dir: &Path,
     folder: &Path,
     problems: &mut Vec<String>,
-) -> Result<(Value, Option<chain_file::Links>)> {
+) -> Result<(Value, chain_file::Links)> {
     let base = dir.join(folder);
     let mut part = read_json(fs, &base.join(PART_FILE))?;
-    let graph = read_graph(fs, &base.join(CHAIN_FILE))?;
-    let chain_file = part
+    let chain_file::Read { mut fields, role, links, problems: lines } = read_graph(fs, &base.join(CHAIN_FILE))?;
+    problems.extend(lines);
+    let chain_source = part
         .as_object_mut()
         .and_then(|t| t.remove("devices_file"))
         .and_then(|v| v.as_str().map(|s| home.resolve(Path::new(s), &base)));
-    let (chain, chain_source) = match (chain_file, &graph) {
-        (Some(file), _) => match read_chain(fs, home, &file, problems) {
-            Ok(chain) => (chain, Some(file)),
-            Err(e) => {
+    let mut chain = match fields.remove("devices") {
+        Some(Value::Array(devices)) => devices,
+        _ => Vec::new(),
+    };
+    match &chain_source {
+        Some(file) => {
+            chain = read_chain(fs, home, file, problems).unwrap_or_else(|e| {
                 problems.push(format!("{e:#}: the part has no devices until it is there"));
-                (Vec::new(), Some(file))
-            }
-        },
-        (None, Some(graph)) => {
-            let mut devices = graph.fields.get("devices").and_then(Value::as_array).cloned().unwrap_or_default();
-            for device in &mut devices {
+                Vec::new()
+            });
+        }
+        None => {
+            for device in &mut chain {
                 load_device_files(fs, home, &base, device, problems);
             }
-            (devices, None)
         }
-        (None, None) => (read_chain(fs, home, &base.join(DEVICES_FILE), problems)?, None),
-    };
-    let links = graph.map(|graph| {
-        let chain_file::Read { mut fields, role, links, problems: lines } = graph;
-        problems.extend(lines);
-        fields.remove("devices");
-        if let Some(map) = part.as_object_mut() {
-            map.extend(fields);
-            if let Some(role) = role {
-                let meta = map.entry("meta").or_insert_with(|| json!({}));
-                meta[role] = json!(true);
-            }
+    }
+    if let Some(map) = part.as_object_mut() {
+        map.extend(fields);
+        if let Some(role) = role {
+            let meta = map.entry("meta").or_insert_with(|| json!({}));
+            meta[role] = json!(true);
         }
-        links
-    });
-    if part.get(OLD_CLIP_LANES).is_some() {
-        bail!(
-            "{}: `{OLD_CLIP_LANES}` is the list of lanes of an older paw, which this paw does not read: it reads one list, `lanes`",
-            base.join(PART_FILE).display()
-        );
     }
     let (lanes, mut clips) = read_lanes(fs, &base, &part)?;
     name_lane_wires(&mut part, &lanes, &base, problems);
     let map = part.as_object_mut().context("a part")?;
-    if let Some(Value::Array(own)) = map.remove("clips") {
-        clips.splice(0..0, own);
-    }
     if let Some(Value::Array(order)) = map.remove(CLIP_ORDER) {
         let places: HashMap<u64, usize> = order.iter().enumerate().filter_map(|(i, id)| Some((id.as_u64()?, i))).collect();
         clips.sort_by_cached_key(|clip| clip.get("id").and_then(Value::as_u64).and_then(|id| places.get(&id).copied()).unwrap_or(order.len()));
@@ -106,14 +92,10 @@ fn read_part(
 
 /// Give the wire of each lane of a part record, which `devices.chain` names
 /// by the name of the lane, the id of its lane. A wire from a lane that
-/// the part does not have is left out, with a problem. A wire of a
-/// `part.json` of before names its lane by its id already.
+/// the part does not have is left out, with a problem.
 fn name_lane_wires(part: &mut Value, lanes: &[Value], base: &Path, problems: &mut Vec<String>) {
     let Some(Value::Array(wires)) = part.get_mut(chain_file::LANE_WIRES) else { return };
     wires.retain_mut(|wire| {
-        if wire.get("lane").is_some_and(Value::is_u64) {
-            return true;
-        }
         let name = wire.get("lane").and_then(Value::as_str).unwrap_or_default().to_owned();
         let id = lanes.iter().find(|lane| lane.get("name").and_then(Value::as_str) == Some(&name)).and_then(|lane| lane.get("id").cloned());
         match id {
@@ -134,21 +116,12 @@ fn name_lane_wires(part: &mut Value, lanes: &[Value], base: &Path, problems: &mu
 /// master is after the parts).
 type ReadParts = (Vec<Value>, Value, Vec<(usize, chain_file::Links)>);
 
-/// The part graph of a part folder from its `devices.chain`, or `None` for
-/// a folder that has no such file: a folder of before, whose `part.json`
-/// and `devices.json` hold the mix.
-fn read_graph(fs: &dyn ProjectFiles, file: &Path) -> Result<Option<chain_file::Read>> {
-    if !fs.exists(file) {
-        return Ok(None);
-    }
+/// The part graph of a part folder from its `devices.chain`.
+fn read_graph(fs: &dyn ProjectFiles, file: &Path) -> Result<chain_file::Read> {
     let bytes = fs.read(file).with_context(|| format!("reading {}", file.display()))?;
     let text = std::str::from_utf8(&bytes).with_context(|| format!("reading {}", file.display()))?;
-    chain_file::read(text, file).map(Some)
+    chain_file::read(text, file)
 }
-
-/// The key of `part.json` that held the names of the clip lanes before
-/// the lanes of every kind were one list, `lanes`.
-const OLD_CLIP_LANES: &str = "clip_lanes";
 
 /// The lanes that `part.json` names, read from `<base>/lanes/<lane>/`,
 /// each clip lane with its takes in place of their folders' names, and the
@@ -313,7 +286,6 @@ pub(super) fn take_clip_file(
     dir: &Path,
     problems: &mut Vec<String>,
 ) -> Result<()> {
-    drop_old_recipes(clip, problems);
     let id = clip.get("id").and_then(Value::as_u64).unwrap_or(0);
     let Some(content) = clip.get_mut("content") else {
         return Ok(());
@@ -337,22 +309,6 @@ pub(super) fn take_clip_file(
     *content = json!({ "kind": "midi", "notes": [] });
     read_take_files(fs, home, clip, dir, problems);
     Ok(())
-}
-
-/// Take the recipe and the seed that an older paw kept on a take of a
-/// clip's entry out of it, with a line in `problems`: a recipe has no hash
-/// of its source, so the take is a source take now.
-fn drop_old_recipes(clip: &mut Value, problems: &mut Vec<String>) {
-    let name = clip.get("name").and_then(Value::as_str).unwrap_or_default().to_owned();
-    let Some(list) = clip.pointer_mut("/takes/list").and_then(Value::as_array_mut) else { return };
-    for (i, take) in list.iter_mut().enumerate() {
-        let Some(take) = take.as_object_mut() else { continue };
-        take.remove("seed");
-        if take.remove("recipe").is_some() {
-            let label = take.get("name").and_then(Value::as_str).map_or_else(|| (i + 1).to_string(), str::to_owned);
-            problems.push(crate::model::takes::old_recipe(&name, &label));
-        }
-    }
 }
 
 /// Put the notes of each MIDI take of a clip's entry back into it, from the
@@ -496,7 +452,7 @@ pub(super) fn read_at(fs: &dyn ProjectFiles, home: &Home, dir: &Path, head_path:
     for part in project.all_parts() {
         part.check_lanes().with_context(|| format!("reading {}", dir.display()))?;
     }
-    problems.extend(old_meta::convert(&mut project));
+    problems.extend(project.drop_bad_takes());
     problems.extend(project.take_route_problems());
     bring_outside_racks(fs, &mut project, &mut problems);
     nests::adopt_references(fs, home, dir, &mut project, references, &mut problems, depth)?;
@@ -692,12 +648,12 @@ fn read_all_parts(
         let (part, own) = read_part(fs, home, dir, &entry.folder, problems)
             .with_context(|| format!("reading the part {}", entry.folder.display()))?;
         ids_in(&part, &mut used);
-        links.extend(own.map(|own| (read_parts.len(), own)));
+        links.push((read_parts.len(), own));
         read_parts.push(Some(part));
     }
     let mut master = if fs.exists(&dir.join(MASTER_DIR).join(PART_FILE)) {
         let (master, own) = read_part(fs, home, dir, Path::new(MASTER_DIR), problems)?;
-        links.extend(own.map(|own| (entries.len(), own)));
+        links.push((entries.len(), own));
         master
     } else {
         serde_json::to_value(&*Project::default().master)?
@@ -885,7 +841,7 @@ pub(crate) fn read_part_folder(fs: &dyn ProjectFiles, home: &Home, folder: &Path
     }
     let part: Part = serde_json::from_value(value).with_context(|| format!("reading {}", folder.display()))?;
     let mut part = Arc::new(part);
-    problems.extend(old_meta::convert_one(&mut part));
+    problems.extend(part.drop_bad_takes());
     let mut part = Arc::unwrap_or_clone(part);
     let unique: Vec<PathBuf> = files.iter().map(|(_, p)| p.clone()).collect::<BTreeSet<_>>().into_iter().collect();
     let read = read_clips(fs, &unique);

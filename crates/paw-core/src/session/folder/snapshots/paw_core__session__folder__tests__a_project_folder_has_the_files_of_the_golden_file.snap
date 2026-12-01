@@ -45,8 +45,8 @@ send #s1 level=-9dB
 "Volume" -> #28.gain
 == parts/Lead/lanes/Notes/lane.json (94 bytes)
 {
-  "active": 43,
-  "id": 42,
+  "active": 44,
+  "id": 43,
   "kind": "midi",
   "name": "Notes",
   "takes": [
@@ -91,7 +91,7 @@ send #s1 level=-9dB
       "start": 24.0
     }
   ],
-  "id": 43,
+  "id": 44,
   "name": "1"
 }
 == parts/Lead/lanes/Volume/lane.json (304 bytes)

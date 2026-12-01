@@ -211,7 +211,7 @@ impl Session {
         if file.version > FILE_VERSION {
             bail!("{} was saved by a newer version", path.display());
         }
-        let mut doubled = folder::old_meta::convert(&mut file.project);
+        let mut doubled = file.project.drop_bad_takes();
         doubled.extend(file.project.take_route_problems());
         doubled.extend(file.project.take_double_letters());
         file.project
@@ -271,7 +271,7 @@ impl Session {
         if file.version > FILE_VERSION {
             bail!("{} was saved by a newer version", path.display());
         }
-        let mut doubled = folder::old_meta::convert(&mut file.project);
+        let mut doubled = file.project.drop_bad_takes();
         doubled.extend(file.project.take_route_problems());
         doubled.extend(file.project.take_double_letters());
         file.project
@@ -488,53 +488,6 @@ mod tests {
         }));
         assert!(panicked.is_err());
         assert_eq!(session.borrow().sounds.audio.upkeep.delivery_depth, 0);
-    }
-
-    /// A project in one JSON file, or a safety copy, that an older paw
-    /// wrote with the kind and the group of a part in `meta`, and markers
-    /// in the `meta` of the song and of a nest: each open moves them into
-    /// their fields.
-    #[test]
-    fn an_old_project_in_one_file_and_its_safety_copy_open_with_the_fields() {
-        let backend = BackendOptions { backend: BackendChoice::Null, ..Default::default() };
-        let new = || Session::new(&backend, Registry::with_builtins()).unwrap();
-        let mut session = new();
-        let group = session.doc.part_add(PartOpts::default()).unwrap();
-        let part = session.doc.part_add(PartOpts::default()).unwrap();
-        let meta = json!({ "meta": { "kind": "vocal", "group": group } });
-        session.part_patch(part, serde_json::from_value(meta).unwrap()).unwrap();
-        let markers = json!({ "markers": [{ "id": 2, "beat": 4.0, "name": "key A minor" }, { "id": 3, "beat": 8.0, "name": "Drop" }] });
-        session.project_patch(serde_json::from_value(json!({ "meta": markers })).unwrap()).unwrap();
-        let nest_markers = json!({ "markers": [{ "id": 1, "beat": 0.0, "length": 4.0, "name": "Lift" }] });
-        let nest = session.doc.nest_add(serde_json::from_value(json!({ "meta": nest_markers })).unwrap()).unwrap();
-        let temp = tempfile::tempdir().unwrap();
-        let dir = temp.path();
-        let copy = dir.join("song.recovery.json");
-        session.project_backup(&copy, json!({})).unwrap();
-        let mut text: Value = serde_json::from_str(&std::fs::read_to_string(&copy).unwrap()).unwrap();
-        let object = text.as_object_mut().unwrap();
-        object.remove("take");
-        object.remove("recovery");
-        let file = dir.join("song.json");
-        std::fs::write(&file, text.to_string()).unwrap();
-        let fields = |session: &Session| {
-            let read = session.doc.project.parts.iter().find(|p| p.id() == part).unwrap();
-            (read.kind.as_ref().map(ToString::to_string), read.parent, read.meta.len())
-        };
-        let markings = |session: &Session| {
-            let p = &session.doc.project;
-            let song = &p.markings;
-            let regions = &p.nests[&nest].markings.regions;
-            (song.key_changes.len(), song.marks.iter().map(|m| m.id).collect::<Vec<_>>(), regions.len(), p.meta.len())
-        };
-        let mut opened = new();
-        opened.project_load(&file).unwrap();
-        assert_eq!(fields(&opened), (Some("vocal".into()), Some(group), 0), "a project in one file");
-        assert_eq!(markings(&opened), (1, vec![3], 1, 0), "its markers in one file");
-        let mut recovered = new();
-        recovered.project_recover(&copy, None).unwrap();
-        assert_eq!(fields(&recovered), (Some("vocal".into()), Some(group), 0), "a safety copy");
-        assert_eq!(markings(&recovered), (1, vec![3], 1, 0), "its markers in a safety copy");
     }
 
     fn null_session() -> Session {

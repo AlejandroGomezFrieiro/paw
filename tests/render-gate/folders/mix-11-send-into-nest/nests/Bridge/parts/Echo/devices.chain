@@ -1,0 +1,4 @@
+chain 2 "Echo"
+strip #226 gain=-3dB
+  delay #227 feedback=0.30000001192092896 mix=1 time=250
+@"Pad#s1" -> #226

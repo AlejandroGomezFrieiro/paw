@@ -1,0 +1,6 @@
+chain 2 "Keys"
+strip #167 gain=-8dB
+  synth #168 attack=0.004999999888241291 cutoff=1800 release=0.05000000074505806
+send #s1 level=-9dB
+#167 -> #s1
+@"Harmony" -> #167.gain

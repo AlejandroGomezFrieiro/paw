@@ -70,7 +70,6 @@ mod layout;
 mod markings;
 mod names;
 mod nests;
-pub(crate) mod old_meta;
 mod read;
 mod renumber;
 #[cfg(test)]

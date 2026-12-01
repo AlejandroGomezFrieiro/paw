@@ -1,1826 +1,1904 @@
 {
-  "version": 1,
   "project": {
-    "name": "untitled",
-    "tempo": 112.0,
-    "sig_num": 4,
-    "sig_den": 4,
     "master": {
-      "id": 0,
-      "name": "Master",
-      "volume": 0.0,
-      "pan": 0.0,
-      "mute": false,
-      "solo": false,
-      "armed": false,
-      "output": null,
-      "sends": [],
-      "devices": [],
       "clips": [],
       "color": null,
+      "devices": [],
+      "id": 0,
       "meta": {},
-      "monitor": false
+      "mute": false,
+      "name": "Master",
+      "output": null,
+      "pan": 0.0,
+      "sends": [],
+      "solo": false,
+      "volume": 0.0
     },
+    "meta": {},
+    "name": "untitled",
     "parts": [
       {
-        "id": 1,
-        "name": "Drums",
-        "volume": 0.0,
-        "pan": 0.0,
-        "mute": false,
-        "solo": false,
-        "armed": false,
-        "output": null,
-        "sends": [],
-        "devices": [
-          {
-            "id": 2,
-            "kind": "drums",
-            "bypass": false,
-            "params": {},
-            "meta": {}
-          }
-        ],
         "clips": [
           {
+            "content": {
+              "kind": "midi",
+              "notes": [
+                {
+                  "length": 0.25,
+                  "pitch": 36,
+                  "start": 0.0,
+                  "velocity": 100
+                },
+                {
+                  "length": 0.25,
+                  "pitch": 42,
+                  "start": 0.0,
+                  "velocity": 100
+                },
+                {
+                  "length": 0.25,
+                  "pitch": 42,
+                  "start": 0.5,
+                  "velocity": 60
+                },
+                {
+                  "length": 0.25,
+                  "pitch": 38,
+                  "start": 1.0,
+                  "velocity": 100
+                },
+                {
+                  "length": 0.25,
+                  "pitch": 42,
+                  "start": 1.0,
+                  "velocity": 100
+                },
+                {
+                  "length": 0.25,
+                  "pitch": 42,
+                  "start": 1.5,
+                  "velocity": 60
+                },
+                {
+                  "length": 0.25,
+                  "pitch": 36,
+                  "start": 2.0,
+                  "velocity": 100
+                },
+                {
+                  "length": 0.25,
+                  "pitch": 42,
+                  "start": 2.0,
+                  "velocity": 100
+                },
+                {
+                  "length": 0.25,
+                  "pitch": 42,
+                  "start": 2.5,
+                  "velocity": 60
+                },
+                {
+                  "length": 0.25,
+                  "pitch": 38,
+                  "start": 3.0,
+                  "velocity": 100
+                },
+                {
+                  "length": 0.25,
+                  "pitch": 42,
+                  "start": 3.0,
+                  "velocity": 100
+                },
+                {
+                  "length": 0.25,
+                  "pitch": 42,
+                  "start": 3.5,
+                  "velocity": 60
+                }
+              ]
+            },
             "id": 3,
+            "length": 4.0,
+            "meta": {},
+            "muted": false,
             "name": "beat",
             "start": 0.0,
-            "length": 4.0,
-            "muted": false,
+            "take": 35
+          },
+          {
             "content": {
               "kind": "midi",
               "notes": [
                 {
-                  "start": 0.0,
                   "length": 0.25,
                   "pitch": 36,
+                  "start": 0.0,
                   "velocity": 100
                 },
                 {
-                  "start": 0.0,
                   "length": 0.25,
                   "pitch": 42,
+                  "start": 0.0,
                   "velocity": 100
                 },
                 {
+                  "length": 0.25,
+                  "pitch": 42,
                   "start": 0.5,
-                  "length": 0.25,
-                  "pitch": 42,
                   "velocity": 60
                 },
                 {
-                  "start": 1.0,
                   "length": 0.25,
                   "pitch": 38,
-                  "velocity": 100
-                },
-                {
                   "start": 1.0,
-                  "length": 0.25,
-                  "pitch": 42,
                   "velocity": 100
                 },
                 {
-                  "start": 1.5,
                   "length": 0.25,
                   "pitch": 42,
+                  "start": 1.0,
+                  "velocity": 100
+                },
+                {
+                  "length": 0.25,
+                  "pitch": 42,
+                  "start": 1.5,
                   "velocity": 60
                 },
                 {
-                  "start": 2.0,
                   "length": 0.25,
                   "pitch": 36,
-                  "velocity": 100
-                },
-                {
                   "start": 2.0,
-                  "length": 0.25,
-                  "pitch": 42,
                   "velocity": 100
                 },
                 {
-                  "start": 2.5,
                   "length": 0.25,
                   "pitch": 42,
+                  "start": 2.0,
+                  "velocity": 100
+                },
+                {
+                  "length": 0.25,
+                  "pitch": 42,
+                  "start": 2.5,
                   "velocity": 60
                 },
                 {
-                  "start": 3.0,
                   "length": 0.25,
                   "pitch": 38,
-                  "velocity": 100
-                },
-                {
                   "start": 3.0,
-                  "length": 0.25,
-                  "pitch": 42,
                   "velocity": 100
                 },
                 {
-                  "start": 3.5,
                   "length": 0.25,
                   "pitch": 42,
+                  "start": 3.0,
+                  "velocity": 100
+                },
+                {
+                  "length": 0.25,
+                  "pitch": 42,
+                  "start": 3.5,
                   "velocity": 60
                 }
               ]
             },
-            "meta": {}
-          },
-          {
             "id": 4,
+            "length": 4.0,
+            "meta": {},
+            "muted": false,
             "name": "beat",
             "start": 4.0,
-            "length": 4.0,
-            "muted": false,
+            "take": 35
+          },
+          {
             "content": {
               "kind": "midi",
               "notes": [
                 {
-                  "start": 0.0,
                   "length": 0.25,
                   "pitch": 36,
+                  "start": 0.0,
                   "velocity": 100
                 },
                 {
-                  "start": 0.0,
                   "length": 0.25,
                   "pitch": 42,
+                  "start": 0.0,
                   "velocity": 100
                 },
                 {
+                  "length": 0.25,
+                  "pitch": 42,
                   "start": 0.5,
-                  "length": 0.25,
-                  "pitch": 42,
                   "velocity": 60
                 },
                 {
-                  "start": 1.0,
                   "length": 0.25,
                   "pitch": 38,
-                  "velocity": 100
-                },
-                {
                   "start": 1.0,
-                  "length": 0.25,
-                  "pitch": 42,
                   "velocity": 100
                 },
                 {
-                  "start": 1.5,
                   "length": 0.25,
                   "pitch": 42,
+                  "start": 1.0,
+                  "velocity": 100
+                },
+                {
+                  "length": 0.25,
+                  "pitch": 42,
+                  "start": 1.5,
                   "velocity": 60
                 },
                 {
-                  "start": 2.0,
                   "length": 0.25,
                   "pitch": 36,
-                  "velocity": 100
-                },
-                {
                   "start": 2.0,
-                  "length": 0.25,
-                  "pitch": 42,
                   "velocity": 100
                 },
                 {
-                  "start": 2.5,
                   "length": 0.25,
                   "pitch": 42,
+                  "start": 2.0,
+                  "velocity": 100
+                },
+                {
+                  "length": 0.25,
+                  "pitch": 42,
+                  "start": 2.5,
                   "velocity": 60
                 },
                 {
-                  "start": 3.0,
                   "length": 0.25,
                   "pitch": 38,
-                  "velocity": 100
-                },
-                {
                   "start": 3.0,
-                  "length": 0.25,
-                  "pitch": 42,
                   "velocity": 100
                 },
                 {
-                  "start": 3.5,
                   "length": 0.25,
                   "pitch": 42,
+                  "start": 3.0,
+                  "velocity": 100
+                },
+                {
+                  "length": 0.25,
+                  "pitch": 42,
+                  "start": 3.5,
                   "velocity": 60
                 }
               ]
             },
-            "meta": {}
-          },
-          {
             "id": 5,
+            "length": 4.0,
+            "meta": {},
+            "muted": false,
             "name": "beat",
             "start": 8.0,
-            "length": 4.0,
-            "muted": false,
+            "take": 35
+          },
+          {
             "content": {
               "kind": "midi",
               "notes": [
                 {
-                  "start": 0.0,
                   "length": 0.25,
                   "pitch": 36,
+                  "start": 0.0,
                   "velocity": 100
                 },
                 {
-                  "start": 0.0,
                   "length": 0.25,
                   "pitch": 42,
+                  "start": 0.0,
                   "velocity": 100
                 },
                 {
+                  "length": 0.25,
+                  "pitch": 42,
                   "start": 0.5,
-                  "length": 0.25,
-                  "pitch": 42,
                   "velocity": 60
                 },
                 {
-                  "start": 1.0,
                   "length": 0.25,
                   "pitch": 38,
-                  "velocity": 100
-                },
-                {
                   "start": 1.0,
-                  "length": 0.25,
-                  "pitch": 42,
                   "velocity": 100
                 },
                 {
-                  "start": 1.5,
                   "length": 0.25,
                   "pitch": 42,
+                  "start": 1.0,
+                  "velocity": 100
+                },
+                {
+                  "length": 0.25,
+                  "pitch": 42,
+                  "start": 1.5,
                   "velocity": 60
                 },
                 {
-                  "start": 2.0,
                   "length": 0.25,
                   "pitch": 36,
-                  "velocity": 100
-                },
-                {
                   "start": 2.0,
-                  "length": 0.25,
-                  "pitch": 42,
                   "velocity": 100
                 },
                 {
-                  "start": 2.5,
                   "length": 0.25,
                   "pitch": 42,
+                  "start": 2.0,
+                  "velocity": 100
+                },
+                {
+                  "length": 0.25,
+                  "pitch": 42,
+                  "start": 2.5,
                   "velocity": 60
                 },
                 {
-                  "start": 3.0,
                   "length": 0.25,
                   "pitch": 38,
-                  "velocity": 100
-                },
-                {
                   "start": 3.0,
-                  "length": 0.25,
-                  "pitch": 42,
                   "velocity": 100
                 },
                 {
-                  "start": 3.5,
                   "length": 0.25,
                   "pitch": 42,
+                  "start": 3.0,
+                  "velocity": 100
+                },
+                {
+                  "length": 0.25,
+                  "pitch": 42,
+                  "start": 3.5,
                   "velocity": 60
                 }
               ]
             },
-            "meta": {}
-          },
-          {
             "id": 6,
+            "length": 4.0,
+            "meta": {},
+            "muted": false,
             "name": "fill",
             "start": 12.0,
-            "length": 4.0,
-            "muted": false,
+            "take": 35
+          },
+          {
             "content": {
               "kind": "midi",
               "notes": [
                 {
-                  "start": 0.0,
                   "length": 0.25,
                   "pitch": 36,
+                  "start": 0.0,
                   "velocity": 100
                 },
                 {
-                  "start": 0.0,
                   "length": 0.25,
                   "pitch": 42,
+                  "start": 0.0,
                   "velocity": 100
                 },
                 {
+                  "length": 0.25,
+                  "pitch": 42,
                   "start": 0.5,
-                  "length": 0.25,
-                  "pitch": 42,
                   "velocity": 60
                 },
                 {
-                  "start": 1.0,
                   "length": 0.25,
                   "pitch": 38,
-                  "velocity": 100
-                },
-                {
                   "start": 1.0,
-                  "length": 0.25,
-                  "pitch": 42,
                   "velocity": 100
                 },
                 {
-                  "start": 1.5,
                   "length": 0.25,
                   "pitch": 42,
+                  "start": 1.0,
+                  "velocity": 100
+                },
+                {
+                  "length": 0.25,
+                  "pitch": 42,
+                  "start": 1.5,
                   "velocity": 60
                 },
                 {
-                  "start": 2.0,
                   "length": 0.25,
                   "pitch": 36,
-                  "velocity": 100
-                },
-                {
                   "start": 2.0,
-                  "length": 0.25,
-                  "pitch": 42,
                   "velocity": 100
                 },
                 {
-                  "start": 2.5,
                   "length": 0.25,
                   "pitch": 42,
+                  "start": 2.0,
+                  "velocity": 100
+                },
+                {
+                  "length": 0.25,
+                  "pitch": 42,
+                  "start": 2.5,
                   "velocity": 60
                 },
                 {
-                  "start": 3.0,
                   "length": 0.25,
                   "pitch": 38,
-                  "velocity": 100
-                },
-                {
                   "start": 3.0,
-                  "length": 0.25,
-                  "pitch": 42,
                   "velocity": 100
                 },
                 {
-                  "start": 3.5,
                   "length": 0.25,
                   "pitch": 42,
+                  "start": 3.0,
+                  "velocity": 100
+                },
+                {
+                  "length": 0.25,
+                  "pitch": 42,
+                  "start": 3.5,
                   "velocity": 60
                 }
               ]
             },
-            "meta": {}
-          },
-          {
             "id": 7,
+            "length": 4.0,
+            "meta": {},
+            "muted": false,
             "name": "beat",
             "start": 16.0,
-            "length": 4.0,
-            "muted": false,
+            "take": 35
+          },
+          {
             "content": {
               "kind": "midi",
               "notes": [
                 {
-                  "start": 0.0,
                   "length": 0.25,
                   "pitch": 36,
+                  "start": 0.0,
                   "velocity": 100
                 },
                 {
-                  "start": 0.0,
                   "length": 0.25,
                   "pitch": 42,
+                  "start": 0.0,
                   "velocity": 100
                 },
                 {
+                  "length": 0.25,
+                  "pitch": 42,
                   "start": 0.5,
-                  "length": 0.25,
-                  "pitch": 42,
                   "velocity": 60
                 },
                 {
-                  "start": 1.0,
                   "length": 0.25,
                   "pitch": 38,
-                  "velocity": 100
-                },
-                {
                   "start": 1.0,
-                  "length": 0.25,
-                  "pitch": 42,
                   "velocity": 100
                 },
                 {
-                  "start": 1.5,
                   "length": 0.25,
                   "pitch": 42,
+                  "start": 1.0,
+                  "velocity": 100
+                },
+                {
+                  "length": 0.25,
+                  "pitch": 42,
+                  "start": 1.5,
                   "velocity": 60
                 },
                 {
-                  "start": 2.0,
                   "length": 0.25,
                   "pitch": 36,
-                  "velocity": 100
-                },
-                {
                   "start": 2.0,
-                  "length": 0.25,
-                  "pitch": 42,
                   "velocity": 100
                 },
                 {
-                  "start": 2.5,
                   "length": 0.25,
                   "pitch": 42,
+                  "start": 2.0,
+                  "velocity": 100
+                },
+                {
+                  "length": 0.25,
+                  "pitch": 42,
+                  "start": 2.5,
                   "velocity": 60
                 },
                 {
-                  "start": 3.0,
                   "length": 0.25,
                   "pitch": 38,
-                  "velocity": 100
-                },
-                {
                   "start": 3.0,
-                  "length": 0.25,
-                  "pitch": 42,
                   "velocity": 100
                 },
                 {
-                  "start": 3.5,
                   "length": 0.25,
                   "pitch": 42,
+                  "start": 3.0,
+                  "velocity": 100
+                },
+                {
+                  "length": 0.25,
+                  "pitch": 42,
+                  "start": 3.5,
                   "velocity": 60
                 }
               ]
             },
-            "meta": {}
-          },
-          {
             "id": 8,
+            "length": 4.0,
+            "meta": {},
+            "muted": false,
             "name": "beat",
             "start": 20.0,
-            "length": 4.0,
-            "muted": false,
+            "take": 35
+          },
+          {
             "content": {
               "kind": "midi",
               "notes": [
                 {
-                  "start": 0.0,
                   "length": 0.25,
                   "pitch": 36,
+                  "start": 0.0,
                   "velocity": 100
                 },
                 {
-                  "start": 0.0,
                   "length": 0.25,
                   "pitch": 42,
+                  "start": 0.0,
                   "velocity": 100
                 },
                 {
+                  "length": 0.25,
+                  "pitch": 42,
                   "start": 0.5,
-                  "length": 0.25,
-                  "pitch": 42,
                   "velocity": 60
                 },
                 {
-                  "start": 1.0,
                   "length": 0.25,
                   "pitch": 38,
-                  "velocity": 100
-                },
-                {
                   "start": 1.0,
-                  "length": 0.25,
-                  "pitch": 42,
                   "velocity": 100
                 },
                 {
-                  "start": 1.5,
                   "length": 0.25,
                   "pitch": 42,
+                  "start": 1.0,
+                  "velocity": 100
+                },
+                {
+                  "length": 0.25,
+                  "pitch": 42,
+                  "start": 1.5,
                   "velocity": 60
                 },
                 {
-                  "start": 2.0,
                   "length": 0.25,
                   "pitch": 36,
-                  "velocity": 100
-                },
-                {
                   "start": 2.0,
-                  "length": 0.25,
-                  "pitch": 42,
                   "velocity": 100
                 },
                 {
-                  "start": 2.5,
                   "length": 0.25,
                   "pitch": 42,
+                  "start": 2.0,
+                  "velocity": 100
+                },
+                {
+                  "length": 0.25,
+                  "pitch": 42,
+                  "start": 2.5,
                   "velocity": 60
                 },
                 {
-                  "start": 3.0,
                   "length": 0.25,
                   "pitch": 38,
-                  "velocity": 100
-                },
-                {
                   "start": 3.0,
-                  "length": 0.25,
-                  "pitch": 42,
                   "velocity": 100
                 },
                 {
-                  "start": 3.5,
                   "length": 0.25,
                   "pitch": 42,
+                  "start": 3.0,
+                  "velocity": 100
+                },
+                {
+                  "length": 0.25,
+                  "pitch": 42,
+                  "start": 3.5,
                   "velocity": 60
                 }
               ]
             },
-            "meta": {}
-          },
-          {
             "id": 9,
+            "length": 4.0,
+            "meta": {},
+            "muted": false,
             "name": "beat",
             "start": 24.0,
-            "length": 4.0,
-            "muted": false,
-            "content": {
-              "kind": "midi",
-              "notes": [
-                {
-                  "start": 0.0,
-                  "length": 0.25,
-                  "pitch": 36,
-                  "velocity": 100
-                },
-                {
-                  "start": 0.0,
-                  "length": 0.25,
-                  "pitch": 42,
-                  "velocity": 100
-                },
-                {
-                  "start": 0.5,
-                  "length": 0.25,
-                  "pitch": 42,
-                  "velocity": 60
-                },
-                {
-                  "start": 1.0,
-                  "length": 0.25,
-                  "pitch": 38,
-                  "velocity": 100
-                },
-                {
-                  "start": 1.0,
-                  "length": 0.25,
-                  "pitch": 42,
-                  "velocity": 100
-                },
-                {
-                  "start": 1.5,
-                  "length": 0.25,
-                  "pitch": 42,
-                  "velocity": 60
-                },
-                {
-                  "start": 2.0,
-                  "length": 0.25,
-                  "pitch": 36,
-                  "velocity": 100
-                },
-                {
-                  "start": 2.0,
-                  "length": 0.25,
-                  "pitch": 42,
-                  "velocity": 100
-                },
-                {
-                  "start": 2.5,
-                  "length": 0.25,
-                  "pitch": 42,
-                  "velocity": 60
-                },
-                {
-                  "start": 3.0,
-                  "length": 0.25,
-                  "pitch": 38,
-                  "velocity": 100
-                },
-                {
-                  "start": 3.0,
-                  "length": 0.25,
-                  "pitch": 42,
-                  "velocity": 100
-                },
-                {
-                  "start": 3.5,
-                  "length": 0.25,
-                  "pitch": 42,
-                  "velocity": 60
-                }
-              ]
-            },
-            "meta": {}
+            "take": 35
           },
           {
-            "id": 10,
-            "name": "fill",
-            "start": 28.0,
-            "length": 4.0,
-            "muted": false,
             "content": {
               "kind": "midi",
               "notes": [
                 {
-                  "start": 0.0,
                   "length": 0.25,
                   "pitch": 36,
+                  "start": 0.0,
                   "velocity": 100
                 },
                 {
-                  "start": 0.0,
                   "length": 0.25,
                   "pitch": 42,
+                  "start": 0.0,
                   "velocity": 100
                 },
                 {
+                  "length": 0.25,
+                  "pitch": 42,
                   "start": 0.5,
-                  "length": 0.25,
-                  "pitch": 42,
                   "velocity": 60
                 },
                 {
-                  "start": 1.0,
                   "length": 0.25,
                   "pitch": 38,
-                  "velocity": 100
-                },
-                {
                   "start": 1.0,
-                  "length": 0.25,
-                  "pitch": 42,
                   "velocity": 100
                 },
                 {
-                  "start": 1.5,
                   "length": 0.25,
                   "pitch": 42,
+                  "start": 1.0,
+                  "velocity": 100
+                },
+                {
+                  "length": 0.25,
+                  "pitch": 42,
+                  "start": 1.5,
                   "velocity": 60
                 },
                 {
-                  "start": 2.0,
                   "length": 0.25,
                   "pitch": 36,
-                  "velocity": 100
-                },
-                {
                   "start": 2.0,
-                  "length": 0.25,
-                  "pitch": 42,
                   "velocity": 100
                 },
                 {
-                  "start": 2.5,
                   "length": 0.25,
                   "pitch": 42,
+                  "start": 2.0,
+                  "velocity": 100
+                },
+                {
+                  "length": 0.25,
+                  "pitch": 42,
+                  "start": 2.5,
                   "velocity": 60
                 },
                 {
-                  "start": 3.0,
                   "length": 0.25,
                   "pitch": 38,
-                  "velocity": 100
-                },
-                {
                   "start": 3.0,
-                  "length": 0.25,
-                  "pitch": 42,
                   "velocity": 100
                 },
                 {
-                  "start": 3.5,
                   "length": 0.25,
                   "pitch": 42,
+                  "start": 3.0,
+                  "velocity": 100
+                },
+                {
+                  "length": 0.25,
+                  "pitch": 42,
+                  "start": 3.5,
                   "velocity": 60
                 }
               ]
             },
-            "meta": {}
+            "id": 10,
+            "length": 4.0,
+            "meta": {},
+            "muted": false,
+            "name": "fill",
+            "start": 28.0,
+            "take": 35
           }
         ],
         "color": null,
-        "meta": {},
-        "monitor": false
-      },
-      {
-        "id": 11,
-        "name": "Bass",
-        "volume": -4.0,
-        "pan": 0.0,
-        "mute": false,
-        "solo": false,
-        "armed": false,
-        "output": null,
-        "sends": [],
         "devices": [
           {
+            "bypass": false,
+            "id": 2,
+            "kind": "drums",
+            "meta": {},
+            "params": {}
+          }
+        ],
+        "id": 1,
+        "lanes": [
+          {
+            "active": 35,
+            "id": 34,
+            "kind": "midi",
+            "name": "Notes",
+            "takes": [
+              {
+                "id": 35,
+                "name": "1"
+              }
+            ]
+          }
+        ],
+        "meta": {},
+        "mute": false,
+        "name": "Drums",
+        "output": null,
+        "pan": 0.0,
+        "sends": [],
+        "solo": false,
+        "volume": 0.0
+      },
+      {
+        "clips": [
+          {
+            "content": {
+              "kind": "midi",
+              "notes": [
+                {
+                  "length": 0.4,
+                  "pitch": 33,
+                  "start": 0.0,
+                  "velocity": 100
+                },
+                {
+                  "length": 0.4,
+                  "pitch": 33,
+                  "start": 0.5,
+                  "velocity": 100
+                },
+                {
+                  "length": 0.4,
+                  "pitch": 33,
+                  "start": 1.0,
+                  "velocity": 100
+                },
+                {
+                  "length": 0.4,
+                  "pitch": 45,
+                  "start": 1.5,
+                  "velocity": 100
+                },
+                {
+                  "length": 0.4,
+                  "pitch": 33,
+                  "start": 2.0,
+                  "velocity": 100
+                },
+                {
+                  "length": 0.4,
+                  "pitch": 33,
+                  "start": 2.5,
+                  "velocity": 100
+                },
+                {
+                  "length": 0.4,
+                  "pitch": 33,
+                  "start": 3.0,
+                  "velocity": 100
+                },
+                {
+                  "length": 0.4,
+                  "pitch": 45,
+                  "start": 3.5,
+                  "velocity": 100
+                }
+              ]
+            },
+            "id": 13,
+            "length": 4.0,
+            "meta": {},
+            "muted": false,
+            "name": "bass 1",
+            "start": 0.0,
+            "take": 37
+          },
+          {
+            "content": {
+              "kind": "midi",
+              "notes": [
+                {
+                  "length": 0.4,
+                  "pitch": 33,
+                  "start": 0.0,
+                  "velocity": 100
+                },
+                {
+                  "length": 0.4,
+                  "pitch": 33,
+                  "start": 0.5,
+                  "velocity": 100
+                },
+                {
+                  "length": 0.4,
+                  "pitch": 33,
+                  "start": 1.0,
+                  "velocity": 100
+                },
+                {
+                  "length": 0.4,
+                  "pitch": 45,
+                  "start": 1.5,
+                  "velocity": 100
+                },
+                {
+                  "length": 0.4,
+                  "pitch": 33,
+                  "start": 2.0,
+                  "velocity": 100
+                },
+                {
+                  "length": 0.4,
+                  "pitch": 33,
+                  "start": 2.5,
+                  "velocity": 100
+                },
+                {
+                  "length": 0.4,
+                  "pitch": 33,
+                  "start": 3.0,
+                  "velocity": 100
+                },
+                {
+                  "length": 0.4,
+                  "pitch": 45,
+                  "start": 3.5,
+                  "velocity": 100
+                }
+              ]
+            },
+            "id": 14,
+            "length": 4.0,
+            "meta": {},
+            "muted": false,
+            "name": "bass 2",
+            "start": 4.0,
+            "take": 37
+          },
+          {
+            "content": {
+              "kind": "midi",
+              "notes": [
+                {
+                  "length": 0.4,
+                  "pitch": 36,
+                  "start": 0.0,
+                  "velocity": 100
+                },
+                {
+                  "length": 0.4,
+                  "pitch": 36,
+                  "start": 0.5,
+                  "velocity": 100
+                },
+                {
+                  "length": 0.4,
+                  "pitch": 36,
+                  "start": 1.0,
+                  "velocity": 100
+                },
+                {
+                  "length": 0.4,
+                  "pitch": 48,
+                  "start": 1.5,
+                  "velocity": 100
+                },
+                {
+                  "length": 0.4,
+                  "pitch": 36,
+                  "start": 2.0,
+                  "velocity": 100
+                },
+                {
+                  "length": 0.4,
+                  "pitch": 36,
+                  "start": 2.5,
+                  "velocity": 100
+                },
+                {
+                  "length": 0.4,
+                  "pitch": 36,
+                  "start": 3.0,
+                  "velocity": 100
+                },
+                {
+                  "length": 0.4,
+                  "pitch": 48,
+                  "start": 3.5,
+                  "velocity": 100
+                }
+              ]
+            },
+            "id": 15,
+            "length": 4.0,
+            "meta": {},
+            "muted": false,
+            "name": "bass 3",
+            "start": 8.0,
+            "take": 37
+          },
+          {
+            "content": {
+              "kind": "midi",
+              "notes": [
+                {
+                  "length": 0.4,
+                  "pitch": 31,
+                  "start": 0.0,
+                  "velocity": 100
+                },
+                {
+                  "length": 0.4,
+                  "pitch": 31,
+                  "start": 0.5,
+                  "velocity": 100
+                },
+                {
+                  "length": 0.4,
+                  "pitch": 31,
+                  "start": 1.0,
+                  "velocity": 100
+                },
+                {
+                  "length": 0.4,
+                  "pitch": 43,
+                  "start": 1.5,
+                  "velocity": 100
+                },
+                {
+                  "length": 0.4,
+                  "pitch": 31,
+                  "start": 2.0,
+                  "velocity": 100
+                },
+                {
+                  "length": 0.4,
+                  "pitch": 31,
+                  "start": 2.5,
+                  "velocity": 100
+                },
+                {
+                  "length": 0.4,
+                  "pitch": 31,
+                  "start": 3.0,
+                  "velocity": 100
+                },
+                {
+                  "length": 0.4,
+                  "pitch": 43,
+                  "start": 3.5,
+                  "velocity": 100
+                }
+              ]
+            },
+            "id": 16,
+            "length": 4.0,
+            "meta": {},
+            "muted": false,
+            "name": "bass 4",
+            "start": 12.0,
+            "take": 37
+          },
+          {
+            "content": {
+              "kind": "midi",
+              "notes": [
+                {
+                  "length": 0.4,
+                  "pitch": 33,
+                  "start": 0.0,
+                  "velocity": 100
+                },
+                {
+                  "length": 0.4,
+                  "pitch": 33,
+                  "start": 0.5,
+                  "velocity": 100
+                },
+                {
+                  "length": 0.4,
+                  "pitch": 33,
+                  "start": 1.0,
+                  "velocity": 100
+                },
+                {
+                  "length": 0.4,
+                  "pitch": 45,
+                  "start": 1.5,
+                  "velocity": 100
+                },
+                {
+                  "length": 0.4,
+                  "pitch": 33,
+                  "start": 2.0,
+                  "velocity": 100
+                },
+                {
+                  "length": 0.4,
+                  "pitch": 33,
+                  "start": 2.5,
+                  "velocity": 100
+                },
+                {
+                  "length": 0.4,
+                  "pitch": 33,
+                  "start": 3.0,
+                  "velocity": 100
+                },
+                {
+                  "length": 0.4,
+                  "pitch": 45,
+                  "start": 3.5,
+                  "velocity": 100
+                }
+              ]
+            },
+            "id": 17,
+            "length": 4.0,
+            "meta": {},
+            "muted": false,
+            "name": "bass 1",
+            "start": 16.0,
+            "take": 37
+          },
+          {
+            "content": {
+              "kind": "midi",
+              "notes": [
+                {
+                  "length": 0.4,
+                  "pitch": 33,
+                  "start": 0.0,
+                  "velocity": 100
+                },
+                {
+                  "length": 0.4,
+                  "pitch": 33,
+                  "start": 0.5,
+                  "velocity": 100
+                },
+                {
+                  "length": 0.4,
+                  "pitch": 33,
+                  "start": 1.0,
+                  "velocity": 100
+                },
+                {
+                  "length": 0.4,
+                  "pitch": 45,
+                  "start": 1.5,
+                  "velocity": 100
+                },
+                {
+                  "length": 0.4,
+                  "pitch": 33,
+                  "start": 2.0,
+                  "velocity": 100
+                },
+                {
+                  "length": 0.4,
+                  "pitch": 33,
+                  "start": 2.5,
+                  "velocity": 100
+                },
+                {
+                  "length": 0.4,
+                  "pitch": 33,
+                  "start": 3.0,
+                  "velocity": 100
+                },
+                {
+                  "length": 0.4,
+                  "pitch": 45,
+                  "start": 3.5,
+                  "velocity": 100
+                }
+              ]
+            },
+            "id": 18,
+            "length": 4.0,
+            "meta": {},
+            "muted": false,
+            "name": "bass 2",
+            "start": 20.0,
+            "take": 37
+          },
+          {
+            "content": {
+              "kind": "midi",
+              "notes": [
+                {
+                  "length": 0.4,
+                  "pitch": 36,
+                  "start": 0.0,
+                  "velocity": 100
+                },
+                {
+                  "length": 0.4,
+                  "pitch": 36,
+                  "start": 0.5,
+                  "velocity": 100
+                },
+                {
+                  "length": 0.4,
+                  "pitch": 36,
+                  "start": 1.0,
+                  "velocity": 100
+                },
+                {
+                  "length": 0.4,
+                  "pitch": 48,
+                  "start": 1.5,
+                  "velocity": 100
+                },
+                {
+                  "length": 0.4,
+                  "pitch": 36,
+                  "start": 2.0,
+                  "velocity": 100
+                },
+                {
+                  "length": 0.4,
+                  "pitch": 36,
+                  "start": 2.5,
+                  "velocity": 100
+                },
+                {
+                  "length": 0.4,
+                  "pitch": 36,
+                  "start": 3.0,
+                  "velocity": 100
+                },
+                {
+                  "length": 0.4,
+                  "pitch": 48,
+                  "start": 3.5,
+                  "velocity": 100
+                }
+              ]
+            },
+            "id": 19,
+            "length": 4.0,
+            "meta": {},
+            "muted": false,
+            "name": "bass 3",
+            "start": 24.0,
+            "take": 37
+          },
+          {
+            "content": {
+              "kind": "midi",
+              "notes": [
+                {
+                  "length": 0.4,
+                  "pitch": 31,
+                  "start": 0.0,
+                  "velocity": 100
+                },
+                {
+                  "length": 0.4,
+                  "pitch": 31,
+                  "start": 0.5,
+                  "velocity": 100
+                },
+                {
+                  "length": 0.4,
+                  "pitch": 31,
+                  "start": 1.0,
+                  "velocity": 100
+                },
+                {
+                  "length": 0.4,
+                  "pitch": 43,
+                  "start": 1.5,
+                  "velocity": 100
+                },
+                {
+                  "length": 0.4,
+                  "pitch": 31,
+                  "start": 2.0,
+                  "velocity": 100
+                },
+                {
+                  "length": 0.4,
+                  "pitch": 31,
+                  "start": 2.5,
+                  "velocity": 100
+                },
+                {
+                  "length": 0.4,
+                  "pitch": 31,
+                  "start": 3.0,
+                  "velocity": 100
+                },
+                {
+                  "length": 0.4,
+                  "pitch": 43,
+                  "start": 3.5,
+                  "velocity": 100
+                }
+              ]
+            },
+            "id": 20,
+            "length": 4.0,
+            "meta": {},
+            "muted": false,
+            "name": "bass 4",
+            "start": 28.0,
+            "take": 37
+          }
+        ],
+        "color": null,
+        "devices": [
+          {
+            "bypass": false,
             "id": 12,
             "kind": "synth",
-            "bypass": false,
+            "meta": {},
             "params": {
               "cutoff": 600.0,
               "wave": 1.0
-            },
-            "meta": {}
+            }
           }
         ],
+        "id": 11,
+        "lanes": [
+          {
+            "active": 37,
+            "id": 36,
+            "kind": "midi",
+            "name": "Notes",
+            "takes": [
+              {
+                "id": 37,
+                "name": "1"
+              }
+            ]
+          }
+        ],
+        "meta": {},
+        "mute": false,
+        "name": "Bass",
+        "output": null,
+        "pan": 0.0,
+        "sends": [],
+        "solo": false,
+        "volume": -4.0
+      },
+      {
         "clips": [
           {
-            "id": 13,
-            "name": "bass 1",
+            "content": {
+              "kind": "midi",
+              "notes": [
+                {
+                  "length": 3.5,
+                  "pitch": 57,
+                  "start": 0.0,
+                  "velocity": 80
+                },
+                {
+                  "length": 3.5,
+                  "pitch": 60,
+                  "start": 0.0,
+                  "velocity": 80
+                },
+                {
+                  "length": 3.5,
+                  "pitch": 64,
+                  "start": 0.0,
+                  "velocity": 80
+                },
+                {
+                  "length": 0.5,
+                  "pitch": 57,
+                  "start": 3.5,
+                  "velocity": 60
+                },
+                {
+                  "length": 0.5,
+                  "pitch": 60,
+                  "start": 3.5,
+                  "velocity": 60
+                },
+                {
+                  "length": 0.5,
+                  "pitch": 64,
+                  "start": 3.5,
+                  "velocity": 60
+                },
+                {
+                  "length": 3.5,
+                  "pitch": 57,
+                  "start": 4.0,
+                  "velocity": 80
+                },
+                {
+                  "length": 3.5,
+                  "pitch": 60,
+                  "start": 4.0,
+                  "velocity": 80
+                },
+                {
+                  "length": 3.5,
+                  "pitch": 64,
+                  "start": 4.0,
+                  "velocity": 80
+                },
+                {
+                  "length": 0.5,
+                  "pitch": 57,
+                  "start": 7.5,
+                  "velocity": 60
+                },
+                {
+                  "length": 0.5,
+                  "pitch": 60,
+                  "start": 7.5,
+                  "velocity": 60
+                },
+                {
+                  "length": 0.5,
+                  "pitch": 64,
+                  "start": 7.5,
+                  "velocity": 60
+                }
+              ]
+            },
+            "id": 24,
+            "length": 8.0,
+            "meta": {},
+            "muted": false,
+            "name": "chords",
             "start": 0.0,
-            "length": 4.0,
-            "muted": false,
+            "take": 39
+          },
+          {
             "content": {
               "kind": "midi",
               "notes": [
                 {
+                  "length": 3.5,
+                  "pitch": 57,
                   "start": 0.0,
-                  "length": 0.4,
-                  "pitch": 33,
-                  "velocity": 100
+                  "velocity": 80
                 },
                 {
-                  "start": 0.5,
-                  "length": 0.4,
-                  "pitch": 33,
-                  "velocity": 100
+                  "length": 3.5,
+                  "pitch": 60,
+                  "start": 0.0,
+                  "velocity": 80
                 },
                 {
-                  "start": 1.0,
-                  "length": 0.4,
-                  "pitch": 33,
-                  "velocity": 100
+                  "length": 3.5,
+                  "pitch": 65,
+                  "start": 0.0,
+                  "velocity": 80
                 },
                 {
-                  "start": 1.5,
-                  "length": 0.4,
-                  "pitch": 45,
-                  "velocity": 100
-                },
-                {
-                  "start": 2.0,
-                  "length": 0.4,
-                  "pitch": 33,
-                  "velocity": 100
-                },
-                {
-                  "start": 2.5,
-                  "length": 0.4,
-                  "pitch": 33,
-                  "velocity": 100
-                },
-                {
-                  "start": 3.0,
-                  "length": 0.4,
-                  "pitch": 33,
-                  "velocity": 100
-                },
-                {
+                  "length": 0.5,
+                  "pitch": 57,
                   "start": 3.5,
-                  "length": 0.4,
-                  "pitch": 45,
-                  "velocity": 100
+                  "velocity": 60
+                },
+                {
+                  "length": 0.5,
+                  "pitch": 60,
+                  "start": 3.5,
+                  "velocity": 60
+                },
+                {
+                  "length": 0.5,
+                  "pitch": 65,
+                  "start": 3.5,
+                  "velocity": 60
+                },
+                {
+                  "length": 3.5,
+                  "pitch": 57,
+                  "start": 4.0,
+                  "velocity": 80
+                },
+                {
+                  "length": 3.5,
+                  "pitch": 60,
+                  "start": 4.0,
+                  "velocity": 80
+                },
+                {
+                  "length": 3.5,
+                  "pitch": 65,
+                  "start": 4.0,
+                  "velocity": 80
+                },
+                {
+                  "length": 0.5,
+                  "pitch": 57,
+                  "start": 7.5,
+                  "velocity": 60
+                },
+                {
+                  "length": 0.5,
+                  "pitch": 60,
+                  "start": 7.5,
+                  "velocity": 60
+                },
+                {
+                  "length": 0.5,
+                  "pitch": 65,
+                  "start": 7.5,
+                  "velocity": 60
                 }
               ]
             },
-            "meta": {}
-          },
-          {
-            "id": 14,
-            "name": "bass 2",
-            "start": 4.0,
-            "length": 4.0,
+            "id": 25,
+            "length": 8.0,
+            "meta": {},
             "muted": false,
-            "content": {
-              "kind": "midi",
-              "notes": [
-                {
-                  "start": 0.0,
-                  "length": 0.4,
-                  "pitch": 33,
-                  "velocity": 100
-                },
-                {
-                  "start": 0.5,
-                  "length": 0.4,
-                  "pitch": 33,
-                  "velocity": 100
-                },
-                {
-                  "start": 1.0,
-                  "length": 0.4,
-                  "pitch": 33,
-                  "velocity": 100
-                },
-                {
-                  "start": 1.5,
-                  "length": 0.4,
-                  "pitch": 45,
-                  "velocity": 100
-                },
-                {
-                  "start": 2.0,
-                  "length": 0.4,
-                  "pitch": 33,
-                  "velocity": 100
-                },
-                {
-                  "start": 2.5,
-                  "length": 0.4,
-                  "pitch": 33,
-                  "velocity": 100
-                },
-                {
-                  "start": 3.0,
-                  "length": 0.4,
-                  "pitch": 33,
-                  "velocity": 100
-                },
-                {
-                  "start": 3.5,
-                  "length": 0.4,
-                  "pitch": 45,
-                  "velocity": 100
-                }
-              ]
-            },
-            "meta": {}
-          },
-          {
-            "id": 15,
-            "name": "bass 3",
+            "name": "chords",
             "start": 8.0,
-            "length": 4.0,
-            "muted": false,
+            "take": 39
+          },
+          {
             "content": {
               "kind": "midi",
               "notes": [
                 {
+                  "length": 3.5,
+                  "pitch": 55,
                   "start": 0.0,
-                  "length": 0.4,
-                  "pitch": 36,
-                  "velocity": 100
+                  "velocity": 80
                 },
                 {
-                  "start": 0.5,
-                  "length": 0.4,
-                  "pitch": 36,
-                  "velocity": 100
+                  "length": 3.5,
+                  "pitch": 60,
+                  "start": 0.0,
+                  "velocity": 80
                 },
                 {
-                  "start": 1.0,
-                  "length": 0.4,
-                  "pitch": 36,
-                  "velocity": 100
+                  "length": 3.5,
+                  "pitch": 64,
+                  "start": 0.0,
+                  "velocity": 80
                 },
                 {
-                  "start": 1.5,
-                  "length": 0.4,
-                  "pitch": 48,
-                  "velocity": 100
-                },
-                {
-                  "start": 2.0,
-                  "length": 0.4,
-                  "pitch": 36,
-                  "velocity": 100
-                },
-                {
-                  "start": 2.5,
-                  "length": 0.4,
-                  "pitch": 36,
-                  "velocity": 100
-                },
-                {
-                  "start": 3.0,
-                  "length": 0.4,
-                  "pitch": 36,
-                  "velocity": 100
-                },
-                {
+                  "length": 0.5,
+                  "pitch": 55,
                   "start": 3.5,
-                  "length": 0.4,
-                  "pitch": 48,
-                  "velocity": 100
+                  "velocity": 60
+                },
+                {
+                  "length": 0.5,
+                  "pitch": 60,
+                  "start": 3.5,
+                  "velocity": 60
+                },
+                {
+                  "length": 0.5,
+                  "pitch": 64,
+                  "start": 3.5,
+                  "velocity": 60
+                },
+                {
+                  "length": 3.5,
+                  "pitch": 55,
+                  "start": 4.0,
+                  "velocity": 80
+                },
+                {
+                  "length": 3.5,
+                  "pitch": 60,
+                  "start": 4.0,
+                  "velocity": 80
+                },
+                {
+                  "length": 3.5,
+                  "pitch": 64,
+                  "start": 4.0,
+                  "velocity": 80
+                },
+                {
+                  "length": 0.5,
+                  "pitch": 55,
+                  "start": 7.5,
+                  "velocity": 60
+                },
+                {
+                  "length": 0.5,
+                  "pitch": 60,
+                  "start": 7.5,
+                  "velocity": 60
+                },
+                {
+                  "length": 0.5,
+                  "pitch": 64,
+                  "start": 7.5,
+                  "velocity": 60
                 }
               ]
             },
-            "meta": {}
-          },
-          {
-            "id": 16,
-            "name": "bass 4",
-            "start": 12.0,
-            "length": 4.0,
+            "id": 26,
+            "length": 8.0,
+            "meta": {},
             "muted": false,
-            "content": {
-              "kind": "midi",
-              "notes": [
-                {
-                  "start": 0.0,
-                  "length": 0.4,
-                  "pitch": 31,
-                  "velocity": 100
-                },
-                {
-                  "start": 0.5,
-                  "length": 0.4,
-                  "pitch": 31,
-                  "velocity": 100
-                },
-                {
-                  "start": 1.0,
-                  "length": 0.4,
-                  "pitch": 31,
-                  "velocity": 100
-                },
-                {
-                  "start": 1.5,
-                  "length": 0.4,
-                  "pitch": 43,
-                  "velocity": 100
-                },
-                {
-                  "start": 2.0,
-                  "length": 0.4,
-                  "pitch": 31,
-                  "velocity": 100
-                },
-                {
-                  "start": 2.5,
-                  "length": 0.4,
-                  "pitch": 31,
-                  "velocity": 100
-                },
-                {
-                  "start": 3.0,
-                  "length": 0.4,
-                  "pitch": 31,
-                  "velocity": 100
-                },
-                {
-                  "start": 3.5,
-                  "length": 0.4,
-                  "pitch": 43,
-                  "velocity": 100
-                }
-              ]
-            },
-            "meta": {}
-          },
-          {
-            "id": 17,
-            "name": "bass 1",
+            "name": "chords",
             "start": 16.0,
-            "length": 4.0,
-            "muted": false,
+            "take": 39
+          },
+          {
             "content": {
               "kind": "midi",
               "notes": [
                 {
+                  "length": 3.5,
+                  "pitch": 55,
                   "start": 0.0,
-                  "length": 0.4,
-                  "pitch": 33,
-                  "velocity": 100
+                  "velocity": 80
                 },
                 {
-                  "start": 0.5,
-                  "length": 0.4,
-                  "pitch": 33,
-                  "velocity": 100
+                  "length": 3.5,
+                  "pitch": 59,
+                  "start": 0.0,
+                  "velocity": 80
                 },
                 {
-                  "start": 1.0,
-                  "length": 0.4,
-                  "pitch": 33,
-                  "velocity": 100
+                  "length": 3.5,
+                  "pitch": 62,
+                  "start": 0.0,
+                  "velocity": 80
                 },
                 {
-                  "start": 1.5,
-                  "length": 0.4,
-                  "pitch": 45,
-                  "velocity": 100
-                },
-                {
-                  "start": 2.0,
-                  "length": 0.4,
-                  "pitch": 33,
-                  "velocity": 100
-                },
-                {
-                  "start": 2.5,
-                  "length": 0.4,
-                  "pitch": 33,
-                  "velocity": 100
-                },
-                {
-                  "start": 3.0,
-                  "length": 0.4,
-                  "pitch": 33,
-                  "velocity": 100
-                },
-                {
+                  "length": 0.5,
+                  "pitch": 55,
                   "start": 3.5,
-                  "length": 0.4,
-                  "pitch": 45,
-                  "velocity": 100
+                  "velocity": 60
+                },
+                {
+                  "length": 0.5,
+                  "pitch": 59,
+                  "start": 3.5,
+                  "velocity": 60
+                },
+                {
+                  "length": 0.5,
+                  "pitch": 62,
+                  "start": 3.5,
+                  "velocity": 60
+                },
+                {
+                  "length": 3.5,
+                  "pitch": 55,
+                  "start": 4.0,
+                  "velocity": 80
+                },
+                {
+                  "length": 3.5,
+                  "pitch": 59,
+                  "start": 4.0,
+                  "velocity": 80
+                },
+                {
+                  "length": 3.5,
+                  "pitch": 62,
+                  "start": 4.0,
+                  "velocity": 80
+                },
+                {
+                  "length": 0.5,
+                  "pitch": 55,
+                  "start": 7.5,
+                  "velocity": 60
+                },
+                {
+                  "length": 0.5,
+                  "pitch": 59,
+                  "start": 7.5,
+                  "velocity": 60
+                },
+                {
+                  "length": 0.5,
+                  "pitch": 62,
+                  "start": 7.5,
+                  "velocity": 60
                 }
               ]
             },
-            "meta": {}
-          },
-          {
-            "id": 18,
-            "name": "bass 2",
-            "start": 20.0,
-            "length": 4.0,
+            "id": 27,
+            "length": 8.0,
+            "meta": {},
             "muted": false,
-            "content": {
-              "kind": "midi",
-              "notes": [
-                {
-                  "start": 0.0,
-                  "length": 0.4,
-                  "pitch": 33,
-                  "velocity": 100
-                },
-                {
-                  "start": 0.5,
-                  "length": 0.4,
-                  "pitch": 33,
-                  "velocity": 100
-                },
-                {
-                  "start": 1.0,
-                  "length": 0.4,
-                  "pitch": 33,
-                  "velocity": 100
-                },
-                {
-                  "start": 1.5,
-                  "length": 0.4,
-                  "pitch": 45,
-                  "velocity": 100
-                },
-                {
-                  "start": 2.0,
-                  "length": 0.4,
-                  "pitch": 33,
-                  "velocity": 100
-                },
-                {
-                  "start": 2.5,
-                  "length": 0.4,
-                  "pitch": 33,
-                  "velocity": 100
-                },
-                {
-                  "start": 3.0,
-                  "length": 0.4,
-                  "pitch": 33,
-                  "velocity": 100
-                },
-                {
-                  "start": 3.5,
-                  "length": 0.4,
-                  "pitch": 45,
-                  "velocity": 100
-                }
-              ]
-            },
-            "meta": {}
-          },
-          {
-            "id": 19,
-            "name": "bass 3",
+            "name": "chords",
             "start": 24.0,
-            "length": 4.0,
-            "muted": false,
-            "content": {
-              "kind": "midi",
-              "notes": [
-                {
-                  "start": 0.0,
-                  "length": 0.4,
-                  "pitch": 36,
-                  "velocity": 100
-                },
-                {
-                  "start": 0.5,
-                  "length": 0.4,
-                  "pitch": 36,
-                  "velocity": 100
-                },
-                {
-                  "start": 1.0,
-                  "length": 0.4,
-                  "pitch": 36,
-                  "velocity": 100
-                },
-                {
-                  "start": 1.5,
-                  "length": 0.4,
-                  "pitch": 48,
-                  "velocity": 100
-                },
-                {
-                  "start": 2.0,
-                  "length": 0.4,
-                  "pitch": 36,
-                  "velocity": 100
-                },
-                {
-                  "start": 2.5,
-                  "length": 0.4,
-                  "pitch": 36,
-                  "velocity": 100
-                },
-                {
-                  "start": 3.0,
-                  "length": 0.4,
-                  "pitch": 36,
-                  "velocity": 100
-                },
-                {
-                  "start": 3.5,
-                  "length": 0.4,
-                  "pitch": 48,
-                  "velocity": 100
-                }
-              ]
-            },
-            "meta": {}
-          },
-          {
-            "id": 20,
-            "name": "bass 4",
-            "start": 28.0,
-            "length": 4.0,
-            "muted": false,
-            "content": {
-              "kind": "midi",
-              "notes": [
-                {
-                  "start": 0.0,
-                  "length": 0.4,
-                  "pitch": 31,
-                  "velocity": 100
-                },
-                {
-                  "start": 0.5,
-                  "length": 0.4,
-                  "pitch": 31,
-                  "velocity": 100
-                },
-                {
-                  "start": 1.0,
-                  "length": 0.4,
-                  "pitch": 31,
-                  "velocity": 100
-                },
-                {
-                  "start": 1.5,
-                  "length": 0.4,
-                  "pitch": 43,
-                  "velocity": 100
-                },
-                {
-                  "start": 2.0,
-                  "length": 0.4,
-                  "pitch": 31,
-                  "velocity": 100
-                },
-                {
-                  "start": 2.5,
-                  "length": 0.4,
-                  "pitch": 31,
-                  "velocity": 100
-                },
-                {
-                  "start": 3.0,
-                  "length": 0.4,
-                  "pitch": 31,
-                  "velocity": 100
-                },
-                {
-                  "start": 3.5,
-                  "length": 0.4,
-                  "pitch": 43,
-                  "velocity": 100
-                }
-              ]
-            },
-            "meta": {}
+            "take": 39
           }
         ],
         "color": null,
-        "meta": {},
-        "monitor": false
-      },
-      {
-        "id": 21,
-        "name": "Keys",
-        "volume": -8.0,
-        "pan": -0.3,
-        "mute": false,
-        "solo": false,
-        "armed": false,
-        "output": null,
-        "sends": [
-          {
-            "target": 32,
-            "level": -12.0
-          }
-        ],
         "devices": [
           {
+            "bypass": false,
             "id": 22,
             "kind": "synth",
-            "bypass": false,
+            "meta": {},
             "params": {
               "attack": 0.019999999552965164,
               "release": 0.4000000059604645,
               "wave": 3.0
-            },
-            "meta": {}
+            }
           },
           {
+            "bypass": false,
             "id": 23,
             "kind": "delay",
-            "bypass": false,
+            "meta": {},
             "params": {
               "mix": 0.20000000298023224,
               "time": 268.0
-            },
-            "meta": {}
+            }
           }
         ],
-        "clips": [
+        "id": 21,
+        "lanes": [
           {
-            "id": 24,
-            "name": "chords",
-            "start": 0.0,
-            "length": 8.0,
-            "muted": false,
-            "content": {
-              "kind": "midi",
-              "notes": [
-                {
-                  "start": 0.0,
-                  "length": 3.5,
-                  "pitch": 57,
-                  "velocity": 80
-                },
-                {
-                  "start": 0.0,
-                  "length": 3.5,
-                  "pitch": 60,
-                  "velocity": 80
-                },
-                {
-                  "start": 0.0,
-                  "length": 3.5,
-                  "pitch": 64,
-                  "velocity": 80
-                },
-                {
-                  "start": 3.5,
-                  "length": 0.5,
-                  "pitch": 57,
-                  "velocity": 60
-                },
-                {
-                  "start": 3.5,
-                  "length": 0.5,
-                  "pitch": 60,
-                  "velocity": 60
-                },
-                {
-                  "start": 3.5,
-                  "length": 0.5,
-                  "pitch": 64,
-                  "velocity": 60
-                },
-                {
-                  "start": 4.0,
-                  "length": 3.5,
-                  "pitch": 57,
-                  "velocity": 80
-                },
-                {
-                  "start": 4.0,
-                  "length": 3.5,
-                  "pitch": 60,
-                  "velocity": 80
-                },
-                {
-                  "start": 4.0,
-                  "length": 3.5,
-                  "pitch": 64,
-                  "velocity": 80
-                },
-                {
-                  "start": 7.5,
-                  "length": 0.5,
-                  "pitch": 57,
-                  "velocity": 60
-                },
-                {
-                  "start": 7.5,
-                  "length": 0.5,
-                  "pitch": 60,
-                  "velocity": 60
-                },
-                {
-                  "start": 7.5,
-                  "length": 0.5,
-                  "pitch": 64,
-                  "velocity": 60
-                }
-              ]
-            },
-            "meta": {}
-          },
-          {
-            "id": 25,
-            "name": "chords",
-            "start": 8.0,
-            "length": 8.0,
-            "muted": false,
-            "content": {
-              "kind": "midi",
-              "notes": [
-                {
-                  "start": 0.0,
-                  "length": 3.5,
-                  "pitch": 57,
-                  "velocity": 80
-                },
-                {
-                  "start": 0.0,
-                  "length": 3.5,
-                  "pitch": 60,
-                  "velocity": 80
-                },
-                {
-                  "start": 0.0,
-                  "length": 3.5,
-                  "pitch": 65,
-                  "velocity": 80
-                },
-                {
-                  "start": 3.5,
-                  "length": 0.5,
-                  "pitch": 57,
-                  "velocity": 60
-                },
-                {
-                  "start": 3.5,
-                  "length": 0.5,
-                  "pitch": 60,
-                  "velocity": 60
-                },
-                {
-                  "start": 3.5,
-                  "length": 0.5,
-                  "pitch": 65,
-                  "velocity": 60
-                },
-                {
-                  "start": 4.0,
-                  "length": 3.5,
-                  "pitch": 57,
-                  "velocity": 80
-                },
-                {
-                  "start": 4.0,
-                  "length": 3.5,
-                  "pitch": 60,
-                  "velocity": 80
-                },
-                {
-                  "start": 4.0,
-                  "length": 3.5,
-                  "pitch": 65,
-                  "velocity": 80
-                },
-                {
-                  "start": 7.5,
-                  "length": 0.5,
-                  "pitch": 57,
-                  "velocity": 60
-                },
-                {
-                  "start": 7.5,
-                  "length": 0.5,
-                  "pitch": 60,
-                  "velocity": 60
-                },
-                {
-                  "start": 7.5,
-                  "length": 0.5,
-                  "pitch": 65,
-                  "velocity": 60
-                }
-              ]
-            },
-            "meta": {}
-          },
-          {
-            "id": 26,
-            "name": "chords",
-            "start": 16.0,
-            "length": 8.0,
-            "muted": false,
-            "content": {
-              "kind": "midi",
-              "notes": [
-                {
-                  "start": 0.0,
-                  "length": 3.5,
-                  "pitch": 55,
-                  "velocity": 80
-                },
-                {
-                  "start": 0.0,
-                  "length": 3.5,
-                  "pitch": 60,
-                  "velocity": 80
-                },
-                {
-                  "start": 0.0,
-                  "length": 3.5,
-                  "pitch": 64,
-                  "velocity": 80
-                },
-                {
-                  "start": 3.5,
-                  "length": 0.5,
-                  "pitch": 55,
-                  "velocity": 60
-                },
-                {
-                  "start": 3.5,
-                  "length": 0.5,
-                  "pitch": 60,
-                  "velocity": 60
-                },
-                {
-                  "start": 3.5,
-                  "length": 0.5,
-                  "pitch": 64,
-                  "velocity": 60
-                },
-                {
-                  "start": 4.0,
-                  "length": 3.5,
-                  "pitch": 55,
-                  "velocity": 80
-                },
-                {
-                  "start": 4.0,
-                  "length": 3.5,
-                  "pitch": 60,
-                  "velocity": 80
-                },
-                {
-                  "start": 4.0,
-                  "length": 3.5,
-                  "pitch": 64,
-                  "velocity": 80
-                },
-                {
-                  "start": 7.5,
-                  "length": 0.5,
-                  "pitch": 55,
-                  "velocity": 60
-                },
-                {
-                  "start": 7.5,
-                  "length": 0.5,
-                  "pitch": 60,
-                  "velocity": 60
-                },
-                {
-                  "start": 7.5,
-                  "length": 0.5,
-                  "pitch": 64,
-                  "velocity": 60
-                }
-              ]
-            },
-            "meta": {}
-          },
-          {
-            "id": 27,
-            "name": "chords",
-            "start": 24.0,
-            "length": 8.0,
-            "muted": false,
-            "content": {
-              "kind": "midi",
-              "notes": [
-                {
-                  "start": 0.0,
-                  "length": 3.5,
-                  "pitch": 55,
-                  "velocity": 80
-                },
-                {
-                  "start": 0.0,
-                  "length": 3.5,
-                  "pitch": 59,
-                  "velocity": 80
-                },
-                {
-                  "start": 0.0,
-                  "length": 3.5,
-                  "pitch": 62,
-                  "velocity": 80
-                },
-                {
-                  "start": 3.5,
-                  "length": 0.5,
-                  "pitch": 55,
-                  "velocity": 60
-                },
-                {
-                  "start": 3.5,
-                  "length": 0.5,
-                  "pitch": 59,
-                  "velocity": 60
-                },
-                {
-                  "start": 3.5,
-                  "length": 0.5,
-                  "pitch": 62,
-                  "velocity": 60
-                },
-                {
-                  "start": 4.0,
-                  "length": 3.5,
-                  "pitch": 55,
-                  "velocity": 80
-                },
-                {
-                  "start": 4.0,
-                  "length": 3.5,
-                  "pitch": 59,
-                  "velocity": 80
-                },
-                {
-                  "start": 4.0,
-                  "length": 3.5,
-                  "pitch": 62,
-                  "velocity": 80
-                },
-                {
-                  "start": 7.5,
-                  "length": 0.5,
-                  "pitch": 55,
-                  "velocity": 60
-                },
-                {
-                  "start": 7.5,
-                  "length": 0.5,
-                  "pitch": 59,
-                  "velocity": 60
-                },
-                {
-                  "start": 7.5,
-                  "length": 0.5,
-                  "pitch": 62,
-                  "velocity": 60
-                }
-              ]
-            },
-            "meta": {}
+            "active": 39,
+            "id": 38,
+            "kind": "midi",
+            "name": "Notes",
+            "takes": [
+              {
+                "id": 39,
+                "name": "1"
+              }
+            ]
           }
         ],
-        "color": null,
         "meta": {},
-        "monitor": false
-      },
-      {
-        "id": 28,
-        "name": "Lead",
-        "volume": -6.0,
-        "pan": 0.25,
         "mute": false,
-        "solo": false,
-        "armed": false,
+        "name": "Keys",
         "output": null,
+        "pan": -0.3,
         "sends": [
           {
-            "target": 32,
-            "level": -9.0
+            "level": -12.0,
+            "target": 32
           }
         ],
-        "devices": [
-          {
-            "id": 29,
-            "kind": "synth",
-            "bypass": false,
-            "params": {
-              "cutoff": 2400.0,
-              "wave": 2.0
-            },
-            "meta": {}
-          }
-        ],
+        "solo": false,
+        "volume": -8.0
+      },
+      {
         "clips": [
           {
-            "id": 30,
-            "name": "melody",
-            "start": 8.0,
-            "length": 16.0,
-            "muted": false,
             "content": {
               "kind": "midi",
               "notes": [
                 {
-                  "start": 0.0,
                   "length": 0.75,
                   "pitch": 69,
+                  "start": 0.0,
                   "velocity": 83
                 },
                 {
-                  "start": 1.0,
                   "length": 0.75,
                   "pitch": 72,
+                  "start": 1.0,
                   "velocity": 96
                 },
                 {
-                  "start": 2.0,
                   "length": 0.75,
                   "pitch": 76,
+                  "start": 2.0,
                   "velocity": 109
                 },
                 {
-                  "start": 3.0,
                   "length": 1.0,
                   "pitch": 74,
+                  "start": 3.0,
                   "velocity": 72
                 },
                 {
-                  "start": 4.0,
                   "length": 0.75,
                   "pitch": 72,
+                  "start": 4.0,
                   "velocity": 85
                 },
                 {
-                  "start": 5.0,
                   "length": 0.75,
                   "pitch": 69,
+                  "start": 5.0,
                   "velocity": 98
                 },
                 {
-                  "start": 6.0,
                   "length": 0.75,
                   "pitch": 67,
+                  "start": 6.0,
                   "velocity": 111
                 },
                 {
-                  "start": 7.0,
                   "length": 1.0,
                   "pitch": 69,
+                  "start": 7.0,
                   "velocity": 74
                 },
                 {
-                  "start": 8.0,
                   "length": 0.75,
                   "pitch": 72,
+                  "start": 8.0,
                   "velocity": 87
                 },
                 {
-                  "start": 9.0,
                   "length": 0.75,
                   "pitch": 76,
+                  "start": 9.0,
                   "velocity": 100
                 },
                 {
-                  "start": 10.0,
                   "length": 0.75,
                   "pitch": 79,
+                  "start": 10.0,
                   "velocity": 113
                 },
                 {
-                  "start": 11.0,
                   "length": 1.0,
                   "pitch": 77,
+                  "start": 11.0,
                   "velocity": 76
                 },
                 {
-                  "start": 12.0,
                   "length": 0.75,
                   "pitch": 76,
+                  "start": 12.0,
                   "velocity": 89
                 },
                 {
-                  "start": 13.0,
                   "length": 0.75,
                   "pitch": 74,
+                  "start": 13.0,
                   "velocity": 102
                 },
                 {
-                  "start": 14.0,
                   "length": 0.75,
                   "pitch": 72,
+                  "start": 14.0,
                   "velocity": 115
                 },
                 {
-                  "start": 15.0,
                   "length": 1.0,
                   "pitch": 71,
+                  "start": 15.0,
                   "velocity": 78
                 }
               ]
             },
-            "meta": {}
+            "id": 30,
+            "length": 16.0,
+            "meta": {},
+            "muted": false,
+            "name": "melody",
+            "start": 8.0,
+            "take": 41
+          }
+        ],
+        "color": null,
+        "devices": [
+          {
+            "bypass": false,
+            "id": 29,
+            "kind": "synth",
+            "meta": {},
+            "params": {
+              "cutoff": 2400.0,
+              "wave": 2.0
+            }
+          }
+        ],
+        "id": 28,
+        "lane_wires": [
+          {
+            "lane": 31,
+            "to": "28.gain"
           }
         ],
         "lanes": [
           {
-            "id": 31,
-            "name": "Volume",
-            "kind": "curve",
+            "active": 41,
+            "id": 40,
+            "kind": "midi",
+            "name": "Notes",
+            "takes": [
+              {
+                "id": 41,
+                "name": "1"
+              }
+            ]
+          },
+          {
             "enabled": true,
+            "id": 31,
+            "kind": "curve",
+            "name": "Volume",
             "points": [
-              { "beat": 8.0, "value": -18.0 },
-              { "beat": 12.0, "value": -6.0 },
-              { "beat": 20.0, "value": -6.0 },
-              { "beat": 24.0, "value": -14.0 }
+              {
+                "beat": 8.0,
+                "value": -18.0
+              },
+              {
+                "beat": 12.0,
+                "value": -6.0
+              },
+              {
+                "beat": 20.0,
+                "value": -6.0
+              },
+              {
+                "beat": 24.0,
+                "value": -14.0
+              }
             ]
           }
         ],
-        "lane_wires": [
-          { "lane": 31, "to": "28.gain" }
-        ],
-        "color": null,
         "meta": {},
-        "monitor": false
+        "mute": false,
+        "name": "Lead",
+        "output": null,
+        "pan": 0.25,
+        "sends": [
+          {
+            "level": -9.0,
+            "target": 32
+          }
+        ],
+        "solo": false,
+        "volume": -6.0
       },
       {
-        "id": 32,
-        "name": "Reverb",
-        "volume": 0.0,
-        "pan": 0.0,
-        "mute": false,
-        "solo": false,
-        "armed": false,
-        "output": null,
-        "sends": [],
+        "clips": [],
+        "color": null,
         "devices": [
           {
+            "bypass": false,
             "id": 33,
             "kind": "delay",
-            "bypass": false,
+            "meta": {},
             "params": {
               "feedback": 0.6000000238418579,
               "mix": 1.0,
               "time": 90.0
-            },
-            "meta": {}
+            }
           }
         ],
-        "clips": [],
-        "color": null,
+        "id": 32,
         "meta": {},
-        "monitor": false
+        "mute": false,
+        "name": "Reverb",
+        "output": null,
+        "pan": 0.0,
+        "sends": [],
+        "solo": false,
+        "volume": 0.0
       }
     ],
-    "meta": {}
+    "sig_den": 4,
+    "sig_num": 4,
+    "tempo": 112.0
   },
   "transport": {
     "loop_enabled": false,
-    "loop_start": 8.0,
     "loop_end": 16.0,
+    "loop_start": 8.0,
     "metronome": false
-  }
+  },
+  "version": 1
 }

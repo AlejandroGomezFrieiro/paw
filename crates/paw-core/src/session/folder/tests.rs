@@ -309,27 +309,6 @@ fn a_save_and_an_open_keep_the_links_and_the_stack_of_each_instance() {
     assert_eq!(again, files, "the same project gives the same bytes");
 }
 
-/// A folder of before keeps the notes of a link in `linked/<link>.midi2`:
-/// its clips come back linked, and the next save writes the notes in
-/// `linked/notes/`.
-#[test]
-fn a_link_of_a_folder_of_before_comes_back_linked() {
-    use crate::session::project_files::MemoryFiles;
-    let dir = scratch("old-link");
-    let mut files = layout(&linked_song(), &json!({}), None, &SaveFolder::on_disk(&dir, &Home::default())).unwrap().files;
-    let notes = files.remove(Path::new("linked/notes/melody.midi2")).unwrap();
-    files.insert("linked/melody.midi2".into(), notes);
-    let take = Path::new("parts/Lead/lanes/Notes/takes/1/take.json");
-    let text = String::from_utf8(files[take].clone()).unwrap().replace("linked/notes/melody.midi2", "linked/melody.midi2");
-    files.insert(take.into(), text.into_bytes());
-    let memory = files.iter().map(|(k, v)| (k.clone(), Arc::from(v.as_slice()))).collect();
-    let read = read_from(&MemoryFiles::new(&dir, memory), &Home::default(), &dir).unwrap();
-    assert!(read.problems.is_empty(), "{:?}", read.problems);
-    assert_eq!(read.project.link_count(read.project.clip(30).unwrap().link.as_ref().unwrap().of), 2);
-    let again = layout(&read.project, &json!({}), None, &SaveFolder::on_disk(&dir, &Home::default())).unwrap().files;
-    assert!(again.contains_key(Path::new("linked/notes/melody.midi2")));
-}
-
 #[test]
 fn a_project_comes_back_from_its_folder() {
     let dir = scratch("round");
@@ -382,30 +361,6 @@ fn a_part_kind_a_group_tree_and_a_lyric_come_back_from_the_folder() {
 }
 
 #[test]
-fn an_open_moves_the_old_keys_of_meta_to_their_fields_and_a_save_writes_only_the_fields() {
-    let mut old = project(2, 1);
-    let group = old.parts[0].id();
-    let part = Arc::make_mut(&mut old.parts[1]);
-    part.meta.insert("kind".into(), json!("vocal"));
-    part.meta.insert("group".into(), json!(group));
-    part.meta.insert("color_of_user".into(), json!("kept"));
-    let ClipContent::Midi { notes, .. } = &mut Arc::make_mut(&mut part.clips[0]).content else { unreachable!() };
-    notes[0].meta.insert("lyric".into(), json!("la"));
-    notes[1].meta.insert("lyric".into(), json!(7));
-    let (read, _) = kinds_round_trip(&old);
-    let part = &read.parts[1];
-    assert_eq!(part.kind.as_ref().map(ToString::to_string), Some("vocal".into()));
-    assert_eq!(part.parent, Some(group));
-    assert_eq!(part.meta.keys().collect::<Vec<_>>(), ["color_of_user"], "an undeclared key stays");
-    let ClipContent::Midi { notes, .. } = &part.clips[0].content else { unreachable!() };
-    assert_eq!((notes[0].lyric.as_deref(), notes[0].meta.get("lyric")), (Some("la"), None));
-    assert_eq!(notes[1].meta.get("lyric"), Some(&json!(7)), "a lyric that is no text stays in meta");
-    let (_, files) = kinds_round_trip(&read);
-    let text: String = files.values().map(|f| String::from_utf8_lossy(f).into_owned()).collect();
-    assert!(!text.contains("\"group\""), "the next save writes no old key");
-}
-
-#[test]
 fn the_takes_of_a_clip_come_back_from_their_own_clip_files() {
     let mut p = project(1, 1);
     let clip = Arc::make_mut(&mut Arc::make_mut(&mut p.parts[0]).clips[0]);
@@ -443,34 +398,6 @@ fn a_derived_take_keeps_its_provenance_and_stays_fresh_after_a_save_and_an_open(
     let takes = read.parts[1].clips[0].takes.as_deref().expect("the clip has its takes");
     assert_eq!(takes.list[1].provenance.as_ref(), Some(&made), "the same record");
     assert_eq!(made.freshness(&read, true), Freshness::Fresh, "the same notes after the open");
-}
-
-#[test]
-fn an_open_leaves_out_the_recipe_of_an_older_paw_and_says_so() {
-    use crate::session::project_files::MemoryFiles;
-    let mut p = project(1, 1);
-    Arc::make_mut(&mut Arc::make_mut(&mut p.parts[0]).clips[0]).new_take("sung", "s1");
-    let dir = scratch("old-recipe");
-    let layout = layout(&p, &json!({}), None, &SaveFolder::on_disk(&dir, &Home::default())).unwrap();
-    let memory = layout
-        .files
-        .into_iter()
-        .map(|(k, v)| {
-            if k.extension().is_none_or(|e| e != "json") {
-                return (k, Arc::from(v.as_slice()));
-            }
-            let text = String::from_utf8_lossy(&v).replace(
-                "\"name\": \"s1\"",
-                "\"name\": \"s1\", \"seed\": 7, \"recipe\": { \"producer\": \"sing\", \"source\": 1, \"stamp\": 2 }",
-            );
-            (k, Arc::from(text.as_bytes()))
-        })
-        .collect();
-    let read = read_from(&MemoryFiles::new(&dir, memory), &Home::default(), &dir).expect("the project opens");
-    let takes = read.project.parts[0].clips[0].takes.as_deref().expect("the takes stay");
-    assert!(takes.list[1].provenance.is_none(), "a source take");
-    assert_eq!(read.problems.len(), 1, "{:?}", read.problems);
-    assert!(read.problems[0].contains("take s1 keeps the recipe of an older paw"), "{}", read.problems[0]);
 }
 
 #[test]
@@ -671,52 +598,6 @@ fn interleaved() -> Project {
     p
 }
 
-fn clip_names(p: &Project) -> Vec<String> {
-    p.parts[0].clips.iter().map(|c| c.name.clone()).collect()
-}
-
-/// A folder that paw wrote before parts had lanes: `part.json` lists
-/// the clips, and their files are in `clips/`.
-#[test]
-fn a_folder_with_the_clips_in_part_json_opens_and_comes_back_on_lanes() {
-    use crate::session::project_files::MemoryFiles;
-    macro_rules! files {
-        ($($path:literal),*) => {
-            [$(($path, &include_bytes!(concat!("testdata/old-clips/", $path))[..])),*]
-        };
-    }
-    let given = files!("project.toml", "parts/Keys/part.json", "parts/Keys/clips/riff.midi2", "parts/Keys/clips/verse.lyrics.lrc");
-    let dir = Path::new("/scratch/old");
-    let files = given.iter().map(|(path, bytes)| (PathBuf::from(path), Arc::from(*bytes))).collect();
-    let old = read_from(&MemoryFiles::new(dir, files), &Home::default(), dir).unwrap();
-    assert!(old.problems.is_empty(), "{:?}", old.problems);
-    assert_eq!(clip_names(&old.project), ["riff", "verse", "riff 2"]);
-    let saved = layout(&old.project, &old.transport, None, &SaveFolder::on_disk(dir, &Home::default())).unwrap();
-    let part_json: Value = serde_json::from_slice(&saved.files[Path::new("parts/Keys/part.json")]).unwrap();
-    assert_eq!((part_json.get("clips"), &part_json["lanes"]), (None, &json!(["Notes", "lyrics"])));
-    assert!(saved.files.contains_key(Path::new("parts/Keys/lanes/Notes/takes/1/riff.midi2")));
-    let files = saved.files.into_iter().map(|(k, v)| (k, Arc::from(v))).collect();
-    let again = read_from(&MemoryFiles::new(dir, files), &Home::default(), dir).unwrap();
-    assert_eq!(canonical(&again.project), canonical(&old.project), "the same clips, notes and order");
-}
-
-#[test]
-fn a_part_json_that_lists_its_lanes_of_clips_as_clip_lanes_is_refused_with_its_file() {
-    let dir = Path::new("/scratch/clip-lanes");
-    let mut files = layout(&interleaved(), &json!({}), None, &SaveFolder::on_disk(dir, &Home::default())).unwrap().files;
-    let part_json = files.get_mut(Path::new("parts/Keys/part.json")).expect("part.json");
-    let mut value: Value = serde_json::from_slice(part_json).unwrap();
-    let lanes = value.as_object_mut().and_then(|map| map.remove("lanes")).expect("the lanes");
-    value["clip_lanes"] = lanes;
-    *part_json = serde_json::to_vec(&value).unwrap();
-    let files = files.into_iter().map(|(path, bytes)| (path, Arc::from(bytes))).collect();
-    let err = read_from(&MemoryFiles::new(dir, files), &Home::default(), dir).map(|_| ()).expect_err("refused");
-    assert_eq!(
-        format!("{err:#}"),
-        "reading the part parts/Keys: /scratch/clip-lanes/parts/Keys/part.json: `clip_lanes` is the list of lanes of an older paw, which this paw does not read: it reads one list, `lanes`"
-    );
-}
-
 #[test]
 fn a_save_refuses_a_clip_that_no_lane_can_hold() {
     let mut p = interleaved();
@@ -732,10 +613,8 @@ fn a_save_refuses_a_clip_that_no_lane_can_hold() {
 }
 
 /// A project with splits of several kinds, a macro and its link, taps
-/// and a linked rack with overrides, in the files that paw wrote before
-/// the chain had typed ids and before `devices.chain`: read and written
-/// again, the project file and the racks keep their bytes, and the
-/// files of `devices.chain` read back give the same files.
+/// and a linked rack with overrides: read and written again, each file
+/// keeps its bytes.
 #[test]
 fn the_files_of_a_chain_and_a_linked_rack_keep_their_bytes() {
     use crate::session::project_files::MemoryFiles;
@@ -747,11 +626,11 @@ fn the_files_of_a_chain_and_a_linked_rack_keep_their_bytes() {
     let given = files!(
         "project.toml",
         "racks.json",
-        "master/devices.json",
+        "master/devices.chain",
         "master/part.json",
-        "parts/T1/devices.json",
+        "parts/T1/devices.chain",
         "parts/T1/part.json",
-        "parts/T2/devices.json",
+        "parts/T2/devices.chain",
         "parts/T2/part.json"
     );
     let dir = Path::new("/scratch/song");
@@ -759,19 +638,11 @@ fn the_files_of_a_chain_and_a_linked_rack_keep_their_bytes() {
     let read = read_from(&MemoryFiles::new(dir, files), &Home::default(), dir).unwrap();
     assert!(read.problems.is_empty(), "{:?}", read.problems);
     let layout = layout(&read.project, &read.transport, None, &SaveFolder::on_disk(dir, &Home::default())).unwrap();
-    for (path, bytes) in &given[..2] {
-        let written = layout.files.get(Path::new(path)).map(|b| String::from_utf8_lossy(b));
-        assert_eq!(written.as_deref(), Some(&*String::from_utf8_lossy(bytes)), "{path}");
-    }
-    let names: Vec<String> = layout.files.keys().map(|p| p.display().to_string()).collect();
-    let mut want = given.map(|(path, _)| path.replace("devices.json", "devices.chain"));
+    let written: Vec<(String, String)> =
+        layout.files.iter().map(|(path, bytes)| (path.display().to_string(), String::from_utf8_lossy(bytes).into_owned())).collect();
+    let mut want: Vec<(String, String)> = given.iter().map(|(path, bytes)| ((*path).to_owned(), String::from_utf8_lossy(bytes).into_owned())).collect();
     want.sort();
-    assert_eq!(names, want, "the same files");
-    let files = layout.files.iter().map(|(path, bytes)| (path.clone(), Arc::from(&bytes[..]))).collect();
-    let back = read_from(&MemoryFiles::new(dir, files), &Home::default(), dir).unwrap();
-    assert!(back.problems.is_empty(), "{:?}", back.problems);
-    let again = super::layout(&back.project, &back.transport, None, &SaveFolder::on_disk(dir, &Home::default())).unwrap();
-    assert_eq!(again.files, layout.files, "devices.chain read back gives the same files");
+    assert_eq!(written, want, "the same files with the same bytes");
 }
 
 /// Two parts whose chains hold the instances of a linked rack.
@@ -1178,6 +1049,11 @@ fn corpus_files(dir: &Path) -> BTreeMap<PathBuf, Arc<[u8]>> {
     files
 }
 
+/// The problems of `read`, with the folder `dir` written `[dir]`.
+fn problems_in(read: &Read, dir: &Path) -> Vec<String> {
+    read.problems.iter().map(|p| p.replace(&dir.display().to_string(), "[dir]")).collect()
+}
+
 fn corpus_dir(song: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/render-gate/folders").join(song).canonicalize().unwrap()
 }
@@ -1205,22 +1081,17 @@ fn a_folder_is_saved_and_read_back_as_a_folder_with_no_head() {
 }
 
 #[test]
-fn a_folder_in_a_file_opens_without_the_fields_of_a_head_and_the_routes_into_it_and_says_so() {
+fn a_folder_in_a_file_opens_without_the_routes_into_it_and_says_so() {
     let dir = corpus_dir("mix-3-sends");
     let mut files = corpus_files(&dir);
-    let path = Path::new("parts").join("Keyboards").join("part.json");
-    let mut value: Value = serde_json::from_slice(&files[&path]).unwrap();
-    value["meta"] = json!({ "folder": true });
-    value["volume"] = json!(-3.0);
-    files.insert(path, Arc::from(serde_json::to_vec(&value).unwrap()));
+    let path = Path::new("parts").join("Keyboards").join("devices.chain");
+    files.insert(path, Arc::from(&b"chain 2 \"Keyboards\"\n@\"Lead#s3\" -> #58\n"[..]));
     let read = read_from(&MemoryFiles::new(&dir, files), &Home::default(), &dir).unwrap();
     assert_eq!(
-        read.problems,
+        problems_in(&read, &dir),
         [
-            "Keyboards is a folder, and a folder has no devices, fader: they are left out",
-            "Lead: a send goes to Keyboards, a folder with no strip to take it: it is left out",
-            "Keys: its output goes to Keyboards, a folder with no strip to take it: it is left out",
-            "Pad: its output goes to Keyboards, a folder with no strip to take it: it is left out",
+            "[dir]/parts/Keyboards/devices.chain:2: a wire that paw does not keep yet: it is left out",
+            "Lead: the send #s3 goes to no part: it is left out",
         ]
     );
     let part = |name: &str| read.project.all_parts().find(|t| t.name == name).unwrap();
@@ -1232,35 +1103,29 @@ fn a_folder_in_a_file_opens_without_the_fields_of_a_head_and_the_routes_into_it_
 fn a_wire_that_breaks_the_rules_of_the_mix_and_the_strip_fields_of_a_vca_are_left_out_at_load_and_said() {
     let dir = corpus_dir("mix-2-vca");
     let mut files = corpus_files(&dir);
-    let mut edit = |part: &str, change: &dyn Fn(&mut Value)| {
-        let path = Path::new("parts").join(part).join("part.json");
-        let mut value: Value = serde_json::from_slice(&files[&path]).unwrap();
-        change(&mut value);
-        files.insert(path, Arc::from(serde_json::to_vec(&value).unwrap()));
+    let mut edit = |part: &str, change: &dyn Fn(String) -> String| {
+        let path = Path::new("parts").join(part).join("devices.chain");
+        let text = change(String::from_utf8_lossy(&files[&path]).into_owned());
+        files.insert(path, Arc::from(text.as_bytes()));
     };
-    edit("Kick", &|v| v["meta"]["vcas"] = json!([99]));
-    edit("Bass", &|v| v["meta"]["vcas"] = json!([20]));
-    edit("Rhythm", &|v| {
-        v["pan"] = json!(0.5);
-        v["automation"] = json!("touch");
-        v["meta"]["vcas"] = json!([35]);
-    });
-    edit("Lead", &|v| v["meta"]["vca"] = json!(true));
-    edit("Keys", &|v| v["output"] = json!(40));
+    edit("Kick", &|t| t + "@\"Gone\" -> #20.gain\n");
+    edit("Bass", &|t| t.replace("@\"Rhythm\" -> #25.gain", "@\"Kick\" -> #25.gain"));
+    edit("Rhythm", &|t| t.replace("vca #40 gain=-3dB", "vca #40 gain=-3dB pan=0.5 automation=touch") + "@\"Lead\" -> #40.gain\n@\"Keys\" -> #40\n");
+    edit("Lead", &|_| "chain 2 \"Lead\"\nvca #35 gain=-10dB pan=-0.4\n".to_owned());
     let read = read_from(&MemoryFiles::new(&dir, files), &Home::default(), &dir).unwrap();
     assert_eq!(
-        read.problems,
+        problems_in(&read, &dir),
         [
-            "Lead is a VCA, and a VCA has no pan, devices: they are left out",
-            "Rhythm is a VCA, and a VCA has no pan, automation mode: they are left out",
-            "Kick is under #99, which is not a VCA: it is left out",
+            "[dir]/parts/Lead/devices.chain:2: the field `pan` of a vca: it is left out",
+            "[dir]/parts/Rhythm/devices.chain:2: the field `pan` of a vca: it is left out",
+            "[dir]/parts/Rhythm/devices.chain:2: the field `automation` of a vca: it is left out",
+            "Kick: a VCA from @\"Gone\" names no part of the project: it stays in the file and plays nothing",
             "Bass is under #20, which is not a VCA: it is left out",
             "Rhythm is a VCA, and a VCA cannot be put under a VCA: #35 is left out",
             "Keys -> Rhythm: Rhythm is a VCA, and a VCA takes no sound: it is left out",
         ]
     );
     let part = |name: &str| read.project.all_parts().find(|t| t.name == name).unwrap();
-    assert_eq!(part("Kick").vcas().count(), 0, "the wire from a node that is gone is left out");
-    assert_eq!(part("Keys").vcas().collect::<Vec<_>>(), [40], "the other wires stay");
+    assert_eq!(part("Kick").vcas().collect::<Vec<_>>(), [40], "the wire from a node that is gone is left out");
     assert!(read.project.validate_mix(&[]).is_ok(), "and every edit of the routing can be made");
 }

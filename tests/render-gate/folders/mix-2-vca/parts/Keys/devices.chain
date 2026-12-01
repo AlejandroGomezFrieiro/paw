@@ -1,0 +1,4 @@
+chain 2 "Keys"
+strip #30 gain=-8dB pan=0.3
+  synth #31 attack=0.004999999888241291 cutoff=1800 release=0.05000000074505806
+@"Rhythm" -> #30.gain

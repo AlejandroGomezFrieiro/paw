@@ -525,7 +525,7 @@ impl Reader {
                 Some(Value::Object(m)) => m.clone(),
                 _ => Map::new(),
             },
-            lyric: crate::session::folder::old_meta::clip_lyric(&extra),
+            lyric: None,
             id: extra.get("id").and_then(Value::as_u64).unwrap_or(0),
             attr: NoteAttr::of(attr),
         };
@@ -1059,15 +1059,6 @@ mod tests {
         let lyrics: Vec<Option<&str>> = clip.notes.iter().map(|n| n.lyric.as_deref()).collect();
         assert_eq!(lyrics, [Some("abcdefghijklmnop"), Some("ABCDEFGHIJKLMNOP"), Some("oh")]);
         assert_eq!(clip.skipped, ["1 lyrics with a reserved address"]);
-    }
-
-    #[test]
-    fn a_lyric_in_the_paw_text_of_an_older_file_still_reads() {
-        let mut body = vec![utility(0x4, 0)];
-        flex_text(&mut body, "paw:{\"lyric\":\"la\"}");
-        body.extend(note_on_after(0));
-        let clip = decode(&file_with("", &body)).unwrap();
-        assert_eq!(clip.notes[0].lyric.as_deref(), Some("la"));
     }
 
     // Found while writing the fuzz target `clip_file`: ticks

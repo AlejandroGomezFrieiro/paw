@@ -6,7 +6,6 @@
 //! diffs cheap.
 
 #![expect(clippy::redundant_clone, reason = "debt: pay down")]
-#![expect(clippy::struct_excessive_bools, reason = "debt: pay down")]
 #![expect(clippy::cast_lossless, reason = "debt: pay down")]
 #![expect(clippy::cast_possible_truncation, reason = "debt: pay down")]
 #![expect(clippy::cast_precision_loss, reason = "debt: pay down")]
@@ -212,7 +211,7 @@ impl Default for Project {
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
-#[serde(try_from = "record::PartRecord", into = "record::PartRecord")]
+#[serde(from = "record::PartRecord", into = "record::PartRecord")]
 pub struct Part {
     id: Id,
     pub name: String,
@@ -671,9 +670,8 @@ pub struct Clip {
     /// changes in its notes as it plays them (a transpose, a velocity
     /// change), without a change of the notes. The stack is on the clip,
     /// not on the notes, so each clip of a link can play the shared notes
-    /// in its own way. A file of before stacks has `overrides`, which reads
-    /// as two entries.
-    #[serde(default, rename = "modifiers", alias = "overrides", skip_serializing_if = "Stack::is_empty")]
+    /// in its own way.
+    #[serde(default, rename = "modifiers", skip_serializing_if = "Stack::is_empty")]
     pub stack: Stack,
     /// The take of the part's lane that the clip is on (`model/lanes.rs`).
     /// `None` in a clip of an old undo file or project file, and in a new

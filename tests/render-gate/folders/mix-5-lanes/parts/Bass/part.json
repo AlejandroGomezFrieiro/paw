@@ -1,5 +1,4 @@
 {
-  "armed": false,
   "color": null,
   "id": 86,
   "lanes": [
@@ -7,12 +6,5 @@
     "Audio"
   ],
   "meta": {},
-  "monitor": false,
-  "mute": false,
-  "name": "Bass",
-  "output": null,
-  "pan": 0.0,
-  "sends": [],
-  "solo": false,
-  "volume": -4.0
+  "name": "Bass"
 }

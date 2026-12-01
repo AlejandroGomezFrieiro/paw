@@ -98,19 +98,3 @@ fn a_folder_with_a_letter_twice_opens_with_the_first_mark_of_each_and_says_which
     read.project.validate().expect("it opens");
 }
 
-#[test]
-fn the_old_markers_of_a_folder_and_of_its_nest_open_as_typed_lists() {
-    let mut p = song(10);
-    add_nest(&mut p, 10, "Bridge", Vec::new());
-    p.meta.insert("markers".into(), json!([{ "id": 4, "beat": 8.0, "name": "Drop", "color": "red" }, { "id": 5, "beat": 16.0, "name": "key D minor" }]));
-    let bridge = p.nest_mut(NestId(10)).expect("Bridge");
-    bridge.meta.insert("markers".into(), json!([{ "id": 2, "beat": 0.0, "length": 4.0, "name": "Lift" }]));
-
-    let (read, _) = round_trip(&p);
-
-    let song = &read.project.markings;
-    assert_eq!(song.marks.iter().map(|m| (m.id, m.color.as_deref())).collect::<Vec<_>>(), [(4, Some("red"))]);
-    assert_eq!(song.key_changes, [KeyChange { beat: 16.0, key: "D minor".into() }]);
-    assert_eq!(read.project.nests[&NestId(10)].markings.regions.iter().map(|r| r.id).collect::<Vec<_>>(), [2]);
-    assert!(read.project.meta.is_empty());
-}
