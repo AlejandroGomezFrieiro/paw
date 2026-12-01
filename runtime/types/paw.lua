@@ -5489,8 +5489,16 @@ function paw.heads.draw(row) end
 ---@param selected any
 function paw.heads.draw_lane(buf, x, y, w, part, lane, selected) end
 
+--- Draw the head of a lane's row: an automation lane or the tempo lane.
+--- The core draws the ground and the thin stripe, and the head draws in
+--- the cells after the stripe. A head that fails draws nothing more, and
+--- paw says so once.
+---@param row any
+function paw.heads.draw_lane_row(row) end
+
 --- The head that a row uses, which is the first head that the row asks for
---- that's defined and isn't out, or the default head when there's none.
+--- that's defined and isn't out. A row of a part falls back to the default
+--- head; a lane's row has no head when none of its heads can draw.
 ---@param s any
 function paw.heads.of(s) end
 
