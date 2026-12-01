@@ -8,15 +8,15 @@
 #![cfg_attr(test, expect(clippy::cast_sign_loss, reason = "debt: pay down"))]
 #![cfg_attr(test, expect(clippy::float_cmp, reason = "debt: pay down"))]
 
-mod sealed;
 
 use std::io::{BufRead, BufReader};
 use std::path::PathBuf;
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, Stdio};
 use std::time::{Duration, Instant};
 
 use paw_core::grid::Grid;
 use paw_core::rpc::{Connection, Wire};
+use paw_test_support::{Scratch, scratch, sealed_command};
 use serde_json::{Value, json};
 
 /// A kernel without a UI, listening on a socket and on a TCP port of its
@@ -26,24 +26,14 @@ struct Instance {
     socket: PathBuf,
     address: String,
     token: String,
-    dir: PathBuf,
+    dir: Scratch,
 }
 
 impl Drop for Instance {
     fn drop(&mut self) {
         let _ = self.child.kill();
         let _ = self.child.wait();
-        let _ = std::fs::remove_dir_all(&self.dir);
     }
-}
-
-/// A scratch directory of the test's own, empty.
-fn scratch(name: &str) -> PathBuf {
-    // A short path: a Unix socket's must fit in 108 bytes.
-    let dir = std::env::temp_dir().join(format!("paw-rt-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
-    dir
 }
 
 fn start(name: &str) -> Instance {
@@ -53,12 +43,12 @@ fn start(name: &str) -> Instance {
 /// An instance with more options, and with its state (its token and
 /// certificate) kept in `state` rather than in its own directory.
 fn start_with(name: &str, state: Option<&std::path::Path>, more: &[&str]) -> Instance {
-    let dir = scratch(name);
+    let dir = scratch(&format!("rt-{name}"));
     let state = state.unwrap_or(&dir).to_path_buf();
     let socket = dir.join("paw.sock");
     let token_file = state.join("token");
     let audio: &[&str] = if more.contains(&"--audio") { &[] } else { &["--audio", "null"] };
-    let mut child = sealed::seal(&mut Command::new(env!("CARGO_BIN_EXE_paw")), &dir)
+    let mut child = sealed_command(env!("CARGO_BIN_EXE_paw"), &dir)
         .args(["--headless", "--clean", "--no-plugins"])
         .args(audio)
         .arg("--listen")
@@ -256,7 +246,7 @@ fn in_the_clear_only_when_asked_and_still_with_the_token() {
 
 #[test]
 fn the_certificate_is_trusted_the_first_time_and_held_to_after() {
-    let state = scratch("pin-state");
+    let state = scratch("rt-pin-state");
     let first = start_with("pin1", Some(&state), &[]);
     let known = first.known();
     let c = first.tcp().unwrap();
@@ -291,7 +281,6 @@ fn the_certificate_is_trusted_the_first_time_and_held_to_after() {
     assert_eq!(std::fs::read_to_string(other.known()).unwrap(), line(&other.address, &shown));
     assert!(other.tcp().is_ok());
     drop(other);
-    let _ = std::fs::remove_dir_all(&state);
 }
 
 #[test]
@@ -831,7 +820,7 @@ fn the_instances_sound_is_heard_where_the_client_is() {
 fn ctl_json_answers_in_one_line_of_json() {
     let instance = start("ctljson");
     let ctl = |args: &[&str]| {
-        let out = sealed::seal(&mut Command::new(env!("CARGO_BIN_EXE_paw")), &instance.dir)
+        let out = sealed_command(env!("CARGO_BIN_EXE_paw"), &instance.dir)
             .arg("ctl")
             .arg("--json")
             .arg("--socket")
@@ -854,7 +843,7 @@ fn ctl_json_answers_in_one_line_of_json() {
     let (answer, ok) = ctl(&["no_such_method"]);
     assert!(!ok && answer["ok"] == false, "{answer}");
     // Without a kernel to talk to the error is JSON as well.
-    let out = sealed::seal(&mut Command::new(env!("CARGO_BIN_EXE_paw")), &instance.dir)
+    let out = sealed_command(env!("CARGO_BIN_EXE_paw"), &instance.dir)
         .args(["ctl", "--json", "--socket", "/nonexistent/paw.sock", "eval", "return 1"])
         .output()
         .unwrap();

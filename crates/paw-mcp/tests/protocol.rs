@@ -6,13 +6,12 @@
 #![cfg_attr(test, expect(clippy::cast_possible_truncation, reason = "debt: pay down"))]
 #![cfg_attr(test, expect(clippy::cast_precision_loss, reason = "debt: pay down"))]
 
-mod sealed;
-
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 use std::time::{Duration, Instant};
 
+use paw_test_support::{Scratch, scratch, scratch_in};
 use serde_json::{Value, json};
 
 /// The `paw` binary, built beside this crate's when it is not there yet.
@@ -36,17 +35,13 @@ fn paw_binary() -> PathBuf {
 }
 
 /// A short directory for sockets, whose paths must fit in 108 bytes.
-fn socket_dir() -> tempfile::TempDir {
-    tempfile::Builder::new().prefix("dmcp-").tempdir().unwrap()
+fn socket_dir() -> Scratch {
+    scratch("dmcp")
 }
 
 /// A fresh directory under the target's temporary directory.
-fn scratch(name: &str) -> tempfile::TempDir {
-    let base = Path::new(env!("CARGO_TARGET_TMPDIR")).canonicalize().unwrap();
-    tempfile::Builder::new()
-        .prefix(&format!("mcp-{name}-"))
-        .tempdir_in(base)
-        .unwrap()
+fn scratch_in_target(name: &str) -> Scratch {
+    scratch_in(Path::new(env!("CARGO_TARGET_TMPDIR")), &format!("mcp-{name}"))
 }
 
 const KERNEL_ARGS: [&str; 4] = ["--audio", "null", "--no-plugins", "--clean"];
@@ -56,14 +51,14 @@ struct Client {
     stdin: ChildStdin,
     stdout: BufReader<ChildStdout>,
     next: u64,
-    _sockets: tempfile::TempDir,
+    _sockets: Scratch,
 }
 
 impl Client {
-    fn start(dir: &tempfile::TempDir, args: &[&str]) -> Self {
+    fn start(dir: &Scratch, args: &[&str]) -> Self {
         let dir = dir.path();
         let sockets = socket_dir();
-        let mut child = sealed::seal(&mut Command::new(env!("CARGO_BIN_EXE_paw-mcp")), dir)
+        let mut child = paw_test_support::sealed::seal(&mut Command::new(env!("CARGO_BIN_EXE_paw-mcp")), dir)
             .arg("--root")
             .arg(dir)
             .arg("--paw")
@@ -262,7 +257,7 @@ fn left_peak(text: &str) -> f64 {
 #[test]
 #[expect(clippy::too_many_lines, reason = "one test of a long scenario, read from top to bottom")]
 fn handshake_and_tool_list() {
-    let dir = scratch("handshake");
+    let dir = scratch_in_target("handshake");
     let mut client = Client::start(
         &dir,
         &[
@@ -393,7 +388,7 @@ fn handshake_and_tool_list() {
 #[test]
 #[expect(clippy::too_many_lines, reason = "one test of a long scenario, read from top to bottom")]
 fn build_render_undo() {
-    let dir = scratch("song");
+    let dir = scratch_in_target("song");
     let mut args = vec!["--spawn", "--"];
     args.extend(KERNEL_ARGS);
     let mut c = Client::start(&dir, &args);
@@ -586,7 +581,7 @@ fn build_render_undo() {
 
 #[test]
 fn escape_hatches_with_allow_eval() {
-    let dir = scratch("eval");
+    let dir = scratch_in_target("eval");
     let mut args = vec!["--spawn", "--allow-eval", "--"];
     args.extend(KERNEL_ARGS);
     let mut c = Client::start(&dir, &args);
@@ -626,11 +621,11 @@ fn escape_hatches_with_allow_eval() {
 /// gone, and carries on when one is back.
 #[test]
 fn kernel_gone_and_back() {
-    let dir = scratch("gone");
+    let dir = scratch_in_target("gone");
     let sockets = socket_dir();
     let socket = sockets.path().join("k.sock");
     let kernel = || {
-        let child = sealed::seal(&mut Command::new(paw_binary()), dir.path())
+        let child = paw_test_support::sealed::seal(&mut Command::new(paw_binary()), dir.path())
             .args(["--headless", "--listen"])
             .arg(&socket)
             .args(KERNEL_ARGS)
@@ -715,7 +710,7 @@ fn pitches_of(data: &Value) -> Vec<u64> {
 #[test]
 #[expect(clippy::too_many_lines, reason = "one test of a long scenario, read from top to bottom")]
 fn an_agent_composes_with_json_ids_marks_and_one_step_batches() {
-    let dir = scratch("agent");
+    let dir = scratch_in_target("agent");
     let mut args = vec!["--spawn", "--"];
     args.extend(KERNEL_ARGS);
     let mut c = Client::start(&dir, &args);
@@ -915,7 +910,7 @@ fn an_agent_composes_with_json_ids_marks_and_one_step_batches() {
 
 #[test]
 fn the_manual_and_the_api_are_resources() {
-    let dir = scratch("resources");
+    let dir = scratch_in_target("resources");
     let mut args = vec!["--spawn", "--"];
     args.extend(KERNEL_ARGS);
     let mut c = Client::start(&dir, &args);
@@ -952,7 +947,7 @@ fn the_manual_and_the_api_are_resources() {
 /// server attaches to a socket that nobody listens on.
 #[test]
 fn lists_refuse_a_cursor_and_give_titles() {
-    let dir = scratch("lists");
+    let dir = scratch_in_target("lists");
     let socket = dir.path().join("nobody.sock");
     let mut c = Client::start(&dir, &["--socket", socket.to_str().unwrap()]);
     c.initialize("2025-11-25");
@@ -1010,7 +1005,7 @@ fn number_after(text: &str, label: &str) -> f64 {
 /// gives one decimal, so the numbers agree to its rounding.
 #[test]
 fn analyze_audio_and_mix_give_the_same_numbers() {
-    let dir = scratch("measure");
+    let dir = scratch_in_target("measure");
     let file = dir.path().join("tones.wav");
     write_tones(&file);
     let mut args = vec!["--spawn", "--allow-eval", "--"];
@@ -1063,7 +1058,7 @@ fn analyze_audio_and_mix_give_the_same_numbers() {
 /// tempo map.
 #[test]
 fn the_mark_tool_works_on_the_song_while_the_window_is_in_a_subproject() {
-    let dir = scratch("mark-nest");
+    let dir = scratch_in_target("mark-nest");
     let mut args = vec!["--spawn", "--allow-eval", "--"];
     args.extend(KERNEL_ARGS);
     let mut c = Client::start(&dir, &args);
@@ -1097,7 +1092,7 @@ fn the_mark_tool_works_on_the_song_while_the_window_is_in_a_subproject() {
 /// read it.
 #[test]
 fn an_agent_reads_checks_and_applies_a_chain_as_one_undo_step() {
-    let dir = scratch("chain");
+    let dir = scratch_in_target("chain");
     let mut args = vec!["--spawn", "--"];
     args.extend(KERNEL_ARGS);
     let mut c = Client::start(&dir, &args);

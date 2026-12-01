@@ -101,6 +101,7 @@ mlua = { version = "0.12", features = ["luajit", "vendored"] }
 [dev-dependencies]
 insta.workspace = true
 tempfile = "3"
+paw-test-support.workspace = true
 proptest.workspace = true
 
 [[bench]]

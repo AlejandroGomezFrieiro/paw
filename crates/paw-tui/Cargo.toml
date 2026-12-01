@@ -48,6 +48,7 @@ paw-listen = { workspace = true, features = ["device"] }
 mimalloc = { version = "0.1.52", default-features = false }
 
 [dev-dependencies]
+paw-test-support.workspace = true
 paw-scene.workspace = true
 # `paw chain schema` writes a schema that the chain language reads (tests/chain.rs).
 chain-syntax.workspace = true

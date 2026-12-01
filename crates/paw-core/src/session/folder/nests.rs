@@ -341,19 +341,10 @@ pub(super) fn tag_parts(nests: &mut [Value], entries: &[PartEntry], parts: &mut 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use paw_test_support::scratch;
     use crate::model::nest::tests::{add_amp_with_a_rack, add_nest, nest_clip, song};
     use crate::clock::ScheduleTime;
     use crate::model::{Note, NestId};
-
-    fn scratch(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!(
-            "paw-nests-{name}-{}-{:?}",
-            std::process::id(),
-            std::thread::current().id()
-        ));
-        let _ = std::fs::remove_dir_all(&dir);
-        dir
-    }
 
     fn save(p: &Project, dir: &Path) -> Layout {
         let files = layout(p, &Value::Null, None, &SaveFolder::on_disk(dir, &Home::default())).expect("a layout");
@@ -403,7 +394,6 @@ mod tests {
         read.project.validate().expect("valid when read back");
         let again = layout(&read.project, &Value::Null, None, &SaveFolder::on_disk(&dir, &Home::default())).expect("a layout");
         assert_eq!(first.files, again.files);
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
@@ -426,7 +416,6 @@ mod tests {
         assert!(dir.join("unused/nests/Bridge/parts/Keys/lanes/Notes/takes/1/riff.midi2").is_file());
         assert_eq!(id_in(&dir.join("unused/nests/Bridge")), Some(10));
         assert_eq!(id_in(&dir.join("unused/nests/Bridge-2")), Some(40));
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
@@ -463,7 +452,6 @@ mod tests {
         let block = Arc::make_mut(&mut read.part_mut(1).expect("Ballad").clips[0]);
         block.select_take(1).expect("Chorus plays");
         read.validate().expect("the block plays Chorus, which is there");
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
@@ -477,7 +465,6 @@ mod tests {
         let head: toml::Value = toml::from_str(&std::fs::read_to_string(dir.join(PROJECT_FILE)).expect("project.toml"))
             .expect("TOML");
         assert_eq!(head["nests"], toml::Value::Array(vec!["Bridge".into(), "Fill".into()]));
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
@@ -502,9 +489,6 @@ mod tests {
         save(&changed, &lib);
         let again = read(&Home::default(), &dir).expect("read again").project;
         assert_eq!(again.part(113).map(|t| t.name.as_str()), Some("Piano"));
-        for d in [lib, dir] {
-            let _ = std::fs::remove_dir_all(&d);
-        }
     }
 
     #[test]
@@ -524,9 +508,6 @@ mod tests {
         back.project.validate().expect("valid when read back");
         let keys = back.project.part(113).expect("Keys from the folder");
         assert_eq!(keys.clips[0].take, Some(keys.clip_lanes().next().expect("a lane").active));
-        for d in [lib, dir] {
-            let _ = std::fs::remove_dir_all(&d);
-        }
     }
 
     #[test]
@@ -547,9 +528,6 @@ mod tests {
         back.validate().expect("valid when read back");
         assert_eq!(back.racks.iter().count(), 2, "the folder's definition comes from the folder once");
         assert_eq!(layout(&back, &Value::Null, None, &SaveFolder::on_disk(&dir, &Home::default())).expect("a layout").files, first.files);
-        for d in [lib, dir] {
-            let _ = std::fs::remove_dir_all(&d);
-        }
     }
 
     /// The bytes of a section that are not text, as an extension may keep.
@@ -598,12 +576,9 @@ mod tests {
         assert_eq!(sections_of(&back, id), sections_of(&session.doc.project, id), "the song's copy has the folder's sections");
         assert_eq!(layout(&back, &Value::Null, None, &SaveFolder::on_disk(&dir, &Home::default())).expect("a layout").files, owned.files);
         assert!(session.doc.undo(), "the own is one step");
-        assert_eq!(session.doc.project.nest(id).and_then(|n| n.source.as_deref()), Some(lib.as_path()), "it refers to the folder again");
+        assert_eq!(session.doc.project.nest(id).and_then(|n| n.source.as_deref()), Some(&*lib), "it refers to the folder again");
         assert_eq!(save(&session.doc.project, &dir).files, referred.files, "and writes only the reference");
         assert_eq!(std::fs::read(lib.join("ext/score/state.bin")).expect("the folder's section"), STATE, "the folder keeps its files");
-        for d in [lib, dir] {
-            let _ = std::fs::remove_dir_all(&d);
-        }
     }
 
     #[test]
@@ -616,7 +591,6 @@ mod tests {
         assert!(read.problems.iter().any(|p| p.contains("ext/loose.bin")), "{:?}", read.problems);
         save(&read.project, &dir);
         assert_eq!(std::fs::read(&odd).expect("still there"), b"kept");
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
@@ -626,12 +600,11 @@ mod tests {
         let mut p = song(100);
         p.adopt(read(&Home::default(), &lib).expect("the folder").project, NestId(100), "Lib", &lib);
         let first = save(&p, &dir);
-        let _ = std::fs::remove_dir_all(&lib);
+        std::fs::remove_dir_all(&lib).unwrap();
         let back = read(&Home::default(), &dir).expect("the song opens");
         back.project.validate().expect("valid");
         assert!(back.problems.iter().any(|p| p.contains("it plays nothing until it is there")), "{:?}", back.problems);
         let again = layout(&back.project, &Value::Null, None, &SaveFolder::on_disk(&dir, &Home::default())).expect("a layout");
         assert_eq!(again.files.get(Path::new("nests/Lib/nest.toml")), first.files.get(Path::new("nests/Lib/nest.toml")));
-        let _ = std::fs::remove_dir_all(&dir);
     }
 }
