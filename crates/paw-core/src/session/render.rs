@@ -1050,12 +1050,10 @@ fn serve_ask(job: &mut Job, ask: Ask) -> Vec<Id> {
     };
     match ask {
         Ask::Start => job.settling = Some((None, Settle::new(job.settle))),
-        Ask::Stop(at) => match job.stops.get(at).filter(|stop| live.contains_key(&stop.device)) {
-            Some(stop) => {
-                if let Some(device) = live.get_mut(&stop.device) {
-                    // A state that cannot be given is left out; the render goes on.
-                    let _ = statelanes::give(device, &stop.state);
-                }
+        Ask::Stop(at) => match job.stops.get(at).and_then(|stop| Some((stop, live.get_mut(&stop.device)?))) {
+            Some((stop, device)) => {
+                // A state that cannot be given is left out; the render goes on.
+                let _ = statelanes::give(device, &stop.state);
                 job.settling = Some((Some(stop.device), Settle::new(job.settle)));
             }
             None => {
