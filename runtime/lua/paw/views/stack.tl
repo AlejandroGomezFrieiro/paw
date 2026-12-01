@@ -788,12 +788,8 @@ local function move(by: integer): contracts.KeyFn
         end
         local m = table.remove(stack, row.entry)
         table.insert(stack, to_at, m)
-        local _, last = span_of(view.row)
-        local first = span_of(view.row)
-        view.row = by > 0
-          and view.row + (last - first + 1) + #fields_of(
-            kinds()[stack[row.entry].kind], stack[row.entry]
-          ) or view.row - 1 - #fields_of(kinds()[stack[row.entry].kind], stack[row.entry])
+        local passed = stack[row.entry]
+        view.row = view.row + by * (1 + #fields_of(kinds()[passed.kind], passed))
         return string.format("moved modifier %d (%s) to %d", row.entry, m.kind, to_at)
       end
     )
