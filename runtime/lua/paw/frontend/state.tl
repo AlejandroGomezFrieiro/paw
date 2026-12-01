@@ -14,6 +14,7 @@ local type contracts = require("paw.contracts")
 local M = require("paw.frontend.core")
 local host = require("paw.frontend.host")
 local timegrid = require("paw.timegrid")
+local editor = require("paw.editor")
 local selection = require("paw.selection")
 
 local paw = host.paw
@@ -718,7 +719,7 @@ function M.state(known: integer): State
     pre_roll = t.pre_roll,
     pre_roll_seconds = t.pre_roll_seconds,
     grid = timegrid.step(),
-    note_grid = timegrid.step("note"),
+    note_grid = editor.step(),
     threads = e.threads,
     xruns = e.xruns,
     -- The engine in a few words: backend, output device, sample rate.

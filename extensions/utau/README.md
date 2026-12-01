@@ -204,6 +204,29 @@ line for each phrase, with the sung note lit. `c` types a line again, and
 the words go to its notes in order, and `K` splits Japanese into one kana for
 each note.
 
+### Keys that the piano roll also has
+
+The piano roll edits the lyrics and the voice of a clip that a producer
+sings (see [Lyrics and a singer](../../docs/reference/piano-roll.md#lyrics-and-a-singer)).
+The following keys of the vocal editor have a key of the piano roll that
+does the same:
+
+| Vocal editor | Piano roll |
+| --- | --- |
+| `c` and `Tab` to type lyrics | `\w`, with `Tab` and `Enter` |
+| `:utau.note key=value` | `:note.set key=value` |
+| `[p` `]p` | `[p` `]p` in the phoneme row |
+| `[` `]`, a phoneme 5 ticks earlier or later | `-` `+` in the phoneme row, 5 ms earlier or later |
+| `grp` | `c` in the phoneme row |
+| `gR`, the phoneme from the voicebank | `x` in the phoneme row |
+| `~` for the vibrato | `~` on the field of the vibrato in the note line |
+| `r`, render again | `gR`, the producer sings the clip again |
+| `]e` `[e` and `}` `{` on a curve | a lane of the note for each curve, with `+` `-` |
+
+The utau extension doesn't define its singer as a producer yet, so the
+vocal editor stays the editor of a vocal part. The extension decides when
+its parts move to the piano roll.
+
 ### Commands of the voice
 
 | Command | Effect |

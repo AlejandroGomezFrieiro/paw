@@ -9,6 +9,7 @@ local type objects = require("paw.objects")
 local M = require("paw.frontend.core")
 local host = require("paw.frontend.host")
 local timegrid = require("paw.timegrid")
+local editor = require("paw.editor")
 
 local paw = host.paw
 local A = M.act
@@ -114,8 +115,8 @@ function A.draw_controls(clip: integer, kind: types.ControlType, number: integer
   end
   table.sort(points, by_beat)
   local c = paw.clip(clip)
-  local grid = timegrid.step("note")
-  local from, to = note_snap(points[1][1]), note_snap(points[#points][1])
+  local grid = editor.step()
+  local from, to = note_snap(points[1][1], grid), note_snap(points[#points][1], grid)
   local same = function(control: types.Control): boolean
     return control.type == kind and control.key == nil and (kind ~= "cc" or control.number == number)
   end
@@ -128,17 +129,17 @@ function A.draw_controls(clip: integer, kind: types.ControlType, number: integer
   -- Each step takes the height drawn nearest to it.
   local steps, nearest: {number: number}, {number: number} = {}, {}
   for _, p in ipairs(points) do
-    local at = note_snap(p[1])
+    local at = note_snap(p[1], grid)
     local off = math.abs(p[1] - at)
     if not nearest[at] or off < nearest[at] then
       steps[at], nearest[at] = p[2], off
     end
   end
   for beat = from, to + 1e-9, grid do
-    local fraction = steps[note_snap(beat)]
+    local fraction = steps[note_snap(beat, grid)]
     if fraction and beat < c.length then
       out[#out + 1] = {
-        start = note_snap(beat),
+        start = note_snap(beat, grid),
         type = kind,
         number = kind == "cc" and number or nil,
         value = control_value(kind, fraction),
@@ -189,7 +190,7 @@ function A.clear_control_selection(clip: integer)
   paw.controls.clear(clip)
 end
 function A.move_controls(clip: integer, dbeat: number, dfraction: number, free?: boolean | integer): integer
-  return paw.controls.move(clip, dbeat, dfraction, free == true or free == 1)
+  return paw.controls.move(clip, dbeat, dfraction, free == true or free == 1, editor.step())
 end
 function A.remove_chosen_controls(clip: integer): integer
   return paw.controls.remove(clip)
@@ -204,7 +205,7 @@ function A.line_controls(
   f1: number,
   free?: boolean | integer
 ): integer
-  return paw.controls.line(clip, kind, number, beat0, f0, beat1, f1, free == true or free == 1)
+  return paw.controls.line(clip, kind, number, beat0, f0, beat1, f1, free == true or free == 1, editor.step())
 end
 
 --- The event list of a clip, in a window of its own.

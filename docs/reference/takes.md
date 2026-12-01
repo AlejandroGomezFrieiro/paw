@@ -108,9 +108,34 @@ take that it kept, also when the producer isn't there.
 
 A producer is defined with `paw.producers.define(kind, spec)`. The spec
 gives `tier` (`live`, `kernel` or `bake`), `version` (1 when not given),
-`ports`, `span`, `run` for tier kernel, `job` for tier bake, `controls`
-and `head`. A spec with a wrong field is refused with a message that
-names the field.
+`ports`, `span`, `run` for tier kernel, `job` for tier bake, `controls`,
+`meta` and `head`. A spec with a wrong field is refused with a message
+that names the field.
+
+`controls` is a list of the values that the producer reads on each note,
+and the piano roll shows them (see
+[Lyrics and a singer](piano-roll.md#lyrics-and-a-singer)). A note keeps
+them in its `meta`, under the key `meta` of the spec, which is the name
+of the producer when not given. Each control has a `key`, a `kind`, and
+the fields of its kind:
+
+| Kind | Fields |
+| --- | --- |
+| `curve` | `move`, the type of the moves of the note that keep it (`bend`, `pressure`, or `cc` with `number`), `unit` and `range`. |
+| `value` | `range`, `step` (1 when not given), `default` and `unit`. |
+| `record` | `fields`, the values by name with their units, and `toggle`, the name of its switch. |
+| `phonemes` | `split(lyric)`, which gives the phonemes of a lyric, each `{ phoneme = "k", ms = -40 }`, with its start in milliseconds from the start of the note. |
+
+`label` names a control in the roll, and is its `key` when not given.
+
+```lua
+controls = {
+  { key = "pitch", kind = "curve", move = "bend", unit = "cents", range = { -1200, 1200 } },
+  { key = "phonemes", kind = "phonemes", split = split },
+  { key = "vib", kind = "record", fields = { depth = "c", rate = "Hz" }, toggle = "on" },
+  { key = "gender", kind = "value", range = { -100, 100 }, step = 5 },
+}
+```
 
 `paw.takes.derive(clip, producer, params, opts)` runs a producer of tier
 kernel on the clips of `opts.from`, with `opts.seed`, and gives the clip

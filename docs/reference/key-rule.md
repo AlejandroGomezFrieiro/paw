@@ -29,7 +29,7 @@ The rule is for normal mode, visual mode and the motions after an operator. In i
 | `A` | Automate the main value: a point at the cursor on the volume of the part, the parameter, the lane. |
 | `c` | Change what is under the cursor: an operator over clips and notes. On a lane point or a parameter, type its value. On a device, choose a preset. |
 | `~` | Switch a property of what is under the cursor: the mute of a clip, the shape of a part of a curve, the vibrato of a note. |
-| `]x` `[x` | The next and the previous item of a list: `]d` diagnostics, `]t` takes, `]p` presets (phonemes in the vocal editor), `]c` chords (piano roll) and clips of the same kind (arrange view), `]e` curves (vocal editor), `]'` marks, `]z` scopes (arrange view). `]g` `[g` change the grid. |
+| `]x` `[x` | The next and the previous item of a list: `]d` diagnostics, `]t` takes, `]p` presets (phonemes in the vocal editor and in the phoneme row of the piano roll, where `x` gives back the phoneme that the producer sings), `]c` chords (piano roll) and clips of the same kind (arrange view), `]e` curves (vocal editor), `]'` marks, `]z` scopes (arrange view). `]g` `[g` change the grid. |
 | `m` `Backspace` `,` `]m` `[m` `s` `g/` `g!` `Alt-s` `Alt-S` in visual mode | The members of a selection: `m` adds the thing under the cursor or keeps the range that grows, `Backspace` takes out the primary member, `,` keeps only it, `]m` and `[m` go from member to member. `s` selects the things in it that a query finds, `g/` and `g!` keep the members that a query finds or does not, and `Alt-s` and `Alt-S` split its ranges. These keys change the selection and no music. See [A selection of several members](grammar.md#a-selection-of-several-members). |
 | `Ctrl-d` `Ctrl-u` | A big step along `j` `k`: four parts, an octave (piano roll, score, vocal editor), ten steps of a curve. |
 
@@ -43,6 +43,7 @@ The rule is for normal mode, visual mode and the motions after an operator. In i
 | Mixer | the row: the fader or a send in dB, the pan in tenths, a switch on (`+`) or off (`-`), an insert on or bypassed | the pan of the strip |
 | Device panel | the parameter, 1/100 of its range. On the row of a device, its wet mix | |
 | Piano roll | the pitch of the note, a semitone | its velocity, by 10 |
+| Piano roll, the phoneme row | the start of the phoneme, 5 ms | |
 | Score (notation) | the pitch of the note: sharpen, flatten | |
 | Drum grid | the velocity of the hit, by 16 | the same: a hit has no pitch |
 | Curve editor | the value of the point | the bend of the smooth part after it |
