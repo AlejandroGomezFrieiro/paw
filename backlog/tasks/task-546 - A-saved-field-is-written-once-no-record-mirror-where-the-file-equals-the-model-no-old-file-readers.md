@@ -6,7 +6,7 @@ title: >-
 status: In Progress
 assignee: []
 created_date: '2026-12-01T11:06:00Z'
-updated_date: '2026-12-01T13:29:00Z'
+updated_date: '2026-12-01T13:59:00Z'
 labels:
   - agent:builder
   - architecture
@@ -53,4 +53,6 @@ A new field of a part or lane touches Part (crates/paw-core/src/model.rs:215, se
 2026-12-01: review: send back. Old-format files open with silent data loss or a bare io error (no deny_unknown_fields); stale docs on old formats.
 
 2026-12-01: fix 3aa83bf: a file of an older paw is refused with one line (file, older paw, what to do); docs fixed; 214/214 suite, paw-core 703. Ready; held until the owner has saved own projects with main's paw.
+
+2026-12-01: owner saved own projects; merge queued after 549.
 <!-- SECTION:NOTES:END -->

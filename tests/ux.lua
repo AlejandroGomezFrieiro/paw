@@ -19,18 +19,7 @@ local function cell(x, y, w, h)
   end
 end
 
-local function start()
-  fresh()
-  api.engine_restart({})
-  paw.keymap.feed("<Esc><Esc>")
-  while paw.ui.float do
-    paw.ui.close()
-  end
-  for _, name in ipairs({ "pianoroll", "mixer", "devices" }) do
-    paw.ui.hide(name)
-  end
-  paw.ui.focus("arrange")
-end
+local function start() return T.start({ engine = true, hide = { "pianoroll", "mixer", "devices" } }) end
 
 test("the mixer's fader scale labels the rows its cap takes", function()
   start()

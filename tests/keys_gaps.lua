@@ -3,20 +3,10 @@
 -- tap tempo, and searches over the whole description of a key.
 local T = ...
 local advance = T.advance
-local test, eq, near, fresh, keys = T.test, T.eq, T.near, T.fresh, T.keys
+local test, eq, near, keys = T.test, T.eq, T.near, T.keys
 local api = paw.api
 
-local function start()
-  fresh()
-  paw.keymap.feed("<Esc><Esc>")
-  while paw.ui.float do
-    paw.ui.close()
-  end
-  paw.ui.focus("arrange")
-  -- The errors these tests make on purpose count as read when they end,
-  -- so that the key line of the tests after them is as it always is.
-  T.after(function() paw.emit("command.pre", { name = "messages", command = "messages", args = {} }) end)
-end
+local function start() return T.start({ read_errors = true }) end
 
 local function message() return paw.ui.message and paw.ui.message.text or "" end
 

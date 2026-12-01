@@ -4,7 +4,7 @@
 -- files, plugins). Loaded by tests/suite.lua with its helpers.
 local T = ...
 local advance = T.advance
-local eq, fresh = T.eq, T.fresh
+local eq = T.eq
 local api = paw.api
 local A = paw.address
 local L = paw.layout
@@ -39,12 +39,13 @@ local function test(name, fn)
 end
 
 local function start()
-  fresh()
-  paw.diagnostic.reset()
-  local s = qf.stack()
-  s.lists, s.at = {}, 0
-  paw.keymap.feed("<Esc><Esc>")
-  paw.ui.focus("arrange")
+  return T.start({
+    setup = function()
+      paw.diagnostic.reset()
+      local s = qf.stack()
+      s.lists, s.at = {}, 0
+    end,
+  })
 end
 
 local function screen() return table.concat(api.ui_snapshot(W, H), "\n") end

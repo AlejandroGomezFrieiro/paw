@@ -4,13 +4,10 @@
 -- works without one. Loaded by tests/suite.lua with its helpers.
 local T = ...
 local advance = T.advance
-local test, eq, near, fails, fresh, render = T.test, T.eq, T.near, T.fails, T.fresh, T.render
+local test, eq, near, fails, render = T.test, T.eq, T.near, T.fails, T.render
 local api = paw.api
 
-local function start()
-  fresh()
-  api.engine_restart({})
-end
+local function start() return T.start({ engine = true }) end
 
 local until_ = T.until_
 

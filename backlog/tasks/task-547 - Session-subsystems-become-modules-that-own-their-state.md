@@ -4,7 +4,7 @@ title: Session subsystems become modules that own their state
 status: In Progress
 assignee: []
 created_date: '2026-12-01T11:06:00Z'
-updated_date: '2026-12-01T13:29:00Z'
+updated_date: '2026-12-01T14:20:00Z'
 labels:
   - agent:builder
   - architecture
@@ -46,4 +46,6 @@ crates/paw-core/src/session.rs holds 43 field groups (lines 329-393), and 49 imp
 
 <!-- SECTION:NOTES:BEGIN -->
 2026-12-01: started on the branch of TASK-546.
+
+2026-12-01: reported. files_watch, recording, render, media logic and stretching logic moved to child modules of state; ast-grep rule session-module-state; ADR 0117 proposed. Review running.
 <!-- SECTION:NOTES:END -->

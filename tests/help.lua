@@ -3,7 +3,7 @@
 -- `K`, `:helpgrep`, pages of extensions that are not loaded, and help in a
 -- window of the graphical frontend. Loaded by tests/suite.lua with its helpers.
 local T = ...
-local test, eq, fresh = T.test, T.eq, T.fresh
+local test, eq = T.test, T.eq
 local api = paw.api
 local L = paw.layout
 local H = paw.help
@@ -23,12 +23,7 @@ local function clean()
   paw.ui.focus("arrange")
 end
 
-local function start()
-  fresh()
-  clean()
-  -- The help windows a test opened go with it, whatever happens.
-  T.after(clean)
-end
+local function start() return T.start({ reset = clean }) end
 
 --- The help window the keyboard is in: its buffer's name, the line under
 --- its cursor and the cursor.

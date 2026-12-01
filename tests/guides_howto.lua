@@ -10,17 +10,9 @@ local api = paw.api
 -- The keyboard is a test MIDI port of its own: other tests count what
 -- happens to theirs.
 local function start()
-  fresh()
-  api.engine_restart({
-    test_input = { frequency = 440, level = -12, channels = 2 },
-    test_midi = { "Keystation 49" },
+  return T.start({
+    engine = { test_input = { frequency = 440, level = -12, channels = 2 }, test_midi = { "Keystation 49" } },
   })
-  paw.keymap.feed("<Esc><Esc>")
-  while paw.ui.float do
-    paw.ui.close()
-  end
-  paw.ui.focus("arrange")
-  T.after(function() api.engine_restart({}) end)
 end
 
 --- Type keys as one undo step, and let what they started finish.

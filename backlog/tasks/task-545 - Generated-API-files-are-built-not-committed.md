@@ -4,7 +4,7 @@ title: Generated API files are built, not committed
 status: In Progress
 assignee: []
 created_date: '2026-12-01T11:06:00Z'
-updated_date: '2026-12-01T11:59:00Z'
+updated_date: '2026-12-01T14:02:00Z'
 labels:
   - agent:builder
   - architecture
@@ -53,4 +53,6 @@ tools/apidoc.lua writes docs/reference/api.md, runtime/types/paw.lua (15k lines)
 2026-12-01: review: merge. One fix asked before it: env.sh api_products failure must not leave stale products. Skill edits wait for the owner.
 
 2026-12-01: fix 46f83f1 (a failed apidoc run stops paw_ready and leaves no stale product). Merge queued after 544.
+
+2026-12-01: main merged in (5d70797): lint runner edits moved to tools/lint/part.lua; checks pass. Merge queued after 546.
 <!-- SECTION:NOTES:END -->

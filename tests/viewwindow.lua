@@ -2,19 +2,17 @@
 -- cell by cell as the terminal draws them, and of extensions' bands under
 -- the window's ruler. Loaded by tests/suite.lua with its helpers.
 local T = ...
-local test, eq, fresh = T.test, T.eq, T.fresh
+local test, eq = T.test, T.eq
 local api = paw.api
 
 local function start()
-  fresh()
-  paw.keymap.feed("<Esc><Esc>")
-  while paw.ui.float do
-    paw.ui.close()
-  end
-  for name in pairs(paw.canvas.open_views) do
-    paw.canvas.close(name)
-  end
-  paw.ui.focus("arrange")
+  return T.start({
+    setup = function()
+      for name in pairs(paw.canvas.open_views) do
+        paw.canvas.close(name)
+      end
+    end,
+  })
 end
 
 --- A row of runs as the text it shows.

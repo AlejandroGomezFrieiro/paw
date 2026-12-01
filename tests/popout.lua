@@ -3,7 +3,7 @@
 -- button and `Ctrl-w d` put the view back as a pane, with the keyboard.
 -- Loaded by tests/suite.lua with its helpers.
 local T = ...
-local test, eq, fresh = T.test, T.eq, T.fresh
+local test, eq = T.test, T.eq
 local L = paw.layout
 local P = paw.panes
 local function ex(line) return paw.commands.exec(line) end
@@ -20,14 +20,7 @@ local function tidy()
 end
 
 local function start()
-  T.after(tidy)
-  fresh()
-  paw.keymap.feed("<Esc><Esc>")
-  while paw.ui.float do
-    paw.ui.close()
-  end
-  tidy()
-  P.area(1200, 700)
+  return T.start({ reset = tidy, setup = function() P.area(1200, 700) end })
 end
 
 --- The pane showing a view, and the view of the pane with the keyboard.

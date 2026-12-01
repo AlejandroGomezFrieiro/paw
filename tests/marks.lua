@@ -7,16 +7,12 @@ local TPQ = paw.timegrid.TPQ
 --- Two parts, Bass with a clip over beats 4 to 12 and Keys, the cursor on
 --- Bass at the start, nothing to undo.
 local function start()
-  T.start()
-  paw.ui.focus("arrange")
-  local bass = paw.add_part({ name = "Bass" })
-  bass:add_clip({ name = "riff", start = 4, length = 8 })
-  local keys_part = paw.add_part({ name = "Keys" })
-  paw.cursor.set_part(bass)
-  paw.cursor.set_beat(0)
-  paw.flush()
-  api.undo_checkpoint()
-  return bass, keys_part
+  local made = T.start({
+    parts = { { name = "Bass", clips = { { name = "riff", start = 4, length = 8 } } }, { name = "Keys" } },
+    cursor = { part = 1, beat = 0 },
+    checkpoint = true,
+  })
+  return made[1], made[2]
 end
 
 local function message()

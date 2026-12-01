@@ -22,11 +22,7 @@ local function reset()
   paw.ui.focus("arrange")
 end
 
-local function start()
-  fresh()
-  api.engine_restart({})
-  reset()
-end
+local function start() return T.start({ engine = true, setup = reset }) end
 
 local keys = T.keys
 

@@ -3,7 +3,7 @@
 -- bound windows, saved layouts and each seat's own. Loaded by
 -- tests/suite.lua with its helpers.
 local T = ...
-local test, eq, fresh = T.test, T.eq, T.fresh
+local test, eq = T.test, T.eq
 local api = paw.api
 local K = paw._kernel
 local L = paw.layout
@@ -22,10 +22,7 @@ local function reset()
   paw.ui.focus("arrange")
 end
 
-local function start()
-  fresh()
-  reset()
-end
+local function start() return T.start({ setup = reset }) end
 
 local function screen() return table.concat(api.ui_snapshot(W, H), "\n") end
 
