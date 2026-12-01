@@ -21,9 +21,8 @@
 #![expect(clippy::cast_sign_loss, reason = "debt: pay down")]
 
 use crate::events::{KernelEvent as E, MediaMissing};
-use std::collections::{BTreeSet, HashMap, HashSet};
-use std::ffi::{OsStr, OsString};
-use std::path::{Component, Path, PathBuf};
+use std::collections::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use anyhow::{Context, Result, bail};
@@ -34,385 +33,15 @@ use super::files_watch::{OwnFile, OwnWrites};
 use super::folder::{MEDIA_DIR, MEDIA_FILE, PROJECT_FILE};
 use crate::clock::Agenda;
 use crate::media::hash::Hashing;
-use crate::media::{Changed, MediaRecord, MediaTable, SourceHash, Sources};
-use crate::model::{Clip, ClipContent, Part, Project, Sound};
+use crate::media::{Changed, MediaTable, SourceHash, Sources};
+use crate::model::{Clip, ClipContent, Project};
 
-/// How deep, and how far, the search for a missing file by name looks.
-const SEARCH_DEPTH: usize = 8;
-const SEARCH_ENTRIES: usize = 50_000;
+mod files;
+mod finder;
 
-/// The files of a clip's other audio takes (`Clip::takes`; the take that
-/// plays is the clip's own file).
-fn take_files(clip: &Clip) -> impl Iterator<Item = PathBuf> + '_ {
-    clip.takes
-        .as_deref()
-        .into_iter()
-        .flat_map(|takes| &takes.list)
-        .filter_map(|take| match &take.content {
-            Some(ClipContent::Audio { file, .. }) => Some(file.clone()),
-            _ => None,
-        })
-}
-
-/// Change the files of a clip's other takes for which `f` gives a new one.
-fn map_take_files(clip: &mut Clip, f: &mut impl FnMut(&Path) -> Option<PathBuf>) {
-    let Some(takes) = clip.takes.as_mut() else { return };
-    let news: Vec<Option<PathBuf>> = takes
-        .list
-        .iter()
-        .map(|take| match &take.content {
-            Some(ClipContent::Audio { file, .. }) => f(file),
-            _ => None,
-        })
-        .collect();
-    if news.iter().all(Option::is_none) {
-        return;
-    }
-    for (take, new) in std::sync::Arc::make_mut(takes).list.iter_mut().zip(news) {
-        if let (Some(ClipContent::Audio { file, .. }), Some(new)) = (&mut take.content, new) {
-            *file = new;
-        }
-    }
-}
-
-/// The files of a custom clip: each of its media, and the file of its sound
-/// when that is audio. Derived media are the second of each pair.
-fn custom_files(clip: &Clip) -> Vec<(PathBuf, bool)> {
-    let ClipContent::Custom(custom) = &clip.content else {
-        return Vec::new();
-    };
-    let mut out: Vec<(PathBuf, bool)> = custom
-        .media
-        .iter()
-        .map(|m| (m.path.clone(), m.derived))
-        .collect();
-    if let Some(ClipContent::Audio { file, .. }) = custom.sound.as_ref().map(Sound::content) {
-        out.push((file.clone(), false));
-    }
-    out
-}
-
-/// Change the files of a custom clip (see [`custom_files`]) for which `f`
-/// gives a new one.
-fn map_custom_files(clip: &mut Clip, f: &mut impl FnMut(&Path) -> Option<PathBuf>) {
-    let ClipContent::Custom(custom) = &mut clip.content else {
-        return;
-    };
-    let custom = &mut **custom;
-    for media in &mut custom.media {
-        if let Some(new) = f(&media.path) {
-            media.path = new;
-        }
-    }
-    let new_sound = match custom.sound.as_ref().map(Sound::content) {
-        Some(ClipContent::Audio { file, offset, gain, edits }) => f(file).map(|file| {
-            ClipContent::Audio { file, offset: *offset, gain: *gain, edits: edits.clone() }
-        }),
-        _ => None,
-    };
-    if let Some(sound) = new_sound.and_then(|c| Sound::try_from(c).ok()) {
-        custom.sound = Some(sound);
-    }
-}
-
-/// Change the file of every audio clip, and of every other take of one,
-/// for which `f` gives a new one.
-/// Returns how many clips changed.
-pub(super) fn map_files(
-    project: &mut Project,
-    mut f: impl FnMut(&Path) -> Option<PathBuf>,
-) -> usize {
-    let mut changed = 0;
-    for part in project
-        .parts
-        .iter_mut()
-        .chain(std::iter::once(&mut project.master))
-    {
-        let new: Vec<(Option<PathBuf>, bool)> = part
-            .clips
-            .iter()
-            .map(|c| {
-                let own = match &c.content {
-                    ClipContent::Audio { file, .. } => f(file),
-                    _ => None,
-                };
-                let others = take_files(c).any(|file| f(&file).is_some())
-                    || custom_files(c).iter().any(|(file, _)| f(file).is_some());
-                (own, others)
-            })
-            .collect();
-        if new.iter().all(|(own, others)| own.is_none() && !others) {
-            continue;
-        }
-        let part = Arc::make_mut(part);
-        for (clip, (path, others)) in part.clips.iter_mut().zip(new) {
-            if path.is_none() && !others {
-                continue;
-            }
-            let clip = Arc::make_mut(clip);
-            if others {
-                map_take_files(clip, &mut f);
-                map_custom_files(clip, &mut f);
-            }
-            if let Some(path) = path
-                && let ClipContent::Audio { file, .. } = &mut clip.content
-            {
-                *file = path;
-            }
-            changed += 1;
-        }
-    }
-    changed
-}
-
-/// Every file the project's clips use, once each: the takes that are not
-/// playing included, and the media and the audio sound of custom clips.
-pub(crate) fn files(project: &Project) -> BTreeSet<PathBuf> {
-    project.all_parts().flat_map(|part| part_files(part)).collect()
-}
-
-/// The files that the clips of one part use, as [`files`] gives them for
-/// the whole project. A file can come more than once.
-pub(crate) fn part_files(part: &Part) -> impl Iterator<Item = PathBuf> + '_ {
-    part.clips
-        .iter()
-        .flat_map(|c| {
-            let own = match &c.content {
-                ClipContent::Audio { file, .. } => Some(file.clone()),
-                _ => None,
-            };
-            own.into_iter()
-                .chain(take_files(c))
-                .chain(custom_files(c).into_iter().map(|(file, _)| file))
-        })
-}
-
-/// The files of custom clips that a kind makes from other files: it makes
-/// them again when they are not there, so they are never missing and never
-/// collected.
-pub(crate) fn derived_files(project: &Project) -> BTreeSet<PathBuf> {
-    project
-        .all_parts()
-        .flat_map(|t| &t.clips)
-        .flat_map(|c| custom_files(c))
-        .filter_map(|(file, derived)| derived.then_some(file))
-        .collect()
-}
-
-/// The directory a project file is in, as an absolute path.
-fn project_dir(path: &Path) -> PathBuf {
-    let path = std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf());
-    path.parent().map(Path::to_path_buf).unwrap_or_default()
-}
-
-/// `path` without `.` and `..` steps, so that prefixes compare as they should.
-fn tidy(path: &Path) -> PathBuf {
-    let mut out = PathBuf::new();
-    for part in path.components() {
-        match part {
-            Component::CurDir => {}
-            Component::ParentDir => {
-                if !out.pop() {
-                    out.push("..");
-                }
-            }
-            other => out.push(other),
-        }
-    }
-    out
-}
-
-/// The project as it is written to `path`: files inside the project's
-/// directory tree by a path relative to it, others as they are.
-pub(crate) fn for_file(project: &Project, path: &Path) -> Project {
-    let dir = tidy(&project_dir(path));
-    let mut out = project.clone();
-    map_files(&mut out, |file| {
-        let file = tidy(file);
-        file.strip_prefix(&dir)
-            .ok()
-            .filter(|rel| !rel.as_os_str().is_empty())
-            .map(Path::to_path_buf)
-    });
-    out
-}
-
-/// What happened to a project's files on opening it.
-#[derive(Default)]
-pub(crate) struct Found {
-    /// Files found somewhere other than where the project said: (was, now).
-    pub moved: Vec<(PathBuf, PathBuf)>,
-    /// Files that are nowhere to be found, by the path the project gave.
-    pub missing: Vec<PathBuf>,
-    /// Missing files for which only files with other bytes turned up:
-    /// (missing, the first of those).
-    pub refused: Vec<(PathBuf, PathBuf)>,
-}
-
-/// The result of a search for one missing file.
-enum Search {
-    Found(PathBuf),
-    /// Only files with other bytes: the first of them.
-    Refused(PathBuf),
-    Nothing,
-}
-
-/// A directory tree read once: its files by name and by size.
-#[derive(Default)]
-struct Tree {
-    names: HashMap<OsString, Vec<PathBuf>>,
-    sizes: HashMap<u64, Vec<PathBuf>>,
-}
-
-/// Looks for missing files by name and size, in directory trees it reads once.
-#[derive(Default)]
-pub(crate) struct Finder {
-    /// Directories where missing files have been found, searched first.
-    pub dirs: Vec<PathBuf>,
-    /// Trees already read, by root.
-    trees: HashMap<PathBuf, Tree>,
-}
-
-impl Finder {
-    /// Read a directory tree into the index, once.
-    fn tree(&mut self, root: &Path) -> &Tree {
-        self.trees.entry(root.to_path_buf()).or_insert_with(|| {
-            let mut tree = Tree::default();
-            let mut stack = vec![(root.to_path_buf(), 0usize)];
-            let mut seen = 0usize;
-            'walk: while let Some((dir, depth)) = stack.pop() {
-                let Ok(entries) = std::fs::read_dir(&dir) else {
-                    continue;
-                };
-                for entry in entries.flatten() {
-                    seen += 1;
-                    if seen > SEARCH_ENTRIES {
-                        break 'walk;
-                    }
-                    let name = entry.file_name();
-                    let Ok(kind) = entry.file_type() else {
-                        continue;
-                    };
-                    if kind.is_dir() {
-                        if depth < SEARCH_DEPTH && !name.to_string_lossy().starts_with('.') {
-                            stack.push((entry.path(), depth + 1));
-                        }
-                    } else {
-                        if let Ok(meta) = entry.metadata() {
-                            tree.sizes.entry(meta.len()).or_default().push(entry.path());
-                        }
-                        tree.names.entry(name).or_default().push(entry.path());
-                    }
-                }
-            }
-            // The shallowest first, then by name, so that the choice repeats.
-            for paths in tree.names.values_mut().chain(tree.sizes.values_mut()) {
-                paths.sort_by_key(|p| (p.components().count(), p.clone()));
-            }
-            tree
-        })
-    }
-
-    /// Where a file that is not at `file` is now, looking under `roots`:
-    /// relative to each root, beside other files found, by name, then (when
-    /// its record is known) by size. With a record, only a file of the same
-    /// size and hash is taken.
-    fn find(
-        &mut self,
-        file: &Path,
-        roots: &[PathBuf],
-        expect: Option<&MediaRecord>,
-        sources: &mut Sources,
-    ) -> Search {
-        let Some(name) = file.file_name().map(OsStr::to_os_string) else {
-            return Search::Nothing;
-        };
-        let mut near: Vec<PathBuf> = Vec::new();
-        // Relative to each root: the last few steps of the old path, longest first.
-        let parts: Vec<_> = file.components().collect();
-        for root in roots {
-            for k in (1..=parts.len().min(4)).rev() {
-                let mut candidate = root.clone();
-                for part in &parts[parts.len() - k..] {
-                    candidate.push(part);
-                }
-                near.push(candidate);
-            }
-        }
-        near.extend(self.dirs.iter().map(|dir| dir.join(&name)));
-        let mut refused = None;
-        let mut tried = HashSet::new();
-        let mut take = |candidate: &Path, sources: &mut Sources| -> bool {
-            if !tried.insert(candidate.to_path_buf()) || !candidate.is_file() {
-                return false;
-            }
-            match expect {
-                Some(record) if !sources.is(candidate, record) => {
-                    refused.get_or_insert_with(|| candidate.to_path_buf());
-                    false
-                }
-                _ => true,
-            }
-        };
-        if let Some(found) = near.into_iter().find(|c| take(c, sources)) {
-            return Search::Found(found);
-        }
-        for root in roots {
-            let tree = self.tree(root);
-            let by_name = tree.names.get(&name).into_iter().flatten();
-            let by_size = expect
-                .and_then(|r| tree.sizes.get(&r.size))
-                .into_iter()
-                .flatten();
-            let far: Vec<PathBuf> = by_name.chain(by_size).cloned().collect();
-            if let Some(found) = far.into_iter().find(|c| take(c, sources)) {
-                return Search::Found(found);
-            }
-        }
-        match refused {
-            Some(other) => Search::Refused(other),
-            None => Search::Nothing,
-        }
-    }
-
-    /// Remember where a file turned up, to look there for the others.
-    fn found_in(&mut self, path: &Path) {
-        if let Some(dir) = path.parent()
-            && !self.dirs.iter().any(|d| d == dir)
-        {
-            self.dirs.push(dir.to_path_buf());
-        }
-    }
-
-    /// Point every clip whose file is missing at where it is found under
-    /// `roots`. Files that are still missing are left as they were.
-    pub(crate) fn relink(&mut self, project: &mut Project, roots: &[PathBuf], sources: &mut Sources) -> Found {
-        let mut found = Found::default();
-        let mut moved: HashMap<PathBuf, PathBuf> = HashMap::new();
-        let derived = derived_files(project);
-        for file in files(project) {
-            if file.is_file() {
-                continue;
-            }
-            let expect = sources.record(&file).cloned();
-            match self.find(&file, roots, expect.as_ref(), sources) {
-                Search::Found(now) => {
-                    self.found_in(&now);
-                    moved.insert(file.clone(), now.clone());
-                    found.moved.push((file, now));
-                }
-                _ if derived.contains(&file) => {}
-                Search::Refused(other) => {
-                    found.refused.push((file.clone(), other));
-                    found.missing.push(file);
-                }
-                Search::Nothing => found.missing.push(file),
-            }
-        }
-        map_files(project, |file| moved.get(file).cloned());
-        found
-    }
-}
+pub(crate) use files::{derived_files, files, for_file, map_files, part_files};
+use files::{project_dir, sources_of, tidy};
+use finder::{Finder, Found};
 
 /// "a.wav, b.wav and 3 more": names for a message.
 fn some_names(files: &[PathBuf]) -> String {
@@ -434,6 +63,7 @@ pub(super) fn listed(names: impl ExactSizeIterator<Item = String>) -> String {
         names.join(", ")
     }
 }
+
 
 impl Session {
     /// Keep bakes (waveform overviews, `peaks.rs`) in `store` between
@@ -612,7 +242,7 @@ impl Session {
         let paths: Vec<PathBuf> = changed
             .into_iter()
             .map(|Changed { path, .. }| path)
-            .filter(|path| !self.files_watch.read_again.remove(path))
+            .filter(|path| !self.files_watch.take_read_again(path))
             .collect();
         for path in &paths {
             self.doc.warnings.push(format!(
@@ -783,10 +413,7 @@ impl Session {
             bail!("{} is not a directory", dir.display());
         }
         let dir = std::path::absolute(dir).unwrap_or_else(|_| dir.to_path_buf());
-        let mut finder = Finder {
-            dirs: vec![dir.clone()],
-            ..Default::default()
-        };
+        let mut finder = Finder::searching(dir.clone());
         let mut project = self.doc.project.clone();
         let found = finder.relink(&mut project, &[dir], &mut self.sounds.sources);
         self.report_refused(&found);
@@ -839,7 +466,7 @@ impl Session {
                 same += 1;
                 continue;
             }
-            let copy = copy_into(file, &media, &mut self.sounds.sources, &self.files_watch.own)?;
+            let copy = copy_into(file, &media, &mut self.sounds.sources, self.files_watch.own())?;
             have.insert(hash, copy.clone());
             copies.insert(file.clone(), copy);
         }
@@ -870,7 +497,7 @@ impl Session {
                 .with_context(|| format!("reading {}", file.display()))?;
             let copy = match by_hash.get(&hash) {
                 Some(copy) => copy.clone(),
-                None => copy_into(&file, &media, &mut self.sounds.sources, &self.files_watch.own)?,
+                None => copy_into(&file, &media, &mut self.sounds.sources, self.files_watch.own())?,
             };
             by_hash.insert(hash, copy.clone());
             copies.insert(file, copy);
@@ -897,19 +524,10 @@ impl Session {
         if tidy(&file).starts_with(&dir) {
             return Ok(file);
         }
-        copy_into(&file, &dir.join(MEDIA_DIR), &mut self.sounds.sources, &self.files_watch.own)
+        copy_into(&file, &dir.join(MEDIA_DIR), &mut self.sounds.sources, self.files_watch.own())
     }
 }
 
-/// The files of a project that are sources: every file it plays, without
-/// those that a kind of clip makes again when they are not there.
-fn sources_of(project: &Project) -> BTreeSet<PathBuf> {
-    let derived = derived_files(project);
-    files(project)
-        .into_iter()
-        .filter(|f| !derived.contains(f))
-        .collect()
-}
 
 /// The message for a file that holds other bytes than `missing` did.
 fn other_sound(missing: &Path, other: &Path) -> String {
@@ -968,108 +586,3 @@ fn same_bytes(a: &Path, b: &Path, sources: &mut Sources) -> bool {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn paths_inside_the_project_are_written_relative() {
-        let mut p = Project::default();
-        Arc::make_mut(&mut p.master).clips = vec![
-            Arc::new(clip(1, "/songs/a/media/x.wav")),
-            Arc::new(clip(2, "/elsewhere/y.wav")),
-            Arc::new(clip(3, "/songs/a/../a/z.wav")),
-        ]
-        .into();
-        let out = for_file(&p, Path::new("/songs/a/song.json"));
-        let got: Vec<PathBuf> = out
-            .master
-            .clips
-            .iter()
-            .map(|c| match &c.content {
-                ClipContent::Audio { file, .. } => file.clone(),
-                _ => unreachable!(),
-            })
-            .collect();
-        assert_eq!(
-            got,
-            [
-                PathBuf::from("media/x.wav"),
-                PathBuf::from("/elsewhere/y.wav"),
-                PathBuf::from("z.wav")
-            ]
-        );
-    }
-
-    #[test]
-    fn a_custom_clips_media_are_handled_like_sound_files() {
-        let content = serde_json::json!({
-            "kind": "custom", "type": "video", "data": { "json": "{}" },
-            "media": [
-                { "role": "source", "path": "/songs/a/media/film.mp4" },
-                { "role": "proxy", "path": "/cache/video-3f9a.flac", "derived": true },
-            ],
-            "sound": { "kind": "audio", "file": "/elsewhere/mix.wav", "offset": 0.0, "gain": 0.0 },
-        });
-        let mut c = clip(1, "");
-        c.content = serde_json::from_value(content).unwrap();
-        let mut p = Project::default();
-        Arc::make_mut(&mut p.master).clips = vec![Arc::new(c)].into();
-        assert_eq!(files(&p).len(), 3);
-        assert_eq!(derived_files(&p), BTreeSet::from([PathBuf::from("/cache/video-3f9a.flac")]));
-        let out = for_file(&p, Path::new("/songs/a/project.toml"));
-        let got: Vec<PathBuf> = files(&out).into_iter().collect();
-        assert!(got.contains(&PathBuf::from("media/film.mp4")), "{got:?}");
-        assert!(got.contains(&PathBuf::from("/elsewhere/mix.wav")), "{got:?}");
-    }
-
-    /// A project in `dir` whose one clip plays `media/take.wav`, which held
-    /// `bytes` when the project recorded it, and which is gone now.
-    fn lost_take(dir: &Path, bytes: &[u8]) -> (Project, Sources) {
-        let file = dir.join("media/take.wav");
-        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
-        std::fs::write(&file, bytes).unwrap();
-        let mut sources = Sources::default();
-        sources.complete([file.as_path()]);
-        std::fs::remove_file(&file).unwrap();
-        let mut p = Project::default();
-        Arc::make_mut(&mut p.master).clips = vec![Arc::new(clip(1, file.to_str().unwrap()))].into();
-        (p, sources)
-    }
-
-    fn put(path: &Path, bytes: &[u8]) {
-        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-        std::fs::write(path, bytes).unwrap();
-    }
-
-    #[test]
-    fn a_moved_and_renamed_file_is_found_by_its_hash() {
-        let dir = tempfile::tempdir().unwrap();
-        let (mut p, mut sources) = lost_take(dir.path(), b"the take's bytes");
-        // The same size, other bytes: not it.
-        put(&dir.path().join("a/decoy.wav"), b"other bytes 1234");
-        put(&dir.path().join("b/renamed.wav"), b"the take's bytes");
-        let found = Finder::default().relink(&mut p, &[dir.path().to_path_buf()], &mut sources);
-        assert_eq!(found.missing, Vec::<PathBuf>::new());
-        assert_eq!(files(&p), BTreeSet::from([dir.path().join("b/renamed.wav")]));
-    }
-
-    #[test]
-    fn a_file_of_the_same_name_with_other_bytes_is_refused() {
-        let dir = tempfile::tempdir().unwrap();
-        let (mut p, mut sources) = lost_take(dir.path(), b"the take's bytes");
-        let other = dir.path().join("old/take.wav");
-        put(&other, b"another take");
-        let found = Finder::default().relink(&mut p, &[dir.path().to_path_buf()], &mut sources);
-        let lost = dir.path().join("media/take.wav");
-        assert_eq!(found.missing, std::slice::from_ref(&lost));
-        assert_eq!(found.refused, [(lost.clone(), other.clone())]);
-        assert_eq!(files(&p), BTreeSet::from([lost.clone()]), "the clip keeps its path");
-        assert!(other_sound(&lost, &other).ends_with("take.wav has the same name but other sound"));
-    }
-
-    fn clip(id: u64, file: &str) -> crate::model::Clip {
-        let audio = ClipContent::Audio { file: file.into(), offset: 0.0, gain: 0.0, edits: Vec::new() };
-        crate::model::Clip { length: 1.0, ..crate::model::Clip::new(id, audio) }
-    }
-}

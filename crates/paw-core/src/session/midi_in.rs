@@ -313,7 +313,7 @@ impl Session {
     /// plays, the position in beats, the beats left to count in, and the
     /// number of the take being recorded.
     pub(crate) fn playhead(&self) -> (bool, f64, u32, Option<u32>) {
-        (self.play.playing, self.position(), self.counting(), self.rec.take.as_ref().map(|t| t.number))
+        (self.play.playing, self.position(), self.counting(), self.rec.take_number())
     }
 
     /// The transport as `paw.api.transport_get` gives it: typed, so that
@@ -339,10 +339,10 @@ impl Session {
             click_level: t.click_level,
             click_accent: t.click_accent,
             click_output: t.click_output,
-            record_offset: self.rec.offset,
+            record_offset: self.rec.offset(),
             write: self.writing.on,
-            take: self.rec.take.as_ref().map(|t| t.number),
-            closing: self.rec.closing.len() as u32,
+            take: self.rec.take_number(),
+            closing: self.rec.closing() as u32,
         }
     }
 
@@ -367,7 +367,7 @@ impl Session {
                 if !ms.is_finite() {
                     bail!("the recording offset is a number of milliseconds");
                 }
-                self.rec.offset = ms;
+                self.rec.set_offset(ms);
                 return Ok(());
             }
             _ => {}

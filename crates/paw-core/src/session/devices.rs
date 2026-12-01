@@ -827,10 +827,10 @@ impl Session {
         let mut written = Vec::new();
         for (name, bytes) in beside {
             let path = dir.join(name);
-            self.files_watch.own.write_file(&path, &bytes, false)?;
+            self.files_watch.own().write_file(&path, &bytes, false)?;
             written.push(path);
         }
-        self.files_watch.own.write_file(file, &chain, false)?;
+        self.files_watch.own().write_file(file, &chain, false)?;
         written.push(file.to_path_buf());
         Ok(written)
     }

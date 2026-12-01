@@ -316,7 +316,7 @@ impl Session {
             u64::from(shared.xruns()),
             self.host.live.values().filter_map(|l| l.controller.as_ref()).map(|c| c.late_blocks()).sum(),
             paw_engine::event::dropped(),
-            self.rec.take.as_ref().map_or(0, |t| t.shared.dropped()),
+            self.rec.dropped(),
             u64::from(shared.leaked()),
         ]
     }
@@ -377,7 +377,7 @@ impl Session {
             shared_groups: shared.shared_groups(),
             late_blocks: self.host.live.values().filter_map(|l| l.controller.as_ref()).map(|c| c.late_blocks()).sum(),
             midi_dropped: paw_engine::event::dropped(),
-            record_dropped: self.rec.take.as_ref().map_or(0, |t| t.shared.dropped()),
+            record_dropped: self.rec.dropped(),
             devices_stopped: self.host.live.values().filter(|l| l.stopped.is_some()).count(),
             audio_files: self.sounds.audio.len(),
             lost: self.audio_lost(),

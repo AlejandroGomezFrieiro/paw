@@ -328,6 +328,12 @@ impl Default for RenderOpts {
 /// `tools/ast-grep/rules/session-field-group.yml` checks it. The methods of
 /// a subsystem borrow the fields of their group, so that two groups can be
 /// borrowed at once (see `Session::split` in `session/engine.rs`).
+///
+/// A large subsystem keeps its group in a child module with private fields
+/// that does not name `Session` (for example `session/files_watch/watch.rs`).
+/// The parent file holds the glue: an `impl Session` block that reads the
+/// other groups and calls the interface of the module.
+/// `tools/ast-grep/rules/session-module-state.yml` checks the modules.
 pub(crate) struct Session {
     /// The project, its edits and its undo tree: see `session/document.rs`.
     pub doc: document::Document,

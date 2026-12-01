@@ -1,0 +1,17 @@
+id: session-module-state
+language: Rust
+severity: error
+message: A module that owns the state of a session subsystem does not name Session. The glue in the parent file gives it what it needs.
+note: Give the module the values that it needs as arguments (the project, the time, a folder), and keep the code that reads other groups of the session in the parent file (session/files_watch.rs is an example).
+files:
+  - crates/paw-core/src/session/files_watch/*.rs
+  - crates/paw-core/src/session/recording/*.rs
+  - crates/paw-core/src/session/media/*.rs
+  - crates/paw-core/src/session/render/*.rs
+  - crates/paw-core/src/session/stretching/*.rs
+rule:
+  any:
+    - kind: type_identifier
+      regex: ^Session$
+    - kind: identifier
+      regex: ^Session$

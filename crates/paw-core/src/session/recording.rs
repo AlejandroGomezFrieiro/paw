@@ -17,78 +17,26 @@
 #![expect(clippy::cast_precision_loss, reason = "debt: pay down")]
 #![expect(clippy::cast_sign_loss, reason = "debt: pay down")]
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::thread::JoinHandle;
 
-use paw_engine::record::{self, AudioCapture, MidiCapture, TakeShared};
+use paw_engine::record::{self, AudioCapture, TakeShared};
 use paw_engine::{Msg, PartSlot};
-use paw_types::{EventKind, TempoMap};
-use rtrb::{Consumer, RingBuffer};
+use rtrb::RingBuffer;
 
 use super::*;
-use super::files_watch::OwnFile;
 use crate::clock::Agenda;
 use crate::doorbell::Woken;
 use crate::events::{KernelEvent as E, Record, Recorded};
 use crate::model::arm::Records;
-use crate::model::{LaneId, Notes, Velocity};
+use crate::model::{LaneId, Notes};
 use crate::model::takes::{ClipTake, ClipTakes};
 
-/// What records takes: the take under way, the takes that close, how many
-/// takes were begun, and how much earlier recordings are moved.
-#[derive(Default)]
-pub(super) struct Recorder {
-    /// The take that records now. A stop moves it to `closing`.
-    pub take: Option<Take>,
-    /// Takes that the engine was told to let go of, in the order they
-    /// stopped. [`Session::poll_takes`] removes each one when it is done.
-    pub closing: Vec<Take>,
-    /// Takes begun so far: the next take's number is one more.
-    pub takes: u32,
-    /// Milliseconds to move recordings earlier by, on top of what the audio
-    /// system reports: found by recording the metronome through a loop-back.
-    pub offset: f64,
-}
+mod take;
 
-/// A take: the writer threads that fill its files, and the notes played
-/// into armed parts so far.
-pub(super) struct Take {
-    pub number: u32,
-    pub shared: Arc<TakeShared>,
-    pub audio: Vec<TakeFile>,
-    midi: Consumer<MidiCapture>,
-    /// The armed MIDI lane of each part that records notes.
-    midi_lanes: HashMap<Id, LaneId>,
-    /// Notes still held, by part and key.
-    held: HashMap<(Id, u8), Held>,
-    /// Finished notes by part and time round the loop, with `start` in
-    /// project beats.
-    notes: BTreeMap<(Id, u32), Vec<Note>>,
-    /// Controller moves by part and time round, with `start` in project beats.
-    controls: BTreeMap<(Id, u32), Vec<Control>>,
-    /// The loop the take goes round, if the loop was on when it began.
-    looped: Option<(f64, f64)>,
-    /// The range it was punched into, in beats of the song, if punching was
-    /// on when it began: only what was played there is captured.
-    punch: Option<(f64, f64)>,
-    /// The frames captured each time the loop jumped back, as the engine
-    /// sends them, and as collected so far.
-    wraps: Consumer<u64>,
-    wrapped: Vec<u64>,
-    /// How far behind the song what it records is, read when it began, so
-    /// that a device added while it records does not move all of it.
-    behind: Behind,
-}
-
-/// Seconds by which what is recorded is behind the song it was played to:
-/// sound, and notes (which arrive with no delay of the input).
-#[derive(Clone, Copy, Debug, Default)]
-struct Behind {
-    audio: f64,
-    notes: f64,
-}
+use take::{Behind, Pass, Take, TakeFile, TakeStart};
+pub(super) use take::Recorder;
 
 /// How a take's sound lies on the timeline: its passes, the loop it went
 /// round, whether it was punched in, and the seconds it is behind the song
@@ -101,185 +49,11 @@ struct Laid<'a> {
     behind: f64,
 }
 
-/// A note still held: the beat it began on, its velocity, which time round
-/// the loop it began in, and its attribute.
-struct Held {
-    start: f64,
-    velocity: Velocity,
-    pass: u32,
-    attr: Option<NoteAttr>,
-}
-
 /// The lane that a take records into, and its part.
 #[derive(Clone, Copy)]
 struct TakeLane {
     part: Id,
     lane: LaneId,
-}
-
-/// The file of one armed audio lane with an input, and the thread that
-/// writes it.
-pub(super) struct TakeFile {
-    pub part: Id,
-    pub lane: LaneId,
-    pub file: OwnFile,
-    writer: JoinHandle<record::Written>,
-}
-
-/// One time round the loop of a take, or the whole of a take that never
-/// went round: where it lies on the timeline and where its sound begins in
-/// the take's files.
-#[derive(Debug, PartialEq)]
-pub(super) struct Pass {
-    /// Its number among the take's passes, from 0.
-    pub index: u32,
-    pub start: f64,
-    pub end: f64,
-    /// Seconds into the files, before the latency is taken off.
-    pub seconds: f64,
-}
-
-impl Take {
-    /// Whether the take can become clips: the engine has let go of it, and
-    /// each writer thread has finished its file.
-    pub(super) fn is_done(&self) -> bool {
-        self.shared.closed() && self.shared.writing() == 0
-    }
-
-    /// Take in what the engine captured since the last call: the times it
-    /// went round the loop, and the notes and controller moves. `part_of`
-    /// gives the part of an engine slot; a capture of a slot with no part
-    /// is left out.
-    fn collect(&mut self, part_of: impl Fn(PartSlot) -> Option<Id>) {
-        while let Ok(frames) = self.wraps.pop() {
-            self.wrapped.push(frames);
-        }
-        while let Ok(capture) = self.midi.pop() {
-            let Some(part) = part_of(capture.slot) else {
-                continue;
-            };
-            let (beat, pass) = (capture.beat, capture.pass);
-            match capture.kind {
-                EventKind::NoteOn { key, vel, attr, .. } => {
-                    // A key struck again ends the note it held.
-                    self.end_note(part, key, beat, pass);
-                    let velocity = Velocity::from_unit(vel);
-                    let held = Held { start: beat, velocity, pass, attr: NoteAttr::of(attr) };
-                    self.held.insert((part, key), held);
-                }
-                EventKind::NoteOff { key, .. } => self.end_note(part, key, beat, pass),
-                EventKind::Control { .. } | EventKind::NoteControl { .. } | EventKind::Program { .. } => {
-                    if let Some(control) = Control::from_event(beat, capture.kind) {
-                        self.controls.entry((part, pass)).or_default().push(control);
-                    }
-                }
-                EventKind::AllNotesOff => {
-                    let keys: Vec<u8> =
-                        self.held.keys().filter(|(t, _)| *t == part).map(|(_, k)| *k).collect();
-                    for key in keys {
-                        self.end_note(part, key, beat, pass);
-                    }
-                }
-            }
-        }
-    }
-
-    /// End a held note at `at`, played in pass `pass`. A note still held
-    /// when the loop jumps back ends at the loop's end.
-    fn end_note(&mut self, part: Id, key: u8, at: f64, pass: u32) {
-        if let Some(held) = self.held.remove(&(part, key)) {
-            let at = match self.looped {
-                Some((_, end)) if pass > held.pass => end,
-                _ => at,
-            };
-            self.notes.entry((part, held.pass)).or_default().push(Note {
-                start: held.start,
-                length: (at - held.start).max(1.0 / 128.0),
-                pitch: key,
-                velocity: held.velocity,
-                meta: Default::default(),
-                lyric: None,
-                id: 0,
-                attr: held.attr,
-            });
-        }
-    }
-
-    /// End every note still held at `end`, where the engine let go of the
-    /// take, in its last time round.
-    fn end_held(&mut self, end: f64) {
-        let rounds = self.wrapped.len() as u32;
-        let held: Vec<(Id, u8)> = self.held.keys().copied().collect();
-        for (part, key) in held {
-            self.end_note(part, key, end, rounds);
-        }
-    }
-
-    /// The passes of a take that captured from `start` and was let go of at
-    /// `end`, and the range of the clip that holds them as takes when there
-    /// are several: the loop, or the punch range.
-    fn passes(&self, start: f64, end: f64, map: &TempoMap, rate: f64) -> (Vec<Pass>, Option<(f64, f64)>) {
-        if let Some(punch) = self.punch {
-            let passes = self.punched_passes(punch, start, end, map, rate);
-            // Several times round the punch range are takes of one clip
-            // over it, as several times round the loop are over the loop.
-            let over = (passes.len() > 1).then(|| {
-                let stop = self.looped.map_or(punch.1, |(_, loop_end)| punch.1.min(loop_end));
-                (punch.0, stop)
-            });
-            return (passes, over);
-        }
-        let Some((loop_start, loop_end)) = self.looped.filter(|_| !self.wrapped.is_empty()) else {
-            return (vec![Pass { index: 0, start, end, seconds: 0.0 }], None);
-        };
-        // The first time round runs from where the take began to the loop's
-        // end; each later one from the loop's start, the last to the end.
-        let mut passes = vec![Pass { index: 0, start, end: loop_end, seconds: 0.0 }];
-        for (i, frames) in self.wrapped.iter().enumerate() {
-            let last = i + 1 == self.wrapped.len();
-            passes.push(Pass {
-                index: i as u32 + 1,
-                start: loop_start,
-                end: if last { end.min(loop_end) } else { loop_end },
-                seconds: *frames as f64 / rate,
-            });
-        }
-        (passes, Some((loop_start, loop_end)))
-    }
-
-    /// The times a punched take went through its range (`from` to `to`):
-    /// one pass for each time round the loop that captured anything, each
-    /// with where its sound begins in the take's files. Capturing began at
-    /// `start` and the take was let go of at `end`.
-    fn punched_passes(&self, (from, to): (f64, f64), start: f64, end: f64, map: &TempoMap, rate: f64) -> Vec<Pass> {
-        // Capturing stops at the loop's end if that comes first, and after
-        // a jump back starts again where the loop does if that is later.
-        let (stop, again) = match self.looped {
-            Some((loop_start, loop_end)) => (to.min(loop_end), from.max(loop_start)),
-            None => (to, from),
-        };
-        // A block cut at the punch in may start a hair after it.
-        let first = if map.seconds_between(from, start).abs() * rate < 1.5 { from } else { start.max(from) };
-        let mut out = Vec::new();
-        let mut before = 0u64;
-        for round in 0..=self.wrapped.len() {
-            let last = round == self.wrapped.len();
-            let seconds = before as f64 / rate;
-            let captured = if last { end > from + 1e-9 } else { self.wrapped[round] > before };
-            if !last {
-                before = self.wrapped[round];
-            }
-            if !captured {
-                continue;
-            }
-            let begin = if out.is_empty() { first } else { again };
-            let finish = if last { end.min(stop) } else { stop };
-            if finish - begin > 1e-9 {
-                out.push(Pass { index: round as u32, start: begin, end: finish, seconds });
-            }
-        }
-        out
-    }
 }
 
 impl Session {
@@ -316,13 +90,12 @@ impl Session {
     /// MIDI lane of a part but the one that the part plays; a warning says
     /// so.
     pub(super) fn start_take(&mut self) {
-        if self.rec.take.is_some() {
+        if self.rec.is_recording() {
             return;
         }
         // The engine has to know the parts before it can capture them.
         self.flush();
-        self.rec.takes += 1;
-        let number = self.rec.takes;
+        let number = self.rec.next_number();
         let shared = Arc::new(TakeShared::with_bell(self.clock.bell.bell(Woken::TAKES)));
         let sample_rate = self.engine.handle.sample_rate as u32;
         let inputs = self.engine.stream.info.input_channels as usize;
@@ -356,7 +129,7 @@ impl Session {
                 .with_context(|| format!("creating {}", dir.display()))
                 .and_then(|()| {
                     let stem = if lane.name == "Audio" { part.name.clone() } else { lane.label(part).replace('/', "-") };
-                    let file = self.files_watch.own.new_wav(&dir, &format!("{}-take{number}", file_safe(&stem)));
+                    let file = self.files_watch.own().new_wav(&dir, &format!("{}-take{number}", file_safe(&stem)));
                     // Two seconds of room for the writer to fall behind by.
                     let (tx, rx) = RingBuffer::new(sample_rate as usize * channels * 2);
                     let writer = file.spawn_take(sample_rate, channels as u16, rx, shared.clone())?;
@@ -396,21 +169,17 @@ impl Session {
         // Where the files go and how fast they grow, for a warning when
         // the disk is nearly full; and the files, for a safety copy.
         let files: Vec<PathBuf> = audio.iter().map(|take| take.file.path().to_path_buf()).collect();
-        self.rec.take = Some(Take {
+        self.rec.start(Take::new(TakeStart {
             number,
             shared,
             audio,
             midi: midi_rx,
             midi_lanes,
-            held: HashMap::new(),
-            notes: BTreeMap::new(),
-            controls: BTreeMap::new(),
             looped,
             punch,
             wraps: wraps_rx,
-            wrapped: Vec::new(),
             behind,
-        });
+        }));
         let record = Record {
             position: self.position(),
             take: number,
@@ -425,50 +194,42 @@ impl Session {
     /// Collect the notes the engine has captured for the take so far.
     pub(super) fn collect_take(&mut self) {
         let parts = self.engine.mirror.map.part_slots();
-        if let Some(take) = self.rec.take.as_mut() {
-            take.collect(|slot| slot_part(parts, slot));
-        }
+        self.rec.collect(|slot| slot_part(parts, slot));
     }
 
     /// End the take being recorded, if one is: the engine lets go of it at
     /// its next block, and [`poll_takes`](Self::poll_takes) makes its clips
     /// after that. This returns at once.
     pub(super) fn close_take(&mut self) {
-        let Some(take) = self.rec.take.take() else {
-            return;
-        };
-        self.engine.handle.send(Msg::SetTake(None));
-        self.rec.closing.push(take);
+        if self.rec.close() {
+            self.engine.handle.send(Msg::SetTake(None));
+        }
     }
 
     /// How many closing takes the engine has let go of, whose writer
     /// threads still write their files: work on the wall clock that ends
     /// on its own.
     pub(crate) fn takes_writing(&self) -> usize {
-        self.rec.closing.iter().filter(|take| take.shared.closed() && !take.is_done()).count()
+        self.rec.writing()
     }
 
     /// Make the clips of each closing take that is done, in the order the
     /// takes stopped. Called regularly, from [`idle`](Self::idle). Gives
     /// true when one was done.
     pub(super) fn poll_takes(&mut self) -> bool {
-        if !self.rec.closing.iter().any(Take::is_done) {
-            return false;
-        }
-        let (done, waiting): (Vec<Take>, Vec<Take>) =
-            std::mem::take(&mut self.rec.closing).into_iter().partition(Take::is_done);
-        self.rec.closing = waiting;
+        let done = self.rec.take_done();
+        let any = !done.is_empty();
         for take in done {
             self.finish_take(take);
         }
-        true
+        any
     }
 
     /// What the closing takes leave for the loop: the writers that still
     /// write are in flight, and while the engine has not let go of a take
     /// (the audio thread only marks it), the loop looks each frame.
     pub(super) fn takes_agenda(&self) -> Agenda {
-        let letting_go = self.rec.closing.iter().any(|take| !take.shared.closed());
+        let letting_go = self.rec.letting_go();
         Agenda {
             in_flight: u32::try_from(self.takes_writing()).unwrap_or(u32::MAX),
             tick: letting_go.then_some(super::upkeep::FRAME),
@@ -479,9 +240,7 @@ impl Session {
     /// The engine that held the closing takes is gone (it was restarted):
     /// nothing will let go of them but this. They end at `position`.
     pub(super) fn takes_let_go(&mut self, position: f64) {
-        for take in &self.rec.closing {
-            take.shared.close(position);
-        }
+        self.rec.let_go(position);
     }
 
     /// Make the clips of every closing take now, for when the project they
@@ -492,7 +251,7 @@ impl Session {
     pub(super) fn finish_takes_now(&mut self) {
         let position = self.position();
         self.takes_let_go(position);
-        for take in std::mem::take(&mut self.rec.closing) {
+        for take in self.rec.take_closing() {
             self.finish_take(take);
         }
     }
@@ -502,7 +261,7 @@ impl Session {
     fn finish_take(&mut self, mut take: Take) {
         let parts = self.engine.mirror.map.part_slots();
         take.collect(|slot| slot_part(parts, slot));
-        let shared = take.shared.clone();
+        let shared = take.shared().clone();
         let (start, end) = (shared.start(), shared.end());
         take.end_held(end);
         let rate = self.engine.handle.sample_rate;
@@ -511,8 +270,8 @@ impl Session {
         let (passes, looped) = start.map_or((Vec::new(), None), |start| take.passes(start, end, &map, rate));
 
         self.checkpoint();
-        let name = format!("take {}", take.number);
-        for TakeFile { part, lane, file, writer } in std::mem::take(&mut take.audio) {
+        let name = format!("take {}", take.number());
+        for TakeFile { part, lane, file, writer } in take.take_files() {
             let path = file.path();
             // A writer that stopped on an error has kept what it wrote, as a
             // whole WAV file: that becomes the clip like any other.
@@ -530,10 +289,10 @@ impl Session {
                 Err(_) => 0,
             };
             if frames == 0 || passes.is_empty() {
-                let _ = self.files_watch.own.remove(path);
+                let _ = self.files_watch.own().remove(path);
                 continue;
             }
-            let laid = Laid { passes: &passes, looped, punched: take.punch.is_some(), behind: take.behind.audio };
+            let laid = Laid { passes: &passes, looped, punched: take.is_punched(), behind: take.behind().audio };
             if let Err(err) = self.add_recorded_audio(TakeLane { part, lane }, path, &name, &laid) {
                 self.doc.warnings
                     .push(format!("recorded {} but could not add it: {err:#}", path.display()));
@@ -541,11 +300,9 @@ impl Session {
         }
         if let Some(start) = start.filter(|_| !passes.is_empty()) {
             // Notes are only late by what the player heard late.
-            let late = start - map.beat(map.seconds(start) - take.behind.notes);
-            let parts: BTreeSet<Id> =
-                take.notes.keys().chain(take.controls.keys()).map(|(part, _)| *part).collect();
-            for part in parts {
-                let Some(&lane) = take.midi_lanes.get(&part) else { continue };
+            let late = start - map.beat(map.seconds(start) - take.behind().notes);
+            for part in take.played_parts() {
+                let Some(lane) = take.midi_lane(part) else { continue };
                 if let Err(err) = self.add_recorded_notes(TakeLane { part, lane }, &mut take, &name, &passes, looped, late) {
                     self.doc.warnings.push(format!("could not add the recorded notes: {err:#}"));
                 }
@@ -557,7 +314,7 @@ impl Session {
                 shared.dropped()
             ));
         }
-        self.doc.emit(E::TransportRecorded(Recorded { take: take.number }));
+        self.doc.emit(E::TransportRecorded(Recorded { take: take.number() }));
         self.checkpoint();
     }
 
@@ -566,18 +323,18 @@ impl Session {
     /// that the take can be put back as clips if the program never gets to
     /// finish it.
     pub(super) fn take_in_progress(&self) -> Value {
-        let Some(take) = self.rec.take.iter().chain(&self.rec.closing).next() else {
+        let Some(take) = self.rec.in_progress() else {
             return Value::Null;
         };
-        let start = take.shared.start().unwrap_or_else(|| self.position());
+        let start = take.shared().start().unwrap_or_else(|| self.position());
         let files: Vec<Value> = take
-            .audio
+            .files()
             .iter()
             .map(|take| json!({ "part": take.part, "lane": take.lane, "file": take.file.path() }))
             .collect();
         json!({
-            "name": format!("take {}", take.number), "start": start,
-            "offset": take.behind.audio, "files": files,
+            "name": format!("take {}", take.number()), "start": start,
+            "offset": take.behind().audio, "files": files,
         })
     }
 
@@ -756,8 +513,7 @@ impl Session {
     ) -> Result<()> {
         let mut played: Vec<(u32, Vec<Note>, Vec<Control>)> = Vec::new();
         for pass in passes {
-            let notes = take.notes.remove(&(into.part, pass.index)).unwrap_or_default();
-            let controls = take.controls.remove(&(into.part, pass.index)).unwrap_or_default();
+            let (notes, controls) = take.take_played(into.part, pass.index);
             if !notes.is_empty() || !controls.is_empty() {
                 played.push((pass.index, notes, controls));
             }
@@ -766,8 +522,8 @@ impl Session {
         // punched take keeps what falls inside its range, and notes held
         // across the punch out end there.
         let punch = take
-            .punch
-            .map(|_| looped.map_or(passes[0].end - passes[0].start, |(start, end)| end - start));
+            .is_punched()
+            .then(|| looped.map_or(passes[0].end - passes[0].start, |(start, end)| end - start));
         let place = |notes: &mut Vec<Note>, controls: &mut Vec<Control>, origin: f64| {
             for note in notes.iter_mut() {
                 note.start = (note.start - origin - late).max(0.0);
@@ -858,7 +614,7 @@ impl Session {
     pub(super) fn record_latency(&self, audio: bool) -> f64 {
         let delays = self.delays();
         let input = if audio { delays.input } else { 0.0 };
-        (self.rec.offset / 1000.0 + delays.devices + delays.output + input).max(0.0)
+        (self.rec.offset() / 1000.0 + delays.devices + delays.output + input).max(0.0)
     }
 
     /// Recordings made before the project had a file live in the user's data
@@ -875,9 +631,9 @@ impl Session {
             }
             std::fs::create_dir_all(&media).with_context(|| format!("creating {}", media.display()))?;
             let stem = file.file_stem().unwrap_or_default().to_string_lossy();
-            let target = self.files_watch.own.new_wav(&media, &stem);
-            self.files_watch.own.hard_link(&file, target.path())
-                .or_else(|_| self.files_watch.own.copy(&file, target.path()).map(|_| ()))
+            let target = self.files_watch.own().new_wav(&media, &stem);
+            self.files_watch.own().hard_link(&file, target.path())
+                .or_else(|_| self.files_watch.own().copy(&file, target.path()).map(|_| ()))
                 .with_context(|| format!("copying {} to {}", file.display(), target.path().display()))?;
             moved.insert(file, target.path().to_path_buf());
         }
@@ -925,135 +681,4 @@ fn note_takes(name: &str, earlier: Vec<(Vec<Note>, Vec<Control>)>) -> Option<Cli
         .collect();
     list.push(ClipTake { name: format!("{name}.{}", list.len() + 1), provenance: None, rendered: None, content: None });
     Some(ClipTakes { active: list.len() - 1, origin: None, list })
-}
-
-#[cfg(test)]
-mod tests {
-    use paw_types::Attr;
-
-    use super::*;
-
-    const RATE: f64 = 48000.0;
-    const PART: Id = 7;
-    const SLOT: PartSlot = PartSlot(3);
-
-    /// A take with no audio, and the producer ends that the engine fills.
-    struct Captured {
-        take: Take,
-        midi: rtrb::Producer<MidiCapture>,
-        wraps: rtrb::Producer<u64>,
-    }
-
-    fn take(looped: Option<(f64, f64)>, punch: Option<(f64, f64)>) -> Captured {
-        let (midi, midi_rx) = RingBuffer::new(64);
-        let (wraps, wraps_rx) = RingBuffer::new(16);
-        let take = Take {
-            number: 1,
-            shared: Arc::new(TakeShared::default()),
-            audio: Vec::new(),
-            midi: midi_rx,
-            midi_lanes: HashMap::new(),
-            held: HashMap::new(),
-            notes: BTreeMap::new(),
-            controls: BTreeMap::new(),
-            looped,
-            punch,
-            wraps: wraps_rx,
-            wrapped: Vec::new(),
-            behind: Behind::default(),
-        };
-        Captured { take, midi, wraps }
-    }
-
-    impl Captured {
-        fn play(&mut self, beat: f64, pass: u32, kind: EventKind) {
-            self.midi.push(MidiCapture { slot: SLOT, beat, kind, pass }).unwrap();
-        }
-
-        fn press(&mut self, key: u8, beat: f64, pass: u32) {
-            self.play(beat, pass, EventKind::NoteOn { key, vel: 0.5, ch: 0, attr: Attr::NONE });
-        }
-
-        fn release(&mut self, key: u8, beat: f64, pass: u32) {
-            self.play(beat, pass, EventKind::NoteOff { key, ch: 0 });
-        }
-
-        fn collect(&mut self) {
-            self.take.collect(|slot| (slot == SLOT).then_some(PART));
-        }
-
-        /// (pass, start, length) of each note collected, by pass.
-        fn notes(&self) -> Vec<(u32, f64, f64)> {
-            let mut out = Vec::new();
-            for ((_, pass), notes) in &self.take.notes {
-                out.extend(notes.iter().map(|n| (*pass, n.start, n.length)));
-            }
-            out
-        }
-    }
-
-    fn pass(index: u32, start: f64, end: f64, seconds: f64) -> Pass {
-        Pass { index, start, end, seconds }
-    }
-
-    #[test]
-    fn a_take_is_done_only_when_the_engine_has_let_go_of_it() {
-        let captured = take(None, None);
-        assert!(!captured.take.is_done(), "a take the engine still holds");
-        captured.take.shared.close(4.0);
-        assert!(captured.take.is_done(), "a take the engine let go of, with no files");
-    }
-
-    #[test]
-    fn a_take_that_never_went_round_is_one_pass() {
-        let captured = take(Some((0.0, 8.0)), None);
-        let (passes, over) = captured.take.passes(1.0, 5.0, &TempoMap::default(), RATE);
-        assert_eq!(passes, [pass(0, 1.0, 5.0, 0.0)]);
-        assert_eq!(over, None, "a loop it never went round holds no takes");
-    }
-
-    #[test]
-    fn each_time_round_the_loop_is_a_pass_from_its_start() {
-        let mut captured = take(Some((4.0, 8.0)), None);
-        // At 120 beats a minute, 4 beats are 2 s: 96000 frames.
-        captured.wraps.push(96000 + 48000).unwrap();
-        captured.wraps.push(2 * 96000 + 48000).unwrap();
-        captured.collect();
-        let (passes, over) = captured.take.passes(2.0, 6.0, &TempoMap::default(), RATE);
-        assert_eq!(passes, [pass(0, 2.0, 8.0, 0.0), pass(1, 4.0, 8.0, 3.0), pass(2, 4.0, 6.0, 5.0)]);
-        assert_eq!(over, Some((4.0, 8.0)));
-    }
-
-    #[test]
-    fn a_punched_take_keeps_only_the_rounds_that_captured() {
-        let mut captured = take(Some((0.0, 8.0)), Some((2.0, 4.0)));
-        // Round 0 captured 48000 frames, round 1 nothing, round 2 is the last.
-        captured.wraps.push(48000).unwrap();
-        captured.wraps.push(48000).unwrap();
-        captured.collect();
-        let (passes, over) = captured.take.passes(2.0, 3.0, &TempoMap::default(), RATE);
-        assert_eq!(passes, [pass(0, 2.0, 4.0, 0.0), pass(2, 2.0, 3.0, 1.0)]);
-        assert_eq!(over, Some((2.0, 4.0)), "two rounds are takes of one clip over the range");
-    }
-
-    #[test]
-    fn notes_are_collected_by_the_round_they_began_in() {
-        let mut captured = take(Some((0.0, 4.0)), None);
-        captured.press(60, 1.0, 0);
-        captured.release(60, 2.0, 0);
-        // Held across the jump back: it ends at the loop's end.
-        captured.press(62, 3.0, 0);
-        captured.wraps.push(96000).unwrap();
-        captured.release(62, 0.5, 1);
-        captured.press(99, 0.25, 1);
-        // An all-notes-off of a slot with no part ends none of them.
-        captured.midi.push(MidiCapture { slot: PartSlot(9), beat: 0.5, kind: EventKind::AllNotesOff, pass: 1 }).unwrap();
-        captured.collect();
-        captured.release(99, 1.25, 1);
-        // Still held when the engine lets go of the take, at beat 1.5.
-        captured.press(64, 1.0, 1);
-        captured.collect();
-        captured.take.end_held(1.5);
-        assert_eq!(captured.notes(), [(0, 1.0, 1.0), (0, 3.0, 1.0), (1, 0.25, 1.0), (1, 1.0, 0.5)]);
-    }
 }

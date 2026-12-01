@@ -79,7 +79,7 @@ impl Session {
         self.sounds.audio.decodes.set_workers(doorbell.bell(Woken::BAKES), jobs.clone());
         self.freezes.set_workers(doorbell.bell(Woken::BAKES), jobs.clone());
         self.sounds.sources.set_workers(doorbell.bell(Woken::HASHES), jobs.clone());
-        self.files_watch.doorbell = doorbell.clone();
+        self.files_watch.set_doorbell(doorbell.clone());
         self.clock.bell = doorbell;
         self.clock.jobs = jobs;
     }
