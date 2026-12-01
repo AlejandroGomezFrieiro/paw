@@ -132,6 +132,7 @@ fn the_schema_of_the_client_comes_before_the_command_line_and_runs_its_command()
     // command is the one that runs.
     let options = Options {
         schema: Some(SchemaSource::File(dir.path().join("missing.json"))),
+        ..Options::default()
     };
     let command = json!({ "schemaCommand": ["cat", path] });
     let mut client = Client::start(options, command);
@@ -148,6 +149,7 @@ fn the_schema_of_the_client_comes_before_the_command_line_and_runs_its_command()
 fn without_a_schema_the_server_says_so_and_checks_the_grammar_only() {
     let options = Options {
         schema: Some(SchemaSource::Command(vec!["false".into()])),
+        ..Options::default()
     };
     let mut client = Client::start(options, Value::Null);
     let published = client.open("chain 1\nreverb size=2 !\n");
@@ -176,6 +178,7 @@ fn the_context_of_the_part_gives_the_lanes_and_a_new_context_checks_the_open_tex
     std::fs::write(&path, SCHEMA).unwrap();
     let options = Options {
         schema: Some(SchemaSource::File(path)),
+        ..Options::default()
     };
     let context = json!({ "chain_context": 2, "lanes": [{ "name": "Notes", "stream": "midi" }] });
     let mut client = Client::start(options, json!({ "chainContext": context }));
@@ -210,6 +213,7 @@ fn a_context_for_one_text_takes_the_place_of_the_context_of_each_text_there() {
     std::fs::write(&path, SCHEMA).unwrap();
     let options = Options {
         schema: Some(SchemaSource::File(path)),
+        ..Options::default()
     };
     let mut client = Client::start(options, Value::Null);
     let published = client.open("chain 2\nstrip #1\n\"Notes\" -> #1\n");

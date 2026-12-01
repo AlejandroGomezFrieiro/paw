@@ -229,10 +229,34 @@ pub struct Node {
     pub kind: String,
     pub id: Option<String>,
     pub name: Option<String>,
+    /// `link "Glue"`: the split is an instance of a definition.
+    pub link: Option<Definition>,
     pub fields: Vec<Field>,
+    /// `keeps ratio`: the values that an instance of a definition keeps.
+    pub keeps: Option<Keeps>,
     /// What the lines under the node hold. Empty for a device.
     pub body: Body,
     pub trivia: Trivia,
+}
+
+/// `link "Glue"` on the line of a split, in version 2: the split is an
+/// instance of the definition of that name, which the host keeps. The
+/// lines under the split are the instance as it is now.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Definition {
+    pub name: String,
+    /// The place of the clause, from `link` to the end of the name.
+    pub span: Spanned,
+}
+
+/// `keeps mix, ratio` at the end of the fields of a line in a linked split,
+/// in version 2: the values of the line that the instance keeps when its
+/// definition changes. Each key is a key that the line can hold.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Keeps {
+    pub keys: Vec<String>,
+    /// The place of the clause, from `keeps` to the end of the last key.
+    pub span: Spanned,
 }
 
 /// What is under a split: its branches (or, for a split of one branch,
@@ -273,6 +297,7 @@ pub struct Branch {
     pub name: Option<String>,
     pub id: Option<String>,
     pub fields: Vec<Field>,
+    pub keeps: Option<Keeps>,
     pub nodes: Vec<Node>,
     pub trivia: Trivia,
 }
@@ -292,6 +317,7 @@ pub struct Modulator {
     pub id: Option<String>,
     pub name: Option<String>,
     pub fields: Vec<Field>,
+    pub keeps: Option<Keeps>,
     pub links: Vec<Link>,
     pub trivia: Trivia,
 }

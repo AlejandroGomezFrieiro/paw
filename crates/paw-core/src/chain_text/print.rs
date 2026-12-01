@@ -64,7 +64,9 @@ impl Printer<'_> {
             kind: device.kind.clone(),
             id: Some(device.id.to_string()),
             name: None,
+            link: None,
             fields,
+            keeps: None,
             body: Body::default(),
             trivia: Default::default(),
         }
@@ -82,7 +84,9 @@ impl Printer<'_> {
             kind: word.to_owned(),
             id: Some(split.id.to_string()),
             name: (!split.name.is_empty()).then(|| split.name.clone()),
+            link: None,
             fields,
+            keeps: None,
             body: self.body_of(split, false),
             trivia: Default::default(),
         }
@@ -117,6 +121,7 @@ impl Printer<'_> {
             name: (!branch.name.is_empty()).then(|| branch.name.clone()),
             id: Some(branch.id.to_string()),
             fields,
+            keeps: None,
             nodes: branch.nodes.iter().filter_map(|node| self.node(node)).collect(),
             trivia: Default::default(),
         }
@@ -146,6 +151,7 @@ impl Printer<'_> {
             id: Some(m.id.to_string()),
             name: Some(m.name.clone()),
             fields: vec![field("value", Value::Number(Number::with(m.value * 100.0, chain_syntax::Dimension::Percent)))],
+            keeps: None,
             links: links(m.id),
             trivia: Default::default(),
         });
@@ -156,6 +162,7 @@ impl Printer<'_> {
                 id: Some(m.id.to_string()),
                 name: (!m.name.is_empty()).then(|| m.name.clone()),
                 fields: values(&m.values, params),
+                keeps: None,
                 links: links(m.id),
                 trivia: Default::default(),
             }
