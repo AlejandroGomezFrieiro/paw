@@ -547,12 +547,16 @@ they ask the kernel what it holds.
 1. To check the docs with Vale, run `tools/vale.sh`. Vale must report 0
    errors. To check only the pages that you changed, give them:
    `tools/vale.sh docs/how-to/run-the-tests.md`.
-2. To check the Lua API reference, run
+2. To check the Lua API, run
    `tests/tools/run.sh --clean --no-plugins -l tools/apidoc.lua check`.
-   It names each function that has no doc comment, and it says if
-   `docs/reference/api.md` is out of date.
-3. If you changed a doc comment, make the API reference again:
-   `tests/tools/run.sh --clean --no-plugins -l tools/apidoc.lua`.
+   It names each function that has no doc comment, and it says if a
+   Teal declaration or a schema that git keeps is out of date.
+3. If you changed the signature of a function, or a Rust type of the
+   kernel's data, make the declarations again and commit them:
+   `tests/tools/run.sh --clean --no-plugins -l tools/apidoc.lua`. The API
+   reference (`docs/reference/api.md`) is not in git: the tests make it
+   again when a doc comment changes, and `tools/apidoc.sh` makes it at
+   any time.
 4. If you changed a lesson of the tutor, make the course again:
    `tests/tools/run.sh --clean --no-plugins -l extensions/tutor/make-docs.lua`.
 
@@ -597,8 +601,8 @@ Run `nix flake check`, which builds paw and runs the following checks:
   of the Teal files (`tools/tlcheck.sh`), `luacheck` on the Lua files, and
   the format of both with StyLua and cerulean.
 - The check of the API reference and the Teal declarations
-  (`tools/apidoc.lua check`), which fails when a file that it makes is out
-  of date, when a public function has no doc comment, or when an `any` is
+  (`tools/apidoc.lua check`), which fails when a file that it makes and
+  git keeps is out of date, when a public function has no doc comment, or when an `any` is
   not on its allow-list.
 - The check against tests that depend on time or on your computer,
   the rule `testlint` of `tools/lint.lua`, which fails on a count over

@@ -100,7 +100,7 @@ end)
 test("a binary that lacks a function of the runtime's kernel API fails at the start", function()
   local printed, passed = run_fixture({
     ["four.lua"] = FOUR,
-    ["declarations.txt"] = "function paw.api.version_of_tomorrow(opts) end\nfunction paw.api.part_add(opts) end\n",
+    ["declarations.txt"] = "local record api\n   version_of_tomorrow: function(opts: {})\n   part_add: function()\nend\n",
   })
   eq(
     printed:find("the paw binary is older than the runtime: it has no paw.api.version_of_tomorrow.", 1, true) ~= nil,

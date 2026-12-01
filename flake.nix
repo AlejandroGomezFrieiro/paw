@@ -259,6 +259,8 @@
           # runtime/ for the Teal declarations (runtime/types) and the
           # runtime's Teal modules they name; tlconfig.lua points at them.
           cp -r extensions examples config runtime tlconfig.lua $out/share/paw/
+          mkdir -p $out/share/paw/runtime/meta
+          cp ${apidocProducts pkgs}/paw.lua $out/share/paw/runtime/meta/
           # `PAW_HOME` is where `paw doctor` finds its script. ffmpeg is
           # there for MP3, Ogg and Opus export (no codec is linked into the
           # program); it goes last on the PATH, so that the user's own wins.
@@ -381,7 +383,9 @@
         mkdir styles
         for d in ${valeStyles pkgs}/* $src/.vale/styles/*; do ln -s "$d" styles/; done
         export VALE_STYLES_PATH=$PWD/styles
-        cd $src
+        cp -r --no-preserve=mode $src tree
+        cp ${apidocProducts pkgs}/api.md tree/docs/reference/api.md
+        cd tree
         vale --config .vale.ini README.md AGENTS.md CODING_STANDARDS.md docs crates/*/README.md extensions/*/README.md extensions/*/doc web/*/README.md bench/README.md bench/DAWS.md
         touch $out
       '';
@@ -394,6 +398,7 @@
       pkgs.runCommand "paw-website" {
         src = nixpkgs.lib.cleanSource ./.;
         nativeBuildInputs = [pkgs.mdbook pkgs.luajit];
+        PAW_API_PAGE = "${apidocProducts pkgs}/api.md";
       } ''
         cd $src
         tools/website/build.sh $TMPDIR/out
@@ -407,6 +412,15 @@
         PAW_POD = (browserpod pkgs).image;
       };
 
+    /**
+    The scratch home and XDG folders of a paw that a derivation runs.
+    */
+    pawScratch = ''
+      export HOME=$TMPDIR/home XDG_CACHE_HOME=$TMPDIR/cache XDG_CONFIG_HOME=$TMPDIR/config
+      export XDG_DATA_HOME=$TMPDIR/data XDG_STATE_HOME=$TMPDIR/state XDG_RUNTIME_DIR=$TMPDIR/run
+      mkdir -p $HOME $XDG_RUNTIME_DIR
+    '';
+
     # A check that runs paw on the source tree, as `paw --clean
     # --no-plugins -l <script>`: the program of this commit, with a scratch
     # home and scratch XDG folders. It needs no display, audio or plugin.
@@ -415,12 +429,29 @@
         src = nixpkgs.lib.cleanSource ./.;
         nativeBuildInputs = [(rust pkgs).programs];
       } ''
-        export HOME=$TMPDIR/home XDG_CACHE_HOME=$TMPDIR/cache XDG_CONFIG_HOME=$TMPDIR/config
-        export XDG_DATA_HOME=$TMPDIR/data XDG_STATE_HOME=$TMPDIR/state XDG_RUNTIME_DIR=$TMPDIR/run
-        mkdir -p $HOME $XDG_RUNTIME_DIR
+        ${pawScratch}
         cd $src
         ${script}
         touch $out
+      '';
+
+    /**
+    What tools/apidoc.lua makes that git does not keep, from the doc
+    comments of this commit: api.md, the API reference, for the website
+    and the check of the docs, and paw.lua, the LuaLS meta file, for the
+    package.
+    */
+    apidocProducts = pkgs:
+      pkgs.runCommand "paw-apidoc" {
+        src = nixpkgs.lib.cleanSource ./.;
+        nativeBuildInputs = [(rust pkgs).programs];
+      } ''
+        ${pawScratch}
+        cp -r --no-preserve=mode $src tree
+        cd tree
+        paw --clean --no-plugins -l tools/apidoc.lua products
+        mkdir -p $out
+        cp docs/reference/api.md runtime/meta/paw.lua $out/
       '';
 
     # The strict check of every Teal file (tools/tlcheck.sh): paw.lang.check,
@@ -611,6 +642,7 @@
       {
         default = paw pkgs;
         website = website pkgs;
+        apidoc = apidocProducts pkgs;
         paw = only pkgs "paw";
         paw-gui = only pkgs "paw-gui";
         paw-mcp = only pkgs "paw-mcp";
@@ -756,6 +788,7 @@
           PAW_CARGO = "${pkgs.cargo}/bin/cargo";
           shellHook = ''
             export PATH="$PWD/tools/bin:$PATH"
+            [ -x tools/apidoc.sh ] && tools/apidoc.sh --if-built || true
           '';
           # Worktrees share cached builds of crates that compile without incremental mode.
           RUSTC_WRAPPER = "sccache";

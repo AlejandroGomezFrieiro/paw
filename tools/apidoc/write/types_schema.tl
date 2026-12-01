@@ -1,12 +1,21 @@
--- The writer of the records of runtime/lua/paw/types.tl that the kernel's
--- schema gives (`paw.api.api_schema`): the lines between its two marks
--- come from the Rust types, and the rest of the file stays as it is.
+--- The writer of runtime/lua/paw/types/schema.tl: the records and enums of
+--- the kernel's schema (`paw.api.api_schema`, from the Rust types), and the
+--- interface `Types` that runtime/lua/paw/types.tl extends, so that each is
+--- `types.Name`. A Teal type that the schema gives by `x-teal` names a
+--- record that paw/types/base.tl defines by hand.
 local model = require("apidoc.model")
 local names = require("apidoc.names")
 
-local PATH = "runtime/lua/paw/types.tl"
-local BEGIN = "  -- The records below come from paw.api.api_schema (tools/apidoc.lua): change the Rust types."
-local END = "  -- The end of the records from paw.api.api_schema."
+local PATH = "runtime/lua/paw/types/schema.tl"
+
+local BUILTIN: {string: boolean} = {
+  any = true,
+  boolean = true,
+  integer = true,
+  ["nil"] = true,
+  number = true,
+  string = true,
+}
 
 local function doc(out: {string}, lines: {string}, pad: string)
   for _, line in ipairs(lines) do
@@ -14,14 +23,41 @@ local function doc(out: {string}, lines: {string}, pad: string)
   end
 end
 
-local function text(m: model.Model, run: model.Run): string
-  local head, tail = (run.current or ""):match(
-    "^(.-" .. BEGIN:gsub("%p", "%%%0") .. "\n).-(" .. END:gsub("%p", "%%%0") .. ".*)$"
+--- A Teal type of the schema with each name that this file does not define
+--- taken from paw/types/base.tl: `string | NestPart` is `string | base.NestPart`.
+local function qualified(teal: string, defined: {string: boolean}): string
+  return (
+    teal:gsub(
+      "[%a_][%w_]*",
+      function(word: string): string
+        if BUILTIN[word] or defined[word] then
+          return word
+        end
+        return "base." .. word
+      end
+    )
   )
-  if not head then
-    error(PATH .. ": the marks of the generated records are missing")
+end
+
+local function text(m: model.Model): string
+  local defined: {string: boolean} = {}
+  for _, enum in ipairs(m.schema.enums) do
+    defined[enum.name] = true
   end
-  local out: {string} = {}
+  for _, record in ipairs(m.schema.records) do
+    defined[record.name] = true
+  end
+  local out: {string} = {
+    "-- " .. names.HEADER,
+    "-- Made from paw.api.api_schema, the schema of the Rust types that read and",
+    "-- write the data of `paw.api`: change the Rust types. runtime/lua/paw/types.tl",
+    "-- gives each record and enum as `types.Name`.",
+    "",
+    'local type base = require("paw.types.base")',
+    "",
+    "local record schema",
+  }
+  local aliases: {string} = {}
   for _, enum in ipairs(m.schema.enums) do
     out[#out + 1] = ""
     doc(out, enum.doc, "  ")
@@ -30,6 +66,7 @@ local function text(m: model.Model, run: model.Run): string
       out[#out + 1] = '    "' .. value .. '"'
     end
     out[#out + 1] = "  end"
+    aliases[#aliases + 1] = enum.name
   end
   for _, record in ipairs(m.schema.records) do
     out[#out + 1] = ""
@@ -37,11 +74,24 @@ local function text(m: model.Model, run: model.Run): string
     out[#out + 1] = "  record " .. record.name
     for _, f in ipairs(record.fields) do
       doc(out, f.doc, "    ")
-      out[#out + 1] = "    " .. (names.KEYWORDS[f.name] and '["' .. f.name .. '"]' or f.name) .. ": " .. f.teal
+      local name = names.KEYWORDS[f.name] and '["' .. f.name .. '"]' or f.name
+      out[#out + 1] = "    " .. name .. ": " .. qualified(f.teal, defined)
     end
     out[#out + 1] = "  end"
+    aliases[#aliases + 1] = record.name
   end
-  return head .. table.concat(out, "\n") .. "\n\n" .. tail
+  out[#out + 1] = ""
+  out[#out + 1] = "  --- Each record and enum of this file, as `paw.types` gives it."
+  out[#out + 1] = "  interface Types"
+  for _, name in ipairs(aliases) do
+    out[#out + 1] = "    type " .. name .. " = " .. name
+  end
+  out[#out + 1] = "  end"
+  out[#out + 1] = "end"
+  out[#out + 1] = ""
+  out[#out + 1] = "return schema"
+  out[#out + 1] = ""
+  return table.concat(out, "\n")
 end
 
 local writer: model.Writer = {path = PATH, text = text}

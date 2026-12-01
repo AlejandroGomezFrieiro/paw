@@ -16,7 +16,12 @@ local record teal
   RECORDS: {{string}}
 end
 
-teal.RECORDS = {{"types", "runtime/lua/paw/types.tl"}, {"contracts", "runtime/lua/paw/contracts.tl"}}
+teal.RECORDS = {
+  {"types", "runtime/lua/paw/types.tl"},
+  {"types", "runtime/lua/paw/types/base.tl"},
+  {"types", "runtime/lua/paw/types/schema.tl"},
+  {"contracts", "runtime/lua/paw/contracts.tl"},
+}
 
 local loaded = package.loaded as {string: any}
 local TEAL = {".tl", "/init.tl"}
@@ -183,14 +188,21 @@ end
 -- field of the module's record, `changed: events.Event<Changed>`, under a
 -- comment `--- The event `option.changed`: when it comes.`.
 
--- The file of a record type as a module names it: its own, types.tl or
--- the kernel's events. Nil for the empty payload of paw/events.tl.
+-- The file of a record type as a module names it: its own, a file of
+-- `paw.types` or the kernel's events. Nil for the empty payload of
+-- paw/events.tl.
 local function record_file(type_name: string, path: string): string, string
   local qualifier, name = type_name:match("^([%w_]+)%.([%w_]+)$")
   if not qualifier then
     return path, type_name
   end
   if qualifier == "types" then
+    for _, records in ipairs(teal.RECORDS) do
+      local text = records[1] == "types" and source.read(records[2]) or ""
+      if text:find("\n%s*record " .. name .. "%f[^%w_]") then
+        return records[2], name
+      end
+    end
     return "runtime/lua/paw/types.tl", name
   end
   if qualifier == "kernel" then

@@ -37,8 +37,9 @@ local ROOTS = {
 -- compiler and library, the guides of Rust that come from outside, the
 -- engine of OpenUtau (its words are its own), the paused window, dated logs
 -- and results of benchmarks, and the recordings of the terminal. This rule
--- and its list are left out too, and the checkouts of agents inside the
--- owner's checkout.
+-- and its list are left out too, the checkouts of agents inside the
+-- owner's checkout, and what tools/apidoc.lua makes from the doc comments
+-- that this rule reads in their source (git does not keep it).
 local SKIP = {
   "runtime/lua/tl.lua",
   "runtime/lua/compat53/",
@@ -49,6 +50,8 @@ local SKIP = {
   "bench/results/",
   "tools/lint/part.lua",
   "tools/lint/part-allowed.txt",
+  "docs/reference/api.md",
+  "runtime/meta/",
   ".claude/worktrees/",
 }
 
