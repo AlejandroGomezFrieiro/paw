@@ -55,6 +55,7 @@ impl Client {
         Self::start(
             Options {
                 schema: Some(SchemaSource::File(path)),
+                ..Options::default()
             },
             Value::Null,
         )

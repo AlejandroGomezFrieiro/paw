@@ -6,6 +6,84 @@ local util = paw.util
 local command, map = paw.command, paw.keymap.set
 local cursor, transport = paw.cursor, paw.transport
 local keymap, edit = paw.keymap, paw.edit
+local selection = paw.selection
+--- Run `fn(region, ctx, only)` on the selection `sel` of an operator: once
+--- on the span of a set of things, with `only` the ids that `only_of` gives
+--- for them, else on each range from the last to the first.
+local function on_set(sel, ctx, only_of, fn)
+  if sel.family == "objects" then
+    ctx.member = sel.members[sel.primary]
+    return fn(selection.span(sel), ctx, only_of(sel))
+  end
+  selection.each(sel, function(region, member)
+    ctx.member = member
+    fn(region, ctx)
+  end)
+end
+--- The place of `member` among the members of `sel`, from 1.
+local function index_of(sel, member)
+  for i, m in ipairs(sel.members) do
+    if m == member then return i end
+  end
+  return 1
+end
+--- The number of pieces that the selection `sel` fills a register with: one
+--- for a set of things (one value over their span), else one per range.
+local function piece_count(sel) return sel.family == "objects" and 1 or #sel.members end
+--- Run `take(region, ctx, only)` on the selection as `on_set` does, and put
+--- one value in the register: what `take` gave, or with several ranges a
+--- register of pieces, each member's value with its offset from the first
+--- member. Gives the value. `yank` as for `paw.keymap.setreg`.
+local function to_register(sel, ctx, only_of, take, yank)
+  if piece_count(sel) == 1 then
+    local value
+    on_set(sel, ctx, only_of, function(region, c, only) value = take(region, c, only) end)
+    keymap.setreg(value, ctx.register, yank)
+    return value
+  end
+  local first = sel.members[1].region
+  local pieces = {}
+  on_set(
+    sel,
+    ctx,
+    only_of,
+    function(region, c)
+      pieces[index_of(sel, c.member)] =
+        { value = take(region, c), row = region.r0 - first.r0, beat = region.c0 - first.c0 }
+    end
+  )
+  local value = { kind = "pieces", pieces = pieces }
+  keymap.setreg(value, ctx.register, yank)
+  return value
+end
+--- `p` in visual mode on the selection `sel`: `put(region, ctx, only, value)`
+--- replaces each member with the register, or with a register of pieces as
+--- many as the members, member N with piece N. What was replaced goes to
+--- the unnamed register, as pieces when there are several.
+local function replace_each(sel, ctx, only_of, put)
+  local value = keymap.getreg(ctx.register)
+  if not value then return paw.notify("nothing to paste yet", "warn") end
+  local n = piece_count(sel)
+  local pieces = value.kind == "pieces" and value.pieces or nil
+  if pieces and #pieces ~= n then
+    return paw.notify(string.format("the register has %d pieces and the selection %d", #pieces, n), "warn")
+  end
+  local replaced = to_register(
+    sel,
+    { register = nil, mode = ctx.mode, count = ctx.count, selection = sel },
+    only_of,
+    function(region, c, only)
+      local piece = pieces and pieces[index_of(sel, c.member)].value or value
+      return put(region, c, only, piece, n > 1)
+    end
+  )
+  return replaced
+end
+--- True when the operator acts on the primary member of its selection now.
+local function on_primary(ctx)
+  local sel = ctx.selection
+  return not sel or ctx.member == sel.members[sel.primary]
+end
 local roll = paw.ui.views:get("pianoroll")
 local common = require("paw.defaults.common")
 local motion, need_part, amap = common.motion, common.need_part, common.amap
@@ -149,7 +227,6 @@ map("<C-i>", function(ctx) keymap.jump(-(ctx.count or 1)) end, { desc = "Forward
 map("v", function() keymap.visual_start("v") end, { mode = nx, desc = "Select a stretch of time" })
 map("V", function() keymap.visual_start("V") end, { mode = nx, desc = "Select whole rows" })
 map("<C-v>", function() keymap.visual_start("b") end, { mode = nx, desc = "Select a block" })
-map("gv", keymap.visual_restore, { desc = "Select what was selected last" })
 map("o", keymap.visual_swap, { mode = "x", desc = "Go to the other end of the selection" })
 map("/", "search", { mode = nx, desc = "Find by name" })
 map("n", function(ctx) keymap.search_next(1, ctx.count) end, util.merge(far, { desc = "Next match" }))
@@ -201,7 +278,7 @@ map("<leader>rl", "region.loop", { desc = "Set the playback loop to the region t
 -- selection, as `:'<,'>export` is.
 local function export_with(words)
   return function()
-    local from_visual = keymap.mode == "x" and keymap.selection() ~= nil
+    local from_visual = keymap.mode == "x" and selection.get() ~= nil
     if from_visual then keymap.set_mode("n") end
     paw.commands.exec((from_visual and "'<,'>" or "") .. "export " .. words)
   end
@@ -211,7 +288,7 @@ map("<leader>es", export_with("stems"), { mode = nx, desc = "Export the stems: o
 map("<leader>et", export_with("parts"), { mode = nx, desc = "Export the parts: one file for each part" })
 map("<leader>er", export_with("regions"), { mode = nx, desc = "Export the regions: one file for each region" })
 map("<leader>ep", function()
-  local from_visual = keymap.mode == "x" and keymap.selection() ~= nil
+  local from_visual = keymap.mode == "x" and selection.get() ~= nil
   if from_visual then keymap.set_mode("n") end
   paw.export.pick(from_visual and "'<,'>" or nil)
 end, { mode = nx, desc = "Pick an export preset: its plan shows, Enter exports" })
@@ -325,8 +402,8 @@ amap("za", "fold.toggle", "Fold the group or fold at the cursor, or open it")
 amap("zc", "fold.close", "Fold the group or fold at the cursor")
 amap("zd", "fold.delete", "Delete the fold at the cursor (its parts stay)")
 amap("zE", "fold.clear", "Delete every fold of this window")
-keymap.operator("zf", function(region)
-  local f, why = paw.folds.make(paw.scope.of_region(region))
+keymap.operator("zf", function(sel)
+  local f, why = paw.folds.make(paw.scope.of_region(selection.span(sel)))
   if not f then return paw.notify(why, "warn") end
   paw.notify(
     string.format("folded %s (%s) · `za` opens it, `zd` deletes it", paw.folds.name(f), paw.folds.describe(f))
@@ -341,7 +418,8 @@ amap("zr", "fold.less", "Open one more level of regions")
 -- Scopes (paw/scope.tl): `zn` enters what a motion covers in this window,
 -- `znn` the innermost scope at the cursor; `zw` goes up, `zW` to the song,
 -- `]z` `[z` to the scopes beside. The `<leader>z` keys open and name them.
-keymap.operator("zn", function(region, ctx)
+keymap.operator("zn", function(sel, ctx)
+  local region = selection.span(sel)
   local spec
   if ctx.keys == "znn" then
     spec = paw.scope.at_cursor()
@@ -365,9 +443,9 @@ for _, how in ipairs({ { "s", "split", "split" }, { "v", "vsplit", "vertical spl
   map("<leader>z" .. how[1], function()
     local spec
     if keymap.mode == "x" then
-      local reg = keymap.selection()
+      local sel = selection.get()
       keymap.set_mode("n")
-      spec = reg and paw.scope.of_region(reg)
+      spec = sel and paw.scope.of_region(selection.span(sel))
     end
     local ok, err = pcall(paw.scope.open, how[2], spec)
     if not ok then return paw.notify(tostring(err), "warn") end
@@ -410,7 +488,7 @@ amap("<leader>ts", "send", "Send the part's sound to another as well")
 -- Freeze (paw/freeze.lua): the part, or the selected parts, plays a render of itself.
 for lhs, name in pairs({ ["<leader>tf"] = "freeze", ["<leader>tF"] = "unfreeze" }) do
   map(lhs, function()
-    local from_visual = keymap.mode == "x" and keymap.selection() ~= nil
+    local from_visual = keymap.mode == "x" and selection.get() ~= nil
     if from_visual then keymap.set_mode("n") end
     paw.commands.exec((from_visual and "t'<,'>" or "") .. name)
   end, {
@@ -524,59 +602,90 @@ end
 -- Arrange: operators.
 -- An operator acts on parts and clips: on the master, which has no clips
 -- and no place in the list of parts, it says so.
-local function aop(lhs, fn, desc)
-  keymap.operator(lhs, function(region, ctx)
+--- An operator of the arrange view: `fn(region, ctx, only)` on each range
+--- of the selection, or on the span of a selection of clips with `only`
+--- the set of their ids.
+local function aop(lhs, fn, desc, opts)
+  keymap.operator(lhs, function(sel, ctx)
     local n = #paw.groups.rows()
-    if cursor.on_master() or (n > 0 and region.r0 > n) then
+    if cursor.on_master() or (n > 0 and selection.span(sel).r0 > n) then
       return paw.notify("the master part has no clips and stays: move to a part with `k`", "warn")
     end
-    return fn(region, ctx)
+    return on_set(sel, ctx, selection.ids, fn)
+  end, util.merge({ view = "arrange", desc = desc }, opts or {}))
+end
+--- An operator of the arrange view that fills the register once for the
+--- whole selection: `take(region, ctx, only)` gives the value of a member.
+local function aop_register(lhs, take, desc, yank)
+  keymap.operator(lhs, function(sel, ctx)
+    local n = #paw.groups.rows()
+    if cursor.on_master() or (n > 0 and selection.span(sel).r0 > n) then
+      return paw.notify("the master part has no clips and stays: move to a part with `k`", "warn")
+    end
+    return to_register(sel, ctx, selection.ids, take, yank)
   end, { view = "arrange", desc = desc })
 end
-aop("d", function(region, ctx)
-  keymap.setreg(edit.arrange.delete(region), ctx.register)
-  if region.kind == "line" then settle(region.r0) end
+aop_register("d", function(region, _, only)
+  local value = edit.arrange.delete(region, only)
+  if region.kind == "line" and not only then settle(region.r0) end
+  return value
 end, "Delete")
-aop("y", function(region, ctx)
-  local value = edit.arrange.yank(region)
-  keymap.setreg(value, ctx.register, true)
-  if value.kind == "parts" then
+keymap.operator("y", function(sel, ctx)
+  local value = to_register(
+    sel,
+    ctx,
+    selection.ids,
+    function(region, _, only) return edit.arrange.yank(region, only) end,
+    true
+  )
+  if value.kind == "pieces" then
+    paw.notify("yanked " .. selection.count_words(sel))
+  elseif value.kind == "parts" then
     paw.notify(#value.parts == 1 and "yanked part " .. value.parts[1].name or "yanked " .. #value.parts .. " parts")
   else
     paw.notify("yanked " .. util.amount(value.length, "beat"))
   end
-end, "Yank")
-aop("c", function(region, ctx)
-  -- Empty the stretch and start a fresh clip there, open for typing notes.
+end, { view = "arrange", desc = "Yank" })
+aop_register("c", function(region, ctx, only)
   local c0, c1 = edit.arrange.span(region)
   if c1 - c0 < 1e-9 then
     c0, c1 = cursor.beat, cursor.beat + paw.opt.clip_length
   end
-  local removed = edit.arrange.delete(util.merge(region, { kind = "char", c0 = c0, c1 = c1 }))
-  keymap.setreg(removed, ctx.register)
+  local removed = edit.arrange.delete(util.merge(region, { kind = "char", c0 = c0, c1 = c1 }), only)
+  if not on_primary(ctx) then return removed end
   local part = need_part()
-  if not part then return end
+  if not part then return removed end
   cursor.set_beat(c0)
   -- The new clip takes the name of the one it replaces.
   local first = removed.rows[1] and removed.rows[1][1]
   roll:edit(part:add_clip({ start = c0, length = c1 - c0, name = first and first.name or nil }))
   keymap.set_mode("i")
+  return removed
 end, "Change: empty it and enter notes")
 --- Move a region's clips by grid steps, each keeping its offset from the
 --- grid, and the cursor with them so that `.` finds them again.
-local function shift(region, steps)
-  local by = edit.arrange.shift(region, steps)
-  if region.kind ~= "line" then cursor.set_tick(cursor.tick + paw.timegrid.tick(by)) end
+local function shift(region, steps, only, ctx)
+  local by = edit.arrange.shift(region, steps, only)
+  if region.kind ~= "line" and on_primary(ctx) then cursor.set_tick(cursor.tick + paw.timegrid.tick(by)) end
 end
-aop(">", function(region, ctx) shift(region, region.visual and ctx.count or 1) end, "Move clips later")
-aop("<lt>", function(region, ctx) shift(region, -(region.visual and ctx.count or 1)) end, "Move clips earlier")
-aop("=", edit.arrange.quantize, "Snap clips and their notes to the grid")
-keymap.operator("gc", edit.arrange.mute, { view = "arrange", desc = "Mute or unmute", role = "mute" })
-aop("gl", function(region)
+aop(
+  ">",
+  function(region, ctx, only) shift(region, ctx.mode == "x" and ctx.count or 1, only, ctx) end,
+  "Move clips later"
+)
+aop(
+  "<lt>",
+  function(region, ctx, only) shift(region, -(ctx.mode == "x" and ctx.count or 1), only, ctx) end,
+  "Move clips earlier"
+)
+aop("=", function(region, _, only) edit.arrange.quantize(region, only) end, "Snap clips and their notes to the grid")
+aop("gc", function(region, _, only) edit.arrange.mute(region, only) end, "Mute or unmute", { role = "mute" })
+keymap.operator("gl", function(sel)
+  local region = selection.span(sel)
   local c0, c1 = edit.arrange.span(region)
   if c1 <= c0 then return end
   paw.cmd("transport.loop_beats", { c0, c1 })
-end, "Set the playback loop to this and turn looping on")
+end, { view = "arrange", desc = "Set the playback loop to this and turn looping on" })
 
 -- Arrange: what is done so often that it has a key of its own.
 amap("x", function() keymap.normal("dic") end, "Delete the clip")
@@ -640,57 +749,102 @@ amap("<leader>ax", "lane.clear", "Clear the volume automation")
 -- Arrange: on a selection.
 -- `role` as in normal mode: `]` `[` run at once, as they do there, though `]g` waits for its `g`.
 local function ax(lhs, fn, desc, role)
-  map(lhs, nil, { view = "arrange", mode = "x", operator = fn, desc = desc, role = role })
+  map(lhs, nil, {
+    view = "arrange",
+    mode = "x",
+    operator = function(sel, ctx) return on_set(sel, ctx, selection.ids, fn) end,
+    desc = desc,
+    role = role,
+  })
 end
-ax("x", function(region, ctx) keymap.setreg(edit.arrange.delete(region), ctx.register) end, "Delete")
-ax("p", function(region, ctx)
-  local value = keymap.getreg(ctx.register)
-  if not value then return paw.notify("nothing to paste yet", "warn") end
-  local replaced = edit.arrange.delete(region)
-  if region.kind == "line" then settle(region.r0) end
-  edit.arrange.paste(value, true, ctx.count)
-  keymap.setreg(replaced)
-end, "Replace with the register")
-ax("J", function(region)
+map("x", nil, {
+  view = "arrange",
+  mode = "x",
+  desc = "Delete",
+  operator = function(sel, ctx)
+    to_register(sel, ctx, selection.ids, function(region, _, only) return edit.arrange.delete(region, only) end)
+  end,
+})
+map("p", nil, {
+  view = "arrange",
+  mode = "x",
+  desc = "Replace with the register",
+  operator = function(sel, ctx)
+    replace_each(sel, ctx, selection.ids, function(region, c, only, value, several)
+      local replaced = edit.arrange.delete(region, only)
+      if region.kind == "line" and not only then settle(region.r0) end
+      if several then
+        cursor.set_part(paw.groups.rows()[math.floor(region.r0)])
+        cursor.set_beat(region.c0)
+      end
+      edit.arrange.paste(value, true, c.count)
+      return replaced
+    end)
+  end,
+})
+ax("J", function(region, _, only)
   for _, id in ipairs(edit.arrange.parts(region)) do
     local c0, c1 = edit.arrange.span(region)
-    edit.arrange.join(id, c0, c1, region.clips)
+    edit.arrange.join(id, c0, c1, only)
   end
 end, "Join the clips")
 map("S", "clip.split", { view = "arrange", mode = "x", desc = "Split the chosen clips at the cursor" })
-ax("~", edit.arrange.mute, "Mute or unmute")
-ax("M", edit.arrange.mute, "Mute or unmute")
-ax("<CR>", function(region)
-  local ids = {}
-  for _, part in ipairs(edit.arrange.parts(region)) do
-    for _, c in ipairs(api.clip_list(part)) do
-      local inside
-      if region.clips then
-        inside = region.clips[c.id]
-      else
-        inside = region.kind == "line" or (c.start < region.c1 - 1e-9 and c.start + c.length > region.c0 + 1e-9)
+ax("~", function(region, _, only) edit.arrange.mute(region, only) end, "Mute or unmute")
+ax("M", function(region, _, only) edit.arrange.mute(region, only) end, "Mute or unmute")
+map("<CR>", nil, {
+  view = "arrange",
+  mode = "x",
+  desc = "Edit the notes of the selected MIDI clips together",
+  operator = function(sel)
+    local ids, seen = {}, {}
+    selection.each(sel, function(region, member)
+      for _, part in ipairs(edit.arrange.parts(region)) do
+        for _, c in ipairs(api.clip_list(part)) do
+          local inside
+          if member.ref then
+            inside = member.ref.id == c.id
+          else
+            inside = region.kind == "line" or (c.start < region.c1 - 1e-9 and c.start + c.length > region.c0 + 1e-9)
+          end
+          if inside and c.kind == "midi" and not seen[c.id] then
+            seen[c.id] = true
+            table.insert(ids, 1, c.id)
+          end
+        end
       end
-      if inside and c.kind == "midi" then ids[#ids + 1] = c.id end
-    end
-  end
-  local under = paw.cursor.clip()
-  paw.roll_clips.open(ids, under and under.id)
-end, "Edit the notes of the selected MIDI clips together")
+    end)
+    local under = paw.cursor.clip()
+    paw.roll_clips.open(ids, under and under.id)
+  end,
+})
 -- The main value of what is selected: whole parts (`V`) their volume, a
 -- stretch of time the pitch of the notes that start in it; the second the parts' pan.
 local function main_value(sign)
-  return function(region, ctx)
+  return function(region, ctx, only)
     local n = sign * (ctx.count or 1)
-    if region.kind ~= "line" then return edit.arrange.transpose(region, n) end
+    if region.kind ~= "line" or only then return edit.arrange.transpose(region, n, only) end
     for _, id in ipairs(paw.groups.sounding(edit.arrange.parts(region))) do
       local part = paw.part(id)
       part.volume = util.fader_db(part.volume, part.volume + n)
     end
   end
 end
+--- The parts of a region, or of the clips `only`.
+local function parts_of(region, only)
+  if not only then return edit.arrange.parts(region) end
+  local out, seen = {}, {}
+  for id in pairs(only) do
+    local part = api.clip_get(id).part
+    if not seen[part] then
+      seen[part], out[#out + 1] = true, part
+    end
+  end
+  table.sort(out)
+  return out
+end
 local function pan_value(sign)
-  return function(region, ctx)
-    for _, id in ipairs(paw.groups.sounding(edit.arrange.parts(region))) do
+  return function(region, ctx, only)
+    for _, id in ipairs(paw.groups.sounding(parts_of(region, only))) do
       local part = paw.part(id)
       part.pan = util.clamp(util.round(part.pan + 0.1 * sign * (ctx.count or 1), 0.01), -1, 1)
     end
@@ -702,8 +856,8 @@ ax("+", main_value(1), "Parts louder, or the notes in the selection up")
 ax("-", main_value(-1), "Parts softer, or the notes in the selection down")
 ax("]", pan_value(1), "Pan the parts right", "second+")
 ax("[", pan_value(-1), "Pan the parts left", "second-")
-ax("L", function(region, ctx) shift(region, ctx.count or 1) end, "Move the clips right")
-ax("H", function(region, ctx) shift(region, -(ctx.count or 1)) end, "Move the clips left")
+ax("L", function(region, ctx, only) shift(region, ctx.count or 1, only, ctx) end, "Move the clips right")
+ax("H", function(region, ctx, only) shift(region, -(ctx.count or 1), only, ctx) end, "Move the clips left")
 
 -- Device panel: its rows are devices and parameters (paw/device_rows.lua).
 paw.device_rows = require("paw.device_rows")
@@ -826,19 +980,20 @@ pmap("gp", "transport.to_cursor", "Playhead to the cursor")
 -- `ie` everything. `a` takes in what surrounds the object. A count takes
 -- more of them, and the same object again in visual mode takes one more.
 local function pobject(lhs, fn, desc) keymap.textobject(lhs, fn, { view = "pianoroll", desc = desc }) end
---- The region of `picked`: a plain block when the block holds no other
---- note, else one that names its notes.
-local function region_of(notes, picked, to)
-  local reg = noteobj.region(picked, to)
+--- The region of `picked`. With `things`, and when the block holds other
+--- notes, the notes too: a selection of notes. Else a plain block.
+local function region_of(notes, picked, to, things)
+  local reg, refs = noteobj.region(picked, to)
   if not reg then return end
+  if things then return reg, refs end
   local count = 0
   for _, n in ipairs(notes) do
     if n.pitch >= reg.r0 and n.pitch <= reg.r1 and n.start >= reg.c0 - 1e-9 and n.start < reg.c1 - 1e-9 then
       count = count + 1
     end
   end
-  if count == #picked then reg.notes = nil end
-  return reg
+  if count == #picked then return reg end
+  return reg, refs
 end
 --- A stretch of the roll's time at every pitch.
 local function stretch(c0, c1)
@@ -864,7 +1019,7 @@ for _, lhs in ipairs({ "in", "an" }) do
       end
       -- `an`: up to where the next note of the voice starts.
       local after = lhs == "an" and voice[last + 1]
-      return region_of(notes, picked, after and after.start)
+      return region_of(notes, picked, after and after.start, lhs == "in")
     end,
     lhs == "in" and "The note under the cursor (2in: and the next of its voice)"
       or "The note and the rest after it, up to the next of its voice"
@@ -878,7 +1033,7 @@ for _, lhs in ipairs({ "ic", "ac" }) do
       if not notes then return end
       local chord = noteobj.chords(notes, at, roll:beat(), ctx.count or 1)
       if #chord == 0 then return end
-      if lhs == "ic" then return region_of(notes, chord) end
+      if lhs == "ic" then return region_of(notes, chord, nil, true) end
       -- `ac`: the chord as the harmony reads it (a broken chord too): every
       -- note that starts while it holds, in the phrase of the chord. Where
       -- no chord is read, the notes that sound with these.
@@ -940,7 +1095,7 @@ for _, lhs in ipairs({ "iv", "av" }) do
       if not at then return end
       local voice = noteobj.voice(notes, at)
       if lhs == "av" then voice = noteobj.doublings(notes, voice) end
-      return region_of(notes, voice)
+      return region_of(notes, voice, nil, lhs == "iv")
     end,
     lhs == "iv" and "The voice of the note under the cursor: the top line, the bass, or the line between"
       or "The voice and the notes that double it in other octaves"
@@ -952,7 +1107,7 @@ for _, lhs in ipairs({ "i=", "a=" }) do
     function()
       local notes, at = here()
       if not notes then return end
-      return region_of(notes, noteobj.pitch(notes, at and at.pitch or roll.pitch, lhs == "a="))
+      return region_of(notes, noteobj.pitch(notes, at and at.pitch or roll.pitch, lhs == "a="), nil, lhs == "i=")
     end,
     lhs == "i=" and "Every note of the pitch under the cursor"
       or "Every note of the pitch class under the cursor, in every octave"
@@ -990,28 +1145,52 @@ local function editing()
   local portions = roll:portions()
   return #portions > 1 and portions or roll:clip()
 end
+--- An operator of the piano roll: `fn(clip, region, ctx, only)` on each
+--- range of the selection, or on the span of a selection of notes with
+--- `only` their ids by clip.
 local function pop(lhs, fn, desc)
-  keymap.operator(lhs, function(region, ctx)
-    if roll:clip() then return fn(editing(), region, ctx) end
+  keymap.operator(lhs, function(sel, ctx)
+    if not roll:clip() then return end
+    on_set(sel, ctx, selection.notes, function(region, c, only) fn(editing(), region, c, only) end)
   end, { view = "pianoroll", desc = desc })
 end
-pop("d", function(clip, region, ctx) keymap.setreg(edit.roll.delete(clip, region), ctx.register) end, "Delete")
-pop("y", function(clip, region, ctx)
-  local value = edit.roll.yank(clip, region)
-  keymap.setreg(value, ctx.register, true)
+--- An operator of the piano roll that fills the register once for the
+--- whole selection: `take(clip, region, ctx, only)` gives the value of a
+--- member.
+local function pop_register(lhs, take, desc, mode)
+  local function operator(sel, ctx)
+    if not roll:clip() then return end
+    return to_register(sel, ctx, selection.notes, function(region, c, only) return take(editing(), region, c, only) end)
+  end
+  if mode then return map(lhs, nil, { view = "pianoroll", mode = mode, desc = desc, operator = operator }) end
+  keymap.operator(lhs, operator, { view = "pianoroll", desc = desc })
+end
+pop_register("d", function(clip, region, _, only) return edit.roll.delete(clip, region, only) end, "Delete")
+keymap.operator("y", function(sel, ctx)
+  if not roll:clip() then return end
+  local value = to_register(
+    sel,
+    ctx,
+    selection.notes,
+    function(region, _, only) return edit.roll.yank(editing(), region, only) end,
+    true
+  )
+  if value.kind == "pieces" then return paw.notify("yanked " .. selection.count_words(sel)) end
   paw.notify(#value.notes == 1 and "yanked 1 note" or "yanked " .. #value.notes .. " notes")
-end, "Yank")
-pop("c", function(clip, region, ctx)
-  keymap.setreg(edit.roll.delete(clip, region), ctx.register)
+end, { view = "pianoroll", desc = "Yank" })
+pop_register("c", function(clip, region, ctx, only)
+  local removed = edit.roll.delete(clip, region, only)
+  if not on_primary(ctx) then return removed end
   if region.kind ~= "line" then roll:set(nil, region.c0) end
   keymap.set_mode("i")
+  return removed
 end, "Change: delete and enter notes")
 --- `>` `<`: the notes of a region move `steps` grid steps, and keep their
 --- offsets from the grid (paw/motion.tl, rule 6). The first note goes to
 --- the line `steps` lines after its own, and the others and the cursor
 --- move as far. No note goes before the start of its clip.
-local function shift_notes(clip, region, steps)
-  local first = edit.roll.first(clip, region)
+local function shift_notes(clip, region, steps, only, ctx)
+  local first = edit.roll.first(clip, region, only)
   if not first then return end
   local anchor = roll:origin() + paw.timegrid.tick(first)
   local by = paw.motion.relative(anchor, steps, roll:time_grid()) - anchor
@@ -1019,24 +1198,25 @@ local function shift_notes(clip, region, steps)
   edit.roll.each(
     clip,
     region,
-    function(n) n.start = paw.timegrid.beat(math.max(0, paw.timegrid.tick(n.start) + by)) end
+    function(n) n.start = paw.timegrid.beat(math.max(0, paw.timegrid.tick(n.start) + by)) end,
+    only
   )
-  if region.kind ~= "line" then roll:set_tick(roll.tick + by) end
+  if region.kind ~= "line" and on_primary(ctx) then roll:set_tick(roll.tick + by) end
 end
 pop(
   ">",
-  function(clip, region, ctx) shift_notes(clip, region, region.visual and ctx.count or 1) end,
+  function(clip, region, ctx, only) shift_notes(clip, region, ctx.mode == "x" and ctx.count or 1, only, ctx) end,
   "Move notes later"
 )
 pop(
   "<lt>",
-  function(clip, region, ctx) shift_notes(clip, region, -(region.visual and ctx.count or 1)) end,
+  function(clip, region, ctx, only) shift_notes(clip, region, -(ctx.mode == "x" and ctx.count or 1), only, ctx) end,
   "Move notes earlier"
 )
 --- `=`: each note's start and end go to the nearest lines of the song's
 --- grid (rule 8). A note keeps one cell at least, and does not go before
 --- the start of its clip.
-pop("=", function(clip, region)
+pop("=", function(clip, region, _, only)
   local origin, g = roll:origin(), roll:time_grid()
   edit.roll.each(clip, region, function(n, offset)
     local base = origin + paw.timegrid.tick(offset)
@@ -1045,16 +1225,18 @@ pop("=", function(clip, region)
     local finish = paw.motion.nearest(base + paw.timegrid.tick(n.start + n.length), g)
     if finish <= start then finish = paw.motion.edge(start, 1, 1, g) end
     n.start, n.length = paw.timegrid.beat(start - base), paw.timegrid.beat(finish - start)
-  end)
+  end, only)
 end, "Snap notes to the grid")
-pop("gl", function(_, region)
+keymap.operator("gl", function(sel)
   local clip = roll:clip()
+  if not clip then return end
+  local region = selection.span(sel)
   local c0, c1 = region.c0, region.c1
   if region.kind == "line" then
     c0, c1 = roll:span()
   end
   paw.cmd("transport.loop_beats", { clip.start + c0, clip.start + c1 })
-end, "Set the playback loop to this and turn looping on")
+end, { view = "pianoroll", desc = "Set the playback loop to this and turn looping on" })
 
 -- Piano roll: single keys.
 pmap("<CR>", function() roll:toggle_note() end, "Add or remove a note")
@@ -1069,9 +1251,6 @@ pmap("I", function()
   paw.roll_draw.step_next()
   keymap.set_mode("i")
 end, "Step input: notes played on a MIDI keyboard go in at the cursor")
--- Notes chosen with the pointer (a click, a box) come first for the keys
--- that would otherwise act on the note under the cursor.
--- The first of them: its clip's id and its place there.
 local function chosen()
   for _, portion in ipairs(roll:portions()) do
     local places = paw.frontend.chosen_notes(portion.id)
@@ -1125,10 +1304,11 @@ command("controls.line", function(ctx)
   end
   -- From and to in the units the event list shows: seven-bit steps, or the wheel's -8192 to 8191.
   local function height(v) return kind == "bend" and (v / 8192 + 1) / 2 or v / 127 end
-  local selection = keymap.selection()
+  local sel = selection.get()
+  local span = sel and selection.span(sel)
   local b0, b1 = 0, clip.length
-  if selection and paw.ui.focused == "pianoroll" and selection.kind ~= "line" then
-    b0, b1 = selection.c0, selection.c1
+  if span and paw.ui.focused == "pianoroll" and span.kind ~= "line" then
+    b0, b1 = span.c0, span.c1
   end
   -- The last step of the stretch reaches `to`.
   b1 = math.max(b0, b1 - paw.timegrid.step("note"))
@@ -1338,64 +1518,73 @@ local function px(lhs, fn, desc, role)
     mode = "x",
     desc = desc,
     role = role,
-    operator = function(region, ctx)
-      if roll:clip() then fn(editing(), region, ctx) end
+    operator = function(sel, ctx)
+      if not roll:clip() then return end
+      on_set(sel, ctx, selection.notes, function(region, c, only) fn(editing(), region, c, only) end)
     end,
   })
 end
-px("x", function(clip, region, ctx) keymap.setreg(edit.roll.delete(clip, region), ctx.register) end, "Delete")
-px("p", function(clip, region, ctx)
-  local value = keymap.getreg(ctx.register)
-  if not value then return end
-  local replaced = edit.roll.delete(clip, region)
-  roll:paste(value, true, ctx.count)
-  keymap.setreg(replaced)
-end, "Replace with the register")
-px("<C-a>", function(clip, region, ctx)
+pop_register("x", function(clip, region, _, only) return edit.roll.delete(clip, region, only) end, "Delete", "x")
+map("p", nil, {
+  view = "pianoroll",
+  mode = "x",
+  desc = "Replace with the register",
+  operator = function(sel, ctx)
+    if not roll:clip() then return end
+    replace_each(sel, ctx, selection.notes, function(region, c, only, value, several)
+      local replaced = edit.roll.delete(editing(), region, only)
+      if several then roll:set(nil, region.c0) end
+      roll:paste(value, true, c.count)
+      return replaced
+    end)
+  end,
+})
+px("<C-a>", function(clip, region, ctx, only)
   local by = ctx.count or 1
-  edit.roll.each(clip, region, function(n) n.pitch = math.min(127, n.pitch + by) end)
+  edit.roll.each(clip, region, function(n) n.pitch = math.min(127, n.pitch + by) end, only)
 end, "Up a semitone")
-px("<C-x>", function(clip, region, ctx)
+px("<C-x>", function(clip, region, ctx, only)
   local by = ctx.count or 1
-  edit.roll.each(clip, region, function(n) n.pitch = math.max(0, n.pitch - by) end)
+  edit.roll.each(clip, region, function(n) n.pitch = math.max(0, n.pitch - by) end, only)
 end, "Down a semitone")
-px("]", function(clip, region)
-  edit.roll.each(clip, region, function(n) n.velocity = math.min(127, n.velocity + 10) end)
+px("]", function(clip, region, _, only)
+  edit.roll.each(clip, region, function(n) n.velocity = math.min(127, n.velocity + 10) end, only)
 end, "Louder", "second+")
-px("[", function(clip, region)
-  edit.roll.each(clip, region, function(n) n.velocity = math.max(1, n.velocity - 10) end)
+px("[", function(clip, region, _, only)
+  edit.roll.each(clip, region, function(n) n.velocity = math.max(1, n.velocity - 10) end, only)
 end, "Softer", "second-")
 --- The end of each note of a region goes `dir` lines of the grid on
 --- (paw/motion.tl, rule 7). A note keeps its length when its end would go
 --- to its start or before.
 local function resize_region(dir)
-  return function(clip, region, ctx)
+  return function(clip, region, ctx, only)
     local origin, g = roll:origin(), roll:time_grid()
     edit.roll.each(clip, region, function(n, offset)
       local start = origin + paw.timegrid.tick(offset + n.start)
       local finish = origin + paw.timegrid.tick(offset + n.start + n.length)
       local to = paw.motion.edge(finish, dir, ctx.count or 1, g)
       if to > start then n.length = paw.timegrid.beat(to - start) end
-    end)
+    end, only)
   end
 end
 px("<A-l>", resize_region(1), "Lengthen")
 px("<A-h>", resize_region(-1), "Shorten")
-px("+", function(clip, region, ctx)
+px("+", function(clip, region, ctx, only)
   local by = ctx.count or 1
-  edit.roll.each(clip, region, function(n) n.pitch = math.min(127, n.pitch + by) end)
+  edit.roll.each(clip, region, function(n) n.pitch = math.min(127, n.pitch + by) end, only)
 end, "Up a semitone")
-px("-", function(clip, region, ctx)
+px("-", function(clip, region, ctx, only)
   local by = ctx.count or 1
-  edit.roll.each(clip, region, function(n) n.pitch = math.max(0, n.pitch - by) end)
+  edit.roll.each(clip, region, function(n) n.pitch = math.max(0, n.pitch - by) end, only)
 end, "Down a semitone")
 for lhs, fn in pairs({ ["+"] = resize_region(1), ["-"] = resize_region(-1) }) do
   keymap.classic(lhs, nil, {
     view = "pianoroll",
     mode = "x",
     desc = lhs == "+" and "Lengthen" or "Shorten",
-    operator = function(region)
-      if roll:clip() then fn(editing(), region, {}) end
+    operator = function(sel)
+      if not roll:clip() then return end
+      on_set(sel, {}, selection.notes, function(region, c, only) fn(editing(), region, c, only) end)
     end,
   })
 end

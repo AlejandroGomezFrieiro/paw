@@ -30,6 +30,7 @@ The rule is for normal mode, visual mode and the motions after an operator. In i
 | `c` | Change what is under the cursor: an operator over clips and notes. On a lane point or a parameter, type its value. On a device, choose a preset. |
 | `~` | Switch a property of what is under the cursor: the mute of a clip, the shape of a part of a curve, the vibrato of a note. |
 | `]x` `[x` | The next and the previous item of a list: `]d` diagnostics, `]t` takes, `]p` presets (phonemes in the vocal editor), `]c` chords (piano roll) and clips of the same kind (arrange view), `]e` curves (vocal editor), `]'` marks, `]z` scopes (arrange view). `]g` `[g` change the grid. |
+| `m` `Backspace` `,` `]m` `[m` in visual mode | The members of a selection: `m` adds the thing under the cursor or keeps the range that grows, `Backspace` takes out the primary member, `,` keeps only it, `]m` and `[m` go from member to member. See [A selection of several members](grammar.md#a-selection-of-several-members). |
 | `Ctrl-d` `Ctrl-u` | A big step along `j` `k`: four parts, an octave (piano roll, score, vocal editor), ten steps of a curve. |
 
 ## The main and the second value

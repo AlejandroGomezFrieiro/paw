@@ -167,6 +167,8 @@ test("a command over every part skips a folder or acts on its parts", function()
   keys(":t* mute<CR>")
   eq(each("mute"), { true, true, true }, ":t* mute mutes each part")
   eq(paw.groups.share(drums, "mute"), "all", "and the folder shows them all muted")
+  keys("ggVGM")
+  eq(each("mute"), { false, false, false }, "M on a selection of every row unmutes each part once")
 end)
 
 test("a copy of a folder inside a group is a folder in the same group, and u takes it back", function()

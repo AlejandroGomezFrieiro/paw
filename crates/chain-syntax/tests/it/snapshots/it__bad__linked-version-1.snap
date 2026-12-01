@@ -1,0 +1,10 @@
+---
+source: crates/chain-syntax/tests/it/bad.rs
+assertion_line: 35
+expression: "annotate(&text, &parsed.diagnostics)"
+---
+  1 | chain 1
+  2 | rack #1 link "Glue"
+    |         ^ 2:9: error E219: a linked split needs version 2 of the language: start the text with `chain 2`
+  3 |   compressor #2 keeps ratio
+    |                 ^ 3:17: error E219: `keeps` needs version 2 of the language: start the text with `chain 2`

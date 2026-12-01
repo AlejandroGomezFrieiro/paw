@@ -2,6 +2,7 @@
 #![expect(clippy::cast_possible_truncation, reason = "debt: pay down")]
 #![expect(clippy::cast_precision_loss, reason = "debt: pay down")]
 
+pub(crate) mod convert;
 mod drums;
 pub mod dsp;
 pub mod dynamics;
@@ -48,6 +49,10 @@ pub fn register(registry: &mut Registry) {
         )
         .with_features(&["instrument", "sampler", "drum-machine"]),
     }));
+    add(registry, "mono", "To mono", Category::Effect, Vec::new(), |_| Box::new(convert::Convert(convert::Converter::Mono)));
+    add(registry, "stereo", "To stereo", Category::Effect, Vec::new(), |_| {
+        Box::new(convert::Convert(convert::Converter::Stereo))
+    });
     add(
         registry,
         "gain",

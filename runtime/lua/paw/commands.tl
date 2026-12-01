@@ -617,8 +617,9 @@ end
 -- them (`:5,8d`, `:%s/c4/d4/`, `:g/vel<20/d`), and gives the range to a
 -- command defined with `range = true` as `ctx.range`: `{ bars = { first,
 -- last }, from, to }` for time, `from` and `to` in beats of the song, the
--- end not included; `parts` (ids) for parts; `{ selection = true, region
--- }` for `'<,'>`, while `paw.keymap.selection()` returns that region. A
+-- end not included; `parts` (ids) for parts; `{ selection, region }` for
+-- `'<,'>` (the set and its span), while `paw.selection.get()` returns that
+-- set. A
 -- number right before a command without a range is its count: `:3snippet arp`.
 
 --- Split a range from the start of a command line. Returns the range and

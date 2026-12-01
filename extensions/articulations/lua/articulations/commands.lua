@@ -416,7 +416,7 @@ function M.popover(opts)
   opts = opts or {}
   local mode = opts.mode
   local range = ""
-  if not mode and keymap.mode == "x" and keymap.selection() then
+  if not mode and keymap.mode == "x" and paw.selection.extent() then
     range = "'<,'>"
     keymap.set_mode("n")
   end

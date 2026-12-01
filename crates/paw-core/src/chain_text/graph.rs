@@ -19,11 +19,12 @@ use super::print::{self, field};
 use super::values::switch;
 use super::producers::{self as producer_text, Producers};
 use super::lane_wires::{self, Asked as LaneAsked};
+use super::racks;
 use super::{ChainDiagnostic, ChainSeverity, apply, diagnostics};
 use crate::model::chain::SplitKinds;
 use crate::model::chain::edit::KeyFrom;
 use crate::model::graph::{
-    End as ModelEnd, Made, Node, PartPaths, Port, PortRef, ProducerRecord, Role, SendNode, Wire, made_of, made_word, owner_of,
+    Channels, End as ModelEnd, Made, Node, PartPaths, Port, PortRef, ProducerRecord, Role, SendNode, Wire, made_of, made_word, owner_of,
 };
 use crate::model::ids::{DeviceId, NodeId, PartId};
 use crate::model::owner::OwnerRef;
@@ -160,11 +161,17 @@ impl Printer<'_> {
         if role != Role::Vca && part.automation() != AutoMode::default() {
             fields.push(field("automation", Value::Text(mode_word(part.automation()))));
         }
+        if !part.channels().is_stereo() {
+            fields.push(field("channels", Value::Number(Number::plain(f64::from(part.channels().get())))));
+        }
         let mut inserts = match role {
             Role::Vca => Body::default(),
             _ => print::document(&part.name, part.chain().map(|chain| &chain.root), part.devices(), self.schema, self.kinds).root,
         };
         each_node(&mut inserts, &mut |node| self.device_fields(node));
+        if let Some(chain) = part.chain() {
+            racks::print(&mut inserts, chain, &self.project.racks, self.schema, self.kinds);
+        }
         GraphNode { role: text_role(role), kind: None, id: Some(local(node.id)), name: None, fields, inserts, trivia: Default::default() }
     }
 
@@ -364,7 +371,14 @@ impl Reader<'_> {
     fn read(&mut self, document: &Document) -> Asked {
         let part = self.part;
         let head_id = part.graph.head.map(local).unwrap_or_default();
-        let fields = HeadFields { gain: part.volume(), pan: part.pan(), mute: part.is_muted(), solo: part.solo(), automation: part.automation() };
+        let fields = HeadFields {
+            gain: part.volume(),
+            pan: part.pan(),
+            mute: part.is_muted(),
+            solo: part.solo(),
+            automation: part.automation(),
+            channels: part.channels(),
+        };
         let mut routing = Routing {
             head: Lined { value: fields, line: 0 },
             sends: Vec::new(),
@@ -456,7 +470,8 @@ impl Reader<'_> {
     }
 
     fn head_fields(&mut self, node: &GraphNode) -> HeadFields {
-        let mut fields = HeadFields { gain: 0.0, pan: 0.0, mute: false, solo: false, automation: AutoMode::default() };
+        let mut fields =
+            HeadFields { gain: 0.0, pan: 0.0, mute: false, solo: false, automation: AutoMode::default(), channels: Channels::default() };
         for field in &node.fields {
             match (field.key.as_str(), &field.value) {
                 ("gain", Value::Number(number)) => fields.gain = number.value,
@@ -466,6 +481,10 @@ impl Reader<'_> {
                 ("automation", Value::Text(word)) => match serde_json::from_value(serde_json::Value::String(word.clone())) {
                     Ok(mode) => fields.automation = mode,
                     Err(_) => self.error(field.span.0.line, format!("no automation mode `{word}`")),
+                },
+                ("channels", Value::Number(number)) => match Channels::of_number(number.value) {
+                    Ok(channels) => fields.channels = channels,
+                    Err(error) => self.error(field.span.0.line, error.to_string()),
                 },
                 _ => {}
             }
@@ -794,7 +813,7 @@ impl Session {
             root,
             ..Document::default()
         });
-        let devices = part.devices().to_vec();
+        let (devices, racks) = (part.devices().to_vec(), project.racks.clone());
         let kinds = self.doc.split_kinds().clone();
         let registry = &self.registry;
         let plugin_name = |kind: &str| {
@@ -802,7 +821,7 @@ impl Session {
         };
         let make = |now: &crate::model::chain::Chain, new_id: &mut dyn FnMut() -> NodeId| {
             let document = inserts.as_ref().context("no inserts")?;
-            let inputs = apply::Inputs { now, devices: &devices, schema: &schema, kinds: &kinds, plugin_name: &plugin_name, fresh: false };
+            let inputs = apply::Inputs { now, devices: &devices, schema: &schema, kinds: &kinds, plugin_name: &plugin_name, fresh: false, racks: Some(&racks) };
             apply::plan(document, &inputs, new_id)
         };
         let mut changes = Vec::new();

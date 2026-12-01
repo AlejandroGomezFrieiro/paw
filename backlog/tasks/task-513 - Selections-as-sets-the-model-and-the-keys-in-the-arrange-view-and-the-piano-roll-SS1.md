@@ -3,10 +3,10 @@ id: TASK-513
 title: >-
   Selections as sets: the model and the keys in the arrange view and the piano
   roll (SS1)
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-11-30T20:21:00Z'
-updated_date: '2026-11-30T22:15:00Z'
+updated_date: '2026-12-01T00:57:00Z'
 labels:
   - agent:builder
   - ux
@@ -56,4 +56,6 @@ Bundle SS1 of the selection design backlog/docs/designs/selection-sets.md (ADR 0
 2026-11-30: review: fix first (a set of several ranges loses register data; a note set fetches all notes ~5 times per paint). Decided: one register value of pieces (design 5.1) or a clear refusal; cache the placed set per turn; a loud error for old operators. Sent back.
 
 2026-12-01: review fixes done (register of pieces, part 5.1 paste, placed set cached per turn, loud break). Merge queue after TASK-458.
+
+On main in merge 6507311c3c0c (2026-12-01), set Done by tools/board-sync.sh.
 <!-- SECTION:NOTES:END -->

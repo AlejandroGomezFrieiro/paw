@@ -634,7 +634,7 @@ end
 
 command("cmdline", function(ctx)
   -- From a selection, the command is for it, as `:` in Vim's visual mode.
-  local from_visual = ctx.mode == "x" and keymap.selection() ~= nil
+  local from_visual = ctx.mode == "x" and paw.selection.extent() ~= nil
   if from_visual then keymap.set_mode("n") end
   paw.ui.input({
     prompt = ":",

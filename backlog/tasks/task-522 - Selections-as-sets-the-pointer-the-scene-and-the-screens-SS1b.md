@@ -4,7 +4,7 @@ title: 'Selections as sets: the pointer, the scene and the screens (SS1b)'
 status: In Progress
 assignee: []
 created_date: '2026-11-30T21:54:00Z'
-updated_date: '2026-11-30T22:15:00Z'
+updated_date: '2026-12-01T00:34:00Z'
 labels:
   - agent:builder
   - ux
@@ -38,4 +38,12 @@ The rest of SS1 (TASK-513, ADR 0097), split off as the design allowed. A plain c
 
 <!-- SECTION:NOTES:BEGIN -->
 2026-12-01: the SS1 builder continues here, based on the SS1 branch; merges main when SS1 lands.
+
+2026-12-01: reported; ADR 0105 proposed. Decided: a plain click enters visual mode (design 3.3), Esc leaves. In review.
+
+2026-12-01: review: merge after a short round (doc comment of band, comments, per-gesture notes in the roll mouse, stamp test).
+
+2026-12-01: round 2 done (drag reads notes once, choose_grabbed by ids: release 110->27 ms). Merge queue after SS1, full suite.
+
+2026-12-01: regression fix cherry-picked from SS2 (a set of one member marks no primary; ruler, time_axis, roll_ux).
 <!-- SECTION:NOTES:END -->

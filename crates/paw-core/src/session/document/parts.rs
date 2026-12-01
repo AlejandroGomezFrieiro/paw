@@ -337,9 +337,10 @@ impl Document {
             let at = p.place_position(opts.nest, index);
             p.parts.insert(at, Arc::new(part));
             if let Some(output) = opts.output.filter(|o| *o != p.master.id()) {
-                p.check_feed(id, output)?;
                 p.set_output(id, Some(output));
             }
+            p.take_channels_of_output(id);
+            p.check_feed(id, p.output_or_root(id))?;
             Ok(id)
         })
     }
@@ -735,11 +736,11 @@ fn checked_output(p: &Project, id: Id, output: Option<Id>) -> Result<Option<Id>>
     if part.is_folder() && target != p.default_output(id) {
         bail!("{} is a folder, and a folder has no strip: its parts play where it would play", part.name);
     }
+    p.check_feed(id, output.unwrap_or_else(|| p.default_output(id)))?;
     if let Some(to) = output {
         if p.part(to).is_none() {
             bail!("no part {to} to output to");
         }
-        p.check_feed(id, to)?;
         if let Some(refusal) = p.loop_refusal(id, to) {
             bail!("{refusal}");
         }

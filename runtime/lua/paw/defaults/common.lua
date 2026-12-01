@@ -15,7 +15,7 @@ end
 --- The parts of the selection in the arrange view, or else the part of
 --- the cursor: ids, empty when there is no part.
 function M.chosen_parts()
-  local selection = paw.keymap.selection()
+  local selection = paw.selection.extent()
   if selection and selection.view == "arrange" then
     local rows, out = paw.groups.rows(), {}
     for row = math.max(1, selection.r0), selection.r1 do

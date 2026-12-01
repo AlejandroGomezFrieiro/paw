@@ -95,8 +95,8 @@ local function chosen_places(clip, notes)
   for _, place in ipairs(paw.frontend.chosen_notes(clip.id)) do
     places[place] = true
   end
-  local selection = paw.ui.focused == "pianoroll" and paw.keymap.selection()
-  local named = selection and selection.notes and selection.notes[clip.id]
+  local by_clip = paw.ui.focused == "pianoroll" and paw.selection.notes(paw.selection.get())
+  local named = by_clip and by_clip[clip.id]
   if named then
     for place, note in ipairs(notes) do
       if named[note.id] then places[place] = true end

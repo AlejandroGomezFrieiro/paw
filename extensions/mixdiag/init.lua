@@ -23,7 +23,7 @@ end
 local scopes = { "song", "loop", "selection", "part" }
 
 paw.command("mix.analyze", function(ctx)
-  local scope = ctx.args[1] or (paw.keymap.selection() and "selection") or "song"
+  local scope = ctx.args[1] or (paw.selection.extent() and "selection") or "song"
   if ctx.args.file then scope = { file = ctx.args.file } end
   if paw.keymap.mode == "x" then paw.keymap.set_mode("n") end
   try(function() mixdiag.analyze(scope) end)

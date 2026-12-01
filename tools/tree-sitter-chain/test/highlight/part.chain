@@ -67,3 +67,8 @@ io midi-out #mo port="synth" channel=2
 #1 -> @"Master"
 -- <- label
 --    ^ string.special
+  rack #20 "Glue" link "Glue" mix=80% keeps mix
+--                ^ keyword
+--                     ^ string.special
+--                                    ^ keyword
+--                                          ^ property

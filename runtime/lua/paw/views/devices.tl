@@ -23,6 +23,7 @@ local layout = require("paw.views.devices_layout")
 local events = require("paw.events")
 local type types = require("paw.types")
 local type contracts = require("paw.contracts")
+local selection = require("paw.selection")
 
 local type Node = layout.Node
 local type Branch = layout.Branch
@@ -108,7 +109,8 @@ local record Devices is contracts.View
   path: function(self: Devices): {Place}
   series: function(self: Devices, place: Place): {integer}
   siblings: function(self: Devices, place: Place): {integer}
-  targets: function(self: Devices, reg: contracts.Region): {integer}
+  targets: function(self: Devices, reg: contracts.Region, nodes?: {integer: boolean}): {integer}
+  chosen: function(self: Devices, sel: contracts.Selection): {integer}
   items_of: function(self: Devices, branch: integer): {Node}
   places: function(self: Devices): {integer: Place}
 end
@@ -687,7 +689,7 @@ end
 --- The rows of a region are places in `stops`. A region of whole rows
 --- (`V`) names the branch of each row, a block (`Ctrl-v`) the nodes whose
 --- place in their branch is in its columns, and `nodes` names them outright.
-function view:targets(reg: contracts.Region): {integer}
+function view:targets(reg: contracts.Region, nodes?: {integer: boolean}): {integer}
   local tree = current_tree(self)
   local stops = self:stops()
   local chosen: {integer: boolean} = {}
@@ -700,16 +702,16 @@ function view:targets(reg: contracts.Region): {integer}
   end
   local r0 = math.tointeger(math.max(1, reg.r0))
   local r1 = math.tointeger(math.min(#stops, reg.r1))
-  if reg.nodes then
+  if nodes then
     -- The nodes in the order of the signal, then those in folded
     -- containers, which have no stop.
     for _, id in ipairs(stops) do
-      if reg.nodes[id] then
+      if nodes[id] then
         take(id)
       end
     end
     local rest: {integer} = {}
-    for id in pairs(reg.nodes) do
+    for id in pairs(nodes) do
       rest[#rest + 1] = id
     end
     table.sort(rest)
@@ -724,7 +726,7 @@ function view:targets(reg: contracts.Region): {integer}
         take(stops[r])
       end
     end
-  elseif reg.kind == "line" and reg.visual then
+  elseif reg.kind == "line" and reg.made == "selection" then
     for r = r0, r1 do
       local place = tree.places[stops[r]]
       take(place and place.branch or stops[r])
@@ -748,6 +750,16 @@ function view:targets(reg: contracts.Region): {integer}
     end
   end
   return out
+end
+
+--- The nodes that the selection `sel` names: its nodes when it is a
+--- selection of nodes, else the nodes its span covers.
+function view:chosen(sel: contracts.Selection): {integer}
+  if not sel then
+    return {}
+  end
+  local nodes = sel.kind == "node" and selection.ids(sel) or nil
+  return self:targets(selection.span(sel), nodes)
 end
 
 --- The id of the node under the cursor: the node of `cursor` while it
@@ -1002,9 +1014,9 @@ local function title(self: Devices, part: types.Part, tree: Tree, focused: boole
   if paw.keymap.inserting() and self.wire_caret then
     return "INSERT", caret_words(self, tree) .. " · " .. part.name
   elseif mode == "x" then
-    local reg = paw.keymap.selection()
-    if reg then
-      return "Devices", context .. " · " .. selection_words(self, reg, self:targets(reg))
+    local sel = selection.get()
+    if sel then
+      return "Devices", context .. " · " .. selection_words(self, selection.span(sel), self:chosen(sel))
     end
   elseif mode == "o" then
     return "Devices", context .. " · " .. paw.keymap.pending() .. "…"
@@ -1015,9 +1027,9 @@ end
 --- The nodes of the open selection, if the keyboard is in this view.
 local function chosen_ids(self: Devices, focused: boolean): {integer: boolean}
   local out: {integer: boolean} = {}
-  local reg = focused and paw.keymap.mode == "x" and paw.keymap.selection()
-  if reg then
-    for _, id in ipairs(self:targets(reg)) do
+  local sel = focused and paw.keymap.mode == "x" and selection.get()
+  if sel then
+    for _, id in ipairs(self:chosen(sel)) do
       out[id] = true
     end
   end
@@ -1074,6 +1086,30 @@ local function mods_lane(self: Devices, tree: Tree): string
   return #words > 0 and ("~ mods  " .. table.concat(words, " · ")) or ""
 end
 
+--- The rows of the body (under the title bar) that a window needs to show
+--- the lane of mods.
+local LANE_MIN_ROWS = 5
+
+local function lay_out(self: Devices, tree: Tree, width: integer): layout.Laid
+  local opts: layout.Options = {
+    width = width, path = on_path(self), cursor = self:cursor_id(), open = opener(self, on_path(self))
+  }
+  local items = shown(self, tree)
+  return width >= layout.FLOW and layout.flow(items, opts) or layout.outline(items, opts)
+end
+
+local EMPTY_ROWS = 5
+
+function view:fit_rows(width: integer): integer
+  local tree = current_tree(self)
+  if not self:part() or #tree.items == 0 then
+    return EMPTY_ROWS
+  end
+  local lane = mods_lane(self, tree) ~= "" and 1 or 0
+  local rows = lay_out(self, tree, width).height + lane + 2
+  return lane == 1 and math.max(rows, LANE_MIN_ROWS + 1) or rows
+end
+
 function view:render(buf: contracts.Buf, ctx: contracts.RenderContext)
   local part = self:part()
   local tree = current_tree(self)
@@ -1119,12 +1155,11 @@ function view:render(buf: contracts.Buf, ctx: contracts.RenderContext)
       {text = right, style = "Warn"} as contracts.MarkProps
     )
   end
-  local opts: layout.Options = {width = w, path = on_path(self), cursor = cursor, open = opener(self, on_path(self))}
-  local items = shown(self, tree)
-  local laid = w >= layout.FLOW and layout.flow(items, opts) or layout.outline(items, opts)
+  local laid = lay_out(self, tree, w)
   local lane = mods_lane(self, tree)
-  local area = h - 1 - (lane ~= "" and h > 4 and 1 or 0)
-  if lane ~= "" and h > 4 then
+  local lane_shown = lane ~= "" and h >= LANE_MIN_ROWS
+  local area = h - 1 - (lane_shown and 1 or 0)
+  if lane_shown then
     inner:text(1, h - 1, util.fit(lane, math.max(1, w - 2)), "Dim")
   end
   local row = laid.rows[cursor] or 0

@@ -23,6 +23,7 @@ local type commands = require("paw.commands")
 local type KeymapModule = require("paw.keymap")
 local type registers = require("paw.keymap.registers")
 local type edit = require("paw.edit")
+local selection = require("paw.selection")
 
 local type Row = strip.Row
 local type Region = contracts.Region
@@ -298,7 +299,7 @@ local function rows_in(id: integer, region: Region): {Row}
     return {rows[index_on(id)]}
   end
   local first = math.floor(region.c0 + 0.5)
-  local last = region.visual and math.ceil(region.c1 - 0.5) - 1 or math.floor(region.c1 + 0.5)
+  local last = region.made ~= nil and math.ceil(region.c1 - 0.5) - 1 or math.floor(region.c1 + 0.5)
   local here = paw.cursor.part_id()
   local wanted: {string: boolean} = {}
   for i, row in ipairs(here and M.rows(here) or rows) do
@@ -620,10 +621,13 @@ function M.device(): objects.Device
   return row and row.kind == "insert" and paw.device(row.device) or nil
 end
 
-local function op(lhs: string, fn: KeymapModule.Operator, desc: string, opts?: KeymapModule.MapOptions)
+--- What an operator of the mixer does to each member of a selection.
+local type RegionOp = function(region: Region, ctx?: KeyContext)
+
+local function op(lhs: string, fn: RegionOp, desc: string, opts?: KeymapModule.MapOptions)
   local o: KeymapModule.MapOptions = opts or {}
   o.view, o.desc = "mixer", desc
-  paw.keymap.operator(lhs, fn, o)
+  paw.keymap.operator(lhs, selection.for_each(fn), o)
 end
 local function each(region: Region, fn: function(id: integer, rows: {Row}))
   for _, id in ipairs(strips(region)) do
@@ -704,10 +708,10 @@ mmap("p", paste(false), "Paste rows' settings on this strip, or parts after it")
 mmap("P", paste(true), "Paste rows' settings on this strip, or parts before it")
 mmap("<localleader>g", "graph", "Open the graph view on the node of the column")
 
-local function vop(lhs: string, fn: KeymapModule.Operator, desc: string, role?: string)
-  map(lhs, nil, {view = "mixer", mode = "x", desc = desc, role = role, operator = fn})
+local function vop(lhs: string, fn: RegionOp, desc: string, role?: string)
+  map(lhs, nil, {view = "mixer", mode = "x", desc = desc, role = role, operator = selection.for_each(fn)})
 end
-local function each_value(sign: integer): KeymapModule.Operator
+local function each_value(sign: integer): RegionOp
   return function(region: Region, ctx?: KeyContext)
     each(
       region,
@@ -723,7 +727,7 @@ vop("+", each_value(1), "The rows selected up", "main+")
 vop("-", each_value(-1), "The rows selected down", "main-")
 vop("<C-a>", each_value(1), "The rows selected up by the count", "main+")
 vop("<C-x>", each_value(-1), "The rows selected down by the count", "main-")
-local function each_pan(sign: integer): KeymapModule.Operator
+local function each_pan(sign: integer): RegionOp
   return function(region: Region, ctx?: KeyContext)
     for _, id in ipairs(strips(region)) do
       if not is_vca(id) then

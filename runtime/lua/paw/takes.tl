@@ -70,6 +70,7 @@ local type types = require("paw.types")
 local type contracts = require("paw.contracts")
 local type partial = require("paw.partial")
 local type KeymapModule = require("paw.keymap")
+local type SelectionModule = require("paw.selection")
 local type LanesModule = require("paw.lanes")
 local objects = require("paw.objects")
 local type CursorModule = require("paw.cursor")
@@ -136,6 +137,7 @@ local record Pick
 end
 
 local record Paw is partial.Paw
+  selection: SelectionModule
   keymap: KeymapModule
   pick: Pick
   lanes: LanesModule
@@ -1147,7 +1149,7 @@ end
 --- The clips with takes in the visual selection of the arrange view, and
 --- the selection itself. Nil when no selection is open there.
 local function selected_takes(): {integer}, contracts.Region
-  local sel = paw.keymap.selection()
+  local sel = paw.selection.extent()
   if not (sel and sel.view == "arrange") then
     return nil
   end
@@ -1163,7 +1165,7 @@ end
 --- The parts and the stretch of time that a charwise or blockwise selection
 --- covers, or nil for another selection or none.
 local function selected_stretch(): {integer}, number, number
-  local sel = paw.keymap.selection()
+  local sel = paw.selection.extent()
   if not (sel and sel.view == "arrange" and (sel.kind == "char" or sel.kind == "block") and sel.c1 > sel.c0) then
     return nil
   end

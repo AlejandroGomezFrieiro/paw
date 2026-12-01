@@ -48,12 +48,12 @@ A range before the name of a command gives the command a part of the project, as
 
 | Range | `ctx.range` | Which commands get it |
 | --- | --- | --- |
-| `:'<,'>name` | `{ selection = true, region = ... }`: the last selection of the focused view, as an operator gets it | all |
+| `:'<,'>name` | `{ selection = set, region = ... }`: the last selection of the focused window, and the region that its members span | all |
 | `:5,8name`, `:5name`, `:%name`, `:'a,'bname`, `:.+4name` | `{ bars = { 5, 8 }, from, to }`: beats of the song, without `to` | only those made with `range = true` |
 | `:t2,t4name`, `t*`, `t/Drums/` | adds `parts = { ids }` | `range = true`. Other commands run once on each part, with the cursor on it |
 | `:g/pattern/name` | `{ items = <the matches> }` | all |
 
-`:` in visual mode starts the prompt with `'<,'>`, and while the command runs, `paw.keymap.selection()` gives the region of the selection, so a command that works on the selection takes the range without more code. `paw.commands.range(line)` separates the range from the rest of a line.
+`:` in visual mode starts the prompt with `'<,'>`, and while the command runs, `paw.selection.get()` gives the selection and `paw.selection.extent()` the region that it spans, so a command that works on the selection takes the range without more code. `paw.commands.range(line)` separates the range from the rest of a line.
 
 ```lua
 paw.command("bars.color", function(ctx) local r = ctx.range end, { range = true })
@@ -120,7 +120,9 @@ The keys of one view use `<localleader>`, and `<leader>` keys are only for keys 
 
 ### Operators and text objects
 
-An operator gets a region with rows `r0` to `r1`, beats `c0` to `c1`, and a kind, which is `"char"`, `"line"` or `"block"`. Counts, text objects, visual mode, `.` and macros then work with the operator. In the piano roll, a region can also have `notes`, the ids of its notes by the id of their clip, and then only those notes of the block are in the region, as for the voice of `iv`. `paw.edit.roll.inside(note, region, clip_id)` tells if a note is in a region.
+An operator gets the selection: a set of members, each with a region, and for a set of things such as clips or notes, a reference to its thing (`ref.kind`, `ref.id`, and `ref.owner`, the clip of a note). A motion or a text object after the operator gives a set of one member. With `each = true`, the operator gets the region of each member instead, from the last member to the first, and `ctx.member` is the member. A region has rows `r0` to `r1`, beats `c0` to `c1`, and a kind, which is `"char"`, `"line"` or `"block"`. Counts, text objects, visual mode, `.` and macros then work with the operator, and all that it changes is one undo step. If an `each` operator fails at a member, the members that it did before stay changed in that undo step, and `u` takes them back.
+
+An operator written for a region before paw had sets of members must change. It gets the set now, and a read of `r0`, `r1`, `c0`, `c1`, `clips`, `notes`, `nodes`, `visual` or `object` on the set stops it with the error `operator got a selection: pass each = true or read sel.members`. `paw.selection.ids(set)` gives the ids of the things of a set, and `paw.selection.notes(set)` its notes by the id of their clip, for `paw.edit.roll.inside(note, region, clip_id, only)`.
 
 ```lua
 paw.keymap.operator("gR", function(region, ctx)
@@ -129,7 +131,7 @@ paw.keymap.operator("gR", function(region, ctx)
       if clip.start >= region.c0 and clip.start < region.c1 then clip.name = "take" end
     end
   end
-end, { view = "arrange", desc = "Name clips `take`" })
+end, { view = "arrange", desc = "Name clips `take`", each = true })
 
 paw.keymap.textobject("ip", function()               -- from the cursor to the playhead
   local row = paw.cursor.index()
@@ -142,9 +144,10 @@ end, { view = "arrange", desc = "Up to the playhead" })
 | Function | Effect |
 | --- | --- |
 | `paw.keymap.setreg(value, name)`, `paw.keymap.getreg(name)` | write and read a register |
-| `paw.keymap.selection()` | the region of the selection while a command runs |
-| `paw.keymap.last_selection()` | the selection that is open, or the last selection of visual mode (`'<,'>`) |
-| `paw.keymap.with_selection(region, fn, ...)` | run `fn` with `region` as the selection, as `:'<,'>` does |
+| `paw.selection.get()` | the selection, a set of members, while a command runs |
+| `paw.selection.extent()` | the region that the selection spans |
+| `paw.selection.last()` | the selection that is open, or the last selection of visual mode (`'<,'>`) |
+| `paw.selection.with(set, fn, ...)` | run `fn` with `set` as the selection, as `:'<,'>` does. `paw.selection.ranges({ region })` makes a set of one region |
 | `paw.keymap.feed("3jdd")` | keys as typed |
 | `paw.keymap.normal("dic")` | keys as typed, from inside a mapping |
 | `paw.edit.arrange.yank(region)`, `paw.edit.arrange.paste(value)`, `paw.edit.roll.delete(clip, region)` | the edits of the keys `y` and `p` in the arrange view and `d` in the piano roll |

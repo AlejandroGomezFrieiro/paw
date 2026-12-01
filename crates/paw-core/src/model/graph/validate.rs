@@ -183,7 +183,8 @@ impl Project {
         Ok(())
     }
 
-    /// Part `from` may play into part `to`: `to` is not a VCA or a folder.
+    /// Part `from` may play into part `to`: `to` is not a VCA or a folder,
+    /// and the types of their sound join.
     pub(crate) fn check_feed(&self, from: Id, to: Id) -> Result<()> {
         let Some(target) = self.part(to) else { return Ok(()) };
         let name = self.part(from).map_or("?", |t| t.name.as_str());
@@ -193,7 +194,7 @@ impl Project {
         if target.is_folder() {
             bail!("{name} -> {}: {} is a folder, and a folder has no strip to take sound", target.name, target.name);
         }
-        Ok(())
+        self.check_feed_type(from, to)
     }
 
     /// The parts that sound for the parts `ids`: each part that is not a
@@ -252,6 +253,7 @@ impl Project {
             ("an attribute map", part.attr_map().is_some()),
             ("an automation mode that is not read", part.automation() != crate::model::AutoMode::default()),
             ("producers", part.graph.producers().next().is_some()),
+            ("channels that are not stereo", part.channels() != super::Channels::default()),
         ];
         let held: Vec<&str> = holds.into_iter().filter_map(|(what, held)| held.then_some(what)).collect();
         if !held.is_empty() {

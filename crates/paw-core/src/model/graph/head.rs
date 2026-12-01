@@ -9,7 +9,7 @@ use std::sync::Arc;
 
 use anyhow::{Context, Result, bail};
 
-use super::{Body, End, Inserts, Node, Role, Strip, Vca, gain_param, moved_node, routes::ROOT_END, vca_wire};
+use super::{Body, Channels, End, Inserts, Node, Role, Strip, Vca, gain_param, moved_node, routes::ROOT_END, vca_wire};
 use crate::attr_map::AttrMap;
 use crate::model::ids::NodeId;
 use crate::model::{AutoMode, Chain, DeviceInst, Id, Part};
@@ -424,6 +424,18 @@ impl Part {
     pub(crate) fn set_automation(&mut self, automation: AutoMode) {
         if let Some(strip) = self.strip_mut() {
             strip.automation = automation;
+        }
+    }
+
+    /// The channels of the sound that the head takes and gives: two for a
+    /// part with no strip.
+    pub(crate) fn channels(&self) -> Channels {
+        self.strip().map_or_else(Channels::default, |s| s.channels)
+    }
+
+    pub(crate) fn set_channels(&mut self, channels: Channels) {
+        if let Some(strip) = self.strip_mut() {
+            strip.channels = channels;
         }
     }
 }

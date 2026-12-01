@@ -563,7 +563,7 @@ function M.default_tree(): Node
 end
 
 M.homes.devices = {side = "right", size = 40, float_below = 80}
-M.homes.inspector = {side = "bottom", of = "devices", weight = 1}
+M.homes.inspector = {side = "bottom", of = "devices", weight = 1, min = 8}
 M.homes.pianoroll = {side = "bottom", weight = 2}
 M.homes.mixer = {side = "bottom", weight = 0.5, min = 14}
 
@@ -1716,13 +1716,16 @@ function M.powers(scope: string, def: contracts.Powers, wrap?: Wrap)
       keymap.textobject(lhs, wrapping(fn as KeyFn) as KeymapModule.TextObject, opts)
     end
   )
-  -- An operator's function gets the region first, and `ctx` second.
+  -- An operator's function gets the region of each member first, and
+  -- `ctx` second.
   each(
     def.operators as {string: contracts.KeyRhs},
     function(lhs: string, rhs: contracts.KeyRhs, opts: MapOptions)
       local fn = rhs as function(region: Region, ctx?: KeyContext): Region
       local wrapped_fn = wrapping(function(ctx?: KeyContext, region?: Region): Region return fn(region, ctx) end)
-      keymap.operator(lhs, function(region: Region, ctx?: KeyContext) wrapped_fn(ctx, region) end, opts)
+      local per_member = function(region: Region, ctx?: KeyContext) wrapped_fn(ctx, region) end
+      opts.each = true
+      keymap.operator(lhs, per_member as KeymapModule.Operator, opts)
     end
   )
 end

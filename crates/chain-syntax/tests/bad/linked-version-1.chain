@@ -1,0 +1,3 @@
+chain 1
+rack #1 link "Glue"
+  compressor #2 keeps ratio
