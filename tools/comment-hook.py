@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""The no-comments hook of Claude Code (.claude/settings.json, PostToolUse on
-Edit and Write) and of pi (.pi/extensions/paw.ts). It runs the ast-grep rules
+"""The no-comments hook of a coding agent: Claude Code runs it after Edit and
+Write (.claude/settings.json, PostToolUse). It runs the ast-grep rules
 of tools/ast-grep/comments on the edited file and reports each comment on a
 line that the edit added, with exit 2, so that the agent deletes it. Doc
 comments, SAFETY notes, tool directives, license lines and the usage header
 of a script stay.
 
-The added lines come from the structuredPatch of Claude Code, the unified
-patch of pi (tool_response.patch), or else every line of the file.
+The added lines come from the structuredPatch of Claude Code, a unified
+patch in tool_response.patch, or else every line of the file.
 """
 import json
 import os

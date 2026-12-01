@@ -5,6 +5,10 @@
 #   tools/queue.sh [N]
 here=$(cd "$(dirname "$0")" && pwd)
 . "$here/queue-defaults.sh"
+if ! command -v "$PAW_HEAVY" > /dev/null; then
+  echo "cargo: no queue, because heavy is not on PATH: cargo runs at once"
+  exit 0
+fi
 echo "cargo: $PAW_CARGO_SLOTS slots of $PAW_CARGO_JOBS jobs ($PAW_CARGO_LOCKS/cargo)"
 "$PAW_HEAVY" --status --pool cargo --slots "$PAW_CARGO_SLOTS" --dir "$PAW_CARGO_LOCKS"
 held=0

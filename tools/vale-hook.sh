@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Shared edit hook for Claude Code and Pi. Vale alerts return exit code 2.
+# The edit hook of a coding agent (.claude/settings.json). Vale alerts return exit code 2.
 set -uo pipefail
 file=$(python3 -c 'import json,sys; d=json.load(sys.stdin); print((d.get("tool_input") or {}).get("file_path") or (d.get("tool_response") or {}).get("filePath") or "")')
 case "$file" in *.md|flake.nix|*/flake.nix) ;; *) exit 0 ;; esac

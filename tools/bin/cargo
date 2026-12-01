@@ -1,9 +1,9 @@
 #!/bin/sh
-# The dev shell's cargo (tools/bin is first on PATH). Compiling commands wait
-# for a slot of the machine's queue (heavy, tools/queue-defaults.sh) and get
-# a share of the cores; tools/queue.sh shows the queue. It refuses a target
+# The dev shell's cargo (tools/bin is first on PATH). It refuses a target
 # folder of another checkout, and writes paw.stamp (tools/stamp.sh) beside
-# each paw that it builds.
+# each paw that it builds. When heavy is on PATH, compiling commands wait for
+# a slot of the machine's queue (tools/queue-defaults.sh) and get a share of
+# the cores; tools/queue.sh shows the queue. Without heavy, cargo runs at once.
 here=$(cd "$(dirname "$0")" && pwd)
 real=$PAW_CARGO
 if [ -z "$real" ]; then
@@ -61,12 +61,6 @@ if [ -n "$root" ]; then
 fi
 
 . "$here/../queue-defaults.sh"
-paw_locks_shared "cargo (tools/bin)" || exit 2
-if ! command -v "$PAW_HEAVY" > /dev/null; then
-  echo "cargo (tools/bin): heavy is not on PATH. Enter the dev shell again (direnv reload, or nix develop)." >&2
-  exit 127
-fi
-export CARGO_BUILD_JOBS=${CARGO_BUILD_JOBS:-$PAW_CARGO_JOBS}
 
 stamp=
 case "$sub" in
@@ -76,8 +70,12 @@ case "$sub" in
 esac
 paw=$target/$profile/paw
 built=$(stat -c %y "$paw" 2> /dev/null)
-"$PAW_HEAVY" --pool cargo --slots "$PAW_CARGO_SLOTS" --dir "$PAW_CARGO_LOCKS" \
-  --log "$PAW_CARGO_LOCKS/cargo.log" --timeout "${PAW_CARGO_WAIT:-1800}" -- "$real" "$@"
+if command -v "$PAW_HEAVY" > /dev/null; then
+  CARGO_BUILD_JOBS=${CARGO_BUILD_JOBS:-$PAW_CARGO_JOBS} "$PAW_HEAVY" --pool cargo --slots "$PAW_CARGO_SLOTS" --dir "$PAW_CARGO_LOCKS" \
+    --log "$PAW_CARGO_LOCKS/cargo.log" --timeout "${PAW_CARGO_WAIT:-1800}" -- "$real" "$@"
+else
+  "$real" "$@"
+fi
 code=$?
 if [ "$code" -eq 0 ] && [ -n "$stamp" ] && [ "$(stat -c %y "$paw" 2> /dev/null)" != "$built" ]; then
   printf '%s\n' "$stamp" > "$target/$profile/paw.stamp"
