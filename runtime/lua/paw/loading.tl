@@ -202,7 +202,7 @@ function M.open(path: string, opts?: OpenOptions)
   end
   if opts.plugins_offline then
     paw.notify(
-      "opened with every plugin offline: `:plugins.online` brings them up, `o` in the device panel one at a time"
+      "opened with every plugin offline: `:plugins.online` brings them up, `o` in the devices view one at a time"
     )
   elseif #names > 0 then
     paw.notify(
@@ -294,7 +294,7 @@ paw.command(
     local panel = paw.ui.views:get("inspector") as Inspector
     local device = panel and panel:selected()
     if not device then
-      paw.notify("select a device in the device panel first", "warn")
+      paw.notify("select a device in the devices view first", "warn")
       return
     end
     M.toggle(device)

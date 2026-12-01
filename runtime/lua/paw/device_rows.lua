@@ -1,5 +1,5 @@
 --- @internal
--- The device panel as a grid of rows, so that the grammar works on it: its
+-- The devices view as a grid of rows, so that the grammar works on it: its
 -- rows are the devices of the cursor part, each followed by its
 -- parameters. `j` `k` go from row to row, `w` `b` from device to device;
 -- `+` `-` (and `Ctrl-a` `Ctrl-x` with a count) change the parameter under

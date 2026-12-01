@@ -90,7 +90,7 @@ end
 
 -- What this module reads of `paw`, which paw/init.lua makes, and of the
 -- modules in Lua that it calls: their parts that it uses.
---- The device panel of paw/views/devices.lua: its rows, and the one the keyboard is on.
+--- The devices view of paw/views/devices.lua: its rows, and the one the keyboard is on.
 local record RowDevice
   index: integer
   param_info: {types.ParamInfo}

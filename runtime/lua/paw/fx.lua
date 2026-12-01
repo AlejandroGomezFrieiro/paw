@@ -602,7 +602,7 @@ local function clean(err) return (tostring(err):gsub("^[^:]*:%d+: ", ""):match("
 --- (its row stays where it was when another view has the keys).
 function M.target()
   local device = paw.ui.views:get("inspector"):selected()
-  if not device then paw.notify("no device here: add one with `a` in the device panel", "warn") end
+  if not device then paw.notify("no device here: add one with `a` in the devices view", "warn") end
   return device
 end
 

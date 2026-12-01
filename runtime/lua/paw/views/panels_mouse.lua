@@ -1,4 +1,4 @@
--- The pointer in the mixer and the device panel: faders,
+-- The pointer in the mixer and the devices view: faders,
 -- pans, sends and parameters dragged and buttons clicked,
 -- as in the window, through `paw.frontend.act`. A
 -- control follows the pointer as it moves; moves of one control close
@@ -134,7 +134,7 @@ mixer.gestures = {
   output = strip_gesture,
 }
 
--- The device panel ---------------------------------------------------------------------
+-- The devices view ---------------------------------------------------------------------
 
 local devices = paw.ui.views:get("inspector")
 

@@ -11,7 +11,7 @@ local type objects = require("paw.objects")
 
 local type Location = contracts.Location
 
---- A row of the device panel: a device, a parameter of it, or its picture.
+--- A row of the devices view: a device, a parameter of it, or its picture.
 local record DeviceRow
   device: objects.Device
   param: types.ParamInfo

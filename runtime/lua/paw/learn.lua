@@ -396,7 +396,7 @@ function M.target_for(word)
 end
 
 --- What the keyboard is on, if that is something a controller can move:
---- the parameter under the device panel's cursor, the mixer's fader.
+--- the parameter under the devices view's cursor, the mixer's fader.
 function M.under_cursor()
   local ui = paw.ui
   if ui.focused == "inspector" then

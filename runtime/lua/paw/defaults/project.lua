@@ -54,7 +54,7 @@ command("redo", function(ctx)
 end, { desc = "Redo, saying what was redone" })
 --- The files of a project kept in a folder that the buffer of the current
 --- window shows: a clip's file in a note editor, a chain's files in the
---- device panel; nil for the whole project. With each, the files that it
+--- devices view; nil for the whole project. With each, the files that it
 --- needs to be found: its part's `part.json`, `lane.json` and `take.json`
 --- files, and `project.toml`.
 local function buffer_files()

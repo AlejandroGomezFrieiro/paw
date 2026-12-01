@@ -44,7 +44,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.on(event, fn, opts)`: Listen for an event: in Lua its name or a pattern as text, in Teal its descriptor (`paw.events.event`). Returns a handle for `paw.off`. A name or a pattern as text that matches no event that a part of paw declares goes in the log (`:checkhealth events`).
 - `paw.once(event, fn)`: Listen for an event once: the handler is removed after its first call.
 - `paw.open(path, opts)`: Open what a path names: a folder that is no project as a list of its files, a sound file as a new part, anything else as a project, with plugins offline as `opts` says (see `paw.loading.open`).
-- `paw.open_chain(path)`: Open a chain file (a `devices.json`) alone, as a new project with no file: one part with its devices, and the device panel on it. `:w` writes the chain back to its file. Returns the part.
+- `paw.open_chain(path)`: Open a chain file (a `devices.json`) alone, as a new project with no file: one part with its devices, and the devices view on it. `:w` writes the chain back to its file. Returns the part.
 - `paw.part(which)`: A part by id, or by name.
 - `paw.parts()`: Every part, in order, as `paw.Part` objects (the master is `paw.master`).
 - `paw.redo`: the same as `paw.api.redo`.
@@ -630,7 +630,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.curves.editor.to_end(dir)`: To the first (`dir` -1) or last point.
 - `paw.curves.editor.to_point(dir, n)`: Go to the next point (`dir` 1) or the previous point, `n` times. The cursor takes its value.
 - `paw.curves.editor.type_value()`: Type the value of the point under the cursor, or of a new one there.
-- `paw.curves.editor.under_cursor(note)`: The curve of the item under the cursor in the focused view. In the arrange view, it is a lane row or the tempo lane. In the device panel, it is a parameter. In the piano roll, it is the controller of the lane that has the keys (with `note`, only that of the note under the cursor). Nil and the reason when there is none.
+- `paw.curves.editor.under_cursor(note)`: The curve of the item under the cursor in the focused view. In the arrange view, it is a lane row or the tempo lane. In the devices view, it is a parameter. In the piano roll, it is the controller of the lane that has the keys (with `note`, only that of the note under the cursor). Nil and the reason when there is none.
 - `paw.curves.editor.wave_menu(from, to, where)`: The wave menu, then the wave over a region.
 - `paw.curves.editor.zoom(factor)`: Zoom the editor's window in or out by `factor`.
 
@@ -1616,7 +1616,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.learn.target_name(t)`: What a binding moves, as text: "Lead › volume", "Lead › Filter › Cutoff".
 - `paw.learn.trigger(name, spec)`: Add a kind of target that a button or a pad presses: `spec` has `press(binding, down)` (down is false when it is let go), `name(target)` (the text of `:learn.list`), and optionally `check(target)` (an error for a target that is not right), `words` (the words of `:learn` that name it), `target_for(word, part)` (the target of a word, or nil) and `under_cursor(focused)` (the target under the cursor of a view, or nil). A target can keep a number in `slot`, such as a row.
 - `paw.learn.unbind(which)`: Take a binding away: by its place in `bindings()`, or everything that moves a target. Returns how many went.
-- `paw.learn.under_cursor()`: What the keyboard is on, if that is something a controller can move: the parameter under the device panel's cursor, the mixer's fader.
+- `paw.learn.under_cursor()`: What the keyboard is on, if that is something a controller can move: the parameter under the devices view's cursor, the mixer's fader.
 
 ## Module paw.limit
 
@@ -1943,7 +1943,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 
 ## Module paw.panes
 
-- `paw.panes.area(width, height)`: The size of the main area in pixels, from the frontend: at the start and each time that it changes. The first time that the window of a seat gives it, paw shows the device panel when the tab has its place, closed, as the default start layout has (`paw.layout.default_tree`): a window shows the devices of the selected part next to the timeline unless the user closes them. A start layout of the configuration's own is shown as it is.
+- `paw.panes.area(width, height)`: The size of the main area in pixels, from the frontend: at the start and each time that it changes. The first time that the window of a seat gives it, paw shows the devices view when the tab has its place, closed, as the default start layout has (`paw.layout.default_tree`): a window shows the devices of the selected part next to the timeline unless the user closes them. A start layout of the configuration's own is shown as it is.
 - `paw.panes.border(index, x, y)`: A border of the last arrangement (by its place in `state().borders`) dragged to `x, y`: as a border dragged in the terminal, the side that has a size keeps one, in whole cells.
 - `paw.panes.cells()`: The main area in cells, with the status line and the command line under it as on a terminal: what the seat's screen is. Nil until the frontend has said.
 - `paw.panes.close(id)`: Close a pane's window, as `:close` in it would.
@@ -2118,7 +2118,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.qf.fix_title(e)`: The title of an entry's fix, or nil.
 - `paw.qf.format(e, list)`: An entry in one line, as said when going to it: `(2 of 7) error: …`.
 - `paw.qf.from_diagnostics(target, filter)`: Diagnostics as entries (as `paw.diagnostic.get` takes `target` and `filter`).
-- `paw.qf.go(e)`: Put the cursor on the address of an entry, in the view that shows it best, and focus that view. A thing inside a subproject goes inside that subproject first. A note goes to the focused note editor, else the default editor of MIDI clips (`paw.editor`), and a device or a parameter to the device panel. A clip, a part, a lane or a range of time goes to the arrange view. Returns true if there was a place to go.
+- `paw.qf.go(e)`: Put the cursor on the address of an entry, in the view that shows it best, and focus that view. A thing inside a subproject goes inside that subproject first. A note goes to the focused note editor, else the default editor of MIDI clips (`paw.editor`), and a device or a parameter to the devices view. A clip, a part, a lane or a range of time goes to the arrange view. Returns true if there was a place to go.
 - `paw.qf.jump(n, stack)`: Make entry `n` of a stack's current list the current entry and go to it.
 - `paw.qf.last(stack)`: Go to the list's last entry.
 - `paw.qf.loc_stack(win, make)`: The location lists of a window (of the current window without `win`), made when you ask with `make`. A window that shows a location list uses the list that it shows, as in Neovim.

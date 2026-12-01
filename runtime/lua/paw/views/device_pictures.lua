@@ -1,5 +1,5 @@
 -- Small pictures of what a built-in effect is doing, drawn under its name
--- in the device panel: the equaliser's curve, gain reduction, loudness and
+-- in the devices view: the equaliser's curve, gain reduction, loudness and
 -- the tuner's needle. Each is `{ rows = n, draw = function(buf, device) }`,
 -- reading the device live through `paw.params.read`.
 local M = {}

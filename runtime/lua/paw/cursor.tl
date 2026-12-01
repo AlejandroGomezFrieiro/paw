@@ -170,7 +170,7 @@ local function save()
 end
 
 --- A function that gives the part that keys and commands act on in
---- place of the cursor's, or nil: a device panel pinned to a part
+--- place of the cursor's, or nil: a devices view pinned to a part
 --- (paw/views/devices.lua) sets it, for while its window has the keyboard.
 M.lens = nil
 

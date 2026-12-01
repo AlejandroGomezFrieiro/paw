@@ -351,7 +351,7 @@ local function live(): Live
     inputs = inputs,
   }
   -- What views add for their own bound nodes (`view.live_values()`, a
-  -- table of values by name): the device panel's parameters that lanes move.
+  -- table of values by name): the devices view's parameters that lanes move.
   local fields = out as {string: Value}
   for _, view in pairs(paw.ui.views:entries()) do
     if type(view.live_values) == "function" then
