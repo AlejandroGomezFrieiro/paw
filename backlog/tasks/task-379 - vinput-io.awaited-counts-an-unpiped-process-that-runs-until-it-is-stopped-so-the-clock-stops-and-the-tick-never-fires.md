@@ -3,10 +3,10 @@ id: TASK-379
 title: >-
   vinput: io.awaited counts an unpiped process that runs until it is stopped, so
   the clock stops and the tick never fires
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-11-24T16:08:00Z'
-updated_date: '2026-12-01T09:10:00Z'
+updated_date: '2026-12-01T11:51:00Z'
 labels:
   - test
   - agent:worker
@@ -42,4 +42,6 @@ Found by the stepped-plugins builder. The vinput tracker test is in tests/quaran
 2026-12-01: reported (until_stopped spawn option; vinput out of quarantine, 5 runs). Sent back: skills not loaded, clippy not run, the test waits on the wall clock through a shell sleep loop.
 
 2026-12-01: send-back done: no wall-clock wait (until_stopped is awaited until its first log write and after stop until it ends); skills loaded; clippy clean; full suite and vinput 5x pass. Merge queue after TASK-75.5.
+
+On main in merge f5525b9521f15 (2026-12-01), set Done by tools/board-sync.sh.
 <!-- SECTION:NOTES:END -->

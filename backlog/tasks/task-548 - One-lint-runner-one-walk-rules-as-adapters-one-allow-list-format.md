@@ -4,7 +4,7 @@ title: 'One lint runner: one walk, rules as adapters, one allow-list format'
 status: In Progress
 assignee: []
 created_date: '2026-12-01T11:06:00Z'
-updated_date: '2026-12-01T11:07:00Z'
+updated_date: '2026-12-01T11:31:00Z'
 labels:
   - agent:worker
   - tooling
@@ -44,4 +44,10 @@ tools/ has about 13 lint entry points (partlint, zoomlint, gridlint, writelint, 
 
 <!-- SECTION:NOTES:BEGIN -->
 2026-12-01: started (m-21 cleanup, owner: clean coupling before more feature work).
+
+2026-12-01: reported; one runner tools/lint.lua, nine rules, findings equal to the old lints on the base; review next.
+
+2026-12-01: the worker also deleted the 26 old lint files in the main checkout (unstaged); the orchestrator restored them from HEAD. The review checks the branch only.
+
+2026-12-01: review: merge. Fixes a7b321a (quotepath off, duplicate allow-list key is a problem). Queued after TASK-425. Skill edits wait for the owner (.claude read-only).
 <!-- SECTION:NOTES:END -->
