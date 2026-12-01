@@ -9,6 +9,8 @@ description = "Helpers that the tests of other crates share. Only a dev-dependen
 
 [dependencies]
 tempfile = "3"
+# posix_openpt and the other calls that open a pseudo-terminal (pty.rs).
+libc = "0.2"
 
 [lints]
 workspace = true

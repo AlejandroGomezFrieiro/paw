@@ -4,7 +4,7 @@
 #![expect(clippy::cast_possible_truncation, reason = "debt: pay down")]
 #![expect(clippy::cast_sign_loss, reason = "debt: pay down")]
 
-use std::io::{BufWriter, Read, Write};
+use std::io::{Read, Write};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
@@ -14,9 +14,6 @@ use crossterm::event::{
     self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers, MouseButton, MouseEvent,
     MouseEventKind,
 };
-use crossterm::style::{
-    Attribute, SetAttribute,
-};
 use crossterm::{cursor, execute, queue, terminal};
 use paw_core::grid::{self, Caps, Color, Grid};
 use paw_core::{Frontend, InputEvent};
@@ -24,32 +21,27 @@ use paw_raster::kitty;
 use paw_raster::probe::{self, Probe};
 use rustix::event::{PollFd, PollFlags, Timespec, poll};
 
-use crate::graphics::{self, Graphics};
+use crate::graphics::Graphics;
 use crate::keys;
 use crate::stdio::Screen;
 
 mod signals;
+mod writer;
 
 use signals::IMAGES;
+use writer::{Painter, Tty, Writer};
 
 pub(crate) struct Terminal {
-    out: BufWriter<Screen>,
-    /// What is on screen now, to send only the cells that changed.
-    shown: Option<Grid>,
-    /// Whether the terminal reports the pointer, or keeps it for its own
-    /// selection (`paw.opt.mouse` off).
-    mouse: bool,
+    /// The thread that writes the frames.
+    writer: Writer,
     /// What the terminal said about itself at startup.
     probe: Probe,
-    /// Images, when the terminal shows them.
-    graphics: Option<Graphics>,
-    /// What strips under the text had painted in, where backgrounds hide them.
-    backing: graphics::Backing,
+    /// Whether the overlay of images is a sprite, when the terminal shows
+    /// images.
+    layered: Option<bool>,
     /// A cell's size in pixels, as width << 16 | height, for the thread
     /// that reads the pointer in pixels.
     cell: Arc<AtomicU32>,
-    /// The bytes of a frame's cells, kept from one frame to the next.
-    cells: Vec<u8>,
 }
 
 impl Terminal {
@@ -123,32 +115,21 @@ impl Terminal {
                 }
             }
         });
-        Ok((
-            Self {
-                out: BufWriter::with_capacity(1 << 16, Screen),
-                shown: None,
-                mouse: true,
-                probe,
-                graphics,
-                backing: graphics::Backing::default(),
-                cell,
-                cells: Vec::new(),
-            },
-            width,
-            height,
-        ))
+        let layered = graphics.as_ref().map(|graphics| graphics.layered);
+        let painter = Painter::new(Screen, (width, height), probe.pixel_mouse, probe.under(), graphics);
+        Ok((Self { writer: Writer::start(painter)?, probe, layered, cell }, width, height))
     }
 
     /// What this terminal can show besides cells, for the kernel to know.
     pub(crate) fn caps(&self) -> Caps {
         let packed = self.cell.load(Ordering::Relaxed);
         Caps {
-            graphics: self.graphics.is_some(),
+            graphics: self.layered.is_some(),
             cell: ((packed >> 16) as u16, packed as u16),
             pixel_mouse: self.probe.pixel_mouse,
             fg: self.probe.fg,
             bg: self.probe.bg,
-            under: self.graphics.is_some(),
+            under: self.layered.is_some(),
         }
     }
 
@@ -159,8 +140,8 @@ impl Terminal {
         format!(
             "terminal: {}; images {}; cell {}x{} px; pointer in pixels {}",
             p.version.as_deref().unwrap_or("unnamed"),
-            match (&self.graphics, p.transfer) {
-                (Some(g), Some(t)) => format!("by {t:?}, overlay {}", if g.layered { "as a sprite" } else { "baked" }),
+            match (self.layered, p.transfer) {
+                (Some(layered), Some(t)) => format!("by {t:?}, overlay {}", if layered { "as a sprite" } else { "baked" }),
                 _ => "no".into(),
             },
             packed >> 16,
@@ -253,86 +234,28 @@ pub(crate) fn restore() {
 
 impl Drop for Terminal {
     fn drop(&mut self) {
-        if let Some(graphics) = &mut self.graphics {
-            // What the terminal never read goes too.
-            let mut bytes = Vec::new();
-            graphics.clear(&mut bytes);
-            let _ = self.out.write_all(&bytes);
-            let _ = self.out.flush();
-        }
+        self.writer.close();
         restore();
     }
 }
 
-impl Frontend for Terminal {
-    fn present(&mut self, grid: &Grid, cursor_at: Option<(u16, u16)>) -> Result<()> {
-        if signals::take_resumed() {
-            enter(&mut self.out, self.mouse, self.probe.pixel_mouse)?;
-            self.shown = None;
-        }
-        // Where a coloured background would hide a strip under the text,
-        // the strip paints it instead.
-        let backed = if self.graphics.is_some() && !self.probe.under() { self.backing.backed(grid) } else { None };
-        let grid = backed.as_ref().unwrap_or(grid);
-        let same_size = self
-            .shown
-            .as_ref()
-            .is_some_and(|s| (s.width, s.height) == (grid.width, grid.height));
-        let mut images = Vec::new();
-        if !same_size {
-            self.shown = None;
-            // Images placed for the old size go before the screen is cleared.
-            if let Some(graphics) = &mut self.graphics {
-                graphics.clear(&mut images);
-                self.out.write_all(&images)?;
-                images.clear();
-            }
-            queue!(self.out, terminal::Clear(terminal::ClearType::All))?;
-        }
-        if grid.mouse_off == self.mouse {
-            self.mouse = !grid.mouse_off;
-            if self.mouse {
-                queue!(self.out, event::EnableMouseCapture)?;
-                if self.probe.pixel_mouse {
-                    self.out.write_all(PIXEL_MOUSE)?;
-                }
-            } else {
-                queue!(self.out, event::DisableMouseCapture)?;
-            }
-        }
-        queue!(self.out, terminal::BeginSynchronizedUpdate, cursor::Hide)?;
+impl Tty for Screen {
+    fn size(&self) -> Option<(u16, u16)> {
+        terminal::size().ok()
+    }
+}
 
-        let width = grid.width as usize;
-        // Cells written in this frame, where a surface's pixels are placed again.
-        let part = self.graphics.is_some();
-        let mut written = vec![false; if part { grid.cells.len() } else { 0 }];
-        let mut cells = std::mem::take(&mut self.cells);
-        cells.clear();
-        write_cells(&mut cells, self.shown.as_ref(), grid, &mut written, write_pen);
-        self.out.write_all(&cells)?;
-        self.cells = cells;
-        queue!(self.out, SetAttribute(Attribute::Reset))?;
-        if let Some(graphics) = &mut self.graphics {
-            graphics.frame(&mut images, grid, |x, y| {
-                x >= 0 && y >= 0 && (x as usize) < width && written.get(y as usize * width + x as usize) == Some(&true)
-            });
-            self.out.write_all(&images)?;
-        }
-        if let Some((x, y)) = cursor_at
-            && !graphics::under_pixels(grid, x, y)
-        {
-            queue!(self.out, cursor::MoveTo(x, y), cursor::Show)?;
-        }
-        queue!(self.out, terminal::EndSynchronizedUpdate)?;
-        self.out.flush()?;
-        grid.copy_shown(&mut self.shown);
-        Ok(())
+impl Frontend for Terminal {
+    /// Give the frame to the writer thread. A slow terminal does not stop
+    /// the kernel.
+    fn present(&mut self, grid: &Grid, cursor_at: Option<(u16, u16)>) -> Result<()> {
+        Ok(self.writer.send(grid, cursor_at)?)
     }
 
     /// The next frame clears the terminal and writes each cell, as after a
     /// change of size.
     fn repaint(&mut self) {
-        self.shown = None;
+        self.writer.repaint();
     }
 }
 
@@ -541,7 +464,7 @@ fn mouse_event(mouse: MouseEvent, cell: Option<(u16, u16)>) -> InputEvent {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crossterm::style::{Color as TermColor, SetBackgroundColor, SetForegroundColor};
+    use crossterm::style::{Attribute, Color as TermColor, SetAttribute, SetBackgroundColor, SetForegroundColor};
     use paw_core::grid::Cell;
 
     fn term_color(color: Color) -> TermColor {

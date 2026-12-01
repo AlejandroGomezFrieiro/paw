@@ -5,13 +5,12 @@
 
 #![expect(clippy::unwrap_used, reason = "test code: a failed unwrap is a failed test")]
 
-mod pty;
-
 use std::path::PathBuf;
 use std::process::Child;
 use std::sync::mpsc::Receiver;
 
 use paw_core::rpc::Connection;
+use paw_test_support::pty;
 use paw_test_support::terminal::{read_in_background, visible, wait_for};
 use paw_test_support::{Scratch, scratch, sealed_command};
 use serde_json::json;

@@ -1,7 +1,9 @@
 //! Helpers that the tests of several crates share: scratch folders, the
-//! sealed environment of a paw that a test starts, and the helpers of a
-//! test that reads a terminal. Only a dev-dependency of other crates.
+//! sealed environment of a paw that a test starts, a pseudo-terminal, and
+//! the helpers of a test that reads a terminal. Only a dev-dependency of other crates.
 
+#[cfg(unix)]
+pub mod pty;
 pub mod sealed;
 pub mod terminal;
 
