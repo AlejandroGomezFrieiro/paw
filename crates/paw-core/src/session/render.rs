@@ -35,8 +35,8 @@ use serde_json::{Value, json};
 
 use super::encode::{self, Quality};
 use super::tags::Tags;
-use super::statelanes::{self, Settle, Stop};
-use super::{RenderOpts, Session, check_sample_rate, settle_plugins};
+use super::statelanes::{self, Stop};
+use super::{RenderOpts, Session, check_sample_rate};
 use super::freezing::Target;
 use crate::bake::scheduler::{Made, Task};
 use crate::freeze::Fader;
@@ -50,7 +50,7 @@ mod thread;
 pub(crate) use format::{Format, format_of, formats_json};
 pub(super) use job::Job;
 use job::{Ended, JobStart, Owner, Polled, Progress, run_out};
-use thread::{Encode, Plan, run};
+use thread::{Encode, Plan, run, start_playing};
 
 /// Seconds a render goes on after its end at most: ten minutes is more
 /// than any reverb or delay rings for.
@@ -239,10 +239,21 @@ impl Session {
     /// Wait for the running render to end, and give what it gives.
     pub(super) fn render_wait(&mut self) -> Result<Value> {
         let mut job = self.render_job.take().context("the render did not start")?;
-        run_out(&mut job);
+        let late = run_out(&mut job);
+        self.warn_late(&late);
         let Ended { result, unchanged: mut left_out, live, .. } = job.end();
         left_out.extend(self.render_left_out(live));
         result.map(|info| with_left_out(info, left_out))
+    }
+
+    /// Tell of each plugin that still worked when the time to get ready
+    /// was over: the render went on with it as it was.
+    fn warn_late(&mut self, late: &[Id]) {
+        for id in late {
+            let kind = self.doc.project.device(*id).map_or("", |d| d.kind.as_str());
+            let name = self.device_name(kind);
+            self.doc.warnings.push(format!("{name} was still busy when the render went on (see the render's `settle`)"));
+        }
     }
 
     /// Plugins of a render that stopped answering and were left out of the
@@ -323,6 +334,7 @@ impl Session {
         let stops = self.start_render_engine(&mut built, project, opts, sample_rate);
         let mut devices: Vec<(Id, paw_engine::DeviceSlot)> = built.mapper_devices.iter().map(|(id, slot)| (*id, *slot)).collect();
         devices.sort_unstable_by_key(|(id, _)| *id);
+        let plugins = built.live.values().any(|d| d.controller.is_some());
         let BuiltEngine { engine, handle, live, latency, unchanged, .. } = built;
         // A plugin that loads in the background (a model) is given time
         // to be ready before the first frame.
@@ -359,11 +371,14 @@ impl Session {
             tags: opts.tags.clone(),
             cover,
             devices,
+            start: opts.start,
+            plugins,
         };
         let work = self
             .jobs()
             .beside(Woken::RENDER, "render", move || {
-                let _handle = handle;
+                let (mut engine, mut handle) = (engine, handle);
+                start_playing(&mut engine, &mut handle, &plan)?;
                 run(engine, plan)
             })
             .context("starting the render's thread")?;
@@ -522,9 +537,10 @@ impl Session {
         })
     }
 
-    /// Bring the built engine to the first frame: the state lanes' states
-    /// in force at the start, the plugins settled, the song at the start
-    /// and playing. Returns the stops where the render waits for states.
+    /// Give the built engine the state lanes' states in force at the
+    /// start, and return the stops where the render waits for states. The
+    /// render's thread brings the engine to its first frame
+    /// ([`start_playing`]).
     fn start_render_engine(
         &mut self,
         built: &mut BuiltEngine,
@@ -565,27 +581,6 @@ impl Session {
             }
         }
         drop(first);
-        settle_plugins(engine, live);
-        let settle = Duration::from_secs_f64(opts.settle.clamp(0.0, 600.0));
-        if starting.is_empty() {
-            Settle::start(settle).wait(live, None);
-        } else {
-            Settle::new(settle).wait(live, None);
-        }
-        // A plugin that has loaded a model can fade over to it as it plays
-        // (TONE3000 takes about a third of a second): half a second of
-        // silence, with the song stopped, lets it finish before the first
-        // frame, so that each render starts the same.
-        if live.values().any(|d| d.controller.is_some()) {
-            let mut scratch = vec![0.0f32; 2 * paw_engine::MAX_BLOCK];
-            let (left, right) = scratch.split_at_mut(paw_engine::MAX_BLOCK);
-            for _ in 0..(sample_rate as usize / 2).div_ceil(paw_engine::MAX_BLOCK) {
-                engine.process(left, right);
-            }
-        }
-        handle.send_while(Msg::Seek(opts.start), engine);
-        handle.send_while(Msg::StatesHeld, engine);
-        handle.send_while(Msg::Play, engine);
         stops
     }
 
@@ -631,7 +626,8 @@ impl Session {
         let Some(job) = &mut self.render_job else {
             return false;
         };
-        let Polled { asked, progress, ended } = job.poll(self.clock.jobs.mode() == Mode::Stepped, self.clock.now);
+        let Polled { asked, progress, ended, late } = job.poll(self.clock.jobs.mode() == Mode::Stepped, self.clock.now);
+        self.warn_late(&late);
         if let Some(progress) = progress {
             self.doc.emit(E::RenderProgress(progress));
         }
@@ -697,3 +693,69 @@ fn bypass_master(project: &mut Project) {
     master.set_mute(false);
 }
 
+
+#[cfg(test)]
+mod tests {
+    use std::sync::atomic::Ordering;
+
+    use super::*;
+    use crate::doorbell::Waiter;
+    use crate::session::fake_plugin::{Setup, setup};
+
+    /// Start a render of one beat of the fake plugin's project, and turn
+    /// until the render's thread asks for its plugins to be ready.
+    fn render_until_it_asks(s: &mut Setup, waiter: &Waiter, settle: f64) -> tempfile::TempDir {
+        let dir = tempfile::tempdir().unwrap();
+        let opts = RenderOpts { end: Some(1.0), tail: 0.0, settle, ..Default::default() };
+        s.session.render_start(&dir.path().join("mix.wav"), &opts).unwrap();
+        while !s.session.render_poll() {
+            waiter.wait(None).unwrap();
+            waiter.doorbell().take();
+        }
+        dir
+    }
+
+    #[test]
+    fn a_render_starts_only_when_no_thread_of_a_plugin_works() {
+        let mut s = setup();
+        let waiter = Waiter::new().unwrap();
+        s.session.set_doorbell(waiter.doorbell().clone(), Mode::Threads);
+        s.values.busy.store(true, Ordering::Relaxed);
+        let dir = render_until_it_asks(&mut s, &waiter, 600.0);
+        assert!(!s.session.render_poll(), "a thread of the plugin works: the render waits");
+        assert!(s.session.rendering());
+        assert_eq!(s.session.render_agenda().tick, Some(crate::session::upkeep::FRAME), "it looks again on the frame tick");
+
+        s.values.busy.store(false, Ordering::Relaxed);
+        s.session.render_wait().unwrap();
+        assert!(dir.path().join("mix.wav").exists());
+        assert!(s.session.doc.warnings.is_empty(), "{:?}", s.session.doc.warnings);
+    }
+
+    #[test]
+    fn a_plugin_that_still_works_after_the_settle_time_is_named_and_the_render_goes_on() {
+        let mut s = setup();
+        let waiter = Waiter::new().unwrap();
+        s.session.set_doorbell(waiter.doorbell().clone(), Mode::Threads);
+        s.values.busy.store(true, Ordering::Relaxed);
+        let dir = render_until_it_asks(&mut s, &waiter, 0.0);
+        s.session.render_wait().unwrap();
+        assert!(dir.path().join("mix.wav").exists());
+        assert_eq!(s.session.doc.warnings, ["Late was still busy when the render went on (see the render's `settle`)"]);
+    }
+
+    #[test]
+    fn with_stepped_jobs_the_first_poll_serves_the_start_of_a_render_and_waits_for_its_end() {
+        let mut s = setup();
+        let waiter = Waiter::new().unwrap();
+        s.session.set_doorbell(waiter.doorbell().clone(), Mode::Stepped);
+        s.values.busy.store(true, Ordering::Relaxed);
+        let dir = tempfile::tempdir().unwrap();
+        let opts = RenderOpts { end: Some(1.0), tail: 0.0, settle: 0.0, ..Default::default() };
+        s.session.render_start(&dir.path().join("mix.wav"), &opts).unwrap();
+        s.session.render_poll();
+        assert!(!s.session.rendering(), "the render ended in the poll");
+        assert!(dir.path().join("mix.wav").exists());
+        assert_eq!(s.session.doc.warnings, ["Late was still busy when the render went on (see the render's `settle`)"]);
+    }
+}

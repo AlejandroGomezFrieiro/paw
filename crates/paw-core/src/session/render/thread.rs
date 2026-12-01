@@ -14,7 +14,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, anyhow, bail};
-use paw_engine::{Engine, backend, wav};
+use paw_engine::{Engine, Msg, backend, wav};
 use paw_measure::Analyzer;
 use serde_json::{Value, json};
 
@@ -25,7 +25,7 @@ use crate::model::Id;
 use crate::session::encode::{self, Lossy, Quality};
 use crate::session::files_watch::{OwnFile, OwnWrites};
 use crate::session::tags::{self, Cover, Tags};
-use crate::session::{Dither, block_json};
+use crate::session::{Dither, SETTLE_BLOCKS, block_json, play_silence};
 
 /// What a render's thread needs besides its engine.
 pub(super) struct Plan {
@@ -63,10 +63,29 @@ pub(super) struct Plan {
     /// the main thread is asked by a stop's number, and answers when the
     /// plugin is ready.
     pub(super) stops: Vec<u64>,
-    pub(super) ask: std::sync::mpsc::Sender<usize>,
+    /// The thread drops it as it ends: the main thread then sees the
+    /// channel closed.
+    pub(super) ask: std::sync::mpsc::Sender<Ask>,
     pub(super) answered: std::sync::mpsc::Receiver<()>,
     /// The engine's slot of each device of the render.
     pub(super) devices: Vec<(Id, paw_engine::DeviceSlot)>,
+    /// The beat the render starts at.
+    pub(super) start: f64,
+    /// Whether a device of the render has a controller: a plugin that can
+    /// prepare in the background. The render then plays silent blocks and
+    /// asks the main thread for its plugins to be ready before it starts.
+    pub(super) plugins: bool,
+}
+
+/// What a render's thread asks of the main thread, and waits for the
+/// answer of.
+#[derive(Clone, Copy, Debug)]
+pub(super) enum Ask {
+    /// The plugins are to be ready before the first frame.
+    Start,
+    /// The state of the stop of this number is to be given, and its plugin
+    /// ready.
+    Stop(usize),
 }
 
 pub(super) struct Encode {
@@ -82,6 +101,25 @@ fn partial(path: &Path, what: &str) -> PathBuf {
     path.with_file_name(format!(".{name}.{what}"))
 }
 
+
+/// Bring the engine of a render to its first frame, on the render's
+/// thread. Plugins first play silent blocks, to begin what they prepare in
+/// the background, and the main thread is asked to wait until they are
+/// ready. A plugin that has loaded a model can then fade over to it as it
+/// plays (TONE3000 takes about a third of a second): half a second of
+/// silence, with the song stopped, lets it finish before the first frame,
+/// so that each render starts the same.
+pub(super) fn start_playing(engine: &mut Engine, handle: &mut paw_engine::EngineHandle, plan: &Plan) -> Result<()> {
+    if plan.plugins {
+        play_silence(engine, SETTLE_BLOCKS);
+        wait_for_state(plan, Ask::Start)?;
+        play_silence(engine, (plan.sample_rate as usize / 2).div_ceil(paw_engine::MAX_BLOCK));
+    }
+    handle.send_while(Msg::Seek(plan.start), engine);
+    handle.send_while(Msg::StatesHeld, engine);
+    handle.send_while(Msg::Play, engine);
+    Ok(())
+}
 
 /// What the render's thread does: play the engine through, write the file
 /// under a temporary name, and give it its name when it is complete.
@@ -206,7 +244,7 @@ fn play(
         }
         while plan.stops.get(stop).is_some_and(|&at| at <= played) {
             if plan.stops[stop] == played && played > 0 {
-                wait_for_state(plan, stop)?;
+                wait_for_state(plan, Ask::Stop(stop))?;
             }
             stop += 1;
         }
@@ -275,10 +313,10 @@ fn silenced(engine: &Engine, devices: &[(Id, paw_engine::DeviceSlot)]) -> Vec<(I
         .collect()
 }
 
-/// Ask the main thread to give the state of stop `at`, and wait until the
-/// plugin is ready.
-fn wait_for_state(plan: &Plan, at: usize) -> Result<()> {
-    let asked = plan.ask.send(at);
+/// Ask the main thread for `ask`, and wait for its answer: the plugins
+/// are ready, or late.
+fn wait_for_state(plan: &Plan, ask: Ask) -> Result<()> {
+    let asked = plan.ask.send(ask);
     plan.bell.ring();
     if asked.is_err() {
         return Ok(());

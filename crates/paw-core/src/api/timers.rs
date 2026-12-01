@@ -1,11 +1,6 @@
 //! `paw.api`: timers, the schedule clock, one turn of the loop, time
 //! limits, and the kernel's quit, reload and log.
 
-#![expect(
-    clippy::unwrap_used,
-    reason = "debt: pay down"
-)]
-
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 use std::rc::Rc;
@@ -149,7 +144,7 @@ impl Shared {
         }
         // One borrow each: a struct literal keeps its temporaries to the end,
         // so two `borrow_mut` calls in it would clash.
-        let midi = self.inbox.midi.lock().unwrap().len();
+        let midi = self.inbox.midi_waiting();
         let (helpers, helpers_busy) = {
             let mut io = self.io.borrow_mut();
             (io.working(), io.awaited())

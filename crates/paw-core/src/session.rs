@@ -11,7 +11,6 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::Duration;
 
 use anyhow::{Context, Result, anyhow, bail};
 use base64::Engine as _;
@@ -79,6 +78,8 @@ pub(crate) mod media;
 mod midi_out;
 mod promote;
 mod readback;
+#[cfg(test)]
+mod fake_plugin;
 mod save;
 mod export;
 mod schedule;
@@ -288,7 +289,8 @@ pub(crate) struct RenderOpts {
     pub tags: tags::Tags,
     /// The most seconds a render waits for plugins to be ready: at its
     /// start, and after a state lane gives one a saved state. It waits
-    /// until a plugin's process has used no processor time for a moment.
+    /// until no thread of a plugin's own works and no plugin says that it
+    /// is busy (`paw.busy`).
     pub settle: f64,
 }
 
@@ -612,23 +614,21 @@ pub(crate) fn check_sample_rate(rate: u32) -> Result<()> {
     Ok(())
 }
 
-/// Give the plugins of an engine that is about to render offline a moment
-/// to get ready. Many prepare in the background what a change of settings
-/// needs (a delay line, an impulse response, samples) and stay silent until
-/// it is there: fine when playing live, but an offline render would be over
-/// before they had begun. So run a few silent blocks, with the transport
-/// stopped, with short waits in between.
-pub(crate) fn settle_plugins(engine: &mut Engine, live: &LiveDevices) {
-    if !live.values().any(|device| device.controller.is_some()) {
-        return;
-    }
+/// The silent blocks that an engine about to render offline plays first,
+/// when it has plugins. Many plugins prepare in the background what a
+/// change of settings needs (a delay line, an impulse response, samples),
+/// and begin it in a block: when playing live it is there a moment later,
+/// but an offline render would be over before they began.
+pub(crate) const SETTLE_BLOCKS: usize = 5;
+
+/// Play `blocks` blocks of the engine, with the transport as it is, and
+/// throw the output away.
+pub(crate) fn play_silence(engine: &mut Engine, blocks: usize) {
     let mut scratch = vec![0.0f32; 2 * paw_engine::MAX_BLOCK];
     let (left, right) = scratch.split_at_mut(paw_engine::MAX_BLOCK);
-    for _ in 0..4 {
+    for _ in 0..blocks {
         engine.process(left, right);
-        std::thread::sleep(Duration::from_millis(12));
     }
-    engine.process(left, right);
 }
 
 /// A warp marker of an audio clip: moments of its file in seconds; in a

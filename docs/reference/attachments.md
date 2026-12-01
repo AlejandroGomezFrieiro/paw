@@ -49,7 +49,7 @@ All three run on the main thread of the process that hosts the plugin.
 - paw sends `paw.file.load` when it makes the device, after the state of the plugin. A device that does not know the method keeps no files and gets no clips.
 - paw sends `paw.clips` after `paw.file.load`, and again each time the clips of the part or the tempo change, for example after an edit, an undo, or a project that opens. A device that does not know the method is not asked again.
 - paw sends `paw.file.save` when it keeps the states of the plugins, which happens when it saves the project, renders, or starts the engine again.
-- paw sends `paw.busy` each time a script asks what work is left (`paw.api.pending`, which the tests call before each wait). The tests' stepped clock waits while the answer is `1`. A device that does not know the method is not asked again.
+- paw sends `paw.busy` each time a script asks what work is left (`paw.api.pending`, which the tests call before each wait), and while a render waits for its plugins to be ready. The tests' stepped clock and the render wait while the answer is `1`. A device that does not know the method is not asked again.
 - A render makes its own devices, which get the same calls.
 
 ### The clips

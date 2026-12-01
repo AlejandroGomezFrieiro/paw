@@ -222,6 +222,22 @@ fn a_ring_of_another_kind_does_not_clear_a_suspect() {
 }
 
 #[test]
+fn midi_that_came_in_waits_on_the_channel_until_a_turn_hears_it() {
+    let home = tempfile::tempdir().unwrap();
+    let log = Log::default();
+    let kernel = kernel(&home, &log);
+    let note = paw_types::EventKind::NoteOn { key: 60, vel: 1.0, ch: 0, attr: Default::default() };
+    kernel.sender().send(KernelMsg::Midi(7, note)).unwrap();
+    let waiting: u32 = kernel.lua.load("return paw.api.pending().midi").eval().unwrap();
+    assert_eq!(waiting, 1, "the message waits");
+    let ready = kernel.reactor().agenda(kernel.shared.clock.now()).ready;
+    assert!(ready, "and is work for the next turn");
+    kernel.lua.load("paw.api.step()").exec().unwrap();
+    let waiting: u32 = kernel.lua.load("return paw.api.pending().midi").eval().unwrap();
+    assert_eq!(waiting, 0, "the turn heard it");
+}
+
+#[test]
 fn the_end_of_a_job_found_a_turn_before_its_ring_is_no_missed_wake_even_when_the_ring_lags_a_turn() {
     let home = tempfile::tempdir().unwrap();
     let log = Log::default();

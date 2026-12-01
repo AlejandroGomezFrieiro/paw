@@ -361,13 +361,6 @@ pub trait Controller {
     fn prepare(&mut self, _method: &str, _data: &[u8]) -> Result<Option<Vec<u8>>> {
         Ok(None)
     }
-    /// The processor time the device's own process has used, for a device
-    /// that runs in one (a plugin in its helper): a render waits after a
-    /// new state until this stops growing, which is when a plugin that
-    /// loads in the background has finished. None in this process.
-    fn busy_time(&mut self) -> Option<std::time::Duration> {
-        None
-    }
     /// Whether a thread of the device's own works now: a thread that loads
     /// a model, reads samples or analyzes audio, not the thread that runs
     /// its blocks. A plugin delivers the result of that work in a later
@@ -914,6 +907,11 @@ pub trait Starting {
     /// be made; or None while that is not known yet. Asked on the main
     /// thread, and never blocks.
     fn poll(&mut self) -> Option<Result<Instance>>;
+    /// Block until [`poll`](Self::poll) has its answer, at most `limit`.
+    /// Gives whether the answer is there. A caller that must have the
+    /// device now (a render, a script that reads the plugin) waits here
+    /// for the event, not in a loop of sleeps.
+    fn wait(&mut self, limit: std::time::Duration) -> bool;
 }
 
 /// A [`DeviceFactory`] made from a descriptor and a constructor function.

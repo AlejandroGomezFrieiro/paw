@@ -21,7 +21,7 @@ use std::collections::{HashMap, VecDeque};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::mpsc::{SendError, Sender, channel};
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use std::time::Instant;
 
 use anyhow::{Context, Result, anyhow};
@@ -88,9 +88,9 @@ pub enum InputEvent {
 
 pub enum KernelMsg {
     Input(InputEvent),
-    /// A message that arrived at a MIDI port.
-    /// MIDI came in: it waits in `Inbox::midi`.
-    Midi,
+    /// A message that arrived at a MIDI port, with the
+    /// [`port_key`](paw_engine::midi::port_key) of its port.
+    Midi(u32, paw_types::EventKind),
     /// A helper process started with pipes wrote something or ended.
     Output,
     Rpc {
@@ -187,15 +187,11 @@ impl Kernel {
         let (tx, rx) = channel();
         let tx = KernelSender { tx, bell: waiter.doorbell().bell(Woken::MESSAGES) };
         let clients = Clients::default();
-        // MIDI input goes straight to the engine; scripts hear of it here.
-        // It waits in a queue of its own, which a script that waits empties
-        // too (`paw.wait`): the message only wakes the loop.
+        // MIDI input goes straight to the engine; scripts hear of it here,
+        // also in a turn of a script that waits (`paw.wait`).
         let midi_tx = tx.clone();
-        let midi_in = Arc::new(Mutex::new(VecDeque::new()));
-        let heard = midi_in.clone();
         session.set_midi_tap(Box::new(move |port, kind| {
-            heard.lock().expect("a thread panicked while it held the lock").push_back((port, kind));
-            let _ = midi_tx.send(KernelMsg::Midi);
+            let _ = midi_tx.send(KernelMsg::Midi(port, kind));
         }));
         #[expect(clippy::disallowed_methods, reason = "paw.api.real_ms and the time limit of Lua measure work from the start")]
         let started = Instant::now();
@@ -210,7 +206,7 @@ impl Kernel {
             io: RefCell::new(Default::default()),
             started,
             clock: opts.clock,
-            inbox: Inbox::new(rx, midi_in),
+            inbox: Inbox::new(rx),
             turning: Cell::new(false),
             desk: RefCell::new(reactor::Desk::new(clients.clone())),
             seats: Seats::new(clients),

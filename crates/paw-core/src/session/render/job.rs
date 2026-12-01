@@ -16,7 +16,8 @@ use crate::jobs::Handle;
 use crate::model::Id;
 use crate::session::files_watch::OwnFile;
 use crate::session::freezing::Target;
-use crate::session::statelanes::{self, Settle, Stop};
+use crate::session::statelanes::{self, Settle, Settling, Stop};
+use super::thread::Ask;
 use crate::sync::LiveDevices;
 
 /// Where a render is up to, shared with its thread.
@@ -78,13 +79,14 @@ pub(in crate::session) struct Job {
     /// thread gives (see `statelanes.rs`): the render's thread asks by the
     /// stop's number, and is answered once the plugin is ready.
     stops: Vec<Stop>,
-    asks: std::sync::mpsc::Receiver<usize>,
+    asks: std::sync::mpsc::Receiver<Ask>,
     answers: std::sync::mpsc::Sender<()>,
     /// The modifiers that the render plays unchanged, as messages: they go
     /// with what it left out.
     unchanged: Vec<String>,
-    /// The stop being given, while the plugin gets ready.
-    settling: Option<(Id, Settle)>,
+    /// The stop being given, while the plugin gets ready; or the start,
+    /// while all the plugins get ready (no device).
+    settling: Option<(Option<Id>, Settle)>,
     settle: Duration,
     /// Who asked for the render when the user did not: the session takes
     /// its end, and no `render.*` event tells of it.
@@ -104,55 +106,86 @@ pub(super) enum Owner {
 /// The time between two reports of a render's progress.
 const PROGRESS: Duration = Duration::from_millis(100);
 
-/// Serve the stops of the render until its job ends: the render's thread
-/// may stop on a state lane's point and wait for the kernel thread, which
-/// is here. With the stepped jobs, the turn after the start of a render
+/// Serve what the render's thread asks until it ends, and give the
+/// plugins that were late. Blocks on the channel of the thread: the thread
+/// closes it as it ends. While plugins get ready, it looks at them on each
+/// frame tick. With the stepped jobs, the turn after the start of a render
 /// waits here for its end.
-pub(super) fn run_out(job: &mut Job) {
-    while !job.work.is_done() {
-        serve_stops(job);
-        std::thread::sleep(Duration::from_millis(2));
+pub(super) fn run_out(job: &mut Job) -> Vec<Id> {
+    use std::sync::mpsc::RecvTimeoutError;
+    let mut late = Vec::new();
+    loop {
+        let ask = match &job.settling {
+            Some(_) => job.asks.recv_timeout(crate::session::upkeep::FRAME),
+            None => job.asks.recv().map_err(|_| RecvTimeoutError::Disconnected),
+        };
+        match ask {
+            Ok(ask) => late.extend(serve_ask(job, ask)),
+            Err(RecvTimeoutError::Timeout) => late.extend(look_at_settling(job)),
+            Err(RecvTimeoutError::Disconnected) => return late,
+        }
     }
 }
 
-/// What the job of a render that ended gave.
-pub(super) fn job_result(job: &Job) -> Result<Value> {
-    match job.work.take() {
+/// What the job of a render gave. Waits for its end: the thread closes
+/// its channel just before it.
+fn job_result(job: &Job) -> Result<Value> {
+    match job.work.wait() {
         Some(Ok(result)) => result,
         Some(Err(_)) | None => Err(anyhow!("the render stopped unexpectedly")),
     }
 }
 
-/// Give the states the render's thread stopped for, and answer it once the
-/// plugin is ready. Never waits. Gives true when the thread asked for one.
-fn serve_stops(job: &mut Job) -> bool {
-    let Some(live) = job.live.as_mut() else {
-        return false;
-    };
-    let mut asked = false;
+/// Take what the render's thread asked, and answer it once the plugins
+/// are ready. Never waits. Gives whether the thread asked, and the
+/// plugins that were late.
+fn serve_stops(job: &mut Job) -> (bool, Vec<Id>) {
     if job.settling.is_none()
-        && let Ok(at) = job.asks.try_recv()
+        && let Ok(ask) = job.asks.try_recv()
     {
-        asked = true;
-        if let Some(stop) = job.stops.get(at)
-            && let Some(device) = live.get_mut(&stop.device)
-        {
-            // A state that cannot be given is left out; the render goes on.
-            let _ = statelanes::give(device, &stop.state);
-            job.settling = Some((stop.device, Settle::new(job.settle)));
-        } else {
-            let _ = job.answers.send(());
-        }
+        return (true, serve_ask(job, ask));
     }
-    if let Some((device, settle)) = &mut job.settling
-        && settle.ready(live, Some(&[*device]))
-    {
-        job.settling = None;
-        let _ = job.answers.send(());
-    }
-    asked
+    (false, look_at_settling(job))
 }
 
+/// Begin what the render's thread asks: give a stop's state, and wait for
+/// the plugins to be ready. Gives the plugins that were late.
+fn serve_ask(job: &mut Job, ask: Ask) -> Vec<Id> {
+    let Some(live) = job.live.as_mut() else {
+        let _ = job.answers.send(());
+        return Vec::new();
+    };
+    match ask {
+        Ask::Start => job.settling = Some((None, Settle::new(job.settle))),
+        Ask::Stop(at) => match job.stops.get(at).and_then(|stop| Some((stop, live.get_mut(&stop.device)?))) {
+            Some((stop, device)) => {
+                // A state that cannot be given is left out; the render goes on.
+                let _ = statelanes::give(device, &stop.state);
+                job.settling = Some((Some(stop.device), Settle::new(job.settle)));
+            }
+            None => {
+                let _ = job.answers.send(());
+            }
+        },
+    }
+    look_at_settling(job)
+}
+
+/// Look once at the plugins that the render waits for, and answer its
+/// thread when they are ready or late. Gives the plugins that were late.
+fn look_at_settling(job: &mut Job) -> Vec<Id> {
+    let (Some(live), Some((device, settle))) = (job.live.as_mut(), job.settling.as_mut()) else {
+        return Vec::new();
+    };
+    let late = match settle.look(live, device.as_ref().map(std::slice::from_ref)) {
+        Settling::Working => return Vec::new(),
+        Settling::Ready => Vec::new(),
+        Settling::Late(late) => late,
+    };
+    job.settling = None;
+    let _ = job.answers.send(());
+    late
+}
 
 /// What a render starts with: the claim of its file, its progress and its
 /// job, its devices, and the stops that its thread asks for.
@@ -163,7 +196,7 @@ pub(super) struct JobStart {
     pub(super) live: LiveDevices,
     pub(super) now: ScheduleTime,
     pub(super) stops: Vec<Stop>,
-    pub(super) asks: std::sync::mpsc::Receiver<usize>,
+    pub(super) asks: std::sync::mpsc::Receiver<Ask>,
     pub(super) answers: std::sync::mpsc::Sender<()>,
     pub(super) unchanged: Vec<String>,
     pub(super) settle: Duration,
@@ -177,6 +210,8 @@ pub(super) struct Polled {
     pub(super) progress: Option<RenderProgress>,
     /// The render's job ended: [`Job::end`] gives what it left.
     pub(super) ended: bool,
+    /// The plugins that still worked when the time to get ready was over.
+    pub(super) late: Vec<Id>,
 }
 
 /// What a render that ended leaves.
@@ -254,18 +289,15 @@ impl Job {
     /// is, and give a report of progress when one is due at `now`. With
     /// `stepped` jobs the render runs out here.
     pub(super) fn poll(&mut self, stepped: bool, now: ScheduleTime) -> Polled {
-        if stepped {
-            run_out(self);
-        }
-        let asked = serve_stops(self);
-        let ended = self.work.is_done();
+        let (asked, late) = if stepped { (false, run_out(self)) } else { serve_stops(self) };
+        let ended = stepped || self.work.is_done();
         if let Some(Owner::Bake(task, _)) = &self.owner {
             task.progress(self.progress.get());
             if task.cancelled() {
                 self.progress.cancel();
             }
         }
-        let mut polled = Polled { asked, progress: None, ended };
+        let mut polled = Polled { asked, progress: None, ended, late };
         if ended || self.owner.is_some() {
             return polled;
         }

@@ -17,7 +17,7 @@
 #![expect(clippy::cast_possible_truncation, reason = "debt: pay down")]
 #![expect(clippy::cast_sign_loss, reason = "debt: pay down")]
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -27,6 +27,7 @@ use base64::engine::general_purpose::STANDARD as BASE64;
 use paw_engine::Msg;
 
 use super::Session;
+use super::readback::works;
 use crate::model::{AutoMode, Id, Lane, LaneState, Project, Target};
 use crate::sync::{LiveDevice, LiveDevices, Mapper, is_active};
 
@@ -258,96 +259,49 @@ pub(crate) fn render_stops(
     (first, stops)
 }
 
-/// Waiting for plugins to be ready after a new state: until the processes
-/// of the plugins that run in one have used no processor time for a
-/// moment (a plugin loads a model on a thread of its own: while it works,
-/// its process does), at most `limit`. A plugin in this process gives no
-/// such sign: then a fixed moment.
+/// Waiting for plugins to be ready after a new state, and before the
+/// first frame of a render: until no plugin works on what it shows in a
+/// later block (a thread of its own that runs, or `paw.busy`, see
+/// [`works`]), at most `limit` of wall time. The work is in other
+/// processes, which tell no event when it ends: the session looks again
+/// on the frame tick of the loop.
 pub(crate) struct Settle {
     began: Instant,
     limit: Duration,
-    /// Each process's time when last looked at, and since when it has not grown.
-    seen: HashMap<Id, (Duration, Instant)>,
-    /// A plugin gives no sign, and is waited for a fixed moment.
-    fixed: bool,
-    /// Whether a plugin that gives no sign is waited for at all: after it
-    /// was given a state, not at the start of a render.
-    blind: bool,
+    /// The devices that do not know the call `paw.busy`.
+    no_busy: HashSet<Id>,
 }
 
-/// How long a process must use no processor time to be counted as ready.
-const QUIET: Duration = Duration::from_millis(150);
-/// The least wait after a plugin was given a state: a plugin's process can
-/// be quiet for a moment before its loading starts, more so on a busy machine.
-const LEAST: Duration = Duration::from_millis(150);
-/// Processor time a process may use while it is counted as quiet: two
-/// of the system's ticks, for a plugin's own timers.
-const NOISE: Duration = Duration::from_millis(20);
-/// The wait for a plugin that gives no sign.
-const FIXED: Duration = Duration::from_millis(500);
+/// What one look at the plugins of a render found.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum Settling {
+    /// A plugin still works, and the time is not over.
+    Working,
+    Ready,
+    /// The time is over, and these devices still work: the render goes on
+    /// without them ready, and says so.
+    Late(Vec<Id>),
+}
 
 impl Settle {
     #[expect(clippy::disallowed_methods, reason = "a budget of wall time for plugins to settle before a render")]
     pub(super) fn new(limit: Duration) -> Self {
-        Self {
-            began: Instant::now(),
-            limit,
-            seen: HashMap::new(),
-            fixed: false,
-            blind: true,
-        }
+        Self { began: Instant::now(), limit, no_busy: HashSet::new() }
     }
 
-    /// For the start of a render: only plugins that give a sign are waited for.
-    pub(super) fn start(limit: Duration) -> Self {
-        Self {
-            blind: false,
-            ..Self::new(limit)
-        }
-    }
-
-    #[expect(clippy::disallowed_methods, reason = "a budget of wall time for plugins to settle before a render")]
-    /// Whether the devices `ids` (all of `live` when None) are ready.
-    pub(super) fn ready(&mut self, live: &mut LiveDevices, ids: Option<&[Id]>) -> bool {
-        let now = Instant::now();
-        let waited = now - self.began;
-        if waited >= self.limit {
-            return true;
-        }
-        let mut ready = true;
-        for (id, device) in live.iter_mut() {
-            if ids.is_some_and(|ids| !ids.contains(id)) || device.stopped.is_some() {
-                continue;
-            }
-            let Some(controller) = device.controller.as_mut() else {
-                continue;
-            };
-            match controller.busy_time() {
-                Some(time) => match self.seen.get_mut(id) {
-                    Some((last, since)) if time <= *last + NOISE => {
-                        ready &= now - *since >= QUIET;
-                    }
-                    Some(entry) => {
-                        *entry = (time, now);
-                        ready = false;
-                    }
-                    None => {
-                        self.seen.insert(*id, (time, now));
-                        ready = false;
-                    }
-                },
-                None => self.fixed |= self.blind,
-            }
-        }
-        ready
-            && (!self.blind || waited >= LEAST.min(self.limit))
-            && (!self.fixed || waited >= FIXED.min(self.limit))
-    }
-
-    /// Wait here until [`ready`](Self::ready).
-    pub(super) fn wait(mut self, live: &mut LiveDevices, ids: Option<&[Id]>) {
-        while !self.ready(live, ids) {
-            std::thread::sleep(Duration::from_millis(10));
+    /// Look at the devices `ids` (all of `live` when None) once.
+    pub(super) fn look(&mut self, live: &mut LiveDevices, ids: Option<&[Id]>) -> Settling {
+        let working: Vec<Id> = live
+            .iter_mut()
+            .filter(|(id, _)| ids.is_none_or(|ids| ids.contains(id)))
+            .filter_map(|(id, device)| works(*id, device, &mut self.no_busy).then_some(*id))
+            .collect();
+        if working.is_empty() {
+            Settling::Ready
+        } else if self.began.elapsed() >= self.limit {
+            Settling::Late(working)
+        } else {
+            Settling::Working
         }
     }
 }

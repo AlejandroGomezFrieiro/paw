@@ -220,16 +220,24 @@ struct RemoteStarting {
     controller: Option<RemoteController>,
     /// The plugin made (the helper's first word), its state loaded, or why not.
     answer: std::sync::mpsc::Receiver<Result<Hello, HelperError>>,
+    /// The answer that [`Starting::wait`] took from `answer`, for the next poll.
+    heard: Option<Result<Hello, HelperError>>,
+}
+
+/// What the thread that waits for the helper gives when it ends with no answer.
+fn no_answer() -> Result<Hello, HelperError> {
+    Err(HelperError::Broken("the thread waiting for it ended".into()))
 }
 
 impl Starting for RemoteStarting {
     fn poll(&mut self) -> Option<Result<Instance>> {
-        let heard = match self.answer.try_recv() {
-            Ok(heard) => heard,
-            Err(std::sync::mpsc::TryRecvError::Empty) => return None,
-            Err(std::sync::mpsc::TryRecvError::Disconnected) => Err(HelperError::Broken(
-                "the thread waiting for it ended".into(),
-            )),
+        let heard = match self.heard.take() {
+            Some(heard) => heard,
+            None => match self.answer.try_recv() {
+                Ok(heard) => heard,
+                Err(std::sync::mpsc::TryRecvError::Empty) => return None,
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => no_answer(),
+            },
         };
         let mut controller = self.controller.take()?;
         let name = &self.factory.info.name;
@@ -244,6 +252,17 @@ impl Starting for RemoteStarting {
         };
         controller.end(why.clone());
         Some(Err(anyhow!("{name} could not be started: {why}")))
+    }
+
+    fn wait(&mut self, limit: Duration) -> bool {
+        if self.heard.is_none() {
+            self.heard = match self.answer.recv_timeout(limit) {
+                Ok(heard) => Some(heard),
+                Err(std::sync::mpsc::RecvTimeoutError::Timeout) => None,
+                Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => Some(no_answer()),
+            };
+        }
+        self.heard.is_some()
     }
 }
 
@@ -358,6 +377,7 @@ impl DeviceFactory for RemoteFactory {
             factory,
             controller: Some(controller),
             answer,
+            heard: None,
         }))
     }
 }
@@ -368,6 +388,10 @@ struct Failed(Option<anyhow::Error>);
 impl Starting for Failed {
     fn poll(&mut self) -> Option<Result<Instance>> {
         self.0.take().map(Err)
+    }
+
+    fn wait(&mut self, _limit: Duration) -> bool {
+        self.0.is_some()
     }
 }
 
