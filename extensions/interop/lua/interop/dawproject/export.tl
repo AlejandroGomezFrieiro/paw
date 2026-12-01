@@ -523,8 +523,8 @@ local function notes_element(clip: types.Clip, notes: {types.Note}, shift: numbe
 end
 
 local function midi_clip(clip: types.Clip, ctx: Ctx, label: string): Element
-  local notes = api.clip_notes(clip.id)
-  local controls = api.clip_controls(clip.id)
+  local played = interop.played(clip, ctx.report, label)
+  local notes, controls = played.notes, played.controls
   -- The content starts at the earliest of the clip, its notes and its loop.
   local first = 0.0
   for _, n in ipairs(notes) do

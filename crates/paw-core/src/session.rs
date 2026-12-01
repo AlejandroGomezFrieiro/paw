@@ -43,6 +43,8 @@ mod opened;
 mod places;
 mod sounds;
 mod modifier_jobs;
+mod played;
+pub(crate) use played::{Played, Trace};
 pub(crate) use modifier_jobs::JobDone;
 mod project;
 mod parts;

@@ -522,6 +522,35 @@ test("dawproject: a note that plays across the edge of a comp is as long as it p
   eq(files["project.xml"]:find('duration="2"', 1, true) ~= nil, true, "the note stops where the run of pieces ends")
 end)
 
+test("dawproject: a clip with modifiers goes out as the notes it plays, and the report says so", function()
+  local d = load()
+  local dir = scratch_dir()
+  T.fresh()
+  local t = paw.add_part({ name = "Keys" })
+  local clip = t:add_clip({
+    start = 0,
+    length = 4,
+    notes = { { pitch = 60, start = 0.125, length = 1, velocity = 100 } },
+  })
+  api.clip_set(clip.id, {
+    modifiers = {
+      { kind = "transpose", params = { semitones = 2 } },
+      { kind = "quantize", params = { strength = 1, grid = 1 } },
+    },
+  })
+  paw.flush()
+  local result = d.export(dir .. "/stack.dawproject")
+  eq(
+    has_item(result.report, "Modifier stacks (written as the notes they play)", "Keys"),
+    true,
+    "the report names the clip: " .. result.report:text()
+  )
+  T.fresh()
+  d.import(dir .. "/stack.dawproject", { media_dir = dir .. "/back" })
+  local n = paw.parts()[1]:clips()[1]:notes()[1]
+  eq({ n.pitch, n.start }, { 62, 0 }, "the note that played: transposed and on the beat")
+end)
+
 test("dawproject: the official schema accepts what paw writes of an imported project", function()
   local d = load()
   local dir = scratch_dir()
