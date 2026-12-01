@@ -432,6 +432,7 @@ local record M
     notes: function(self: Clip, range?: NoteRangeInput): {types.Note}, {integer}
     note: function(self: Clip, place: integer): types.Note
     note_at: function(self: Clip, pitch: Pitch, beat: number): types.Note, integer
+    played: function(self: Clip, range?: types.NoteRange): types.Played
     shifted: function(self: Clip, semitones: integer): Clip
     locked: function(self: Clip, reason: string): Clip
     set_note: function(self: Clip, index: integer, fields: NoteChangeInput): integer
@@ -1463,6 +1464,18 @@ function Clip:note_at(pitch: Pitch, beat: number): types.Note, integer
     note.pitch = note.pitch + shift
   end
   return note, place
+end
+
+--- What a MIDI clip plays: its notes through its modifier stack and then
+--- the stack of its lane, as the engine plays them, with the controller
+--- moves after them. Each note keeps the `id` of the note it comes from.
+--- With a range `{ from, to, low, high }`, only what sounds in it. The
+--- result has `waits` when an entry passes its notes through, for
+--- example an entry of an extension that is not loaded:
+---   local played = clip:played()
+---   for _, n in ipairs(played.notes) do print(n.pitch, n.start) end
+function Clip:played(range?: types.NoteRange): types.Played
+  return api.clip_played(self.id, range)
 end
 
 --- A handle on the same clip whose pitches are `semitones` above the

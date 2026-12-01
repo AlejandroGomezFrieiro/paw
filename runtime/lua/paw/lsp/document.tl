@@ -18,6 +18,7 @@
 -- Written in Teal (paw/lang.tl): the build compiles it to Lua.
 local api = require("paw.api")
 local derived = require("paw.derived")
+local modifiers = require("paw.modifiers")
 local events = require("paw.events")
 local kernel = require("paw.events.kernel")
 local type types = require("paw.types")
@@ -173,7 +174,7 @@ local function notes_of(
   id: integer, start: number, length: number, into: number, from?: number, to?: number, limit?: integer
 ): {Note}
   local out: {Note} = {}
-  local notes = api.clip_notes(id)
+  local notes = api.clip_played(id).notes
   for place, n in ipairs(notes) do
     -- A note trimmed off by the clip's edges is not heard, so not sent.
     if n.start >= 0 and n.start < length then
@@ -205,6 +206,8 @@ local record Place
   stamp: integer
   start: number
   length: number
+  --- The key of what it plays through its modifier stacks.
+  played: string
 end
 
 --- A part as the documents see it: what is sent of the part itself
@@ -224,7 +227,12 @@ local record DocKey
 end
 
 local function same_place(a: Place, b: Place): boolean
-  return a.id == b.id and a.part == b.part and a.stamp == b.stamp and a.start == b.start and a.length == b.length
+  return a.id == b.id
+    and a.part == b.part
+    and a.stamp == b.stamp
+    and a.start == b.start
+    and a.length == b.length
+    and a.played == b.played
 end
 
 -- What is sent of a part besides its notes: its name, how many devices
@@ -242,9 +250,12 @@ local part_spec: derived.Spec<integer, PartPlaces, boolean> = {
   kind = "family",
   make = function(ctx: derived.Ctx, id: integer): PartPlaces
     local v: PartPlaces = {info = part_text(ctx, id), clips = {}}
+    ctx:source("part:" .. id .. ":lanes")
     for _, c in ipairs(ctx:clips(id)) do
       if c.kind == "midi" and not c.muted then
-        v.clips[#v.clips + 1] = {id = c.id, part = id, stamp = c.stamp, start = c.start, length = c.length}
+        v.clips[#v.clips + 1] = {
+          id = c.id, part = id, stamp = c.stamp, start = c.start, length = c.length, played = modifiers.played_key(c.id)
+        }
       end
     end
     return v
@@ -324,8 +335,10 @@ local doc_spec: derived.Spec<integer, DocKey, boolean> = {
     end
     local finish = c.start + c.length
     spans[id] = {c.start, finish}
+    ctx:source("part:" .. c.part .. ":lanes")
     local parts: {string} = {
       tostring(c.stamp),
+      modifiers.played_key(id),
       string.format("%.17g:%.17g", c.start, c.length),
       part_text(ctx, c.part),
       tostring(c.control_stamp),
@@ -341,7 +354,7 @@ local doc_spec: derived.Spec<integer, DocKey, boolean> = {
           if other.start < finish and other.start + other.length > c.start then
             overlapping[#overlapping + 1] = other
             parts[#parts + 1] = string.format(
-              "%d:%s:%.17g:%.17g", other.id, tostring(other.stamp), other.start, other.length
+              "%d:%s:%s:%.17g:%.17g", other.id, tostring(other.stamp), other.played, other.start, other.length
             )
             found = true
           end

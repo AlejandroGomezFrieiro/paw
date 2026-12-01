@@ -90,6 +90,12 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
   A handle from `Clip:shifted` leaves out each note that the shift takes below 0 or above 127. The places in the second value still count every note of the clip.
 - `paw.Clip:part()`: The part the clip is on.
 - `paw.Clip:peaks(n)`: The waveform of an audio clip: `n` { min, max, rms } entries. Each entry is the sound that starts in an equal stretch of the clip's beats, as it plays (stretched, and repeated as a looped clip repeats), scaled by its gain. It gives how far the wave goes each way (-1 to 1) and how loud it is there. paw keeps the result, so the code that draws can ask for it each frame.
+- `paw.Clip:played(range)`: What a MIDI clip plays: its notes through its modifier stack and then the stack of its lane, as the engine plays them, with the controller moves after them. Each note keeps the `id` of the note it comes from. With a range `{ from, to, low, high }`, only what sounds in it. The result has `waits` when an entry passes its notes through, for example an entry of an extension that is not loaded:
+
+  ```lua
+  local played = clip:played()
+  for _, n in ipairs(played.notes) do print(n.pitch, n.start) end
+  ```
 - `paw.Clip:remove()`: Take the clip out of its part.
 - `paw.Clip:remove_note(index)`: Remove the note at a place among the clip's notes (from 1).
 - `paw.Clip:set_controls(controls)`
@@ -1796,6 +1802,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.midifile.parts(file, merge)`: The data for one part: { name, channel, drums, notes, controls }, in ticks. paw splits the one track of a format 0 file by channel. Each other track with notes is one part. With `merge`, all is one part.
 - `paw.midifile.read(path)`: Read a MIDI file from disk: as `parse`, or nil and a reason.
 - `paw.midifile.skipped_text(file)`: What was left out of a file, as one line, or nil.
+- `paw.midifile.waits_text()`: The modifiers that the last export played as if they were off, as one line, or nil: ``riff: modifier 2: `arp` has not run yet, exported without it``.
 - `paw.midifile.write_clip()`: Write the clip open alone back to its file. Returns its path.
 
 ## Module paw.modifier_kinds
@@ -1809,10 +1816,14 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.modifiers.describe(m)`: The entry in words, as `transpose +3` or `quantize 1/16 60%`. A kind of an extension gives its own words. A kind that no extension that is loaded defines shows as its name and a `?`, and it waits for its extension.
 - `paw.modifiers.extern(kind)`: The kind of an extension `kind` as defined now, or nil: its words and its main value.
 - `paw.modifiers.find(stack, kind)`: The first entry of `kind` in `stack`, and its place.
+- `paw.modifiers.ghost(c, n, made)`: What a ghost of the MIDI clip `c` is, in words, for `K`: `n` is a note of `M.played`, and `made` its flag there. Gives `made by echo from E5 at 1.2.00` for a note that an entry made, else `moved by quantize from E5 at 1.2.10`, with the entries that changed it.
 - `paw.modifiers.key(stack)`: The stack as one line of text, which is the same for the same stack, for the key of a cache. It names each value, also of a kind that paw doesn't know.
 - `paw.modifiers.kinds()`: The names of the kinds that are defined now, sorted.
 - `paw.modifiers.label(stack)`: The label of a stack, as `+3 v-10 q16`, with the short form of each entry that is on. A kind that waits for its extension shows as `?`, and more than three entries show as `ƒ4`. Gives nil when no entry is on.
 - `paw.modifiers.main(kind)`: The name of the main value of the kind `kind`, which `+ -` change, or nil for a kind with none or that no one defines.
+- `paw.modifiers.played(c, range)`: What the MIDI clip `c` plays in `range` (beats of the clip and pitches, all of it when nil), beside its ink: its notes through the top of its stack, which the piano roll shows and edits as the notes. See `paw.api.clip_played`.
+- `paw.modifiers.played_key(id)`: A text that changes when what the MIDI clip `id` plays changes: its notes, its stack or the stack of its lane. A reader of the result keeps what it made by this key.
+- `paw.modifiers.plays(c, id)`: What the note `id` of the MIDI clip `c` plays, in words, for `K` on a note of the ink: `plays E5 v60 at 1.2.50 (quantize, echo)` with the entries that change it, or `dropped by range`. Nil when it plays as the ink shows it.
 - `paw.modifiers.prefix(stack)`: What the top of a stack does to the notes. The top is the entries at the start of the stack that are a `transpose` or a `velocity` that only adds, for all of the clip, and an entry that is off doesn't end it. The piano roll shows the notes after the top, and the export of a MIDI file and the chord names read the notes through it.
 - `paw.modifiers.reversible(stack)`: Whether the top of the stack is all of it, so that each entry that is on is a `transpose` or a `velocity` that only adds, for all of the clip.
 - `paw.modifiers.shift(stack)`: The semitones that the top of the stack moves the notes, which is what `Clip:shifted` takes.
@@ -3153,6 +3164,8 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.api.clip_notes_edit(id, edit)`: Several at once, as one edit: `{ set = { { index = 3, start = 1 } }, remove = { 5, 6 }, add = { note, ... } }`. Every index is a note's place before the call.
 - `paw.api.clip_notes_reach(id)`: How many beats after its start a MIDI clip plays its notes: its length, or for a piece of a comp the end of its run of pieces that touch end to start, so a note plays whole across an edge between them. `paw.notes.as_played` reads it.
 - `paw.api.clip_peaks(id, n, from, to)`: `n` { min, max, rms } for the sound that an audio clip plays, each for an equal stretch of beats: from beat `from` to beat `to` of the clip (0 is its start), else all of it. A point gives the sound that starts in its stretch, and silence outside the clip. Kept, so a view can ask for it each frame.
+- `paw.api.clip_played(id, range, ink)`: What a MIDI clip plays: its notes through the modifier stack of the clip and then the stack of its lane, as the engine plays them. Each note that plays keeps the `id` of the note it comes from. `ink` is how many entries at the top of the stack of the clip a view shows as the notes themselves (0 when nil): `moved`, `made` and `dropped` compare what plays with the notes after those entries. With a range `{ from, to, low, high }`, only what sounds in it. An entry of an extension that has not run yet passes its notes through, and `waits` says so.
+- `paw.api.clip_played_note(id, note, ink)`: What the note `note` (its id) of a MIDI clip plays, entry by entry after the first `ink` entries of the stack of the clip: the note as those entries leave it, and each entry that changes what it plays, with the notes after that entry. `K` in the piano roll says it in words.
 - `paw.api.clip_remove(id)`
 - `paw.api.clip_render(id, count)`: Render the first `count` modifiers of a MIDI clip, or all of them when `count` is nil, as one undo step. Their result becomes the notes and controller moves of the clip, and they leave its `modifiers`. It fails on a linked clip, and on a modifier in those entries that can't run. Gives the number of modifiers that it rendered, the number of notes of the clip after it, and the number of notes that a modifier left out.
 - `paw.api.clip_replace_controls(id, range, controls)`: Put `controls` in place of the moves of a MIDI clip in `range` (as `clip_controls` takes it), as one edit. Each move is in the range.
