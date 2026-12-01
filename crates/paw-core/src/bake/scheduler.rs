@@ -669,8 +669,9 @@ impl<K: Clone + Eq + Hash> Scheduler<K> {
     }
 
     /// Block until a running bake ends, at most `limit` (None: no limit),
-    /// for a caller on the kernel thread that must have the bakes now and
-    /// polls with no settle. The end waits for the next [`poll`](Self::poll). On the stepped adapter
+    /// for a caller on the kernel thread that must have the bakes now. The
+    /// caller polls with no settle before each wait, so that each bake has
+    /// the priority that it wants. The end waits for the next [`poll`](Self::poll). On the stepped adapter
     /// the queued jobs run first, and their ends are there at once. Gives
     /// false at the limit, or when no bake runs or can start: then no end
     /// comes.

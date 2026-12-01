@@ -425,6 +425,8 @@ impl Session {
     pub(crate) fn bake_render_wait(&mut self, key: &str) -> Result<PathBuf> {
         let key: Digest = key.parse()?;
         loop {
+            self.render_poll();
+            self.poll_freezes();
             if let Some(file) = self.freezes.asked.get(&key).and_then(|a| a.file.clone()) {
                 return Ok(file);
             }
@@ -439,8 +441,6 @@ impl Session {
             } else if !self.freezes.bakes.wait_for_an_end(None) {
                 bail!("the freeze with the key {key} has no render that runs or can start");
             }
-            self.render_poll();
-            self.poll_freezes();
         }
     }
 
