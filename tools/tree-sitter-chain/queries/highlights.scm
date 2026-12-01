@@ -4,6 +4,9 @@
 (role) @keyword
 (mods) @keyword
 (checks) @keyword
+"link" @keyword
+"keeps" @keyword
+(definition) @string.special
 (version) @number
 
 (kind (word) @type)

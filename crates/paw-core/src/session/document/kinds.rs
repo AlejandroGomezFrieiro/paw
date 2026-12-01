@@ -13,10 +13,11 @@ use std::collections::BTreeMap;
 
 use anyhow::{Context, Result, bail};
 use chain_syntax::{Param, ParamValue, Stream, TimeBase};
-use paw_types::stream::{Prop, StreamType};
+use paw_types::stream::{Converter, LIVE_CONVERTERS, Prop, Props, StreamType, live_converter};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use crate::model::graph::ClipStreams;
 use crate::model::kinds::{
     ClipFamily, Family, KindId, Kinds, MetaFamily, Owner, PartFamily, ProducerFamily, StreamFamily, TemplateFamily, Version,
 };
@@ -134,9 +135,15 @@ pub(crate) struct ProducerSpec {
     version: Version,
     #[serde(default)]
     ports: Vec<ProducerPort>,
+    /// A producer with one input and one output that turns one type of a
+    /// stream into another: paw may put it on a wire whose ends differ.
+    #[serde(default)]
+    converts: bool,
 }
 
-/// A port of a producer kind, as `paw.producers.define` gives it.
+/// A port of a producer kind, as `paw.producers.define` gives it: its
+/// name, the base kind of its stream and the properties that it needs (an
+/// input) or gives (an output).
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct ProducerPort {
@@ -144,7 +151,45 @@ pub(crate) struct ProducerPort {
     #[serde(rename = "type")]
     stream: String,
     #[serde(default)]
+    props: Props,
+    #[serde(default)]
     out: bool,
+}
+
+impl ProducerPort {
+    /// The properties as the chain schema writes them.
+    fn schema_props(&self) -> chain_syntax::Props {
+        self.props.iter().map(|(key, value)| (key.to_owned(), prop_value(value))).collect()
+    }
+}
+
+/// A property as the chain schema writes it.
+fn prop_value(value: &Prop) -> chain_syntax::PropValue {
+    match value {
+        Prop::Flag(on) => chain_syntax::PropValue::Switch(*on),
+        Prop::Count(n) => chain_syntax::PropValue::Number(f64::from(*n)),
+        Prop::Ratio(n, d) => chain_syntax::PropValue::Number(f64::from(*n) / f64::from(*d)),
+        Prop::Word(word) => chain_syntax::PropValue::Text(word.clone()),
+    }
+}
+
+/// The producer kind of the built-in live converter `converter`, as the
+/// chain schema lists it.
+fn converter_kind(converter: &Converter) -> chain_syntax::Kind {
+    let port = |name: &str, out: bool| chain_syntax::Port {
+        port: name.to_owned(),
+        stream: converter.base.to_owned(),
+        props: converter.port_type(out).props.iter().map(|(key, value)| (key.to_owned(), prop_value(value))).collect(),
+        main: true,
+        out,
+    };
+    chain_syntax::Kind {
+        kind: converter.kind.to_owned(),
+        name: converter.title.to_owned(),
+        ports: Some(vec![port("in", false), port("out", true)]),
+        converts: true,
+        ..chain_syntax::Kind::default()
+    }
 }
 
 impl ProducerSpec {
@@ -155,22 +200,50 @@ impl ProducerSpec {
         let mut ports: Vec<chain_syntax::Port> = Vec::new();
         let given = if self.ports.is_empty() {
             vec![
-                ProducerPort { port: "in".into(), stream: "midi".into(), out: false },
-                ProducerPort { port: "out".into(), stream: "midi".into(), out: true },
+                ProducerPort { port: "in".into(), stream: "midi".into(), props: Props::default(), out: false },
+                ProducerPort { port: "out".into(), stream: "midi".into(), props: Props::default(), out: true },
             ]
         } else {
             self.ports.clone()
         };
         for port in given {
             let main = !ports.iter().any(|p| p.out == port.out && p.stream == port.stream);
-            ports.push(chain_syntax::Port { port: port.port, stream: port.stream, props: Default::default(), main, out: port.out });
+            let props = port.schema_props();
+            ports.push(chain_syntax::Port { port: port.port, stream: port.stream, props, main, out: port.out });
         }
         let tier = match self.tier {
             Tier::Live => chain_syntax::Tier::Live,
             Tier::Kernel => chain_syntax::Tier::Kernel,
             Tier::Bake => chain_syntax::Tier::Bake,
         };
-        chain_syntax::Kind { kind: name.to_owned(), name: self.title.clone(), open_params: true, ports: Some(ports), tier, ..chain_syntax::Kind::default() }
+        chain_syntax::Kind {
+            kind: name.to_owned(),
+            name: self.title.clone(),
+            open_params: true,
+            ports: Some(ports),
+            tier,
+            converts: self.converts,
+            ..chain_syntax::Kind::default()
+        }
+    }
+
+    /// A converter has one input and one output of one stream, and is of
+    /// tier bake: only the built-in converters run live, as only they
+    /// allocate nothing on the audio thread.
+    fn check_converter(&self, name: &str) -> Result<()> {
+        if !self.converts {
+            return Ok(());
+        }
+        let (inputs, outputs): (Vec<&ProducerPort>, Vec<&ProducerPort>) = self.ports.iter().partition(|port| !port.out);
+        let [input] = inputs.as_slice() else { bail!("the converter `{name}` has one input, not {}", inputs.len()) };
+        let [output] = outputs.as_slice() else { bail!("the converter `{name}` has one output, not {}", outputs.len()) };
+        if input.stream != output.stream {
+            bail!("the converter `{name}` turns one type of a stream into another, not {} into {}", input.stream, output.stream);
+        }
+        if !matches!(self.tier, Tier::Bake) {
+            bail!("the converter `{name}` is of tier bake: only the built-in converters mono and stereo run live");
+        }
+        Ok(())
     }
 
     /// The stream of the main output of the producer: what the lane of its
@@ -382,7 +455,13 @@ impl KindBook {
                 mirror(&mut self.metas, name, given.map(|spec| (spec, owner)))
             }
             FamilyName::Producer => {
+                if live_converter(name).is_some() {
+                    bail!("`{name}` is a built-in converter: it is not defined again");
+                }
                 let given = spec.map(|spec| read::<ProducerSpec>(family, name, spec)).transpose()?;
+                if let Some(spec) = &given {
+                    spec.check_converter(name)?;
+                }
                 mirror(&mut self.producers, name, given.map(|spec| (spec, owner)))
             }
             FamilyName::Template => {
@@ -487,9 +566,16 @@ impl KindBook {
         self.producers.get(kind)
     }
 
-    /// The producer kinds, as the chain schema lists them.
+    /// The producer kinds, as the chain schema lists them: the built-in
+    /// live converters first.
     pub(crate) fn schema_producers(&self) -> Vec<chain_syntax::Kind> {
-        self.producers.iter().map(|(name, spec)| spec.schema_kind(name.as_str())).collect()
+        let converters = LIVE_CONVERTERS.iter().map(converter_kind);
+        converters.chain(self.producers.iter().map(|(name, spec)| spec.schema_kind(name.as_str()))).collect()
+    }
+
+    /// The stream that the clips of each defined clip kind give.
+    pub(crate) fn clip_streams(&self) -> ClipStreams {
+        ClipStreams::new(self.clips.iter().map(|(kind, spec)| (kind.to_string(), spec.gives.to_string())))
     }
 
     /// The stream kinds, as the chain schema lists them.

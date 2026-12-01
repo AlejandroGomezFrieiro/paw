@@ -31,6 +31,13 @@ local cursor = paw.cursor
 local groups = paw.groups
 
 local record M
+  --- What `:'<,'>select` does with the set that `'<,'>` names: a higher
+  --- layer sets it (paw/defaults/selection.tl). It takes the query and
+  --- gives true when a set was there to select in.
+  select_in: function(q: string): boolean
+  --- The completion of `:'<,'>select`, from the same layer: the fields of
+  --- the things that a select in the set takes.
+  complete_in: function(text: string): {string}
 end
 
 local EPS = 1e-9
@@ -262,6 +269,9 @@ end
 
 local function run(ctx: Context, opts: SelectOptions): {Node}
   local q = query_text(ctx)
+  if opts.choose ~= false and M.select_in and M.select_in(q) then
+    return nil
+  end
   if q == "" then
     paw.notify("usage: " .. ctx.name .. " clip[name~=pizz] > note[pitch>=c5]", "warn")
     return nil
@@ -300,13 +310,21 @@ local function complete_query(text: string): {string}
   return out
 end
 
+--- The completion of `select`: with `'<,'>` in front, of the set's things.
+local function complete_select(text: string, info: command.Info): {string}
+  if info and info.range and M.complete_in then
+    return M.complete_in(text)
+  end
+  return complete_query(text)
+end
+
 command.define(
   "select",
   function(ctx: Context): command.Result run(ctx, {}) end,
   {
     raw = true,
-    complete = complete_query,
-    desc = "Choose what a query finds (its clips, or its notes in the piano roll) and list it in the quickfix list: `select clip[name~=pizz] > note[pitch>=c5]`",
+    complete = complete_select,
+    desc = "Choose what a query finds (its clips, or its notes in the piano roll) and list it in the quickfix list: `select clip[name~=pizz] > note[pitch>=c5]`. With `'<,'>`, select the things in the set that match",
   }
 )
 command.define(

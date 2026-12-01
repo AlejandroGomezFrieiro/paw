@@ -9,7 +9,7 @@ use std::sync::Arc;
 
 use anyhow::{Context, Result, bail};
 
-use super::{Body, End, Inserts, Node, Role, Strip, Vca, gain_param, moved_node, routes::ROOT_END, vca_wire};
+use super::{Body, Channels, End, Inserts, Node, Role, Strip, Vca, gain_param, moved_node, routes::ROOT_END, vca_wire};
 use crate::attr_map::AttrMap;
 use crate::model::ids::NodeId;
 use crate::model::{AutoMode, Chain, DeviceInst, Id, Part};
@@ -114,6 +114,56 @@ impl Part {
         Ok(true)
     }
 
+    /// Whether the part is a folder: a part with no head, whose child parts
+    /// play into the part that it would play into (ADR 0051).
+    pub(crate) fn is_folder(&self) -> bool {
+        self.graph.head.is_none()
+    }
+
+    /// Refuse a change of `field`, a field of a head, on a folder.
+    ///
+    /// # Errors
+    ///
+    /// When the part is a folder.
+    pub(crate) fn head_field(&self, field: &str) -> Result<()> {
+        if self.is_folder() {
+            bail!("{} is a folder, and a folder has no {field}", self.name);
+        }
+        Ok(())
+    }
+
+    /// Take the head out of the part graph: the part becomes a folder.
+    /// [`Project::check_folder`](crate::model::Project::check_folder) first
+    /// checks that the head holds nothing that the part would lose.
+    pub(crate) fn drop_head(&mut self) {
+        let Some(head) = self.graph.head else { return };
+        let graph = Arc::make_mut(&mut self.graph);
+        graph.nodes.remove(&head);
+        graph.head = None;
+    }
+
+    /// Give a folder a head with the role `role`: a new strip or bus at
+    /// 0 dB, centered, with the id of the part (ADR 0070).
+    ///
+    /// # Errors
+    ///
+    /// When the part has a head, and when `role` is not a strip or a bus.
+    pub(crate) fn give_head(&mut self, role: Role) -> Result<()> {
+        if !self.is_folder() {
+            bail!("{} has a head already", self.name);
+        }
+        let body = match role {
+            Role::Strip => Body::Strip(Strip::default()),
+            Role::Bus => Body::Bus(Strip::default()),
+            Role::Vca | Role::Master => bail!("{} is a folder: it can get a strip or a bus", self.name),
+        };
+        let id = NodeId::new(self.id);
+        let graph = Arc::make_mut(&mut self.graph);
+        graph.nodes.insert(id, Node { id, name: String::new(), mute: false, body });
+        graph.head = Some(id);
+        Ok(())
+    }
+
     /// The master part of a new song: the root part, named "Master", with
     /// the first id.
     pub(crate) fn root_master() -> Part {
@@ -157,7 +207,7 @@ impl Part {
     ///
     /// When the part has no head, or its head is a VCA.
     pub(crate) fn add_vca(&mut self, vca: NodeId) -> Result<bool> {
-        let head = self.graph.head.with_context(|| format!("{} has no head to put under a VCA", self.name))?;
+        let head = self.graph.head.with_context(|| format!("{} is a folder, and a folder has no fader for a VCA", self.name))?;
         if self.role() == Some(Role::Vca) {
             bail!("{} is a VCA, and a VCA cannot be put under a VCA", self.name);
         }
@@ -380,6 +430,18 @@ impl Part {
     pub(crate) fn set_automation(&mut self, automation: AutoMode) {
         if let Some(strip) = self.strip_mut() {
             strip.automation = automation;
+        }
+    }
+
+    /// The channels of the sound that the head takes and gives: two for a
+    /// part with no strip.
+    pub(crate) fn channels(&self) -> Channels {
+        self.strip().map_or_else(Channels::default, |s| s.channels)
+    }
+
+    pub(crate) fn set_channels(&mut self, channels: Channels) {
+        if let Some(strip) = self.strip_mut() {
+            strip.channels = channels;
         }
     }
 }

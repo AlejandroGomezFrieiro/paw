@@ -1,9 +1,11 @@
-//! The edits of the mute and the arm of a clip lane (`model/arm.rs`),
-//! through `paw.api.lane_set`. Each is one edit.
+//! The edits of the mute, the arm and the properties of a clip lane
+//! (`model/arm.rs`, ADR 0028), through `paw.api.lane_set`. Each is one
+//! edit.
 
 use std::sync::Arc;
 
 use anyhow::{Context, Result, bail};
+use paw_types::stream::Props;
 use serde::Deserialize;
 
 use super::Document;
@@ -11,7 +13,7 @@ use super::values::{Given, patch};
 use crate::model::arm::{Arm, LaneInput, Records};
 use crate::model::graph::{LaneStripRecord, MAX_LANE_STRIPS, Role};
 use crate::model::ids::NodeId;
-use crate::model::{ClipLane, Id, LaneId, MidiInput, Project};
+use crate::model::{ClipLane, Id, LaneId, MidiInput, Part, Project};
 
 /// What `arm` of `paw.api.lane_set` changes: each field that is given.
 #[derive(Clone, Debug, Default, PartialEq, Deserialize, schemars::JsonSchema)]
@@ -39,6 +41,11 @@ patch! {
         /// The lane plays into a strip of its own, not into the strip of
         /// its part. Only an audio lane takes one.
         "strip" strip: bool => Strip value,
+        /// The properties of the stream of the lane, such as `channels`
+        /// of audio or `lyrics` of MIDI. They replace the properties that
+        /// the lane had; an empty table gives the defaults of the stream.
+        #[schemars(with = "std::collections::BTreeMap<String, serde_json::Value>", extend("x-teal" = "StreamProps"))]
+        "props" props: Props => Props value,
     }
 }
 
@@ -139,7 +146,14 @@ impl Document {
                 ClipLaneChange::Mute(on) => new.mute = on,
                 ClipLaneChange::Arm(arm) => new.arm = arm.applied(&new)?,
                 ClipLaneChange::Strip(on) => strip = Some(on),
+                ClipLaneChange::Props(props) => new.props = props,
             }
+        }
+        if new.props != lane.props {
+            let streams = self.kinds.clip_streams();
+            let ty = streams.lane_type(&new).with_context(|| format!("the lane \"{}\" has no stream", new.name))?;
+            self.kinds.check_stream(&ty)?;
+            self.project.check_types_after(part, &streams, |t| put_lane(t, &new))?;
         }
         if new.arm.heard() && part == self.project.master.id() {
             bail!("the master part records nothing: arm a part");
@@ -154,8 +168,7 @@ impl Document {
         }
         self.edit(|p| {
             let t = p.part_in(part)?;
-            let slot = t.clip_lanes_mut().find(|l| l.id == lane_id).context("the lane went")?;
-            *slot = Arc::new(new);
+            put_lane(t, &new)?;
             match strip {
                 Some(true) => {
                     t.give_lane_strip(lane_id).context("no free place for a lane strip")?;
@@ -226,4 +239,11 @@ impl Document {
             Ok(())
         })
     }
+}
+
+/// Put `lane` in the place of the clip lane of `part` with its id.
+fn put_lane(part: &mut Part, lane: &ClipLane) -> Result<()> {
+    let slot = part.clip_lanes_mut().find(|l| l.id == lane.id).context("the lane went")?;
+    *slot = Arc::new(lane.clone());
+    Ok(())
 }

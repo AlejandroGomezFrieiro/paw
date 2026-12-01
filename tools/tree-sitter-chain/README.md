@@ -51,12 +51,12 @@ The query `queries/highlights.scm` uses the usual group names, so each color sch
 | Part of the text | Group |
 | --- | --- |
 | A comment | `@comment` |
-| The words `chain`, `mods` and `checks`, and a role such as `strip` | `@keyword` |
+| The words `chain`, `mods`, `checks`, `link` and `keeps`, and a role such as `strip` | `@keyword` |
 | The kind of a node, such as `compressor` | `@type` |
 | An id such as `#4`, a reference such as `@in`, and the name of a branch | `@label` |
 | A parameter such as `ratio=`, a port and the parameter after `#4.` | `@property` |
 | An arrow, a comparison and `+-` | `@operator` |
-| A lane such as `"Notes"` and an outside end such as `@"Strings/Bus"` | `@string.special` |
+| A lane such as `"Notes"`, an outside end such as `@"Strings/Bus"`, and the definition after `link` | `@string.special` |
 | A name and a quoted value | `@string` |
 | A number, a unit and a note value such as `1/8.` | `@number` |
 | A word as a value, such as `tube` | `@constant` |

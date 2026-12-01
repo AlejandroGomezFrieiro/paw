@@ -312,7 +312,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 
 - `paw.bounce.describe(clip)`: What `K` says of a clip that a bounce muted: the part that plays it now. Nil for another clip.
 - `paw.bounce.part(part, opts)`: Render a part (its id, or the part) to audio, as one clip on a new part below it, and mute it. `paw.bounce(part, opts)` is the same. The new part plays its sound where the old one sends it. `opts.tap` is where the render listens: `"post"` (the default) holds the part's devices, fader and pan, but not its groups or the master, and the new part's fader starts at 0 dB. `"pre"` is before the fader: the new part gets the volume, pan and sends of the old one, and the automation of its volume and pan. `opts.start` and `opts["end"]` are the beats to render. Without them, it renders from the first clip to the end of the last, and mutes the whole part. With them, it cuts the clips at those beats and mutes only the parts between them, and `K` on such a part names the new part. `opts.tail` is the seconds after the end (2). `opts.name` names the new part ("<name> (bounced)" by default). It uses `paw.render`, so `render.before` runs. Returns the new part, or nil when there is nothing to render.
-- `paw.bounce.parts(ids, opts)`: Render the parts of `ids` to audio, as one clip on a new part below the last of them, and mute them. The new part plays its sound where the first part sends its sound. `opts` is as for `paw.bounce.part`, and `opts.tap = "pre"` takes one part only. Returns the new part, or nil when there is nothing to render.
+- `paw.bounce.parts(ids, opts)`: Render the parts of `ids` to audio, as one clip on a new part below the last of them, and mute them. The new part plays its sound where the first part sends its sound. `opts` is as for `paw.bounce.part`, and `opts.tap = "pre"` takes one part only. A folder in `ids` stands for the parts in it. Returns the new part, or nil when there is nothing to render.
 
 ## Module paw.bytes
 
@@ -728,6 +728,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 ## Module paw.edit
 
 - `paw.edit.move_places(notes, moves, whole)`: Where each move of `moves` goes when its notes are cut into pieces, in beats of the notes: the start of the note that owns it when the notes stay `whole` past a cut (the kernel's rule, `paw.api.control_owners`), so a note that plays across the edge of a comp keeps its own bend and pressure; else, and for a move of the channel, its own start.
+- `paw.edit.refuses_pieces(value)`: True, with a warning, when `value` is a register of pieces: a paste at the cursor does not put pieces yet. `p` in visual mode on as many members puts them.
 
 ## Module paw.editor
 
@@ -751,6 +752,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.editor.open(clip, name)`: Open `clip` in the editor `name`, or in the default editor of its kind (`paw.opt.editors`): the view of the editor in the window, then its `open`, else `view:edit(clip)`. Gives false and the reason when it cannot: no editor, an editor of another kind, or one of placement tool or program.
 - `paw.editor.paint_layers(layer)`: Draw each layer of the note editors with `layer`.
 - `paw.editor.shown(kind)`: The view of the note editor of `kind` (`"midi"` when not given) that shows on the screen: the focused editor, else the default editor when a window shows it. Nil when none shows.
+- `paw.editor.subject_of(win)`: The clip that the window `win` shows in a note editor, or nil: the subject that the windows of its editors share a selection of. It makes no state of the window: a window that has none yet shows the state of the view.
 - `paw.editor.switch(name)`: Show the clip of the window with the keys in the editor `name`, in the same window, with the same cursor. `Ctrl-^` shows the editor before again. Gives false and the reason when it cannot: no editor in the window, no clip, or an editor that does not edit the clip.
 - `paw.editor.view(kind)`: The view of the note editor that the modules serve: the focused editor of `kind` (`"midi"` when not given), else the default editor of the kind when it is a view. Nil when neither is.
 
@@ -1005,12 +1007,8 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 ## Module paw.frontend
 
 - `paw.frontend.band_state()`: The bands that have entries, as rows from 0 below the ruler: `{ rows, entries }`. Each entry has its `row`, its `band` and `index` (for `act.band`), `beat`, `length`, `name`, `color`, `active` and `hint`.
-- `paw.frontend.choose_clips(set)`: Choose a set of clips (`{ [id] = true }`), as visual mode's selection: what `:select` does.
-- `paw.frontend.choose_notes(clip, places)`: Choose notes of `clip` by their places (`{ [place] = true }`), as the pointer would: what `:select` does.
-- `paw.frontend.chosen_clips()`: The ids of the chosen clips, in order.
-- `paw.frontend.chosen_notes(clip)`: The places of the selected notes of `clip`, in order. None if the notes of the clip changed after the selection.
-- `paw.frontend.chosen_refs()`: Every chosen note of the clips the roll edits, as `{ clip, place }`.
-- `paw.frontend.chosen_text(clip)`: The chosen notes of `clip` (and of the clips edited with it) in words, for a toolbar: `3 notes · 5.1.00 – 5.3.00`, or "" with none chosen.
+- `paw.frontend.choose(kind, refs)`: Make the things `refs` of the kind `kind` (`paw.selection.kind`) the set of visual mode in their view, the last one its primary member, as the pointer chooses them. None ends visual mode. What `:select` does.
+- `paw.frontend.choose_set(sel)`: Make `sel` the set of visual mode in its view, as the pointer chooses: the view gets the keys and visual mode starts. A nil `sel` ends visual mode.
 - `paw.frontend.closing()`: Tells if paw would lose data if it closes now: { modified, name, path }.
 - `paw.frontend.completions(prompt)`: The candidates of a prompt, as the terminal shows them above the line. These are the candidates in view around the selected one, as `{ label, desc }`. `chosen` is the place of the selected candidate among them (0 for none).
 - `paw.frontend.content_key(clip)`: What changes exactly when what a clip shows inside does: its notes and controller moves (fetch `M.preview` again then), or its waveform (fetch `M.peaks` again then). Nil for a MIDI clip with no notes yet.
@@ -1041,6 +1039,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 
   A part cannot play into itself or into a part that plays into it.
 - `paw.frontend.save_as(after)`: Save the project under a new name: type it at a prompt that starts with the name of the project. A relative name goes where `:w name` puts it (`paw.files.here()`), `..` and `~` go elsewhere, and Tab completes. `after` runs once it is saved.
+- `paw.frontend.selection()`: The set of the window with the keys, in short, or nil outside visual mode: what `Modal.selection` holds.
 - `paw.frontend.send_list(part)`: A part's sends as `{ name, level }`, the level in dB.
 - `paw.frontend.sidechain_menu(device)`: The menu of the side-chain of a device: "None" first, then the parts that it can listen to. The last item tells if it takes the sound before their fader. Each is `{ label, checked }`. `act.choose_sidechain` takes one by place.
 - `paw.frontend.state(known)`: The data that paw sends to a graphical frontend: transport, parts, clips, devices and the modal state, as plain data. `known` is a list of the data that the frontend has already.
@@ -1100,6 +1099,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.graph.head(part)`: The id of the head node of a part, or nil for a folder or a part that is not there.
 - `paw.graph.import(owner, source, opts)`: Apply a text to the part graph of a part, as `:w` does in its buffer: one undo step that says what changed. With `{ file = true }`, `source` is the path of a file, and an error names the file and the line: `bass.chain:7: no part or lane "Drumz"; nothing changed`. A part or a file that is not there gives a refusal that says so.
 - `paw.graph.inserts(part)`: The devices of a part, in the order of its chain, each with the part it listens to (`key`).
+- `paw.graph.is_folder(part)`: True when part `part` is a folder: a part that is there and has no head. Its parts play where the folder would play.
 - `paw.graph.lanes_feed(part)`: The node that the lanes of a part feed: its head when the head is a strip, a bus or the master. Nil when the lanes are silent: the part is a folder, a VCA or not there.
 - `paw.graph.name(part)`: The name of a part.
 - `paw.graph.node(id)`: A node of a part graph, as the kernel keeps it now.
@@ -1127,21 +1127,27 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 ## Module paw.groups
 
 - `paw.groups.add(part, group)`: Put a part into a group: it then sounds through the group, unless it was sent somewhere of its own. A group cannot go inside itself, nor inside a group that it holds: the error says so.
+- `paw.groups.bus(folder)`: Give a folder a bus at 0 dB: it becomes a group whose fader and devices act on its members. False when `folder` is not a folder.
 - `paw.groups.depth(part)`: How many groups a part is inside.
 - `paw.groups.dissolve(group)`: Undo a group: its members go up a level and the group, if it holds nothing of its own (no clips, no devices), goes away.
 - `paw.groups.fold(group, on)`: Fold a group away, or open it, in the current window: `on` nil flips it. View state: no undo step (paw/folds.tl).
 - `paw.groups.folded(group)`: True if the parts of a group are folded and hidden, in the window a view shows (paw/folds.tl).
+- `paw.groups.folder_parts(folder)`: The parts that the mute and the solo of a folder act on: its members, and the members of each folder in it. A group with a bus in a folder counts as one part, as its own switches act on its sum.
 - `paw.groups.gather(group)`: Put a group's members right under it, in the order they are in.
 - `paw.groups.hidden(part, top)`: True if a part is hidden: inside a folded group. Inside group `top` (the group of a narrowed window), only the groups inside it count. `top` itself is open there.
 - `paw.groups.home(part, above)`: The group that a new part goes into when it is added next to `part` (`o`, `O`, `:nest.new`): below an open group's own row, that group; else the group of `part`. Nil at the top level, and for a group in another place (a subproject) than `part`.
-- `paw.groups.is_group(part)`: True if a part is a group.
+- `paw.groups.is_folder(part)`: True if a part is a folder: a group with no strip of its own, whose members play where it would play.
+- `paw.groups.is_group(part)`: True if a part is a group: its head is a bus, or it is a folder.
 - `paw.groups.link(group, on)`: Link the faders of a group's members, or let them go: `on` nil flips it.
 - `paw.groups.linked(group)`: True if the faders of the members of a group are linked. When one moves, the others move by the same number of dB. This is separate from the routing, which a group also has.
-- `paw.groups.make(parts, name)`: A new group that contains `parts` (ids or parts), above the first of them. Returns the part of the group.
+- `paw.groups.make(parts, name, sum)`: A new group that contains `parts` (ids or parts), above the first of them. With `sum`, the group is a folder: it has no strip, and its parts play where it plays. Returns the part of the group.
 - `paw.groups.members(group)`: The parts that belong to a group, in the order of the part list.
 - `paw.groups.of(part)`: The group a part belongs to (its id), or nil.
 - `paw.groups.remove(part, stay)`: Remove a part from its group, up one level. It sounds where the group sounds, and it is in the parent group of the group, if any. It moves out of the rows of the group, unless `stay`.
 - `paw.groups.rows(opts)`: The parts that are drawn, in order: all but those folded away in the window (`paw.folds`), and in a scope only those of the scope (`paw.scope`). Rows of the arrange view and of a graphical frontend are places in this list. With `{ lanes = true }`, every row: `{ part = id }` for a part and `{ part = id, lane = id }` for an automation lane shown under it (see `paw.lanes`).
+- `paw.groups.share(folder, switch)`: How many parts of a folder have `switch` on: all, some or none. A folder with no parts gives none.
+- `paw.groups.sounding(ids)`: The parts `ids` with each folder replaced by its parts (`folder_parts`), each part once, in their order: the parts whose strips a loop over `ids` changes.
+- `paw.groups.switch(folder, switch, on)`: Set `switch` of each part of a folder: on, unless all of them have it on already, when `on` is nil. Gives the message that says what changed, or nil when the folder has no parts.
 - `paw.groups.under(row)`: The parts to draw under a row that is open in place, or nil (`paw.groups.rows` asks for each row).
 
 ## Module paw.harmony
@@ -1333,7 +1339,6 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.keymap.inserting()`: True in insert mode, and in a prompt that holds an insert.
 - `paw.keymap.jump(n)`: Return through the places of the jumps (with a negative `n`, go forward again).
 - `paw.keymap.jumps(view)`: The places that the cursor jumped from in a view, oldest first.
-- `paw.keymap.last_selection()`: The last selection made in the focused view, as `'<,'>` names it: the one open now, or the one visual mode last closed. Nil if there is none.
 - `paw.keymap.list(mode, view)`: Mappings that apply in `mode` for `view`, the view's own first.
 - `paw.keymap.normal(keys)`: Type keys from inside a mapping, as `:normal` does. The keys run as a part of the current command, not as a separate command.
 - `paw.keymap.on_next_key(fn)`: Run `fn` once, before the next key is handled: for what waits until the person is back at the keyboard (a file changed outside paw).
@@ -1356,7 +1361,6 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.keymap.scopes()`: Where paw finds mappings, first to last. First comes the part of the focused view that has the cursor, if the view has such parts (`view:subscope()`). For example, "arrange.lane" on an automation lane row, or a list of parts, the first part first. Then comes the view, then all views.
 - `paw.keymap.search(text, dir)`: Search the focused view for `text`, forward (`dir` 1) or back (-1).
 - `paw.keymap.search_next(dir, n)`: Move to the next (`dir` 1) or previous (-1) thing in the focused view that matches the last search. Views say what matches through `grid.search`.
-- `paw.keymap.selection()`: The region selected in the focused view, or nil outside visual mode. It goes from the cursor to the start of the selection. The cell of the later end is included, as Vim includes the character under the cursor: the region ends at the end of that cell (`grid.cell`), or one grid step later. When the view tells the size of the item there (`grid.extent`), the region ends at the later of the two. A text object that the cursor has not left ends the region where the object ends. While a command runs with `:'<,'>`, it is the selection that the command names.
 - `paw.keymap.set(lhs, rhs, opts)`: Map keys.
 
   ```lua
@@ -1383,10 +1387,9 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
   ```lua
   paw.keymap.textobject("ic", function() ... end, { view = "arrange", desc = "The clip" })
   ```
-- `paw.keymap.visual_restore()`: Open the last selection again.
-- `paw.keymap.visual_start(kind)`: Start a selection from the cursor: "v" a range of time, "V" whole rows, "b" a rectangle. The same kind again stops visual mode.
+- `paw.keymap.visual_restore()`: Open the last selection again. Gives the selection and how many of its things are gone.
+- `paw.keymap.visual_start(kind)`: Start a selection from the cursor: "v" a range of time, "V" whole rows, "b" a rectangle. The same kind again stops visual mode. In a set of ranges with no range that grows, a new range starts at the cursor. In a set of objects, visual mode stops.
 - `paw.keymap.visual_swap()`: Swap the cursor with the selection's other end.
-- `paw.keymap.with_selection(region_, fn, ...)`: Run `fn(...)` with `region` as the selection, the way `:'<,'>` runs a command: anything that asks for the selection meanwhile gets it.
 
 ## Module paw.keyrule
 
@@ -1710,15 +1713,16 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.media.collect()`: Copy every file from outside the project's folder into `media` beside it and point the clips at the copies. A file with the same bytes as one the folder has already is not copied again. One undo step. Returns `{ copied, same, missing, dir }`.
 - `paw.media.edits(clip)`: An audio clip's edit list: `{ { kind, ... } }`.
 - `paw.media.gain_part(clip, from, to, db)`: A gain of `db` on a part of an audio clip, from `from` to `to` seconds of what it plays, in its edit list. Returns how many edits it has.
-- `paw.media.glue(clips)`: Join audio clips of one part into one clip that plays a new file: the clips of the list, by id or as clips. A list of one clip joins it and each audio clip that touches or overlaps it. Lua can also give one clip without a list. Returns { id, file, glued }.
+- `paw.media.glue(clips, done)`: Join audio clips of one part into one clip that plays a new file: the clips of the list, by id or as clips. A list of one clip joins it and each audio clip that touches or overlaps it. Lua can also give one clip without a list. The render runs in the background: the new clip lands as one undo step when it ends, and `done` (if given) gets `{ state, id, file, glued }`. Returns the number of the job.
 - `paw.media.list()`: Every file the project plays: `{ path, missing, inside, on_disk, hash, size }`. `hash` (`b3:` and 64 hexadecimal digits, the BLAKE3 hash of the file's bytes) and `size` are nil until paw has read the file.
 - `paw.media.missing()`: Files the project's clips play that are not there, once each.
-- `paw.media.normalize(clip, level)`: Bring the loudest sample an audio clip plays to `level` dB (0) by its gain. Returns the new gain.
+- `paw.media.normalize(clip, level, done)`: Bring the loudest sample an audio clip plays to `level` dB (0) by its gain. The work runs in the background: the new gain lands as one undo step when it ends, and `done` (if given) gets `{ state, gain }`. The same call again while it runs stops it. Returns the number of the job.
 - `paw.media.pencil(clip, at, values, channel)`: Samples drawn over an audio clip's (a pencil fix), from `at` seconds of what it plays, in one channel (0 or 1) or both, in its edit list. Returns how many edits it has.
 - `paw.media.relink(from, to, anyway)`: Make the clips that play `from` play the file `to`, and find the other files that paw cannot find in the folder of `to`. One undo step. Returns `{ clips, found, missing }`. A file with other sound than `from` had is refused, unless `anyway`.
 - `paw.media.relink_pick()`: Select a file for a file that paw cannot find, or a directory where paw finds all of them.
 - `paw.media.reverse(clip)`: Play an audio clip backwards: a `reverse` in its edit list, which leaves its file as it is (a second reverse takes it away). Returns `{ edits }`.
 - `paw.media.search(dir)`: Find in a directory tree each file that paw cannot find. One undo step. Returns `{ found, missing }`.
+- `paw.media.stop(job)`: Stop the job `job` of `M.normalize` or `M.glue`: nothing lands. Returns true when it ran.
 
 ## Module paw.messages
 
@@ -2126,10 +2130,11 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
   ```lua
   paw.query.field("note", "channel", function(node) return node.data.meta.channel end)
   ```
+- `paw.query.field_names(kind)`: The names of the fields that a test of the kind `kind` can read, sorted: those that `paw.api` gives, those of `paw.query.field`, and those of `paw.ex.field` at the level of the kind.
 - `paw.query.get(node, name)`: A node's field, or nil.
 - `paw.query.location(node)`: A node's location, as the quickfix list and `paw.qf.go` take them.
 - `paw.query.parse(q)`: Read a query (text or the table form) once, to run it often. Raises an error that says what is wrong with it.
-- `paw.query.run(q)`: Every node a query finds, in the order of the tree (each query of a list of them in turn, none twice). paw keeps the nodes of clips and notes from one query to the next until their clip changes, so read a node and don't change it.
+- `paw.query.run(q, opts)`: Every node a query finds, in the order of the tree (each query of a list of them in turn, none twice). paw keeps the nodes of clips and notes from one query to the next until their clip changes, so read a node and don't change it. `opts.clips` (a set of ids) keeps the query to those clips and their notes, as a selection does.
 
   ```lua
   for _, n in ipairs(paw.query("note[pitch>=c6]")) do print(n.data.pitch) end
@@ -2491,6 +2496,56 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.seats.list()`: The seats there are, the instance's first.
 - `paw.seats.open(id, why)`: Give connection `id` its own seat, for a reason (`terminal`, `window`). The seat stays while a reason stays.
 - `paw.seats.within(id, fn, ...)`: Run `fn` in seat `id` (in the seat of the instance, if that seat closed), then return to the current seat.
+
+## Module paw.selection
+
+- `paw.selection.after_turn()`: At the end of a turn: send `selection.changed` when the set of the window with the keys is not what it was. Only while a handler listens.
+- `paw.selection.chip(sel)`: The text of a set for the status line: `3 clips 3/3 · bars 4–8`.
+- `paw.selection.chosen(kind)`: The ids of the things of the kind `kind` in the set of the window with the keys, in order: none when that window is not the view of the kind.
+- `paw.selection.clear(win)`: Close the set of `win` without keeping it for `gv`.
+- `paw.selection.close(row, col)`: Close the open set: it becomes the last set of its place, with the cursor at `row`, `col` (when the view has the keys). Gives the column of the fixed end of the range that grew, or nil.
+- `paw.selection.count_words(sel, n)`: The words of a count of members: `3 clips`, `1 range`.
+- `paw.selection.describe(sel)`: The lines that `K` shows for a set: what it holds, its primary member, and the keys of a set.
+- `paw.selection.drop()`: `Backspace`: take the primary member out. The next member becomes the primary member. Gives the message and whether the set is empty now.
+- `paw.selection.each(sel, fn)`: Call `fn(member.region, member)` for each member of `sel`, from the last to the first, so that an edit of one member (a delete with `paw.opt.ripple`) does not move a member that waits.
+- `paw.selection.exchange()`: Swap the open set of the window with the keys with the last set of its place, as `gv` in visual mode does. Gives what `restore` gives, or nil when there is no last set to swap with.
+- `paw.selection.extent(win)`: The region that the open selection of `win` (the window with the keys when nil) spans, or nil outside visual mode.
+- `paw.selection.for_each(fn)`: An operator that acts on each member of a selection, from the last to the first: `fn(region, ctx)` for each, with `ctx.member` the member.
+- `paw.selection.get(win)`: The open selection of `win` (the window with the keys when nil), or nil outside visual mode. While `with` runs a function, the set that it names.
+- `paw.selection.go(member)`: Put the cursor on `member`: on its thing, or at the start of its range.
+- `paw.selection.growing()`: The shape of the range that grows, or nil.
+- `paw.selection.guarded(sel)`: A copy of `sel` that gives an error on a read of a field of a region, for an operator without `each`.
+- `paw.selection.ids(sel)`: Clip ids, or note ids by clip, that a set of objects names: nil for a set of ranges.
+- `paw.selection.keep(sel, test)`: The members of `sel` that `test(member, index)` keeps, as a set: the primary member stays when it is kept, else the first kept one is the primary member. Nil when none is kept.
+- `paw.selection.keep_primary()`: `,`: keep only the primary member.
+- `paw.selection.kind(name, spec)`: Declare a kind of object that a selection can hold: `spec.view` the view whose sets hold it, `spec.noun` and `spec.plural` its words, `spec.at()` the thing under the cursor, `spec.regions(refs)` where each thing is (nil for one that is gone), `spec.name(ref, region)` its name in a message, and `spec.go(ref, region)` puts the cursor on it.
+- `paw.selection.last(win)`: The last selection of `win`, as `'<,'>` and `gv` name it: the open one, or the one that visual mode closed last there. Nil if there is none.
+- `paw.selection.made_by(key, row, col)`: The text object that made the range that grows, when the cursor is where it left it (`vic` then `ic` takes in one more).
+- `paw.selection.main(view)`: The name of the main kind of `view`: the kind whose sets the view holds, or nil.
+- `paw.selection.member_name(member)`: The name of a member in a message: the name of its thing, or the region of a range.
+- `paw.selection.notes(sel)`: Note ids by clip that a set of objects of the kind `note` names, nil for any other set.
+- `paw.selection.object_range(region, made)`: A text object made the range `region` in visual mode: the range that grows covers it now, its fixed end at its start and the cursor at its end. `made` tells the object, so that it can take in one more.
+- `paw.selection.object_things(kind, refs, add, made)`: A text object named things (`refs`) in visual mode: the set becomes a set of those things. With `add`, they join the things of the set. `made` tells the object, so that it can take in one more.
+- `paw.selection.objects(kind, refs, primary)`: The set of the things `refs` of the kind `kind`, with `primary` (the last of `refs` when nil) the primary member. Nil when none of them is there.
+- `paw.selection.put_last(saved)`: Put back the last set that `saved` gave.
+- `paw.selection.ranges(regions)`: The set of one region, or of the ranges `regions`.
+- `paw.selection.region(r, c, r2, c2, kind)`: The region from the corner `r`, `c` to the corner `r2`, `c2` in the focused view, of the shape `kind`.
+- `paw.selection.remember()`: Keep the open set of the window with the keys as the last set of its place, before a key puts another set in its place: `gv` in visual mode gives it back.
+- `paw.selection.restore()`: Open the last set of the window with the keys again, with the cursor where it was. Gives the members of the set and how many of its things are gone, or nil when there is no last set.
+- `paw.selection.saved()`: The last set of the place of the window with the keys, to put back with `put_last`.
+- `paw.selection.set(sel, win)`: Make `sel` the open set of `win` (the window with the keys when nil). The keymap goes to visual mode for it when it is the window with the keys. A nil `sel` closes the set.
+- `paw.selection.shape()`: The shape of the open set of ranges: `v`, `V` or `b`, the shape of the range that grows, else of the primary member. Nil for a set of objects and outside visual mode.
+- `paw.selection.shift(by)`: Move the open set of ranges `by` columns later (earlier when negative): its range that grows and its other members, as an operator that moved what they hold does.
+- `paw.selection.span(sel)`: The region that all the members of `sel` span, in its view. Nil for no selection.
+- `paw.selection.split(sel, how)`: Split the ranges of `sel` by `how`: `bar`, `2bar` (bars from each bar line), a note value (`1/8`, `1/8t`: the cells of that grid), or a pattern of steps (`x.`: the cells of the window's grid that `x` keeps, from each bar line). The lines come from `paw.timegrid`, so they obey the meter, the swing and the scope. On a set of objects, a pattern keeps the members by their order and the rest refuse. Gives the new set, or nil and why.
+- `paw.selection.stamp(win)`: A text that changes when the set of `win` (the window with the keys when nil) changes: for the stamp of a view.
+- `paw.selection.start(shape)`: Open a set of ranges at the cursor in the place of the window with the keys: `shape` "v" a stretch of time, "V" whole rows, "b" a rectangle. In a set that is open, the range that grows takes the new shape, or a new range starts at the cursor when none grows.
+- `paw.selection.step(n)`: `]m` `[m`: make the member `n` places later (`n` < 0: earlier) the primary member, and move the cursor to it. Gives the message.
+- `paw.selection.swap()`: Swap the cursor with the fixed end of the range that grows.
+- `paw.selection.toggle()`: `m`: in a set of objects, the thing under the cursor joins the set, or leaves it when it is in it. In a set of ranges, the range that grows stays as a member, and the cursor then moves without a range until `v`. Gives the message, or nil and the reason.
+- `paw.selection.toggle_first(kind)`: `v` then `m` before any motion, on a thing: a set of that thing. Gives false when the range has grown or no thing is under the cursor.
+- `paw.selection.with(sel, fn, ...)`: Run `fn(...)` with `sel` as the selection, as `'<,'>` runs a command: each call of `get` meanwhile gives it.
+- `paw.selection.within()`: True while `with` runs a function.
 
 ## Module paw.slices
 
@@ -3051,10 +3106,12 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.api.clip_edits(id)`: An audio clip's edit list, as `clip_edit_add` takes its edits (with times in seconds of its sound).
 - `paw.api.clip_edits_clear(id)`: Take away an audio clip's edit list. Returns how many edits it had.
 - `paw.api.clip_get(id)`
-- `paw.api.clip_glue(ids)`
+- `paw.api.clip_glue(ids)`: Start a job that glues audio clips of one part into one clip that plays a new file, as `clip_normalize` starts a normalize.
+- `paw.api.clip_job_apply(job)`: Land the result of a clip job that ended, as one edit: `state` is "done", or "changed" or "gone" when what the result depends on is not as it was. The file of a glue that lands nowhere goes to `unused/`.
+- `paw.api.clip_job_cancel(job)`: Stop a clip job, or drop the result of one that ended: nothing lands, and the file of a glue goes to `unused/`. Returns whether it was there.
 - `paw.api.clip_link(id)`: Put a linked copy of a MIDI clip right after it, and return the id of the copy. The clips of a link share their notes and controller moves: an edit of one changes all of them. A clip that has no link yet starts one, named after the clip. `clip_get` gives a linked clip's `link` and `link_count`.
 - `paw.api.clip_list(part, from, to)`: --- clips --- The clips of a part, in timeline order. With `from` and `to` (beats), only those that overlap that stretch: a view that shows part of the song asks for what it shows.
-- `paw.api.clip_normalize(id, level)`
+- `paw.api.clip_normalize(id, level)`: Start a job that brings the loudest sample of an audio clip to `level` dB (0) by its gain. It returns at once; `clip.job` says when the work ended, and `clip_job_apply` lands it.
 - `paw.api.clip_note_add(id, note)`: One note at a time, by its place in the notes of the clip (from 1). The functions that add and change a note return its new place, because the notes stay in the order of their start.
 - `paw.api.clip_note_at(id, pitch, beat)`: The note on `pitch` that sounds at `beat`, and its place in the notes of the clip. Nothing when there is no such note.
 - `paw.api.clip_note_remove(id, index)`

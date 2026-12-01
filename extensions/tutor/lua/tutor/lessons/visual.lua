@@ -57,7 +57,7 @@ some parts, and `V` selects whole parts, as Vim selects whole lines.]],
       say = "Press `v` to start a selection, and the status line shows VISUAL. Then press `3l` to extend the selection over the four beats of the first bar. The selection includes the beat under the cursor, as Vim includes the character under it.",
       keys = { "v", "3l" },
       check = function()
-        local s = paw.keymap.selection()
+        local s = paw.selection.extent()
         return s and s.kind == "char" and s.c0 == 0 and s.c1 == 4
       end,
       done = "The first bar of Drums is selected.",
@@ -66,7 +66,7 @@ some parts, and `V` selects whole parts, as Vim selects whole lines.]],
       say = "`j` extends the selection down to the next part. Press `j`.",
       keys = { "j" },
       check = function()
-        local s = paw.keymap.selection()
+        local s = paw.selection.extent()
         return s and s.r0 == 1 and s.r1 == 2 and s.c1 == 4
       end,
       done = "The first bar of Drums and Bass is selected.",

@@ -29,6 +29,7 @@ local record ClipProps is contracts.MarkProps
   muted: boolean
   current: boolean
   chosen: boolean
+  member: string
   offline: boolean
   length: number
   per: number
@@ -165,7 +166,8 @@ end
 --- so that they are in the columns of the ruler (paw/axis.tl). The terminal draws the row in `title_style` and the
 --- body in `body_style`, and `body(buf, props)` draws what is in the body (notes,
 --- a waveform). A window paints it in `color` (its part's), lit when
---- `current` (the cursor's) or `chosen`, faint when `muted`; its notes or
+--- `current` (the cursor's) or `chosen`, faint when `muted`, and marked as
+--- a `member` of the set of visual mode ("member" or "primary"); its notes or
 --- its waveform from `content` (`midi` or not: `paw.frontend.preview`,
 --- `paw.frontend.peaks`, fetched again when the key changes); an audio
 --- clip's fades (`fade_in`, `fade_out`, beats) and `gain` (dB). Where the
@@ -190,6 +192,7 @@ role(
       muted = "boolean",
       current = "boolean",
       chosen = "boolean",
+      member = "member or primary",
       offline = "boolean",
       length = "beats",
       per = "columns a beat",

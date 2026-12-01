@@ -230,7 +230,16 @@ local STREAMS: {{string, contracts.StreamKind}} = {
       },
     },
   },
-  {"audio", {title = "Audio", time = "samples"}},
+  {
+    "audio",
+    {
+      title = "Audio",
+      time = "samples",
+      props = {
+        channels = {type = "integer", minimum = 1, maximum = 64, default = 2},
+      },
+    },
+  },
   {"curve", {title = "Curve", time = "beats", records = true, control = true}},
   {"state", {title = "State", time = "beats", records = true, control = true}},
 }

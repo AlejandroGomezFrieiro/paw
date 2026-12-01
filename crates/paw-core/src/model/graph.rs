@@ -29,6 +29,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use paw_types::kinds::{KindId, ProducerFamily};
+use paw_types::stream::{Prop, StreamType};
 use serde_json::{Map, Value};
 
 use super::ids::{NodeId, ParamKey};
@@ -42,11 +43,13 @@ mod producers;
 mod routes;
 #[cfg(test)]
 mod tests;
+mod types;
 mod validate;
 
 pub(crate) use paths::{Local, PartPaths, local_word, made_word};
 pub(crate) use lane_strips::{LaneStripRecord, lane_strip_place};
 pub(crate) use producers::{LaneName, ProducerRecord, producer_place};
+pub(crate) use types::ClipStreams;
 pub(crate) use routes::{MAX_LANE_STRIPS, MAX_SENDS, Made, Routes, lane_strip_id, made_of, midi_out_id, moved_node, owner_of, producer_id, send_id};
 
 /// The nodes of the mix that one part owns, and the wires that end in it.
@@ -223,6 +226,69 @@ pub(crate) struct Strip {
     /// What a move of the fader, the pan or a parameter writes while the
     /// song plays, and whether the lanes play.
     pub automation: AutoMode,
+    /// The channels of the sound that the node takes and gives: the
+    /// property `channels` of the type of its ports.
+    pub channels: Channels,
+}
+
+/// A count of channels of sound, from 1 to [`Channels::MAX`]. Two by
+/// default.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) struct Channels(u8);
+
+impl Channels {
+    pub(crate) const STEREO: Self = Self(2);
+    pub(crate) const MONO: Self = Self(1);
+    /// The most channels that a node takes, as the stream kind `audio`
+    /// declares them.
+    pub(crate) const MAX: u32 = 64;
+
+    /// The count `count`, or an error for 0 or a count over [`Self::MAX`].
+    pub(crate) fn new(count: u32) -> anyhow::Result<Self> {
+        match u8::try_from(count) {
+            Ok(n) if (1..=Self::MAX).contains(&count) => Ok(Self(n)),
+            _ => anyhow::bail!("a node takes 1 to {} channels, not {count}", Self::MAX),
+        }
+    }
+
+    /// The count that a text gives as a number, or an error for a number
+    /// that is not a whole count from 1 to [`Self::MAX`].
+    pub(crate) fn of_number(value: f64) -> anyhow::Result<Self> {
+        let count = (1..=Self::MAX).find(|n| (f64::from(*n) - value).abs() < f64::EPSILON);
+        count.map_or_else(|| anyhow::bail!("a node takes 1 to {} channels, not {value}", Self::MAX), Self::new)
+    }
+
+    pub(crate) fn get(self) -> u32 {
+        u32::from(self.0)
+    }
+
+    pub(crate) fn is_stereo(&self) -> bool {
+        *self == Self::STEREO
+    }
+
+    /// The type of the sound of this count of channels.
+    pub(crate) fn audio(self) -> StreamType {
+        StreamType::with("audio", "channels", Prop::Count(self.get()))
+    }
+}
+
+impl Default for Channels {
+    fn default() -> Self {
+        Self::STEREO
+    }
+}
+
+impl serde::Serialize for Channels {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_u8(self.0)
+    }
+}
+
+impl<'de> serde::Deserialize<'de> for Channels {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let count = u32::deserialize(deserializer)?;
+        Self::new(count).map_err(serde::de::Error::custom)
+    }
 }
 
 /// The devices of a strip, and the chain that says how they play.

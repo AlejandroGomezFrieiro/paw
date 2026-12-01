@@ -166,6 +166,7 @@ The widget roles are in this table.
 | `param` | `fraction` (0 to 1), `text` (the value), `bar` (the columns of the slider), `centred`, `steps` |
 | `power` | `on`: a device's power chip |
 | `band` | `off`: the heading of a group of rows, a band in the window and nothing in cells |
+| `selection` | `member`: a range of the set of visual mode, `"member"` or `"primary"`. The terminal lights its cells in `Visual` or `VisualPrimary`, and the window paints a fill |
 
 - `style` is how the terminal draws the role, `tone` is a color of the palette of the graphical window, by name, and `label` is the name of the role for a screen reader.
 - The action of a hit region can be `keys` to type or `cmd` to run, in place of a gesture, and `hint` is what the status line shows for the region.
@@ -201,9 +202,16 @@ local x, y, w, h = roll:cells(1.5, 60, 0.5, 1)                  -- where the ter
 ```
 
 The grid of the piano roll is a plane. Its notes are `note` roles on it,
-with the props `label`, `style`, `color`, `velocity`, `selected`, `cursor`,
-`pending` and `ghost`. Beside it are the roles `keyboard`, `playhead`
+with the props `label`, `style`, `color`, `velocity`, `selected`, `member`,
+`cursor`, `pending` and `ghost`. Beside it are the roles `keyboard`, `playhead`
 (bound to `position`) and `scrollbar`.
+
+A thing in the set of visual mode has the prop `member`: `"member"`, or
+`"primary"` for the primary member of a set of more than one. A `note` and a `clip` have it. The
+terminal draws a member in the highlight group `Visual` and the primary
+member in `VisualPrimary`. A window marks them from the prop, so a view
+that draws things of a set gives each of them the prop and the style. A range of the set (a stretch of time, a block, whole parts or
+pitches) is a `selection` role over its cells, with the same prop.
 
 ## Buffer types
 

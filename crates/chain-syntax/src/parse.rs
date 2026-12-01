@@ -10,10 +10,16 @@
 use crate::diagnostic::{Code, Diagnostic, Span};
 use crate::lex::{self, Line, Tok, Token};
 use crate::tree::{
-    Arrow, Body, Branch, Check, Checks, Content, Document, End, Field, GraphNode, Header,
-    Item as TopItem, Link, Mods, Modulator, Node, Role, Spanned, Trivia, VERSION, VERSION_1, Wire,
+    Arrow, Body, Branch, Check, Checks, Content, Definition, Document, End, Field, GraphNode,
+    Header, Item as TopItem, Keeps, Link, Mods, Modulator, Node, Role, Spanned, Trivia, VERSION, VERSION_1, Wire,
 };
 use crate::value::{Reference, Value};
+
+/// The word of the clause that names the definition of a linked split.
+pub(crate) const LINK: &str = "link";
+/// The word of the clause that names the values that a line of a linked
+/// split keeps. A branch with this name is quoted, `| "keeps"`.
+pub(crate) const KEEPS: &str = "keeps";
 
 /// A parsed text: the tree, and each problem that the parser found.
 #[derive(Clone, Debug)]
@@ -228,6 +234,7 @@ impl Parser {
         };
         let name = tokens.name();
         let fields = tokens.fields(&mut self.diagnostics, false);
+        tokens.no_keeps(&mut self.diagnostics);
         Header {
             version,
             name,
@@ -348,13 +355,17 @@ impl Parser {
         let kind = tokens.kind(&mut self.diagnostics);
         let id = tokens.id();
         let name = tokens.name();
+        let link = tokens.link(&mut self.diagnostics);
         let fields = tokens.fields(&mut self.diagnostics, false);
+        let keeps = tokens.keeps(&mut self.diagnostics, false);
         let body = self.body(level + 1, Place::Split, &mut None);
         Some(Node {
             kind: kind?,
             id,
             name,
+            link,
             fields,
+            keeps,
             body,
             trivia: item.trivia,
         })
@@ -366,6 +377,7 @@ impl Parser {
         let name = tokens.branch_name();
         let id = tokens.id();
         let fields = tokens.fields(&mut self.diagnostics, false);
+        let keeps = tokens.keeps(&mut self.diagnostics, false);
         let nodes = match self.body(level + 1, Place::Branch, &mut None).content {
             Content::Nodes(nodes) => nodes,
             Content::Branches(_) => Vec::new(),
@@ -374,6 +386,7 @@ impl Parser {
             name,
             id,
             fields,
+            keeps,
             nodes,
             trivia: item.trivia,
         }
@@ -397,6 +410,7 @@ impl Parser {
             let id = tokens.id();
             let name = tokens.name();
             let fields = tokens.fields(&mut self.diagnostics, true);
+            let keeps = tokens.keeps(&mut self.diagnostics, true);
             let links = tokens.links(&mut self.diagnostics);
             if let Some(kind) = kind {
                 modulators.push(Modulator {
@@ -404,6 +418,7 @@ impl Parser {
                     id,
                     name,
                     fields,
+                    keeps,
                     links,
                     trivia: item.trivia,
                 });
@@ -533,6 +548,7 @@ impl Parser {
         let id = tokens.id();
         let name = tokens.name();
         let fields = tokens.fields(&mut self.diagnostics, false);
+        tokens.no_keeps(&mut self.diagnostics);
         let inserts = if role.holds_inserts() {
             self.body(1, Place::Inserts, &mut None)
         } else {
@@ -763,13 +779,90 @@ impl<'t> Cursor<'t> {
         }
     }
 
+    /// Whether the next token is the word `word` with no `=` after it: a
+    /// clause of the language, not the key of a field.
+    fn at_clause(&self, word: &str) -> bool {
+        matches!(self.peek(), Some(Tok::Word(found)) if found == word)
+            && self.tokens.get(self.at + 1).map(|token| &token.tok) != Some(&Tok::Equals)
+    }
+
+    /// `link "Name"`: the definition of a linked split.
+    fn link(&mut self, diagnostics: &mut Vec<Diagnostic>) -> Option<Definition> {
+        if !self.at_clause(LINK) {
+            return None;
+        }
+        let start = self.next().map(|token| token.span)?;
+        match self.peek() {
+            Some(Tok::Word(name) | Tok::Quoted(name)) => {
+                let name = name.clone();
+                let end = self.tokens[self.at].span.end;
+                self.at += 1;
+                Some(Definition { name, span: Spanned(Span { end, ..start }) })
+            }
+            _ => {
+                let message = "`link` needs the name of a definition, such as `link \"Glue\"`";
+                diagnostics.push(Diagnostic::new(Code::Token, start, message));
+                None
+            }
+        }
+    }
+
+    /// `keeps key, key`: the values that a line of a linked split keeps,
+    /// up to the end of the line, or up to `->` when `links` follow.
+    fn keeps(&mut self, diagnostics: &mut Vec<Diagnostic>, links: bool) -> Option<Keeps> {
+        if !self.at_clause(KEEPS) {
+            return None;
+        }
+        let start = self.next().map(|token| token.span)?;
+        let mut keys = Vec::new();
+        let mut end = start.end;
+        loop {
+            match self.next() {
+                Some(Token { tok: Tok::Word(key) | Tok::Quoted(key), span }) => {
+                    keys.push(key);
+                    end = span.end;
+                }
+                Some(Token { tok: Tok::Bad, .. }) => {}
+                Some(token) => {
+                    let message = format!("expected the key of a value after `keeps`, such as `ratio`, found {}", token.tok.describe());
+                    diagnostics.push(Diagnostic::new(Code::Token, token.span, message));
+                }
+                None => break,
+            }
+            match self.peek() {
+                Some(Tok::Comma) => self.at += 1,
+                Some(Tok::Arrow) if links => break,
+                None => break,
+                Some(_) => {
+                    let span = self.tokens[self.at].span;
+                    diagnostics.push(Diagnostic::new(Code::Token, span, "the keys after `keeps` have commas between them, and the line ends after them"));
+                    self.at = self.tokens.len();
+                    break;
+                }
+            }
+        }
+        if keys.is_empty() {
+            diagnostics.push(Diagnostic::new(Code::Token, start, "`keeps` needs the key of a value, such as `keeps ratio`"));
+            return None;
+        }
+        Some(Keeps { keys, span: Spanned(Span { end, ..start }) })
+    }
+
+    /// An error for `keeps` on a line that cannot keep values.
+    fn no_keeps(&mut self, diagnostics: &mut Vec<Diagnostic>) {
+        if let Some(keeps) = self.keeps(diagnostics, false) {
+            let message = "`keeps` goes on a line in a linked split";
+            diagnostics.push(Diagnostic::new(Code::Place, keeps.span.0, message));
+        }
+    }
+
     /// The name of a branch: also a bare word that no `=` follows, as in `| Low`.
     fn branch_name(&mut self) -> Option<String> {
         match (
             self.peek(),
             self.tokens.get(self.at + 1).map(|token| &token.tok),
         ) {
-            (Some(Tok::Word(name)), next) if next != Some(&Tok::Equals) => {
+            (Some(Tok::Word(name)), next) if next != Some(&Tok::Equals) && name != KEEPS => {
                 self.at += 1;
                 Some(name.clone())
             }
@@ -782,7 +875,9 @@ impl<'t> Cursor<'t> {
     /// and is left out.
     fn fields(&mut self, diagnostics: &mut Vec<Diagnostic>, links: bool) -> Vec<Field> {
         let mut fields = Vec::new();
-        while let Some(token) = self.next() {
+        while !self.at_clause(KEEPS)
+            && let Some(token) = self.next()
+        {
             let key = match token.tok {
                 Tok::Arrow if links => {
                     self.at -= 1;

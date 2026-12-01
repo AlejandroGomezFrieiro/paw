@@ -6,7 +6,7 @@
 
 use crate::lex;
 use crate::tree::{
-    Body, Check, Content, Document, End, Field, GraphNode, Item, Link, Mods, Modulator, Node,
+    Body, Check, Content, Document, End, Field, GraphNode, Item, Keeps, Link, Mods, Modulator, Node,
     Trivia, Wire,
 };
 use crate::value::{Number, Reference, Value};
@@ -85,10 +85,15 @@ impl Printer {
                     self.out.push('|');
                     if let Some(name) = &branch.name {
                         self.out.push(' ');
-                        self.text(name);
+                        if name == crate::parse::KEEPS {
+                            quote(&mut self.out, name);
+                        } else {
+                            self.text(name);
+                        }
                     }
                     self.id(branch.id.as_deref());
                     self.fields(&branch.fields);
+                    self.keeps(branch.keeps.as_ref());
                     self.close(&branch.trivia);
                     branch
                         .nodes
@@ -107,7 +112,14 @@ impl Printer {
         self.kind(&node.kind);
         self.id(node.id.as_deref());
         self.name(node.name.as_deref());
+        if let Some(link) = &node.link {
+            self.out.push(' ');
+            self.out.push_str(crate::parse::LINK);
+            self.out.push(' ');
+            quote(&mut self.out, &link.name);
+        }
         self.fields(&node.fields);
+        self.keeps(node.keeps.as_ref());
         self.close(&node.trivia);
         self.body(&node.body, level + 1);
     }
@@ -169,6 +181,7 @@ impl Printer {
         self.id(modulator.id.as_deref());
         self.name(modulator.name.as_deref());
         self.fields(&modulator.fields);
+        self.keeps(modulator.keeps.as_ref());
         if !modulator.links.is_empty() {
             self.out.push_str(" ->");
             for (index, link) in modulator.links.iter().enumerate() {
@@ -238,6 +251,16 @@ impl Printer {
             self.key(&field.key);
             self.out.push('=');
             self.value(&field.value, false);
+        }
+    }
+
+    fn keeps(&mut self, keeps: Option<&Keeps>) {
+        let Some(keeps) = keeps else { return };
+        self.out.push(' ');
+        self.out.push_str(crate::parse::KEEPS);
+        for (index, key) in keeps.keys.iter().enumerate() {
+            self.out.push_str(if index == 0 { " " } else { ", " });
+            self.key(key);
         }
     }
 

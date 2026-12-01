@@ -184,11 +184,15 @@ In visual mode, the same text object again takes in one more, so `vic` and then 
 | --- | --- |
 | `v` `V` `<C-v>` | select time, whole rows, a block (R) |
 | `o` | go to the other end |
-| `gv` | select the last selection again |
+| `gv` | select the last selection again; in a selection, swap it with the one before it (after `s`, `g/` or a split) |
 | `x` `p` | delete it, replace it with the register |
 | `<CR>` | (A) edit the notes of the MIDI clips selected together in R |
 | `~` `J` | mute, join (A) |
 | `<C-a>` `<C-x>` `+` `-` | transpose the notes that start in the selection, and no others; a count first is how much: `vib12<C-a>` moves the notes of one bar up an octave. The message says how many notes moved, how far and in which clips (over whole parts, `V`: the volume) |
+| `m` `<BS>` `,` `]m` `[m` | add a member or keep the range, take out the primary member, keep only it, go from member to member |
+| `s` | select the things in the selection that a query finds (`s` then `vel>100`, or nothing for all) |
+| `g/` `g!` | keep the members that a query finds, or does not |
+| `<A-s>` `<A-S>` | split the ranges at the bar lines (a count: bars), or by `2bar`, a note value or a pattern (`x.`) |
 | `:` | a command for the selection: the line starts `:'<,'>` |
 | `<Esc>` | back to normal mode |
 

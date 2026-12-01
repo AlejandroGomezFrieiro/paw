@@ -619,7 +619,7 @@ command("clip.resize", function(ctx)
   if finish > start then clip.length = timegrid.beat(finish - start) end
 end, { desc = "Move the clip's end to the next grid line or the one before: `clip.resize by=-1`" })
 command("clip.split", function()
-  -- Clips chosen with the pointer are split together.
+  -- The clips of the set are split together.
   if paw.frontend.act.split_clips() then return end
   local clip = need_clip()
   if not clip then return end

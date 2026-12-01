@@ -267,7 +267,7 @@ test("a selection made with the keys covers the cells of its beats", function()
       first, last = first or x - at - 1, x - at - 1
     end
   end
-  local region = paw.keymap.selection()
+  local region = paw.selection.extent()
   eq({ first, last + 1 }, { view.axis:range(region.c0, region.c1) }, "the selection's cells")
   T.keys("<Esc>")
 end)

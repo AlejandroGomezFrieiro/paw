@@ -1,20 +1,17 @@
 //! Operations on audio clips: reverse, a gain on a part and pencil fixes,
 //! which go in the clip's edit list (`edits.rs`); glue, which makes a new
 //! file; and normalize, which only sets the clip's gain. None touches the
-//! file a clip played before, and each is one undo step.
-#![expect(clippy::cast_lossless, reason = "debt: pay down")]
-#![expect(clippy::cast_possible_truncation, reason = "debt: pay down")]
-#![expect(clippy::cast_sign_loss, reason = "debt: pay down")]
+//! file a clip played before, and each is one undo step. Glue and normalize
+//! need the whole sound: they run as jobs (`clip_jobs.rs`), and land here.
 
 use std::path::PathBuf;
 use std::sync::Arc;
 
 use anyhow::{Context, Result, bail};
-use paw_engine::AudioData;
 use serde_json::{Value, json};
 
 use super::files_watch::OwnFile;
-use super::{RenderOpts, Session};
+use super::Session;
 use crate::edits::AudioEdit;
 use crate::model::{Clip, ClipContent, Id};
 
@@ -36,7 +33,7 @@ fn not_audio(clip: &Clip, id: Id) -> anyhow::Error {
 
 impl Session {
     /// The file, offset and gain of an audio clip.
-    fn audio_clip(&self, id: Id) -> Result<(Arc<Clip>, PathBuf, f64, f64)> {
+    pub(super) fn audio_clip(&self, id: Id) -> Result<(Arc<Clip>, PathBuf, f64, f64)> {
         let clip = self
             .doc.project
             .clip(id)
@@ -50,7 +47,7 @@ impl Session {
     }
 
     /// How many seconds of its sound an audio clip plays, from `offset`.
-    fn played_seconds(&self, clip: &Clip, offset: f64) -> f64 {
+    pub(super) fn played_seconds(&self, clip: &Clip, offset: f64) -> f64 {
         // Its real extent in time, by the tempo map, in seconds of the file.
         let map = self.doc.project.tempo_map();
         let warp = crate::warp::of(clip, map).unwrap_or_else(|| crate::warp::Warp::even(1.0));
@@ -58,45 +55,8 @@ impl Session {
         warp.inverse(warp.forward(offset) + played) - offset
     }
 
-    /// An audio clip's sound with its edit list made: its file as it is when
-    /// it has none.
-    fn edited_sound(&mut self, clip: &Clip, file: &std::path::Path) -> Result<Arc<AudioData>> {
-        let data = self.audio.load(file)?;
-        match clip.playable() {
-            Some(ClipContent::Audio { edits, .. }) if !edits.is_empty() => {
-                Ok(Arc::new(crate::edits::apply(&data, edits)))
-            }
-            _ => Ok(data),
-        }
-    }
-
-    /// The samples an audio clip plays, from its offset for its length;
-    /// silence past the end of the file.
-    fn clip_samples(&mut self, id: Id) -> Result<(AudioData, Arc<Clip>, f64)> {
-        let (clip, file, offset, gain) = self.audio_clip(id)?;
-        let data = self.edited_sound(&clip, &file)?;
-        let rate = data.sample_rate as f64;
-        let from = (offset * rate).round() as usize;
-        let seconds = self.played_seconds(&clip, offset);
-
-        let frames = (seconds * rate).round() as usize;
-        let take = |c: &[f32]| {
-            let mut out: Vec<f32> = c.iter().skip(from).take(frames).copied().collect();
-            out.resize(frames, 0.0);
-            out
-        };
-        let samples = AudioData {
-            sample_rate: data.sample_rate,
-            channels: [
-                take(&data.channels[0]).into(),
-                take(&data.channels[1]).into(),
-            ],
-        };
-        Ok((samples, clip, gain))
-    }
-
     /// A new file in the project's media directory, named after a clip.
-    fn new_media_file(&self, clip: &Clip, what: &str) -> Result<OwnFile> {
+    pub(super) fn new_media_file(&self, clip: &Clip, what: &str) -> Result<OwnFile> {
         let dir = self.media_dir();
         std::fs::create_dir_all(&dir).with_context(|| format!("creating {}", dir.display()))?;
         Ok(self.files_watch.own.new_wav(&dir, &format!("{}-{what}", super::file_safe(&clip.name))))
@@ -186,18 +146,9 @@ impl Session {
         })
     }
 
-    /// Bring the loudest sample an audio clip plays to `level` dB, by its
-    /// gain. Returns the new gain.
-    pub(crate) fn clip_normalize(&mut self, id: Id, level: f64) -> Result<f64> {
-        if !level.is_finite() || level > 0.0 {
-            bail!("normalize to a level in dB at or below 0, such as -1");
-        }
-        let (samples, _, _) = self.clip_samples(id)?;
-        let peak = samples
-            .channels
-            .iter()
-            .flatten()
-            .fold(0f32, |m, s| if s.is_finite() { m.max(s.abs()) } else { m });
+    /// Set the gain of clip `id` so that its loudest sample, `peak`, is at
+    /// `level` dB, as one edit. Gives the new gain.
+    pub(super) fn normalize_land(&mut self, id: Id, level: f64, peak: f32) -> Result<f64> {
         if peak <= 0.0 {
             bail!("clip {id} is silent: there is nothing to bring to a level");
         }
@@ -213,59 +164,19 @@ impl Session {
         Ok(gain)
     }
 
-    /// Join audio clips of one part into one clip playing a new file: what
-    /// they play together, with their gains, fades and overlaps, and without
-    /// the part's devices, fader or pan. With one clip, it and every audio
-    /// clip on its part that touches or overlaps it, one after another.
-    pub(crate) fn clip_glue(&mut self, ids: &[Id]) -> Result<Value> {
-        let first = *ids.first().context("no clips to glue")?;
-        let (part, _) = self
-            .doc.project
-            .find_clip(first)
-            .with_context(|| format!("no clip {first}"))?;
-        let clips: Vec<Arc<Clip>> = self
-            .doc.project
-            .part(part)
-            .context("no such part")?
-            .clips
-            .to_vec();
-        let chosen = glue_choice(&clips, ids, first)?;
-        let start = clips
-            .iter()
-            .filter(|c| chosen.contains(&c.id))
-            .map(|c| c.start)
-            .fold(f64::INFINITY, f64::min);
-        let end = clips
-            .iter()
-            .filter(|c| chosen.contains(&c.id))
-            .map(|c| c.start + c.length)
-            .fold(f64::NEG_INFINITY, f64::max);
-
-        let project = self.glue_project(part, &chosen)?;
-        let first_clip = clips
-            .iter()
-            .find(|c| c.id == first)
-            .context("no clip")?
-            .clone();
-        let glued_file = self.new_media_file(&first_clip, "glued")?;
-        let path = glued_file.path().to_path_buf();
-        let opts = RenderOpts {
-            start,
-            end: Some(end),
-            tail: 0.0,
-            bits: 32,
-            tap: Some(super::render::Tap::Groups),
-            ..RenderOpts::default()
-        };
-        self.render_snapshot(project, &path, &opts)?;
-        self.render_wait()?;
-
-        let audio = ClipContent::Audio { file: path.clone(), offset: 0.0, gain: 0.0, edits: Vec::new() };
+    /// Put one clip that plays `file` in place of `clips` on `part`, as one
+    /// edit: what they play together, from the start of the first to the
+    /// end of the last, with the name of the first. Gives its id.
+    pub(super) fn glue_land(&mut self, part: Id, clips: &[Arc<Clip>], file: &std::path::Path) -> Result<Id> {
+        let first = clips.first().context("no clips to glue")?;
+        let (start, end) = glue_span(clips);
+        let chosen: Vec<Id> = clips.iter().map(|c| c.id).collect();
+        let audio = ClipContent::Audio { file: file.to_path_buf(), offset: 0.0, gain: 0.0, edits: Vec::new() };
         let glued = Arc::new(Clip {
-            name: first_clip.name.clone(),
+            name: first.name.clone(),
             start,
             length: end - start,
-            meta: first_clip.meta.clone(),
+            meta: first.meta.clone(),
             ..Clip::new(self.doc.new_id(), audio)
         });
         let id = glued.id;
@@ -280,14 +191,14 @@ impl Session {
             t.clips.insert(at.min(t.clips.len()), glued);
             Ok(())
         })?;
-        Ok(json!({ "id": id, "file": path, "glued": chosen.len() }))
+        Ok(id)
     }
 }
 
 impl Session {
     /// A project of the chosen clips alone on a bare part, straight to a
     /// bare master.
-    fn glue_project(&mut self, part: Id, chosen: &[Id]) -> Result<crate::model::Project> {
+    pub(super) fn glue_project(&mut self, part: Id, chosen: &[Id]) -> Result<crate::model::Project> {
         self.capture_states();
         let mut project = self.doc.project.clone();
         project.parts.retain(|t| t.id() == part);
@@ -310,9 +221,17 @@ impl Session {
     }
 }
 
+/// Where a glue of `clips` starts and ends, in beats: from the start of the
+/// first to the end of the last.
+pub(super) fn glue_span(clips: &[Arc<Clip>]) -> (f64, f64) {
+    let start = clips.iter().map(|c| c.start).fold(f64::INFINITY, f64::min);
+    let end = clips.iter().map(|c| c.start + c.length).fold(f64::NEG_INFINITY, f64::max);
+    (start, end)
+}
+
 /// The clips to glue: the ones given, or with one clip, the run of audio
 /// clips that touch or overlap it. Each must be an audio clip of its part.
-fn glue_choice(clips: &[Arc<Clip>], ids: &[Id], first: Id) -> Result<Vec<Id>> {
+pub(super) fn glue_choice(clips: &[Arc<Clip>], ids: &[Id], first: Id) -> Result<Vec<Id>> {
     let audio = |c: &Clip| matches!(c.content, ClipContent::Audio { .. });
     let mut chosen: Vec<Id> = ids.to_vec();
     if ids.len() == 1 {

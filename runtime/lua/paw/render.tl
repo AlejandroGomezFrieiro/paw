@@ -14,6 +14,7 @@ local util = require("paw.util")
 local type types = require("paw.types")
 local type partial = require("paw.partial")
 local type KeymapModule = require("paw.keymap")
+local type SelectionModule = require("paw.selection")
 local producers = require("paw.producers")
 local takes = require("paw.takes")
 local lane_derive = require("paw.lane_derive")
@@ -118,6 +119,7 @@ end
 -- modules that it calls: their parts that it uses.
 local type UiModule = require("paw.ui")
 local record Paw is partial.Paw
+  selection: SelectionModule
   keymap: KeymapModule
   ui: UiModule
 end
@@ -164,7 +166,7 @@ M.ranges = {
     return t.loop_start, t.loop_end
   end,
   selection = function(): number, number | string
-    local sel = paw.keymap.selection()
+    local sel = paw.selection.extent()
     if not (sel and sel.c0 and sel.c1 and sel.c1 > sel.c0) then
       return nil, "nothing is selected: select a stretch of time first"
     end

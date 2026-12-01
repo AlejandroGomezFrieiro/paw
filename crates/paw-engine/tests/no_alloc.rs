@@ -409,6 +409,7 @@ fn the_audio_thread_never_allocates() {
                 pan: 0.1,
                 mute: false,
                 quiet: i == 5,
+                mono: i == 3,
             },
         );
         send(
@@ -805,11 +806,17 @@ fn the_audio_thread_never_allocates() {
     for vca_db in [-3.0, -9.0, 0.0] {
         for &slot in &parts[..3] {
             let gain = paw_engine::db_to_gain(-1.5 + vca_db);
-            send(&mut handle, Msg::SetMix { slot, gain, pan: 0.0, mute: false, quiet: false });
+            send(&mut handle, Msg::SetMix { slot, gain, pan: 0.0, mute: false, quiet: false, mono: slot.0 == 1 });
         }
         assert_eq!(run(&mut engine, 3, 512, 2), 0, "a bus slot and the faders of a VCA at {vca_db} dB");
     }
     handle.collect_garbage();
+    for mono in [true, false, true] {
+        for &slot in &parts[..3] {
+            send(&mut handle, Msg::SetMix { slot, gain: 1.0, pan: 0.0, mute: false, quiet: false, mono });
+        }
+        assert_eq!(run(&mut engine, 2, 64, 2), 0, "the fade of the mono sum of a part as it plays, mono {mono}");
+    }
 
     // Clips sent as a piece each, then edited a few at a time while playing:
     // the pieces taken out go to the garbage queue in the edit.

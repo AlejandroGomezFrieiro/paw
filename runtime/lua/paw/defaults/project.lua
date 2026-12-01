@@ -347,7 +347,9 @@ command("automation", function(ctx)
   end
   local ids = ctx.args[2] == "all" and api.part_list() or { part.id }
   for _, id in ipairs(ids) do
-    if ctx.args[2] ~= "all" or not paw.vca.is_vca(id) then api.part_set(id, "automation", mode) end
+    if ctx.args[2] ~= "all" or not (paw.vca.is_vca(id) or paw.groups.is_folder(id)) then
+      api.part_set(id, "automation", mode)
+    end
   end
   paw.notify(
     string.format(
@@ -632,7 +634,7 @@ end
 
 command("cmdline", function(ctx)
   -- From a selection, the command is for it, as `:` in Vim's visual mode.
-  local from_visual = ctx.mode == "x" and keymap.selection() ~= nil
+  local from_visual = ctx.mode == "x" and paw.selection.extent() ~= nil
   if from_visual then keymap.set_mode("n") end
   paw.ui.input({
     prompt = ":",

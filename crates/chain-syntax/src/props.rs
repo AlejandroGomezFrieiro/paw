@@ -22,8 +22,8 @@ use proptest::test_runner::{Config, RngSeed};
 
 use crate::lex::is_id;
 use crate::tree::{
-    Arrow, Body, Branch, Check, Checks, Compare, Content, Document, End, Field, GraphNode, Header,
-    Item, Link, Mods, Modulator, Node, Role, VERSION, VERSION_1, Wire,
+    Arrow, Body, Branch, Check, Checks, Compare, Content, Definition, Document, End, Field,
+    GraphNode, Header, Item, Keeps, Link, Mods, Modulator, Node, Role, VERSION, VERSION_1, Wire,
 };
 use crate::value::{Dimension, Feel, Note, Number, Reference, Value};
 use crate::{format, parse, print};
@@ -108,6 +108,20 @@ fn fields() -> impl Strategy<Value = Vec<Field>> {
     )
 }
 
+fn keeps() -> impl Strategy<Value = Option<Keeps>> {
+    prop::option::of(prop::collection::vec(text(), 1..3).prop_map(|keys| Keeps {
+        keys,
+        span: Default::default(),
+    }))
+}
+
+fn link() -> impl Strategy<Value = Option<Definition>> {
+    prop::option::of(text().prop_map(|name| Definition {
+        name,
+        span: Default::default(),
+    }))
+}
+
 fn modulator() -> impl Strategy<Value = Modulator> {
     let link = (id(), text(), single()).prop_map(|(target, key, depth)| Link {
         target,
@@ -120,13 +134,15 @@ fn modulator() -> impl Strategy<Value = Modulator> {
         prop::option::of(id()),
         prop::option::of(text()),
         fields(),
+        keeps(),
         prop::collection::vec(link, 0..3),
     )
-        .prop_map(|(kind, id, name, fields, links)| Modulator {
+        .prop_map(|(kind, id, name, fields, keeps, links)| Modulator {
             kind,
             id,
             name,
             fields,
+            keeps,
             links,
             trivia: Default::default(),
         })
@@ -148,12 +164,15 @@ fn node() -> impl Strategy<Value = Node> {
         prop::option::of(id()),
         prop::option::of(text()),
         fields(),
+        keeps(),
     )
-        .prop_map(|(kind, id, name, fields)| Node {
+        .prop_map(|(kind, id, name, fields, keeps)| Node {
             kind,
             id,
             name,
+            link: None,
             fields,
+            keeps,
             body: Body::default(),
             trivia: Default::default(),
         });
@@ -162,12 +181,14 @@ fn node() -> impl Strategy<Value = Node> {
             prop::option::of(text()),
             prop::option::of(id()),
             fields(),
+            keeps(),
             prop::collection::vec(inner.clone(), 0..3),
         )
-            .prop_map(|(name, id, fields, nodes)| Branch {
+            .prop_map(|(name, id, fields, keeps, nodes)| Branch {
                 name,
                 id,
                 fields,
+                keeps,
                 nodes,
                 trivia: Default::default(),
             });
@@ -179,15 +200,19 @@ fn node() -> impl Strategy<Value = Node> {
             text(),
             prop::option::of(id()),
             prop::option::of(text()),
+            link(),
             fields(),
+            keeps(),
             content,
             mods(),
         )
-            .prop_map(|(kind, id, name, fields, content, mods)| Node {
+            .prop_map(|(kind, id, name, link, fields, keeps, content, mods)| Node {
                 kind,
                 id,
                 name,
+                link,
                 fields,
+                keeps,
                 body: Body { content, mods },
                 trivia: Default::default(),
             })

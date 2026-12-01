@@ -22,6 +22,7 @@ struct MixSent {
     mute: bool,
     /// Silenced by a solo elsewhere, or by the session.
     quiet: bool,
+    mono: bool,
 }
 
 /// The domain of the mix.
@@ -92,10 +93,11 @@ fn reconcile(
             pan: fader.pan as f32,
             mute: fader.mute,
             quiet: fader.quiet || quiet(*node),
+            mono: fader.mono,
         };
         if sent.get(node) != Some(&now) {
             sent.insert(*node, now);
-            send(Msg::SetMix { slot, gain: now.gain, pan: now.pan, mute: now.mute, quiet: now.quiet });
+            send(Msg::SetMix { slot, gain: now.gain, pan: now.pan, mute: now.mute, quiet: now.quiet, mono: now.mono });
         }
     }
 }
@@ -105,7 +107,7 @@ mod tests {
     use super::*;
 
     fn fader(gain_db: f64) -> compose::Mix {
-        compose::Mix { gain_db, pan: 0.0, mute: false, quiet: false }
+        compose::Mix { gain_db, pan: 0.0, mute: false, quiet: false, mono: false }
     }
 
     /// The slot and the `quiet` of each [`Msg::SetMix`] that one reconcile

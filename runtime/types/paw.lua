@@ -341,6 +341,9 @@ paw.scope = {}
 ---@class paw.seats
 paw.seats = {}
 
+---@class paw.selection
+paw.selection = {}
+
 ---@class paw.slices
 paw.slices = {}
 
@@ -1400,7 +1403,8 @@ function paw.bounce.part(part, opts) end
 --- Render the parts of `ids` to audio, as one clip on a new part below
 --- the last of them, and mute them. The new part plays its sound where the
 --- first part sends its sound. `opts` is as for `paw.bounce.part`, and
---- `opts.tap = "pre"` takes one part only. Returns the new part, or nil
+--- `opts.tap = "pre"` takes one part only. A folder in `ids` stands for
+--- the parts in it. Returns the new part, or nil
 --- when there is nothing to render.
 ---@param ids any
 ---@param opts any
@@ -3187,6 +3191,12 @@ function paw.draw.waveform(peaks, rows, halves) end
 ---@param whole any
 function paw.edit.move_places(notes, moves, whole) end
 
+--- True, with a warning, when `value` is a register of pieces: a paste at
+--- the cursor does not put pieces yet. `p` in visual mode on as many
+--- members puts them.
+---@param value any
+function paw.edit.refuses_pieces(value) end
+
 --- The clips that a note editor edits, the active one first.
 ---@param v any
 function paw.editor.clips(v) end
@@ -3272,6 +3282,13 @@ function paw.editor.paint_layers(layer) end
 --- a window shows it. Nil when none shows.
 ---@param kind any
 function paw.editor.shown(kind) end
+
+--- The clip that the window `win` shows in a note editor, or nil: the
+--- subject that the windows of its editors share a selection of.
+--- It makes no state of the window: a window that has none yet shows
+--- the state of the view.
+---@param win any
+function paw.editor.subject_of(win) end
 
 --- Show the clip of the window with the keys in the editor `name`, in
 --- the same window, with the same cursor. `Ctrl-^` shows the editor
@@ -4278,32 +4295,18 @@ function paw.freeze_block.words(name, state) end
 --- (for `act.band`), `beat`, `length`, `name`, `color`, `active` and `hint`.
 function paw.frontend.band_state() end
 
---- Choose a set of clips (`{ [id] = true }`), as visual mode's selection:
---- what `:select` does.
----@param set any
-function paw.frontend.choose_clips(set) end
+--- Make the things `refs` of the kind `kind` (`paw.selection.kind`) the
+--- set of visual mode in their view, the last one its primary member, as
+--- the pointer chooses them. None ends visual mode. What `:select` does.
+---@param kind any
+---@param refs any
+function paw.frontend.choose(kind, refs) end
 
---- Choose notes of `clip` by their places (`{ [place] = true }`), as the
---- pointer would: what `:select` does.
----@param clip any
----@param places any
-function paw.frontend.choose_notes(clip, places) end
-
---- The ids of the chosen clips, in order.
-function paw.frontend.chosen_clips() end
-
---- The places of the selected notes of `clip`, in order. None if the notes
---- of the clip changed after the selection.
----@param clip any
-function paw.frontend.chosen_notes(clip) end
-
---- Every chosen note of the clips the roll edits, as `{ clip, place }`.
-function paw.frontend.chosen_refs() end
-
---- The chosen notes of `clip` (and of the clips edited with it) in words,
---- for a toolbar: `3 notes · 5.1.00 – 5.3.00`, or "" with none chosen.
----@param clip any
-function paw.frontend.chosen_text(clip) end
+--- Make `sel` the set of visual mode in its view, as the pointer chooses:
+--- the view gets the keys and visual mode starts. A nil `sel` ends visual
+--- mode.
+---@param sel any
+function paw.frontend.choose_set(sel) end
 
 --- Tells if paw would lose data if it closes now: { modified, name, path }.
 function paw.frontend.closing() end
@@ -4430,6 +4433,10 @@ function paw.frontend.routing(part) end
 --- `after` runs once it is saved.
 ---@param after any
 function paw.frontend.save_as(after) end
+
+--- The set of the window with the keys, in short, or nil outside visual
+--- mode: what `Modal.selection` holds.
+function paw.frontend.selection() end
 
 --- A part's sends as `{ name, level }`, the level in dB.
 ---@param part any
@@ -4718,6 +4725,11 @@ function paw.graph.import(owner, source, opts) end
 ---@param part any
 function paw.graph.inserts(part) end
 
+--- True when part `part` is a folder: a part that is there and has no
+--- head. Its parts play where the folder would play.
+---@param part any
+function paw.graph.is_folder(part) end
+
 --- The node that the lanes of a part feed: its head when the head is a
 --- strip, a bus or the master. Nil when the lanes are silent: the part is
 --- a folder, a VCA or not there.
@@ -4832,6 +4844,11 @@ function paw.grep.vimgrep(line, opts) end
 ---@param group any
 function paw.groups.add(part, group) end
 
+--- Give a folder a bus at 0 dB: it becomes a group whose fader and
+--- devices act on its members. False when `folder` is not a folder.
+---@param folder any
+function paw.groups.bus(folder) end
+
 --- How many groups a part is inside.
 ---@param part any
 function paw.groups.depth(part) end
@@ -4852,6 +4869,12 @@ function paw.groups.fold(group, on) end
 ---@param group any
 function paw.groups.folded(group) end
 
+--- The parts that the mute and the solo of a folder act on: its members,
+--- and the members of each folder in it. A group with a bus in a folder
+--- counts as one part, as its own switches act on its sum.
+---@param folder any
+function paw.groups.folder_parts(folder) end
+
 --- Put a group's members right under it, in the order they are in.
 ---@param group any
 function paw.groups.gather(group) end
@@ -4871,7 +4894,12 @@ function paw.groups.hidden(part, top) end
 ---@param above any
 function paw.groups.home(part, above) end
 
---- True if a part is a group.
+--- True if a part is a folder: a group with no strip of its own, whose
+--- members play where it would play.
+---@param part any
+function paw.groups.is_folder(part) end
+
+--- True if a part is a group: its head is a bus, or it is a folder.
 ---@param part any
 function paw.groups.is_group(part) end
 
@@ -4887,10 +4915,12 @@ function paw.groups.link(group, on) end
 function paw.groups.linked(group) end
 
 --- A new group that contains `parts` (ids or parts), above the first of
---- them. Returns the part of the group.
+--- them. With `sum`, the group is a folder: it has no strip, and its
+--- parts play where it plays. Returns the part of the group.
 ---@param parts any
 ---@param name any
-function paw.groups.make(parts, name) end
+---@param sum any
+function paw.groups.make(parts, name, sum) end
 
 --- The parts that belong to a group, in the order of the part list.
 ---@param group any
@@ -4915,6 +4945,26 @@ function paw.groups.remove(part, stay) end
 --- (see `paw.lanes`).
 ---@param opts any
 function paw.groups.rows(opts) end
+
+--- How many parts of a folder have `switch` on: all, some or none. A
+--- folder with no parts gives none.
+---@param folder any
+---@param switch any
+function paw.groups.share(folder, switch) end
+
+--- The parts `ids` with each folder replaced by its parts
+--- (`folder_parts`), each part once, in their order: the parts whose
+--- strips a loop over `ids` changes.
+---@param ids any
+function paw.groups.sounding(ids) end
+
+--- Set `switch` of each part of a folder: on, unless all of them have it
+--- on already, when `on` is nil. Gives the message that says what
+--- changed, or nil when the folder has no parts.
+---@param folder any
+---@param switch any
+---@param on any
+function paw.groups.switch(folder, switch, on) end
 
 --- The parts to draw under a row that is open in place, or nil
 --- (`paw.groups.rows` asks for each row).
@@ -5741,10 +5791,6 @@ function paw.keymap.jump(n) end
 ---@param view any
 function paw.keymap.jumps(view) end
 
---- The last selection made in the focused view, as `'<,'>` names it: the
---- one open now, or the one visual mode last closed. Nil if there is none.
-function paw.keymap.last_selection() end
-
 --- Mappings that apply in `mode` for `view`, the view's own first.
 ---@param mode any
 ---@param view any
@@ -5834,16 +5880,6 @@ function paw.keymap.search(text, dir) end
 ---@param n any
 function paw.keymap.search_next(dir, n) end
 
---- The region selected in the focused view, or nil outside visual mode. It
---- goes from the cursor to the start of the selection. The cell of the
---- later end is included, as Vim includes the character under the cursor:
---- the region ends at the end of that cell (`grid.cell`), or one grid step
---- later. When the view tells the size of the item there (`grid.extent`),
---- the region ends at the later of the two. A text object that the cursor
---- has not left ends the region where the object ends.
---- While a command runs with `:'<,'>`, it is the selection that the command names.
-function paw.keymap.selection() end
-
 --- Map keys.
 ---   paw.keymap.set("M", "part.mute", { desc = "Mute part" })
 ---   paw.keymap.set("<leader>mz", function(ctx) ... end, { desc = "Check the mix" })
@@ -5914,22 +5950,19 @@ function paw.keymap.shada_user() end
 ---@param opts any
 function paw.keymap.textobject(lhs, fn, opts) end
 
---- Open the last selection again.
+--- Open the last selection again. Gives the selection and how many of its
+--- things are gone.
 function paw.keymap.visual_restore() end
 
 --- Start a selection from the cursor: "v" a range of time, "V" whole rows,
---- "b" a rectangle. The same kind again stops visual mode.
+--- "b" a rectangle. The same kind again stops visual mode. In a set of
+--- ranges with no range that grows, a new range starts at the cursor. In a
+--- set of objects, visual mode stops.
 ---@param kind any
 function paw.keymap.visual_start(kind) end
 
 --- Swap the cursor with the selection's other end.
 function paw.keymap.visual_swap() end
-
---- Run `fn(...)` with `region` as the selection, the way `:'<,'>` runs a
---- command: anything that asks for the selection meanwhile gets it.
----@param region_ any
----@param fn any
-function paw.keymap.with_selection(region_, fn, ...) end
 
 --- Every mapping that breaks the rule, as "scope mode keys: why", sorted.
 --- Insert mode is left out (its keys enter material), and so are keys
@@ -7318,9 +7351,12 @@ function paw.media.gain_part(clip, from, to, db) end
 --- Join audio clips of one part into one clip that plays a new file: the
 --- clips of the list, by id or as clips. A list of one clip joins it and
 --- each audio clip that touches or overlaps it. Lua can also give one clip
---- without a list. Returns { id, file, glued }.
+--- without a list. The render runs in the background: the new clip lands
+--- as one undo step when it ends, and `done` (if given) gets
+--- `{ state, id, file, glued }`. Returns the number of the job.
 ---@param clips any
-function paw.media.glue(clips) end
+---@param done any
+function paw.media.glue(clips, done) end
 
 --- Every file the project plays: `{ path, missing, inside, on_disk, hash,
 --- size }`. `hash` (`b3:` and 64 hexadecimal digits, the BLAKE3 hash of the
@@ -7330,11 +7366,14 @@ function paw.media.list() end
 --- Files the project's clips play that are not there, once each.
 function paw.media.missing() end
 
---- Bring the loudest sample an audio clip plays to `level` dB (0) by its gain.
---- Returns the new gain.
+--- Bring the loudest sample an audio clip plays to `level` dB (0) by its
+--- gain. The work runs in the background: the new gain lands as one undo
+--- step when it ends, and `done` (if given) gets `{ state, gain }`. The same
+--- call again while it runs stops it. Returns the number of the job.
 ---@param clip any
 ---@param level any
-function paw.media.normalize(clip, level) end
+---@param done any
+function paw.media.normalize(clip, level, done) end
 
 --- Samples drawn over an audio clip's (a pencil fix), from `at` seconds of
 --- what it plays, in one channel (0 or 1) or both, in its edit list.
@@ -7366,6 +7405,11 @@ function paw.media.reverse(clip) end
 --- Returns `{ found, missing }`.
 ---@param dir any
 function paw.media.search(dir) end
+
+--- Stop the job `job` of `M.normalize` or `M.glue`: nothing lands. Returns
+--- true when it ran.
+---@param job any
+function paw.media.stop(job) end
 
 paw.messages.failure = paw.failure
 
@@ -8905,6 +8949,12 @@ function paw.query.entries(nodes) end
 ---@param get any
 function paw.query.field(kind, name, get) end
 
+--- The names of the fields that a test of the kind `kind` can read,
+--- sorted: those that `paw.api` gives, those of `paw.query.field`, and
+--- those of `paw.ex.field` at the level of the kind.
+---@param kind any
+function paw.query.field_names(kind) end
+
 --- A node's field, or nil.
 ---@param node any
 ---@param name any
@@ -8922,10 +8972,12 @@ function paw.query.parse(q) end
 --- Every node a query finds, in the order of the tree (each query of a
 --- list of them in turn, none twice). paw keeps the nodes of clips and
 --- notes from one query to the next until their clip changes, so read a
---- node and don't change it.
+--- node and don't change it. `opts.clips` (a set of ids) keeps the query
+--- to those clips and their notes, as a selection does.
 ---   for _, n in ipairs(paw.query("note[pitch>=c6]")) do print(n.data.pitch) end
 ---@param q any
-function paw.query.run(q) end
+---@param opts any
+function paw.query.run(q, opts) end
 
 --- Select the items that a query finds, where paw can select them. These
 --- are its clips in the arrange view, and its notes in the piano roll (the
@@ -10271,6 +10323,264 @@ function paw.seats.open(id, why) end
 ---@param id any
 ---@param fn any
 function paw.seats.within(id, fn, ...) end
+
+--- At the end of a turn: send `selection.changed` when the set of the
+--- window with the keys is not what it was. Only while a handler listens.
+function paw.selection.after_turn() end
+
+--- The text of a set for the status line: `3 clips 3/3 · bars 4–8`.
+---@param sel any
+function paw.selection.chip(sel) end
+
+--- The ids of the things of the kind `kind` in the set of the window with
+--- the keys, in order: none when that window is not the view of the kind.
+---@param kind any
+function paw.selection.chosen(kind) end
+
+--- Close the set of `win` without keeping it for `gv`.
+---@param win any
+function paw.selection.clear(win) end
+
+--- Close the open set: it becomes the last set of its place, with the
+--- cursor at `row`, `col` (when the view has the keys). Gives the column of
+--- the fixed end of the range that grew, or nil.
+---@param row any
+---@param col any
+function paw.selection.close(row, col) end
+
+--- The words of a count of members: `3 clips`, `1 range`.
+---@param sel any
+---@param n any
+function paw.selection.count_words(sel, n) end
+
+--- The lines that `K` shows for a set: what it holds, its primary member,
+--- and the keys of a set.
+---@param sel any
+function paw.selection.describe(sel) end
+
+--- `Backspace`: take the primary member out. The next member becomes the
+--- primary member. Gives the message and whether the set is empty now.
+function paw.selection.drop() end
+
+--- Call `fn(member.region, member)` for each member of `sel`, from the last
+--- to the first, so that an edit of one member (a delete with
+--- `paw.opt.ripple`) does not move a member that waits.
+---@param sel any
+---@param fn any
+function paw.selection.each(sel, fn) end
+
+--- Swap the open set of the window with the keys with the last set of its
+--- place, as `gv` in visual mode does. Gives what `restore` gives, or nil
+--- when there is no last set to swap with.
+function paw.selection.exchange() end
+
+--- The region that the open selection of `win` (the window with the keys
+--- when nil) spans, or nil outside visual mode.
+---@param win any
+function paw.selection.extent(win) end
+
+--- An operator that acts on each member of a selection, from the last to
+--- the first: `fn(region, ctx)` for each, with `ctx.member` the member.
+---@param fn any
+function paw.selection.for_each(fn) end
+
+--- The open selection of `win` (the window with the keys when nil), or nil
+--- outside visual mode. While `with` runs a function, the set that it names.
+---@param win any
+function paw.selection.get(win) end
+
+--- Put the cursor on `member`: on its thing, or at the start of
+--- its range.
+---@param member any
+function paw.selection.go(member) end
+
+--- The shape of the range that grows, or nil.
+function paw.selection.growing() end
+
+--- A copy of `sel` that gives an error on a read of a field of a region,
+--- for an operator without `each`.
+---@param sel any
+function paw.selection.guarded(sel) end
+
+--- Clip ids, or note ids by clip, that a set of objects names: nil for a
+--- set of ranges.
+---@param sel any
+function paw.selection.ids(sel) end
+
+--- The members of `sel` that `test(member, index)` keeps, as a set: the
+--- primary member stays when it is kept, else the first kept one is the
+--- primary member. Nil when none is kept.
+---@param sel any
+---@param test any
+function paw.selection.keep(sel, test) end
+
+--- `,`: keep only the primary member.
+function paw.selection.keep_primary() end
+
+--- Declare a kind of object that a selection can hold: `spec.view` the
+--- view whose sets hold it, `spec.noun` and `spec.plural` its words,
+--- `spec.at()` the thing under the cursor, `spec.regions(refs)` where each
+--- thing is (nil for one that is gone), `spec.name(ref, region)` its name
+--- in a message, and `spec.go(ref, region)` puts the cursor on it.
+---@param name any
+---@param spec any
+function paw.selection.kind(name, spec) end
+
+--- The last selection of `win`, as `'<,'>` and `gv` name it: the open one,
+--- or the one that visual mode closed last there. Nil if there is none.
+---@param win any
+function paw.selection.last(win) end
+
+--- The text object that made the range that grows, when the cursor is
+--- where it left it (`vic` then `ic` takes in one more).
+---@param key any
+---@param row any
+---@param col any
+function paw.selection.made_by(key, row, col) end
+
+--- The name of the main kind of `view`: the kind whose sets the view
+--- holds, or nil.
+---@param view any
+function paw.selection.main(view) end
+
+--- The name of a member in a message: the name of its thing, or the
+--- region of a range.
+---@param member any
+function paw.selection.member_name(member) end
+
+--- Note ids by clip that a set of objects of the kind `note` names, nil
+--- for any other set.
+---@param sel any
+function paw.selection.notes(sel) end
+
+--- A text object made the range `region` in visual mode: the range that
+--- grows covers it now, its fixed end at its start and the cursor at its
+--- end. `made` tells the object, so that it can take in one more.
+---@param region any
+---@param made any
+function paw.selection.object_range(region, made) end
+
+--- A text object named things (`refs`) in visual mode: the set becomes a
+--- set of those things. With `add`, they join the things of the set.
+--- `made` tells the object, so that it can take in one more.
+---@param kind any
+---@param refs any
+---@param add any
+---@param made any
+function paw.selection.object_things(kind, refs, add, made) end
+
+--- The set of the things `refs` of the kind `kind`, with `primary` (the
+--- last of `refs` when nil) the primary member. Nil when none of them is
+--- there.
+---@param kind any
+---@param refs any
+---@param primary any
+function paw.selection.objects(kind, refs, primary) end
+
+--- Put back the last set that `saved` gave.
+---@param saved any
+function paw.selection.put_last(saved) end
+
+--- The set of one region, or of the ranges `regions`.
+---@param regions any
+function paw.selection.ranges(regions) end
+
+--- The region from the corner `r`, `c` to the corner `r2`, `c2` in the
+--- focused view, of the shape `kind`.
+---@param r any
+---@param c any
+---@param r2 any
+---@param c2 any
+---@param kind any
+function paw.selection.region(r, c, r2, c2, kind) end
+
+--- Keep the open set of the window with the keys as the last set of its
+--- place, before a key puts another set in its place: `gv` in visual mode
+--- gives it back.
+function paw.selection.remember() end
+
+--- Open the last set of the window with the keys again, with the cursor
+--- where it was. Gives the members of the set and how many of its things
+--- are gone, or nil when there is no last set.
+function paw.selection.restore() end
+
+--- The last set of the place of the window with the keys, to put back
+--- with `put_last`.
+function paw.selection.saved() end
+
+--- Make `sel` the open set of `win` (the window with the keys when nil).
+--- The keymap goes to visual mode for it when it is the window with the
+--- keys. A nil `sel` closes the set.
+---@param sel any
+---@param win any
+function paw.selection.set(sel, win) end
+
+--- The shape of the open set of ranges: `v`, `V` or `b`, the shape of the
+--- range that grows, else of the primary member. Nil for a set of objects
+--- and outside visual mode.
+function paw.selection.shape() end
+
+--- Move the open set of ranges `by` columns later (earlier when
+--- negative): its range that grows and its other members, as an operator
+--- that moved what they hold does.
+---@param by any
+function paw.selection.shift(by) end
+
+--- The region that all the members of `sel` span, in its view. Nil for
+--- no selection.
+---@param sel any
+function paw.selection.span(sel) end
+
+--- Split the ranges of `sel` by `how`: `bar`, `2bar` (bars from each bar
+--- line), a note value (`1/8`, `1/8t`: the cells of that grid), or a
+--- pattern of steps (`x.`: the cells of the window's grid that `x` keeps,
+--- from each bar line). The lines come from `paw.timegrid`, so they obey
+--- the meter, the swing and the scope. On a set of objects, a pattern
+--- keeps the members by their order and the rest refuse. Gives the new
+--- set, or nil and why.
+---@param sel any
+---@param how any
+function paw.selection.split(sel, how) end
+
+--- A text that changes when the set of `win` (the window with the keys
+--- when nil) changes: for the stamp of a view.
+---@param win any
+function paw.selection.stamp(win) end
+
+--- Open a set of ranges at the cursor in the place of the window with the
+--- keys: `shape` "v" a stretch of time, "V" whole rows, "b" a rectangle.
+--- In a set that is open, the range that grows takes the new shape, or a
+--- new range starts at the cursor when none grows.
+---@param shape any
+function paw.selection.start(shape) end
+
+--- `]m` `[m`: make the member `n` places later (`n` < 0: earlier) the
+--- primary member, and move the cursor to it. Gives the message.
+---@param n any
+function paw.selection.step(n) end
+
+--- Swap the cursor with the fixed end of the range that grows.
+function paw.selection.swap() end
+
+--- `m`: in a set of objects, the thing under the cursor joins the set, or
+--- leaves it when it is in it. In a set of ranges, the range that grows
+--- stays as a member, and the cursor then moves without a range until `v`.
+--- Gives the message, or nil and the reason.
+function paw.selection.toggle() end
+
+--- `v` then `m` before any motion, on a thing: a set of that thing.
+--- Gives false when the range has grown or no thing is under the cursor.
+---@param kind any
+function paw.selection.toggle_first(kind) end
+
+--- Run `fn(...)` with `sel` as the selection, as `'<,'>` runs a command:
+--- each call of `get` meanwhile gives it.
+---@param sel any
+---@param fn any
+function paw.selection.with(sel, fn, ...) end
+
+--- True while `with` runs a function.
+function paw.selection.within() end
 
 --- The job `name` while it runs, or nil.
 ---@param name any
@@ -12745,8 +13055,21 @@ function paw.api.clip_edits_clear(id) end
 ---@param id integer
 function paw.api.clip_get(id) end
 
+--- Start a job that glues audio clips of one part into one clip that plays a
+--- new file, as `clip_normalize` starts a normalize.
 ---@param ids integer[]
 function paw.api.clip_glue(ids) end
+
+--- Land the result of a clip job that ended, as one edit: `state` is "done",
+--- or "changed" or "gone" when what the result depends on is not as it
+--- was. The file of a glue that lands nowhere goes to `unused/`.
+---@param job integer
+function paw.api.clip_job_apply(job) end
+
+--- Stop a clip job, or drop the result of one that ended: nothing lands,
+--- and the file of a glue goes to `unused/`. Returns whether it was there.
+---@param job integer
+function paw.api.clip_job_cancel(job) end
 
 --- Put a linked copy of a MIDI clip right after it, and return the
 --- id of the copy. The clips of a link share their notes and
@@ -12765,6 +13088,9 @@ function paw.api.clip_link(id) end
 ---@param to number?
 function paw.api.clip_list(part, from, to) end
 
+--- Start a job that brings the loudest sample of an audio clip to `level`
+--- dB (0) by its gain. It returns at once; `clip.job` says when the work
+--- ended, and `clip_job_apply` lands it.
 ---@param id integer
 ---@param level number?
 function paw.api.clip_normalize(id, level) end

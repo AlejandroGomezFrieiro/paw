@@ -39,6 +39,7 @@ local limit = require("paw.limit")
 local util = require("paw.util")
 local registry = require("paw.registry")
 local type contracts = require("paw.contracts")
+local selections = require("paw.selection")
 local music = require("paw.music")
 local timegrid = require("paw.timegrid")
 local type types = require("paw.types")
@@ -195,7 +196,6 @@ local record Acts
 end
 local record Frontend
   act: Acts
-  chosen_notes: function(clip: integer): {integer}
 end
 
 local record Paw is partial.Paw
@@ -359,18 +359,21 @@ function M.context(trigger?: Trigger): Context
   end
   local c = clip:get()
   local notes = clip:notes()
-  -- After the chosen notes when there are any (with the pointer, or a
-  -- selection in visual mode), else at the cursor: in insert mode that is
-  -- right after the notes entered last.
+  -- After the chosen notes when there are any (a set of notes in visual
+  -- mode), else at the cursor: in insert mode that is right after the
+  -- notes entered last.
   local selection: {types.Note}
-  local places = frontend().chosen_notes(c.id)
-  if #places > 0 then
+  local by_clip = editor.focused() and selections.notes(selections.get())
+  local ids = by_clip and by_clip[c.id]
+  if ids then
     selection = {}
-    for _, place in ipairs(places) do
-      selection[#selection + 1] = notes[place]
+    for _, n in ipairs(notes) do
+      if ids[n.id] then
+        selection[#selection + 1] = n
+      end
     end
   else
-    local region = editor.focused() and paw.keymap.selection()
+    local region = editor.focused() and selections.extent()
     if region then
       for _, n in ipairs(notes) do
         if

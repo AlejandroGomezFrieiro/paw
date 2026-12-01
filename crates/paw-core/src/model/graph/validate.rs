@@ -183,12 +183,82 @@ impl Project {
         Ok(())
     }
 
-    /// Part `from` may play into part `to`: `to` is not a VCA.
+    /// Part `from` may play into part `to`: `to` is not a VCA or a folder,
+    /// and the types of their sound join.
     pub(crate) fn check_feed(&self, from: Id, to: Id) -> Result<()> {
         let Some(target) = self.part(to) else { return Ok(()) };
+        let name = self.part(from).map_or("?", |t| t.name.as_str());
         if target.role() == Some(Role::Vca) {
-            let name = self.part(from).map_or("?", |t| t.name.as_str());
             bail!("{name} -> {}: {} is a VCA, and a VCA takes no sound", target.name, target.name);
+        }
+        if target.is_folder() {
+            bail!("{name} -> {}: {} is a folder, and a folder has no strip to take sound", target.name, target.name);
+        }
+        self.check_feed_type(from, to)
+    }
+
+    /// The parts that sound for the parts `ids`: each part that is not a
+    /// folder, and in place of a folder the parts in it, through each
+    /// folder in it. A folder plays nothing of its own: its parts are where
+    /// it plays.
+    pub(crate) fn sounding_parts(&self, ids: &[Id]) -> Vec<Id> {
+        let mut out = Vec::new();
+        for &id in ids {
+            match self.part(id) {
+                Some(t) if t.is_folder() => {
+                    let inside: Vec<Id> = self.all_parts().filter(|c| c.parent == Some(id)).map(|c| c.id()).collect();
+                    out.extend(self.sounding_parts(&inside));
+                }
+                _ => out.push(id),
+            }
+        }
+        out
+    }
+
+    /// The head of part `id` may go, so that the part becomes a folder: the
+    /// part is not a root part or a VCA, and its head holds nothing that
+    /// the part would lose. A folder plays no clips, so the part has none.
+    ///
+    /// # Errors
+    ///
+    /// When the part is a folder, a root part or a VCA, and else with each
+    /// thing that the head holds, in one message.
+    pub(crate) fn check_folder(&self, id: Id) -> Result<()> {
+        let part = self.part(id).with_context(|| format!("no part {id}"))?;
+        let head = part.graph.head.with_context(|| format!("{} is a folder already", part.name))?;
+        if self.is_root(id) {
+            bail!("{} is the master, and the master keeps its strip", part.name);
+        }
+        if part.role() == Some(Role::Vca) {
+            bail!("{} is a VCA, and a VCA does not become a folder", part.name);
+        }
+        let routes = super::Routes::of(self);
+        let fed = part.graph.wires.iter().any(|w| super::routes::feed_of(w, head).is_some())
+            || self.all_parts().any(|t| t.devices().iter().any(|d| d.outputs.values().any(|o| *o == id)));
+        let holds = [
+            ("clips", !part.clips.is_empty()),
+            ("devices", !part.devices().is_empty() || part.chain().is_some()),
+            ("sends", !routes.sends(part).is_empty()),
+            ("an output", routes.output_wire(id).is_some()),
+            ("a MIDI output", part.midi_output().is_some()),
+            ("a VCA over it", part.vcas().next().is_some()),
+            ("parts that play into it", fed),
+            ("lanes wired to it", !part.graph.lane_wires.is_empty()),
+            ("lane strips", part.lane_strips().next().is_some()),
+            ("a fader that is not at 0 dB", part.volume() != 0.0),
+            ("a pan that is not centered", part.pan() != 0.0),
+            ("mute", part.is_muted()),
+            ("solo", part.solo()),
+            ("an armed lane", part.armed()),
+            ("a lane that hears its input", part.monitor()),
+            ("an attribute map", part.attr_map().is_some()),
+            ("an automation mode that is not read", part.automation() != crate::model::AutoMode::default()),
+            ("producers", part.graph.producers().next().is_some()),
+            ("channels that are not stereo", part.channels() != super::Channels::default()),
+        ];
+        let held: Vec<&str> = holds.into_iter().filter_map(|(what, held)| held.then_some(what)).collect();
+        if !held.is_empty() {
+            bail!("{} has {}, and a folder has no strip to keep them", part.name, held.join(", "));
         }
         Ok(())
     }

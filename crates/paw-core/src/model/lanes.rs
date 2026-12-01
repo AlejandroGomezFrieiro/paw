@@ -27,6 +27,7 @@ use serde_json::{Map, Value};
 
 use super::arm::Arm;
 use super::kinds::{ClipFamily, KindId};
+use paw_types::stream::Props;
 use super::serde_util::is_default;
 use super::{ById, Clip, Id, IdField, IdKind, Lane, LaneId, Part, Project, Stack, TakeId};
 
@@ -146,6 +147,12 @@ pub(crate) struct ClipLane {
     /// whose kind does not record.
     #[serde(default, skip_serializing_if = "Arm::is_rest")]
     pub arm: Arm,
+    /// The properties of the stream that the lane gives, beside its base
+    /// kind: `channels` of audio, `lyrics` of MIDI. A property that it
+    /// does not name has the default of its stream.
+    #[serde(default, skip_serializing_if = "Props::is_empty")]
+    #[schemars(with = "std::collections::BTreeMap<String, serde_json::Value>", extend("x-teal" = "StreamProps"))]
+    pub props: Props,
     /// Free-form data for extensions.
     #[serde(default, skip_serializing_if = "Map::is_empty")]
     #[schemars(extend("x-teal" = "Meta"))]
@@ -175,6 +182,7 @@ impl ClipLane {
             stack: Stack::default(),
             mute: false,
             arm: Arm::default(),
+            props: Props::default(),
             meta: Map::new(),
         }
     }

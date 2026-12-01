@@ -325,7 +325,7 @@ local function op(lhs, fn, desc)
   keymap.operator(lhs, function(region, ctx)
     local clip = grid:clip()
     if clip then return fn(clip, grid:rows(), region, ctx) end
-  end, { view = "drums", desc = desc })
+  end, { view = "drums", desc = desc, each = true })
 end
 op("d", function(clip, rows, region, ctx) keymap.setreg(E.delete(clip, rows, region), ctx.register) end, "Delete hits")
 op("y", function(clip, rows, region, ctx)
@@ -341,12 +341,12 @@ local function shift(clip, rows, region, steps)
 end
 op(
   ">",
-  function(clip, rows, region, ctx) shift(clip, rows, region, region.visual and ctx.count or 1) end,
+  function(clip, rows, region, ctx) shift(clip, rows, region, ctx.mode == "x" and ctx.count or 1) end,
   "Move hits a step later"
 )
 op(
   "<lt>",
-  function(clip, rows, region, ctx) shift(clip, rows, region, -(region.visual and ctx.count or 1)) end,
+  function(clip, rows, region, ctx) shift(clip, rows, region, -(ctx.mode == "x" and ctx.count or 1)) end,
   "Move hits a step earlier"
 )
 op("gs", function(clip, rows, region, ctx)
@@ -420,6 +420,7 @@ local function vx(lhs, fn, desc)
     view = "drums",
     mode = "x",
     desc = desc,
+    each = true,
     operator = function(region, ctx)
       local clip = grid:clip()
       if clip then fn(clip, grid:rows(), region, ctx) end

@@ -22,6 +22,11 @@ struct Cli {
     /// rest of the command line.
     #[arg(long, value_name = "PROGRAM", num_args = 1.., allow_hyphen_values = true, trailing_var_arg = true)]
     schema_command: Option<Vec<String>>,
+    /// A folder of the definitions of linked splits, for go to definition
+    /// from `link "Name"`. Give one for each layer, the nearest first. A
+    /// relative folder is looked for from the folder of the text upward.
+    #[arg(long = "link-folder", value_name = "DIR")]
+    link_folders: Vec<PathBuf>,
     /// Talk on standard input and output, which the server always does.
     /// Some editors give this option.
     #[arg(long)]
@@ -36,7 +41,7 @@ fn main() -> Result<()> {
         (None, None) => None,
     };
     let (connection, threads) = Connection::stdio();
-    serve(&connection, &Options { schema })?;
+    serve(&connection, &Options { schema, link_folders: cli.link_folders })?;
     // The reader thread ends with the input, after `exit`.
     drop(connection);
     threads.join()?;

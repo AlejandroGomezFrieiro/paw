@@ -864,6 +864,173 @@ compressor
       (word))))
 
 ========================================
+Example: `linked`
+========================================
+
+chain 2
+strip #1 "Bass"
+  rack #2 "Glue" link "Glue" mix=80% keeps mix
+    saturation #3 drive=4dB curve=tape keeps drive
+    compressor #4 ratio=3
+
+----------------------------------------
+
+(source_file
+  (header
+    (version))
+  (graph_node
+    (role)
+    (id)
+    (name
+      (quoted)))
+  (node
+    (kind
+      (word))
+    (id)
+    (name
+      (quoted))
+    (linked
+      (definition
+        (quoted)))
+    (field
+      (field_key)
+      (number))
+    (keeps
+      (key
+        (word))))
+  (node
+    (kind
+      (word))
+    (id)
+    (field
+      (field_key)
+      (number))
+    (field
+      (field_key)
+      (word))
+    (keeps
+      (key
+        (word))))
+  (node
+    (kind
+      (word))
+    (id)
+    (field
+      (field_key)
+      (number))))
+
+========================================
+Example: `definition`
+========================================
+
+chain 2
+strip #1
+  rack #2 link "Bus glue"
+    compressor #3
+
+----------------------------------------
+
+(source_file
+  (header
+    (version))
+  (graph_node
+    (role)
+    (id))
+  (node
+    (kind
+      (word))
+    (id)
+    (linked
+      (definition
+        (quoted))))
+  (node
+    (kind
+      (word))
+    (id)))
+
+========================================
+Example: `keeps`
+========================================
+
+chain 2
+strip #1
+  layer #2 link "Wide" mix=60% keeps mix
+    | Left #3 pan=-1 keeps pan
+      delay #4 feedback=45% keeps feedback
+    | Right #5 pan=1
+    mods
+      macro #6 "width" value=30% keeps value -> #3.gain -3dB
+
+----------------------------------------
+
+(source_file
+  (header
+    (version))
+  (graph_node
+    (role)
+    (id))
+  (node
+    (kind
+      (word))
+    (id)
+    (linked
+      (definition
+        (quoted)))
+    (field
+      (field_key)
+      (number))
+    (keeps
+      (key
+        (word))))
+  (branch
+    (branch_name
+      (word))
+    (id)
+    (field
+      (field_key)
+      (number))
+    (keeps
+      (key
+        (word))))
+  (node
+    (kind
+      (word))
+    (id)
+    (field
+      (field_key)
+      (number))
+    (keeps
+      (key
+        (word))))
+  (branch
+    (branch_name
+      (word))
+    (id)
+    (field
+      (field_key)
+      (number)))
+  (mods)
+  (node
+    (kind
+      (word))
+    (id)
+    (name
+      (quoted))
+    (field
+      (field_key)
+      (number))
+    (keeps
+      (key
+        (word)))
+    (modulation
+      (link
+        (target
+          (id)
+          (key
+            (word)))
+        (number)))))
+
+========================================
 Example: `branch`
 ========================================
 

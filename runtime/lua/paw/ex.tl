@@ -35,6 +35,7 @@ local options = require("paw.options")
 local music = require("paw.music")
 local transform = require("paw.notes")
 local timegrid = require("paw.timegrid")
+local selection = require("paw.selection")
 local type types = require("paw.types")
 local type contracts = require("paw.contracts")
 local type partial = require("paw.partial")
@@ -499,13 +500,14 @@ end
 
 --- The last selection of the focused view as a range of the song.
 function M.selection_range(): Range
-  local region = keymap().last_selection()
-  if not region then
+  local set = selection.last()
+  if not set then
     fail("no selection made in this view yet for '<,'>")
   end
+  local region = selection.span(set)
   local view = region.view or ui().focused
   local spec = adapter_of(view)
-  local r: Range = {selection = true, region = region, view = view}
+  local r: Range = {selection = set, region = region, view = view}
   local song = spec.song or function(c: number): number return c end
   if view == "arrange" then
     local rows = paw.groups.rows()
@@ -515,8 +517,8 @@ function M.selection_range(): Range
         r.parts[#r.parts + 1] = rows[row]
       end
     end
-    if region.clips then
-      r.clip_ids = region.clips
+    if set.family == "objects" and set.kind == "clip" then
+      r.clip_ids = selection.ids(set)
     end
     if region.kind ~= "line" then
       r.from, r.to = region.c0, region.c1
@@ -1923,12 +1925,12 @@ local function parts_in(ctx: Context, name: string): {integer}
         seen[item.part], out[#out + 1] = true, item.part
       end
     end
-    return out
+    return paw.groups.sounding(out)
   end
   if not r.parts then
     fail("`%s` takes parts: `:t2,t4 %s`", name, name)
   end
-  return r.parts
+  return paw.groups.sounding(r.parts)
 end
 
 --- Set a field of the parts a command works on: `read` makes the patch
@@ -2674,7 +2676,7 @@ function M.exec(line: string, ctx?: Context): Result
     local function run(r: Range): Result
       local c = with(ctx, {range = r})
       if r.selection then
-        return keymap().with_selection(r.region, function(): Result return commands.run(name, parsed, c) end)
+        return selection.with(r.selection, function(): Result return commands.run(name, parsed, c) end)
       end
       return commands.run(name, parsed, c)
     end
@@ -2687,7 +2689,7 @@ function M.exec(line: string, ctx?: Context): Result
   end
 
   if range.selection and not range.part_range then
-    return keymap().with_selection(range.region, function(): Result return commands.run(name, parsed, ctx) end)
+    return selection.with(range.selection, function(): Result return commands.run(name, parsed, ctx) end)
   end
   if whole_parts(range) then
     -- Any command at each part, the cursor on it, as `:g` runs one at each match.

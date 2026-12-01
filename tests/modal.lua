@@ -103,17 +103,17 @@ test("visual mode selects time, parts, and what a text object names", function()
   other:add_clip({ name = "u", start = 0, length = 12 })
   api.undo_checkpoint()
   keys("v")
-  local sel = paw.keymap.selection()
+  local sel = paw.selection.extent()
   eq(paw.keymap.mode .. sel.c0 .. "-" .. sel.c1, "x0-1", "v starts with one grid step")
   keys("WWh")
-  sel = paw.keymap.selection()
+  sel = paw.selection.extent()
   eq(
     sel.c0 .. "-" .. sel.c1 .. " rows " .. sel.r0 .. "-" .. sel.r1,
     "0-8 rows 1-1",
     "motions stretch it, and the cell of the cursor is in"
   )
   keys("j")
-  eq(paw.keymap.selection().r1, 2, "onto other parts too")
+  eq(paw.selection.extent().r1, 2, "onto other parts too")
   keys("o")
   eq(paw.cursor.index() .. "@" .. paw.cursor.beat, "1@0", "o goes to the other end")
   keys("d")
@@ -122,9 +122,9 @@ test("visual mode selects time, parts, and what a text object names", function()
   paw.undo()
 
   keys("gv")
-  eq(paw.keymap.selection().c1, 8, "gv selects it again")
+  eq(paw.selection.extent().c1, 8, "gv selects it again")
   keys("<Esc>wvic")
-  sel = paw.keymap.selection()
+  sel = paw.selection.extent()
   eq(sel.c0 .. "-" .. sel.c1, "4-8", "a text object becomes the selection")
   keys("~")
   eq(layout(t), "a@0+4 b@4+4m c@8+4", "~ mutes the selected clips")
@@ -423,13 +423,19 @@ test("the piano roll has the same grammar for notes", function()
     T.check_keys(riff(case[1]), case[2], case[3], case[4])
   end
   local chord, chosen = { "-67 1+1", "-72 1+1" }, { "-67 1+1", "-72 1+1", "+67 1+1 *", "+72 1+1 *" }
-  T.check_keys(riff("60@0", chosen), "x", riff("60@0", chord), "x deletes the chosen notes, not the note at the cursor")
+  T.check_keys(
+    riff("60@0", chosen),
+    "x",
+    riff("67@1", chord),
+    "x deletes the chosen notes, not the note at the cursor, and the cursor goes to where they started"
+  )
   local all = {}
   for _, note in ipairs(RIFF) do
     all[#all + 1] = "-" .. note
     all[#all + 1] = "+" .. note .. " *"
   end
-  T.check_keys(riff("60@0"), "gA", riff("60@0", all), "gA chooses every note")
+  T.check_keys(riff("60@0"), "gA", riff("60@0", all) .. "\nmode x", "gA chooses every note, in visual mode")
+  keys("<Esc>")
   keys("glib")
   eq(paw.transport.loop_start .. "-" .. paw.transport.loop_end, "0-4", "gl loops the bar")
   paw.transport.loop_enabled = false

@@ -85,6 +85,9 @@ Each change is one undo step, and the message line says what it did.
 A refused wire changes nothing. For example, a wire from Reverb into
 Bass, when Bass sends to Reverb, says
 `Reverb into Bass makes a loop: Bass, Reverb, Bass; nothing changed`.
+A wire between two nodes of different channels gets the converter
+`mono` or `stereo`, or paw refuses it with the name of the property (see
+[Routing](routing.md#channels-and-converters)).
 
 ## Commands
 

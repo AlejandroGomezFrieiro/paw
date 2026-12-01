@@ -357,3 +357,53 @@ T.last("every bundled extension's view draws only through its buffer, and its sc
   eq(all_checked(views(), lowered), "", "views whose scene is not their drawing")
   api.scene_forget(0)
 end)
+
+test("a set of clips and a set of notes are their drawing, and mark each member and the primary one", function()
+  fresh()
+  T.after(function()
+    paw.keymap.feed("<Esc><Esc>")
+    paw.ui.hide("pianoroll")
+    api.scene_forget(0)
+  end)
+  local t = paw.add_part({ name = "keys" })
+  local a = t:add_clip({
+    start = 0,
+    length = 4,
+    notes = { { pitch = 60, start = 0, length = 1 }, { pitch = 62, start = 1, length = 1 } },
+  })
+  local b = t:add_clip({ start = 4, length = 4 })
+  paw.flush()
+  local act = paw.frontend.act
+  act.select_clip(a.id, 0)
+  act.select_clip(b.id, 4, "toggle")
+  eq(paw.frontend.selection().chip, "2 clips 2/2", "a set of two clips, the last clicked primary")
+  eq(all_checked({ "arrange" }, lowered), "", "its scene is its drawing")
+  api.scene_forget(0)
+  local marks = {}
+  for _, node in ipairs(scene_of("arrange", 120, 40).set) do
+    if node.role == "clip" and node.props.member then marks[#marks + 1] = node.props.member end
+  end
+  table.sort(marks)
+  eq(table.concat(marks, " "), "member primary", "each clip of the set says that it is a member")
+  act.open_clip(a.id)
+  act.select_note(a.id, 1, "only")
+  act.select_note(a.id, 2, "add")
+  eq(paw.frontend.selection().chip, "2 notes 2/2", "a set of two notes")
+  eq(all_checked({ "pianoroll" }, lowered), "", "its scene is its drawing")
+  api.scene_forget(0)
+  marks = {}
+  for _, node in ipairs(scene_of("pianoroll", 120, 40).set) do
+    if node.role == "note" and node.props.member then marks[#marks + 1] = node.props.member end
+  end
+  table.sort(marks)
+  eq(table.concat(marks, " "), "member primary", "each note of the set says that it is a member")
+  paw.keymap.feed("<Esc><Esc>vl")
+  eq(paw.frontend.selection().family, "ranges", "a stretch of time")
+  eq(all_checked({ "pianoroll" }, lowered), "", "its scene is its drawing")
+  api.scene_forget(0)
+  marks = {}
+  for _, node in ipairs(scene_of("pianoroll", 120, 40).set) do
+    if node.role == "selection" then marks[#marks + 1] = node.props.member end
+  end
+  eq(table.concat(marks, " "), "member", "the range is a fill of the role selection; a set of one marks no primary")
+end)

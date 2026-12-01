@@ -163,7 +163,7 @@ mod tests {
         let parsed = chain_syntax::parse(&text);
         assert!(!parsed.has_errors(), "{:?}", parsed.diagnostics);
         let inputs =
-            crate::chain_text::apply::Inputs { now: chain, devices: &devices, schema: &schema, kinds: &kinds, plugin_name: &|_| None, fresh: false };
+            crate::chain_text::apply::Inputs { now: chain, devices: &devices, schema: &schema, kinds: &kinds, plugin_name: &|_| None, fresh: false, racks: None };
         let plan = crate::chain_text::apply::plan(&parsed.document, &inputs, &mut || 900.into()).expect("the text applies");
         assert_eq!(plan.changes, Vec::<String>::new(), "the text is the chain");
         assert_eq!(plan.chain.root.split(52.into()).map(|split| split.kind.as_str()), Some("spread"), "the text of the row reads as its kind");

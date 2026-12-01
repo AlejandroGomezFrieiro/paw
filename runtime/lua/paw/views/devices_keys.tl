@@ -32,6 +32,7 @@ require("paw.views.devices_key_list")
 local racks = require("paw.views.devices_racks")
 local type types = require("paw.types")
 local type contracts = require("paw.contracts")
+local selection = require("paw.selection")
 local type objects = require("paw.objects")
 local type KeymapModule = require("paw.keymap")
 local type ChainModule = require("paw.chain")
@@ -290,8 +291,12 @@ end
 --- The nodes that an operator acts on. The operator's own key again (`dd`,
 --- `3dd`) takes the node and the nodes after it in series, as many as the
 --- count; on the head of a branch, the branch.
+--- The nodes of the selection of the operator that runs, nil outside an
+--- operator or when the selection is not of nodes.
+local operating: {integer: boolean}
+
 local function targets(reg: Region): {integer}
-  if reg.kind == "line" and not reg.visual and not reg.object then
+  if reg.kind == "line" and reg.made == nil then
     local place = view:node()
     if not place then
       return {}
@@ -307,7 +312,7 @@ local function targets(reg: Region): {integer}
     end
     return out
   end
-  return view:targets(reg)
+  return view:targets(reg, operating)
 end
 
 --- The words of what `ids` are, for a message: one name, or a count.
@@ -713,15 +718,17 @@ map("zw", widen, "Show the whole chain again")
 
 --- A region that names the nodes `ids` outright, over the rows from the
 --- first to the last stop inside them.
-local function object_of(ids: {integer}): Region
+local function object_of(ids: {integer}): Region, {contracts.ObjectRef}
   if #ids == 0 then
     return nil
   end
+  local refs: {contracts.ObjectRef} = {}
+  for i, id in ipairs(ids) do
+    refs[i] = {kind = "node", id = id, owner = view:part_id()}
+  end
   local stops = view:stops()
-  local set: {integer: boolean} = {}
   local first, last = math.huge, 0
   for _, id in ipairs(ids) do
-    set[id] = true
     for i, other in ipairs(stops) do
       if other == id then
         first = math.min(first, i)
@@ -732,8 +739,39 @@ local function object_of(ids: {integer}): Region
   if last == 0 then
     first, last = stop_index(stops), stop_index(stops)
   end
-  return {view = "devices", kind = "char", r0 = first, r1 = last, c0 = 0, c1 = 0, object = true, nodes = set}
+  return {view = "devices", kind = "char", r0 = first, r1 = last, c0 = 0, c1 = 0, made = "object"}, refs
 end
+
+selection.kind(
+  "node",
+  {
+    view = "devices",
+    noun = "node",
+    plural = "nodes",
+    at = function(): contracts.ObjectRef
+      local place = view:node()
+      return place and {kind = "node", id = place.node.id, owner = view:part_id()}
+    end,
+    --- A node in a folded container has no stop: its region is row 0.
+    regions = function(refs: {contracts.ObjectRef}): {Region}
+      local stops = view:stops()
+      local out: {Region} = {}
+      for i, ref in ipairs(refs) do
+        out[i] = {view = "devices", kind = "char", r0 = 0, r1 = 0, c0 = 0, c1 = 0, made = "object"}
+        for at, id in ipairs(stops) do
+          if id == ref.id then
+            out[i] = {
+              view = "devices", kind = "char", r0 = at, r1 = last_inside(stops, id), c0 = 0, c1 = 0, made = "object"
+            }
+          end
+        end
+      end
+      return out
+    end,
+    name = function(ref: contracts.ObjectRef): string return name_of(ref.id) end,
+    go = function(ref: contracts.ObjectRef) view.cursor = ref.id; api.ui_redraw() end,
+  }
+)
 
 --- The branch around the cursor (the cursor's own on a head), `levels` out.
 local function branch_around(levels: integer): Place
@@ -767,26 +805,33 @@ local function split_around(rack: boolean, levels: integer): Place
   return found
 end
 
-local function textobject(lhs: string, fn: function(ctx: KeyContext): Region, desc: string)
+local function textobject(lhs: string, fn: KeymapModule.TextObject, desc: string)
   paw.keymap.textobject(lhs, fn, {view = "devices", desc = desc})
 end
 
 textobject(
   "in",
-  function(): Region local place = view:node(); return place and object_of({place.node.id}) end,
+  function(): Region, {contracts.ObjectRef}
+    local place = view:node()
+    if place then
+      return object_of({place.node.id})
+    end
+  end,
   "The node: a device, or a container with its inside"
 )
 textobject(
   "ab",
-  function(ctx: KeyContext): Region
+  function(ctx: KeyContext): Region, {contracts.ObjectRef}
     local branch = branch_around(ctx.count or 1)
-    return branch and object_of({branch.node.id})
+    if branch then
+      return object_of({branch.node.id})
+    end
   end,
   "The branch: its head and its nodes"
 )
 textobject(
   "ib",
-  function(ctx: KeyContext): Region
+  function(ctx: KeyContext): Region, {contracts.ObjectRef}
     local branch = branch_around(ctx.count or 1)
     local ids: {integer} = {}
     for _, node in ipairs(branch and view:items_of(branch.node.id) or {}) do
@@ -801,15 +846,17 @@ textobject(
 local function containers(letter: string, rack: boolean, word: string)
   textobject(
     "a" .. letter,
-    function(ctx: KeyContext): Region
+    function(ctx: KeyContext): Region, {contracts.ObjectRef}
       local place = split_around(rack, ctx.count or 1)
-      return place and object_of({place.node.id})
+      if place then
+        return object_of({place.node.id})
+      end
     end,
     "The " .. word .. ", with its inside"
   )
   textobject(
     "i" .. letter,
-    function(ctx: KeyContext): Region
+    function(ctx: KeyContext): Region, {contracts.ObjectRef}
       local place = split_around(rack, ctx.count or 1)
       if not place then
         return nil
@@ -834,7 +881,7 @@ containers("r", true, "rack")
 
 textobject(
   "ie",
-  function(): Region
+  function(): Region, {contracts.ObjectRef}
     local ids: {integer} = {}
     for _, node in ipairs(view:items_of(nil)) do
       ids[#ids + 1] = node.id
@@ -845,7 +892,7 @@ textobject(
 )
 textobject(
   "im",
-  function(): Region
+  function(): Region, {contracts.ObjectRef}
     local place = container()
     local ids: {integer} = {}
     for _, link in ipairs(place and place.chain_split.links or {}) do
@@ -866,7 +913,18 @@ local function operator(
 )
   local o: KeymapModule.MapOptions = opts or {}
   o.view, o.desc = "devices", desc
-  paw.keymap.operator(lhs, fn, o)
+  paw.keymap.operator(
+    lhs,
+    function(sel: contracts.Selection, ctx?: KeyContext)
+      operating = sel.kind == "node" and selection.ids(sel) or nil
+      local ok, err = pcall(fn, selection.span(sel), ctx) as (boolean, string)
+      operating = nil
+      if not ok then
+        error(err, 0)
+      end
+    end,
+    o
+  )
 end
 
 --- True when the key after the operator was `s`: it did its own work
@@ -1277,7 +1335,7 @@ end
 --- What `>` and `<` move: the node alone when the key is doubled (`3>>`
 --- moves it three places), else what the region names.
 local function shifted(reg: Region): {integer}
-  if reg.kind == "line" and not reg.visual and not reg.object then
+  if reg.kind == "line" and reg.made == nil then
     local place = view:node()
     return place and {place.node.id} or {}
   end
@@ -1901,9 +1959,9 @@ end
 --- A value key: on the node, or on each node of the selection.
 local function value_key(main: boolean, sign: integer): function(ctx: KeyContext)
   return function(ctx: KeyContext)
-    local reg = paw.keymap.mode == "x" and paw.keymap.selection()
-    local ids = reg and view:targets(reg) or {view:node() and view:node().node.id}
-    if reg then
+    local sel = paw.keymap.mode == "x" and selection.get()
+    local ids = sel and view:chosen(sel) or {view:node() and view:node().node.id}
+    if sel then
       paw.keymap.set_mode("n")
     end
     local said: string
@@ -1934,10 +1992,10 @@ end
 
 --- The ids of the selected branches when they are two or more of one
 --- split, in the order of the split, and the split; else nil.
-local function selected_branches(reg: Region): {integer}, integer
+local function selected_branches(sel: contracts.Selection): {integer}, integer
   local split: integer
   local chosen: {integer: boolean} = {}
-  for _, id in ipairs(view:targets(reg)) do
+  for _, id in ipairs(view:chosen(sel)) do
     local place = view:places()[id]
     if not is_branch(place) or (split and place.split ~= split) then
       return nil
@@ -1976,9 +2034,9 @@ end
 map(
   "J",
   function()
-    local reg = paw.keymap.selection()
+    local sel = selection.get()
     paw.keymap.set_mode("n")
-    local ids, split = selected_branches(reg)
+    local ids, split = selected_branches(sel)
     if not ids then
       return paw.notify("`J` joins two or more branches of one split: select them with `V`", "warn")
     end
@@ -2457,9 +2515,9 @@ end
 
 --- The nodes that an Ex command acts on: the selection of `'<,'>`, else the node.
 local function command_targets(ctx: contracts.CommandContext): {integer}
-  local reg = ctx.range and paw.keymap.last_selection()
-  if reg then
-    return view:targets(reg)
+  local sel = ctx.range and selection.last()
+  if sel then
+    return view:chosen(sel)
   end
   local place = view:node()
   return place and {place.node.id} or {}
