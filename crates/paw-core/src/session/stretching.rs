@@ -742,8 +742,9 @@ impl Session {
     /// Wait up to `limit` until each sound file that `project` plays at
     /// `rate` is decoded, or could not be, so that a render plays none of
     /// them as silence. A short file is decoded here. A long file asks
-    /// again for its decode at `rate` each time round: a decode of it at
-    /// another rate (for the engine, say) runs first.
+    /// again for its decode at `rate` after each end of a decode: a decode
+    /// of it at another rate (for the engine, say) runs first. The wait is
+    /// for the end of a decode, not a sleep.
     #[expect(clippy::disallowed_methods, reason = "a budget of wall time for the decodes of a render")]
     pub(super) fn await_decodes(&mut self, project: &Project, rate: u32, limit: Duration) -> Result<()> {
         let files: HashSet<std::path::PathBuf> = project
@@ -760,12 +761,13 @@ impl Session {
             if !missing {
                 return Ok(());
             }
-            if Instant::now() > deadline {
+            if self.poll_decodes() {
+                continue;
+            }
+            let left = deadline.saturating_duration_since(Instant::now());
+            if left.is_zero() || !self.sounds.audio.decodes.wait_for_an_end(Some(left)) {
                 bail!("the long sound files are still being decoded");
             }
-            self.clock.jobs.run_queued();
-            self.poll_decodes();
-            std::thread::sleep(Duration::from_millis(5));
         }
     }
 
@@ -834,16 +836,17 @@ impl Session {
         // A wait for other threads and processes: a budget of wall time.
         #[expect(clippy::disallowed_methods, reason = "a budget of wall time for the bakes of an export")]
         let deadline = Instant::now() + limit;
-        while self.sounds.audio.renders.making(keys.iter()) {
-            #[expect(clippy::disallowed_methods, reason = "a budget of wall time for the bakes of an export")]
-            let late = Instant::now() > deadline;
-            if late {
-                bail!("the stretched clips are still being made");
-            }
-            self.clock.jobs.run_queued();
+        loop {
             let wants = self.bake_wants();
             self.sounds.audio.renders.poll(&wants, Duration::ZERO, self.clock.now);
-            std::thread::sleep(Duration::from_millis(5));
+            if !self.sounds.audio.renders.making(keys.iter()) {
+                break;
+            }
+            #[expect(clippy::disallowed_methods, reason = "a budget of wall time for the bakes of an export")]
+            let left = deadline.saturating_duration_since(Instant::now());
+            if left.is_zero() || !self.sounds.audio.renders.wait_for_an_end(Some(left)) {
+                bail!("the stretched clips are still being made");
+            }
         }
         self.doc.warnings.append(&mut self.sounds.audio.renders.failures);
         Ok(())

@@ -417,6 +417,7 @@ impl Session {
     }
 
     /// Run the freeze of `key` to its end and give its file, for a script.
+    /// The wait is for the end of the render that runs, or of the bake.
     ///
     /// # Errors
     ///
@@ -424,6 +425,8 @@ impl Session {
     pub(crate) fn bake_render_wait(&mut self, key: &str) -> Result<PathBuf> {
         let key: Digest = key.parse()?;
         loop {
+            self.render_poll();
+            self.poll_freezes();
             if let Some(file) = self.freezes.asked.get(&key).and_then(|a| a.file.clone()) {
                 return Ok(file);
             }
@@ -433,10 +436,11 @@ impl Session {
             if !self.freezes.asked.contains_key(&key) {
                 bail!("no freeze is asked for with the key {key}");
             }
-            self.clock.jobs.run_queued();
-            self.render_poll();
-            self.poll_freezes();
-            std::thread::sleep(Duration::from_millis(2));
+            if self.rendering() {
+                self.render_run_out();
+            } else if !self.freezes.bakes.wait_for_an_end(None) {
+                bail!("the freeze with the key {key} has no render that runs or can start");
+            }
         }
     }
 

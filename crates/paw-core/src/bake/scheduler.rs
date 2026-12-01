@@ -375,6 +375,9 @@ pub(crate) struct Scheduler<K> {
     lanes: [usize; 2],
     serial: u64,
     ended: (Sender<Ended>, Receiver<Ended>),
+    /// Ends that [`wait_for_an_end`](Self::wait_for_an_end) took from
+    /// `ended`, for the next poll.
+    received: Vec<Ended>,
     /// What each bake rings as it ends ([`set_workers`](Self::set_workers)).
     bell: Bell,
     /// Where the bakes run.
@@ -406,6 +409,7 @@ impl<K> Scheduler<K> {
             lanes: [native.max(1), helpers.max(1)],
             serial: 0,
             ended: channel(),
+            received: Vec::new(),
             bell: Bell::none(),
             workers: Jobs::default(),
             gate: Gate::Open,
@@ -624,7 +628,8 @@ impl<K: Clone + Eq + Hash> Scheduler<K> {
     /// Gives true when a bake ended.
     fn take_ended(&mut self, wants: &HashMap<K, Priority>) -> bool {
         let mut news = false;
-        while let Ok(Ended { serial, result }) = self.ended.1.try_recv() {
+        let ended: Vec<Ended> = self.received.drain(..).chain(self.ended.1.try_iter()).collect();
+        for Ended { serial, result } in ended {
             news = true;
             let key = self.jobs.iter().find_map(|(key, job)| match &job.state {
                 State::Running { serial: s, .. } if *s == serial => Some(key.clone()),
@@ -661,6 +666,28 @@ impl<K: Clone + Eq + Hash> Scheduler<K> {
             self.finished.push(key);
         }
         news
+    }
+
+    /// Block until a running bake ends, at most `limit` (None: no limit),
+    /// for a caller on the kernel thread that must have the bakes now. The
+    /// caller polls with no settle before each wait, so that each bake has
+    /// the priority that it wants. The end waits for the next [`poll`](Self::poll). On the stepped adapter
+    /// the queued jobs run first, and their ends are there at once. Gives
+    /// false at the limit, or when no bake runs or can start: then no end
+    /// comes.
+    pub(crate) fn wait_for_an_end(&mut self, limit: Option<Duration>) -> bool {
+        if self.workers.run_queued() > 0 || !self.received.is_empty() {
+            return true;
+        }
+        let running = self.jobs.values().any(|job| matches!(job.state, State::Running { .. }));
+        if !running {
+            return self.jobs.values().any(|job| matches!(job.state, State::Waiting(_)) && self.may_start(job));
+        }
+        let ended = match limit {
+            Some(limit) => self.ended.1.recv_timeout(limit).ok(),
+            None => self.ended.1.recv().ok(),
+        };
+        ended.map(|ended| self.received.push(ended)).is_some()
     }
 
     /// Drop the waiting bakes nothing wants and tell the running ones to
@@ -886,6 +913,65 @@ mod tests {
         assert_eq!(waiter.doorbell().take(), crate::doorbell::Woken::BAKES);
         assert!(bakes.poll(&wants, Duration::ZERO, ScheduleTime::ZERO), "the end is news");
         assert!(!bakes.poll(&wants, Duration::ZERO, ScheduleTime::ZERO), "once");
+    }
+
+    #[test]
+    fn a_wait_for_an_end_blocks_until_a_bake_on_another_thread_ends_and_the_next_poll_takes_it() {
+        let mut bakes: Scheduler<u32> = Scheduler::new(1, 1);
+        let held = Arc::new(Hold::default());
+        let bake = held.clone();
+        bakes.ask(&1, ScheduleTime::ZERO, move || Some(bake as Arc<dyn Bake>));
+        let wants = HashMap::from([(1, Priority::Export)]);
+        bakes.poll(&wants, Duration::ZERO, ScheduleTime::ZERO);
+        let task = held.0.lock().unwrap().pop().expect("the bake started");
+        let ender = std::thread::spawn(move || task.end(Err(anyhow::anyhow!("it failed"))));
+        assert!(bakes.wait_for_an_end(None), "the end came");
+        ender.join().unwrap();
+        assert!(bakes.poll(&wants, Duration::ZERO, ScheduleTime::ZERO), "the end is news");
+        assert_eq!(bakes.status(&1), Status::Failed);
+    }
+
+    #[test]
+    fn a_wait_for_an_end_with_no_bake_that_runs_gives_whether_one_can_start() {
+        let mut bakes: Scheduler<u32> = Scheduler::new(1, 1);
+        assert!(!bakes.wait_for_an_end(None), "no bake: no end comes");
+        bakes.ask(&1, ScheduleTime::ZERO, hold);
+        assert!(bakes.wait_for_an_end(None), "a bake that waits starts at the next poll");
+        bakes.set_gate(Gate::Closed);
+        bakes.poll(&HashMap::from([(1, Priority::Background)]), Duration::ZERO, ScheduleTime::ZERO);
+        assert_eq!(bakes.status(&1), Status::Held);
+        assert!(!bakes.wait_for_an_end(None), "a held bake does not start: no end comes");
+    }
+
+    /// A bake whose work is a job that ends at once with a file.
+    struct Quick;
+
+    impl Bake for Quick {
+        fn lane(&self) -> Lane {
+            Lane::Native
+        }
+        fn what(&self) -> String {
+            "quick".into()
+        }
+        fn start(self: Arc<Self>, task: Task, jobs: &Jobs) -> Result<()> {
+            let _ = jobs.submit(crate::doorbell::Woken::BAKES, "test", move || task.end(Ok(Made::File("made.wav".into()))))?;
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn a_wait_for_an_end_on_the_stepped_adapter_runs_the_queued_bake() {
+        let waiter = crate::doorbell::Waiter::new().unwrap();
+        let mut bakes: Scheduler<u32> = Scheduler::new(1, 1);
+        let jobs = Jobs::new(waiter.doorbell().clone(), crate::jobs::Mode::Stepped);
+        bakes.set_workers(waiter.doorbell().bell(crate::doorbell::Woken::BAKES), jobs);
+        bakes.ask(&1, ScheduleTime::ZERO, || Some(Arc::new(Quick) as Arc<dyn Bake>));
+        let wants = HashMap::from([(1, Priority::Export)]);
+        bakes.poll(&wants, Duration::ZERO, ScheduleTime::ZERO);
+        assert_eq!(bakes.status(&1), Status::Running, "its job waits in the queue");
+        assert!(bakes.wait_for_an_end(None));
+        bakes.poll(&wants, Duration::ZERO, ScheduleTime::ZERO);
+        assert_eq!(bakes.status(&1), Status::Ready);
     }
 
     #[test]

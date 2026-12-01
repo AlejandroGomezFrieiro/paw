@@ -246,6 +246,16 @@ impl Session {
         result.map(|info| with_left_out(info, left_out))
     }
 
+    /// Serve the running render until it ends, and leave its end for
+    /// [`render_poll`](Self::render_poll): for a wait on the kernel thread
+    /// that needs the render to end.
+    pub(super) fn render_run_out(&mut self) {
+        if let Some(job) = self.render_job.as_mut() {
+            let late = run_out(job);
+            self.warn_late(&late);
+        }
+    }
+
     /// Tell of each plugin that still worked when the time to get ready
     /// was over: the render went on with it as it was.
     fn warn_late(&mut self, late: &[Id]) {
