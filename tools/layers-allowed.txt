@@ -76,7 +76,7 @@ paw.pick.sources paw 1
 paw.pick.sources paw.defaults.clips 1
 paw.pick.sources paw.frontend 1
 paw.query paw.ex 1
-paw.query paw.frontend 2
+paw.query paw.frontend 1
 paw.query paw.qf 2
 paw.recent paw.defaults.clips 1
 paw.recent paw.pick 1
@@ -122,8 +122,8 @@ paw.ui paw.remote 1
 paw.ui paw.scene 1
 paw.ui paw.views.cmdline 1
 paw.util paw.draw 1
-paw.views.arrange paw.frontend 2
-paw.views.arrange_mouse paw.frontend 3
+paw.views.arrange paw.frontend 1
+paw.views.arrange_mouse paw.frontend 2
 paw.views.arrange_part paw.frontend 1
 paw.views.arrange_takes paw.frontend 1
 paw.views.curve paw.frontend 2
@@ -131,8 +131,7 @@ paw.views.inspector paw.frontend 3
 paw.views.effect_windows paw.frontend 1
 paw.views.files paw.defaults.clips 2
 paw.views.panels_mouse paw.frontend 2
-paw.views.pianoroll paw.frontend 2
-paw.views.pianoroll_mouse paw.frontend 3
+paw.views.pianoroll_mouse paw.frontend 1
 paw.views.pianoroll_strip paw.frontend 1
 paw.views.partlist paw 1
 paw.window_menus paw.frontend 1

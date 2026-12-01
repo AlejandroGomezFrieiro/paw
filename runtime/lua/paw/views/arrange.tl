@@ -164,7 +164,7 @@ local record Arrange is contracts.ArrangeView
     kind: string,
     ax: Axis,
     at: number,
-    chosen?: boolean,
+    member?: string,
     from?: number,
     to?: number,
     colour?: string
@@ -933,7 +933,7 @@ end
 --- What the timeline of a part's row draws, besides the row itself: is
 --- it the cursor's part, the cursor's clip, the lanes of its automation
 --- whose curve it draws, its hue, the bar lines, the loop, and the clips
---- chosen with the pointer.
+--- of the set of visual mode ("member" or "primary", by id).
 local record RowDraw
   selected: boolean
   cursor_clip: integer
@@ -941,7 +941,7 @@ local record RowDraw
   hue: Hue
   marks: {BeatLine}
   loop: {number, number}
-  chosen: {integer: boolean}
+  chosen: {integer: string}
 end
 
 --- A part's row of the timeline: its ground with the bars and the loop,
@@ -1590,8 +1590,8 @@ end
 
 --- What a window of the arrange view shows besides what events announce
 --- (the screen keeps the window while it is the same): its scroll, the
---- take being made, whether a jump or another window moves its time, the
---- selection of visual mode, and the clips chosen with the pointer.
+--- take being made, whether a jump or another window moves its time, and
+--- the set of visual mode.
 function view:stamp(ctx: contracts.RenderContext): string
   local selected = selections.stamp()
   return table.concat(
@@ -1602,7 +1602,6 @@ function view:stamp(ctx: contracts.RenderContext): string
       tostring(self.seen_jump == paw.keymap.jump_serial),
       tostring(ctx.follower),
       selected,
-      table.concat(paw.frontend.chosen_clips(), ","),
     },
     " "
   )
@@ -2023,9 +2022,12 @@ local function draw_rows(self: Arrange, F: Frame)
   recording(self, t)
   self.caret = nil
   local cursor_clip = paw.cursor.clip()
-  local chosen: {integer: boolean} = {}
-  for _, id in ipairs(paw.frontend.chosen_clips()) do
-    chosen[id] = true
+  local set = paw.ui.focused == "arrange" and selections.get()
+  local chosen: {integer: string} = {}
+  if set and set.kind == "clip" then
+    for i, m in ipairs(set.members) do
+      chosen[m.ref.id] = #set.members > 1 and i == set.primary and "primary" or "member"
+    end
   end
   F.covered, F.names_of = {}, {}
   for _, row in ipairs(L.rows) do
@@ -2112,18 +2114,19 @@ end
 
 --- One range of the selection of visual mode: whole parts, or a stretch
 --- of time on some.
-local function draw_range(F: Frame, selection: contracts.Region)
+local function draw_range(F: Frame, selection: contracts.Region, member: string)
   local L = F.L
+  local props: contracts.SelectionProps = {member = member}
   for _, row in ipairs(L.rows) do
     if row.kind == "part" and row.index >= selection.r0 and row.index <= selection.r1 then
       if selection.kind == "line" then
-        F.buf:fill(0, row.y, L.hw - 1, row.h, nil, "Visual")
-        F.lanes:fill(0, row.y, L.tw, row.h, nil, "Visual")
+        F.buf:mark("selection", 0, row.y, L.hw - 1, row.h, props)
+        F.lanes:mark("selection", 0, row.y, L.tw, row.h, props)
       else
         local x0 = math.max(0, F.ax:x_of(selection.c0))
         local x1 = math.min(L.tw, F.ax:x_of(selection.c1))
         if x1 > x0 then
-          F.lanes:fill(x0, row.y, x1 - x0, row.h, nil, "Visual")
+          F.lanes:mark("selection", x0, row.y, x1 - x0, row.h, props)
         end
       end
     end
@@ -2137,8 +2140,8 @@ local function draw_selection(F: Frame)
   if not sel or sel.family ~= "ranges" or F.cursor_lane or F.cursor_take or F.cursor_source then
     return
   end
-  for _, member in ipairs(sel.members) do
-    draw_range(F, member.region)
+  for i, member in ipairs(sel.members) do
+    draw_range(F, member.region, #sel.members > 1 and i == sel.primary and "primary" or "member")
   end
 end
 

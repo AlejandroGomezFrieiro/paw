@@ -200,3 +200,61 @@ test("a key on a set of notes that changes nothing places its notes at most once
   T.screen(120, 40)
   eq(count <= 1, true, "a key that changes nothing, and its paint, place the set once: " .. count)
 end)
+
+test("a click on a clip makes a set of it in visual mode, and the keys of a set act on it", function()
+  local t = T.three_clips()
+  local act = paw.frontend.act
+  local ids = {}
+  for i, c in ipairs(api.clip_list(t.id)) do
+    ids[i] = c.id
+  end
+  act.select_clip(ids[1], 0)
+  eq(paw.keymap.mode, "x", "a plain click opens visual mode")
+  eq(members(), 1, "with a set of the clip")
+  keys("wwm")
+  eq(said(), "added c: 2 clips", "m adds to the set that the click made")
+  act.select_clip(ids[2], 4, "toggle")
+  eq(paw.frontend.selection().chip, "3 clips 2/3", "Ctrl and a click adds, and the clip clicked is primary")
+  T.expect_screen("clips-80", 80, 24, { rows = { 1, 6 } })
+  T.expect_screen("clips-120", 120, 40, { rows = { 1, 6 } })
+  keys("d")
+  eq(T.layout(t), "", "d deletes the clips that the pointer and the keys chose")
+  keys("u")
+  act.select(t.id, 20)
+  eq(paw.keymap.mode, "n", "a click on an empty lane ends visual mode")
+end)
+
+test("a click on a note makes a set of it, and the notes that the pointer chooses are note ids", function()
+  local t = T.three_clips()
+  keys("<CR>")
+  local clip = api.clip_list(t.id)[1].id
+  local act = paw.frontend.act
+  act.select_note(clip, 1, "only")
+  eq(paw.keymap.mode, "x", "a plain click opens visual mode")
+  act.select_note(clip, 3, "add")
+  eq(paw.frontend.selection().chip, "2 notes 2/2", "Shift and a click adds a note")
+  T.expect_screen("notes-80", 80, 24, { rows = { 1, 12 } })
+  T.expect_screen("notes-120", 120, 40, { rows = { 1, 12 } })
+  act.drag_notes(clip, 3, 1, 0)
+  api.undo_checkpoint()
+  eq(T.melody(paw.clip(clip)), "60@1+1 61@1+1 62@3+1 63@3+1", "a drag moves both")
+  eq(members(), 2, "and the set keeps both: the ids stay")
+  keys("<C-a>")
+  eq(T.melody(paw.clip(clip)), "61@1+1 61@1+1 63@3+1 63@3+1", "a key acts on the notes that the drag moved")
+end)
+
+test("a set of notes follows a note that an edit of its clip moves, and its undo", function()
+  local t = T.three_clips()
+  keys("<CR>")
+  local clip = api.clip_list(t.id)[1].id
+  local act = paw.frontend.act
+  act.select_note(clip, 1, "only")
+  act.select_note(clip, 3, "add")
+  eq(paw.frontend.selection().at.c0, 2, "the primary member is the note at beat 2")
+  api.clip_note_set(clip, 3, { start = 3.5 })
+  paw.flush()
+  api.undo_checkpoint()
+  eq(paw.frontend.selection().at.c0, 3.5, "an edit of the clip moves it, and the set places it again")
+  paw.undo()
+  eq(paw.frontend.selection().at.c0, 2, "the undo puts it back, and the set places it again")
+end)

@@ -981,7 +981,45 @@ local function samples(info)
   return out
 end
 
+-- The set of visual mode, as the pointer and the keys choose it ------------------
+
+--- The ids of the clips of the set of the arrange view, in order.
+local function chosen_clips()
+  local sel = paw.ui.focused == "arrange" and paw.selection.get()
+  local out = {}
+  for id in pairs(sel and sel.kind == "clip" and paw.selection.ids(sel) or {}) do
+    out[#out + 1] = id
+  end
+  table.sort(out)
+  return out
+end
+
+--- Every note of the set of the roll as `{ clip, place }`, by clip and place.
+local function chosen_refs()
+  local by_clip = paw.ui.focused == "pianoroll" and paw.selection.notes(paw.selection.get()) or {}
+  local out = {}
+  for clip, ids in pairs(by_clip) do
+    for place, n in ipairs(api.clip_notes(clip)) do
+      if ids[n.id] then out[#out + 1] = { clip, place } end
+    end
+  end
+  table.sort(out, function(a, b) return a[1] < b[1] or (a[1] == b[1] and a[2] < b[2]) end)
+  return out
+end
+
+--- The places of the notes of `clip` in the set of the roll, in order.
+local function chosen_notes(clip)
+  local out = {}
+  for _, ref in ipairs(chosen_refs()) do
+    if ref[1] == clip then out[#out + 1] = ref[2] end
+  end
+  return out
+end
+
 local T = {
+  chosen_clips = chosen_clips,
+  chosen_refs = chosen_refs,
+  chosen_notes = chosen_notes,
   test = test,
   last = last,
   after = after,

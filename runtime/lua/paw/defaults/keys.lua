@@ -1251,20 +1251,11 @@ pmap("I", function()
   paw.roll_draw.step_next()
   keymap.set_mode("i")
 end, "Step input: notes played on a MIDI keyboard go in at the cursor")
-local function chosen()
-  for _, portion in ipairs(roll:portions()) do
-    local places = paw.frontend.chosen_notes(portion.id)
-    if #places > 0 then return portion.id, places[1] end
-  end
-end
 pmap("x", function()
   local clip = roll:clip()
-  -- Controller moves chosen in the strip go with the chosen notes.
   local moves = clip and paw.controls.remove(clip.id) or 0
-  local first = chosen()
-  if first then return paw.frontend.act.remove_chosen_notes(first) end
   if moves == 0 then keymap.normal("din") end
-end, "Delete the note, or the notes and controller moves chosen with the pointer")
+end, "Delete the note, or the controller moves chosen with the pointer")
 pmap("gA", function()
   local clip = roll:clip()
   if clip then paw.frontend.act.select_all_notes(clip.id) end
@@ -1366,8 +1357,6 @@ pmap("H", move_note(-1), "Move the note a grid step earlier")
 local function transpose(sign)
   return function(ctx)
     local by = sign * (ctx.count or 1)
-    local clip, place = chosen()
-    if clip then return paw.frontend.act.drag_notes(clip, place, 0, by, false, true) end
     if roll:change(function(n) n.pitch = util.clamp(n.pitch + by, 0, 127) end) then roll:move_pitch(by) end
   end
 end
@@ -1452,17 +1441,13 @@ end, {
 })
 -- Escape cancels and stays, as in every view: `<C-w>p` goes back to the
 -- window before, `<leader>vp` hides the roll.
-pmap("<Esc>", function()
-  if chosen() then return paw.frontend.act.clear_note_selection() end
-  keymap.escape_hint()
-end, "Let go of the chosen notes", { repeatable = false })
+pmap("<Esc>", function() keymap.escape_hint() end, "Cancel", { repeatable = false })
 -- In the classic keys Escape leaves the roll, but first it ends what
 -- records, as in every view: the next Escape leaves.
 keymap.classic("<Esc>", function()
-  if chosen() then return paw.frontend.act.clear_note_selection() end
   if keymap.escape_ends() then return end
   paw.layout.back()
-end, { view = "pianoroll", desc = "Let go of the chosen notes; end a take; back to the window before" })
+end, { view = "pianoroll", desc = "End a take; back to the window before" })
 
 -- Diagnostics and language servers (paw.diagnostic, paw.lsp), on whatever
 -- is under the cursor in each view: a note, a clip, a part, a strip, a

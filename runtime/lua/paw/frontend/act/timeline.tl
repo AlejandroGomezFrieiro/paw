@@ -6,7 +6,6 @@ local api = require("paw.api")
 local util = require("paw.util")
 local M = require("paw.frontend.core")
 local host = require("paw.frontend.host")
-local clips = require("paw.frontend.act.clips")
 local timegrid = require("paw.timegrid")
 
 local paw = host.paw
@@ -120,10 +119,8 @@ end
 function A.take_click(part: integer, take: integer, beat: number): integer
   local c = paw.takes.choose_at(part, take, beat)
   if c then
-    clips.set_pointing(true)
     to_arrange()
     paw.cursor.set_part(part)
-    clips.set_pointing(false)
   end
   return c and c.id or nil
 end
@@ -132,9 +129,7 @@ end
 --- and the playhead with it.
 function A.ruler_click(beat: number)
   beat = snap(beat)
-  clips.set_pointing(true)
   paw.cursor.set_beat(beat)
-  clips.set_pointing(false)
   paw.transport.seek(beat)
 end
 

@@ -24,6 +24,7 @@ local mouse = require("paw.mouse")
 local axis = require("paw.axis")
 local menus = require("paw.mouse_menus")
 local timegrid = require("paw.timegrid")
+local selections = require("paw.selection")
 local motion = require("paw.motion")
 local strip = require("paw.views.pianoroll_strip")
 local type lanes = require("paw.editor.lanes")
@@ -199,26 +200,41 @@ local function ghost(p: Roll.Layer, start: number, length: number, pitch: intege
 end
 
 --- The notes a gesture on the note at `place` of clip `owner` takes
---- along: every chosen note of the clips edited, if it is one of them, as
---- `{ clip, place }` each.
-local function grabbed(owner: integer, place: integer): {{integer}}
-  local refs = paw.frontend.chosen_refs()
-  for _, ref in ipairs(refs) do
-    if ref[1] == owner and ref[2] == place then
-      return refs
+--- along, each at the beat of the clip `shown`: every chosen note of the
+--- clips edited, if it is one of them, else that note. Read once for a
+--- gesture: its drag does not change the notes.
+local function grabbed(owner: integer, place: integer, shown: integer): {Note}
+  local out: {Note} = {}
+  local found = false
+  local by_clip = paw.ui.focused == "pianoroll" and selections.notes(selections.get()) or {}
+  for clip, ids in pairs(by_clip) do
+    local shift = paw.roll_clips.offset(clip) - paw.roll_clips.offset(shown)
+    local notes = paw.clip(clip):notes()
+    for at, n in ipairs(notes) do
+      if ids[n.id] then
+        out[#out + 1] = {pitch = n.pitch, start = n.start + shift, length = n.length}
+        found = found or (clip == owner and at == place)
+      end
     end
   end
-  return {{owner, place}}
+  if found then
+    return out
+  end
+  local n = paw.clip(owner):notes()[place]
+  if not n then
+    return {}
+  end
+  return {
+    {pitch = n.pitch, start = n.start + paw.roll_clips.offset(owner) - paw.roll_clips.offset(shown), length = n.length}
+  }
 end
 
 --- True if the note at `place` of clip `owner` is chosen.
 local function among(owner: integer, place: integer): boolean
-  for _, other in ipairs(paw.frontend.chosen_notes(owner)) do
-    if other == place then
-      return true
-    end
-  end
-  return false
+  local by_clip = paw.ui.focused == "pianoroll" and selections.notes(selections.get())
+  local ids = by_clip and by_clip[owner]
+  local n = ids and api.clip_notes(owner)[place]
+  return n ~= nil and ids[n.id] == true
 end
 
 --- The drag under way, which the gesture keeps for its layer.
@@ -247,6 +263,7 @@ local function press_note(self: PianoRoll, e: MouseEvent, h: Hit, clip: objects.
   local free, copy = mouse.has(e, "S"), mouse.has(e, "C")
   local part = h.part
   local ax = axis_of(self)
+  local held: {Note}
   local grab: Grab = {
     roll = function(p: Roll.Layer)
       local d = last_drag()
@@ -255,19 +272,16 @@ local function press_note(self: PianoRoll, e: MouseEvent, h: Hit, clip: objects.
       end
       local dbeat = ax:beats(d.dx)
       local dpitch = pitch_moved(self, n.pitch, rows_moved(d, self.geometry.per)) - n.pitch
-      for _, ref in ipairs(grabbed(id, place)) do
-        local m = paw.clip(ref[1]):notes()[ref[2]]
-        if m then
-          m.start = m.start + paw.roll_clips.offset(ref[1]) - paw.roll_clips.offset(clip.id)
-          if part == "start" then
-            local stop = m.start + m.length
-            local start = math.min(stop - 1 / 64, m.start + dbeat)
-            ghost(p, start, stop - start, m.pitch)
-          elseif part == "end" then
-            ghost(p, m.start, math.max(1 / 64, m.length + dbeat), m.pitch)
-          else
-            ghost(p, m.start + dbeat, m.length, math.floor(util.clamp(m.pitch + dpitch, 0, 127)))
-          end
+      held = held or grabbed(id, place, clip.id)
+      for _, m in ipairs(held) do
+        if part == "start" then
+          local stop = m.start + m.length
+          local start = math.min(stop - 1 / 64, m.start + dbeat)
+          ghost(p, start, stop - start, m.pitch)
+        elseif part == "end" then
+          ghost(p, m.start, math.max(1 / 64, m.length + dbeat), m.pitch)
+        else
+          ghost(p, m.start + dbeat, m.length, math.floor(util.clamp(m.pitch + dpitch, 0, 127)))
         end
       end
     end,
