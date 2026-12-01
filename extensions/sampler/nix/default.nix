@@ -16,6 +16,7 @@ runCommand "paw-extension-sampler" {
   passthru = {
     extensionName = "sampler";
     inherit engine;
+    inherit (engine) checks;
   };
   meta = {
     description = "paw's sample player: SFZ and Decent Sampler instruments, articulations per note";

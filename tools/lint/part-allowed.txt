@@ -29,6 +29,7 @@ extensions/interop/tests_rpp.lua 28 the TRACK block of REAPER and the words of R
 extensions/interop/tools/reaper-build.lua 22 a script of REAPER, in its own API
 extensions/interop/tools/reaper-dump.lua 44 a script of REAPER, in its own API
 extensions/plugstate/tests_frameworks.lua 1 the GUITARTRACK path of a plugin's state
+extensions/sampler/native/src/audio.rs 9 the API of symphonia: a track of a sound file
 extensions/utau/lua/utau/export.lua 3 the tracks of an OpenUtau project
 extensions/utau/lua/utau/import.lua 1 the tracks of an OpenUtau project
 extensions/utau/lua/utau/init.lua 1 the verb: to lose track

@@ -15,21 +15,31 @@ pub struct Param {
     pub unit: &'static str,
 }
 
-const fn param(id: u32, key: &'static str, name: &'static str, min: f64, max: f64, default: f64, stepped: bool, unit: &'static str) -> Param {
-    Param { id, key, name, min, max, default, stepped, unit }
+const fn param(id: u32, key: &'static str, name: &'static str, unit: &'static str) -> Param {
+    Param { id, key, name, min: 0.0, max: 1.0, default: 0.0, stepped: false, unit }
+}
+
+impl Param {
+    const fn range(self, min: f64, max: f64, default: f64) -> Self {
+        Self { min, max, default, ..self }
+    }
+
+    const fn stepped(self) -> Self {
+        Self { stepped: true, ..self }
+    }
 }
 
 pub const PARAMS: &[Param] = &[
-    param(0, "gain", "Gain", -60.0, 12.0, 0.0, false, "dB"),
-    param(1, "polyphony", "Polyphony", 1.0, MAX_POLYPHONY as f64, 128.0, true, "voices"),
-    param(2, "tune", "Tune", -100.0, 100.0, 0.0, false, "cents"),
-    param(3, "transpose", "Transpose", -24.0, 24.0, 0.0, true, "semitones"),
-    param(4, "attack", "Attack scale", 0.1, 10.0, 1.0, false, "×"),
-    param(5, "release", "Release scale", 0.1, 10.0, 1.0, false, "×"),
-    param(6, "velocity", "Velocity sensitivity", 0.0, 2.0, 1.0, false, "×"),
-    param(7, "release_level", "Release trigger level", -60.0, 12.0, 0.0, false, "dB"),
-    param(8, "cutoff", "Filter cutoff", -48.0, 48.0, 0.0, false, "semitones"),
-    param(9, "quality", "Interpolation", 0.0, 2.0, 2.0, true, ""),
+    param(0, "gain", "Gain", "dB").range(-60.0, 12.0, 0.0),
+    param(1, "polyphony", "Polyphony", "voices").range(1.0, MAX_POLYPHONY as f64, 128.0).stepped(),
+    param(2, "tune", "Tune", "cents").range(-100.0, 100.0, 0.0),
+    param(3, "transpose", "Transpose", "semitones").range(-24.0, 24.0, 0.0).stepped(),
+    param(4, "attack", "Attack scale", "×").range(0.1, 10.0, 1.0),
+    param(5, "release", "Release scale", "×").range(0.1, 10.0, 1.0),
+    param(6, "velocity", "Velocity sensitivity", "×").range(0.0, 2.0, 1.0),
+    param(7, "release_level", "Release trigger level", "dB").range(-60.0, 12.0, 0.0),
+    param(8, "cutoff", "Filter cutoff", "semitones").range(-48.0, 48.0, 0.0),
+    param(9, "quality", "Interpolation", "").range(0.0, 2.0, 2.0).stepped(),
 ];
 
 pub fn by_id(id: u32) -> Option<(usize, &'static Param)> {

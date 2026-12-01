@@ -596,6 +596,9 @@ Run `nix flake check`, which builds paw and runs the following checks:
 - `cargo machete`, which fails on a dependency that no code uses, and
   `cargo deny check bans licenses sources`, which fails on a license that
   `deny.toml` does not allow.
+- Clippy with `--deny warnings` and the tests of each Rust crate of an
+  extension, for example `extension-sampler-clippy` and
+  `extension-sampler-tests` for the crate in `extensions/sampler/native`.
 - Vale on the documentation, which fails on an error.
 - The checks of the Lua and Teal code, which fail on a problem: the types
   of the Teal files (`tools/tlcheck.sh`), `luacheck` on the Lua files, and

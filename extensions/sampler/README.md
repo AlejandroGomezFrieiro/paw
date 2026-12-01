@@ -247,6 +247,8 @@ it.
   - the plugin through its CLAP entry, with MIDI 2.0 note-ons that carry
     attributes
   - `assert_no_alloc` around all that the audio thread does, which counts each allocation and free
+- `nix flake check` runs clippy and the same tests, as the checks
+  `extension-sampler-clippy` and `extension-sampler-tests`.
 - `native/test.sh` builds the plugin and runs the tests of the extension in
   paw (`tests.lua`) with the plugin on the plugin path, while the suite alone
   runs the tests that need no plugin.
