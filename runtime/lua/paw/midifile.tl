@@ -33,7 +33,6 @@ local type types = require("paw.types")
 local type Attr = types.NoteAttr
 local api = require("paw.api")
 local util = require("paw.util")
-local modifiers = require("paw.modifiers")
 local note_lists = require("paw.notes")
 local type Untyped = require("paw.untyped")
 
@@ -158,12 +157,13 @@ local record M
   end
 
   --- What the last export could not keep: note times and values rounded,
-  --- and moves left out.
+  --- moves left out, and the modifiers that passed their notes through.
   record Lost
     times: integer
     values: integer
     dropped: integer
     keys: integer
+    waits: {string}
   end
 
   --- What `import` takes: where (`start`, in beats; the cursor by
@@ -177,12 +177,15 @@ local record M
 
   --- What `export` writes: the parts (objects or ids), or the clips
   --- (ids), and the notes and moves that start from beat `from` up to
-  --- beat `to` of the song (all of them when not given).
+  --- beat `to` of the song (all of them when not given). Each clip gives
+  --- what it plays, through its modifier stacks; with `source`, its notes
+  --- as they are kept.
   record ExportOptions
     parts: {Untyped | integer}
     clips: {integer}
     from: number
     to: number
+    source: boolean
   end
 
   --- What `open` gives: the parts made, the notes, and what was left out.
@@ -1339,6 +1342,22 @@ local function in_time(at: number, opts: M.ExportOptions): boolean
   return at >= (opts.from or -math.huge) - 1e-9 and at < (opts.to or math.huge) - 1e-9
 end
 
+--- The notes and moves that a MIDI clip gives an export: what it plays,
+--- through its modifier stacks, or with `source` its notes as kept. Each
+--- modifier that passes its notes through goes into `lost.waits`.
+local function clip_content(
+  clip: Untyped, c: types.Clip, source: boolean, lost: M.Lost
+): {types.Note}, {types.Control}
+  if source then
+    return api.clip_notes(c.id), c.control_count > 0 and api.clip_controls(c.id) or {}
+  end
+  local played = clip:played() as types.Played
+  for _, why in ipairs(played.waits) do
+    lost.waits[#lost.waits + 1] = c.name .. ": " .. why
+  end
+  return played.notes, played.controls
+end
+
 local function export_part(part: Untyped, opts: M.ExportOptions, only: {integer: boolean}, lost: M.Lost): Track, number
   local out: Track = {name = part.name as string, notes = {}, controls = {}}
   local channel = default_channel(part)
@@ -1346,10 +1365,8 @@ local function export_part(part: Untyped, opts: M.ExportOptions, only: {integer:
   for _, clip in ipairs(part:clips() as {Untyped}) do
     local c = clip:get() as types.Clip
     if c.kind == "midi" and not c.muted and (not only or only[clip.id as integer]) then
-      -- The clip as it plays: its notes through the top of its
-      -- modifier stack (`paw.modifiers`), at the pitches and velocities they play.
-      local played = clip:shifted(modifiers.shift(c.modifiers))
-      for _, n in ipairs(note_lists.as_played(played:notes() as {types.Note}, c)) do
+      local notes, controls = clip_content(clip, c, opts.source, lost)
+      for _, n in ipairs(note_lists.as_played(notes, c)) do
         if in_time(c.start + n.start, opts) then
           local length = math.min(n.length, (opts.to or math.huge) - c.start - n.start)
           local note_meta = (n.meta or {}) as M.NoteMeta
@@ -1357,7 +1374,7 @@ local function export_part(part: Untyped, opts: M.ExportOptions, only: {integer:
             tick = (c.start + n.start) * EXPORT_PPQ,
             length = length * EXPORT_PPQ,
             pitch = n.pitch,
-            velocity = modifiers.velocity(c.modifiers, n.velocity),
+            velocity = n.velocity,
             channel = tonumber(note_meta.channel) and note_meta.channel - 1 or channel,
             lyric = n.lyric,
             attr = n.attr,
@@ -1368,7 +1385,7 @@ local function export_part(part: Untyped, opts: M.ExportOptions, only: {integer:
           end
         end
       end
-      for _, k in ipairs(c.control_count > 0 and played:controls() as {types.Control} or {}) do
+      for _, k in ipairs(controls) do
         local in_range = not k.key or (k.key >= 0 and k.key <= 127)
         if in_range and k.start >= -1e-9 and k.start < c.length - 1e-9 and in_time(c.start + k.start, opts) then
           local raw: Control = {
@@ -1401,6 +1418,21 @@ local function export_part(part: Untyped, opts: M.ExportOptions, only: {integer:
   return out, last
 end
 
+--- The modifiers that the last export played as if they were off, as one
+--- line, or nil: `riff: modifier 2: `arp` has not run yet, exported
+--- without it`.
+function M.waits_text(): string
+  local lost = M.last_export
+  if not lost or #lost.waits == 0 then
+    return nil
+  end
+  local out: {string} = {}
+  for _, why in ipairs(lost.waits) do
+    out[#out + 1] = why .. ", exported without it"
+  end
+  return table.concat(out, "; ")
+end
+
 --- What the last export could not keep, as one line, or nil: MIDI 1.0
 --- has 960 ticks to a beat here, values of 7 bits (14 for the pitch
 --- bend), and no controllers of one note but its pressure.
@@ -1428,6 +1460,7 @@ function M.lost_text(): string
       "left out %d key change%s that is not major or minor", lost.keys, lost.keys == 1 and "" or "s"
     )
   end
+
   return #out > 0 and table.concat(out, ", ") or nil
 end
 
@@ -1466,7 +1499,7 @@ function M.export(path: string, opts?: M.ExportOptions): integer
   }
   local notes = 0
   local last: number = 0
-  local lost: M.Lost = {times = 0, values = 0, dropped = 0, keys = 0}
+  local lost: M.Lost = {times = 0, values = 0, dropped = 0, keys = 0, waits = {}}
   M.last_export = lost
   for _, part in ipairs(parts) do
     local t, ends = export_part(part, opts, only, lost)

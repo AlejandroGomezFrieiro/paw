@@ -564,6 +564,42 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
             }
             Ok(mlua::Variadic::from_iter([LuaValue::Table(notes), LuaValue::Table(places)]))
         }
+        // What a MIDI clip plays: its notes through the modifier stack of the
+        // clip and then the stack of its lane, as the engine plays them. Each
+        // note that plays keeps the `id` of the note it comes from. `ink` is
+        // how many entries at the top of the stack of the clip a view shows
+        // as the notes themselves (0 when nil): `moved`, `made` and
+        // `dropped` compare what plays with the notes after those entries.
+        // With a range `{ from, to, low, high }`, only what sounds in it.
+        // An entry of an extension that has not run yet passes its notes
+        // through, and `waits` says so.
+        // @param range? types.NoteRange
+        // @param ink? integer
+        // @return types.Played
+        fn clip_played(lua, sh, (id, range, ink) => (Id, LuaValue, Option<usize>)) {
+            let range: NoteRange = if range.is_nil() { NoteRange::default() } else { from_lua(lua, range)? };
+            let played = sh.session.borrow().clip_played(id, &range, ink.unwrap_or(0)).lua()?;
+            let notes = lua.create_table_with_capacity(played.notes.len(), 0)?;
+            notes.set_metatable(Some(lua.array_metatable()))?;
+            for (i, n) in played.notes.iter().enumerate() {
+                notes.raw_seti(i + 1, note_to_lua(lua, n)?)?;
+            }
+            let out = to_lua(lua, &crate::session::Played { notes: Vec::new(), ..played })?;
+            if let LuaValue::Table(table) = &out {
+                table.raw_set("notes", notes)?;
+            }
+            Ok(out)
+        }
+        // What the note `note` (its id) of a MIDI clip plays, entry by entry
+        // after the first `ink` entries of the stack of the clip: the note
+        // as those entries leave it, and each entry that changes what it
+        // plays, with the notes after that entry. `K` in the piano roll
+        // says it in words.
+        // @param ink? integer
+        // @return types.PlayedTrace
+        fn clip_played_note(lua, sh, (id, note, ink) => (Id, u64, Option<usize>)) {
+            to_lua(lua, &sh.session.borrow().clip_played_note(id, note, ink.unwrap_or(0)).lua()?)
+        }
         // The note on `pitch` that sounds at `beat`, and its place in the notes of
         // the clip. Nothing when there is no such note.
         // @return types.Note, integer

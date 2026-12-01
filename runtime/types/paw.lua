@@ -13349,6 +13349,30 @@ function paw.api.clip_notes_reach(id) end
 ---@param to number?
 function paw.api.clip_peaks(id, n, from, to) end
 
+--- What a MIDI clip plays: its notes through the modifier stack of the
+--- clip and then the stack of its lane, as the engine plays them. Each
+--- note that plays keeps the `id` of the note it comes from. `ink` is
+--- how many entries at the top of the stack of the clip a view shows
+--- as the notes themselves (0 when nil): `moved`, `made` and
+--- `dropped` compare what plays with the notes after those entries.
+--- With a range `{ from, to, low, high }`, only what sounds in it.
+--- An entry of an extension that has not run yet passes its notes
+--- through, and `waits` says so.
+---@param id integer
+---@param range any
+---@param ink integer?
+function paw.api.clip_played(id, range, ink) end
+
+--- What the note `note` (its id) of a MIDI clip plays, entry by entry
+--- after the first `ink` entries of the stack of the clip: the note
+--- as those entries leave it, and each entry that changes what it
+--- plays, with the notes after that entry. `K` in the piano roll
+--- says it in words.
+---@param id integer
+---@param note integer
+---@param ink integer?
+function paw.api.clip_played_note(id, note, ink) end
+
 ---@param id integer
 function paw.api.clip_remove(id) end
 

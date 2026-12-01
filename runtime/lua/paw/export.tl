@@ -266,6 +266,7 @@ M.words = {
   {"loudness=", {"-14", "-16", "-23"}, "integrated loudness in LUFS"},
   {"level=", {"1", "2", "leaves"}, "with each=region: the regions of a level"},
   {"wait=", {"true"}, "export in the foreground"},
+  {"notes=", {"played", "source"}, "of a MIDI file: what plays, or the notes as kept"},
 }
 
 -- The kinds of the built-in devices that change their level by the level that they hear.
@@ -1801,7 +1802,7 @@ end
 -- MIDI files ---------------------------------------------------------------------------
 
 --- The words that a MIDI file takes. The others are for sound.
-local MIDI_WORDS: {string: boolean} = {each = true, ["in"] = true}
+local MIDI_WORDS: {string: boolean} = {each = true, ["in"] = true, notes = true}
 
 --- One MIDI file of an export: its path, and the parts or the clips it holds.
 local record MidiFile
@@ -1919,8 +1920,11 @@ end
 --- fields, and the time that they hold.
 local function midi_files(
   target: string, kind: MidiKind, clip_word: boolean, args: Args, range: Range
-): {MidiFile}, Span
+): {MidiFile}, Span, boolean
   local words = midi_words(args, target)
+  if words.notes and words.notes ~= "played" and words.notes ~= "source" then
+    error(string.format("notes=%s: a MIDI file takes notes=played or notes=source", words.notes), 0)
+  end
   local kinds = each_list(words.each)
   local each = kinds[1]
   if #kinds > 1 or (each and each ~= "part" and each ~= "clip") then
@@ -1963,7 +1967,26 @@ local function midi_files(
     end
     item.file = file
   end
-  return items, span
+  return items, span, words.notes == "source"
+end
+
+--- Write the MIDI 2 clip file `file` of the clip `id`: what it plays, or
+--- with `source` its notes as kept. Each modifier that passes its notes
+--- through goes into `waits` as words. Gives the count of notes.
+local function midi2_export(file: string, id: integer, source: boolean, waits: {string}): integer
+  local c = api.clip_get(id)
+  local notes, controls: {types.Note}, {types.Control}
+  if source then
+    notes, controls = api.clip_notes(id), api.clip_controls(id)
+  else
+    local played = api.clip_played(id)
+    notes, controls = played.notes, played.controls
+    for _, why in ipairs(played.waits) do
+      waits[#waits + 1] = c.name .. ": " .. why .. ", exported without it"
+    end
+  end
+  api.midi2_write(file, {notes = notes, controls = controls, length = c.length})
+  return #notes
 end
 
 --- Write the MIDI files of the words of `:export`: Standard MIDI files of
@@ -1981,7 +2004,7 @@ local function midi_export(args: Args, range: Range, bang: boolean, found: Found
     error("`" .. tostring(extra) .. "`: one target only; words take a value: each=part", 0)
   end
   local kind = midi_kind(target)
-  local files, span = midi_files(target, kind, clip_word, args, range)
+  local files, span, source = midi_files(target, kind, clip_word, args, range)
   -- No file is written when one of them cannot be.
   for _, f in ipairs(files) do
     if not bang and io.open(f.file) ~= nil and not in_renders(f.file) then
@@ -1990,26 +2013,32 @@ local function midi_export(args: Args, range: Range, bang: boolean, found: Found
   end
   local notes = 0
   local lost: string
+  local waits: {string} = {}
   for _, f in ipairs(files) do
     local dir = f.file:match("^(.*)/[^/]+$")
     if dir then
       pcall(api.fs_mkdir, dir)
     end
     if kind == "midi2" then
-      local id = f.clips[1]
-      local clip_notes = api.clip_notes(id)
-      api.midi2_write(f.file, {notes = clip_notes, controls = api.clip_controls(id), length = api.clip_get(id).length})
-      notes = notes + #clip_notes
+      notes = notes + midi2_export(f.file, f.clips[1], source, waits)
     else
-      notes = notes + paw.midifile.export(f.file, {parts = f.parts, clips = f.clips, from = span.from, to = span.to})
+      notes = notes + paw.midifile.export(
+        f.file, {parts = f.parts, clips = f.clips, from = span.from, to = span.to, source = source}
+      )
       lost = lost or paw.midifile.lost_text()
+      waits[#waits + 1] = paw.midifile.waits_text()
     end
   end
   local where = #files == 1 and shown(files[1].file)
     or string.format("%d files in %s", #files, shown(files[1].file:match("^(.*)/[^/]+$") or "."))
   paw.notify(
     string.format(
-      "exported %d note%s to %s%s", notes, notes == 1 and "" or "s", where, lost and ("; MIDI 1.0 " .. lost) or ""
+      "exported %d note%s to %s%s%s",
+      notes,
+      notes == 1 and "" or "s",
+      where,
+      lost and ("; MIDI 1.0 " .. lost) or "",
+      #waits > 0 and ("; " .. table.concat(waits, "; ")) or ""
     )
   )
 end
