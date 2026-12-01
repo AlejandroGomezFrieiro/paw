@@ -1403,7 +1403,8 @@ function paw.bounce.part(part, opts) end
 --- Render the parts of `ids` to audio, as one clip on a new part below
 --- the last of them, and mute them. The new part plays its sound where the
 --- first part sends its sound. `opts` is as for `paw.bounce.part`, and
---- `opts.tap = "pre"` takes one part only. Returns the new part, or nil
+--- `opts.tap = "pre"` takes one part only. A folder in `ids` stands for
+--- the parts in it. Returns the new part, or nil
 --- when there is nothing to render.
 ---@param ids any
 ---@param opts any
@@ -4724,6 +4725,11 @@ function paw.graph.import(owner, source, opts) end
 ---@param part any
 function paw.graph.inserts(part) end
 
+--- True when part `part` is a folder: a part that is there and has no
+--- head. Its parts play where the folder would play.
+---@param part any
+function paw.graph.is_folder(part) end
+
 --- The node that the lanes of a part feed: its head when the head is a
 --- strip, a bus or the master. Nil when the lanes are silent: the part is
 --- a folder, a VCA or not there.
@@ -4838,6 +4844,11 @@ function paw.grep.vimgrep(line, opts) end
 ---@param group any
 function paw.groups.add(part, group) end
 
+--- Give a folder a bus at 0 dB: it becomes a group whose fader and
+--- devices act on its members. False when `folder` is not a folder.
+---@param folder any
+function paw.groups.bus(folder) end
+
 --- How many groups a part is inside.
 ---@param part any
 function paw.groups.depth(part) end
@@ -4858,6 +4869,12 @@ function paw.groups.fold(group, on) end
 ---@param group any
 function paw.groups.folded(group) end
 
+--- The parts that the mute and the solo of a folder act on: its members,
+--- and the members of each folder in it. A group with a bus in a folder
+--- counts as one part, as its own switches act on its sum.
+---@param folder any
+function paw.groups.folder_parts(folder) end
+
 --- Put a group's members right under it, in the order they are in.
 ---@param group any
 function paw.groups.gather(group) end
@@ -4877,7 +4894,12 @@ function paw.groups.hidden(part, top) end
 ---@param above any
 function paw.groups.home(part, above) end
 
---- True if a part is a group.
+--- True if a part is a folder: a group with no strip of its own, whose
+--- members play where it would play.
+---@param part any
+function paw.groups.is_folder(part) end
+
+--- True if a part is a group: its head is a bus, or it is a folder.
 ---@param part any
 function paw.groups.is_group(part) end
 
@@ -4893,10 +4915,12 @@ function paw.groups.link(group, on) end
 function paw.groups.linked(group) end
 
 --- A new group that contains `parts` (ids or parts), above the first of
---- them. Returns the part of the group.
+--- them. With `sum`, the group is a folder: it has no strip, and its
+--- parts play where it plays. Returns the part of the group.
 ---@param parts any
 ---@param name any
-function paw.groups.make(parts, name) end
+---@param sum any
+function paw.groups.make(parts, name, sum) end
 
 --- The parts that belong to a group, in the order of the part list.
 ---@param group any
@@ -4921,6 +4945,26 @@ function paw.groups.remove(part, stay) end
 --- (see `paw.lanes`).
 ---@param opts any
 function paw.groups.rows(opts) end
+
+--- How many parts of a folder have `switch` on: all, some or none. A
+--- folder with no parts gives none.
+---@param folder any
+---@param switch any
+function paw.groups.share(folder, switch) end
+
+--- The parts `ids` with each folder replaced by its parts
+--- (`folder_parts`), each part once, in their order: the parts whose
+--- strips a loop over `ids` changes.
+---@param ids any
+function paw.groups.sounding(ids) end
+
+--- Set `switch` of each part of a folder: on, unless all of them have it
+--- on already, when `on` is nil. Gives the message that says what
+--- changed, or nil when the folder has no parts.
+---@param folder any
+---@param switch any
+---@param on any
+function paw.groups.switch(folder, switch, on) end
 
 --- The parts to draw under a row that is open in place, or nil
 --- (`paw.groups.rows` asks for each row).

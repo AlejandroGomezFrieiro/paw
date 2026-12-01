@@ -312,7 +312,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 
 - `paw.bounce.describe(clip)`: What `K` says of a clip that a bounce muted: the part that plays it now. Nil for another clip.
 - `paw.bounce.part(part, opts)`: Render a part (its id, or the part) to audio, as one clip on a new part below it, and mute it. `paw.bounce(part, opts)` is the same. The new part plays its sound where the old one sends it. `opts.tap` is where the render listens: `"post"` (the default) holds the part's devices, fader and pan, but not its groups or the master, and the new part's fader starts at 0 dB. `"pre"` is before the fader: the new part gets the volume, pan and sends of the old one, and the automation of its volume and pan. `opts.start` and `opts["end"]` are the beats to render. Without them, it renders from the first clip to the end of the last, and mutes the whole part. With them, it cuts the clips at those beats and mutes only the parts between them, and `K` on such a part names the new part. `opts.tail` is the seconds after the end (2). `opts.name` names the new part ("<name> (bounced)" by default). It uses `paw.render`, so `render.before` runs. Returns the new part, or nil when there is nothing to render.
-- `paw.bounce.parts(ids, opts)`: Render the parts of `ids` to audio, as one clip on a new part below the last of them, and mute them. The new part plays its sound where the first part sends its sound. `opts` is as for `paw.bounce.part`, and `opts.tap = "pre"` takes one part only. Returns the new part, or nil when there is nothing to render.
+- `paw.bounce.parts(ids, opts)`: Render the parts of `ids` to audio, as one clip on a new part below the last of them, and mute them. The new part plays its sound where the first part sends its sound. `opts` is as for `paw.bounce.part`, and `opts.tap = "pre"` takes one part only. A folder in `ids` stands for the parts in it. Returns the new part, or nil when there is nothing to render.
 
 ## Module paw.bytes
 
@@ -1099,6 +1099,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.graph.head(part)`: The id of the head node of a part, or nil for a folder or a part that is not there.
 - `paw.graph.import(owner, source, opts)`: Apply a text to the part graph of a part, as `:w` does in its buffer: one undo step that says what changed. With `{ file = true }`, `source` is the path of a file, and an error names the file and the line: `bass.chain:7: no part or lane "Drumz"; nothing changed`. A part or a file that is not there gives a refusal that says so.
 - `paw.graph.inserts(part)`: The devices of a part, in the order of its chain, each with the part it listens to (`key`).
+- `paw.graph.is_folder(part)`: True when part `part` is a folder: a part that is there and has no head. Its parts play where the folder would play.
 - `paw.graph.lanes_feed(part)`: The node that the lanes of a part feed: its head when the head is a strip, a bus or the master. Nil when the lanes are silent: the part is a folder, a VCA or not there.
 - `paw.graph.name(part)`: The name of a part.
 - `paw.graph.node(id)`: A node of a part graph, as the kernel keeps it now.
@@ -1126,21 +1127,27 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 ## Module paw.groups
 
 - `paw.groups.add(part, group)`: Put a part into a group: it then sounds through the group, unless it was sent somewhere of its own. A group cannot go inside itself, nor inside a group that it holds: the error says so.
+- `paw.groups.bus(folder)`: Give a folder a bus at 0 dB: it becomes a group whose fader and devices act on its members. False when `folder` is not a folder.
 - `paw.groups.depth(part)`: How many groups a part is inside.
 - `paw.groups.dissolve(group)`: Undo a group: its members go up a level and the group, if it holds nothing of its own (no clips, no devices), goes away.
 - `paw.groups.fold(group, on)`: Fold a group away, or open it, in the current window: `on` nil flips it. View state: no undo step (paw/folds.tl).
 - `paw.groups.folded(group)`: True if the parts of a group are folded and hidden, in the window a view shows (paw/folds.tl).
+- `paw.groups.folder_parts(folder)`: The parts that the mute and the solo of a folder act on: its members, and the members of each folder in it. A group with a bus in a folder counts as one part, as its own switches act on its sum.
 - `paw.groups.gather(group)`: Put a group's members right under it, in the order they are in.
 - `paw.groups.hidden(part, top)`: True if a part is hidden: inside a folded group. Inside group `top` (the group of a narrowed window), only the groups inside it count. `top` itself is open there.
 - `paw.groups.home(part, above)`: The group that a new part goes into when it is added next to `part` (`o`, `O`, `:nest.new`): below an open group's own row, that group; else the group of `part`. Nil at the top level, and for a group in another place (a subproject) than `part`.
-- `paw.groups.is_group(part)`: True if a part is a group.
+- `paw.groups.is_folder(part)`: True if a part is a folder: a group with no strip of its own, whose members play where it would play.
+- `paw.groups.is_group(part)`: True if a part is a group: its head is a bus, or it is a folder.
 - `paw.groups.link(group, on)`: Link the faders of a group's members, or let them go: `on` nil flips it.
 - `paw.groups.linked(group)`: True if the faders of the members of a group are linked. When one moves, the others move by the same number of dB. This is separate from the routing, which a group also has.
-- `paw.groups.make(parts, name)`: A new group that contains `parts` (ids or parts), above the first of them. Returns the part of the group.
+- `paw.groups.make(parts, name, sum)`: A new group that contains `parts` (ids or parts), above the first of them. With `sum`, the group is a folder: it has no strip, and its parts play where it plays. Returns the part of the group.
 - `paw.groups.members(group)`: The parts that belong to a group, in the order of the part list.
 - `paw.groups.of(part)`: The group a part belongs to (its id), or nil.
 - `paw.groups.remove(part, stay)`: Remove a part from its group, up one level. It sounds where the group sounds, and it is in the parent group of the group, if any. It moves out of the rows of the group, unless `stay`.
 - `paw.groups.rows(opts)`: The parts that are drawn, in order: all but those folded away in the window (`paw.folds`), and in a scope only those of the scope (`paw.scope`). Rows of the arrange view and of a graphical frontend are places in this list. With `{ lanes = true }`, every row: `{ part = id }` for a part and `{ part = id, lane = id }` for an automation lane shown under it (see `paw.lanes`).
+- `paw.groups.share(folder, switch)`: How many parts of a folder have `switch` on: all, some or none. A folder with no parts gives none.
+- `paw.groups.sounding(ids)`: The parts `ids` with each folder replaced by its parts (`folder_parts`), each part once, in their order: the parts whose strips a loop over `ids` changes.
+- `paw.groups.switch(folder, switch, on)`: Set `switch` of each part of a folder: on, unless all of them have it on already, when `on` is nil. Gives the message that says what changed, or nil when the folder has no parts.
 - `paw.groups.under(row)`: The parts to draw under a row that is open in place, or nil (`paw.groups.rows` asks for each row).
 
 ## Module paw.harmony
