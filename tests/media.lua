@@ -598,8 +598,10 @@ test("an audio clip is reversed, normalized and glued without touching its file"
   eq(#paw.media.edits(clip), 0, "one undo step puts it back")
   eq(clip.offset, 1, "offset and all")
 
-  local gain = paw.media.normalize(clip, -6)
-  T.near(gain, -6 - 20 * math.log10(0.5), 0.01, "normalizing sets the clip's gain")
+  local normalized
+  paw.media.normalize(clip, -6, function(landed) normalized = landed end)
+  T.until_(function() return normalized end, "the normalize to land")
+  T.near(normalized.gain, -6 - 20 * math.log10(0.5), 0.01, "normalizing sets the clip's gain")
   T.near(T.render({ tail = 0, ["end"] = 2 }).peak, 10 ^ (-6 / 20), 0.01, "to bring its peak to the level")
   api.undo_checkpoint()
   paw.undo()
@@ -610,7 +612,9 @@ test("an audio clip is reversed, normalized and glued without touching its file"
   paw.flush()
   local mix = T.render({ tail = 0, bits = 32 })
   api.undo_checkpoint()
-  local result = paw.media.glue(clip)
+  local result
+  paw.media.glue(clip, function(landed) result = landed end)
+  T.until_(function() return result end, "the glue to land")
   paw.flush()
   eq(result.glued, 2, "the clip and the one touching it are glued")
   eq(#t:clips(), 2, "into one clip, beside the one apart")
@@ -623,6 +627,127 @@ test("an audio clip is reversed, normalized and glued without touching its file"
   paw.undo()
   eq(#t:clips(), 3, "one undo step brings the clips back")
   T.fails(function() paw.media.glue(apart) end, "nothing to glue", "a clip with nothing beside it")
+end)
+
+--- The label of the undo step that the project is at.
+local function undo_label()
+  local current = api.undo_current()
+  for _, state in ipairs(api.undo_tree().states) do
+    if state.id == current then return state.label end
+  end
+end
+
+--- A part with two audio clips side by side, the cursor on the first, at
+--- half and a quarter of full scale.
+local function two_clips()
+  T.start()
+  paw.ui.focus("arrange")
+  local t = paw.add_part({ name = "Vox" })
+  local a = t:add_clip({ file = steady(T.scratch .. "/vox-a.wav", 1, 0.5), start = 0, length = 2 })
+  t:add_clip({ file = steady(T.scratch .. "/vox-b.wav", 1, 0.25), start = 2, length = 2 })
+  paw.flush()
+  api.undo_checkpoint()
+  paw.cursor.set_part(t)
+  return t, a
+end
+
+test(
+  ":clip.normalize and :clip.glue return before their work ends, and each result is one undo step with its message",
+  function()
+    local t, a = two_clips()
+    T.keys(":clip.normalize -12<CR>")
+    eq(paw.ui.message.text, "normalizing " .. a.name .. "…", "the key says what runs")
+    eq(api.pending().in_flight.clip_jobs, 1, "the key did not wait: the work is in flight")
+    eq(a.gain, 0, "and nothing changed yet")
+    T.settle()
+    eq(paw.ui.message.text, a.name .. ": clip gain -6.0 dB", "the result says what it did")
+    eq(undo_label(), "normalize " .. a.name, "as one undo step")
+    T.keys("u")
+    eq(a.gain, 0, "that u undoes")
+
+    local name = a.name
+    T.keys(":clip.glue<CR>")
+    eq(paw.ui.message.text, "gluing " .. name .. "…", "a glue says what runs")
+    eq(api.pending().in_flight.clip_jobs, 1, "and does not wait for its render")
+    eq(#t:clips(), 2, "the clips stay until it ends")
+    T.settle()
+    eq(#t:clips(), 1, "one clip in place of the two")
+    eq(paw.ui.message.text:match("^glued 2 clips into "), "glued 2 clips into ", "said")
+    eq(undo_label(), "glue " .. name, "one undo step")
+    T.keys("u")
+    eq(#t:clips(), 2, "that u undoes")
+  end
+)
+
+test(
+  "a normalize or a glue lands nowhere when it is stopped, or when what it depends on changes, and says so",
+  function()
+    local rows = {
+      {
+        "normalize",
+        "the same key again",
+        function() T.keys(":clip.normalize -12<CR>") end,
+        "stopped normalizing Vox-a",
+      },
+      { "normalize", "Esc", function() T.keys("<Esc>") end, "stopped normalizing Vox-a" },
+      {
+        "normalize",
+        "a trim",
+        function(clip) clip.length = 1 end,
+        "Vox-a changed before the normalize ended: nothing is changed",
+      },
+      { "normalize", "a delete", function(clip) clip:remove() end, "Vox-a is gone: the normalize is dropped" },
+      { "glue", "the same key again", function() T.keys(":clip.glue<CR>") end, "stopped gluing Vox-a" },
+      { "glue", "Esc", function() T.keys("<Esc>") end, "stopped gluing Vox-a" },
+      {
+        "glue",
+        "a gain change",
+        function(clip) clip.gain = -3 end,
+        "Vox-a changed before the glue ended: nothing is changed, and its file went to unused/",
+      },
+      {
+        "glue",
+        "a delete",
+        function(clip) clip:remove() end,
+        "Vox-a is gone: the glue is dropped, and its file went to unused/",
+      },
+    }
+    for _, row in ipairs(rows) do
+      local command, what, during, said = row[1], row[2], row[3], row[4]
+      local t, a = two_clips()
+      a.name = "Vox-a"
+      paw.flush()
+      T.keys(":clip." .. command .. (command == "normalize" and " -12" or "") .. "<CR>")
+      during(a)
+      paw.flush()
+      T.settle()
+      eq(paw.ui.message.text, said, command .. ", " .. what)
+      eq(#t:clips(), a:exists() and 2 or 1, command .. ", " .. what .. ": no glue lands")
+      if a:exists() and command == "normalize" then eq(a.gain, 0, what .. ": no gain lands") end
+    end
+  end
+)
+
+test("a rename while a normalize runs keeps it", function()
+  local _, a = two_clips()
+  T.keys(":clip.normalize -12<CR>")
+  a.name = "Lead"
+  paw.flush()
+  T.settle()
+  T.near(a.gain, -5.9794, 1e-3, "the gain lands")
+end)
+
+test("a script that starts a job through paw.api and lands nothing can start the same job again", function()
+  local _, a = two_clips()
+  local first = api.clip_normalize(a.id, -12)
+  T.settle()
+  local again = api.clip_normalize(a.id, -12)
+  eq(again.stopped, nil, "the job that ended is not stopped")
+  eq(again.job ~= nil and again.job ~= first.job, true, "a new job starts")
+  T.fails(function() api.clip_job_apply(first.job) end, "no clip job", "the result before is dropped")
+  T.settle()
+  eq(api.clip_job_apply(again.job).state, "done", "the new job lands")
+  T.near(a.gain, -5.9794, 1e-3, "its gain")
 end)
 
 --- Thirty seconds at a level of one half: long enough to be decoded apart

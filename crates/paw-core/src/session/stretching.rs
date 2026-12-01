@@ -827,6 +827,37 @@ impl Session {
         }
     }
 
+    /// Whether each sound that a render of `project` at `rate` plays is
+    /// ready, with no wait: each file decoded, and each version of a
+    /// stretched or edited clip made. What is missing is asked for: a
+    /// decode apart, a hash in the background, a bake. Each rings the loop
+    /// when it ends.
+    pub(super) fn render_sounds_ready(&mut self, project: &Project, rate: u32) -> bool {
+        let files: HashSet<std::path::PathBuf> = project
+            .all_parts()
+            .flat_map(|part| part.clips.iter().chain(&part.cues).filter_map(|c| sound_file(c)).chain(crate::freeze::frozen_file(part)))
+            .collect();
+        let mut ready = true;
+        for file in &files {
+            let played = self.audio.get(file, rate, self.now, &mut self.doc.warnings);
+            ready &= played.is_some() || self.audio.unreadable(file);
+        }
+        if !ready {
+            return false;
+        }
+        let keys = wanted(project, rate, &self.sources);
+        let unhashed: Vec<std::path::PathBuf> = keys.iter().filter(|key| key.source.is_none()).map(|key| key.file.clone()).collect();
+        if !unhashed.is_empty() {
+            self.sources.notice(unhashed.iter().map(std::path::PathBuf::as_path));
+            return false;
+        }
+        for key in &keys {
+            self.audio.stretched(key, self.now, &mut self.doc.warnings);
+        }
+        self.audio.upkeep.exporting.extend(keys.iter().cloned());
+        !self.audio.renders.making(keys.iter())
+    }
+
     /// Wait up to `limit` for every version `project`'s clips play at
     /// `rate`: for rendering, which needs them all. They are made before
     /// the rest, and pinned in the cache while the render runs.

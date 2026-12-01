@@ -100,6 +100,24 @@ impl Upkeep for Freezes {
     }
 }
 
+/// The jobs of normalize and glue on audio clips.
+struct ClipJobs;
+
+impl Upkeep for ClipJobs {
+    fn name(&self) -> &'static str {
+        "clip_jobs"
+    }
+    fn kind(&self) -> Woken {
+        Woken::CLIP_JOBS
+    }
+    fn poll(&self, session: &mut Session) -> bool {
+        session.poll_clip_jobs()
+    }
+    fn agenda(&self, session: &Session, _: ScheduleTime) -> Agenda {
+        session.clip_jobs_agenda()
+    }
+}
+
 /// What the engine plays from the disk: a file heard on its own, read on
 /// a thread of its own, and the song, read ahead of the playhead.
 struct Playback;
@@ -238,8 +256,8 @@ impl Upkeep for Plugins {
 }
 
 /// The parts, in the order of a turn.
-pub(crate) const UPKEEPS: [&dyn Upkeep; 10] =
-    [&Takes, &Render, &Freezes, &Playback, &Loads, &Hashes, &Bakes, &Devices, &Files, &Plugins];
+pub(crate) const UPKEEPS: [&dyn Upkeep; 11] =
+    [&Takes, &Render, &Freezes, &Playback, &Loads, &Hashes, &Bakes, &ClipJobs, &Devices, &Files, &Plugins];
 
 /// The agenda of the live plugins, from whether each wants to be looked
 /// at (`Controller::wants_idle`: an open window, a call it asked for, a

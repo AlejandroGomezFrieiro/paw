@@ -1,10 +1,10 @@
 ---
 id: TASK-514
 title: 'Selections as sets: keep, select in and split (SS2)'
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-11-30T20:21:00Z'
-updated_date: '2026-12-01T00:49:00Z'
+updated_date: '2026-12-01T01:40:00Z'
 labels:
   - agent:builder
   - ux
@@ -51,4 +51,6 @@ Bundle SS2 of the selection design backlog/docs/designs/selection-sets.md (ADR 0
 2026-12-01: review: merge after a short round (queries over the set only, with a bench; 0bar refused; completion of the held kind).
 
 2026-12-01: round 2 done (queries read only the set's clips: g/ 8.6 ms on 3 of 500 clips; gv swaps with the set before). Merge queue after SS1b.
+
+On main in merge 3a93b3e202b3 (2026-12-01), set Done by tools/board-sync.sh.
 <!-- SECTION:NOTES:END -->

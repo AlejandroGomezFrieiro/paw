@@ -205,6 +205,11 @@ impl AudioCache {
         loaded
     }
 
+    /// The decoded sound of a file, when it is held: never decodes.
+    pub(crate) fn loaded(&self, path: &Path) -> Option<Arc<AudioData>> {
+        self.files.get(path)?.clone()
+    }
+
     /// The length of a file in seconds. A file decoded apart is not
     /// waited for: its length comes from its header, or is guessed from
     /// its size when the header gives none (`decode::guessed_seconds`).

@@ -2208,11 +2208,40 @@ local record types
     edits: integer
   end
 
-  --- What `clip_glue` gives: the new clip, its file, and how many were glued.
-  record ClipGlued
+  --- What `clip_normalize` and `clip_glue` give: the number of the job that
+  --- runs now, and the job of the same clips that the ask stopped. The same
+  --- ask again gives no job.
+  record ClipJobAsked
+    job: integer
+    stopped: integer
+  end
+
+  --- What a job on audio clips does.
+  enum ClipJobKind
+    "normalize"
+    "glue"
+  end
+
+  --- Where the result of a job on audio clips landed: "done" in the
+  --- project, or nowhere, as its clips "changed" or are "gone".
+  enum ClipJobLanded
+    "done"
+    "changed"
+    "gone"
+  end
+
+  --- What `clip_job_apply` gives: where the result landed, and for a
+  --- normalize the new gain in dB, for a glue the new clip, its file and how
+  --- many clips it joined, and where the file of a glue that landed nowhere
+  --- went, in `unused/`.
+  record ClipJobApplied
+    state: ClipJobLanded
+    kind: ClipJobKind
+    gain: number
     id: integer
     file: string
     glued: integer
+    unused: string
   end
 
   --- A MIDI 2.0 clip file (`clipfile`): `length` in beats; `skipped` says

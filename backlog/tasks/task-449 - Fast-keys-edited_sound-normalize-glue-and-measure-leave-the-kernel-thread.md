@@ -1,10 +1,10 @@
 ---
 id: TASK-449
 title: 'Fast keys: edited_sound, normalize, glue and measure leave the kernel thread'
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-11-29T17:45:00Z'
-updated_date: '2026-11-30T23:51:00Z'
+updated_date: '2026-12-01T01:56:00Z'
 labels:
   - agent:builder
   - performance
@@ -49,4 +49,6 @@ The ticket for decode, resample and peaks moves those jobs off the kernel thread
 2026-12-01: review: merge, with one round (glue and tempo race tests, edits path test, stale check narrowed, dropped glue file to unused/, untracked Ended jobs). Sent back.
 
 2026-12-01: fix round done (race table for normalize and glue, edits path, narrow stale check, dropped glue file to unused/). Merge queue after TASK-308, full suite.
+
+On main in merge 873da2f0a480 (2026-12-01), set Done by tools/board-sync.sh.
 <!-- SECTION:NOTES:END -->
