@@ -26,7 +26,7 @@ end
 M.slug = slug
 
 local function read(path)
-  local text = maps.read(path)
+  local text = paw.fs.read(path)
   if not text then error("cannot read " .. tostring(path), 0) end
   return text
 end

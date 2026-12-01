@@ -5,14 +5,6 @@ local api = paw.api
 
 local MARKS = { ok = "ok", warn = "WARN", fail = "FAIL", skip = "skipped" }
 
-local function read(path)
-  local file = io.open(path, "r")
-  if not file then return nil end
-  local text = file:read("*a")
-  file:close()
-  return text
-end
-
 local function cell(text) return (tostring(text or ""):gsub("|", "\\|"):gsub("\n", " ")) end
 
 local function seconds(s)
@@ -29,12 +21,12 @@ return function(M, util)
     local function add(label, value)
       if value and value ~= "" then out[#out + 1] = { label, tostring(value) } end
     end
-    local function line(path) return (read(path) or ""):match("^[^\n]*") end
+    local function line(path) return (paw.fs.read(path) or ""):match("^[^\n]*") end
     add("Program", "paw " .. tostring(paw.version))
     add("Kernel", line("/proc/sys/kernel/osrelease"))
-    add("System", (read("/etc/os-release") or ""):match('PRETTY_NAME="?([^"\n]*)"?'))
+    add("System", (paw.fs.read("/etc/os-release") or ""):match('PRETTY_NAME="?([^"\n]*)"?'))
     add("Host", line("/proc/sys/kernel/hostname"))
-    local cpu = read("/proc/cpuinfo") or ""
+    local cpu = paw.fs.read("/proc/cpuinfo") or ""
     local _, cores = cpu:gsub("\nprocessor", "")
     add(
       "Processor",
@@ -44,7 +36,7 @@ return function(M, util)
         cores + (cpu:match("^processor") and 1 or 0)
       )
     )
-    local memory = tonumber((read("/proc/meminfo") or ""):match("MemTotal:%s*(%d+)"))
+    local memory = tonumber((paw.fs.read("/proc/meminfo") or ""):match("MemTotal:%s*(%d+)"))
     add("Memory", memory and string.format("%.1f GB", memory / 1048576))
     add("Sound system", e.backend)
     add("Output", e.device)
@@ -84,7 +76,7 @@ return function(M, util)
       if name and (not newest or name > newest) then newest = name end
     end
     if not newest then return nil end
-    local decoded = paw.json.decode(read(M.dir() .. "/" .. newest .. ".json") or "")
+    local decoded = paw.json.decode(paw.fs.read(M.dir() .. "/" .. newest .. ".json") or "")
     return decoded, newest
   end
 

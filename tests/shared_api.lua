@@ -76,6 +76,52 @@ test("paw.util.copy copies tables all the way down", function()
   eq(b.name, "n", "and has its values")
 end)
 
+test("paw.fs reads a file and a JSON file, and gives nil and a message for a missing or wrong file", function()
+  local dir = T.scratch .. "/shared-fs-json"
+  T.after(function() pcall(api.fs_remove, dir) end)
+  local path = dir .. "/sub/state.json"
+  eq(paw.fs.write_json(path, { name = "Bass", list = { 1, 2 } }), true, "write_json makes the folder")
+  eq(paw.fs.read_json(path), { name = "Bass", list = { 1, 2 } }, "read_json gives the value back")
+  eq(paw.fs.read(path):sub(-1), "\n", "the file ends with a new line")
+  local text, why = paw.fs.read(dir .. "/nothing.txt")
+  eq(text, nil, "a missing file gives nil")
+  eq(why:find(dir .. "/nothing.txt", 1, true) ~= nil, true, "and a message that names it: " .. tostring(why))
+  T.write_file(dir .. "/bad.json", "{ not json")
+  local value, bad = paw.fs.read_json(dir .. "/bad.json")
+  eq(value, nil, "text that is not JSON gives nil")
+  eq(bad:find(dir .. "/bad.json", 1, true) ~= nil, true, "and a message that names the file: " .. tostring(bad))
+  local ok, cannot = paw.fs.write_json(dir .. "/bad.json/inside.json", {})
+  eq(ok, nil, "a file under a file gives nil")
+  eq(type(cannot), "string", "and a message")
+end)
+
+test("paw.util: dirname, basename, shell_quote, sorted_keys, shallow_copy, exists and fail", function()
+  local cases = {
+    { "/a/b.wav", "/a", "b.wav" },
+    { "b.wav", ".", "b.wav" },
+    { "/b.wav", "/", "b.wav" },
+  }
+  for _, c in ipairs(cases) do
+    eq(paw.util.dirname(c[1]), c[2], "dirname of " .. c[1])
+    eq(paw.util.basename(c[1]), c[3], "basename of " .. c[1])
+  end
+  eq(paw.util.shell_quote("it's"), "'it'\\''s'", "a quote in the text")
+  eq(paw.util.sorted_keys({ [10] = 1, [2] = 1, [1] = 1 }), { 1, 2, 10 }, "numbers by value")
+  eq(paw.util.sorted_keys({ b = 1, a = 1 }), { "a", "b" }, "texts in order")
+  local inner = { 1 }
+  local copy = paw.util.shallow_copy({ inner = inner, n = 2 })
+  eq(copy.inner == inner and copy.n == 2, true, "a shallow copy shares the tables in it")
+  eq(paw.util.shallow_copy(5), 5, "a value that is not a table is given back")
+  T.fresh()
+  local id = paw.add_part({ name = "Here" }).id
+  eq(paw.util.exists(api.part_get, id), true, "a part that is there")
+  eq(paw.util.exists(api.part_get, nil), false, "no id")
+  api.part_remove(id)
+  eq(paw.util.exists(api.part_get, id), false, "a part that is gone")
+  T.fails(function() paw.util.fail("bar %d of %s", 3, "song") end, "^bar 3 of song$", "fail formats its text")
+  T.fails(function() paw.util.fail("50% done") end, "^50%% done$", "with no values the text stays as it is")
+end)
+
 test(
   "a table marked as a JSON array is written as one when it is empty",
   function() eq(api.json_encode({ list = api.json_array(), map = {} }), '{"list":[],"map":{}}', "[] and {}") end

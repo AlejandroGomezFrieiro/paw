@@ -23,13 +23,12 @@ extensions/vinput/lua/vinput/run.lua 2 the logs of the virtual input, in the sta
 runtime/lua/paw/autosave.lua 2 the autosave files, in the state folder
 runtime/lua/paw/export.tl 1 the hidden file of a mix that is rendered for its gain, which the watch skips
 runtime/lua/paw/frontend/dialogs.tl 2 the layout of the window, in the state folder
-runtime/lua/paw/fx.lua 2 the presets of devices, in the data folder
+runtime/lua/paw/fx.lua 1 the presets of devices, in the data folder
 runtime/lua/paw/lang.tl 2 the compiled Teal, in the cache
 runtime/lua/paw/layout.tl 2 the saved layouts, in the state folder
 runtime/lua/paw/loading.tl 1 what is remembered of a project's plugins, in the state folder
 runtime/lua/paw/lsp/init.tl 4 the files that a language server reads, in the temporary folder
 runtime/lua/paw/recent.tl 2 the list of recent projects, in the state folder
 runtime/lua/paw/scope.tl 1 the held renders of the scope, in the data folder
-runtime/lua/paw/shada.tl 2 the shared data of the sessions, in the state folder
 runtime/lua/paw/step.tl 2 the step controls, in the state folder
 runtime/lua/paw/views/files.lua 2 the record of a file in the trash, and an empty folder that an undo removes: the watch counts no folder

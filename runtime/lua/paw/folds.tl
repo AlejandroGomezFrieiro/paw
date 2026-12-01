@@ -32,6 +32,7 @@
 --
 -- Written in Teal (paw/lang.tl): the build compiles it to Lua.
 local api = require("paw.api")
+local util = require("paw.util")
 local songmaster = require("paw.songmaster")
 local events = require("paw.events")
 local timegrid = require("paw.timegrid")
@@ -111,7 +112,7 @@ M.generation = 0
 local changed: events.Event<events.Payload> = events.event("fold.changed")
 
 local function exists(id: integer): boolean
-  return id ~= nil and (pcall(api.part_get, id))
+  return util.exists(api.part_get, id)
 end
 
 local function name_of(id: integer): string

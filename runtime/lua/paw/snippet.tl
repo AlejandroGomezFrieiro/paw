@@ -324,17 +324,6 @@ local harmony = paw.harmony
 
 local RANK: {Origin: integer} = {extension = 1, config = 2}
 
---- A copy of a table with the same fields.
-local record Opaque
-end
-local function shallow<T>(t: T): T
-  local out: {string: Opaque} = {}
-  for k, v in pairs(t as {string: Opaque}) do
-    out[k] = v
-  end
-  return out as T
-end
-
 --- Add a snippet, or replace one of the same name. A snippet from an
 --- extension never replaces one from the user's configuration.
 function M.add(spec: Spec): Spec
@@ -347,7 +336,7 @@ function M.add(spec: Spec): Spec
   if old and RANK[old.source] > RANK[source] then
     return old
   end
-  local entry = shallow(spec)
+  local entry = util.shallow_copy(spec)
   entry.source, entry.desc, entry.views = source, spec.desc or "", spec.views or {"pianoroll"}
   entry.owner = paw.ext.current and paw.ext.current.name or spec.owner
   M.list[spec.name] = entry
@@ -638,7 +627,7 @@ local function run(spec: Spec, opts: ContextOptions, index: {string: integer}): 
     if k == 1 then
       c = ctx
     else
-      local next_opts = shallow(opts)
+      local next_opts = util.shallow_copy(opts)
       next_opts.at, next_opts.selection = at, false
       c = M.context(next_opts)
     end

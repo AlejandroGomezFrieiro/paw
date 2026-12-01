@@ -111,10 +111,6 @@ local record Before
   measure: boolean
 end
 
---- A value that a copy passes on and never reads.
-local record Value
-end
-
 -- What this module reads of `paw`, which paw/init.lua makes, and of the
 -- modules that it calls: their parts that it uses.
 local type UiModule = require("paw.ui")
@@ -174,19 +170,10 @@ M.ranges = {
   end,
 }
 
---- A shallow copy of a record.
-local function copy<T>(t: T): T
-  local out: {string: Value} = {}
-  for k, v in pairs(t as {string: Value}) do
-    out[k] = v
-  end
-  return out as T
-end
-
 --- The options as the kernel takes them: `range` turned into `start` and
 --- `end`, and what only Lua knows taken out.
 local function kernel_opts(opts: Options): types.RenderOptions
-  local out = copy(opts or {})
+  local out = util.shallow_copy(opts or {})
   local range = out.range
   out.range, out.background, out.format, out.quiet = nil, nil, nil, nil
   if out.rate then
@@ -329,7 +316,7 @@ function M.render(path: string, opts?: Options): types.RenderResult
     paw.notify(why, "warn")
   end
   -- As `render.done` says of a render in the background.
-  local finished = copy(info)
+  local finished = util.shallow_copy(info)
   finished.path = info.path or path
   events.emit(M.finished, finished)
   return info

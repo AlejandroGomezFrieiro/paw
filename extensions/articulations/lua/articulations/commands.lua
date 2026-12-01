@@ -15,7 +15,7 @@ local command = paw.command
 local M = {}
 local roll = paw.ui.views:get("pianoroll")
 
-local function fail(text) error(text, 0) end
+local fail = paw.util.fail
 
 local function words(ctx) return (tostring(ctx.args[1] or ""):match("^%s*(.-)%s*$")) end
 
@@ -582,7 +582,7 @@ end, {
 command("art.import", function(ctx)
   local path = words(ctx):gsub("^~", os.getenv("HOME") or "~")
   if path == "" then fail("which .reabank? `art.import ~/Reaticulate.reabank`") end
-  local text = maps.read(path)
+  local text = paw.fs.read(path)
   if not text then fail("cannot read " .. path) end
   local specs, stats = gen.reabank(text)
   local dir = api.env().config_dir .. "/articulations/reaticulate"
@@ -622,7 +622,7 @@ command("art.new", function(ctx)
   local name = words(ctx)
   if name == "" then fail("`art.new <name>`: a map to fill in, in <config>/articulations") end
   local path = api.env().config_dir .. "/articulations/" .. gen.slug(name) .. maps.SUFFIX
-  if maps.read(path) then fail(path .. " is there already") end
+  if paw.fs.read(path) then fail(path .. " is there already") end
   local spec = {
     name = name,
     keyswitches = "C1-B1",

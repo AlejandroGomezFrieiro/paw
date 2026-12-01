@@ -13,6 +13,7 @@ package.loaded["paw"] = paw
 
 paw.util = require("paw.util")
 paw.inspect = paw.util.inspect
+paw.fs = require("paw.fs")
 -- Pure transforms of lists of notes (paw/notes.tl).
 paw.notes = require("paw.notes")
 

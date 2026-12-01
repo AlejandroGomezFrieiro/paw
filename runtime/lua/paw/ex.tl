@@ -220,9 +220,7 @@ local function plural(n: integer, word: string): string
   return n .. " " .. word .. (n == 1 and "" or "s")
 end
 
-local function fail(text: string, ...: string | number)
-  error(string.format(text, ...), 0)
-end
+local fail = util.fail
 
 -- Views ----------------------------------------------------------------------------
 --

@@ -28,6 +28,7 @@
 -- Written in Teal (paw/lang.tl): the build compiles it to Lua.
 local api = require("paw.api")
 local util = require("paw.util")
+local fs = require("paw.fs")
 local md = require("paw.markdown")
 local seats = require("paw.seats")
 local events = require("paw.events")
@@ -230,16 +231,6 @@ M.extra = {}
 
 -- Files -------------------------------------------------------------------------
 
-local function read_file(path: string): string
-  local f = io.open(path, "r")
-  if not f then
-    return nil
-  end
-  local text = f:read("*a")
-  f:close()
-  return text
-end
-
 local function list_dir(dir: string): {types.DirEntry}
   local ok, items = pcall(api.read_dir, dir) as (boolean, {types.DirEntry})
   return ok and items or {}
@@ -331,7 +322,7 @@ local function readme_order(docs: string): {string: string}, {string: integer}
   end
   local kind: string
   local n = 0
-  for line in (read_file(docs .. "/README.md") or ""):gmatch("[^\n]*") do
+  for line in (fs.read(docs .. "/README.md") or ""):gmatch("[^\n]*") do
     local heading = line:match("^##%s+(.-)%s*$")
     if heading then
       kind = by_title[heading:lower()]
@@ -973,10 +964,10 @@ local function build_now(pause?: function()): Index
     pause()
     -- docs/README.md orders the contents.
     if source.readme then
-      parts[#parts + 1] = read_file(source.readme) or ""
+      parts[#parts + 1] = fs.read(source.readme) or ""
     end
     if not source.index then
-      local text = source.text and source.text() or read_file(source.path) or ""
+      local text = source.text and source.text() or fs.read(source.path) or ""
       local cached = parsed[source.path]
       if not (cached and cached.text == text) then
         cached = {text = text, blocks = md.parse(text, pause)}

@@ -680,7 +680,7 @@ local function shell(cmd, events)
   if not fh then return nil, "no room for the filter's input" end
   fh:write(table.concat(lines, "\n"), "\n")
   fh:close()
-  local pipe = io.popen("(" .. cmd .. ") < '" .. path:gsub("'", "'\\''") .. "' 2>&1")
+  local pipe = io.popen("(" .. cmd .. ") < " .. paw.util.shell_quote(path) .. " 2>&1")
   local out = pipe and pipe:read("*a") or ""
   if pipe then pipe:close() end
   os.remove(path)

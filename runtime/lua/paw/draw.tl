@@ -538,11 +538,6 @@ function M.level(peak: number): number
   return paw.util.clamp((db + 60) / 60, 0, 1)
 end
 
---- Where on a meter `width` cells long a level in dB falls, from 0.
-function M.db_cell(db: number, width: integer): integer
-  return math.floor(paw.util.clamp((db + 60) / 60, 0, 1) * (width - 1) + 0.5)
-end
-
 --- A level meter `width` cells wide for a linear peak: a thin rail, lit
 --- from the left, green then yellow then red. With `hold` (a linear peak),
 --- the loudest of late is marked.

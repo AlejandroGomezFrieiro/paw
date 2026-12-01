@@ -753,14 +753,7 @@ end
 -- not compile a loop that makes one.
 local function by_start(a, b) return a.start < b.start end
 
-local function sorted_keys(t)
-  local out = {}
-  for k in pairs(t) do
-    out[#out + 1] = k
-  end
-  table.sort(out)
-  return out
-end
+local sorted_keys = paw.util.sorted_keys
 
 --- Write a transcription (`tr`, with `o` as `notation.model.transcription`
 --- gives them) as a score, measure by measure, each from the memo where

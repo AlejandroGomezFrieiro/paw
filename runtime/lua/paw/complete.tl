@@ -280,24 +280,13 @@ local function stamp_of(clip_id: integer): integer
   return ok and c.stamp or nil
 end
 
---- A copy of a table with the same fields.
-local record Opaque
-end
-local function shallow<T>(t: T): T
-  local out: {string: Opaque} = {}
-  for k, v in pairs(t as {string: Opaque}) do
-    out[k] = v
-  end
-  return out as T
-end
-
 --- Add a source, or replace the one of the same name.
 function M.register(spec: Source)
   assert(
     spec is Source and type(spec.name) == "string" and type(spec.complete) == "function",
     "usage: paw.complete.register({ name = ..., complete = function(ctx, done) ... end })"
   )
-  local source = shallow(spec)
+  local source = util.shallow_copy(spec)
   source.priority = spec.priority or 0
   source.views = spec.views or {"pianoroll"}
   source.auto = spec.auto ~= false
@@ -687,7 +676,7 @@ function M.request(trigger?: Trigger): integer
       end
     end
     -- Each source gets a context of its own to keep or change.
-    local own = shallow(ctx)
+    local own = util.shallow_copy(ctx)
     local ask = function(): string source.complete(own, done) end
     local ok, err = pcall(function(): string return limit.named("the completion source " .. source.name, ask) end)
     if not ok then
@@ -849,7 +838,7 @@ function M.accept(next_only?: boolean): boolean
   if next_only and (#rest + #remove_later + #velocities_later + #controls_later) > 0 then
     -- What is left keeps showing: the item without what was written, and
     -- no other alternative, since the others started from before it.
-    local left = shallow(item)
+    local left = util.shallow_copy(item)
     left.notes, left.remove, left.velocities, left.controls = rest, remove_later, velocities_later, controls_later
     shown.items = {left}
     shown.index = 1

@@ -216,20 +216,11 @@ end
 
 local function kind_dir(kind) return M.presets_dir() .. "/" .. safe(kind) end
 
-local function read_json(path)
-  local file = io.open(path, "r")
-  if not file then return nil end
-  local data = paw.json.decode(file:read("*a"))
-  file:close()
-  return data
-end
+local read_json = paw.fs.read_json
 
 local function write_json(path, data)
-  pcall(paw.api.fs_mkdir, (path:match("^(.*)/[^/]*$")))
-  local file = io.open(path, "w")
-  if not file then error("cannot write " .. path, 3) end
-  file:write(paw.json.encode(data, true), "\n")
-  file:close()
+  local ok, why = paw.fs.write_json(path, data)
+  if not ok then error("cannot write " .. why, 3) end
 end
 
 local function as_device(device)

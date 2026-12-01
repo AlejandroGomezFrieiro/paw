@@ -163,10 +163,6 @@ local record Paw is partial.Paw
 end
 local paw = (_G as {string: Paw}).paw
 
---- A value that `copy` passes on and never reads.
-local record Value
-end
-
 local record M
   type Key = Key
   type KeyArg = KeyArg
@@ -205,14 +201,6 @@ options.define(
   "chords", "names" as LabelHow, {type = {"string", "boolean"}, values = {"names", "roman", "both", false}}
 ) -- chord symbols in the piano roll's ruler: "names", "roman", "both" or false
 options.define("harmony_step", 0.5) -- beats: the shortest chord the built-in reading finds is about twice this
-
-local function copy<T>(t: T): T
-  local out: {string: Value} = {}
-  for k, v in pairs(t as {string: Value}) do
-    out[k] = v
-  end
-  return out as T
-end
 
 -- Theory: pitch classes, keys and scales -------------------------------------------
 
@@ -962,7 +950,7 @@ local function reading(): Reading
     if a == x.at and z == x.at + x.length then
       return x
     end
-    local cut = copy(x)
+    local cut = util.shallow_copy(x)
     cut.at, cut.length = a, z - a
     return cut
   end
@@ -996,7 +984,7 @@ local function reading(): Reading
   for _, c in ipairs(chords) do
     -- What the provider says is kept (a server's `function`, `cadence`,
     -- its own name and numeral); what it leaves out is filled in.
-    local chord = copy(c as Chord)
+    local chord = util.shallow_copy(c as Chord)
     chord.root = M.pitch_class(c.root)
     chord.bass = M.pitch_class(c.bass or c.root)
     chord.quality = read.by_quality[c.quality] and c.quality or ALIAS[c.quality] or c.quality

@@ -102,10 +102,6 @@ local type ClipRef = integer | types.Clip
 --- A part: its id, or the part itself (`paw.part`).
 local type PartRef = integer | contracts.PartHandle
 
---- A value that `copy` passes on and never reads.
-local record Value
-end
-
 --- A note or a controller move: what `same_moved` compares of each.
 local record Item
   start: number
@@ -173,14 +169,6 @@ local record M
 end
 
 local EPS = 1e-9
-
-local function copy<T>(t: T): T
-  local out: {string: Value} = {}
-  for k, v in pairs(t as {string: Value}) do
-    out[k] = v
-  end
-  return out as T
-end
 
 local function clip_of(clip: ClipRef): types.Clip
   if clip is types.Clip then
@@ -762,7 +750,7 @@ end
 local function shifted<T>(list: {T}, by: number): {T}
   local out: {T} = {}
   for i, item in ipairs(list or {}) do
-    out[i] = copy(item)
+    out[i] = util.shallow_copy(item)
     (out[i] as Moving).start = (item as Moving).start + by
   end
   return out
@@ -1017,7 +1005,7 @@ function M.record_over(id: integer): integer
       local by = paw.stretch.file_seconds(r, c.start - from)
       local lined: {types.TakeData} = {}
       for i, sound in ipairs(sounds) do
-        local content = copy(sound)
+        local content = util.shallow_copy(sound)
         content.offset = sound.offset + by
         lined[i] = {name = names[i], content = content}
       end
