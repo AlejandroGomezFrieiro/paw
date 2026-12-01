@@ -21,8 +21,8 @@
 //! the head (`graph/routes.rs`). The head of a root part is the master
 //! ([`Project::mark_roots`](super::Project::mark_roots)). A side-chain and
 //! a further output of a device are fields of the device in the inserts,
-//! and a lane feeds the head of its part with no wire, until lanes hold
-//! their arm and mute. `sync/compose.rs` composes the project graph from
+//! and a lane feeds the head of its part with no wire, unless it has a
+//! strip of its own (`graph/lane_strips.rs`). `sync/compose.rs` composes the project graph from
 //! the part graphs. `graph/validate.rs` holds the rules of the wires.
 
 use std::collections::BTreeMap;
@@ -37,6 +37,7 @@ use super::{AutoMode, Chain, DeviceInst, Id, LaneId, MidiOutput};
 use crate::attr_map::AttrMap;
 
 mod head;
+mod lane_strips;
 mod paths;
 mod producers;
 mod routes;
@@ -46,9 +47,10 @@ mod types;
 mod validate;
 
 pub(crate) use paths::{Local, PartPaths, local_word, made_word};
+pub(crate) use lane_strips::{LaneStripRecord, lane_strip_place};
 pub(crate) use producers::{LaneName, ProducerRecord, producer_place};
 pub(crate) use types::ClipStreams;
-pub(crate) use routes::{Made, Routes, made_of, midi_out_id, moved_node, owner_of, producer_id, send_id};
+pub(crate) use routes::{MAX_LANE_STRIPS, MAX_SENDS, Made, Routes, lane_strip_id, made_of, midi_out_id, moved_node, owner_of, producer_id, send_id};
 
 /// The nodes of the mix that one part owns, and the wires that end in it.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -63,17 +65,25 @@ pub(crate) struct PartGraph {
     /// a parameter, or to the state port, of a node of the part. No rule
     /// of the routes of sound reads them (`model/curves.rs`).
     pub lane_wires: Vec<LaneWire>,
+    /// The strip that each clip lane with a strip of its own feeds, in
+    /// place of the head: one of `nodes`, a lane strip (`lane_strips.rs`).
+    /// A lane that is not here feeds the head.
+    pub lane_feeds: BTreeMap<LaneId, NodeId>,
     /// The lines of wires that the file of the part gives and that name no
     /// node of the project: they play nothing, and the file keeps them as
     /// it read them.
     pub unresolved: Vec<String>,
+    /// The names of the lanes that the file of the part gives a lane strip
+    /// and that are no audio lane of the part, until the read of the
+    /// project takes them as problems ([`Project::take_lost_lane_strips`]).
+    pub lost_lanes: Vec<String>,
 }
 
 impl PartGraph {
     /// A graph with one node, `head`, as its head.
     pub(crate) fn with_head(head: Node) -> Self {
         let id = head.id;
-        Self { head: Some(id), nodes: BTreeMap::from([(id, head)]), wires: Vec::new(), lane_wires: Vec::new(), unresolved: Vec::new() }
+        Self { head: Some(id), nodes: BTreeMap::from([(id, head)]), wires: Vec::new(), lane_wires: Vec::new(), lane_feeds: BTreeMap::new(), unresolved: Vec::new(), lost_lanes: Vec::new() }
     }
 
     /// A graph with one strip at 0 dB, centered, as its head: the graph of

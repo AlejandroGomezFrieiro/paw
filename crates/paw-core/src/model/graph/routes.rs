@@ -29,8 +29,20 @@ const MADE: u64 = 1 << 52;
 const PLACE_BITS: u32 = 12;
 /// The place of the MIDI output.
 const MIDI_OUT_PLACE: u64 = (1 << PLACE_BITS) - 1;
-/// The place of the first producer node: the places under it are of sends.
+/// The place of the first producer node: the places under it are of sends
+/// and lane strips.
 const PRODUCER_PLACE: u64 = 1 << (PLACE_BITS - 1);
+/// The place of the first lane strip: the places under it are of sends.
+const LANE_STRIP_PLACE: u64 = 1 << (PLACE_BITS - 2);
+/// The most sends that a part has: the places from 1 up to the first lane
+/// strip.
+pub(crate) const MAX_SENDS: usize = (LANE_STRIP_PLACE - 1) as usize;
+/// The most lane strips that a part has: the places from the first lane
+/// strip up to the first producer.
+pub(crate) const MAX_LANE_STRIPS: usize = (PRODUCER_PLACE - LANE_STRIP_PLACE) as usize;
+/// The most producers that a part has: the places from the first producer
+/// up to the MIDI output.
+pub(crate) const MAX_PRODUCERS: usize = (MIDI_OUT_PLACE - PRODUCER_PLACE) as usize;
 
 /// The end of a wire held by [`Part::hold_routes`] for an output into the
 /// root part of the place, whichever part that is: no part makes it.
@@ -49,6 +61,11 @@ pub(crate) fn send_id(part: Id, index: usize) -> NodeId {
 /// The id of the node of producer `index` of part `part`.
 pub(crate) fn producer_id(part: Id, index: usize) -> NodeId {
     made_id(part, PRODUCER_PLACE + index as u64)
+}
+
+/// The id of the node of lane strip `index` of part `part`.
+pub(crate) fn lane_strip_id(part: Id, index: usize) -> NodeId {
+    made_id(part, LANE_STRIP_PLACE + index as u64)
 }
 
 /// The id of the MIDI output node of part `part`.
@@ -91,6 +108,9 @@ pub(crate) enum Made {
     MidiOut,
     /// A producer node, by its place among the producers of the part.
     Producer(usize),
+    /// A strip that clip lanes of the part feed in place of the head, by
+    /// its place among the lane strips of the part.
+    LaneStrip(usize),
 }
 
 /// What the made node `node` is for ([`Made`]).
@@ -102,6 +122,7 @@ pub(crate) fn made_of(node: NodeId) -> Option<Made> {
         MIDI_OUT_PLACE => Some(Made::MidiOut),
         0 => None,
         place if place >= PRODUCER_PLACE => usize::try_from(place - PRODUCER_PLACE).ok().map(Made::Producer),
+        place if place >= LANE_STRIP_PLACE => usize::try_from(place - LANE_STRIP_PLACE).ok().map(Made::LaneStrip),
         place => usize::try_from(place - 1).ok().map(Made::Send),
     }
 }
@@ -239,13 +260,14 @@ impl Part {
 
     /// Give the part the send nodes of `sends`, with the wires from the
     /// head into them, in place of the ones that it has. The wires out of
-    /// them are the business of the parts of their targets.
+    /// them are the business of the parts of their targets. A send after
+    /// the first [`MAX_SENDS`] gets no node.
     fn put_send_nodes(&mut self, sends: &[Send]) {
         self.drop_send_nodes(|_| true);
         let Some(head) = self.graph.head else { return };
         let part = self.id();
         let graph = Arc::make_mut(&mut self.graph);
-        for (index, send) in sends.iter().enumerate() {
+        for (index, send) in sends.iter().take(MAX_SENDS).enumerate() {
             let id = send_id(part, index);
             let body = Body::Send(SendNode { level_db: send.level, pre: send.pre });
             graph.nodes.insert(id, Node { id, name: String::new(), mute: false, body });

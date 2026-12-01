@@ -3,10 +3,10 @@ id: TASK-470
 title: >-
   Lanes: :lane.strip gives a lane its own strip, so two armed audio lanes hear
   two inputs
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-11-30T10:03:00Z'
-updated_date: '2026-12-01T02:38:00Z'
+updated_date: '2026-12-01T03:36:00Z'
 labels:
   - agent:builder
   - follow-up
@@ -46,4 +46,6 @@ Follow-up of TASK-312.4 (MX-4, AC5 part). :lane.strip makes a strip for one clip
 2026-12-01: review findings and the mixer column done (full suite 212). Left: the folder rule in check_folder after TASK-464 lands; then merge.
 
 2026-12-01: merged main (9 conflicts, both sides kept); check_folder refuses a part with lane strips. Merge queue after TASK-519.
+
+On main in merge a48f86318f98 (2026-12-01), set Done by tools/board-sync.sh.
 <!-- SECTION:NOTES:END -->

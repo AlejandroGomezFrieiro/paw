@@ -10,7 +10,7 @@ use chain_syntax::{
 use serde_json::Value as Json;
 
 use super::{Paths, field, json_field, json_text, switch};
-use crate::chain_text::{lane_wires, producers};
+use crate::chain_text::{lane_strips, lane_wires, producers};
 use crate::model::chain::{Branch, BuiltinSplit, Chain, Link, Node as ChainNode, Split};
 use crate::model::graph::{Body as NodeBody, End, Io, IoKind, Node, Port, PortRef, Strip, Wire, made_of, made_word};
 use crate::model::ids::NodeId;
@@ -57,6 +57,7 @@ pub(crate) fn write(part: &Part, paths: &Paths, files: &[DeviceFiles], inserts: 
         graph.extend(producers::wire_lines(part, id, producer).into_iter().map(Item::Wire));
     }
     graph.extend(lane_wires::lines(part).into_iter().map(Item::Wire));
+    graph.extend(lane_strips::wire_lines(part).into_iter().map(Item::Wire));
     let name = (!part.name.is_empty()).then(|| part.name.clone());
     let document = Document { header: Header { version: VERSION, name, ..Header::default() }, graph, ..Document::default() };
     let mut text = chain_syntax::print(&document);

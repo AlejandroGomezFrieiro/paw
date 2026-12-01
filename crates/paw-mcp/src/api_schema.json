@@ -1029,6 +1029,13 @@
         "description": "The properties of the stream of the lane, such as `channels`\nof audio or `lyrics` of MIDI. They replace the properties that\nthe lane had; an empty table gives the defaults of the stream.",
         "type": "object",
         "x-teal": "StreamProps"
+      },
+      "strip": {
+        "description": "The lane plays into a strip of its own, not into the strip of\nits part. Only an audio lane takes one.",
+        "type": [
+          "boolean",
+          "null"
+        ]
       }
     },
     "type": "object"
@@ -1529,7 +1536,7 @@
         "type": "string"
       },
       "mix": {
-        "description": "The faders, pans, mutes and outputs of the parts that play.",
+        "description": "The faders, pans, mutes and outputs of the parts that play, and\ntheir lane strips.",
         "type": "string"
       },
       "tempo": {
@@ -2140,6 +2147,24 @@
     "format": "uint64",
     "minimum": 0,
     "type": "integer"
+  },
+  "LaneStripView": {
+    "description": "A clip lane with a strip of its own, and the node of the strip.",
+    "properties": {
+      "lane": {
+        "$ref": "#/$defs/LaneId"
+      },
+      "strip": {
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      }
+    },
+    "required": [
+      "lane",
+      "strip"
+    ],
+    "type": "object"
   },
   "LaneTarget": {
     "description": "What a lane moves.",
@@ -2924,6 +2949,13 @@
           "null"
         ]
       },
+      "lane_strips": {
+        "description": "Each clip lane with a strip of its own (`:lane.strip`), and the\nid of the node of that strip, in the order of the lanes.",
+        "items": {
+          "$ref": "#/$defs/LaneStripView"
+        },
+        "type": "array"
+      },
       "lanes": {
         "description": "The lanes of the part, of every kind, in order: each clip lane\nwith its takes, and each curve and state lane without its points.",
         "items": {
@@ -3064,6 +3096,7 @@
       "master",
       "monitor",
       "heard",
+      "lane_strips",
       "automation",
       "graph",
       "listens",

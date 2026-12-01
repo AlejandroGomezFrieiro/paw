@@ -294,6 +294,7 @@ text. A local id after `#` names a node of that part.
 | `@"Drums/Kick"` | the part Kick in the folder Drums |
 | `@"Bass#s1"` | the first send of Bass |
 | `@"Bass#midi"` | the MIDI output of Bass |
+| `@"Duo#l1"` | the first strip of a clip lane of Duo (`:lane.strip`) |
 | `@"Bass#12"` | the node 12 of Bass, for example a device |
 | `@"Bass#12.gain"` | the port `gain` of the node 12 of Bass. A port follows a local id only. |
 | `@"Kick#3"` | when two parts are called Kick, the one whose head is the node 3 |

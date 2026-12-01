@@ -244,6 +244,7 @@ impl Project {
             ("a VCA over it", part.vcas().next().is_some()),
             ("parts that play into it", fed),
             ("lanes wired to it", !part.graph.lane_wires.is_empty()),
+            ("lane strips", part.lane_strips().next().is_some()),
             ("a fader that is not at 0 dB", part.volume() != 0.0),
             ("a pan that is not centered", part.pan() != 0.0),
             ("mute", part.is_muted()),

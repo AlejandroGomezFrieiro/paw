@@ -327,6 +327,14 @@ impl ProjectGraph {
         role.has_slot().then_some(head)
     }
 
+    /// The nodes of part `part` that have a slot and are not its head: its
+    /// lane strips, in the order of their ids.
+    pub(crate) fn other_slots(&self, part: Id) -> impl Iterator<Item = NodeId> + '_ {
+        let shape = self.pieces.get(&part).map(|p| &p.read.shape);
+        let head = shape.and_then(|s| s.head).map(|(head, _)| head);
+        shape.into_iter().flat_map(|s| &s.nodes).filter(move |(node, role)| role.has_slot() && Some(*node) != head).map(|(node, _)| *node)
+    }
+
     /// The VCA nodes whose fader node `member` follows, in the order of
     /// their parts.
     pub(crate) fn vcas_of(&self, member: NodeId) -> &[NodeId] {
@@ -550,11 +558,17 @@ impl<'g> Resolver<'g> {
         part.read.shape.nest.and_then(|n| self.index.masters.get(&Some(n)).copied()).unwrap_or(self.master)
     }
 
-    /// Where the node `node` of `piece` goes: the row of the stem that the
-    /// part is, the part that places the nest of a nest's master, the
-    /// wire that leaves the node, or the default ([`default_feed`]).
-    fn output_of(&self, piece: &Piece, role: Role, wire: Option<NodeId>) -> Option<NodeId> {
+    /// Where the node `node` of `piece` goes: the wire that leaves a node
+    /// that is not the head, else the head of its part; for the head, the
+    /// row of the stem that the part is, the part that places the nest of
+    /// a nest's master, the wire that leaves the node, or the default
+    /// ([`default_feed`]).
+    fn output_of(&self, piece: &Piece, node: NodeId, role: Role, wire: Option<NodeId>) -> Option<NodeId> {
         let shape = &piece.read.shape;
+        let head = shape.head.filter(|(_, role)| role.has_slot()).map(|(head, _)| head);
+        if head.is_some_and(|head| head != node) {
+            return wire.or(head);
+        }
         if let Some(head) = self.placements.stems.get(&piece.part.id()).and_then(|row| self.slot_head(*row)) {
             return Some(head);
         }
@@ -614,7 +628,7 @@ impl<'g> Resolver<'g> {
         let mut edges = Vec::new();
         for piece in self.pieces.values().filter(|p| p.part.id() != self.master) {
             for (node, role) in piece.read.shape.nodes.iter().filter(|(_, role)| role.has_slot()) {
-                let to = self.output_of(piece, *role, outputs.get(node).copied());
+                let to = self.output_of(piece, *node, *role, outputs.get(node).copied());
                 edges.push(Edge::Output { from: *node, to });
             }
             for (node, level_db, pre) in &piece.read.sends {

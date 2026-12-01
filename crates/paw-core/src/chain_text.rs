@@ -12,6 +12,7 @@
 
 pub(crate) mod apply;
 mod graph;
+pub(crate) mod lane_strips;
 pub(crate) mod lane_wires;
 pub(crate) mod print;
 pub(crate) mod producers;

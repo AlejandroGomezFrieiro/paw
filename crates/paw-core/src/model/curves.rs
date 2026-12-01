@@ -321,7 +321,7 @@ impl Target {
             Target::Send { node, param } => {
                 let index = made_of(*node).and_then(|made| match made {
                     Made::Send(index) => Some(index + 1),
-                    Made::MidiOut | Made::Producer(_) => None,
+                    Made::MidiOut | Made::Producer(_) | Made::LaneStrip(_) => None,
                 });
                 format!("Send {} {}", index.unwrap_or_default(), param.key())
             }
@@ -346,7 +346,7 @@ pub(crate) fn end_of_text(part: Id, base: LaneBase, text: &str) -> Option<PortRe
     let (word, key) = text.split_once('.')?;
     let node = match local_word(word)? {
         Local::Made(Made::Send(index)) => send_id(part, index),
-        Local::Made(Made::MidiOut | Made::Producer(_)) => return None,
+        Local::Made(Made::MidiOut | Made::Producer(_) | Made::LaneStrip(_)) => return None,
         Local::Number(id) => NodeId::new(id),
     };
     Some(match base {
