@@ -1,14 +1,13 @@
 //! The search for missing files: by name and by size, in folders read
 //! once, and only a file with the same hash is taken.
 
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{HashMap, HashSet};
 use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 
 use super::files::{derived_files, files, map_files};
 use crate::media::{MediaRecord, Sources};
-use crate::model::{ClipContent, Project};
+use crate::model::Project;
 
 /// How deep, and how far, the search for a missing file by name looks.
 const SEARCH_DEPTH: usize = 8;
@@ -200,7 +199,11 @@ impl Finder {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeSet;
+    use std::sync::Arc;
+
     use super::*;
+    use crate::model::ClipContent;
     use crate::session::media::{files, other_sound};
 
     /// A project in `dir` whose one clip plays `media/take.wav`, which held
