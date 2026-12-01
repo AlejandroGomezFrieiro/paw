@@ -2,20 +2,10 @@
 -- Vim, a failure is one clear line and never a stack traceback, value
 -- prompts, relative paths and `:cd`, `:set` on a list option.
 local T = ...
-local test, eq, fresh, keys = T.test, T.eq, T.fresh, T.keys
+local test, eq, keys = T.test, T.eq, T.keys
 local api = paw.api
 
-local function start()
-  fresh()
-  paw.keymap.feed("<Esc><Esc>")
-  while paw.ui.float do
-    paw.ui.close()
-  end
-  paw.ui.focus("arrange")
-  -- The errors these tests make on purpose count as read when they end,
-  -- so that the key line of the tests after them is as it always is.
-  T.after(function() paw.emit("command.pre", { name = "messages", command = "messages", args = {} }) end)
-end
+local function start() return T.start({ read_errors = true }) end
 
 local function message() return paw.ui.message and paw.ui.message.text or "" end
 

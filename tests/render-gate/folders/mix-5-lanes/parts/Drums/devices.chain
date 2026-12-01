@@ -1,0 +1,3 @@
+chain 2 "Drums"
+strip #95 gain=-6dB
+  drums #96

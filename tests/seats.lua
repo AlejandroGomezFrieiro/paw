@@ -4,18 +4,11 @@
 -- points the way it does. Loaded by tests/suite.lua with its helpers.
 local T = ...
 local advance = T.advance
-local test, eq, fresh = T.test, T.eq, T.fresh
+local test, eq = T.test, T.eq
 local api = paw.api
 local K = paw._kernel
 
-local function start()
-  fresh()
-  paw.keymap.feed("<Esc><Esc>")
-  while paw.ui.float do
-    paw.ui.close()
-  end
-  paw.ui.focus("arrange")
-end
+local start = T.start
 
 --- Do `fn` as the kernel does a turn for `seat`, and come back to the
 --- instance's seat after, as it does.

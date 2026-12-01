@@ -4,19 +4,12 @@
 -- run-the-window-without-a-graphics-card.md). Loaded
 -- by tests/suite.lua with its helpers.
 local T = ...
-local test, eq, fresh = T.test, T.eq, T.fresh
+local test, eq = T.test, T.eq
 local api = paw.api
 
 local keys = T.keys
 
-local function start()
-  fresh()
-  paw.keymap.feed("<Esc><Esc>")
-  while paw.ui.float do
-    paw.ui.close()
-  end
-  paw.ui.focus("arrange")
-end
+local start = T.start
 
 --- The messages after the message `from` (the last one when the test began,
 --- see `mark`), as one text. The list keeps the last 500 messages, so a

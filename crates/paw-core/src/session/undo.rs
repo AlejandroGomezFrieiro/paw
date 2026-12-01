@@ -673,29 +673,16 @@ fn part_name(t: &Part) -> String {
     }
 }
 
-/// The fields of `part` that differ from `prev`, by name.
+/// The fields of `part` that differ from `prev`, by name
+/// ([`Part::changed_fields`]), but for the lists that the history gives
+/// a line of each item of, and `graph`, which `vcas` and `device order`
+/// say in words.
 fn part_changes(prev: &Part, part: &Part) -> Vec<&'static str> {
-    let checks: [(&str, bool); 15] = [
-        ("name", prev.name != part.name),
-        ("volume", prev.volume() != part.volume()),
-        ("pan", prev.pan() != part.pan()),
-        ("mute", prev.is_muted() != part.is_muted()),
-        ("solo", prev.solo() != part.solo()),
-        ("armed", prev.armed() != part.armed()),
-        ("vcas", !prev.vcas().eq(part.vcas())),
-        ("color", prev.color != part.color),
-        ("meta", prev.meta != part.meta),
-        ("kind", prev.kind != part.kind),
-        ("parent", prev.parent != part.parent),
-        ("input", prev.input() != part.input()),
-        ("monitor", prev.monitor() != part.monitor()),
-        ("midi_input", prev.midi_input() != part.midi_input()),
-        ("height", prev.height != part.height),
-    ];
-    let mut fields: Vec<&str> = checks
-        .into_iter()
-        .filter_map(|(field, differs)| differs.then_some(field))
-        .collect();
+    const LISTED: [&str; 5] = ["devices", "clips", "cues", "lanes", "graph"];
+    let mut fields: Vec<&'static str> = part.changed_fields(prev).into_iter().filter(|field| !LISTED.contains(field)).collect();
+    if !prev.vcas().eq(part.vcas()) {
+        fields.push("vcas");
+    }
     // The same devices in another order.
     let order = |t: &Part| t.devices().iter().map(|d| d.id).collect::<Vec<_>>();
     if order(prev) != order(part)
@@ -774,7 +761,7 @@ impl Diff {
                 continue;
             }
             let mut fields = part_changes(prev, part);
-            fields.extend(routes);
+            fields.extend(routes.into_iter().filter(|route| !fields.contains(route)).collect::<Vec<_>>());
             if !fields.is_empty() {
                 self.parts.changed += 1;
                 let name = if prev.name != part.name {

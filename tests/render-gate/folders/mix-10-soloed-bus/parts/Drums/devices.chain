@@ -1,0 +1,3 @@
+chain 2 "Drums"
+bus #208 solo=on
+  eq #209

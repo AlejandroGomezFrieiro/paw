@@ -3,7 +3,7 @@
 -- its return row, and its devices see its own bars. Loaded by
 -- tests/suite.lua with its helpers.
 local T = ...
-local test, eq, fresh = T.test, T.eq, T.fresh
+local test, eq = T.test, T.eq
 local api = paw.api
 local L = paw.layout
 local keys = T.keys
@@ -20,11 +20,7 @@ local function reset()
   paw.ui.focus("arrange")
 end
 
-local function start()
-  fresh()
-  api.engine_restart({})
-  reset()
-end
+local function start() return T.start({ engine = true, setup = reset }) end
 
 local function screen() return table.concat(api.ui_snapshot(W, H), "\n") end
 

@@ -4,7 +4,7 @@ title: Session subsystems become modules that own their state
 status: In Progress
 assignee: []
 created_date: '2026-12-01T11:06:00Z'
-updated_date: '2026-12-01T13:29:00Z'
+updated_date: '2026-12-01T14:24:00Z'
 labels:
   - agent:builder
   - architecture
@@ -46,4 +46,10 @@ crates/paw-core/src/session.rs holds 43 field groups (lines 329-393), and 49 imp
 
 <!-- SECTION:NOTES:BEGIN -->
 2026-12-01: started on the branch of TASK-546.
+
+2026-12-01: reported. files_watch, recording, render, media logic and stretching logic moved to child modules of state; ast-grep rule session-module-state; ADR 0117 proposed. Review running.
+
+2026-12-01: review: merge (behaviour kept, audio thread untouched). Small fixes asked (doc comments, rule globs). Accepted: media and stretching get logic modules only; their state stays in sounds until AudioCache splits (TASK-554).
+
+2026-12-01: fixes 8103244 (doc comments, rule covers the folders by glob and catches Session paths). Merge queued after 545.
 <!-- SECTION:NOTES:END -->

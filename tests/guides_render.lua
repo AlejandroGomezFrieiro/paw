@@ -3,19 +3,12 @@
 -- Loaded by tests/suite.lua with its helpers. The guides that load an
 -- extension run last (`T.last`), so that its commands do not reach the other tests.
 local T = ...
-local test, eq, near, fresh = T.test, T.eq, T.near, T.fresh
+local test, eq, near = T.test, T.eq, T.near
 local api = paw.api
 
 local keys = T.keys
 
-local function start()
-  fresh()
-  paw.keymap.feed("<Esc><Esc>")
-  while paw.ui.float do
-    paw.ui.close()
-  end
-  paw.ui.focus("arrange")
-end
+local start = T.start
 
 local function exists(path)
   local f = io.open(path, "rb")

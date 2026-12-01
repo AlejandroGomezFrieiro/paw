@@ -1,0 +1,21 @@
+chain 2 "T1"
+strip #1 chain.root=100 chain.branch=101
+  rack #113 mix=0.75 gain=2dB linked.json="{\"of\":115,\"overrides\":{\"ids\":{\"116\":113,\"117\":114,\"118\":11}}}"
+    | #114
+      gain #11 gain=-4 pan=-0.5
+  band #102 xover=120,2000
+    | #103
+      gain #12 gain=-2 pan=0
+      gain #13 gain=-2 pan=0 key=@in
+    | #104 gain=-3dB mute=on
+    | #105
+    mods
+      macro #106 "Tone" value=0.25 -> #12.gain +0.5
+  key #107
+    | #108 zone="36-60"
+      gain #14 gain=-2 pan=0
+    | #109
+  select #110 fade.json="5.0" index=0 mode=round-robin
+    | #111
+      gain #15 gain=-2 pan=0 key=@11
+    | #112

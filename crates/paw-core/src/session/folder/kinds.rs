@@ -27,9 +27,6 @@ pub(crate) const NEST_FILE: &str = "nest.toml";
 pub(crate) const PART_FILE: &str = "part.json";
 /// The part graph of a part folder (`folder/chain_file.rs`).
 pub(crate) const CHAIN_FILE: &str = "devices.chain";
-/// The devices of a part folder of before, and of a chain file outside
-/// the project.
-pub(crate) const DEVICES_FILE: &str = "devices.json";
 /// A lane of a part folder, in its own folder.
 pub(crate) const LANE_FILE: &str = "lane.json";
 /// A take of a clip lane and its clips, in its own folder.
@@ -122,7 +119,7 @@ const fn top(name: &'static str, what: &'static str) -> FileKind {
 
 /// Each kind of file of a project folder. The first row that matches a
 /// file gives its kind, and a file that no row matches is `meta`.
-pub(crate) const FILES: [FileKind; 20] = [
+pub(crate) const FILES: [FileKind; 19] = [
     kind(Name::Ext(CLIP_EXT), Place::Anywhere, "clip"),
     kind(Name::Ext(STATE_EXT), Place::Anywhere, "state"),
     kind(Name::Exact(NEST_FILE), Place::Anywhere, "nest"),
@@ -134,7 +131,6 @@ pub(crate) const FILES: [FileKind; 20] = [
     top(META_FILE, "meta"),
     kind(Name::Exact(PART_FILE), Place::PartTree, "part"),
     kind(Name::Exact(CHAIN_FILE), Place::PartTree, "devices"),
-    kind(Name::Exact(DEVICES_FILE), Place::PartTree, "devices"),
     kind(Name::Exact(LANE_FILE), Place::PartTree, "lane"),
     kind(Name::Exact(TAKE_FILE), Place::PartTree, "take"),
     kind(Name::Any, Place::PartTree, "automation"),
@@ -290,7 +286,6 @@ mod tests {
             ("media.json", "media"),
             ("parts/Keys/part.json", "part"),
             ("master/devices.chain", "devices"),
-            ("parts/Keys/devices.json", "devices"),
             ("parts/Keys/lanes/Notes/lane.json", "lane"),
             ("parts/Keys/lanes/Notes/takes/1/take.json", "take"),
             ("parts/Keys/lanes/Notes/takes/1/riff.midi2", "clip"),

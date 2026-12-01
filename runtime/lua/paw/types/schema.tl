@@ -341,7 +341,7 @@ local record schema
     stretch_mode: StretchMode
     stretching: boolean
     --- The take of the part's lane that the clip is on. A cue keeps the
-    --- take of the clip that it was, and a clip of an old file has none.
+    --- take of the clip that it was.
     take: integer
     --- The takes of a clip that has more than one: their names and which
     --- plays, without what they hold (`paw.api.clip_take`).

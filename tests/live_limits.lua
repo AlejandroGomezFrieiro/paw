@@ -3,21 +3,14 @@
 -- on the wall clock (tests/suite.lua, "Time in the tests"). The other tests
 -- of the limits are in tests/flow.lua.
 local T = ...
-local test, eq, fresh = T.test, T.eq, T.fresh
+local test, eq = T.test, T.eq
 local api = paw.api
 
 local function has(text, part, what)
   if not text:find(part, 1, true) then error(string.format("%s: %q is not in\n%s", what or "text", part, text), 2) end
 end
 
-local function start()
-  fresh()
-  paw.keymap.feed("<Esc><Esc>")
-  while paw.ui.float do
-    paw.ui.close()
-  end
-  paw.ui.focus("arrange")
-end
+local start = T.start
 
 --- Read the messages, as a person would, so that the key line stops
 --- mentioning the errors these tests make.

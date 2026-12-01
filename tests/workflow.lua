@@ -8,15 +8,7 @@ local test, eq, near, fails, fresh, render = T.test, T.eq, T.near, T.fails, T.fr
 local api = paw.api
 local until_, until_beat, next_block = T.until_, T.until_beat, T.next_block
 
-local function start()
-  fresh()
-  api.engine_restart({})
-  paw.keymap.feed("<Esc><Esc>")
-  while paw.ui.float do
-    paw.ui.close()
-  end
-  paw.ui.focus("arrange")
-end
+local function start() return T.start({ engine = true }) end
 
 local function with_input(fn)
   api.engine_restart({ test_input = { frequency = 440, level = -12, channels = 2 } })

@@ -61,7 +61,7 @@ Use the helpers of `T`. Do not copy them into a file (a local `start`,
 | Helper | Use |
 | --- | --- |
 | `T.fresh()` | A new project, the start layout with no popped-out view and no window history, normal mode, no float and no quickfix list. Call it first in each test that needs a project. |
-| `T.start()` | `T.fresh()`, then `<Esc><Esc>`: the start of a test that types keys. |
+| `T.start()` | `T.fresh()`, then `<Esc><Esc>`: the start of a test that types keys. With a table, `T.start(spec)` is the project builder (`tests/tools/project.lua`): `engine` (true, or the arguments of `api.engine_restart`; a table is put back after the test), `hide` (views), `opts` (`paw.opt` values), `tempo`, `read_errors`, `reset` (runs now and after the test), `setup` (runs now), `parts` (`{ name, clips = { add_clip options } }`), `cursor` (`{ part = n, beat = b }`), `checkpoint`. It gives the list of parts. Do not write a local `start` that repeats `T.fresh`, `<Esc><Esc>`, the float loop and the focus. |
 | `T.screen(w, h)` | The text of the screen, 120 by 40 if no size is given. |
 | `T.hover_text()` | The text of the float of `K` (`paw.ui.hover`): the title, then the lines. |
 | `T.after(fn)` | Put back what the test changed. It runs after the test, also after a failure. |
@@ -93,6 +93,8 @@ Use the helpers of `T`. Do not copy them into a file (a local `start`,
 
 A test makes all the state that it reads.
 
+- A setup that a file needs in each test goes in the table of
+  `T.start(spec)`, not in a local helper.
 - Start from `T.fresh()`. Set each option that the test needs. Do not
   rely on an option, a window or a mode that an earlier test left. The
   runner gives back the options of the start of the run after each test.

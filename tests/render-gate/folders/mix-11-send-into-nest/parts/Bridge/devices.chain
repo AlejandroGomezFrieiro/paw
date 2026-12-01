@@ -1,0 +1,4 @@
+chain 2 "Bridge"
+strip #222
+  eq #223
+@"Lead#s1" -> #222

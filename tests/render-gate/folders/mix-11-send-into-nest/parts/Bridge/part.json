@@ -1,17 +1,9 @@
 {
-  "armed": false,
   "color": null,
   "id": 222,
   "lanes": [
     "Subprojects"
   ],
   "meta": {},
-  "monitor": false,
-  "mute": false,
-  "name": "Bridge",
-  "output": null,
-  "pan": 0.0,
-  "sends": [],
-  "solo": false,
-  "volume": 0.0
+  "name": "Bridge"
 }

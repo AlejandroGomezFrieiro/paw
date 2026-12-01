@@ -1,0 +1,3 @@
+chain 2 "Rhythm"
+vca #40 gain=-3dB
+"Volume" -> #40.gain

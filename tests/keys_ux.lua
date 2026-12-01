@@ -2,17 +2,10 @@
 -- matches nothing, the focused view in the status line, the changelist, and
 -- the order of the `?` list.
 local T = ...
-local test, eq, fresh = T.test, T.eq, T.fresh
+local test, eq = T.test, T.eq
 local pick = paw.pick
 
-local function start()
-  fresh()
-  paw.keymap.feed("<Esc><Esc>")
-  while paw.ui.float do
-    paw.ui.close()
-  end
-  paw.ui.focus("arrange")
-end
+local start = T.start
 
 local function hint_of(key)
   for _, hint in ipairs(paw.keymap.hints() or {}) do

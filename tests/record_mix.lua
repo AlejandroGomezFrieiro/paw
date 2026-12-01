@@ -1,18 +1,11 @@
 -- Recording, mixing, the master, sends, rendering and the engine, driven
 -- with the real keys and commands. Loaded by tests/suite.lua with its helpers.
 local T = ...
-local test, eq, fresh = T.test, T.eq, T.fresh
+local test, eq = T.test, T.eq
 local api = paw.api
 local keys, until_, until_beat = T.keys, T.until_, T.until_beat
 
-local function start()
-  fresh()
-  paw.keymap.feed("<Esc><Esc>")
-  while paw.ui.float do
-    paw.ui.close()
-  end
-  paw.ui.focus("arrange")
-end
+local start = T.start
 
 --- The last message paw gave.
 local function said()

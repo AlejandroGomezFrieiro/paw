@@ -1,0 +1,5 @@
+chain 2 "Echo"
+strip #179 mute=on
+  delay #180 feedback=0.30000001192092896 mix=1 time=250
+@"Keys#s1" -> #179
+@"Lead#s1" -> #179

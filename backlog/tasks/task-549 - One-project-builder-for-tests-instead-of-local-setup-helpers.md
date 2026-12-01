@@ -1,10 +1,10 @@
 ---
 id: TASK-549
 title: One project builder for tests instead of local setup helpers
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-01T11:06:00Z'
-updated_date: '2026-12-01T12:44:00Z'
+updated_date: '2026-12-01T14:20:00Z'
 labels:
   - agent:worker
   - tests
@@ -50,4 +50,6 @@ ordinal: 817000
 2026-12-01: review: send back. nest.lua lost its engine restart; report file empty; builder tests thin (reset after, engine table, hide, setup order). AC #3: the part rule staying in two places is accepted (orchestrator).
 
 2026-12-01: fix 7cf9760 (nest engine restart, builder tests, report). Orchestrator: merge; the merge check runs the full suite. Queued after 545.
+
+On main in merge 192d9424681c1 (2026-12-01), set Done by tools/board-sync.sh.
 <!-- SECTION:NOTES:END -->

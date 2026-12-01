@@ -1,7 +1,7 @@
 -- Files from outside the window: dropped on it, or chosen in the desktop's
 -- own dialog. What either means is decided here, for the window to pass on.
 local T = ...
-local test, eq, fresh = T.test, T.eq, T.fresh
+local test, eq = T.test, T.eq
 local paw = require("paw")
 local act = paw.frontend.act
 
@@ -21,13 +21,7 @@ local function sound(name)
   return T.write_wav(some_where() .. "/" .. name, s)
 end
 
-local function start()
-  fresh()
-  paw.opt.grid = 1
-  paw.add_part({ name = "a" })
-  paw.add_part({ name = "b" })
-  paw.flush()
-end
+local function start() return T.start({ opts = { grid = 1 }, parts = { { name = "a" }, { name = "b" } } }) end
 
 test("a sound file dropped on a part's lane is a clip there, at the beat on the grid", function()
   start()

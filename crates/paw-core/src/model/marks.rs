@@ -108,6 +108,7 @@ fn meta<'de, D: serde::Deserializer<'de>>(deserializer: D) -> std::result::Resul
 
 impl Mark {
     /// A mark at `beat` with no optional field.
+    #[cfg(test)]
     pub(crate) fn new(id: Id, beat: f64) -> Self {
         Self {
             id,
