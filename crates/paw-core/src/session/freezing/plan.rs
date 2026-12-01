@@ -2,7 +2,10 @@
 //! the stamps of what it plays: the rules that the ask, the apply and the
 //! state of a freeze share.
 
+use std::path::PathBuf;
+
 use anyhow::{Context, Result, bail};
+use serde::Serialize;
 use paw_engine::Registry;
 use serde_json::{Map, Value, json};
 
@@ -11,6 +14,25 @@ use super::super::render::select_render_parts;
 use crate::freeze::key::{Scope, Stamps};
 use crate::freeze::{self, Replaces};
 use crate::model::{ClipContent, Id, Project};
+
+/// The seconds that a freeze renders after the end when none are given.
+pub(in crate::session) const TAIL: f64 = 2.0;
+
+/// What `paw.api.freeze_state` gives: what a freeze was made from, what
+/// it would be made from now, and the groups that differ, in the order of
+/// `clips`, `devices`, `automation`, `mix` and `tempo`.
+#[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
+#[schemars(rename = "FreezeState")]
+pub(crate) struct FreezeState {
+    /// The file that plays in place of what was frozen.
+    pub file: Option<PathBuf>,
+    /// For a block: the blocks that it was rendered through, from the song
+    /// to the block.
+    pub path: Vec<Id>,
+    pub key: Option<Stamps>,
+    pub now: Option<Stamps>,
+    pub changed: Vec<&'static str>,
+}
 
 /// What a freeze renders and keeps.
 pub(in crate::session) struct Plan {
@@ -140,13 +162,13 @@ impl Plan {
 /// What the freeze of `replaces` on part `row` of `project`, made with
 /// `params`, was made from, what it would be made from now, and the groups
 /// that differ.
-pub(in crate::session) fn compare(project: &Project, registry: &Registry, row: Id, replaces: Replaces, params: &Map<String, Value>) -> super::FreezeState {
+pub(in crate::session) fn compare(project: &Project, registry: &Registry, row: Id, replaces: Replaces, params: &Map<String, Value>) -> FreezeState {
     let key: Option<Stamps> = params.get("key").and_then(|k| serde_json::from_value(k.clone()).ok());
-    let tail = params.get("tail").and_then(Value::as_f64).unwrap_or(super::TAIL);
+    let tail = params.get("tail").and_then(Value::as_f64).unwrap_or(TAIL);
     let through: Vec<Id> = params.get("path").and_then(|p| serde_json::from_value(p.clone()).ok()).unwrap_or_default();
     let now = Plan::of(project, registry, replaces, row, &through, tail).and_then(|plan| plan.stamps(project, registry, &plan.opts.through)).ok();
     let changed = key.as_ref().zip(now.as_ref()).map(|(key, now)| key.changed(now)).unwrap_or_default();
-    super::FreezeState { file: None, path: through, key, now, changed }
+    FreezeState { file: None, path: through, key, now, changed }
 }
 
 /// A name in a file name: letters, digits, `-` and `_`; `_` for the rest.

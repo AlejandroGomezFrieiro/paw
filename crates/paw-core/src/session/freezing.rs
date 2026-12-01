@@ -28,18 +28,15 @@ mod freezes;
 mod plan;
 pub(super) use freezes::{Freezes, Target};
 use freezes::{Baked, Ended, RenderStart, Waited};
-use plan::{Plan, compare};
+pub(crate) use plan::FreezeState;
+use plan::{Plan, TAIL, compare};
 
 use super::Session;
 use crate::bake::key::{BakeJob, Digest, Operation, Output, RenderParams, Stream};
 use crate::events::{BakeRendered, KernelEvent as E};
-use crate::freeze::key::Stamps;
 use crate::freeze::{self, Replaces, States};
 use crate::media::SourceHash;
 use crate::model::{ClipContent, Id};
-
-/// The seconds that a freeze renders after the end when none are given.
-const TAIL: f64 = 2.0;
 
 /// What `paw.api.bake_render` takes: a part, or a block of a subproject
 /// with the blocks that place it in the song, and the seconds after the
@@ -67,22 +64,6 @@ pub(crate) struct RenderAsk {
 pub(crate) struct RenderBaked {
     pub key: String,
     pub kept: bool,
-}
-
-/// What `paw.api.freeze_state` gives: what a freeze was made from, what
-/// it would be made from now, and the groups that differ, in the order of
-/// `clips`, `devices`, `automation`, `mix` and `tempo`.
-#[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
-#[schemars(rename = "FreezeState")]
-pub(crate) struct FreezeState {
-    /// The file that plays in place of what was frozen.
-    pub file: Option<PathBuf>,
-    /// For a block: the blocks that it was rendered through, from the song
-    /// to the block.
-    pub path: Vec<Id>,
-    pub key: Option<Stamps>,
-    pub now: Option<Stamps>,
-    pub changed: Vec<&'static str>,
 }
 
 /// What became of a freeze whose file arrived.
