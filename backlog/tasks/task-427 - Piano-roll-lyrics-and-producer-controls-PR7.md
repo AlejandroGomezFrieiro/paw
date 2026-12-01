@@ -1,10 +1,10 @@
 ---
 id: TASK-427
 title: Piano roll lyrics and producer controls (PR7)
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-11-29T11:39:00Z'
-updated_date: '2026-12-01T01:44:00Z'
+updated_date: '2026-12-01T02:32:00Z'
 labels:
   - agent:builder
   - ux
@@ -57,4 +57,6 @@ Bundle PR7 of the piano roll design (backlog/docs/designs/piano-roll.md, part 18
 2026-12-01: review: fix first (controls.singer reads the whole part per control per draw: cache by graph version, bench; \w keeps note ids). Sent back.
 
 2026-12-01: review fixes done (singer cached by event stamp: 0 reads for w on a 500-point lane; \w keeps note ids; key-rule rows; no any). Merge queue after TASK-450.
+
+On main in merge d9932d93d4d5 (2026-12-01), set Done by tools/board-sync.sh.
 <!-- SECTION:NOTES:END -->
