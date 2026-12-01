@@ -3,10 +3,10 @@ id: TASK-289
 title: >-
   Devices graph: docs final pass, guides for the three metal chains, tutor
   lesson and GIF (G13)
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-11-23T11:58:00Z'
-updated_date: '2026-11-24T14:18:00Z'
+updated_date: '2026-12-01T03:05:00Z'
 labels:
   - agent:worker
 milestone: m-16
@@ -52,4 +52,6 @@ Each ticket of the milestone brings its docs; this ticket is the final pass. The
 
 <!-- SECTION:NOTES:BEGIN -->
 PO 2026-11-23 (plan V2 bundles): Bundle G13: also the graph view of GV (TASK-318).
+
+2026-12-01: the TASK-308 worker continues here, based on the TASK-308 branch.
 <!-- SECTION:NOTES:END -->
