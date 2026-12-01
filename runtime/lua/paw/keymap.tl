@@ -1508,9 +1508,7 @@ local function run_operator(map: Map, ctx: Context, g: Grid)
     local span = selection.span(sel)
     remember("[", "]", span.c0, span.c1)
     if #sel.members > 1 or sel.family == "objects" then
-      command.change = {
-        map = map, count = ctx.count, op_count = ctx.op_count, register = ctx.register, set = sel
-      }
+      command.change = {map = map, count = ctx.count, op_count = ctx.op_count, register = ctx.register, set = sel}
     end
     return apply_operator(map, sel, ctx)
   end
@@ -1744,7 +1742,7 @@ local function finish_command()
     marks.push_change()
   end
   local changed = command.keys and (edited or text_changes ~= command.texts)
-  if changed and not command.norepeat and not replaying then
+  if changed and not replaying and (command.change or not command.norepeat) then
     last_change = command.change or {keys = command.keys}
   end
   command = {}

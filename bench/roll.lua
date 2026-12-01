@@ -111,6 +111,15 @@ end
 with_places("a set of 1 000 notes: l", { "l" }, 15)
 with_places("a set of 1 000 notes: ]m", { "]m" }, 60)
 with_places("a set of 1 000 notes: Ctrl-a then u", { "<C-a>", "u" }, 60)
+--- `.` in visual mode does the last change of a set (`Ctrl-a` on the set)
+--- on the set that is open: one turn, as a pair of edits with `u`.
+local function a_set_after_a_change()
+  a_set()
+  turn("<C-a>")
+  a_set()
+end
+measure("a set of 1 000 notes: . then u", { ".", "u" }, 60, a_set_after_a_change)
+B.emit({ bench = "roll", key = "a set of 1 000 notes: . then u", notes = count, places_per_rep = places })
 
 --- A drag of the note at the cursor and the 999 others of the set, 16
 --- columns to the right in two steps with a frame at each, let go, then

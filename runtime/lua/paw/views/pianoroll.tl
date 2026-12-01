@@ -2316,13 +2316,17 @@ function view:paste(value: EditModule.Yanked, before?: boolean, count?: integer)
       for _, piece in ipairs(pieces) do
         local pitch = self.pitch + math.floor((piece.value.top or top) - top)
         local here = at + piece.beat
-        if not paw.edit.roll.paste(target, piece.value, pitch, here, clips.target(here, portions) as EditModule.Portion) then
+        if not paw.edit.roll.paste(
+          target, piece.value, pitch, here, clips.target(here, portions) as EditModule.Portion
+        ) then
           return
         end
       end
       at = at + paw.edit.pieces_span(value as EditModule.Pieces)
     else
-      local finish = paw.edit.roll.paste(target, value, self.pitch, at, clips.target(at, portions) as EditModule.Portion)
+      local finish = paw.edit.roll.paste(
+        target, value, self.pitch, at, clips.target(at, portions) as EditModule.Portion
+      )
       if not finish then
         return
       end
