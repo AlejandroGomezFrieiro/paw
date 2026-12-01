@@ -1149,3 +1149,37 @@ fn each_field_of_a_part_and_of_its_lanes_comes_back_from_the_folder_and_from_one
     assert_eq!(read.problems, ["Full: a VCA from @\"Gone\" names no part of the project: it stays in the file and plays nothing"]);
     assert_eq!(full_json(&read.project), full_json(&inside), "the folder");
 }
+
+/// A folder that an older paw saved is refused with a line that names the
+/// file, says why, and says what to do: serde would drop the old key, and
+/// the next save would lose its data.
+#[test]
+fn a_folder_that_an_older_paw_saved_is_refused_with_its_file_and_what_to_do() {
+    use crate::session::project_files::MemoryFiles;
+    let dir = Path::new("/song");
+    let mut project = Project::default();
+    let mut keys = Part::new(1);
+    keys.name = "Keys".into();
+    project.parts.push(Arc::new(keys));
+    let files = layout(&project, &json!({}), None, &SaveFolder::on_disk(dir, &Home::default())).unwrap().files;
+    let files: BTreeMap<PathBuf, Arc<[u8]>> = files.into_iter().map(|(path, bytes)| (path, Arc::from(bytes))).collect();
+    let refused = |files: BTreeMap<PathBuf, Arc<[u8]>>| match read_from(&MemoryFiles::new(dir, files), &Home::default(), dir) {
+        Ok(_) => panic!("the folder opened"),
+        Err(error) => format!("{error:#}"),
+    };
+    let mut no_chain = files.clone();
+    no_chain.remove(Path::new("parts/Keys/devices.chain"));
+    assert_eq!(
+        refused(no_chain),
+        "reading the part parts/Keys: /song/parts/Keys was saved by an older paw (it has no `devices.chain`): open it with the paw that saved it, save it, and open it here again"
+    );
+    let mut old_key = files;
+    let part: &mut Arc<[u8]> = old_key.get_mut(Path::new("parts/Keys/part.json")).unwrap();
+    let mut record: Value = serde_json::from_slice(part).unwrap();
+    record["clip_lanes"] = json!([]);
+    *part = Arc::from(serde_json::to_vec(&record).unwrap());
+    assert_eq!(
+        refused(old_key),
+        "reading the part parts/Keys: /song/parts/Keys/part.json was saved by an older paw (the part \"Keys\" has `clip_lanes`): open it with the paw that saved it, save it, and open it here again"
+    );
+}

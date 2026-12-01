@@ -42,7 +42,7 @@ fn project(clips: usize) -> Project {
     }));
     let part = |id: u64, name: &str, devices: Value, clips: Value| {
         json!({ "id": id, "name": name, "volume": 0.0, "pan": 0.0, "mute": false, "solo": false,
-            "armed": false, "output": null, "sends": [], "color": null,
+            "output": null, "sends": [], "color": null,
             "devices": devices, "clips": clips })
     };
     let synth = json!([{ "id": 2, "kind": "synth", "bypass": false, "params": {} }]);
@@ -222,7 +222,7 @@ fn with_clip(content: Value, synth: bool) -> Project {
     };
     let part = |id: u64, devices: Value, clips: Value| {
         json!({ "id": id, "name": "T", "volume": 0.0, "pan": 0.0, "mute": false, "solo": false,
-            "armed": false, "output": null, "sends": [], "color": null,
+            "output": null, "sends": [], "color": null,
             "devices": devices, "clips": clips })
     };
     let clip = json!({ "id": 7, "name": "", "start": 0.0, "length": 4.0, "muted": false,
@@ -801,7 +801,7 @@ fn copies_that_share_events_play_as_events_compiled_in_place() {
 /// A part as a project file has it.
 fn part_json(id: u64, name: &str, nest: Option<u64>, devices: Value, clips: Value) -> Value {
     json!({ "id": id, "name": name, "volume": 0.0, "pan": 0.0, "mute": false, "solo": false,
-        "armed": false, "output": null, "sends": [], "color": null, "nest": nest,
+        "output": null, "sends": [], "color": null, "nest": nest,
         "devices": devices, "clips": clips })
 }
 

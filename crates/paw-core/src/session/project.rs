@@ -206,8 +206,12 @@ impl Session {
         }
         let text =
             std::fs::read_to_string(path).with_context(|| format!("reading {}", path.display()))?;
+        let value: Value = serde_json::from_str(&text).with_context(|| format!("parsing {}", path.display()))?;
+        if let Some(what) = value.get("project").and_then(folder::older::in_project) {
+            return Err(folder::older::refused(path, &what));
+        }
         let mut file: ProjectFile =
-            serde_json::from_str(&text).with_context(|| format!("parsing {}", path.display()))?;
+            serde_json::from_value(value).with_context(|| format!("parsing {}", path.display()))?;
         if file.version > FILE_VERSION {
             bail!("{} was saved by a newer version", path.display());
         }
@@ -266,6 +270,9 @@ impl Session {
             .as_object_mut()
             .and_then(|o| o.remove("take"))
             .unwrap_or(Value::Null);
+        if let Some(what) = value.get("project").and_then(folder::older::in_project) {
+            return Err(folder::older::refused(path, &what));
+        }
         let mut file: ProjectFile =
             serde_json::from_value(value).with_context(|| format!("parsing {}", path.display()))?;
         if file.version > FILE_VERSION {

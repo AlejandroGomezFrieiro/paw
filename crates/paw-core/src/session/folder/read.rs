@@ -44,6 +44,9 @@ fn read_part(
 ) -> Result<(Value, chain_file::Links)> {
     let base = dir.join(folder);
     let mut part = read_json(fs, &base.join(PART_FILE))?;
+    if let Some(what) = older::in_part(&part) {
+        return Err(older::refused(&base.join(PART_FILE), &what));
+    }
     let chain_file::Read { mut fields, role, links, problems: lines } = read_graph(fs, &base.join(CHAIN_FILE))?;
     problems.extend(lines);
     let chain_source = part
@@ -118,6 +121,9 @@ type ReadParts = (Vec<Value>, Value, Vec<(usize, chain_file::Links)>);
 
 /// The part graph of a part folder from its `devices.chain`.
 fn read_graph(fs: &dyn ProjectFiles, file: &Path) -> Result<chain_file::Read> {
+    if !fs.exists(file) {
+        return Err(older::refused(file.parent().unwrap_or(file), &format!("it has no `{CHAIN_FILE}`")));
+    }
     let bytes = fs.read(file).with_context(|| format!("reading {}", file.display()))?;
     let text = std::str::from_utf8(&bytes).with_context(|| format!("reading {}", file.display()))?;
     chain_file::read(text, file)
@@ -141,7 +147,11 @@ fn read_lanes(fs: &dyn ProjectFiles, base: &Path, part: &Value) -> Result<(Vec<V
         }
         let mut takes = Vec::new();
         for take_name in names(&lane, "takes") {
-            let mut take = read_json(fs, &lane_dir.join(TAKES_DIR).join(&take_name).join(TAKE_FILE))?;
+            let take_file = lane_dir.join(TAKES_DIR).join(&take_name).join(TAKE_FILE);
+            let mut take = read_json(fs, &take_file)?;
+            if let Some(what) = take.get("clips").and_then(Value::as_array).into_iter().flatten().find_map(older::in_clip) {
+                return Err(older::refused(&take_file, &what));
+            }
             let id = take.get("id").cloned().unwrap_or(Value::Null);
             if let Some(Value::Array(list)) = take.as_object_mut().and_then(|t| t.remove("clips")) {
                 for mut clip in list {
@@ -437,6 +447,9 @@ pub(super) fn read_at(fs: &dyn ProjectFiles, home: &Home, dir: &Path, head_path:
         Err(_) if !fs.exists(&dir.join(META_FILE)) => json!({}),
         Err(e) => return Err(e),
     };
+    if let Some(what) = older::in_meta(&meta) {
+        return Err(older::refused(&dir.join(META_FILE), &what));
+    }
     map.insert("meta".into(), meta);
     if fs.exists(&dir.join(RACKS_FILE)) {
         map.insert("racks".into(), read_json(fs, &dir.join(RACKS_FILE))?);

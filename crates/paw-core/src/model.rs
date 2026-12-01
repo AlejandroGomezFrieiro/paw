@@ -2061,10 +2061,10 @@ mod tests {
     const OLD: &str = r#"{
         "name": "old", "tempo": 120.0, "sig_num": 4, "sig_den": 4,
         "master": { "id": 0, "name": "Master", "volume": 0.0, "pan": 0.0, "mute": false,
-            "solo": false, "armed": false, "output": null, "sends": [], "devices": [],
+            "solo": false, "output": null, "sends": [], "devices": [],
             "clips": [], "color": null },
         "parts": [{ "id": 1, "name": "Keys", "volume": -3.0, "pan": 0.0, "mute": false,
-            "solo": false, "armed": false, "output": null, "sends": [], "devices": [],
+            "solo": false, "output": null, "sends": [], "devices": [],
             "color": null,
             "clips": [{ "id": 2, "name": "riff", "start": 4.0, "length": 4.0, "muted": false,
                 "content": { "kind": "midi",

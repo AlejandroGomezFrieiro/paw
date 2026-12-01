@@ -81,7 +81,7 @@ mod tests {
     fn part(kind: &str) -> Part {
         let mut part: Part = serde_json::from_value(json!({
             "id": 1, "name": "Keys", "volume": 0.0, "pan": 0.0, "mute": false, "solo": false,
-            "armed": false, "output": null, "sends": [], "color": null, "clips": [],
+            "output": null, "sends": [], "color": null, "clips": [],
             "devices": [
                 { "id": 2, "kind": "synth", "bypass": false, "params": {} },
                 { "id": 3, "kind": "delay", "bypass": false, "params": { "time": 300.0 } },

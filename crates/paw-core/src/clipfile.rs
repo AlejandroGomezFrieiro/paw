@@ -379,6 +379,9 @@ struct Reader {
     lyric_text: HashMap<u32, Vec<u8>>,
     pending: Option<Map<String, Value>>,
     skipped: HashMap<&'static str, usize>,
+    /// Whether a note has a lyric in its `paw:` text, which only an older
+    /// paw wrote.
+    older_lyric: bool,
 }
 
 impl Reader {
@@ -398,6 +401,7 @@ impl Reader {
             lyric_text: HashMap::new(),
             pending: None,
             skipped: HashMap::new(),
+            older_lyric: false,
         }
     }
 
@@ -516,6 +520,7 @@ impl Reader {
 
     fn note_on(&mut self, key: u8, vel: u8, attr: paw_types::Attr, address: u32) {
         let extra = self.pending.take().unwrap_or_default();
+        self.older_lyric |= extra.contains_key("lyric");
         let mut note = Note {
             start: self.beat(self.tick),
             length: 0.0,
@@ -658,6 +663,9 @@ pub fn decode(bytes: &[u8]) -> Result<Clip> {
             0x3 | 0x5 => reader.skip("system exclusive messages"),
             _ => {}
         }
+    }
+    if reader.older_lyric {
+        bail!("an older paw saved the clip file, with a lyric in the text of a note: {}", crate::session::folder::older::WHAT_TO_DO);
     }
     let clip = reader.finish();
     // A file from elsewhere can put a note at any tick: paw takes only the

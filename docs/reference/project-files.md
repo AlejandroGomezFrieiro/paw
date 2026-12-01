@@ -96,8 +96,10 @@ song/
   `Volume` and `Pan` move `gain` and `pan` of the head. A send lane moves
   `level` or `mute` of a send node (`"Send 1 level" -> #s1.level`), and a
   state lane moves the state of a device (`"synth state" -> #74.state`).
-  paw reads only the files that it writes today, so a folder in the form
-  of an older paw does not open.
+  paw reads only the files that it writes today. It doesn't open a
+  folder that an older paw saved, and its message names the file and the
+  old key. Open that folder with the paw that saved it, save it, and open
+  it again.
 - The JSON files have their keys in alphabetical order.
 - The entry of a clip names each clip file by its path in the folder. It names a
   file outside the folder by its full path, or from the home folder as
@@ -116,10 +118,7 @@ song/
   name. A link of the same name and the same notes in your project takes
   the clips in, and a link of the same name with other notes gives the
   new clips a link of a new name, such as `riff-2`. A clip whose link file
-  is missing comes in as a plain clip, and the import says so. A folder
-  of an older paw keeps the notes of a link in `linked/riff.midi2`. paw
-  reads it, and the next save moves the file to
-  `linked/notes/riff.midi2`. See
+  is missing comes in as a plain clip, and the import says so. See
   [Linked clips](arrange-view.md#linked-clips).
 - `devices.chain` holds the part graph of the part as a text of the
   chain language. The first line names the part. The line of the head
@@ -232,9 +231,9 @@ song/
   declares as it read it, and `:checkhealth meta` lists such keys with the
   files that hold them.
 - A project saved by an older paw kept the kind of a part, its group and
-  the lyric of a note in `meta` (`kind`, `group` and `lyric`). paw moves
-  them to their fields when it opens the project, and saves only the
-  fields.
+  the lyric of a note in `meta` (`kind`, `group` and `lyric`). paw
+  doesn't open such a project, and its message names the file and the
+  key.
 - `media.json` has one entry for each media file that the project uses,
   sorted by the path that the clips give: the BLAKE3 hash of its bytes
   (`b3:` and 64 hexadecimal digits), its size in bytes, and its streams
