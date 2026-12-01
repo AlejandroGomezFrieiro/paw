@@ -120,6 +120,11 @@ finish() {
 if [ "$1" = plugins ]; then
   # The plugins' variables come from the dev shell (direnv, nix develop).
   if [ -z "$IN_NIX_SHELL" ]; then
+    if [ -n "${PAW_SUITE_REEXEC:-}" ]; then
+      echo "suite.sh: nix develop gave no dev shell (IN_NIX_SHELL is not set): the plugins run needs it" >&2
+      exit 2
+    fi
+    export PAW_SUITE_REEXEC=1
     exec nix develop -c "$0" ${jobs:+-j "$jobs"} "$@"
   fi
   # Plugins that are not in nixpkgs come in by their package's store

@@ -150,7 +150,7 @@ A rack template is a rack that you saved under a name, as a file of the [chain l
 | | `:chain.copy <part>` | Adds a copy of the rack at the cursor, or of the whole chain, to the end of the chain of another part. |
 | | `:chain.link <part>` | Makes the rack at the cursor a linked rack, when it is not one, and adds a linked rack of it to the end of the chain of another part. A rack needs a name that no other linked rack of the song has. |
 
-In the picker of `a`, a rack template shows `▣` and a preset shows its device. `Enter` adds a copy of the rack or the device with the preset, and `Ctrl-l` adds the rack linked. The preview of a rack gives what it adds, its macros, the keys that it fills, the latency that its checks allow, and its devices. The CPU of a rack shows in the title of the view once the song plays.
+In the picker of `a`, a rack template shows `▣` and a preset shows its device. Racks and presets rank by name the same way as devices, so a rack whose name you type comes before a device whose name only starts with those letters. A rack or a preset that doesn't match what you typed leaves the list. `Enter` adds a copy of the rack or the device with the preset, and `Ctrl-l` adds the rack linked. The preview of a rack gives what it adds, its macros, the keys that it fills, the latency that its checks allow, and its devices. The CPU of a rack shows in the title of the view once the song plays.
 
 A key is a part that a device listens to, as a side-chain. A rack template names a key in a comment at the end of the line of the device, as in `compressor ratio=4 -- key Kick`. When you add the rack, paw fills each key with the part of that name, or with the one part whose name holds it, and a window shows each guess:
 
