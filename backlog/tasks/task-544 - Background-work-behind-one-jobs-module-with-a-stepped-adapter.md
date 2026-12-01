@@ -1,10 +1,10 @@
 ---
 id: TASK-544
 title: Background work behind one jobs module with a stepped adapter
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-01T11:06:00Z'
-updated_date: '2026-12-01T11:56:00Z'
+updated_date: '2026-12-01T13:39:00Z'
 labels:
   - agent:builder
   - architecture
@@ -51,4 +51,6 @@ Bakes, stretch previews, plugin loads and renders run on wall time even under --
 2026-12-01: review: send back. Lost wake in Slot::fill/Handle::wait (done and notify outside the lock); nits: a test name, ADR text block_on.
 
 2026-12-01: fix 8f22497 (one State under one Mutex; test of the order through the lock); nits done. Orchestrator checked the fix: merge. Queued after 548.
+
+On main in merge 85f1a9d13feea (2026-12-01), set Done by tools/board-sync.sh.
 <!-- SECTION:NOTES:END -->
