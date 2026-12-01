@@ -687,6 +687,17 @@ function paw.Clip:part() end
 ---@param n any
 function paw.Clip:peaks(n) end
 
+--- What a MIDI clip plays: its notes through its modifier stack and then
+--- the stack of its lane, as the engine plays them, with the controller
+--- moves after them. Each note keeps the `id` of the note it comes from.
+--- With a range `{ from, to, low, high }`, only what sounds in it. The
+--- result has `waits` when an entry passes its notes through, for
+--- example an entry of an extension that is not loaded:
+---   local played = clip:played()
+---   for _, n in ipairs(played.notes) do print(n.pitch, n.start) end
+---@param range any
+function paw.Clip:played(range) end
+
 --- Take the clip out of its part.
 function paw.Clip:remove() end
 
@@ -3633,6 +3644,15 @@ function paw.editor.takes.source_of(made) end
 ---@param style any
 function paw.editor.velocity.bar(buf, x, rows, level, style) end
 
+--- A tick in column `x` of `rows` rows of `buf`, on the row that holds
+--- the top of a bar `level` eighths of a row high.
+---@param buf any
+---@param x any
+---@param rows any
+---@param level any
+---@param style any
+function paw.editor.velocity.tick(buf, x, rows, level, style) end
+
 --- Check the names of events that `paw.on` got as text. paw calls it when
 --- it has started: the runtime, the extensions and the configuration have
 --- declared their events then. After that, `paw.on` checks each name as it
@@ -4701,6 +4721,15 @@ function paw.fx.library() end
 ---@param preset any
 function paw.fx.load(device, preset) end
 
+--- How well the typed text `typed` matches the name of an item in the
+--- device picker. The picker adds it to the match of the whole line, so a
+--- match in the name counts for more than a match that needs the rest of
+--- the line. The whole name, or its start, counts for the most. Gives 0
+--- when the name doesn't match.
+---@param name any
+---@param typed any
+function paw.fx.name_rank(name, typed) end
+
 --- Note that a device was chosen, after `query` was typed if anything.
 ---@param kind any
 ---@param query any
@@ -4737,10 +4766,10 @@ function paw.fx.presets(device) end
 function paw.fx.presets_dir() end
 
 --- How well a device matches the typed text, or nil when it does not match.
---- The `@` words filter. The other words must match the whole line. A match
---- in the name alone counts for more than a match that needs the vendor.
---- The device selected last time for the same words comes first. A device
---- of the category `wanted` (see `preferred`) comes before the others.
+--- The `@` words filter. The other words must match the whole line, and
+--- `name_rank` weighs the name. The device selected last time for the same
+--- words comes first. A device of the category `wanted` (see `preferred`)
+--- comes before the others.
 ---@param info any
 ---@param query any
 ---@param line any
@@ -7723,6 +7752,11 @@ function paw.midifile.read(path) end
 ---@param file any
 function paw.midifile.skipped_text(file) end
 
+--- The modifiers that the last export played as if they were off, as one
+--- line, or nil: ``riff: modifier 2: `arp` has not run yet, exported
+--- without it``.
+function paw.midifile.waits_text() end
+
 --- Write the clip open alone back to its file. Returns its path.
 function paw.midifile.write_clip() end
 
@@ -7757,6 +7791,16 @@ function paw.modifiers.extern(kind) end
 ---@param kind any
 function paw.modifiers.find(stack, kind) end
 
+--- What a ghost of the MIDI clip `c` is, in words, for `K`: `n` is a note
+--- of `M.played`, and `made` its flag there. Gives `made by echo from E5
+--- at 1.2.00` for a note that an entry made, else `moved by quantize from
+--- E5 at 1.2.10`, with the entries that changed the note that continues
+--- the ink note: an entry that makes more notes and keeps it is not named.
+---@param c any
+---@param n any
+---@param made any
+function paw.modifiers.ghost(c, n, made) end
+
 --- The stack as one line of text, which is the same for the same stack, for
 --- the key of a cache. It names each value, also of a kind that paw doesn't
 --- know.
@@ -7776,6 +7820,28 @@ function paw.modifiers.label(stack) end
 --- nil for a kind with none or that no one defines.
 ---@param kind any
 function paw.modifiers.main(kind) end
+
+--- What the MIDI clip `c` plays in `range` (beats of the clip and
+--- pitches, all of it when nil), beside its ink: its notes through the top
+--- of its stack, which the piano roll shows and edits as the notes. See
+--- `paw.api.clip_played`.
+---@param c any
+---@param range any
+function paw.modifiers.played(c, range) end
+
+--- A text that changes when what the MIDI clip `id` plays changes: its
+--- notes, its stack or the stack of its lane. A reader of the result
+--- keeps what it made by this key.
+---@param id any
+function paw.modifiers.played_key(id) end
+
+--- What the note `id` of the MIDI clip `c` plays, in words, for `K` on a
+--- note of the ink: `plays E5 v60 at 1.2.50 (quantize, echo)` with the
+--- entries that change it, or `dropped by range`. Nil when it plays as the
+--- ink shows it.
+---@param c any
+---@param id any
+function paw.modifiers.plays(c, id) end
 
 --- What the top of a stack does to the notes. The top is the entries at
 --- the start of the stack that are a `transpose` or a `velocity` that only
@@ -9599,7 +9665,7 @@ function paw.roll_clips.editable_portions(portions) end
 --- scope shows (the active one always).
 function paw.roll_clips.ids() end
 
---- Why the roll does not edit clip `id` (a derived take plays), or nil.
+--- Why the roll does not edit clip `id`, or nil.
 ---@param id any
 function paw.roll_clips.locked_reason(id) end
 
@@ -9656,6 +9722,11 @@ function paw.roll_clips.pick() end
 --- length, part, name }` each, `clip` a handle (`paw.clip`) whose pitches
 --- are those that the clip plays (`Clip:shifted`).
 function paw.roll_clips.portions() end
+
+--- Why the roll does not edit a clip now for a reason of the roll, or
+--- nil: in the look `played`, it shows what plays and not the notes.
+---@param _ any
+function paw.roll_clips.refusal(_) end
 
 --- Each clip near the roll, as rows for a list. Each shown part is a row
 --- (`kind` "part", `on` tells if its notes show). Under it are its MIDI
@@ -13349,6 +13420,30 @@ function paw.api.clip_notes_reach(id) end
 ---@param to number?
 function paw.api.clip_peaks(id, n, from, to) end
 
+--- What a MIDI clip plays: its notes through the modifier stack of the
+--- clip and then the stack of its lane, as the engine plays them. Each
+--- note that plays keeps the `id` of the note it comes from. `ink` is
+--- how many entries at the top of the stack of the clip a view shows
+--- as the notes themselves (0 when nil): `moved`, `made` and
+--- `dropped` compare what plays with the notes after those entries.
+--- With a range `{ from, to, low, high }`, only what sounds in it.
+--- An entry of an extension that has not run yet passes its notes
+--- through, and `waits` says so.
+---@param id integer
+---@param range any
+---@param ink integer?
+function paw.api.clip_played(id, range, ink) end
+
+--- What the note `note` (its id) of a MIDI clip plays, entry by entry
+--- after the first `ink` entries of the stack of the clip: the note
+--- as those entries leave it, and each entry that changes what it
+--- plays, with the notes after that entry. `K` in the piano roll
+--- says it in words.
+---@param id integer
+---@param note integer
+---@param ink integer?
+function paw.api.clip_played_note(id, note, ink) end
+
 ---@param id integer
 function paw.api.clip_remove(id) end
 
@@ -14367,6 +14462,19 @@ function paw.api.midi_ump(event) end
 --- `waiting` in all, and `stale`, those that didn't fit in the time
 --- of the turn before and run in the next.
 function paw.api.modifier_jobs() end
+
+--- The entries `entries` of a stack as the text of a recipe, which
+--- `:clip.recipe` edits: one line for each entry, top to bottom, as
+--- `quantize strength=60% grid=1/16`, with `off` before the kind of
+--- an entry that is off.
+---@param entries any
+function paw.api.modifier_recipe(entries) end
+
+--- Read the text of a recipe: its entries, each checked as
+--- `clip_set` checks a stack, or the lines that do not read, each
+--- with why. It changes nothing.
+---@param text string
+function paw.api.modifier_recipe_read(text) end
 
 --- Run the built-in modifier kind `kind` with `params` over notes
 --- given as columns: `start`, `length`, `pitch` and `velocity`, one

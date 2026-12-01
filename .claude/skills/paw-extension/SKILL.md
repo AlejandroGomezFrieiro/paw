@@ -274,7 +274,7 @@ In the code of an extension, a delay, a throttle or a time out for the
 user reads `api.now()`. A budget of work, or a limit that stops a process
 that does not end, reads `api.real_ms()`. The manual clock does not move
 while the code runs. A limit on it never stops the process. Add such a
-file to `M.real_time` in `tools/testlint.lua`.
+file to `M.real_time` in `tools/lint/testlint.lua`.
 
 The runner gives back the options of the start of the run after each test.
 `T.fresh()` gives a new project, the default layout, normal mode and no

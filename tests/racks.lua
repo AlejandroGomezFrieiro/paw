@@ -263,6 +263,18 @@ test(
   end
 )
 
+test("racks: in the picker of a, a rack whose name is typed comes before a device that only starts with it", function()
+  T.start()
+  local dir = user_folder()
+  user_rack(dir, "Comp", "compressor ratio=4\ngain\n")
+  local t = part_with("Snare", { "eq" })
+  open(t)
+  keys("aComp<CR>")
+  eq(shape(t), "eq rack Comp(compressor gain)", "Enter adds the rack, not the compressor")
+  keys("u")
+  eq(shape(t), "eq", "one u takes it back")
+end)
+
 test(
   "racks: a template fills its keys from the part names, shows the guesses, and an empty key is a diagnostic",
   function()

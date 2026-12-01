@@ -2,7 +2,9 @@
 -- kernel runs the stack (crates/paw-core/src/model/modifiers.rs). This
 -- module gives the words of each entry (the label of a clip, `K`, the
 -- list of `:clip.stack`), the top of the stack that the piano roll and
--- the readers of a clip use (`prefix`), and a copy of a stack to change.
+-- the readers of a clip use (`prefix`), what a clip plays beside that
+-- top (`played`, `plays`, `ghost`, from `paw.api.clip_played`), and a
+-- copy of a stack to change.
 -- The top is the part of the stack that Lua can apply and take back: a
 -- `transpose` and a `velocity` change for all of the clip. The words of a
 -- kind of an extension come from its own functions (paw/modifier_kinds.tl
@@ -13,16 +15,24 @@
 --
 -- Written in Teal (paw/lang.tl): the build compiles it to Lua.
 local api = require("paw.api")
+local music = require("paw.music")
+local objects = require("paw.objects")
 local type types = require("paw.types")
 
 local type Stack = {types.Modifier}
 
 local record M
+  --- A stack: its entries, top to bottom.
+  type Stack = Stack
+
   --- What the top of a stack does: the semitones up, and the velocity
   --- changes in the order of the entries.
   record Prefix
     transpose: integer
     velocities: {integer}
+    --- How many entries of the stack the top holds, from the first:
+    --- what `paw.api.clip_played` takes as `ink`.
+    entries: integer
   end
 
   --- What this module reads of a kind of an extension: its title and
@@ -212,8 +222,8 @@ end
 --- piano roll shows the notes after the top, and the export of a MIDI file
 --- and the chord names read the notes through it.
 function M.prefix(stack: Stack): M.Prefix
-  local out: M.Prefix = {transpose = 0, velocities = {}}
-  for _, m in ipairs(stack or {}) do
+  local out: M.Prefix = {transpose = 0, velocities = {}, entries = 0}
+  for i, m in ipairs(stack or {}) do
     if not m.off then
       if not in_top(m) then
         break
@@ -225,6 +235,7 @@ function M.prefix(stack: Stack): M.Prefix
         out.velocities[#out.velocities + 1] = value
       end
     end
+    out.entries = i
   end
   return out
 end
@@ -253,6 +264,106 @@ function M.velocity(stack: Stack, velocity: integer): integer
     velocity = math.max(1, math.min(127, velocity + add))
   end
   return velocity
+end
+
+--- What the MIDI clip `c` plays in `range` (beats of the clip and
+--- pitches, all of it when nil), beside its ink: its notes through the top
+--- of its stack, which the piano roll shows and edits as the notes. See
+--- `paw.api.clip_played`.
+function M.played(c: types.Clip, range?: types.NoteRange): types.Played
+  return api.clip_played(c.id, range, M.prefix(c.modifiers).entries)
+end
+
+--- A text that changes when what the MIDI clip `id` plays changes: its
+--- notes, its stack or the stack of its lane. A reader of the result
+--- keeps what it made by this key.
+function M.played_key(id: integer): string
+  return api.clip_played(id, {from = math.huge}).key
+end
+
+--- The name of the entry of a step of `paw.api.clip_played_note`, with
+--- `(lane)` for an entry of the stack of the lane.
+local function step_name(step: types.PlayedStep): string
+  return step.lane and (step.kind .. " (lane)") or step.kind
+end
+
+--- A note in words: `E5 at 1.2.50`, at its place in the song.
+local function placed(c: types.Clip, n: types.Note): string
+  return music.name(n.pitch) .. " at " .. objects.time.format(c.start + n.start)
+end
+
+--- What the note `id` of the MIDI clip `c` plays, in words, for `K` on a
+--- note of the ink: `plays E5 v60 at 1.2.50 (quantize, echo)` with the
+--- entries that change it, or `dropped by range`. Nil when it plays as the
+--- ink shows it.
+function M.plays(c: types.Clip, id: integer): string
+  local trace = api.clip_played_note(c.id, id, M.prefix(c.modifiers).entries)
+  if #trace.steps == 0 then
+    return nil
+  end
+  local names: {string} = {}
+  for _, step in ipairs(trace.steps) do
+    names[#names + 1] = step_name(step)
+  end
+  local last = trace.steps[#trace.steps].notes
+  if #last == 0 then
+    return "dropped by " .. step_name(trace.steps[#trace.steps])
+  end
+  local first = last[1]
+  for _, n in ipairs(last) do
+    if n.start < first.start then
+      first = n
+    end
+  end
+  local more = #last > 1 and string.format(" and %d more", #last - 1) or ""
+  return string.format(
+    "plays %s v%d at %s%s (%s)",
+    music.name(first.pitch),
+    first.velocity,
+    objects.time.format(c.start + first.start),
+    more,
+    table.concat(names, ", ")
+  )
+end
+
+--- True when `a` and `b` start, last, sound and play alike.
+local function same_note(a: types.Note, b: types.Note): boolean
+  return a.start == b.start and a.length == b.length and a.pitch == b.pitch and a.velocity == b.velocity
+end
+
+--- The note of `notes` that plays as `note`, or nil.
+local function kept(notes: {types.Note}, note: types.Note): types.Note
+  for _, n in ipairs(notes) do
+    if same_note(n, note) then
+      return n
+    end
+  end
+end
+
+--- What a ghost of the MIDI clip `c` is, in words, for `K`: `n` is a note
+--- of `M.played`, and `made` its flag there. Gives `made by echo from E5
+--- at 1.2.00` for a note that an entry made, else `moved by quantize from
+--- E5 at 1.2.10`, with the entries that changed the note that continues
+--- the ink note: an entry that makes more notes and keeps it is not named.
+function M.ghost(c: types.Clip, n: types.Note, made: boolean): string
+  local trace = api.clip_played_note(c.id, n.id, M.prefix(c.modifiers).entries)
+  local names: {string} = {}
+  local count = trace.ink and 1 or 0
+  local before = trace.ink
+  for _, step in ipairs(trace.steps) do
+    if not made then
+      local same = before and kept(step.notes, before)
+      if not same then
+        names[#names + 1] = step_name(step)
+      end
+      before = same or step.notes[1]
+    elseif #step.notes > count and #names == 0 then
+      names[1] = step_name(step)
+    end
+    count = #step.notes
+  end
+  local from = trace.ink and (" from " .. placed(c, trace.ink)) or ""
+  return string.format("%s by %s%s", made and "made" or "moved", table.concat(names, ", "), from)
 end
 
 --- The stack as one line of text, which is the same for the same stack, for

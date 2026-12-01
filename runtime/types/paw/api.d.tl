@@ -87,6 +87,8 @@ local record api
    clip_notes_edit: function(id: integer, edit: types.NotesEdit)
    clip_notes_reach: function(id: integer): number
    clip_peaks: function(id: integer, n: integer, from?: number, to?: number): {types.Peak}
+   clip_played: function(id: integer, range?: types.NoteRange, ink?: integer): types.Played
+   clip_played_note: function(id: integer, note: integer, ink?: integer): types.PlayedTrace
    clip_remove: function(id: integer)
    clip_render: function(id: integer, count?: integer): types.Rendered
    clip_replace_controls: function(id: integer, range: types.ControlRange, controls: {types.Control})
@@ -265,6 +267,8 @@ local record api
    midi_test_ports: function(ports: {string})
    midi_ump: function(event: types.MidiEvent): {integer}
    modifier_jobs: function(): types.ModifierJobs
+   modifier_recipe: function(entries: {types.Modifier}): string
+   modifier_recipe_read: function(text: string): types.RecipeRead
    modifier_run: function(kind: string, params: types.Meta, columns: types.ModifierColumns): types.ModifierColumns
    modifier_words: function(entry: types.Modifier): types.ModifierWords
    nest_add: function(opts?: types.NestOptions): integer

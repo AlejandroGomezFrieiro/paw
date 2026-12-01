@@ -205,6 +205,9 @@ song/
   `"overrides": { "transpose": 3, "velocity": -10 }` as two entries, and
   writes `"modifiers"` when it saves. See
   [Modifiers of a clip](arrange-view.md#modifiers-of-a-clip).
+- A MIDI lane with modifiers has its stack in its `lane.json`, as
+  `"modifiers"` in the same form. It runs after the stack of each clip of
+  the lane.
 - A custom clip is a clip of a kind that an extension defines. Its entry
   keeps its kind, its version, its timeline, its offset, its media and the
   names of its files. Its data is a file of its own:

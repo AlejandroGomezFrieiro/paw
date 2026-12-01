@@ -430,13 +430,12 @@ end
 --- as it plays. REAPER stops such a note at the end of the item, so it is
 --- counted.
 local function clip_note_ticks(
-  clip: types.Clip, lo: number, hi: number, shift: number, ctx: Ctx, label: string
+  clip: types.Clip, all: {types.Note}, lo: number, hi: number, shift: number, ctx: Ctx, label: string
 ): {midi.Note}
   local notes: {midi.Note} = {}
   local rounded, attrs, past = 0, 0, 0
   local reach = paw.notes.reach(clip)
   local plays_on = not clip.loop and reach > clip.length + 1e-9
-  local all = api.clip_notes(clip.id)
   for _, n in ipairs(all) do
     if n.start >= lo - 1e-9 and n.start < hi - 1e-9 then
       local length = plays_on and math.min(n.length, reach - n.start) or n.length
@@ -504,9 +503,10 @@ local function midi_item(clip: types.Clip, ctx: Ctx, label: string): Node
   source:add(fmt.line("HASDATA", 1, M.PPQ, "QN"))
   source:add(fmt.line("CCINTERP", 32))
   source:add(fmt.line("POOLEDEVTS", ctx.guid()))
-  local notes = clip_note_ticks(clip, lo, hi, shift, ctx, label)
+  local played = interop.played(clip, ctx.report, label)
+  local notes = clip_note_ticks(clip, played.notes, lo, hi, shift, ctx, label)
   local length = math.floor((hi - lo) * M.PPQ + 0.5)
-  local controls = control_ticks(api.clip_controls(clip.id), lo, hi, shift)
+  local controls = control_ticks(played.controls, lo, hi, shift)
   midi1_controls(controls, ctx, label)
   for _, line in ipairs(midi.event_lines(notes, length, controls)) do
     source:add(line)

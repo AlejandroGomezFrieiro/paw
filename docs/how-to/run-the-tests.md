@@ -74,11 +74,11 @@ loads each of the test files, in the order of their names.
   runs each test whose name holds any of them.
 - To run the suite with the test plugins, run `tests/tools/suite.sh plugins`.
   The dev shell gives the plugins (LSP Plugins and Surge XT) through
-  `PAW_TEST_PLUGINS`, and outside the dev shell, the plugin tests do not
-  run.
+  `PAW_TEST_PLUGINS`. Outside the dev shell, the command starts the dev
+  shell first. `tests/tools/suite.sh plugins "<words>"` runs only the
+  tests whose name holds the words, as `only` does.
 - To test the plugins that are not in nixpkgs, give their package:
   `PAW_TEST_TONE3000=<store path> PAW_TEST_SOUNDSHED=<store path> tests/tools/suite.sh plugins plugstate`.
-  In that mode, the plugins get a scratch `HOME`.
 - To run another build, give its folder:
   `PAW_TEST_BIN=<folder> tests/tools/suite.sh only "loop on"`. The folder
   holds `paw`, `paw.stamp` and `examples/libstub_clap.so`. If the stamp
@@ -98,8 +98,8 @@ A run of all the tests runs four parts at a time by default. A run with
 `only` or `repeat` runs one part at a time. To run another number of
 parts at a time, give `-j` and a number from 1 to 4 before the other
 words: `tests/tools/suite.sh -j 1` runs the parts one after the other.
-The `plugins` run doesn't use nextest, and it runs all the tests in one
-paw.
+The `plugins` run works the same way. Each part also gets the plugin
+folders of the dev shell, and paw scans them when it starts.
 
 The profiles `lua` and `lua-one` of `.config/nextest.toml` hold these
 numbers, and the test group `lua` lets no more than four parts run at a
@@ -125,6 +125,20 @@ that the suite leaves some processor cores free. The load doesn't change
 the result of a test, because the tests move the clock and the audio
 themselves. Only the few live tests run on the wall clock, and they check
 outcomes only.
+
+## Run the suite with the test plugins before you push
+
+The plain suite runs with empty plugin folders, so a change can pass it
+and still fail with real plugins. For example, a picker can rank a plugin
+over a rack, or a project file can lose the parameter of a plugin. Run
+`tests/tools/suite.sh plugins` before you push, after the full suite
+passes. It runs every test of the suite, and also the plugin tests that
+the plain suite skips. It takes about as long as the full suite.
+
+When a test fails only in the plugins run, run its part alone with the
+plugins, for example `tests/tools/suite.sh plugins "device params"`. A
+test that can't pass with a real plugin returns a skip with its reason,
+as the plugin tests do when the plugins are missing.
 
 ## Find a flaky test
 
@@ -339,8 +353,9 @@ only when a test moves it, so a test of a delay always gives the same
 result. On the `step` backend, the audio engine plays a block of sound only
 when the clock gets to the end of that block, so a meter after some blocks
 has the same value in each run. A test that starts the engine again with
-`paw.api.engine_restart` names no backend, and the engine stays on `step`. Work on other threads still takes its own time, for
-example a bake, the loading of a plugin or a render.
+`paw.api.engine_restart` names no backend, and the engine stays on `step`.
+
+The background work of paw, such as a bake, a render or a measurement of the mix, waits on this clock until the next turn of the kernel, and then runs to its end in the order it was asked for. So a test sees the end of each job in the same turn in each run. The loading of a plugin, the threads of a plugin and a helper program still take their own time.
 
 | Helper | What it does |
 | --- | --- |
@@ -357,7 +372,8 @@ example a bake, the loading of a plugin or a render.
 A test fails with `missed wakes` when work on another thread ended and
 paw found it only on its safety check, a quarter of a second later.
 The bug is in paw, not in the test: the thread did not wake paw when
-it ended. The `:messages` log names the kind of work.
+it ended. The `:messages` log names the kind of work. The background
+jobs of paw can't cause it, because paw wakes itself at the end of each job.
 
 For example, a test of a delay of 150 ms checks the state after
 `T.advance(149)` and again after `T.advance(1)`. On this clock,
@@ -379,14 +395,14 @@ say in `live` what needs real time. A file can hold only live tests, for
 example `tests/live_limits.lua`, so that the reads of the clock stay out of
 the other test files.
 
-`tools/testlint.lua` checks the test files for a sleep, a read of the clock
+The rule `testlint` of `tools/lint.lua` checks the test files for a sleep, a read of the clock
 or a speed check, and the suite and `nix flake check` run it. The file
-`tests/timing-allowed.txt` lists the uses that the tests have today, one
-line `<file> <pattern> <count>` for each. A count that goes up fails, so a
+`tools/lint/testlint-allowed.txt` lists the uses that the tests have today, one
+line `<file>#<pattern> <count> <reason>` for each. A count that goes up fails, so a
 new test can't add one. A count that goes down also fails until you make
 its line smaller, so the list only gets shorter. Run
-`luajit tools/testlint.lua` to check the tree, and
-`luajit tools/testlint.lua counts` to print the counts of today.
+`luajit tools/lint.lua testlint` to check the tree, and
+`luajit tools/lint.lua testlint counts` to print the counts of today.
 
 The same check also fails on a test file that reads your computer: a read
 of `HOME`, `USER` or `LOGNAME`, a read of `/etc/passwd`, or a path that
@@ -568,9 +584,10 @@ Run `nix flake check`, which builds paw and runs the following checks:
   that is not a group of state from a module of its own. The rule of `tools/ast-grep/writes`
   refuses a write of a file in paw-core that does not claim its path,
   outside the files of `tools/ast-grep/writes/allowed.txt`.
-- The check of the writes of files by Lua (`tools/writelint.lua`), which
-  fails on `io.open` to write, `os.rename` or `os.remove` in the runtime
-  or an extension outside `tools/writelint-allowed.txt`.
+- The check of the writes of files by Lua (the rule `write` of
+  `tools/lint.lua`), which fails on `io.open` to write, `os.rename` or
+  `os.remove` in the runtime or an extension outside
+  `tools/lint/write-allowed.txt`.
 - `cargo machete`, which fails on a dependency that no code uses, and
   `cargo deny check bans licenses sources`, which fails on a license that
   `deny.toml` does not allow.
@@ -583,8 +600,8 @@ Run `nix flake check`, which builds paw and runs the following checks:
   of date, when a public function has no doc comment, or when an `any` is
   not on its allow-list.
 - The check against tests that depend on time or on your computer,
-  `tools/testlint.lua`, which fails on a count over
-  `tests/timing-allowed.txt` and on any read of the home folder or the
+  the rule `testlint` of `tools/lint.lua`, which fails on a count over
+  `tools/lint/testlint-allowed.txt` and on any read of the home folder or the
   user name.
 
 The Lua suite and the window tests do not run in the build. They need an X

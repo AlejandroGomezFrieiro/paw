@@ -9,6 +9,7 @@ use std::rc::Rc;
 
 use mlua::{Lua, LuaSerdeExt, Table, Value as LuaValue};
 
+use crate::doorbell::Woken;
 use crate::model::{ClipContent, Control, Id, Note, NoteAttr, Velocity};
 use crate::session::controls::{ControlRange, owner_places};
 use crate::session::notes::{NoteChange, NoteColumns, NoteRange, NotesEdit};
@@ -311,19 +312,20 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
             let limit = megabytes.map(|m| size_in_bytes("the size of the media store", m, 1_048_576.0)).transpose().lua()?;
             let keep = keep.map(|k| size_in_bytes("the size to keep", k, 1_073_741_824.0)).transpose().lua()?;
             let mut session = sh.session.borrow_mut();
+            let jobs = session.jobs().clone();
             if let (Some(megabytes), Some(limit)) = (megabytes, limit) {
                 let dir = crate::peaks::media_dir(&session.places.dirs);
                 session.set_media_store(Some(dir), megabytes);
                 if let (Some(keep), Some((dir, _))) = (keep, session.media_store()) {
                     // Tidied apart: a big cache takes a while to look through.
                     let store = paw_engine::DiskStore { dir, limit };
-                    std::thread::spawn(move || store.tidy(keep));
+                    let _ = jobs.submit(Woken::BAKES, "tidy", move || store.tidy(keep));
                 }
                 let pins = session.bake_pins();
                 if let (Some(keep), Some(bakes)) = (keep, session.bakes_mut()) {
                     bakes.limit = keep;
                     let bakes = bakes.clone();
-                    std::thread::spawn(move || {
+                    let _ = jobs.submit(Woken::BAKES, "tidy", move || {
                         bakes.tidy(&pins);
                         bakes.forget_old_peaks();
                     });
@@ -563,6 +565,42 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
                 places.raw_seti(i + 1, index + 1)?;
             }
             Ok(mlua::Variadic::from_iter([LuaValue::Table(notes), LuaValue::Table(places)]))
+        }
+        // What a MIDI clip plays: its notes through the modifier stack of the
+        // clip and then the stack of its lane, as the engine plays them. Each
+        // note that plays keeps the `id` of the note it comes from. `ink` is
+        // how many entries at the top of the stack of the clip a view shows
+        // as the notes themselves (0 when nil): `moved`, `made` and
+        // `dropped` compare what plays with the notes after those entries.
+        // With a range `{ from, to, low, high }`, only what sounds in it.
+        // An entry of an extension that has not run yet passes its notes
+        // through, and `waits` says so.
+        // @param range? types.NoteRange
+        // @param ink? integer
+        // @return types.Played
+        fn clip_played(lua, sh, (id, range, ink) => (Id, LuaValue, Option<usize>)) {
+            let range: NoteRange = if range.is_nil() { NoteRange::default() } else { from_lua(lua, range)? };
+            let played = sh.session.borrow().clip_played(id, &range, ink.unwrap_or(0)).lua()?;
+            let notes = lua.create_table_with_capacity(played.notes.len(), 0)?;
+            notes.set_metatable(Some(lua.array_metatable()))?;
+            for (i, n) in played.notes.iter().enumerate() {
+                notes.raw_seti(i + 1, note_to_lua(lua, n)?)?;
+            }
+            let out = to_lua(lua, &crate::session::Played { notes: Vec::new(), ..played })?;
+            if let LuaValue::Table(table) = &out {
+                table.raw_set("notes", notes)?;
+            }
+            Ok(out)
+        }
+        // What the note `note` (its id) of a MIDI clip plays, entry by entry
+        // after the first `ink` entries of the stack of the clip: the note
+        // as those entries leave it, and each entry that changes what it
+        // plays, with the notes after that entry. `K` in the piano roll
+        // says it in words.
+        // @param ink? integer
+        // @return types.PlayedTrace
+        fn clip_played_note(lua, sh, (id, note, ink) => (Id, u64, Option<usize>)) {
+            to_lua(lua, &sh.session.borrow().clip_played_note(id, note, ink.unwrap_or(0)).lua()?)
         }
         // The note on `pitch` that sounds at `beat`, and its place in the notes of
         // the clip. Nothing when there is no such note.

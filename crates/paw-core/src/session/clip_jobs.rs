@@ -321,12 +321,11 @@ impl Session {
         };
         let job = self.clip_jobs.next;
         let cancel = Arc::new(AtomicBool::new(false));
-        let (stop, results, bell) = (cancel.clone(), self.clip_jobs.peaks.0.clone(), self.clock.bell.bell(Woken::CLIP_JOBS));
-        std::thread::Builder::new()
-            .name("normalize".into())
-            .spawn(move || {
+        let (stop, results) = (cancel.clone(), self.clip_jobs.peaks.0.clone());
+        let _ = self
+            .jobs()
+            .submit(Woken::CLIP_JOBS, "normalize", move || {
                 let _ = results.send((job, input.peak(&stop)));
-                bell.ring();
             })
             .context("starting the thread of the normalize")?;
         self.clip_job_push(ask, part, vec![clip], Stage::Measuring { cancel });
@@ -645,7 +644,7 @@ mod tests {
     fn session(waiter: &Waiter, dir: &Path) -> Session {
         let backend = BackendOptions { backend: BackendChoice::Null, ..Default::default() };
         let mut session = Session::new(&backend, Registry::with_builtins()).unwrap();
-        session.set_doorbell(waiter.doorbell().clone());
+        session.set_doorbell(waiter.doorbell().clone(), crate::jobs::Mode::Threads);
         session.sounds.audio.decode_apart_past(0.0);
         session.opened.path = Some(dir.join("song"));
         session

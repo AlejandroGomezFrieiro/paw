@@ -38,6 +38,11 @@ pub(crate) struct SpawnOpts {
     /// Talk to the program over its standard input and output, as a
     /// language server is talked to.
     pub pipe: bool,
+    /// The program runs until something stops it (a tracker, a server): its
+    /// running is not work that paw waits for. Paw waits for it until it
+    /// writes to its `log` for the first time, and after it was asked to
+    /// stop, until it ends. Ignored with `pipe`.
+    pub until_stopped: bool,
 }
 
 /// What a piped process has written that has not been read yet.
@@ -81,10 +86,30 @@ impl Drop for Pipe {
     }
 }
 
+/// A process that runs until it is stopped (`SpawnOpts::until_stopped`).
+struct Lasting {
+    log: Option<PathBuf>,
+    /// The size of the log at the start: the process has spoken when it is bigger.
+    log_start: u64,
+    /// The process was asked to finish, and ends soon.
+    stopping: bool,
+}
+
+impl Lasting {
+    /// Paw waits for the process while it starts (it has written nothing) or ends.
+    fn owes(&self) -> bool {
+        let silent = self.log.as_ref().is_some_and(|path| {
+            std::fs::metadata(path).map_or(true, |meta| meta.len() <= self.log_start)
+        });
+        self.stopping || silent
+    }
+}
+
 #[derive(Default)]
 pub(crate) struct Io {
     next: u64,
     procs: HashMap<u64, Child>,
+    lasting: HashMap<u64, Lasting>,
     pipes: HashMap<u64, Pipe>,
     listeners: HashMap<u64, (UnixListener, PathBuf)>,
     streams: HashMap<u64, UnixStream>,
@@ -181,6 +206,14 @@ impl Io {
             };
             self.pipes.insert(id, Pipe { input: Some(input), output, reading, written: false });
         }
+        if opts.until_stopped && !opts.pipe {
+            let log_start = opts
+                .log
+                .as_ref()
+                .and_then(|path| std::fs::metadata(path).ok())
+                .map_or(0, |meta| meta.len());
+            self.lasting.insert(id, Lasting { log: opts.log.clone(), log_start, stopping: false });
+        }
         self.procs.insert(id, child);
         Ok(id)
     }
@@ -218,11 +251,15 @@ impl Io {
         pipes + self.running_unpiped()
     }
 
-    /// The processes started without pipes that still run.
+    /// The processes started without pipes that still run. A process that
+    /// runs until it is stopped counts only while it starts or ends.
     fn running_unpiped(&mut self) -> usize {
         let mut running = 0;
         for (id, child) in &mut self.procs {
-            if !self.pipes.contains_key(id) && matches!(child.try_wait(), Ok(None)) {
+            if self.pipes.contains_key(id) || !matches!(child.try_wait(), Ok(None)) {
+                continue;
+            }
+            if self.lasting.get(id).is_none_or(Lasting::owes) {
                 running += 1;
             }
         }
@@ -309,6 +346,9 @@ impl Io {
             .procs
             .get_mut(&id)
             .with_context(|| format!("no process {id}"))?;
+        if let Some(lasting) = self.lasting.get_mut(&id) {
+            lasting.stopping = true;
+        }
         if child.try_wait()?.is_none() {
             // The child has not been reaped (`try_wait` found it running), so its pid is
             // still ours.
@@ -322,6 +362,7 @@ impl Io {
     /// Stop a process and forget it.
     pub(crate) fn kill(&mut self, id: u64) {
         self.pipes.remove(&id);
+        self.lasting.remove(&id);
         if let Some(mut child) = self.procs.remove(&id) {
             let _ = child.kill();
             let _ = child.wait();
@@ -634,6 +675,53 @@ mod tests {
         read_to_end(&mut io, id);
         assert_eq!(io.awaited(), 0, "it ended");
         io.kill(id);
+    }
+
+    fn unpiped(io: &mut Io, until_stopped: bool, log: Option<PathBuf>) -> u64 {
+        let argv = ["sleep", "60"].map(String::from);
+        io.spawn(&argv, SpawnOpts { until_stopped, log, ..Default::default() }).unwrap()
+    }
+
+    #[test]
+    fn a_process_that_runs_until_it_is_stopped_is_not_awaited() {
+        let mut io = Io::default();
+        let lasting = unpiped(&mut io, true, None);
+        assert_eq!((io.awaited(), io.working()), (0, 0), "nothing waits for it");
+        io.kill(lasting);
+    }
+
+    #[test]
+    fn a_process_that_runs_until_it_is_stopped_is_awaited_until_it_writes_to_its_log() {
+        let dir = tempfile::tempdir().unwrap();
+        let log = dir.path().join("run.log");
+        let mut io = Io::default();
+        let id = unpiped(&mut io, true, Some(log.clone()));
+        assert_eq!((io.awaited(), io.working()), (1, 1), "it starts and has said nothing");
+        std::fs::write(&log, "listening\n").unwrap();
+        assert_eq!((io.awaited(), io.working()), (0, 0), "it has said something and runs on");
+        io.kill(id);
+    }
+
+    #[test]
+    fn a_process_that_was_asked_to_stop_is_owed_until_it_ends() {
+        let mut lasting = Lasting { log: None, log_start: 0, stopping: false };
+        assert!(!lasting.owes(), "it runs on");
+        lasting.stopping = true;
+        assert!(lasting.owes(), "it was asked to finish and has not");
+        let mut io = Io::default();
+        let id = unpiped(&mut io, true, None);
+        io.stop(id).unwrap();
+        assert!(io.lasting[&id].stopping, "stop marks the process");
+        io.kill(id);
+    }
+
+    #[test]
+    fn an_unpiped_process_that_is_not_marked_is_awaited_while_it_runs() {
+        let mut io = Io::default();
+        let work = unpiped(&mut io, false, None);
+        assert_eq!((io.awaited(), io.working()), (1, 1), "a download is work");
+        io.kill(work);
+        assert_eq!((io.awaited(), io.working()), (0, 0), "forgotten");
     }
 
     #[test]

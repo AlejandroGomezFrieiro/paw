@@ -77,7 +77,7 @@ heads.builtin(
   "script",
   {
     title = "Derived lane",
-    render = heads.compose({{left = {"name"}, right = {"source", "bake"}}}),
+    render = heads.compose({{left = {"name"}, right = {"source", "stack", "bake"}}}),
   }
 )
 

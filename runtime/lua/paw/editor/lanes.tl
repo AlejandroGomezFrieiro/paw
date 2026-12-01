@@ -24,6 +24,9 @@ local type Portion = contracts.NotePortion
 --- `under_portion`), the colors of the part and the lines of the ruler.
 --- `chosen` holds the notes chosen in the editor (nil when none), and
 --- `pitch` keeps the lanes of notes to the notes of one pitch (nil: all).
+--- `played(portion)` gives the notes that a portion plays where the
+--- modifier stack moves them, makes them or changes their velocity, in
+--- the beats of the clip; nil when the editor shows no result of the stack.
 local record Context
   buf: Buf
   lane: Lane
@@ -45,6 +48,7 @@ local record Context
   lines: {draw.RulerLine}
   chosen: {types.Note}
   pitch: integer
+  played: function(portion: Portion): {types.Note}
 end
 
 --- A kind of lane. `label` names a lane in full and `short` in its column

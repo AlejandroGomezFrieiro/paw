@@ -83,6 +83,7 @@ for n in 100 500; do
   d memory.lua project "$n" 8 1000; t memory "$n" 8 1000
 done
 d memory.lua churn 30
+d memory.lua play 3000
 
 echo "startup" >&2
 "$here/startup.sh" "$paw" "$te" 10 >> "$out"

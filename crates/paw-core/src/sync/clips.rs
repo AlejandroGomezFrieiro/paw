@@ -21,7 +21,7 @@ use super::SyncCtx;
 use super::mapper::{CueEvents, Ledger};
 use super::stacks::Results;
 use crate::model::ids::NodeId;
-use crate::model::{Clip, ClipContent, Control, Id, Note, Notes, Part, comps, repeats};
+use crate::model::{Clip, ClipContent, Control, Id, Note, Notes, Part, Stack, comps, repeats};
 
 /// What a piece of a MIDI clip's events is compiled from, and all that
 /// they depend on: runs of the notes that it plays, its controllers, its
@@ -369,12 +369,15 @@ pub(super) struct SentClip {
     /// It was compiled: false for a clip on a take that does not play,
     /// whose pieces a later sync cannot reuse.
     compiled: bool,
+    /// The stack of its lane when it was compiled: a change of it compiles
+    /// the clip again.
+    lane: Stack,
 }
 
 impl SentClip {
     /// A clip that plays nothing: it is on a take that does not play.
     fn silent(clip: &Arc<Clip>, order: u64) -> Self {
-        Self { clip: clip.clone(), order, pieces: Vec::new(), sounds: false, reach: clip.length, compiled: false }
+        Self { clip: clip.clone(), order, pieces: Vec::new(), sounds: false, reach: clip.length, compiled: false, lane: Stack::default() }
     }
 
     /// The orders of the pieces the engine has of it: those not empty.
@@ -402,6 +405,7 @@ const PIECE: usize = 256;
 /// copy anywhere) is not compiled again.
 fn pieces_of(
     clip: &Clip,
+    lane: &Stack,
     reach: f64,
     before: Option<&SentClip>,
     compiled: &mut Compiled,
@@ -410,13 +414,14 @@ fn pieces_of(
     let Some(ClipContent::Midi { notes, controls }) = clip.playable() else {
         return Vec::new();
     };
-    let unchanged = |b: &&SentClip| std::ptr::eq(&*b.clip, clip) && b.reach.to_bits() == reach.to_bits();
+    let unchanged =
+        |b: &&SentClip| std::ptr::eq(&*b.clip, clip) && b.reach.to_bits() == reach.to_bits() && b.lane == *lane;
     if let Some(b) = before.filter(|b| unchanged(b) && !compiled.stacks.is_ready(clip.id)) {
         return b.pieces.clone();
     }
     // The result of its stack has as many runs as its notes, or fewer: its
     // pieces fit in the orders that the clip takes (`orders_taken`).
-    let played = compiled.stacks.played(clip, notes, controls, ctx.modifiers, ctx.warnings);
+    let played = compiled.stacks.played(clip, lane, notes, controls, ctx.modifiers, ctx.warnings);
     let (notes, controls) = match &played {
         Some(result) => (&result.notes, &result.controls[..]),
         None => (notes, &controls[..]),
@@ -448,6 +453,8 @@ fn pieces_of(
 /// its notes play ([`comps::reach`]).
 struct ToSend<'a> {
     clip: &'a Arc<Clip>,
+    /// The stack of the lane of the clip.
+    lane: &'a Stack,
     order: u64,
     reach: f64,
 }
@@ -455,7 +462,7 @@ struct ToSend<'a> {
 /// A clip's pieces from its order on, put in `out`, compiling only what no
 /// clip sent has; and the clip as sent.
 fn send_pieces(
-    ToSend { clip, order, reach }: ToSend,
+    ToSend { clip, lane, order, reach }: ToSend,
     before: Option<&SentClip>,
     tempo: &paw_types::TempoMap,
     compiled: &mut Compiled,
@@ -467,7 +474,7 @@ fn send_pieces(
     if !clip.muted {
         // A custom clip plays its sound, if it has one, as its own.
         match clip.playable() {
-            Some(ClipContent::Midi { .. }) => pieces = pieces_of(clip, reach, before, compiled, ctx),
+            Some(ClipContent::Midi { .. }) => pieces = pieces_of(clip, lane, reach, before, compiled, ctx),
             Some(ClipContent::Audio { file, offset, gain, .. }) => {
                 clip_audio(clip, (file, *offset, *gain), tempo, ctx, &mut audio)
             }
@@ -485,6 +492,7 @@ fn send_pieces(
         sounds,
         reach,
         compiled: true,
+        lane: lane.clone(),
     };
     for (k, events) in sent.pieces.iter().enumerate().filter(|(_, e)| !e.is_empty()) {
         let piece = Piece::new(clip.id, order + k as u64, events.clone(), Vec::new());
@@ -537,7 +545,7 @@ pub(super) fn build_clips(
         for clip in part.clips.iter() {
             let before = cached.clips.get(&clip.id).filter(|sent| sent.compiled);
             let sent = if part.plays_in(clip, strip) {
-                let to_send = ToSend { clip, order: 0, reach: reach_of(clip) };
+                let to_send = ToSend { clip, lane: part.lane_stack(clip), order: 0, reach: reach_of(clip) };
                 send_pieces(to_send, before, tempo, &mut map.compiled, ctx, &mut pieces)
             } else {
                 SentClip::silent(clip, 0)
@@ -560,7 +568,7 @@ pub(super) fn build_clips(
         let order = (i as u64 + 1) * ORDER_GAP;
         let before = cached.clips.get(&clip.id).filter(|sent| sent.compiled);
         let sent = if part.plays_in(clip, strip) {
-            let to_send = ToSend { clip, order, reach: reach_of(clip) };
+            let to_send = ToSend { clip, lane: part.lane_stack(clip), order, reach: reach_of(clip) };
             send_pieces(to_send, before, tempo, &mut map.compiled, ctx, &mut pieces)
         } else {
             SentClip::silent(clip, order)
@@ -630,7 +638,7 @@ pub(super) fn edit_pieces(
         let order = low + (k as u64 + 1) * step;
         let before = gone.get(&clip.id).filter(|sent| sent.compiled);
         sent.push(if part.plays_in(clip, None) {
-            let to_send = ToSend { clip, order, reach: clip.length };
+            let to_send = ToSend { clip, lane: part.lane_stack(clip), order, reach: clip.length };
             send_pieces(to_send, before, tempo, &mut map.compiled, ctx, &mut edit.add)
         } else {
             SentClip::silent(clip, order)
@@ -773,12 +781,13 @@ pub(super) fn build_cues(
         let mut clips = ClipSet::default();
         match clip.playable() {
             Some(ClipContent::Midi { notes, controls }) => {
+                let lane = part.lane_stack(clip);
                 let events = match cached.get(&clip.id) {
-                    Some(was) if Arc::ptr_eq(&was.clip, clip) && !map.compiled.stacks.is_ready(clip.id) => {
+                    Some(was) if Arc::ptr_eq(&was.clip, clip) && !map.compiled.stacks.is_ready(clip.id) && was.lane == *lane => {
                         was.events.clone()
                     }
                     _ => {
-                        let played = map.compiled.stacks.played(clip, notes, controls, ctx.modifiers, ctx.warnings);
+                        let played = map.compiled.stacks.played(clip, lane, notes, controls, ctx.modifiers, ctx.warnings);
                         match &played {
                             Some(result) => Source::whole(clip, &result.notes, &result.controls),
                             None => Source::whole(clip, notes, controls),
@@ -787,7 +796,7 @@ pub(super) fn build_cues(
                     }
                 };
                 clips.midi = events.to_vec();
-                kept.insert(clip.id, CueEvents { clip: clip.clone(), events });
+                kept.insert(clip.id, CueEvents { clip: clip.clone(), events, lane: lane.clone() });
                 downgrade(part, &mut clips, tempo);
             }
             Some(ClipContent::Audio { file, offset, gain, .. }) => {

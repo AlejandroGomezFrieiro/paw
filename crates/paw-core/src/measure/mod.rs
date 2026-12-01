@@ -1,7 +1,7 @@
 //! Measuring the mix: `paw.api.measure*`.
 //!
 //! The project (or a stretch of it, or one part's share of it) is rendered by
-//! a private engine on a worker thread and measured as it is rendered, so the
+//! a private engine in a job of the session and measured as it is rendered, so the
 //! interface keeps running; an audio file is decoded and measured the same
 //! way, by the analyzer of the `paw-measure` crate, which `paw-mcp` shares.
 //! What comes back is plain data: see [`paw_measure::Analysis`] and the
@@ -24,10 +24,9 @@ use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering::Relaxed};
-use std::thread::JoinHandle;
 use std::time::Instant;
 
-use anyhow::{Result, anyhow, bail};
+use anyhow::{Context, Result, anyhow, bail};
 use paw_engine::{AudioData, Engine, EngineHandle, MAX_BLOCK};
 use mlua::{Lua, Table, Value as LuaValue};
 use paw_measure::{Analysis, Analyzer, FLOOR_DB};
@@ -35,6 +34,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::api::{LuaResult, Shared, from_lua, guarded, to_lua};
+use crate::doorbell::Woken;
+use crate::jobs::Handle;
 use crate::model::Id;
 use crate::session::RenderOpts;
 use crate::sync::LiveDevices;
@@ -71,7 +72,7 @@ struct Job {
     /// The frames to measure: known once a file is decoded, on the thread.
     total: Arc<AtomicU64>,
     cancel: Arc<AtomicBool>,
-    thread: Option<JoinHandle<Outcome>>,
+    work: Handle<Outcome>,
     live: Option<LiveDevices>,
     started: Instant,
     /// Set for a project render.
@@ -79,11 +80,12 @@ struct Job {
 }
 
 impl Job {
-    /// Wait for the thread and turn what it made into plain data.
+    /// Wait for the work and turn what it made into plain data.
     fn join(mut self) -> Result<Value> {
-        let thread = self.thread.take().expect("joined once");
-        let outcome = thread
-            .join()
+        let outcome = self
+            .work
+            .wait()
+            .context("the measurement was taken before")?
             .map_err(|_| anyhow!("the measuring thread panicked"))?;
         let elapsed = self.started.elapsed().as_secs_f64();
         let (engine, analysis, parts) = match outcome {
@@ -110,30 +112,23 @@ impl Job {
 impl Drop for Job {
     fn drop(&mut self) {
         self.cancel.store(true, Relaxed);
-        if let Some(thread) = self.thread.take() {
-            let _ = thread.join();
-        }
+        let _ = self.work.wait();
         drop(self.live.take());
     }
 }
 
-/// The measurements whose thread still runs: `paw.api.pending()` counts
+/// The measurements whose job did not end: `paw.api.pending()` counts
 /// them, so that a wait of the tests waits for them.
 #[derive(Clone, Default)]
-pub(crate) struct Running(Arc<AtomicUsize>, paw_engine::Bell);
+pub(crate) struct Running(Arc<AtomicUsize>);
 
 impl Running {
-    /// Measurements that ring `bell` as each ends.
-    pub(crate) fn with_bell(bell: paw_engine::Bell) -> Self {
-        Self(Arc::default(), bell)
-    }
-
     pub(crate) fn count(&self) -> usize {
         self.0.load(Relaxed)
     }
 
     /// Count one more until the token that it gives is dropped, at the end
-    /// of the thread (also when it fails).
+    /// of the job (also when it fails). The job rings after it.
     fn enter(&self) -> RunningToken {
         self.0.fetch_add(1, Relaxed);
         RunningToken(self.clone())
@@ -145,7 +140,6 @@ struct RunningToken(Running);
 impl Drop for RunningToken {
     fn drop(&mut self) {
         self.0.0.fetch_sub(1, Relaxed);
-        self.0.1.ring();
     }
 }
 
@@ -164,29 +158,26 @@ fn start(shared: &Shared, opts: MeasureOpts) -> Result<Job> {
         let total = Arc::new(AtomicU64::new(0));
         let (frames, file) = (total.clone(), path.clone());
         let token = shared.measures.enter();
-        let thread =
-            std::thread::Builder::new()
-                .name("measure".into())
-                .spawn(move || -> Outcome {
-                    let _token = token;
-                    let data = AudioData::load(&file)?;
-                    frames.store(data.frames() as u64, Relaxed);
-                    let mut analyzer = Analyzer::new(data.sample_rate as f64);
-                    let [left, right] = &data.channels;
-                    for (l, r) in left.chunks(1 << 16).zip(right.chunks(1 << 16)) {
-                        if stop.load(Relaxed) {
-                            bail!("cancelled");
-                        }
-                        analyzer.push(l, r);
-                        progress.fetch_add(l.len() as u64, Relaxed);
-                    }
-                    Ok((None, analyzer.finish(), Vec::new()))
-                })?;
+        let work = shared.session.borrow().jobs().submit(Woken::MEASURES, "measure", move || -> Outcome {
+            let _token = token;
+            let data = AudioData::load(&file)?;
+            frames.store(data.frames() as u64, Relaxed);
+            let mut analyzer = Analyzer::new(data.sample_rate as f64);
+            let [left, right] = &data.channels;
+            for (l, r) in left.chunks(1 << 16).zip(right.chunks(1 << 16)) {
+                if stop.load(Relaxed) {
+                    bail!("cancelled");
+                }
+                analyzer.push(l, r);
+                progress.fetch_add(l.len() as u64, Relaxed);
+            }
+            Ok((None, analyzer.finish(), Vec::new()))
+        })?;
         return Ok(Job {
             done,
             total,
             cancel,
-            thread: Some(thread),
+            work,
             live: None,
             started,
             context: json!({ "file": path }),
@@ -216,87 +207,85 @@ fn start(shared: &Shared, opts: MeasureOpts) -> Result<Job> {
     } = offline;
     let rate = sample_rate as f64;
     let token = shared.measures.enter();
-    let thread = std::thread::Builder::new()
-        .name("measure".into())
-        .spawn(move || -> Outcome {
-            let _token = token;
-            // The analysis runs beside the render on a thread of its own, a
-            // few pieces behind it.
-            let (tx, rx) = std::sync::mpsc::sync_channel::<(Vec<f32>, Vec<f32>)>(4);
-            let analysis = std::thread::Builder::new()
-                .name("measure-analysis".into())
-                .spawn(move || {
-                    let mut analyzer = Analyzer::new(rate);
-                    for (l, r) in rx {
-                        analyzer.push(&l, &r);
-                    }
-                    analyzer.finish()
-                })?;
-            let mut peaks: Vec<(f32, usize, Option<usize>)> = vec![(0.0, 0, None); slots.len()];
-            let mut left = vec![0.0f32; MAX_BLOCK];
-            let mut right = vec![0.0f32; MAX_BLOCK];
-            const PIECE: usize = 32 * MAX_BLOCK;
-            let mut piece = (Vec::with_capacity(PIECE), Vec::with_capacity(PIECE));
-            let mut at = 0;
-            while at < frames {
-                if stop.load(Relaxed) {
-                    drop(tx);
-                    let _ = analysis.join();
-                    bail!("cancelled");
+    let work = shared.session.borrow().jobs().submit(Woken::MEASURES, "measure", move || -> Outcome {
+        let _token = token;
+        // The analysis runs beside the render on a thread of its own, a
+        // few pieces behind it.
+        let (tx, rx) = std::sync::mpsc::sync_channel::<(Vec<f32>, Vec<f32>)>(4);
+        let analysis = std::thread::Builder::new()
+            .name("measure-analysis".into())
+            .spawn(move || {
+                let mut analyzer = Analyzer::new(rate);
+                for (l, r) in rx {
+                    analyzer.push(&l, &r);
                 }
-                let n = (frames - at).min(MAX_BLOCK);
-                engine.process(&mut left[..n], &mut right[..n]);
-                piece.0.extend_from_slice(&left[..n]);
-                piece.1.extend_from_slice(&right[..n]);
-                if piece.0.len() >= PIECE {
-                    let full = std::mem::replace(
-                        &mut piece,
-                        (Vec::with_capacity(PIECE), Vec::with_capacity(PIECE)),
-                    );
-                    // The receiver only goes away if it panicked; join reports that.
-                    let _ = tx.send(full);
-                }
-                // One engine block per call, so each meter reading is this
-                // block's peak or the falling hold of an earlier, higher one:
-                // the largest reading is the part's peak, in its own block.
-                // A block is placed by its end, so that an over just after a
-                // bar line is not put in the bar before.
-                for ((_, slot), peak) in slots.iter().zip(peaks.iter_mut()) {
-                    let (l, r) = handle.shared.meter(*slot);
-                    let level = l.max(r);
-                    if level > peak.0 {
-                        peak.0 = level;
-                        peak.1 = at + n;
-                    }
-                    if level > 1.0 && peak.2.is_none() {
-                        peak.2 = Some(at + n);
-                    }
-                }
-                at += n;
-                progress.store(at as u64, Relaxed);
+                analyzer.finish()
+            })?;
+        let mut peaks: Vec<(f32, usize, Option<usize>)> = vec![(0.0, 0, None); slots.len()];
+        let mut left = vec![0.0f32; MAX_BLOCK];
+        let mut right = vec![0.0f32; MAX_BLOCK];
+        const PIECE: usize = 32 * MAX_BLOCK;
+        let mut piece = (Vec::with_capacity(PIECE), Vec::with_capacity(PIECE));
+        let mut at = 0;
+        while at < frames {
+            if stop.load(Relaxed) {
+                drop(tx);
+                let _ = analysis.join();
+                bail!("cancelled");
             }
-            let _ = tx.send(piece);
-            drop(tx);
-            let analysis = analysis
-                .join()
-                .map_err(|_| anyhow!("the analysis thread panicked"))?;
-            let parts = slots
-                .iter()
-                .zip(peaks)
-                .map(|((id, _), (peak, peak_at, over))| PartPeak {
-                    id: *id,
-                    peak: analysis_db(peak),
-                    peak_at: peak_at as f64 / rate,
-                    over_at: over.map(|f| f as f64 / rate),
-                })
-                .collect();
-            Ok((Some((engine, handle)), analysis, parts))
-        })?;
+            let n = (frames - at).min(MAX_BLOCK);
+            engine.process(&mut left[..n], &mut right[..n]);
+            piece.0.extend_from_slice(&left[..n]);
+            piece.1.extend_from_slice(&right[..n]);
+            if piece.0.len() >= PIECE {
+                let full = std::mem::replace(
+                    &mut piece,
+                    (Vec::with_capacity(PIECE), Vec::with_capacity(PIECE)),
+                );
+                // The receiver only goes away if it panicked; join reports that.
+                let _ = tx.send(full);
+            }
+            // One engine block per call, so each meter reading is this
+            // block's peak or the falling hold of an earlier, higher one:
+            // the largest reading is the part's peak, in its own block.
+            // A block is placed by its end, so that an over just after a
+            // bar line is not put in the bar before.
+            for ((_, slot), peak) in slots.iter().zip(peaks.iter_mut()) {
+                let (l, r) = handle.shared.meter(*slot);
+                let level = l.max(r);
+                if level > peak.0 {
+                    peak.0 = level;
+                    peak.1 = at + n;
+                }
+                if level > 1.0 && peak.2.is_none() {
+                    peak.2 = Some(at + n);
+                }
+            }
+            at += n;
+            progress.store(at as u64, Relaxed);
+        }
+        let _ = tx.send(piece);
+        drop(tx);
+        let analysis = analysis
+            .join()
+            .map_err(|_| anyhow!("the analysis thread panicked"))?;
+        let parts = slots
+            .iter()
+            .zip(peaks)
+            .map(|((id, _), (peak, peak_at, over))| PartPeak {
+                id: *id,
+                peak: analysis_db(peak),
+                peak_at: peak_at as f64 / rate,
+                over_at: over.map(|f| f as f64 / rate),
+            })
+            .collect();
+        Ok((Some((engine, handle)), analysis, parts))
+    })?;
     Ok(Job {
         done,
         total: Arc::new(AtomicU64::new(frames as u64)),
         cancel,
-        thread: Some(thread),
+        work,
         live: Some(live),
         started,
         context: json!({
@@ -345,7 +334,7 @@ pub(crate) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
         lua.create_function(guarded!("measure_poll", move |lua, id: u64| {
             let finished = match js.borrow().get(&id) {
                 None => return Err(mlua::Error::runtime(format!("no measurement {id}"))),
-                Some(job) => job.thread.as_ref().is_none_or(|t| t.is_finished()),
+                Some(job) => job.work.is_done(),
             };
             if !finished {
                 let jobs = js.borrow();
@@ -395,22 +384,4 @@ pub(crate) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
         }))?,
     )?;
     Ok(())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::doorbell::{Waiter, Woken};
-
-    #[test]
-    fn a_measurement_that_ends_rings_after_it_is_no_longer_counted() {
-        let waiter = Waiter::new().unwrap();
-        let running = Running::with_bell(waiter.doorbell().bell(Woken::MEASURES));
-        let token = running.enter();
-        assert_eq!(running.count(), 1);
-        std::thread::spawn(move || drop(token)).join().unwrap();
-        waiter.wait(None).unwrap();
-        assert_eq!(waiter.doorbell().take(), Woken::MEASURES);
-        assert_eq!(running.count(), 0);
-    }
 }

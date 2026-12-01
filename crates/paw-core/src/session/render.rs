@@ -26,11 +26,11 @@ use std::io::{BufReader, BufWriter, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use crate::clock::{Agenda, ScheduleTime};
 use crate::doorbell::Woken;
+use crate::jobs::{Handle, Mode};
 
 use anyhow::{Context, Result, anyhow, bail};
 use paw_engine::backend;
@@ -391,10 +391,9 @@ pub(crate) struct Job {
     file: OwnFile,
     started: Instant,
     progress: Arc<Progress>,
-    thread: Option<JoinHandle<Result<Value>>>,
-    /// The render's thread did its work: joining it waits no more than
-    /// for the thread to end.
-    ended: Arc<AtomicBool>,
+    /// The render's job, beside the kernel thread: it asks the kernel
+    /// thread for the states of its stops while it runs.
+    work: Handle<Result<Value>>,
     /// The main-thread side of the render's devices: kept here until its
     /// engine, on the render's thread, is gone.
     live: Option<LiveDevices>,
@@ -436,20 +435,6 @@ enum Ask {
     /// The state of the stop of this number is to be given, and its plugin
     /// ready.
     Stop(usize),
-}
-
-/// Says that a render's thread did its work, however it ends: the flag
-/// first, then the bell.
-struct Ended {
-    ended: Arc<AtomicBool>,
-    bell: paw_engine::Bell,
-}
-
-impl Drop for Ended {
-    fn drop(&mut self) {
-        self.ended.store(true, std::sync::atomic::Ordering::Release);
-        self.bell.ring();
-    }
 }
 
 /// What a render's thread needs besides its engine.
@@ -526,27 +511,9 @@ impl Session {
     /// Wait for the running render to end, and give what it gives.
     pub(super) fn render_wait(&mut self) -> Result<Value> {
         let mut job = self.render_job.take().context("the render did not start")?;
-        // The render's thread may ask for its plugins to be ready, or stop
-        // on a state lane's point, and wait for the main thread, which is
-        // here. The thread closes the channel as it ends.
-        loop {
-            let ask = match &job.settling {
-                Some(_) => job.asks.recv_timeout(crate::session::upkeep::FRAME),
-                None => job.asks.recv().map_err(|_| std::sync::mpsc::RecvTimeoutError::Disconnected),
-            };
-            let late = match ask {
-                Ok(ask) => serve_ask(&mut job, ask),
-                Err(std::sync::mpsc::RecvTimeoutError::Timeout) => look_at_settling(&mut job),
-                Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break,
-            };
-            self.warn_late(&late);
-        }
-        let result = job
-            .thread
-            .take()
-            .expect("a render's thread is joined once")
-            .join()
-            .unwrap_or_else(|_| Err(anyhow!("the render stopped unexpectedly")));
+        let late = run_out(&mut job);
+        self.warn_late(&late);
+        let result = job_result(&job);
         let mut left_out = std::mem::take(&mut job.unchanged);
         left_out.extend(self.render_left_out(job.live.take()));
         result.map(|info| with_left_out(info, left_out))
@@ -670,12 +637,9 @@ impl Session {
             cover,
             devices,
         };
-        let ended = Arc::new(AtomicBool::new(false));
-        let end = Ended { ended: ended.clone(), bell: plan.bell.clone() };
-        let thread = std::thread::Builder::new()
-            .name("render".into())
-            .spawn(move || {
-                let _end = end;
+        let work = self
+            .jobs()
+            .beside(Woken::RENDER, "render", move || {
                 let (mut engine, mut handle) = (engine, handle);
                 start_playing(&mut engine, &mut handle, &plan)?;
                 run(engine, plan)
@@ -690,8 +654,7 @@ impl Session {
             file: claim,
             started,
             progress,
-            thread: Some(thread),
-            ended,
+            work,
             live: Some(live),
             reported: (0.0, self.clock.now),
             stops,
@@ -946,12 +909,13 @@ impl Session {
         let Some(job) = &mut self.render_job else {
             return false;
         };
-        let (asked, late) = serve_stops(job);
+        let stepped = self.clock.jobs.mode() == Mode::Stepped;
+        let (asked, late) = if stepped { (false, run_out(job)) } else { serve_stops(job) };
         self.warn_late(&late);
         let Some(job) = &mut self.render_job else {
             return asked;
         };
-        let finished = job.thread.is_none() || job.ended.load(std::sync::atomic::Ordering::Acquire);
+        let finished = stepped || job.work.is_done();
         if let Some(Owner::Bake(task, _)) = &job.owner {
             task.progress(job.progress.get());
             if task.cancelled() {
@@ -973,12 +937,7 @@ impl Session {
             return asked;
         }
         let mut job = self.render_job.take().expect("checked above");
-        let result = match job.thread.take() {
-            Some(thread) => thread
-                .join()
-                .unwrap_or_else(|_| Err(anyhow!("the render stopped unexpectedly"))),
-            None => Err(anyhow!("the render stopped unexpectedly")),
-        };
+        let result = job_result(&job);
         let mut left_out = std::mem::take(&mut job.unchanged);
         left_out.extend(self.render_left_out(job.live.take()));
         match job.owner.take() {
@@ -1017,6 +976,9 @@ impl Session {
         let Some(job) = &self.render_job else {
             return Agenda::default();
         };
+        if self.clock.jobs.mode() == Mode::Stepped {
+            return Agenda { ready: true, ..Agenda::default() };
+        }
         Agenda {
             in_flight: 1,
             next_due: Some(job.reported.1 + PROGRESS),
@@ -1028,6 +990,36 @@ impl Session {
 
 /// The time between two reports of a render's progress.
 const PROGRESS: Duration = Duration::from_millis(100);
+
+/// Serve what the render's thread asks until it ends, and give the
+/// plugins that were late. Blocks on the channel of the thread: the thread
+/// closes it as it ends. While plugins get ready, it looks at them on each
+/// frame tick. With the stepped jobs, the turn after the start of a render
+/// waits here for its end.
+fn run_out(job: &mut Job) -> Vec<Id> {
+    use std::sync::mpsc::RecvTimeoutError;
+    let mut late = Vec::new();
+    loop {
+        let ask = match &job.settling {
+            Some(_) => job.asks.recv_timeout(crate::session::upkeep::FRAME),
+            None => job.asks.recv().map_err(|_| RecvTimeoutError::Disconnected),
+        };
+        match ask {
+            Ok(ask) => late.extend(serve_ask(job, ask)),
+            Err(RecvTimeoutError::Timeout) => late.extend(look_at_settling(job)),
+            Err(RecvTimeoutError::Disconnected) => return late,
+        }
+    }
+}
+
+/// What the job of a render gave. Waits for its end: the thread closes
+/// its channel just before it.
+fn job_result(job: &Job) -> Result<Value> {
+    match job.work.wait() {
+        Some(Ok(result)) => result,
+        Some(Err(_)) | None => Err(anyhow!("the render stopped unexpectedly")),
+    }
+}
 
 /// Take what the render's thread asked, and answer it once the plugins
 /// are ready. Never waits. Gives whether the thread asked, and the
@@ -1660,7 +1652,7 @@ mod tests {
     fn a_render_starts_only_when_no_thread_of_a_plugin_works() {
         let mut s = setup();
         let waiter = Waiter::new().unwrap();
-        s.session.set_doorbell(waiter.doorbell().clone());
+        s.session.set_doorbell(waiter.doorbell().clone(), Mode::Threads);
         s.values.busy.store(true, Ordering::Relaxed);
         let dir = render_until_it_asks(&mut s, &waiter, 600.0);
         assert!(!s.session.render_poll(), "a thread of the plugin works: the render waits");
@@ -1677,7 +1669,7 @@ mod tests {
     fn a_plugin_that_still_works_after_the_settle_time_is_named_and_the_render_goes_on() {
         let mut s = setup();
         let waiter = Waiter::new().unwrap();
-        s.session.set_doorbell(waiter.doorbell().clone());
+        s.session.set_doorbell(waiter.doorbell().clone(), Mode::Threads);
         s.values.busy.store(true, Ordering::Relaxed);
         let dir = render_until_it_asks(&mut s, &waiter, 0.0);
         s.session.render_wait().unwrap();
@@ -1686,14 +1678,18 @@ mod tests {
     }
 
     #[test]
-    fn a_render_thread_that_ends_sets_its_flag_and_then_rings() {
-        let waiter = crate::doorbell::Waiter::new().unwrap();
-        let ended = Arc::new(AtomicBool::new(false));
-        let end = Ended { ended: ended.clone(), bell: waiter.doorbell().bell(Woken::RENDER) };
-        std::thread::spawn(move || drop(end)).join().unwrap();
-        waiter.wait(None).unwrap();
-        assert_eq!(waiter.doorbell().take(), Woken::RENDER);
-        assert!(ended.load(std::sync::atomic::Ordering::Acquire));
+    fn with_stepped_jobs_the_first_poll_serves_the_start_of_a_render_and_waits_for_its_end() {
+        let mut s = setup();
+        let waiter = Waiter::new().unwrap();
+        s.session.set_doorbell(waiter.doorbell().clone(), Mode::Stepped);
+        s.values.busy.store(true, Ordering::Relaxed);
+        let dir = tempfile::tempdir().unwrap();
+        let opts = RenderOpts { end: Some(1.0), tail: 0.0, settle: 0.0, ..Default::default() };
+        s.session.render_start(&dir.path().join("mix.wav"), &opts).unwrap();
+        s.session.render_poll();
+        assert!(!s.session.rendering(), "the render ended in the poll");
+        assert!(dir.path().join("mix.wav").exists());
+        assert_eq!(s.session.doc.warnings, ["Late was still busy when the render went on (see the render's `settle`)"]);
     }
 
     #[test]

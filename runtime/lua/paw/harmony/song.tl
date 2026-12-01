@@ -95,7 +95,7 @@ local record ClipKey
   id: integer -- a clip with this content
   stamp: integer
   length: number
-  transpose: integer -- the semitones of the top of its stack (paw.modifiers)
+  played: string -- the key of what it plays through its stacks (paw.modifiers.played_key)
 end
 
 --- A clip that sounds, where it is: its content (the notes that sound,
@@ -193,18 +193,15 @@ local parts_node = derived.node(parts_node_spec)
 local clip_node_spec: derived.Spec<ClipKey, read.Run, boolean> = {
   name = "harmony.clip",
   kind = "family",
-  id = function(k: ClipKey): string return string.format("%s:%.17g:%d", tostring(k.stamp), k.length, k.transpose) end,
-  -- The notes that a trim of the clip's edges hides are left out, and those
-  -- that the transpose takes out of the MIDI range.
+  id = function(k: ClipKey): string return string.format("%s:%.17g:%s", tostring(k.stamp), k.length, k.played) end,
   make = function(_: derived.Ctx, k: ClipKey): read.Run
     local notes: {read.Note} = {}
-    local list = api.clip_notes(k.id)
+    local list = api.clip_played(k.id).notes
     for i_n = 1, #list do
       local n = list[i_n]
-      local pitch = n.pitch + k.transpose
-      if n.start >= 0 and n.start < k.length and pitch >= 0 and pitch <= 127 then
+      if n.start >= 0 and n.start < k.length then
         notes[#notes + 1] = {
-          pitch = pitch,
+          pitch = n.pitch,
           start = n.start,
           length = math.min(n.length, k.length - n.start),
           velocity = n.velocity,
@@ -247,9 +244,8 @@ local place_node_spec: derived.Spec<integer, Place, boolean> = {
     if not ok or c.kind ~= "midi" or c.muted then
       return SILENT
     end
-    local run = ctx:get(
-      clip_node, {id = id, stamp = c.stamp, length = c.length, transpose = modifiers.shift(c.modifiers)}
-    )
+    ctx:source("part:" .. c.part .. ":lanes")
+    local run = ctx:get(clip_node, {id = id, stamp = c.stamp, length = c.length, played = modifiers.played_key(id)})
     if run.n == 0 then
       return SILENT
     end

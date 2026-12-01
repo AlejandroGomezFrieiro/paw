@@ -63,7 +63,6 @@ first edit of that kind. The skills hold the rules and the commands.
 | A Lua or Teal test, or a lesson of the tutor | `lua-testing` |
 | Before a commit with tests: delete the tests that guard no behavior | `prune-tests` |
 | An extension | `paw-extension` |
-| A design, a contract, an ADR | `architecture` |
 | A page of the docs, a README | `diataxis-docs` and `plain-writing` |
 | A GIF | `paw-gifs` |
 
@@ -78,10 +77,8 @@ The folder `architecture/` is at the top of the owner's checkout. It
 is local to that machine, and git does not keep it. In a clone it is
 absent. Then the pages in `docs/explanation` give the design.
 
-Use the skill in
-[.claude/skills/architecture](.claude/skills/architecture/SKILL.md)
-before you write a design, start a large change, or change a
-contract. A contract is a trait, a saved type, a file format, a
+Read the design before you write a design, start a large change, or
+change a contract. A contract is a trait, a saved type, a file format, a
 `paw.*` function, a message of the protocol, or a layer.
 
 - Do not change the design without an ADR. Agents propose an ADR, and
@@ -93,8 +90,8 @@ contract. A contract is a trait, a saved type, a file format, a
   not use the word "track" for the container. The word "track" stays
   only in its other senses: a track of a MIDI file, the sound track of
   a video, a track of another program or file format, and to track a
-  value. `tools/partlint.lua` checks this, and its allow-list
-  `tools/partlint-allowed.txt` gives the reason for each exception.
+  value. the rule `part` of `tools/lint.lua` checks this, and its
+  allow-list `tools/lint/part-allowed.txt` gives the reason for each exception.
 
 ## Documentation
 
@@ -127,24 +124,20 @@ contract. A contract is a trait, a saved type, a file format, a
 
 ## How to work
 
-- Each session of Claude Code in the checkout runs its commands in the
-  sandbox of `.claude/settings.json`. Start an agent with
-  `nix run .#agent`: it adds limits on processes and memory
-  ([the guide](docs/how-to/run-a-coding-agent-with-limits.md)).
-- Pi: use the [agent setup guide](docs/how-to/run-a-coding-agent-with-limits.md)
-  to install skills, check the hooks, or change the model. Pi has no
-  sandbox. Run it in a container when commands must not reach the host.
-- Backlog: start the `Agent` description with `TASK-<id>:` to assign a
-  ticket. Use its `agent:` label to choose `paw-builder` or `paw-worker`.
+- The project settings `.claude/settings.json` give each session of Claude
+  Code the hooks of the project. Your own sandbox goes in
+  `.claude/settings.local.json`
+  ([the guide](docs/how-to/work-on-paw-with-a-coding-agent.md)).
 - Work in the dev shell of the flake (`nix develop`, or `direnv` with
   `.envrc`). Inside it, do not add the prefix `nix develop -c`.
 - The commands of each tier of checks are in the skill `paw-code`, part
   7. `nix flake check` runs all of them. `tests/tools/suite.sh` picks or
   builds a dev paw of your checkout by its `paw.stamp`
   ([Run the tests](docs/how-to/run-the-tests.md)).
-- In the dev shell, `cargo` waits in the machine's queue
-  (`tools/bin/cargo`, `tools/queue.sh`). Give a cargo command a long
-  time limit. Release builds are for CI and `bench/`.
+- In the dev shell, `cargo` is `tools/bin/cargo`. It refuses the target
+  folder of another checkout. When `heavy` is on `PATH`, it waits for a
+  slot of the machine's queue (`tools/queue.sh`). Release builds are for
+  CI and `bench/`.
 - Each change of behavior has a test. A fix of the user experience has a
   test that uses the real keys. The skills `lua-testing` and
   `rust-testing` hold the rules for a test: no time, no load, nothing of

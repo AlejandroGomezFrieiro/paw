@@ -14,8 +14,10 @@ use super::ModError;
 /// What a field takes.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Take {
-    /// A number from `min` to `max`, a whole number when `whole`.
-    Number { min: f64, max: f64, default: f64, whole: bool, unit: Option<Unit> },
+    /// A number from `min` to `max`, a whole number when `whole`. A number
+    /// of `beats` is a time in beats, which a text can give as a note value
+    /// (`1/16` is a quarter of a beat).
+    Number { min: f64, max: f64, default: f64, whole: bool, unit: Option<Unit>, beats: bool },
     /// One of the words.
     Choice { words: &'static [&'static str], default: &'static str },
     /// `true` or `false`.
@@ -31,15 +33,20 @@ pub struct Field {
 
 impl Field {
     pub const fn number(name: &'static str, min: f64, max: f64, default: f64) -> Self {
-        Self { name, take: Take::Number { min, max, default, whole: false, unit: None } }
+        Self { name, take: Take::Number { min, max, default, whole: false, unit: None, beats: false } }
+    }
+
+    /// A time in beats.
+    pub const fn beats(name: &'static str, min: f64, max: f64, default: f64) -> Self {
+        Self { name, take: Take::Number { min, max, default, whole: false, unit: None, beats: true } }
     }
 
     pub const fn whole(name: &'static str, min: f64, max: f64, default: f64) -> Self {
-        Self { name, take: Take::Number { min, max, default, whole: true, unit: None } }
+        Self { name, take: Take::Number { min, max, default, whole: true, unit: None, beats: false } }
     }
 
     pub const fn percent(name: &'static str, min: f64, max: f64, default: f64) -> Self {
-        Self { name, take: Take::Number { min, max, default, whole: false, unit: Some(Unit::Percent) } }
+        Self { name, take: Take::Number { min, max, default, whole: false, unit: Some(Unit::Percent), beats: false } }
     }
 
     pub const fn choice(name: &'static str, words: &'static [&'static str], default: &'static str) -> Self {
@@ -53,7 +60,7 @@ impl Field {
     /// The field as a parameter of a schema (`ParamSchema`).
     pub fn schema(&self) -> ParamValue {
         match self.take {
-            Take::Number { min, max, default, whole, unit } => {
+            Take::Number { min, max, default, whole, unit, .. } => {
                 ParamValue::Number { unit, min: Some(min), max: Some(max), default: Some(default), integer: whole }
             }
             Take::Choice { words, default } => ParamValue::Choice {

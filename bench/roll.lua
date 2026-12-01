@@ -36,13 +36,18 @@ api.ui_snapshot(120, 40)
 
 --- One turn of `keys`: the keys, the sync, the undo step and a frame.
 local function turn(keys)
-  paw.keymap.feed(keys)
+  if type(keys) == "function" then
+    keys()
+  else
+    paw.keymap.feed(keys)
+  end
   paw.flush()
   api.undo_checkpoint()
   api.ui_snapshot(120, 40)
 end
 
---- The processor time of the turns `keys` (a list), `reps` times, after
+--- The processor time of the turns `keys` (a list of keys, or of
+--- functions that act as one turn), `reps` times, after
 --- `before` each time.
 local function measure(name, keys, budget, before)
   local times = {}
@@ -79,6 +84,29 @@ measure("+ then -", { "+", "-" }, 60, at_middle)
 measure("x then u", { "x", "u" }, 60, at_middle)
 measure("v62W> (about 1 000 notes)", { "v62W>" }, 60, at_middle)
 measure(":%quantize 1/32 (every note, on the grid already)", { ":%quantize 1/32<CR>" }, 60, at_middle)
+
+--- A stack of three entries on the clip (transpose, quantize, velocity):
+--- an edit with its sync, what the clip plays in a screen of 32 beats
+--- beside its ink, and a motion on a screen with the ghosts of the roll.
+--- The quantize to 1/2 moves half of the notes, so half of them show a
+--- ghost, and the velocity gives each note a tick in the velocity lane.
+api.clip_set(clip.id, {
+  modifiers = {
+    { kind = "transpose", params = { semitones = 2 } },
+    { kind = "quantize", params = { strength = 0.5, grid = 0.5 } },
+    { kind = "velocity", params = { add = -10 } },
+  },
+})
+paw.flush()
+api.undo_checkpoint()
+local function screen_played() paw.modifiers.played(api.clip_get(clip.id), { from = middle, to = middle + 32 }) end
+measure("a stack of 3 entries: + then -", { "+", "-" }, 60, at_middle)
+measure("a stack of 3 entries: what a screen of 32 beats plays", { screen_played }, 15, at_middle)
+measure("a stack of 3 entries: j on a screen with ghosts", { "j" }, 15, at_middle)
+measure("a stack of 3 entries: l on a screen with ghosts", { "l" }, 15, at_middle)
+api.clip_set(clip.id, { modifiers = {} })
+paw.flush()
+api.undo_checkpoint()
 
 --- A set of 1 000 notes in visual mode, which the pointer or `m` makes: a
 --- motion, `]m` to the next member, and a change of each member and back.

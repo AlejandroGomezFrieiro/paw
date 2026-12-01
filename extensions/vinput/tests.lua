@@ -8,8 +8,8 @@ local fake = T.scratch .. "/fake-gdi2m"
 local kept = T.scratch .. "/vinput/inputs.json"
 local vinput, run, panel
 
---- A stand-in for gdi2m: lists ports, and "parts" until it is asked to
---- finish, saying each fifth of a second what gdi2m says each second.
+--- A stand-in for gdi2m: lists ports, says what gdi2m says in its first two
+--- seconds and that it listens, and waits until it is asked to finish.
 local function write_fake()
   local file = assert(io.open(fake, "w"))
   file:write([[#!/bin/sh
@@ -21,16 +21,20 @@ if [ "$2" = "--list" ]; then
   exit 0
 fi
 echo "$@" > "$0.args"
-if [ "$3" = "Nowhere" ]; then echo "no capture port matching 'Nowhere'"; exit 1; fi
-echo "gain      x$7"
-echo "midi      [4] Midi-Bridge:$5, channel 1"
-trap 'printf "\n-- session --\n  3.0 s wall, 560 frames (3.0 s of audio), 7 notes\n  hops pushed 566, dropped 0, peak queue depth 4 of 64\n  -> 1.8 dB LOW. Use --gain 1.23 to land on it, which would put the\n"; exit 0' TERM INT
-n=0
-while true; do
-  n=$((n + 1))
-  echo "  $n.0s  in -9.5 pk / -21.0 rms dBFS  [ch0 -9.5]  act -19.8 dBFS  q 2  notes $n (1.0/s)  inf 2.93 mean / 3.91 max ms"
-  sleep 0.2
+if [ "$3" = "Nowhere" ]; then printf "no capture port matching 'Nowhere'\n"; exit 1; fi
+said="gain      x$7
+midi      [4] Midi-Bridge:$5, channel 1
+"
+child=
+trap 'kill $child 2>/dev/null; printf "\n-- session --\n  3.0 s wall, 560 frames (3.0 s of audio), 7 notes\n  hops pushed 566, dropped 0, peak queue depth 4 of 64\n  -> 1.8 dB LOW. Use --gain 1.23 to land on it, which would put the\n"; exit 0' TERM INT
+for n in 1 2; do
+  said="$said  $n.0s  in -9.5 pk / -21.0 rms dBFS  [ch0 -9.5]  act -19.8 dBFS  q 2  notes $n (1.0/s)  inf 2.93 mean / 3.91 max ms
+"
 done
+printf "%sListening. Ctrl-C to stop.\n" "$said"
+sleep 600 &
+child=$!
+wait $child
 ]])
   file:close()
   os.execute("chmod +x '" .. fake .. "'")

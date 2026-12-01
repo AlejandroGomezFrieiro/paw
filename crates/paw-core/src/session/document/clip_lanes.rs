@@ -13,7 +13,7 @@ use super::values::{Given, patch};
 use crate::model::arm::{Arm, LaneInput, Records};
 use crate::model::graph::{LaneStripRecord, MAX_LANE_STRIPS, Role};
 use crate::model::ids::NodeId;
-use crate::model::{ClipLane, Id, LaneId, MidiInput, Part, Project};
+use crate::model::{ClipLane, Id, LaneId, MidiInput, Part, Project, Stack};
 
 /// What `arm` of `paw.api.lane_set` changes: each field that is given.
 #[derive(Clone, Debug, Default, PartialEq, Deserialize, schemars::JsonSchema)]
@@ -46,6 +46,9 @@ patch! {
         /// the lane had; an empty table gives the defaults of the stream.
         #[schemars(with = "std::collections::BTreeMap<String, serde_json::Value>", extend("x-teal" = "StreamProps"))]
         "props" props: Props => Props value,
+        /// The modifiers of the lane: they run after the stack of each
+        /// clip of the lane. Only a MIDI lane takes them.
+        "modifiers" modifiers: Stack => Modifiers default,
     }
 }
 
@@ -147,6 +150,12 @@ impl Document {
                 ClipLaneChange::Arm(arm) => new.arm = arm.applied(&new)?,
                 ClipLaneChange::Strip(on) => strip = Some(on),
                 ClipLaneChange::Props(props) => new.props = props,
+                ClipLaneChange::Modifiers(stack) => {
+                    if !stack.is_empty() && new.kind.as_str() != "midi" {
+                        bail!("only a MIDI lane has modifiers: the lane \"{}\" holds {} clips", new.name, new.kind);
+                    }
+                    new.stack = self.check_stack(stack)?;
+                }
             }
         }
         if new.props != lane.props {

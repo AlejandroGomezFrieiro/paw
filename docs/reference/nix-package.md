@@ -16,7 +16,6 @@ need the dev shell.
 | `.#paw-sampler` | The plugin and the command of `extensions/sampler` alone. |
 | `.#paw-pod` | The pod image: paw in a BrowserPod pod, with the page files. `x86_64-linux` only. See [paw in a BrowserPod pod](../../web/browserpod/README.md). |
 | `.#paw-pod-bin` | paw for a BrowserPod pod alone, a WebAssembly program. `x86_64-linux` only. |
-| `.#zerv` | [`zerv`](https://github.com/wislertt/zerv), a tool for deriving build versions from Git. `nix run .#zerv -- flow` requires a version tag in the history of the checkout. |
 | `.#default.programs` | The programs as cargo builds them, without wrappers. |
 | `.#default.deps` | The compiled dependencies of the workspace. |
 | `.#default.extensions` | Each extension as a package that holds `share/paw/extensions/<name>`. |
@@ -51,7 +50,7 @@ The package loads each extension of `withExtensions` at the start, before the co
 | `fmt` | Runs `cargo fmt --check`. It reports how many places would change and does not fail. |
 | `tests` | Runs the Rust tests that need no display, audio device or Lua suite, with cargo-nextest. These must pass. A test fails when its output is not the same as the saved file in a `snapshots/` folder, and the check writes no new file. |
 | `docs` | Runs Vale on `README.md`, `AGENTS.md`, `docs/`, the READMEs of the crates and extensions, the `doc/` pages of the extensions, `bench/README.md` and `bench/DAWS.md`. It fails on an error. |
-| `chaindeps` | Fails if a crate of the chain language (`crates/chain-*`, which are `chain-syntax` and `chain-lsp`) depends on a crate of paw. |
+| `lint` | Runs `tools/lint.lua`, which reads the kept files as text and runs the rules of `tools/lint/`. It fails when a name, message or page uses the old word for a part outside `tools/lint/part-allowed.txt`, when code turns beats into columns or does grid arithmetic of its own, when Lua writes a file outside the kernel's functions, when code reads the selection through an old name or reaches the piano roll's own view, when a crate of the chain language (`crates/chain-*`) depends on a crate of paw, when a test sleeps, reads the clock or reads your computer beyond `tools/lint/testlint-allowed.txt`, and when a module of the runtime reads a higher layer beyond `tools/lint/layers-allowed.txt`. |
 | `paw` | Builds the program. |
 
 The build does not run tests. See [How to run the tests](../how-to/run-the-tests.md).

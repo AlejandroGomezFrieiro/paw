@@ -236,3 +236,27 @@ fn midi_that_came_in_waits_on_the_channel_until_a_turn_hears_it() {
     let waiting: u32 = kernel.lua.load("return paw.api.pending().midi").eval().unwrap();
     assert_eq!(waiting, 0, "the turn heard it");
 }
+
+#[test]
+fn the_end_of_a_job_found_a_turn_before_its_ring_is_no_missed_wake_even_when_the_ring_lags_a_turn() {
+    let home = tempfile::tempdir().unwrap();
+    let log = Log::default();
+    let kernel = kernel(&home, &log);
+    let reactor = kernel.reactor();
+    let (release, wait) = std::sync::mpsc::channel::<()>();
+    let jobs = kernel.shared.session.borrow().jobs().clone();
+    let job = jobs.beside(Woken::RENDER, "test", move || wait.recv()).unwrap();
+
+    kernel.shared.looked_on_a_tick.set(true);
+    reactor.note_missed_wakes(Woken::empty(), Woken::RENDER);
+    reactor.note_missed_wakes(Woken::MESSAGES, Woken::empty());
+    assert_eq!(counted(&kernel), 0, "the job did not ring yet: its ring comes");
+
+    release.send(()).unwrap();
+    kernel.shared.waiter.wait(None).unwrap();
+    assert!(job.wait().is_some());
+    let woken = kernel.shared.waiter.doorbell().take();
+    reactor.note_missed_wakes(woken, Woken::empty());
+    assert_eq!(counted(&kernel), 0);
+    assert!(kernel.shared.missed.get().is_empty());
+}

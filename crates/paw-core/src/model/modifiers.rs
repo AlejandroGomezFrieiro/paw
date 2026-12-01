@@ -25,6 +25,7 @@
 mod builtin;
 mod columns;
 mod fields;
+pub mod recipe;
 
 use std::fmt;
 use std::ops::Range;

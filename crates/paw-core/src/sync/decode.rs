@@ -176,7 +176,7 @@ mod tests {
     /// The decodes of `cache` that start from now ring the waiter given.
     fn ringing(cache: &mut AudioCache) -> Waiter {
         let waiter = Waiter::new().unwrap();
-        cache.decodes.set_bell(waiter.doorbell().bell(Woken::BAKES));
+        cache.decodes.set_workers(waiter.doorbell().bell(Woken::BAKES), crate::jobs::Jobs::new(waiter.doorbell().clone(), crate::jobs::Mode::Threads));
         waiter
     }
 

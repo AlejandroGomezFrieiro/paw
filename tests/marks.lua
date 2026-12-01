@@ -404,3 +404,17 @@ test("the ruler shows the letters, the names and the signs of the marks, and the
   T.settle()
   T.expect_screen("ruler", 80, 16, { styles = false, rows = { 1, 2 } })
 end)
+
+test("a mark set in one test is gone in the next, so no test leaks a mark", function()
+  start()
+  keys("ma")
+  paw.keymap.set_auto("<", { 3, 0 })
+  eq(paw.marks.get("a") ~= nil and paw.keymap.auto("<") ~= nil, true, "the marks are set")
+end)
+
+test("the next test starts with no letter mark and no automatic mark", function()
+  T.fresh()
+  eq(paw.marks.get("a"), nil, "no letter mark")
+  eq(#paw.marks.list({ all = true }), 0, "no mark at all")
+  eq(paw.keymap.auto("<"), nil, "no automatic mark")
+end)

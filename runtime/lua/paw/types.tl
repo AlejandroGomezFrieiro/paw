@@ -1072,8 +1072,8 @@ local record types
     kind: ClipKind
     --- Free-form data for extensions.
     meta: Meta
-    --- The modifiers of the lane, after the stack of each clip. Kept, not
-    --- played yet.
+    --- The modifiers of a MIDI lane: each clip of the lane plays the
+    --- result of its own stack and then of this one.
     modifiers: {Modifier}
     --- A muted lane plays nothing.
     mute: boolean
@@ -1090,6 +1090,9 @@ local record types
   record ClipLaneChanges
     --- How the lane records: the fields that are given change.
     arm: LaneArmChanges
+    --- The modifiers of the lane: they run after the stack of each
+    --- clip of the lane. Only a MIDI lane takes them.
+    modifiers: {Modifier}
     --- A muted lane plays nothing.
     mute: boolean
     --- The properties of the stream of the lane, such as `channels`
@@ -1325,6 +1328,9 @@ local record types
     --- The family: `stream`, `clip`, `part`, `meta`, `modifier`,
     --- `producer` or `template`.
     family: string
+    --- The names of the values of a built-in modifier kind, in its order:
+    --- the main value first, then the second value that `] [` change.
+    fields: {string}
     --- The stream that the clips of a clip kind give to their lane.
     gives: string
     --- The value of a modifier kind that `+ -` change.
@@ -1744,8 +1750,8 @@ local record types
     kind: string
     --- Free-form data for extensions.
     meta: Meta
-    --- The modifiers of the lane, after the stack of each clip. Kept, not
-    --- played yet.
+    --- The modifiers of a MIDI lane: each clip of the lane plays the
+    --- result of its own stack and then of this one.
     modifiers: {Modifier}
     --- A muted lane plays nothing.
     mute: boolean
@@ -1756,6 +1762,51 @@ local record types
     props: StreamProps
     --- The versions of the lane's content, in order. Never empty.
     takes: {Take}
+  end
+
+  --- What a clip plays in a range, beside its ink.
+  record Played
+    --- True when an entry of the stacks is on, so the clip plays a result,
+    --- not its notes.
+    changes: boolean
+    --- The controller moves that play and start in the range.
+    controls: {Control}
+    --- The ids of the ink notes in the range that play no note.
+    dropped: {integer}
+    --- A text that changes when what the clip plays changes.
+    key: string
+    --- For each of `notes`: true when an entry made it, as a second note
+    --- from one ink note.
+    made: {boolean}
+    --- For each of `notes`: true when it starts, ends or sounds at another
+    --- place than its ink note, or has no ink note.
+    moved: {boolean}
+    --- The notes that play in the range, in the order of their start, each
+    --- with the id of the note of the clip that it comes from.
+    notes: {Note}
+    --- Each entry that passes its notes through, in words, as
+    --- "modifier 2: `arp` has not run yet".
+    waits: {string}
+  end
+
+  --- One entry that changed what one note of a clip plays.
+  record PlayedStep
+    --- The place of the entry, from 1, in the stack of the clip, or in the
+    --- stack of its lane when `lane` is true.
+    entry: integer
+    kind: string
+    lane: boolean
+    --- What the note plays after the entry: none when the entry drops it,
+    --- two or more when the entry makes notes from it.
+    notes: {Note}
+  end
+
+  --- What one note of a clip plays, entry by entry after the ink.
+  record PlayedTrace
+    --- The note as the ink shows it; none when the ink drops it.
+    ink: Note
+    --- Each entry that changed what the note plays, in order.
+    steps: {PlayedStep}
   end
 
   --- `paw.api.project_get()`.
@@ -1847,6 +1898,21 @@ local record types
     --- producer at its `from` end.
     store: boolean
     to: WireEnd
+  end
+
+  --- A line of a recipe that does not read, with why.
+  record RecipeError
+    --- The line, from 1.
+    line: integer
+    message: string
+  end
+
+  --- A recipe as read: its entries, or each line that does not read.
+  record RecipeRead
+    --- The entries, top to bottom; nil when a line does not read.
+    entries: {Modifier}
+    --- Each line that does not read, in the order of the text.
+    errors: {RecipeError}
   end
 
   --- A named time of a timeline.
@@ -3478,6 +3544,8 @@ local record types
     cwd: string
     log: string
     pipe: boolean
+    --- The program runs until something stops it, so paw does not wait for it.
+    until_stopped: boolean
   end
 
   --- `paw.api.proc_status(id)`: `code` nil while it runs or when a

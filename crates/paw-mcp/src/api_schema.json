@@ -970,7 +970,7 @@
       },
       "modifiers": {
         "$ref": "#/$defs/Stack",
-        "description": "The modifiers of the lane, after the stack of each clip. Kept, not\nplayed yet."
+        "description": "The modifiers of a MIDI lane: each clip of the lane plays the\nresult of its own stack and then of this one."
       },
       "mute": {
         "description": "A muted lane plays nothing.",
@@ -1016,6 +1016,17 @@
           }
         ],
         "description": "How the lane records: the fields that are given change."
+      },
+      "modifiers": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/Stack"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "description": "The modifiers of the lane: they run after the stack of each\nclip of the lane. Only a MIDI lane takes them."
       },
       "mute": {
         "description": "A muted lane plays nothing.",
@@ -1867,6 +1878,16 @@
       "family": {
         "description": "The family: `stream`, `clip`, `part`, `meta`, `modifier`,\n`producer` or `template`.",
         "type": "string"
+      },
+      "fields": {
+        "description": "The names of the values of a built-in modifier kind, in its order:\nthe main value first, then the second value that `] [` change.",
+        "items": {
+          "type": "string"
+        },
+        "type": [
+          "array",
+          "null"
+        ]
       },
       "gives": {
         "description": "The stream that the clips of a clip kind give to their lane.",
@@ -3334,7 +3355,7 @@
       },
       "modifiers": {
         "$ref": "#/$defs/Stack",
-        "description": "The modifiers of the lane, after the stack of each clip. Kept, not\nplayed yet."
+        "description": "The modifiers of a MIDI lane: each clip of the lane plays the\nresult of its own stack and then of this one."
       },
       "mute": {
         "description": "A muted lane plays nothing.",
@@ -3357,6 +3378,132 @@
         "type": "array"
       }
     },
+    "type": "object"
+  },
+  "Played": {
+    "description": "What a clip plays in a range, beside its ink.",
+    "properties": {
+      "changes": {
+        "description": "True when an entry of the stacks is on, so the clip plays a result,\nnot its notes.",
+        "type": "boolean"
+      },
+      "controls": {
+        "description": "The controller moves that play and start in the range.",
+        "items": {
+          "$ref": "#/$defs/Control"
+        },
+        "type": "array"
+      },
+      "dropped": {
+        "description": "The ids of the ink notes in the range that play no note.",
+        "items": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "type": "array"
+      },
+      "key": {
+        "description": "A text that changes when what the clip plays changes.",
+        "type": "string"
+      },
+      "made": {
+        "description": "For each of `notes`: true when an entry made it, as a second note\nfrom one ink note.",
+        "items": {
+          "type": "boolean"
+        },
+        "type": "array"
+      },
+      "moved": {
+        "description": "For each of `notes`: true when it starts, ends or sounds at another\nplace than its ink note, or has no ink note.",
+        "items": {
+          "type": "boolean"
+        },
+        "type": "array"
+      },
+      "notes": {
+        "description": "The notes that play in the range, in the order of their start, each\nwith the id of the note of the clip that it comes from.",
+        "items": {
+          "$ref": "#/$defs/Note"
+        },
+        "type": "array"
+      },
+      "waits": {
+        "description": "Each entry that passes its notes through, in words, as\n\"modifier 2: `arp` has not run yet\".",
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      }
+    },
+    "required": [
+      "notes",
+      "moved",
+      "made",
+      "dropped",
+      "controls",
+      "waits",
+      "key",
+      "changes"
+    ],
+    "type": "object"
+  },
+  "PlayedStep": {
+    "description": "One entry that changed what one note of a clip plays.",
+    "properties": {
+      "entry": {
+        "description": "The place of the entry, from 1, in the stack of the clip, or in the\nstack of its lane when `lane` is true.",
+        "format": "uint",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "kind": {
+        "type": "string"
+      },
+      "lane": {
+        "type": "boolean"
+      },
+      "notes": {
+        "description": "What the note plays after the entry: none when the entry drops it,\ntwo or more when the entry makes notes from it.",
+        "items": {
+          "$ref": "#/$defs/Note"
+        },
+        "type": "array"
+      }
+    },
+    "required": [
+      "entry",
+      "lane",
+      "kind",
+      "notes"
+    ],
+    "type": "object"
+  },
+  "PlayedTrace": {
+    "description": "What one note of a clip plays, entry by entry after the ink.",
+    "properties": {
+      "ink": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/Note"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "description": "The note as the ink shows it; none when the ink drops it."
+      },
+      "steps": {
+        "description": "Each entry that changed what the note plays, in order.",
+        "items": {
+          "$ref": "#/$defs/PlayedStep"
+        },
+        "type": "array"
+      }
+    },
+    "required": [
+      "steps"
+    ],
     "type": "object"
   },
   "ProducerTier": {
@@ -3687,6 +3834,52 @@
       }
     ],
     "description": "The value of a property of a stream."
+  },
+  "RecipeError": {
+    "description": "A line of a recipe that does not read, with why.",
+    "properties": {
+      "line": {
+        "description": "The line, from 1.",
+        "format": "uint32",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "message": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "line",
+      "message"
+    ],
+    "type": "object"
+  },
+  "RecipeRead": {
+    "description": "A recipe as read: its entries, or each line that does not read.",
+    "properties": {
+      "entries": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/Stack"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "description": "The entries, top to bottom; nil when a line does not read."
+      },
+      "errors": {
+        "description": "Each line that does not read, in the order of the text.",
+        "items": {
+          "$ref": "#/$defs/RecipeError"
+        },
+        "type": "array"
+      }
+    },
+    "required": [
+      "errors"
+    ],
+    "type": "object"
   },
   "Region": {
     "additionalProperties": false,

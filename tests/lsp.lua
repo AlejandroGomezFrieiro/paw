@@ -177,6 +177,25 @@ test("lsp: an edit of a clip that does not overlap the document keeps its key, a
   eq(document.key_of(clip.id) ~= before, true, "an edit of a clip under it changes the key")
 end)
 
+test(
+  "lsp: a clip's document holds what the clip plays through its stack, and a change of the stack changes its key",
+  function()
+    start()
+    local clip = flute()
+    paw.flush()
+    local before = document.key_of(clip.id)
+    api.clip_set(clip.id, { modifiers = { { kind = "transpose", params = { semitones = 12 } } } })
+    paw.flush()
+    eq(document.key_of(clip.id) ~= before, true, "a new key")
+    local doc = document.build(clip.id)
+    eq(
+      { doc.notes[1].pitch, doc.notes[2].pitch, doc.notes[2].id },
+      { 72, 108, clip:notes()[2].id },
+      "an octave up, each note with the id of its own"
+    )
+  end
+)
+
 -- A server of the tests' own -------------------------------------------------------
 
 test("lsp: a server is sent the piano roll's clip, and its diagnostics land on the notes", function()
@@ -231,6 +250,22 @@ test("lsp: the fixes are offered at the cursor with <leader>la, and Enter applie
   eq(paw.pick.state().matches[1]:find("Move C7 to C6", 1, true) ~= nil, true, "the fix is offered")
   paw.keymap.feed("<CR>")
   eq(clip:notes()[2].pitch, 84, "and applied")
+  paw.lsp.stop()
+end)
+
+test("lsp: a fix of a server on a clip whose stack changes its notes is refused, and says why", function()
+  if not python() then return "no python3" end
+  start()
+  local clip = flute()
+  api.clip_set(clip.id, { modifiers = { { kind = "transpose", params = { semitones = 1 } } } })
+  range()
+  until_(function() return #paw.diagnostic.get(clip.id) == 1 end, "the range diagnostic")
+  paw.ui.views:get("pianoroll"):set(96, 1)
+  paw.keymap.feed("<leader>la")
+  paw.keymap.feed("<CR>")
+  eq(clip:notes()[2].pitch, 96, "the note stays")
+  local said = paw.ui.messages[#paw.ui.messages].text
+  eq(said:find("its modifiers change what it plays", 1, true) ~= nil, true, "the reason: " .. said)
   paw.lsp.stop()
 end)
 

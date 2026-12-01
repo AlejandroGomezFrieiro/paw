@@ -277,11 +277,61 @@ The commands work on the clip under the cursor, and each one is one undo step th
 
 `:clip.render` takes the entries from the top of the stack. It refuses a range that doesn't start at 1, and the message asks you to move the entry to the top with `:clip.stack move`. It also refuses a linked clip, because the notes of a link are shared, an entry of a kind that can't run, and an entry of an extension that hasn't run yet.
 
-- The modifiers change what plays: the sound and `:export` to a sound file. `:export` to a MIDI file, the chord names and the piano roll read the notes through the `transpose` entries and the `velocity` entries that only `add` at the top of the stack. An entry that is off doesn't end that top part.
+- The modifiers change what plays: the sound, `:export` to a sound file or a MIDI file, the export to REAPER and to DAWproject, the chord names, and the documents that a language server gets. Each of them reads what the clip plays through its stack and then the stack of its lane. `:export song.mid notes=source` writes the notes as they are kept. The piano roll edits the notes through the `transpose` entries and the `velocity` entries that only `add` at the top of the stack, and shows what the rest plays behind them (see [What a modifier stack plays](piano-roll.md#what-a-modifier-stack-plays)). An entry that is off doesn't end that top part. The score, `:select` and the queries read the notes as they are kept.
+- A language server can't fix a clip whose stack changes its notes, because its fix is about the notes that play. The message asks you to render the stack first (`<Space>cA`) or to change the notes yourself.
 - The label of the clip shows the entries that are on after its name, as in `riff ≡ +3 v-10 q16`. A kind of an extension shows the words that the extension gives, or `?` when no loaded extension defines it, and more than three entries show as `ƒ4`. `K` says them, for example `plays with transpose +3, quantize 1/16 swing 20%`.
 - The piano roll shows the notes of the clip at the pitches they play. See [The piano roll](piano-roll.md#what-the-view-shows).
 - `&`, `y`, `p` and `S` keep the stack in the copy and in each half. `J` keeps the sound of the joined clips, because it moves the notes of a clip with another stack than the first clip by the difference. It refuses a clip whose stack has a kind of an extension, and the message asks you to render that clip first.
 - The stack is in the entry of the clip in the `take.json` of its lane, as `"modifiers": [{ "kind": "transpose", "params": { "semitones": 3 } }]`. See [Project files](project-files.md#the-project-folder).
+
+### The stack panel
+
+`<Space>cs` shows the stack panel at the right side of the screen and gives it the keys, and `<Space>cs` again hides it. The panel shows the stack of the MIDI clip under the cursor, or of the clip in the piano roll. On the row of a MIDI lane, which `za` shows on a part with two or more clip lanes, it shows the stack of the lane. On a part with one MIDI lane, the part row off a clip stands for the lane, so there the panel shows the stack of that lane. When the keys are in another window, the panel follows the cursor, and `\p` pins it to its stack.
+
+Each entry has a heading row with its number, its words and `on`, `off` or `?`. A `?` means that no loaded extension defines the kind. Under the heading, each value of the entry has a row with its name, a bar for a number with a range, and the value as the recipe writes it, for example `1/16` or `60%`. The last row is `+ add a modifier`.
+
+Each key that changes the stack is one undo step, and the message says what it did, for example `riff: quantize strength 61%`.
+
+| Key | Effect |
+| --- | --- |
+| `j` `k`, `gg` `G` | Next and previous row, first and last row. |
+| `w` `b` `e` | Next entry, the heading of this entry or the entry before, the last value of this entry. |
+| `+` `-`, `Ctrl-a` `Ctrl-x` | Raise or lower the value of the row by a step for each of the count. On a heading, the main value of the entry. |
+| `]` `[` | Raise or lower the second value of the entry, for example the grid of `quantize`. |
+| `c` | Type the value of the row, in the words of the recipe, as `1/8t` or `75%`. |
+| `x` | Remove the entry. On a value, put it back at its default. |
+| `a` | Add a modifier after the entry: choose its kind from a list. `Enter` on `+ add a modifier` adds one at the end. |
+| `gcc` `~`, `gc{motion}` | Turn the entry off, or on again. |
+| `Alt-j` `Alt-k` | Move the entry down or up, so that it runs later or earlier. |
+| `dd` `yy` `p` `P` | Cut and copy entries, and put them after or before the entry. |
+| `K` | Describe the entry and its values. |
+| `\a` | Render the entries from the top down to this one into the notes of the clip, as `:clip.render 2` does. |
+| `\p` | Pin the panel to its stack, or follow the cursor again. |
+
+`<Space>ca` adds a modifier to the clip or the lane at the cursor without the panel. `<Space>cA` renders all the modifiers of the clip into its notes, as `:clip.render` does.
+
+### The stack of a lane
+
+A MIDI lane has a stack of its own, and each clip of the lane plays the result of its own stack and then of the stack of the lane. So `velocity scale=80%` on the lane makes each clip of the lane softer, and each clip keeps its own entries. The stack panel and `:clip.recipe` change it on a lane row, as they change the stack of a clip. A lane of audio has no stack. The header of the lane row shows the entries that are on after `≡`, as `↳ ♩ Notes ≡ v-10`.
+
+A stack of a lane doesn't render, because the notes are in its clips: render the stack of each clip instead. The label of a clip and `K` show only the stack of the clip. The stack of the lane is in the `lane.json` of the lane, as `"modifiers"`. See [Project files](project-files.md#the-project-folder).
+
+### The recipe of a stack
+
+`:clip.recipe` opens the stack of the clip or the lane at the cursor as text, in a buffer such as `paw://clip/12/recipe`. Each line is one entry, from the top of the stack, in the words of the [chain language](chain-language.md):
+
+```
+transpose semitones=3
+quantize strength=60% grid=1/16 lengths=on
+off humanize time=0.02 seed=7 scope=8,12
+```
+
+- `off` before the kind turns the entry off.
+- A value is a number, a number with `%` or `ms`, a note value such as `1/16`, `1/8.` (dotted) or `1/8t` (triplet), `on` or `off`, or a word.
+- `scope=8,12` makes the entry change only the beats 8 to 12 of the clip.
+- A line that starts with `--` is a comment, and a blank line is nothing.
+
+`:w` gives the whole stack to the clip or the lane as one undo step, and the message says how many entries it has. A text with a line that doesn't read changes nothing. The quickfix list then has each such line and why, for example ``grid: `fast` is not a number``.
 
 ## Take lanes
 

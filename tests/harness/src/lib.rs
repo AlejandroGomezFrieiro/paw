@@ -33,6 +33,10 @@ const HARNESS: &str = "PAW_TEST_HARNESS";
 /// when its name holds one of them.
 const WORDS: &str = "PAW_TEST_WORDS";
 
+/// The plugin folders of `tests/tools/suite.sh plugins`. When it is set,
+/// each paw scans the plugins that tests/tools/env.sh gives it.
+const WITH_PLUGINS: &str = "PAW_TEST_WITH_PLUGINS";
+
 /// The line of the pass on the manual clock that gives the number of live
 /// tests of the part that it selected (tests/suite.lua).
 const LIVE_LINE: &str = "live tests: ";
@@ -51,19 +55,22 @@ enum Pass {
 }
 
 /// One run of the suite: the checkout, the folder of its files, the slots
-/// of the machine, and the words that select the tests.
+/// of the machine, the words that select the tests, and whether paw scans
+/// the test plugins.
 #[derive(Clone)]
 pub struct Suite {
     root: PathBuf,
     scratch: PathBuf,
     words: Option<String>,
+    with_plugins: bool,
     slots: Slots,
 }
 
 impl Suite {
     /// The suite of this checkout. `PAW_ROOT` gives the checkout, as
     /// tests/tools/env.sh sets it, `PAW_TEST_SCRATCH` the folder of the
-    /// run, and `PAW_TEST_WORDS` the words.
+    /// run, `PAW_TEST_WORDS` the words, and `PAW_TEST_WITH_PLUGINS` the
+    /// folders of the test plugins.
     #[must_use]
     pub fn from_env() -> Self {
         // Canonical, so that the scratch path has no `..`: paw gives the
@@ -82,6 +89,7 @@ impl Suite {
             root,
             scratch,
             words,
+            with_plugins: env::var_os(WITH_PLUGINS).is_some_and(|folders| !folders.is_empty()),
             slots: Slots::from_env(),
         }
     }
@@ -176,10 +184,10 @@ impl Suite {
         part: Option<&str>,
     ) -> Result<Command, String> {
         let mut command = Command::new("sh");
-        command
-            .arg(self.root.join("tests/tools/run.sh"))
-            .arg("--clean")
-            .arg("--no-plugins");
+        command.arg(self.root.join("tests/tools/run.sh")).arg("--clean");
+        if !self.with_plugins {
+            command.arg("--no-plugins");
+        }
         match pass {
             Pass::Manual => {
                 command

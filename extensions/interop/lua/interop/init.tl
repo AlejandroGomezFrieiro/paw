@@ -141,6 +141,22 @@ function M.amp(db: number): number
   return 10 ^ (db / 20)
 end
 
+--- What a MIDI clip gives a file of another program: what it plays,
+--- through its modifier stacks (`paw.api.clip_played`). Another program
+--- does not know the modifiers of paw, so `report` counts each clip whose
+--- stacks change its notes, and lists each modifier that passed its notes
+--- through. `label` names the clip in the report.
+function M.played(clip: types.Clip, report: reports.Report, label: string): types.Played
+  local played = api.clip_played(clip.id)
+  if played.changes then
+    report:count("Modifier stacks (written as the notes they play)", label)
+  end
+  for _, why in ipairs(played.waits) do
+    report:add("Modifiers written without their change", label .. ": " .. why)
+  end
+  return played
+end
+
 --- The marks and the regions of the song, in order of time.
 function M.markers(): {M.Marker}
   local p = api.project_get()
