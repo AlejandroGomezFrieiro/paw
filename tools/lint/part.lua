@@ -114,11 +114,13 @@ function M.uses(text)
   for line in (text .. "\n"):gmatch("([^\n]*)\n") do
     n = n + 1
     local low = line:lower()
-    for _, word in ipairs(OTHER) do
-      low = low:gsub(word, "")
-    end
-    for _ in low:gmatch("track") do
-      out[#out + 1] = n
+    if low:find("track", 1, true) then
+      for _, word in ipairs(OTHER) do
+        low = low:gsub(word, "")
+      end
+      for _ in low:gmatch("track") do
+        out[#out + 1] = n
+      end
     end
   end
   return out
