@@ -6,7 +6,7 @@ title: >-
 status: In Progress
 assignee: []
 created_date: '2026-11-23T16:02:00Z'
-updated_date: '2026-12-01T06:36:00Z'
+updated_date: '2026-12-01T07:57:00Z'
 labels:
   - nondestructive
   - midi
@@ -56,4 +56,6 @@ Lane heads: the piece stack (design: backlog/docs/designs/lane-heads.md)
 2026-12-01: moved to m-10. The roadmap puts this bundle before LOCK, and the rework (m-10, m-16, m-17) ends at LOCK; the owner agreed to move the LOCK tickets into a focus milestone.
 
 2026-12-01: agent spawned.
+
+2026-12-01: reported, 12 of 13 criteria met (\t waits for M6); full suite 221; ADR 0110 proposed. Decided: + - double or halve a note value; the lane stack of a one-lane part goes to M5. Merge queue after TASK-388.
 <!-- SECTION:NOTES:END -->

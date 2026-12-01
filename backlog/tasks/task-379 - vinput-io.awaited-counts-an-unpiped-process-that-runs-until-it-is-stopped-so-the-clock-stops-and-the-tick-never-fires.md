@@ -3,10 +3,10 @@ id: TASK-379
 title: >-
   vinput: io.awaited counts an unpiped process that runs until it is stopped, so
   the clock stops and the tick never fires
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-11-24T16:08:00Z'
-updated_date: '2026-11-29T17:45:00Z'
+updated_date: '2026-12-01T07:57:00Z'
 labels:
   - test
   - agent:worker
@@ -33,3 +33,9 @@ Found by the stepped-plugins builder. The vinput tracker test is in tests/quaran
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+2026-12-01: agent spawned.
+<!-- SECTION:NOTES:END -->
