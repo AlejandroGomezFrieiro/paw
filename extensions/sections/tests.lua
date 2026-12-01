@@ -5,7 +5,7 @@ local paw = require("paw")
 local api = paw.api
 
 local function load()
-  if not package.loaded["sections.ui"] then paw.ext.load("extensions/sections") end
+  if not paw.ext.loaded.sections then paw.ext.load("extensions/sections") end
   return require("sections")
 end
 

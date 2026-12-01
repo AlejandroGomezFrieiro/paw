@@ -10,33 +10,11 @@ local api = paw.api
 --- burst of `level`, alternating in sign, from 0.25 s to 0.28125 s: inside a single column of a
 --- clip drawn 16 columns wide, and well apart from the clip's start.
 local function burst_file(name, level)
-  local function u16(v) return string.char(v % 256, math.floor(v / 256) % 256) end
-  local function u32(v) return u16(v % 65536) .. u16(math.floor(v / 65536)) end
   local samples = {}
   for i = 1, 48000 do
-    local v = (i > 12000 and i <= 13500) and (i % 2 == 0 and level or -level) or 0
-    local q = math.floor(v * 32767 + 0.5)
-    samples[i] = u16(q < 0 and q + 65536 or q)
+    samples[i] = (i > 12000 and i <= 13500) and (i % 2 == 0 and level or -level) or 0
   end
-  local data = table.concat(samples)
-  local path = T.scratch .. "/" .. name .. ".wav"
-  T.write_file(
-    path,
-    "RIFF"
-      .. u32(36 + #data)
-      .. "WAVEfmt "
-      .. u32(16)
-      .. u16(1)
-      .. u16(1)
-      .. u32(48000)
-      .. u32(96000)
-      .. u16(2)
-      .. u16(16)
-      .. "data"
-      .. u32(#data)
-      .. data
-  )
-  return path
+  return T.write_wav(T.scratch .. "/" .. name .. ".wav", samples, false)
 end
 
 --- The characters of a line, one for each cell.

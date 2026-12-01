@@ -915,17 +915,23 @@ end
 --   local T = ...
 --   T.test("the widget counts", function() T.fresh() T.eq(1 + 1, 2, "sum") end)
 
---- Write a 16-bit WAV file from one list of samples per channel.
+--- Write a 16-bit WAV file from one list of samples per channel, each from
+--- -1 to 1. With no `right`, the right channel is a copy of `left`; with
+--- `right` false, the file has one channel.
 local function write_wav(path, left, right, rate)
+  local mono = right == false
   right, rate = right or left, rate or 48000
+  local channels = mono and 1 or 2
   local function u16(v) return string.char(v % 256, math.floor(v / 256) % 256) end
   local function u32(v) return u16(v % 65536) .. u16(math.floor(v / 65536)) end
+  local function sample(v)
+    local s = math.floor(v * 32767 + 0.5)
+    return u16(s < 0 and s + 65536 or s)
+  end
   local data = {}
   for i = 1, #left do
-    for _, v in ipairs({ left[i], right[i] }) do
-      local s = math.floor(v * 32767 + 0.5)
-      data[#data + 1] = u16(s < 0 and s + 65536 or s)
-    end
+    data[#data + 1] = sample(left[i])
+    if not mono then data[#data + 1] = sample(right[i]) end
   end
   data = table.concat(data)
   write_file(
@@ -935,10 +941,10 @@ local function write_wav(path, left, right, rate)
       .. "WAVEfmt "
       .. u32(16)
       .. u16(1)
-      .. u16(2)
+      .. u16(channels)
       .. u32(rate)
-      .. u32(rate * 4)
-      .. u16(4)
+      .. u32(rate * 2 * channels)
+      .. u16(2 * channels)
       .. u16(16)
       .. "data"
       .. u32(#data)

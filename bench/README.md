@@ -14,7 +14,7 @@ the processor time, the frames, the allocations and the memory.
 ## Run the benchmarks
 
 ```sh
-nix develop -c cargo build --release -p paw-tui
+nix develop -c bench/build.sh                # the release paw that the benchmarks measure
 bench/tracktion/build.sh                    # optional: Tracktion Engine and its driver
 nix develop -c bench/run.sh <name>          # full matrix, both engines → bench/results/<name>.jsonl
 nix develop -c bench/run.sh <name> quick    # smaller sizes

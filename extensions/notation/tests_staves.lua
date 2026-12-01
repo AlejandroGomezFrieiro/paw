@@ -10,7 +10,7 @@ local api = paw.api
 local keymap = paw.keymap
 
 local function load()
-  if not package.loaded["notation.keys"] then paw.ext.load("extensions/notation") end
+  if not paw.ext.loaded.notation then paw.ext.load("extensions/notation") end
   return require("notation")
 end
 

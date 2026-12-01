@@ -45,7 +45,7 @@ local function sized(fn)
 end
 
 local function notation()
-  if not package.loaded["notation.keys"] then paw.ext.load("extensions/notation") end
+  if not paw.ext.loaded.notation then paw.ext.load("extensions/notation") end
 end
 
 local function riff()

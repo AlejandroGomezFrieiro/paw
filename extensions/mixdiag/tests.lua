@@ -21,35 +21,12 @@ local function rate() return api.engine_get().sample_rate end
 --- Write a 16-bit stereo WAV of `seconds`, with `fn(t)` giving left and right.
 local function wav(name, seconds, fn)
   local sr = rate()
-  local n = math.floor(seconds * sr)
-  local out = {}
-  local function u16(v) return string.char(v % 256, math.floor(v / 256) % 256) end
-  local function u32(v) return u16(v % 65536) .. u16(math.floor(v / 65536)) end
-  local function s16(x)
-    local v = math.floor(math.max(-1, math.min(1, x)) * 32767 + 0.5)
-    if v < 0 then v = v + 65536 end
-    return u16(v)
-  end
-  for i = 0, n - 1 do
+  local left, right = {}, {}
+  for i = 0, math.floor(seconds * sr) - 1 do
     local l, r = fn(i / sr)
-    out[#out + 1] = s16(l) .. s16(r)
+    left[#left + 1], right[#right + 1] = math.max(-1, math.min(1, l)), math.max(-1, math.min(1, r))
   end
-  local data = table.concat(out)
-  local header = "RIFF"
-    .. u32(36 + #data)
-    .. "WAVEfmt "
-    .. u32(16)
-    .. u16(1)
-    .. u16(2)
-    .. u32(sr)
-    .. u32(sr * 4)
-    .. u16(4)
-    .. u16(16)
-    .. "data"
-    .. u32(#data)
-  local path = scratch .. "/" .. name
-  T.write_file(path, header .. data)
-  return path
+  return T.write_wav(scratch .. "/" .. name, left, right, sr)
 end
 
 local function sine(freq, db)

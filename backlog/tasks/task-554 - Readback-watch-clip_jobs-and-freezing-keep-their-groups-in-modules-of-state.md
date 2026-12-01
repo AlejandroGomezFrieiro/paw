@@ -1,10 +1,10 @@
 ---
 id: TASK-554
 title: Readback, watch, clip_jobs and freezing keep their groups in modules of state
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-01T14:20:00Z'
-updated_date: '2026-12-01T14:22:00Z'
+updated_date: '2026-12-01T18:47:00Z'
 labels:
   - agent:builder
   - refactor
