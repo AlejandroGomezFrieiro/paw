@@ -1,6 +1,6 @@
 # tutor
 
-The tutor extension is a course for new users inside paw, in the way that `vimtutor` teaches Vim. It has seventeen
+The tutor extension is a course for new users inside paw, in the way that `vimtutor` teaches Vim. It has eighteen
 lessons of about ten minutes each, and each lesson uses a practice project of its own. A
 panel at the bottom tells you what to do next in a sentence or two, with
 the exact keys, and it sees when you finish the step, tells you, and continues.
@@ -303,7 +303,7 @@ The studio lessons (9 to 13) follow the order in which a song is made, with
 sounds and balance first, then loops to work on a part, then recording, and a
 file at the end. The
 next three lessons are for work alone, and they cover how to find any key, how to change
-paw, and what the extensions add. Lesson 17 edits by line, as Ex does.
+paw, and what the extensions add. Lesson 17 edits by line, as Ex does. Lesson 18 splits a chain in the devices view.
 
 Each lesson teaches the idea of a family of keys and not a list, and the `?` page
 and the pickers give the lists. The first page of each lesson tells you where

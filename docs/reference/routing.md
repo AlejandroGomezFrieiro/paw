@@ -283,6 +283,7 @@ A drum plugin can have a pair of outputs for each drum, and Surge XT has scene o
 | --- | --- |
 | `kit:set_output(2, kick)` | Play pair 2 into the part kick. `kit.outputs` is a table of pair number to part. |
 | `:device.output 2 Kick`, `O` in the devices view | The same. `none`: remove. With no arguments: a list of pairs, then of parts. |
+| `out2=@"Kick"` | The same in the text of the part graph, as a field of the device line (`drums #3 out2=@"Kick"`). The number is the pair, and the part is a path in quotes after `@`. The old split `outs` is gone, and a text that uses it gets the error `E220`, which names this field. See [the chain language](chain-language.md). |
 | `:device.spread` | Make a part for each pair that plays nowhere, named after it. Put these parts and the part of the device in a group (`<part> outputs`, or the group of the part). |
 
 - `paw.routes.spread(kit)` is `:device.spread` in Lua. The part of the

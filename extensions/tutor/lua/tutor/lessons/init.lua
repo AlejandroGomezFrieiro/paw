@@ -19,6 +19,7 @@ local order = {
   "your_own", -- options, mappings and commands in init.lua
   "extensions", -- what each bundled extension adds
   "ranges", -- Ex lines: ranges of time and parts, :s and :g
+  "device_graph", -- splits in the devices view: parallel compression
 }
 
 for _, name in ipairs(order) do

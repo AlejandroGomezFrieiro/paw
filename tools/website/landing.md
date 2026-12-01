@@ -113,7 +113,7 @@ times.
 ## Where to go next
 
 - [Make music with paw](docs/tutorials/make-music/README.md) has five lessons that make one song, from the first note to an MP3 file.
-- [The course](docs/tutorials/course/README.md) has seventeen short lessons, and they are also inside paw as `:tutor`.
+- [The course](docs/tutorials/course/README.md) has eighteen short lessons, and they are also inside paw as `:tutor`.
 - [The manual](docs/README.md) has tutorials, how-to guides, reference pages and explanations.
 - [Issues on GitHub](https://github.com/AlejandroGomezFrieiro/custom_daw/issues) take bug reports, questions and ideas.
 

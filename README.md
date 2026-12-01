@@ -35,7 +35,7 @@ builds paw from source, which takes several minutes.
 3. Press `Space` two times again to stop the song.
 4. Press `?` to see a list of each key of the current view, and press `Esc`
    to close it.
-5. Type `:tutor` and press `Enter` to start the first of seventeen short
+5. Type `:tutor` and press `Enter` to start the first of eighteen short
    lessons.
 6. Type `:q` and press `Enter` to quit.
 
