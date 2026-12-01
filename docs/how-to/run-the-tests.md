@@ -74,11 +74,11 @@ loads each of the test files, in the order of their names.
   runs each test whose name holds any of them.
 - To run the suite with the test plugins, run `tests/tools/suite.sh plugins`.
   The dev shell gives the plugins (LSP Plugins and Surge XT) through
-  `PAW_TEST_PLUGINS`, and outside the dev shell, the plugin tests do not
-  run.
+  `PAW_TEST_PLUGINS`. Outside the dev shell, the command starts the dev
+  shell first. `tests/tools/suite.sh plugins "<words>"` runs only the
+  tests whose name holds the words, as `only` does.
 - To test the plugins that are not in nixpkgs, give their package:
   `PAW_TEST_TONE3000=<store path> PAW_TEST_SOUNDSHED=<store path> tests/tools/suite.sh plugins plugstate`.
-  In that mode, the plugins get a scratch `HOME`.
 - To run another build, give its folder:
   `PAW_TEST_BIN=<folder> tests/tools/suite.sh only "loop on"`. The folder
   holds `paw`, `paw.stamp` and `examples/libstub_clap.so`. If the stamp
@@ -98,8 +98,8 @@ A run of all the tests runs four parts at a time by default. A run with
 `only` or `repeat` runs one part at a time. To run another number of
 parts at a time, give `-j` and a number from 1 to 4 before the other
 words: `tests/tools/suite.sh -j 1` runs the parts one after the other.
-The `plugins` run doesn't use nextest, and it runs all the tests in one
-paw.
+The `plugins` run works the same way. Each part also gets the plugin
+folders of the dev shell, and paw scans them when it starts.
 
 The profiles `lua` and `lua-one` of `.config/nextest.toml` hold these
 numbers, and the test group `lua` lets no more than four parts run at a
@@ -125,6 +125,20 @@ that the suite leaves some processor cores free. The load doesn't change
 the result of a test, because the tests move the clock and the audio
 themselves. Only the few live tests run on the wall clock, and they check
 outcomes only.
+
+## Run the suite with the test plugins before you push
+
+The plain suite runs with empty plugin folders, so a change can pass it
+and still fail with real plugins. For example, a picker can rank a plugin
+over a rack, or a project file can lose the parameter of a plugin. Run
+`tests/tools/suite.sh plugins` before you push, after the full suite
+passes. It runs every test of the suite, and also the plugin tests that
+the plain suite skips. It takes about as long as the full suite.
+
+When a test fails only in the plugins run, run its part alone with the
+plugins, for example `tests/tools/suite.sh plugins "device params"`. A
+test that can't pass with a real plugin returns a skip with its reason,
+as the plugin tests do when the plugins are missing.
 
 ## Find a flaky test
 
