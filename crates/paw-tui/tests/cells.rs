@@ -6,14 +6,14 @@
 #![expect(clippy::unwrap_used, reason = "test code: a failed unwrap is a failed test")]
 
 mod pty;
-mod sealed;
 
-use std::io::Read;
 use std::path::PathBuf;
-use std::process::{Child, Command};
-use std::sync::mpsc::{Receiver, channel};
+use std::process::Child;
+use std::sync::mpsc::Receiver;
 
 use paw_core::rpc::Connection;
+use paw_test_support::terminal::{read_in_background, visible, wait_for};
+use paw_test_support::{Scratch, scratch, sealed_command};
 use serde_json::json;
 
 /// The end of a frame: paw ends each one with the end of a synchronized
@@ -23,7 +23,7 @@ const FRAME_END: &str = "\x1b[?2026l";
 /// paw in a pseudo-terminal, with what it wrote there so far.
 struct Screen {
     child: Child,
-    dir: PathBuf,
+    _dir: Scratch,
     written: Receiver<Vec<u8>>,
     text: String,
     socket: PathBuf,
@@ -33,37 +33,23 @@ impl Drop for Screen {
     fn drop(&mut self) {
         let _ = self.child.kill();
         let _ = self.child.wait();
-        let _ = std::fs::remove_dir_all(&self.dir);
     }
 }
 
 impl Screen {
     fn start(name: &str) -> Self {
-        let dir = std::env::temp_dir().join(format!("paw-ce-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = scratch(&format!("ce-{name}"));
         let socket = dir.join("paw.sock");
         let (master, slave) = pty::pty();
-        let mut command = Command::new(env!("CARGO_BIN_EXE_paw"));
-        sealed::seal(&mut command, &dir);
+        let mut command = sealed_command(env!("CARGO_BIN_EXE_paw"), &dir);
         command
             .env("TERM", "xterm-256color")
             .args(["--clean", "--no-plugins", "--audio", "null", "--listen"])
             .arg(&socket);
         pty::run_in(&mut command, &slave);
         let child = command.spawn().expect("starting paw");
-        let (send, written) = channel();
-        let mut reader = master.try_clone().unwrap();
-        std::thread::spawn(move || {
-            let mut buf = [0u8; 8192];
-            while let Ok(n) = reader.read(&mut buf) {
-                if n == 0 || send.send(buf[..n].to_vec()).is_err() {
-                    break;
-                }
-            }
-            drop(master);
-        });
-        let mut screen = Self { child, dir, written, text: String::new(), socket };
+        let written = read_in_background(master);
+        let mut screen = Self { child, _dir: dir, written, text: String::new(), socket };
         screen.wait_for("the first frame", |text| text.contains(FRAME_END));
         screen
     }
@@ -73,12 +59,7 @@ impl Screen {
     }
 
     fn wait_for(&mut self, what: &str, done: impl Fn(&str) -> bool) {
-        while !done(&self.text) {
-            let Ok(bytes) = self.written.recv() else {
-                panic!("the terminal closed before {what}:\n{:?}", self.text);
-            };
-            self.text.push_str(&String::from_utf8_lossy(&bytes));
-        }
+        wait_for(&self.written, &mut self.text, what, done);
     }
 
     /// Name a part `name` (a Lua string literal) and read what paw writes
@@ -90,24 +71,6 @@ impl Screen {
         self.wait_for("the mark", |text| visible(&text[before..]).contains("mark-done"));
         self.text[before..].to_string()
     }
-}
-
-/// `text` with the control sequences of the terminal left out.
-fn visible(text: &str) -> String {
-    let mut out = String::new();
-    let mut chars = text.chars().peekable();
-    while let Some(c) = chars.next() {
-        if c != '\x1b' {
-            out.push(c);
-            continue;
-        }
-        if chars.next_if_eq(&'[').is_some() {
-            while chars.next().is_some_and(|c| !('@'..='~').contains(&c)) {}
-        } else {
-            chars.next();
-        }
-    }
-    out
 }
 
 #[test]

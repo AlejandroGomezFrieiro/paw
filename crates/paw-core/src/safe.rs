@@ -101,13 +101,7 @@ pub(crate) fn free_space(dir: &Path) -> Option<u64> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn scratch(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("paw-safe-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        dir
-    }
+    use paw_test_support::scratch;
 
     #[test]
     fn a_path_without_a_file_name_is_refused_and_writes_nothing() {
@@ -116,7 +110,6 @@ mod tests {
         assert!(write_file(Path::new(""), b"x", false).is_err());
         assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 0);
         assert!(!Path::new(".tmp").exists(), "nothing in the current folder");
-        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
