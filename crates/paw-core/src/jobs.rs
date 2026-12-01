@@ -32,7 +32,7 @@
 
 use std::collections::VecDeque;
 use std::panic::{AssertUnwindSafe, catch_unwind};
-use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 
 use crate::doorbell::{Doorbell, Woken};
@@ -195,23 +195,39 @@ fn bit_of(kind: Woken) -> usize {
     kind.bits().trailing_zeros() as usize
 }
 
-/// The value of a job: empty until the job ends.
+/// Where a job is, as its handle sees it.
+enum State<T> {
+    Running,
+    /// The job ended. The value is gone once its owner took it.
+    Ended(Option<std::thread::Result<T>>),
+}
+
+/// The value of a job. The end of a job and the check of a waiter both
+/// hold the lock of `state`, so a waiter that saw the job run sleeps
+/// before the end can notify it.
 struct Slot<T> {
-    value: Mutex<Option<std::thread::Result<T>>>,
+    state: Mutex<State<T>>,
     ended: Condvar,
-    done: AtomicBool,
 }
 
 impl<T> Default for Slot<T> {
     fn default() -> Self {
-        Self { value: Mutex::new(None), ended: Condvar::new(), done: AtomicBool::new(false) }
+        Self { state: Mutex::new(State::Running), ended: Condvar::new() }
     }
 }
 
 impl<T> Slot<T> {
     fn fill(&self, value: std::thread::Result<T>) {
-        *lock(&self.value) = Some(value);
-        self.done.store(true, Ordering::Release);
+        self.fill_then(value, || {});
+    }
+
+    /// Put the value, run `ended` while the lock is still held, and then
+    /// wake the waiters.
+    fn fill_then(&self, value: std::thread::Result<T>, ended: impl FnOnce()) {
+        let mut state = lock(&self.state);
+        *state = State::Ended(Some(value));
+        ended();
+        drop(state);
         self.ended.notify_all();
     }
 }
@@ -227,16 +243,16 @@ pub(crate) struct Handle<T> {
 impl<T> Handle<T> {
     /// Whether the job ended: its value is there to take.
     pub(crate) fn is_done(&self) -> bool {
-        self.slot.done.load(Ordering::Acquire)
+        matches!(*lock(&self.slot.state), State::Ended(_))
     }
 
     /// The value of the job, once, when it ended. An `Err` is the payload
     /// of a panic of its work.
     pub(crate) fn take(&self) -> Option<std::thread::Result<T>> {
-        if !self.is_done() {
-            return None;
+        match &mut *lock(&self.slot.state) {
+            State::Running => None,
+            State::Ended(value) => value.take(),
         }
-        lock(&self.slot.value).take()
     }
 
     /// Wait for the end of the job and give its value. A job that waits
@@ -246,11 +262,13 @@ impl<T> Handle<T> {
         if let Some(queued) = &self.queued {
             run_here(queued);
         }
-        let mut value = lock(&self.slot.value);
-        while !self.is_done() {
-            value = self.slot.ended.wait(value).unwrap_or_else(PoisonError::into_inner);
+        let mut state = lock(&self.slot.state);
+        loop {
+            match &mut *state {
+                State::Running => state = self.slot.ended.wait(state).unwrap_or_else(PoisonError::into_inner),
+                State::Ended(value) => return value.take(),
+            }
         }
-        value.take()
     }
 }
 
@@ -270,7 +288,7 @@ mod tests {
     }
 
     #[test]
-    fn a_job_on_a_thread_has_its_value_before_its_ring_and_no_longer_counts_after_it() {
+    fn a_job_on_a_thread_has_its_value_before_its_ring_and_gives_it_once() {
         let waiter = Waiter::new().unwrap();
         let jobs = jobs(&waiter, Mode::Threads);
         let handle = jobs.submit(Woken::BAKES, "test", || 7).unwrap();
@@ -349,5 +367,52 @@ mod tests {
         assert!(!jobs.has_queued(), "it does not wait in the queue");
         waiter.wait(None).unwrap();
         assert_eq!(handle.take().map(Result::unwrap), Some(5));
+    }
+
+    #[test]
+    fn the_end_of_a_job_is_written_under_the_lock_that_a_waiter_checks() {
+        let slot: Slot<u8> = Slot::default();
+        slot.fill_then(Ok(1), || {
+            assert!(slot.state.try_lock().is_err(), "a waiter cannot check between the value and the notify");
+        });
+        assert!(matches!(*lock(&slot.state), State::Ended(Some(Ok(1)))));
+    }
+
+    #[test]
+    fn a_stepped_bake_whose_work_panics_ends_its_job_and_rings() {
+        let waiter = Waiter::new().unwrap();
+        let jobs = jobs(&waiter, Mode::Stepped);
+        let mut bakes: crate::bake::scheduler::Scheduler<u32> = crate::bake::scheduler::Scheduler::new(1, 1);
+        bakes.set_workers(waiter.doorbell().bell(Woken::BAKES), jobs.clone());
+        let started = Arc::new(Mutex::new(None));
+        let bake: Arc<dyn crate::bake::scheduler::Bake> = Arc::new(Panics(started.clone()));
+        bakes.ask(&1, crate::clock::ScheduleTime::ZERO, move || Some(bake));
+        let wants = std::collections::HashMap::from([(1, crate::bake::scheduler::Priority::Background)]);
+        bakes.poll(&wants, std::time::Duration::ZERO, crate::clock::ScheduleTime::ZERO);
+        let handle = started.lock().unwrap().take().expect("the bake submitted its job");
+        assert_eq!(jobs.run_queued(), 1);
+        assert!(matches!(handle.take(), Some(Err(_))), "the job ends with the panic");
+        assert_eq!(jobs.ringing(), Woken::empty());
+        assert_eq!(waiter.doorbell().take(), Woken::BAKES);
+    }
+
+    /// A bake whose work panics; it keeps the handle of its job.
+    struct Panics(Arc<Mutex<Option<Handle<()>>>>);
+
+    impl crate::bake::scheduler::Bake for Panics {
+        fn lane(&self) -> crate::bake::scheduler::Lane {
+            crate::bake::scheduler::Lane::Native
+        }
+        fn what(&self) -> String {
+            "panicking".into()
+        }
+        fn start(self: Arc<Self>, task: crate::bake::scheduler::Task, jobs: &Jobs) -> anyhow::Result<()> {
+            let handle = jobs.submit(Woken::BAKES, "test", move || {
+                let _task = task;
+                panic!("the bake failed")
+            })?;
+            *self.0.lock().unwrap() = Some(handle);
+            Ok(())
+        }
     }
 }
