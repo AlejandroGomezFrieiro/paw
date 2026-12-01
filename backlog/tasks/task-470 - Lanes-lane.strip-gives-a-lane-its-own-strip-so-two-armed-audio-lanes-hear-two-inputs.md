@@ -6,7 +6,7 @@ title: >-
 status: In Progress
 assignee: []
 created_date: '2026-11-30T10:03:00Z'
-updated_date: '2026-11-30T23:25:00Z'
+updated_date: '2026-12-01T00:06:00Z'
 labels:
   - agent:builder
   - follow-up
@@ -42,4 +42,6 @@ Follow-up of TASK-312.4 (MX-4, AC5 part). :lane.strip makes a strip for one clip
 2026-12-01: reported; ADR 0104 proposed. In review; decided the mixer column takes keys and mouse now (not a follow-up).
 
 2026-12-01: review: fix first (send cap unchecked, id clash; freeze key misses lane strips; a gone lane opens silently). Sent back with the mixer keys.
+
+2026-12-01: review findings and the mixer column done (full suite 212). Left: the folder rule in check_folder after TASK-464 lands; then merge.
 <!-- SECTION:NOTES:END -->
