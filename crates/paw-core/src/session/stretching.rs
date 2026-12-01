@@ -811,6 +811,7 @@ impl Session {
             if Instant::now() > deadline {
                 bail!("the long sound files are still being decoded");
             }
+            self.clock.jobs.run_queued();
             self.poll_decodes();
             std::thread::sleep(Duration::from_millis(5));
         }
@@ -887,6 +888,7 @@ impl Session {
             if late {
                 bail!("the stretched clips are still being made");
             }
+            self.clock.jobs.run_queued();
             let wants = self.bake_wants();
             self.sounds.audio.renders.poll(&wants, Duration::ZERO, self.clock.now);
             std::thread::sleep(Duration::from_millis(5));

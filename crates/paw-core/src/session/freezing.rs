@@ -433,6 +433,7 @@ impl Session {
             if !self.freezes.asked.contains_key(&key) {
                 bail!("no freeze is asked for with the key {key}");
             }
+            self.clock.jobs.run_queued();
             self.render_poll();
             self.poll_freezes();
             std::thread::sleep(Duration::from_millis(2));

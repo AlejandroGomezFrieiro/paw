@@ -4,7 +4,8 @@
 //! connection closes its turn through [`Reactor::close_turn`]. The order of
 //! a turn is in `docs/reference/the-order-of-a-turn.md`.
 //!
-//! A turn:
+//! A turn, after the jobs that wait for it on the manual clock ran
+//! (`crate::jobs`):
 //!
 //! 1. Messages: the input of the terminals, the requests and closes of
 //!    connections, then the MIDI that came in and the output of helpers.
