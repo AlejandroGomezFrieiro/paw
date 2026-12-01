@@ -6,7 +6,7 @@ title: >-
 status: In Progress
 assignee: []
 created_date: '2026-11-29T17:52:00Z'
-updated_date: '2026-12-01T00:31:00Z'
+updated_date: '2026-12-01T01:14:00Z'
 labels:
   - agent:builder
   - roll
@@ -54,4 +54,6 @@ Deepening review candidates 4 and 5. Deepening review 2026-11-29: https://claude
 2026-12-01: reported; ADR 0106 proposed. Decided: keep paw.vzoom.key_rows as API; a zoom per utau editor window goes to m-18 (with the utau row arithmetic). In review.
 
 2026-12-01: review: merge (one test of a key after a wheel over the other window; unused Map methods). Merge queue after SS1b.
+
+2026-12-01: review fixes done (test of keys after a wheel; no Map:count). Merge queue.
 <!-- SECTION:NOTES:END -->
