@@ -364,6 +364,7 @@ function K.startup()
   -- `:checkhealth`, and the checks extensions add (paw/health.lua).
   paw.health = require("paw.health")
   require("paw.graph_text")
+  require("paw.views.stack_recipe")
   -- `:profile`: LuaJIT's sampling profiler (paw/profile.tl).
   paw.profile = require("paw.profile")
   -- Extensions that wait for their first use (paw/lazy.tl).

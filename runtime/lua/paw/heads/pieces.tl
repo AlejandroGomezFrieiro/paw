@@ -421,6 +421,27 @@ heads.piece(
 )
 
 -- The volume in dB, on a head of one row: a taller head has the meter.
+--- The stack of a MIDI lane as the piece `stack` shows it: `≡ v-10 q16`,
+--- or nil when no entry of it is on.
+local function stack_text(ctx: Ctx): string
+  local label = ctx.clip_lane and paw.modifiers.label(ctx.clip_lane.modifiers)
+  return label and "≡ " .. label
+end
+
+heads.piece(
+  "stack",
+  {
+    keep = 35,
+    width = function(ctx: Ctx): integer return api.str_width(stack_text(ctx) or "") end,
+    has = function(ctx: Ctx): boolean return stack_text(ctx) ~= nil end,
+    draw = function(ctx: Ctx, x: integer, y: integer, w: integer): integer
+      local text = util.fit(stack_text(ctx), w)
+      ctx.buf:text(x, y, text, "PartInfo")
+      return api.str_width(text)
+    end,
+  }
+)
+
 heads.piece(
   "volume",
   {

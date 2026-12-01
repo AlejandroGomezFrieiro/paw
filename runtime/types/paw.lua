@@ -14368,6 +14368,19 @@ function paw.api.midi_ump(event) end
 --- of the turn before and run in the next.
 function paw.api.modifier_jobs() end
 
+--- The entries `entries` of a stack as the text of a recipe, which
+--- `:clip.recipe` edits: one line for each entry, top to bottom, as
+--- `quantize strength=60% grid=1/16`, with `off` before the kind of
+--- an entry that is off.
+---@param entries any
+function paw.api.modifier_recipe(entries) end
+
+--- Read the text of a recipe: its entries, each checked as
+--- `clip_set` checks a stack, or the lines that do not read, each
+--- with why. It changes nothing.
+---@param text string
+function paw.api.modifier_recipe_read(text) end
+
 --- Run the built-in modifier kind `kind` with `params` over notes
 --- given as columns: `start`, `length`, `pitch` and `velocity`, one
 --- number for each note. Gives the notes after it as columns, with

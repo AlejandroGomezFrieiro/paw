@@ -336,6 +336,10 @@ pub(crate) struct KindInfo {
     /// The value of a modifier kind that `+ -` change.
     #[serde(skip_serializing_if = "Option::is_none")]
     main: Option<String>,
+    /// The names of the values of a built-in modifier kind, in its order:
+    /// the main value first, then the second value that `] [` change.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    fields: Option<Vec<String>>,
     /// The ending of the files of a template kind: `json`, `chain`.
     #[serde(skip_serializing_if = "Option::is_none")]
     ending: Option<String>,
@@ -411,6 +415,7 @@ fn info_of<F: Family, S>(
             writable: schema.is_some(),
             schema,
             main: None,
+            fields: None,
             ending: None,
             tier: None,
         }
@@ -541,6 +546,10 @@ impl KindBook {
                         main: match kind {
                             ModImpl::Builtin(which) => Some(which.main().to_owned()),
                             ModImpl::Extern(spec) => spec.main.clone(),
+                        },
+                        fields: match kind {
+                            ModImpl::Builtin(which) => Some(which.fields().iter().map(|f| f.name.to_owned()).collect()),
+                            ModImpl::Extern(_) => None,
                         },
                         ..info
                     }));

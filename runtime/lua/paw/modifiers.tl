@@ -18,6 +18,9 @@ local type types = require("paw.types")
 local type Stack = {types.Modifier}
 
 local record M
+  --- A stack: its entries, top to bottom.
+  type Stack = Stack
+
   --- What the top of a stack does: the semitones up, and the velocity
   --- changes in the order of the entries.
   record Prefix

@@ -970,7 +970,7 @@
       },
       "modifiers": {
         "$ref": "#/$defs/Stack",
-        "description": "The modifiers of the lane, after the stack of each clip. Kept, not\nplayed yet."
+        "description": "The modifiers of a MIDI lane: each clip of the lane plays the\nresult of its own stack and then of this one."
       },
       "mute": {
         "description": "A muted lane plays nothing.",
@@ -1016,6 +1016,17 @@
           }
         ],
         "description": "How the lane records: the fields that are given change."
+      },
+      "modifiers": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/Stack"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "description": "The modifiers of the lane: they run after the stack of each\nclip of the lane. Only a MIDI lane takes them."
       },
       "mute": {
         "description": "A muted lane plays nothing.",
@@ -1867,6 +1878,16 @@
       "family": {
         "description": "The family: `stream`, `clip`, `part`, `meta`, `modifier`,\n`producer` or `template`.",
         "type": "string"
+      },
+      "fields": {
+        "description": "The names of the values of a built-in modifier kind, in its order:\nthe main value first, then the second value that `] [` change.",
+        "items": {
+          "type": "string"
+        },
+        "type": [
+          "array",
+          "null"
+        ]
       },
       "gives": {
         "description": "The stream that the clips of a clip kind give to their lane.",
@@ -3334,7 +3355,7 @@
       },
       "modifiers": {
         "$ref": "#/$defs/Stack",
-        "description": "The modifiers of the lane, after the stack of each clip. Kept, not\nplayed yet."
+        "description": "The modifiers of a MIDI lane: each clip of the lane plays the\nresult of its own stack and then of this one."
       },
       "mute": {
         "description": "A muted lane plays nothing.",
@@ -3687,6 +3708,52 @@
       }
     ],
     "description": "The value of a property of a stream."
+  },
+  "RecipeError": {
+    "description": "A line of a recipe that does not read, with why.",
+    "properties": {
+      "line": {
+        "description": "The line, from 1.",
+        "format": "uint32",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "message": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "line",
+      "message"
+    ],
+    "type": "object"
+  },
+  "RecipeRead": {
+    "description": "A recipe as read: its entries, or each line that does not read.",
+    "properties": {
+      "entries": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/Stack"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "description": "The entries, top to bottom; nil when a line does not read."
+      },
+      "errors": {
+        "description": "Each line that does not read, in the order of the text.",
+        "items": {
+          "$ref": "#/$defs/RecipeError"
+        },
+        "type": "array"
+      }
+    },
+    "required": [
+      "errors"
+    ],
+    "type": "object"
   },
   "Region": {
     "additionalProperties": false,

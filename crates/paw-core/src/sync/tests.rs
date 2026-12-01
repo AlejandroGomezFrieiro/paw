@@ -739,6 +739,40 @@ fn a_change_of_an_entry_runs_that_entry_and_the_entries_after_it() {
     assert_eq!(stack_runs(&[&first, &changed, &first]).0, 4 + 2, "an undo finds the results kept");
 }
 
+/// `project` with its clips on the lanes of their kind, and `stack` on the
+/// MIDI lane of part 1.
+fn with_lane_stack(project: &Project, stack: Value) -> Project {
+    let mut p = project.clone();
+    let mut next = 100_000;
+    p.fit_lanes(None, &mut next);
+    let part = p.part_mut(1).unwrap();
+    let lane = part.clip_lanes_mut().next().unwrap();
+    Arc::make_mut(lane).stack = serde_json::from_value(stack).unwrap();
+    p
+}
+
+/// The stack of a lane runs after the stack of each clip of the lane: a
+/// clip with a transpose on a lane with a velocity change plays as a clip
+/// with both entries. A change of the stack of the lane alone, with the
+/// same clips, changes what the part plays at the next sync.
+#[test]
+fn a_lane_stack_runs_after_the_stack_of_each_clip_and_its_change_is_heard() {
+    let base = with_clip(json!({ "kind": "midi", "notes": [] }), true);
+    let [transpose, velocity] = entries(3, -40);
+    let both = with_lane_stack(&with_copies(&base, &stacked(&source_clip(64), json!([transpose, velocity])), 2), json!([]));
+    let clip_only = with_lane_stack(&with_copies(&base, &stacked(&source_clip(64), json!([transpose])), 2), json!([]));
+    let on_lane = with_lane_stack(&clip_only, json!([velocity]));
+    let sound = |states: &[&Project]| {
+        let (mut engine, mut handle, _) = engine(states);
+        play(&mut engine, &mut handle, 0.0)
+    };
+    let expected = sound(&[&both]);
+    assert!(expected.iter().any(|s| *s != 0.0), "the clips sound");
+    assert!(sound(&[&clip_only]) != expected, "the velocity change is heard");
+    assert!(sound(&[&on_lane]) == expected, "the lane's entry runs after the clip's entry");
+    assert!(sound(&[&clip_only, &on_lane]) == expected, "a change of the lane's stack alone is sent");
+}
+
 /// The engine plays copies that share their events, looped, cut at the
 /// start of a window or short, as it plays every clip's events compiled
 /// where it is, in one list: the same samples.

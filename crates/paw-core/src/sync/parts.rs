@@ -225,7 +225,7 @@ fn devices(turn: &mut Turn<'_, '_, '_>, part: &Part, look: &Look) -> bool {
 /// them. `prev` is what the engine has of them (for a nest part, its clips
 /// as they were placed).
 fn clips(turn: &mut Turn<'_, '_, '_>, part: &Part, prev: Option<&Part>, look: &Look) {
-    let same_takes = prev.is_some_and(|p| p.playing_takes().eq(part.playing_takes()));
+    let same_takes = prev.is_some_and(|p| p.playing_takes().eq(part.playing_takes()) && p.same_lane_stacks(part));
     let same_clips =
         !look.retimed_notes
             && same_takes
@@ -274,7 +274,9 @@ fn clips(turn: &mut Turn<'_, '_, '_>, part: &Part, prev: Option<&Part>, look: &L
 /// A part's clips off the timeline, each in its row.
 fn cues(turn: &mut Turn<'_, '_, '_>, part: &Part, look: &Look, held: bool) {
     let same_cues = (!look.retimed_notes || part.cues.is_empty())
-        && look.prev.map_or(part.cues.is_empty(), |p| p.attr_map() == part.attr_map() && p.cues.same(&part.cues));
+        && look.prev.map_or(part.cues.is_empty(), |p| {
+            p.attr_map() == part.attr_map() && p.cues.same(&part.cues) && p.same_lane_stacks(part)
+        });
     if same_cues && (!(look.replayed || look.restacked) || part.cues.is_empty()) {
         return;
     }

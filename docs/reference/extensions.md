@@ -408,7 +408,7 @@ paw.heads.define("vocal", {
 | `ctx:sub(x, y, w, h)` | a context for some of the cells of the header, such as the columns beside a picture |
 | `ctx:hit(x, y, w, h, action, name)` | a click on the cells runs `action`, a command or a function |
 
-The pieces are `name`, `badge` (the letter of the kind), `chips` (the switches `M S R I`), `automation`, `bake`, `volume`, `input_button`, `meter`, `route`, `sends`, `input` and `value` (the value of an automation lane at the cursor, and `read` or `bypass`). `paw.heads.piece(name, spec)` defines another one.
+The pieces are `name`, `badge` (the letter of the kind), `chips` (the switches `M S R I`), `automation`, `bake`, `volume`, `input_button`, `meter`, `route`, `sends`, `input`, `value` (the value of an automation lane at the cursor, and `read` or `bypass`) and `stack` (the modifiers of a MIDI lane, as `≡ v-10 q16`). `paw.heads.piece(name, spec)` defines another one.
 
 paw draws its own rows with heads of the same kind, defined with the same calls. A head that you define with one of these names replaces paw's head until it's removed:
 
