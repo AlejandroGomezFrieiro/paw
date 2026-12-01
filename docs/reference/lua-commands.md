@@ -148,6 +148,9 @@ end, { view = "arrange", desc = "Up to the playhead" })
 | `paw.selection.extent()` | the region that the selection spans |
 | `paw.selection.last()` | the selection that is open, or the last selection of visual mode (`'<,'>`) |
 | `paw.selection.with(set, fn, ...)` | run `fn` with `set` as the selection, as `:'<,'>` does. `paw.selection.ranges({ region })` makes a set of one region |
+| `paw.selection.keep(set, fn)` | the members of `set` for which `fn(member, index)` is true, as a new set, or nil when none is |
+| `paw.selection.split(set, how)` | the ranges of `set` split by `bar`, `2bar`, a note value or a pattern of steps (`x.`), as `Alt-S` splits them. Gives nil and the reason when it cannot |
+| `paw.selection.kind(name, spec)` | a kind of thing that a selection holds. Besides where its things are, `spec.inside(region)` gives the things in a range, `spec.origin()` the tick of the song at the start of the view, `spec.note_grid` makes a split use the grid of the note editors, and `spec.holds` names the kind of the things that a thing holds, for `s` |
 | `paw.keymap.feed("3jdd")` | keys as typed |
 | `paw.keymap.normal("dic")` | keys as typed, from inside a mapping |
 | `paw.edit.arrange.yank(region)`, `paw.edit.arrange.paste(value)`, `paw.edit.roll.delete(clip, region)` | the edits of the keys `y` and `p` in the arrange view and `d` in the piano roll |

@@ -2592,6 +2592,22 @@ selections.kind(
       end
       return out
     end,
+    inside = function(region: contracts.Region): {contracts.ObjectRef}
+      local low, high = math.min(region.r0, region.r1), math.max(region.r0, region.r1)
+      local any_pitch, any_time = region.kind == "char", region.kind == "line" or not region.c0
+      local out: {contracts.ObjectRef} = {}
+      for _, n in ipairs(view:ordered()) do
+        if
+          (any_pitch or (n.pitch >= low and n.pitch <= high))
+          and (any_time or (n.start >= region.c0 - 1e-9 and n.start < region.c1 - 1e-9))
+        then
+          out[#out + 1] = {kind = "note", id = n.id, owner = n.clip}
+        end
+      end
+      return out
+    end,
+    origin = function(): integer return view:clip() and view:origin() or 0 end,
+    note_grid = true,
     stamp = function(): string
       local out: {string} = {tostring(clips.active())}
       for _, id in ipairs(clips.ids()) do

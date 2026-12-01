@@ -101,6 +101,12 @@ local record SelectOptions
   choose: boolean
 end
 
+--- What `run` takes: `clips`, the ids of the only clips that the query
+--- reads (the other clips and their notes are not there).
+local record RunOptions
+  clips: {integer: boolean}
+end
+
 --- A mark or a region, as the data of its node: a region has a `length`.
 local record Pinned
   beat: number
@@ -161,6 +167,7 @@ local record M
   type QueryTable = QueryTable
   type Query = Query
   type SelectOptions = SelectOptions
+  type RunOptions = RunOptions
   --- The kinds of node.
   KINDS: {contracts.QueryKind}
   --- The fields that `paw.query.field` added, by `kind name` (kind `*`:
@@ -180,6 +187,7 @@ local record M
   --- the score, the articulations extension those of a note's articulation.
   --- `paw.query.articulations` and the views that draw marks read them.
   marks: registry.Registry<MarksOf>
+  field_names: function(kind: string): {string}
   metamethod __call: function(M, q: Query): {Node}
 end
 
@@ -240,6 +248,7 @@ end
 local record Cache
   parts: Parts
   tree: tree.Tree
+  clips: {integer: boolean}
 end
 
 --- The clips and notes of every part (paw/query/tree.tl), read once a run.
@@ -344,9 +353,12 @@ local function children(cache: Cache, node: Node, wanted: string, out?: {Node}):
     if want("clip") then
       -- The clip nodes are kept from run to run: each run gives them its part.
       local nodes = tree_of(cache).parts[node.id]
+      local only = cache.clips
       for _, c in ipairs(nodes and nodes.clips or {}) do
-        c.parent = node
-        out[#out + 1] = c
+        if not only or only[c.id] then
+          c.parent = node
+          out[#out + 1] = c
+        end
       end
     end
     if want("device") then
@@ -739,6 +751,45 @@ local function getter(kind: string, name: string): Field
     end
     return v
   end
+end
+
+--- The fields that `paw.api` gives each kind, for the names of `field_names`.
+local API_FIELDS: {string: {string}} = {
+  note = {"pitch", "velocity", "start", "length"},
+  clip = {"name", "start", "length", "kind", "file"},
+  part = {"name", "volume", "pan", "mute", "solo"},
+  group = {"name", "volume", "pan", "mute", "solo"},
+}
+
+--- The names of the fields that a test of the kind `kind` can read,
+--- sorted: those that `paw.api` gives, those of `paw.query.field`, and
+--- those of `paw.ex.field` at the level of the kind.
+function M.field_names(kind: string): {string}
+  local seen: {string: boolean} = {}
+  for _, name in ipairs(API_FIELDS[kind] or {}) do
+    seen[name] = true
+  end
+  for key in pairs(M.fields:entries()) do
+    local of, name = key:match("^(%S+) (.+)$")
+    if of == kind or of == "*" or (kind == "group" and of == "part") then
+      seen[name] = true
+    end
+  end
+  local level = EX_LEVEL[kind]
+  local ex = paw.ex and paw.ex.fields
+  if level and ex then
+    for name, spec in pairs(ex:entries()) do
+      if spec.level == level then
+        seen[name] = true
+      end
+    end
+  end
+  local out: {string} = {}
+  for name in pairs(seen) do
+    out[#out + 1] = name
+  end
+  table.sort(out)
+  return out
 end
 
 --- A node's field, or nil: `name` in lower case.
@@ -1251,11 +1302,12 @@ local lazy: metatable<Node> = {
 --- Every node a query finds, in the order of the tree (each query of a
 --- list of them in turn, none twice). paw keeps the nodes of clips and
 --- notes from one query to the next until their clip changes, so read a
---- node and don't change it.
+--- node and don't change it. `opts.clips` (a set of ids) keeps the query
+--- to those clips and their notes, as a selection does.
 ---   for _, n in ipairs(paw.query("note[pitch>=c6]")) do print(n.data.pitch) end
-function M.run(q: Query): {Node}
+function M.run(q: Query, opts?: RunOptions): {Node}
   local parsed = M.parse(q)
-  local cache: Cache = {}
+  local cache: Cache = {clips = opts and opts.clips}
   local root: Node = {kind = "project", data = {}}
   local out: {Node} = {}
   local seen: {string: boolean} = #parsed.selectors > 1 and {} or nil
