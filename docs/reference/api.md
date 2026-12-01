@@ -728,7 +728,8 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 ## Module paw.edit
 
 - `paw.edit.move_places(notes, moves, whole)`: Where each move of `moves` goes when its notes are cut into pieces, in beats of the notes: the start of the note that owns it when the notes stay `whole` past a cut (the kernel's rule, `paw.api.control_owners`), so a note that plays across the edge of a comp keeps its own bend and pressure; else, and for a move of the channel, its own start.
-- `paw.edit.refuses_pieces(value)`: True, with a warning, when `value` is a register of pieces: a paste at the cursor does not put pieces yet. `p` in visual mode on as many members puts them.
+- `paw.edit.pieces_span(value)`: The beats from the start of the first piece of `value` to the end of its last piece: the stretch that a paste of the pieces fills.
+- `paw.edit.pieces_words(n)`: What a paste says of `n` pieces.
 
 ## Module paw.editor
 
@@ -1295,6 +1296,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 
 - `paw.keymap.after_next(fn)`: Run `fn` after paw gets and does the next whole command. Insert mode uses it for Ctrl-o, to return to insert mode after one command.
 - `paw.keymap.all(view)`: Every mapping that can be typed while `view` has focus, each once: normal mode, then what only a selection, an operator or insert mode takes. Each comes with `kind`: "key", "motion", "operator", "object", "visual" or "insert".
+- `paw.keymap.at_members(sel, keys, what)`: Type `keys` in normal mode at each member of `sel`, from the last member to the first, with the cursor on the thing of the member or at the start of its range. All the runs are a part of the command that runs now, so one undo step. A run that fails stops the rest; the members that ran stay changed. The message says what ran, as `what` (`played @a`), and where it stopped. Gives true when every run ended.
 - `paw.keymap.auto(name)`: The place of the automatic mark `name` in the timeline of the window, or nil.
 - `paw.keymap.change(n)`: Go to where an earlier edit happened (`n` back, a negative `n` forward again). The first step from the place of the last edit goes to the one before.
 - `paw.keymap.changed()`: Record a change that is not an edit of the project (the lines of a text buffer). Then `.` repeats the command that made it.
@@ -1333,6 +1335,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.keymap.jump(n)`: Return through the places of the jumps (with a negative `n`, go forward again).
 - `paw.keymap.jumps(view)`: The places that the cursor jumped from in a view, oldest first.
 - `paw.keymap.list(mode, view)`: Mappings that apply in `mode` for `view`, the view's own first.
+- `paw.keymap.macro(name)`: The keys of the macro in register `name`, which becomes the register that `@@` plays: `@` names the last one. Nil, with a warning, when the register holds no macro.
 - `paw.keymap.normal(keys)`: Type keys from inside a mapping, as `:normal` does. The keys run as a part of the current command, not as a separate command.
 - `paw.keymap.on_next_key(fn)`: Run `fn` once, before the next key is handled: for what waits until the person is back at the keyboard (a file changed outside paw).
 - `paw.keymap.operator(lhs, fn, opts)`: Define an operator: `fn(region, ctx)` acts on a region of the focused view. A region has `r0`, `r1` (rows, inclusive), `c0`, `c1` (beats, the end not included) and `kind`: "char" for a stretch of time, "line" for whole rows, "block" for a rectangle.
@@ -1350,7 +1353,8 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.keymap.record(name)`: Start recording keys into a register, or stop with no name.
 - `paw.keymap.recording()`: The register being recorded into, if any.
 - `paw.keymap.repeat_as(keys)`: Make `.` repeat `keys` (a list of keys), not the keys typed for the command that runs now. `:adjust` does it, so that `.` does the adjusted command again.
-- `paw.keymap.repeat_last(n)`: Do the last change again, with `n` in place of its count if given.
+- `paw.keymap.repeat_in_set(n)`: `.` in visual mode: do the last change on each member of the open set. A change of a set acts on the open set once; a change of keys is typed at each member (`at_members`).
+- `paw.keymap.repeat_last(n)`: Do the last change again, with `n` in place of its count if given. After a change of a set, on the set that the cursor gives (`set_at_cursor`).
 - `paw.keymap.scopes()`: Where paw finds mappings, first to last. First comes the part of the focused view that has the cursor, if the view has such parts (`view:subscope()`). For example, "arrange.lane" on an automation lane row, or a list of parts, the first part first. Then comes the view, then all views.
 - `paw.keymap.search(text, dir)`: Search the focused view for `text`, forward (`dir` 1) or back (-1).
 - `paw.keymap.search_next(dir, n)`: Move to the next (`dir` 1) or previous (-1) thing in the focused view that matches the last search. Views say what matches through `grid.search`.

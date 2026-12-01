@@ -184,20 +184,28 @@ A selection of `v` or `Ctrl-v` includes the cell under the cursor, in the same w
 | `"a` | Names register `a` for the next command (`"ayy`, `"ap`). |
 | `"_` | The register that keeps nothing. |
 | `"0` | The register of the last copy. |
-| `:registers` | Shows the registers. |
+| `:registers` | Shows the registers. A register of a selection of several ranges shows its count of pieces, how many beats they span, and the clips or notes in them: `pieces  2 pieces over 12 beats, 2 clips`. |
 
 Pasted time replaces the music that was there. With `paw.opt.ripple = true`,
 a delete closes the gap and a paste moves the music after it.
+
+A yank or a delete of a selection of several ranges keeps one piece for each range, with its place from the first range in rows and beats. `p` and `P` in normal mode put every piece at the cursor at its place, so the gaps between the pieces stay, and the message says `pasted 2 pieces over 12 beats`. `p` in visual mode puts a register of one piece into each member, and a register of as many pieces as members puts piece 1 into member 1, piece 2 into member 2, and so on. Other counts refuse with `the register has 3 pieces and the selection 2`.
 
 ## Repeat and macros
 
 | Keys | Effect |
 | --- | --- |
 | `.` | Repeats the last change, with a new count if you give one. |
+| `.` in visual mode | Does the last change on each member of the selection, in one undo step. |
 | `qa` | Records keys into register `a`, until the next `q`. |
 | `@a` | Plays the keys of register `a`. `5@a` plays them five times. |
+| `@a` in visual mode | Plays the keys of register `a` at each member of the selection. |
 | `@@` | Plays the last macro again. |
 | `@:` | Repeats the last command line. |
+
+After a change in visual mode on a selection of several members, or of things, `.` remembers the change and the selection, not the keys that made them. In normal mode, `.` then puts the same shape at the cursor: the primary member goes to the cursor, and each other member keeps its place from it. After a change on a selection of things, such as clips or notes, `.` in normal mode acts on the thing under the cursor. In visual mode, `.` does the last change on each member of the selection that is open now.
+
+`@a` in visual mode and `:'<,'>normal keys` type the keys in normal mode at each member, from the last member to the first, with the cursor on the thing of the member or at the start of its range. All of it is one undo step, and the message says where it ran: `played @a at 3 clips`. A run that fails stops the rest, and the members that ran before it stay changed in that undo step. The message names the member and the reason: `played @a at 1 of 3 clips: stopped at Pad 7: no notes`. `.` in visual mode after a change of normal mode types the keys of the change at each member in the same way.
 
 ## Prompts in insert mode
 

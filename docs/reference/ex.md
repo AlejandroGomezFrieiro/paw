@@ -59,7 +59,7 @@ Without a range, most commands take the bar of the cursor (`.`), in the same way
 | `:t* volume -=3`, `:t2 volume -6` | Steps the volume of parts down 3 dB. Sets it to -6 dB. |
 | `:t2 pan -0.5`, `:t2 pan +=0.1` | Sets the pan, from -1 (left) to 1 (right). Steps it to the right. |
 | `:t2,t4bounce`, `:'<,'>bounce` | Renders the parts to one new audio part and mutes them. With a range of time, it renders that time and mutes only the pieces of the clips in it. See [Bounce](export.md#bounce). |
-| `:5,8normal x`, `:t* normal gcc` | Types keys at the start of each bar of the range, on each of its parts. With a range of parts, at each part. |
+| `:5,8normal x`, `:t* normal gcc` | Types keys at the start of each bar of the range, on each of its parts. With a range of parts, at each part. With `'<,'>` on a selection of several members or of things, at each member, from the last to the first, in one undo step: a run that fails stops the rest, and the message names the member. |
 | `:%s/pattern/replacement/flags` | Changes what matches (below). |
 | `:&`, `:&&` | Does the last `:s` again on a range, without and with its flags. |
 | `:g/pattern/command` | Runs a command on every match: `:g/vel<20/d`, `:g/name:Verse/mute`, `:g/c4/normal x`. With no command, `:g/vel<20/` puts the matches in the quickfix list, for `]q` and `:cdo`. |

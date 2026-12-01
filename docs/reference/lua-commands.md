@@ -153,6 +153,8 @@ end, { view = "arrange", desc = "Up to the playhead" })
 | `paw.selection.kind(name, spec)` | a kind of thing that a selection holds. Besides where its things are, `spec.inside(region)` gives the things in a range, `spec.origin()` the tick of the song at the start of the view, `spec.note_grid` makes a split use the grid of the note editors, and `spec.holds` names the kind of the things that a thing holds, for `s` |
 | `paw.keymap.feed("3jdd")` | keys as typed |
 | `paw.keymap.normal("dic")` | keys as typed, from inside a mapping |
+| `paw.keymap.at_members(set, keys, what)` | type the list of keys `keys` (`paw.keymap.parse("x")`) in normal mode at each member of `set`, from the last to the first, as `@a` in visual mode does. A run that fails stops the rest. The message starts with `what` (`played @a`). Gives true when every run ended |
+| `paw.keymap.macro(name)` | the keys of the macro in register `name`, or nil with a warning |
 | `paw.edit.arrange.yank(region)`, `paw.edit.arrange.paste(value)`, `paw.edit.roll.delete(clip, region)` | the edits of the keys `y` and `p` in the arrange view and `d` in the piano roll |
 
 ### A grid for a view

@@ -31,6 +31,7 @@ The rule is for normal mode, visual mode and the motions after an operator. In i
 | `~` | Switch a property of what is under the cursor: the mute of a clip, the shape of a part of a curve, the vibrato of a note. |
 | `]x` `[x` | The next and the previous item of a list: `]d` diagnostics, `]t` takes, `]p` presets (phonemes in the vocal editor), `]c` chords (piano roll) and clips of the same kind (arrange view), `]e` curves (vocal editor), `]'` marks, `]z` scopes (arrange view). `]g` `[g` change the grid. |
 | `m` `Backspace` `,` `]m` `[m` `s` `g/` `g!` `Alt-s` `Alt-S` in visual mode | The members of a selection: `m` adds the thing under the cursor or keeps the range that grows, `Backspace` takes out the primary member, `,` keeps only it, `]m` and `[m` go from member to member. `s` selects the things in it that a query finds, `g/` and `g!` keep the members that a query finds or does not, and `Alt-s` and `Alt-S` split its ranges. These keys change the selection and no music. See [A selection of several members](grammar.md#a-selection-of-several-members). |
+| `.` `@a` in visual mode | Repeat a change and play a macro at each member of the selection. They are the keys of normal mode, run on the selection. See [Repeat and macros](grammar.md#repeat-and-macros). |
 | `Ctrl-d` `Ctrl-u` | A big step along `j` `k`: four parts, an octave (piano roll, score, vocal editor), ten steps of a curve. |
 
 ## The main and the second value
