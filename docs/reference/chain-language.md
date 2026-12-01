@@ -310,6 +310,8 @@ the other parts as the context of the text, so a known path gives no
 
 ### `header`
 
+A part graph (version 2) that paw prints has a `rev` field in its header: the first eight digits of a hash of the text without the `rev`. The text holds the part graph of the part and nothing that changes while the song plays, so the `rev` changes only when someone edits the part graph, and it is the same after the project is closed and opened again. An apply of a text of version 2 with a `rev` that is not the part graph now is refused and changes nothing, unless it is forced. A text with no `rev`, such as one that you write by hand, applies as a text without the check.
+
 The first line that is not a comment is the header. It gives the version of the language, `1`, and it can give a name and fields. The check does not read the name and the fields of the header: the host gives them a meaning.
 
 ```chain

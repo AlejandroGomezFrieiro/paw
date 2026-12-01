@@ -86,6 +86,14 @@ fn song(dir: &Path) {
     assert!(make.status().expect("paw runs").success(), "the project is made");
 }
 
+/// `text` with the `rev` of its header taken out, so that two prints compare
+/// by what they say.
+fn without_rev(text: &str) -> String {
+    let (first, rest) = text.split_once('\n').unwrap_or((text, ""));
+    let header = first.split(" rev=").next().unwrap_or(first);
+    format!("{header}\n{rest}")
+}
+
 /// Each file under `dir` with its bytes.
 fn files(dir: &Path) -> std::collections::BTreeMap<PathBuf, Vec<u8>> {
     let mut out = std::collections::BTreeMap::new();
@@ -111,7 +119,7 @@ fn print_gives_the_part_graph_of_a_part_and_apply_writes_an_edit_of_it_to_the_pr
     let (code, printed) = chain(&dir, &["print", "song", "Vox"]);
     assert_eq!(code, 0, "print: {printed}");
     let graph = "chain 2 \"Vox\"\nstrip #1\n  compressor #2\nsend #s1 level=-9dB\n#1 -> #s1\n#s1 -> @\"Verb\"\n#1 -> @\"Master\"\n";
-    assert_eq!(printed, graph, "the part graph of Vox");
+    assert_eq!(without_rev(&printed), graph, "the part graph of Vox");
 
     write(&dir, "six.chain", printed.replace("level=-9dB", "level=-6dB"));
     let before = files(&dir.join("song"));
@@ -127,10 +135,32 @@ fn print_gives_the_part_graph_of_a_part_and_apply_writes_an_edit_of_it_to_the_pr
         .collect();
     assert_eq!(sends.len(), 1, "one devices.chain has the send: {sends:?}");
     assert!(sends[0].contains("level=-6dB"), "devices.chain keeps the new level: {}", sends[0]);
-    assert_eq!(chain(&dir, &["print", "song", "Vox"]), (0, printed.replace("level=-9dB", "level=-6dB")), "the part graph after the apply");
+    let (code, after) = chain(&dir, &["print", "song", "Vox"]);
+    assert_eq!((code, without_rev(&after)), (0, without_rev(&printed.replace("level=-9dB", "level=-6dB"))), "the part graph after the apply");
     write(&dir, "inserts.chain", "chain 1\ncompressor #2 ratio=6\n");
     assert_eq!(chain(&dir, &["apply", "song", "Vox", "inserts.chain"]), (0, "applied: changed #2 ratio 2 to 6\n".into()), "a text of version 1 changes the inserts only");
     assert_eq!(chain(&dir, &["print", "song", "Nobody"]), (1, "the project has no part \"Nobody\"\n".into()));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn apply_of_a_text_printed_before_a_change_is_refused_and_changes_no_byte_and_force_applies_it() {
+    let dir = scratch("stale");
+    song(&dir);
+    let (_, printed) = chain(&dir, &["print", "song", "Vox"]);
+    write(&dir, "six.chain", printed.replace("level=-9dB", "level=-6dB"));
+    write(&dir, "three.chain", printed.replace("level=-9dB", "level=-3dB"));
+    assert_eq!(chain(&dir, &["apply", "song", "Vox", "six.chain"]), (0, "Vox: send To Verb -9 dB to -6 dB\n".into()));
+    let before = files(&dir.join("song"));
+    let stale = "Vox changed since this text was printed: print it again with `paw chain print Vox`, or apply with --force; nothing changed\n";
+    assert_eq!(chain(&dir, &["apply", "song", "Vox", "three.chain"]), (1, stale.into()), "a stale text is refused");
+    assert_eq!(files(&dir.join("song")), before, "a stale apply changes no byte");
+    assert_eq!(chain(&dir, &["apply", "song", "Vox", "three.chain", "--force"]), (0, "Vox: send To Verb -6 dB to -3 dB\n".into()), "force applies it");
+    let (_, again) = chain(&dir, &["print", "song", "Vox"]);
+    write(&dir, "same.chain", again);
+    assert_eq!(chain(&dir, &["apply", "song", "Vox", "same.chain"]), (0, "Vox: no change\n".into()), "a print and an apply with no change between");
+    write(&dir, "hand.chain", "chain 2 \"Vox\"\nstrip #1\n  compressor #2\nsend #s1 level=-9dB\n#1 -> #s1\n#s1 -> @\"Verb\"\n#1 -> @\"Master\"\n");
+    assert_eq!(chain(&dir, &["apply", "song", "Vox", "hand.chain"]), (0, "Vox: send To Verb -3 dB to -9 dB\n".into()), "a text with no rev applies");
     let _ = std::fs::remove_dir_all(&dir);
 }
 

@@ -35,6 +35,10 @@ fn mix() -> Mix {
     Mix { session, bass, beat }
 }
 
+fn forced() -> GraphApplyOptions {
+    GraphApplyOptions { force: true, ..GraphApplyOptions::default() }
+}
+
 /// The text with each `from` in place of `to`, in order.
 fn edited(text: &str, edits: &[(&str, &str)]) -> String {
     edits.iter().fold(text.to_owned(), |text, (from, to)| {
@@ -50,9 +54,9 @@ fn the_text_of_a_part_graph_is_its_file_then_the_wires_that_leave_it_and_checks_
     for (id, want) in [
         (
             bass,
-            "chain 2 \"Bass\"\nstrip #1\n  eq #5\nsend #s1 level=-9dB\n#1 -> #s1\n@\"Beat\" -> #1.gain\n#s1 -> @\"Reverb\"\n#1 -> @\"Master\"\n",
+            "chain 2 \"Bass\" rev=\"7eabdb37\"\nstrip #1\n  eq #5\nsend #s1 level=-9dB\n#1 -> #s1\n@\"Beat\" -> #1.gain\n#s1 -> @\"Reverb\"\n#1 -> @\"Master\"\n",
         ),
-        (beat, "chain 2 \"Beat\"\nvca #4\n#4 -> @\"Bass#1.gain\"\n"),
+        (beat, "chain 2 \"Beat\" rev=\"3b0dffa0\"\nvca #4\n#4 -> @\"Bass#1.gain\"\n"),
     ] {
         let text = session.part_graph_text(id).expect("a text");
         assert_eq!(text, want, "the text of part {id}");
@@ -69,7 +73,7 @@ fn an_apply_stores_each_wire_in_the_part_of_its_to_end_says_what_changed_and_is_
     let text = session.part_graph_text(bass).expect("a text");
     let before = session.doc.project.clone();
     let text = edited(&text, &[("level=-9dB", "level=-6dB"), ("#1 -> @\"Master\"", "#1 -> @\"Drums\"")]);
-    let applied = session.part_graph_apply(bass, &text, false).expect("an apply");
+    let applied = session.part_graph_apply(bass, &text, GraphApplyOptions::default()).expect("an apply");
     assert_eq!(applied.message, "Bass: send To Reverb -9 dB to -6 dB; output Master to Drums");
     assert!(applied.applied && !applied.refused, "{applied:?}");
     let drums = session.doc.project.parts.iter().find(|t| t.name == "Drums").expect("Drums").id();
@@ -78,7 +82,7 @@ fn an_apply_stores_each_wire_in_the_part_of_its_to_end_says_what_changed_and_is_
         session.doc.project.part(drums).is_some_and(|t| t.graph.wires.iter().any(|w| w.from.end.node() == NodeId::new(bass))),
         "Drums keeps the wire of the output of Bass"
     );
-    let again = session.part_graph_apply(bass, &session.part_graph_text(bass).expect("a text"), false).expect("an apply");
+    let again = session.part_graph_apply(bass, &session.part_graph_text(bass).expect("a text"), GraphApplyOptions::default()).expect("an apply");
     assert_eq!(again.message, "Bass: no change");
     session.checkpoint();
     assert!(session.undo(), "an undo step");
@@ -91,8 +95,8 @@ fn a_line_equal_to_the_default_output_keeps_no_wire() {
     let Mix { mut session, bass, .. } = mix();
     let text = session.part_graph_text(bass).expect("a text");
     let to_drums = edited(&text, &[("#1 -> @\"Master\"", "#1 -> @\"Drums\"")]);
-    session.part_graph_apply(bass, &to_drums, false).expect("an apply");
-    let back = session.part_graph_apply(bass, &text, false).expect("an apply");
+    session.part_graph_apply(bass, &to_drums, GraphApplyOptions::default()).expect("an apply");
+    let back = session.part_graph_apply(bass, &text, forced()).expect("an apply");
     assert_eq!(back.message, "Bass: output Drums to Master");
     let held = session.doc.project.all_parts().filter(|t| t.id() != bass).flat_map(|t| t.graph.wires.iter()).filter(|w| w.from.end.node() == NodeId::new(bass));
     assert_eq!(held.count(), 0, "no part keeps a wire of the output of Bass");
@@ -109,12 +113,12 @@ fn a_text_that_paw_refuses_changes_nothing_and_gives_the_line_of_each_error() {
     ];
     for (text, want) in cases {
         let before = session.part_graph_text(bass).expect("a text");
-        let applied = session.part_graph_apply(bass, &text, false).expect("an apply");
+        let applied = session.part_graph_apply(bass, &text, GraphApplyOptions::default()).expect("an apply");
         assert_eq!((applied.refused, applied.message.as_str()), (true, want), "the text\n{text}");
         assert_eq!(session.part_graph_text(bass).expect("a text"), before, "nothing changed");
     }
     let reverb = session.part_graph_text(2).expect("a text");
-    let applied = session.part_graph_apply(2, &edited(&reverb, &[("#2 -> @\"Master\"", "#2 -> @\"Bass\"")]), false).expect("an apply");
+    let applied = session.part_graph_apply(2, &edited(&reverb, &[("#2 -> @\"Master\"", "#2 -> @\"Bass\"")]), GraphApplyOptions::default()).expect("an apply");
     assert_eq!(applied.message, "line 4: Reverb into Bass makes a loop: Bass, Reverb, Bass; nothing changed", "a loop through another part");
 }
 
@@ -122,10 +126,10 @@ fn a_text_that_paw_refuses_changes_nothing_and_gives_the_line_of_each_error() {
 fn a_vca_controls_strips_and_buses_and_not_a_vca() {
     let Mix { mut session, beat, .. } = mix();
     let text = session.part_graph_text(beat).expect("a text");
-    let applied = session.part_graph_apply(beat, &format!("{text}#4 -> @\"Drums#3.gain\"\n"), false).expect("an apply");
+    let applied = session.part_graph_apply(beat, &format!("{text}#4 -> @\"Drums#3.gain\"\n"), GraphApplyOptions::default()).expect("an apply");
     assert_eq!(applied.message, "Beat: Drums under VCA Beat");
     let bass = session.part_graph_text(1).expect("a text");
-    let applied = session.part_graph_apply(1, &edited(&bass, &[("@\"Beat\" -> #1.gain", "@\"Drums\" -> #1.gain")]), false).expect("an apply");
+    let applied = session.part_graph_apply(1, &edited(&bass, &[("@\"Beat\" -> #1.gain", "@\"Drums\" -> #1.gain")]), GraphApplyOptions::default()).expect("an apply");
     assert!(applied.refused && applied.message.starts_with("line 6: "), "{applied:?}");
 }
 
@@ -138,7 +142,7 @@ fn a_vca_over_a_vca_is_refused_and_changes_nothing() {
     session.flush();
     session.checkpoint();
     let text = session.part_graph_text(beat).expect("a text");
-    let applied = session.part_graph_apply(beat, &format!("{text}#{beat} -> @\"Ride#{other}.gain\"\n"), false).expect("an apply");
+    let applied = session.part_graph_apply(beat, &format!("{text}#{beat} -> @\"Ride#{other}.gain\"\n"), GraphApplyOptions::default()).expect("an apply");
     assert_eq!(applied.message, "line 4: a VCA controls strips and buses, not the VCA Ride; nothing changed");
     assert_eq!(session.part_graph_text(beat).expect("a text"), text, "nothing changed");
 }
@@ -159,15 +163,15 @@ fn the_text_keeps_the_side_chain_bypass_and_offline_of_a_device_and_an_apply_of_
     assert_eq!(found, Vec::<String>::new(), "the diagnostics of {text}");
 
     let plain = edited(&text, &[(" bypass=on key=@\"Drums\" key_pre=on", "")]);
-    let applied = session.part_graph_apply(bass, &plain, false).expect("an apply");
+    let applied = session.part_graph_apply(bass, &plain, GraphApplyOptions::default()).expect("an apply");
     assert_eq!(applied.message, format!("Bass: #{compressor} listens to no part; #{compressor} bypass off; #{compressor} key_pre off"));
     let device = session.doc.project.device(compressor).expect("the compressor");
     assert_eq!((device.sidechain, device.bypass, device.sidechain_pre), (None, false, false), "the fields are gone");
 
-    let back = session.part_graph_apply(bass, &text, false).expect("an apply");
+    let back = session.part_graph_apply(bass, &text, forced()).expect("an apply");
     assert_eq!(back.message, format!("Bass: #{compressor} listens to Drums; #{compressor} bypass on; #{compressor} key_pre on"));
     assert_eq!(session.part_graph_text(bass).expect("a text"), text, "the text after the round trip");
-    let again = session.part_graph_apply(bass, &text, false).expect("an apply");
+    let again = session.part_graph_apply(bass, &text, GraphApplyOptions::default()).expect("an apply");
     assert_eq!(again.message, "Bass: no change");
 }
 
@@ -180,23 +184,23 @@ fn a_key_from_the_chain_in_the_text_is_a_tap_and_the_text_gives_it_back_and_refu
     let tapped = |from: &str| edited(&text, &[(&format!("compressor #{compressor}"), &format!("compressor #{compressor} key={from}"))]);
     let tap = |session: &Session| session.doc.project.part(bass).expect("Bass").chain().and_then(|c| c.tap_of(DeviceId::new(compressor)).cloned());
 
-    let applied = session.part_graph_apply(bass, &tapped(&format!("@{eq}")), false).expect("an apply");
+    let applied = session.part_graph_apply(bass, &tapped(&format!("@{eq}")), GraphApplyOptions::default()).expect("an apply");
     assert_eq!(applied.message, format!("Bass: #{compressor} takes its key from @{eq}"));
     assert_eq!(tap(&session).map(|t| t.from), Some(Some(NodeId::new(eq))), "the tap of the EQ");
     assert!(session.part_graph_text(bass).expect("a text").contains(&format!("compressor #{compressor} key=@{eq}")), "the text gives it back");
 
-    let applied = session.part_graph_apply(bass, &tapped("@in"), false).expect("an apply");
+    let applied = session.part_graph_apply(bass, &tapped("@in"), forced()).expect("an apply");
     assert_eq!(applied.message, format!("Bass: #{compressor} takes its key from @in"));
     assert_eq!(tap(&session).map(|t| t.from), Some(None), "the tap of the input");
 
-    let later = session.part_graph_apply(bass, &tapped(&format!("@{compressor}")), false).expect("an apply");
+    let later = session.part_graph_apply(bass, &tapped(&format!("@{compressor}")), forced()).expect("an apply");
     assert!(later.refused, "a node cannot listen to itself: {}", later.message);
     assert_eq!(tap(&session).map(|t| t.from), Some(None), "the refusal changes nothing");
 
-    let both = session.part_graph_apply(bass, &edited(&tapped("@in"), &[(" key=@in", " key=@in key=@\"Drums\"")]), false).expect("an apply");
+    let both = session.part_graph_apply(bass, &edited(&tapped("@in"), &[(" key=@in", " key=@in key=@\"Drums\"")]), forced()).expect("an apply");
     assert!(both.refused, "one key only: {}", both.message);
 
-    let applied = session.part_graph_apply(bass, &text, false).expect("an apply");
+    let applied = session.part_graph_apply(bass, &text, forced()).expect("an apply");
     assert_eq!(applied.message, format!("Bass: #{compressor} takes its key from no node"));
     assert_eq!(tap(&session), None, "no key field, no tap");
 }
@@ -207,7 +211,7 @@ fn a_side_chain_in_the_text_that_makes_a_loop_is_refused_with_the_names_of_the_p
     let compressor = session.device_add(bass, "compressor", Default::default()).expect("a compressor");
     let text = session.part_graph_text(bass).expect("a text");
     let keyed = edited(&text, &[(&format!("compressor #{compressor}"), &format!("compressor #{compressor} key=@\"Reverb\""))]);
-    let applied = session.part_graph_apply(bass, &keyed, false).expect("an apply");
+    let applied = session.part_graph_apply(bass, &keyed, GraphApplyOptions::default()).expect("an apply");
     assert_eq!(
         (applied.refused, applied.message.as_str()),
         (true, "line 4: a side-chain from Reverb into Bass makes a loop: Bass, Reverb, Bass; nothing changed"),
@@ -233,14 +237,14 @@ fn a_producer_and_its_store_wire_apply_as_one_undo_step_and_print_back_as_writte
     let (Mix { mut session, bass, .. }, _) = with_notes();
     let text = session.part_graph_text(bass).expect("a text");
     let wanted = format!("{text}producer drop2 #p1 spread=2 seed=7\n\"Notes\" -> #p1\n#p1 => \"Voicing\"\n");
-    let applied = session.part_graph_apply(bass, &wanted, false).expect("an apply");
+    let applied = session.part_graph_apply(bass, &wanted, GraphApplyOptions::default()).expect("an apply");
     assert_eq!(applied.message, "Bass: producer #p1 drop2; new lane Voicing, which #p1 drop2 feeds", "{applied:?}");
     let lanes: Vec<String> = session.doc.project.part(bass).expect("Bass").clip_lanes().map(|l| l.name.clone()).collect();
     assert_eq!(lanes, ["Notes", "Voicing"], "the store wire made the lane");
     let printed = session.part_graph_text(bass).expect("a text");
     assert!(printed.contains("producer drop2 #p1 spread=2 seed=7\n"), "{printed}");
     assert!(printed.contains("\"Notes\" -> #p1\n#p1 => \"Voicing\"\n"), "{printed}");
-    let again = session.part_graph_apply(bass, &printed, false).expect("an apply");
+    let again = session.part_graph_apply(bass, &printed, GraphApplyOptions::default()).expect("an apply");
     assert_eq!(again.message, "Bass: no change");
     session.checkpoint();
     assert!(session.undo(), "an undo step");
@@ -259,7 +263,7 @@ fn a_producer_that_paw_refuses_changes_nothing_and_says_why() {
         ("producer drop2 #x\n", "a producer of a part graph is `#p1`"),
     ];
     for (more, want) in cases {
-        let applied = session.part_graph_apply(bass, &format!("{text}{more}"), false).expect("an apply");
+        let applied = session.part_graph_apply(bass, &format!("{text}{more}"), GraphApplyOptions::default()).expect("an apply");
         assert!(applied.refused && applied.message.contains(want), "{more}: {applied:?}");
         assert_eq!(session.doc.project.part(bass).expect("Bass").graph.producers().count(), 0, "nothing changed");
     }
@@ -269,7 +273,7 @@ fn a_producer_that_paw_refuses_changes_nothing_and_says_why() {
 fn a_detach_cuts_the_store_wire_and_a_lane_with_no_provenance_says_so() {
     let (Mix { mut session, bass, .. }, _) = with_notes();
     let text = session.part_graph_text(bass).expect("a text");
-    session.part_graph_apply(bass, &format!("{text}producer drop2 #p1\n\"Notes\" -> #p1\n#p1 => \"Voicing\"\n"), false).expect("an apply");
+    session.part_graph_apply(bass, &format!("{text}producer drop2 #p1\n\"Notes\" -> #p1\n#p1 => \"Voicing\"\n"), GraphApplyOptions::default()).expect("an apply");
     let lanes: Vec<Id> = session.doc.project.part(bass).expect("Bass").clip_lanes().map(|l| l.id.get()).collect();
     let error = session.doc.lane_detach(lanes[0]).expect_err("Notes has no provenance");
     assert_eq!(error.to_string(), "the lane Notes has no provenance: no producer feeds it, and no take of its clips was derived or rendered");
@@ -290,20 +294,20 @@ fn the_text_has_the_wire_of_each_curve_lane_an_apply_keeps_it_and_refuses_to_mov
     session.flush();
     session.checkpoint();
     let text = session.part_graph_text(bass).expect("a text");
-    let want = "chain 2 \"Bass\"\nstrip #1\n  eq #5\nsend #s1 level=-9dB\n\"Volume\" -> #1.gain\n\"eq b1_freq\" -> #5.b1_freq\n#1 -> #s1\n";
+    let want = "chain 2 \"Bass\" rev=b0151bdd\nstrip #1\n  eq #5\nsend #s1 level=-9dB\n\"Volume\" -> #1.gain\n\"eq b1_freq\" -> #5.b1_freq\n#1 -> #s1\n";
     assert!(text.starts_with(want), "the lines of the lanes after the nodes:\n{text}");
     let context = session.part_graph_context(bass).expect("a context");
     let linted = chain_syntax::lint_text(&text, &session.chain_schema(), Some(&context));
     let found: Vec<String> = linted.diagnostics.iter().map(|d| format!("{} {}", d.code.as_str(), d.message)).collect();
     assert_eq!(found, Vec::<String>::new(), "the diagnostics of {text}");
     let wires = session.doc.project.part(bass).expect("Bass").graph.lane_wires.clone();
-    let same = session.part_graph_apply(bass, &text, false).expect("an apply");
+    let same = session.part_graph_apply(bass, &text, GraphApplyOptions::default()).expect("an apply");
     assert_eq!(same.message, "Bass: no change");
     let without = edited(&text, &[("\"Volume\" -> #1.gain\n", "")]);
-    let kept = session.part_graph_apply(bass, &without, false).expect("an apply");
+    let kept = session.part_graph_apply(bass, &without, GraphApplyOptions::default()).expect("an apply");
     assert_eq!(kept.message, "Bass: no change", "a line that is not there keeps the wire");
     let moved = edited(&text, &[("\"Volume\" -> #1.gain", "\"Volume\" -> #1.pan")]);
-    let refused = session.part_graph_apply(bass, &moved, false).expect("an apply");
+    let refused = session.part_graph_apply(bass, &moved, GraphApplyOptions::default()).expect("an apply");
     assert!(refused.refused, "{refused:?}");
     assert_eq!(
         refused.message,
@@ -327,7 +331,7 @@ fn a_state_lane_has_its_wire_into_the_state_port_of_its_device() {
     let linted = chain_syntax::lint_text(&text, &session.chain_schema(), Some(&context));
     let found: Vec<String> = linted.diagnostics.iter().map(|d| format!("{} {}", d.code.as_str(), d.message)).collect();
     assert_eq!(found, Vec::<String>::new(), "the diagnostics of {text}");
-    let same = session.part_graph_apply(bass, &text, false).expect("an apply");
+    let same = session.part_graph_apply(bass, &text, GraphApplyOptions::default()).expect("an apply");
     assert_eq!(same.message, "Bass: no change");
 }
 
@@ -341,7 +345,7 @@ fn a_store_wire_makes_its_lane_of_clips_above_the_curve_lanes_and_refuses_a_curv
     session.flush();
     session.checkpoint();
     let text = session.part_graph_text(bass).expect("a text");
-    let applied = session.part_graph_apply(bass, &format!("{text}producer drop2 #p1\n\"Notes\" -> #p1\n#p1 => \"Voicing\"\n"), false).expect("an apply");
+    let applied = session.part_graph_apply(bass, &format!("{text}producer drop2 #p1\n\"Notes\" -> #p1\n#p1 => \"Voicing\"\n"), GraphApplyOptions::default()).expect("an apply");
     assert!(applied.applied, "{applied:?}");
     let names = |session: &Session| -> Vec<String> {
         session.doc.project.part(bass).expect("Bass").lanes.iter().map(|lane| lane.name().to_owned()).collect()
@@ -349,7 +353,7 @@ fn a_store_wire_makes_its_lane_of_clips_above_the_curve_lanes_and_refuses_a_curv
     assert_eq!(names(&session), ["Notes", "Voicing", "Volume"], "the new lane of clips after the lanes of clips");
     let text = session.part_graph_text(bass).expect("a text");
     let into_volume = edited(&text, &[("#p1 => \"Voicing\"", "#p1 => \"Volume\"")]);
-    let refused = session.part_graph_apply(bass, &into_volume, false);
+    let refused = session.part_graph_apply(bass, &into_volume, GraphApplyOptions::default());
     let said = match refused {
         Ok(result) => {
             assert!(!result.applied, "{result:?}");
@@ -361,7 +365,7 @@ fn a_store_wire_makes_its_lane_of_clips_above_the_curve_lanes_and_refuses_a_curv
     let spec = json!({ "title": "Swell", "tier": "bake", "ports": [{ "port": "out", "type": "curve", "out": true }] });
     session.doc.kinds.put("producer", "swell", Some(spec), Some("paw.producers".into())).expect("a producer kind");
     let swell = format!("{text}producer swell #p2\n#p2 => \"Volume\"\n");
-    let refused = session.part_graph_apply(bass, &swell, false).expect("an apply");
+    let refused = session.part_graph_apply(bass, &swell, GraphApplyOptions::default()).expect("an apply");
     assert!(!refused.applied, "{refused:?}");
     assert_eq!(
         refused.message,
@@ -417,4 +421,53 @@ fn a_fresh_chain_apply_of_a_part_graph_gives_the_switches_to_the_devices_inside_
     let want = [("gain", false, false), ("eq", true, false), ("gain", false, true), ("eq", false, false), ("compressor", true, false)];
     let want: Vec<(String, bool, bool)> = want.iter().map(|(kind, bypass, offline)| ((*kind).to_owned(), *bypass, *offline)).collect();
     assert_eq!(devices, want, "each device of the text with its switches, in the order of the text");
+}
+
+fn bytes_of(session: &Session) -> String {
+    format!("{:?}", session.doc.project)
+}
+
+#[test]
+fn a_text_printed_before_a_change_is_stale_and_changes_no_byte() {
+    let Mix { mut session, bass, .. } = mix();
+    let old = session.part_graph_text(bass).expect("a text");
+    let drums = edited(&old, &[("#1 -> @\"Master\"", "#1 -> @\"Drums\"")]);
+    session.part_graph_apply(bass, &drums, GraphApplyOptions::default()).expect("an apply");
+    let before = bytes_of(&session);
+    let to_reverb = edited(&old, &[("#s1 level=-9dB", "#s1 level=-3dB")]);
+    let stale = session.part_graph_apply(bass, &to_reverb, GraphApplyOptions::default()).expect("an apply");
+    assert_eq!((stale.stale, stale.refused, stale.applied), (true, true, false), "{stale:?}");
+    assert_eq!(stale.message, "Bass changed since this text was printed: print it again, or apply with force; nothing changed");
+    assert_eq!(bytes_of(&session), before, "a stale apply changes no byte");
+}
+
+#[test]
+fn a_stale_text_applies_with_force() {
+    let Mix { mut session, bass, .. } = mix();
+    let old = session.part_graph_text(bass).expect("a text");
+    let drums = edited(&old, &[("#1 -> @\"Master\"", "#1 -> @\"Drums\"")]);
+    session.part_graph_apply(bass, &drums, GraphApplyOptions::default()).expect("an apply");
+    let applied = session.part_graph_apply(bass, &old, forced()).expect("an apply");
+    assert_eq!((applied.stale, applied.applied), (false, true), "{applied:?}");
+    assert_eq!(applied.message, "Bass: output Drums to Master");
+}
+
+#[test]
+fn a_print_with_no_change_applies_as_no_change() {
+    let Mix { mut session, bass, .. } = mix();
+    let text = session.part_graph_text(bass).expect("a text");
+    let applied = session.part_graph_apply(bass, &text, GraphApplyOptions::default()).expect("an apply");
+    assert_eq!((applied.stale, applied.applied, applied.message.as_str()), (false, false, "Bass: no change"));
+}
+
+#[test]
+fn a_hand_written_text_with_no_rev_applies_and_a_wrong_rev_is_stale() {
+    let Mix { mut session, bass, .. } = mix();
+    let text = session.part_graph_text(bass).expect("a text");
+    let plain = text.lines().enumerate().map(|(row, line)| if row == 0 { "chain 2 \"Bass\"" } else { line }).collect::<Vec<_>>().join("\n") + "\n";
+    let applied = session.part_graph_apply(bass, &edited(&plain, &[("#1 -> @\"Master\"", "#1 -> @\"Drums\"")]), GraphApplyOptions::default()).expect("an apply");
+    assert_eq!(applied.message, "Bass: output Master to Drums");
+    let wrong = edited(&text, &[("rev=", "rev=\"0000\" x=")]);
+    let wrong = session.part_graph_apply(bass, &wrong, GraphApplyOptions::default()).expect("an apply");
+    assert!(wrong.stale, "{wrong:?}");
 }

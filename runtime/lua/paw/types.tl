@@ -1208,6 +1208,10 @@ local record types
   record GraphApplied
     --- True when the project changed.
     applied: boolean
+    --- True when the text names a `rev` that is not the part graph now:
+    --- someone changed the part after the text was printed. Nothing
+    --- changed. `force` applies it anyway.
+    stale: boolean
     --- Each change, in words: `send To Reverb -9 dB to -6 dB`.
     changes: {string}
     --- The diagnostics of the text, with the errors of its routes. An
@@ -1225,6 +1229,8 @@ local record types
   record GraphApplyOptions
     --- Say what would change, and change nothing.
     dry_run: boolean
+    --- Apply even when the `rev` of the text is not the part graph now.
+    force: boolean
   end
 
   --- A node of a part graph, as `paw.api.node_get(id)` gives it. `gain` is

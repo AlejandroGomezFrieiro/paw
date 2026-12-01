@@ -178,7 +178,15 @@ local function apply_text(part: integer, request: Cli.Request): Applied, string
     local applied = api.chain_apply({part = part}, request.text, {dry_run = request.dry_run, force = request.force})
     return applied as Applied, api.json_encode(applied)
   end
-  local applied = api.part_graph_apply(part, request.text, {dry_run = request.dry_run})
+  local applied = api.part_graph_apply(part, request.text, {dry_run = request.dry_run, force = request.force})
+  if applied.stale then
+    local name = api.part_get(part).name
+    applied.message = string.format(
+      "%s changed since this text was printed: print it again with `paw chain print %s`, or apply with --force; nothing changed",
+      name,
+      name
+    )
+  end
   return applied as Applied, api.json_encode(applied)
 end
 

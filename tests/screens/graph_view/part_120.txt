@@ -1,6 +1,6 @@
 ▌ Graph  Bass  strip #NNNN, 1 lane, 2 inserts, 1 send                                                  Bass gain 0.0 dB
  Bass › strip #NNNN  ↯ key from @Kick  ◆ Rhythm  → @Master
-in                                                           out            │ chain 2 "Bass"
+in                                                           out            │ chain 2 "Bass" rev=NNNNNNNN
 ♩ Notes   ────▶ ▌Bass             strip #NNNN  ──┬─────────▶ @Master        │▸strip #NNNN
                   Synth                 #NNNN    │                          │   synth #NNNN
 @Kick     ┄┄┄┄▷   Compressor ↯          #NNNN    │                          │   compressor #NNNN key=@"Kick"

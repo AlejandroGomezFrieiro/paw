@@ -141,7 +141,7 @@ fn a_producer_reads_its_lane_and_its_store_wire_gives_the_derived_lane() {
     session.doc.kinds.put("producer", "drop2", Some(spec), Some("paw.producers".into())).expect("a producer kind");
     session.clip_add(reverb, crate::session::ClipOpts { length: Some(4.0), ..Default::default() }).expect("a clip");
     let text = session.part_graph_text(reverb).expect("a text");
-    let applied = session.part_graph_apply(reverb, &format!("{text}producer drop2 #p1\n\"Notes\" -> #p1\n#p1 => \"Voicing\"\n"), false).expect("an apply");
+    let applied = session.part_graph_apply(reverb, &format!("{text}producer drop2 #p1\n\"Notes\" -> #p1\n#p1 => \"Voicing\"\n"), Default::default()).expect("an apply");
     assert!(applied.applied, "{applied:?}");
     let part = session.doc.project.part(reverb).expect("Reverb");
     let mut clip_lanes = part.clip_lanes().map(|lane| lane.id.get()).collect::<Vec<_>>().into_iter();

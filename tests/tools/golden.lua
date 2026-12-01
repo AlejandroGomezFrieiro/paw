@@ -251,8 +251,9 @@ return function(T)
   --- `name` of the calling test file. `opts.rows = { first, last }` and
   --- `opts.cols = { first, last }` keep only those rows and columns;
   --- `opts.styles = false` leaves the styles out. `opts.mask_ids = true`
-  --- writes each digit of a node id (`#` and digits) as `N`: the ids depend
-  --- on the tests that ran before, and the width stays.
+  --- writes each digit of a node id (`#` and digits) as `N`, and the `rev`
+  --- of a part graph text as `rev=NNNNNNNN`: both depend on the tests that
+  --- ran before.
   local function expect_screen(name, width, height, opts)
     opts = opts or {}
     assert(name:match("^[%w_%-]+$"), "T.expect_screen: a name is letters, digits, - and _")
@@ -266,7 +267,10 @@ return function(T)
       "T.expect_screen: rows and cols are inside the screen"
     )
     local got = golden_text(api.ui_frame_snapshot(width, height), region, opts.styles ~= false)
-    if opts.mask_ids then got = got:gsub("#(%d+)", function(digits) return "#" .. ("N"):rep(#digits) end) end
+    if opts.mask_ids then
+      got = got:gsub("#(%d+)", function(digits) return "#" .. ("N"):rep(#digits) end)
+      got = got:gsub('rev="?%x+"?', "rev=NNNNNNNN")
+    end
     local want = read(path)
     if want == got then return end
     if bless then
