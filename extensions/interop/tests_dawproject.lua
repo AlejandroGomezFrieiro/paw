@@ -48,32 +48,11 @@ end
 --- A mono 16-bit WAV of a sine, `seconds` long.
 local function write_wav(path, seconds, freq)
   local rate = 22050
-  local n = math.floor(seconds * rate)
   local samples = {}
-  for i = 0, n - 1 do
-    local v = math.floor(math.sin(2 * math.pi * freq * i / rate) * 0.5 * 32767 + 0.5)
-    if v < 0 then v = v + 65536 end
-    samples[#samples + 1] = string.char(v % 256, math.floor(v / 256))
+  for i = 0, math.floor(seconds * rate) - 1 do
+    samples[#samples + 1] = math.sin(2 * math.pi * freq * i / rate) * 0.5
   end
-  local data = table.concat(samples)
-  local b64 = paw.bytes
-  local function u16(x) return string.char(x % 256, math.floor(x / 256) % 256) end
-  T.write_file(
-    path,
-    "RIFF"
-      .. b64.le32(36 + #data)
-      .. "WAVEfmt "
-      .. b64.le32(16)
-      .. u16(1)
-      .. u16(1)
-      .. b64.le32(rate)
-      .. b64.le32(rate * 2)
-      .. u16(2)
-      .. u16(16)
-      .. "data"
-      .. b64.le32(#data)
-      .. data
-  )
+  T.write_wav(path, samples, false, rate)
 end
 
 --- xmllint's verdict on a file against a schema of the format, or nil when

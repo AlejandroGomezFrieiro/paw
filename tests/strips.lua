@@ -128,33 +128,11 @@ end)
 
 --- A mono 16-bit file of `seconds` at 48 kHz of a loud square wave.
 local function loud_file(name, seconds)
-  local n = math.floor(48000 * seconds)
-  local hi, lo = string.char(0xff, 0x7f), string.char(0x01, 0x80)
-  local parts = {}
-  for i = 1, n do
-    parts[i] = (math.floor(i / 50) % 2 == 0) and hi or lo
+  local samples = {}
+  for i = 1, math.floor(48000 * seconds) do
+    samples[i] = (math.floor(i / 50) % 2 == 0) and 1 or -1
   end
-  local data = table.concat(parts)
-  local function u16(v) return string.char(v % 256, math.floor(v / 256) % 256) end
-  local function u32(v) return u16(v % 65536) .. u16(math.floor(v / 65536)) end
-  local path = T.scratch .. "/" .. name .. ".wav"
-  T.write_file(
-    path,
-    "RIFF"
-      .. u32(36 + #data)
-      .. "WAVEfmt "
-      .. u32(16)
-      .. u16(1)
-      .. u16(1)
-      .. u32(48000)
-      .. u32(96000)
-      .. u16(2)
-      .. u16(16)
-      .. "data"
-      .. u32(#data)
-      .. data
-  )
-  return path
+  return T.write_wav(T.scratch .. "/" .. name .. ".wav", samples, false)
 end
 
 test("an audio clip's waveform is a strip under its cells, of the whole clip, kept as it scrolls", function()

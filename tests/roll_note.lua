@@ -198,26 +198,20 @@ test("roll note: a move of notes carries their own controllers, attribute and ly
   eq(own_moves(clip), BEFORE, "two u put it back")
 end)
 
-test("roll note: a copy of a note carries its own controllers, attribute and lyric (yin, p)", function()
-  local clip = melody()
-  T.keys("yin")
-  roll:set(64, 4)
-  T.keys("P")
-  eq(notes_of(clip), "60@0+1, 64@1+1 ku pizz, 67@2+2, 64@4+1 ku pizz", "the copy at beat 4")
-  eq(own_moves(clip), BEFORE .. ", bend 64@4=+0, bend 64@4.5=+100", "with its bend")
-  T.keys("u")
-  eq(own_moves(clip), BEFORE, "one u takes the copy and its bend away")
-end)
-
-test("roll note: a paste to another pitch carries the controllers on the new key (Ctrl-v y, P)", function()
-  local clip = melody()
-  T.keys("<C-v>ly")
-  roll:set(72, 5)
-  T.keys("P")
-  eq(notes_of(clip), "60@0+1, 64@1+1 ku pizz, 67@2+2, 72@5+1 ku pizz", "the block pasted with its top at C5")
-  eq(own_moves(clip), BEFORE .. ", bend 72@5=+0, bend 72@5.5=+100", "the bend on the key of C5")
-  T.keys("u")
-  eq(own_moves(clip), BEFORE, "one u takes the paste and its bend away")
+test("roll note: a copy or a paste to another pitch carries the note's own controllers, attribute and lyric", function()
+  for _, case in ipairs({
+    { yank = "yin", pitch = 64, beat = 4, notes = "64@4+1 ku pizz", moves = "bend 64@4=+0, bend 64@4.5=+100" },
+    { yank = "<C-v>ly", pitch = 72, beat = 5, notes = "72@5+1 ku pizz", moves = "bend 72@5=+0, bend 72@5.5=+100" },
+  }) do
+    local clip = melody()
+    T.keys(case.yank)
+    roll:set(case.pitch, case.beat)
+    T.keys("P")
+    eq(notes_of(clip), "60@0+1, 64@1+1 ku pizz, 67@2+2, " .. case.notes, case.yank .. " P: the note and its lyric")
+    eq(own_moves(clip), BEFORE .. ", " .. case.moves, case.yank .. " P: the bend on the key it was pasted to")
+    T.keys("u")
+    eq(own_moves(clip), BEFORE, case.yank .. " P: one u takes the paste and its bend away")
+  end
 end)
 
 test("roll note: of two notes on one key, a move belongs to the note that started last, also in a paste", function()

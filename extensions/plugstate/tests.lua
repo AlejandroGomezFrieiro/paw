@@ -49,38 +49,7 @@ end
 
 local keys = T.keys
 
-local function write_wav(path, frames)
-  -- 16-bit mono at 48 kHz, one sample per entry of `frames` (from -1 to 1).
-  local body = {}
-  for i, v in ipairs(frames) do
-    local n = math.floor(v * 32767 + 0.5) % 65536
-    body[i] = string.char(n % 256, math.floor(n / 256))
-  end
-  local data = table.concat(body)
-  local function le(n, size)
-    local out = {}
-    for i = 1, size do
-      out[i] = string.char(math.floor(n / 256 ^ (i - 1)) % 256)
-    end
-    return table.concat(out)
-  end
-  T.write_file(
-    path,
-    "RIFF"
-      .. le(36 + #data, 4)
-      .. "WAVEfmt "
-      .. le(16, 4)
-      .. le(1, 2)
-      .. le(1, 2)
-      .. le(48000, 4)
-      .. le(96000, 4)
-      .. le(2, 2)
-      .. le(16, 2)
-      .. "data"
-      .. le(#data, 4)
-      .. data
-  )
-end
+local function write_wav(path, frames) T.write_wav(path, frames, false) end
 
 test("plugstate: factory presets are found beside the plugin folders that paw searches", function()
   local p = load()
