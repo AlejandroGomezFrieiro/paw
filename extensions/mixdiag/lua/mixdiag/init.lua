@@ -73,18 +73,9 @@ function M.range(scope)
     if t.loop_end <= t.loop_start then error("the loop is empty", 0) end
     return { start = t.loop_start, ["end"] = t.loop_end, label = "loop", kind = "mix" }
   elseif scope == "selection" then
-    local sel = paw.keymap.selection()
-    if not sel then
-      local last = paw.keymap.last_visual
-      if last and last.view == "arrange" then
-        sel = { c0 = math.min(last.col, last.cursor_col), c1 = math.max(last.col, last.cursor_col), kind = last.kind }
-        if sel.c1 - sel.c0 < 1e-9 then sel.c1 = sel.c0 + paw.timegrid.step() end
-      end
-    end
-    if not sel then error("nothing selected: select a stretch with `v` first", 0) end
-    if sel.kind == "line" or sel.kind == "V" then
-      return { start = 0, ["end"] = length, label = "song", kind = "mix", whole = true }
-    end
+    local sel = paw.selection.span(paw.selection.last())
+    if not (sel and sel.view == "arrange") then error("nothing selected: select a stretch with `v` first", 0) end
+    if sel.kind == "line" then return { start = 0, ["end"] = length, label = "song", kind = "mix", whole = true } end
     return { start = sel.c0, ["end"] = sel.c1, label = "selection", kind = "mix" }
   elseif scope == "part" then
     local id = paw.cursor.part_id()

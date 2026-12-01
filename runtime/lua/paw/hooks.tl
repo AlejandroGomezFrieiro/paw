@@ -15,9 +15,9 @@
 -- Written in Teal (paw/lang.tl): the build compiles it to Lua.
 local api = require("paw.api")
 local events = require("paw.events")
-local type contracts = require("paw.contracts")
 local type partial = require("paw.partial")
 local type KeymapModule = require("paw.keymap")
+local type SelectionModule = require("paw.selection")
 local type UiModule = require("paw.ui")
 
 --- The payload of a change event, as far as this module reads it.
@@ -32,16 +32,6 @@ local record Edit
 end
 
 --- A region of a view that visual mode selects (paw/keymap.tl).
-local type Region = contracts.Region
-
---- What is selected now: the payload of `selection.changed`.
-local record Selection
-  view: string
-  kind: string
-  region: Region
-  clips: {integer}
-  notes: {{integer}}
-end
 
 --- The payload of `undo` and `redo`.
 local record Move
@@ -63,6 +53,7 @@ local type KernelFn = function(...: Value): Value
 local type FrontendModule = require("paw.frontend")
 local record Paw is partial.Paw
   keymap: KeymapModule
+  selection: SelectionModule
   ui: UiModule
   frontend: FrontendModule
 end
@@ -71,8 +62,6 @@ local paw = (_G as {string: Paw}).paw
 local record M
   type Change = Change
   type Edit = Edit
-  type Region = Region
-  type Selection = Selection
   type Move = Move
 end
 
@@ -107,7 +96,6 @@ for _, name in ipairs(
   {
     "edit.before",
     "edit.after",
-    "selection.changed",
     "view.opened",
     "view.closed",
     "key.pre",
@@ -165,50 +153,12 @@ local function finish_edit(): boolean
   return #changes > 0
 end
 
--- The selection and the views on screen -------------------------------------------------
+-- The views on screen -------------------------------------------------------------------
 --
--- Both are compared at the end of each turn, and only while something
+-- They are compared at the end of each turn, and only while something
 -- listens for them by name or family: working them out costs a little.
 
-local last_selection: string = ""
 local last_views: {string: boolean} = nil
-
-local function region_key(r: Region): string
-  if not r then
-    return ""
-  end
-  return string.format("%s %s %s %s %s %s", tostring(r.view), r.kind, r.r0, r.r1, r.c0, r.c1)
-end
-
---- The current selection: the visual selection of the focused view and the
---- clips selected with the pointer. Also the selected notes of the clips that
---- the piano roll edits.
-function M.selection(): Selection
-  local region = paw.keymap.selection()
-  local clips = paw.frontend.chosen_clips()
-  -- The roll's clip may be gone (undone, or a new project): no notes then.
-  local ok, got = pcall(paw.frontend.chosen_refs)
-  local notes: {{integer}} = ok and got or {}
-  local kind = region and "region" or #clips > 0 and "clips" or #notes > 0 and "notes" or nil
-  return {view = paw.ui.focused, kind = kind, region = region, clips = clips, notes = notes}
-end
-
-local function selection_changes()
-  if not events.listened("selection.changed") then
-    return
-  end
-  local s = M.selection()
-  local parts = {region_key(s.region), table.concat(s.clips, ",")}
-  for _, ref in ipairs(s.notes) do
-    parts[#parts + 1] = ref[1] .. ":" .. ref[2]
-  end
-  local key = table.concat(parts, "|")
-  if key == last_selection then
-    return
-  end
-  last_selection = key
-  events.emit("selection.changed", s)
-end
 
 --- The names of the views on screen.
 function M.views_shown(): {string: boolean}
@@ -256,7 +206,7 @@ function M.turn()
       break
     end
   end
-  selection_changes()
+  paw.selection.after_turn()
   views_change()
 end
 

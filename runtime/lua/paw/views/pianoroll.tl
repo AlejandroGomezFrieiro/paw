@@ -28,6 +28,7 @@ local note_data = require("paw.note_data")
 local type clip_moves = require("paw.clip_moves")
 local type types = require("paw.types")
 local type contracts = require("paw.contracts")
+local selections = require("paw.selection")
 local type partial = require("paw.partial")
 local objects = require("paw.objects")
 local type AttrModule = require("paw.attr")
@@ -912,9 +913,8 @@ view.layer(
   "notes",
   20,
   function(L: Layer)
-    -- A selection that names its notes (`viv`) shows on them.
-    local selection = paw.ui.focused == "pianoroll" and paw.keymap.selection()
-    local named = selection and selection.notes
+    -- A selection of notes (`viv`) shows on them.
+    local named = paw.ui.focused == "pianoroll" and selections.notes(selections.get())
     for _, portion in ipairs(clips.editable_portions(L.portions)) do
       local colour = paw.draw.part_colour(api.part_get(portion.part))
       local hue = portion == L.portions[1] and L.hue or paw.draw.hue(colour)
@@ -1637,9 +1637,10 @@ end
 local function draw_cursor(self: PianoRoll, roll: Buf, f: Frame, ctx: contracts.RenderContext, under_place: integer)
   local g = f.geometry
   local rows, per, ax, tw = g.rows, g.per, g.axis, f.tw
-  local selection = ctx.focused and paw.keymap.selection()
-  -- One that names its notes shows on the notes themselves.
-  if selection and not selection.notes then
+  local set = ctx.focused and selections.get()
+  -- A selection of notes shows on the notes themselves.
+  for _, member in ipairs(set and set.family == "ranges" and set.members or {}) do
+    local selection = member.region
     local x0 = math.max(0, ax:x_of(selection.c0))
     local x1 = math.min(tw, ax:x_of(selection.c1))
     local map, first = g.map, g.first
@@ -1657,7 +1658,7 @@ local function draw_cursor(self: PianoRoll, roll: Buf, f: Frame, ctx: contracts.
   local inserting = ctx.focused and paw.keymap.mode == "i"
   local cx, cw, off = cursor_cells(self, f)
   local style = inserting and "InsertCursor" or off and "CursorOff" or "RollCursor"
-  if not under_place or selection or inserting or off then
+  if not under_place or set or inserting or off then
     roll:fill(cx, (index_near(g.map, self.pitch) - g.first) * per, cw, per, nil, style)
   end
 end
@@ -2275,7 +2276,7 @@ local last_paste: LastPaste
 --- at the cursor.
 function view:paste(value: EditModule.Yanked, before?: boolean, count?: integer)
   local clip = self:clip()
-  if not clip then
+  if not clip or paw.edit.refuses_pieces(value) then
     return
   end
   local at = self:beat()
@@ -2540,6 +2541,61 @@ view.titled = true
 -- paints it with the live values needs no new scene of the roll for it.
 view.live_roles = {"playhead"}
 paw.ui.view("pianoroll", view)
+--- The note that a member of a selection of notes names: by its clip
+--- (`owner`) and its id, with its start in the beats of the roll.
+local function note_of(ref: contracts.ObjectRef): clips.Note
+  for _, n in ipairs(view:ordered()) do
+    if n.id == ref.id and n.clip == ref.owner then
+      return n
+    end
+  end
+end
+
+selections.kind(
+  "note",
+  {
+    view = "pianoroll",
+    noun = "note",
+    plural = "notes",
+    at = function(): contracts.ObjectRef
+      local n, _, portion = view:note_at(view.pitch, view:beat())
+      return n and portion and {kind = "note", id = n.id, owner = portion.id}
+    end,
+    regions = function(refs: {contracts.ObjectRef}): {contracts.Region}
+      local wanted: {string: integer} = {}
+      for i, ref in ipairs(refs) do
+        wanted[ref.owner .. ":" .. ref.id] = i
+      end
+      local out: {contracts.Region} = {}
+      for _, n in ipairs(view:ordered()) do
+        local i = wanted[n.clip .. ":" .. n.id]
+        if i then
+          out[i] = {
+            view = "pianoroll",
+            kind = "block",
+            r0 = n.pitch,
+            r1 = n.pitch,
+            c0 = n.start,
+            c1 = n.start + math.max(n.length, 0),
+            made = "object",
+          }
+        end
+      end
+      return out
+    end,
+    name = function(ref: contracts.ObjectRef): string
+      local n = note_of(ref)
+      return n and music.name(n.pitch) or "the note"
+    end,
+    go = function(ref: contracts.ObjectRef)
+      local n = note_of(ref)
+      if n then
+        view:set(n.pitch, n.start)
+      end
+    end,
+  }
+)
+
 editor.define(
   "pianoroll", {kinds = {"midi"}, placement = "view", view = "pianoroll", default = true, title = "Piano roll"}
 )

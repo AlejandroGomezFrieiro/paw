@@ -160,7 +160,7 @@ test("roll takes: \\c in visual mode comps the take of the ghosts into the selec
   T.keys("1\\t")
   roll:set(72, 4)
   T.keys("v4l")
-  local sel = paw.keymap.selection()
+  local sel = paw.selection.extent()
   eq(sel.c0 .. " " .. sel.c1, "4 5.25", "the selection from 2.1 into the second beat")
   T.keys("\\c")
   eq(pieces(), "0+4:2 4+1.25:1 5.25+10.75:2", "take 1 plays over the selection, take 2 around it")

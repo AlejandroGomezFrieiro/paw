@@ -399,7 +399,7 @@ test("mixdiag: measuring in the background, the loop and a selection", function(
   settle()
   eq(mixdiag.range_measured.label, "selection", "the selection")
   eq(mixdiag.result.start, 4, "from the selection's start")
-  near(mixdiag.result["end"], 7, 1e-9, "to its end")
+  near(mixdiag.result["end"], 8, 1e-9, "to its end, with the cell of the cursor")
 
   -- A measurement can be cancelled.
   mixdiag.analyze("song", { quiet = true })

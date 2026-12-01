@@ -36,6 +36,7 @@ local type contracts = require("paw.contracts")
 local type types = require("paw.types")
 local type partial = require("paw.partial")
 local type KeymapModule = require("paw.keymap")
+local type SelectionModule = require("paw.selection")
 local type UiModule = require("paw.ui")
 local type RulerModule = require("paw.ruler")
 local type MouseModule = require("paw.mouse")
@@ -86,6 +87,7 @@ local record Lister
   status: function(): StatusText
 end
 local record Paw is partial.Paw
+  selection: SelectionModule
   keymap: KeymapModule
   ui: UiModule
   textbuf: TextbufModule
@@ -390,11 +392,11 @@ end
 
 -- Components ---------------------------------------------------------------------------
 
-local modes: {string: string} = {n = "NORMAL", c = "COMMAND", i = "INSERT", o = "PENDING"}
+local modes: {string: string} = {n = "NORMAL", c = "COMMAND", i = "INSERT", o = "PENDING", x = "VISUAL"}
 local short: {string: string} = {
-  n = "NOR", c = "CMD", i = "INS", o = "PND", VISUAL = "VIS", ["V-LINE"] = "VLN", ["V-BLOCK"] = "VBL", CLIPS = "CLP"
+  n = "NOR", c = "CMD", i = "INS", o = "PND", VISUAL = "VIS", ["V-LINE"] = "VLN", ["V-BLOCK"] = "VBL"
 }
-local visual: {string: string} = {v = "VISUAL", V = "V-LINE", b = "V-BLOCK", clips = "CLIPS"}
+local visual: {string: string} = {v = "VISUAL", V = "V-LINE", b = "V-BLOCK"}
 
 --- A grid in beats as a note value: 1 is `1/4`, 0.25 is `1/16`.
 function M.grid_text(grid: number): string
@@ -431,8 +433,7 @@ spec(
     pill = true,
     fn = function(ctx: Context): StatusText
       local mode = ctx.mode
-      local km = paw.keymap
-      local name = mode == "x" and km.visual and visual[km.visual.kind] or modes[mode] or mode:upper()
+      local name = mode == "x" and visual[paw.selection.shape() or ""] or modes[mode] or mode:upper()
       if ctx.width < 80 then
         name = short[name] or short[mode] or name:sub(1, 3)
       elseif paw.ui.focused then
@@ -728,15 +729,19 @@ spec(
     still = true,
     rank = 1,
     fn = function(ctx: Context): StatusText
-      local selection = ctx.mode == "x" and paw.ui.focused == "arrange" and paw.keymap.selection()
-      if not selection then
+      local set = ctx.mode == "x" and paw.ui.focused == "arrange" and paw.selection.get()
+      if not set then
         return nil
       end
+      local selection = paw.selection.span(set)
       local parts = math.floor(selection.r1 - selection.r0 + 1)
       local text = parts .. (parts == 1 and " part" or " parts")
       if selection.kind ~= "line" then
         local dash = ctx.g.ellipsis == "…" and "–" or "-"
         text = selected_time(selection.c0, selection.c1, dash) .. " " .. ctx.g.dot .. " " .. text
+      end
+      if set.family == "objects" or #set.members > 1 then
+        text = paw.selection.chip(set) .. " " .. ctx.g.dot .. " " .. text
       end
       return {{text, "StatusLine"}}
     end,

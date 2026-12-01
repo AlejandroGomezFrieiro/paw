@@ -785,7 +785,7 @@ end
 local function eop(lhs, fn, desc)
   keymap.operator(lhs, function(region, ctx)
     if editor.clip_id and editor:clip() then return fn(paw.clip(editor.clip_id), region, ctx) end
-  end, { view = "utau", desc = desc })
+  end, { view = "utau", desc = desc, each = true })
 end
 eop("d", function(clip, region, ctx) keymap.setreg(edit.roll.delete(clip, region), ctx.register) end, "Delete")
 eop("y", function(clip, region, ctx)
@@ -805,10 +805,10 @@ local function shift(clip, region, steps)
   edit.roll.each(clip, region, function(n) n.start = math.max(0, moved(n.start)) end)
   if region.kind ~= "line" then editor:set_tick(grid:steps(editor.tick, steps)) end
 end
-eop(">", function(clip, region, ctx) shift(clip, region, region.visual and ctx.count or 1) end, "Move notes later")
+eop(">", function(clip, region, ctx) shift(clip, region, ctx.mode == "x" and ctx.count or 1) end, "Move notes later")
 eop(
   "<lt>",
-  function(clip, region, ctx) shift(clip, region, -(region.visual and ctx.count or 1)) end,
+  function(clip, region, ctx) shift(clip, region, -(ctx.mode == "x" and ctx.count or 1)) end,
   "Move notes earlier"
 )
 eop("gl", function(clip, region)
@@ -855,6 +855,7 @@ for lhs, fn in pairs({
     view = "utau",
     mode = "x",
     desc = lhs == "x" and "Delete" or "Transpose",
+    each = true,
     operator = function(region, ctx)
       if editor.clip_id and editor:clip() then fn(paw.clip(editor.clip_id), region, ctx) end
     end,

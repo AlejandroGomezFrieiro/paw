@@ -7,6 +7,7 @@ local api = require("paw.api")
 local options = require("paw.options")
 local commands = require("paw.commands")
 local type command = require("paw.command")
+local selection = require("paw.selection")
 local M = require("paw.frontend.core")
 local host = require("paw.frontend.host")
 
@@ -148,7 +149,7 @@ function M.render_dialog(): RenderDialog
       ),
     }
   end
-  local sel = paw.keymap.selection()
+  local sel = selection.extent()
   if sel and sel.c0 and sel.c1 and sel.c1 > sel.c0 then
     ranges[#ranges + 1] = {name = "selection", label = "The selection"}
   end

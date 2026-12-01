@@ -248,7 +248,9 @@ function panel:describe()
 end
 
 -- Operators over rows.
-local function op(lhs, fn, desc, opts) keymap.operator(lhs, fn, util.merge({ view = "inspector", desc = desc }, opts)) end
+local function op(lhs, fn, desc, opts)
+  keymap.operator(lhs, fn, util.merge({ view = "inspector", desc = desc, each = true }, opts))
+end
 --- The register value for whole devices: one, or several in their order.
 local function taken(devices)
   local snaps = {}
@@ -310,6 +312,7 @@ local function vop(lhs, sign, desc, role)
     mode = "x",
     desc = desc,
     role = role,
+    each = true,
     operator = function(region, ctx)
       local list = rows()
       for i = region.r0, region.r1 do

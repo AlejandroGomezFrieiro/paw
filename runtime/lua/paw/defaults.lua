@@ -13,6 +13,7 @@ for _, part in ipairs({
   "project",
   "modal",
   "keys",
+  "selection",
   "sizes",
   "values",
   "lanes",
