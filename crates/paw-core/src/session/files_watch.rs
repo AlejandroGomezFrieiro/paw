@@ -41,7 +41,7 @@ pub(crate) use own::{OwnFile, OwnWrites};
 use reads::{Access, ReadFiles};
 use watcher::Watcher;
 
-use super::folder::{self, PROJECT_FILE};
+use super::folder::{self, CHAIN_FILE, MEDIA_DIR, PROJECT_FILE, UNUSED_DIR};
 use crate::clock::ScheduleTime;
 use crate::doorbell::Doorbell;
 use crate::model::{Project, Part};
@@ -224,7 +224,7 @@ impl FileWatch {
         let Some(rel) = self.root.as_ref().and_then(|root| dir.strip_prefix(root).ok()) else {
             return false;
         };
-        !rel.starts_with("unused")
+        !rel.starts_with(UNUSED_DIR)
             && !rel.as_os_str().is_empty()
             && rel.components().all(|part| !part.as_os_str().as_encoded_bytes().starts_with(b"."))
     }
@@ -367,7 +367,7 @@ impl FileWatch {
             .file_name()
             .map(|n| n.to_string_lossy().into_owned())
             .unwrap_or_default();
-        !rel.starts_with("unused") && !name.starts_with('.') && (is_written_kind(rel) || rel.starts_with("media"))
+        !rel.starts_with(UNUSED_DIR) && !name.starts_with('.') && (is_written_kind(rel) || rel.starts_with(MEDIA_DIR))
     }
 
     /// Whether paw only reads the file at `path`: a file of the project's
@@ -477,7 +477,7 @@ pub(super) struct Polled {
 /// part (`devices.chain`), and plugin states.
 fn is_written_kind(path: &Path) -> bool {
     let ext = path.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
-    matches!(ext.as_str(), "json" | "toml" | "midi2" | "state") || path.file_name().is_some_and(|n| n == "devices.chain")
+    matches!(ext.as_str(), "json" | "toml" | folder::CLIP_EXT | folder::STATE_EXT) || path.file_name().is_some_and(|n| n == CHAIN_FILE)
 }
 
 /// Every folder under `root`, but `unused` and hidden ones.
@@ -489,7 +489,7 @@ fn folders(root: &Path, out: &mut BTreeSet<PathBuf>) {
     for entry in entries.flatten() {
         let name = entry.file_name();
         let name = name.to_string_lossy();
-        if name.starts_with('.') || (name == "unused" && root.join(PROJECT_FILE).exists()) {
+        if name.starts_with('.') || (name == UNUSED_DIR && root.join(PROJECT_FILE).exists()) {
             continue;
         }
         if entry.file_type().is_ok_and(|t| t.is_dir()) {

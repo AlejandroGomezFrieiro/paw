@@ -154,7 +154,7 @@ impl Job {
                 Source::Project(project) => {
                     let project = media::for_file(&project, &self.file);
                     let layout =
-                        folder::layout_cached(&project, &self.transport, self.screen.as_ref(), &dir, &self.home, &mut book.parts)?;
+                        folder::layout_cached(&project, &self.transport, self.screen.as_ref(), &folder::SaveFolder::on_disk(&dir, &self.home), &mut book.parts)?;
                     let sections = book.sections.blobs(&mut book.store, &layout.sections)?;
                     book.store.put_files_with(&layout.files, &sections)?
                 }
@@ -451,7 +451,7 @@ mod tests {
         let mut store = Store::new(&dir.join("undo"));
         let (mut parts, mut sections) = (folder::PartCache::default(), SectionCache::default());
         let mut put = |project: &Project, sections: &mut SectionCache| {
-            let layout = folder::layout_cached(project, &json!({}), None, &dir, &folder::Home::default(), &mut parts).unwrap();
+            let layout = folder::layout_cached(project, &json!({}), None, &folder::SaveFolder::on_disk(&dir, &folder::Home::default()), &mut parts).unwrap();
             assert!(layout.files.keys().all(|f| !f.starts_with("ext") && !f.starts_with("templates")), "no section is copied");
             let blobs = sections.blobs(&mut store, &layout.sections).unwrap();
             store.put_files_with(&layout.files, &blobs).unwrap()
@@ -528,7 +528,7 @@ mod tests {
                     notes[0].pitch = (notes[0].pitch + 1) % 128;
                 }
             }
-            let layout = folder::layout_cached(&project, &json!({}), None, &dir, &folder::Home::default(), &mut parts).unwrap();
+            let layout = folder::layout_cached(&project, &json!({}), None, &folder::SaveFolder::on_disk(&dir, &folder::Home::default()), &mut parts).unwrap();
             tops.push(store.put_files(&layout.files).unwrap());
         }
         let (a, b) = (store.files(tops[1]).unwrap(), store.files(tops[2]).unwrap());

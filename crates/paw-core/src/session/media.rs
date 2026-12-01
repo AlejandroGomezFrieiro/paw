@@ -31,7 +31,7 @@ use serde_json::{Value, json};
 
 use super::Session;
 use super::files_watch::{OwnFile, OwnWrites};
-use super::folder::PROJECT_FILE;
+use super::folder::{MEDIA_DIR, MEDIA_FILE, PROJECT_FILE};
 use crate::clock::Agenda;
 use crate::media::hash::Hashing;
 use crate::media::{Changed, MediaRecord, MediaTable, SourceHash, Sources};
@@ -811,7 +811,7 @@ impl Session {
             "the project has no file yet: save it first, so that its files have somewhere to go",
         )?;
         let dir = tidy(&project_dir(&path));
-        let media = dir.join("media");
+        let media = dir.join(MEDIA_DIR);
         let mut copies: HashMap<PathBuf, PathBuf> = HashMap::new();
         let mut missing = Vec::new();
         let used = sources_of(&self.doc.project);
@@ -855,7 +855,7 @@ impl Session {
     /// once. A file that is not there keeps its path. Returns the
     /// `media.json` of the folder and the files that are missing.
     pub(super) fn media_gather(&mut self, project: &mut Project, dir: &Path) -> Result<(MediaTable, Vec<PathBuf>)> {
-        let media = dir.join("media");
+        let media = dir.join(MEDIA_DIR);
         let mut copies: HashMap<PathBuf, PathBuf> = HashMap::new();
         let mut by_hash: HashMap<SourceHash, PathBuf> = HashMap::new();
         let mut missing = Vec::new();
@@ -897,12 +897,9 @@ impl Session {
         if tidy(&file).starts_with(&dir) {
             return Ok(file);
         }
-        copy_into(&file, &dir.join("media"), &mut self.sources, &self.files_watch.own)
+        copy_into(&file, &dir.join(MEDIA_DIR), &mut self.sources, &self.files_watch.own)
     }
 }
-
-/// The file a project folder keeps its media table in.
-pub(crate) const MEDIA_FILE: &str = "media.json";
 
 /// The files of a project that are sources: every file it plays, without
 /// those that a kind of clip makes again when they are not there.

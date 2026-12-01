@@ -781,3 +781,57 @@ pub(super) struct DeviceScan {
     /// Devices that took on a state given to them, and its number.
     applied: Vec<(Id, u64)>,
 }
+
+impl Session {
+    /// Give a part the chain of devices in a chain file (a `devices.json`
+    /// and the `.state` files beside it). With `refer`, the part refers to
+    /// the file and keeps no copy until the chain's first edit; without, the
+    /// devices are the part's own at once. A lane of a device that the part
+    /// does not keep is removed. Returns how many devices.
+    pub(crate) fn part_chain_file(&mut self, part: u64, file: &Path, refer: bool) -> Result<usize> {
+        let file = folder::tidy(&std::path::absolute(file)?);
+        if !file.is_file() {
+            bail!("{}: no such chain file", file.display());
+        }
+        let mut problems = Vec::new();
+        let mut used = self.used_ids();
+        let devices = folder::read_chain_file(&project_files::DiskFiles, &self.home, &file, &mut used, &mut problems)?;
+        let count = devices.len();
+        self.doc.edit(|p| {
+            let t = p.part_mut(part).with_context(|| format!("no part {part}"))?;
+            let before: BTreeSet<u64> = t.devices().iter().map(|d| d.id).collect();
+            *t.devices_mut()? = devices;
+            let ids: BTreeSet<u64> = t.devices().iter().map(|d| d.id).collect();
+            for gone in before.difference(&ids) {
+                t.drop_lanes_of(*gone);
+            }
+            t.chain_source = refer.then(|| file.clone());
+            t.chain_origin = None;
+            Ok(())
+        })?;
+        self.doc.next_id = self.doc.next_id.max(self.doc.project.max_id() + 1);
+        self.doc.warnings.extend(problems);
+        self.watch_project_files();
+        Ok(count)
+    }
+
+    /// Write a part's chain of devices as a chain file: `file` (a
+    /// `devices.json`) and a `.state` file beside it for each plugin's state.
+    /// Returns the files written.
+    pub(crate) fn chain_write(&mut self, part: u64, file: &Path) -> Result<Vec<PathBuf>> {
+        self.capture_states();
+        let mut t = self.doc.project.part(part).with_context(|| format!("no part {part}"))?.clone();
+        self.keep_param_ids(&mut t);
+        let dir = file.parent().map(Path::to_path_buf).unwrap_or_default();
+        let (beside, chain) = folder::chain_file_bytes(&t)?;
+        let mut written = Vec::new();
+        for (name, bytes) in beside {
+            let path = dir.join(name);
+            self.files_watch.own.write_file(&path, &bytes, false)?;
+            written.push(path);
+        }
+        self.files_watch.own.write_file(file, &chain, false)?;
+        written.push(file.to_path_buf());
+        Ok(written)
+    }
+}

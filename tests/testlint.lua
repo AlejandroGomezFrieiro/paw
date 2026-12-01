@@ -60,6 +60,22 @@ test(
   end
 )
 
+test("testlint: a Rust test module in a file of its own counts as a whole file of tests", function()
+  -- The name is cut in two, so that the check does not count this file.
+  local sleep = "thread::" .. "sleep("
+  local root = T.scratch .. "/testlint-module"
+  os.execute("mkdir -p '" .. root .. "/tests' '" .. root .. "/crates/x/src/song'")
+  T.write_file(root .. "/tests/timing-allowed.txt", "")
+  T.write_file(root .. "/crates/x/src/song/tests.rs", "use super::*;\n\nfn wait() {\n    std::" .. sleep .. "d);\n}\n")
+  T.write_file(root .. "/crates/x/src/song/other.rs", "fn wait() {\n    std::" .. sleep .. "d);\n}\n")
+  eq(
+    table.concat(lint.check(root), "\n"),
+    "crates/x/src/song/tests.rs: 1 of `thread::sleep`, 0 allowed. A test does not sleep, read the clock or check a speed:"
+      .. " wait for a state, or measure in bench/ (docs/how-to/run-the-tests.md)",
+    "the problems"
+  )
+end)
+
 test(
   "testlint: the wall clock in a product file outside the list fails, and so does the schedule clock in a budget reader",
   function()
