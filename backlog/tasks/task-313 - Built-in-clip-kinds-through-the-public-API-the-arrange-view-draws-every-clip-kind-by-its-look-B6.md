@@ -3,10 +3,10 @@ id: TASK-313
 title: >-
   Built-in clip kinds through the public API: the arrange view draws every clip
   kind by its look (B6)
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-11-23T16:02:00Z'
-updated_date: '2026-11-24T14:18:00Z'
+updated_date: '2026-12-01T04:22:00Z'
 labels:
   - agent:builder
 milestone: m-10
@@ -52,4 +52,6 @@ This ticket has a title and a description only. The product owner adds the accep
 PO 2026-11-23 (plan V2 bundles): AC 1 and 2 came from TASK-23 (parts B2, E1 and B3). The product owner adds the rest of the criteria when phase 4 starts.
 
 Lane heads: the heads curve, tempo and the nest return row through the public API; the header halves of draw_lane_row and draw_tempo_row leave arrange.tl (design: backlog/docs/designs/lane-heads.md)
+
+2026-12-01: builder spawned.
 <!-- SECTION:NOTES:END -->
