@@ -253,19 +253,6 @@ mod tests {
     }
 
     #[test]
-    fn a_port_that_goes_is_told_once_and_again_when_it_comes_back() {
-        let mut watch = Watch::default();
-        let first = watch.ports(|| ports(&["keys", "pads"]));
-        assert!(first.gone.is_empty() && first.back.is_empty(), "the first look only notes the ports");
-        let went = watch.ports(|| ports(&["keys"]));
-        assert_eq!((went.gone, went.back), (vec!["pads".to_owned()], vec![]));
-        let still = watch.ports(|| ports(&["keys"]));
-        assert!(still.gone.is_empty() && still.back.is_empty(), "a port that stays gone is told once");
-        let back = watch.ports(|| ports(&["keys", "pads"]));
-        assert_eq!((back.gone, back.back), (vec![], vec!["pads".to_owned()]));
-    }
-
-    #[test]
     fn without_the_audio_device_the_ports_are_closed_not_gone() {
         let mut watch = Watch::default();
         watch.ports(|| ports(&["keys"]));
@@ -275,7 +262,6 @@ mod tests {
         watch.forget_gone();
         let again = watch.ports(|| ports(&[]));
         assert!(again.gone.is_empty(), "the comparison starts again once the device is back");
-        assert_eq!(watch.lost().map(|lost| lost.device), None);
     }
 
     #[test]

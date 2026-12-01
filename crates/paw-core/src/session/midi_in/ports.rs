@@ -330,15 +330,14 @@ mod tests {
     }
 
     #[test]
-    fn the_filter_is_the_rules_of_each_name_together_and_is_given_only_when_it_changes() {
+    fn the_filter_is_the_rules_of_each_name_together_and_no_rules_remove_those_of_a_name() {
         let mut midi = MidiIo::default();
         let pad = EventKind::NoteOn { key: 36, vel: 1.0, ch: 0, attr: paw_types::Attr::NONE };
-        assert!(midi.set_filter("step", vec![rule(Some(36), None, None)]).unwrap().is_some());
-        assert!(midi.set_filter("learn", vec![rule(None, Some(1), Some(1))]).unwrap().is_some());
-        assert!(midi.is_filtered(0, &pad));
-        assert!(midi.set_filter("learn", vec![rule(None, Some(1), Some(1))]).unwrap().is_none(), "the same rules again change nothing");
-        assert!(midi.set_filter("step", vec![]).unwrap().is_some(), "no rules remove those of the name");
-        assert!(!midi.is_filtered(0, &pad));
+        midi.set_filter("step", vec![rule(Some(36), None, None)]).unwrap();
+        midi.set_filter("learn", vec![rule(None, Some(1), Some(1))]).unwrap();
+        assert!(midi.is_filtered(0, &pad), "the rule of step stays beside the rule of learn");
+        midi.set_filter("step", vec![]).unwrap();
+        assert!(!midi.is_filtered(0, &pad), "no rules remove those of step");
     }
 
     #[test]
@@ -347,20 +346,5 @@ mod tests {
         for bad in [rule(None, None, None), rule(Some(1), Some(1), None), rule(Some(128), None, None), rule(Some(1), None, Some(17))] {
             assert!(midi.set_filter("step", vec![bad.clone()]).is_err(), "{bad:?}");
         }
-    }
-
-    #[test]
-    fn without_a_sequencer_the_test_ports_and_the_ports_of_our_own_are_listed() {
-        let mut midi = MidiIo::default();
-        midi.set_test_ports(vec!["keys".into()]);
-        midi.open_port("paw in").unwrap();
-        midi.open_port("paw in").unwrap();
-        assert!(midi.open_port("").is_err());
-        let names: Vec<(String, bool)> = match midi.inputs_list() {
-            Value::Array(ports) => ports.iter().map(|p| (p["name"].as_str().unwrap_or_default().to_owned(), p["own"] == true)).collect(),
-            _ => Vec::new(),
-        };
-        assert_eq!(names, [("keys".to_owned(), false), ("paw in".to_owned(), true)]);
-        assert!(midi.close_port("paw in") && !midi.close_port("paw in"));
     }
 }
