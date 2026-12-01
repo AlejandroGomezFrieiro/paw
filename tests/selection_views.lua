@@ -214,3 +214,32 @@ test("the velocity lane draws the bars of the notes of the set in front", functi
   eq(said(), "added E4: 2 notes", "m adds the note of beat 2")
   T.expect_screen("velocity_set", 80, 24)
 end)
+
+test("m in the event list adds a note to the set of the clip, which gv opens in the piano roll", function()
+  local clip = roll_with_moves()
+  keys("E")
+  eq(paw.ui.focused, "eventlist", "E shows the list in the window")
+  keys("m")
+  eq(said(), "added C4: 1 note", "m adds the note of the row")
+  keys("jjjjm")
+  eq(said(), "added E4: 2 notes", "m on another row adds its note")
+  keys("jm")
+  eq(said(), "m takes notes: choose controller moves in the lane under the roll", "a move is refused")
+  T.expect_screen("eventlist_set", 80, 16)
+  keys("<C-^>")
+  eq(paw.ui.focused, "pianoroll", "Ctrl-^ goes back to the roll")
+  keys("gv")
+  eq(said(), "2 notes again", "gv opens the set of the list")
+  keys("+")
+  local pitches = {}
+  for _, n in ipairs(clip:notes()) do
+    pitches[#pitches + 1] = n.pitch
+  end
+  eq(pitches, { 61, 62, 65, 65 }, "+ moves the two notes up a semitone")
+  keys("u")
+  pitches = {}
+  for _, n in ipairs(clip:notes()) do
+    pitches[#pitches + 1] = n.pitch
+  end
+  eq(pitches, { 60, 62, 64, 65 }, "one u takes it back")
+end)

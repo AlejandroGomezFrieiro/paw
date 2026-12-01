@@ -14,19 +14,10 @@ local type Context = commands.Context
 
 local keymap = paw.keymap
 
---- The views whose sets the keys of a set edit, and the kinds of thing
---- that `v` then `m` takes in each: the first that is under the cursor.
-local VIEWS: {string: {string}} = {
-  arrange = {"point", "clip"},
-  pianoroll = {"note"},
-  devices = {"node"},
-  mixer = {"part"},
-}
-
---- The kind of the thing under the cursor of the focused view, of the
---- kinds that `v` then `m` takes there.
+--- The kind of the thing under the cursor of the focused view: the first
+--- kind of the view (`paw.selection.kind`) with a thing there.
 local function kind_here(): string
-  for _, kind in ipairs(VIEWS[paw.ui.focused] or {}) do
+  for _, kind in ipairs(selection.kinds_of(paw.ui.focused)) do
     local spec = selection.kinds[kind]
     if spec and spec.at() then
       return kind
@@ -486,7 +477,15 @@ local function split_bars(ctx?: contracts.KeyContext)
   split(n > 1 and n .. "bar" or "bar")
 end
 
-for view in pairs(VIEWS) do
+--- The views that have the keys of a set.
+local keyed: {string: boolean} = {}
+
+--- Give the view `view` the keys of a set, once.
+local function key_view(view: string)
+  if keyed[view] then
+    return
+  end
+  keyed[view] = true
   local function set(lhs: string, fn: contracts.KeyFn, desc: string, role?: string)
     keymap.set(lhs, fn, {view = view, mode = "x", desc = desc, repeatable = false, role = role})
   end
@@ -502,6 +501,11 @@ for view in pairs(VIEWS) do
   set("<A-s>", split_bars, "Split the ranges of the selection at the bar lines; a count gives the bars of each")
   set("<A-S>", prompt("selection.split "), "Split the ranges of the selection by bars, a note value or a pattern")
 end
+
+for _, spec in pairs(selection.kinds) do
+  key_view(spec.view)
+end
+paw.on(selection.declared, function(e: selection.Declared) key_view(e.view) end)
 
 --- What `gv` says of the set `sel` that it gives back, with `gone` the
 --- members whose things are gone.

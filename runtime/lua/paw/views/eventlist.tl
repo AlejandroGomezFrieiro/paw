@@ -9,6 +9,7 @@ local util = require("paw.util")
 local events = require("paw.events")
 local timegrid = require("paw.timegrid")
 local editor = require("paw.editor")
+local selection = require("paw.selection")
 local type contracts = require("paw.contracts")
 local type objects = require("paw.objects")
 local type types = require("paw.types")
@@ -222,6 +223,27 @@ local function draw_title(self: EventList, buf: Buf, clip: objects.Clip, focused
   )
 end
 
+--- The rows of `clip` that the set of the subject of the window `win`
+--- holds: its notes by id, its controller moves by place.
+local function in_set(clip: objects.Clip, win: contracts.Window): {string: boolean}
+  local out: {string: boolean} = {}
+  local sel = selection.last(win)
+  if not (sel and (sel.kind == "note" or sel.kind == "move")) then
+    return out
+  end
+  for _, m in ipairs(sel.members) do
+    if m.ref.owner == clip.id then
+      out[sel.kind .. ":" .. m.ref.id] = true
+    end
+  end
+  return out
+end
+
+--- The key of a row in `in_set`.
+local function set_key(row: Row): string
+  return row.kind == "note" and "note:" .. row.note.id or "move:" .. row.place
+end
+
 function view:render(buf: Buf, ctx: contracts.RenderContext)
   local self = self as EventList
   local rows, clip = self:rows()
@@ -250,6 +272,7 @@ function view:render(buf: Buf, ctx: contracts.RenderContext)
     self.scroll = self.row - room
   end
   self.scroll = math.floor(util.clamp(self.scroll, 0, math.max(0, #rows - room)))
+  local chosen = in_set(clip, ctx.win)
   for i = 1, room do
     local index = i + self.scroll
     local row = rows[index]
@@ -260,6 +283,11 @@ function view:render(buf: Buf, ctx: contracts.RenderContext)
     local here = index == self.row
     if here then
       buf:fill(0, y, w, 1, " ", "Selected")
+    end
+    if chosen[set_key(row)] then
+      local props: contracts.SelectionProps = {member = "member"}
+      buf:mark("selection", 0, y, 1, 1, props)
+      buf:text(0, y, "▌", "Visual")
     end
     local cells = controls.cells(clip.id, row)
     x = 1
@@ -363,6 +391,40 @@ local function remove_row()
   paw.notify(row.kind == "note" and "note deleted" or "move deleted")
 end
 
+--- Add the note of the row under the cursor to the set of the clip, or
+--- take it out. The set is the one that `gv` opens in the piano roll.
+local function toggle_member()
+  local row, clip = here()
+  if not row then
+    return
+  end
+  if row.kind ~= "note" then
+    return paw.notify("m takes notes: choose controller moves in the lane under the roll", "warn")
+  end
+  local win = paw.layout.current()
+  local sel = selection.last(win)
+  local refs: {contracts.ObjectRef} = {}
+  local ref: contracts.ObjectRef = {kind = "note", id = row.note.id, owner = clip.id}
+  local took = false
+  if sel and sel.kind == "note" then
+    for _, m in ipairs(sel.members) do
+      if m.ref.owner == ref.owner and m.ref.id == ref.id then
+        took = true
+      else
+        refs[#refs + 1] = m.ref
+      end
+    end
+  end
+  if not took then
+    refs[#refs + 1] = ref
+  end
+  local made = #refs > 0 and selection.objects("note", refs, not took and ref or nil) or nil
+  selection.set_last(made, win)
+  local name = paw.music.name(row.note.pitch)
+  local count = made and selection.count_words(made) or "no notes"
+  paw.notify((took and "took out " or "added ") .. name .. ": " .. count)
+end
+
 --- Move the cursor `by` rows down (up when negative).
 local function move_row(by: number)
   view.row = math.floor(util.clamp(view.row + by, 1, math.max(1, #(view:rows()))))
@@ -433,6 +495,7 @@ lmap("<Del>", remove_row, "Delete the row under the cursor")
 lmap("dd", remove_row, "Delete the row under the cursor")
 lmap("a", add_move, "Add a controller move at the time of the row")
 lmap("o", add_move, "Add a controller move at the time of the row")
+lmap("m", toggle_member, "Add the note of the row to the set of the clip, or take it out: gv opens it in the piano roll")
 lmap("q", close, "Close the list, or show what the window showed before")
 
 paw.ui.keybar.set(

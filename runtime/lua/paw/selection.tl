@@ -110,14 +110,23 @@ local record Changed
   selection: Selection
 end
 
+--- The event `selection.kind`: a kind of object was declared.
+local record Declared
+  name: string
+  view: string
+end
+
 local record M
   type Changed = Changed
+  type Declared = Declared
   type Made = Made
   type Saved = Open
   --- The event `selection.changed`: the set of a window changed. Sent at the end of a turn.
   changed: events.Event<Changed>
   --- The kinds of objects, by name (`kind`).
   kinds: {string: SelectionKind}
+  --- The event `selection.kind`: a kind of object was declared (`name`, and `view` its view).
+  declared: events.Event<Declared>
   --- True while `with` runs a function.
   within: function(): boolean
   go: function(member: Member)
@@ -125,10 +134,13 @@ local record M
 end
 
 M.changed = events.event("selection.changed")
+M.declared = events.event("selection.kind")
 M.kinds = {}
 
 --- The main kind of each view: the first that names it.
 local mains: {string: string} = {}
+--- The kinds of each view, in the order they were declared.
+local by_view: {string: {string}} = {}
 
 local state: Kept = {last = {}}
 paw.seats.keep(
@@ -258,8 +270,20 @@ end
 --- in a message, and `spec.go(ref, region)` puts the cursor on it. The
 --- first kind of a view is its main kind.
 function M.kind(name: string, spec: SelectionKind)
+  local known = M.kinds[name] ~= nil
   M.kinds[name] = spec
   mains[spec.view] = mains[spec.view] or name
+  if not known then
+    by_view[spec.view] = by_view[spec.view] or {}
+    table.insert(by_view[spec.view], name)
+  end
+  events.emit(M.declared, {name = name, view = spec.view})
+end
+
+--- The kinds of the view `view`, in the order they were declared: the
+--- main kind first.
+function M.kinds_of(view: string): {string}
+  return by_view[view] or {}
 end
 
 --- The members of the things `refs`, where they are now; the things that
@@ -484,6 +508,24 @@ end
 --- Put back the last set that `saved` gave.
 function M.put_last(saved: Open)
   state.last[place()] = saved
+end
+
+--- Make `sel` the last set of the place of `win` (the window with the
+--- keys when nil), for `gv` to open: what a window that shows the set of
+--- an editor's subject without visual mode (the event list) changes.
+function M.set_last(sel: Selection, win?: Window)
+  if not sel then
+    state.last[place(win)] = nil
+    return
+  end
+  local members: {Member} = {}
+  for i, m in ipairs(sel.members) do
+    members[i] = m
+  end
+  state.last[place(win)] = {
+    view = sel.view, family = sel.family, kind = sel.kind, members = members, primary = members[sel.primary]
+  }
+  api.ui_redraw()
 end
 
 --- Open the last set of the window with the keys again, with the cursor
