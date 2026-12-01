@@ -13,7 +13,9 @@ local record M
   scales: {string: {integer}}
 end
 
-local names = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"}
+local consts = require("paw.types.consts")
+
+local names = consts.PITCH_NAMES
 local offsets: {string: integer} = {C = 0, D = 2, E = 4, F = 5, G = 7, A = 9, B = 11}
 
 --- MIDI note number for a name such as "C4", "f#3" or "Bb2". Numbers pass through.

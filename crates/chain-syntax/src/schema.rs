@@ -81,6 +81,7 @@ pub struct Stream {
 
 /// What the time of a stream counts.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 #[serde(rename_all = "lowercase")]
 pub enum TimeBase {
     Samples,

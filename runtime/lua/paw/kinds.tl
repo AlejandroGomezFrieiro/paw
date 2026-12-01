@@ -26,6 +26,7 @@ local api = require("paw.api")
 local type types = require("paw.types")
 local type contracts = require("paw.contracts")
 local registry = require("paw.registry")
+local consts = require("paw.types.consts")
 
 local record M
   --- A family as its module gives it to `paw.kinds.family`.
@@ -218,35 +219,26 @@ M.family(
   }
 )
 
---- The stream kinds of the core: what the lanes of a project carry.
-local STREAMS: {{string, contracts.StreamKind}} = {
-  {
-    "midi",
-    {
-      title = "MIDI",
-      time = "beats",
-      records = true,
-      props = {
-        lyrics = {type = "boolean", default = false},
-      },
-    },
+--- The properties of the stream kinds of the core, by name: what a port of
+--- each asks for. Rust gives the kinds themselves (`consts.STREAMS`).
+local STREAM_PROPS: {string: {string: types.ParamSchema}} = {
+  midi = {
+    lyrics = {type = "boolean", default = false},
   },
-  {
-    "audio",
-    {
-      title = "Audio",
-      time = "samples",
-      props = {
-        channels = {type = "integer", minimum = 1, maximum = 64, default = 2},
-      },
-    },
+  audio = {
+    channels = {type = "integer", minimum = 1, maximum = 64, default = 2},
   },
-  {"curve", {title = "Curve", time = "beats", records = true, control = true}},
-  {"state", {title = "State", time = "beats", records = true, control = true}},
 }
-for _, entry in ipairs(STREAMS) do
-  builtin.stream[entry[1]] = true
-  M.define("stream", entry[1], entry[2])
+for _, core in ipairs(consts.STREAMS) do
+  local spec: contracts.StreamKind = {
+    title = core.title,
+    time = core.time as types.StreamTime,
+    records = core.records,
+    control = core.control,
+    props = STREAM_PROPS[core.name],
+  }
+  builtin.stream[core.name] = true
+  M.define("stream", core.name, spec)
 end
 
 --- The kinds of clip of the core, and the stream that each gives. The

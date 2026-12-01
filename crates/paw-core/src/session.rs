@@ -33,7 +33,7 @@ mod document;
 pub(crate) use document::{HeadFields, LineError, Lined, NodePatch, NodeView, ProjectGraphView, Routing, WireEnd};
 #[cfg(test)]
 pub(crate) use document::{PartChange, PartOpts};
-pub(crate) use document::{Change, ClipKind, ClipLanePatch, ClipOpts, ClipPatch, CustomSet, DeviceFields, DevicePatch, Document, KindInfo, LanePatch, LaneView, PartListOpts, PartPatch, PartView, ProjectPatch, ProjectView, Settable, controls, notes};
+pub(crate) use document::{CORE_STREAMS, Change, ClipKind, CoreStream, ClipLanePatch, ClipOpts, ClipPatch, CustomSet, DeviceFields, DevicePatch, Document, KindInfo, LanePatch, LaneView, PartListOpts, PartPatch, PartView, ProjectPatch, ProjectView, Settable, controls, notes};
 use document::{finite, new_history, sorted};
 mod editing;
 mod device_host;
@@ -61,8 +61,9 @@ pub(crate) use midi_in::{FilterRule, TransportChange, TransportPatch, TransportV
 mod engine;
 mod audition;
 mod clipops;
+pub(crate) use clipops::ClipEdits;
 mod clip_jobs;
-pub(crate) use clip_jobs::ClipJobKind;
+pub(crate) use clip_jobs::{ClipJobApplied, ClipJobAsked, ClipJobKind};
 mod encode;
 mod file_check;
 mod files_watch;
@@ -83,7 +84,7 @@ mod save;
 mod export;
 mod schedule;
 mod upkeep;
-pub(crate) use document::{Detached, Place, TakesData, WrapOpts};
+pub(crate) use document::{Detached, Place, Rendered, TakeData, TakesData, WrapOpts};
 mod monitor;
 mod statelanes;
 mod stretching;

@@ -13,7 +13,7 @@ use crate::model::modifiers::{self, ChainKey, Midi, Progress, Skipped};
 use crate::model::{ClipContent, Id, Stack};
 
 /// What a render did, for its message.
-#[derive(Debug, PartialEq, Eq, Serialize)]
+#[derive(Debug, PartialEq, Eq, Serialize, schemars::JsonSchema)]
 pub(crate) struct Rendered {
     /// The entries that left the stack.
     pub modifiers: usize,

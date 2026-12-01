@@ -9,6 +9,28 @@ against REAPER, Ardour and LMMS, is in [DAWS.md](DAWS.md).
 
 
 
+## 2026-12-01: the note tables of paw.api, by hand or by serde
+
+`bench/notes.lua 10000 30`: one clip of 10 000 notes, 30 reads of each
+call. Two dev binaries of the same branch, run one after the other three
+times with `PAW_TEST_STAMP=off PAW_TEST_BIN=<folder> tests/tools/run.sh
+--clean --no-plugins -l bench/notes.lua 10000 30`. "By hand" builds each
+note table with `raw_set`, as the clips functions of `paw.api` did
+before they became typed functions. "serde" gives the same tables
+through `to_lua`. Load average 20 to 23. The numbers are the ms of the
+kernel's thread for one read: the min of the three runs, and the
+range of the three medians.
+
+| Call | by hand min | by hand medians | serde min | serde medians |
+| --- | ---: | --- | ---: | --- |
+| `clip_notes(id)` | 3.53 | 4.78 to 5.23 | 3.74 | 4.51 to 5.00 |
+| `clip_notes(id, range)` (1 250 notes) | 2.44 | 2.50 to 2.52 | 2.38 | 2.47 to 2.50 |
+| `clip_played(id)` | 6.74 | 6.91 to 7.08 | 6.48 | 6.64 to 6.70 |
+
+serde is as fast as the tables by hand, within the noise of the
+machine, so the typed functions give the notes through serde and the
+code by hand is gone.
+
 ## 2026-12-01: the keys of the piano roll on a set of 1 000 notes
 
 `bench/roll.lua 10000 9`, run through `tests/tools/run.sh --clean

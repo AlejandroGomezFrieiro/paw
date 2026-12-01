@@ -22,7 +22,7 @@ use serde::{Deserialize, Serialize};
 /// One change in an audio clip's edit list. Times are seconds of the sound
 /// as the edits before it left it, which is the file's time for all but
 /// what comes after a `reverse`.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(tag = "kind", rename_all = "lowercase")]
 pub enum AudioEdit {
     /// The whole sound backwards.

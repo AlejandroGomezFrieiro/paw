@@ -1,4 +1,91 @@
 {
+  "Array_of_Note": {
+    "items": {
+      "$ref": "#/$defs/Note"
+    },
+    "type": "array"
+  },
+  "AudioEdit": {
+    "description": "One change in an audio clip's edit list. Times are seconds of the sound\nas the edits before it left it, which is the file's time for all but\nwhat comes after a `reverse`.",
+    "oneOf": [
+      {
+        "description": "The whole sound backwards.",
+        "properties": {
+          "kind": {
+            "const": "reverse",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "type": "object"
+      },
+      {
+        "description": "A gain in dB from `from` to `to` seconds.",
+        "properties": {
+          "db": {
+            "format": "double",
+            "type": "number"
+          },
+          "from": {
+            "format": "double",
+            "type": "number"
+          },
+          "kind": {
+            "const": "gain",
+            "type": "string"
+          },
+          "to": {
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "kind",
+          "from",
+          "to",
+          "db"
+        ],
+        "type": "object"
+      },
+      {
+        "description": "Samples drawn over the sound's from `at` seconds, in one channel (0\nor 1), or in both when `channel` is not given.",
+        "properties": {
+          "at": {
+            "format": "double",
+            "type": "number"
+          },
+          "channel": {
+            "format": "uint8",
+            "maximum": 255,
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "kind": {
+            "const": "pencil",
+            "type": "string"
+          },
+          "values": {
+            "items": {
+              "format": "float",
+              "type": "number"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "kind",
+          "at",
+          "values"
+        ],
+        "type": "object"
+      }
+    ]
+  },
   "AutoMode": {
     "description": "How a part treats its automation.",
     "oneOf": [
@@ -943,6 +1030,124 @@
     },
     "type": "object"
   },
+  "ClipEdits": {
+    "description": "What `paw.api.clip_reverse` gives: how many edits the clip has.",
+    "properties": {
+      "edits": {
+        "format": "uint",
+        "minimum": 0,
+        "type": "integer"
+      }
+    },
+    "required": [
+      "edits"
+    ],
+    "type": "object"
+  },
+  "ClipJobApplied": {
+    "description": "What [`Session::clip_job_apply`] gives.",
+    "properties": {
+      "file": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "gain": {
+        "description": "The new gain of a normalized clip, in dB.",
+        "format": "double",
+        "type": [
+          "number",
+          "null"
+        ]
+      },
+      "glued": {
+        "format": "uint",
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "id": {
+        "description": "The clip of a glue, its file, and how many clips it joined.",
+        "format": "uint64",
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "kind": {
+        "$ref": "#/$defs/ClipJobKind"
+      },
+      "state": {
+        "$ref": "#/$defs/ClipJobLanded"
+      },
+      "unused": {
+        "description": "Where the file of a glue that landed nowhere went, in `unused/`.",
+        "type": [
+          "string",
+          "null"
+        ]
+      }
+    },
+    "required": [
+      "state",
+      "kind"
+    ],
+    "type": "object"
+  },
+  "ClipJobAsked": {
+    "description": "What starting a job did: the job that runs now, and the job of the same\nclips that it stopped.",
+    "properties": {
+      "job": {
+        "format": "uint64",
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "stopped": {
+        "format": "uint64",
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      }
+    },
+    "type": "object"
+  },
+  "ClipJobKind": {
+    "description": "What a job does with its clips.",
+    "enum": [
+      "normalize",
+      "glue"
+    ],
+    "type": "string"
+  },
+  "ClipJobLanded": {
+    "description": "Where the result of a job landed.",
+    "oneOf": [
+      {
+        "const": "done",
+        "description": "In the project, as one edit.",
+        "type": "string"
+      },
+      {
+        "const": "changed",
+        "description": "Nowhere: the sound of a clip of the job changed, a glued clip moved,\nor the tempo changed.",
+        "type": "string"
+      },
+      {
+        "const": "gone",
+        "description": "Nowhere: a clip of the job or its part is gone.",
+        "type": "string"
+      }
+    ]
+  },
   "ClipLane": {
     "description": "A row of a part that holds clips of one kind, in takes.",
     "properties": {
@@ -1050,6 +1255,9 @@
       }
     },
     "type": "object"
+  },
+  "ClipOptions": {
+    "x-teal": "ClipOptions"
   },
   "ClipTakes": {
     "description": "The takes of a clip as `paw.api.clip_get` gives them: the take that\nplays, from 1, and the list.",
@@ -1227,6 +1435,256 @@
       }
     },
     "type": "object"
+  },
+  "ControlChanges": {
+    "description": "The changes since a read: in the list of that read, the `removed` moves\nfrom the place `from` (from 1) are now the moves `added`. `owners` gives\nthe id of the note that owns each move of `added` (0 for none), and\n`places` and `ids` the new owner of each other move whose owner changed,\nby its place in the new list. With `full`, the read gives all the moves:\n`added` is the list.",
+    "properties": {
+      "added": {
+        "items": {
+          "$ref": "#/$defs/Control"
+        },
+        "type": "array"
+      },
+      "from": {
+        "format": "uint",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "full": {
+        "type": "boolean"
+      },
+      "ids": {
+        "items": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "type": "array"
+      },
+      "owners": {
+        "items": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "type": "array"
+      },
+      "places": {
+        "items": {
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "type": "array"
+      },
+      "removed": {
+        "format": "uint",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "token": {
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      }
+    },
+    "required": [
+      "token",
+      "full",
+      "from",
+      "removed",
+      "added",
+      "owners",
+      "places",
+      "ids"
+    ],
+    "type": "object"
+  },
+  "ControlRange": {
+    "additionalProperties": false,
+    "description": "Which moves of a clip: from `from` up to `to` (beats of the clip, `to`\nnot included), on the key `key`, of the type `kind` and the controller\n`number`, and with `note`, only the moves that the note of that id owns\n(see `carry`). A field that is not given matches each move.",
+    "properties": {
+      "from": {
+        "format": "double",
+        "type": [
+          "number",
+          "null"
+        ]
+      },
+      "key": {
+        "format": "uint8",
+        "maximum": 255,
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "note": {
+        "format": "uint64",
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "number": {
+        "format": "uint8",
+        "maximum": 255,
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "to": {
+        "format": "double",
+        "type": [
+          "number",
+          "null"
+        ]
+      },
+      "type": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "x-teal": "ControlType"
+      }
+    },
+    "type": "object"
+  },
+  "Cue": {
+    "additionalProperties": false,
+    "description": "One part's cue, from a script: `{ part =, clip = }` plays a clip of\nthe part's cues, `{ part =, stop = true }` has the part play nothing,\nand `{ part =, timeline = true }` has it play its timeline again.",
+    "properties": {
+      "clip": {
+        "default": null,
+        "format": "uint64",
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "from": {
+        "default": null,
+        "description": "The beat the clip's loop counts from, as if it had played since then.",
+        "format": "double",
+        "type": [
+          "number",
+          "null"
+        ]
+      },
+      "legato": {
+        "default": false,
+        "description": "Take over where the clip that plays had got to in its loop.",
+        "type": "boolean"
+      },
+      "part": {
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "quantize": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/Quantize"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "The boundary it waits for: a bar when not given."
+      },
+      "stop": {
+        "default": false,
+        "type": "boolean"
+      },
+      "timeline": {
+        "default": false,
+        "type": "boolean"
+      }
+    },
+    "required": [
+      "part"
+    ],
+    "type": "object"
+  },
+  "CueState": {
+    "description": "What a part plays, as the engine last said (`paw.api.cue_state`): the\nclip of its cues that it plays, or `stopped`, or neither for its\ntimeline; and what is queued, on the beat `at`.",
+    "properties": {
+      "at": {
+        "format": "double",
+        "type": [
+          "number",
+          "null"
+        ]
+      },
+      "clip": {
+        "description": "The id of the cue clip that it plays.",
+        "format": "uint64",
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "length": {
+        "description": "The length of that clip.",
+        "format": "double",
+        "type": [
+          "number",
+          "null"
+        ]
+      },
+      "part": {
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "phase": {
+        "description": "Beats into the loop of that clip.",
+        "format": "double",
+        "type": [
+          "number",
+          "null"
+        ]
+      },
+      "queued": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/Queued"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "description": "What plays next: the id of a cue clip, `\"stop\"` or `\"timeline\"`.",
+        "x-teal": "integer | string"
+      },
+      "since": {
+        "description": "The beat that it began to play on.",
+        "format": "double",
+        "type": "number"
+      },
+      "stopped": {
+        "type": "boolean"
+      }
+    },
+    "required": [
+      "part",
+      "since",
+      "stopped"
+    ],
+    "type": "object"
+  },
+  "CustomContent": {
+    "x-teal": "CustomContent"
+  },
+  "CustomSet": {
+    "x-teal": "CustomSet"
   },
   "Device": {
     "description": "A device on a part.",
@@ -2277,6 +2735,109 @@
     ],
     "type": "object"
   },
+  "MediaCollected": {
+    "description": "What `media_collect` did: files copied into `dir`, files that play a\ncopy of the same bytes already there, files missing.",
+    "properties": {
+      "copied": {
+        "format": "uint",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "dir": {
+        "type": "string"
+      },
+      "missing": {
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "same": {
+        "format": "uint",
+        "minimum": 0,
+        "type": "integer"
+      }
+    },
+    "required": [
+      "copied",
+      "same",
+      "missing",
+      "dir"
+    ],
+    "type": "object"
+  },
+  "MediaFile": {
+    "description": "A file that the clips of the project play (`paw.api.media_list`).",
+    "properties": {
+      "hash": {
+        "description": "`b3:` and the BLAKE3 hash of its bytes; nil until paw has read it.",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "inside": {
+        "description": "The file is in the folder of the project or in a folder in it.",
+        "type": "boolean"
+      },
+      "missing": {
+        "description": "The file is not there.",
+        "type": "boolean"
+      },
+      "on_disk": {
+        "description": "The file plays from the disk, not from memory (a long file).",
+        "type": "boolean"
+      },
+      "path": {
+        "type": "string"
+      },
+      "size": {
+        "description": "Its size in bytes; nil until paw has read it.",
+        "format": "uint64",
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      }
+    },
+    "required": [
+      "path",
+      "missing",
+      "inside",
+      "on_disk"
+    ],
+    "type": "object"
+  },
+  "MediaFound": {
+    "description": "What `media_search` and `media_relink` did: files found, the paths\nstill missing, and (relink) how many clips now play the new file.",
+    "properties": {
+      "clips": {
+        "format": "uint",
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "found": {
+        "format": "uint",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "missing": {
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      }
+    },
+    "required": [
+      "found",
+      "missing"
+    ],
+    "type": "object"
+  },
   "MidiInput": {
     "description": "MIDI from one port, by its name, and optionally one channel of it.",
     "properties": {
@@ -2611,6 +3172,229 @@
     "required": [
       "type"
     ],
+    "type": "object"
+  },
+  "NoteChange": {
+    "additionalProperties": false,
+    "description": "What to change about a note. Fields left out stay as they are.",
+    "properties": {
+      "attr": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/NoteAttr"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "A new attribute, or none (`false`, or nil in the key form) to take\nit away. `false` is not a `NoteAttr`, so serde reads the field with\n`de_attr`, and a value left out keeps the attribute.",
+        "x-teal": "NoteAttr | boolean"
+      },
+      "index": {
+        "default": null,
+        "description": "Which note, in [`NotesEdit::set`].",
+        "format": "uint",
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "length": {
+        "format": "double",
+        "type": [
+          "number",
+          "null"
+        ]
+      },
+      "lyric": {
+        "description": "The words sung on the note; nil gives it none.",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "meta": {
+        "additionalProperties": true,
+        "description": "Nil gives the note no meta.",
+        "type": [
+          "object",
+          "null"
+        ],
+        "x-teal": "Meta"
+      },
+      "pitch": {
+        "format": "uint8",
+        "maximum": 255,
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "start": {
+        "format": "double",
+        "type": [
+          "number",
+          "null"
+        ]
+      },
+      "velocity": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/Velocity"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      }
+    },
+    "type": "object"
+  },
+  "NoteColumns": {
+    "description": "New values for many notes of many clips, as columns\n(`paw.api.notes_set`): entry `i` of each column is about the note at\n`place[i]` of clip `clip[i]`. A column that is not there keeps that\nfield of each note. Each place is the note's place before the change.\n\nColumns and not a list of changes, so that an edit of thousands of\nnotes (`:%quantize`) crosses from Lua as a few lists of numbers, with\nno table for each note.",
+    "properties": {
+      "clip": {
+        "items": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "type": "array"
+      },
+      "length": {
+        "items": {
+          "format": "double",
+          "type": "number"
+        },
+        "type": [
+          "array",
+          "null"
+        ]
+      },
+      "pitch": {
+        "items": {
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "type": [
+          "array",
+          "null"
+        ]
+      },
+      "place": {
+        "items": {
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "type": "array"
+      },
+      "start": {
+        "items": {
+          "format": "double",
+          "type": "number"
+        },
+        "type": [
+          "array",
+          "null"
+        ]
+      },
+      "velocity": {
+        "items": {
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "type": [
+          "array",
+          "null"
+        ]
+      }
+    },
+    "required": [
+      "clip",
+      "place"
+    ],
+    "type": "object"
+  },
+  "NoteRange": {
+    "additionalProperties": false,
+    "description": "Which of a clip's notes to return. Bounds left out are open.",
+    "properties": {
+      "from": {
+        "default": null,
+        "description": "Beats from the start of the clip: notes sounding anywhere in `from..to`.",
+        "format": "double",
+        "type": [
+          "number",
+          "null"
+        ]
+      },
+      "high": {
+        "default": null,
+        "format": "uint8",
+        "maximum": 255,
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "low": {
+        "default": null,
+        "description": "Pitches, both included.",
+        "format": "uint8",
+        "maximum": 255,
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "to": {
+        "default": null,
+        "format": "double",
+        "type": [
+          "number",
+          "null"
+        ]
+      }
+    },
+    "type": "object"
+  },
+  "NotesEdit": {
+    "additionalProperties": false,
+    "description": "Several changes to one clip's notes, made together. Every index is a\nnote's place before any of them is made.",
+    "properties": {
+      "add": {
+        "default": [],
+        "items": {
+          "$ref": "#/$defs/Note"
+        },
+        "type": "array"
+      },
+      "remove": {
+        "default": [],
+        "items": {
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "type": "array"
+      },
+      "set": {
+        "items": {
+          "$ref": "#/$defs/NoteChange"
+        },
+        "type": "array"
+      }
+    },
     "type": "object"
   },
   "ParamInfo": {
@@ -3835,6 +4619,44 @@
     ],
     "description": "The value of a property of a stream."
   },
+  "Quantize": {
+    "description": "The boundaries a cue waits for.",
+    "oneOf": [
+      {
+        "enum": [
+          "off",
+          "1/16",
+          "1/8",
+          "1/4",
+          "bar",
+          "2bars",
+          "4bars"
+        ],
+        "type": "string"
+      },
+      {
+        "const": "beat",
+        "description": "The signature's beat: an eighth in 6/8.",
+        "type": "string"
+      }
+    ]
+  },
+  "Queued": {
+    "anyOf": [
+      {
+        "format": "uint64",
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      {
+        "type": "string"
+      }
+    ],
+    "description": "What a part plays next: a clip of its cues, or a word (`stop`,\n`timeline`)."
+  },
   "RecipeError": {
     "description": "A line of a recipe that does not read, with why.",
     "properties": {
@@ -3987,6 +4809,35 @@
     "required": [
       "key",
       "kept"
+    ],
+    "type": "object"
+  },
+  "Rendered": {
+    "description": "What a render did, for its message.",
+    "properties": {
+      "dropped": {
+        "description": "The notes that an entry left out (a transpose out of 0 to 127).",
+        "format": "uint",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "modifiers": {
+        "description": "The entries that left the stack.",
+        "format": "uint",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "notes": {
+        "description": "The notes of the clip after it.",
+        "format": "uint",
+        "minimum": 0,
+        "type": "integer"
+      }
+    },
+    "required": [
+      "modifiers",
+      "notes",
+      "dropped"
     ],
     "type": "object"
   },

@@ -21,8 +21,7 @@
 use anyhow::{Context, Result, bail};
 use paw_engine::Msg;
 use paw_engine::launch::{Launch, Target};
-use serde::Deserialize;
-use serde_json::{Value, json};
+use serde::{Deserialize, Serialize};
 
 use super::Session;
 use crate::model::{Id, Quantize};
@@ -30,8 +29,9 @@ use crate::model::{Id, Quantize};
 /// One part's cue, from a script: `{ part =, clip = }` plays a clip of
 /// the part's cues, `{ part =, stop = true }` has the part play nothing,
 /// and `{ part =, timeline = true }` has it play its timeline again.
-#[derive(Deserialize)]
+#[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
+#[schemars(rename = "Cue")]
 pub(crate) struct CueOpts {
     pub part: Id,
     #[serde(default)]
@@ -49,6 +49,37 @@ pub(crate) struct CueOpts {
     /// The beat the clip's loop counts from, as if it had played since then.
     #[serde(default)]
     pub from: Option<f64>,
+}
+
+/// What a part plays, as the engine last said (`paw.api.cue_state`): the
+/// clip of its cues that it plays, or `stopped`, or neither for its
+/// timeline; and what is queued, on the beat `at`.
+#[derive(Debug, Default, Serialize, schemars::JsonSchema)]
+pub(crate) struct CueState {
+    pub part: Id,
+    /// The beat that it began to play on.
+    pub since: f64,
+    /// The id of the cue clip that it plays.
+    pub clip: Option<Id>,
+    /// Beats into the loop of that clip.
+    pub phase: Option<f64>,
+    /// The length of that clip.
+    pub length: Option<f64>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub stopped: bool,
+    /// What plays next: the id of a cue clip, `"stop"` or `"timeline"`.
+    #[schemars(extend("x-teal" = "integer | string"))]
+    pub queued: Option<Queued>,
+    pub at: Option<f64>,
+}
+
+/// What a part plays next: a clip of its cues, or a word (`stop`,
+/// `timeline`).
+#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[serde(untagged)]
+pub(crate) enum Queued {
+    Clip(Option<Id>),
+    Word(&'static str),
 }
 
 impl Session {
@@ -133,12 +164,8 @@ impl Session {
         }
     }
 
-    /// What each part plays, as the engine last said: `clip` (the id of a
-    /// cue clip) or `stopped`, or neither for the timeline; `phase` (beats
-    /// into the clip's loop) and `length`; `since`, the beat it began on;
-    /// and what is queued (`queued` is a clip's id, `"stop"` or
-    /// `"timeline"`) with the beat it happens on (`at`).
-    pub(crate) fn cue_state(&self) -> Value {
+    /// What each part plays, as the engine last said.
+    pub(crate) fn cue_state(&self) -> Vec<CueState> {
         let mut out = Vec::new();
         for part in &self.doc.project.parts {
             let Some(state) = self
@@ -148,30 +175,28 @@ impl Session {
             else {
                 continue;
             };
-            let name = |target: Target| match target {
-                Target::Slot(row) => json!(self.engine.mirror.map.cue_clip(part.id(), row)),
-                Target::Stop => json!("stop"),
-                Target::Arrangement => json!("timeline"),
-            };
-            let mut view = json!({ "part": part.id(), "since": state.since });
+            let cue_clip = |row| self.engine.mirror.map.cue_clip(part.id(), row);
+            let mut view = CueState { part: part.id(), since: state.since, ..CueState::default() };
             match state.playing {
                 Target::Slot(row) => {
-                    let id = self.engine.mirror.map.cue_clip(part.id(), row);
-                    view["clip"] = json!(id);
-                    view["phase"] = json!(state.phase);
-                    if let Some(c) = id.and_then(|id| part.cues.iter().find(|c| c.id == id)) {
-                        view["length"] = json!(c.length);
-                    }
+                    let id = cue_clip(row);
+                    view.clip = id;
+                    view.phase = Some(state.phase);
+                    view.length = id.and_then(|id| part.cues.iter().find(|c| c.id == id)).map(|c| c.length);
                 }
-                Target::Stop => view["stopped"] = json!(true),
+                Target::Stop => view.stopped = true,
                 Target::Arrangement => {}
             }
             if let Some((target, at)) = state.queued {
-                view["queued"] = name(target);
-                view["at"] = json!(at);
+                view.queued = Some(match target {
+                    Target::Slot(row) => Queued::Clip(cue_clip(row)),
+                    Target::Stop => Queued::Word("stop"),
+                    Target::Arrangement => Queued::Word("timeline"),
+                });
+                view.at = Some(at);
             }
             out.push(view);
         }
-        Value::Array(out)
+        out
     }
 }

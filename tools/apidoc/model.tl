@@ -107,6 +107,23 @@ local record model
     enums: {SchemaEnum}
   end
 
+  --- A constant of the Rust source that Teal reads: its Teal type and
+  --- its value as JSON gives it.
+  record Constant
+    name: string
+    doc: string
+    teal: string
+    value: any
+  end
+
+  --- What `paw.api.api_consts` gives: the constants, in order, and the
+  --- records and enums that their types name, each sorted by name.
+  record Consts
+    records: {Record}
+    enums: {SchemaEnum}
+    constants: {Constant}
+  end
+
   --- What a Rust file of data gives: its records in order, and the
   --- variants of each `pub enum` by the enum's name.
   record RustFile
@@ -207,6 +224,7 @@ local record model
     events_rs: RustFile
     props_rs: RustFile
     schema: Schema
+    consts: Consts
     runtime_events: {Event}
     --- Whether runtime/lua/paw/types.tl is there.
     has_types: boolean

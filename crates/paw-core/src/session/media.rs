@@ -26,7 +26,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use anyhow::{Context, Result, bail};
-use serde_json::{Value, json};
+use serde::Serialize;
 
 use super::Session;
 use super::files_watch::{OwnFile, OwnWrites};
@@ -42,6 +42,42 @@ mod finder;
 pub(crate) use files::{derived_files, files, for_file, map_files, part_files};
 use files::{project_dir, sources_of, tidy};
 use finder::{Finder, Found};
+
+/// A file that the clips of the project play (`paw.api.media_list`).
+#[derive(Debug, Serialize, schemars::JsonSchema)]
+pub(crate) struct MediaFile {
+    pub path: PathBuf,
+    /// The file is not there.
+    pub missing: bool,
+    /// The file is in the folder of the project or in a folder in it.
+    pub inside: bool,
+    /// The file plays from the disk, not from memory (a long file).
+    pub on_disk: bool,
+    /// `b3:` and the BLAKE3 hash of its bytes; nil until paw has read it.
+    pub hash: Option<String>,
+    /// Its size in bytes; nil until paw has read it.
+    pub size: Option<u64>,
+}
+
+/// What `media_search` and `media_relink` did: files found, the paths
+/// still missing, and (relink) how many clips now play the new file.
+#[derive(Debug, Serialize, schemars::JsonSchema)]
+pub(crate) struct MediaFound {
+    pub found: usize,
+    pub missing: Vec<PathBuf>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub clips: Option<usize>,
+}
+
+/// What `media_collect` did: files copied into `dir`, files that play a
+/// copy of the same bytes already there, files missing.
+#[derive(Debug, Serialize, schemars::JsonSchema)]
+pub(crate) struct MediaCollected {
+    pub copied: usize,
+    pub same: usize,
+    pub missing: Vec<PathBuf>,
+    pub dir: PathBuf,
+}
 
 /// "a.wav, b.wav and 3 more": names for a message.
 fn some_names(files: &[PathBuf]) -> String {
@@ -356,35 +392,29 @@ impl Session {
             .collect()
     }
 
-    /// Every file the project's clips play: `{ path, missing, inside,
-    /// on_disk, hash, size }`, `inside` when it is in the project's
-    /// directory tree, `hash` and `size` once they are known.
-    pub(crate) fn media_list(&self) -> Value {
+    /// Every file the project's clips play.
+    pub(crate) fn media_list(&self) -> Vec<MediaFile> {
         let dir = self.opened.path.as_deref().map(|p| tidy(&project_dir(p)));
-        Value::Array(
-            files(&self.doc.project)
-                .into_iter()
-                .map(|f| {
-                    let inside = dir.as_ref().is_some_and(|d| tidy(&f).starts_with(d));
-                    // Played from the disk, not held in memory (long files).
-                    let on_disk = self.sounds.audio.on_disk(&f).unwrap_or(false);
-                    let record = self.sounds.sources.record(&f);
-                    json!({
-                        "path": f, "missing": !f.is_file(), "inside": inside,
-                        "on_disk": on_disk,
-                        "hash": record.map(|r| r.hash.to_string()),
-                        "size": record.map(|r| r.size),
-                    })
-                })
-                .collect(),
-        )
+        files(&self.doc.project)
+            .into_iter()
+            .map(|path| {
+                let record = self.sounds.sources.record(&path);
+                MediaFile {
+                    missing: !path.is_file(),
+                    inside: dir.as_ref().is_some_and(|d| tidy(&path).starts_with(d)),
+                    on_disk: self.sounds.audio.on_disk(&path).unwrap_or(false),
+                    hash: record.map(|r| r.hash.to_string()),
+                    size: record.map(|r| r.size),
+                    path,
+                }
+            })
+            .collect()
     }
 
     /// Point the clips that play `from` at `to`, and look beside `to` for
-    /// the other missing files. One undo step. Returns `{ clips, found, missing }`.
-    /// A file with other bytes than `from` had is refused unless `anyway`:
-    /// it becomes a new source.
-    pub(crate) fn media_relink(&mut self, from: &Path, to: &Path, anyway: bool) -> Result<Value> {
+    /// the other missing files. One undo step. A file with other bytes than
+    /// `from` had is refused unless `anyway`: it becomes a new source.
+    pub(crate) fn media_relink(&mut self, from: &Path, to: &Path, anyway: bool) -> Result<MediaFound> {
         let to = std::path::absolute(to).unwrap_or_else(|_| to.to_path_buf());
         if !to.is_file() {
             bail!("{} is not a file", to.display());
@@ -402,13 +432,13 @@ impl Session {
         let clips = self.doc.edit(|p| Ok(map_files(p, |f| (f == from).then(|| to.clone()))))?;
         let dir = to.parent().map(Path::to_path_buf).unwrap_or_default();
         let mut result = self.media_search(&dir)?;
-        result["clips"] = json!(clips);
+        result.clips = Some(clips);
         Ok(result)
     }
 
     /// Look for every missing file in a directory tree, and point the clips
-    /// at what is found. One undo step. Returns `{ found, missing }`.
-    pub(crate) fn media_search(&mut self, dir: &Path) -> Result<Value> {
+    /// at what is found. One undo step.
+    pub(crate) fn media_search(&mut self, dir: &Path) -> Result<MediaFound> {
         if !dir.is_dir() {
             bail!("{} is not a directory", dir.display());
         }
@@ -421,19 +451,15 @@ impl Session {
             let moved: HashMap<PathBuf, PathBuf> = found.moved.iter().cloned().collect();
             self.doc.edit(|p| Ok(map_files(p, |f| moved.get(f).cloned())))?;
         }
-        Ok(json!({
-            "found": found.moved.len(),
-            "missing": found.missing,
-        }))
+        Ok(MediaFound { found: found.moved.len(), missing: found.missing, clips: None })
     }
 
     /// Copy every file the project plays from outside its directory tree
     /// into `media` beside the project file, and point the clips at the
     /// copies. The originals stay. A file with the same bytes as one the
     /// project has in its folder already, or as one copied before it, is
-    /// not copied again: its clips play that one. One undo step. Returns
-    /// `{ copied, same, missing, dir }`.
-    pub(crate) fn media_collect(&mut self) -> Result<Value> {
+    /// not copied again: its clips play that one. One undo step.
+    pub(crate) fn media_collect(&mut self) -> Result<MediaCollected> {
         let path = self.opened.path.clone().context(
             "the project has no file yet: save it first, so that its files have somewhere to go",
         )?;
@@ -473,7 +499,7 @@ impl Session {
         if !copies.is_empty() {
             self.doc.edit(|p| Ok(map_files(p, |f| copies.get(f).cloned())))?;
         }
-        Ok(json!({ "copied": copies.len() - same, "same": same, "missing": missing, "dir": media }))
+        Ok(MediaCollected { copied: copies.len() - same, same, missing, dir: media })
     }
 
     /// Copy every file that `project` (not the session's) plays into

@@ -1,6 +1,7 @@
 -- The Lua API's reference and the Teal declarations, made from the source:
 -- the `---` comment over each public function of the `paw` modules, the
--- `//` comment over each `paw.api` function in crates/paw-core/src/api/,
+-- typed functions of `paw.api` (`paw.api.api_functions`) and the `//`
+-- comment over each other `paw.api` function in crates/paw-core/src/api/,
 -- the serde structs of the kernel's events and of the window's props, and
 -- the modules of the runtime in Teal. Run from the source tree:
 --
@@ -33,14 +34,13 @@ local run = require("apidoc.run")
 
 local mode = ...
 if mode == "module" then
-  local rust = require("apidoc.read.rust")
   return {
     model = run.model,
     -- Each file from a model, with its text now and the new text.
     make = run.make,
     undocumented = run.undocumented,
     -- The functions of `paw.api` as the source shows them, by name.
-    kernel_functions = rust.kernel_functions,
+    kernel_functions = run.kernel_functions,
   }
 end
 run.main(mode)

@@ -7,6 +7,12 @@ local type base = require("paw.types.base")
 
 local record schema
 
+  enum AudioEditKind
+    "reverse"
+    "gain"
+    "pencil"
+  end
+
   --- How a part treats its automation.
   enum AutoMode
     "read"
@@ -21,6 +27,19 @@ local record schema
     "error"
     "warning"
     "hint"
+  end
+
+  --- What a job does with its clips.
+  enum ClipJobKind
+    "normalize"
+    "glue"
+  end
+
+  --- Where the result of a job landed.
+  enum ClipJobLanded
+    "done"
+    "changed"
+    "gone"
   end
 
   enum ControlType
@@ -108,6 +127,18 @@ local record schema
     "bake"
   end
 
+  --- The boundaries a cue waits for.
+  enum Quantize
+    "off"
+    "1/16"
+    "1/8"
+    "1/4"
+    "bar"
+    "2bars"
+    "4bars"
+    "beat"
+  end
+
   --- The role of a head node: what its part is for in the mix.
   enum Role
     "master"
@@ -156,6 +187,19 @@ local record schema
     "notes"
     "control"
     "key"
+  end
+
+  --- One change in an audio clip's edit list. Times are seconds of the sound
+  --- as the edits before it left it, which is the file's time for all but
+  --- what comes after a `reverse`.
+  record AudioEdit
+    at: number
+    channel: integer
+    db: number
+    from: number
+    kind: AudioEditKind
+    to: number
+    values: {number}
   end
 
   --- What `paw.api.chain_apply` did.
@@ -403,6 +447,32 @@ local record schema
     warp: {WarpMarker}
   end
 
+  --- What `paw.api.clip_reverse` gives: how many edits the clip has.
+  record ClipEdits
+    edits: integer
+  end
+
+  --- What [`Session::clip_job_apply`] gives.
+  record ClipJobApplied
+    file: string
+    --- The new gain of a normalized clip, in dB.
+    gain: number
+    glued: integer
+    --- The clip of a glue, its file, and how many clips it joined.
+    id: integer
+    kind: ClipJobKind
+    state: ClipJobLanded
+    --- Where the file of a glue that landed nowhere went, in `unused/`.
+    unused: string
+  end
+
+  --- What starting a job did: the job that runs now, and the job of the same
+  --- clips that it stopped.
+  record ClipJobAsked
+    job: integer
+    stopped: integer
+  end
+
   --- A row of a part that holds clips of one kind, in takes.
   record ClipLane
     --- The take that plays: one of `takes`.
@@ -473,6 +543,71 @@ local record schema
     --- 0 to 1, or -1 to 1 for pitch bend. Kept as a fraction, so nothing of
     --- a 32-bit value is lost.
     value: number
+  end
+
+  --- The changes since a read: in the list of that read, the `removed` moves
+  --- from the place `from` (from 1) are now the moves `added`. `owners` gives
+  --- the id of the note that owns each move of `added` (0 for none), and
+  --- `places` and `ids` the new owner of each other move whose owner changed,
+  --- by its place in the new list. With `full`, the read gives all the moves:
+  --- `added` is the list.
+  record ControlChanges
+    added: {Control}
+    from: integer
+    full: boolean
+    ids: {integer}
+    owners: {integer}
+    places: {integer}
+    removed: integer
+    token: integer
+  end
+
+  --- Which moves of a clip: from `from` up to `to` (beats of the clip, `to`
+  --- not included), on the key `key`, of the type `kind` and the controller
+  --- `number`, and with `note`, only the moves that the note of that id owns
+  --- (see `carry`). A field that is not given matches each move.
+  record ControlRange
+    from: number
+    key: integer
+    note: integer
+    number: integer
+    to: number
+    type: ControlType
+  end
+
+  --- One part's cue, from a script: `{ part =, clip = }` plays a clip of
+  --- the part's cues, `{ part =, stop = true }` has the part play nothing,
+  --- and `{ part =, timeline = true }` has it play its timeline again.
+  record Cue
+    clip: integer
+    --- The beat the clip's loop counts from, as if it had played since then.
+    from: number
+    --- Take over where the clip that plays had got to in its loop.
+    legato: boolean
+    part: integer
+    --- The boundary it waits for: a bar when not given.
+    quantize: Quantize
+    stop: boolean
+    timeline: boolean
+  end
+
+  --- What a part plays, as the engine last said (`paw.api.cue_state`): the
+  --- clip of its cues that it plays, or `stopped`, or neither for its
+  --- timeline; and what is queued, on the beat `at`.
+  record CueState
+    at: number
+    --- The id of the cue clip that it plays.
+    clip: integer
+    --- The length of that clip.
+    length: number
+    part: integer
+    --- Beats into the loop of that clip.
+    phase: number
+    --- What plays next: the id of a cue clip, `"stop"` or `"timeline"`.
+    queued: integer | string
+    --- The beat that it began to play on.
+    since: number
+    stopped: boolean
   end
 
   --- A device on a part.
@@ -798,6 +933,38 @@ local record schema
     seconds: number
   end
 
+  --- What `media_collect` did: files copied into `dir`, files that play a
+  --- copy of the same bytes already there, files missing.
+  record MediaCollected
+    copied: integer
+    dir: string
+    missing: {string}
+    same: integer
+  end
+
+  --- A file that the clips of the project play (`paw.api.media_list`).
+  record MediaFile
+    --- `b3:` and the BLAKE3 hash of its bytes; nil until paw has read it.
+    hash: string
+    --- The file is in the folder of the project or in a folder in it.
+    inside: boolean
+    --- The file is not there.
+    missing: boolean
+    --- The file plays from the disk, not from memory (a long file).
+    on_disk: boolean
+    path: string
+    --- Its size in bytes; nil until paw has read it.
+    size: integer
+  end
+
+  --- What `media_search` and `media_relink` did: files found, the paths
+  --- still missing, and (relink) how many clips now play the new file.
+  record MediaFound
+    clips: integer
+    found: integer
+    missing: {string}
+  end
+
   --- MIDI from one port, by its name, and optionally one channel of it.
   record MidiInput
     --- From 1 to 16, or `None` for every channel.
@@ -901,6 +1068,59 @@ local record schema
   record NoteAttr
     data: integer
     type: integer
+  end
+
+  --- What to change about a note. Fields left out stay as they are.
+  record NoteChange
+    --- A new attribute, or none (`false`, or nil in the key form) to take
+    --- it away. `false` is not a `NoteAttr`, so serde reads the field with
+    --- `de_attr`, and a value left out keeps the attribute.
+    attr: NoteAttr | boolean
+    --- Which note, in [`NotesEdit::set`].
+    index: integer
+    length: number
+    --- The words sung on the note; nil gives it none.
+    lyric: string
+    --- Nil gives the note no meta.
+    meta: base.Meta
+    pitch: integer
+    start: number
+    velocity: integer
+  end
+
+  --- New values for many notes of many clips, as columns
+  --- (`paw.api.notes_set`): entry `i` of each column is about the note at
+  --- `place[i]` of clip `clip[i]`. A column that is not there keeps that
+  --- field of each note. Each place is the note's place before the change.
+  ---
+  --- Columns and not a list of changes, so that an edit of thousands of
+  --- notes (`:%quantize`) crosses from Lua as a few lists of numbers, with
+  --- no table for each note.
+  record NoteColumns
+    clip: {integer}
+    length: {number}
+    pitch: {integer}
+    place: {integer}
+    start: {number}
+    velocity: {integer}
+  end
+
+  --- Which of a clip's notes to return. Bounds left out are open.
+  record NoteRange
+    --- Beats from the start of the clip: notes sounding anywhere in `from..to`.
+    from: number
+    high: integer
+    --- Pitches, both included.
+    low: integer
+    to: number
+  end
+
+  --- Several changes to one clip's notes, made together. Every index is a
+  --- note's place before any of them is made.
+  record NotesEdit
+    add: {Note}
+    remove: {integer}
+    set: {NoteChange}
   end
 
   --- A parameter of a device, as `param_info` lists it.
@@ -1296,6 +1516,16 @@ local record schema
     key: string
   end
 
+  --- What a render did, for its message.
+  record Rendered
+    --- The notes that an entry left out (a transpose out of 0 to 127).
+    dropped: integer
+    --- The entries that left the stack.
+    modifiers: integer
+    --- The notes of the clip after it.
+    notes: integer
+  end
+
   record Send
     --- Send level in dB.
     level: number
@@ -1481,8 +1711,11 @@ local record schema
 
   --- Each record and enum of this file, as `paw.types` gives it.
   interface Types
+    type AudioEditKind = AudioEditKind
     type AutoMode = AutoMode
     type ChainSeverity = ChainSeverity
+    type ClipJobKind = ClipJobKind
+    type ClipJobLanded = ClipJobLanded
     type ControlType = ControlType
     type DeviceStatus = DeviceStatus
     type EditorState = EditorState
@@ -1493,12 +1726,14 @@ local record schema
     type ParamKind = ParamKind
     type ParamType = ParamType
     type ProducerTier = ProducerTier
+    type Quantize = Quantize
     type Role = Role
     type StretchMode = StretchMode
     type TakeFreshness = TakeFreshness
     type Timebase = Timebase
     type Unit = Unit
     type WireKind = WireKind
+    type AudioEdit = AudioEdit
     type ChainApplied = ChainApplied
     type ChainApplyOptions = ChainApplyOptions
     type ChainCheck = ChainCheck
@@ -1511,10 +1746,17 @@ local record schema
     type ChainLinted = ChainLinted
     type Clip = Clip
     type ClipChanges = ClipChanges
+    type ClipEdits = ClipEdits
+    type ClipJobApplied = ClipJobApplied
+    type ClipJobAsked = ClipJobAsked
     type ClipLane = ClipLane
     type ClipLaneChanges = ClipLaneChanges
     type ClipTakes = ClipTakes
     type Control = Control
+    type ControlChanges = ControlChanges
+    type ControlRange = ControlRange
+    type Cue = Cue
+    type CueState = CueState
     type Device = Device
     type DeviceChanges = DeviceChanges
     type DevicePlugin = DevicePlugin
@@ -1535,6 +1777,9 @@ local record schema
     type LaneDetached = LaneDetached
     type LaneStripView = LaneStripView
     type Mark = Mark
+    type MediaCollected = MediaCollected
+    type MediaFile = MediaFile
+    type MediaFound = MediaFound
     type MidiInput = MidiInput
     type MidiOutput = MidiOutput
     type Modifier = Modifier
@@ -1542,6 +1787,10 @@ local record schema
     type NodeChanges = NodeChanges
     type Note = Note
     type NoteAttr = NoteAttr
+    type NoteChange = NoteChange
+    type NoteColumns = NoteColumns
+    type NoteRange = NoteRange
+    type NotesEdit = NotesEdit
     type ParamInfo = ParamInfo
     type ParamSchema = ParamSchema
     type Part = Part
@@ -1560,6 +1809,7 @@ local record schema
     type Region = Region
     type RenderBake = RenderBake
     type RenderBaked = RenderBaked
+    type Rendered = Rendered
     type Send = Send
     type SigChange = SigChange
     type Take = Take

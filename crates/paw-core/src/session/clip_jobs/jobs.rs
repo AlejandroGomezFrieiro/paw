@@ -25,7 +25,7 @@ use crate::model::{Clip, ClipContent, Id, Project};
 const ENDED_KEPT: usize = 64;
 
 /// What a job does with its clips.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "lowercase")]
 pub(crate) enum ClipJobKind {
     Normalize,
@@ -50,8 +50,9 @@ impl Ask {
 }
 
 /// Where the result of a job landed.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "lowercase")]
+#[schemars(rename = "ClipJobLanded")]
 pub(crate) enum Landed {
     /// In the project, as one edit.
     Done,

@@ -8,6 +8,8 @@ local type kernel_events = require("paw.events.kernel")
 local record api
    version: string
    limit_async: boolean
+   api_consts: function(): string
+   api_functions: function(): string
    api_schema: function(): string
    audio_devices: function(): types.AudioDevices
    audio_reconnect: function(): boolean

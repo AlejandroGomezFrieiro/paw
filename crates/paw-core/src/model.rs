@@ -262,7 +262,7 @@ pub struct Part {
 }
 
 /// The boundaries a cue waits for.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 pub(crate) enum Quantize {
     #[serde(rename = "off")]
     Off,

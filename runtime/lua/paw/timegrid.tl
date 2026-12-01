@@ -39,8 +39,9 @@
 local options = require("paw.options")
 local objects = require("paw.objects")
 local axis = require("paw.axis")
+local consts = require("paw.types.consts")
 
-local TPQ = 61440
+local TPQ = consts.TPQ
 
 --- How a grid setting makes its lines.
 local enum Kind

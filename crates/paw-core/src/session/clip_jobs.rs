@@ -39,7 +39,7 @@ use crate::model::{Clip, Id};
 
 /// What starting a job did: the job that runs now, and the job of the same
 /// clips that it stopped.
-#[derive(Debug, Default, Serialize)]
+#[derive(Debug, Default, Serialize, schemars::JsonSchema)]
 pub(crate) struct ClipJobAsked {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub job: Option<u64>,
@@ -48,7 +48,7 @@ pub(crate) struct ClipJobAsked {
 }
 
 /// What [`Session::clip_job_apply`] gives.
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, schemars::JsonSchema)]
 pub(crate) struct ClipJobApplied {
     pub state: Landed,
     pub kind: ClipJobKind,

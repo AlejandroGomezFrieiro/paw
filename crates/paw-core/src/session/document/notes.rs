@@ -23,7 +23,7 @@ use crate::model::check_notes;
 use crate::model::{ClipContent, Control, Id, Note, NoteAttr, Notes, Project, Velocity, de_attr};
 
 /// What to change about a note. Fields left out stay as they are.
-#[derive(Clone, Debug, Default, Deserialize)]
+#[derive(Clone, Debug, Default, Deserialize, schemars::JsonSchema)]
 #[serde(default, deny_unknown_fields)]
 pub(crate) struct NoteChange {
     /// Which note, in [`NotesEdit::set`].
@@ -33,6 +33,7 @@ pub(crate) struct NoteChange {
     pub pitch: Patch<u8>,
     pub velocity: Patch<Velocity>,
     /// Nil gives the note no meta.
+    #[schemars(extend("x-teal" = "Meta"))]
     pub meta: Patch<Map<String, Value>>,
     /// The words sung on the note; nil gives it none.
     pub lyric: Patch<String>,
@@ -40,6 +41,7 @@ pub(crate) struct NoteChange {
     /// it away. `false` is not a `NoteAttr`, so serde reads the field with
     /// `de_attr`, and a value left out keeps the attribute.
     #[serde(deserialize_with = "some_attr")]
+    #[schemars(extend("x-teal" = "NoteAttr | boolean"))]
     pub attr: Option<Option<NoteAttr>>,
 }
 
@@ -83,7 +85,7 @@ impl NoteChange {
 
 /// Several changes to one clip's notes, made together. Every index is a
 /// note's place before any of them is made.
-#[derive(Debug, Default, Deserialize)]
+#[derive(Debug, Default, Deserialize, schemars::JsonSchema)]
 #[serde(default, deny_unknown_fields)]
 pub(crate) struct NotesEdit {
     pub set: Vec<NoteChange>,
@@ -99,7 +101,7 @@ pub(crate) struct NotesEdit {
 /// Columns and not a list of changes, so that an edit of thousands of
 /// notes (`:%quantize`) crosses from Lua as a few lists of numbers, with
 /// no table for each note.
-#[derive(Debug, Default)]
+#[derive(Debug, Default, schemars::JsonSchema)]
 pub(crate) struct NoteColumns {
     pub clip: Vec<Id>,
     pub place: Vec<usize>,
@@ -219,7 +221,7 @@ fn write_changes(project: &mut Project, changes: Vec<ClipChanges>, moves: bool) 
 }
 
 /// Which of a clip's notes to return. Bounds left out are open.
-#[derive(Debug, Default, Deserialize)]
+#[derive(Debug, Default, Deserialize, schemars::JsonSchema)]
 #[serde(default, deny_unknown_fields)]
 pub(crate) struct NoteRange {
     /// Beats from the start of the clip: notes sounding anywhere in `from..to`.

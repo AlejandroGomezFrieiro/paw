@@ -29,16 +29,27 @@ run.WRITERS = {
   require("apidoc.write.kernel_events"),
   require("apidoc.write.role_props"),
   require("apidoc.write.types_schema"),
+  require("apidoc.write.consts"),
   require("apidoc.write.mcp_schema"),
   require("apidoc.write.events_page"),
   require("apidoc.write.any_allowed"),
 }
 
+--- The functions of `paw.api` by name: the typed functions from their
+--- Rust types, and the others from the comments of the source.
+function run.kernel_functions(): {string: model.KernelFunction}
+  local functions = rust.kernel_functions()
+  for name, f in pairs(schema.functions()) do
+    functions[name] = f
+  end
+  return functions
+end
+
 --- The model, from every reader.
 function run.model(): model.Model
   local paw_global = (_G as {string: model.Table}).paw
   local m: model.Model = {paw = paw_global}
-  m.kernel = lua.kernel(rust.kernel_functions())
+  m.kernel = lua.kernel(run.kernel_functions())
   m.modules = lua.modules()
   m.functions = lua.functions(m.modules, m.kernel)
   m.teal_modules = teal.modules(m.modules, paw_global)
@@ -48,6 +59,7 @@ function run.model(): model.Model
   m.events_rs = rust.records("crates/paw-core/src/events.rs")
   m.props_rs = rust.records("crates/paw-scene/src/props.rs")
   m.schema = schema.read()
+  m.consts = schema.consts()
   m.runtime_events = teal.events(m.modules)
   m.has_types = source.read("runtime/lua/paw/types.tl") ~= nil
   m.record_anys = teal.record_anys()

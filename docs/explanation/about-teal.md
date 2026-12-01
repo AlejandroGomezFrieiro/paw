@@ -73,11 +73,24 @@ in the cache costs no check.
 ### The functions in Rust
 
 `runtime/types/paw/api.d.tl` declares `paw.api`, which is the set of
-functions of the kernel. `tools/apidoc.lua` makes the file from the
-comments of the files of `crates/paw-core/src/api/` and of the other files
-that add to `paw.api` (`fs_api.rs`, `tempo_api.rs`, `luadev_api.rs`,
-`scene.rs` and `measure/mod.rs`). It reads the Rust type of each parameter,
-a `// @param name T` line, and a `// @return T` line.
+functions of the kernel. `tools/apidoc.lua` makes the file from the Rust
+source in two ways.
+
+A typed function, such as each function of `crates/paw-core/src/api/clips.rs`,
+takes Rust types and gives a Rust type, and serde converts both. The macro
+`functions!` describes each one from those types, with the crate
+`schemars`, and `paw.api.api_functions()` gives the description. The tool
+writes the Teal type of each argument and result from it, and the `///`
+doc comment of the function is its text in the reference. A function's
+result type is a record of `runtime/lua/paw/types/schema.tl`, so the
+record and the table that Lua gets come from the same Rust type.
+
+The other functions are still described by comments. The tool reads the
+files of `crates/paw-core/src/api/` and of the other files that add to
+`paw.api` (`fs_api.rs`, `tempo_api.rs`, `luadev_api.rs`, `scene.rs` and
+`measure/mod.rs`). It reads the Rust type of each parameter, a
+`// @param name T` line, and a `// @return T` line. The other areas of the
+API move to typed functions one by one.
 
 A function with more than one form instead has a `// @type function(...)`
 line for each form, e.g., `part_set(id, patch)` and
@@ -111,6 +124,16 @@ people write. A field that has a type that people write, such as `Meta`,
 names it with the keyword `x-teal` in its schema. Such a type is in
 `runtime/lua/paw/types/base.tl`, because a module of Teal can't name the
 types of a module that names its own types.
+
+### The constants that Rust gives
+
+Some constants are needed on both sides, such as the number of ticks in
+a beat (`TPQ`), the names of the twelve pitch classes and the stream kinds
+of the core. Rust holds each one, and `paw.api.api_consts()` gives them
+with their types. The tool writes `runtime/lua/paw/types/consts.tl` from
+them, and the Teal modules that need a constant read it from there, for
+example `paw.timegrid` reads `consts.TPQ`. Git keeps the file, because the
+build reads it.
 
 ### The global `paw`
 

@@ -27,6 +27,29 @@ use crate::model::modifiers::{BuiltinKind, ExternKind, ModImpl, ModKind, ModKind
 /// parameters of a Lua device have them (`ParamSchema`).
 pub(crate) type DataSchema = BTreeMap<String, ParamValue>;
 
+/// A stream kind that the core defines when paw starts: what the lanes of a
+/// project carry. `paw.kinds` defines each, with the properties of its
+/// stream.
+#[derive(Debug, Serialize, schemars::JsonSchema)]
+pub(crate) struct CoreStream {
+    pub name: &'static str,
+    /// The name to show, for people.
+    pub title: &'static str,
+    pub time: TimeBase,
+    /// A lane of this stream can record from an input.
+    pub records: bool,
+    /// The stream can feed a parameter of a node.
+    pub control: bool,
+}
+
+/// The stream kinds of the core, in the order that `paw.kinds` defines them.
+pub(crate) const CORE_STREAMS: [CoreStream; 4] = [
+    CoreStream { name: "midi", title: "MIDI", time: TimeBase::Beats, records: true, control: false },
+    CoreStream { name: "audio", title: "Audio", time: TimeBase::Samples, records: false, control: false },
+    CoreStream { name: "curve", title: "Curve", time: TimeBase::Beats, records: true, control: true },
+    CoreStream { name: "state", title: "State", time: TimeBase::Beats, records: true, control: true },
+];
+
 /// A stream kind as `paw.kinds.define("stream", name, spec)` gives it.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]

@@ -329,10 +329,10 @@ impl Document {
         })
     }
     /// The content of a custom clip, as it is saved.
-    pub(crate) fn clip_custom(&self, id: Id) -> Result<Value> {
+    pub(crate) fn clip_custom(&self, id: Id) -> Result<&CustomContent> {
         let clip = self.project.clip(id).with_context(|| format!("no clip {id}"))?;
         match &clip.content {
-            ClipContent::Custom(custom) => Ok(serde_json::to_value(custom)?),
+            ClipContent::Custom(custom) => Ok(custom),
             other => bail!("clip {id} is a {} clip, not a custom one", other.kind()),
         }
     }

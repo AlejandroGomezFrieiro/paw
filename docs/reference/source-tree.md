@@ -70,7 +70,7 @@ Do not edit the files below by hand. Generate them again from their source.
 | File | Source | Command |
 | --- | --- | --- |
 | `docs/reference/api.md`, `runtime/meta/paw.lua` (git does not keep them) | the doc comments of the `paw` modules, of the files of `crates/paw-core/src/api/` and of the other files that add to `paw.api` | `tools/apidoc.sh`, which the tests and the dev shell run |
-| `runtime/types/paw.d.tl`, `runtime/types/paw/*.d.tl`, `runtime/lua/paw/events/kernel.tl`, `runtime/lua/paw/types/schema.tl`, `crates/paw-mcp/src/api_schema.json` | the signatures of the `paw` modules and of `paw.api`, and the Rust types of the kernel's data and events | `tests/tools/run.sh --clean --no-plugins -l tools/apidoc.lua` |
+| `runtime/types/paw.d.tl`, `runtime/types/paw/*.d.tl`, `runtime/lua/paw/events/kernel.tl`, `runtime/lua/paw/types/schema.tl`, `runtime/lua/paw/types/consts.tl`, `crates/paw-mcp/src/api_schema.json` | the signatures of the `paw` modules and of `paw.api`, the Rust types of the kernel's data and events, and the constants of the Rust source that Teal reads | `tests/tools/run.sh --clean --no-plugins -l tools/apidoc.lua` |
 | `docs/tutorials/course/*.md` | the tutor's lessons in `extensions/tutor/lua/tutor/lessons/` | `paw --clean --no-plugins -l extensions/tutor/make-docs.lua` |
 | `docs/images/*.gif`, `docs/images/*.png` | a recording of paw | `nix run .#gifs` (`docs/images/make/make.sh`) |
 

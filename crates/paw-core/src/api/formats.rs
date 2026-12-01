@@ -145,6 +145,23 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
         fn api_schema(_, _sh, () => ()) {
             serde_json::to_string_pretty(&crate::api_schema::definitions()).map_err(mlua::Error::external)
         }
+        // The typed functions of `paw.api`, as JSON text: the name, the doc
+        // comment, the arguments and the results of each, with schemas that
+        // name the definitions of `api_schema`. tools/apidoc.lua writes their
+        // Teal types from it.
+        // @return string
+        fn api_functions(_, _sh, () => ()) {
+            serde_json::to_string(&crate::api_schema::functions()).map_err(mlua::Error::external)
+        }
+        // The constants of the Rust source that Teal reads, as JSON text: the
+        // name, the doc, the schema and the value of each, and the
+        // definitions that the schemas name. tools/apidoc.lua writes
+        // runtime/lua/paw/types/consts.tl from it.
+        // @return string
+        fn api_consts(_, _sh, () => ()) {
+            let constants = crate::api_schema::constants().map_err(mlua::Error::external)?;
+            serde_json::to_string(&constants).map_err(mlua::Error::external)
+        }
         // --- bytes, for the file formats extensions read and write ---
 
         // Base64 of bytes. `opts.url` uses the URL alphabet (`-_`), and
