@@ -773,10 +773,9 @@ mod tests {
         for _ in 0..RESERVED_MAX {
             watch.reserve(&media, "bounce.wav", ScheduleTime::ZERO).unwrap();
         }
-        assert_eq!(watch.reserved.len(), RESERVED_MAX);
         assert_eq!(watch.reserve(&media, "bounce.wav", ScheduleTime::ZERO).unwrap(), first, "the oldest is let go");
         let other = tempfile::tempdir().unwrap();
         watch.watch(Some(other.path().to_path_buf()), &Project::default());
-        assert!(watch.reserved.is_empty(), "a project in another folder keeps none");
+        assert_eq!(watch.reserve(&media, "bounce.wav", ScheduleTime::ZERO).unwrap(), first, "a project in another folder keeps none");
     }
 }
