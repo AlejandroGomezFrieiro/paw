@@ -4,7 +4,7 @@ title: Piano roll lyrics and producer controls (PR7)
 status: In Progress
 assignee: []
 created_date: '2026-11-29T11:39:00Z'
-updated_date: '2026-12-01T00:31:00Z'
+updated_date: '2026-12-01T01:15:00Z'
 labels:
   - agent:builder
   - ux
@@ -51,4 +51,8 @@ Bundle PR7 of the piano roll design (backlog/docs/designs/piano-roll.md, part 18
 2026-11-30 PO: the dependency is the first step of RD (TASK-316.1, the producer registry with controls and the kernel lock), not the whole bundle.
 
 2026-12-01: the TASK-450 builder continues here, based on the TASK-450 branch.
+
+2026-12-01: reported; ADR 0108 proposed. Decided: phoneme step 5 ms; lanes order phonemes, velocity, note line, curves; \w keeps one prompt open. In review.
+
+2026-12-01: review: fix first (controls.singer reads the whole part per control per draw: cache by graph version, bench; \w keeps note ids). Sent back.
 <!-- SECTION:NOTES:END -->
