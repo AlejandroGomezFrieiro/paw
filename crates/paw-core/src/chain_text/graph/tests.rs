@@ -402,7 +402,8 @@ fn a_further_output_pair_is_a_field_of_its_device_and_deleting_the_field_gives_t
     let applied = session.part_graph_apply(bass, &moved, GraphApplyOptions::default()).expect("an apply");
     assert_eq!(applied.message, format!("Bass: #{kit} out3 plays into Drums; #{kit} out2 plays into no part"));
     assert_eq!(session.doc.project.device(kit).expect("the kit").outputs.get(&3), Some(&drums), "pair 3 plays into Drums");
-    let own = edited(&text, &[("out2=@\"Reverb\"", "out2=@\"Bass\"")]);
+    let now = session.part_graph_text(bass).expect("a text");
+    let own = edited(&now, &[("out3=@\"Drums\"", "out3=@\"Bass\"")]);
     let applied = session.part_graph_apply(bass, &own, GraphApplyOptions::default()).expect("an apply");
     assert!(applied.refused && applied.message.contains("own part"), "{}", applied.message);
 }
