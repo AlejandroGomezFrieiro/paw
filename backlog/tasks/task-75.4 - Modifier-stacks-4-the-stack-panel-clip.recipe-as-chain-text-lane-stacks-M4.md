@@ -3,10 +3,10 @@ id: TASK-75.4
 title: >-
   Modifier stacks 4: the stack panel, :clip.recipe as chain text, lane stacks
   (M4)
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-11-23T16:02:00Z'
-updated_date: '2026-12-01T07:57:00Z'
+updated_date: '2026-12-01T10:55:00Z'
 labels:
   - nondestructive
   - midi
@@ -58,4 +58,6 @@ Lane heads: the piece stack (design: backlog/docs/designs/lane-heads.md)
 2026-12-01: agent spawned.
 
 2026-12-01: reported, 12 of 13 criteria met (\t waits for M6); full suite 221; ADR 0110 proposed. Decided: + - double or halve a note value; the lane stack of a one-lane part goes to M5. Merge queue after TASK-388.
+
+On main in merge 3d177851ee904 (2026-12-01), set Done by tools/board-sync.sh.
 <!-- SECTION:NOTES:END -->
