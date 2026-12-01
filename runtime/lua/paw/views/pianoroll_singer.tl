@@ -138,9 +138,7 @@ lanes.define(
     name = "phonemes",
     label = function(): string return "Phonemes" end,
     short = function(): string return "phon" end,
-    choices = function(): {Lane}
-      return controls.has_phonemes(singer()) and {{kind = "phonemes"}} or {}
-    end,
+    choices = function(): {Lane} return controls.has_phonemes(singer()) and {{kind = "phonemes"}} or {} end,
     before = "velocity",
     used = function(clip: objects.Clip): {Lane}
       return controls.has_phonemes(controls.singer(clip:get())) and {{kind = "phonemes"}} or {}
