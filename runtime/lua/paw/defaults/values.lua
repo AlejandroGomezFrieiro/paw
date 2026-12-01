@@ -63,8 +63,18 @@ command("device.value", function()
     parse = param_reader(p),
     show = function(v) return paw.frontend.format_value(p, v) end,
   }, function(v)
-    api.device_set_param(row.device.id, p.key, v)
-    paw.notify(p.name .. " " .. paw.frontend.format_value(p, api.device_get(row.device.id).params[p.key]))
+    local inspector = paw.ui.views:get("inspector")
+    local carried = inspector.members ~= nil
+    local targets, gone = inspector.targets(row)
+    local changed = 0
+    for _, id in ipairs(inspector.members or { row.device.id }) do
+      if targets[id][p.key] then
+        api.device_set_param(id, p.key, v)
+        changed = changed + 1
+      end
+    end
+    local text = p.name .. " " .. paw.frontend.format_value(p, v)
+    paw.notify(carried and inspector.say_changed(text, changed, gone) or text)
   end)
 end, { desc = "Type the value of the parameter chosen in the device panel, in its own unit" })
 

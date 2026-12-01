@@ -19,6 +19,7 @@ local type types = require("paw.types")
 local type contracts = require("paw.contracts")
 local type objects = require("paw.objects")
 local type LayoutModule = require("paw.layout")
+local type UiModule = require("paw.ui")
 local pictures = (require as function(name: string): {string: Picture})("paw.views.device_pictures")
 
 local type Place = devices.Place
@@ -120,7 +121,15 @@ local record Inspector is contracts.View
   row_node: string
   --- The node of the graph that the row was put on last.
   seen: integer
+  --- The devices that the value keys change together: the nodes of the
+  --- set that `Enter` in visual mode brought from the devices view, until the keys go
+  --- to another view.
+  members: {integer}
   geometry: Geometry
+  carry: function(ids: {integer})
+  devices_words: function(n: integer): string
+  targets: function(row: Row): {integer: {string: number}}, integer
+  say_changed: function(name: string, changed: integer, gone: integer): string
   part_id: function(self: Inspector): integer
   part: function(self: Inspector): objects.Part
   node: function(self: Inspector): Place
@@ -383,8 +392,65 @@ paw.on(require("paw.events.kernel").project_loaded, function() view.row_node = n
 --- Its title where a window shows one over it: the node it shows.
 function view:title_of(): string
   local place = self:node()
-  return place and ("Inspector · " .. place.node.name) or "Inspector"
+  local title = place and ("Inspector · " .. place.node.name) or "Inspector"
+  if view.members then
+    title = title .. " · " .. view.devices_words(#view.members)
+  end
+  return title
 end
+
+--- Change the parameters of the devices `ids` together with the keys of
+--- the inspector, until the keys go to another view: what `Enter`
+--- in visual mode does on a set of nodes in the devices view.
+function view.carry(ids: {integer})
+  view.members = #ids > 1 and ids or nil
+end
+
+--- "1 device" or "N devices".
+function view.devices_words(n: integer): string
+  return n == 1 and "1 device" or n .. " devices"
+end
+
+--- The parameters of the devices that the keys change, by id: the devices
+--- carried that still exist, else the device of `row`. The second result
+--- is how many carried devices are gone, and they leave the set.
+function view.targets(row: Row): {integer: {string: number}}, integer
+  if not view.members then
+    local ok, d = pcall(api.device_get, row.device.id)
+    return {[row.device.id] = ok and d.params or {}}, 0
+  end
+  local out: {integer: {string: number}} = {}
+  local kept: {integer} = {}
+  for _, id in ipairs(view.members) do
+    local ok, d = pcall(api.device_get, id)
+    if ok and d then
+      out[id] = d.params
+      kept[#kept + 1] = id
+    end
+  end
+  local gone = #view.members - #kept
+  view.members = #kept > 0 and kept or nil
+  return out, gone
+end
+
+--- What a change of the parameter `name` on the carried devices says:
+--- how many changed, and how many are gone.
+function view.say_changed(name: string, changed: integer, gone: integer): string
+  local text = name .. " on " .. view.devices_words(changed)
+  if gone > 0 then
+    text = text .. "; " .. view.devices_words(gone) .. " gone"
+  end
+  return text
+end
+
+paw.on(
+  (paw.ui as UiModule).view_focused,
+  function(e: UiModule.ViewFocused)
+    if e.view ~= "inspector" then
+      view.members = nil
+    end
+  end
+)
 
 --- Pin the devices view to a part (an id), or with nil follow the cursor.
 function view:set_pin(part: integer)
@@ -1149,7 +1215,20 @@ function view:adjust(steps: number)
   -- The value now, not the row's: the rows are kept until the screen is
   -- drawn again, and keys typed faster than that (a macro, `.`) each count.
   local p = row.param
-  api.device_set_param(row.device.id, p.key, (paw.params as Params).step(p, view.value(row), steps))
+  local params = paw.params as Params
+  local carried = view.members ~= nil
+  local targets, gone = view.targets(row)
+  local changed = 0
+  for _, id in ipairs(view.members or {row.device.id}) do
+    local now = id == row.device.id and view.value(row) or targets[id][p.key]
+    if now then
+      api.device_set_param(id, p.key, params.step(p, now, steps))
+      changed = changed + 1
+    end
+  end
+  if carried then
+    paw.notify(view.say_changed(p.name, changed, gone))
+  end
 end
 
 --- Change the depth of the link `link` by `steps` out of 100, from -100 %

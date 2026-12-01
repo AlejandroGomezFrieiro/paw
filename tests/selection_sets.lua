@@ -132,8 +132,10 @@ test("y, d and p on a set of two ranges in the arrange view keep every piece", f
   eq(reg.kind .. " " .. #reg.pieces, "pieces 2", "one register value with a piece for each range")
   eq(reg.pieces[2].beat, 8, "each with its offset from the first")
   keys("p")
-  eq(said():find("2 pieces", 1, true) ~= nil, true, "p in normal mode refuses pieces and says why")
-  eq(T.layout(t), "a@0+4 b@4+4 c@8+4", "and changes nothing")
+  eq(said(), "pasted 2 pieces over 12 beats", "p in normal mode puts every piece")
+  eq(T.layout(t), "a@0+4 a@4+4 c@8+4 c@12+4", "after the clip at the cursor, with the gap between them")
+  keys("u")
+  eq(T.layout(t), "a@0+4 b@4+4 c@8+4", "one u takes the pieces back")
   keys("gvd")
   eq(T.layout(t), "b@4+4", "d deletes both ranges")
   eq(#paw.keymap.getreg().pieces, 2, "and keeps both in the register")
@@ -152,6 +154,14 @@ test("y, d and p on a set of two ranges in the arrange view keep every piece", f
   keys("vemwve")
   keys("p")
   eq(T.layout(t), "a@0+4 a@4+4 a@8+4", "a register of one piece goes into each member")
+  keys("u")
+  paw.cursor.set_beat(0)
+  keys("vemwvemwve")
+  keys("y")
+  keys("vemwve")
+  keys("p")
+  eq(said(), "the register has 3 pieces and the selection 2", "other counts refuse")
+  eq(T.layout(t), "a@0+4 b@4+4 c@8+4", "and change nothing")
 end)
 
 test("y, d and p on a set of two ranges in the piano roll keep every piece", function()
@@ -168,8 +178,15 @@ test("y, d and p on a set of two ranges in the piano roll keep every piece", fun
   eq(#paw.keymap.getreg().pieces, 2, "and keeps both in the register")
   keys("u")
   eq(T.melody(clip), "60@0+1 61@1+1 62@2+1 63@3+1", "one u takes both back")
-  keys("p")
-  eq(said():find("2 pieces", 1, true) ~= nil, true, "p in normal mode refuses pieces")
+  keys("0p")
+  eq(said(), "pasted 2 pieces over 3 beats", "p in normal mode puts every piece")
+  eq(
+    T.melody(clip),
+    "60@0+1 60@1+1 61@1+1 62@2+1 62@3+1 63@3+1",
+    "after the note at the cursor, with the gap between them"
+  )
+  keys("u")
+  eq(T.melody(clip), "60@0+1 61@1+1 62@2+1 63@3+1", "one u takes the pieces back")
 end)
 
 test("an operator without each reads the set, and the old fields of a region stop it", function()

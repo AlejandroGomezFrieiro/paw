@@ -513,6 +513,43 @@ view.grid = {
   extent = function(_: number, col: number): number return math.floor(col + 0.5) + 1 end,
 }
 
+--- The row of the part `id` in the mixer, or nil when it shows none.
+local function row_of(id: integer): integer
+  for i, other in ipairs(paw.groups.rows()) do
+    if other == id then
+      return i
+    end
+  end
+end
+
+selection.kind(
+  "part",
+  {
+    view = "mixer",
+    noun = "part",
+    plural = "parts",
+    at = function(): contracts.ObjectRef
+      local id = paw.cursor.part_id()
+      return id and row_of(id) and {kind = "part", id = id, owner = id} or nil
+    end,
+    regions = function(refs: {contracts.ObjectRef}): {Region}
+      local out: {Region} = {}
+      for i, ref in ipairs(refs) do
+        local row = row_of(ref.id)
+        if row then
+          out[i] = {view = "mixer", kind = "line", r0 = row, r1 = row, made = "object"}
+        end
+      end
+      return out
+    end,
+    name = function(ref: contracts.ObjectRef): string
+      local ok, name = pcall(part_name, ref.id, "name")
+      return ok and name or "the part"
+    end,
+    go = function(ref: contracts.ObjectRef) paw.cursor.set_part(ref.id) end,
+  }
+)
+
 local map = paw.keymap.set
 local motion: KeymapModule.MapOptions = {motion = true}
 local far: KeymapModule.MapOptions = {motion = true, jump = true}
@@ -938,21 +975,39 @@ op(
   end,
   "Yank: whole strips their parts, rows their settings"
 )
-op(
-  "gc",
-  function(region: Region)
-    local ids = paw.groups.sounding(strips(region))
-    local all = #ids > 0
+--- Switch `field` ("mute" or "solo") of the parts of the strips of `sel`,
+--- a folder's strip giving its parts: off when all of them have it on,
+--- else on. It says how many changed.
+local function switch_set(field: string): function(sel: contracts.Selection)
+  return function(sel: contracts.Selection)
+    local ids: {integer} = {}
+    selection.each(
+      sel,
+      function(region: Region)
+        for _, id in ipairs(strips(region)) do
+          ids[#ids + 1] = id
+        end
+      end
+    )
+    ids = paw.groups.sounding(ids)
+    if #ids == 0 then
+      return
+    end
+    local all = true
     for _, id in ipairs(ids) do
-      all = all and part_field(id, "mute")
+      all = all and part_field(id, field)
     end
     for _, id in ipairs(ids) do
-      paw.part(id).mute = not all
+      local patch: {string: boolean} = {[field] = not all}
+      api.part_set(id, patch as types.PartChanges)
     end
-  end,
-  "Mute or unmute the strips",
-  {role = "mute"}
-)
+    local verb = field == "mute" and (all and "unmuted" or "muted") or (all and "unsoloed" or "soloed")
+    paw.notify(verb .. " " .. #ids .. (#ids == 1 and " part" or " parts"))
+  end
+end
+paw.keymap.operator("gc", switch_set("mute"), {view = "mixer", desc = "Mute or unmute the strips", role = "mute"})
+map("M", nil, {view = "mixer", mode = "x", desc = "Mute or unmute the parts of the set", operator = switch_set("mute")})
+map("s", nil, {view = "mixer", mode = "x", desc = "Solo or unsolo the parts of the set", operator = switch_set("solo")})
 
 local function paste(before: boolean): function(ctx: KeyContext)
   return function(ctx: KeyContext)

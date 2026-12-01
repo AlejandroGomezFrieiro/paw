@@ -1,0 +1,36 @@
+{1:▌}{2: }{3: midi }{2: }{1:Keys}{2:  list                                                      1.3.00 }
+ {4:Time}   {4:Kind} {4:Which} {4:Value} {4:Length}
+{5:▌}1.1.00 {6:note} C4    60    1
+ 1.1.00 {7:cc  } 1     25.4
+ 1.2.00 {6:note} D4    80    1
+ 1.2.00 {7:cc  } 1     50.8
+{5:▌}1.3.00 {6:note} E4    100   1
+{8: }{9:1.3.00}{8: cc   1     76.2                                                         }
+ 1.4.00 {6:note} F4    120   1
+ 1.4.00 {7:cc  } 1     101.6
+
+
+
+
+{10: NORMAL·eventlist }{11: }{12:■}{13: 1.1.00}{14: │ }{11:120 bpm 4/4                            }{15:● }{16:untitled}{11: }
+{17:m takes notes: choose controller moves in the lane under the roll}{18:               }
+--
+0: fg=#c9ced8 bg=#101216
+1: fg=#101216 bg=#f5a95c bold
+2: fg=#101216 bg=#f5a95c
+3: fg=#311514 bg=#e0605a bold
+4: fg=#8a91a3 bg=#101216 bold
+5: fg=#eef1f6 bg=#3a3352
+6: fg=#eef1f6 bg=#101216 bold
+7: fg=#f5a95c bg=#101216
+8: fg=#c9ced8 bg=#262c38
+9: fg=#c9ced8 bg=#2a3a50
+10: fg=#101216 bg=#6aa9e9 bold
+11: fg=#c9ced8 bg=#16191f
+12: fg=#8a91a3 bg=#16191f
+13: fg=#eef1f6 bg=#16191f bold
+14: fg=#363d4b bg=#16191f
+15: fg=#f5a95c bg=#16191f
+16: fg=#c9ced8 bg=#16191f bold
+17: fg=#e8a33d bg=#16191f
+18: fg=#565d6d bg=#16191f

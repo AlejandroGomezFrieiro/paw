@@ -45,6 +45,61 @@ local function point_under(lane_id)
   if at then return at, api.lane_points(lane_id)[at] end
 end
 
+--- The row of the part `part` in the arrange view, or nil.
+local function row_of(part)
+  for i, id in ipairs(paw.groups.rows()) do
+    if id == part then return i end
+  end
+end
+
+--- A point of an automation lane in a set: its tick is its id, its lane
+--- the owner.
+paw.selection.kind("point", {
+  view = "arrange",
+  noun = "point",
+  plural = "points",
+  at = function()
+    local id = cursor.lane_id()
+    local at = id and point_under(id)
+    return at and { kind = "point", id = point_ticks(id)[at], owner = id } or nil
+  end,
+  regions = function(refs)
+    local out, have, rows = {}, {}, {}
+    for i, ref in ipairs(refs) do
+      if have[ref.owner] == nil then
+        local ok, l = pcall(api.lane_get, ref.owner)
+        rows[ref.owner] = ok and row_of(l.part)
+        have[ref.owner] = {}
+        if rows[ref.owner] then
+          for _, t in ipairs(point_ticks(ref.owner)) do
+            have[ref.owner][t] = true
+          end
+        end
+      end
+      local row = rows[ref.owner]
+      if row and have[ref.owner][ref.id] then
+        out[i] = {
+          view = "arrange",
+          kind = "char",
+          r0 = row,
+          r1 = row,
+          c0 = timegrid.beat(ref.id),
+          c1 = timegrid.beat(ref.id + 1),
+          made = "object",
+        }
+      end
+    end
+    return out
+  end,
+  name = function(ref) return "the point at " .. paw.time.format(timegrid.beat(ref.id)) end,
+  go = function(ref)
+    local ok, l = pcall(api.lane_get, ref.owner)
+    if not ok then return end
+    cursor.set_part(l.part, ref.owner)
+    cursor.set_tick(ref.id)
+  end,
+})
+
 command("lane.pick", function()
   local part = need_part()
   if not part then return end
@@ -288,6 +343,13 @@ lmap("c", "lane.point.set", "Type the value of the point under the cursor")
 lmap("x", "lane.point.remove", "Remove the point under the cursor")
 lmap("w", function(ctx) to_point(1, ctx.count) end, "Next point", motion)
 lmap("b", function(ctx) to_point(-1, ctx.count) end, "Previous point", motion)
+--- The lane that an operator acts on: the lane of the point of the
+--- member, else the cursor's.
+local function lane_of(ctx)
+  local ref = ctx and ctx.member and ctx.member.ref
+  if ref and ref.kind == "point" then return ref.owner end
+  return cursor.lane_id()
+end
 local function lx(lhs, fn, desc)
   map(lhs, nil, {
     view = "arrange.lane",
@@ -295,7 +357,7 @@ local function lx(lhs, fn, desc)
     desc = desc,
     each = true,
     operator = function(region, ctx)
-      local id = cursor.lane_id()
+      local id = lane_of(ctx)
       if id then fn(id, region, ctx) end
     end,
   })
@@ -313,19 +375,23 @@ local function remove_points(id, region)
 end
 lx("x", remove_points, "Remove the points selected")
 lx("d", remove_points, "Remove the points selected")
---- Move the points selected by grid steps, each by the same ticks: the
---- first moves by whole lines and keeps its offset from the grid
---- (paw/motion.tl, rule 6).
-local function move_points(steps)
-  return function(id, region, ctx)
-    local chosen, anchor = {}, nil
+--- Move the points at the indices `chosen` of each lane in `lanes` by the
+--- same ticks, in one pass per lane: the first point moves by whole lines
+--- and keeps its offset from the grid (paw/motion.tl, rule 6). A point
+--- moved onto the tick of a point not chosen takes its place. Gives the
+--- ticks moved by.
+local function shift_points(lanes, steps, count)
+  local anchor
+  for id, chosen in pairs(lanes) do
     local ticks = point_ticks(id)
-    for _, i in ipairs(points_in(id, region)) do
-      chosen[i] = true
+    for i in pairs(chosen) do
       anchor = anchor and math.min(anchor, ticks[i]) or ticks[i]
     end
-    if not anchor then return end
-    local by = motions.relative(anchor, steps * (ctx.count or 1)) - anchor
+  end
+  if not anchor then return end
+  local by = motions.relative(anchor, steps * (count or 1)) - anchor
+  for id, chosen in pairs(lanes) do
+    local ticks = point_ticks(id)
     paw.lanes.edit(id, function(points)
       local landed = {}
       for i, p in ipairs(points) do
@@ -334,11 +400,58 @@ local function move_points(steps)
           landed[ticks[i] + by] = true
         end
       end
-      -- A point moved onto another's tick takes its place.
       for i = #points, 1, -1 do
         if not chosen[i] and landed[ticks[i]] then table.remove(points, i) end
       end
     end)
+  end
+  return by
+end
+
+--- The members of a set of points, as the indices of each lane.
+local function set_points(sel)
+  local lanes = {}
+  for _, member in ipairs(sel.members) do
+    local ref = member.ref
+    local ticks = lanes[ref.owner] and lanes[ref.owner].ticks or {}
+    if not lanes[ref.owner] then
+      for i, t in ipairs(point_ticks(ref.owner)) do
+        ticks[t] = i
+      end
+      lanes[ref.owner] = { ticks = ticks, chosen = {} }
+    end
+    if ticks[ref.id] then lanes[ref.owner].chosen[ticks[ref.id]] = true end
+  end
+  local out = {}
+  for id, lane in pairs(lanes) do
+    out[id] = lane.chosen
+  end
+  return out
+end
+
+local moved = setmetatable({}, { __mode = "k" })
+
+--- Move the points selected by grid steps. On a set of points all the
+--- members move in one pass, at its first member, and the set follows
+--- them.
+local function move_points(steps)
+  return function(id, region, ctx)
+    local sel = ctx.selection
+    local ref = ctx.member and ctx.member.ref
+    if ref and ref.kind == "point" and sel then
+      if moved[ctx] == sel then return end
+      moved[ctx] = sel
+      local by = shift_points(set_points(sel), steps, ctx.count)
+      for _, member in ipairs(by and sel.members or {}) do
+        member.ref.id = member.ref.id + by
+      end
+      return
+    end
+    local chosen = {}
+    for _, i in ipairs(points_in(id, region)) do
+      chosen[i] = true
+    end
+    shift_points({ [id] = chosen }, steps, ctx.count)
   end
 end
 lx("L", move_points(1), "Move the points selected later")
@@ -365,7 +478,7 @@ lx("<C-x>", nudge_points(-1), "Lower the points selected by the count")
 -- On a lane row the time operators move points, not clips.
 for lhs, steps in pairs({ [">"] = 1, ["<lt>"] = -1 }) do
   keymap.operator(lhs, function(region, ctx)
-    local id = cursor.lane_id()
+    local id = lane_of(ctx)
     if id then move_points(steps)(id, region, ctx) end
   end, { view = "arrange.lane", desc = steps > 0 and "Move points later" or "Move points earlier", each = true })
 end

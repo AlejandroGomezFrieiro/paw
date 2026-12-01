@@ -27,6 +27,13 @@ local record M
 
   --- Every message so far, oldest first: the last 500.
   list: {Message}
+  --- How many messages of each level ("warn", "error") came so far, also
+  --- those that went to a sink. A caller reads it before and after some
+  --- work to know whether the work warned.
+  counts: {string: integer}
+  --- The text of the last message of each level, also of one that went
+  --- to a sink.
+  last_text: {string: string}
   --- Shows a message that came. paw/ui.tl sets it. Nil until then, so a
   --- message before the screen is only kept and logged.
   show: function(message: Message)
@@ -42,6 +49,8 @@ local record M
   pop_sink: function()
 end
 M.list = {}
+M.counts = {}
+M.last_text = {}
 
 local current: function(text: string, level: string)
 
@@ -83,6 +92,8 @@ function M.notify(text: string, level?: string)
   -- What the kernel refused, as it said it, without the prefix its errors
   -- carry through Lua.
   text, level = (tostring(text):gsub("runtime error: ", "")), level or "info"
+  M.counts[level] = (M.counts[level] or 0) + 1
+  M.last_text[level] = text
   if current then
     current(text, level)
     return

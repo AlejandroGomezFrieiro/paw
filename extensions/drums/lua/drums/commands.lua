@@ -456,6 +456,7 @@ if paw.ui.keybar then
     { "<C-w>p", "back" },
   })
   paw.ui.keybar.set("drums", "x", {
+    { "m", "add" },
     { "x", "delete" },
     { "+", "harder" },
     { "-", "softer" },

@@ -14,9 +14,16 @@ local type Context = commands.Context
 
 local keymap = paw.keymap
 
---- The views whose sets the keys of a set edit, and the kind of thing
---- that `v` then `m` takes in each.
-local VIEWS: {string: string} = {arrange = "clip", pianoroll = "note"}
+--- The kind of the thing under the cursor of the focused view: the first
+--- kind of the view (`paw.selection.kind`) with a thing there.
+local function kind_here(): string
+  for _, kind in ipairs(selection.kinds_of(paw.ui.focused)) do
+    local spec = selection.kinds[kind]
+    if spec and spec.at() then
+      return kind
+    end
+  end
+end
 
 --- Say `text`, or warn with `why` when there is no text.
 local function say(text: string, why?: string)
@@ -28,11 +35,11 @@ local function say(text: string, why?: string)
 end
 
 local function add(ctx?: contracts.KeyContext)
-  local kind = VIEWS[paw.ui.focused]
   local n = ctx and ctx.count or 1
   local text: string
   local why: string
   for i = 1, n do
+    local kind = kind_here()
     if kind and selection.toggle_first(kind) then
       local sel = selection.get()
       text = "added " .. selection.member_name(sel.members[sel.primary]) .. ": " .. selection.count_words(sel)
@@ -470,22 +477,76 @@ local function split_bars(ctx?: contracts.KeyContext)
   split(n > 1 and n .. "bar" or "bar")
 end
 
-for view in pairs(VIEWS) do
+--- The views that have the keys of a set, and the extension that owns
+--- them ("" for the core).
+local keyed: {string: string} = {}
+
+--- The views whose `s` in visual mode selects in the set.
+local selecting: {string: boolean} = {}
+
+--- True when a kind of the view `view` finds things in a range.
+local function finds_inside(view: string): boolean
+  for _, name in ipairs(selection.kinds_of(view)) do
+    if selection.kinds[name].inside then
+      return true
+    end
+  end
+  return false
+end
+
+--- Give the view `view` the keys of a set, once. `s` goes only to a view
+--- with a kind that finds things in a range: in another view (the mixer)
+--- the view keeps its own `s`.
+local function key_view(view: string)
   local function set(lhs: string, fn: contracts.KeyFn, desc: string, role?: string)
     keymap.set(lhs, fn, {view = view, mode = "x", desc = desc, repeatable = false, role = role})
   end
-  set("m", add, "Add the thing under the cursor to the selection, or take it out; keep the range that grows")
-  set("<BS>", drop, "Take the primary member out of the selection")
-  set(",", keep_primary, "Keep only the primary member of the selection")
-  set("]m", step(1), "The next member of the selection")
-  set("[m", step(-1), "The member of the selection before")
-  set("K", describe, "Describe the selection and its primary member", "describe")
-  set("s", prompt("select "), "Select the things in the selection that a query finds: empty for all")
-  set("g/", prompt("selection.keep "), "Keep the members of the selection that a query finds")
-  set("g!", prompt("selection.keep! "), "Keep the members of the selection that a query does not find")
-  set("<A-s>", split_bars, "Split the ranges of the selection at the bar lines; a count gives the bars of each")
-  set("<A-S>", prompt("selection.split "), "Split the ranges of the selection by bars, a note value or a pattern")
+  if not keyed[view] then
+    keyed[view] = commands.owner() or ""
+    set("m", add, "Add the thing under the cursor to the selection, or take it out; keep the range that grows")
+    set("<BS>", drop, "Take the primary member out of the selection")
+    set(",", keep_primary, "Keep only the primary member of the selection")
+    set("]m", step(1), "The next member of the selection")
+    set("[m", step(-1), "The member of the selection before")
+    set("K", describe, "Describe the selection and its primary member", "describe")
+    set("g/", prompt("selection.keep "), "Keep the members of the selection that a query finds")
+    set("g!", prompt("selection.keep! "), "Keep the members of the selection that a query does not find")
+    set("<A-s>", split_bars, "Split the ranges of the selection at the bar lines; a count gives the bars of each")
+    set("<A-S>", prompt("selection.split "), "Split the ranges of the selection by bars, a note value or a pattern")
+  end
+  if not selecting[view] and finds_inside(view) then
+    selecting[view] = true
+    set("s", prompt("select "), "Select the things in the selection that a query finds: empty for all")
+  end
 end
+
+for _, spec in pairs(selection.kinds) do
+  key_view(spec.view)
+end
+paw.on(selection.declared, function(e: selection.Declared) key_view(e.view) end)
+
+--- An extension that unloaded: the keys of a set that it gave a view
+--- went with it, and a view that still has a kind gets them again.
+local record Unloaded
+  name: string
+end
+paw.on(
+  paw.events.event("ext.unloaded") as paw.events.Event<Unloaded>,
+  function(e: Unloaded)
+    local gone: {string} = {}
+    for view, owner in pairs(keyed) do
+      if owner == e.name then
+        gone[#gone + 1] = view
+      end
+    end
+    for _, view in ipairs(gone) do
+      keyed[view], selecting[view] = nil, nil
+      if #selection.kinds_of(view) > 0 then
+        key_view(view)
+      end
+    end
+  end
+)
 
 --- What `gv` says of the set `sel` that it gives back, with `gone` the
 --- members whose things are gone.

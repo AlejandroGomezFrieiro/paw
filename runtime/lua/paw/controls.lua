@@ -13,40 +13,54 @@ local music = paw.music
 local note_data = require("paw.note_data")
 local M = {}
 
--- The moves chosen with the pointer: places in one clip's list of moves,
--- kept while the clip's moves are what these edits left (as the piano
--- roll keeps its chosen notes).
-local chosen = { clip = nil, places = {}, stamp = nil }
-paw.seats.keep(
-  "controls.chosen",
-  function() return chosen end,
-  function(c) chosen = c end,
-  function() return { clip = nil, places = {}, stamp = nil } end
-)
+local stamps = {}
+paw.seats.keep("controls.stamps", function() return stamps end, function(s) stamps = s end, function() return {} end)
 
 local function stamp_of(clip)
   local ok, data = pcall(api.clip_get, clip)
   return ok and data.control_stamp or nil
 end
 
---- The places of the chosen moves of `clip`, in order.
+local set_of = function() return nil end
+local choose_set = function(_) end
+
+--- Give the module the set of the piano roll: `get()` gives it, and
+--- `choose(refs)` makes the moves `refs` (kind `move`) the set, none ending
+--- a set of moves.
+--- @type function(get: function(): contracts.Selection, choose: function(refs: {contracts.ObjectRef}))
+function M.connect(get, choose)
+  set_of, choose_set = get, choose
+end
+
+--- True while the places of the moves of `clip` in a set still name the
+--- moves that were chosen.
+--- @type function(clip: integer): boolean
+function M.fresh(clip) return stamps[clip] ~= nil and stamps[clip] == stamp_of(clip) end
+
+--- The places of the chosen moves of `clip`, in order: the members of the
+--- set of the piano roll.
 --- @type function(clip: integer): {integer}
 function M.chosen(clip)
-  if chosen.clip ~= clip or chosen.stamp ~= stamp_of(clip) then return {} end
+  local sel = set_of()
+  if not (sel and sel.kind == "move" and M.fresh(clip)) then return {} end
   local out = {}
-  for place in pairs(chosen.places) do
-    out[#out + 1] = place
+  for _, m in ipairs(sel.members) do
+    if m.ref.owner == clip then out[#out + 1] = m.ref.id end
   end
   table.sort(out)
   return out
 end
 
+--- Make the moves at `places` of `clip` the set of the piano roll, the
+--- last its primary member. None ends a set of moves.
 local function choose(clip, places)
-  local set = {}
-  for _, place in ipairs(places) do
-    set[place] = true
+  stamps[clip] = stamp_of(clip)
+  table.sort(places)
+  local refs = {}
+  for i, place in ipairs(places) do
+    refs[i] = { kind = "move", id = place, owner = clip }
   end
-  chosen = { clip = clip, places = set, stamp = stamp_of(clip) }
+  choose_set(refs)
   api.ui_redraw()
 end
 
@@ -187,9 +201,11 @@ function M.move(clip, dbeat, dfraction, free, step)
   return #places
 end
 
---- Take the chosen moves away. Returns how many went.
-function M.remove(clip)
-  local places = M.chosen(clip)
+--- Take the chosen moves away, or those at `places`. Returns how many
+--- went.
+--- @type function(clip: integer, places?: {integer}): integer
+function M.remove(clip, places)
+  places = places or M.chosen(clip)
   if #places == 0 then return 0 end
   local gone = {}
   for _, place in ipairs(places) do

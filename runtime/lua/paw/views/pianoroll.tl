@@ -2286,7 +2286,7 @@ local last_paste: LastPaste
 --- at the cursor.
 function view:paste(value: EditModule.Yanked, before?: boolean, count?: integer)
   local clip = self:clip()
-  if not clip or paw.edit.refuses_pieces(value) then
+  if not clip then
     return
   end
   local at = self:beat()
@@ -2302,21 +2302,40 @@ function view:paste(value: EditModule.Yanked, before?: boolean, count?: integer)
       end
     end
   end
-  local start = at
+  local start, landed = at, 0
   for _ = 1, count or 1 do
     start = at
     local portions = clips.portions()
     -- Several clips go as their list, one as the clip itself.
     local target = #portions > 1 and portions as EditModule.Target or clip as EditModule.Target
-    local into = clips.target(at, portions) as EditModule.Portion
-    local finish = paw.edit.roll.paste(target, value, self.pitch, at, into, self:grid_step())
-    if not finish then
-      return
+    if value and value.kind == "pieces" then
+      local pieces = (value as EditModule.Pieces).pieces
+      local top = pieces[1].value.top or 0
+      for _, piece in ipairs(pieces) do
+        local pitch = self.pitch + math.floor((piece.value.top or top) - top)
+        local here = at + piece.beat
+        local into = clips.target(here, portions) as EditModule.Portion
+        local _, pasted = paw.edit.roll.paste(target, piece.value, pitch, here, into, self:grid_step())
+        if pasted and pasted == #(piece.value.notes or {}) then
+          landed = landed + 1
+        end
+      end
+      at = at + paw.edit.pieces_span(value as EditModule.Pieces)
+    else
+      local into = clips.target(at, portions) as EditModule.Portion
+      local finish = paw.edit.roll.paste(target, value, self.pitch, at, into, self:grid_step())
+      if not finish then
+        return
+      end
+      at = finish
     end
-    at = finish
   end
   self:set(nil, start)
   last_paste = {clip = clip.id, tick = self.tick, finish = at, edits = project_edits("edits")}
+  if value and value.kind == "pieces" then
+    local pieces = value as EditModule.Pieces
+    paw.edit.say_pieces(landed, #pieces.pieces * (count or 1), paw.edit.pieces_span(pieces))
+  end
 end
 
 -- The note length: what a click gives a note, and the step of step input.

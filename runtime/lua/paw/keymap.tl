@@ -34,6 +34,7 @@ local options = require("paw.options")
 local registers = require("paw.keymap.registers")
 local marks = require("paw.keymap.marks")
 local selection = require("paw.selection")
+local messages = require("paw.messages")
 local type contracts = require("paw.contracts")
 local type partial = require("paw.partial")
 local type LimitModule = require("paw.limit")
@@ -200,13 +201,28 @@ local record Op
   key: string
 end
 
+--- The last change, which `.` does again: the keys that made it, or for a
+--- key of visual mode on a set (more than one member, or things), the
+--- record of the key: its mapping, its counts and register, and the set
+--- that it acted on, whose shape `.` puts at the cursor.
+local record Change
+  keys: {string}
+  map: Map
+  count: integer
+  op_count: integer
+  register: string
+  set: contracts.Selection
+end
+
 --- The command being typed: its keys, the count of edits of the project
---- and of text changes when it began, and whether `.` leaves it out.
+--- and of text changes when it began, whether `.` leaves it out, and the
+--- record of a key of visual mode on a set that it ran.
 local record Command
   keys: {string}
   edits: integer
   texts: integer
   norepeat: boolean
+  change: Change
 end
 
 --- A key that ran at once though longer mappings start with it (`nowait`),
@@ -267,7 +283,7 @@ local record Kept
   timer: integer
   hint_at: number
   command: Command
-  last_change: {string}
+  last_change: Change
   mode: Mode
   search_text: string
 end
@@ -363,6 +379,7 @@ local record M
   record: function(name: string)
   recording: function(): string
   play: function(name: string, n?: integer)
+  macro: function(name: string): string, string
   push_jump: function()
   jump: function(n: integer)
   change: function(n: integer)
@@ -390,6 +407,7 @@ marks.on_jump = function() M.jump_serial = M.jump_serial + 1 end
 -- The registers and macros (paw/keymap/registers.tl).
 M.setreg, M.getreg = registers.setreg, registers.getreg
 M.record, M.recording, M.play = registers.record, registers.recording, registers.play
+M.macro = registers.macro
 
 -- The marks and the lists of places (paw/keymap/marks.tl).
 M.push_jump, M.jump, M.change, M.changes = marks.push_jump, marks.jump, marks.change, marks.changes
@@ -413,7 +431,7 @@ local awaiting: function(key: string) -- takes the next key, whatever it is
 local timer: integer
 local hint_at: number -- when to start listing the keys that can follow
 local command: Command = {} -- the command being typed
-local last_change: {string} -- the keys of the last command that changed the project
+local last_change: Change -- the last command that changed the project
 --- The undo state current when insert mode began. What is done from then
 --- until insert mode ends (the clip `i` made, the notes drawn into it) is
 --- one undo step, as an insert is in Vim: the steps after the first join it.
@@ -1489,6 +1507,9 @@ local function run_operator(map: Map, ctx: Context, g: Grid)
     end
     local span = selection.span(sel)
     remember("[", "]", span.c0, span.c1)
+    if #sel.members > 1 or sel.family == "objects" then
+      command.change = {map = map, count = ctx.count, op_count = ctx.op_count, register = ctx.register, set = sel}
+    end
     return apply_operator(map, sel, ctx)
   end
   if not g then
@@ -1721,8 +1742,8 @@ local function finish_command()
     marks.push_change()
   end
   local changed = command.keys and (edited or text_changes ~= command.texts)
-  if changed and not command.norepeat and not replaying then
-    last_change = command.keys
+  if changed and not replaying and (command.change or not command.norepeat) then
+    last_change = command.change or {keys = command.keys}
   end
   command = {}
   -- The command that asked is done now; the one after it is the one waited for.
@@ -2126,13 +2147,72 @@ registers.replay = M.normal
 
 -- Repeating ---------------------------------------------------------------------
 
---- Do the last change again, with `n` in place of its count if given.
-function M.repeat_last(n?: integer)
-  if not last_change then
-    return paw.notify("nothing to repeat yet")
+--- The set that `.` in normal mode gives to the change `change` of a
+--- set: the shape of its ranges with the primary member at the cursor,
+--- or the thing under the cursor for a set of things. Nil, with a
+--- warning, when the cursor is on no such thing, or in another view than
+--- the set's.
+local function set_at_cursor(change: Change): contracts.Selection
+  local set = change.set
+  if set.view and set.view ~= paw.ui.focused then
+    local view = paw.ui.views:get(set.view)
+    local name = view and view.title or set.view .. " view"
+    paw.notify("the last change was in the " .. name .. ": press `.` there to do it again", "warn")
+    return nil
   end
+  if set.family == "objects" then
+    local spec = selection.kinds[set.kind]
+    local ref = spec and spec.at()
+    if not ref then
+      paw.notify("no " .. (spec and spec.noun or "thing") .. " under the cursor for `.`", "warn")
+      return nil
+    end
+    return selection.objects(set.kind, {ref})
+  end
+  local g = grid()
+  if not g then
+    return nil
+  end
+  local row, col = g.get()
+  local anchor = set.members[set.primary].region
+  local regions: {Region} = {}
+  for i, m in ipairs(set.members) do
+    local r = m.region
+    local dr, dc = row - anchor.r0, col - anchor.c0
+    regions[i] = {
+      view = r.view, kind = r.kind, r0 = r.r0 + dr, r1 = r.r1 + dr, c0 = r.c0 and r.c0 + dc, c1 = r.c1 and r.c1 + dc
+    }
+  end
+  return selection.ranges(regions)
+end
+
+--- Do the change `change` of a set again on `sel`, with `n` in place of
+--- its count if given.
+local function change_set(change: Change, sel: contracts.Selection, n?: integer)
+  local ctx: Context = {
+    count = n or change.count,
+    op_count = change.op_count,
+    register = change.register,
+    keys = change.map.lhs,
+    mode = "x",
+  }
+  if n and change.map.count == "operator" then
+    ctx.op_count = n
+  end
+  label(step_name(change.map, sel))
+  replaying = true
+  local ok, err = pcall(apply_operator, change.map, sel, ctx) as (boolean, string)
+  replaying = false
+  if not ok then
+    error(err, 0)
+  end
+end
+
+--- The keys of the change `change`, with `n` in place of its count if
+--- given.
+local function keys_of(change: Change, n?: integer): {string}
   local keys: {string} = {}
-  for i, key in ipairs(last_change) do
+  for i, key in ipairs(change.keys) do
     keys[i] = key
   end
   if n then
@@ -2145,8 +2225,116 @@ function M.repeat_last(n?: integer)
       table.insert(keys, at, digit)
     end
   end
+  return keys
+end
+
+--- Do the last change again, with `n` in place of its count if given.
+--- After a change of a set, on the set that the cursor gives
+--- (`set_at_cursor`).
+function M.repeat_last(n?: integer)
+  if not last_change then
+    return paw.notify("nothing to repeat yet")
+  end
+  if last_change.map then
+    local sel = set_at_cursor(last_change)
+    if sel then
+      change_set(last_change, sel, n)
+    end
+    return
+  end
   replaying = true
-  local ok, err = pcall(replay, keys)
+  local ok, err = pcall(replay, keys_of(last_change, n))
+  replaying = false
+  if not ok then
+    error(err, 0)
+  end
+end
+
+--- The count of messages of `level` so far.
+local function count_of(level: string): integer
+  return messages.counts[level] or 0
+end
+
+--- How one run of keys at a member ended: the reason it failed, or nil,
+--- and how many warnings it gave when it did not fail. A run fails on a
+--- key that gave an error, on an error message, or on a warning when it
+--- changed nothing.
+local function run_at_member(keys: {string}): string, integer
+  local errors, warnings = count_of("error"), count_of("warn")
+  local edits_before, texts_before = edits(), text_changes
+  local ok = replay(keys)
+  local new_errors, new_warnings = count_of("error") - errors, count_of("warn") - warnings
+  if new_errors > 0 then
+    return messages.last_text.error
+  elseif not ok then
+    return "a key failed"
+  end
+  local changed = edits() ~= edits_before or text_changes ~= texts_before
+  if new_warnings > 0 and not changed then
+    return messages.last_text.warn
+  end
+  return nil, new_warnings
+end
+
+--- Type `keys` in normal mode at each member of `sel`, from the last
+--- member to the first, with the cursor on the thing of the member or at
+--- the start of its range. All the runs are a part of the command that
+--- runs now, so one undo step. A run that fails (`run_at_member`) stops
+--- the rest; the members that ran stay changed. The message says what
+--- ran, as `what` (`played @a`), where it stopped, and how many warnings
+--- the other runs gave. Gives true when every run ended.
+function M.at_members(sel: contracts.Selection, keys: {string}, what: string): boolean
+  local done, warned = 0, 0
+  for i = #sel.members, 1, -1 do
+    local member = sel.members[i]
+    M.set_mode("n")
+    selection.go(member)
+    local why, warnings = run_at_member(keys)
+    if why then
+      M.set_mode("n")
+      paw.notify(
+        string.format(
+          "%s at %d of %s: stopped at %s: %s",
+          what,
+          done,
+          selection.count_words(sel),
+          selection.member_name(member),
+          why
+        ),
+        "warn"
+      )
+      return false
+    end
+    done, warned = done + 1, warned + warnings
+  end
+  M.set_mode("n")
+  local words = what .. " at " .. selection.count_words(sel)
+  if warned > 0 then
+    paw.notify(words .. ", " .. warned .. (warned == 1 and " warning" or " warnings"), "warn")
+  else
+    paw.notify(words)
+  end
+  return true
+end
+
+--- `.` in visual mode: do the last change on each member of the open set.
+--- A change of a set acts on the open set once; a change of keys is typed
+--- at each member (`at_members`).
+function M.repeat_in_set(n?: integer)
+  local sel = selection.get()
+  if not sel then
+    return
+  end
+  if not last_change then
+    M.set_mode("n")
+    return paw.notify("nothing to repeat yet")
+  end
+  M.set_mode("n")
+  if last_change.map then
+    return change_set(last_change, sel, n)
+  end
+  replaying = true
+  local ok, err = pcall(M.at_members, sel, keys_of(last_change, n), "repeated") as (boolean, string)
   replaying = false
   if not ok then
     error(err, 0)
@@ -2157,7 +2345,7 @@ end
 --- command that runs now. `:adjust` does it, so that `.` does the adjusted
 --- command again.
 function M.repeat_as(keys: {string})
-  last_change = keys
+  last_change = {keys = keys}
   command.norepeat = true
 end
 

@@ -44,6 +44,7 @@ The mixer shows a column for each part, and `<Space>mm` opens it. A column is th
 | `gcc` | Mutes a strip. `gc2l` mutes three strips. |
 | `dd` `yy` `p` | Cut, copy and paste whole parts. |
 | `V`, then `-` | Lowers every selected fader. `.` does it again. |
+| `v` `m`, then `m` | Make a set of the strips under the cursor, which need not be side by side. `gc` and `M` mute the parts of the set and `s` solos them, and a folder's strip gives its parts: when all of them have it on, it goes off; else it goes on for all. `+` `-` change the row under the cursor on each strip. |
 | `grv` `grp` | Type the volume and the pan of the strip. |
 | `grC` | Chooses the color of the part. |
 | `\g` | Shows the [graph view](graph-view.md) of the routes of the song. |

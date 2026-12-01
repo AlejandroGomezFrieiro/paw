@@ -76,6 +76,18 @@ function view:visual_region()
   if region and region.view == "utau" then return region end
 end
 
+--- The regions of the members of the set of visual mode in this editor,
+--- or nil when there is none.
+function view:visual_regions()
+  local sel = paw.selection.get()
+  if not (sel and sel.view == "utau") then return nil end
+  local out = {}
+  for i, m in ipairs(sel.members) do
+    out[i] = m.region
+  end
+  return out
+end
+
 --- The places of the selected notes in the clip, in order: the notes in the
 --- visual mode selection while there is one, else the notes chosen with the
 --- pointer. `list` is the clip's notes when the caller has them already.
@@ -83,10 +95,15 @@ function view:selected(list)
   if not self.clip_id then return {} end
   list = list or notes.list(self.clip_id)
   local out = {}
-  local region = self:visual_region()
-  if region then
+  local regions = self:visual_regions()
+  if regions then
     for i, n in ipairs(list) do
-      if paw.edit.roll.inside(n, region) then out[#out + 1] = i end
+      for _, region in ipairs(regions) do
+        if paw.edit.roll.inside(n, region) then
+          out[#out + 1] = i
+          break
+        end
+      end
     end
   elseif next(self.sel) then
     for i, n in ipairs(list) do
@@ -897,8 +914,7 @@ function view:render(buf, ctx)
     roll:fill(cx, self.top - self.pitch, cw, 1, nil, off and "CursorOff" or "RollCursor")
   end
   -- The selection of visual mode: a stretch of time, a block, or whole pitches.
-  local selection = ctx.focused and paw.selection.extent()
-  if selection then
+  for _, selection in ipairs(ctx.focused and self:visual_regions() or {}) do
     local x0, x1 = math.max(0, x_of(self, selection.c0, zoom)), math.min(tw, x_of(self, selection.c1, zoom))
     local y0, y1 = math.max(0, self.top - selection.r1), math.min(rows - 1, self.top - selection.r0)
     if selection.kind == "line" then
@@ -1047,6 +1063,49 @@ function view:on_mouse(event)
   self.pitch = util.clamp(self.pitch, self.top - g.rows + 1, self.top)
   api.ui_redraw()
 end
+
+--- A note of the vocal editor in a set: a note of the clip, by its id.
+paw.selection.kind("vocal_note", {
+  view = "utau",
+  noun = "note",
+  plural = "notes",
+  at = function()
+    local note = view:note()
+    return note and note.id and { kind = "vocal_note", id = note.id, owner = view.clip_id } or nil
+  end,
+  regions = function(refs)
+    local out = {}
+    if not view.clip_id then return out end
+    local wanted = {}
+    for i, ref in ipairs(refs) do
+      if ref.owner == view.clip_id then wanted[ref.id] = i end
+    end
+    for _, n in ipairs(notes.list(view.clip_id)) do
+      local i = wanted[n.id]
+      if i then
+        out[i] = {
+          view = "utau",
+          kind = "block",
+          r0 = n.pitch,
+          r1 = n.pitch,
+          c0 = n.start,
+          c1 = n.start + n.length,
+          made = "object",
+        }
+      end
+    end
+    return out
+  end,
+  name = function(ref)
+    for _, n in ipairs(view.clip_id and notes.list(view.clip_id) or {}) do
+      if n.id == ref.id then return n.lyric and n.lyric ~= "" and n.lyric or paw.music.name(n.pitch) end
+    end
+    return "the note"
+  end,
+  go = function(_, region)
+    if region then view.grid.set(region.r0, region.c0) end
+  end,
+})
 
 paw.ui.view("utau", view)
 paw.ui.dock("utau", { side = "bottom", hidden = true })

@@ -260,6 +260,7 @@ local win_resized: events.Event<WinResized> = events.event("win.resized")
 
 local record M
   type DesktopFocus = DesktopFocus
+  type ViewFocused = ViewFocused
   type Bar = Bar
   type Message = Message
   type TitlebarOptions = TitlebarOptions
@@ -345,6 +346,8 @@ local record M
   has_focus: boolean
   --- The event `ui.focus`: the terminal (mode 1004) or the window got the focus of the desktop, or lost it.
   desktop_focus: events.Event<DesktopFocus>
+  --- The event `view.focused`: a view got the keys (`view`, and `old` the view that had them).
+  view_focused: events.Event<ViewFocused>
   --- The layout the configuration starts with (`paw.layout.start`).
   start_layout: L.Spec
 
@@ -452,6 +455,7 @@ end
 
 M.stamp_misses = {}
 M.desktop_focus = events.event("ui.focus")
+M.view_focused = view_focused
 M.messages = messages.list
 M.rects = {}
 rawset(M as {string:Buf}, "Buf", Buf)

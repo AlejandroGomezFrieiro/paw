@@ -10,8 +10,11 @@ local type Untyped = require("paw.untyped")
 local record partial
    record Controls
       chosen: function(clip: integer): {integer}
+      connect: function(get: function(): contracts.Selection, choose: function(refs: {contracts.ObjectRef}))
       fraction: function(kind: string, value: number): number
+      fresh: function(clip: integer): boolean
       is: function(control: types.Control, kind: string, number: integer): boolean
+      remove: function(clip: integer, places?: {integer}): integer
       metamethod __index: function(Controls, string): Untyped
    end
    record Ext

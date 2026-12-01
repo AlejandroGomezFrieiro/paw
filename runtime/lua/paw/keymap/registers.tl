@@ -133,17 +133,28 @@ function M.stop()
   api.ui_redraw()
 end
 
---- Play the keys in a register `n` times. `@` as the name plays the last register again.
-function M.play(name: string, n?: integer)
+--- The keys of the macro in register `name`, which becomes the register
+--- that `@@` plays: `@` names the last one. Nil, with a warning, when the
+--- register holds no macro.
+function M.macro(name: string): string, string
   if name == "@" then
     name = last_macro
   end
   local value = name and M.registers[name:lower()]
   if not (value and value.kind == "keys") then
-    return paw.notify("no macro in register `" .. tostring(name) .. "`", "warn")
+    paw.notify("no macro in register `" .. tostring(name) .. "`", "warn")
+    return nil
   end
   last_macro = name
-  local keys = (value as Macro).keys
+  return (value as Macro).keys, name
+end
+
+--- Play the keys in a register `n` times. `@` as the name plays the last register again.
+function M.play(name: string, n?: integer)
+  local keys = M.macro(name)
+  if not keys then
+    return
+  end
   for _ = 1, n or 1 do
     if not M.replay(keys) then
       break

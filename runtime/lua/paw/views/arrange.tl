@@ -1087,6 +1087,26 @@ local function lane_header(headers: Buf, y: integer, lh: integer, hue: Hue, styl
   end
 end
 
+--- The points of the lane `lane` that the set of visual mode holds: a
+--- cell each, at its time.
+local function draw_points(timeline: Buf, ax: Axis, lane: integer, y: integer, lh: integer)
+  local sel = selections.get()
+  if not (sel and sel.kind == "point") then
+    return
+  end
+  for i, member in ipairs(sel.members) do
+    if member.ref.owner == lane then
+      local x = ax:x_of(member.region.c0)
+      if x >= 0 and x < timeline.width then
+        local props: contracts.SelectionProps = {
+          member = #sel.members > 1 and i == sel.primary and "primary" or "member"
+        }
+        timeline:mark("selection", x, y, 1, lh, props)
+      end
+    end
+  end
+end
+
 --- One automation lane row: the header names what the lane moves, its value
 --- at the cursor and whether it is read or bypassed; the timeline has its
 --- curve and points.
@@ -1146,11 +1166,13 @@ function view:draw_lane_row(headers: Buf, timeline: Buf, row: Row, lines: {GridL
     end
     curve(timeline, 0, y, tw, lh, l.point_count > 0 and lane_sampler(l.id, ax, nil, lo, hi) or nil, o)
   end
+  draw_points(timeline, ax, l.id, y, lh)
   if not on then
     return
   end
   -- A selection on this lane: the stretch of time chosen.
-  local selection = selections.extent()
+  local sel = selections.get()
+  local selection = sel and sel.family == "ranges" and selections.span(sel)
   if selection then
     local x0 = math.max(0, ax:x_of(selection.c0))
     local x1 = math.min(tw, ax:x_of(selection.c1))
@@ -2707,6 +2729,9 @@ selections.kind(
     noun = "clip",
     plural = "clips",
     at = function(): contracts.ObjectRef
+      if paw.cursor.lane_id() then
+        return nil
+      end
       local c = paw.cursor.clip()
       return c and {kind = "clip", id = c.id, owner = api.clip_get(c.id).part}
     end,

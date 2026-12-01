@@ -14,6 +14,7 @@
 --- asks it for the set that an operator acts on.
 local api = require("paw.api")
 local events = require("paw.events")
+local registry = require("paw.registry")
 local options = require("paw.options")
 local marks = require("paw.keymap.marks")
 local timegrid = require("paw.timegrid")
@@ -110,14 +111,23 @@ local record Changed
   selection: Selection
 end
 
+--- The event `selection.kind`: a kind of object was declared.
+local record Declared
+  name: string
+  view: string
+end
+
 local record M
   type Changed = Changed
+  type Declared = Declared
   type Made = Made
   type Saved = Open
   --- The event `selection.changed`: the set of a window changed. Sent at the end of a turn.
   changed: events.Event<Changed>
   --- The kinds of objects, by name (`kind`).
   kinds: {string: SelectionKind}
+  --- The event `selection.kind`: a kind of object was declared (`name`, and `view` its view).
+  declared: events.Event<Declared>
   --- True while `with` runs a function.
   within: function(): boolean
   go: function(member: Member)
@@ -125,7 +135,15 @@ local record M
 end
 
 M.changed = events.event("selection.changed")
+M.declared = events.event("selection.kind")
 M.kinds = {}
+
+--- The main kind of each view: the first that names it.
+local mains: {string: string} = {}
+--- The kinds of each view, in the order they were declared.
+local by_view: {string: {string}} = {}
+--- The extension that declared each kind; nil for the core's.
+local owners: {string: string} = {}
 
 local state: Kept = {last = {}}
 paw.seats.keep(
@@ -252,9 +270,58 @@ end
 --- view whose sets hold it, `spec.noun` and `spec.plural` its words,
 --- `spec.at()` the thing under the cursor, `spec.regions(refs)` where each
 --- thing is (nil for one that is gone), `spec.name(ref, region)` its name
---- in a message, and `spec.go(ref, region)` puts the cursor on it.
+--- in a message, and `spec.go(ref, region)` puts the cursor on it. The
+--- first kind of a view is its main kind.
 function M.kind(name: string, spec: SelectionKind)
+  local known = M.kinds[name] ~= nil
   M.kinds[name] = spec
+  owners[name] = registry.owner and registry.owner()
+  mains[spec.view] = mains[spec.view] or name
+  if not known then
+    by_view[spec.view] = by_view[spec.view] or {}
+    table.insert(by_view[spec.view], name)
+  end
+  events.emit(M.declared, {name = name, view = spec.view})
+end
+
+--- Take away the kind `name`: the next kind of its view becomes the main.
+local function forget(name: string)
+  local spec = M.kinds[name]
+  M.kinds[name], owners[name] = nil, nil
+  local list = by_view[spec.view] or {}
+  for i = #list, 1, -1 do
+    if list[i] == name then
+      table.remove(list, i)
+    end
+  end
+  if mains[spec.view] == name then
+    mains[spec.view] = list[1]
+  end
+end
+
+--- An extension that unloads, and takes its kinds with it.
+local record Unloading
+  name: string
+end
+events.on(
+  events.event("ext.unloading") as events.Event<Unloading>,
+  function(e: Unloading)
+    local gone: {string} = {}
+    for name, owner in pairs(owners) do
+      if owner == e.name then
+        gone[#gone + 1] = name
+      end
+    end
+    for _, name in ipairs(gone) do
+      forget(name)
+    end
+  end
+)
+
+--- The kinds of the view `view`, in the order they were declared: the
+--- main kind first.
+function M.kinds_of(view: string): {string}
+  return by_view[view] or {}
 end
 
 --- The members of the things `refs`, where they are now; the things that
@@ -479,6 +546,24 @@ end
 --- Put back the last set that `saved` gave.
 function M.put_last(saved: Open)
   state.last[place()] = saved
+end
+
+--- Make `sel` the last set of the place of `win` (the window with the
+--- keys when nil), for `gv` to open: what a window that shows the set of
+--- an editor's subject without visual mode (the event list) changes.
+function M.set_last(sel: Selection, win?: Window)
+  if not sel then
+    state.last[place(win)] = nil
+    return
+  end
+  local members: {Member} = {}
+  for i, m in ipairs(sel.members) do
+    members[i] = m
+  end
+  state.last[place(win)] = {
+    view = sel.view, family = sel.family, kind = sel.kind, members = members, primary = members[sel.primary]
+  }
+  api.ui_redraw()
 end
 
 --- Open the last set of the window with the keys again, with the cursor
@@ -877,7 +962,9 @@ function M.span(sel: Selection): Region
       out = paw.util.copy(r)
     else
       out.r0, out.r1 = math.min(out.r0, r.r0), math.max(out.r1, r.r1)
-      out.c0, out.c1 = math.min(out.c0, r.c0), math.max(out.c1, r.c1)
+      if out.c0 and r.c0 then
+        out.c0, out.c1 = math.min(out.c0, r.c0), math.max(out.c1, r.c1)
+      end
       if out.kind ~= r.kind then
         out.kind = "block"
       end
@@ -982,11 +1069,7 @@ end
 --- The name of the main kind of `view`: the kind whose sets the view
 --- holds, or nil.
 function M.main(view: string): string
-  for name, spec in pairs(M.kinds) do
-    if spec.view == view then
-      return name
-    end
-  end
+  return mains[view]
 end
 
 --- The members of `sel` that `test(member, index)` keeps, as a set: the

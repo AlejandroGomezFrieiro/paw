@@ -87,6 +87,8 @@ it shows.
 | `Delete`, `x` | Delete the selected moves. |
 | Right click | A menu: select all, clear the selection, delete, clear the controller. |
 
+The selected moves are the selection of the piano roll, a set of moves in visual mode. `x` and `d` on it delete the moves in one undo step, and the keys that act on notes refuse with a message. `Esc` ends the selection, and `gv` gives it back while the moves of the clip are as they were.
+
 ### Terminal
 
 `:controls.line cc 74 0 127` draws a line over the selection of the piano roll, or over its full clip. Other forms are `:controls.line bend -8192 8191` and `:controls.line pressure 0 127`.
@@ -119,6 +121,7 @@ While `paw.opt.editor_follow` is on, the cursor of the list follows the cursor o
 | `<CR>`, `i`, `c`, double click | change the cell under the cursor |
 | `x`, `dd`, `<Del>` | delete the row |
 | `a`, `o` | add a move at the time of the row |
+| `m` | add the note of the row to the selection of the clip, or take it out; `gv` in the piano roll opens that selection |
 | `K` | describe the row, with each of its cells |
 | `\v` | show the clip in another editor, in this window |
 | `q` | show what the window showed before the list, or close the window |

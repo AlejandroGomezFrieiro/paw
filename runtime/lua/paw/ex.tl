@@ -2214,6 +2214,14 @@ local function normal(ctx: Context): Result
     return
   end
   local r = range_of(ctx, ".")
+  local set = r.selection
+  if set and (#set.members > 1 or set.family == "objects") then
+    if keys == "" then
+      fail("`normal` needs keys to type: `:'<,'>normal x`")
+    end
+    keymap().at_members(set, keymap().parse(keys), "typed `" .. keys .. "`")
+    return
+  end
   local places: {function()} = {}
   if r.items then
     for i, item in ipairs(r.items) do

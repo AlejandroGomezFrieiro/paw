@@ -295,6 +295,40 @@ test("drums: visual mode selects hits to change together", function()
   eq(hits(clip), "38@1", "the cursor is back where the selection began, and V then x clears that row")
 end)
 
+test("drums: m makes a set of hits apart, and - and x act on each in one undo step", function()
+  local _, clip = drum_part()
+  clip:add_notes({
+    { pitch = 36, start = 0, length = 0.25 },
+    { pitch = 36, start = 1, length = 0.25 },
+    { pitch = 36, start = 2, length = 0.25 },
+  })
+  api.undo_checkpoint()
+  local said = function() return paw.ui.messages[#paw.ui.messages].text end
+  keys("0vm")
+  eq(said(), "added Kick at 1.1.00: 1 hit", "v then m on a hit makes a set of it")
+  keys("8lm")
+  eq(said(), "added Kick at 1.3.00: 2 hits", "m adds the hit two beats on")
+  keys("-")
+  eq(hits(clip, true), "36@0:84 36@1:100 36@2:84", "- makes the two members softer, not the hit between")
+  keys("u")
+  eq(hits(clip, true), "36@0:100 36@1:100 36@2:100", "one u takes it back")
+  keys("gvx")
+  eq(hits(clip), "36@1", "gv and x delete the members")
+  keys("u")
+  eq(hits(clip), "36@0 36@1 36@2", "one u puts them back")
+end)
+
+test("drums: the keys of a set stay after the extension unloads and loads again", function()
+  local path = paw.ext.loaded.drums.path
+  eq(paw.ext.unload("drums"), true, "drums unloads")
+  eq(paw.ext.load(path).ok, true, "and loads again")
+  local _, clip = drum_part()
+  clip:add_notes({ { pitch = 36, start = 0, length = 0.25 }, { pitch = 36, start = 2, length = 0.25 } })
+  api.undo_checkpoint()
+  keys("0vm8lm")
+  eq(paw.ui.messages[#paw.ui.messages].text, "added Kick at 1.3.00: 2 hits", "m makes a set of hits again")
+end)
+
 test("drums: > and < move hits by a step", function()
   local _, clip = drum_part()
   clip:add_note({ pitch = 36, start = 0, length = 0.25 })

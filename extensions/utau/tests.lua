@@ -534,6 +534,37 @@ test("utau: in the vocal editor h and l go to the lines of the song's grid, and 
   eq(editor.tick, 6 * TPQ, "3l: three lines on")
 end)
 
+test("utau: in the vocal editor m makes a set of notes apart, and d deletes each in one undo step", function()
+  T.start()
+  load()
+  local _, clip = vocal("Lead", { 60, 62, 64, 65 }, 0)
+  local editor = require("utau.editor").editor
+  editor:edit(clip.id)
+  paw.ui.focus("utau")
+  api.undo_checkpoint()
+  local said = function() return paw.ui.messages[#paw.ui.messages].text end
+  local function pitches()
+    local out = {}
+    for i, n in ipairs(clip:notes()) do
+      out[i] = n.pitch
+    end
+    return table.concat(out, " ")
+  end
+  editor.pitch = 60
+  editor:set_beat(0)
+  T.keys("vm")
+  eq(said(), "added - あ: 1 note", "v then m on a note makes a set of it")
+  editor.pitch = 64
+  editor:set_beat(2)
+  T.keys("m")
+  eq(said(), "added - う: 2 notes", "m adds the note of beat three")
+  eq(#editor:selected(), 2, "the editor's notes selected are the members")
+  T.keys("d")
+  eq(pitches(), "62 65", "d deletes the two members, not the note between")
+  T.keys("u")
+  eq(pitches(), "60 62 64 65", "one u puts them back")
+end)
+
 test("utau: in the vocal editor a short bar of the song's meter and swing move the lines", function()
   local cases = {
     { what = "7/8 from bar 2", grid = 1, timesig = "timesig 7/8 at 2", from = 6, keys = "ll", want = 7.5 },

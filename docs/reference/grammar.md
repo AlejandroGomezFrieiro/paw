@@ -157,7 +157,7 @@ A selection is a set of members. Each member is a range of `v`, `V` or `Ctrl-v`,
 | `,` | Keeps only the primary member. |
 | `]m` `[m` | Go to the next member and to the member before, and make it the primary member. |
 | `K` | Describes the selection and its primary member. |
-| `s` | Selects the things in the selection that a query finds: the notes in each range of the piano roll, the clips in each range of the arrange view, or the notes of each clip of a selection of clips. Press `Enter` with nothing typed to take all of them. The selection becomes a selection of things. |
+| `s` | Selects the things in the selection that a query finds: the notes in each range of the piano roll, the clips in each range of the arrange view, or the notes of each clip of a selection of clips. Press `Enter` with nothing typed to take all of them. The selection becomes a selection of things. In the mixer, `s` solos the parts of the set instead. |
 | `g/` | Keeps the members that a query finds. A range stays when a thing in it matches, and a clip stays when it or one of its notes matches. |
 | `g!` | Keeps the members that a query does not find. |
 | `Alt-s` | Splits each range at the bar lines. A count gives the bars of each piece: `2 Alt-s` makes pieces of two bars. |
@@ -168,7 +168,27 @@ A selection is a set of members. Each member is a range of `v`, `V` or `Ctrl-v`,
 
 The lines of a split come from the grid of the window, so they follow the time signature, the swing and the scope. A pattern of steps uses the grid of the window, starts again at each bar line, keeps the cells under an `x` and drops the cells under a `.`: on a grid of 1/8, `.x` keeps the off-beats. On a selection of things, a pattern keeps the members by their order (`x.` keeps every other note), and the other splits refuse.
 
-An operator acts on every member, from the last to the first, and the change is one undo step. Its name has the count, as in `undid Delete 3 clips`. In the arrange view, `Ctrl` and a click, `Shift` and a click, and a box drawn with the pointer choose clips in the same set. The arrange view and the piano roll have these keys. Each window has its own selection, and the windows of one clip in an editor share one selection while `paw.opt.editor_follow` is on.
+An operator acts on every member, from the last to the first, and the change is one undo step. Its name has the count, as in `undid Delete 3 clips`. In the arrange view, `Ctrl` and a click, `Shift` and a click, and a box drawn with the pointer choose clips in the same set. Each window has its own selection, and the windows of one clip in an editor share one selection while `paw.opt.editor_follow` is on.
+
+### Sets in each view
+
+Each view below has the keys of a set, and `m` takes the thing under the cursor:
+
+| View | What `m` takes | Notes |
+| --- | --- | --- |
+| Arrange view | a clip, or a point on an automation lane row | On a lane row, `+` `-`, `x`, `L` and `H` act on each point of the set. |
+| Piano roll | a note | The velocity lane draws the bars of the notes of the set in front, in the color of the selection. |
+| Devices view | a node | The nodes need not follow each other. `gc` bypasses each one. |
+| Mixer | the part of a strip | `gc` mutes each part, and `+` `-` change the row under the cursor on each strip. |
+| Drum grid | a hit | `+` `-` and `x` act on each hit. |
+| Notation | a note | `+` `-` and `x` act on each note. |
+| Vocal editor | a note | `d` and the other operators act on each note. |
+
+Some views add keys of their own for a set:
+
+- In the devices view, `gs` wraps only nodes that follow each other in one branch. On a set of nodes apart it refuses with `gs wraps nodes that follow each other in one branch: the selection has 2 pieces`. `Enter` takes a set of nodes to the inspector, and the inspector shows the primary member. Its value keys and `c` then change the parameter on each device of the set that has it, and the message says `Threshold on 2 devices`. The inspector changes one device again when the keys go to another view.
+- In the piano roll, the controller moves that the pointer chooses in the lane under the notes are a set of moves. `x` and `d` take them away in one undo step, and the other operators refuse with `this key acts on notes: on a set of controller moves, x and d take them away`.
+- In the event list, `m` adds the note of the row to the set of its clip, or takes it out, and a bar at the left of the row shows each member. The set is the last set of the clip, so `gv` in the piano roll opens it. A row of a controller move refuses, because the moves of a set are chosen in the lane under the piano roll.
 
 A selection of `v` or `Ctrl-v` includes the cell under the cursor, in the same way that the selection of Vim includes the character under the cursor. At a grid of one beat, `v15l` selects 16 beats, which are four bars of four beats, and `v15h` from beat 15 selects the same 16 beats. When the cursor is on a note (or a drum hit), the selection includes the whole note. `V` selects whole rows.
 
@@ -184,20 +204,32 @@ A selection of `v` or `Ctrl-v` includes the cell under the cursor, in the same w
 | `"a` | Names register `a` for the next command (`"ayy`, `"ap`). |
 | `"_` | The register that keeps nothing. |
 | `"0` | The register of the last copy. |
-| `:registers` | Shows the registers. |
+| `:registers` | Shows the registers. A register of a selection of several ranges shows its count of pieces, how many beats they span, and the clips or notes in them: `pieces  2 pieces over 12 beats, 2 clips`. |
 
 Pasted time replaces the music that was there. With `paw.opt.ripple = true`,
 a delete closes the gap and a paste moves the music after it.
+
+A yank or a delete of a selection of several ranges keeps one piece for each range, with its place from the first range in rows and beats. `p` and `P` in normal mode put every piece at the cursor at its place, so the gaps between the pieces stay, and the message says `pasted 2 pieces over 12 beats`.
+
+The pieces go in one after another, in the order of the members, so a later piece replaces what an earlier piece put where they overlap. A piece that would go below the last part, before the start of the song, or outside the pitches 0 to 127 stays out, and the message warns: `pasted 1 of 2 pieces over 4 beats: the others do not fit`. `p` in visual mode puts a register of one piece into each member, and a register of as many pieces as members puts piece 1 into member 1, piece 2 into member 2, and so on. Other counts refuse with `the register has 3 pieces and the selection 2`.
 
 ## Repeat and macros
 
 | Keys | Effect |
 | --- | --- |
 | `.` | Repeats the last change, with a new count if you give one. |
+| `.` in visual mode | Does the last change on each member of the selection, in one undo step. |
 | `qa` | Records keys into register `a`, until the next `q`. |
 | `@a` | Plays the keys of register `a`. `5@a` plays them five times. |
+| `@a` in visual mode | Plays the keys of register `a` at each member of the selection. |
 | `@@` | Plays the last macro again. |
 | `@:` | Repeats the last command line. |
+
+After a change in visual mode on a selection of several members, or of things, `.` remembers the change and the selection, not the keys that made them. In normal mode, `.` then puts the same shape at the cursor: the primary member goes to the cursor, and each other member keeps its place from it. After a change on a selection of things, such as clips or notes, `.` in normal mode acts on the thing under the cursor. In another view than the one of the change, `.` changes nothing and says where the change was. In visual mode, `.` does the last change on each member of the selection that is open now.
+
+`@a` in visual mode and `:'<,'>normal keys` type the keys in normal mode at each member, from the last member to the first, with the cursor on the thing of the member or at the start of its range. All of it is one undo step, and the message says where it ran: `played @a at 3 clips`. `.` in visual mode after a change of normal mode types the keys of the change at each member in the same way.
+
+A run fails when a key gives an error, or when it gives a warning and changes nothing. A run that fails stops the rest, and the members that ran before it stay changed in that undo step. The message names the member and the reason: `played @a at 1 of 3 clips: stopped at Pad 7: no notes`. A warning of a run that did its work does not stop the rest, and the message counts the warnings at the end: `played @a at 50 clips, 3 warnings`.
 
 ## Prompts in insert mode
 

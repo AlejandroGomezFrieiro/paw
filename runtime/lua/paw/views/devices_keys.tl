@@ -46,6 +46,7 @@ local type Kind = contracts.InsertKind
 --- keys of the graph call.
 local record Inspector
   float_full: function()
+  carry: function(ids: {integer})
 end
 
 local view = devices.view
@@ -1488,6 +1489,49 @@ local function ask_kind(fn: function(kind: string, branches: integer))
   end
 end
 
+--- The node or split that holds `id` at once, nil at the top level.
+local function holder_of(id: integer): integer
+  local place = view:places()[id]
+  if not place then
+    return nil
+  end
+  return place.branch ~= id and place.branch or place.split
+end
+
+--- How many runs of nodes that follow each other in one branch the
+--- nodes `ids` make, with each node inside another of them left out.
+local function pieces(ids: {integer}): integer
+  local set: {integer: boolean} = {}
+  for _, id in ipairs(ids) do
+    set[id] = true
+  end
+  local places = view:places()
+  local runs: {string: {integer}} = {}
+  local count = 0
+  for _, id in ipairs(ids) do
+    local outer = holder_of(id)
+    while outer and not set[outer] do
+      outer = holder_of(outer)
+    end
+    local place = places[id]
+    if not outer and place then
+      local key = place.branch == id and "s" .. tostring(place.split) or "b" .. tostring(place.branch)
+      runs[key] = runs[key] or {}
+      table.insert(runs[key], place.index or 0)
+    end
+  end
+  for _, list in pairs(runs) do
+    table.sort(list)
+    count = count + 1
+    for i = 2, #list do
+      if list[i] ~= list[i - 1] + 1 then
+        count = count + 1
+      end
+    end
+  end
+  return count
+end
+
 --- Wrap `ids` in a split of `kind`; a rack asks for its name.
 local function wrap(ids: {integer}, kind: string, branches: integer)
   local function make(name: string)
@@ -1510,6 +1554,12 @@ operator(
     local ids = targets(reg)
     if #ids == 0 then
       return paw.notify("nothing here to wrap", "warn")
+    end
+    local n = pieces(ids)
+    if n > 1 then
+      return paw.notify(
+        "gs wraps nodes that follow each other in one branch: the selection has " .. n .. " pieces", "warn"
+      )
     end
     ask_kind(function(kind: string, branches: integer) wrap(ids, kind, branches) end)
   end,
@@ -1696,6 +1746,30 @@ map(
     end
   end,
   "Go to the inspector of the node: its window, or a float on a short screen"
+)
+map(
+  "<CR>",
+  function()
+    local sel = selection.get()
+    local ids = sel and view:chosen(sel) or {}
+    if sel and sel.family == "objects" then
+      view.cursor = sel.members[sel.primary].ref.id
+    end
+    local members: {integer} = {}
+    for _, id in ipairs(ids) do
+      local place = view:places()[id]
+      if place and place.device then
+        members[#members + 1] = place.device.id
+      end
+    end
+    (paw.ui.views:get("inspector") as Inspector).carry(members)
+    paw.ui.focus("inspector")
+    if #members > 1 then
+      paw.notify("the value keys of the inspector change " .. #members .. " devices")
+    end
+  end,
+  "Go to the inspector of the primary member: its value keys change each device of the set",
+  {mode = "x"}
 )
 map(
   "<localleader>i",
