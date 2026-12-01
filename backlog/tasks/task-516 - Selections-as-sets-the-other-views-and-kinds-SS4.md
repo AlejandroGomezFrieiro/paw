@@ -4,7 +4,7 @@ title: 'Selections as sets: the other views and kinds (SS4)'
 status: In Progress
 assignee: []
 created_date: '2026-11-30T20:21:00Z'
-updated_date: '2026-12-01T01:37:00Z'
+updated_date: '2026-12-01T02:52:00Z'
 labels:
   - agent:builder
   - ux
@@ -45,4 +45,12 @@ Bundle SS4 of the selection design backlog/docs/designs/selection-sets.md (ADR 0
 
 <!-- SECTION:NOTES:BEGIN -->
 2026-12-01: the SS3 builder continues here, based on the SS3 branch.
+
+2026-12-01: reported (one branch, full suite 218/218). In review.
+
+2026-12-01: review: fix first (point moves of a set lose points; M/s on a mixer set; inspector guard). Sent back with a merge of main (PR7 conflicts). SS3 lands with SS4.
+
+2026-12-01: review fixes and the merge of main done (full suite 219/219). Decided: in the mixer, x-mode s solos the set (kinds without inside keep s free). Last small round, then SS3+SS4 merge together.
+
+2026-12-01: mixer x-mode s solos the set. Merge queue (with SS3) after TASK-470.
 <!-- SECTION:NOTES:END -->
