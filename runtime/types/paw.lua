@@ -3284,6 +3284,8 @@ function paw.editor.shown(kind) end
 
 --- The clip that the window `win` shows in a note editor, or nil: the
 --- subject that the windows of its editors share a selection of.
+--- It makes no state of the window: a window that has none yet shows
+--- the state of the view.
 ---@param win any
 function paw.editor.subject_of(win) end
 
@@ -4292,33 +4294,18 @@ function paw.freeze_block.words(name, state) end
 --- (for `act.band`), `beat`, `length`, `name`, `color`, `active` and `hint`.
 function paw.frontend.band_state() end
 
---- Choose a set of clips (`{ [id] = true }`), as visual mode's selection:
---- what `:select` does.
----@param set any
-function paw.frontend.choose_clips(set) end
+--- Make the things `refs` of the kind `kind` (`paw.selection.kind`) the
+--- set of visual mode in their view, the last one its primary member, as
+--- the pointer chooses them. None ends visual mode. What `:select` does.
+---@param kind any
+---@param refs any
+function paw.frontend.choose(kind, refs) end
 
---- Choose notes of `clip` by their places (`{ [place] = true }`), as the
---- pointer would: what `:select` does.
----@param clip any
----@param places any
-function paw.frontend.choose_notes(clip, places) end
-
---- The ids of the chosen clips, in order: the clips of the selection of
---- clips in visual mode, else the clip of a plain click.
-function paw.frontend.chosen_clips() end
-
---- The places of the selected notes of `clip`, in order. None if the notes
---- of the clip changed after the selection.
----@param clip any
-function paw.frontend.chosen_notes(clip) end
-
---- Every chosen note of the clips the roll edits, as `{ clip, place }`.
-function paw.frontend.chosen_refs() end
-
---- The chosen notes of `clip` (and of the clips edited with it) in words,
---- for a toolbar: `3 notes · 5.1.00 – 5.3.00`, or "" with none chosen.
----@param clip any
-function paw.frontend.chosen_text(clip) end
+--- Make `sel` the set of visual mode in its view, as the pointer chooses:
+--- the view gets the keys and visual mode starts. A nil `sel` ends visual
+--- mode.
+---@param sel any
+function paw.frontend.choose_set(sel) end
 
 --- Tells if paw would lose data if it closes now: { modified, name, path }.
 function paw.frontend.closing() end
@@ -4445,6 +4432,10 @@ function paw.frontend.routing(part) end
 --- `after` runs once it is saved.
 ---@param after any
 function paw.frontend.save_as(after) end
+
+--- The set of the window with the keys, in short, or nil outside visual
+--- mode: what `Modal.selection` holds.
+function paw.frontend.selection() end
 
 --- A part's sends as `{ name, level }`, the level in dB.
 ---@param part any
@@ -10262,6 +10253,11 @@ function paw.selection.after_turn() end
 ---@param sel any
 function paw.selection.chip(sel) end
 
+--- The ids of the things of the kind `kind` in the set of the window with
+--- the keys, in order: none when that window is not the view of the kind.
+---@param kind any
+function paw.selection.chosen(kind) end
+
 --- Close the set of `win` without keeping it for `gv`.
 ---@param win any
 function paw.selection.clear(win) end
@@ -10333,8 +10329,8 @@ function paw.selection.keep_primary() end
 --- Declare a kind of object that a selection can hold: `spec.view` the
 --- view whose sets hold it, `spec.noun` and `spec.plural` its words,
 --- `spec.at()` the thing under the cursor, `spec.regions(refs)` where each
---- thing is (nil for one that is gone), `spec.name(ref)` its name in a
---- message, and `spec.go(ref)` puts the cursor on it.
+--- thing is (nil for one that is gone), `spec.name(ref, region)` its name
+--- in a message, and `spec.go(ref, region)` puts the cursor on it.
 ---@param name any
 ---@param spec any
 function paw.selection.kind(name, spec) end

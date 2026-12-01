@@ -752,7 +752,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.editor.open(clip, name)`: Open `clip` in the editor `name`, or in the default editor of its kind (`paw.opt.editors`): the view of the editor in the window, then its `open`, else `view:edit(clip)`. Gives false and the reason when it cannot: no editor, an editor of another kind, or one of placement tool or program.
 - `paw.editor.paint_layers(layer)`: Draw each layer of the note editors with `layer`.
 - `paw.editor.shown(kind)`: The view of the note editor of `kind` (`"midi"` when not given) that shows on the screen: the focused editor, else the default editor when a window shows it. Nil when none shows.
-- `paw.editor.subject_of(win)`: The clip that the window `win` shows in a note editor, or nil: the subject that the windows of its editors share a selection of.
+- `paw.editor.subject_of(win)`: The clip that the window `win` shows in a note editor, or nil: the subject that the windows of its editors share a selection of. It makes no state of the window: a window that has none yet shows the state of the view.
 - `paw.editor.switch(name)`: Show the clip of the window with the keys in the editor `name`, in the same window, with the same cursor. `Ctrl-^` shows the editor before again. Gives false and the reason when it cannot: no editor in the window, no clip, or an editor that does not edit the clip.
 - `paw.editor.view(kind)`: The view of the note editor that the modules serve: the focused editor of `kind` (`"midi"` when not given), else the default editor of the kind when it is a view. Nil when neither is.
 
@@ -1007,12 +1007,8 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 ## Module paw.frontend
 
 - `paw.frontend.band_state()`: The bands that have entries, as rows from 0 below the ruler: `{ rows, entries }`. Each entry has its `row`, its `band` and `index` (for `act.band`), `beat`, `length`, `name`, `color`, `active` and `hint`.
-- `paw.frontend.choose_clips(set)`: Choose a set of clips (`{ [id] = true }`), as visual mode's selection: what `:select` does.
-- `paw.frontend.choose_notes(clip, places)`: Choose notes of `clip` by their places (`{ [place] = true }`), as the pointer would: what `:select` does.
-- `paw.frontend.chosen_clips()`: The ids of the chosen clips, in order: the clips of the selection of clips in visual mode, else the clip of a plain click.
-- `paw.frontend.chosen_notes(clip)`: The places of the selected notes of `clip`, in order. None if the notes of the clip changed after the selection.
-- `paw.frontend.chosen_refs()`: Every chosen note of the clips the roll edits, as `{ clip, place }`.
-- `paw.frontend.chosen_text(clip)`: The chosen notes of `clip` (and of the clips edited with it) in words, for a toolbar: `3 notes · 5.1.00 – 5.3.00`, or "" with none chosen.
+- `paw.frontend.choose(kind, refs)`: Make the things `refs` of the kind `kind` (`paw.selection.kind`) the set of visual mode in their view, the last one its primary member, as the pointer chooses them. None ends visual mode. What `:select` does.
+- `paw.frontend.choose_set(sel)`: Make `sel` the set of visual mode in its view, as the pointer chooses: the view gets the keys and visual mode starts. A nil `sel` ends visual mode.
 - `paw.frontend.closing()`: Tells if paw would lose data if it closes now: { modified, name, path }.
 - `paw.frontend.completions(prompt)`: The candidates of a prompt, as the terminal shows them above the line. These are the candidates in view around the selected one, as `{ label, desc }`. `chosen` is the place of the selected candidate among them (0 for none).
 - `paw.frontend.content_key(clip)`: What changes exactly when what a clip shows inside does: its notes and controller moves (fetch `M.preview` again then), or its waveform (fetch `M.peaks` again then). Nil for a MIDI clip with no notes yet.
@@ -1043,6 +1039,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 
   A part cannot play into itself or into a part that plays into it.
 - `paw.frontend.save_as(after)`: Save the project under a new name: type it at a prompt that starts with the name of the project. A relative name goes where `:w name` puts it (`paw.files.here()`), `..` and `~` go elsewhere, and Tab completes. `after` runs once it is saved.
+- `paw.frontend.selection()`: The set of the window with the keys, in short, or nil outside visual mode: what `Modal.selection` holds.
 - `paw.frontend.send_list(part)`: A part's sends as `{ name, level }`, the level in dB.
 - `paw.frontend.sidechain_menu(device)`: The menu of the side-chain of a device: "None" first, then the parts that it can listen to. The last item tells if it takes the sound before their fader. Each is `{ label, checked }`. `act.choose_sidechain` takes one by place.
 - `paw.frontend.state(known)`: The data that paw sends to a graphical frontend: transport, parts, clips, devices and the modal state, as plain data. `known` is a list of the data that the frontend has already.
@@ -2493,6 +2490,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 
 - `paw.selection.after_turn()`: At the end of a turn: send `selection.changed` when the set of the window with the keys is not what it was. Only while a handler listens.
 - `paw.selection.chip(sel)`: The text of a set for the status line: `3 clips 3/3 · bars 4–8`.
+- `paw.selection.chosen(kind)`: The ids of the things of the kind `kind` in the set of the window with the keys, in order: none when that window is not the view of the kind.
 - `paw.selection.clear(win)`: Close the set of `win` without keeping it for `gv`.
 - `paw.selection.close(row, col)`: Close the open set: it becomes the last set of its place, with the cursor at `row`, `col` (when the view has the keys). Gives the column of the fixed end of the range that grew, or nil.
 - `paw.selection.count_words(sel, n)`: The words of a count of members: `3 clips`, `1 range`.
@@ -2507,7 +2505,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.selection.guarded(sel)`: A copy of `sel` that gives an error on a read of a field of a region, for an operator without `each`.
 - `paw.selection.ids(sel)`: Clip ids, or note ids by clip, that a set of objects names: nil for a set of ranges.
 - `paw.selection.keep_primary()`: `,`: keep only the primary member.
-- `paw.selection.kind(name, spec)`: Declare a kind of object that a selection can hold: `spec.view` the view whose sets hold it, `spec.noun` and `spec.plural` its words, `spec.at()` the thing under the cursor, `spec.regions(refs)` where each thing is (nil for one that is gone), `spec.name(ref)` its name in a message, and `spec.go(ref)` puts the cursor on it.
+- `paw.selection.kind(name, spec)`: Declare a kind of object that a selection can hold: `spec.view` the view whose sets hold it, `spec.noun` and `spec.plural` its words, `spec.at()` the thing under the cursor, `spec.regions(refs)` where each thing is (nil for one that is gone), `spec.name(ref, region)` its name in a message, and `spec.go(ref, region)` puts the cursor on it.
 - `paw.selection.last(win)`: The last selection of `win`, as `'<,'>` and `gv` name it: the open one, or the one that visual mode closed last there. Nil if there is none.
 - `paw.selection.made_by(key, row, col)`: The text object that made the range that grows, when the cursor is where it left it (`vic` then `ic` takes in one more).
 - `paw.selection.member_name(member)`: The name of a member in a message: the name of its thing, or the region of a range.
