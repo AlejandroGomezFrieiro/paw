@@ -728,6 +728,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 ## Module paw.edit
 
 - `paw.edit.move_places(notes, moves, whole)`: Where each move of `moves` goes when its notes are cut into pieces, in beats of the notes: the start of the note that owns it when the notes stay `whole` past a cut (the kernel's rule, `paw.api.control_owners`), so a note that plays across the edge of a comp keeps its own bend and pressure; else, and for a move of the channel, its own start.
+- `paw.edit.refuses_pieces(value)`: True, with a warning, when `value` is a register of pieces: a paste at the cursor does not put pieces yet. `p` in visual mode on as many members puts them.
 
 ## Module paw.editor
 
@@ -751,6 +752,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.editor.open(clip, name)`: Open `clip` in the editor `name`, or in the default editor of its kind (`paw.opt.editors`): the view of the editor in the window, then its `open`, else `view:edit(clip)`. Gives false and the reason when it cannot: no editor, an editor of another kind, or one of placement tool or program.
 - `paw.editor.paint_layers(layer)`: Draw each layer of the note editors with `layer`.
 - `paw.editor.shown(kind)`: The view of the note editor of `kind` (`"midi"` when not given) that shows on the screen: the focused editor, else the default editor when a window shows it. Nil when none shows.
+- `paw.editor.subject_of(win)`: The clip that the window `win` shows in a note editor, or nil: the subject that the windows of its editors share a selection of.
 - `paw.editor.switch(name)`: Show the clip of the window with the keys in the editor `name`, in the same window, with the same cursor. `Ctrl-^` shows the editor before again. Gives false and the reason when it cannot: no editor in the window, no clip, or an editor that does not edit the clip.
 - `paw.editor.view(kind)`: The view of the note editor that the modules serve: the focused editor of `kind` (`"midi"` when not given), else the default editor of the kind when it is a view. Nil when neither is.
 
@@ -1007,7 +1009,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.frontend.band_state()`: The bands that have entries, as rows from 0 below the ruler: `{ rows, entries }`. Each entry has its `row`, its `band` and `index` (for `act.band`), `beat`, `length`, `name`, `color`, `active` and `hint`.
 - `paw.frontend.choose_clips(set)`: Choose a set of clips (`{ [id] = true }`), as visual mode's selection: what `:select` does.
 - `paw.frontend.choose_notes(clip, places)`: Choose notes of `clip` by their places (`{ [place] = true }`), as the pointer would: what `:select` does.
-- `paw.frontend.chosen_clips()`: The ids of the chosen clips, in order.
+- `paw.frontend.chosen_clips()`: The ids of the chosen clips, in order: the clips of the selection of clips in visual mode, else the clip of a plain click.
 - `paw.frontend.chosen_notes(clip)`: The places of the selected notes of `clip`, in order. None if the notes of the clip changed after the selection.
 - `paw.frontend.chosen_refs()`: Every chosen note of the clips the roll edits, as `{ clip, place }`.
 - `paw.frontend.chosen_text(clip)`: The chosen notes of `clip` (and of the clips edited with it) in words, for a toolbar: `3 notes · 5.1.00 – 5.3.00`, or "" with none chosen.
@@ -1333,7 +1335,6 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.keymap.inserting()`: True in insert mode, and in a prompt that holds an insert.
 - `paw.keymap.jump(n)`: Return through the places of the jumps (with a negative `n`, go forward again).
 - `paw.keymap.jumps(view)`: The places that the cursor jumped from in a view, oldest first.
-- `paw.keymap.last_selection()`: The last selection made in the focused view, as `'<,'>` names it: the one open now, or the one visual mode last closed. Nil if there is none.
 - `paw.keymap.list(mode, view)`: Mappings that apply in `mode` for `view`, the view's own first.
 - `paw.keymap.normal(keys)`: Type keys from inside a mapping, as `:normal` does. The keys run as a part of the current command, not as a separate command.
 - `paw.keymap.on_next_key(fn)`: Run `fn` once, before the next key is handled: for what waits until the person is back at the keyboard (a file changed outside paw).
@@ -1356,7 +1357,6 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.keymap.scopes()`: Where paw finds mappings, first to last. First comes the part of the focused view that has the cursor, if the view has such parts (`view:subscope()`). For example, "arrange.lane" on an automation lane row, or a list of parts, the first part first. Then comes the view, then all views.
 - `paw.keymap.search(text, dir)`: Search the focused view for `text`, forward (`dir` 1) or back (-1).
 - `paw.keymap.search_next(dir, n)`: Move to the next (`dir` 1) or previous (-1) thing in the focused view that matches the last search. Views say what matches through `grid.search`.
-- `paw.keymap.selection()`: The region selected in the focused view, or nil outside visual mode. It goes from the cursor to the start of the selection. The cell of the later end is included, as Vim includes the character under the cursor: the region ends at the end of that cell (`grid.cell`), or one grid step later. When the view tells the size of the item there (`grid.extent`), the region ends at the later of the two. A text object that the cursor has not left ends the region where the object ends. While a command runs with `:'<,'>`, it is the selection that the command names.
 - `paw.keymap.set(lhs, rhs, opts)`: Map keys.
 
   ```lua
@@ -1383,10 +1383,9 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
   ```lua
   paw.keymap.textobject("ic", function() ... end, { view = "arrange", desc = "The clip" })
   ```
-- `paw.keymap.visual_restore()`: Open the last selection again.
-- `paw.keymap.visual_start(kind)`: Start a selection from the cursor: "v" a range of time, "V" whole rows, "b" a rectangle. The same kind again stops visual mode.
+- `paw.keymap.visual_restore()`: Open the last selection again. Gives the selection and how many of its things are gone.
+- `paw.keymap.visual_start(kind)`: Start a selection from the cursor: "v" a range of time, "V" whole rows, "b" a rectangle. The same kind again stops visual mode. In a set of ranges with no range that grows, a new range starts at the cursor. In a set of objects, visual mode stops.
 - `paw.keymap.visual_swap()`: Swap the cursor with the selection's other end.
-- `paw.keymap.with_selection(region_, fn, ...)`: Run `fn(...)` with `region` as the selection, the way `:'<,'>` runs a command: anything that asks for the selection meanwhile gets it.
 
 ## Module paw.keyrule
 
@@ -2489,6 +2488,50 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.seats.list()`: The seats there are, the instance's first.
 - `paw.seats.open(id, why)`: Give connection `id` its own seat, for a reason (`terminal`, `window`). The seat stays while a reason stays.
 - `paw.seats.within(id, fn, ...)`: Run `fn` in seat `id` (in the seat of the instance, if that seat closed), then return to the current seat.
+
+## Module paw.selection
+
+- `paw.selection.after_turn()`: At the end of a turn: send `selection.changed` when the set of the window with the keys is not what it was. Only while a handler listens.
+- `paw.selection.chip(sel)`: The text of a set for the status line: `3 clips 3/3 · bars 4–8`.
+- `paw.selection.clear(win)`: Close the set of `win` without keeping it for `gv`.
+- `paw.selection.close(row, col)`: Close the open set: it becomes the last set of its place, with the cursor at `row`, `col` (when the view has the keys). Gives the column of the fixed end of the range that grew, or nil.
+- `paw.selection.count_words(sel, n)`: The words of a count of members: `3 clips`, `1 range`.
+- `paw.selection.describe(sel)`: The lines that `K` shows for a set: what it holds, its primary member, and the keys of a set.
+- `paw.selection.drop()`: `Backspace`: take the primary member out. The next member becomes the primary member. Gives the message and whether the set is empty now.
+- `paw.selection.each(sel, fn)`: Call `fn(member.region, member)` for each member of `sel`, from the last to the first, so that an edit of one member (a delete with `paw.opt.ripple`) does not move a member that waits.
+- `paw.selection.extent(win)`: The region that the open selection of `win` (the window with the keys when nil) spans, or nil outside visual mode.
+- `paw.selection.for_each(fn)`: An operator that acts on each member of a selection, from the last to the first: `fn(region, ctx)` for each, with `ctx.member` the member.
+- `paw.selection.get(win)`: The open selection of `win` (the window with the keys when nil), or nil outside visual mode. While `with` runs a function, the set that it names.
+- `paw.selection.go(member)`: Put the cursor on `member`: on its thing, or at the start of its range.
+- `paw.selection.growing()`: The shape of the range that grows, or nil.
+- `paw.selection.guarded(sel)`: A copy of `sel` that gives an error on a read of a field of a region, for an operator without `each`.
+- `paw.selection.ids(sel)`: Clip ids, or note ids by clip, that a set of objects names: nil for a set of ranges.
+- `paw.selection.keep_primary()`: `,`: keep only the primary member.
+- `paw.selection.kind(name, spec)`: Declare a kind of object that a selection can hold: `spec.view` the view whose sets hold it, `spec.noun` and `spec.plural` its words, `spec.at()` the thing under the cursor, `spec.regions(refs)` where each thing is (nil for one that is gone), `spec.name(ref)` its name in a message, and `spec.go(ref)` puts the cursor on it.
+- `paw.selection.last(win)`: The last selection of `win`, as `'<,'>` and `gv` name it: the open one, or the one that visual mode closed last there. Nil if there is none.
+- `paw.selection.made_by(key, row, col)`: The text object that made the range that grows, when the cursor is where it left it (`vic` then `ic` takes in one more).
+- `paw.selection.member_name(member)`: The name of a member in a message: the name of its thing, or the region of a range.
+- `paw.selection.notes(sel)`: Note ids by clip that a set of objects of the kind `note` names, nil for any other set.
+- `paw.selection.object_range(region, made)`: A text object made the range `region` in visual mode: the range that grows covers it now, its fixed end at its start and the cursor at its end. `made` tells the object, so that it can take in one more.
+- `paw.selection.object_things(kind, refs, add, made)`: A text object named things (`refs`) in visual mode: the set becomes a set of those things. With `add`, they join the things of the set. `made` tells the object, so that it can take in one more.
+- `paw.selection.objects(kind, refs)`: The set of the things `refs` of the kind `kind`, the last of them the primary member. Nil when none of them is there.
+- `paw.selection.put_last(saved)`: Put back the last set that `saved` gave.
+- `paw.selection.ranges(regions)`: The set of one region, or of the ranges `regions`.
+- `paw.selection.region(r, c, r2, c2, kind)`: The region from the corner `r`, `c` to the corner `r2`, `c2` in the focused view, of the shape `kind`.
+- `paw.selection.restore()`: Open the last set of the window with the keys again, with the cursor where it was. Gives the members of the set and how many of its things are gone, or nil when there is no last set.
+- `paw.selection.saved()`: The last set of the place of the window with the keys, to put back with `put_last`.
+- `paw.selection.set(sel, win)`: Make `sel` the open set of `win` (the window with the keys when nil). The keymap goes to visual mode for it when it is the window with the keys. A nil `sel` closes the set.
+- `paw.selection.shape()`: The shape of the open set of ranges: `v`, `V` or `b`, the shape of the range that grows, else of the primary member. Nil for a set of objects and outside visual mode.
+- `paw.selection.shift(by)`: Move the open set of ranges `by` columns later (earlier when negative): its range that grows and its other members, as an operator that moved what they hold does.
+- `paw.selection.span(sel)`: The region that all the members of `sel` span, in its view. Nil for no selection.
+- `paw.selection.stamp(win)`: A text that changes when the set of `win` (the window with the keys when nil) changes: for the stamp of a view.
+- `paw.selection.start(shape)`: Open a set of ranges at the cursor in the place of the window with the keys: `shape` "v" a stretch of time, "V" whole rows, "b" a rectangle. In a set that is open, the range that grows takes the new shape, or a new range starts at the cursor when none grows.
+- `paw.selection.step(n)`: `]m` `[m`: make the member `n` places later (`n` < 0: earlier) the primary member, and move the cursor to it. Gives the message.
+- `paw.selection.swap()`: Swap the cursor with the fixed end of the range that grows.
+- `paw.selection.toggle()`: `m`: in a set of objects, the thing under the cursor joins the set, or leaves it when it is in it. In a set of ranges, the range that grows stays as a member, and the cursor then moves without a range until `v`. Gives the message, or nil and the reason.
+- `paw.selection.toggle_first(kind)`: `v` then `m` before any motion, on a thing: a set of that thing. Gives false when the range has grown or no thing is under the cursor.
+- `paw.selection.with(sel, fn, ...)`: Run `fn(...)` with `sel` as the selection, as `'<,'>` runs a command: each call of `get` meanwhile gives it.
+- `paw.selection.within()`: True while `with` runs a function.
 
 ## Module paw.slices
 

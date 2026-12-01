@@ -341,6 +341,9 @@ paw.scope = {}
 ---@class paw.seats
 paw.seats = {}
 
+---@class paw.selection
+paw.selection = {}
+
 ---@class paw.slices
 paw.slices = {}
 
@@ -3187,6 +3190,12 @@ function paw.draw.waveform(peaks, rows, halves) end
 ---@param whole any
 function paw.edit.move_places(notes, moves, whole) end
 
+--- True, with a warning, when `value` is a register of pieces: a paste at
+--- the cursor does not put pieces yet. `p` in visual mode on as many
+--- members puts them.
+---@param value any
+function paw.edit.refuses_pieces(value) end
+
 --- The clips that a note editor edits, the active one first.
 ---@param v any
 function paw.editor.clips(v) end
@@ -3272,6 +3281,11 @@ function paw.editor.paint_layers(layer) end
 --- a window shows it. Nil when none shows.
 ---@param kind any
 function paw.editor.shown(kind) end
+
+--- The clip that the window `win` shows in a note editor, or nil: the
+--- subject that the windows of its editors share a selection of.
+---@param win any
+function paw.editor.subject_of(win) end
 
 --- Show the clip of the window with the keys in the editor `name`, in
 --- the same window, with the same cursor. `Ctrl-^` shows the editor
@@ -4289,7 +4303,8 @@ function paw.frontend.choose_clips(set) end
 ---@param places any
 function paw.frontend.choose_notes(clip, places) end
 
---- The ids of the chosen clips, in order.
+--- The ids of the chosen clips, in order: the clips of the selection of
+--- clips in visual mode, else the clip of a plain click.
 function paw.frontend.chosen_clips() end
 
 --- The places of the selected notes of `clip`, in order. None if the notes
@@ -5741,10 +5756,6 @@ function paw.keymap.jump(n) end
 ---@param view any
 function paw.keymap.jumps(view) end
 
---- The last selection made in the focused view, as `'<,'>` names it: the
---- one open now, or the one visual mode last closed. Nil if there is none.
-function paw.keymap.last_selection() end
-
 --- Mappings that apply in `mode` for `view`, the view's own first.
 ---@param mode any
 ---@param view any
@@ -5834,16 +5845,6 @@ function paw.keymap.search(text, dir) end
 ---@param n any
 function paw.keymap.search_next(dir, n) end
 
---- The region selected in the focused view, or nil outside visual mode. It
---- goes from the cursor to the start of the selection. The cell of the
---- later end is included, as Vim includes the character under the cursor:
---- the region ends at the end of that cell (`grid.cell`), or one grid step
---- later. When the view tells the size of the item there (`grid.extent`),
---- the region ends at the later of the two. A text object that the cursor
---- has not left ends the region where the object ends.
---- While a command runs with `:'<,'>`, it is the selection that the command names.
-function paw.keymap.selection() end
-
 --- Map keys.
 ---   paw.keymap.set("M", "part.mute", { desc = "Mute part" })
 ---   paw.keymap.set("<leader>mz", function(ctx) ... end, { desc = "Check the mix" })
@@ -5914,22 +5915,19 @@ function paw.keymap.shada_user() end
 ---@param opts any
 function paw.keymap.textobject(lhs, fn, opts) end
 
---- Open the last selection again.
+--- Open the last selection again. Gives the selection and how many of its
+--- things are gone.
 function paw.keymap.visual_restore() end
 
 --- Start a selection from the cursor: "v" a range of time, "V" whole rows,
---- "b" a rectangle. The same kind again stops visual mode.
+--- "b" a rectangle. The same kind again stops visual mode. In a set of
+--- ranges with no range that grows, a new range starts at the cursor. In a
+--- set of objects, visual mode stops.
 ---@param kind any
 function paw.keymap.visual_start(kind) end
 
 --- Swap the cursor with the selection's other end.
 function paw.keymap.visual_swap() end
-
---- Run `fn(...)` with `region` as the selection, the way `:'<,'>` runs a
---- command: anything that asks for the selection meanwhile gets it.
----@param region_ any
----@param fn any
-function paw.keymap.with_selection(region_, fn, ...) end
 
 --- Every mapping that breaks the rule, as "scope mode keys: why", sorted.
 --- Insert mode is left out (its keys enter material), and so are keys
@@ -10255,6 +10253,224 @@ function paw.seats.open(id, why) end
 ---@param id any
 ---@param fn any
 function paw.seats.within(id, fn, ...) end
+
+--- At the end of a turn: send `selection.changed` when the set of the
+--- window with the keys is not what it was. Only while a handler listens.
+function paw.selection.after_turn() end
+
+--- The text of a set for the status line: `3 clips 3/3 · bars 4–8`.
+---@param sel any
+function paw.selection.chip(sel) end
+
+--- Close the set of `win` without keeping it for `gv`.
+---@param win any
+function paw.selection.clear(win) end
+
+--- Close the open set: it becomes the last set of its place, with the
+--- cursor at `row`, `col` (when the view has the keys). Gives the column of
+--- the fixed end of the range that grew, or nil.
+---@param row any
+---@param col any
+function paw.selection.close(row, col) end
+
+--- The words of a count of members: `3 clips`, `1 range`.
+---@param sel any
+---@param n any
+function paw.selection.count_words(sel, n) end
+
+--- The lines that `K` shows for a set: what it holds, its primary member,
+--- and the keys of a set.
+---@param sel any
+function paw.selection.describe(sel) end
+
+--- `Backspace`: take the primary member out. The next member becomes the
+--- primary member. Gives the message and whether the set is empty now.
+function paw.selection.drop() end
+
+--- Call `fn(member.region, member)` for each member of `sel`, from the last
+--- to the first, so that an edit of one member (a delete with
+--- `paw.opt.ripple`) does not move a member that waits.
+---@param sel any
+---@param fn any
+function paw.selection.each(sel, fn) end
+
+--- The region that the open selection of `win` (the window with the keys
+--- when nil) spans, or nil outside visual mode.
+---@param win any
+function paw.selection.extent(win) end
+
+--- An operator that acts on each member of a selection, from the last to
+--- the first: `fn(region, ctx)` for each, with `ctx.member` the member.
+---@param fn any
+function paw.selection.for_each(fn) end
+
+--- The open selection of `win` (the window with the keys when nil), or nil
+--- outside visual mode. While `with` runs a function, the set that it names.
+---@param win any
+function paw.selection.get(win) end
+
+--- Put the cursor on `member`: on its thing, or at the start of
+--- its range.
+---@param member any
+function paw.selection.go(member) end
+
+--- The shape of the range that grows, or nil.
+function paw.selection.growing() end
+
+--- A copy of `sel` that gives an error on a read of a field of a region,
+--- for an operator without `each`.
+---@param sel any
+function paw.selection.guarded(sel) end
+
+--- Clip ids, or note ids by clip, that a set of objects names: nil for a
+--- set of ranges.
+---@param sel any
+function paw.selection.ids(sel) end
+
+--- `,`: keep only the primary member.
+function paw.selection.keep_primary() end
+
+--- Declare a kind of object that a selection can hold: `spec.view` the
+--- view whose sets hold it, `spec.noun` and `spec.plural` its words,
+--- `spec.at()` the thing under the cursor, `spec.regions(refs)` where each
+--- thing is (nil for one that is gone), `spec.name(ref)` its name in a
+--- message, and `spec.go(ref)` puts the cursor on it.
+---@param name any
+---@param spec any
+function paw.selection.kind(name, spec) end
+
+--- The last selection of `win`, as `'<,'>` and `gv` name it: the open one,
+--- or the one that visual mode closed last there. Nil if there is none.
+---@param win any
+function paw.selection.last(win) end
+
+--- The text object that made the range that grows, when the cursor is
+--- where it left it (`vic` then `ic` takes in one more).
+---@param key any
+---@param row any
+---@param col any
+function paw.selection.made_by(key, row, col) end
+
+--- The name of a member in a message: the name of its thing, or the
+--- region of a range.
+---@param member any
+function paw.selection.member_name(member) end
+
+--- Note ids by clip that a set of objects of the kind `note` names, nil
+--- for any other set.
+---@param sel any
+function paw.selection.notes(sel) end
+
+--- A text object made the range `region` in visual mode: the range that
+--- grows covers it now, its fixed end at its start and the cursor at its
+--- end. `made` tells the object, so that it can take in one more.
+---@param region any
+---@param made any
+function paw.selection.object_range(region, made) end
+
+--- A text object named things (`refs`) in visual mode: the set becomes a
+--- set of those things. With `add`, they join the things of the set.
+--- `made` tells the object, so that it can take in one more.
+---@param kind any
+---@param refs any
+---@param add any
+---@param made any
+function paw.selection.object_things(kind, refs, add, made) end
+
+--- The set of the things `refs` of the kind `kind`, the last of them the
+--- primary member. Nil when none of them is there.
+---@param kind any
+---@param refs any
+function paw.selection.objects(kind, refs) end
+
+--- Put back the last set that `saved` gave.
+---@param saved any
+function paw.selection.put_last(saved) end
+
+--- The set of one region, or of the ranges `regions`.
+---@param regions any
+function paw.selection.ranges(regions) end
+
+--- The region from the corner `r`, `c` to the corner `r2`, `c2` in the
+--- focused view, of the shape `kind`.
+---@param r any
+---@param c any
+---@param r2 any
+---@param c2 any
+---@param kind any
+function paw.selection.region(r, c, r2, c2, kind) end
+
+--- Open the last set of the window with the keys again, with the cursor
+--- where it was. Gives the members of the set and how many of its things
+--- are gone, or nil when there is no last set.
+function paw.selection.restore() end
+
+--- The last set of the place of the window with the keys, to put back
+--- with `put_last`.
+function paw.selection.saved() end
+
+--- Make `sel` the open set of `win` (the window with the keys when nil).
+--- The keymap goes to visual mode for it when it is the window with the
+--- keys. A nil `sel` closes the set.
+---@param sel any
+---@param win any
+function paw.selection.set(sel, win) end
+
+--- The shape of the open set of ranges: `v`, `V` or `b`, the shape of the
+--- range that grows, else of the primary member. Nil for a set of objects
+--- and outside visual mode.
+function paw.selection.shape() end
+
+--- Move the open set of ranges `by` columns later (earlier when
+--- negative): its range that grows and its other members, as an operator
+--- that moved what they hold does.
+---@param by any
+function paw.selection.shift(by) end
+
+--- The region that all the members of `sel` span, in its view. Nil for
+--- no selection.
+---@param sel any
+function paw.selection.span(sel) end
+
+--- A text that changes when the set of `win` (the window with the keys
+--- when nil) changes: for the stamp of a view.
+---@param win any
+function paw.selection.stamp(win) end
+
+--- Open a set of ranges at the cursor in the place of the window with the
+--- keys: `shape` "v" a stretch of time, "V" whole rows, "b" a rectangle.
+--- In a set that is open, the range that grows takes the new shape, or a
+--- new range starts at the cursor when none grows.
+---@param shape any
+function paw.selection.start(shape) end
+
+--- `]m` `[m`: make the member `n` places later (`n` < 0: earlier) the
+--- primary member, and move the cursor to it. Gives the message.
+---@param n any
+function paw.selection.step(n) end
+
+--- Swap the cursor with the fixed end of the range that grows.
+function paw.selection.swap() end
+
+--- `m`: in a set of objects, the thing under the cursor joins the set, or
+--- leaves it when it is in it. In a set of ranges, the range that grows
+--- stays as a member, and the cursor then moves without a range until `v`.
+--- Gives the message, or nil and the reason.
+function paw.selection.toggle() end
+
+--- `v` then `m` before any motion, on a thing: a set of that thing.
+--- Gives false when the range has grown or no thing is under the cursor.
+---@param kind any
+function paw.selection.toggle_first(kind) end
+
+--- Run `fn(...)` with `sel` as the selection, as `'<,'>` runs a command:
+--- each call of `get` meanwhile gives it.
+---@param sel any
+---@param fn any
+function paw.selection.with(sel, fn, ...) end
+
+--- True while `with` runs a function.
+function paw.selection.within() end
 
 --- The job `name` while it runs, or nil.
 ---@param name any
