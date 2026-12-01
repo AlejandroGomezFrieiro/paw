@@ -11,6 +11,8 @@ files:
   - crates/paw-core/src/session/render/format.rs
   - crates/paw-core/src/session/render/job.rs
   - crates/paw-core/src/session/render/thread.rs
+  - crates/paw-core/src/session/stretching/bakes.rs
+  - crates/paw-core/src/session/stretching/waveform.rs
 rule:
   kind: type_identifier
   regex: ^Session$
