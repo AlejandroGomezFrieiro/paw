@@ -4,7 +4,7 @@ title: Session subsystems become modules that own their state
 status: Done
 assignee: []
 created_date: '2026-12-01T11:06:00Z'
-updated_date: '2026-12-01T15:14:00Z'
+updated_date: '2026-12-01T19:01:00Z'
 labels:
   - agent:builder
   - architecture
@@ -54,4 +54,6 @@ crates/paw-core/src/session.rs holds 43 field groups (lines 329-393), and 49 imp
 2026-12-01: fixes 8103244 (doc comments, rule covers the folders by glob and catches Session paths). Merge queued after 545.
 
 On main in merge fb9b98d4a6068 (2026-12-01), set Done by tools/board-sync.sh.
+
+On main in merge fb9b98d4a606.
 <!-- SECTION:NOTES:END -->

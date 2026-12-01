@@ -1,5 +1,5 @@
-//! A pseudo-terminal for the tests that run `paw` with a screen: the tests
-//! of this crate include it with `mod pty;`.
+//! A pseudo-terminal for the tests that run `paw` with a screen, and for
+//! the tests of a writer to a terminal that does not read.
 
 use std::os::fd::FromRawFd;
 use std::os::unix::process::CommandExt;
@@ -8,7 +8,7 @@ use std::process::{Command, Stdio};
 
 /// A new pseudo-terminal of 100 by 30 cells: (its master side, the path
 /// of its other side).
-pub(crate) fn pty() -> (std::fs::File, PathBuf) {
+pub fn pty() -> (std::fs::File, PathBuf) {
     // SAFETY: calls of libc on the descriptor that `posix_openpt` gives, checked before each
     // next use.
     unsafe {
@@ -27,8 +27,8 @@ pub(crate) fn pty() -> (std::fs::File, PathBuf) {
 
 /// Run `command` in the terminal whose other side is `slave`: its standard
 /// input, output and error, and its controlling terminal (`/dev/tty`).
-pub(crate) fn run_in(command: &mut Command, slave: &Path) {
-    let tty = || std::fs::OpenOptions::new().read(true).write(true).open(slave).unwrap();
+pub fn run_in(command: &mut Command, slave: &Path) {
+    let tty = || std::fs::OpenOptions::new().read(true).write(true).open(slave).expect("the other side of the pseudo-terminal");
     command.stdin(Stdio::from(tty())).stdout(Stdio::from(tty())).stderr(Stdio::from(tty()));
     // SAFETY: only async-signal-safe calls between fork and exec.
     unsafe {

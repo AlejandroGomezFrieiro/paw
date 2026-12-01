@@ -4,7 +4,7 @@ title: 'Seam tracer: the clips API returns typed values; consts.tl from Rust'
 status: In Progress
 assignee: []
 created_date: '2026-12-01T17:00:00Z'
-updated_date: '2026-12-01T18:47:00Z'
+updated_date: '2026-12-01T19:52:00Z'
 labels:
   - agent:builder
   - architecture
@@ -39,3 +39,9 @@ ADR 0118 (architecture/decisions/0118-rust-is-the-source-of-the-seam.md), decisi
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+2026-12-01: done on branch task-561-seam-tracer (a6a676f, 02eedfe): clips.rs typed through functions!, consts.tl from Rust, 20 records left types.tl, note tables on serde (bench at parity, bench/RESULTS.md). Gaps for 562 in the report part 9. Review running.
+<!-- SECTION:NOTES:END -->

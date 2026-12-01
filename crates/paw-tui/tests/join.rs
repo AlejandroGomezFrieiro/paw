@@ -3,10 +3,6 @@
 //! that terminal (mode 1004) acts on changes made meanwhile to the
 //! project's files.
 
-#![expect(clippy::unwrap_used, reason = "test code: a failed unwrap is a failed test")]
-
-mod pty;
-
 use std::io::{Read, Write};
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
 use std::path::Path;
@@ -15,6 +11,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use paw_core::rpc::Connection;
+use paw_test_support::pty;
 use paw_test_support::{scratch, sealed_command};
 use serde_json::{Value, json};
 

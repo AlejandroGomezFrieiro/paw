@@ -15,147 +15,27 @@
 //! The project never deletes a file: the file of a glue that lands nowhere
 //! goes to `unused/` beside the media folder.
 
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
+use std::sync::atomic::AtomicBool;
 
-use anyhow::{Context, Result, anyhow, bail};
-use paw_engine::AudioData;
-use paw_engine::DiskStore;
+use anyhow::{Context, Result, bail};
 use serde::Serialize;
-use serde_json::Value;
+
+mod jobs;
+mod peak;
+pub(crate) use jobs::{ClipJobKind, Landed};
+pub(super) use jobs::ClipJobs;
+use jobs::{Glue, JobEnd, Landing, Met, Rendered, Stopped, audio_source};
+use peak::PeakInput;
 
 use super::files_watch::OwnFile;
 use super::{RenderOpts, Session};
 use crate::clock::Agenda;
 use crate::doorbell::Woken;
-use crate::edits::AudioEdit;
 use crate::events::{ClipJobEnded, KernelEvent as E};
-use crate::jobs::Handle;
-use crate::model::{Clip, ClipContent, Id, Project};
-
-/// How many results of ended jobs wait to land at most: a caller that
-/// never lands its results does not keep each one.
-const ENDED_KEPT: usize = 64;
-
-/// What a job does with its clips.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, schemars::JsonSchema)]
-#[serde(rename_all = "lowercase")]
-pub(crate) enum ClipJobKind {
-    Normalize,
-    Glue,
-}
-
-/// What a job was asked to do.
-#[derive(Clone, Copy, Debug, PartialEq)]
-enum Ask {
-    /// Bring the loudest sample to `level` dB by the clip's gain.
-    Normalize { level: f64 },
-    Glue,
-}
-
-impl Ask {
-    fn kind(self) -> ClipJobKind {
-        match self {
-            Self::Normalize { .. } => ClipJobKind::Normalize,
-            Self::Glue => ClipJobKind::Glue,
-        }
-    }
-}
-
-/// What the work of a job made.
-enum Made {
-    /// The loudest sample that the clip plays.
-    Peak(f32),
-    /// The file of the glue, claimed until it lands.
-    Glued(OwnFile),
-}
-
-/// Where a job that runs is.
-enum Stage {
-    /// A job finds the loudest sample; `cancel` stops it.
-    Measuring { cancel: Arc<AtomicBool>, work: Measure },
-    /// A glue waits for the render of the session and for the sounds that
-    /// it plays.
-    Waiting(Box<Glue>),
-    /// The render of the session makes the file of a glue.
-    Rendering { file: OwnFile },
-}
-
-/// A glue that waits to render: the clips alone on a bare part, how to
-/// render them, and the file to render into.
-struct Glue {
-    project: Project,
-    opts: RenderOpts,
-    file: OwnFile,
-}
-
-/// The job of a normalize: it gives the loudest sample that the clip plays.
-type Measure = Handle<Result<f32>>;
-
-/// What a job was asked for, and the project as its result needs it.
-struct Request {
-    id: u64,
-    ask: Ask,
-    part: Id,
-    /// The clips as they were when the job was asked for, the named one
-    /// first.
-    clips: Vec<Arc<Clip>>,
-    /// The clips of a glue in the order of the part.
-    order: Vec<Id>,
-    /// The tempo map when the job was asked for (`Project::tempo_stamp`).
-    tempo: u64,
-}
-
-impl Request {
-    fn ids(&self) -> HashSet<Id> {
-        self.clips.iter().map(|c| c.id).collect()
-    }
-}
-
-struct ClipJob {
-    request: Request,
-    stage: Stage,
-}
-
-/// A job whose work ended, and what it made: it waits to land.
-struct Ended {
-    request: Request,
-    made: Result<Made>,
-}
-
-/// The jobs on audio clips of the session.
-#[derive(Default)]
-pub(crate) struct ClipJobs {
-    next: u64,
-    /// The jobs that run.
-    jobs: Vec<ClipJob>,
-    /// The jobs that ended, oldest first, until they land.
-    ended: VecDeque<Ended>,
-    /// The jobs of normalizes that were stopped while they run: in flight
-    /// until they end.
-    stopping: Vec<Measure>,
-    /// Glues that were stopped while their render runs: their file goes to
-    /// `unused/` when it ends.
-    dropping: HashMap<u64, OwnFile>,
-}
-
-impl ClipJobs {
-    fn find(&mut self, id: u64) -> Option<&mut ClipJob> {
-        self.jobs.iter_mut().find(|job| job.request.id == id)
-    }
-
-    fn take(&mut self, id: u64) -> Option<ClipJob> {
-        let at = self.jobs.iter().position(|job| job.request.id == id)?;
-        Some(self.jobs.remove(at))
-    }
-
-    fn take_ended(&mut self, id: u64) -> Option<Ended> {
-        let at = self.ended.iter().position(|e| e.request.id == id)?;
-        self.ended.remove(at)
-    }
-}
+use crate::model::{Clip, Id};
 
 /// What starting a job did: the job that runs now, and the job of the same
 /// clips that it stopped.
@@ -165,20 +45,6 @@ pub(crate) struct ClipJobAsked {
     pub job: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub stopped: Option<u64>,
-}
-
-/// Where the result of a job landed.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, schemars::JsonSchema)]
-#[serde(rename_all = "lowercase")]
-#[schemars(rename = "ClipJobLanded")]
-pub(crate) enum Landed {
-    /// In the project, as one edit.
-    Done,
-    /// Nowhere: the sound of a clip of the job changed, a glued clip moved,
-    /// or the tempo changed.
-    Changed,
-    /// Nowhere: a clip of the job or its part is gone.
-    Gone,
 }
 
 /// What [`Session::clip_job_apply`] gives.
@@ -207,81 +73,6 @@ impl ClipJobApplied {
     }
 }
 
-/// The loudest finite sample of `seconds` of a sound from `offset`, after
-/// the edit list.
-fn played_peak(data: &AudioData, edits: &[AudioEdit], offset: f64, seconds: f64) -> f32 {
-    let edited;
-    let data = if edits.is_empty() {
-        data
-    } else {
-        edited = crate::edits::apply(data, edits);
-        &edited
-    };
-    let rate = f64::from(data.sample_rate);
-    let from = frames_in(offset, rate);
-    let frames = frames_in(seconds, rate);
-    data.channels
-        .iter()
-        .flat_map(|channel| channel.iter().skip(from).take(frames))
-        .fold(0f32, |m, s| if s.is_finite() { m.max(s.abs()) } else { m })
-}
-
-/// The frames in `seconds` at `rate`, rounded: none for a time that is
-/// not a number or is below 0.
-#[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "a whole number from 0; `as` saturates past the range of usize")]
-fn frames_in(seconds: f64, rate: f64) -> usize {
-    let frames = (seconds * rate).round();
-    if frames > 0.0 { frames as usize } else { 0 }
-}
-
-/// What the thread of a normalize reads: the decoded sound when the cache
-/// holds it, else the file to decode.
-struct PeakInput {
-    decoded: Option<Arc<AudioData>>,
-    file: PathBuf,
-    store: Option<DiskStore>,
-    edits: Vec<AudioEdit>,
-    offset: f64,
-    seconds: f64,
-}
-
-impl PeakInput {
-    fn peak(self, cancel: &AtomicBool) -> Result<f32> {
-        let data = match self.decoded {
-            Some(data) => data,
-            None => AudioData::load_with(&self.file, self.store.as_ref())?,
-        };
-        if cancel.load(Relaxed) {
-            bail!("cancelled");
-        }
-        Ok(played_peak(&data, &self.edits, self.offset, self.seconds))
-    }
-}
-
-/// The file, the offset and the edit list of an audio clip.
-fn audio_source(clip: &Clip) -> Option<(&Path, f64, &[AudioEdit])> {
-    match &clip.content {
-        ClipContent::Audio { file, offset, edits, .. } => Some((file, *offset, edits)),
-        _ => None,
-    }
-}
-
-/// What a glue of `clip` plays: the clip without its name and its data of
-/// extensions.
-fn glue_sound(clip: &Clip) -> Option<Value> {
-    let mut value = serde_json::to_value(clip).ok()?;
-    if let Some(fields) = value.as_object_mut() {
-        fields.remove("name");
-        fields.remove("meta");
-    }
-    Some(value)
-}
-
-/// The ids of `picked` in the order of `clips`.
-fn in_order<'a>(clips: impl IntoIterator<Item = &'a Arc<Clip>>, picked: &HashSet<Id>) -> Vec<Id> {
-    clips.into_iter().map(|c| c.id).filter(|id| picked.contains(id)).collect()
-}
-
 impl Session {
     /// Start a job that brings the loudest sample an audio clip plays to
     /// `level` dB, by its gain. A level that is not a number at or below 0
@@ -292,8 +83,7 @@ impl Session {
         }
         let (clip, file, offset, _) = self.audio_clip(id)?;
         let (part, _) = self.doc.project.find_clip(id).with_context(|| format!("no clip {id}"))?;
-        let ask = Ask::Normalize { level };
-        let (asked, start) = self.clip_job_ask(ask, std::slice::from_ref(&clip));
+        let (asked, start) = self.clip_job_ask(jobs::Ask::Normalize { level }, std::slice::from_ref(&clip));
         if !start {
             return Ok(asked);
         }
@@ -312,7 +102,7 @@ impl Session {
             .jobs()
             .submit(Woken::CLIP_JOBS, "normalize", move || input.peak(&stop))
             .context("starting the thread of the normalize")?;
-        self.clip_job_push(ask, part, vec![clip], Stage::Measuring { cancel, work });
+        self.clip_jobs.measure(level, part, clip, &self.doc.project, cancel, work);
         Ok(asked)
     }
 
@@ -330,7 +120,7 @@ impl Session {
         }
         let (start, end) = super::clipops::glue_span(&picked);
         let project = self.glue_project(part, &chosen)?;
-        let (asked, go) = self.clip_job_ask(Ask::Glue, &picked);
+        let (asked, go) = self.clip_job_ask(jobs::Ask::Glue, &picked);
         if !go {
             return Ok(asked);
         }
@@ -343,7 +133,7 @@ impl Session {
             tap: Some(super::render::Tap::Groups),
             ..RenderOpts::default()
         };
-        self.clip_job_push(Ask::Glue, part, picked, Stage::Waiting(Box::new(Glue { project, opts, file })));
+        self.clip_jobs.glue(part, picked, &self.doc.project, Glue { project, opts, file });
         self.start_waiting_glue();
         Ok(asked)
     }
@@ -351,62 +141,37 @@ impl Session {
     /// Stop the job that runs on any of `clips`, and drop the results of
     /// their jobs that ended. The same ask on the same clips as a job that
     /// runs only stops it: the start says false.
-    fn clip_job_ask(&mut self, ask: Ask, clips: &[Arc<Clip>]) -> (ClipJobAsked, bool) {
+    fn clip_job_ask(&mut self, ask: jobs::Ask, clips: &[Arc<Clip>]) -> (ClipJobAsked, bool) {
         let ids: HashSet<Id> = clips.iter().map(|c| c.id).collect();
-        let ended: Vec<u64> = self.clip_jobs.ended.iter().map(|e| &e.request).filter(|r| !r.ids().is_disjoint(&ids)).map(|r| r.id).collect();
+        let Met { ended, running } = self.clip_jobs.met(ask, &ids);
         for id in ended {
             self.clip_job_cancel(id);
         }
-        let before = self.clip_jobs.jobs.iter().map(|job| &job.request).find(|r| !r.ids().is_disjoint(&ids)).map(|r| (r.id, r.ask == ask && r.ids() == ids));
-        let Some((stopped, same)) = before else {
-            return (ClipJobAsked { job: Some(self.clip_jobs.next), stopped: None }, true);
+        let Some((stopped, same)) = running else {
+            return (ClipJobAsked { job: Some(self.clip_jobs.next_id()), stopped: None }, true);
         };
         self.clip_job_cancel(stopped);
-        let job = (!same).then_some(self.clip_jobs.next);
+        let job = (!same).then_some(self.clip_jobs.next_id());
         (ClipJobAsked { job, stopped: Some(stopped) }, !same)
-    }
-
-    fn clip_job_push(&mut self, ask: Ask, part: Id, clips: Vec<Arc<Clip>>, stage: Stage) {
-        let id = self.clip_jobs.next;
-        self.clip_jobs.next += 1;
-        let tempo = self.doc.project.tempo_stamp();
-        let ids: HashSet<Id> = clips.iter().map(|c| c.id).collect();
-        let order = self.doc.project.part(part).map(|p| in_order(p.clips.iter(), &ids)).unwrap_or_default();
-        let request = Request { id, ask, part, clips, order, tempo };
-        self.clip_jobs.jobs.push(ClipJob { request, stage });
     }
 
     /// Stop job `id`, or drop its result when it ended: nothing lands, and
     /// the file of a glue goes to `unused/`. Gives whether it was there.
     pub(crate) fn clip_job_cancel(&mut self, id: u64) -> bool {
-        if let Some(ended) = self.clip_jobs.take_ended(id) {
-            if let Ok(Made::Glued(file)) = ended.made {
+        match self.clip_jobs.stop(id) {
+            Stopped::Missing => return false,
+            Stopped::Done => {}
+            Stopped::Unused(file) => {
                 self.clip_job_unused(file);
             }
-            return true;
-        }
-        let Some(job) = self.clip_jobs.take(id) else {
-            return false;
-        };
-        match job.stage {
-            Stage::Measuring { cancel, work } => {
-                cancel.store(true, Relaxed);
-                self.clip_jobs.stopping.push(work);
-            }
-            Stage::Rendering { file } => {
-                self.render_clip_job_cancel(id);
-                self.clip_jobs.dropping.insert(id, file);
-            }
-            Stage::Waiting(_) => {}
+            Stopped::Render => self.render_clip_job_cancel(id),
         }
         true
     }
 
     /// Stop each job and drop each result: another project opens.
     pub(super) fn clip_jobs_forget(&mut self) {
-        let jobs = self.clip_jobs.jobs.iter().map(|job| job.request.id);
-        let ids: Vec<u64> = jobs.chain(self.clip_jobs.ended.iter().map(|e| e.request.id)).collect();
-        for id in ids {
+        for id in self.clip_jobs.ids() {
             self.clip_job_cancel(id);
         }
     }
@@ -436,39 +201,29 @@ impl Session {
         }
     }
 
-    /// The work of job `id` ended: it waits to land, and the session says
-    /// so. The oldest result past [`ENDED_KEPT`] is dropped.
-    fn clip_job_ended(&mut self, request: Request, made: Result<Made>) {
-        let (job, kind) = (request.id, request.ask.kind());
-        self.clip_jobs.ended.push_back(Ended { request, made });
-        if self.clip_jobs.ended.len() > ENDED_KEPT
-            && let Some(oldest) = self.clip_jobs.ended.front().map(|e| e.request.id)
-        {
-            self.clip_job_cancel(oldest);
+    /// The work of a job ended: it waits to land, and the session says so.
+    fn clip_job_ended(&mut self, end: JobEnd) {
+        if let Some(file) = end.unused {
+            self.clip_job_unused(file);
         }
-        self.doc.emit(E::ClipJobEnded(ClipJobEnded { job, kind }));
+        self.doc.emit(E::ClipJobEnded(ClipJobEnded { job: end.job, kind: end.kind }));
     }
 
     /// The render of the glue of job `id` ended. The file of a glue that
     /// was stopped, or whose render failed, goes to `unused/`.
     pub(super) fn clip_job_rendered(&mut self, id: u64, result: Result<()>) {
-        if let Some(file) = self.clip_jobs.dropping.remove(&id) {
-            self.clip_job_unused(file);
-            return;
-        }
-        let Some(job) = self.clip_jobs.take(id) else {
-            return;
-        };
-        let made = match (job.stage, result) {
-            (Stage::Rendering { file }, Ok(())) => Ok(Made::Glued(file)),
-            (Stage::Rendering { file }, Err(err)) => {
+        match self.clip_jobs.rendered(id, result) {
+            Rendered::Nothing => {}
+            Rendered::Unused(file) => {
                 self.clip_job_unused(file);
-                Err(err)
             }
-            (_, Err(err)) => Err(err),
-            (_, Ok(())) => Err(anyhow!("the glue was not rendered")),
-        };
-        self.clip_job_ended(job.request, made);
+            Rendered::Ended { unused, end } => {
+                if let Some(file) = unused {
+                    self.clip_job_unused(file);
+                }
+                self.clip_job_ended(end);
+            }
+        }
     }
 
     /// Start the render of the first glue that waits, when the render of
@@ -477,57 +232,28 @@ impl Session {
         if self.rendering() {
             return;
         }
-        let Some(at) = self.clip_jobs.jobs.iter().position(|job| matches!(job.stage, Stage::Waiting(_))) else {
+        let Some(project) = self.clip_jobs.waiting_glue().cloned() else {
             return;
         };
         let rate = self.engine.stream.info.sample_rate;
-        let ready = match &self.clip_jobs.jobs[at].stage {
-            Stage::Waiting(glue) => {
-                let project = glue.project.clone();
-                self.render_sounds_ready(&project, rate)
-            }
-            _ => false,
-        };
-        if !ready {
+        if !self.render_sounds_ready(&project, rate) {
             return;
         }
-        let job = self.clip_jobs.jobs.remove(at);
-        let Stage::Waiting(glue) = job.stage else {
+        let Some(start) = self.clip_jobs.start_glue() else {
             return;
         };
-        let id = job.request.id;
-        let Glue { project, opts, file } = *glue;
-        let path = file.path().to_path_buf();
-        self.clip_jobs.jobs.insert(at, ClipJob { request: job.request, stage: Stage::Rendering { file } });
-        match self.render_snapshot(project, &path, &opts) {
-            Ok(()) => self.render_for_clip_job(id),
-            Err(err) => self.clip_job_rendered(id, Err(err)),
+        match self.render_snapshot(start.project, &start.path, &start.opts) {
+            Ok(()) => self.render_for_clip_job(start.id),
+            Err(err) => self.clip_job_rendered(start.id, Err(err)),
         }
     }
 
     /// Take in the loudest samples that the jobs found, and start a glue
     /// that waits. Gives true when a job of a normalize ended.
     pub(super) fn poll_clip_jobs(&mut self) -> bool {
-        let stopped = self.clip_jobs.stopping.len();
-        self.clip_jobs.stopping.retain(|work| !work.is_done());
-        let mut news = self.clip_jobs.stopping.len() < stopped;
-        let measured: Vec<u64> = self
-            .clip_jobs
-            .jobs
-            .iter()
-            .filter(|job| matches!(&job.stage, Stage::Measuring { work, .. } if work.is_done()))
-            .map(|job| job.request.id)
-            .collect();
-        for id in measured {
-            news = true;
-            let Some(ClipJob { request, stage: Stage::Measuring { work, .. } }) = self.clip_jobs.take(id) else {
-                continue;
-            };
-            let peak = match work.take() {
-                Some(Ok(peak)) => peak,
-                Some(Err(_)) | None => Err(anyhow!("the normalize stopped unexpectedly")),
-            };
-            self.clip_job_ended(request, peak.map(Made::Peak));
+        let (news, ends) = self.clip_jobs.poll();
+        for end in ends {
+            self.clip_job_ended(end);
         }
         self.start_waiting_glue();
         news
@@ -536,8 +262,7 @@ impl Session {
     /// What the jobs leave for the loop: each job that runs, each thread of
     /// a stopped normalize and each render of a stopped glue is in flight.
     pub(super) fn clip_jobs_agenda(&self) -> Agenda {
-        let jobs = &self.clip_jobs;
-        let running = jobs.jobs.len() + jobs.stopping.len() + jobs.dropping.len();
+        let running = self.clip_jobs.in_flight();
         Agenda { in_flight: u32::try_from(running).unwrap_or(u32::MAX), ..Agenda::default() }
     }
 
@@ -549,27 +274,19 @@ impl Session {
     ///
     /// A job that is not there or has not ended, or why its work failed.
     pub(crate) fn clip_job_apply(&mut self, id: u64) -> Result<ClipJobApplied> {
-        if self.clip_jobs.find(id).is_some() {
-            bail!("clip job {id} has not ended");
-        }
-        let Ended { request, made } = self.clip_jobs.take_ended(id).with_context(|| format!("no clip job {id}"))?;
-        let kind = request.ask.kind();
-        let made = made?;
-        if let Some(state) = self.clip_job_stale(&request) {
-            let unused = match made {
-                Made::Glued(file) => self.clip_job_unused(file),
-                Made::Peak(_) => None,
-            };
-            return Ok(ClipJobApplied { unused, ..ClipJobApplied::nowhere(state, kind) });
-        }
-        match (request.ask, made) {
-            (Ask::Normalize { level }, Made::Peak(peak)) => {
-                let gain = self.normalize_land(request.clips[0].id, level, peak)?;
+        let (kind, landing) = self.clip_jobs.land(id, &self.doc.project)?;
+        match landing {
+            Landing::Nowhere { state, unused } => {
+                let unused = unused.and_then(|file| self.clip_job_unused(file));
+                Ok(ClipJobApplied { unused, ..ClipJobApplied::nowhere(state, kind) })
+            }
+            Landing::Gain { clip, level, peak } => {
+                let gain = self.normalize_land(clip, level, peak)?;
                 Ok(ClipJobApplied { gain: Some(gain), ..ClipJobApplied::nowhere(Landed::Done, kind) })
             }
-            (Ask::Glue, Made::Glued(file)) => {
-                let now: Vec<Arc<Clip>> = request.clips.iter().filter_map(|c| self.doc.project.clip(c.id).cloned()).collect();
-                let clip = self.glue_land(request.part, &now, file.path())?;
+            Landing::Glue { part, clips, file } => {
+                let now: Vec<Arc<Clip>> = clips.iter().filter_map(|id| self.doc.project.clip(*id).cloned()).collect();
+                let clip = self.glue_land(part, &now, file.path())?;
                 Ok(ClipJobApplied {
                     id: Some(clip),
                     file: Some(file.path().to_path_buf()),
@@ -577,59 +294,20 @@ impl Session {
                     ..ClipJobApplied::nowhere(Landed::Done, kind)
                 })
             }
-            _ => bail!("clip job {id} made what another kind of job makes"),
         }
-    }
-
-    /// Why the result of a job does not fit the project now: a clip is
-    /// gone, or it left its part, or the tempo changed, or what the result
-    /// depends on changed. A normalize depends on the file, the offset and
-    /// the edit list of its clip, and on the seconds of the file that it
-    /// plays. A glue depends on all that its clips play and where they
-    /// are, in their order. A name depends on nothing.
-    fn clip_job_stale(&self, request: &Request) -> Option<Landed> {
-        let project = &self.doc.project;
-        let mut now = Vec::with_capacity(request.clips.len());
-        for clip in &request.clips {
-            let Some((on, _)) = project.find_clip(clip.id) else {
-                return Some(Landed::Gone);
-            };
-            let Some(clip_now) = project.clip(clip.id) else {
-                return Some(Landed::Gone);
-            };
-            if on != request.part {
-                return Some(Landed::Changed);
-            }
-            now.push((clip, clip_now));
-        }
-        if project.tempo_stamp() != request.tempo {
-            return Some(Landed::Changed);
-        }
-        let same = |(then, now): &(&Arc<Clip>, &Arc<Clip>)| {
-            Arc::ptr_eq(then, now)
-                || match request.ask {
-                    Ask::Normalize { .. } => {
-                        let seconds = |clip: &Clip| audio_source(clip).map(|(_, offset, _)| self.played_seconds(clip, offset));
-                        audio_source(then) == audio_source(now) && seconds(then) == seconds(now)
-                    }
-                    Ask::Glue => glue_sound(then) == glue_sound(now),
-                }
-        };
-        if !now.iter().all(same) {
-            return Some(Landed::Changed);
-        }
-        let order = project.part(request.part).map(|p| in_order(p.clips.iter(), &request.ids()));
-        (request.ask == Ask::Glue && order.as_ref() != Some(&request.order)).then_some(Landed::Changed)
     }
 }
+
 #[cfg(test)]
 mod tests {
-    use paw_engine::Registry;
     use paw_engine::backend::{BackendChoice, BackendOptions};
+    use paw_engine::{AudioData, Registry};
 
     use super::*;
+
     use crate::doorbell::Waiter;
-    use crate::model::Factor;
+    use crate::edits::AudioEdit;
+    use crate::model::{ClipContent, Factor};
     use crate::session::document::{ClipOpts, PartOpts};
 
     /// A session on the null backend whose workers ring `waiter`, whose

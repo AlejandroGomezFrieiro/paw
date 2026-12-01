@@ -4,6 +4,7 @@ title: Events to Lua by concern, with one scoped change event
 status: To Do
 assignee: []
 created_date: '2026-12-01T17:00:00Z'
+updated_date: '2026-12-01T19:00:00Z'
 labels:
   - agent:builder
   - architecture
@@ -22,6 +23,7 @@ Candidate 8 of the review, for the API lock: KernelEvent (paw-core/src/events.rs
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
 - [ ] #1 ADR proposed; extensions and views move in the same work
+- [ ] #2 events.md and the Teal declaration of the events come from the enum, and git does not keep events.md (or the report says why it stays)
 <!-- AC:END -->
 
 ## Definition of Done
@@ -35,3 +37,9 @@ Candidate 8 of the review, for the API lock: KernelEvent (paw-core/src/events.rs
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+2026-12-01 PO: merged TASK-556 into this ticket (same work: events.md as a product of the generator). TASK-556 is archived.
+<!-- SECTION:NOTES:END -->

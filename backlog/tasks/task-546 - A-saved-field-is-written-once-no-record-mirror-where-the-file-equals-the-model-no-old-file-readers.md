@@ -6,7 +6,7 @@ title: >-
 status: Done
 assignee: []
 created_date: '2026-12-01T11:06:00Z'
-updated_date: '2026-12-01T14:39:00Z'
+updated_date: '2026-12-01T19:01:00Z'
 labels:
   - agent:builder
   - architecture
@@ -57,4 +57,6 @@ A new field of a part or lane touches Part (crates/paw-core/src/model.rs:215, se
 2026-12-01: owner saved own projects; merge queued after 549.
 
 On main in merge 878d909742e1e (2026-12-01), set Done by tools/board-sync.sh.
+
+On main in merge 878d909742e1.
 <!-- SECTION:NOTES:END -->

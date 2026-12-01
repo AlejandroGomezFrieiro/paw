@@ -1,10 +1,10 @@
 ---
 id: TASK-554
 title: Readback, watch, clip_jobs and freezing keep their groups in modules of state
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-01T14:20:00Z'
-updated_date: '2026-12-01T18:47:00Z'
+updated_date: '2026-12-01T19:52:00Z'
 labels:
   - agent:builder
   - refactor
@@ -45,4 +45,12 @@ Follow-up of TASK-547 (ADR 0117 proposed): do the same split as files_watch and 
 
 <!-- SECTION:NOTES:BEGIN -->
 From the TASK-547 review: Recorder has ~6 thin accessors (take_number, closing, offset/set_offset, is_recording, failed, dropped) and the glue still builds clips from Take accessors; deepen them if a use site allows.
+
+2026-12-01: done on branch task-554-session-groups (2af14ae..fe3d4ec): six groups are modules of state with private fields; AudioCache stays one group (one call from the sync, one eviction step). Review running.
+
+2026-12-01: review: merge. The double-cancel note of the report is wrong (pure refactor). Follow-up for the limit test made.
+
+On main in merge e8be6a51475df (2026-12-01), set Done by tools/board-sync.sh.
+
+On main in merge e8be6a5.
 <!-- SECTION:NOTES:END -->

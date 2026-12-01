@@ -88,7 +88,7 @@ local record api
    clip_notes: function(id: integer, range?: types.NoteRange): {types.Note}, {integer}
    clip_notes_edit: function(id: integer, edit: types.NotesEdit)
    clip_notes_reach: function(id: integer): number
-   clip_peaks: function(id: integer, n: integer, from?: number, to?: number): {{number}}
+   clip_peaks: function(id: integer, n: integer, from?: number, to?: number): {types.Peak}
    clip_played: function(id: integer, range?: types.NoteRange, ink?: integer): types.Played
    clip_played_note: function(id: integer, note: integer, ink?: integer): types.PlayedTrace
    clip_remove: function(id: integer)
@@ -246,7 +246,7 @@ local record api
    media_list: function(): {types.MediaFile}
    media_missing: function(): {string}
    media_new_path: function(name: string): string
-   media_peaks: function(file: string, offset: number, seconds: number, n: integer): {{number}}
+   media_peaks: function(file: string, offset: number, seconds: number, n: integer): {types.Peak}
    media_relink: function(from: string, to: string, anyway?: boolean): types.MediaFound
    media_search: function(dir: string): types.MediaFound
    media_store: function(megabytes?: number, keep?: number): number, string

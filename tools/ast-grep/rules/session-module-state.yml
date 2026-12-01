@@ -9,6 +9,12 @@ files:
   - crates/paw-core/src/session/media/*.rs
   - crates/paw-core/src/session/render/*.rs
   - crates/paw-core/src/session/stretching/*.rs
+  - crates/paw-core/src/session/readback/*.rs
+  - crates/paw-core/src/session/watch/*.rs
+  - crates/paw-core/src/session/clip_jobs/*.rs
+  - crates/paw-core/src/session/freezing/*.rs
+  - crates/paw-core/src/session/midi_in/*.rs
+  - crates/paw-core/src/session/audition/*.rs
 rule:
   any:
     - kind: type_identifier

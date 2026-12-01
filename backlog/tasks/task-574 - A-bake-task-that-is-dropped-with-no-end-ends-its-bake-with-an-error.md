@@ -4,6 +4,7 @@ title: A bake task that is dropped with no end ends its bake with an error
 status: To Do
 assignee: []
 created_date: '2026-12-01T18:03:00Z'
+updated_date: '2026-12-01T19:00:00Z'
 labels:
   - agent:builder
   - bug
@@ -35,3 +36,9 @@ Follow-up of TASK-550: bake_render_wait waits with no limit; a bake whose work p
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+2026-12-01 PO: covers the open part of the old TASK-539 (a wait with no limit).
+<!-- SECTION:NOTES:END -->

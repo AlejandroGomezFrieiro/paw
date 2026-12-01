@@ -235,6 +235,26 @@ fn hand_record(name: &str) -> Schema {
     schemars::json_schema!({ "x-teal": name })
 }
 
+/// The `{ min, max, rms }` of each column of a waveform. Teal names one
+/// column `types.Peak`.
+#[derive(serde::Serialize)]
+#[serde(transparent)]
+struct Peaks(Vec<[f32; 3]>);
+
+impl JsonSchema for Peaks {
+    fn inline_schema() -> bool {
+        true
+    }
+
+    fn schema_name() -> Cow<'static, str> {
+        "Peaks".into()
+    }
+
+    fn json_schema(_: &mut SchemaGenerator) -> Schema {
+        schemars::json_schema!({ "type": "array", "items": hand_record("Peak") })
+    }
+}
+
 impl JsonSchema for ClipOpts {
     fn schema_name() -> Cow<'static, str> {
         "ClipOptions".into()
@@ -531,13 +551,13 @@ functions! {
     /// clip (0 is its start), else all of it. A point gives the sound
     /// that starts in its stretch, and silence outside the clip. Kept, so
     /// a view can ask for it each frame.
-    fn clip_peaks(_, sh, id: Id, n: usize, from: Option<f64>, to: Option<f64>) -> Vec<[f32; 3]> {
-        sh.session.borrow_mut().clip_peaks(id, n, from, to).lua()
+    fn clip_peaks(_, sh, id: Id, n: usize, from: Option<f64>, to: Option<f64>) -> Peaks {
+        sh.session.borrow_mut().clip_peaks(id, n, from, to).lua().map(Peaks)
     }
     /// `n` { min, max, rms } for `seconds` of a sound file from `offset`
     /// seconds: the sound that the other takes of a clip would play.
-    fn media_peaks(_, sh, file: String, offset: f64, seconds: f64, n: usize) -> Vec<[f32; 3]> {
-        sh.session.borrow_mut().media_peaks(file.as_ref(), offset, seconds, n).lua()
+    fn media_peaks(_, sh, file: String, offset: f64, seconds: f64, n: usize) -> Peaks {
+        sh.session.borrow_mut().media_peaks(file.as_ref(), offset, seconds, n).lua().map(Peaks)
     }
     /// The notes of a MIDI clip, in the order of their start. With a range
     /// `{ from, to, low, high }` (beats in the clip, pitches), only the notes

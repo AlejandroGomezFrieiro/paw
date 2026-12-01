@@ -4,7 +4,7 @@ title: 'One lint runner: one walk, rules as adapters, one allow-list format'
 status: Done
 assignee: []
 created_date: '2026-12-01T11:06:00Z'
-updated_date: '2026-12-01T12:54:00Z'
+updated_date: '2026-12-01T19:01:00Z'
 labels:
   - agent:worker
   - tooling
@@ -52,4 +52,6 @@ tools/ has about 13 lint entry points (partlint, zoomlint, gridlint, writelint, 
 2026-12-01: review: merge. Fixes a7b321a (quotepath off, duplicate allow-list key is a problem). Queued after TASK-425. Skill edits wait for the owner (.claude read-only).
 
 On main in merge 6f557886c657b (2026-12-01), set Done by tools/board-sync.sh.
+
+On main in merge 6f557886c657.
 <!-- SECTION:NOTES:END -->

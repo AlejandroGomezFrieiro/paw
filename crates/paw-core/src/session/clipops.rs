@@ -37,6 +37,16 @@ fn not_audio(clip: &Clip, id: Id) -> anyhow::Error {
     }
 }
 
+/// How many seconds of its sound an audio clip of `project` plays, from
+/// `offset`.
+pub(super) fn played_seconds(project: &crate::model::Project, clip: &Clip, offset: f64) -> f64 {
+    // Its real extent in time, by the tempo map, in seconds of the file.
+    let map = project.tempo_map();
+    let warp = crate::warp::of(clip, map).unwrap_or_else(|| crate::warp::Warp::even(1.0));
+    let played = map.seconds_between(clip.start, clip.start + clip.length);
+    warp.inverse(warp.forward(offset) + played) - offset
+}
+
 impl Session {
     /// The file, offset and gain of an audio clip.
     pub(super) fn audio_clip(&self, id: Id) -> Result<(Arc<Clip>, PathBuf, f64, f64)> {
@@ -54,11 +64,7 @@ impl Session {
 
     /// How many seconds of its sound an audio clip plays, from `offset`.
     pub(super) fn played_seconds(&self, clip: &Clip, offset: f64) -> f64 {
-        // Its real extent in time, by the tempo map, in seconds of the file.
-        let map = self.doc.project.tempo_map();
-        let warp = crate::warp::of(clip, map).unwrap_or_else(|| crate::warp::Warp::even(1.0));
-        let played = map.seconds_between(clip.start, clip.start + clip.length);
-        warp.inverse(warp.forward(offset) + played) - offset
+        played_seconds(&self.doc.project, clip, offset)
     }
 
     /// A new file in the project's media directory, named after a clip.

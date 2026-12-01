@@ -4,6 +4,7 @@ title: 'extensions/drums: the reload test passes alone'
 status: To Do
 assignee: []
 created_date: '2026-12-01T16:02:00Z'
+updated_date: '2026-12-01T19:00:00Z'
 labels:
   - agent:worker
   - tests
@@ -35,3 +36,9 @@ The test 'the keys of a set stay after the extension unloads and loads again' fa
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+2026-12-01 PO: TASK-540 is the same test and is archived as a duplicate.
+<!-- SECTION:NOTES:END -->

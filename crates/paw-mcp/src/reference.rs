@@ -118,7 +118,7 @@ pub(crate) fn api() -> String {
             {
                 out.push_str(&format!("\n## {section}\n"));
                 comment.clear();
-            } else {
+            } else if !text.starts_with("@type") {
                 comment.push(text.to_string());
             }
         } else if t.starts_with("fn ") {
@@ -253,6 +253,7 @@ mod tests {
         let text = api();
         assert!(text.contains("### `clip_notes(id: Id, range: Option<Data<NoteRange>>)`"), "{text}");
         assert!(text.contains("The notes of a MIDI clip, in the order of their start."));
+        assert!(!text.contains("@type"), "the forms of a function are for Teal, not for this text");
         assert!(text.contains("### `undo()`"));
         assert!(text.contains("### `part_meter(id: Id)`"));
         assert!(text.matches("### `").count() > 200);

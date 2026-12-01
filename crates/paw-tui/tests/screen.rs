@@ -7,8 +7,6 @@
 
 #![expect(clippy::unwrap_used, reason = "test code: a failed unwrap is a failed test")]
 
-mod pty;
-
 use std::io::Write;
 use std::os::fd::AsRawFd;
 use std::os::unix::process::{CommandExt, ExitStatusExt};
@@ -17,6 +15,7 @@ use std::process::{Child, Command};
 use std::sync::mpsc::Receiver;
 
 use paw_core::rpc::Connection;
+use paw_test_support::pty;
 use paw_test_support::terminal::{read_in_background, visible, wait_for};
 use paw_test_support::{Scratch, scratch, sealed, sealed_command};
 use serde_json::json;

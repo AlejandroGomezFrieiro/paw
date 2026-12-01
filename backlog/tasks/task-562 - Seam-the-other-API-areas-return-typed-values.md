@@ -4,6 +4,7 @@ title: 'Seam: the other API areas return typed values'
 status: To Do
 assignee: []
 created_date: '2026-12-01T17:00:00Z'
+updated_date: '2026-12-01T19:55:00Z'
 labels:
   - agent:builder
   - architecture
@@ -25,6 +26,10 @@ ADR 0118 after the tracer: move the remaining api/*.rs areas and scene.rs, fs_ap
 - [ ] #1 No // @return in crates/paw-core/src; apidoc check refuses one
 - [ ] #2 types.tl keeps only shapes that only Teal has
 - [ ] #3 Full suite, apidoc check, tlcheck, render-gate pass
+- [ ] #4 Folded from TASK-96: the schemas of the typed areas come from schemars; the hand schemas of those areas are gone
+- [ ] #5 Folded from TASK-96: the paw-mcp protocol tests pass; a test checks that a schema lists the fields of its struct
+- [ ] #6 Folded from TASK-96: one ParamSchema (JSON Schema words, unit, stream, main) that schemars gives for built-ins; the chain host schema and the Teal ParamSpec use it
+- [ ] #7 Folded from TASK-96: an unknown key in a patch gives a clear error that names the key, in each typed area
 <!-- AC:END -->
 
 ## Definition of Done
@@ -38,3 +43,13 @@ ADR 0118 after the tracer: move the remaining api/*.rs areas and scene.rs, fs_ap
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+2026-12-01 PO: starts after TASK-561 merges. Order inside: the areas that extensions call most first. Split by area at start only if the area count passes about six.
+
+2026-12-01: owner: TASK-96's open criteria fold into the seam work (ADR 0118).
+
+2026-12-01: rules from the TASK-561 tracer and its review: (1) one functions! block per area file, <area>::signatures in api::signatures; (2) /// docs only; (3) Raw only for a function with two forms, given in /// @type lines; (4) keep the value count (Many = 2, Last drops a nil): diff api.d.tl before/after per function and justify each change; (5) bench serde-vs-hand only for hot functions (notes, peaks, columns); (6) x-teal and hand records need a reason; give KindData, ClipContentData, Signal, MediaRef, Timeline schemas so ClipOpts/CustomSet/CustomContent lose their hand records; (7) apidoc check refuses // @return and // @param in a typed area, from the first area done; (8) an area over ~100 functions splits; (9) filter @type lines from the paw-mcp reference; (10) Peak keeps its name (newtype with a schema); (11) run tools/mcpscore.sh --changed-since main.
+<!-- SECTION:NOTES:END -->

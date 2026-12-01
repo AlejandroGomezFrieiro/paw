@@ -127,7 +127,7 @@ impl Session {
         // Another project: a trial of this one's is over with it, and so
         // are the files that played its parts. A held id could name a
         // part of the new project.
-        self.audition.trial = None;
+        self.audition.end_trial();
         self.engine.mirror.map.held_files.clear();
         self.stop();
         // A take that closes belongs to this project, not the next one.
