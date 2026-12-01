@@ -27,8 +27,11 @@ crossterm = "0.29"
 # The terminal's settings, the poll of /dev/tty, and the writes of the
 # signal handler.
 rustix = { version = "1", default-features = false, features = ["std", "event", "stdio", "termios"] }
-# The SIGTERM and SIGHUP handler that gives the terminal back.
-signal-hook = { version = "0.3", default-features = false }
+# The handlers of SIGTERM, SIGHUP, SIGTSTP and SIGCONT that give the
+# terminal back and take it again.
+signal-hook = { version = "0.3", default-features = false, features = ["iterator"] }
+# The handlers of the crash signals (sigaction), and raise.
+libc = "0.2"
 
 # Plugins, and the sound devices of the machine. A BrowserPod pod has
 # neither (web/browserpod/README.md).
@@ -46,7 +49,6 @@ mimalloc = { version = "0.1.52", default-features = false }
 
 [dev-dependencies]
 paw-scene.workspace = true
-libc = "0.2"
 # `paw chain schema` writes a schema that the chain language reads (tests/chain.rs).
 chain-syntax.workspace = true
 

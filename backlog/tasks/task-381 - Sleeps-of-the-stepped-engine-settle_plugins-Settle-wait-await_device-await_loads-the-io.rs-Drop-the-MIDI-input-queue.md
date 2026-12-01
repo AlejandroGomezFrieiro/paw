@@ -3,10 +3,10 @@ id: TASK-381
 title: >-
   Sleeps of the stepped engine: settle_plugins, Settle::wait,
   await_device/await_loads, the io.rs Drop, the MIDI input queue
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-11-24T16:08:00Z'
-updated_date: '2026-11-29T17:45:00Z'
+updated_date: '2026-12-01T07:57:00Z'
 labels:
   - engine
   - agent:builder
@@ -33,3 +33,9 @@ Rest of the sweep that the stepped-plugins work started (only device_load lost i
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+2026-12-01: agent spawned.
+<!-- SECTION:NOTES:END -->

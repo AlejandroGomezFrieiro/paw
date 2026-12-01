@@ -267,6 +267,7 @@ fn attach(options: &Attach) -> Result<()> {
     let no_log = capture_output(LogStart::Append);
     let (mut screen, width, height) =
         terminal::Terminal::start(move |event| typed.send(Incoming::Typed(event)).is_ok())?;
+    give_back_on_panic();
     let events = std::mem::replace(&mut connection.events, std::sync::mpsc::channel().1);
     // Ends when the connection does (its reader drops the sender) or when
     // this function returns (the channel's receiver is gone).
@@ -309,6 +310,7 @@ fn attach(options: &Attach) -> Result<()> {
                     screen.present(&grid, cursor)?;
                 }
                 "ui.detached" => return Ok(()),
+                "test.panic" => panic!("{}", payload["why"].as_str().unwrap_or("test.panic")),
                 // `:upload`: a file on this machine, for the instance.
                 "file.wanted" => send_wanted(&mut connection, &payload, home.as_deref()),
                 "audio.frame" => {
@@ -575,6 +577,22 @@ struct Attached {
     no_log: Option<String>,
 }
 
+/// A panic message printed into the alternate screen would be lost: a
+/// panic that ends the program gives the terminal and the standard output
+/// back first. Only one on the main thread ends it; a device's and one in
+/// a function of `paw.api` are caught.
+fn give_back_on_panic() {
+    let hook = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        let caught = paw_engine::guard::in_device() || paw_core::api::in_call();
+        if !caught && std::thread::current().name() == Some("main") {
+            terminal::restore();
+            stdio::release();
+        }
+        hook(info);
+    }));
+}
+
 /// Start the terminal and attach it to the kernel.
 fn attach_terminal(kernel: &mut Kernel) -> Result<Attached> {
     let no_log = capture_output(LogStart::Empty);
@@ -585,18 +603,7 @@ fn attach_terminal(kernel: &mut Kernel) -> Result<Attached> {
     let (terminal, width, height) = terminal::Terminal::start(move |event| {
         sender.send(paw_core::KernelMsg::Input(event)).is_ok()
     })?;
-    // A panic message printed into the alternate screen would be lost.
-    // Only one on the main thread ends the program; a device's and one in a
-    // function of `paw.api` are caught.
-    let hook = std::panic::take_hook();
-    std::panic::set_hook(Box::new(move |info| {
-        let caught = paw_engine::guard::in_device() || paw_core::api::in_call();
-        if !caught && std::thread::current().name() == Some("main") {
-            terminal::restore();
-            stdio::release();
-        }
-        hook(info);
-    }));
+    give_back_on_panic();
     kernel.set_caps(terminal.caps());
     let described = terminal.describe();
     kernel.attach(Box::new(terminal), width, height);

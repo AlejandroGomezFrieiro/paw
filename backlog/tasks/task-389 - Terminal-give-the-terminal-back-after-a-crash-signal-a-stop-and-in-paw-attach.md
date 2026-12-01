@@ -3,10 +3,10 @@ id: TASK-389
 title: >-
   Terminal: give the terminal back after a crash signal, a stop and in paw
   attach
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-11-24T18:01:00Z'
-updated_date: '2026-12-01T07:11:00Z'
+updated_date: '2026-12-01T07:55:00Z'
 labels:
   - agent:builder
 milestone: m-6
@@ -46,4 +46,6 @@ From the TASK-384 audit (2026-11-24). (1) SIGSEGV, SIGBUS or SIGABRT (for exampl
 2026-12-01: agent spawned.
 
 2026-12-01: reported, 3 ACs met with pty tests; handler reviewed (raw write, tcsetattr, raise only). Decided: Ctrl-z stays undo; test.panic stays. Merge queue.
+
+On main in merge cdd37b1a32e0 (2026-12-01), set Done by tools/board-sync.sh.
 <!-- SECTION:NOTES:END -->

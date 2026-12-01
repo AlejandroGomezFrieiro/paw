@@ -11,6 +11,8 @@ mod pty;
 mod sealed;
 
 use std::io::{Read, Write};
+use std::os::fd::AsRawFd;
+use std::os::unix::process::{CommandExt, ExitStatusExt};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command};
 use std::sync::mpsc::{Receiver, channel};
@@ -51,20 +53,38 @@ impl Screen {
     /// The same, with what `change` does to the command first, in the
     /// test's folder.
     fn start_with(name: &str, change: impl FnOnce(&Path, &mut Command)) -> Self {
-        // A short path: a Unix socket's must fit in 108 bytes.
-        let dir = std::env::temp_dir().join(format!("paw-sc-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = scratch(name);
         let socket = dir.join("paw.sock");
-        let (master, slave) = pty::pty();
         let mut command = Command::new(env!("CARGO_BIN_EXE_paw"));
         change(&dir, &mut command);
+        command.args(["--clean", "--no-plugins", "--audio", "null", "--listen"]).arg(&socket);
+        Self::run(command, dir, socket)
+    }
+
+    /// `paw attach` to the paw of `instance`, in a terminal and a folder of
+    /// its own, after its first frame.
+    fn attach(name: &str, instance: &Screen) -> Self {
+        let dir = scratch(name);
+        let mut command = Command::new(env!("CARGO_BIN_EXE_paw"));
+        command.arg("attach").arg("--socket").arg(&instance.socket);
+        Self::run(command, dir, instance.socket.clone())
+    }
+
+    /// Run `command` sealed in `dir`, in a pseudo-terminal, with no core
+    /// dump, and wait for its first frame.
+    fn run(mut command: Command, dir: PathBuf, socket: PathBuf) -> Self {
+        let (master, slave) = pty::pty();
         sealed::seal(&mut command, &dir);
-        command
-            .env("TERM", "xterm-256color")
-            .args(["--clean", "--no-plugins", "--audio", "null", "--listen"])
-            .arg(&socket);
+        command.env("TERM", "xterm-256color");
         pty::run_in(&mut command, &slave);
+        // SAFETY: setrlimit is async-signal-safe.
+        unsafe {
+            command.pre_exec(|| {
+                let none = libc::rlimit { rlim_cur: 0, rlim_max: 0 };
+                libc::setrlimit(libc::RLIMIT_CORE, &raw const none);
+                Ok(())
+            });
+        }
         let child = command.spawn().expect("starting paw");
         // What paw writes is read at once, so that it never waits on a
         // full terminal.
@@ -81,6 +101,40 @@ impl Screen {
         let mut screen = Self { child, dir, keys: master, written, text: String::new(), socket };
         screen.wait_for("the first frame", |text| text.contains(FRAME_END));
         screen
+    }
+
+    /// The settings of the terminal that paw runs in.
+    fn termios(&self) -> libc::termios {
+        // SAFETY: a zeroed termios is valid, and tcgetattr fills it from the open master side.
+        unsafe {
+            let mut termios: libc::termios = std::mem::zeroed();
+            assert_eq!(libc::tcgetattr(self.keys.as_raw_fd(), &raw mut termios), 0);
+            termios
+        }
+    }
+
+    /// Whether the terminal is in raw mode: no line editing and no echo.
+    fn is_raw(&self) -> bool {
+        self.termios().c_lflag & (libc::ICANON | libc::ECHO) == 0
+    }
+
+    /// The process id of paw.
+    fn pid(&self) -> libc::pid_t {
+        libc::pid_t::try_from(self.child.id()).expect("a process id fits a pid_t")
+    }
+
+    /// Send `signal` to paw.
+    fn signal(&self, signal: libc::c_int) {
+        // SAFETY: kill of the child that this test started.
+        assert_eq!(unsafe { libc::kill(self.pid(), signal) }, 0);
+    }
+
+    /// Wait until paw stops, as a shell waits for a job.
+    fn wait_for_stop(&self) {
+        let mut status = 0;
+        // SAFETY: waitpid of the child that this test started.
+        let pid = unsafe { libc::waitpid(self.pid(), &raw mut status, libc::WUNTRACED) };
+        assert!(pid > 0 && libc::WIFSTOPPED(status), "paw stops: status {status:#x}");
     }
 
     /// The control socket. paw listens on it before it draws the first
@@ -117,6 +171,15 @@ impl Screen {
         self.keys.write_all(keys.as_bytes()).unwrap();
         self.wait_for(shown, |text| visible(&text[before..]).contains(shown));
     }
+}
+
+/// A new folder for a test. A short path: a Unix socket's must fit in 108
+/// bytes.
+fn scratch(name: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("paw-sc-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    dir
 }
 
 /// `text` with the escape sequences of the terminal left out: what the
@@ -331,4 +394,76 @@ fn log_shows_this_run_and_log_bang_the_run_before() {
     screen.type_until(":log\r", "Log of this run");
     assert!(visible(&screen.text).contains("start:"), "the header of this run shows");
     screen.type_until(":log!\r", "a line of the run before");
+}
+
+/// The end of what paw writes when it gives the terminal back: the normal
+/// screen, then the cursor shown.
+const GIVEN_BACK: &str = "\x1b[?1049l\x1b[?25h";
+
+#[test]
+fn a_crash_signal_gives_the_terminal_back_and_still_ends_paw_with_that_signal() {
+    for (name, signal) in [("abrt", libc::SIGABRT), ("segv", libc::SIGSEGV)] {
+        let mut screen = Screen::start(name);
+        assert!(screen.is_raw(), "{name}: raw mode while paw runs");
+        let before = screen.text.len();
+        screen.signal(signal);
+        screen.wait_for("the terminal given back", |text| text[before..].contains(GIVEN_BACK));
+        let status = screen.child.wait().unwrap();
+        assert_eq!(status.signal(), Some(signal), "{name}: paw ends with the signal");
+        let after = &screen.text[before..];
+        assert!(after.contains("\x1b[?1000l") && after.contains("\x1b[?1003l"), "{name}: the pointer is not reported:\n{after:?}");
+        assert!(after.contains("\x1b[?2004l"), "{name}: pasting is not reported:\n{after:?}");
+        assert!(!screen.is_raw(), "{name}: the terminal is out of raw mode");
+    }
+}
+
+/// Continue paw after a stop, with the terminal in the settings that a
+/// shell gives it, and check that paw draws the whole frame again in raw
+/// mode.
+fn continue_draws_the_whole_frame(screen: &mut Screen) {
+    let mut cooked = screen.termios();
+    cooked.c_lflag |= libc::ICANON | libc::ECHO;
+    // SAFETY: the termios that tcgetattr gave, on the open master side.
+    assert_eq!(unsafe { libc::tcsetattr(screen.keys.as_raw_fd(), libc::TCSANOW, &raw const cooked) }, 0);
+    let before = screen.text.len();
+    screen.signal(libc::SIGCONT);
+    screen.wait_for("a frame after the continue", |text| text[before..].contains(FRAME_END));
+    let after = &screen.text[before..];
+    let entered = after.find("\x1b[?1049h").expect("the alternate screen again");
+    let cleared = after[entered..].find("\x1b[2J").expect("the terminal is cleared");
+    let shown = visible(&after[entered + cleared..]);
+    assert!(shown.contains("NOR"), "the whole frame is written again, the status line too:\n{shown}");
+    assert!(after[entered..].contains("\x1b[?1000h"), "the pointer is reported again:\n{after:?}");
+    assert!(screen.is_raw(), "raw mode again");
+}
+
+#[test]
+fn a_stop_and_a_continue_draw_the_whole_frame_again_in_raw_mode() {
+    let mut screen = Screen::start("stop");
+    screen.signal(libc::SIGSTOP);
+    screen.wait_for_stop();
+    continue_draws_the_whole_frame(&mut screen);
+}
+
+#[test]
+fn a_terminal_stop_gives_the_terminal_back_and_the_continue_takes_it_again() {
+    let mut screen = Screen::start("tstp");
+    let before = screen.text.len();
+    screen.signal(libc::SIGTSTP);
+    screen.wait_for_stop();
+    screen.wait_for("the terminal given back", |text| text[before..].contains(GIVEN_BACK));
+    assert!(!screen.is_raw(), "out of raw mode while stopped");
+    continue_draws_the_whole_frame(&mut screen);
+}
+
+#[test]
+fn a_panic_in_paw_attach_gives_the_terminal_back_and_prints_its_message_there() {
+    let instance = Screen::start("attach-panic");
+    let mut attached = Screen::attach("attached-panic", &instance);
+    let push = "for _, id in ipairs(paw.api.rpc_clients()) do paw.api.rpc_push(id, 'test.panic', { why = 'a bug in paw attach' }) end";
+    instance.connect().call("eval", json!([push])).unwrap();
+    attached.wait_for("the message of the panic", |text| text.contains("a bug in paw attach"));
+    let message = attached.text.find("a bug in paw attach").unwrap();
+    assert!(attached.text[..message].contains(GIVEN_BACK), "the normal screen comes back before the message");
+    assert!(!attached.is_raw(), "the terminal is out of raw mode");
 }
