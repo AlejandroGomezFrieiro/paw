@@ -98,9 +98,7 @@ object, as `iw` is.]],
     {
       say = "`\\s` plays the branch under the cursor alone. Press `\\s` to hear only the compressed copy, and press `\\s` again to hear both.",
       keys = { "\\s", "\\s" },
-      start = function(ctx)
-        ctx.solo = false
-      end,
+      start = function(ctx) ctx.solo = false end,
       check = function(ctx)
         local split = first_split("Drums")
         if split and split.branches[1].solo then ctx.solo = true end
