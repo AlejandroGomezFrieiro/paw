@@ -511,6 +511,43 @@ function M.restore(): Selection, integer
   return sel, gone
 end
 
+--- Keep the cursor of `win` in the open set `open` when it is the view
+--- with the keys, for the set to give it back.
+local function keep_cursor(open: Open)
+  local g = marks.grid()
+  if g and open.view == focused() then
+    open.row, open.col = g.get()
+  end
+end
+
+--- Keep the open set of the window with the keys as the last set of its
+--- place, before a key puts another set in its place: `gv` in visual mode
+--- gives it back.
+function M.remember()
+  local open = current()
+  if open then
+    keep_cursor(open)
+    state.last[state.at] = open
+  end
+end
+
+--- Swap the open set of the window with the keys with the last set of its
+--- place, as `gv` in visual mode does. Gives what `restore` gives, or nil
+--- when there is no last set to swap with.
+function M.exchange(): Selection, integer
+  local open = current()
+  if not open then
+    return nil
+  end
+  keep_cursor(open)
+  local at = state.at
+  local sel, gone = M.restore()
+  if sel then
+    state.last[at] = open
+  end
+  return sel, gone
+end
+
 --- Swap the cursor with the fixed end of the range that grows.
 function M.swap()
   local open, g = current(), marks.grid()
@@ -923,17 +960,19 @@ function M.ranges(regions: {Region}): Selection
   return {view = members[1].region.view, family = "ranges", members = members, primary = #members}
 end
 
---- The set of the things `refs` of the kind `kind`, the last of them the
---- primary member. Nil when none of them is there.
-function M.objects(kind: string, refs: {ObjectRef}): Selection
+--- The set of the things `refs` of the kind `kind`, with `primary` (the
+--- last of `refs` when nil) the primary member. Nil when none of them is
+--- there.
+function M.objects(kind: string, refs: {ObjectRef}, primary?: ObjectRef): Selection
   local spec = M.kinds[kind]
   local members = placed(kind, refs)
   if #members == 0 then
     return nil
   end
   local at = #members
+  primary = primary or refs[#refs]
   for i, m in ipairs(members) do
-    if same_ref(m.ref, refs[#refs]) then
+    if same_ref(m.ref, primary) then
       at = i
     end
   end
@@ -979,6 +1018,9 @@ end
 --- `2bar`, a note value): the lines of the grid inside it, and every
 --- `n`th bar line for `n` bars, from the first bar line in it.
 local function cuts(how: string, note: boolean, from: integer, to: integer): {integer}, string
+  if how:match("^0+%f[^%d]") or how:match("^%d*/0+%f[^%d]") then
+    return nil, "`" .. how .. "`: a piece needs a length above 0"
+  end
   local bars = tonumber(how:match("^(%d*)bars?$") or nil) or (how:match("^bars?$") and 1)
   if bars then
     local lines = timegrid.window({note = note, setting = "bar"}):lines(from + 1, to)
@@ -1049,7 +1091,9 @@ function M.split(sel: Selection, how: string): Selection, string
   for i, m in ipairs(sel.members) do
     local r = m.region
     if not (r.c0 and r.c1) or r.kind == "line" then
-      return nil, "split works on stretches of time: these ranges are whole rows"
+      return nil,
+        "split works on stretches of time: "
+          .. (#sel.members == 1 and "this range is a whole row" or "these ranges are whole rows")
     end
     local from, to = origin + timegrid.tick(r.c0), origin + timegrid.tick(r.c1)
     local pieces: {{integer}} = {}

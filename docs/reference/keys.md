@@ -184,7 +184,7 @@ In visual mode, the same text object again takes in one more, so `vic` and then 
 | --- | --- |
 | `v` `V` `<C-v>` | select time, whole rows, a block (R) |
 | `o` | go to the other end |
-| `gv` | select the last selection again |
+| `gv` | select the last selection again; in a selection, swap it with the one before it (after `s`, `g/` or a split) |
 | `x` `p` | delete it, replace it with the register |
 | `<CR>` | (A) edit the notes of the MIDI clips selected together in R |
 | `~` `J` | mute, join (A) |

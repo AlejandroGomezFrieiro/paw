@@ -2727,11 +2727,13 @@ local record contracts
 
   --- Where the word being completed is: `word`, its `index` among the
   --- arguments (from 1), the `words` before it and the whole `line`.
+  --- `range` is the range typed in front of the command (`'<,'>`), or nil.
   record CompleteInfo
     word: string
     index: integer
     words: {string}
     line: string
+    range: string
   end
 
   --- What a function of `complete` may give for each candidate: a table with

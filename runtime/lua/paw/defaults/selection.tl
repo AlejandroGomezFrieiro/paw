@@ -55,6 +55,7 @@ local function drop()
 end
 
 local function keep_primary()
+  selection.remember()
   say(selection.keep_primary())
 end
 
@@ -117,11 +118,11 @@ local function key_of(node: contracts.QueryNode): string
   return key(node.kind as string, node.part or node.clip, node.id)
 end
 
---- What the query `q` finds: the nodes in order, their keys, and the
---- clips that hold a note it finds. Nil and the error for a query that
---- does not read.
-local function found(q: string): {contracts.QueryNode}, {string: boolean}, {integer: boolean}
-  local ok, nodes = pcall(query.run, q)
+--- What the query `q` finds in the clips `clips` (a set of ids) and
+--- their notes: the nodes in order, their keys, and the clips that hold a
+--- note it finds. Nil and the error for a query that does not read.
+local function found(q: string, clips: {integer: boolean}): {contracts.QueryNode}, {string: boolean}, {integer: boolean}
+  local ok, nodes = pcall(query.run, q, {clips = clips})
   if not ok then
     paw.notify(tostring(nodes), "error")
     return nil
@@ -147,10 +148,37 @@ local function apply(sel: contracts.Selection)
   paw.frontend.choose_set(sel)
 end
 
+--- Make `sel` the set in place of the set before it, which `gv` in visual
+--- mode gives back.
+local function replace(sel: contracts.Selection)
+  selection.remember()
+  apply(sel)
+end
+
 --- The things of the main kind of the view in the range `member`.
 local function inside(sel: contracts.Selection, member: contracts.Member): {contracts.ObjectRef}
   local spec = selection.kinds[selection.main(sel.view) or ""]
   return spec and spec.inside and spec.inside(member.region) or {}
+end
+
+--- The things of each member of `sel`: an object itself, or the things in
+--- a range. And the clips that they are or are in, as a set of ids: a
+--- query reads only those.
+local function things_of(sel: contracts.Selection): {{contracts.ObjectRef}}, {integer: boolean}
+  local things: {{contracts.ObjectRef}} = {}
+  local clips: {integer: boolean} = {}
+  for i, m in ipairs(sel.members) do
+    local refs = m.ref and {m.ref} or inside(sel, m)
+    things[i] = refs
+    for _, r in ipairs(refs) do
+      if r.kind == "note" then
+        clips[r.owner] = true
+      elseif r.kind == "clip" then
+        clips[r.id] = true
+      end
+    end
+  end
+  return things, clips
 end
 
 --- `g/` and `:selection.keep`: keep the members that the query `q` finds
@@ -164,35 +192,32 @@ local function keep(q: string, negate: boolean)
   end
   local kind = sel.kind or selection.main(sel.view)
   local spec = selection.kinds[kind or ""]
-  local _, keys, holders = found(full(q, kind or "*"))
+  local things, clips = things_of(sel)
+  local _, keys, holders = found(full(q, kind or "*"), clips)
   if not keys then
     return apply(sel)
   end
-  local function matches(m: contracts.Member): boolean
-    if m.ref then
-      return keys[key(m.ref.kind, m.ref.owner, m.ref.id)] or (m.ref.kind == "clip" and holders[m.ref.id]) or false
-    end
-    for _, r in ipairs(inside(sel, m)) do
-      if keys[key(r.kind, r.owner, r.id)] then
+  local function matches(i: integer): boolean
+    for _, r in ipairs(things[i]) do
+      if keys[key(r.kind, r.owner, r.id)] or (r.kind == "clip" and holders[r.id]) then
         return true
       end
     end
     return false
   end
   local label = (negate and "not " or "") .. (q:match("^%s*(.-)%s*$"))
-  local kept = selection.keep(sel, function(m: contracts.Member): boolean return matches(m) ~= negate end)
+  local kept = selection.keep(sel, function(_: contracts.Member, i: integer): boolean return matches(i) ~= negate end)
   if not kept then
     apply(sel)
     local noun = sel.family == "objects" and spec and spec.noun or "range"
     return paw.notify(string.format("no %s matches %s: the selection stays", noun, label), "warn")
   end
-  apply(kept)
+  replace(kept)
   paw.notify(string.format("kept %d of %s (%s)", #kept.members, selection.count_words(sel), label))
 end
 
 --- The ids of the clips of a set of clips that hold a note the query
---- found, in order, and the one of the primary member first when it is
---- one of them.
+--- found, in the order of the set.
 local function holding(sel: contracts.Selection, holders: {integer: boolean}): {integer}
   local out: {integer} = {}
   for _, m in ipairs(sel.members) do
@@ -228,7 +253,8 @@ local function select_in(q: string): boolean
   else
     kind = selection.main(sel.view)
   end
-  local nodes, keys, holders = found(full(q, kind))
+  local things, scope = things_of(sel)
+  local nodes, keys, holders = found(full(q, kind), scope)
   if not nodes then
     apply(sel)
     return true
@@ -238,12 +264,8 @@ local function select_in(q: string): boolean
   local places = 0
   if sel.family == "objects" then
     local clips = holding(sel, holders)
-    local wanted: {integer: boolean} = {}
-    for _, id in ipairs(clips) do
-      wanted[id] = true
-    end
     for _, n in ipairs(nodes) do
-      if n.kind == "note" and wanted[n.clip] then
+      if n.kind == "note" then
         refs[#refs + 1] = {kind = "note", id = n.data.id, owner = n.clip}
       end
     end
@@ -255,9 +277,9 @@ local function select_in(q: string): boolean
     end
   else
     local seen: {string: boolean} = {}
-    for i, m in ipairs(sel.members) do
+    for i = 1, #sel.members do
       local any = false
-      for _, r in ipairs(inside(sel, m)) do
+      for _, r in ipairs(things[i]) do
         local k = key(r.kind, r.owner, r.id)
         if keys[k] and not seen[k] then
           seen[k], any = true, true
@@ -287,16 +309,13 @@ local function select_in(q: string): boolean
     )
     return true
   end
-  if primary_ref then
-    refs[#refs + 1] = primary_ref
-  end
-  local after = selection.objects(kind, refs)
+  local after = selection.objects(kind, refs, primary_ref)
   if not after then
     apply(sel)
     paw.notify("the " .. (spec and spec.plural or kind) .. " found do not show here: the selection stays", "warn")
     return true
   end
-  apply(after)
+  replace(after)
   paw.notify(string.format("selected %s in %d %s", selection.count_words(after), places, within))
   return true
 end
@@ -327,11 +346,11 @@ local function split(how: string)
     apply(sel)
     return paw.notify(why, "warn")
   end
-  apply(after)
+  replace(after)
   if sel.family == "objects" then
     return paw.notify(string.format("kept %d of %s by %s", #after.members, selection.count_words(sel), how))
   end
-  paw.notify(string.format("split into %d ranges %s", #after.members, split_words(how)))
+  paw.notify("split into " .. selection.count_words(after) .. " " .. split_words(how))
 end
 
 --- `:selection.primary`: keep only the primary member.
@@ -341,20 +360,30 @@ local function primary()
     return paw.notify("no selection: press v first", "warn")
   end
   local kept = selection.keep(sel, function(_: contracts.Member, i: integer): boolean return i == sel.primary end)
-  apply(kept)
+  replace(kept)
   paw.notify("kept the primary: " .. selection.member_name(kept.members[1]))
 end
 
---- Complete the trailing field of a query: the fields of the main kind of
---- the focused view, or of the kind that the step before names.
-local function complete_query(text: string): {string}
-  local before, word = text:match("^(.-)([%w_]*)$")
-  local kind = before:match("(%a+)%[[^%]]*$") or selection.main(paw.ui.focused) or "note"
-  local sel = the_set()
-  if sel and sel.family == "objects" and not before:match("%a+%[") then
+--- The kind of the members of `sel`: its kind, or the main kind of its view.
+local function kind_of(sel: contracts.Selection): string
+  return sel and (sel.kind or selection.main(sel.view)) or selection.main(paw.ui.focused) or "note"
+end
+
+--- The kind that `s` takes in `sel`: the kind that a set of objects
+--- holds, else the main kind of the view.
+local function held_kind(sel: contracts.Selection): string
+  if sel and sel.family == "objects" then
     local spec = selection.kinds[sel.kind]
-    kind = spec and spec.holds and before == "" and keymap.mode ~= "x" and kind or kind
+    return spec and spec.holds or sel.kind
   end
+  return kind_of(sel)
+end
+
+--- Complete the trailing field of a query: the fields of `kind`, or of the
+--- kind that the step before names.
+local function complete_fields(text: string, kind: string): {string}
+  local before, word = text:match("^(.-)([%w_]*)$")
+  kind = before:match("(%a+)%[[^%]]*$") or kind
   local out: {string} = {}
   if before == "" or before:match("[%[,&|]%s*$") or before:match("^%s*!$") or before:match("[%[,]%s*!$") then
     for _, name in ipairs(query.field_names(kind)) do
@@ -373,6 +402,13 @@ local function complete_query(text: string): {string}
   return out
 end
 
+--- The completion of `g/` and `g!`: the fields of the members.
+local function complete_keep(text: string): {string}
+  return complete_fields(text, kind_of(the_set()))
+end
+
+structure.complete_in = function(text: string): {string} return complete_fields(text, held_kind(the_set())) end
+
 local SPLITS = {"bar", "2bar", "4bar", "1/4", "1/8", "1/8t", "1/16", "x.", ".x", "x..", "x.x."}
 
 local function complete_split(text: string): {string}
@@ -390,14 +426,14 @@ commands.define(
   function(ctx: Context): commands.Result keep(ctx.args[1] as string or "", false) end,
   {
     raw = true,
-    complete = complete_query,
+    complete = complete_keep,
     desc = "Keep the members of the selection that a query finds: `selection.keep vel<40`. A test alone is of the view's things",
   }
 )
 commands.define(
   "selection.keep!",
   function(ctx: Context): commands.Result keep(ctx.args[1] as string or "", true) end,
-  {raw = true, complete = complete_query, desc = "Keep the members of the selection that a query does not find"}
+  {raw = true, complete = complete_keep, desc = "Keep the members of the selection that a query does not find"}
 )
 commands.define(
   "selection.split",
@@ -451,26 +487,30 @@ for view in pairs(VIEWS) do
   set("<A-S>", prompt("selection.split "), "Split the ranges of the selection by bars, a note value or a pattern")
 end
 
+--- What `gv` says of the set `sel` that it gives back, with `gone` the
+--- members whose things are gone.
+local function again(sel: contracts.Selection, gone: integer)
+  if not sel then
+    return
+  end
+  if gone and gone > 0 then
+    paw.notify(
+      string.format(
+        "%d of %s again: %d %s gone",
+        #sel.members,
+        selection.count_words(sel, #sel.members + gone),
+        gone,
+        gone == 1 and "is" or "are"
+      )
+    )
+  elseif #sel.members > 1 or sel.family == "objects" then
+    paw.notify(selection.count_words(sel) .. " again")
+  end
+end
+
+keymap.set("gv", function() again(keymap.visual_restore()) end, {desc = "Select what was selected last"})
 keymap.set(
   "gv",
-  function()
-    local sel, gone = keymap.visual_restore()
-    if not sel then
-      return
-    end
-    if gone and gone > 0 then
-      paw.notify(
-        string.format(
-          "%d of %s again: %d %s gone",
-          #sel.members,
-          selection.count_words(sel, #sel.members + gone),
-          gone,
-          gone == 1 and "is" or "are"
-        )
-      )
-    elseif #sel.members > 1 or sel.family == "objects" then
-      paw.notify(selection.count_words(sel) .. " again")
-    end
-  end,
-  {desc = "Select what was selected last"}
+  function() again(selection.exchange()) end,
+  {mode = "x", desc = "Swap the selection with the one before it", repeatable = false}
 )

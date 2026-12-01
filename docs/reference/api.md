@@ -2124,7 +2124,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.query.get(node, name)`: A node's field, or nil.
 - `paw.query.location(node)`: A node's location, as the quickfix list and `paw.qf.go` take them.
 - `paw.query.parse(q)`: Read a query (text or the table form) once, to run it often. Raises an error that says what is wrong with it.
-- `paw.query.run(q)`: Every node a query finds, in the order of the tree (each query of a list of them in turn, none twice). paw keeps the nodes of clips and notes from one query to the next until their clip changes, so read a node and don't change it.
+- `paw.query.run(q, opts)`: Every node a query finds, in the order of the tree (each query of a list of them in turn, none twice). paw keeps the nodes of clips and notes from one query to the next until their clip changes, so read a node and don't change it. `opts.clips` (a set of ids) keeps the query to those clips and their notes, as a selection does.
 
   ```lua
   for _, n in ipairs(paw.query("note[pitch>=c6]")) do print(n.data.pitch) end
@@ -2498,6 +2498,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.selection.describe(sel)`: The lines that `K` shows for a set: what it holds, its primary member, and the keys of a set.
 - `paw.selection.drop()`: `Backspace`: take the primary member out. The next member becomes the primary member. Gives the message and whether the set is empty now.
 - `paw.selection.each(sel, fn)`: Call `fn(member.region, member)` for each member of `sel`, from the last to the first, so that an edit of one member (a delete with `paw.opt.ripple`) does not move a member that waits.
+- `paw.selection.exchange()`: Swap the open set of the window with the keys with the last set of its place, as `gv` in visual mode does. Gives what `restore` gives, or nil when there is no last set to swap with.
 - `paw.selection.extent(win)`: The region that the open selection of `win` (the window with the keys when nil) spans, or nil outside visual mode.
 - `paw.selection.for_each(fn)`: An operator that acts on each member of a selection, from the last to the first: `fn(region, ctx)` for each, with `ctx.member` the member.
 - `paw.selection.get(win)`: The open selection of `win` (the window with the keys when nil), or nil outside visual mode. While `with` runs a function, the set that it names.
@@ -2515,10 +2516,11 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.selection.notes(sel)`: Note ids by clip that a set of objects of the kind `note` names, nil for any other set.
 - `paw.selection.object_range(region, made)`: A text object made the range `region` in visual mode: the range that grows covers it now, its fixed end at its start and the cursor at its end. `made` tells the object, so that it can take in one more.
 - `paw.selection.object_things(kind, refs, add, made)`: A text object named things (`refs`) in visual mode: the set becomes a set of those things. With `add`, they join the things of the set. `made` tells the object, so that it can take in one more.
-- `paw.selection.objects(kind, refs)`: The set of the things `refs` of the kind `kind`, the last of them the primary member. Nil when none of them is there.
+- `paw.selection.objects(kind, refs, primary)`: The set of the things `refs` of the kind `kind`, with `primary` (the last of `refs` when nil) the primary member. Nil when none of them is there.
 - `paw.selection.put_last(saved)`: Put back the last set that `saved` gave.
 - `paw.selection.ranges(regions)`: The set of one region, or of the ranges `regions`.
 - `paw.selection.region(r, c, r2, c2, kind)`: The region from the corner `r`, `c` to the corner `r2`, `c2` in the focused view, of the shape `kind`.
+- `paw.selection.remember()`: Keep the open set of the window with the keys as the last set of its place, before a key puts another set in its place: `gv` in visual mode gives it back.
 - `paw.selection.restore()`: Open the last set of the window with the keys again, with the cursor where it was. Gives the members of the set and how many of its things are gone, or nil when there is no last set.
 - `paw.selection.saved()`: The last set of the place of the window with the keys, to put back with `put_last`.
 - `paw.selection.set(sel, win)`: Make `sel` the open set of `win` (the window with the keys when nil). The keymap goes to visual mode for it when it is the window with the keys. A nil `sel` closes the set.

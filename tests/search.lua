@@ -274,7 +274,7 @@ test("search: regions, help tags, the Lua API and the undo history as pickers", 
   eq(paw.cursor.beat, 8, "a region's start")
   paw.pick("symbols")
   paw.keymap.feed("paw.query.run")
-  has(screen(), "paw.query.run(q)", "a function with its parameters")
+  has(screen(), "paw.query.run(q, opts)", "a function with its parameters")
   has(screen(), "Every node", "and the comment above it")
   paw.keymap.feed("<Esc>")
   paw.pick("undo")
@@ -412,6 +412,17 @@ test("search: queries find nodes by kind, fields and where they sit", function()
     "E5",
     "the table form"
   )
+  local pizz = paw.query("clip[name=pizz]")[1].id
+  local in_pizz = {}
+  for _, n in ipairs(paw.query("note")) do
+    if n.clip == pizz then in_pizz[#in_pizz + 1] = paw.music.name(n.data.pitch) end
+  end
+  eq(
+    names(paw.query.run("note", { clips = { [pizz] = true } })),
+    table.concat(in_pizz, " "),
+    "clips keeps a query to them"
+  )
+  eq(names(paw.query.run("part[name=Violins] clip", { clips = { [pizz] = true } })), "pizz", "and to no other clip")
   local ok, err = pcall(paw.query, "clip[name~~x]")
   eq(ok, false, "a bad test is an error")
   has(err, "needs an operator", "that says what is wrong")

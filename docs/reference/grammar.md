@@ -162,6 +162,7 @@ A selection is a set of members. Each member is a range of `v`, `V` or `Ctrl-v`,
 | `g!` | Keeps the members that a query does not find. |
 | `Alt-s` | Splits each range at the bar lines. A count gives the bars of each piece: `2 Alt-s` makes pieces of two bars. |
 | `Alt-S` | Splits each range by what you type: `bar` or `2bar`, a note value (`1/8`, `1/8t`), or a pattern of steps (`x.`). |
+| `gv` | Swaps the selection with the one before it. After `s`, `g/`, `g!`, a split or `,`, it gives back the selection as it was, and `gv` again gives back the new one. |
 
 `s`, `g/`, `g!` and `Alt-S` open the command line on their command, so `Tab` completes the names of the fields and `Esc` cancels. The query is the language of [Structural queries](queries.md). A test alone is a test of the things of the view: `vel<40` is `note[vel<40]` in the piano roll, and `name~=pad` is `clip[name~=pad]` in the arrange view. A query that keeps nothing leaves the selection as it was, and the message says so: `no note matches vel<40: the selection stays`.
 

@@ -35,6 +35,9 @@ local record M
   --- layer sets it (paw/defaults/selection.tl). It takes the query and
   --- gives true when a set was there to select in.
   select_in: function(q: string): boolean
+  --- The completion of `:'<,'>select`, from the same layer: the fields of
+  --- the things that a select in the set takes.
+  complete_in: function(text: string): {string}
 end
 
 local EPS = 1e-9
@@ -307,12 +310,20 @@ local function complete_query(text: string): {string}
   return out
 end
 
+--- The completion of `select`: with `'<,'>` in front, of the set's things.
+local function complete_select(text: string, info: command.Info): {string}
+  if info and info.range and M.complete_in then
+    return M.complete_in(text)
+  end
+  return complete_query(text)
+end
+
 command.define(
   "select",
   function(ctx: Context): command.Result run(ctx, {}) end,
   {
     raw = true,
-    complete = complete_query,
+    complete = complete_select,
     desc = "Choose what a query finds (its clips, or its notes in the piano roll) and list it in the quickfix list: `select clip[name~=pizz] > note[pitch>=c5]`. With `'<,'>`, select the things in the set that match",
   }
 )
