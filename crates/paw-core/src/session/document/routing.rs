@@ -9,7 +9,7 @@ use std::sync::Arc;
 
 use super::Document;
 use super::parts::PartChange;
-use crate::model::graph::{Role, Routes};
+use crate::model::graph::{Channels, ClipStreams, Role, Routes};
 use crate::model::ids::NodeId;
 use crate::model::{AutoMode, Id, MidiOutput, Project, Send};
 
@@ -21,6 +21,7 @@ pub(crate) struct HeadFields {
     pub mute: bool,
     pub solo: bool,
     pub automation: AutoMode,
+    pub channels: Channels,
 }
 
 /// A value of a route and the line of the text that gives it.
@@ -67,7 +68,7 @@ impl Document {
     /// The changes, in words, that `routing` makes to the routes of part
     /// `id`. The project does not change.
     pub(crate) fn routing_plan(&self, id: Id, routing: &Routing) -> Result<Vec<String>, LineError> {
-        route(&mut self.project.clone(), id, routing)
+        route(&mut self.project.clone(), id, routing, &self.kinds.clip_streams())
     }
 
     /// Make the changes of `routing` to the routes of part `id`, as one
@@ -75,9 +76,10 @@ impl Document {
     /// nothing.
     pub(crate) fn routing_apply(&mut self, id: Id, routing: &Routing) -> Result<Vec<String>, LineError> {
         let mut refused = None;
+        let streams = self.kinds.clip_streams();
         let changes = self.edit(|p| {
             let mut copy = p.clone();
-            match route(&mut copy, id, routing) {
+            match route(&mut copy, id, routing, &streams) {
                 Ok(changes) => {
                     *p = copy;
                     Ok(changes)
@@ -123,9 +125,10 @@ fn check_loop(p: &Project, from: Id, to: Id, line: u32) -> Result<(), LineError>
 }
 
 /// Make the changes of `routing` to `p`, and give them in words.
-fn route(p: &mut Project, id: Id, routing: &Routing) -> Result<Vec<String>, LineError> {
+fn route(p: &mut Project, id: Id, routing: &Routing, streams: &ClipStreams) -> Result<Vec<String>, LineError> {
     let mut changes = Vec::new();
     head(p, id, &routing.head, &mut changes)?;
+    channels(p, id, &routing.head, &mut changes)?;
     sends(p, id, &routing.sends, &mut changes)?;
     midi_output(p, id, &routing.midi_output, &mut changes)?;
     output(p, id, &routing.output, &mut changes)?;
@@ -133,6 +136,7 @@ fn route(p: &mut Project, id: Id, routing: &Routing) -> Result<Vec<String>, Line
     send_feeds(p, id, &routing.send_feeds, &mut changes)?;
     vcas(p, id, &routing.vcas, &mut changes)?;
     members(p, id, &routing.members, &mut changes)?;
+    p.check_types_of(id, streams).map_err(LineError::at(routing.head.line))?;
     let t = p.part_in(id).map_err(LineError::at(0))?;
     if !t.graph.unresolved.is_empty() {
         changes.push(format!("removed {} wires that named no part", t.graph.unresolved.len()));
@@ -170,6 +174,19 @@ fn head(p: &mut Project, id: Id, asked: &Lined<HeadFields>, changes: &mut Vec<St
     for change in set {
         change.set_routed(p, id).map_err(&err)?;
     }
+    Ok(())
+}
+
+/// Give the head of part `id` the channels of `asked`.
+fn channels(p: &mut Project, id: Id, asked: &Lined<HeadFields>, changes: &mut Vec<String>) -> Result<(), LineError> {
+    let err = LineError::at(asked.line);
+    let t = p.part_in(id).map_err(&err)?;
+    let channels = asked.value.channels;
+    if t.strip().is_none() || t.channels() == channels {
+        return Ok(());
+    }
+    changes.push(format!("channels {} to {}", t.channels().get(), channels.get()));
+    t.set_channels(channels);
     Ok(())
 }
 

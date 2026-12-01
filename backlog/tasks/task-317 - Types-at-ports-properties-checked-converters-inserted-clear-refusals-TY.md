@@ -1,10 +1,10 @@
 ---
 id: TASK-317
 title: 'Types at ports: properties checked, converters inserted, clear refusals (TY)'
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-11-23T16:02:00Z'
-updated_date: '2026-11-30T22:09:00Z'
+updated_date: '2026-12-01T00:20:00Z'
 labels:
   - agent:builder
 milestone: m-17
@@ -58,4 +58,6 @@ This ticket has a title and a description only. The product owner adds the accep
 2026-11-30: master feeds now checked; mono switch fades; a failed edit rolls back. Sent back: run the feed check only on edits that can change a feed; show the rollback cost per key; a bench of a note edit on 200 parts.
 
 2026-12-01: second fix round done (feed check only when a feed can change; rollback reuses the Arc copy; bench note add p50 ~0.35 ms dev build). Merge queue after TASK-445.
+
+On main in merge a21520c07e82 (2026-12-01), set Done by tools/board-sync.sh.
 <!-- SECTION:NOTES:END -->

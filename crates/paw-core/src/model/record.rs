@@ -17,7 +17,7 @@ use serde_json::{Map, Value};
 
 use super::arm::OldArm;
 use super::curves::{end_of_text, end_text};
-use super::graph::{Body, Inserts, LaneWire, Node, PartGraph, ProducerRecord, Strip, Vca, vca_wire};
+use super::graph::{Body, Channels, Inserts, LaneWire, Node, PartGraph, ProducerRecord, Strip, Vca, vca_wire};
 use super::ids::NodeId;
 use serde::de::IgnoredAny;
 
@@ -97,6 +97,9 @@ pub(crate) struct PartRecord {
     /// its automation while the song plays, and whether its lanes play.
     #[serde(default, skip_serializing_if = "is_default")]
     pub(crate) automation: AutoMode,
+    /// The channels of the sound that the head takes and gives.
+    #[serde(default, skip_serializing_if = "Channels::is_stereo")]
+    pub(crate) channels: Channels,
     /// Clips kept off the timeline, which play only when cued (see
     /// `session/cues.rs`). Each starts at 0 and repeats every `length`
     /// beats while it plays.
@@ -180,6 +183,7 @@ impl TryFrom<PartRecord> for Part {
             midi_output,
             height,
             automation,
+            channels,
             cues,
             attr_map,
             source,
@@ -196,7 +200,7 @@ impl TryFrom<PartRecord> for Part {
         if meta.get("group").is_some_and(serde_json::Value::is_u64) {
             meta.remove("group");
         }
-        let strip = Strip { gain_db: volume, pan, solo, inserts: Inserts { devices, chain }, attr_map, automation };
+        let strip = Strip { gain_db: volume, pan, solo, inserts: Inserts { devices, chain }, attr_map, automation, channels };
         let body = match marks.role {
             MarkedRole::Vca => Body::Vca(Vca { gain_db: volume, solo }),
             MarkedRole::Bus => Body::Bus(strip),
@@ -242,7 +246,7 @@ impl TryFrom<PartRecord> for Part {
 impl From<Part> for PartRecord {
     fn from(part: Part) -> Self {
         let (volume, pan, mute, solo) = (part.volume(), part.pan(), part.is_muted(), part.solo());
-        let (automation, attr_map) = (part.automation(), part.attr_map().cloned());
+        let (automation, attr_map, channels) = (part.automation(), part.attr_map().cloned(), part.channels());
         let Inserts { devices, chain } = part.inserts().cloned().unwrap_or_default();
         let marks = Marks::of(&part);
         let midi_output = part.midi_output().cloned();
@@ -295,6 +299,7 @@ impl From<Part> for PartRecord {
             midi_output,
             height,
             automation,
+            channels,
             cues,
             attr_map,
             source,

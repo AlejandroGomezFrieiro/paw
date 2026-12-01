@@ -979,6 +979,12 @@
       "name": {
         "type": "string"
       },
+      "props": {
+        "additionalProperties": true,
+        "description": "The properties of the stream that the lane gives, beside its base\nkind: `channels` of audio, `lyrics` of MIDI. A property that it\ndoes not name has the default of its stream.",
+        "type": "object",
+        "x-teal": "StreamProps"
+      },
       "takes": {
         "description": "The versions of the lane's content, in order. Never empty.",
         "items": {
@@ -1017,6 +1023,12 @@
           "boolean",
           "null"
         ]
+      },
+      "props": {
+        "additionalProperties": true,
+        "description": "The properties of the stream of the lane, such as `channels`\nof audio or `lyrics` of MIDI. They replace the properties that\nthe lane had; an empty table gives the defaults of the stream.",
+        "type": "object",
+        "x-teal": "StreamProps"
       }
     },
     "type": "object"
@@ -1639,6 +1651,15 @@
   "GraphNode": {
     "description": "A node of a part graph, as `paw.api.node_get(id)` gives it. `gain` is\nin dB and `pan` from -1 to 1; a field that the role has not is nil.",
     "properties": {
+      "channels": {
+        "description": "The channels of the sound of a strip, a bus or the master.",
+        "format": "uint32",
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
       "gain": {
         "format": "double",
         "type": [
@@ -2368,6 +2389,16 @@
     "additionalProperties": false,
     "description": "What `paw.api.node_set` changes in a node: what is left out stays.",
     "properties": {
+      "channels": {
+        "default": null,
+        "description": "The channels of the sound that a strip, a bus or the master takes\nand gives, from 1 to 64. paw puts a converter on each wire whose\ntwo ends differ, or refuses the change.",
+        "format": "uint32",
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
       "gain": {
         "default": null,
         "description": "The fader in dB, from -120 to 24.",
@@ -3259,6 +3290,12 @@
       "name": {
         "type": "string"
       },
+      "props": {
+        "additionalProperties": true,
+        "description": "The properties of the stream that the lane gives, beside its base\nkind: `channels` of audio, `lyrics` of MIDI. A property that it\ndoes not name has the default of its stream.",
+        "type": "object",
+        "x-teal": "StreamProps"
+      },
       "takes": {
         "description": "The versions of the lane's content, in order. Never empty.",
         "items": {
@@ -3540,6 +3577,13 @@
   "ProjectWire": {
     "description": "A wire of the project graph.",
     "properties": {
+      "convert": {
+        "description": "The converter that paw puts on the wire, because the types of its\ntwo ends differ: `mono` or `stereo`.",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
       "default": {
         "description": "The default output of a head or a lane, which no part keeps.",
         "type": "boolean"
