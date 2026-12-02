@@ -1,10 +1,10 @@
 ---
 id: TASK-588
 title: 'm-23 R2: chord analysis in Rust'
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-02T07:04:00Z'
-updated_date: '2026-12-02T08:39:00Z'
+updated_date: '2026-12-02T09:04:00Z'
 labels:
   - agent:builder
   - perf
@@ -43,4 +43,6 @@ The built-in chord provider and its index in Rust, updated from the change list 
 2026-12-02: review sent back: a provisional stack result (an extension job that has not run) is kept by the index and generation does not clear it; indentation; keep the error-in-job test of paw.derived; harmony_fresh allocates per call. Follow-ups in a new ticket.
 
 2026-12-02: review fixes d2af7c7 (Reading::provisional; Generations {finished, restacked}; the index keeps no provisional notes and places again only parts with a provisional result or stacks; tests/derived.lua back with the error-in-job test; harmony_fresh allocates nothing), merges d569497, e2726c8. Spot-checked; merge after TASK-592.
+
+On main in merge 51cd6a9fafd8b (2026-12-02), set Done by tools/board-sync.sh.
 <!-- SECTION:NOTES:END -->
