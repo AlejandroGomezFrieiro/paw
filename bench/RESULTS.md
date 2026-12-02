@@ -9,6 +9,55 @@ against REAPER, Ardour and LMMS, is in [DAWS.md](DAWS.md).
 
 
 
+## 2026-12-02: the rows of the arrange view from Rust
+
+The question: how much of a key do the rows of the arrange view cost
+when Rust gives each frame its rows in one call (`paw.api.arrange_rows`,
+`paw.api.nest_returned`), and a row whose clips did not change puts back
+its kept cells without a read of its clips. Base: `main` at ba2d315.
+After: the branch of the change. Both are `bench/build.sh` builds, on the
+large project of `bench/profile` (64 parts, 2 000 clips, 50 000 notes) in
+187x56 cells. Other builders ran at the same time, so only the counters
+that the load does not change are here: instructions (`--counters`) and
+kB of Lua allocated with the collector stopped (`--alloc`), the first
+time of each key. Command:
+`bench/profile/run.sh keys --paw <bin> --alloc --counters --reps 3`.
+
+| Key | Base instructions (M) | After (M) | Base Lua (kB) | After (kB) |
+| --- | ---: | ---: | ---: | ---: |
+| `j` (the first key) | 164.9 | 90.6 | 6119 | 2472 |
+| `k` | 62.8 | 23.6 | 2714 | 821 |
+| `w` | 55.9 | 21.2 | 2512 | 752 |
+| `b` | 106.6 | 18.8 | 4878 | 724 |
+| `l` | 53.3 | 17.0 | 2472 | 703 |
+| `h` | 53.6 | 16.5 | 2476 | 700 |
+| `G` | 201.1 | 82.6 | 8156 | 4143 |
+| `gg` | 192.2 | 69.2 | 7742 | 3494 |
+| `C-d` | 107.1 | 31.5 | 5031 | 1347 |
+| `C-u` | 58.6 | 18.7 | 2662 | 741 |
+| `+` (zoom in) | 245.1 | 36.5 | 8813 | 1437 |
+| `-` (zoom out) | 245.4 | 38.1 | 8893 | 1508 |
+| `x` | 269.2 | 59.5 | 9507 | 2070 |
+| `u` | 304.4 | 60.5 | 11452 | 2294 |
+| `mixer <leader>mm` | 181.1 | 81.0 | 7004 | 3528 |
+| `picker Esc` | 171.2 | 26.7 | 6519 | 1246 |
+
+- `paw.nest.returns` asked `clip_list` five times a row. It is one
+  call to Rust now, and the 35 % of `G`, `gg`, `+` and `-` that it took
+  is gone.
+- A kept row reads no clip and makes no table for each clip. The stamp of
+  a row is a hash of its clips as `clip_list` gives them. Rust keeps the
+  hash of each clip with its `Arc` and makes it again only for a clip
+  that changed or that reads a file.
+- `G` draws rows that were not on the screen, and the first `j` draws
+  each row again, because the stamps of its rows are not the stamps of
+  the frame before it (a clip there changed after the start). The cause
+  of the change is not known yet. Both are the cost of a whole draw of
+  the rows.
+- What is left of a move (about 0.7 MB of Lua): the ruler (about 270
+  kB), the heads (about 220 kB), `paw.groups.rows` (about 160 kB) and the
+  status line. None of these reads a clip.
+
 ## 2026-12-02: where the kernel thread goes, Rust against Lua, per key and per area
 
 The question: how much of the time and memory of a key is Lua, how much

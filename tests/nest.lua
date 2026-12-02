@@ -361,7 +361,11 @@ test("j and k over a return row and its parts in place draw each row as before; 
   keys("j")
   eq(paw.cursor.part_id(), b.row, "j: the return row")
   local text = T.screen(100, 30)
-  eq(text:find("fill", 1, true) ~= nil and text:find("beat", 1, true) == nil, true, "the drums' clip by its new name\n" .. text)
+  eq(
+    text:find("fill", 1, true) ~= nil and text:find("beat", 1, true) == nil,
+    true,
+    "the drums' clip by its new name\n" .. text
+  )
 end)
 
 test("K on a block: the subproject, its meter, bars, tempo, parts and places", function()

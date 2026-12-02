@@ -1050,9 +1050,7 @@ paw.ui.layer(
       c.buf:text(c.width - 1, 0, worst == 1 and g().error or g().warn, M.group("Diagnostic", worst))
     end
   end,
-  function(): boolean
-    return next(store) ~= nil
-  end
+  function(): boolean return next(store) ~= nil end
 )
 -- A sign in the part column (paw/partcolumn.tl), as in Neovim's sign
 -- column: the worst said of the part, its devices, its sends or its clips.

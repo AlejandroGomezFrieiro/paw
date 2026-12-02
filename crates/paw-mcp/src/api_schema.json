@@ -58,7 +58,7 @@
         "type": "integer"
       },
       "stamp": {
-        "description": "A number that changes when a clip in the stretch changes in a\nfield that `clip_list` gives, or when a clip comes into the stretch\nor goes out of it.",
+        "description": "A number that changes when a clip comes into the stretch or goes\nout of it, or when a clip there changes in a field that\n`clip_list` gives.",
         "format": "uint64",
         "minimum": 0,
         "type": "integer"

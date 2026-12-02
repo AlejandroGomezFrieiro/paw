@@ -210,15 +210,7 @@ end
 --- it (`cut_in`, `cut_out`). `colour` is its part's
 --- (`paw.draw.part_colour`).
 function M.clip_props(
-  clip: Clip,
-  colour: string,
-  hue: Hue,
-  kind: string,
-  ax: Axis,
-  at: number,
-  member?: string,
-  from?: number,
-  to?: number
+  clip: Clip, colour: string, hue: Hue, kind: string, ax: Axis, at: number, member?: string, from?: number, to?: number
 ): roles.ClipProps
   local cut_in, cut_out = M.cuts(clip, from, to)
   local warps: {number}

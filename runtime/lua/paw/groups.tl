@@ -255,13 +255,21 @@ function M.hidden(part: PartRef, top?: integer): boolean
   if top and id_of(part) == top then
     return false
   end
-  for _, at in ipairs(around(part)) do
+  local seen: {integer: boolean}
+  local at = M.of(part)
+  while at do
     if at == top then
       return false
     end
     if M.folded(at) then
       return true
     end
+    seen = seen or {}
+    if seen[at] then
+      return false
+    end
+    seen[at] = true
+    at = M.of(at)
   end
   return false
 end

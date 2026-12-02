@@ -722,6 +722,10 @@ local record KeptRow
 end
 local kept_rows: {string: KeptRow} = {}
 
+--- The bar lines of the last frame. A frame with the same lines gives its
+--- rows this table, so that a kept row finds them the same at once.
+local last_marks: {BeatLine} = {}
+
 --- The part of the screen a buffer draws on (paw/buf.tl).
 local record Clipped
   x: integer
@@ -997,12 +1001,7 @@ local function part_lane(self: Arrange, buf: Buf, row: Row, r: types.ArrangeRow,
     keep_key = "arrange:row:" .. r.part .. ":" .. buf.x .. ":" .. buf.y
     ground = row_ground(self, buf, row, o.hue, o.marks, o.loop, colour, scope_from, scope_to)
     local was = kept_rows[keep_key]
-    if
-      was
-      and was.stamp == r.stamp
-      and same_ground(was.ground, ground)
-      and buf:put_kept(keep_key, 0, y, w, height)
-    then
+    if was and was.stamp == r.stamp and same_ground(was.ground, ground) and buf:put_kept(keep_key, 0, y, w, height) then
       if painted then
         paint_layers(was.pieces)
       end
@@ -2069,6 +2068,11 @@ local function draw_rows(self: Arrange, F: Frame)
     }
   ) as RolesModule.Plane
   local marks = grid_marks(F.lines)
+  if same(marks as Data, last_marks as Data) then
+    marks = last_marks
+  else
+    last_marks = marks
+  end
   local loop: {number, number}
   if t.loop_enabled and t.loop_end > t.loop_start then
     loop = {ax:view(F.here(t.loop_start)), ax:view(F.here(t.loop_end))}

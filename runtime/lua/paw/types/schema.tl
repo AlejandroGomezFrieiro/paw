@@ -234,9 +234,9 @@ local record schema
     input: boolean
     master: boolean
     part: integer
-    --- A number that changes when a clip in the stretch changes in a
-    --- field that `clip_list` gives, or when a clip comes into the stretch
-    --- or goes out of it.
+    --- A number that changes when a clip comes into the stretch or goes
+    --- out of it, or when a clip there changes in a field that
+    --- `clip_list` gives.
     stamp: integer
   end
 
