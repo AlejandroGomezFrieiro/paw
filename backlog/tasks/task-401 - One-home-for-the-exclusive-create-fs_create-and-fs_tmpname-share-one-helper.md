@@ -1,10 +1,10 @@
 ---
 id: TASK-401
 title: 'One home for the exclusive create: fs_create and fs_tmpname share one helper'
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-11-26T21:31:00Z'
-updated_date: '2026-12-02T06:45:00Z'
+updated_date: '2026-12-02T06:54:00Z'
 labels:
   - rust
   - api
@@ -49,4 +49,6 @@ The review of the tmpname change found two places that make a file with OpenOpti
 2026-12-02: worker spawned.
 
 2026-12-02: done on branch task-401-exclusive-create-helper (553434c): fs_api::create_exclusive, used by Files::create and tmpname::make_in; tmpname.rs off the writes allow-list; unit test in a TempDir. Spot-checked; merge with TASK-579.
+
+On main in merge 532cd2f41821d (2026-12-02), set Done by tools/board-sync.sh.
 <!-- SECTION:NOTES:END -->
