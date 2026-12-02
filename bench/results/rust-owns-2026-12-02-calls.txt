@@ -1,0 +1,72 @@
+=== j,k
+Lua kB allocated per round of the keys: 7539, in API results: 2539
+     1609.9  clip_list
+      747.2  part_get
+      108.6  tempo_lines
+       41.0  lane_list
+       12.7  tempo_points
+        9.5  events_deliver
+8 frames in 10.0 s; calls per frame:
+=== x,u
+Lua kB allocated per round of the keys: 23005, in API results: 3267
+     1864.5  clip_list
+      822.5  part_get
+      215.0  clip_notes
+      122.1  tempo_lines
+      110.6  events_deliver
+       94.3  lane_list
+9 frames in 10.0 s; calls per frame:
+=== dd,u
+Lua kB allocated per round of the keys: 41564, in API results: 7400
+     2231.8  clip_list
+     1725.3  part_get
+     1230.0  clip_played
+     1125.0  clip_get
+      554.6  events_deliver
+      208.5  clip_notes
+12 frames in 10.0 s; calls per frame:
+===  ff,
+Lua kB allocated per round of the keys: 19047, in API results: 2869
+     1811.1  clip_list
+      655.3  part_get
+      134.7  read_dir
+      122.1  tempo_lines
+       94.3  lane_list
+       13.7  tempo_points
+48 frames in 10.0 s; calls per frame:
+===  fg,
+Lua kB allocated per round of the keys: 42217, in API results: 20510
+    11627.1  clip_list
+     4343.7  clip_notes
+     3408.5  part_get
+      375.0  clip_get
+      292.0  device_get
+      156.6  events_deliver
+32 frames in 10.0 s; calls per frame:
+=== :help,:q
+Lua kB allocated per round of the keys: 14563, in API results: 2496
+     1583.8  clip_list
+      667.4  part_get
+      135.7  tempo_lines
+       61.3  lane_list
+       15.0  tempo_points
+       11.1  transport_get
+41 frames in 10.0 s; calls per frame:
+=== ,:q
+Lua kB allocated per round of the keys: 4903, in API results: 1921
+      802.7  clip_list
+      589.8  clip_played
+      313.5  part_get
+       63.4  clip_notes
+       43.4  events_deliver
+       39.6  tempo_lines
+11 frames in 10.0 s; calls per frame:
+=== /c17,n
+Lua kB allocated per round of the keys: 12188, in API results: 5091
+     4031.1  clip_list
+      842.0  part_get
+      135.7  tempo_lines
+       46.2  lane_list
+       15.8  tempo_points
+        9.0  events_deliver
+10 frames in 10.0 s; calls per frame:
