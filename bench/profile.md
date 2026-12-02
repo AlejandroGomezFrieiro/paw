@@ -63,6 +63,7 @@ The scratch folders of a run go to `$TMPDIR` (`/tmp` when it is not set).
 | `repeat` | The keys of `--keys` (comma-separated, with Python escapes), `--times` times. | The processor time of the kernel for each round, and the time from each key to its first frame (median, smallest and largest value). Use it with the probes to profile one key. |
 | `scope` | Adds regions (Intro, Verse with Verse A and Verse B in it, Chorus, End) and a group Strings of the first 16 parts after the start. The project file does not change. Then the keys of a scope in order: `znar`, moves, `zfar`, `zm`, `zr`, `znn`, `zw`, `]z`, `:%quantize 1/4` and `u`, the piano roll, `zW`, `znag`, moves, `zw`. | As `keys`, with the path of the scope after each key. Also the time of a full frame (`paw.api.ui_snapshot`, 40 frames after `j` or `k`) in the song, in the region and in the group: the median, smallest and largest value. |
 | `scope-keys` | The regions and the group of `scope`, with the window in Verse B. Then the keys of `--keys` one after another, `--times` rounds. Give a key that changes the project with the key that takes the change back, for example `--keys ':%quantize 1/4\r,u'`. | For each key: the processor time of the kernel thread, the median, smallest and largest value. With `--budget`, the callbacks over it at the end. |
+| `layers` | Give `--setup "dofile('bench/profile/layers.lua')"`. Each key of a list in the large project: moves, `G` and `gg`, an edit and its undo, the piano roll. Then the project plays for `--secs` seconds. | For each key and for the playback: the instructions in user space, the kB of Lua and the calls of each layer of the kernel thread ([profile/layers.lua](profile/layers.lua) names the layers). A move is measured `--reps` times, and each layer is the median. The first line gives the cost of one probe (`probe_cost`): take away one cost for each call of a layer. The load of the machine does not change these counts. |
 
 The thread named `kernel` is the main thread: Lua, the views, the
 drawing and the terminal output. The thread of the null backend
@@ -94,9 +95,11 @@ These options add a probe to `idle`, `idle-armed`, `play`, `record` and
   that runs. Use `--record` for the share of Lua during playback.
 - `--counters` (`keys` and `scope`): `perf stat` of the kernel thread
   for the first time of each key. The key gets its instructions and
-  cycles in user space (`counters`). The load of the machine does not
+  cycles in user space (`counters`). In `layers`, the probe counts the
+  terminal thread too (`writer_instructions`): the diff of the grid and
+  the bytes that it writes. The load of the machine does not
   change the instructions. Use the profile shell, which has `perf`.
-- `--alloc` (`keys` and `scope`): a full cycle of the collector before
+- `--alloc` (`keys`, `scope` and `layers`): a full cycle of the collector before
   each key, then the collector stops for the first time of the key
   (`begin` and `finish` of the module `paw.collector`, the one stop of the
   collector that paw allows; the end of a turn ends it when the heap
