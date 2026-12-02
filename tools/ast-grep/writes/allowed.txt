@@ -12,4 +12,3 @@ crates/paw-core/src/rpc/server.rs the control socket, in the runtime folder
 crates/paw-core/src/session/panic.rs the recovery file after a panic, $XDG_STATE_HOME/paw/recovery
 crates/paw-core/src/tls.rs the certificate and key of the instance, $XDG_STATE_HOME/paw/tls
 crates/paw-core/src/undofile.rs the undo file of a project, $XDG_STATE_HOME/paw/projects/<project>/undo
-crates/paw-core/src/tmpname.rs the empty files with new names of paw.api.fs_tmpname, in the temporary folder

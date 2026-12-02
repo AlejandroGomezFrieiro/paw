@@ -54,10 +54,7 @@ fn project(entries: impl FnOnce(Vec<SchedEntry>) -> Vec<SchedEntry>) -> (Engine,
                 send(
                     &mut handle,
                     &mut engine,
-                    Msg::InsertDevice {
-                        slot: dev,
-                        device: device(kind),
-                    },
+                    Msg::insert_device(dev, device(kind)),
                 );
                 dev
             })

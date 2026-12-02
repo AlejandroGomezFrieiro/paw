@@ -40,9 +40,9 @@ fn render(feed_note: bool, host_note: bool, gain: f32) -> Vec<f32> {
     for msg in [
         Msg::InsertPart { slot: PartSlot(1), part: PartRt::new() },
         Msg::InsertPart { slot: PartSlot(2), part: PartRt::new() },
-        Msg::InsertDevice { slot: DeviceSlot(0), device: make("synth") },
-        Msg::InsertDevice { slot: DeviceSlot(1), device: make("synth") },
-        Msg::InsertDevice { slot: DeviceSlot(2), device: make("utility") },
+        Msg::insert_device(DeviceSlot(0), make("synth")),
+        Msg::insert_device(DeviceSlot(1), make("synth")),
+        Msg::insert_device(DeviceSlot(2), make("utility")),
         Msg::SetParam { device: DeviceSlot(2), param: 0, value: gain },
         Msg::SetGraph { slot: PartSlot(1).into(), plan: GraphPlan::serial(&[DeviceSlot(0)]) },
         Msg::SetGraph { slot: PartSlot(2).into(), plan: GraphPlan::serial(&[DeviceSlot(1), DeviceSlot(2)]) },
