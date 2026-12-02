@@ -1,9 +1,10 @@
 ---
 id: TASK-596
 title: 'Seam: chain, kinds, formats and toml return typed values'
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-02T07:44:00Z'
+updated_date: '2026-12-02T09:20:00Z'
 labels:
   - agent:builder
   - architecture
@@ -29,3 +30,9 @@ The pattern of TASK-561 and TASK-562 (ADR 0118): each function of the area in a 
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+2026-12-02: spawned.
+<!-- SECTION:NOTES:END -->
