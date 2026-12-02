@@ -15,7 +15,7 @@
 use std::env;
 use std::fs::{self, File, OpenOptions};
 use std::io::{ErrorKind, Write as _};
-use std::os::fd::{AsFd as _, AsRawFd as _};
+use std::os::fd::{AsFd as _, AsRawFd as _, OwnedFd};
 use std::os::unix::process::CommandExt as _;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -136,20 +136,23 @@ impl Suite {
             .env("PAW_TEST_LIST", "1")
             .status();
         let printed = fs::read_to_string(&out).unwrap_or_default();
-        show_errors(&out, 0);
         match status {
-            Ok(status) if status.success() => Ok(printed
-                .lines()
-                .filter_map(|line| line.strip_prefix("part\t"))
-                .map(str::to_owned)
-                .collect()),
+            Ok(status) if status.success() => {
+                show_errors(&out, 0);
+                Ok(printed
+                    .lines()
+                    .filter_map(|line| line.strip_prefix("part\t"))
+                    .map(str::to_owned)
+                    .collect())
+            }
             Ok(_) => {
+                let errors = fs::read_to_string(error_path(&out)).unwrap_or_default();
                 let limit = match (&self.memory_kb, pass_ran_out_of_memory(&out)) {
                     (Ok(kb), true) => format!("{}\n", memory_message(*kb)),
                     _ => String::new(),
                 };
                 Err(format!(
-                    "{limit}paw did not list the parts of the words {words:?}:\n{printed}"
+                    "{limit}paw did not list the parts of the words {words:?}:\n{printed}{errors}"
                 ))
             }
             Err(error) => Err(format!("cannot start tests/tools/run.sh: {error}")),
@@ -260,19 +263,7 @@ impl Suite {
             .env(IN_SUITE, "1")
             .stdout(file)
             .stderr(errors);
-        let guard_fd = leak_guard.as_raw_fd();
-        // SAFETY: the closure runs in the child before `exec` and calls only
-        // `fcntl`, which is async-signal-safe. It clears the close-on-exec
-        // flag of a descriptor that the closure owns, so that it stays open.
-        unsafe {
-            command.pre_exec(move || {
-                let _keep = &leak_guard;
-                if libc::fcntl(guard_fd, libc::F_SETFD, 0) == -1 {
-                    return Err(std::io::Error::last_os_error());
-                }
-                Ok(())
-            });
-        }
+        hold_open(&mut command, leak_guard);
         Ok(command)
     }
 
@@ -352,6 +343,25 @@ fn output_file(out: &Path, pass: Pass) -> std::io::Result<File> {
     match pass {
         Pass::Manual => File::create(out),
         Pass::Live => OpenOptions::new().append(true).open(out),
+    }
+}
+
+/// Make `command` and each process that it leaves behind hold `held` open.
+/// The close-on-exec flag of `held` goes in the child, so the descriptor
+/// stays open in the paw and in its children.
+fn hold_open(command: &mut Command, held: OwnedFd) {
+    let raw = held.as_raw_fd();
+    // SAFETY: the closure runs in the child before `exec` and calls only
+    // `fcntl`, which is async-signal-safe, on a descriptor that the closure
+    // owns.
+    unsafe {
+        command.pre_exec(move || {
+            let _keep = &held;
+            if libc::fcntl(raw, libc::F_SETFD, 0) == -1 {
+                return Err(std::io::Error::last_os_error());
+            }
+            Ok(())
+        });
     }
 }
 
@@ -477,6 +487,7 @@ fn failures(printed: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::os::fd::FromRawFd as _;
 
     #[test]
     fn the_parts_are_the_test_files_and_the_extensions_with_tests() {
@@ -580,6 +591,50 @@ mod tests {
         fs::write(&out, "ok    a test\n").expect("write the output");
         fs::write(error_path(&out), "a warning\n").expect("write the errors");
         assert!(!pass_ran_out_of_memory(&out));
+    }
+
+    fn pipe() -> (OwnedFd, OwnedFd) {
+        let mut ends = [0; 2];
+        // SAFETY: `pipe2` writes two descriptors, close-on-exec like a copy of stderr made by std, into the array of two.
+        assert_eq!(unsafe { libc::pipe2(ends.as_mut_ptr(), libc::O_CLOEXEC) }, 0, "make a pipe");
+        // SAFETY: `pipe` made both descriptors, and nothing else owns them.
+        unsafe { (OwnedFd::from_raw_fd(ends[0]), OwnedFd::from_raw_fd(ends[1])) }
+    }
+
+    /// Whether no process holds the write end of the pipe any more: the
+    /// reader would see the end of the file.
+    fn pipe_is_closed(reader: &OwnedFd) -> bool {
+        let mut poll = libc::pollfd { fd: reader.as_raw_fd(), events: libc::POLLIN, revents: 0 };
+        // SAFETY: `poll` points at one valid `pollfd`, and the time is zero.
+        assert!(unsafe { libc::poll(&raw mut poll, 1, 0) } >= 0, "poll the pipe");
+        poll.revents & libc::POLLHUP != 0
+    }
+
+    /// Runs a shell that leaves a `sleep` behind and exits. Gives the pipe
+    /// of the reader and the process id of the sleep.
+    fn leave_a_process_behind() -> (OwnedFd, String) {
+        let (reader, writer) = pipe();
+        let mut shell = Command::new("sh");
+        shell
+            .args(["-c", "sleep 600 >/dev/null 2>&1 & echo $!"])
+            .stderr(std::process::Stdio::null());
+        hold_open(&mut shell, writer);
+        let output = shell.output().expect("run the shell");
+        assert!(output.status.success());
+        drop(shell);
+        (reader, String::from_utf8(output.stdout).expect("a number").trim().to_owned())
+    }
+
+    #[test]
+    fn a_process_that_paw_leaves_behind_holds_the_error_output_open() {
+        let (reader, pid) = leave_a_process_behind();
+        assert!(!pipe_is_closed(&reader), "the output closed with a process left behind");
+        let killed = Command::new("kill").arg(&pid).status().expect("run kill");
+        assert!(killed.success());
+        let mut byte = [0_u8; 1];
+        // SAFETY: `read` writes at most one byte into the array, and blocks
+        // until the last writer is gone.
+        assert_eq!(unsafe { libc::read(reader.as_raw_fd(), byte.as_mut_ptr().cast(), 1) }, 0);
     }
 
     #[test]
