@@ -716,8 +716,8 @@ pub(crate) use functions;
 /// The typed functions of `paw.api` (`functions!`), as tools/apidoc.lua
 /// reads them, with each type that they name in `generator`.
 pub(crate) fn signatures(generator: &mut schemars::SchemaGenerator) -> Vec<typed::Signature> {
-    let areas: [fn(&mut schemars::SchemaGenerator) -> Vec<typed::Signature>; 10] =
-        [clips::signatures, transport::signatures, parts::signatures, automation::signatures, graph::signatures, bakes::signatures, midi::signatures, devices::signatures, project::signatures, undo::signatures];
+    let areas: [fn(&mut schemars::SchemaGenerator) -> Vec<typed::Signature>; 11] =
+        [clips::signatures, live::signatures, transport::signatures, parts::signatures, automation::signatures, graph::signatures, bakes::signatures, midi::signatures, devices::signatures, project::signatures, undo::signatures];
     areas.iter().flat_map(|area| area(generator)).collect()
 }
 
@@ -743,6 +743,7 @@ mod engine;
 mod undo;
 mod screen;
 mod timers;
+mod live;
 mod processes;
 mod formats;
 mod chain;
@@ -771,6 +772,7 @@ pub(crate) fn install(lua: &Lua, shared: &Rc<Shared>) -> mlua::Result<()> {
     bakes::install(lua, &api, shared)?;
     automation::install(lua, &api, shared)?;
     transport::install(lua, &api, shared)?;
+    live::install(lua, &api, shared)?;
     midi::install(lua, &api, shared)?;
     engine::install(lua, &api, shared)?;
     undo::install(lua, &api, shared)?;
