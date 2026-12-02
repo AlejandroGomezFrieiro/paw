@@ -25,7 +25,8 @@ use crate::plan::GraphPlan;
 use crate::plan::modulation::ModTarget;
 use crate::slot::{DeviceSlot, ProcessorSlot, PartSlot};
 
-use super::{Engine, PLAN_FADE_SECONDS};
+use super::{Engine, MAX_DEVICES, PLAN_FADE_SECONDS};
+use super::guarded::Guarded;
 use super::click::Count;
 use super::device_rt::{DeviceRt, KeyBuf, OutBufs};
 use super::msg::{Garbage, Msg};
@@ -232,7 +233,7 @@ impl Engine {
 /// Devices, and what the host puts around them.
 impl Engine {
     fn insert_device(&mut self, slot: DeviceSlot, device: Box<dyn Device>) {
-        if let Some(entry) = self.devices.get_mut(slot.index()) {
+        if let Some(entry) = device_entry(&mut self.devices, slot) {
             self.shared.faults[slot.index()].store(0, Relaxed);
             // A slot is reused after its device is removed (a new project):
             // the new device must not show the peak of the old one.
@@ -637,4 +638,18 @@ impl Engine {
             t.live.push(event);
         }
     }
+}
+
+/// The entry of `slot` in `devices`, made empty first when the table is not
+/// that long yet. `None` for a slot past `MAX_DEVICES`. The table has the
+/// capacity of `MAX_DEVICES` (`Engine::new`), so this never allocates.
+fn device_entry(devices: &mut Vec<Guarded<Option<DeviceRt>>>, slot: DeviceSlot) -> Option<&mut Guarded<Option<DeviceRt>>> {
+    let index = slot.index();
+    if index >= MAX_DEVICES {
+        return None;
+    }
+    if devices.len() <= index {
+        devices.resize_with(index + 1, || Guarded::new(None));
+    }
+    devices.get_mut(index)
 }

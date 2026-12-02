@@ -79,6 +79,11 @@ pub struct Engine {
     /// The K-weighting and the parts of a loudness window at this rate.
     loudness: crate::plan::LoudnessSpec,
     parts: Vec<Guarded<Option<Box<PartRt>>>>,
+    /// The device of each slot. Its capacity is `MAX_DEVICES` from the
+    /// start, and it is only as long as the highest slot that got a device:
+    /// a slot past its end has no device. The audio thread lengthens it
+    /// within the capacity, so it never allocates, and the memory of the
+    /// slots that no device used is never written.
     devices: Vec<Guarded<Option<DeviceRt>>>,
     pool: Option<Box<Pool>>,
     schedule: Option<Box<Schedule>>,
@@ -183,7 +188,7 @@ impl Engine {
             sample_rate,
             loudness,
             parts,
-            devices: (0..MAX_DEVICES).map(|_| Guarded::new(None)).collect(),
+            devices: Vec::with_capacity(MAX_DEVICES),
             pool: None,
             schedule: Some(Box::new(schedule)),
             rx,
@@ -543,6 +548,20 @@ mod tests {
             let Err(error) = Engine::new(rate) else { panic!("an engine at {rate} Hz") };
             assert!(error.to_string().contains("must be above 0"), "{error}");
         }
+    }
+
+    #[test]
+    fn the_device_table_is_as_long_as_its_highest_device_and_keeps_its_capacity() {
+        let (mut engine, mut handle) = Engine::new(48000.0).unwrap();
+        assert_eq!(engine.devices.len(), 0, "slots written by a new engine");
+        let gain = crate::Registry::with_builtins().get("gain").unwrap().create(48000.0, MAX_BLOCK).unwrap().device;
+        handle.send_while(Msg::InsertDevice { slot: DeviceSlot(5), device: gain }, &mut engine);
+        engine.pump();
+        assert_eq!(engine.devices.len(), 6, "slots after a device in slot 5");
+        assert!(engine.device_mut(DeviceSlot(5)).is_some(), "the device of slot 5");
+        assert!(engine.device_mut(DeviceSlot(4)).is_none(), "slot 4");
+        assert!(engine.device_mut(DeviceSlot(6)).is_none(), "slot 6, past the end");
+        assert_eq!(engine.devices.capacity(), MAX_DEVICES, "the capacity");
     }
 
     /// An engine with one monitored part that takes MIDI input.

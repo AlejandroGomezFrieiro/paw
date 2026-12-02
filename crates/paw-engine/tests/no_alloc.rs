@@ -19,7 +19,7 @@ use paw_engine::record::{AudioCapture, Take, TakeShared};
 use paw_engine::GraphPlan;
 use paw_engine::{
     AudioData, AudioRegion, AutoLane, AutoTarget, Automation, ClipSet, Delay, DeviceSlot, Engine,
-    EngineHandle, KeyRt, MAX_BLOCK, Msg, OutRt, Pool, Quality, Registry, SchedEntry, Schedule,
+    EngineHandle, KeyRt, MAX_BLOCK, MAX_DEVICES, Msg, OutRt, Pool, Quality, Registry, SchedEntry, Schedule,
     SendRt, StateChange, StateLane, Switch, PartRt, PartSlot,
 };
 use paw_types::chain::{Chain, SplitKinds};
@@ -892,6 +892,15 @@ fn the_audio_thread_never_allocates() {
             device: device("delay"),
         },
     );
+    // The last slot: the table of devices grows to its whole capacity.
+    send(
+        &mut handle,
+        Msg::InsertDevice {
+            slot: DeviceSlot(MAX_DEVICES as u32 - 1),
+            device: device("gain"),
+        },
+    );
+    send(&mut handle, Msg::RemoveDevice { slot: DeviceSlot(MAX_DEVICES as u32 - 1) });
     send(
         &mut handle,
         Msg::SetGraph { slot: PartSlot(999).into(), plan: GraphPlan::serial(&[DeviceSlot(1), DeviceSlot(2)]) },
