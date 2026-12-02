@@ -14,7 +14,9 @@
 
 use std::env;
 use std::fs::{self, File, OpenOptions};
-use std::io::ErrorKind;
+use std::io::{ErrorKind, Write as _};
+use std::os::fd::{AsFd as _, AsRawFd as _};
+use std::os::unix::process::CommandExt as _;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -134,15 +136,22 @@ impl Suite {
             .env("PAW_TEST_LIST", "1")
             .status();
         let printed = fs::read_to_string(&out).unwrap_or_default();
+        show_errors(&out, 0);
         match status {
             Ok(status) if status.success() => Ok(printed
                 .lines()
                 .filter_map(|line| line.strip_prefix("part\t"))
                 .map(str::to_owned)
                 .collect()),
-            Ok(_) => Err(format!(
-                "paw did not list the parts of the words {words:?}:\n{printed}"
-            )),
+            Ok(_) => {
+                let limit = match (&self.memory_kb, pass_ran_out_of_memory(&out)) {
+                    (Ok(kb), true) => format!("{}\n", memory_message(*kb)),
+                    _ => String::new(),
+                };
+                Err(format!(
+                    "{limit}paw did not list the parts of the words {words:?}:\n{printed}"
+                ))
+            }
             Err(error) => Err(format!("cannot start tests/tools/run.sh: {error}")),
         }
     }
@@ -172,7 +181,7 @@ impl Suite {
             return Ok(());
         }
         let printed = fs::read_to_string(&out).unwrap_or_default();
-        let limit = match (&self.memory_kb, ran_out_of_memory(&printed)) {
+        let limit = match (&self.memory_kb, pass_ran_out_of_memory(&out)) {
             (Ok(kb), true) => format!("{}\n", memory_message(*kb)),
             _ => String::new(),
         };
@@ -185,16 +194,22 @@ impl Suite {
 
     /// Run one pass of `part`. Gives whether it passed.
     fn pass(&self, part: &str, scratch: &Path, out: &Path, pass: Pass) -> Result<bool, String> {
-        self.paw(scratch, out, pass, Some(part))?
+        let shown = fs::metadata(error_path(out)).map_or(0, |meta| meta.len());
+        let result = self
+            .paw(scratch, out, pass, Some(part))?
             .status()
             .map(|status| status.success())
-            .map_err(|error| format!("cannot start paw for {part}: {error}"))
+            .map_err(|error| format!("cannot start paw for {part}: {error}"));
+        show_errors(out, shown);
+        result
     }
 
     /// A paw of the suite in the sealed environment, with the folders of
-    /// `scratch`. Its output goes to `out`. Its errors go to the error
-    /// output of this test: nextest shows them, and a process that paw
-    /// leaves behind holds it open, so nextest reports the leak.
+    /// `scratch`. Its output goes to `out`, and its errors to the file next
+    /// to it (`error_path`), which the harness reads for the memory abort and
+    /// then shows on its own error output. The paw also holds a copy of the
+    /// error output of this test, so that a process that paw leaves behind
+    /// holds it open and nextest reports the leak.
     fn paw(
         &self,
         scratch: &Path,
@@ -233,11 +248,31 @@ impl Suite {
         if let Ok(harness) = env::current_exe() {
             command.env(HARNESS, harness);
         }
+        let errors = error_file(out, pass)
+            .map_err(|error| format!("cannot write {}: {error}", error_path(out).display()))?;
+        let leak_guard = std::io::stderr()
+            .as_fd()
+            .try_clone_to_owned()
+            .map_err(|error| format!("cannot copy the error output: {error}"))?;
         command
             .env_remove("PAW_TEST_LIST")
             .env("PAW_TEST_SCRATCH", scratch)
             .env(IN_SUITE, "1")
-            .stdout(file);
+            .stdout(file)
+            .stderr(errors);
+        let guard_fd = leak_guard.as_raw_fd();
+        // SAFETY: the closure runs in the child before `exec` and calls only
+        // `fcntl`, which is async-signal-safe. It clears the close-on-exec
+        // flag of a descriptor that the closure owns, so that it stays open.
+        unsafe {
+            command.pre_exec(move || {
+                let _keep = &leak_guard;
+                if libc::fcntl(guard_fd, libc::F_SETFD, 0) == -1 {
+                    return Err(std::io::Error::last_os_error());
+                }
+                Ok(())
+            });
+        }
         Ok(command)
     }
 
@@ -318,6 +353,38 @@ fn output_file(out: &Path, pass: Pass) -> std::io::Result<File> {
         Pass::Manual => File::create(out),
         Pass::Live => OpenOptions::new().append(true).open(out),
     }
+}
+
+/// The file of the errors of a pass: next to the output, with the
+/// extension `err`. Rust prints the failure of an allocation, and the
+/// shell of `tests/tools/run.sh` prints its `Aborted` line, to this file.
+fn error_path(out: &Path) -> PathBuf {
+    out.with_extension("err")
+}
+
+fn error_file(out: &Path, pass: Pass) -> std::io::Result<File> {
+    match pass {
+        Pass::Manual => File::create(error_path(out)),
+        Pass::Live => OpenOptions::new().append(true).open(error_path(out)),
+    }
+}
+
+/// Show the errors of a pass on the error output of this test, where
+/// nextest shows them. `skip` is the number of bytes that an earlier pass
+/// wrote.
+fn show_errors(out: &Path, skip: u64) {
+    if let Ok(errors) = fs::read(error_path(out)) {
+        let from = usize::try_from(skip).unwrap_or(usize::MAX).min(errors.len());
+        let _ = std::io::stderr().write_all(&errors[from..]);
+    }
+}
+
+/// Whether the output or the errors of a pass tell that paw ran out of
+/// memory. Rust prints the failure of an allocation to the errors.
+fn pass_ran_out_of_memory(out: &Path) -> bool {
+    [out.to_path_buf(), error_path(out)]
+        .iter()
+        .any(|file| fs::read_to_string(file).is_ok_and(|text| ran_out_of_memory(&text)))
 }
 
 /// The parts of the checkout at `root`, as tests/suite.lua makes them:
@@ -496,6 +563,23 @@ mod tests {
         assert!(!status.success(), "the runaway process ended well");
         assert!(child.try_wait().expect("ask again").is_some(), "the process is gone");
         assert!(peak_memory_kb() < 2_000_000, "the peak was {} kB", peak_memory_kb());
+    }
+
+    #[test]
+    fn the_abort_of_a_paw_is_found_in_its_errors() {
+        let scratch = tempfile::tempdir().expect("a scratch folder");
+        let out = scratch.path().join("suite.out");
+        let status = Command::new("sh")
+            .args(["-c", "echo 'ok    a test'; echo 'memory allocation of 9 bytes failed' >&2; exit 134"])
+            .stdout(output_file(&out, Pass::Manual).expect("the output file"))
+            .stderr(error_file(&out, Pass::Manual).expect("the error file"))
+            .status()
+            .expect("run the process");
+        assert!(!status.success());
+        assert!(pass_ran_out_of_memory(&out));
+        fs::write(&out, "ok    a test\n").expect("write the output");
+        fs::write(error_path(&out), "a warning\n").expect("write the errors");
+        assert!(!pass_ran_out_of_memory(&out));
     }
 
     #[test]
