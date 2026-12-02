@@ -20,6 +20,15 @@ use serde_json::Value;
 
 use super::Session;
 
+use super::folder::{self, PROJECT_FILE};
+use super::media;
+use super::project_files::MemoryFiles;
+use crate::doorbell::Woken;
+use crate::history::{State, StateId};
+use crate::jobs::Handle;
+use crate::model::Project;
+use crate::undofile::{self, BlobId, StateEntry, Store, TreeFile};
+
 /// What `paw.api.undo_file_open` found: how many states came back from the
 /// undo file, or `stale` when it is for other files than the project's.
 /// Both are left out when there is no undo file to read.
@@ -30,14 +39,6 @@ pub(crate) struct UndoFileOpen {
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub stale: bool,
 }
-use super::folder::{self, PROJECT_FILE};
-use super::media;
-use super::project_files::MemoryFiles;
-use crate::doorbell::Woken;
-use crate::history::{State, StateId};
-use crate::jobs::Handle;
-use crate::model::Project;
-use crate::undofile::{self, BlobId, StateEntry, Store, TreeFile};
 
 /// What the session knows of the undo file of the open project.
 #[derive(Default)]

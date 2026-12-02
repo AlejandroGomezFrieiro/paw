@@ -125,19 +125,28 @@ pub(super) fn live_velocity(velocity: Option<f64>) -> mlua::Result<f32> {
     Ok((velocity / 127.0).clamp(0.0, 1.0) as f32)
 }
 
-/// A MIDI event from Lua (`types.MidiEvent`): the engine's event, and the
-/// port that `midi_inject` names. Teal has one record for a note and a
-/// controller move, as a script writes either in one table.
-struct MidiMessage {
+/// A MIDI event from Lua (`types.MidiEvent`). Teal has one record for a
+/// note and a controller move, as a script writes either in one table. A
+/// key that an event does not have, such as `port`, is refused.
+struct MidiMessage(EventKind);
+
+impl FromLua for MidiMessage {
+    fn from_lua(event: LuaValue, lua: &Lua) -> mlua::Result<Self> {
+        midi_kind(lua, event).map(Self)
+    }
+}
+
+/// A MIDI event for `midi_inject`: the event, and the port that it comes
+/// from, which is not a key of the event.
+struct PortedMessage {
     kind: EventKind,
     port: Option<String>,
 }
 
-impl FromLua for MidiMessage {
+impl FromLua for PortedMessage {
     fn from_lua(event: LuaValue, lua: &Lua) -> mlua::Result<Self> {
         let (port, event): (Option<String>, LuaValue) = match &event {
             LuaValue::Table(table) => {
-                // The port is where it came from, not part of the message.
                 let copy = lua.create_table()?;
                 for pair in table.pairs::<LuaValue, LuaValue>() {
                     let (key, value) = pair?;
@@ -152,19 +161,28 @@ impl FromLua for MidiMessage {
     }
 }
 
-impl JsonSchema for MidiMessage {
-    fn inline_schema() -> bool {
-        true
-    }
+/// The schema of both kinds of message: the hand record `MidiEvent`, whose
+/// fields depend on the kind of event.
+macro_rules! midi_event_schema {
+    ($type:ty) => {
+        impl JsonSchema for $type {
+            fn inline_schema() -> bool {
+                true
+            }
 
-    fn schema_name() -> Cow<'static, str> {
-        "MidiEvent".into()
-    }
+            fn schema_name() -> Cow<'static, str> {
+                "MidiEvent".into()
+            }
 
-    fn json_schema(_: &mut SchemaGenerator) -> Schema {
-        schemars::json_schema!({ "x-teal": "MidiEvent" })
-    }
+            fn json_schema(_: &mut SchemaGenerator) -> Schema {
+                schemars::json_schema!({ "x-teal": "MidiEvent" })
+            }
+        }
+    };
 }
+
+midi_event_schema!(MidiMessage);
+midi_event_schema!(PortedMessage);
 
 functions! {
     /// The MIDI input ports.
@@ -188,7 +206,7 @@ functions! {
     }
     /// Play a MIDI event as if it came from a port: with `port`, as if
     /// from the port of that name.
-    fn midi_inject(_, sh, event: MidiMessage) -> () {
+    fn midi_inject(_, sh, event: PortedMessage) -> () {
         sh.session.borrow_mut().midi_inject(event.kind, event.port.as_deref());
         Ok(())
     }
@@ -204,7 +222,7 @@ functions! {
         }
     }
     /// What an event is as a MIDI 2.0 packet: two 32-bit words.
-    fn midi_ump(_, _, event: MidiMessage) -> Option<Vec<u32>> { Ok(ump::encode(0, event.kind).map(|words| words.to_vec())) }
+    fn midi_ump(_, _, event: MidiMessage) -> Option<Vec<u32>> { Ok(ump::encode(0, event.0).map(|words| words.to_vec())) }
     /// Send a MIDI message to one part's devices right now, outside the timeline.
-    fn midi_send(_, sh, part: Id, event: MidiMessage) -> () { sh.session.borrow_mut().live(part, event.kind).lua() }
+    fn midi_send(_, sh, part: Id, event: MidiMessage) -> () { sh.session.borrow_mut().live(part, event.0).lua() }
 }

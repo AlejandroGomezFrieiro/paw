@@ -65,7 +65,6 @@ macro_rules! many {
 }
 
 many!(A, B);
-many!(A, B, C);
 many!(A, B, C, D);
 
 /// The last value of a [`Many`] that Lua gets only when it is `Some`:
@@ -213,11 +212,13 @@ impl JsonSchema for Bytes {
     }
 }
 
-/// `hand_record!(Project, "ProjectData")`: the schema of a Rust type whose
-/// Teal record runtime/lua/paw/types.tl writes by hand (`types.ProjectData`).
-/// Each use says why the type has no schema of its own.
+/// `hand_record!(/// why, Project, "ProjectData")`: the schema of a Rust
+/// type whose Teal record runtime/lua/paw/types.tl writes by hand
+/// (`types.ProjectData`). The macro takes a doc comment, which gives the
+/// reason why the type has no schema of its own.
 macro_rules! hand_record {
-    ($type:ty, $teal:literal) => {
+    ($(#[doc = $doc:literal])+ $type:ty, $teal:literal) => {
+        $(#[doc = $doc])+
         impl schemars::JsonSchema for $type {
             fn inline_schema() -> bool {
                 true
@@ -245,7 +246,11 @@ macro_rules! hand_value {
         #[serde(transparent)]
         pub(crate) struct $name(pub serde_json::Value);
 
-        $crate::api::typed::hand_record!($name, $teal);
+        $crate::api::typed::hand_record!(
+            /// A value that paw keeps for Lua and does not read.
+            $name,
+            $teal
+        );
     };
 }
 pub(crate) use hand_value;

@@ -12,7 +12,13 @@ use crate::session::{OpenOpts, ProjectFileView, ProjectPatch};
 use super::typed::{Bytes, Data, Many, Raw, hand_record, hand_value};
 use super::{LuaResult, field_to_lua, patch, to_lua};
 
-hand_record!(Project, "ProjectData");
+hand_record!(
+    /// A project as a project file holds it. Its Teal record stays by hand:
+    /// the model types that it holds (parts, devices, clips, lanes and
+    /// nests) have no schema yet.
+    Project,
+    "ProjectData"
+);
 
 hand_value!(
     /// A whole project as `undo_project` gives it, for `project_replace`.
