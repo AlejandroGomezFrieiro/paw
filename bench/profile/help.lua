@@ -29,16 +29,20 @@ local function over_budget()
 end
 
 local collector = require("paw.collector")
-collectgarbage("collect")
-local kb = collectgarbage("count")
-if alloc == "alloc" then kb = collector.measure() end
-H.dirty = true
-local job = H.prepare()
-while H.preparing() do
-  paw.wait(1)
+local job
+local function build()
+  H.dirty = true
+  job = H.prepare()
+  while H.preparing() do
+    paw.wait(1)
+  end
 end
-local allocated = (collectgarbage("count") - kb) / 1024
-if alloc == "alloc" then collector.done() end
+local allocated = 0
+if alloc == "alloc" then
+  allocated = collector.measure(build) / 1024
+else
+  build()
+end
 
 print(
   string.format(

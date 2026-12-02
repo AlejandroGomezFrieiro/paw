@@ -818,8 +818,8 @@ class VmStates:
         return {part: round(cycles / 1e6, 2) for part, cycles in states.items()}
 
 
-ALLOC_START = "require('paw.collector').measure()"
-ALLOC_STOP = "require('paw.collector').done()"
+ALLOC_START = "require('paw.collector').begin()"
+ALLOC_STOP = "require('paw.collector').finish()"
 
 
 def key_probed(opts, paw, name, data):

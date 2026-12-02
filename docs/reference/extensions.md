@@ -296,6 +296,17 @@ paw stops Lua that uses more than two seconds of processor time and does not ret
 - `paw.opt.budget_ms` is a much shorter time that warns and doesn't stop the code. See [The budget of a callback](lua-other.md#the-budget-of-a-callback).
 - A build without `LUAJIT_ENABLE_CHECKHOOK` uses a count hook, and code that is not part of the runtime then runs in the interpreter of LuaJIT.
 
+## The garbage collector
+
+The Lua garbage collector always runs, so that the memory of Lua stays near what your code keeps.
+
+| Call | Effect |
+| --- | --- |
+| `collectgarbage("stop")` | an error |
+| `collectgarbage("setpause", n)` | an error when `n` is over 400 |
+| `collectgarbage("setstepmul", n)` | an error when `n` is under 100 |
+| `require("paw.collector").measure(fn)` | runs `fn` with the collector stopped, and gives the kB that it allocated |
+
 ## Views in the graphical window
 
 A view that an extension registers with `paw.ui.view` and draws in cells works in the graphical window with no more code. The window offers it under More, and `:view.window name` opens it. The window draws it the way the terminal does, with its keys and its `on_mouse`. "Views in windows of their own" in [The graphical window](window.md#views-in-windows-of-their-own) describes this, and [Views that paint](window-lua.md#views-that-paint) describes `paint`.
