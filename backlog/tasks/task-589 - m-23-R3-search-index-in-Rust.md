@@ -4,7 +4,7 @@ title: 'm-23 R3: search index in Rust'
 status: In Progress
 assignee: []
 created_date: '2026-12-02T07:04:00Z'
-updated_date: '2026-12-02T08:24:00Z'
+updated_date: '2026-12-02T08:31:00Z'
 labels:
   - agent:builder
   - perf
@@ -39,4 +39,6 @@ Notes and clips evaluated in Rust; the fields that extensions add stay Lua callb
 2026-12-02: spawned (m-23, ADR 0120).
 
 2026-12-02: reported on branch task-589-r3-search-index-rust (ded8251). <leader>fg 1 192 M to 303-310 M instructions, 59.8 to 10.0 MB Lua; heap after the keys +37.5 to +4.8 MB; /c17 123 to 74-78 M; n 85 to 54-56 M. The rest is arrange frames under the picker (R1). paw.derived search index and query/tree.tl gone; Rust runs core-field tests (search.rs), Lua the rest. Trade-off: broad queries build nodes per call (paw.query note 2.1 to 31 MB). In review.
+
+2026-12-02: review sent back: tests/search.lua removes the core fields note vel and clip name and does not put them back (later queries ran in Lua); find_notes clip set; grep try; a comment. Accepted: /c17, n and <leader>fg Lua kB targets belong to R1 (re-measure after R1). The search has no Rust index (a scan per query): record in architecture 04/11 at merge. The api_schema.json claim of the report was wrong (main was current).
 <!-- SECTION:NOTES:END -->
