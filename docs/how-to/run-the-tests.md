@@ -113,6 +113,21 @@ for a free one. The slots are lock files in `/tmp/paw-suite-locks`. Set
 `PAW_SUITE_LOCKS` to use another folder, and `PAW_SUITE_SLOTS` to change
 the number. If a part can't take a slot, it fails and says why.
 
+The suite also limits the memory of each paw. A paw of a part can use
+4 GB of data memory (4000000 kB). A paw that asks for more fails with a
+message that names the limit, so a test that allocates without end can't
+fill the memory of the machine. Set `PAW_TEST_MEMORY` to a number of
+kilobytes to change the limit. The limit applies only to the paws that the
+suite starts. When you run `tests/tools/run.sh` by hand, the paw has no
+limit.
+
+At the end of a run, the suite names each part whose paw used more than
+1.5 GB at its peak, for example `HEAVY PART: tests-guides_howto-lua used
+2100 MB at its peak`. Set `PAW_SUITE_HEAVY` to a number of kilobytes to
+change that threshold. The peak of each part is in the file `peak-kb` of
+its folder in `target/test-scratch/parts`. The report never makes a test
+fail.
+
 You can also run the suite with cargo-nextest itself, for example to run
 the parts whose name holds a word:
 `cargo nextest run -p paw-lua-suite --profile lua -E 'test(/modal/)'`.
