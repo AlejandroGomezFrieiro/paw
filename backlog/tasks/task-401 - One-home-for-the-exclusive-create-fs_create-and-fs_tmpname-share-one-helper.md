@@ -1,9 +1,10 @@
 ---
 id: TASK-401
 title: 'One home for the exclusive create: fs_create and fs_tmpname share one helper'
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-11-26T21:31:00Z'
+updated_date: '2026-12-02T06:31:00Z'
 labels:
   - rust
   - api
@@ -41,3 +42,9 @@ The review of the tmpname change found two places that make a file with OpenOpti
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+2026-12-02: worker spawned.
+<!-- SECTION:NOTES:END -->
