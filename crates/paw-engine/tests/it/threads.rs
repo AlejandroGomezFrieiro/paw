@@ -6,7 +6,7 @@
 use paw_engine::GraphPlan;
 use paw_engine::{
     AutoLane, AutoTarget, Automation, ClipSet, Delay, DeviceSlot, Engine, EngineHandle, MAX_BLOCK,
-    Msg, Pool, Registry, SchedEntry, Schedule, SendRt, PartRt, PartSlot,
+    Msg, Pool, Registry, SchedEntry, Schedule, SendRt, PartRt, PartSlot, WorkClock,
 };
 
 use crate::common::SR;
@@ -211,36 +211,22 @@ fn a_schedule_that_names_a_part_twice_or_shares_a_device_does_no_harm() {
 
 #[test]
 fn only_a_group_with_enough_work_is_shared_between_threads() {
-    // Forty synths and delays: worth sharing out.
-    let (mut engine, _handle) = project(|entries| entries);
-    engine.set_pool(Some(Box::new(Pool::new(4))));
-    play(&mut engine);
-    assert!(
-        engine.shared().shared_groups() > 0,
-        "forty busy parts are shared out"
-    );
-
-    // Four parts with nothing on them, live: waking the other threads
-    // would cost more than the work.
-    let (mut engine, mut handle) = Engine::new(SR).unwrap();
-    let mut list = Vec::new();
-    for slot in (1..=4).map(PartSlot) {
-        let part = PartRt::new();
-        send(&mut handle, &mut engine, Msg::InsertPart { slot, part });
-        list.push(SchedEntry::new(slot, PartSlot::MASTER));
+    let cases = [
+        (true, 1_000, false, "a render of 40 parts of 1 µs: 40 µs is under the 60 µs worth sharing"),
+        (true, 10_000, true, "a render of 40 parts of 10 µs"),
+        (false, 20_000, false, "live, 0.9 ms of work is under a quarter of the 5.3 ms of a block"),
+        (false, 40_000, true, "live, 1.8 ms of work is over a quarter of the block"),
+    ];
+    for (offline, ns_per_part, shared, what) in cases {
+        let (mut engine, _handle) = project(|entries| entries);
+        engine.set_offline(offline);
+        engine.set_work_clock(WorkClock::PerPart(ns_per_part));
+        engine.set_pool(Some(Box::new(Pool::new(4))));
+        let (mut left, mut right) = (vec![0.0f32; 256], vec![0.0f32; 256]);
+        for _ in 0..200 {
+            engine.process(&mut left, &mut right);
+        }
+        let groups = engine.shared().shared_groups();
+        assert_eq!(groups > 0, shared, "{what}: {groups} groups shared in 200 blocks");
     }
-    list.push(SchedEntry::new(PartSlot::MASTER, PartSlot::NONE));
-    let schedule = Box::new(Schedule::new(list, 0));
-    send(&mut handle, &mut engine, Msg::SetSchedule(schedule));
-    send(&mut handle, &mut engine, Msg::Play);
-    engine.set_pool(Some(Box::new(Pool::new(4))));
-    let (mut left, mut right) = (vec![0.0f32; 256], vec![0.0f32; 256]);
-    for _ in 0..2000 {
-        engine.process(&mut left, &mut right);
-    }
-    assert!(
-        engine.shared().shared_groups() < 10,
-        "{} of 2000 blocks shared four empty parts out",
-        engine.shared().shared_groups()
-    );
 }

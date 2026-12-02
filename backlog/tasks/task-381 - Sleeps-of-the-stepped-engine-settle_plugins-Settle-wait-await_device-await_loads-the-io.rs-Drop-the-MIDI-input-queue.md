@@ -6,7 +6,7 @@ title: >-
 status: Done
 assignee: []
 created_date: '2026-11-24T16:08:00Z'
-updated_date: '2026-12-01T19:01:00Z'
+updated_date: '2026-12-02T12:48:00Z'
 labels:
   - engine
   - agent:builder
@@ -37,23 +37,5 @@ Rest of the sweep that the stepped-plugins work started (only device_load lost i
 ## Implementation Notes
 
 <!-- SECTION:NOTES:BEGIN -->
-2026-12-01: agent spawned.
-
-2026-12-01: reported. The listed waits block on events (Starting::wait, Settle::look on threads_working and paw.busy, render_wait on the asks channel, pidfd on Linux, MIDI on the kernel channel); 6 Rust tests; full suite twice. ADR 0111 proposed. Decided: an in-process plugin is not waited for 500 ms after a saved state (same rule as ADR 0040). Before merge: suite.sh plugins (real plugins). Follow-ups in m-18.
-
-2026-12-01: plugins suite compared: main fails 24, the branch 21, all 21 also fail on main (none new). Merge after TASK-544; render.rs run_out conflict to resolve (544 report part 1).
-
-2026-12-01: a builder merges main (jobs seam of TASK-544) into the branch: run_out takes the channel wait.
-
-2026-12-01: main merged (efeb008, a4d8c45, 7d92cd4): run_out blocks on the render channel, job_result uses Handle::wait. Full suite green; one plugins flake (parameters follow automation) once, not reproduced in 40 runs. Review of the merges running.
-
-2026-12-01: review of the merges: design ok (no hang, no deadlock); sent back to port onto the render/ modules that TASK-547 made.
-
-2026-12-01: ported onto the render/ modules (cb7e578, 3f120cd); suite 215 green, render-gate identical. Merging.
-
-On main in merge f912d63c937d0 (2026-12-01), set Done by tools/board-sync.sh.
-
-2026-12-01: merged f912d63; ADR 0111 accepted.
-
-On main in merge f912d63c937d.
+12-02 TASK-605: the plugins.lua flake does not reproduce (150/150, 60/60 at load 99). The sleeps of the stepped engine stay open.
 <!-- SECTION:NOTES:END -->

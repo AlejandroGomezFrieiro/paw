@@ -435,6 +435,7 @@ test(
     api.undo_checkpoint()
     keymap.set_mode("n")
     view:edit(clips[1])
+    view:choose(1)
     paw.commands.exec("score all")
     api.undo_checkpoint()
     local F = view:frame()

@@ -466,6 +466,7 @@ impl Engine {
             inputs: &self.inputs[..self.input_count],
             shared: &self.shared,
             spent,
+            work_clock: self.work_clock,
         };
         pool.run(entries.len(), &|index| work.part(index));
         self.shared.shared_groups.fetch_add(1, Relaxed);
@@ -501,6 +502,7 @@ impl Engine {
                 inputs: &self.inputs[..self.input_count],
                 shared: &self.shared,
                 spent,
+                work_clock: self.work_clock,
             }
             .part(0);
             self.route(entry, block, out_l, out_r);

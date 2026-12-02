@@ -1,9 +1,10 @@
 ---
 id: TASK-600
 title: 'Flake: the drums unload test failed once'
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-12-02T08:31:00Z'
+updated_date: '2026-12-02T13:11:00Z'
 labels:
   - agent:worker
   - tests
@@ -29,3 +30,9 @@ Seen by the m-23 R3 builder on 2026-12-02: the drums extension unload test faile
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Fixed by TASK-605 (6ed5385f: the unload test loads drums itself; 20/20).
+<!-- SECTION:NOTES:END -->

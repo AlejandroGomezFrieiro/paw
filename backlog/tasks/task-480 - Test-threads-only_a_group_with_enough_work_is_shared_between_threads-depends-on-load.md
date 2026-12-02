@@ -3,9 +3,10 @@ id: TASK-480
 title: >-
   Test threads::only_a_group_with_enough_work_is_shared_between_threads depends
   on load
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-11-30T14:28:00Z'
+updated_date: '2026-12-02T13:11:00Z'
 labels:
   - bug
   - tests
@@ -38,3 +39,9 @@ paw-engine test named in the notes of TASK-456; it can fail under a parallel sui
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Fixed by TASK-605 (55cb1e66: engine WorkClock; 192/192 under load, fails with SHARE_NS=0).
+<!-- SECTION:NOTES:END -->

@@ -4,7 +4,7 @@ title: 'Test: while_the_song_plays_terminals_are_sent_only_what_moves depends on
 status: Done
 assignee: []
 created_date: '2026-11-29T19:21:00Z'
-updated_date: '2026-11-30T14:38:00Z'
+updated_date: '2026-12-02T12:48:00Z'
 labels:
   - bug
   - tests
@@ -41,15 +41,5 @@ crates/paw-tui/tests/remote.rs, the test while_the_song_plays_terminals_are_sent
 ## Implementation Notes
 
 <!-- SECTION:NOTES:BEGIN -->
-2026-11-29: a second load-dependent Rust test, paw-engine threads::only_a_group_with_enough_work_is_shared_between_threads: it failed in a nextest run under load during MX-2 and passed alone 3 times of 3. Fix both in this ticket.
-
-2026-11-30: fails 1 run in 2 on main alone (few whole frames: full 11, live 216). No longer only under load.
-
-2026-11-30: a builder takes it on branch task-456-remote-frames-flake (find the cause first).
-
-2026-11-30 report: cause: the devices view CPU timer drew a whole frame on each terminal once a second while playing; it now asks only when a drawn figure changes. Also a reactor bug: paw.api.wait over the socket failed with RefCell already borrowed. The test steps a manual clock: 20/20 under load. Opus review runs. The engine threads test is its own ticket.
-
-2026-11-30 review: merge (no hard findings). Soft: a test that an open devices window gets a whole frame when its CPU figure changes, and none when it does not (fold into the next devices ticket).
-
-On main in merge 2c706fad99ea (2026-11-30), set Done by tools/board-sync.sh.
+12-02 TASK-605: fixed already by 2c706fad (manual clock); 64/64 beside load.
 <!-- SECTION:NOTES:END -->
