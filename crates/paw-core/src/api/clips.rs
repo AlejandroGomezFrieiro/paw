@@ -17,7 +17,7 @@ use crate::session::controls::{ControlRange, owner_places};
 use crate::session::cues::{CueOpts, CueState};
 use crate::session::media::{MediaCollected, MediaFile, MediaFound};
 use crate::session::notes::{NoteChange, NoteColumns, NoteRange, NotesEdit};
-use crate::session::{ClipEdits, ClipJobApplied, ClipJobAsked, ClipOpts, ClipView, CustomSet, Played, Rendered, Session, TakeData, TakesData, Trace};
+use crate::session::{ArrangeRow, ClipEdits, ClipJobApplied, ClipJobAsked, ClipOpts, ClipView, CustomSet, Played, Rendered, Session, TakeData, TakesData, Trace};
 use crate::model::provenance::Freshness;
 
 use super::kind_data::KindOptions;
@@ -294,6 +294,13 @@ functions! {
         sh.session.borrow().clip_list_in(part, from.zip(to)).lua();
     /// A clip, with its kind and the fields of its kind.
     fn clip_get(_, sh, id: Id) -> ClipView<'_> = sh.session.borrow().clip_view(id).lua();
+    /// The rows of `parts` that the arrange view draws between the beats
+    /// `from` and `to`, in the order of `parts`: for each part, the
+    /// fields of its head and color, its clips there with only their
+    /// place, name, kind and mute, and a `stamp` that changes when one of
+    /// these clips changes. A frame asks for its rows with one call.
+    fn arrange_rows(_, sh, parts: Vec<Id>, from: f64, to: f64) -> Vec<ArrangeRow<'_>> =
+        sh.session.borrow().arrange_rows(&parts, from, to).lua();
     /// How many beats after its start a MIDI clip plays its notes: its
     /// length, or for a piece of a comp the end of its run of pieces
     /// that touch end to start, so a note plays whole across an edge

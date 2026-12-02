@@ -33,21 +33,27 @@ impl Session {
             .doc.project
             .part(part)
             .with_context(|| format!("no part {part}"))?;
-        let mut clips: Vec<&Arc<Clip>> = t
+        Ok(Self::clips_in(t, span).into_iter().map(|c| self.listed_view(c, part)).collect())
+    }
+
+    /// The clips of `part` that overlap `span` (all of them with `None`),
+    /// in timeline order.
+    pub(super) fn clips_in(part: &Part, span: Option<(f64, f64)>) -> Vec<&Arc<Clip>> {
+        let mut clips: Vec<&Arc<Clip>> = part
             .clips
             .iter()
             .filter(|c| span.is_none_or(|(from, to)| c.start < to && c.start + c.length > from))
             .collect();
         clips.sort_by(|a, b| a.start.total_cmp(&b.start));
-        Ok(clips
-            .into_iter()
-            .map(|c| {
-                let mut view = clip_json(c, part, self.files_there.after(self.doc.changes(), self.clock.now));
-                view.link = self.doc.project.link_name(c);
-                self.note_stretching(c, &mut view);
-                view
-            })
-            .collect())
+        clips
+    }
+
+    /// A clip of `part` as `clip_list` gives it.
+    pub(super) fn listed_view<'a>(&'a self, c: &'a Clip, part: Id) -> ClipView<'a> {
+        let mut view = clip_json(c, part, self.files_there.after(self.doc.changes(), self.clock.now));
+        view.link = self.doc.project.link_name(c);
+        self.note_stretching(c, &mut view);
+        view
     }
 
     /// Add a clip to `part` ([`Document::clip_add`]). A `.midi2` clip

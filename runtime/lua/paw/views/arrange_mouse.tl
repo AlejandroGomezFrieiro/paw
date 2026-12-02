@@ -432,7 +432,7 @@ local function redrawn(self: Arrange, row: Row, c: types.Clip, change: function(
   local part = api.part_get(row.id)
   local hue = paw.draw.part_hue(part, row.index)
   local ax = self:current_axis()
-  local props = view.clip_props(c, part, hue, "", ax, ax:view(c.start))
+  local props = view.clip_props(c, paw.draw.part_colour(part), hue, "", ax, ax:view(c.start))
   props.key = "drag:clip"
   change(props)
   self.plane:mark("clip", self:current_axis():view(c.start), row.y, c.length, row.h, props)

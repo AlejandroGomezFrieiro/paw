@@ -17,7 +17,6 @@ local type contracts = require("paw.contracts")
 local type DrawModule = require("paw.draw")
 local type roles = require("paw.roles.arrange")
 local type Buf = contracts.Buf
-local type Part = types.Part
 local type Clip = types.Clip
 local type Hue = DrawModule.Hue
 local type Axis = axis.Axis
@@ -30,21 +29,20 @@ local record M
   cuts: function(clip: Clip, from: number, to: number): number, number
   clip_props: function(
     clip: Clip,
-    part: Part,
+    colour: string,
     hue: Hue,
     kind: string,
     ax: Axis,
     at: number,
     member?: string,
     from?: number,
-    to?: number,
-    colour?: string
+    to?: number
   ): roles.ClipProps
   take_body: function(
     props: roles.ClipProps, clip: Clip, take: integer, key: string, colour: string, active: boolean, ax: Axis
   )
   waves: function(clip: Clip): boolean
-  keeps_look: function(clip: Clip): boolean
+  keeps_look: function(kind: string): boolean
 end
 
 M.places_text = clip_looks.places_text
@@ -101,10 +99,10 @@ function M.waves(clip: Clip): boolean
   return spec ~= nil and spec.wave == true
 end
 
---- True when the arrange view may keep a drawn row with the clip in it
---- (its kind's `keep_look`).
-function M.keeps_look(clip: Clip): boolean
-  local spec = clip_kinds.spec(clip.kind)
+--- True when the arrange view may keep a drawn row with a clip of `kind`
+--- in it (the kind's `keep_look`).
+function M.keeps_look(kind: string): boolean
+  local spec = clip_kinds.spec(kind)
   return spec ~= nil and spec.keep_look == true
 end
 
@@ -210,20 +208,18 @@ end
 --- set of visual mode: its name row is lit (`Visual`, `VisualPrimary`).
 --- `from`, `to`: the time of the window's scope, which cuts
 --- it (`cut_in`, `cut_out`). `colour` is its part's
---- (`paw.draw.part_colour`), when the caller has it.
+--- (`paw.draw.part_colour`).
 function M.clip_props(
   clip: Clip,
-  part: Part,
+  colour: string,
   hue: Hue,
   kind: string,
   ax: Axis,
   at: number,
   member?: string,
   from?: number,
-  to?: number,
-  colour?: string
+  to?: number
 ): roles.ClipProps
-  colour = colour or draw.part_colour(part)
   local cut_in, cut_out = M.cuts(clip, from, to)
   local warps: {number}
   for i, m in ipairs(clip.warp or {}) do

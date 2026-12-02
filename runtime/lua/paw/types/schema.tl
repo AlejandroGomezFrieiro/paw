@@ -221,6 +221,24 @@ local record schema
     "key"
   end
 
+  --- A part's row of the arrange view between two beats: the fields of the
+  --- part that its head and its color need, and its clips there.
+  record ArrangeRow
+    armed: boolean
+    clips: {RowClip}
+    color: string
+    --- The place of the part among all parts, from 1, as `part_get` gives it.
+    index: integer
+    --- True when the part has an audio input.
+    input: boolean
+    master: boolean
+    part: integer
+    --- A number that changes when a clip of `clips` changes in a field
+    --- that `clip_list` gives, or when a clip comes into the stretch or
+    --- goes out of it.
+    stamp: integer
+  end
+
   --- One change in an audio clip's edit list. Times are seconds of the sound
   --- as the edits before it left it, which is the file's time for all but
   --- what comes after a `reverse`.
@@ -1883,6 +1901,17 @@ local record schema
     notes: integer
   end
 
+  --- A clip on a part's row of the arrange view: where it is and what it
+  --- is. `clip_get` gives its other fields.
+  record RowClip
+    id: integer
+    kind: base.ClipKind
+    length: number
+    muted: boolean
+    name: string
+    start: number
+  end
+
   --- What [`Session::scope_export`] takes: a view, as `paw.scope` gives it.
   record ScopeExportOptions
     --- The time of the view, in the beats of that place.
@@ -2166,6 +2195,7 @@ local record schema
     type Timebase = Timebase
     type Unit = Unit
     type WireKind = WireKind
+    type ArrangeRow = ArrangeRow
     type AudioEdit = AudioEdit
     type Bake = Bake
     type ChainApplied = ChainApplied
@@ -2271,6 +2301,7 @@ local record schema
     type RenderBake = RenderBake
     type RenderBaked = RenderBaked
     type Rendered = Rendered
+    type RowClip = RowClip
     type ScopeExportOptions = ScopeExportOptions
     type Send = Send
     type SigChange = SigChange

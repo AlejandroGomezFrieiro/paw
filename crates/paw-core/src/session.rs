@@ -54,6 +54,8 @@ mod devices;
 pub(crate) use device_view::{DeviceView, ParamNow, ParamView};
 pub(crate) use devices::{DeviceQuery, DeviceType};
 mod clips;
+mod rows;
+pub(crate) use rows::ArrangeRow;
 mod automation;
 mod modulation;
 mod transport;

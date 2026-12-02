@@ -63,6 +63,10 @@ functions! {
         sh.session.borrow().doc.attr_delay(id, attr.engine()).lua()
     }
 
+    /// The subproject that the first block on a part plays whole (the
+    /// mix of the subproject, not one of its parts), in timeline order,
+    /// or nil.
+    fn nest_returned(_, sh, part: Id) -> Option<NestId> { sh.session.borrow().nest_returned(part).lua() }
     /// The ids of the subprojects, in the order they were made.
     fn nest_list(_, sh) -> Vec<NestId> { Ok(sh.session.borrow().doc.nest_list()) }
     /// A subproject as a table: its fields, `parts` (its parts in order,

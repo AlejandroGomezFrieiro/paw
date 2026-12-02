@@ -101,17 +101,31 @@ end
 
 --- What the arrange view gives to draw the head of one row: the buffer of
 --- the headers (the stripe in its first column), the row's lines, the
---- part, its place among the parts drawn (nil for the master), whether the
---- cursor is on it, its colours, and the first column of `buf` in the view.
+--- part's id, whether it has an audio input, its color, its place among
+--- the parts drawn (nil for the master), whether the cursor is on it, its
+--- colours, and the first column of `buf` in the view. `part` is the part
+--- as `part_get` gives it: the head reads it when it draws, and reads it
+--- itself when the caller does not give it.
 local record Row
   buf: Buf
   y: integer
   h: integer
+  id: integer
+  input: boolean
+  colour: string
   part: types.Part
   index: integer
   selected: boolean
   hue: DrawModule.Hue
   x: integer
+end
+
+--- The part of a row as `part_get` gives it, read once for the row.
+local function part_of(row: Row): types.Part
+  if not row.part then
+    row.part = api.part_get(row.id)
+  end
+  return row.part
 end
 
 --- The gestures of the pointer that the pieces of the core start: the
@@ -656,14 +670,14 @@ local function keep_key(head: Head, ctx: Ctx, row: Row): string
     local ok, s = pcall(head.stamp, ctx.subject) as (boolean, string)
     stamp = ok and tostring(s) or "?"
   end
-  local left, right, hold, clipped = paw.draw.part_peak(row.part.id)
-  local input = row.part.input and string.format("%.4f", paw.audio.level(row.part)) or ""
+  local left, right, hold, clipped = paw.draw.part_peak(row.id)
+  local input = row.input and string.format("%.4f", paw.audio.level(part_of(row))) or ""
   return table.concat(
     {
       head.name,
       generation,
       folds.generation,
-      row.part.id,
+      row.id,
       row.index or 0,
       ctx.width,
       ctx.height,
@@ -699,12 +713,12 @@ end
 --- that a click reaches, in the columns and lines of the view.
 function M.draw(row: Row): {Hit}
   local g = paw.draw.g
-  local buf, t = row.buf, row.part
+  local buf = row.buf
   local frame: contracts.PartheadMark = {
     style = row.selected and "PartHeaderSel" or "PartHeader",
     stripe = row.selected and g.stripe_sel or g.stripe,
     stripe_style = row.hue.fg,
-    color = paw.draw.part_colour(t, row.index),
+    color = row.colour,
     selected = row.selected or nil,
   }
   buf:mark("parthead", 0, row.y, buf.width, row.h, frame)
@@ -712,8 +726,7 @@ function M.draw(row: Row): {Hit}
   local hb = buf:sub(1, row.y, w, row.h)
   local ctx = new_ctx(hb, w, row.h)
   ctx.class = M.class_of(w)
-  ctx.subject = M.subject(t.id)
-  ctx.part = t
+  ctx.subject = M.subject(row.id)
   ctx.selected = row.selected
   ctx.focused = paw.ui.focused == "arrange"
   ctx.g = g
@@ -724,6 +737,7 @@ function M.draw(row: Row): {Hit}
   if was and was.key == key and hb:put_kept(place, 0, 0, w, row.h) then
     ctx.hits = was.hits
   else
+    ctx.part = part_of(row)
     local err = run(head, ctx)
     if err then
       -- A head that fails is out: the default head draws over its row,
@@ -744,7 +758,7 @@ function M.draw(row: Row): {Hit}
   -- What other modules mark on the head: `x` is the free column before
   -- the name, in the columns of `buf`.
   paw.ui.paint(
-    "arrange", "header", {buf = buf, x = 1 + ctx.mark_at, y = row.y, width = buf.width, height = row.h, part = t.id}
+    "arrange", "header", {buf = buf, x = 1 + ctx.mark_at, y = row.y, width = buf.width, height = row.h, part = row.id}
   )
   local out: {Hit} = {}
   for _, h in ipairs(ctx.hits) do

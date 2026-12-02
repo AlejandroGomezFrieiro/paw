@@ -24,6 +24,62 @@
       }
     ]
   },
+  "ArrangeRow": {
+    "description": "A part's row of the arrange view between two beats: the fields of the\npart that its head and its color need, and its clips there.",
+    "properties": {
+      "armed": {
+        "type": "boolean"
+      },
+      "clips": {
+        "items": {
+          "$ref": "#/$defs/RowClip"
+        },
+        "type": "array"
+      },
+      "color": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "index": {
+        "description": "The place of the part among all parts, from 1, as `part_get` gives it.",
+        "format": "uint",
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "input": {
+        "description": "True when the part has an audio input.",
+        "type": "boolean"
+      },
+      "master": {
+        "type": "boolean"
+      },
+      "part": {
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "stamp": {
+        "description": "A number that changes when a clip of `clips` changes in a field\nthat `clip_list` gives, or when a clip comes into the stretch or\ngoes out of it.",
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      }
+    },
+    "required": [
+      "part",
+      "stamp",
+      "master",
+      "armed",
+      "input",
+      "clips"
+    ],
+    "type": "object"
+  },
   "Array_of_Note": {
     "items": {
       "$ref": "#/$defs/Note"
@@ -6057,6 +6113,43 @@
       "strip"
     ],
     "type": "string"
+  },
+  "RowClip": {
+    "description": "A clip on a part's row of the arrange view: where it is and what it\nis. `clip_get` gives its other fields.",
+    "properties": {
+      "id": {
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "kind": {
+        "type": "string",
+        "x-teal": "ClipKind"
+      },
+      "length": {
+        "format": "double",
+        "type": "number"
+      },
+      "muted": {
+        "type": "boolean"
+      },
+      "name": {
+        "type": "string"
+      },
+      "start": {
+        "format": "double",
+        "type": "number"
+      }
+    },
+    "required": [
+      "id",
+      "start",
+      "length",
+      "name",
+      "kind",
+      "muted"
+    ],
+    "type": "object"
   },
   "ScopeExportOptions": {
     "additionalProperties": false,
