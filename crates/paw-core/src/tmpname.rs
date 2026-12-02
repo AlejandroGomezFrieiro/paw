@@ -1,6 +1,6 @@
 //! The empty files with new names in the temporary folder that
 //! `paw.api.fs_tmpname` gives. They are made outside a project folder, so
-//! they are not claimed (tools/ast-grep/writes/allowed.txt).
+//! they are not claimed.
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -20,8 +20,8 @@ fn make_in(folder: &Path, count: u64) -> std::io::Result<PathBuf> {
     let mut taken = std::io::Error::other("every name is taken");
     for attempt in 0..TMPNAME_TRIES {
         let path = folder.join(format!("paw-{pid}-{count}-{attempt}"));
-        match std::fs::OpenOptions::new().write(true).create_new(true).open(&path) {
-            Ok(_file) => return Ok(path),
+        match crate::fs_api::create_exclusive(&path) {
+            Ok(()) => return Ok(path),
             Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => taken = e,
             Err(e) => return Err(e),
         }

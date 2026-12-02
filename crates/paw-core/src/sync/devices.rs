@@ -204,10 +204,7 @@ pub(super) fn add_device(device: &DeviceInst, map: &mut Ledger, ctx: &mut SyncCt
         let instrument = factory.info().category == Category::Instrument;
         map.devices.insert(device.id, slot);
         map.deferred.push(device.id);
-        send(Msg::InsertDevice {
-            slot,
-            device: Box::new(Standin { instrument }),
-        });
+        send(Msg::insert_device(slot, Box::new(Standin { instrument })));
         return;
     }
     let instance = match factory.create(ctx.sample_rate, MAX_BLOCK) {
@@ -306,10 +303,7 @@ fn put_in(
     let own = params.len();
     params.extend(paw_engine::host::params());
     let params = Arc::new(params);
-    send(Msg::InsertDevice {
-        slot,
-        device: engine_side,
-    });
+    send(Msg::insert_device(slot, engine_side));
     send(Msg::SetHost {
         device: slot,
         path: Box::new(paw_engine::host::HostPath::new(

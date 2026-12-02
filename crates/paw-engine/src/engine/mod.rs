@@ -40,7 +40,7 @@ use clock::PlayHead;
 
 pub use device_rt::{KeyBuf, OutBufs, key_buf, out_bufs};
 pub use handle::EngineHandle;
-pub use msg::Msg;
+pub use msg::{DeviceLoudness, Msg};
 pub use rest::Waker;
 pub use schedule::{SchedEntry, Schedule};
 pub use shared::Shared;
@@ -72,6 +72,14 @@ const METER_FALL_SECONDS: f32 = 0.3;
 const LOUDNESS_SECONDS: f64 = 3.0;
 /// How long a plan of another shape fades out, and the new one in.
 const PLAN_FADE_SECONDS: f64 = 0.005;
+
+/// `Engine::new` writes a slot of the device table for each of the
+/// `MAX_DEVICES` slots, at each start and for each offline render. A large
+/// state of a device goes behind a `Box` that the main thread makes.
+const _: () = assert!(
+    size_of::<Guarded<Option<DeviceRt>>>() <= 128,
+    "a slot of the device table is over 128 bytes"
+);
 
 #[expect(clippy::struct_excessive_bools, reason = "independent flags of the engine; one bitflags type for them is open work")]
 pub struct Engine {
@@ -618,7 +626,7 @@ mod tests {
         for (n, kind) in ["synth", "saturation"].into_iter().enumerate() {
             let device = registry.get(kind).unwrap().create(48000.0, MAX_BLOCK).unwrap().device;
             let dev = DeviceSlot(n as u32);
-            handle.send_while(Msg::InsertDevice { slot: dev, device }, &mut engine);
+            handle.send_while(Msg::insert_device(dev, device), &mut engine);
             chain.push(dev);
         }
         let mut clips = crate::ClipSet::default();

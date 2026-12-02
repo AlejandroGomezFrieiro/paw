@@ -28,7 +28,7 @@ use crate::slot::{DeviceSlot, ProcessorSlot, PartSlot};
 use super::{Engine, PLAN_FADE_SECONDS};
 use super::click::Count;
 use super::device_rt::{DeviceRt, KeyBuf, OutBufs};
-use super::msg::{Garbage, Msg};
+use super::msg::{DeviceLoudness, Garbage, Msg};
 use super::schedule::Schedule;
 use super::part::{Swap, PartRt, release_held};
 
@@ -48,7 +48,7 @@ impl Engine {
             } => self.set_mix(slot, gain, pan, mute, quiet, mono),
             Msg::SetGraph { slot, plan } => self.set_graph(slot, plan),
             Msg::SetLocalTime { part, time } => self.set_local_time(part, time),
-            Msg::InsertDevice { slot, device } => self.insert_device(slot, device),
+            Msg::InsertDevice { slot, device, loudness } => self.insert_device(slot, device, loudness),
             Msg::RemoveDevice { slot } => self.remove_device(slot),
             Msg::SetKey { device, key } => self.set_key(device, key),
             Msg::SetOutputs { device, outs } => self.set_outputs(device, outs),
@@ -231,7 +231,7 @@ impl Engine {
 
 /// Devices, and what the host puts around them.
 impl Engine {
-    fn insert_device(&mut self, slot: DeviceSlot, device: Box<dyn Device>) {
+    fn insert_device(&mut self, slot: DeviceSlot, device: Box<dyn Device>, loudness: DeviceLoudness) {
         if let Some(entry) = self.devices.get_mut(slot.index()) {
             self.shared.faults[slot.index()].store(0, Relaxed);
             // A slot is reused after its device is removed (a new project):
@@ -259,15 +259,17 @@ impl Engine {
                 mods,
                 failed: false,
                 flagged: false,
-                loudness: crate::plan::LoudnessWindow::default(),
+                loudness: loudness.0,
             }) {
                 self.discard(Garbage::Device(old.device));
+                self.discard(Garbage::Loudness(DeviceLoudness(old.loudness)));
                 if let Some(host) = old.host {
                     self.discard(Garbage::Host(host));
                 }
             }
         } else {
             self.discard(Garbage::Device(device));
+            self.discard(Garbage::Loudness(loudness));
         }
     }
 
@@ -278,6 +280,7 @@ impl Engine {
             .and_then(|d| d.get_mut().take())
         {
             self.discard(Garbage::Device(old.device));
+            self.discard(Garbage::Loudness(DeviceLoudness(old.loudness)));
             if let Some(host) = old.host {
                 self.discard(Garbage::Host(host));
             }

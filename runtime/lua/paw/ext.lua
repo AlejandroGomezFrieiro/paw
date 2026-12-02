@@ -135,6 +135,7 @@ end
 --- from, or nil for the core's or the user's.
 --- @type function(): string
 function M.caller()
+  if next(M.loaded) == nil then return nil end
   for level = 3, 64 do
     local info = debug.getinfo(level, "S")
     if not info then return nil end

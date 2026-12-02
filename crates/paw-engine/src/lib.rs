@@ -33,6 +33,7 @@ pub mod record;
 pub mod samples;
 pub mod slot;
 pub mod wav;
+mod zeroed;
 
 pub use automation::{AutoLane, AutoTarget, Automation, StateChange, StateLane};
 pub use backend::no_denormals;
@@ -43,7 +44,7 @@ pub use device::{
     ParamInfo, ParamKind, Ports, ProcessCtx, Quality, Registry, Rest,
 };
 pub use engine::{
-    BlockStats, BlockSummary, Delay, Engine, EngineHandle, KeyBuf, KeyRt, MAX_BLOCK,
+    BlockStats, BlockSummary, Delay, DeviceLoudness, Engine, EngineHandle, KeyBuf, KeyRt, MAX_BLOCK,
     MAX_DELAY, MAX_DEVICES, MAX_INPUTS, MAX_SLOTS, Msg, OutBufs, OutRt, SchedEntry,
     Schedule, SendRt, Shared, PartRt, Waker, key_buf, out_bufs,
 };

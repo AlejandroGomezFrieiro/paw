@@ -16,6 +16,8 @@ use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 
 use atomic_float::AtomicF32;
 
+use crate::zeroed::Zeroed;
+
 pub use paw_types::gain::{db_to_lin, lin_to_db};
 
 /// `exp(-1 / (seconds * rate))`: the coefficient of a one-pole smoother
@@ -309,12 +311,18 @@ impl OnePole {
     }
 }
 
-/// A circular buffer of samples, its length a power of two.
-#[derive(Clone, Debug)]
+/// A circular buffer of samples, its length a power of two. A long line
+/// takes memory only where it is written (see [`Zeroed`]), so a delay that
+/// never hears a sound costs little. Made and dropped on the main thread.
+#[derive(Debug)]
 pub struct DelayLine {
-    buf: Vec<f32>,
+    buf: Zeroed,
     mask: usize,
     write: usize,
+    /// How many places the pushes since the last clear wrote, up to the
+    /// length: places `1..=filled` after `write` started at 0. A clear
+    /// writes only these, so it touches no page that no push touched.
+    filled: usize,
 }
 
 impl DelayLine {
@@ -322,9 +330,10 @@ impl DelayLine {
     pub fn new(frames: usize) -> Self {
         let len = (frames + 4).next_power_of_two();
         Self {
-            buf: vec![0.0; len],
+            buf: Zeroed::new(len),
             mask: len - 1,
             write: 0,
+            filled: 0,
         }
     }
 
@@ -337,6 +346,7 @@ impl DelayLine {
     pub fn push(&mut self, x: f32) {
         self.write = (self.write + 1) & self.mask;
         self.buf[self.write] = x;
+        self.filled = (self.filled + 1).min(self.buf.len());
     }
 
     /// The sample pushed `delay` pushes ago (0 is the latest).
@@ -361,8 +371,12 @@ impl DelayLine {
         ((c3 * t + c2) * t + c1) * t + y0
     }
 
+    /// Silence: every sample reads 0 again. It writes only the places
+    /// that pushes wrote since the last clear.
     pub fn clear(&mut self) {
-        self.buf.fill(0.0);
+        self.buf[..=self.filled.min(self.mask)].fill(0.0);
+        self.write = 0;
+        self.filled = 0;
     }
 }
 
@@ -736,6 +750,41 @@ pub fn log_frequencies(n: usize, lo: f64, hi: f64) -> impl Iterator<Item = f64> 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Which pages of `samples` are in memory, from `mincore`.
+    fn resident_pages(samples: &[f32]) -> Vec<bool> {
+        // SAFETY: `sysconf` reads a value of the system and takes no pointer.
+        let page = usize::try_from(unsafe { libc::sysconf(libc::_SC_PAGESIZE) }).expect("a page size");
+        let start = samples.as_ptr() as usize;
+        assert_eq!(start % page, 0, "a long line starts on a page");
+        let bytes = std::mem::size_of_val(samples);
+        let mut pages = vec![0u8; bytes.div_ceil(page)];
+        // SAFETY: the range is the slice, which starts on a page, and `pages` has one byte for each page of it.
+        let status = unsafe { libc::mincore(start as *mut libc::c_void, bytes, pages.as_mut_ptr()) };
+        assert_eq!(status, 0, "mincore");
+        pages.iter().map(|p| p & 1 == 1).collect()
+    }
+
+    #[test]
+    fn a_cleared_line_reads_silence_and_touches_only_what_was_pushed() {
+        let mut line = DelayLine::new(192_000);
+        for i in 0..8 {
+            line.push(i as f32 + 1.0);
+        }
+        line.clear();
+        line.push(0.5);
+        let resident = resident_pages(&line.buf);
+        assert!(resident[0], "the page that the pushes wrote is in memory");
+        assert_eq!(
+            resident[1..].iter().filter(|&&r| r).count(),
+            0,
+            "no page that no push wrote is in memory"
+        );
+        assert_eq!(line.get(0).to_bits(), 0.5f32.to_bits(), "the sample pushed after the clear");
+        for delay in 1..16 {
+            assert_eq!(line.get(delay).to_bits(), 0, "the sample {delay} pushes ago reads silence");
+        }
+    }
 
     #[test]
     fn svf_shapes_match_their_textbook_values() {
