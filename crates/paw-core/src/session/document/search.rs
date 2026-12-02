@@ -267,9 +267,8 @@ pub(crate) fn clip_passes(clip: &Clip, tests: &[FieldTest]) -> bool {
 
 /// The notes of one clip that pass the tests, with the place of each in the
 /// clip, from 1.
-#[derive(Serialize, schemars::JsonSchema)]
-pub(crate) struct FoundNotes<'a> {
-    pub clip: Id,
+pub(crate) struct NotesOfClip<'a> {
+    pub clip: &'a Clip,
     pub notes: Vec<&'a Note>,
     pub places: Vec<usize>,
 }
@@ -299,31 +298,31 @@ pub(crate) struct NameHit {
 
 impl Document {
     /// The clips of a part in the order of their starts.
-    fn clips_in_order(&self, part: Id) -> Result<Vec<&Clip>> {
+    pub(crate) fn clips_in_order(&self, part: Id) -> Result<Vec<&Clip>> {
         let part = self.project.part(part).with_context(|| format!("no part {part}"))?;
         let mut clips: Vec<&Clip> = part.clips.iter().map(AsRef::as_ref).collect();
         clips.sort_by(|a, b| a.start.total_cmp(&b.start));
         Ok(clips)
     }
 
-    /// The notes of each MIDI clip of `clips` that pass every test, in the
-    /// order of `clips`.
-    pub(crate) fn note_find(&self, clips: &[Id], tests: &[FieldTest]) -> Result<Vec<FoundNotes<'_>>> {
+    /// The MIDI clips of a part with notes that pass every test, in the
+    /// order of their starts, and those notes.
+    pub(crate) fn note_find(&self, part: Id, tests: &[FieldTest]) -> Result<Vec<NotesOfClip<'_>>> {
         check_fields(tests, "note", TestField::is_of_note)?;
-        clips
-            .iter()
-            .map(|&id| {
-                let start = self.project.clip(id).with_context(|| format!("no clip {id}"))?.start;
-                let (places, notes) = self
-                    .clip_notes(id)?
+        Ok(self
+            .clips_in_order(part)?
+            .into_iter()
+            .filter_map(|clip| {
+                let ClipContent::Midi { notes, .. } = &clip.content else { return None };
+                let (places, notes): (Vec<usize>, Vec<&Note>) = notes
                     .iter()
                     .enumerate()
-                    .filter(|(_, note)| tests.iter().all(|test| test.passes(note_field(test.field, start, note))))
+                    .filter(|(_, note)| tests.iter().all(|test| test.passes(note_field(test.field, clip.start, note))))
                     .map(|(index, note)| (index + 1, note))
                     .unzip();
-                Ok(FoundNotes { clip: id, notes, places })
+                (!notes.is_empty()).then_some(NotesOfClip { clip, notes, places })
             })
-            .collect()
+            .collect())
     }
 
     /// The words of each clip of a part, in the order of their starts.
@@ -412,8 +411,10 @@ mod tests {
     /// The places in clip 3 of the notes that pass `query`.
     fn check_notes(query: serde_json::Value, want: &[usize]) {
         let doc = document();
-        let found = doc.note_find(&[3], &tests(query.clone())).unwrap();
-        assert_eq!(found[0].places, want, "the notes of {query}");
+        let found = doc.note_find(1, &tests(query.clone())).unwrap();
+        let places: Vec<(Id, Vec<usize>)> = found.into_iter().map(|f| (f.clip.id, f.places)).collect();
+        let want: Vec<(Id, Vec<usize>)> = if want.is_empty() { vec![] } else { vec![(3, want.to_vec())] };
+        assert_eq!(places, want, "the notes of {query}");
     }
 
     /// Whether clip 3 or clip 4 passes `query`.
@@ -481,7 +482,7 @@ mod tests {
     #[test]
     fn a_test_of_a_field_that_the_thing_does_not_have_is_an_error() {
         let doc = document();
-        let Err(error) = doc.note_find(&[3], &tests(json!([{ "field": "muted", "op": "set" }]))) else {
+        let Err(error) = doc.note_find(1, &tests(json!([{ "field": "muted", "op": "set" }]))) else {
             panic!("a note has no field muted");
         };
         assert_eq!(error.to_string(), "a note has no field `Muted` to test");

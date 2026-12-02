@@ -51,6 +51,7 @@ mod devices;
 pub(crate) use device_view::{DeviceView, ParamNow, ParamView};
 pub(crate) use devices::DeviceQuery;
 mod clips;
+pub(crate) use clips::FoundNotes;
 mod automation;
 mod modulation;
 mod transport;

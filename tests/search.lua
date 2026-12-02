@@ -421,6 +421,21 @@ test("search: queries find nodes by kind, fields and where they sit", function()
   has(err, "no kind `chord`", "and an unknown kind")
 end)
 
+test("search: / in the arrange view goes to the clips and parts that a name holds", function()
+  local s = song()
+  local function at() return paw.api.part_get(paw.cursor.part_id(), "name") .. " " .. paw.cursor.beat end
+  paw.cursor.set_part(s.piano.id)
+  paw.cursor.set_beat(0)
+  paw.keymap.feed("/PIZZ<CR>")
+  eq(at(), "Violins 8", "the next clip whose name holds it, in any case")
+  paw.keymap.feed("n")
+  eq(at(), "Violins 0", "n goes round to the first")
+  paw.keymap.feed("n")
+  eq(at(), "Violas 0", "then the next part at that beat")
+  paw.keymap.feed("/iano<CR>")
+  eq(at(), "Piano 0", "a part's name, at the cursor's beat")
+end)
+
 test("search: a field that an extension adds or replaces is read by its function", function()
   song()
   local vel_replaced = false
@@ -436,7 +451,7 @@ test("search: a field that an extension adds or replaces is read by its function
   vel_replaced = true
   eq(names(paw.query("note[vel>80]")), "C6", "a field of the core that an extension replaces")
   paw.query.field("clip", "name", function(n) return "old " .. n.data.name end)
-  eq(names(paw.query("clip[name^=old pizz]")), "pizz pizz 2 pizz", "a field of the kernel's table too")
+  eq(names(paw.query("clip[name^=old pizz]")), "pizz pizz 2 pizz", "a field of a clip too")
   paw.query.fields:remove("note vel")
   vel_replaced = false
   eq(names(paw.query("note[vel>110]")), "E5", "and the core's again when it goes")

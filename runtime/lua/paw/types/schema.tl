@@ -741,10 +741,10 @@ local record schema
     values: {TestValue}
   end
 
-  --- The notes of one clip that pass the tests, with the place of each in the
-  --- clip, from 1.
+  --- A MIDI clip with the notes of it that a query found, and the place of
+  --- each note in the clip, from 1 (`paw.api.note_find`).
   record FoundNotes
-    clip: integer
+    clip: Clip
     notes: {Note}
     places: {integer}
   end

@@ -17,8 +17,8 @@ use crate::session::controls::{ControlRange, owner_places};
 use crate::session::cues::{CueOpts, CueState};
 use crate::session::media::{MediaCollected, MediaFile, MediaFound};
 use crate::session::notes::{NoteChange, NoteColumns, NoteRange, NotesEdit};
-use crate::session::search::{ClipWords, FieldTest, FoundNotes, NameHit};
-use crate::session::{ClipEdits, ClipJobApplied, ClipJobAsked, ClipOpts, ClipView, CustomSet, Played, Rendered, Session, TakeData, TakesData, Trace};
+use crate::session::search::{ClipWords, FieldTest, NameHit};
+use crate::session::{FoundNotes, ClipEdits, ClipJobApplied, ClipJobAsked, ClipOpts, ClipView, CustomSet, Played, Rendered, Session, TakeData, TakesData, Trace};
 use crate::model::provenance::Freshness;
 
 use super::kind_data::KindOptions;
@@ -566,11 +566,12 @@ functions! {
     /// the whole list.
     fn clip_notes(_, sh, id: Id, range: Option<Data<NoteRange>>) -> NotesFound<'_> =
         notes_of(&sh.session.borrow(), id, range.map(|r| r.0));
-    /// The notes of each MIDI clip of `clips` that pass every test of a
-    /// query, with the place of each note in its clip (from 1).
-    /// `paw.query` gives the tests that the fields of the model answer.
-    fn note_find(_, sh, clips: Vec<Id>, tests: Data<Vec<FieldTest>>) -> Vec<FoundNotes<'_>> =
-        sh.session.borrow().doc.note_find(&clips, &tests.0).lua();
+    /// The MIDI clips of a part that have notes that pass every test of a
+    /// query, in timeline order, each with those notes and the place of
+    /// each in the clip (from 1). `paw.query` gives the tests that the
+    /// fields of the project answer.
+    fn note_find(_, sh, part: Id, tests: Data<Vec<FieldTest>>) -> Vec<FoundNotes<'_>> =
+        sh.session.borrow().note_find(part, &tests.0).lua();
     /// The clips of a part that pass every test of a query, in timeline
     /// order, as `clip_list` gives them.
     fn clip_find(_, sh, part: Id, tests: Data<Vec<FieldTest>>) -> Vec<ClipView<'_>> =

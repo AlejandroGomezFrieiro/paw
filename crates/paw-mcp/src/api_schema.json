@@ -2050,12 +2050,10 @@
     "type": "object"
   },
   "FoundNotes": {
-    "description": "The notes of one clip that pass the tests, with the place of each in the\nclip, from 1.",
+    "description": "A MIDI clip with the notes of it that a query found, and the place of\neach note in the clip, from 1 (`paw.api.note_find`).",
     "properties": {
       "clip": {
-        "format": "uint64",
-        "minimum": 0,
-        "type": "integer"
+        "$ref": "#/$defs/Clip"
       },
       "notes": {
         "items": {

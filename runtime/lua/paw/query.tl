@@ -257,14 +257,21 @@ local record Split
   here: {Test | Has}
 end
 
+--- The clips of a part that have notes that a query finds, and those
+--- notes by clip.
+local record Found
+  clips: {Node}
+  notes: {integer: {Node}}
+end
+
 --- What one run of a query reads once: the parts, the clips that it may
 --- read, the split tests of each step, and the notes that the kernel
---- found for each list of tests, by clip.
+--- found for each list of tests, by part.
 local record Cache
   parts: Parts
   clips: {integer: boolean}
   splits: {Step: Split}
-  notes: {{FieldTest}: {integer: {Node}}}
+  notes: {{FieldTest}: {integer: Found}}
 end
 
 --- Whether a part is a group: its head node is a bus, or it has no head
@@ -333,45 +340,43 @@ local function clip_data(node: Node): types.Clip
   return node.data as types.Clip
 end
 
---- The notes of the MIDI clips `clips` that pass the tests `tests`, as
---- nodes, kept in the cache by clip.
-local function find_notes(cache: Cache, clips: {Node}, tests: {FieldTest})
-  local by_clip = cache.notes[tests]
-  if not by_clip then
-    by_clip = {}
-    cache.notes[tests] = by_clip
+--- The clips of a part that have notes that pass the tests `tests`, as
+--- nodes under `part`, and those notes as nodes, by clip.
+local function find_notes(cache: Cache, part: Node, tests: {FieldTest}): Found
+  local by_part = cache.notes[tests]
+  if not by_part then
+    by_part = {}
+    cache.notes[tests] = by_part
   end
-  local ids: {integer} = {}
-  for _, c in ipairs(clips) do
-    if not by_clip[c.id] and (c.data as types.Clip).kind == "midi" then
-      ids[#ids + 1] = c.id
+  if by_part[part.id] then
+    return by_part[part.id]
+  end
+  local found: Found = {clips = {}, notes = {}}
+  local only = cache.clips
+  for _, f in ipairs(api.note_find(part.id, tests)) do
+    local c = f.clip
+    if not only or only[c.id] then
+      local clip: Node = {kind = "clip", id = c.id, data = c as Data, parent = part, part = c.part, clip = c.id}
+      local nodes: {Node} = {}
+      local notes, places = f.notes, f.places
+      for i = 1, #notes do
+        local n = notes[i]
+        nodes[i] = {
+          kind = "note",
+          id = n.id,
+          data = n as Data,
+          parent = clip,
+          part = c.part,
+          clip = c.id,
+          place = places[i],
+        }
+      end
+      found.clips[#found.clips + 1] = clip
+      found.notes[c.id] = nodes
     end
   end
-  if #ids == 0 then
-    return
-  end
-  local index: {integer: Node} = {}
-  for _, c in ipairs(clips) do
-    index[c.id] = c
-  end
-  for _, found in ipairs(api.note_find(ids, tests)) do
-    local clip = index[found.clip]
-    local nodes: {Node} = {}
-    local notes, places = found.notes, found.places
-    for i = 1, #notes do
-      local n = notes[i]
-      nodes[i] = {
-        kind = "note",
-        id = n.id,
-        data = n as contracts.QueryData,
-        parent = clip,
-        part = clip.part,
-        clip = clip.id,
-        place = places[i],
-      }
-    end
-    by_clip[found.clip] = nodes
-  end
+  by_part[part.id] = found
+  return found
 end
 
 local NO_TESTS: {FieldTest} = {}
@@ -409,18 +414,17 @@ local function children(cache: Cache, node: Node, wanted: string, tests: {FieldT
         out[#out + 1] = part_node(cache, id, node)
       end
     end
-    if want("clip") then
+    if wanted == "note" then
+      for _, c in ipairs(find_notes(cache, node, tests).clips) do
+        out[#out + 1] = c
+      end
+    elseif want("clip") then
       local list = wanted == "clip" and api.clip_find(node.id, tests) or api.clip_list(node.id)
       local only = cache.clips
-      local first = #out + 1
       for _, c in ipairs(list) do
         if not only or only[c.id] then
           out[#out + 1] = {kind = "clip", id = c.id, data = c as Data, parent = node, part = c.part, clip = c.id}
         end
-      end
-      if wanted == "note" then
-        -- The notes of the part's clips in one call to the kernel.
-        find_notes(cache, {table.unpack(out, first)}, tests)
       end
     end
     if want("device") then
@@ -441,9 +445,7 @@ local function children(cache: Cache, node: Node, wanted: string, tests: {FieldT
       return out
     end
     if wanted == "*" or wanted == "note" then
-      local note_tests = wanted == "note" and tests or NO_TESTS
-      find_notes(cache, {node}, note_tests)
-      local notes = cache.notes[note_tests][node.id] or {}
+      local notes = find_notes(cache, node.parent, wanted == "note" and tests or NO_TESTS).notes[node.id] or {}
       if wanted == "note" and #out == 0 then
         -- The list of the cache itself: the callers only read it.
         return notes
@@ -748,6 +750,7 @@ for name, get in pairs(note_fields) do
   CORE["note " .. name] = get
 end
 local clip_fields: {string: Field} = {
+  name = function(n: Node): Value return clip_data(n).name end,
   ["end"] = function(n: Node): Value return clip_data(n).start + clip_data(n).length end,
   bar = function(n: Node): Value return paw.time.bar_of(clip_data(n).start) end,
   notes = function(n: Node): Value return clip_data(n).note_count end,
@@ -792,8 +795,7 @@ M.field("*", "comment", function(n: Node): Value return meta(n).comment end)
 local EX_LEVEL: {string: contracts.ExLevel} = {note = "note", clip = "clip", part = "part", group = "part"}
 
 -- What `paw.ex` reads of each node, made when first asked for, and kept
--- in the node: the nodes of clips and notes live from query to query
--- (paw/query/tree.tl).
+-- in the node for the other tests of the query.
 local record Kept
   ex_item: ExItem
 end
@@ -1465,7 +1467,8 @@ run_steps = function(cache: Cache, steps: {Step}, from: {Node}, first?: boolean)
     for i_node = 1, #set do
       local node = set[i_node]
       local tests = split(cache, step).kernel
-      local found = step.comb == ">" and children(cache, node, step.kind, tests) or descendants(cache, node, step.kind, tests)
+      local found = step.comb == ">" and children(cache, node, step.kind, tests)
+        or descendants(cache, node, step.kind, tests)
       for i_child = 1, #found do
         local child = found[i_child]
         local key = seen and key_of(child)

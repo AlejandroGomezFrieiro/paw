@@ -186,10 +186,12 @@ local function clip_records(part: integer, part_name: string, words: types.ClipW
   local where = part_name .. " " .. paw.time.format(words.start)
   put(words.name, "clip", loc, where)
   put(words.comment, "comment", loc, where)
-  -- The clip as the note marks read it, only for a clip with notes to read.
   local clip: QueryModule.Node
   for _, n in ipairs(words.notes) do
-    clip = clip or {kind = "clip", id = words.id, data = api.clip_get(words.id) as contracts.QueryData, part = part, clip = words.id}
+    if not clip then
+      local data = api.clip_get(words.id) as contracts.QueryData
+      clip = {kind = "clip", id = words.id, data = data, part = part, clip = words.id}
+    end
     local nloc: contracts.Location = n.id and {uri = A.note(words.id, n.id)} or loc
     local nwhere: string
     local function at(): string
