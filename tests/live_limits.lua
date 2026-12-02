@@ -1,6 +1,7 @@
--- The time limit and the budget of Lua callbacks, which are on the wall
--- clock: each test here is live (it spins in Lua to pass a limit), and runs
--- on the wall clock (tests/suite.lua, "Time in the tests"). The other tests
+-- The time limit of Lua callbacks, on the processor clock of the kernel
+-- thread, and their budget, on the wall clock: each test here is live (it
+-- spins in Lua to pass a limit), and runs on the wall clock
+-- (tests/suite.lua, "Time in the tests"). The other tests
 -- of the limits are in tests/flow.lua.
 local T = ...
 local test, eq = T.test, T.eq
@@ -28,6 +29,7 @@ test("time spent waiting in the kernel does not count against a callback", funct
   local before, reached = #paw.ui.messages, false
   paw.limit.guard("test", function()
     paw.api.wait(400)
+    paw.api.sleep(400)
     -- Enough work afterwards for the clock to be looked at again.
     local x = 0
     for i = 1, 400000 do
@@ -48,7 +50,7 @@ test("time spent waiting in the kernel does not count against a callback", funct
   for i = before + 1, #paw.ui.messages do
     eq(paw.ui.messages[i].level ~= "error", true, "no error")
   end
-end, { live = "it spins in Lua to pass the time limit, which is on the wall clock" })
+end, { live = "it spins in Lua to pass a limit of time" })
 
 test(":lua asked for by hand gets far longer than a callback", function()
   start()
@@ -66,7 +68,7 @@ test(":lua asked for by hand gets far longer than a callback", function()
   for i = before + 1, #paw.ui.messages do
     eq(paw.ui.messages[i].level ~= "error", true, "no error")
   end
-end, { live = "it spins in Lua to pass the time limit, which is on the wall clock" })
+end, { live = "it spins in Lua to pass a limit of time" })
 
 -- A budget for each callback, and long work in slices ---------------------------
 
@@ -115,7 +117,7 @@ test("a key over paw.opt.budget_ms is named once in :messages, with its time", f
   paw.keymap.feed("gV")
   eq(#slow_since(before, "zz "), 1, "a second press and a quick key write nothing more")
   read_errors()
-end, { live = "it spins in Lua to pass the time limit, which is on the wall clock" })
+end, { live = "it spins in Lua to pass a limit of time" })
 
 test("the budget names a slow timer and a slow event handler", function()
   start()
@@ -133,7 +135,7 @@ test("the budget names a slow timer and a slow event handler", function()
   has(timer[1].text, "slow: a timer (tests/live_limits.lua:", "named by where its function is")
   eq(#slow_since(before, "^slow: a timer %d"), 0, "and none for the call around it")
   read_errors()
-end, { live = "it spins in Lua to pass the time limit, which is on the wall clock" })
+end, { live = "it spins in Lua to pass a limit of time" })
 
 test("a long job runs in slices of at most its time, and a key comes in between", function()
   start()
@@ -159,4 +161,4 @@ test("a long job runs in slices of at most its time, and a key comes in between"
   for _, job in ipairs(paw.slices.running()) do
     eq(job.name ~= "zz job", true, "the job is gone when it is over")
   end
-end, { live = "it spins in Lua to pass the time limit, which is on the wall clock" })
+end, { live = "it spins in Lua to pass a limit of time" })

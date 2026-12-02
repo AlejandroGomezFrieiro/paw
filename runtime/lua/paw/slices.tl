@@ -27,7 +27,7 @@ local record M
   --- What `paw.slices` takes besides the step: `ms`, the most milliseconds
   --- that one call of the step gets (4), `after`, the milliseconds before
   --- the first slice (0), and `idle`, true for work that nothing waits
-  --- for (the collector of garbage): a wait of a test does not wait for
+  --- for (the index of help): a wait of a test does not wait for
   --- its slices (`paw.api.settle`).
   record Options
     ms: number

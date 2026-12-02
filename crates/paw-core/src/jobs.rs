@@ -176,9 +176,12 @@ impl Jobs {
 }
 
 /// Run the work of `job` to its end on the calling thread. Gives false
-/// when another took the work first. The work catches its own panic.
+/// when another took the work first. The work catches its own panic. On
+/// the thread of Lua the work is not Lua: its time does not count against
+/// the callback that waits for it.
 fn run_here(job: &Queued) -> bool {
     let Some(work) = job.take() else { return false };
+    let _outside = crate::watchdog::outside();
     work();
     true
 }

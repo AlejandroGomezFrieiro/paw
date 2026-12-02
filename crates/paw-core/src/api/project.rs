@@ -92,6 +92,7 @@ functions! {
     /// Open a project. `opts.plugins_offline` opens it with all plugins
     /// offline. `opts.offline` is a list of devices (by id) to open offline.
     fn project_load(_, sh, path: String, opts: Option<Data<OpenOpts>>) -> () {
+        let _outside = crate::watchdog::outside();
         let mut session = sh.session.borrow_mut();
         session.set_open_opts(open_options(opts));
         let loaded = session.project_load(path.as_ref());
@@ -214,6 +215,7 @@ functions! {
     /// Save the project, to `path` when one is given. Returns the file
     /// that it was saved to.
     fn project_save(_, sh, path: Option<String>) -> String {
+        let _outside = crate::watchdog::outside();
         let saved = sh.session.borrow_mut().project_save(path.as_deref().map(AsRef::as_ref)).lua()?;
         Ok(saved.to_string_lossy().into_owned())
     }

@@ -134,6 +134,17 @@ change that threshold. The peak of each part is in the file `peak-kb` of
 its folder in `target/test-scratch/parts`. The report never makes a test
 fail.
 
+To find the test that makes a part heavy, set `PAW_TEST_MEMLOG` to the
+path of a file. After each test, the suite adds one line to it, with
+tabs between the fields: the part, the Lua heap in kB, the resident
+memory and its peak in kB, the name of the test, and the heap again.
+Before the line, the suite lets the garbage collector finish the work
+that it does at idle, so the heap after a test is the same in each run.
+With `PAW_TEST_MEMLOG_LIVE=1` the suite runs a full cycle of the
+garbage collector first, so the last field is the memory that is live.
+For example:
+`PAW_TEST_MEMLOG=$PWD/mem.tsv tests/tools/suite.sh only "nested"`.
+
 You can also run the suite with cargo-nextest itself, for example to run
 the parts whose name holds a word:
 `cargo nextest run -p paw-lua-suite --profile lua -E 'test(/modal/)'`.
@@ -380,7 +391,7 @@ The background work of paw, such as a bake, a render or a measurement of the mix
 
 | Helper | What it does |
 | --- | --- |
-| `T.settle()` | Runs the loop of the kernel until the timers that are due have fired, and the bakes, plugin loads, renders and measurements of the mix have ended. It also waits until the files of stretched clips are hashed, so the stretches that wait for them are asked for. The clock doesn't move. Work that paw does when it has nothing else to do, such as the collector of garbage, doesn't count as work. A job that looks again and again at no delay doesn't count either. |
+| `T.settle()` | Runs the loop of the kernel until the timers that are due have fired, and the bakes, plugin loads, renders and measurements of the mix have ended. It also waits until the files of stretched clips are hashed, so the stretches that wait for them are asked for. The clock doesn't move. Work that paw does when it has nothing else to do, such as the index of help, doesn't count as work. A job that looks again and again at no delay doesn't count either. |
 | `T.advance(ms)` | Moves the clock by `ms` milliseconds. Each timer and delay that comes due in that time runs in its order, the audio engine plays the blocks of that time, and then the kernel settles. |
 | `T.next_block(n)` | Plays `n` blocks of sound, so that a change that the test made is heard. The clock moves by the time of the blocks. |
 | `T.meter(part)` | Gives the left and right levels of the meter of a part after the blocks that played last. |

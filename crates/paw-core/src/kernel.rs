@@ -210,7 +210,7 @@ impl Kernel {
             turning: Cell::new(false),
             desk: RefCell::new(reactor::Desk::new(clients.clone())),
             seats: Seats::new(clients),
-            watchdog: Watchdog::new(started),
+            watchdog: Watchdog::new(),
             measures: crate::measure::Running::default(),
             waiter,
             missed: Cell::new(Woken::empty()),

@@ -108,8 +108,13 @@ devices, so a project opens on a computer that has no utau.
 ## Why Lua has a time limit
 
 An extension is Lua that runs in the kernel, so a handler that loops
-forever would stop the program. paw therefore stops Lua that runs for more
-than two seconds without a return, and the program continues.
+forever would stop the program. paw therefore stops Lua that uses more
+than two seconds of processor time without a return, and the program
+continues. The clock is the processor time of the thread that runs Lua,
+so a wait of the kernel costs nothing, and other programs on a busy
+computer change it much less than the time on the wall. Work that the
+kernel does for the code, such as the read of a project, doesn't count
+either.
 
 The usual way to do that is a hook that counts instructions, but such a
 hook costs time in each call, and LuaJIT cannot compile the code.

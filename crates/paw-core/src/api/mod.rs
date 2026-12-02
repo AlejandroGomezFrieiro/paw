@@ -55,8 +55,8 @@ pub(crate) struct Shared {
     pub log: RefCell<VecDeque<String>>,
     /// Helper processes and sockets that extensions opened.
     pub io: RefCell<Io>,
-    /// When the kernel started, on the wall: `paw.api.real_ms` and the time
-    /// limit of Lua (`watchdog`) measure from it.
+    /// When the kernel started, on the wall: `paw.api.real_ms` measures
+    /// from it.
     pub started: Instant,
     /// The schedule clock of the process (`paw --clock`): each turn reads
     /// it and gives its time to the session; the timers and `paw.api.now`

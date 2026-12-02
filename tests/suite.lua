@@ -313,7 +313,7 @@ local test_began
 --- timers that are due fired, the jobs of the session ran, and the plugin
 --- loads ended (`api.settle`, which waits for their bells, and fails after
 --- 30 seconds of wall time). No schedule time passes, and idle work (the
---- collector of garbage) is not waited for. Gives what `api.pending()`
+--- index of help) is not waited for. Gives what `api.pending()`
 --- gives then.
 local function settle()
   if MANUAL and test_began and api.now() - test_began > TEST_CLOCK_MS then
@@ -1655,6 +1655,35 @@ end
 -- The wakes that workers missed before the test that runs.
 local missed_wakes = api.pending().missed_wakes
 
+local memlog_path = os.getenv("PAW_TEST_MEMLOG")
+
+local function status_kb(field)
+  local file = io.open("/proc/self/status")
+  if not file then return 0 end
+  local text = file:read("*a")
+  file:close()
+  return tonumber(text:match(field .. ":%s*(%d+)")) or 0
+end
+
+--- With PAW_TEST_MEMLOG, one line for each test in that file: the part,
+--- the Lua heap in kB, the resident memory and its peak in kB, the name,
+--- and with PAW_TEST_MEMLOG_LIVE the heap after a full cycle.
+local function memlog(t)
+  if not memlog_path then return end
+  local file = io.open(memlog_path, "a")
+  if not file then return end
+  local heap = collectgarbage("count")
+  local live = heap
+  if os.getenv("PAW_TEST_MEMLOG_LIVE") then
+    collectgarbage("collect")
+    live = collectgarbage("count")
+  end
+  file:write(
+    string.format("%s\t%d\t%d\t%d\t%s\t%d\n", t.part, heap, status_kb("VmRSS"), status_kb("VmHWM"), t.name, live)
+  )
+  file:close()
+end
+
 -- Run one test, and report its result.
 local function run(t)
   -- An error that came between two tests is of no test.
@@ -1671,6 +1700,8 @@ local function run(t)
   test_began = api.now()
   local ok, err = xpcall(stamps_kept, debug.traceback, t.fn)
   test_began = nil
+  require("paw.collector").settle()
+  memlog(t)
   for j = #cleanups, 1, -1 do
     pcall(cleanups[j])
     cleanups[j] = nil

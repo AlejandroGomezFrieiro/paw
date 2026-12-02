@@ -30,4 +30,5 @@ crates/paw-tui/tests/safety.rs#Instant::now 1 a Rust test or its helper that wai
 crates/paw-tui/tests/safety.rs#thread::sleep 3 a Rust test or its helper that waits on real time
 tests/startuptime.lua#api.now() 2 a live test, which runs on the wall clock
 tests/live_limits.lua#api.now() 8 a live test, which runs on the wall clock
+tests/live_limits.lua#api.sleep( 1 a live test of the time limit: a callback that blocks the kernel thread uses no processor time
 tests/live_limits.lua#api.wait( 1 a live test, which runs on the wall clock

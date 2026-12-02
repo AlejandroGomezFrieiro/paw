@@ -818,8 +818,8 @@ class VmStates:
         return {part: round(cycles / 1e6, 2) for part, cycles in states.items()}
 
 
-ALLOC_START = "local c = require('paw.collector'); _G.__paw_grow = _G.__paw_grow or c.grow; c.grow = math.huge; if paw.slices.job('collector') then paw.slices.stop('collector') end; collectgarbage(); collectgarbage('stop')"
-ALLOC_STOP = "require('paw.collector').grow = _G.__paw_grow; collectgarbage('restart')"
+ALLOC_START = "require('paw.collector').begin()"
+ALLOC_STOP = "require('paw.collector').finish()"
 
 
 def key_probed(opts, paw, name, data):

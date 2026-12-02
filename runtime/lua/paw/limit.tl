@@ -11,6 +11,14 @@
 -- So everything is compiled, extensions included, and the limit costs
 -- nothing until it is needed.
 --
+-- The time is the processor time of the kernel's thread (`paw.api.cpu_ms`),
+-- not the time on the wall: a wait of the kernel (a render, a measure of the
+-- mix, a helper process) costs a callback nothing, and other programs on the
+-- machine change it much less. Work of the kernel inside a callback (a job
+-- that it waits for, a turn that it asks for, a plugin being made, a project
+-- being read) does not count either: the kernel holds the deadline back
+-- while it works, and keeps the only copy of it (`paw.api.limit_deadline`).
+--
 -- A kernel built against a LuaJIT without that (`paw.api.limit_async` is
 -- false) does it the old way: a count hook looks at the clock every few
 -- thousand instructions, and since LuaJIT does not call hooks from compiled
@@ -90,7 +98,6 @@ M.slow = {}
 
 local CHECK_EVERY = 100000  -- instructions between looks at the clock
 
-local deadline: number     -- when the running callback must have returned, or nil
 local what: {string} = {}  -- a stack of what is running, for the error
 local budget: number       -- the milliseconds of a shorter limit (`within`), or nil
 
@@ -153,18 +160,23 @@ end
 
 --- Set when the running call must have returned (nil: it has).
 local function set(to: number)
-  deadline = to
-  if async then api.limit_watch(to) end
+  api.limit_watch(to)
+end
+
+--- When the running call must have returned, or nil.
+local function current(): number
+  return api.limit_deadline()
 end
 
 local function hook()
+  local deadline = current()
   if not deadline then return end
-  if api.real_ms() > deadline then
+  if api.cpu_ms() > deadline then
     local name = what[#what] or "a callback"
     local ms = budget or opt.lua_limit or 2000
     -- Another full stretch for whatever runs after the error, such as the
     -- handler that reports it.
-    set(api.real_ms() + ms)
+    set(api.cpu_ms() + ms)
     error(string.format("%s ran for more than %g s without returning, and was stopped", name, ms / 1000), 2)
   end
   -- Called early (the limit moved after the kernel's thread looked): the
@@ -177,13 +189,14 @@ if async then api.limit_hook(hook) end
 --- time limit. The kernel's ways into Lua go through here. Inside a call
 --- that is limited already, it is `paw.try`.
 local function limited<A>(name: string, call: Call<A>, fn: Body<A>, ...: A): Results
-  set(api.real_ms() + opt.lua_limit)
-  what = { name }
+  local names, was = what, budget
+  set(api.cpu_ms() + opt.lua_limit)
+  what, budget = { name }, nil
   if not async then debug.sethook(hook, "", CHECK_EVERY) end
   local result = { call(fn, ...) }
   if not async then (debug.sethook as function())() end
   set(nil)
-  what = {}
+  what, budget = names, was
   return result
 end
 
@@ -201,7 +214,7 @@ function M.timed<A, R>(name: string, fn: function(A...): (R...), ...: A): R...
 end
 
 local function guarded<A, R>(name: string, fn: function(A...): (R...), ...: A): boolean, R...
-  if deadline or (opt.lua_limit or 0) <= 0 then return (paw.try as function(function(A...): (R...), A...): (boolean, R...))(fn, ...) end
+  if current() or (opt.lua_limit or 0) <= 0 then return (paw.try as function(function(A...): (R...), A...): (boolean, R...))(fn, ...) end
   return (lua51.unpack as function(Results): (boolean, R...))(limited(name, paw.try as Call<A>, fn as Body<A>, ...))
 end
 
@@ -223,7 +236,7 @@ end
 --- to the caller and do not report it. Use it for a call whose caller must
 --- know the problem, for example a request on the control socket.
 function M.call<A, R>(name: string, fn: function(A...): (R...), ...: A): R...
-  if deadline or (opt.lua_limit or 0) <= 0 then return M.timed(name, fn, ...) end
+  if current() or (opt.lua_limit or 0) <= 0 then return M.timed(name, fn, ...) end
   local result = limited(name, pcall as Call<A>, M.timed as Body<A>, name as A, fn as A, ...)
   if not result[1] then error(result[2], 0) end
   return (lua51.unpack as function(Results, integer, integer): R...)(result, 2, maxn(result))
@@ -232,7 +245,7 @@ end
 --- Name what runs inside the limited call, for the error should it run away:
 --- `paw.limit.named("command `x`", fn, ...)`.
 function M.named<A, R>(name: string, fn: function(A...): (R...), ...: A): R...
-  if not deadline then return M.timed(name, fn, ...) end
+  if not current() then return M.timed(name, fn, ...) end
   local depth = #what
   what[depth + 1] = name
   local result = { M.timed(name, fn, ...) }
@@ -247,8 +260,8 @@ end
 --- (`paw.opt.clip_kind_limit`).
 function M.within<A, R>(ms: number, name: string, fn: function(A...): (R...), ...: A): R...
   if (opt.lua_limit or 0) <= 0 or ms <= 0 then return fn(...) end
-  local outer, was, depth = deadline, budget, #what
-  local mine = api.real_ms() + ms
+  local outer, was, depth = current(), budget, #what
+  local mine = api.cpu_ms() + ms
   if outer and outer <= mine then return M.named(name, fn, ...) end
   budget = ms
   what[depth + 1] = name
@@ -265,7 +278,8 @@ end
 
 --- Give the current call more time, as `:lua` does: `ms` from now.
 function M.extend(ms: number)
-  if deadline then set(math.max(deadline, api.real_ms() + ms)) end
+  local deadline = current()
+  if deadline then set(math.max(deadline, api.cpu_ms() + ms)) end
 end
 
 --- Mark a function that the runtime did not write. Where the limit can stop
@@ -285,32 +299,21 @@ end
 --- the kernel makes meanwhile (timers during a wait) get a limit of their
 --- own.
 function M.unhurried<A, R>(fn: function(A...): (R...), ...: A): R...
+  local deadline = current()
   if not deadline then
     if slow_ms <= 0 then return fn(...) end
     return resume(api.real_ms(), fn(...))
   end
-  local was, names, before = deadline, what, api.real_ms()
+  local was, names, before, used = deadline, what, api.real_ms(), api.cpu_ms()
   set(nil)
   what = {}
   local result = { (pcall as Call<A>)(fn as Body<A>, ...) }
   what = names
-  local waited = api.real_ms() - before
-  paused = paused + waited
-  set(was + waited)
+  paused = paused + (api.real_ms() - before)
+  set(was + (api.cpu_ms() - used))
   if not async then debug.sethook(hook, "", CHECK_EVERY) end
   if not result[1] then error(result[2], 0) end
   return (lua51.unpack as function(Results, integer, integer): R...)(result, 2, maxn(result))
-end
-
--- Waiting in the kernel is not Lua running away: a render, a measure of the
--- mix, a project being read, a plugin being made, a wait.
-local kernel = api as {string:Fn}
-for _, name in ipairs({ "wait", "render", "measure", "project_load", "project_save", "device_add", "device_restart",
-  "device_editor", "engine_restart", "import_audio", "clip_import" }) do
-  local inner = kernel[name]
-  if inner is Fn then
-    kernel[name] = function(...: Value): Value... return M.unhurried(inner, ...) end
-  end
 end
 
 -- Modules found on disk (extensions' `lua/` directories, the user's own)

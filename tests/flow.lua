@@ -591,23 +591,53 @@ test("a key whose handler never returns is stopped with an error naming it", fun
   read_errors()
 end)
 
-test("a measure of the mix takes its time off the limit while the kernel works", function()
-  eq(api.limit_async, true, "the limit tells the kernel's thread each time it moves")
-  T.fixture("part Long\n clip long 0+4\n  60 0+1")
-  local watch = api.limit_watch
-  T.after(function() api.limit_watch = watch end)
-  local seen, during = {}, ""
-  api.limit_watch = function(to)
-    seen[#seen + 1] = to == nil and "off" or "on"
-    watch(to)
+test("work of the kernel inside a callback takes none of its time limit", function()
+  start()
+  local part = paw.add_part({ name = "Long" })
+  part:add_clip({ start = 0, length = 128, name = "long" }):add_note({ pitch = 60, start = 0, length = 128 })
+  for _, kind in ipairs({ "synth", "chorus", "delay" }) do
+    api.device_add(part.id, kind)
   end
-  paw.limit.guard("test", function()
-    seen = {}
-    api.measure({ start = 0, ["end"] = 4 })
-    during = table.concat(seen, " ")
+  T.settle()
+  local limit = paw.opt.lua_limit
+  T.after(function()
+    paw.opt.lua_limit = limit
+    api.transport_stop()
   end)
-  api.limit_watch = watch
-  eq(during, "off on", "the limit is off while the measure works, and on again after it")
+  api.transport_play()
+  local cases = {
+    {
+      "a measure of 128 beats of the mix, a job that the callback waits for",
+      function() return api.measure({ start = 0, ["end"] = 128 }) end,
+    },
+    {
+      "4000 blocks of the engine in the turns that the callback asks for",
+      function() return api.wait_blocks(4000) end,
+    },
+    {
+      "80 timers of Lua work in the turns that the callback asks for, each with a limit of its own",
+      function()
+        local ran = 0
+        for i = 1, 80 do
+          paw.defer(function()
+            local sum = 0
+            for n = 1, 100000 do
+              sum = sum + #tostring(n)
+            end
+            ran = ran + (sum > 0 and 1 or 0)
+          end, i)
+        end
+        T.advance(100)
+        return ran == 80 or nil
+      end,
+    },
+  }
+  for _, case in ipairs(cases) do
+    paw.opt.lua_limit = 50
+    local ok, done = paw.limit.guard("test", case[2])
+    paw.opt.lua_limit = limit
+    eq(ok and done ~= nil, true, case[1] .. " runs to its end under a limit of 50 ms")
+  end
 end)
 
 test("the limit reaches into compiled code, so extensions are compiled", function()
@@ -638,19 +668,117 @@ test("a command and a timer that run away are stopped too", function()
   read_errors()
 end)
 
+--- Make `n` short-lived tables and strings. Gives the largest heap in kB
+--- seen while it ran.
+local function make_garbage(n)
+  local ring, peak = {}, 0
+  for i = 1, n do
+    ring[i % 512] = { i, tostring(i) }
+    if i % 4096 == 0 then peak = math.max(peak, collectgarbage("count")) end
+  end
+  return peak, #ring
+end
+
+--- Map `gZ` in the arrange view to `fn` until the test ends.
+local function map_gz(fn, desc)
+  paw.keymap.set("gZ", fn, { view = "arrange", desc = desc })
+  T.after(function() paw.keymap.del("gZ", { view = "arrange" }) end)
+end
+
+test("a script and a key that make ten times the heap in garbage keep the heap near what is live", function()
+  start()
+  T.settle()
+  collectgarbage("collect")
+  local live = collectgarbage("count")
+  local peaks = { make_garbage(4000000) }
+  map_gz(function() peaks[2] = make_garbage(4000000) end, "zz garbage")
+  paw._kernel.key("g")
+  paw._kernel.key("Z")
+  local peak = math.max(peaks[1], peaks[2])
+  eq(
+    peak < 3 * live + 8192,
+    true,
+    string.format("the heap at its peak, %d kB, is under three times the %d kB that is live", peak, live)
+  )
+end)
+
+test("a turn over the soft size shrinks the heap in slices, once for data that stays live", function()
+  start()
+  T.settle()
+  local collector = require("paw.collector")
+  local soft, kept = collector.soft_kb, collector.kept_kb
+  T.after(function()
+    collector.soft_kb, collector.kept_kb = soft, kept
+  end)
+  collectgarbage("collect")
+  collector.soft_kb, collector.kept_kb = collectgarbage("count") + 4096, 0
+  map_gz(function() make_garbage(4000000) end, "zz garbage")
+  local shrinks = collector.shrinks
+  paw._kernel.key("g")
+  paw._kernel.key("Z")
+  T.advance_until(function() return collector.shrinks > shrinks end, "the collector shrinks the heap", 60000)
+  eq(collectgarbage("count") <= collector.soft_kb, true, "the heap after the slices is under the soft size")
+  collector.soft_kb = collectgarbage("count") / 2
+  shrinks = collector.shrinks
+  for _ = 1, 3 do
+    paw._kernel.key("j")
+  end
+  T.advance(1000)
+  eq(collector.shrinks, shrinks, "live data over the soft size starts no slices after each turn")
+end)
+
+test("a key that stops or slows the collector is refused, and the collector runs on", function()
+  start()
+  T.expect_error("paw keeps the")
+  local cases = {
+    { "stop", nil, "paw keeps the Lua collector running" },
+    { "setpause", 1000, "paw keeps the pause of the Lua collector at 400 or less" },
+    { "setstepmul", 10, "paw keeps the step multiplier of the Lua collector at 100 or more" },
+  }
+  for _, case in ipairs(cases) do
+    map_gz(function() collectgarbage(case[1], case[2]) end, "zz " .. case[1])
+    paw._kernel.key("g")
+    paw._kernel.key("Z")
+    has(last_error(), case[3], case[1] .. " " .. tostring(case[2]) .. " is refused")
+    eq(collectgarbage("isrunning"), true, "the collector runs after " .. case[1])
+  end
+  eq(collectgarbage("setpause", 400) <= 400, true, "a pause of 400 is let through")
+  collectgarbage("setpause", 200)
+  read_errors()
+end)
+
 test(
-  "the garbage collector ends its cycles in the job collector between keys, and rests while the heap stays",
+  "a measurement of what Lua allocates ends on an error, is one at a time, and ends by itself when left open",
   function()
     start()
     local collector = require("paw.collector")
-    local grow, cycles = collector.grow, collector.cycles
-    T.after(function() collector.grow = grow end)
-    -- Any heap is past this at the end of a turn.
-    collector.grow = 0
-    T.until_(function() return collector.cycles > cycles end, "a cycle that the job ended")
-    collector.grow = grow
-    T.until_(function() return paw.slices.job("collector") == nil end, "the job to end")
-    T.next_block(2)
-    eq(paw.slices.job("collector"), nil, "turns that make little garbage start no job")
+    local hold = collector.hold_kb
+    T.after(function()
+      collector.hold_kb = hold
+      collector.finish()
+    end)
+    T.fails(function()
+      collector.measure(function() error("the code fails") end)
+    end, "the code fails", "the error of the code")
+    eq(collectgarbage("isrunning"), true, "the collector runs after the error")
+    collector.begin()
+    T.fails(function() collector.begin() end, "a measurement of the Lua heap is open", "a second begin")
+    T.fails(function()
+      collector.measure(function() end)
+    end, "a measurement of the Lua heap is open", "a measure inside a begin")
+    eq(collectgarbage("isrunning"), false, "the open measurement goes on")
+    make_garbage(1000)
+    eq(collector.finish() > 0, true, "the open measurement counts from its own begin")
+    eq(collectgarbage("isrunning"), true, "the collector runs after the finish")
+    collector.hold_kb = 1024
+    collector.begin()
+    eq(collectgarbage("isrunning"), false, "the collector stops for the measurement")
+    map_gz(function() make_garbage(100000) end, "zz garbage")
+    paw._kernel.key("g")
+    paw._kernel.key("Z")
+    T.settle()
+    eq(collectgarbage("isrunning"), true, "the end of the turn ends the measurement")
+    local messages = paw.ui.messages
+    has(messages[#messages].text, "a measurement of the Lua heap grew by 1 MB and ended", "the warning")
   end
 )

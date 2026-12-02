@@ -20,8 +20,8 @@ pub(crate) struct Timer {
     /// When it fires, on the schedule clock (`Shared::clock`).
     pub due: ScheduleTime,
     pub repeat: Option<Duration>,
-    /// Idle work (a job of `paw.slices` with `idle`, as the collector of
-    /// garbage): when it is due, it is not work that a wait of a test
+    /// Idle work (a job of `paw.slices` with `idle`, as the index of
+    /// help): when it is due, it is not work that a wait of a test
     /// waits for (`paw.api.settle`, `paw.api.pending().quiet`).
     pub idle: bool,
     /// In the registry, not held as a `Function`: each Lua value that Rust
@@ -174,7 +174,7 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
 
         // Start a timer: `func` runs after `ms` milliseconds, and again
         // each `ms` when `repeat` is true. An `idle` timer is idle work (the
-        // collector of garbage): when it is due, a wait of a test
+        // index of help): when it is due, a wait of a test
         // (`settle`) does not wait for it, and `pending().quiet` holds.
         // @return integer
         // @param func function()
@@ -205,9 +205,16 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
         // in a test. For a delay or a throttle, use `now`.
         // @return number
         fn real_ms(_, sh, () => ()) { Ok(super::as_ms(sh.started.elapsed())) }
+        // The processor time in milliseconds that the thread of the kernel,
+        // which runs Lua, has used: the clock of the time limit on Lua
+        // (`paw.limit`). A wait of the kernel doesn't move it, and other
+        // programs on the computer change it much less than the time on the
+        // wall. On a system with no such clock, it's the time on the wall.
+        // @return number
+        fn cpu_ms(_, sh, () => ()) { Ok(super::as_ms(sh.watchdog.now())) }
         // The time limit on Lua (`paw.limit`). The arguments are the function to
         // call when a callback runs too long, and the time when the current
-        // callback must return (on the clock of `real_ms`, nil when it returned).
+        // callback must return (on the clock of `cpu_ms`, nil when it returned).
         // `limit_async` tells if paw finds an overrun inside compiled code too.
         // @param func function()
         // @return nil
@@ -217,6 +224,12 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
             sh.watchdog.watch(deadline);
             Ok(())
         }
+        // When the current callback must return, on the clock of `cpu_ms`, or
+        // nil when no callback is watched. Work of the kernel inside a
+        // callback (a turn that it asks for, a job, a plugin) moves it on by
+        // the time that the work used.
+        // @return number
+        fn limit_deadline(_, sh, () => ()) { Ok(sh.watchdog.deadline().map(super::as_ms)) }
         // @return nil
         fn sleep(_, _sh, ms => f64) {
             std::thread::sleep(super::millis(ms));

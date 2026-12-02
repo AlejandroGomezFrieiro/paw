@@ -280,19 +280,32 @@ An extension that works without a feature, but has one part that uses it, leaves
 
 ## The time limit of Lua
 
-paw stops Lua that runs for more than two seconds and does not return. The limit applies to a handler of a key, a command, an event handler, a timer and the drawing of a view, and also to a request on the control socket (`paw ctl`, the graphical window, the MCP server). The error names the code, for example `the key gZ (…) ran for more than 2 s without returning, and was stopped`, and the program continues.
+paw stops Lua that uses more than two seconds of processor time and does not return. The limit applies to a handler of a key, a command, an event handler, a timer and the drawing of a view, and also to a request on the control socket (`paw ctl`, the graphical window, the MCP server). The error names the code, for example `the key gZ (…) ran for more than 2 s without returning, and was stopped`, and the program continues.
 
 | Name | Effect |
 | --- | --- |
-| `paw.opt.lua_limit` | the limit in milliseconds. 0 is no limit. Default 2000 |
+| `paw.opt.lua_limit` | the limit in milliseconds of processor time. 0 is no limit. Default 2000 |
 | `paw.limit.unhurried(fn, ...)` | runs `fn` without the limit, for work that is known to be long |
 | `paw.limit.within(ms, name, fn, ...)` | runs `fn` with a shorter limit, and gives its error to the caller |
 | `paw.api.limit_async` | tells if the build can stop compiled loops |
+| `paw.api.cpu_ms()` | the processor time of the thread that runs Lua, in milliseconds: the clock of the limit |
 
-- Time in the kernel does not count, for example a render, the read of a project, the start of a plugin, and `paw.wait`.
+- The limit counts the processor time of the thread that runs Lua. While the kernel waits, for example for a render or a measure of the mix, the code uses no processor time. Other programs on a busy computer change the processor time much less than the time on the wall.
+- Work that the kernel does for the code doesn't count either: the read and the save of a project, the start of a plugin, a job that the code waits for, and the turns of `paw.wait`. Code that runs in those turns, such as a timer, has a limit of its own.
 - `:lua` that you type gets one minute, and scripts that run with `-l` have no limit.
 - `paw.opt.budget_ms` is a much shorter time that warns and doesn't stop the code. See [The budget of a callback](lua-other.md#the-budget-of-a-callback).
 - A build without `LUAJIT_ENABLE_CHECKHOOK` uses a count hook, and code that is not part of the runtime then runs in the interpreter of LuaJIT.
+
+## The garbage collector
+
+The Lua garbage collector always runs, so that the memory of Lua stays near what your code keeps.
+
+| Call | Effect |
+| --- | --- |
+| `collectgarbage("stop")` | an error |
+| `collectgarbage("setpause", n)` | an error when `n` is over 400 |
+| `collectgarbage("setstepmul", n)` | an error when `n` is under 100 |
+| `require("paw.collector").measure(fn)` | runs `fn` with the collector stopped, and gives the kB that it allocated |
 
 ## Views in the graphical window
 

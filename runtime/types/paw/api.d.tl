@@ -125,6 +125,7 @@ local record api
    clips_hash: function(ids: {integer}): string
    clock: function(): string
    control_owners: function(notes: {types.Note}, controls: {types.Control}): {integer}
+   cpu_ms: function(): number
    crc32: function(data: string): integer
    cue: function(list: {types.Cue})
    cue_list: function(part: integer): {types.Clip}
@@ -235,6 +236,7 @@ local record api
    lane_shapes: function(id: integer): {types.LaneSegment}
    lane_states: function(id: integer): {types.LaneState}
    lane_value_at: function(id: integer, beat: number): number
+   limit_deadline: function(): number
    limit_hook: function(func: function())
    limit_watch: function(deadline?: number)
    live_frame: function(): types.LiveFrame
