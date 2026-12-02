@@ -253,6 +253,14 @@ test("the harness lists the parts of the runner", function()
   eq(listed, T.parts(), "the parts of the harness and of tests/suite.lua")
 end)
 
+test("tests/tools/run.sh refuses to start inside a paw that run.sh started", function()
+  -- The refusal comes before env.sh: no paw starts, so the test makes no process.
+  local pipe = io.popen([[PAW_TEST_UNDER_RUN=1 tests/tools/run.sh --version 2>&1; echo "exit $?"]])
+  local printed = pipe:read("*a")
+  pipe:close()
+  eq(printed, "run.sh: paw does not start inside a paw that run.sh started\nexit 2\n", "what it printed")
+end)
+
 test("tests/tools/suite.sh refuses to start inside a run of the suite", function()
   -- A paw of the suite has PAW_TEST_IN_SUITE: a test that starts the suite
   -- again would start paw processes without end. The limit on processes

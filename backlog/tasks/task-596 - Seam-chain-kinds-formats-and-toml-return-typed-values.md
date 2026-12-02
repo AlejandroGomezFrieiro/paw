@@ -1,10 +1,10 @@
 ---
 id: TASK-596
 title: 'Seam: chain, kinds, formats and toml return typed values'
-status: In Progress
+status: To Do
 assignee: []
 created_date: '2026-12-02T07:44:00Z'
-updated_date: '2026-12-02T09:20:00Z'
+updated_date: '2026-12-02T12:13:00Z'
 labels:
   - agent:builder
   - architecture
@@ -34,5 +34,5 @@ The pattern of TASK-561 and TASK-562 (ADR 0118): each function of the area in a 
 ## Implementation Notes
 
 <!-- SECTION:NOTES:BEGIN -->
-2026-12-02: spawned.
+Parked 12-02 until after the first release. Unfinished work: WIP commit 2c1f99bc on branch task-596-seam-chain-kinds-formats-toml.
 <!-- SECTION:NOTES:END -->

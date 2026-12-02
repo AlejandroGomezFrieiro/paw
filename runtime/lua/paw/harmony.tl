@@ -734,14 +734,20 @@ local function written_at(beat: number): Key
   return found
 end
 
---- Each note of the pitched parts, in project beats, each with `part` and
---- `clip`. The list does not contain muted clips and parts, or notes that a
---- trim of the edges of the clip hides. This is what sounds, for the reading
---- and for snippets. Each call makes a new list. The context notes of the
---- piano roll, `paw.roll_clips.context`, are what the roll shows, in its own
---- beats, and only of the parts selected to show.
-function M.notes(): {SongNote}
-  return api.harmony_notes(opt.harmony_step)
+--- The notes of the pitched parts that sound in `range`, in project beats,
+--- each with `part` and `clip`. `range` gives `from` and `to` (the notes
+--- that sound anywhere in them, and those that end at `from`), `low` and
+--- `high` (pitches, both included) and `except` (a clip to leave out); a
+--- bound that is left out is open, and with no `range` the list is the
+--- whole song. The list does not contain muted clips and parts, parts that a
+--- solo leaves silent, takes that do not play, or notes that a trim of the
+--- edges of the clip hides. This is what sounds, for the reading and for
+--- snippets. Each call makes a new list, so give a range where the song is
+--- long. The context notes of the piano roll, `paw.roll_clips.context`, are
+--- what the roll shows, in its own beats, and only of the parts selected to
+--- show.
+function M.notes(range?: types.HarmonyNoteRange): {SongNote}
+  return api.harmony_notes(opt.harmony_step, range)
 end
 
 --- The built-in provider: chords and keys read from the notes, the chords

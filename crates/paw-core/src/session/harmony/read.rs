@@ -24,11 +24,66 @@ use std::cmp::Ordering;
 
 use serde::{Deserialize, Serialize};
 
+/// The kind of a chord, by the name that paw gives it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[schemars(rename = "HarmonyChordKind")]
+pub(crate) enum Kind {
+    #[serde(rename = "maj")]
+    Maj,
+    #[serde(rename = "min")]
+    Min,
+    #[serde(rename = "dim")]
+    Dim,
+    #[serde(rename = "aug")]
+    Aug,
+    #[serde(rename = "sus4")]
+    Sus4,
+    #[serde(rename = "sus2")]
+    Sus2,
+    #[serde(rename = "5")]
+    Fifth,
+    #[serde(rename = "7")]
+    Seventh,
+    #[serde(rename = "maj7")]
+    Maj7,
+    #[serde(rename = "m7")]
+    M7,
+    #[serde(rename = "m7b5")]
+    M7b5,
+    #[serde(rename = "dim7")]
+    Dim7,
+    #[serde(rename = "mmaj7")]
+    Mmaj7,
+    #[serde(rename = "6")]
+    Sixth,
+    #[serde(rename = "m6")]
+    M6,
+    #[serde(rename = "7sus4")]
+    SeventhSus4,
+    #[serde(rename = "add9")]
+    Add9,
+    #[serde(rename = "9")]
+    Ninth,
+    #[serde(rename = "maj9")]
+    Maj9,
+    #[serde(rename = "m9")]
+    M9,
+}
+
+/// A key mode.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[schemars(rename = "HarmonyMode")]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum Mode {
+    Major,
+    Minor,
+}
+
 /// A chord quality: the steps above the root, its names, and what it costs.
 #[derive(Debug, Serialize, schemars::JsonSchema)]
 #[schemars(rename = "HarmonyQuality")]
 pub(crate) struct Quality {
-    pub name: &'static str,
+    pub name: Kind,
     pub steps: &'static [u8],
     /// What follows the root in a chord symbol: "m7" of "Am7".
     pub suffix: &'static str,
@@ -40,32 +95,32 @@ pub(crate) struct Quality {
     pub cost: f64,
 }
 
-const fn quality(name: &'static str, steps: &'static [u8], suffix: &'static str, roman: &'static str, minor: bool, cost: f64) -> Quality {
+const fn quality(name: Kind, steps: &'static [u8], suffix: &'static str, roman: &'static str, minor: bool, cost: f64) -> Quality {
     Quality { name, steps, suffix, roman, minor, cost }
 }
 
 /// The qualities, in the order of the labels of a window.
 pub(crate) const QUALITIES: [Quality; 20] = [
-    quality("maj", &[0, 4, 7], "", "", false, 0.0),
-    quality("min", &[0, 3, 7], "m", "", true, 0.0),
-    quality("dim", &[0, 3, 6], "dim", "°", true, 0.02),
-    quality("aug", &[0, 4, 8], "aug", "+", false, 0.04),
-    quality("sus4", &[0, 5, 7], "sus4", "sus4", false, 0.03),
-    quality("sus2", &[0, 2, 7], "sus2", "sus2", false, 0.04),
-    quality("5", &[0, 7], "5", "5", false, 0.05),
-    quality("7", &[0, 4, 7, 10], "7", "7", false, 0.01),
-    quality("maj7", &[0, 4, 7, 11], "maj7", "maj7", false, 0.02),
-    quality("m7", &[0, 3, 7, 10], "m7", "7", true, 0.01),
-    quality("m7b5", &[0, 3, 6, 10], "m7b5", "ø7", true, 0.02),
-    quality("dim7", &[0, 3, 6, 9], "dim7", "°7", true, 0.02),
-    quality("mmaj7", &[0, 3, 7, 11], "m(maj7)", "(maj7)", true, 0.05),
-    quality("6", &[0, 4, 7, 9], "6", "6", false, 0.04),
-    quality("m6", &[0, 3, 7, 9], "m6", "6", true, 0.04),
-    quality("7sus4", &[0, 5, 7, 10], "7sus4", "7sus4", false, 0.03),
-    quality("add9", &[0, 2, 4, 7], "add9", "add9", false, 0.04),
-    quality("9", &[0, 2, 4, 7, 10], "9", "9", false, 0.02),
-    quality("maj9", &[0, 2, 4, 7, 11], "maj9", "maj9", false, 0.03),
-    quality("m9", &[0, 2, 3, 7, 10], "m9", "9", true, 0.02),
+    quality(Kind::Maj, &[0, 4, 7], "", "", false, 0.0),
+    quality(Kind::Min, &[0, 3, 7], "m", "", true, 0.0),
+    quality(Kind::Dim, &[0, 3, 6], "dim", "°", true, 0.02),
+    quality(Kind::Aug, &[0, 4, 8], "aug", "+", false, 0.04),
+    quality(Kind::Sus4, &[0, 5, 7], "sus4", "sus4", false, 0.03),
+    quality(Kind::Sus2, &[0, 2, 7], "sus2", "sus2", false, 0.04),
+    quality(Kind::Fifth, &[0, 7], "5", "5", false, 0.05),
+    quality(Kind::Seventh, &[0, 4, 7, 10], "7", "7", false, 0.01),
+    quality(Kind::Maj7, &[0, 4, 7, 11], "maj7", "maj7", false, 0.02),
+    quality(Kind::M7, &[0, 3, 7, 10], "m7", "7", true, 0.01),
+    quality(Kind::M7b5, &[0, 3, 6, 10], "m7b5", "ø7", true, 0.02),
+    quality(Kind::Dim7, &[0, 3, 6, 9], "dim7", "°7", true, 0.02),
+    quality(Kind::Mmaj7, &[0, 3, 7, 11], "m(maj7)", "(maj7)", true, 0.05),
+    quality(Kind::Sixth, &[0, 4, 7, 9], "6", "6", false, 0.04),
+    quality(Kind::M6, &[0, 3, 7, 9], "m6", "6", true, 0.04),
+    quality(Kind::SeventhSus4, &[0, 5, 7, 10], "7sus4", "7sus4", false, 0.03),
+    quality(Kind::Add9, &[0, 2, 4, 7], "add9", "add9", false, 0.04),
+    quality(Kind::Ninth, &[0, 2, 4, 7, 10], "9", "9", false, 0.02),
+    quality(Kind::Maj9, &[0, 2, 4, 7, 11], "maj9", "maj9", false, 0.03),
+    quality(Kind::M9, &[0, 2, 3, 7, 10], "m9", "9", true, 0.02),
 ];
 
 const EXTRA: f64 = 0.06;
@@ -114,19 +169,19 @@ pub(crate) struct Chord {
     pub at: f64,
     pub length: f64,
     pub root: u8,
-    pub quality: String,
+    pub quality: Kind,
     pub bass: u8,
     pub tones: Vec<u8>,
 }
 
-/// A key over a stretch of the song: its tonic and "major" or "minor".
+/// A key over a stretch of the song: its tonic and its mode.
 #[derive(Clone, Debug, PartialEq, Serialize, schemars::JsonSchema)]
 #[schemars(rename = "HarmonyKey")]
 pub(crate) struct Key {
     pub at: f64,
     pub length: f64,
     pub tonic: u8,
-    pub mode: &'static str,
+    pub mode: Mode,
 }
 
 /// What the reading of keys takes of a chord: where it sounds, its root,
@@ -538,7 +593,7 @@ fn runs(windows: &[Window], path: &[usize]) -> Vec<Chord> {
                 let q = &QUALITIES[label % QUALITIES.len()];
                 let bass = bass_over(&windows[k..=j], b - a).unwrap_or(root);
                 let tones = q.steps.iter().map(|s| (root + s) % 12).collect();
-                out.push(Chord { at: a, length: b - a, root, quality: q.name.to_string(), bass, tones });
+                out.push(Chord { at: a, length: b - a, root, quality: q.name, bass, tones });
             }
         }
         k = j + 1;
@@ -677,7 +732,7 @@ fn correlate(h: &Weights, profile: &[f64; 12], tonic: u8) -> f64 {
 /// A key that the path can take.
 struct Candidate {
     tonic: u8,
-    mode: &'static str,
+    mode: Mode,
     profile: &'static [f64; 12],
     scale: &'static [bool; 12],
 }
@@ -705,8 +760,8 @@ fn key_path(hist: &[Weights], bars: &[f64], chords: &[ChordTime]) -> Vec<Key> {
     let candidates: Vec<Candidate> = (0..12)
         .flat_map(|tonic| {
             [
-                Candidate { tonic, mode: "major", profile: &MAJOR, scale: &MAJOR_SCALE },
-                Candidate { tonic, mode: "minor", profile: &MINOR, scale: &MINOR_SCALE },
+                Candidate { tonic, mode: Mode::Major, profile: &MAJOR, scale: &MAJOR_SCALE },
+                Candidate { tonic, mode: Mode::Minor, profile: &MINOR, scale: &MINOR_SCALE },
             ]
         })
         .collect();

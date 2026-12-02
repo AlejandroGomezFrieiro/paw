@@ -151,17 +151,16 @@ impl Session {
                 }
                 ClipChange::Loop(on) => {
                     if on && c.loop_length.is_none() {
-                        let Some(beats) = natural.filter(|l| *l > 1e-9) else {
+                        let Some(beats) = natural.filter(|l| *l >= crate::model::MIN_LOOP_LENGTH) else {
                             bail!("the clip has nothing to repeat");
                         };
                         c.loop_length = Some(beats);
                     }
                     c.looped = on;
                 }
-                ClipChange::LoopLength(beats) => match finite(beats)? {
-                    Some(beats) if beats <= 0.0 => bail!("a loop is longer than 0 beats"),
-                    beats => c.loop_length = beats,
-                },
+                ClipChange::LoopLength(beats) => {
+                    c.loop_length = finite(beats)?.map(crate::model::check_loop_length).transpose()?;
+                }
                 ClipChange::LoopStart(beats) => c.loop_start = finite(beats)?.unwrap_or(0.0),
                 ClipChange::Warp(markers) => {
                     check_warp(ClipKind::Audio, &markers)?;

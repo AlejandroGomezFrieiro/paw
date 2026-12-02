@@ -103,7 +103,7 @@ folders of the dev shell, and paw scans them when it starts.
 
 The profiles `lua` and `lua-one` of `.config/nextest.toml` hold these
 numbers, and the test group `lua` lets no more than four parts run at a
-time, whatever the command asks. A part that runs for ten minutes is
+time, whatever the command asks. A part that runs for five minutes is
 stopped and fails with `TIMEOUT`. A part that leaves a process behind
 fails with `LEAK-FAIL`.
 
@@ -120,6 +120,12 @@ fill the memory of the machine. Set `PAW_TEST_MEMORY` to a number of
 kilobytes to change the limit. The limit applies only to the paws that the
 suite starts. When you run `tests/tools/run.sh` by hand, the paw has no
 limit.
+
+Two guards stop a run that starts itself. `tests/tools/suite.sh` and the
+test binary refuse to start when `PAW_TEST_IN_SUITE` is set, and
+`tests/tools/run.sh` refuses to start inside a paw that `run.sh` started
+(`PAW_TEST_UNDER_RUN` is set). Each refusal exits with code 2 before any
+paw starts.
 
 At the end of a run, the suite names each part whose paw used more than
 1.5 GB at its peak, for example `HEAVY PART: tests-guides_howto-lua used

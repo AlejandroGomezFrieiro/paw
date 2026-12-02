@@ -543,10 +543,11 @@ fn check_clip_opts(kind: ClipKind, opts: &ClipOpts, length: f64) -> Result<()> {
     let stretch = opts.stretch.unwrap_or(1.0);
     check_playing(kind.clone(), stretch, opts.pitch, opts.source_tempo)?;
     check_warp(kind, &opts.warp)?;
-    if opts.loop_length.is_some_and(|l| !l.is_finite() || l <= 0.0)
-        || !opts.loop_start.is_finite()
-    {
-        bail!("a clip's loop is a length above 0 from a start");
+    if let Some(length) = opts.loop_length {
+        crate::model::check_loop_length(length)?;
+    }
+    if !opts.loop_start.is_finite() {
+        bail!("loop_start is {}, not a number", opts.loop_start);
     }
     Ok(())
 }

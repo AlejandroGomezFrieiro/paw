@@ -4,9 +4,14 @@ fn tone(pitch: u8, start: f64, length: f64) -> Tone {
     Tone { pitch, start, length }
 }
 
+/// The name of a chord kind as the seam gives it.
+fn kind_name(kind: Kind) -> String {
+    serde_json::to_value(kind).expect("a kind is a word").as_str().expect("a kind is a word").to_string()
+}
+
 /// Each chord as `at+length root quality/bass`.
 fn names(chords: &[Chord]) -> Vec<String> {
-    chords.iter().map(|c| format!("{}+{} {} {}/{}", c.at, c.length, c.root, c.quality, c.bass)).collect()
+    chords.iter().map(|c| format!("{}+{} {} {}/{}", c.at, c.length, c.root, kind_name(c.quality), c.bass)).collect()
 }
 
 /// Four bars of whole-note triads: A minor, F, C, E.
@@ -46,5 +51,5 @@ fn the_key_of_a_minor_progression_is_its_minor_key() {
     let chords = song_chords(&notes, 0.5, 4.0);
     let times: Vec<ChordTime> = chords.iter().map(ChordTime::from).collect();
     let keys = keys(&notes, &[0.0, 4.0, 8.0, 12.0, 16.0], &times);
-    assert_eq!(keys.iter().map(|k| (k.tonic, k.mode)).collect::<Vec<_>>(), [(9, "minor")]);
+    assert_eq!(keys.iter().map(|k| (k.tonic, k.mode)).collect::<Vec<_>>(), [(9, Mode::Minor)]);
 }

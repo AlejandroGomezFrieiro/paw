@@ -2957,7 +2957,8 @@ ui().layer(
     if s and s.parts and s.parts[c.part] then
       c.buf:text(c.x, c.y, "▌", "ExCurrent")
     end
-  end
+  end,
+  function(): boolean return view_state ~= nil end
 )
 ui().layer(
   "arrange",
@@ -2976,7 +2977,8 @@ ui().layer(
     if label and c.width > #label + 2 then
       c.buf:text(c.width - #label - 1, 0, label, current and "ExCurrent" or "ExMatch")
     end
-  end
+  end,
+  function(): boolean return view_state ~= nil end
 )
 
 -- Completion of ranges ---------------------------------------------------------------

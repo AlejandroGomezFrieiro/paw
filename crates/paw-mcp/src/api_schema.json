@@ -24,6 +24,55 @@
       }
     ]
   },
+  "ArrangeRow": {
+    "description": "A part's row of the arrange view between two beats: the fields of the\npart that its head and its color need, and a stamp of its clips there.\nThe view keeps the cells of a row while its stamp is the same, and\nreads the clips of a row (`clip_list`) only to draw it.",
+    "properties": {
+      "armed": {
+        "type": "boolean"
+      },
+      "color": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "index": {
+        "description": "The place of the part among all parts, from 1, as `part_get` gives it.",
+        "format": "uint",
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "input": {
+        "description": "True when the part has an audio input.",
+        "type": "boolean"
+      },
+      "master": {
+        "type": "boolean"
+      },
+      "part": {
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "stamp": {
+        "description": "A number that changes when a clip comes into the stretch or goes\nout of it, or when a clip there changes in a field that\n`clip_list` gives.",
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      }
+    },
+    "required": [
+      "part",
+      "stamp",
+      "master",
+      "armed",
+      "input"
+    ],
+    "type": "object"
+  },
   "Array_of_Note": {
     "items": {
       "$ref": "#/$defs/Note"
@@ -2665,7 +2714,7 @@
         "type": "number"
       },
       "quality": {
-        "type": "string"
+        "$ref": "#/$defs/HarmonyChordKind"
       },
       "root": {
         "format": "uint8",
@@ -2692,6 +2741,32 @@
       "tones"
     ],
     "type": "object"
+  },
+  "HarmonyChordKind": {
+    "description": "The kind of a chord, by the name that paw gives it.",
+    "enum": [
+      "maj",
+      "min",
+      "dim",
+      "aug",
+      "sus4",
+      "sus2",
+      "5",
+      "7",
+      "maj7",
+      "m7",
+      "m7b5",
+      "dim7",
+      "mmaj7",
+      "6",
+      "m6",
+      "7sus4",
+      "add9",
+      "9",
+      "maj9",
+      "m9"
+    ],
+    "type": "string"
   },
   "HarmonyChordOptions": {
     "additionalProperties": false,
@@ -2767,7 +2842,7 @@
     "type": "object"
   },
   "HarmonyKey": {
-    "description": "A key over a stretch of the song: its tonic and \"major\" or \"minor\".",
+    "description": "A key over a stretch of the song: its tonic and its mode.",
     "properties": {
       "at": {
         "format": "double",
@@ -2778,7 +2853,7 @@
         "type": "number"
       },
       "mode": {
-        "type": "string"
+        "$ref": "#/$defs/HarmonyMode"
       },
       "tonic": {
         "format": "uint8",
@@ -2794,6 +2869,14 @@
       "mode"
     ],
     "type": "object"
+  },
+  "HarmonyMode": {
+    "description": "A key mode.",
+    "enum": [
+      "major",
+      "minor"
+    ],
+    "type": "string"
   },
   "HarmonyNote": {
     "description": "A note in song beats: what the reading reads of a note.",
@@ -2820,6 +2903,61 @@
     ],
     "type": "object"
   },
+  "HarmonyNoteRange": {
+    "additionalProperties": false,
+    "description": "Which notes of the song to give. Bounds left out are open.",
+    "properties": {
+      "except": {
+        "default": null,
+        "description": "A clip to leave out.",
+        "format": "uint64",
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "from": {
+        "default": null,
+        "description": "Beats of the song: the notes that sound anywhere in `from` to `to`,\nand those that end at `from`.",
+        "format": "double",
+        "type": [
+          "number",
+          "null"
+        ]
+      },
+      "high": {
+        "default": null,
+        "format": "uint8",
+        "maximum": 255,
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "low": {
+        "default": null,
+        "description": "Pitches, both included.",
+        "format": "uint8",
+        "maximum": 255,
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "to": {
+        "default": null,
+        "format": "double",
+        "type": [
+          "number",
+          "null"
+        ]
+      }
+    },
+    "type": "object"
+  },
   "HarmonyQuality": {
     "description": "A chord quality: the steps above the root, its names, and what it costs.",
     "properties": {
@@ -2833,7 +2971,7 @@
         "type": "boolean"
       },
       "name": {
-        "type": "string"
+        "$ref": "#/$defs/HarmonyChordKind"
       },
       "roman": {
         "description": "What follows the numeral of the root: \"7\" of \"V7\".",

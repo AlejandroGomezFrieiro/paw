@@ -101,17 +101,31 @@ end
 
 --- What the arrange view gives to draw the head of one row: the buffer of
 --- the headers (the stripe in its first column), the row's lines, the
---- part, its place among the parts drawn (nil for the master), whether the
---- cursor is on it, its colours, and the first column of `buf` in the view.
+--- part's id, whether it has an audio input, its color, its place among
+--- the parts drawn (nil for the master), whether the cursor is on it, its
+--- colours, and the first column of `buf` in the view. `part` is the part
+--- as `part_get` gives it: the head reads it when it draws, and reads it
+--- itself when the caller does not give it.
 local record Row
   buf: Buf
   y: integer
   h: integer
+  id: integer
+  input: boolean
+  colour: string
   part: types.Part
   index: integer
   selected: boolean
   hue: DrawModule.Hue
   x: integer
+end
+
+--- The part of a row as `part_get` gives it, read once for the row.
+local function part_of(row: Row): types.Part
+  if not row.part then
+    row.part = api.part_get(row.id)
+  end
+  return row.part
 end
 
 --- The gestures of the pointer that the pieces of the core start: the
@@ -634,10 +648,12 @@ local function lit_flags(ctx: Ctx)
   end
 end
 
---- What a head drew, kept: the key it was drawn from and its hits.
+--- What a head drew, kept: the key it was drawn from, its hits, and the
+--- column where the layers mark (`mark_at`).
 local record Kept
   key: string
   hits: {Hit}
+  mark_at: integer
 end
 local kept: {string: Kept} = {}
 
@@ -650,25 +666,25 @@ events.on(options.changed, changed)
 --- All that the head of a row reads, as text: when it is the same, the
 --- kept cells are the same. The levels of the meter and of the input
 --- are in it, so a head draws again while the song plays.
-local function keep_key(head: Head, ctx: Ctx, row: Row): string
+local function keep_key(head: Head, subject: Subject, width: integer, focused: boolean, row: Row): string
   local stamp = ""
   if head.stamp then
-    local ok, s = pcall(head.stamp, ctx.subject) as (boolean, string)
+    local ok, s = pcall(head.stamp, subject) as (boolean, string)
     stamp = ok and tostring(s) or "?"
   end
-  local left, right, hold, clipped = paw.draw.part_peak(row.part.id)
-  local input = row.part.input and string.format("%.4f", paw.audio.level(row.part)) or ""
+  local left, right, hold, clipped = paw.draw.part_peak(row.id)
+  local input = row.input and string.format("%.4f", paw.audio.level(part_of(row))) or ""
   return table.concat(
     {
       head.name,
       generation,
       folds.generation,
-      row.part.id,
+      row.id,
       row.index or 0,
-      ctx.width,
-      ctx.height,
+      width,
+      row.h,
       tostring(row.selected),
-      tostring(ctx.focused),
+      tostring(focused),
       stamp,
       string.format("%.4f %.4f %.4f %s", left, right, hold, tostring(clipped)),
       input,
@@ -699,31 +715,35 @@ end
 --- that a click reaches, in the columns and lines of the view.
 function M.draw(row: Row): {Hit}
   local g = paw.draw.g
-  local buf, t = row.buf, row.part
+  local buf = row.buf
   local frame: contracts.PartheadMark = {
     style = row.selected and "PartHeaderSel" or "PartHeader",
     stripe = row.selected and g.stripe_sel or g.stripe,
     stripe_style = row.hue.fg,
-    color = paw.draw.part_colour(t, row.index),
+    color = row.colour,
     selected = row.selected or nil,
   }
   buf:mark("parthead", 0, row.y, buf.width, row.h, frame)
   local w = buf.width - 1
   local hb = buf:sub(1, row.y, w, row.h)
-  local ctx = new_ctx(hb, w, row.h)
-  ctx.class = M.class_of(w)
-  ctx.subject = M.subject(t.id)
-  ctx.part = t
-  ctx.selected = row.selected
-  ctx.focused = paw.ui.focused == "arrange"
-  ctx.g = g
-  local head = M.of(ctx.subject)
+  local subject = M.subject(row.id)
+  local focused = paw.ui.focused == "arrange"
+  local head = M.of(subject)
   local place = "head:" .. (hb as {string: integer}).x .. ":" .. (hb as {string: integer}).y
-  local key = not paw.ui.scene_drawing and keep_key(head, ctx, row)
+  local key = not paw.ui.scene_drawing and keep_key(head, subject, w, focused, row)
   local was = key and kept[place]
+  local hits: {Hit}
+  local mark_at: integer
   if was and was.key == key and hb:put_kept(place, 0, 0, w, row.h) then
-    ctx.hits = was.hits
+    hits, mark_at = was.hits, was.mark_at
   else
+    local ctx = new_ctx(hb, w, row.h)
+    ctx.class = M.class_of(w)
+    ctx.subject = subject
+    ctx.selected = row.selected
+    ctx.focused = focused
+    ctx.g = g
+    ctx.part = part_of(row)
     local err = run(head, ctx)
     if err then
       -- A head that fails is out: the default head draws over its row,
@@ -736,18 +756,21 @@ function M.draw(row: Row): {Hit}
       run(fallback, ctx)
     end
     lit_flags(ctx)
+    hits, mark_at = ctx.hits, ctx.mark_at
     if key then
       hb:keep(place, 0, 0, w, row.h)
-      kept[place] = {key = key, hits = ctx.hits}
+      kept[place] = {key = key, hits = hits, mark_at = mark_at}
     end
   end
   -- What other modules mark on the head: `x` is the free column before
   -- the name, in the columns of `buf`.
-  paw.ui.paint(
-    "arrange", "header", {buf = buf, x = 1 + ctx.mark_at, y = row.y, width = buf.width, height = row.h, part = t.id}
-  )
+  if paw.ui.painting("arrange", "header") then
+    paw.ui.paint(
+      "arrange", "header", {buf = buf, x = 1 + mark_at, y = row.y, width = buf.width, height = row.h, part = row.id}
+    )
+  end
   local out: {Hit} = {}
-  for _, h in ipairs(ctx.hits) do
+  for _, h in ipairs(hits) do
     out[#out + 1] = {
       x = row.x + 1 + h.x,
       y = row.y + h.y,
@@ -755,7 +778,7 @@ function M.draw(row: Row): {Hit}
       h = h.h,
       action = h.action,
       name = h.name,
-      subject = ctx.subject,
+      subject = subject,
     }
   end
   return out

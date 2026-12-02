@@ -1,10 +1,10 @@
 ---
 id: TASK-598
 title: 'Chord reading: what plays, and no full note list across the seam'
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-02T08:10:00Z'
-updated_date: '2026-12-02T09:57:00Z'
+updated_date: '2026-12-02T11:31:00Z'
 labels:
   - agent:worker
   - m-23
@@ -36,4 +36,6 @@ From the review of m-23 R2 (2026-12-02). (1) The chord reading, old and new, ign
 
 <!-- SECTION:NOTES:BEGIN -->
 Reported 12-02. Merge held until the test-robustness fixes land (owner gate).
+
+On main in merge 53e43b7439780 (2026-12-02), set Done by tools/board-sync.sh.
 <!-- SECTION:NOTES:END -->

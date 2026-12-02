@@ -74,6 +74,36 @@ local record schema
     "closed"
   end
 
+  --- The kind of a chord, by the name that paw gives it.
+  enum HarmonyChordKind
+    "maj"
+    "min"
+    "dim"
+    "aug"
+    "sus4"
+    "sus2"
+    "5"
+    "7"
+    "maj7"
+    "m7"
+    "m7b5"
+    "dim7"
+    "mmaj7"
+    "6"
+    "m6"
+    "7sus4"
+    "add9"
+    "9"
+    "maj9"
+    "m9"
+  end
+
+  --- A key mode.
+  enum HarmonyMode
+    "major"
+    "minor"
+  end
+
   --- The role that `paw.api.node_set` gives a head, or `folder`, which
   --- takes the head of its part away (ADR 0051).
   enum HeadRole
@@ -251,6 +281,25 @@ local record schema
     "notes"
     "control"
     "key"
+  end
+
+  --- A part's row of the arrange view between two beats: the fields of the
+  --- part that its head and its color need, and a stamp of its clips there.
+  --- The view keeps the cells of a row while its stamp is the same, and
+  --- reads the clips of a row (`clip_list`) only to draw it.
+  record ArrangeRow
+    armed: boolean
+    color: string
+    --- The place of the part among all parts, from 1, as `part_get` gives it.
+    index: integer
+    --- True when the part has an audio input.
+    input: boolean
+    master: boolean
+    part: integer
+    --- A number that changes when a clip comes into the stretch or goes
+    --- out of it, or when a clip there changes in a field that
+    --- `clip_list` gives.
+    stamp: integer
   end
 
   --- One change in an audio clip's edit list. Times are seconds of the sound
@@ -959,7 +1008,7 @@ local record schema
     at: number
     bass: integer
     length: number
-    quality: string
+    quality: HarmonyChordKind
     root: integer
     tones: {integer}
   end
@@ -985,11 +1034,11 @@ local record schema
     root: integer
   end
 
-  --- A key over a stretch of the song: its tonic and "major" or "minor".
+  --- A key over a stretch of the song: its tonic and its mode.
   record HarmonyKey
     at: number
     length: number
-    mode: string
+    mode: HarmonyMode
     tonic: integer
   end
 
@@ -1000,13 +1049,26 @@ local record schema
     start: number
   end
 
+  --- Which notes of the song to give. Bounds left out are open.
+  record HarmonyNoteRange
+    --- A clip to leave out.
+    except: integer
+    --- Beats of the song: the notes that sound anywhere in `from` to `to`,
+    --- and those that end at `from`.
+    from: number
+    high: integer
+    --- Pitches, both included.
+    low: integer
+    to: number
+  end
+
   --- A chord quality: the steps above the root, its names, and what it costs.
   record HarmonyQuality
     --- What it takes to prefer it to a plainer chord with fewer tones.
     cost: number
     --- A minor third: the numeral is in lower case.
     minor: boolean
-    name: string
+    name: HarmonyChordKind
     --- What follows the numeral of the root: "7" of "V7".
     roman: string
     steps: {integer}
@@ -2324,6 +2386,8 @@ local record schema
     type ControlType = ControlType
     type DeviceStatus = DeviceStatus
     type EditorState = EditorState
+    type HarmonyChordKind = HarmonyChordKind
+    type HarmonyMode = HarmonyMode
     type HeadRole = HeadRole
     type LaneBase = LaneBase
     type LaneShape = LaneShape
@@ -2344,6 +2408,7 @@ local record schema
     type Timebase = Timebase
     type Unit = Unit
     type WireKind = WireKind
+    type ArrangeRow = ArrangeRow
     type AudioEdit = AudioEdit
     type Bake = Bake
     type ChainApplied = ChainApplied
@@ -2394,6 +2459,7 @@ local record schema
     type HarmonyChordTime = HarmonyChordTime
     type HarmonyKey = HarmonyKey
     type HarmonyNote = HarmonyNote
+    type HarmonyNoteRange = HarmonyNoteRange
     type HarmonyQuality = HarmonyQuality
     type HarmonyReading = HarmonyReading
     type HarmonySongNote = HarmonySongNote

@@ -11,6 +11,11 @@ The reading uses the notes of each part, with the following exceptions.
 - Drum parts, which means a part with a drum map (from the drums extension), a `drums` device, or a name that contains drum, perc, kit or beat.
 - Muted parts.
 - Muted clips.
+- Parts that a solo leaves silent. When a part is soloed, the reading uses the soloed parts and the parts that play into them. A send does not carry a solo.
+- Clips on a take that does not play, and clips on a muted clip lane.
+- Parts inside a subproject, and the clips that place a subproject. The reading does not use what a subproject plays.
+
+A looped clip counts its notes in each repeat, and cuts each note at the end of its repeat, as the engine does. The reading plays at most 65 536 repeats of one clip.
 
 ## Chords
 
@@ -72,6 +77,7 @@ paw.on("harmony.changed", fn)    -- the reading changed
 | `paw.harmony.key(beat, latest)` | The key at a beat: a key change or a region's key, else the key of the project, else the key read from the notes. |
 | `paw.harmony.marked_key(beat)` | The key that you wrote for a beat with a key change or a region, or nil. |
 | `paw.harmony.keys()` | Each key over the song, with `at`, `length`, `tonic`, `mode`, `name`. |
+| `paw.harmony.notes(range)` | The notes that sound in the song, each with its `part` and `clip`. `range` has `from`, `to`, `low`, `high` and `except` (a clip to leave out), and a bound that is left out is open. Give a range on a long song. A bound that is not a number, a `from` after `to`, or a `low` above `high` is an error. |
 | `paw.harmony.set_key(name, at)` | Set the key of the project. With `at`, write a key change at that beat. |
 | `paw.harmony.remove_key(at)` | Remove the key change at a beat. True if there was one. |
 | `paw.harmony.key_changes()` | The key changes, `{ beat, key }` each, in order of time. |

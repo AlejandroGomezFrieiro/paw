@@ -11,6 +11,7 @@ local record api
    api_consts: function(): string
    api_functions: function(): string
    api_schema: function(): string
+   arrange_rows: function(parts: {integer}, from: number, to: number): {types.ArrangeRow}
    audio_devices: function(): types.AudioDevices
    audio_reconnect: function(): boolean
    audio_test_device: function(opts?: types.TestDeviceOptions)
@@ -203,7 +204,7 @@ local record api
    harmony_fresh: function(step: number): boolean
    harmony_is_drums: function(part: integer): boolean
    harmony_keys_of: function(notes: {types.HarmonyNote}, bars: {number}, chords?: {types.HarmonyChordTime}): {types.HarmonyKey}
-   harmony_notes: function(step: number): {types.HarmonySongNote}
+   harmony_notes: function(step: number, range?: types.HarmonyNoteRange): {types.HarmonySongNote}
    harmony_qualities: function(): {types.HarmonyQuality}
    harmony_reading: function(step: number, from?: number, to?: number): types.HarmonyReading
    harmony_reset: function()
@@ -296,6 +297,7 @@ local record api
    nest_own: function(id: integer): string
    nest_own_tempo: function(clip: integer): boolean
    nest_promote: function(clip: integer): types.NestPromoted
+   nest_returned: function(part: integer): integer
    nest_save: function(opts: types.NestSaveOptions): types.NestSaved
    nest_set: function(id: integer, patch: types.Nest)
    nest_set: function(id: integer, key: string, value: nil)
