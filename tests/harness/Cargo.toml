@@ -13,6 +13,10 @@ description = "Runs the Lua suite under cargo-nextest: one test for each part of
 name = "lua"
 harness = false
 
+[dependencies]
+# getrusage: the peak memory of the paws that a part ran.
+libc = "0.2"
+
 [dev-dependencies]
 libtest-mimic = "0.8"
 # A scratch folder for the unit tests of the list of parts.

@@ -3441,6 +3441,7 @@ dependencies = [
 name = "paw-lua-suite"
 version = "0.1.0"
 dependencies = [
+ "libc",
  "libtest-mimic",
  "tempfile",
 ]
