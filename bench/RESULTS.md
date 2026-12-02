@@ -81,7 +81,10 @@ branch has the full cycle at the end of a turn over 512 MB:
 Without the soft size, a heap after the Teal checker stays at twice the
 live data of a cycle that ran while the checker worked (234 MB of its
 environment stay live). What is left in `tests/teal.lua` is the checker
-inside one turn (ADR 0125).
+inside one turn (ADR 0125). `tests/guides_howto.lua` on the branch has a
+heap of 969 MB and a peak of 1 472 MB resident, in the guide of an
+extension in Teal; the gate runs on main peak at 2.0 to 2.2 GB, and one
+shuffled run at 3.9 GB.
 
 ### The clock of the time limit
 

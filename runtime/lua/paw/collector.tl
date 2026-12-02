@@ -22,9 +22,14 @@ local record M
   --- The size of the heap in kB over which the end of a turn runs a full
   --- cycle.
   soft_kb: number
+  --- The heap in kB after the last full cycle of `turn`. The next cycle
+  --- comes only when the heap is twice as large, so data that stays live
+  --- over `soft_kb` does not make each turn run a full cycle.
+  kept_kb: number
 end
 M.measuring = false
 M.soft_kb = 512 * 1024
+M.kept_kb = 0
 
 local record Globals
   collectgarbage: function(?string, ?number): number
@@ -55,10 +60,13 @@ function M.done()
   builtin("restart")
 end
 
---- The end of a turn: one full cycle when the heap is over `soft_kb`.
+--- The end of a turn: one full cycle when the heap is over `soft_kb` and
+--- over twice `kept_kb`.
 function M.turn()
-  if not M.measuring and builtin("count") > M.soft_kb then
+  local heap = builtin("count")
+  if not M.measuring and heap > M.soft_kb and heap > 2 * M.kept_kb then
     builtin("collect")
+    M.kept_kb = builtin("count")
   end
 end
 

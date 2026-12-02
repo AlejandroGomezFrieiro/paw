@@ -98,8 +98,8 @@ These options add a probe to `idle`, `idle-armed`, `play`, `record` and
   change the instructions. Use the profile shell, which has `perf`.
 - `--alloc` (`keys` and `scope`): a full cycle of the collector before
   each key, then the collector stops for the first time of the key
-  (`paw.collector.measure`, the one stop that paw allows outside a
-  script). The key gets the kB of Lua that it allocated
+  (`paw.collector.measure`, the one stop of the collector that paw
+  allows). The key gets the kB of Lua that it allocated
   (`lua_alloc_kb`). The load does not change this count.
 - `--vmstates` (`keys` and `scope`): `perf record` of the kernel thread for the
   first time of each key. The key gets the millions of cycles in each

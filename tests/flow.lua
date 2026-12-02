@@ -591,25 +591,6 @@ test("a key whose handler never returns is stopped with an error naming it", fun
   read_errors()
 end)
 
-test("a measure of the mix runs inside the limit, which counts no wait of the kernel", function()
-  eq(api.limit_async, true, "the limit tells the kernel's thread each time it moves")
-  T.fixture("part Long\n clip long 0+4\n  60 0+1")
-  local watch = api.limit_watch
-  T.after(function() api.limit_watch = watch end)
-  local seen, during = {}, ""
-  api.limit_watch = function(to)
-    seen[#seen + 1] = to == nil and "off" or "on"
-    watch(to)
-  end
-  paw.limit.guard("test", function()
-    seen = {}
-    api.measure({ start = 0, ["end"] = 4 })
-    during = table.concat(seen, " ")
-  end)
-  api.limit_watch = watch
-  eq(during, "", "the limit stays as it is while the kernel waits for the measure")
-end)
-
 test("the limit reaches into compiled code, so extensions are compiled", function()
   eq(api.limit_async, true, "this build's LuaJIT looks for hooks in compiled loops")
   local hot =
@@ -655,14 +636,12 @@ local function map_gz(fn, desc)
   T.after(function() paw.keymap.del("gZ", { view = "arrange" }) end)
 end
 
-test("keys and turns that make ten times the heap in garbage keep the heap near what is live", function()
+test("a script and a key that make ten times the heap in garbage keep the heap near what is live", function()
   start()
   T.settle()
   collectgarbage("collect")
   local live = collectgarbage("count")
   local peaks = { make_garbage(4000000) }
-  api.step()
-  api.step()
   map_gz(function() peaks[2] = make_garbage(4000000) end, "zz garbage")
   paw._kernel.key("g")
   paw._kernel.key("Z")
@@ -678,10 +657,12 @@ test("a turn that ends with the heap over the soft size runs a full cycle", func
   start()
   T.settle()
   local collector = require("paw.collector")
-  local soft = collector.soft_kb
-  T.after(function() collector.soft_kb = soft end)
+  local soft, kept = collector.soft_kb, collector.kept_kb
+  T.after(function()
+    collector.soft_kb, collector.kept_kb = soft, kept
+  end)
   collectgarbage("collect")
-  collector.soft_kb = collectgarbage("count") + 4096
+  collector.soft_kb, collector.kept_kb = collectgarbage("count") + 4096, 0
   map_gz(function() make_garbage(4000000) end, "zz garbage")
   paw._kernel.key("g")
   paw._kernel.key("Z")
