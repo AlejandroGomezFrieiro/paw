@@ -101,16 +101,20 @@ its first test (the Teal compile of its extension):
 | --- | ---: | ---: | ---: |
 | Full cycle at the end of the turn | 246 | 805 | 1 032 |
 | The same, `MIMALLOC_PURGE_DELAY=0` | 240 | 510 | 891 |
-| The job `collector` in slices at idle | 653 | 889 | 928 |
-| The same, `MIMALLOC_PURGE_DELAY=0` | 852 | 994 | 994 |
+| The job `collector`, ended by the runner after the test, three runs | 249, 253, 251 | 930, 539, 518 | 973, 972, 968 |
 
 The peak is the Lua heap inside the turn of the compile (234 MB live
 and the garbage of the checker), not memory of Rust. After a full
 cycle, the allocator keeps about 300 MB of freed Lua memory for its
 purge delay. About 270 MB is the rest of the process and pages that
-live objects keep. On the manual clock the idle job gets almost no
-idle time, so the heap after a test stays larger than with the full
-cycle.
+live objects keep.
+
+On the manual clock the idle job gets almost no idle time, so the
+runner of the suite ends it after each test. The heap
+after the test is then the same within 2 % in three runs. Before, a
+slice of the job ran for 2 ms of the wall clock, and two runs gave 653
+and 852 MB. The resident memory still differs from run to run, because
+the purge delay of mimalloc is on the wall clock.
 
 ### The clock of the time limit
 

@@ -1700,6 +1700,7 @@ local function run(t)
   test_began = api.now()
   local ok, err = xpcall(stamps_kept, debug.traceback, t.fn)
   test_began = nil
+  require("paw.collector").settle()
   memlog(t)
   for j = #cleanups, 1, -1 do
     pcall(cleanups[j])

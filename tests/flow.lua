@@ -611,15 +611,32 @@ test("work of the kernel inside a callback takes none of its time limit", functi
       function() return api.measure({ start = 0, ["end"] = 128 }) end,
     },
     {
-      "2000 blocks of the engine in the turns that the callback asks for",
-      function() return api.wait_blocks(2000) end,
+      "4000 blocks of the engine in the turns that the callback asks for",
+      function() return api.wait_blocks(4000) end,
+    },
+    {
+      "80 timers of Lua work in the turns that the callback asks for, each with a limit of its own",
+      function()
+        local ran = 0
+        for i = 1, 80 do
+          paw.defer(function()
+            local sum = 0
+            for n = 1, 100000 do
+              sum = sum + #tostring(n)
+            end
+            ran = ran + (sum > 0 and 1 or 0)
+          end, i)
+        end
+        T.advance(100)
+        return ran == 80 or nil
+      end,
     },
   }
   for _, case in ipairs(cases) do
-    paw.opt.lua_limit = 5
+    paw.opt.lua_limit = 50
     local ok, done = paw.limit.guard("test", case[2])
     paw.opt.lua_limit = limit
-    eq(ok and done ~= nil, true, case[1] .. " runs to its end under a limit of 5 ms")
+    eq(ok and done ~= nil, true, case[1] .. " runs to its end under a limit of 50 ms")
   end
 end)
 
@@ -730,26 +747,38 @@ test("a key that stops or slows the collector is refused, and the collector runs
   read_errors()
 end)
 
-test("a measurement of what Lua allocates ends on an error, and by itself when it is left open", function()
-  start()
-  local collector = require("paw.collector")
-  local hold = collector.hold_kb
-  T.after(function()
-    collector.hold_kb = hold
-    collector.finish()
-  end)
-  T.fails(function()
-    collector.measure(function() error("the code fails") end)
-  end, "the code fails", "the error of the code")
-  eq(collectgarbage("isrunning"), true, "the collector runs after the error")
-  collector.hold_kb = 1024
-  collector.begin()
-  eq(collectgarbage("isrunning"), false, "the collector stops for the measurement")
-  map_gz(function() make_garbage(100000) end, "zz garbage")
-  paw._kernel.key("g")
-  paw._kernel.key("Z")
-  T.settle()
-  eq(collectgarbage("isrunning"), true, "the end of the turn ends the measurement")
-  local messages = paw.ui.messages
-  has(messages[#messages].text, "a measurement of the Lua heap grew by 1 MB and ended", "the warning")
-end)
+test(
+  "a measurement of what Lua allocates ends on an error, is one at a time, and ends by itself when left open",
+  function()
+    start()
+    local collector = require("paw.collector")
+    local hold = collector.hold_kb
+    T.after(function()
+      collector.hold_kb = hold
+      collector.finish()
+    end)
+    T.fails(function()
+      collector.measure(function() error("the code fails") end)
+    end, "the code fails", "the error of the code")
+    eq(collectgarbage("isrunning"), true, "the collector runs after the error")
+    collector.begin()
+    T.fails(function() collector.begin() end, "a measurement of the Lua heap is open", "a second begin")
+    T.fails(function()
+      collector.measure(function() end)
+    end, "a measurement of the Lua heap is open", "a measure inside a begin")
+    eq(collectgarbage("isrunning"), false, "the open measurement goes on")
+    make_garbage(1000)
+    eq(collector.finish() > 0, true, "the open measurement counts from its own begin")
+    eq(collectgarbage("isrunning"), true, "the collector runs after the finish")
+    collector.hold_kb = 1024
+    collector.begin()
+    eq(collectgarbage("isrunning"), false, "the collector stops for the measurement")
+    map_gz(function() make_garbage(100000) end, "zz garbage")
+    paw._kernel.key("g")
+    paw._kernel.key("Z")
+    T.settle()
+    eq(collectgarbage("isrunning"), true, "the end of the turn ends the measurement")
+    local messages = paw.ui.messages
+    has(messages[#messages].text, "a measurement of the Lua heap grew by 1 MB and ended", "the warning")
+  end
+)

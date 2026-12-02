@@ -138,6 +138,8 @@ To find the test that makes a part heavy, set `PAW_TEST_MEMLOG` to the
 path of a file. After each test, the suite adds one line to it, with
 tabs between the fields: the part, the Lua heap in kB, the resident
 memory and its peak in kB, the name of the test, and the heap again.
+Before the line, the suite lets the garbage collector finish the work
+that it does at idle, so the heap after a test is the same in each run.
 With `PAW_TEST_MEMLOG_LIVE=1` the suite runs a full cycle of the
 garbage collector first, so the last field is the memory that is live.
 For example:

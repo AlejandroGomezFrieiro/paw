@@ -10,8 +10,9 @@
 --- a large tool runs (the Teal checker keeps hundreds of MB live while it
 --- works), that is far more than paw needs: when a turn ends with a heap
 --- over `soft_kb`, the job `collector` of `paw.slices` steps the collector
---- at idle until two cycles end (`turn`). The work goes in slices, so no
---- key waits for a whole cycle of a large heap.
+--- at idle, a fixed count of steps in each slice, until two cycles end
+--- (`turn`). The work goes in slices, so no key waits for a whole cycle of
+--- a large heap.
 ---
 --- The wrapper of `collectgarbage` keeps the pace in bounds: it refuses
 --- "stop", a pause over 400 (the heap grows to at most about five times
@@ -26,7 +27,6 @@
 --- heap grew by more than `hold_kb`.
 ---
 --- Written in Teal (paw/lang.tl): the build compiles it to Lua.
-local api = require("paw.api")
 local slices = require("paw.slices")
 
 local record M
@@ -52,9 +52,11 @@ M.shrinks = 0
 local MAX_PAUSE = 400
 --- The smallest step multiplier that the wrapper lets through.
 local MIN_STEPMUL = 100
---- The most milliseconds that one slice of the job steps the collector. The
---- atomic step of a cycle is one step, and can take longer.
-local SLICE_MS = 2
+--- The steps of the collector in one slice of the job: about 6 M
+--- instructions, 2 ms (a step is about 24 000 instructions on a heap of
+--- garbage). A count of work, so a slice does the same work at any load.
+--- The atomic step of a cycle is one step, and can take longer.
+local SLICE_STEPS = 256
 
 local record Globals
   collectgarbage: function(?string, ?number): number
@@ -89,8 +91,12 @@ end
 
 --- Stop the collector after a full cycle, to count what keys that come
 --- from outside the kernel allocate. Gives the size of the heap in kB.
---- `finish` ends the measurement.
+--- `finish` ends the measurement. One measurement at a time: a second
+--- `begin`, or a `measure`, while one is open is an error.
 function M.begin(): number
+  if measuring then
+    error("a measurement of the Lua heap is open: finish it first", 2)
+  end
   builtin("collect")
   measuring = builtin("count")
   builtin("stop")
@@ -113,6 +119,9 @@ end
 --- kB that it allocated. An error of `fn` comes back after the collector
 --- runs again.
 function M.measure(fn: function()): number
+  if measuring then
+    error("a measurement of the Lua heap is open: finish it first", 2)
+  end
   M.begin()
   local ok, err = pcall(fn) as (boolean, string)
   local kb = M.finish()
@@ -122,12 +131,11 @@ function M.measure(fn: function()): number
   return kb
 end
 
---- One slice of the job `collector`: steps of the collector for `ms`, and
---- true when the second cycle since the job started ends. The first can be
---- a cycle that began before the garbage was made.
-local function shrink(ms: number): boolean
-  local deadline = api.real_ms() + ms
-  repeat
+--- One slice of the job `collector`: `SLICE_STEPS` steps of the
+--- collector, and true when the second cycle since the job started ends.
+--- The first can be a cycle that began before the garbage was made.
+local function shrink(_: number): boolean
+  for _ = 1, SLICE_STEPS do
     if builtin("step", 0) as boolean then
       ends = ends + 1
       if ends >= 2 then
@@ -136,8 +144,19 @@ local function shrink(ms: number): boolean
         return true
       end
     end
-  until api.real_ms() >= deadline
+  end
   return false
+end
+
+--- End the job `collector` now, when it runs: its steps until its two
+--- cycles end. The runner of the tests calls it after each test, so that
+--- the heap after a test does not depend on the idle time that the job got.
+function M.settle()
+  if slices.job("collector") then
+    while not shrink(0) do
+    end
+    slices.stop("collector")
+  end
 end
 
 --- The end of a turn: end a measurement that grew past `hold_kb`, and
@@ -159,7 +178,7 @@ function M.turn()
   end
   if heap > M.soft_kb and heap > 2 * M.kept_kb and not slices.job("collector") then
     ends = 0
-    slices.run("collector", shrink, {ms = SLICE_MS, idle = true})
+    slices.run("collector", shrink, {idle = true})
   end
 end
 
