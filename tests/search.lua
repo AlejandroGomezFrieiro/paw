@@ -336,7 +336,11 @@ test("search: a clip or a part that goes while :vimgrep reads leaves the records
       api.part_remove(s.violas.id)
     end
   end)
-  eq(table.concat(texts, " "), "pizz arco pizz 2 Verse la staccato lo", "the rest of the part, not the part that went, then the piano")
+  eq(
+    table.concat(texts, " "),
+    "pizz arco pizz 2 Verse la staccato lo",
+    "the rest of the part, not the part that went, then the piano"
+  )
 end)
 
 test("search: the live grep picker finds any text, and goes there", function()
