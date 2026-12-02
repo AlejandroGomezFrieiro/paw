@@ -169,6 +169,35 @@ impl Schedule {
     }
 }
 
+/// How the engine counts the work of a part, from which it decides whether
+/// a group of parts is shared between threads.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum WorkClock {
+    /// The nanoseconds that the part took on its thread.
+    #[default]
+    Wall,
+    /// These nanoseconds for each part, whatever it took: the engine then
+    /// shares the same groups at each load of the machine.
+    PerPart(u64),
+}
+
+impl WorkClock {
+    /// Run `work`, and give the nanoseconds that it counts as.
+    pub(super) fn count(self, work: impl FnOnce()) -> u64 {
+        match self {
+            Self::Wall => {
+                let began = std::time::Instant::now();
+                work();
+                u64::try_from(began.elapsed().as_nanos()).unwrap_or(u64::MAX)
+            }
+            Self::PerPart(ns) => {
+                work();
+                ns
+            }
+        }
+    }
+}
+
 /// Nanoseconds of work in a group of parts, on one thread, above which it
 /// is shared between threads: less is done sooner on one than it takes to
 /// wake the others.
