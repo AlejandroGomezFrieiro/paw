@@ -1,10 +1,10 @@
 ---
 id: TASK-587
 title: 'm-23 R1: arrange rows from Rust'
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-02T07:04:00Z'
-updated_date: '2026-12-02T10:06:00Z'
+updated_date: '2026-12-02T11:58:00Z'
 labels:
   - agent:builder
   - perf
@@ -38,4 +38,6 @@ A typed function (ADR 0118 pattern, after TASK-562 types clips and parts) gives 
 
 <!-- SECTION:NOTES:BEGIN -->
 Reported 12-02. Its fix of the harmony step (442222d) moved to TASK-602. Merge held until TASK-602 and TASK-603 are on main (owner gate: robust tests before a release).
+
+On main in merge c484bf86af29e (2026-12-02), set Done by tools/board-sync.sh.
 <!-- SECTION:NOTES:END -->
