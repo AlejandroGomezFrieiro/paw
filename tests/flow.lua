@@ -591,6 +591,25 @@ test("a key whose handler never returns is stopped with an error naming it", fun
   read_errors()
 end)
 
+test("a measure of the mix takes its time off the limit while the kernel works", function()
+  eq(api.limit_async, true, "the limit tells the kernel's thread each time it moves")
+  T.fixture("part Long\n clip long 0+4\n  60 0+1")
+  local watch = api.limit_watch
+  T.after(function() api.limit_watch = watch end)
+  local seen, during = {}, ""
+  api.limit_watch = function(to)
+    seen[#seen + 1] = to == nil and "off" or "on"
+    watch(to)
+  end
+  paw.limit.guard("test", function()
+    seen = {}
+    api.measure({ start = 0, ["end"] = 4 })
+    during = table.concat(seen, " ")
+  end)
+  api.limit_watch = watch
+  eq(during, "off on", "the limit is off while the measure works, and on again after it")
+end)
+
 test("the limit reaches into compiled code, so extensions are compiled", function()
   eq(api.limit_async, true, "this build's LuaJIT looks for hooks in compiled loops")
   local hot =
