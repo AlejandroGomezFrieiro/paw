@@ -691,7 +691,8 @@ end
 --- The instance of the view that a window shows, made the first time:
 --- a split takes a fresh copy of the bound window's state, a window after
 --- one that went takes all of its state, and the first window takes the
---- home state. Nil for a view without instances.
+--- home state. An instance of an earlier definition of the view is made
+--- again. Nil for a view without instances.
 function M.instance_of(win: Node): Instance
   local name = win and win.view
   local entry = name and instanced[name]
@@ -700,7 +701,7 @@ function M.instance_of(win: Node): Instance
   end
   win.instances = win.instances or {}
   local own = win.instances[name]
-  if own then
+  if own and getmetatable(own) == entry.meta then
     return own
   end
   local was = bound[name]
@@ -751,7 +752,9 @@ end
 --- `keys` the fields of each window (`fresh`: the ones a split starts
 --- without). The fields leave `def` for the home state, and `def` reads
 --- and writes them in the instance of the bound window from then on. A
---- view loaded again gives its table again: it keeps its state.
+--- view loaded again gives its table again: it keeps its state. A new
+--- table under the same name is a new view: its windows start from its
+--- home state.
 function M.instances<V>(name: string, def: V, keys: {string}, fresh?: {string})
   local base = def as {string: Kept}
   local had = instanced[name]
@@ -786,6 +789,9 @@ function M.instances<V>(name: string, def: V, keys: {string}, fresh?: {string})
     end,
   }
   instanced[name] = entry
+  if had then
+    bound[name] = nil
+  end
   if not had then
     seats.keep(
       "layout.instances." .. name,
@@ -905,7 +911,8 @@ local function pack(...: Kept): Results
 end
 
 --- Run `fn(...)` with the state of `win` in its view's table, then put
---- back the state that was there.
+--- back the state that was there. When the window of that state no longer
+--- shows the view, `win` stays bound.
 function M.within<A, R>(win: Node, fn: function(...: A): (R...), ...: A): R...
   local name = win and win.view
   local before = name and bound[name]
@@ -914,7 +921,7 @@ function M.within<A, R>(win: Node, fn: function(...: A): (R...), ...: A): R...
   end
   M.bind(win)
   local result = pack((pcall as function(function(...: A): (R...), ...: A): (Kept...))(fn, ...))
-  if before then
+  if before and shows(before, name) then
     M.bind(before)
   end
   if not result[1] then

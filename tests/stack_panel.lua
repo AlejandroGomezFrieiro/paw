@@ -27,6 +27,7 @@ local function riff()
   T.fresh()
   paw.keymap.feed("<Esc><Esc>")
   paw.ui.focus("arrange")
+  paw.ui.views:get("stack").row = 1
   T.after(function()
     paw.keymap.feed("<Esc><Esc>")
     paw.ui.hide("stack")
