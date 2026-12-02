@@ -4,7 +4,7 @@ local timegrid = require("paw.timegrid")
 local motion = require("paw.motion")
 local type types = require("paw.types")
 local type partial = require("paw.partial")
-local type objects = require("paw.objects")
+local objects = require("paw.objects")
 local type contracts = require("paw.contracts")
 
 --- A mark as `paw.marks` gives it: the kernel's fields, and `nest`, the
@@ -317,6 +317,27 @@ end
 --- The text of a held time: `0:22.000`.
 function M.clock(seconds: number): string
   return string.format("%d:%06.3f", math.floor(seconds / 60), seconds % 60)
+end
+
+--- The text of a held time as paw shows it: the SMPTE timecode
+--- `00:00:22:05` when the project has a frame rate, else `0:22.000`.
+function M.held_text(seconds: number): string
+  return objects.time.smpte(seconds) or M.clock(seconds)
+end
+
+--- The seconds of the text of a held time: a timecode `00:00:22:05` in
+--- the frames of the project, `0:22.000` or a number of seconds. Nil and
+--- why for another text.
+function M.held_seconds(text: string): number, string
+  if text:match("^%d+:%d+:%d+:%d+$") then
+    return objects.time.smpte_seconds(text)
+  end
+  local minutes, seconds = text:match("^(%d+):(%d+%.?%d*)$")
+  local value = minutes and tonumber(minutes) * 60 + tonumber(seconds) or tonumber(text)
+  if not value then
+    return nil, "a held time is minutes:seconds, like 0:22.000, or a timecode, like 00:00:22:05"
+  end
+  return value
 end
 
 --- Put each field of `fields` on `m`: `false` takes it off.

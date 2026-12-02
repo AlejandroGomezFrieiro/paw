@@ -1,5 +1,5 @@
-//! The project's own fields: its name, tempo, signature, key, marks,
-//! regions, key changes and meta.
+//! The project's own fields: its name, tempo, signature, key, frame rate,
+//! marks, regions, key changes and meta.
 //! Opening and saving the project is the session's, in
 //! `session/project.rs`.
 
@@ -10,7 +10,7 @@ use serde_json::{Map, Value};
 
 use super::Document;
 use super::values::{Lazy, patch, view};
-use crate::model::{KeyChange, Mark, Markings, Project, Region, SigChange, TempoChange};
+use crate::model::{KeyChange, MAX_FRAME_RATE, MIN_FRAME_RATE, Mark, Markings, Project, Region, SigChange, TempoChange};
 
 view! {
     /// `paw.api.project_get()`.
@@ -27,6 +27,9 @@ view! {
         sig_changes: &'a [SigChange],
         /// The song's key, such as "D minor".
         key: Option<&'a str>,
+        /// Frames per second of the picture that the song goes with; nil
+        /// when none is set.
+        frame_rate: Option<f64>,
         /// The song's marks, in the order that they were given.
         marks: &'a [Mark],
         /// The song's regions, in the order that they were given.
@@ -58,6 +61,9 @@ patch! {
     /// `project_get` gives it, and what is left out stays.
     #[schemars(rename = "ProjectChanges")]
     pub(crate) struct ProjectPatch => ProjectChange, "the project has no settable field" {
+        /// Frames per second of the picture that the song goes with, from
+        /// 1 to 1000, such as 25 or 29.97; nil for none.
+        "frame_rate" frame_rate: f64 => FrameRate clear,
         /// The song's key, such as "D minor"; nil for none.
         "key" key: String => Key clear,
         /// The song's key changes, each a key from its beat on.
@@ -94,6 +100,7 @@ impl Document {
             tempo_changes: &p.tempo_changes,
             sig_changes: &p.sig_changes,
             key: p.key.as_deref(),
+            frame_rate: p.frame_rate,
             marks: &p.markings.marks,
             regions: &p.markings.regions,
             key_changes: &p.markings.key_changes,
@@ -140,6 +147,12 @@ impl Document {
                     p.set_tempo_map(map);
                 }
                 ProjectChange::Key(key) => p.key = key,
+                ProjectChange::FrameRate(rate) => {
+                    if let Some(rate) = rate.filter(|r| !(MIN_FRAME_RATE..=MAX_FRAME_RATE).contains(r)) {
+                        bail!("a frame rate is from {MIN_FRAME_RATE} to {MAX_FRAME_RATE} frames per second, not {rate}");
+                    }
+                    p.frame_rate = rate;
+                }
                 ProjectChange::Meta(meta) => p.meta = meta,
                 ProjectChange::Marks(marks) => p.markings = checked(p, Markings { marks, ..p.markings.clone() })?,
                 ProjectChange::Regions(regions) => p.markings = checked(p, Markings { regions, ..p.markings.clone() })?,
@@ -170,6 +183,7 @@ impl ProjectChange {
             Self::SigNum(num) => p.sig_num == *num,
             Self::SigDen(den) => p.sig_den == *den,
             Self::Key(key) => p.key == *key,
+            Self::FrameRate(rate) => p.frame_rate == *rate,
             Self::Meta(meta) => p.meta == *meta,
             Self::Marks(marks) => p.markings.marks == *marks,
             Self::Regions(regions) => p.markings.regions == *regions,

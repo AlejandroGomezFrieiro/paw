@@ -49,11 +49,30 @@ function paw.is_audio_file(path)
   return false
 end
 
+--- Put a mark of the kind `cue` at each cue point of the sound file
+--- `path` that the clip `clip` plays, with the label and the note of the
+--- point. Returns how many marks it put.
+local function cue_marks(path, clip)
+  local start = paw.time.to_seconds(clip.start)
+  local count = 0
+  for _, cue in ipairs(api.media_cues(path)) do
+    local beat = paw.time.to_beat(start + cue.seconds)
+    if beat < clip.start + clip.length then
+      paw.marks.add(beat, { kind = "cue", name = cue.name, note = cue.note })
+      count = count + 1
+    end
+  end
+  return count
+end
+
 --- Bring a sound file into the project: on a new part named after the
---- file (or on `opts.part`), at the cursor (or `opts.start`). Returns the clip.
+--- file (or on `opts.part`), at the cursor (or `opts.start`). Each cue
+--- point of the file becomes a mark of the kind `cue`. Returns the clip,
+--- and how many marks the cue points made.
 function paw.import_audio(path, opts)
   opts = opts or {}
   local name = (path:match("([^/]+)$") or path):gsub("%.[^.]+$", "")
+  local source = path
   local made
   -- With `paw.opt.copy_imports`, the project plays a copy in its own `media` folder.
   if paw.opt.copy_imports then path = api.media_adopt(path) end
@@ -68,7 +87,7 @@ function paw.import_audio(path, opts)
     error((tostring(clip):gsub("^[^:]*:%d+: ", ""):gsub("^runtime error: ", ""):match("^[^\n]*")), 0)
   end
   cursor.set_part(part)
-  return clip
+  return clip, cue_marks(source, clip)
 end
 
 --- True if a path names a chain file of devices: a `devices.json`.
@@ -215,14 +234,15 @@ command("import", function(ctx)
     end
     -- A file of another program: its format (paw/formats.tl).
     if paw.formats.for_path(path, "import") then return paw.formats.import(path, { merge = true, args = args }) end
-    local ok, clip = pcall(paw.import_audio, path, { part = ctx.args.part })
+    local ok, clip, cues = pcall(paw.import_audio, path, { part = ctx.args.part })
     if not ok then return paw.notify("could not import " .. path .. ": " .. tostring(clip), "error") end
     paw.notify(
       string.format(
-        "imported %s: %.1f beats on part “%s”",
+        "imported %s: %.1f beats on part “%s”%s",
         path:match("([^/]+)$") or path,
         clip.length,
-        clip:part().name
+        clip:part().name,
+        cues > 0 and string.format(", %d cue point%s as marks", cues, cues == 1 and "" or "s") or ""
       )
     )
   end

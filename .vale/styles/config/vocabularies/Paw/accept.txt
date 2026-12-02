@@ -304,3 +304,4 @@ Structurizr
 [Ww]orktrees?
 Kiro
 Kakoune
+[Tt]imecodes?

@@ -1028,6 +1028,7 @@ local record types is base.Types, schema.Types
     bitrate: integer
     ffmpeg: string
     tags: RenderTags
+    marks: boolean
     settle: number
   end
 

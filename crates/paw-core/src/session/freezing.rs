@@ -237,7 +237,7 @@ impl Session {
             },
             target @ Target::Entry(_) => target,
         };
-        let started = self.await_loads(Duration::from_secs(60)).and_then(|()| self.render_snapshot(project, &target.path(), &opts));
+        let started = self.await_loads(Duration::from_secs(60)).and_then(|()| self.render_snapshot(project, &target.path(), &opts, false));
         match started {
             Ok(()) => self.render_bake(task, target),
             Err(err) => task.end(Err(err)),

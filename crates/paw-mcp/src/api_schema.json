@@ -1805,6 +1805,31 @@
     ],
     "type": "object"
   },
+  "CuePoint": {
+    "description": "A cue point of a sound file: its time in seconds from the start of the\nfile, and its label and note when the file has them.",
+    "properties": {
+      "name": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "note": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "seconds": {
+        "format": "double",
+        "type": "number"
+      }
+    },
+    "required": [
+      "seconds"
+    ],
+    "type": "object"
+  },
   "CueState": {
     "description": "What a part plays, as the engine last said (`paw.api.cue_state`): the\nclip of its cues that it plays, or `stopped`, or neither for its\ntimeline; and what is queued, on the beat `at`.",
     "properties": {
@@ -6065,6 +6090,14 @@
         "minimum": 0,
         "type": "integer"
       },
+      "frame_rate": {
+        "description": "Frames per second of the picture that the song goes with; nil\nwhen none is set.",
+        "format": "double",
+        "type": [
+          "number",
+          "null"
+        ]
+      },
       "key": {
         "description": "The song's key, such as \"D minor\".",
         "type": [
@@ -6185,6 +6218,14 @@
     "additionalProperties": false,
     "description": "What `paw.api.project_set` changes in the project: each field as\n`project_get` gives it, and what is left out stays.",
     "properties": {
+      "frame_rate": {
+        "description": "Frames per second of the picture that the song goes with, from\n1 to 1000, such as 25 or 29.97; nil for none.",
+        "format": "double",
+        "type": [
+          "number",
+          "null"
+        ]
+      },
       "key": {
         "description": "The song's key, such as \"D minor\"; nil for none.",
         "type": [

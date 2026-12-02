@@ -742,6 +742,14 @@ local record schema
     timeline: boolean
   end
 
+  --- A cue point of a sound file: its time in seconds from the start of the
+  --- file, and its label and note when the file has them.
+  record CuePoint
+    name: string
+    note: string
+    seconds: number
+  end
+
   --- What a part plays, as the engine last said (`paw.api.cue_state`): the
   --- clip of its cues that it plays, or `stopped`, or neither for its
   --- timeline; and what is queued, on the beat `at`.
@@ -1946,6 +1954,9 @@ local record schema
     --- Goes up with each change: compare two readings to see whether
     --- something in between edited the project.
     edits: integer
+    --- Frames per second of the picture that the song goes with; nil
+    --- when none is set.
+    frame_rate: number
     --- The song's key, such as "D minor".
     key: string
     --- The song's key changes, in the order that they were given.
@@ -1981,6 +1992,9 @@ local record schema
   --- What `paw.api.project_set` changes in the project: each field as
   --- `project_get` gives it, and what is left out stays.
   record ProjectChanges
+    --- Frames per second of the picture that the song goes with, from
+    --- 1 to 1000, such as 25 or 29.97; nil for none.
+    frame_rate: number
     --- The song's key, such as "D minor"; nil for none.
     key: string
     --- The song's key changes, each a key from its beat on.
@@ -2435,6 +2449,7 @@ local record schema
     type ControlChanges = ControlChanges
     type ControlRange = ControlRange
     type Cue = Cue
+    type CuePoint = CuePoint
     type CueState = CueState
     type Device = Device
     type DeviceCallData = DeviceCallData

@@ -242,7 +242,7 @@ impl Session {
         let Some(start) = self.clip_jobs.start_glue() else {
             return;
         };
-        match self.render_snapshot(start.project, &start.path, &start.opts) {
+        match self.render_snapshot(start.project, &start.path, &start.opts, false) {
             Ok(()) => self.render_for_clip_job(start.id),
             Err(err) => self.clip_job_rendered(start.id, Err(err)),
         }

@@ -73,6 +73,7 @@ pub(crate) use clipops::ClipEdits;
 mod clip_jobs;
 pub(crate) use clip_jobs::{ClipJobApplied, ClipJobAsked, ClipJobKind};
 mod encode;
+pub(crate) mod file_marks;
 mod file_check;
 mod files_watch;
 pub(crate) use files_watch::{OwnFile, OwnWrites};
@@ -299,6 +300,11 @@ pub(crate) struct RenderOpts {
     /// What the file is tagged with, over the project's own
     /// (`project.meta.tags`): see [`tags::Tags`].
     pub tags: tags::Tags,
+    /// Write the marks of the song into the file: in a WAV, a cue point for
+    /// each mark and region; in a FLAC, MP3, Ogg or Opus file, a chapter
+    /// for each mark of the kind `chapter`. When not given, a WAV has no
+    /// cue points and the other formats have their chapters.
+    pub marks: Option<bool>,
     /// The most seconds a render waits for plugins to be ready: at its
     /// start, and after a state lane gives one a saved state. It waits
     /// until no thread of a plugin's own works and no plugin says that it
@@ -331,6 +337,7 @@ impl Default for RenderOpts {
             bitrate: None,
             ffmpeg: None,
             tags: tags::Tags::default(),
+            marks: None,
             settle: 5.0,
         }
     }

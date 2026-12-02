@@ -34,6 +34,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::encode::{self, Quality};
+use super::file_marks::FileMarks;
 use super::tags::Tags;
 use super::statelanes::{self, Stop};
 use super::{RenderOpts, Session, check_sample_rate};
@@ -301,11 +302,12 @@ impl Session {
         // that a plain render stays a plain file.
         let mut opts = opts.clone();
         opts.tags = Tags::of_project(&project)?.over(&opts.tags);
-        let lossy = format_of(path, opts.ffmpeg.as_deref())?.lossy().is_some();
-        if lossy && opts.tags.title.is_empty() {
+        let format = format_of(path, opts.ffmpeg.as_deref())?;
+        if format.lossy().is_some() && opts.tags.title.is_empty() {
             opts.tags.title.clone_from(&project.name);
         }
-        self.render_snapshot(project, path, &opts)
+        let marks = opts.marks.unwrap_or(format != Format::Wav);
+        self.render_snapshot(project, path, &opts, marks)
     }
 
     /// Start rendering `project`, which need not be the session's: a glue
@@ -315,12 +317,14 @@ impl Session {
     /// was told before its decode ended renders with the length that the
     /// decode found; the session's own clip is corrected at the end of the
     /// turn ([`correct_lengths`](Self::correct_lengths)), and the render
-    /// makes no undo step.
+    /// makes no undo step. With `marks`, the file carries the marks of the
+    /// song in its time (see `session/file_marks.rs`).
     pub(super) fn render_snapshot(
         &mut self,
         mut project: Project,
         path: &Path,
         opts: &RenderOpts,
+        marks: bool,
     ) -> Result<()> {
         let (format, quality, bits) = self.check_render_opts(path, opts)?;
         select_render_parts(&mut project, opts)?;
@@ -336,6 +340,11 @@ impl Session {
         self.await_stretches(project, sample_rate, Duration::from_secs(120))?;
         check_render_target(opts, path)?;
 
+        let marks = if marks {
+            FileMarks::of(project, opts.start, frames as f64 / f64::from(sample_rate))
+        } else {
+            FileMarks::default()
+        };
         let cover = opts
             .tags
             .load_cover(self.opened.path.as_deref().and_then(Path::parent))?;
@@ -380,6 +389,7 @@ impl Session {
             }),
             tags: opts.tags.clone(),
             cover,
+            marks,
             devices,
             start: opts.start,
             plugins,

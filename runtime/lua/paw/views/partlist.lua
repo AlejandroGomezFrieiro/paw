@@ -591,12 +591,6 @@ local function parse_position(text)
   return at + ((tonumber(beat) or 1) - 1 + (tonumber(part) or 0) / 100) * unit
 end
 
-local function parse_clock(text)
-  local m, sec = text:match("^(%d+):(%d+%.?%d*)$")
-  if m then return tonumber(m) * 60 + tonumber(sec) end
-  return tonumber(text)
-end
-
 local function part_text(id)
   local ok, part = pcall(api.part_get, id)
   if ok and part then return quote(part.name) end
@@ -645,8 +639,9 @@ local function parse_field(f, cell, named)
     f.kind = rest
   elseif word == "hold" or cell == "hold" then
     if rest then
-      f.seconds = parse_clock(rest)
-      if not f.seconds then return nil, "a held time is minutes:seconds, like 0:22.000" end
+      local seconds, why = paw.marks.held_seconds(rest)
+      if not seconds then return nil, why end
+      f.seconds = seconds
     else
       f.hold = true
     end
@@ -698,6 +693,17 @@ local function mark_fields(f)
   }
 end
 
+--- The fields of a changed line of mark `id`, after the move of the mark
+--- to its place when the place changed. The text shows a place to the
+--- hundredth and a held time to the millisecond or the frame, so a place
+--- or a held time that the line did not change stays exact.
+local function kept_exact(id, base, f)
+  if f.beat ~= base.beat then paw.marks.move(id, f.beat) end
+  local fields = mark_fields(f)
+  if f.seconds and f.seconds == base.seconds then fields.seconds = nil end
+  return fields
+end
+
 tb.kind("marks", {
   title = function() return paw.marks.timeline() and "Marks" or "Marks and regions" end,
   keywords = { to = true, color = true, part = true, note = true, kind = true, hold = true },
@@ -741,7 +747,7 @@ tb.kind("marks", {
       m.letter and "'" .. m.letter or "",
       m.part and "part " .. part_text(m.part) or "",
       m.kind and "kind " .. m.kind or "",
-      m.seconds and "hold " .. paw.marks.clock(m.seconds) or "",
+      m.seconds and "hold " .. paw.marks.held_text(m.seconds) or "",
       m.note and "note " .. note_text(m.note) or "",
       m.color and "color " .. m.color or "",
     }
@@ -786,8 +792,7 @@ tb.kind("marks", {
               { beat = f.beat, name = f.name, length = f.finish - f.beat, color = f.color or false }
             )
           else
-            paw.marks.move(e.id, f.beat)
-            paw.marks.update(e.id, mark_fields(f))
+            paw.marks.update(e.id, kept_exact(e.id, e.base, f))
           end
         end,
       }

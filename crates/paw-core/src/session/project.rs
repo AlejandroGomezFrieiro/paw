@@ -509,6 +509,25 @@ mod tests {
     }
 
     #[test]
+    fn a_frame_rate_is_one_undo_step_and_one_out_of_range_is_refused() {
+        let mut session = null_session();
+        session.project_patch(patch(json!({ "frame_rate": 25.0 }))).unwrap();
+        session.checkpoint();
+
+        let refused = session.project_patch(patch(json!({ "frame_rate": 0.5 })));
+
+        assert!(refused.unwrap_err().to_string().contains("frame rate"));
+        assert_eq!(session.doc.project.frame_rate, Some(25.0), "a refused rate changes nothing");
+        session.project_patch(patch(json!({ "frame_rate": null }))).unwrap();
+        session.checkpoint();
+        assert_eq!(session.doc.project.frame_rate, None, "nil takes the rate off");
+        assert!(session.undo());
+        assert_eq!(session.doc.project.frame_rate, Some(25.0));
+        assert!(session.undo());
+        assert_eq!(session.doc.project.frame_rate, None);
+    }
+
+    #[test]
     fn a_change_of_the_marks_is_one_undo_step_and_a_letter_twice_is_refused() {
         let mut session = null_session();
         let marks = json!([{ "id": 1, "beat": 4.0, "letter": "a" }, { "id": 2, "beat": 8.0, "name": "Hit", "kind": "sync" }]);

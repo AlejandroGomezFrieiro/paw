@@ -290,7 +290,13 @@ moves each take earlier by the sum of these delays:
 | --- | --- |
 | `:import take.mp3` | Import a sound file. With no name, it shows a list of files. |
 | `:clip.import` | Put a file on the part at the cursor. |
-| `paw.import_audio(path, { part = ..., start = ... })` | Import in Lua. |
+| `paw.import_audio(path, { part = ..., start = ... })` | Import in Lua. It returns the clip and the number of cue points it made into marks. |
 | a file name on the command line | Open the file where a project would open. |
+
+A WAV can hold cue points, which other programs write as markers. paw
+puts a mark of the kind `cue` at each cue point that the clip plays, with
+the label of the point as its name and the note of the point as its note
+(see [Marks and regions](marks.md)). The message of `:import` counts them,
+and one `u` takes back the clip and its marks.
 
 `paw.pick.file` is the list of files that extensions use.

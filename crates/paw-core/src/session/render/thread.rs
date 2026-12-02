@@ -24,6 +24,7 @@ use super::Channels;
 use crate::model::Id;
 use crate::session::encode::{self, Lossy, Quality};
 use crate::session::files_watch::{OwnFile, OwnWrites};
+use crate::session::file_marks::FileMarks;
 use crate::session::tags::{self, Cover, Tags};
 use crate::session::{Dither, SETTLE_BLOCKS, block_json, play_silence};
 
@@ -58,6 +59,8 @@ pub(super) struct Plan {
     /// the lossy formats by ffmpeg.
     pub(super) tags: Tags,
     pub(super) cover: Option<Cover>,
+    /// The marks of the song in the time of the file.
+    pub(super) marks: FileMarks,
     /// The engine's frames (from the start, before the latency is played
     /// away) where the render stops for the main thread to give a state;
     /// the main thread is asked by a stop's number, and answers when the
@@ -129,7 +132,9 @@ pub(super) fn run(engine: Engine, plan: Plan) -> Result<Value> {
     let result = match &plan.encode {
         None => write(engine, &plan, &part, &raw).and_then(|info| {
             if plan.format == Format::Wav {
-                tags::write_wav(&part, &plan.tags).context("tagging the file")?;
+                let mut chunks = tags::wav_info(&plan.tags);
+                chunks.extend(plan.marks.wav_chunks(plan.sample_rate));
+                tags::append_wav_chunks(&part, &chunks).context("tagging the file")?;
             }
             Ok(info)
         }),
@@ -156,6 +161,7 @@ pub(super) fn run(engine: Engine, plan: Plan) -> Result<Value> {
                         seconds,
                         tags: &plan.tags,
                         cover: plan.cover.as_ref(),
+                        chapters: &plan.marks.chapters(),
                         metadata: &metadata,
                         cover_file: &cover_file,
                         quality: encode.quality,
@@ -533,8 +539,9 @@ impl Flac {
             stream.add_metadata_block(data);
             Ok::<_, anyhow::Error>(())
         };
-        if plan.tags.has_text() {
-            block(4, &tags::vorbis_comments(&plan.tags))?;
+        let chapters = crate::session::file_marks::chapter_comments(&plan.marks.chapters());
+        if plan.tags.has_text() || !chapters.is_empty() {
+            block(4, &tags::vorbis_comments(&plan.tags, &chapters))?;
         }
         if let Some(cover) = &plan.cover {
             block(6, &cover.picture_block())?;

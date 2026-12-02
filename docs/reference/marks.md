@@ -19,7 +19,7 @@ A mark has a beat and these fields, each one optional:
 | part | The part where the mark was set. `` `a `` goes to it. |
 | note | A line of text, such as `double the fill on the second pass`. |
 | kind | `cue` (a take starts or a hit goes here), `sync` (a sync point on a picture) or `chapter`. |
-| hold | A time in seconds. A held mark stays on its second when the tempo changes. A new `sync` mark holds its time. |
+| hold | A time in seconds. A held mark stays on its second when the tempo changes. A new `sync` mark holds its time. With a frame rate, paw shows it as timecode. |
 | color | A color, `#rrggbb`. |
 
 A mark with a lowercase letter, or with no letter, belongs to the
@@ -32,6 +32,16 @@ subproject, in the tempo of the subproject where its first block plays it.
 When you change the tempo of the subproject (`:nest.time own 90`), or the
 tempo of the song where a subproject follows it, a held mark stays on its
 second and a mark that isn't held stays on its beat.
+
+A project can have a frame rate, the frames per second of the picture that
+the song goes with. `:framerate 25` sets it, `:framerate` shows it and
+`:framerate none` takes it off. With a frame rate, `K`, `:marks` and
+`paw://marks` show the time of a held mark as SMPTE timecode,
+`hh:mm:ss:ff`, such as `00:00:22:12` for 22.5 seconds at 25 frames per
+second: a time between two frames shows the frame that it's in. A rate
+that isn't whole, such as 29.97, counts its frames without drop frames.
+In Lua, `paw.project.frame_rate` is the rate, and `paw.time.smpte(22.5)`
+gives the timecode of a time in seconds.
 
 The automatic marks are places that paw keeps for you. They aren't in
 the project: paw keeps them with the history of the session, in the
@@ -76,7 +86,8 @@ other.
 | `:mark.move Solo` | Move a mark to the cursor: the one named, or the nearest. |
 | `:mark.name` | Name the mark at the cursor, as `m Enter` does. |
 | `:mark.remove`, `:mark.remove Solo` | Remove the mark at the cursor, or the one named. |
-| `:marks` | List the marks of the timeline, the uppercase marks of the other timelines, and the automatic marks. |
+| `:marks` | List the marks of the timeline, the uppercase marks of the other timelines, and the automatic marks. When a mark holds a time, the column `held` shows it. |
+| `:framerate 25`, `:framerate none` | Set the frame rate of the project, or take it off. With no number, show it. One undo step. |
 | `:delmarks a b c-e Solo`, `:delm` | Remove the marks of these letters, ranges and names. |
 | `:delmarks!` | Remove each mark with a lowercase letter. The uppercase marks stay. |
 
@@ -176,7 +187,9 @@ follows the rules of the [lists edited as text](lists-edited-as-text.md):
 The first cell is the place, then the name. A line with `to` is a region.
 The other cells start with their word: `'a` the letter, `part`, `note`,
 `kind`, `hold` (a time, or `hold` alone for the time of today) and
-`color`.
+`color`. With a frame rate, `hold` shows a timecode, such as
+`hold 00:00:22:12`, and you can type one there. A `hold` that you don't
+change keeps its exact time when `:w` changes another cell of the line.
 
 ## Graphical window and the mouse
 
@@ -201,6 +214,7 @@ The other cells start with their word: `'a` the letter, `part`, `note`,
 | `paw.marks.move(id, beat)`, `paw.marks.remove(id)` | Move or remove a mark. |
 | `paw.marks.delete("a-c Solo")` | Remove marks as `:delmarks` does. |
 | `paw.marks.label(m)` | What a message calls a mark: `s Solo`. |
+| `paw.marks.held_text(seconds)` | The text of a held time: `00:00:22:12` with a frame rate, else `0:22.500`. |
 | `paw.marks.kinds:put("take", { sign = "●", desc = "a take" })` | Add a kind of mark with a sign of its own. |
 | `paw.regions.add(0, 16, "Intro")` | Add a region of 16 beats from beat 0. |
 | `paw.regions.list()`, `paw.regions.find("Chorus 2/Verse A")` | All regions, or one by name, number or path. |

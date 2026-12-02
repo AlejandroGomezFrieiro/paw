@@ -17,6 +17,7 @@ use base64::engine::general_purpose::STANDARD as BASE64;
 use serde::{Deserialize, Deserializer};
 use serde_json::Value;
 
+use super::file_marks::{Chapter, ffmetadata_chapters};
 use super::files_watch::OwnFile;
 use crate::model::Project;
 
@@ -229,8 +230,9 @@ fn jpeg_size(data: &[u8]) -> Option<(u32, u32, u32)> {
     None
 }
 
-/// A FLAC metadata block's contents holding the text tags as Vorbis comments.
-pub(crate) fn vorbis_comments(tags: &Tags) -> Vec<u8> {
+/// A FLAC metadata block's contents holding the text tags as Vorbis
+/// comments, and the comments of `more` after them.
+pub(crate) fn vorbis_comments(tags: &Tags, more: &[(String, String)]) -> Vec<u8> {
     let mut out = Vec::new();
     let put = |out: &mut Vec<u8>, s: &str| {
         out.extend((s.len() as u32).to_le_bytes());
@@ -238,15 +240,15 @@ pub(crate) fn vorbis_comments(tags: &Tags) -> Vec<u8> {
     };
     put(&mut out, "paw");
     let fields = tags.fields();
-    out.extend((fields.len() as u32).to_le_bytes());
-    for (key, value) in fields {
+    out.extend(((fields.len() + more.len()) as u32).to_le_bytes());
+    for (key, value) in fields.into_iter().chain(more.iter().map(|(k, v)| (k.as_str(), v.as_str()))) {
         put(&mut out, &format!("{key}={value}"));
     }
     out
 }
 
 /// A `LIST` chunk of `INFO` for a WAV file, or nothing when no text tag is set.
-fn wav_info(tags: &Tags) -> Vec<u8> {
+pub(crate) fn wav_info(tags: &Tags) -> Vec<u8> {
     let ids = [
         ("INAM", &tags.title),
         ("IART", &tags.artist),
@@ -276,11 +278,10 @@ fn wav_info(tags: &Tags) -> Vec<u8> {
     chunk
 }
 
-/// Add the tags to a finished WAV file: a `LIST` chunk after its data, and
-/// the file's size in its header put right. A WAV has no place for a cover
-/// that players read, so that is left out.
-pub(crate) fn write_wav(own: &OwnFile, tags: &Tags) -> Result<()> {
-    let chunk = wav_info(tags);
+/// Add chunks to a finished WAV file after its data, and put the file's
+/// size in its header right: the tags ([`wav_info`]; a WAV has no place for
+/// a cover that players read) and the cue points of its marks.
+pub(crate) fn append_wav_chunks(own: &OwnFile, chunk: &[u8]) -> Result<()> {
     if chunk.is_empty() {
         return Ok(());
     }
@@ -292,7 +293,7 @@ pub(crate) fn write_wav(own: &OwnFile, tags: &Tags) -> Result<()> {
         file.write_all(&[0])?;
         end += 1;
     }
-    file.write_all(&chunk)?;
+    file.write_all(chunk)?;
     end += chunk.len() as u64;
     let riff = u32::try_from(end - 8).context("the file is too large for a WAV")?;
     file.seek(SeekFrom::Start(4))?;
@@ -301,20 +302,26 @@ pub(crate) fn write_wav(own: &OwnFile, tags: &Tags) -> Result<()> {
     Ok(())
 }
 
+/// A text as a metadata file of ffmpeg holds it: a backslash before each
+/// character that the file reads specially.
+fn ffmetadata_escape(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for c in s.chars() {
+        if matches!(c, '=' | ';' | '#' | '\\' | '\n') {
+            out.push('\\');
+        }
+        out.push(c);
+    }
+    out
+}
+
 /// What ffmpeg reads as a metadata file (`-f ffmetadata`): the text tags
 /// and, for Ogg Vorbis and Opus, the cover in the way Vorbis comments hold
-/// one. MP3 has its cover attached as a picture stream instead.
-pub(crate) fn ffmetadata(tags: &Tags, cover_in_comments: Option<&Cover>) -> String {
-    let escape = |s: &str| {
-        let mut out = String::with_capacity(s.len());
-        for c in s.chars() {
-            if matches!(c, '=' | ';' | '#' | '\\' | '\n') {
-                out.push('\\');
-            }
-            out.push(c);
-        }
-        out
-    };
+/// one (MP3 has its cover attached as a picture stream instead), then the
+/// `comments` (tags of the file that paw adds), then the chapters as
+/// sections.
+pub(crate) fn ffmetadata(tags: &Tags, cover_in_comments: Option<&Cover>, comments: &[(String, String)], chapters: &[Chapter]) -> String {
+    let escape = ffmetadata_escape;
     let mut out = String::from(";FFMETADATA1\n");
     for (key, value) in tags.fields() {
         // What ffmpeg's muxers call these two.
@@ -330,6 +337,10 @@ pub(crate) fn ffmetadata(tags: &Tags, cover_in_comments: Option<&Cover>) -> Stri
             BASE64.encode(cover.picture_block())
         ));
     }
+    for (key, value) in comments {
+        out.push_str(&format!("{key}={}\n", escape(value)));
+    }
+    out.push_str(&ffmetadata_chapters(chapters, escape));
     out
 }
 
@@ -366,7 +377,7 @@ mod tests {
             w.write(0.5).unwrap();
         }
         w.finish().unwrap();
-        write_wav(&super::super::files_watch::OwnWrites::default().begin(path.clone()), &tags()).unwrap();
+        append_wav_chunks(&super::super::files_watch::OwnWrites::default().begin(path.clone()), &wav_info(&tags())).unwrap();
         let bytes = std::fs::read(&path).unwrap();
         assert_eq!(u32::from_le_bytes(bytes[4..8].try_into().unwrap()) as usize, bytes.len() - 8);
         let list = bytes.windows(8).position(|w| &w[..4] == b"LIST").unwrap();
@@ -382,7 +393,7 @@ mod tests {
 
     #[test]
     fn vorbis_comments_count_what_they_hold() {
-        let block = vorbis_comments(&tags());
+        let block = vorbis_comments(&tags(), &[]);
         let vendor = u32::from_le_bytes(block[..4].try_into().unwrap()) as usize;
         let count = u32::from_le_bytes(block[4 + vendor..8 + vendor].try_into().unwrap());
         assert_eq!(count, 7);
@@ -405,7 +416,7 @@ mod tests {
 
     #[test]
     fn ffmpeg_metadata_escapes_what_it_reads_specially() {
-        let text = ffmetadata(&tags(), None);
+        let text = ffmetadata(&tags(), None, &[], &[]);
         assert!(text.starts_with(";FFMETADATA1\n"));
         assert!(text.contains("track=3\n") && text.contains("date=2026\n"));
         assert!(text.contains("comment=a\\=b\\; c\n"), "{text}");

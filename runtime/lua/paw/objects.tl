@@ -539,6 +539,7 @@ local record M
     tempo_changes: {types.TempoChange}
     sig_changes: {types.SigChange}
     key: string
+    frame_rate: number
     path: string
     length: number
     meta: types.Meta
@@ -622,6 +623,9 @@ local record M
     to_seconds: function(beat: number): number
     to_beat: function(seconds: number): number
     clock: function(beat: number): string
+    frame_rate: function(): number
+    smpte: function(seconds: number): string
+    smpte_seconds: function(text: string): number, string
     origin: function(): number
     own: function(): types.NestTime
     song_beat: function(beat: number): number
@@ -2365,6 +2369,53 @@ end
 function time.clock(beat: number): string
   local seconds = time.to_seconds(beat)
   return string.format("%d:%04.1f", math.floor(seconds / 60), seconds % 60)
+end
+
+--- The frames per second of the project (`paw.project.frame_rate`), or
+--- nil when none is set.
+function time.frame_rate(): number
+  return (api.project_get as function(string): number)("frame_rate")
+end
+
+--- Frames in one second of timecode at `rate`: 30 at 29.97, 24 at 23.976.
+local function nominal(rate: number): integer
+  return math.ceil(rate - 1e-6) as integer
+end
+
+--- "hh:mm:ss:ff", the SMPTE timecode of a time in seconds, in the frames
+--- of the project; nil when the project has no frame rate. A time between
+--- two frames shows the frame that it is in. A rate that is not whole,
+--- such as 29.97, counts its frames without drop frames.
+function time.smpte(seconds: number): string
+  local rate = time.frame_rate()
+  if not rate then
+    return nil
+  end
+  local per = nominal(rate)
+  local frames = math.floor(math.max(0, seconds) * rate + 1e-6)
+  local whole = math.floor(frames / per)
+  return string.format(
+    "%02d:%02d:%02d:%02d", math.floor(whole / 3600), math.floor(whole / 60) % 60, whole % 60, frames % per
+  )
+end
+
+--- The seconds of an SMPTE timecode "hh:mm:ss:ff" in the frames of the
+--- project, or nil and why not.
+function time.smpte_seconds(text: string): number, string
+  local h, m, s, f = text:match("^(%d+):(%d%d):(%d%d):(%d%d)$")
+  if not h then
+    return nil, "a timecode is hh:mm:ss:ff, like 00:00:22:05"
+  end
+  local rate = time.frame_rate()
+  if not rate then
+    return nil, "a timecode needs the frame rate of the project: `:framerate 25`"
+  end
+  local per = nominal(rate)
+  if tonumber(f) >= per or tonumber(m) >= 60 or tonumber(s) >= 60 then
+    return nil, string.format("%s is not a timecode at %g frames per second", text, rate)
+  end
+  local whole = (tonumber(h) * 60 + tonumber(m)) * 60 + tonumber(s)
+  return (whole * per + tonumber(f)) / rate
 end
 
 return M

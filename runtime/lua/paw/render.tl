@@ -39,6 +39,7 @@ local record Options
   quality: string
   bitrate: integer | string
   tags: types.RenderTags
+  marks: boolean
   normalize: number
   loudness: number
   gain: number
@@ -255,6 +256,10 @@ end
 ---   tags        { title, artist, album, track, year, genre, comment, cover } written into
 ---               the file, over the project's own (`paw.render.tags`); `cover` is a PNG or
 ---               JPEG file (a WAV holds no cover); the title of a lossy file is the project's name by default
+---   marks       true to write the marks of the song into the file: a cue point for each
+---               mark and region in a WAV, and in a FLAC, MP3, Ogg or Opus file a chapter
+---               for each mark of the kind `chapter`; false for none. By default a WAV
+---               has no cue points and the other formats have their chapters
 ---   normalize   bring the loudest sample to this level in dB, such as -1
 ---   loudness    bring the integrated loudness to this level in LUFS, such as -14;
 ---               with `normalize` too, the peak level is a ceiling

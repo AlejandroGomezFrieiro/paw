@@ -11,6 +11,7 @@ use std::path::Path;
 use anyhow::{Context, Result, bail};
 
 use super::files_watch::OwnFile;
+use super::file_marks::{Chapter, chapter_comments};
 use super::tags::{self, Cover, Tags};
 
 #[cfg(feature = "native")]
@@ -128,6 +129,7 @@ pub(super) struct Job<'a> {
     pub seconds: f64,
     pub tags: &'a Tags,
     pub cover: Option<&'a Cover>,
+    pub chapters: &'a [Chapter],
     /// Files this writes for ffmpeg to read, and the caller removes: the
     /// tags (a cover can be larger than one command-line argument may be),
     /// and for MP3 the cover.
@@ -146,14 +148,26 @@ impl Job<'_> {
     }
 
     fn has_metadata(&self) -> bool {
-        self.tags.has_text() || self.cover_in_comments().is_some()
+        self.tags.has_text() || self.cover_in_comments().is_some() || !self.chapters.is_empty()
+    }
+
+    /// The text of the metadata file. ffmpeg writes the chapters of its
+    /// metadata file into an MP3 (ID3 `CHAP`) and an Opus file
+    /// (`CHAPTERxx` comments), but not into Ogg Vorbis: there they go as
+    /// `CHAPTERxx` comments of the file.
+    fn metadata_text(&self) -> String {
+        if self.format == Lossy::Vorbis {
+            tags::ffmetadata(self.tags, self.cover_in_comments(), &chapter_comments(self.chapters), &[])
+        } else {
+            tags::ffmetadata(self.tags, self.cover_in_comments(), &[], self.chapters)
+        }
     }
 
     /// Write the files `args` names.
     fn prepare(&self) -> Result<()> {
         if self.has_metadata() {
             self.metadata
-                .write(tags::ffmetadata(self.tags, self.cover_in_comments()).as_bytes())
+                .write(self.metadata_text().as_bytes())
                 .with_context(|| format!("writing {}", self.metadata.path().display()))?;
         }
         if let (Some(cover), Lossy::Mp3) = (self.cover, self.format) {
@@ -188,7 +202,7 @@ impl Job<'_> {
             args.extend(["-map".to_owned(), format!("{inputs}:v")]);
         }
         if self.has_metadata() {
-            args.extend(["-map_metadata", "1"].map(str::to_owned));
+            args.extend(["-map_metadata", "1", "-map_chapters", "1"].map(str::to_owned));
         }
         args.extend(["-c:a", self.format.encoder()].map(str::to_owned));
         if mp3_cover.is_some() {
