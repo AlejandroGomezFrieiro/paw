@@ -90,9 +90,11 @@ use progressions written for the tests:
 - A melody of passing tones over block chords.
 - A modulation from C major to G major.
 
-Another test makes random songs and random edits. After the edits, the
-reading that follows them must be the same as a reading of all the notes
-at once.
+Another test makes random songs and random edits: notes, moves, mutes,
+solos, muted lanes, loops, modifier stacks, tempo changes, bar changes and
+subprojects. After the edits, the reading that follows them must be the
+same as a reading of all the notes at once, and the notes that it keeps
+must be the notes that the project plays.
 
 ## Limits
 

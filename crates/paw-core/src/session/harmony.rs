@@ -12,12 +12,14 @@ use std::sync::Arc;
 
 use anyhow::{Context, Result};
 
-pub(crate) use index::{Harmony, SongNote};
+pub(crate) use index::{Harmony, SongNote, SongRange};
 pub(crate) use read::{Chord, ChordOptions, ChordTime, Key, QUALITIES, Quality, Tone, check_step, chords, keys};
 
 use super::Session;
 use crate::model::modifiers::Modifier;
+use crate::model::graph::Routes;
 use crate::model::{ClipContent, Id, Part, Project};
+use rustc_hash::FxHashSet;
 use crate::sync::Results;
 
 /// The built-in reading as `paw.harmony` asks for it.
@@ -44,7 +46,34 @@ fn song_of<'a>(
         step,
         tempo: project.tempo_stamp(),
         map: project.tempo_map(),
+        heard: heard_parts(project),
     }
+}
+
+/// The parts that a solo leaves audible: each soloed part, and each part
+/// whose output leads to one. `None` when no part is soloed. A send does
+/// not carry a solo here.
+fn heard_parts(project: &Project) -> Option<FxHashSet<Id>> {
+    let soloed: Vec<Id> = project.place_parts(None).filter(|part| part.solo()).map(|part| part.id()).collect();
+    if soloed.is_empty() {
+        return None;
+    }
+    let routes = Routes::of(project);
+    let mut heard: FxHashSet<Id> = soloed.iter().copied().collect();
+    for part in project.place_parts(None) {
+        let mut at = part.id();
+        for _ in 0..project.parts.len() {
+            if heard.contains(&at) {
+                heard.insert(part.id());
+                break;
+            }
+            match project.output_with(&routes, at) {
+                Some(next) => at = next,
+                None => break,
+            }
+        }
+    }
+    Some(heard)
 }
 
 impl Session {
@@ -97,10 +126,10 @@ impl Session {
         self.harmony.revision()
     }
 
-    /// Each note that sounds in the song, with its part and clip.
-    pub(crate) fn harmony_notes(&mut self, step: f64) -> Vec<SongNote> {
+    /// Each note of `range` that sounds in the song, with its part and clip.
+    pub(crate) fn harmony_notes(&mut self, step: f64, range: &SongRange) -> Vec<SongNote> {
         self.harmony_update(step);
-        self.harmony.song_notes()
+        self.harmony.notes_in(range)
     }
 
     /// True when the reading leaves the part `id` out: a drum part.
@@ -114,3 +143,6 @@ impl Session {
         self.harmony.reset();
     }
 }
+
+#[cfg(test)]
+mod tests;

@@ -460,7 +460,14 @@ end
 --- from or into when this clip has nothing there.
 function Ctx:around(beat: number, before?: boolean): {number}
   local out: {number} = {}
-  for _, n in ipairs(self.harmony.notes()) do
+  local near: types.HarmonyNoteRange = {
+    from = before and beat - 1e-9 or beat - 1 / 16,
+    to = before and beat or beat + 1 / 16,
+    low = self.range.low,
+    high = self.range.high,
+    except = self.clip_id,
+  }
+  for _, n in ipairs(self.harmony.notes(near)) do
     local inside = n.pitch >= self.range.low and n.pitch <= self.range.high and n.clip ~= self.clip_id
     local sounding = before and (n.start < beat - 1e-9 and n.start + n.length >= beat - 1e-9)
       or (not before and math.abs(n.start - beat) < 1 / 16)
@@ -1112,7 +1119,7 @@ function M.pick(opts?: PickOptions): Picker
           part = ctx.part_id,
         }
       end
-      for _, n in ipairs(harmony.notes()) do
+      for _, n in ipairs(harmony.notes({from = from - 1e-9, to = to})) do
         if n.start < to and n.start + n.length > from and n.start >= from - 1e-9 then
           local place: integer
           if n.clip == ctx.clip_id then
