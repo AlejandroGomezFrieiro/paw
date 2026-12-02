@@ -4,7 +4,7 @@ title: 'Start time and memory at start: 83 ms and 66 MB with no project'
 status: In Progress
 assignee: []
 created_date: '2026-12-02T05:20:00Z'
-updated_date: '2026-12-02T06:21:00Z'
+updated_date: '2026-12-02T06:39:00Z'
 labels:
   - agent:builder
   - bench
@@ -48,4 +48,6 @@ bench of 2026-12-01 (TASK-576 branch, bench/RESULTS.md): first frame with no pro
 2026-12-02: reported on branch task-579-start-time-memory (7df9afa, 4a6a5ed, 2238bab, d4dcbb5, cc0a586). Causes: paw.ext.caller walked the stack at each registry put before any extension loaded (170 M of 525 M instructions, about 10 MB); 268ad37 made Engine::new write 8 192 device slots (+4.3 MB at each start and offline render); mimalloc +2.3 MB (kept); 120 more modules at start (88 M instructions); the 224 MB of the daws harness is the help index of the whole manual when paw runs in the checkout. Empty start 501 M to 340 M instructions, first frame 84 to 58 ms, RSS 67.3 to 54.9 MB. Follow-ups: help index memory, lazy views and commands, daws harness folder. In review.
 
 2026-12-02: review merge with fixes; sent back for the audio thread growth of the device table (page faults on the audio thread: a small slot with the large part boxed by the main thread instead), the doc comment of paw.ext.caller, icount.py on aarch64.
+
+2026-12-02: review fixes 1680648 (loudness window boxed on the main thread and sent with the device, freed through the garbage queue; Engine::new writes the whole table again, a slot is 80 bytes, the table 0.6 MB), cc0a586 (doc of paw.ext.caller), icount.py by platform; ff5651c numbers: empty start anonymous 33.6 to 21.6 MB, resident 67 to 55.5 MB. Spot-checked; merge after TASK-580.
 <!-- SECTION:NOTES:END -->
