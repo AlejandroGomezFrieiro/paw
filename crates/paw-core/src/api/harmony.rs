@@ -1,7 +1,7 @@
 //! `paw.api`: the chord reading of the song, which `paw.harmony` gives.
 
 use crate::model::Id;
-use crate::session::harmony::{Chord, ChordOptions, ChordTime, Key, QUALITIES, Quality, ReadingView, SongNote, Tone, check_step};
+use crate::session::harmony::{Chord, ChordOptions, ChordTime, Key, QUALITIES, Quality, ReadingView, SongNote, Tone};
 
 use super::LuaResult;
 use super::typed::Data;
@@ -10,25 +10,16 @@ functions! {
     // --- harmony ---
     /// The built-in chord reading of the song, in windows of `step` beats:
     /// the chords that sound from `from` to `to` (all of them when not
-    /// given), the keys, and a revision that changes with the reading. A
-    /// step is at least 1/64 of a beat, and a reading reads at most about a
-    /// million windows.
+    /// given), the keys, and a revision that changes with the reading.
     fn harmony_reading(_, sh, step: f64, from: Option<f64>, to: Option<f64>) -> ReadingView {
-        let step = check_step("harmony_reading", step).lua()?;
         Ok(sh.session.borrow_mut().harmony_reading(step, from, to))
     }
     /// Bring the reading in windows of `step` beats up to date, and give
     /// its revision: a number that changes each time the reading changes.
-    fn harmony_revision(_, sh, step: f64) -> u64 {
-        let step = check_step("harmony_revision", step).lua()?;
-        Ok(sh.session.borrow_mut().harmony_revision(step))
-    }
+    fn harmony_revision(_, sh, step: f64) -> u64 { Ok(sh.session.borrow_mut().harmony_revision(step)) }
     /// True when the reading in windows of `step` beats agrees with the
     /// notes, so that `harmony_reading` answers at once.
-    fn harmony_fresh(_, sh, step: f64) -> bool {
-        let step = check_step("harmony_fresh", step).lua()?;
-        Ok(sh.session.borrow().harmony_fresh(step))
-    }
+    fn harmony_fresh(_, sh, step: f64) -> bool { Ok(sh.session.borrow().harmony_fresh(step)) }
     /// Forget the reading: the next one reads all the notes again.
     fn harmony_reset(_, sh) -> () {
         sh.session.borrow_mut().harmony_reset();
@@ -36,19 +27,14 @@ functions! {
     }
     /// Each note that the pitched parts of the song play, in beats of the
     /// song, with its part and its clip.
-    fn harmony_notes(_, sh, step: f64) -> Vec<SongNote> {
-        let step = check_step("harmony_notes", step).lua()?;
-        Ok(sh.session.borrow_mut().harmony_notes(step))
-    }
+    fn harmony_notes(_, sh, step: f64) -> Vec<SongNote> { Ok(sh.session.borrow_mut().harmony_notes(step)) }
     /// True when the chord reading leaves a part out: a drum part.
     fn harmony_is_drums(_, sh, part: Id) -> bool { sh.session.borrow().harmony_is_drums(part).lua() }
     /// The chord qualities that the reading knows, in its order.
     fn harmony_qualities(_, _) -> Vec<&'static Quality> { Ok(QUALITIES.iter().collect()) }
     /// The chords of a list of notes in beats.
     fn harmony_chords_of(_, _, notes: Data<Vec<Tone>>, opts: Option<Data<ChordOptions>>) -> Vec<Chord> {
-        let opts = opts.map(|o| o.0).unwrap_or_default();
-        opts.step.map(|step| check_step("harmony_chords_of", step)).transpose().lua()?;
-        Ok(crate::session::harmony::chords(&notes.0, &opts))
+        Ok(crate::session::harmony::chords(&notes.0, &opts.map(|o| o.0).unwrap_or_default()))
     }
     /// The keys of a list of notes, bar by bar: `bars` holds the start of
     /// each bar, then the end of the last.

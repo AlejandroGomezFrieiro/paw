@@ -13,7 +13,7 @@ use std::sync::Arc;
 use anyhow::{Context, Result};
 
 pub(crate) use index::{Harmony, SongNote};
-pub(crate) use read::{Chord, ChordOptions, ChordTime, Key, QUALITIES, Quality, Tone, check_step, chords, keys};
+pub(crate) use read::{Chord, ChordOptions, ChordTime, Key, QUALITIES, Quality, Tone, chords, keys};
 
 use super::Session;
 use crate::model::modifiers::Modifier;

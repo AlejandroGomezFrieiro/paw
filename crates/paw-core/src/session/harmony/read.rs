@@ -82,22 +82,6 @@ const LABELS: usize = 12 * QUALITIES.len() + 1;
 const NO_CHORD: usize = LABELS - 1;
 const EPS: f64 = 1e-9;
 
-/// The shortest window of a reading, in beats.
-pub(crate) const MIN_STEP: f64 = 1.0 / 64.0;
-/// The most windows that one reading reads: past them, the end of a long
-/// stretch is not read.
-const MAX_WINDOWS: usize = 1 << 20;
-
-/// `step` as the length of a window of a reading: finite, and at least
-/// [`MIN_STEP`] beats. A shorter step reads without end. The error names
-/// `function`, the function of `paw.api` that was given the step.
-pub(crate) fn check_step(function: &str, step: f64) -> anyhow::Result<f64> {
-    if !step.is_finite() || step < MIN_STEP {
-        anyhow::bail!("{function}: a step of the chord reading is at least {MIN_STEP} beats, not {step}");
-    }
-    Ok(step)
-}
-
 /// A note in song beats: what the reading reads of a note.
 #[derive(Clone, Copy, Debug, PartialEq, Deserialize, schemars::JsonSchema)]
 #[schemars(rename = "HarmonyNote")]
@@ -576,7 +560,7 @@ pub(crate) fn song_chords(notes: &[Tone], step: f64, bar: f64) -> Vec<Chord> {
         length: step.min(last - at),
         to: at + step,
     });
-    decode(notes, windows.take(MAX_WINDOWS), step, bar)
+    decode(notes, windows, step, bar)
 }
 
 /// Where the last note ends: 0 with no notes.
@@ -613,7 +597,7 @@ pub(crate) fn chords(notes: &[Tone], opts: &ChordOptions) -> Vec<Chord> {
         let length = step.min(to - at);
         Span { at, length, to: at + length }
     });
-    decode(&sorted, windows.take(MAX_WINDOWS), step, opts.bar.unwrap_or(4.0))
+    decode(&sorted, windows, step, opts.bar.unwrap_or(4.0))
 }
 
 const MAJOR: [f64; 12] = [6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88];
