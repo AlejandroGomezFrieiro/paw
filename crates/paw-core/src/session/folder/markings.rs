@@ -58,12 +58,14 @@ fn the_marks_regions_and_key_changes_of_the_song_and_a_nest_come_back_from_the_f
         key_changes: vec![KeyChange { beat: 4.0, key: "F major".into() }],
     };
     p.nest_mut(NestId(10)).expect("Bridge").markings = bridge.clone();
+    p.frame_rate = Some(29.97);
     p.validate().expect("a valid project");
 
     let (read, files) = round_trip(&p);
 
     assert!(read.problems.is_empty(), "{:?}", read.problems);
     assert_eq!(read.project.markings, p.markings, "the song's lists");
+    assert_eq!(read.project.frame_rate, Some(29.97), "the frame rate");
     assert_eq!(read.project.nests[&NestId(10)].markings, bridge, "the nest's lists");
     let head = text(&files, PROJECT_FILE);
     assert!(head.contains("[[marks]]") && head.contains("[[regions]]") && head.contains("[[key_changes]]"), "{head}");

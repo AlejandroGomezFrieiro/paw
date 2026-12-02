@@ -727,8 +727,8 @@ impl Diff {
         }
     }
 
-    /// The project's own fields: name, tempo, time signature, key, meta and
-    /// the order of the parts both have.
+    /// The project's own fields: name, tempo, time signature, key, frame
+    /// rate, meta and the order of the parts both have.
     fn project(&mut self, a: &Project, b: &Project) {
         if a.name != b.name {
             self.project.push("name");
@@ -741,6 +741,9 @@ impl Diff {
         }
         if a.key != b.key {
             self.project.push("key");
+        }
+        if a.frame_rate != b.frame_rate {
+            self.project.push("frame rate");
         }
         if a.meta != b.meta {
             self.project.push("meta");

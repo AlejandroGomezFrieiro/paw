@@ -255,6 +255,7 @@ local record api
    measure_start: function(opts?: types.MeasureOptions): integer
    media_adopt: function(file: string): string
    media_collect: function(): types.MediaCollected
+   media_cues: function(file: string): types.Cues
    media_dir: function(): string
    media_list: function(): {types.MediaFile}
    media_missing: function(): {string}

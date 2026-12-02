@@ -243,7 +243,7 @@ function M.describe(m: Mark): string
     more[#more + 1] = m.kind
   end
   if m.seconds then
-    more[#more + 1] = "held at " .. marks.clock(m.seconds)
+    more[#more + 1] = "held at " .. marks.held_text(m.seconds)
   else
     more[#more + 1] = "at " .. paw.time.format(m.beat)
   end
@@ -461,40 +461,87 @@ command.define(
 command.alias("delm", "delmarks")
 command.alias("delm!", "delmarks!")
 
---- A line of `:marks`: the mark, where, the part, the kind, the name and
---- the note.
-local function line(name: string, beat: number, part: integer, kind: string, title: string, note: string): string
+--- The columns of a line of `:marks`. `held` is the time that a mark
+--- holds, as text; the page has its column only when a mark holds one.
+local record Line
+  name: string
+  beat: number
+  part: integer
+  kind: string
+  held: string
+  title: string
+  note: string
+end
+
+--- The text of a line of `:marks` from the texts of its columns: the
+--- mark, where, the part, the kind, the held time when `held_column`, the
+--- name and the note.
+local function columns(
+  name: string, at: string, part: string, kind: string, held: string, title: string, note: string, held_column: boolean
+): string
   local text = string.format(
-    " %-5s %-9s %-9s %-7s %-8s %s",
+    " %-5s %-9s %-9s %-7s " .. (held_column and "%-12s " or "%s") .. "%-8s %s",
     name,
-    beat and paw.time.format(beat) or "",
-    part and part_name(part) or "",
-    kind or "",
-    title or "",
-    note or ""
+    at,
+    part,
+    kind,
+    held_column and held or "",
+    title,
+    note
   )
   return (text:gsub("%s+$", ""))
+end
+
+--- A line of `:marks`.
+local function line(l: Line, held_column: boolean): string
+  return columns(
+    l.name,
+    l.beat and paw.time.format(l.beat) or "",
+    l.part and part_name(l.part) or "",
+    l.kind or "",
+    l.held or "",
+    l.title or "",
+    l.note or "",
+    held_column
+  )
+end
+
+--- The line of `:marks` of mark `m`, with `note` in the column of the note.
+local function mark_line(m: Mark, note: string): Line
+  return {
+    name = m.letter or "",
+    beat = m.beat,
+    part = m.part,
+    kind = m.kind,
+    held = m.seconds and marks.held_text(m.seconds),
+    title = m.name,
+    note = note,
+  }
 end
 
 command.define(
   "marks",
   function(): Result
-    local lines: {string | contracts.PageLine} = {
-      {text = " mark  at        part      kind    name     note", style = "Title"},
-    }
+    local rows: {Line} = {}
     local here = marks.timeline()
     for _, m in ipairs(marks.list()) do
-      lines[#lines + 1] = line(
-        m.letter or "", m.beat, m.part, m.kind, m.name, m.note and m.note:gsub("\n", " ") as string
-      )
+      rows[#rows + 1] = mark_line(m, m.note and m.note:gsub("\n", " ") as string)
     end
     for _, m in ipairs(marks.list({all = true})) do
       if m.nest ~= here and m.letter and m.letter:match("%u") then
         local where = m.nest and paw.nest.get(m.nest)
-        lines[#lines + 1] = line(
-          m.letter, m.beat, m.part, m.kind, m.name, where and ("in the subproject " .. where.name) or "in the song"
-        )
+        rows[#rows + 1] = mark_line(m, where and ("in the subproject " .. where.name) or "in the song")
       end
+    end
+    local held = false
+    for _, row in ipairs(rows) do
+      held = held or row.held ~= nil
+    end
+    local lines: {string | contracts.PageLine} = {
+      {text = columns("mark", "at", "part", "kind", "held", "name", "note", held), style = "Title"},
+    }
+    for _, row in ipairs(rows) do
+      lines[#lines + 1] = line(row, held)
     end
     for _, name in ipairs({"'", "\"", ".", "[", "]", "<", ">", "^"}) do
       local place: Place
@@ -509,7 +556,7 @@ command.define(
         place = paw.keymap.auto(name)
       end
       if place and place.beat then
-        lines[#lines + 1] = line(name, place.beat, place.part, nil, nil, what)
+        lines[#lines + 1] = line({name = name, beat = place.beat, part = place.part, note = what}, held)
       end
     end
     if #lines == 1 then
@@ -520,6 +567,39 @@ command.define(
     paw.ui.page("Marks", lines)
   end,
   {desc = "List the marks of the timeline, the uppercase marks of the project and the automatic marks"}
+)
+
+--- Set, show or take off the frame rate of the project, which shows a
+--- held time as SMPTE timecode: `:framerate 25`, `:framerate`,
+--- `:framerate none`.
+local function framerate_command(ctx: Context): Result
+  local word = tostring(ctx.args[1] or ""):match("^%s*(.-)%s*$")
+  if word == "" then
+    local rate = paw.time.frame_rate()
+    return paw.notify(rate and string.format("frame rate %g fps", rate) or "no frame rate: `:framerate 25` sets one")
+  end
+  if word == "none" or word == "off" then
+    api.project_set("frame_rate", nil)
+    return paw.notify("no frame rate: held times show as minutes and seconds")
+  end
+  local rate = tonumber(word)
+  if not rate then
+    return paw.notify("a frame rate is a number of frames per second, like 25 or 29.97, or none", "warn")
+  end
+  local ok, err = pcall(api.project_set, {frame_rate = rate} as types.ProjectChanges) as (boolean, string)
+  if not ok then
+    return paw.notify((tostring(err):gsub("^[^:]*:%d+: ", ""):match("^[^\n]*")), "warn")
+  end
+  paw.notify(string.format("frame rate %g fps: held times show as timecode", rate))
+end
+
+command.define(
+  "framerate",
+  framerate_command,
+  {
+    desc = "Set the frame rate of the project, which shows held times of marks as timecode: `framerate 25`, `framerate none`",
+    raw = true,
+  }
 )
 
 --- Edit the marks and the regions as text (`paw://marks`), the cursor on
@@ -569,7 +649,7 @@ function M.describe_at(beat: number): contracts.Description
     return nil
   end
   local title = "Mark " .. (m.letter or "") .. (m.name and ("  " .. m.name) or "")
-  local at = paw.time.format(m.beat) .. " (" .. marks.clock(m.seconds or paw.time.seconds(m.beat)) .. ")"
+  local at = paw.time.format(m.beat) .. " (" .. marks.held_text(m.seconds or paw.time.seconds(m.beat)) .. ")"
   if m.seconds then
     at = at .. ", held"
   end

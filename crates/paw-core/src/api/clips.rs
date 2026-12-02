@@ -15,6 +15,7 @@ use crate::model::{ClipContent, Control, CustomContent, Id, Note, Velocity};
 use crate::session::controls::reads::ControlChanges;
 use crate::session::controls::{ControlRange, owner_places};
 use crate::session::cues::{CueOpts, CueState};
+use crate::session::file_marks::{Cues, read_cues};
 use crate::session::media::{MediaCollected, MediaFile, MediaFound};
 use crate::session::notes::{NoteChange, NoteColumns, NoteRange, NotesEdit};
 use crate::session::search::{ClipWords, FieldTest, NameHit};
@@ -428,6 +429,12 @@ functions! {
         let path = sh.session.borrow_mut().media_adopt(file.as_ref()).lua()?;
         Ok(path.to_string_lossy().into_owned())
     }
+    /// The cue points of the sound file `file`, in the order of their
+    /// time: seconds from the start of the file, and the label and the
+    /// note that the file gives each. A file that is not a WAV has none.
+    /// paw reads the first `limit` points (1000), and `left_out` counts
+    /// the others.
+    fn media_cues(_, _sh, file: String) -> Cues { read_cues(file.as_ref()).lua() }
     /// Play an audio clip backwards, an operation that leaves the source
     /// file alone (session/clipops.rs).
     fn clip_reverse(_, sh, id: Id) -> ClipEdits { sh.session.borrow_mut().clip_reverse(id).lua() }

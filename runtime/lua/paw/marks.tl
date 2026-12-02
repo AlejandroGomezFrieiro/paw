@@ -4,7 +4,7 @@ local timegrid = require("paw.timegrid")
 local motion = require("paw.motion")
 local type types = require("paw.types")
 local type partial = require("paw.partial")
-local type objects = require("paw.objects")
+local objects = require("paw.objects")
 local type contracts = require("paw.contracts")
 
 --- A mark as `paw.marks` gives it: the kernel's fields, and `nest`, the
@@ -34,6 +34,12 @@ local record Fields
   kind: string | boolean
   seconds: number | boolean
   meta: types.Meta
+end
+
+--- A mark that `paw.marks.add_all` puts: its beat and its fields.
+local record Placed
+  beat: number
+  fields: Fields
 end
 
 --- What `paw.marks.list` takes: `all` for the marks of every timeline,
@@ -78,6 +84,7 @@ local paw = (_G as {string: Paw}).paw
 local record M
   type Mark = Mark
   type Fields = Fields
+  type Placed = Placed
   type ListOptions = ListOptions
   type Kind = Kind
   --- The kinds that paw shows with a sign of their own. An extension adds
@@ -319,6 +326,27 @@ function M.clock(seconds: number): string
   return string.format("%d:%06.3f", math.floor(seconds / 60), seconds % 60)
 end
 
+--- The text of a held time as paw shows it: the SMPTE timecode
+--- `00:00:22:05` when the project has a frame rate, else `0:22.000`.
+function M.held_text(seconds: number): string
+  return objects.time.smpte(seconds) or M.clock(seconds)
+end
+
+--- The seconds of the text of a held time: a timecode `00:00:22:05` in
+--- the frames of the project, `0:22.000` or a number of seconds. Nil and
+--- why for another text.
+function M.held_seconds(text: string): number, string
+  if text:match("^%d+:%d+:%d+:%d+$") then
+    return objects.time.smpte_seconds(text)
+  end
+  local minutes, seconds = text:match("^(%d+):(%d+%.?%d*)$")
+  local value = minutes and tonumber(minutes) * 60 + tonumber(seconds) or tonumber(text)
+  if not value then
+    return nil, "a held time is minutes:seconds, like 0:22.000, or a timecode, like 00:00:22:05"
+  end
+  return value
+end
+
 --- Put each field of `fields` on `m`: `false` takes it off.
 local function apply(m: Mark, fields: Fields, nest: integer)
   local function text(value: string | boolean): string
@@ -455,16 +483,12 @@ function M.set(beat: number, fields?: Fields, nest?: integer): Mark
   return M.get(here.id, nest or 0)
 end
 
---- Put a new mark at `beat` of timeline `nest` (0 for the song; the
---- window's when nil) with `fields`, also where a mark is already. A
---- letter that another mark has moves to the new mark. A new `sync` mark
---- holds its time. Returns the mark.
-function M.add(beat: number, fields?: Fields, nest?: integer): Mark
-  fields = fields or {}
+--- Append a new mark with `id` at `beat` of timeline `nest` to `list`,
+--- with `fields`. A letter that another mark has moves to the new mark.
+--- A new `sync` mark holds its time.
+local function append(list: {Mark}, id: integer, beat: number, fields: Fields, nest: integer): Mark
   assert(beat is number and beat >= 0, "a mark is at a beat from 0 up")
-  nest = timeline_of(nest)
-  local list = read(nest)
-  local m: Mark = {id = next_id(nest, list), beat = beat, nest = nest}
+  local m: Mark = {id = id, beat = beat, nest = nest}
   local letter = fields.letter
   if letter is string then
     assert(M.is_letter(letter), "a mark's letter is one of a to z or A to Z")
@@ -475,8 +499,37 @@ function M.add(beat: number, fields?: Fields, nest?: integer): Mark
   if m.kind == "sync" and fields.seconds == nil then
     m.seconds = seconds_of(beat, nest)
   end
+  return m
+end
+
+--- Put a new mark at `beat` of timeline `nest` (0 for the song; the
+--- window's when nil) with `fields`, also where a mark is already. A
+--- letter that another mark has moves to the new mark. A new `sync` mark
+--- holds its time. Returns the mark.
+function M.add(beat: number, fields?: Fields, nest?: integer): Mark
+  nest = timeline_of(nest)
+  local list = read(nest)
+  local m = append(list, next_id(nest, list), beat, fields or {}, nest)
   write(nest, list)
   return M.get(m.id, nest or 0)
+end
+
+--- Put new marks into timeline `nest` (0 for the song; the window's when
+--- nil) as `paw.marks.add` puts each one, with one write of the list:
+--- `paw.marks.add_all({ { beat = 4, fields = { kind = "cue" } } })`.
+--- Returns how many it put.
+function M.add_all(marks: {Placed}, nest?: integer): integer
+  if #marks == 0 then
+    return 0
+  end
+  nest = timeline_of(nest)
+  local list = read(nest)
+  local id = next_id(nest, list)
+  for i, placed in ipairs(marks) do
+    append(list, id + i - 1, placed.beat, placed.fields or {}, nest)
+  end
+  write(nest, list)
+  return #marks
 end
 
 --- The mark `id` of timeline `nest` (0 for the song; the window's when nil)

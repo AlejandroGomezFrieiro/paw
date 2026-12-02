@@ -256,6 +256,7 @@ them.
 | `normalize=-1` | the peak level in dB |
 | `loudness=-14` | the integrated loudness in LUFS, measured as BS.1770. With `normalize` too, the peak level is a ceiling. |
 | `artist=` and the other tags | tags for this file only (see Tags) |
+| `marks=true` | the marks and regions as cue points in a WAV; `marks=false` leaves the chapters out of the other formats (see [Marks in sound files](#marks-in-sound-files)) |
 
 For normalization, paw renders the song once into a temporary file,
 measures it, and encodes from there.
@@ -418,6 +419,31 @@ it).
 `ffmpeg` writes the tags of the last three formats, and paw gives it the tags
 in a file and not on its command line.
 
+## Marks in sound files
+
+A sound file can carry the marks and the regions of the song that are in
+its time, at their places from the start of the file.
+
+| Format | What paw writes | When |
+| --- | --- | --- |
+| WAV | a `cue ` chunk with a cue point for each mark and each region, and a `LIST` chunk of `adtl` with a `labl` for the name (or the letter) of each, a `note` for the note of a mark and an `ltxt` for the length of a region | with `marks=true` |
+| FLAC, Ogg Vorbis, Opus | the marks of the kind `chapter` as chapters in Vorbis comments: `CHAPTER001=00:01:02.500` and `CHAPTER001NAME=Intro` | unless `marks=false` |
+| MP3 | the marks of the kind `chapter` as ID3 chapters (`CHAP` and `CTOC` frames) | unless `marks=false` |
+
+- A chapter goes from its mark to the next chapter mark, or to the end of
+  the file. A chapter mark with no name is called `Chapter 2` by its
+  number.
+- A WAV has no cue points by default, so that the stems of an export
+  don't take the marks into another program. Add `marks=true` to
+  the words, or `marks = true` to the options of `paw.render`.
+- A region that goes past the end of the file ends there. A mark or a
+  region that starts outside the time of the file is left out.
+- `ffmpeg` writes the chapters of the MP3, Ogg Vorbis and Opus files, from
+  the same file that holds the tags.
+
+The import of a WAV makes a mark of the kind `cue` at each of its cue
+points (see [How to import audio and MIDI files](../how-to/import-audio-and-midi-files.md)).
+
 ## Mono and stereo
 
 paw mixes in stereo, and `channels=` says how many channels the file has.
@@ -533,7 +559,7 @@ regions with no region inside.
 `range`, `start`, `end`, `tail`, `sample_rate` or `rate`, `bits`,
 `channels` (`"stereo"`, `"mono"`, `"auto"`), `quality`, `bitrate`, `ffmpeg`,
 `dither`, `normalize`, `loudness`, `gain`, `parts = { id, ... }`, `tap`, `master`,
-`threads`, `sleep`, `tags` and `freeze`. `range` is `"song"`, `"loop"`,
+`threads`, `sleep`, `tags`, `marks` and `freeze`. `range` is `"song"`, `"loop"`,
 `"selection"` or the name of a region. `gain` raises or lowers the whole
 file by that many dB, and it does not go with `normalize` or `loudness`.
 

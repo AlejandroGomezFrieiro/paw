@@ -30,7 +30,7 @@ impl Domain for Song {
             };
             (turn.send)(Msg::SetTempoMap(Box::new(map)));
         }
-        if retimed || old.name != new.name || old.meta != new.meta || old.markings != new.markings {
+        if retimed || old.name != new.name || old.meta != new.meta || old.markings != new.markings || old.frame_rate != new.frame_rate {
             turn.emit(E::ProjectChanged(Nothing {}));
         }
         // The same parts in another order: nothing the engine needs to hear of,

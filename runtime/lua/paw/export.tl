@@ -260,6 +260,7 @@ M.words = {
   {"rate=", {"44100", "48000", "96000"}, "sample rate"},
   {"bits=", {"16", "24", "32"}, "sample size; 32 is float"},
   {"dither=", {"true"}, "dither at 16 or 24 bits"},
+  {"marks=", {"true", "false"}, "cue points in a WAV; false: no chapters in the other formats"},
   {"quality=", {"low", "medium", "high", "best"}, "of an MP3, Ogg or Opus file"},
   {"bitrate=", {"128", "192", "256", "320"}, "kbit/s of an MP3, Ogg or Opus file"},
   {"normalize=", {"-1", "-0.3"}, "peak level in dB"},
@@ -1088,6 +1089,9 @@ local function target_of(
   return stem .. "." .. ext, ext
 end
 
+-- The values of a word that is on or off, such as `marks=`.
+local ON_OFF: {string: boolean} = {["true"] = true, ["false"] = false}
+
 --- The options of `paw.render` that the words give, the same for each file.
 local function file_options(words: {string: string}): render.Options
   local tags: {string: string} = {}
@@ -1101,6 +1105,7 @@ local function file_options(words: {string: string}): render.Options
     rate = tonumber(words.rate) as integer,
     bits = tonumber(words.bits) as integer,
     dither = words.dither == "true" or nil,
+    marks = ON_OFF[words.marks],
     quality = words.quality,
     bitrate = tonumber(words.bitrate) as integer,
     normalize = tonumber(words.normalize),

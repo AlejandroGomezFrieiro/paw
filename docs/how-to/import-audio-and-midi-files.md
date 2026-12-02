@@ -10,6 +10,7 @@ AIFF, FLAC, MP3 and Ogg files, and standard MIDI files. The rules are in
 
 - To put a sound file on a new part, type `:import /home/ana/samples/loop.wav`.
   The part gets the name of the file, and the clip starts at the cursor.
+  If the WAV has cue points, each one becomes a mark of the kind `cue`.
 - To put a sound file on the part of the cursor, at the cursor, type
   `:clip.import /home/ana/samples/loop.wav`.
 - To add the parts of a MIDI file, type `:import /home/ana/riff.mid`. The

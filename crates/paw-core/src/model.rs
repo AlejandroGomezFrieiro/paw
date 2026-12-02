@@ -137,6 +137,12 @@ pub struct Project {
     /// set. The core keeps the text; `paw.harmony.parse_key` reads it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub key: Option<String>,
+    /// Frames per second of the picture that the song goes with, such as
+    /// 25 or 29.97, when one is set. paw shows a held time as SMPTE
+    /// timecode in these frames. A rate that is not whole counts its
+    /// frames without drop frames.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub frame_rate: Option<f64>,
     /// The song's marks, regions and key changes (`model/marks.rs`).
     #[serde(flatten)]
     pub(crate) markings: Markings,
@@ -197,6 +203,7 @@ impl Default for Project {
             tempo_changes: Vec::new(),
             sig_changes: Vec::new(),
             key: None,
+            frame_rate: None,
             markings: Markings::default(),
             map: Arc::new(TempoMap::default()),
             master: Arc::new(Part::root_master()),
@@ -1824,6 +1831,9 @@ impl Project {
             1.0,
             64.0,
         )?;
+        if let Some(rate) = self.frame_rate {
+            check_range("the frame rate", rate, MIN_FRAME_RATE, MAX_FRAME_RATE)?;
+        }
         Ok(())
     }
 
@@ -1892,6 +1902,10 @@ impl Project {
         Ok(())
     }
 }
+
+/// The frame rates that a project takes, in frames per second.
+pub(crate) const MIN_FRAME_RATE: f64 = 1.0;
+pub(crate) const MAX_FRAME_RATE: f64 = 1000.0;
 
 fn check_range(what: &str, v: f64, lo: f64, hi: f64) -> anyhow::Result<()> {
     if !(lo..=hi).contains(&v) {
