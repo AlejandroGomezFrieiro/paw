@@ -110,7 +110,9 @@ collection each 250 steps gives 3.6 MB for the 1000 steps.
 
 What is left, against `old`: 40 MB at the start (the start memory, a
 ticket of its own), the Lua garbage above that a larger heap allows,
-and 54 MB more for 500 parts built (148 against 94 MB).
+and 14 MB more to build 500 parts (84 MB over the start, against 69
+MB): 30 kB a part, which the larger kernel types of today can explain
+(a clip is 392 bytes against 296, a note 80 against 56).
 
 ## 2026-12-01: the benchmarks after the cleanup of today
 
