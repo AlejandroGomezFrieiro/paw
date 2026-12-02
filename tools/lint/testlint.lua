@@ -213,7 +213,6 @@ M.real_time = {
   ["extensions/utau/lua/utau/engine.lua"] = {},
   ["extensions/utau/lua/utau/init.lua"] = {},
   ["extensions/vinput/lua/vinput/run.lua"] = {},
-  ["runtime/lua/paw/collector.tl"] = { budget = true },
   ["runtime/lua/paw/defaults/project.lua"] = {},
   ["runtime/lua/paw/derived.tl"] = {},
   ["runtime/lua/paw/grep.tl"] = {},

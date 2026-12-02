@@ -97,8 +97,9 @@ These options add a probe to `idle`, `idle-armed`, `play`, `record` and
   cycles in user space (`counters`). The load of the machine does not
   change the instructions. Use the profile shell, which has `perf`.
 - `--alloc` (`keys` and `scope`): a full cycle of the collector before
-  each key, then the collector and the job `collector` stop for the
-  first time of the key. The key gets the kB of Lua that it allocated
+  each key, then the collector stops for the first time of the key
+  (`paw.collector.measure`, the one stop that paw allows outside a
+  script). The key gets the kB of Lua that it allocated
   (`lua_alloc_kb`). The load does not change this count.
 - `--vmstates` (`keys` and `scope`): `perf record` of the kernel thread for the
   first time of each key. The key gets the millions of cycles in each
@@ -161,7 +162,7 @@ Two tools in paw itself give the same view without `drive.py`:
 | [profile/harmony.lua](profile/harmony.lua) | The time to read all the chords and keys of a project, as when paw opens it, with a hash of the result to compare two builds. Run it with [profile/headless.py](profile/headless.py), which gives paw scratch folders. |
 | [profile/allocator.sh](profile/allocator.sh) `<paw glibc> <paw mimalloc> [pairs]` | Two binaries that differ in the allocator, in turns, under the lock and on the cores of `run.sh`: `help.lua` with no project, then `compare.py` with `repeat --keys j --times 20 --budget 5` on the large project. It checks that only the second binary has mimalloc, and gives the load at the start and at the end. |
 | [profile/icount.py](profile/icount.py) `[--out=FILE] <command>` | The instructions in user space of a command and of all its threads, from the counter of the kernel. The load does not change the count, so it compares two builds on a shared machine. Without `perf`. Give it to `drive.py` as `--wrap "python3 bench/profile/icount.py --out=FILE"`: each run adds a line to `FILE`. For the start with no project, give it the start in the environment of the tests: `PAW_TEST_STAMP=off PAW_TEST_BIN=<folder of paw> python3 bench/profile/icount.py tests/tools/run.sh --clean --no-plugins --audio null -l <a script with paw.api.quit(0)>`. |
-| [profile/help.lua](profile/help.lua) `[project] [alloc]` | The slices of the help index that paw makes at idle (the job `help`): their number, the slices over 5 ms (the slow-key warnings), the longest slice, the mean slice and the time of the build. With `alloc`, the collector is stopped, and it also gives the MB that one build allocates. Each run makes the index once, as at the start: run it a few times for the spread. Run it with [profile/headless.py](profile/headless.py). |
+| [profile/help.lua](profile/help.lua) `[project] [alloc]` | The slices of the help index that paw makes at idle (the job `help`): their number, the slices over 5 ms (the slow-key warnings), the longest slice, the mean slice and the time of the build. With `alloc`, the collector is stopped (`paw.collector.measure`), and it also gives the MB that one build allocates. Each run makes the index once, as at the start: run it a few times for the spread. Run it with [profile/headless.py](profile/headless.py). |
 
 ## Numbers on a shared machine
 

@@ -48,7 +48,7 @@ paw.defer, paw.every, paw.cancel, paw.wait = timers.defer, timers.every, timers.
 
 -- Long work in slices between keys (paw/slices.tl): `paw.slices(name, step)`.
 paw.slices = require("paw.slices")
--- The cycles of the garbage collector run in slices too (paw/collector.tl).
+-- The garbage collector runs at all times (paw/collector.tl).
 local collector = require("paw.collector")
 -- What paw works out from the project (paw/derived.tl): `settle` gives it
 -- the events of the kernel before it sends them.

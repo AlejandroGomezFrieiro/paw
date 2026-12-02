@@ -313,7 +313,7 @@ local test_began
 --- timers that are due fired, the jobs of the session ran, and the plugin
 --- loads ended (`api.settle`, which waits for their bells, and fails after
 --- 30 seconds of wall time). No schedule time passes, and idle work (the
---- collector of garbage) is not waited for. Gives what `api.pending()`
+--- index of help) is not waited for. Gives what `api.pending()`
 --- gives then.
 local function settle()
   if MANUAL and test_began and api.now() - test_began > TEST_CLOCK_MS then

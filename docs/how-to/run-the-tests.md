@@ -380,7 +380,7 @@ The background work of paw, such as a bake, a render or a measurement of the mix
 
 | Helper | What it does |
 | --- | --- |
-| `T.settle()` | Runs the loop of the kernel until the timers that are due have fired, and the bakes, plugin loads, renders and measurements of the mix have ended. It also waits until the files of stretched clips are hashed, so the stretches that wait for them are asked for. The clock doesn't move. Work that paw does when it has nothing else to do, such as the collector of garbage, doesn't count as work. A job that looks again and again at no delay doesn't count either. |
+| `T.settle()` | Runs the loop of the kernel until the timers that are due have fired, and the bakes, plugin loads, renders and measurements of the mix have ended. It also waits until the files of stretched clips are hashed, so the stretches that wait for them are asked for. The clock doesn't move. Work that paw does when it has nothing else to do, such as the index of help, doesn't count as work. A job that looks again and again at no delay doesn't count either. |
 | `T.advance(ms)` | Moves the clock by `ms` milliseconds. Each timer and delay that comes due in that time runs in its order, the audio engine plays the blocks of that time, and then the kernel settles. |
 | `T.next_block(n)` | Plays `n` blocks of sound, so that a change that the test made is heard. The clock moves by the time of the blocks. |
 | `T.meter(part)` | Gives the left and right levels of the meter of a part after the blocks that played last. |

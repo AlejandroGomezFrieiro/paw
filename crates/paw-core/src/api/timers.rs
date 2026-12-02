@@ -20,8 +20,8 @@ pub(crate) struct Timer {
     /// When it fires, on the schedule clock (`Shared::clock`).
     pub due: ScheduleTime,
     pub repeat: Option<Duration>,
-    /// Idle work (a job of `paw.slices` with `idle`, as the collector of
-    /// garbage): when it is due, it is not work that a wait of a test
+    /// Idle work (a job of `paw.slices` with `idle`, as the index of
+    /// help): when it is due, it is not work that a wait of a test
     /// waits for (`paw.api.settle`, `paw.api.pending().quiet`).
     pub idle: bool,
     /// In the registry, not held as a `Function`: each Lua value that Rust
@@ -174,7 +174,7 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
 
         // Start a timer: `func` runs after `ms` milliseconds, and again
         // each `ms` when `repeat` is true. An `idle` timer is idle work (the
-        // collector of garbage): when it is due, a wait of a test
+        // index of help): when it is due, a wait of a test
         // (`settle`) does not wait for it, and `pending().quiet` holds.
         // @return integer
         // @param func function()

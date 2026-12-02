@@ -638,19 +638,70 @@ test("a command and a timer that run away are stopped too", function()
   read_errors()
 end)
 
-test(
-  "the garbage collector ends its cycles in the job collector between keys, and rests while the heap stays",
-  function()
-    start()
-    local collector = require("paw.collector")
-    local grow, cycles = collector.grow, collector.cycles
-    T.after(function() collector.grow = grow end)
-    -- Any heap is past this at the end of a turn.
-    collector.grow = 0
-    T.until_(function() return collector.cycles > cycles end, "a cycle that the job ended")
-    collector.grow = grow
-    T.until_(function() return paw.slices.job("collector") == nil end, "the job to end")
-    T.next_block(2)
-    eq(paw.slices.job("collector"), nil, "turns that make little garbage start no job")
+--- Make `n` short-lived tables and strings. Gives the largest heap in kB
+--- seen while it ran.
+local function make_garbage(n)
+  local ring, peak = {}, 0
+  for i = 1, n do
+    ring[i % 512] = { i, tostring(i) }
+    if i % 4096 == 0 then peak = math.max(peak, collectgarbage("count")) end
   end
-)
+  return peak, #ring
+end
+
+--- Map `gZ` in the arrange view to `fn` until the test ends.
+local function map_gz(fn, desc)
+  paw.keymap.set("gZ", fn, { view = "arrange", desc = desc })
+  T.after(function() paw.keymap.del("gZ", { view = "arrange" }) end)
+end
+
+test("keys and turns that make ten times the heap in garbage keep the heap near what is live", function()
+  start()
+  T.settle()
+  collectgarbage("collect")
+  local live = collectgarbage("count")
+  local peaks = { make_garbage(4000000) }
+  api.step()
+  api.step()
+  map_gz(function() peaks[2] = make_garbage(4000000) end, "zz garbage")
+  paw._kernel.key("g")
+  paw._kernel.key("Z")
+  local peak = math.max(peaks[1], peaks[2])
+  eq(
+    peak < 3 * live + 8192,
+    true,
+    string.format("the heap at its peak, %d kB, is under three times the %d kB that is live", peak, live)
+  )
+end)
+
+test("a turn that ends with the heap over the soft size runs a full cycle", function()
+  start()
+  T.settle()
+  local collector = require("paw.collector")
+  local soft = collector.soft_kb
+  T.after(function() collector.soft_kb = soft end)
+  collectgarbage("collect")
+  collector.soft_kb = collectgarbage("count") + 4096
+  map_gz(function() make_garbage(4000000) end, "zz garbage")
+  paw._kernel.key("g")
+  paw._kernel.key("Z")
+  T.settle()
+  eq(collectgarbage("count") <= collector.soft_kb, true, "the heap after the turn is under the soft size")
+end)
+
+test("a key that stops the collector is refused, and the collector runs on", function()
+  start()
+  T.expect_error("paw keeps the Lua collector running")
+  map_gz(function() collectgarbage("stop") end, "zz stop")
+  local before = collectgarbage("count")
+  paw._kernel.key("g")
+  paw._kernel.key("Z")
+  has(last_error(), "paw keeps the Lua collector running", "the error")
+  local peak = make_garbage(4000000)
+  eq(
+    peak < 3 * before + 8192,
+    true,
+    string.format("the heap after the key: %d kB at its peak, %d kB before it", peak, before)
+  )
+  read_errors()
+end)

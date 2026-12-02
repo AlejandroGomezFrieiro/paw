@@ -1,105 +1,64 @@
--- The Lua garbage collector between keys. LuaJIT collects in steps while
--- Lua allocates: a key pays for steps of the cycle under way, and the key
--- in which a cycle ends pays for its last steps (the atomic step and the
--- sweep, several milliseconds on a large project). The slow callback that
--- `paw.opt.budget_ms` then names is an event handler or a frame that did
--- not cause the work (bench/RESULTS.md).
---
--- So each cycle runs between keys, as the job `collector` of paw.slices:
--- after a turn in which the heap grew to `grow` times its size after the
--- last cycle, the job steps the collector until the cycle ends. LuaJIT's
--- own pause (`PAUSE`) is longer, so a cycle starts inside a turn only when
--- that turn alone makes more garbage than the room between the two. The
--- cycles come as often as with LuaJIT's default pause (200): the work
--- moves, and does not grow.
---
--- Between two slices of the job the collector is stopped. Else each turn
--- in between (a key, a frame) pays for steps as it allocates, and what it
--- leaves owed makes the next slice run long. A turn that makes the heap
--- pass LuaJIT's pause starts the collector again (`turn`).
---
--- Written in Teal (paw/lang.tl): the build compiles it to Lua.
-local api = require("paw.api")
-local slices = require("paw.slices")
-
+--- The Lua garbage collector runs at all times, at LuaJIT's own pace: a
+--- turn that allocates pays the steps of the cycle under way, so the heap
+--- stays near twice what is live (the pause, 200) whatever a turn, a script
+--- or an extension allocates. paw does not move the cycles between keys:
+--- on a heap of 12 MB that is live, the largest step of a cycle is about
+--- 0.2 M instructions, and the steps cost about 3 M instructions for each
+--- MB of garbage, in a key or between keys (bench/RESULTS.md).
+---
+--- The pace keeps the heap near twice the live data of the last cycle. After
+--- a large tool runs (the Teal checker keeps hundreds of MB live while it
+--- works), that is far more than paw needs: the end of a turn with a heap
+--- over `soft_kb` runs one full cycle (`turn`).
+---
+--- `collectgarbage("stop")` is refused: a collector that is stopped lets
+--- the heap grow without a limit. To count what a piece of code allocates,
+--- a benchmark stops it with `measure` and starts it with `done`.
+---
+--- Written in Teal (paw/lang.tl): the build compiles it to Lua.
 local record M
-  --- When the job starts a cycle: the size of the heap, as a multiple of
-  --- its size after the last cycle (`base`).
-  grow: number
-  --- The size of the heap in KB after the last cycle.
-  base: number
-  --- How many cycles the job ended.
-  cycles: integer
+  --- True while `measure` holds the collector stopped.
+  measuring: boolean
+  --- The size of the heap in kB over which the end of a turn runs a full
+  --- cycle.
+  soft_kb: number
 end
+M.measuring = false
+M.soft_kb = 512 * 1024
 
--- LuaJIT starts a cycle by itself when the heap is PAUSE percent of its
--- size after the last cycle: past `grow`, so that the job comes first.
-local PAUSE = 300
--- The most milliseconds that one slice of the job steps the collector.
--- The atomic step of a cycle is one step, and can take longer.
-local SLICE_MS = 2
+local record Globals
+  collectgarbage: function(?string, ?number): number
+end
+local globals = _G as Globals
+local builtin = globals.collectgarbage
 
-M.grow = 2
-M.cycles = 0
-M.base = collectgarbage("count")
-
-collectgarbage("setpause", PAUSE)
-
--- True while the job stopped the collector between two of its slices.
-local stopped = false
-
-local function restart()
-  if stopped then
-    collectgarbage("restart")
-    stopped = false
+globals.collectgarbage = function(what?: string, value?: number): number
+  if what == "stop" and not M.measuring then
+    error("paw keeps the Lua collector running: count what code allocates with paw.collector.measure", 2)
   end
+  return builtin(what, value)
 end
 
---- True when the heap passed the size at which LuaJIT collects by itself.
-local function past_pause(): boolean
-  return collectgarbage("count") >= M.base * PAUSE / 100
+--- Stop the collector for a measurement of what the program allocates (the
+--- benchmarks of `bench/profile`), after a full cycle. `done()` starts it
+--- again. Returns the size of the heap in kB after the cycle.
+function M.measure(): number
+  builtin("collect")
+  M.measuring = true
+  builtin("stop")
+  return builtin("count")
 end
 
--- One slice of the job: steps of the collector until the cycle ends (true)
--- or the slice is over. A step of LuaJIT gives true when it ended a cycle.
-local function step(ms: number): boolean
-  restart()
-  -- A budget of work: on the wall clock.
-  local deadline = api.real_ms() + ms
-  repeat
-    if collectgarbage("step", 0) as boolean then
-      M.cycles = M.cycles + 1
-      M.base = collectgarbage("count")
-      return true
-    end
-  until api.real_ms() >= deadline
-  if not past_pause() then
-    collectgarbage("stop")
-    stopped = true
-  end
-  return false
+--- The end of a measurement: the collector runs again.
+function M.done()
+  M.measuring = false
+  builtin("restart")
 end
 
---- The end of a turn (the kernel's `close_turn`): start the job when the heap
---- grew to `grow` times `base`. It reads only the size of the heap.
+--- The end of a turn: one full cycle when the heap is over `soft_kb`.
 function M.turn()
-  if slices.job("collector") then
-    -- A turn between two slices that made much garbage: LuaJIT collects
-    -- again as it allocates.
-    if stopped and past_pause() then
-      restart()
-    end
-    return
-  end
-  -- The job ended in another way (an error, `paw.slices.stop`).
-  restart()
-  local kb = collectgarbage("count")
-  -- A cycle that LuaJIT ended by itself left a smaller heap.
-  if kb < M.base then
-    M.base = kb
-  end
-  if kb >= M.base * M.grow then
-    slices.run("collector", step, {ms = SLICE_MS, idle = true})
+  if not M.measuring and builtin("count") > M.soft_kb then
+    builtin("collect")
   end
 end
 
