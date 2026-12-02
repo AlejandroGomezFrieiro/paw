@@ -5,7 +5,7 @@ use std::path::Path;
 use serde_json::Value;
 
 use crate::model::{Id, NestId};
-use crate::session::{ExportOpts, Exported, NestOpts, PartListOpts, PartOpts, PartPatch, Promoted, SaveOpts, Saved};
+use crate::session::{ArrangeRow, ExportOpts, Exported, NestOpts, PartListOpts, PartOpts, PartPatch, Promoted, SaveOpts, Saved};
 
 use super::typed::{Data, Many, Raw};
 use super::{LiveAttr, LuaResult, changes, field_to_lua, from_lua, patch, to_lua};
@@ -31,6 +31,14 @@ functions! {
         }
         .map(Raw)
     }
+    /// The rows of `parts` that the arrange view draws between the beats
+    /// `from` and `to`, in the order of `parts`: for each part, the
+    /// fields of its head and its color, and a `stamp` of its clips there
+    /// that changes when one of them changes, comes or goes. A frame asks
+    /// for its rows with one call, and reads the clips of a row only to
+    /// draw it.
+    fn arrange_rows(_, sh, parts: Vec<Id>, from: f64, to: f64) -> Vec<ArrangeRow<'_>> =
+        sh.session.borrow().arrange_rows(&parts, from, to).lua();
     /// Add a part, and give its id.
     fn part_add(_, sh, opts: Option<Data<PartOpts>>) -> Id {
         sh.session.borrow_mut().doc.part_add(opts.map(|o| o.0).unwrap_or_default()).lua()

@@ -341,6 +341,29 @@ test(
   end
 )
 
+test("j and k over a return row and its parts in place draw each row as before; a renamed clip shows", function()
+  start()
+  local b = ballad()
+  api.clip_add(b.drums, { start = 32, length = 8, name = "beat", notes = { { pitch = 36, start = 0, length = 1 } } })
+  paw.flush()
+  api.undo_checkpoint()
+  paw.opt.zoom = 1
+  paw.ui.views:get("arrange").scroll = 28
+  paw.cursor.set_part(b.row)
+  paw.cursor.set_beat(32)
+  keys("za")
+  local before = T.screen(100, 30)
+  keys("jjkk")
+  eq(T.screen(100, 30), before, "the same rows after j j k k: the ⧉ head, the parts in place, the drums")
+  keys("k")
+  eq(paw.cursor.part_id(), b.drums, "k: the drums")
+  keys("grc<C-u>fill<CR>")
+  keys("j")
+  eq(paw.cursor.part_id(), b.row, "j: the return row")
+  local text = T.screen(100, 30)
+  eq(text:find("fill", 1, true) ~= nil and text:find("beat", 1, true) == nil, true, "the drums' clip by its new name\n" .. text)
+end)
+
 test("K on a block: the subproject, its meter, bars, tempo, parts and places", function()
   metal()
   keys("33|")

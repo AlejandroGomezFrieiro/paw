@@ -25,16 +25,10 @@
     ]
   },
   "ArrangeRow": {
-    "description": "A part's row of the arrange view between two beats: the fields of the\npart that its head and its color need, and its clips there.",
+    "description": "A part's row of the arrange view between two beats: the fields of the\npart that its head and its color need, and a stamp of its clips there.\nThe view keeps the cells of a row while its stamp is the same, and\nreads the clips of a row (`clip_list`) only to draw it.",
     "properties": {
       "armed": {
         "type": "boolean"
-      },
-      "clips": {
-        "items": {
-          "$ref": "#/$defs/RowClip"
-        },
-        "type": "array"
       },
       "color": {
         "type": [
@@ -64,7 +58,7 @@
         "type": "integer"
       },
       "stamp": {
-        "description": "A number that changes when a clip of `clips` changes in a field\nthat `clip_list` gives, or when a clip comes into the stretch or\ngoes out of it.",
+        "description": "A number that changes when a clip in the stretch changes in a\nfield that `clip_list` gives, or when a clip comes into the stretch\nor goes out of it.",
         "format": "uint64",
         "minimum": 0,
         "type": "integer"
@@ -75,8 +69,7 @@
       "stamp",
       "master",
       "armed",
-      "input",
-      "clips"
+      "input"
     ],
     "type": "object"
   },
@@ -6113,43 +6106,6 @@
       "strip"
     ],
     "type": "string"
-  },
-  "RowClip": {
-    "description": "A clip on a part's row of the arrange view: where it is and what it\nis. `clip_get` gives its other fields.",
-    "properties": {
-      "id": {
-        "format": "uint64",
-        "minimum": 0,
-        "type": "integer"
-      },
-      "kind": {
-        "type": "string",
-        "x-teal": "ClipKind"
-      },
-      "length": {
-        "format": "double",
-        "type": "number"
-      },
-      "muted": {
-        "type": "boolean"
-      },
-      "name": {
-        "type": "string"
-      },
-      "start": {
-        "format": "double",
-        "type": "number"
-      }
-    },
-    "required": [
-      "id",
-      "start",
-      "length",
-      "name",
-      "kind",
-      "muted"
-    ],
-    "type": "object"
   },
   "ScopeExportOptions": {
     "additionalProperties": false,

@@ -2976,6 +2976,9 @@ ui().layer(
     if label and c.width > #label + 2 then
       c.buf:text(c.width - #label - 1, 0, label, current and "ExCurrent" or "ExMatch")
     end
+  end,
+  function(): boolean
+    return view_state ~= nil
   end
 )
 
