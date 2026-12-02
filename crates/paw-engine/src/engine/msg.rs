@@ -39,9 +39,11 @@ pub enum Msg {
         /// plays into it before its devices.
         mono: bool,
     },
+    /// Put a device in a slot. [`Msg::insert_device`] makes it.
     InsertDevice {
         slot: DeviceSlot,
         device: Box<dyn Device>,
+        loudness: DeviceLoudness,
     },
     /// Give a device a buffer for its side-chain, which the part it listens
     /// to fills each block, or take it away with `None`.
@@ -232,10 +234,24 @@ pub enum Msg {
     SetQuality(crate::Quality),
 }
 
+/// The window that measures the loudness of a device's output. The thread
+/// that sends the device makes it and the garbage takes it back, so the
+/// audio thread does not write new memory for it, and a slot of the table
+/// of devices stays small.
+pub struct DeviceLoudness(pub(super) Box<crate::plan::LoudnessWindow>);
+
+impl Msg {
+    /// Put `device` in `slot`, with an empty loudness window.
+    pub fn insert_device(slot: DeviceSlot, device: Box<dyn Device>) -> Self {
+        Self::InsertDevice { slot, device, loudness: DeviceLoudness(Box::default()) }
+    }
+}
+
 /// What the audio thread hands back to drop on another thread. The values
 /// are never read: each variant holds its box only until the drop.
 #[expect(dead_code, reason = "held only to be dropped off the audio thread")]
 pub(super) enum Garbage {
+    Loudness(DeviceLoudness),
     Part(Box<PartRt>),
     Device(Box<dyn Device>),
     Schedule(Box<Schedule>),

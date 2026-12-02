@@ -283,6 +283,29 @@ test("what an extension registers is its own, and unloading it takes all of it a
   _G.owner_heard = nil
 end)
 
+test("with no extension loaded, a key and a command of the core have no owner and read no stack", function()
+  local loaded = paw.ext.loaded
+  local getinfo = debug.getinfo
+  T.after(function()
+    rawset(debug, "getinfo", getinfo)
+    paw.ext.loaded = loaded
+    paw.keymap.del("<F35>")
+    paw.commands.specs:remove("startprobe")
+  end)
+  paw.ext.loaded = {}
+  local reads = 0
+  rawset(debug, "getinfo", function(...)
+    reads = reads + 1
+    return getinfo(...)
+  end)
+  paw.keymap.set("<F35>", function() end, { desc = "Probe" })
+  paw.command("startprobe", function() end, { desc = "Probe" })
+  rawset(debug, "getinfo", getinfo)
+  eq(reads, 0, "reads of the stack")
+  eq(paw.keymap.mappings:get("n global <F35>").ext, nil, "the key's owner")
+  eq(paw.commands.specs:owner("startprobe"), nil, "the command's owner")
+end)
+
 test(":bnext goes past the view of an extension that was unloaded", function()
   T.start()
   local root = dir("shown")

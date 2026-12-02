@@ -19,7 +19,7 @@ use paw_engine::record::{AudioCapture, Take, TakeShared};
 use paw_engine::GraphPlan;
 use paw_engine::{
     AudioData, AudioRegion, AutoLane, AutoTarget, Automation, ClipSet, Delay, DeviceSlot, Engine,
-    EngineHandle, KeyRt, MAX_BLOCK, Msg, OutRt, Pool, Quality, Registry, SchedEntry, Schedule,
+    EngineHandle, KeyRt, MAX_BLOCK, MAX_DEVICES, Msg, OutRt, Pool, Quality, Registry, SchedEntry, Schedule,
     SendRt, StateChange, StateLane, Switch, PartRt, PartSlot,
 };
 use paw_types::chain::{Chain, SplitKinds};
@@ -347,10 +347,7 @@ fn the_audio_thread_never_allocates() {
             let dev = DeviceSlot((i * kinds.len() + k) as u32);
             send(
                 &mut handle,
-                Msg::InsertDevice {
-                    slot: dev,
-                    device: device(kind),
-                },
+                Msg::insert_device(dev, device(kind)),
             );
         }
         let chain: Box<[DeviceSlot]> = (0..kinds.len())
@@ -765,10 +762,7 @@ fn the_audio_thread_never_allocates() {
             );
             send(
                 &mut handle,
-                Msg::InsertDevice {
-                    slot: DeviceSlot(dev.0 + 2),
-                    device: device("gain"),
-                },
+                Msg::insert_device(DeviceSlot(dev.0 + 2), device("gain")),
             );
             let chain: Box<[DeviceSlot]> = (0..kinds.len())
                 .rev()
@@ -896,11 +890,13 @@ fn the_audio_thread_never_allocates() {
     );
     send(
         &mut handle,
-        Msg::InsertDevice {
-            slot: DeviceSlot(u32::MAX - 1),
-            device: device("delay"),
-        },
+        Msg::insert_device(DeviceSlot(u32::MAX - 1), device("delay")),
     );
+    send(
+        &mut handle,
+        Msg::insert_device(DeviceSlot(MAX_DEVICES as u32 - 1), device("gain")),
+    );
+    send(&mut handle, Msg::RemoveDevice { slot: DeviceSlot(MAX_DEVICES as u32 - 1) });
     send(
         &mut handle,
         Msg::SetGraph { slot: PartSlot(999).into(), plan: GraphPlan::serial(&[DeviceSlot(1), DeviceSlot(2)]) },
@@ -1109,7 +1105,7 @@ fn plans_with_splits_never_allocate() {
     let slot = PartSlot(1);
     send(&mut handle, Msg::InsertPart { slot, part: PartRt::new() });
     for (n, kind) in KINDS.into_iter().enumerate() {
-        send(&mut handle, Msg::InsertDevice { slot: DeviceSlot(n as u32), device: device(kind) });
+        send(&mut handle, Msg::insert_device(DeviceSlot(n as u32), device(kind)));
     }
     let tone: paw_engine::Samples = vec![0.1f32; 4096].into();
     let audio = Arc::new(AudioData { sample_rate: SR as u32, channels: [tone.clone(), tone] });
@@ -1173,7 +1169,7 @@ fn modulation_never_allocates() {
     let slot = PartSlot(1);
     send(&mut handle, Msg::InsertPart { slot, part: PartRt::new() });
     for (n, kind) in ["synth", "gain"].into_iter().enumerate() {
-        send(&mut handle, Msg::InsertDevice { slot: DeviceSlot(n as u32), device: device(kind) });
+        send(&mut handle, Msg::insert_device(DeviceSlot(n as u32), device(kind)));
     }
     let entries = vec![SchedEntry::new(slot, PartSlot::MASTER), SchedEntry::new(PartSlot::MASTER, PartSlot::NONE)];
     send(&mut handle, Msg::SetSchedule(Box::new(Schedule::new(entries, 0))));
@@ -1224,7 +1220,7 @@ fn an_engine_at_rest_never_allocates() {
         let part = PartRt::new();
         send(&mut handle, Msg::InsertPart { slot, part });
         let (dev, device) = (DeviceSlot(n), device("synth"));
-        send(&mut handle, Msg::InsertDevice { slot: dev, device });
+        send(&mut handle, Msg::insert_device(dev, device));
         send(&mut handle, Msg::SetGraph { slot: slot.into(), plan: GraphPlan::serial(&[dev]) });
         entries.push(SchedEntry::new(slot, PartSlot::MASTER));
     }

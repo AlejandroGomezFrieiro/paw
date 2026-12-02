@@ -55,7 +55,7 @@ fn project(sleep: bool) -> (Engine, EngineHandle) {
             send(
                 &mut handle,
                 &mut engine,
-                Msg::InsertDevice { slot: dev, device },
+                Msg::insert_device(dev, device),
             );
             if dev.0 % 3 == 1 {
                 // Half wet, and the dry signal held back 9000 frames: longer than
@@ -193,7 +193,7 @@ fn stopped(sleep: bool, chains: &[&[&str]]) -> (Engine, EngineHandle) {
             let device = factory.create(SR as f32, MAX_BLOCK).unwrap().device;
             let dev = DeviceSlot(next);
             next += 1;
-            send(&mut handle, &mut engine, Msg::InsertDevice { slot: dev, device });
+            send(&mut handle, &mut engine, Msg::insert_device(dev, device));
             chain.push(dev);
         }
         send(&mut handle, &mut engine, Msg::SetGraph { slot: slot.into(), plan: GraphPlan::serial(&chain) });

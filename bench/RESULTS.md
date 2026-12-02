@@ -137,6 +137,137 @@ MB), 30 kB a part. The larger kernel types (a clip is 392 bytes
 against 296, a note 80 against 56) give about 3 kB of it. I did not
 find the rest.
 
+## 2026-12-02: the start time and the memory at the start
+
+The section of 2026-12-01 found a start with no project of 83 ms to the
+first frame (35 ms on 2026-11-21), 66 MB of resident memory after it, and
+224 MB in the daws harness while the demo song plays (38 MB on
+2026-11-19). This section finds the causes and gives two fixes.
+
+The measure: `bench/profile/icount.py` (new) counts the instructions in
+user space of paw and of all its threads. The load of the machine does not
+change the count. Each build is a `bench/build.sh` build.
+
+paw starts in a
+pseudo-terminal of 187x56 through `drive.py` (`--clean --no-plugins
+--audio null`, scratch folders, the working folder has no manual), shows
+its first frame, waits 300 ms with no frame, and quits. The memory is read
+at the end of the 300 ms. The load average was 17 to 42 for all runs (two
+other builders built at the same time), so the times to the first frame
+have a large spread. The counts and the memory do not.
+
+### The fixes
+
+| Start with no project | Before (dccfd9f) | After (this branch) |
+| --- | ---: | ---: |
+| instructions, median of 10 (M) | 501 (486 to 509) | 340 (318 to 369) |
+| first frame (ms), median of 10, load 18 to 20 | 84 (63 to 96) | 58 (50 to 78) |
+| resident memory (MB) | 67.3 | 55.5 |
+| of which anonymous (MB) | 33.6 | 21.6 |
+| Lua heap (MB) | 10.9 | 11.0 |
+
+| Start with the large project (64 parts, 50 000 notes) | Before | After |
+| --- | ---: | ---: |
+| instructions, start and 300 ms after, median of 3 (M) | 2 685 | 2 531 |
+| first frame (ms), median of 3, load 17 to 18 | 205 (169 to 258) | 141 (136 to 147) |
+| resident memory (MB) | 115.6 | 112.1 |
+
+1. `paw.ext.caller` walked up to 64 levels of the stack with
+   `debug.getinfo` for each entry that a registry (`paw.registry`) or the
+   command table puts, to find the extension that owns it. The core puts
+   about 2 000 entries at the start, before any extension loads, and each
+   walk went to the bottom of the stack and found nothing. The walk now
+   stops at once when no extension is loaded. It was a third of the
+   instructions of the start (170 M of 525 M), and its garbage held about
+   10 MB of the memory after the start. A test in
+   `tests/extensions_api.lua` counts the reads of the stack.
+2. The engine wrote all 8 192 slots of its device table in `Engine::new`.
+   Since 268ad37 (2026-11-29: the loudness window of the devices view in
+   each `DeviceRt`), a slot is about 520 bytes, so this was 4.3 MB at each
+   start and for each offline render. The main thread now makes the
+   loudness window of a device in a `Box` and sends it with the device
+   (`Msg::insert_device`), and the garbage takes it back. A slot is at
+   most 80 bytes, so the whole table is 0.6 MB. The audio thread writes
+   only memory that the main thread wrote before. An assertion at compile time in
+   the engine keeps a slot at 128 bytes or less. A first version of the
+   fix let the audio thread grow the table into new pages. It saved
+   0.6 MB more, but each new page was a page fault on the audio thread.
+
+The memory after the fixes is the median of two rounds (load 18 to 22).
+The numbers of instructions and of the first frame are from the first
+version of fix 2, which does the same work at the start.
+
+### Where the rest of the growth comes from
+
+The builds at the end of each day. The walk column is the same build with
+the walk stopped (`LUA_PATH` puts a copy of `paw/ext.lua` with the fix of
+that day before the built-in one). Instructions in M, median of 3; memory
+in MB.
+
+| Build | Instructions | With no walk | Resident | Anonymous | Lua heap |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 959eb89 (2026-11-21, the profile) | 201 | 160 | 32.2 | 12.0 | 5.6 |
+| 1bebd07 (end of 2026-11-22) | 224 | 180 | 36.6 | 13.2 | 6.6 |
+| c50db46^1 (before `paw.registry`) | 270 | 211 | 38.8 | 14.4 | 9.0 |
+| c50db46 (merge of `paw.registry`) | 272 | 206 | 38.9 | 14.3 | 9.1 |
+| 3f7613e^1 (before mimalloc) | 304 | 227 | 42.6 | 18.0 | 7.2 |
+| 3f7613e (merge of mimalloc, 2e7374c) | 272 | 212 | 44.8 | 19.8 | 7.3 |
+| 17b517a (end of 2026-11-23) | 333 | 222 | 48.1 | 22.4 | 8.0 |
+| 4fce2cd (end of 2026-11-24) | 406 | 280 | 52.0 | 23.6 | 8.9 |
+| 9387914 (end of 2026-11-26) | 435 | 297 | 51.4 | 24.7 | 9.0 |
+| 25eae52 (end of 2026-11-29) | 460 | 318 | 60.4 | 32.0 | 9.5 |
+| 646dacf (end of 2026-11-30) | 509 | 342 | 66.3 | 33.5 | 10.9 |
+| this branch | 345 | 345 | 55.5 | 21.6 | 11.0 |
+
+- No one commit added the cost of the walk. It grew from 41 M to 170 M
+  with the number of entries that the core puts and with the depth of the
+  stack at each put: more modules, which `require` one another.
+- The modules that the start loads went from 143 to 257, and the
+  instructions of the kernel thread in them (each module's own, counted
+  with a wrapper of `require` on the same counter, walk stopped) from 101 M
+  to 224 M. The 120 new modules have 88 M of it: most are parts of
+  modules that were split, some load at the start now and did not before
+  (`paw.export`, `paw.insert`, `paw.nest`, the piano roll's takes, lanes
+  and singer, the graph view's keys). The modules that both builds load
+  grew by 39 M: `paw.defaults.keys` 7.8 M, `paw.mixer_rows` 4.1 M,
+  `paw.views.eventlist` 3.5 M, `paw.scope` 2.7 M. Most of it is key
+  mappings and the code of each module's main chunk. No other single
+  defect showed in a profile of `paw.defaults.keys`.
+- The work after the requires to the end of the 300 ms (the first frame,
+  the views, the collector at idle) went from 32 M to 107 M of the kernel
+  thread.
+- mimalloc (2e7374c) takes 10 % fewer instructions than the allocator of
+  the C library for the start (368 M against 412 M, both with no walk, this branch's
+  base), and holds 2.3 MB more anonymous memory.
+- The file pages of the binary that the start touches went from 15 MB to
+  28 MB (the binary from 38 MB to 59 MB: the bytecode, Teal output and
+  declarations of the runtime, and more code). They are clean pages of the
+  page cache that the kernel can drop and processes share, so they count
+  in the resident memory but cost no memory of paw's own.
+
+### 224 MB while the demo song plays
+
+The daws harness (`bench/daws/paw.sh`) starts paw in the folder of the
+checkout. The help index (`paw.help`, made at idle since b2a639b on
+2026-11-21, after the numbers of [the daws results](DAWS.md)) finds the manual in the working
+folder and reads all of it: 260 pages, 62 883 rendered lines. The index
+adds about 60 MB to the Lua heap (the rendered lines alone are 42 MB), and
+its garbage during the build takes the resident memory to 225 MB about 3 s
+after the start. It is the same while paw plays and while it does not.
+Playback adds 1 to 2 MB a second of Lua garbage, which the collector takes
+back.
+
+| `paw.sh tui-pty arrange`, 20 s | Before | After |
+| --- | ---: | ---: |
+| from the folder of the checkout (MB) | 240 | 238 |
+| from a scratch folder (MB) | 88 | 78 |
+
+An installed paw finds its manual in `$PAW_HOME` and makes the same index.
+The memory of the index is not changed here: a smaller index (pages
+rendered when they open, one shared empty table for the lines with no
+links, codes or spans) is a change of the design of `:help` and
+`:helpgrep`.
+
 ## 2026-12-02: the terminal writer thread, before and after its fix
 
 The base is dccfd9f (`main` with the results of 2026-12-01). The fix is
