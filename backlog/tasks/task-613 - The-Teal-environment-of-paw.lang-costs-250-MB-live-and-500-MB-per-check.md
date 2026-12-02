@@ -4,9 +4,10 @@ title: The Teal environment of paw.lang costs 250 MB live and 500 MB per check
 status: To Do
 assignee: []
 created_date: '2026-12-02T14:31:00Z'
+updated_date: '2026-12-02T16:00:00Z'
 labels:
   - agent:builder
-milestone: m-18
+milestone: m-24
 dependencies: []
 priority: medium
 ordinal: 881000

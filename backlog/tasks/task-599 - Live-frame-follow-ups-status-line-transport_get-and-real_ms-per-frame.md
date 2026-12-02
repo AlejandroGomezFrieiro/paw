@@ -4,6 +4,7 @@ title: 'Live frame follow-ups: status line, transport_get and real_ms per frame'
 status: To Do
 assignee: []
 created_date: '2026-12-02T08:27:00Z'
+updated_date: '2026-12-02T18:05:00Z'
 labels:
   - agent:worker
   - m-23
@@ -30,3 +31,9 @@ From m-23 R6 (2026-12-02). While playing, a live frame still spends about 300 K 
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+12-02: waits for TASK-617 (Rust draws, Lua describes), which may absorb or change it.
+<!-- SECTION:NOTES:END -->

@@ -1,12 +1,13 @@
 ---
 id: TASK-614
 title: A long turn runs with the Lua collector stopped until the turn ends
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-12-02T14:34:00Z'
+updated_date: '2026-12-02T19:08:00Z'
 labels:
   - agent:builder
-milestone: m-18
+milestone: m-24
 dependencies: []
 priority: high
 ordinal: 882000
@@ -35,3 +36,11 @@ Review of TASK-609 (12-02). The collector job (runtime/lua/paw/collector.tl) sto
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+12-02: fixed by TASK-615 commit 99f54f5b (collector always runs), merges with 615.
+
+On main in merge 963da51a98dca (2026-12-02), set Done by tools/board-sync.sh.
+<!-- SECTION:NOTES:END -->

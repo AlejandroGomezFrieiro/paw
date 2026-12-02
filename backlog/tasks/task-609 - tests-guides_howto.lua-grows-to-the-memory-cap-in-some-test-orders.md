@@ -1,10 +1,10 @@
 ---
 id: TASK-609
 title: tests/guides_howto.lua grows to the memory cap in some test orders
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-02T13:44:00Z'
-updated_date: '2026-12-02T13:45:00Z'
+updated_date: '2026-12-02T17:15:00Z'
 labels:
   - agent:builder
 milestone: m-24
@@ -35,3 +35,9 @@ Release gate run 2 (12-02), suite --shuffle 202: guides_howto.lua peaked at 3903
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+12-02: superseded by TASK-615 (ADR 0123: the collector always runs; the collector job is removed). Branch task-609-howto-memory is not merged. Cause for AC #1: the stopped collector plus the Teal compiles of a cold cache.
+<!-- SECTION:NOTES:END -->
