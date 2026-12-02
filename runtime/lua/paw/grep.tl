@@ -155,7 +155,12 @@ local part_devices = api.part_get as function(id: integer, key: string): {intege
 --- Give `add` the records of a part: its name, its comment and its
 --- devices' names.
 local function part_records(id: integer, add: function(Found))
-  local name = part_text(id, "name")
+  local ok, name = pcall(part_text, id, "name")
+  if not ok then
+    return
+  end
+  local m = meta_of(part_meta(id, "meta"))
+  local devices = part_devices(id, "devices") or {}
   local function put(text: string, field: string, location: contracts.Location)
     if text then
       add({text = one_line(text), field = field, location = location, where = name})
@@ -163,9 +168,8 @@ local function part_records(id: integer, add: function(Found))
   end
   local loc: contracts.Location = {uri = A.part(id)}
   put(name, "part", loc)
-  local m = meta_of(part_meta(id, "meta"))
   put(m and str(m.comment), "comment", loc)
-  for _, d in ipairs(part_devices(id, "devices") or {}) do
+  for _, d in ipairs(devices) do
     local device = try(api.device_get, d)
     if device then
       put(device.name, "device", {uri = A.device(d)})
@@ -189,8 +193,11 @@ local function clip_records(part: integer, part_name: string, words: types.ClipW
   local clip: QueryModule.Node
   for _, n in ipairs(words.notes) do
     if not clip then
-      local data = api.clip_get(words.id) as contracts.QueryData
-      clip = {kind = "clip", id = words.id, data = data, part = part, clip = words.id}
+      local data = try(api.clip_get, words.id)
+      if not data then
+        return
+      end
+      clip = {kind = "clip", id = words.id, data = data as contracts.QueryData, part = part, clip = words.id}
     end
     local nloc: contracts.Location = n.id and {uri = A.note(words.id, n.id)} or loc
     local nwhere: string
@@ -224,8 +231,8 @@ M.source(
   "clips",
   function(add: function(Record))
     for _, id in ipairs(api.part_list()) do
-      local name = part_text(id, "name")
-      for _, words in ipairs(api.clip_words(id)) do
+      local ok, name = pcall(part_text, id, "name")
+      for _, words in ipairs(ok and try(api.clip_words, id) or {}) do
         clip_records(id, name, words, add as function(Found))
       end
     end

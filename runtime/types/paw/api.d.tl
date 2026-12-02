@@ -303,7 +303,7 @@ local record api
    nest_unique: function(clip: integer): integer
    node_get: function(id: integer): types.GraphNode
    node_set: function(id: integer, patch: types.NodeChanges)
-   note_find: function(part: integer, tests: {types.FieldTest}): {types.FoundNotes}
+   note_find: function(part: integer, tests: {types.FieldTest}, only?: {integer}): {types.FoundNotes}
    note_off: function(part: integer, pitch?: integer)
    note_on: function(part: integer, pitch: integer, velocity?: number, attr?: types.NoteAttr)
    notes_chords: function(starts: {number}, together: number): {{integer}}

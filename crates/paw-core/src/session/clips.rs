@@ -50,10 +50,10 @@ impl Session {
 
     /// The MIDI clips of a part with notes that pass each test, in
     /// timeline order, and those notes (`paw.query`).
-    pub(crate) fn note_find(&self, part: Id, tests: &[search::FieldTest]) -> Result<Vec<FoundNotes<'_>>> {
+    pub(crate) fn note_find(&self, part: Id, only: Option<&[Id]>, tests: &[search::FieldTest]) -> Result<Vec<FoundNotes<'_>>> {
         Ok(self
             .doc
-            .note_find(part, tests)?
+            .note_find(part, only, tests)?
             .into_iter()
             .map(|found| FoundNotes { clip: self.listed_view(found.clip, part), notes: found.notes, places: found.places })
             .collect())

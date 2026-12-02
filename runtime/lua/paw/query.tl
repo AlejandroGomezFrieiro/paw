@@ -265,11 +265,13 @@ local record Found
 end
 
 --- What one run of a query reads once: the parts, the clips that it may
---- read, the split tests of each step, and the notes that the kernel
---- found for each list of tests, by part.
+--- read (a set, and the same ids as a list), the split tests of each
+--- step, and the notes that the kernel found for each list of tests, by
+--- part.
 local record Cache
   parts: Parts
   clips: {integer: boolean}
+  clip_list: {integer}
   splits: {Step: Split}
   notes: {{FieldTest}: {integer: Found}}
 end
@@ -352,28 +354,25 @@ local function find_notes(cache: Cache, part: Node, tests: {FieldTest}): Found
     return by_part[part.id]
   end
   local found: Found = {clips = {}, notes = {}}
-  local only = cache.clips
-  for _, f in ipairs(api.note_find(part.id, tests)) do
+  for _, f in ipairs(api.note_find(part.id, tests, cache.clip_list)) do
     local c = f.clip
-    if not only or only[c.id] then
-      local clip: Node = {kind = "clip", id = c.id, data = c as Data, parent = part, part = c.part, clip = c.id}
-      local nodes: {Node} = {}
-      local notes, places = f.notes, f.places
-      for i = 1, #notes do
-        local n = notes[i]
-        nodes[i] = {
-          kind = "note",
-          id = n.id,
-          data = n as Data,
-          parent = clip,
-          part = c.part,
-          clip = c.id,
-          place = places[i],
-        }
-      end
-      found.clips[#found.clips + 1] = clip
-      found.notes[c.id] = nodes
+    local clip: Node = {kind = "clip", id = c.id, data = c as Data, parent = part, part = c.part, clip = c.id}
+    local nodes: {Node} = {}
+    local notes, places = f.notes, f.places
+    for i = 1, #notes do
+      local n = notes[i]
+      nodes[i] = {
+        kind = "note",
+        id = n.id,
+        data = n as Data,
+        parent = clip,
+        part = c.part,
+        clip = c.id,
+        place = places[i],
+      }
     end
+    found.clips[#found.clips + 1] = clip
+    found.notes[c.id] = nodes
   end
   by_part[part.id] = found
   return found
@@ -447,7 +446,6 @@ local function children(cache: Cache, node: Node, wanted: string, tests: {FieldT
     if wanted == "*" or wanted == "note" then
       local notes = find_notes(cache, node.parent, wanted == "note" and tests or NO_TESTS).notes[node.id] or {}
       if wanted == "note" and #out == 0 then
-        -- The list of the cache itself: the callers only read it.
         return notes
       end
       for i = 1, #notes do
@@ -1509,7 +1507,14 @@ local lazy: metatable<Node> = {
 ---   for _, n in ipairs(paw.query("note[pitch>=c6]")) do print(n.data.pitch) end
 function M.run(q: Query, opts?: RunOptions): {Node}
   local parsed = M.parse(q)
-  local cache: Cache = {clips = opts and opts.clips, splits = {}, notes = {}}
+  local only = opts and opts.clips
+  local cache: Cache = {clips = only, splits = {}, notes = {}}
+  if only then
+    cache.clip_list = {}
+    for id in pairs(only) do
+      cache.clip_list[#cache.clip_list + 1] = id
+    end
+  end
   local root: Node = {kind = "project", data = {}}
   local out: {Node} = {}
   local seen: {string: boolean} = #parsed.selectors > 1 and {} or nil

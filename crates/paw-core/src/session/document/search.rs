@@ -7,6 +7,7 @@
 //! Lua keeps no copy of the notes from one search to the next.
 
 use std::borrow::Cow;
+use std::collections::HashSet;
 
 use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
@@ -306,12 +307,15 @@ impl Document {
     }
 
     /// The MIDI clips of a part with notes that pass every test, in the
-    /// order of their starts, and those notes.
-    pub(crate) fn note_find(&self, part: Id, tests: &[FieldTest]) -> Result<Vec<NotesOfClip<'_>>> {
+    /// order of their starts, and those notes. With `only`, the clips of
+    /// the part that are in it.
+    pub(crate) fn note_find(&self, part: Id, only: Option<&[Id]>, tests: &[FieldTest]) -> Result<Vec<NotesOfClip<'_>>> {
         check_fields(tests, "note", TestField::is_of_note)?;
+        let only: Option<HashSet<Id>> = only.map(|ids| ids.iter().copied().collect());
         Ok(self
             .clips_in_order(part)?
             .into_iter()
+            .filter(|clip| only.as_ref().is_none_or(|ids| ids.contains(&clip.id)))
             .filter_map(|clip| {
                 let ClipContent::Midi { notes, .. } = &clip.content else { return None };
                 let (places, notes): (Vec<usize>, Vec<&Note>) = notes
@@ -411,7 +415,7 @@ mod tests {
     /// The places in clip 3 of the notes that pass `query`.
     fn check_notes(query: serde_json::Value, want: &[usize]) {
         let doc = document();
-        let found = doc.note_find(1, &tests(query.clone())).unwrap();
+        let found = doc.note_find(1, None, &tests(query.clone())).unwrap();
         let places: Vec<(Id, Vec<usize>)> = found.into_iter().map(|f| (f.clip.id, f.places)).collect();
         let want: Vec<(Id, Vec<usize>)> = if want.is_empty() { vec![] } else { vec![(3, want.to_vec())] };
         assert_eq!(places, want, "the notes of {query}");
@@ -480,9 +484,19 @@ mod tests {
     }
 
     #[test]
+    fn a_query_of_some_clips_reads_only_their_notes() {
+        let doc = document();
+        let clips_of = |only: &[Id]| -> Vec<Id> {
+            doc.note_find(1, Some(only), &[]).unwrap().into_iter().map(|f| f.clip.id).collect()
+        };
+        assert_eq!(clips_of(&[3]), [3], "the clip given");
+        assert_eq!(clips_of(&[4, 9]), Vec::<Id>::new(), "an audio clip and a clip of another part have no notes");
+    }
+
+    #[test]
     fn a_test_of_a_field_that_the_thing_does_not_have_is_an_error() {
         let doc = document();
-        let Err(error) = doc.note_find(1, &tests(json!([{ "field": "muted", "op": "set" }]))) else {
+        let Err(error) = doc.note_find(1, None, &tests(json!([{ "field": "muted", "op": "set" }]))) else {
             panic!("a note has no field muted");
         };
         assert_eq!(error.to_string(), "a note has no field `Muted` to test");

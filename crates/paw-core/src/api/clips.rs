@@ -569,9 +569,10 @@ functions! {
     /// The MIDI clips of a part that have notes that pass every test of a
     /// query, in timeline order, each with those notes and the place of
     /// each in the clip (from 1). `paw.query` gives the tests that the
-    /// fields of the project answer.
-    fn note_find(_, sh, part: Id, tests: Data<Vec<FieldTest>>) -> Vec<FoundNotes<'_>> =
-        sh.session.borrow().note_find(part, &tests.0).lua();
+    /// fields of the project answer. With `only`, only the clips of the
+    /// part that are in it.
+    fn note_find(_, sh, part: Id, tests: Data<Vec<FieldTest>>, only: Option<Vec<Id>>) -> Vec<FoundNotes<'_>> =
+        sh.session.borrow().note_find(part, only.as_deref(), &tests.0).lua();
     /// The clips of a part that pass every test of a query, in timeline
     /// order, as `clip_list` gives them.
     fn clip_find(_, sh, part: Id, tests: Data<Vec<FieldTest>>) -> Vec<ClipView<'_>> =

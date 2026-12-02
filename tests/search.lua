@@ -325,6 +325,20 @@ test("search: after an edit with a key, :vimgrep and a query find what the edit 
   eq(#paw.qf.current().entries, 4, "the same places")
 end)
 
+test("search: a clip or a part that goes while :vimgrep reads leaves the records of the others", function()
+  local s = song()
+  local texts, gone = {}, false
+  paw.grep.sources:get("clips")(function(r)
+    texts[#texts + 1] = r.text
+    if not gone then
+      gone = true
+      api.clip_remove(s.p1.id)
+      api.part_remove(s.violas.id)
+    end
+  end)
+  eq(table.concat(texts, " "), "pizz arco pizz 2 Verse la staccato lo", "the rest of the part, not the part that went, then the piano")
+end)
+
 test("search: the live grep picker finds any text, and goes there", function()
   local s = song()
   paw.pick("grep")
@@ -438,22 +452,20 @@ end)
 
 test("search: a field that an extension adds or replaces is read by its function", function()
   song()
-  local vel_replaced = false
+  local core_vel, core_name = paw.query.fields:get("note vel"), paw.query.fields:get("clip name")
   T.after(function()
     paw.query.fields:remove("note shade")
-    paw.query.fields:remove("clip name")
-    if vel_replaced then paw.query.fields:remove("note vel") end
+    paw.query.fields:put("note vel", core_vel)
+    paw.query.fields:put("clip name", core_name)
   end)
   paw.query.field("note", "shade", function(n) return n.data.pitch % 12 == 0 and "dark" or "light" end)
   eq(names(paw.query("note[shade=dark][pitch>=c5]")), "C5 C6", "a new field, with a field of the project")
   eq(names(paw.query("clip[name=pizz] > note[shade=light]")), "G4 E5", "under a clip")
   paw.query.field("note", "vel", function(n) return n.data.pitch end)
-  vel_replaced = true
   eq(names(paw.query("note[vel>80]")), "C6", "a field of the core that an extension replaces")
   paw.query.field("clip", "name", function(n) return "old " .. n.data.name end)
   eq(names(paw.query("clip[name^=old pizz]")), "pizz pizz 2 pizz", "a field of a clip too")
-  paw.query.fields:remove("note vel")
-  vel_replaced = false
+  paw.query.fields:put("note vel", core_vel)
   eq(names(paw.query("note[vel>110]")), "E5", "and the core's again when it goes")
 end)
 

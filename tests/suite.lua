@@ -1175,7 +1175,8 @@ end
 --
 -- After the tests of a part ran, the runner compares what a test can leave
 -- behind with how it was at the start of the run: the event handlers,
--- timers and key mappings that the code of a test file made, and the loaded
+-- timers, key mappings and query fields that the code of a test file made,
+-- the query fields of the core that a test removed, and the loaded
 -- extensions. The runner puts each of them back, so that the next part
 -- starts as it does in the full suite, whatever ran before it. A handler,
 -- timer or key mapping of test code that is still there, and an extension
@@ -1186,8 +1187,11 @@ end
 -- `tests/leaks-allowed.txt` lists the leaks that are known, one
 -- "<part> <kind>" on each line: the list only gets shorter.
 
-local kinds = { "hooks", "timers", "keys", "extensions", "engine", "midi", "step", "held", "plugins" }
-local watched = { hooks = true, timers = true, keys = true }
+local kinds = { "hooks", "timers", "keys", "query_fields", "extensions", "engine", "midi", "step", "held", "plugins" }
+local watched = { hooks = true, timers = true, keys = true, query_fields = true }
+-- The registries where a test also must not remove an entry that is not
+-- its own: an entry of the core that goes changes each test after it.
+local core_kept = { query_fields = true }
 
 -- Whether a function's source is a test file: a file of tests/ or of an
 -- extension, or a file of the fixture folder (tests/runner.lua).
@@ -1384,7 +1388,9 @@ local function differences(base, now)
       end
     end
     for key, value in pairs(base[kind]) do
-      if now[kind][key] == nil and made_by_tests(value) then words[#words + 1] = "-" .. label(key, value) end
+      if now[kind][key] == nil and (made_by_tests(value) or core_kept[kind]) then
+        words[#words + 1] = "-" .. label(key, value)
+      end
     end
     if #words > 0 then
       table.sort(words)
@@ -1433,6 +1439,11 @@ local function reset(base, now)
   for kind, reg in pairs(registries) do
     for key, value in pairs(now[kind]) do
       if value ~= base[kind][key] and made_by_tests(value) then pcall(put_back, reg, key, base[kind][key]) end
+    end
+    if core_kept[kind] then
+      for key, value in pairs(base[kind]) do
+        if now[kind][key] == nil then pcall(reg.put, reg, key, value) end
+      end
     end
   end
   unload_new_extensions(base)
