@@ -33,6 +33,7 @@ pub mod record;
 pub mod samples;
 pub mod slot;
 pub mod wav;
+mod zeroed;
 
 pub use automation::{AutoLane, AutoTarget, Automation, StateChange, StateLane};
 pub use backend::no_denormals;
