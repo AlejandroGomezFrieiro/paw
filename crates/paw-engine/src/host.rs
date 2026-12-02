@@ -11,6 +11,7 @@
 #![expect(clippy::float_cmp, reason = "debt: pay down")]
 
 use crate::device::ParamInfo;
+use crate::zeroed::Zeroed;
 use crate::{Device, Io, ProcessCtx};
 
 /// The longest latency the dry signal is held back to match, in frames.
@@ -29,36 +30,6 @@ pub fn params() -> [ParamInfo; 2] {
         ParamInfo::new(WET).name("Wet").range(0.0, 100.0).default_value(100.0).unit("%"),
         ParamInfo::new(GAIN).name("Output").range(-24.0, 24.0).unit("dB"),
     ]
-}
-
-/// Zeroed samples in memory of their own from the system, whose pages take
-/// no memory until they are written. Most devices have no latency, so the
-/// line that holds back their dry signal is never written, and costs them
-/// nothing (it was 128 kB a device). Made and dropped on the main thread.
-struct Zeroed {
-    map: memmap2::MmapMut,
-    len: usize,
-}
-
-impl Zeroed {
-    fn new(len: usize) -> Self {
-        // A private anonymous mapping: the system gives it zeroed.
-        let map = memmap2::MmapMut::map_anon(len * std::mem::size_of::<f32>()).unwrap_or_else(|_| {
-            std::alloc::handle_alloc_error(std::alloc::Layout::array::<f32>(len).expect("layout"))
-        });
-        Self { map, len }
-    }
-
-    fn as_ref(&self) -> &[f32] {
-        // SAFETY: the mapping is `len` f32s long and starts on a page, so
-        // it is aligned for f32; any four bytes are an f32.
-        unsafe { std::slice::from_raw_parts(self.map.as_ptr().cast(), self.len) }
-    }
-
-    fn as_mut(&mut self) -> &mut [f32] {
-        // SAFETY: as above, borrowed mutably through `&mut self`.
-        unsafe { std::slice::from_raw_parts_mut(self.map.as_mut_ptr().cast(), self.len) }
-    }
 }
 
 pub struct HostPath {
@@ -120,7 +91,7 @@ impl HostPath {
         if self.latency == 0 && latency > 0 {
             // Not written while there was no latency: it starts from silence.
             for ring in &mut self.ring {
-                ring.as_mut().fill(0.0);
+                ring.fill(0.0);
             }
             self.pos = 0;
         }
@@ -148,10 +119,10 @@ impl HostPath {
         if self.latency == 0 {
             return;
         }
-        let len = self.ring[0].len;
+        let len = self.ring[0].len();
         let n = n.min(self.dry[0].len());
         for ring in &mut self.ring {
-            let ring = ring.as_mut();
+            let ring = &mut ring[..];
             let first = (len - self.pos).min(n);
             ring[self.pos..self.pos + first].fill(0.0);
             ring[..n - first].fill(0.0);
@@ -174,7 +145,7 @@ impl HostPath {
         // A bypassed device holds nothing back: the part's lining up
         // leaves it out (see the schedule).
         let delay = if bypass { 0 } else { self.latency };
-        let len = self.ring[0].len;
+        let len = self.ring[0].len();
         let at = self.pos;
         // With a latency the input goes through the delay line always, so
         // that the dry signal is ready whenever the mix moves. Without one
@@ -182,7 +153,7 @@ impl HostPath {
         // never touches its memory: the dry signal is the input.
         if self.latency > 0 {
             for (ring, input) in self.ring.iter_mut().zip([&*io.left, &*io.right]) {
-                let ring = ring.as_mut();
+                let ring = &mut ring[..];
                 let first = (len - at).min(n);
                 ring[at..at + first].copy_from_slice(&input[..first]);
                 ring[..n - first].copy_from_slice(&input[first..n]);
@@ -202,8 +173,7 @@ impl HostPath {
                 dry[..n].copy_from_slice(&input[..n]);
                 return;
             }
-            let ring = ring.as_ref();
-            let from = (at + len - delay) % len;
+                        let from = (at + len - delay) % len;
             let first = (len - from).min(n);
             dry[..first].copy_from_slice(&ring[from..from + first]);
             dry[first..n].copy_from_slice(&ring[..n - first]);

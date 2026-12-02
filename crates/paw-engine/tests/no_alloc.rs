@@ -47,6 +47,12 @@ fn audio() -> bool {
 thread_local! {
     /// Violations on this thread alone, for tests that run beside others.
     static HERE: Cell<usize> = const { Cell::new(0) };
+    /// Bytes this thread asked the allocator for, on any thread mark.
+    static BYTES: Cell<usize> = const { Cell::new(0) };
+}
+
+fn count_bytes(size: usize) {
+    let _ = BYTES.try_with(|b| b.set(b.get() + size));
 }
 
 // SAFETY: every call goes on to `System` with the same arguments, so the
@@ -55,6 +61,7 @@ thread_local! {
 // destructor, and the counter is an atomic.
 unsafe impl GlobalAlloc for Guard {
     unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
+        count_bytes(layout.size());
         if audio() {
             VIOLATIONS.fetch_add(1, Ordering::Relaxed);
         }
@@ -62,6 +69,7 @@ unsafe impl GlobalAlloc for Guard {
         unsafe { System.alloc(layout) }
     }
     unsafe fn alloc_zeroed(&self, layout: Layout) -> *mut u8 {
+        count_bytes(layout.size());
         if audio() {
             VIOLATIONS.fetch_add(1, Ordering::Relaxed);
         }
@@ -77,6 +85,7 @@ unsafe impl GlobalAlloc for Guard {
         unsafe { System.dealloc(ptr, layout) }
     }
     unsafe fn realloc(&self, ptr: *mut u8, layout: Layout, new_size: usize) -> *mut u8 {
+        count_bytes(new_size);
         if audio() {
             VIOLATIONS.fetch_add(1, Ordering::Relaxed);
         }
@@ -1422,4 +1431,16 @@ fn built_in_effects_do_not_allocate() {
             info.kind
         );
     }
+}
+
+/// A delay holds 4 s of each channel. The allocator can give it memory
+/// that was freed before and write zeros on all of it, so the delay takes
+/// its lines from the system, whose pages cost nothing until written.
+#[test]
+fn a_new_delay_takes_its_long_lines_from_the_system_not_the_allocator() {
+    let before = BYTES.with(Cell::get);
+    let delay = device("delay");
+    let allocated = BYTES.with(Cell::get) - before;
+    drop(delay);
+    assert!(allocated < 64 * 1024, "a new delay asked the allocator for {allocated} bytes");
 }

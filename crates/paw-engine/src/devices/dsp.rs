@@ -16,6 +16,8 @@ use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 
 use atomic_float::AtomicF32;
 
+use crate::zeroed::Zeroed;
+
 pub use paw_types::gain::{db_to_lin, lin_to_db};
 
 /// `exp(-1 / (seconds * rate))`: the coefficient of a one-pole smoother
@@ -309,10 +311,12 @@ impl OnePole {
     }
 }
 
-/// A circular buffer of samples, its length a power of two.
-#[derive(Clone, Debug)]
+/// A circular buffer of samples, its length a power of two. A long line
+/// takes memory only where it is written (see [`Zeroed`]), so a delay that
+/// never hears a sound costs little. Made and dropped on the main thread.
+#[derive(Debug)]
 pub struct DelayLine {
-    buf: Vec<f32>,
+    buf: Zeroed,
     mask: usize,
     write: usize,
 }
@@ -322,7 +326,7 @@ impl DelayLine {
     pub fn new(frames: usize) -> Self {
         let len = (frames + 4).next_power_of_two();
         Self {
-            buf: vec![0.0; len],
+            buf: Zeroed::new(len),
             mask: len - 1,
             write: 0,
         }
