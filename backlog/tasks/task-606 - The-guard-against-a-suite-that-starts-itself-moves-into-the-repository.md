@@ -1,9 +1,10 @@
 ---
 id: TASK-606
 title: The guard against a suite that starts itself moves into the repository
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-02T10:05:00Z'
+updated_date: '2026-12-02T10:41:00Z'
 labels:
   - agent:worker
 milestone: m-24

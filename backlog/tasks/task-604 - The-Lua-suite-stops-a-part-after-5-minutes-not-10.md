@@ -1,9 +1,10 @@
 ---
 id: TASK-604
 title: The Lua suite stops a part after 5 minutes, not 10
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-02T10:05:00Z'
+updated_date: '2026-12-02T10:41:00Z'
 labels:
   - agent:worker
 milestone: m-24

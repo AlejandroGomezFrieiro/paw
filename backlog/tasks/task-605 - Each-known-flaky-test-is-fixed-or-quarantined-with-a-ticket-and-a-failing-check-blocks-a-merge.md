@@ -3,9 +3,10 @@ id: TASK-605
 title: >-
   Each known flaky test is fixed or quarantined with a ticket, and a failing
   check blocks a merge
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-02T10:05:00Z'
+updated_date: '2026-12-02T10:41:00Z'
 labels:
   - agent:builder
 milestone: m-24
