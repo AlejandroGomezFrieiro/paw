@@ -129,8 +129,9 @@ test("panes: a press gives a pane the keyboard, and a border dragged gives it a 
   eq(focused.view, "qflist", "and in the list's")
   local index
   for i, b in ipairs(P.state().borders) do
-    if b.dir == "v" then index = i end
+    if b.dir == "v" and b.y == by.qflist.y and b.x == by.qflist.x then index = i end
   end
+  eq(index ~= nil, true, "a border along the top of the list")
   P.border(index, 100, H - 10 * paw.canvas.cell.h)
   by = panes()
   eq(math.abs(by.qflist.h - 10 * paw.canvas.cell.h) <= paw.canvas.cell.h, true, "ten rows high: " .. by.qflist.h)
