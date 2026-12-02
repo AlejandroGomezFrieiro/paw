@@ -1280,6 +1280,43 @@
     ],
     "type": "object"
   },
+  "ClipWords": {
+    "description": "The words of a clip that a search reads: its name and comment, and each\nnote with a lyric or `meta`, in the order of the notes.",
+    "properties": {
+      "comment": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "id": {
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "name": {
+        "type": "string"
+      },
+      "notes": {
+        "items": {
+          "$ref": "#/$defs/Note"
+        },
+        "type": "array"
+      },
+      "start": {
+        "description": "Beats from the start of the song.",
+        "format": "double",
+        "type": "number"
+      }
+    },
+    "required": [
+      "id",
+      "name",
+      "start",
+      "notes"
+    ],
+    "type": "object"
+  },
   "Control": {
     "description": "A controller moving to a value at a point in a MIDI clip: a control\nchange, the pitch wheel, pressure, a registered or assignable controller,\nor a program change. With `key` it belongs to the note on that key\nalone, as MIDI 2.0 has it: that note's own pitch bend, pressure or\ncontroller.",
     "oneOf": [
@@ -1987,6 +2024,60 @@
       "closed"
     ],
     "type": "string"
+  },
+  "FieldTest": {
+    "additionalProperties": false,
+    "description": "A test of one field: `pitch>=c5`, `name*=pizz`, `muted`. The query\ngives a test of text (`^=`, `$=`, `*=`) only on a field of text or of\ntrue and false, and a test of a number field only with values that are\nnumbers, pitches or true and false. Other tests stay in Lua.",
+    "properties": {
+      "field": {
+        "$ref": "#/$defs/TestField"
+      },
+      "op": {
+        "$ref": "#/$defs/TestOp"
+      },
+      "values": {
+        "description": "Any one of them can match, and with `ne` each must.",
+        "items": {
+          "$ref": "#/$defs/TestValue"
+        },
+        "type": "array"
+      }
+    },
+    "required": [
+      "field",
+      "op"
+    ],
+    "type": "object"
+  },
+  "FoundNotes": {
+    "description": "The notes of one clip that pass the tests, with the place of each in the\nclip, from 1.",
+    "properties": {
+      "clip": {
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "notes": {
+        "items": {
+          "$ref": "#/$defs/Note"
+        },
+        "type": "array"
+      },
+      "places": {
+        "items": {
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "type": "array"
+      }
+    },
+    "required": [
+      "clip",
+      "notes",
+      "places"
+    ],
+    "type": "object"
   },
   "FreezeKey": {
     "additionalProperties": false,
@@ -2978,6 +3069,28 @@
     "required": [
       "from",
       "to"
+    ],
+    "type": "object"
+  },
+  "NameHit": {
+    "description": "A row of a view that a name matches: a part's name (no `start`), or the\nname of a clip on it that starts at `start`.",
+    "properties": {
+      "row": {
+        "description": "The place of the part in the list that was given, from 1.",
+        "format": "uint",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "start": {
+        "format": "double",
+        "type": [
+          "number",
+          "null"
+        ]
+      }
+    },
+    "required": [
+      "row"
     ],
     "type": "object"
   },
@@ -5198,6 +5311,167 @@
       "beat",
       "bpm"
     ],
+    "type": "object"
+  },
+  "TestField": {
+    "description": "A field of a note or a clip that Rust reads.",
+    "oneOf": [
+      {
+        "enum": [
+          "velocity",
+          "length"
+        ],
+        "type": "string"
+      },
+      {
+        "const": "pitch",
+        "description": "A note's MIDI number.",
+        "type": "string"
+      },
+      {
+        "const": "vel",
+        "description": "A note's velocity (also `velocity`).",
+        "type": "string"
+      },
+      {
+        "const": "len",
+        "description": "A note's length in beats (also `length`), or a clip's.",
+        "type": "string"
+      },
+      {
+        "const": "start",
+        "description": "Beats from the start of the clip to a note, or from the start of the\nsong to a clip.",
+        "type": "string"
+      },
+      {
+        "const": "end",
+        "description": "Where a note or a clip ends, in the same beats as its start.",
+        "type": "string"
+      },
+      {
+        "const": "at",
+        "description": "The beat of the song where a note starts.",
+        "type": "string"
+      },
+      {
+        "const": "lyric",
+        "description": "A note's lyric.",
+        "type": "string"
+      },
+      {
+        "const": "name",
+        "description": "A clip's name.",
+        "type": "string"
+      },
+      {
+        "const": "kind",
+        "description": "A clip's kind: `midi`, `audio`, and others.",
+        "type": "string"
+      },
+      {
+        "const": "notes",
+        "description": "The count of notes of a MIDI clip.",
+        "type": "string"
+      },
+      {
+        "const": "muted",
+        "description": "Whether a clip is muted.",
+        "type": "string"
+      }
+    ]
+  },
+  "TestOp": {
+    "description": "How a test compares a field with its values.",
+    "oneOf": [
+      {
+        "enum": [
+          "eq",
+          "lt",
+          "le",
+          "gt",
+          "ge"
+        ],
+        "type": "string"
+      },
+      {
+        "const": "set",
+        "description": "The field is set: not nil, false, 0 or empty text.",
+        "type": "string"
+      },
+      {
+        "const": "unset",
+        "description": "The field is not set.",
+        "type": "string"
+      },
+      {
+        "const": "ne",
+        "description": "Each value differs.",
+        "type": "string"
+      },
+      {
+        "const": "prefix",
+        "description": "The text starts with the value.",
+        "type": "string"
+      },
+      {
+        "const": "suffix",
+        "description": "The text ends with the value.",
+        "type": "string"
+      },
+      {
+        "const": "contains",
+        "description": "The text holds the value.",
+        "type": "string"
+      }
+    ]
+  },
+  "TestValue": {
+    "additionalProperties": false,
+    "description": "One value of a test, as the query reads it.",
+    "properties": {
+      "class": {
+        "default": null,
+        "description": "A pitch in any octave for the field `pitch`, 0 to 11: `c`.",
+        "format": "uint8",
+        "maximum": 255,
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "number": {
+        "default": null,
+        "description": "The value as a number, when it is one: `60`, `0.5`, `1/8`.",
+        "format": "double",
+        "type": [
+          "number",
+          "null"
+        ]
+      },
+      "pitch": {
+        "default": null,
+        "description": "A pitch for the field `pitch`: `c4`.",
+        "format": "double",
+        "type": [
+          "number",
+          "null"
+        ]
+      },
+      "text": {
+        "default": "",
+        "description": "The value as text, in lower case.",
+        "type": "string"
+      },
+      "truth": {
+        "default": null,
+        "description": "The value as true or false, when it is one: `yes`, `false`.",
+        "type": [
+          "boolean",
+          "null"
+        ]
+      }
+    },
     "type": "object"
   },
   "Timebase": {

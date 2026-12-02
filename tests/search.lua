@@ -309,17 +309,10 @@ test("search: :vimgrep fills the quickfix list from every kind of text, and :cdo
   eq(paw.qf.current().title, "vimgrep /^Viol/", "nothing found leaves the list")
 end)
 
-test("search: after an edit of one clip, :vimgrep and a query read again that clip only", function()
+test("search: after an edit with a key, :vimgrep and a query find what the edit left", function()
   local s = song()
-  local derived = require("paw.derived")
-  local function made(name)
-    for _, st in ipairs(derived.stats()) do
-      if st.name == name then return st.made end
-    end
-  end
   paw.keymap.feed(":vimgrep /pizz/j<CR>")
   eq(#paw.query("note[pitch>=c6]"), 1, "the arco clip's C6")
-  local records, notes = made("grep.clip"), made("query.notes")
   -- `x` in the piano roll deletes the C6 of the arco clip.
   local roll = paw.ui.views:get("pianoroll")
   roll:edit(s.p2)
@@ -330,8 +323,6 @@ test("search: after an edit of one clip, :vimgrep and a query read again that cl
   eq(#paw.query("note[pitch>=c6]"), 0, "the query sees the edit")
   paw.keymap.feed("<Esc>:vimgrep /pizz/j<CR>")
   eq(#paw.qf.current().entries, 4, "the same places")
-  eq(made("grep.clip") - records, 1, "the records of the edited clip only were made again")
-  eq(made("query.notes") - notes, 1, "and its notes")
 end)
 
 test("search: the live grep picker finds any text, and goes there", function()
@@ -428,6 +419,27 @@ test("search: queries find nodes by kind, fields and where they sit", function()
   has(err, "needs an operator", "that says what is wrong")
   ok, err = pcall(paw.query, "chord")
   has(err, "no kind `chord`", "and an unknown kind")
+end)
+
+test("search: a field that an extension adds or replaces is read by its function", function()
+  song()
+  local vel_replaced = false
+  T.after(function()
+    paw.query.fields:remove("note shade")
+    paw.query.fields:remove("clip name")
+    if vel_replaced then paw.query.fields:remove("note vel") end
+  end)
+  paw.query.field("note", "shade", function(n) return n.data.pitch % 12 == 0 and "dark" or "light" end)
+  eq(names(paw.query("note[shade=dark][pitch>=c5]")), "C5 C6", "a new field, with a field of the project")
+  eq(names(paw.query("clip[name=pizz] > note[shade=light]")), "G4 E5", "under a clip")
+  paw.query.field("note", "vel", function(n) return n.data.pitch end)
+  vel_replaced = true
+  eq(names(paw.query("note[vel>80]")), "C6", "a field of the core that an extension replaces")
+  paw.query.field("clip", "name", function(n) return "old " .. n.data.name end)
+  eq(names(paw.query("clip[name^=old pizz]")), "pizz pizz 2 pizz", "a field of the kernel's table too")
+  paw.query.fields:remove("note vel")
+  vel_replaced = false
+  eq(names(paw.query("note[vel>110]")), "E5", "and the core's again when it goes")
 end)
 
 test("search: :select chooses the notes or clips found; :query only lists them", function()

@@ -161,6 +161,38 @@ local record schema
     "absent"
   end
 
+  --- A field of a note or a clip that Rust reads.
+  enum TestField
+    "velocity"
+    "length"
+    "pitch"
+    "vel"
+    "len"
+    "start"
+    "end"
+    "at"
+    "lyric"
+    "name"
+    "kind"
+    "notes"
+    "muted"
+  end
+
+  --- How a test compares a field with its values.
+  enum TestOp
+    "eq"
+    "lt"
+    "le"
+    "gt"
+    "ge"
+    "set"
+    "unset"
+    "ne"
+    "prefix"
+    "suffix"
+    "contains"
+  end
+
   --- What an audio clip keeps when the tempo changes. Either way it keeps its
   --- length in seconds, so that a recording plays every sample at the time
   --- it was recorded at: its end beat follows from the tempo map.
@@ -525,6 +557,17 @@ local record schema
     list: {TakeEntry}
   end
 
+  --- The words of a clip that a search reads: its name and comment, and each
+  --- note with a lyric or `meta`, in the order of the notes.
+  record ClipWords
+    comment: string
+    id: integer
+    name: string
+    notes: {Note}
+    --- Beats from the start of the song.
+    start: number
+  end
+
   --- A controller moving to a value at a point in a MIDI clip: a control
   --- change, the pitch wheel, pressure, a registered or assignable controller,
   --- or a program change. With `key` it belongs to the note on that key
@@ -685,6 +728,25 @@ local record schema
     outputs: {string}
     --- It listens to a side-chain.
     sidechain: boolean
+  end
+
+  --- A test of one field: `pitch>=c5`, `name*=pizz`, `muted`. The query
+  --- gives a test of text (`^=`, `$=`, `*=`) only on a field of text or of
+  --- true and false, and a test of a number field only with values that are
+  --- numbers, pitches or true and false. Other tests stay in Lua.
+  record FieldTest
+    field: TestField
+    op: TestOp
+    --- Any one of them can match, and with `ne` each must.
+    values: {TestValue}
+  end
+
+  --- The notes of one clip that pass the tests, with the place of each in the
+  --- clip, from 1.
+  record FoundNotes
+    clip: integer
+    notes: {Note}
+    places: {integer}
   end
 
   --- What a freeze was made from: a stamp of 16 hexadecimal digits for each
@@ -1011,6 +1073,14 @@ local record schema
   record ModifierScope
     from: number
     to: number
+  end
+
+  --- A row of a view that a name matches: a part's name (no `start`), or the
+  --- name of a clip on it that starts at `start`.
+  record NameHit
+    --- The place of the part in the list that was given, from 1.
+    row: integer
+    start: number
   end
 
   --- What `paw.api.node_set` changes in a node: what is left out stays.
@@ -1625,6 +1695,20 @@ local record schema
     ramp: boolean
   end
 
+  --- One value of a test, as the query reads it.
+  record TestValue
+    --- A pitch in any octave for the field `pitch`, 0 to 11: `c`.
+    class: integer
+    --- The value as a number, when it is one: `60`, `0.5`, `1/8`.
+    number: number
+    --- A pitch for the field `pitch`: `c4`.
+    pitch: number
+    --- The value as text, in lower case.
+    text: string
+    --- The value as true or false, when it is one: `yes`, `false`.
+    truth: boolean
+  end
+
   --- The transport as Lua reads it (`paw.api.transport_get`).
   record Transport
     click_accent: boolean
@@ -1730,6 +1814,8 @@ local record schema
     type Role = Role
     type StretchMode = StretchMode
     type TakeFreshness = TakeFreshness
+    type TestField = TestField
+    type TestOp = TestOp
     type Timebase = Timebase
     type Unit = Unit
     type WireKind = WireKind
@@ -1752,6 +1838,7 @@ local record schema
     type ClipLane = ClipLane
     type ClipLaneChanges = ClipLaneChanges
     type ClipTakes = ClipTakes
+    type ClipWords = ClipWords
     type Control = Control
     type ControlChanges = ControlChanges
     type ControlRange = ControlRange
@@ -1761,6 +1848,8 @@ local record schema
     type DeviceChanges = DeviceChanges
     type DevicePlugin = DevicePlugin
     type DevicePorts = DevicePorts
+    type FieldTest = FieldTest
+    type FoundNotes = FoundNotes
     type FreezeKey = FreezeKey
     type FreezeState = FreezeState
     type GraphApplied = GraphApplied
@@ -1784,6 +1873,7 @@ local record schema
     type MidiOutput = MidiOutput
     type Modifier = Modifier
     type ModifierScope = ModifierScope
+    type NameHit = NameHit
     type NodeChanges = NodeChanges
     type Note = Note
     type NoteAttr = NoteAttr
@@ -1820,6 +1910,7 @@ local record schema
     type TakesData = TakesData
     type TapView = TapView
     type TempoChange = TempoChange
+    type TestValue = TestValue
     type Transport = Transport
     type TransportChanges = TransportChanges
     type WarpMarker = WarpMarker

@@ -33,7 +33,7 @@ mod document;
 pub(crate) use document::{HeadFields, LineError, Lined, NodePatch, NodeView, ProjectGraphView, Routing, WireEnd};
 #[cfg(test)]
 pub(crate) use document::{PartChange, PartOpts};
-pub(crate) use document::{CORE_STREAMS, Change, ClipKind, CoreStream, ClipLanePatch, ClipOpts, ClipPatch, CustomSet, DeviceFields, DevicePatch, Document, KindInfo, LanePatch, LaneView, PartListOpts, PartPatch, PartView, ProjectPatch, ProjectView, Settable, controls, notes};
+pub(crate) use document::{CORE_STREAMS, Change, ClipKind, CoreStream, ClipLanePatch, ClipOpts, ClipPatch, CustomSet, DeviceFields, DevicePatch, Document, KindInfo, LanePatch, LaneView, PartListOpts, PartPatch, PartView, ProjectPatch, ProjectView, Settable, controls, notes, search};
 use document::{finite, new_history, sorted};
 mod editing;
 mod device_host;

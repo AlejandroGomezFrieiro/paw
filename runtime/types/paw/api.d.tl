@@ -74,6 +74,7 @@ local record api
    clip_edit_add: function(id: integer, edit: types.AudioEdit): integer
    clip_edits: function(id: integer): {types.AudioEdit}
    clip_edits_clear: function(id: integer): integer
+   clip_find: function(part: integer, tests: {types.FieldTest}): {types.Clip}
    clip_get: function(id: integer): types.Clip
    clip_glue: function(ids: {integer}): types.ClipJobAsked
    clip_job_apply: function(job: integer): types.ClipJobApplied
@@ -119,6 +120,7 @@ local record api
    clip_warp_add: function(id: integer, beat: number): integer
    clip_warp_move: function(id: integer, index: integer, beat: number): integer
    clip_warp_remove: function(id: integer, index: integer)
+   clip_words: function(part: integer): {types.ClipWords}
    clips_hash: function(ids: {integer}): string
    clock: function(): string
    control_owners: function(notes: {types.Note}, controls: {types.Control}): {integer}
@@ -273,6 +275,7 @@ local record api
    modifier_recipe_read: function(text: string): types.RecipeRead
    modifier_run: function(kind: string, params: types.Meta, columns: types.ModifierColumns): types.ModifierColumns
    modifier_words: function(entry: types.Modifier): types.ModifierWords
+   name_find: function(parts: {integer}, text: string): {types.NameHit}
    nest_add: function(opts?: types.NestOptions): integer
    nest_beat: function(clip: integer, beat: number): number
    nest_export: function(id: integer, dir: string): types.NestExported
@@ -300,6 +303,7 @@ local record api
    nest_unique: function(clip: integer): integer
    node_get: function(id: integer): types.GraphNode
    node_set: function(id: integer, patch: types.NodeChanges)
+   note_find: function(clips: {integer}, tests: {types.FieldTest}): {types.FoundNotes}
    note_off: function(part: integer, pitch?: integer)
    note_on: function(part: integer, pitch: integer, velocity?: number, attr?: types.NoteAttr)
    notes_chords: function(starts: {number}, together: number): {{integer}}

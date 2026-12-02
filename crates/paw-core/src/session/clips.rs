@@ -29,15 +29,22 @@ impl Session {
     /// The clips on a part that overlap `span` (`from`, `to` in beats; all
     /// of them with `None`), in timeline order, without their notes.
     pub(crate) fn clip_list_in(&self, part: Id, span: Option<(f64, f64)>) -> Result<Vec<ClipView<'_>>> {
+        self.clips_where(part, |c| span.is_none_or(|(from, to)| c.start < to && c.start + c.length > from))
+    }
+
+    /// The clips on a part that pass each test, in timeline order
+    /// (`paw.query`).
+    pub(crate) fn clip_find(&self, part: Id, tests: &[search::FieldTest]) -> Result<Vec<ClipView<'_>>> {
+        search::check_clip_tests(tests)?;
+        self.clips_where(part, |c| search::clip_passes(c, tests))
+    }
+
+    fn clips_where(&self, part: Id, keep: impl Fn(&Clip) -> bool) -> Result<Vec<ClipView<'_>>> {
         let t = self
             .doc.project
             .part(part)
             .with_context(|| format!("no part {part}"))?;
-        let mut clips: Vec<&Arc<Clip>> = t
-            .clips
-            .iter()
-            .filter(|c| span.is_none_or(|(from, to)| c.start < to && c.start + c.length > from))
-            .collect();
+        let mut clips: Vec<&Arc<Clip>> = t.clips.iter().filter(|c| keep(c)).collect();
         clips.sort_by(|a, b| a.start.total_cmp(&b.start));
         Ok(clips
             .into_iter()

@@ -17,6 +17,7 @@ use crate::session::controls::{ControlRange, owner_places};
 use crate::session::cues::{CueOpts, CueState};
 use crate::session::media::{MediaCollected, MediaFile, MediaFound};
 use crate::session::notes::{NoteChange, NoteColumns, NoteRange, NotesEdit};
+use crate::session::search::{ClipWords, FieldTest, FoundNotes, NameHit};
 use crate::session::{ClipEdits, ClipJobApplied, ClipJobAsked, ClipOpts, ClipView, CustomSet, Played, Rendered, Session, TakeData, TakesData, Trace};
 use crate::model::provenance::Freshness;
 
@@ -565,6 +566,25 @@ functions! {
     /// the whole list.
     fn clip_notes(_, sh, id: Id, range: Option<Data<NoteRange>>) -> NotesFound<'_> =
         notes_of(&sh.session.borrow(), id, range.map(|r| r.0));
+    /// The notes of each MIDI clip of `clips` that pass every test of a
+    /// query, with the place of each note in its clip (from 1).
+    /// `paw.query` gives the tests that the fields of the model answer.
+    fn note_find(_, sh, clips: Vec<Id>, tests: Data<Vec<FieldTest>>) -> Vec<FoundNotes<'_>> =
+        sh.session.borrow().doc.note_find(&clips, &tests.0).lua();
+    /// The clips of a part that pass every test of a query, in timeline
+    /// order, as `clip_list` gives them.
+    fn clip_find(_, sh, part: Id, tests: Data<Vec<FieldTest>>) -> Vec<ClipView<'_>> =
+        sh.session.borrow().clip_find(part, &tests.0).lua();
+    /// The words of the clips of a part that a search reads, in timeline
+    /// order: the name and comment of each clip, and its notes that have
+    /// a lyric or `meta`.
+    fn clip_words(_, sh, part: Id) -> Vec<ClipWords<'_>> = sh.session.borrow().doc.clip_words(part).lua();
+    /// The rows of `parts` whose part has a name that holds `text`, and
+    /// the clips on them with a name that holds it, without regard to
+    /// case: a part's hit has no `start`, a clip's hit has the clip's
+    /// start. `/` in the arrange view reads it.
+    fn name_find(_, sh, parts: Vec<Id>, text: String) -> Vec<NameHit> =
+        sh.session.borrow().doc.name_find(&parts, &text).lua();
     /// What a MIDI clip plays: its notes through the modifier stack of the
     /// clip and then the stack of its lane, as the engine plays them. Each
     /// note that plays keeps the `id` of the note it comes from. `ink` is
