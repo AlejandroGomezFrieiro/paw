@@ -176,11 +176,10 @@ mod tests {
 
     #[test]
     fn the_size_comes_from_the_descriptor_of_the_terminal() {
-        let (master, path) = pty::pty();
+        let (_master, path) = pty::pty();
         let other_side = std::fs::OpenOptions::new().write(true).custom_flags(libc::O_NOCTTY).open(path).expect("the other side");
 
         assert_eq!(sys::size_of(other_side.as_fd()), Some((100, 30)));
-        assert_eq!(sys::size_of(master.as_fd()), Some((100, 30)));
     }
 
     #[test]

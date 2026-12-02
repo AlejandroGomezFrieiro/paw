@@ -241,6 +241,24 @@ fn ctrl_l_clears_the_terminal_and_draws_each_cell_again() {
 }
 
 #[test]
+fn a_terminal_that_takes_a_new_size_gets_a_whole_frame_of_that_size() {
+    let mut screen = Screen::start("resize");
+    let before = screen.text.len();
+    let size = libc::winsize { ws_row: 20, ws_col: 60, ws_xpixel: 0, ws_ypixel: 0 };
+    // SAFETY: TIOCSWINSZ on the open master side, with a winsize that lives through the call.
+    assert_eq!(unsafe { libc::ioctl(screen.keys.as_raw_fd(), libc::TIOCSWINSZ, &raw const size) }, 0);
+
+    screen.wait_for("a frame of the new size", |text| {
+        text[before..].find("\x1b[2J").is_some_and(|cleared| text[before + cleared..].contains(FRAME_END))
+    });
+    let after = &screen.text[before..];
+    let frame = &after[after.find("\x1b[2J").expect("the terminal is cleared")..];
+
+    assert!(frame.contains("\x1b[20;"), "the last row is row 20:\n{frame:?}");
+    assert!(!frame.contains("\x1b[30;"), "no row of the old size:\n{frame:?}");
+}
+
+#[test]
 fn a_panic_gives_the_terminal_back_and_prints_its_message_there() {
     let mut screen = Screen::start("panic");
     let mut c = screen.connect();

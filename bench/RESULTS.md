@@ -9,6 +9,48 @@ against REAPER, Ardour and LMMS, is in [DAWS.md](DAWS.md).
 
 
 
+## 2026-12-02: the terminal writer thread, before and after its fix
+
+The base is dccfd9f (`main` with the results of 2026-12-01). The fix is
+the branch of the terminal writer. Both are `bench/build.sh` builds. Two
+other builders built and measured at the same time, so the load average
+was 21 to 53. The counters that the load does not change come first.
+
+System calls of the thread `paw-terminal`, `strace -f -ff` on the profile
+`play` (large project, 10 s):
+
+| Build | Frames | System calls of the thread | Each frame |
+| --- | ---: | ---: | --- |
+| base | 622 | 3 110 | `futex`, `openat("/dev/tty")`, `ioctl(TIOCGWINSZ)`, `close`, `write` |
+| fix | 673 | 2 019 | `futex`, `ioctl(TIOCGWINSZ)` on the descriptor of the terminal, `write` |
+
+`crossterm::terminal::size()` opened `/dev/tty` at each frame, because
+descriptor 1 is the log. The fix reads the size from the private
+descriptor of the terminal. The painter also keeps the written frame by a
+swap, in place of a second copy of the cells (10 472 cells of 16 bytes).
+
+Processor time, `bench/profile/compare.py <base> <fix> 5 play --secs 30`
+(5 pairs, percent of one core, median with the smallest and the largest,
+load average 21 to 39):
+
+| Thread | base | fix |
+| --- | ---: | ---: |
+| `paw-terminal` | 0.68 (0.54 to 0.71) | 0.45 (0.41 to 0.48) |
+| kernel | 6.61 (4.62 to 7.21) | 6.13 (4.41 to 7.17) |
+| frames a second | 56.2 | 56.6 |
+
+The ranges of `paw-terminal` do not meet. The whole process,
+`bench/daws/pairs.sh writer tui-pty arrange 5 20` (load average 28 to 53):
+base 10.4 (8.1 to 12.3) %, fix 9.4 (8.8 to 12.6) %. The spread of 4 % at
+this load is ten times the difference, so these pairs show no result.
+
+What is left in the thread, about 80 us a frame: the difference of the
+frame against the frame on the screen (37 us for 187x56 cells in a test
+build, a loop of 2 000 frames), one `futex` and one `write`. The kernel
+thread made the same difference before the writer thread. The new cost is
+the wake of the thread, the cells read on another core, and the copy of
+the frame into the slot on the kernel thread (6 us).
+
 ## 2026-12-01: the benchmarks after the cleanup of today
 
 The full matrix, the processor time while playing and the profile of the
