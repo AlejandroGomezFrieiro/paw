@@ -892,7 +892,6 @@ fn the_audio_thread_never_allocates() {
             device: device("delay"),
         },
     );
-    // The last slot: the table of devices grows to its whole capacity.
     send(
         &mut handle,
         Msg::InsertDevice {

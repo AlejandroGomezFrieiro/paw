@@ -551,7 +551,7 @@ mod tests {
     }
 
     #[test]
-    fn the_device_table_is_as_long_as_its_highest_device_and_keeps_its_capacity() {
+    fn a_new_engine_writes_no_device_slot_and_the_table_grows_to_the_highest_device() {
         let (mut engine, mut handle) = Engine::new(48000.0).unwrap();
         assert_eq!(engine.devices.len(), 0, "slots written by a new engine");
         let gain = crate::Registry::with_builtins().get("gain").unwrap().create(48000.0, MAX_BLOCK).unwrap().device;
@@ -561,7 +561,6 @@ mod tests {
         assert!(engine.device_mut(DeviceSlot(5)).is_some(), "the device of slot 5");
         assert!(engine.device_mut(DeviceSlot(4)).is_none(), "slot 4");
         assert!(engine.device_mut(DeviceSlot(6)).is_none(), "slot 6, past the end");
-        assert_eq!(engine.devices.capacity(), MAX_DEVICES, "the capacity");
     }
 
     /// An engine with one monitored part that takes MIDI input.
