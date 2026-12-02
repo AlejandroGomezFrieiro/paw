@@ -66,7 +66,9 @@ impl<T: Tty> Painter<T> {
     /// `cursor_at`. A frame of the old size after a resize is not written.
     /// The painter keeps a written frame as what the screen shows, and
     /// gives back in `frame` the memory of the frame shown before, for
-    /// the next frame. Thus no frame is copied.
+    /// the next frame. Thus no frame is copied. When no frame was shown
+    /// before (for example the first frame, or a frame after a repaint or
+    /// a new size), `frame` becomes an empty grid.
     pub(crate) fn paint(&mut self, frame: &mut Grid, cursor_at: Option<(u16, u16)>) -> io::Result<()> {
         if self.behind_a_resize(frame) {
             return Ok(());
