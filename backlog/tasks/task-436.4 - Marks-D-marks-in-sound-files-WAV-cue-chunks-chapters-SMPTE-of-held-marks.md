@@ -1,10 +1,10 @@
 ---
 id: TASK-436.4
 title: 'Marks D: marks in sound files (WAV cue chunks, chapters, SMPTE of held marks)'
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-11-29T15:32:00Z'
-updated_date: '2026-12-02T12:35:00Z'
+updated_date: '2026-12-02T14:36:00Z'
 labels:
   - agent:builder
   - marks
@@ -46,5 +46,7 @@ Bundle of TASK-436. Design: backlog/docs/designs/marks.md, part "6.4 Ticket D". 
 ## Implementation Notes
 
 <!-- SECTION:NOTES:BEGIN -->
-2026-11-30: moved from m-10 to m-18 for planning (owner agreed): long-horizon, nothing in m-15, m-16 or m-17 waits on it.
+Owner 2026-12-02: WAV cue points stay opt-in (marks=true); no drop-frame timecode until a user asks for broadcast timecode.
+
+On main in merge d8a42f830f71f (2026-12-02), set Done by tools/board-sync.sh.
 <!-- SECTION:NOTES:END -->

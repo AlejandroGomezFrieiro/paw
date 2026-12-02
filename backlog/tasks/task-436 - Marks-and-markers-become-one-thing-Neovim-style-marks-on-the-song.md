@@ -1,10 +1,10 @@
 ---
 id: TASK-436
 title: 'Marks and markers become one thing: Neovim-style marks on the song'
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-11-29T14:55:00Z'
-updated_date: '2026-11-30T09:46:00Z'
+updated_date: '2026-12-02T14:36:00Z'
 labels:
   - agent:builder
   - ux
@@ -42,4 +42,6 @@ Design merged (b6a5bff5, 1f4c5e1f). ADR 0058 accepted. Owner answered all six qu
 2026-11-29: the design part is done (backlog/docs/designs/marks.md, ADR 0058), but the bundle stays In Progress until its tickets are Done: A (436.1) is Done; B (436.2) and C (436.3) are in progress; D (436.4) is to do.
 
 2026-11-30: moved from m-10 to m-18 for planning (owner agreed): long-horizon, nothing in m-15, m-16 or m-17 waits on it.
+
+On main in merge d8a42f830f71f (2026-12-02), set Done by tools/board-sync.sh.
 <!-- SECTION:NOTES:END -->

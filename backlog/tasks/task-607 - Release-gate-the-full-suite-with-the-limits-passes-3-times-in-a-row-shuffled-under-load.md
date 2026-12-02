@@ -3,9 +3,10 @@ id: TASK-607
 title: >-
   Release gate: the full suite with the limits passes 3 times in a row,
   shuffled, under load
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-02T10:05:00Z'
+updated_date: '2026-12-02T13:12:00Z'
 labels:
   - agent:worker
 milestone: m-24
