@@ -10,11 +10,9 @@
 //! chose one take it again by its name.
 
 use crate::events::{AudioLost, AudioRestored, KernelEvent as E, MidiPort};
-use std::collections::BTreeSet;
 use std::time::Duration;
 
 use anyhow::Result;
-use serde_json::Value;
 
 mod devices;
 pub(crate) use devices::Lost;
@@ -114,14 +112,7 @@ impl Session {
     fn watch_ports(&mut self) {
         let midi = &self.midi;
         let changes = self.watch.ports(|| {
-            match midi.inputs_list() {
-                Value::Array(ports) => ports
-                    .iter()
-                    .filter(|p| p["own"] != true)
-                    .filter_map(|p| p["name"].as_str().map(str::to_string))
-                    .collect(),
-                _ => BTreeSet::new(),
-            }
+            midi.inputs_list().into_iter().filter(|p| !p.own).map(|p| p.name).collect()
         });
         let parts = |session: &Session, port: &str| -> Vec<String> {
             let key = paw_engine::midi::port_key(port);

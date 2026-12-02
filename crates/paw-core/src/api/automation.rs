@@ -1,97 +1,79 @@
 //! `paw.api`: automation lanes.
 
-use std::rc::Rc;
+use std::sync::Arc;
 
-use mlua::{Lua, Table, Value as LuaValue};
+use crate::model::{Id, LaneState, Segment};
+use crate::session::{ClipLanePatch, LaneOpts, LanePatch, LaneView};
 
-use crate::model::Id;
+use super::typed::{Data, Raw};
+use super::{LuaResult, patch};
 
-use super::{LuaResult, Shared, from_lua, patch, to_lua};
-
-pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Result<()> {
-    define! { lua, api, shared;
-        // --- automation ---
-        // @return {types.Lane}
-        fn lane_list(lua, sh, part => Id) { to_lua(lua, &sh.session.borrow().lane_list(part).lua()?) }
-        // @return types.Lane
-        fn lane_get(lua, sh, id => Id) { to_lua(lua, &sh.session.borrow().lane_view(id).lua()?) }
-        // @param opts types.LaneOptions
-        // @return integer
-        fn lane_add(lua, sh, (part, opts) => (Id, LuaValue)) {
-            sh.session.borrow_mut().lane_add(part, from_lua(lua, opts)?).lua()
+functions! {
+    /// The automation lanes of a part.
+    fn lane_list(_, sh, part: Id) -> Vec<LaneView<'_>> = sh.session.borrow().lane_list(part).lua();
+    /// An automation lane.
+    fn lane_get(_, sh, id: Id) -> LaneView<'_> = sh.session.borrow().lane_view(id).lua();
+    /// Add an automation lane to a part, and give its id.
+    fn lane_add(_, sh, part: Id, opts: Data<LaneOpts>) -> Id { sh.session.borrow_mut().lane_add(part, opts.0).lua() }
+    /// Take a lane away.
+    fn lane_remove(_, sh, id: Id) -> () { sh.session.borrow_mut().doc.lane_remove(id).lua() }
+    /// Change a lane: a table of the entries to change, as `lane_get`
+    /// gives them, or one `key` and its value. Only the key form clears
+    /// an entry (`nil`). A clip lane (one of `lanes` of `part_get` with `takes`)
+    /// takes `mute` and `arm`, a table of `armed`, `monitor` and `input`:
+    /// channels such as "1/2" for an audio lane, a port for a MIDI lane.
+    /// @type function(id: integer, patch: types.LaneChanges)
+    /// @type function(id: integer, patch: types.ClipLaneChanges)
+    /// @type function(id: integer, key: string, value: nil)
+    fn lane_set(lua, sh, id: Id, key: Raw, value: Raw) -> () {
+        let mut session = sh.session.borrow_mut();
+        if session.doc.is_clip_lane(id) {
+            let changes: ClipLanePatch = patch(lua, key.0, value.0)?;
+            session.doc.clip_lane_set(id, changes).lua()
+        } else {
+            let changes: LanePatch = patch(lua, key.0, value.0)?;
+            session.lane_patch(id, changes).lua()
         }
-        // @return nil
-        fn lane_remove(_, sh, id => Id) { sh.session.borrow_mut().doc.lane_remove(id).lua() }
-        // Change a lane: a table of the entries to change, as `lane_get`
-        // gives them, or one `key` and its value. Only the key form clears
-        // an entry (`nil`). A clip lane (one of `lanes` of `part_get` with `takes`)
-        // takes `mute` and `arm`, a table of `armed`, `monitor` and `input`:
-        // channels such as "1/2" for an audio lane, a port for a MIDI lane.
-        // @type function(id: integer, patch: types.LaneChanges)
-        // @type function(id: integer, patch: types.ClipLaneChanges)
-        // @type function(id: integer, key: string, value: nil)
-        fn lane_set(lua, sh, (id, key, value) => (Id, LuaValue, LuaValue)) {
-            let mut session = sh.session.borrow_mut();
-            if session.doc.is_clip_lane(id) {
-                let patch: crate::session::ClipLanePatch = patch(lua, key, value)?;
-                return session.doc.clip_lane_set(id, patch).lua();
-            }
-            let patch: crate::session::LanePatch = patch(lua, key, value)?;
-            session.lane_patch(id, patch).lua()
-        }
-        // @return {types.LanePoint}
-        fn lane_points(lua, sh, id => Id) { to_lua(lua, &sh.session.borrow().doc.lane_points(id).lua()?) }
-        // @param points {types.LanePoint}
-        // @return nil
-        fn lane_set_points(lua, sh, (id, points) => (Id, LuaValue)) {
-            let points: Vec<(f64, f64)> = from_lua(lua, points)?;
-            sh.session.borrow_mut().lane_set_points(id, points, false).lua()
-        }
-        // @return nil
-        fn lane_add_point(_, sh, (id, beat, value) => (Id, f64, f64)) {
-            sh.session.borrow_mut().lane_set_points(id, vec![(beat, value)], true).lua()
-        }
-        // @return number
-        fn lane_value_at(_, sh, (id, beat) => (Id, f64)) { sh.session.borrow().doc.lane_value_at(id, beat).lua() }
-        // The shapes of the stretches that are not straight, `{ beat, shape, tension }`
-        // each by the beat of the point they leave: "hold" or "smooth".
-        // @return {types.LaneSegment}
-        fn lane_shapes(lua, sh, id => Id) { to_lua(lua, &sh.session.borrow().doc.lane_shapes(id).lua()?) }
-        // @param shapes {types.LaneSegment}
-        // @return nil
-        fn lane_set_shapes(lua, sh, (id, shapes) => (Id, LuaValue)) {
-            let shapes: Vec<crate::model::Segment> = from_lua(lua, shapes)?;
-            sh.session.borrow_mut().doc.lane_set_shapes(id, shapes).lua()
-        }
-        // The states of a state lane, whole: `{ name, state, params, call =
-        // { method, data }, program, bank }` each. A point's value is the
-        // index of one, from 0.
-        // @return {types.LaneState}
-        fn lane_states(lua, sh, id => Id) { to_lua(lua, &sh.session.borrow().doc.lane_states(id).lua()?) }
-        // Replace the states of a state lane, as one undo step. A point
-        // that names a state no longer there names the last.
-        // @param states {types.LaneState}
-        // @return nil
-        fn lane_set_states(lua, sh, (id, states) => (Id, LuaValue)) {
-            let states: Vec<crate::model::LaneState> = from_lua(lua, states)?;
-            sh.session.borrow_mut().doc.lane_set_states(id, states).lua()
-        }
-        // Add a state to a state lane, or replace the one of its name, as
-        // one undo step. Returns its index, from 0.
-        // @param state types.LaneState
-        // @return integer
-        fn lane_add_state(lua, sh, (id, state) => (Id, LuaValue)) {
-            let state: crate::model::LaneState = from_lua(lua, state)?;
-            sh.session.borrow_mut().doc.lane_add_state(id, state).lua()
-        }
-        // A control is held (a fader under the pointer) or let go: in touch
-        // mode it writes automation for as long as it is held. The control
-        // is named as a lane's target is.
-        // @return nil
-        fn automation_hold(_, sh, (part, target, device, param, on) => (Id, String, Option<Id>, Option<String>, bool)) {
-            sh.session.borrow_mut().automation_hold_named(part, &target, device, param, on).lua()
-        }
-
     }
-    Ok(())
+    /// The points of a lane, `{ beat, value }` each, in order.
+    fn lane_points(_, sh, id: Id) -> &[(f64, f64)] = sh.session.borrow().doc.lane_points(id).lua();
+    /// Put a list of points, `{ beat, value }` each, in place of the
+    /// points of a lane.
+    fn lane_set_points(_, sh, id: Id, points: Data<Vec<(f64, f64)>>) -> () {
+        sh.session.borrow_mut().lane_set_points(id, points.0, false).lua()
+    }
+    /// Add a point to a lane, or move the point at that beat.
+    fn lane_add_point(_, sh, id: Id, beat: f64, value: f64) -> () {
+        sh.session.borrow_mut().lane_set_points(id, vec![(beat, value)], true).lua()
+    }
+    /// The value of a lane at a beat, nil for a lane with no points.
+    fn lane_value_at(_, sh, id: Id, beat: f64) -> Option<f64> { sh.session.borrow().doc.lane_value_at(id, beat).lua() }
+    /// The shapes of the stretches that are not straight, `{ beat, shape, tension }`
+    /// each by the beat of the point they leave: "hold" or "smooth".
+    fn lane_shapes(_, sh, id: Id) -> &[Segment] = sh.session.borrow().doc.lane_shapes(id).lua();
+    /// Put a list of shapes, as `lane_shapes` gives them, in place of the
+    /// shapes of a lane.
+    fn lane_set_shapes(_, sh, id: Id, shapes: Data<Vec<Segment>>) -> () {
+        sh.session.borrow_mut().doc.lane_set_shapes(id, shapes.0).lua()
+    }
+    /// The states of a state lane, whole: `{ name, state, params, call =
+    /// { method, data }, program, bank }` each. A point's value is the
+    /// index of one, from 0.
+    fn lane_states(_, sh, id: Id) -> Vec<Arc<LaneState>> { sh.session.borrow().doc.lane_states(id).lua() }
+    /// Replace the states of a state lane, as one undo step. A point
+    /// that names a state no longer there names the last.
+    fn lane_set_states(_, sh, id: Id, states: Data<Vec<LaneState>>) -> () {
+        sh.session.borrow_mut().doc.lane_set_states(id, states.0).lua()
+    }
+    /// Add a state to a state lane, or replace the one of its name, as
+    /// one undo step. Returns its index, from 0.
+    fn lane_add_state(_, sh, id: Id, state: Data<LaneState>) -> usize {
+        sh.session.borrow_mut().doc.lane_add_state(id, state.0).lua()
+    }
+    /// A control is held (a fader under the pointer) or let go: in touch
+    /// mode it writes automation for as long as it is held. The control
+    /// is named as a lane's target is.
+    fn automation_hold(_, sh, part: Id, target: String, device: Option<Id>, param: Option<String>, on: bool) -> () {
+        sh.session.borrow_mut().automation_hold_named(part, &target, device, param, on).lua()
+    }
 }

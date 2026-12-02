@@ -6,6 +6,7 @@ use super::*;
 use super::opened::Shelf;
 
 mod as_folder;
+pub(crate) use as_folder::ProjectFileView;
 
 impl Session {
     /// The project's fields as a table ([`Document::project_view`]).

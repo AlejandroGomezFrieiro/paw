@@ -18,10 +18,10 @@ use crate::doorbell::Woken;
 
 use anyhow::{Result, bail};
 use paw_engine::{AudioData, Msg, Preview};
-use serde_json::Value;
 
 mod listen;
 pub(super) use listen::Audition;
+pub(crate) use listen::{PreviewState, PreviewView};
 use listen::Polled;
 
 use super::Session;
@@ -169,12 +169,8 @@ impl Session {
         self.audition.agenda(self.engine.handle.shared.preview())
     }
 
-    /// What is heard on its own: `{ file, state, position, length,
-    /// outline, error, level }`, with `state` "loading", "playing",
-    /// "ended" or "failed", the times in seconds and the outline the
-    /// loudest sample of each of 256 stretches of the file. Null when
-    /// nothing is.
-    pub(crate) fn preview_view(&self) -> Value {
+    /// What is heard on its own, none when nothing is.
+    pub(crate) fn preview_view(&self) -> Option<PreviewView> {
         self.audition.view(self.engine.handle.shared.preview(), self.clock.now)
     }
 }

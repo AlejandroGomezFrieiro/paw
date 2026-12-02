@@ -195,6 +195,39 @@ function rust.kernel_functions(): {string: KernelFunction}
   return out
 end
 
+--- The files of `paw.api`: each file of `API_DIR` and `KERNEL_FILES`.
+function rust.api_files(): {string}
+  local files: {string} = {}
+  for _, entry in ipairs(api.read_dir(rust.API_DIR)) do
+    if not entry.is_dir and entry.name:match("%.rs$") then
+      files[#files + 1] = rust.API_DIR .. "/" .. entry.name
+    end
+  end
+  for _, path in ipairs(rust.KERNEL_FILES) do
+    files[#files + 1] = path
+  end
+  return files
+end
+
+--- The `// @param` and `// @return` lines of the files of typed functions
+--- (`functions!`), as `path:line`: their types come from Rust.
+function rust.stale_comments(): {string}
+  local out: {string} = {}
+  for _, path in ipairs(rust.api_files()) do
+    local lines = source.lines(path) or {}
+    local typed = false
+    for _, line in ipairs(lines) do
+      typed = typed or line:match("^functions! {") ~= nil
+    end
+    for i, line in ipairs(lines) do
+      if typed and (line:match("^%s*// @param") or line:match("^%s*// @return")) then
+        out[#out + 1] = path .. ":" .. i
+      end
+    end
+  end
+  return out
+end
+
 -- The prose of a field's comment, and the type of its `@type T` line.
 local function typed(item: Field)
   local prose: {string} = {}

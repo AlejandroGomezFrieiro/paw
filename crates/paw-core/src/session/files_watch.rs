@@ -481,7 +481,7 @@ mod tests {
         let home = tempfile::tempdir().unwrap();
         let (mut session, _) = saved_with(home.path(), &home.path().join("elsewhere/drums.wav"));
         let written = session.checkpoint_write("verse", None).unwrap();
-        let file = PathBuf::from(written["file"].as_str().unwrap());
+        let file = written.file;
         assert!(file.is_file(), "the checkpoint is in the folder");
         assert_eq!(settled(&mut session), Vec::<PathBuf>::new(), "written");
         session.checkpoint_delete(&file.file_name().unwrap().to_string_lossy()).unwrap();

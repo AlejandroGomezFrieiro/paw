@@ -97,7 +97,7 @@ mod point_records {
 /// takes on its audio thread (parameters, a program, a request its
 /// controller can prepare) lands on the point's frame; a whole saved state
 /// is loaded on the main thread. See the explanation of state lanes.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(default, deny_unknown_fields)]
 pub(crate) struct LaneState {
     /// The name the lane shows for it.
@@ -118,15 +118,17 @@ pub(crate) struct LaneState {
     pub bank: Option<u16>,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(default, deny_unknown_fields)]
+#[schemars(rename = "DeviceCallData")]
 pub(crate) struct StateCall {
     pub method: String,
     pub data: String,
 }
 
 /// The shape of the stretch of a lane from one point to the next.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+#[schemars(rename = "LaneSegment")]
 pub(crate) struct Segment {
     /// The beat of the point the stretch leaves from.
     pub beat: f64,
@@ -137,8 +139,9 @@ pub(crate) struct Segment {
     pub tension: f64,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "lowercase")]
+#[schemars(rename = "LaneShape")]
 pub(crate) enum Shape {
     Linear,
     /// The value holds and jumps at the next point.

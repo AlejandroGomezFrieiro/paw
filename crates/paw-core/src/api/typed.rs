@@ -41,22 +41,31 @@ impl<T: Serialize + JsonSchema> Returns for T {
 /// value: a list.
 pub(crate) struct Many<T>(pub T);
 
-impl<A: Returns, B: Returns> Returns for Many<(A, B)> {
-    type Out = MultiValue;
+/// `Returns` for `Many` of a tuple of each size that a function gives.
+macro_rules! many {
+    ($first:ident $(, $rest:ident)+) => {
+        impl<$first: Returns $(, $rest: Returns)+> Returns for Many<($first, $($rest),+)> {
+            type Out = MultiValue;
 
-    fn into_lua_out(self, lua: &Lua) -> mlua::Result<MultiValue> {
-        let (a, b) = self.0;
-        let mut values = a.into_lua_out(lua)?.into_lua_multi(lua)?;
-        values.extend(b.into_lua_out(lua)?.into_lua_multi(lua)?);
-        Ok(values)
-    }
+            #[expect(non_snake_case, reason = "each value has the name of its type")]
+            fn into_lua_out(self, lua: &Lua) -> mlua::Result<MultiValue> {
+                let ($first, $($rest),+) = self.0;
+                let mut values = $first.into_lua_out(lua)?.into_lua_multi(lua)?;
+                $(values.extend($rest.into_lua_out(lua)?.into_lua_multi(lua)?);)+
+                Ok(values)
+            }
 
-    fn schemas(generator: &mut SchemaGenerator) -> Vec<Schema> {
-        let mut schemas = A::schemas(generator);
-        schemas.extend(B::schemas(generator));
-        schemas
-    }
+            fn schemas(generator: &mut SchemaGenerator) -> Vec<Schema> {
+                let mut schemas = $first::schemas(generator);
+                $(schemas.extend($rest::schemas(generator));)+
+                schemas
+            }
+        }
+    };
 }
+
+many!(A, B);
+many!(A, B, C, D);
 
 /// The last value of a [`Many`] that Lua gets only when it is `Some`:
 /// `return a` in place of `return a, nil`, so `select("#", ...)` counts
@@ -160,3 +169,88 @@ impl Signature {
         lines.iter().map(|line| line.strip_prefix(' ').unwrap_or(line)).collect()
     }
 }
+
+impl Returns for Raw {
+    type Out = LuaValue;
+
+    fn into_lua_out(self, _: &Lua) -> mlua::Result<LuaValue> {
+        Ok(self.0)
+    }
+
+    fn schemas(generator: &mut SchemaGenerator) -> Vec<Schema> {
+        vec![generator.subschema_for::<Self>()]
+    }
+}
+
+/// Bytes to or from Lua: a Lua string that need not be UTF-8. Its Teal
+/// type is `string`.
+pub(crate) struct Bytes(pub Vec<u8>);
+
+impl Serialize for Bytes {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_bytes(&self.0)
+    }
+}
+
+impl FromLua for Bytes {
+    fn from_lua(value: LuaValue, lua: &Lua) -> mlua::Result<Self> {
+        Ok(Self(mlua::LuaString::from_lua(value, lua)?.as_bytes().to_vec()))
+    }
+}
+
+impl JsonSchema for Bytes {
+    fn inline_schema() -> bool {
+        true
+    }
+
+    fn schema_name() -> Cow<'static, str> {
+        String::schema_name()
+    }
+
+    fn json_schema(generator: &mut SchemaGenerator) -> Schema {
+        String::json_schema(generator)
+    }
+}
+
+/// `hand_record!(/// why, Project, "ProjectData")`: the schema of a Rust
+/// type whose Teal record runtime/lua/paw/types.tl writes by hand
+/// (`types.ProjectData`). The macro takes a doc comment, which gives the
+/// reason why the type has no schema of its own.
+macro_rules! hand_record {
+    ($(#[doc = $doc:literal])+ $type:ty, $teal:literal) => {
+        $(#[doc = $doc])+
+        impl schemars::JsonSchema for $type {
+            fn inline_schema() -> bool {
+                true
+            }
+
+            fn schema_name() -> std::borrow::Cow<'static, str> {
+                $teal.into()
+            }
+
+            fn json_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
+                schemars::json_schema!({ "x-teal": $teal })
+            }
+        }
+    };
+}
+pub(crate) use hand_record;
+
+/// `hand_value!(Screen, "ProjectScreen")`: a JSON value that paw keeps for
+/// Lua and does not read, with the Teal record that runtime/lua/paw/types.tl
+/// writes by hand (`types.ProjectScreen`).
+macro_rules! hand_value {
+    ($(#[doc = $doc:literal])* $name:ident, $teal:literal) => {
+        $(#[doc = $doc])*
+        #[derive(serde::Serialize, serde::Deserialize)]
+        #[serde(transparent)]
+        pub(crate) struct $name(pub serde_json::Value);
+
+        $crate::api::typed::hand_record!(
+            /// A value that paw keeps for Lua and does not read.
+            $name,
+            $teal
+        );
+    };
+}
+pub(crate) use hand_value;

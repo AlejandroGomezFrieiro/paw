@@ -76,8 +76,8 @@ in the cache costs no check.
 functions of the kernel. `tools/apidoc.lua` makes the file from the Rust
 source in two ways.
 
-A typed function, such as each function of `crates/paw-core/src/api/clips.rs`,
-takes Rust types and gives a Rust type, and serde converts both. The macro
+A typed function, such as each function of `crates/paw-core/src/api/clips.rs`
+or `parts.rs`, takes Rust types and gives a Rust type, and serde converts both. The macro
 `functions!` describes each one from those types, with the crate
 `schemars`, and `paw.api.api_functions()` gives the description. The tool
 writes the Teal type of each argument and result from it, and the `///`
@@ -90,9 +90,10 @@ files of `crates/paw-core/src/api/` and of the other files that add to
 `paw.api` (`fs_api.rs`, `tempo_api.rs`, `luadev_api.rs`, `scene.rs` and
 `measure/mod.rs`). It reads the Rust type of each parameter, a
 `// @param name T` line, and a `// @return T` line. The other areas of the
-API move to typed functions one by one.
+API move to typed functions one by one. In a file of typed functions,
+`apidoc check` refuses a `// @param` or a `// @return` line.
 
-A function with more than one form instead has a `// @type function(...)`
+A function with more than one form instead has an `@type function(...)`
 line for each form, e.g., `part_set(id, patch)` and
 `part_set(id, key, nil)`. A form whose type follows from the value of an
 argument is not declared, so Lua can call `part_get(id, "name")`, and Teal

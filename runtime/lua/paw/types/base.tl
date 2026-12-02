@@ -48,6 +48,25 @@ local record base
     part: integer
   end
 
+  --- Where a bake is: being made, waiting for its moment or for room,
+  --- held until the first edit, failed, or made.
+  enum BakeState
+    "running"
+    "waiting"
+    "held"
+    "failed"
+    "ready"
+  end
+
+  --- Why a bake is wanted, most first: the song plays it next, a window
+  --- shows it, a render waits for it, or the rest of the project.
+  enum BakeWhy
+    "playing"
+    "visible"
+    "export"
+    "background"
+  end
+
   --- Each type of this file, as `paw.types` gives it.
   interface Types
     type Meta = Meta
@@ -57,6 +76,8 @@ local record base
     type AttrSend = AttrSend
     type AttrMap = AttrMap
     type NestPart = NestPart
+    type BakeState = BakeState
+    type BakeWhy = BakeWhy
   end
 end
 

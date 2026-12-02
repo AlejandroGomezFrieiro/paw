@@ -32,7 +32,8 @@ use crate::sync::{Follow, LiveDevices, Mirror, ModelEvent, SyncCtx, SyncTarget, 
 mod document;
 pub(crate) use document::{HeadFields, LineError, Lined, NodePatch, NodeView, ProjectGraphView, Routing, WireEnd};
 #[cfg(test)]
-pub(crate) use document::{PartChange, PartOpts};
+pub(crate) use document::PartChange;
+pub(crate) use document::{NestOpts, PartOpts, UndoTreeView};
 pub(crate) use document::{CORE_STREAMS, Change, ClipKind, CoreStream, ClipLanePatch, ClipOpts, ClipPatch, CustomSet, DeviceFields, DevicePatch, Document, KindInfo, LanePatch, LaneView, PartListOpts, PartPatch, PartView, ProjectPatch, ProjectView, Settable, controls, notes, search};
 use document::{finite, new_history, sorted};
 mod editing;
@@ -45,11 +46,13 @@ mod played;
 pub(crate) use played::{Played, Trace};
 pub(crate) use modifier_jobs::JobDone;
 mod project;
+pub(crate) use project::ProjectFileView;
+pub(crate) use loading::OpenOpts;
 mod parts;
 mod device_view;
 mod devices;
 pub(crate) use device_view::{DeviceView, ParamNow, ParamView};
-pub(crate) use devices::DeviceQuery;
+pub(crate) use devices::{DeviceQuery, DeviceType};
 mod clips;
 pub(crate) use clips::FoundNotes;
 mod automation;
@@ -58,7 +61,8 @@ mod transport;
 pub(crate) use transport::Transport;
 mod recording;
 mod midi_in;
-pub(crate) use midi_in::{FilterRule, TransportChange, TransportPatch, TransportView};
+pub(crate) use midi_in::{FilterRule, MidiPortView, TransportChange, TransportPatch, TransportView};
+pub(crate) use audition::PreviewView;
 mod engine;
 mod audition;
 mod clipops;
@@ -72,6 +76,7 @@ pub(crate) use files_watch::{OwnFile, OwnWrites};
 pub mod folder;
 pub mod project_files;
 mod undo_file;
+pub(crate) use undo_file::UndoFileOpen;
 mod keep;
 pub(crate) mod cues;
 mod loading;
@@ -83,13 +88,16 @@ mod readback;
 mod fake_plugin;
 mod save;
 mod export;
+pub(crate) use export::{ExportOpts, Exported};
+pub(crate) use save::{SaveOpts, Saved};
+pub(crate) use promote::Promoted;
 mod schedule;
 mod upkeep;
 pub(crate) use document::{Detached, Place, Rendered, TakeData, TakesData, WrapOpts};
 mod monitor;
 mod statelanes;
 mod stretching;
-pub(crate) use stretching::Delivery;
+pub(crate) use stretching::{BakeRow, Delivery};
 pub(crate) mod offline;
 pub mod panic;
 mod ports;
@@ -97,6 +105,7 @@ mod posts;
 pub(crate) mod render;
 pub(crate) mod tags;
 mod undo;
+pub(crate) use undo::{AdjustStart, Checkpoint, UndoDiff};
 mod watch;
 pub(crate) use watch::Lost;
 mod write;
@@ -136,7 +145,7 @@ pub(crate) fn project_file_text(value: Value) -> Result<String> {
     Ok(serde_json::to_string_pretty(&file)?)
 }
 
-#[derive(Default, Deserialize)]
+#[derive(Default, Deserialize, schemars::JsonSchema)]
 #[serde(default, deny_unknown_fields)]
 pub(crate) struct PresetLoad {
     /// The preset's name, shown with the device.
@@ -152,15 +161,12 @@ pub(crate) struct PresetLoad {
     pub call: Option<LoadCall>,
 }
 
-#[derive(Default, Deserialize)]
-#[serde(default, deny_unknown_fields)]
-pub(crate) struct LoadCall {
-    pub method: String,
-    pub data: String,
-}
+/// A request to a device that a preset makes: the call of a state lane.
+pub(crate) type LoadCall = crate::model::StateCall;
 
-#[derive(Default, Deserialize)]
+#[derive(Default, Deserialize, schemars::JsonSchema)]
 #[serde(default, deny_unknown_fields)]
+#[schemars(rename = "DeviceOptions")]
 pub(crate) struct DeviceOpts {
     /// Position in the chain, counting from 1. Appended when absent.
     pub index: Option<usize>,
@@ -206,10 +212,12 @@ impl TryFrom<String> for LaneKind {
     }
 }
 
-#[derive(Default, Deserialize)]
+#[derive(Default, Deserialize, schemars::JsonSchema)]
 #[serde(default, deny_unknown_fields)]
+#[schemars(rename = "LaneOptions")]
 pub(crate) struct LaneOpts {
     /// What the lane moves; required unless `to` is given.
+    #[schemars(with = "Option<String>", extend("x-teal" = "LaneTarget"))]
     pub target: Option<LaneKind>,
     /// The end of the wire of the lane, in place of `target`: a parameter
     /// of a node of the part, or the state port of one of its devices.
