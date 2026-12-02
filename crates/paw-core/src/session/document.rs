@@ -75,6 +75,7 @@ pub(crate) use project::{ProjectPatch, ProjectView};
 pub(crate) use parts::PartChange;
 pub(crate) use parts::PartOpts;
 pub(super) use undo_tree::{Adjusting, new_history};
+pub(crate) use undo_tree::UndoTreeView;
 use undo_tree::{SWEEP_GAP, Undo};
 pub(super) use values::{finite, sorted};
 pub(crate) use values::{Change, Settable};

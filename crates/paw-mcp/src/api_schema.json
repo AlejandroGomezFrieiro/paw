@@ -1,4 +1,29 @@
 {
+  "AdjustStatus": {
+    "description": "Whether the last step can be made again with other parameters.",
+    "oneOf": [
+      {
+        "const": "ready",
+        "description": "The project is now as it was before the step: run the command again.",
+        "type": "string"
+      },
+      {
+        "const": "old",
+        "description": "The current state is not the newest one (after `undo`).",
+        "type": "string"
+      },
+      {
+        "const": "other",
+        "description": "The current step is not the one of the command to adjust.",
+        "type": "string"
+      },
+      {
+        "const": "kept",
+        "description": "The step was saved, named or kept, and cannot change.",
+        "type": "string"
+      }
+    ]
+  },
   "Array_of_Note": {
     "items": {
       "$ref": "#/$defs/Note"
@@ -556,6 +581,36 @@
       "hint"
     ],
     "type": "string"
+  },
+  "Checkpoint": {
+    "description": "A checkpoint on disk.",
+    "properties": {
+      "file": {
+        "type": "string"
+      },
+      "name": {
+        "type": "string"
+      },
+      "state": {
+        "description": "The state that it names: only from `checkpoint_write`.",
+        "format": "uint64",
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "time": {
+        "format": "double",
+        "type": "number"
+      }
+    },
+    "required": [
+      "file",
+      "name",
+      "time"
+    ],
+    "type": "object"
   },
   "Clip": {
     "description": "`paw.api.clip_get(id)` and each entry of `clip_list`, without the notes.\nMIDI clips have `note_count`, `control_count` and the stamps, which\nchange when the notes or controls do; audio clips have `file` and how\nthey play it, and `edits`, the number of edits. What does not apply to\nits kind is left out.",
@@ -2052,6 +2107,7 @@
     "type": "object"
   },
   "DeviceQuery": {
+    "additionalProperties": false,
     "description": "What `paw.api.device_find` looks for; each part is optional.",
     "properties": {
       "all": {
@@ -2188,6 +2244,32 @@
       "id",
       "version",
       "features"
+    ],
+    "type": "object"
+  },
+  "DiffCount": {
+    "description": "How many of a kind of thing a diff added, removed and changed.",
+    "properties": {
+      "added": {
+        "format": "uint",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "changed": {
+        "format": "uint",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "removed": {
+        "format": "uint",
+        "minimum": 0,
+        "type": "integer"
+      }
+    },
+    "required": [
+      "added",
+      "removed",
+      "changed"
     ],
     "type": "object"
   },
@@ -3246,6 +3328,40 @@
     ],
     "type": "object"
   },
+  "Midi2Clip": {
+    "description": "A clip as a file holds it. Lua gives it to `paw.api.midi2_write`\nwithout `skipped`.",
+    "properties": {
+      "controls": {
+        "default": [],
+        "items": {
+          "$ref": "#/$defs/Control"
+        },
+        "type": "array"
+      },
+      "length": {
+        "default": 0.0,
+        "description": "Beats from the start to End of Clip.",
+        "format": "double",
+        "type": "number"
+      },
+      "notes": {
+        "default": [],
+        "items": {
+          "$ref": "#/$defs/Note"
+        },
+        "type": "array"
+      },
+      "skipped": {
+        "default": [],
+        "description": "What was in the file that a clip has no place for, said once each:\n\"3 system exclusive messages\".",
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      }
+    },
+    "type": "object"
+  },
   "MidiInput": {
     "description": "MIDI from one port, by its name, and optionally one channel of it.",
     "properties": {
@@ -4192,6 +4308,34 @@
           "$ref": "#/$defs/NoteChange"
         },
         "type": "array"
+      }
+    },
+    "type": "object"
+  },
+  "OpenOptions": {
+    "additionalProperties": false,
+    "description": "How the next project opened is to be opened: with every plugin (CLAP,\nLV2, VST3, and devices written in Lua) offline, or some devices (by id).\nTaken by the next open.",
+    "properties": {
+      "as_path": {
+        "default": null,
+        "description": "Only for `paw.api.project_recover`: the file name that the copy\nopens under, in place of the one that its note gives.",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "offline": {
+        "default": [],
+        "items": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "type": "array"
+      },
+      "plugins_offline": {
+        "default": false,
+        "type": "boolean"
       }
     },
     "type": "object"
@@ -5532,6 +5676,45 @@
     },
     "type": "object"
   },
+  "ProjectFile": {
+    "description": "A file of a project kept in a folder, as `paw.api.project_files` lists\nit: what it holds, and whether it differs from the file on the disk.",
+    "properties": {
+      "clip": {
+        "description": "The clip that it holds.",
+        "format": "uint64",
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "modified": {
+        "type": "boolean"
+      },
+      "part": {
+        "description": "The part whose folder holds it.",
+        "format": "uint64",
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "path": {
+        "description": "Its path in the folder.",
+        "type": "string"
+      },
+      "what": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "path",
+      "modified",
+      "what"
+    ],
+    "type": "object"
+  },
   "ProjectGraph": {
     "description": "The project graph, as `paw.api.graph_project()` gives it.",
     "properties": {
@@ -6518,6 +6701,236 @@
         ]
       }
     },
+    "type": "object"
+  },
+  "UndoAdjust": {
+    "description": "What [`Session::undo_adjust`] found: `label` names the current step.",
+    "properties": {
+      "label": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "status": {
+        "$ref": "#/$defs/AdjustStatus"
+      }
+    },
+    "required": [
+      "status"
+    ],
+    "type": "object"
+  },
+  "UndoDiff": {
+    "description": "What differs from one state of the undo tree to another\n(`Session::undo_diff`): `items` are lines that say what changed,\n`project` the fields of the project that did.",
+    "properties": {
+      "clips": {
+        "$ref": "#/$defs/DiffCount"
+      },
+      "devices": {
+        "$ref": "#/$defs/DiffCount"
+      },
+      "from": {
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "items": {
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "lanes": {
+        "$ref": "#/$defs/DiffCount"
+      },
+      "notes": {
+        "$ref": "#/$defs/DiffCount"
+      },
+      "parts": {
+        "$ref": "#/$defs/DiffCount"
+      },
+      "project": {
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "same": {
+        "description": "Nothing differs.",
+        "type": "boolean"
+      },
+      "to": {
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      }
+    },
+    "required": [
+      "parts",
+      "devices",
+      "clips",
+      "notes",
+      "lanes",
+      "project",
+      "items",
+      "same",
+      "from",
+      "to"
+    ],
+    "type": "object"
+  },
+  "UndoFileOpen": {
+    "description": "What `paw.api.undo_file_open` found: how many states came back from the\nundo file, or `stale` when it is for other files than the project's.\nBoth are left out when there is no undo file to read.",
+    "properties": {
+      "stale": {
+        "type": "boolean"
+      },
+      "states": {
+        "format": "uint",
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      }
+    },
+    "required": [
+      "stale"
+    ],
+    "type": "object"
+  },
+  "UndoState": {
+    "description": "One state of the undo tree, as `paw.api.undo_tree` gives it.",
+    "properties": {
+      "children": {
+        "items": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "type": "array"
+      },
+      "current": {
+        "type": "boolean"
+      },
+      "id": {
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "keep": {
+        "type": "boolean"
+      },
+      "keys": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "label": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "name": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "parent": {
+        "format": "uint64",
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "redo": {
+        "description": "The child that redo goes to.",
+        "format": "uint64",
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "saved": {
+        "type": "boolean"
+      },
+      "time": {
+        "format": "double",
+        "type": "number"
+      }
+    },
+    "required": [
+      "id",
+      "children",
+      "time",
+      "keep",
+      "current",
+      "saved"
+    ],
+    "type": "object"
+  },
+  "UndoTree": {
+    "description": "The undo tree, as `paw.api.undo_tree` gives it.",
+    "properties": {
+      "byte_limit": {
+        "format": "uint",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "bytes": {
+        "format": "uint",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "current": {
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "limit": {
+        "format": "uint",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "pending": {
+        "description": "The edits of this turn will close as a step.",
+        "type": "boolean"
+      },
+      "root": {
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "saved": {
+        "format": "uint64",
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "states": {
+        "items": {
+          "$ref": "#/$defs/UndoState"
+        },
+        "type": "array"
+      }
+    },
+    "required": [
+      "current",
+      "root",
+      "limit",
+      "pending",
+      "states",
+      "bytes",
+      "byte_limit"
+    ],
     "type": "object"
   },
   "Unit": {

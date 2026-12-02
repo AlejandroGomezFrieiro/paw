@@ -349,7 +349,7 @@ local record api
    project_mark_changed: function()
    project_mark_saved: function()
    project_new: function()
-   project_read: function(path: string, files?: {string:string}): types.ProjectData
+   project_read: function(path: string, files?: {string: string}): types.ProjectData
    project_recover: function(path: string, opts?: types.OpenOptions): any
    project_reload: function()
    project_replace: function(project: types.ProjectData)

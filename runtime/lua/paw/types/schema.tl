@@ -7,6 +7,14 @@ local type base = require("paw.types.base")
 
 local record schema
 
+  --- Whether the last step can be made again with other parameters.
+  enum AdjustStatus
+    "ready"
+    "old"
+    "other"
+    "kept"
+  end
+
   enum AudioEditKind
     "reverse"
     "gain"
@@ -371,6 +379,15 @@ local record schema
     --- The version of the language that the header of the text gives: 1
     --- for the inserts of a strip, 2 for a part graph.
     version: integer
+  end
+
+  --- A checkpoint on disk.
+  record Checkpoint
+    file: string
+    name: string
+    --- The state that it names: only from `checkpoint_write`.
+    state: integer
+    time: number
   end
 
   --- `paw.api.clip_get(id)` and each entry of `clip_list`, without the notes.
@@ -771,6 +788,13 @@ local record schema
     version: string
   end
 
+  --- How many of a kind of thing a diff added, removed and changed.
+  record DiffCount
+    added: integer
+    changed: integer
+    removed: integer
+  end
+
   --- What a freeze was made from: a stamp of 16 hexadecimal digits for each
   --- group.
   record FreezeKey
@@ -1100,6 +1124,18 @@ local record schema
     missing: {string}
   end
 
+  --- A clip as a file holds it. Lua gives it to `paw.api.midi2_write`
+  --- without `skipped`.
+  record Midi2Clip
+    controls: {Control}
+    --- Beats from the start to End of Clip.
+    length: number
+    notes: {Note}
+    --- What was in the file that a clip has no place for, said once each:
+    --- "3 system exclusive messages".
+    skipped: {string}
+  end
+
   --- MIDI from one port, by its name, and optionally one channel of it.
   record MidiInput
     --- From 1 to 16, or `None` for every channel.
@@ -1362,6 +1398,17 @@ local record schema
     add: {Note}
     remove: {integer}
     set: {NoteChange}
+  end
+
+  --- How the next project opened is to be opened: with every plugin (CLAP,
+  --- LV2, VST3, and devices written in Lua) offline, or some devices (by id).
+  --- Taken by the next open.
+  record OpenOptions
+    --- Only for `paw.api.project_recover`: the file name that the copy
+    --- opens under, in place of the one that its note gives.
+    as_path: string
+    offline: {integer}
+    plugins_offline: boolean
   end
 
   --- A parameter of a device, as `param_info` lists it.
@@ -1730,6 +1777,19 @@ local record schema
     tempo: number
   end
 
+  --- A file of a project kept in a folder, as `paw.api.project_files` lists
+  --- it: what it holds, and whether it differs from the file on the disk.
+  record ProjectFile
+    --- The clip that it holds.
+    clip: integer
+    modified: boolean
+    --- The part whose folder holds it.
+    part: integer
+    --- Its path in the folder.
+    path: string
+    what: string
+  end
+
   --- The project graph, as `paw.api.graph_project()` gives it.
   record ProjectGraph
     --- Each node of each part graph, in the order of `parts`.
@@ -1992,6 +2052,66 @@ local record schema
     write: boolean
   end
 
+  --- What [`Session::undo_adjust`] found: `label` names the current step.
+  record UndoAdjust
+    label: string
+    status: AdjustStatus
+  end
+
+  --- What differs from one state of the undo tree to another
+  --- (`Session::undo_diff`): `items` are lines that say what changed,
+  --- `project` the fields of the project that did.
+  record UndoDiff
+    clips: DiffCount
+    devices: DiffCount
+    from: integer
+    items: {string}
+    lanes: DiffCount
+    notes: DiffCount
+    parts: DiffCount
+    project: {string}
+    --- Nothing differs.
+    same: boolean
+    to: integer
+  end
+
+  --- What `paw.api.undo_file_open` found: how many states came back from the
+  --- undo file, or `stale` when it is for other files than the project's.
+  --- Both are left out when there is no undo file to read.
+  record UndoFileOpen
+    stale: boolean
+    states: integer
+  end
+
+  --- One state of the undo tree, as `paw.api.undo_tree` gives it.
+  record UndoState
+    children: {integer}
+    current: boolean
+    id: integer
+    keep: boolean
+    keys: string
+    label: string
+    name: string
+    parent: integer
+    --- The child that redo goes to.
+    redo: integer
+    saved: boolean
+    time: number
+  end
+
+  --- The undo tree, as `paw.api.undo_tree` gives it.
+  record UndoTree
+    byte_limit: integer
+    bytes: integer
+    current: integer
+    limit: integer
+    --- The edits of this turn will close as a step.
+    pending: boolean
+    root: integer
+    saved: integer
+    states: {UndoState}
+  end
+
   --- A warp marker of an audio clip: moments of its file in seconds; in a
   --- clip's view, with the `beat` it plays on.
   record WarpMarker
@@ -2019,6 +2139,7 @@ local record schema
 
   --- Each record and enum of this file, as `paw.types` gives it.
   interface Types
+    type AdjustStatus = AdjustStatus
     type AudioEditKind = AudioEditKind
     type AutoMode = AutoMode
     type ChainSeverity = ChainSeverity
@@ -2057,6 +2178,7 @@ local record schema
     type ChainLintNode = ChainLintNode
     type ChainLintOptions = ChainLintOptions
     type ChainLinted = ChainLinted
+    type Checkpoint = Checkpoint
     type Clip = Clip
     type ClipChanges = ClipChanges
     type ClipEdits = ClipEdits
@@ -2079,6 +2201,7 @@ local record schema
     type DeviceQuery = DeviceQuery
     type DeviceRefusal = DeviceRefusal
     type DeviceType = DeviceType
+    type DiffCount = DiffCount
     type FreezeKey = FreezeKey
     type FreezeState = FreezeState
     type GraphApplied = GraphApplied
@@ -2101,6 +2224,7 @@ local record schema
     type MediaCollected = MediaCollected
     type MediaFile = MediaFile
     type MediaFound = MediaFound
+    type Midi2Clip = Midi2Clip
     type MidiInput = MidiInput
     type MidiOutput = MidiOutput
     type MidiPort = MidiPort
@@ -2121,6 +2245,7 @@ local record schema
     type NoteColumns = NoteColumns
     type NoteRange = NoteRange
     type NotesEdit = NotesEdit
+    type OpenOptions = OpenOptions
     type ParamInfo = ParamInfo
     type ParamSchema = ParamSchema
     type Part = Part
@@ -2137,6 +2262,7 @@ local record schema
     type Preview = Preview
     type Project = Project
     type ProjectChanges = ProjectChanges
+    type ProjectFile = ProjectFile
     type ProjectGraph = ProjectGraph
     type ProjectWire = ProjectWire
     type RecipeError = RecipeError
@@ -2158,6 +2284,11 @@ local record schema
     type TempoChange = TempoChange
     type Transport = Transport
     type TransportChanges = TransportChanges
+    type UndoAdjust = UndoAdjust
+    type UndoDiff = UndoDiff
+    type UndoFileOpen = UndoFileOpen
+    type UndoState = UndoState
+    type UndoTree = UndoTree
     type WarpMarker = WarpMarker
     type WireEnd = WireEnd
   end

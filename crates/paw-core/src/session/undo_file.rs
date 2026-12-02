@@ -16,9 +16,20 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use anyhow::{Context, Result};
-use serde_json::{Value, json};
+use serde_json::Value;
 
 use super::Session;
+
+/// What `paw.api.undo_file_open` found: how many states came back from the
+/// undo file, or `stale` when it is for other files than the project's.
+/// Both are left out when there is no undo file to read.
+#[derive(Debug, Default, serde::Serialize, schemars::JsonSchema)]
+pub(crate) struct UndoFileOpen {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub states: Option<usize>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub stale: bool,
+}
 use super::folder::{self, PROJECT_FILE};
 use super::media;
 use super::project_files::MemoryFiles;
@@ -232,11 +243,11 @@ impl Session {
     /// # Errors
     ///
     /// When the undo file is damaged.
-    pub(crate) fn undo_file_open(&mut self, dir: &Path) -> Result<Value> {
-        let Some(file) = self.folder_file() else { return Ok(json!({})) };
+    pub(crate) fn undo_file_open(&mut self, dir: &Path) -> Result<UndoFileOpen> {
+        let Some(file) = self.folder_file() else { return Ok(UndoFileOpen::default()) };
         // Only a project just opened: no step made yet.
         if self.doc.undo.history.len() != 1 || self.doc.undo.touched {
-            return Ok(json!({}));
+            return Ok(UndoFileOpen::default());
         }
         let mut book = self.undo_file.book(dir);
         let opened = self.open_tree(&mut book, &file);
@@ -244,8 +255,8 @@ impl Session {
         opened
     }
 
-    fn open_tree(&mut self, book: &mut Book, file: &Path) -> Result<Value> {
-        let Some(tree) = undofile::read_tree(book.store.dir())? else { return Ok(json!({})) };
+    fn open_tree(&mut self, book: &mut Book, file: &Path) -> Result<UndoFileOpen> {
+        let Some(tree) = undofile::read_tree(book.store.dir())? else { return Ok(UndoFileOpen::default()) };
         let saved = tree
             .states
             .iter()
@@ -254,7 +265,7 @@ impl Session {
         let files = book.store.files(saved.files)?;
         let project_dir = file.parent().map(Path::to_path_buf).unwrap_or_default();
         if !on_disk(&project_dir, &files) {
-            return Ok(json!({ "stale": true }));
+            return Ok(UndoFileOpen { states: None, stale: true });
         }
         let states: Vec<State<Project>> = tree
             .states
@@ -280,7 +291,7 @@ impl Session {
             states: tree.states.iter().filter(|s| s.id != tree.saved).map(|s| (s.id, s.files)).collect(),
         };
         self.undo_file.saved_files = None;
-        Ok(json!({ "states": tree.states.len() }))
+        Ok(UndoFileOpen { states: Some(tree.states.len()), stale: false })
     }
 
     /// Write the undo file in the folder `dir` after a save of the whole
@@ -414,6 +425,7 @@ mod tests {
     use super::*;
     use crate::model::sections::RelPath;
     use crate::model::{Clip, ClipContent, Note, Notes, Part};
+    use serde_json::json;
     use std::sync::Arc;
 
     fn clip(id: u64, seed: u64) -> Arc<Clip> {

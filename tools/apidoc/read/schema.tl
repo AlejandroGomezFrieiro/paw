@@ -272,8 +272,12 @@ local function in_types(teal: string): string
   )
 end
 
---- A schema says that its value may be nil (`Option<T>`).
+--- A schema says that its value may be nil (`Option<T>`). The schema
+--- `true` (any JSON value) is not optional: Teal's `any` holds nil.
 local function nullable(s: Schema): boolean
+  if (s as boolean | Schema) == true then
+    return false
+  end
   local kinds = s.type
   if kinds is {string} then
     for _, kind in ipairs(kinds) do
@@ -292,7 +296,7 @@ end
 
 --- The Teal type of a result: `nil` for a unit (`()`).
 local function result_of(s: Schema, defs: {string: Schema}, where: string): string
-  if s.type == "null" then
+  if (s as boolean | Schema) ~= true and s.type == "null" then
     return "nil"
   end
   return in_types(teal_of(s, defs, where))

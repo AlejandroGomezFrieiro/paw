@@ -716,8 +716,8 @@ pub(crate) use functions;
 /// The typed functions of `paw.api` (`functions!`), as tools/apidoc.lua
 /// reads them, with each type that they name in `generator`.
 pub(crate) fn signatures(generator: &mut schemars::SchemaGenerator) -> Vec<typed::Signature> {
-    let areas: [fn(&mut schemars::SchemaGenerator) -> Vec<typed::Signature>; 8] =
-        [clips::signatures, transport::signatures, parts::signatures, automation::signatures, graph::signatures, bakes::signatures, midi::signatures, devices::signatures];
+    let areas: [fn(&mut schemars::SchemaGenerator) -> Vec<typed::Signature>; 10] =
+        [clips::signatures, transport::signatures, parts::signatures, automation::signatures, graph::signatures, bakes::signatures, midi::signatures, devices::signatures, project::signatures, undo::signatures];
     areas.iter().flat_map(|area| area(generator)).collect()
 }
 

@@ -187,15 +187,9 @@ impl Returns for Raw {
 /// type is `string`.
 pub(crate) struct Bytes(pub Vec<u8>);
 
-impl Returns for Bytes {
-    type Out = mlua::LuaString;
-
-    fn into_lua_out(self, lua: &Lua) -> mlua::Result<mlua::LuaString> {
-        lua.create_string(self.0)
-    }
-
-    fn schemas(generator: &mut SchemaGenerator) -> Vec<Schema> {
-        vec![generator.subschema_for::<String>()]
+impl Serialize for Bytes {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_bytes(&self.0)
     }
 }
 
@@ -218,3 +212,40 @@ impl JsonSchema for Bytes {
         String::json_schema(generator)
     }
 }
+
+/// `hand_record!(Project, "ProjectData")`: the schema of a Rust type whose
+/// Teal record runtime/lua/paw/types.tl writes by hand (`types.ProjectData`).
+/// Each use says why the type has no schema of its own.
+macro_rules! hand_record {
+    ($type:ty, $teal:literal) => {
+        impl schemars::JsonSchema for $type {
+            fn inline_schema() -> bool {
+                true
+            }
+
+            fn schema_name() -> std::borrow::Cow<'static, str> {
+                $teal.into()
+            }
+
+            fn json_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
+                schemars::json_schema!({ "x-teal": $teal })
+            }
+        }
+    };
+}
+pub(crate) use hand_record;
+
+/// `hand_value!(Screen, "ProjectScreen")`: a JSON value that paw keeps for
+/// Lua and does not read, with the Teal record that runtime/lua/paw/types.tl
+/// writes by hand (`types.ProjectScreen`).
+macro_rules! hand_value {
+    ($(#[doc = $doc:literal])* $name:ident, $teal:literal) => {
+        $(#[doc = $doc])*
+        #[derive(serde::Serialize, serde::Deserialize)]
+        #[serde(transparent)]
+        pub(crate) struct $name(pub serde_json::Value);
+
+        $crate::api::typed::hand_record!($name, $teal);
+    };
+}
+pub(crate) use hand_value;

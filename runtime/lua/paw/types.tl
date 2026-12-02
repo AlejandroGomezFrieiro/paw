@@ -98,23 +98,6 @@ local record types is base.Types, schema.Types
     used: boolean
   end
 
-  --- A file of a project kept in a folder (`Session::project_files`).
-  record ProjectFile
-    path: string
-    modified: boolean
-    what: string
-    part: integer
-    clip: integer
-  end
-
-  --- How `paw.api.project_load` and `project_recover` open a project
-  --- (`OpenOpts`): devices offline. `as_path` only for `project_recover`.
-  record OpenOptions
-    plugins_offline: boolean
-    offline: {integer}
-    as_path: string
-  end
-
   -- Devices (session/devices.rs, session/document/devices.rs) ----
 
   --- The owner of a chain, as a handle of `paw.chain` (`OwnerRef` in
@@ -297,8 +280,6 @@ local record types is base.Types, schema.Types
     name: string
     split: ChainSplit
   end
-
-  -- Clips (session/document/clips.rs, session.rs clip_json) ------------------
 
   -- Kinds (paw-types/src/stream.rs) -------------------------------------------
 
@@ -500,17 +481,6 @@ local record types is base.Types, schema.Types
     sound: ClipContentData
     signals: {Signal}
   end
-
-  --- A MIDI 2.0 clip file (`clipfile`): `length` in beats; `skipped` says
-  --- what the file held that a clip has no place for (`midi2_read` only).
-  record Midi2Clip
-    notes: {types.Note}
-    controls: {types.Control}
-    length: number
-    skipped: {string}
-  end
-
-  -- Cues (session/cues.rs) ---------------------------------------------------
 
   -- Automation (session/document/automation.rs) ------------------------------
 
@@ -764,90 +734,6 @@ local record types is base.Types, schema.Types
     back_after: integer
   end
 
-  -- Undo (session/undo.rs, session/document/undo_tree.rs) ------------------------
-
-  --- One state of the undo tree.
-  record UndoState
-    id: integer
-    parent: integer
-    children: {integer}
-    redo: integer
-    time: number
-    label: string
-    keys: string
-    name: string
-    keep: boolean
-    current: boolean
-    saved: boolean
-  end
-
-  --- `paw.api.undo_tree()` (`Document::undo_tree`).
-  record UndoTree
-    current: integer
-    root: integer
-    saved: integer
-    limit: integer
-    pending: boolean
-    states: {UndoState}
-    bytes: integer
-    byte_limit: integer
-  end
-
-  --- `paw.api.undo_file_open()` (`Session::undo_file_open`): how many states
-  --- came back from the undo file, or `stale` when it is for other files.
-  record UndoFileOpen
-    states: integer
-    stale: boolean
-  end
-
-  --- How many of a kind of thing a diff added, removed and changed.
-  record DiffCount
-    added: integer
-    removed: integer
-    changed: integer
-  end
-
-  --- `paw.api.undo_diff()` (`undo::diff`): `items` are lines that say what
-  --- changed, `project` the fields of the project that did.
-  record UndoDiff
-    parts: DiffCount
-    devices: DiffCount
-    clips: DiffCount
-    notes: DiffCount
-    lanes: DiffCount
-    project: {string}
-    items: {string}
-    same: boolean
-    from: integer
-    to: integer
-  end
-
-  --- What `paw.api.undo_adjust()` found (`undo::AdjustStatus`): `ready`,
-  --- the project is as it was before the last step; `old`, the current
-  --- state has later ones; `other`, the current step is not the command's;
-  --- `kept`, the step was saved or named and cannot change.
-  enum AdjustStatus
-    "ready"
-    "old"
-    "other"
-    "kept"
-  end
-
-  --- `paw.api.undo_adjust()`: whether the last step can be made again, and
-  --- the name that the current step had.
-  record UndoAdjust
-    status: AdjustStatus
-    label: string
-  end
-
-  --- A checkpoint on disk; `state` only from `checkpoint_write`.
-  record Checkpoint
-    file: string
-    name: string
-    time: number
-    state: integer
-  end
-
   --- A device as a project file holds it (`model::DeviceInst`).
   record DeviceData
     id: integer
@@ -983,8 +869,6 @@ local record types is base.Types, schema.Types
     nests: {NestData}
     meta: types.Meta
   end
-
-  -- Media and renders (session/media.rs, session/render.rs) -------------------
 
   -- Bakes (bake/, session/stretching.rs) ----------------------------------------
 

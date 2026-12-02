@@ -12,7 +12,7 @@ use super::*;
 
 /// What `paw.api.device_find` looks for; each part is optional.
 #[derive(Default, serde::Deserialize, schemars::JsonSchema)]
-#[serde(default)]
+#[serde(default, deny_unknown_fields)]
 pub(crate) struct DeviceQuery {
     pub kind: Option<String>,
     pub format: Option<String>,

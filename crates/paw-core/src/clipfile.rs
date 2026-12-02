@@ -39,8 +39,11 @@ pub(crate) const MAGIC: &[u8; 8] = b"SMF2CLIP";
 /// 120 BPM a tick is 8 microseconds, less than a sample at 48 kHz.
 pub(crate) const TPQ: u32 = 61440;
 
-/// A clip as a file holds it.
-#[derive(Debug, Default, Clone, PartialEq)]
+/// A clip as a file holds it. Lua gives it to `paw.api.midi2_write`
+/// without `skipped`.
+#[derive(Debug, Default, Clone, PartialEq, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+#[serde(default)]
+#[schemars(rename = "Midi2Clip")]
 pub struct Clip {
     pub notes: Vec<Note>,
     pub controls: Vec<Control>,
