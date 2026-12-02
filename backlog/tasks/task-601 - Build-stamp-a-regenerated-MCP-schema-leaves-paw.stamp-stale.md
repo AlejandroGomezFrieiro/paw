@@ -1,10 +1,10 @@
 ---
 id: TASK-601
 title: 'Build stamp: a regenerated MCP schema leaves paw.stamp stale'
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-02T09:14:00Z'
-updated_date: '2026-12-02T09:16:00Z'
+updated_date: '2026-12-02T09:19:00Z'
 labels:
   - agent:worker
   - tests
@@ -39,4 +39,6 @@ tools/stamp.sh hashes all of crates/, so the generated crates/paw-mcp/src/api_sc
 2026-12-02: worker spawned.
 
 2026-12-02: done on branch task-601-build-stamp-mcp-schema (b3742ae): stamp.sh leaves crates/paw-mcp/src/api_schema.json out of the rust hash; two sealed checks in tests/tools/devtools-test.sh. Report without skills (a shell change): accepted. Merge after TASK-589.
+
+On main in merge abb9e991368ce (2026-12-02), set Done by tools/board-sync.sh.
 <!-- SECTION:NOTES:END -->
