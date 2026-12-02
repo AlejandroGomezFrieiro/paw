@@ -35,9 +35,9 @@ default-filter = 'binary_id(paw-lua-suite::lua)'
 retries = 0
 fail-fast = false
 test-threads = 4
-# A part that runs for 10 minutes hangs: stop it. A wait of a test stops
+# A part that runs for 5 minutes hangs: stop it. A wait of a test stops
 # much earlier, at the stall guard of the runner (30 s).
-slow-timeout = { period = "60s", terminate-after = 10 }
+slow-timeout = { period = "60s", terminate-after = 5 }
 # A process that paw left behind keeps the output of the part open: the
 # part fails.
 leak-timeout = { period = "500ms", result = "fail" }
@@ -56,7 +56,7 @@ default-filter = 'binary_id(paw-lua-suite::lua)'
 retries = 0
 fail-fast = false
 test-threads = 1
-slow-timeout = { period = "60s", terminate-after = 10 }
+slow-timeout = { period = "60s", terminate-after = 5 }
 leak-timeout = { period = "500ms", result = "fail" }
 status-level = "leak"
 final-status-level = "slow"
