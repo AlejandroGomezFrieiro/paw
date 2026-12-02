@@ -168,7 +168,7 @@ impl TestValue {
         if field == TestField::Pitch {
             let Got::Number(pitch) = got else { return false };
             if let Some(class) = self.class {
-                return (pitch.rem_euclid(12.0) == f64::from(class)) == (op == TestOp::Eq);
+                return ((pitch.rem_euclid(12.0) - f64::from(class)).abs() < CLOSE) == (op == TestOp::Eq);
             }
             return self.pitch.is_some_and(|want| compare(op, pitch, want));
         }
