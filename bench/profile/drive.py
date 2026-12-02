@@ -50,8 +50,9 @@ Options (all optional):
                    graphs) for SECS seconds and write a flamegraph SVG
   --luaprof        while playing or idle, also run LuaJIT's profiler in the
                    kernel and write a flamegraph of the Lua functions; in
-                   scope, profile the first time of each key by itself
-  --vmstates       scope: `perf record` the kernel thread during the first
+                   keys and scope, profile the first time of each key by
+                   itself
+  --vmstates       keys and scope: `perf record` the kernel thread during the first
                    time of each key, and give the share of the samples in
                    LuaJIT's trace compiler, interpreter, compiled traces and
                    garbage collector; unlike --luaprof (whose start and stop
