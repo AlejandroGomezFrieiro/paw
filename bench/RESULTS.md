@@ -9,6 +9,97 @@ against REAPER, Ardour and LMMS, is in [DAWS.md](DAWS.md).
 
 
 
+## 2026-12-02: memory and time of Lua, the collector and the clock of the limit
+
+The question: what makes the Lua heap of paw spike, and what makes the
+time limit depend on the load. The decisions are the proposed ADRs
+0123 to 0126.
+
+The dev build of the branch (opt-level 1, LuaJIT at opt-level 3), the
+large project of `bench/profile`, 187x56, `--clean --no-plugins`, each paw
+under `ulimit -d 6000000`. Instruction counts are of the kernel thread
+(`perf_event_open`), so the load does not change them.
+
+### What allocates
+
+| Work | Lua kB | Note |
+| --- | ---: | --- |
+| `j`, with its frame | 832 | rows, keymap, status |
+| `dd` | 5 100 | the edit gives Lua objects, not a change list |
+| `:%quantize` on 50 000 notes | 73 000 | a copy of model data in Lua |
+| one `paw.lang.check` of a 3-line file | about 1 000 000 | 234 MB live while it runs, 14 to 24 G instructions |
+| the first compile of a small `.tl` file | about 1 000 000 | the same environment of the checker |
+| the index of help | 68 000 live | 531 000 objects, 7.8 G instructions |
+
+The heap after the start (no project) is 10.2 MB, and 81.7 MB after the
+index of help (`bench/profile/heap.lua`). The checker requires every
+module of the runtime from its source (`runtime/types/paw.d.tl`, about
+147 000 lines). With declarations in place of the sources, a check is
+171 M instructions.
+
+The suite on main (`PAW_TEST_MEMLOG_LIVE=1`): `tests/nest.lua` has a
+heap of 1 312 MB and at most 19 MB live, the garbage under the stopped
+collector. `tests/teal.lua` has 716 MB of heap and 1.8 GB resident, the
+checker. `tests/guides_howto.lua` has 599 MB of heap and at most 142 MB
+live, the compiles of Teal extensions in a cold cache. 36 of the 215
+parts peak over 500 MB resident, and 131 under 100 MB.
+
+### The job `collector` against a collector that always runs
+
+`bench/profile/gc.lua <project> 4 <pause>`, three runs each, 68 keys a
+run:
+
+| | The job, pause 300 (main) | Always on, pause 200 |
+| --- | --- | --- |
+| Live kB | 13 049 to 13 075 | 13 418 to 13 832 |
+| A cycle after 5 moves | 24.8 to 25.3 M, largest step 0.23 M | 24.8 to 25.1 M, largest step 0.23 M |
+| A cycle after 40 moves (heap 90 MB) | 112 M, largest step 1.04 M | 112 M, largest step 1.04 M |
+| All keys, M | 2 712, 2 490, 2 985 | 2 519, 2 639, 2 479 |
+| Median key, M | 29.3, 25.5, 31.7 | 24.5, 24.9, 23.5 |
+| Key at the 95th percentile, M | 90.7, 92.1, 102.7 | 105.2, 101.5, 114.2 |
+| Largest key, M | 132.8, 103.2, 110.1 | 125.4, 134.8, 130.1 |
+| Largest heap, kB | 52 537, 58 323, 31 839 | 40 104, 40 664, 38 732 |
+
+The steps of a cycle cost 2.3 to 3.4 M instructions for each MB of
+garbage. The job takes steps out of some keys and saves no work. A burst
+of 4 M short tables makes a heap of 574 MB with the collector stopped,
+and of 40 MB with it on. The new test in `tests/flow.lua` (a burst in a
+turn and one in a key) peaks at 2.72 times the live heap with the
+change, and at 4.44 times on main.
+
+The heavy parts of the suite, one paw each (`PAW_TEST_MEMLOG`, the same
+binary, only the collector changes). "Always on" has no soft size; the
+branch has the full cycle at the end of a turn over 512 MB:
+
+| Part | Main: heap, peak resident MB | Always on | The branch |
+| --- | --- | --- | --- |
+| `tests/nest.lua` | 1 321, 1 524 | 41, 205 | 41, 205 |
+| `tests/modifier_kinds.lua` | 547, 1 207 | 1 004, 1 407 | 247, 972 |
+| `tests/guides_render.lua` | 668, 1 209 | 618, 940 | 519, 903 |
+| `tests/teal.lua` | 939, 1 625 | 943, 1 553 | 973, 1 393 |
+
+Without the soft size, a heap after the Teal checker stays at twice the
+live data of a cycle that ran while the checker worked (234 MB of its
+environment stay live). What is left in `tests/teal.lua` is the checker
+inside one turn (ADR 0125).
+
+### The clock of the time limit
+
+A read of `CLOCK_THREAD_CPUTIME_ID` costs about 151 nanoseconds. A script calls
+`paw.limit.guard` with `paw.opt.lua_limit = 1000`:
+
+| Case | Wall ms | Processor ms | Stopped |
+| --- | ---: | ---: | --- |
+| `api.sleep(1500)`, idle machine | 1 500 | 0 | no |
+| An endless loop, idle machine | 1 004 | 1 001 | yes |
+| An endless loop, one busy process on the same core | 2 014 | 1 000 | yes |
+
+On the wall clock, the loop under load stops after 500 ms of its own
+work, and the sleep is stopped too: `sleep` is not on the list of
+`limit.tl`. With the manual clock (`Mode::Stepped`), a job runs on the
+kernel thread, so its processor time counts against the callback that
+waits for it. ADR 0124 puts one scope in `jobs.rs` for that.
+
 ## 2026-12-02: the rows of the arrange view from Rust
 
 The question: how much of a key do the rows of the arrange view cost
