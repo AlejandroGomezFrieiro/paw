@@ -327,6 +327,7 @@ end)
 
 test("search: a clip or a part that goes while :vimgrep reads leaves the records of the others", function()
   local s = song()
+  with_notation()
   local texts, gone = {}, false
   paw.grep.sources:get("clips")(function(r)
     texts[#texts + 1] = r.text

@@ -245,7 +245,9 @@ test(
     local saved = paw.opt.note_zoom
     T.after(function()
       paw.opt.note_zoom = saved
-      paw.ui.views:get("pianoroll"):set_step(nil)
+      local roll = paw.ui.views:get("pianoroll")
+      roll:set_step(nil)
+      roll.tools_shown = nil
       paw.keymap.feed("<Esc><Esc>")
       paw.roll_clips.only()
       paw.ui.hide("pianoroll")
@@ -362,6 +364,7 @@ test("a set of clips and a set of notes are their drawing, and mark each member 
   fresh()
   T.after(function()
     paw.keymap.feed("<Esc><Esc>")
+    paw.ui.views:get("pianoroll").tools_shown = nil
     paw.ui.hide("pianoroll")
     api.scene_forget(0)
   end)
@@ -386,6 +389,8 @@ test("a set of clips and a set of notes are their drawing, and mark each member 
   table.sort(marks)
   eq(table.concat(marks, " "), "member primary", "each clip of the set says that it is a member")
   act.open_clip(a.id)
+  -- A graphical window shows the row of tools: the terminal shows it too.
+  paw.ui.views:get("pianoroll").tools_shown = true
   act.select_note(a.id, 1, "only")
   act.select_note(a.id, 2, "add")
   eq(paw.frontend.selection().chip, "2 notes 2/2", "a set of two notes")
