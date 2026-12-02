@@ -55,9 +55,10 @@ The scratch folders of a run go to `$TMPDIR` (`/tmp` when it is not set).
 | `startup` | Starts paw empty, then with the large project, `--reps` times each. | The time from the start to the first frame, the memory and the Lua heap after the start. |
 | `idle` | The large project open, nothing moves, `--secs` seconds (60). | The processor share of each thread, frames and bytes, memory. |
 | `idle-armed` | As `idle`, with a part armed on the test input of the null backend. | As `idle`. |
-| `keys` | Each key of a list in the large project: moves, scrolls, edits, undo, the piano roll, the mixer, pickers, help. | For each key: the processor time of the kernel thread, the time to the first frame and to the last frame, the bytes. A move is measured `--reps` times (5): the median, smallest and largest value. |
+| `keys` | Each key of a list in the large project: moves, scrolls, edits, undo, the piano roll, the mixer, pickers, help, search. | For each key: the processor time of the kernel thread, the time to the first frame and to the last frame, the bytes. A move is measured `--reps` times (5): the median, smallest and largest value. The first time of each key also gets the probes of `scope`: the cycles of the collector, the traces and the Lua heap after it. |
 | `play` | The large project plays in a loop for `--secs` seconds. | As `idle`, and the frames that the kernel drew (whole, live, unchanged). |
 | `record` | A take on a new armed part from the test input. | As `play`. |
+| `heap` | Starts paw with no project, then with the large project, and presses the keys of `keys`. | The Lua heap by owner ([profile/heap.lua](profile/heap.lua)) after each start and after the keys: each module, each node of `paw.derived`, the registry. Also the resident memory and the size of the undo history. |
 | `long` | Edits, keys and playback in turns for `--secs` seconds (600). | Resident memory and the Lua heap every five rounds; the heap after a full collection; the undo history. |
 | `repeat` | The keys of `--keys` (comma-separated, with Python escapes), `--times` times. | The processor time of the kernel for each round, and the time from each key to its first frame (median, smallest and largest value). Use it with the probes to profile one key. |
 | `scope` | Adds regions (Intro, Verse with Verse A and Verse B in it, Chorus, End) and a group Strings of the first 16 parts after the start. The project file does not change. Then the keys of a scope in order: `znar`, moves, `zfar`, `zm`, `zr`, `znn`, `zw`, `]z`, `:%quantize 1/4` and `u`, the piano roll, `zW`, `znag`, moves, `zw`. | As `keys`, with the path of the scope after each key. Also the time of a full frame (`paw.api.ui_snapshot`, 40 frames after `j` or `k`) in the song, in the region and in the group: the median, smallest and largest value. |
@@ -83,12 +84,23 @@ These options add a probe to `idle`, `idle-armed`, `play`, `record` and
   Rust, `[N]` in compiled Lua, `[I]` in the interpreter, `[G]` in the
   garbage collector, `[J]` in the trace compiler. LuaJIT counts time in
   Rust at the next Lua line that runs, so use `--record` for the Rust
-  side. In `scope`, the probe runs for the first time of each key
+  side. In `keys` and `scope`, the probe runs for the first time of each key
   alone. The key gets the samples of each state (`lua_states`) and the
   file of its folded stacks (`lua_folded`). The start and the stop of
   `jit.profile` flush all compiled traces, so each key with this probe
   compiles all of its code again, and its share of `[J]` is too large.
-- `--vmstates` (`scope` only): `perf record` of the kernel thread for the
+  `jit.profile` counts the processor time of the whole process. While a
+  song plays, the time of the audio threads goes to the next line of Lua
+  that runs. Use `--record` for the share of Lua during playback.
+- `--counters` (`keys` and `scope`): `perf stat` of the kernel thread
+  for the first time of each key. The key gets its instructions and
+  cycles in user space (`counters`). The load of the machine does not
+  change the instructions. Use the profile shell, which has `perf`.
+- `--alloc` (`keys` and `scope`): a full cycle of the collector before
+  each key, then the collector and the job `collector` stop for the
+  first time of the key. The key gets the kB of Lua that it allocated
+  (`lua_alloc_kb`). The load does not change this count.
+- `--vmstates` (`keys` and `scope`): `perf record` of the kernel thread for the
   first time of each key. The key gets the millions of cycles in each
   part of LuaJIT (`vm_states`): `J` the trace compiler, `I` the
   interpreter and the rest of LuaJIT, `G` the garbage collector, `N` the
@@ -142,7 +154,7 @@ Two tools in paw itself give the same view without `drive.py`:
 | Script | What it does |
 | --- | --- |
 | [profile/top.py](profile/top.py) `<file.folded> [n] [--thread NAME] [--under FRAME]` | The functions with the most samples in a folded stack file: their own share and the share with what they call. |
-| [profile/calls.py](profile/calls.py) | Counts the calls of each `paw.api` function, and the line that calls it, per frame while paw plays (or with `--press j,k`, per key). |
+| [profile/calls.py](profile/calls.py) | Counts the calls of each `paw.api` function, and the line that calls it, per frame while paw plays (or with `--press j,k`, per key). With `--alloc`, the collector stops during the keys, and the result gives the kB of Lua that each function gives, and the kB of all Lua. |
 | [profile/compare.py](profile/compare.py) `<paw A> <paw B> <pairs> <scenario> [options]` | Two builds in turns, A B A B, and the median, smallest and largest value of each measure. |
 | [profile/frame.lua](profile/frame.lua) `<project> [rounds] [keys] [size]` | The time of a full frame of the arrange view after each key (`j,k` by default), with no terminal. With `PAW_FRAME_PROF=<file>`, the folded Lua stacks of the frames, for `top.py`. Under `perf stat`, run it with 0 rounds and with N: the difference divided by N is the instructions of a key and its frame. The frame is drawn as the terminal draws it (`paw.api.ui_snapshot`), and it is not written to a terminal. Run it with [profile/headless.py](profile/headless.py). |
 | [profile/harmony.lua](profile/harmony.lua) | The time to read all the chords and keys of a project, as when paw opens it, with a hash of the result to compare two builds. Run it with [profile/headless.py](profile/headless.py), which gives paw scratch folders. |

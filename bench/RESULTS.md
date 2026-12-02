@@ -9,6 +9,179 @@ against REAPER, Ardour and LMMS, is in [DAWS.md](DAWS.md).
 
 
 
+## 2026-12-02: where the kernel thread goes, Rust against Lua, per key and per area
+
+The question: how much of the time and memory of a key is Lua, how much
+is Rust, and how much is the seam between them, before the plan "Rust
+owns data and hot paths" (proposed ADR 0120). `main` at 95c984a, a
+`bench/build.sh` build, the large project of `bench/profile` (64 parts,
+2 000 clips, 50 000 notes) in 187x56 cells. Two other builders built at
+the same time: the load average was 10 to 13 for the kernel times of
+the first table, and 10 to 63 for the other runs. The counters that the
+load does not change come first: instructions (`--counters`), kB of Lua
+allocated with the collector stopped (`--alloc`), the Lua heap by owner
+(scenario `heap`), and the kB that each API function gives (`calls.py
+--alloc`). Raw lines: `results/rust-owns-2026-12-02.jsonl` and
+`results/rust-owns-2026-12-02-calls.txt`.
+
+### The answer
+
+- Rust does little of the work of a key: the code of `paw-core` is 2.6
+  to 3.2 % of the samples of the kernel thread on moves, edits and
+  pickers (`perf record`, table 3). The seam (`mlua`, serde, the C API of
+  Lua) is 25 to 30 %, the garbage collector 18 to 23 %, the strings of
+  LuaJIT 5 to 7 % and the allocator 5 to 6 %. Lua code itself (the
+  interpreter, the traces, the trace compiler) is 27 to 35 %.
+- So the cost is the design more than the language: each frame pulls
+  whole tables across the seam (`clip_list`, `part_get` for each row,
+  five `clip_list` calls a row from `paw.nest.returns`), builds the rows
+  again in Lua, and drops them. A move (`j`) allocates 2.5 MB of Lua and
+  runs 53 M instructions. A port of the same loops to Rust that still
+  hands tables to Lua would keep most of the cost.
+- The Lua heap is the indexes that Lua derives from the model. After the
+  start with the large project it is 36.8 MB, and the chord reading
+  (`harmony.*` nodes of `paw.derived`) holds 24 MB of it: 93 % of what
+  the project adds. After `<leader>fg` the search index (`query.notes`,
+  `query.clip`, `grep.clip`) adds 31 MB more, about 530 bytes for each
+  note that Rust keeps in about 50.
+
+### 1. Each key of the scenario `keys`
+
+Kernel ms: median of 3 for a move (smallest to largest), one run for a
+key that changes the project. Instructions and Lua allocated: the first
+time of the key, in a run with `--alloc --counters`. GC cycles, the heap
+after the key and the parts of LuaJIT (`--vmstates`, percent of the
+cycles of the kernel thread: C is Rust, the C library, `mlua` and the C API
+of LuaJIT; I the interpreter and the rest of LuaJIT; N the traces; J the
+trace compiler; G the collector) come from a second run with
+`--counters --vmstates`.
+
+| Key | Kernel ms | Instructions (M) | Lua allocated (kB) | GC cycles | Lua heap after (MB) | C | I | N | J | G |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `j` | 12.5 (12.1 to 14.8) | 163 | 6132 | 0 | 41.7 | 39 | 33 | 18 | 8 | 1 |
+| `k` | 12.4 (8.7 to 14.1) | 62 | 2721 | 0 | 49.6 | 47 | 32 | 11 | 8 | 2 |
+| `w` | 11.3 (7.5 to 11.5) | 55 | 2521 | 0 | 59.7 | 42 | 36 | 10 | 10 | 1 |
+| `b` | 11.4 (7.1 to 21.2) | 54 | 2496 | 0 | 67.1 | 46 | 43 | 9 | 0 | 2 |
+| `l` | 10.4 (7.6 to 10.8) | 54 | 2482 | 1 | 38.5 | 36 | 45 | 18 | 0 | 0 |
+| `h` | 9.6 (6.8 to 10.4) | 53 | 2474 | 0 | 45.8 | 34 | 43 | 18 | 6 | 0 |
+| `G` | 21.9 | 202 | 8212 | 0 | 58.6 | 54 | 36 | 6 | 4 | 0 |
+| `gg` | 19.9 | 192 | 7777 | 0 | 68.6 | 66 | 25 | 6 | 2 | 1 |
+| `C-d` | 11.1 (8.1 to 12.1) | 106 | 5033 | 0 | 71.2 | 37 | 41 | 18 | 3 | 2 |
+| `C-u` | 11.1 (7.6 to 11.8) | 57 | 2650 | 0 | 43.0 | 44 | 34 | 18 | 3 | 1 |
+| `+` (zoom in) | 29.8 | 245 | 8812 | 0 | 56.9 | 53 | 31 | 13 | 1 | 2 |
+| `-` (zoom out) | 28.0 | 246 | 8897 | 0 | 68.2 | 52 | 32 | 13 | 1 | 1 |
+| `x` | 33.0 | 268 | 9500 | 1 | 39.0 | 38 | 21 | 9 | 2 | 30 |
+| `u` | 31.4 | 305 | 11458 | 0 | 48.0 | 53 | 28 | 15 | 3 | 1 |
+| `dd` | 77.9 | 530 | 17217 | 0 | 67.4 | 45 | 29 | 23 | 3 | 0 |
+| `u` | 50.1 | 399 | 15180 | 1 | 39.3 | 31 | 25 | 15 | 1 | 27 |
+| open the piano roll | 23.9 | 169 | 5145 | 0 | 44.3 | 60 | 23 | 6 | 10 | 1 |
+| `j` in the roll | 8.9 (8.5 to 9.0) | 29 | 485 | 0 | 44.8 | 40 | 24 | 19 | 18 | 0 |
+| `l` in the roll | 8.7 (7.3 to 10.5) | 26 | 443 | 0 | 46.4 | 39 | 29 | 18 | 13 | 1 |
+| close (`Esc`, `:q`) | 13.8 | 87 | 2945 | 0 | 49.7 | 35 | 37 | 16 | 12 | 0 |
+| the mixer on | 23.1 | 185 | 7033 | 0 | 58.9 | 45 | 35 | 8 | 12 | 1 |
+| `j` in the mixer | 4.6 (3.7 to 4.7) | 81 | 3186 | 0 | 59.6 | 54 | 24 | 10 | 12 | 0 |
+| the mixer off | 17.5 | 149 | 6264 | 0 | 69.5 | 49 | 34 | 14 | 3 | 0 |
+| `<leader>ff` | 24.8 | 242 | 9439 | 0 | 76.3 | 57 | 30 | 9 | 2 | 1 |
+| type in the picker | 1.4 | 7 | 72 | 0 | 76.4 | 52 | 22 | 17 | 8 | 0 |
+| `Esc` | 33.4 | 172 | 6521 | 0 | 82.8 | 47 | 34 | 16 | 2 | 1 |
+| `<leader>fg` | 211.0 | 1478 | 33706 | 2 | 72.1 | 38 | 29 | 8 | 2 | 24 |
+| `Esc` | 18.0 | 172 | 6560 | 0 | 78.5 | 61 | 28 | 11 | 0 | 1 |
+| `:help` | 12.8 | 103 | 4077 | 0 | 82.5 | 45 | 35 | 11 | 9 | 0 |
+| `C-d` in help | 5.0 | 31 | 1374 | 0 | 83.9 | 59 | 19 | 21 | 1 | 0 |
+| `:q` in help | 13.7 | 122 | 5128 | 0 | 89.0 | 53 | 31 | 10 | 7 | 0 |
+| `/c17` (search) | 14.9 | 111 | 4873 | 0 | 93.7 | 51 | 29 | 17 | 3 | 0 |
+| `n` | 11.3 | 133 | 5597 | 0 | 97.2 | 55 | 30 | 13 | 2 | 0 |
+
+The first `j` of a run compiles its traces: the next moves run 53 to
+62 M instructions. The heap grows from key to key because the job
+`collector` runs between keys, and a full cycle ends in only 5 of the 33
+keys. The garbage of each key is still paid: in the cycles of `x`, the
+second `u` and `<leader>fg` the collector takes a quarter of the key.
+
+### 2. Open, playback and the start
+
+| Path | Kernel ms | Instructions | Lua allocated | Split |
+| --- | ---: | ---: | ---: | --- |
+| `paw.open` of the large project, from an empty start, to a quiet screen (3 runs) | 153 to 276 | 1 755 M | 57 MB | C 30, I 27, N 15, J 8, G 19 (`--vmstates`); of the Lua samples, `paw.derived` and the chord reading 35 %, the collector 15 % |
+| the start with the large project, to the first frame (`--startuptime`) | 222 | | | the runtime loads its modules in 105 ms, the project opens in 51 ms, the first frame takes 56 ms (5 ms with no project) |
+| playback, 15 s, kernel thread | 4.5 to 5.3 % of a core | | | Lua 59 % (traces 24, interpreter 19, collector and strings 13, trace compiler 3), seam 11 %, Rust and the C library 31 % (`perf record --tid`) |
+
+`jit.profile` (`--luaprof`) counts the processor time of the whole
+process, so while the song plays it gives the time of the audio threads
+to the line of Lua that runs next (`init.lua:495`, 73 % of its samples).
+Use `perf record` of the kernel thread for the share of Lua during
+playback.
+
+### 3. The kernel thread by part of the program (`perf record`)
+
+`repeat --record`, the symbols of the samples of the main thread in
+groups. Moves: `j,k,G,gg,x,u,+,-`, 6 rounds. Edits: `dd,u,x,u`, 5
+rounds. Pickers: `<leader>fg`, `Esc`, `<leader>ff`, `Esc`, `:help`,
+`:q`, 4 rounds. Percent of the samples of the process (the kernel thread
+is almost all of them when no song plays).
+
+| Part | Moves | Edits | Pickers |
+| --- | ---: | ---: | ---: |
+| seam: `mlua`, serde, the C API of Lua | 28.1 | 25.5 | 29.6 |
+| the collector of LuaJIT | 21.8 | 18.4 | 22.8 |
+| the interpreter and the runtime of LuaJIT | 16.7 | 17.4 | 12.8 |
+| traces (compiled Lua) | 8.6 | 14.8 | 9.3 |
+| the strings of LuaJIT (`lj_str_new`) | 7.4 | 4.9 | 5.8 |
+| the allocator (mimalloc) | 6.0 | 4.8 | 5.6 |
+| the C library (`memcmp`, `memmove`) | 2.8 | 2.3 | 2.1 |
+| `paw-core` | 2.6 | 3.1 | 3.2 |
+| other (Rust std, unwinding, `blake3`) | 2.6 | 3.5 | 3.5 |
+| the trace compiler | 1.7 | 3.0 | 2.5 |
+| `paw-engine`, the grid and the terminal | 0.7 | 1.6 | 1.1 |
+
+### 4. The Lua heap by owner (`drive.py heap`)
+
+The census walks the heap from each module, the registry and the
+global variables, and gives each object to the nearest root (`profile/heap.lua`).
+It reaches 82 to 87 % of `collectgarbage("count")` with the project, and 40 % with
+no project: the census does not walk the code (prototypes and bytecode).
+
+| Owner | No project | Large project | After the keys |
+| --- | ---: | ---: | ---: |
+| the whole heap (`collectgarbage`) | 11 052 kB | 36 848 kB | 74 426 kB |
+| chord reading (`harmony.*` of `paw.derived`) | 0 | 23 900 kB | 23 950 kB |
+| search index (`query.notes`, `query.clip`, `grep.clip`) | 0 | 0 | 31 320 kB |
+| the piano roll's clips (`roll.part_clips`) | 0 | 0 | 565 kB |
+| the arrange view's rows (`paw.views/render`) | 14 kB | 632 kB | 700 kB |
+| the dependencies of `paw.derived` (`by_source`) | 25 kB | 347 kB | 656 kB |
+| the keymaps (`paw.keymap`) | 1 437 kB | 1 437 kB | 1 437 kB |
+| the commands (`paw.command`) | 374 kB | 374 kB | 374 kB |
+| resident memory of the process | 80 MB | 145 MB | 259 MB |
+
+The chord reading keeps a portion (pitch classes in time) for each part
+and each window of the song: `harmony.part_window` alone is 15.8 MB. The
+search index keeps a table for each note (`query/tree.tl` says 500
+bytes). The help index is not in this run: the profile starts paw where
+it does not find the manual (the board measured the help index at about 60 MB
+when it does).
+
+### 5. What the API gives to Lua (`calls.py --alloc`)
+
+kB of Lua per round of the keys (3 rounds), with the collector stopped:
+all Lua, and the part that API results are. The wrapper of `calls.py`
+allocates too, so the share of the API is a lower bound.
+
+| Keys | All Lua | API results | Largest |
+| --- | ---: | ---: | --- |
+| `j`, `k` | 7 539 | 2 539 | `clip_list` 1 610, `part_get` 747 |
+| `x`, `u` | 23 005 | 3 267 | `clip_list` 1 865, `part_get` 823 |
+| `dd`, `u` | 41 564 | 7 400 | `clip_list` 2 232, `part_get` 1 725, `clip_played` 1 230, `clip_get` 1 125 |
+| `<leader>ff`, `Esc` | 19 047 | 2 869 | `clip_list` 1 811, `part_get` 655 |
+| `<leader>fg`, `Esc` | 42 217 | 20 510 | `clip_list` 11 627, `clip_notes` 4 344, `part_get` 3 409 |
+| `:help`, `:q` | 14 563 | 2 496 | `clip_list` 1 584, `part_get` 667 |
+| open and close the roll | 4 903 | 1 921 | `clip_list` 803, `clip_played` 590 |
+| `/c17`, `n` | 12 188 | 5 091 | `clip_list` 4 031, `part_get` 842 |
+
+Each frame of the arrange view calls `clip_list` for each row it draws,
+and `paw.nest.returns` calls it again for each row from five places
+(`heads`, `heads/pieces`, `head_kind`, `partcolumn`, the arrange view):
+14 % of the Lua samples of the keys are in `nest.returns`, in C.
+
 ## 2026-12-02: undo memory and the renders with delay and automation
 
 The bench of 2026-12-01 showed two numbers worse than on 2026-11-19: the

@@ -4,10 +4,13 @@ bench/profile.md.
 
     bench/profile/drive.py <scenario> [options]
 
-Scenarios: startup, idle, idle-armed, keys, play, record, long, repeat
+Scenarios: startup, idle, idle-armed, keys, play, record, long, heap, repeat
 (the keys of --keys, --times times, under the probes: to profile one key),
 scope (the keys in a region and in a group of parts, and the cost of a
-frame there against a frame of the song), and scope-keys (the keys of --keys
+frame there against a frame of the song), heap (the Lua heap by owner
+after the start, with the large project and with none, and after the keys
+of `keys`: heap.lua), and
+scope-keys (the keys of --keys
 in the region Verse B of scope, --times rounds, each key on its own).
 
 paw runs with --clean --no-plugins --audio null, its XDG_* folders and HOME
@@ -47,13 +50,23 @@ Options (all optional):
                    graphs) for SECS seconds and write a flamegraph SVG
   --luaprof        while playing or idle, also run LuaJIT's profiler in the
                    kernel and write a flamegraph of the Lua functions; in
-                   scope, profile the first time of each key by itself
-  --vmstates       scope: `perf record` the kernel thread during the first
+                   keys and scope, profile the first time of each key by
+                   itself
+  --vmstates       keys and scope: `perf record` the kernel thread during the first
                    time of each key, and give the share of the samples in
                    LuaJIT's trace compiler, interpreter, compiled traces and
                    garbage collector; unlike --luaprof (whose start and stop
                    flush all compiled traces), it does not change the JIT;
                    needs perf and libluajit.a of the build (or $LIBLUAJIT)
+  --counters       keys and scope: `perf stat` the kernel thread over the
+                   first time of each key: its instructions and cycles in
+                   user space (the instructions do not change with the
+                   load of the machine); needs perf
+  --alloc          keys and scope: a full cycle of the garbage collector
+                   before each key, and the collector stopped during the
+                   first time of the key: the kB of Lua that the key
+                   allocates (`lua_alloc_kb`), a count that the load does
+                   not change
   --collect        scope: a full cycle of the garbage collector before each
                    key, outside the measurement, so that no key pays for
                    the garbage of the keys before it
@@ -526,6 +539,7 @@ KEYS = [
     ("picker <leader>ff", b" ff", None), ("type in picker", b"tra", None), ("picker Esc", ESC, None),
     ("picker <leader>fg", b" fg", None), ("picker Esc", ESC, None),
     (":help CR", b":help\r", None), ("C-d in help", b"\x04", None), ("help :q", b":q\r", None),
+    ("search /c17", b"/c17\r", None), ("n next match", b"n", None),
 ]
 
 
@@ -594,10 +608,12 @@ def scenario_keys(opts, project):
     # The cursor on the second part, at the start.
     results = []
     reps = opts.reps
+    paw.eval(GC_CYCLES_LUA)
+    paw.eval(JIT_TRACES_LUA)
     named = slow_counts(paw)
     emit(opts, {"scenario": "keys", "slow_at_start": slow_since(paw, {})})
     for name, data, _ in KEYS:
-        recs = [measure_key(paw, name, data)]
+        recs = [key_probed(opts, paw, name, data)]
         # Moves are repeated: a key that changes the project is not.
         if name in ("j", "k", "w", "b", "l", "h", "C-d", "C-u", "j in roll", "l in roll", "j in mixer"):
             for _ in range(reps - 1):
@@ -743,6 +759,32 @@ def luajit_objects():
     return parts
 
 
+class Counters:
+    """perf stat of the kernel thread over one key: the instructions and
+    cycles in user space."""
+
+    def __init__(self, opts, paw):
+        self.path = os.path.join(opts.out, f"{opts.label}-counters.csv")
+        self.proc = subprocess.Popen(
+            ["perf", "stat", "-x", ",", "-e", "instructions:u,cycles:u", "-t", str(paw.pid), "-o", self.path],
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        time.sleep(0.3)
+
+    def stop(self):
+        """{event: value}"""
+        self.proc.send_signal(signal.SIGINT)
+        self.proc.wait(timeout=60)
+        out = {}
+        for line in open(self.path).read().splitlines():
+            parts = line.split(",")
+            if len(parts) > 3 and not line.startswith("#"):
+                try:
+                    out[parts[2].split(":")[0]] = int(float(parts[0]))
+                except ValueError:
+                    pass
+        return out
+
+
 class VmStates:
     """perf record of the kernel thread over one key: the share of the samples
     in each part of LuaJIT (VM_OBJECTS; C is Rust, the C library and the
@@ -776,6 +818,10 @@ class VmStates:
         return {part: round(cycles / 1e6, 2) for part, cycles in states.items()}
 
 
+ALLOC_START = "local c = require('paw.collector'); _G.__paw_grow = _G.__paw_grow or c.grow; c.grow = math.huge; if paw.slices.job('collector') then paw.slices.stop('collector') end; collectgarbage(); collectgarbage('stop')"
+ALLOC_STOP = "require('paw.collector').grow = _G.__paw_grow; collectgarbage('restart')"
+
+
 def key_probed(opts, paw, name, data):
     """measure_key, with the garbage collector's full cycles, the traces
     of the JIT compiler and the Lua heap after the key; with --luaprof the
@@ -783,14 +829,23 @@ def key_probed(opts, paw, name, data):
     of the samples in each state of the VM (N compiled, I interpreted, C in
     C, G the garbage collector, J the trace compiler); with --vmstates the
     cycles in each part of LuaJIT (VmStates)."""
-    if opts.collect:
+    if opts.collect or opts.alloc:
         paw.eval("collectgarbage()")
+    if opts.alloc:
+        paw.eval(ALLOC_START)
+        kb0 = paw.lua_kb()
     gc0 = paw.eval("return __paw_gc_cycles()")
     jit0 = paw.eval("return {__paw_jit_traces()}")
     if opts.luaprof:
         paw.eval(LUAPROF_START)
     vm = VmStates(opts, paw) if opts.vmstates else None
+    counters = Counters(opts, paw) if opts.counters else None
     rec = measure_key(paw, name, data)
+    if opts.alloc:
+        rec["lua_alloc_kb"] = round(paw.lua_kb() - kb0)
+        paw.eval(ALLOC_STOP)
+    if counters:
+        rec["counters"] = counters.stop()
     if vm:
         rec["vm_states"] = vm.stop()
     if opts.luaprof:
@@ -876,6 +931,30 @@ def scenario_scope_keys(opts, project):
     if opts.budget:
         emit(opts, {"scenario": "scope-keys", "slow": slow_since(paw, named)})
     paw.quit()
+
+
+def scenario_heap(opts, project):
+    """The Lua heap by owner (heap.lua) after the start, with no project and
+    with the large project, and the resident memory and the size of the
+    undo history in the kernel."""
+    census = open(os.path.join(HERE, "heap.lua")).read()
+
+    def measure(paw, what):
+        paw.eval("paw.opt.lua_limit = 0")
+        result = json.loads(paw.eval(census, 2))
+        emit(opts, {"scenario": "heap", "what": what, "memory_kb": paw.memory(),
+                    "undo_bytes": paw.eval("return paw.api.undo_tree().bytes"), **result})
+
+    for proj, what in ((None, "empty"), (project, "large project")):
+        paw, first = start(opts, proj)
+        paw.screen.wait_quiet(1000, 60)
+        measure(paw, what)
+        if proj:
+            for name, data, _ in KEYS:
+                measure_key(paw, name, data)
+            paw.screen.wait_quiet(1000, 60)
+            measure(paw, "large project, after the keys")
+        paw.quit()
 
 
 def scenario_startup(opts, project):
@@ -1025,6 +1104,8 @@ def parse(argv):
     o.luaprof = False
     o.collect = False
     o.vmstates = False
+    o.counters = False
+    o.alloc = False
     o.label = None
     o.reps = 5
     o.keys = "j,k"
@@ -1047,6 +1128,8 @@ def parse(argv):
         elif a == "--luaprof": o.luaprof = True
         elif a == "--collect": o.collect = True
         elif a == "--vmstates": o.vmstates = True
+        elif a == "--counters": o.counters = True
+        elif a == "--alloc": o.alloc = True
         elif a == "--label": o.label = v; i += 1
         elif a == "--reps": o.reps = int(v); i += 1
         elif a == "--keys": o.keys = v; i += 1
@@ -1100,6 +1183,8 @@ def main():
         scenario_repeat(opts, project)
     elif s == "scope":
         scenario_scope(opts, project)
+    elif s == "heap":
+        scenario_heap(opts, project)
     elif s == "scope-keys":
         scenario_scope_keys(opts, project)
     else:
