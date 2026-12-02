@@ -1227,7 +1227,7 @@ local now_values: Refreshing = { frame = 0 }
 local meters: {integer:Meter} = {}
 -- The transport of the frame being drawn (`M.transport`).
 local frame_transport: types.Transport
--- What moves, as `paw.api.live_frame` gave it for the frame being drawn.
+--- What moves, as `paw.api.live_frame` gave it for the frame being drawn.
 local frame_live: types.LiveFrame
 
 -- Windows kept whole. A view with `stamp(self, ctx)` gives a text of all
