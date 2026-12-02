@@ -23,7 +23,7 @@ use rustix::event::{PollFd, PollFlags, Timespec, poll};
 
 use crate::graphics::Graphics;
 use crate::keys;
-use crate::stdio::Screen;
+use crate::stdio::{self, Screen};
 
 mod signals;
 mod writer;
@@ -241,7 +241,7 @@ impl Drop for Terminal {
 
 impl Tty for Screen {
     fn size(&self) -> Option<(u16, u16)> {
-        terminal::size().ok()
+        stdio::size()
     }
 }
 
