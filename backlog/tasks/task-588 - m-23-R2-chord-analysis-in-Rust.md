@@ -4,7 +4,7 @@ title: 'm-23 R2: chord analysis in Rust'
 status: In Progress
 assignee: []
 created_date: '2026-12-02T07:04:00Z'
-updated_date: '2026-12-02T07:07:00Z'
+updated_date: '2026-12-02T08:06:00Z'
 labels:
   - agent:builder
   - perf
@@ -37,4 +37,6 @@ The built-in chord provider and its index in Rust, updated from the change list 
 
 <!-- SECTION:NOTES:BEGIN -->
 2026-12-02: spawned (m-23, ADR 0120).
+
+2026-12-02: reported on branch task-588-r2-chord-analysis-rust (9b38d2e). Lua heap after start 36 804 to 13 119 kB; paw.open 1 778-1 800 M to 995-1 008 M instructions; Lua allocated by paw.open about 60 to 25.6 MB (target 20 MB not met: harmony allocates 13 kB, the rest is the first arrange draw, limit.tl, open events, nest.tl). Same chord and key hashes on the bench project, the demo and 4 random songs. In review (whole-song read per edit, about 20 ms on 50k notes).
 <!-- SECTION:NOTES:END -->
