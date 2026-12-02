@@ -45,14 +45,15 @@ impl std::io::Write for HashWriter<'_> {
     }
 }
 
-/// Whether `clip_list` tells of a clip more than the clip holds: an audio
-/// clip (its file is there or not, how its stretch is made, and the tempo
-/// that bends it) or a MIDI clip that reads a clip file.
+/// Whether `clip_list` tells of a clip more than the clip holds: a clip
+/// that plays a sound (its file is there or not, how its stretch is made,
+/// and the tempo that bends it: an audio clip, or a clip of an extension's
+/// kind with a sound) or a MIDI clip that reads a clip file.
 fn reads_file(clip: &Clip) -> bool {
-    matches!(clip.content, ClipContent::Audio { .. }) || clip.source.is_some()
+    !matches!(clip.content, ClipContent::Midi { .. } | ClipContent::Nest { .. }) || clip.source.is_some()
 }
 
-/// The hash of each clip of each row that `arrange_rows` gave last, by
+/// The hash of each clip of each row that the last `arrange_rows` gave, by
 /// part, with the clip it was made from. The project changes a clip that
 /// is shared through `Arc::make_mut`, which makes a new `Arc`, and the kept
 /// `Arc` keeps its address from being used again: the same `Arc` is the
@@ -102,7 +103,7 @@ impl Session {
     /// the stretch, in timeline order.
     pub(crate) fn arrange_rows(&self, parts: &[Id], from: f64, to: f64) -> Result<Vec<ArrangeRow<'_>>> {
         let project = &self.doc.project;
-        self.row_hashes.0.borrow_mut().retain(|id, _| project.part(*id).is_some());
+        self.row_hashes.0.borrow_mut().retain(|id, _| parts.contains(id));
         parts
             .iter()
             .map(|&id| {

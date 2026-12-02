@@ -2183,7 +2183,9 @@ M.layer_registry = registry.new("layers", "layers", {
 
 --- Draw `paint(ctx)` as a layer of a part of a view (`"arrange", "header"`).
 --- It replaces a layer with the same name (nil removes it). The view tells
---- what `ctx` contains where it calls `paw.ui.paint`. Give `active` when
+--- what `ctx` contains where it calls `paw.ui.paint`: the `clip` part of
+--- the arrange view gives `buf`, `width`, `height` and `clip`, which holds
+--- only the clip's `id` on each row. Give `active` when
 --- the layer often has nothing to draw: while it returns false, the layer
 --- draws nothing, and a view can skip the work of a call for each item.
 function M.layer<C>(view: string, part: string, name: string, order: number, paint?: Paint<C>, active?: function(): boolean)

@@ -585,9 +585,9 @@ up with the ruler, the clips and the playhead. `p.x(beat)` uses it, and
 | `paw.ui.layer(view, part, name, order, paint, active)` | a part of a view, where the view calls `paw.ui.paint(view, part, ctx)`: the `header` and `clip` of the arrange view, the `strip` and `strip_foot` of the mixer, the `device` and `param` of the devices view. While `active()` gives false, the layer draws nothing |
 
 The `clip` layer of the arrange view gets `buf` (the cells of the clip),
-`width`, `height` and `clip`. Read only `clip.id` from `clip`: a row that
-the view keeps from the frame before reads no clip, so its `clip` has only
-the id. A layer that needs more of the clip asks `paw.api.clip_get`.
+`width`, `height` and `clip`. On each row, `clip` holds only the clip's
+`id`, because a row that the view keeps from the frame before reads no
+clip. A layer that needs more of the clip asks `paw.api.clip_get`.
 `paw.ui.painting(view, part)` is true when a layer of that part may draw
 now. The arrange view skips the cells of each clip of a kept row when it
 is false.

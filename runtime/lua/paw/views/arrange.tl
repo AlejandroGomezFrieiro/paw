@@ -696,11 +696,17 @@ local function same_ground(a: RowGround, b: RowGround): boolean
     and same(a.folds as Data, b.folds as Data)
 end
 
---- A clip in view on a kept row: its id, and the cells of the plane that
---- it takes (`x`, `y`, `w`, `h`) and its width in the view (`cw`), where
---- the layers mark on it.
-local record KeptPiece
+--- The clip that a layer of the `clip` part of the view gets, on each row:
+--- its id. A layer reads the rest with `paw.api.clip_get`.
+local record LayerClip
   id: integer
+end
+
+--- A clip in view on a kept row: what its layers get, the cells of the
+--- plane that it takes (`x`, `y`, `w`, `h`) and its width in the view
+--- (`cw`), where the layers mark on it.
+local record KeptPiece
+  clip: LayerClip
   x: integer
   y: integer
   w: integer
@@ -992,7 +998,7 @@ local function part_lane(self: Arrange, buf: Buf, row: Row, r: types.ArrangeRow,
     end
     for _, p in ipairs(pieces) do
       local box = plane.buf:sub(p.x, p.y, p.w, p.h)
-      paw.ui.paint("arrange", "clip", {buf = box, width = p.cw, height = height, clip = p})
+      paw.ui.paint("arrange", "clip", {buf = box, width = p.cw, height = height, clip = p.clip})
     end
   end
   local keep_key: string
@@ -1045,9 +1051,9 @@ local function part_lane(self: Arrange, buf: Buf, row: Row, r: types.ArrangeRow,
     local box = plane:mark("clip", s.v, y, clip.length, height, props)
     if pieces then
       local cx, cy, cw, ch = plane:cells(s.v, y, clip.length, height)
-      pieces[#pieces + 1] = {id = clip.id, x = cx, y = cy, w = cw, h = ch, cw = s.cw}
-    elseif painted then
-      paw.ui.paint("arrange", "clip", {buf = box, width = s.cw, height = height, clip = clip})
+      pieces[#pieces + 1] = {clip = {id = clip.id}, x = cx, y = cy, w = cw, h = ch, cw = s.cw}
+    elseif painted and paw.ui.painting("arrange", "clip") then
+      paw.ui.paint("arrange", "clip", {buf = box, width = s.cw, height = height, clip = {id = clip.id} as LayerClip})
     end
   end
   -- The take being made on an armed part, which a window makes grow with
