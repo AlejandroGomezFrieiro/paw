@@ -303,15 +303,40 @@ pub(crate) fn from_lua<T: DeserializeOwned>(lua: &Lua, value: LuaValue) -> mlua:
     lua.from_value(value)
 }
 
-/// An attribute from Lua: a table of `type` and `data`; nil, false or type
-/// 0 for none.
-fn attr_from_lua(lua: &Lua, value: LuaValue) -> mlua::Result<Option<NoteAttr>> {
-    #[derive(Deserialize)]
-    struct Given(#[serde(deserialize_with = "crate::model::de_attr")] Option<NoteAttr>);
-    if value.is_nil() {
-        return Ok(None);
+/// The attribute of a live note from Lua: a table of `type` and `data`;
+/// nil, false or type 0 for none.
+pub(crate) struct LiveAttr(pub Option<NoteAttr>);
+
+impl LiveAttr {
+    /// The attribute for the engine: `Attr::NONE` for none.
+    pub(crate) fn engine(self) -> paw_types::Attr {
+        self.0.map_or(paw_types::Attr::NONE, Into::into)
     }
-    Ok(from_lua::<Given>(lua, value)?.0)
+}
+
+impl mlua::FromLua for LiveAttr {
+    fn from_lua(value: LuaValue, lua: &Lua) -> mlua::Result<Self> {
+        #[derive(Deserialize)]
+        struct Given(#[serde(deserialize_with = "crate::model::de_attr")] Option<NoteAttr>);
+        if value.is_nil() {
+            return Ok(Self(None));
+        }
+        Ok(Self(from_lua::<Given>(lua, value)?.0))
+    }
+}
+
+impl schemars::JsonSchema for LiveAttr {
+    fn schema_name() -> std::borrow::Cow<'static, str> {
+        "LiveAttr".into()
+    }
+
+    fn json_schema(generator: &mut schemars::SchemaGenerator) -> schemars::Schema {
+        generator.subschema_for::<Option<NoteAttr>>()
+    }
+
+    fn inline_schema() -> bool {
+        true
+    }
 }
 
 /// What a setter (`part_set`, `clip_set` ...) is given: one `key` and its
@@ -606,6 +631,7 @@ macro_rules! define {
 /// /// What it does, for the reference.
 /// fn name(lua, sh, a: A, b: Option<B>) -> R { body }
 /// fn name(lua, sh, a: A) -> R = expression;
+/// fn name(lua, sh, a: A) -> R = { statements } expression;
 /// ```
 ///
 /// `lua` is the Lua state and `sh` the shared state (`_` when the body
@@ -614,7 +640,8 @@ macro_rules! define {
 /// `mlua::Result<R>`, and serde gives `R` to Lua ([`typed::Returns`]; two
 /// values are [`typed::Many`]). The form with `=` gives a value that
 /// borrows from a temporary of the expression, such as a view of the
-/// session: the conversion runs before the temporary goes.
+/// session: the conversion runs before the temporary goes. Its statements
+/// in braces run first, as a flush of the session before a view of it.
 ///
 /// It makes `install`, which defines each function with its guard, and
 /// `signatures`, which describes each from its types and its doc comment
@@ -622,19 +649,26 @@ macro_rules! define {
 macro_rules! functions {
     (@munch [$($done:tt)*]
         $(#[doc = $doc:literal])*
+        fn $name:ident($l:pat_param, $sh:pat_param $(, $arg:ident: $aty:ty)* $(,)?) -> $ret:ty = { $($pre:tt)* } $body:expr;
+        $($rest:tt)*
+    ) => {
+        $crate::api::functions!(@munch [$($done)* { $name [$($doc)*] ($l) ($sh) [$($arg: $aty),*] ($ret) [$($pre)*] ($body) }] $($rest)*);
+    };
+    (@munch [$($done:tt)*]
+        $(#[doc = $doc:literal])*
         fn $name:ident($l:pat_param, $sh:pat_param $(, $arg:ident: $aty:ty)* $(,)?) -> $ret:ty = $body:expr;
         $($rest:tt)*
     ) => {
-        $crate::api::functions!(@munch [$($done)* { $name [$($doc)*] ($l) ($sh) [$($arg: $aty),*] ($ret) ($body) }] $($rest)*);
+        $crate::api::functions!(@munch [$($done)* { $name [$($doc)*] ($l) ($sh) [$($arg: $aty),*] ($ret) [] ($body) }] $($rest)*);
     };
     (@munch [$($done:tt)*]
         $(#[doc = $doc:literal])*
         fn $name:ident($l:pat_param, $sh:pat_param $(, $arg:ident: $aty:ty)* $(,)?) -> $ret:ty $body:block
         $($rest:tt)*
     ) => {
-        $crate::api::functions!(@munch [$($done)* { $name [$($doc)*] ($l) ($sh) [$($arg: $aty),*] ($ret) ($body) }] $($rest)*);
+        $crate::api::functions!(@munch [$($done)* { $name [$($doc)*] ($l) ($sh) [$($arg: $aty),*] ($ret) [] ($body) }] $($rest)*);
     };
-    (@munch [$({ $name:ident [$($doc:literal)*] ($l:pat_param) ($sh:pat_param) [$($arg:ident: $aty:ty),*] ($ret:ty) $body:tt })*]) => {
+    (@munch [$({ $name:ident [$($doc:literal)*] ($l:pat_param) ($sh:pat_param) [$($arg:ident: $aty:ty),*] ($ret:ty) [$($pre:tt)*] $body:tt })*]) => {
         pub(super) fn install(
             lua: &mlua::Lua,
             api: &mlua::Table,
@@ -648,6 +682,7 @@ macro_rules! functions {
                         stringify!($name),
                         move |__lua: &mlua::Lua, ($($arg,)*): ($($aty,)*)| {
                             let $l = __lua;
+                            $($pre)*
                             $crate::api::typed::give::<$ret>(__lua, $body)
                         }
                     ))?,
@@ -681,9 +716,20 @@ pub(crate) use functions;
 /// The typed functions of `paw.api` (`functions!`), as tools/apidoc.lua
 /// reads them, with each type that they name in `generator`.
 pub(crate) fn signatures(generator: &mut schemars::SchemaGenerator) -> Vec<typed::Signature> {
-    let mut list = clips::signatures(generator);
-    list.extend(harmony::signatures(generator));
-    list
+    let areas: [fn(&mut schemars::SchemaGenerator) -> Vec<typed::Signature>; 11] = [
+        clips::signatures,
+        harmony::signatures,
+        transport::signatures,
+        parts::signatures,
+        automation::signatures,
+        graph::signatures,
+        bakes::signatures,
+        midi::signatures,
+        devices::signatures,
+        project::signatures,
+        undo::signatures,
+    ];
+    areas.iter().flat_map(|area| area(generator)).collect()
 }
 
 /// The version of the scripting interface, `paw.api.version`: the minor

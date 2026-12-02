@@ -61,7 +61,7 @@ pub(crate) use custom::{
 pub(crate) use nest::{MAX_DEPTH, Nest, NestId, NestMeter, NestPlay, NestTempo, Route, Standalone, check_nest};
 pub(crate) use chain::Chain;
 pub(crate) use lanes::{ClipLane, PartLane};
-pub(crate) use curves::{Lane, LaneBase, LaneState, MACRO_VALUE, Segment, SendParam, Shape, Target, end_text};
+pub(crate) use curves::{Lane, LaneBase, LaneState, MACRO_VALUE, Segment, SendParam, Shape, StateCall, Target, end_text};
 pub(crate) use walk::{IdField, IdKind};
 pub(crate) use links::{Links, NotesDef};
 pub(crate) use marks::{KeyChange, Mark, Markings, Region};

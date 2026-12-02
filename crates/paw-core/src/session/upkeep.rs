@@ -335,7 +335,7 @@ impl Session {
     /// plays: the song plays or records, a take is let go of, or a file is
     /// heard on its own.
     pub(crate) fn plays(&self) -> bool {
-        let previewing = self.preview_view().get("state").and_then(|s| s.as_str()).is_some_and(|state| state == "playing" || state == "loading");
+        let previewing = self.preview_view().is_some_and(|view| matches!(view.state, super::audition::PreviewState::Playing | super::audition::PreviewState::Loading));
         self.play.playing || self.transport.recording || self.rec.closing() > 0 || previewing
     }
 }

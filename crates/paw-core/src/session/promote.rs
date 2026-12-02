@@ -11,7 +11,8 @@ use crate::model::graph::Role;
 use crate::model::{ClipContent, Lane, NestId, NestPlay, Send, Target};
 
 /// What [`Session::nest_promote`] did, for the Lua side and its message.
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[schemars(rename = "NestPromoted")]
 pub(crate) struct Promoted {
     /// The group part that took the place of the return row; none for a
     /// subproject saved per part.

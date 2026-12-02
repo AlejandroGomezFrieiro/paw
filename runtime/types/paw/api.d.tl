@@ -134,7 +134,7 @@ local record api
    device_find: function(query: types.DeviceQuery): types.DeviceType
    device_find_all: function(query: types.DeviceQuery): {types.DeviceType}
    device_get: function(id: integer): types.Device
-   device_load: function(id: integer, load: types.PresetLoad)
+   device_load: function(id: integer, load?: types.PresetLoad)
    device_move: function(id: integer, part: integer, index: integer)
    device_note_names: function(id: integer): {integer: string}
    device_param: function(id: integer, name: string): types.ParamInfo
@@ -221,12 +221,12 @@ local record api
    lane_detach: function(lane: integer): types.LaneDetached
    lane_get: function(id: integer): types.Lane
    lane_list: function(part: integer): {types.Lane}
-   lane_points: function(id: integer): {types.LanePoint}
+   lane_points: function(id: integer): {{number, number}}
    lane_remove: function(id: integer)
    lane_set: function(id: integer, patch: types.LaneChanges)
    lane_set: function(id: integer, patch: types.ClipLaneChanges)
    lane_set: function(id: integer, key: string, value: nil)
-   lane_set_points: function(id: integer, points: {types.LanePoint})
+   lane_set_points: function(id: integer, points: {{number, number}})
    lane_set_shapes: function(id: integer, shapes: {types.LaneSegment})
    lane_set_states: function(id: integer, states: {types.LaneState})
    lane_shapes: function(id: integer): {types.LaneSegment}
@@ -358,7 +358,7 @@ local record api
    project_mark_changed: function()
    project_mark_saved: function()
    project_new: function()
-   project_read: function(path: string, files?: {string:string}): types.ProjectData
+   project_read: function(path: string, files?: {string: string}): types.ProjectData
    project_recover: function(path: string, opts?: types.OpenOptions): any
    project_reload: function()
    project_replace: function(project: types.ProjectData)

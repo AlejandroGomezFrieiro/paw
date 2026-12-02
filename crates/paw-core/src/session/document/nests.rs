@@ -21,8 +21,9 @@ use crate::model::{
 const DEFAULT_LENGTH: f64 = 32.0;
 
 /// What `paw.api.nest_add` takes.
-#[derive(Default, Deserialize)]
+#[derive(Default, Deserialize, schemars::JsonSchema)]
 #[serde(default, deny_unknown_fields)]
+#[schemars(rename = "NestOptions")]
 pub(crate) struct NestOpts {
     pub name: Option<String>,
     /// Beats; 32 when absent.
@@ -30,6 +31,7 @@ pub(crate) struct NestOpts {
     pub tempo: Option<NestTempo>,
     pub meter: Option<NestMeter>,
     pub kind: Option<String>,
+    #[schemars(extend("x-teal" = "Meta"))]
     pub meta: Option<Value>,
 }
 

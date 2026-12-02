@@ -18,8 +18,9 @@ use super::folder::{MEDIA_FILE, PROJECT_FILE, SaveFolder, commit, layout, read_n
 use super::project_files::DiskFiles;
 
 /// What [`Session::scope_export`] takes: a view, as `paw.scope` gives it.
-#[derive(Default, Deserialize)]
+#[derive(Default, Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
+#[schemars(rename = "ScopeExportOptions")]
 pub(crate) struct ExportOpts {
     /// The project's name.
     pub name: String,
@@ -31,7 +32,8 @@ pub(crate) struct ExportOpts {
 }
 
 /// What an export wrote, for the Lua side and its message.
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[schemars(rename = "NestExported")]
 pub(crate) struct Exported {
     /// The `project.toml` of the new folder.
     pub path: PathBuf,

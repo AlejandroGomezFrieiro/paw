@@ -38,6 +38,9 @@ test("bad input is rejected with a useful message", function()
   fails(function() api.clip_set(c.id, "name", nil) end, "`name` cannot be nil", "nil for a field with no default")
   local wrong = "a MIDI event has no type `note_onn`: use note_on"
   fails(function() api.midi_inject({ type = "note_onn", pitch = 60 }) end, wrong, "unknown MIDI type")
+  local note = { type = "note_on", pitch = 60, velocity = 100, port = "keys" }
+  fails(function() api.midi_send(t.id, note) end, "port", "a port in an event that midi_send sends")
+  fails(function() api.midi_ump(note) end, "port", "a port in an event that midi_ump encodes")
 end)
 
 test("parts insert at an index and move", function()
