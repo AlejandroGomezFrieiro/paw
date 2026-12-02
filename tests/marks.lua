@@ -242,6 +242,45 @@ test("with a frame rate, K, :marks and paw://marks show a held time as timecode,
   eq(paw.project.frame_rate, 25, "one u gives it back")
 end)
 
+test("a timecode counts the frames of the rate, with three digits above 99 frames, and reads back", function()
+  T.fresh()
+  local cases = {
+    { rate = 25, seconds = 0.99, text = "00:00:00:24", back = 0.96, what = "the last frame of a second" },
+    { rate = 25, seconds = 1.0, text = "00:00:01:00", back = 1.0, what = "the frame after it starts the next second" },
+    {
+      rate = 29.97,
+      seconds = 22.5,
+      text = "00:00:22:14",
+      back = 674 / 29.97,
+      what = "29.97 counts 30 frames a second, no drop frame",
+    },
+    { rate = 120, seconds = 22.9, text = "00:00:22:108", back = 22.9, what = "120 frames a second" },
+  }
+  for _, c in ipairs(cases) do
+    paw.project.frame_rate = c.rate
+    eq(paw.time.smpte(c.seconds), c.text, c.what)
+    T.near(paw.time.smpte_seconds(c.text), c.back, 1e-9, c.what .. ", read back")
+  end
+  paw.project.frame_rate = 25
+  eq(
+    select(2, paw.time.smpte_seconds("00:00:00:25")),
+    "00:00:00:25 is not a timecode at 25 frames per second",
+    "a frame past the last of a second is refused"
+  )
+end)
+
+test("at 120 frames a second, paw://marks writes and reads back a timecode of three digits", function()
+  start()
+  paw.marks.add(45, { name = "Hit", kind = "sync", seconds = 22.9 })
+  keys(":framerate 120<CR>")
+  keys(":e paw://marks<CR>")
+  eq(buffer_lines(), "12.2.80  Hit  kind sync  hold 00:00:22:108", "a held mark at 22.9 s, with three digits of frames")
+  keys("cc12.2.80  Hit  kind sync  hold 00:00:22:110<Esc>:w<CR>y")
+  T.near(paw.marks.get("Hit").seconds, 2750 / 120, 1e-9, "the line is read back in the frames of the project")
+  keys(":q!<CR>")
+  paw.ui.focus("arrange")
+end)
+
 test("mA in a subproject and 'A from the song go inside the subproject", function()
   start()
   T.after(function() paw.nest.show() end)

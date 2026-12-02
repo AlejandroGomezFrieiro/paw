@@ -1898,6 +1898,36 @@
     ],
     "type": "object"
   },
+  "Cues": {
+    "description": "The cue points of a sound file, at most [`MAX_CUES`] of them.",
+    "properties": {
+      "left_out": {
+        "description": "How many points the file has after the first [`MAX_CUES`].",
+        "format": "uint",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "limit": {
+        "description": "The most points that paw reads of a file.",
+        "format": "uint",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "points": {
+        "description": "The first points, in the order of their time.",
+        "items": {
+          "$ref": "#/$defs/CuePoint"
+        },
+        "type": "array"
+      }
+    },
+    "required": [
+      "points",
+      "left_out",
+      "limit"
+    ],
+    "type": "object"
+  },
   "CustomContent": {
     "x-teal": "CustomContent"
   },

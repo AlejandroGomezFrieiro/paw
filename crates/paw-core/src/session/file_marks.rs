@@ -17,20 +17,36 @@
 //! sound, and `symphonia` does not read cue points. The chunks are a few
 //! records of fixed size, appended after the sound as `tags.rs` appends
 //! its `INFO` chunk.
-#![expect(clippy::cast_possible_truncation, reason = "a WAV keeps sizes and sample offsets in 32 bits")]
-#![expect(clippy::cast_sign_loss, reason = "the times are from 0 up")]
 
+use std::collections::HashMap;
 use std::fs::File;
 use std::io::{BufReader, Read, Seek, SeekFrom};
 use std::path::Path;
 
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, anyhow};
 use serde::Serialize;
 
 use crate::model::Project;
 
 /// The kind of mark that becomes a chapter.
 const CHAPTER: &str = "chapter";
+
+/// The most cue points that [`read_cues`] gives: an import makes a mark of
+/// each, in one undo step.
+pub(crate) const MAX_CUES: usize = 1000;
+
+/// `x` rounded to a whole number, and held from 0 to `u32::MAX`.
+#[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "the value is whole and in the range of u32 first")]
+fn whole(x: f64) -> u32 {
+    let x = x.round();
+    if x.is_nan() || x <= 0.0 {
+        0
+    } else if x >= f64::from(u32::MAX) {
+        u32::MAX
+    } else {
+        x as u32
+    }
+}
 
 /// A mark in a file, in seconds from the start of the file.
 #[derive(Clone, Debug, PartialEq)]
@@ -122,19 +138,23 @@ impl FileMarks {
     /// marks come first, then the points of the regions, numbered from 1.
     /// The `adtl` has each `labl` first, then each `note`, then each
     /// `ltxt`: ffmpeg reads no `labl` after a `note` or an `ltxt`.
-    pub(crate) fn wav_chunks(&self, rate: u32) -> Vec<u8> {
+    ///
+    /// # Errors
+    ///
+    /// A list of points too large for a WAV.
+    pub(crate) fn wav_chunks(&self, rate: u32) -> Result<Vec<u8>> {
         let points = self.marks.len() + self.regions.len();
         if points == 0 {
-            return Vec::new();
+            return Ok(Vec::new());
         }
-        let sample = |seconds: f64| (seconds * f64::from(rate)).round() as u32;
-        let mut cue = (points as u32).to_le_bytes().to_vec();
+        let sample = |seconds: f64| whole(seconds * f64::from(rate));
+        let mut cue = u32::try_from(points).context("too many cue points for a WAV")?.to_le_bytes().to_vec();
         let (mut labels, mut notes, mut lengths) = (Vec::new(), Vec::new(), Vec::new());
         let text = |out: &mut Vec<u8>, kind: &[u8; 4], id: u32, text: &str| {
             let mut body = id.to_le_bytes().to_vec();
             body.extend(text.as_bytes());
             body.push(0);
-            push_chunk(out, kind, &body);
+            push_chunk(out, kind, &body)
         };
         let names = self.marks.iter().map(|m| (m.seconds, m.name.as_deref(), m.note.as_deref(), None));
         let spans = self.regions.iter().map(|r| (r.seconds, r.name.as_deref(), None, Some(r.length)));
@@ -146,26 +166,26 @@ impl FileMarks {
             cue.extend([0; 8]);
             cue.extend(offset.to_le_bytes());
             if let Some(name) = name {
-                text(&mut labels, b"labl", id, name);
+                text(&mut labels, b"labl", id, name)?;
             }
             if let Some(note) = note {
-                text(&mut notes, b"note", id, note);
+                text(&mut notes, b"note", id, note)?;
             }
             if let Some(length) = length {
                 let mut body = id.to_le_bytes().to_vec();
                 body.extend(sample(length).to_le_bytes());
                 body.extend(b"rgn ");
                 body.extend([0; 8]);
-                push_chunk(&mut lengths, b"ltxt", &body);
+                push_chunk(&mut lengths, b"ltxt", &body)?;
             }
         }
         let mut out = Vec::new();
-        push_chunk(&mut out, b"cue ", &cue);
+        push_chunk(&mut out, b"cue ", &cue)?;
         let adtl = [b"adtl".as_slice(), &labels, &notes, &lengths].concat();
         if adtl.len() > 4 {
-            push_chunk(&mut out, b"LIST", &adtl);
+            push_chunk(&mut out, b"LIST", &adtl)?;
         }
-        out
+        Ok(out)
     }
 }
 
@@ -174,7 +194,7 @@ impl FileMarks {
 pub(crate) fn chapter_comments(chapters: &[Chapter]) -> Vec<(String, String)> {
     let mut out = Vec::with_capacity(chapters.len() * 2);
     for (n, chapter) in (1..).zip(chapters) {
-        let millis = (chapter.start * 1000.0).round() as u64;
+        let millis = u64::from(whole(chapter.start * 1000.0));
         let time = format!("{:02}:{:02}:{:02}.{:03}", millis / 3_600_000, millis / 60_000 % 60, millis / 1000 % 60, millis % 1000);
         out.push((format!("CHAPTER{n:03}"), time));
         out.push((format!("CHAPTER{n:03}NAME"), chapter.title.clone()));
@@ -185,7 +205,7 @@ pub(crate) fn chapter_comments(chapters: &[Chapter]) -> Vec<(String, String)> {
 /// The chapters as sections of a metadata file of ffmpeg (`-f
 /// ffmetadata`), in milliseconds. `escape` makes a text safe in the file.
 pub(crate) fn ffmetadata_chapters(chapters: &[Chapter], escape: impl Fn(&str) -> String) -> String {
-    let millis = |seconds: f64| (seconds * 1000.0).round() as u64;
+    let millis = |seconds: f64| whole(seconds * 1000.0);
     chapters
         .iter()
         .map(|c| format!("[CHAPTER]\nTIMEBASE=1/1000\nSTART={}\nEND={}\ntitle={}\n", millis(c.start), millis(c.end), escape(&c.title)))
@@ -194,13 +214,19 @@ pub(crate) fn ffmetadata_chapters(chapters: &[Chapter], escape: impl Fn(&str) ->
 
 /// Append a RIFF chunk: its id, its size and its body, with a pad byte
 /// after a body of an odd size.
-fn push_chunk(out: &mut Vec<u8>, id: &[u8; 4], body: &[u8]) {
+///
+/// # Errors
+///
+/// A body of 4 GiB or more, which a RIFF chunk cannot hold.
+pub(crate) fn push_chunk(out: &mut Vec<u8>, id: &[u8; 4], body: &[u8]) -> Result<()> {
+    let size = u32::try_from(body.len()).map_err(|_| anyhow!("a chunk of {} bytes is too large for a WAV", body.len()))?;
     out.extend(id);
-    out.extend((body.len() as u32).to_le_bytes());
+    out.extend(size.to_le_bytes());
     out.extend(body);
     if body.len() % 2 == 1 {
         out.push(0);
     }
+    Ok(())
 }
 
 /// A cue point of a sound file: its time in seconds from the start of the
@@ -214,19 +240,43 @@ pub(crate) struct CuePoint {
     pub note: Option<String>,
 }
 
-/// The cue points of the WAV file `path`, in the order of their time.
-/// A file that is not a WAV has none.
-pub(crate) fn read_cues(path: &Path) -> Result<Vec<CuePoint>> {
+/// The cue points of a sound file, at most [`MAX_CUES`] of them.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, schemars::JsonSchema)]
+pub(crate) struct Cues {
+    /// The first points, in the order of their time.
+    pub points: Vec<CuePoint>,
+    /// How many points the file has after the first [`MAX_CUES`].
+    pub left_out: usize,
+    /// The most points that paw reads of a file.
+    pub limit: usize,
+}
+
+/// A text of a cue point in a `LIST` of `adtl`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+enum Text {
+    Label,
+    Note,
+}
+
+/// The cue points of the WAV file `path`, in the order of their time: the
+/// first [`MAX_CUES`] of them. A file that is not a WAV has none. A chunk
+/// whose size goes past the end of the file is not read.
+///
+/// # Errors
+///
+/// A file that cannot be read.
+pub(crate) fn read_cues(path: &Path) -> Result<Cues> {
     let file = File::open(path).with_context(|| format!("reading {}", path.display()))?;
     let length = file.metadata()?.len();
     let mut reader = BufReader::new(file);
     let mut head = [0u8; 12];
+    let none = Cues { limit: MAX_CUES, ..Cues::default() };
     if reader.read_exact(&mut head).is_err() || &head[..4] != b"RIFF" || &head[8..] != b"WAVE" {
-        return Ok(Vec::new());
+        return Ok(none);
     }
     let mut rate = None;
     let mut points: Vec<(u32, u32)> = Vec::new();
-    let mut labels: Vec<(u32, &'static str, String)> = Vec::new();
+    let mut texts: HashMap<(u32, Text), String> = HashMap::new();
     let mut at = 12u64;
     while at + 8 <= length {
         let mut chunk = [0u8; 8];
@@ -236,27 +286,32 @@ pub(crate) fn read_cues(path: &Path) -> Result<Vec<CuePoint>> {
         let id = &chunk[..4];
         let wanted = matches!(id, b"fmt " | b"cue " | b"LIST");
         if wanted && size <= length - at - 8 {
-            let mut body = vec![0u8; size as usize];
+            let mut body = vec![0u8; usize::try_from(size)?];
             reader.read_exact(&mut body)?;
             match id {
                 b"fmt " if body.len() >= 8 => rate = Some(le32(&body[4..])),
                 b"cue " => points = cue_points(&body),
-                _ if body.starts_with(b"adtl") => labels.extend(adtl_texts(&body[4..])),
+                _ if body.starts_with(b"adtl") => adtl_texts(&body[4..], &mut texts),
                 _ => {}
             }
         }
         at += 8 + size + size % 2;
     }
     let Some(rate) = rate.filter(|r| *r > 0) else {
-        return Ok(Vec::new());
+        return Ok(none);
     };
-    let text = |id: u32, kind: &str| labels.iter().find(|(i, k, _)| *i == id && *k == kind).map(|(.., t)| t.clone());
-    let mut out: Vec<CuePoint> = points
+    let mut points: Vec<CuePoint> = points
         .into_iter()
-        .map(|(id, offset)| CuePoint { seconds: f64::from(offset) / f64::from(rate), name: text(id, "labl"), note: text(id, "note") })
+        .map(|(id, offset)| CuePoint {
+            seconds: f64::from(offset) / f64::from(rate),
+            name: texts.get(&(id, Text::Label)).cloned(),
+            note: texts.get(&(id, Text::Note)).cloned(),
+        })
         .collect();
-    out.sort_by(|a, b| a.seconds.total_cmp(&b.seconds));
-    Ok(out)
+    points.sort_by(|a, b| a.seconds.total_cmp(&b.seconds));
+    let left_out = points.len().saturating_sub(MAX_CUES);
+    points.truncate(MAX_CUES);
+    Ok(Cues { points, left_out, limit: MAX_CUES })
 }
 
 fn le32(bytes: &[u8]) -> u32 {
@@ -268,27 +323,25 @@ fn cue_points(body: &[u8]) -> Vec<(u32, u32)> {
     body.get(4..).unwrap_or_default().chunks_exact(24).map(|p| (le32(p), le32(&p[20..]))).collect()
 }
 
-/// The `labl` and `note` texts of the body of a `LIST` of `adtl`, by the
-/// id of their point.
-fn adtl_texts(mut body: &[u8]) -> Vec<(u32, &'static str, String)> {
-    let mut out = Vec::new();
+/// Add the `labl` and `note` texts of the body of a `LIST` of `adtl` to
+/// `texts`, by the id of their point. The first text of a point counts.
+fn adtl_texts(mut body: &[u8], texts: &mut HashMap<(u32, Text), String>) {
     while body.len() >= 8 {
-        let size = le32(&body[4..]) as usize;
-        let Some(data) = body.get(8..8 + size) else { break };
+        let size = usize::try_from(le32(&body[4..])).unwrap_or(usize::MAX);
+        let Some(data) = size.checked_add(8).and_then(|end| body.get(8..end)) else { break };
         let kind = match &body[..4] {
-            b"labl" => Some("labl"),
-            b"note" => Some("note"),
+            b"labl" => Some(Text::Label),
+            b"note" => Some(Text::Note),
             _ => None,
         };
         if let Some(kind) = kind.filter(|_| data.len() >= 4) {
-            let text = String::from_utf8_lossy(&data[4..]).trim_end_matches('\0').to_owned();
+            let text = String::from_utf8_lossy(&data[4..]).split('\0').next().unwrap_or_default().to_owned();
             if !text.is_empty() {
-                out.push((le32(data), kind, text));
+                texts.entry((le32(data), kind)).or_insert(text);
             }
         }
         body = body.get(8 + size + size % 2..).unwrap_or_default();
     }
-    out
 }
 
 #[cfg(test)]
@@ -335,30 +388,83 @@ mod tests {
         assert!(text.ends_with("[CHAPTER]\nTIMEBASE=1/1000\nSTART=62500\nEND=3725250\ntitle=Part \\= 2\n"), "{text}");
     }
 
-    #[test]
-    fn the_cue_points_of_a_wav_are_read_back_with_their_labels_and_notes() {
+    /// A WAV of `frames` frames of silence at 8000 Hz, then `after`.
+    fn wav(frames: usize, after: &[u8]) -> Vec<u8> {
+        let mut body = b"WAVE".to_vec();
+        let fmt = [1u16.to_le_bytes(), 1u16.to_le_bytes()].concat();
+        let fmt = [fmt, 8000u32.to_le_bytes().to_vec(), 16000u32.to_le_bytes().to_vec(), 2u16.to_le_bytes().to_vec(), 16u16.to_le_bytes().to_vec()].concat();
+        push_chunk(&mut body, b"fmt ", &fmt).unwrap();
+        push_chunk(&mut body, b"data", &vec![0; frames * 2]).unwrap();
+        body.extend(after);
+        let mut out = b"RIFF".to_vec();
+        out.extend(u32::try_from(body.len()).unwrap().to_le_bytes());
+        out.extend(body);
+        out
+    }
+
+    /// A `cue ` chunk with a point of each id at its sample offset.
+    fn cue_chunk(points: &[(u32, u32)]) -> Vec<u8> {
+        let mut body = u32::try_from(points.len()).unwrap().to_le_bytes().to_vec();
+        for (id, offset) in points {
+            body.extend([id.to_le_bytes(), offset.to_le_bytes(), *b"data", [0; 4], [0; 4], offset.to_le_bytes()].concat());
+        }
+        let mut out = Vec::new();
+        push_chunk(&mut out, b"cue ", &body).unwrap();
+        out
+    }
+
+    fn read(bytes: &[u8]) -> Cues {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("cues.wav");
-        let mut w = paw_engine::wav::Writer::with_channels(&path, 8000, paw_engine::wav::WavFormat::Int16, 1).unwrap();
-        for _ in 0..8000 * 20 {
-            w.write(0.0).unwrap();
-        }
-        w.finish().unwrap();
-        let marks = FileMarks::of(&project(), 0.0, 20.0);
-        let mut bytes = std::fs::read(&path).unwrap();
-        bytes.extend(marks.wav_chunks(8000));
-        let riff = (bytes.len() - 8) as u32;
-        bytes[4..8].copy_from_slice(&riff.to_le_bytes());
         std::fs::write(&path, bytes).unwrap();
-        let cues = read_cues(&path).unwrap();
-        let read: Vec<(f64, Option<&str>, Option<&str>)> = cues.iter().map(|c| (c.seconds, c.name.as_deref(), c.note.as_deref())).collect();
+        read_cues(&path).unwrap()
+    }
+
+    /// A cue point as its time, its label and its note.
+    type Point<'a> = (f64, Option<&'a str>, Option<&'a str>);
+
+    fn summary(cues: &Cues) -> Vec<Point<'_>> {
+        cues.points.iter().map(|c| (c.seconds, c.name.as_deref(), c.note.as_deref())).collect()
+    }
+
+    #[test]
+    fn the_cue_points_of_a_wav_are_read_back_with_their_labels_and_notes() {
+        let marks = FileMarks::of(&project(), 0.0, 20.0);
+        let cues = read(&wav(8000 * 20, &marks.wav_chunks(8000).unwrap()));
         assert_eq!(
-            read,
+            summary(&cues),
             [(0.0, Some("Intro"), None), (1.0, Some("Verse"), None), (2.0, Some("a"), Some("door slam")), (4.0, None, None)],
             "each mark and the region, by time"
         );
-        let text = dir.path().join("notes.txt");
-        std::fs::write(&text, "RIFF but not a WAV").unwrap();
-        assert!(read_cues(&text).unwrap().is_empty(), "a file that is no WAV has no cue points");
+        assert!(read(b"RIFF but not a WAV").points.is_empty(), "a file that is no WAV has no cue points");
+    }
+
+    #[test]
+    fn a_wav_with_bad_chunks_gives_the_cue_points_that_it_can_read() {
+        let mut odd = Vec::new();
+        push_chunk(&mut odd, b"junk", b"abc").unwrap();
+        let mut adtl = b"adtl".to_vec();
+        push_chunk(&mut adtl, b"labl", &[1u32.to_le_bytes().as_slice(), b"Hit\0rest\0"].concat()).unwrap();
+        let mut label = Vec::new();
+        push_chunk(&mut label, b"LIST", &adtl).unwrap();
+        let mut past_end = b"LIST".to_vec();
+        past_end.extend(u32::MAX.to_le_bytes());
+        past_end.extend(b"adtl");
+        let cases: [(&str, Vec<u8>, Vec<Point>); 3] = [
+            ("an odd chunk and its pad byte before the cue chunk", [odd, cue_chunk(&[(1, 4000)])].concat(), vec![(0.5, None, None)]),
+            ("a label ends at its first zero byte", [cue_chunk(&[(1, 4000)]), label].concat(), vec![(0.5, Some("Hit"), None)]),
+            ("a chunk whose size goes past the end of the file is not read", [cue_chunk(&[(1, 4000)]), past_end].concat(), vec![(0.5, None, None)]),
+        ];
+        for (what, after, want) in cases {
+            assert_eq!(summary(&read(&wav(16000, &after))), want, "{what}");
+        }
+    }
+
+    #[test]
+    fn a_wav_gives_at_most_the_limit_of_cue_points_and_counts_the_rest() {
+        let points: Vec<(u32, u32)> = (0..u32::try_from(MAX_CUES).unwrap() + 5).rev().map(|i| (i + 1, i)).collect();
+        let cues = read(&wav(16, &cue_chunk(&points)));
+        assert_eq!((cues.points.len(), cues.left_out, cues.limit), (1000, 5, 1000));
+        assert_eq!(cues.points.last().map(|c| c.seconds), Some(999.0 / 8000.0), "the first points in time");
     }
 }

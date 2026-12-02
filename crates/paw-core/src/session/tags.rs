@@ -17,7 +17,7 @@ use base64::engine::general_purpose::STANDARD as BASE64;
 use serde::{Deserialize, Deserializer};
 use serde_json::Value;
 
-use super::file_marks::{Chapter, ffmetadata_chapters};
+use super::file_marks::{Chapter, ffmetadata_chapters, push_chunk};
 use super::files_watch::OwnFile;
 use crate::model::Project;
 
@@ -248,34 +248,29 @@ pub(crate) fn vorbis_comments(tags: &Tags, more: &[(String, String)]) -> Vec<u8>
 }
 
 /// A `LIST` chunk of `INFO` for a WAV file, or nothing when no text tag is set.
-pub(crate) fn wav_info(tags: &Tags) -> Vec<u8> {
+///
+/// # Errors
+///
+/// A tag too large for a WAV.
+pub(crate) fn wav_info(tags: &Tags) -> Result<Vec<u8>> {
     let ids = [
-        ("INAM", &tags.title),
-        ("IART", &tags.artist),
-        ("IPRD", &tags.album),
-        ("ITRK", &tags.track),
-        ("ICRD", &tags.year),
-        ("IGNR", &tags.genre),
-        ("ICMT", &tags.comment),
+        (b"INAM", &tags.title),
+        (b"IART", &tags.artist),
+        (b"IPRD", &tags.album),
+        (b"ITRK", &tags.track),
+        (b"ICRD", &tags.year),
+        (b"IGNR", &tags.genre),
+        (b"ICMT", &tags.comment),
     ];
     let mut body = b"INFO".to_vec();
     for (id, value) in ids.iter().filter(|(_, v)| !v.is_empty()) {
-        let size = value.len() + 1;
-        body.extend(id.as_bytes());
-        body.extend((size as u32).to_le_bytes());
-        body.extend(value.as_bytes());
-        body.push(0);
-        if size % 2 == 1 {
-            body.push(0);
-        }
+        push_chunk(&mut body, id, &[value.as_bytes(), &[0]].concat())?;
     }
-    if body.len() == 4 {
-        return Vec::new();
+    let mut chunk = Vec::new();
+    if body.len() > 4 {
+        push_chunk(&mut chunk, b"LIST", &body)?;
     }
-    let mut chunk = b"LIST".to_vec();
-    chunk.extend((body.len() as u32).to_le_bytes());
-    chunk.extend(body);
-    chunk
+    Ok(chunk)
 }
 
 /// Add chunks to a finished WAV file after its data, and put the file's
@@ -303,12 +298,15 @@ pub(crate) fn append_wav_chunks(own: &OwnFile, chunk: &[u8]) -> Result<()> {
 }
 
 /// A text as a metadata file of ffmpeg holds it: a backslash before each
-/// character that the file reads specially.
+/// character that the file reads specially, and no zero byte, which ends
+/// the text there.
 fn ffmetadata_escape(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     for c in s.chars() {
-        if matches!(c, '=' | ';' | '#' | '\\' | '\n') {
-            out.push('\\');
+        match c {
+            '\0' => continue,
+            '=' | ';' | '#' | '\\' | '\n' | '\r' => out.push('\\'),
+            _ => {}
         }
         out.push(c);
     }
@@ -377,7 +375,7 @@ mod tests {
             w.write(0.5).unwrap();
         }
         w.finish().unwrap();
-        append_wav_chunks(&super::super::files_watch::OwnWrites::default().begin(path.clone()), &wav_info(&tags())).unwrap();
+        append_wav_chunks(&super::super::files_watch::OwnWrites::default().begin(path.clone()), &wav_info(&tags()).unwrap()).unwrap();
         let bytes = std::fs::read(&path).unwrap();
         assert_eq!(u32::from_le_bytes(bytes[4..8].try_into().unwrap()) as usize, bytes.len() - 8);
         let list = bytes.windows(8).position(|w| &w[..4] == b"LIST").unwrap();

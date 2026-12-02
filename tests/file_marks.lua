@@ -168,40 +168,82 @@ test("an export to FLAC, MP3, Ogg and Opus writes the chapter marks as chapters"
   end
 end)
 
---- A WAV of 2 seconds of silence at 8000 Hz with two cue points: Intro at
---- 0.5 s with a note, and Drop at 1.5 s. Another program wrote it.
-local function cue_wav(path)
+--- A WAV of 2 seconds of silence at 8000 Hz with a cue point at each
+--- sample offset of `offsets`, and the `adtl` chunks `texts`. Another
+--- program wrote it.
+local function cue_wav(path, offsets, texts)
   local function u32(n)
     return string.char(n % 256, math.floor(n / 256) % 256, math.floor(n / 65536) % 256, math.floor(n / 16777216) % 256)
   end
   local function u16(n) return string.char(n % 256, math.floor(n / 256) % 256) end
   local function chunk(id, body) return id .. u32(#body) .. body .. (#body % 2 == 1 and "\0" or "") end
-  local function point(id, offset) return u32(id) .. u32(offset) .. "data" .. u32(0) .. u32(0) .. u32(offset) end
-  local fmt = u16(1) .. u16(1) .. u32(8000) .. u32(16000) .. u16(2) .. u16(16)
+  local points = {}
+  for i, offset in ipairs(offsets) do
+    points[i] = u32(i) .. u32(offset) .. "data" .. u32(0) .. u32(0) .. u32(offset)
+  end
   local adtl = "adtl"
-    .. chunk("labl", u32(1) .. "Intro\0")
-    .. chunk("note", u32(1) .. "count in\0")
-    .. chunk("labl", u32(2) .. "Drop\0")
+  for _, t in ipairs(texts or {}) do
+    adtl = adtl .. chunk(t[2], u32(t[1]) .. t[3] .. "\0")
+  end
+  local fmt = u16(1) .. u16(1) .. u32(8000) .. u32(16000) .. u16(2) .. u16(16)
   local body = "WAVE"
     .. chunk("fmt ", fmt)
     .. chunk("data", string.rep("\0", 32000))
-    .. chunk("cue ", u32(2) .. point(1, 4000) .. point(2, 12000))
+    .. chunk("cue ", u32(#offsets) .. table.concat(points))
     .. chunk("LIST", adtl)
   T.write_file(path, "RIFF" .. u32(#body) .. body)
+end
+
+local function marks_text()
+  local out = {}
+  for _, m in ipairs(paw.marks.list()) do
+    out[#out + 1] = string.format("%g %s %s %s", m.beat, m.kind, m.name or "-", m.note or "-")
+  end
+  return out
 end
 
 test(":import puts a cue mark at each cue point of a WAV, at the place of the clip, as one undo step", function()
   T.start({ tempo = 120, checkpoint = true })
   local dir = fresh_dir("import")
-  cue_wav(dir .. "/cues.wav")
+  cue_wav(dir .. "/cues.wav", { 4000, 12000, 20000 }, {
+    { 1, "labl", "Intro" },
+    { 1, "note", "count in" },
+    { 2, "labl", "Drop" },
+    { 3, "labl", "After" },
+  })
   paw.cursor.set_beat(4)
   keys(":import " .. dir .. "/cues.wav<CR>")
   eq(message(), "imported cues.wav: 4.0 beats on part “cues”, 2 cue points as marks", "the message counts them")
-  local out = {}
-  for _, m in ipairs(paw.marks.list()) do
-    out[#out + 1] = string.format("%g %s %s %s", m.beat, m.kind, m.name, m.note or "-")
-  end
-  eq(out, { "5 cue Intro count in", "7 cue Drop -" }, "0.5 s and 1.5 s after the clip's start at beat 4")
+  eq(
+    marks_text(),
+    { "5 cue Intro count in", "7 cue Drop -" },
+    "0.5 s and 1.5 s after the clip's start at beat 4; the point at 2.5 s is past the end of the clip"
+  )
   keys("u")
   eq(#paw.marks.list() .. " " .. #paw.parts(), "0 0", "one u takes the part, the clip and the marks back")
+end)
+
+test(":import of a WAV with more cue points than the limit writes the marks once and names the limit", function()
+  T.start({ tempo = 120, checkpoint = true })
+  local dir = fresh_dir("many")
+  local offsets = {}
+  for i = 1, 1005 do
+    offsets[i] = i * 10
+  end
+  cue_wav(dir .. "/many.wav", offsets)
+  local writes, set = 0, api.project_set
+  T.after(function() api.project_set = set end)
+  api.project_set = function(changes, ...)
+    if type(changes) == "table" and changes.marks then writes = writes + 1 end
+    return set(changes, ...)
+  end
+  keys(":import " .. dir .. "/many.wav<CR>")
+  api.project_set = set
+  eq(
+    message(),
+    "imported many.wav: 4.0 beats on part “many”, 1000 cue points as marks; paw reads at most 1000 cue points, and left out 5",
+    "the message names the limit and how many it left out"
+  )
+  eq(#paw.marks.list(), 1000, "a mark for each point that paw read")
+  eq(writes, 1, "one write of the list of marks")
 end)

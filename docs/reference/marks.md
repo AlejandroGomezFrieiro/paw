@@ -206,6 +206,7 @@ change keeps its exact time when `:w` changes another cell of the line.
 | Function | Effect |
 | --- | --- |
 | `paw.marks.add(16, { name = "Chorus" })` | Add a mark at beat 16, also where a mark is already. |
+| `paw.marks.add_all({ { beat = 16, fields = { kind = "cue" } } })` | Add many marks as `add` does, in one change of the project. |
 | `paw.marks.set(16, { letter = "a" })` | Put a mark at beat 16, or change the mark there. |
 | `paw.marks.get("a")`, `paw.marks.get("Chorus")`, `paw.marks.get(id)` | A mark by its letter, its name or its id. |
 | `paw.marks.list()` | The marks of the timeline of the window, in the order of time. `{ all = true }` gives the marks of each timeline. |

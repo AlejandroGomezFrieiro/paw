@@ -2402,7 +2402,7 @@ end
 --- The seconds of an SMPTE timecode "hh:mm:ss:ff" in the frames of the
 --- project, or nil and why not.
 function time.smpte_seconds(text: string): number, string
-  local h, m, s, f = text:match("^(%d+):(%d%d):(%d%d):(%d%d)$")
+  local h, m, s, f = text:match("^(%d+):(%d%d):(%d%d):(%d+)$")
   if not h then
     return nil, "a timecode is hh:mm:ss:ff, like 00:00:22:05"
   end

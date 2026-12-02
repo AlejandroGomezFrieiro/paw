@@ -132,8 +132,8 @@ pub(super) fn run(engine: Engine, plan: Plan) -> Result<Value> {
     let result = match &plan.encode {
         None => write(engine, &plan, &part, &raw).and_then(|info| {
             if plan.format == Format::Wav {
-                let mut chunks = tags::wav_info(&plan.tags);
-                chunks.extend(plan.marks.wav_chunks(plan.sample_rate));
+                let mut chunks = tags::wav_info(&plan.tags)?;
+                chunks.extend(plan.marks.wav_chunks(plan.sample_rate)?);
                 tags::append_wav_chunks(&part, &chunks).context("tagging the file")?;
             }
             Ok(info)

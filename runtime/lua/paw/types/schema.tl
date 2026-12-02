@@ -769,6 +769,16 @@ local record schema
     stopped: boolean
   end
 
+  --- The cue points of a sound file, at most [`MAX_CUES`] of them.
+  record Cues
+    --- How many points the file has after the first [`MAX_CUES`].
+    left_out: integer
+    --- The most points that paw reads of a file.
+    limit: integer
+    --- The first points, in the order of their time.
+    points: {CuePoint}
+  end
+
   --- A device on a part.
   record Device
     bypass: boolean
@@ -2451,6 +2461,7 @@ local record schema
     type Cue = Cue
     type CuePoint = CuePoint
     type CueState = CueState
+    type Cues = Cues
     type Device = Device
     type DeviceCallData = DeviceCallData
     type DeviceChanges = DeviceChanges
