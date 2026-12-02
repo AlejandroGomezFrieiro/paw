@@ -52,7 +52,13 @@ end)
 test("the text of a chain names each device with its id, and applies back with no change", function()
   local _, comp, gain, h = part()
   local text = paw.chain.text(h)
-  T.eq(text:match('^chain 1 "Bus" rev="%x+"\n') ~= nil, true, "a header with the part's name and a rev: " .. text)
+  local rev = text:match('^chain 1 "Bus" rev=("?%x+"?)\n')
+  T.eq(rev ~= nil, true, "a header with the part's name and a rev: " .. text)
+  T.eq(
+    rev:match('^"') ~= nil,
+    rev:match('^"?%d') ~= nil,
+    "a rev is quoted only when it does not start as a word: " .. rev
+  )
   T.eq(text:find("compressor #" .. comp, 1, true) ~= nil, true, "the compressor and its id")
   T.eq(text:find("gain #" .. gain, 1, true) ~= nil, true, "the gain and its id")
   local applied = paw.chain.apply(h, text)
