@@ -44,6 +44,10 @@ pub struct HostPath {
     /// block more, so that a whole block can go in before any is read.
     /// Written only while there is a latency.
     ring: [Zeroed; 2],
+    /// The ring holds input from a time with a latency. Without it the
+    /// ring is all zeros, and a new latency need not clear it (a clear
+    /// writes, and so makes resident, every page of the ring).
+    written: bool,
     pos: usize,
     dry: [Box<[f32]>; 2],
     /// Set once a block has been processed: before that, a setting is taken
@@ -68,6 +72,7 @@ impl HostPath {
             gain_now: 1.0,
             latency: (latency as usize).min(MAX_LATENCY),
             ring: [ring(), ring()],
+            written: false,
             pos: 0,
             dry: [dry(), dry()],
             started: false,
@@ -90,8 +95,11 @@ impl HostPath {
         let latency = (frames as usize).min(MAX_LATENCY);
         if self.latency == 0 && latency > 0 {
             // Not written while there was no latency: it starts from silence.
-            for ring in &mut self.ring {
-                ring.fill(0.0);
+            if self.written {
+                for ring in &mut self.ring {
+                    ring.fill(0.0);
+                }
+                self.written = false;
             }
             self.pos = 0;
         }
@@ -159,6 +167,7 @@ impl HostPath {
                 ring[..n - first].copy_from_slice(&input[first..n]);
             }
             self.pos = (at + n) % len;
+            self.written = true;
             if crate::device::silent(&io.left[..n]) && crate::device::silent(&io.right[..n]) {
                 self.quiet = self.quiet.saturating_add(n);
             } else {
@@ -173,7 +182,7 @@ impl HostPath {
                 dry[..n].copy_from_slice(&input[..n]);
                 return;
             }
-                        let from = (at + len - delay) % len;
+            let from = (at + len - delay) % len;
             let first = (len - from).min(n);
             dry[..first].copy_from_slice(&ring[from..from + first]);
             dry[first..n].copy_from_slice(&ring[..n - first]);

@@ -23,17 +23,19 @@ the machine: the load average was 9 to 47, so the tables give counters
 that the load does not change (instructions, bytes) where they can.
 Raw lines: `results/undo-memory-2026-12-02.jsonl`.
 
-### The renders: no regression since 2026-11-19
+### The renders: 4 % more work than 2026-11-19, and an open gap to 2026-11-16
 
 The "2026-11-19, 1 thread" column of the table of 2026-12-01 comes from
-`results/final.jsonl` (the first commit, 43aad5d, of 2026-11-16). Its
-`render.lua` writes `threads = info.threads or 1`, and that engine did
-not give `threads`: those renders ran on every core. A render on one
-core of that build cannot do 589 G instructions (500 parts) in 9.8 s.
+`results/final.jsonl`, a run of the first commit, 43aad5d (2026-11-16),
+on one thread. Its 1 860 ms for 100 parts with delay and automation was
+measured on a machine with less load than today.
 
 Instructions in user space of the whole process (`perf stat -e
 instructions:u`), `render.lua <parts> audio <fx> <automation> 16 1`,
-in millions:
+in millions. The count holds the start and the live null engine too. In
+43aad5d the live engine processed every part during the render (devices
+did not sleep before 2026-11-19), so its column is not the work of the
+render alone.
 
 | Render, one thread | 43aad5d (11-16) | `old` (11-19) | `main` | `fix` |
 | --- | ---: | ---: | ---: | ---: |
@@ -44,13 +46,27 @@ in millions:
 | 100 parts, delay and automation | 71 514 | 55 565 | 57 162 | 57 014 |
 | 500 parts, delay and automation | 588 827 | 287 097 | 293 446 | |
 
-The delay costs about 28 G instructions for 100 parts in each build
-since 2026-11-19: its code did not change. `main` does 2 % more work
-than `old` for each part, and the start of the program costs 330 M
-more (the start is a ticket of its own). The wall times of
-2026-12-01 against the one-thread renders of today are the right
-comparison: 100 parts with delay and automation took 2 532 ms on one
-thread and 553 ms on every core (11-19 on every core: 522 to 585 ms).
+The delay costs about 28 G instructions for 100 parts in `old`, `main`
+and `fix`: its code did not change. `main` does 2 % more work than
+`old` for each part, and the start of the program costs 330 M more (the
+start is a ticket of its own).
+
+Wall time on one thread, the three builds in turns, 5 rounds, load
+average 14 to 26, `render_ms` of 100 audio parts, median (smallest to
+largest):
+
+| Render | 43aad5d | `old` | `main` |
+| --- | ---: | ---: | ---: |
+| plain | 1 816 (1 793 to 4 332) | 1 364 (1 308 to 3 604) | 1 439 (1 372 to 3 209) |
+| delay and automation | 5 476 (4 965 to 8 006) | 3 325 (3 222 to 8 824) | 3 451 (3 383 to 8 540) |
+
+`main` is 4 to 5 % slower than `old`, in line with the instructions.
+Today the build of 2026-11-16 is the slowest of the three. Its
+`final.jsonl` gave 1 860 ms with delay and automation, only 8 % over
+its 1 723 ms without them, and the same build now takes 3 times as long
+with them. I could not make that run again, so the gap between
+`final.jsonl` and today is open: the conditions of that run (load,
+the audio file, the frequency of the processor) are not known.
 
 ### The memory: the allocator and the delay lines
 
@@ -79,7 +95,13 @@ what memory was free when each delay was made.
 
 The change: `DelayLine` and the latency ring of the host take a buffer
 of 64 kB or more from an anonymous mapping of its own (`zeroed.rs` in
-`paw-engine`). The test `a_new_delay_takes_its_long_lines_from_the_system_not_the_allocator`
+`paw-engine`). A clear of a line (a delay that comes to rest) writes
+only the places that pushes wrote since the last clear, and the host
+clears its ring for a new latency only when the ring holds input:
+otherwise a clear on the audio thread makes every page of the line
+resident, one fault at a time. These numbers are of projects that do
+not play. A delay that hears sound writes its whole line in about
+5.5 s (2^18 frames at 48 kHz) and holds its 2 MB from then on. The test `a_new_delay_takes_its_long_lines_from_the_system_not_the_allocator`
 (`paw-engine/tests/no_alloc.rs`) guards it: it fails when a new delay
 asks the allocator for 64 kB or more. Renders are bit-identical
 (`tools/render-gate.sh`).

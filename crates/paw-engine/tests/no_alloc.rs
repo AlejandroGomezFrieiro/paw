@@ -1438,8 +1438,10 @@ fn built_in_effects_do_not_allocate() {
 /// its lines from the system, whose pages cost nothing until written.
 #[test]
 fn a_new_delay_takes_its_long_lines_from_the_system_not_the_allocator() {
+    let registry = Registry::with_builtins();
+    let factory = registry.get("delay").unwrap();
     let before = BYTES.with(Cell::get);
-    let delay = device("delay");
+    let delay = factory.create(SR as f32, MAX_BLOCK).unwrap();
     let allocated = BYTES.with(Cell::get) - before;
     drop(delay);
     assert!(allocated < 64 * 1024, "a new delay asked the allocator for {allocated} bytes");

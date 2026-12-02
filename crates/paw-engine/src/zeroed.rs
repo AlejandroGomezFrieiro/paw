@@ -8,8 +8,13 @@
 //! hears a sound. A short buffer stays on the heap, because a mapping
 //! takes at least one page and one system call.
 //!
-//! Made and dropped on the main thread: a mapping and its release are
-//! system calls, which the audio thread does not make.
+//! Made and dropped on the main thread: a mapping and its release
+//! (`munmap`) are system calls, which the audio thread does not make. The
+//! allocation test of the engine does not see a release, so a drop on the
+//! audio thread passes it: keep drops of devices on the main thread. The
+//! first write of a page of a mapping is a page fault on the thread that
+//! writes it, often the audio thread: the first sound of a delay costs one
+//! fault for each 4 kB that it fills.
 
 use std::ops::{Deref, DerefMut};
 use std::ptr::NonNull;
@@ -23,7 +28,7 @@ const MAP_BYTES: usize = 64 * 1024;
 /// costs what a read of a `Box<[f32]>` costs, with no test of where the
 /// memory came from.
 pub(crate) struct Zeroed {
-    /// The samples, owned by this buffer alone: from `Box::into_raw` when
+    /// The samples, owned by this buffer alone: from `Box::leak` when
     /// `map` is None, else inside `map`.
     samples: NonNull<[f32]>,
     map: Option<memmap2::MmapMut>,
@@ -88,8 +93,9 @@ mod tests {
 
     #[test]
     fn a_short_and_a_long_buffer_start_at_zero_and_keep_what_is_written() {
-        for len in [16, MAP_BYTES / size_of::<f32>() * 4] {
+        for (len, mapped) in [(16, false), (MAP_BYTES / size_of::<f32>() * 4, true)] {
             let mut buf = Zeroed::new(len);
+            assert_eq!(buf.map.is_some(), mapped, "a buffer of {len} is a mapping of its own");
             assert_eq!(buf.len(), len, "the length of a buffer of {len}");
             assert!(buf.iter().all(|x| x.to_bits() == 0), "a new buffer of {len} is zero");
             buf[len - 1] = 0.5;
