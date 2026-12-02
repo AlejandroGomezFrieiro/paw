@@ -6,7 +6,7 @@
 use std::time::Duration;
 
 use anyhow::{Result, bail};
-use serde_json::{Value, json};
+use serde::Serialize;
 
 use super::Document;
 use crate::clock::ScheduleTime;
@@ -116,26 +116,69 @@ impl Undo {
     }
 }
 
+/// One state of the undo tree, as `paw.api.undo_tree` gives it.
+#[derive(Serialize, schemars::JsonSchema)]
+#[schemars(rename = "UndoState")]
+pub(crate) struct UndoStateView<'a> {
+    id: StateId,
+    parent: Option<StateId>,
+    children: &'a [StateId],
+    /// The child that redo goes to.
+    redo: Option<StateId>,
+    time: f64,
+    label: Option<&'a str>,
+    keys: Option<&'a str>,
+    name: Option<&'a str>,
+    keep: bool,
+    current: bool,
+    saved: bool,
+}
+
+/// The undo tree, as `paw.api.undo_tree` gives it.
+#[derive(Serialize, schemars::JsonSchema)]
+#[schemars(rename = "UndoTree")]
+pub(crate) struct UndoTreeView<'a> {
+    current: StateId,
+    root: StateId,
+    saved: Option<StateId>,
+    limit: usize,
+    /// The edits of this turn will close as a step.
+    pending: bool,
+    states: Vec<UndoStateView<'a>>,
+    bytes: usize,
+    byte_limit: usize,
+}
+
 impl Document {
     /// The whole tree, as plain data.
-    pub(crate) fn undo_tree(&self) -> Value {
+    pub(crate) fn undo_tree(&self) -> UndoTreeView<'_> {
         let h = &self.undo.history;
-        let states: Vec<Value> = h
+        let states = h
             .states()
-            .map(|s| {
-                json!({
-                    "id": s.id, "parent": s.parent, "children": s.children, "redo": s.redo,
-                    "time": s.time, "label": s.label, "keys": s.keys, "name": s.name,
-                    "keep": s.keep, "current": s.id == h.current(),
-                    "saved": h.saved() == Some(s.id),
-                })
+            .map(|s| UndoStateView {
+                id: s.id,
+                parent: s.parent,
+                children: &s.children,
+                redo: s.redo,
+                time: s.time,
+                label: s.label.as_deref(),
+                keys: s.keys.as_deref(),
+                name: s.name.as_deref(),
+                keep: s.keep,
+                current: s.id == h.current(),
+                saved: h.saved() == Some(s.id),
             })
             .collect();
-        json!({
-            "current": h.current(), "root": h.root(), "saved": h.saved(),
-            "limit": h.limit(), "pending": self.undo.touched, "states": states,
-            "bytes": h.bytes(), "byte_limit": h.byte_limit(),
-        })
+        UndoTreeView {
+            current: h.current(),
+            root: h.root(),
+            saved: h.saved(),
+            limit: h.limit(),
+            pending: self.undo.touched,
+            states,
+            bytes: h.bytes(),
+            byte_limit: h.byte_limit(),
+        }
     }
 
     /// Keep at most `steps` states and about `bytes` bytes of what they

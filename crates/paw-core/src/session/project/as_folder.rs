@@ -5,6 +5,21 @@ use super::*;
 use crate::session::folder::{self, Committed, Layout, PROJECT_FILE, SaveFolder};
 use crate::session::project_files::{DiskFiles, MemoryFiles};
 
+/// A file of a project kept in a folder, as `paw.api.project_files` lists
+/// it: what it holds, and whether it differs from the file on the disk.
+#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[schemars(rename = "ProjectFile")]
+pub(crate) struct ProjectFileView {
+    /// Its path in the folder.
+    pub path: PathBuf,
+    pub modified: bool,
+    pub what: &'static str,
+    /// The part whose folder holds it.
+    pub part: Option<u64>,
+    /// The clip that it holds.
+    pub clip: Option<u64>,
+}
+
 impl Session {
     /// The project's folder and its files as a save would write them now,
     /// or `None` for a project that is not kept in a folder.
@@ -34,11 +49,11 @@ impl Session {
     }
 
     /// The files of a project kept in a folder, each with what it holds and
-    /// whether it differs from the file on the disk: `{ path, modified,
-    /// what, part, clip }`. Empty for a project in one file or none.
-    pub(crate) fn project_files(&mut self) -> Result<Value> {
+    /// whether it differs from the file on the disk. Empty for a project in
+    /// one file or none.
+    pub(crate) fn project_files(&mut self) -> Result<Vec<ProjectFileView>> {
         let Some((dir, layout)) = self.folder_layout()? else {
-            return Ok(json!([]));
+            return Ok(Vec::new());
         };
         let owner: HashMap<&Path, u64> = layout.part_folders.iter().map(|(part, folder)| (folder.as_path(), *part)).collect();
         let clip_of: HashMap<&Path, u64> = layout.clip_files.iter().map(|(id, p)| (p.as_path(), *id)).collect();
@@ -46,15 +61,15 @@ impl Session {
         for (rel, bytes) in &layout.files {
             let modified = std::fs::read(dir.join(rel)).map_or(true, |old| &old != bytes);
             let part = rel.ancestors().find_map(|a| owner.get(a).copied());
-            out.push(json!({
-                "path": rel,
-                "modified": modified,
-                "what": folder::what_of(rel),
-                "part": part,
-                "clip": clip_of.get(rel.as_path()),
-            }));
+            out.push(ProjectFileView {
+                path: rel.clone(),
+                modified,
+                what: folder::what_of(rel),
+                part,
+                clip: clip_of.get(rel.as_path()).copied(),
+            });
         }
-        Ok(Value::Array(out))
+        Ok(out)
     }
 
     /// Save some of the files of a project kept in a folder, by their path

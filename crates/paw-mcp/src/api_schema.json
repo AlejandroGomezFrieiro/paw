@@ -1,4 +1,29 @@
 {
+  "AdjustStatus": {
+    "description": "Whether the last step can be made again with other parameters.",
+    "oneOf": [
+      {
+        "const": "ready",
+        "description": "The project is now as it was before the step: run the command again.",
+        "type": "string"
+      },
+      {
+        "const": "old",
+        "description": "The current state is not the newest one (after `undo`).",
+        "type": "string"
+      },
+      {
+        "const": "other",
+        "description": "The current step is not the one of the command to adjust.",
+        "type": "string"
+      },
+      {
+        "const": "kept",
+        "description": "The step was saved, named or kept, and cannot change.",
+        "type": "string"
+      }
+    ]
+  },
   "Array_of_Note": {
     "items": {
       "$ref": "#/$defs/Note"
@@ -115,6 +140,58 @@
         "type": "string"
       }
     ]
+  },
+  "Bake": {
+    "description": "One bake, as `paw.api.bakes_list` gives it.",
+    "properties": {
+      "error": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "kept": {
+        "description": "Made: found kept in the bake cache, not made in this run.",
+        "type": "boolean"
+      },
+      "key": {
+        "description": "The input key of its job (`bake::BakeJob::input_key`), in hex.",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "progress": {
+        "format": "double",
+        "type": "number"
+      },
+      "stale": {
+        "description": "The kept result was made from other bytes of its file: it waits to\nbe made again.",
+        "type": "boolean"
+      },
+      "state": {
+        "description": "`running`, `waiting`, `held`, `failed` or `ready`.",
+        "type": "string",
+        "x-teal": "BakeState"
+      },
+      "what": {
+        "type": "string"
+      },
+      "why": {
+        "description": "`playing`, `visible`, `export` or `background`.",
+        "type": "string",
+        "x-teal": "BakeWhy"
+      }
+    },
+    "required": [
+      "what",
+      "state",
+      "why",
+      "progress",
+      "kept",
+      "stale"
+    ],
+    "type": "object"
   },
   "ChainApplied": {
     "description": "What `paw.api.chain_apply` did.",
@@ -504,6 +581,36 @@
       "hint"
     ],
     "type": "string"
+  },
+  "Checkpoint": {
+    "description": "A checkpoint on disk.",
+    "properties": {
+      "file": {
+        "type": "string"
+      },
+      "name": {
+        "type": "string"
+      },
+      "state": {
+        "description": "The state that it names: only from `checkpoint_write`.",
+        "format": "uint64",
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "time": {
+        "format": "double",
+        "type": "number"
+      }
+    },
+    "required": [
+      "file",
+      "name",
+      "time"
+    ],
+    "type": "object"
   },
   "Clip": {
     "description": "`paw.api.clip_get(id)` and each entry of `clip_list`, without the notes.\nMIDI clips have `note_count`, `control_count` and the stamps, which\nchange when the notes or controls do; audio clips have `file` and how\nthey play it, and `edits`, the number of edits. What does not apply to\nits kind is left out.",
@@ -1840,6 +1947,20 @@
     ],
     "type": "object"
   },
+  "DeviceCallData": {
+    "additionalProperties": false,
+    "properties": {
+      "data": {
+        "default": "",
+        "type": "string"
+      },
+      "method": {
+        "default": "",
+        "type": "string"
+      }
+    },
+    "type": "object"
+  },
   "DeviceChanges": {
     "additionalProperties": false,
     "description": "What `paw.api.device_set` changes in a device: each field as\n`device_get` gives it, and what is left out stays.",
@@ -1904,6 +2025,38 @@
     },
     "type": "object"
   },
+  "DeviceOptions": {
+    "additionalProperties": false,
+    "properties": {
+      "index": {
+        "default": null,
+        "description": "Position in the chain, counting from 1. Appended when absent.",
+        "format": "uint",
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "params": {
+        "additionalProperties": {
+          "format": "double",
+          "type": "number"
+        },
+        "default": {},
+        "type": "object"
+      },
+      "state": {
+        "default": null,
+        "description": "A plugin's state as [`Session::device_state`] gave it, to start from.",
+        "type": [
+          "string",
+          "null"
+        ]
+      }
+    },
+    "type": "object"
+  },
   "DevicePlugin": {
     "description": "Who made a plugin and which it is.",
     "properties": {
@@ -1953,6 +2106,70 @@
     ],
     "type": "object"
   },
+  "DeviceQuery": {
+    "additionalProperties": false,
+    "description": "What `paw.api.device_find` looks for; each part is optional.",
+    "properties": {
+      "all": {
+        "default": false,
+        "type": "boolean"
+      },
+      "format": {
+        "default": null,
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "id": {
+        "default": null,
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "kind": {
+        "default": null,
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "name": {
+        "default": null,
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "vendor": {
+        "default": null,
+        "type": [
+          "string",
+          "null"
+        ]
+      }
+    },
+    "type": "object"
+  },
+  "DeviceRefusal": {
+    "description": "A device that refused the data of `device_post`, and why.",
+    "properties": {
+      "device": {
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "error": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "device",
+      "error"
+    ],
+    "type": "object"
+  },
   "DeviceStatus": {
     "description": "Whether a device runs, and why not.",
     "oneOf": [
@@ -1979,6 +2196,82 @@
         "type": "string"
       }
     ]
+  },
+  "DeviceType": {
+    "description": "A kind of device installed, as `paw.api.device_types` lists it.",
+    "properties": {
+      "category": {
+        "type": "string"
+      },
+      "features": {
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "format": {
+        "type": "string"
+      },
+      "id": {
+        "type": "string"
+      },
+      "kind": {
+        "type": "string"
+      },
+      "name": {
+        "type": "string"
+      },
+      "params": {
+        "items": {
+          "$ref": "#/$defs/ParamInfo"
+        },
+        "type": "array"
+      },
+      "vendor": {
+        "type": "string"
+      },
+      "version": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "kind",
+      "name",
+      "category",
+      "format",
+      "vendor",
+      "params",
+      "id",
+      "version",
+      "features"
+    ],
+    "type": "object"
+  },
+  "DiffCount": {
+    "description": "How many of a kind of thing a diff added, removed and changed.",
+    "properties": {
+      "added": {
+        "format": "uint",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "changed": {
+        "format": "uint",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "removed": {
+        "format": "uint",
+        "minimum": 0,
+        "type": "integer"
+      }
+    },
+    "required": [
+      "added",
+      "removed",
+      "changed"
+    ],
+    "type": "object"
   },
   "EditorState": {
     "description": "Whether a device's own window shows.",
@@ -2627,6 +2920,203 @@
     "minimum": 0,
     "type": "integer"
   },
+  "LaneOptions": {
+    "additionalProperties": false,
+    "properties": {
+      "device": {
+        "default": null,
+        "description": "For `param`: the device, on the same part, and its parameter by key\nor name. For `send`: `level` or `mute`.",
+        "format": "uint64",
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "enabled": {
+        "default": null,
+        "type": [
+          "boolean",
+          "null"
+        ]
+      },
+      "name": {
+        "default": null,
+        "description": "The name of the lane; else the name of its target.",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "node": {
+        "default": null,
+        "description": "For `macro`: the macro of the part's chain, by its id. For `send`:\nthe send node of the part.",
+        "format": "uint64",
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "param": {
+        "default": null,
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "points": {
+        "default": [],
+        "items": {
+          "maxItems": 2,
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "format": "double",
+              "type": "number"
+            },
+            {
+              "format": "double",
+              "type": "number"
+            }
+          ],
+          "type": "array"
+        },
+        "type": "array"
+      },
+      "states": {
+        "default": [],
+        "description": "For `state`: the states the lane gives its device.",
+        "items": {
+          "$ref": "#/$defs/LaneState"
+        },
+        "type": "array"
+      },
+      "target": {
+        "default": null,
+        "description": "What the lane moves; required unless `to` is given.",
+        "type": [
+          "string",
+          "null"
+        ],
+        "x-teal": "LaneTarget"
+      },
+      "to": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/WireEnd"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "The end of the wire of the lane, in place of `target`: a parameter\nof a node of the part, or the state port of one of its devices."
+      }
+    },
+    "type": "object"
+  },
+  "LaneSegment": {
+    "description": "The shape of the stretch of a lane from one point to the next.",
+    "properties": {
+      "beat": {
+        "description": "The beat of the point the stretch leaves from.",
+        "format": "double",
+        "type": "number"
+      },
+      "shape": {
+        "$ref": "#/$defs/LaneShape"
+      },
+      "tension": {
+        "default": 0.0,
+        "description": "For a smooth stretch, -1 to 1: above 0 it moves early and settles,\nbelow 0 it waits and then moves.",
+        "format": "double",
+        "type": "number"
+      }
+    },
+    "required": [
+      "beat",
+      "shape"
+    ],
+    "type": "object"
+  },
+  "LaneShape": {
+    "oneOf": [
+      {
+        "enum": [
+          "linear"
+        ],
+        "type": "string"
+      },
+      {
+        "const": "hold",
+        "description": "The value holds and jumps at the next point.",
+        "type": "string"
+      },
+      {
+        "const": "smooth",
+        "description": "An S curve, bent by the tension.",
+        "type": "string"
+      }
+    ]
+  },
+  "LaneState": {
+    "additionalProperties": false,
+    "description": "One of the states a state lane gives its device: a whole saved state,\na request that changes it (an LV2 property set to a file), parameter\nvalues, a program change, or some of these together. A state the device\ntakes on its audio thread (parameters, a program, a request its\ncontroller can prepare) lands on the point's frame; a whole saved state\nis loaded on the main thread. See the explanation of state lanes.",
+    "properties": {
+      "bank": {
+        "format": "uint16",
+        "maximum": 65535,
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "call": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/DeviceCallData"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "description": "A request to the device, as `paw.api.device_call` makes it."
+      },
+      "name": {
+        "default": "",
+        "description": "The name the lane shows for it.",
+        "type": "string"
+      },
+      "params": {
+        "additionalProperties": {
+          "format": "double",
+          "type": "number"
+        },
+        "description": "Parameter values by key.",
+        "type": "object"
+      },
+      "program": {
+        "description": "A program change, 0 to 127, with its bank when one is given.",
+        "format": "uint8",
+        "maximum": 255,
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "state": {
+        "description": "The plugin's whole saved state, base64 encoded.",
+        "type": [
+          "string",
+          "null"
+        ]
+      }
+    },
+    "type": "object"
+  },
   "LaneStripView": {
     "description": "A clip lane with a strip of its own, and the node of the strip.",
     "properties": {
@@ -2838,6 +3328,40 @@
     ],
     "type": "object"
   },
+  "Midi2Clip": {
+    "description": "A clip as a file holds it. Lua gives it to `paw.api.midi2_write`\nwithout `skipped`.",
+    "properties": {
+      "controls": {
+        "default": [],
+        "items": {
+          "$ref": "#/$defs/Control"
+        },
+        "type": "array"
+      },
+      "length": {
+        "default": 0.0,
+        "description": "Beats from the start to End of Clip.",
+        "format": "double",
+        "type": "number"
+      },
+      "notes": {
+        "default": [],
+        "items": {
+          "$ref": "#/$defs/Note"
+        },
+        "type": "array"
+      },
+      "skipped": {
+        "default": [],
+        "description": "What was in the file that a clip has no place for, said once each:\n\"3 system exclusive messages\".",
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      }
+    },
+    "type": "object"
+  },
   "MidiInput": {
     "description": "MIDI from one port, by its name, and optionally one channel of it.",
     "properties": {
@@ -2922,6 +3446,32 @@
     ],
     "type": "object"
   },
+  "MidiPort": {
+    "description": "A MIDI port, as `paw.api.midi_inputs` and `midi_outputs` list it:\n`own` for a port of paw's own, `open` (inputs only) when paw reads it.",
+    "properties": {
+      "id": {
+        "type": "string"
+      },
+      "name": {
+        "type": "string"
+      },
+      "open": {
+        "type": [
+          "boolean",
+          "null"
+        ]
+      },
+      "own": {
+        "type": "boolean"
+      }
+    },
+    "required": [
+      "id",
+      "name",
+      "own"
+    ],
+    "type": "object"
+  },
   "Modifier": {
     "description": "One modifier of a clip's stack: its kind, its values, whether it is off,\nthe beats that it changes, and the version of its values.",
     "properties": {
@@ -2981,11 +3531,168 @@
     ],
     "type": "object"
   },
+  "NestExported": {
+    "description": "What an export wrote, for the Lua side and its message.",
+    "properties": {
+      "changes": {
+        "description": "The routes cut at the edge of a view, in words.",
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "media": {
+        "description": "The media files copied into its `media/`.",
+        "format": "uint",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "missing": {
+        "description": "The files its clips play that are not there.",
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "parts": {
+        "description": "Its parts, without the master and the parts of subprojects.",
+        "format": "uint",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "path": {
+        "description": "The `project.toml` of the new folder.",
+        "type": "string"
+      }
+    },
+    "required": [
+      "path",
+      "parts",
+      "media",
+      "missing",
+      "changes"
+    ],
+    "type": "object"
+  },
+  "NestHostRow": {
+    "description": "A row that gets a block per part, and the part of the subproject the\nblock plays.",
+    "properties": {
+      "part": {
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "row": {
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      }
+    },
+    "required": [
+      "row",
+      "part"
+    ],
+    "type": "object"
+  },
   "NestId": {
     "description": "A nest's own id, never reused in the project. Nests take their ids from\nthe same counter as parts and clips.",
     "format": "uint64",
     "minimum": 0,
     "type": "integer"
+  },
+  "NestMeter": {
+    "description": "The meter of a nest's timeline.",
+    "oneOf": [
+      {
+        "description": "The song's meter at the place where each clip plays it.",
+        "properties": {
+          "mode": {
+            "const": "follow",
+            "type": "string"
+          }
+        },
+        "required": [
+          "mode"
+        ],
+        "type": "object"
+      },
+      {
+        "description": "Its own: at least one change, the first at beat 0.",
+        "properties": {
+          "changes": {
+            "items": {
+              "$ref": "#/$defs/SigChange"
+            },
+            "type": "array"
+          },
+          "mode": {
+            "const": "own",
+            "type": "string"
+          }
+        },
+        "required": [
+          "mode",
+          "changes"
+        ],
+        "type": "object"
+      }
+    ]
+  },
+  "NestOptions": {
+    "additionalProperties": false,
+    "description": "What `paw.api.nest_add` takes.",
+    "properties": {
+      "kind": {
+        "default": null,
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "length": {
+        "default": null,
+        "description": "Beats; 32 when absent.",
+        "format": "double",
+        "type": [
+          "number",
+          "null"
+        ]
+      },
+      "meta": {
+        "default": null,
+        "x-teal": "Meta"
+      },
+      "meter": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/NestMeter"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null
+      },
+      "name": {
+        "default": null,
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "tempo": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/NestTempo"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null
+      }
+    },
+    "type": "object"
   },
   "NestPlay": {
     "description": "What a nest clip plays of its nest.",
@@ -3012,6 +3719,214 @@
       }
     ],
     "x-teal": "string | NestPart"
+  },
+  "NestPromoted": {
+    "description": "What [`Session::nest_promote`] did, for the Lua side and its message.",
+    "properties": {
+      "combined": {
+        "description": "The targets of lanes that the return row and the subproject's\nmaster both had, now one lane of the group part.",
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "from": {
+        "description": "The song's beats where the block's window starts and ends.",
+        "format": "double",
+        "type": "number"
+      },
+      "group": {
+        "description": "The group part that took the place of the return row; none for a\nsubproject saved per part.",
+        "format": "uint64",
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "parts": {
+        "description": "The subproject's parts, now the song's (or the place's), in order;\nper part, the rows its clips went back to.",
+        "items": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "type": "array"
+      },
+      "to": {
+        "format": "double",
+        "type": "number"
+      },
+      "zero": {
+        "description": "The song's beat of the subproject's beat 0.",
+        "format": "double",
+        "type": "number"
+      }
+    },
+    "required": [
+      "parts",
+      "from",
+      "to",
+      "zero",
+      "combined"
+    ],
+    "type": "object"
+  },
+  "NestSaveOptions": {
+    "additionalProperties": false,
+    "description": "What [`Session::nest_save`] takes.",
+    "properties": {
+      "from": {
+        "description": "The time of the view, in the beats of that place.",
+        "format": "double",
+        "type": "number"
+      },
+      "meter": {
+        "$ref": "#/$defs/NestMeter",
+        "default": {
+          "mode": "follow"
+        }
+      },
+      "name": {
+        "description": "The subproject's name.",
+        "type": "string"
+      },
+      "own_row": {
+        "default": false,
+        "description": "A row of its own (`<Space>zW`) rather than per part.",
+        "type": "boolean"
+      },
+      "parts": {
+        "description": "The parts of the view, in their order: of one place.",
+        "items": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "type": "array"
+      },
+      "to": {
+        "format": "double",
+        "type": "number"
+      }
+    },
+    "required": [
+      "name",
+      "parts",
+      "from",
+      "to"
+    ],
+    "type": "object"
+  },
+  "NestSaved": {
+    "description": "What [`Session::nest_save`] did, for the Lua side and its message.",
+    "properties": {
+      "buses": {
+        "description": "With a row of its own that plays into the master because the parts\nplayed into several buses: those buses, which no longer process the\ntime. The row's meta `nest_buses` keeps the bus of each part, for\n`:nest.outputs stems`.",
+        "items": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "type": "array"
+      },
+      "changes": {
+        "description": "The routes that changed at the boundary, in words.",
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "group": {
+        "description": "With a row of its own: the song's group that the return row is in.",
+        "format": "uint64",
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "nest": {
+        "$ref": "#/$defs/NestId"
+      },
+      "parts": {
+        "description": "The subproject's parts, without its master, in order.",
+        "items": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "type": "array"
+      },
+      "row": {
+        "description": "With a row of its own: the return row.",
+        "format": "uint64",
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "rows": {
+        "description": "Per part: each row that gets a block.",
+        "items": {
+          "$ref": "#/$defs/NestHostRow"
+        },
+        "type": "array"
+      }
+    },
+    "required": [
+      "nest",
+      "rows",
+      "parts",
+      "changes",
+      "buses"
+    ],
+    "type": "object"
+  },
+  "NestTempo": {
+    "description": "The tempo of a nest's timeline.",
+    "oneOf": [
+      {
+        "description": "The tempo of the place where each clip plays it. `kept` is the\nsong's map over the nest when it was made, for `own` and export.",
+        "properties": {
+          "kept": {
+            "items": {
+              "$ref": "#/$defs/TempoChange"
+            },
+            "type": "array"
+          },
+          "mode": {
+            "const": "follow",
+            "type": "string"
+          }
+        },
+        "required": [
+          "mode"
+        ],
+        "type": "object"
+      },
+      {
+        "description": "Its own map: at least one point, the first at beat 0.",
+        "properties": {
+          "mode": {
+            "const": "own",
+            "type": "string"
+          },
+          "points": {
+            "items": {
+              "$ref": "#/$defs/TempoChange"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "mode",
+          "points"
+        ],
+        "type": "object"
+      }
+    ]
   },
   "NodeChanges": {
     "additionalProperties": false,
@@ -3393,6 +4308,34 @@
           "$ref": "#/$defs/NoteChange"
         },
         "type": "array"
+      }
+    },
+    "type": "object"
+  },
+  "OpenOptions": {
+    "additionalProperties": false,
+    "description": "How the next project opened is to be opened: with every plugin (CLAP,\nLV2, VST3, and devices written in Lua) offline, or some devices (by id).\nTaken by the next open.",
+    "properties": {
+      "as_path": {
+        "default": null,
+        "description": "Only for `paw.api.project_recover`: the file name that the copy\nopens under, in place of the one that its note gives.",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "offline": {
+        "default": [],
+        "items": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "type": "array"
+      },
+      "plugins_offline": {
+        "default": false,
+        "type": "boolean"
       }
     },
     "type": "object"
@@ -4164,6 +5107,98 @@
     },
     "type": "object"
   },
+  "PartListOptions": {
+    "additionalProperties": false,
+    "description": "What `paw.api.part_list` takes: the parts of the song when empty.",
+    "properties": {
+      "all": {
+        "default": false,
+        "description": "Every part: the song's and those of each subproject.",
+        "type": "boolean"
+      },
+      "nest": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/NestId"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "The parts of this subproject, without its master."
+      }
+    },
+    "type": "object"
+  },
+  "PartOptions": {
+    "additionalProperties": false,
+    "description": "What `paw.api.part_add` takes for a new part.",
+    "properties": {
+      "color": {
+        "default": null,
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "index": {
+        "default": null,
+        "description": "Position among the parts of its place (the song, or its\nsubproject), counting from 1. Appended when absent.",
+        "format": "uint",
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "name": {
+        "default": null,
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "nest": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/NestId"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "The nest (subproject) the part is made in; the song when absent."
+      },
+      "output": {
+        "default": null,
+        "format": "uint64",
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "pan": {
+        "default": null,
+        "format": "double",
+        "type": [
+          "number",
+          "null"
+        ]
+      },
+      "volume": {
+        "default": null,
+        "format": "double",
+        "type": [
+          "number",
+          "null"
+        ]
+      }
+    },
+    "type": "object"
+  },
   "Played": {
     "description": "What a clip plays in a range, beside its ink.",
     "properties": {
@@ -4289,6 +5324,139 @@
       "steps"
     ],
     "type": "object"
+  },
+  "PluginDir": {
+    "description": "What `plugins_add_dir` found: the device kinds, and notes on the files\nthat paw cannot use.",
+    "properties": {
+      "kinds": {
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "notes": {
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      }
+    },
+    "required": [
+      "kinds",
+      "notes"
+    ],
+    "type": "object"
+  },
+  "PresetLoad": {
+    "additionalProperties": false,
+    "properties": {
+      "call": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/DeviceCallData"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "A request to the device that changes its state (see\n[`Session::device_call`]), such as an LV2 property set to a new file:\nthe state the device has then is what is kept."
+      },
+      "factory": {
+        "default": null,
+        "description": "One of the plugin's own presets, by the id its list gives.",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "name": {
+        "default": null,
+        "description": "The preset's name, shown with the device.",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "params": {
+        "additionalProperties": {
+          "format": "double",
+          "type": "number"
+        },
+        "default": {},
+        "type": "object"
+      },
+      "state": {
+        "default": null,
+        "description": "The plugin's state, base64 encoded.",
+        "type": [
+          "string",
+          "null"
+        ]
+      }
+    },
+    "type": "object"
+  },
+  "Preview": {
+    "description": "A sound file heard on its own (`paw.api.preview_get`): times in\nseconds, `outline` the loudest sample of each of 256 stretches of the\nfile.",
+    "properties": {
+      "error": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "file": {
+        "type": "string"
+      },
+      "length": {
+        "format": "double",
+        "type": [
+          "number",
+          "null"
+        ]
+      },
+      "level": {
+        "format": "double",
+        "type": "number"
+      },
+      "outline": {
+        "items": {
+          "format": "float",
+          "type": "number"
+        },
+        "type": [
+          "array",
+          "null"
+        ]
+      },
+      "position": {
+        "format": "double",
+        "type": [
+          "number",
+          "null"
+        ]
+      },
+      "state": {
+        "$ref": "#/$defs/PreviewState"
+      }
+    },
+    "required": [
+      "file",
+      "level",
+      "state"
+    ],
+    "type": "object"
+  },
+  "PreviewState": {
+    "description": "What a preview does now.",
+    "enum": [
+      "loading",
+      "playing",
+      "ended",
+      "failed"
+    ],
+    "type": "string"
   },
   "ProducerTier": {
     "description": "When a producer runs: in the engine (`live`), on the kernel thread in\nthe work steps of a turn (`kernel`), or as a bake job (`bake`).",
@@ -4506,6 +5674,45 @@
         ]
       }
     },
+    "type": "object"
+  },
+  "ProjectFile": {
+    "description": "A file of a project kept in a folder, as `paw.api.project_files` lists\nit: what it holds, and whether it differs from the file on the disk.",
+    "properties": {
+      "clip": {
+        "description": "The clip that it holds.",
+        "format": "uint64",
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "modified": {
+        "type": "boolean"
+      },
+      "part": {
+        "description": "The part whose folder holds it.",
+        "format": "uint64",
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "path": {
+        "description": "Its path in the folder.",
+        "type": "string"
+      },
+      "what": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "path",
+      "modified",
+      "what"
+    ],
     "type": "object"
   },
   "ProjectGraph": {
@@ -4850,6 +6057,41 @@
       "strip"
     ],
     "type": "string"
+  },
+  "ScopeExportOptions": {
+    "additionalProperties": false,
+    "description": "What [`Session::scope_export`] takes: a view, as `paw.scope` gives it.",
+    "properties": {
+      "from": {
+        "description": "The time of the view, in the beats of that place.",
+        "format": "double",
+        "type": "number"
+      },
+      "name": {
+        "description": "The project's name.",
+        "type": "string"
+      },
+      "parts": {
+        "description": "The parts of the view, in their order: of one place.",
+        "items": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "type": "array"
+      },
+      "to": {
+        "format": "double",
+        "type": "number"
+      }
+    },
+    "required": [
+      "name",
+      "parts",
+      "from",
+      "to"
+    ],
+    "type": "object"
   },
   "Send": {
     "properties": {
@@ -5459,6 +6701,236 @@
         ]
       }
     },
+    "type": "object"
+  },
+  "UndoAdjust": {
+    "description": "What [`Session::undo_adjust`] found: `label` names the current step.",
+    "properties": {
+      "label": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "status": {
+        "$ref": "#/$defs/AdjustStatus"
+      }
+    },
+    "required": [
+      "status"
+    ],
+    "type": "object"
+  },
+  "UndoDiff": {
+    "description": "What differs from one state of the undo tree to another\n(`Session::undo_diff`): `items` are lines that say what changed,\n`project` the fields of the project that did.",
+    "properties": {
+      "clips": {
+        "$ref": "#/$defs/DiffCount"
+      },
+      "devices": {
+        "$ref": "#/$defs/DiffCount"
+      },
+      "from": {
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "items": {
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "lanes": {
+        "$ref": "#/$defs/DiffCount"
+      },
+      "notes": {
+        "$ref": "#/$defs/DiffCount"
+      },
+      "parts": {
+        "$ref": "#/$defs/DiffCount"
+      },
+      "project": {
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "same": {
+        "description": "Nothing differs.",
+        "type": "boolean"
+      },
+      "to": {
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      }
+    },
+    "required": [
+      "parts",
+      "devices",
+      "clips",
+      "notes",
+      "lanes",
+      "project",
+      "items",
+      "same",
+      "from",
+      "to"
+    ],
+    "type": "object"
+  },
+  "UndoFileOpen": {
+    "description": "What `paw.api.undo_file_open` found: how many states came back from the\nundo file, or `stale` when it is for other files than the project's.\nBoth are left out when there is no undo file to read.",
+    "properties": {
+      "stale": {
+        "type": "boolean"
+      },
+      "states": {
+        "format": "uint",
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      }
+    },
+    "required": [
+      "stale"
+    ],
+    "type": "object"
+  },
+  "UndoState": {
+    "description": "One state of the undo tree, as `paw.api.undo_tree` gives it.",
+    "properties": {
+      "children": {
+        "items": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "type": "array"
+      },
+      "current": {
+        "type": "boolean"
+      },
+      "id": {
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "keep": {
+        "type": "boolean"
+      },
+      "keys": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "label": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "name": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "parent": {
+        "format": "uint64",
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "redo": {
+        "description": "The child that redo goes to.",
+        "format": "uint64",
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "saved": {
+        "type": "boolean"
+      },
+      "time": {
+        "format": "double",
+        "type": "number"
+      }
+    },
+    "required": [
+      "id",
+      "children",
+      "time",
+      "keep",
+      "current",
+      "saved"
+    ],
+    "type": "object"
+  },
+  "UndoTree": {
+    "description": "The undo tree, as `paw.api.undo_tree` gives it.",
+    "properties": {
+      "byte_limit": {
+        "format": "uint",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "bytes": {
+        "format": "uint",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "current": {
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "limit": {
+        "format": "uint",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "pending": {
+        "description": "The edits of this turn will close as a step.",
+        "type": "boolean"
+      },
+      "root": {
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "saved": {
+        "format": "uint64",
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "states": {
+        "items": {
+          "$ref": "#/$defs/UndoState"
+        },
+        "type": "array"
+      }
+    },
+    "required": [
+      "current",
+      "root",
+      "limit",
+      "pending",
+      "states",
+      "bytes",
+      "byte_limit"
+    ],
     "type": "object"
   },
   "Unit": {

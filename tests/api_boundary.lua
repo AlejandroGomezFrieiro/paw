@@ -331,6 +331,37 @@ T.test("each paw.api function given wrong arguments gives an error that names it
   T.eq(table.concat(problems, "\n"), "", #problems .. " of " .. calls .. " calls")
 end)
 
+T.test("an unknown key in a patch or in options is refused with its name, in each typed area", function()
+  local ids = fixture()
+  local node = api.part_get(ids.part).graph.nodes[1].id
+  local edits = api.project_get("edits")
+  local calls = {
+    { "project_set", { colour = 1 } },
+    { "part_set", ids.part, { colour = 1 } },
+    { "part_add", { colour = 1 } },
+    { "part_list", { colour = 1 } },
+    { "nest_add", { colour = 1 } },
+    { "clip_set", ids.clip, { colour = 1 } },
+    { "device_set", ids.device, { colour = 1 } },
+    { "device_add", ids.part, "synth", { colour = 1 } },
+    { "device_find", { colour = 1 } },
+    { "lane_set", ids.lane, { colour = 1 } },
+    { "lane_add", ids.part, { target = "volume", colour = 1 } },
+    { "node_set", node, { colour = 1 } },
+    { "wire_add", { node = node, colour = 1 }, { node = node } },
+    { "project_load", T.scratch .. "/no-such-project", { colour = 1 } },
+  }
+  local problems = {}
+  for _, call in ipairs(calls) do
+    local ok, err = pcall(api[call[1]], unpack(call, 2))
+    if ok or not tostring(err):find("`colour`", 1, true) then
+      problems[#problems + 1] = call[1] .. ": " .. tostring(err)
+    end
+  end
+  T.eq(table.concat(problems, "\n"), "", "each call names the key")
+  T.eq(api.project_get("edits"), edits, "no call changed the project")
+end)
+
 T.test("a panic in a paw.api function fails the walk with the name of the function", function()
   local problem = check("test_panic", { "a bug for the test", true }, 2)
   T.eq(

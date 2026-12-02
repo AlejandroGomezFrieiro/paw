@@ -193,6 +193,23 @@ pub(crate) struct BakeJob {
     pub output: Output,
 }
 
+/// Teal gives a job as a union of records with `where` (the kind of each
+/// job and each input), which a schema does not give: the record is
+/// `types.BakeJob` of runtime/lua/paw/types.tl.
+impl schemars::JsonSchema for BakeJob {
+    fn inline_schema() -> bool {
+        true
+    }
+
+    fn schema_name() -> std::borrow::Cow<'static, str> {
+        "BakeJob".into()
+    }
+
+    fn json_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
+        schemars::json_schema!({ "x-teal": "BakeJob" })
+    }
+}
+
 impl BakeJob {
     /// The job as one text: compact JSON with every map's keys sorted
     /// (`serde_json` without `preserve_order`, as paw builds it; CK-A6's

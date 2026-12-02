@@ -19,12 +19,15 @@ pub(super) fn wanted(project: &Project, rate: u32, sources: &Sources) -> HashSet
 }
 
 /// One bake, as `paw.api.bakes_list` gives it.
-#[derive(Debug, serde::Serialize)]
+#[derive(Debug, serde::Serialize, schemars::JsonSchema)]
+#[schemars(rename = "Bake")]
 pub(crate) struct BakeRow {
     pub what: String,
     /// `running`, `waiting`, `held`, `failed` or `ready`.
+    #[schemars(with = "String", extend("x-teal" = "BakeState"))]
     pub state: &'static str,
     /// `playing`, `visible`, `export` or `background`.
+    #[schemars(with = "String", extend("x-teal" = "BakeWhy"))]
     pub why: &'static str,
     pub progress: f64,
     #[serde(skip_serializing_if = "Option::is_none")]

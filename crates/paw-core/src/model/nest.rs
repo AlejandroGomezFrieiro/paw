@@ -96,7 +96,7 @@ pub(crate) struct Nest {
 }
 
 /// The tempo of a nest's timeline.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(tag = "mode", rename_all = "lowercase")]
 pub(crate) enum NestTempo {
     /// The tempo of the place where each clip plays it. `kept` is the
@@ -116,7 +116,7 @@ impl Default for NestTempo {
 }
 
 /// The meter of a nest's timeline.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(tag = "mode", rename_all = "lowercase")]
 pub(crate) enum NestMeter {
     /// The song's meter at the place where each clip plays it.

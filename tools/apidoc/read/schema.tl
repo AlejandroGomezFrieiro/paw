@@ -20,6 +20,7 @@ local record Schema
   description: string
   properties: {string: Schema}
   items: Schema
+  prefixItems: {Schema}
   const: string
   anyOf: {Schema}
   oneOf: {Schema}
@@ -90,6 +91,9 @@ local PLAIN: {string: string} = {
 
 -- The Teal type of a schema; `defs` are the definitions by name.
 local function teal_of(s: Schema, defs: {string: Schema}, where: string): string
+  if (s as boolean | Schema) == true then
+    return "any"
+  end
   local k = keys(s)
   if k["x-teal"] then
     return k["x-teal"]
@@ -128,7 +132,13 @@ local function teal_of(s: Schema, defs: {string: Schema}, where: string): string
   if kind is {string} then
     kind = kind[1] ~= "null" and kind[1] or kind[2]
   end
-  if kind == "array" then
+  if kind == "array" and s.prefixItems then
+    local items: {string} = {}
+    for i, item in ipairs(s.prefixItems) do
+      items[i] = teal_of(item, defs, where)
+    end
+    return "{" .. table.concat(items, ", ") .. "}"
+  elseif kind == "array" then
     return "{" .. teal_of(s.items, defs, where) .. "}"
   end
   local values = k.values
@@ -262,8 +272,12 @@ local function in_types(teal: string): string
   )
 end
 
---- A schema says that its value may be nil (`Option<T>`).
+--- A schema says that its value may be nil (`Option<T>`). The schema
+--- `true` (any JSON value) is not optional: Teal's `any` holds nil.
 local function nullable(s: Schema): boolean
+  if (s as boolean | Schema) == true then
+    return false
+  end
   local kinds = s.type
   if kinds is {string} then
     for _, kind in ipairs(kinds) do
@@ -282,7 +296,7 @@ end
 
 --- The Teal type of a result: `nil` for a unit (`()`).
 local function result_of(s: Schema, defs: {string: Schema}, where: string): string
-  if s.type == "null" then
+  if (s as boolean | Schema) ~= true and s.type == "null" then
     return "nil"
   end
   return in_types(teal_of(s, defs, where))

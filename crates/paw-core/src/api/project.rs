@@ -2,255 +2,231 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::rc::Rc;
 use std::sync::Arc;
 
-use mlua::{BString, Lua, Table, Value as LuaValue};
 use serde_json::Value;
 
-use crate::model::Id;
+use crate::model::{Id, Project};
+use crate::session::{OpenOpts, ProjectFileView, ProjectPatch};
 
-use super::{LuaResult, Shared, field_to_lua, from_lua, options, patch, to_lua};
+use super::typed::{Bytes, Data, Many, Raw, hand_record, hand_value};
+use super::{LuaResult, field_to_lua, patch, to_lua};
 
-#[expect(
-    clippy::too_many_lines,
-    reason = "one registration for each Lua function of the table, in a list"
-)]
-pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Result<()> {
-    define! { lua, api, shared;
-        // --- project ---
-        // The project as a table. With `key`, only that entry of the table:
-        // this is quicker (`edits`, which goes up with each change, is asked
-        // for on each key and each edit).
-        // @type function(): types.Project
-        fn project_get(lua, sh, key => Option<String>) {
-            let session = sh.session.borrow();
-            let view = session.project_view();
-            match key {
-                Some(key) => field_to_lua(lua, |lua| view.field(&key, lua)),
-                None => to_lua(lua, &view),
-            }
-        }
-        // Change the project: a table of the entries to change, as
-        // `project_get` gives them (`{ name = "Song", tempo = 96 }`), or one
-        // `key` and its value. Only the key form clears an entry (`nil`).
-        // @type function(patch: types.ProjectChanges)
-        // @type function(key: string, value: nil)
-        fn project_set(lua, sh, (key, value) => (LuaValue, LuaValue)) {
-            let patch: crate::session::ProjectPatch = patch(lua, key, value)?;
-            sh.session.borrow_mut().project_patch(patch).lua()
-        }
-        // Put the open project aside, with its undo history, and open an empty
-        // project. `project_unshelve` brings the first project back exactly as it
-        // was. For checks that need their own parts (extensions/doctor).
-        // @return nil
-        fn project_shelve(_, sh, () => ()) { sh.session.borrow_mut().project_shelve().lua() }
-        // @return nil
-        fn project_unshelve(_, sh, () => ()) { sh.session.borrow_mut().project_unshelve().lua() }
-        // @return boolean
-        fn project_shelved(_, sh, () => ()) { Ok(sh.session.borrow().project_shelved()) }
-        // @return nil
-        fn project_new(_, sh, () => ()) {
-            sh.session.borrow_mut().project_new();
-            Ok(())
-        }
-        // Count the project as it is now as saved, for a script that wrote
-        // what it holds somewhere itself (a clip opened alone, written
-        // back to its file).
-        // @return nil
-        fn project_mark_saved(_, sh, () => ()) {
-            sh.session.borrow_mut().mark_saved();
-            Ok(())
-        }
-        // Count the project as changed, so that it asks to be saved, with
-        // no undo step: for data that the next save writes and undo does
-        // not keep (`:workspace.save!` in the project's screen).
-        // @return nil
-        fn project_mark_changed(_, sh, () => ()) {
-            sh.session.borrow_mut().mark_changed();
-            Ok(())
-        }
-        // `opts.plugins_offline` opens it with all plugins offline.
-        // `opts.offline` is a list of devices (by id) to open offline.
-        // @param opts? types.OpenOptions
-        // @return nil
-        fn project_load(lua, sh, (path, opts) => (String, LuaValue)) {
-            let mut session = sh.session.borrow_mut();
-            session.set_open_opts(options(lua, opts)?);
-            let loaded = session.project_load(path.as_ref());
-            session.set_open_opts(Default::default());
-            loaded.lua()
-        }
-        // Write the project as it is now to a different file. The path of the
-        // project and its modified flag do not change. The file keeps `note`
-        // under `recovery`.
-        // @return nil
-        fn project_backup(lua, sh, (path, note) => (String, LuaValue)) {
-            let note: Value = from_lua(lua, note)?;
-            sh.session.borrow_mut().project_backup(Path::new(&path), note).lua()
-        }
-        // Open a file written by `project_backup` as the project it was a
-        // copy of: under that project's own file name, and as changed.
-        // `opts`: `as_path` opens it under that file name instead (for a
-        // `.bak`, which has no note), and what `project_load` takes.
-        // @param opts? types.OpenOptions
-        // @return any
-        fn project_recover(lua, sh, (path, opts) => (String, LuaValue)) {
-            let as_path: Option<String> = match &opts {
-                LuaValue::Table(table) => table.get("as_path")?,
-                _ => None,
-            };
-            let mut session = sh.session.borrow_mut();
-            session.set_open_opts(options(lua, opts)?);
-            let recovered = session.project_recover(Path::new(&path), as_path.as_deref().map(Path::new));
-            session.set_open_opts(Default::default());
-            to_lua(lua, &recovered.lua()?)
-        }
-        // The files of a project kept in a folder, with what each holds and
-        // if it differs from the disk (see `:ls`).
-        // @return {types.ProjectFile}
-        fn project_files(lua, sh, () => ()) {
-            to_lua(lua, &sh.session.borrow_mut().project_files().lua()?)
-        }
-        // Read a project folder (`song` or `song/project.toml`) without
-        // opening it, in the form that `undo_project` gives. `files` holds
-        // the files that paw writes in the folder, by their path in it, for
-        // a version that is not on the disk, such as a revision of git. paw
-        // reads the media from the disk. See extensions/projdiff.
-        // @param files? {string:string}
-        // @return types.ProjectData
-        fn project_read(lua, sh, (path, files) => (String, Option<HashMap<String, BString>>)) {
-            let files = files.map(|files| {
-                files
-                    .into_iter()
-                    .map(|(rel, bytes)| (PathBuf::from(rel), Arc::from(Vec::from(bytes))))
-                    .collect()
-            });
-            to_lua(lua, &sh.session.borrow().project_read(Path::new(&path), files).lua()?)
-        }
-        // Whether `rel`, a path in a project folder, is one of the files that
-        // paw writes there (`project_read` takes these from `files`).
-        // @return boolean
-        fn project_file_managed(_, _sh, rel => String) {
-            Ok(crate::session::folder::is_managed(Path::new(&rel)))
-        }
-        // The bytes of a file that the project keeps for an extension or for
-        // the template store, by its path in the project folder:
-        // `ext/<name>/...` holds the files of the extension `name`, and
-        // `templates/<kind>/...` the project's templates. nil when the
-        // project has no such file.
-        // @return string
-        fn section_get(lua, sh, path => String) {
-            let path = section_path(&path)?;
-            let session = sh.session.borrow();
-            session.doc.section(&path).map(|bytes| lua.create_string(&**bytes)).transpose()
-        }
-        // The paths of the files that the project keeps under the folder
-        // `folder` (`ext/<name>` or `templates/<kind>`), in order.
-        // @return {string}
-        fn section_list(lua, sh, folder => String) {
-            to_lua(lua, &sh.session.borrow().doc.section_paths(&folder))
-        }
-        // Keep `bytes` as the file `path` of the project (see `section_get`),
-        // or take the file away with nil, as one undo step. paw writes it at
-        // the next save, and keeps it as it is when the extension that wrote
-        // it is not loaded. It refuses a path that is the folder of another
-        // file, or that has a file as its folder.
-        // @param bytes? string
-        // @return nil
-        fn section_set(_, sh, (path, bytes) => (String, Option<BString>)) {
-            let path = section_path(&path)?;
-            sh.session.borrow_mut().doc.section_set(path, bytes.map(Vec::from)).lua()
-        }
-        // Save only these files of a project kept in a folder, by their path
-        // in it. Returns the paths written.
-        // @return {string}
-        fn project_save_files(lua, sh, paths => Vec<String>) {
-            let paths: Vec<PathBuf> = paths.into_iter().map(PathBuf::from).collect();
-            to_lua(lua, &sh.session.borrow_mut().project_save_files(&paths).lua()?)
-        }
-        // Make every clip that refers to a MIDI clip file outside the
-        // project the project's own. Returns how many.
-        // @return integer
-        fn clip_collect(_, sh, () => ()) {
-            Ok(sh.session.borrow_mut().clip_collect())
-        }
-        // Make every part read from a folder outside the project, and every
-        // chain of devices read from a file outside it, the project's own.
-        // Returns how many parts and how many chains.
-        // @return integer, integer
-        fn part_collect(_, sh, () => ()) {
-            Ok(sh.session.borrow_mut().doc.part_collect())
-        }
-        // Add the part of a part folder outside the project (a folder with
-        // a `part.json`) at `index` (from 1; the end when nil). The project
-        // refers to the folder until the part's first edit. Returns its id.
-        // @return integer
-        fn part_import_folder(_, sh, (folder, index) => (String, Option<usize>)) {
-            sh.session.borrow_mut().part_import_folder(Path::new(&folder), index).lua()
-        }
-        // Give a part the devices of a chain file (a `devices.json`). With
-        // `refer`, the part refers to the file until the chain's first edit.
-        // Returns how many devices.
-        // @return integer
-        fn part_chain_file(_, sh, (part, file, refer) => (Id, String, Option<bool>)) {
-            sh.session.borrow_mut().part_chain_file(part, Path::new(&file), refer.unwrap_or(true)).lua()
-        }
-        // Write a part's devices as a chain file: `file` (a `devices.json`)
-        // and the `.state` files of the plugins beside it. Returns the files.
-        // @return {string}
-        fn chain_write(lua, sh, (part, file) => (Id, String)) {
-            let written = sh.session.borrow_mut().chain_write(part, Path::new(&file)).lua()?;
-            to_lua(lua, &written)
-        }
-        // The files of the open project that changed outside paw and are not
-        // acted on yet: paths in its folder, or full paths outside it.
-        // @return {string}
-        fn project_changed_files(lua, sh, () => ()) {
-            to_lua(lua, &sh.session.borrow().changed_files())
-        }
-        // Keep the project as paw has it: forget the changes made outside.
-        // @return nil
-        fn project_keep_changes(_, sh, () => ()) {
-            sh.session.borrow_mut().keep_changed_files();
-            Ok(())
-        }
-        // Read a project kept in a folder again, as one undo step.
-        // @return nil
-        fn project_reload(_, sh, () => ()) {
-            sh.session.borrow_mut().project_reload().lua()
-        }
-        // Put a whole project, in the form that `undo_project` gives, in
-        // place of the open one, as one edit. Its path and its undo
-        // history stay, and the parts that did not change keep running.
-        // See extensions/projdiff.
-        // @param project types.ProjectData
-        // @return nil
-        fn project_replace(lua, sh, project => LuaValue) {
-            sh.session.borrow_mut().project_replace(from_lua(lua, project)?).lua()
-        }
-        // @return string
-        fn project_save(_, sh, path => Option<String>) {
-            let saved = sh.session.borrow_mut().project_save(path.as_deref().map(AsRef::as_ref)).lua()?;
-            Ok(saved.to_string_lossy().into_owned())
-        }
-        // The tabs and windows that the project file keeps, as plain data,
-        // or nil. They are not part of the song: setting them is not an
-        // edit, and the next save writes them (paw/layout.tl).
-        // @return types.ProjectScreen
-        fn project_screen(lua, sh, () => ()) {
-            to_lua(lua, &sh.session.borrow().opened.screen)
-        }
-        // @param value types.ProjectScreen
-        // @return nil
-        fn project_screen_set(lua, sh, value => LuaValue) {
-            let value: Option<Value> = from_lua(lua, value)?;
-            sh.session.borrow_mut().opened.screen = value;
-            Ok(())
-        }
+hand_record!(
+    /// A project as a project file holds it. Its Teal record stays by hand:
+    /// the model types that it holds (parts, devices, clips, lanes and
+    /// nests) have no schema yet.
+    Project,
+    "ProjectData"
+);
 
+hand_value!(
+    /// A whole project as `undo_project` gives it, for `project_replace`.
+    ProjectValue,
+    "ProjectData"
+);
+
+hand_value!(
+    /// The tabs and windows that a project keeps. paw/layout.tl writes and
+    /// reads them; the kernel only keeps them.
+    Screen,
+    "ProjectScreen"
+);
+
+/// The open options of a function that opens a project: all defaults
+/// when they are left out.
+fn open_options(opts: Option<Data<OpenOpts>>) -> OpenOpts {
+    opts.map(|o| o.0).unwrap_or_default()
+}
+
+functions! {
+    /// The project as a table. With `key`, only that entry of the table:
+    /// this is quicker (`edits`, which goes up with each change, is asked
+    /// for on each key and each edit).
+    /// @type function(): types.Project
+    fn project_get(lua, sh, key: Option<String>) -> Raw {
+        let session = sh.session.borrow();
+        let view = session.project_view();
+        match key {
+            Some(key) => field_to_lua(lua, |lua| view.field(&key, lua)),
+            None => to_lua(lua, &view),
+        }
+        .map(Raw)
     }
-    Ok(())
+    /// Change the project: a table of the entries to change, as
+    /// `project_get` gives them (`{ name = "Song", tempo = 96 }`), or one
+    /// `key` and its value. Only the key form clears an entry (`nil`).
+    /// @type function(patch: types.ProjectChanges)
+    /// @type function(key: string, value: nil)
+    fn project_set(lua, sh, key: Raw, value: Raw) -> () {
+        let changes: ProjectPatch = patch(lua, key.0, value.0)?;
+        sh.session.borrow_mut().project_patch(changes).lua()
+    }
+    /// Put the open project aside, with its undo history, and open an empty
+    /// project. `project_unshelve` brings the first project back exactly as it
+    /// was. For checks that need their own parts (extensions/doctor).
+    fn project_shelve(_, sh) -> () { sh.session.borrow_mut().project_shelve().lua() }
+    /// Bring back the project that `project_shelve` put aside.
+    fn project_unshelve(_, sh) -> () { sh.session.borrow_mut().project_unshelve().lua() }
+    /// True while a project is put aside.
+    fn project_shelved(_, sh) -> bool { Ok(sh.session.borrow().project_shelved()) }
+    /// Open an empty project.
+    fn project_new(_, sh) -> () {
+        sh.session.borrow_mut().project_new();
+        Ok(())
+    }
+    /// Count the project as it is now as saved, for a script that wrote
+    /// what it holds somewhere itself (a clip opened alone, written
+    /// back to its file).
+    fn project_mark_saved(_, sh) -> () {
+        sh.session.borrow_mut().mark_saved();
+        Ok(())
+    }
+    /// Count the project as changed, so that it asks to be saved, with
+    /// no undo step: for data that the next save writes and undo does
+    /// not keep (`:workspace.save!` in the project's screen).
+    fn project_mark_changed(_, sh) -> () {
+        sh.session.borrow_mut().mark_changed();
+        Ok(())
+    }
+    /// Open a project. `opts.plugins_offline` opens it with all plugins
+    /// offline. `opts.offline` is a list of devices (by id) to open offline.
+    fn project_load(_, sh, path: String, opts: Option<Data<OpenOpts>>) -> () {
+        let mut session = sh.session.borrow_mut();
+        session.set_open_opts(open_options(opts));
+        let loaded = session.project_load(path.as_ref());
+        session.set_open_opts(OpenOpts::default());
+        loaded.lua()
+    }
+    /// Write the project as it is now to a different file. The path of the
+    /// project and its modified flag do not change. The file keeps `note`
+    /// under `recovery`.
+    fn project_backup(_, sh, path: String, note: Data<Value>) -> () {
+        sh.session.borrow_mut().project_backup(Path::new(&path), note.0).lua()
+    }
+    /// Open a file written by `project_backup` as the project it was a
+    /// copy of: under that project's own file name, and as changed.
+    /// `opts`: `as_path` opens it under that file name instead (for a
+    /// `.bak`, which has no note), and what `project_load` takes. Returns
+    /// the note of the copy.
+    fn project_recover(_, sh, path: String, opts: Option<Data<OpenOpts>>) -> Value {
+        let opts = open_options(opts);
+        let as_path = opts.as_path.clone();
+        let mut session = sh.session.borrow_mut();
+        session.set_open_opts(opts);
+        let recovered = session.project_recover(Path::new(&path), as_path.as_deref());
+        session.set_open_opts(OpenOpts::default());
+        recovered.lua()
+    }
+    /// The files of a project kept in a folder, with what each holds and
+    /// if it differs from the disk (see `:ls`).
+    fn project_files(_, sh) -> Vec<ProjectFileView> { sh.session.borrow_mut().project_files().lua() }
+    /// Read a project folder (`song` or `song/project.toml`) without
+    /// opening it, in the form that `undo_project` gives. `files` holds
+    /// the files that paw writes in the folder, by their path in it, for
+    /// a version that is not on the disk, such as a revision of git. paw
+    /// reads the media from the disk. See extensions/projdiff.
+    fn project_read(_, sh, path: String, files: Option<HashMap<String, Bytes>>) -> Project {
+        let files = files.map(|files| {
+            files
+                .into_iter()
+                .map(|(rel, bytes)| (PathBuf::from(rel), Arc::from(bytes.0)))
+                .collect()
+        });
+        sh.session.borrow().project_read(Path::new(&path), files).lua()
+    }
+    /// Whether `rel`, a path in a project folder, is one of the files that
+    /// paw writes there (`project_read` takes these from `files`).
+    fn project_file_managed(_, _, rel: String) -> bool {
+        Ok(crate::session::folder::is_managed(Path::new(&rel)))
+    }
+    /// The bytes of a file that the project keeps for an extension or for
+    /// the template store, by its path in the project folder:
+    /// `ext/<name>/...` holds the files of the extension `name`, and
+    /// `templates/<kind>/...` the project's templates. nil when the
+    /// project has no such file.
+    fn section_get(_, sh, path: String) -> Option<Bytes> {
+        let path = section_path(&path)?;
+        Ok(sh.session.borrow().doc.section(&path).map(|bytes| Bytes(bytes.to_vec())))
+    }
+    /// The paths of the files that the project keeps under the folder
+    /// `folder` (`ext/<name>` or `templates/<kind>`), in order.
+    fn section_list(_, sh, folder: String) -> Vec<String> { Ok(sh.session.borrow().doc.section_paths(&folder)) }
+    /// Keep `bytes` as the file `path` of the project (see `section_get`),
+    /// or take the file away with nil, as one undo step. paw writes it at
+    /// the next save, and keeps it as it is when the extension that wrote
+    /// it is not loaded. It refuses a path that is the folder of another
+    /// file, or that has a file as its folder.
+    fn section_set(_, sh, path: String, bytes: Option<Bytes>) -> () {
+        let path = section_path(&path)?;
+        sh.session.borrow_mut().doc.section_set(path, bytes.map(|b| b.0)).lua()
+    }
+    /// Save only these files of a project kept in a folder, by their path
+    /// in it. Returns the paths written.
+    fn project_save_files(_, sh, paths: Vec<String>) -> Vec<PathBuf> {
+        let paths: Vec<PathBuf> = paths.into_iter().map(PathBuf::from).collect();
+        sh.session.borrow_mut().project_save_files(&paths).lua()
+    }
+    /// Make every clip that refers to a MIDI clip file outside the
+    /// project the project's own. Returns how many.
+    fn clip_collect(_, sh) -> usize { Ok(sh.session.borrow_mut().clip_collect()) }
+    /// Make every part read from a folder outside the project, and every
+    /// chain of devices read from a file outside it, the project's own.
+    /// Returns how many parts and how many chains.
+    fn part_collect(_, sh) -> Many<(usize, usize)> {
+        let (parts, chains) = sh.session.borrow_mut().doc.part_collect();
+        Ok(Many((parts, chains)))
+    }
+    /// Add the part of a part folder outside the project (a folder with
+    /// a `part.json`) at `index` (from 1; the end when nil). The project
+    /// refers to the folder until the part's first edit. Returns its id.
+    fn part_import_folder(_, sh, folder: String, index: Option<usize>) -> Id {
+        sh.session.borrow_mut().part_import_folder(Path::new(&folder), index).lua()
+    }
+    /// Give a part the devices of a chain file (a `devices.json`). With
+    /// `refer`, the part refers to the file until the chain's first edit.
+    /// Returns how many devices.
+    fn part_chain_file(_, sh, part: Id, file: String, refer: Option<bool>) -> usize {
+        sh.session.borrow_mut().part_chain_file(part, Path::new(&file), refer.unwrap_or(true)).lua()
+    }
+    /// Write a part's devices as a chain file: `file` (a `devices.json`)
+    /// and the `.state` files of the plugins beside it. Returns the files.
+    fn chain_write(_, sh, part: Id, file: String) -> Vec<PathBuf> {
+        sh.session.borrow_mut().chain_write(part, Path::new(&file)).lua()
+    }
+    /// The files of the open project that changed outside paw and are not
+    /// acted on yet: paths in its folder, or full paths outside it.
+    fn project_changed_files(_, sh) -> Vec<PathBuf> { Ok(sh.session.borrow().changed_files()) }
+    /// Keep the project as paw has it: forget the changes made outside.
+    fn project_keep_changes(_, sh) -> () {
+        sh.session.borrow_mut().keep_changed_files();
+        Ok(())
+    }
+    /// Read a project kept in a folder again, as one undo step.
+    fn project_reload(_, sh) -> () { sh.session.borrow_mut().project_reload().lua() }
+    /// Put a whole project, in the form that `undo_project` gives, in
+    /// place of the open one, as one edit. Its path and its undo
+    /// history stay, and the parts that did not change keep running.
+    /// See extensions/projdiff.
+    fn project_replace(_, sh, project: Data<ProjectValue>) -> () {
+        sh.session.borrow_mut().project_replace(project.0.0).lua()
+    }
+    /// Save the project, to `path` when one is given. Returns the file
+    /// that it was saved to.
+    fn project_save(_, sh, path: Option<String>) -> String {
+        let saved = sh.session.borrow_mut().project_save(path.as_deref().map(AsRef::as_ref)).lua()?;
+        Ok(saved.to_string_lossy().into_owned())
+    }
+    /// The tabs and windows that the project file keeps, as plain data,
+    /// or nil. They are not part of the song: setting them is not an
+    /// edit, and the next save writes them (paw/layout.tl).
+    fn project_screen(_, sh) -> Option<Screen> { Ok(sh.session.borrow().opened.screen.clone().map(Screen)) }
+    /// Keep the tabs and windows that the next save writes, as
+    /// `project_screen` gives them.
+    fn project_screen_set(_, sh, value: Option<Data<Screen>>) -> () {
+        sh.session.borrow_mut().opened.screen = value.map(|v| v.0.0);
+        Ok(())
+    }
 }
 
 /// The path of a section, or the error that says why `text` is not one.

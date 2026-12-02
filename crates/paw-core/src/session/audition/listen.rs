@@ -12,7 +12,7 @@ use std::time::Duration;
 
 use anyhow::Result;
 use paw_engine::AudioData;
-use serde_json::{Value, json};
+use serde::Serialize;
 
 use crate::clock::{Agenda, ScheduleTime};
 use crate::jobs::Handle;
@@ -201,18 +201,22 @@ impl Audition {
     }
 
     /// What is heard on its own at `now`, as `preview_view` gives it.
-    pub(in crate::session) fn view(&self, heard: Option<(u32, f64)>, now: ScheduleTime) -> Value {
-        let Some(preview) = &self.preview else {
-            return Value::Null;
+    pub(in crate::session) fn view(&self, heard: Option<(u32, f64)>, now: ScheduleTime) -> Option<PreviewView> {
+        let preview = self.preview.as_ref()?;
+        let mut view = PreviewView {
+            file: preview.file.clone(),
+            level: self.preview_level,
+            state: PreviewState::Loading,
+            error: None,
+            position: None,
+            length: None,
+            outline: None,
         };
-        let mut view = json!({
-            "file": preview.file, "level": self.preview_level,
-        });
         match &preview.stage {
-            Stage::Loading(_) => view["state"] = "loading".into(),
+            Stage::Loading(_) => {}
             Stage::Failed(why) => {
-                view["state"] = "failed".into();
-                view["error"] = why.clone().into();
+                view.state = PreviewState::Failed;
+                view.error = Some(why.clone());
             }
             Stage::Playing {
                 data,
@@ -226,19 +230,47 @@ impl Audition {
                 let starting = at.is_none()
                     && !*seen
                     && now - *since < Duration::from_secs_f64(data.seconds() + 1.0);
-                view["state"] = if at.is_some() || starting { "playing" } else { "ended" }.into();
-                view["position"] = match at {
+                view.state = if at.is_some() || starting { PreviewState::Playing } else { PreviewState::Ended };
+                view.position = Some(match at {
                     Some((_, at)) => at,
                     None if starting => 0.0,
                     None => data.seconds(),
-                }
-                .into();
-                view["length"] = data.seconds().into();
-                view["outline"] = json!(outline);
+                });
+                view.length = Some(data.seconds());
+                view.outline = Some(outline.clone());
             }
         }
-        view
+        Some(view)
     }
+}
+
+/// What a preview does now.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum PreviewState {
+    Loading,
+    Playing,
+    Ended,
+    Failed,
+}
+
+/// A sound file heard on its own (`paw.api.preview_get`): times in
+/// seconds, `outline` the loudest sample of each of 256 stretches of the
+/// file.
+#[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
+#[schemars(rename = "Preview")]
+pub(crate) struct PreviewView {
+    pub file: PathBuf,
+    pub level: f64,
+    pub state: PreviewState,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub position: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub length: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub outline: Option<Vec<f32>>,
 }
 
 /// The stage of a preview that plays `data` from `now`.

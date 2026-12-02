@@ -85,7 +85,7 @@ end
 function M.recover(file, opts)
   opts = opts or {}
   if not paw.project.guard("recover", opts.force) then return end
-  api.project_recover(file, opts)
+  api.project_recover(file, { as_path = opts.as_path, plugins_offline = opts.plugins_offline, offline = opts.offline })
   if not opts.as_path then os.remove(file) end
   copied = nil
   M.offered = nil
