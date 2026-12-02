@@ -197,6 +197,15 @@ local record api
    grid_surface_ops: function(index: integer, ops: {types.CanvasOp})
    grid_surfaces_seal: function()
    grid_text: function(x: number, y: number, text: string, style: integer | string | types.CellStyle, cx: number, cy: number, cw: number, ch: number): integer
+   harmony_chords_of: function(notes: {types.HarmonyNote}, opts?: types.HarmonyChordOptions): {types.HarmonyChord}
+   harmony_fresh: function(step: number): boolean
+   harmony_is_drums: function(part: integer): boolean
+   harmony_keys_of: function(notes: {types.HarmonyNote}, bars: {number}, chords?: {types.HarmonyChordTime}): {types.HarmonyKey}
+   harmony_notes: function(step: number): {types.HarmonySongNote}
+   harmony_qualities: function(): {types.HarmonyQuality}
+   harmony_reading: function(step: number, from?: number, to?: number): types.HarmonyReading
+   harmony_reset: function()
+   harmony_revision: function(step: number): integer
    hl_id: function(name: string): integer
    hl_set: function(name: string, def: string | types.CellStyle, full?: string | types.CellStyle)
    inflate: function(data: string, format: string): string, integer | string

@@ -892,6 +892,87 @@ local record schema
     to: WireEnd
   end
 
+  --- A chord that sounds: pitch classes 0 to 11.
+  record HarmonyChord
+    at: number
+    bass: integer
+    length: number
+    quality: string
+    root: integer
+    tones: {integer}
+  end
+
+  --- The options of a reading of chords over a list of notes.
+  record HarmonyChordOptions
+    --- The beats of a bar: silence of a bar ends a chord. 4 when not given.
+    bar: number
+    --- The first beat to read: the start of the first note when not given.
+    from: number
+    --- The length of a window in beats: 0.5 when not given.
+    step: number
+    --- The last beat to read: the end of the last note when not given.
+    to: number
+  end
+
+  --- What the reading of keys takes of a chord: where it sounds, its root,
+  --- and its bass (the root when not given).
+  record HarmonyChordTime
+    at: number
+    bass: integer
+    length: number
+    root: integer
+  end
+
+  --- A key over a stretch of the song: its tonic and "major" or "minor".
+  record HarmonyKey
+    at: number
+    length: number
+    mode: string
+    tonic: integer
+  end
+
+  --- A note in song beats: what the reading reads of a note.
+  record HarmonyNote
+    length: number
+    pitch: integer
+    start: number
+  end
+
+  --- A chord quality: the steps above the root, its names, and what it costs.
+  record HarmonyQuality
+    --- What it takes to prefer it to a plainer chord with fewer tones.
+    cost: number
+    --- A minor third: the numeral is in lower case.
+    minor: boolean
+    name: string
+    --- What follows the numeral of the root: "7" of "V7".
+    roman: string
+    steps: {integer}
+    --- What follows the root in a chord symbol: "m7" of "Am7".
+    suffix: string
+  end
+
+  --- The built-in reading as `paw.harmony` asks for it.
+  record HarmonyReading
+    --- The chords that sound in the stretch that was asked for, in order.
+    chords: {HarmonyChord}
+    --- The keys over the whole song, in order.
+    keys: {HarmonyKey}
+    --- A number that changes each time the reading changes.
+    revision: integer
+  end
+
+  --- A note of the song, with its part and its clip.
+  record HarmonySongNote
+    clip: integer
+    length: number
+    part: integer
+    pitch: integer
+    --- In beats of the song.
+    start: number
+    velocity: integer
+  end
+
   --- The clip lanes whose inputs the strip of a part plays.
   record HeardLanes
     --- The audio lane whose input the strip hears.
@@ -2219,6 +2300,14 @@ local record schema
     type GraphApplyOptions = GraphApplyOptions
     type GraphNode = GraphNode
     type GraphWire = GraphWire
+    type HarmonyChord = HarmonyChord
+    type HarmonyChordOptions = HarmonyChordOptions
+    type HarmonyChordTime = HarmonyChordTime
+    type HarmonyKey = HarmonyKey
+    type HarmonyNote = HarmonyNote
+    type HarmonyQuality = HarmonyQuality
+    type HarmonyReading = HarmonyReading
+    type HarmonySongNote = HarmonySongNote
     type HeardLanes = HeardLanes
     type KeyChange = KeyChange
     type KindInfo = KindInfo

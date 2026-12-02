@@ -15,6 +15,7 @@ files:
   - crates/paw-core/src/session/freezing/*.rs
   - crates/paw-core/src/session/midi_in/*.rs
   - crates/paw-core/src/session/audition/*.rs
+  - crates/paw-core/src/session/harmony/*.rs
 rule:
   any:
     - kind: type_identifier

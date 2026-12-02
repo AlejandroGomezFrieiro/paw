@@ -50,6 +50,21 @@ pub(crate) struct Reading {
     pub result: Midi,
     pub key: ChainKey,
     pub passed: Vec<(usize, String)>,
+    /// True when an entry of an extension kind has not run yet and passed
+    /// its input through: the same key gives another result when its job
+    /// ends.
+    pub provisional: bool,
+}
+
+/// Counts of the events after which a stack can give another result.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Generations {
+    /// Goes up when a job of an extension kind ends: a provisional result
+    /// (see [`Reading::provisional`]) can change under the same key.
+    pub finished: u64,
+    /// Goes up when a definition of a kind comes or goes: the keys of the
+    /// entries of that kind change.
+    pub restacked: u64,
 }
 
 /// The results of stacks, by the key after each entry that is on.
@@ -65,6 +80,8 @@ pub(crate) struct Results {
     /// The clips to compile again at the next sync: their stacks have a new
     /// result, or a kind of their stacks changed.
     ready: FxHashSet<Id>,
+    /// See [`Generations`].
+    generations: Generations,
 }
 
 impl Results {
@@ -178,10 +195,11 @@ impl Results {
         loop {
             match evaluate(kinds, entries, range, key, input, &mut skipped) {
                 Progress::Done { key, result } => {
+                    let provisional = !not_run.is_empty();
                     let mut passed: Vec<(usize, String)> =
                         skipped.into_iter().map(|(at, why)| (at, why.to_string())).chain(not_run).collect();
                     passed.sort_by_key(|(at, _)| *at);
-                    return Reading { result, key, passed };
+                    return Reading { result, key, passed, provisional };
                 }
                 Progress::Needs(job) => {
                     input = match self.kept(&job.key) {
@@ -220,6 +238,7 @@ impl Results {
         let done = self.waiting.remove(at);
         self.entries.insert(*key, (Arc::new(result), true));
         self.ready.extend(done.clips.iter().map(|c| c.0));
+        self.generations.finished += 1;
         Some(done)
     }
 
@@ -228,6 +247,13 @@ impl Results {
     pub(crate) fn restack(&mut self, kind: &ModKind, clips: impl IntoIterator<Item = Id>) {
         self.waiting.retain(|w| w.job.entry.kind != *kind);
         self.ready.extend(clips);
+        self.generations.restacked += 1;
+    }
+
+    /// The counts of the events after which a stack can give another
+    /// result, so that a reader of results knows when to read again.
+    pub(crate) fn generations(&self) -> Generations {
+        self.generations
     }
 
     /// True when the next sync compiles `clip` again.
