@@ -4,6 +4,7 @@ use paw_types::TempoMap;
 use serde_json::{Map, Value};
 
 use super::*;
+use crate::model::modifiers::{ChainKey, Midi};
 use crate::model::{Clip, ClipContent, Note, Notes, Part, Velocity};
 
 fn note(pitch: u8, start: f64, length: f64) -> Note {
@@ -46,8 +47,12 @@ impl Fixture {
     }
 
     fn update(&mut self, parts: &[Arc<Part>]) -> &Reading {
-        let song = Song { parts: parts.iter().collect(), stacks: 0, step: 0.5, tempo: 0, map: &self.map };
-        self.index.update(&song, |_, _| None);
+        self.update_with(parts, Generations::default(), |_, _| None)
+    }
+
+    fn update_with(&mut self, parts: &[Arc<Part>], stacks: Generations, played: impl Fn(&Part, &Clip) -> Option<Played>) -> &Reading {
+        let song = Song { parts: parts.iter(), stacks, step: 0.5, tempo: 0, map: &self.map };
+        self.index.update(&song, played);
         self.index.reading().expect("a reading after an update")
     }
 }
@@ -117,8 +122,38 @@ fn another_step_reads_the_song_again() {
     let parts = song_parts();
     f.update(&parts);
     let readings = f.index.counts().readings;
-    let song = Song { parts: parts.iter().collect(), stacks: 0, step: 0.25, tempo: 0, map: &f.map };
+    let song = Song { parts: parts.iter(), stacks: Generations::default(), step: 0.25, tempo: 0, map: &f.map };
     assert!(!f.index.is_fresh(&song), "a reading of another step is not fresh");
     f.index.update(&song, |_, _| None);
     assert_eq!(f.index.counts().readings, readings + 1);
+}
+
+/// What a clip with a stack plays: `notes`, under one key, provisional or not.
+fn stacked(notes: &[Note], provisional: bool) -> impl Fn(&Part, &Clip) -> Option<Played> + '_ {
+    move |part, _| {
+        (part.name == "Stacked").then(|| Played { key: chain_key(), provisional, notes: notes.to_vec() })
+    }
+}
+
+fn chain_key() -> ChainKey {
+    Midi { notes: Notes::from(Vec::new()), controls: Arc::from(Vec::new()) }.source_key()
+}
+
+#[test]
+fn a_job_that_ends_changes_a_provisional_reading_under_the_same_key() {
+    let mut f = Fixture::new();
+    let mut parts = song_parts();
+    parts.push(part(3, "Stacked", vec![clip(30, 32.0, 4.0, triad(50, 0.0))]));
+    let unprocessed = triad(50, 0.0);
+    let processed = triad(57, 0.0);
+    let before = f.update_with(&parts, Generations::default(), stacked(&unprocessed, true)).chords.clone();
+    let counts = f.index.counts();
+    let ended = Generations { finished: 1, restacked: 0 };
+    let after = f.update_with(&parts, ended, stacked(&processed, false)).chords.clone();
+    assert_ne!(after, before, "the notes of the ended job are read");
+    assert_eq!(f.index.counts().parts - counts.parts, 1, "only the part with a provisional result is read again");
+    let counts = f.index.counts();
+    let again = Generations { finished: 2, restacked: 0 };
+    f.update_with(&parts, again, stacked(&unprocessed, false));
+    assert_eq!(f.index.counts().parts, counts.parts, "a part with no provisional result stays after another job ends");
 }

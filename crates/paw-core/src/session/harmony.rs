@@ -8,6 +8,7 @@ mod index;
 mod read;
 
 use std::borrow::Cow;
+use std::sync::Arc;
 
 use anyhow::{Context, Result};
 
@@ -16,7 +17,7 @@ pub(crate) use read::{Chord, ChordOptions, ChordTime, Key, QUALITIES, Quality, T
 
 use super::Session;
 use crate::model::modifiers::Modifier;
-use crate::model::{ClipContent, Id, Project};
+use crate::model::{ClipContent, Id, Part, Project};
 use crate::sync::Results;
 
 /// The built-in reading as `paw.harmony` asks for it.
@@ -32,10 +33,14 @@ pub(crate) struct ReadingView {
 }
 
 /// The song of `project` as the index reads it, in windows of `step` beats.
-fn song_of<'a>(project: &'a Project, results: &Results, step: f64) -> index::Song<'a> {
+fn song_of<'a>(
+    project: &'a Project,
+    results: &Results,
+    step: f64,
+) -> index::Song<'a, impl Iterator<Item = &'a Arc<Part>> + Clone> {
     index::Song {
-        parts: project.place_parts(None).collect(),
-        stacks: results.generation(),
+        parts: project.place_parts(None),
+        stacks: results.generations(),
         step,
         tempo: project.tempo_stamp(),
         map: project.tempo_map(),
@@ -68,7 +73,11 @@ impl Session {
             };
             let source = crate::model::modifiers::Midi { notes: notes.clone(), controls: controls.as_slice().into() };
             let reading = results.read(kinds, &entries, entries.len(), source);
-            Some((reading.key, reading.result.notes.iter().cloned().collect()))
+            Some(index::Played {
+                key: reading.key,
+                provisional: reading.provisional,
+                notes: reading.result.notes.iter().cloned().collect(),
+            })
         });
     }
 
