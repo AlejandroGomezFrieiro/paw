@@ -9,15 +9,17 @@ inheritance to each thread that it starts. The load of the machine does
 not change it, so two builds can be compared on a shared machine. The
 count goes to stderr, or is added as a line to FILE (for drive.py --wrap,
 whose paw writes its stderr to a terminal). It needs
-kernel.perf_event_paranoid at 2 or less, and no perf binary. The exit
+kernel.perf_event_paranoid at 2 or less, and no perf binary. It knows the
+number of the system call on x86_64 and aarch64 only. The exit
 status is the command's.
 """
 import ctypes
 import os
+import platform
 import struct
 import sys
 
-SYS_PERF_EVENT_OPEN = 298
+SYS_PERF_EVENT_OPEN = {"x86_64": 298, "aarch64": 241}
 PERF_TYPE_HARDWARE = 0
 PERF_COUNT_HW_INSTRUCTIONS = 1
 DISABLED, INHERIT, EXCLUDE_KERNEL, EXCLUDE_HV, ENABLE_ON_EXEC = 0, 1, 5, 6, 12
@@ -35,6 +37,9 @@ def main(argv):
         out = argv.pop(0)[len("--out="):]
     if not argv:
         sys.exit(__doc__)
+    number = SYS_PERF_EVENT_OPEN.get(platform.machine())
+    if number is None:
+        sys.exit(f"icount: no number of perf_event_open for {platform.machine()}")
     libc = ctypes.CDLL(None, use_errno=True)
     go_r, go_w = os.pipe()
     pid = os.fork()
@@ -43,7 +48,7 @@ def main(argv):
         os.read(go_r, 1)
         os.execvp(argv[0], argv)
     os.close(go_r)
-    fd = libc.syscall(SYS_PERF_EVENT_OPEN, attr(), pid, -1, -1, 0)
+    fd = libc.syscall(number, attr(), pid, -1, -1, 0)
     if fd < 0:
         os.kill(pid, 9)
         sys.exit(f"icount: perf_event_open failed (errno {ctypes.get_errno()})")

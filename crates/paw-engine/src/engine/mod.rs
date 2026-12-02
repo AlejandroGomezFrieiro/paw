@@ -40,7 +40,7 @@ use clock::PlayHead;
 
 pub use device_rt::{KeyBuf, OutBufs, key_buf, out_bufs};
 pub use handle::EngineHandle;
-pub use msg::Msg;
+pub use msg::{DeviceLoudness, Msg};
 pub use rest::Waker;
 pub use schedule::{SchedEntry, Schedule};
 pub use shared::Shared;
@@ -73,17 +73,20 @@ const LOUDNESS_SECONDS: f64 = 3.0;
 /// How long a plan of another shape fades out, and the new one in.
 const PLAN_FADE_SECONDS: f64 = 0.005;
 
+/// `Engine::new` writes a slot of the device table for each of the
+/// `MAX_DEVICES` slots, at each start and for each offline render. A large
+/// state of a device goes behind a `Box` that the main thread makes.
+const _: () = assert!(
+    size_of::<Guarded<Option<DeviceRt>>>() <= 128,
+    "a slot of the device table is over 128 bytes"
+);
+
 #[expect(clippy::struct_excessive_bools, reason = "independent flags of the engine; one bitflags type for them is open work")]
 pub struct Engine {
     sample_rate: f64,
     /// The K-weighting and the parts of a loudness window at this rate.
     loudness: crate::plan::LoudnessSpec,
     parts: Vec<Guarded<Option<Box<PartRt>>>>,
-    /// The device of each slot. Its capacity is `MAX_DEVICES` from the
-    /// start, and it is only as long as the highest slot that got a device:
-    /// a slot past its end has no device. The audio thread lengthens it
-    /// within the capacity, so it never allocates, and the memory of the
-    /// slots that no device used is never written.
     devices: Vec<Guarded<Option<DeviceRt>>>,
     pool: Option<Box<Pool>>,
     schedule: Option<Box<Schedule>>,
@@ -188,7 +191,7 @@ impl Engine {
             sample_rate,
             loudness,
             parts,
-            devices: Vec::with_capacity(MAX_DEVICES),
+            devices: (0..MAX_DEVICES).map(|_| Guarded::new(None)).collect(),
             pool: None,
             schedule: Some(Box::new(schedule)),
             rx,
@@ -550,19 +553,6 @@ mod tests {
         }
     }
 
-    #[test]
-    fn a_new_engine_writes_no_device_slot_and_the_table_grows_to_the_highest_device() {
-        let (mut engine, mut handle) = Engine::new(48000.0).unwrap();
-        assert_eq!(engine.devices.len(), 0, "slots written by a new engine");
-        let gain = crate::Registry::with_builtins().get("gain").unwrap().create(48000.0, MAX_BLOCK).unwrap().device;
-        handle.send_while(Msg::InsertDevice { slot: DeviceSlot(5), device: gain }, &mut engine);
-        engine.pump();
-        assert_eq!(engine.devices.len(), 6, "slots after a device in slot 5");
-        assert!(engine.device_mut(DeviceSlot(5)).is_some(), "the device of slot 5");
-        assert!(engine.device_mut(DeviceSlot(4)).is_none(), "slot 4");
-        assert!(engine.device_mut(DeviceSlot(6)).is_none(), "slot 6, past the end");
-    }
-
     /// An engine with one monitored part that takes MIDI input.
     fn engine() -> (Engine, EngineHandle, PartSlot) {
         let (mut engine, mut handle) = Engine::new(48000.0).unwrap();
@@ -636,7 +626,7 @@ mod tests {
         for (n, kind) in ["synth", "saturation"].into_iter().enumerate() {
             let device = registry.get(kind).unwrap().create(48000.0, MAX_BLOCK).unwrap().device;
             let dev = DeviceSlot(n as u32);
-            handle.send_while(Msg::InsertDevice { slot: dev, device }, &mut engine);
+            handle.send_while(Msg::insert_device(dev, device), &mut engine);
             chain.push(dev);
         }
         let mut clips = crate::ClipSet::default();

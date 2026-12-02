@@ -36,10 +36,7 @@ fn engine(second: bool) -> (Engine, EngineHandle) {
             .device;
         send(
             &mut handle,
-            Msg::InsertDevice {
-                slot: device,
-                device: synth,
-            },
+            Msg::insert_device(device, synth),
         );
         send(
             &mut handle,
@@ -168,10 +165,7 @@ fn a_note_at_the_start_is_started_once() {
             slot: PartSlot(1),
             part: PartRt::new(),
         },
-        Msg::InsertDevice {
-            slot: DeviceSlot(0),
-            device: Box::new(Counter(count.clone())),
-        },
+        Msg::insert_device(DeviceSlot(0), Box::new(Counter(count.clone()))),
         Msg::SetGraph { slot: PartSlot(1).into(), plan: GraphPlan::serial(&[DeviceSlot(0)]) },
         Msg::SetClips {
             part: PartSlot(1),
@@ -433,8 +427,8 @@ fn recording_engine(clips: ClipSet) -> (Engine, EngineHandle, Seen) {
         .device;
     for msg in [
         Msg::InsertPart { slot: PartSlot(1), part: PartRt::new() },
-        Msg::InsertDevice { slot: DeviceSlot(0), device: Box::new(Recorder(seen.clone())) },
-        Msg::InsertDevice { slot: DeviceSlot(1), device: synth },
+        Msg::insert_device(DeviceSlot(0), Box::new(Recorder(seen.clone()))),
+        Msg::insert_device(DeviceSlot(1), synth),
         Msg::SetGraph { slot: PartSlot(1).into(), plan: GraphPlan::serial(&[DeviceSlot(0), DeviceSlot(1)]) },
         Msg::SetClips { part: PartSlot(1), clips: Box::new(clips) },
         Msg::SetSchedule(Box::new(Schedule::new(

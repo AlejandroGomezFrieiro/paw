@@ -42,7 +42,7 @@ fn master(routed: &[usize], targets: &[PartSlot]) -> f32 {
     for slot in [KIT, SNARE_BUS, HATS_BUS] {
         send(&mut handle, Msg::InsertPart { slot, part: PartRt::new() });
     }
-    send(&mut handle, Msg::InsertDevice { slot: DeviceSlot(0), device: Box::new(Kit) });
+    send(&mut handle, Msg::insert_device(DeviceSlot(0), Box::new(Kit)));
     send(&mut handle, Msg::SetGraph { slot: KIT.into(), plan: GraphPlan::serial(&[DeviceSlot(0)]) });
     send(&mut handle, Msg::SetOutputs { device: DeviceSlot(0), outs: Some(out_bufs(routed)) });
     let mut kit = SchedEntry::new(KIT, PartSlot::MASTER);

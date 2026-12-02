@@ -74,10 +74,7 @@ impl Rig {
                 slot: part,
                 part: PartRt::new(),
             },
-            Msg::InsertDevice {
-                slot: DEVICE,
-                device: instance.device,
-            },
+            Msg::insert_device(DEVICE, instance.device),
             Msg::SetGraph { slot: part.into(), plan: GraphPlan::serial(&[DEVICE]) },
             Msg::SetSchedule(Box::new(Schedule::new(
                 vec![

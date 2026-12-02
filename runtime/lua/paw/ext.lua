@@ -132,9 +132,7 @@ local function made_by(entry, value)
 end
 
 --- The loaded extension whose code called the function this is called
---- from, or nil for the core's or the user's. With no extension loaded,
---- it gives nil at once and does not read the stack, so the entries that
---- the core puts at the start cost no walk of the stack.
+--- from, or nil for the core's or the user's.
 --- @type function(): string
 function M.caller()
   if next(M.loaded) == nil then return nil end

@@ -93,10 +93,7 @@ fn engine(
     send(
         &mut handle,
         &mut engine,
-        Msg::InsertDevice {
-            slot: DeviceSlot(0),
-            device: Box::new(ears),
-        },
+        Msg::insert_device(DeviceSlot(0), Box::new(ears)),
     );
     send(
         &mut handle,

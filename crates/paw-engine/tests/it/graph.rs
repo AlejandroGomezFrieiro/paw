@@ -70,7 +70,7 @@ impl Rig {
         let (mut engine, mut handle) = Engine::new(SR).unwrap();
         send(&mut handle, Msg::InsertPart { slot: PART, part: PartRt::new() });
         for (i, device) in devices.into_iter().enumerate() {
-            send(&mut handle, Msg::InsertDevice { slot: DeviceSlot(i as u32), device });
+            send(&mut handle, Msg::insert_device(DeviceSlot(i as u32), device));
         }
         let entries =
             vec![SchedEntry::new(PART, PartSlot::MASTER), SchedEntry::new(PartSlot::MASTER, PartSlot::NONE)];
@@ -383,7 +383,7 @@ fn a_device_put_in_a_slot_again_starts_with_a_silent_meter() {
     rig.run(1024, steady);
     assert_eq!(rig.engine.shared().device_peak(DeviceSlot(0)), 0.25, "the old device sounded");
     send(&mut rig.handle, Msg::RemoveDevice { slot: DeviceSlot(0) });
-    send(&mut rig.handle, Msg::InsertDevice { slot: DeviceSlot(0), device: Box::new(Scale(0.25)) });
+    send(&mut rig.handle, Msg::insert_device(DeviceSlot(0), Box::new(Scale(0.25))));
     rig.engine.pump();
     assert_eq!(rig.engine.shared().device_peak(DeviceSlot(0)), 0.0, "the new device has not run");
 }
