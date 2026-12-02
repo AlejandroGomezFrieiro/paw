@@ -1,6 +1,6 @@
 --- @internal
 -- One graph for the data that paw derives from the project (the design
--- `derived.md`, part 4): the chord reading first, more consumers later.
+-- `derived.md`, part 4).
 --
 -- A node kind (`M.node(spec)`) makes values from the project. Each value
 -- (an entry) records what it read while it was made: the sources (a

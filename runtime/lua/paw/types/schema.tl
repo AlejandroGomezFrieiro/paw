@@ -193,6 +193,38 @@ local record schema
     "absent"
   end
 
+  --- A field of a note or a clip that Rust reads.
+  enum TestField
+    "velocity"
+    "length"
+    "pitch"
+    "vel"
+    "len"
+    "start"
+    "end"
+    "at"
+    "lyric"
+    "name"
+    "kind"
+    "notes"
+    "muted"
+  end
+
+  --- How a test compares a field with its values.
+  enum TestOp
+    "eq"
+    "lt"
+    "le"
+    "gt"
+    "ge"
+    "set"
+    "unset"
+    "ne"
+    "prefix"
+    "suffix"
+    "contains"
+  end
+
   --- What an audio clip keeps when the tempo changes. Either way it keeps its
   --- length in seconds, so that a recording plays every sample at the time
   --- it was recorded at: its end beat follows from the tempo map.
@@ -603,6 +635,17 @@ local record schema
     list: {TakeEntry}
   end
 
+  --- The words of a clip that a search reads: its name and comment, and each
+  --- note with a lyric or `meta`, in the order of the notes.
+  record ClipWords
+    comment: string
+    id: integer
+    name: string
+    notes: {Note}
+    --- Beats from the start of the song.
+    start: number
+  end
+
   --- A controller moving to a value at a point in a MIDI clip: a control
   --- change, the pitch wheel, pressure, a registered or assignable controller,
   --- or a program change. With `key` it belongs to the note on that key
@@ -814,6 +857,25 @@ local record schema
     removed: integer
   end
 
+  --- A test of one field: `pitch>=c5`, `name*=pizz`, `muted`. The query
+  --- gives a test of text (`^=`, `$=`, `*=`) only on a field of text or of
+  --- true and false, and a test of a number field only with values that are
+  --- numbers, pitches or true and false. Other tests stay in Lua.
+  record FieldTest
+    field: TestField
+    op: TestOp
+    --- Any one of them can match, and with `ne` each must.
+    values: {TestValue}
+  end
+
+  --- A MIDI clip with the notes of it that a query found, and the place of
+  --- each note in the clip, from 1 (`paw.api.note_find`).
+  record FoundNotes
+    clip: Clip
+    notes: {Note}
+    places: {integer}
+  end
+
   --- What a freeze was made from: a stamp of 16 hexadecimal digits for each
   --- group.
   record FreezeKey
@@ -909,6 +971,87 @@ local record schema
     --- producer at its `from` end, and is a derived lane.
     store: boolean
     to: WireEnd
+  end
+
+  --- A chord that sounds: pitch classes 0 to 11.
+  record HarmonyChord
+    at: number
+    bass: integer
+    length: number
+    quality: string
+    root: integer
+    tones: {integer}
+  end
+
+  --- The options of a reading of chords over a list of notes.
+  record HarmonyChordOptions
+    --- The beats of a bar: silence of a bar ends a chord. 4 when not given.
+    bar: number
+    --- The first beat to read: the start of the first note when not given.
+    from: number
+    --- The length of a window in beats: 0.5 when not given.
+    step: number
+    --- The last beat to read: the end of the last note when not given.
+    to: number
+  end
+
+  --- What the reading of keys takes of a chord: where it sounds, its root,
+  --- and its bass (the root when not given).
+  record HarmonyChordTime
+    at: number
+    bass: integer
+    length: number
+    root: integer
+  end
+
+  --- A key over a stretch of the song: its tonic and "major" or "minor".
+  record HarmonyKey
+    at: number
+    length: number
+    mode: string
+    tonic: integer
+  end
+
+  --- A note in song beats: what the reading reads of a note.
+  record HarmonyNote
+    length: number
+    pitch: integer
+    start: number
+  end
+
+  --- A chord quality: the steps above the root, its names, and what it costs.
+  record HarmonyQuality
+    --- What it takes to prefer it to a plainer chord with fewer tones.
+    cost: number
+    --- A minor third: the numeral is in lower case.
+    minor: boolean
+    name: string
+    --- What follows the numeral of the root: "7" of "V7".
+    roman: string
+    steps: {integer}
+    --- What follows the root in a chord symbol: "m7" of "Am7".
+    suffix: string
+  end
+
+  --- The built-in reading as `paw.harmony` asks for it.
+  record HarmonyReading
+    --- The chords that sound in the stretch that was asked for, in order.
+    chords: {HarmonyChord}
+    --- The keys over the whole song, in order.
+    keys: {HarmonyKey}
+    --- A number that changes each time the reading changes.
+    revision: integer
+  end
+
+  --- A note of the song, with its part and its clip.
+  record HarmonySongNote
+    clip: integer
+    length: number
+    part: integer
+    pitch: integer
+    --- In beats of the song.
+    start: number
+    velocity: integer
   end
 
   --- The clip lanes whose inputs the strip of a part plays.
@@ -1087,6 +1230,17 @@ local record schema
     strip: integer
   end
 
+  --- The values of one frame of what moves (`paw.api.live_frame`).
+  record LiveFrame
+    block: integer
+    counting: integer
+    cpu: number
+    playing: boolean
+    position: number
+    take: integer
+    xruns: integer
+  end
+
   --- A place in a timeline. Each field after `beat` is optional.
   record Mark
     --- Its place, in beats of its timeline.
@@ -1210,6 +1364,14 @@ local record schema
   record ModifierScope
     from: number
     to: number
+  end
+
+  --- A row of a view that a name matches: a part's name (no `start`), or the
+  --- name of a clip on it that starts at `start`.
+  record NameHit
+    --- The place of the part in the list that was given, from 1.
+    row: integer
+    start: number
   end
 
   --- What an export wrote, for the Lua side and its message.
@@ -2012,6 +2174,20 @@ local record schema
     ramp: boolean
   end
 
+  --- One value of a test, as the query reads it.
+  record TestValue
+    --- A pitch in any octave for the field `pitch`, 0 to 11: `c`.
+    class: integer
+    --- The value as a number, when it is one: `60`, `0.5`, `1/8`.
+    number: number
+    --- A pitch for the field `pitch`: `c4`.
+    pitch: number
+    --- The value as text, in lower case.
+    text: string
+    --- The value as true or false, when it is one: `yes`, `false`.
+    truth: boolean
+  end
+
   --- The transport as Lua reads it (`paw.api.transport_get`).
   record Transport
     click_accent: boolean
@@ -2182,6 +2358,8 @@ local record schema
     type Role = Role
     type StretchMode = StretchMode
     type TakeFreshness = TakeFreshness
+    type TestField = TestField
+    type TestOp = TestOp
     type Timebase = Timebase
     type Unit = Unit
     type WireKind = WireKind
@@ -2207,6 +2385,7 @@ local record schema
     type ClipLane = ClipLane
     type ClipLaneChanges = ClipLaneChanges
     type ClipTakes = ClipTakes
+    type ClipWords = ClipWords
     type Control = Control
     type ControlChanges = ControlChanges
     type ControlRange = ControlRange
@@ -2222,12 +2401,22 @@ local record schema
     type DeviceRefusal = DeviceRefusal
     type DeviceType = DeviceType
     type DiffCount = DiffCount
+    type FieldTest = FieldTest
+    type FoundNotes = FoundNotes
     type FreezeKey = FreezeKey
     type FreezeState = FreezeState
     type GraphApplied = GraphApplied
     type GraphApplyOptions = GraphApplyOptions
     type GraphNode = GraphNode
     type GraphWire = GraphWire
+    type HarmonyChord = HarmonyChord
+    type HarmonyChordOptions = HarmonyChordOptions
+    type HarmonyChordTime = HarmonyChordTime
+    type HarmonyKey = HarmonyKey
+    type HarmonyNote = HarmonyNote
+    type HarmonyQuality = HarmonyQuality
+    type HarmonyReading = HarmonyReading
+    type HarmonySongNote = HarmonySongNote
     type HeardLanes = HeardLanes
     type KeyChange = KeyChange
     type KindInfo = KindInfo
@@ -2240,6 +2429,7 @@ local record schema
     type LaneSegment = LaneSegment
     type LaneState = LaneState
     type LaneStripView = LaneStripView
+    type LiveFrame = LiveFrame
     type Mark = Mark
     type MediaCollected = MediaCollected
     type MediaFile = MediaFile
@@ -2250,6 +2440,7 @@ local record schema
     type MidiPort = MidiPort
     type Modifier = Modifier
     type ModifierScope = ModifierScope
+    type NameHit = NameHit
     type NestExported = NestExported
     type NestHostRow = NestHostRow
     type NestMeter = NestMeter
@@ -2302,6 +2493,7 @@ local record schema
     type TakesData = TakesData
     type TapView = TapView
     type TempoChange = TempoChange
+    type TestValue = TestValue
     type Transport = Transport
     type TransportChanges = TransportChanges
     type UndoAdjust = UndoAdjust

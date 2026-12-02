@@ -106,6 +106,28 @@ role("keyboard", {
   end,
 })
 
+--- The column of `buf` that the playhead `p` is in, or nil when it is
+--- not shown: the cell that holds the beat (paw/axis.tl), after the
+--- folds of the view (`jumps`).
+local function playhead_column(buf, p)
+  local at = p.at
+  if p.jumps then
+    local cut, on = 0, nil
+    for _, j in ipairs(p.jumps) do
+      if p.at <= j[1] then break end
+      if p.at < j[2] then
+        on = j[1] - cut
+        break
+      end
+      cut = cut + j[2] - j[1] - j[3]
+    end
+    at = on or p.at - cut
+  end
+  local x = paw.axis.cell((at - p.from) * p.per)
+  if x < 0 or x >= buf.width or p.at < p.lo or p.at > p.hi then return nil end
+  return x
+end
+
 --- The playhead over a stretch of time (a roll's ruler and grid): a line
 --- in the cell that holds the song's beat `at`, with a cap on the
 --- first row, where the stretch (`from`, the song's beat at its left edge,
@@ -135,22 +157,8 @@ role("playhead", {
   bound = { "at" },
   cells = function(buf, p)
     local g = paw.draw.g
-    local at = p.at
-    if p.jumps then
-      local cut, on = 0, nil
-      for _, j in ipairs(p.jumps) do
-        if p.at <= j[1] then break end
-        if p.at < j[2] then
-          on = j[1] - cut
-          break
-        end
-        cut = cut + j[2] - j[1] - j[3]
-      end
-      at = on or p.at - cut
-    end
-    -- The cell that contains the beat, as each row places it (paw/axis.tl).
-    local x = paw.axis.cell((at - p.from) * p.per)
-    if x < 0 or x >= buf.width or p.at < p.lo or p.at > p.hi then return end
+    local x = playhead_column(buf, p)
+    if not x then return end
     local spans = p.spans_at and p.spans_at(x) or p.spans
     if spans then
       for _, s in ipairs(spans) do
@@ -164,6 +172,7 @@ role("playhead", {
       buf:text(x, 0, cap, style)
     end
   end,
+  stamp = function(buf, p) return tostring(playhead_column(buf, p)) end,
 })
 
 --- A scroll bar along a side of what scrolls: `axis` "x" (along the

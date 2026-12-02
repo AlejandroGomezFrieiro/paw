@@ -1,10 +1,10 @@
 ---
 id: TASK-589
 title: 'm-23 R3: search index in Rust'
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-02T07:04:00Z'
-updated_date: '2026-12-02T07:07:00Z'
+updated_date: '2026-12-02T09:17:00Z'
 labels:
   - agent:builder
   - perf
@@ -37,4 +37,12 @@ Notes and clips evaluated in Rust; the fields that extensions add stay Lua callb
 
 <!-- SECTION:NOTES:BEGIN -->
 2026-12-02: spawned (m-23, ADR 0120).
+
+2026-12-02: reported on branch task-589-r3-search-index-rust (ded8251). <leader>fg 1 192 M to 303-310 M instructions, 59.8 to 10.0 MB Lua; heap after the keys +37.5 to +4.8 MB; /c17 123 to 74-78 M; n 85 to 54-56 M. The rest is arrange frames under the picker (R1). paw.derived search index and query/tree.tl gone; Rust runs core-field tests (search.rs), Lua the rest. Trade-off: broad queries build nodes per call (paw.query note 2.1 to 31 MB). In review.
+
+2026-12-02: review sent back: tests/search.lua removes the core fields note vel and clip name and does not put them back (later queries ran in Lua); find_notes clip set; grep try; a comment. Accepted: /c17, n and <leader>fg Lua kB targets belong to R1 (re-measure after R1). The search has no Rust index (a scan per query): record in architecture 04/11 at merge. The api_schema.json claim of the report was wrong (main was current).
+
+2026-12-02: review fixes 47873df (core fields restored; query_fields in the leak check with core_kept), note_find takes a clip list, grep reads guard deleted clips and parts; 7645683, merge 3abf303, 7224fac (api_schema.json regenerated: main lacked the live API). Merge after TASK-588.
+
+On main in merge f3b1ac8ee8720 (2026-12-02), set Done by tools/board-sync.sh.
 <!-- SECTION:NOTES:END -->

@@ -75,6 +75,7 @@ local record api
    clip_edit_add: function(id: integer, edit: types.AudioEdit): integer
    clip_edits: function(id: integer): {types.AudioEdit}
    clip_edits_clear: function(id: integer): integer
+   clip_find: function(part: integer, tests: {types.FieldTest}): {types.Clip}
    clip_get: function(id: integer): types.Clip
    clip_glue: function(ids: {integer}): types.ClipJobAsked
    clip_job_apply: function(job: integer): types.ClipJobApplied
@@ -120,6 +121,7 @@ local record api
    clip_warp_add: function(id: integer, beat: number): integer
    clip_warp_move: function(id: integer, index: integer, beat: number): integer
    clip_warp_remove: function(id: integer, index: integer)
+   clip_words: function(part: integer): {types.ClipWords}
    clips_hash: function(ids: {integer}): string
    clock: function(): string
    control_owners: function(notes: {types.Note}, controls: {types.Control}): {integer}
@@ -198,6 +200,15 @@ local record api
    grid_surface_ops: function(index: integer, ops: {types.CanvasOp})
    grid_surfaces_seal: function()
    grid_text: function(x: number, y: number, text: string, style: integer | string | types.CellStyle, cx: number, cy: number, cw: number, ch: number): integer
+   harmony_chords_of: function(notes: {types.HarmonyNote}, opts?: types.HarmonyChordOptions): {types.HarmonyChord}
+   harmony_fresh: function(step: number): boolean
+   harmony_is_drums: function(part: integer): boolean
+   harmony_keys_of: function(notes: {types.HarmonyNote}, bars: {number}, chords?: {types.HarmonyChordTime}): {types.HarmonyKey}
+   harmony_notes: function(step: number): {types.HarmonySongNote}
+   harmony_qualities: function(): {types.HarmonyQuality}
+   harmony_reading: function(step: number, from?: number, to?: number): types.HarmonyReading
+   harmony_reset: function()
+   harmony_revision: function(step: number): integer
    hl_id: function(name: string): integer
    hl_set: function(name: string, def: string | types.CellStyle, full?: string | types.CellStyle)
    inflate: function(data: string, format: string): string, integer | string
@@ -226,6 +237,7 @@ local record api
    lane_value_at: function(id: integer, beat: number): number
    limit_hook: function(func: function())
    limit_watch: function(deadline?: number)
+   live_frame: function(): types.LiveFrame
    load_apart: function(on: boolean): boolean
    log: function(line: string, level?: string)
    log_dump: function(): integer
@@ -274,6 +286,7 @@ local record api
    modifier_recipe_read: function(text: string): types.RecipeRead
    modifier_run: function(kind: string, params: types.Meta, columns: types.ModifierColumns): types.ModifierColumns
    modifier_words: function(entry: types.Modifier): types.ModifierWords
+   name_find: function(parts: {integer}, text: string): {types.NameHit}
    nest_add: function(opts?: types.NestOptions): integer
    nest_beat: function(clip: integer, beat: number): number
    nest_export: function(id: integer, dir: string): types.NestExported
@@ -302,6 +315,7 @@ local record api
    nest_unique: function(clip: integer): integer
    node_get: function(id: integer): types.GraphNode
    node_set: function(id: integer, patch: types.NodeChanges)
+   note_find: function(part: integer, tests: {types.FieldTest}, only?: {integer}): {types.FoundNotes}
    note_off: function(part: integer, pitch?: integer)
    note_on: function(part: integer, pitch: integer, velocity?: number, attr?: types.NoteAttr)
    notes_chords: function(starts: {number}, together: number): {{integer}}

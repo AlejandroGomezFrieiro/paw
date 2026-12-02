@@ -10,7 +10,7 @@ static RUNTIME: Dir = include_dir!("$CARGO_MANIFEST_DIR/../../runtime/lua");
 /// The files of `crates/paw-core/src/api/`, in the order of the sections
 /// of the reference. A file left out of this list loses its functions from
 /// the reference: the test `every_file_of_the_api_is_read` checks it.
-const API: [(&str, &str); 21] = [
+const API: [(&str, &str); 23] = [
     ("mod.rs", include_str!("../../paw-core/src/api/mod.rs")),
     ("project.rs", include_str!("../../paw-core/src/api/project.rs")),
     ("parts.rs", include_str!("../../paw-core/src/api/parts.rs")),
@@ -18,10 +18,12 @@ const API: [(&str, &str); 21] = [
     ("devices.rs", include_str!("../../paw-core/src/api/devices.rs")),
     ("chain.rs", include_str!("../../paw-core/src/api/chain.rs")),
     ("clips.rs", include_str!("../../paw-core/src/api/clips.rs")),
+    ("harmony.rs", include_str!("../../paw-core/src/api/harmony.rs")),
     ("automation.rs", include_str!("../../paw-core/src/api/automation.rs")),
     ("transport.rs", include_str!("../../paw-core/src/api/transport.rs")),
     ("midi.rs", include_str!("../../paw-core/src/api/midi.rs")),
     ("engine.rs", include_str!("../../paw-core/src/api/engine.rs")),
+    ("live.rs", include_str!("../../paw-core/src/api/live.rs")),
     ("undo.rs", include_str!("../../paw-core/src/api/undo.rs")),
     ("screen.rs", include_str!("../../paw-core/src/api/screen.rs")),
     ("timers.rs", include_str!("../../paw-core/src/api/timers.rs")),

@@ -58,6 +58,95 @@ time of each key. Command:
   kB), the heads (about 220 kB), `paw.groups.rows` (about 160 kB) and the
   status line. None of these reads a clip.
 
+## 2026-12-02: the chord reading in the kernel
+
+The built-in chord reading moved from Lua (`paw.derived` nodes in
+`paw/harmony/song.tl`) to the kernel (`crates/paw-core/src/session/harmony.rs`).
+The large project of `bench/profile/project.lua` (64 parts, 2 000 clips,
+50 000 notes), release builds of the base (main at 226eae1) and of the
+branch, scratch folders (`BENCH_TMP`). The open is `paw.open` of the project
+from an empty start until the screen is quiet, with the collector stopped,
+three rounds each (a scratch script on `drive.py`: `Counters` and
+`ALLOC_START`). The load average was 15 to 47 (other builds on the
+machine), so the table gives no times.
+
+| Measure | Base | Branch | Target |
+| --- | ---: | ---: | ---: |
+| Lua heap after the start with the project (`drive.py heap`) | 36 804 kB | 13 119 kB | 14 000 kB |
+| Resident anonymous memory then | 106 096 kB | 56 424 kB | |
+| Instructions of the kernel thread in `paw.open` (3 rounds) | 1 778, 1 800, 1 798 M | 1 008, 997, 995 M | 1 000 M |
+| Lua allocated in `paw.open` (3 rounds) | 59 750, 60 081, 60 091 kB | 25 844, 25 416, 25 810 kB | 20 000 kB |
+| Lua heap after the keys of `drive.py keys` | 74 181 kB | 53 627 kB | |
+| `bench/profile/harmony.lua`, reading of all the notes | 165 ms p50 | 21.5 ms p50 | |
+
+The hash of `bench/profile/harmony.lua` is 309891027 before and after (50 000
+notes). A scratch script that reads the demo song and four random songs
+(one in 3/4, one with a step of a quarter beat) gives the same hash of the
+chords, their names and numerals and the keys on both builds.
+
+With the JIT off and a count hook, the Lua that `paw.open` allocates is
+13 kB in `paw/harmony.tl` and 1 093 kB in `paw/derived.tl` (its other
+consumers). The rest is the first draw of the arrange view, `paw/limit.tl`,
+the events of the open and `paw/nest.tl`, so the last 6 MB to the target
+of 20 MB are outside the chord reading.
+
+The instructions of each key of `drive.py keys --counters` change from run
+to run by up to 100 M on both builds, because the jobs after a key land in
+the next key. The sum of the edit keys (`x`, `u`, `dd`, `u`) is 1 505 and
+1 593 M on two runs of the base, 1 607 and 1 673 M on the branch, and
+1 564 M on the branch without the built-in reading
+(`--setup "paw.harmony.provide('builtin', nil)"`).
+
+## 2026-12-02: search in Rust, with no index of the project in Lua
+
+The question: what does a search cost when the kernel runs the tests of
+`paw.query`, `:vimgrep`, the live grep picker and `/` in the arrange
+view, and Lua keeps no copy of the notes between two searches? The
+base is `main` at 226eae1, the new build is the search branch. Both are
+`bench/build.sh` builds, on the large project of `bench/profile` (64
+parts, 2 000 clips, 50 000 notes). Two other builders built at the same
+time: the load average was 13 to 28. Raw lines:
+`results/search-in-rust-2026-12-02.jsonl` (labels `base-*` and `new2-*`).
+
+Instructions (`keys --counters`) and kB of Lua allocated with the
+collector stopped (`keys --alloc`). The new build ran three times: the
+range is over the three runs.
+
+| Key | Base | New |
+| --- | --- | --- |
+| `<leader>fg` (live grep picker) | 1 192 M, 59 788 kB | 303 to 310 M, 10 027 to 10 061 kB |
+| `/c17` in the arrange view | 123 M, 4 829 kB | 74 to 78 M, 3 734 to 3 739 kB |
+| `n` | 85 M, 3 515 kB | 54 to 56 M, 2 389 to 4 449 kB |
+| `<leader>ff` (no search) | 208 M, 9 457 kB | 243 to 249 M, 9 463 to 9 538 kB |
+
+The Lua heap (scenario `heap`): after the project loads, 36 448 kB on
+the base and 36 404 kB new. After the keys, 73 912 kB on the base
+(+37 464 kB) and 41 240 kB new (+4 836 kB). The owners that went are
+the derived nodes `query.notes` (26.5 MB), `query.clip` (3.1 MB) and
+`grep.clip` (1.7 MB).
+
+What is left of `<leader>fg`: the picker opens over the arrange view,
+and each frame of that view reads `clip_list` for its rows (about 12 MB
+for one `<leader>fg` and `Esc`, `calls.py --alloc`). `<leader>ff`, which
+does not search, costs about the same. That cost is the work of the
+frames, not of the search.
+
+The price: a search that finds many nodes now makes them each time.
+One call, in kB of Lua (warm cache on the base, load 27):
+
+| Call | Base | New |
+| --- | --- | --- |
+| `paw.grep.records()` | 37 | 2 160 |
+| `paw.query("note")` (50 000 notes) | 2 157 | 30 895 |
+| `paw.query("note[art=staccato]")` (a test in Lua) | 10 500 | 39 248 |
+| `paw.query("clip[name*=c17]")` | 311 | 335 |
+| `paw.query("note[pitch>=c6]")` (no note) | 1 134 | 297 |
+| the search of `/` | 1 163 | 24 |
+
+A query of all the notes, or a test that only Lua can run, makes a node
+for each note. The cache of the base did that once, kept 31 MB, and
+made the nodes of a clip again after each edit of it.
+
 ## 2026-12-02: where the kernel thread goes, Rust against Lua, per key and per area
 
 The question: how much of the time and memory of a key is Lua, how much

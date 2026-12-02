@@ -1436,6 +1436,43 @@
     ],
     "type": "object"
   },
+  "ClipWords": {
+    "description": "The words of a clip that a search reads: its name and comment, and each\nnote with a lyric or `meta`, in the order of the notes.",
+    "properties": {
+      "comment": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "id": {
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "name": {
+        "type": "string"
+      },
+      "notes": {
+        "items": {
+          "$ref": "#/$defs/Note"
+        },
+        "type": "array"
+      },
+      "start": {
+        "description": "Beats from the start of the song.",
+        "format": "double",
+        "type": "number"
+      }
+    },
+    "required": [
+      "id",
+      "name",
+      "start",
+      "notes"
+    ],
+    "type": "object"
+  },
   "Control": {
     "description": "A controller moving to a value at a point in a MIDI clip: a control\nchange, the pitch wheel, pressure, a registered or assignable controller,\nor a program change. With `key` it belongs to the note on that key\nalone, as MIDI 2.0 has it: that note's own pitch bend, pressure or\ncontroller.",
     "oneOf": [
@@ -2330,6 +2367,58 @@
     ],
     "type": "string"
   },
+  "FieldTest": {
+    "additionalProperties": false,
+    "description": "A test of one field: `pitch>=c5`, `name*=pizz`, `muted`. The query\ngives a test of text (`^=`, `$=`, `*=`) only on a field of text or of\ntrue and false, and a test of a number field only with values that are\nnumbers, pitches or true and false. Other tests stay in Lua.",
+    "properties": {
+      "field": {
+        "$ref": "#/$defs/TestField"
+      },
+      "op": {
+        "$ref": "#/$defs/TestOp"
+      },
+      "values": {
+        "description": "Any one of them can match, and with `ne` each must.",
+        "items": {
+          "$ref": "#/$defs/TestValue"
+        },
+        "type": "array"
+      }
+    },
+    "required": [
+      "field",
+      "op"
+    ],
+    "type": "object"
+  },
+  "FoundNotes": {
+    "description": "A MIDI clip with the notes of it that a query found, and the place of\neach note in the clip, from 1 (`paw.api.note_find`).",
+    "properties": {
+      "clip": {
+        "$ref": "#/$defs/Clip"
+      },
+      "notes": {
+        "items": {
+          "$ref": "#/$defs/Note"
+        },
+        "type": "array"
+      },
+      "places": {
+        "items": {
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "type": "array"
+      }
+    },
+    "required": [
+      "clip",
+      "notes",
+      "places"
+    ],
+    "type": "object"
+  },
   "FreezeKey": {
     "additionalProperties": false,
     "description": "What a freeze was made from: a stamp of 16 hexadecimal digits for each\ngroup.",
@@ -2604,6 +2693,298 @@
       "from",
       "to",
       "store"
+    ],
+    "type": "object"
+  },
+  "HarmonyChord": {
+    "description": "A chord that sounds: pitch classes 0 to 11.",
+    "properties": {
+      "at": {
+        "format": "double",
+        "type": "number"
+      },
+      "bass": {
+        "format": "uint8",
+        "maximum": 255,
+        "minimum": 0,
+        "type": "integer"
+      },
+      "length": {
+        "format": "double",
+        "type": "number"
+      },
+      "quality": {
+        "type": "string"
+      },
+      "root": {
+        "format": "uint8",
+        "maximum": 255,
+        "minimum": 0,
+        "type": "integer"
+      },
+      "tones": {
+        "items": {
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "type": "array"
+      }
+    },
+    "required": [
+      "at",
+      "length",
+      "root",
+      "quality",
+      "bass",
+      "tones"
+    ],
+    "type": "object"
+  },
+  "HarmonyChordOptions": {
+    "additionalProperties": false,
+    "description": "The options of a reading of chords over a list of notes.",
+    "properties": {
+      "bar": {
+        "description": "The beats of a bar: silence of a bar ends a chord. 4 when not given.",
+        "format": "double",
+        "type": [
+          "number",
+          "null"
+        ]
+      },
+      "from": {
+        "description": "The first beat to read: the start of the first note when not given.",
+        "format": "double",
+        "type": [
+          "number",
+          "null"
+        ]
+      },
+      "step": {
+        "description": "The length of a window in beats: 0.5 when not given.",
+        "format": "double",
+        "type": [
+          "number",
+          "null"
+        ]
+      },
+      "to": {
+        "description": "The last beat to read: the end of the last note when not given.",
+        "format": "double",
+        "type": [
+          "number",
+          "null"
+        ]
+      }
+    },
+    "type": "object"
+  },
+  "HarmonyChordTime": {
+    "description": "What the reading of keys takes of a chord: where it sounds, its root,\nand its bass (the root when not given).",
+    "properties": {
+      "at": {
+        "format": "double",
+        "type": "number"
+      },
+      "bass": {
+        "format": "uint8",
+        "maximum": 255,
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "length": {
+        "format": "double",
+        "type": "number"
+      },
+      "root": {
+        "format": "uint8",
+        "maximum": 255,
+        "minimum": 0,
+        "type": "integer"
+      }
+    },
+    "required": [
+      "at",
+      "length",
+      "root"
+    ],
+    "type": "object"
+  },
+  "HarmonyKey": {
+    "description": "A key over a stretch of the song: its tonic and \"major\" or \"minor\".",
+    "properties": {
+      "at": {
+        "format": "double",
+        "type": "number"
+      },
+      "length": {
+        "format": "double",
+        "type": "number"
+      },
+      "mode": {
+        "type": "string"
+      },
+      "tonic": {
+        "format": "uint8",
+        "maximum": 255,
+        "minimum": 0,
+        "type": "integer"
+      }
+    },
+    "required": [
+      "at",
+      "length",
+      "tonic",
+      "mode"
+    ],
+    "type": "object"
+  },
+  "HarmonyNote": {
+    "description": "A note in song beats: what the reading reads of a note.",
+    "properties": {
+      "length": {
+        "format": "double",
+        "type": "number"
+      },
+      "pitch": {
+        "format": "uint8",
+        "maximum": 255,
+        "minimum": 0,
+        "type": "integer"
+      },
+      "start": {
+        "format": "double",
+        "type": "number"
+      }
+    },
+    "required": [
+      "pitch",
+      "start",
+      "length"
+    ],
+    "type": "object"
+  },
+  "HarmonyQuality": {
+    "description": "A chord quality: the steps above the root, its names, and what it costs.",
+    "properties": {
+      "cost": {
+        "description": "What it takes to prefer it to a plainer chord with fewer tones.",
+        "format": "double",
+        "type": "number"
+      },
+      "minor": {
+        "description": "A minor third: the numeral is in lower case.",
+        "type": "boolean"
+      },
+      "name": {
+        "type": "string"
+      },
+      "roman": {
+        "description": "What follows the numeral of the root: \"7\" of \"V7\".",
+        "type": "string"
+      },
+      "steps": {
+        "items": {
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "type": "array"
+      },
+      "suffix": {
+        "description": "What follows the root in a chord symbol: \"m7\" of \"Am7\".",
+        "type": "string"
+      }
+    },
+    "required": [
+      "name",
+      "steps",
+      "suffix",
+      "roman",
+      "minor",
+      "cost"
+    ],
+    "type": "object"
+  },
+  "HarmonyReading": {
+    "description": "The built-in reading as `paw.harmony` asks for it.",
+    "properties": {
+      "chords": {
+        "description": "The chords that sound in the stretch that was asked for, in order.",
+        "items": {
+          "$ref": "#/$defs/HarmonyChord"
+        },
+        "type": "array"
+      },
+      "keys": {
+        "description": "The keys over the whole song, in order.",
+        "items": {
+          "$ref": "#/$defs/HarmonyKey"
+        },
+        "type": "array"
+      },
+      "revision": {
+        "description": "A number that changes each time the reading changes.",
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      }
+    },
+    "required": [
+      "chords",
+      "keys",
+      "revision"
+    ],
+    "type": "object"
+  },
+  "HarmonySongNote": {
+    "description": "A note of the song, with its part and its clip.",
+    "properties": {
+      "clip": {
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "length": {
+        "format": "double",
+        "type": "number"
+      },
+      "part": {
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "pitch": {
+        "format": "uint8",
+        "maximum": 255,
+        "minimum": 0,
+        "type": "integer"
+      },
+      "start": {
+        "description": "In beats of the song.",
+        "format": "double",
+        "type": "number"
+      },
+      "velocity": {
+        "format": "uint8",
+        "maximum": 255,
+        "minimum": 0,
+        "type": "integer"
+      }
+    },
+    "required": [
+      "pitch",
+      "start",
+      "length",
+      "velocity",
+      "part",
+      "clip"
     ],
     "type": "object"
   },
@@ -3196,6 +3577,54 @@
     ],
     "type": "string"
   },
+  "LiveFrame": {
+    "description": "The values of one frame of what moves (`paw.api.live_frame`).",
+    "properties": {
+      "block": {
+        "format": "uint32",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "counting": {
+        "format": "uint32",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "cpu": {
+        "format": "float",
+        "type": "number"
+      },
+      "playing": {
+        "type": "boolean"
+      },
+      "position": {
+        "format": "double",
+        "type": "number"
+      },
+      "take": {
+        "format": "uint32",
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "xruns": {
+        "format": "uint32",
+        "minimum": 0,
+        "type": "integer"
+      }
+    },
+    "required": [
+      "playing",
+      "position",
+      "counting",
+      "cpu",
+      "xruns",
+      "block"
+    ],
+    "type": "object"
+  },
   "Mark": {
     "additionalProperties": false,
     "description": "A place in a timeline. Each field after `beat` is optional.",
@@ -3577,6 +4006,28 @@
     "required": [
       "from",
       "to"
+    ],
+    "type": "object"
+  },
+  "NameHit": {
+    "description": "A row of a view that a name matches: a part's name (no `start`), or the\nname of a clip on it that starts at `start`.",
+    "properties": {
+      "row": {
+        "description": "The place of the part in the list that was given, from 1.",
+        "format": "uint",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "start": {
+        "format": "double",
+        "type": [
+          "number",
+          "null"
+        ]
+      }
+    },
+    "required": [
+      "row"
     ],
     "type": "object"
   },
@@ -6489,6 +6940,167 @@
       "beat",
       "bpm"
     ],
+    "type": "object"
+  },
+  "TestField": {
+    "description": "A field of a note or a clip that Rust reads.",
+    "oneOf": [
+      {
+        "enum": [
+          "velocity",
+          "length"
+        ],
+        "type": "string"
+      },
+      {
+        "const": "pitch",
+        "description": "A note's MIDI number.",
+        "type": "string"
+      },
+      {
+        "const": "vel",
+        "description": "A note's velocity (also `velocity`).",
+        "type": "string"
+      },
+      {
+        "const": "len",
+        "description": "A note's length in beats (also `length`), or a clip's.",
+        "type": "string"
+      },
+      {
+        "const": "start",
+        "description": "Beats from the start of the clip to a note, or from the start of the\nsong to a clip.",
+        "type": "string"
+      },
+      {
+        "const": "end",
+        "description": "Where a note or a clip ends, in the same beats as its start.",
+        "type": "string"
+      },
+      {
+        "const": "at",
+        "description": "The beat of the song where a note starts.",
+        "type": "string"
+      },
+      {
+        "const": "lyric",
+        "description": "A note's lyric.",
+        "type": "string"
+      },
+      {
+        "const": "name",
+        "description": "A clip's name.",
+        "type": "string"
+      },
+      {
+        "const": "kind",
+        "description": "A clip's kind: `midi`, `audio`, and others.",
+        "type": "string"
+      },
+      {
+        "const": "notes",
+        "description": "The count of notes of a MIDI clip.",
+        "type": "string"
+      },
+      {
+        "const": "muted",
+        "description": "Whether a clip is muted.",
+        "type": "string"
+      }
+    ]
+  },
+  "TestOp": {
+    "description": "How a test compares a field with its values.",
+    "oneOf": [
+      {
+        "enum": [
+          "eq",
+          "lt",
+          "le",
+          "gt",
+          "ge"
+        ],
+        "type": "string"
+      },
+      {
+        "const": "set",
+        "description": "The field is set: not nil, false, 0 or empty text.",
+        "type": "string"
+      },
+      {
+        "const": "unset",
+        "description": "The field is not set.",
+        "type": "string"
+      },
+      {
+        "const": "ne",
+        "description": "Each value differs.",
+        "type": "string"
+      },
+      {
+        "const": "prefix",
+        "description": "The text starts with the value.",
+        "type": "string"
+      },
+      {
+        "const": "suffix",
+        "description": "The text ends with the value.",
+        "type": "string"
+      },
+      {
+        "const": "contains",
+        "description": "The text holds the value.",
+        "type": "string"
+      }
+    ]
+  },
+  "TestValue": {
+    "additionalProperties": false,
+    "description": "One value of a test, as the query reads it.",
+    "properties": {
+      "class": {
+        "default": null,
+        "description": "A pitch in any octave for the field `pitch`, 0 to 11: `c`.",
+        "format": "uint8",
+        "maximum": 255,
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "number": {
+        "default": null,
+        "description": "The value as a number, when it is one: `60`, `0.5`, `1/8`.",
+        "format": "double",
+        "type": [
+          "number",
+          "null"
+        ]
+      },
+      "pitch": {
+        "default": null,
+        "description": "A pitch for the field `pitch`: `c4`.",
+        "format": "double",
+        "type": [
+          "number",
+          "null"
+        ]
+      },
+      "text": {
+        "default": "",
+        "description": "The value as text, in lower case.",
+        "type": "string"
+      },
+      "truth": {
+        "default": null,
+        "description": "The value as true or false, when it is one: `yes`, `false`.",
+        "type": [
+          "boolean",
+          "null"
+        ]
+      }
+    },
     "type": "object"
   },
   "Timebase": {

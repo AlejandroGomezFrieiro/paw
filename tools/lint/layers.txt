@@ -58,7 +58,6 @@ paw.theme
 paw.attr
 paw.startuptime
 paw.dsp
-paw.query.tree
 paw.lsp.rpc
 # The time axis: where a view draws each beat (folds give it their spans).
 paw.axis

@@ -1,10 +1,10 @@
 ---
 id: TASK-592
 title: 'm-23 R6: live frame values while playing'
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-02T07:04:00Z'
-updated_date: '2026-12-02T07:07:00Z'
+updated_date: '2026-12-02T08:51:00Z'
 labels:
   - agent:worker
   - perf
@@ -37,4 +37,8 @@ The values a live frame needs while playing come from Rust in one compact call. 
 
 <!-- SECTION:NOTES:BEGIN -->
 2026-12-02: spawned (m-23, ADR 0120).
+
+2026-12-02: reported on branch task-592-r6-live-frame-values (ac6fa28, c3c0822, merge 681b8e9). Kernel instructions per live frame 1 570 K to 793 K (render_live 1 310 K to 513 K): playhead stamp is its column; Grid::live_keep and live_seal shortcuts; paw.api.live_frame read once per frame by paw.ui.live_values. Lua per live frame 10.3 to 11.05 kB (target 20). Percent of a core not shown (load 15-25); by the ratio about 2.5-2.8 %: confirm on a quiet machine. Follow-ups: status line 300 K a frame, transport_get per frame, 37 real_ms calls a frame. In review.
+
+On main in merge 259327c0a7f12 (2026-12-02), set Done by tools/board-sync.sh.
 <!-- SECTION:NOTES:END -->

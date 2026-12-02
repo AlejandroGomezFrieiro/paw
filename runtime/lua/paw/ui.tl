@@ -1228,6 +1228,8 @@ local now_values: Refreshing = { frame = 0 }
 local meters: {integer:Meter} = {}
 -- The transport of the frame being drawn (`M.transport`).
 local frame_transport: types.Transport
+--- What moves, as `paw.api.live_frame` gave it for the frame being drawn.
+local frame_live: types.LiveFrame
 
 -- Windows kept whole. A view with `stamp(self, ctx)` gives a text of all
 -- that its drawing reads. The screen keeps the cells of each window of
@@ -1278,6 +1280,15 @@ function M.transport(): types.Transport
   if not M.screen then return api.transport_get() end
   if not frame_transport then frame_transport = api.transport_get() end
   return frame_transport
+end
+
+--- What moves by itself (`paw.api.live_frame`): the transport and the
+--- engine. While a frame is drawn it is read once for all that draws in
+--- it, and it is the same table until the frame ends.
+function M.live_values(): types.LiveFrame
+  if not M.screen then return api.live_frame() end
+  if not frame_live then frame_live = api.live_frame() end
+  return frame_live
 end
 
 -- Draw a live part: `part`, kept from the frame before, or a new one
@@ -1507,8 +1518,7 @@ end
 -- transport's table.
 local function live_position(values: Refreshing): number
   if not values.position then
-    local _, at = api.transport_playhead()
-    values.position = at
+    values.position = M.live_values().position
   end
   return values.position
 end
@@ -1640,9 +1650,9 @@ end
 function M.render_live(buf: Buf): boolean
   if not (live and live.width == buf.width and live.height == buf.height) then return false end
   -- The views say whether they move with the transport of this frame.
-  M.screen, frame_transport = true, nil
+  M.screen, frame_transport, frame_live = true, nil, nil
   if not only_live() then
-    M.screen, frame_transport = false, nil
+    M.screen, frame_transport, frame_live = false, nil, nil
     return false
   end
   now_values.frame, now_values.position, now_values.views = now_values.frame + 1, nil, nil
@@ -1660,14 +1670,14 @@ function M.render_live(buf: Buf): boolean
     changed = changed or now == nil or now ~= part.last
   end
   if not changed then
-    refreshing, M.screen, frame_transport = nil, false, nil
+    refreshing, M.screen, frame_transport, frame_live = nil, false, nil, nil
     api.grid_live_still()
     return true
   end
   local ok, err = pcall(redraw_live, parts, into) as (boolean, string)
   -- A part of a view with a state for each window bound that window's.
   L.settle()
-  recording, refreshing, M.screen, frame_transport = nil, nil, false, nil
+  recording, refreshing, M.screen, frame_transport, frame_live = nil, nil, false, nil, nil
   api.grid_live_seal()
   if not ok then
     live = nil
@@ -1678,7 +1688,7 @@ end
 
 --- Draw the whole screen. Called by the kernel.
 function M.render(buf: Buf)
-  M.screen, frame_transport = true, nil
+  M.screen, frame_transport, frame_live = true, nil, nil
   recording = {}
   derived.frame_start()
   local ok, err = pcall(M.render_screen, buf) as (boolean, string)
@@ -1686,7 +1696,7 @@ function M.render(buf: Buf)
   live, recording = recording, nil
   live.width, live.height = buf.width, buf.height
   api.grid_live_seal()
-  M.screen, frame_transport = false, nil
+  M.screen, frame_transport, frame_live = false, nil, nil
   if not ok then
     live = nil
     error(err, 0)

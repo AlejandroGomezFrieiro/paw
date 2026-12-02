@@ -8,12 +8,12 @@
 --   paw.harmony.provide("my-server", function(from, to) return chords, keys end, 100)
 --
 -- The reading comes from providers: the highest-priority one that answers
--- wins. The built-in one (`paw.harmony.read`) reads the notes themselves; a
--- language server can answer instead. A reading is kept until the notes
--- change, so asking on every key press costs nothing; after an edit, the
--- built-in reading reads again only the clips that changed
--- (paw/harmony/song.tl), in slices between keys. `harmony.changed` is
--- emitted when it changes.
+-- wins. The built-in one reads the notes themselves, in the kernel
+-- (crates/paw-core/src/session/harmony.rs): it keeps its reading until the
+-- notes change, and after an edit reads again only the clips that changed.
+-- A language server can answer instead. The answer of each provider is
+-- kept until the project changes, so asking on every key press costs
+-- nothing. `harmony.changed` is emitted when the reading changes.
 --
 -- Written in Teal (paw/lang.tl): the build compiles it to Lua.
 local api = require("paw.api")
@@ -24,7 +24,6 @@ local options = require("paw.options")
 local slices = require("paw.slices")
 local util = require("paw.util")
 local read = require("paw.harmony.read")
-local song = require("paw.harmony.song")
 local voice = require("paw.harmony.voice")
 local type types = require("paw.types")
 local type contracts = require("paw.contracts")
@@ -104,7 +103,7 @@ local record Provider
 end
 
 --- A note of the song, in project beats, with its part and its clip.
-local type SongNote = song.Note
+local type SongNote = types.HarmonySongNote
 
 --- An instrument's range: the words in a part's name or its devices'
 --- names that tell it, and the pitches of a part for it.
@@ -121,15 +120,14 @@ local record OwnRange
   high: integer
 end
 
---- What this module reads of a part's `meta`: `range`, and `drums`, the
---- drum map that the drums extension keeps.
+--- What this module reads of a part's `meta`: `range`.
 local record PartMarks
   range: OwnRange
-  drums: types.Meta
 end
 
 --- The whole song's reading: its chords and keys, the project's own key
---- (`set`), and the provider of the first answer.
+--- (`set`), and the provider of the first answer. `stamp` tells what it was
+--- made from (`signature`).
 local record Reading
   stamp: string
   chords: {Chord}
@@ -654,45 +652,13 @@ function M.range(part: integer | types.Part): Range
   return M.default_range
 end
 
--- The kind of each device, by id: a device's kind never changes.
-local kinds: {integer: string} = {}
-local function device_kind(id: integer): string
-  local kind = kinds[id]
-  if not kind then
-    local ok, d = pcall(api.device_get, id)
-    if not ok then
-      return nil
-    end
-    kind = d.kind
-    kinds[id] = kind
-  end
-  return kind
-end
-
 --- True if the harmony does not use a part: a drum part (a drum map in
 --- its meta, as the drums extension keeps it, or a drum device or name).
 function M.is_drums(part: integer | types.Part): boolean
-  local t: types.Part
   if part is types.Part then
-    t = part
-  else
-    t = api.part_get(part)
+    return api.harmony_is_drums(part.id)
   end
-  if type(t.meta) == "table" and (t.meta as PartMarks).drums then
-    return true
-  end
-  local name = (t.name or ""):lower()
-  for _, word in ipairs({"drum", "perc", "kit", "beat"}) do
-    if name:find(word, 1, true) then
-      return true
-    end
-  end
-  for _, id in ipairs(t.devices or {}) do
-    if device_kind(id) == "drums" then
-      return true
-    end
-  end
-  return false
+  return api.harmony_is_drums(part)
 end
 
 -- The song's notes and the reading ----------------------------------------------------
@@ -700,11 +666,6 @@ end
 -- One entry of the project: quicker than the whole project (api.rs).
 local project_edits = api.project_get as function(string): integer
 local project_field = api.project_get as function(string): string
-
--- The edit count when the kernel last told what changed (`changed` comes
--- after the events of the parts and clips): a count past it means edits
--- whose events have not come yet, so every part is looked at.
-local edits_seen: integer
 
 --- The key changes that the user writes (`mk`, `:key D minor at 17`): the
 --- song's key changes, and the regions with a `key` field. Only these are
@@ -773,55 +734,21 @@ local function written_at(beat: number): Key
   return found
 end
 
-local function song_options(): song.Options
-  return {step = opt.harmony_step, bar = paw.time.bar(0), bar_start = paw.time.bar_start, is_drums = M.is_drums}
-end
-
---- Bring the built-in reading up to date: at once, or for about `budget`
---- milliseconds. True when it is.
-local function catch_up(budget?: number): boolean
-  return song.update(budget)
-end
-song.setup(song_options)
-
 --- Each note of the pitched parts, in project beats, each with `part` and
 --- `clip`. The list does not contain muted clips and parts, or notes that a
---- trim of the edges of the clip hides. paw keeps the list until the project
---- changes. This is what sounds, for the reading and for snippets. The
---- context notes of the piano roll, `paw.roll_clips.context`, are what the
---- roll shows, in its own beats, and only of the parts selected to show.
+--- trim of the edges of the clip hides. This is what sounds, for the reading
+--- and for snippets. Each call makes a new list. The context notes of the
+--- piano roll, `paw.roll_clips.context`, are what the roll shows, in its own
+--- beats, and only of the parts selected to show.
 function M.notes(): {SongNote}
-  catch_up()
-  return song.notes()
+  return api.harmony_notes(opt.harmony_step)
 end
 
---- Bar starts from the first bar to past `last`, by the tempo map.
-local function bar_starts(last: number): {number}
-  local bars, n: {number}, integer = {}, 1
-  repeat
-    bars[#bars + 1] = paw.time.bar_start(n)
-    n = n + 1
-  until bars[#bars] > last or n > 100000
-  return bars
-end
-
---- The built-in provider: chords and keys read from the notes.
+--- The built-in provider: chords and keys read from the notes, the chords
+--- that sound from `from` to `to` and the keys of the whole song.
 function M.builtin(from: number, to: number): {ProvidedChord}, {ProvidedKey}
-  if from == 0 and to == math.huge then
-    -- The whole song: kept up to date clip by clip.
-    catch_up()
-    local chords, keys = song.reading()
-    return chords as {ProvidedChord}, keys as {ProvidedKey}
-  end
-  local notes = M.notes()
-  local last = 0.0
-  for _, n in ipairs(notes) do
-    last = math.max(last, n.start + n.length)
-  end
-  local chords = read.chords(notes, {from = from, to = to, step = opt.harmony_step, bar = paw.time.bar(0)})
-  local keys = read.keys(notes, bar_starts(last), chords)
-  -- The reading's chords and keys are what a provider gives, with numbers for roots.
-  return chords as {ProvidedChord}, keys as {ProvidedKey}
+  local r = api.harmony_reading(opt.harmony_step, from ~= 0 and from or nil, to ~= math.huge and to or nil)
+  return r.chords as {ProvidedChord}, r.keys as {ProvidedKey}
 end
 
 local providers: {Provider} = {{name = "builtin", fn = M.builtin, priority = 0}}
@@ -869,25 +796,36 @@ local function complete_key(k: ProvidedKey): Key
   }
 end
 
---- What the reading is made of: the built-in reading's stamp, the step,
---- the project's key and the providers. Another provider may read
+--- What the reading is made of: the revision of the built-in reading, the
+--- step, the project's key and the providers. Another provider may read
 --- anything, so with one the edit count is part of it too.
 local function signature(): string
-  local parts = {tostring(song.stamp()), tostring(opt.harmony_step), tostring(project_field("key")), key_map().text}
+  local parts = {tostring(opt.harmony_step), tostring(project_field("key")), key_map().text}
   for _, p in ipairs(providers) do
     parts[#parts + 1] = p.name
-    if p.name ~= "builtin" then
+    if p.fn == M.builtin then
+      parts[#parts + 1] = tostring(api.harmony_revision(opt.harmony_step))
+    else
       parts[#parts + 1] = tostring(project_edits("edits"))
     end
   end
   return table.concat(parts, "|")
 end
 
+--- True if the built-in reading is one of the providers.
+local function builtin_used(): boolean
+  for _, p in ipairs(providers) do
+    if p.fn == M.builtin then
+      return true
+    end
+  end
+  return false
+end
+
 --- True if the reading agrees with the project, so `key` and `chords` answer
---- immediately. A view that paw draws on each key asks this first, because
---- to read a long song again takes some time.
+--- immediately. A view that paw draws on each key asks this first.
 function M.fresh(): boolean
-  return not song.busy() and project_edits("edits") == edits_seen and cache.stamp == signature()
+  return (not builtin_used() or api.harmony_fresh(opt.harmony_step)) and cache.stamp == signature()
 end
 
 --- The key that the user wrote for `beat` (a key change, or a region's key),
@@ -922,7 +860,6 @@ end
 
 --- The whole song's reading: `{ chords, keys, provider }`.
 local function reading(): Reading
-  catch_up()
   local sig = signature()
   if cache.stamp == sig then
     return cache
@@ -1179,36 +1116,24 @@ function M.draw(buf: Buf, ax: axis.Axis, span: number, origin: number, how?: Lab
   end
 end
 
-local SLICE = 4 -- milliseconds of reading at a time, so that a key comes in between
-
---- A slice of the reading (`paw.slices`): true when it is made.
-local function work(ms: number): boolean
-  if catch_up(ms) then
-    reading()
-    return true
-  end
-  return false
+--- The job `harmony` of `paw.slices`: one reading.
+local function work(): boolean
+  reading()
+  return true
 end
 
---- Some time after the project changes, paw makes the reading again, in
---- slices of a few milliseconds (the job `harmony`). So `harmony.changed`
---- comes even when nothing asks.
+--- Some time after the project changes, paw makes the reading again (the
+--- job `harmony`). So `harmony.changed` comes even when nothing asks.
 function M.schedule()
   if slices.job("harmony") then
     return
   end
-  slices.run("harmony", work, {ms = SLICE, after = 30})
+  slices.run("harmony", work, {after = 30})
 end
 
--- What the kernel says changed reaches the reading through paw.derived.
 events.on(
-  kernel.project_loaded,
-  function()
-    -- Another project: nothing of the old one is drawn.
-    kinds, cache, written = {}, {stamp = nil}, {list = {}, text = ""}
-    song.reset()
-  end
+  kernel.project_loaded, function() cache, written = {stamp = nil}, {list = {}, text = ""}; api.harmony_reset() end
 )
-events.on(kernel.changed, function() edits_seen = project_edits("edits"); M.schedule() end)
+events.on(kernel.changed, function() M.schedule() end)
 
 return M

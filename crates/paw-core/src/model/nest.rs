@@ -323,7 +323,7 @@ impl Project {
 
     /// The parts of a place: the song's (`None`) or a nest's, without the
     /// nest's master, in their order.
-    pub(crate) fn place_parts(&self, place: Option<NestId>) -> impl Iterator<Item = &Arc<Part>> {
+    pub(crate) fn place_parts(&self, place: Option<NestId>) -> impl Iterator<Item = &Arc<Part>> + Clone {
         let master = place.and_then(|n| self.nests.get(&n)).map(|n| n.master);
         self.parts
             .iter()

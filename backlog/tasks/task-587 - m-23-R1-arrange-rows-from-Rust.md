@@ -1,10 +1,10 @@
 ---
 id: TASK-587
 title: 'm-23 R1: arrange rows from Rust'
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-02T07:04:00Z'
-updated_date: '2026-12-02T07:04:00Z'
+updated_date: '2026-12-02T08:07:00Z'
 labels:
   - agent:builder
   - perf
@@ -33,3 +33,9 @@ A typed function (ADR 0118 pattern, after TASK-562 types clips and parts) gives 
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+2026-12-02: builder spawned (after the part of TASK-562 on main, 2b24fb4).
+<!-- SECTION:NOTES:END -->

@@ -48,35 +48,27 @@ dominant, and not at a pivot chord that belongs to both keys.
 
 ## How the reading follows the edits
 
-A song can have many thousands of notes, and to read all of them again
-after each key takes too much time. The reading therefore keeps its work
-in parts, and after an edit it makes again only the parts that the edit
-changed:
+A song can have many thousands of notes. The built-in reading is part of
+the kernel, the program core of paw, and it keeps its work from one edit to
+the next:
 
-1. It keeps the notes of each clip with the stamp of the clip, and the
-   stamp changes when the notes change. Copies of a clip with the same
-   notes share one part.
-2. It keeps what each part sounds in each window, and what each part
-   sounds in each bar. A window of the song adds up the parts of the
-   parts.
-3. After an edit, it looks only at what the edit changed. A note edit
-   reads its clip again and the windows that the clip covers. A mute of a
-   part takes the parts of that part out of the sums, and the parts of
-   the other parts stay as they are. A change that does not change the
-   notes, e.g., a volume, a device or a selection, reads nothing.
+1. It keeps the notes that each clip plays. An edit changes only some
+   parts, so after an edit the reading looks again only at those parts,
+   and in them only at the clips whose notes, length or modifiers changed.
+2. A change that does not change the notes that sound, for example a
+   volume, a device, a name or a selection, reads nothing again.
+3. When the notes that sound changed, the reading chooses the chords and
+   the keys again for the whole song. This choice is quick, and the
+   result is the same as a reading of all the notes at once.
 
-The choice of chords and keys over the windows is quick, so the reading
-makes that choice again for the whole song, and the result is the same as a
-reading of all the notes at once.
-
-The reading starts some milliseconds after the edit, and it works in parts
-of a few milliseconds, so the next key does not wait for it. Until the new
-reading is complete, the chord row of the piano roll and the ruler show the
-reading from before the edit, and they show the new reading when it is
-complete. `K` on a note in the piano roll names the chord that the note
-starts in, and says `reading` while the new reading is not complete. When
-the reading takes more than a second, the status line shows how far it is. A Lua function such as `paw.harmony.chords` waits for the new
-reading, so a script always gets the reading of the notes as they are.
+The reading starts some milliseconds after the edit, so the next key does
+not wait for it. Until the new reading is complete, the chord row of the
+piano roll and the ruler show the reading from before the edit, and they
+show the new reading when it is complete. `K` on a note in the piano roll
+names the chord that the note starts in, and says `reading` while the new
+reading is not complete. A Lua function such as `paw.harmony.chords` waits
+for the new reading, so a script always gets the reading of the notes as
+they are.
 
 ## Why a provider can replace the reading
 
@@ -97,6 +89,10 @@ use progressions written for the tests:
 - Inversions and sevenths, and half-diminished and diminished chords.
 - A melody of passing tones over block chords.
 - A modulation from C major to G major.
+
+Another test makes random songs and random edits. After the edits, the
+reading that follows them must be the same as a reading of all the notes
+at once.
 
 ## Limits
 

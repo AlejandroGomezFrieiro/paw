@@ -1,10 +1,10 @@
 ---
 id: TASK-588
 title: 'm-23 R2: chord analysis in Rust'
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-02T07:04:00Z'
-updated_date: '2026-12-02T08:06:00Z'
+updated_date: '2026-12-02T09:04:00Z'
 labels:
   - agent:builder
   - perf
@@ -39,4 +39,10 @@ The built-in chord provider and its index in Rust, updated from the change list 
 2026-12-02: spawned (m-23, ADR 0120).
 
 2026-12-02: reported on branch task-588-r2-chord-analysis-rust (9b38d2e). Lua heap after start 36 804 to 13 119 kB; paw.open 1 778-1 800 M to 995-1 008 M instructions; Lua allocated by paw.open about 60 to 25.6 MB (target 20 MB not met: harmony allocates 13 kB, the rest is the first arrange draw, limit.tl, open events, nest.tl). Same chord and key hashes on the bench project, the demo and 4 random songs. In review (whole-song read per edit, about 20 ms on 50k notes).
+
+2026-12-02: review sent back: a provisional stack result (an extension job that has not run) is kept by the index and generation does not clear it; indentation; keep the error-in-job test of paw.derived; harmony_fresh allocates per call. Follow-ups in a new ticket.
+
+2026-12-02: review fixes d2af7c7 (Reading::provisional; Generations {finished, restacked}; the index keeps no provisional notes and places again only parts with a provisional result or stacks; tests/derived.lua back with the error-in-job test; harmony_fresh allocates nothing), merges d569497, e2726c8. Spot-checked; merge after TASK-592.
+
+On main in merge 51cd6a9fafd8b (2026-12-02), set Done by tools/board-sync.sh.
 <!-- SECTION:NOTES:END -->

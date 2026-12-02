@@ -5,6 +5,15 @@
 use super::*;
 use document::ClipChange;
 
+/// A MIDI clip with the notes of it that a query found, and the place of
+/// each note in the clip, from 1 (`paw.api.note_find`).
+#[derive(Serialize, schemars::JsonSchema)]
+pub(crate) struct FoundNotes<'a> {
+    pub clip: ClipView<'a>,
+    pub notes: Vec<&'a Note>,
+    pub places: Vec<usize>,
+}
+
 impl Session {
     pub(crate) fn clip_view(&self, id: Id) -> Result<ClipView<'_>> {
         if let Some((part, index)) = self.doc.project.find_cue_clip(id) {
@@ -29,15 +38,39 @@ impl Session {
     /// The clips on a part that overlap `span` (`from`, `to` in beats; all
     /// of them with `None`), in timeline order, without their notes.
     pub(crate) fn clip_list_in(&self, part: Id, span: Option<(f64, f64)>) -> Result<Vec<ClipView<'_>>> {
-        let t = self
-            .doc.project
-            .part(part)
-            .with_context(|| format!("no part {part}"))?;
-        Ok(Self::clips_in(t, span).into_iter().map(|c| self.listed_view(c, part)).collect())
+        self.clips_where(part, |c| span.is_none_or(|(from, to)| c.start < to && c.start + c.length > from))
+    }
+
+    /// The clips on a part that pass each test, in timeline order
+    /// (`paw.query`).
+    pub(crate) fn clip_find(&self, part: Id, tests: &[search::FieldTest]) -> Result<Vec<ClipView<'_>>> {
+        search::check_clip_tests(tests)?;
+        self.clips_where(part, |c| search::clip_passes(c, tests))
+    }
+
+    /// The MIDI clips of a part with notes that pass each test, in
+    /// timeline order, and those notes (`paw.query`).
+    pub(crate) fn note_find(&self, part: Id, only: Option<&[Id]>, tests: &[search::FieldTest]) -> Result<Vec<FoundNotes<'_>>> {
+        Ok(self
+            .doc
+            .note_find(part, only, tests)?
+            .into_iter()
+            .map(|found| FoundNotes { clip: self.listed_view(found.clip, part), notes: found.notes, places: found.places })
+            .collect())
+    }
+
+    fn clips_where(&self, part: Id, keep: impl Fn(&Clip) -> bool) -> Result<Vec<ClipView<'_>>> {
+        Ok(self
+            .doc
+            .clips_in_order(part)?
+            .into_iter()
+            .filter(|c| keep(c))
+            .map(|c| self.listed_view(c, part))
+            .collect())
     }
 
     /// The clips of `part` that overlap `span` (all of them with `None`),
-    /// in timeline order.
+    /// in timeline order, as the project holds them.
     pub(super) fn clips_in(part: &Part, span: Option<(f64, f64)>) -> Vec<&Arc<Clip>> {
         let mut clips: Vec<&Arc<Clip>> = part
             .clips
@@ -48,7 +81,7 @@ impl Session {
         clips
     }
 
-    /// A clip of `part` as `clip_list` gives it.
+    /// A clip of the part `part` as `clip_list` gives it.
     pub(super) fn listed_view<'a>(&'a self, c: &'a Clip, part: Id) -> ClipView<'a> {
         let mut view = clip_json(c, part, self.files_there.after(self.doc.changes(), self.clock.now));
         view.link = self.doc.project.link_name(c);

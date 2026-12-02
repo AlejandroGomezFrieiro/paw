@@ -34,7 +34,7 @@ pub(crate) use document::{HeadFields, LineError, Lined, NodePatch, NodeView, Pro
 #[cfg(test)]
 pub(crate) use document::PartChange;
 pub(crate) use document::{NestOpts, PartOpts, UndoTreeView};
-pub(crate) use document::{CORE_STREAMS, Change, ClipKind, CoreStream, ClipLanePatch, ClipOpts, ClipPatch, CustomSet, DeviceFields, DevicePatch, Document, KindInfo, LanePatch, LaneView, PartListOpts, PartPatch, PartView, ProjectPatch, ProjectView, Settable, controls, notes};
+pub(crate) use document::{CORE_STREAMS, Change, ClipKind, CoreStream, ClipLanePatch, ClipOpts, ClipPatch, CustomSet, DeviceFields, DevicePatch, Document, KindInfo, LanePatch, LaneView, PartListOpts, PartPatch, PartView, ProjectPatch, ProjectView, Settable, controls, notes, search};
 use document::{finite, new_history, sorted};
 mod editing;
 mod device_host;
@@ -43,6 +43,7 @@ mod places;
 mod sounds;
 mod modifier_jobs;
 mod played;
+pub(crate) mod harmony;
 pub(crate) use played::{Played, Trace};
 pub(crate) use modifier_jobs::JobDone;
 mod project;
@@ -54,6 +55,7 @@ mod devices;
 pub(crate) use device_view::{DeviceView, ParamNow, ParamView};
 pub(crate) use devices::{DeviceQuery, DeviceType};
 mod clips;
+pub(crate) use clips::FoundNotes;
 mod rows;
 pub(crate) use rows::ArrangeRow;
 mod automation;
@@ -409,6 +411,8 @@ pub(crate) struct Session {
     /// Edits that may yet be thrown away, and the sound file heard on its
     /// own: see `session/audition.rs`.
     audition: audition::Audition,
+    /// The chord reading of the song: see `session/harmony.rs`.
+    harmony: harmony::Harmony,
 }
 
 /// The rest of what [`Session::audio_use`] can change: the sound system
@@ -457,6 +461,7 @@ impl Session {
             readbacks: Default::default(),
             watch: Default::default(),
             audition: Default::default(),
+            harmony: Default::default(),
         };
         session.doc.warnings.extend(session.engine.stream.info.warning.clone());
         session.send_settings();

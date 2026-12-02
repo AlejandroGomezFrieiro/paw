@@ -52,7 +52,7 @@ After an edit of the notes, the row shows the chords from before the edit until 
 
 ## Lua
 
-Positions are in project beats. paw reads the harmony again only when the notes change, and then only where they change, so a call on each key press costs almost nothing. A call after an edit waits for the new reading. A view that is drawn on each key gives `true` as the last argument of `chords`, `at` or `key`, and it then gets the reading as it is and does not wait.
+Positions are in project beats. paw reads the harmony again only when the notes change, and then only the clips that changed, so a call on each key press costs almost nothing. A call after an edit waits for the new reading. A view that is drawn on each key gives `true` as the last argument of `chords`, `at` or `key`, and it then gets the reading as it is and does not wait.
 
 ```lua
 paw.harmony.chords(0, 16)   --> { { at = 0, length = 4, root = 9, quality = "min", bass = 9,
