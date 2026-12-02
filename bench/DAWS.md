@@ -242,6 +242,12 @@ tables above (8.6 and 8.5 %) are lower than the build before the cleanup.
 The cause is in the 11 days before the cleanup, and was not searched.
 [The engine results](RESULTS.md) have the details.
 
+On 2026-12-02 the writer thread stopped to open `/dev/tty` at each frame,
+and it keeps a written frame with no copy. In the profile `play`, the
+thread uses 0.45 % of a core in place of 0.68 %. The load average was 21 to 39, so the pairs of the whole process
+do not show the difference. [The engine results](RESULTS.md) have the
+details.
+
 ## Where paw is still behind
 
 - **The arrange view and the mixer against REAPER on Xvfb.** In the
