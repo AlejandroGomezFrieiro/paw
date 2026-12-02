@@ -225,6 +225,7 @@ local record api
    lane_value_at: function(id: integer, beat: number): number
    limit_hook: function(func: function())
    limit_watch: function(deadline?: number)
+   live_frame: function(): types.LiveFrame
    load_apart: function(on: boolean): boolean
    log: function(line: string, level?: string)
    log_dump: function(): integer

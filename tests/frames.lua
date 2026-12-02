@@ -75,6 +75,42 @@ test("frames: the live parts drawn again are the frame drawn whole", function()
   same_as_whole(5, 0.5, "and back over a clip's name")
 end)
 
+test(
+  "frames: a playhead that stays in its column keeps its cells, and each column it crosses is the frame drawn whole",
+  function()
+    T.fresh()
+    T.tone("Lead", 8)
+    T.tone("Bass", 4)
+    local W, H = 120, 40
+    paw.transport.position = 1
+    paw.flush()
+    api.ui_frame_snapshot(W, H)
+    for _, at in ipairs({ 1.01, 1.02, 1.3, 1.31, 2, 2.001, 7.9, 8.4, 0, 0.2, 0.2 }) do
+      paw.transport.position = at
+      local moved = api.ui_frame_snapshot(W, H, true)
+      eq(moved ~= nil, true, "at " .. at .. ": drawn by its live parts only")
+      local whole = api.ui_frame_snapshot(W, H)
+      for row = 1, H do
+        eq(
+          moved.cells[row],
+          whole.cells[row],
+          "at " .. at .. ", row " .. row .. ":\n" .. moved.text[row] .. "\n" .. whole.text[row]
+        )
+      end
+    end
+  end
+)
+
+test("frames: the playhead is redrawn only when the column that holds it changes", function()
+  local playhead = paw.roles.registry:get("playhead")
+  local buf = paw.ui.Buf.root(40, 6)
+  local function stamp(at) return playhead.stamp(buf, { at = at, from = 0, per = 2, lo = 0, hi = 100 }) end
+  eq(stamp(1.0), stamp(1.4), "the same column")
+  eq(stamp(1.0) ~= stamp(1.6), true, "the next column")
+  eq(stamp(19) ~= stamp(19.5), true, "the last two columns of the buffer")
+  eq(stamp(25), stamp(26), "a beat past the edge of the buffer is not shown")
+end)
+
 test("frames: what is drawn over a live part stays over it", function()
   T.fresh()
   T.tone("Lead", 16)

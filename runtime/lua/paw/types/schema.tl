@@ -909,6 +909,17 @@ local record schema
     strip: integer
   end
 
+  --- The values of one frame of what moves (`paw.api.live_frame`).
+  record LiveFrame
+    block: integer
+    counting: integer
+    cpu: number
+    playing: boolean
+    position: number
+    take: integer
+    xruns: integer
+  end
+
   --- A place in a timeline. Each field after `beat` is optional.
   record Mark
     --- Its place, in beats of its timeline.
@@ -1776,6 +1787,7 @@ local record schema
     type LaneChanges = LaneChanges
     type LaneDetached = LaneDetached
     type LaneStripView = LaneStripView
+    type LiveFrame = LiveFrame
     type Mark = Mark
     type MediaCollected = MediaCollected
     type MediaFile = MediaFile

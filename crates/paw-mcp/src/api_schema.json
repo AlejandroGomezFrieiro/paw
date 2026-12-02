@@ -2657,6 +2657,54 @@
     ],
     "type": "string"
   },
+  "LiveFrame": {
+    "description": "The values of one frame of what moves (`paw.api.live_frame`).",
+    "properties": {
+      "block": {
+        "format": "uint32",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "counting": {
+        "format": "uint32",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "cpu": {
+        "format": "float",
+        "type": "number"
+      },
+      "playing": {
+        "type": "boolean"
+      },
+      "position": {
+        "format": "double",
+        "type": "number"
+      },
+      "take": {
+        "format": "uint32",
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "xruns": {
+        "format": "uint32",
+        "minimum": 0,
+        "type": "integer"
+      }
+    },
+    "required": [
+      "playing",
+      "position",
+      "counting",
+      "cpu",
+      "xruns",
+      "block"
+    ],
+    "type": "object"
+  },
   "Mark": {
     "additionalProperties": false,
     "description": "A place in a timeline. Each field after `beat` is optional.",

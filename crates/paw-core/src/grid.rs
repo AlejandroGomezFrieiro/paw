@@ -357,7 +357,10 @@ impl Grid {
     pub fn live_keep(&mut self, index: usize) -> Option<usize> {
         let before = self.live_before.get(index)?;
         let rect = before.rect;
-        if rect != rect.intersect(&self.rect()) || before.drawn.is_empty() || !self.cells_are(rect, &before.under) {
+        if rect != rect.intersect(&self.rect()) || before.drawn.is_empty() {
+            return None;
+        }
+        if self.under_may_have_changed(rect) && !self.cells_are(rect, &before.under) {
             return None;
         }
         let before = &mut self.live_before[index];
@@ -382,6 +385,17 @@ impl Grid {
         Some(self.live.len() - 1)
     }
 
+    /// Whether a part drawn before in this frame can have changed the cells
+    /// of `rect`. [`Grid::live_restore`] put back what was under each part,
+    /// and only live parts draw until the frame is sealed, so cells that no
+    /// earlier part overlaps are still what was under the part.
+    fn under_may_have_changed(&self, rect: Rect) -> bool {
+        self.live.iter().any(|earlier| {
+            let overlap = earlier.rect.intersect(&rect);
+            overlap.w > 0 && overlap.h > 0
+        })
+    }
+
     /// Whether the cells of `rect`, which is inside the grid, are `cells`.
     fn cells_are(&self, rect: Rect, cells: &[Cell]) -> bool {
         let (width, w) = (self.width as usize, rect.w as usize);
@@ -392,13 +406,27 @@ impl Grid {
             })
     }
 
+    /// Whether the live parts of this frame are the same rectangles, in the
+    /// same order, as in the frame before. Only live parts draw between whole
+    /// frames, and [`Grid::live_end`] puts back what was over each part, so
+    /// then the same cells are over each part as before.
+    fn live_layout_kept(&self) -> bool {
+        self.live.len() == self.live_before.len()
+            && self.live.iter().zip(&self.live_before).all(|(now, before)| now.rect == before.rect)
+    }
+
     /// The frame is done: find, for each live part, the cells that
     /// something not live drew over it after it. A cell of a later live
     /// part is that part's own.
     pub fn live_seal(&mut self) {
         let width = self.width as usize;
+        let same_layout = self.live_layout_kept();
         for index in 0..self.live.len() {
             if std::mem::take(&mut self.live[index].kept) {
+                continue;
+            }
+            if same_layout {
+                std::mem::swap(&mut self.live[index].over, &mut self.live_before[index].over);
                 continue;
             }
             let rect = self.live[index].rect;
@@ -747,6 +775,64 @@ mod tests {
         grid.live_seal();
         assert_eq!(row(&grid), "=bcde|g#ij");
         assert!(grid.live_changed());
+    }
+
+    #[test]
+    fn a_live_part_that_changes_its_rectangle_finds_again_what_is_drawn_over_it() {
+        let mut grid = Grid::new(10, 3);
+        let clip = grid.rect();
+        let plain = Style::default();
+        grid.text(clip, 0, 1, "abcdefghij", plain);
+        let row = |g: &Grid| g.cells[10..20].iter().map(|c| c.ch).collect::<String>();
+        let draw = |grid: &mut Grid, area: Rect, at: i32| {
+            let part = grid.live_begin(area).unwrap();
+            grid.text(clip, at, 1, "|", plain);
+            grid.live_end(part);
+        };
+        draw(&mut grid, Rect { x: 0, y: 1, w: 10, h: 1 }, 2);
+        grid.text(clip, 6, 1, "##", plain);
+        grid.live_seal();
+        grid.live_restore();
+        draw(&mut grid, Rect { x: 0, y: 1, w: 5, h: 1 }, 3);
+        grid.live_seal();
+        grid.live_restore();
+        draw(&mut grid, Rect { x: 0, y: 1, w: 10, h: 1 }, 4);
+        grid.text(clip, 8, 1, "##", plain);
+        grid.live_seal();
+        grid.live_restore();
+        draw(&mut grid, Rect { x: 0, y: 1, w: 10, h: 1 }, 5);
+        grid.live_seal();
+        assert_eq!(row(&grid), "abcde|gh##", "the float stays over the part drawn again");
+    }
+
+    #[test]
+    fn a_live_part_is_kept_when_a_part_before_it_that_does_not_overlap_it_is_drawn_again() {
+        let mut grid = Grid::new(10, 3);
+        let clip = grid.rect();
+        let plain = Style::default();
+        grid.text(clip, 0, 0, "abcdefghij", plain);
+        grid.text(clip, 0, 2, "klmnopqrst", plain);
+        let top = Rect { x: 0, y: 0, w: 10, h: 1 };
+        let bottom = Rect { x: 0, y: 2, w: 10, h: 1 };
+        let draw = |grid: &mut Grid, at: i32| -> bool {
+            let part = grid.live_begin(top).unwrap();
+            grid.text(clip, at, 0, "|", plain);
+            grid.live_end(part);
+            let kept = grid.live_keep(1).is_some();
+            if !kept {
+                let part = grid.live_begin(bottom).unwrap();
+                grid.text(clip, 5, 2, "=", plain);
+                grid.live_end(part);
+            }
+            kept
+        };
+        assert!(!draw(&mut grid, 1));
+        grid.live_seal();
+        grid.live_restore();
+        assert!(draw(&mut grid, 4), "the part below is kept");
+        grid.live_seal();
+        let rows = |g: &Grid| g.cells.chunks(10).map(|r| r.iter().map(|c| c.ch).collect::<String>()).collect::<Vec<_>>();
+        assert_eq!(rows(&grid), ["abcd|fghij", "          ", "klmno=qrst"]);
     }
 
     /// The bytes that the live parts of `grid` hold, in use and spare.

@@ -414,8 +414,7 @@ end
 --- The position of the playhead, read without the transport's table: what
 --- the components that show it move with (`moves`).
 local function playhead(_: Context): number
-  local _, at = api.transport_playhead()
-  return at
+  return paw.ui.live_values().position
 end
 
 local function spec(name: string, def: Component)
@@ -485,8 +484,10 @@ spec(
   "transport",
   {
     moves = function(_: Context): string
-      local playing, at, counting, take = api.transport_playhead()
-      return table.concat({tostring(at), tostring(playing), tostring(take), tostring(counting)}, ":")
+      local now = paw.ui.live_values()
+      return table.concat(
+        {tostring(now.position), tostring(now.playing), tostring(now.take), tostring(now.counting)}, ":"
+      )
     end,
     rank = 2,
     fn = function(ctx: Context): StatusText
@@ -847,7 +848,7 @@ spec(
   {
     min = 120,
     rank = 7,
-    moves = function(_: Context): integer local _, _, block = api.engine_load(); return block end,
+    moves = function(_: Context): integer return paw.ui.live_values().block end,
     key = function(ctx: Context): string
       local e = ctx.engine
       return table.concat(
@@ -874,8 +875,8 @@ spec(
     min = 90,
     rank = 6,
     moves = function(_: Context): string
-      local cpu, xruns = api.engine_load()
-      return paw.audio.load(cpu) .. ":" .. xruns
+      local now = paw.ui.live_values()
+      return paw.audio.load(now.cpu) .. ":" .. now.xruns
     end,
     key = function(ctx: Context): string
       local e = ctx.engine
@@ -921,7 +922,7 @@ spec(
 spec(
   "take",
   {
-    moves = function(_: Context): string local _, _, _, take = api.transport_playhead(); return tostring(take) end,
+    moves = function(_: Context): string return tostring(paw.ui.live_values().take) end,
     rank = 2,
     fn = function(ctx: Context): StatusText
       local take = ctx.transport.take
