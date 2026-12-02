@@ -34,8 +34,8 @@ have a large spread. The counts and the memory do not.
 | --- | ---: | ---: |
 | instructions, median of 10 (M) | 501 (486 to 509) | 340 (318 to 369) |
 | first frame (ms), median of 10, load 18 to 20 | 84 (63 to 96) | 58 (50 to 78) |
-| resident memory (MB) | 67.3 | 54.9 |
-| of which anonymous (MB) | 33.6 | 20.9 |
+| resident memory (MB) | 67.3 | 55.5 |
+| of which anonymous (MB) | 33.6 | 21.6 |
 | Lua heap (MB) | 10.9 | 11.0 |
 
 | Start with the large project (64 parts, 50 000 notes) | Before | After |
@@ -56,9 +56,18 @@ have a large spread. The counts and the memory do not.
 2. The engine wrote all 8 192 slots of its device table in `Engine::new`.
    Since 268ad37 (2026-11-29: the loudness window of the devices view in
    each `DeviceRt`), a slot is about 520 bytes, so this was 4.3 MB at each
-   start and for each offline render. The table now has the capacity of
-   all slots and grows within it, on the audio thread, up to the highest
-   slot that gets a device. `no_alloc` inserts a device in the last slot.
+   start and for each offline render. The main thread now makes the
+   loudness window of a device in a `Box` and sends it with the device
+   (`Msg::insert_device`), and the garbage takes it back. A slot is at
+   most 80 bytes, so the whole table is 0.6 MB. The audio thread writes
+   only memory that the main thread wrote before. An assertion at compile time in
+   the engine keeps a slot at 128 bytes or less. A first version of the
+   fix let the audio thread grow the table into new pages. It saved
+   0.6 MB more, but each new page was a page fault on the audio thread.
+
+The memory after the fixes is the median of two rounds (load 18 to 22).
+The numbers of instructions and of the first frame are from the first
+version of fix 2, which does the same work at the start.
 
 ### Where the rest of the growth comes from
 
@@ -80,7 +89,7 @@ in MB.
 | 9387914 (end of 2026-11-26) | 435 | 297 | 51.4 | 24.7 | 9.0 |
 | 25eae52 (end of 2026-11-29) | 460 | 318 | 60.4 | 32.0 | 9.5 |
 | 646dacf (end of 2026-11-30) | 509 | 342 | 66.3 | 33.5 | 10.9 |
-| this branch | 340 | 340 | 54.9 | 20.9 | 11.0 |
+| this branch | 345 | 345 | 55.5 | 21.6 | 11.0 |
 
 - No one commit added the cost of the walk. It grew from 41 M to 170 M
   with the number of entries that the core puts and with the depth of the
