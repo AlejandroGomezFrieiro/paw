@@ -1,10 +1,10 @@
 ---
 id: TASK-578
 title: 'Terminal writer thread: 0.9 % of a core while a song plays'
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-02T05:20:00Z'
-updated_date: '2026-12-02T05:51:00Z'
+updated_date: '2026-12-02T05:57:00Z'
 labels:
   - agent:builder
   - bench
@@ -46,4 +46,6 @@ Since the merge of the terminal writer (1afd740), paw in a terminal uses 0.7 to 
 2026-12-02: builder spawned (owner: fix the regressions of the bench of 2026-12-01).
 
 2026-12-02: fix on branch task-578-terminal-writer-cpu (4eff5d0, e97d137). The size comes from TIOCGWINSZ on the private descriptor of the terminal (no open of /dev/tty at each frame). The painter keeps a written frame by a swap. Writer thread in profile play: 0.68 (0.54 to 0.71) % to 0.45 (0.41 to 0.48) %, 5 pairs, load 21 to 39. System calls per frame of the thread: 5 to 3. Left: the frame diff that moved from the kernel thread (about 37 us a frame), one futex wake and the slot copy (6 us); follow-up for a diff of the changed rows. In review.
+
+On main in merge 54aed457b2248 (2026-12-02), set Done by tools/board-sync.sh.
 <!-- SECTION:NOTES:END -->
