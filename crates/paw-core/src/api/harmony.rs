@@ -1,7 +1,7 @@
 //! `paw.api`: the chord reading of the song, which `paw.harmony` gives.
 
 use crate::model::Id;
-use crate::session::harmony::{Chord, ChordOptions, ChordTime, Key, QUALITIES, Quality, ReadingView, SongNote, Tone};
+use crate::session::harmony::{Chord, ChordOptions, ChordTime, Key, QUALITIES, Quality, ReadingView, SongNote, SongRange, Tone};
 
 use super::LuaResult;
 use super::typed::Data;
@@ -25,9 +25,12 @@ functions! {
         sh.session.borrow_mut().harmony_reset();
         Ok(())
     }
-    /// Each note that the pitched parts of the song play, in beats of the
-    /// song, with its part and its clip.
-    fn harmony_notes(_, sh, step: f64) -> Vec<SongNote> { Ok(sh.session.borrow_mut().harmony_notes(step)) }
+    /// The notes that the pitched parts of the song play in `range` (all of
+    /// them when not given), in beats of the song, with their part and clip.
+    fn harmony_notes(_, sh, step: f64, range: Option<Data<SongRange>>) -> Vec<SongNote> {
+        let range = range.map(|r| r.0).unwrap_or_default();
+        Ok(sh.session.borrow_mut().harmony_notes(step, &range))
+    }
     /// True when the chord reading leaves a part out: a drum part.
     fn harmony_is_drums(_, sh, part: Id) -> bool { sh.session.borrow().harmony_is_drums(part).lua() }
     /// The chord qualities that the reading knows, in its order.

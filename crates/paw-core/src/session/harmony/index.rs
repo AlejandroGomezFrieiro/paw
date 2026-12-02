@@ -42,6 +42,16 @@ pub(crate) struct Song<'a, P> {
     /// [`crate::model::Project::tempo_stamp`].
     pub tempo: u64,
     pub map: &'a TempoMap,
+    /// The parts that a solo leaves audible, or `None` when no part is
+    /// soloed.
+    pub heard: Option<FxHashSet<Id>>,
+}
+
+impl<P> Song<'_, P> {
+    /// True when the part `id` is not silenced by the solo of another part.
+    fn hears(&self, id: Id) -> bool {
+        self.heard.as_ref().is_none_or(|heard| heard.contains(&id))
+    }
 }
 
 /// A note that sounds in a clip: in the beats of the clip, cut at its end.
@@ -56,6 +66,8 @@ struct Sounds {
 struct ClipKey {
     stamp: u64,
     length: u64,
+    /// The bits of the start and the length of the repeated stretch.
+    repeat: Option<(u64, u64)>,
     chain: Option<ChainKey>,
 }
 
@@ -82,6 +94,8 @@ impl PartialEq for Placed {
 /// A part as the index read it last: the clips of it that sound.
 struct Kept {
     part: Arc<Part>,
+    /// A solo did not leave it silent.
+    heard: bool,
     /// A clip of it plays through its stacks.
     stacked: bool,
     /// A clip of it plays a provisional result of its stacks.
@@ -91,10 +105,11 @@ struct Kept {
 
 impl Kept {
     /// True when `part` sounds as this part did, after `then` and `now` of
-    /// the stacks: the same `Arc`, and no stack event that can change what
-    /// it plays.
-    fn holds(&self, part: &Arc<Part>, then: Generations, now: Generations) -> bool {
+    /// the stacks: the same `Arc`, the same answer of the solo, and no
+    /// stack event that can change what it plays.
+    fn holds(&self, part: &Arc<Part>, heard: bool, then: Generations, now: Generations) -> bool {
         Arc::ptr_eq(&self.part, part)
+            && self.heard == heard
             && !(self.stacked && then.restacked != now.restacked)
             && !(self.provisional && then.finished != now.finished)
     }
@@ -138,6 +153,22 @@ pub(crate) struct SongNote {
     pub clip: Id,
 }
 
+/// Which notes of the song to give. Bounds left out are open.
+#[derive(Debug, Default, serde::Deserialize, schemars::JsonSchema)]
+#[serde(default, deny_unknown_fields)]
+#[schemars(rename = "HarmonyNoteRange")]
+pub(crate) struct SongRange {
+    /// Beats of the song: the notes that sound anywhere in `from` to `to`,
+    /// and those that end at `from`.
+    pub from: Option<f64>,
+    pub to: Option<f64>,
+    /// Pitches, both included.
+    pub low: Option<u8>,
+    pub high: Option<u8>,
+    /// A clip to leave out.
+    pub except: Option<Id>,
+}
+
 /// The chord reading of the song, and what it was read from.
 #[derive(Default)]
 pub(crate) struct Harmony {
@@ -161,17 +192,26 @@ pub(crate) fn is_drums(part: &Part) -> bool {
     mapped || named || part.devices().iter().any(|d| d.kind == "drums")
 }
 
-/// The notes of `notes` that sound in a clip `length` beats long: those that
-/// start in it, cut at its end, in the order of their start.
-fn sounding<'a>(notes: impl IntoIterator<Item = &'a Note>, length: f64) -> Arc<[Sounds]> {
-    let mut out: Vec<Sounds> = notes
-        .into_iter()
-        .filter(|n| n.start >= 0.0 && n.start < length)
-        .map(|n| Sounds {
-            tone: Tone { pitch: n.pitch, start: n.start, length: n.length.min(length - n.start) },
-            velocity: n.velocity.0,
-        })
-        .collect();
+/// The notes of `notes` that sound in `clip`: those that start in it, cut at
+/// its end, in the order of their start. A looped clip plays the notes of
+/// its repeated stretch again in each repeat.
+fn sounding<'a>(notes: impl Iterator<Item = &'a Note> + Clone, clip: &Clip) -> Arc<[Sounds]> {
+    let length = clip.length;
+    let mut out: Vec<Sounds> = Vec::new();
+    let mut push = |n: &Note, start: f64| {
+        if start >= 0.0 && start < length {
+            let tone = Tone { pitch: n.pitch, start, length: n.length.min(length - start) };
+            out.push(Sounds { tone, velocity: n.velocity.0 });
+        }
+    };
+    match clip.repeat() {
+        None => notes.for_each(|n| push(n, n.start)),
+        Some((from, period)) => {
+            for (begin, _) in crate::model::repeats(from, period, length) {
+                notes.clone().filter(|n| n.start >= from && n.start < from + period).for_each(|n| push(n, begin + n.start - from));
+            }
+        }
+    }
     out.sort_by(|a, b| a.tone.start.total_cmp(&b.tone.start).then(a.tone.pitch.cmp(&b.tone.pitch)));
     out.into()
 }
@@ -181,7 +221,7 @@ impl Harmony {
     pub(crate) fn is_fresh<'a, P: Iterator<Item = &'a Arc<Part>> + Clone>(&self, song: &Song<'a, P>) -> bool {
         self.made == Some(made_of(song))
             && song.parts.clone().count() == self.parts.len()
-            && self.parts.iter().zip(song.parts.clone()).all(|(kept, part)| kept.holds(part, self.stacks, song.stacks))
+            && self.parts.iter().zip(song.parts.clone()).all(|(kept, part)| kept.holds(part, song.hears(part.id()), self.stacks, song.stacks))
     }
 
     /// The reading as it stands, if one was made.
@@ -214,10 +254,10 @@ impl Harmony {
         let mut parts = Vec::with_capacity(old.len());
         for part in song.parts.clone() {
             let kept = match old.remove(&part.id()) {
-                Some(k) if k.holds(part, self.stacks, song.stacks) => k,
+                Some(k) if k.holds(part, song.hears(part.id()), self.stacks, song.stacks) => k,
                 _ => {
                     self.counts.parts += 1;
-                    self.placements(part, &played)
+                    self.placements(part, song.hears(part.id()), &played)
                 }
             };
             parts.push(kept);
@@ -236,28 +276,29 @@ impl Harmony {
 
     /// The clips of `part` that sound, in the order of their start. A
     /// provisional result of a stack is not kept for the next update.
-    fn placements(&mut self, part: &Arc<Part>, played: &impl Fn(&Part, &Clip) -> Option<Played>) -> Kept {
-        let mut kept = Kept { part: part.clone(), stacked: false, provisional: false, placed: Vec::new() };
-        if part.is_muted() || is_drums(part) {
+    fn placements(&mut self, part: &Arc<Part>, heard: bool, played: &impl Fn(&Part, &Clip) -> Option<Played>) -> Kept {
+        let mut kept = Kept { part: part.clone(), heard, stacked: false, provisional: false, placed: Vec::new() };
+        if !heard || part.is_muted() || is_drums(part) {
             return kept;
         }
         for clip in part.clips.iter() {
             let ClipContent::Midi { notes, .. } = &clip.content else { continue };
-            if clip.muted {
+            if clip.muted || !part.plays(clip) {
                 continue;
             }
             let result = played(part, clip);
             let provisional = result.as_ref().is_some_and(|r| r.provisional);
             kept.stacked |= result.is_some();
             kept.provisional |= provisional;
-            let key = ClipKey { stamp: notes.stamp(), length: clip.length.to_bits(), chain: result.as_ref().map(|r| r.key) };
+            let repeat = clip.repeat().map(|(from, period)| (from.to_bits(), period.to_bits()));
+            let key = ClipKey { stamp: notes.stamp(), length: clip.length.to_bits(), repeat, chain: result.as_ref().map(|r| r.key) };
             let notes = match self.clips.get(&clip.id).filter(|c| c.key == key && !provisional) {
                 Some(cached) => cached.notes.clone(),
                 None => {
                     self.counts.clips += 1;
                     let read = match &result {
-                        Some(played) => sounding(&played.notes, clip.length),
-                        None => sounding(notes.iter(), clip.length),
+                        Some(played) => sounding(played.notes.iter(), clip),
+                        None => sounding(notes.iter(), clip),
                     };
                     if provisional {
                         self.clips.remove(&clip.id);
@@ -303,23 +344,30 @@ impl Harmony {
         notes
     }
 
-    /// Each note that sounds, part by part and clip by clip, as of the last
-    /// update.
-    pub(crate) fn song_notes(&self) -> Vec<SongNote> {
-        self.parts
-            .iter()
-            .flat_map(|k| k.placed.iter().map(move |p| (k.part.id(), p)))
-            .flat_map(|(part, p)| {
-                p.notes.iter().map(move |n| SongNote {
-                    pitch: n.tone.pitch,
-                    start: p.start + n.tone.start,
-                    length: n.tone.length,
-                    velocity: n.velocity,
-                    part,
-                    clip: p.clip,
-                })
-            })
-            .collect()
+    /// Each note of the range that sounds, part by part and clip by clip, as
+    /// of the last update.
+    pub(crate) fn notes_in(&self, range: &SongRange) -> Vec<SongNote> {
+        let (from, to) = (range.from.unwrap_or(f64::NEG_INFINITY), range.to.unwrap_or(f64::INFINITY));
+        let (low, high) = (range.low.unwrap_or(0), range.high.unwrap_or(u8::MAX));
+        let mut out = Vec::new();
+        for kept in &self.parts {
+            for placed in kept.placed.iter().filter(|p| range.except != Some(p.clip)) {
+                for n in placed.notes.iter() {
+                    let start = placed.start + n.tone.start;
+                    if start < to && start + n.tone.length >= from && (low..=high).contains(&n.tone.pitch) {
+                        out.push(SongNote {
+                            pitch: n.tone.pitch,
+                            start,
+                            length: n.tone.length,
+                            velocity: n.velocity,
+                            part: kept.part.id(),
+                            clip: placed.clip,
+                        });
+                    }
+                }
+            }
+        }
+        out
     }
 
     /// Forget the reading: the next update reads the whole song.

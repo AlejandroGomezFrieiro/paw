@@ -12,6 +12,8 @@ The limits page lists what paw does not do, and the known limits of what it does
   - The reading uses steps of half a beat, so it reads a chord shorter than about a beat as passing tones.
   - The arrange ruler does not show the chords and the key. The piano roll
     shows them, and the `rulerplus` extension shows them on the ruler.
+  - The reading does not use what a subproject plays: the parts inside it and the clips that place it are left out.
+  - A send does not carry a solo to the reading, only the outputs of the parts do.
   - A slash chord can have a bass that is not a chord tone, and its name then comes from the full set of pitches, so C G B D is Cmaj9 and not G/C.
   - paw reads the full song again after each edit, which is fast for songs of some thousands of notes but is not incremental.
 - Snippets:

@@ -203,7 +203,7 @@ local record api
    harmony_fresh: function(step: number): boolean
    harmony_is_drums: function(part: integer): boolean
    harmony_keys_of: function(notes: {types.HarmonyNote}, bars: {number}, chords?: {types.HarmonyChordTime}): {types.HarmonyKey}
-   harmony_notes: function(step: number): {types.HarmonySongNote}
+   harmony_notes: function(step: number, range?: types.HarmonyNoteRange): {types.HarmonySongNote}
    harmony_qualities: function(): {types.HarmonyQuality}
    harmony_reading: function(step: number, from?: number, to?: number): types.HarmonyReading
    harmony_reset: function()

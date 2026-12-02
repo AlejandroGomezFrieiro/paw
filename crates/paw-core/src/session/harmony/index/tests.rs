@@ -5,7 +5,7 @@ use serde_json::{Map, Value};
 
 use super::*;
 use crate::model::modifiers::{ChainKey, Midi};
-use crate::model::{Clip, ClipContent, Note, Notes, Part, Velocity};
+use crate::model::{Clip, ClipContent, ClipLane, LaneId, Note, Notes, Part, TakeId, Velocity};
 
 fn note(pitch: u8, start: f64, length: f64) -> Note {
     Note { start, length, pitch, velocity: Velocity(100), meta: Map::new(), lyric: None, id: 0, attr: None }
@@ -51,7 +51,7 @@ impl Fixture {
     }
 
     fn update_with(&mut self, parts: &[Arc<Part>], stacks: Generations, played: impl Fn(&Part, &Clip) -> Option<Played>) -> &Reading {
-        let song = Song { parts: parts.iter(), stacks, step: 0.5, tempo: 0, map: &self.map };
+        let song = Song { parts: parts.iter(), stacks, step: 0.5, tempo: 0, map: &self.map, heard: None };
         self.index.update(&song, played);
         self.index.reading().expect("a reading after an update")
     }
@@ -112,7 +112,7 @@ fn muted_and_drum_parts_and_hidden_notes_do_not_sound() {
         part(6, "Keys", vec![clip(60, 8.0, 4.0, trimmed)]),
     ];
     f.update(&parts);
-    let notes: Vec<(u8, f64, f64)> = f.index.song_notes().iter().map(|n| (n.pitch, n.start, n.length)).collect();
+    let notes: Vec<(u8, f64, f64)> = f.index.notes_in(&SongRange::default()).iter().map(|n| (n.pitch, n.start, n.length)).collect();
     assert_eq!(notes, [(64, 8.0, 4.0), (67, 11.0, 1.0)]);
 }
 
@@ -122,7 +122,7 @@ fn another_step_reads_the_song_again() {
     let parts = song_parts();
     f.update(&parts);
     let readings = f.index.counts().readings;
-    let song = Song { parts: parts.iter(), stacks: Generations::default(), step: 0.25, tempo: 0, map: &f.map };
+    let song = Song { parts: parts.iter(), stacks: Generations::default(), step: 0.25, tempo: 0, map: &f.map, heard: None };
     assert!(!f.index.is_fresh(&song), "a reading of another step is not fresh");
     f.index.update(&song, |_, _| None);
     assert_eq!(f.index.counts().readings, readings + 1);
@@ -156,4 +156,57 @@ fn a_job_that_ends_changes_a_provisional_reading_under_the_same_key() {
     let again = Generations { finished: 2, restacked: 0 };
     f.update_with(&parts, again, stacked(&unprocessed, false));
     assert_eq!(f.index.counts().parts, counts.parts, "a part with no provisional result stays after another job ends");
+}
+
+/// The notes of the song as `(pitch, start, length)`.
+fn heard(index: &Harmony) -> Vec<(u8, f64, f64)> {
+    index.notes_in(&SongRange::default()).iter().map(|n| (n.pitch, n.start, n.length)).collect()
+}
+
+#[test]
+fn a_take_that_does_not_play_is_left_out() {
+    let mut f = Fixture::new();
+    let mut keys = (*part(1, "Keys", vec![])).clone();
+    let mut lane = ClipLane::new(LaneId::new(1), TakeId::new(1), "midi".parse().expect("a kind"));
+    lane.takes.push(crate::model::Take { id: TakeId::new(2), name: "second".into() });
+    keys.add_clip_lane(lane);
+    for (id, take, pitch) in [(10, 1, 60), (11, 2, 72)] {
+        let mut on_take = (*clip(id, 0.0, 4.0, vec![note(pitch, 0.0, 4.0)])).clone();
+        on_take.take = Some(TakeId::new(take));
+        keys.clips.push(Arc::new(on_take));
+    }
+    f.update(&[Arc::new(keys)]);
+    assert_eq!(heard(&f.index), [(60, 0.0, 4.0)]);
+}
+
+#[test]
+fn a_looped_clip_plays_its_notes_in_each_repeat_and_stops_at_its_end() {
+    let mut f = Fixture::new();
+    let mut looped = (*clip(10, 8.0, 10.0, vec![note(60, 0.0, 1.0), note(64, 2.0, 1.0), note(67, 5.0, 1.0)])).clone();
+    (looped.looped, looped.loop_length) = (true, Some(4.0));
+    f.update(&[part(1, "Keys", vec![Arc::new(looped)])]);
+    assert_eq!(heard(&f.index), [(60, 8.0, 1.0), (64, 10.0, 1.0), (60, 12.0, 1.0), (64, 14.0, 1.0), (60, 16.0, 1.0)]);
+}
+
+#[test]
+fn a_solo_leaves_only_the_parts_it_keeps_audible() {
+    let mut f = Fixture::new();
+    let parts = song_parts();
+    let heard_ids: FxHashSet<Id> = [2].into_iter().collect();
+    let song = Song { parts: parts.iter(), stacks: Generations::default(), step: 0.5, tempo: 0, map: &f.map, heard: Some(heard_ids) };
+    f.index.update(&song, |_, _| None);
+    assert!(f.index.notes_in(&SongRange::default()).iter().all(|n| n.part == 2), "only part 2 sounds");
+    let all = Song { parts: parts.iter(), stacks: Generations::default(), step: 0.5, tempo: 0, map: &f.map, heard: None };
+    assert!(!f.index.is_fresh(&all), "ending the solo is a change");
+    f.index.update(&all, |_, _| None);
+    assert!(f.index.notes_in(&SongRange::default()).iter().any(|n| n.part == 1), "part 1 sounds again");
+}
+
+#[test]
+fn a_range_gives_the_notes_that_sound_in_it() {
+    let mut f = Fixture::new();
+    f.update(&song_parts());
+    let range = SongRange { from: Some(4.0), to: Some(8.0), low: Some(50), high: Some(52), except: Some(12) };
+    let got: Vec<(u8, Id)> = f.index.notes_in(&range).iter().map(|n| (n.pitch, n.clip)).collect();
+    assert_eq!(got, [(52, 10), (50, 11)], "a note that ends where the range starts is in it");
 }

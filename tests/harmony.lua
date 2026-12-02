@@ -513,15 +513,47 @@ test("harmony: the chords MIDI LSP's engine hears flow into the reading and the 
   if not ok then error(err, 0) end
 end)
 
+--- The notes of a clip as it plays them from its start: through its stack,
+--- with the repeats of a looped clip.
+local function played(c)
+  local notes = #c.modifiers > 0 and api.clip_played(c.id).notes or api.clip_notes(c.id)
+  if not c.loop or not c.loop_length or c.loop_length <= 0 then return notes end
+  local from, period = c.loop_start, c.loop_length
+  local first = from - period * math.ceil(from / period)
+  local out = {}
+  for k = 0, math.max(0, math.ceil((c.length - first) / period)) - 1 do
+    local begin = first + k * period
+    for _, n in ipairs(notes) do
+      if n.start >= from and n.start < from + period then
+        out[#out + 1] = { pitch = n.pitch, start = begin + n.start - from, length = n.length }
+      end
+    end
+  end
+  return out
+end
+
+--- Whether the first MIDI lane of a part is muted, which silences its clips.
+local function lane_muted(id)
+  for _, lane in ipairs(paw.lanes.clip_lanes(id)) do
+    if lane.kind == "midi" then return lane.mute end
+  end
+  return false
+end
+
 --- The notes that sound, read from the project without `paw.harmony`.
 local function sounding()
   local out = {}
+  local parts = {}
+  local solo = false
   for _, id in ipairs(api.part_list()) do
-    local t = api.part_get(id)
-    if not t.mute and not H.is_drums(t) then
-      for _, c in ipairs(api.clip_list(id)) do
+    parts[#parts + 1] = api.part_get(id)
+    solo = solo or parts[#parts].solo
+  end
+  for _, t in ipairs(parts) do
+    if not t.mute and not H.is_drums(t) and (t.solo or not solo) and not lane_muted(t.id) then
+      for _, c in ipairs(api.clip_list(t.id)) do
         if c.kind == "midi" and not c.muted then
-          for _, n in ipairs(api.clip_notes(c.id)) do
+          for _, n in ipairs(played(c)) do
             if n.start >= 0 and n.start < c.length then
               local length = math.min(n.length, c.length - n.start)
               out[#out + 1] = string.format("%d@%.17g+%.17g", n.pitch, c.start + n.start, length)
@@ -586,10 +618,15 @@ test("harmony: after random edits, the chord reading is the reading of all the n
     local out = {}
     for _, id in ipairs(api.part_list()) do
       for _, c in ipairs(api.clip_list(id)) do
-        out[#out + 1] = c
+        if c.kind == "midi" then out[#out + 1] = c end
       end
     end
     return out
+  end
+  local function midi_lane(part)
+    for _, lane in ipairs(paw.lanes.clip_lanes(part)) do
+      if lane.kind == "midi" then return lane end
+    end
   end
   local edits = {
     function(c) -- a note's pitch
@@ -618,6 +655,26 @@ test("harmony: after random edits, the chord reading is the reading of all the n
     function(c) api.clip_add(c.part, { start = rand(0, 3) * 4, length = 4, notes = random_notes(4) }) end,
     function(c) api.clip_remove(c.id) end,
     function() api.project_set({ sig_num = rand(2, 5) }) end,
+    function() api.tempo_set(rand(0, 24), rand(60, 180), rand(2) == 1) end,
+    function(c) api.part_set(c.part, { solo = not api.part_get(c.part, "solo") }) end,
+    function(c)
+      local lane = midi_lane(c.part)
+      if lane then api.lane_set(lane.id, { mute = not lane.mute }) end
+    end,
+    function(c)
+      local looped = not c.loop
+      api.clip_set(c.id, { loop = looped, loop_length = quarter(1, 3), loop_start = 0 })
+    end,
+    function(c)
+      local stack = rand(3) == 1 and {} or { { kind = "transpose", params = { semitones = rand(-5, 5) } } }
+      api.clip_set(c.id, { modifiers = stack })
+    end,
+    function()
+      local nest = api.nest_add({ name = "Inner", length = 16 })
+      local inner = api.part_add({ name = "Inner", nest = nest })
+      api.clip_add(inner, { start = 0, length = 4, notes = random_notes(4) })
+      api.clip_add(paw.add_part({ name = "Row" }).id, { nest = nest, start = rand(0, 2) * 4 })
+    end,
   }
   local steps = { 0.5, 0.5, 0.25, 1, 0.75 }
   local bad, read = nil, 0
