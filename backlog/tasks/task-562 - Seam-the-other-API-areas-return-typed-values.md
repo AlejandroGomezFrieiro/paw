@@ -1,10 +1,10 @@
 ---
 id: TASK-562
 title: 'Seam: the other API areas return typed values'
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-01T17:00:00Z'
-updated_date: '2026-12-02T07:04:00Z'
+updated_date: '2026-12-02T08:07:00Z'
 labels:
   - agent:builder
   - architecture
@@ -56,4 +56,8 @@ ADR 0118 after the tracer: move the remaining api/*.rs areas and scene.rs, fs_ap
 2026-12-02: builder spawned.
 
 2026-12-02: the m-23 row functions are typed by its pattern; R1 (TASK-587) starts after the area of clips and parts is typed.
+
+2026-12-02: partial delivery on branch task-562-seam-typed-api-areas (404dae1, 00f815a, merge 3eb63e7): transport, parts, automation, graph, bakes, midi, devices, project, undo typed (10 areas with clips, about 190 functions; // @return 408 to 238; types.tl 2066 to 1660 lines). TASK-96 #5 and #7 done, #6 (ParamSchema) not. Rest in TASK-594, TASK-595, TASK-596, TASK-597. In review.
+
+2026-12-02: merged part in 2b24fb4 (with review fixes 8ed2e5f). The other 11 areas are TASK-594 to TASK-597; TASK-96 #6 (ParamSchema) is open there.
 <!-- SECTION:NOTES:END -->

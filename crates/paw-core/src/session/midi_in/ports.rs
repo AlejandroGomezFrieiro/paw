@@ -11,8 +11,19 @@ use paw_engine::midi_filter::{Control as FilterControl, MidiFilter, Rule};
 use paw_engine::midi_out::{MidiOut, MidiOutputs};
 use paw_types::EventKind;
 use rtrb::{Consumer, Producer};
-use serde::Deserialize;
-use serde_json::{Value, json};
+use serde::{Deserialize, Serialize};
+
+/// A MIDI port, as `paw.api.midi_inputs` and `midi_outputs` list it:
+/// `own` for a port of paw's own, `open` (inputs only) when paw reads it.
+#[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
+#[schemars(rename = "MidiPort")]
+pub(crate) struct MidiPortView {
+    pub id: String,
+    pub name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub open: Option<bool>,
+    pub own: bool,
+}
 
 /// A control of MIDI input that parts do not get, as a script names it:
 /// a key (`note`) or a controller (`cc`), from the port of that name (every
@@ -160,7 +171,7 @@ impl MidiIo {
     }
 
     /// The input ports, as `paw.midi.inputs()` lists them.
-    pub(in crate::session) fn inputs_list(&self) -> Value {
+    pub(in crate::session) fn inputs_list(&self) -> Vec<MidiPortView> {
         let ports = match &self.inputs {
             Some(inputs) => inputs.ports(),
             None => {
@@ -181,31 +192,24 @@ impl MidiIo {
                 test.chain(own).collect()
             }
         };
-        Value::Array(
-            ports
-                .into_iter()
-                .map(|p| json!({ "id": p.id, "name": p.name, "open": p.open, "own": p.own }))
-                .collect(),
-        )
+        ports.into_iter().map(|p| MidiPortView { id: p.id, name: p.name, open: Some(p.open), own: p.own }).collect()
     }
 
-    /// The output ports, and those of our own that others read from.
-    pub(in crate::session) fn outputs_list(&self) -> Value {
+    /// The output ports, as `paw.midi.outputs()` lists them.
+    pub(in crate::session) fn outputs_list(&self) -> Vec<MidiPortView> {
         let ports = self.out.as_ref().map(MidiOutputs::ports).unwrap_or_default();
-        let mut list: Vec<Value> = ports
-            .into_iter()
-            .map(|p| json!({ "id": p.id, "name": p.name, "own": p.own }))
-            .collect();
+        let mut list: Vec<MidiPortView> =
+            ports.into_iter().map(|p| MidiPortView { id: p.id, name: p.name, open: None, own: p.own }).collect();
         // Without a sequencer the ports of our own are still listed.
         if self.out.is_none() {
-            list.extend(
-                self.out_own
-                    .iter()
-                    .enumerate()
-                    .map(|(i, name)| json!({ "id": format!("own:{i}"), "name": name, "own": true })),
-            );
+            list.extend(self.out_own.iter().enumerate().map(|(i, name)| MidiPortView {
+                id: format!("own:{i}"),
+                name: name.clone(),
+                open: None,
+                own: true,
+            }));
         }
-        Value::Array(list)
+        list
     }
 
     /// Make an input port of paw's own named `name`, kept through engine

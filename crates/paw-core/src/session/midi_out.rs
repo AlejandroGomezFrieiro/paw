@@ -2,7 +2,6 @@
 //! `paw_engine::midi_out`), and ports of our own that other programs read.
 
 use anyhow::Result;
-use serde_json::Value;
 
 use super::Session;
 
@@ -17,7 +16,7 @@ impl Session {
     }
 
     /// The ports MIDI can be sent to, and ours that others read from.
-    pub(crate) fn midi_outputs(&self) -> Value {
+    pub(crate) fn midi_outputs(&self) -> Vec<super::MidiPortView> {
         self.midi.outputs_list()
     }
 

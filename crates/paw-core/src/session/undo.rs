@@ -29,7 +29,6 @@ use std::sync::Arc;
 
 use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
 
 use super::document::Adjusting;
 use super::{FILE_VERSION, Session};
@@ -40,7 +39,7 @@ use crate::model::{Clip, ClipContent, CustomContent, DeviceInst, Id, Lane, Note,
 const DIFF_ITEMS: usize = 200;
 
 /// Whether the last step can be made again with other parameters.
-#[derive(Serialize, Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Serialize, Clone, Copy, PartialEq, Eq, Debug, schemars::JsonSchema)]
 #[serde(rename_all = "lowercase")]
 pub(crate) enum AdjustStatus {
     /// The project is now as it was before the step: run the command again.
@@ -53,8 +52,31 @@ pub(crate) enum AdjustStatus {
     Kept,
 }
 
+/// What differs from one state of the undo tree to another
+/// (`Session::undo_diff`): `items` are lines that say what changed,
+/// `project` the fields of the project that did.
+#[derive(Serialize, schemars::JsonSchema)]
+pub(crate) struct UndoDiff {
+    #[serde(flatten)]
+    diff: Diff,
+    from: StateId,
+    to: StateId,
+}
+
+/// A checkpoint on disk.
+#[derive(Debug, Serialize, schemars::JsonSchema)]
+pub(crate) struct Checkpoint {
+    pub file: PathBuf,
+    pub name: String,
+    pub time: f64,
+    /// The state that it names: only from `checkpoint_write`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub state: Option<StateId>,
+}
+
 /// What [`Session::undo_adjust`] found: `label` names the current step.
-#[derive(Serialize)]
+#[derive(Serialize, schemars::JsonSchema)]
+#[schemars(rename = "UndoAdjust")]
 pub(crate) struct AdjustStart {
     pub status: AdjustStatus,
     pub label: Option<String>,
@@ -204,7 +226,7 @@ impl Session {
 
     /// What differs from state `a` to state `b`. `b` defaults to the current
     /// state and `a` to `b`'s parent, which is what `b`'s step changed.
-    pub(crate) fn undo_diff(&mut self, a: Option<StateId>, b: Option<StateId>) -> Result<Value> {
+    pub(crate) fn undo_diff(&mut self, a: Option<StateId>, b: Option<StateId>) -> Result<UndoDiff> {
         self.doc.undo.history.set_current_snapshot(self.doc.undo.checkpoint.clone());
         let b = b.unwrap_or(self.doc.undo.history.current());
         let to = self
@@ -220,10 +242,7 @@ impl Session {
             .doc.undo.history
             .get(a)
             .with_context(|| format!("no state {a} in the undo tree"))?;
-        let mut value = diff(&from.snapshot, &to.snapshot);
-        value["from"] = json!(a);
-        value["to"] = json!(b);
-        Ok(value)
+        Ok(UndoDiff { diff: diff(&from.snapshot, &to.snapshot), from: a, to: b })
     }
 
     /// The project as it was in state `id` (the current one by default), as
@@ -249,7 +268,7 @@ impl Session {
     /// Write a state beside the project under `name`, and name it so in the
     /// tree: the current one (with the open step closed) unless `id` says
     /// which.
-    pub(crate) fn checkpoint_write(&mut self, name: &str, id: Option<StateId>) -> Result<Value> {
+    pub(crate) fn checkpoint_write(&mut self, name: &str, id: Option<StateId>) -> Result<Checkpoint> {
         let name = name.trim();
         if name.is_empty() {
             bail!("a checkpoint needs a name");
@@ -288,11 +307,11 @@ impl Session {
         let ms = ((time * 1000.0) as u64).max(newest.map_or(0, |ms| ms + 1));
         let path = dir.join(format!("{ms}-{}.json", encode(name)));
         self.files_watch.own().write_file(&path, serde_json::to_string(&file)?.as_bytes(), false)?;
-        Ok(json!({ "file": path, "name": name, "time": time, "state": id }))
+        Ok(Checkpoint { file: path, name: name.to_string(), time, state: Some(id) })
     }
 
     /// The checkpoints kept beside the project, oldest first.
-    pub(crate) fn checkpoint_list(&self) -> Value {
+    pub(crate) fn checkpoint_list(&self) -> Vec<Checkpoint> {
         let mut out: Vec<(f64, String, PathBuf)> = Vec::new();
         if let Some(dir) = self.checkpoint_dir()
             && let Ok(entries) = std::fs::read_dir(&dir)
@@ -311,11 +330,9 @@ impl Session {
             }
         }
         out.sort_by(|a, b| a.0.total_cmp(&b.0));
-        Value::Array(
-            out.into_iter()
-                .map(|(time, name, file)| json!({ "file": file, "name": name, "time": time }))
-                .collect(),
-        )
+        out.into_iter()
+            .map(|(time, name, file)| Checkpoint { file, name, time, state: None })
+            .collect()
     }
 
     fn checkpoint_path(&self, file: &str) -> Result<PathBuf> {
@@ -452,7 +469,9 @@ pub(super) fn share_with(new: &mut Project, old: &Project) {
 
 // --- diff --------------------------------------------------------------------
 
-#[derive(Default, Serialize)]
+/// How many of a kind of thing a diff added, removed and changed.
+#[derive(Default, Serialize, schemars::JsonSchema)]
+#[schemars(rename = "DiffCount")]
 struct Count {
     added: usize,
     removed: usize,
@@ -469,8 +488,8 @@ impl Count {
 /// compares one area (the project's own fields, parts, devices, clips with
 /// their notes, automation lanes) and adds its lines to `items` in that
 /// order.
-#[derive(Default, Serialize)]
-struct Diff {
+#[derive(Default, Serialize, schemars::JsonSchema)]
+pub(crate) struct Diff {
     parts: Count,
     devices: Count,
     clips: Count,
@@ -482,6 +501,7 @@ struct Diff {
     same: bool,
     /// Lines left out after [`DIFF_ITEMS`].
     #[serde(skip)]
+    #[schemars(skip)]
     more: usize,
 }
 
@@ -811,7 +831,7 @@ impl Diff {
         }
     }
 
-    fn finish(mut self) -> Value {
+    fn finish(mut self) -> Self {
         if self.more > 0 {
             let more = self.more;
             self.items.push(format!("… and {more} more"));
@@ -820,7 +840,7 @@ impl Diff {
             && [&self.parts, &self.devices, &self.clips, &self.notes, &self.lanes]
                 .iter()
                 .all(|c| c.total() == 0);
-        serde_json::to_value(self).expect("a diff is plain data")
+        self
     }
 }
 
@@ -831,7 +851,7 @@ impl Diff {
 /// and pitch with anything else different is changed, a note that moved in
 /// time or pitch is one removed and one added. Notes of clips added or
 /// removed are not counted.
-pub(super) fn diff(a: &Project, b: &Project) -> Value {
+pub(super) fn diff(a: &Project, b: &Project) -> Diff {
     let mut d = Diff::default();
     d.project(a, b);
     d.parts(a, b);
@@ -890,6 +910,11 @@ fn diff_notes(was: &Notes, now: &Notes) -> Count {
 mod tests {
     use super::*;
     use crate::model::{LaneBase, Target};
+    use serde_json::{Value, json};
+
+    fn diff(a: &Project, b: &Project) -> Value {
+        serde_json::to_value(super::diff(a, b)).unwrap()
+    }
 
     #[test]
     fn names_survive_a_file_name() {

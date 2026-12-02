@@ -76,54 +76,6 @@ local record types is base.Types, schema.Types
 
   -- The project and its parts (session/document/project.rs and parts.rs)
 
-  --- What `paw.api.part_add` takes (`PartOpts`): `index` from 1; `nest`
-  --- to make the part in that subproject.
-  record PartOptions
-    name: string
-    index: integer
-    volume: number
-    pan: number
-    output: integer
-    color: string
-    nest: integer
-  end
-
-  --- What `paw.api.part_list` takes: `nest` lists the parts of that
-  --- subproject, `all` every part; neither, the song's.
-  record PartListOptions
-    nest: integer
-    all: boolean
-  end
-
-  --- `follow` plays a subproject at the song's tempo where each clip is,
-  --- `own` at its own.
-  enum NestTempoMode
-    "follow"
-    "own"
-  end
-
-  --- The tempo of a subproject (`model::NestTempo`): with `follow`, `kept`
-  --- is the song's tempo over it when it was made; with `own`, `points`,
-  --- the first at beat 0.
-  record NestTempo
-    mode: NestTempoMode
-    kept: {types.TempoChange}
-    points: {types.TempoChange}
-  end
-
-  --- `follow` takes the song's meter where each clip is, `own` its own.
-  enum NestMeterMode
-    "follow"
-    "own"
-  end
-
-  --- The meter of a subproject (`model::NestMeter`): with `own`,
-  --- `changes`, the first at beat 0.
-  record NestMeter
-    mode: NestMeterMode
-    changes: {types.SigChange}
-  end
-
   --- A subproject (`Document::nest_view`): `length` in beats, `master` its
   --- master part, `parts` its other parts in order, `used` whether the
   --- song plays it.
@@ -131,8 +83,8 @@ local record types is base.Types, schema.Types
     id: integer
     name: string
     length: number
-    tempo: NestTempo
-    meter: NestMeter
+    tempo: types.NestTempo
+    meter: types.NestMeter
     master: integer
     parts: {integer}
     kind: string
@@ -146,128 +98,7 @@ local record types is base.Types, schema.Types
     used: boolean
   end
 
-  --- What `paw.api.nest_add` takes (`NestOpts`).
-  record NestOptions
-    name: string
-    length: number
-    tempo: NestTempo
-    meter: NestMeter
-    kind: string
-    meta: types.Meta
-  end
-
-  --- What `paw.api.nest_save` takes (`session::save::SaveOpts`): the
-  --- subproject's `name`, the view's `parts` (of one place) and its time
-  --- `from` and `to` in that place's beats, the subproject's `meter`, and
-  --- `own_row` for a row of its own rather than per part.
-  record NestSaveOptions
-    name: string
-    parts: {integer}
-    from: number
-    to: number
-    meter: NestMeter
-    own_row: boolean
-  end
-
-  --- A row that `paw.api.nest_save` gives a block per part, and the
-  --- part of the subproject that the block plays (`session::save::HostRow`).
-  record NestHostRow
-    row: integer
-    part: integer
-  end
-
-  --- What `paw.api.nest_save` did (`session::save::Saved`): the `nest`,
-  --- per part the `rows` that get a block, with a row of its own the
-  --- return `row`, the subproject's `parts`, the routes that changed
-  --- at the boundary, in words (`changes`), the song's `group` that the
-  --- return row is in, and the `buses` that no longer get the time when the
-  --- row plays into the master because the parts played into several.
-  record NestSaved
-    nest: integer
-    rows: {NestHostRow}
-    row: integer
-    parts: {integer}
-    changes: {string}
-    group: integer
-    buses: {integer}
-  end
-
-  --- What `paw.api.scope_export` takes (`session::export::ExportOpts`):
-  --- the project's `name`, the view's `parts` (of one place) and its
-  --- time `from` and `to` in that place's beats.
-  record ScopeExportOptions
-    name: string
-    parts: {integer}
-    from: number
-    to: number
-  end
-
-  --- What `paw.api.nest_export` and `paw.api.scope_export` wrote
-  --- (`session::export::Exported`): the new `project.toml` (`path`), how
-  --- many `parts` and `media` files, the media files that are `missing`,
-  --- and the routes cut at the edge of a view, in words (`changes`).
-  record NestExported
-    path: string
-    parts: integer
-    media: integer
-    missing: {string}
-    changes: {string}
-  end
-
-  --- What `paw.api.nest_promote` did (`session::promote::Promoted`): the
-  --- `group` part (nil for a subproject saved per part), the
-  --- subproject's `parts` (per part: the rows its clips went back to),
-  --- the block's window `from` and `to` and `zero` (song beats), and the
-  --- targets of the lanes that were made one (`combined`).
-  record NestPromoted
-    group: integer
-    parts: {integer}
-    from: number
-    to: number
-    zero: number
-    combined: {string}
-  end
-
-  --- A file of a project kept in a folder (`Session::project_files`).
-  record ProjectFile
-    path: string
-    modified: boolean
-    what: string
-    part: integer
-    clip: integer
-  end
-
-  --- How `paw.api.project_load` and `project_recover` open a project
-  --- (`OpenOpts`): devices offline. `as_path` only for `project_recover`.
-  record OpenOptions
-    plugins_offline: boolean
-    offline: {integer}
-    as_path: string
-  end
-
   -- Devices (session/devices.rs, session/document/devices.rs) ----
-
-  --- A kind of device installed (`devices.rs` `type_json`).
-  record DeviceType
-    kind: string
-    name: string
-    category: string
-    format: string
-    vendor: string
-    params: {types.ParamInfo}
-    id: string
-    version: string
-    features: {string}
-  end
-
-  --- What `paw.api.device_find` looks for: each part optional.
-  record DeviceQuery
-    kind: string
-    format: string
-    id: string
-    name: string
-    vendor: string
-  end
 
   --- The owner of a chain, as a handle of `paw.chain` (`OwnerRef` in
   --- model/owner.rs): a part, `{ part = id }`.
@@ -449,43 +280,6 @@ local record types is base.Types, schema.Types
     name: string
     split: ChainSplit
   end
-
-  --- What `paw.api.device_add` takes (`DeviceOpts`): `index` from 1.
-  record DeviceOptions
-    index: integer
-    params: {string: number}
-    state: string
-  end
-
-  --- A request to a device, as `paw.api.device_call` makes it.
-  record DeviceCallData
-    method: string
-    data: string
-  end
-
-  --- A preset for `paw.api.device_load` (`PresetLoad`).
-  record PresetLoad
-    name: string
-    state: string
-    params: {string: number}
-    factory: string
-    call: DeviceCallData
-  end
-
-  --- A device that refused data of `device_post`.
-  record DeviceRefusal
-    device: integer
-    error: string
-  end
-
-  --- What `plugins_add_dir` found: device kinds, and notes on the files
-  --- that paw cannot use.
-  record PluginDir
-    kinds: {string}
-    notes: {string}
-  end
-
-  -- Clips (session/document/clips.rs, session.rs clip_json) ------------------
 
   -- Kinds (paw-types/src/stream.rs) -------------------------------------------
 
@@ -688,62 +482,10 @@ local record types is base.Types, schema.Types
     signals: {Signal}
   end
 
-  --- A MIDI 2.0 clip file (`clipfile`): `length` in beats; `skipped` says
-  --- what the file held that a clip has no place for (`midi2_read` only).
-  record Midi2Clip
-    notes: {types.Note}
-    controls: {types.Control}
-    length: number
-    skipped: {string}
-  end
-
-  -- Cues (session/cues.rs) ---------------------------------------------------
-
   -- Automation (session/document/automation.rs) ------------------------------
-
-  --- One of the states of a state lane (`model::LaneState`).
-  record LaneState
-    name: string
-    state: string
-    params: {string: number}
-    call: DeviceCallData
-    program: integer
-    bank: integer
-  end
-
-  --- What `paw.api.lane_add` takes (`LaneOpts`): `node` is the macro of a
-  --- `macro` lane or the send node of a `send` lane, whose `param` is
-  --- `level` (the default) or `mute`. In place of `target`, `to` names the
-  --- end of the wire of the lane: `{ node = id, param = key }`, or
-  --- `{ node = id, port = "state" }`.
-  record LaneOptions
-    target: types.LaneTarget
-    to: types.WireEnd
-    name: string
-    device: integer
-    param: string
-    node: integer
-    enabled: boolean
-    points: {LanePoint}
-    states: {LaneState}
-  end
 
   --- An automation point: `{ beat, value }`.
   type LanePoint = {number, number}
-
-  enum LaneShape
-    "linear"
-    "hold"
-    "smooth"
-  end
-
-  --- The shape of the stretch that leaves the point at `beat`
-  --- (`model::Segment`); `tension` -1 to 1.
-  record LaneSegment
-    beat: number
-    shape: LaneShape
-    tension: number
-  end
 
   -- Tempo (tempo_api.rs) --------------------------------------------------------
 
@@ -992,117 +734,6 @@ local record types is base.Types, schema.Types
     back_after: integer
   end
 
-  --- A MIDI port (`midi_inputs`, `midi_outputs`); `own` for a port of paw's.
-  record MidiPort
-    id: string
-    name: string
-    open: boolean
-    own: boolean
-  end
-
-  enum PreviewState
-    "loading"
-    "playing"
-    "ended"
-    "failed"
-  end
-
-  --- `paw.api.preview_get()` (`Session::preview_view`): times in seconds,
-  --- `outline` the loudest sample of each of 256 stretches of the file.
-  record Preview
-    file: string
-    level: number
-    state: PreviewState
-    error: string
-    position: number
-    length: number
-    outline: {number}
-  end
-
-  -- Undo (session/undo.rs, session/document/undo_tree.rs) ------------------------
-
-  --- One state of the undo tree.
-  record UndoState
-    id: integer
-    parent: integer
-    children: {integer}
-    redo: integer
-    time: number
-    label: string
-    keys: string
-    name: string
-    keep: boolean
-    current: boolean
-    saved: boolean
-  end
-
-  --- `paw.api.undo_tree()` (`Document::undo_tree`).
-  record UndoTree
-    current: integer
-    root: integer
-    saved: integer
-    limit: integer
-    pending: boolean
-    states: {UndoState}
-    bytes: integer
-    byte_limit: integer
-  end
-
-  --- `paw.api.undo_file_open()` (`Session::undo_file_open`): how many states
-  --- came back from the undo file, or `stale` when it is for other files.
-  record UndoFileOpen
-    states: integer
-    stale: boolean
-  end
-
-  --- How many of a kind of thing a diff added, removed and changed.
-  record DiffCount
-    added: integer
-    removed: integer
-    changed: integer
-  end
-
-  --- `paw.api.undo_diff()` (`undo::diff`): `items` are lines that say what
-  --- changed, `project` the fields of the project that did.
-  record UndoDiff
-    parts: DiffCount
-    devices: DiffCount
-    clips: DiffCount
-    notes: DiffCount
-    lanes: DiffCount
-    project: {string}
-    items: {string}
-    same: boolean
-    from: integer
-    to: integer
-  end
-
-  --- What `paw.api.undo_adjust()` found (`undo::AdjustStatus`): `ready`,
-  --- the project is as it was before the last step; `old`, the current
-  --- state has later ones; `other`, the current step is not the command's;
-  --- `kept`, the step was saved or named and cannot change.
-  enum AdjustStatus
-    "ready"
-    "old"
-    "other"
-    "kept"
-  end
-
-  --- `paw.api.undo_adjust()`: whether the last step can be made again, and
-  --- the name that the current step had.
-  record UndoAdjust
-    status: AdjustStatus
-    label: string
-  end
-
-  --- A checkpoint on disk; `state` only from `checkpoint_write`.
-  record Checkpoint
-    file: string
-    name: string
-    time: number
-    state: integer
-  end
-
   --- A device as a project file holds it (`model::DeviceInst`).
   record DeviceData
     id: integer
@@ -1173,8 +804,8 @@ local record types is base.Types, schema.Types
     target: LaneTargetData
     enabled: boolean
     points: {LanePoint}
-    shapes: {LaneSegment}
-    states: {LaneState}
+    shapes: {types.LaneSegment}
+    states: {types.LaneState}
   end
 
   --- A part as a project file holds it (`model::Part`).
@@ -1213,8 +844,8 @@ local record types is base.Types, schema.Types
     id: integer
     name: string
     length: number
-    tempo: NestTempo
-    meter: NestMeter
+    tempo: types.NestTempo
+    meter: types.NestMeter
     master: integer
     kind: string
     meta: types.Meta
@@ -1239,44 +870,7 @@ local record types is base.Types, schema.Types
     meta: types.Meta
   end
 
-  -- Media and renders (session/media.rs, session/render.rs) -------------------
-
   -- Bakes (bake/, session/stretching.rs) ----------------------------------------
-
-  --- Where a bake is: being made, waiting for its moment or for room,
-  --- held until the first edit, failed, or made.
-  enum BakeState
-    "running"
-    "waiting"
-    "held"
-    "failed"
-    "ready"
-  end
-
-  --- Why a bake is wanted, most first: the song plays it next, a window
-  --- shows it, a render waits for it, or the rest of the project.
-  enum BakeWhy
-    "playing"
-    "visible"
-    "export"
-    "background"
-  end
-
-  --- One bake of `bakes_list` (`BakeRow`, session/stretching.rs).
-  --- `progress` is 0 to 1, `error` says why it failed, and `key` is the
-  --- key of its job (`bake_key`), nil until paw has read its file.
-  --- `kept` is true when the result was found in the bake cache, and
-  --- `stale` when the kept result was made from other bytes of its file.
-  record Bake
-    what: string
-    state: BakeState
-    why: BakeWhy
-    progress: number
-    error: string
-    key: string
-    kept: boolean
-    stale: boolean
-  end
 
   --- A whole file as the input of a bake, by the hash of its bytes.
   record FileInput where self.source ~= nil

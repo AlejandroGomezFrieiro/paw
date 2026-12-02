@@ -395,11 +395,15 @@ impl Spawner for LoadJobs {
 /// How the next project opened is to be opened: with every plugin (CLAP,
 /// LV2, VST3, and devices written in Lua) offline, or some devices (by id).
 /// Taken by the next open.
-#[derive(Default, Debug, Clone, serde::Deserialize)]
-#[serde(default)]
+#[derive(Default, Debug, Clone, serde::Deserialize, schemars::JsonSchema)]
+#[serde(default, deny_unknown_fields)]
+#[schemars(rename = "OpenOptions")]
 pub(crate) struct OpenOpts {
     pub plugins_offline: bool,
     pub offline: Vec<Id>,
+    /// Only for `paw.api.project_recover`: the file name that the copy
+    /// opens under, in place of the one that its note gives.
+    pub as_path: Option<std::path::PathBuf>,
 }
 
 impl Session {

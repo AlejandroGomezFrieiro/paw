@@ -116,7 +116,8 @@ function run.write(products: boolean): integer
   return 0
 end
 
---- Say what is out of date, undocumented or not allowed. Returns the exit
+--- Say what is out of date, undocumented or not allowed, and each
+--- `// @param` or `// @return` comment in a file of typed functions. Returns the exit
 --- code: 1 when there is any.
 function run.check(): integer
   local m = run.model()
@@ -129,8 +130,12 @@ function run.check(): integer
     end
   end
   local loose = anys.problems(counts, source.read(anys.PATH))
+  local comments = rust.stale_comments()
   for _, gap in ipairs(gaps) do
     print("undocumented: " .. gap)
+  end
+  for _, place in ipairs(comments) do
+    print("a typed function takes its types from Rust, not from a comment: " .. place)
   end
   for _, path in ipairs(stale) do
     print("out of date: " .. path .. " (run tools/apidoc.lua)")
@@ -138,7 +143,7 @@ function run.check(): integer
   for _, line in ipairs(loose) do
     print(line)
   end
-  return (#gaps == 0 and #stale == 0 and #loose == 0) and 0 or 1
+  return (#gaps == 0 and #stale == 0 and #loose == 0 and #comments == 0) and 0 or 1
 end
 
 --- Run as `paw -l tools/apidoc.lua [check|products]`: quit with the exit code.

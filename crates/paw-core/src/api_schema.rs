@@ -132,3 +132,35 @@ pub(crate) fn constants() -> serde_json::Result<Constants> {
     ];
     Ok(Constants { constants, definitions: generator.take_definitions(true) })
 }
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeSet;
+    use std::path::PathBuf;
+
+    use schemars::JsonSchema;
+
+    use super::*;
+    use crate::session::{Checkpoint, ProjectFileView, UndoFileOpen};
+
+    /// The names of the properties that the schema of `T` lists.
+    fn schema_fields<T: JsonSchema>() -> BTreeSet<String> {
+        let schema = SchemaGenerator::new(SchemaSettings::draft2020_12()).into_root_schema_for::<T>();
+        schema.get("properties").and_then(Value::as_object).expect("a record").keys().cloned().collect()
+    }
+
+    /// The keys of `value` as Lua gets it.
+    fn value_fields(value: impl Serialize) -> BTreeSet<String> {
+        serde_json::to_value(value).unwrap().as_object().expect("a table").keys().cloned().collect()
+    }
+
+    #[test]
+    fn a_schema_lists_each_field_that_its_value_gives() {
+        let checkpoint = Checkpoint { file: PathBuf::from("1-verse.json"), name: "verse".into(), time: 1.0, state: Some(3) };
+        assert_eq!(schema_fields::<Checkpoint>(), value_fields(checkpoint), "a checkpoint");
+        let file = ProjectFileView { path: PathBuf::from("parts/bass/part.json"), modified: true, what: "part", part: Some(2), clip: Some(5) };
+        assert_eq!(schema_fields::<ProjectFileView>(), value_fields(file), "a file of a project");
+        let opened = UndoFileOpen { states: Some(4), stale: true };
+        assert_eq!(schema_fields::<UndoFileOpen>(), value_fields(opened), "an undo file read");
+    }
+}
