@@ -83,6 +83,7 @@ functions! {
     } sh.session.borrow().device_view(id).lua();
     /// Add a device of `kind` to a part, and give its id.
     fn device_add(_, sh, part: Id, kind: String, opts: Option<Data<DeviceOpts>>) -> Id {
+        let _outside = crate::watchdog::outside();
         sh.session.borrow_mut().device_add(part, &kind, opts.map(|o| o.0).unwrap_or_default()).lua()
     }
     /// Take a device away.
@@ -153,10 +154,14 @@ functions! {
     fn device_state(_, sh, id: Id) -> Option<String> { sh.session.borrow_mut().device_state(id).lua() }
     /// Show or hide the window of a plugin. With no second argument, toggle it.
     fn device_editor(_, sh, id: Id, open: Option<bool>) -> bool {
+        let _outside = crate::watchdog::outside();
         sh.session.borrow_mut().device_editor(id, open).lua()
     }
     /// Start again a device that stopped (a plugin that crashed).
-    fn device_restart(_, sh, id: Id) -> () { sh.session.borrow_mut().device_restart(id).lua() }
+    fn device_restart(_, sh, id: Id) -> () {
+        let _outside = crate::watchdog::outside();
+        sh.session.borrow_mut().device_restart(id).lua()
+    }
     /// Examine the plugin files again (all, or those that `name` matches). This
     /// includes the files that failed before. Returns notes on the files that
     /// paw cannot use, or nil without plugins.

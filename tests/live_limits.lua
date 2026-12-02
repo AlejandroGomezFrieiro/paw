@@ -29,6 +29,7 @@ test("time spent waiting in the kernel does not count against a callback", funct
   local before, reached = #paw.ui.messages, false
   paw.limit.guard("test", function()
     paw.api.wait(400)
+    paw.api.sleep(400)
     -- Enough work afterwards for the clock to be looked at again.
     local x = 0
     for i = 1, 400000 do

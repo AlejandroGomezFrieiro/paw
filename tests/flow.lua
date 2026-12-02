@@ -591,6 +591,38 @@ test("a key whose handler never returns is stopped with an error naming it", fun
   read_errors()
 end)
 
+test("work of the kernel inside a callback takes none of its time limit", function()
+  start()
+  local part = paw.add_part({ name = "Long" })
+  part:add_clip({ start = 0, length = 128, name = "long" }):add_note({ pitch = 60, start = 0, length = 128 })
+  for _, kind in ipairs({ "synth", "chorus", "delay" }) do
+    api.device_add(part.id, kind)
+  end
+  T.settle()
+  local limit = paw.opt.lua_limit
+  T.after(function()
+    paw.opt.lua_limit = limit
+    api.transport_stop()
+  end)
+  api.transport_play()
+  local cases = {
+    {
+      "a measure of 128 beats of the mix, a job that the callback waits for",
+      function() return api.measure({ start = 0, ["end"] = 128 }) end,
+    },
+    {
+      "2000 blocks of the engine in the turns that the callback asks for",
+      function() return api.wait_blocks(2000) end,
+    },
+  }
+  for _, case in ipairs(cases) do
+    paw.opt.lua_limit = 5
+    local ok, done = paw.limit.guard("test", case[2])
+    paw.opt.lua_limit = limit
+    eq(ok and done ~= nil, true, case[1] .. " runs to its end under a limit of 5 ms")
+  end
+end)
+
 test("the limit reaches into compiled code, so extensions are compiled", function()
   eq(api.limit_async, true, "this build's LuaJIT looks for hooks in compiled loops")
   local hot =

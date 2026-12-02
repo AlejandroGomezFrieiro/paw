@@ -206,11 +206,12 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
         // @return number
         fn real_ms(_, sh, () => ()) { Ok(super::as_ms(sh.started.elapsed())) }
         // The processor time in milliseconds that the thread of the kernel,
-        // which runs Lua, has used. A wait of the kernel does not move it,
-        // and the load of the machine does not change it: the time limit on
-        // Lua (`paw.limit`) counts it.
+        // which runs Lua, has used: the clock of the time limit on Lua
+        // (`paw.limit`). A wait of the kernel doesn't move it, and other
+        // programs on the computer change it much less than the time on the
+        // wall. On a system with no such clock, it's the time on the wall.
         // @return number
-        fn cpu_ms(_, _sh, () => ()) { Ok(super::as_ms(crate::watchdog::cpu_time())) }
+        fn cpu_ms(_, sh, () => ()) { Ok(super::as_ms(sh.watchdog.now())) }
         // The time limit on Lua (`paw.limit`). The arguments are the function to
         // call when a callback runs too long, and the time when the current
         // callback must return (on the clock of `cpu_ms`, nil when it returned).
@@ -223,6 +224,12 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
             sh.watchdog.watch(deadline);
             Ok(())
         }
+        // When the current callback must return, on the clock of `cpu_ms`, or
+        // nil when no callback is watched. Work of the kernel inside a
+        // callback (a turn that it asks for, a job, a plugin) moves it on by
+        // the time that the work used.
+        // @return number
+        fn limit_deadline(_, sh, () => ()) { Ok(sh.watchdog.deadline().map(super::as_ms)) }
         // @return nil
         fn sleep(_, _sh, ms => f64) {
             std::thread::sleep(super::millis(ms));

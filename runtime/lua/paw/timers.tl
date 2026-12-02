@@ -64,7 +64,10 @@ end
 
 --- Let `ms` milliseconds pass while timers fire and events are delivered, as
 --- they do between key presses. A script run with `-l` is one long turn in
---- which neither happens unless it waits like this.
-M.wait = api.wait
+--- which neither happens unless it waits like this. The wait does not count
+--- against the budget of the callback that waits (`paw.opt.budget_ms`).
+function M.wait(ms: number)
+  limit.unhurried(api.wait, ms)
+end
 
 return M

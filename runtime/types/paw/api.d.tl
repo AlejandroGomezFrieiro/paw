@@ -236,6 +236,7 @@ local record api
    lane_shapes: function(id: integer): {types.LaneSegment}
    lane_states: function(id: integer): {types.LaneState}
    lane_value_at: function(id: integer, beat: number): number
+   limit_deadline: function(): number
    limit_hook: function(func: function())
    limit_watch: function(deadline?: number)
    live_frame: function(): types.LiveFrame

@@ -201,6 +201,7 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
         // @param opts? types.EngineOptions
         // @return nil
         fn engine_restart(lua, sh, opts => LuaValue) {
+            let _outside = crate::watchdog::outside();
             let opts: EngineOpts = options(lua, opts)?;
             let running = sh.session.borrow().backend().clone();
             let backend = BackendOptions {

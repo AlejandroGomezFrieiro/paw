@@ -120,11 +120,14 @@ struct Kept {
 pub(crate) struct Reactor<'a> {
     shared: &'a Shared,
     lua: &'a Lua,
+    /// The turns that a Lua callback asks for are not its own time: each
+    /// callback in them has a limit of its own.
+    _outside: crate::watchdog::Outside,
 }
 
 impl<'a> Reactor<'a> {
     pub(crate) fn new(shared: &'a Shared, lua: &'a Lua) -> Self {
-        Self { shared, lua }
+        Self { shared, lua, _outside: crate::watchdog::outside() }
     }
 
     /// One turn of the loop at `now` (see the order at the top of this

@@ -290,8 +290,8 @@ paw stops Lua that uses more than two seconds of processor time and does not ret
 | `paw.api.limit_async` | tells if the build can stop compiled loops |
 | `paw.api.cpu_ms()` | the processor time of the thread that runs Lua, in milliseconds: the clock of the limit |
 
-- The limit counts the processor time of the thread that runs Lua. While the kernel waits, for example for a render or a measure of the mix, the code uses no processor time, and a busy computer doesn't stop the code sooner.
-- The read of a project, the start of a plugin and `paw.wait` don't count.
+- The limit counts the processor time of the thread that runs Lua. While the kernel waits, for example for a render or a measure of the mix, the code uses no processor time. Other programs on a busy computer change the processor time much less than the time on the wall.
+- Work that the kernel does for the code doesn't count either: the read and the save of a project, the start of a plugin, a job that the code waits for, and the turns of `paw.wait`. Code that runs in those turns, such as a timer, has a limit of its own.
 - `:lua` that you type gets one minute, and scripts that run with `-l` have no limit.
 - `paw.opt.budget_ms` is a much shorter time that warns and doesn't stop the code. See [The budget of a callback](lua-other.md#the-budget-of-a-callback).
 - A build without `LUAJIT_ENABLE_CHECKHOOK` uses a count hook, and code that is not part of the runtime then runs in the interpreter of LuaJIT.
