@@ -4,7 +4,7 @@ title: 'Seam: the other API areas return typed values'
 status: In Progress
 assignee: []
 created_date: '2026-12-01T17:00:00Z'
-updated_date: '2026-12-02T06:31:00Z'
+updated_date: '2026-12-02T07:04:00Z'
 labels:
   - agent:builder
   - architecture
@@ -54,4 +54,6 @@ ADR 0118 after the tracer: move the remaining api/*.rs areas and scene.rs, fs_ap
 2026-12-01: rules from the TASK-561 tracer and its review: (1) one functions! block per area file, <area>::signatures in api::signatures; (2) /// docs only; (3) Raw only for a function with two forms, given in /// @type lines; (4) keep the value count (Many = 2, Last drops a nil): diff api.d.tl before/after per function and justify each change; (5) bench serde-vs-hand only for hot functions (notes, peaks, columns); (6) x-teal and hand records need a reason; give KindData, ClipContentData, Signal, MediaRef, Timeline schemas so ClipOpts/CustomSet/CustomContent lose their hand records; (7) apidoc check refuses // @return and // @param in a typed area, from the first area done; (8) an area over ~100 functions splits; (9) filter @type lines from the paw-mcp reference; (10) Peak keeps its name (newtype with a schema); (11) run tools/mcpscore.sh --changed-since main.
 
 2026-12-02: builder spawned.
+
+2026-12-02: the m-23 row functions are typed by its pattern; R1 (TASK-587) starts after the area of clips and parts is typed.
 <!-- SECTION:NOTES:END -->

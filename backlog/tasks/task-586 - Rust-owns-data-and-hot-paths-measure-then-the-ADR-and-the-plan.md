@@ -1,10 +1,10 @@
 ---
 id: TASK-586
 title: 'Rust owns data and hot paths: measure, then the ADR and the plan'
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-02T06:36:00Z'
-updated_date: '2026-12-02T06:36:00Z'
+updated_date: '2026-12-02T07:06:00Z'
 labels:
   - agent:builder
   - architecture
@@ -49,4 +49,8 @@ Owner 2026-12-02: move the priority to 'Rust owns data and hot paths; Teal is th
 
 <!-- SECTION:NOTES:BEGIN -->
 2026-12-02: builder spawned (owner: priority over lazy loading and the memory/CPU follow-ups).
+
+2026-12-02: reported (adfc740, 3d4fba4, bc7fcca, 94e825a): probes --counters, --alloc, heap census; on keys paw-core Rust is about 3 % of the kernel thread, the seam 25-30 %, LuaJIT GC 18-23 %, strings and allocator 10-13 %, Lua 27-35 %; heap after start 36.8 MB, 23.9 MB of it chord analysis; <leader>fg keeps a 31 MB index. ADR 0120 accepted. Bundles TASK-587..TASK-593.
+
+On main in merge 03e9212dccd5d (2026-12-02), set Done by tools/board-sync.sh.
 <!-- SECTION:NOTES:END -->

@@ -6,7 +6,7 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-12-02T06:18:00Z'
-updated_date: '2026-12-02T06:29:00Z'
+updated_date: '2026-12-02T07:04:00Z'
 labels:
   - agent:builder
   - perf
@@ -46,3 +46,9 @@ Design first: a proposed ADR for the core stubs and the help index (a change of 
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+2026-12-02: re-measure the open and heap numbers after m-23 R2 (TASK-588); the chord analysis holds 24 MB of the heap at start (bench/RESULTS.md 2026-12-02).
+<!-- SECTION:NOTES:END -->
