@@ -1,10 +1,10 @@
 ---
 id: TASK-602
 title: Chord reading refuses a step that is not finite or under 1/64 beat
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-02T10:05:00Z'
-updated_date: '2026-12-02T10:06:00Z'
+updated_date: '2026-12-02T10:36:00Z'
 labels:
   - agent:worker
 milestone: m-24
