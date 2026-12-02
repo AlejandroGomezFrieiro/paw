@@ -125,6 +125,7 @@ local record api
    clips_hash: function(ids: {integer}): string
    clock: function(): string
    control_owners: function(notes: {types.Note}, controls: {types.Control}): {integer}
+   cpu_ms: function(): number
    crc32: function(data: string): integer
    cue: function(list: {types.Cue})
    cue_list: function(part: integer): {types.Clip}

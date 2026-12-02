@@ -118,8 +118,9 @@ paw.remote.methods["name"] = function(client, ...) return … end
 Each request that runs Lua has the time limit of a key,
 `paw.opt.lua_limit` (2 seconds), except `hello`, `ui.*`, `file.*` and
 `monitor.*`, which do not run Lua. paw stops a request that runs longer and
-replies with an error that says so, and paw continues to run. Time that the
-kernel waits (a render, a project that opens) does not count, and code sent
+replies with an error that says so, and paw continues to run. The limit
+counts processor time, so time that the kernel waits (a render, a measure
+of the mix) does not count, nor does a project that opens, and code sent
 with `eval` that needs more time asks for it first with
 `paw.limit.extend(60000)`.
 

@@ -591,7 +591,7 @@ test("a key whose handler never returns is stopped with an error naming it", fun
   read_errors()
 end)
 
-test("a measure of the mix takes its time off the limit while the kernel works", function()
+test("a measure of the mix runs inside the limit, which counts no wait of the kernel", function()
   eq(api.limit_async, true, "the limit tells the kernel's thread each time it moves")
   T.fixture("part Long\n clip long 0+4\n  60 0+1")
   local watch = api.limit_watch
@@ -607,7 +607,7 @@ test("a measure of the mix takes its time off the limit while the kernel works",
     during = table.concat(seen, " ")
   end)
   api.limit_watch = watch
-  eq(during, "off on", "the limit is off while the measure works, and on again after it")
+  eq(during, "", "the limit stays as it is while the kernel waits for the measure")
 end)
 
 test("the limit reaches into compiled code, so extensions are compiled", function()

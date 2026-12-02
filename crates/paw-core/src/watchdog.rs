@@ -9,6 +9,11 @@
 //! (`LUAJIT_ENABLE_CHECKHOOK`, see `.cargo/config.toml`: compiled loops look
 //! for a hook and leave to the interpreter when there is one). The hook calls
 //! the Lua function `paw.limit` registered, which raises the error.
+//!
+//! The time is the processor time of the thread that runs Lua
+//! ([`cpu_time`]), not the time on the wall. A wait of the kernel thread (for
+//! a worker, a render, a helper process) costs it nothing, and a machine
+//! under load does not make a callback run out of time sooner.
 #![expect(clippy::cast_possible_truncation, reason = "debt: pay down")]
 #![expect(clippy::cast_sign_loss, reason = "debt: pay down")]
 
@@ -16,7 +21,7 @@ use std::ffi::c_int;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread::{self, Thread};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use mlua::{Function, Lua, ffi};
 
@@ -41,15 +46,23 @@ struct StatePtr(*mut ffi::lua_State);
 // alive).
 unsafe impl Send for StatePtr {}
 
-struct Inner {
+/// The Lua state that the watchdog interrupts, and the processor clock of
+/// the thread that runs it.
+struct Watched {
     /// The Lua state to interrupt, or null between states.
-    state: Mutex<StatePtr>,
-    /// When the running callback must have returned, in microseconds since
-    /// `started`, or 0 while nothing is being watched.
+    state: StatePtr,
+    /// The clock of the processor time of the thread that runs `state`.
+    clock: Option<libc::clockid_t>,
+}
+
+struct Inner {
+    watched: Mutex<Watched>,
+    /// When the running callback must have returned, in microseconds of the
+    /// processor time of the watched thread, or 0 while nothing is being
+    /// watched.
     deadline: AtomicU64,
     /// The thread is parked with nothing to watch.
     parked: AtomicBool,
-    started: Instant,
 }
 
 pub(crate) struct Watchdog {
@@ -74,13 +87,45 @@ unsafe extern "C-unwind" fn hook(state: *mut ffi::lua_State, _ar: *mut ffi::lua_
     }
 }
 
+/// The processor time of the calling thread: the clock of the time limit
+/// (`paw.api.cpu_ms`).
+pub(crate) fn cpu_time() -> Duration {
+    time_of(libc::CLOCK_THREAD_CPUTIME_ID).unwrap_or_default()
+}
+
+/// The processor time of the calling thread, as a clock that another
+/// thread can read.
+fn own_clock() -> Option<libc::clockid_t> {
+    let mut clock: libc::clockid_t = 0;
+    // SAFETY: `pthread_self` is the calling thread, which is alive, and `clock` is a valid
+    // place for the result.
+    let failed = unsafe { libc::pthread_getcpuclockid(libc::pthread_self(), &raw mut clock) };
+    (failed == 0).then_some(clock)
+}
+
+/// The time of `clock`, or `None` when it cannot be read (the thread of the
+/// clock is gone).
+fn time_of(clock: libc::clockid_t) -> Option<Duration> {
+    let mut time = libc::timespec { tv_sec: 0, tv_nsec: 0 };
+    // SAFETY: `time` is a valid place for the result, and a clock that is not valid gives an
+    // error, not a fault.
+    let failed = unsafe { libc::clock_gettime(clock, &raw mut time) };
+    let seconds = u64::try_from(time.tv_sec).ok()?;
+    let nanos = u32::try_from(time.tv_nsec).ok()?;
+    (failed == 0).then(|| Duration::new(seconds, nanos))
+}
+
+/// The time of `clock` in microseconds, as the deadline keeps it.
+fn micros_of(clock: libc::clockid_t) -> Option<u64> {
+    time_of(clock).map(|time| u64::try_from(time.as_micros()).unwrap_or(GONE - 1))
+}
+
 impl Watchdog {
-    pub(crate) fn new(started: Instant) -> Self {
+    pub(crate) fn new() -> Self {
         let inner = Arc::new(Inner {
-            state: Mutex::new(StatePtr(std::ptr::null_mut())),
+            watched: Mutex::new(Watched { state: StatePtr(std::ptr::null_mut()), clock: None }),
             deadline: AtomicU64::new(0),
             parked: AtomicBool::new(false),
-            started,
         });
         let theirs = inner.clone();
         let handle = thread::Builder::new()
@@ -100,14 +145,16 @@ impl Watchdog {
         // SAFETY: the closure only copies the pointer of the state out; it touches nothing.
         unsafe { lua.exec_raw::<()>((), |state| main = state)? };
         self.inner.deadline.store(0, Ordering::SeqCst);
-        self.inner.state.lock().expect("a thread panicked while it held the lock").0 = main;
+        *self.inner.watched.lock().expect("a thread panicked while it held the lock") =
+            Watched { state: StatePtr(main), clock: own_clock() };
         Ok(())
     }
 
     /// Stop watching, before the Lua state goes away.
     pub(crate) fn detach(&self) {
         self.inner.deadline.store(0, Ordering::SeqCst);
-        self.inner.state.lock().expect("a thread panicked while it held the lock").0 = std::ptr::null_mut();
+        *self.inner.watched.lock().expect("a thread panicked while it held the lock") =
+            Watched { state: StatePtr(std::ptr::null_mut()), clock: None };
     }
 
     /// The Lua function to call when a callback has overrun.
@@ -115,8 +162,8 @@ impl Watchdog {
         lua.set_named_registry_value(HOOK_KEY.to_str().expect("the key is UTF-8"), func)
     }
 
-    /// The running callback must return by `ms` (on the clock of `started`),
-    /// or `None` when it has returned.
+    /// The running callback must return by `ms` (on the clock of
+    /// [`cpu_time`] of the watched thread), or `None` when it has returned.
     pub(crate) fn watch(&self, ms: Option<f64>) {
         let micros = deadline_micros(ms);
         self.inner.deadline.store(micros, Ordering::SeqCst);
@@ -134,7 +181,9 @@ fn deadline_micros(ms: Option<f64>) -> u64 {
 }
 
 /// How long the thread sleeps while a deadline is ahead: until it, or
-/// [`LONGEST_NAP`] if that comes first.
+/// [`LONGEST_NAP`] if that comes first. The processor time of one thread
+/// does not move faster than the wall, so the deadline cannot pass in the
+/// nap.
 fn nap(deadline: u64, now: u64) -> Duration {
     Duration::from_micros(deadline.saturating_sub(now)).min(LONGEST_NAP)
 }
@@ -161,7 +210,11 @@ fn watch(inner: &Inner) {
             inner.parked.store(false, Ordering::SeqCst);
             continue;
         }
-        let now = inner.started.elapsed().as_micros() as u64;
+        let clock = inner.watched.lock().expect("a thread panicked while it held the lock").clock;
+        let Some(now) = clock.and_then(micros_of) else {
+            thread::sleep(LONGEST_NAP);
+            continue;
+        };
         if now < deadline {
             // Callbacks come and go many times before one overruns: sleep
             // through them and look at whichever is running afterwards.
@@ -174,12 +227,12 @@ fn watch(inner: &Inner) {
             .compare_exchange(deadline, 0, Ordering::SeqCst, Ordering::SeqCst)
             .is_ok()
         {
-            let state = inner.state.lock().expect("a thread panicked while it held the lock");
-            if !state.0.is_null() {
+            let watched = inner.watched.lock().expect("a thread panicked while it held the lock");
+            if !watched.state.0.is_null() {
                 // SAFETY: the state is not null and the lock is held, so `detach` cannot clear
                 // it and the state cannot go away before the call returns; `hook` has the
                 // signature that LuaJIT calls.
-                unsafe { ffi::lua_sethook(state.0, Some(hook), ffi::LUA_MASKCOUNT, 1 as c_int) };
+                unsafe { ffi::lua_sethook(watched.state.0, Some(hook), ffi::LUA_MASKCOUNT, 1 as c_int) };
             }
         }
     }

@@ -205,9 +205,15 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
         // in a test. For a delay or a throttle, use `now`.
         // @return number
         fn real_ms(_, sh, () => ()) { Ok(super::as_ms(sh.started.elapsed())) }
+        // The processor time in milliseconds that the thread of the kernel,
+        // which runs Lua, has used. A wait of the kernel does not move it,
+        // and the load of the machine does not change it: the time limit on
+        // Lua (`paw.limit`) counts it.
+        // @return number
+        fn cpu_ms(_, _sh, () => ()) { Ok(super::as_ms(crate::watchdog::cpu_time())) }
         // The time limit on Lua (`paw.limit`). The arguments are the function to
         // call when a callback runs too long, and the time when the current
-        // callback must return (on the clock of `real_ms`, nil when it returned).
+        // callback must return (on the clock of `cpu_ms`, nil when it returned).
         // `limit_async` tells if paw finds an overrun inside compiled code too.
         // @param func function()
         // @return nil

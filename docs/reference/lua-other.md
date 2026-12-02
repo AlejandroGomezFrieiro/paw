@@ -45,7 +45,7 @@ paw itself uses three jobs. The job `harmony` reads the chords and the keys agai
 `paw.opt.budget_ms` finds code that makes keys slow. When it's more than 0, paw times each handler of a key, command, event handler, timer and drawing of the screen. A callback that takes longer than the budget writes one warning to `:messages`, for example `slow: the key gY (zz slow key) 20 ms (budget 5 ms)`. Each name warns once in a session. paw names a timer by the file and line of its function, for example `a timer (paw/help.tl:1123)`.
 
 - When a slow callback runs inside another one, paw names only the inner callback.
-- Time in the kernel doesn't count, for example a render, a measure of the mix, the read of a project and `paw.wait`, as for `paw.opt.lua_limit`.
+- The time of `paw.wait`, the read of a project and the start of a plugin doesn't count. A wait for a render or a measure of the mix counts, because the key is slow for you then too.
 - `paw.limit.slow` is the list of the slow callbacks, one for each name. Each has `name`, `ms` (the time of the first warning), `last` (the time of the last one) and `times` (how many times it took longer than the budget).
 - `paw.limit.timed(name, fn, ...)` runs `fn` and checks it against the budget, for a callback of an extension that paw doesn't call itself.
 
