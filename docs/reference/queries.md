@@ -104,7 +104,7 @@ on what a pattern finds.
 
 | Function | Effect |
 | --- | --- |
-| `paw.query(q)` | Gives the nodes: `{ kind, id, data, parent, part, clip, location }`. `data` is the thing as `paw.api` gives it. paw keeps the nodes of clips and notes from one query to the next, so read a node and don't change it. |
+| `paw.query(q)` | Gives the nodes: `{ kind, id, data, parent, part, clip, location }`. `data` is the thing as `paw.api` gives it. Each query makes its nodes again, so a node holds the project as it was when the query ran. |
 | `paw.query.select(q)` | Does what `:select` does. |
 | `paw.query.field(kind, name, fn)` | Adds a field of your own. |
 

@@ -34,7 +34,7 @@ pub(crate) use document::{HeadFields, LineError, Lined, NodePatch, NodeView, Pro
 #[cfg(test)]
 pub(crate) use document::PartChange;
 pub(crate) use document::{NestOpts, PartOpts, UndoTreeView};
-pub(crate) use document::{CORE_STREAMS, Change, ClipKind, CoreStream, ClipLanePatch, ClipOpts, ClipPatch, CustomSet, DeviceFields, DevicePatch, Document, KindInfo, LanePatch, LaneView, PartListOpts, PartPatch, PartView, ProjectPatch, ProjectView, Settable, controls, notes};
+pub(crate) use document::{CORE_STREAMS, Change, ClipKind, CoreStream, ClipLanePatch, ClipOpts, ClipPatch, CustomSet, DeviceFields, DevicePatch, Document, KindInfo, LanePatch, LaneView, PartListOpts, PartPatch, PartView, ProjectPatch, ProjectView, Settable, controls, notes, search};
 use document::{finite, new_history, sorted};
 mod editing;
 mod device_host;
@@ -55,6 +55,7 @@ mod devices;
 pub(crate) use device_view::{DeviceView, ParamNow, ParamView};
 pub(crate) use devices::{DeviceQuery, DeviceType};
 mod clips;
+pub(crate) use clips::FoundNotes;
 mod automation;
 mod modulation;
 mod transport;

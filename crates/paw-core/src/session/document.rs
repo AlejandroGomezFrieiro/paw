@@ -47,6 +47,7 @@ mod links;
 mod nests;
 pub(crate) use nests::NestOpts;
 pub(crate) mod notes;
+pub(crate) mod search;
 mod project;
 mod sections;
 mod stacks;

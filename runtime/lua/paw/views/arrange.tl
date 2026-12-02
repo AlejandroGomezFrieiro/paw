@@ -2683,18 +2683,12 @@ view.grid = {
   search = function(text: string): {contracts.GridHit}
     local wanted = text:lower()
     local hits: {contracts.GridHit} = {}
-    for row, id in ipairs(paw.groups.rows()) do
-      if part_name(id, "name"):lower():find(wanted, 1, true) then
-        hits[#hits + 1] = {row = row, col = paw.cursor.beat}
-      end
-      for _, clip in ipairs(api.clip_list(id)) do
-        if clip.name:lower():find(wanted, 1, true) then
-          hits[#hits + 1] = {row = row, col = clip.start}
-        end
-      end
+    local rows = paw.groups.rows()
+    for _, hit in ipairs(api.name_find(rows, text)) do
+      hits[#hits + 1] = {row = hit.row, col = hit.start or paw.cursor.beat}
     end
     if part_name(songmaster.id(), "name"):lower():find(wanted, 1, true) then
-      hits[#hits + 1] = {row = #paw.groups.rows() + 1, col = paw.cursor.beat}
+      hits[#hits + 1] = {row = #rows + 1, col = paw.cursor.beat}
     end
     return hits
   end,

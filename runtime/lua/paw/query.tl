@@ -32,14 +32,18 @@
 -- gives it. `paw.query.field(kind, name, get)` adds a field; the fields of
 -- `paw.ex.field` are fields here as well.
 --
+-- The kernel runs the tests of notes and clips that a field of the
+-- project answers (`paw.api.note_find`, `paw.api.clip_find`), so this
+-- module makes nodes only for what they find, and keeps no notes from one
+-- query to the next. A field that an extension adds, a test of `art` and a
+-- regular expression run here, on what the kernel found.
+--
 -- Written in Teal (paw/lang.tl): the build compiles it to Lua.
 local api = require("paw.api")
 local util = require("paw.util")
 local A = require("paw.address")
 local music = require("paw.music")
-local tree = require("paw.query.tree")
 local registry = require("paw.registry")
-local derived = require("paw.derived")
 local type types = require("paw.types")
 local type contracts = require("paw.contracts")
 local type partial = require("paw.partial")
@@ -63,6 +67,9 @@ local type Scalar = number | string | boolean
 
 --- A test of a node.
 local type Test = function(node: Node): boolean
+
+--- A test as the kernel runs it (`paw.api.note_find`), when the kernel can.
+local type FieldTest = types.FieldTest
 
 --- A test of a step that is a query of its own: `:has(query)`.
 local record Has
@@ -243,17 +250,30 @@ local record Parts
   index: {integer: integer}
 end
 
---- What one run of a query reads once.
-local record Cache
-  parts: Parts
-  tree: tree.Tree
-  clips: {integer: boolean}
+--- The tests of a step of the kind `note` or `clip`, split: those that
+--- the kernel runs, and those that run here.
+local record Split
+  kernel: {FieldTest}
+  here: {Test | Has}
 end
 
---- The clips and notes of every part (paw/query/tree.tl), read once a run.
-local function tree_of(cache: Cache): tree.Tree
-  cache.tree = cache.tree or tree.tree()
-  return cache.tree
+--- The clips of a part that have notes that a query finds, and those
+--- notes by clip.
+local record Found
+  clips: {Node}
+  notes: {integer: {Node}}
+end
+
+--- What one run of a query reads once: the parts, the clips that it may
+--- read (a set, and the same ids as a list), the split tests of each
+--- step, and the notes that the kernel found for each list of tests, by
+--- part.
+local record Cache
+  parts: Parts
+  clips: {integer: boolean}
+  clip_list: {integer}
+  splits: {Step: Split}
+  notes: {{FieldTest}: {integer: Found}}
 end
 
 --- Whether a part is a group: its head node is a bus, or it has no head
@@ -322,8 +342,48 @@ local function clip_data(node: Node): types.Clip
   return node.data as types.Clip
 end
 
+--- The clips of a part that have notes that pass the tests `tests`, as
+--- nodes under `part`, and those notes as nodes, by clip.
+local function find_notes(cache: Cache, part: Node, tests: {FieldTest}): Found
+  local by_part = cache.notes[tests]
+  if not by_part then
+    by_part = {}
+    cache.notes[tests] = by_part
+  end
+  if by_part[part.id] then
+    return by_part[part.id]
+  end
+  local found: Found = {clips = {}, notes = {}}
+  for _, f in ipairs(api.note_find(part.id, tests, cache.clip_list)) do
+    local c = f.clip
+    local clip: Node = {kind = "clip", id = c.id, data = c as Data, parent = part, part = c.part, clip = c.id}
+    local nodes: {Node} = {}
+    local notes, places = f.notes, f.places
+    for i = 1, #notes do
+      local n = notes[i]
+      nodes[i] = {
+        kind = "note",
+        id = n.id,
+        data = n as Data,
+        parent = clip,
+        part = c.part,
+        clip = c.id,
+        place = places[i],
+      }
+    end
+    found.clips[#found.clips + 1] = clip
+    found.notes[c.id] = nodes
+  end
+  by_part[part.id] = found
+  return found
+end
+
+local NO_TESTS: {FieldTest} = {}
+
 --- The children of a node, those of `wanted` kind or that may hold one.
-local function children(cache: Cache, node: Node, wanted: string, out?: {Node}): {Node}
+--- `tests` are the tests that the kernel runs on the children of `wanted`
+--- kind.
+local function children(cache: Cache, node: Node, wanted: string, tests: {FieldTest}, out?: {Node}): {Node}
   out = out or {}
   local function want(kind: string): boolean
     return wanted == "*" or kind == wanted or holds(kind, wanted)
@@ -353,14 +413,16 @@ local function children(cache: Cache, node: Node, wanted: string, out?: {Node}):
         out[#out + 1] = part_node(cache, id, node)
       end
     end
-    if want("clip") then
-      -- The clip nodes are kept from run to run: each run gives them its part.
-      local nodes = tree_of(cache).parts[node.id]
+    if wanted == "note" then
+      for _, c in ipairs(find_notes(cache, node, tests).clips) do
+        out[#out + 1] = c
+      end
+    elseif want("clip") then
+      local list = wanted == "clip" and api.clip_find(node.id, tests) or api.clip_list(node.id)
       local only = cache.clips
-      for _, c in ipairs(nodes and nodes.clips or {}) do
+      for _, c in ipairs(list) do
         if not only or only[c.id] then
-          c.parent = node
-          out[#out + 1] = c
+          out[#out + 1] = {kind = "clip", id = c.id, data = c as Data, parent = node, part = c.part, clip = c.id}
         end
       end
     end
@@ -382,10 +444,8 @@ local function children(cache: Cache, node: Node, wanted: string, out?: {Node}):
       return out
     end
     if wanted == "*" or wanted == "note" then
-      local nodes = tree_of(cache).parts[node.part]
-      local notes = nodes and nodes.notes[node.id] or {}
+      local notes = find_notes(cache, node.parent, wanted == "note" and tests or NO_TESTS).notes[node.id] or {}
       if wanted == "note" and #out == 0 then
-        -- The kept list itself: the callers only read it.
         return notes
       end
       for i = 1, #notes do
@@ -409,9 +469,9 @@ local function children(cache: Cache, node: Node, wanted: string, out?: {Node}):
 end
 
 --- Every node of `wanted` kind inside `node`, in the order of the tree.
-local function descendants(cache: Cache, node: Node, wanted: string, out?: {Node}): {Node}
+local function descendants(cache: Cache, node: Node, wanted: string, tests: {FieldTest}, out?: {Node}): {Node}
   out = out or {}
-  local list = children(cache, node, wanted)
+  local list = children(cache, node, wanted, tests)
   local n = #out
   -- Whether the kind of the child before holds `wanted`: the children are
   -- mostly of one kind.
@@ -428,7 +488,7 @@ local function descendants(cache: Cache, node: Node, wanted: string, out?: {Node
       out[n] = child
     end
     if inside then
-      descendants(cache, child, wanted, out)
+      descendants(cache, child, wanted, tests, out)
       n = #out
     end
   end
@@ -571,9 +631,7 @@ end
 -- Fields ----------------------------------------------------------------------------
 
 M.fields = registry.new("query_fields", "query fields")
--- A search that keeps its records (paw/grep.tl) reads them again when
--- the marks change.
-M.marks = registry.new("note_marks", "note marks", {changed = function() derived.source_changed("note_marks") end})
+M.marks = registry.new("note_marks", "note marks")
 
 --- Add a field to a kind of node: `get(node)` returns its value (a number,
 --- text, a boolean, or a list of texts any of which may match).
@@ -660,10 +718,37 @@ local note_fields: {string: Field} = {
   art = function(n: Node): Value return articulations(n) end,
   channel = function(n: Node): Value return meta(n).channel or 1 end,
 }
+--- The fields that the kernel can read in place of a function here, by
+--- `kind name`, with what they hold. The kernel reads one only while its
+--- function is the one of this module (`CORE`), or, for a field of the
+--- kernel's table (`velocity`), while no function reads it.
+local KERNEL_FIELD: {string: string} = {
+  ["note pitch"] = "number",
+  ["note vel"] = "number",
+  ["note velocity"] = "number",
+  ["note len"] = "number",
+  ["note length"] = "number",
+  ["note start"] = "number",
+  ["note end"] = "number",
+  ["note at"] = "number",
+  ["note lyric"] = "text",
+  ["clip name"] = "text",
+  ["clip start"] = "number",
+  ["clip length"] = "number",
+  ["clip end"] = "number",
+  ["clip kind"] = "text",
+  ["clip notes"] = "number",
+  ["clip muted"] = "truth",
+}
+--- The functions of this module for the fields of `KERNEL_FIELD`.
+local CORE: {string: Field} = {}
+
 for name, get in pairs(note_fields) do
   M.field("note", name, get)
+  CORE["note " .. name] = get
 end
 local clip_fields: {string: Field} = {
+  name = function(n: Node): Value return clip_data(n).name end,
   ["end"] = function(n: Node): Value return clip_data(n).start + clip_data(n).length end,
   bar = function(n: Node): Value return paw.time.bar_of(clip_data(n).start) end,
   notes = function(n: Node): Value return clip_data(n).note_count end,
@@ -672,6 +757,7 @@ local clip_fields: {string: Field} = {
 }
 for name, get in pairs(clip_fields) do
   M.field("clip", name, get)
+  CORE["clip " .. name] = get
 end
 for _, kind in ipairs({"part", "group"}) do
   M.field(kind, "index", function(n: Node): Value return n.index end)
@@ -707,8 +793,7 @@ M.field("*", "comment", function(n: Node): Value return meta(n).comment end)
 local EX_LEVEL: {string: contracts.ExLevel} = {note = "note", clip = "clip", part = "part", group = "part"}
 
 -- What `paw.ex` reads of each node, made when first asked for, and kept
--- in the node: the nodes of clips and notes live from query to query
--- (paw/query/tree.tl).
+-- in the node for the other tests of the query.
 local record Kept
   ex_item: ExItem
 end
@@ -795,6 +880,25 @@ function M.field_names(kind: string): {string}
   return out
 end
 
+--- What the field `name` of the kind `kind` holds, when the kernel reads
+--- it as a test here would: "number", "text" or "truth".
+local function kernel_field(kind: string, name: string): string
+  local key = kind .. " " .. name
+  local value_kind = KERNEL_FIELD[key]
+  if not value_kind then
+    return nil
+  end
+  local own = M.fields:get(key)
+  if own then
+    return own == CORE[key] and value_kind or nil
+  end
+  local ex = paw.ex and paw.ex.fields:get(name)
+  if (ex and ex.level == EX_LEVEL[kind]) or M.fields:get("* " .. name) then
+    return nil
+  end
+  return value_kind
+end
+
 --- A node's field, or nil: `name` in lower case.
 local function get(node: Node, name: string): Value
   return getter(node.kind, name)(node)
@@ -852,8 +956,23 @@ end
 --- A test of one value against what a field holds.
 local type ValueTest = function(v: Scalar): boolean
 
---- A test of one value against what a field holds.
-local function value_test(field: string, op: string, text: string, whole: string): ValueTest
+--- The names that the kernel gives the operators (`types.TestOp`).
+local KERNEL_OP: {string: types.TestOp} = {
+  ["="] = "eq",
+  ["!="] = "ne",
+  ["<"] = "lt",
+  ["<="] = "le",
+  [">"] = "gt",
+  [">="] = "ge",
+  ["^="] = "prefix",
+  ["$="] = "suffix",
+  ["*="] = "contains",
+}
+local TEXT_OP: {string: boolean} = {["^="] = true, ["$="] = true, ["*="] = true}
+
+--- A test of one value against what a field holds, and the value as the
+--- kernel reads it (nil for a regular expression).
+local function value_test(field: string, op: string, text: string, whole: string): ValueTest, types.TestValue
   if op == "~=" then
     local re, err = paw.regex.try(text)
     if not re then
@@ -862,7 +981,8 @@ local function value_test(field: string, op: string, text: string, whole: string
     return function(v: Scalar): boolean return v ~= nil and re:find(tostring(v)) ~= nil end
   end
   local low = text:lower()
-  if op == "^=" or op == "$=" or op == "*=" then
+  local value: types.TestValue = {text = low}
+  if TEXT_OP[op] then
     return function(v: Scalar): boolean
       if v == nil then
         return false
@@ -875,7 +995,7 @@ local function value_test(field: string, op: string, text: string, whole: string
         return #low <= #s and s:sub(-#low) == low
       end
       return s:find(low, 1, true) ~= nil
-    end
+    end, value
   end
   if field == "pitch" then
     local p = pitch_word(text)
@@ -886,18 +1006,22 @@ local function value_test(field: string, op: string, text: string, whole: string
       if op ~= "=" and op ~= "!=" then
         fail("`%s`: compare a pitch in any octave with `=` or `!=`", whole)
       end
-      return function(v: Scalar): boolean return v is number and ((v % 12 == p.class) == (op == "=")) end
+      value.class = p.class
+      return function(v: Scalar): boolean return v is number and ((v % 12 == p.class) == (op == "=")) end, value
     end
-    return function(v: Scalar): boolean return v is number and compare(op, v, p.pitch) end
+    value.pitch = p.pitch
+    return function(v: Scalar): boolean return v is number and compare(op, v, p.pitch) end, value
   end
   local n = number_of(text)
   if n is boolean then
     if op ~= "=" and op ~= "!=" then
       fail("`%s`: compare true or false with `=` or `!=`", whole)
     end
-    return function(v: Scalar): boolean return ((v and v ~= 0) and true or false) == n == (op == "=") end
+    value.truth = n
+    return function(v: Scalar): boolean return ((v and v ~= 0) and true or false) == n == (op == "=") end, value
   end
   local num = n as number
+  value.number = num
   return function(v: Scalar): boolean
     if v is number and num then
       return compare(op, v, num)
@@ -918,7 +1042,51 @@ local function value_test(field: string, op: string, text: string, whole: string
       return s > low
     end
     return s >= low
+  end, value
+end
+
+--- What a test reads and compares, for the kernel: its field, its
+--- operator, and its values (none for a regular expression).
+local record Described
+  field: string
+  op: string
+  values: {types.TestValue}
+end
+
+--- Each test of `test_of` with what it reads, for the kernel. The keys go
+--- with the tests.
+local DESCRIBED: {Test: Described} = setmetatable({}, {__mode = "k"} as metatable<{Test: Described}>)
+
+--- Whether the kernel can run a test of a field that holds a value of
+--- `value_kind`: it reads no number as text, and runs no regular
+--- expression.
+local function kernel_can(d: Described, value_kind: string): boolean
+  if d.op == "~=" then
+    return false
   end
+  if value_kind ~= "number" or d.op == "set" or d.op == "unset" then
+    return true
+  end
+  if TEXT_OP[d.op] then
+    return false
+  end
+  for _, v in ipairs(d.values) do
+    if not (v.number or v.truth ~= nil or v.pitch or v.class) then
+      return false
+    end
+  end
+  return true
+end
+
+--- The test `d` as the kernel runs it on a node of the kind `kind`, or nil
+--- when it must run here.
+local function kernel_test(d: Described, kind: string): FieldTest
+  local value_kind = d and kernel_field(kind, d.field)
+  if not value_kind or not kernel_can(d, value_kind) then
+    return nil
+  end
+  local op = (d.op == "set" or d.op == "unset") and d.op as types.TestOp or KERNEL_OP[d.op]
+  return {field = d.field as types.TestField, op = op, values = d.values}
 end
 
 --- A test of a node: `field`, `!field`, or `field op value|value`.
@@ -929,7 +1097,7 @@ local function test_of(text: string, whole: string): Test
   end
   local neg, bare = text:match("^(!?)([%a_][%w_]*)$")
   if bare then
-    return function(node: Node): boolean
+    local function bare_test(node: Node): boolean
       local got = M.get(node, bare)
       local v: Scalar
       if got is {string} then
@@ -940,6 +1108,8 @@ local function test_of(text: string, whole: string): Test
       local set = v ~= nil and v ~= false and v ~= 0 and v ~= ""
       return set ~= (neg == "!")
     end
+    DESCRIBED[bare_test] = {field = bare:lower(), op = neg == "!" and "unset" or "set", values = {}}
+    return bare_test
   end
   local name, rest = text:match("^([%a_][%w_]*)%s*(.*)$")
   if not name then
@@ -959,11 +1129,12 @@ local function test_of(text: string, whole: string): Test
   local quoted = value:match('^"(.*)"$') or value:match("^'(.*)'$")
   -- `a|b` is either, but inside quotes and in a regular expression `|` is its own.
   local alts: {ValueTest} = {}
+  local values: {types.TestValue} = {}
   if quoted or op == "~=" then
-    alts[1] = value_test(name:lower(), op, quoted or value, whole)
+    alts[1], values[1] = value_test(name:lower(), op, quoted or value, whole)
   else
     for part in value:gmatch("[^|]+") do
-      alts[#alts + 1] = value_test(name:lower(), op, part, whole)
+      alts[#alts + 1], values[#values + 1] = value_test(name:lower(), op, part, whole)
     end
   end
   if #alts == 0 then
@@ -988,7 +1159,7 @@ local function test_of(text: string, whole: string): Test
   -- query tests the many notes of a project one after the other.
   local kind_now: string
   local read: Field
-  return function(node: Node): boolean
+  local function field_test(node: Node): boolean
     if (node.kind as string) ~= kind_now then
       kind_now, read = node.kind, getter(node.kind, lower)
     end
@@ -1011,6 +1182,8 @@ local function test_of(text: string, whole: string): Test
     end
     return one(v)
   end
+  DESCRIBED[field_test] = {field = lower, op = op, values = values}
+  return field_test
 end
 
 --- Split `text` at `sep` (a character) where it is not inside brackets,
@@ -1239,11 +1412,35 @@ end
 
 local run_steps: function(cache: Cache, steps: {Step}, from: {Node}, first?: boolean): {Node}
 
+--- The tests of a step of notes or clips, split once a run: the kernel
+--- runs those it can on the notes and clips it gives (`children`), and
+--- the others run here. A step of another kind runs all here.
+local function split(cache: Cache, step: Step): Split
+  local s = cache.splits[step]
+  if s then
+    return s
+  end
+  s = {kernel = {}, here = {}}
+  for _, t in ipairs(step.tests) do
+    local test: FieldTest
+    if (step.kind == "note" or step.kind == "clip") and not (t is Has) then
+      test = kernel_test(DESCRIBED[t as Test], step.kind)
+    end
+    if test then
+      s.kernel[#s.kernel + 1] = test
+    else
+      s.here[#s.here + 1] = t
+    end
+  end
+  cache.splits[step] = s
+  return s
+end
+
 local function passes(cache: Cache, step: Step, node: Node): boolean
   if step.kind ~= "*" and (node.kind as string) ~= step.kind and not (step.kind == "part" and node.kind == "group") then
     return false
   end
-  local tests = step.tests
+  local tests = split(cache, step).here
   for i = 1, #tests do
     local t = tests[i]
     if t is Has then
@@ -1267,7 +1464,9 @@ run_steps = function(cache: Cache, steps: {Step}, from: {Node}, first?: boolean)
     local seen: {string: boolean} = #set > 1 and {} or nil
     for i_node = 1, #set do
       local node = set[i_node]
-      local found = step.comb == ">" and children(cache, node, step.kind) or descendants(cache, node, step.kind)
+      local tests = split(cache, step).kernel
+      local found = step.comb == ">" and children(cache, node, step.kind, tests)
+        or descendants(cache, node, step.kind, tests)
       for i_child = 1, #found do
         local child = found[i_child]
         local key = seen and key_of(child)
@@ -1303,14 +1502,19 @@ local lazy: metatable<Node> = {
 }
 
 --- Every node a query finds, in the order of the tree (each query of a
---- list of them in turn, none twice). paw keeps the nodes of clips and
---- notes from one query to the next until their clip changes, so read a
---- node and don't change it. `opts.clips` (a set of ids) keeps the query
---- to those clips and their notes, as a selection does.
+--- list of them in turn, none twice). `opts.clips` (a set of ids) keeps
+--- the query to those clips and their notes, as a selection does.
 ---   for _, n in ipairs(paw.query("note[pitch>=c6]")) do print(n.data.pitch) end
 function M.run(q: Query, opts?: RunOptions): {Node}
   local parsed = M.parse(q)
-  local cache: Cache = {clips = opts and opts.clips}
+  local only = opts and opts.clips
+  local cache: Cache = {clips = only, splits = {}, notes = {}}
+  if only then
+    cache.clip_list = {}
+    for id in pairs(only) do
+      cache.clip_list[#cache.clip_list + 1] = id
+    end
+  end
   local root: Node = {kind = "project", data = {}}
   local out: {Node} = {}
   local seen: {string: boolean} = #parsed.selectors > 1 and {} or nil
