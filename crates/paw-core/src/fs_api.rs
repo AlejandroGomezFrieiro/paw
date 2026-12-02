@@ -22,6 +22,15 @@ fn fail(what: String) -> mlua::Error {
     mlua::Error::runtime(what)
 }
 
+/// Make an empty file at `path` with an exclusive create: the call fails
+/// with `AlreadyExists` when anything is at `path`, and never opens or
+/// changes it. The mode is the default of a new file, the mode of the
+/// process without its umask bits. Each place in paw-core that makes a file
+/// this way calls this function.
+pub(crate) fn create_exclusive(path: &Path) -> io::Result<()> {
+    fs::OpenOptions::new().write(true).create_new(true).open(path).map(|_| ())
+}
+
 fn seconds(t: io::Result<std::time::SystemTime>) -> Option<f64> {
     t.ok()
         .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
@@ -62,7 +71,7 @@ impl Files {
     /// Make an empty file where there is none.
     pub(crate) fn create(&self, path: &Path) -> io::Result<()> {
         let _claims = self.claims(path, &[path]);
-        fs::OpenOptions::new().write(true).create_new(true).open(path).map(|_| ())
+        create_exclusive(path)
     }
 
     /// Write `bytes` to the file `path`, in place of what is there, at
@@ -377,6 +386,26 @@ mod tests {
         let own = OwnWrites::default();
         let dirs = Dirs { data: Some(home.join("data")), ..Dirs::default() };
         (Files::new(own.clone(), &dirs), own)
+    }
+
+    #[test]
+    fn an_exclusive_create_makes_an_empty_file_and_refuses_a_name_that_is_taken() {
+        use std::os::unix::fs::PermissionsExt;
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("new");
+        create_exclusive(&path).expect("a name that is free");
+        let meta = fs::metadata(&path).unwrap();
+        assert!(meta.is_file() && meta.len() == 0, "an empty regular file");
+        assert_eq!(meta.permissions().mode() & 0o7111, 0, "a new file has no execute bit and no special bit");
+
+        fs::write(&path, "kept").unwrap();
+        let error = create_exclusive(&path).expect_err("a name that is taken");
+        assert_eq!(error.kind(), io::ErrorKind::AlreadyExists, "{error}");
+        assert_eq!(fs::read_to_string(&path).unwrap(), "kept", "the file that was there is not changed");
+
+        let missing = folder.path().join("gone").join("new");
+        let error = create_exclusive(&missing).expect_err("a folder that is not there");
+        assert_eq!(error.kind(), io::ErrorKind::NotFound, "{error}");
     }
 
     #[test]
