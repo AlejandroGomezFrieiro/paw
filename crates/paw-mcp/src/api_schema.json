@@ -24,6 +24,55 @@
       }
     ]
   },
+  "ArrangeRow": {
+    "description": "A part's row of the arrange view between two beats: the fields of the\npart that its head and its color need, and a stamp of its clips there.\nThe view keeps the cells of a row while its stamp is the same, and\nreads the clips of a row (`clip_list`) only to draw it.",
+    "properties": {
+      "armed": {
+        "type": "boolean"
+      },
+      "color": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "index": {
+        "description": "The place of the part among all parts, from 1, as `part_get` gives it.",
+        "format": "uint",
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "input": {
+        "description": "True when the part has an audio input.",
+        "type": "boolean"
+      },
+      "master": {
+        "type": "boolean"
+      },
+      "part": {
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "stamp": {
+        "description": "A number that changes when a clip comes into the stretch or goes\nout of it, or when a clip there changes in a field that\n`clip_list` gives.",
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      }
+    },
+    "required": [
+      "part",
+      "stamp",
+      "master",
+      "armed",
+      "input"
+    ],
+    "type": "object"
+  },
   "Array_of_Note": {
     "items": {
       "$ref": "#/$defs/Note"
