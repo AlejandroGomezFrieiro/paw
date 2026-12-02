@@ -138,7 +138,8 @@ is almost all of them when no song plays).
 
 The census walks the heap from each module, the registry and the
 global variables, and gives each object to the nearest root (`profile/heap.lua`).
-It reaches 83 to 87 % of `collectgarbage("count")`.
+It reaches 82 to 87 % of `collectgarbage("count")` with the project, and 40 % with
+no project: the census does not walk the code (prototypes and bytecode).
 
 | Owner | No project | Large project | After the keys |
 | --- | ---: | ---: | ---: |
