@@ -141,7 +141,7 @@ The log also has a flight recorder. paw keeps the last 2000 events of the `debug
 | `paw.opt.graphics` | `true` | Views that paint show pixels where the terminal can show images. When `false`, they use cells. |
 | `paw.opt.mouse` | `true` | The terminal sends the pointer to paw, and with `false` the terminal keeps the pointer for its own selection. |
 | `paw.opt.chords` | `"names"` | The chord symbols over the piano roll: `"names"`, `"roman"`, `"both"` or `false`. |
-| `paw.opt.harmony_step` | `0.5` | In beats, and the shortest chord that the harmony reading finds is about two times this value. |
+| `paw.opt.harmony_step` | `0.5` | In beats, and the shortest chord that the harmony reading finds is about two times this value. It is at least 1/64 of a beat. |
 | `paw.opt.roll_context` | `"all"` | The parts whose notes show behind the clip in the piano roll: `"all"`, `"group"`, `"none"`, or a list of part ids. Drum parts are not in `"all"` and `"group"`. |
 | `paw.opt.roll_context_max` | `4000` | The maximum number of notes that show behind the clip. |
 | `paw.opt.roll_legend` | `"auto"` | When the piano roll shows the legend of what a modifier stack plays under its lanes: `"auto"` the first three times that it opens a clip with ghosts after paw opens the project and after `\m`, `"always"` whenever ghosts show, `"never"`. |
