@@ -62,12 +62,30 @@ impl<T: Tty> Painter<T> {
         }
     }
 
-    /// Write what changes the screen into `grid`, and put the cursor at
+    /// Write what changes the screen into `frame`, and put the cursor at
     /// `cursor_at`. A frame of the old size after a resize is not written.
-    pub(crate) fn paint(&mut self, grid: &Grid, cursor_at: Option<(u16, u16)>) -> io::Result<()> {
-        if self.behind_a_resize(grid) {
+    /// The painter keeps a written frame as what the screen shows, and
+    /// gives back in `frame` the memory of the frame shown before, for
+    /// the next frame. Thus no frame is copied. When no frame was shown
+    /// before (for example the first frame, or a frame after a repaint or
+    /// a new size), `frame` becomes an empty grid.
+    pub(crate) fn paint(&mut self, frame: &mut Grid, cursor_at: Option<(u16, u16)>) -> io::Result<()> {
+        if self.behind_a_resize(frame) {
             return Ok(());
         }
+        let backed = self.write(frame, cursor_at)?;
+        match (backed, &mut self.shown) {
+            (Some(backed), _) => self.shown = Some(backed),
+            (None, Some(shown)) => std::mem::swap(shown, frame),
+            (None, None) => self.shown = Some(std::mem::take(frame)),
+        }
+        Ok(())
+    }
+
+    /// Write `grid` as [`Painter::paint`] does. The result is the grid that
+    /// was written in place of `grid`, when strips under the text paint
+    /// the backgrounds of its cells.
+    fn write(&mut self, grid: &Grid, cursor_at: Option<(u16, u16)>) -> io::Result<Option<Grid>> {
         if signals::take_resumed() {
             enter(&mut self.out, self.mouse, self.pixel_mouse)?;
             self.shown = None;
@@ -123,8 +141,7 @@ impl<T: Tty> Painter<T> {
         }
         queue!(self.out, terminal::EndSynchronizedUpdate)?;
         self.out.flush()?;
-        grid.copy_shown(&mut self.shown);
-        Ok(())
+        Ok(backed)
     }
 
     /// Whether the terminal took a new size since the last frame and
@@ -159,8 +176,7 @@ impl<T: Tty> Painter<T> {
 #[derive(Default)]
 struct Slot {
     /// The newest frame. After the thread takes a frame, it holds the
-    /// frame that the thread wrote before, so a copy into it allocates no
-    /// new cells.
+    /// memory of an older frame, so a copy into it allocates no new cells.
     grid: Option<Grid>,
     /// Where the cursor of `grid` goes.
     cursor: Option<(u16, u16)>,
@@ -217,7 +233,7 @@ impl Writer {
                 if repaint {
                     painter.forget();
                 }
-                if let Some(grid) = &drawing
+                if let Some(grid) = &mut drawing
                     && let Err(err) = painter.paint(grid, cursor)
                 {
                     theirs.slot().failed = Some(err);
@@ -410,20 +426,39 @@ mod tests {
     fn a_frame_of_the_old_size_after_a_resize_is_not_written() {
         let tty = Recorded { bytes: Arc::default(), size: Arc::new(Mutex::new((6, 1))) };
         let mut painter = Painter::new(tty.clone(), (6, 1), false, false, None);
-        painter.paint(&filled(6, 1, 'a'), None).expect("a frame");
+        painter.paint(&mut filled(6, 1, 'a'), None).expect("a frame");
         tty.take();
 
         *tty.size.lock().expect("the size") = (4, 1);
-        painter.paint(&filled(6, 1, 'b'), None).expect("a frame");
+        painter.paint(&mut filled(6, 1, 'b'), None).expect("a frame");
         let old_size = tty.take();
-        painter.paint(&filled(4, 1, 'c'), None).expect("a frame");
+        painter.paint(&mut filled(4, 1, 'c'), None).expect("a frame");
         let new_size = tty.take();
-        painter.paint(&filled(6, 1, 'd'), None).expect("a frame");
+        painter.paint(&mut filled(6, 1, 'd'), None).expect("a frame");
         let kept_size = tty.take();
 
         assert_eq!(old_size, "", "the frame of the old size");
         assert!(new_size.contains("cccc"), "the frame of the new size: {new_size:?}");
         assert!(kept_size.contains("dddddd"), "a second frame of another size: {kept_size:?}");
+    }
+
+    #[test]
+    fn a_frame_writes_only_the_cells_that_differ_from_the_frame_written_before() {
+        let tty = Recorded { bytes: Arc::default(), size: Arc::new(Mutex::new((4, 1))) };
+        let mut painter = Painter::new(tty.clone(), (4, 1), false, false, None);
+        painter.paint(&mut filled(4, 1, 'a'), None).expect("a frame");
+        painter.paint(&mut filled(4, 1, 'b'), None).expect("a frame");
+        tty.take();
+
+        painter.paint(&mut filled(4, 1, 'b'), None).expect("a frame");
+        let same = tty.take();
+        let mut one_changed = filled(4, 1, 'b');
+        one_changed.cells[2].ch = 'c';
+        painter.paint(&mut one_changed, None).expect("a frame");
+        let changed = tty.take();
+
+        assert!(!same.contains('b'), "no cell of the same frame: {same:?}");
+        assert!(changed.contains('c') && !changed.contains('b'), "only the changed cell: {changed:?}");
     }
 
     #[test]

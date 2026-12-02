@@ -43,7 +43,7 @@ rm -rf "$out"; mkdir -p "$out"
 X=$OUT/xdg/$label
 rm -rf "$X"; mkdir -p "$X/state" "$X/cache" "$X/config" "$X/data"
 # The runtime folder holds sockets, whose paths must stay short.
-R=$(mktemp -d /tmp/paw-run.XXXXXX); chmod 700 "$R"
+R=$(mktemp -d "${TMPDIR:-/tmp}/paw-run.XXXXXX"); chmod 700 "$R"
 export XDG_STATE_HOME=$X/state XDG_CACHE_HOME=$X/cache XDG_CONFIG_HOME=$X/config XDG_DATA_HOME=$X/data XDG_RUNTIME_DIR=$R
 unset SSH_AUTH_SOCK; export DBUS_SESSION_BUS_ADDRESS=unix:path=/nonexistent/bus HOME=$X
 unset WAYLAND_DISPLAY DISPLAY XAUTHORITY

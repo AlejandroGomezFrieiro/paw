@@ -27,6 +27,12 @@ impl Write for Screen {
     }
 }
 
+/// The size of the terminal in cells, (columns, rows), from the descriptor
+/// that [`Screen`] writes to. It opens no file.
+pub(crate) fn size() -> Option<(u16, u16)> {
+    sys::size()
+}
+
 /// Point descriptors 1 and 2 at `log` until [`release`]. [`Screen`] then
 /// writes to the terminal through a private descriptor. A second call
 /// while captured does nothing. On an error, descriptors 1 and 2 stay as
@@ -84,6 +90,17 @@ mod sys {
         Ok(())
     }
 
+    pub(super) fn size() -> Option<(u16, u16)> {
+        size_of(terminal())
+    }
+
+    /// The size of the terminal of `fd`. A terminal that says 0 by 0 has
+    /// no size.
+    pub(super) fn size_of(fd: BorrowedFd<'_>) -> Option<(u16, u16)> {
+        let size = rustix::termios::tcgetwinsize(fd).ok()?;
+        (size.ws_col > 0 && size.ws_row > 0).then_some((size.ws_col, size.ws_row))
+    }
+
     pub(super) fn write_from_signal(bytes: &[u8]) {
         let _ = rustix::io::write(terminal(), bytes);
     }
@@ -137,9 +154,38 @@ mod sys {
         io::stdout().flush()
     }
 
+    pub(super) fn size() -> Option<(u16, u16)> {
+        crossterm::terminal::size().ok()
+    }
+
     pub(super) fn capture(_log: &File) -> io::Result<()> {
         Ok(())
     }
 
     pub(super) fn release() {}
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use std::os::fd::AsFd;
+    use std::os::unix::fs::OpenOptionsExt;
+
+    use paw_test_support::pty;
+
+    use super::sys;
+
+    #[test]
+    fn the_size_comes_from_the_descriptor_of_the_terminal() {
+        let (_master, path) = pty::pty();
+        let other_side = std::fs::OpenOptions::new().write(true).custom_flags(libc::O_NOCTTY).open(path).expect("the other side");
+
+        assert_eq!(sys::size_of(other_side.as_fd()), Some((100, 30)));
+    }
+
+    #[test]
+    fn a_descriptor_that_is_not_a_terminal_has_no_size() {
+        let (reader, _writer) = std::io::pipe().expect("a pipe");
+
+        assert_eq!(sys::size_of(reader.as_fd()), None);
+    }
 }
