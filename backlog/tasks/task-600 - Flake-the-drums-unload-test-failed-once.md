@@ -1,10 +1,10 @@
 ---
 id: TASK-600
 title: 'Flake: the drums unload test failed once'
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-12-02T08:31:00Z'
-updated_date: '2026-12-02T12:48:00Z'
+updated_date: '2026-12-02T13:11:00Z'
 labels:
   - agent:worker
   - tests

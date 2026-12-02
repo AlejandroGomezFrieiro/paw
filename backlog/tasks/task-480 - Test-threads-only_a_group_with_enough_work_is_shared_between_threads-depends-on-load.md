@@ -3,10 +3,10 @@ id: TASK-480
 title: >-
   Test threads::only_a_group_with_enough_work_is_shared_between_threads depends
   on load
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-11-30T14:28:00Z'
-updated_date: '2026-12-02T12:48:00Z'
+updated_date: '2026-12-02T13:11:00Z'
 labels:
   - bug
   - tests
