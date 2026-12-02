@@ -1,9 +1,10 @@
 ---
 id: TASK-588
 title: 'm-23 R2: chord analysis in Rust'
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-02T07:04:00Z'
+updated_date: '2026-12-02T07:07:00Z'
 labels:
   - agent:builder
   - perf
@@ -31,3 +32,9 @@ The built-in chord provider and its index in Rust, updated from the change list 
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+2026-12-02: spawned (m-23, ADR 0120).
+<!-- SECTION:NOTES:END -->
