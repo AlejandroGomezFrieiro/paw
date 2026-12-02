@@ -9,6 +9,109 @@ against REAPER, Ardour and LMMS, is in [DAWS.md](DAWS.md).
 
 
 
+## 2026-12-02: undo memory and the renders with delay and automation
+
+The bench of 2026-12-01 showed two numbers worse than on 2026-11-19: the
+memory after 1000 undo steps (118 MB for 100 parts, 263 MB for 500), and
+the renders of audio with a delay and automation on one thread (2 532 ms
+for 100 parts, 1 860 ms "on 2026-11-19"). The builds: `old` is 646acbf
+(the last commit of 2026-11-19), `main` is dccfd9f (the base of this
+work), `glibc` is `main` without the line `#[global_allocator]`, and
+`fix` is `main` with the change below. All are `bench/build.sh` builds,
+run in turns on cores 16 to 23 with `--audio null`. Other builders used
+the machine: the load average was 9 to 47, so the tables give counters
+that the load does not change (instructions, bytes) where they can.
+Raw lines: `results/undo-memory-2026-12-02.jsonl`.
+
+### The renders: no regression since 2026-11-19
+
+The "2026-11-19, 1 thread" column of the table of 2026-12-01 comes from
+`results/final.jsonl` (the first commit, 43aad5d, of 2026-11-16). Its
+`render.lua` writes `threads = info.threads or 1`, and that engine did
+not give `threads`: those renders ran on every core. A render on one
+core of that build cannot do 589 G instructions (500 parts) in 9.8 s.
+
+Instructions in user space of the whole process (`perf stat -e
+instructions:u`), `render.lua <parts> audio <fx> <automation> 16 1`,
+in millions:
+
+| Render, one thread | 43aad5d (11-16) | `old` (11-19) | `main` | `fix` |
+| --- | ---: | ---: | ---: | ---: |
+| 1 part, plain | 775 | 806 | 1 136 | |
+| 1 part, delay and automation | 1 118 | 1 108 | 1 441 | |
+| 100 parts, plain | 25 163 | 25 010 | 26 424 | |
+| 100 parts, delay | 68 501 | 53 131 | 54 988 | 54 838 |
+| 100 parts, delay and automation | 71 514 | 55 565 | 57 162 | 57 014 |
+| 500 parts, delay and automation | 588 827 | 287 097 | 293 446 | |
+
+The delay costs about 28 G instructions for 100 parts in each build
+since 2026-11-19: its code did not change. `main` does 2 % more work
+than `old` for each part, and the start of the program costs 330 M
+more (the start is a ticket of its own). The wall times of
+2026-12-01 against the one-thread renders of today are the right
+comparison: 100 parts with delay and automation took 2 532 ms on one
+thread and 553 ms on every core (11-19 on every core: 522 to 585 ms).
+
+### The memory: the allocator and the delay lines
+
+Resident memory in MB, `memory.lua project <parts> 8 1000`, three runs
+each (the range):
+
+| | `old` | `main` | `fix` |
+| --- | ---: | ---: | ---: |
+| 100 parts: at the start | 24.8 | 62.2 to 63.2 | 64.3 to 64.9 |
+| 100 parts: built | 40.4 to 40.8 | 89.2 to 97.7 | 77.8 to 78.6 |
+| 100 parts: after 1000 undo steps | 44.7 to 45.4 | 108.8 to 117.1 | 97.4 to 98.4 |
+| 500 parts: built | 93.5 to 94.6 | 216.2 to 289.1 | 148.0 to 148.6 |
+| 500 parts: after 1000 undo steps | 98.2 to 98.5 | 227.3 to 300.9 | 161.1 to 161.7 |
+| churn, 30 rounds: the last round | 118.6 to 126.1 | 192.8 to 205.1 | 101.9 to 104.9 |
+
+The cause of most of it is the commit that made mimalloc the global
+allocator (2e7374c, 2026-11-23). A delay holds 4 s of each channel, two
+lines of 1 MB. With glibc, a block that large is a new mapping, whose
+pages take memory only when they are written. mimalloc gives it memory
+that the program freed before and writes zeros on it. Built one part
+at a time (part, synth, delay, clips, as `memory.lua` does), each part
+took 405 kB with mimalloc and 156 kB with glibc (500 parts, `glibc`
+build). Without the delay, the two allocators were level (133 and 121
+kB a part). The numbers jump from run to run, because they depend on
+what memory was free when each delay was made.
+
+The change: `DelayLine` and the latency ring of the host take a buffer
+of 64 kB or more from an anonymous mapping of its own (`zeroed.rs` in
+`paw-engine`). The test `a_new_delay_takes_its_long_lines_from_the_system_not_the_allocator`
+(`paw-engine/tests/no_alloc.rs`) guards it: it fails when a new delay
+asks the allocator for 64 kB or more. Renders are bit-identical
+(`tools/render-gate.sh`).
+
+What an undo step keeps did not change. A one-note edit in a project of
+100 parts, 200 steps, the bytes in use after a full collection of the
+Lua garbage (`mallinfo2` of the `glibc` and `old` builds):
+
+| A step | `old` | `glibc` (`main`) |
+| --- | ---: | ---: |
+| `undo_tree().bytes` | 442 | 468 |
+| Lua heap kept | 0.57 kB | 0.67 kB |
+| all the heap kept, steps 1 to 200 | 3.7 kB | 5.8 kB |
+| all the heap kept, steps 2 500 to 2 700 | | 1.0 kB |
+| Lua garbage made | 13.0 kB | 14.6 kB |
+
+After the history holds its 1000 steps, a step keeps 1 kB in all. The
+2 kB more in the first steps is a store with a limit (the flight
+recorder of the log keeps its last 2000 lines, a likely cause): it does
+not grow. The steps of `fix` add 19.6 MB in place of 4.5 MB because
+the bench makes 15 kB of Lua garbage a step and collects it only when
+LuaJIT's collector starts a cycle. That happens when the heap is twice
+(three times since the collector job of 2026-11-23) what it was after
+the last cycle, and the Lua heap of `main` is twice as large from the
+start (10 MB against 4.6 MB). A run with `setpause` 200 gave the same
+97.7 and 98.3 MB, so the pause of the collector job is not the cause. A
+collection each 250 steps gives 3.6 MB for the 1000 steps.
+
+What is left, against `old`: 40 MB at the start (the start memory, a
+ticket of its own), the Lua garbage above that a larger heap allows,
+and 54 MB more for 500 parts built (148 against 94 MB).
+
 ## 2026-12-01: the benchmarks after the cleanup of today
 
 The full matrix, the processor time while playing and the profile of the
