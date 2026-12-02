@@ -4,7 +4,7 @@ title: 'Chord reading: what plays, and no full note list across the seam'
 status: In Progress
 assignee: []
 created_date: '2026-12-02T08:10:00Z'
-updated_date: '2026-12-02T09:20:00Z'
+updated_date: '2026-12-02T09:57:00Z'
 labels:
   - agent:worker
   - m-23
@@ -35,5 +35,5 @@ From the review of m-23 R2 (2026-12-02). (1) The chord reading, old and new, ign
 ## Implementation Notes
 
 <!-- SECTION:NOTES:BEGIN -->
-2026-12-02: spawned.
+Reported 12-02. Merge held until the test-robustness fixes land (owner gate).
 <!-- SECTION:NOTES:END -->

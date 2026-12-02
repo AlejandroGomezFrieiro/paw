@@ -4,7 +4,7 @@ title: 'm-23 R1: arrange rows from Rust'
 status: In Progress
 assignee: []
 created_date: '2026-12-02T07:04:00Z'
-updated_date: '2026-12-02T08:07:00Z'
+updated_date: '2026-12-02T10:06:00Z'
 labels:
   - agent:builder
   - perf
@@ -37,5 +37,5 @@ A typed function (ADR 0118 pattern, after TASK-562 types clips and parts) gives 
 ## Implementation Notes
 
 <!-- SECTION:NOTES:BEGIN -->
-2026-12-02: builder spawned (after the part of TASK-562 on main, 2b24fb4).
+Reported 12-02. Its fix of the harmony step (442222d) moved to TASK-602. Merge held until TASK-602 and TASK-603 are on main (owner gate: robust tests before a release).
 <!-- SECTION:NOTES:END -->

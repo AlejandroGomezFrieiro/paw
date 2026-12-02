@@ -55,6 +55,18 @@ local function line(name, list, start)
   return part
 end
 
+test("harmony: a step of the reading shorter than 1/64 of a beat is refused with the name of the function", function()
+  fresh()
+  T.fails(function() api.harmony_notes(0) end, "harmony_notes.*at least 0.015625 beats, not 0", "a step of 0")
+  T.fails(function() api.harmony_reading(-1) end, "harmony_reading.*not %-1", "a negative step")
+  T.fails(
+    function() api.harmony_chords_of({ { pitch = 60, start = 0, length = 1 } }, { step = 1e-300 }) end,
+    "harmony_chords_of.*at least",
+    "a step of a list of notes"
+  )
+  eq(#api.harmony_chords_of({ { pitch = 60, start = 0, length = 1 } }, { step = 0.5 }) >= 0, true, "a good step reads")
+end)
+
 test("harmony: block chords in C major are named, numbered and in C major", function()
   fresh()
   chords("Piano", {

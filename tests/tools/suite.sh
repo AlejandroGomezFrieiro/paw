@@ -31,6 +31,12 @@
 # may use, leave the rest to the builds. A part that runs longer than
 # $PAW_SUITE_SLOW seconds (60) is named at the end.
 #
+# Each paw of a part has a limit of data memory (RLIMIT_DATA, `ulimit -d`) of
+# $PAW_TEST_MEMORY kB (4000000, 4 GB): a paw that allocates without end
+# fails at the limit and does not stop the machine. A part whose paw used
+# more than $PAW_SUITE_HEAVY kB (1500000) is named at the end (HEAVY PART).
+# tests/tools/run.sh used by hand has no limit.
+#
 # Prints what nextest reports (the parts that fail, run long or leak), the
 # quarantined tests, and the last line ("all passed" or "N failed"). The
 # output of each part is in target/test-scratch/parts/<part>/suite.out, and
@@ -102,8 +108,18 @@ for time, name in parts:
         print("SLOW PART: %s took %.0fs; a part over %ss makes more work than its tests check" % (name, time, sys.argv[2]))
 PY
 }
+heaviest() {
+  for peak in "$SCRATCH"/parts/*/peak-kb; do
+    [ -f "$peak" ] || continue
+    kb=$(cat "$peak")
+    if [ "${kb:-0}" -gt "${PAW_SUITE_HEAVY:-1500000}" ]; then
+      echo "HEAVY PART: $(basename "$(dirname "$peak")") used $((kb / 1024)) MB at its peak; the limit of a paw is ${PAW_TEST_MEMORY:-4000000} kB"
+    fi
+  done
+}
 finish() {
   slowest
+  heaviest
   grep "^quarantined\|(quarantined, and it passed\|^repeat: " "$out"
   # Each pass ends with "all passed" or "N failed": the last line adds them.
   failed=$(sed -n 's/^\([0-9]*\) failed$/\1/p' "$out" | awk '{ n += $1 } END { print n + 0 }')
