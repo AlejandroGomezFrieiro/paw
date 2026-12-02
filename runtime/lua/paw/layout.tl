@@ -2900,6 +2900,7 @@ function M.restore(saved: SpecNode): boolean
     events.emit(win_closed, {win = id})
   end
   local go = math.max(1, math.min(tonumber(saved.tab) or 1, #tabs)) as integer
+  u.layout = tabs[go].layout
   for _, t in ipairs(tabs) do
     open_pending(t.layout)
   end
