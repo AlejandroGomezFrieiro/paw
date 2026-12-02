@@ -210,3 +210,36 @@ fn a_range_gives_the_notes_that_sound_in_it() {
     let got: Vec<(u8, Id)> = f.index.notes_in(&range).iter().map(|n| (n.pitch, n.clip)).collect();
     assert_eq!(got, [(52, 10), (50, 11)], "a note that ends where the range starts is in it");
 }
+
+#[test]
+fn a_long_note_in_a_short_loop_is_cut_at_the_end_of_each_repeat() {
+    let mut f = Fixture::new();
+    let mut looped = (*clip(10, 0.0, 4.0, vec![note(60, 0.0, 4.0)])).clone();
+    (looped.looped, looped.loop_length) = (true, Some(1.0));
+    f.update(&[part(1, "Keys", vec![Arc::new(looped)])]);
+    assert_eq!(heard(&f.index), [(60, 0.0, 1.0), (60, 1.0, 1.0), (60, 2.0, 1.0), (60, 3.0, 1.0)]);
+}
+
+#[test]
+fn a_tiny_loop_in_a_long_clip_gives_a_bounded_number_of_notes() {
+    let mut f = Fixture::new();
+    let mut looped = (*clip(10, 0.0, 1_000_000.0, vec![note(60, 0.0, 0.001)])).clone();
+    (looped.looped, looped.loop_length) = (true, Some(0.001));
+    f.update(&[part(1, "Keys", vec![Arc::new(looped)])]);
+    assert_eq!(heard(&f.index).len(), MAX_REPEATS, "the repeats past the bound are not read");
+}
+
+#[test]
+fn a_range_with_a_bound_that_is_not_a_number_or_not_in_order_is_refused() {
+    let table = [
+        (SongRange { from: Some(f64::NAN), ..SongRange::default() }, "harmony_notes: `from` of the range is a finite number of beats, not NaN"),
+        (SongRange { to: Some(f64::INFINITY), ..SongRange::default() }, "harmony_notes: `to` of the range is a finite number of beats, not inf"),
+        (SongRange { from: Some(8.0), to: Some(4.0), ..SongRange::default() }, "harmony_notes: the range starts at 8, after its end at 4"),
+        (SongRange { low: Some(72), high: Some(60), ..SongRange::default() }, "harmony_notes: the lowest pitch of the range, 72, is above its highest, 60"),
+    ];
+    for (range, message) in table {
+        let Err(error) = range.check("harmony_notes") else { panic!("{range:?} was taken") };
+        assert_eq!(error.to_string(), message);
+    }
+    assert!(SongRange { from: Some(4.0), to: Some(4.0), low: Some(60), high: Some(60), except: None }.check("harmony_notes").is_ok());
+}

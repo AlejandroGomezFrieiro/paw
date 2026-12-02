@@ -169,6 +169,28 @@ pub(crate) struct SongRange {
     pub except: Option<Id>,
 }
 
+impl SongRange {
+    /// An error that names `function` when a bound is not a number, or `from`
+    /// is after `to`, or `low` is above `high`.
+    pub(crate) fn check(&self, function: &str) -> anyhow::Result<()> {
+        let beats = [("from", self.from), ("to", self.to)];
+        if let Some((name, value)) = beats.into_iter().find_map(|(name, value)| value.filter(|v| !v.is_finite()).map(|v| (name, v))) {
+            anyhow::bail!("{function}: `{name}` of the range is a finite number of beats, not {value}");
+        }
+        if let (Some(from), Some(to)) = (self.from, self.to)
+            && from > to
+        {
+            anyhow::bail!("{function}: the range starts at {from}, after its end at {to}");
+        }
+        if let (Some(low), Some(high)) = (self.low, self.high)
+            && low > high
+        {
+            anyhow::bail!("{function}: the lowest pitch of the range, {low}, is above its highest, {high}");
+        }
+        Ok(())
+    }
+}
+
 /// The chord reading of the song, and what it was read from.
 #[derive(Default)]
 pub(crate) struct Harmony {
@@ -192,23 +214,38 @@ pub(crate) fn is_drums(part: &Part) -> bool {
     mapped || named || part.devices().iter().any(|d| d.kind == "drums")
 }
 
-/// The notes of `notes` that sound in `clip`: those that start in it, cut at
-/// its end, in the order of their start. A looped clip plays the notes of
-/// its repeated stretch again in each repeat.
-fn sounding<'a>(notes: impl Iterator<Item = &'a Note> + Clone, clip: &Clip) -> Arc<[Sounds]> {
+/// The most repeats of a looped clip that the reading plays: a clip with a
+/// loop of a few ticks and a long length would otherwise give millions.
+const MAX_REPEATS: usize = 1 << 16;
+/// The most notes that one looped clip gives the reading.
+const MAX_LOOPED_NOTES: usize = 1 << 22;
+
+/// The notes of `notes` that sound in `clip`: those that start in it, in the
+/// order of their start. A note of a plain clip is cut at the end of the
+/// clip. A looped clip plays the notes of its repeated stretch in each
+/// repeat, and cuts each at the end of its repeat, as the engine does
+/// (`sync/clips.rs`). It plays at most [`MAX_REPEATS`] repeats and
+/// [`MAX_LOOPED_NOTES`] notes.
+fn sounding<'a>(notes: impl Iterator<Item = &'a Note>, clip: &Clip) -> Arc<[Sounds]> {
     let length = clip.length;
     let mut out: Vec<Sounds> = Vec::new();
-    let mut push = |n: &Note, start: f64| {
+    let push = |out: &mut Vec<Sounds>, n: &Note, start: f64, end: f64| {
         if start >= 0.0 && start < length {
-            let tone = Tone { pitch: n.pitch, start, length: n.length.min(length - start) };
+            let tone = Tone { pitch: n.pitch, start, length: n.length.min(end - start) };
             out.push(Sounds { tone, velocity: n.velocity.0 });
         }
     };
     match clip.repeat() {
-        None => notes.for_each(|n| push(n, n.start)),
+        None => notes.for_each(|n| push(&mut out, n, n.start, length)),
         Some((from, period)) => {
-            for (begin, _) in crate::model::repeats(from, period, length) {
-                notes.clone().filter(|n| n.start >= from && n.start < from + period).for_each(|n| push(n, begin + n.start - from));
+            let stretch: Vec<&Note> = notes.filter(|n| n.start >= from && n.start < from + period).collect();
+            for (begin, end) in crate::model::repeats(from, period, length).take(MAX_REPEATS) {
+                for n in &stretch {
+                    push(&mut out, n, begin + n.start - from, end);
+                }
+                if out.len() >= MAX_LOOPED_NOTES {
+                    break;
+                }
             }
         }
     }

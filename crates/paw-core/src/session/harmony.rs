@@ -13,7 +13,7 @@ use std::sync::Arc;
 use anyhow::{Context, Result};
 
 pub(crate) use index::{Harmony, SongNote, SongRange};
-pub(crate) use read::{Chord, ChordOptions, ChordTime, Key, QUALITIES, Quality, Tone, chords, keys};
+pub(crate) use read::{Chord, ChordOptions, ChordTime, Key, QUALITIES, Quality, Tone, check_step, chords, keys};
 
 use super::Session;
 use crate::model::modifiers::Modifier;
@@ -143,3 +143,6 @@ impl Session {
         self.harmony.reset();
     }
 }
+
+#[cfg(test)]
+mod tests;

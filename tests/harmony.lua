@@ -55,6 +55,18 @@ local function line(name, list, start)
   return part
 end
 
+test("harmony: a step of the reading shorter than 1/64 of a beat is refused with the name of the function", function()
+  fresh()
+  T.fails(function() api.harmony_notes(0) end, "harmony_notes.*at least 0.015625 beats, not 0", "a step of 0")
+  T.fails(function() api.harmony_reading(-1) end, "harmony_reading.*not %-1", "a negative step")
+  T.fails(
+    function() api.harmony_chords_of({ { pitch = 60, start = 0, length = 1 } }, { step = 1e-300 }) end,
+    "harmony_chords_of.*at least",
+    "a step of a list of notes"
+  )
+  eq(#api.harmony_chords_of({ { pitch = 60, start = 0, length = 1 } }, { step = 0.5 }) >= 0, true, "a good step reads")
+end)
+
 test("harmony: block chords in C major are named, numbered and in C major", function()
   fresh()
   chords("Piano", {
@@ -514,10 +526,12 @@ test("harmony: the chords MIDI LSP's engine hears flow into the reading and the 
 end)
 
 --- The notes of a clip as it plays them from its start: through its stack,
---- with the repeats of a looped clip.
+--- with the repeats of a looped clip, each note cut at the end of its repeat.
+--- Gives the notes and whether the clip loops, because the end of a repeat
+--- replaces the end of the clip as the place a note is cut.
 local function played(c)
   local notes = #c.modifiers > 0 and api.clip_played(c.id).notes or api.clip_notes(c.id)
-  if not c.loop or not c.loop_length or c.loop_length <= 0 then return notes end
+  if not c.loop or not c.loop_length or c.loop_length <= 0 then return notes, false end
   local from, period = c.loop_start, c.loop_length
   local first = from - period * math.ceil(from / period)
   local out = {}
@@ -525,11 +539,12 @@ local function played(c)
     local begin = first + k * period
     for _, n in ipairs(notes) do
       if n.start >= from and n.start < from + period then
-        out[#out + 1] = { pitch = n.pitch, start = begin + n.start - from, length = n.length }
+        local start = begin + n.start - from
+        out[#out + 1] = { pitch = n.pitch, start = start, length = math.min(n.length, begin + period - start) }
       end
     end
   end
-  return out
+  return out, true
 end
 
 --- Whether the first MIDI lane of a part is muted, which silences its clips.
@@ -553,9 +568,10 @@ local function sounding()
     if not t.mute and not H.is_drums(t) and (t.solo or not solo) and not lane_muted(t.id) then
       for _, c in ipairs(api.clip_list(t.id)) do
         if c.kind == "midi" and not c.muted then
-          for _, n in ipairs(played(c)) do
+          local notes, looped = played(c)
+          for _, n in ipairs(notes) do
             if n.start >= 0 and n.start < c.length then
-              local length = math.min(n.length, c.length - n.start)
+              local length = looped and n.length or math.min(n.length, c.length - n.start)
               out[#out + 1] = string.format("%d@%.17g+%.17g", n.pitch, c.start + n.start, length)
             end
           end

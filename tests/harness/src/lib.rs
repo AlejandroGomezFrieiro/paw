@@ -41,6 +41,18 @@ const WITH_PLUGINS: &str = "PAW_TEST_WITH_PLUGINS";
 /// tests of the part that it selected (tests/suite.lua).
 const LIVE_LINE: &str = "live tests: ";
 
+/// The limit of the data memory of each paw of a run, in kB (the value of
+/// `ulimit -d`, which is `RLIMIT_DATA`). The address space is not limited:
+/// Wasm devices reserve much of it.
+const MEMORY: &str = "PAW_TEST_MEMORY";
+
+/// The limit when `PAW_TEST_MEMORY` is not set: 4 GB. The largest part
+/// that works well uses about 2.1 GB.
+const DEFAULT_MEMORY_KB: u64 = 4_000_000;
+
+/// The file in the folder of a part that holds its peak memory in kB.
+pub const PEAK_FILE: &str = "peak-kb";
+
 /// The lines that the message of a failed part keeps after each line that
 /// starts with `FAIL`: the reason of the failure.
 const FAIL_CONTEXT: usize = 8;
@@ -63,6 +75,7 @@ pub struct Suite {
     scratch: PathBuf,
     words: Option<String>,
     with_plugins: bool,
+    memory_kb: Result<u64, String>,
     slots: Slots,
 }
 
@@ -90,6 +103,7 @@ impl Suite {
             scratch,
             words,
             with_plugins: env::var_os(WITH_PLUGINS).is_some_and(|folders| !folders.is_empty()),
+            memory_kb: memory_from(env::var(MEMORY).ok().as_deref()),
             slots: Slots::from_env(),
         }
     }
@@ -153,12 +167,17 @@ impl Suite {
         } else {
             true
         };
+        let _ = fs::write(scratch.join(PEAK_FILE), peak_memory_kb().to_string());
         if manual && live {
             return Ok(());
         }
         let printed = fs::read_to_string(&out).unwrap_or_default();
+        let limit = match (&self.memory_kb, ran_out_of_memory(&printed)) {
+            (Ok(kb), true) => format!("{}\n", memory_message(*kb)),
+            _ => String::new(),
+        };
         Err(format!(
-            "{}\nthe whole output: {}",
+            "{limit}{}\nthe whole output: {}",
             failures(&printed),
             out.display()
         ))
@@ -183,7 +202,8 @@ impl Suite {
         pass: Pass,
         part: Option<&str>,
     ) -> Result<Command, String> {
-        let mut command = Command::new("sh");
+        let memory_kb = self.memory_kb.clone()?;
+        let mut command = limited_command(memory_kb);
         command.arg(self.root.join("tests/tools/run.sh")).arg("--clean");
         if !self.with_plugins {
             command.arg("--no-plugins");
@@ -234,6 +254,61 @@ impl Suite {
             .map_err(|error| format!("cannot make {}: {error}", folder.display()))?;
         Ok(folder)
     }
+}
+
+/// The limit in kB that the value of `PAW_TEST_MEMORY` gives.
+fn memory_from(value: Option<&str>) -> Result<u64, String> {
+    let Some(value) = value.filter(|value| !value.trim().is_empty()) else {
+        return Ok(DEFAULT_MEMORY_KB);
+    };
+    value
+        .trim()
+        .parse::<u64>()
+        .ok()
+        .filter(|kb| *kb > 0)
+        .ok_or_else(|| format!("{MEMORY} is {value:?}: give a number of kB, for example 4000000"))
+}
+
+/// A `sh` that sets the data limit of `ulimit -d` and then runs the rest of
+/// the arguments (`sh <script>`). The limit is for the paw and its children
+/// only: this process and `tests/tools/run.sh` used by hand have none.
+fn limited_command(memory_kb: u64) -> Command {
+    let mut command = Command::new("sh");
+    command
+        .args(["-c", r#"ulimit -d "$0" && exec "$@""#])
+        .arg(memory_kb.to_string())
+        .arg("sh");
+    command
+}
+
+/// The most memory in kB that one process of the paws that this process
+/// waited for used (`ru_maxrss`). A part runs in a process of its own
+/// (nextest), so this is the peak of its paw.
+fn peak_memory_kb() -> u64 {
+    // SAFETY: `getrusage` writes one `rusage` through the pointer, which is a
+    // zeroed value of the right type that lives for the whole call.
+    let usage = unsafe {
+        let mut usage: libc::rusage = std::mem::zeroed();
+        if libc::getrusage(libc::RUSAGE_CHILDREN, &raw mut usage) != 0 {
+            return 0;
+        }
+        usage
+    };
+    u64::try_from(usage.ru_maxrss).unwrap_or(0)
+}
+
+/// Whether the output tells that paw could not get memory: the allocator
+/// of Rust names the size that it could not get, and LuaJIT says "not
+/// enough memory".
+fn ran_out_of_memory(printed: &str) -> bool {
+    printed.contains("memory allocation of") || printed.contains("not enough memory")
+}
+
+fn memory_message(memory_kb: u64) -> String {
+    format!(
+        "paw ran out of memory: the limit of a paw of the suite is {memory_kb} kB ({MEMORY}). \
+         A test that needs more, or code that allocates without end, stops here."
+    )
 }
 
 /// The file of the output of a pass: the live pass adds to the output of
@@ -397,5 +472,37 @@ mod tests {
             failures("ok    one\npanicked at the kernel"),
             "ok    one\npanicked at the kernel"
         );
+    }
+
+    #[test]
+    fn the_memory_limit_is_4_gb_unless_the_variable_gives_another() {
+        assert_eq!(memory_from(None), Ok(4_000_000));
+        assert_eq!(memory_from(Some("  ")), Ok(4_000_000));
+        assert_eq!(memory_from(Some("200000")), Ok(200_000));
+        for bad in ["0", "4GB", "-1"] {
+            let error = memory_from(Some(bad)).expect_err("a bad limit");
+            assert!(error.contains("PAW_TEST_MEMORY"), "{error}");
+        }
+    }
+
+    #[test]
+    fn a_process_that_allocates_without_end_stops_at_the_limit_and_leaves_nothing() {
+        let mut child = limited_command(200_000)
+            .args(["awk", "BEGIN { s = \"x\"; while (1) s = s s }"])
+            .stderr(std::process::Stdio::null())
+            .spawn()
+            .expect("start the process");
+        let status = child.wait().expect("wait for the process");
+        assert!(!status.success(), "the runaway process ended well");
+        assert!(child.try_wait().expect("ask again").is_some(), "the process is gone");
+        assert!(peak_memory_kb() < 2_000_000, "the peak was {} kB", peak_memory_kb());
+    }
+
+    #[test]
+    fn a_failure_for_memory_names_the_limit() {
+        assert!(ran_out_of_memory("memory allocation of 8589934592 bytes failed"));
+        assert!(ran_out_of_memory("PANIC: not enough memory"));
+        assert!(!ran_out_of_memory("FAIL  a test\n"));
+        assert!(memory_message(4_000_000).contains("PAW_TEST_MEMORY"));
     }
 }
