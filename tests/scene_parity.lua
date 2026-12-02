@@ -389,7 +389,6 @@ test("a set of clips and a set of notes are their drawing, and mark each member 
   table.sort(marks)
   eq(table.concat(marks, " "), "member primary", "each clip of the set says that it is a member")
   act.open_clip(a.id)
-  -- A graphical window shows the row of tools: the terminal shows it too.
   paw.ui.views:get("pianoroll").tools_shown = true
   act.select_note(a.id, 1, "only")
   act.select_note(a.id, 2, "add")
