@@ -82,6 +82,12 @@ local record schema
     "state"
   end
 
+  enum LaneShape
+    "linear"
+    "hold"
+    "smooth"
+  end
+
   --- What a lane moves.
   enum LaneTarget
     "volume"
@@ -101,6 +107,16 @@ local record schema
     "cc14"
   end
 
+  enum NestMeterMode
+    "follow"
+    "own"
+  end
+
+  enum NestTempoMode
+    "follow"
+    "own"
+  end
+
   --- What kind of value a parameter takes.
   enum ParamKind
     "continuous"
@@ -117,6 +133,14 @@ local record schema
     "string"
     "array"
     "source"
+  end
+
+  --- What a preview does now.
+  enum PreviewState
+    "loading"
+    "playing"
+    "ended"
+    "failed"
   end
 
   --- When a producer runs: in the engine (`live`), on the kernel thread in
@@ -200,6 +224,24 @@ local record schema
     kind: AudioEditKind
     to: number
     values: {number}
+  end
+
+  --- One bake, as `paw.api.bakes_list` gives it.
+  record Bake
+    error: string
+    --- Made: found kept in the bake cache, not made in this run.
+    kept: boolean
+    --- The input key of its job (`bake::BakeJob::input_key`), in hex.
+    key: string
+    progress: number
+    --- The kept result was made from other bytes of its file: it waits to
+    --- be made again.
+    stale: boolean
+    --- `running`, `waiting`, `held`, `failed` or `ready`.
+    state: base.BakeState
+    what: string
+    --- `playing`, `visible`, `export` or `background`.
+    why: base.BakeWhy
   end
 
   --- What `paw.api.chain_apply` did.
@@ -651,6 +693,11 @@ local record schema
     tap: TapView
   end
 
+  record DeviceCallData
+    data: string
+    method: string
+  end
+
   --- What `paw.api.device_set` changes in a device: each field as
   --- `device_get` gives it, and what is left out stays.
   record DeviceChanges
@@ -670,6 +717,14 @@ local record schema
     state: string
   end
 
+  record DeviceOptions
+    --- Position in the chain, counting from 1. Appended when absent.
+    index: integer
+    params: {string: number}
+    --- A plugin's state as [`Session::device_state`] gave it, to start from.
+    state: string
+  end
+
   --- Who made a plugin and which it is.
   record DevicePlugin
     format: string
@@ -685,6 +740,35 @@ local record schema
     outputs: {string}
     --- It listens to a side-chain.
     sidechain: boolean
+  end
+
+  --- What `paw.api.device_find` looks for; each part is optional.
+  record DeviceQuery
+    all: boolean
+    format: string
+    id: string
+    kind: string
+    name: string
+    vendor: string
+  end
+
+  --- A device that refused the data of `device_post`, and why.
+  record DeviceRefusal
+    device: integer
+    error: string
+  end
+
+  --- A kind of device installed, as `paw.api.device_types` lists it.
+  record DeviceType
+    category: string
+    features: {string}
+    format: string
+    id: string
+    kind: string
+    name: string
+    params: {ParamInfo}
+    vendor: string
+    version: string
   end
 
   --- What a freeze was made from: a stamp of 16 hexadecimal digits for each
@@ -903,6 +987,57 @@ local record schema
     takes: integer
   end
 
+  record LaneOptions
+    --- For `param`: the device, on the same part, and its parameter by key
+    --- or name. For `send`: `level` or `mute`.
+    device: integer
+    enabled: boolean
+    --- The name of the lane; else the name of its target.
+    name: string
+    --- For `macro`: the macro of the part's chain, by its id. For `send`:
+    --- the send node of the part.
+    node: integer
+    param: string
+    points: {{number, number}}
+    --- For `state`: the states the lane gives its device.
+    states: {LaneState}
+    --- What the lane moves; required unless `to` is given.
+    target: LaneTarget
+    --- The end of the wire of the lane, in place of `target`: a parameter
+    --- of a node of the part, or the state port of one of its devices.
+    to: WireEnd
+  end
+
+  --- The shape of the stretch of a lane from one point to the next.
+  record LaneSegment
+    --- The beat of the point the stretch leaves from.
+    beat: number
+    shape: LaneShape
+    --- For a smooth stretch, -1 to 1: above 0 it moves early and settles,
+    --- below 0 it waits and then moves.
+    tension: number
+  end
+
+  --- One of the states a state lane gives its device: a whole saved state,
+  --- a request that changes it (an LV2 property set to a file), parameter
+  --- values, a program change, or some of these together. A state the device
+  --- takes on its audio thread (parameters, a program, a request its
+  --- controller can prepare) lands on the point's frame; a whole saved state
+  --- is loaded on the main thread. See the explanation of state lanes.
+  record LaneState
+    bank: integer
+    --- A request to the device, as `paw.api.device_call` makes it.
+    call: DeviceCallData
+    --- The name the lane shows for it.
+    name: string
+    --- Parameter values by key.
+    params: {string: number}
+    --- A program change, 0 to 127, with its bank when one is given.
+    program: integer
+    --- The plugin's whole saved state, base64 encoded.
+    state: string
+  end
+
   --- A clip lane with a strip of its own, and the node of the strip.
   record LaneStripView
     lane: integer
@@ -986,6 +1121,15 @@ local record schema
     port: string
   end
 
+  --- A MIDI port, as `paw.api.midi_inputs` and `midi_outputs` list it:
+  --- `own` for a port of paw's own, `open` (inputs only) when paw reads it.
+  record MidiPort
+    id: string
+    name: string
+    open: boolean
+    own: boolean
+  end
+
   --- One modifier of a clip's stack: its kind, its values, whether it is off,
   --- the beats that it changes, and the version of its values.
   record Modifier
@@ -1011,6 +1155,103 @@ local record schema
   record ModifierScope
     from: number
     to: number
+  end
+
+  --- What an export wrote, for the Lua side and its message.
+  record NestExported
+    --- The routes cut at the edge of a view, in words.
+    changes: {string}
+    --- The media files copied into its `media/`.
+    media: integer
+    --- The files its clips play that are not there.
+    missing: {string}
+    --- Its parts, without the master and the parts of subprojects.
+    parts: integer
+    --- The `project.toml` of the new folder.
+    path: string
+  end
+
+  --- A row that gets a block per part, and the part of the subproject the
+  --- block plays.
+  record NestHostRow
+    part: integer
+    row: integer
+  end
+
+  --- The meter of a nest's timeline.
+  record NestMeter
+    changes: {SigChange}
+    mode: NestMeterMode
+  end
+
+  --- What `paw.api.nest_add` takes.
+  record NestOptions
+    kind: string
+    --- Beats; 32 when absent.
+    length: number
+    meta: base.Meta
+    meter: NestMeter
+    name: string
+    tempo: NestTempo
+  end
+
+  --- What [`Session::nest_promote`] did, for the Lua side and its message.
+  record NestPromoted
+    --- The targets of lanes that the return row and the subproject's
+    --- master both had, now one lane of the group part.
+    combined: {string}
+    --- The song's beats where the block's window starts and ends.
+    from: number
+    --- The group part that took the place of the return row; none for a
+    --- subproject saved per part.
+    group: integer
+    --- The subproject's parts, now the song's (or the place's), in order;
+    --- per part, the rows its clips went back to.
+    parts: {integer}
+    to: number
+    --- The song's beat of the subproject's beat 0.
+    zero: number
+  end
+
+  --- What [`Session::nest_save`] takes.
+  record NestSaveOptions
+    --- The time of the view, in the beats of that place.
+    from: number
+    meter: NestMeter
+    --- The subproject's name.
+    name: string
+    --- A row of its own (`<Space>zW`) rather than per part.
+    own_row: boolean
+    --- The parts of the view, in their order: of one place.
+    parts: {integer}
+    to: number
+  end
+
+  --- What [`Session::nest_save`] did, for the Lua side and its message.
+  record NestSaved
+    --- With a row of its own that plays into the master because the parts
+    --- played into several buses: those buses, which no longer process the
+    --- time. The row's meta `nest_buses` keeps the bus of each part, for
+    --- `:nest.outputs stems`.
+    buses: {integer}
+    --- The routes that changed at the boundary, in words.
+    changes: {string}
+    --- With a row of its own: the song's group that the return row is in.
+    group: integer
+    nest: integer
+    --- The subproject's parts, without its master, in order.
+    parts: {integer}
+    --- With a row of its own: the return row.
+    row: integer
+    --- Per part: each row that gets a block.
+    rows: {NestHostRow}
+  end
+
+  --- The tempo of a nest's timeline.
+  record NestTempo
+    kept: {TempoChange}
+    mode: NestTempoMode
+    points: {TempoChange}
   end
 
   --- What `paw.api.node_set` changes in a node: what is left out stays.
@@ -1328,6 +1569,28 @@ local record schema
     takes: {Take}
   end
 
+  --- What `paw.api.part_list` takes: the parts of the song when empty.
+  record PartListOptions
+    --- Every part: the song's and those of each subproject.
+    all: boolean
+    --- The parts of this subproject, without its master.
+    nest: integer
+  end
+
+  --- What `paw.api.part_add` takes for a new part.
+  record PartOptions
+    color: string
+    --- Position among the parts of its place (the song, or its
+    --- subproject), counting from 1. Appended when absent.
+    index: integer
+    name: string
+    --- The nest (subproject) the part is made in; the song when absent.
+    nest: integer
+    output: integer
+    pan: number
+    volume: number
+  end
+
   --- What a clip plays in a range, beside its ink.
   record Played
     --- True when an entry of the stacks is on, so the clip plays a result,
@@ -1371,6 +1634,40 @@ local record schema
     ink: Note
     --- Each entry that changed what the note plays, in order.
     steps: {PlayedStep}
+  end
+
+  --- What `plugins_add_dir` found: the device kinds, and notes on the files
+  --- that paw cannot use.
+  record PluginDir
+    kinds: {string}
+    notes: {string}
+  end
+
+  record PresetLoad
+    --- A request to the device that changes its state (see
+    --- [`Session::device_call`]), such as an LV2 property set to a new file:
+    --- the state the device has then is what is kept.
+    call: DeviceCallData
+    --- One of the plugin's own presets, by the id its list gives.
+    factory: string
+    --- The preset's name, shown with the device.
+    name: string
+    params: {string: number}
+    --- The plugin's state, base64 encoded.
+    state: string
+  end
+
+  --- A sound file heard on its own (`paw.api.preview_get`): times in
+  --- seconds, `outline` the loudest sample of each of 256 stretches of the
+  --- file.
+  record Preview
+    error: string
+    file: string
+    length: number
+    level: number
+    outline: {number}
+    position: number
+    state: PreviewState
   end
 
   --- `paw.api.project_get()`.
@@ -1524,6 +1821,17 @@ local record schema
     modifiers: integer
     --- The notes of the clip after it.
     notes: integer
+  end
+
+  --- What [`Session::scope_export`] takes: a view, as `paw.scope` gives it.
+  record ScopeExportOptions
+    --- The time of the view, in the beats of that place.
+    from: number
+    --- The project's name.
+    name: string
+    --- The parts of the view, in their order: of one place.
+    parts: {integer}
+    to: number
   end
 
   record Send
@@ -1721,10 +2029,14 @@ local record schema
     type EditorState = EditorState
     type HeadRole = HeadRole
     type LaneBase = LaneBase
+    type LaneShape = LaneShape
     type LaneTarget = LaneTarget
     type MidiOutForm = MidiOutForm
+    type NestMeterMode = NestMeterMode
+    type NestTempoMode = NestTempoMode
     type ParamKind = ParamKind
     type ParamType = ParamType
+    type PreviewState = PreviewState
     type ProducerTier = ProducerTier
     type Quantize = Quantize
     type Role = Role
@@ -1734,6 +2046,7 @@ local record schema
     type Unit = Unit
     type WireKind = WireKind
     type AudioEdit = AudioEdit
+    type Bake = Bake
     type ChainApplied = ChainApplied
     type ChainApplyOptions = ChainApplyOptions
     type ChainCheck = ChainCheck
@@ -1758,9 +2071,14 @@ local record schema
     type Cue = Cue
     type CueState = CueState
     type Device = Device
+    type DeviceCallData = DeviceCallData
     type DeviceChanges = DeviceChanges
+    type DeviceOptions = DeviceOptions
     type DevicePlugin = DevicePlugin
     type DevicePorts = DevicePorts
+    type DeviceQuery = DeviceQuery
+    type DeviceRefusal = DeviceRefusal
+    type DeviceType = DeviceType
     type FreezeKey = FreezeKey
     type FreezeState = FreezeState
     type GraphApplied = GraphApplied
@@ -1775,6 +2093,9 @@ local record schema
     type LaneArmChanges = LaneArmChanges
     type LaneChanges = LaneChanges
     type LaneDetached = LaneDetached
+    type LaneOptions = LaneOptions
+    type LaneSegment = LaneSegment
+    type LaneState = LaneState
     type LaneStripView = LaneStripView
     type Mark = Mark
     type MediaCollected = MediaCollected
@@ -1782,8 +2103,17 @@ local record schema
     type MediaFound = MediaFound
     type MidiInput = MidiInput
     type MidiOutput = MidiOutput
+    type MidiPort = MidiPort
     type Modifier = Modifier
     type ModifierScope = ModifierScope
+    type NestExported = NestExported
+    type NestHostRow = NestHostRow
+    type NestMeter = NestMeter
+    type NestOptions = NestOptions
+    type NestPromoted = NestPromoted
+    type NestSaveOptions = NestSaveOptions
+    type NestSaved = NestSaved
+    type NestTempo = NestTempo
     type NodeChanges = NodeChanges
     type Note = Note
     type NoteAttr = NoteAttr
@@ -1797,9 +2127,14 @@ local record schema
     type PartChanges = PartChanges
     type PartGraph = PartGraph
     type PartLane = PartLane
+    type PartListOptions = PartListOptions
+    type PartOptions = PartOptions
     type Played = Played
     type PlayedStep = PlayedStep
     type PlayedTrace = PlayedTrace
+    type PluginDir = PluginDir
+    type PresetLoad = PresetLoad
+    type Preview = Preview
     type Project = Project
     type ProjectChanges = ProjectChanges
     type ProjectGraph = ProjectGraph
@@ -1810,6 +2145,7 @@ local record schema
     type RenderBake = RenderBake
     type RenderBaked = RenderBaked
     type Rendered = Rendered
+    type ScopeExportOptions = ScopeExportOptions
     type Send = Send
     type SigChange = SigChange
     type Take = Take

@@ -7,7 +7,7 @@ use super::document::values::patch;
 use super::*;
 
 mod ports;
-pub(crate) use ports::FilterRule;
+pub(crate) use ports::{FilterRule, MidiPortView};
 pub(super) use ports::MidiIo;
 
 /// The transport as Lua reads it (`paw.api.transport_get`).
@@ -61,7 +61,7 @@ impl Session {
         }
     }
 
-    pub(crate) fn midi_inputs(&self) -> Value {
+    pub(crate) fn midi_inputs(&self) -> Vec<MidiPortView> {
         self.midi.inputs_list()
     }
 
@@ -147,13 +147,7 @@ impl Session {
             }
             EventKind::AllNotesOff => return,
         };
-        let name = self.midi_inputs().as_array().and_then(|ports| {
-            ports
-                .iter()
-                .filter_map(|p| p["name"].as_str())
-                .find(|name| paw_engine::midi::port_key(name) == port)
-                .map(str::to_string)
-        });
+        let name = self.midi_inputs().into_iter().map(|p| p.name).find(|name| paw_engine::midi::port_key(name) == port);
         if let Some(name) = name {
             payload["port"] = json!(name);
         }

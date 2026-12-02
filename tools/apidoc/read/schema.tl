@@ -20,6 +20,7 @@ local record Schema
   description: string
   properties: {string: Schema}
   items: Schema
+  prefixItems: {Schema}
   const: string
   anyOf: {Schema}
   oneOf: {Schema}
@@ -90,6 +91,9 @@ local PLAIN: {string: string} = {
 
 -- The Teal type of a schema; `defs` are the definitions by name.
 local function teal_of(s: Schema, defs: {string: Schema}, where: string): string
+  if (s as boolean | Schema) == true then
+    return "any"
+  end
   local k = keys(s)
   if k["x-teal"] then
     return k["x-teal"]
@@ -128,7 +132,13 @@ local function teal_of(s: Schema, defs: {string: Schema}, where: string): string
   if kind is {string} then
     kind = kind[1] ~= "null" and kind[1] or kind[2]
   end
-  if kind == "array" then
+  if kind == "array" and s.prefixItems then
+    local items: {string} = {}
+    for i, item in ipairs(s.prefixItems) do
+      items[i] = teal_of(item, defs, where)
+    end
+    return "{" .. table.concat(items, ", ") .. "}"
+  elseif kind == "array" then
     return "{" .. teal_of(s.items, defs, where) .. "}"
   end
   local values = k.values

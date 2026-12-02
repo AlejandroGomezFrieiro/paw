@@ -32,8 +32,9 @@ use crate::model::{Clip, Clips, Markings, Nest, NestId, NestMeter, NestTempo, Se
 const EPS: f64 = 1e-9;
 
 /// What [`Session::nest_save`] takes.
-#[derive(Default, Deserialize)]
+#[derive(Default, Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
+#[schemars(rename = "NestSaveOptions")]
 pub(crate) struct SaveOpts {
     /// The subproject's name.
     pub name: String,
@@ -51,14 +52,16 @@ pub(crate) struct SaveOpts {
 
 /// A row that gets a block per part, and the part of the subproject the
 /// block plays.
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[schemars(rename = "NestHostRow")]
 pub(crate) struct HostRow {
     pub row: Id,
     pub part: Id,
 }
 
 /// What [`Session::nest_save`] did, for the Lua side and its message.
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[schemars(rename = "NestSaved")]
 pub(crate) struct Saved {
     pub nest: NestId,
     /// Per part: each row that gets a block.

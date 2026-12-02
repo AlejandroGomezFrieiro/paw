@@ -20,8 +20,9 @@ use crate::model::{
 };
 
 /// What `paw.api.part_add` takes for a new part.
-#[derive(Default, Deserialize)]
+#[derive(Default, Deserialize, schemars::JsonSchema)]
 #[serde(default, deny_unknown_fields)]
+#[schemars(rename = "PartOptions")]
 pub(crate) struct PartOpts {
     pub name: Option<String>,
     /// Position among the parts of its place (the song, or its
@@ -36,8 +37,9 @@ pub(crate) struct PartOpts {
 }
 
 /// What `paw.api.part_list` takes: the parts of the song when empty.
-#[derive(Default, Deserialize)]
+#[derive(Default, Deserialize, schemars::JsonSchema)]
 #[serde(default, deny_unknown_fields)]
+#[schemars(rename = "PartListOptions")]
 pub(crate) struct PartListOpts {
     /// The parts of this subproject, without its master.
     pub nest: Option<NestId>,

@@ -41,22 +41,32 @@ impl<T: Serialize + JsonSchema> Returns for T {
 /// value: a list.
 pub(crate) struct Many<T>(pub T);
 
-impl<A: Returns, B: Returns> Returns for Many<(A, B)> {
-    type Out = MultiValue;
+/// `Returns` for `Many` of a tuple of each size that a function gives.
+macro_rules! many {
+    ($first:ident $(, $rest:ident)+) => {
+        impl<$first: Returns $(, $rest: Returns)+> Returns for Many<($first, $($rest),+)> {
+            type Out = MultiValue;
 
-    fn into_lua_out(self, lua: &Lua) -> mlua::Result<MultiValue> {
-        let (a, b) = self.0;
-        let mut values = a.into_lua_out(lua)?.into_lua_multi(lua)?;
-        values.extend(b.into_lua_out(lua)?.into_lua_multi(lua)?);
-        Ok(values)
-    }
+            #[expect(non_snake_case, reason = "each value has the name of its type")]
+            fn into_lua_out(self, lua: &Lua) -> mlua::Result<MultiValue> {
+                let ($first, $($rest),+) = self.0;
+                let mut values = $first.into_lua_out(lua)?.into_lua_multi(lua)?;
+                $(values.extend($rest.into_lua_out(lua)?.into_lua_multi(lua)?);)+
+                Ok(values)
+            }
 
-    fn schemas(generator: &mut SchemaGenerator) -> Vec<Schema> {
-        let mut schemas = A::schemas(generator);
-        schemas.extend(B::schemas(generator));
-        schemas
-    }
+            fn schemas(generator: &mut SchemaGenerator) -> Vec<Schema> {
+                let mut schemas = $first::schemas(generator);
+                $(schemas.extend($rest::schemas(generator));)+
+                schemas
+            }
+        }
+    };
 }
+
+many!(A, B);
+many!(A, B, C);
+many!(A, B, C, D);
 
 /// The last value of a [`Many`] that Lua gets only when it is `Some`:
 /// `return a` in place of `return a, nil`, so `select("#", ...)` counts
@@ -158,5 +168,53 @@ impl Signature {
     /// The lines of a doc comment, without the space after each `///`.
     pub(crate) fn doc(lines: &[&'static str]) -> Vec<&'static str> {
         lines.iter().map(|line| line.strip_prefix(' ').unwrap_or(line)).collect()
+    }
+}
+
+impl Returns for Raw {
+    type Out = LuaValue;
+
+    fn into_lua_out(self, _: &Lua) -> mlua::Result<LuaValue> {
+        Ok(self.0)
+    }
+
+    fn schemas(generator: &mut SchemaGenerator) -> Vec<Schema> {
+        vec![generator.subschema_for::<Self>()]
+    }
+}
+
+/// Bytes to or from Lua: a Lua string that need not be UTF-8. Its Teal
+/// type is `string`.
+pub(crate) struct Bytes(pub Vec<u8>);
+
+impl Returns for Bytes {
+    type Out = mlua::LuaString;
+
+    fn into_lua_out(self, lua: &Lua) -> mlua::Result<mlua::LuaString> {
+        lua.create_string(self.0)
+    }
+
+    fn schemas(generator: &mut SchemaGenerator) -> Vec<Schema> {
+        vec![generator.subschema_for::<String>()]
+    }
+}
+
+impl FromLua for Bytes {
+    fn from_lua(value: LuaValue, lua: &Lua) -> mlua::Result<Self> {
+        Ok(Self(mlua::LuaString::from_lua(value, lua)?.as_bytes().to_vec()))
+    }
+}
+
+impl JsonSchema for Bytes {
+    fn inline_schema() -> bool {
+        true
+    }
+
+    fn schema_name() -> Cow<'static, str> {
+        String::schema_name()
+    }
+
+    fn json_schema(generator: &mut SchemaGenerator) -> Schema {
+        String::json_schema(generator)
     }
 }

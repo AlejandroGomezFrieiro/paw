@@ -11,7 +11,7 @@ use crate::model::ids::NodeId;
 use super::*;
 
 /// What `paw.api.device_find` looks for; each part is optional.
-#[derive(Default, serde::Deserialize)]
+#[derive(Default, serde::Deserialize, schemars::JsonSchema)]
 #[serde(default)]
 pub(crate) struct DeviceQuery {
     pub kind: Option<String>,
@@ -22,13 +22,35 @@ pub(crate) struct DeviceQuery {
     pub all: bool,
 }
 
-fn type_json(info: &paw_engine::DeviceInfo) -> Value {
-    let params: Vec<ParamView> = info.params.iter().map(ParamView::of).collect();
-    json!({
-        "kind": info.kind, "name": info.name, "category": info.category,
-        "format": info.format, "vendor": info.vendor, "params": params,
-        "id": info.id, "version": info.version, "features": info.features,
-    })
+/// A kind of device installed, as `paw.api.device_types` lists it.
+#[derive(Serialize, schemars::JsonSchema)]
+#[schemars(rename = "DeviceType")]
+pub(crate) struct DeviceType<'a> {
+    pub kind: &'a str,
+    pub name: &'a str,
+    #[schemars(with = "String")]
+    pub category: paw_engine::Category,
+    #[schemars(with = "String")]
+    pub format: DeviceFormat,
+    pub vendor: &'a str,
+    pub params: Vec<ParamView<'a>>,
+    pub id: &'a str,
+    pub version: &'a str,
+    pub features: &'a [String],
+}
+
+fn type_json(info: &paw_engine::DeviceInfo) -> DeviceType<'_> {
+    DeviceType {
+        kind: &info.kind,
+        name: &info.name,
+        category: info.category,
+        format: info.format,
+        vendor: &info.vendor,
+        params: info.params.iter().map(ParamView::of).collect(),
+        id: &info.id,
+        version: &info.version,
+        features: &info.features,
+    }
 }
 
 /// The value now of `p`, the parameter at `i` of device `d`: what the
@@ -40,8 +62,8 @@ fn value_now(d: &crate::model::DeviceInst, live: Option<&crate::sync::LiveDevice
 }
 
 impl Session {
-    pub(crate) fn device_types(&self) -> Value {
-        Value::Array(self.host.registry.iter().map(|f| type_json(f.info())).collect())
+    pub(crate) fn device_types(&self) -> Vec<DeviceType<'_>> {
+        self.host.registry.iter().map(|f| type_json(f.info())).collect()
     }
 
     /// The kinds of device that answer a query, best first: by kind (an
@@ -49,7 +71,7 @@ impl Session {
     /// and vendor, else by name in any case. Each test looks only at the
     /// kinds of `format` when it is given. The list of all kinds is not
     /// made, so this is quick with many plugins.
-    pub(crate) fn device_find(&self, q: &DeviceQuery) -> Vec<Value> {
+    pub(crate) fn device_find(&self, q: &DeviceQuery) -> Vec<DeviceType<'_>> {
         // A word that names no format (`vst`) finds nothing.
         let format = q.format.as_deref().map(|f| match f.to_ascii_lowercase().as_str() {
             "built in" | "built-in" => Some(DeviceFormat::Builtin),
@@ -67,7 +89,7 @@ impl Session {
                 .unwrap_or_default();
         }
         let infos = || self.host.registry.iter().map(|f| f.info()).filter(|i| in_format(i));
-        let mut out: Vec<Value> = Vec::new();
+        let mut out: Vec<DeviceType<'_>> = Vec::new();
         if let Some(id) = q.id.as_deref().filter(|id| !id.is_empty()) {
             // A VST3 class id is written in either case.
             out.extend(infos().filter(|i| !i.id.is_empty() && i.id.eq_ignore_ascii_case(id)).map(type_json));

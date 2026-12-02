@@ -7,16 +7,19 @@
 #![expect(clippy::allow_attributes, reason = "debt: pay down")]
 #![expect(clippy::cast_possible_truncation, reason = "debt: pay down")]
 
-use std::rc::Rc;
+use std::borrow::Cow;
 
-use mlua::{Lua, Table, Value as LuaValue};
+use mlua::{FromLua, Lua, Value as LuaValue};
+use schemars::{JsonSchema, Schema, SchemaGenerator};
 use paw_types::{EventKind, ump};
 use serde::Deserialize;
 use serde::de::IntoDeserializer;
 
 use crate::model::{Control, Id, NoteAttr};
 
-use super::{LuaResult, Shared, from_lua, to_lua};
+use crate::session::MidiPortView;
+
+use super::{LuaResult, from_lua};
 
 /// The `type` of a MIDI event from Lua.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
@@ -122,80 +125,86 @@ pub(super) fn live_velocity(velocity: Option<f64>) -> mlua::Result<f32> {
     Ok((velocity / 127.0).clamp(0.0, 1.0) as f32)
 }
 
-pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Result<()> {
-    define! { lua, api, shared;
-        // --- MIDI input ---
-        // @return {types.MidiPort}
-        fn midi_inputs(lua, sh, () => ()) { to_lua(lua, &sh.session.borrow().midi_inputs()) }
-        // A port of paw that other programs can send MIDI to. `midi_close_port`
-        // returns true if there was such a port to remove.
-        // @return nil
-        fn midi_open_port(_, sh, name => String) { sh.session.borrow_mut().midi_open_port(&name).lua() }
-        // @return boolean
-        fn midi_close_port(_, sh, name => String) { Ok(sh.session.borrow_mut().midi_close_port(&name)) }
-        // --- MIDI output ---
-        // @return {types.MidiPort}
-        fn midi_outputs(lua, sh, () => ()) { to_lua(lua, &sh.session.borrow().midi_outputs()) }
-        // A port of paw that other programs can read MIDI from. `midi_close_output`
-        // returns true if there was such a port to remove.
-        // @return nil
-        fn midi_open_output(_, sh, name => String) { sh.session.borrow_mut().midi_open_output(&name).lua() }
-        // @return boolean
-        fn midi_close_output(_, sh, name => String) { Ok(sh.session.borrow_mut().midi_close_output(&name)) }
-        // Open only the ports that match these ids or names, or all of them with nil.
-        // @return nil
-        fn midi_select(_, sh, which => Option<Vec<String>>) {
-            sh.session.borrow_mut().midi_select(which);
-            Ok(())
-        }
-        // With `port`, as if from the port of that name.
-        // @return nil
-        // @param event types.MidiEvent
-        fn midi_inject(lua, sh, event => LuaValue) {
-            let (port, event): (Option<String>, LuaValue) = match &event {
-                LuaValue::Table(table) => {
-                    // The port is where it came from, not part of the message.
-                    let copy = lua.create_table()?;
-                    for pair in table.pairs::<LuaValue, LuaValue>() {
-                        let (key, value) = pair?;
-                        copy.set(key, value)?;
-                    }
-                    copy.set("port", LuaValue::Nil)?;
-                    (table.get("port")?, LuaValue::Table(copy))
-                }
-                _ => (None, event),
-            };
-            let kind = midi_kind(lua, event)?;
-            sh.session.borrow_mut().midi_inject(kind, port.as_deref());
-            Ok(())
-        }
-        // A Universal MIDI Packet (one or two 32-bit words), as if from a MIDI
-        // 2.0 port. Returns true if the engine plays that message.
-        // @return boolean
-        fn midi_inject_ump(_, sh, words => Vec<u32>) {
-            match ump::decode(&words) {
-                Some((_, kind)) => {
-                    sh.session.borrow_mut().midi_inject(kind, None);
-                    Ok(true)
-                }
-                None => Ok(false),
-            }
-        }
-        // What an event is as a MIDI 2.0 packet: two 32-bit words.
-        // @param event types.MidiEvent
-        // @return {integer}
-        fn midi_ump(lua, _sh, event => LuaValue) {
-            let kind = midi_kind(lua, event)?;
-            Ok(ump::encode(0, kind).map(|words| words.to_vec()))
-        }
-        // Send a MIDI message to one part's devices right now, outside the timeline.
-        // @param event types.MidiEvent
-        // @return nil
-        fn midi_send(lua, sh, (part, event) => (Id, LuaValue)) {
-            let kind = midi_kind(lua, event)?;
-            sh.session.borrow_mut().live(part, kind).lua()
-        }
+/// A MIDI event from Lua (`types.MidiEvent`): the engine's event, and the
+/// port that `midi_inject` names. Teal has one record for a note and a
+/// controller move, as a script writes either in one table.
+struct MidiMessage {
+    kind: EventKind,
+    port: Option<String>,
+}
 
+impl FromLua for MidiMessage {
+    fn from_lua(event: LuaValue, lua: &Lua) -> mlua::Result<Self> {
+        let (port, event): (Option<String>, LuaValue) = match &event {
+            LuaValue::Table(table) => {
+                // The port is where it came from, not part of the message.
+                let copy = lua.create_table()?;
+                for pair in table.pairs::<LuaValue, LuaValue>() {
+                    let (key, value) = pair?;
+                    copy.set(key, value)?;
+                }
+                copy.set("port", LuaValue::Nil)?;
+                (table.get("port")?, LuaValue::Table(copy))
+            }
+            _ => (None, event),
+        };
+        Ok(Self { kind: midi_kind(lua, event)?, port })
     }
-    Ok(())
+}
+
+impl JsonSchema for MidiMessage {
+    fn inline_schema() -> bool {
+        true
+    }
+
+    fn schema_name() -> Cow<'static, str> {
+        "MidiEvent".into()
+    }
+
+    fn json_schema(_: &mut SchemaGenerator) -> Schema {
+        schemars::json_schema!({ "x-teal": "MidiEvent" })
+    }
+}
+
+functions! {
+    /// The MIDI input ports.
+    fn midi_inputs(_, sh) -> Vec<MidiPortView> { Ok(sh.session.borrow().midi_inputs()) }
+    /// A port of paw that other programs can send MIDI to. `midi_close_port`
+    /// returns true if there was such a port to remove.
+    fn midi_open_port(_, sh, name: String) -> () { sh.session.borrow_mut().midi_open_port(&name).lua() }
+    /// Remove a port that `midi_open_port` made. True if there was one.
+    fn midi_close_port(_, sh, name: String) -> bool { Ok(sh.session.borrow_mut().midi_close_port(&name)) }
+    /// The MIDI output ports.
+    fn midi_outputs(_, sh) -> Vec<MidiPortView> { Ok(sh.session.borrow().midi_outputs()) }
+    /// A port of paw that other programs can read MIDI from. `midi_close_output`
+    /// returns true if there was such a port to remove.
+    fn midi_open_output(_, sh, name: String) -> () { sh.session.borrow_mut().midi_open_output(&name).lua() }
+    /// Remove a port that `midi_open_output` made. True if there was one.
+    fn midi_close_output(_, sh, name: String) -> bool { Ok(sh.session.borrow_mut().midi_close_output(&name)) }
+    /// Open only the ports that match these ids or names, or all of them with nil.
+    fn midi_select(_, sh, which: Option<Vec<String>>) -> () {
+        sh.session.borrow_mut().midi_select(which);
+        Ok(())
+    }
+    /// Play a MIDI event as if it came from a port: with `port`, as if
+    /// from the port of that name.
+    fn midi_inject(_, sh, event: MidiMessage) -> () {
+        sh.session.borrow_mut().midi_inject(event.kind, event.port.as_deref());
+        Ok(())
+    }
+    /// A Universal MIDI Packet (one or two 32-bit words), as if from a MIDI
+    /// 2.0 port. Returns true if the engine plays that message.
+    fn midi_inject_ump(_, sh, words: Vec<u32>) -> bool {
+        match ump::decode(&words) {
+            Some((_, kind)) => {
+                sh.session.borrow_mut().midi_inject(kind, None);
+                Ok(true)
+            }
+            None => Ok(false),
+        }
+    }
+    /// What an event is as a MIDI 2.0 packet: two 32-bit words.
+    fn midi_ump(_, _, event: MidiMessage) -> Option<Vec<u32>> { Ok(ump::encode(0, event.kind).map(|words| words.to_vec())) }
+    /// Send a MIDI message to one part's devices right now, outside the timeline.
+    fn midi_send(_, sh, part: Id, event: MidiMessage) -> () { sh.session.borrow_mut().live(part, event.kind).lua() }
 }
