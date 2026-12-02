@@ -2710,7 +2710,8 @@ function view:moving(): boolean
     return false
   end
   -- Asked on each frame of what moves: the playhead alone, not the transport's table.
-  local playing, at = api.transport_playhead()
+  local now = paw.ui.live_values()
+  local playing, at = now.playing, now.position
   local position = paw.time.local_beat(at)
   local ax = axis_of(self)
   return playing and (position < self.scroll or ax:view(position) - ax.left >= g.span)

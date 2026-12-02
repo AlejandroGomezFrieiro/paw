@@ -67,12 +67,79 @@ local function same_as_whole(at, to, what)
   return moved
 end
 
+--- Count the draws of the playhead while a test runs: the part is drawn
+--- again only when it is not kept.
+local function count_playhead_draws()
+  local role = paw.roles.registry:get("playhead")
+  local cells, count = role.cells, { n = 0 }
+  role.cells = function(...)
+    count.n = count.n + 1
+    return cells(...)
+  end
+  T.after(function() role.cells = cells end)
+  return count
+end
+
+--- Draw live frames with the playhead at each place of `list`, each checked
+--- against the frame drawn whole there, and give how many times the
+--- playhead was drawn by the live frames.
+local function live_run(list, what, count)
+  local W, H = 120, 40
+  local drawn = 0
+  for _, at in ipairs(list) do
+    paw.transport.position = at
+    local before = count.n
+    local moved = api.ui_frame_snapshot(W, H, true)
+    drawn = drawn + count.n - before
+    eq(moved ~= nil, true, what .. " at " .. at .. ": drawn by its live parts only")
+    local whole = api.ui_frame_snapshot(W, H)
+    for row = 1, H do
+      eq(
+        moved.cells[row],
+        whole.cells[row],
+        what .. " at " .. at .. ", row " .. row .. ":\n" .. moved.text[row] .. "\n" .. whole.text[row]
+      )
+    end
+  end
+  return drawn
+end
+
 test("frames: the live parts drawn again are the frame drawn whole", function()
   T.fresh()
   T.tone("Lead", 8)
   T.tone("Bass", 4)
   same_as_whole(1, 5, "the playhead from a clip to past one")
   same_as_whole(5, 0.5, "and back over a clip's name")
+end)
+
+test(
+  "frames: a playhead that stays in its column keeps its cells, and each column it crosses is the frame drawn whole",
+  function()
+    T.fresh()
+    T.tone("Lead", 8)
+    T.tone("Bass", 4)
+    paw.transport.position = 1.1
+    paw.flush()
+    api.ui_frame_snapshot(120, 40)
+    local count = count_playhead_draws()
+    eq(live_run({ 1.101, 1.102, 1.103, 1.104 }, "the same column", count), 0, "the playhead is kept in its column")
+    eq(
+      live_run({ 1.3, 2, 7.9, 8.4, 0, 0.2 }, "other columns", count) > 0,
+      true,
+      "the playhead is drawn in a new column"
+    )
+    eq(live_run({ 0.201, 0.202, 0.203 }, "the same column again", count), 0, "kept again")
+  end
+)
+
+test("frames: the playhead is redrawn only when the column that holds it changes", function()
+  local playhead = paw.roles.registry:get("playhead")
+  local buf = paw.ui.Buf.root(40, 6)
+  local function stamp(at) return playhead.stamp(buf, { at = at, from = 0, per = 2, lo = 0, hi = 100 }) end
+  eq(stamp(1.0), stamp(1.4), "the same column")
+  eq(stamp(1.0) ~= stamp(1.6), true, "the next column")
+  eq(stamp(19) ~= stamp(19.5), true, "the last two columns of the buffer")
+  eq(stamp(25), stamp(26), "a beat past the edge of the buffer is not shown")
 end)
 
 test("frames: what is drawn over a live part stays over it", function()
@@ -89,6 +156,12 @@ test("frames: what is drawn over a live part stays over it", function()
   paw.ui.open("frames_probe", { width = 60, height = 20 })
   local moved = same_as_whole(2, 6, "under a float")
   eq(table.concat(moved.text, "\n"):find("####", 1, true) ~= nil, true, "the float shows")
+  local count = count_playhead_draws()
+  eq(
+    live_run({ 6.001, 6.002, 6.003 }, "under a float, in its column", count),
+    0,
+    "the playhead is kept under the float"
+  )
 end)
 
 test("frames: between whole frames the status line is drawn again only when a component may have moved", function()
