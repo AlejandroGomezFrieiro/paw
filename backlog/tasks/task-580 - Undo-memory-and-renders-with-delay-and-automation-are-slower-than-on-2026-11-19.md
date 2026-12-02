@@ -6,7 +6,7 @@ title: >-
 status: In Progress
 assignee: []
 created_date: '2026-12-02T05:20:00Z'
-updated_date: '2026-12-02T05:21:00Z'
+updated_date: '2026-12-02T06:25:00Z'
 labels:
   - agent:builder
   - bench
@@ -46,4 +46,8 @@ bench of 2026-12-01 (TASK-576 branch, bench/RESULTS.md): memory after 1 000 undo
 
 <!-- SECTION:NOTES:BEGIN -->
 2026-12-02: builder spawned (owner: fix the regressions of the bench of 2026-12-01).
+
+2026-12-02: reported on branch task-580-undo-memory-render (e68c084, HEAD 73a7f3e). Render: no regression; the 2026-11-19 one-thread column of results/final.jsonl (43aad5d) ran on every core (render.lua threads = info.threads or 1); one-thread instructions 646acbf 55.6 G, main 57.2 G. Memory: mimalloc (2e7374c) writes zeros on reused memory for the 2 MB delay lines; long delay lines now come from a mapping of their own. 500 parts after 1000 undo steps 227-301 to 161 MB; 100 parts 109-117 to 97-98 MB; churn 193-205 to 102-105 MB. In review (real-time page faults).
+
+2026-12-02: review sent back: DelayLine::clear fills the whole mapped line on the audio thread (a block of page faults, and the line becomes resident); the every-core claim of the 2026-11-19 render is wrong (render.rs at 43aad5d gives pass.threads; 9 825 ms was one thread); soft fixes.
 <!-- SECTION:NOTES:END -->
