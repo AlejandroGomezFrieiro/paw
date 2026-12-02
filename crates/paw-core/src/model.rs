@@ -1110,11 +1110,14 @@ pub(crate) fn de_attr<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<N
 /// start, for a repeated stretch beginning at `from` and `period` long, in
 /// a clip `length` long: the first begins at or before 0, the last ends
 /// at `length` or later. In beats for MIDI, in seconds for sound.
+///
+/// At most [`MAX_REPEATS`] repeats come, so a tiny period in a long clip
+/// cannot make the walk run for ever. The repeats after that are not given.
 pub(crate) fn repeats(from: f64, period: f64, length: f64) -> impl Iterator<Item = (f64, f64)> {
     // The repeat the clip's start falls in.
     let first = from - period * (from / period).ceil();
     let count = if period > 0.0 {
-        ((length - first) / period).ceil().max(0.0) as usize
+        (((length - first) / period).ceil().max(0.0) as usize).min(MAX_REPEATS)
     } else {
         0
     };
@@ -1122,6 +1125,24 @@ pub(crate) fn repeats(from: f64, period: f64, length: f64) -> impl Iterator<Item
         let a = first + k as f64 * period;
         (a, first + (k + 1) as f64 * period)
     })
+}
+
+/// The most repeats of a looped clip that one walk of [`repeats`] gives. A
+/// song of 100 000 beats with a loop of 1 beat is under it by half, and
+/// it is 36 hours at 120 BPM. A real clip never loops so often, and
+/// 65 536 pairs of numbers take about 1 MB, so a refused or tiny loop
+/// cannot make a walk of 10^12 steps. It is the bound of the chord reading too.
+pub(crate) const MAX_REPEATS: usize = 65_536;
+
+/// The shortest loop of a clip, in beats or seconds. A loop under it is
+/// refused when it is set and when a project is read.
+pub(crate) const MIN_LOOP_LENGTH: f64 = 1e-6;
+
+/// The loop length `length` of a clip, when it is a number that a clip can
+/// repeat: from [`MIN_LOOP_LENGTH`] to 10^9.
+pub(crate) fn check_loop_length(length: f64) -> anyhow::Result<f64> {
+    check_range("loop_length", length, MIN_LOOP_LENGTH, 1e9)?;
+    Ok(length)
 }
 
 /// The furthest from a clip's start, either way, that its notes and
@@ -1988,8 +2009,7 @@ fn check_clip(c: &Clip) -> anyhow::Result<()> {
         }
     }
     if let Some(length) = c.loop_length {
-        let what = format!("the loop length of clip {}", c.id);
-        check_range(&what, length, 1e-6, 1e9)?;
+        check_loop_length(length).with_context(|| format!("clip {}", c.id))?;
     }
     let what = format!("the loop start of clip {}", c.id);
     check_range(&what, c.loop_start, -1e9, 1e9)
@@ -2041,6 +2061,28 @@ fn check_lane(t: &Part, l: &Lane) -> anyhow::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_tiny_period_gives_a_bounded_number_of_repeats() {
+        assert_eq!(repeats(0.0, 1e-9, MAX_BEATS).count(), MAX_REPEATS);
+        assert_eq!(repeats(0.0, 1e-300, 1.0).count(), MAX_REPEATS);
+    }
+
+    #[test]
+    fn a_real_loop_gives_each_of_its_repeats() {
+        let all: Vec<_> = repeats(0.0, 2.0, 5.0).collect();
+        assert_eq!(all, [(0.0, 2.0), (2.0, 4.0), (4.0, 6.0)]);
+        assert_eq!(repeats(0.0, 0.0, 5.0).count(), 0);
+    }
+
+    #[test]
+    fn a_loop_length_under_the_floor_is_refused_with_its_name() {
+        for bad in [1e-300, 1e-9, 9.9e-7, 0.0, -1.0, f64::NAN, 1e10] {
+            let error = check_loop_length(bad).unwrap_err().to_string();
+            assert!(error.starts_with("loop_length is"), "{bad}: {error}");
+        }
+        assert_eq!(check_loop_length(MIN_LOOP_LENGTH).unwrap(), MIN_LOOP_LENGTH);
+    }
 
     #[test]
     fn input_channels_round_trip_as_plain_strings() {

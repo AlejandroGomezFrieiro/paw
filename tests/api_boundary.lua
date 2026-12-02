@@ -195,7 +195,7 @@ local LONG = string.rep("x", 70000)
 local function wrong(fname, param, rust, ids)
   local class = class_of(rust)
   if class == "number" then
-    local out = { "abc", {}, true, -1, 0 / 0, 1e300, -1e300, math.huge, 2 ^ 31, 2 ^ 53 }
+    local out = { "abc", {}, true, -1, 0 / 0, 1e300, -1e300, math.huge, 2 ^ 31, 2 ^ 53, 1e-300, 1e-9 }
     local kind = id_kind(fname, param)
     local gone = kind and ids["gone_" .. kind]
     if gone then out[#out + 1] = gone end
@@ -207,13 +207,13 @@ local function wrong(fname, param, rust, ids)
   elseif class == "boolean" then
     return { "abc", {} }
   elseif class == "table" then
-    return { 1, "abc", true, { x = { y = 1e300 } }, { -1, 0 / 0 } }
+    return { 1, "abc", true, { x = { y = 1e300 } }, { -1, 0 / 0 }, { loop_length = 1e-9 }, { length = 1e-300 } }
   elseif class == "function" then
     return { 1, "abc", {} }
   elseif class == "list" then
     return { 1, "abc", { "abc" }, { {} }, { -1, 1e300 } }
   end
-  return { 1, -1, 1e300, 0 / 0, "abc", true, LONG, { x = { y = 1e300 } }, { 1, 2, 3 }, print }
+  return { 1, -1, 1e300, 1e-300, 1e-9, 0 / 0, "abc", true, LONG, { x = { y = 1e300 } }, { 1, 2, 3 }, print }
 end
 
 -- The song as the walk compares it before and after a call: each part,
@@ -360,6 +360,22 @@ T.test("an unknown key in a patch or in options is refused with its name, in eac
   end
   T.eq(table.concat(problems, "\n"), "", "each call names the key")
   T.eq(api.project_get("edits"), edits, "no call changed the project")
+end)
+
+T.test("a loop shorter than the floor is refused by clip_set and clip_add, naming loop_length", function()
+  local ids = fixture()
+  local before = fingerprint()
+  for _, tiny in ipairs({ 1e-300, 1e-9, 5e-7 }) do
+    local ok, err = pcall(api.clip_set, ids.clip, "loop_length", tiny)
+    T.eq(ok, false, "clip_set accepts " .. tiny)
+    T.eq(tostring(err):find("loop_length", 1, true) ~= nil, true, "clip_set names the field: " .. tostring(err))
+    ok, err = pcall(api.clip_add, ids.part, { start = 0, length = 1e6, loop = true, loop_length = tiny })
+    T.eq(ok, false, "clip_add accepts " .. tiny)
+    T.eq(tostring(err):find("loop_length", 1, true) ~= nil, true, "clip_add names the field: " .. tostring(err))
+  end
+  T.eq(fingerprint(), before, "a refusal changes nothing")
+  api.clip_set(ids.clip, "loop_length", 1e-6)
+  T.eq(api.clip_get(ids.clip).loop_length, 1e-6, "the floor itself is accepted")
 end)
 
 T.test("a panic in a paw.api function fails the walk with the name of the function", function()
