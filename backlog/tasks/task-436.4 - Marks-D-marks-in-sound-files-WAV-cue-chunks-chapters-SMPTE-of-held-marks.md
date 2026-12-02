@@ -1,10 +1,10 @@
 ---
 id: TASK-436.4
 title: 'Marks D: marks in sound files (WAV cue chunks, chapters, SMPTE of held marks)'
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-11-29T15:32:00Z'
-updated_date: '2026-11-30T09:46:00Z'
+updated_date: '2026-12-02T12:35:00Z'
 labels:
   - agent:builder
   - marks
