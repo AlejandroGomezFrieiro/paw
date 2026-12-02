@@ -1043,15 +1043,6 @@ local function block_on(row: integer, nest: integer): types.Clip
   end
 end
 
---- The subproject a row returns (its first block that plays the mix), or nil.
-local function returned(row: integer): integer
-  for _, c in ipairs(clip_list(row)) do
-    if c.nest and not stem_of(c) then
-      return c.nest
-    end
-  end
-end
-
 --- Whether the window shows the place of a row: the song, or the
 --- subproject the row is in.
 local function shows_place_of(row: integer): boolean
@@ -1133,7 +1124,7 @@ function M.returns(row: integer): integer
   if not shows_place_of(row) then
     return nil
   end
-  return returned(row)
+  return api.nest_returned(row)
 end
 
 --- What `za` on a return row says: the parts shown, and that an edit
@@ -1185,7 +1176,7 @@ function M.toggle(part: integer): boolean
       return true
     end
   end
-  local n = returned(part)
+  local n = api.nest_returned(part)
   if not n then
     return false
   end
@@ -1313,7 +1304,7 @@ local function at_cursor(): integer, integer
   if m.nest_stem then
     return m.nest_stem as integer, parent_of(id)
   end
-  local n = returned(id)
+  local n = api.nest_returned(id)
   if n then
     return n, id
   end
@@ -1457,7 +1448,7 @@ local function block_at_cursor(): types.Clip
     end
   end
   local id = paw.cursor.part_id()
-  local n = id and not songmaster.is(id) and returned(id)
+  local n = id and not songmaster.is(id) and api.nest_returned(id)
   return n and block_on(id, n) or nil
 end
 

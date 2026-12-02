@@ -56,6 +56,8 @@ pub(crate) use device_view::{DeviceView, ParamNow, ParamView};
 pub(crate) use devices::{DeviceQuery, DeviceType};
 mod clips;
 pub(crate) use clips::FoundNotes;
+mod rows;
+pub(crate) use rows::ArrangeRow;
 mod automation;
 mod modulation;
 mod transport;
@@ -389,6 +391,9 @@ pub(crate) struct Session {
     /// Whether the files that clips read are there, looked at no more than
     /// once a second for each: see `session/file_check.rs`.
     files_there: file_check::FileCheck,
+    /// The hashes of the clips of each row that the arrange view drew
+    /// last: see `session/rows.rs`.
+    row_hashes: rows::RowHashes,
 
     /// The render running on a thread of its own: session/render.rs.
     render_job: Option<render::Job>,
@@ -448,6 +453,7 @@ impl Session {
             places: Default::default(),
             files_watch: Default::default(),
             files_there: Default::default(),
+            row_hashes: Default::default(),
             render_job: None,
             freezes: Default::default(),
             clip_jobs: Default::default(),

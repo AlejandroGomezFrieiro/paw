@@ -159,15 +159,14 @@ local record Arrange is contracts.ArrangeView
   level_glyph: function(level: number): string
   clip_props: function(
     clip: types.Clip,
-    part: types.Part,
+    colour: string,
     hue: Hue,
     kind: string,
     ax: Axis,
     at: number,
     member?: string,
     from?: number,
-    to?: number,
-    colour?: string
+    to?: number
   ): roles.ClipProps
   layout: function(self: Arrange, w: integer, h: integer): Layout
   rows_with_lanes: function(
@@ -697,16 +696,41 @@ local function same_ground(a: RowGround, b: RowGround): boolean
     and same(a.folds as Data, b.folds as Data)
 end
 
+--- The clip that a layer of the `clip` part of the view gets, on each row:
+--- its id. A layer reads the rest with `paw.api.clip_get`.
+local record LayerClip
+  id: integer
+end
+
+--- A clip in view on a kept row: what its layers get, the cells of the
+--- plane that it takes (`x`, `y`, `w`, `h`) and its width in the view
+--- (`cw`), where the layers mark on it.
+local record KeptPiece
+  clip: LayerClip
+  x: integer
+  y: integer
+  w: integer
+  h: integer
+  cw: integer
+end
+
 -- The rows of the timeline that the terminal drew last, by their part and
--- place: what each was drawn from, and the columns its clips take. A row
+-- place: what each was drawn from (the ground and the stamp of its clips
+-- in `arrange_rows`), the columns its clips take, and their cells. A row
 -- drawn from the same things again puts back the cells it drew
 -- (`buf:put_kept`) instead of drawing its clips again. Only the rows that
 -- are all MIDI clips, not the cursor's, with nothing live, are kept.
 local record KeptRow
   ground: RowGround
-  clips: {types.Clip}
+  stamp: integer
+  spans: {Span}
+  pieces: {KeptPiece}
 end
 local kept_rows: {string: KeptRow} = {}
+
+--- The bar lines of the last frame. A frame with the same lines gives its
+--- rows this table, so that a kept row finds them the same at once.
+local last_marks: {BeatLine} = {}
 
 --- The part of the screen a buffer draws on (paw/buf.tl).
 local record Clipped
@@ -791,18 +815,18 @@ end
 --- row, where the subproject plays them there, and nowhere else: a copy
 --- of each clip moved to its place, with the block it is cut at.
 local function row_clips(
-  ax: Axis, part: types.Part, last: number, windows: {NestModule.Window}
+  ax: Axis, part: integer, last: number, windows: {NestModule.Window}
 ): {types.Clip}, {types.Clip: InBlock}
   local first, cell = ax.scroll, ax:beats(1)
   if not windows then
-    return api.clip_list(part.id, first - cell, last + cell), nil
+    return api.clip_list(part, first - cell, last + cell), nil
   end
   local clips: {types.Clip} = {}
   local blocks: {types.Clip: InBlock} = {}
   for k, win in ipairs(windows) do
     local from, to = math.max(first - cell, win.from), math.min(last + cell, win.to)
     if to > from then
-      for _, clip in ipairs(api.clip_list(part.id, from - win.shift, to - win.shift)) do
+      for _, clip in ipairs(api.clip_list(part, from - win.shift, to - win.shift)) do
         local moved: {string: Data} = {}
         for key, v in pairs(clip as {string: Data}) do
           moved[key] = v
@@ -873,24 +897,24 @@ local function take_pieces(ax: Axis, width: integer): function(clips: {types.Cli
   end
 end
 
---- The key a part's row is kept by, or nil when it may not be kept: a
---- row with a clip of a kind that does not keep its look (`keep_look`),
+--- Whether a part's row with `clips` in the columns `spans` may be kept:
+--- not with a clip of a kind that does not keep its look (`keep_look`),
 --- the cursor's clip, or clips that share a column (the layers are
 --- painted after the row is kept, each in its clip's cells).
-local function keep_key_of(part: types.Part, buf: Buf, clips: {types.Clip}, spans: {Span}, cursor_clip: integer): string
+local function keeps(clips: {types.Clip}, spans: {Span}, cursor_clip: integer): boolean
   for _, clip in ipairs(clips) do
-    if not part_draw.keeps_look(clip) or clip.id == cursor_clip then
-      return nil
+    if not part_draw.keeps_look(clip.kind) or clip.id == cursor_clip then
+      return false
     end
   end
   local right = -math.huge
   for _, span in ipairs(spans) do
     if span[1] < right then
-      return nil
+      return false
     end
     right = math.max(right, span[2])
   end
-  return "arrange:row:" .. part.id .. ":" .. buf.x .. ":" .. buf.y
+  return true
 end
 
 --- The ground of the row of a part shown under its return row: the
@@ -932,10 +956,11 @@ end
 
 --- What the timeline of a part's row draws, besides the row itself: is
 --- it the cursor's part, the cursor's clip, the lanes of its automation
---- whose curve it draws, its hue, the bar lines, the loop, and the clips
---- of the set of visual mode ("member" or "primary", by id).
+--- whose curve it draws, its color and hue, the bar lines, the loop, and
+--- the clips of the set of visual mode ("member" or "primary", by id).
 local record RowDraw
   selected: boolean
+  colour: string
   cursor_clip: integer
   lanes: {types.Lane}
   hue: Hue
@@ -944,17 +969,19 @@ local record RowDraw
   chosen: {integer: string}
 end
 
---- A part's row of the timeline: its ground with the bars and the loop,
---- its clips, the take being made, and the volume curve. Gives the spans
---- of columns its clips take, for the playhead.
-local function part_lane(self: Arrange, buf: Buf, row: Row, part: types.Part, o: RowDraw): {Span}
+--- A part's row of the timeline (`r`, of `arrange_rows`): its ground with
+--- the bars and the loop, its clips, the take being made, and the volume
+--- curve. A row with the same ground and the same stamp of its clips as
+--- before puts back its kept cells and reads no clip. Gives the spans of
+--- columns its clips take, for the playhead.
+local function part_lane(self: Arrange, buf: Buf, row: Row, r: types.ArrangeRow, o: RowDraw): {Span}
   local y, height = row.y, row.h
   local ax = self.axis
   local zoom = ax.zoom
   local plane = self.plane
   local w = buf.width
   local vscroll = ax.left
-  local colour = draw.part_colour(part)
+  local colour = o.colour
   local scope_from, scope_to = paw.scope.span()
   local layers = paw.ui.layers.arrange
   local painted = layers and layers.clip
@@ -962,38 +989,38 @@ local function part_lane(self: Arrange, buf: Buf, row: Row, part: types.Part, o:
   -- across a fold is drawn in pieces, each cut at the fold.
   local folds = #ax.spans > 0
   local last = ax:beat_of(w)
-  local windows = paw.nest.windows(part.id)
-  local clips, blocks = row_clips(ax, part, last, windows)
-  local shown, spans = shown_pieces(ax, clips, w, folds, scope_from, scope_to, blocks)
-  --- What other modules mark on each clip (`paw.ui.layer("arrange",
-  --- "clip", ...)`), in its cells.
-  local function paint_layers()
-    for _, s in ipairs(shown) do
-      local clip = s.clip
-      local box = plane.buf:sub(plane:cells(s.v, y, clip.length, height))
-      paw.ui.paint("arrange", "clip", {buf = box, width = s.cw, height = height, clip = clip})
+  local windows = paw.nest.windows(r.part)
+  --- What other modules mark on each clip of a kept row
+  --- (`paw.ui.layer("arrange", "clip", ...)`), in its cells.
+  local function paint_layers(pieces: {KeptPiece})
+    if not paw.ui.painting("arrange", "clip") then
+      return
+    end
+    for _, p in ipairs(pieces) do
+      local box = plane.buf:sub(p.x, p.y, p.w, p.h)
+      paw.ui.paint("arrange", "clip", {buf = box, width = p.cw, height = height, clip = p.clip})
     end
   end
   local keep_key: string
-  if not (paw.ui.scene_drawing or o.selected or (self.rec and part.armed) or windows) then
-    keep_key = keep_key_of(part, buf, clips, spans, o.cursor_clip)
-  end
   local ground: RowGround
-  if keep_key then
+  if not (paw.ui.scene_drawing or o.selected or (self.rec and r.armed) or windows) then
+    keep_key = "arrange:row:" .. r.part .. ":" .. buf.x .. ":" .. buf.y
     ground = row_ground(self, buf, row, o.hue, o.marks, o.loop, colour, scope_from, scope_to)
     local was = kept_rows[keep_key]
-    if
-      was
-      and same_ground(was.ground, ground)
-      and same(was.clips as Data, clips as Data)
-      and buf:put_kept(keep_key, 0, y, w, height)
-    then
+    if was and was.stamp == r.stamp and same_ground(was.ground, ground) and buf:put_kept(keep_key, 0, y, w, height) then
       if painted then
-        paint_layers()
+        paint_layers(was.pieces)
       end
-      return spans
+      return was.spans
     end
   end
+  local clips, blocks = row_clips(ax, r.part, last, windows)
+  local shown, spans = shown_pieces(ax, clips, w, folds, scope_from, scope_to, blocks)
+  if keep_key and not keeps(clips, spans, o.cursor_clip) then
+    kept_rows[keep_key] = nil
+    keep_key = nil
+  end
+  local pieces: {KeptPiece} = keep_key and {} or nil
   local beats: roles.BeatsProps = {
     from = vscroll,
     per = zoom,
@@ -1014,7 +1041,7 @@ local function part_lane(self: Arrange, buf: Buf, row: Row, part: types.Part, o:
   for _, s in ipairs(shown) do
     local clip = s.clip
     local kind = clip.muted and "_off" or clip.id == o.cursor_clip and "_cur" or ""
-    local props = view.clip_props(clip, part, o.hue, kind, ax, s.v, o.chosen[clip.id], s.from, s.to, colour)
+    local props = view.clip_props(clip, colour, o.hue, kind, ax, s.v, o.chosen[clip.id], s.from, s.to)
     if s.k > 1 then
       props.key = props.key .. ":" .. s.k
     end
@@ -1022,14 +1049,17 @@ local function part_lane(self: Arrange, buf: Buf, row: Row, part: types.Part, o:
       props.key = props.key .. ":block" .. blocks[clip].k
     end
     local box = plane:mark("clip", s.v, y, clip.length, height, props)
-    if painted and not keep_key then
-      paw.ui.paint("arrange", "clip", {buf = box, width = s.cw, height = height, clip = clip})
+    if pieces then
+      local cx, cy, cw, ch = plane:cells(s.v, y, clip.length, height)
+      pieces[#pieces + 1] = {clip = {id = clip.id}, x = cx, y = cy, w = cw, h = ch, cw = s.cw}
+    elseif painted and paw.ui.painting("arrange", "clip") then
+      paw.ui.paint("arrange", "clip", {buf = box, width = s.cw, height = height, clip = {id = clip.id} as LayerClip})
     end
   end
   -- The take being made on an armed part, which a window makes grow with
   -- the playhead.
   local rec = self.rec
-  if rec and part.armed then
+  if rec and r.armed then
     -- The take's beats are the song's, as the playhead's is; it is drawn
     -- in the window's time.
     local here = paw.time.local_beat
@@ -1069,9 +1099,9 @@ local function part_lane(self: Arrange, buf: Buf, row: Row, part: types.Part, o:
   end
   if keep_key then
     buf:keep(keep_key, 0, y, w, height)
-    kept_rows[keep_key] = {ground = ground, clips = clips}
+    kept_rows[keep_key] = {ground = ground, stamp = r.stamp, spans = spans, pieces = pieces}
     if painted then
-      paint_layers()
+      paint_layers(pieces)
     end
   end
   return spans
@@ -2044,6 +2074,11 @@ local function draw_rows(self: Arrange, F: Frame)
     }
   ) as RolesModule.Plane
   local marks = grid_marks(F.lines)
+  if same(marks as Data, last_marks as Data) then
+    marks = last_marks
+  else
+    last_marks = marks
+  end
   local loop: {number, number}
   if t.loop_enabled and t.loop_end > t.loop_start then
     loop = {ax:view(F.here(t.loop_start)), ax:view(F.here(t.loop_end))}
@@ -2093,12 +2128,23 @@ local function draw_rows(self: Arrange, F: Frame)
       draw_closing_line(F, row)
     end
   end
+  local ids: {integer} = {}
   for _, row in ipairs(L.rows) do
     if row.kind == "part" then
-      local part = api.part_get(row.id)
+      ids[#ids + 1] = row.id
+    end
+  end
+  local cell = ax:beats(1)
+  local data = #ids > 0 and api.arrange_rows(ids, ax.scroll - cell, ax:beat_of(F.lanes.width) + cell) or {}
+  local at = 0
+  for _, row in ipairs(L.rows) do
+    if row.kind == "part" then
+      at = at + 1
+      local r = data[at]
       local selected = row.id == F.cursor_part
-      local automation = api.lane_list(row.id)
-      local hue = draw.part_hue(part, row.index)
+      local colour = draw.colour_of(r.part, r.color, r.master, r.index)
+      local head_colour = draw.colour_of(r.part, r.color, r.master, r.index or row.index)
+      local hue = draw.hue(head_colour)
       local on_part = selected and not F.cursor_lane and not F.cursor_take and not F.cursor_source
       add_hits(
         self,
@@ -2107,7 +2153,9 @@ local function draw_rows(self: Arrange, F: Frame)
             buf = F.headers,
             y = row.y,
             h = row.h,
-            part = part,
+            id = row.id,
+            input = r.input,
+            colour = head_colour,
             index = row.index,
             selected = on_part,
             hue = hue,
@@ -2115,16 +2163,18 @@ local function draw_rows(self: Arrange, F: Frame)
           }
         )
       )
-      -- With its lanes open as rows, a part's curve is drawn there, not here.
+      -- The volume curve is drawn only on the cursor's part, and with its
+      -- lanes open as rows, a part's curve is drawn there, not here.
       F.covered[row] = part_lane(
         self,
         F.lanes,
         row,
-        part,
+        r,
         {
           selected = selected,
+          colour = colour,
           cursor_clip = cursor_clip and cursor_clip.id,
-          lanes = paw.lanes.is_open(row.id) and {} or automation,
+          lanes = selected and not paw.lanes.is_open(row.id) and api.lane_list(row.id) or {},
           hue = hue,
           marks = marks,
           loop = loop,
@@ -2371,6 +2421,9 @@ local function draw_master(self: Arrange, F: Frame)
         buf = F.headers,
         y = mst.y,
         h = mst.h,
+        id = master_id,
+        input = master.input ~= nil,
+        colour = draw.part_colour(master),
         part = master,
         selected = on_master,
         hue = draw.part_hue(master),

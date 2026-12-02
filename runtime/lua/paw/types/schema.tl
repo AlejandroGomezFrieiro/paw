@@ -283,6 +283,25 @@ local record schema
     "key"
   end
 
+  --- A part's row of the arrange view between two beats: the fields of the
+  --- part that its head and its color need, and a stamp of its clips there.
+  --- The view keeps the cells of a row while its stamp is the same, and
+  --- reads the clips of a row (`clip_list`) only to draw it.
+  record ArrangeRow
+    armed: boolean
+    color: string
+    --- The place of the part among all parts, from 1, as `part_get` gives it.
+    index: integer
+    --- True when the part has an audio input.
+    input: boolean
+    master: boolean
+    part: integer
+    --- A number that changes when a clip comes into the stretch or goes
+    --- out of it, or when a clip there changes in a field that
+    --- `clip_list` gives.
+    stamp: integer
+  end
+
   --- One change in an audio clip's edit list. Times are seconds of the sound
   --- as the edits before it left it, which is the file's time for all but
   --- what comes after a `reverse`.
@@ -2389,6 +2408,7 @@ local record schema
     type Timebase = Timebase
     type Unit = Unit
     type WireKind = WireKind
+    type ArrangeRow = ArrangeRow
     type AudioEdit = AudioEdit
     type Bake = Bake
     type ChainApplied = ChainApplied

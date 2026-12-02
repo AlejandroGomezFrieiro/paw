@@ -1022,3 +1022,39 @@ test("release_keys under the grabber of another extension keeps the keys with th
   paw.ext.unload("rel_b")
   eq(paw.ui.grabber, nil, "and the keys of the extension that released do not come back")
 end)
+
+test("a clip layer of the arrange view gets the same fields on a kept row and on the selected row", function()
+  local parts = T.start({
+    parts = {
+      {
+        name = "Lead",
+        clips = { { start = 0, length = 4, name = "lead", notes = { { pitch = 60, start = 0, length = 1 } } } },
+      },
+      {
+        name = "Bass",
+        clips = { { start = 0, length = 4, name = "bass", notes = { { pitch = 36, start = 0, length = 1 } } } },
+      },
+    },
+    cursor = { part = 1, beat = 0 },
+  })
+  local seen = {}
+  paw.ui.layer("arrange", "clip", "fields", 99, function(c)
+    local fields = {}
+    for k in pairs(c.clip) do
+      fields[#fields + 1] = k
+    end
+    table.sort(fields)
+    seen[c.clip.id] = table.concat(fields, " ")
+  end)
+  T.after(function() paw.ui.layer("arrange", "clip", "fields", 99, nil) end)
+  T.screen()
+  for k in pairs(seen) do
+    seen[k] = nil
+  end
+  T.screen()
+  local lead = api.clip_list(parts[1].id)[1].id
+  local bass = api.clip_list(parts[2].id)[1].id
+  eq(paw.cursor.part_id(), parts[1].id, "the cursor is on the lead, so its row is drawn again")
+  eq(seen[lead], "id", "the selected row: only the id")
+  eq(seen[bass], "id", "the kept row: only the id")
+end)

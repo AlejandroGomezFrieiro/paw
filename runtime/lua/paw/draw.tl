@@ -492,22 +492,29 @@ function M.reset()
   stereo_groups = {}
 end
 
---- The color of a part: its own color if it has one. If not, a color of
---- the theme, by the place of the part in the part list.
-function M.part_colour(part: types.Part, index?: integer): string
-  if part.color and part.color:match("^#%x%x%x%x%x%x$") then
-    return part.color
+--- The color of the part `id` from its fields: its own `color`, whether it
+--- is the `master`, and its place among the parts (`index`, from 1).
+function M.colour_of(id: integer, color: string, master: boolean, index: integer): string
+  if color and color:match("^#%x%x%x%x%x%x$") then
+    return color
   end
-  if part.master then
+  if master then
     return theme.palette.dim
   end
   -- A member of a group is in its group's colour, so a section reads as one.
-  local group = part.id and paw.groups and paw.groups.of(part.id)
+  local group = id and paw.groups and paw.groups.of(id)
   if group then
-    return M.part_colour(api.part_get(group))
+    local of = api.part_get(group)
+    return M.colour_of(of.id, of.color, of.master, of.index)
   end
   -- By its place in the list, which folding a group away does not change.
-  return theme.hues[((part.index or index or 1) - 1) % #theme.hues + 1]
+  return theme.hues[((index or 1) - 1) % #theme.hues + 1]
+end
+
+--- The color of a part: its own color if it has one. If not, a color of
+--- the theme, by the place of the part in the part list.
+function M.part_colour(part: types.Part, index?: integer): string
+  return M.colour_of(part.id, part.color, part.master, part.index or index)
 end
 
 --- The hue of the color of a part, from 0 to 360.

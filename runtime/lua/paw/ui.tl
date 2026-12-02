@@ -132,6 +132,7 @@ local record Layer
   name: string
   order: number
   paint: function(ctx: Bound)
+  active: function(): boolean
 end
 
 --- What `paw.ui.input` takes (the command line's prompt, paw/views/cmdline.lua).
@@ -2182,11 +2183,18 @@ M.layer_registry = registry.new("layers", "layers", {
 
 --- Draw `paint(ctx)` as a layer of a part of a view (`"arrange", "header"`).
 --- It replaces a layer with the same name (nil removes it). The view tells
---- what `ctx` contains where it calls `paw.ui.paint`.
-function M.layer<C>(view: string, part: string, name: string, order: number, paint?: Paint<C>)
+--- what `ctx` contains where it calls `paw.ui.paint`: the `clip` part of
+--- the arrange view gives `buf`, `width`, `height` and `clip`, which holds
+--- only the clip's `id` on each row. Give `active` when
+--- the layer often has nothing to draw: while it returns false, the layer
+--- draws nothing, and a view can skip the work of a call for each item.
+function M.layer<C>(view: string, part: string, name: string, order: number, paint?: Paint<C>, active?: function(): boolean)
   local key = view .. " " .. part .. " " .. name
   if paint then
-    M.layer_registry:put(key, { view = view, part = part, name = name, order = order, paint = paint as function(ctx: Bound) })
+    M.layer_registry:put(
+      key,
+      { view = view, part = part, name = name, order = order, paint = paint as function(ctx: Bound), active = active }
+    )
   else
     M.layer_registry:remove(key)
   end
@@ -2196,7 +2204,18 @@ end
 function M.paint<C>(view: string, part: string, ctx: C)
   local list = M.layers[view] and M.layers[view][part]
   if not list then return end
-  for _, layer in ipairs(list) do layer.paint(ctx as Bound) end
+  for _, layer in ipairs(list) do
+    if not layer.active or layer.active() then layer.paint(ctx as Bound) end
+  end
+end
+
+--- True when a layer of a part of a view may draw now: one without
+--- `active`, or one whose `active` returns true.
+function M.painting(view: string, part: string): boolean
+  for _, layer in ipairs(M.layers[view] and M.layers[view][part] or {}) do
+    if not layer.active or layer.active() then return true end
+  end
+  return false
 end
 
 M.locators = {}

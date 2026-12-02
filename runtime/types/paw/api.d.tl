@@ -11,6 +11,7 @@ local record api
    api_consts: function(): string
    api_functions: function(): string
    api_schema: function(): string
+   arrange_rows: function(parts: {integer}, from: number, to: number): {types.ArrangeRow}
    audio_devices: function(): types.AudioDevices
    audio_reconnect: function(): boolean
    audio_test_device: function(opts?: types.TestDeviceOptions)
@@ -296,6 +297,7 @@ local record api
    nest_own: function(id: integer): string
    nest_own_tempo: function(clip: integer): boolean
    nest_promote: function(clip: integer): types.NestPromoted
+   nest_returned: function(part: integer): integer
    nest_save: function(opts: types.NestSaveOptions): types.NestSaved
    nest_set: function(id: integer, patch: types.Nest)
    nest_set: function(id: integer, key: string, value: nil)
