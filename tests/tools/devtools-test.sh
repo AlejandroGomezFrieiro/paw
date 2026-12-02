@@ -95,6 +95,17 @@ else
   echo "skip the queue: heavy is not on PATH"
 fi
 
+mkdir -p crates/paw-mcp/src
+echo '{}' > crates/paw-mcp/src/api_schema.json
+echo 'fn a() {}' > crates/paw-mcp/src/lib.rs
+git add crates > /dev/null
+rust_line() { tools/stamp.sh | sed -n 's/^rust //p'; }
+before=$(rust_line)
+echo '{"a":1}' > crates/paw-mcp/src/api_schema.json
+check "a new generated MCP schema leaves the rust hash as it was" "$(rust_line)" "$before"
+echo 'fn b() {}' > crates/paw-mcp/src/lib.rs
+check "a changed Rust file changes the rust hash" "$([ "$(rust_line)" != "$before" ] && echo changed)" changed
+
 cp -r "$here/tools/ast-grep" tools/
 printf '// Make a.\nfn f() {\n    let a = 1; // one\n}\n' > a.rs
 patch='[{"newStart":1,"lines":["+// Make a.","+fn f() {","     let a = 1; // one"," }"]}]'
