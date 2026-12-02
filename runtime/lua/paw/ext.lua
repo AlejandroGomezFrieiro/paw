@@ -132,9 +132,12 @@ local function made_by(entry, value)
 end
 
 --- The loaded extension whose code called the function this is called
---- from, or nil for the core's or the user's.
+--- from, or nil for the core's or the user's. With no extension loaded,
+--- it reads no stack: each entry that the core puts at the start asks it,
+--- and a walk of the stack for each one was a third of the start.
 --- @type function(): string
 function M.caller()
+  if next(M.loaded) == nil then return nil end
   for level = 3, 64 do
     local info = debug.getinfo(level, "S")
     if not info then return nil end
