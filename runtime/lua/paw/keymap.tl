@@ -1161,13 +1161,15 @@ function M.inserting(): boolean
 end
 
 --- Change mode, and say so (`mode.changed`), but ask for no frame. True
---- when the mode changed.
+--- when the mode changed. A selection stays open through a prompt asked
+--- from visual mode, and closes when the prompt does not give back visual
+--- mode.
 local function change_mode(mode: Mode): boolean
   if mode == "v" then
     mode = "x"
   end
   local old = M.mode
-  if old == "x" and mode ~= "x" and mode ~= "c" then
+  if (old == "x" or old == "c") and mode ~= "x" and mode ~= "c" then
     local g = grid()
     local row, col: number, number
     if g then

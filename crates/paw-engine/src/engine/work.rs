@@ -17,7 +17,7 @@ use super::clock::Clock;
 use super::device_rt::DeviceRt;
 use super::guarded::{Claim, Guarded};
 use super::regions::mix_audio;
-use super::schedule::SchedEntry;
+use super::schedule::{SchedEntry, WorkClock};
 use super::shared::Shared;
 use super::part::PartRt;
 
@@ -58,6 +58,7 @@ pub(super) struct Work<'a> {
     pub(super) shared: &'a Shared,
     /// Nanoseconds the parts of the group took, added up.
     pub(super) spent: &'a AtomicU64,
+    pub(super) work_clock: WorkClock,
 }
 
 /// The program changes a block's state lanes give, each for one device: a
@@ -91,12 +92,10 @@ impl Programs {
 }
 
 impl Work<'_> {
-    /// Make one part's block, and count the time it took.
+    /// Make one part's block, and count its work.
     pub(super) fn part(&self, index: usize) {
-        let began = std::time::Instant::now();
-        self.make(index);
-        self.spent
-            .fetch_add(began.elapsed().as_nanos() as u64, Relaxed);
+        let ns = self.work_clock.count(|| self.make(index));
+        self.spent.fetch_add(ns, Relaxed);
     }
 
     /// Make one part's block: its clips and input, through its devices and

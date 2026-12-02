@@ -375,3 +375,35 @@ test("window state: the notation in a window of its own keeps its own clip", fun
   eq(score.clip_id, clip.id, "and keeps riff")
   paw.canvas.close("notation")
 end)
+
+test("window state: a view defined again under its name draws its open window from the new definition", function()
+  start()
+  local function define(word)
+    paw.ui.view("rows", {
+      title = "Rows",
+      focusable = true,
+      row = 1,
+      window_state = { "row" },
+      render = function(self, buf) buf:text(0, 0, word .. " row " .. self.row) end,
+    })
+  end
+  define("first")
+  T.after(function()
+    L.restore(initial)
+    paw.ui.views:remove("rows")
+  end)
+  L.restore(L.as_tabs("rows"))
+  paw.ui.views:get("rows").row = 5
+  eq(screen():find("first row 5", 1, true) ~= nil, true, "the first definition, on row 5")
+  define("second")
+  eq(screen():find("second row 1", 1, true) ~= nil, true, "the new definition, from its own first row")
+end)
+
+test("window state: a layout put back over a window of the roll leaves the roll on the clip it names", function()
+  start()
+  local _, clip = riff()
+  sized(function() keys(":e roll://hook<CR>") end)
+  screen()
+  L.restore(L.as_tabs("roll://riff"))
+  eq(paw.ui.views:get("pianoroll").clip_id, clip.id, "the roll is on riff, not on the hook of the closed window")
+end)

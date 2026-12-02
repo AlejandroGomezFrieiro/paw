@@ -4,11 +4,10 @@ local test, eq, near, fresh = T.test, T.eq, T.near, T.fresh
 local api = paw.api
 
 local drums
+--- The drums extension, loaded now if no test loaded it before.
 local function load()
-  if not drums then
-    paw.ext.load("extensions/drums")
-    drums = require("drums")
-  end
+  if not paw.ext.loaded.drums then paw.ext.load("extensions/drums") end
+  drums = require("drums")
   return drums
 end
 
@@ -319,6 +318,7 @@ test("drums: m makes a set of hits apart, and - and x act on each in one undo st
 end)
 
 test("drums: the keys of a set stay after the extension unloads and loads again", function()
+  load()
   local path = paw.ext.loaded.drums.path
   eq(paw.ext.unload("drums"), true, "drums unloads")
   eq(paw.ext.load(path).ok, true, "and loads again")

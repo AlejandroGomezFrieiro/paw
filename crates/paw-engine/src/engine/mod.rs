@@ -42,7 +42,7 @@ pub use device_rt::{KeyBuf, OutBufs, key_buf, out_bufs};
 pub use handle::EngineHandle;
 pub use msg::{DeviceLoudness, Msg};
 pub use rest::Waker;
-pub use schedule::{SchedEntry, Schedule};
+pub use schedule::{SchedEntry, Schedule, WorkClock};
 pub use shared::Shared;
 pub use stats::{BLOCK_BUCKETS, BLOCK_STATS_FLOOR_NS, BlockStats, BlockSummary};
 pub use part::{Delay, KeyRt, MAX_DELAY, OutRt, SendRt, PartRt};
@@ -168,6 +168,8 @@ pub struct Engine {
     /// threads whenever that is faster. Live, only when one thread could
     /// come near the time a block has.
     offline: bool,
+    /// How the work of a part is counted for the choice to share a group.
+    work_clock: WorkClock,
 }
 
 impl Engine {
@@ -235,6 +237,7 @@ impl Engine {
             listening: false,
             waker: waker.clone(),
             offline: false,
+            work_clock: WorkClock::Wall,
         };
         Ok((
             engine,
@@ -279,6 +282,13 @@ impl Engine {
     /// part of the time a block has, and the other threads' time is saved.
     pub fn set_offline(&mut self, offline: bool) {
         self.offline = offline;
+    }
+
+    /// Count the work of each part with `clock`, for an engine not yet
+    /// handed to an audio thread. A test gives [`WorkClock::PerPart`], so
+    /// that the groups that are shared do not depend on the load.
+    pub fn set_work_clock(&mut self, clock: WorkClock) {
+        self.work_clock = clock;
     }
 
     fn discard(&mut self, garbage: Garbage) {
