@@ -1,10 +1,10 @@
 ---
 id: TASK-576
 title: Benchmarks after the cleanup of 2026-12-01
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-01T19:02:00Z'
-updated_date: '2026-12-01T19:08:00Z'
+updated_date: '2026-12-01T21:34:00Z'
 labels:
   - agent:worker
   - bench
@@ -45,4 +45,6 @@ Owner: run the benchmarks after the m-21/m-22 cleanup (jobs seam, event waits, S
 2026-12-01: blocked: guard-hook refuses cargo build --release for agents, and the only release binary is from 11-26. Needs the owner to build it. Load was 14-18 with three builders: run when the builders are idle.
 
 2026-12-01: owner chose a hook exception: bench/build.sh (8c80adf). Re-spawn when the builders are idle.
+
+2026-12-01: done on branch task-576-bench-after-cleanup (dccfd9f), not merged (owner: no work overnight). One change over the noise: +0.7 to 0.9 % of a core while playing in the terminal, from the paw-terminal writer thread (TASK-390). Keys, start, renders, edits, saved size: level. Regressions since 11-19/11-21 (start 83 ms, 224 MB playing, undo memory, delay+automation renders) were already in the base build f937d89. Follow-ups to decide with the owner.
 <!-- SECTION:NOTES:END -->
