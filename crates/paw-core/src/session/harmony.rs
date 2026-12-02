@@ -1,0 +1,107 @@
+//! The chord reading of the song for `paw.harmony`: which chords and keys
+//! sound, read from the notes that the pitched parts play. The index
+//! (`harmony/index.rs`) keeps the reading, and the reading itself is in
+//! `harmony/read.rs`. This file gives the index the song: the parts, the
+//! tempo map, and what each clip plays through its stacks.
+
+mod index;
+mod read;
+
+use std::borrow::Cow;
+
+use anyhow::{Context, Result};
+
+pub(crate) use index::{Harmony, SongNote};
+pub(crate) use read::{Chord, ChordOptions, ChordTime, Key, QUALITIES, Quality, Tone, chords, keys};
+
+use super::Session;
+use crate::model::modifiers::Modifier;
+use crate::model::{ClipContent, Id, Project};
+use crate::sync::Results;
+
+/// The built-in reading as `paw.harmony` asks for it.
+#[derive(Debug, Default, serde::Serialize, schemars::JsonSchema)]
+#[schemars(rename = "HarmonyReading")]
+pub(crate) struct ReadingView {
+    /// The chords that sound in the stretch that was asked for, in order.
+    pub chords: Vec<Chord>,
+    /// The keys over the whole song, in order.
+    pub keys: Vec<Key>,
+    /// A number that changes each time the reading changes.
+    pub revision: u64,
+}
+
+/// The song of `project` as the index reads it, in windows of `step` beats.
+fn song_of<'a>(project: &'a Project, results: &Results, step: f64) -> index::Song<'a> {
+    index::Song {
+        parts: project.place_parts(None).collect(),
+        stacks: results.generation(),
+        step,
+        tempo: project.tempo_stamp(),
+        map: project.tempo_map(),
+    }
+}
+
+impl Session {
+    /// True when the reading agrees with the song, so that a reading of it
+    /// does no work. `step` is the length of a window in beats.
+    pub(crate) fn harmony_fresh(&self, step: f64) -> bool {
+        self.harmony.is_fresh(&song_of(&self.doc.project, self.engine.mirror.map.stacks(), step))
+    }
+
+    /// Bring the reading up to date with the song.
+    pub(crate) fn harmony_update(&mut self, step: f64) {
+        let Self { doc, engine, harmony, .. } = self;
+        let results = engine.mirror.map.stacks();
+        let song = song_of(&doc.project, results, step);
+        let kinds = &doc.kinds.modifiers;
+        harmony.update(&song, |part, clip| {
+            let lane = part.lane_stack(clip);
+            if !clip.stack.changes() && !lane.changes() {
+                return None;
+            }
+            let Some(ClipContent::Midi { notes, controls }) = clip.playable() else { return None };
+            let entries: Cow<'_, [Modifier]> = if lane.is_empty() {
+                Cow::Borrowed(&clip.stack.0)
+            } else {
+                Cow::Owned([clip.stack.0.as_slice(), &lane.0].concat())
+            };
+            let source = crate::model::modifiers::Midi { notes: notes.clone(), controls: controls.as_slice().into() };
+            let reading = results.read(kinds, &entries, entries.len(), source);
+            Some((reading.key, reading.result.notes.iter().cloned().collect()))
+        });
+    }
+
+    /// The chords that sound from `from` to `to` (beats of the song; all of
+    /// them when not given) and the keys of the song.
+    pub(crate) fn harmony_reading(&mut self, step: f64, from: Option<f64>, to: Option<f64>) -> ReadingView {
+        self.harmony_update(step);
+        let revision = self.harmony.revision();
+        let Some(reading) = self.harmony.reading() else { return ReadingView { revision, ..ReadingView::default() } };
+        let sounds = |c: &&Chord| to.is_none_or(|to| c.at < to) && from.is_none_or(|from| c.at + c.length > from);
+        ReadingView { chords: reading.chords.iter().filter(sounds).cloned().collect(), keys: reading.keys.clone(), revision }
+    }
+
+    /// The revision of the reading once it is up to date.
+    pub(crate) fn harmony_revision(&mut self, step: f64) -> u64 {
+        self.harmony_update(step);
+        self.harmony.revision()
+    }
+
+    /// Each note that sounds in the song, with its part and clip.
+    pub(crate) fn harmony_notes(&mut self, step: f64) -> Vec<SongNote> {
+        self.harmony_update(step);
+        self.harmony.song_notes()
+    }
+
+    /// True when the reading leaves the part `id` out: a drum part.
+    pub(crate) fn harmony_is_drums(&self, id: Id) -> Result<bool> {
+        let part = self.doc.project.part(id).with_context(|| format!("no part {id}"))?;
+        Ok(index::is_drums(part))
+    }
+
+    /// Forget the reading: the next one reads the whole song.
+    pub(crate) fn harmony_reset(&mut self) {
+        self.harmony.reset();
+    }
+}

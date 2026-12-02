@@ -65,6 +65,9 @@ pub(crate) struct Results {
     /// The clips to compile again at the next sync: their stacks have a new
     /// result, or a kind of their stacks changed.
     ready: FxHashSet<Id>,
+    /// Goes up when a stack can give another result for the same notes: a
+    /// job of an extension kind ends, or a kind of a stack changes.
+    generation: u64,
 }
 
 impl Results {
@@ -220,6 +223,7 @@ impl Results {
         let done = self.waiting.remove(at);
         self.entries.insert(*key, (Arc::new(result), true));
         self.ready.extend(done.clips.iter().map(|c| c.0));
+        self.generation += 1;
         Some(done)
     }
 
@@ -228,6 +232,13 @@ impl Results {
     pub(crate) fn restack(&mut self, kind: &ModKind, clips: impl IntoIterator<Item = Id>) {
         self.waiting.retain(|w| w.job.entry.kind != *kind);
         self.ready.extend(clips);
+        self.generation += 1;
+    }
+
+    /// A count that goes up each time a stack can give another result for
+    /// the same notes, so that a reader of results knows when to read again.
+    pub(crate) fn generation(&self) -> u64 {
+        self.generation
     }
 
     /// True when the next sync compiles `clip` again.

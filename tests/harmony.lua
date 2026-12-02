@@ -323,7 +323,7 @@ test(
   "harmony: a key change is the key from its beat, over the project's key, and moving it does not read the notes again",
   function()
     fresh()
-    local song = require("paw.harmony.song")
+    local revision = function() return api.harmony_revision(paw.opt.harmony_step) end
     chords("Piano", { { "C3 E3 G3", 4 }, { "F3 A3 C4", 4 }, { "Bb2 D3 F3", 4 }, { "F3 A3 C4", 4 } })
     H.set_key("C major")
     H.set_key("D minor", paw.time.bar_start(3))
@@ -331,13 +331,13 @@ test(
     eq(H.key(paw.time.bar_start(2) + 1).name, "C major", "before the key change: the project's key")
     eq(H.key(paw.time.bar_start(4)).name, "D minor", "from the key change")
     eq(keys(), "0:C major 8:D minor", "two spans")
-    local stamp = song.stamp()
+    local before = revision()
     eq(H.remove_key(paw.time.bar_start(3)), true, "the key change goes")
     H.set_key("D minor", paw.time.bar_start(4))
     paw.flush()
     eq(keys(), "0:C major 12:D minor", "the key change moved")
     eq(H.key(paw.time.bar_start(3)).name, "C major", "key() follows it")
-    eq(song.stamp(), stamp, "the notes were not read again")
+    eq(revision(), before, "the reading of the notes stays")
   end
 )
 
@@ -511,4 +511,208 @@ test("harmony: the chords MIDI LSP's engine hears flow into the reading and the 
   paw.lsp.stop()
   paw.ui.focus("arrange")
   if not ok then error(err, 0) end
+end)
+
+--- The notes that sound, read from the project without `paw.harmony`.
+local function sounding()
+  local out = {}
+  for _, id in ipairs(api.part_list()) do
+    local t = api.part_get(id)
+    if not t.mute and not H.is_drums(t) then
+      for _, c in ipairs(api.clip_list(id)) do
+        if c.kind == "midi" and not c.muted then
+          for _, n in ipairs(api.clip_notes(c.id)) do
+            if n.start >= 0 and n.start < c.length then
+              local length = math.min(n.length, c.length - n.start)
+              out[#out + 1] = string.format("%d@%.17g+%.17g", n.pitch, c.start + n.start, length)
+            end
+          end
+        end
+      end
+    end
+  end
+  table.sort(out)
+  return table.concat(out, " ")
+end
+
+--- The notes of `paw.harmony.notes` as `sounding` gives them.
+local function heard()
+  local out = {}
+  for _, n in ipairs(H.notes()) do
+    out[#out + 1] = string.format("%d@%.17g+%.17g", n.pitch, n.start, n.length)
+  end
+  table.sort(out)
+  return table.concat(out, " ")
+end
+
+--- The built-in reading in words: chords, then keys.
+local function builtin()
+  local chords_of, keys_of = H.builtin(0, math.huge)
+  local out = {}
+  for _, c in ipairs(chords_of) do
+    out[#out + 1] = string.format("%.17g+%.17g:%d%s/%s", c.at, c.length, c.root, c.quality, tostring(c.bass))
+  end
+  out[#out + 1] = "|"
+  for _, k in ipairs(keys_of) do
+    out[#out + 1] = string.format("%.17g+%.17g:%d%s", k.at, k.length, k.tonic, k.mode)
+  end
+  return table.concat(out, " ")
+end
+
+--- The reading kept from edit to edit, and the one of all the notes at once.
+local function both()
+  local got = builtin()
+  api.harmony_reset()
+  return got, builtin()
+end
+
+test("harmony: after random edits, the chord reading is the reading of all the notes at once", function()
+  local rand = math.random
+  math.randomseed(77)
+  local quarter = function(lo, hi) return rand(lo * 4, hi * 4) / 4 end
+  local function random_notes(length)
+    local notes = {}
+    for _ = 1, rand(3, 12) do
+      notes[#notes + 1] = {
+        pitch = rand(36, 84),
+        start = quarter(-0.5, length - 0.25),
+        length = quarter(0.25, 2),
+        velocity = rand(30, 120),
+      }
+    end
+    return notes
+  end
+  local function clips()
+    local out = {}
+    for _, id in ipairs(api.part_list()) do
+      for _, c in ipairs(api.clip_list(id)) do
+        out[#out + 1] = c
+      end
+    end
+    return out
+  end
+  local edits = {
+    function(c) -- a note's pitch
+      local notes = api.clip_notes(c.id)
+      if #notes > 0 then
+        notes[rand(#notes)].pitch = rand(36, 84)
+        api.clip_set_notes(c.id, notes)
+      end
+    end,
+    function(c) -- a note more
+      local notes = api.clip_notes(c.id)
+      notes[#notes + 1] = random_notes(c.length)[1]
+      api.clip_set_notes(c.id, notes)
+    end,
+    function(c) -- a note less
+      local notes = api.clip_notes(c.id)
+      table.remove(notes, rand(math.max(1, #notes)))
+      api.clip_set_notes(c.id, notes)
+    end,
+    function(c) api.clip_set(c.id, { start = rand(0, 3) * 4 }) end,
+    function(c) api.clip_set(c.id, { length = quarter(1, 8) }) end,
+    function(c) api.clip_set(c.id, { muted = not c.muted }) end,
+    function(c) api.part_set(c.part, { mute = not api.part_get(c.part, "mute") }) end,
+    function(c) api.part_set(c.part, { volume = rand(-12, 0) }) end,
+    function(c) api.part_set(c.part, { name = rand(2) == 1 and "Drums" or "Keys" }) end,
+    function(c) api.clip_add(c.part, { start = rand(0, 3) * 4, length = 4, notes = random_notes(4) }) end,
+    function(c) api.clip_remove(c.id) end,
+    function() api.project_set({ sig_num = rand(2, 5) }) end,
+  }
+  local steps = { 0.5, 0.5, 0.25, 1, 0.75 }
+  local bad, read = nil, 0
+  for set = 1, 300 do
+    fresh()
+    paw.opt.harmony_step = steps[set % #steps + 1]
+    for t = 1, rand(1, 3) do
+      local id = api.part_add({ name = "Part " .. t })
+      for _ = 1, rand(1, 2) do
+        local length = rand(1, 2) * 4
+        api.clip_add(id, { start = rand(0, 2) * 4, length = length, notes = random_notes(length) })
+      end
+    end
+    builtin()
+    for e = 1, 6 do
+      local list = clips()
+      if #list == 0 then break end
+      edits[rand(#edits)](list[rand(#list)])
+      api.undo_checkpoint()
+      -- Some edits are read together, as when keys come faster than the reading.
+      if e % 2 == 0 or rand(2) == 1 then
+        local got, want = both()
+        if got ~= want then bad = bad or string.format("set %d, edit %d:\n%s\n%s", set, e, got, want) end
+        if heard() ~= sounding() then bad = bad or string.format("set %d, edit %d: the notes", set, e) end
+      end
+    end
+    local got, want = both()
+    if got ~= want then bad = bad or string.format("set %d, at its end:\n%s\n%s", set, got, want) end
+    if #H.builtin(0, math.huge) > 0 then read = read + 1 end
+  end
+  paw.opt.harmony_step = 0.5
+  eq(bad, nil, "every reading agrees with the reading of all notes")
+  eq(read > 150, true, "chords were read in most sets: " .. read)
+end)
+
+test("harmony: the Lua heap does not grow with the notes of the song", function()
+  fresh()
+  local part = paw.add_part({ name = "Piano" })
+  local function notes(copies)
+    local list = {}
+    for bar = 0, 31 do
+      for _, pitch in ipairs({ 57, 60, 64 }) do
+        for i = 1, copies do
+          list[#list + 1] = { pitch = pitch, start = bar * 4 + (i - 1) % 16 * 0.25, length = 0.25, velocity = 90 }
+        end
+      end
+    end
+    return list
+  end
+  local clip = part:add_clip({ start = 0, length = 128, notes = notes(1) })
+  local function heap()
+    H.chords()
+    T.settle()
+    collectgarbage()
+    collectgarbage()
+    return collectgarbage("count") * 1024
+  end
+  local small = heap()
+  api.clip_set_notes(clip.id, notes(64))
+  api.undo_checkpoint()
+  local large = heap()
+  local added = 32 * 3 * 63
+  eq(#H.chords() > 0, true, "the song has chords")
+  eq((large - small) / added < 16, true, string.format("%.1f bytes per note", (large - small) / added))
+end)
+
+test("harmony: K on a note names its chord, and says the chord is being read after an edit", function()
+  fresh()
+  local notes = {}
+  for i, p in ipairs({ 48, 60, 64, 67, 53, 57, 60, 65 }) do
+    notes[i] = { pitch = p, start = i <= 4 and 0 or 4, length = 4, velocity = 90 }
+  end
+  local clip = paw.add_part({ name = "Piano" }):add_clip({ start = 0, length = 8, notes = notes })
+  paw.flush()
+  H.chords()
+  local roll = paw.ui.views:get("pianoroll")
+  roll:edit(clip)
+  paw.ui.focus("pianoroll")
+  local function said()
+    paw.keymap.feed("K")
+    local text = table.concat(api.ui_snapshot(160, 40), "\n")
+    paw.ui.close()
+    return text
+  end
+  roll:set(60, 0)
+  local text = said()
+  eq(text:find("the chord here: C", 1, true) ~= nil, true, "K names the chord:\n" .. text)
+  -- `x` deletes the E: the chords are read again after the key.
+  roll.pitch = 64
+  paw.keymap.feed("x")
+  paw.flush()
+  roll.pitch = 60
+  text = said()
+  eq(text:find("the chord here: reading", 1, true) ~= nil, true, "until then, K says so:\n" .. text)
+  T.advance_until(function() return H.fresh() end, "the reading", 5000)
+  text = said()
+  eq(text:find("the chord here: C5", 1, true) ~= nil, true, "then K names the new chord:\n" .. text)
 end)

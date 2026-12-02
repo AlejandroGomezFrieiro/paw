@@ -681,7 +681,9 @@ pub(crate) use functions;
 /// The typed functions of `paw.api` (`functions!`), as tools/apidoc.lua
 /// reads them, with each type that they name in `generator`.
 pub(crate) fn signatures(generator: &mut schemars::SchemaGenerator) -> Vec<typed::Signature> {
-    clips::signatures(generator)
+    let mut list = clips::signatures(generator);
+    list.extend(harmony::signatures(generator));
+    list
 }
 
 /// The version of the scripting interface, `paw.api.version`: the minor
@@ -697,6 +699,7 @@ mod graph;
 mod parts;
 mod devices;
 mod clips;
+mod harmony;
 mod bakes;
 mod kind_data;
 mod automation;
@@ -731,6 +734,7 @@ pub(crate) fn install(lua: &Lua, shared: &Rc<Shared>) -> mlua::Result<()> {
     devices::install(lua, &api, shared)?;
     chain::install(lua, &api, shared)?;
     clips::install(lua, &api, shared)?;
+harmony::install(lua, &api, shared)?;
     bakes::install(lua, &api, shared)?;
     automation::install(lua, &api, shared)?;
     transport::install(lua, &api, shared)?;

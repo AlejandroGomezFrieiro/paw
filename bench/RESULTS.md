@@ -9,6 +9,45 @@ against REAPER, Ardour and LMMS, is in [DAWS.md](DAWS.md).
 
 
 
+## 2026-12-02: the chord reading in the kernel
+
+The built-in chord reading moved from Lua (`paw.derived` nodes in
+`paw/harmony/song.tl`) to the kernel (`crates/paw-core/src/session/harmony.rs`).
+The large project of `bench/profile/project.lua` (64 parts, 2 000 clips,
+50 000 notes), release builds of the base (main at 226eae1) and of the
+branch, scratch folders (`BENCH_TMP`). The open is `paw.open` of the project
+from an empty start until the screen is quiet, with the collector stopped,
+three rounds each (a scratch script on `drive.py`: `Counters` and
+`ALLOC_START`). The load average was 15 to 47 (other builds on the
+machine), so the table gives no times.
+
+| Measure | Base | Branch | Target |
+| --- | ---: | ---: | ---: |
+| Lua heap after the start with the project (`drive.py heap`) | 36 804 kB | 13 119 kB | 14 000 kB |
+| Resident anonymous memory then | 106 096 kB | 56 424 kB | |
+| Instructions of the kernel thread in `paw.open` (3 rounds) | 1 778, 1 800, 1 798 M | 1 008, 997, 995 M | 1 000 M |
+| Lua allocated in `paw.open` (3 rounds) | 59 750, 60 081, 60 091 kB | 25 844, 25 416, 25 810 kB | 20 000 kB |
+| Lua heap after the keys of `drive.py keys` | 74 181 kB | 53 627 kB | |
+| `bench/profile/harmony.lua`, reading of all the notes | 165 ms p50 | 21.5 ms p50 | |
+
+The hash of `bench/profile/harmony.lua` is 309891027 before and after (50 000
+notes). A scratch script that reads the demo song and four random songs
+(one in 3/4, one with a step of a quarter beat) gives the same hash of the
+chords, their names and numerals and the keys on both builds.
+
+With the JIT off and a count hook, the Lua that `paw.open` allocates is
+13 kB in `paw/harmony.tl` and 1 093 kB in `paw/derived.tl` (its other
+consumers). The rest is the first draw of the arrange view, `paw/limit.tl`,
+the events of the open and `paw/nest.tl`, so the last 6 MB to the target
+of 20 MB are outside the chord reading.
+
+The instructions of each key of `drive.py keys --counters` change from run
+to run by up to 100 M on both builds, because the jobs after a key land in
+the next key. The sum of the edit keys (`x`, `u`, `dd`, `u`) is 1 505 and
+1 593 M on two runs of the base, 1 607 and 1 673 M on the branch, and
+1 564 M on the branch without the built-in reading
+(`--setup "paw.harmony.provide('builtin', nil)"`).
+
 ## 2026-12-02: where the kernel thread goes, Rust against Lua, per key and per area
 
 The question: how much of the time and memory of a key is Lua, how much

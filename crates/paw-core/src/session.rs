@@ -42,6 +42,7 @@ mod places;
 mod sounds;
 mod modifier_jobs;
 mod played;
+pub(crate) mod harmony;
 pub(crate) use played::{Played, Trace};
 pub(crate) use modifier_jobs::JobDone;
 mod project;
@@ -396,6 +397,8 @@ pub(crate) struct Session {
     /// Edits that may yet be thrown away, and the sound file heard on its
     /// own: see `session/audition.rs`.
     audition: audition::Audition,
+    /// The chord reading of the song: see `session/harmony.rs`.
+    harmony: harmony::Harmony,
 }
 
 /// The rest of what [`Session::audio_use`] can change: the sound system
@@ -443,6 +446,7 @@ impl Session {
             readbacks: Default::default(),
             watch: Default::default(),
             audition: Default::default(),
+            harmony: Default::default(),
         };
         session.doc.warnings.extend(session.engine.stream.info.warning.clone());
         session.send_settings();

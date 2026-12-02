@@ -1,0 +1,781 @@
+//! The built-in reading of harmony: which chord sounds when, and in which
+//! key, from notes alone. Pure functions on notes in song beats.
+//!
+//! Chords. Time is cut into windows (`step` beats). Each window weighs its
+//! pitch classes by how long they sound in it, a short note off the beat
+//! counts half, and the lowest pitch that sounds counts half again. Each
+//! chord template (twelve roots times the [`QUALITIES`]) gets a score
+//! against these weights: the weight of its tones less the weight of the
+//! rest, less a cost for each tone that does not sound (a small one for a
+//! fifth), less a cost for each tone past three, plus a bonus when the bass
+//! is its root. A chord then holds across windows unless the next is better
+//! by more than the cost of a change, so a passing note does not make a
+//! chord of its own (a dynamic programme, as Viterbi's, over the windows).
+//!
+//! Keys. The pitch classes of each bar, with half of the classes of the
+//! bars next to it, are correlated with the major and minor profiles of
+//! Krumhansl and Kessler for all twelve tonics. A key holds over bars
+//! unless another fits better by more than the cost of a modulation.
+//!
+//! Each sum adds in the order of the notes by their start, so that the same
+//! notes give the same reading to the last bit.
+
+use std::cmp::Ordering;
+
+use serde::{Deserialize, Serialize};
+
+/// A chord quality: the steps above the root, its names, and what it costs.
+#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[schemars(rename = "HarmonyQuality")]
+pub(crate) struct Quality {
+    pub name: &'static str,
+    pub steps: &'static [u8],
+    /// What follows the root in a chord symbol: "m7" of "Am7".
+    pub suffix: &'static str,
+    /// What follows the numeral of the root: "7" of "V7".
+    pub roman: &'static str,
+    /// A minor third: the numeral is in lower case.
+    pub minor: bool,
+    /// What it takes to prefer it to a plainer chord with fewer tones.
+    pub cost: f64,
+}
+
+const fn quality(name: &'static str, steps: &'static [u8], suffix: &'static str, roman: &'static str, minor: bool, cost: f64) -> Quality {
+    Quality { name, steps, suffix, roman, minor, cost }
+}
+
+/// The qualities, in the order of the labels of a window.
+pub(crate) const QUALITIES: [Quality; 20] = [
+    quality("maj", &[0, 4, 7], "", "", false, 0.0),
+    quality("min", &[0, 3, 7], "m", "", true, 0.0),
+    quality("dim", &[0, 3, 6], "dim", "°", true, 0.02),
+    quality("aug", &[0, 4, 8], "aug", "+", false, 0.04),
+    quality("sus4", &[0, 5, 7], "sus4", "sus4", false, 0.03),
+    quality("sus2", &[0, 2, 7], "sus2", "sus2", false, 0.04),
+    quality("5", &[0, 7], "5", "5", false, 0.05),
+    quality("7", &[0, 4, 7, 10], "7", "7", false, 0.01),
+    quality("maj7", &[0, 4, 7, 11], "maj7", "maj7", false, 0.02),
+    quality("m7", &[0, 3, 7, 10], "m7", "7", true, 0.01),
+    quality("m7b5", &[0, 3, 6, 10], "m7b5", "ø7", true, 0.02),
+    quality("dim7", &[0, 3, 6, 9], "dim7", "°7", true, 0.02),
+    quality("mmaj7", &[0, 3, 7, 11], "m(maj7)", "(maj7)", true, 0.05),
+    quality("6", &[0, 4, 7, 9], "6", "6", false, 0.04),
+    quality("m6", &[0, 3, 7, 9], "m6", "6", true, 0.04),
+    quality("7sus4", &[0, 5, 7, 10], "7sus4", "7sus4", false, 0.03),
+    quality("add9", &[0, 2, 4, 7], "add9", "add9", false, 0.04),
+    quality("9", &[0, 2, 4, 7, 10], "9", "9", false, 0.02),
+    quality("maj9", &[0, 2, 4, 7, 11], "maj9", "maj9", false, 0.03),
+    quality("m9", &[0, 2, 3, 7, 10], "m9", "9", true, 0.02),
+];
+
+const EXTRA: f64 = 0.06;
+const MISSING: f64 = 0.12;
+const MISSING_FIFTH: f64 = 0.04;
+const MISSING_ROOT: f64 = 0.2;
+const ROOT_IN_BASS: f64 = 0.2;
+/// What a change of chord costs, in beats of a perfect fit.
+const CHANGE: f64 = 0.45;
+/// The score of "no chord" where something sounds.
+const NONE: f64 = -0.5;
+/// Twelve roots times the qualities, then "no chord".
+const LABELS: usize = 12 * QUALITIES.len() + 1;
+const NO_CHORD: usize = LABELS - 1;
+const EPS: f64 = 1e-9;
+
+/// A note in song beats: what the reading reads of a note.
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize, schemars::JsonSchema)]
+#[schemars(rename = "HarmonyNote")]
+pub(crate) struct Tone {
+    pub pitch: u8,
+    pub start: f64,
+    pub length: f64,
+}
+
+/// A chord that sounds: pitch classes 0 to 11.
+#[derive(Clone, Debug, PartialEq, Serialize, schemars::JsonSchema)]
+#[schemars(rename = "HarmonyChord")]
+pub(crate) struct Chord {
+    pub at: f64,
+    pub length: f64,
+    pub root: u8,
+    pub quality: String,
+    pub bass: u8,
+    pub tones: Vec<u8>,
+}
+
+/// A key over a stretch of the song: its tonic and "major" or "minor".
+#[derive(Clone, Debug, PartialEq, Serialize, schemars::JsonSchema)]
+#[schemars(rename = "HarmonyKey")]
+pub(crate) struct Key {
+    pub at: f64,
+    pub length: f64,
+    pub tonic: u8,
+    pub mode: &'static str,
+}
+
+/// What the reading of keys takes of a chord: where it sounds, its root,
+/// and its bass (the root when not given).
+#[derive(Clone, Copy, Debug, Deserialize, schemars::JsonSchema)]
+#[schemars(rename = "HarmonyChordTime")]
+pub(crate) struct ChordTime {
+    pub at: f64,
+    pub length: f64,
+    pub root: u8,
+    pub bass: Option<u8>,
+}
+
+impl From<&Chord> for ChordTime {
+    fn from(c: &Chord) -> Self {
+        Self { at: c.at, length: c.length, root: c.root, bass: Some(c.bass) }
+    }
+}
+
+/// The weights of the twelve pitch classes.
+type Weights = [f64; 12];
+
+/// What the bass of a stretch of time comes from: for each pitch class, how
+/// long it is the lowest that sounds (`held`), and the lowest pitch of all
+/// with how long it sounds. Two stretches side by side add up.
+#[derive(Clone, Copy, Debug)]
+struct Bass {
+    held: Weights,
+    lowest: u8,
+    lasts: f64,
+}
+
+/// What sounds in one stretch of time, before its bass is chosen.
+#[derive(Default)]
+struct Portion {
+    weights: Weights,
+    total: f64,
+    lowest: u8,
+    lasts: f64,
+    /// The lowest pitch over time, as `(from, to, pitch)`, in order.
+    pieces: Vec<(f64, f64, u8)>,
+}
+
+/// One window of the chord reading: where it is, how much sounds in it,
+/// and its bass. A window where nothing sounds has no bass.
+#[derive(Clone, Copy, Debug)]
+struct Window {
+    at: f64,
+    length: f64,
+    total: f64,
+    bass: Option<Bass>,
+}
+
+/// The notes that can sound in a stretch that moves forward in time: the
+/// notes start in order, and each stretch starts at or after the one before.
+struct Sweep<'a> {
+    notes: &'a [Tone],
+    next: usize,
+    active: Vec<usize>,
+}
+
+impl<'a> Sweep<'a> {
+    fn new(notes: &'a [Tone]) -> Self {
+        Self { notes, next: 0, active: Vec::new() }
+    }
+
+    /// The notes that start before `to` and end after `from`, in order.
+    fn over(&mut self, from: f64, to: f64) -> impl Iterator<Item = &'a Tone> + '_ {
+        while self.notes.get(self.next).is_some_and(|n| n.start < to) {
+            self.active.push(self.next);
+            self.next += 1;
+        }
+        let notes = self.notes;
+        self.active.retain(|&i| notes[i].start + notes[i].length > from);
+        self.active.iter().map(move |&i| &notes[i])
+    }
+}
+
+/// The work lists of [`portion`], kept from one call to the next.
+#[derive(Default)]
+struct Scratch {
+    sounding: Vec<(f64, f64, u8)>,
+    ends: Vec<f64>,
+    cuts: Vec<f64>,
+    by_pitch: Vec<usize>,
+    low_of: Vec<Option<u8>>,
+    skip: Vec<usize>,
+}
+
+/// The first piece from `i` that no lower pitch took: `skip` leads past
+/// the pieces taken, and its paths get short as they are walked.
+fn untaken(skip: &mut [usize], i: usize) -> usize {
+    let mut j = i;
+    while skip[j] != j {
+        j = skip[j];
+    }
+    let mut k = i;
+    while skip[k] != k {
+        let after = skip[k];
+        skip[k] = j;
+        k = after;
+    }
+    j
+}
+
+/// What `notes` sound from `from` to `to`. A note counts for how long it
+/// sounds there, a short note off the beat half. The lowest pitch over
+/// time is cut where a note starts or ends.
+fn portion<'a>(notes: impl Iterator<Item = &'a Tone>, from: f64, to: f64, s: &mut Scratch) -> Portion {
+    let mut p = Portion::default();
+    s.sounding.clear();
+    s.ends.clear();
+    for n in notes {
+        let (a, b) = (from.max(n.start), to.min(n.start + n.length));
+        if b <= a {
+            continue;
+        }
+        let off_beat = (n.start - (n.start + 0.5).floor()).abs() > 1e-6;
+        let amount = (b - a) * if off_beat && n.length < 0.5 { 0.5 } else { 1.0 };
+        p.weights[usize::from(n.pitch % 12)] += amount;
+        p.total += amount;
+        s.sounding.push((a, b, n.pitch));
+        if b < to {
+            s.ends.push(b);
+        }
+    }
+    if s.sounding.is_empty() {
+        return p;
+    }
+    s.ends.sort_by(f64::total_cmp);
+    cut_times(from, to, s);
+    lowest_pieces(s, &mut p);
+    let mut lowest = u8::MAX;
+    for &(a, b, pitch) in &s.sounding {
+        if pitch < lowest {
+            (lowest, p.lasts) = (pitch, 0.0);
+        }
+        if pitch == lowest {
+            p.lasts += b - a;
+        }
+    }
+    p.lowest = lowest;
+    p
+}
+
+/// The times where a note of `s.sounding` starts or ends, in order: `from`
+/// and the starts, merged with the ends and then `to` once for each note
+/// that lasts to it and once more.
+fn cut_times(from: f64, to: f64, s: &mut Scratch) {
+    s.cuts.clear();
+    let count = s.sounding.len();
+    let mut starts = std::iter::once(from).chain(s.sounding.iter().map(|n| n.0)).peekable();
+    let ends = s.ends.len();
+    let mut j = 0;
+    loop {
+        let y = if j < ends { Some(s.ends[j]) } else if j <= count { Some(to) } else { None };
+        match (starts.peek().copied(), y) {
+            (None, None) => break,
+            (x, Some(y)) if x.is_none_or(|x| y < x) => {
+                s.cuts.push(y);
+                j += 1;
+            }
+            (Some(x), _) => {
+                s.cuts.push(x);
+                starts.next();
+            }
+            (None, Some(_)) => unreachable!("the arm before takes an end when no start is left"),
+        }
+    }
+}
+
+/// The pieces between two cuts, each with the lowest pitch that covers
+/// it, into `p.pieces`: pieces side by side with one pitch are one. The
+/// pitches from the lowest up each take the pieces that no lower one took.
+fn lowest_pieces(s: &mut Scratch, p: &mut Portion) {
+    let pieces = s.cuts.len() - 1;
+    s.low_of.clear();
+    s.low_of.resize(pieces + 1, None);
+    s.skip.clear();
+    s.skip.extend(0..=pieces);
+    s.by_pitch.clear();
+    s.by_pitch.extend(0..s.sounding.len());
+    let sounding = &s.sounding;
+    s.by_pitch.sort_by_key(|&k| sounding[k].2);
+    for &k in &s.by_pitch {
+        let (a, b, pitch) = sounding[k];
+        let first = s.cuts[..pieces].partition_point(|&x| a > x + EPS);
+        let last = s.cuts[1..=pieces].partition_point(|&x| b >= x - EPS);
+        let mut i = untaken(&mut s.skip, first);
+        while i < last {
+            s.low_of[i] = Some(pitch);
+            s.skip[i] = i + 1;
+            i = untaken(&mut s.skip, i + 1);
+        }
+    }
+    for i in 0..pieces {
+        let (a, b) = (s.cuts[i], s.cuts[i + 1]);
+        let Some(low) = s.low_of[i].filter(|_| b - a > EPS) else { continue };
+        match p.pieces.last_mut() {
+            Some(last) if last.1.partial_cmp(&a) == Some(Ordering::Equal) && last.2 == low => last.1 = b,
+            _ => p.pieces.push((a, b, low)),
+        }
+    }
+}
+
+/// The bass of a stretch `span` beats long, from what it is read from: of
+/// the lowest pitches over time, the class that lasts longest, and how
+/// long. The lowest pitch of all is the bass when it sounds an eighth of
+/// the time: the bass of an arpeggio sounds a moment.
+fn choose(b: &Bass, span: f64) -> Option<(u8, f64)> {
+    let mut bass: Option<(u8, f64)> = None;
+    for (pc, &d) in (0u8..).zip(&b.held) {
+        if d > bass.map_or(0.0, |(_, most)| most) {
+            bass = Some((pc, d));
+        }
+    }
+    let low = b.lowest % 12;
+    if bass.is_none_or(|(pc, _)| pc != low) && b.lasts >= span / 8.0 {
+        bass = Some((low, b.lasts));
+    }
+    bass
+}
+
+/// The weights of a portion with the share of its bass, its bass, its
+/// total, and what the bass comes from (none in silence).
+fn weights_of(p: &Portion, span: f64) -> (Weights, Option<u8>, f64, Option<Bass>) {
+    let mut w = p.weights;
+    let mut total = p.total;
+    if total == 0.0 {
+        return (w, None, 0.0, None);
+    }
+    let mut held = [0.0; 12];
+    for &(a, b, pitch) in &p.pieces {
+        if b - a > EPS {
+            held[usize::from(pitch % 12)] += b - a;
+        }
+    }
+    let summary = Bass { held, lowest: p.lowest, lasts: p.lasts };
+    let bass = choose(&summary, span);
+    if let Some((pc, most)) = bass {
+        w[usize::from(pc)] += most * 0.5;
+        total += most * 0.5;
+    }
+    (w, bass.map(|b| b.0), total, Some(summary))
+}
+
+/// How many pitch classes weigh something: a twentieth of the total.
+fn classes(w: &Weights, total: f64) -> usize {
+    w.iter().filter(|&&v| v > 0.05 * total).count()
+}
+
+/// The cost of a step of a quality when it does not sound.
+fn missing_cost(step: u8, quality: &Quality) -> f64 {
+    match step {
+        0 => MISSING_ROOT,
+        7 if quality.steps.len() == 3 => MISSING_FIFTH,
+        _ => MISSING,
+    }
+}
+
+/// The score of each label (twelve roots times the qualities, then no
+/// chord) for weights `w` with `bass` and `total`, times `length`.
+fn scores_of(w: &Weights, bass: Option<u8>, total: f64, length: f64, into: &mut [f64; LABELS]) {
+    let low = 0.08 * total;
+    let mut l = 0;
+    for root in 0..12u8 {
+        let in_bass = if bass == Some(root) { ROOT_IN_BASS } else { 0.0 };
+        for q in &QUALITIES {
+            let mut inside = 0.0;
+            let mut missing = 0.0;
+            for &step in q.steps {
+                let v = w[usize::from((root + step) % 12)];
+                inside += v;
+                if v < low {
+                    missing += missing_cost(step, q);
+                }
+            }
+            let rest = (q.steps.len().saturating_sub(3) as f64) * EXTRA + q.cost;
+            into[l] = ((2.0 * inside - total) / total - missing - rest + in_bass) * length;
+            l += 1;
+        }
+    }
+    into[NO_CHORD] = NONE * length;
+}
+
+/// Where a window is, and the end of what it reads.
+struct Span {
+    at: f64,
+    length: f64,
+    to: f64,
+}
+
+/// The chords over windows: a chord holds across windows unless the next is
+/// better by more than a change costs. Silence of `bar` beats ends a chord.
+/// `windows` gives each window in order, with no gap.
+fn decode(notes: &[Tone], windows: impl Iterator<Item = Span>, step: f64, bar: f64) -> Vec<Chord> {
+    let mut sweep = Sweep::new(notes);
+    let mut beats = Sweep::new(notes);
+    let mut scratch = Scratch::default();
+    let mut list: Vec<Window> = Vec::new();
+    let mut firsts: Vec<usize> = Vec::new();
+    let mut stays: Vec<[u64; LABELS.div_ceil(64)]> = Vec::new();
+    let mut prev = [0.0; LABELS];
+    let mut cur = [0.0; LABELS];
+    let mut scores = [0.0; LABELS];
+    let mut quiet = 0.0;
+    for span in windows {
+        let p = portion(sweep.over(span.at, span.to), span.at, span.to, &mut scratch);
+        let (w, bass, total, low) = weights_of(&p, span.length);
+        list.push(Window { at: span.at, length: span.length, total, bass: low });
+        let (mut ew, mut ebass, mut etotal) = (w, bass, total);
+        if total > EPS && classes(&w, total) < 2 && step < 1.0 {
+            let beat = (span.at + EPS).floor();
+            let whole = portion(beats.over(beat, beat + 1.0), beat, beat + 1.0, &mut scratch);
+            (ew, ebass, etotal, _) = weights_of(&whole, 1.0);
+        }
+        let sounds = total > EPS;
+        if sounds {
+            quiet = 0.0;
+            if classes(&ew, etotal) >= 2 {
+                scores_of(&ew, ebass, etotal, span.length, &mut scores);
+            } else {
+                flat(&mut scores);
+            }
+        } else {
+            quiet += span.length;
+            if quiet >= bar - EPS { gap(&mut scores) } else { flat(&mut scores) }
+        }
+        if list.len() == 1 {
+            cur = scores;
+        } else {
+            let (best, best_l) = first_best(&prev);
+            let change = best - CHANGE - if sounds { 0.0 } else { 0.01 };
+            let mut bits = [0u64; LABELS.div_ceil(64)];
+            for l in 0..LABELS {
+                cur[l] = prev[l].max(change) + scores[l];
+                if prev[l] >= change {
+                    bits[l / 64] |= 1 << (l % 64);
+                }
+            }
+            firsts.push(best_l);
+            stays.push(bits);
+        }
+        std::mem::swap(&mut prev, &mut cur);
+    }
+    if list.is_empty() {
+        return Vec::new();
+    }
+    let (best, last_label) = first_best(&prev);
+    let mut path = vec![0; list.len()];
+    let mut label = if best > f64::NEG_INFINITY { last_label } else { NO_CHORD };
+    for k in (1..list.len()).rev() {
+        path[k] = label;
+        if stays[k - 1][label / 64] & (1 << (label % 64)) == 0 {
+            label = firsts[k - 1];
+        }
+    }
+    path[0] = label;
+    runs(&list, &path)
+}
+
+/// The best score of `scores` and the first label that has it: the first
+/// label when each score is minus infinity.
+fn first_best(scores: &[f64]) -> (f64, usize) {
+    let mut best = (f64::NEG_INFINITY, 0);
+    for (l, &v) in scores.iter().enumerate() {
+        if v > best.0 {
+            best = (v, l);
+        }
+    }
+    best
+}
+
+/// No chord, unless the chord before holds.
+fn flat(scores: &mut [f64; LABELS]) {
+    scores.fill(0.0);
+    scores[NO_CHORD] = 1e-6;
+}
+
+/// No chord at all: after a bar of silence.
+fn gap(scores: &mut [f64; LABELS]) {
+    scores.fill(f64::NEG_INFINITY);
+    scores[NO_CHORD] = 1e-6;
+}
+
+/// The runs of one label as chords. A chord holds over a rest up to the
+/// next chord. With nothing after it, it ends where the last of its notes
+/// does.
+fn runs(windows: &[Window], path: &[usize]) -> Vec<Chord> {
+    let mut out = Vec::new();
+    let mut k = 0;
+    while k < windows.len() {
+        let label = path[k];
+        let mut j = k;
+        while j + 1 < windows.len() && path[j + 1] == label {
+            j += 1;
+        }
+        if label != NO_CHORD {
+            let (a, mut b) = (windows[k].at, windows[j].at + windows[j].length);
+            if j + 1 == windows.len() || path[j + 1] == NO_CHORD {
+                let mut t = j + 1;
+                while t > k && windows[t - 1].total <= EPS {
+                    b = windows[t - 1].at;
+                    t -= 1;
+                }
+            }
+            if b > a {
+                let root = u8::try_from(label / QUALITIES.len()).expect("a label has a root under 12");
+                let q = &QUALITIES[label % QUALITIES.len()];
+                let bass = bass_over(&windows[k..=j], b - a).unwrap_or(root);
+                let tones = q.steps.iter().map(|s| (root + s) % 12).collect();
+                out.push(Chord { at: a, length: b - a, root, quality: q.name.to_string(), bass, tones });
+            }
+        }
+        k = j + 1;
+    }
+    out
+}
+
+/// The bass over `windows`, `span` beats: none when nothing sounds.
+fn bass_over(windows: &[Window], span: f64) -> Option<u8> {
+    let mut sum: Option<Bass> = None;
+    for b in windows.iter().filter_map(|w| w.bass) {
+        match &mut sum {
+            None => sum = Some(b),
+            Some(s) => {
+                for (h, d) in s.held.iter_mut().zip(b.held) {
+                    *h += d;
+                }
+                if b.lowest < s.lowest {
+                    (s.lowest, s.lasts) = (b.lowest, b.lasts);
+                } else if b.lowest == s.lowest {
+                    s.lasts += b.lasts;
+                }
+            }
+        }
+    }
+    sum.map(|s| choose(&s, span).map_or(u8::MAX, |b| b.0)).filter(|&b| b != u8::MAX)
+}
+
+/// The chords of the song: windows of `step` beats from beat 0 to the end
+/// of the last note. `notes` start in order.
+pub(crate) fn song_chords(notes: &[Tone], step: f64, bar: f64) -> Vec<Chord> {
+    let last = song_end(notes);
+    let windows = (0..).map(|i: u32| f64::from(i) * step).take_while(move |&at| at < last - EPS).map(|at| Span {
+        at,
+        length: step.min(last - at),
+        to: at + step,
+    });
+    decode(notes, windows, step, bar)
+}
+
+/// Where the last note ends: 0 with no notes.
+pub(crate) fn song_end(notes: &[Tone]) -> f64 {
+    notes.iter().fold(0.0, |last, n| f64::max(last, n.start + n.length))
+}
+
+/// The options of a reading of chords over a list of notes.
+#[derive(Debug, Default, Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+#[schemars(rename = "HarmonyChordOptions")]
+pub(crate) struct ChordOptions {
+    /// The length of a window in beats: 0.5 when not given.
+    pub step: Option<f64>,
+    /// The first beat to read: the start of the first note when not given.
+    pub from: Option<f64>,
+    /// The last beat to read: the end of the last note when not given.
+    pub to: Option<f64>,
+    /// The beats of a bar: silence of a bar ends a chord. 4 when not given.
+    pub bar: Option<f64>,
+}
+
+/// The chords of `notes` (in any order) from `from` to `to`, in windows of
+/// `step` beats from `from` on a multiple of `step`.
+pub(crate) fn chords(notes: &[Tone], opts: &ChordOptions) -> Vec<Chord> {
+    let step = opts.step.unwrap_or(0.5);
+    let mut sorted = notes.to_vec();
+    sorted.sort_by(|a, b| a.start.total_cmp(&b.start));
+    let Some(first) = sorted.first().map(|n| n.start) else { return Vec::new() };
+    let last = song_end(&sorted);
+    let from = (opts.from.unwrap_or(first) / step + EPS).floor() * step;
+    let to = opts.to.unwrap_or(last).min(last);
+    let windows = std::iter::successors(Some(from), |at| Some(at + step)).take_while(|&at| at < to - EPS).map(|at| {
+        let length = step.min(to - at);
+        Span { at, length, to: at + length }
+    });
+    decode(&sorted, windows, step, opts.bar.unwrap_or(4.0))
+}
+
+const MAJOR: [f64; 12] = [6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88];
+const MINOR: [f64; 12] = [6.33, 2.68, 3.52, 5.38, 2.60, 3.53, 2.54, 4.75, 3.98, 2.69, 3.34, 3.17];
+/// What a change of key costs, in correlation: a few bars of it.
+const MODULATION: f64 = 1.0;
+/// What a bar loses for the share of it outside the scale of the key.
+const OUTSIDE: f64 = 1.5;
+/// How much each bar leans to the key of the whole song.
+const LEAN: f64 = 0.3;
+/// The bars next to a bar that count with it: how far, and how much.
+const NEAR: [(isize, f64); 4] = [(-2, 0.25), (-1, 0.5), (1, 0.5), (2, 0.25)];
+/// The pitch classes of a major key, and of a minor key with its raised
+/// sixth and seventh: melodic and harmonic minor are still the key.
+const MAJOR_SCALE: [bool; 12] = [true, false, true, false, true, true, false, true, false, true, false, true];
+const MINOR_SCALE: [bool; 12] = [true, false, true, true, false, true, false, true, true, true, true, true];
+
+/// Add pitch class `pc` from `s` to `e` to the bars it sounds in, times
+/// `weight`. `bars` holds the starts, then the end of the last bar.
+fn add(hist: &mut [Weights], bars: &[f64], pc: u8, s: f64, e: f64, weight: f64) {
+    let first = bars[1..].partition_point(|&end| end <= s);
+    for b in first..bars.len() - 1 {
+        if bars[b] >= e {
+            break;
+        }
+        let (a, z) = (s.max(bars[b]), e.min(bars[b + 1]));
+        if z > a {
+            hist[b][usize::from(pc % 12)] += (z - a) * weight;
+        }
+    }
+}
+
+/// The pitch classes of each bar: how long each sounds there. `bars`
+/// holds the starts, then the end of the last bar. `notes` start in order.
+fn bar_weights(notes: &[Tone], bars: &[f64]) -> Vec<Weights> {
+    let mut hist = vec![[0.0; 12]; bars.len().saturating_sub(1)];
+    if !hist.is_empty() {
+        for n in notes {
+            add(&mut hist, bars, n.pitch, n.start, n.start + n.length, 1.0);
+        }
+    }
+    hist
+}
+
+/// How well a histogram of pitch classes fits the profile of a key on
+/// `tonic`, from -1 to 1 (the correlation of Pearson).
+fn correlate(h: &Weights, profile: &[f64; 12], tonic: u8) -> f64 {
+    let (mut hm, mut pm) = (0.0, 0.0);
+    for pc in 0..12 {
+        (hm, pm) = (hm + h[pc], pm + profile[pc]);
+    }
+    (hm, pm) = (hm / 12.0, pm / 12.0);
+    let (mut num, mut dh, mut dp) = (0.0, 0.0, 0.0);
+    for (pc, &v) in (0u8..).zip(h) {
+        let (x, y) = (v - hm, profile[usize::from((pc + 12 - tonic) % 12)] - pm);
+        (num, dh, dp) = (num + x * y, dh + x * x, dp + y * y);
+    }
+    if dh == 0.0 { 0.0 } else { num / (dh * dp).sqrt() }
+}
+
+/// A key that the path can take.
+struct Candidate {
+    tonic: u8,
+    mode: &'static str,
+    profile: &'static [f64; 12],
+    scale: &'static [bool; 12],
+}
+
+/// The keys of `notes` (in the order of their start) bar by bar, and of
+/// the chords: the root and the bass of each chord count too, because the
+/// harmony tells more of the tonic than a melody. `bars` holds the starts
+/// of the bars, then the end of the last bar.
+pub(crate) fn keys(notes: &[Tone], bars: &[f64], chords: &[ChordTime]) -> Vec<Key> {
+    key_path(&bar_weights(notes, bars), bars, chords)
+}
+
+/// The keys from the pitch classes of each bar (`hist`, as [`bar_weights`]
+/// gives them) and the chords.
+fn key_path(hist: &[Weights], bars: &[f64], chords: &[ChordTime]) -> Vec<Key> {
+    let n = bars.len().saturating_sub(1);
+    if n < 1 {
+        return Vec::new();
+    }
+    let mut hist = hist[..n].to_vec();
+    for c in chords {
+        add(&mut hist, bars, c.root, c.at, c.at + c.length, 1.0);
+        add(&mut hist, bars, c.bass.unwrap_or(c.root), c.at, c.at + c.length, 0.5);
+    }
+    let candidates: Vec<Candidate> = (0..12)
+        .flat_map(|tonic| {
+            [
+                Candidate { tonic, mode: "major", profile: &MAJOR, scale: &MAJOR_SCALE },
+                Candidate { tonic, mode: "minor", profile: &MINOR, scale: &MINOR_SCALE },
+            ]
+        })
+        .collect();
+    let mut whole = [0.0; 12];
+    for (pc, sum) in whole.iter_mut().enumerate() {
+        for bar in &hist {
+            *sum += bar[pc];
+        }
+    }
+    let lean: Vec<f64> = candidates.iter().map(|c| LEAN * correlate(&whole, c.profile, c.tonic)).collect();
+    let mut prev: Option<Vec<f64>> = None;
+    let mut back: Vec<Vec<usize>> = Vec::with_capacity(n);
+    let mut sounding = vec![false; n];
+    for b in 0..n {
+        let mut h = [0.0; 12];
+        let mut sum = 0.0;
+        for pc in 0..12 {
+            h[pc] = hist[b][pc];
+            for (offset, weight) in NEAR {
+                if let Some(near) = b.checked_add_signed(offset).and_then(|i| hist.get(i)) {
+                    h[pc] += weight * near[pc];
+                }
+            }
+            sum += hist[b][pc];
+        }
+        sounding[b] = sum > 0.0;
+        let (mut best, mut best_c) = (f64::NEG_INFINITY, 0);
+        if let Some(prev) = &prev {
+            for (c, &v) in prev.iter().enumerate() {
+                if v > best {
+                    (best, best_c) = (v, c);
+                }
+            }
+        }
+        let total: f64 = h.iter().sum();
+        let mut cur = vec![0.0; candidates.len()];
+        let mut from = vec![0; candidates.len()];
+        for (c, cand) in candidates.iter().enumerate() {
+            let mut score = 0.0;
+            if sum > 0.0 {
+                let mut outside = 0.0;
+                for (pc, v) in (0u8..).zip(h) {
+                    if !cand.scale[usize::from((pc + 12 - cand.tonic) % 12)] {
+                        outside += v;
+                    }
+                }
+                score = correlate(&h, cand.profile, cand.tonic) - OUTSIDE * outside / total + lean[c];
+            }
+            (cur[c], from[c]) = match &prev {
+                None => (score, c),
+                Some(prev) if prev[c] >= best - MODULATION => (prev[c] + score, c),
+                Some(_) => (best - MODULATION + score, best_c),
+            };
+        }
+        back.push(from);
+        prev = Some(cur);
+    }
+    let prev = prev.unwrap_or_default();
+    let (mut best, mut best_c) = (f64::NEG_INFINITY, 0);
+    for (c, &v) in prev.iter().enumerate() {
+        if v > best {
+            (best, best_c) = (v, c);
+        }
+    }
+    let mut path = vec![0; n];
+    for b in (0..n).rev() {
+        path[b] = best_c;
+        best_c = back[b][best_c];
+    }
+    let mut out: Vec<Key> = Vec::new();
+    for b in 0..n {
+        let cand = &candidates[path[b]];
+        match out.last_mut() {
+            Some(last) if sounding[b] && last.tonic == cand.tonic && last.mode == cand.mode => {
+                last.length = bars[b + 1] - last.at;
+            }
+            _ if sounding[b] => {
+                out.push(Key { at: bars[b], length: bars[b + 1] - bars[b], tonic: cand.tonic, mode: cand.mode });
+            }
+            Some(last) => last.length = bars[b + 1] - last.at,
+            None => {}
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests;

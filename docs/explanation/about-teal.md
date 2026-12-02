@@ -564,7 +564,8 @@ The function that `paw.commands.define` gets must give a
 `paw.harmony.read` gives its types now (`read.Note`, `read.Chord`), and
 `read.Note` is an interface, so the notes of the song
 (`paw.harmony.notes`, with their part and clip) go to `read.chords` with
-no cast. `tools/apidoc.lua` declares `paw.harmony.read` and
+no cast. The reading itself is in the kernel now, and its types come from
+the Rust schema (`types.HarmonyChord`). `tools/apidoc.lua` declares `paw.harmony.read` and
 `paw.harmony.voice` in the record of `paw.harmony`.
 
 `paw.lanes.changed` and `paw.harmony.changed` are the descriptors of
