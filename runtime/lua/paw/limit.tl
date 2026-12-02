@@ -302,10 +302,10 @@ function M.unhurried<A, R>(fn: function(A...): (R...), ...: A): R...
   return (lua51.unpack as function(Results, integer, integer): R...)(result, 2, maxn(result))
 end
 
--- Waiting in the kernel is not Lua running away: a render, a project being
--- read, a plugin being made, a wait.
+-- Waiting in the kernel is not Lua running away: a render, a measure of the
+-- mix, a project being read, a plugin being made, a wait.
 local kernel = api as {string:Fn}
-for _, name in ipairs({ "wait", "render", "project_load", "project_save", "device_add", "device_restart",
+for _, name in ipairs({ "wait", "render", "measure", "project_load", "project_save", "device_add", "device_restart",
   "device_editor", "engine_restart", "import_audio", "clip_import" }) do
   local inner = kernel[name]
   if inner is Fn then

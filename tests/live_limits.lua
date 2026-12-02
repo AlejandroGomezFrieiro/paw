@@ -50,6 +50,20 @@ test("time spent waiting in the kernel does not count against a callback", funct
   end
 end, { live = "it spins in Lua to pass the time limit, which is on the wall clock" })
 
+test("a measure of the mix is waiting in the kernel and does not count against a callback", function()
+  start()
+  T.fixture("part Long\n clip long 0+400\n  60 0+1")
+  local limit = paw.opt.lua_limit
+  paw.opt.lua_limit = 20
+  local before, measured = #paw.ui.messages, nil
+  paw.limit.guard("test", function() measured = api.measure({ start = 0, ["end"] = 400 }) end)
+  paw.opt.lua_limit = limit
+  eq(type(measured), "table", "the measure returned")
+  for i = before + 1, #paw.ui.messages do
+    eq(paw.ui.messages[i].level ~= "error", true, "no error")
+  end
+end, { live = "it passes the time limit, which is on the wall clock" })
+
 test(":lua asked for by hand gets far longer than a callback", function()
   start()
   local limit = paw.opt.lua_limit
