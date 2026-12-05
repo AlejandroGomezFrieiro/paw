@@ -31,7 +31,8 @@ paw.ui.hl("Playhead", { bg = "#ff5555" })
 
 You can change each highlight group, and the groups and their colors are
 in `runtime/lua/paw/theme.tl`. To change the color of one part, type
-`:part.color teal` on the part.
+`:part.color teal` on the part. paw uses the colors of your terminal by
+default. See [How to use the colors of your terminal](use-the-colors-of-your-terminal.md).
 
 ## Add a command and a key
 
