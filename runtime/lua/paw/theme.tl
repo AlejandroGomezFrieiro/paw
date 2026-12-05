@@ -11,54 +11,19 @@
 -- its notes in the piano roll, its strip in the mixer. Those shades are made
 -- on demand by `paw.draw.hue`. The window uses the same twelve hues.
 --
+-- With `paw.opt.termpalette` (the default) the palette comes from the
+-- terminal: its foreground, background and 16 colours as it said them at
+-- the start, or paw's own colours where it said nothing. The terminal is
+-- then shown its default colours for the screen and its 16 colours for the
+-- accents (`terminal_form`), so that its theme and a transparent background
+-- show. The window and the mixes of `paw.draw` keep the RGB values.
+--
 -- Written in Teal (paw/lang.tl): the build compiles it to Lua.
+local api = require("paw.api")
+local options = require("paw.options")
 local type types = require("paw.types")
 
---- The colours of the theme by name, each `#rrggbb`.
-local record Palette
-  bg: string
-  bg_dark: string
-  bg_alt: string
-  bg_hl: string
-  sel: string
-  raise: string
-  cursor_line: string
-  line: string
-  line_beat: string
-  line_hi: string
-  faint: string
-  dim: string
-  fg: string
-  bright: string
-  accent: string
-  normal: string
-  insert: string
-  visual: string
-  mute: string
-  solo: string
-  red: string
-  monitor: string
-  automation: string
-  loop_ruler: string
-  loop_off: string
-  loop_lane: string
-  punch_ruler: string
-  meter_low: string
-  meter_mid: string
-  meter_high: string
-  playhead_clip: string
-  cyan: string
-  blue: string
-  green: string
-  yellow: string
-  orange: string
-  magenta: string
-end
-
---- Highlight groups by name: what `paw.ui.theme` takes.
-local type Groups = {string: types.CellStyle}
-
-local c: Palette = {
+local own: Palette = {
   bg = "#101216", -- the screen
   bg_dark = "#0c0d10", -- outside a clip, black keys' rows, automation
   bg_alt = "#16191f", -- chrome: headers, the ruler, title bars, status and key lines
@@ -97,7 +62,132 @@ local c: Palette = {
   yellow = "#e3cf4f",
   orange = "#e98d55",
   magenta = "#ac93e6",
+  lane_sel = "#14171c", -- the lane of the selected part
+  clip_cursor = "#c8d3f5",
+  clip_ink = "#283457", -- notes and waves drawn on a clip
+  cursor_tail = "#2a3a50",
+  visual_bg = "#3a3352",
+  visual_primary = "#5b4a8a",
+  piano_white = "#c9ced8",
+  piano_black = "#1c1f26",
+  piano_label = "#5b6170",
+  roll_outside = "#08090b",
+  roll_outside_black = "#060709",
 }
+
+--- paw's own colours for the 16 colours of a terminal, where it does not
+--- say its own.
+local own_sixteen: {string} = {
+  own.bg_dark, own.red, own.insert, own.accent, own.normal, own.visual, own.monitor, own.fg,
+  own.faint, own.red, own.insert, own.solo, own.normal, own.visual, own.monitor, own.bright,
+}
+
+local function channels(colour: string): number, number, number
+  return tonumber(colour:sub(2, 3), 16), tonumber(colour:sub(4, 5), 16), tonumber(colour:sub(6, 7), 16)
+end
+
+--- The colour `amount` of the way from `a` to `b`, both `#rrggbb`.
+local function mix(a: string, b: string, amount: number): string
+  local ar, ag, ab = channels(a)
+  local br, bg, bb = channels(b)
+  local function at(x: number, y: number): integer
+    return math.floor(x + (y - x) * amount + 0.5)
+  end
+  return string.format("#%02x%02x%02x", at(ar, br), at(ag, bg), at(ab, bb))
+end
+
+local function is_dark(colour: string): boolean
+  local r, g, b = channels(colour)
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b < 128
+end
+
+--- The palette made from a terminal's colours: `fg` and `bg`, and its 16
+--- colours (`sixteen`, from 1); paw's own colours for what it did not say.
+local function from_terminal(fg?: string, bg?: string, sixteen?: {string}): Palette
+  bg = bg or own.bg
+  fg = fg or own.fg
+  local ansi = sixteen and #sixteen == 16 and sixteen or own_sixteen
+  local dark = is_dark(bg)
+  local black, white = "#000000", "#ffffff"
+  local function toward(amount: number): string
+    return mix(bg, fg, amount)
+  end
+  local red, green, yellow, blue, magenta, cyan = ansi[2], ansi[3], ansi[4], ansi[5], ansi[6], ansi[7]
+  local bright_yellow = ansi[12]
+  local orange = mix(red, yellow, 0.5)
+  local piano_white = dark and fg or mix(bg, white, 0.7)
+  local piano_black = dark and toward(0.08) or mix(fg, black, 0.2)
+  return {
+    bg = bg,
+    bg_dark = mix(bg, black, dark and 0.3 or 0.06),
+    bg_alt = toward(0.08),
+    bg_hl = toward(0.14),
+    sel = toward(0.18),
+    raise = toward(0.22),
+    cursor_line = mix(bg, blue, 0.3),
+    line = toward(0.07),
+    line_beat = toward(0.12),
+    line_hi = toward(0.22),
+    faint = toward(0.4),
+    dim = toward(0.62),
+    fg = fg,
+    bright = mix(fg, dark and white or black, 0.4),
+    accent = yellow,
+    normal = blue,
+    insert = green,
+    visual = magenta,
+    mute = yellow,
+    solo = bright_yellow,
+    red = red,
+    monitor = cyan,
+    automation = orange,
+    loop_ruler = mix(bg, yellow, 0.3),
+    loop_off = toward(0.1),
+    loop_lane = toward(0.04),
+    punch_ruler = mix(bg, red, 0.3),
+    meter_low = green,
+    meter_mid = bright_yellow,
+    meter_high = red,
+    playhead_clip = mix(bg, yellow, 0.2),
+    cyan = cyan,
+    blue = blue,
+    green = green,
+    yellow = bright_yellow,
+    orange = orange,
+    magenta = magenta,
+    lane_sel = toward(0.03),
+    clip_cursor = mix(fg, blue, 0.25),
+    clip_ink = mix(blue, black, 0.7),
+    cursor_tail = mix(bg, blue, 0.25),
+    visual_bg = mix(bg, magenta, 0.25),
+    visual_primary = mix(bg, magenta, 0.5),
+    piano_white = piano_white,
+    piano_black = piano_black,
+    piano_label = mix(piano_white, piano_black, 0.55),
+    roll_outside = mix(bg, black, dark and 0.5 or 0.12),
+    roll_outside_black = mix(bg, black, dark and 0.6 or 0.16),
+  }
+end
+
+--- The palette in use: paw's own colours, or the terminal's. `use` fills
+--- it again in place, so a module that keeps the table sees the change.
+local c: Palette = {}
+for key, value in pairs(own as {string: string}) do
+  (c as {string: string})[key] = value
+end
+
+--- Which of the 16 colours of the terminal shows each accent of the
+--- palette, from 0.
+local accent_index: {string: integer} = {
+  red = 1, insert = 2, accent = 3, normal = 4, visual = 5, monitor = 6, solo = 11,
+  mute = 3, meter_low = 2, meter_mid = 11, meter_high = 1,
+  green = 2, yellow = 11, blue = 4, magenta = 5, cyan = 6,
+}
+
+--- What the terminal is shown in place of each colour of the palette, for
+--- the foreground and for the background; empty with paw's own palette.
+local shown_fg: {string: types.Colour} = {}
+local shown_bg: {string: types.Colour} = {}
 
 -- One per part, in turn: the same twelve as the window's.
 local hues: {string} = {
@@ -211,7 +301,7 @@ local function build(): Groups
     Input = {fg = c.monitor},
 
     Lane = {fg = c.line_hi, bg = c.bg},
-    LaneSel = {fg = c.line_hi, bg = "#14171c"},
+    LaneSel = {fg = c.line_hi, bg = c.lane_sel},
     LaneBar = {fg = c.line_hi},
     LaneBeat = {fg = c.line_beat},
     LaneLoop = {bg = c.loop_lane},
@@ -223,10 +313,10 @@ local function build(): Groups
     ClipMidi = {fg = c.bg, bg = c.blue},
     ClipAudio = {fg = c.bg, bg = c.green},
     ClipMuted = {fg = c.dim, bg = c.bg_hl},
-    ClipCursor = {bg = "#c8d3f5"},
-    ClipNotes = {fg = "#283457"},
+    ClipCursor = {bg = c.clip_cursor},
+    ClipNotes = {fg = c.clip_ink},
     Automation = {fg = c.automation},
-    ClipWave = {fg = "#283457"},
+    ClipWave = {fg = c.clip_ink},
     -- Waveform cells that need their own style: a block that grows from the top
     -- (the wave drawn in reverse video), and columns that reach full scale.
     ClipWaveFlip = {reverse = true},
@@ -240,9 +330,9 @@ local function build(): Groups
     -- The cursor off the grid (after `w` to the end of a take that ends
     -- between two lines): one column, amber; `h` or `l` put it on a line.
     CursorOff = {bg = c.accent, fg = c.bg},
-    CursorTail = {bg = "#2a3a50"},
-    Visual = {bg = "#3a3352", fg = c.bright},
-    VisualPrimary = {bg = "#5b4a8a", fg = c.bright, bold = true},
+    CursorTail = {bg = c.cursor_tail},
+    Visual = {bg = c.visual_bg, fg = c.bright},
+    VisualPrimary = {bg = c.visual_primary, fg = c.bright, bold = true},
     ScopeOutside = {fg = c.faint, bg = c.bg},
     -- The end of a scope's time (`┃`), and what the ruler says after it.
     ScopeEnd = {fg = c.dim, bg = c.bg, bold = true},
@@ -304,9 +394,9 @@ local function build(): Groups
     FooterText = {fg = c.dim, bg = c.bg},
     FooterSep = {fg = c.line_hi, bg = c.bg},
 
-    PianoWhite = {fg = "#5b6170", bg = "#c9ced8"},
-    PianoBlack = {fg = c.dim, bg = "#1c1f26"},
-    PianoC = {fg = "#1c1f26", bg = "#c9ced8", bold = true},
+    PianoWhite = {fg = c.piano_label, bg = c.piano_white},
+    PianoBlack = {fg = c.dim, bg = c.piano_black},
+    PianoC = {fg = c.piano_black, bg = c.piano_white, bold = true},
     PianoCursor = {fg = c.bg, bg = c.accent, bold = true},
     RollRow = {fg = c.line, bg = c.bg},
     RollRowBlack = {fg = c.line, bg = c.bg_dark},
@@ -314,12 +404,12 @@ local function build(): Groups
     RollBeat = {fg = c.line_beat},
     RollStep = {fg = c.line, bg = c.bg},
     RollStepBlack = {fg = c.line, bg = c.bg_dark},
-    RollOutside = {fg = c.bg_alt, bg = "#08090b"},
-    RollOutsideBlack = {fg = c.bg_alt, bg = "#060709"},
+    RollOutside = {fg = c.bg_alt, bg = c.roll_outside},
+    RollOutsideBlack = {fg = c.bg_alt, bg = c.roll_outside_black},
     ScrollThumb = {fg = c.dim},
     Note = {fg = c.bg, bg = c.green},
     NoteCursor = {fg = c.bg, bg = c.bright, bold = true},
-    RollCursor = {bg = "#2a3a50"},
+    RollCursor = {bg = c.cursor_tail},
     RollBend = {fg = c.accent},
     Velocity = {fg = c.dim},
     VelocityLane = {fg = c.faint, bg = c.bg_dark},
@@ -332,7 +422,7 @@ local function build(): Groups
     SnippetGhost = {fg = c.visual, bg = c.bg_hl},
     -- What an Ex line being typed acts on (paw.ex): its stretch of time,
     -- the things that match, the one asked about, what a change would make.
-    ExRange = {bg = "#3a3352"},
+    ExRange = {bg = c.visual_bg},
     ExMatch = {fg = c.bg, bg = c.solo},
     ExCurrent = {fg = c.bg, bg = c.accent, bold = true},
     ExGhost = {fg = c.visual, bg = c.bg_hl},
@@ -396,6 +486,46 @@ local function build(): Groups
   }
 end
 
+--- Use the terminal's colours (`terminal`), as it said them in `caps`, or
+--- paw's own: fill the palette again, and what the terminal is shown in
+--- place of its colours.
+local function use(terminal: boolean, caps?: types.Caps)
+  local palette = own
+  if terminal then
+    palette = from_terminal(caps and caps.fg, caps and caps.bg, caps and caps.palette)
+  end
+  for key, value in pairs(palette as {string: string}) do
+    (c as {string: string})[key] = value
+  end
+  shown_fg, shown_bg = {}, {}
+  if not terminal then
+    return
+  end
+  for key, index in pairs(accent_index) do
+    local value = (c as {string: string})[key]
+    shown_fg[value], shown_bg[value] = index, index
+  end
+  shown_fg[c.fg], shown_bg[c.bg] = "default", "default"
+end
+
+--- A group as the terminal is shown it: with the terminal's colours, the
+--- palette's foreground and background become the terminal's own, and its
+--- accents the terminal's 16 colours. Any other colour stays.
+local function terminal_form(def: types.CellStyle): types.CellStyle
+  local fg = def.fg is string and shown_fg[def.fg as string]
+  local bg = def.bg is string and shown_bg[def.bg as string]
+  if not fg and not bg then
+    return def
+  end
+  local out: types.CellStyle = {}
+  for key, value in pairs(def as {string: types.Colour | boolean}) do
+    (out as {string: types.Colour | boolean})[key] = value
+  end
+  out.fg = fg or def.fg
+  out.bg = bg or def.bg
+  return out
+end
+
 local record M
   type Palette = Palette
   type Groups = Groups
@@ -405,10 +535,24 @@ local record M
   hues: {string}
   hue_names: {string}
   build: function(): Groups
-  --- The groups of the palette as paw starts.
+  --- The groups of the palette in use.
   groups: Groups
+  --- paw's own colours, whatever the palette in use is.
+  own: Palette
+  use: function(terminal: boolean, caps?: types.Caps)
+  terminal_form: function(def: types.CellStyle): types.CellStyle
 end
 
-M.palette, M.hues, M.hue_names, M.build = c, hues, hue_names, build
-M.groups = build()
+M.palette, M.hues, M.hue_names, M.build, M.own = c, hues, hue_names, build, own
+M.terminal_form = terminal_form
+
+--- Use the terminal's colours or paw's own, as `paw.opt.termpalette`
+--- says, and make the groups again: what paw does when the option
+--- changes.
+function M.use(terminal: boolean, caps?: types.Caps)
+  use(terminal, caps)
+  M.groups = build()
+end
+
+M.use(options.opt.termpalette ~= false, api.ui_caps())
 return M

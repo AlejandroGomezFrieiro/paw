@@ -151,6 +151,9 @@ local defaults: {string: Value} = {
   -- the last 3 s (paw/views/devices_ab.tl).
   ab_match = true,
   termcolors = "auto", -- "true" for 24-bit colour, "256", or "auto" to ask the environment
+  -- The terminal's own colours and background, transparent or not; false
+  -- for paw's own palette (paw/theme.tl).
+  termpalette = true,
   ascii = false, -- draw with plain ASCII characters only
   braille = true, -- false draws curves with lines, whatever curve_glyphs says
   curve_glyphs = "sextant", -- curves in cells: "sextant" (a connected line), "braille" (dots) or "line"

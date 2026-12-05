@@ -25,6 +25,8 @@ pub struct Caps {
     /// The terminal's own foreground and background colours, when it said.
     pub fg: Option<(u8, u8, u8)>,
     pub bg: Option<(u8, u8, u8)>,
+    /// The 16 colours of the terminal, when it said all of them.
+    pub palette: Option<[(u8, u8, u8); 16]>,
     /// Strips can be placed under the text (a negative z): in any terminal
     /// that shows images. Where a coloured background would hide them
     /// (Konsole), the terminal's frontend paints it into the picture.
@@ -42,6 +44,7 @@ impl Caps {
         serde_json::json!({
             "graphics": self.graphics, "cell": [self.cell.0, self.cell.1],
             "pixel_mouse": self.pixel_mouse, "fg": colour(self.fg), "bg": colour(self.bg),
+            "palette": self.palette.map(|colours| colours.map(|c| Rgba::from(c).to_string())),
             "under": self.under,
         })
     }
@@ -58,6 +61,10 @@ impl Caps {
             pixel_mouse: value["pixel_mouse"].as_bool().unwrap_or(false),
             fg: colour(&value["fg"]),
             bg: colour(&value["bg"]),
+            palette: value["palette"].as_array().and_then(|list| {
+                let colours: Vec<(u8, u8, u8)> = list.iter().map_while(colour).collect();
+                colours.try_into().ok()
+            }),
             under: value["under"].as_bool().unwrap_or(false),
         }
     }
@@ -910,6 +917,17 @@ mod tests {
         grid.text(clip, 3, 1, "xy", Style::default());
         assert_eq!(grid.surfaces[0].covered_runs(), vec![[3, 1, 1]]);
         assert_eq!(grid.surfaces[1].covered_runs(), vec![[0, 1, 1]]);
+    }
+
+    #[test]
+    fn the_colours_of_a_terminal_go_over_the_socket_and_come_back() {
+        let mut palette = [(0, 0, 0); 16];
+        palette[1] = (0xf3, 0x8b, 0xa8);
+        let caps = Caps { fg: Some((0xcd, 0xd6, 0xf4)), bg: Some((0x1e, 0x1e, 0x2e)), palette: Some(palette), ..Caps::default() };
+        assert_eq!(Caps::from_json(&caps.to_json()), caps);
+        let mut short = caps.to_json();
+        short["palette"].as_array_mut().expect("a list").pop();
+        assert_eq!(Caps::from_json(&short).palette, None, "15 colours are not the 16");
     }
 
     #[test]

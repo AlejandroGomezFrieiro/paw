@@ -19,6 +19,7 @@ local events = require("paw.events")
 local derived = require("paw.derived")
 local kernel = require("paw.events.kernel")
 local options = require("paw.options")
+local theme = require("paw.theme")
 local seats = require("paw.seats")
 local util = require("paw.util")
 local registry = require("paw.registry")
@@ -2088,7 +2089,8 @@ local truecolor: boolean = nil
 local function set(name: string, def: Style)
   if truecolor == nil then truecolor = paw.draw.truecolor() end
   -- A window draws the group as defined, whatever the terminal shows.
-  local shown = paw.draw.term_def(def, truecolor)
+  local own = def is types.CellStyle and theme.terminal_form(def) or def
+  local shown = paw.draw.term_def(own, truecolor)
   set_raw(name, shown, shown ~= def and def or nil)
   -- Kept only once the kernel took it: a group that it refused would fail
   -- again at each change of `paw.opt.termcolors`.
@@ -2118,8 +2120,22 @@ function M.recolour()
   api.ui_redraw()
 end
 
+--- Use the terminal's colours or paw's own (`paw.opt.termpalette`): the
+--- groups that the theme gave and nothing changed since take the new
+--- palette's, and the others are shown again with it.
+local function use_palette()
+  local before = theme.groups
+  theme.use(opt.termpalette ~= false, api.ui_caps())
+  for name, def in pairs(theme.groups) do
+    if defined[name] == nil or defined[name] == before[name] then defined[name] = def end
+  end
+  paw.draw.reset()
+  M.recolour()
+end
+
 events.on(options.changed, function(event: options.Changed)
   if event.name == "termcolors" then M.recolour() end
+  if event.name == "termpalette" then use_palette() end
   if event.name == "ascii" then paw.draw.use_glyphs() end
 end)
 
