@@ -150,8 +150,12 @@ local function is_dark(colour: string): boolean
 end
 
 --- The palette made from a terminal's colours: `fg` and `bg`, and its 16
---- colours (`sixteen`, from 1); paw's own colours for what it did not say.
+--- colours (`sixteen`, from 1); paw's own colours for what it did not say,
+--- and paw's own palette when it said nothing.
 local function from_terminal(fg?: string, bg?: string, sixteen?: {string}): Palette
+  if not fg and not bg and not sixteen then
+    return own
+  end
   bg = bg or own.bg
   fg = fg or own.fg
   local ansi = sixteen and #sixteen == 16 and sixteen or own_sixteen
