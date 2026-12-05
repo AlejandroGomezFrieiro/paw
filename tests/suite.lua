@@ -1577,6 +1577,7 @@ paw.opt.check_stamps = true
 -- A position with a fraction of a tick is an error, not rounded
 -- (paw/timegrid.tl): the motions must give whole ticks.
 paw.timegrid.strict = true
+paw.opt.termpalette = false
 local start_options = paw.option.snapshot()
 local base = fingerprint()
 local leaked = {}

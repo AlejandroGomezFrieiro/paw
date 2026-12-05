@@ -11,17 +11,65 @@
 -- its notes in the piano roll, its strip in the mixer. Those shades are made
 -- on demand by `paw.draw.hue`. The window uses the same twelve hues.
 --
--- With `paw.opt.termpalette` (the default) the palette comes from the
--- terminal: its foreground, background and 16 colours as it said them at
--- the start, or paw's own colours where it said nothing. The terminal is
--- then shown its default colours for the screen and its 16 colours for the
--- accents (`terminal_form`), so that its theme and a transparent background
--- show. The window and the mixes of `paw.draw` keep the RGB values.
---
 -- Written in Teal (paw/lang.tl): the build compiles it to Lua.
 local api = require("paw.api")
 local options = require("paw.options")
 local type types = require("paw.types")
+
+--- The colours of the theme by name, each `#rrggbb`.
+local record Palette
+  bg: string
+  bg_dark: string
+  bg_alt: string
+  bg_hl: string
+  sel: string
+  raise: string
+  cursor_line: string
+  line: string
+  line_beat: string
+  line_hi: string
+  faint: string
+  dim: string
+  fg: string
+  bright: string
+  accent: string
+  normal: string
+  insert: string
+  visual: string
+  mute: string
+  solo: string
+  red: string
+  monitor: string
+  automation: string
+  loop_ruler: string
+  loop_off: string
+  loop_lane: string
+  punch_ruler: string
+  meter_low: string
+  meter_mid: string
+  meter_high: string
+  playhead_clip: string
+  cyan: string
+  blue: string
+  green: string
+  yellow: string
+  orange: string
+  magenta: string
+  lane_sel: string
+  clip_cursor: string
+  clip_ink: string
+  cursor_tail: string
+  visual_bg: string
+  visual_primary: string
+  piano_white: string
+  piano_black: string
+  piano_label: string
+  roll_outside: string
+  roll_outside_black: string
+end
+
+--- Highlight groups by name: what `paw.ui.theme` takes.
+local type Groups = {string: types.CellStyle}
 
 local own: Palette = {
   bg = "#101216", -- the screen
@@ -62,9 +110,9 @@ local own: Palette = {
   yellow = "#e3cf4f",
   orange = "#e98d55",
   magenta = "#ac93e6",
-  lane_sel = "#14171c", -- the lane of the selected part
+  lane_sel = "#14171c",
   clip_cursor = "#c8d3f5",
-  clip_ink = "#283457", -- notes and waves drawn on a clip
+  clip_ink = "#283457",
   cursor_tail = "#2a3a50",
   visual_bg = "#3a3352",
   visual_primary = "#5b4a8a",
@@ -512,8 +560,9 @@ end
 --- palette's foreground and background become the terminal's own, and its
 --- accents the terminal's 16 colours. Any other colour stays.
 local function terminal_form(def: types.CellStyle): types.CellStyle
-  local fg = def.fg is string and shown_fg[def.fg as string]
-  local bg = def.bg is string and shown_bg[def.bg as string]
+  local own_fg, own_bg = def.fg, def.bg
+  local fg = own_fg is string and shown_fg[own_fg]
+  local bg = own_bg is string and shown_bg[own_bg]
   if not fg and not bg then
     return def
   end
@@ -548,7 +597,12 @@ M.terminal_form = terminal_form
 
 --- Use the terminal's colours or paw's own, as `paw.opt.termpalette`
 --- says, and make the groups again: what paw does when the option
---- changes.
+--- changes. The terminal's palette is its foreground, background and 16
+--- colours as it said them at the start, or paw's own colours where it
+--- said nothing. The terminal is then shown its default colours for the
+--- screen and its 16 colours for the accents (`terminal_form`), so its
+--- theme and a transparent background show. The window and the mixes of
+--- `paw.draw` keep the RGB values.
 function M.use(terminal: boolean, caps?: types.Caps)
   use(terminal, caps)
   M.groups = build()
