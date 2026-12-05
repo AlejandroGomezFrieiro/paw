@@ -16,7 +16,7 @@ local api = require("paw.api")
 local options = require("paw.options")
 local type types = require("paw.types")
 
---- The colours of the theme by name, each `#rrggbb`.
+--- The colors of the theme by name, each `#rrggbb`.
 local record Palette
   bg: string
   bg_dark: string
@@ -123,18 +123,32 @@ local own: Palette = {
   roll_outside_black = "#060709",
 }
 
---- paw's own colours for the 16 colours of a terminal, where it does not
+--- paw's own colors for the 16 colors of a terminal, where it does not
 --- say its own.
 local own_sixteen: {string} = {
-  own.bg_dark, own.red, own.insert, own.accent, own.normal, own.visual, own.monitor, own.fg,
-  own.faint, own.red, own.insert, own.solo, own.normal, own.visual, own.monitor, own.bright,
+  own.bg_dark,
+  own.red,
+  own.insert,
+  own.accent,
+  own.normal,
+  own.visual,
+  own.monitor,
+  own.fg,
+  own.faint,
+  own.red,
+  own.insert,
+  own.solo,
+  own.normal,
+  own.visual,
+  own.monitor,
+  own.bright,
 }
 
 local function channels(colour: string): number, number, number
   return tonumber(colour:sub(2, 3), 16), tonumber(colour:sub(4, 5), 16), tonumber(colour:sub(6, 7), 16)
 end
 
---- The colour `amount` of the way from `a` to `b`, both `#rrggbb`.
+--- The color `amount` of the way from `a` to `b`, both `#rrggbb`.
 local function mix(a: string, b: string, amount: number): string
   local ar, ag, ab = channels(a)
   local br, bg, bb = channels(b)
@@ -144,13 +158,14 @@ local function mix(a: string, b: string, amount: number): string
   return string.format("#%02x%02x%02x", at(ar, br), at(ag, bg), at(ab, bb))
 end
 
+--- Whether a color (`#rrggbb`) is dark: light text reads on it.
 local function is_dark(colour: string): boolean
   local r, g, b = channels(colour)
   return 0.2126 * r + 0.7152 * g + 0.0722 * b < 128
 end
 
---- The palette made from a terminal's colours: `fg` and `bg`, and its 16
---- colours (`sixteen`, from 1); paw's own colours for what it did not say,
+--- The palette made from a terminal's colors: `fg` and `bg`, and its 16
+--- colors (`sixteen`, from 1); paw's own colors for what it did not say,
 --- and paw's own palette when it said nothing.
 local function from_terminal(fg?: string, bg?: string, sixteen?: {string}): Palette
   if not fg and not bg and not sixteen then
@@ -221,22 +236,35 @@ local function from_terminal(fg?: string, bg?: string, sixteen?: {string}): Pale
   }
 end
 
---- The palette in use: paw's own colours, or the terminal's. `use` fills
+--- The palette in use: paw's own colors, or the terminal's. `use` fills
 --- it again in place, so a module that keeps the table sees the change.
 local c: Palette = {}
 for key, value in pairs(own as {string: string}) do
   (c as {string: string})[key] = value
 end
 
---- Which of the 16 colours of the terminal shows each accent of the
+--- Which of the 16 colors of the terminal shows each accent of the
 --- palette, from 0.
 local accent_index: {string: integer} = {
-  red = 1, insert = 2, accent = 3, normal = 4, visual = 5, monitor = 6, solo = 11,
-  mute = 3, meter_low = 2, meter_mid = 11, meter_high = 1,
-  green = 2, yellow = 11, blue = 4, magenta = 5, cyan = 6,
+  red = 1,
+  insert = 2,
+  accent = 3,
+  normal = 4,
+  visual = 5,
+  monitor = 6,
+  solo = 11,
+  mute = 3,
+  meter_low = 2,
+  meter_mid = 11,
+  meter_high = 1,
+  green = 2,
+  yellow = 11,
+  blue = 4,
+  magenta = 5,
+  cyan = 6,
 }
 
---- What the terminal is shown in place of each colour of the palette, for
+--- What the terminal is shown in place of each color of the palette, for
 --- the foreground and for the background; empty with paw's own palette.
 local shown_fg: {string: types.Colour} = {}
 local shown_bg: {string: types.Colour} = {}
@@ -538,9 +566,9 @@ local function build(): Groups
   }
 end
 
---- Use the terminal's colours (`terminal`), as it said them in `caps`, or
+--- Use the terminal's colors (`terminal`), as it said them in `caps`, or
 --- paw's own: fill the palette again, and what the terminal is shown in
---- place of its colours.
+--- place of its colors.
 local function use(terminal: boolean, caps?: types.Caps)
   local palette = own
   if terminal then
@@ -560,9 +588,9 @@ local function use(terminal: boolean, caps?: types.Caps)
   shown_fg[c.fg], shown_bg[c.bg] = "default", "default"
 end
 
---- A group as the terminal is shown it: with the terminal's colours, the
+--- A group as the terminal is shown it: with the terminal's colors, the
 --- palette's foreground and background become the terminal's own, and its
---- accents the terminal's 16 colours. Any other colour stays.
+--- accents the terminal's 16 colors. Any other color stays.
 local function terminal_form(def: types.CellStyle): types.CellStyle
   local own_fg, own_bg = def.fg, def.bg
   local fg = own_fg is string and shown_fg[own_fg]
@@ -582,31 +610,31 @@ end
 local record M
   type Palette = Palette
   type Groups = Groups
-  --- The colours by name: change one, then `paw.ui.theme(theme.build())`.
+  --- The colors by name: change one, then `paw.ui.theme(theme.build())`.
   palette: Palette
-  --- A colour for each part in turn, and the names of those colours.
+  --- A color for each part in turn, and the names of those colors.
   hues: {string}
   hue_names: {string}
   build: function(): Groups
   --- The groups of the palette in use.
   groups: Groups
-  --- paw's own colours, whatever the palette in use is.
+  --- paw's own colors, whatever the palette in use is.
   own: Palette
   use: function(terminal: boolean, caps?: types.Caps)
   terminal_form: function(def: types.CellStyle): types.CellStyle
-  --- Whether a colour (`#rrggbb`) is dark: light text reads on it.
+  --- Whether a color (`#rrggbb`) is dark: light text reads on it.
   is_dark: function(colour: string): boolean
 end
 
 M.palette, M.hues, M.hue_names, M.build, M.own = c, hues, hue_names, build, own
 M.terminal_form, M.is_dark = terminal_form, is_dark
 
---- Use the terminal's colours or paw's own, as `paw.opt.termpalette`
+--- Use the terminal's colors or paw's own, as `paw.opt.termpalette`
 --- says, and make the groups again: what paw does when the option
 --- changes. The terminal's palette is its foreground, background and 16
---- colours as it said them at the start, or paw's own colours where it
---- said nothing. The terminal is then shown its default colours for the
---- screen and its 16 colours for the accents (`terminal_form`), so its
+--- colors as it said them at the start, or paw's own colors where it
+--- said nothing. The terminal is then shown its default colors for the
+--- screen and its 16 colors for the accents (`terminal_form`), so its
 --- theme and a transparent background show. The window and the mixes of
 --- `paw.draw` keep the RGB values.
 function M.use(terminal: boolean, caps?: types.Caps)

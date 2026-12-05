@@ -27,8 +27,22 @@ local function use_caps(caps)
 end
 
 local mocha = {
-  "#45475a", "#f38ba8", "#a6e3a1", "#f9e2af", "#89b4fa", "#f5c2e7", "#94e2d5", "#bac2de",
-  "#585b70", "#f37799", "#89d88b", "#ebd391", "#74a8fc", "#f2aede", "#6bd7ca", "#a6adc8",
+  "#45475a",
+  "#f38ba8",
+  "#a6e3a1",
+  "#f9e2af",
+  "#89b4fa",
+  "#f5c2e7",
+  "#94e2d5",
+  "#bac2de",
+  "#585b70",
+  "#f37799",
+  "#89d88b",
+  "#ebd391",
+  "#74a8fc",
+  "#f2aede",
+  "#6bd7ca",
+  "#a6adc8",
 }
 
 T.test("termpalette is on by default", function()
@@ -63,7 +77,11 @@ end)
 T.test("the palette comes from the colours that the terminal said", function()
   use_caps({ fg = "#cdd6f4", bg = "#1e1e2e", palette = mocha })
   local p = paw.theme.palette
-  T.eq({ p.bg, p.fg, p.red, p.normal, p.accent }, { "#1e1e2e", "#cdd6f4", "#f38ba8", "#89b4fa", "#f9e2af" }, "the terminal's")
+  T.eq(
+    { p.bg, p.fg, p.red, p.normal, p.accent },
+    { "#1e1e2e", "#cdd6f4", "#f38ba8", "#89b4fa", "#f9e2af" },
+    "the terminal's"
+  )
   T.eq(p.bg_alt, "#2c2d3e", "the chrome is the background a little toward the text")
   T.start({ opts = { termpalette = true } })
   T.eq(cells(1)[1].bg, "Rgb(44, 45, 62)", "the ruler is chrome, and opaque")

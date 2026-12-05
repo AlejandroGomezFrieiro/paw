@@ -1889,3 +1889,38 @@ test("guide: build a vocal chain for screamed vocals", function()
   keys("u")
   eq(shape(vocal), "synth", "u takes it back")
 end)
+
+test("use the colors of your terminal: termpalette! and back, and part headers with no tint", function()
+  T.start({
+    opts = { termpalette = true },
+    parts = { { name = "Drums" }, { name = "Bass" } },
+    cursor = { part = 2, beat = 0 },
+  })
+  local function row_of(text)
+    local frame = api.ui_frame_snapshot(100, 30)
+    for y, line in ipairs(frame.text) do
+      if line:find(text, 1, true) then
+        local out = {}
+        for bg in frame.cells[y]:gmatch("bg: (.-), attrs") do
+          out[#out + 1] = bg
+        end
+        return out
+      end
+    end
+  end
+  eq(row_of("Drums")[1] ~= "Default", true, "the part headers have a tint")
+  for _, group in ipairs({ "PartHeader", "PartName", "PartColumn" }) do
+    paw.ui.hl(group, { fg = paw.theme.palette.fg, bg = "none" })
+    T.after(function() paw.ui.hl(group, paw.theme.groups[group]) end)
+  end
+  local drums = row_of("Drums")
+  eq(
+    table.concat(drums, " ", 1, 19),
+    ("Default "):rep(18) .. "Default",
+    "the name and the column show the terminal's background"
+  )
+  keys(":set termpalette!<CR>")
+  eq(paw.opt.termpalette, false, "paw's own palette")
+  keys(":set termpalette!<CR>")
+  eq(paw.opt.termpalette, true, "and the terminal's again")
+end)
