@@ -6,6 +6,7 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-12-02T17:21:00Z'
+updated_date: '2026-12-02T19:27:00Z'
 labels:
   - agent:worker
 milestone: m-24
@@ -37,3 +38,9 @@ Found 12-02 in the TASK-615 full run (LEAK-FAIL under load) and explained by its
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+12-02: agent stopped by the owner's request (only TASK-617 runs). Uncommitted partial work stays in its worktree; the next agent reads it or starts fresh.
+<!-- SECTION:NOTES:END -->

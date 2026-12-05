@@ -4,7 +4,7 @@ title: 'm-23 R4: edits give Lua the change list, not objects'
 status: To Do
 assignee: []
 created_date: '2026-12-02T07:04:00Z'
-updated_date: '2026-12-02T18:05:00Z'
+updated_date: '2026-12-02T19:09:00Z'
 labels:
   - agent:builder
   - perf
@@ -21,6 +21,11 @@ ordinal: 858000
 <!-- SECTION:DESCRIPTION:BEGIN -->
 After R1 to R3. An edit hands Lua the change list (ADR 0116) and not whole objects. Target: dd 530 M to <= 250 M instructions, 17 MB to <= 5 MB Lua; u 305-399 M to <= 150 M. Measure with bench/profile drive.py keys --alloc --counters and drive.py heap before and after (instructions and kB of Lua: load-independent). Read ADR 0120 (architecture/decisions) and the TASK-586 section of bench/RESULTS.md.
 <!-- SECTION:DESCRIPTION:END -->
+
+## Acceptance Criteria
+<!-- AC:BEGIN -->
+- [ ] #1 ':%quantize' on 50 000 notes allocates under 5 MB of Lua (73 MB now, drive.py --alloc)
+<!-- AC:END -->
 
 ## Definition of Done
 <!-- DOD:BEGIN -->
