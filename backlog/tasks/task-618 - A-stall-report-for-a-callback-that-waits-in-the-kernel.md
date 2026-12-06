@@ -1,10 +1,10 @@
 ---
 id: TASK-618
 title: A stall report for a callback that waits in the kernel
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-02T19:09:00Z'
-updated_date: '2026-12-06T07:27:00Z'
+updated_date: '2026-12-06T09:42:00Z'
 labels:
   - agent:builder
 milestone: m-24
@@ -42,4 +42,6 @@ ADR 0123/0124 (TASK-615). paw.opt.stall_ms (10 s, owner 12-02): when a callback 
 
 <!-- SECTION:NOTES:BEGIN -->
 12-02: agent stopped by the owner's request (only TASK-617 runs). Uncommitted partial work stays in its worktree; the next agent reads it or starts fresh.
+
+On main in merge f5f5891c70d1b (2026-12-06), set Done by tools/board-sync.sh.
 <!-- SECTION:NOTES:END -->

@@ -3,9 +3,10 @@ id: TASK-535
 title: >-
   Lane heads: join draw_lane and draw_lane_row, one ground and stripe, and a
   fallback head
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-12-01T06:20:00Z'
+updated_date: '2026-12-06T09:15:00Z'
 labels:
   - agent:builder
   - follow-up
@@ -39,3 +40,9 @@ Follow-up of TASK-532. The ground and the stripe of a lane row are drawn in two 
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+12-06 triage: overtaken by TASK-646 and TASK-647 (D4b, D4c): the Lua lane-head draw code goes.
+<!-- SECTION:NOTES:END -->

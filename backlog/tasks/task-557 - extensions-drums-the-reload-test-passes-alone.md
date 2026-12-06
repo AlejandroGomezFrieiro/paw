@@ -4,11 +4,11 @@ title: 'extensions/drums: the reload test passes alone'
 status: To Do
 assignee: []
 created_date: '2026-12-01T16:02:00Z'
-updated_date: '2026-12-01T19:00:00Z'
+updated_date: '2026-12-06T09:15:00Z'
 labels:
   - agent:worker
   - tests
-milestone: m-18
+milestone: m-24
 dependencies: []
 priority: low
 ordinal: 825000
@@ -41,4 +41,6 @@ The test 'the keys of a set stay after the extension unloads and loads again' fa
 
 <!-- SECTION:NOTES:BEGIN -->
 2026-12-01 PO: TASK-540 is the same test and is archived as a duplicate.
+
+12-06 triage: moved to m-24 (no flaky or order-dependent tests before the release).
 <!-- SECTION:NOTES:END -->

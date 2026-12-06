@@ -1,10 +1,10 @@
 ---
 id: TASK-260
 title: Fewer abandoned LuaJIT traces on the first keys
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-11-23T07:50:00Z'
-updated_date: '2026-11-30T09:46:00Z'
+updated_date: '2026-12-06T09:15:00Z'
 labels:
   - agent:worker
 milestone: m-18
@@ -46,4 +46,6 @@ PO 2026-11-23 (merge of small tickets): left alone. It is the follow-up of TASK-
 PO 2026-11-23 (after batch 16): TASK-195 is Done and on main (runtime/lua/paw/jit.tl). This ticket can start; it is low priority in m-10.
 
 2026-11-30: moved from m-10 to m-18 for planning (owner agreed): long-horizon, nothing in m-15, m-16 or m-17 waits on it.
+
+12-06 triage: overtaken by ADR 0127 and TASK-640 (D2a): a key that only moves runs no Lua.
 <!-- SECTION:NOTES:END -->

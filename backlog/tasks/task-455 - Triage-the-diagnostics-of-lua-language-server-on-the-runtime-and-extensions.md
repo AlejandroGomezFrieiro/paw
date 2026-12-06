@@ -4,10 +4,12 @@ title: Triage the diagnostics of lua-language-server on the runtime and extensio
 status: To Do
 assignee: []
 created_date: '2026-11-29T18:50:00Z'
+updated_date: '2026-12-06T09:15:00Z'
 labels:
   - agent:worker
   - lua
   - tooling
+milestone: m-7
 dependencies: []
 priority: medium
 ordinal: 719000

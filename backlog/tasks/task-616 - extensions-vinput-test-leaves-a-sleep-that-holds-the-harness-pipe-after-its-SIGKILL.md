@@ -3,10 +3,10 @@ id: TASK-616
 title: >-
   extensions/vinput test leaves a sleep that holds the harness pipe after its
   SIGKILL
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-02T17:21:00Z'
-updated_date: '2026-12-06T07:27:00Z'
+updated_date: '2026-12-06T09:42:00Z'
 labels:
   - agent:worker
 milestone: m-24
@@ -43,4 +43,6 @@ Found 12-02 in the TASK-615 full run (LEAK-FAIL under load) and explained by its
 
 <!-- SECTION:NOTES:BEGIN -->
 12-02: agent stopped by the owner's request (only TASK-617 runs). Uncommitted partial work stays in its worktree; the next agent reads it or starts fresh.
+
+On main in merge ed012c4d95d10 (2026-12-06), set Done by tools/board-sync.sh.
 <!-- SECTION:NOTES:END -->

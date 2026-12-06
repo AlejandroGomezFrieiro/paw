@@ -3,9 +3,10 @@ id: TASK-454
 title: >-
   apidoc: a parameter named with a Lua keyword makes runtime/types/paw.lua
   invalid Lua
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-11-29T18:50:00Z'
+updated_date: '2026-12-06T09:15:00Z'
 labels:
   - agent:worker
   - bug
@@ -32,3 +33,9 @@ tools/apidoc.lua writes the stub `function paw.api.timer_start(ms, repeat, func,
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+12-06 triage: fixed. The parameter is now repeat_ (runtime/types/paw/api.d.tl timer_start), and runtime/types/paw.lua no longer exists (ADR 0115).
+<!-- SECTION:NOTES:END -->

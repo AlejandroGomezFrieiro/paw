@@ -4,6 +4,7 @@ title: The operator state and the built-in operators on built-in objects in Rust
 status: To Do
 assignee: []
 created_date: '2026-12-06T07:58:00Z'
+updated_date: '2026-12-06T09:15:00Z'
 labels:
   - agent:builder
 milestone: m-23
@@ -37,3 +38,9 @@ D2c of the plan of TASK-617 (ADR 0127, Rust draws and Lua describes). Size L. Re
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+12-06 triage: take TASK-355 (each action declares how it joins dot repeat and undo) into this ticket, with TASK-641.
+<!-- SECTION:NOTES:END -->

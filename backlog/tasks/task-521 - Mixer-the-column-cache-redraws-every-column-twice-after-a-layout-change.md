@@ -1,9 +1,10 @@
 ---
 id: TASK-521
 title: 'Mixer: the column cache redraws every column twice after a layout change'
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-11-30T21:28:00Z'
+updated_date: '2026-12-06T09:15:00Z'
 labels:
   - agent:worker
   - performance
@@ -30,3 +31,9 @@ Found by TASK-445. With the mixer 24 rows or taller beside a short devices windo
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+12-06 triage: overtaken by TASK-651 (D8: the mixer in Rust); the Lua column cache goes.
+<!-- SECTION:NOTES:END -->

@@ -1,11 +1,11 @@
 ---
 id: TASK-397
 title: Run Linux checks and extended tests in GitHub Actions
-status: In Progress
+status: To Do
 assignee:
   - '@pi'
 created_date: '2026-11-25T19:11:00Z'
-updated_date: '2026-11-29T17:45:00Z'
+updated_date: '2026-12-06T09:15:00Z'
 labels:
   - ci
 milestone: m-7
@@ -68,4 +68,6 @@ Local nextest result: 181 of 185 parts passed. Failed parts: ARA, sampler, attr,
 
 The first hosted Lua suite used indexed colors, a long Nix temporary path and dash as /bin/sh. The CI runner now pins truecolor and a short temporary root. The nested-suite test runs its process limit in Bash. Four representative tests passed through the updated CI runner with the original runner-like environment. The exact process-limit command also passed under dash.
 Owner 2026-11-26 (gh run list): the CI workflow passed on a push to main after the pull request merged; the earlier CI failures on the pull request branch are fixed there. ci.yml has only contents: read. AC 2 waits for a first run of Extended tests (nightly or manual): no run of it is in the list yet.
+
+12-06 triage: back to To Do; no work since 2026-11-29.
 <!-- SECTION:NOTES:END -->
