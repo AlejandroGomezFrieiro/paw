@@ -36,6 +36,7 @@ tests/clip_overrides.lua
 tests/cmdline_rules.lua
 tests/core.lua
 tests/derived.lua
+tests/derived_lanes.lua
 tests/device_graph_keys.lua
 tests/export.lua
 tests/export_sound.lua
