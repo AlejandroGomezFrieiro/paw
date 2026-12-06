@@ -130,7 +130,8 @@ impl Io {
     pub(crate) fn spawn(&mut self, argv: &[String], opts: SpawnOpts) -> Result<u64> {
         let (program, args) = argv.split_first().context("nothing to run")?;
         let mut command = Command::new(program);
-        command.args(args).envs(&opts.env);
+        // A group of its own, so that `kill` ends what the helper started too.
+        command.args(args).envs(&opts.env).process_group(0);
         if let Some(cwd) = &opts.cwd {
             command.current_dir(cwd);
         }
@@ -364,6 +365,9 @@ impl Io {
         self.pipes.remove(&id);
         self.lasting.remove(&id);
         if let Some(mut child) = self.procs.remove(&id) {
+            if let Some(group) = rustix::process::Pid::from_raw(child.id() as i32) {
+                let _ = rustix::process::kill_process_group(group, rustix::process::Signal::KILL);
+            }
             let _ = child.kill();
             let _ = child.wait();
         }
@@ -680,6 +684,21 @@ mod tests {
     fn unpiped(io: &mut Io, until_stopped: bool, log: Option<PathBuf>) -> u64 {
         let argv = ["sleep", "60"].map(String::from);
         io.spawn(&argv, SpawnOpts { until_stopped, log, ..Default::default() }).unwrap()
+    }
+
+    #[test]
+    fn a_kill_ends_the_processes_that_the_helper_started() {
+        use rustix::process::{Pid, PidfdFlags, pidfd_open};
+        let (mut io, _) = counted();
+        let id = piped(&mut io, "sleep 600 & echo $!; wait");
+        until_arrived(&mut io, id);
+        let line = io.read_output(id, 100).unwrap().unwrap();
+        let pid: i32 = String::from_utf8(line).unwrap().trim().parse().unwrap();
+        let grandchild = pidfd_open(Pid::from_raw(pid).unwrap(), PidfdFlags::empty()).unwrap();
+        io.kill(id);
+        let mut waiting = [PollFd::new(&grandchild, PollFlags::IN)];
+        poll(&mut waiting, None).unwrap();
+        assert!(waiting[0].revents().contains(PollFlags::IN), "the sleep ended with its helper");
     }
 
     #[test]
