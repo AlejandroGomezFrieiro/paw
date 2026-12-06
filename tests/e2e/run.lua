@@ -45,7 +45,7 @@ local function run()
     return
   end
   run.step = 0
-  local messages = #paw.ui.messages
+  local messages = #paw.ui.messages()
   local start_state, start_id = E.snapshot(), api.undo_current()
   scenario.days[day](run)
   -- The checks of the day, before the save that ends it.

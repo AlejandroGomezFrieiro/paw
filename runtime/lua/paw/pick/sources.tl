@@ -103,11 +103,8 @@ local record DevicesView
   show: function(self: DevicesView, device: integer, key?: string): integer
 end
 
---- A message of the program (`paw.ui.messages`).
-local record Message
-  level: string
-  text: string
-end
+--- A message of the program (`paw.ui.messages()`).
+local type Message = types.Message
 
 local type InputOptions = UiModule.InputOptions
 
@@ -1111,7 +1108,7 @@ local function make(pick: Pick): Sources
     empty = "No messages yet.",
     items = function(): {Message}
       local out: {Message} = {}
-      local list = paw.ui.messages as {Message}
+      local list = paw.ui.messages()
       for i = #list, 1, -1 do
         out[#out + 1] = list[i]
       end

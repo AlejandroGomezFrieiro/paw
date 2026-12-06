@@ -156,7 +156,7 @@ paw.kinds.define("part", "brokenkind", { title = "Broken part", head = "broken" 
   T.screen(100, 20)
   T.screen(100, 20)
   local said = 0
-  for _, m in ipairs(paw.ui.messages) do
+  for _, m in ipairs(paw.ui.messages()) do
     if m.text:find("the head broken failed", 1, true) then
       said = said + 1
       eq(m.text:find("boom; paw shows the default head", 1, true) ~= nil, true, "the error in one line: " .. m.text)

@@ -10,8 +10,7 @@ pub(crate) mod command;
 pub(crate) mod status;
 pub(crate) mod tabs;
 
-use std::cell::RefCell;
-use std::collections::HashMap;
+use std::cell::{Cell, RefCell};
 
 use paw_types::TempoMap;
 use schemars::JsonSchema;
@@ -35,14 +34,34 @@ pub(crate) enum Bar {
     Tabs,
 }
 
-/// The rows as Lua described them last.
-#[derive(Default)]
+/// The rows of one seat as Lua described them last, and whether a frame of
+/// the live parts of that seat must call Lua. Each terminal keeps its own:
+/// each seat has its own mode, view, keys that wait and window time.
 pub(crate) struct Bars {
     pub status: RefCell<StatusRow>,
     pub command: RefCell<CommandRow>,
-    /// The tab line of each seat, by its connection (0 for the program's
-    /// own): each terminal shows its own tabs.
-    pub tabs: RefCell<HashMap<u64, TabRow>>,
+    pub tabs: RefCell<TabRow>,
+    /// A view on the screen must be asked in each frame of the live parts
+    /// whether it moves, or it draws what moves outside its live parts:
+    /// each such frame calls Lua (`paw.api.ui_live_lua`).
+    pub live_lua: Cell<bool>,
+}
+
+impl Default for Bars {
+    fn default() -> Self {
+        Self { status: RefCell::default(), command: RefCell::default(), tabs: RefCell::default(), live_lua: Cell::new(true) }
+    }
+}
+
+impl Bars {
+    /// Exchange the rows with those of `other`: the screen takes the rows
+    /// of the seat that it draws now.
+    pub(crate) fn swap(&self, other: &Bars) {
+        self.status.swap(&other.status);
+        self.command.swap(&other.command);
+        self.tabs.swap(&other.tabs);
+        self.live_lua.swap(&other.live_lua);
+    }
 }
 
 /// The song's map, from the window's beat 0 at `origin`.

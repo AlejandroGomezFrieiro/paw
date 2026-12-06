@@ -35,6 +35,8 @@ local events = require("paw.events")
 local kernel = require("paw.events.kernel")
 local derived = require("paw.derived")
 local registry = require("paw.registry")
+local messages = require("paw.messages")
+local seats = require("paw.seats")
 local timegrid = require("paw.timegrid")
 local type contracts = require("paw.contracts")
 local type types = require("paw.types")
@@ -350,6 +352,16 @@ function M.config(): Config
   return config
 end
 
+--- The longest interval of `update = { every = ms }`: a day.
+local LONGEST_EVERY = 86400000
+
+--- The options of a component that are gone, and what to give in place
+--- of each.
+local GONE: {string: string} = {
+  still = "`update = \"events\"` (the default)",
+  moves = "`bind` (a value that paw formats) or `update = { every = ms }`",
+}
+
 --- Add a component, as an extension does: `paw.status.component("pulse",
 --- function(ctx) return "♥" end)`, or with the fields of a table: `fn`
 --- with `update` ("events", "stopped" or `{ every = ms }`), or `bind` (a
@@ -368,12 +380,28 @@ local function define(name: string, spec: Component | ComponentFn): Component
   )
   local update = c.update
   assert(
-    update == nil
-      or update == "events"
-      or update == "stopped"
-      or (update is contracts.StatusEvery and type(update.every) == "number"),
+    update == nil or update == "events" or update == "stopped" or update is contracts.StatusEvery,
     "paw.status.component: update is \"events\", \"stopped\" or { every = ms }"
   )
+  if update is contracts.StatusEvery then
+    local every = update.every
+    assert(
+      type(every) == "number" and every >= 1 and every <= LONGEST_EVERY,
+      "paw.status.component: every is a number of milliseconds from 1 to "
+        .. LONGEST_EVERY
+        .. ", not "
+        .. tostring(every)
+    )
+  end
+  local old = c as {string: boolean | function}
+  for option, instead in pairs(GONE) do
+    if rawget(old, option) ~= nil then
+      messages.notify(
+        "paw.status.component(\"" .. name .. "\"): `" .. option .. "` is gone, give " .. instead .. " in its place",
+        "warn"
+      )
+    end
+  end
   c.name = name
   components:put(name, c)
   return c
@@ -1037,10 +1065,23 @@ local record Asked
   style: string
 end
 local asked_ids: {Component: integer} = setmetatable({}, {__mode = "k"})
-local asked: {integer: Asked} = {}
--- The width of the line described last.
-local asked_width = 80
+--- For each seat: the components that its row asks again, by id, and the
+--- width of the row that it described last.
+local record SeatAsked
+  asked: {integer: Asked}
+  width: integer
+end
+local by_seat: {integer: SeatAsked} = {}
 local next_id = 0
+
+local function seat_asked(): SeatAsked
+  local seat = by_seat[seats.current]
+  if not seat then
+    seat = {asked = {}, width = 80}
+    by_seat[seats.current] = seat
+  end
+  return seat
+end
 
 local function id_of(component: Component): integer
   local id = asked_ids[component]
@@ -1089,7 +1130,7 @@ local function evaluate(entry: SectionEntry, ctx: Context, base: string, format:
   local update = component.update
   if update is contracts.StatusEvery then
     seg.every, seg.id = update.every, id_of(component)
-    asked[seg.id] = {component = component, def = def, style = style}
+    seat_asked().asked[seg.id] = {component = component, def = def, style = style}
   elseif not list then
     return nil
   end
@@ -1223,7 +1264,7 @@ end
 --- which draws it on the terminal's screen and draws its bound values
 --- again on each frame of what moves.
 function M.describe(width: integer)
-  asked_width = width
+  seat_asked().width = width
   local row = row_of(width, "status", nil)
   api.status_set(row)
 end
@@ -1231,10 +1272,11 @@ end
 --- The kernel asks the components with `update = { every = ms }` again:
 --- `ids` are their numbers (`paw._kernel.status`).
 function M.answer(ids: {integer})
-  local ctx = context(asked_width, "status", nil)
+  local seat = seat_asked()
+  local ctx = context(seat.width, "status", nil)
   ctx.theme = theme_of(M.config().theme)
   for _, id in ipairs(ids) do
-    local a = asked[id]
+    local a = seat.asked[id]
     if a then
       local pieces = call(a.component, ctx)
       local list = listed(pieces, a.def, a.style) or {}

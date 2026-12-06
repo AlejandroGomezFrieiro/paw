@@ -18,7 +18,7 @@ end
 local W, H = 120, 24
 
 --- The last message, as the command line shows it.
-local function said() return paw.ui.messages[#paw.ui.messages].text end
+local function said() return paw.ui.messages()[#paw.ui.messages()].text end
 
 --- A part with a clip `riff` of four beats (C4 D4 E4 F4, velocity 100) that
 --- plays with transpose 3 and quantize 1/16 at 60 %; the cursor on the clip

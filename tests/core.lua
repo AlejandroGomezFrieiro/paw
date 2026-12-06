@@ -415,9 +415,9 @@ test("unsaved work is copied aside, and offered again after a session that ended
   -- Quitting is refused while there is unsaved work.
   paw.parts()[1].volume = -6
   api.undo_checkpoint()
-  local before = paw.ui.messages[#paw.ui.messages]
+  local before = paw.ui.messages()[#paw.ui.messages()]
   paw.commands.exec("quit")
-  local said = paw.ui.messages[#paw.ui.messages]
+  local said = paw.ui.messages()[#paw.ui.messages()]
   eq(said ~= before and said.text:find("unsaved", 1, true) ~= nil, true, "quit says why it will not")
 end)
 

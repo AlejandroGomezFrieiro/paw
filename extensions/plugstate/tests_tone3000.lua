@@ -234,7 +234,7 @@ end
 local function idle() return client.busy() == 0 end
 
 local function last_message()
-  local last = paw.ui.messages[#paw.ui.messages]
+  local last = paw.ui.messages()[#paw.ui.messages()]
   return last and last.text or ""
 end
 

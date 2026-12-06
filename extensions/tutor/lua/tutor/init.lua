@@ -170,7 +170,7 @@ end
 local function new_ctx()
   -- The last message so far: the history keeps only so many, so a count
   -- of them stops moving once it is full.
-  return { commands = {}, events = {}, messages = paw.ui.messages[#paw.ui.messages] }
+  return { commands = {}, events = {}, messages = paw.ui.messages()[#paw.ui.messages()] }
 end
 
 local function begin_step()

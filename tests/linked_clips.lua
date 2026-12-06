@@ -123,7 +123,7 @@ test("<Space>cu makes the clip a plain copy: a later edit of it leaves the other
   api.clip_note_add(copy, { pitch = 72, start = 2, length = 1 })
   eq(counts(copy, riff.id), "5 4", "the edit stays in the copy")
   keys("<Space>cu")
-  eq(paw.ui.messages[#paw.ui.messages].text, "the clip is not linked", "a plain clip says so")
+  eq(paw.ui.messages()[#paw.ui.messages()].text, "the clip is not linked", "a plain clip says so")
 end)
 
 test("K on a linked clip names the link and its clips, and the arrange view marks it with ≡", function()

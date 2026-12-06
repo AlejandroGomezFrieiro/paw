@@ -11,29 +11,7 @@
 --- `ticks: <frames> frames, <instructions> instructions a frame`. On the
 --- manual clock each block of the engine is a turn of its own, so the
 --- count holds about three turns a frame at 60 frames a second.
-local ffi = require("ffi")
-ffi.cdef([[
-long syscall(long number, ...);
-long read(int fd, void *buf, unsigned long n);
-]])
-
-local function open_counter()
-  local attr = ffi.new("uint8_t[128]")
-  ffi.cast("uint32_t*", attr)[1] = 128
-  ffi.cast("uint64_t*", attr)[1] = 1
-  ffi.cast("uint64_t*", attr)[5] = bit.lshift(1, 5) + bit.lshift(1, 6)
-  local no = ffi.new("long", -1)
-  local fd = tonumber(ffi.C.syscall(298, attr, ffi.new("long", 0), no, no, ffi.new("long", 0)))
-  assert(fd >= 0, "perf_event_open failed: kernel.perf_event_paranoid must be 2 or less")
-  return fd
-end
-
-local fd = open_counter()
-local buf = ffi.new("uint64_t[1]")
-local function now()
-  ffi.C.read(fd, buf, 8)
-  return tonumber(buf[0])
-end
+local now = dofile("bench/profile/counter.lua")
 
 local api = paw.api
 local kernel = paw._kernel

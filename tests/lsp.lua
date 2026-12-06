@@ -251,7 +251,7 @@ test("lsp: a fix of a server on a clip whose stack changes its notes is refused,
   paw.keymap.feed("<leader>la")
   paw.keymap.feed("<CR>")
   eq(clip:notes()[2].pitch, 96, "the note stays")
-  local said = paw.ui.messages[#paw.ui.messages].text
+  local said = paw.ui.messages()[#paw.ui.messages()].text
   eq(said:find("its modifiers change what it plays", 1, true) ~= nil, true, "the reason: " .. said)
   paw.lsp.stop()
 end)

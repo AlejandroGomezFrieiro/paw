@@ -9,7 +9,7 @@ local test, eq = T.test, T.eq
 local api = paw.api
 local tb = paw.textbuf
 
-local function last_message() return paw.ui.messages[#paw.ui.messages].text end
+local function last_message() return paw.ui.messages()[#paw.ui.messages()].text end
 
 --- Define the producer `test.up` of tier kernel: each note of its input
 --- an octave up, one work step for each note.

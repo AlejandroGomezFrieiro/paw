@@ -26,7 +26,7 @@ test("time spent waiting in the kernel does not count against a callback", funct
   start()
   local limit = paw.opt.lua_limit
   paw.opt.lua_limit = 150
-  local before, reached = #paw.ui.messages, false
+  local before, reached = #paw.ui.messages(), false
   paw.limit.guard("test", function()
     paw.api.wait(400)
     paw.api.sleep(400)
@@ -47,16 +47,16 @@ test("time spent waiting in the kernel does not count against a callback", funct
   end)
   paw.opt.lua_limit = limit
   eq(reached, true, "the callback ran to its end")
-  for i = before + 1, #paw.ui.messages do
-    eq(paw.ui.messages[i].level ~= "error", true, "no error")
+  for i = before + 1, #paw.ui.messages() do
+    eq(paw.ui.messages()[i].level ~= "error", true, "no error")
   end
 end, { live = "it spins in Lua to pass a limit of time" })
 
 --- The `stall:` warnings written since message `from`.
 local function stalls_since(from)
   local out = {}
-  for i = from + 1, #paw.ui.messages do
-    if paw.ui.messages[i].text:match("^stall: ") then out[#out + 1] = paw.ui.messages[i] end
+  for i = from + 1, #paw.ui.messages() do
+    if paw.ui.messages()[i].text:match("^stall: ") then out[#out + 1] = paw.ui.messages()[i] end
   end
   return out
 end
@@ -66,7 +66,7 @@ test("a key that waits in the kernel past paw.opt.stall_ms is named once, until 
   paw.keymap.set("gS", function() paw.api.sleep(400) end, { view = "arrange", desc = "zz stall" })
   T.after(function() paw.keymap.del("gS", { view = "arrange" }) end)
   paw.opt.stall_ms = 20
-  local before = #paw.ui.messages
+  local before = #paw.ui.messages()
   paw._kernel.key("g")
   paw._kernel.key("S")
   local stalls = stalls_since(before)
@@ -75,7 +75,7 @@ test("a key that waits in the kernel past paw.opt.stall_ms is named once, until 
   has(stalls[1].text, "stall: the key gS (zz stall) waited ", "it names the key")
   has(stalls[1].text, " s in paw.api.sleep and used no processor time", "it names the function of the kernel")
   paw.opt.stall_ms = 0
-  before = #paw.ui.messages
+  before = #paw.ui.messages()
   paw._kernel.key("g")
   paw._kernel.key("S")
   eq(#stalls_since(before), 0, "paw.opt.stall_ms = 0 turns the report off")
@@ -86,7 +86,7 @@ test(":lua asked for by hand gets far longer than a callback", function()
   start()
   local limit = paw.opt.lua_limit
   paw.opt.lua_limit = 100
-  local before = #paw.ui.messages
+  local before = #paw.ui.messages()
   paw.limit.guard(
     "test",
     paw.commands.run,
@@ -94,9 +94,9 @@ test(":lua asked for by hand gets far longer than a callback", function()
     { "(function() local t = paw.api.now() + 300 while paw.api.now() < t do end return 'done' end)()" }
   )
   paw.opt.lua_limit = limit
-  eq(paw.ui.messages[#paw.ui.messages].text, '"done"', "it ran to the end")
-  for i = before + 1, #paw.ui.messages do
-    eq(paw.ui.messages[i].level ~= "error", true, "no error")
+  eq(paw.ui.messages()[#paw.ui.messages()].text, '"done"', "it ran to the end")
+  for i = before + 1, #paw.ui.messages() do
+    eq(paw.ui.messages()[i].level ~= "error", true, "no error")
   end
 end, { live = "it spins in Lua to pass a limit of time" })
 
@@ -113,8 +113,8 @@ end
 --- (on a loaded machine, other callbacks can be slow too).
 local function slow_since(from, part)
   local out = {}
-  for i = from + 1, #paw.ui.messages do
-    local m = paw.ui.messages[i]
+  for i = from + 1, #paw.ui.messages() do
+    local m = paw.ui.messages()[i]
     if m.text:match("^slow: ") and m.text:find(part) then out[#out + 1] = m end
   end
   return out
@@ -135,7 +135,7 @@ test("a key over paw.opt.budget_ms is named once in :messages, with its time", f
     paw.keymap.del("gY", { view = "arrange" })
     paw.keymap.del("gV", { view = "arrange" })
   end)
-  local before = #paw.ui.messages
+  local before = #paw.ui.messages()
   paw.keymap.feed("gY")
   local slow = slow_since(before, "zz ")
   eq(#slow, 1, "one warning")
@@ -154,7 +154,7 @@ test("the budget names a slow timer and a slow event handler", function()
   with_budget(5)
   local id = paw.on("zz.slow_event", function() busy(20) end)
   T.after(function() paw.off(id) end)
-  local before = #paw.ui.messages
+  local before = #paw.ui.messages()
   paw.emit("zz.slow_event", {})
   paw.defer(function() busy(20) end)
   T.settle()

@@ -185,7 +185,7 @@ test("paw.graph.import is one undo step, and a file that is not there is a refus
   )
   T.keys(":graph.import Bass " .. T.scratch .. "/none.chain<CR>")
   eq(
-    paw.ui.messages[#paw.ui.messages].text,
+    paw.ui.messages()[#paw.ui.messages()].text,
     "cannot read " .. T.scratch .. "/none.chain: no such file; nothing changed",
     "the message of the command"
   )

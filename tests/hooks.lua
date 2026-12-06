@@ -84,7 +84,7 @@ test("edit.before refuses an edit, and the project is as the turn found it", fun
   eq(paw.part("Keep") ~= nil, true, "the part is back")
   eq(api.undo_current(), state, "and no undo step was made")
   eq(#after, 0, "edit.after did not hear of it")
-  eq(paw.ui.messages[#paw.ui.messages].text, "not done: parts stay", "the reason is shown")
+  eq(paw.ui.messages()[#paw.ui.messages()].text, "not done: parts stay", "the reason is shown")
   paw.part("Keep").name = "Renamed"
   turn()
   eq(paw.part("Renamed") ~= nil, true, "other edits go on")
@@ -179,10 +179,10 @@ test("selection.changed hears visual mode, its moves and its end", function()
   paw.roll_clips.open({ gone.id }, gone.id)
   gone:remove()
   paw.ui.focus("arrange")
-  local errors = #paw.ui.messages
+  local errors = #paw.ui.messages()
   turn()
-  for i = errors + 1, #paw.ui.messages do
-    eq(paw.ui.messages[i].level ~= "error", true, "no error: " .. paw.ui.messages[i].text)
+  for i = errors + 1, #paw.ui.messages() do
+    eq(paw.ui.messages()[i].level ~= "error", true, "no error: " .. paw.ui.messages()[i].text)
   end
   local start = #heard
   paw.keymap.feed("v")

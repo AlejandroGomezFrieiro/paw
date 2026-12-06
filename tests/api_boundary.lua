@@ -311,12 +311,12 @@ end
 T.test("each paw.api function given wrong arguments gives an error that names it, and no crash", function()
   saved.caps, saved.apart = api.ui_caps(), api.load_apart(false)
   api.load_apart(saved.apart)
-  local said = #paw.ui.messages
+  local said = #paw.ui.messages()
   T.after(function()
     -- What the calls said: the list of messages keeps 500 at most, and
     -- tests after this one count what is added to it.
-    for i = #paw.ui.messages, said + 1, -1 do
-      paw.ui.messages[i] = nil
+    for i = #paw.ui.messages(), said + 1, -1 do
+      paw.ui.messages()[i] = nil
     end
     T.fresh()
   end)

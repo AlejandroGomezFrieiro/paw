@@ -205,7 +205,7 @@ test("guide: route a part by its text", function()
   keys("/level<CR>f9r6")
   keys(":w<CR>")
   eq(
-    paw.ui.messages[#paw.ui.messages].text,
+    paw.ui.messages()[#paw.ui.messages()].text,
     "Bass: send To Reverb -9 dB to -6 dB; output Master to Drums",
     "the message"
   )
@@ -219,7 +219,7 @@ test("guide: route a part by its text", function()
   keys("/Master<CR>cwDrumz<Esc>")
   keys(":w<CR>")
   eq(
-    paw.ui.messages[#paw.ui.messages].text,
+    paw.ui.messages()[#paw.ui.messages()].text,
     'paw://part/Bass/devices:7: no part or lane "Drumz"; nothing changed',
     "an error"
   )

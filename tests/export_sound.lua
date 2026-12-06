@@ -237,7 +237,7 @@ test(":export writes renders/<project>.wav, :2export a bar, :t/Drums/export the 
   eq(done.results[1].path, s.dir .. "/renders/song.wav", ":export writes the mix into renders/")
   T.near(seconds(s.dir .. "/renders/song.wav"), 6, 0.01, "the song and a tail of 2 s")
   eq(done.message:match("^wrote renders/song.wav %(0:06, peak [-+]%d+%.%d dB%)$") ~= nil, true, done.message)
-  eq(paw.ui.messages[#paw.ui.messages].text, done.message, ":messages keeps the message")
+  eq(paw.ui.messages()[#paw.ui.messages()].text, done.message, ":messages keeps the message")
 
   keys(":2export bridge.wav tail=0<CR>")
   done = exported(done)
@@ -483,7 +483,11 @@ test(":export.preset saves the words of the last export in the project, ! replac
   keys(":export stems format=flac<CR><Esc>")
   keys(":export.preset mine<CR>")
   eq(saved(), "stems format=flac", ":export.preset saves the words")
-  eq(paw.ui.messages[#paw.ui.messages].text, "saved the preset mine in the project: stems format=flac", "and says so")
+  eq(
+    paw.ui.messages()[#paw.ui.messages()].text,
+    "saved the preset mine in the project: stems format=flac",
+    "and says so"
+  )
   T.expect_error("the project has a preset mine")
   keys(":export.preset mine<CR>")
   eq(saved(), "stems format=flac", "a preset of that name stays")

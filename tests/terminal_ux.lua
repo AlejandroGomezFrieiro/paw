@@ -39,7 +39,7 @@ local function start()
 end
 
 local function screen() return table.concat(api.ui_snapshot(W, H), "\n") end
-local function last_message() return paw.ui.messages[#paw.ui.messages].text end
+local function last_message() return paw.ui.messages()[#paw.ui.messages()].text end
 local function windows()
   local out = {}
   for _, win in ipairs(L.windows(paw.ui.layout)) do
@@ -201,7 +201,7 @@ test(":set says an unknown option is an error, and `?` shows a known one", funct
   start()
   paw.commands.exec("set master?")
   eq(last_message(), "E518: Unknown option: master", "unknown")
-  eq(paw.ui.messages[#paw.ui.messages].level, "error", "as an error")
+  eq(paw.ui.messages()[#paw.ui.messages()].level, "error", "as an error")
   paw.commands.exec("set zoom?")
   eq(last_message(), "zoom = " .. tostring(paw.opt.zoom), "a known option is shown")
   paw.commands.exec("set nosuch 3")

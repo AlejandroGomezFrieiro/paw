@@ -282,7 +282,7 @@ test("ex: :quantize moves the notes that play in its bars, and says so when they
   local steps = #api.undo_tree().states
 
   keys(":3quantize 1/4<CR>")
-  local said = paw.ui.messages[#paw.ui.messages].text
+  local said = paw.ui.messages()[#paw.ui.messages()].text
   eq(said, "4 notes on the grid of 1 beat already", "nothing moves")
   eq(#api.undo_tree().states, steps, "and nothing is an undo step")
 

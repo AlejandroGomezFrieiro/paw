@@ -256,7 +256,7 @@ test("in the device panel A automates the parameter at its value, on the lane ro
   near(points[1][2], value, 1e-6, "at the value it has")
   eq(paw.lanes.is_open(t), true, "the lanes shown as rows")
   eq(paw.cursor.lane_id(), lane.id, "the cursor on its row")
-  eq(paw.ui.messages[#paw.ui.messages].text:find("automated", 1, true) ~= nil, true, "and it says so")
+  eq(paw.ui.messages()[#paw.ui.messages()].text:find("automated", 1, true) ~= nil, true, "and it says so")
   keys("u")
   eq(d:lane("cutoff"), nil, "one undo step")
 end)

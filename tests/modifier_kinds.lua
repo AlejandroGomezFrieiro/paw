@@ -91,7 +91,7 @@ end)
 
 --- True when a message of paw holds `text`.
 local function said(text)
-  for _, m in ipairs(paw.ui.messages) do
+  for _, m in ipairs(paw.ui.messages()) do
     if m.text:find(text, 1, true) then return true end
   end
   return false

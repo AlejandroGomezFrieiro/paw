@@ -308,8 +308,8 @@ local record M
   --- The view of the window with the keyboard.
   focused: string
   --- Every message that the kernel keeps, oldest first: the last 500
-  --- (`paw.api.messages`). Read through a metatable.
-  messages: {Message}
+  --- (`paw.api.messages`). Each call gives a new list.
+  messages: function(): {Message}
   --- The message on the command row now (`paw.api.message_shown`). Read
   --- through a metatable. Set to nil, it goes from the row.
   message: Message
@@ -1945,17 +1945,22 @@ messages.show = function(message: Message)
   end
 end
 
---- `paw.ui.messages` and `paw.ui.message` read the messages that the
---- kernel keeps. The list is a value of its own, given as a field.
+M.messages = api.messages
+
+--- `paw.ui.message` reads the message that the kernel shows now. Set to
+--- nil, the message goes from the command row. Any other value is an
+--- error: `paw.notify` gives a message.
 local meta: metatable<M> = {
   __index = function(_: M, key: string): Message
     if key == "message" then return api.message_shown() end
-    if key == "messages" then return api.messages() as Message end
     return nil
   end,
   __newindex = function(self: M, key: string, value: Message)
     if key == "message" then
-      if value == nil then api.message_clear() end
+      if value ~= nil then
+        error("paw.ui.message can only be set to nil, to take the message off the command row: paw.notify gives a message", 2)
+      end
+      api.message_clear()
       return
     end
     rawset(self as {string: Message}, key, value)

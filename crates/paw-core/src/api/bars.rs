@@ -62,7 +62,7 @@ impl Shared {
     /// with the values of now.
     fn tabs_right_now(&self, width: i32) -> Option<Line> {
         let mut tabs = self.screen.bars.tabs.borrow_mut();
-        let right = tabs.get_mut(&self.screen.seat.get())?.right_mut()?;
+        let right = tabs.right_mut()?;
         let session = self.session.borrow();
         let project = &session.doc.project;
         let now = Now { moving: self.moving(), song: project.tempo_map(), project, now_ms: self.clock.now().as_ms() };
@@ -78,9 +78,7 @@ impl Shared {
             Bar::Status => bars::paint_status(&mut grid, &highlights, area, &self.status_now(area.w)),
             Bar::Tabs => {
                 let right = self.tabs_right_now(area.w);
-                if let Some(tabs) = self.screen.bars.tabs.borrow().get(&self.screen.seat.get()) {
-                    bars::paint_tabs(&mut grid, &highlights, area, tabs, right.as_ref());
-                }
+                bars::paint_tabs(&mut grid, &highlights, area, &self.screen.bars.tabs.borrow(), right.as_ref());
             }
             Bar::Command => {
                 let command = self.screen.bars.command.borrow();
@@ -91,10 +89,17 @@ impl Shared {
     }
 }
 
-/// Ask Lua for the segments of the status row that it gives again at an
-/// interval and that are due now (`paw._kernel.status`).
+/// Ask Lua for the segments of the status row and of the tab line that it
+/// gives again at an interval and that are due now (`paw._kernel.status`).
 fn ask_status(lua: &Lua, shared: &Shared) -> mlua::Result<()> {
-    let due = shared.screen.bars.status.borrow().due(shared.clock.now());
+    let now = shared.clock.now();
+    let bars = &shared.screen.bars;
+    let mut due = bars.status.borrow().due(now);
+    if let Some(right) = bars.tabs.borrow_mut().right_mut() {
+        due.extend(right.due(now));
+    }
+    due.sort_unstable();
+    due.dedup();
     if due.is_empty() {
         return Ok(());
     }
@@ -107,7 +112,7 @@ fn ask_status(lua: &Lua, shared: &Shared) -> mlua::Result<()> {
 /// (`paw._kernel.render_live`). False when the frame must be drawn whole.
 pub(crate) fn live_frame(lua: &Lua, shared: &Shared, lua_asked: bool) -> mlua::Result<bool> {
     ask_status(lua, shared)?;
-    let by_kernel = !lua_asked && !shared.screen.live_lua.get() && shared.screen.grid.borrow().live_all_bars();
+    let by_kernel = !lua_asked && !shared.screen.bars.live_lua.get() && shared.screen.grid.borrow().live_all_bars();
     if !by_kernel {
         return super::render_live(lua, shared);
     }
@@ -163,7 +168,11 @@ functions! {
     /// The new text of the segment `id` of the status row, which paw asked
     /// for (`paw._kernel.status`).
     fn status_answer(_, sh, id: u32, pieces: Data<Vec<Piece>>) -> () {
-        sh.screen.bars.status.borrow_mut().answer(id, pieces.0, sh.clock.now());
+        let now = sh.clock.now();
+        if let Some(right) = sh.screen.bars.tabs.borrow_mut().right_mut() {
+            right.answer(id, pieces.0.clone(), now);
+        }
+        sh.screen.bars.status.borrow_mut().answer(id, pieces.0, now);
         Ok(())
     }
     /// Describe the command row while no prompt is on it: the keys that
@@ -178,7 +187,7 @@ functions! {
     /// current one, the mark before its label, and the sections at its
     /// right end as for `status_set`.
     fn tabrow_set(_, sh, row: Data<TabRowIn>) -> () {
-        sh.screen.bars.tabs.borrow_mut().entry(sh.screen.seat.get()).or_default().set(row.0).map_err(mlua::Error::external)
+        sh.screen.bars.tabs.borrow_mut().set(row.0).map_err(mlua::Error::external)
     }
     /// Draw the row `bar` along a row of the screen as a live part, as a
     /// window of `paw.api.ui_compose` with `bar` is drawn.
@@ -200,13 +209,13 @@ functions! {
     /// whether it moves. paw draws a frame of the live parts with no Lua
     /// only when this is false.
     fn ui_live_lua(_, sh, ask: bool) -> () {
-        sh.screen.live_lua.set(ask);
+        sh.screen.bars.live_lua.set(ask);
         Ok(())
     }
     /// Keep the frames of what moves going for `ms` milliseconds (1500 when
     /// not given, a minute at most), for example after paw plays a note.
     fn ui_poke(_, sh, ms: Option<f64>) -> () {
-        let ms = ms.unwrap_or(1500.0);
+        let ms = ms.unwrap_or(crate::ticker::AFTER_STOP.as_secs_f64() * 1000.0);
         let ms = if ms.is_nan() { 0.0 } else { ms.clamp(0.0, LONGEST_POKE_MS) };
         let time = std::time::Duration::from_secs_f64(ms / 1000.0);
         let moves = sh.moves();

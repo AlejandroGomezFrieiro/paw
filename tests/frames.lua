@@ -153,18 +153,22 @@ end)
 
 --- A screen of one view in which nothing moves, so that the kernel draws
 --- each live part itself: the status line and the command line. The work
---- in slices that a new project starts is over.
+--- in slices that a new project starts is over. The status line holds only
+--- values that the kernel formats, and one component that runs at a whole
+--- frame.
 local function still_screen()
   T.fresh()
+  paw.statusline.setup({ sections = { a = { "mode" }, c = { "transport", "clock", "tempo" }, x = {} } })
   paw.ui.view("frames_still", { still = true, render = function(_, buf) buf:text(0, 0, "still") end })
   local L = require("paw.layout")
   T.after(function()
     paw.transport.stop()
+    paw.statusline.reset()
     L.restore({ { layout = L.default_tree() } })
     paw.ui.views:remove("frames_still")
   end)
   L.restore({ { layout = "frames_still" } })
-  T.advance(100)
+  T.advance_until(function() return #paw.slices.running() == 0 end, "the work in slices of the new project", 1000)
 end
 
 --- Play the song, and draw the first frame of the new layout: the windows
@@ -181,7 +185,11 @@ test("frames: while the song plays, the frames of a screen that the kernel draws
   local before = api.ui_frames()
   local calls = api.ui_ticks(30)
   local after = api.ui_frames()
-  eq({ calls.render_live, calls.timer, calls.render }, { 0, 0, 0 }, "no frame of Lua and no timer")
+  eq(
+    { calls.render_live, calls.timer, calls.render, calls.status },
+    { 0, 0, 0, 0 },
+    "no frame of Lua, no timer and no status component asked again"
+  )
   eq(after.live - before.live, 30, "30 frames of the live parts")
   eq(
     after.live - before.live - (after.unchanged - before.unchanged) > 0,
@@ -216,9 +224,33 @@ test("frames: a status line component runs as its update says while the song pla
   eq(calls.events, 1, "events: the whole frame before the frames of what moves")
   eq(calls.stopped, 0, "stopped: never while the song plays")
   eq(calls.every >= 4, true, "every 100 ms: asked again in the frames of half a second, " .. calls.every .. " times")
-  T.fails(function()
-    paw.status.component("frames_wrong", { update = "never", fn = function() return "x" end })
-  end, "update is", "an update that is none of these")
+end)
+
+test("frames: a status line component with an update that is not possible is refused", function()
+  local rows = {
+    { "never", "update is" },
+    { { every = math.huge }, "every is a number of milliseconds from 1 to 86400000, not inf" },
+    { { every = 0 }, "not 0" },
+    { { every = -5 }, "not %-5" },
+    { { every = "often" }, "not often" },
+  }
+  for _, row in ipairs(rows) do
+    T.fails(function()
+      paw.status.component("frames_wrong", { update = row[1], fn = function() return "x" end })
+    end, row[2], "update " .. paw.inspect(row[1]))
+  end
+  eq(paw.status.components:get("frames_wrong"), nil, "none is added")
+end)
+
+test("frames: a status line component with an option that is gone says what to give in its place", function()
+  T.after(function() paw.status.components:remove("frames_old") end)
+  paw.status.component("frames_old", { still = true, fn = function() return "x" end })
+  eq(
+    paw.ui.message.text,
+    'paw.status.component("frames_old"): `still` is gone, give `update = "events"` (the default) in its place',
+    "the message"
+  )
+  eq(paw.ui.message.level, "warn", "a warning")
 end)
 
 test("frames: a meter is drawn again exactly when a cell of it changes", function()
@@ -252,13 +284,32 @@ end)
 test("frames: after an audition with the song stopped, the frames go on until the meter it lit is at rest", function()
   T.fresh()
   local t = T.tone("Lead", 4)
-  t:play_note("A3", 100, 180)
   local before = api.ui_frames().live
+  t:play_note("A3", 100, 180)
   api.ui_ticks(600)
   local ticks = api.ui_frames().live - before
   eq(ticks > 0 and ticks < 600, true, "frames of what moves, then none: " .. ticks)
   eq(paw.ui.active(), false, "nothing moves")
-  eq(paw.draw.meters_falling(), false, "the meter it lit is at rest when the frames end")
+  local W, H = 120, 40
+  local last = api.ui_frame_snapshot(W, H)
+  local lives = 0
+  local function live_frame()
+    local frame = api.ui_frame_snapshot(W, H, true)
+    if frame then
+      last, lives = frame, lives + 1
+    end
+  end
+  t:play_note("A3", 100, 180)
+  T.advance_until(function()
+    live_frame()
+    return not paw.ui.active()
+  end, "the meter that the second audition lit to fall to rest", 5000)
+  live_frame()
+  eq(lives > 1, true, "frames of the live parts while the meter falls")
+  local whole = api.ui_frame_snapshot(W, H)
+  for row = 1, H do
+    eq(last.cells[row], whole.cells[row], "row " .. row .. ": the last frame of the live parts is the meter at rest")
+  end
 end)
 
 test("frames: a view that does not say what moves in it is drawn whole", function()

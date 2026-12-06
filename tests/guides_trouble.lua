@@ -16,7 +16,7 @@ local start = T.start
 --- place in it moves; the message itself does not.
 local function said(from)
   local out, seen = {}, from == nil
-  for _, m in ipairs(paw.ui.messages) do
+  for _, m in ipairs(paw.ui.messages()) do
     if seen then out[#out + 1] = m.text end
     if from and m.serial == from.serial then seen = true end
   end
@@ -24,7 +24,7 @@ local function said(from)
 end
 
 --- The last message now, for `said`.
-local function mark() return paw.ui.messages[#paw.ui.messages] end
+local function mark() return paw.ui.messages()[#paw.ui.messages()] end
 
 test("guide: fix no sound", function()
   start()
