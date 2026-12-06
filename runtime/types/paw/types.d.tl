@@ -1024,7 +1024,7 @@ local record types is base.Types, schema.Types
     opts: {string: string | number | boolean}
     dir: string
     children: {SavedNode}
-    scope: {SavedScope}
+    scope: {types.ScopeLevel}
     folds: {SavedFold}
     foldlevel: integer
     vzoom: SavedVZoom
@@ -1071,16 +1071,6 @@ local record types is base.Types, schema.Types
     closed: boolean
   end
 
-  record SavedScope
-    kind: string
-    id: integer
-    parts: {integer}
-    from: number
-    to: number
-    name: string
-    clip: integer
-  end
-
   record SavedTab
     name: string
     layout: SavedNode
@@ -1095,7 +1085,7 @@ local record types is base.Types, schema.Types
   record ProjectScreen
     default: SavedLayout
     seats: {string: SavedLayout}
-    scopes: {{SavedScope}}
+    scopes: {{types.ScopeLevel}}
     workspaces: {string: SavedLayout}
     workspace: string
     tab: integer

@@ -215,6 +215,15 @@ local record schema
     "role"
   end
 
+  enum ScopeKind
+    "group"
+    "part"
+    "parts"
+    "region"
+    "range"
+    "nest"
+  end
+
   enum StretchMode
     "auto"
     "tonal"
@@ -1585,6 +1594,16 @@ local record schema
     to: number
   end
 
+  record ScopeLevel
+    clip: integer
+    from: number
+    id: integer
+    kind: ScopeKind
+    name: string
+    parts: {integer}
+    to: number
+  end
+
   record ScreenLayout
     bars: {LayoutBar}
     root: LayoutNode
@@ -1850,6 +1869,7 @@ local record schema
     type Quantize = Quantize
     type Role = Role
     type SceneNodeT = SceneNodeT
+    type ScopeKind = ScopeKind
     type StretchMode = StretchMode
     type TakeFreshness = TakeFreshness
     type TestField = TestField
@@ -2000,6 +2020,7 @@ local record schema
     type ScenePlane = ScenePlane
     type SceneStyle = SceneStyle
     type ScopeExportOptions = ScopeExportOptions
+    type ScopeLevel = ScopeLevel
     type ScreenLayout = ScreenLayout
     type Send = Send
     type SigChange = SigChange

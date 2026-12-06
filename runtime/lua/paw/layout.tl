@@ -234,7 +234,7 @@ local record SpecNode is {string | SpecNode}
   current: integer
   tab: integer
   tabs: {SpecNode}
-  scope: {types.SavedScope}
+  scope: {types.ScopeLevel}
   folds: {types.SavedFold}
   foldlevel: integer
   vzoom: types.SavedVZoom
@@ -298,6 +298,8 @@ local type Mode = KeymapModule.Mode
 --- What a window's scope is (paw/scope.tl, which names this module's types).
 local record Scopes
   current: function(win?: contracts.Window): contracts.Scope
+  levels: function(win: contracts.Window): {types.ScopeLevel}
+  start: function(win: contracts.Window, levels: {types.ScopeLevel})
 end
 local record Paw is partial.Paw
   keymap: KeymapModule
@@ -2168,7 +2170,9 @@ function M.split(opts: SplitOptions): Node, string
   local win = M.leaf(name, {buf = buf})
   -- A new window shows the part of the song that the one it is split
   -- from shows, as Vim's windows keep their folds.
-  win.scope = cur and cur.scope
+  if cur and paw.scope then
+    paw.scope.start(win, paw.scope.levels(cur))
+  end
   win.folds = cur and copy_folds(cur.folds)
   win.foldlevel = cur and cur.foldlevel
   win.vzoom = cur and copy(cur.vzoom)
@@ -2766,7 +2770,7 @@ function M.tab_title(t: Tab): string
   end
   local win = t.win and M.find_id(t.layout, t.win) or first_window(t.layout)
   -- A window in a scope names its tab after the scope.
-  local scope = win and win.scope and paw.scope and paw.scope.current(win)
+  local scope = win and paw.scope and paw.scope.current(win)
   if scope then
     return scope.name
   end
@@ -2776,38 +2780,6 @@ end
 
 -- Saved layouts -------------------------------------------------------------------
 
---- A window's scope stack as plain data, outermost first.
-function M.scope_levels(s: contracts.Scope): {types.SavedScope}
-  local out: {types.SavedScope} = {}
-  while s do
-    table.insert(
-      out, 1, {kind = s.kind, id = s.id, parts = s.parts, from = s.from, to = s.to, name = s.name, clip = s.clip}
-    )
-    s = s.parent
-  end
-  return out
-end
-local scope_levels = M.scope_levels
-
---- A scope stack from its plain data: the innermost level, each naming its parent.
-function M.scope_chain(levels: {types.SavedScope}): contracts.Scope
-  local s: contracts.Scope
-  for _, level in ipairs(levels or {}) do
-    s = {
-      kind = level.kind as contracts.ScopeKind,
-      id = level.id,
-      parts = level.parts,
-      from = level.from,
-      to = level.to,
-      name = level.name,
-      clip = level.clip,
-      parent = s,
-    }
-  end
-  return s
-end
-local scope_chain = M.scope_chain
-
 --- A tree of windows as plain data, for `paw.layouts` and to save. With
 --- `scopes`, each window's scope stack too: the project's screen keeps
 --- them, a named layout does not (its parts are another project's).
@@ -2815,8 +2787,9 @@ local function export(node: Node, scopes?: boolean): SpecNode
   local out: SpecNode = {size = node.size, weight = node.weight, min = node.min}
   if node.view then
     out.view, out.float_below, out.hidden = node.view, node.float_below, node.hidden or nil
-    if scopes and node.scope then
-      out.scope = scope_levels(node.scope)
+    local levels = scopes and paw.scope and paw.scope.levels(node)
+    if levels and #levels > 0 then
+      out.scope = levels
     end
     if scopes and node.folds and #node.folds > 0 then
       out.folds = copy_folds(node.folds) as {types.SavedFold}
@@ -2905,7 +2878,9 @@ local function import(spec: Spec): Node
         opts = copy(node_spec.opts or {}),
       }
     )
-    win.scope = scope_chain(node_spec.scope)
+    if node_spec.scope and paw.scope then
+      paw.scope.start(win, node_spec.scope)
+    end
     win.folds = copy_folds(node_spec.folds as {contracts.Fold})
     win.foldlevel = node_spec.foldlevel
     win.vzoom = copy(node_spec.vzoom) as contracts.VZoom
@@ -3844,7 +3819,7 @@ function M.setup()
       -- parts and regions.
       local function wide()
         for _, tw in ipairs(M.all_windows()) do
-          tw.win.scope, tw.win.folds, tw.win.foldlevel, tw.win.vzoom = nil, nil, nil, nil
+          tw.win.folds, tw.win.foldlevel, tw.win.vzoom = nil, nil, nil
           tw.win.pitch_folds, tw.win.note_zoom, tw.win.lanes = nil, nil, nil
         end
       end
