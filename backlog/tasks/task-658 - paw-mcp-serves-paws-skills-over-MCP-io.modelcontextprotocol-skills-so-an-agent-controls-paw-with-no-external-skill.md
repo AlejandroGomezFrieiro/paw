@@ -3,10 +3,10 @@ id: TASK-658
 title: >-
   paw-mcp serves paw's skills over MCP (io.modelcontextprotocol/skills), so an
   agent controls paw with no external skill
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-06T10:22:00Z'
-updated_date: '2026-12-06T10:23:00Z'
+updated_date: '2026-12-06T10:45:00Z'
 labels:
   - agent:builder
 milestone: m-6
