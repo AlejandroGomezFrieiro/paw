@@ -144,7 +144,7 @@ A view that paints for the graphical window (`paint`, see [The graphical fronten
 
 ### What paw asks the terminal
 
-At the start, paw asks the terminal what it is (XTVERSION), what its colors are (`OSC 10` and `11`), and how large a cell is in pixels. It also asks whether the terminal shows images with the kitty graphics protocol and how it takes them, which is through shared memory, a temporary file, or in the escape sequences, and whether it reports the pointer in pixels (mode 1016).
+At the start, paw asks the terminal what it is (XTVERSION), what its colors are (`OSC 10` and `11`, and its 16 colors with `OSC 4`), and how large a cell is in pixels. It also asks whether the terminal shows images with the kitty graphics protocol and how it takes them, which is through shared memory, a temporary file, or in the escape sequences, and whether it reports the pointer in pixels (mode 1016).
 
 The log gives the result, in a line that starts with `terminal:`.
 

@@ -1,5 +1,5 @@
 //! What a terminal says about itself when asked at startup: its colours
-//! (`OSC 10`/`11`), its cell size (`CSI 16 t`), its name (XTVERSION),
+//! (`OSC 10`/`11`, and its 16 colours by `OSC 4`), its cell size (`CSI 16 t`), its name (XTVERSION),
 //! whether it draws images (the graphics queries of [`crate::kitty::probe`]),
 //! whether it reports the pointer in pixels (DECRQM for mode 1016), ended
 //! by the answer to DA1, which every terminal gives after the others.
@@ -10,7 +10,11 @@ use crate::kitty::Transfer;
 
 /// Everything asked at once, before anything else reads the input.
 pub fn queries(out: &mut Vec<u8>) {
-    out.extend_from_slice(b"\x1b]10;?\x1b\\\x1b]11;?\x1b\\\x1b[16t\x1b[>q\x1b[?1016$p");
+    out.extend_from_slice(b"\x1b]10;?\x1b\\\x1b]11;?\x1b\\");
+    for index in 0..16 {
+        out.extend_from_slice(format!("\x1b]4;{index};?\x1b\\").as_bytes());
+    }
+    out.extend_from_slice(b"\x1b[16t\x1b[>q\x1b[?1016$p");
     crate::kitty::probe(out);
     out.extend_from_slice(b"\x1b[c");
 }
@@ -25,6 +29,8 @@ pub enum Answer {
     Cell(u16, u16),
     /// An `OSC 10`/`11` colour.
     Color(u32, (u8, u8, u8)),
+    /// An `OSC 4` colour: one of the 16 colours of the terminal.
+    Palette(u8, (u8, u8, u8)),
     /// A graphics answer: the image id and the message.
     Graphics(u32, String),
     /// XTVERSION: the terminal's name and version.
@@ -79,8 +85,16 @@ pub fn parse(buf: &mut Vec<u8>) -> Vec<Answer> {
             b']' => {
                 if let Some((n, rgb)) = text.split_once(";rgb:") {
                     let parts: Vec<u8> = rgb.split('/').filter_map(channel).collect();
-                    if let (Ok(n), &[r, g, b]) = (n.parse(), &parts[..]) {
-                        out.push(Answer::Color(n, (r, g, b)));
+                    if let &[r, g, b] = &parts[..] {
+                        match n.strip_prefix("4;").map(str::parse::<u8>) {
+                            Some(Ok(index)) => out.push(Answer::Palette(index, (r, g, b))),
+                            Some(Err(_)) => {}
+                            None => {
+                                if let Ok(n) = n.parse() {
+                                    out.push(Answer::Color(n, (r, g, b)));
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -116,6 +130,8 @@ fn channel(s: &str) -> Option<u8> {
 pub struct Probe {
     pub fg: Option<(u8, u8, u8)>,
     pub bg: Option<(u8, u8, u8)>,
+    /// The 16 colours of the terminal (`OSC 4`), each when it said.
+    pub palette: [Option<(u8, u8, u8)>; 16],
     pub cell: Option<(u16, u16)>,
     /// How to send images, when the terminal draws them.
     pub transfer: Option<Transfer>,
@@ -134,6 +150,11 @@ impl Probe {
                 Answer::Cell(w, h) if w > 0 && h > 0 => self.cell = Some((w, h)),
                 Answer::Color(10, c) => self.fg = Some(c),
                 Answer::Color(11, c) => self.bg = Some(c),
+                Answer::Palette(index, c) => {
+                    if let Some(slot) = self.palette.get_mut(usize::from(index)) {
+                        *slot = Some(c);
+                    }
+                }
                 Answer::Graphics(id, msg) => {
                     graphics.extend_from_slice(format!("\x1b_Gi={id};{msg}\x1b\\").as_bytes());
                     self.transfer = crate::kitty::probe_answers(graphics);
@@ -143,6 +164,15 @@ impl Probe {
                 _ => {}
             }
         }
+    }
+
+    /// The 16 colours of the terminal, when it said each of them.
+    pub fn sixteen(&self) -> Option<[(u8, u8, u8); 16]> {
+        let mut colours = [(0, 0, 0); 16];
+        for (slot, said) in colours.iter_mut().zip(self.palette) {
+            *slot = said?;
+        }
+        Some(colours)
     }
 
     /// Whether the terminal itself puts images above text and keeps them
@@ -221,12 +251,29 @@ mod tests {
     }
 
     #[test]
+    fn the_sixteen_colours_are_known_only_when_the_terminal_said_each() {
+        let mut probe = Probe::default();
+        let mut buf = b"\x1b]4;1;rgb:f3f3/8b8b/a8a8\x1b\\".to_vec();
+        probe.hear(parse(&mut buf), &mut Vec::new());
+        assert_eq!(probe.palette[1], Some((0xf3, 0x8b, 0xa8)));
+        assert_eq!(probe.sixteen(), None, "one colour of 16");
+        let mut all = Vec::new();
+        for index in 0..16u8 {
+            all.extend_from_slice(format!("\x1b]4;{index};rgb:{index:02x}/00/ff\x07").as_bytes());
+        }
+        probe.hear(parse(&mut all), &mut Vec::new());
+        let sixteen = probe.sixteen().expect("all 16 said");
+        assert_eq!((sixteen[0], sixteen[15]), ((0, 0, 0xff), (0x0f, 0, 0xff)));
+    }
+
+    #[test]
     fn the_queries_end_with_da1() {
         let mut out = Vec::new();
         queries(&mut out);
         crate::kitty::probe_done();
         let text = String::from_utf8_lossy(&out);
         assert!(text.starts_with("\x1b]10;?\x1b\\"));
+        assert!(text.contains("\x1b]4;0;?\x1b\\") && text.contains("\x1b]4;15;?\x1b\\"), "the 16 colours");
         assert!(text.contains("\x1b_Gi=31,s=1,v=1,a=q,t=d,f=32;"));
         assert!(text.ends_with("\x1b[c"));
     }

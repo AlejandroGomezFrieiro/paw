@@ -55,6 +55,7 @@ end
 -- paw.opt.part_height = "auto" -- rows per part in the terminal; a number to fix it
 -- paw.opt.header_width = "auto" -- columns for the terminal's part headers
 -- paw.opt.termcolors = "auto"   -- "true" for 24-bit colour, "256", or "auto" to ask the terminal
+-- paw.opt.termpalette = true    -- the terminal's colours and background; false for paw's own palette
 -- paw.opt.ascii = false         -- draw the terminal with plain ASCII characters only
 -- paw.opt.curve_glyphs = "sextant" -- curves in cells: "sextant" (connected), "braille" (dots) or "line"
 -- paw.opt.braille = true        -- false draws curves as lines, whatever curve_glyphs says
