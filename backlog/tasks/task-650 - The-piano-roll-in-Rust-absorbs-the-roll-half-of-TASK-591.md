@@ -4,6 +4,7 @@ title: The piano roll in Rust (absorbs the roll half of TASK-591)
 status: To Do
 assignee: []
 created_date: '2026-12-06T07:58:00Z'
+updated_date: '2026-12-06T14:02:00Z'
 labels:
   - agent:builder
 milestone: m-23
@@ -37,3 +38,9 @@ D7 of the plan of TASK-617 (ADR 0127, Rust draws and Lua describes). Size L. Rea
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+From TASK-637: the scroll of the piano roll moves to ViewStates with its painter here (its top is nil before the first draw).
+<!-- SECTION:NOTES:END -->
