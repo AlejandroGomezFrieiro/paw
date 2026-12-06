@@ -752,6 +752,54 @@ mod props {
         }
     }
 
+    impl Rig {
+        fn apply(&mut self, op: Op) -> Result<(), TestCaseError> {
+            match op {
+                Op::Write { row, text, style } => {
+                    let clip = self.kernel.rect();
+                    self.kernel.text(clip, 0, i32::from(row % self.kernel.height), &text, style);
+                    self.put();
+                }
+                Op::Paint => self.paint()?,
+                Op::Resize(width, height) => {
+                    let old = (self.kernel.width, self.kernel.height);
+                    *self.terminal.size.lock().expect("the size") = (width, height);
+                    self.put();
+                    self.paint()?;
+                    if old != (width, height) {
+                        prop_assert!(self.terminal.take().is_empty(), "a frame of the old size is not written");
+                        self.screen = Screen::left_over(usize::from(width), usize::from(height));
+                    }
+                    let mut grid = Grid::new(width, height);
+                    let clip = grid.rect();
+                    grid.text(clip, 0, 0, "new", Style::default());
+                    self.kernel = grid;
+                    self.put();
+                }
+                Op::FailNext => *self.terminal.refuse.lock().expect("the switch") = true,
+            }
+            Ok(())
+        }
+
+        /// Run `ops` from the first frame, then paint the last frame.
+        fn run(ops: Vec<Op>) -> Result<(), TestCaseError> {
+            let mut rig = Rig::new();
+            rig.put();
+            rig.paint()?;
+            for op in ops {
+                rig.apply(op)?;
+            }
+            *rig.terminal.refuse.lock().expect("the switch") = false;
+            rig.put();
+            rig.paint()
+        }
+    }
+
+    #[test]
+    fn a_terminal_made_smaller_and_then_its_old_size_again_shows_each_cell_of_the_next_frame() {
+        Rig::run(vec![Op::Resize(3, 2), Op::Resize(6, 4)]).unwrap();
+    }
+
     proptest! {
         #![proptest_config(config())]
 
@@ -760,38 +808,7 @@ mod props {
         /// painted at the size of the terminal.
         #[test]
         fn the_screen_shows_the_last_frame_of_its_size(ops in prop::collection::vec(op(), 1..40)) {
-            let mut rig = Rig::new();
-            rig.put();
-            rig.paint()?;
-            for op in ops {
-                match op {
-                    Op::Write { row, text, style } => {
-                        let clip = rig.kernel.rect();
-                        rig.kernel.text(clip, 0, i32::from(row % rig.kernel.height), &text, style);
-                        rig.put();
-                    }
-                    Op::Paint => rig.paint()?,
-                    Op::Resize(width, height) => {
-                        let old = (rig.kernel.width, rig.kernel.height);
-                        *rig.terminal.size.lock().expect("the size") = (width, height);
-                        rig.put();
-                        rig.paint()?;
-                        if old != (width, height) {
-                            prop_assert!(rig.terminal.take().is_empty(), "a frame of the old size is not written");
-                            rig.screen = Screen::left_over(usize::from(width), usize::from(height));
-                        }
-                        let mut grid = Grid::new(width, height);
-                        let clip = grid.rect();
-                        grid.text(clip, 0, 0, "new", Style::default());
-                        rig.kernel = grid;
-                        rig.put();
-                    }
-                    Op::FailNext => *rig.terminal.refuse.lock().expect("the switch") = true,
-                }
-            }
-            *rig.terminal.refuse.lock().expect("the switch") = false;
-            rig.put();
-            rig.paint()?;
+            Rig::run(ops)?;
         }
     }
 }

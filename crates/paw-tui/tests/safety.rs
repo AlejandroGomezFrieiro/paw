@@ -49,8 +49,10 @@ fn a_disk_that_fills_up_stops_the_take_and_keeps_it() {
         r#"{RECORD}
 paw.transport.record()
 -- The take stops by itself, and its clip comes after.
-while paw.transport.playing or paw.api.transport_get().closing > 0 do
+local turns = 0
+while (paw.transport.playing or paw.api.transport_get().closing > 0) and turns < 300 do
   paw.wait(100)
+  turns = turns + 1
 end
 paw.flush()
 local clips = mic:clips()
@@ -289,7 +291,7 @@ paw.wait(20000)
     while lines.next().expect("the script started").unwrap() != "recorded" {}
     child.kill().unwrap();
     child.wait().unwrap();
-    let copied = Command::new("cp").arg("-r").arg(dir.join("proj")).arg(dir.join("moved")).status().unwrap();
+    let copied = Command::new("cp").arg("-a").arg(dir.join("proj")).arg(dir.join("moved")).status().unwrap();
     assert!(copied.success());
     let beats = |stdout: &str| -> f64 {
         stdout.lines().find_map(|l| l.strip_prefix("beats\t")).and_then(|b| b.parse().ok()).unwrap()

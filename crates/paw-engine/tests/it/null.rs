@@ -4,8 +4,6 @@
 //! or edited in place. Each render plays blocks of uneven sizes. The size of
 //! a block is not one of the rows: automation moves once a block, so blocks
 //! of another size give other samples.
-#![cfg_attr(test, expect(clippy::cast_possible_truncation, reason = "debt: pay down"))]
-#![cfg_attr(test, expect(clippy::cast_precision_loss, reason = "debt: pay down"))]
 
 use std::sync::{Arc, Mutex};
 
@@ -48,12 +46,15 @@ enum Clips {
 struct Recipe {
     sleep: Toggle,
     pool: Toggle,
+    /// The threads of the pool, when `pool` is on from the start.
+    threads: u32,
     clips: Clips,
 }
 
 const PLAIN: Recipe = Recipe {
     sleep: Toggle::Off,
     pool: Toggle::Off,
+    threads: 0,
     clips: Clips::List,
 };
 
@@ -61,7 +62,9 @@ const PLAIN: Recipe = Recipe {
 const ROWS: &[(&str, Recipe, Recipe)] = &[
     ("devices that sleep", PLAIN, Recipe { sleep: Toggle::On, ..PLAIN }),
     ("sleep turned off and on while playing", PLAIN, Recipe { sleep: Toggle::Every(400), ..PLAIN }),
-    ("a pool of 3 threads", PLAIN, Recipe { pool: Toggle::On, ..PLAIN }),
+    ("a pool of 2 threads", PLAIN, Recipe { pool: Toggle::On, threads: 2, ..PLAIN }),
+    ("a pool of 3 threads", PLAIN, Recipe { pool: Toggle::On, threads: 3, ..PLAIN }),
+    ("a pool of 8 threads", PLAIN, Recipe { pool: Toggle::On, threads: 8, ..PLAIN }),
     ("a pool given and taken while playing", PLAIN, Recipe { pool: Toggle::Every(20), ..PLAIN }),
     ("clips sent as pieces", PLAIN, Recipe { clips: Clips::Pieces, ..PLAIN }),
     (
@@ -99,7 +102,16 @@ impl Device for Recorder {
 }
 
 fn tone() -> Arc<AudioData> {
-    let wave = |f: f32| (0..44100 * 4).map(|i| (i as f32 * f).sin()).collect::<Vec<f32>>().into();
+    let wave = |f: f32| {
+        let mut phase = 0.0f32;
+        let samples: Vec<f32> = std::iter::repeat_with(|| {
+            phase += f;
+            (phase - f).sin()
+        })
+        .take(44100 * 4)
+        .collect();
+        samples.into()
+    };
     Arc::new(AudioData { sample_rate: 44100, channels: [wave(0.03), wave(0.05)] })
 }
 
@@ -128,30 +140,30 @@ fn region_copy(r: &AudioRegion) -> AudioRegion {
 /// to clip, so which clip ends a note and which starts it depends on
 /// their order.
 fn overlapping_clips(data: &Arc<AudioData>) -> Vec<ClipSet> {
-    const COUNT: usize = 24;
+    const COUNT: u8 = 24;
     (0..COUNT)
         .map(|c| {
             let mut set = ClipSet::default();
-            let start = (c % 7) as f64 * 1.5;
-            for i in 0..12usize {
-                let at = start + i as f64 * 0.5;
-                let length = 0.5 + (c % 3) as f64 * 0.25;
-                set.push_note(at, at + length, 48 + (i % 5) as u8, 0.3 + 0.02 * c as f32);
-                let ctl = Ctl::Cc(1 + (i % 2) as u8);
-                set.push_event(at, EventKind::Control { ctl, value: c as f64 / COUNT as f64, ch: 0 });
+            let start = f64::from(c % 7) * 1.5;
+            for i in 0..12u8 {
+                let at = start + f64::from(i) * 0.5;
+                let length = 0.5 + f64::from(c % 3) * 0.25;
+                set.push_note(at, at + length, 48 + i % 5, 0.3 + 0.02 * f32::from(c));
+                let ctl = Ctl::Cc(1 + i % 2);
+                set.push_event(at, EventKind::Control { ctl, value: f64::from(c) / f64::from(COUNT), ch: 0 });
             }
             if c % 4 == 0 {
-                set.push_event(start + 0.25, EventKind::Program { program: c as u8, bank: None, ch: 0 });
+                set.push_event(start + 0.25, EventKind::Program { program: c, bank: None, ch: 0 });
             }
             set.finish();
             if c % 3 == 0 {
                 set.audio.push(AudioRegion {
-                    offset: 0.05 * c as f64,
+                    offset: 0.05 * f64::from(c),
                     gain: 0.25,
                     fade_in: 0.1,
                     fade_out: 0.2,
                     declick_in: true,
-                    ..region(data, start, start + 3.0 + c as f64 * 0.1)
+                    ..region(data, start, start + 3.0 + f64::from(c) * 0.1)
                 });
             }
             set
@@ -211,11 +223,11 @@ fn list_after(clips: &[ClipSet]) -> ClipSet {
 /// region that `SEEK_ON` lands in the middle of. As pieces, they come in
 /// reverse order.
 fn regions(data: &Arc<AudioData>, recipe: Recipe) -> ClipSet {
-    let mut regions: Vec<AudioRegion> = (0..200usize)
+    let mut regions: Vec<AudioRegion> = (0..200u8)
         .map(|k| {
-            let start = k as f64 * 0.0625;
+            let start = f64::from(k) * 0.0625;
             let short = AudioRegion {
-                offset: (k % 7) as f64 * 0.1,
+                offset: f64::from(k % 7) * 0.1,
                 fade_in: 0.01,
                 fade_out: 0.02,
                 declick_in: true,
@@ -239,9 +251,9 @@ fn regions(data: &Arc<AudioData>, recipe: Recipe) -> ClipSet {
 fn phrase(n: u32) -> ClipSet {
     let mut clips = ClipSet::default();
     for section in [0.0, 40.0] {
-        for step in 0..24 {
-            let at = section + step as f64 * 0.25;
-            let key = 36 + ((n as usize * 7 + step * 5) % 40) as u8;
+        for step in 0..24u8 {
+            let at = section + f64::from(step) * 0.25;
+            let key = 36 + u8::try_from((n * 7 + u32::from(step) * 5) % 40).unwrap();
             clips.push_note(at, at + 0.2, key, 0.8);
         }
     }
@@ -301,9 +313,9 @@ fn rich_fixture(recipe: Recipe) -> Rig {
             let factory = registry.get(kind).unwrap();
             let dev = DeviceSlot(next);
             next += 1;
-            rig.send(Msg::insert_device(dev, factory.create(SR as f32, MAX_BLOCK).unwrap().device));
+            rig.send(Msg::insert_device(dev, factory.create(48000.0, MAX_BLOCK).unwrap().device));
             if dev.0 % 3 == 1 {
-                let base = factory.info().params.len() as u32;
+                let base = u32::try_from(factory.info().params.len()).unwrap();
                 let path = Box::new(HostPath::new(base, 9000, MAX_BLOCK));
                 rig.send(Msg::SetHost { device: dev, path });
                 rig.send(Msg::SetParam { device: dev, param: base, value: 50.0 });
@@ -348,7 +360,7 @@ fn rich_fixture(recipe: Recipe) -> Rig {
     rig.send(Msg::SetSchedule(Box::new(Schedule::new(list, 0))));
     rig.send(Msg::SetTempo(120.0));
     if recipe.pool == Toggle::On {
-        rig.engine.set_pool(Some(Box::new(Pool::new(3))));
+        rig.engine.set_pool(Some(Box::new(Pool::new(recipe.threads as usize))));
     }
     rig.send(Msg::Play);
     rig
@@ -369,6 +381,8 @@ struct Render {
     out: Vec<u32>,
     seen: Vec<String>,
     meters: Vec<u32>,
+    /// The blocks that devices ran and the blocks that they slept.
+    blocks: (u64, u64),
 }
 
 fn render(recipe: Recipe) -> Render {
@@ -409,9 +423,9 @@ fn render(recipe: Recipe) -> Render {
         done += size;
         block += 1;
     }
-    check_render(&mut rig, recipe);
+    let blocks = check_render(&mut rig, recipe);
     let seen = rig.seen.lock().unwrap().clone();
-    Render { out, seen, meters }
+    Render { out, seen, meters, blocks }
 }
 
 fn change_clips(rig: &mut Rig, clips: Clips) {
@@ -434,17 +448,21 @@ fn change_clips(rig: &mut Rig, clips: Clips) {
 
 /// What each render must show of itself: devices sleep only with sleep on,
 /// a pool shares work, and nothing leaks.
-fn check_render(rig: &mut Rig, recipe: Recipe) {
+fn check_render(rig: &mut Rig, recipe: Recipe) -> (u64, u64) {
     let shared = rig.engine.shared().clone();
     let (runs, sleeps) = shared.device_blocks();
     assert!(runs > 0, "{recipe:?}: devices run");
     match recipe.sleep {
         Toggle::Off => assert_eq!(sleeps, 0, "{recipe:?}: with sleep off, every device runs"),
-        _ => assert!(sleeps > 0, "{recipe:?}: through the silence devices sleep"),
+        Toggle::On | Toggle::Every(_) => assert!(sleeps > 0, "{recipe:?}: through the silence devices sleep"),
+    }
+    if recipe.pool == Toggle::On {
+        assert_eq!(shared.threads(), recipe.threads, "{recipe:?}: the threads of the pool");
     }
     assert_eq!(shared.shared_groups() > 0, recipe.pool != Toggle::Off, "{recipe:?}: a pool shares groups");
     rig.handle.collect_garbage();
     assert_eq!(shared.leaked(), 0, "{recipe:?}: nothing leaks");
+    (runs, sleeps)
 }
 
 #[test]
@@ -468,5 +486,10 @@ fn each_way_to_render_the_rich_project_sounds_the_same() {
         assert_eq!(want.out.len(), got.out.len(), "{what}: the length");
         assert!(want.seen == got.seen, "{what}: part 1 gets the same events");
         assert_eq!(want.meters, got.meters, "{what}: the meters at each event");
+        if variant.sleep == Toggle::On {
+            let ((plain, _), (runs, sleeps)) = (want.blocks, got.blocks);
+            assert_eq!(runs + sleeps, plain, "{what}: each block of a device runs or sleeps");
+            assert!(sleeps * 3 > plain, "{what}: a third of the blocks of the devices sleep: {sleeps} of {plain}");
+        }
     }
 }

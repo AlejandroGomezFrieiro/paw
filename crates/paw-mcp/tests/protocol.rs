@@ -626,7 +626,7 @@ fn escape_hatches_with_allow_eval() {
         if !failed {
             break text;
         }
-        assert!(text.contains("went away") && failures.len() < 2, "the kernel on its way out: {text} after {failures:?}");
+        assert!(text.contains("went away") && failures.is_empty(), "the kernel on its way out: {text} after {failures:?}");
         failures.push(text);
     };
     assert!(

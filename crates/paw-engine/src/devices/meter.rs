@@ -653,8 +653,16 @@ mod tests {
                 near("integrated", analysis.integrated, 0.1);
                 near("true_peak", Some(analysis.true_peak), 0.1);
                 near("sample_peak", Some(analysis.sample_peak), 0.02);
-                near("correlation", Some(analysis.correlation), 0.1);
+                let correlation_limit = if analysis.correlation.abs() > 0.999 { 1e-3 } else { 0.1 };
+                near("correlation", Some(analysis.correlation), correlation_limit);
                 if *steady {
+                    for (name, channel) in [("rms_l", &left), ("rms_r", &right)] {
+                        let tail = &channel[channel.len() - sr as usize / 2..];
+                        let power = tail.iter().map(|v| f64::from(*v).powi(2)).sum::<f64>() / tail.len() as f64;
+                        if power > 0.0 {
+                            near(name, Some(10.0 * power.log10()), 0.05);
+                        }
+                    }
                     near("momentary", analysis.momentary_max, 0.05);
                     near("short_term", analysis.short_term_max, 0.05);
                     let spec = LoudnessSpec::new(f64::from(sr), 3.0);

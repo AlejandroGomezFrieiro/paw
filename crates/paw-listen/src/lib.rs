@@ -191,6 +191,10 @@ impl Player {
 
     /// Write what would be played, at `rate`, to a WAV file, as
     /// [`Player::play`] moves the time: what tests listen through.
+    ///
+    /// # Errors
+    ///
+    /// When the file cannot be made.
     pub fn stepped_file(path: &Path, rate: u32) -> Result<Self> {
         let wav = Wav::create(path, rate).with_context(|| format!("writing {}", path.display()))?;
         Ok(Self { jitter: Arc::new(Mutex::new(Jitter::new(rate))), output: Output::Stepped(Mutex::new(wav)) })
