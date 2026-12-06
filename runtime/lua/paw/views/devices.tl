@@ -170,41 +170,29 @@ paw.seats.keep(
   function(): boolean return false end
 )
 
+--- The part of the cursor of each seat at its last sync. A draw of the
+--- view syncs again when the cursor went to another part: a move of the
+--- cursor calls no Lua for the watches.
+local synced: {integer: integer} = {}
+
 --- Say to the kernel which part each window of this seat measures: the
 --- part that a window of the view in the current tab shows, and end the
 --- watches of the seat's other windows with one call. The loudness of a chain costs work on the audio
 --- thread, so only the parts that the windows show have it. It runs when
 --- a window shows the view, hides it, closes or shows another buffer, on
---- a pin, and when the cursor, the window, the tab or the parts change,
---- in a seat that opens, and in each seat when another project opens.
-local sync_watches: function()
-
---- The seats that show a devices window, and the handle of the listener of
---- the moves of the cursor while one does: with none, a move calls no Lua.
-local showing: {integer: boolean} = {}
-local cursor_listener: integer
-
-local function follow_cursor(seat: integer, shows: boolean)
-  showing[seat] = shows or nil
-  if next(showing) and not cursor_listener then
-    cursor_listener = events.on(kernel.cursor_moved, function() sync_watches() end)
-  elseif not next(showing) and cursor_listener then
-    events.off(cursor_listener)
-    cursor_listener = nil
-  end
-end
-
-sync_watches = function()
+--- a pin, when the window, the tab or the parts change, at a draw after
+--- the cursor went to another part, in a seat that opens, and in each
+--- seat when another project opens.
+local function sync_watches()
   local seat = paw.seats.current
+  synced[seat] = paw.cursor.part_id()
   if not paw.layout.find(paw.ui.layout, "devices") then
-    follow_cursor(seat, false)
     if declared then
       api.meter_watch_clear(watchers_of(seat))
       declared = false
     end
     return
   end
-  follow_cursor(seat, true)
   declared = true
   local keep: {string} = {}
   for _, win in ipairs(paw.layout.windows()) do
@@ -1130,6 +1118,9 @@ function view:fit_rows(width: integer): integer
 end
 
 function view:render(buf: contracts.Buf, ctx: contracts.RenderContext)
+  if synced[paw.seats.current] ~= paw.cursor.part_id() then
+    sync_watches()
+  end
   local part = self:part()
   local tree = current_tree(self)
   local name, context = title(self, part, tree, ctx.focused)
