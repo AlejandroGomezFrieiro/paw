@@ -4,10 +4,10 @@ title: 'paw-model 3: split model.rs and make the crate paw-model; it builds for 
 status: To Do
 assignee: []
 created_date: '2026-11-23T07:03:00Z'
-updated_date: '2026-12-01T06:36:00Z'
+updated_date: '2026-12-06T19:54:00Z'
 labels:
   - agent:builder
-milestone: m-10
+milestone: m-22
 dependencies:
   - TASK-312.3
 parent_task_id: TASK-95
@@ -62,4 +62,6 @@ Remaining blockers of paw-model after P95: paw_engine::MAX_PAIRS in document/dev
 2026-11-30: moved from m-10 to m-18 for planning (owner agreed): long-horizon, nothing in m-15, m-16 or m-17 waits on it.
 
 2026-12-01: moved to m-10. The roadmap puts this bundle before LOCK, and the rework (m-10, m-16, m-17) ends at LOCK; the owner agreed to move the LOCK tickets into a focus milestone.
+
+Milestone moved from m-10 to m-22: a crate split of the seams (paw-model).
 <!-- SECTION:NOTES:END -->
