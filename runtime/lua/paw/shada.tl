@@ -24,6 +24,7 @@ local fs = require("paw.fs")
 local cmdline = require("paw.cmdline")
 local options = require("paw.options")
 local cursor = require("paw.cursor")
+local timegrid = require("paw.timegrid")
 local type partial = require("paw.partial")
 local type KeymapModule = require("paw.keymap")
 local type SeatsModule = require("paw.seats")
@@ -116,9 +117,23 @@ local function active(): boolean
   return enabled and options.opt.shada ~= false
 end
 
--- The project whose state is in memory, and where its cursor was last.
+--- The project whose state is in memory.
 local current: string
-local last: Place
+
+--- Where the cursor of the instance is, or nil when it is on no part. The
+--- kernel keeps the cursor: this module reads it when it writes, so that
+--- a move of the cursor calls no Lua.
+local function place_of(part: integer, tick: integer, lane: integer): Place
+  if not part then
+    return nil
+  end
+  return {part = part, beat = timegrid.beat(tick), lane = lane, view = paw.ui.focused}
+end
+
+local function place_now(): Place
+  local part, tick, _, lane = paw.seats.within(0, api.cursor_get)
+  return place_of(part, tick, lane)
+end
 
 local function read_user_file(): UserFile
   local data = fs.read_json(user_file) as UserFile
@@ -324,7 +339,7 @@ end
 
 -- What is a project's -----------------------------------------------------------
 
-local function write_project(path: string)
+local function write_project(path: string, place: Place)
   if not path or path == "" then
     return
   end
@@ -332,7 +347,7 @@ local function write_project(path: string)
     function()
       local out = keymap().shada_project() as ProjectFile
       out.version = 2
-      out.cursor = last
+      out.cursor = place
       fs.write_json(project_file_of(path), out)
     end
   )
@@ -377,17 +392,8 @@ function M.write()
     return
   end
   write_user()
-  write_project(current)
+  write_project(current, place_now())
 end
-
-events.on(
-  cursor.changed,
-  function(place: cursor.Place)
-    if place.part then
-      last = {part = place.part, beat = place.beat, lane = place.lane, view = paw.ui.focused}
-    end
-  end
-)
 
 events.on(
   kernel.project_loaded,
@@ -399,9 +405,10 @@ events.on(
     -- The project that closes writes first, and the user's file with it.
     if current then
       write_user()
-      write_project(current)
+      local closed = api.cursor_closed()
+      write_project(current, closed and place_of(closed.part, closed.tick, closed.lane))
     end
-    current, last = p.path, nil
+    current = p.path
     read_project(current)
   end
 )
@@ -410,10 +417,6 @@ events.on(
   events.exit,
   function()
     if active() then
-      local part = cursor.part_id()
-      if part then
-        last = {part = part, beat = cursor.beat, lane = nil, view = paw.ui.focused}
-      end
       M.write()
     end
   end

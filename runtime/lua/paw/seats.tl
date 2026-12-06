@@ -248,6 +248,7 @@ function M.close(id: integer, why?: string)
   -- Whatever was half done there ends with it.
   M.within(id, function() paw.emit("seat.closing", {seat = id}) end)
   seats[id] = nil
+  api.view_seat_close(id)
   if M.current == id then
     restore(0)
     M.current = 0

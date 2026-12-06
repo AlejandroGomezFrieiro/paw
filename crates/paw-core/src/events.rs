@@ -314,6 +314,34 @@ pub(crate) struct FilesChanged {
     pub paths: Vec<PathBuf>,
 }
 
+/// The edit cursor of a seat moved: where it is now. A seat other than
+/// the one of the turn moved its cursor in a turn of its own.
+#[derive(Debug, Clone, Serialize)]
+pub(crate) struct CursorMoved {
+    pub seat: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub part: Option<Id>,
+    pub beat: f64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub lane: Option<Id>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub take: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub source: Option<Id>,
+}
+
+/// A window of a view of a seat scrolled: `left` along its columns (a
+/// beat, or a column of the view) and `top` along its rows. `window` is 0
+/// for a view that no window shows.
+#[derive(Debug, Clone, Serialize)]
+pub(crate) struct ViewScrolled {
+    pub seat: u64,
+    pub window: u64,
+    pub view: String,
+    pub left: f64,
+    pub top: i64,
+}
+
 /// Each event of the kernel, by its name, with its payload.
 #[derive(Debug, Clone, Serialize)]
 #[serde(tag = "name", content = "payload")]
@@ -420,6 +448,10 @@ pub(crate) enum KernelEvent {
     ProcOutput(ProcOutput),
     #[serde(rename = "files.changed")]
     FilesChanged(FilesChanged),
+    #[serde(rename = "cursor.moved")]
+    CursorMoved(CursorMoved),
+    #[serde(rename = "view.scrolled")]
+    ViewScrolled(ViewScrolled),
 }
 
 impl KernelEvent {

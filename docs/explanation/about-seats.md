@@ -46,6 +46,13 @@ The rule has a consequence, which is that paw swaps a table that a module
 keeps as a whole. A new seat must get a new table, or two seats share one
 table.
 
+Some state of a view is not in Lua at all. The kernel keeps the edit
+cursor of each seat and the scroll of each window of the arrange view and
+the mixer, and `paw.cursor` reads and writes them there. A key that only
+moves the cursor then needs no Lua to put away or to tell, and the
+`cursor.moved` and `view.scrolled` events go only to a script that
+listens for them.
+
 ## Turns
 
 The kernel runs one turn at a time, and each turn runs in one seat. A timer

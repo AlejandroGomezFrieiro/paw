@@ -160,7 +160,7 @@ M.bands = registry.new("bands", "bands under the ruler", {changed = function() a
 --- Make the frontend get the state of the project again, when nothing in the
 --- project changed. This is for data that an extension adds to the state.
 function M.refresh()
-  M.revision = M.revision + 1
+  M.bump()
   api.ui_redraw()
 end
 

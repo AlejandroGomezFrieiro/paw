@@ -98,6 +98,8 @@ pub(crate) struct Shared {
     /// The descriptions of views and the marks of their layers that the
     /// Lua state gave (`paw.view`).
     pub(crate) views: RefCell<crate::views::Views>,
+    /// The cursor and the scroll of the views of each seat (`paw.cursor`).
+    pub(crate) view_state: RefCell<crate::view_state::ViewStates>,
     /// What Lua last read of the moves of each clip, for
     /// `paw.api.clip_control_changes`.
     pub(crate) control_reads: RefCell<crate::session::controls::reads::Reads>,
@@ -727,7 +729,7 @@ pub(crate) use functions;
 /// The typed functions of `paw.api` (`functions!`), as tools/apidoc.lua
 /// reads them, with each type that they name in `generator`.
 pub(crate) fn signatures(generator: &mut schemars::SchemaGenerator) -> Vec<typed::Signature> {
-    let areas: [fn(&mut schemars::SchemaGenerator) -> Vec<typed::Signature>; 14] = [
+    let areas: [fn(&mut schemars::SchemaGenerator) -> Vec<typed::Signature>; 15] = [
         calls::signatures,
         clips::signatures,
         harmony::signatures,
@@ -742,6 +744,7 @@ pub(crate) fn signatures(generator: &mut schemars::SchemaGenerator) -> Vec<typed
         project::signatures,
         undo::signatures,
         views::signatures,
+        view_state::signatures,
     ];
     areas.iter().flat_map(|area| area(generator)).collect()
 }
@@ -768,6 +771,7 @@ mod midi;
 mod engine;
 mod undo;
 mod views;
+mod view_state;
 mod screen;
 mod timers;
 mod live;
@@ -807,6 +811,7 @@ pub(crate) fn install(lua: &Lua, shared: &Rc<Shared>) -> mlua::Result<()> {
     engine::install(lua, &api, shared)?;
     undo::install(lua, &api, shared)?;
     views::install(lua, &api, shared)?;
+    view_state::install(lua, &api, shared)?;
     screen::install(lua, &api, shared)?;
     timers::install(lua, &api, shared)?;
     processes::install(lua, &api, shared)?;

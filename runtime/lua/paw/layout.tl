@@ -648,10 +648,14 @@ seats.keep(
   function(): {string: Node} return {} end
 )
 
+local type Side = contracts.ScrollSide
+
 --- A view with instances. `base` is the view's table: it never holds a
 --- field of `keys`. `order` lists the keys, `fresh` the keys that a split
 --- starts without, `start` what a new seat starts with, and `home` the
---- state when no window has the view (the seat keeps it).
+--- state when no window has the view (the seat keeps it). `scroll` names
+--- the keys that are the scroll of the window: the kernel keeps them, for
+--- each window and seat, and not the instance.
 local record Instanced
   base: {string: Kept}
   keys: {string: boolean}
@@ -660,8 +664,55 @@ local record Instanced
   start: Instance
   home: Instance
   meta: metatable<Instance>
+  scroll: {string: Side}
 end
 local instanced: {string: Instanced} = {}
+
+--- The window of each instance, by its id: the key of its scroll in the
+--- kernel. The home state has none, and its key is 0.
+local window_of: {Instance: integer} = setmetatable({}, {__mode = "k"})
+
+--- The value of the scroll key `k` of the view `name` in the window `id`,
+--- or what a new seat starts with before the first scroll.
+local function scroll_get(entry: Instanced, name: string, id: integer, k: string): Kept
+  local left, top = api.view_scroll(id, name)
+  local value: number
+  if entry.scroll[k] == "left" then
+    value = left
+  else
+    value = top
+  end
+  if value == nil then
+    return entry.start[k]
+  end
+  return value as Kept
+end
+
+--- Set the scroll key `k` of the view `name` in the window `id`. A value of
+--- nil gives it what a new seat starts with.
+local function scroll_set(entry: Instanced, name: string, id: integer, k: string, v: Kept)
+  local left, top: number, number
+  for key, side in pairs(entry.scroll) do
+    local value = key == k and v or scroll_get(entry, name, id, key)
+    if value == nil then
+      value = entry.start[key]
+    end
+    if side == "left" then
+      left = value as number
+    else
+      top = value as number
+    end
+  end
+  api.view_scroll_set(id, name, left or 0, math.floor(top or 0))
+end
+
+--- Give the instance `to` the scroll of the instance `from` (the home
+--- state when nil): the kernel keeps the scroll of each window.
+local function copy_scroll(entry: Instanced, name: string, from: Instance, to: integer)
+  if next(entry.scroll) then
+    api.view_scroll_copy(name, from and window_of[from] or 0, to)
+  end
+end
 
 --- True if a window is in use and shows the view `name`.
 local function shows(win: Node, name: string): boolean
@@ -702,12 +753,15 @@ function M.instance_of(win: Node): Instance
   win.instances = win.instances or {}
   local own = win.instances[name]
   if own and getmetatable(own) == entry.meta then
+    window_of[own] = window_of[own] or win.id
     return own
   end
   local was = bound[name]
   local from = was and was ~= win and was.instances and was.instances[name]
   own = copy_state(entry, from or entry.home, from ~= nil and shows(was, name), entry.meta)
+  copy_scroll(entry, name, from or nil, win.id)
   win.instances[name] = own
+  window_of[own] = win.id
   return own
 end
 
@@ -742,7 +796,11 @@ local function drop_instances(win: Node)
         bound[name] = other
       else
         entry.home = copy_state(entry, own, false)
+        copy_scroll(entry, name, own, 0)
       end
+    end
+    if entry and next(entry.scroll) then
+      api.view_scroll_forget(win.id, name)
     end
   end
   win.instances = nil
@@ -755,13 +813,16 @@ end
 --- view loaded again gives its table again: it keeps its state. A new
 --- table under the same name is a new view: its windows start from its
 --- home state.
-function M.instances<V>(name: string, def: V, keys: {string}, fresh?: {string})
+function M.instances<V>(name: string, def: V, keys: {string}, fresh?: {string}, scroll?: {string: Side})
   local base = def as {string: Kept}
   local had = instanced[name]
   if had and had.base == base then
     return
   end
-  local entry: Instanced = {base = base, keys = {}, order = keys, fresh = {}, home = {}}
+  local entry: Instanced = {base = base, keys = {}, order = keys, fresh = {}, home = {}, scroll = {}}
+  for k, side in pairs(scroll or {}) do
+    entry.scroll[k] = side
+  end
   for _, k in ipairs(fresh or {}) do
     entry.fresh[k] = true
   end
@@ -774,14 +835,18 @@ function M.instances<V>(name: string, def: V, keys: {string}, fresh?: {string})
   entry.start = copy(entry.home)
   -- An instance: its own fields of `keys`, the rest from the view.
   entry.meta = {
-    __index = function(_: Instance, k: string): Kept
-      if entry.keys[k] then
+    __index = function(own: Instance, k: string): Kept
+      if entry.scroll[k] then
+        return scroll_get(entry, name, window_of[own] or 0, k)
+      elseif entry.keys[k] then
         return nil
       end
       return base[k]
     end,
     __newindex = function(own: Instance, k: string, v: Kept)
-      if entry.keys[k] then
+      if entry.scroll[k] then
+        scroll_set(entry, name, window_of[own] or 0, k, v)
+      elseif entry.keys[k] then
         rawset(own, k, v)
       else
         base[k] = v
@@ -804,13 +869,17 @@ function M.instances<V>(name: string, def: V, keys: {string}, fresh?: {string})
     base,
     {
       __index = function(_: {string: Kept}, k: string): Kept
-        if entry.keys[k] then
+        if entry.scroll[k] then
+          return scroll_get(entry, name, window_of[current_state(name, entry)] or 0, k)
+        elseif entry.keys[k] then
           return current_state(name, entry)[k]
         end
         return nil
       end,
       __newindex = function(_: {string: Kept}, k: string, v: Kept)
-        if entry.keys[k] then
+        if entry.scroll[k] then
+          scroll_set(entry, name, window_of[current_state(name, entry)] or 0, k, v)
+        elseif entry.keys[k] then
           current_state(name, entry)[k] = v
         else
           rawset(base, k, v)
@@ -850,6 +919,7 @@ function M.bind(win: Node)
   end
   if latest and win.instances and win.instances[name] then
     win.instances[name] = copy_state(entry, latest, false, entry.meta)
+    copy_scroll(entry, name, latest ~= entry.home and latest or nil, win.id)
   end
   M.instance_of(win)
   bound[name] = win
@@ -896,7 +966,10 @@ function M.hand_over(from: Node, to: Node)
     return
   end
   M.bind(from)
-  to.instances = {[from.view] = M.instance_of(from)}
+  local own = M.instance_of(from)
+  copy_scroll(instanced[from.view], from.view, own, to.id)
+  window_of[own] = to.id
+  to.instances = {[from.view] = own}
   bound[from.view] = to
 end
 

@@ -174,6 +174,23 @@ local record kernel
       paths: {string}
    end
 
+   record CursorMoved is Payload
+      seat: integer
+      part: integer
+      beat: number
+      lane: integer
+      take: integer
+      source: integer
+   end
+
+   record ViewScrolled is Payload
+      seat: integer
+      window: integer
+      view: string
+      left: number
+      top: integer
+   end
+
    record KernelEvent
       name: string
       payload: Payload
@@ -228,6 +245,8 @@ local record kernel
    media_missing: events.Event<MediaMissing>
    proc_output: events.Event<ProcOutput>
    files_changed: events.Event<FilesChanged>
+   cursor_moved: events.Event<CursorMoved>
+   view_scrolled: events.Event<ViewScrolled>
 end
 
 return kernel

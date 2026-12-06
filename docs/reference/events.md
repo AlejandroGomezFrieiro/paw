@@ -22,6 +22,7 @@ Every event of paw is listed below, with the payload that its handler gets.
 - Some events ask a question, namely `edit.before`, `project.saving` and `key.pre`. A handler that returns `false, "why"` refuses the action, and `paw.emit` then returns `false, "why"` to the code that sent the event.
 - paw calculates `edit.before`, `edit.after`, `selection.changed`, `view.opened` and `view.closed` at the end of each turn, and it sends `key.pre`, `undo` and `redo` when they occur.
 - paw sends those eight events only when a handler listens to them by name or by family, so `paw.on("*")` alone does not get them.
+- `cursor.moved` and `view.scrolled` follow the same rule. paw keeps the cursor and the scroll of each seat and window itself, and it sends one event for each seat whose cursor moved and each window that scrolled, at the end of the turn. With no handler, a move of the cursor runs no Lua for the event. A scroll that drawing the screen makes arrives at the end of the next turn.
 
 ## Every event
 
@@ -71,6 +72,8 @@ Every event of paw is listed below, with the payload that its handler gets.
 | `escape` | `{ cancelled }` | `Esc` in normal mode had nothing to cancel in the view. A handler that ends something, such as a recording, sets `cancelled` to true, and paw then shows no hint about how to leave the view |
 | `selection.changed` | `{ window, view, family, count, selection }` | the selection of a window changed. `family` is `ranges` (visual mode with `v`, `V` or `Ctrl-v`) or `objects` (things such as clips or notes), `count` is the number of members, and `selection` is the set, with its members. When the selection closes, `count` is 0 and there is no `selection`. A handler written for the payload before, `{ view, kind, region, clips, notes }`, must read `selection.members` now |
 | `command.pre`, `command.post` | `{ name, command, args }` | before and after a command |
+| `cursor.moved` | `{ seat, part, beat, lane, take, source }` | the edit cursor of a seat moved. `lane`, `take` and `source` name the row of the part that it is on, if it is on one. The cursor of another seat moves in a turn of that seat |
+| `view.scrolled` | `{ seat, window, view, left, top }` | a window of the arrange view or the mixer scrolled. `left` is the beat or the strip at the left edge, `top` the first row. `window` is 0 for a view that no window shows |
 | `view.focused` | `{ view, old }` | another view gets the keys |
 | `view.opened`, `view.closed` | `{ name }` | a view came on the screen, or went off the screen |
 | `win.enter`, `win.leave` | `{ win }` | the keys went into a window, or left it |

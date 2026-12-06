@@ -731,6 +731,21 @@ function M.schedule()
 end
 local schedule = M.schedule
 
+--- The handle of the listener of the moves of the cursor while a server
+--- runs: with no server, a move of the cursor calls no Lua.
+local cursor_listener: integer
+
+--- Listen for the moves of the cursor while a server is enabled, and
+--- not after the last one stops.
+local function follow_cursor()
+  if next(clients) and not cursor_listener then
+    cursor_listener = events.on(kernel.cursor_moved, function() schedule() end)
+  elseif not next(clients) and cursor_listener then
+    events.off(cursor_listener)
+    cursor_listener = nil
+  end
+end
+
 --- Make a server keep a subject of an address open, when paw would send it
 --- and when it would not (`keep` false releases it). A clip id names its clip.
 function M.attach(which: Which, address: string | integer, keep?: boolean, subject?: string): boolean
@@ -1346,6 +1361,7 @@ function M.enable(name: string, on?: boolean): Client
     if client then
       stop(client)
       clients[name] = nil
+      follow_cursor()
     end
     return
   end
@@ -1359,6 +1375,7 @@ function M.enable(name: string, on?: boolean): Client
   client = client or {name = name, restarts = {}, pending = {}, docs = {}, caps = {}, next_id = 0}
   client.config = config
   clients[name] = client
+  follow_cursor()
   start(client)
   return client
 end
@@ -1383,6 +1400,7 @@ function M.stop(name?: string)
       clients[n] = nil
     end
   end
+  follow_cursor()
 end
 
 --- The servers that were enabled, as `{ name, status, error, transport,
@@ -1807,7 +1825,6 @@ events.on(
   end
 )
 events.on(A.changed, schedule)
-events.on(paw.cursor.changed, schedule)
 -- Every clip the piano roll edits is open with the servers, not only the active one.
 events.on(
   roll_clips.changed,

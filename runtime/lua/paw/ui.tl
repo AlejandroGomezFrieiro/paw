@@ -519,7 +519,7 @@ seats.keep("ui",
 function M.view<V is contracts.View>(name: string, def: V): V
   def.name = name
   if def.window_state then
-    L.instances(name, def, def.window_state, def.window_fresh)
+    L.instances(name, def, def.window_state, def.window_fresh, def.window_scroll)
   end
   M.views:put(name, def)
   return def

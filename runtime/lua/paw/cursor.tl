@@ -1,5 +1,9 @@
 -- The edit cursor: a part and a position. Commands act on it and views
--- draw it. It survives a reload.
+-- draw it. The kernel keeps it, one for each seat (`paw.api.cursor_get`
+-- and `cursor_set`): this module reads and writes it there, and keeps
+-- nothing of its own. So it survives a reload, and a move is no undo
+-- step. The kernel tells a move to the listeners of `cursor.moved` at the
+-- end of the turn, and calls no Lua when there is no listener.
 --
 -- The position is a whole number of ticks (paw/timegrid.tl): `tick`, and
 -- `want`, the tick that the last move of time asked for, which a move by
@@ -9,8 +13,6 @@
 --
 -- Written in Teal (paw/lang.tl): the build compiles it to Lua.
 local api = require("paw.api")
-local events = require("paw.events")
-local kernel = require("paw.events.kernel")
 local util = require("paw.util")
 local songmaster = require("paw.songmaster")
 local timegrid = require("paw.timegrid")
@@ -19,17 +21,6 @@ local type partial = require("paw.partial")
 local type KeymapModule = require("paw.keymap")
 local type SeatsModule = require("paw.seats")
 local type types = require("paw.types")
-
---- Where the cursor is: the payload of `cursor.changed`, and what it keeps
---- over a reload. `lane` is the automation lane row it is on, and `take` the
---- take lane row, if any.
-local record Place
-  part: integer
-  beat: number
-  lane: integer
-  take: integer
-  source: integer
-end
 
 --- A row of the arrange view (`paw.groups.rows({ lanes = true })`): a
 --- part, one of its clip lanes, one of its take lanes, or an automation
@@ -78,9 +69,6 @@ end
 local paw = (_G as {string: Paw}).paw
 
 local record M
-  type Place = Place
-  --- The event `cursor.changed`: the cursor moved, or another seat's did.
-  changed: events.Event<Place>
   --- The beat of the cursor: its tick in beats. A beat set here becomes
   --- the nearest tick.
   beat: number
@@ -98,76 +86,47 @@ local record M
   master_reachable: function(): boolean
 end
 
-M.changed = events.event("cursor.changed")
+--- The cursor of the seat as the kernel keeps it: its part, its tick, the
+--- tick that the last move of time asked for, and the automation lane, the
+--- take lane and the clip lane rows it is on.
+local read = api.cursor_get
 
-local part_id: integer
-local lane_id: integer -- the automation lane row the cursor is on, if any
---- The take lane row the cursor is on, if any.
-local take_row: integer
---- The clip lane row the cursor is on, if any: the id of the lane.
-local source_row: integer
-local tick, want = 0, 0
+--- Put the cursor of the seat where the arguments say, and draw again.
+local function write(part: integer, tick: integer, want: integer, lane: integer, take: integer, source: integer)
+  api.cursor_set(part, lane, take, source, tick, want)
+  api.ui_redraw()
+end
 
 -- `beat`, `tick` and `want` are read through the module's metatable, so
--- that the tick is the one truth. A write of `beat` (a test, an old
--- caller) puts the cursor at the nearest tick, as `set_beat` does, but
--- with no bound and no event.
+-- that the tick of the kernel is the one truth. A write of `beat` (a
+-- test, an old caller) puts the cursor at the nearest tick, as `set_beat`
+-- does, but with no bound.
 setmetatable(
   M,
   {
     __index = function(_: M, key: string): number
       if key == "beat" then
+        local _, tick = read()
         return timegrid.beat(tick)
       elseif key == "tick" then
+        local _, tick = read()
         return tick
       elseif key == "want" then
+        local _, _, want = read()
         return want
       end
     end,
     __newindex = function(self: M, key: string, value: number)
       if key == "beat" then
-        tick = timegrid.tick(value)
-        want = tick
+        local part, _, _, lane, take, source = read()
+        local tick = timegrid.tick(value)
+        write(part, tick, tick, lane, take, source)
       else
         rawset(self as {string: number}, key, value)
       end
     end,
   } as metatable<M>
 )
-
-do
-  local saved = api.state_get("cursor") as Place
-  if saved then
-    part_id, tick, lane_id, take_row = saved.part, timegrid.tick(saved.beat or 0), saved.lane, saved.take
-    source_row = saved.source
-    want = tick
-  end
-end
-
--- Each seat has a cursor of its own, starting where the instance's is.
-paw.seats.keep(
-  "cursor",
-  function(): number... return part_id, tick, lane_id, want, take_row, source_row end,
-  function(part: number, at: number, lane: number, wanted: number, take: number, source: number)
-    part_id, tick, lane_id, want = part as integer, at as integer, lane as integer, (wanted or at) as integer
-    take_row, source_row = take as integer, source as integer
-  end,
-  function(part: number, at: number, lane: number, wanted: number, take: number, source: number): number...
-    return part, at or 0, lane, wanted or at or 0, take, source
-  end
-)
-
-local function save()
-  local beat = timegrid.beat(tick)
-  -- The instance's own is the one that outlives a reload.
-  if paw.seats.current == 0 then
-    api.state_set(
-      "cursor", {part = part_id, beat = beat, lane = lane_id, take = take_row, source = source_row} as Place
-    )
-  end
-  events.emit(M.changed, {part = part_id, beat = beat, lane = lane_id, take = take_row, source = source_row})
-  api.ui_redraw()
-end
 
 --- A function that gives the part that keys and commands act on in
 --- place of the cursor's, or nil: a devices view pinned to a part
@@ -187,6 +146,7 @@ function M.part_id(): integer
   if lens then
     return lens
   end
+  local part_id, tick, want, lane, take, source = read()
   if songmaster.is(part_id) then
     return part_id
   end
@@ -194,13 +154,14 @@ function M.part_id(): integer
     return part_id
   end
   part_id = api.part_list()[1]
+  api.cursor_set(part_id, lane, take, source, tick, want)
   return part_id
 end
 
 --- True if the cursor is on the master part: the row after the last
 --- part in the arrange view, the strip after the last in the mixer.
 function M.on_master(): boolean
-  return songmaster.is(part_id)
+  return songmaster.is((read()))
 end
 
 --- True if a move of the cursor can go on from the last part to the
@@ -251,6 +212,7 @@ end
 --- The automation lane row of the cursor: a lane of the cursor part that
 --- shows as a row (see `paw.lanes`). Nil when the cursor is on the part.
 function M.lane_id(): integer
+  local _, _, _, lane_id = read()
   if not lane_id then
     return nil
   end
@@ -266,6 +228,7 @@ end
 --- of the cursor part that shows (see `paw.takes.lane_count`). Nil when
 --- the cursor is on the part or on an automation lane.
 function M.take(): integer
+  local _, _, _, lane_id, take_row, source_row = read()
   if not take_row or lane_id or source_row then
     return nil
   end
@@ -279,6 +242,7 @@ end
 --- part that shows as a row (see `paw.lanes.sources`). Nil when the cursor
 --- is on the part or on another row.
 function M.source(): integer
+  local _, _, _, lane_id, _, source_row = read()
   if not source_row or lane_id then
     return nil
   end
@@ -304,11 +268,9 @@ end
 --- rows, with `take` on one of its take lane rows, or with `source` on one
 --- of its clip lane rows.
 function M.set_part(part: integer | objects.Part, lane?: integer, take?: integer, source?: integer)
-  part_id = part is objects.Part and part.id or part as integer
-  lane_id = lane
-  take_row = not lane and take or nil
-  source_row = not lane and not take and source or nil
-  save()
+  local id = part is objects.Part and part.id or part as integer
+  local _, tick, want = read()
+  write(id, tick, want, lane, not lane and take or nil, not lane and not take and source or nil)
 end
 
 --- A function that gives the row that stands for a part at a beat for a
@@ -395,9 +357,9 @@ function M.move_part(delta: integer)
   -- The time that the last move of time asked for, which a bound of the
   -- row before (a closed block fold of its part) can have kept the cursor
   -- from: as Vim's `curswant`.
+  local _, tick, want = read()
   if want ~= tick then
-    local wanted = want
-    place(wanted)
+    place(want)
   end
 end
 
@@ -419,14 +381,14 @@ place = function(at: integer): boolean
   if from then
     at = math.min(math.max(at, timegrid.tick(from)), timegrid.tick(to))
   end
+  local part, tick, want, lane, take, source = read()
   local hopped = false
   if M.over then
     local over = timegrid.tick(M.over(timegrid.beat(tick), timegrid.beat(at)))
     hopped = over ~= at
     at = over
   end
-  tick = at
-  save()
+  write(part, at, want, lane, take, source)
   return hopped
 end
 
@@ -437,19 +399,15 @@ end
 --- error in the tests, and is rounded else.
 function M.set_tick(at: integer)
   at = timegrid.checked(at, "cursor.set_tick")
-  want = place(at) and tick or at
+  local hopped = place(at)
+  local part, tick, _, lane, take, source = read()
+  write(part, tick, hopped and tick or at, lane, take, source)
 end
 
 --- Put the cursor at a beat: the nearest tick, as `set_tick`.
 function M.set_beat(beat: number)
   M.set_tick(timegrid.tick(beat))
 end
-
--- Another project starts at its start, on its first part.
-events.on(
-  kernel.project_loaded,
-  function() part_id, lane_id, take_row, source_row, tick, want = nil, nil, nil, nil, 0, 0; save() end
-)
 
 --- A position at the nearest line of the arrange grid.
 function M.snap(beat: number): number

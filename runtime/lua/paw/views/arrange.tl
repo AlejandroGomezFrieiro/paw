@@ -118,7 +118,8 @@ local type Span = take_lanes.Span
 local type Layer = function(view: contracts.ArrangeView, layer: contracts.ArrangeLayer)
 
 --- The arrange view. Each window of it scrolls on its own: the fields
---- of `window_state` are the window's (paw/ui.tl). The edit cursor
+--- of `window_state` are the window's (paw/ui.tl), and the kernel keeps
+--- its scroll (`scroll` and `top`, `window_scroll`). The edit cursor
 --- (paw/cursor.tl) is one for all of them.
 local record Arrange is contracts.ArrangeView
   type Row = Row
@@ -208,6 +209,7 @@ view.window_state = {
   "fold_ground",
 }
 view.window_fresh = {"geometry", "head_hits"}
+view.window_scroll = {scroll = "left", top = "top"}
 
 -- An empty list, to walk where there is none.
 local NONE: {Span} = {}

@@ -61,6 +61,7 @@ local view = Mixer
 view.scroll, view.row = 0, "volume"
 view.window_state = {"scroll", "geometry", "row"}
 view.window_fresh = {"geometry"}
+view.window_scroll = {scroll = "left"}
 view.live_roles = {"meter", "peak"}
 view.fader_position, view.fader_volume, view.fader_row = strip.fader_position, strip.fader_volume, strip.fader_row
 

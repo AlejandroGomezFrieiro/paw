@@ -130,6 +130,11 @@ local record api
    cue: function(list: {types.Cue})
    cue_list: function(part: integer): {types.Clip}
    cue_state: function(): {types.CueState}
+   cursor_closed: function(): types.Cursor
+   cursor_follow: function(on: boolean)
+   cursor_get: function(): integer, integer, integer, integer, integer, integer
+   cursor_revision: function(): integer
+   cursor_set: function(part?: integer, lane?: integer, take?: integer, source?: integer, tick: integer, want: integer): boolean
    deflate: function(data: string, format: string): string, string
    device_add: function(part: integer, kind: string, opts?: types.DeviceOptions): integer
    device_alias: function(old: string, new: string)
@@ -167,6 +172,7 @@ local record api
    engine_set_threads: function(threads: integer)
    env: function(): types.Env
    events_deliver: function(func: function())
+   events_listen: function(pattern: string, on: boolean)
    events_take: function(): {kernel_events.KernelEvent}
    flush: function()
    freeze_apply: function(key: string): string
@@ -536,6 +542,11 @@ local record api
    view_ranges: function(): {types.ViewRange}
    view_ranges_set: function(ranges: {types.ViewRange})
    view_remove: function(name: string): boolean
+   view_scroll: function(window: integer, view: string): number, integer
+   view_scroll_copy: function(view: string, from: integer, to: integer)
+   view_scroll_forget: function(window: integer, view: string)
+   view_scroll_set: function(window: integer, view: string, left: number, top: integer)
+   view_seat_close: function(seat: integer)
    view_unload: function(owner: string): integer
    wait: function(ms: number)
    wait_blocks: function(blocks: integer): integer

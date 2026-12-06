@@ -15,7 +15,6 @@ local songmaster = require("paw.songmaster")
 local graph = require("paw.graph")
 local head_kind = require("paw.head_kind")
 local kernel = require("paw.events.kernel")
-local cursor = require("paw.cursor")
 local mixer = require("paw.views.mixer")
 local type strip = require("paw.views.mixer_strip")
 local type types = require("paw.types")
@@ -73,12 +72,16 @@ local function is_vca(id: integer): boolean
 end
 
 --- The lane strip whose column the cursor is on: `view.lane_strip` while
---- it is a lane strip of the cursor's part, else nil.
+--- it is a lane strip of the cursor's part, else nil. A cursor on another
+--- part forgets the lane strip.
 local function on_lane(): integer
   local node = view.lane_strip
   local part = paw.cursor.part_id()
   if node and part and node ~= part and graph.part_of(node) == part then
     return node
+  end
+  if node and graph.part_of(node) ~= part then
+    view.lane_strip = nil
   end
   return nil
 end
@@ -99,15 +102,6 @@ local function lanes_of(part: integer): {integer}
   end
   return out
 end
-
-paw.on(
-  cursor.changed,
-  function()
-    if view.lane_strip and graph.part_of(view.lane_strip) ~= paw.cursor.part_id() then
-      view.lane_strip = nil
-    end
-  end
-)
 
 --- The name of the lane strip `node` as the messages give it: its part
 --- and its lane, `Drums/Room`.

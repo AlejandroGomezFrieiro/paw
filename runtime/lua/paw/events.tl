@@ -78,6 +78,7 @@ end
 local record Api
   log: function(string)
   project_get: function(string): integer
+  events_listen: function(string, boolean)
 end
 local record Paw
   try: Try
@@ -87,7 +88,9 @@ end
 local paw = (_G as {string: Paw}).paw
 
 -- The handlers of `M.hooks` by pattern, in the order they came: what
--- `M.emit` reads.
+-- `M.emit` reads. The kernel is told when a pattern gets its first
+-- handler and when it loses its last one: it gives the events of the
+-- state of the views (`cursor.moved`) only to a pattern with handlers.
 local handlers: {string: {Handler}} = {}
 M.hooks = registry.new(
   "hooks",
@@ -102,10 +105,16 @@ M.hooks = registry.new(
             table.remove(list, i)
           end
         end
+        if #list == 0 then
+          paw.api.events_listen(old.pattern, false)
+        end
       end
       if h then
         handlers[h.pattern] = handlers[h.pattern] or {}
         table.insert(handlers[h.pattern], h)
+        if #handlers[h.pattern] == 1 then
+          paw.api.events_listen(h.pattern, true)
+        end
       end
     end,
   }

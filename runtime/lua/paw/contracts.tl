@@ -736,6 +736,13 @@ local record contracts
   --- of the bound mark: `{ params = { [bind] = { fraction, text } } }`.
   type LiveValues = {string: {string: {string: number | string | boolean}}}
 
+  --- Which side of the scroll of a window a field of a view is: along
+  --- the columns (`left`) or along the rows (`top`).
+  enum ScrollSide
+    "left"
+    "top"
+  end
+
   --- A view (`paw.ui.view`): a table with a `render` that draws in cells,
   --- or a `paint` that draws in pixels, or both. `docs/reference/lua-views.md`
   --- tells each field. A view of an extension in Teal is a record of its
@@ -823,6 +830,11 @@ local record contracts
     --- it do not see them.
     window_state: {string}
     window_fresh: {string}
+    --- The fields of `window_state` that are the scroll of the window, by
+    --- side: `{ scroll = "left", top = "top" }`. The kernel keeps them for
+    --- each window and seat, and tells a change to the listeners of
+    --- `view.scrolled`.
+    window_scroll: {string: ScrollSide}
     open_target: function(self: View, target: string): boolean, string
     window_target: function(self: View): string | integer
     share: Share
