@@ -10,8 +10,13 @@ local record Kind
   name: string
   title: string
 end
+local record Section
+  text: string
+  tag: string
+end
 local record Source
   path: string
+  mtime: number
   text: function(): string
   name: string
   aliases: {string}
@@ -27,20 +32,16 @@ local record Source
   index: boolean
   readme: string
   title: string
-  blocks: {md.Block}
-  headings: {md.Block}
+  heading_tags: {integer: string}
+  sections: {Section}
   loaded: boolean
   order: integer
-  doc: md.Document
-  anchors: {string: integer}
 end
 local record Tag
   name: string
   source: Source
-  row: integer
-  col: integer
+  line: integer
   prio: integer
-  order: integer
 end
 local record Index
   checked: number
@@ -52,6 +53,8 @@ local record Index
   by_name: {string: Source}
   by_path: {string: Source}
   ext_tags: {string: {string: Tag}}
+  mentions: {string: Tag}
+  unmentioned: {string: boolean}
 end
 local record AddOptions
   tag: string
@@ -75,6 +78,7 @@ end
 local type Map = KeymapModule.Map
 local record M
   type Kind = Kind
+  type Section = Section
   type Source = Source
   type Tag = Tag
   type Index = Index
@@ -98,8 +102,13 @@ local record M
   slug: function(text: string): string
   ex_name: function(line: string): string
   tags_of_code: function(text: string, first?: boolean): {string}
+  tags_of_anchor: function(source: Source, a: md.Anchor, put: function(name: string, prio: integer))
+  render: function(source: Source): md.Document
+  page: function(source: Source): md.Document
+  place: function(tag: Tag): integer, integer
   prepare: function(): slices.Job
   preparing: function(): boolean
+  forget: function()
   index: function(): Index
   find: function(given?: string, limit?: integer): {Tag}
   owners: function(topic: string): {string}
@@ -111,6 +120,7 @@ local record M
   follow: function()
   keyword: function()
   grep: function(given?: string): {QfModule.Item}
+  location: function(tag: Tag): contracts.Location
   for_map: function(map: Map): contracts.Window
   excerpt_for_map: function(map: Map, width: integer, rows: integer): {contracts.PageLine}
   for_command: function(name: string): contracts.Window
