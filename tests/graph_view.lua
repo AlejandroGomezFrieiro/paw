@@ -161,20 +161,22 @@ test(
   end
 )
 
-test(
-  "K on a node tells its role, inserts, output, send and VCA; \\c draws the control wires of the VCA, and \\c again hides them",
-  function()
-    song()
-    keys("<Space>mg")
-    keys("K")
-    T.expect_screen("describe_80", 80, 24, { mask_ids = true, styles = false })
-    keys("<Esc>")
-    keys("<localleader>c")
-    T.expect_screen("control_80", 80, 24, { mask_ids = true, rows = { 1, 16 }, styles = false })
-    keys("<localleader>c")
-    eq(paw.ui.views:get("graph").control, false, "the lines are hidden again")
-  end
-)
+test("K on a node tells its role, inserts, output, send and VCA", function()
+  song()
+  keys("<Space>mg")
+  keys("K")
+  T.expect_screen("describe_80", 80, 24, { mask_ids = true, styles = false })
+  keys("<Esc>")
+end)
+
+test("\\c draws the control wires of the VCA in the margin, and \\c again hides them", function()
+  song()
+  keys("<Space>mg")
+  keys("<localleader>c")
+  T.expect_screen("control_80", 80, 24, { mask_ids = true, rows = { 1, 16 }, styles = false })
+  keys("<localleader>c")
+  eq(paw.ui.views:get("graph").control, false, "the lines are hidden again")
+end)
 
 test("a rename, a new lane and another project show in the graph at once", function()
   local p = song()

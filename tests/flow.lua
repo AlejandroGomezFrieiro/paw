@@ -470,7 +470,7 @@ end
 test("a key, a command and a timer that never return are stopped with an error that names them", function()
   start()
   local limit = paw.opt.lua_limit
-  paw.opt.lua_limit = 20
+  paw.opt.lua_limit = 100
   T.after(function() paw.opt.lua_limit = limit end)
   T.expect_error("the key gZ %(zz runaway%) ran for more than")
   T.expect_error("the command `zz_forever` ran for more than")
@@ -478,7 +478,7 @@ test("a key, a command and a timer that never return are stopped with an error t
   paw.keymap.set("gZ", endless(), { view = "arrange", desc = "zz runaway" })
   T.after(function() paw.keymap.del("gZ", { view = "arrange" }) end)
   T.input("gZ")
-  has(last_error(), "the key gZ (zz runaway) ran for more than 0.02 s", "the error names the key")
+  has(last_error(), "the key gZ (zz runaway) ran for more than 0.1 s", "the error names the key")
   T.input("j")
   eq(paw.keymap.mode, "n", "keys work again afterwards")
   paw.command("zz_forever", endless(), { desc = "never ends" })

@@ -95,6 +95,8 @@ test("a note's attribute survives edits, undo, copies, pastes and a save and loa
   eq(paw.attr.m2(clip:notes()[at].attr), "10.2", "redone")
   clip:set_note(at, { attr = false })
   eq(clip:notes()[at].attr, nil, "taken away with false")
+  clip:set_note(at, { attr = { type = 0, data = 0 } })
+  eq(clip:notes()[at].attr, nil, "type 0 is none")
   clip:set_note(at, { attr = PIZZ })
   fails(function() clip:add_note({ pitch = 60, attr = { type = 300 } }) end, "attribute", "a type past 255")
   fails(function() clip:set_note(at, { attr = { data = 1 } }) end, "attribute", "no type")

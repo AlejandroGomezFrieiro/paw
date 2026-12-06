@@ -873,8 +873,8 @@ end)
 --- field of `api.engine_get()` that must follow. The rows run in order, the
 --- second while the song plays.
 local ENGINE_OPTIONS = {
-  { "threads", 3, "threads", 3 },
-  { "threads", 1, "threads", 1 },
+  { "threads", 3, "threads", 3, "play" },
+  { "threads", 1, "threads", 1, "stop" },
   { "device_sleep", false, "device_sleep", false },
   { "device_sleep", true, "device_sleep", true },
 }
@@ -897,14 +897,14 @@ test("an option or a render option reaches the engine, also while the song plays
     paw.opt.device_sleep = true
   end)
   eq(api.engine_get().device_sleep, true, "devices sleep unless told not to")
-  for i, row in ipairs(ENGINE_OPTIONS) do
-    local option, value, field, want = row[1], row[2], row[3], row[4]
+  for _, row in ipairs(ENGINE_OPTIONS) do
+    local option, value, field, want, then_ = row[1], row[2], row[3], row[4], row[5]
     paw.opt[option] = value
     until_(function() return api.engine_get()[field] == want end, option .. " = " .. tostring(value))
-    if i == 1 then
+    if then_ == "play" then
       paw.transport.play()
       next_block(10)
-    elseif i == 2 then
+    elseif then_ == "stop" then
       T.stop()
     end
   end

@@ -33,9 +33,10 @@ test("every view's keys keep to the one rule, the bundled extensions' too", func
   eq(table.concat(broken(), "\n"), "", "the core's mappings that break the rule")
   -- Loading every extension here would change the suite's kernel for the
   -- tests after this one: a kernel of its own walks them.
-  -- The shell's parent is this kernel: the same program runs the walk.
-  local cmd =
-    'exec "$(readlink /proc/$PPID/exe)" --clean --no-plugins --no-listen --audio null -l tests/fixtures/keys_walk.lua 2>&1'
+  local binary = assert(os.getenv("PAW_TEST_BIN"), "tests/tools/env.sh sets PAW_TEST_BIN") .. "/paw"
+  local cmd = "exec '"
+    .. binary
+    .. "' --clean --no-plugins --no-listen --audio null -l tests/fixtures/keys_walk.lua 2>&1"
   local out = io.popen(cmd):read("*a")
   eq(out:match("done%s*$") ~= nil, true, "the walk ran to its end:\n" .. out)
   local wrong = {}
