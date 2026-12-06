@@ -71,66 +71,6 @@ local function song()
   return a, b, clip, synth
 end
 
-test("qf: ]q [q ]Q [Q go through a list from Lua, to each entry's place, stopping at the ends", function()
-  start()
-  local a, b, clip = song()
-  local notes = clip:notes()
-  qf.set({
-    { address = A.part(a.id), selector = { time = { 12, 12 } }, text = "too quiet here", level = "warning" },
-    { address = A.note(clip.id, notes[2].id), text = "out of range", level = "error", source = "tests" },
-    { address = A.part(b.id), text = "nothing plays" },
-  }, { title = "Mine" })
-  eq(qf.current().title, "Mine", "the list is current")
-  keys("]q")
-  eq(
-    paw.ui.focused .. " " .. paw.cursor.part_id() .. " " .. paw.cursor.beat,
-    "arrange " .. a.id .. " 12",
-    "the first ]q goes to the first entry"
-  )
-  keys("]q")
-  local roll = paw.ui.views:get("pianoroll")
-  eq(
-    paw.ui.focused .. " " .. tostring(roll.clip_id) .. " " .. roll:beat() .. " " .. roll.pitch,
-    "pianoroll " .. clip.id .. " 2 100",
-    "a note's entry opens its clip in the piano roll, the cursor on it"
-  )
-  keys("]q")
-  eq(paw.cursor.part_id(), b.id, "a part's")
-  keys("]q")
-  eq(qf.current().idx, 3, "]q stops at the last")
-  keys("[Q")
-  eq(qf.current().idx, 1, "[Q goes to the first")
-  keys("]Q")
-  eq(qf.current().idx, 3, "]Q to the last")
-  keys("2[q")
-  eq(qf.current().idx, 1, "a count steps further")
-  ex("cc 2")
-  eq(qf.current().idx, 2, ":cc 2")
-  ex("cnext")
-  eq(qf.current().idx, 3, ":cnext")
-  ex("cprev")
-  eq(qf.current().idx, 2, ":cprev")
-  ex("clast")
-  ex("cfirst")
-  eq(qf.current().idx, 1, ":clast, :cfirst")
-end)
-
-test("qf: the status line counts the list's entries by level while it has some", function()
-  start()
-  local a = paw.add_part({ name = "Oboe" })
-  eq(screen():find("qf ", 1, true), nil, "nothing while there is no list")
-  qf.set({
-    { address = A.part(a.id), text = "one", level = "error" },
-    { address = A.part(a.id), text = "two", level = "warning" },
-    { address = A.part(a.id), text = "three", level = "warning" },
-  }, { title = "Mine" })
-  eq(screen():find("qf E1 W2", 1, true) ~= nil, true, "qf E1 W2\n" .. screen())
-  ex("cc 2")
-  eq(screen():find("qf 2/3 E1 W2", 1, true) ~= nil, true, "with the position once one has been gone to")
-  qf.set({}, { title = "Mine" })
-  eq(screen():find("qf ", 1, true), nil, "and nothing once it is empty")
-end)
-
 test("qf: :copen docks the list along the bottom; j and Enter go to an entry in the view that shows it", function()
   start()
   local a, _, clip, synth = song()
@@ -411,6 +351,9 @@ end)
 
 test("qf: any extension feeds Problems, and the window shows the list in a window of its own", function()
   start()
+  for _, source in ipairs({ "render", "plugin scan" }) do
+    qf.feed(source, {})
+  end
   local a = paw.add_part({ name = "Oboe" })
   qf.feed("tests", { { address = A.part(a.id), text = "from an extension", level = "info" } })
   eq(qf.current().title, qf.PROBLEMS, "Problems")
@@ -439,6 +382,66 @@ test("qf: any extension feeds Problems, and the window shows the list in a windo
   eq(table.concat(text, "\n"):find("from an extension", 1, true) ~= nil, true, table.concat(text, "\n"))
   paw.keymap.feed("<CR>")
   eq(paw.cursor.part_id(), a.id, "Enter in it goes to the entry")
+end)
+
+test("qf: ]q [q ]Q [Q go through a list from Lua, to each entry's place, stopping at the ends", function()
+  start()
+  local a, b, clip = song()
+  local notes = clip:notes()
+  qf.set({
+    { address = A.part(a.id), selector = { time = { 12, 12 } }, text = "too quiet here", level = "warning" },
+    { address = A.note(clip.id, notes[2].id), text = "out of range", level = "error", source = "tests" },
+    { address = A.part(b.id), text = "nothing plays" },
+  }, { title = "Mine" })
+  eq(qf.current().title, "Mine", "the list is current")
+  keys("]q")
+  eq(
+    paw.ui.focused .. " " .. paw.cursor.part_id() .. " " .. paw.cursor.beat,
+    "arrange " .. a.id .. " 12",
+    "the first ]q goes to the first entry"
+  )
+  keys("]q")
+  local roll = paw.ui.views:get("pianoroll")
+  eq(
+    paw.ui.focused .. " " .. tostring(roll.clip_id) .. " " .. roll:beat() .. " " .. roll.pitch,
+    "pianoroll " .. clip.id .. " 2 100",
+    "a note's entry opens its clip in the piano roll, the cursor on it"
+  )
+  keys("]q")
+  eq(paw.cursor.part_id(), b.id, "a part's")
+  keys("]q")
+  eq(qf.current().idx, 3, "]q stops at the last")
+  keys("[Q")
+  eq(qf.current().idx, 1, "[Q goes to the first")
+  keys("]Q")
+  eq(qf.current().idx, 3, "]Q to the last")
+  keys("2[q")
+  eq(qf.current().idx, 1, "a count steps further")
+  ex("cc 2")
+  eq(qf.current().idx, 2, ":cc 2")
+  ex("cnext")
+  eq(qf.current().idx, 3, ":cnext")
+  ex("cprev")
+  eq(qf.current().idx, 2, ":cprev")
+  ex("clast")
+  ex("cfirst")
+  eq(qf.current().idx, 1, ":clast, :cfirst")
+end)
+
+test("qf: the status line counts the list's entries by level while it has some", function()
+  start()
+  local a = paw.add_part({ name = "Oboe" })
+  eq(screen():find("qf ", 1, true), nil, "nothing while there is no list")
+  qf.set({
+    { address = A.part(a.id), text = "one", level = "error" },
+    { address = A.part(a.id), text = "two", level = "warning" },
+    { address = A.part(a.id), text = "three", level = "warning" },
+  }, { title = "Mine" })
+  eq(screen():find("qf E1 W2", 1, true) ~= nil, true, "qf E1 W2\n" .. screen())
+  ex("cc 2")
+  eq(screen():find("qf 2/3 E1 W2", 1, true) ~= nil, true, "with the position once one has been gone to")
+  qf.set({}, { title = "Mine" })
+  eq(screen():find("qf ", 1, true), nil, "and nothing once it is empty")
 end)
 
 test("qf: ]q and [q do not take the piano roll's ] and [ away", function()

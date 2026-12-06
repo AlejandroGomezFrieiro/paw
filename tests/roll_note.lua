@@ -142,103 +142,6 @@ test(
   end
 )
 
-test("roll note: the note line shows the fields, h l choose one, + - change it and c types it", function()
-  local clip = melody()
-  T.keys("\\lnote line<CR>")
-  eq(lanes_text(), "velocity >note", "the note line, with the keys")
-  local line = T.screen(80, 30):match("\nnote[^\n]*")
-  eq(line:find("E4 · 1.2.00 · 1 beat · v80 · ku", 1, true) ~= nil, true, "the fields of the E4: " .. line)
-  eq(line:find("pitch bend +100 cents at its end", 1, true) ~= nil, true, "and its pitch bend: " .. line)
-  T.keys("l")
-  T.keys("+")
-  eq(notes_of(clip), "60@0+1, 64@1.5+1 ku pizz, 67@2+2", "l then +: the start an eighth later")
-  eq(own_moves(clip), "bend 64@1.5=+0, bend 64@2=+100, pressure 67@2.5=64", "its bend goes with it")
-  eq(paw.ui.message.text, "start 1.2.50", "it says the new start")
-  T.keys("hlll")
-  T.keys("c")
-  T.keys("90<CR>")
-  eq(clip:notes()[2].velocity, 90, "c types the velocity")
-  T.keys("u")
-  eq(clip:notes()[2].velocity, 80, "one u undoes it")
-end)
-
-test(":note.set sets fields of the note at the cursor or of the chosen notes, and completes the keys", function()
-  local clip = melody()
-  T.keys(":note.set velocity=70 lyric=la<CR>")
-  eq(clip:notes()[2].velocity .. " " .. clip:notes()[2].lyric, "70 la", "the note at the cursor")
-  eq(paw.ui.message.text, "set velocity and lyric of 1 note", "it says what it set")
-  T.keys("u")
-  eq(clip:notes()[2].velocity, 80, "one u undoes it")
-  T.keys("0v$")
-  T.keys(":note.set velocity=50<CR>")
-  local all = {}
-  for _, n in ipairs(clip:notes()) do
-    all[#all + 1] = n.velocity
-  end
-  eq(table.concat(all, " "), "50 50 50", "every chosen note")
-  roll:set(64, 1)
-  T.keys(":note.set colour=red<CR>")
-  eq(paw.ui.message.text:find("a note has no field `colour`", 1, true), 1, "a key of no field")
-  T.keys(":note.set velocity=200<CR>")
-  eq(paw.ui.message.text, "velocity: a velocity is a whole number from 1 to 127", "a value out of range")
-  local keys = {}
-  for _, e in ipairs(paw.commands.complete("note.set ")) do
-    keys[#keys + 1] = e.text:gsub("^note%.set ", "")
-  end
-  eq(table.concat(keys, " "), "pitch= start= length= velocity= lyric=", "the keys of the schema")
-end)
-
-test("roll note: a move of notes carries their own controllers, attribute and lyric (L, +)", function()
-  local clip = melody()
-  T.keys("L")
-  T.keys("+")
-  eq(notes_of(clip), "60@0+1, 65@1.5+1 ku pizz, 67@2+2", "L then +: an eighth later, a semitone up")
-  eq(own_moves(clip), "bend 65@1.5=+0, bend 65@2=+100, pressure 67@2.5=64", "the bend goes with it")
-  T.keys("uu")
-  eq(own_moves(clip), BEFORE, "two u put it back")
-end)
-
-test("roll note: a copy or a paste to another pitch carries the note's own controllers, attribute and lyric", function()
-  for _, case in ipairs({
-    { yank = "yin", pitch = 64, beat = 4, notes = "64@4+1 ku pizz", moves = "bend 64@4=+0, bend 64@4.5=+100" },
-    { yank = "<C-v>ly", pitch = 72, beat = 5, notes = "72@5+1 ku pizz", moves = "bend 72@5=+0, bend 72@5.5=+100" },
-  }) do
-    local clip = melody()
-    T.keys(case.yank)
-    roll:set(case.pitch, case.beat)
-    T.keys("P")
-    eq(notes_of(clip), "60@0+1, 64@1+1 ku pizz, 67@2+2, " .. case.notes, case.yank .. " P: the note and its lyric")
-    eq(own_moves(clip), BEFORE .. ", " .. case.moves, case.yank .. " P: the bend on the key it was pasted to")
-    T.keys("u")
-    eq(own_moves(clip), BEFORE, case.yank .. " P: one u takes the paste and its bend away")
-  end
-end)
-
-test("roll note: of two notes on one key, a move belongs to the note that started last, also in a paste", function()
-  local clip = melody()
-  clip:set_notes({
-    { pitch = 60, start = 0, length = 2 },
-    { pitch = 60, start = 1, length = 2 },
-  })
-  clip:set_controls({
-    { start = 0.5, type = "bend", key = 60, value = 50 / 4800 },
-    { start = 1.5, type = "bend", key = 60, value = 100 / 4800 },
-  })
-  api.undo_checkpoint()
-  roll:set(60, 0)
-  T.keys("gXK")
-  eq(T.hover_text():find("1 move on the note", 1, true) ~= nil, true, "the lane of the first note: one move")
-  T.keys("<Esc><C-w>k<C-w>k")
-  T.keys("v$y")
-  roll:set(60, 4)
-  T.keys("P")
-  eq(
-    own_moves(clip),
-    "bend 60@0.5=+50, bend 60@1.5=+100, bend 60@4.5=+50, bend 60@5.5=+100",
-    "each pasted move once, with the note that owned it"
-  )
-end)
-
 test("roll note: the curve of a triplet note holds the move at its start, and a write replaces it", function()
   local clip = melody()
   clip:set_notes({ { pitch = 64, start = 2 / 3, length = 1 / 3 } })
@@ -301,6 +204,57 @@ test("note data: vic Ctrl-a in the arrange view transposes the notes with their 
   eq(own_moves(clip), "bend 65@1=+0, bend 65@1.5=+100, pressure 68@2.5=64", "each move on the key of its note")
 end)
 
+test("roll note: a move of notes carries their own controllers, attribute and lyric (L, +)", function()
+  local clip = melody()
+  T.keys("L")
+  T.keys("+")
+  eq(notes_of(clip), "60@0+1, 65@1.5+1 ku pizz, 67@2+2", "L then +: an eighth later, a semitone up")
+  eq(own_moves(clip), "bend 65@1.5=+0, bend 65@2=+100, pressure 67@2.5=64", "the bend goes with it")
+  T.keys("uu")
+  eq(own_moves(clip), BEFORE, "two u put it back")
+end)
+
+test("roll note: a copy or a paste to another pitch carries the note's own controllers, attribute and lyric", function()
+  for _, case in ipairs({
+    { yank = "yin", pitch = 64, beat = 4, notes = "64@4+1 ku pizz", moves = "bend 64@4=+0, bend 64@4.5=+100" },
+    { yank = "<C-v>ly", pitch = 72, beat = 5, notes = "72@5+1 ku pizz", moves = "bend 72@5=+0, bend 72@5.5=+100" },
+  }) do
+    local clip = melody()
+    T.keys(case.yank)
+    roll:set(case.pitch, case.beat)
+    T.keys("P")
+    eq(notes_of(clip), "60@0+1, 64@1+1 ku pizz, 67@2+2, " .. case.notes, case.yank .. " P: the note and its lyric")
+    eq(own_moves(clip), BEFORE .. ", " .. case.moves, case.yank .. " P: the bend on the key it was pasted to")
+    T.keys("u")
+    eq(own_moves(clip), BEFORE, case.yank .. " P: one u takes the paste and its bend away")
+  end
+end)
+
+test("roll note: of two notes on one key, a move belongs to the note that started last, also in a paste", function()
+  local clip = melody()
+  clip:set_notes({
+    { pitch = 60, start = 0, length = 2 },
+    { pitch = 60, start = 1, length = 2 },
+  })
+  clip:set_controls({
+    { start = 0.5, type = "bend", key = 60, value = 50 / 4800 },
+    { start = 1.5, type = "bend", key = 60, value = 100 / 4800 },
+  })
+  api.undo_checkpoint()
+  roll:set(60, 0)
+  T.keys("gXK")
+  eq(T.hover_text():find("1 move on the note", 1, true) ~= nil, true, "the lane of the first note: one move")
+  T.keys("<Esc><C-w>k<C-w>k")
+  T.keys("v$y")
+  roll:set(60, 4)
+  T.keys("P")
+  eq(
+    own_moves(clip),
+    "bend 60@0.5=+50, bend 60@1.5=+100, bend 60@4.5=+50, bend 60@5.5=+100",
+    "each pasted move once, with the note that owned it"
+  )
+end)
+
 test("roll note: = carries a note's own controllers to the grid", function()
   local clip = melody()
   clip:set_note(2, { start = 1.05 })
@@ -325,6 +279,52 @@ test("roll note: a delete takes a note's own controllers away, and p puts them b
   eq(own_moves(clip), BEFORE, "with its bend")
 end)
 
+test("roll note: the note line shows the fields, h l choose one, + - change it and c types it", function()
+  local clip = melody()
+  T.keys("\\lnote line<CR>")
+  eq(lanes_text(), "velocity >note", "the note line, with the keys")
+  local line = T.screen(80, 30):match("\nnote[^\n]*")
+  eq(line:find("E4 · 1.2.00 · 1 beat · v80 · ku", 1, true) ~= nil, true, "the fields of the E4: " .. line)
+  eq(line:find("pitch bend +100 cents at its end", 1, true) ~= nil, true, "and its pitch bend: " .. line)
+  T.keys("l")
+  T.keys("+")
+  eq(notes_of(clip), "60@0+1, 64@1.5+1 ku pizz, 67@2+2", "l then +: the start an eighth later")
+  eq(own_moves(clip), "bend 64@1.5=+0, bend 64@2=+100, pressure 67@2.5=64", "its bend goes with it")
+  eq(paw.ui.message.text, "start 1.2.50", "it says the new start")
+  T.keys("hlll")
+  T.keys("c")
+  T.keys("90<CR>")
+  eq(clip:notes()[2].velocity, 90, "c types the velocity")
+  T.keys("u")
+  eq(clip:notes()[2].velocity, 80, "one u undoes it")
+end)
+
+test(":note.set sets fields of the note at the cursor or of the chosen notes, and completes the keys", function()
+  local clip = melody()
+  T.keys(":note.set velocity=70 lyric=la<CR>")
+  eq(clip:notes()[2].velocity .. " " .. clip:notes()[2].lyric, "70 la", "the note at the cursor")
+  eq(paw.ui.message.text, "set velocity and lyric of 1 note", "it says what it set")
+  T.keys("u")
+  eq(clip:notes()[2].velocity, 80, "one u undoes it")
+  T.keys("0v$")
+  T.keys(":note.set velocity=50<CR>")
+  local all = {}
+  for _, n in ipairs(clip:notes()) do
+    all[#all + 1] = n.velocity
+  end
+  eq(table.concat(all, " "), "50 50 50", "every chosen note")
+  roll:set(64, 1)
+  T.keys(":note.set colour=red<CR>")
+  eq(paw.ui.message.text:find("a note has no field `colour`", 1, true), 1, "a key of no field")
+  T.keys(":note.set velocity=200<CR>")
+  eq(paw.ui.message.text, "velocity: a velocity is a whole number from 1 to 127", "a value out of range")
+  local keys = {}
+  for _, e in ipairs(paw.commands.complete("note.set ")) do
+    keys[#keys + 1] = e.text:gsub("^note%.set ", "")
+  end
+  eq(table.concat(keys, " "), "pitch= start= length= velocity= lyric=", "the keys of the schema")
+end)
+
 test("roll note: K, the note line, the pitch lane and the event list give one note in the same units", function()
   local clip = melody()
   T.keys("K")
@@ -347,28 +347,6 @@ test("roll note: K, the note line, the pitch lane and the event list give one no
   end
   eq(cells[2], "1.2.00|note|E4|80|1", "the event list: the note in bars and beats")
   eq(cells[4], "1.2.50|bend|E4|+100 cents|", "the event list: the bend in cents")
-end)
-
-test("roll note: with a clip of controllers only beside it, a clip keeps its bends from frame to frame", function()
-  local clip = melody()
-  local other = paw.part(clip:get().part):add_clip({
-    name = "cc",
-    start = 8,
-    length = 4,
-    notes = { { pitch = 60, start = 0, length = 1 } },
-  })
-  other:set_controls({ { start = 0, type = "cc", number = 1, value = 0.5 } })
-  api.undo_checkpoint()
-  paw.roll_clips.open({ clip.id, other.id }, clip.id)
-  roll:set(64, 1)
-  T.screen(120, 40)
-  T.screen(120, 40)
-  local said = T.screen(120, 40)
-  eq(said:find("↗", 1, true) ~= nil, true, "the bend of E4 is drawn in the third frame")
-  T.keys("K")
-  eq(T.hover_text():find("pitch bend +100 cents at its end", 1, true) ~= nil, true, "K says it")
-  T.keys("<Esc>")
-  paw.roll_clips.only()
 end)
 
 --- Each move of `list` as "type key@start=value".
@@ -554,6 +532,28 @@ test("roll note: more clips than the kernel keeps copies of read their moves rig
       kept_matches(clip_moves.of(clip), clip, "clip " .. i .. " of round " .. round)
     end
   end
+end)
+
+test("roll note: with a clip of controllers only beside it, a clip keeps its bends from frame to frame", function()
+  local clip = melody()
+  local other = paw.part(clip:get().part):add_clip({
+    name = "cc",
+    start = 8,
+    length = 4,
+    notes = { { pitch = 60, start = 0, length = 1 } },
+  })
+  other:set_controls({ { start = 0, type = "cc", number = 1, value = 0.5 } })
+  api.undo_checkpoint()
+  paw.roll_clips.open({ clip.id, other.id }, clip.id)
+  roll:set(64, 1)
+  T.screen(120, 40)
+  T.screen(120, 40)
+  local said = T.screen(120, 40)
+  eq(said:find("↗", 1, true) ~= nil, true, "the bend of E4 is drawn in the third frame")
+  T.keys("K")
+  eq(T.hover_text():find("pitch bend +100 cents at its end", 1, true) ~= nil, true, "K says it")
+  T.keys("<Esc>")
+  paw.roll_clips.only()
 end)
 
 test("roll note: a change of the note under the cursor reads the note once", function()

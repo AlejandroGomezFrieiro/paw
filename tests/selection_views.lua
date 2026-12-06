@@ -183,6 +183,33 @@ local function points(lane)
   return table.concat(out, " ")
 end
 
+--- A clip of four notes and four modulation moves, open in the piano roll
+--- alone on the screen with the keys.
+local function roll_with_moves()
+  T.start()
+  paw.opt.note_grid, paw.opt.snap = 0.25, true
+  local t = paw.add_part({ name = "Keys" })
+  local clip = t:add_clip({ start = 0, length = 4 })
+  clip:set_notes({
+    { pitch = 60, start = 0, length = 1, velocity = 60 },
+    { pitch = 62, start = 1, length = 1, velocity = 80 },
+    { pitch = 64, start = 2, length = 1, velocity = 100 },
+    { pitch = 65, start = 3, length = 1, velocity = 120 },
+  })
+  clip:set_controls({
+    { start = 0, type = "cc", number = 1, value = 0.2 },
+    { start = 1, type = "cc", number = 1, value = 0.4 },
+    { start = 2, type = "cc", number = 1, value = 0.6 },
+    { start = 3, type = "cc", number = 1, value = 0.8 },
+  })
+  api.undo_checkpoint()
+  paw.cursor.set_part(t)
+  keys(":only<CR>")
+  paw.ui.views:get("pianoroll"):edit(clip)
+  paw.ui.focus("pianoroll")
+  return clip
+end
+
 test("on a lane row < and > move a set of points side by side in one pass", function()
   T.start()
   paw.ui.focus("arrange")
@@ -233,33 +260,6 @@ test("on a lane row m makes a set of points apart, and + and x act on each in on
   keys("u")
   eq(points(lane.id), "0:-6 1:-3 2:0 3:-10", "one u puts both back")
 end)
-
---- A clip of four notes and four modulation moves, open in the piano roll
---- alone on the screen with the keys.
-local function roll_with_moves()
-  T.start()
-  paw.opt.note_grid, paw.opt.snap = 0.25, true
-  local t = paw.add_part({ name = "Keys" })
-  local clip = t:add_clip({ start = 0, length = 4 })
-  clip:set_notes({
-    { pitch = 60, start = 0, length = 1, velocity = 60 },
-    { pitch = 62, start = 1, length = 1, velocity = 80 },
-    { pitch = 64, start = 2, length = 1, velocity = 100 },
-    { pitch = 65, start = 3, length = 1, velocity = 120 },
-  })
-  clip:set_controls({
-    { start = 0, type = "cc", number = 1, value = 0.2 },
-    { start = 1, type = "cc", number = 1, value = 0.4 },
-    { start = 2, type = "cc", number = 1, value = 0.6 },
-    { start = 3, type = "cc", number = 1, value = 0.8 },
-  })
-  api.undo_checkpoint()
-  paw.cursor.set_part(t)
-  keys(":only<CR>")
-  paw.ui.views:get("pianoroll"):edit(clip)
-  paw.ui.focus("pianoroll")
-  return clip
-end
 
 test(
   "the controller moves chosen with the pointer are the set of the roll: x takes them away in one undo step",

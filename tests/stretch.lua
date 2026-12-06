@@ -57,33 +57,6 @@ end
 
 -- Stretching and shifting ---------------------------------------------------------
 
-test("a stretched clip renders at its new length with the pitch of its file", function()
-  local file = tone_file(8)
-  local t = paw.add_part({ name = "audio" })
-  local clip = t:add_clip({ file = file, start = 0 })
-  near(clip.length, 8, 1e-6, "the file's length")
-  paw.stretch.set(clip.id, 1.5)
-  near(clip.length, 12, 1e-6, "half as long again")
-  near(clip.stretch, 1.5, 1e-12, "the ratio")
-  paw.flush()
-  eq(clip.stretching, true, "it is being made")
-  local info = render({ tail = 0, bits = 16 })
-  near(info.seconds or info.frames / info.sample_rate, 6, 0.01, "six seconds rendered")
-  near(T.frequency(info, 1, 5), 220, 220 * 0.005, "at the file's pitch")
-  local left = T.channel_peaks(info, 5.6, 5.9)
-  eq(left > 0.1, true, "sounding to its new end")
-  settled()
-  eq(clip.stretching, nil, "made")
-  -- The waveform drawn is what it plays: as loud all along its new length.
-  local peaks = clip:peaks(16)
-  eq(peaks[2][2] > 0.1 and peaks[15][2] > 0.1, true, "a waveform over the whole clip")
-  -- Played live, the stretched sound is heard.
-  paw.transport.seek(4)
-  paw.transport.play()
-  T.until_(function() return T.level(t) > 0.05 end, "the stretched sound to be heard while playing")
-  T.stop()
-end)
-
 test("a stretch starts to be made 150 ms after it is asked for", function()
   -- A sound of its own: a bake of the same sound, made before, would play
   -- at once.
@@ -122,6 +95,33 @@ test("a clip plays a rough preview until its stretch is made, then the stretch",
   settled()
   eq(clip.preview, nil, "the stretch plays")
   T.until_(function() return T.level(t) > 0.05 end, "the stretch to be heard after the swap")
+  T.stop()
+end)
+
+test("a stretched clip renders at its new length with the pitch of its file", function()
+  local file = tone_file(8)
+  local t = paw.add_part({ name = "audio" })
+  local clip = t:add_clip({ file = file, start = 0 })
+  near(clip.length, 8, 1e-6, "the file's length")
+  paw.stretch.set(clip.id, 1.5)
+  near(clip.length, 12, 1e-6, "half as long again")
+  near(clip.stretch, 1.5, 1e-12, "the ratio")
+  paw.flush()
+  eq(clip.stretching, true, "it is being made")
+  local info = render({ tail = 0, bits = 16 })
+  near(info.seconds or info.frames / info.sample_rate, 6, 0.01, "six seconds rendered")
+  near(T.frequency(info, 1, 5), 220, 220 * 0.005, "at the file's pitch")
+  local left = T.channel_peaks(info, 5.6, 5.9)
+  eq(left > 0.1, true, "sounding to its new end")
+  settled()
+  eq(clip.stretching, nil, "made")
+  -- The waveform drawn is what it plays: as loud all along its new length.
+  local peaks = clip:peaks(16)
+  eq(peaks[2][2] > 0.1 and peaks[15][2] > 0.1, true, "a waveform over the whole clip")
+  -- Played live, the stretched sound is heard.
+  paw.transport.seek(4)
+  paw.transport.play()
+  T.until_(function() return T.level(t) > 0.05 end, "the stretched sound to be heard while playing")
   T.stop()
 end)
 

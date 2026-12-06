@@ -103,214 +103,60 @@ test("a gate opens for the key, not for what it gates", function()
   )
 end)
 
-test("a side-chain lines up with what the device hears, through latency on either side", function()
-  fresh()
-  paw.project.tempo = 120
-  -- The pad's part plays the kick upside down, through a gate that
-  -- listens to the kick: if the two meet at the master at the same time
-  -- they cancel. The kick is late through a look-ahead limiter, and the
-  -- devices before the gate are late through a compressor's look-ahead.
-  local pad = paw.add_part({ name = "Pad" })
-  pad:add_device("compressor", { lookahead = 3, threshold = 0 })
-  local gate = pad:add_device("gate", { listen = 1 })
-  pad:add_device("utility", { invert_l = 1, invert_r = 1 })
-  local kick = paw.add_part({ name = "Kick" })
-  kick:add_device("synth", { attack = 0.0005, release = 0.005, wave = 1 })
-  kick:add_device("limiter", { ceiling = -3 })
-  kick:add_clip({ start = 0, length = 4, notes = { { pitch = "A2", start = 1, length = 0.5 } } })
-  gate:set_sidechain(kick)
-  local info = render({ tail = 0.2, bits = 16 })
-  eq(T.channel_peaks(info, 0, 2.2) < 1e-4, true, "the kick and its upside-down key cancel")
-  gate.sidechain = nil
-  info = render({ tail = 0.2, bits = 16 })
-  eq(T.channel_peaks(info, 0.5, 1) > 0.05, true, "without the key the kick is heard")
-end)
-
-test("side-chains, output pairs and the threads that process parts: the same file, byte for byte", function()
-  fresh()
-  local bus = paw.add_part({ name = "bus" })
-  bus:add_device("compressor", { threshold = -30, ratio = 8, attack = 1, release = 40, lookahead = 2 })
-  local keys = {}
-  for i = 1, 12 do
-    local t = paw.add_part({ name = "voice " .. i, pan = (i - 6) / 8 })
-    t:add_device("synth", { wave = i % 4, attack = 0.002, release = 0.05 })
-    if i % 3 == 0 then t:add_device("limiter") end
-    local notes = {}
-    for step = 0, 15 do
-      notes[#notes + 1] = { pitch = 36 + (i * 7 + step * 5) % 36, start = step * 0.5, length = 0.3 }
+test(
+  "side-chains, output pairs, VCA automation, a stretched clip and the threads that process parts: the same file, byte for byte",
+  function()
+    fresh()
+    local bus = paw.add_part({ name = "bus" })
+    bus:add_device("compressor", { threshold = -30, ratio = 8, attack = 1, release = 40, lookahead = 2 })
+    local keys = {}
+    for i = 1, 12 do
+      local t = paw.add_part({ name = "voice " .. i, pan = (i - 6) / 8 })
+      t:add_device("synth", { wave = i % 4, attack = 0.002, release = 0.05 })
+      if i % 3 == 0 then t:add_device("limiter") end
+      local notes = {}
+      for step = 0, 15 do
+        notes[#notes + 1] = { pitch = 36 + (i * 7 + step * 5) % 36, start = step * 0.5, length = 0.3 }
+      end
+      t:add_clip({ start = 0, length = 8, notes = notes })
+      if i % 2 == 0 then t.output = bus end
+      if i % 4 == 1 then t:send(bus, -6, { pre = true }) end
+      keys[i] = t
     end
-    t:add_clip({ start = 0, length = 8, notes = notes })
-    if i % 2 == 0 then t.output = bus end
-    if i % 4 == 1 then t:send(bus, -6, { pre = true }) end
-    keys[i] = t
+    -- Each odd voice ducks under the next one up, and the bus under voice 3.
+    for i = 1, 11, 2 do
+      local comp = keys[i]:add_device("compressor", { threshold = -30, ratio = 6, attack = 0.5, release = 30 })
+      comp:set_sidechain(keys[i + 1], { pre = i % 4 == 1 })
+    end
+    bus:devices()[1]:set_sidechain(keys[3])
+    -- And a kit whose kick plays into the bus and whose hats into a voice.
+    local drums = paw.add_part({ name = "kit" })
+    local kit = drums:add_device("drums")
+    drums:add_device("limiter")
+    local beats = {}
+    for step = 0, 15 do
+      beats[#beats + 1] = { pitch = ({ 36, 42, 38, 42 })[step % 4 + 1], start = step * 0.5, length = 0.25 }
+    end
+    drums:add_clip({ start = 0, length = 8, notes = beats })
+    kit:set_output(2, bus)
+    kit:set_output(4, keys[5])
+    local vca = paw.vca.make({ keys[1], keys[2] }, "Voices")
+    vca:automate("volume"):set_points({ { 0, 0 }, { 4, -20 }, { 8, -3 } })
+    keys[2]:automate("volume"):set_points({ { 0, -2 }, { 6, 0 } })
+    local audio = paw.add_part({ name = "audio" })
+    local stretched = audio:add_clip({ file = T.steady_wav(T.scratch .. "/routing-steady.wav", 2, 0.25), start = 0 })
+    paw.stretch.set(stretched.id, 1.3)
+    stretched.pitch = 2
+    paw.flush()
+    local alone = render({ tail = 0.5, threads = 1 })
+    eq(alone.peak > 0.05, true, "something sounds")
+    local want = T.read_file(alone.path)
+    for _, threads in ipairs({ 2, 3, 5, 7, 16 }) do
+      local info = render({ tail = 0.5, threads = threads })
+      eq(T.read_file(info.path) == want, true, "on " .. threads .. " threads the same file")
+    end
   end
-  -- Each odd voice ducks under the next one up, and the bus under voice 3.
-  for i = 1, 11, 2 do
-    local comp = keys[i]:add_device("compressor", { threshold = -30, ratio = 6, attack = 0.5, release = 30 })
-    comp:set_sidechain(keys[i + 1], { pre = i % 4 == 1 })
-  end
-  bus:devices()[1]:set_sidechain(keys[3])
-  -- And a kit whose kick plays into the bus and whose hats into a voice.
-  local drums = paw.add_part({ name = "kit" })
-  local kit = drums:add_device("drums")
-  drums:add_device("limiter")
-  local beats = {}
-  for step = 0, 15 do
-    beats[#beats + 1] = { pitch = ({ 36, 42, 38, 42 })[step % 4 + 1], start = step * 0.5, length = 0.25 }
-  end
-  drums:add_clip({ start = 0, length = 8, notes = beats })
-  kit:set_output(2, bus)
-  kit:set_output(4, keys[5])
-  paw.flush()
-  local alone = render({ tail = 0.5, threads = 1 })
-  eq(alone.peak > 0.05, true, "something sounds")
-  local want = T.read_file(alone.path)
-  for _, threads in ipairs({ 2, 5, 16 }) do
-    local info = render({ tail = 0.5, threads = threads })
-    eq(T.read_file(info.path) == want, true, "on " .. threads .. " threads the same file")
-  end
-end)
-
-test("a side-chain that would make a loop is refused, in every combination with outputs and sends", function()
-  fresh()
-  local a, b, c = paw.add_part({ name = "A" }), paw.add_part({ name = "B" }), paw.add_part({ name = "C" })
-  local on_a = a:add_device("compressor")
-  local on_b = b:add_device("compressor")
-  local on_c = c:add_device("gate")
-  fails(function() on_a:set_sidechain(a) end, "its own part", "a device on its own part")
-  fails(function() on_a.sidechain = 0 end, "master", "the master")
-  fails(function() on_a.sidechain = 999 end, "no part", "a part that is not there")
-
-  a.output = b
-  fails(function() on_a:set_sidechain(b) end, "loop", "from the part its own plays into")
-  a.output = nil
-  a:send(b, -6)
-  fails(function() on_a:set_sidechain(b) end, "loop", "from the part its own sends to")
-  paw.frontend.act.remove_send(a.id, 1)
-
-  on_b:set_sidechain(a)
-  fails(function() b.output = a end, "loop", "an output into the part it listens to")
-  fails(function() b:send(a, 0) end, "loop", "a send into the part it listens to")
-  fails(function() on_a:set_sidechain(b) end, "loop", "listening back the other way")
-  on_c:set_sidechain(b)
-  fails(function() on_a:set_sidechain(c) end, "loop", "round three parts")
-  fails(function() c.output = a end, "loop", "an output round three parts")
-  fails(function() api.device_move(on_b.id, a.id, 1) end, "loop", "moving the device onto the part it listens to")
-  eq(on_b:part().id, b.id, "which stays where it was")
-
-  -- What the frontends offer leaves out what would be refused.
-  local names = {}
-  for _, source in ipairs(paw.routes.sidechain_sources(on_a.id)) do
-    names[#names + 1] = source.name
-  end
-  eq(table.concat(names, " "), "", "A can listen to nothing: B and C both hear it")
-  names = {}
-  for _, target in ipairs(paw.frontend.routing(a.id).targets) do
-    names[#names + 1] = target.name
-  end
-  eq(table.concat(names, " "), "Master B C", "but it can play into them")
-  names = {}
-  for _, source in ipairs(paw.routes.sidechain_sources(on_c.id)) do
-    names[#names + 1] = source.name
-  end
-  eq(table.concat(names, " "), "A B", "C can listen to the others")
-end)
-
-test("removing the part a device listens to takes the side-chain away, and undo brings it back", function()
-  fresh()
-  local pad, kick = paw.add_part({ name = "Pad" }), paw.add_part({ name = "Kick" })
-  local comp = pad:add_device("compressor")
-  local on_master = paw.master:add_device("compressor")
-  comp:set_sidechain(kick, { pre = true })
-  on_master:set_sidechain(kick)
-  eq(api.part_get(pad.id).listens[1], kick.id, "the part says what it listens to")
-  api.undo_checkpoint()
-  kick:remove()
-  eq(comp.sidechain, nil, "the device listens to its own input again")
-  eq(comp.sidechain_pre, false, "and forgets where it took it")
-  eq(on_master.sidechain, nil, "so does one on the master")
-  paw.undo()
-  eq(comp.sidechain, kick.id, "undo puts the side-chain back")
-  eq(comp.sidechain_pre, true, "as it was")
-end)
-
-test("side-chains are saved, loaded, copied with a part, and left out of templates", function()
-  fresh()
-  local pad, kick = paw.add_part({ name = "Pad" }), paw.add_part({ name = "Kick" })
-  local comp = pad:add_device("compressor")
-  pad:add_device("delay")
-  comp:set_sidechain(kick, { pre = true })
-  local path = T.scratch .. "/sidechain.json"
-  paw.project.save(path)
-  local text = T.read_file(path)
-  -- The project is named after its file: count the field, not the name.
-  eq(select(2, text:gsub('"sidechain":', "")), 1, "the one side-chain is written")
-  paw.project.load(path)
-  local loaded = paw.part("Pad"):devices()[1]
-  eq(loaded.sidechain, paw.part("Kick").id, "and read back")
-  eq(loaded.sidechain_pre, true, "with where it is taken")
-
-  local copy = paw.part("Pad"):duplicate()
-  eq(copy:devices()[1].sidechain, paw.part("Kick").id, "a copy of the part listens to the same part")
-  local snap = paw.part("Pad"):snapshot()
-  paw.part("Kick"):remove()
-  local restored = paw.restore_part(snap)
-  eq(restored:devices()[1].sidechain, nil, "a part restored after its key is gone listens to its own input")
-
-  fresh()
-  local plain = paw.add_part({ name = "Plain" })
-  plain:add_device("compressor")
-  paw.project.save(path)
-  eq(T.read_file(path):find('"sidechain":', 1, true), nil, "a project without side-chains is written as before")
-end)
-
-test("the device panel and the window choose a device's side-chain", function()
-  fresh()
-  local pad, kick = paw.add_part({ name = "Pad" }), paw.add_part({ name = "Kick" })
-  local _ = paw.add_part({ name = "Hats" })
-  local comp = pad:add_device("compressor")
-  pad:add_device("delay")
-  paw.cursor.set_part(pad)
-  paw.ui.focus("inspector")
-  paw.ui.views:get("inspector").row = 1
-  paw.commands.exec("device.sidechain Kick pre=1")
-  eq(comp.sidechain .. " " .. tostring(comp.sidechain_pre), kick.id .. " true", ":device.sidechain sets it")
-  paw.flush()
-  local text = table.concat(api.ui_snapshot(140, 30), "\n")
-  eq(text:find("key Kick pre", 1, true) ~= nil, true, "the device panel shows it:\n" .. text)
-  paw.commands.exec("device.sidechain none")
-  eq(comp.sidechain, nil, ":device.sidechain none takes it away")
-  paw.keymap.feed("gS")
-  eq(paw.ui.float ~= nil, true, "gS chooses from a list")
-  while paw.ui.float do
-    paw.ui.close()
-  end
-  paw.ui.focus("arrange")
-
-  local state = paw.frontend.state(-1)
-  local card = state.devices[1]
-  eq(card.keyed, true, "the window knows the compressor can listen to a side-chain")
-  eq(state.devices[2].keyed, false, "and the delay cannot")
-  eq(card.sidechain, "", "it listens to nothing yet")
-  local menu = paw.frontend.sidechain_menu(comp.id)
-  local labels = {}
-  for i, entry in ipairs(menu) do
-    labels[i] = entry.label
-  end
-  eq(
-    table.concat(labels, "|"),
-    "None: its own input|Kick|Hats|Before the fader",
-    "its menu lists the parts it can hear"
-  )
-  paw.frontend.act.choose_sidechain(comp.id, 3)
-  eq(comp.sidechain, paw.part("Hats").id, "choosing one sets it")
-  paw.frontend.act.choose_sidechain(comp.id, 4)
-  eq(comp.sidechain_pre, true, "the last entry takes it before the fader")
-  eq(paw.frontend.state(-1).devices[1].sidechain, "Hats pre", "which the card shows")
-  eq(paw.frontend.sidechain_menu(comp.id)[3].checked, true, "and the menu ticks")
-  paw.frontend.act.choose_sidechain(comp.id, 1)
-  eq(comp.sidechain, nil, "None takes it away")
-end)
+)
 
 -- Plugins with a side-chain input, in each format.
 for _, format in ipairs({ "clap", "lv2", "vst3" }) do
@@ -381,6 +227,29 @@ test("a kit's routed pair plays on the part it is routed to, and leaves the kit'
   eq(k > 0.05, true, "and the kit has its kick back")
 end)
 
+test("a side-chain lines up with what the device hears, through latency on either side", function()
+  fresh()
+  paw.project.tempo = 120
+  -- The pad's part plays the kick upside down, through a gate that
+  -- listens to the kick: if the two meet at the master at the same time
+  -- they cancel. The kick is late through a look-ahead limiter, and the
+  -- devices before the gate are late through a compressor's look-ahead.
+  local pad = paw.add_part({ name = "Pad" })
+  pad:add_device("compressor", { lookahead = 3, threshold = 0 })
+  local gate = pad:add_device("gate", { listen = 1 })
+  pad:add_device("utility", { invert_l = 1, invert_r = 1 })
+  local kick = paw.add_part({ name = "Kick" })
+  kick:add_device("synth", { attack = 0.0005, release = 0.005, wave = 1 })
+  kick:add_device("limiter", { ceiling = -3 })
+  kick:add_clip({ start = 0, length = 4, notes = { { pitch = "A2", start = 1, length = 0.5 } } })
+  gate:set_sidechain(kick)
+  local info = render({ tail = 0.2, bits = 16 })
+  eq(T.channel_peaks(info, 0, 2.2) < 1e-4, true, "the kick and its upside-down key cancel")
+  gate.sidechain = nil
+  info = render({ tail = 0.2, bits = 16 })
+  eq(T.channel_peaks(info, 0.5, 1) > 0.05, true, "without the key the kick is heard")
+end)
+
 test("a pair routed elsewhere is lined up with the rest through latency on either side", function()
   fresh()
   paw.project.tempo = 120
@@ -406,6 +275,51 @@ test("a pair routed elsewhere is lined up with the rest through latency on eithe
   eq(T.channel_peaks(info, 0.5, 1) > 0.05, true, "and without the pair they do not")
 end)
 
+test("a side-chain that would make a loop is refused, in every combination with outputs and sends", function()
+  fresh()
+  local a, b, c = paw.add_part({ name = "A" }), paw.add_part({ name = "B" }), paw.add_part({ name = "C" })
+  local on_a = a:add_device("compressor")
+  local on_b = b:add_device("compressor")
+  local on_c = c:add_device("gate")
+  fails(function() on_a:set_sidechain(a) end, "its own part", "a device on its own part")
+  fails(function() on_a.sidechain = 0 end, "master", "the master")
+  fails(function() on_a.sidechain = 999 end, "no part", "a part that is not there")
+
+  a.output = b
+  fails(function() on_a:set_sidechain(b) end, "loop", "from the part its own plays into")
+  a.output = nil
+  a:send(b, -6)
+  fails(function() on_a:set_sidechain(b) end, "loop", "from the part its own sends to")
+  paw.frontend.act.remove_send(a.id, 1)
+
+  on_b:set_sidechain(a)
+  fails(function() b.output = a end, "loop", "an output into the part it listens to")
+  fails(function() b:send(a, 0) end, "loop", "a send into the part it listens to")
+  fails(function() on_a:set_sidechain(b) end, "loop", "listening back the other way")
+  on_c:set_sidechain(b)
+  fails(function() on_a:set_sidechain(c) end, "loop", "round three parts")
+  fails(function() c.output = a end, "loop", "an output round three parts")
+  fails(function() api.device_move(on_b.id, a.id, 1) end, "loop", "moving the device onto the part it listens to")
+  eq(on_b:part().id, b.id, "which stays where it was")
+
+  -- What the frontends offer leaves out what would be refused.
+  local names = {}
+  for _, source in ipairs(paw.routes.sidechain_sources(on_a.id)) do
+    names[#names + 1] = source.name
+  end
+  eq(table.concat(names, " "), "", "A can listen to nothing: B and C both hear it")
+  names = {}
+  for _, target in ipairs(paw.frontend.routing(a.id).targets) do
+    names[#names + 1] = target.name
+  end
+  eq(table.concat(names, " "), "Master B C", "but it can play into them")
+  names = {}
+  for _, source in ipairs(paw.routes.sidechain_sources(on_c.id)) do
+    names[#names + 1] = source.name
+  end
+  eq(table.concat(names, " "), "A B", "C can listen to the others")
+end)
+
 test("output pairs that would make a loop are refused, with outputs, sends and side-chains", function()
   local drums, kit, kick = kit_and_kick()
   fails(function() kit:set_output(2, drums) end, "own part", "into the kit's own part")
@@ -429,6 +343,24 @@ test("output pairs that would make a loop are refused, with outputs, sends and s
   eq(table.concat(names, "|"), "Nowhere: not heard|Kick|Other", "the window offers the parts it can play into")
 end)
 
+test("removing the part a device listens to takes the side-chain away, and undo brings it back", function()
+  fresh()
+  local pad, kick = paw.add_part({ name = "Pad" }), paw.add_part({ name = "Kick" })
+  local comp = pad:add_device("compressor")
+  local on_master = paw.master:add_device("compressor")
+  comp:set_sidechain(kick, { pre = true })
+  on_master:set_sidechain(kick)
+  eq(api.part_get(pad.id).listens[1], kick.id, "the part says what it listens to")
+  api.undo_checkpoint()
+  kick:remove()
+  eq(comp.sidechain, nil, "the device listens to its own input again")
+  eq(comp.sidechain_pre, false, "and forgets where it took it")
+  eq(on_master.sidechain, nil, "so does one on the master")
+  paw.undo()
+  eq(comp.sidechain, kick.id, "undo puts the side-chain back")
+  eq(comp.sidechain_pre, true, "as it was")
+end)
+
 test("removing the part a pair plays into takes the route away, and undo brings it back", function()
   local _, kit, kick = kit_and_kick()
   kit:set_output(3, kick)
@@ -437,6 +369,36 @@ test("removing the part a pair plays into takes the route away, and undo brings 
   eq(next(kit.outputs), nil, "the pair plays nowhere")
   paw.undo()
   eq(kit.outputs["3"], kick.id, "undo routes it again")
+end)
+
+test("side-chains are saved, loaded, copied with a part, and left out of templates", function()
+  fresh()
+  local pad, kick = paw.add_part({ name = "Pad" }), paw.add_part({ name = "Kick" })
+  local comp = pad:add_device("compressor")
+  pad:add_device("delay")
+  comp:set_sidechain(kick, { pre = true })
+  local path = T.scratch .. "/sidechain.json"
+  paw.project.save(path)
+  local text = T.read_file(path)
+  -- The project is named after its file: count the field, not the name.
+  eq(select(2, text:gsub('"sidechain":', "")), 1, "the one side-chain is written")
+  paw.project.load(path)
+  local loaded = paw.part("Pad"):devices()[1]
+  eq(loaded.sidechain, paw.part("Kick").id, "and read back")
+  eq(loaded.sidechain_pre, true, "with where it is taken")
+
+  local copy = paw.part("Pad"):duplicate()
+  eq(copy:devices()[1].sidechain, paw.part("Kick").id, "a copy of the part listens to the same part")
+  local snap = paw.part("Pad"):snapshot()
+  paw.part("Kick"):remove()
+  local restored = paw.restore_part(snap)
+  eq(restored:devices()[1].sidechain, nil, "a part restored after its key is gone listens to its own input")
+
+  fresh()
+  local plain = paw.add_part({ name = "Plain" })
+  plain:add_device("compressor")
+  paw.project.save(path)
+  eq(T.read_file(path):find('"sidechain":', 1, true), nil, "a project without side-chains is written as before")
 end)
 
 test("routed pairs are saved and loaded, left out of copies and templates", function()
@@ -471,6 +433,54 @@ test("spreading a kit's outputs makes a part for each pair, grouped with the kit
   eq(paw.groups.of(made[3]), group, "all of them")
   eq(#paw.routes.spread(kit.id), 0, "spreading again makes nothing more")
   eq(kick_and_snare() > 0.05, true, "the kick sounds through its new part")
+end)
+
+test("the device panel and the window choose a device's side-chain", function()
+  fresh()
+  local pad, kick = paw.add_part({ name = "Pad" }), paw.add_part({ name = "Kick" })
+  local _ = paw.add_part({ name = "Hats" })
+  local comp = pad:add_device("compressor")
+  pad:add_device("delay")
+  paw.cursor.set_part(pad)
+  paw.ui.focus("inspector")
+  paw.ui.views:get("inspector").row = 1
+  paw.commands.exec("device.sidechain Kick pre=1")
+  eq(comp.sidechain .. " " .. tostring(comp.sidechain_pre), kick.id .. " true", ":device.sidechain sets it")
+  paw.flush()
+  local text = table.concat(api.ui_snapshot(140, 30), "\n")
+  eq(text:find("key Kick pre", 1, true) ~= nil, true, "the device panel shows it:\n" .. text)
+  paw.commands.exec("device.sidechain none")
+  eq(comp.sidechain, nil, ":device.sidechain none takes it away")
+  paw.keymap.feed("gS")
+  eq(paw.ui.float ~= nil, true, "gS chooses from a list")
+  while paw.ui.float do
+    paw.ui.close()
+  end
+  paw.ui.focus("arrange")
+
+  local state = paw.frontend.state(-1)
+  local card = state.devices[1]
+  eq(card.keyed, true, "the window knows the compressor can listen to a side-chain")
+  eq(state.devices[2].keyed, false, "and the delay cannot")
+  eq(card.sidechain, "", "it listens to nothing yet")
+  local menu = paw.frontend.sidechain_menu(comp.id)
+  local labels = {}
+  for i, entry in ipairs(menu) do
+    labels[i] = entry.label
+  end
+  eq(
+    table.concat(labels, "|"),
+    "None: its own input|Kick|Hats|Before the fader",
+    "its menu lists the parts it can hear"
+  )
+  paw.frontend.act.choose_sidechain(comp.id, 3)
+  eq(comp.sidechain, paw.part("Hats").id, "choosing one sets it")
+  paw.frontend.act.choose_sidechain(comp.id, 4)
+  eq(comp.sidechain_pre, true, "the last entry takes it before the fader")
+  eq(paw.frontend.state(-1).devices[1].sidechain, "Hats pre", "which the card shows")
+  eq(paw.frontend.sidechain_menu(comp.id)[3].checked, true, "and the menu ticks")
+  paw.frontend.act.choose_sidechain(comp.id, 1)
+  eq(comp.sidechain, nil, "None takes it away")
 end)
 
 test("the window and the device panel route a kit's pairs", function()

@@ -640,6 +640,7 @@ end
 
 local function build(dir)
   T.fresh()
+  T.move_master(9)
   paw.project.tempo = 100
   paw.project.sig_num = 3
   paw.project.sig_den = 4
@@ -647,6 +648,7 @@ local function build(dir)
   paw.transport.loop_enabled = true
   paw.master.volume = -2
   paw.master.pan = 0.1
+  paw.master.mute = true
   local bus = paw.add_part({ name = "Drum Bus", volume = -1.5 })
   local kick = paw.add_part({ name = "Kick", output = bus, pan = -0.2 })
   local snare = paw.add_part({ name = "Snare", output = bus, volume = -4 })
@@ -738,97 +740,6 @@ local function build(dir)
   paw.flush()
 end
 
-test("rpp: export, then import, gives the same project", function()
-  local r = load()
-  local dir = project_dir("song.rpp")
-  build(dir)
-  local before = describe()
-  local result = r.export(dir .. "/built.rpp")
-  eq(result.report:empty(), true, "nothing left out: " .. result.report:text())
-  -- It is a REAPER project by our own reading of it, laid out as REAPER's.
-  local doc = r.read(dir .. "/built.rpp")
-  local p = doc.project
-  eq(p:child("TEMPO"):arg(1), "100", "TEMPO")
-  eq(#p:blocks("TRACK"), 6, "tracks")
-  local kick = p:blocks("TRACK")[2]
-  eq(kick:get("ISBUS"), "0", "Kick in the folder")
-  eq(p:blocks("TRACK")[1]:child("ISBUS"):arg(2), "1", "Drum Bus opens the folder")
-  eq(p:blocks("TRACK")[3]:child("ISBUS"):arg(2), "-1", "Snare closes it")
-  local verb = p:blocks("TRACK")[5]
-  eq(#verb:all("AUXRECV"), 2, "Verb receives from Keys and Snare")
-  eq(T.read_file(dir .. "/built.rpp"):find("\r\n", 1, true) ~= nil, true, "CRLF as REAPER writes")
-  local file = p:blocks("TRACK")[6]:child("ITEM"):child("SOURCE"):get("FILE")
-  eq(file, "media/tone.wav", "media path relative to the project")
-  r.import(dir .. "/built.rpp")
-  local after = describe()
-  same(before, after)
-  local marks = require("interop").markers()
-  eq(#marks, 3, "markers and the region")
-  eq(marks[3].name, "Drop", "marker")
-  near(marks[3].beat, 9, 1e-9, "marker beat")
-  eq(marks[3].color, "#ff8000", "marker colour")
-  eq(marks[2].name, "Verse", "region")
-  near(marks[2].length, 6, 1e-9, "region length")
-end)
-
-test("rpp: the master goes out and comes back, whatever its id", function()
-  local r = load()
-  local dir = project_dir("song.rpp")
-  T.fresh()
-  T.move_master(9)
-  paw.master.volume = -6
-  paw.master.pan = 0.5
-  paw.master.mute = true
-  r.export(dir .. "/master.rpp")
-  T.fresh()
-  r.import(dir .. "/master.rpp")
-  near(paw.master.volume, -6, 1e-3, "the volume")
-  near(paw.master.pan, 0.5, 1e-3, "the pan")
-  eq(paw.master.mute, true, "the mute")
-end)
-
-test("rpp: a clip with modifiers goes out as the notes it plays, and the report says so", function()
-  local r = load()
-  local dir = project_dir("song.rpp")
-  T.fresh()
-  local t = paw.add_part({ name = "Keys" })
-  local clip = t:add_clip({
-    start = 0,
-    length = 4,
-    notes = { { pitch = 60, start = 0.125, length = 1, velocity = 100 } },
-  })
-  api.clip_set(clip.id, {
-    modifiers = {
-      { kind = "transpose", params = { semitones = 2 } },
-      { kind = "quantize", params = { strength = 1, grid = 1 } },
-    },
-  })
-  paw.flush()
-  local result = r.export(dir .. "/stack.rpp")
-  eq(
-    has_item(result.report, "Modifier stacks (written as the notes they play)", "Keys"),
-    true,
-    "the report names the clip: " .. result.report:text()
-  )
-  T.fresh()
-  r.import(dir .. "/stack.rpp")
-  local n = paw.parts()[1]:clips()[1]:notes()[1]
-  eq({ n.pitch, n.start }, { 62, 0 }, "the note that played: transposed and on the beat")
-end)
-
-test("rpp: the export report names the fields of marks that RPP does not keep", function()
-  local r = load()
-  local dir = project_dir("song.rpp")
-  T.fresh()
-  paw.marks.add(4, { name = "Hit", kind = "sync", note = "door slam", letter = "h" })
-  local report = r.export(dir .. "/marks.rpp").report
-  local lost = {}
-  for _, field in ipairs({ "note", "letter", "kind", "held time" }) do
-    if has_item(report, "Fields of marks that RPP does not keep", field) then lost[#lost + 1] = field end
-  end
-  eq(table.concat(lost, ", "), "note, letter, kind, held time", "the report names each: " .. report:text())
-end)
-
 test("rpp: plugins go out and come back with their settings", function()
   local r = load()
   local dir = project_dir("song.rpp")
@@ -917,6 +828,96 @@ test("rpp: plugins go out and come back with their settings", function()
   near(paw.part("V"):devices()[1].params[key], want, 1e-6, "and back again")
 end)
 
+test("rpp: an imported project with audio and MIDI renders", function()
+  local r = load()
+  local dir = project_dir("render.rpp")
+  local result = r.import(dir .. "/render.rpp", { instrument = "synth" })
+  eq(has_item(result.report, "Plugins left as placeholders", "ReaSynth"), true, "ReaSynth stays behind")
+  eq(paw.part("Synth"):devices()[1].kind, "synth", "a synth for the MIDI part")
+  local info = T.render({ bits = 16, tail = 0 })
+  local audio = T.channel_peaks(info, 0.2, 1.8)
+  local notes = T.channel_peaks(info, 2.2, 3.8)
+  eq(audio > 0.1, true, "the audio clip is heard: " .. audio)
+  eq(notes > 0.05, true, "the MIDI clip is heard: " .. notes)
+  near(T.frequency(info, 0.2, 1.8), 440, 5, "the WAV's pitch")
+  near(T.frequency(info, 2.2, 3.8), 220, 5, "the MIDI note's pitch (A3)")
+end)
+
+test("rpp: export, then import, gives the same project", function()
+  local r = load()
+  local dir = project_dir("song.rpp")
+  build(dir)
+  local before = describe()
+  local result = r.export(dir .. "/built.rpp")
+  eq(result.report:empty(), true, "nothing left out: " .. result.report:text())
+  -- It is a REAPER project by our own reading of it, laid out as REAPER's.
+  local doc = r.read(dir .. "/built.rpp")
+  local p = doc.project
+  eq(p:child("TEMPO"):arg(1), "100", "TEMPO")
+  eq(#p:blocks("TRACK"), 6, "tracks")
+  local kick = p:blocks("TRACK")[2]
+  eq(kick:get("ISBUS"), "0", "Kick in the folder")
+  eq(p:blocks("TRACK")[1]:child("ISBUS"):arg(2), "1", "Drum Bus opens the folder")
+  eq(p:blocks("TRACK")[3]:child("ISBUS"):arg(2), "-1", "Snare closes it")
+  local verb = p:blocks("TRACK")[5]
+  eq(#verb:all("AUXRECV"), 2, "Verb receives from Keys and Snare")
+  eq(T.read_file(dir .. "/built.rpp"):find("\r\n", 1, true) ~= nil, true, "CRLF as REAPER writes")
+  local file = p:blocks("TRACK")[6]:child("ITEM"):child("SOURCE"):get("FILE")
+  eq(file, "media/tone.wav", "media path relative to the project")
+  r.import(dir .. "/built.rpp")
+  local after = describe()
+  same(before, after)
+  local marks = require("interop").markers()
+  eq(#marks, 3, "markers and the region")
+  eq(marks[3].name, "Drop", "marker")
+  near(marks[3].beat, 9, 1e-9, "marker beat")
+  eq(marks[3].color, "#ff8000", "marker colour")
+  eq(marks[2].name, "Verse", "region")
+  near(marks[2].length, 6, 1e-9, "region length")
+end)
+
+test("rpp: a clip with modifiers goes out as the notes it plays, and the report says so", function()
+  local r = load()
+  local dir = project_dir("song.rpp")
+  T.fresh()
+  local t = paw.add_part({ name = "Keys" })
+  local clip = t:add_clip({
+    start = 0,
+    length = 4,
+    notes = { { pitch = 60, start = 0.125, length = 1, velocity = 100 } },
+  })
+  api.clip_set(clip.id, {
+    modifiers = {
+      { kind = "transpose", params = { semitones = 2 } },
+      { kind = "quantize", params = { strength = 1, grid = 1 } },
+    },
+  })
+  paw.flush()
+  local result = r.export(dir .. "/stack.rpp")
+  eq(
+    has_item(result.report, "Modifier stacks (written as the notes they play)", "Keys"),
+    true,
+    "the report names the clip: " .. result.report:text()
+  )
+  T.fresh()
+  r.import(dir .. "/stack.rpp")
+  local n = paw.parts()[1]:clips()[1]:notes()[1]
+  eq({ n.pitch, n.start }, { 62, 0 }, "the note that played: transposed and on the beat")
+end)
+
+test("rpp: the export report names the fields of marks that RPP does not keep", function()
+  local r = load()
+  local dir = project_dir("song.rpp")
+  T.fresh()
+  paw.marks.add(4, { name = "Hit", kind = "sync", note = "door slam", letter = "h" })
+  local report = r.export(dir .. "/marks.rpp").report
+  local lost = {}
+  for _, field in ipairs({ "note", "letter", "kind", "held time" }) do
+    if has_item(report, "Fields of marks that RPP does not keep", field) then lost[#lost + 1] = field end
+  end
+  eq(table.concat(lost, ", "), "note, letter, kind, held time", "the report names each: " .. report:text())
+end)
+
 test("rpp: routing a folder cannot hold is written as a send", function()
   local r = load()
   T.fresh()
@@ -938,21 +939,6 @@ test("rpp: routing a folder cannot hold is written as a send", function()
   eq(late:child("MAINSEND"):arg(1), "0", "no parent send")
   local bus_block = r.read(T.scratch .. "/route.rpp").project:blocks("TRACK")[1]
   eq(bus_block:child("AUXRECV"):arg(1), "2", "the bus receives from it")
-end)
-
-test("rpp: an imported project with audio and MIDI renders", function()
-  local r = load()
-  local dir = project_dir("render.rpp")
-  local result = r.import(dir .. "/render.rpp", { instrument = "synth" })
-  eq(has_item(result.report, "Plugins left as placeholders", "ReaSynth"), true, "ReaSynth stays behind")
-  eq(paw.part("Synth"):devices()[1].kind, "synth", "a synth for the MIDI part")
-  local info = T.render({ bits = 16, tail = 0 })
-  local audio = T.channel_peaks(info, 0.2, 1.8)
-  local notes = T.channel_peaks(info, 2.2, 3.8)
-  eq(audio > 0.1, true, "the audio clip is heard: " .. audio)
-  eq(notes > 0.05, true, "the MIDI clip is heard: " .. notes)
-  near(T.frequency(info, 0.2, 1.8), 440, 5, "the WAV's pitch")
-  near(T.frequency(info, 2.2, 3.8), 220, 5, "the MIDI note's pitch (A3)")
 end)
 
 test("rpp: the tempo map goes out as TEMPOENVEX and comes back", function()
@@ -1199,7 +1185,7 @@ test("rpp: REAPER opens an exported project with the same parts, items, notes an
   near(got.marker[2][1], sec(9), 1e-6, "marker time")
   eq(#got.region, 1, "region")
   near(got.region[1][2], sec(9), 1e-6, "region end")
-end)
+end, { tier = "release" })
 
 test("rpp: a project that REAPER made and saved comes into paw as REAPER has it", function()
   local r = load()
@@ -1283,4 +1269,4 @@ test("rpp: a project that REAPER made and saved comes into paw as REAPER has it"
   eq(marks[2].name, got.region[1][3], "region name")
   near(sec(marks[2].beat + marks[2].length), got.region[1][2], 1e-6, "region end")
   eq(result.report:empty(), true, "everything came across: " .. result.report:text())
-end)
+end, { tier = "release" })

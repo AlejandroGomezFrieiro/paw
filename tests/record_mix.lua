@@ -273,6 +273,7 @@ test(
     eq(paw.transport.position >= 800, true, "play_from=playhead: Shift-Enter plays from the cursor")
     keys("<leader><Space>")
     T.until_recorded()
+    paw.opt.play_from = "cursor"
   end
 )
 
@@ -310,84 +311,6 @@ test("the fader: - on a part above +6 dB goes down a dB, not to +6", function()
   eq(t.volume, 24, "a typed level stops at the engine's limit, +24 dB")
 end)
 
-test(":send to a part that has the send sets its level, or says it is unchanged; :send acts on a selection", function()
-  start()
-  local a, b, c = paw.add_part({ name = "Vox" }), paw.add_part({ name = "Gtr" }), paw.add_part({ name = "Reverb" })
-  paw.cursor.set_part(a)
-  keys(":send Reverb -9<CR>")
-  eq(a.sends[1].level, -9, ":send adds the send")
-  keys(":send Reverb<CR>")
-  eq(a.sends[1].level, -9, ":send again with no level leaves it")
-  eq(said(), "Vox already sends to Reverb at -9 dB: unchanged", "and says so")
-  keys(":send Reverb -4<CR>")
-  eq(#a.sends .. " " .. a.sends[1].level, "1 -4", ":send with a level sets the send's level")
-  eq(said(), "Vox ↗ Reverb now at -4 dB (was -9)", "and says what it was")
-  -- A selection of parts: each one sends.
-  keys("ggVj:send Reverb -12<CR>")
-  eq(a.sends[1].level .. " " .. b.sends[1].level, "-12 -12", ":send on a selection acts on each part")
-  eq(said():find("^2 parts") ~= nil, true, "and names each: " .. said())
-  keys("<Esc><leader>mm0Vl:send Reverb -3<CR>")
-  eq(a.sends[1].level .. " " .. b.sends[1].level, "-3 -3", "on a selection of strips in the mixer too")
-  keys("<Esc>")
-  eq(#c.sends, 0, "the return sends nowhere")
-end)
-
-test(":bus.new adds a bus below the cursor, says so, and one u takes it away", function()
-  start()
-  local vox = paw.add_part({ name = "Vox" })
-  paw.add_part({ name = "Gtr" })
-  paw.cursor.set_part(vox)
-  api.undo_checkpoint()
-  keys(":bus.new<CR>")
-  eq(said(), "name the bus: `bus.new Hall`", "with no name it asks for one")
-  keys(":bus.new Hall<CR>")
-  local rows = paw.groups.rows()
-  local hall = rows[2]
-  eq(api.part_get(hall, "name"), "Hall", "the new part is below the cursor part")
-  eq(paw.graph.role(hall), "bus", "its head is a bus")
-  eq(said(), "added the bus Hall: `:send Hall` sends to it", "and says so")
-  eq(paw.cursor.part_id(), hall, "the cursor goes to it")
-  paw.cursor.set_part(vox)
-  keys(":send Hall -6<CR>")
-  eq(vox.sends[1].level, -6, ":send plays into it")
-  keys("uu")
-  eq(#paw.groups.rows(), 2, "u takes the send away, and a second u the bus")
-end)
-
-test(":loudness shows the master's device panel, with the meter it added", function()
-  start()
-  local synth = T.tone("Synth", 4)
-  paw.cursor.set_part(synth)
-  keys(":loudness<CR>")
-  eq(paw.cursor.part_id(), 0, "the cursor goes to the master")
-  local meter = paw.master:device("meter")
-  eq(meter ~= nil, true, "a meter on the master")
-  local device = paw.ui.views:get("inspector"):selected()
-  eq(device and device.id, meter.id, "the device panel shows the master's meter")
-  eq(screen():find("Master") ~= nil, true, "and names the master")
-  paw.ui.close()
-end)
-
-test(":export expands ~ as :import does", function()
-  start()
-  local home = T.home()
-  local render = require("paw.render")
-  local real, got = render.render, nil
-  T.after(function() render.render = real end)
-  render.render = function(path)
-    got = path
-    return { peak = 0, length = 0, seconds = 0, path = path, sample_rate = 48000 }
-  end
-  -- wait=true: the fake gives no event at the end, so a render in the
-  -- background would never end.
-  keys(":export ~/paw-mix.wav wait=true<CR>")
-  render.render = real
-  eq(got, home .. "/paw-mix.wav", ":export ~/ names a file in the home folder")
-  eq(paw.util.expand_path("~"), home, "~ alone is the home folder")
-  eq(paw.util.expand_path("~x/a.wav"), "~x/a.wav", "~ before a name stays as it is")
-  eq(paw.util.expand_path("a/~/b"), "a/~/b", "and ~ after the start")
-end)
-
 test("K on a MIDI part with no instrument says it has none, and how to add one", function()
   start()
   local t = paw.add_part({ name = "Keys" })
@@ -403,25 +326,6 @@ test("K on a MIDI part with no instrument says it has none, and how to add one",
   text = screen()
   paw.ui.close()
   eq(text:find("no instrument", 1, true), nil, "with a synth it says nothing of the kind")
-end)
-
-test(":engine threads=2 reports the count asked, and the engine takes it at its next block", function()
-  start()
-  local before = paw.opt.threads
-  T.after(function() paw.opt.threads = before end)
-  -- The count that runs is said at once only once the engine has it: the
-  -- command does not wait for the audio thread.
-  keys(":engine threads=1<CR>")
-  T.next_block()
-  keys(":engine<CR>")
-  eq(said():find("1 thread,", 1, true) ~= nil, true, "one thread: " .. said())
-  keys(":engine threads=2<CR>")
-  eq(said():find("(2 asked)", 1, true) ~= nil, true, "two threads asked, not yet taken: " .. said())
-  T.next_block()
-  keys(":engine<CR>")
-  eq(said():find("2 threads", 1, true) ~= nil, true, "two threads: " .. said())
-  keys(":engine threads=many<CR>")
-  eq(said():find("a number", 1, true) ~= nil, true, "a word that is no number is refused: " .. said())
 end)
 
 --- A null engine with a MIDI port `Keys A`, put back when the test ends.
@@ -512,6 +416,64 @@ test("step input's part plays the keyboard while another is armed, and filtered 
   eq(plays(piano), false, "after Esc, the armed part has the keyboard again")
 end)
 
+test(":send to a part that has the send sets its level, or says it is unchanged; :send acts on a selection", function()
+  start()
+  local a, b, c = paw.add_part({ name = "Vox" }), paw.add_part({ name = "Gtr" }), paw.add_part({ name = "Reverb" })
+  paw.cursor.set_part(a)
+  keys(":send Reverb -9<CR>")
+  eq(a.sends[1].level, -9, ":send adds the send")
+  keys(":send Reverb<CR>")
+  eq(a.sends[1].level, -9, ":send again with no level leaves it")
+  eq(said(), "Vox already sends to Reverb at -9 dB: unchanged", "and says so")
+  keys(":send Reverb -4<CR>")
+  eq(#a.sends .. " " .. a.sends[1].level, "1 -4", ":send with a level sets the send's level")
+  eq(said(), "Vox ↗ Reverb now at -4 dB (was -9)", "and says what it was")
+  -- A selection of parts: each one sends.
+  keys("ggVj:send Reverb -12<CR>")
+  eq(a.sends[1].level .. " " .. b.sends[1].level, "-12 -12", ":send on a selection acts on each part")
+  eq(said():find("^2 parts") ~= nil, true, "and names each: " .. said())
+  keys("<Esc><leader>mm0Vl:send Reverb -3<CR>")
+  eq(a.sends[1].level .. " " .. b.sends[1].level, "-3 -3", "on a selection of strips in the mixer too")
+  keys("<Esc>")
+  eq(#c.sends, 0, "the return sends nowhere")
+end)
+
+test(":bus.new adds a bus below the cursor, says so, and one u takes it away", function()
+  start()
+  local vox = paw.add_part({ name = "Vox" })
+  paw.add_part({ name = "Gtr" })
+  paw.cursor.set_part(vox)
+  api.undo_checkpoint()
+  keys(":bus.new<CR>")
+  eq(said(), "name the bus: `bus.new Hall`", "with no name it asks for one")
+  keys(":bus.new Hall<CR>")
+  local rows = paw.groups.rows()
+  local hall = rows[2]
+  eq(api.part_get(hall, "name"), "Hall", "the new part is below the cursor part")
+  eq(paw.graph.role(hall), "bus", "its head is a bus")
+  eq(said(), "added the bus Hall: `:send Hall` sends to it", "and says so")
+  eq(paw.cursor.part_id(), hall, "the cursor goes to it")
+  paw.cursor.set_part(vox)
+  keys(":send Hall -6<CR>")
+  eq(vox.sends[1].level, -6, ":send plays into it")
+  keys("uu")
+  eq(#paw.groups.rows(), 2, "u takes the send away, and a second u the bus")
+end)
+
+test(":loudness shows the master's device panel, with the meter it added", function()
+  start()
+  local synth = T.tone("Synth", 4)
+  paw.cursor.set_part(synth)
+  keys(":loudness<CR>")
+  eq(paw.cursor.part_id(), 0, "the cursor goes to the master")
+  local meter = paw.master:device("meter")
+  eq(meter ~= nil, true, "a meter on the master")
+  local device = paw.ui.views:get("inspector"):selected()
+  eq(device and device.id, meter.id, "the device panel shows the master's meter")
+  eq(screen():find("Master") ~= nil, true, "and names the master")
+  paw.ui.close()
+end)
+
 test(":click sets the metronome's level, accent and output", function()
   start()
   local saved = { paw.opt.click_level, paw.opt.click_accent, paw.opt.click_output }
@@ -532,6 +494,45 @@ test(":click sets the metronome's level, accent and output", function()
   keys(":click level=40<CR>")
   eq(paw.opt.click_level, -12, "a level out of range is refused")
   eq(said():find("click_level", 1, true) ~= nil, true, "with a message: " .. said())
+end)
+
+test(":export expands ~ as :import does", function()
+  start()
+  local home = T.home()
+  local render = require("paw.render")
+  local real, got = render.render, nil
+  T.after(function() render.render = real end)
+  render.render = function(path)
+    got = path
+    return { peak = 0, length = 0, seconds = 0, path = path, sample_rate = 48000 }
+  end
+  -- wait=true: the fake gives no event at the end, so a render in the
+  -- background would never end.
+  keys(":export ~/paw-mix.wav wait=true<CR>")
+  render.render = real
+  eq(got, home .. "/paw-mix.wav", ":export ~/ names a file in the home folder")
+  eq(paw.util.expand_path("~"), home, "~ alone is the home folder")
+  eq(paw.util.expand_path("~x/a.wav"), "~x/a.wav", "~ before a name stays as it is")
+  eq(paw.util.expand_path("a/~/b"), "a/~/b", "and ~ after the start")
+end)
+
+test(":engine threads=2 reports the count asked, and the engine takes it at its next block", function()
+  start()
+  local before = paw.opt.threads
+  T.after(function() paw.opt.threads = before end)
+  -- The count that runs is said at once only once the engine has it: the
+  -- command does not wait for the audio thread.
+  keys(":engine threads=1<CR>")
+  T.next_block()
+  keys(":engine<CR>")
+  eq(said():find("1 thread,", 1, true) ~= nil, true, "one thread: " .. said())
+  keys(":engine threads=2<CR>")
+  eq(said():find("(2 asked)", 1, true) ~= nil, true, "two threads asked, not yet taken: " .. said())
+  T.next_block()
+  keys(":engine<CR>")
+  eq(said():find("2 threads", 1, true) ~= nil, true, "two threads: " .. said())
+  keys(":engine threads=many<CR>")
+  eq(said():find("a number", 1, true) ~= nil, true, "a word that is no number is refused: " .. said())
 end)
 
 test(":plugins.offline and :edit offline cover devices written in Lua", function()

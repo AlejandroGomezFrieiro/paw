@@ -134,7 +134,7 @@ test("drawing a view for a window leaves the terminal's screen as it was", funct
   eq(api.ui_redraws(), redraws, "no redraw is asked for by drawing it")
   eq(table.concat(api.ui_snapshot(80, 24), "\n"), table.concat(screen, "\n"), "the terminal's screen is unchanged")
   eq(painted_text(painted.ops, { w = 10, h = 20 })[1], "probe ┌──┐", "the window's first line")
-end)
+end, { tier = "window" })
 
 test("a view's window is drawn again only when it has changed", function()
   start()
@@ -157,7 +157,7 @@ test("a view's window is drawn again only when it has changed", function()
     nil,
     "and a window that has nothing yet"
   )
-end)
+end, { tier = "window" })
 
 test("keys typed in a view's window reach it with it focused", function()
   start()
@@ -197,7 +197,7 @@ test("the pointer in a view's window reaches its on_mouse in cells, as in the te
   seen.mouse = {}
   paw.canvas.pointer("viewwindow_probe", { kind = "down", x = 5, y = 195, button = "left" })
   eq(#seen.mouse, 0, "the line under the view is not the view's")
-end)
+end, { tier = "window" })
 
 test("a floating view moves into a window, and closing it closes the window", function()
   start()
@@ -210,7 +210,7 @@ test("a floating view moves into a window, and closing it closes the window", fu
   paw.ui.close()
   eq(#paw.canvas.windows(), 0, "closing the view closes its window")
   eq(paw.ui.focused, "arrange", "and the keyboard goes back")
-end)
+end, { tier = "window" })
 
 test("the views that can be opened in a window are those that take the keyboard", function()
   start()
@@ -249,7 +249,7 @@ test("a view in a window shows a prompt on its last line, and keys answer it", f
   eq(answer, "ab", "typed in the window")
   paw.canvas.close("viewwindow_asking")
   paw.ui.views:remove("viewwindow_asking")
-end)
+end, { tier = "window" })
 
 test("g:mono draws a run of cells with a background, cut by whole cells", function()
   start()

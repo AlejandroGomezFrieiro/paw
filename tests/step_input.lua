@@ -162,25 +162,6 @@ local function pedal(pressed, port)
   paw.flush()
 end
 
-test("step input: the pedal rests with no key held, and ties the keys held", function()
-  local clip = empty()
-  typed("I")
-  pedal(true)
-  pedal(false)
-  eq(draw.label():match("^STEP rest"), "STEP rest", "the title says what the pedal did: " .. draw.label())
-  down(60)
-  paw.flush()
-  pedal(true)
-  pedal(false)
-  up(60)
-  paw.flush()
-  eq(select(2, draw.text()), "60@0.25+0.5", "a rest of one step, then the pedal held with C4 makes it a step longer")
-  typed("<Esc>")
-  eq(melody(clip), "60@0.25+0.5", "Escape writes it")
-  typed("u")
-  eq(#clip:notes(), 0, "one undo step")
-end)
-
 -- An instrument that sounds from its first note on.
 local NOTED = [[
 local dsp = require("paw.dsp")
@@ -194,40 +175,6 @@ function dev.process(b)
 end
 return dev
 ]]
-
-test("step input: :step.learn binds a pad, which then rests and reaches no part", function()
-  local dir = T.scratch .. "/step-noted"
-  os.execute("mkdir -p '" .. dir .. "'")
-  T.write_file(dir .. "/step_noted.lua", NOTED)
-  paw.luadev.add_dir(dir)
-  local clip, part = empty("lua:step_noted")
-  typed(":step.learn tie<CR><Esc>")
-  eq(paw.step.learning, nil, "Esc stops the wait")
-  typed(":step.learn rest<CR>")
-  play(36, 100, "Test Pads")
-  eq(
-    paw.ui.message.text,
-    "Test Pads ch 1 C2 (note 36) now does rest in step input",
-    "learned by port, channel and note"
-  )
-  typed("I")
-  play(36, 100, "Test Pads")
-  eq(draw.label():match("^STEP rest"), "STEP rest", "the pad rests: " .. draw.label())
-  T.next_block(20)
-  eq(meter(part) <= 0.005, true, "the Lua device on the part got no note")
-  play(36, 100, "Test Keys")
-  T.until_(function() return meter(part) > 0.02 end, "the key of the other port to sound")
-  typed("<Esc>")
-  eq(melody(clip), "36@0.25+0.25", "a rest, then C2 from the keyboard")
-end)
-
-test("step input: a control that types keys sets the step to an eighth triplet", function()
-  empty()
-  paw.step.bind({ port = "Test Pads", note = 40 }, { keys = "=8t" })
-  typed("I")
-  play(40, 100, "Test Pads")
-  eq(draw.label():find("(=8t)", 1, true) ~= nil, true, "the STEP title shows it: " .. draw.label())
-end)
 
 local function bound(action)
   for _, b in ipairs(paw.step.bindings()) do
@@ -273,6 +220,59 @@ test("step input: :step.controls lists the controls, and Alt-d removes one from 
   local saved = api.json_decode(T.read_file(file)).bindings
   eq(#saved, 1, "the file keeps one control")
   eq(saved[1].cc, 64, "the pedal")
+end)
+
+test("step input: the pedal rests with no key held, and ties the keys held", function()
+  local clip = empty()
+  typed("I")
+  pedal(true)
+  pedal(false)
+  eq(draw.label():match("^STEP rest"), "STEP rest", "the title says what the pedal did: " .. draw.label())
+  down(60)
+  paw.flush()
+  pedal(true)
+  pedal(false)
+  up(60)
+  paw.flush()
+  eq(select(2, draw.text()), "60@0.25+0.5", "a rest of one step, then the pedal held with C4 makes it a step longer")
+  typed("<Esc>")
+  eq(melody(clip), "60@0.25+0.5", "Escape writes it")
+  typed("u")
+  eq(#clip:notes(), 0, "one undo step")
+end)
+
+test("step input: :step.learn binds a pad, which then rests and reaches no part", function()
+  local dir = T.scratch .. "/step-noted"
+  os.execute("mkdir -p '" .. dir .. "'")
+  T.write_file(dir .. "/step_noted.lua", NOTED)
+  paw.luadev.add_dir(dir)
+  local clip, part = empty("lua:step_noted")
+  typed(":step.learn tie<CR><Esc>")
+  eq(paw.step.learning, nil, "Esc stops the wait")
+  typed(":step.learn rest<CR>")
+  play(36, 100, "Test Pads")
+  eq(
+    paw.ui.message.text,
+    "Test Pads ch 1 C2 (note 36) now does rest in step input",
+    "learned by port, channel and note"
+  )
+  typed("I")
+  play(36, 100, "Test Pads")
+  eq(draw.label():match("^STEP rest"), "STEP rest", "the pad rests: " .. draw.label())
+  T.next_block(20)
+  eq(meter(part) <= 0.005, true, "the Lua device on the part got no note")
+  play(36, 100, "Test Keys")
+  T.until_(function() return meter(part) > 0.02 end, "the key of the other port to sound")
+  typed("<Esc>")
+  eq(melody(clip), "36@0.25+0.25", "a rest, then C2 from the keyboard")
+end)
+
+test("step input: a control that types keys sets the step to an eighth triplet", function()
+  empty()
+  paw.step.bind({ port = "Test Pads", note = 40 }, { keys = "=8t" })
+  typed("I")
+  play(40, 100, "Test Pads")
+  eq(draw.label():find("(=8t)", 1, true) ~= nil, true, "the STEP title shows it: " .. draw.label())
 end)
 
 test("step input: an action that the target does not have says so", function()

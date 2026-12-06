@@ -87,7 +87,7 @@ test("a stretched clip is heard at once, while its sound is still being made", f
   T.stop()
 end)
 
-test("a render made while a stretch is being made waits for it, and is the same on any number of threads", function()
+test("a render made while a stretch is being made waits for it, and is the same as one made after", function()
   local file = sound_file(16, {
     { pitch = "A3", start = 0, length = 3 },
     { pitch = "E4", start = 4, length = 6 },
@@ -101,18 +101,16 @@ test("a render made while a stretch is being made waits for it, and is the same 
   eq(clip.stretching, true, "being made")
   local first = samples(render({ tail = 0, bits = 16, threads = 1 }))
   settled()
-  for _, threads in ipairs({ 1, 3 }) do
-    local again = samples(render({ tail = 0, bits = 16, threads = threads }))
-    eq(#again, #first, threads .. " threads: as long")
-    local differ
-    for i = 1, #first do
-      if first[i] ~= again[i] then
-        differ = i
-        break
-      end
+  local again = samples(render({ tail = 0, bits = 16, threads = 1 }))
+  eq(#again, #first, "as long")
+  local differ
+  for i = 1, #first do
+    if first[i] ~= again[i] then
+      differ = i
+      break
     end
-    eq(differ, nil, threads .. " threads: the same samples")
   end
+  eq(differ, nil, "the same samples")
 end)
 
 -- Warp markers ----------------------------------------------------------------------

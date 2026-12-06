@@ -18,6 +18,39 @@ local function calm()
   paw.ui.focus("arrange")
 end
 
+test("the quickfix count is told for the status bar, worst level first", function()
+  calm()
+  eq(modal().qf, nil, "nothing without entries")
+  paw.qf.set({
+    { text = "one", level = "error" },
+    { text = "two", level = "warning" },
+    { text = "three", level = "warning" },
+  }, { title = "Mine" })
+  local qf = modal().qf
+  eq(qf.text, "qf E1 W2", "as the terminal says it")
+  eq(qf.level, 2, "an error colours it")
+end)
+
+test("a part's sends are told with their target and level", function()
+  fresh()
+  local a, b = paw.add_part({ name = "a" }), paw.add_part({ name = "Reverb" })
+  api.part_set(a.id, "sends", { { target = b.id, level = -6 } })
+  paw.flush()
+  local sends = paw.frontend.state(-1).parts[1].sends
+  eq(#sends, 1, "one send")
+  eq(sends[1].name .. " " .. sends[1].level, "Reverb -6", "where to and how loud")
+end)
+
+test("a render's peak keeps its sign and a clipping one is a warning", function()
+  calm()
+  paw.emit("render.done", { path = "/x/loud.wav", seconds = 3, peak = 2.04 })
+  eq(paw.ui.message.text:find("peak +6.2 dB", 1, true) ~= nil, true, "the plus sign: " .. paw.ui.message.text)
+  eq(paw.ui.message.level, "warn", "a warning")
+  paw.emit("render.done", { path = "/x/soft.wav", seconds = 3, peak = 0.5 })
+  eq(paw.ui.message.text:find("peak -6.0 dB", 1, true) ~= nil, true, "the minus sign: " .. paw.ui.message.text)
+  eq(paw.ui.message.level, "info", "not a warning")
+end)
+
 test("the window is told the keys of the focused view when there is no message", function()
   calm()
   local keys = modal().keys
@@ -66,39 +99,6 @@ test("a long list of candidates is told ten at a time with the one chosen among 
   eq(list.total > 10, true, "of more")
   eq(list.chosen >= 1 and list.chosen <= 10, true, "the chosen one is among them")
   paw.keymap.feed("<Esc>")
-end)
-
-test("the quickfix count is told for the status bar, worst level first", function()
-  calm()
-  eq(modal().qf, nil, "nothing without entries")
-  paw.qf.set({
-    { text = "one", level = "error" },
-    { text = "two", level = "warning" },
-    { text = "three", level = "warning" },
-  }, { title = "Mine" })
-  local qf = modal().qf
-  eq(qf.text, "qf E1 W2", "as the terminal says it")
-  eq(qf.level, 2, "an error colours it")
-end)
-
-test("a part's sends are told with their target and level", function()
-  fresh()
-  local a, b = paw.add_part({ name = "a" }), paw.add_part({ name = "Reverb" })
-  api.part_set(a.id, "sends", { { target = b.id, level = -6 } })
-  paw.flush()
-  local sends = paw.frontend.state(-1).parts[1].sends
-  eq(#sends, 1, "one send")
-  eq(sends[1].name .. " " .. sends[1].level, "Reverb -6", "where to and how loud")
-end)
-
-test("a render's peak keeps its sign and a clipping one is a warning", function()
-  calm()
-  paw.emit("render.done", { path = "/x/loud.wav", seconds = 3, peak = 2.04 })
-  eq(paw.ui.message.text:find("peak +6.2 dB", 1, true) ~= nil, true, "the plus sign: " .. paw.ui.message.text)
-  eq(paw.ui.message.level, "warn", "a warning")
-  paw.emit("render.done", { path = "/x/soft.wav", seconds = 3, peak = 0.5 })
-  eq(paw.ui.message.text:find("peak -6.0 dB", 1, true) ~= nil, true, "the minus sign: " .. paw.ui.message.text)
-  eq(paw.ui.message.level, "info", "not a warning")
 end)
 
 test("an Ex line being typed tells the window its range, parts and the question it asks", function()

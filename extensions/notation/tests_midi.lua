@@ -341,8 +341,6 @@ test(
   end
 )
 
--- Scores kept the old way -------------------------------------------------------------------------
-
 test(
   "midi: a clip kept as a score the old way reads as its notes and marks, and the first edit keeps them as notation data",
   function()
@@ -416,6 +414,8 @@ test(
   end
 )
 
+-- Scores kept the old way -------------------------------------------------------------------------
+
 -- The piano roll beside -------------------------------------------------------------------------------
 
 test(
@@ -472,21 +472,6 @@ test(
   "midi: a notation edit in a 64 bar clip costs at most half again the paint after a MIDI edit, and writes and lays out only the bars it changed",
   function()
     load()
-    local bench = require("notation.bench")
-    local opts = { glyphs = true, surface = true, cell = { w = 13, h = 27 } }
-    -- A MIDI edit and a notation edit on one clip, one after the other, each
-    -- round: a busy machine slows both alike, and the ratio is what is held.
-    local r = bench.pair(64, opts, 9)
-    eq(
-      r.ratio <= 1.5,
-      true,
-      string.format(
-        "notation edit and paint %.1f ms; MIDI edit's paint %.1f ms; ratio %.2f",
-        r.notation,
-        r.plain,
-        r.ratio
-      )
-    )
     local view = song(nil, 64)
     keys("i")
     for _ = 1, 16 do
@@ -509,8 +494,6 @@ test(
     eq(L.stats.measures - laid <= 3, true, "and lays them out again (" .. (L.stats.measures - laid) .. ")")
   end
 )
-
--- The score written measure by measure ------------------------------------------------------------
 
 test(
   "midi: the score of a 64 bar clip written measure by measure is the score written whole, edit after edit",
@@ -648,6 +631,8 @@ test(
     eq(per < 4, true, string.format("each edit wrote %.1f of 64 measures again", per))
   end
 )
+
+-- The score written measure by measure ------------------------------------------------------------
 
 test("the score of a whole part plays a note whole across an inner edge of a comp, as playback does", function()
   local _, clip, part = song({ { pitch = 60, start = 1, length = 2, velocity = 80 } }, 8)

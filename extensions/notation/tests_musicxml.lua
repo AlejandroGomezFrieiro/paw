@@ -399,18 +399,18 @@ test("musicxml: a second voice that stops before the end of its bar gets rests t
   -- Finale and Dorico leave out the rests at the end of a second voice.
   local mx = load()
   local file = assert(mx.parse(HEAD .. [[
-<score-partwise version="4.0">
+  <score-partwise version="4.0">
   <part-list><score-part id="P1"><part-name>Flute</part-name></score-part></part-list>
   <part id="P1">
-    <measure number="1">
-      <attributes><divisions>1</divisions><time><beats>4</beats><beat-type>4</beat-type></time>
-        <clef><sign>G</sign><line>2</line></clef></attributes>
-      <note><pitch><step>G</step><octave>4</octave></pitch><duration>4</duration><voice>1</voice><type>whole</type></note>
-      <backup><duration>4</duration></backup>
-      <note><pitch><step>E</step><octave>4</octave></pitch><duration>1</duration><voice>2</voice><type>quarter</type></note>
-    </measure>
+  <measure number="1">
+    <attributes><divisions>1</divisions><time><beats>4</beats><beat-type>4</beat-type></time>
+      <clef><sign>G</sign><line>2</line></clef></attributes>
+    <note><pitch><step>G</step><octave>4</octave></pitch><duration>4</duration><voice>1</voice><type>whole</type></note>
+    <backup><duration>4</duration></backup>
+    <note><pitch><step>E</step><octave>4</octave></pitch><duration>1</duration><voice>2</voice><type>quarter</type></note>
+  </measure>
   </part>
-</score-partwise>]]))
+  </score-partwise>]]))
   local text = describe(file.parts[1].score)
   eq(
     text:find("  s1v2: E4/1:4  r/1:4  r/1:2", 1, true) ~= nil,

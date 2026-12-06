@@ -32,48 +32,6 @@ local function starts(...)
   return table.concat(out, " ")
 end
 
-test("regions nest by time: 2ar takes the region around, ]r and [r keep the level, the list is a tree", function()
-  start()
-  local r = song()
-  eq(#paw.regions.tree(), 3, "three regions at the top")
-  eq(paw.regions.parent(r.verse_a.id).name, "Chorus 2", "the region made first still goes inside the larger one")
-  local bass = paw.add_part({ name = "Bass" })
-  bass:add_clip({ start = 16, length = 4 })
-  bass:add_clip({ start = 36, length = 4 })
-  paw.cursor.set_part(bass)
-  api.undo_checkpoint()
-  paw.cursor.set_beat(17)
-  keys("dar")
-  eq(#bass:clips(), 1, "dar: the innermost region, Verse A")
-  keys("u")
-  keys("d2ar")
-  eq(#bass:clips(), 0, "d2ar: the region around it, Chorus 2")
-  keys("u")
-  keys("]r")
-  eq(paw.cursor.beat, 32, "]r from Verse A: Verse B, at the same level")
-  keys("[r")
-  eq(paw.cursor.beat, 16, "[r: Verse A again")
-  paw.cursor.set_beat(4)
-  keys("2]r")
-  eq(paw.cursor.beat, 48, "2]r from the Intro: the Outro, two regions on at the top level")
-  keys("<Space>fr")
-  local lines = paw.pick.state().matches
-  eq(
-    lines[2]:match("^Chorus 2") ~= nil and lines[3]:match("^  Verse A") ~= nil,
-    true,
-    "the list indents a region under the one around it:\n" .. table.concat(lines, "\n")
-  )
-  keys("<Esc>")
-end)
-
-test("regions that overlap without nesting are siblings, and ar takes the one that starts later", function()
-  start()
-  paw.regions.add(0, 36, "Intro")
-  local pre = paw.regions.add(24, 24, "Pre")
-  eq(paw.regions.parent(pre.id), nil, "Pre is not inside the Intro")
-  eq(paw.regions.around(30).name, "Pre", "where both are, the later one")
-end)
-
 test("moving a region takes the regions and marks inside it, in one undo step; region.move! moves it alone", function()
   start()
   song()
@@ -132,26 +90,75 @@ test(":region.remove moves the regions inside up a level; :region.remove! remove
   )
 end)
 
-test(":export regions names each file by its path, and level= chooses the regions", function()
-  start()
-  T.tone("tone", 64)
-  paw.project.tempo = 480
-  song()
-  paw.regions.add(48, 8, "Verse A")
-  eq(paw.regions.find("Outro/Verse A").beat, 48, "a path of names finds a region when names repeat")
-  local function planned(level)
-    local out = {}
-    for i, r in ipairs(paw.export.plan("regions level=" .. level).renders) do
-      out[i] = r.file:match("[^/]+$")
-    end
-    return table.concat(out, ", ")
+--- How many times paw made the tree of regions.
+local function trees_made()
+  for _, s in ipairs(require("paw.derived").stats()) do
+    if s.name == "regions.tree" then return s.made end
   end
+end
+
+test("regions nest by time: 2ar takes the region around, ]r and [r keep the level, the list is a tree", function()
+  start()
+  local r = song()
+  eq(#paw.regions.tree(), 3, "three regions at the top")
+  eq(paw.regions.parent(r.verse_a.id).name, "Chorus 2", "the region made first still goes inside the larger one")
+  local bass = paw.add_part({ name = "Bass" })
+  bass:add_clip({ start = 16, length = 4 })
+  bass:add_clip({ start = 36, length = 4 })
+  paw.cursor.set_part(bass)
+  api.undo_checkpoint()
+  paw.cursor.set_beat(17)
+  keys("dar")
+  eq(#bass:clips(), 1, "dar: the innermost region, Verse A")
+  keys("u")
+  keys("d2ar")
+  eq(#bass:clips(), 0, "d2ar: the region around it, Chorus 2")
+  keys("u")
+  keys("]r")
+  eq(paw.cursor.beat, 32, "]r from Verse A: Verse B, at the same level")
+  keys("[r")
+  eq(paw.cursor.beat, 16, "[r: Verse A again")
+  paw.cursor.set_beat(4)
+  keys("2]r")
+  eq(paw.cursor.beat, 48, "2]r from the Intro: the Outro, two regions on at the top level")
+  keys("<Space>fr")
+  local lines = paw.pick.state().matches
   eq(
-    planned("leaves"),
-    "01 Intro.wav, 02 Chorus 2 - Verse A.wav, 03 Chorus 2 - Verse B.wav, 04 Outro - Verse A.wav",
-    "the regions with none inside, named by their path"
+    lines[2]:match("^Chorus 2") ~= nil and lines[3]:match("^  Verse A") ~= nil,
+    true,
+    "the list indents a region under the one around it:\n" .. table.concat(lines, "\n")
   )
-  eq(planned(1), "01 Intro.wav, 02 Chorus 2.wav, 03 Outro.wav", "level=1: the top level")
+  keys("<Esc>")
+end)
+
+test("regions that overlap without nesting are siblings, and ar takes the one that starts later", function()
+  start()
+  paw.regions.add(0, 36, "Intro")
+  local pre = paw.regions.add(24, 24, "Pre")
+  eq(paw.regions.parent(pre.id), nil, "Pre is not inside the Intro")
+  eq(paw.regions.around(30).name, "Pre", "where both are, the later one")
+end)
+
+test("the tree of regions is made again after a change of a region, not after an edit of a note", function()
+  start()
+  song()
+  local clip = paw.add_part({ name = "Bass" }):add_clip({ start = 0, length = 4 })
+  api.undo_checkpoint()
+  eq(#paw.regions.tree(), 3, "three regions at the top")
+  local made = trees_made()
+  clip:add_note({ pitch = 40, start = 0, length = 1 })
+  api.undo_checkpoint()
+  -- The events of the edit come, as at the end of a key.
+  paw.flush()
+  eq(#paw.regions.tree(), 3, "the same tree after a note edit")
+  eq(trees_made(), made, "a note edit does not make the tree again")
+  paw.regions.add(64, 16, "Coda")
+  api.undo_checkpoint()
+  eq(#paw.regions.tree(), 4, "a new region is in the tree")
+  eq(trees_made(), made + 1, "made again once")
+  keys("u")
+  eq(#paw.regions.tree(), 3, "u takes the region away")
+  eq(trees_made(), made + 1, "u gives back the tree of before without a make")
 end)
 
 test("a region scope's children are its regions inside, and :narrow takes the one of that name inside", function()
@@ -175,33 +182,26 @@ test("a region scope's children are its regions inside, and :narrow takes the on
   keys(":widen!<CR>")
 end)
 
---- How many times paw made the tree of regions.
-local function trees_made()
-  for _, s in ipairs(require("paw.derived").stats()) do
-    if s.name == "regions.tree" then return s.made end
-  end
-end
-
-test("the tree of regions is made again after a change of a region, not after an edit of a note", function()
+test(":export regions names each file by its path, and level= chooses the regions", function()
   start()
+  T.tone("tone", 64)
+  paw.project.tempo = 480
   song()
-  local clip = paw.add_part({ name = "Bass" }):add_clip({ start = 0, length = 4 })
-  api.undo_checkpoint()
-  eq(#paw.regions.tree(), 3, "three regions at the top")
-  local made = trees_made()
-  clip:add_note({ pitch = 40, start = 0, length = 1 })
-  api.undo_checkpoint()
-  -- The events of the edit come, as at the end of a key.
-  paw.flush()
-  eq(#paw.regions.tree(), 3, "the same tree after a note edit")
-  eq(trees_made(), made, "a note edit does not make the tree again")
-  paw.regions.add(64, 16, "Coda")
-  api.undo_checkpoint()
-  eq(#paw.regions.tree(), 4, "a new region is in the tree")
-  eq(trees_made(), made + 1, "made again once")
-  keys("u")
-  eq(#paw.regions.tree(), 3, "u takes the region away")
-  eq(trees_made(), made + 1, "u gives back the tree of before without a make")
+  paw.regions.add(48, 8, "Verse A")
+  eq(paw.regions.find("Outro/Verse A").beat, 48, "a path of names finds a region when names repeat")
+  local function planned(level)
+    local out = {}
+    for i, r in ipairs(paw.export.plan("regions level=" .. level).renders) do
+      out[i] = r.file:match("[^/]+$")
+    end
+    return table.concat(out, ", ")
+  end
+  eq(
+    planned("leaves"),
+    "01 Intro.wav, 02 Chorus 2 - Verse A.wav, 03 Chorus 2 - Verse B.wav, 04 Outro - Verse A.wav",
+    "the regions with none inside, named by their path"
+  )
+  eq(planned(1), "01 Intro.wav, 02 Chorus 2.wav, 03 Outro.wav", "level=1: the top level")
 end)
 
 test("a region named from visual mode leaves no selection, and v after it starts at the cursor", function()

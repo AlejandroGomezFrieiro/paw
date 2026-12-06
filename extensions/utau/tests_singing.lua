@@ -240,96 +240,6 @@ test("the vocal editor takes operators, and notes keep their lyrics", function()
   paw.ui.hide("utau")
 end)
 
-test("the vocal editor paints itself in a pane and is worked with the pointer", function()
-  fresh()
-  load_utau()
-  local editor = require("utau.editor").editor
-  local gui = gui_as_new()
-  local part, clip = vocal({ 60, 64 })
-  -- Where a beat and a pitch are in the window (see utau/gui.lua).
-  local function at(beat, pitch)
-    return 64 + (beat - gui.scroll) * gui.zoom, 38 + 24 + (gui.top - pitch) * gui.row + gui.row / 2
-  end
-  local function pointer(kind, beat, pitch, extra)
-    local x, y = at(beat, pitch)
-    paw.canvas.pointer("utau", paw.util.merge({ kind = kind, x = x, y = y, button = "left" }, extra or {}))
-  end
-  local function texts()
-    local out = {}
-    for _, op in ipairs(paw.canvas.paint("utau", 1100, 600).ops) do
-      if op[1] == "t" then out[#out + 1] = op[4] end
-    end
-    return table.concat(out, "|")
-  end
-
-  paw.frontend.act.open_clip(clip.id)
-  eq(
-    #paw.frontend.state(-1).modal.windows,
-    0,
-    "a double click on a vocal clip opens the vocal editor docked, in no window of its own"
-  )
-  eq(paw.ui.visible("utau") and paw.ui.focused, "utau", "with the keyboard")
-  eq(paw.ui.visible("pianoroll"), false, "and not the piano roll")
-  local first = clip:notes()[1].lyric
-  eq(texts():find(first, 1, true) ~= nil, true, "the notes are painted with their lyrics")
-  eq(texts():find("Notes", 1, true) ~= nil and texts():find("Pitch", 1, true) ~= nil, true, "with a toolbar")
-
-  pointer("down", 2.1, 67)
-  pointer("move", 2.9, 67)
-  pointer("up", 2.9, 67)
-  local notes = clip:notes()
-  eq(#notes, 3, "a drag over empty space draws a note")
-  eq(notes[3].pitch .. "@" .. notes[3].start .. "+" .. notes[3].length, "67@2+1", "on the grid, as long as the drag")
-
-  pointer("down", 0.5, 60)
-  pointer("move", 0.5, 62)
-  pointer("up", 0.5, 62)
-  local moved = clip:notes()[1]
-  eq(moved.pitch .. "@" .. moved.start, "62@0", "a dragged note moves in time and pitch")
-  eq(moved.lyric, first, "and keeps its lyric")
-  pointer("down", 1.97, 64)
-  pointer("move", 1.45, 64)
-  pointer("up", 1.45, 64)
-  eq(clip:notes()[2].length, 0.5, "its right edge stretches it")
-
-  pointer("double", 0.5, 62)
-  eq(editor.entry ~= nil, true, "a double click starts typing the note's lyric")
-  paw.keymap.feed("la<CR>")
-  eq(clip:notes()[1].lyric, "la", "which the keyboard finishes")
-
-  -- The pitch tool, from its button in the toolbar.
-  paw.canvas.paint("utau", 1100, 600)
-  for _, b in ipairs(gui.buttons) do
-    if b.label == "Pitch" then
-      paw.canvas.pointer("utau", { kind = "down", x = b.x + 4, y = b.y + 4, button = "left" })
-    end
-  end
-  eq(gui.tool, "pitch", "a click on a toolbar button")
-  pointer("down", 0.1, 62.3)
-  pointer("move", 0.4, 62.6)
-  pointer("move", 0.8, 62.2)
-  pointer("up", 0.8, 62.2)
-  local device = utau.device_of(part.id)
-  local lane = require("utau.notes").lane(part.id, device, "pitd")
-  eq(lane ~= nil and #api.lane_points(lane) >= 3, true, "the pitch tool draws how the pitch bends away from the note")
-  pointer("down", 0.5, 62, { button = "right" })
-  local flat = true
-  for _, p in ipairs(api.lane_points(lane)) do
-    if p[1] >= clip.start + 0.05 and p[1] <= clip.start + 0.95 and math.abs(p[2]) > 1 then flat = false end
-  end
-  eq(flat, true, "and a right click puts a note's pitch back")
-
-  gui.tool = "notes"
-  pointer("down", 2.5, 67, { button = "right" })
-  eq(#clip:notes(), 2, "with the notes tool, a right click removes a note")
-  local zoom = gui.zoom
-  paw.canvas.pointer("utau", { kind = "wheel", x = 300, y = 300, dx = 0, dy = 60, ctrl = true })
-  eq(gui.zoom > zoom, true, "the wheel with Ctrl zooms")
-  paw.canvas.close("utau")
-  eq(#paw.frontend.state(-1).modal.windows, 0, "closing the window")
-  eq(paw.ui.focused, "arrange", "gives the keyboard back to the arrange view")
-end)
-
 test("the vocal editor shows notes, lyrics, phonemes, render state and the lyric sheet", function()
   fresh()
   load_utau()
@@ -431,6 +341,96 @@ local function shape_of(clip)
   return table.concat(out, " ")
 end
 
+test("the vocal editor paints itself in a pane and is worked with the pointer", function()
+  fresh()
+  load_utau()
+  local editor = require("utau.editor").editor
+  local gui = gui_as_new()
+  local part, clip = vocal({ 60, 64 })
+  -- Where a beat and a pitch are in the window (see utau/gui.lua).
+  local function at(beat, pitch)
+    return 64 + (beat - gui.scroll) * gui.zoom, 38 + 24 + (gui.top - pitch) * gui.row + gui.row / 2
+  end
+  local function pointer(kind, beat, pitch, extra)
+    local x, y = at(beat, pitch)
+    paw.canvas.pointer("utau", paw.util.merge({ kind = kind, x = x, y = y, button = "left" }, extra or {}))
+  end
+  local function texts()
+    local out = {}
+    for _, op in ipairs(paw.canvas.paint("utau", 1100, 600).ops) do
+      if op[1] == "t" then out[#out + 1] = op[4] end
+    end
+    return table.concat(out, "|")
+  end
+
+  paw.frontend.act.open_clip(clip.id)
+  eq(
+    #paw.frontend.state(-1).modal.windows,
+    0,
+    "a double click on a vocal clip opens the vocal editor docked, in no window of its own"
+  )
+  eq(paw.ui.visible("utau") and paw.ui.focused, "utau", "with the keyboard")
+  eq(paw.ui.visible("pianoroll"), false, "and not the piano roll")
+  local first = clip:notes()[1].lyric
+  eq(texts():find(first, 1, true) ~= nil, true, "the notes are painted with their lyrics")
+  eq(texts():find("Notes", 1, true) ~= nil and texts():find("Pitch", 1, true) ~= nil, true, "with a toolbar")
+
+  pointer("down", 2.1, 67)
+  pointer("move", 2.9, 67)
+  pointer("up", 2.9, 67)
+  local notes = clip:notes()
+  eq(#notes, 3, "a drag over empty space draws a note")
+  eq(notes[3].pitch .. "@" .. notes[3].start .. "+" .. notes[3].length, "67@2+1", "on the grid, as long as the drag")
+
+  pointer("down", 0.5, 60)
+  pointer("move", 0.5, 62)
+  pointer("up", 0.5, 62)
+  local moved = clip:notes()[1]
+  eq(moved.pitch .. "@" .. moved.start, "62@0", "a dragged note moves in time and pitch")
+  eq(moved.lyric, first, "and keeps its lyric")
+  pointer("down", 1.97, 64)
+  pointer("move", 1.45, 64)
+  pointer("up", 1.45, 64)
+  eq(clip:notes()[2].length, 0.5, "its right edge stretches it")
+
+  pointer("double", 0.5, 62)
+  eq(editor.entry ~= nil, true, "a double click starts typing the note's lyric")
+  paw.keymap.feed("la<CR>")
+  eq(clip:notes()[1].lyric, "la", "which the keyboard finishes")
+
+  -- The pitch tool, from its button in the toolbar.
+  paw.canvas.paint("utau", 1100, 600)
+  for _, b in ipairs(gui.buttons) do
+    if b.label == "Pitch" then
+      paw.canvas.pointer("utau", { kind = "down", x = b.x + 4, y = b.y + 4, button = "left" })
+    end
+  end
+  eq(gui.tool, "pitch", "a click on a toolbar button")
+  pointer("down", 0.1, 62.3)
+  pointer("move", 0.4, 62.6)
+  pointer("move", 0.8, 62.2)
+  pointer("up", 0.8, 62.2)
+  local device = utau.device_of(part.id)
+  local lane = require("utau.notes").lane(part.id, device, "pitd")
+  eq(lane ~= nil and #api.lane_points(lane) >= 3, true, "the pitch tool draws how the pitch bends away from the note")
+  pointer("down", 0.5, 62, { button = "right" })
+  local flat = true
+  for _, p in ipairs(api.lane_points(lane)) do
+    if p[1] >= clip.start + 0.05 and p[1] <= clip.start + 0.95 and math.abs(p[2]) > 1 then flat = false end
+  end
+  eq(flat, true, "and a right click puts a note's pitch back")
+
+  gui.tool = "notes"
+  pointer("down", 2.5, 67, { button = "right" })
+  eq(#clip:notes(), 2, "with the notes tool, a right click removes a note")
+  local zoom = gui.zoom
+  paw.canvas.pointer("utau", { kind = "wheel", x = 300, y = 300, dx = 0, dy = 60, ctrl = true })
+  eq(gui.zoom > zoom, true, "the wheel with Ctrl zooms")
+  paw.canvas.close("utau")
+  eq(#paw.frontend.state(-1).modal.windows, 0, "closing the window")
+  eq(paw.ui.focused, "arrange", "gives the keyboard back to the arrange view")
+end)
+
 test("the vocal editor's window selects several notes, and moves, stretches, copies and deletes them", function()
   local win = vocal_window({ 60, 62, 64, 65 })
   local editor, clip = win.editor, win.clip
@@ -484,7 +484,7 @@ test("the vocal editor's window selects several notes, and moves, stretches, cop
   eq(win.gui.S.selected[1] == true, true, "and the window shows them selected")
   paw.keymap.feed("<Esc>")
   win.close()
-end)
+end, { tier = "window" })
 
 test("the vocal editor selects a phrase, from the window and with a text object", function()
   local win = vocal_window({ 60, 62, 64, 65, 67 })
@@ -630,7 +630,7 @@ test("the vocal editor edits transition points and vibrato with the pointer", fu
   win.note("up", 2.5, 62, { ctrl = true })
   eq(shapes.vb(clip:notes()[3]), nil, "Ctrl+click again switches it off")
   win.close()
-end)
+end, { tier = "window" })
 
 test("the vocal editor moves and replaces phonemes, in the window and with keys", function()
   local win = vocal_window({ 60, 62 })

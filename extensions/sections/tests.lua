@@ -391,4 +391,4 @@ test("sections: the list in a window of its own goes to, renames and adds sectio
   eq(names(S), "Intro@0 Pick@4 Verse@8 Hook@16 Outro@24", "a adds one at the cursor")
   paw.canvas.key("sections", "q")
   eq(paw.canvas.open_views.sections, nil, "q closes the window")
-end)
+end, { tier = "window" })

@@ -190,43 +190,6 @@ test("the doctor's MIDI check fails when nothing arrives, without hanging", func
   eq(result(r, "midi").status, "fail", "nothing was played")
 end)
 
-test("midi.in names the port a message came from", function()
-  null_backend()
-  fresh()
-  local seen
-  local handler = paw.on("midi.in", function(event) seen = event end)
-  paw.midi.inject({ type = "note_on", pitch = 60, velocity = 100, port = "Keys A" })
-  paw.flush()
-  paw.off(handler)
-  eq(seen.port, "Keys A", "the port")
-  eq(seen.pitch, 60, "and the note")
-end)
-
-test("a project put aside comes back with its undo tree, and the scratch one is empty", function()
-  load()
-  null_backend()
-  fresh()
-  local t = paw.add_part({ name = "Mine" })
-  paw.flush()
-  api.undo_checkpoint()
-  t:add_clip({ start = 0, length = 4, notes = { { pitch = "C4", start = 0, length = 1 } } })
-  paw.flush()
-  api.undo_checkpoint()
-  local before = state()
-  api.project_shelve()
-  eq(api.project_shelved(), true, "put aside")
-  eq(#api.part_list(), 0, "an empty project in its place")
-  paw.add_part({ name = "scratch" })
-  paw.flush()
-  api.project_unshelve()
-  paw.flush()
-  eq(api.project_shelved(), false, "back")
-  eq(state(), before, "exactly as it was, undo tree and all")
-  eq(api.part_get(api.part_list()[1]).name, "Mine", "the part")
-  api.undo()
-  eq(#api.part_list(), 1, "undo goes back to the project's own earlier step, not the scratch one's")
-end)
-
 test("a whole doctor run leaves the open project exactly as it was, and nothing behind", function()
   load()
   null_backend()
@@ -436,30 +399,6 @@ test("the doctor's round trip measures a click and says when the signal is no lo
   os.remove(path)
 end)
 
-test("the doctor's page lists the checks and the question being asked", function()
-  load()
-  null_backend()
-  fresh()
-  paw.ui.open("doctor", { title = "Doctor", width = 100, height = 30 })
-  paw.flush()
-  local screen = table.concat(api.ui_snapshot(110, 34), "\n")
-  eq(screen:find("The sound system", 1, true) ~= nil, true, "the list is on the page")
-  eq(screen:find("Plugins", 1, true) ~= nil, true, "all of it")
-  paw.ui.close()
-  paw.cmd("doctor")
-  eq(paw.ui.focused, "doctor", "with no terminal, the page has the keyboard")
-  eq(
-    paw.ui.visible("doctor") and require("paw.canvas").titles.doctor,
-    "Doctor",
-    "docked for a graphical frontend, under its title"
-  )
-  paw.cmd("doctor.close")
-  paw.flush()
-  eq(paw.ui.float, nil, "closed")
-  eq(paw.ui.focused, "arrange", "the keyboard is back")
-  eq(require("paw.canvas").open_views.doctor, nil, "and the window with it")
-end)
-
 test("paw doctor runs from the shell without the extension in the configuration", function()
   local out = T.scratch .. "/shell-out.txt"
   local state = T.scratch .. "/shell-state"
@@ -483,6 +422,30 @@ test("paw doctor runs from the shell without the extension in the configuration"
   eq(report:find("The sound system", 1, true) ~= nil, true, "with the checks asked for")
   eq(report:find("Round trip", 1, true), nil, "and none that needs a person")
   eq(listing(state .. "/paw/doctor"):find(".md", 1, true) ~= nil, true, "and one written to the state directory")
+end)
+
+test("the doctor's page lists the checks and the question being asked", function()
+  load()
+  null_backend()
+  fresh()
+  paw.ui.open("doctor", { title = "Doctor", width = 100, height = 30 })
+  paw.flush()
+  local screen = table.concat(api.ui_snapshot(110, 34), "\n")
+  eq(screen:find("The sound system", 1, true) ~= nil, true, "the list is on the page")
+  eq(screen:find("Plugins", 1, true) ~= nil, true, "all of it")
+  paw.ui.close()
+  paw.cmd("doctor")
+  eq(paw.ui.focused, "doctor", "with no terminal, the page has the keyboard")
+  eq(
+    paw.ui.visible("doctor") and require("paw.canvas").titles.doctor,
+    "Doctor",
+    "docked for a graphical frontend, under its title"
+  )
+  paw.cmd("doctor.close")
+  paw.flush()
+  eq(paw.ui.float, nil, "closed")
+  eq(paw.ui.focused, "arrange", "the keyboard is back")
+  eq(require("paw.canvas").open_views.doctor, nil, "and the window with it")
 end)
 
 test("the doctor's window paints the checks and its buttons answer the question", function()

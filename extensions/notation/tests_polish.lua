@@ -107,86 +107,6 @@ test("notation: in the cell view a hairpin runs on over the barline to where it 
   eq(f ~= nil, true, "and the dynamic it reaches after it")
 end)
 
-test("notation: a dynamic's popover opens under the row it previews on", function()
-  local view = song(scale())
-  view:set(nil, 1)
-  keys("<localleader>dff")
-  local rows = api.ui_snapshot(160, 50)
-  local prompt, ghost
-  for i, row in ipairs(rows) do
-    if row:find("dynamic ff", 1, true) then
-      prompt = i
-    elseif row:find("ff", 1, true) and not ghost then
-      ghost = i
-    end
-  end
-  keys("<Esc>")
-  eq(prompt ~= nil, true, "the prompt is open")
-  eq(
-    ghost ~= nil and ghost < prompt,
-    true,
-    "the ff it would write is drawn, above the prompt:\n" .. table.concat(rows, "\n")
-  )
-end)
-
-test("notation: K on a note says how it is written and what MIDI note it is", function()
-  local view = song(scale())
-  keys("<localleader>dmf<CR>")
-  local _, model = load()
-  for _, ev in ipairs(model.events(view:layout())) do
-    if ev.start == 1 then view:set(ev.notes[1].step, 1) end
-  end
-  keys("g'")
-  keys("K")
-  local text = T.hover_text()
-  keys("<Esc>")
-  eq(text:find("Note  D5", 1, true) ~= nil, true, "the note's name:\n" .. text)
-  eq(
-    text:find("written quarter, voice 1, staccato, under mf", 1, true) ~= nil,
-    true,
-    "its value, voice, marks and dynamic:\n" .. text
-  )
-  eq(
-    text:find("played at 1.2.00, 0.5 beats long, velocity 80 (MIDI note 74", 1, true) ~= nil,
-    true,
-    "the MIDI note:\n" .. text
-  )
-  eq(text:find("Clip  tune", 1, true) ~= nil, true, "then the clip and part, as everywhere")
-end)
-
-test("notation: in insert mode the title keeps the key and metre beside the INS badge", function()
-  song(scale())
-  keys("i")
-  local rows = api.ui_snapshot(160, 50)
-  keys("<Esc>")
-  local title
-  for _, row in ipairs(rows) do
-    if row:find(" INS ", 1, true) then title = row end
-  end
-  eq(title ~= nil, true, "the badge is drawn")
-  eq(title:find("C major  4/4", 1, true) ~= nil, true, "the key and metre whole: " .. tostring(title))
-  eq(
-    title:find("quarter", 1, true) == title:find("INS quarter", 1, true) + 4,
-    true,
-    "the value once, in the badge: " .. title
-  )
-end)
-
-test("notation: the title names a song in A minor so, not C major, with no key set", function()
-  local function title()
-    for _, row in ipairs(api.ui_snapshot(160, 50)) do
-      if row:find("4/4", 1, true) and row:find("tune", 1, true) then return row end
-    end
-  end
-  -- A minor: the tonic chord first and last, the leading tone G sharp before it.
-  song({ N(57, 0, 1), N(60, 1, 1), N(64, 2, 1), N(69, 3, 1), N(64, 4, 1), N(68, 5, 1), N(71, 6, 1), N(69, 7, 1) })
-  local row = title()
-  eq(row and row:find("A minor  4/4", 1, true) ~= nil, true, "the minor key the music is in: " .. tostring(row))
-  song(scale())
-  row = title()
-  eq(row and row:find("C major  4/4", 1, true) ~= nil, true, "and C major for music in C: " .. tostring(row))
-end)
-
 test("notation: in the cell view a low second voice's stems stop at their system, clear of the next", function()
   -- Whole notes over quarters: the only stems are the low voice's.
   local notes = {}
@@ -232,6 +152,86 @@ test("notation: a dynamic written inside a hairpin ends its ramp there, as it is
   eq(v[4], 80, "the note at the mf plays mf: " .. table.concat(v, " "))
   eq(v[5], 80, "and so does the next, the hairpin over: " .. table.concat(v, " "))
   eq(v[2] < v[3] and v[3] < 80, true, "the ramp before rises to mf: " .. table.concat(v, " "))
+end)
+
+test("notation: a dynamic's popover opens under the row it previews on", function()
+  local view = song(scale())
+  view:set(nil, 1)
+  keys("<localleader>dff")
+  local rows = api.ui_snapshot(160, 50)
+  local prompt, ghost
+  for i, row in ipairs(rows) do
+    if row:find("dynamic ff", 1, true) then
+      prompt = i
+    elseif row:find("ff", 1, true) and not ghost then
+      ghost = i
+    end
+  end
+  keys("<Esc>")
+  eq(prompt ~= nil, true, "the prompt is open")
+  eq(
+    ghost ~= nil and ghost < prompt,
+    true,
+    "the ff it would write is drawn, above the prompt:\n" .. table.concat(rows, "\n")
+  )
+end)
+
+test("notation: in insert mode the title keeps the key and metre beside the INS badge", function()
+  song(scale())
+  keys("i")
+  local rows = api.ui_snapshot(160, 50)
+  keys("<Esc>")
+  local title
+  for _, row in ipairs(rows) do
+    if row:find(" INS ", 1, true) then title = row end
+  end
+  eq(title ~= nil, true, "the badge is drawn")
+  eq(title:find("C major  4/4", 1, true) ~= nil, true, "the key and metre whole: " .. tostring(title))
+  eq(
+    title:find("quarter", 1, true) == title:find("INS quarter", 1, true) + 4,
+    true,
+    "the value once, in the badge: " .. title
+  )
+end)
+
+test("notation: the title names a song in A minor so, not C major, with no key set", function()
+  local function title()
+    for _, row in ipairs(api.ui_snapshot(160, 50)) do
+      if row:find("4/4", 1, true) and row:find("tune", 1, true) then return row end
+    end
+  end
+  -- A minor: the tonic chord first and last, the leading tone G sharp before it.
+  song({ N(57, 0, 1), N(60, 1, 1), N(64, 2, 1), N(69, 3, 1), N(64, 4, 1), N(68, 5, 1), N(71, 6, 1), N(69, 7, 1) })
+  local row = title()
+  eq(row and row:find("A minor  4/4", 1, true) ~= nil, true, "the minor key the music is in: " .. tostring(row))
+  song(scale())
+  row = title()
+  eq(row and row:find("C major  4/4", 1, true) ~= nil, true, "and C major for music in C: " .. tostring(row))
+end)
+
+test("notation: K on a note says how it is written and what MIDI note it is", function()
+  local view = song(scale())
+  keys("<localleader>dmf<CR>")
+  local _, model = load()
+  for _, ev in ipairs(model.events(view:layout())) do
+    if ev.start == 1 then view:set(ev.notes[1].step, 1) end
+  end
+  keys("g'")
+  keys("K")
+  local text = T.hover_text()
+  keys("<Esc>")
+  eq(text:find("Note  D5", 1, true) ~= nil, true, "the note's name:\n" .. text)
+  eq(
+    text:find("written quarter, voice 1, staccato, under mf", 1, true) ~= nil,
+    true,
+    "its value, voice, marks and dynamic:\n" .. text
+  )
+  eq(
+    text:find("played at 1.2.00, 0.5 beats long, velocity 80 (MIDI note 74", 1, true) ~= nil,
+    true,
+    "the MIDI note:\n" .. text
+  )
+  eq(text:find("Clip  tune", 1, true) ~= nil, true, "then the clip and part, as everywhere")
 end)
 
 test("notation: :notation.set alone lists every setting on a page, saying which the clip changed", function()

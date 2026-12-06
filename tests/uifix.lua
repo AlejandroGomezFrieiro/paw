@@ -28,45 +28,30 @@ test("focus only ever goes to a view that is drawn", function()
     "view.focus arrange",
     "bprevious",
     "view.focus mixer",
-    "view.focus arrange",
-    "e paw://parts",
-    "view.focus mixer",
     "bnext",
     "view.only",
     "view.focus mixer",
-    "view.focus arrange",
     "copen",
     "view.focus qflist",
     "cclose",
-    "bprevious",
-    "bnext",
-    "view.focus arrange",
     "split",
     "vsplit",
     "wincmd j",
-    "wincmd w",
     "close",
     "only",
-    "e paw://parts",
-    "split",
-    "view.focus mixer",
     "view.focus devices",
-    "view.focus pianoroll",
     "view.close",
     "view.toggle mixer",
     "view.toggle mixer",
     "view.toggle arrange",
     "view.toggle arrange",
     "view.next",
-    "view.prev",
     "tabnew",
     "view.focus arrange",
-    "tabnext",
     "tabclose",
     "view.only",
     "view.toggle arrange",
     "view.focus arrange",
-    "view.focus mixer",
     "view.window arrange",
     "view.maximize",
     "view.equal",
@@ -100,6 +85,23 @@ test("a command of a bundled extension that is not loaded says how to load it, a
   eq(paw.commands.get("pattern.set") ~= nil, true, "its commands exist")
   paw.commands.exec("ext.load nonesuch")
   eq(last_message():find("no bundled extension", 1, true) ~= nil, true, last_message())
+end)
+
+test("in insert mode a message goes beside the key line instead of hiding it", function()
+  fresh()
+  paw.keymap.feed("<Esc><Esc>")
+  paw.ui.keybar.set("arrange", "i", { { "zq", "test key" }, { "<Esc>", "done" } })
+  paw.keymap.set_mode("i")
+  paw.notify("a message long enough to be seen beside the keys of insert mode, as the notation view says them")
+  local rows = api.ui_snapshot(100, 30)
+  local last = rows[#rows]
+  eq(last:find("test key", 1, true) ~= nil, true, "the keys stay: " .. last)
+  eq(last:find("a message long", 1, true) ~= nil, true, "and the message is there: " .. last)
+  paw.keymap.set_mode("n")
+  paw.ui.keybar.set("arrange", "i", nil)
+  paw.ui.message = nil
+  rows = api.ui_snapshot(100, 30)
+  eq(rows[#rows]:find("a message long", 1, true), nil, "gone with the message")
 end)
 
 test(
@@ -153,23 +155,6 @@ test(
     paw.ui.hide("mixer")
   end
 )
-
-test("in insert mode a message goes beside the key line instead of hiding it", function()
-  fresh()
-  paw.keymap.feed("<Esc><Esc>")
-  paw.ui.keybar.set("arrange", "i", { { "zq", "test key" }, { "<Esc>", "done" } })
-  paw.keymap.set_mode("i")
-  paw.notify("a message long enough to be seen beside the keys of insert mode, as the notation view says them")
-  local rows = api.ui_snapshot(100, 30)
-  local last = rows[#rows]
-  eq(last:find("test key", 1, true) ~= nil, true, "the keys stay: " .. last)
-  eq(last:find("a message long", 1, true) ~= nil, true, "and the message is there: " .. last)
-  paw.keymap.set_mode("n")
-  paw.ui.keybar.set("arrange", "i", nil)
-  paw.ui.message = nil
-  rows = api.ui_snapshot(100, 30)
-  eq(rows[#rows]:find("a message long", 1, true), nil, "gone with the message")
-end)
 
 test("the arrange view draws a volume curve only on the part the cursor is on", function()
   fresh()

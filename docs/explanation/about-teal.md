@@ -335,8 +335,8 @@ which is the version in `runtime/lua/tl.lua`, and LuaJIT, as paw does.
 
 `tools/tlcheck.sh` checks the types of all of the Teal files with
 `paw.lang.check`, the compiler in the program. It runs paw on
-`tools/tlcheck.lua`. The test suite and the `teal` check of the flake run
-the same check, so the three agree: each error and each warning fails,
+`tools/tlcheck.lua`. The `teal` check of the flake runs the same check, so
+the two agree: each error and each warning fails,
 for example a local that is not used or a name declared again. For the
 source tree, it takes 4 seconds.
 
@@ -1089,7 +1089,8 @@ their id. It is in a set of its own now, and the table holds part ids only.
 
 The strict check of the test suite did not find the other modules of an
 extension, because only `tools/tlcheck.sh` put the `lua/` folder of each
-extension on the path. The test gives these folders to `paw.lang.check` now.
+extension on the path. Now `tools/tlcheck.lua` gives these folders to
+`paw.lang.check`, and it is the one strict check.
 
 ## What the checker found in plugstate
 
@@ -1136,7 +1137,8 @@ makes can fill the same model later.
 
 Two checks of the Teal files had different rules. `tools/tlcheck.sh` let a
 warning pass, such as a local that is not used. The check of the suite
-failed on it. Now the two run the same check.
+failed on it. Now there is one check, `tools/tlcheck.sh`, and the flake
+runs it.
 
 ## What the checker found in the runtime services
 

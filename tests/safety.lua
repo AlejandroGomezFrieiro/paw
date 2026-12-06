@@ -87,59 +87,6 @@ test("a project that will not parse offers its .bak and its newest safety copy",
   autosave.dir = old_dir
 end)
 
-test(
-  "a project folder keeps its project.toml as .bak, and :recover opens it with the folder when project.toml is damaged",
-  function()
-    fresh()
-    local autosave = paw.autosave
-    local old_dir = autosave.dir
-    autosave.dir = T.scratch .. "/recovery-damaged-folder"
-    T.after(function() autosave.dir = old_dir end)
-    local dir = T.scratch .. "/damaged-folder"
-    local first = paw.add_part({ name = "First" })
-    first:add_clip({ start = 0, length = 4, notes = { { start = 0, length = 1, pitch = 60 } } })
-    paw.project.save(dir)
-    eq(io.open(dir .. "/project.toml.bak"), nil, "a first save has nothing to keep")
-    paw.add_part({ name = "Second" })
-    api.undo_checkpoint()
-    T.keys(":w<CR>")
-    local bak = T.read_file(dir .. "/project.toml.bak")
-    eq(
-      bak:find('"First"', 1, true) ~= nil and bak:find('"Second"', 1, true) == nil,
-      true,
-      "the .bak is project.toml as it was"
-    )
-    -- project.toml is cut short.
-    local text = T.read_file(dir .. "/project.toml")
-    T.write_file(dir .. "/project.toml", text:sub(1, 12))
-    T.expect_error("TOML parse error")
-    T.keys(":e! " .. dir .. "<CR>")
-    local said = {}
-    for i = math.max(1, #paw.ui.messages - 4), #paw.ui.messages do
-      said[#said + 1] = paw.ui.messages[i].text
-    end
-    said = table.concat(said, "\n")
-    eq(
-      said:find("damaged-folder will not open; `:recover` opens its backup instead", 1, true) ~= nil,
-      true,
-      "says what opens instead: " .. said
-    )
-    eq(paw.autosave.choices()[1].name, "backup (before the last save)", ":recover lists project.toml.bak first")
-    T.keys(":recover 1<CR>")
-    local names = {}
-    for _, t in ipairs(paw.parts()) do
-      names[#names + 1] = t.name
-    end
-    eq(table.concat(names, ","), "First", "the parts of the project file before the last save")
-    eq(#paw.parts()[1]:clips()[1]:notes(), 1, "with the clip read from its file")
-    eq(paw.project.path, dir .. "/project.toml", "it opens as the damaged project")
-    eq(paw.project.modified, true, "unsaved until saved over it")
-    T.keys(":w<CR>")
-    eq(pcall(paw.project.load, dir), true, "and once saved, the project opens again")
-    eq(#paw.parts(), 1, "as it was recovered")
-  end
-)
-
 -- Recording ------------------------------------------------------------------
 
 local function with_input(fn)
@@ -214,40 +161,6 @@ test("starting to record with little room on the disk says how many minutes are 
   end)
 end)
 
-test("takes in media/ that no clip refers to are offered on open", function()
-  fresh()
-  local dir = T.scratch .. "/take-orphans"
-  paw.add_part({ name = "Guitar" })
-  os.execute("mkdir -p '" .. dir .. "/media'")
-  -- A take recorded and then undone before the last save is not offered.
-  T.write_file(dir .. "/media/Guitar-take1.wav", T.read_file("tests/fixtures/shape.wav"))
-  os.execute("touch -d '1 hour ago' '" .. dir .. "/media/Guitar-take1.wav'")
-  paw.project.save(dir .. "/song.json")
-  os.execute("touch -d '1 minute ago' '" .. dir .. "/song.json'")
-  -- One written after it, by a session that never saved again, is.
-  T.write_file(dir .. "/media/Guitar-take3.wav", T.read_file("tests/fixtures/shape.wav"))
-  T.write_file(dir .. "/media/drums.wav", T.read_file("tests/fixtures/shape.wav"))
-  paw.project.new()
-  paw.project.load(dir .. "/song.json")
-  paw.flush()
-  local found
-  for _, m in ipairs(paw.ui.messages) do
-    if m.text:find("1 recorded take in media/", 1, true) then found = true end
-  end
-  eq(found, true, "opening the project says a take is not in it")
-  local takes = paw.autosave.orphan_takes()
-  eq(#takes .. takes[1].name, "1Guitar-take3.wav", "only the take, not other media")
-  local choices = paw.autosave.choices()
-  local n
-  for i, c in ipairs(choices) do
-    if c.take then n = i end
-  end
-  paw.commands.exec("recover " .. n)
-  eq(#paw.parts(), 1, "it is brought in on the part it was recorded for")
-  eq(#paw.parts()[1]:clips(), 1, "as a clip")
-  eq(#paw.autosave.orphan_takes(), 0, "and is no longer offered")
-end)
-
 -- Devices that fail ---------------------------------------------------------
 
 --- Largest difference between two lists of samples, from frame `from` on.
@@ -258,63 +171,6 @@ local function largest_difference(a, b, from)
   end
   return worst
 end
-
-test("a device that panics is bypassed and reported, and the rest plays on", function()
-  fresh()
-  api.test_devices()
-  T.tone("steady", 8)
-  local other = T.tone("other", 8, "E4")
-  local bad = other:add_device("test.panic")
-  local before = render({ ["end"] = 2, tail = 0 })
-  bad:set("fail", 1)
-  local after = render({ ["end"] = 2, tail = 0 })
-  eq(after.nonfinite or 0, 0, "the render is finite")
-  -- The block it panicked in is silent on its part; after that it is passed over.
-  local a, b = T.samples(before), T.samples(after)
-  eq(#a, #b, "the same length")
-  eq(largest_difference(a, b, 4097) < 1e-3, true, "everything else is as it was: " .. largest_difference(a, b, 4097))
-
-  -- Playing: the device is reported as stopped.
-  local stopped
-  local handle = paw.on("device.stopped", function(e) stopped = e end)
-  paw.transport.play()
-  T.until_(function() return stopped end, "the device that panicked to be reported")
-  paw.off(handle)
-  eq(stopped and stopped.device, bad.id, "device.stopped names it")
-  eq(
-    stopped and stopped.reason:find("crashed", 1, true) ~= nil,
-    true,
-    "and says why: " .. tostring(stopped and stopped.reason)
-  )
-  eq(api.device_get(bad.id).stopped ~= nil, true, "the device shows it has stopped")
-  T.stop()
-  bad:set("fail", 0)
-  bad:restart()
-  eq(api.device_get(bad.id).stopped, nil, "restarted, it works again")
-end)
-
-test("a device that puts out NaN is silenced at its output and reported once", function()
-  fresh()
-  api.test_devices()
-  T.tone("steady", 8)
-  local alone = render({ ["end"] = 2, tail = 0 })
-  local other = T.tone("other", 8, "E4")
-  other:add_device("test.nan", { fail = 1 })
-  local info = render({ ["end"] = 2, tail = 0 })
-  eq(info.nonfinite or 0, 0, "nothing invalid reaches the master")
-  eq(largest_difference(T.samples(alone), T.samples(info)) < 1e-3, true, "and the mix is the other part alone")
-
-  local said = 0
-  local handle = paw.on("device.invalid", function() said = said + 1 end)
-  paw.transport.play()
-  T.until_(function() return said > 0 end, "the device that puts out NaN to be reported")
-  -- More blocks with NaN in them, each looked at.
-  T.next_block(10)
-  T.settle()
-  T.stop()
-  paw.off(handle)
-  eq(said, 1, "said once, not every block")
-end)
 
 test(
   "a plugin that hangs in processing is ended and reported, the rest plays on, and a render does not wait for it",
@@ -417,7 +273,117 @@ test("the engine's counters of what went wrong are read in one call and shown by
   )
 end)
 
+test("a device that panics is bypassed and reported, and the rest plays on", function()
+  fresh()
+  api.test_devices()
+  T.tone("steady", 8)
+  local other = T.tone("other", 8, "E4")
+  local bad = other:add_device("test.panic")
+  local before = render({ ["end"] = 2, tail = 0 })
+  bad:set("fail", 1)
+  local after = render({ ["end"] = 2, tail = 0 })
+  eq(after.nonfinite or 0, 0, "the render is finite")
+  -- The block it panicked in is silent on its part; after that it is passed over.
+  local a, b = T.samples(before), T.samples(after)
+  eq(#a, #b, "the same length")
+  eq(largest_difference(a, b, 4097) < 1e-3, true, "everything else is as it was: " .. largest_difference(a, b, 4097))
+
+  -- Playing: the device is reported as stopped.
+  local stopped
+  local handle = paw.on("device.stopped", function(e) stopped = e end)
+  paw.transport.play()
+  T.until_(function() return stopped end, "the device that panicked to be reported")
+  paw.off(handle)
+  eq(stopped and stopped.device, bad.id, "device.stopped names it")
+  eq(
+    stopped and stopped.reason:find("crashed", 1, true) ~= nil,
+    true,
+    "and says why: " .. tostring(stopped and stopped.reason)
+  )
+  eq(api.device_get(bad.id).stopped ~= nil, true, "the device shows it has stopped")
+  T.stop()
+  bad:set("fail", 0)
+  bad:restart()
+  eq(api.device_get(bad.id).stopped, nil, "restarted, it works again")
+end)
+
+test("a device that puts out NaN is silenced at its output and reported once", function()
+  fresh()
+  api.test_devices()
+  T.tone("steady", 8)
+  local alone = render({ ["end"] = 2, tail = 0 })
+  local other = T.tone("other", 8, "E4")
+  other:add_device("test.nan", { fail = 1 })
+  local info = render({ ["end"] = 2, tail = 0 })
+  eq(info.nonfinite or 0, 0, "nothing invalid reaches the master")
+  eq(largest_difference(T.samples(alone), T.samples(info)) < 1e-3, true, "and the mix is the other part alone")
+
+  local said = 0
+  local handle = paw.on("device.invalid", function() said = said + 1 end)
+  paw.transport.play()
+  T.until_(function() return said > 0 end, "the device that puts out NaN to be reported")
+  -- More blocks with NaN in them, each looked at.
+  T.next_block(10)
+  T.settle()
+  T.stop()
+  paw.off(handle)
+  eq(said, 1, "said once, not every block")
+end)
+
 -- Relative media paths ------------------------------------------------------
+
+test(
+  "a project folder keeps its project.toml as .bak, and :recover opens it with the folder when project.toml is damaged",
+  function()
+    fresh()
+    local autosave = paw.autosave
+    local old_dir = autosave.dir
+    autosave.dir = T.scratch .. "/recovery-damaged-folder"
+    T.after(function() autosave.dir = old_dir end)
+    local dir = T.scratch .. "/damaged-folder"
+    local first = paw.add_part({ name = "First" })
+    first:add_clip({ start = 0, length = 4, notes = { { start = 0, length = 1, pitch = 60 } } })
+    paw.project.save(dir)
+    eq(io.open(dir .. "/project.toml.bak"), nil, "a first save has nothing to keep")
+    paw.add_part({ name = "Second" })
+    api.undo_checkpoint()
+    T.keys(":w<CR>")
+    local bak = T.read_file(dir .. "/project.toml.bak")
+    eq(
+      bak:find('"First"', 1, true) ~= nil and bak:find('"Second"', 1, true) == nil,
+      true,
+      "the .bak is project.toml as it was"
+    )
+    -- project.toml is cut short.
+    local text = T.read_file(dir .. "/project.toml")
+    T.write_file(dir .. "/project.toml", text:sub(1, 12))
+    T.expect_error("TOML parse error")
+    T.keys(":e! " .. dir .. "<CR>")
+    local said = {}
+    for i = math.max(1, #paw.ui.messages - 4), #paw.ui.messages do
+      said[#said + 1] = paw.ui.messages[i].text
+    end
+    said = table.concat(said, "\n")
+    eq(
+      said:find("damaged-folder will not open; `:recover` opens its backup instead", 1, true) ~= nil,
+      true,
+      "says what opens instead: " .. said
+    )
+    eq(paw.autosave.choices()[1].name, "backup (before the last save)", ":recover lists project.toml.bak first")
+    T.keys(":recover 1<CR>")
+    local names = {}
+    for _, t in ipairs(paw.parts()) do
+      names[#names + 1] = t.name
+    end
+    eq(table.concat(names, ","), "First", "the parts of the project file before the last save")
+    eq(#paw.parts()[1]:clips()[1]:notes(), 1, "with the clip read from its file")
+    eq(paw.project.path, dir .. "/project.toml", "it opens as the damaged project")
+    eq(paw.project.modified, true, "unsaved until saved over it")
+    T.keys(":w<CR>")
+    eq(pcall(paw.project.load, dir), true, "and once saved, the project opens again")
+    eq(#paw.parts(), 1, "as it was recovered")
+  end
+)
 
 test("a .bak names its media relative to the project and opens with them", function()
   fresh()
@@ -441,6 +407,40 @@ test("a .bak names its media relative to the project and opens with them", funct
   local clip = paw.parts()[1]:clips()[1]
   eq(clip.file, file, "its clip is the file beside the project")
   eq(#api.media_missing(), 0, "and nothing is missing")
+end)
+
+test("takes in media/ that no clip refers to are offered on open", function()
+  fresh()
+  local dir = T.scratch .. "/take-orphans"
+  paw.add_part({ name = "Guitar" })
+  os.execute("mkdir -p '" .. dir .. "/media'")
+  -- A take recorded and then undone before the last save is not offered.
+  T.write_file(dir .. "/media/Guitar-take1.wav", T.read_file("tests/fixtures/shape.wav"))
+  os.execute("touch -d '1 hour ago' '" .. dir .. "/media/Guitar-take1.wav'")
+  paw.project.save(dir .. "/song.json")
+  os.execute("touch -d '1 minute ago' '" .. dir .. "/song.json'")
+  -- One written after it, by a session that never saved again, is.
+  T.write_file(dir .. "/media/Guitar-take3.wav", T.read_file("tests/fixtures/shape.wav"))
+  T.write_file(dir .. "/media/drums.wav", T.read_file("tests/fixtures/shape.wav"))
+  paw.project.new()
+  paw.project.load(dir .. "/song.json")
+  paw.flush()
+  local found
+  for _, m in ipairs(paw.ui.messages) do
+    if m.text:find("1 recorded take in media/", 1, true) then found = true end
+  end
+  eq(found, true, "opening the project says a take is not in it")
+  local takes = paw.autosave.orphan_takes()
+  eq(#takes .. takes[1].name, "1Guitar-take3.wav", "only the take, not other media")
+  local choices = paw.autosave.choices()
+  local n
+  for i, c in ipairs(choices) do
+    if c.take then n = i end
+  end
+  paw.commands.exec("recover " .. n)
+  eq(#paw.parts(), 1, "it is brought in on the part it was recorded for")
+  eq(#paw.parts()[1]:clips(), 1, "as a clip")
+  eq(#paw.autosave.orphan_takes(), 0, "and is no longer offered")
 end)
 
 test("takes of a project whose folder moved are not offered when the project uses them", function()

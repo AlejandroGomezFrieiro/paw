@@ -2,13 +2,12 @@
 -- modules, runtime/types, the example configuration, the extensions and
 -- tools/. It runs `paw.lang.check`, the compiler in the program, with the
 -- source tree's tlconfig.lua. Every error and every warning (an unused
--- local, a shadowed name) is a problem. tools/tlcheck.sh, the test suite
--- (tests/teal.lua) and `nix flake check` run this one check.
+-- local, a shadowed name) is a problem. tools/tlcheck.sh and
+-- `nix flake check` run this one check.
 --
 --   paw --clean --no-plugins -l tools/tlcheck.lua     print each problem; exit 1 when there is one
 --
--- It is Lua because `paw -l` runs a Lua file. `loadfile("tools/tlcheck.lua")("module")`
--- gives `files()`, `include()` and `problems()` to a test.
+-- It is Lua because `paw -l` runs a Lua file.
 local M = {}
 
 -- The lines that a shell command prints.
@@ -40,7 +39,6 @@ function M.problems()
   return out
 end
 
-if ... == "module" then return M end
 local problems = M.problems()
 for _, line in ipairs(problems) do
   print(line)

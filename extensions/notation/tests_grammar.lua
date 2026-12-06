@@ -55,27 +55,23 @@ test("grammar: h and l go to the lines of the chosen value from the bars of the 
   eq(view.beat, 3, "3l: three eighths on")
 end)
 
-test("grammar: ic is the chord, in a note of it, an the note and what its ties join", function()
-  local view = song("CEgde")
-  eq(written(view), "q <C4 E4 G4> q D4 q E4 qr | R", "a chord, then D and E")
-  view:set(C4, 0)
-  keys("dic")
-  eq(written(view), "qr q D4 q E4 qr | R", "dic: the chord is a rest")
-  keys("u")
-  view:set(E4, 0)
-  keys("din")
-  eq(written(view), "q <C4 G4> q D4 q E4 qr | R", "din: only the E leaves the chord")
-  view:set(D4, 1)
-  keys("d2ic")
-  eq(written(view), "q <C4 G4> qr hr | R", "d2ic: two chords")
-end)
-
-test("grammar: an takes the tie chain", function()
-  local view = song("cc~d")
-  eq(written(view), "q C4 q~ C4 q C4 q D4 | R", "a C held on by a tie")
-  view:set(C4, 1)
-  keys("dan")
-  eq(written(view), "q C4 qr qr q D4 | R", "the C and the C its tie joins")
+test("grammar: the text objects ic an ab ip and counts take what they say", function()
+  local rows = {
+    { "CEgde", 8, C4, 0, "dic", "qr q D4 q E4 qr | R", "dic: the chord is a rest" },
+    { "CEgde", 8, E4, 0, "din", "q <C4 G4> q D4 q E4 qr | R", "din: only the E leaves the chord" },
+    { "CEgde", 8, D4, 1, "d2ic", "q <C4 E4 G4> qr hr | R", "d2ic: two chords" },
+    { "cc~d", 8, C4, 1, "dan", "q C4 qr qr q D4 | R", "dan: the C and the C its tie joins" },
+    { "cdefgabc", 12, C4, 0, "d2ab", "R | R | R", "d2ab: both bars out" },
+    { "cdefgabc", 12, D4, 1, "d2i.", "q C4 qr qr q F4 | q G4 q A4 q B4 q C5 | R", "d2i.: two beats" },
+    { "cdrefrg", 8, E4, 3, "dip", "q C4 q D4 hr | hr q G4 qr", "dip: the phrase E and F, over the barline" },
+    { "cdrefrg", 8, C4, 0, "dap", "hr qr q E4 | q F4 qr q G4 qr", "dap: C, D and the rest after" },
+  }
+  for _, row in ipairs(rows) do
+    local view = song(row[1], row[2])
+    view:set(row[3], row[4])
+    keys(row[5])
+    eq(written(view), row[6], row[7])
+  end
 end)
 
 test("grammar: ib empties the bar, ab takes it out and p puts it back", function()
@@ -93,29 +89,6 @@ test("grammar: ib empties the bar, ab takes it out and p puts it back", function
   view:set(G4, 0)
   keys("yabP")
   eq(written(view), "q G4 q A4 q B4 q C5 | q G4 q A4 q B4 q C5", "yab P: a copy before it")
-end)
-
-test("grammar: counts take more bars, beats and chords", function()
-  local view = song("cdefgabc", 12)
-  view:set(C4, 0)
-  keys("d2ab")
-  eq(written(view), "R | R | R", "d2ab: both bars out")
-  keys("u")
-  view:set(D4, 1)
-  keys("d2i.")
-  eq(written(view), "q C4 qr qr q F4 | q G4 q A4 q B4 q C5 | R", "d2i.: two beats")
-end)
-
-test("grammar: ip is the phrase between rests, ap with the rests after it", function()
-  local view = song("cdrefrg")
-  eq(written(view), "q C4 q D4 qr q E4 | q F4 qr q G4 qr", "three phrases")
-  view:set(E4, 3)
-  keys("dip")
-  eq(written(view), "q C4 q D4 hr | hr q G4 qr", "dip: E and F, over the barline")
-  keys("u")
-  view:set(C4, 0)
-  keys("dap")
-  eq(written(view), "hr qr q E4 | q F4 qr q G4 qr", "dap: C, D and the rest after")
 end)
 
 test("grammar: il is the slur's notes, al the slur too, and g( slurs over a motion", function()

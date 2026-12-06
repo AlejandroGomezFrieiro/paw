@@ -93,20 +93,13 @@ test("a project saved to a folder name writes a folder of files and opens again 
   eq(#api.lane_list(parts[1]), 2, "the lanes")
   for _, t in ipairs(parts) do
     for _, c in ipairs(api.clip_list(t)) do
-      local got, want = api.clip_notes(c.id), was[c.name]
-      eq(#got, #want, c.name .. ": notes")
-      for i = 1, #want do
-        for _, field in ipairs({ "start", "length", "pitch", "velocity", "id" }) do
-          eq(got[i][field], want[i][field], c.name .. " note " .. i .. " " .. field)
-        end
-      end
+      eq(api.clip_notes(c.id), was[c.name], c.name .. ": notes")
     end
   end
   local riff = api.clip_list(parts[1])[1]
   eq(api.clip_notes(riff.id)[3].lyric, "la", "a note's meta")
   eq(api.clip_controls(riff.id)[1].value, 0.25, "a controller move")
   eq(api.project_get().modified, false, "not changed by opening")
-  local _ = keys
 end)
 
 test("saving a folder again changes no file, and the same project gives the same bytes", function()
@@ -134,7 +127,7 @@ test("saving a folder again changes no file, and the same project gives the same
 end)
 
 test("repeats of a part share one file until one of them is edited", function()
-  local keys, _, riff = song()
+  local keys = song()
   local copy = api.clip_add(keys, { name = "riff", start = 8, length = 4, notes = notes(0) })
   api.clip_set_controls(copy, { { start = 1, type = "cc", number = 1, value = 0.25 } })
   api.undo_checkpoint()
@@ -152,11 +145,10 @@ test("repeats of a part share one file until one of them is edited", function()
   eq(exists(dir .. "/parts/Keys/lanes/Notes/takes/1/riff-2.midi2"), true, "the edited one has its own file")
   local written = table.concat(events[1].written, " ")
   eq(written:find("riff.midi2", 1, true) ~= nil, false, "the first one's file stays: " .. written)
-  local _ = riff
 end)
 
 test("a renamed part's folder moves, and a removed clip's file goes to unused/", function()
-  local keys, bass = song()
+  local _, bass = song()
   local dir = folder("unused")
   paw.project.save(dir)
   api.part_set(bass, "name", "Low")
@@ -179,7 +171,6 @@ test("a renamed part's folder moves, and a removed clip's file goes to unused/",
   api.undo_checkpoint()
   paw.project.save()
   eq(exists(dir .. "/unused/parts/Low/lanes/Notes/takes/1/line-2.midi2"), true, "never over a file in unused/")
-  local _ = keys
 end)
 
 test("a project folder opens from its project.toml and from the command line name", function()
@@ -235,7 +226,7 @@ end)
 test(
   ":w in the piano roll writes the clip's file and what it needs, :ls shows each file, :wa writes them all",
   function()
-    local keys, bass, riff = song()
+    local _, bass, riff = song()
     local dir = folder("buffers")
     paw.project.save(dir)
     paw.flush()
@@ -279,7 +270,6 @@ test(
       files[f.path] = f.modified
     end
     eq(files["parts/Bass/devices.chain"], false, "redone: as on the disk")
-    local _ = keys
   end
 )
 
@@ -352,28 +342,6 @@ test(":collect makes every clip from outside the project's own", function()
   eq(api.clip_get(t:clips()[1].id).origin, lib .. "/hook.midi2", "where it came from")
 end)
 
-test("a clip file opens alone in the piano roll, plays on a part of its own, and :w writes it back", function()
-  local lib = folder("alone")
-  os.execute("mkdir -p '" .. lib .. "'")
-  local path = lib .. "/riff.midi2"
-  api.midi2_write(path, { notes = notes(0), length = 4 })
-  fresh()
-  T.keys(":e " .. path .. "<CR>")
-  eq(paw.ui.message.text, "opened riff.midi2 alone: `:w` writes it back, `:w song` saves a project of it", "said")
-  eq(#paw.parts(), 1, "one part")
-  eq(paw.parts()[1]:devices()[1].kind, "synth", "the default instrument")
-  eq(paw.ui.views:get("pianoroll"):clip().name, "riff", "the piano roll shows it")
-  eq(api.project_get().modified, false, "nothing changed yet")
-  local clip = paw.parts()[1]:clips()[1]
-  api.clip_note_set(clip.id, 1, { pitch = 72 })
-  api.undo_checkpoint()
-  T.keys(":w<CR>")
-  eq(paw.ui.message.text, "wrote " .. path, "written back")
-  eq(api.midi2_read(path).notes[1].pitch, 72, "the file has the edit")
-  eq(api.project_get().modified, false, "saved")
-  eq(api.midi2_text(path):match("^# 3 notes") ~= nil, true, "as text: " .. api.midi2_text(path))
-end)
-
 test("a MIDI 1.0 file written, opened and written again is the same file", function()
   fresh()
   local t = paw.add_part({ name = "Keys" })
@@ -397,34 +365,6 @@ test("a MIDI 1.0 file written, opened and written again is the same file", funct
     end
     error(string.format("differ at byte %d of %d/%d: %q vs %q", i, #x, #y, x:sub(i - 8, i + 24), y:sub(i - 8, i + 24)))
   end
-end)
-
-test("MIDI 1.0 notes and controllers go into a clip file and back with no loss", function()
-  fresh()
-  local t = paw.add_part({ name = "Keys" })
-  local list = {}
-  for v = 1, 127, 7 do
-    list[#list + 1] = { start = #list * 0.25, length = 0.25, pitch = v, velocity = v }
-  end
-  local controls = {}
-  for v = 0, 127, 9 do
-    controls[#controls + 1] = { start = #controls * 0.125, type = "cc", number = 7, value = v / 127 }
-  end
-  local c = t:add_clip({ start = 0, length = 8, notes = list, controls = controls })
-  local path = T.scratch .. "/seven.midi2"
-  api.midi2_write(path, { notes = api.clip_notes(c.id), controls = api.clip_controls(c.id), length = 8 })
-  local back = api.midi2_read(path)
-  for i, n in ipairs(list) do
-    eq(back.notes[i].velocity, n.velocity, "velocity " .. n.velocity)
-    eq(back.notes[i].pitch, n.pitch, "pitch")
-  end
-  for i, m in ipairs(api.clip_controls(c.id)) do
-    eq(math.floor(back.controls[i].value * 127 + 0.5), math.floor(m.value * 127 + 0.5), "a 7-bit value")
-  end
-  -- And the clip file written again is the same file.
-  local again = T.scratch .. "/seven-again.midi2"
-  api.midi2_write(again, { notes = back.notes, controls = back.controls, length = back.length })
-  eq(T.read_file(again) == T.read_file(path), true, "the same bytes")
 end)
 
 --- Write `text` to `path` as an editor does: beside it, then renamed over it.
@@ -487,6 +427,7 @@ test("on_external_change keep says so once and the next save writes over the fil
   eq(api.part_get(bass).volume, 0, "paw's version")
   T.keys(":wa<CR>")
   eq(T.read_file(path), text, "written over")
+  paw.opt.on_external_change = "ask"
 end)
 
 test("coming back to paw (the terminal's or the window's focus) asks at once about files changed outside it", function()
@@ -748,21 +689,6 @@ test("a long sound file that changes while it is decoded is read again and plays
   T.near(engine_level(drums), 0.5, 0.01, "the engine plays the new sound")
 end)
 
-test("a sound file that no clip plays any more after a relink is not watched", function()
-  local dir, _, clip = stems_project()
-  steady(dir .. "/bounces/kick.wav", 0.25)
-  advance(1000)
-  T.keys(":media.relink " .. dir .. "/stems/kick.wav " .. dir .. "/bounces/kick.wav<CR>")
-  eq(api.clip_get(clip).file, dir .. "/bounces/kick.wav", "relinked away")
-  local from = #paw.ui.messages
-  steady(dir .. "/stems/kick.wav", 0.75)
-  advance(1000)
-  T.keys("j")
-  eq(prompt(), "", "no question")
-  eq(said_since(from):find("stems/kick.wav", 1, true), nil, "nothing said of the old file: " .. said_since(from))
-  eq(table.concat(api.project_changed_files(), ", "), "", "no change is seen")
-end)
-
 test("two armed parts of one name record a take each, into two files", function()
   studio_folder("twins")
   T.keys("o")
@@ -782,6 +708,21 @@ test("two armed parts of one name record a take each, into two files", function(
   end
   eq(#files, 2, "two parts are named Mic")
   eq(files[1] ~= files[2], true, "two files: " .. table.concat(files, ", "))
+end)
+
+test("a sound file that no clip plays any more after a relink is not watched", function()
+  local dir, _, clip = stems_project()
+  steady(dir .. "/bounces/kick.wav", 0.25)
+  advance(1000)
+  T.keys(":media.relink " .. dir .. "/stems/kick.wav " .. dir .. "/bounces/kick.wav<CR>")
+  eq(api.clip_get(clip).file, dir .. "/bounces/kick.wav", "relinked away")
+  local from = #paw.ui.messages
+  steady(dir .. "/stems/kick.wav", 0.75)
+  advance(1000)
+  T.keys("j")
+  eq(prompt(), "", "no question")
+  eq(said_since(from):find("stems/kick.wav", 1, true), nil, "nothing said of the old file: " .. said_since(from))
+  eq(table.concat(api.project_changed_files(), ", "), "", "no change is seen")
 end)
 
 test("a clip file that paw writes into the project folder is not a change from outside", function()
@@ -996,6 +937,28 @@ test(
     eq(exists(dir .. "/parts/Lead/lanes/Notes/takes/1/hook.midi2"), true, "copied in")
   end
 )
+
+test("a clip file opens alone in the piano roll, plays on a part of its own, and :w writes it back", function()
+  local lib = folder("alone")
+  os.execute("mkdir -p '" .. lib .. "'")
+  local path = lib .. "/riff.midi2"
+  api.midi2_write(path, { notes = notes(0), length = 4 })
+  fresh()
+  T.keys(":e " .. path .. "<CR>")
+  eq(paw.ui.message.text, "opened riff.midi2 alone: `:w` writes it back, `:w song` saves a project of it", "said")
+  eq(#paw.parts(), 1, "one part")
+  eq(paw.parts()[1]:devices()[1].kind, "synth", "the default instrument")
+  eq(paw.ui.views:get("pianoroll"):clip().name, "riff", "the piano roll shows it")
+  eq(api.project_get().modified, false, "nothing changed yet")
+  local clip = paw.parts()[1]:clips()[1]
+  api.clip_note_set(clip.id, 1, { pitch = 72 })
+  api.undo_checkpoint()
+  T.keys(":w<CR>")
+  eq(paw.ui.message.text, "wrote " .. path, "written back")
+  eq(api.midi2_read(path).notes[1].pitch, 72, "the file has the edit")
+  eq(api.project_get().modified, false, "saved")
+  eq(api.midi2_text(path):match("^# 3 notes") ~= nil, true, "as text: " .. api.midi2_text(path))
+end)
 
 test("a chain file opens alone, on a part of its own, and :w writes it back", function()
   local lib = library()

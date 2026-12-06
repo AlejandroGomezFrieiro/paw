@@ -34,6 +34,65 @@ end
 
 local function message() return paw.ui.message.text end
 
+test("templates: a rack is the devices of a part as a chain, added after the devices of another", function()
+  fresh()
+  user_folder()
+  local a = paw.add_part({ name = "Vocal" })
+  a:add_device("gain", { gain = -3 })
+  a:add_device("delay", { time = 0.25 })
+  paw.cursor.set_part(a)
+  paw.ui.focus("arrange")
+  T.keys("\\TrVocal rack<CR>")
+  local file = T.read_file(paw.opt.templates_dir .. "/rack/Vocal rack.chain")
+  eq(file:match("^chain 1") ~= nil and file:find("#", 1, true) == nil, true, "a chain text with no ids: " .. file)
+  local b = paw.add_part({ name = "Other" })
+  b:add_device("limiter")
+  paw.cursor.set_part(b)
+  paw.api.undo_checkpoint()
+  T.keys(":template.insert kind=rack Vocal rack<CR>")
+  eq(kinds_of(b), "limiter gain delay", "the rack goes after what the part has")
+  eq(b:devices()[2].params.gain, -3, "with its settings")
+  eq(message(), "rack “Vocal rack” added to “Other”: 2 devices", "the message")
+  T.keys("u")
+  eq(kinds_of(b), "limiter", "one u takes it back")
+  paw.cursor.set_part(paw.add_part({ name = "Empty" }))
+  T.keys(":template.save kind=rack Nothing<CR>")
+  eq(message(), "the part has no devices to save", "a rack of nothing")
+end)
+
+test("templates: the message of a rack with a split counts its devices, not its lines", function()
+  fresh()
+  user_folder()
+  local a = paw.add_part({ name = "Wide" })
+  local ids = { a:add_device("eq").id, a:add_device("compressor").id }
+  local handle = paw.chain.of({ part = a.id })
+  paw.chain.wrap(handle, ids, "layer")
+  paw.templates.save("rack", "Layered", { at = { part = a.id } })
+  local b = paw.add_part({ name = "Other" })
+  paw.cursor.set_part(b)
+  paw.ui.focus("arrange")
+  T.keys(":template.insert kind=rack Layered<CR>")
+  eq(message(), "rack “Layered” added to “Other”: 2 devices", "the message")
+end)
+
+test("templates: paw's racks are in the bundled layer, and each one can be added", function()
+  fresh()
+  local racks = paw.templates.list("rack")
+  local names = {}
+  for i, e in ipairs(racks) do
+    names[i] = e.name .. "@" .. e.origin
+  end
+  eq(
+    table.concat(names, " "),
+    "Bass split@paw Drum bus smash@paw Metal guitar bus@paw Parallel crush@paw Scream vocal@paw drum-bus@paw master-safety@paw vocal@paw",
+    "the racks of paw"
+  )
+  local part = paw.add_part({ name = "Vox" })
+  paw.cursor.set_part(part)
+  paw.templates.insert(paw.templates.find("rack", "vocal"))
+  eq(kinds_of(part), "eq compressor limiter", "the devices of the rack")
+end)
+
 test("templates: a part comes back with its devices and settings, in another project", function()
   fresh()
   user_folder()
@@ -103,65 +162,6 @@ test("templates: \\Ts saves the part, \\Ti makes a copy below the cursor part fr
   T.keys("u")
   eq(order(), "Keys Other", "one u takes it back")
   eq(message(), "undid :template.insert Soft keys", "and names it")
-end)
-
-test("templates: a rack is the devices of a part as a chain, added after the devices of another", function()
-  fresh()
-  user_folder()
-  local a = paw.add_part({ name = "Vocal" })
-  a:add_device("gain", { gain = -3 })
-  a:add_device("delay", { time = 0.25 })
-  paw.cursor.set_part(a)
-  paw.ui.focus("arrange")
-  T.keys("\\TrVocal rack<CR>")
-  local file = T.read_file(paw.opt.templates_dir .. "/rack/Vocal rack.chain")
-  eq(file:match("^chain 1") ~= nil and file:find("#", 1, true) == nil, true, "a chain text with no ids: " .. file)
-  local b = paw.add_part({ name = "Other" })
-  b:add_device("limiter")
-  paw.cursor.set_part(b)
-  paw.api.undo_checkpoint()
-  T.keys(":template.insert kind=rack Vocal rack<CR>")
-  eq(kinds_of(b), "limiter gain delay", "the rack goes after what the part has")
-  eq(b:devices()[2].params.gain, -3, "with its settings")
-  eq(message(), "rack “Vocal rack” added to “Other”: 2 devices", "the message")
-  T.keys("u")
-  eq(kinds_of(b), "limiter", "one u takes it back")
-  paw.cursor.set_part(paw.add_part({ name = "Empty" }))
-  T.keys(":template.save kind=rack Nothing<CR>")
-  eq(message(), "the part has no devices to save", "a rack of nothing")
-end)
-
-test("templates: the message of a rack with a split counts its devices, not its lines", function()
-  fresh()
-  user_folder()
-  local a = paw.add_part({ name = "Wide" })
-  local ids = { a:add_device("eq").id, a:add_device("compressor").id }
-  local handle = paw.chain.of({ part = a.id })
-  paw.chain.wrap(handle, ids, "layer")
-  paw.templates.save("rack", "Layered", { at = { part = a.id } })
-  local b = paw.add_part({ name = "Other" })
-  paw.cursor.set_part(b)
-  paw.ui.focus("arrange")
-  T.keys(":template.insert kind=rack Layered<CR>")
-  eq(message(), "rack “Layered” added to “Other”: 2 devices", "the message")
-end)
-
-test("templates: paw's racks are in the bundled layer, and each one can be added", function()
-  fresh()
-  local racks = paw.templates.list("rack")
-  local names = {}
-  for i, e in ipairs(racks) do
-    names[i] = e.name .. "@" .. e.origin
-  end
-  eq(
-    table.concat(names, " "),
-    "Bass split@paw Drum bus smash@paw Metal guitar bus@paw Parallel crush@paw Scream vocal@paw drum-bus@paw master-safety@paw vocal@paw",
-    "the racks of paw"
-  )
-  local part = paw.add_part({ name = "Vox" })
-  paw.cursor.set_part(part)
-  paw.templates.insert(paw.templates.find("rack", "vocal"))
-  eq(kinds_of(part), "eq compressor limiter", "the devices of the rack")
 end)
 
 test("templates: a group comes back with every part in it", function()

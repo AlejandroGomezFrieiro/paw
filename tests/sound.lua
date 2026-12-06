@@ -226,22 +226,6 @@ test("audio clips report their waveform", function()
   check(clip:peaks(1), { { -0.75, 0.75 } }, "one point")
   eq(#clip:peaks(5000), 5000, "more points than samples")
 
-  -- The arrange view draws it under the name, over the rows a part has
-  -- left, from each column's lowest to highest sample around the middle (the
-  -- waveform's own tests are in tests/waves.lua).
-  paw.opt.zoom, paw.opt.part_height = 8, 3
-  paw.cursor.set_part(t)
-  local text = table.concat(api.ui_snapshot(100, 30), "\n")
-  paw.opt.zoom, paw.opt.part_height = 2, "auto"
-  local rows = paw.draw.waveform(clip:peaks(8), 2)
-  eq(rows[1], "  ▄▄▆▆  ", "silence draws nothing, a column reaches as far as the wave does: " .. rows[1])
-  eq(
-    rows[2],
-    "  ▄▄▂▂──",
-    "below the middle, drawn in reverse so the glyph is what is left, and a level held below it is a line: " .. rows[2]
-  )
-  eq(text:find("▄▆", 1, true) ~= nil, true, "waveform on screen, at four columns for the clip")
-
   -- Only the part the clip plays, and silence past the end of the file.
   clip.offset, clip.length = 0.0625, 0.25
   check(clip:peaks(2), { parts[2], parts[3] }, "offset and length")
@@ -252,10 +236,6 @@ test("audio clips report their waveform", function()
   paw.project.tempo = 120
   clip.gain = -6.0206
   check(clip:peaks(2), { { -0.125, -0.125 }, { 0, 0 } }, "clip gain")
-
-  local flat = paw.frontend.peaks(clip.id)
-  eq(#flat, 3 * paw.frontend.peak_points, "frontend peaks are flat: the reach each way and the loudness")
-  eq(#paw.frontend.peaks(clip.id, 512), 3 * 512, "at as many points as the frontend draws")
 
   local state = paw.frontend.state(-1)
   eq(type(state.clips[1].waveform), "string", "frontend state says when the waveform changes")

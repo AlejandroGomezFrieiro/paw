@@ -64,52 +64,6 @@ end)
 
 -- The view -------------------------------------------------------------------
 
-test("pick: the call as other extensions make it", function()
-  start()
-  local chosen, cancelled
-  local bass = { text = "Bass", id = 3 }
-  paw.pick({
-    title = "Parts",
-    items = { bass, { text = "Drums", id = 4 }, "Lead" },
-    on_choose = function(item) chosen = item end,
-    on_cancel = function() cancelled = true end,
-  })
-  eq(paw.ui.float and paw.ui.float.name, "pick", "a floating view")
-  eq(#pick.state().matches, 3, "everything before typing")
-  paw.keymap.feed("bs")
-  eq(table.concat(pick.state().matches, ","), "Bass", "typing narrows")
-  paw.keymap.feed("<CR>")
-  eq(chosen, bass, "Enter chooses the very item given")
-  eq(paw.ui.float, nil, "and closes")
-  eq(paw.ui.focused, "arrange", "focus goes back")
-
-  chosen = nil
-  paw.pick({
-    items = { "one", "two" },
-    on_choose = function(item) chosen = item end,
-    on_cancel = function() cancelled = true end,
-  })
-  paw.keymap.feed("<C-n><CR>")
-  eq(chosen, "two", "a plain string item comes back as the string")
-
-  paw.pick({
-    items = function() return { { name = "x" }, { name = "y" } } end,
-    format = function(i) return "item " .. i.name end,
-    on_choose = function(item) chosen = item end,
-  })
-  eq(pick.state().matches[2], "item y", "items from a function, lines from format")
-  paw.keymap.feed("y<CR>")
-  eq(chosen.name, "y", "matched on the formatted line")
-
-  paw.pick({ items = { "a" }, on_choose = function() end, on_cancel = function() cancelled = true end })
-  paw.keymap.feed("<Esc>")
-  eq(cancelled, true, "Escape cancels")
-  eq(paw.ui.float, nil, "and closes")
-  paw.pick({ items = { "a" }, on_choose = function() end })
-  paw.keymap.feed("<Esc>")
-  eq(paw.ui.float, nil, "on_cancel is optional")
-end)
-
 test("pick: keys move, clear and edit the query", function()
   start()
   local chosen
@@ -207,6 +161,83 @@ test("pick: the letter after <leader>f is the domain's letter: fc clips, fr regi
   end
 end)
 
+test("pick: files opens projects and imports audio", function()
+  start()
+  local dir = T.scratch .. "/pickfiles"
+  os.execute("mkdir -p '" .. dir .. "/sub/.hidden'")
+  local t = paw.add_part({ name = "Saved" })
+  paw.project.save(dir .. "/song.json")
+  T.write_file(dir .. "/notes.json", '{"not": "a project"}')
+  os.execute("cp tests/fixtures/tone-mono-8k.wav '" .. dir .. "/sub/take.wav'")
+  os.execute("cp tests/fixtures/tone-mono-8k.wav '" .. dir .. "/sub/.hidden/no.wav'")
+  local found = {}
+  for _, f in ipairs(pick.walk(dir, 1000)) do
+    found[#found + 1] = f.kind .. ":" .. f.path:sub(#dir + 2)
+  end
+  table.sort(found)
+  eq(
+    table.concat(found, " "),
+    "audio:sub/take.wav project:song.json",
+    "projects and audio, not other JSON or hidden files"
+  )
+
+  -- The real source walks the working directory, the repository here.
+  paw.project.new()
+  t = paw.add_part({ name = "Import" })
+  paw.pick("files")
+  -- Until the walk is over: the note then says why it stopped, if it did
+  -- (the repository has folders deeper than `files_depth`).
+  while pick.state().note == "reading…" do
+    advance(5)
+  end
+  paw.cursor.set_part(t)
+  paw.cursor.set_beat(4)
+  paw.keymap.feed("fixtures tone-mono-8k.wav<CR>")
+  local clips = api.clip_list(t.id)
+  eq(#clips, 1, "imported at the cursor")
+  eq(clips[1].start, 4, "where the cursor is")
+  eq(clips[1].kind, "audio", "as audio")
+
+  paw.project.save(dir .. "/import.json")
+  paw.pick.sources:get("files").on_choose({ path = dir .. "/song.json", kind = "project" })
+  eq(paw.parts()[1].name, "Saved", "a project opens")
+end)
+
+test("pick: files reads in slices, skips build folders and says when it stops", function()
+  start()
+  local dir = T.scratch .. "/pickwalk"
+  os.execute("mkdir -p '" .. dir .. "/target' '" .. dir .. "/ignored' '" .. dir .. "/a/b/c'")
+  for _, f in ipairs({ "target/no.wav", "ignored/no.wav", "a/yes.wav", "a/b/c/deep.wav" }) do
+    os.execute("cp tests/fixtures/tone-mono-8k.wav '" .. dir .. "/" .. f .. "'")
+  end
+  T.write_file(dir .. "/.gitignore", "ignored/\n")
+  local function names(list)
+    local out = {}
+    for i, f in ipairs(list) do
+      out[i] = f.path:sub(#dir + 2)
+    end
+    table.sort(out)
+    return table.concat(out, " ")
+  end
+  eq(names(pick.walk(dir, 1000)), "a/b/c/deep.wav a/yes.wav", "build and ignored folders are left out")
+  eq(names(pick.walk(dir, 1000, 1)), "a/yes.wav", "a depth stops the walk")
+
+  -- The picker opens at once and fills as the walk goes on; at the limit it says so.
+  paw.opt.files_limit = 100
+  paw.keymap.feed(" ff")
+  eq(pick.state() ~= nil, true, "the picker is open before the walk is done")
+  local waited = 0
+  while pick.state().note and not pick.state().note:find("stopped") and waited < 2000 do
+    advance(5)
+    waited = waited + 5
+  end
+  eq(pick.state().note, "stopped at 100 entries (files_limit)", "the picker says it stopped at the limit")
+  has(screen(), "stopped at 100 entries", "the query line shows it")
+  paw.keymap.feed("<Esc>")
+  eq(pick.state(), nil, "Esc closes it")
+  paw.opt.files_limit = 20000
+end)
+
 test("pick: commands runs the one chosen", function()
   start()
   local ran = 0
@@ -297,83 +328,6 @@ test("pick: marks, registers and messages", function()
   paw.ui.close()
 end)
 
-test("pick: files opens projects and imports audio", function()
-  start()
-  local dir = T.scratch .. "/pickfiles"
-  os.execute("mkdir -p '" .. dir .. "/sub/.hidden'")
-  local t = paw.add_part({ name = "Saved" })
-  paw.project.save(dir .. "/song.json")
-  T.write_file(dir .. "/notes.json", '{"not": "a project"}')
-  os.execute("cp tests/fixtures/tone-mono-8k.wav '" .. dir .. "/sub/take.wav'")
-  os.execute("cp tests/fixtures/tone-mono-8k.wav '" .. dir .. "/sub/.hidden/no.wav'")
-  local found = {}
-  for _, f in ipairs(pick.walk(dir, 1000)) do
-    found[#found + 1] = f.kind .. ":" .. f.path:sub(#dir + 2)
-  end
-  table.sort(found)
-  eq(
-    table.concat(found, " "),
-    "audio:sub/take.wav project:song.json",
-    "projects and audio, not other JSON or hidden files"
-  )
-
-  -- The real source walks the working directory, the repository here.
-  paw.project.new()
-  t = paw.add_part({ name = "Import" })
-  paw.pick("files")
-  -- Until the walk is over: the note then says why it stopped, if it did
-  -- (the repository has folders deeper than `files_depth`).
-  while pick.state().note == "reading…" do
-    advance(5)
-  end
-  paw.cursor.set_part(t)
-  paw.cursor.set_beat(4)
-  paw.keymap.feed("fixtures tone-mono-8k.wav<CR>")
-  local clips = api.clip_list(t.id)
-  eq(#clips, 1, "imported at the cursor")
-  eq(clips[1].start, 4, "where the cursor is")
-  eq(clips[1].kind, "audio", "as audio")
-
-  paw.project.save(dir .. "/import.json")
-  paw.pick.sources:get("files").on_choose({ path = dir .. "/song.json", kind = "project" })
-  eq(paw.parts()[1].name, "Saved", "a project opens")
-end)
-
-test("pick: files reads in slices, skips build folders and says when it stops", function()
-  start()
-  local dir = T.scratch .. "/pickwalk"
-  os.execute("mkdir -p '" .. dir .. "/target' '" .. dir .. "/ignored' '" .. dir .. "/a/b/c'")
-  for _, f in ipairs({ "target/no.wav", "ignored/no.wav", "a/yes.wav", "a/b/c/deep.wav" }) do
-    os.execute("cp tests/fixtures/tone-mono-8k.wav '" .. dir .. "/" .. f .. "'")
-  end
-  T.write_file(dir .. "/.gitignore", "ignored/\n")
-  local function names(list)
-    local out = {}
-    for i, f in ipairs(list) do
-      out[i] = f.path:sub(#dir + 2)
-    end
-    table.sort(out)
-    return table.concat(out, " ")
-  end
-  eq(names(pick.walk(dir, 1000)), "a/b/c/deep.wav a/yes.wav", "build and ignored folders are left out")
-  eq(names(pick.walk(dir, 1000, 1)), "a/yes.wav", "a depth stops the walk")
-
-  -- The picker opens at once and fills as the walk goes on; at the limit it says so.
-  paw.opt.files_limit = 100
-  paw.keymap.feed(" ff")
-  eq(pick.state() ~= nil, true, "the picker is open before the walk is done")
-  local waited = 0
-  while pick.state().note and not pick.state().note:find("stopped") and waited < 2000 do
-    advance(5)
-    waited = waited + 5
-  end
-  eq(pick.state().note, "stopped at 100 entries (files_limit)", "the picker says it stopped at the limit")
-  has(screen(), "stopped at 100 entries", "the query line shows it")
-  paw.keymap.feed("<Esc>")
-  eq(pick.state(), nil, "Esc closes it")
-  paw.opt.files_limit = 20000
-end)
-
 test("pick: options switch or ask for a value", function()
   start()
   local hints = paw.opt.hints
@@ -385,6 +339,52 @@ test("pick: options switch or ask for a value", function()
   eq(paw.opt.clip_length, 8, "a number is asked for")
   paw.opt.clip_length = 4
   paw.keymap.feed("<Esc>")
+end)
+
+test("pick: the call as other extensions make it", function()
+  start()
+  local chosen, cancelled
+  local bass = { text = "Bass", id = 3 }
+  paw.pick({
+    title = "Parts",
+    items = { bass, { text = "Drums", id = 4 }, "Lead" },
+    on_choose = function(item) chosen = item end,
+    on_cancel = function() cancelled = true end,
+  })
+  eq(paw.ui.float and paw.ui.float.name, "pick", "a floating view")
+  eq(#pick.state().matches, 3, "everything before typing")
+  paw.keymap.feed("bs")
+  eq(table.concat(pick.state().matches, ","), "Bass", "typing narrows")
+  paw.keymap.feed("<CR>")
+  eq(chosen, bass, "Enter chooses the very item given")
+  eq(paw.ui.float, nil, "and closes")
+  eq(paw.ui.focused, "arrange", "focus goes back")
+
+  chosen = nil
+  paw.pick({
+    items = { "one", "two" },
+    on_choose = function(item) chosen = item end,
+    on_cancel = function() cancelled = true end,
+  })
+  paw.keymap.feed("<C-n><CR>")
+  eq(chosen, "two", "a plain string item comes back as the string")
+
+  paw.pick({
+    items = function() return { { name = "x" }, { name = "y" } } end,
+    format = function(i) return "item " .. i.name end,
+    on_choose = function(item) chosen = item end,
+  })
+  eq(pick.state().matches[2], "item y", "items from a function, lines from format")
+  paw.keymap.feed("y<CR>")
+  eq(chosen.name, "y", "matched on the formatted line")
+
+  paw.pick({ items = { "a" }, on_choose = function() end, on_cancel = function() cancelled = true end })
+  paw.keymap.feed("<Esc>")
+  eq(cancelled, true, "Escape cancels")
+  eq(paw.ui.float, nil, "and closes")
+  paw.pick({ items = { "a" }, on_choose = function() end })
+  paw.keymap.feed("<Esc>")
+  eq(paw.ui.float, nil, "on_cancel is optional")
 end)
 
 test("pick: sources can be added, and the picker of pickers lists them", function()

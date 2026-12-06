@@ -109,6 +109,22 @@ test("the roll's scene: its grid a plane, each note on it a role, and a row of t
   )
 end)
 
+--- The roll with its empty rows folded into gap rows, as a fit to a few
+--- rows folds them, and where a row of the folds is in the window's
+--- units: the row `i` of the rows that show.
+local function folded(notes, room)
+  local clip = opened(notes)
+  local used = {}
+  for _, n in ipairs(notes) do
+    used[n.pitch] = true
+  end
+  paw.vzoom.window("pianoroll").pitch_folds = require("paw.roll_rows").fit(used, room or 4)
+  redraw()
+  local g = roll.geometry
+  local function row(i, beat) return g.keys + (beat - roll.scroll) * g.zoom, g.head + (i - g.map.first) * g.per + 0.5 end
+  return clip, g.map.rows, row
+end
+
 test(
   "in a window a press on empty grid draws a note on the step under the pointer, and a drag draws it as long",
   function()
@@ -137,74 +153,6 @@ test(
     eq(notes_of(clip), "62@1+1", "a beat on and two semitones up")
   end
 )
-
---- The roll with its empty rows folded into gap rows, as a fit to a few
---- rows folds them, and where a row of the folds is in the window's
---- units: the row `i` of the rows that show.
-local function folded(notes, room)
-  local clip = opened(notes)
-  local used = {}
-  for _, n in ipairs(notes) do
-    used[n.pitch] = true
-  end
-  paw.vzoom.window("pianoroll").pitch_folds = require("paw.roll_rows").fit(used, room or 4)
-  redraw()
-  local g = roll.geometry
-  local function row(i, beat) return g.keys + (beat - roll.scroll) * g.zoom, g.head + (i - g.map.first) * g.per + 0.5 end
-  return clip, g.map.rows, row
-end
-
-test("in a window with folded rows a click draws the note on the row under the pointer", function()
-  local clip, map, row = folded({ { pitch = 90, start = 0, length = 1 }, { pitch = 40, start = 0, length = 1 } })
-  local below = map.index[40]
-  while map.list[below - 1].count == 1 do
-    below = below - 1
-  end
-  local pitch = map.list[below].pitch
-  eq(pitch ~= 128 - below, true, "the row's pitch is not its place counted from the top")
-  local x, y = row(below, 4.1)
-  input("down", x, y)
-  input("up", x, y)
-  local drawn
-  for _, n in ipairs(clip:notes()) do
-    if n.start == 4 then drawn = n.pitch end
-  end
-  eq(drawn, pitch, "on the row under the gap")
-end)
-
-test("in a window a drag over a gap row of the folds moves the note by rows, not by semitones", function()
-  local clip, map, row = folded({ { pitch = 90, start = 0, length = 1 }, { pitch = 40, start = 2, length = 1 } })
-  local from = map.index[90]
-  local gap = from + 1
-  while map.list[gap].count == 1 do
-    gap = gap + 1
-  end
-  local to = gap + 1
-  local pitch = map.list[to].pitch
-  eq(90 - pitch > to - from, true, "the gap row hides more pitches than it takes rows")
-  local x, y = row(from, 0.5)
-  local _, y1 = row(to, 0.5)
-  drag(x, y, x, y1)
-  eq(notes_of(clip), pitch .. "@0+1 40@2+1", "onto the row under the gap row")
-end)
-
-test("in a window chosen notes on either side of a gap row move by the same rows of the folds", function()
-  local clip, map, row = folded({ { pitch = 90, start = 0, length = 1 }, { pitch = 40, start = 2, length = 1 } })
-  local from = map.index[90]
-  local gap = from + 1
-  while map.list[gap].count == 1 do
-    gap = gap + 1
-  end
-  local rows = gap + 1 - from
-  local low = map.index[40]
-  local want_high, want_low = map.list[from + rows].pitch, map.list[math.min(#map.list, low + rows)].pitch
-  eq(40 - want_low ~= 90 - want_high, true, "rows of the folds and semitones differ here")
-  paw.frontend.act.select_all_notes(clip.id)
-  local x, y = row(from, 0.5)
-  local _, y1 = row(from + rows, 0.5)
-  drag(x, y, x, y1)
-  eq(notes_of(clip), want_high .. "@0+1 " .. want_low .. "@2+1", "each note the same rows down")
-end)
 
 test("in a window the end of a note drags by a fraction of a cell", function()
   local clip, at = opened({ { pitch = 60, start = 1, length = 1 } })
@@ -259,24 +207,6 @@ test(
   end
 )
 
-test("the roll's row of tools works from the terminal too, under the title, after \\T", function()
-  local clip = opened({ { pitch = 60, start = 0.1, length = 1 } })
-  T.keys("<localleader>T")
-  api.ui_snapshot(90, 40)
-  local rect
-  for _, r in ipairs(paw.ui.rects) do
-    if r.name == "pianoroll" then rect = r end
-  end
-  local snap = api.ui_snapshot(90, 40)
-  local text = snap[rect.y + 2]
-  local col = text and text:find("Quantize", 1, true)
-  eq(col ~= nil, true, "the row under the title: " .. tostring(text))
-  local x = paw.api.str_width(text:sub(1, col - 1)) + 1
-  paw.ui.mouse({ kind = "down", x = x, y = rect.y + 1, button = "left", mods = "" })
-  paw.ui.mouse({ kind = "up", x = x, y = rect.y + 1, button = "left", mods = "" })
-  eq(notes_of(clip), "60@0+1", "quantized")
-end)
-
 --- The nodes of the roll's scene a window that paints the roll's roles
 --- is sent, by role (`role` nil for every node).
 local function nodes_of(role)
@@ -289,66 +219,6 @@ local function nodes_of(role)
   end
   return out
 end
-
-test("a wide roll's title row holds its tools as buttons, and a window gives it no title of its own", function()
-  opened()
-  local buttons = {}
-  for _, n in ipairs(nodes_of("button")) do
-    if n.r[2] == 0 then buttons[#buttons + 1] = n.props.label end
-  end
-  local said = table.concat(buttons, " ")
-  eq(said:find("Parts Grid 1/16 Snap Note 1/16 Quantize Step List", 1, true) ~= nil, true, "in the title row: " .. said)
-  eq(said:find("Window x", 1, true) ~= nil, true, "with its own window and close: " .. said)
-  paw.ui.show("pianoroll")
-  -- As a window's main area is: put back after, with the panel it shows.
-  local devices = paw.ui.visible("devices")
-  T.after(function()
-    paw.panes.area(0, 0)
-    if not devices then paw.ui.hide("devices") end
-  end)
-  paw.panes.area(1500, 900)
-  local titled
-  for _, p in ipairs(paw.panes.state().panes) do
-    if p.view == "pianoroll" then titled = p.titled end
-  end
-  eq(titled, true, "the window shows its title row")
-end)
-
-test("the keyboard is a role naming the cursor's key, and the octaves' Cs in cells", function()
-  opened()
-  local keys = nodes_of("keyboard")[1]
-  eq(keys ~= nil and keys.props.top .. " " .. keys.props.cursor, "72 60", "from the top row, the cursor on C4")
-  eq(keys.hit.kind, "keys", "and the pointer's")
-  local snap = api.ui_view_snapshot("pianoroll", W, H)
-  local text = ""
-  for _, row in ipairs(snap.rows) do
-    for _, run in ipairs(row) do
-      text = text .. run.text
-    end
-  end
-  eq(
-    text:find("C4", 1, true) ~= nil and text:find("C5", 1, true) ~= nil,
-    true,
-    "the cursor's key and a C named in cells"
-  )
-end)
-
-test("past the clip the grid goes on, shaded, with its lines", function()
-  opened()
-  local g = roll.geometry
-  local snap = api.ui_view_snapshot("pianoroll", W, H)
-  local text = ""
-  for _, run in ipairs(snap.rows[g.head + 3]) do
-    text = text .. run.text
-  end
-  -- Two bars of the clip at eight columns a beat end at column 64.
-  local past = text:sub(-30)
-  eq(
-    past:find(paw.draw.g.bar, 1, true) ~= nil or past:find(paw.draw.g.beat, 1, true) ~= nil,
-    true,
-    "lines past the end: " .. past
-  )
-end)
 
 test(
   "the playhead is a role bound to the song's position, and a window that paints it is sent no new scene as the song plays",
@@ -392,6 +262,58 @@ test("in a window the scroll bar dragged over folded rows scrolls by the rows it
   eq(roll.top, map.list[want].pitch, "four cells down: the rows that four cells of the bar stand for")
 end)
 
+test("in a window with folded rows a click draws the note on the row under the pointer", function()
+  local clip, map, row = folded({ { pitch = 90, start = 0, length = 1 }, { pitch = 40, start = 0, length = 1 } })
+  local below = map.index[40]
+  while map.list[below - 1].count == 1 do
+    below = below - 1
+  end
+  local pitch = map.list[below].pitch
+  eq(pitch ~= 128 - below, true, "the row's pitch is not its place counted from the top")
+  local x, y = row(below, 4.1)
+  input("down", x, y)
+  input("up", x, y)
+  local drawn
+  for _, n in ipairs(clip:notes()) do
+    if n.start == 4 then drawn = n.pitch end
+  end
+  eq(drawn, pitch, "on the row under the gap")
+end)
+
+test("in a window a drag over a gap row of the folds moves the note by rows, not by semitones", function()
+  local clip, map, row = folded({ { pitch = 90, start = 0, length = 1 }, { pitch = 40, start = 2, length = 1 } })
+  local from = map.index[90]
+  local gap = from + 1
+  while map.list[gap].count == 1 do
+    gap = gap + 1
+  end
+  local to = gap + 1
+  local pitch = map.list[to].pitch
+  eq(90 - pitch > to - from, true, "the gap row hides more pitches than it takes rows")
+  local x, y = row(from, 0.5)
+  local _, y1 = row(to, 0.5)
+  drag(x, y, x, y1)
+  eq(notes_of(clip), pitch .. "@0+1 40@2+1", "onto the row under the gap row")
+end)
+
+test("in a window chosen notes on either side of a gap row move by the same rows of the folds", function()
+  local clip, map, row = folded({ { pitch = 90, start = 0, length = 1 }, { pitch = 40, start = 2, length = 1 } })
+  local from = map.index[90]
+  local gap = from + 1
+  while map.list[gap].count == 1 do
+    gap = gap + 1
+  end
+  local rows = gap + 1 - from
+  local low = map.index[40]
+  local want_high, want_low = map.list[from + rows].pitch, map.list[math.min(#map.list, low + rows)].pitch
+  eq(40 - want_low ~= 90 - want_high, true, "rows of the folds and semitones differ here")
+  paw.frontend.act.select_all_notes(clip.id)
+  local x, y = row(from, 0.5)
+  local _, y1 = row(from + rows, 0.5)
+  drag(x, y, x, y1)
+  eq(notes_of(clip), want_high .. "@0+1 " .. want_low .. "@2+1", "each note the same rows down")
+end)
+
 test("in a window the ghosts of chosen notes dragged over gap rows show on the rows where they land", function()
   local clip, map, row = folded({
     { pitch = 90, start = 0, length = 1 },
@@ -429,6 +351,48 @@ test("in a window a note being dragged is shown where the pointer is, between ce
   eq(ghost ~= nil and ghost.r[1], 0.75, "six units on is three quarters of a beat")
 end)
 
+test("the roll's row of tools works from the terminal too, under the title, after \\T", function()
+  local clip = opened({ { pitch = 60, start = 0.1, length = 1 } })
+  T.keys("<localleader>T")
+  api.ui_snapshot(90, 40)
+  local rect
+  for _, r in ipairs(paw.ui.rects) do
+    if r.name == "pianoroll" then rect = r end
+  end
+  local snap = api.ui_snapshot(90, 40)
+  local text = snap[rect.y + 2]
+  local col = text and text:find("Quantize", 1, true)
+  eq(col ~= nil, true, "the row under the title: " .. tostring(text))
+  local x = paw.api.str_width(text:sub(1, col - 1)) + 1
+  paw.ui.mouse({ kind = "down", x = x, y = rect.y + 1, button = "left", mods = "" })
+  paw.ui.mouse({ kind = "up", x = x, y = rect.y + 1, button = "left", mods = "" })
+  eq(notes_of(clip), "60@0+1", "quantized")
+end)
+
+test("a wide roll's title row holds its tools as buttons, and a window gives it no title of its own", function()
+  opened()
+  local buttons = {}
+  for _, n in ipairs(nodes_of("button")) do
+    if n.r[2] == 0 then buttons[#buttons + 1] = n.props.label end
+  end
+  local said = table.concat(buttons, " ")
+  eq(said:find("Parts Grid 1/16 Snap Note 1/16 Quantize Step List", 1, true) ~= nil, true, "in the title row: " .. said)
+  eq(said:find("Window x", 1, true) ~= nil, true, "with its own window and close: " .. said)
+  paw.ui.show("pianoroll")
+  -- As a window's main area is: put back after, with the panel it shows.
+  local devices = paw.ui.visible("devices")
+  T.after(function()
+    paw.panes.area(0, 0)
+    if not devices then paw.ui.hide("devices") end
+  end)
+  paw.panes.area(1500, 900)
+  local titled
+  for _, p in ipairs(paw.panes.state().panes) do
+    if p.view == "pianoroll" then titled = p.titled end
+  end
+  eq(titled, true, "the window shows its title row")
+end)
+
 test("the velocity lane's name is a button that opens the menu of what it shows", function()
   opened()
   local name
@@ -441,6 +405,42 @@ test("the velocity lane's name is a button that opens the menu of what it shows"
   local items = require("paw.menu").shown()
   eq(items ~= nil and items[2].label, "CC 1 Modulation", "a menu of what it can show")
   paw.frontend.act.menu_dismiss()
+end)
+
+test("the keyboard is a role naming the cursor's key, and the octaves' Cs in cells", function()
+  opened()
+  local keys = nodes_of("keyboard")[1]
+  eq(keys ~= nil and keys.props.top .. " " .. keys.props.cursor, "72 60", "from the top row, the cursor on C4")
+  eq(keys.hit.kind, "keys", "and the pointer's")
+  local snap = api.ui_view_snapshot("pianoroll", W, H)
+  local text = ""
+  for _, row in ipairs(snap.rows) do
+    for _, run in ipairs(row) do
+      text = text .. run.text
+    end
+  end
+  eq(
+    text:find("C4", 1, true) ~= nil and text:find("C5", 1, true) ~= nil,
+    true,
+    "the cursor's key and a C named in cells"
+  )
+end)
+
+test("past the clip the grid goes on, shaded, with its lines", function()
+  opened()
+  local g = roll.geometry
+  local snap = api.ui_view_snapshot("pianoroll", W, H)
+  local text = ""
+  for _, run in ipairs(snap.rows[g.head + 3]) do
+    text = text .. run.text
+  end
+  -- Two bars of the clip at eight columns a beat end at column 64.
+  local past = text:sub(-30)
+  eq(
+    past:find(paw.draw.g.bar, 1, true) ~= nil or past:find(paw.draw.g.beat, 1, true) ~= nil,
+    true,
+    "lines past the end: " .. past
+  )
 end)
 
 test("in the roll a jump to a note off screen puts it at the left margin", function()

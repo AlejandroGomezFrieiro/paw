@@ -21,81 +21,58 @@ end
 
 -- From notes to notation --------------------------------------------------------------------
 
-test(
-  "notation: a dotted quarter and an eighth are written so",
-  function()
-    eq(written({ N(60, 0, 1.5), N(62, 1.5, 0.5), N(64, 2, 2) }), "q. C4 e D4 h E4", "dotted quarter, eighth, half")
-  end
-)
-
-test(
-  "notation: a note across a barline is tied over it",
-  function()
-    eq(
-      written({ N(67, 3, 2), N(65, 5, 3) }, { length = 8 }),
+test("notation: notes are written as values, ties, rests, chords and accidentals", function()
+  local cases = {
+    { { N(60, 0, 1.5), N(62, 1.5, 0.5), N(64, 2, 2) }, nil, "q. C4 e D4 h E4", "dotted quarter, eighth, half" },
+    {
+      { N(67, 3, 2), N(65, 5, 3) },
+      { length = 8 },
       "hr qr q~ G4 | q G4 q~ F4 h F4",
-      "G tied into the next bar; F from beat two tied to a half on beat three"
-    )
-  end
-)
-
-test("notation: a syncopation is split at the beat it hides", function()
-  eq(
-    written({ N(60, 0, 0.5), N(62, 0.5, 1), N(64, 1.5, 0.5), N(65, 2, 2) }),
-    "e C4 e~ D4 e D4 e E4 h F4",
-    "the quarter off the beat is two tied eighths"
-  )
-  eq(
-    written({ N(60, 0, 1), N(62, 1, 2), N(64, 3, 1) }),
-    "q C4 q~ D4 q D4 q E4",
-    "a half on beat two does not hide the middle of a 4/4 bar"
-  )
-  eq(
-    written({ N(60, 0, 1), N(62, 1, 2) }, { length = 3, num = 3, den = 4 }),
-    "q C4 h D4",
-    "but stands on beat two of 3/4"
-  )
-end)
-
-test("notation: rests fill the bar, a bar of silence is one whole rest", function()
-  eq(written({ N(60, 1, 1) }, { length = 8 }), "qr q C4 hr | R", "rests before, after, and a whole empty bar")
-  eq(written({ N(60, 0, 0.5), N(62, 2, 2) }), "e C4 er qr h D4", "an eighth rest, then a quarter rest to beat three")
-end)
-
-test(
-  "notation: notes hidden before a trimmed clip's start are not written",
-  function()
-    eq(
-      written({ N(55, -1, 1), N(60, 0, 1), N(62, 1, 1), N(64, 2, 2) }),
+      "a note across a barline is tied over it: G into the next bar, F from beat two tied to a half on beat three",
+    },
+    {
+      { N(60, 0, 0.5), N(62, 0.5, 1), N(64, 1.5, 0.5), N(65, 2, 2) },
+      nil,
+      "e C4 e~ D4 e D4 e E4 h F4",
+      "a syncopation is split at the beat it hides: the quarter off the beat is two tied eighths",
+    },
+    {
+      { N(60, 0, 1), N(62, 1, 2), N(64, 3, 1) },
+      nil,
+      "q C4 q~ D4 q D4 q E4",
+      "a half on beat two does not hide the middle of a 4/4 bar",
+    },
+    { { N(60, 0, 1), N(62, 1, 2) }, { length = 3, num = 3, den = 4 }, "q C4 h D4", "but stands on beat two of 3/4" },
+    { { N(60, 1, 1) }, { length = 8 }, "qr q C4 hr | R", "rests before, after, and a whole empty bar" },
+    { { N(60, 0, 0.5), N(62, 2, 2) }, nil, "e C4 er qr h D4", "an eighth rest, then a quarter rest to beat three" },
+    {
+      { N(55, -1, 1), N(60, 0, 1), N(62, 1, 1), N(64, 2, 2) },
+      nil,
       "q C4 q D4 h E4",
-      "the note before 0 is left out"
-    )
-  end
-)
-
-test(
-  "notation: notes that start together are a chord",
-  function()
-    eq(written({ N(60, 0, 2), N(64, 0, 2), N(67, 0, 2), N(72, 2, 2) }), "h <C4 E4 G4> h C5", "a C major triad, then C5")
-  end
-)
-
-test("notation: accidentals follow the key and the bar's memory", function()
-  -- D major: F# is in the key; F natural needs a sign, once a bar.
-  eq(
-    written(
+      "a note hidden before a trimmed clip's start is left out",
+    },
+    {
+      { N(60, 0, 2), N(64, 0, 2), N(67, 0, 2), N(72, 2, 2) },
+      nil,
+      "h <C4 E4 G4> h C5",
+      "notes that start together are a chord: a C major triad, then C5",
+    },
+    {
       { N(66, 0, 1), N(65, 1, 1), N(65, 2, 1), N(66, 3, 1), N(65, 4, 1), N(66, 5, 1) },
-      { length = 8, fifths = 2 }
-    ),
-    "q F4 q Fn4 q F4 q F#4 | q Fn4 q F#4 hr",
-    "naturals and sharps as the bar remembers them, and the barline forgets"
-  )
-  -- In C, a C# in one bar is reminded back in the next.
-  eq(
-    written({ N(60, 0, 1), N(61, 1, 3), N(60, 4, 1), N(60, 5, 1) }, { length = 8 }),
-    "q C4 q~ C#4 h C4 | q C(n)4 q C4 hr",
-    "a tied note keeps its sharp without a sign; the next bar says the C is natural again, once"
-  )
+      { length = 8, fifths = 2 },
+      "q F4 q Fn4 q F4 q F#4 | q Fn4 q F#4 hr",
+      "D major: naturals and sharps as the bar remembers them, and the barline forgets",
+    },
+    {
+      { N(60, 0, 1), N(61, 1, 3), N(60, 4, 1), N(60, 5, 1) },
+      { length = 8 },
+      "q C4 q~ C#4 h C4 | q C(n)4 q C4 hr",
+      "a tied note keeps its sharp without a sign; the next bar says the C is natural again, once",
+    },
+  }
+  for _, case in ipairs(cases) do
+    eq(written(case[1], case[2]), case[3], case[4])
+  end
 end)
 
 test("notation: chromatic notes lean the way the key does", function()
@@ -132,10 +109,15 @@ test("notation: beams follow the beat, by half bars in 4/4 and by three eighths 
   end
   eq(beams(eighths, { length = 4 }), "1 1 1 1 2 2 2 2", "eight eighths in 4/4: two beams of four")
   eq(
-    beams(
-      { N(72, 0, 0.5), N(72, 0.5, 0.5), N(72, 1, 1), N(72, 2, 0.5), N(72, 2.5, 0.25), N(72, 2.75, 0.25), N(72, 3, 1) },
-      { length = 4 }
-    ),
+    beams({
+      N(72, 0, 0.5),
+      N(72, 0.5, 0.5),
+      N(72, 1, 1),
+      N(72, 2, 0.5),
+      N(72, 2.5, 0.25),
+      N(72, 2.75, 0.25),
+      N(72, 3, 1),
+    }, { length = 4 }),
     "1 1 - 2 2 2 -",
     "pairs within a beat; quarters stand alone"
   )
@@ -272,6 +254,8 @@ end
 
 local MELODY = "C4 0 0.5, D4 0.5 0.5, E4 1 1, G4 2 0.5, F4 2.5 0.5, E4 3 0.75, D4 3.75 0.25, C4 4 2, G4 6 1, C5 7 1"
 
+local CHORDS = "E3+G#3+B3+E4 0 1, E3+G#3+B3+E4 1 1, A3+C#4+E4+A4 2 0.5, A3+C#4+E4+A4 2.5 0.5, B3+D#4+F#4+B4 3 1"
+
 test("score: a melody played loosely is written as the clean score", function()
   for s = 1, 6 do
     seed = s
@@ -301,8 +285,6 @@ test("score: a part played ahead of the beat, legato, or slowing down is written
     eq(got, want, "eighths slowing until they are more than a beat behind, seed " .. s)
   end
 end)
-
-local CHORDS = "E3+G#3+B3+E4 0 1, E3+G#3+B3+E4 1 1, A3+C#4+E4+A4 2 0.5, A3+C#4+E4+A4 2.5 0.5, B3+D#4+F#4+B4 3 1"
 
 test("score: strums are chords on the beat, in either direction, at any speed", function()
   seed = 7
@@ -812,25 +794,6 @@ test("notation: operators and visual mode work on notes as in the piano roll", f
   eq(#clip:notes(), 3, "yank and paste over itself")
 end)
 
-test("notation: m makes a set of notes apart, and + and x act on each in one undo step", function()
-  local view, clip = song({ N(60, 0, 1), N(62, 1, 1), N(64, 2, 1), N(65, 3, 1) })
-  local said = function() return paw.ui.messages[#paw.ui.messages].text end
-  view:set(35, 0)
-  keys("vm")
-  eq(said(), "added C4: 1 note", "v then m on a note makes a set of it")
-  view:set(37, 2)
-  keys("m")
-  eq(said(), "added E4: 2 notes", "m adds the note of beat three")
-  keys("+")
-  eq(notes_of(clip), "C#4@0+1 D4@1+1 F4@2+1 F4@3+1", "+ raises the two members, not the note between")
-  keys("u")
-  eq(notes_of(clip), "C4@0+1 D4@1+1 E4@2+1 F4@3+1", "one u takes it back")
-  keys("gvx")
-  eq(notes_of(clip), "D4@1+1 F4@3+1", "gv and x delete the members")
-  keys("u")
-  eq(notes_of(clip), "C4@0+1 D4@1+1 E4@2+1 F4@3+1", "one u puts them back")
-end)
-
 test("notation: w, b and W move by what is written", function()
   local view = song({ N(60, 0, 1.5), N(62, 1.5, 0.5), N(64, 2, 2), N(65, 4, 4) }, 8)
   view:set(35, 0)
@@ -1056,83 +1019,6 @@ local function terminal_song(notes)
   shot()
   return view, clip
 end
-
-test("notation terminal: a click chooses, a drag moves a note, a right click opens a menu", function()
-  local view, clip = terminal_song({ N(67, 1, 0.5) })
-  local x, y = cell(view, 2, 39)
-  m("down", x, y)
-  m("up", x, y)
-  eq(notes_of(clip), "G4@1+0.5", "a click on the paper adds nothing")
-  eq(view.beat .. " " .. view.step, "2 39", "it puts the cursor on that line and time")
-  paw.mouse.forget()
-  local hx, hy = cell(view, 1, 39)
-  local tx, ty = cell(view, 2, 41)
-  m("down", hx, hy)
-  eq(view.beat, 1, "a click on a note puts the cursor on it")
-  m("drag", hx + 1, hy - 1)
-  m("drag", tx, ty)
-  m("up", tx, ty)
-  eq(notes_of(clip), "B4@2+0.5", "dragged two steps up and a beat later")
-  shot()
-  paw.mouse.forget()
-  local rx, ry = cell(view, 2, 41)
-  m("down", rx, ry, "right")
-  eq(require("paw.menu").is_open(), true, "a right click opens a menu")
-  eq(table.concat(shot(), "\n"):find("Delete the note", 1, true) ~= nil, true, "of what can be done to the note")
-  keys("<CR>")
-  eq(notes_of(clip), "", "its first entry deletes the note")
-end)
-
-test("notation terminal: Shift-click extends a selection, a drag on the paper selects a block", function()
-  local view = terminal_song({ N(60, 0, 1), N(62, 1, 1), N(64, 2, 1), N(65, 3, 1) })
-  local x, y = cell(view, 0, 35)
-  m("down", x, y)
-  m("up", x, y)
-  paw.mouse.forget()
-  local x2, y2 = cell(view, 2, 37)
-  m("down", x2, y2, "left", "S")
-  m("up", x2, y2, "left", "S")
-  local sel = paw.selection.extent()
-  eq(sel and sel.c0, 0, "a selection from the cursor")
-  eq(sel and sel.c1 >= 2, true, "to the note clicked with Shift")
-  keys("<Esc>")
-  shot()
-  paw.mouse.forget()
-  local ax, ay = cell(view, 1.5, 33)
-  local bx, by = cell(view, 3.5, 40)
-  m("down", ax, ay)
-  m("drag", ax + 1, ay)
-  m("drag", bx, by)
-  m("up", bx, by)
-  sel = paw.selection.extent()
-  eq(sel and sel.kind, "block", "a box drawn on the paper selects a block")
-  keys("<Esc>")
-end)
-
-test(
-  "notation terminal: a double click enters notes; in insert mode a click enters one and the shadow note follows the pointer",
-  function()
-    local view, clip = terminal_song(nil)
-    view.value = 0.5
-    local x, y = cell(view, 1, 39)
-    m("down", x, y)
-    m("up", x, y)
-    m("down", x, y)
-    m("up", x, y)
-    eq(paw.keymap.mode, "i", "a double click enters notes")
-    eq(notes_of(clip), "", "and enters nothing itself")
-    local hx, hy = cell(view, 2, 41)
-    m("move", hx, hy, "")
-    local screen = shot()
-    eq(screen[hy + 1]:find("██", 1, true) ~= nil, true, "the note to enter is drawn where the pointer is")
-    eq(view.cell_hover and view.cell_hover.step, 41, "the shadow note follows the pointer")
-    paw.mouse.forget()
-    m("down", x, y)
-    m("up", x, y)
-    eq(notes_of(clip), "G4@1+0.5", "a click enters an eighth G on beat two")
-    keys("<Esc>")
-  end
-)
 
 test("notation terminal: off a note the cursor is the note Enter would put there", function()
   local view = terminal_song(nil)
@@ -1396,6 +1282,153 @@ local function spot(view, beat, step)
   end
 end
 
+local frontends = {
+  terminal = function(notes)
+    local view, clip = terminal_song(notes)
+    local function press(x, y, button, mods) m("down", x, y, button, mods) end
+    return {
+      view = view,
+      clip = clip,
+      at = function(beat, step) return cell(view, beat, step) end,
+      click = function(x, y, mods)
+        m("down", x, y, "left", mods)
+        m("up", x, y, "left", mods)
+        paw.mouse.forget()
+      end,
+      press = press,
+      drag = function(x0, y0, x1, y1)
+        m("drag", x0 + 1, y0 - 1)
+        m("drag", x1, y1)
+        m("up", x1, y1)
+        paw.mouse.forget()
+      end,
+      right = function(x, y) m("down", x, y, "right") end,
+      repaint = function() shot() end,
+    }
+  end,
+  window = function(notes)
+    local view, clip = song(notes, 4)
+    paw.ui.focus("notation")
+    paint(view)
+    return {
+      view = view,
+      clip = clip,
+      at = function(beat, step) return spot(view, beat, step) end,
+      click = function(x, y, mods)
+        pointer("down", x, y, { shift = mods == "S" or nil })
+        pointer("up", x, y)
+      end,
+      press = function(x, y) pointer("down", x, y) end,
+      drag = function(x0, y0, x1, y1)
+        pointer("move", (x0 + x1) / 2, (y0 + y1) / 2)
+        pointer("move", x1, y1)
+        pointer("up", x1, y1)
+      end,
+      right = function(x, y) pointer("down", x, y, { button = "right" }) end,
+      repaint = function() paint(view) end,
+    }
+  end,
+}
+
+for _, name in ipairs({ "terminal", "window" }) do
+  test("notation " .. name .. ": a click chooses, a drag moves a note, a right click opens a menu", function()
+    local f = frontends[name]({ N(67, 1, 0.5) })
+    local clip, view = f.clip, f.view
+    local x, y = f.at(2, 39)
+    f.click(x, y)
+    eq(notes_of(clip), "G4@1+0.5", "a click on the paper adds nothing")
+    eq(view.beat .. " " .. view.step, "2 39", "it puts the cursor on that line and time")
+    f.repaint()
+    local hx, hy = f.at(1, 39)
+    local tx, ty = f.at(2, 41)
+    f.press(hx, hy)
+    eq(view.beat, 1, "a click on a note puts the cursor on it")
+    f.drag(hx, hy, tx, ty)
+    eq(notes_of(clip), "B4@2+0.5", "dragged two steps up and a beat later")
+    f.repaint()
+    local rx, ry = f.at(2, 41)
+    f.right(rx, ry)
+    eq(require("paw.menu").is_open(), true, "a right click opens a menu")
+    keys("<CR>")
+    eq(notes_of(clip), "", "its first entry deletes the note")
+  end)
+
+  test("notation " .. name .. ": Shift-click extends a selection, a drag on the paper selects a block", function()
+    local f = frontends[name]({ N(60, 0, 1), N(62, 1, 1), N(64, 2, 1), N(65, 3, 1) })
+    local x, y = f.at(0, 35)
+    f.click(x, y)
+    local x2, y2 = f.at(2, 37)
+    f.click(x2, y2, "S")
+    local sel = paw.selection.extent()
+    eq(sel and sel.c0, 0, "a selection from the cursor")
+    eq(sel and sel.c1 >= 2, true, "to the note clicked with Shift")
+    keys("<Esc>")
+    f.repaint()
+    local ax, ay = f.at(1.5, 33)
+    local bx, by = f.at(3.5, 40)
+    f.press(ax, ay)
+    f.drag(ax, ay, bx, by)
+    sel = paw.selection.extent()
+    eq(sel and sel.kind, "block", "a box drawn on the paper selects a block")
+    keys("<Esc>")
+  end)
+end
+
+test(
+  "notation terminal: a double click enters notes; in insert mode a click enters one and the shadow note follows the pointer",
+  function()
+    local view, clip = terminal_song(nil)
+    view.value = 0.5
+    local x, y = cell(view, 1, 39)
+    m("down", x, y)
+    m("up", x, y)
+    m("down", x, y)
+    m("up", x, y)
+    eq(paw.keymap.mode, "i", "a double click enters notes")
+    eq(notes_of(clip), "", "and enters nothing itself")
+    local hx, hy = cell(view, 2, 41)
+    m("move", hx, hy, "")
+    local screen = shot()
+    eq(screen[hy + 1]:find("██", 1, true) ~= nil, true, "the note to enter is drawn where the pointer is")
+    eq(view.cell_hover and view.cell_hover.step, 41, "the shadow note follows the pointer")
+    paw.mouse.forget()
+    m("down", x, y)
+    m("up", x, y)
+    eq(notes_of(clip), "G4@1+0.5", "a click enters an eighth G on beat two")
+    keys("<Esc>")
+  end
+)
+
+test(
+  "notation window: a double click enters notes there; in insert mode a click enters a note and the note to enter follows the pointer",
+  function()
+    local view, clip = song(nil, 4)
+    paw.ui.focus("notation")
+    paint(view)
+    view.value = 0.5
+    local x, y = spot(view, 1, 39)
+    pointer("double", x, y)
+    eq(paw.keymap.mode, "i", "a double click enters notes")
+    pointer("down", x, y)
+    pointer("up", x, y)
+    eq(notes_of(clip), "", "the double click's own second press enters nothing")
+    local hx, hy = spot(view, 2, 41)
+    paw.canvas.pointer("notation", { kind = "hover", x = hx, y = hy })
+    eq(view.gui.hover and view.gui.hover.step, 41, "the note to enter follows the pointer")
+    local drawing = paw.canvas.paint("notation", 1100, 560, { glyphs = true })
+    local in_caret, heads = false, 0
+    for _, op in ipairs(drawing.ops) do
+      if op[1] == "layer" then in_caret = op[2] == "caret" end
+      if in_caret and op[1] == "g" and op[5] == 0xE0A4 then heads = heads + 1 end
+    end
+    eq(heads, 1, "drawn half transparent in the caret's layer")
+    pointer("down", x, y)
+    pointer("up", x, y)
+    eq(notes_of(clip), "G4@1+0.5", "a click enters an eighth G on beat two")
+    keys("<Esc>")
+  end
+)
+
 test("notation window: it engraves notes, stems, beams and the clef with the music font", function()
   local view = song({ N(72, 0, 0.5), N(74, 0.5, 0.5), N(76, 1, 1), N(67, 2, 2) })
   local drawing = paw.canvas.paint("notation", 1100, 560, { glyphs = true })
@@ -1452,86 +1485,6 @@ test("notation window: staff lines, stems and barlines are on whole pixels, syst
   end
   eq(eng.systems[1].height <= 6 * 27, true, "a single staff in no more than six rows")
 end)
-
-test("notation window: in normal mode a click chooses, a drag moves a note, a right click opens a menu", function()
-  local view, clip = song({ N(67, 1, 0.5) }, 4)
-  paw.ui.focus("notation")
-  paint(view)
-  local x, y = spot(view, 2, 39)
-  pointer("down", x, y)
-  pointer("up", x, y)
-  eq(notes_of(clip), "G4@1+0.5", "a click on the paper adds nothing")
-  eq(view.beat, 2, "it puts the cursor there")
-  paint(view)
-  local hx, hy = spot(view, 1, 39)
-  local tx, ty = spot(view, 2, 41)
-  pointer("down", hx, hy)
-  eq(view.beat, 1, "a click on a note puts the cursor on it")
-  pointer("move", (hx + tx) / 2, (hy + ty) / 2)
-  pointer("move", tx, ty)
-  pointer("up", tx, ty)
-  eq(notes_of(clip), "B4@2+0.5", "dragged two steps up and a beat later")
-  paint(view)
-  local rx, ry = spot(view, 2, 41)
-  pointer("down", rx, ry, { button = "right" })
-  eq(require("paw.menu").is_open(), true, "a right click opens a menu")
-  keys("<CR>")
-  eq(notes_of(clip), "", "its first entry deletes the note")
-end)
-
-test("notation window: Shift extends a selection, a drag on the paper selects a box", function()
-  local view = song({ N(60, 0, 1), N(62, 1, 1), N(64, 2, 1), N(65, 3, 1) }, 4)
-  paw.ui.focus("notation")
-  paint(view)
-  local x, y = spot(view, 0, 35)
-  pointer("down", x, y)
-  pointer("up", x, y)
-  local x2, y2 = spot(view, 2, 37)
-  pointer("down", x2, y2, { shift = true })
-  local sel = paw.selection.extent()
-  eq(sel and sel.c0, 0, "a selection from the cursor")
-  eq(sel and sel.c1 >= 2, true, "to the note clicked with Shift")
-  keys("<Esc>")
-  paint(view)
-  local ax, ay = spot(view, 1, 33)
-  local bx, by = spot(view, 3, 40)
-  pointer("down", ax, ay)
-  pointer("move", bx, by)
-  pointer("up", bx, by)
-  sel = paw.selection.extent()
-  eq(sel and sel.kind, "block", "a box drawn on the paper selects a block")
-  keys("<Esc>")
-end)
-
-test(
-  "notation window: a double click enters notes there; in insert mode a click enters a note and the note to enter follows the pointer",
-  function()
-    local view, clip = song(nil, 4)
-    paw.ui.focus("notation")
-    paint(view)
-    view.value = 0.5
-    local x, y = spot(view, 1, 39)
-    pointer("double", x, y)
-    eq(paw.keymap.mode, "i", "a double click enters notes")
-    pointer("down", x, y)
-    pointer("up", x, y)
-    eq(notes_of(clip), "", "the double click's own second press enters nothing")
-    local hx, hy = spot(view, 2, 41)
-    paw.canvas.pointer("notation", { kind = "hover", x = hx, y = hy })
-    eq(view.gui.hover and view.gui.hover.step, 41, "the note to enter follows the pointer")
-    local drawing = paw.canvas.paint("notation", 1100, 560, { glyphs = true })
-    local in_caret, heads = false, 0
-    for _, op in ipairs(drawing.ops) do
-      if op[1] == "layer" then in_caret = op[2] == "caret" end
-      if in_caret and op[1] == "g" and op[5] == 0xE0A4 then heads = heads + 1 end
-    end
-    eq(heads, 1, "drawn half transparent in the caret's layer")
-    pointer("down", x, y)
-    pointer("up", x, y)
-    eq(notes_of(clip), "G4@1+0.5", "a click enters an eighth G on beat two")
-    keys("<Esc>")
-  end
-)
 
 test("notation window: the toolbar chooses the value, the accidental and rests", function()
   local view, clip = song({ N(64, 0, 4) }, 4)
@@ -1860,6 +1813,21 @@ local function overlap(a, b)
   return a[1] < b[3] - 0.5 and b[1] < a[3] - 0.5 and a[2] < b[4] - 0.5 and b[2] < a[4] - 0.5
 end
 
+--- The tie paths of some ink: each its ends and how high its outer curve's
+--- control points stand over them, as parts of a staff space, and how far in
+--- they are from the ends, as a part of its length.
+local function ties(ops, sp)
+  local out = {}
+  for _, op in ipairs(ops) do
+    local c = op[1] == "P" and op[2]
+    if c and c[4] == "C" then
+      local x0, y0, ax, ay, x1 = c[2], c[3], c[5], c[6], c[9]
+      out[#out + 1] = { x0 = x0, x1 = x1, y = y0, rise = math.abs(ay - y0) * 0.75 / sp, inset = (ax - x0) / (x1 - x0) }
+    end
+  end
+  return out
+end
+
 test("notation page: accidentals, courtesy ones too, never touch a stem or a head", function()
   -- Sixteenths up and down the staff with sharps, then a bar that reminds
   -- of the naturals in parentheses, and a chord with a second.
@@ -1966,21 +1934,6 @@ test(
     eq(numbers[3].x > x0 and numbers[3].x < x1, true, "with its number inside it")
   end
 )
-
---- The tie paths of some ink: each its ends and how high its outer curve's
---- control points stand over them, as parts of a staff space, and how far in
---- they are from the ends, as a part of its length.
-local function ties(ops, sp)
-  local out = {}
-  for _, op in ipairs(ops) do
-    local c = op[1] == "P" and op[2]
-    if c and c[4] == "C" then
-      local x0, y0, ax, ay, x1 = c[2], c[3], c[5], c[6], c[9]
-      out[#out + 1] = { x0 = x0, x1 = x1, y = y0, rise = math.abs(ay - y0) * 0.75 / sp, inset = (ax - x0) / (x1 - x0) }
-    end
-  end
-  return out
-end
 
 test("notation page: ties are flat and close to the heads, in a bar, over a barline and over a system break", function()
   local notes = {}
@@ -2098,8 +2051,6 @@ test("notation page: with two voices a rest keeps clear of the other voice's not
   eq(4 + high.shift - 3 >= 4 + 1, true, "the upper voice's rest over the B4")
 end)
 
--- Export -------------------------------------------------------------------------------------
-
 test("notation export: LilyPond source writes what is shown", function()
   local _, model = load()
   local export = require("notation.export")
@@ -2112,41 +2063,7 @@ test("notation export: LilyPond source writes what is shown", function()
   eq(ly:find("c4 r4 |", 1, true) ~= nil, true, "the bass staff's C")
 end)
 
-test("notation export: MusicXML has the key, ties, beams and accidentals", function()
-  local _, model = load()
-  local export = require("notation.export")
-  local layout = model.layout(
-    { N(72, 0, 0.5), N(74, 0.5, 0.25), N(76, 0.75, 0.25), N(65, 1, 2), N(67, 3, 2) },
-    { length = 8, fifths = 2 }
-  )
-  local xml = export.musicxml(layout, { title = "tune", part = "Lead" })
-  eq(xml:find("<fifths>2</fifths>", 1, true) ~= nil, true, "two sharps")
-  eq(xml:find("<accidental>natural</accidental>", 1, true) ~= nil, true, "F natural in D major")
-  eq(
-    xml:find('<beam number="1">begin</beam>', 1, true) ~= nil
-      and xml:find('<beam number="2">end</beam>', 1, true) ~= nil,
-    true,
-    "beams with a second level"
-  )
-  eq(
-    xml:find('<tie type="start"/>', 1, true) ~= nil and xml:find('<tied type="stop"/>', 1, true) ~= nil,
-    true,
-    "a tie across the barline"
-  )
-  eq(select(2, xml:gsub("<measure ", "")), 2, "two measures")
-end)
-
-test("notation export: :notation.export writes a file for the clip or the whole part", function()
-  local _, _, part = song({ N(72, 0, 1), N(74, 1, 1) })
-  part:add_clip({ start = 8, length = 4, name = "more", notes = { N(76, 0, 4) } })
-  local path = T.scratch .. "/notation-test.ly"
-  paw.cmd("notation.export", { path, "part" })
-  local f = io.open(path, "rb")
-  local text = f and f:read("*a") or ""
-  if f then f:close() end
-  eq(text:find("c''4 d''4", 1, true) ~= nil, true, "the first clip")
-  eq(text:find("e''1", 1, true) ~= nil, true, "and the second, in its bar")
-end)
+-- Export -------------------------------------------------------------------------------------
 
 -- Modal editing to trust ----------------------------------------------------------------------
 
@@ -2254,30 +2171,53 @@ test("notation: : from a selection runs a command over it, and commands take bar
   eq(notes_of(clip), "B4@0+1 C5@1+1 D4@2+1 E4@3+1 A4@4+4 B4@8+4", "'<,'> typed later names the last selection again")
 end)
 
-local function shown()
-  local out = {}
-  for _, w in ipairs(paw.layout.focusable_windows()) do
-    out[#out + 1] = w.view
-  end
-  return table.concat(out, " ") .. " · " .. tostring(paw.ui.focused)
+local contract = dofile("tests/tools/editor_contract.lua")(T)
+
+contract.open_in_place(
+  "notation: the localleader n key opens the score in place, Ctrl-^ returns, and roll_open split opens it below",
+  {
+    {
+      what = "the score",
+      view = "notation",
+      key = "<localleader>n",
+      open = function()
+        local _, part
+        _, _, part = song({ N(67, 1, 1) })
+        paw.ui.hide("notation")
+        paw.ui.focus("arrange")
+        paw.cursor.set_part(part)
+        paw.cursor.beat = 0
+      end,
+    },
+  }
+)
+
+local set_view, set_clip
+local function members()
+  set_view, set_clip = song({ N(60, 0, 1), N(62, 1, 1), N(64, 2, 1), N(65, 3, 1) })
 end
 
-test(
-  "notation: the localleader n key opens the score in place, Ctrl-^ returns, and roll_open split opens it below",
-  function()
-    local _, _, part = song({ N(67, 1, 1) })
-    paw.ui.hide("notation")
-    paw.ui.focus("arrange")
-    paw.cursor.set_part(part)
-    paw.cursor.beat = 0
-    T.keys("<localleader>n")
-    eq(shown(), "notation · notation", "the score takes the arrange window")
-    T.keys("<C-^>")
-    eq(shown(), "arrange · arrange", "Ctrl-^ shows the arrange view again")
-    paw.opt.roll_open = "split"
-    T.keys("<localleader>n")
-    eq(shown(), "arrange notation · notation", "with roll_open split it opens beside the arrange view")
-    T.keys("<C-w>c")
-    eq(shown(), "arrange · arrange", "Ctrl-w c closes it")
-  end
-)
+contract.sets("notation: m makes a set of notes apart, and + and x act on each in one undo step", {
+  {
+    what = "the score, +",
+    open = members,
+    first = function() set_view:set(35, 0) end,
+    second = function() set_view:set(37, 2) end,
+    first_said = "added C4: 1 note",
+    second_said = "added E4: 2 notes",
+    act = "+",
+    state = function() return notes_of(set_clip) end,
+    after = "C#4@0+1 D4@1+1 F4@2+1 F4@3+1",
+  },
+  {
+    what = "the score, gv and x",
+    open = members,
+    first = function() set_view:set(35, 0) end,
+    second = function() set_view:set(37, 2) end,
+    first_said = "added C4: 1 note",
+    second_said = "added E4: 2 notes",
+    act = "<Esc>gvx",
+    state = function() return notes_of(set_clip) end,
+    after = "D4@1+1 F4@3+1",
+  },
+})

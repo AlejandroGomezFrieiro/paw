@@ -74,6 +74,38 @@ local function pitches(list)
   return table.concat(out, " ")
 end
 
+-- The terminal's piano roll as cells: what is at a beat and pitch of the
+-- roll, with its colours (`#rrggbb`), from the view drawn by itself.
+local function cells(width, height)
+  local shot = api.ui_view_snapshot("pianoroll", width, height)
+  local roll = paw.ui.views:get("pianoroll")
+  local at = function(beat, pitch)
+    local x = roll.geometry.keys + math.floor((beat - roll.scroll) * roll.geometry.zoom + 0.5)
+    local g = roll.geometry
+    local y = g.head + g.map.rows.index[pitch] - g.map.first
+    for _, run in ipairs(shot.rows[y + 1] or {}) do
+      if x >= run.x and x < run.x + run.w then
+        local chars = {}
+        for ch in run.text:gmatch("[%z\1-\127\194-\244][\128-\191]*") do
+          chars[#chars + 1] = ch
+        end
+        return { ch = chars[x - run.x + 1] or " ", fg = run.fg, bg = run.bg, text = run.text }
+      end
+    end
+  end
+  local lines = {}
+  for i, row in ipairs(shot.rows) do
+    local parts = {}
+    for _, run in ipairs(row) do
+      parts[#parts + 1] = run.text
+    end
+    lines[i] = table.concat(parts)
+  end
+  return at, table.concat(lines, "\n")
+end
+
+local function faint(colour) return paw.draw.mix(require("paw.theme").palette.bg, colour, 0.20) end
+
 test("the piano roll shows other pitched parts' notes behind its own, in their beats", function()
   local s = song()
   local roll = paw.ui.views:get("pianoroll")
@@ -128,38 +160,6 @@ test("an edit of the roll's own notes keeps the notes behind them, an edit of th
   eq(made(), before + 1, "found again once")
 end)
 
--- The terminal's piano roll as cells: what is at a beat and pitch of the
--- roll, with its colours (`#rrggbb`), from the view drawn by itself.
-local function cells(width, height)
-  local shot = api.ui_view_snapshot("pianoroll", width, height)
-  local roll = paw.ui.views:get("pianoroll")
-  local at = function(beat, pitch)
-    local x = roll.geometry.keys + math.floor((beat - roll.scroll) * roll.geometry.zoom + 0.5)
-    local g = roll.geometry
-    local y = g.head + g.map.rows.index[pitch] - g.map.first
-    for _, run in ipairs(shot.rows[y + 1] or {}) do
-      if x >= run.x and x < run.x + run.w then
-        local chars = {}
-        for ch in run.text:gmatch("[%z\1-\127\194-\244][\128-\191]*") do
-          chars[#chars + 1] = ch
-        end
-        return { ch = chars[x - run.x + 1] or " ", fg = run.fg, bg = run.bg, text = run.text }
-      end
-    end
-  end
-  local lines = {}
-  for i, row in ipairs(shot.rows) do
-    local parts = {}
-    for _, run in ipairs(row) do
-      parts[#parts + 1] = run.text
-    end
-    lines[i] = table.concat(parts)
-  end
-  return at, table.concat(lines, "\n")
-end
-
-local function faint(colour) return paw.draw.mix(require("paw.theme").palette.bg, colour, 0.20) end
-
 test("the terminal's piano roll draws other parts' notes dashed in their colours, its own solid and named", function()
   local s = song()
   local roll = paw.ui.views:get("pianoroll")
@@ -187,152 +187,6 @@ test("the terminal's piano roll draws other parts' notes dashed in their colours
   local shot = api.ui_snapshot(120, 30)
   eq(table.concat(shot, "\n"):find("•", 1, true) ~= nil, true, "a dot on a key sounding at the cursor")
   paw.opt.note_zoom = zoom
-end)
-
-test("the terminal's piano roll draws every clip edited, says which is active and how many, and switches", function()
-  local s = song()
-  local roll = paw.ui.views:get("pianoroll")
-  local zoom = paw.opt.note_zoom
-  paw.opt.note_zoom = 8
-  rc.open({ s.keys.id, s.bass.id }, s.keys.id)
-  roll:set(36, 2)
-  local at, text = cells(120, 30)
-  local bass_colour = paw.draw.part_colour(api.part_get(s.parts.bass.id))
-  local first = text:match("^[^\n]*")
-  eq(first:find("Keys › chords +1", 1, true) ~= nil, true, "the title: the active clip and one more")
-  local note = at(3.5, 43) -- not the one under the cursor, which is drawn as the cursor
-  eq(note.ch ~= "╌" and note.bg == bass_colour, true, "a bass note drawn as a note, in the bass's colour")
-  eq(text:find("▏C2", 1, true) ~= nil, true, "and named")
-  keys("ga")
-  at, text = cells(120, 30)
-  first = text:match("^[^\n]*")
-  eq(first:find("Bass › line +1", 1, true) ~= nil, true, "ga: the bass clip is active")
-  eq(at(1.5, 43).bg, bass_colour, "its notes where they were, a beat in now")
-  -- A stretch of time across both, deleted, in the terminal.
-  roll:set(40, -0.5)
-  keys("v")
-  roll:set(40, 1.5)
-  at = cells(120, 30)
-  eq(at(0.5, 36).bg ~= bass_colour, true, "the selection shows over a bass note")
-  keys("d")
-  eq(melody(s.keys) .. " | " .. melody(s.bass), "60@0+1 64@1+1 | 40@2+1", "the stretch took notes of both clips")
-  at = cells(120, 30)
-  eq(at(1.5, 43).bg ~= bass_colour, true, "and the roll shows them gone")
-  keys("u")
-  at = cells(120, 30)
-  eq(at(1.5, 43).bg, bass_colour, "u brings them back, in one step")
-  paw.opt.note_zoom = zoom
-end)
-
-test(
-  "several clips are edited at once, new notes go to the active one, the cursor keeps its place in the song",
-  function()
-    local s = song()
-    local roll = paw.ui.views:get("pianoroll")
-    rc.open({ s.keys.id, s.bass.id }, s.keys.id)
-    eq(rc.active() .. " " .. #rc.ids(), s.keys.id .. " 2", "keys active, two clips editable")
-    eq(pitches(rc.context()), "72@0 76@4", "the bass is no longer context")
-    eq(pitches(roll:ordered()), "36@2 40@4 43@3 60@0 64@1 67@2", "motions see the notes of both, in the roll's beats")
-    keys("gg")
-    eq(roll.pitch, 67, "gg: the highest of both")
-    keys("G")
-    eq(roll.pitch, 36, "G: the lowest of both")
-    roll:set(nil, 0)
-    keys("ww")
-    eq(
-      roll.pitch .. "@" .. roll:beat(),
-      "36@2",
-      "w goes from note to note across the clips, the lowest of a chord first"
-    )
-    keys("w")
-    eq(roll.pitch .. "@" .. roll:beat(), "43@3", "then the next bass note")
-    keys("<CR>")
-    eq(melody(s.bass), "36@0+1 40@2+1", "Enter on a bass note removes it from the bass clip")
-    keys("u")
-    roll:set(50, 0.5)
-    keys("<CR>")
-    eq(melody(s.keys):find("50@0.5", 1, true) ~= nil, true, "a new note goes into the active clip")
-    roll:set(52, 6.5)
-    keys("<CR>")
-    eq(melody(s.keys):find("52@6.5", 1, true) ~= nil, true, "inside both, still into the active one")
-    roll:set(nil, 3)
-    rc.activate(s.bass.id)
-    eq(
-      rc.active() .. " " .. #rc.ids() .. " " .. roll:beat(),
-      s.bass.id .. " 2 1",
-      "the bass active: the cursor is one beat into it"
-    )
-    keys("gn")
-    eq(rc.active(), s.keys.id, "gn: the next clip edited is active")
-    eq(roll:beat(), 3, "and the cursor where it was")
-    roll:set(72, 0)
-    keys("gE")
-    eq(#rc.ids() .. " " .. tostring(rc.editable(s.pad.id)), "3 true", "gE on a context note edits its clip too")
-    keys("gE")
-    eq(#rc.ids() .. " " .. tostring(rc.editable(s.pad.id)), "2 false", "and again no longer")
-    keys("ga")
-    eq(
-      rc.active() .. " " .. #rc.ids(),
-      s.pad.id .. " 2",
-      "ga makes the clip of the note under the cursor active, in the old one's place"
-    )
-    eq(rc.editable(s.bass.id) and not rc.editable(s.keys.id), true, "the others stay")
-    paw.ui.views:get("pianoroll"):edit(s.keys)
-    eq(#rc.ids(), 1, "opening a clip edits it alone")
-  end
-)
-
-test("operators, yank and paste act on every clip edited, each note staying in its own, one undo step each", function()
-  local s = song()
-  local roll = paw.ui.views:get("pianoroll")
-  rc.open({ s.keys.id, s.bass.id }, s.keys.id)
-  roll:set(60, 1)
-  keys("v")
-  roll:set(60, 2)
-  keys("d")
-  eq(
-    melody(s.keys) .. " | " .. melody(s.bass),
-    "60@0+1 | 43@1+1 40@2+1",
-    "beats 1 to 3: E and G of the keys, the first bass note"
-  )
-  keys("u")
-  eq(melody(s.keys) .. " | " .. melody(s.bass), "60@0+1 64@1+1 67@2+1 | 36@0+1 43@1+1 40@2+1", "one u brings both back")
-  keys("0y$")
-  local value = paw.keymap.getreg()
-  eq(#value.notes, 6, "y$ yanks the notes of both")
-  eq(value.notes[4].clip ~= nil, true, "each note says which clip it came from")
-  roll:set(60, 0)
-  keys("vjd")
-  eq(melody(s.keys), "64@1+1 67@2+1", "a delete of the keys' first note")
-  keys("P")
-  eq(melody(s.keys) .. " | " .. melody(s.bass), "60@0+1 64@1+1 67@2+1 | 36@0+1 43@1+1 40@2+1", "pasting puts it back")
-  keys("u")
-  keys("u")
-  roll:set(60, 0)
-  keys("vG$>")
-  eq(
-    melody(s.keys) .. " | " .. melody(s.bass),
-    "60@0.25+1 64@1.25+1 67@2.25+1 | 36@0.25+1 43@1.25+1 40@2.25+1",
-    "> moves the notes of both"
-  )
-  keys("u")
-  roll:set(60, 2)
-  keys("v$<C-a>")
-  eq(
-    melody(s.keys) .. " | " .. melody(s.bass),
-    "60@0+1 64@1+1 68@2+1 | 37@0+1 44@1+1 41@2+1",
-    "<C-a> on a selection over both"
-  )
-  keys("u")
-  keys("0yie")
-  eq(#paw.keymap.getreg().notes, 6, "ie is every note of the clips edited")
-  -- A note moved by a key stays in its clip: the bass's first note cannot go before the bass clip.
-  roll:set(36, 2)
-  keys("H")
-  eq(melody(s.bass):sub(1, 6), "36@0+1", "H does not move a note out of its clip")
-  roll:set(36, 2)
-  keys("L")
-  eq(melody(s.bass):sub(1, 9), "36@0.25+1", "L moves the bass note within the bass clip")
 end)
 
 test("the pointer chooses, drags and deletes notes in several clips as one step", function()
@@ -479,6 +333,152 @@ test("the layers of the piano roll draw back to front, the same for both fronten
   roll.layer("test-marks", nil)
   roll.layer("test-under", nil)
   eq(#roll.layers, before, "and they can be taken away")
+end)
+
+test("the terminal's piano roll draws every clip edited, says which is active and how many, and switches", function()
+  local s = song()
+  local roll = paw.ui.views:get("pianoroll")
+  local zoom = paw.opt.note_zoom
+  paw.opt.note_zoom = 8
+  rc.open({ s.keys.id, s.bass.id }, s.keys.id)
+  roll:set(36, 2)
+  local at, text = cells(120, 30)
+  local bass_colour = paw.draw.part_colour(api.part_get(s.parts.bass.id))
+  local first = text:match("^[^\n]*")
+  eq(first:find("Keys › chords +1", 1, true) ~= nil, true, "the title: the active clip and one more")
+  local note = at(3.5, 43) -- not the one under the cursor, which is drawn as the cursor
+  eq(note.ch ~= "╌" and note.bg == bass_colour, true, "a bass note drawn as a note, in the bass's colour")
+  eq(text:find("▏C2", 1, true) ~= nil, true, "and named")
+  keys("ga")
+  at, text = cells(120, 30)
+  first = text:match("^[^\n]*")
+  eq(first:find("Bass › line +1", 1, true) ~= nil, true, "ga: the bass clip is active")
+  eq(at(1.5, 43).bg, bass_colour, "its notes where they were, a beat in now")
+  -- A stretch of time across both, deleted, in the terminal.
+  roll:set(40, -0.5)
+  keys("v")
+  roll:set(40, 1.5)
+  at = cells(120, 30)
+  eq(at(0.5, 36).bg ~= bass_colour, true, "the selection shows over a bass note")
+  keys("d")
+  eq(melody(s.keys) .. " | " .. melody(s.bass), "60@0+1 64@1+1 | 40@2+1", "the stretch took notes of both clips")
+  at = cells(120, 30)
+  eq(at(1.5, 43).bg ~= bass_colour, true, "and the roll shows them gone")
+  keys("u")
+  at = cells(120, 30)
+  eq(at(1.5, 43).bg, bass_colour, "u brings them back, in one step")
+  paw.opt.note_zoom = zoom
+end)
+
+test(
+  "several clips are edited at once, new notes go to the active one, the cursor keeps its place in the song",
+  function()
+    local s = song()
+    local roll = paw.ui.views:get("pianoroll")
+    rc.open({ s.keys.id, s.bass.id }, s.keys.id)
+    eq(rc.active() .. " " .. #rc.ids(), s.keys.id .. " 2", "keys active, two clips editable")
+    eq(pitches(rc.context()), "72@0 76@4", "the bass is no longer context")
+    eq(pitches(roll:ordered()), "36@2 40@4 43@3 60@0 64@1 67@2", "motions see the notes of both, in the roll's beats")
+    keys("gg")
+    eq(roll.pitch, 67, "gg: the highest of both")
+    keys("G")
+    eq(roll.pitch, 36, "G: the lowest of both")
+    roll:set(nil, 0)
+    keys("ww")
+    eq(
+      roll.pitch .. "@" .. roll:beat(),
+      "36@2",
+      "w goes from note to note across the clips, the lowest of a chord first"
+    )
+    keys("w")
+    eq(roll.pitch .. "@" .. roll:beat(), "43@3", "then the next bass note")
+    keys("<CR>")
+    eq(melody(s.bass), "36@0+1 40@2+1", "Enter on a bass note removes it from the bass clip")
+    keys("u")
+    roll:set(50, 0.5)
+    keys("<CR>")
+    eq(melody(s.keys):find("50@0.5", 1, true) ~= nil, true, "a new note goes into the active clip")
+    roll:set(52, 6.5)
+    keys("<CR>")
+    eq(melody(s.keys):find("52@6.5", 1, true) ~= nil, true, "inside both, still into the active one")
+    roll:set(nil, 3)
+    rc.activate(s.bass.id)
+    eq(
+      rc.active() .. " " .. #rc.ids() .. " " .. roll:beat(),
+      s.bass.id .. " 2 1",
+      "the bass active: the cursor is one beat into it"
+    )
+    keys("gn")
+    eq(rc.active(), s.keys.id, "gn: the next clip edited is active")
+    eq(roll:beat(), 3, "and the cursor where it was")
+    roll:set(72, 0)
+    keys("gE")
+    eq(#rc.ids() .. " " .. tostring(rc.editable(s.pad.id)), "3 true", "gE on a context note edits its clip too")
+    keys("gE")
+    eq(#rc.ids() .. " " .. tostring(rc.editable(s.pad.id)), "2 false", "and again no longer")
+    keys("ga")
+    eq(
+      rc.active() .. " " .. #rc.ids(),
+      s.pad.id .. " 2",
+      "ga makes the clip of the note under the cursor active, in the old one's place"
+    )
+    eq(rc.editable(s.bass.id) and not rc.editable(s.keys.id), true, "the others stay")
+    paw.ui.views:get("pianoroll"):edit(s.keys)
+    eq(#rc.ids(), 1, "opening a clip edits it alone")
+  end
+)
+
+test("operators, yank and paste act on every clip edited, each note staying in its own, one undo step each", function()
+  local s = song()
+  local roll = paw.ui.views:get("pianoroll")
+  rc.open({ s.keys.id, s.bass.id }, s.keys.id)
+  roll:set(60, 1)
+  keys("v")
+  roll:set(60, 2)
+  keys("d")
+  eq(
+    melody(s.keys) .. " | " .. melody(s.bass),
+    "60@0+1 | 43@1+1 40@2+1",
+    "beats 1 to 3: E and G of the keys, the first bass note"
+  )
+  keys("u")
+  eq(melody(s.keys) .. " | " .. melody(s.bass), "60@0+1 64@1+1 67@2+1 | 36@0+1 43@1+1 40@2+1", "one u brings both back")
+  keys("0y$")
+  local value = paw.keymap.getreg()
+  eq(#value.notes, 6, "y$ yanks the notes of both")
+  eq(value.notes[4].clip ~= nil, true, "each note says which clip it came from")
+  roll:set(60, 0)
+  keys("vjd")
+  eq(melody(s.keys), "64@1+1 67@2+1", "a delete of the keys' first note")
+  keys("P")
+  eq(melody(s.keys) .. " | " .. melody(s.bass), "60@0+1 64@1+1 67@2+1 | 36@0+1 43@1+1 40@2+1", "pasting puts it back")
+  keys("u")
+  keys("u")
+  roll:set(60, 0)
+  keys("vG$>")
+  eq(
+    melody(s.keys) .. " | " .. melody(s.bass),
+    "60@0.25+1 64@1.25+1 67@2.25+1 | 36@0.25+1 43@1.25+1 40@2.25+1",
+    "> moves the notes of both"
+  )
+  keys("u")
+  roll:set(60, 2)
+  keys("v$<C-a>")
+  eq(
+    melody(s.keys) .. " | " .. melody(s.bass),
+    "60@0+1 64@1+1 68@2+1 | 37@0+1 44@1+1 41@2+1",
+    "<C-a> on a selection over both"
+  )
+  keys("u")
+  keys("0yie")
+  eq(#paw.keymap.getreg().notes, 6, "ie is every note of the clips edited")
+  -- A note moved by a key stays in its clip: the bass's first note cannot go before the bass clip.
+  roll:set(36, 2)
+  keys("H")
+  eq(melody(s.bass):sub(1, 6), "36@0+1", "H does not move a note out of its clip")
+  roll:set(36, 2)
+  keys("L")
+  eq(melody(s.bass):sub(1, 9), "36@0.25+1", "L moves the bass note within the bass clip")
 end)
 
 test("musicops operators work on every clip the piano roll edits", function()

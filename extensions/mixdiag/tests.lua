@@ -138,19 +138,6 @@ end)
 
 -- Findings ------------------------------------------------------------------------
 
-test("mixdiag: a clean mix has no findings", function()
-  load()
-  fresh()
-  paw.project.tempo = 120
-  synth("Pad", 0, 16, { volume = -6 })
-  paw.opt.mixdiag_target = "none"
-  local findings = measure()
-  eq(describe(findings), "", "no findings")
-  local r = mixdiag.result
-  eq(r.integrated ~= nil, true, "it was measured")
-  eq(mixdiag.line:find("LUFS") ~= nil, true, "a summary line")
-end)
-
 test("mixdiag: meeting EBU R 128 after following the advice", function()
   load()
   fresh()
@@ -164,8 +151,9 @@ test("mixdiag: meeting EBU R 128 after following the advice", function()
   paw.master.volume = paw.master.volume + (-23 - r.integrated)
   local after = measure()
   none(after, "loudness")
-  none(after, "true_peak")
+  eq(describe(after), "", "a clean mix has no findings")
   near(mixdiag.result.integrated, -23, 0.1, "now at -23 LUFS")
+  eq(mixdiag.line:find("LUFS") ~= nil, true, "a summary line")
 end)
 
 test("mixdiag: clipping, true peak, loudness and a part over full scale", function()
@@ -184,44 +172,6 @@ test("mixdiag: clipping, true peak, loudness and a part over full scale", functi
   local tp = one(findings, "true_peak", "dBTP")
   eq(tp.part, 0, "on the master")
   one(findings, "loudness", "turns the song down")
-end)
-
-test("mixdiag: the findings are diagnostics on their parts, fixed from the mixer", function()
-  load()
-  fresh()
-  paw.project.tempo = 120
-  synth("Quiet", 0, 24, { volume = -18 })
-  local hot = synth("Hot", 8, 8, { volume = 18, wave = 1 })
-  local findings = measure()
-  paw.lsp.settle()
-  local over = one(findings, "part_over", "Hot")
-  local about = paw.diagnostic.get(paw.address.part(hot.id), { namespace = "mixdiag" })
-  eq(#about, 1, "the part over full scale is a diagnostic on the part")
-  eq(about[1].message, mixdiag.format(over), "saying what the report says")
-  eq(#paw.diagnostic.get(nil, { namespace = "mixdiag" }), #findings, "one for each finding")
-  -- The mixer marks the strip, and the fix is offered there.
-  paw.ui.show("mixer")
-  paw.ui.focus("mixer")
-  paw.cursor.set_part(hot.id)
-  local screen = table.concat(api.ui_snapshot(140, 50), "\n")
-  eq(
-    screen:find(paw.draw.g.warn, 1, true) ~= nil or screen:find(paw.draw.g.error, 1, true) ~= nil,
-    true,
-    "the strip is marked:\n" .. screen
-  )
-  api.undo_checkpoint()
-  paw.keymap.feed("<leader>la")
-  local state = paw.pick.state()
-  eq(state and state.matches[1]:find("Lower Hot by", 1, true) ~= nil, true, "the fix, in the picker")
-  paw.keymap.feed("<CR>")
-  api.undo_checkpoint()
-  near(paw.part(hot.id).volume, 18 - over.lower, 1e-6, "the fader comes down by what the finding says")
-  paw.undo()
-  eq(paw.part(hot.id).volume, 18, "one undo puts it back")
-  paw.ui.hide("mixer")
-  paw.ui.focus("arrange")
-  mixdiag.clear()
-  eq(#paw.diagnostic.get(nil, { namespace = "mixdiag" }), 0, "cleared with the findings")
 end)
 
 test("mixdiag: true peak over the ceiling without clipping", function()
@@ -443,6 +393,44 @@ local function findings_at_known_places()
   return hot, keys
 end
 
+test("mixdiag: the findings are diagnostics on their parts, fixed from the mixer", function()
+  load()
+  fresh()
+  paw.project.tempo = 120
+  synth("Quiet", 0, 24, { volume = -18 })
+  local hot = synth("Hot", 8, 8, { volume = 18, wave = 1 })
+  local findings = measure()
+  paw.lsp.settle()
+  local over = one(findings, "part_over", "Hot")
+  local about = paw.diagnostic.get(paw.address.part(hot.id), { namespace = "mixdiag" })
+  eq(#about, 1, "the part over full scale is a diagnostic on the part")
+  eq(about[1].message, mixdiag.format(over), "saying what the report says")
+  eq(#paw.diagnostic.get(nil, { namespace = "mixdiag" }), #findings, "one for each finding")
+  -- The mixer marks the strip, and the fix is offered there.
+  paw.ui.show("mixer")
+  paw.ui.focus("mixer")
+  paw.cursor.set_part(hot.id)
+  local screen = table.concat(api.ui_snapshot(140, 50), "\n")
+  eq(
+    screen:find(paw.draw.g.warn, 1, true) ~= nil or screen:find(paw.draw.g.error, 1, true) ~= nil,
+    true,
+    "the strip is marked:\n" .. screen
+  )
+  api.undo_checkpoint()
+  paw.keymap.feed("<leader>la")
+  local state = paw.pick.state()
+  eq(state and state.matches[1]:find("Lower Hot by", 1, true) ~= nil, true, "the fix, in the picker")
+  paw.keymap.feed("<CR>")
+  api.undo_checkpoint()
+  near(paw.part(hot.id).volume, 18 - over.lower, 1e-6, "the fader comes down by what the finding says")
+  paw.undo()
+  eq(paw.part(hot.id).volume, 18, "one undo puts it back")
+  paw.ui.hide("mixer")
+  paw.ui.focus("arrange")
+  mixdiag.clear()
+  eq(#paw.diagnostic.get(nil, { namespace = "mixdiag" }), 0, "cleared with the findings")
+end)
+
 test("mixdiag: the findings are diagnostics: ]d and [d go from one to the next", function()
   local hot, keys = findings_at_known_places()
   local placed = {}
@@ -580,7 +568,7 @@ test("mixdiag: the report in a window of its own measures, reads and goes to fin
     if e.name:match("^clip") then flag = e end
   end
   eq(flag, nil, "cleared, the flags go")
-end)
+end, { tier = "window" })
 
 test("mixdiag: marks above the arrange view, and the summary", function()
   findings_at_known_places()
@@ -683,7 +671,7 @@ test("mixdiag: the painted report draws meters, a spectrum and the findings, whi
   paw.canvas.key("mixdiag_paint", "q")
   eq(paw.canvas.open_views.mixdiag_paint, nil, "q closes the window")
   mixdiag.clear()
-end)
+end, { tier = "window" })
 
 test(
   "mixdiag: <leader>mp opens the painted report in pixels where the terminal shows them, and the report in cells where it does not",

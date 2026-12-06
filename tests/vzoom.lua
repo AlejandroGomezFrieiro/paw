@@ -43,6 +43,26 @@ local function heights()
   return out
 end
 
+test("the zoom is the window's: a split starts with it, and the project's screen keeps it", function()
+  local ids = band()
+  local th = heights()[ids[1]]
+  keys("<C-=><C-=>")
+  keys(":vs<CR>")
+  eq(L.current().vzoom.part_rows, th + 2, "the split has it")
+  keys("<C-->")
+  eq(L.current().vzoom.part_rows, th + 1, "and changes its own")
+  local path = T.scratch .. "/vzoom-project"
+  keys(":w " .. path .. "<CR>")
+  L.restore(initial)
+  keys(":e " .. path .. "<CR>")
+  local rows = {}
+  for _, win in ipairs(L.windows(paw.ui.layout)) do
+    if win.view == "arrange" then rows[#rows + 1] = win.vzoom and win.vzoom.part_rows end
+  end
+  table.sort(rows)
+  eq(table.concat(rows, " "), (th + 1) .. " " .. (th + 2), "each window's zoom comes back with the project")
+end)
+
 test("Ctrl-= makes every part taller and Ctrl-0 fits them again; on a selection only those parts", function()
   local ids = band()
   local edits = api.project_get().edits
@@ -66,38 +86,40 @@ test("Ctrl-= makes every part taller and Ctrl-0 fits them again; on a selection 
   eq(api.project_get().edits, edits, "no edit of the project: no undo step")
 end)
 
-test("z+ z- z= do what Ctrl-= Ctrl-- Ctrl-0 do", function()
+test("z+ z- z= do what Ctrl-= Ctrl-- Ctrl-0 do, and a count picks the first parts", function()
   local ids = band()
   local th = heights()[ids[1]]
-  keys("z+z+")
-  eq(heights()[ids[1]], th + 2, "z+ twice")
-  keys("z-")
-  eq(heights()[ids[1]], th + 1, "z-")
-  keys("z=")
-  eq(heights()[ids[1]], th, "z=")
-end)
-
-test("the zoom is the window's: a split starts with it, and the project's screen keeps it", function()
-  local ids = band()
-  local th = heights()[ids[1]]
-  keys("<C-=><C-=>")
-  keys(":vs<CR>")
-  eq(L.current().vzoom.part_rows, th + 2, "the split has it")
-  keys("<C-->")
-  eq(L.current().vzoom.part_rows, th + 1, "and changes its own")
-  local path = T.scratch .. "/vzoom-project"
-  keys(":w " .. path .. "<CR>")
-  L.restore(initial)
-  keys(":e " .. path .. "<CR>")
-  local rows = {}
-  for _, win in ipairs(L.windows(paw.ui.layout)) do
-    if win.view == "arrange" then rows[#rows + 1] = win.vzoom and win.vzoom.part_rows end
+  local steps = {
+    { "z+z+", { 2, 2, 2, 2 } },
+    { "z-", { 1, 1, 1, 1 } },
+    { "z=", { 0, 0, 0, 0 } },
+    { "2z+", { 1, 1, 0, 0 } },
+    { "2z-", { 0, 0, 0, 0 } },
+  }
+  for _, step in ipairs(steps) do
+    keys(step[1])
+    local h = heights()
+    local got, want = {}, {}
+    for i, id in ipairs(ids) do
+      got[i], want[i] = h[id], th + step[2][i]
+    end
+    eq(got, want, step[1])
   end
-  table.sort(rows)
-  eq(table.concat(rows, " "), (th + 1) .. " " .. (th + 2), "each window's zoom comes back with the project")
 end)
 
-test("in the piano roll Ctrl-= gives two rows to a key: the note fills both, the cursor moves by key", function()
+test("z+ is no change to repeat: . after it repeats the edit before it", function()
+  local ids = band()
+  keys("dd")
+  keys("z+")
+  keys(".")
+  local left = 0
+  for _ in pairs(heights()) do
+    left = left + 1
+  end
+  eq(left, #ids - 2, "dd then . removed two parts, z+ in between")
+end)
+
+local function roll_riff()
   fresh()
   reset()
   T.after(function()
@@ -109,6 +131,10 @@ test("in the piano roll Ctrl-= gives two rows to a key: the note fills both, the
   roll:edit(clip)
   roll.top, roll.scroll = 72, 0
   roll:set(60, 0)
+end
+
+test("in the piano roll Ctrl-= gives two rows to a key: the note fills both, the cursor moves by key", function()
+  roll_riff()
   local function cell(beat, line)
     local shot = api.ui_view_snapshot("pianoroll", 100, 30)
     local g = roll.geometry
@@ -132,43 +158,8 @@ test("in the piano roll Ctrl-= gives two rows to a key: the note fills both, the
   eq(roll.geometry.per, 1, "Ctrl-0: one row a key")
 end)
 
-test("a count with z+ and z- picks the first parts in the arrange view", function()
-  local ids = band()
-  local th = heights()[ids[1]]
-  local function shape()
-    local h = heights()
-    return table.concat({ h[ids[1]], h[ids[2]], h[ids[3]], h[ids[4]] }, " ")
-  end
-  keys("2z+")
-  eq(shape(), table.concat({ th + 1, th + 1, th, th }, " "), "2z+: two parts")
-  keys("2z-")
-  eq(shape(), table.concat({ th, th, th, th }, " "), "2z- makes the two parts shorter")
-end)
-
-test("z+ is no change to repeat: . after it repeats the edit before it", function()
-  local ids = band()
-  keys("dd")
-  keys("z+")
-  keys(".")
-  local left = 0
-  for _ in pairs(heights()) do
-    left = left + 1
-  end
-  eq(left, #ids - 2, "dd then . removed two parts, z+ in between")
-end)
-
 test("in the piano roll a count with z+ gives that many more rows a key", function()
-  fresh()
-  reset()
-  T.after(function()
-    paw.ui.hide("pianoroll")
-    reset()
-  end)
-  local t = paw.add_part({ name = "keys" })
-  local clip = t:add_clip({ name = "riff", start = 0, length = 8, notes = { { pitch = 60, start = 0, length = 2 } } })
-  roll:edit(clip)
-  roll.top, roll.scroll = 72, 0
-  roll:set(60, 0)
+  roll_riff()
   local function rows_per_key()
     api.ui_view_snapshot("pianoroll", 100, 30)
     return roll.geometry.per

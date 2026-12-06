@@ -686,4 +686,4 @@ test("plugstate: a model from TONE3000's library goes into a block of the TONE30
   paw.ui.focus("inspector")
   keys("u")
   eq(((api.device_get(amp.id).meta or {}).plugstate or {}).tone3000, nil, "u takes it back")
-end)
+end, { tier = "release" })

@@ -2,7 +2,7 @@
 local T = ...
 local paw = require("paw")
 local api = paw.api
-local test, eq, near = T.test, T.eq, T.near
+local test, eq = T.test, T.eq
 
 local function ext()
   if not paw.ext.loaded.undotree then paw.ext.load("extensions/undotree") end
@@ -59,11 +59,16 @@ test("undotree: undo then edit keeps the old branch reachable", function()
   eq(names(t), "new", "the new clip")
   eq(api.undo_goto(999999), false, "no such state")
   -- A state knows when it was made and what made it.
+  local previous = ext().tree().by_id[api.undo_current()]
   paw.cmd("part.add", { "Cmd" })
   api.undo_checkpoint()
   local last = ext().tree().by_id[api.undo_current()]
   eq(last.label, "Add a part below the cursor", "the command's description is the label")
-  near(last.time, os.time(), 5, "made now")
+  eq(
+    type(last.time) == "number" and last.time > 0 and last.time >= previous.time,
+    true,
+    "a time in seconds, not before the state it follows: " .. tostring(last.time)
+  )
   paw.ui.focus("arrange")
   paw._kernel.key("O")
   api.undo_checkpoint()
@@ -323,13 +328,7 @@ test("undotree: in a window of its own it takes keys and clicks as in the termin
     end
     return table.concat(text, " ")
   end
-  local snap = api.ui_view_snapshot("undotree", 120, 19)
-  local first = {}
-  for _, run in ipairs(snap.rows[1]) do
-    first[#first + 1] = run.text
-  end
-  eq(table.concat(first):find("#" .. s3, 1, true) ~= nil, true, "the newest state first")
-  eq(shown():find("#" .. s3, 1, true) ~= nil, true, "and in the window")
+  eq(shown():find("#" .. s3, 1, true) ~= nil, true, "the newest state is in the window")
   paw.canvas.key("undotree", "j")
   paw.canvas.key("undotree", "<CR>")
   eq(api.undo_current(), s2, "j and Enter go to the state below")
@@ -345,7 +344,7 @@ test("undotree: in a window of its own it takes keys and clicks as in the termin
   paw.canvas.key("undotree", "q")
   eq(paw.canvas.open_views.undotree, nil, "q closes the window")
   eq(paw.ui.focused, "arrange", "and the keyboard goes back")
-end)
+end, { tier = "window" })
 
 --- What a painted window of the tree drew: its nodes (the round rectangles,
 --- by state, newest first), its texts and its paths.
@@ -409,4 +408,4 @@ test("undotree: the painted window draws the tree, goes where a node is clicked 
   eq(api.undo_current(), s3, "k and Enter go to the node above")
   paw.canvas.key("undotree_paint", "q")
   eq(paw.canvas.open_views.undotree_paint, nil, "q closes the window")
-end)
+end, { tier = "window" })

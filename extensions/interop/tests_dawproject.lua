@@ -339,6 +339,7 @@ end
 
 local function build(dir)
   T.fresh()
+  T.move_master(9)
   paw.project.tempo = 100
   paw.project.sig_num = 3
   paw.project.sig_den = 4
@@ -347,6 +348,7 @@ local function build(dir)
   paw.tempo.set_signature(10, 4, 4)
   paw.master.volume = -2
   paw.master.pan = 0.1
+  paw.master.mute = true
   local bus = paw.add_part({ name = "Drum Bus", volume = -1.5 })
   local kick = paw.add_part({ name = "Kick", output = bus, pan = -0.2 })
   local snare = paw.add_part({ name = "Snare", output = bus, volume = -4 })
@@ -467,22 +469,6 @@ test("dawproject: export, then import, gives the same project", function()
   return ok == nil and "skipped the schema check: no xmllint (it is in the dev shell)" or nil
 end)
 
-test("dawproject: the master goes out and comes back, whatever its id", function()
-  local d = load()
-  local dir = scratch_dir()
-  T.fresh()
-  T.move_master(9)
-  paw.master.volume = -6
-  paw.master.pan = 0.5
-  paw.master.mute = true
-  d.export(dir .. "/master.dawproject")
-  T.fresh()
-  d.import(dir .. "/master.dawproject", { media_dir = dir .. "/back" })
-  near(paw.master.volume, -6, 1e-3, "the volume")
-  near(paw.master.pan, 0.5, 1e-3, "the pan")
-  eq(paw.master.mute, true, "the mute")
-end)
-
 test("dawproject: a note that plays across the edge of a comp is as long as it plays, and is listed", function()
   local d = load()
   T.fresh()
@@ -499,35 +485,6 @@ test("dawproject: a note that plays across the edge of a comp is as long as it p
   eq(has_item(result.report, group, "Lead"), true, "the note is listed: " .. result.report:text())
   local files = paw.zip.read(T.read_file(dir .. "/comp.dawproject"))
   eq(files["project.xml"]:find('duration="2"', 1, true) ~= nil, true, "the note stops where the run of pieces ends")
-end)
-
-test("dawproject: a clip with modifiers goes out as the notes it plays, and the report says so", function()
-  local d = load()
-  local dir = scratch_dir()
-  T.fresh()
-  local t = paw.add_part({ name = "Keys" })
-  local clip = t:add_clip({
-    start = 0,
-    length = 4,
-    notes = { { pitch = 60, start = 0.125, length = 1, velocity = 100 } },
-  })
-  api.clip_set(clip.id, {
-    modifiers = {
-      { kind = "transpose", params = { semitones = 2 } },
-      { kind = "quantize", params = { strength = 1, grid = 1 } },
-    },
-  })
-  paw.flush()
-  local result = d.export(dir .. "/stack.dawproject")
-  eq(
-    has_item(result.report, "Modifier stacks (written as the notes they play)", "Keys"),
-    true,
-    "the report names the clip: " .. result.report:text()
-  )
-  T.fresh()
-  d.import(dir .. "/stack.dawproject", { media_dir = dir .. "/back" })
-  local n = paw.parts()[1]:clips()[1]:notes()[1]
-  eq({ n.pitch, n.start }, { 62, 0 }, "the note that played: transposed and on the beat")
 end)
 
 test("dawproject: the official schema accepts what paw writes of an imported project", function()

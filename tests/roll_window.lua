@@ -125,35 +125,6 @@ local function rect_of(win)
   end
 end
 
-test("roll window: Ctrl and the wheel over the window without the keys zoom that window", function()
-  local left, right = two_rolls()
-  local zooms = { RW.zoom(left), RW.zoom(right) }
-  local r = rect_of(left)
-  local x, y = r.x + math.floor(r.w / 2), r.y + math.floor(r.h / 2)
-  paw.ui.mouse({ kind = "scroll_up", x = x, y = y, button = "", mods = "C" })
-  screen()
-  eq(RW.zoom(left) > zooms[1], true, "the window under the pointer zooms in")
-  eq(RW.zoom(right), zooms[2], "the window with the keys keeps its zoom")
-end)
-
-test("roll window: l moves by the note grid of its own window", function()
-  local left, right = two_rolls()
-  paw.opt.note_grid = "auto"
-  RW.set_zoom(left, 4)
-  RW.set_zoom(right, 32)
-  screen()
-  local roll = paw.ui.views:get("pianoroll")
-  local function step_of(keys)
-    local before = roll.tick
-    T.keys(keys)
-    return (roll.tick - before) / TPQ
-  end
-  eq(step_of("l"), RW.step(right), "the right window: its own grid")
-  T.keys("<C-w>h")
-  eq(step_of("l"), RW.step(left), "the left window: its own grid")
-  eq(RW.step(left) > RW.step(right), true, "fewer columns a beat, a longer step")
-end)
-
 test("roll window: the draw of the roll changes none of its window's state", function()
   local left = two_rolls()
   local roll = paw.ui.views:get("pianoroll")
@@ -206,6 +177,35 @@ test("roll window: the wheel over folded rows keeps the cursor on its row while 
   screen()
   eq(roll.pitch, 40, "the cursor stays on the row of 40")
   eq(roll.geometry.map:visible(40), true, "which shows")
+end)
+
+test("roll window: Ctrl and the wheel over the window without the keys zoom that window", function()
+  local left, right = two_rolls()
+  local zooms = { RW.zoom(left), RW.zoom(right) }
+  local r = rect_of(left)
+  local x, y = r.x + math.floor(r.w / 2), r.y + math.floor(r.h / 2)
+  paw.ui.mouse({ kind = "scroll_up", x = x, y = y, button = "", mods = "C" })
+  screen()
+  eq(RW.zoom(left) > zooms[1], true, "the window under the pointer zooms in")
+  eq(RW.zoom(right), zooms[2], "the window with the keys keeps its zoom")
+end)
+
+test("roll window: l moves by the note grid of its own window", function()
+  local left, right = two_rolls()
+  paw.opt.note_grid = "auto"
+  RW.set_zoom(left, 4)
+  RW.set_zoom(right, 32)
+  screen()
+  local roll = paw.ui.views:get("pianoroll")
+  local function step_of(keys)
+    local before = roll.tick
+    T.keys(keys)
+    return (roll.tick - before) / TPQ
+  end
+  eq(step_of("l"), RW.step(right), "the right window: its own grid")
+  T.keys("<C-w>h")
+  eq(step_of("l"), RW.step(left), "the left window: its own grid")
+  eq(RW.step(left) > RW.step(right), true, "fewer columns a beat, a longer step")
 end)
 
 test("roll window: after Ctrl and the wheel over the other window, l acts in the window with the keys", function()

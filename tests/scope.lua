@@ -247,6 +247,25 @@ test("a split shows the song beside a scope; an edit in one shows in the other; 
   reset()
 end)
 
+test("a part added in a scope goes into its group; one undo tree", function()
+  start()
+  local o = orchestra()
+  paw.scope.narrow("Strings")
+  local violas = paw.add_part({ name = "Violas" })
+  T.settle()
+  eq(paw.groups.of(violas.id), o.strings.id, "the new part is in Strings")
+  eq(names(paw.groups.rows()), "Strings Violins Cellos Violas", "and in sight")
+  api.undo_checkpoint()
+  o.violins.name = "First violins"
+  api.undo_checkpoint()
+  paw.scope.widen()
+  paw.undo()
+  eq(o.violins.name, "Violins", "the rename made in the scope is undone from outside it")
+  paw.undo()
+  eq(pcall(api.part_get, violas.id), false, "and so is the part added there")
+  reset()
+end)
+
 test("in a scope Ex ranges, :g and :s see only its parts", function()
   start()
   local o = orchestra()
@@ -267,25 +286,6 @@ test("in a scope Ex ranges, :g and :s see only its parts", function()
   eq(#o.horns:clips()[1]:notes(), 3, ":g finds nothing in the scope to delete: the horns' C4 is outside it")
   keys(":g/c5/d<CR>")
   eq(#o.violins:clips()[1]:notes(), 2, ":g/c5/d deletes the violins' C5")
-  reset()
-end)
-
-test("a part added in a scope goes into its group; one undo tree", function()
-  start()
-  local o = orchestra()
-  paw.scope.narrow("Strings")
-  local violas = paw.add_part({ name = "Violas" })
-  T.settle()
-  eq(paw.groups.of(violas.id), o.strings.id, "the new part is in Strings")
-  eq(names(paw.groups.rows()), "Strings Violins Cellos Violas", "and in sight")
-  api.undo_checkpoint()
-  o.violins.name = "First violins"
-  api.undo_checkpoint()
-  paw.scope.widen()
-  paw.undo()
-  eq(o.violins.name, "Violins", "the rename made in the scope is undone from outside it")
-  paw.undo()
-  eq(pcall(api.part_get, violas.id), false, "and so is the part added there")
   reset()
 end)
 
@@ -338,6 +338,11 @@ local function bridge()
   return o, from, to
 end
 
+-- The ruler of a scope: the window bar in its left cells (the scope's
+-- path and the cursor's place in its bars and the song's), the scope's
+-- bars on the bar row and the song's under them with `@`, no region row
+-- for the region that is the scope, and a hard end: `┃` down every row,
+-- nothing after it, and what the ruler says there.
 test(":narrow on a region shows its time: bars from 1 in its meter, the cursor kept in it, its loop", function()
   start()
   local o, from, to = bridge()
@@ -383,11 +388,6 @@ test(":narrow on a region shows its time: bars from 1 in its meter, the cursor k
   reset()
 end)
 
--- The ruler of a scope: the window bar in its left cells (the scope's
--- path and the cursor's place in its bars and the song's), the scope's
--- bars on the bar row and the song's under them with `@`, no region row
--- for the region that is the scope, and a hard end: `┃` down every row,
--- nothing after it, and what the ruler says there.
 test("a region scope: the window bar, the song's bars with @, and its end ┃ with nothing after it", function()
   start()
   paw.opt.zoom = 1
@@ -471,6 +471,27 @@ test("in a region, znn enters the region inside it at the cursor, and ]z its sib
   reset()
 end)
 
+-- Views in a scope ------------------------------------------------------------------------
+
+--- A clip on a part from one bar of the song to another, with a note in
+--- each of its bars a little after the bar's start.
+local function clip_over(part, first, last)
+  local start = paw.time.bar_start(first)
+  local notes = {}
+  for bar = first, last - 1 do
+    notes[#notes + 1] = { pitch = 60 + bar, start = paw.time.bar_start(bar) - start + 0.1, length = 0.5 }
+  end
+  return part:add_clip({ start = start, length = paw.time.bar_start(last) - start, notes = notes })
+end
+
+--- The line of the screen that holds a text.
+local function line_with(text, what)
+  for line in (text .. "\n"):gmatch("(.-)\n") do
+    if line:find(what, 1, true) then return line end
+  end
+  return ""
+end
+
 test("a scope inside a scope shows what both show: the strings in the bridge", function()
   start()
   local o, from, to = bridge()
@@ -492,27 +513,6 @@ test("a scope inside a scope shows what both show: the strings in the bridge", f
   eq(paw.scope.current(), nil, ":widen! goes up to the song")
   reset()
 end)
-
--- Views in a scope ------------------------------------------------------------------------
-
---- A clip on a part from one bar of the song to another, with a note in
---- each of its bars a little after the bar's start.
-local function clip_over(part, first, last)
-  local start = paw.time.bar_start(first)
-  local notes = {}
-  for bar = first, last - 1 do
-    notes[#notes + 1] = { pitch = 60 + bar, start = paw.time.bar_start(bar) - start + 0.1, length = 0.5 }
-  end
-  return part:add_clip({ start = start, length = paw.time.bar_start(last) - start, notes = notes })
-end
-
---- The line of the screen that holds a text.
-local function line_with(text, what)
-  for line in (text .. "\n"):gmatch("(.-)\n") do
-    if line:find(what, 1, true) then return line end
-  end
-  return ""
-end
 
 test("in Song › Bridge › Strings dar deletes only the strings' clips in the region; u restores", function()
   start()
@@ -701,25 +701,6 @@ local function freeze_keys(text, t)
   T.until_(function() return paw.freeze.state(t) == "frozen" end, "the freeze to be made")
 end
 
-test("a frozen part renders as it did live, and its fader stays live", function()
-  start()
-  local t = synth("Lead", 60)
-  t:add_device("delay", {})
-  paw.flush()
-  local live = render()
-  paw.freeze.freeze(t, { wait = true })
-  eq(paw.freeze.state(t), "frozen", "frozen")
-  eq(#t:clips(), 2, "its clip as it was, and the clip of the file")
-  local frozen = render()
-  local worst, peak = difference(live, frozen)
-  eq(peak > 0.05, true, "it sounds")
-  eq(worst < 1e-5, true, "the same sound, frozen as live: " .. worst)
-  t.volume = -6
-  local quieter = render()
-  near(quieter.peak / frozen.peak, 10 ^ (-6 / 20), 1e-3, "the fader still works")
-  reset()
-end)
-
 -- Bounce ---------------------------------------------------------------------------
 
 --- The place of each part in the song's list.
@@ -730,42 +711,6 @@ local function places()
   end
   return out
 end
-
-test(
-  "a bounce renders after the fader, below the part, and sounds the same through the groups and the master",
-  function()
-    start()
-    local o = orchestra()
-    o.violins.volume, o.violins.pan = -6, 0.5
-    o.strings:add_device("gain", { gain = -6 })
-    paw.master:add_device("gain", { gain = -6 })
-    paw.flush()
-    api.undo_checkpoint()
-    local live = render()
-    local count = #api.part_list()
-    paw.cursor.set_part(o.violins)
-    keys(":bounce<CR>")
-    local bounced = paw.cursor.part()
-    local file = bounced:clips()[1].file
-    eq(
-      bounced.name .. " " .. tostring(o.violins.mute),
-      "Violins (bounced) true",
-      "a new part beside the muted original"
-    )
-    eq(said(), "bounced to “Violins (bounced)”; Violins muted · u undoes it", "the message names the new part")
-    eq(places()[bounced.id], places()[o.violins.id] + 1, "right below it")
-    eq(bounced.output, o.strings.id, "into the group of the original")
-    eq(bounced.volume .. " " .. bounced.pan, "0 0", "its fader at 0 dB in the center")
-    -- The group's gain, the master's gain and the part's fader are each heard once.
-    local worst, peak = difference(live, render())
-    eq(peak > 0.05, true, "it sounds")
-    eq(worst < 1e-5, true, "the same sound, bounced as live: " .. worst)
-    keys("u")
-    eq(#api.part_list() .. " " .. tostring(o.violins.mute), count .. " false", "one u takes the bounce back")
-    os.remove(file)
-    reset()
-  end
-)
 
 test("a bounce takes a range of parts to one new part, and a range of time to that time only", function()
   start()
@@ -908,29 +853,6 @@ test("a bounce before the fader gives the new part the fader, pan and sends of t
   reset()
 end)
 
-test("a frozen group renders as it did live; its members are held", function()
-  start()
-  local o = orchestra()
-  o.strings:add_device("delay", {})
-  o.violins.volume = -3
-  paw.flush()
-  local live = render()
-  paw.freeze.freeze(o.strings, { wait = true })
-  eq(paw.freeze.state(o.violins), "held", "a member is held")
-  eq(paw.freeze.state(o.strings), "frozen", "the group frozen")
-  local worst, peak = difference(live, render())
-  eq(peak > 0.05, true, "it sounds")
-  eq(worst < 1e-5, true, "the song is the same: " .. worst)
-  fails(function() paw.freeze.freeze(o.violins) end, "unfreeze that first", "a held part is not frozen again")
-  -- The group's fader and mute stay live.
-  o.strings.mute = true
-  local without = render()
-  o.strings.mute = false
-  local w2 = difference(live, without)
-  eq(w2 > 0.01, true, "muting the frozen group takes it out")
-  reset()
-end)
-
 test("freezing is one undo step and saved with the project, the file beside it", function()
   start()
   local t = synth("Pad", 55)
@@ -996,6 +918,147 @@ local function info()
   return said
 end
 
+-- Freezing a block of a subproject --------------------------------------------------------
+
+--- A return row Ballad with a block at beat 32 of the subproject Ballad (8
+--- beats), whose part Keys has a synth, a delay and a few notes; the cursor
+--- on the block.
+local function ballad()
+  local row = paw.add_part({ name = "Ballad" })
+  local nest = api.nest_add({ name = "Ballad", length = 8 })
+  local inside = api.part_add({ name = "Keys", nest = nest })
+  paw.part(inside):add_device("synth", { attack = 0.001, release = 0.05 })
+  paw.part(inside):add_device("delay", {})
+  api.clip_add(inside, {
+    start = 0,
+    length = 4,
+    notes = { { pitch = 60, start = 0, length = 1 }, { pitch = 67, start = 2, length = 2 } },
+  })
+  local clip = api.clip_add(row.id, { nest = nest, start = 32 })
+  paw.flush()
+  api.undo_checkpoint()
+  paw.cursor.set_part(row)
+  paw.cursor.set_beat(33)
+  return { row = row.id, nest = nest, keys = inside, clip = clip }
+end
+
+local function frozen_file(clip)
+  local state = paw.freeze_block.frozen(clip) and api.freeze_state(nil, clip)
+  return state and state.file
+end
+
+--- Type `text`, and play until block `clip` is frozen.
+local function freeze_block_keys(text, clip)
+  keys(text)
+  T.until_(function() return paw.freeze_block.frozen(clip) end, "the freeze of the block to be made")
+end
+
+test("a frozen part renders as it did live, and its fader stays live", function()
+  start()
+  local t = synth("Lead", 60)
+  t:add_device("delay", {})
+  paw.flush()
+  local live = render()
+  paw.freeze.freeze(t, { wait = true })
+  eq(paw.freeze.state(t), "frozen", "frozen")
+  eq(#t:clips(), 2, "its clip as it was, and the clip of the file")
+  local frozen = render()
+  local worst, peak = difference(live, frozen)
+  eq(peak > 0.05, true, "it sounds")
+  eq(worst < 1e-5, true, "the same sound, frozen as live: " .. worst)
+  t.volume = -6
+  local quieter = render()
+  near(quieter.peak / frozen.peak, 10 ^ (-6 / 20), 1e-3, "the fader still works")
+  reset()
+end)
+
+test(
+  "a bounce renders after the fader, below the part, and sounds the same through the groups and the master",
+  function()
+    start()
+    local o = orchestra()
+    o.violins.volume, o.violins.pan = -6, 0.5
+    o.strings:add_device("gain", { gain = -6 })
+    paw.master:add_device("gain", { gain = -6 })
+    paw.flush()
+    api.undo_checkpoint()
+    local live = render()
+    local count = #api.part_list()
+    paw.cursor.set_part(o.violins)
+    keys(":bounce<CR>")
+    local bounced = paw.cursor.part()
+    local file = bounced:clips()[1].file
+    eq(
+      bounced.name .. " " .. tostring(o.violins.mute),
+      "Violins (bounced) true",
+      "a new part beside the muted original"
+    )
+    eq(said(), "bounced to “Violins (bounced)”; Violins muted · u undoes it", "the message names the new part")
+    eq(places()[bounced.id], places()[o.violins.id] + 1, "right below it")
+    eq(bounced.output, o.strings.id, "into the group of the original")
+    eq(bounced.volume .. " " .. bounced.pan, "0 0", "its fader at 0 dB in the center")
+    -- The group's gain, the master's gain and the part's fader are each heard once.
+    local worst, peak = difference(live, render())
+    eq(peak > 0.05, true, "it sounds")
+    eq(worst < 1e-5, true, "the same sound, bounced as live: " .. worst)
+    keys("u")
+    eq(#api.part_list() .. " " .. tostring(o.violins.mute), count .. " false", "one u takes the bounce back")
+    os.remove(file)
+    reset()
+  end
+)
+
+test("a frozen group renders as it did live; its members are held", function()
+  start()
+  local o = orchestra()
+  o.strings:add_device("delay", {})
+  o.violins.volume = -3
+  paw.flush()
+  local live = render()
+  paw.freeze.freeze(o.strings, { wait = true })
+  eq(paw.freeze.state(o.violins), "held", "a member is held")
+  eq(paw.freeze.state(o.strings), "frozen", "the group frozen")
+  local worst, peak = difference(live, render())
+  eq(peak > 0.05, true, "it sounds")
+  eq(worst < 1e-5, true, "the song is the same: " .. worst)
+  fails(function() paw.freeze.freeze(o.violins) end, "unfreeze that first", "a held part is not frozen again")
+  -- The group's fader and mute stay live.
+  o.strings.mute = true
+  local without = render()
+  o.strings.mute = false
+  local w2 = difference(live, without)
+  eq(w2 > 0.01, true, "muting the frozen group takes it out")
+  reset()
+end)
+
+test("a frozen block renders as it did live; :unfreeze plays it live again, and u undoes each", function()
+  start()
+  local b = ballad()
+  local live = render()
+  freeze_block_keys(":freeze<CR>", b.clip)
+  local file = frozen_file(b.clip)
+  eq(file ~= nil, true, ":freeze on the block")
+  -- Muted inside, the subproject plays nothing: what sounds is the file.
+  api.part_set(b.keys, { mute = true })
+  paw.flush()
+  api.undo_checkpoint()
+  local worst, peak = difference(live, render())
+  eq(peak > 0.05, true, "it sounds")
+  eq(worst < 1e-5, true, "the same sound, frozen as live: " .. worst)
+  keys(":unfreeze<CR>")
+  eq(frozen_file(b.clip), nil, ":unfreeze")
+  eq(render().peak < 1e-6, true, "live again: the muted part is silent")
+  keys("u")
+  eq(frozen_file(b.clip), file, "u: frozen again")
+  keys("u")
+  eq(api.part_get(b.keys, "mute"), false, "u: the mute undone")
+  keys("u")
+  eq(frozen_file(b.clip), nil, "u: the freeze undone")
+  keys("<C-r>")
+  eq(frozen_file(b.clip), file, "<C-r>: frozen again")
+  reset()
+end)
+
 test("an edit inside a frozen part makes it stale with the reason, K says so, and u makes it up to date", function()
   start()
   local t = synth("Drums", 36)
@@ -1057,69 +1120,6 @@ test("a frozen group is stale after an edit of what its file plays, and only the
     eq(paw.freeze.describe(o.violins), "held in Strings, which is frozen, " .. case[3], case[1] .. ", of a member")
     reset()
   end
-end)
-
--- Freezing a block of a subproject --------------------------------------------------------
-
---- A return row Ballad with a block at beat 32 of the subproject Ballad (8
---- beats), whose part Keys has a synth, a delay and a few notes; the cursor
---- on the block.
-local function ballad()
-  local row = paw.add_part({ name = "Ballad" })
-  local nest = api.nest_add({ name = "Ballad", length = 8 })
-  local inside = api.part_add({ name = "Keys", nest = nest })
-  paw.part(inside):add_device("synth", { attack = 0.001, release = 0.05 })
-  paw.part(inside):add_device("delay", {})
-  api.clip_add(inside, {
-    start = 0,
-    length = 4,
-    notes = { { pitch = 60, start = 0, length = 1 }, { pitch = 67, start = 2, length = 2 } },
-  })
-  local clip = api.clip_add(row.id, { nest = nest, start = 32 })
-  paw.flush()
-  api.undo_checkpoint()
-  paw.cursor.set_part(row)
-  paw.cursor.set_beat(33)
-  return { row = row.id, nest = nest, keys = inside, clip = clip }
-end
-
-local function frozen_file(clip)
-  local state = paw.freeze_block.frozen(clip) and api.freeze_state(nil, clip)
-  return state and state.file
-end
-
---- Type `text`, and play until block `clip` is frozen.
-local function freeze_block_keys(text, clip)
-  keys(text)
-  T.until_(function() return paw.freeze_block.frozen(clip) end, "the freeze of the block to be made")
-end
-
-test("a frozen block renders as it did live; :unfreeze plays it live again, and u undoes each", function()
-  start()
-  local b = ballad()
-  local live = render()
-  freeze_block_keys(":freeze<CR>", b.clip)
-  local file = frozen_file(b.clip)
-  eq(file ~= nil, true, ":freeze on the block")
-  -- Muted inside, the subproject plays nothing: what sounds is the file.
-  api.part_set(b.keys, { mute = true })
-  paw.flush()
-  api.undo_checkpoint()
-  local worst, peak = difference(live, render())
-  eq(peak > 0.05, true, "it sounds")
-  eq(worst < 1e-5, true, "the same sound, frozen as live: " .. worst)
-  keys(":unfreeze<CR>")
-  eq(frozen_file(b.clip), nil, ":unfreeze")
-  eq(render().peak < 1e-6, true, "live again: the muted part is silent")
-  keys("u")
-  eq(frozen_file(b.clip), file, "u: frozen again")
-  keys("u")
-  eq(api.part_get(b.keys, "mute"), false, "u: the mute undone")
-  keys("u")
-  eq(frozen_file(b.clip), nil, "u: the freeze undone")
-  keys("<C-r>")
-  eq(frozen_file(b.clip), file, "<C-r>: frozen again")
-  reset()
 end)
 
 test("an edit inside a frozen block makes K and the status line say stale; :freeze makes it current", function()

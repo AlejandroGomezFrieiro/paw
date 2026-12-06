@@ -285,6 +285,28 @@ test("notation layout: systems break balanced: none stretched past the bound, no
   end
 end)
 
+test("notation layout: a tie into a new system starts after the clef and key, as long as a tie", function()
+  local view = score({ N(67, 0, 4), N(69, 4, 8), N(71, 12, 4) }, 16)
+  paw.commands.exec("notation.bars-per-system 2")
+  local eng = paint(view)
+  local sys = eng.systems[2]
+  eq(sys.first, 3)
+  local engrave = require("notation.engrave")
+  local _, spans = engrave.system_ink(eng.style, view:layout(), sys, eng)
+  local tie
+  for _, op in ipairs(spans.ops) do
+    if op[1] == "P" and op[2][2] < sys.x0 then tie = op[2] end
+  end
+  eq(tie ~= nil, true, "a tie comes in from the system before")
+  local s = eng.style.sp
+  eq(tie[2] >= sys.signs and tie[2] <= sys.signs + s, true, "it starts just after the clef and key")
+  local x1
+  for i, v in ipairs(tie) do
+    if v == "L" then x1 = tie[i + 1] end
+  end
+  eq(x1 - tie[2] >= 1.5 * s, true, "and is as long as a tie: " .. (x1 - tie[2]) / s .. " spaces")
+end)
+
 test(
   "notation layout: zs starts a system at the bar, zj keeps one on the system before, kept in the score and undone",
   function()
@@ -348,28 +370,6 @@ test(
     )
   end
 )
-
-test("notation layout: a tie into a new system starts after the clef and key, as long as a tie", function()
-  local view = score({ N(67, 0, 4), N(69, 4, 8), N(71, 12, 4) }, 16)
-  paw.commands.exec("notation.bars-per-system 2")
-  local eng = paint(view)
-  local sys = eng.systems[2]
-  eq(sys.first, 3)
-  local engrave = require("notation.engrave")
-  local _, spans = engrave.system_ink(eng.style, view:layout(), sys, eng)
-  local tie
-  for _, op in ipairs(spans.ops) do
-    if op[1] == "P" and op[2][2] < sys.x0 then tie = op[2] end
-  end
-  eq(tie ~= nil, true, "a tie comes in from the system before")
-  local s = eng.style.sp
-  eq(tie[2] >= sys.signs and tie[2] <= sys.signs + s, true, "it starts just after the clef and key")
-  local x1
-  for i, v in ipairs(tie) do
-    if v == "L" then x1 = tie[i + 1] end
-  end
-  eq(x1 - tie[2] >= 1.5 * s, true, "and is as long as a tie: " .. (x1 - tie[2]) / s .. " spaces")
-end)
 
 test("notation layout: zp lays the systems on pages under the title, and export writes PDF, SVG and PNG", function()
   local view, clip = dense()

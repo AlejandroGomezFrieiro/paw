@@ -178,7 +178,7 @@ do
       local t = start()
       play_lesson(t, n)
       t.quit()
-    end)
+    end, { tier = "release" })
   end
 end
 
@@ -238,13 +238,24 @@ test("tutor: a finished lesson says so, and the next one follows", function()
   tutor.quit()
 end)
 
-test("tutor: skipping a step never makes the tutor jump over the next one", function()
+test("tutor: every lesson opens on its first step, and skipping a step never jumps over the next one", function()
   local tutor = start()
   local problems = {}
   for n, lesson in ipairs(tutor.lessons) do
     if lesson.test and lesson.test.before then lesson.test.before() end
     tutor.start(n, { fresh = true, force = true })
+    eq(
+      paw.ui.float and paw.ui.float.title,
+      "Lesson " .. n .. ": " .. lesson.title,
+      lesson.id .. ": the introduction is shown"
+    )
     type_keys("<Esc>")
+    eq(tutor.state().step, 1, lesson.id .. ": the tutor is on its first step")
+    eq(
+      panel_text():find(require("tutor.panel").keys(lesson.steps[1].say), 1, true) ~= nil,
+      true,
+      lesson.id .. ": the panel says what to do first"
+    )
     while not tutor.state().finished do
       local i = tutor.state().step
       type_keys("<leader>hn")

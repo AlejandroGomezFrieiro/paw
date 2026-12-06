@@ -61,41 +61,6 @@ local function peak()
   return left
 end
 
-test("templates: \\Tl adds a linked rack, the project keeps its definition, and one u takes it back", function()
-  T.start()
-  local dir = user_folder()
-  local a, b = two_instances(dir)
-  eq(
-    message(),
-    "linked rack “Glue” added to “Bass”: 2 devices, 2 instances; it uses the definition in the project",
-    "the message"
-  )
-  eq(kinds_of(a) .. " / " .. kinds_of(b), "synth gain eq / synth gain eq", "each part has the devices of the rack")
-  eq(gain_of(b), -3, "with their values")
-  eq(#paw.chain.racks(), 1, "one definition for both")
-  eq(paw.templates.definition("rack", "Glue").layer, "project", "the project keeps the template")
-  T.keys("u")
-  eq(kinds_of(b), "synth", "u takes the second instance back")
-  eq(message(), "undid :template.link Glue", "and names it")
-end)
-
-test("templates: a song with a linked rack opens and plays the same without the template of the user", function()
-  T.start()
-  local dir = user_folder()
-  local song = T.scratch .. "/linked-song"
-  two_instances(dir)
-  local before = peak()
-  paw.cmd("w", { song })
-  os.execute("rm -rf '" .. dir .. "'")
-  T.fresh()
-  paw.cmd("e", { song })
-  eq(kinds_of(paw.part("Bass")), "synth gain eq", "the devices are in the song")
-  eq(#paw.chain.racks(), 1, "and the definition")
-  eq(paw.templates.list("rack")[1].layer, "project", "the template is in the project")
-  eq(#paw.templates.instances({ part = paw.part("Bass").id }), 1, "the instance still follows it")
-  near(peak(), before, 1e-4, "it plays as before")
-end)
-
 test("templates: \\Tp takes the template of the user again, both parts play it, and an override stays", function()
   T.start()
   local dir = user_folder()
@@ -239,6 +204,41 @@ test("templates: a part template has no linked form, and \\Tl says so", function
   T.keys(":template.save Pad<CR>")
   T.keys(":template.link Pad<CR>")
   eq(message(), "a part template is inserted as a copy: it has no linked form", "the message")
+end)
+
+test("templates: \\Tl adds a linked rack, the project keeps its definition, and one u takes it back", function()
+  T.start()
+  local dir = user_folder()
+  local a, b = two_instances(dir)
+  eq(
+    message(),
+    "linked rack “Glue” added to “Bass”: 2 devices, 2 instances; it uses the definition in the project",
+    "the message"
+  )
+  eq(kinds_of(a) .. " / " .. kinds_of(b), "synth gain eq / synth gain eq", "each part has the devices of the rack")
+  eq(gain_of(b), -3, "with their values")
+  eq(#paw.chain.racks(), 1, "one definition for both")
+  eq(paw.templates.definition("rack", "Glue").layer, "project", "the project keeps the template")
+  T.keys("u")
+  eq(kinds_of(b), "synth", "u takes the second instance back")
+  eq(message(), "undid :template.link Glue", "and names it")
+end)
+
+test("templates: a song with a linked rack opens and plays the same without the template of the user", function()
+  T.start()
+  local dir = user_folder()
+  local song = T.scratch .. "/linked-song"
+  two_instances(dir)
+  local before = peak()
+  paw.cmd("w", { song })
+  os.execute("rm -rf '" .. dir .. "'")
+  T.fresh()
+  paw.cmd("e", { song })
+  eq(kinds_of(paw.part("Bass")), "synth gain eq", "the devices are in the song")
+  eq(#paw.chain.racks(), 1, "and the definition")
+  eq(paw.templates.list("rack")[1].layer, "project", "the template is in the project")
+  eq(#paw.templates.instances({ part = paw.part("Bass").id }), 1, "the instance still follows it")
+  near(peak(), before, 1e-4, "it plays as before")
 end)
 
 test("templates: the devices view marks a linked rack with ≡", function()

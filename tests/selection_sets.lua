@@ -106,22 +106,6 @@ test("the windows of one clip share its set while editor_follow is on", function
   end
 end)
 
-test("in the piano roll m chooses notes, and d deletes them as one step", function()
-  local t = T.three_clips()
-  keys("<CR>")
-  eq(paw.ui.focused, "pianoroll", "the roll edits clip a")
-  keys("vm")
-  eq(said():match("^added .*: 1 note$") ~= nil, true, "m makes a set of the note: " .. said())
-  keys("wm")
-  eq(said():match(": 2 notes$") ~= nil, true, "and adds the next one: " .. said())
-  keys("d")
-  local clip = paw.clip(api.clip_list(t.id)[1].id)
-  eq(T.melody(clip), "62@2+1 63@3+1", "d deletes both notes")
-  keys("u")
-  eq(said(), "undid Delete 2 notes", "in one undo step named with the count")
-  eq(T.melody(clip), "60@0+1 61@1+1 62@2+1 63@3+1", "which one u takes back")
-end)
-
 test("y, d and p on a set of two ranges in the arrange view keep every piece", function()
   local t = T.three_clips()
   keys("vemwwve")
@@ -203,21 +187,6 @@ test("an operator without each reads the set, and the old fields of a region sto
   eq(got, nil, "the read stops the operator")
 end)
 
-test("a key on a set of notes that changes nothing places its notes at most once", function()
-  T.three_clips()
-  keys("<CR>vmwm")
-  local kind = paw.selection.kinds.note
-  local regions, count = kind.regions, 0
-  kind.regions = function(refs)
-    count = count + 1
-    return regions(refs)
-  end
-  T.after(function() kind.regions = regions end)
-  keys("K")
-  T.screen(120, 40)
-  eq(count <= 1, true, "a key that changes nothing, and its paint, place the set once: " .. count)
-end)
-
 test("a click on a clip makes a set of it in visual mode, and the keys of a set act on it", function()
   local t = T.three_clips()
   local act = paw.frontend.act
@@ -260,6 +229,22 @@ test("a click on a note makes a set of it, and the notes that the pointer choose
   eq(T.melody(paw.clip(clip)), "61@1+1 61@1+1 63@3+1 63@3+1", "a key acts on the notes that the drag moved")
 end)
 
+test("in the piano roll m chooses notes, and d deletes them as one step", function()
+  local t = T.three_clips()
+  keys("<CR>")
+  eq(paw.ui.focused, "pianoroll", "the roll edits clip a")
+  keys("vm")
+  eq(said():match("^added .*: 1 note$") ~= nil, true, "m makes a set of the note: " .. said())
+  keys("wm")
+  eq(said():match(": 2 notes$") ~= nil, true, "and adds the next one: " .. said())
+  keys("d")
+  local clip = paw.clip(api.clip_list(t.id)[1].id)
+  eq(T.melody(clip), "62@2+1 63@3+1", "d deletes both notes")
+  keys("u")
+  eq(said(), "undid Delete 2 notes", "in one undo step named with the count")
+  eq(T.melody(clip), "60@0+1 61@1+1 62@2+1 63@3+1", "which one u takes back")
+end)
+
 test("a set of notes follows a note that an edit of its clip moves, and its undo", function()
   local t = T.three_clips()
   keys("<CR>")
@@ -274,6 +259,21 @@ test("a set of notes follows a note that an edit of its clip moves, and its undo
   eq(paw.frontend.selection().at.c0, 3.5, "an edit of the clip moves it, and the set places it again")
   paw.undo()
   eq(paw.frontend.selection().at.c0, 2, "the undo puts it back, and the set places it again")
+end)
+
+test("a key on a set of notes that changes nothing places its notes at most once", function()
+  T.three_clips()
+  keys("<CR>vmwm")
+  local kind = paw.selection.kinds.note
+  local regions, count = kind.regions, 0
+  kind.regions = function(refs)
+    count = count + 1
+    return regions(refs)
+  end
+  T.after(function() kind.regions = regions end)
+  keys("K")
+  T.screen(120, 40)
+  eq(count <= 1, true, "a key that changes nothing, and its paint, place the set once: " .. count)
 end)
 
 --- The members of the set: the pitches of a set of notes, or the beats of

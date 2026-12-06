@@ -199,23 +199,6 @@ test("racks: \\Rs keeps the key of a device as a comment, not as a field", funct
   eq(text, 'chain 1 "Duck"\ncompressor -- key Kick\ngain\n', "the key is a comment:\n" .. text)
 end)
 
-test("racks: the project's rack template wins over the user's and paw's of the same name", function()
-  T.start()
-  local dir = user_folder()
-  user_rack(dir, "vocal", "gain gain=-6dB\n")
-  local t = part_with("Vox", { "eq" })
-  open(t)
-  keys(":rack.load vocal<CR>")
-  eq(shape(t), "eq rack vocal(gain)", "the user's wins over paw's")
-  keys("u")
-  t:add_device("delay")
-  api.undo_checkpoint()
-  keys("G:rack.save layer=project vocal<CR>")
-  eq(message(), "rack template “vocal” saved (in the project)", "saved into the project")
-  keys("gg:rack.load vocal<CR>")
-  eq(shape(t), "eq rack vocal(eq delay) delay", "the project's wins over the user's")
-end)
-
 test(
   "racks: the picker of a lists templates and presets with a preview, Enter adds a copy, Ctrl-l a linked rack",
   function()
@@ -273,6 +256,23 @@ test("racks: in the picker of a, a rack whose name is typed comes before a devic
   eq(shape(t), "eq rack Comp(compressor gain)", "Enter adds the rack, not the compressor")
   keys("u")
   eq(shape(t), "eq", "one u takes it back")
+end)
+
+test("racks: the project's rack template wins over the user's and paw's of the same name", function()
+  T.start()
+  local dir = user_folder()
+  user_rack(dir, "vocal", "gain gain=-6dB\n")
+  local t = part_with("Vox", { "eq" })
+  open(t)
+  keys(":rack.load vocal<CR>")
+  eq(shape(t), "eq rack vocal(gain)", "the user's wins over paw's")
+  keys("u")
+  t:add_device("delay")
+  api.undo_checkpoint()
+  keys("G:rack.save layer=project vocal<CR>")
+  eq(message(), "rack template “vocal” saved (in the project)", "saved into the project")
+  keys("gg:rack.load vocal<CR>")
+  eq(shape(t), "eq rack vocal(eq delay) delay", "the project's wins over the user's")
 end)
 
 test(

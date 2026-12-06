@@ -433,7 +433,6 @@ test("utau: where the terminal shows pictures the pitch and the curve are strips
   lo = reach(roll, "#ffffff", 0, 4 * ppb)
   eq(lo ~= nil, true, "the sung pitch is drawn")
 
-  -- The cursor moves: the same pictures.
   paw.keymap.feed("l")
   api.ui_snapshot(W, H)
   for _, s in ipairs(paw.ui.rects.surfaces or {}) do
@@ -441,16 +440,13 @@ test("utau: where the terminal shows pictures the pitch and the curve are strips
   end
   eq(paw.inspect(ops_of(strips.roll)) == paw.inspect(roll), true, "a cursor move changes nothing in the picture")
 
-  -- Pictures off, or a terminal without them: the cells as before.
   utau.pitch[clip.id] = nil
   api.ui_caps_set({ graphics = false, cell = { w = 0, h = 0 } })
-  -- A message running out between the two would differ.
   paw.ui.message = nil
   cells = api.ui_snapshot(W, H)
   api.ui_caps_set({ graphics = true, cell = { w = 10, h = 20 }, under = true })
   paw.opt.graphics = false
   local now = api.ui_snapshot(W, H)
-  -- The editor's rows: the master's meter above may fall back meanwhile.
   local rect
   for _, r in ipairs(paw.ui.rects) do
     if r.name == "utau" then rect = r end
@@ -534,60 +530,6 @@ test("utau: in the vocal editor h and l go to the lines of the song's grid, and 
   eq(editor.tick, 6 * TPQ, "3l: three lines on")
 end)
 
-test("utau: in the vocal editor m makes a set of notes apart, and d deletes each in one undo step", function()
-  T.start()
-  load()
-  local _, clip = vocal("Lead", { 60, 62, 64, 65 }, 0)
-  local editor = require("utau.editor").editor
-  editor:edit(clip.id)
-  paw.ui.focus("utau")
-  api.undo_checkpoint()
-  local said = function() return paw.ui.messages[#paw.ui.messages].text end
-  local function pitches()
-    local out = {}
-    for i, n in ipairs(clip:notes()) do
-      out[i] = n.pitch
-    end
-    return table.concat(out, " ")
-  end
-  editor.pitch = 60
-  editor:set_beat(0)
-  T.keys("vm")
-  eq(said(), "added - あ: 1 note", "v then m on a note makes a set of it")
-  editor.pitch = 64
-  editor:set_beat(2)
-  T.keys("m")
-  eq(said(), "added - う: 2 notes", "m adds the note of beat three")
-  eq(#editor:selected(), 2, "the editor's notes selected are the members")
-  T.keys("d")
-  eq(pitches(), "62 65", "d deletes the two members, not the note between")
-  T.keys("u")
-  eq(pitches(), "60 62 64 65", "one u puts them back")
-end)
-
-test("utau: in the vocal editor a short bar of the song's meter and swing move the lines", function()
-  local cases = {
-    { what = "7/8 from bar 2", grid = 1, timesig = "timesig 7/8 at 2", from = 6, keys = "ll", want = 7.5 },
-    { what = "after the short cell", grid = 1, timesig = "timesig 7/8 at 2", from = 7, keys = "ll", want = 8.5 },
-    { what = "swing 60 %: the second eighth is later", grid = 0.5, swing = 60, from = 0, keys = "l", want = 0.6 },
-    { what = "swing 60 %: then the beat", grid = 0.5, swing = 60, from = 0, keys = "ll", want = 1 },
-  }
-  for _, case in ipairs(cases) do
-    T.start()
-    load()
-    local editor = require("utau.editor").editor
-    paw.opt.note_grid, paw.opt.swing = case.grid, case.swing or 50
-    if case.timesig then paw.commands.exec(case.timesig) end
-    local _, clip = vocal("Lead", { 60, 62 }, 0)
-    clip.length = 12
-    editor:edit(clip.id)
-    paw.ui.focus("utau")
-    editor:set_beat(case.from)
-    T.keys(case.keys)
-    eq(editor.tick, paw.timegrid.tick(case.want), case.what)
-  end
-end)
-
 test("utau: u takes back a note added at a cursor between two lines, and the cursor stays", function()
   T.start()
   load()
@@ -607,6 +549,132 @@ test("utau: u takes back a note added at a cursor between two lines, and the cur
   eq(editor.tick, at, "and the cursor stays")
 end)
 
+local contract = dofile("tests/tools/editor_contract.lua")(T)
+
+contract.open_in_place(
+  "utau: Enter on a vocal clip opens the editor in place, Ctrl-^ returns, and roll_open split opens it below",
+  {
+    {
+      what = "the vocal editor",
+      view = "utau",
+      open = function()
+        T.start()
+        local part = voice_part("Lead")
+        paw.cursor.set_part(part)
+        paw.cursor.set_beat(0.5)
+      end,
+      check = function() paw.ui.hide("utau") end,
+    },
+  }
+)
+
+local contract_clip
+local function pitches()
+  local out = {}
+  for i, n in ipairs(contract_clip:notes()) do
+    out[i] = n.pitch
+  end
+  return table.concat(out, " ")
+end
+
+local function on(pitch, beat)
+  return function()
+    local editor = require("utau.editor").editor
+    editor.pitch = pitch
+    editor:set_beat(beat)
+  end
+end
+
+contract.sets("utau: in the vocal editor m makes a set of notes apart, and d deletes each in one undo step", {
+  {
+    what = "the vocal editor",
+    open = function()
+      T.start()
+      load()
+      local _
+      _, contract_clip = vocal("Lead", { 60, 62, 64, 65 }, 0)
+      require("utau.editor").editor:edit(contract_clip.id)
+      paw.ui.focus("utau")
+      api.undo_checkpoint()
+    end,
+    first = on(60, 0),
+    second = on(64, 2),
+    first_said = "added - あ: 1 note",
+    second_said = "added - う: 2 notes",
+    act = "d",
+    state = pitches,
+    after = "62 65",
+  },
+})
+
+local function meter(grid, timesig, swing)
+  return function()
+    T.start()
+    load()
+    paw.opt.note_grid, paw.opt.swing = grid, swing or 50
+    if timesig then paw.commands.exec(timesig) end
+    local _
+    _, contract_clip = vocal("Lead", { 60, 62 }, 0)
+    contract_clip.length = 12
+    local editor = require("utau.editor").editor
+    editor:edit(contract_clip.id)
+    paw.ui.focus("utau")
+    return function() return editor.tick end
+  end
+end
+
+local function at(beat)
+  return function() require("utau.editor").editor:set_beat(beat) end
+end
+
+contract.song_lines("utau: in the vocal editor a short bar of the song's meter and swing move the lines", {
+  { what = "7/8 from bar 2", open = meter(1, "timesig 7/8 at 2"), from = at(6), keys = "ll", want = 7.5 },
+  { what = "after the short cell", open = meter(1, "timesig 7/8 at 2"), from = at(7), keys = "ll", want = 8.5 },
+  { what = "swing 60 %: the second eighth is later", open = meter(0.5, nil, 60), from = at(0), keys = "l", want = 0.6 },
+  {
+    what = "swing 60 %: then the beat",
+    open = meter(0.5, nil, 60),
+    from = at(0),
+    keys = "ll",
+    want = 1,
+    check = function() paw.ui.hide("utau") end,
+  },
+})
+
+local model_keys = dofile("tests/tools/model_keys.lua")(T)
+
+test(
+  "utau: 200 keys from a fixed seed: each motion keeps the notes, each edit of the vocal editor is one undo step",
+  function()
+    local clip
+    model_keys({
+      what = "the vocal editor",
+      seed = 13,
+      open = function()
+        T.start()
+        load()
+        paw.opt.note_grid = 0.25
+        local _
+        _, clip = vocal("Lead", { 60, 62, 64, 65 }, 1.312)
+        require("utau.editor").editor:edit(clip.id)
+        paw.ui.focus("utau")
+        api.undo_checkpoint()
+      end,
+      state = function()
+        local out = {}
+        for _, n in ipairs(clip:notes()) do
+          out[#out + 1] = string.format("%d@%.17g+%.17g:%s", n.pitch, n.start, n.length, n.lyric or "-")
+        end
+        table.sort(out)
+        return table.concat(out, " ")
+      end,
+      motions = { "h", "l", "j", "k", "w", "b", "0", "$", "3l", "2j" },
+      changes = { "<CR>", "x", "+", "-", ">in", "<lt>in" },
+    })
+    paw.ui.hide("utau")
+  end
+)
+
 test("utau: = puts the curve back over what it covers", function()
   local part, clip = sung()
   local editor = require("utau.editor").editor
@@ -624,129 +692,137 @@ test("utau: = puts the curve back over what it covers", function()
   paw.ui.hide("utau")
 end)
 
-test("utau: curves move with their clip, and undo puts both back", function()
-  local part, clip = sung()
-  local before = curves(part, UNDER)
-  eq(before, "4:-50/0 5:-10/100 6:30/0 7:5/-100 7.9:-17.5/0", "the curves as drawn")
-  clip.start = 12
-  paw.flush()
-  api.undo_checkpoint()
-  eq(
-    curves(part, { 12, 13, 14, 15, 15.9 }),
-    before:gsub("(%d+%.?%d*):", function(b) return (tonumber(b) + 8) .. ":" end),
-    "the curves are under the clip at its new place"
-  )
-  eq(curves(part, { 5, 6 }), "5:0/0 6:0/0", "and gone from where it was")
-  paw.undo()
-  paw.flush()
-  eq(clip.start, 4, "undo moves the clip back")
-  eq(curves(part, UNDER), before, "and its curves, in the same step")
-  eq(curves(part, { 13, 14 }), "13:0/0 14:0/0", "leaving nothing behind")
-  paw.redo()
-  paw.flush()
-  eq(curves(part, { 13, 14 }), "13:-10/100 14:30/0", "redo moves them again, once")
-end)
+--- `text` of `curves` with each beat moved by `shift`.
+local function shifted(text, shift)
+  return (text:gsub("(%d+%.?%d*):", function(b) return (tonumber(b) + shift) .. ":" end))
+end
 
-test("utau: a clip moved earlier, over its own old place, keeps its curves", function()
-  local part, clip = sung()
-  local before = curves(part, UNDER)
-  clip.start = 2
-  paw.flush()
-  eq(
-    curves(part, { 2, 3, 4, 5, 5.9 }),
-    before:gsub("(%d+%.?%d*):", function(b) return (tonumber(b) - 2) .. ":" end),
-    "the curves moved two beats earlier"
-  )
-  eq(curves(part, { 9 }), "9:0/0", "and the curves after the old place are as they were")
-end)
+--- Each beat of `beats` moved by `shift`.
+local function moved(beats, shift)
+  local out = {}
+  for i, b in ipairs(beats) do
+    out[i] = b + shift
+  end
+  return out
+end
 
-test("utau: curves go with a clip moved to another vocal part", function()
-  local part, clip = sung()
-  local before = curves(part, UNDER)
-  local other = vocal("Harmony", { 48 }, 20)
-  paw.flush()
-  api.undo_checkpoint()
-  -- As a drag in the window moves it.
-  paw.frontend.act.move_clip(clip.id, 4, other.id)
-  paw.flush()
-  api.undo_checkpoint()
-  eq(clip:get().part, other.id, "the clip is on the other part")
-  eq(curves(other, UNDER), before, "with its curves")
-  eq(curves(part, { 5, 6 }), "5:0/0 6:0/0", "which left the first part")
-  paw.undo()
-  paw.flush()
-  eq(curves(part, UNDER), before, "undo brings them back to the first part")
-  eq(curves(other, { 5, 6 }), "5:0/0 6:0/0", "and off the other")
-end)
-
-test("utau: a duplicated or copied clip takes a copy of the curves", function()
-  local part, clip = sung()
-  local before = curves(part, UNDER)
-  paw.cursor.set_part(part)
-  paw.cursor.set_beat(5)
-  paw.cmd("clip.duplicate")
-  paw.flush()
-  api.undo_checkpoint()
-  eq(#part:clips(), 2, "a copy after the clip")
-  local shifted = before:gsub("(%d+%.?%d*):", function(b) return (tonumber(b) + 4) .. ":" end)
-  eq(curves(part, { 8, 9, 10, 11, 11.9 }), shifted, "with the curves of the original")
-  eq(curves(part, UNDER), before, "which keeps its own")
-  -- A copy dropped with the pointer, onto another vocal part.
-  local other = vocal("Double", { 48 }, 30)
-  paw.flush()
-  api.undo_checkpoint()
-  local made = paw.frontend.act.move_clip(clip.id, 16, other.id, true)
-  paw.flush()
-  eq(api.clip_get(made).part, other.id, "the copy is on the other part")
-  eq(
-    curves(other, { 16, 17, 18, 19, 19.9 }),
-    before:gsub("(%d+%.?%d*):", function(b) return (tonumber(b) + 12) .. ":" end),
-    "and has the curves too"
-  )
-  paw.undo()
-  paw.flush()
-  eq(curves(other, { 17, 18 }), "17:0/0 18:0/0", "undo takes the copy's curves away with it")
-end)
-
-test("utau: splitting or trimming a clip leaves the curves in place", function()
-  local part = sung()
-  local before = curves(part, UNDER)
-  paw.cursor.set_part(part)
-  paw.cursor.set_beat(6)
-  paw.cmd("clip.split")
-  paw.flush()
-  eq(#part:clips(), 2, "two clips")
-  eq(curves(part, UNDER), before, "the curves did not move")
-  -- Cutting the first beat away moves the clip's start but not its notes.
-  paw.edit.arrange.clear(part.id, 4, 5)
-  paw.flush()
-  eq(part:clips()[1].start, 5, "the clip starts later")
-  eq(curves(part, { 5, 6, 7 }), "5:-10/100 6:30/0 7:5/-100", "the curves under it stay")
-end)
-
-test("utau: deleting a clip takes its curves, and pasting it brings them back", function()
-  local part = sung()
-  local before = curves(part, UNDER)
-  paw.cursor.set_part(part)
-  paw.cursor.set_beat(4)
-  local value = paw.edit.arrange.delete({ kind = "char", r0 = 1, r1 = 1, c0 = 4, c1 = 8 })
-  paw.flush()
-  api.undo_checkpoint()
-  eq(#part:clips(), 0, "the clip is gone")
-  eq(curves(part, { 5, 6 }), "5:0/0 6:0/0", "and its curves with it")
-  paw.cursor.set_beat(16)
-  paw.edit.arrange.paste(value, true)
-  paw.flush()
-  eq(
-    curves(part, { 16, 17, 18, 19, 19.9 }),
-    before:gsub("(%d+%.?%d*):", function(b) return (tonumber(b) + 12) .. ":" end),
-    "pasting the clip elsewhere brings its curves"
-  )
-  paw.undo()
-  paw.undo()
-  paw.flush()
-  eq(curves(part, UNDER), before, "undoing the paste and the delete puts all back")
-  eq(#part:clips(), 1, "with the clip")
+test("utau: the curves follow each edit of their clip, and undo and redo move them with it", function()
+  local function other(name, at)
+    local part = vocal(name, { 48 }, at)
+    paw.flush()
+    api.undo_checkpoint()
+    return part
+  end
+  local rows = {
+    {
+      what = "a clip moved later",
+      act = function(part, clip)
+        clip.start = 12
+        return part, 8, part, { 5, 6 }
+      end,
+    },
+    {
+      what = "a clip moved earlier, over its own old place",
+      act = function(part, clip)
+        clip.start = 2
+        return part, -2, part, { 9 }
+      end,
+    },
+    {
+      what = "a clip moved to another vocal part, as a drag in the window moves it",
+      act = function(part, clip)
+        local to = other("Harmony", 20)
+        paw.frontend.act.move_clip(clip.id, 4, to.id)
+        return to, 0, part, { 5, 6 }
+      end,
+    },
+    {
+      what = "a duplicated clip, and the original keeps its own",
+      keeps = true,
+      act = function(part)
+        paw.cursor.set_part(part)
+        paw.cursor.set_beat(5)
+        paw.cmd("clip.duplicate")
+        return part, 4
+      end,
+    },
+    {
+      what = "a copy dropped with the pointer onto another vocal part",
+      keeps = true,
+      act = function(_, clip)
+        local to = other("Double", 30)
+        paw.frontend.act.move_clip(clip.id, 16, to.id, true)
+        return to, 12
+      end,
+    },
+    {
+      what = "a split clip leaves the curves in place",
+      act = function(part)
+        paw.cursor.set_part(part)
+        paw.cursor.set_beat(6)
+        paw.cmd("clip.split")
+        return part, 0
+      end,
+    },
+    {
+      what = "a clip trimmed at its start moves its start but not its notes",
+      beats = { 5, 6, 7 },
+      act = function(part)
+        paw.edit.arrange.clear(part.id, 4, 5)
+        return part, 0
+      end,
+    },
+    {
+      what = "a deleted clip takes its curves, and pasting it brings them back",
+      undos = 2,
+      first = function(part)
+        paw.cursor.set_part(part)
+        paw.cursor.set_beat(4)
+        return paw.edit.arrange.delete({ kind = "char", r0 = 1, r1 = 1, c0 = 4, c1 = 8 })
+      end,
+      between = { beats = { 5, 6 }, want = "5:0/0 6:0/0" },
+      act = function(part, _, value)
+        paw.cursor.set_beat(16)
+        paw.edit.arrange.paste(value, true)
+        return part, 12
+      end,
+    },
+  }
+  for _, row in ipairs(rows) do
+    local part, clip = sung()
+    local beats = row.beats or UNDER
+    local before = curves(part, beats)
+    local value
+    if row.first then
+      value = row.first(part)
+      paw.flush()
+      api.undo_checkpoint()
+      eq(curves(part, row.between.beats), row.between.want, row.what .. ": the first step takes the curves")
+    end
+    local owner, shift, left, gone = row.act(part, clip, value)
+    paw.flush()
+    api.undo_checkpoint()
+    local after = shifted(before, shift)
+    eq(curves(owner, moved(beats, shift)), after, row.what .. ": the curves are under the clip")
+    if row.keeps then eq(curves(part, beats), before, row.what .. ": the first clip keeps its curves") end
+    if gone then
+      local zeros = {}
+      for i, b in ipairs(gone) do
+        zeros[i] = string.format("%g:0/0", b)
+      end
+      eq(curves(left, gone), table.concat(zeros, " "), row.what .. ": nothing is left behind")
+    end
+    for _ = 1, row.undos or 1 do
+      paw.undo()
+    end
+    paw.flush()
+    eq(curves(part, beats), before, row.what .. ": undo puts the curves back")
+    for _ = 1, row.undos or 1 do
+      paw.redo()
+    end
+    paw.flush()
+    eq(curves(owner, moved(beats, shift)), after, row.what .. ": redo moves them again, once")
+  end
 end)
 
 -- Getting the work out ------------------------------------------------------------
@@ -1425,31 +1501,3 @@ stepping_test("utau step input: <Space> rests one step and adds nothing", functi
   eq(#clip:notes(), 0, "<BS> takes the last note back")
   eq(editor:beat(), 0.5, "and the cursor")
 end)
-
-local function shown()
-  local out = {}
-  for _, w in ipairs(paw.layout.focusable_windows()) do
-    out[#out + 1] = w.view
-  end
-  return table.concat(out, " ") .. " · " .. tostring(paw.ui.focused)
-end
-
-test(
-  "utau: Enter on a vocal clip opens the editor in place, Ctrl-^ returns, and roll_open split opens it below",
-  function()
-    T.start()
-    local part = voice_part("Lead")
-    paw.cursor.set_part(part)
-    paw.cursor.set_beat(0.5)
-    T.keys("<CR>")
-    eq(shown(), "utau · utau", "the editor takes the arrange window")
-    T.keys("<C-^>")
-    eq(shown(), "arrange · arrange", "Ctrl-^ shows the arrange view again")
-    paw.opt.roll_open = "split"
-    T.keys("<CR>")
-    eq(shown(), "arrange utau · utau", "with roll_open split it opens beside the arrange view")
-    T.keys("<C-w>c")
-    eq(shown(), "arrange · arrange", "Ctrl-w c closes it")
-    paw.ui.hide("utau")
-  end
-)

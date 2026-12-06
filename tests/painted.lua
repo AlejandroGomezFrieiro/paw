@@ -31,6 +31,13 @@ local function dots(ops)
   return out
 end
 
+paw.ui.view("curve_probe", {
+  title = "Curve",
+  render = function(_, buf)
+    paw.draw.curve(buf, 0, 4, function(i) return i / (2 * buf.width) end, "Normal")
+  end,
+})
+
 test("braille is drawn as dots, since the window's font has none", function()
   start()
   paw.canvas.cell = { w = 10, h = 20 }
@@ -82,14 +89,7 @@ test("a view drawn in cells shows braille as dots in a window", function()
   eq(table.concat(text):find("[\226][\160-\163]") == nil, true, "no braille is left to the font")
   eq(#dots(drawing.ops), 9, "its dots are drawn instead")
   paw.canvas.close("braille_probe")
-end)
-
-paw.ui.view("curve_probe", {
-  title = "Curve",
-  render = function(_, buf)
-    paw.draw.curve(buf, 0, 4, function(i) return i / (2 * buf.width) end, "Normal")
-  end,
-})
+end, { tier = "window" })
 
 test("a curve in a window is drawn in braille dots, as in the terminal", function()
   start()
@@ -108,7 +108,7 @@ test("a curve in a window is drawn in braille dots, as in the terminal", functio
   )
   eq(#dots(drawing.ops) > 20, true, "but as dots")
   paw.canvas.close("curve_probe")
-end)
+end, { tier = "window" })
 
 test("a curve in a window is drawn in sextants as rectangles, the font having none", function()
   start()
@@ -127,17 +127,22 @@ test("a curve in a window is drawn in sextants as rectangles, the font having no
   eq(rects > 20, true, "but rectangles of half a cell")
   paw.canvas.close("curve_probe")
   paw.opt.curve_glyphs = "sextant"
-end)
+end, { tier = "window" })
 
 -- Comping with the mouse ---------------------------------------------------------------
+
+--- The render of the source tone, made once: the three tests read the same file.
+local wav
 
 --- A part with an audio clip of eight beats whose three takes are three
 --- stretches of one file, the third playing; its take lanes shown.
 local function three_takes()
-  local source = T.tone("source", 32)
   paw.project.tempo = 120
-  local wav = render({ tail = 0, bits = 32 })
-  source:remove()
+  if not wav then
+    local source = T.tone("source", 32)
+    wav = render({ tail = 0, bits = 32 })
+    source:remove()
+  end
   local t = paw.add_part({ name = "vox" })
   local clip = t:add_clip({ file = wav.path, start = 0, length = 8, offset = 8 })
   api.clip_takes_set(clip.id, {

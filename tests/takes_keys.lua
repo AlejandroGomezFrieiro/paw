@@ -40,24 +40,6 @@ end
 
 local function message() return paw.ui.messages[#paw.ui.messages].text end
 
-T.test("za on a clip with takes shows its take lanes, j goes down onto one, and za folds them", function()
-  local lead = two_takes()
-  T.keys("za")
-  eq(paw.takes.lanes_shown(lead.id), true, "za shows the take lanes")
-  eq(message():find("2 take lanes", 1, true) ~= nil, true, "and says what to do there")
-  T.keys("j")
-  eq(paw.cursor.part_id() .. " " .. tostring(paw.cursor.take()), lead.id .. " 1", "j goes onto take lane 1")
-  T.keys("j")
-  eq(paw.cursor.take(), 2, "and onto take lane 2")
-  T.keys("j")
-  eq(paw.cursor.part(), paw.part("Bass"), "then on to the next part")
-  T.keys("kk")
-  eq(paw.cursor.take(), 1, "k goes back up")
-  T.keys("za")
-  eq(paw.takes.lanes_shown(lead.id), false, "za on a take lane folds them")
-  eq(paw.cursor.part_id() .. " " .. tostring(paw.cursor.take()), lead.id .. " nil", "back on the part's row")
-end)
-
 T.test("] and [ on a take lane change the take that plays, each as one undo step", function()
   local lead = two_takes()
   T.keys("zaj")
@@ -80,42 +62,6 @@ T.test("] and [ on a piece of a comp do not join it to the pieces that play the 
   eq(pitches(lead), "0:72 2:72 4:72", "] gives the piece the take of its neighbors, and the three pieces stay")
   T.keys("u")
   eq(pitches(lead), "0:72 2:60 4:72", "one u undoes the step")
-end)
-
-T.test(
-  "the head of a take lane says its take and how many pieces play it, and marks the take under the cursor",
-  function()
-    local lead = two_takes()
-    paw.takes.comp(lead.id, 1, 2, 4)
-    T.keys("za")
-    paw.cursor.set_tick(3 * TPQ)
-    T.settle()
-    local screen = T.screen(80, 24)
-    eq(
-      screen:find(paw.draw.g.play .. " take 1", 1, true) ~= nil,
-      true,
-      "the take that plays under the cursor is marked"
-    )
-    eq(screen:find(paw.draw.g.play .. " take 2", 1, true), nil, "and the other take is not")
-    eq(screen:find("1 of 3 pieces", 1, true) ~= nil, true, "take 1 plays in one of its three pieces")
-    eq(screen:find("2 of 3 pieces", 1, true) ~= nil, true, "take 2 plays in two")
-    paw.cursor.set_tick(0)
-    T.settle()
-    screen = T.screen(80, 24)
-    eq(screen:find(paw.draw.g.play .. " take 2", 1, true) ~= nil, true, "the mark follows the cursor to another piece")
-  end
-)
-
-T.test("joining pieces keeps the name of the user over the name of the take", function()
-  local lead = two_takes()
-  paw.takes.comp(lead.id, 1, 2, 4)
-  local clips = lead:clips()
-  paw.takes.select(clips[2].id, 2)
-  api.clip_set(clips[2].id, { name = "Lead" })
-  eq(#lead:clips(), 3, "three pieces: the middle one has the name of the user")
-  eq(paw.takes.join_pieces(lead.id, 0, 8), 2, "the join takes two steps")
-  eq(#lead:clips(), 1, "one piece is left")
-  eq(lead:clips()[1].name, "Lead", "it keeps the name of the user, not the name of take 2")
 end)
 
 T.test("<localleader>c on a take lane comps a selection to the take of the lane, as one undo step", function()
@@ -159,6 +105,39 @@ T.test(":take.comp off a take lane says where to go", function()
   eq(message():find("comps on a take lane", 1, true) ~= nil, true, "the message says where it works")
 end)
 
+--- Where each note of a part ends on the timeline as the part plays it,
+--- clip by clip: "72:3 | 60:3 | 74:8".
+local function played_ends(part)
+  local clips = part:clips()
+  table.sort(clips, function(a, b) return a.start < b.start end)
+  local out = {}
+  for i, clip in ipairs(clips) do
+    local c = clip:get()
+    local ends = {}
+    for _, n in ipairs(paw.notes.as_played(clip:notes(), c)) do
+      ends[#ends + 1] = n.pitch .. ":" .. (c.start + n.start + n.length)
+    end
+    out[i] = table.concat(ends, " ")
+  end
+  return table.concat(out, " | ")
+end
+
+--- A part "Lead" with a clip of eight beats and two takes: take 1 has
+--- `notes`, take 2, which plays, a note from 0 to 1. The arrange view has
+--- the cursor on the part.
+local function comp_of(notes)
+  T.start()
+  paw.opt.zoom, paw.opt.grid = 1, 1
+  local lead = paw.add_part({ name = "Lead" })
+  local clip = lead:add_clip({ name = "Lead", start = 0, length = 8, notes = notes })
+  paw.takes.new(clip.id)
+  clip:set_notes({ { pitch = 72, start = 0, length = 1 } })
+  paw.ui.focus("arrange")
+  paw.cursor.set_part(lead)
+  api.undo_checkpoint()
+  return lead
+end
+
 T.test("a MIDI note that crosses a comp boundary stays whole, from the take where it starts", function()
   T.start()
   local part = paw.add_part({ name = "Lead" })
@@ -177,23 +156,6 @@ T.test("a MIDI note that crosses a comp boundary stays whole, from the take wher
   eq(back > 0 and #part:clips(), 1, "a comp of take 2 over all joins the pieces")
   eq(part:clips()[1]:notes()[1].length, 8, "and take 2's note is whole again")
 end)
-
---- Where each note of a part ends on the timeline as the part plays it,
---- clip by clip: "72:3 | 60:3 | 74:8".
-local function played_ends(part)
-  local clips = part:clips()
-  table.sort(clips, function(a, b) return a.start < b.start end)
-  local out = {}
-  for i, clip in ipairs(clips) do
-    local c = clip:get()
-    local ends = {}
-    for _, n in ipairs(paw.notes.as_played(clip:notes(), c)) do
-      ends[#ends + 1] = n.pitch .. ":" .. (c.start + n.start + n.length)
-    end
-    out[i] = table.concat(ends, " ")
-  end
-  return table.concat(out, " | ")
-end
 
 T.test("only an inner edge of a comp keeps a note whole: the outer end and a trim cut it", function()
   T.start()
@@ -221,22 +183,6 @@ T.test("only an inner edge of a comp keeps a note whole: the outer end and a tri
   T.keys("<A-h>")
   eq(played_ends(lead), "72:1 | 60:3 | 74:8", "a trim of an inner edge cuts there too")
 end)
-
---- A part "Lead" with a clip of eight beats and two takes: take 1 has
---- `notes`, take 2, which plays, a note from 0 to 1. The arrange view has
---- the cursor on the part.
-local function comp_of(notes)
-  T.start()
-  paw.opt.zoom, paw.opt.grid = 1, 1
-  local lead = paw.add_part({ name = "Lead" })
-  local clip = lead:add_clip({ name = "Lead", start = 0, length = 8, notes = notes })
-  paw.takes.new(clip.id)
-  clip:set_notes({ { pitch = 72, start = 0, length = 1 } })
-  paw.ui.focus("arrange")
-  paw.cursor.set_part(lead)
-  api.undo_checkpoint()
-  return lead
-end
 
 T.test("a note across an edge of a comp plays to the end of the pieces that touch, after a trim or a move", function()
   local lead = comp_of({ { pitch = 60, start = 3, length = 5 } })
@@ -283,6 +229,30 @@ T.test("MIDI export plays a note across a comp edge whole, as playback does", fu
   eq(table.concat(found, " "), "60:1+2", "take 1's note from beat 1 to 3, and nothing of take 2")
 end)
 
+T.test(
+  "the head of a take lane says its take and how many pieces play it, and marks the take under the cursor",
+  function()
+    local lead = two_takes()
+    paw.takes.comp(lead.id, 1, 2, 4)
+    T.keys("za")
+    paw.cursor.set_tick(3 * TPQ)
+    T.settle()
+    local screen = T.screen(80, 24)
+    eq(
+      screen:find(paw.draw.g.play .. " take 1", 1, true) ~= nil,
+      true,
+      "the take that plays under the cursor is marked"
+    )
+    eq(screen:find(paw.draw.g.play .. " take 2", 1, true), nil, "and the other take is not")
+    eq(screen:find("1 of 3 pieces", 1, true) ~= nil, true, "take 1 plays in one of its three pieces")
+    eq(screen:find("2 of 3 pieces", 1, true) ~= nil, true, "take 2 plays in two")
+    paw.cursor.set_tick(0)
+    T.settle()
+    screen = T.screen(80, 24)
+    eq(screen:find(paw.draw.g.play .. " take 2", 1, true) ~= nil, true, "the mark follows the cursor to another piece")
+  end
+)
+
 T.test("K on a piece of a comp names the take that plays and the pieces", function()
   local lead = two_takes()
   paw.takes.comp(lead.id, 1, 2, 4)
@@ -294,6 +264,18 @@ T.test("K on a piece of a comp names the take that plays and the pieces", functi
   eq(text:find("a comp of 3 pieces", 1, true) ~= nil, true, "the pieces of the comp")
   local here = string.format("%s to %s  take 1  (here)", paw.time.format(2), paw.time.format(4))
   eq(text:find(here, 1, true) ~= nil, true, "with the one under the cursor")
+end)
+
+T.test("joining pieces keeps the name of the user over the name of the take", function()
+  local lead = two_takes()
+  paw.takes.comp(lead.id, 1, 2, 4)
+  local clips = lead:clips()
+  paw.takes.select(clips[2].id, 2)
+  api.clip_set(clips[2].id, { name = "Lead" })
+  eq(#lead:clips(), 3, "three pieces: the middle one has the name of the user")
+  eq(paw.takes.join_pieces(lead.id, 0, 8), 2, "the join takes two steps")
+  eq(#lead:clips(), 1, "one piece is left")
+  eq(lead:clips()[1].name, "Lead", "it keeps the name of the user, not the name of take 2")
 end)
 
 T.test("w, b and e stop at the edges of the pieces of a comp", function()
@@ -308,6 +290,24 @@ T.test("w, b and e stop at the edges of the pieces of a comp", function()
   eq(paw.cursor.tick, 2 * TPQ, "b goes back")
   T.keys("e")
   eq(paw.cursor.tick, 3 * TPQ, "e goes to the last step of the comped piece")
+end)
+
+T.test("za on a clip with takes shows its take lanes, j goes down onto one, and za folds them", function()
+  local lead = two_takes()
+  T.keys("za")
+  eq(paw.takes.lanes_shown(lead.id), true, "za shows the take lanes")
+  eq(message():find("2 take lanes", 1, true) ~= nil, true, "and says what to do there")
+  T.keys("j")
+  eq(paw.cursor.part_id() .. " " .. tostring(paw.cursor.take()), lead.id .. " 1", "j goes onto take lane 1")
+  T.keys("j")
+  eq(paw.cursor.take(), 2, "and onto take lane 2")
+  T.keys("j")
+  eq(paw.cursor.part(), paw.part("Bass"), "then on to the next part")
+  T.keys("kk")
+  eq(paw.cursor.take(), 1, "k goes back up")
+  T.keys("za")
+  eq(paw.takes.lanes_shown(lead.id), false, "za on a take lane folds them")
+  eq(paw.cursor.part_id() .. " " .. tostring(paw.cursor.take()), lead.id .. " nil", "back on the part's row")
 end)
 
 T.test("za on a clip with takes in a region folds the region, as it did before take lanes", function()

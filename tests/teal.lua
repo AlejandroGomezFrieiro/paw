@@ -1,7 +1,8 @@
--- Languages that compile to Lua (paw/lang.tl), Teal first: the types of
--- every Teal file of the source tree, and files in such languages that load
--- as extensions and modules, compiled once and then taken from the cache.
--- Loaded by tests/suite.lua with its helpers.
+--- Languages that compile to Lua (paw/lang.tl), Teal first: the checker, and
+--- files in such languages that load as extensions and modules, compiled once
+--- and then taken from the cache. tools/tlcheck.sh checks the types of every
+--- Teal file of the source tree.
+--- Loaded by tests/suite.lua with its helpers.
 local T = ...
 local test, eq = T.test, T.eq
 
@@ -11,13 +12,6 @@ local function write(path, text)
   f:write(text)
   f:close()
 end
-
-test("teal: every Teal file of the source tree passes a strict tl check", function()
-  -- The check of tools/tlcheck.sh and of the flake: the same files and rules.
-  local check = assert(loadfile("tools/tlcheck.lua"))("module")
-  eq(#check.files() > 5, true, "the Teal files are found")
-  eq(table.concat(check.problems(), "\n"), "", "type errors")
-end)
 
 test("teal: the checker finds a type error", function()
   local file = T.scratch .. "/teal/wrong.tl"
@@ -183,7 +177,16 @@ end)
 test("teal: the dev runtime compiler reports each file with an error, and makes Lua when there is none", function()
   local compile = assert(loadfile("tools/dev-runtime.lua"))("module").compile
   local root = T.scratch .. "/devruntime"
-  os.execute("mkdir -p '" .. root .. "' && cp -a runtime/lua/. '" .. root .. "'")
+  os.execute(
+    "mkdir -p '"
+      .. root
+      .. "/paw' && cp -a runtime/lua/tl.lua runtime/lua/compat53 '"
+      .. root
+      .. "/'"
+      .. " && cp runtime/lua/paw/util.tl '"
+      .. root
+      .. "/paw/'"
+  )
   write(root .. "/first.tl", 'local a: integer = "x"\nreturn a\n')
   write(root .. "/second.tl", "local b: string = 2\nreturn b\n")
   local compiled, errors = compile(root, "runtime/types")

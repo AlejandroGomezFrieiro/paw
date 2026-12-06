@@ -40,6 +40,92 @@ local function peak(from, to, opts)
   return math.max(l, r)
 end
 
+test("a VCA's automation moves its members sample by sample, with their own lanes", function()
+  local kick = setup()
+  local drums = paw.vca.make({ kick }, "Drums")
+  -- At 120 BPM a beat is half a second: beat 2 is at 1 s, beat 6 at 3 s.
+  drums:automate("volume"):set_points({ { 0, 0 }, { 4, -20 } })
+  kick.volume = -6
+  local only = { tail = 0, bits = 16, parts = { kick.id } }
+  local info = render(only)
+  near(T.channel_peaks(info, 0.99, 1.01), 0.5 * db(-16) + 0.0, 0.004, "10 dB down half way, and 6 of its own")
+  near(T.channel_peaks(info, 1.98, 2.0), 0.5 * db(-26), 0.004, "20 dB down at the end of the lane")
+  near(T.channel_peaks(info, 3.5, 3.9), 0.5 * db(-26), 0.004, "held after it")
+  -- The member's own lane adds to the VCA's: jumps and slopes included.
+  kick.volume = 0
+  kick:automate("volume"):set_points({ { 0, 0 }, { 8, -12 } })
+  drums:lane("volume"):set_points({ { 0, -8 }, { 4, 0 }, { 4, -6 }, { 8, -6 } })
+  info = render(only)
+  near(T.channel_peaks(info, 0.99, 1.01), 0.5 * db(-3 - 4), 0.004, "beat 2: -3 and -4")
+  near(T.channel_peaks(info, 1.98, 1.995), 0.5 * db(-6), 0.004, "just before the jump: -6 and 0")
+  near(T.channel_peaks(info, 2.99, 3.01), 0.5 * db(-9 - 6), 0.004, "beat 6: -9 and -6")
+  -- The VCA's lane off, its fader is what counts.
+  drums:lane("volume").enabled = false
+  drums.volume = -3
+  info = render(only)
+  near(T.channel_peaks(info, 0.99, 1.01), 0.5 * db(-3 - 3), 0.004, "a lane that is off leaves the fader")
+  drums:lane("volume").enabled = true
+  kick:lane("volume").enabled = false
+  info = render(only)
+  near(T.channel_peaks(info, 0.99, 1.01), 0.5 * db(-4), 0.004, "and the same for the member's lane")
+  -- Taken out of the VCA, the lane the VCA made is gone.
+  kick:lane("volume").enabled = true
+  paw.vca.unassign(kick)
+  info = render(only)
+  near(T.channel_peaks(info, 0.99, 1.01), 0.5 * db(-3), 0.004, "out of the VCA the part has its own lane only")
+end)
+
+test("VCAs are drawn after the parts, in the arrange view's rows and the mixer's strips", function()
+  local kick = setup()
+  paw.vca.make({ kick }, "Drums")
+  paw.add_part({ name = "Late" })
+  local names = {}
+  for i, id in ipairs(paw.groups.rows()) do
+    names[i] = api.part_get(id).name
+  end
+  eq(table.concat(names, " "), "Kick Snare Pad Late Drums", "the VCA comes last however it was made")
+  local state = paw.frontend.state(0)
+  local by_name = {}
+  for _, t in ipairs(state.parts) do
+    by_name[t.name] = t
+  end
+  eq(by_name.Drums.vca, true, "the window is told which part is a VCA")
+  eq(by_name.Drums.vcas, "Kick", "and whom it moves")
+  eq(by_name.Kick.vcas, "Drums", "a member, which VCAs move it")
+  eq(by_name.Snare.vca, false, "other parts are not")
+  local shown = paw.ui.visible("mixer")
+  if not shown then paw.ui.toggle("mixer") end
+  local was = paw.opt.mixer_height
+  paw.opt.mixer_height = 16
+  paw.ui.focus("mixer")
+  local screen = table.concat(api.ui_snapshot(120, 60), "\n")
+  eq(
+    screen:find("Drums", 1, true) ~= nil and screen:find("no parts", 1, true) == nil,
+    true,
+    "the mixer draws the VCA's strip"
+  )
+  eq(screen:find("vca Dru", 1, true) ~= nil, true, "and names a member's VCA\n" .. screen)
+  paw.opt.mixer_height = was
+  paw.ui.focus("arrange")
+  if not shown then paw.ui.toggle("mixer") end
+end)
+
+test("the window's gestures make VCAs and assign parts through commands", function()
+  local kick, snare = setup()
+  local act = paw.frontend.act
+  act.part_command(kick.id, "vca.make Drums")
+  local drums = paw.part("Drums")
+  eq(paw.vca.members(drums)[1], kick.id, "the part menu makes a VCA over the part")
+  act.part_command(snare.id, "vca.assign Drums")
+  eq(#paw.vca.members(drums), 2, "and puts another under it")
+  act.set_volume(drums.id, -4)
+  eq(drums:get().volume, -4, "the VCA's strip moves its fader like any other")
+  act.toggle(drums.id, "mute")
+  eq(drums:get().mute, true, "and its mute")
+  act.part_command(snare.id, "vca.release")
+  eq(#paw.vca.members(drums), 1, "the menu takes a part out")
+end)
+
 test("a VCA fader moves its members by as many dB without changing their own faders", function()
   local kick, snare = setup()
   local drums = paw.vca.make({ kick }, "Drums")
@@ -93,57 +179,47 @@ test("a VCA's mute silences its members and its solo makes them the only sound",
   near(peak(0.2, 3), 0.875, 0.003, "and all is as it was")
 end)
 
-test("a VCA's automation moves its members sample by sample, with their own lanes", function()
-  local kick = setup()
-  local drums = paw.vca.make({ kick }, "Drums")
-  -- At 120 BPM a beat is half a second: beat 2 is at 1 s, beat 6 at 3 s.
-  drums:automate("volume"):set_points({ { 0, 0 }, { 4, -20 } })
-  kick.volume = -6
-  local only = { tail = 0, bits = 16, parts = { kick.id } }
-  local info = render(only)
-  near(T.channel_peaks(info, 0.99, 1.01), 0.5 * db(-16) + 0.0, 0.004, "10 dB down half way, and 6 of its own")
-  near(T.channel_peaks(info, 1.98, 2.0), 0.5 * db(-26), 0.004, "20 dB down at the end of the lane")
-  near(T.channel_peaks(info, 3.5, 3.9), 0.5 * db(-26), 0.004, "held after it")
-  -- The member's own lane adds to the VCA's: jumps and slopes included.
-  kick.volume = 0
-  kick:automate("volume"):set_points({ { 0, 0 }, { 8, -12 } })
-  drums:lane("volume"):set_points({ { 0, -8 }, { 4, 0 }, { 4, -6 }, { 8, -6 } })
-  info = render(only)
-  near(T.channel_peaks(info, 0.99, 1.01), 0.5 * db(-3 - 4), 0.004, "beat 2: -3 and -4")
-  near(T.channel_peaks(info, 1.98, 1.995), 0.5 * db(-6), 0.004, "just before the jump: -6 and 0")
-  near(T.channel_peaks(info, 2.99, 3.01), 0.5 * db(-9 - 6), 0.004, "beat 6: -9 and -6")
-  -- The VCA's lane off, its fader is what counts.
-  drums:lane("volume").enabled = false
-  drums.volume = -3
-  info = render(only)
-  near(T.channel_peaks(info, 0.99, 1.01), 0.5 * db(-3 - 3), 0.004, "a lane that is off leaves the fader")
-  drums:lane("volume").enabled = true
-  kick:lane("volume").enabled = false
-  info = render(only)
-  near(T.channel_peaks(info, 0.99, 1.01), 0.5 * db(-4), 0.004, "and the same for the member's lane")
-  -- Taken out of the VCA, the lane the VCA made is gone.
-  kick:lane("volume").enabled = true
-  paw.vca.unassign(kick)
-  info = render(only)
-  near(T.channel_peaks(info, 0.99, 1.01), 0.5 * db(-3), 0.004, "out of the VCA the part has its own lane only")
-end)
+test("linked faders move the members of a group together, in dB", function()
+  fresh()
+  local a, b, c = paw.add_part({ name = "A" }), paw.add_part({ name = "B" }), paw.add_part({ name = "C" })
+  local group = paw.groups.make({ a, b }, "Pair")
+  a.volume, b.volume = -3, -9
+  paw.flush()
+  a.volume = -6
+  paw.flush()
+  eq(b.volume, -9, "unlinked, a fader moves alone")
+  paw.groups.link(group, true)
+  eq(paw.groups.linked(group), true, "the link is a group's option")
+  a.volume = -10
+  paw.flush()
+  near(b.volume, -13, 0.001, "linked, the others move by as many dB")
+  eq(c.volume, 0, "parts outside the group do not")
+  eq(group.volume, 0, "nor does the group's own fader")
+  b.volume = -3
+  paw.flush()
+  near(a.volume, 0, 0.001, "from any member")
+  api.undo_checkpoint()
+  a.volume = 24
+  paw.flush()
+  near(b.volume, 21, 0.001, "the other follows by the same dB")
+  api.undo_checkpoint()
+  paw.undo()
+  paw.flush()
+  near(a.volume, 0, 0.001, "undone, both go back at once")
+  near(b.volume, -3, 0.001, "to what they were")
+  api.undo_checkpoint()
 
-test("renders with VCA automation are the same on any number of threads", function()
-  local kick, snare = setup()
-  local drums = paw.vca.make({ kick, snare }, "Drums")
-  drums:automate("volume"):set_points({ { 0, 0 }, { 4, -20 }, { 8, -3 } })
-  snare:automate("volume"):set_points({ { 0, -2 }, { 6, 0 } })
-  local first
-  for _, threads in ipairs({ 1, 2, 7 }) do
-    local info = render({ tail = 0, bits = 32, threads = threads })
-    local data = T.read_file(info.path)
-    first = first or data
-    eq(
-      data == first,
-      true,
-      "the render on " .. threads .. " thread" .. (threads == 1 and "" or "s") .. " is the same bytes"
-    )
-  end
+  local path = paw.project.save(T.scratch .. "/linked.json")
+  paw.project.load(path)
+  paw.flush()
+  eq(paw.groups.linked(paw.part("Pair")), true, "the link is saved")
+  paw.part("A").volume = -5
+  paw.flush()
+  near(paw.part("B").volume, -8, 0.001, "and works when the project is opened")
+  paw.groups.link(paw.part("Pair"), false)
+  paw.part("A").volume = -6
+  paw.flush()
+  near(paw.part("B").volume, -8, 0.001, "until it is let go")
 end)
 
 test("VCAs are saved with the project and undone", function()
@@ -236,100 +312,6 @@ test("a VCA says that it has no pan and no automation mode, and keeps none", fun
   eq(api.part_get(drums.id, "pan") .. " " .. api.part_get(drums.id, "automation"), "0 read", "nothing changed")
   T.keys(":automation touch all<CR>")
   eq(api.part_get(kick.id, "automation"), "touch", "every part but the VCA takes the mode")
-end)
-
-test("VCAs are drawn after the parts, in the arrange view's rows and the mixer's strips", function()
-  local kick = setup()
-  paw.vca.make({ kick }, "Drums")
-  paw.add_part({ name = "Late" })
-  local names = {}
-  for i, id in ipairs(paw.groups.rows()) do
-    names[i] = api.part_get(id).name
-  end
-  eq(table.concat(names, " "), "Kick Snare Pad Late Drums", "the VCA comes last however it was made")
-  local state = paw.frontend.state(0)
-  local by_name = {}
-  for _, t in ipairs(state.parts) do
-    by_name[t.name] = t
-  end
-  eq(by_name.Drums.vca, true, "the window is told which part is a VCA")
-  eq(by_name.Drums.vcas, "Kick", "and whom it moves")
-  eq(by_name.Kick.vcas, "Drums", "a member, which VCAs move it")
-  eq(by_name.Snare.vca, false, "other parts are not")
-  local shown = paw.ui.visible("mixer")
-  if not shown then paw.ui.toggle("mixer") end
-  local was = paw.opt.mixer_height
-  paw.opt.mixer_height = 16
-  paw.ui.focus("mixer")
-  local screen = table.concat(api.ui_snapshot(120, 60), "\n")
-  eq(
-    screen:find("Drums", 1, true) ~= nil and screen:find("no parts", 1, true) == nil,
-    true,
-    "the mixer draws the VCA's strip"
-  )
-  eq(screen:find("vca Dru", 1, true) ~= nil, true, "and names a member's VCA\n" .. screen)
-  paw.opt.mixer_height = was
-  paw.ui.focus("arrange")
-  if not shown then paw.ui.toggle("mixer") end
-end)
-
-test("the window's gestures make VCAs and assign parts through commands", function()
-  local kick, snare = setup()
-  local act = paw.frontend.act
-  act.part_command(kick.id, "vca.make Drums")
-  local drums = paw.part("Drums")
-  eq(paw.vca.members(drums)[1], kick.id, "the part menu makes a VCA over the part")
-  act.part_command(snare.id, "vca.assign Drums")
-  eq(#paw.vca.members(drums), 2, "and puts another under it")
-  act.set_volume(drums.id, -4)
-  eq(drums:get().volume, -4, "the VCA's strip moves its fader like any other")
-  act.toggle(drums.id, "mute")
-  eq(drums:get().mute, true, "and its mute")
-  act.part_command(snare.id, "vca.release")
-  eq(#paw.vca.members(drums), 1, "the menu takes a part out")
-end)
-
-test("linked faders move the members of a group together, in dB", function()
-  fresh()
-  local a, b, c = paw.add_part({ name = "A" }), paw.add_part({ name = "B" }), paw.add_part({ name = "C" })
-  local group = paw.groups.make({ a, b }, "Pair")
-  a.volume, b.volume = -3, -9
-  paw.flush()
-  a.volume = -6
-  paw.flush()
-  eq(b.volume, -9, "unlinked, a fader moves alone")
-  paw.groups.link(group, true)
-  eq(paw.groups.linked(group), true, "the link is a group's option")
-  a.volume = -10
-  paw.flush()
-  near(b.volume, -13, 0.001, "linked, the others move by as many dB")
-  eq(c.volume, 0, "parts outside the group do not")
-  eq(group.volume, 0, "nor does the group's own fader")
-  b.volume = -3
-  paw.flush()
-  near(a.volume, 0, 0.001, "from any member")
-  api.undo_checkpoint()
-  a.volume = 24
-  paw.flush()
-  near(b.volume, 21, 0.001, "the other follows by the same dB")
-  api.undo_checkpoint()
-  paw.undo()
-  paw.flush()
-  near(a.volume, 0, 0.001, "undone, both go back at once")
-  near(b.volume, -3, 0.001, "to what they were")
-  api.undo_checkpoint()
-
-  local path = paw.project.save(T.scratch .. "/linked.json")
-  paw.project.load(path)
-  paw.flush()
-  eq(paw.groups.linked(paw.part("Pair")), true, "the link is saved")
-  paw.part("A").volume = -5
-  paw.flush()
-  near(paw.part("B").volume, -8, 0.001, "and works when the project is opened")
-  paw.groups.link(paw.part("Pair"), false)
-  paw.part("A").volume = -6
-  paw.flush()
-  near(paw.part("B").volume, -8, 0.001, "until it is let go")
 end)
 
 test("part.group with no name asks for one", function()

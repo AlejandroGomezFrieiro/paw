@@ -21,18 +21,6 @@ local function test(name, fn)
   end)
 end
 
-test("ui_caps_set takes a table and says so when it is given something else", function()
-  local before = api.ui_caps()
-  for _, bad in ipairs({ 1, "abc", true }) do
-    local ok, err = pcall(api.ui_caps_set, bad)
-    eq(ok, false, "refused: " .. tostring(bad))
-    eq(tostring(err):find("takes a table", 1, true) ~= nil, true, tostring(err))
-  end
-  api.ui_caps_set({})
-  api.ui_caps_set({ cell = 3 })
-  api.ui_caps_set(before)
-end)
-
 -- What the screen said last, at a level.
 local function said(level)
   for i = #paw.ui.messages, 1, -1 do
@@ -45,6 +33,25 @@ end
 local function has(text, part, what)
   eq(tostring(text):find(part, 1, true) ~= nil, true, (what or "message") .. ": " .. tostring(text))
 end
+
+local function step()
+  local tree = api.undo_tree()
+  for _, s in ipairs(tree.states) do
+    if s.id == tree.current then return s end
+  end
+end
+
+test("ui_caps_set takes a table and says so when it is given something else", function()
+  local before = api.ui_caps()
+  for _, bad in ipairs({ 1, "abc", true }) do
+    local ok, err = pcall(api.ui_caps_set, bad)
+    eq(ok, false, "refused: " .. tostring(bad))
+    eq(tostring(err):find("takes a table", 1, true) ~= nil, true, tostring(err))
+  end
+  api.ui_caps_set({})
+  api.ui_caps_set({ cell = 3 })
+  api.ui_caps_set(before)
+end)
 
 test("an option takes values of its type and range, and :set says what it takes", function()
   fresh()
@@ -84,53 +91,6 @@ test("an option takes values of its type and range, and :set says what it takes"
   eq(paw.opt.zz_lanes, 16, "in range is taken")
   paw.opt.zz_free = { 1 }
   eq(paw.opt.zz_free[1], 1, "an option nobody defined takes anything")
-end)
-
-local function step()
-  local tree = api.undo_tree()
-  for _, s in ipairs(tree.states) do
-    if s.id == tree.current then return s end
-  end
-end
-
-test("an undo step is named by what changed the project, and a command line by the line", function()
-  T.three_clips()
-  T.keys("x")
-  local x = step().label
-  eq(x ~= nil, true, "x names its step")
-  paw.undo()
-  T.keys("ggGx")
-  eq(step().label, x, "a motion before it in the same turn leaves the name to x")
-  T.keys(":%d<CR>")
-  eq(step().label, ":%d", "a command line is named by the line")
-  paw.undo()
-  T.keys(":part.add<CR>")
-  eq(step().label, ":part.add", "a command without a range too")
-  for _, s in ipairs(api.undo_tree().states) do
-    eq(s.label ~= "Type a command" and s.keys ~= "<CR>", true, "no step is named by the keys that typed a line")
-  end
-end)
-
-test("setting a value to what it already is makes no undo step", function()
-  fresh()
-  local t = paw.add_part({ name = "Same" })
-  local clip = t:add_clip({ start = 4, length = 4 })
-  t.volume = -6
-  paw.project.meta = { a = 1 }
-  api.undo_checkpoint()
-  local before = #api.undo_tree().states
-  t.volume = -6
-  t.name = "Same"
-  clip.start = 4
-  paw.project.tempo = paw.project.tempo
-  paw.project.meta = { a = 1 }
-  api.tempo_set(0, paw.project.tempo)
-  api.undo_checkpoint()
-  eq(#api.undo_tree().states, before, "no step")
-  eq(api.undo_tree().pending, false, "and nothing pending")
-  t.volume = -5
-  api.undo_checkpoint()
-  eq(#api.undo_tree().states, before + 1, "a real change is a step")
 end)
 
 test("commands given what they cannot take say so and change nothing", function()
@@ -251,6 +211,46 @@ test("thousands of parts and the warnings they bring stay usable", function()
   eq(#paw.parts(), 1200, "paw.parts() lists them all")
   eq(#api.part_list(), 1200, "and so does the api")
   fresh()
+end)
+
+test("an undo step is named by what changed the project, and a command line by the line", function()
+  T.three_clips()
+  T.keys("x")
+  local x = step().label
+  eq(x ~= nil, true, "x names its step")
+  paw.undo()
+  T.keys("ggGx")
+  eq(step().label, x, "a motion before it in the same turn leaves the name to x")
+  T.keys(":%d<CR>")
+  eq(step().label, ":%d", "a command line is named by the line")
+  paw.undo()
+  T.keys(":part.add<CR>")
+  eq(step().label, ":part.add", "a command without a range too")
+  for _, s in ipairs(api.undo_tree().states) do
+    eq(s.label ~= "Type a command" and s.keys ~= "<CR>", true, "no step is named by the keys that typed a line")
+  end
+end)
+
+test("setting a value to what it already is makes no undo step", function()
+  fresh()
+  local t = paw.add_part({ name = "Same" })
+  local clip = t:add_clip({ start = 4, length = 4 })
+  t.volume = -6
+  paw.project.meta = { a = 1 }
+  api.undo_checkpoint()
+  local before = #api.undo_tree().states
+  t.volume = -6
+  t.name = "Same"
+  clip.start = 4
+  paw.project.tempo = paw.project.tempo
+  paw.project.meta = { a = 1 }
+  api.tempo_set(0, paw.project.tempo)
+  api.undo_checkpoint()
+  eq(#api.undo_tree().states, before, "no step")
+  eq(api.undo_tree().pending, false, "and nothing pending")
+  t.volume = -5
+  api.undo_checkpoint()
+  eq(#api.undo_tree().states, before + 1, "a real change is a step")
 end)
 
 test("muting twice says the second time that they were muted already", function()

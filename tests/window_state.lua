@@ -350,7 +350,7 @@ test("window state: a piano roll in a window of its own keeps its own clip and c
   eq(roll.clip_id, other.id, "on hook")
   eq(roll.pitch, pitch + 1, "with its cursor")
   eq(each("pianoroll", function(v) return v.clip_id end)[1], clip.id, "the other pane keeps riff")
-end)
+end, { tier = "window" })
 
 test("window state: the notation in a window of its own keeps its own clip", function()
   start()
@@ -374,7 +374,7 @@ test("window state: the notation in a window of its own keeps its own clip", fun
   eq(screen():find("traceback", 1, true), nil, "the pane draws")
   eq(score.clip_id, clip.id, "and keeps riff")
   paw.canvas.close("notation")
-end)
+end, { tier = "window" })
 
 test("window state: a view defined again under its name draws its open window from the new definition", function()
   start()

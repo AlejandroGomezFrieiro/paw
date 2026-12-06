@@ -482,8 +482,6 @@
         cp docs/reference/api.md runtime/meta/paw.lua $out/
       '';
 
-    # The strict check of every Teal file (tools/tlcheck.sh): paw.lang.check,
-    # the compiler in the program, as the test suite runs it.
     tealCheck = pkgs: pawCheck pkgs "teal-check" "sh tools/tlcheck.sh paw";
 
     # The API reference and the Teal declarations are up to date with the

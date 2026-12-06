@@ -116,6 +116,15 @@ test("gcc turns an entry off and on, x puts a value at its default and removes a
   eq(said(), "riff: removed modifier 1 (transpose)", "the message")
 end)
 
+test("K describes the entry at the cursor of the panel", function()
+  riff()
+  keys("<Space>cs")
+  row(3)
+  keys("K")
+  eq(T.hover_text():find("Modifier 2 of riff", 1, true) ~= nil, true, "the entry")
+  eq(T.hover_text():find("grid", 1, true) ~= nil, true, "its values")
+end)
+
 test("a adds the kind chosen after the entry, Alt-j moves it, dd and p cut and put it back", function()
   local _, clip = riff()
   keys("<Space>cs")
@@ -148,15 +157,6 @@ test("\\a renders the entries from the top down to the one at the cursor into th
   eq(table.concat(pitches, " "), "63 65 67 68", "into the notes")
   keys("u")
   eq(#api.clip_get(clip.id).modifiers, 2, "one undo step")
-end)
-
-test("K describes the entry at the cursor of the panel", function()
-  riff()
-  keys("<Space>cs")
-  row(3)
-  keys("K")
-  eq(T.hover_text():find("Modifier 2 of riff", 1, true) ~= nil, true, "the entry")
-  eq(T.hover_text():find("grid", 1, true) ~= nil, true, "its values")
 end)
 
 test("<Space>ca adds an entry to the clip at the cursor, and <Space>cA renders all of the stack", function()

@@ -170,6 +170,24 @@ test("roll grid: w goes to the exact start of a note off the grid, then l and h 
   eq(roll.tick, paw.timegrid.tick(5.75), "e: the last cell of the G4, the line before its end")
 end)
 
+test("roll grid: j and k keep the tick, and a clamp at the clip's end keeps the wanted tick", function()
+  local s = song()
+  open()
+  T.keys("20lw")
+  T.keys("j")
+  eq(roll.tick, paw.timegrid.tick(G4_AT), "j keeps the tick off the grid")
+  eq(roll.pitch, 66, "a semitone down")
+  T.keys("2k")
+  eq(roll.tick, paw.timegrid.tick(G4_AT), "k keeps it too")
+  T.keys("$l")
+  eq(roll.tick, 16 * TPQ, "l at the end of the clip: the cursor stays at the end")
+  T.keys("j")
+  eq(roll.tick, 16 * TPQ, "j: still the end")
+  s.verse.length = 20
+  T.keys("k")
+  eq(roll.tick, paw.timegrid.tick(16.25), "with room, k goes to the tick that l asked for")
+end)
+
 test("roll grid: L moves the note a step and keeps its offset, and = puts it on the nearest line", function()
   local s = song()
   open()
@@ -208,6 +226,30 @@ test(
   end
 )
 
+local model_keys = dofile("tests/tools/model_keys.lua")(T)
+
+test("roll grid: 200 keys from a fixed seed: each motion keeps the notes, each edit is one undo step", function()
+  local s
+  model_keys({
+    what = "the piano roll",
+    seed = 7,
+    open = function()
+      s = song()
+      open()
+    end,
+    state = function()
+      local out = {}
+      for _, n in ipairs(s.verse:notes()) do
+        out[#out + 1] = string.format("%d@%.17g+%.17g:%d", n.pitch, n.start, n.length, n.velocity)
+      end
+      table.sort(out)
+      return table.concat(out, " ")
+    end,
+    motions = { "h", "l", "j", "k", "w", "b", "e", "0", "$", "5l", "3j", "7k" },
+    changes = { "x", "+", "-", "L", "H", "<A-l>", "<A-h>", ">in", "<lt>in", "=in", "<CR>" },
+  })
+end)
+
 test("roll grid: 999l then 999h on a triplet grid with swing comes back to the same tick, each tick whole", function()
   T.start()
   paw.opt.note_grid, paw.opt.swing = "1/8t", 60
@@ -223,24 +265,6 @@ test("roll grid: 999l then 999h on a triplet grid with swing comes back to the s
     whole = whole and roll.tick == math.floor(roll.tick)
   end
   eq(whole, true, "each step is a whole tick")
-end)
-
-test("roll grid: j and k keep the tick, and a clamp at the clip's end keeps the wanted tick", function()
-  local s = song()
-  open()
-  T.keys("20lw")
-  T.keys("j")
-  eq(roll.tick, paw.timegrid.tick(G4_AT), "j keeps the tick off the grid")
-  eq(roll.pitch, 66, "a semitone down")
-  T.keys("2k")
-  eq(roll.tick, paw.timegrid.tick(G4_AT), "k keeps it too")
-  T.keys("$l")
-  eq(roll.tick, 16 * TPQ, "l at the end of the clip: the cursor stays at the end")
-  T.keys("j")
-  eq(roll.tick, 16 * TPQ, "j: still the end")
-  s.verse.length = 20
-  T.keys("k")
-  eq(roll.tick, paw.timegrid.tick(16.25), "with room, k goes to the tick that l asked for")
 end)
 
 test(

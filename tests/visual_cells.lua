@@ -64,6 +64,10 @@ test(":'<,'> names the cells of the last selection, the cursor's cell included",
   keys("<Esc>")
 end)
 
+local function roll_fixture(notes, cursor)
+  return "part T\n clip a 0+4\n " .. table.concat(notes, "\n ") .. "\n cursor " .. cursor
+end
+
 test("an operator with a motion does not take the cell it lands on", function()
   T.start()
   paw.opt.grid = 1
@@ -74,10 +78,6 @@ test("an operator with a motion does not take the cell it lands on", function()
     "d16l is sixteen beats, as before"
   )
 end)
-
-local function roll_fixture(notes, cursor)
-  return "part T\n clip a 0+4\n " .. table.concat(notes, "\n ") .. "\n cursor " .. cursor
-end
 
 test("in the piano roll, v with a count takes the notes in the cell under the cursor", function()
   T.start()

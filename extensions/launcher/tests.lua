@@ -332,96 +332,6 @@ test(
 
 local function screen(w, h) return table.concat(api.ui_snapshot(w or 120, h or 36), "\n") end
 
-test("launcher: the session view shows the slots and scenes, and its keys launch and stop", function()
-  start()
-  local t = synth("Lead", 0)
-  launcher.set_scene_name(0, "Verse")
-  paw.keymap.feed("<leader>vs")
-  eq(paw.ui.focused, "session", "shown and focused")
-  paw.cursor.set_part(t.id)
-  local text = screen()
-  eq(text:find("Session", 1, true) ~= nil, true, "its title")
-  eq(text:find("Verse", 1, true) ~= nil, true, "the scene's name")
-  eq(text:find("Lead", 1, true) ~= nil, true, "the part's name")
-  paw.keymap.feed("<CR>")
-  until_(function() return state(t.id).slot == 0 end, "Enter to launch", 5000)
-  eq(screen():find("1/1", 1, true) ~= nil, true, "what plays is shown, in which bar of its loop")
-  paw.keymap.feed("S")
-  until_(function() return state(t.id).stopped end, "S to stop", 10000)
-  paw.keymap.feed("B")
-  until_(function() return launcher.playing(t.id) == "arrangement" end, "B to go back", 10000)
-  paw.keymap.feed("jo")
-  eq(launcher.clip(t.id, 1) ~= nil, true, "o makes a clip in the next slot")
-  paw.keymap.feed("yyjp")
-  eq(launcher.clip(t.id, 2) ~= nil, true, "yanked and pasted into the one after")
-  paw.keymap.feed("x")
-  eq(launcher.clip(t.id, 2), nil, "x empties it")
-  paw.keymap.feed("k~")
-  eq(launcher.clip(t.id, 1).mode, "gate", "~ goes round the modes")
-  paw.keymap.feed("g~")
-  eq(launcher.clip(t.id, 1).legato, true, "g~ turns legato on")
-  paw.keymap.feed("r")
-  eq(api.part_get(t.id).armed, true, "r arms the part, as in every view")
-  eq(#paw.ui.keybar.check(), 0, "every key the key bar shows is mapped")
-  T.stop()
-  paw.ui.hide("session")
-end)
-
-test(
-  "launcher: the session view's pointer chooses, opens, moves and launches slots, and takes a clip dropped on it",
-  function()
-    start()
-    local act = require("launcher.view").act
-    local t = paw.add_part({ name = "Keys" })
-    local u = paw.add_part({ name = "Bass" })
-    local clip = t:add_clip({ start = 4, length = 4, notes = { { pitch = 60, start = 0, length = 1 } } })
-    paw.ui.show("session")
-    local id = act.open(t.id, 3)
-    eq(launcher.clip(t.id, 3).id, id, "a double click on an empty slot makes a clip there")
-    eq(paw.ui.views:get("pianoroll"):clip().id, id, "and opens it in the piano roll")
-    paw.ui.hide("pianoroll")
-    act.move(id, u.id, 5, false)
-    eq(launcher.clip(u.id, 5).id, id, "dragged to another part's slot")
-    act.move(id, t.id, 1, true)
-    eq(launcher.clip(t.id, 1) ~= nil and launcher.clip(u.id, 5) ~= nil, true, "with Ctrl, a copy")
-    act.choose(u.id, 0)
-    eq(
-      launcher.row .. " " .. paw.cursor.part_id() .. " " .. paw.ui.focused,
-      "0 " .. u.id .. " session",
-      "a click chooses"
-    )
-    -- A clip of the timeline let go over the view, as the window passes it on.
-    api.ui_snapshot(120, 36)
-    local win
-    for _, w in ipairs(require("paw.layout").windows(paw.ui.layout)) do
-      if w.view == "session" then win = w end
-    end
-    local cell = paw.canvas.cell
-    paw.cursor.set_part(t.id)
-    api.ui_snapshot(120, 36)
-    -- The first column, the second row of slots: under the title and the names.
-    paw.panes.pointer(
-      win.id,
-      { kind = "drop", x = 6 * cell.w, y = 3 * cell.h, clip = clip.id },
-      { cell = cell, cols = 120, rows = 12 }
-    )
-    local dropped = launcher.clip(t.id, 1)
-    eq(dropped ~= nil and api.clip_notes(dropped.id)[1].pitch, 60, "a copy of the dropped clip is in the slot")
-    eq(#api.clip_list(t.id), 1, "and the clip stays on the timeline")
-    act.press(u.id, 0)
-    until_(
-      function() return (launcher.state()[u.id] or {}).queued == "stop" or (launcher.state()[u.id] or {}).stopped end,
-      "a press on an empty slot to stop",
-      5000
-    )
-    launcher.stop(nil)
-    launcher.back(nil)
-    until_(function() return next(launcher.state()) == nil end, "all back", 10000)
-    T.stop()
-    paw.ui.hide("session")
-  end
-)
-
 -- The extension and the core ---------------------------------------------------
 
 test("launcher: the launcher unloads and loads again, and the project keeps its slots without it", function()
@@ -469,19 +379,51 @@ end
 --- Let time pass since the last press, so that the next is not a double click.
 local function apart() paw.mouse.forget() end
 
-test("launcher: Escape in the session view cancels and stays there", function()
-  start()
-  paw.ui.show("session")
-  paw.ui.focus("session")
-  paw.keymap.feed("3d")
-  paw.keymap.feed("<Esc><Esc>")
-  eq(
-    paw.ui.focused .. " " .. paw.keymap.pending() .. " " .. paw.keymap.mode,
-    "session  n",
-    "the count and operator are cancelled, the view stays"
-  )
-  paw.ui.hide("session")
-end)
+test(
+  "launcher: the session view's pointer chooses, opens, moves and launches slots, and takes a clip dropped on it",
+  function()
+    start()
+    local act = require("launcher.view").act
+    local t = paw.add_part({ name = "Keys" })
+    local u = paw.add_part({ name = "Bass" })
+    local clip = t:add_clip({ start = 4, length = 4, notes = { { pitch = 60, start = 0, length = 1 } } })
+    paw.ui.show("session")
+    local id = launcher.new_clip(t.id, 3)
+    act.move(id, u.id, 5, false)
+    eq(launcher.clip(u.id, 5).id, id, "dragged to another part's slot")
+    act.move(id, t.id, 1, true)
+    eq(launcher.clip(t.id, 1) ~= nil and launcher.clip(u.id, 5) ~= nil, true, "with Ctrl, a copy")
+    -- A clip of the timeline let go over the view, as the window passes it on.
+    api.ui_snapshot(120, 36)
+    local win
+    for _, w in ipairs(require("paw.layout").windows(paw.ui.layout)) do
+      if w.view == "session" then win = w end
+    end
+    local cell = paw.canvas.cell
+    paw.cursor.set_part(t.id)
+    api.ui_snapshot(120, 36)
+    -- The first column, the second row of slots: under the title and the names.
+    paw.panes.pointer(
+      win.id,
+      { kind = "drop", x = 6 * cell.w, y = 3 * cell.h, clip = clip.id },
+      { cell = cell, cols = 120, rows = 12 }
+    )
+    local dropped = launcher.clip(t.id, 1)
+    eq(dropped ~= nil and api.clip_notes(dropped.id)[1].pitch, 60, "a copy of the dropped clip is in the slot")
+    eq(#api.clip_list(t.id), 1, "and the clip stays on the timeline")
+    act.press(u.id, 0)
+    until_(
+      function() return (launcher.state()[u.id] or {}).queued == "stop" or (launcher.state()[u.id] or {}).stopped end,
+      "a press on an empty slot to stop",
+      5000
+    )
+    launcher.stop(nil)
+    launcher.back(nil)
+    until_(function() return next(launcher.state()) == nil end, "all back", 10000)
+    T.stop()
+    paw.ui.hide("session")
+  end
+)
 
 test(
   "launcher: the session view: a click chooses a slot, its play mark launches it, a double click makes a clip, a drag moves one",
@@ -529,6 +471,55 @@ test(
     paw.ui.hide("session")
   end
 )
+
+test("launcher: the session view shows the slots and scenes, and its keys launch and stop", function()
+  start()
+  local t = synth("Lead", 0)
+  launcher.set_scene_name(0, "Verse")
+  paw.keymap.feed("<leader>vs")
+  eq(paw.ui.focused, "session", "shown and focused")
+  paw.cursor.set_part(t.id)
+  local text = screen()
+  eq(text:find("Session", 1, true) ~= nil, true, "its title")
+  eq(text:find("Verse", 1, true) ~= nil, true, "the scene's name")
+  eq(text:find("Lead", 1, true) ~= nil, true, "the part's name")
+  paw.keymap.feed("<CR>")
+  until_(function() return state(t.id).slot == 0 end, "Enter to launch", 5000)
+  eq(screen():find("1/1", 1, true) ~= nil, true, "what plays is shown, in which bar of its loop")
+  paw.keymap.feed("S")
+  until_(function() return state(t.id).stopped end, "S to stop", 10000)
+  paw.keymap.feed("B")
+  until_(function() return launcher.playing(t.id) == "arrangement" end, "B to go back", 10000)
+  paw.keymap.feed("jo")
+  eq(launcher.clip(t.id, 1) ~= nil, true, "o makes a clip in the next slot")
+  paw.keymap.feed("yyjp")
+  eq(launcher.clip(t.id, 2) ~= nil, true, "yanked and pasted into the one after")
+  paw.keymap.feed("x")
+  eq(launcher.clip(t.id, 2), nil, "x empties it")
+  paw.keymap.feed("k~")
+  eq(launcher.clip(t.id, 1).mode, "gate", "~ goes round the modes")
+  paw.keymap.feed("g~")
+  eq(launcher.clip(t.id, 1).legato, true, "g~ turns legato on")
+  paw.keymap.feed("r")
+  eq(api.part_get(t.id).armed, true, "r arms the part, as in every view")
+  eq(#paw.ui.keybar.check(), 0, "every key the key bar shows is mapped")
+  T.stop()
+  paw.ui.hide("session")
+end)
+
+test("launcher: Escape in the session view cancels and stays there", function()
+  start()
+  paw.ui.show("session")
+  paw.ui.focus("session")
+  paw.keymap.feed("3d")
+  paw.keymap.feed("<Esc><Esc>")
+  eq(
+    paw.ui.focused .. " " .. paw.keymap.pending() .. " " .. paw.keymap.mode,
+    "session  n",
+    "the count and operator are cancelled, the view stays"
+  )
+  paw.ui.hide("session")
+end)
 
 test("launcher: the session view leaves VCAs out", function()
   start()

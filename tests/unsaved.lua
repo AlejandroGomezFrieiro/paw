@@ -32,61 +32,6 @@ test("a project opened from a MIDI file counts as unsaved work, and the window a
   eq(paw.project.unsaved(), false, "an empty untitled project has nothing to lose")
 end)
 
-test(":open, :edit, :new and :recent leave an imported project in place and say why", function()
-  local path = imported()
-  for _, line in ipairs({ ":open " .. path, ":edit " .. T.scratch .. "/other.json", ":new", ":recent" }) do
-    -- The last message, not how many: the list keeps the latest 500 only.
-    local before = paw.ui.messages[#paw.ui.messages]
-    T.keys(line .. "<CR>")
-    kept(line .. " left it")
-    eq(
-      paw.ui.messages[#paw.ui.messages] ~= before and said():find("unsaved work", 1, true) ~= nil,
-      true,
-      line .. " says why: " .. said()
-    )
-  end
-  T.keys(":q<CR>")
-  eq(said():find("unsaved work", 1, true) ~= nil, true, ":q is refused too")
-end)
-
-test("the ! form of each goes on and throws the work away", function()
-  local path = imported()
-  T.keys(":new!<CR>")
-  eq(#paw.parts(), 0, ":new! starts an empty project")
-  imported()
-  T.keys(":open! " .. path .. "<CR>")
-  eq(#paw.parts(), 1, ":open! opens the file again")
-  T.keys(":new<CR>")
-  kept(":new is refused again at once")
-  T.keys(":edit! " .. path .. "<CR>")
-  eq(#paw.parts(), 1, ":edit! opens it")
-  eq(paw.project.discarding(), false, "and the ! is over when it is done")
-end)
-
-test(":recover and picking a project from the file list are guarded", function()
-  imported()
-  local file = T.scratch .. "/guard-copy.json"
-  api.project_backup(file, {})
-  paw.autosave.recover(file)
-  kept(":recover left it")
-  eq(said():find("unsaved work", 1, true) ~= nil, true, "and said why")
-  paw.autosave.recover(file, { force = true })
-  eq(#paw.parts(), 1, "with force it opens the copy")
-  os.remove(file)
-  imported()
-  paw.pick.sources:get("files").on_choose({ kind = "project", path = file })
-  kept("the file picker left it")
-end)
-
-test("a saved project, or one with changes saved, is replaced without asking", function()
-  imported()
-  local file = T.scratch .. "/guard-saved.json"
-  paw.project.save(file)
-  eq(paw.project.unsaved(), false, "saved")
-  T.keys(":new<CR>")
-  eq(#paw.parts(), 0, ":new goes ahead")
-end)
-
 test("a new project with a part in it is unsaved work until it has a file", function()
   fresh()
   paw.add_part({ name = "Idea" })
@@ -97,3 +42,65 @@ test("a new project with a part in it is unsaved work until it has a file", func
   T.keys(":new!<CR>")
   eq(#paw.parts(), 0, "forced")
 end)
+
+test(
+  "each way to replace unsaved work is refused and says why, its ! form goes on, and saved work is replaced",
+  function()
+    local copy = T.scratch .. "/guard-copy.json"
+    local function keys(text)
+      return function() T.keys(text .. "<CR>") end
+    end
+    local ways = {
+      {
+        name = ":open",
+        refuse = function(path) T.keys(":open " .. path .. "<CR>") end,
+        force = function(path) T.keys(":open! " .. path .. "<CR>") end,
+        parts = 1,
+      },
+      {
+        name = ":edit",
+        refuse = keys(":edit " .. T.scratch .. "/other.json"),
+        force = function(path) T.keys(":edit! " .. path .. "<CR>") end,
+        parts = 1,
+      },
+      { name = ":new", refuse = keys(":new"), force = keys(":new!"), parts = 0 },
+      { name = ":recent", refuse = keys(":recent") },
+      { name = ":q", refuse = keys(":q") },
+      {
+        name = ":recover",
+        refuse = function() paw.autosave.recover(copy) end,
+        force = function() paw.autosave.recover(copy, { force = true }) end,
+        parts = 1,
+      },
+      {
+        name = "the file picker",
+        quiet = true,
+        refuse = function() paw.pick.sources:get("files").on_choose({ kind = "project", path = copy }) end,
+      },
+    }
+    for _, way in ipairs(ways) do
+      local path = imported()
+      api.project_backup(copy, {})
+      local before = paw.ui.messages[#paw.ui.messages]
+      way.refuse(path)
+      kept(way.name .. " leaves the work in place")
+      if not way.quiet then
+        eq(
+          paw.ui.messages[#paw.ui.messages] ~= before and said():find("unsaved work", 1, true) ~= nil,
+          true,
+          way.name .. " says why: " .. said()
+        )
+      end
+      if way.force then
+        way.force(path)
+        eq(#paw.parts(), way.parts, way.name .. "! goes on")
+        eq(paw.project.discarding(), false, way.name .. "!: the ! is over when it is done")
+      end
+    end
+    imported()
+    paw.project.save(T.scratch .. "/guard-saved.json")
+    eq(paw.project.unsaved(), false, "saved")
+    T.keys(":new<CR>")
+    eq(#paw.parts(), 0, "a saved project is replaced without asking")
+  end
+)

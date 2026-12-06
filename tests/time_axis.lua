@@ -8,21 +8,6 @@ local api = paw.api
 
 local W, H = 110, 24
 
-test("the axis puts a beat in the cell that holds it, and a stretch in the cells it covers", function()
-  local ax = paw.axis.new(0.3, math.sqrt(2))
-  for _, beat in ipairs({ 0.3, 1, 4.375, 7.25, 12 }) do
-    local exact = (beat - 0.3) * math.sqrt(2)
-    local x = ax:x_of(beat)
-    eq(x <= exact + 1e-9 and exact < x + 1, true, "beat " .. beat .. " at " .. exact .. " is in cell " .. x)
-    local from, to = ax:cell_span(x)
-    eq(from <= beat + 1e-9 and beat < to, true, "and the cell's span holds it")
-  end
-  -- A cell's left edge is in that cell, not the one before it.
-  eq(paw.axis.new(0, 4):x_of(2.25), 9, "an edge on a cell's left side")
-  eq({ paw.axis.new(0, 2):range(1, 1.1) }, { 2, 3 }, "a short stretch takes one cell")
-  eq({ paw.axis.new(0, 2):range(1, 2.5) }, { 2, 5 }, "a long one each cell it covers")
-end)
-
 -- The text and the background of each cell of the screen, row by row (from 0).
 local function frame()
   local f = api.ui_frame_snapshot(W, H)
@@ -203,6 +188,24 @@ local function check_aligned(what)
   eq(view.caret.x - at, ax:x_of(paw.cursor.beat), "the cursor, " .. where)
 end
 
+-- The take lanes against the ruler, as the owner sees them while recording:
+-- the clip starts between two cells (beat 4.375), at zoom 2, then with a
+-- time fold at a zoom with a fraction.
+test("the axis puts a beat in the cell that holds it, and a stretch in the cells it covers", function()
+  local ax = paw.axis.new(0.3, math.sqrt(2))
+  for _, beat in ipairs({ 0.3, 1, 4.375, 7.25, 12 }) do
+    local exact = (beat - 0.3) * math.sqrt(2)
+    local x = ax:x_of(beat)
+    eq(x <= exact + 1e-9 and exact < x + 1, true, "beat " .. beat .. " at " .. exact .. " is in cell " .. x)
+    local from, to = ax:cell_span(x)
+    eq(from <= beat + 1e-9 and beat < to, true, "and the cell's span holds it")
+  end
+  -- A cell's left edge is in that cell, not the one before it.
+  eq(paw.axis.new(0, 4):x_of(2.25), 9, "an edge on a cell's left side")
+  eq({ paw.axis.new(0, 2):range(1, 1.1) }, { 2, 3 }, "a short stretch takes one cell")
+  eq({ paw.axis.new(0, 2):range(1, 2.5) }, { 2, 5 }, "a long one each cell it covers")
+end)
+
 test("each row, the ruler, the playhead and the cursor put a beat in one column at each zoom and scroll", function()
   scenario()
   -- The cursor to the clip's start, off the grid, then along it.
@@ -237,9 +240,6 @@ test("the columns stay one after a time fold, at each zoom", function()
   check_aligned("a fold, a zoom with a fraction")
 end)
 
--- The take lanes against the ruler, as the owner sees them while recording:
--- the clip starts between two cells (beat 4.375), at zoom 2, then with a
--- time fold at a zoom with a fraction.
 test("the takes, the clips, the lanes and the ruler line up on the screen", function()
   scenario()
   T.keys("wzi")
@@ -249,82 +249,6 @@ test("the takes, the clips, the lanes and the ruler line up on the screen", func
   T.keys(":zoom 1.4142<CR>")
   T.settle()
   T.expect_screen("takes_fold", 100, 16, { rows = { 1, 12 } })
-end)
-
-test("a selection made with the keys covers the cells of its beats", function()
-  scenario()
-  T.keys("zizi")
-  T.keys("wv3l")
-  T.settle()
-  local view = paw.ui.views:get("arrange")
-  local rows = frame()
-  local vox = rows[row_with(rows, "Vox")]
-  local at = rule_of(rows)
-  local visual = require("paw.theme").groups.Visual.bg
-  local first, last
-  for x = at + 1, #vox do
-    if vox[x][2] == visual then
-      first, last = first or x - at - 1, x - at - 1
-    end
-  end
-  local region = paw.selection.extent()
-  eq({ first, last + 1 }, { view.axis:range(region.c0, region.c1) }, "the selection's cells")
-  T.keys("<Esc>")
-end)
-
-test("the cursor keeps its exact beat and the ruler's column over a long run of keys", function()
-  api.engine_restart({ test_input = { frequency = 440, level = -12, channels = 2 } })
-  T.after(function() api.engine_restart({}) end)
-  T.start()
-  paw.ui.focus("arrange")
-  paw.project.tempo = 120
-  paw.opt.grid = 0.25
-  -- A take punched in and out between two grid lines, as a recording leaves it.
-  local mic = paw.add_part({ name = "mic" })
-  mic.input, mic.armed = "1", true
-  paw.transport.punch_start, paw.transport.punch_end, paw.transport.punch_enabled = 4.375, 6.625, true
-  T.after(function() paw.transport.punch_enabled = false end)
-  paw.transport.seek(3)
-  paw.transport.record()
-  T.until_beat(7)
-  T.stop()
-  paw.flush()
-  local take = mic:clips()[1]:get()
-  eq(take.start .. "+" .. take.length, "4.375+2.25", "the take, off the grid at both ends")
-  paw.cursor.set_part(mic.id)
-  paw.cursor.set_beat(0)
-  local view = paw.ui.views:get("arrange")
-  local function at(keys, beat)
-    T.keys(keys)
-    T.settle()
-    eq(paw.cursor.beat, beat, "the cursor's beat after " .. keys)
-    -- The frame first: the caret and the axis are those of the frame drawn last.
-    local rule = rule_of(frame())
-    eq(view.caret.x - rule, view.axis:x_of(beat), "its column after " .. keys .. " at zoom " .. paw.opt.zoom)
-  end
-  -- The clip's edges are exact, and a grid key goes to a grid line.
-  at("w", 4.375)
-  at("l", 4.5)
-  at("3l", 5.25)
-  at("e", 6.5)
-  at("h", 6.25)
-  at("b", 4.375)
-  at("zi", 4.375)
-  at("2h", 4)
-  at(":zoom 1.4142<CR>", 4)
-  at("8l", 6)
-  at("zl", 6)
-  at("0", 0)
-  -- A tenth of a beat: thirty steps there and back are exact.
-  paw.opt.grid = 0.1
-  for _ = 1, 30 do
-    T.keys("l")
-  end
-  at("", 3)
-  at("30h", 0)
-  -- A tempo change moves no beat.
-  api.tempo_set(2, 90)
-  at("7l", 0.7)
 end)
 
 --- The columns of a glyph on a row of the timeline, from 0.
@@ -410,6 +334,82 @@ end
 -- A 6/8 section at bar 47, whose number the ruler draws: the meter mark, the
 -- section, the clip and the cursor all start in one column, and the bar
 -- number gives way to the value.
+test("a selection made with the keys covers the cells of its beats", function()
+  scenario()
+  T.keys("zizi")
+  T.keys("wv3l")
+  T.settle()
+  local view = paw.ui.views:get("arrange")
+  local rows = frame()
+  local vox = rows[row_with(rows, "Vox")]
+  local at = rule_of(rows)
+  local visual = require("paw.theme").groups.Visual.bg
+  local first, last
+  for x = at + 1, #vox do
+    if vox[x][2] == visual then
+      first, last = first or x - at - 1, x - at - 1
+    end
+  end
+  local region = paw.selection.extent()
+  eq({ first, last + 1 }, { view.axis:range(region.c0, region.c1) }, "the selection's cells")
+  T.keys("<Esc>")
+end)
+
+test("the cursor keeps its exact beat and the ruler's column over a long run of keys", function()
+  api.engine_restart({ test_input = { frequency = 440, level = -12, channels = 2 } })
+  T.after(function() api.engine_restart({}) end)
+  T.start()
+  paw.ui.focus("arrange")
+  paw.project.tempo = 120
+  paw.opt.grid = 0.25
+  -- A take punched in and out between two grid lines, as a recording leaves it.
+  local mic = paw.add_part({ name = "mic" })
+  mic.input, mic.armed = "1", true
+  paw.transport.punch_start, paw.transport.punch_end, paw.transport.punch_enabled = 4.375, 6.625, true
+  T.after(function() paw.transport.punch_enabled = false end)
+  paw.transport.seek(3)
+  paw.transport.record()
+  T.until_beat(7)
+  T.stop()
+  paw.flush()
+  local take = mic:clips()[1]:get()
+  eq(take.start .. "+" .. take.length, "4.375+2.25", "the take, off the grid at both ends")
+  paw.cursor.set_part(mic.id)
+  paw.cursor.set_beat(0)
+  local view = paw.ui.views:get("arrange")
+  local function at(keys, beat)
+    T.keys(keys)
+    T.settle()
+    eq(paw.cursor.beat, beat, "the cursor's beat after " .. keys)
+    -- The frame first: the caret and the axis are those of the frame drawn last.
+    local rule = rule_of(frame())
+    eq(view.caret.x - rule, view.axis:x_of(beat), "its column after " .. keys .. " at zoom " .. paw.opt.zoom)
+  end
+  -- The clip's edges are exact, and a grid key goes to a grid line.
+  at("w", 4.375)
+  at("l", 4.5)
+  at("3l", 5.25)
+  at("e", 6.5)
+  at("h", 6.25)
+  at("b", 4.375)
+  at("zi", 4.375)
+  at("2h", 4)
+  at(":zoom 1.4142<CR>", 4)
+  at("8l", 6)
+  at("zl", 6)
+  at("0", 0)
+  -- A tenth of a beat: thirty steps there and back are exact.
+  paw.opt.grid = 0.1
+  for _ = 1, 30 do
+    T.keys("l")
+  end
+  at("", 3)
+  at("30h", 0)
+  -- A tempo change moves no beat.
+  api.tempo_set(2, 90)
+  at("7l", 0.7)
+end)
+
 test("a meter change at a bar with a number keeps the column of its bar", function()
   T.start()
   paw.ui.focus("arrange")

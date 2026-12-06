@@ -127,6 +127,35 @@ local function iplug_chunk(strings, values, extra)
   return table.concat(out)
 end
 
+test("plugstate: JUCE's VST3 wrapper that replaces a VST2 plugin (VstW and an FXB or FXP chunk)", function()
+  local fw = load()
+  local b = bytes_of()
+  local juce = require("plugstate.juce")
+  local function be(n)
+    return string.char(math.floor(n / 16777216) % 256, math.floor(n / 65536) % 256, math.floor(n / 256) % 256, n % 256)
+  end
+  local tree = juce.write(juce.tree("ControlData", { { "gain", 0.5 } }))
+  local bank = "FBCh" .. be(2) .. "Bass" .. be(66050) .. be(0) .. ("\0"):rep(128) .. be(#tree) .. tree
+  local program = "FPCh" .. be(1) .. "Bass" .. be(66050) .. be(1) .. ("Init"):rep(7) .. be(#tree) .. tree
+  for _, chunk in ipairs({ bank, program }) do
+    local data = "VstW" .. be(8) .. be(1) .. be(0) .. "CcnK" .. be(#chunk) .. chunk
+    local state = b.base64(b.le32(#data) .. data .. b.le32(0))
+    local doc = fw.open(state, "vst3")
+    eq(doc.framework, "juce", "a JUCE state")
+    eq(
+      table.concat(doc:layer_names(), " "),
+      "vst3 vstw valuetree",
+      "the layers: " .. table.concat(doc:layer_names(), " ")
+    )
+    eq(doc:get("/ControlData@gain"), 0.5, "the tree in the chunk")
+    eq(doc:write(), state, "written back the same")
+    doc:set("/ControlData@name", "a longer value than before")
+    local again = fw.open(doc:write(), "vst3")
+    eq(again:get("/ControlData@name"), "a longer value than before", "a change, with the sizes of the chunk")
+    eq(again:get("/ControlData@gain"), 0.5, "and the rest")
+  end
+end)
+
 test("plugstate: an iPlug2 state gives its parameters by name, with the host's list of them", function()
   local fw = load()
   local b = bytes_of()
@@ -160,35 +189,6 @@ test("plugstate: an iPlug2 state gives its parameters by name, with the host's l
   eq(c.framework, "iplug2", "the hint of the binary")
   eq(c:param("gain"), 0.5, "the first double is the first parameter")
   eq(c:write(), plain, "written back the same")
-end)
-
-test("plugstate: JUCE's VST3 wrapper that replaces a VST2 plugin (VstW and an FXB or FXP chunk)", function()
-  local fw = load()
-  local b = bytes_of()
-  local juce = require("plugstate.juce")
-  local function be(n)
-    return string.char(math.floor(n / 16777216) % 256, math.floor(n / 65536) % 256, math.floor(n / 256) % 256, n % 256)
-  end
-  local tree = juce.write(juce.tree("ControlData", { { "gain", 0.5 } }))
-  local bank = "FBCh" .. be(2) .. "Bass" .. be(66050) .. be(0) .. ("\0"):rep(128) .. be(#tree) .. tree
-  local program = "FPCh" .. be(1) .. "Bass" .. be(66050) .. be(1) .. ("Init"):rep(7) .. be(#tree) .. tree
-  for _, chunk in ipairs({ bank, program }) do
-    local data = "VstW" .. be(8) .. be(1) .. be(0) .. "CcnK" .. be(#chunk) .. chunk
-    local state = b.base64(b.le32(#data) .. data .. b.le32(0))
-    local doc = fw.open(state, "vst3")
-    eq(doc.framework, "juce", "a JUCE state")
-    eq(
-      table.concat(doc:layer_names(), " "),
-      "vst3 vstw valuetree",
-      "the layers: " .. table.concat(doc:layer_names(), " ")
-    )
-    eq(doc:get("/ControlData@gain"), 0.5, "the tree in the chunk")
-    eq(doc:write(), state, "written back the same")
-    doc:set("/ControlData@name", "a longer value than before")
-    local again = fw.open(doc:write(), "vst3")
-    eq(again:get("/ControlData@name"), "a longer value than before", "a change, with the sizes of the chunk")
-    eq(again:get("/ControlData@gain"), 0.5, "and the rest")
-  end
 end)
 
 test("plugstate: a Dplug state gives its normalized parameters by name, and its own data", function()
@@ -513,7 +513,8 @@ for _, c in ipairs(live) do
         (fw.open(state, c.format, { param_info = api.device_get(d.id).param_info, hint = c.hint }):get(c.path))
       )
       eq(back ~= nil, true, "u takes it back")
-    end
+    end,
+    { tier = "release" }
   )
 end
 
@@ -610,5 +611,6 @@ test(
       true,
       string.format("after the point the preset plays (%.4f, %.4f, %.4f)", first, rms(0.5, seconds - 0.1), second)
     )
-  end
+  end,
+  { tier = "release" }
 )

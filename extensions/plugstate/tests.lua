@@ -367,7 +367,8 @@ test(
     local bad, why2 = plugstate.set(amp.id, "block3", T.scratch .. "/none.nam")
     eq(bad, nil, "a file that is not there")
     eq(why2 ~= nil, true, "says why")
-  end
+  end,
+  { tier = "release" }
 )
 
 test("plugstate: Soundshed Guitar presets of a pack, scenes and block models", function()
@@ -438,7 +439,7 @@ test("plugstate: Soundshed Guitar presets of a pack, scenes and block models", f
     eq(ok, true, "LV2: " .. tostring(err))
     same(sound(), after, "LV2: the preset sounds as in VST3")
   end
-end)
+end, { tier = "release" })
 
 -- --- the JUCE layer ---------------------------------------------------------------
 
@@ -686,7 +687,7 @@ test("plugstate: the JUCE layer reads TONE3000's real states byte for byte in ea
     end
   end
   eq(seen, 3, "the three formats")
-end)
+end, { tier = "release" })
 
 test("plugstate: Musio's state through the JUCE layer (needs PAW_TEST_MUSIO)", function()
   local pkg, why = package("PAW_TEST_MUSIO")
@@ -708,7 +709,7 @@ test("plugstate: Musio's state through the JUCE layer (needs PAW_TEST_MUSIO)", f
   eq(plugstate.slot(d.id, "room").value, "Cathedral", "the plugin takes the room of its reverb from the state")
   keys("u")
   eq(plugstate.slot(d.id, "room").value, "Scoring Stage", "u takes it back")
-end)
+end, { tier = "release" })
 
 -- --- state lanes ---------------------------------------------------------------
 -- A model, a preset or a snapshot on the device's state lane changes at its
@@ -861,7 +862,7 @@ test("plugstate: a state lane switches TONE3000's preset through its state, at t
   local late = at + info.sample_rate
   T.near(rms(lane, late, late + 9600), rms(b, late, late + 9600), 0.003, "the second preset after the point")
   T.near(rms(lane, 9600, at - 9600), rms(a, 9600, at - 9600), 0.003, "the first before it, from the start")
-end)
+end, { tier = "release" })
 
 test(
   "plugstate: a state lane switches Soundshed Guitar's scene through its state, at the point, in every render",
@@ -903,7 +904,8 @@ test(
     eq(first_difference(again, lane, 2), nil, "a second render is the same")
     local late = at + info.sample_rate
     T.near(rms(lane, late, late + 9600), rms(b, late, late + 9600), 0.003, "the second scene after the point")
-  end
+  end,
+  { tier = "release" }
 )
 
 --- Play from the start until the playhead is past `beat` and `done()`
@@ -955,5 +957,6 @@ test(
       function() return plugstate.slot(tone.id).value == b end,
       "TONE3000 to hold the second preset once the playhead is past its point"
     )
-  end
+  end,
+  { tier = "release" }
 )
