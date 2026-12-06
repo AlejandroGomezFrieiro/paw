@@ -4,7 +4,7 @@ title: 'Live frame follow-ups: status line, transport_get and real_ms per frame'
 status: To Do
 assignee: []
 created_date: '2026-12-02T08:27:00Z'
-updated_date: '2026-12-06T07:59:00Z'
+updated_date: '2026-12-06T19:54:00Z'
 labels:
   - agent:worker
   - m-23
@@ -38,4 +38,6 @@ From m-23 R6 (2026-12-02). While playing, a live frame still spends about 300 K 
 12-02: waits for TASK-617 (Rust draws, Lua describes), which may absorb or change it.
 
 12-06: absorbed by TASK-643 (writer dirty rows, D3a) and TASK-648 (status line and live frames, D5) of the TASK-617 plan.
+
+Absorbed by TASK-648 (status line and live frames in Rust: a frame under 0.3 M, 0 render_live). The three points that its criteria do not name are in a note of TASK-648. Archived, no work left here.
 <!-- SECTION:NOTES:END -->

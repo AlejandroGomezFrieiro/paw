@@ -4,12 +4,12 @@ title: 'Plugin state read back: three follow-ups of the review'
 status: To Do
 assignee: []
 created_date: '2026-11-24T16:31:00Z'
-updated_date: '2026-11-29T17:45:00Z'
+updated_date: '2026-12-06T19:54:00Z'
 labels:
   - engine
   - test
   - agent:worker
-milestone: m-6
+milestone: m-18
 dependencies: []
 priority: low
 ordinal: 693000
@@ -35,3 +35,9 @@ From the Opus review of the stepped-plugins branch (ADR 0040).
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Milestone moved from m-6 to m-18: these are follow-ups of a review and they do not gate the release.
+<!-- SECTION:NOTES:END -->

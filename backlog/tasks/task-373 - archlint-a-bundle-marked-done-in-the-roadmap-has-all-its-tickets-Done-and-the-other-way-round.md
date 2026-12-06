@@ -6,11 +6,12 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-11-24T14:30:00Z'
+updated_date: '2026-12-06T19:54:00Z'
 labels:
   - tooling
   - architecture
   - agent:worker
-milestone: m-6
+milestone: m-7
 dependencies: []
 priority: medium
 ordinal: 585000
@@ -33,3 +34,9 @@ Retro 2026-11-24: the roadmap marked HD and TM2 done while TASK-323 and TASK-328
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Milestone moved from m-6 to m-7: this is a local dev tool (archlint).
+<!-- SECTION:NOTES:END -->
