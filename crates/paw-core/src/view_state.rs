@@ -1,10 +1,11 @@
 //! The state of the views of each seat that the kernel keeps: the edit
-//! cursor of the seat, and the scroll of each window. `paw.cursor` and the
+//! cursor of the seat, and the scroll and the scope of each window. `paw.cursor` and the
 //! views read and write it through `paw.api`. It is view state: no undo
 //! step, and the project does not save it. A reload of the Lua state keeps
 //! it.
 //!
-//! A change reaches Lua as an event (`cursor.moved`, `view.scrolled`) at
+//! A change reaches Lua as an event (`cursor.moved`, `view.scrolled`,
+//! `scope.changed`) at
 //! the end of the turn, one for each seat and window, and only when a Lua
 //! listener of the event exists. With no listener, a move calls no Lua.
 
@@ -16,6 +17,11 @@ use serde::{Deserialize, Serialize};
 use crate::clipfile::TPQ;
 use crate::events::{CursorMoved, KernelEvent, ViewScrolled};
 use crate::model::Id;
+
+mod scope;
+
+pub(crate) use scope::{Levels, ScopeLevel};
+use scope::Scopes;
 
 /// A seat: 0 for the instance, else the connection that took it.
 pub(crate) type SeatId = u64;
@@ -114,11 +120,14 @@ struct ScrolledView {
 struct Seat {
     cursor: Told<Cursor>,
     scrolls: HashMap<ScrollKey, Told<Scroll>>,
+    scopes: Scopes,
 }
 
 impl Seat {
-    fn starting_at(cursor: Cursor) -> Self {
-        Self { cursor: Told::new(cursor), scrolls: HashMap::new() }
+    /// A new seat: the cursor `cursor`, and the scopes of `instance` as
+    /// told, because its windows are copies of those of the instance.
+    fn starting_at(cursor: Cursor, instance: Option<&Scopes>) -> Self {
+        Self { cursor: Told::new(cursor), scrolls: HashMap::new(), scopes: instance.map(Scopes::started_from).unwrap_or_default() }
     }
 }
 
@@ -156,30 +165,36 @@ pub(crate) struct ViewStates {
     revision: u64,
     /// The engine plays MIDI input on the part of the cursor of the instance.
     follows: bool,
+    /// Goes up at each change of the scope of a window of any seat: Lua
+    /// keeps the scopes that it read until it changes.
+    scope_revision: u64,
 }
 
 impl Default for ViewStates {
     fn default() -> Self {
         Self {
             seat: 0,
-            seats: BTreeMap::from([(0, Seat::starting_at(Cursor::default()))]),
+            seats: BTreeMap::from([(0, Seat::starting_at(Cursor::default(), None))]),
             views: Vec::new(),
             view_ids: HashMap::new(),
             listened: Listened::default(),
             closed: None,
             revision: 0,
             follows: false,
+            scope_revision: 0,
         }
     }
 }
 
-/// The event names of [`KernelEvent::CursorMoved`] and [`KernelEvent::ViewScrolled`].
+/// The event names of [`KernelEvent::CursorMoved`], [`KernelEvent::ViewScrolled`]
+/// and [`KernelEvent::ScopeChanged`].
 const CURSOR_MOVED: &str = "cursor.moved";
 const VIEW_SCROLLED: &str = "view.scrolled";
+const SCOPE_CHANGED: &str = "scope.changed";
 
 impl ViewStates {
-    /// Make it the turn of `seat`. A new seat starts with the cursor of
-    /// the instance.
+    /// Make it the turn of `seat`. A new seat starts with the cursor and
+    /// the scopes of the instance, with no event.
     pub(crate) fn enter(&mut self, seat: SeatId) {
         self.seat = seat;
         self.seat_mut();
@@ -196,8 +211,12 @@ impl ViewStates {
     }
 
     fn seat_mut(&mut self) -> &mut Seat {
-        let start = self.seats.get(&0).map_or_else(Cursor::default, |instance| instance.cursor.now);
-        self.seats.entry(self.seat).or_insert_with(|| Seat::starting_at(start))
+        if !self.seats.contains_key(&self.seat) {
+            let instance = self.seats.get(&0);
+            let seat = Seat::starting_at(instance.map_or_else(Cursor::default, |instance| instance.cursor.now), instance.map(|instance| &instance.scopes));
+            self.seats.insert(self.seat, seat);
+        }
+        self.seats.get_mut(&self.seat).expect("the seat of the turn was made above")
     }
 
     /// The seat whose turn it is.
@@ -228,8 +247,10 @@ impl ViewStates {
         self.closed = self.seats.get(&0).map(|instance| instance.cursor.now);
         for seat in self.seats.values_mut() {
             seat.cursor.now = Cursor::default();
+            seat.scopes.clear();
         }
         self.revision += 1;
+        self.scope_revision += 1;
     }
 
     /// The cursor of the instance before the last project opened.
@@ -305,6 +326,32 @@ impl ViewStates {
         self.seat_mut().scrolls.remove(&ScrollKey { window, view });
     }
 
+    /// The scope stack of the window `window` in the seat whose turn it is,
+    /// outermost first. Empty: the whole song.
+    pub(crate) fn scope(&self, window: WindowId) -> &[ScopeLevel] {
+        self.seats.get(&self.seat).map_or(&[], |seat| seat.scopes.get(window))
+    }
+
+    /// Show the scope `levels` in the window `window`. The event
+    /// `scope.changed` tells a listener at the end of the turn.
+    pub(crate) fn set_scope(&mut self, window: WindowId, levels: Levels) {
+        if self.seat_mut().scopes.set(window, levels) {
+            self.scope_revision += 1;
+        }
+    }
+
+    /// Give a window that starts now (a split, a window of a saved screen)
+    /// the scope `levels`, with no event. Empty levels forget the window.
+    pub(crate) fn start_scope(&mut self, window: WindowId, levels: Levels) {
+        self.seat_mut().scopes.start(window, levels);
+        self.scope_revision += 1;
+    }
+
+    /// A number that goes up at each change of the scope of a window.
+    pub(crate) fn scope_revision(&self) -> u64 {
+        self.scope_revision
+    }
+
     /// A Lua listener of the event or pattern `pattern` came (`on`), or the
     /// last one went.
     pub(crate) fn listen(&mut self, pattern: &str, on: bool) {
@@ -324,16 +371,20 @@ impl ViewStates {
         self.seats.retain(|&id, _| id == 0);
         for seat in self.seats.values_mut() {
             seat.scrolls.clear();
+            seat.scopes.clear();
         }
+        self.scope_revision += 1;
     }
 
     /// The events of the changes since the last call, for the events that
     /// a Lua listener listens for: one for each seat whose cursor moved,
-    /// and one for each window that scrolled. Lua is told of each change
-    /// once, also of the changes that no listener hears.
+    /// one for each window that scrolled, and one for each window that
+    /// shows another scope. Lua is told of each change once, also of the
+    /// changes that no listener hears.
     pub(crate) fn take_events(&mut self) -> Vec<KernelEvent> {
         let moves = self.listened.hears(CURSOR_MOVED);
         let scrolls = self.listened.hears(VIEW_SCROLLED);
+        let scopes = self.listened.hears(SCOPE_CHANGED);
         let mut events = Vec::new();
         for (&id, seat) in &mut self.seats {
             if let Some(cursor) = seat.cursor.tell()
@@ -357,6 +408,10 @@ impl ViewStates {
                     top: scroll.top,
                 })
             }));
+            let shown = seat.scopes.tell(id);
+            if scopes {
+                events.extend(shown.into_iter().map(KernelEvent::ScopeChanged));
+            }
         }
         events
     }

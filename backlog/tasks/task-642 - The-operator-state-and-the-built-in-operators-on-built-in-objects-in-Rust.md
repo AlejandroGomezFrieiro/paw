@@ -4,7 +4,7 @@ title: The operator state and the built-in operators on built-in objects in Rust
 status: To Do
 assignee: []
 created_date: '2026-12-06T07:58:00Z'
-updated_date: '2026-12-06T09:15:00Z'
+updated_date: '2026-12-06T21:36:00Z'
 labels:
   - agent:builder
 milestone: m-23
@@ -43,4 +43,6 @@ D2c of the plan of TASK-617 (ADR 0127, Rust draws and Lua describes). Size L. Re
 
 <!-- SECTION:NOTES:BEGIN -->
 12-06 triage: take TASK-355 (each action declares how it joins dot repeat and undo) into this ticket, with TASK-641.
+
+From the review of TASK-639 and TASK-640: in the arrange view `]z` runs the eager `]` (the pan, role second+) and the keymap takes it back with an undo when `z` comes (an edit and its undo for a key that only changes the view). Decided: `]` waits for the next key only when a longer binding exists in the current scope (Vim timeout). Guard: `]z` with no listener gives 0 change events. Also: a Rust operator that moves the things of a selection set updates their refs in the kernel's set.
 <!-- SECTION:NOTES:END -->

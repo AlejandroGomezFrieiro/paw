@@ -1006,14 +1006,7 @@ local record contracts
   --- What a scope is made from (paw/scope.tl). A group or a region scope
   --- follows its source: a part added to the group, or the region moved,
   --- changes the scope.
-  enum ScopeKind
-    "group"
-    "part"
-    "parts"
-    "region"
-    "range"
-    "nest"
-  end
+  type ScopeKind = types.ScopeKind
 
   --- A scope: what a window shows of the song (paw/scope.tl). `id` is the
   --- group, part, region or subproject ("nest") it is made of; `parts` a
@@ -1117,7 +1110,6 @@ local record contracts
     hidden: boolean
     opts: {string: string | number | boolean}
     state: {string: string | number | boolean}
-    scope: Scope
     folds: {Fold}
     foldlevel: integer
     vzoom: VZoom
