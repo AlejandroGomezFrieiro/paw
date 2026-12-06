@@ -74,6 +74,11 @@ function of the module. It has no body, no local value and no comment.
 `tools/apidoc.lua check` fails when one is out of date. A module with no
 declaration is read from its source.
 
+After you change a signature, an out-of-date declaration can stop the
+build of the runtime, and then `tools/apidoc.lua` cannot start. Run
+`tools/apidoc.sh regen`: it makes the declarations from the sources in
+the tree, with no build.
+
 The first check in a run reads the types of all of them, and that time is
 not part of the time limit on Lua. The cache key of a file includes a hash
 of the types, so a file compiles again when the types of paw change. A file

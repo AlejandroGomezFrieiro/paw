@@ -509,7 +509,7 @@ M.add(
 local function takes_global(problem: Problem): boolean
   return problem.kind == "warning"
     and problem.msg == "variable shadows previous declaration of 'paw'"
-    and problem.file:find("^runtime/lua/paw/") ~= nil
+    and (problem.file:find("^runtime/lua/paw/") or problem.file:find("/runtime/lua/paw/", 1, true)) ~= nil
 end
 
 --- The Teal configuration of the source tree (tlconfig.lua): the

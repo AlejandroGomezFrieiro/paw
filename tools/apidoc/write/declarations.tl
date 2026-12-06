@@ -1,18 +1,5 @@
--- The writer of the declarations of the runtime: for each module of
--- runtime/lua written in Teal, runtime/types/<the module's path>.d.tl. A
--- declaration keeps what the types of the module need: the records, the
--- enums and the aliases of types, with no comment, and the signature of each
--- function that the file defines as a field of its record. The bodies, the
--- local values and the comments go. A check that reads a declaration reads
--- a few lines for a module of thousands (docs/explanation/about-teal.md).
---
--- A module that does not end with `return` of one of its own records (a
--- view table, a function, a value) has no declaration: a check reads its
--- source.
 local names = require("apidoc.names")
 
--- The parts of the Teal compiler (runtime/lua/tl.lua) that this file reads:
--- a node of the syntax tree, by the fields that each kind of node has.
 local record Node is {Node}
   kind: string
   tk: string
@@ -73,8 +60,8 @@ local function lines_of(text: string): {string}
   return out
 end
 
--- A line without its comment, or nil when it is only a comment. A `--`
--- inside a text between quotes stays.
+--- A line without its comment, or nil when it is only a comment. A `--`
+--- inside a text between quotes stays.
 local function code_of(line: string): string
   if line:match("^%s*%-%-") then
     return nil
@@ -93,8 +80,8 @@ local function code_of(line: string): string
   end
 end
 
--- The lines `from` to `to` of `lines` without comments, and without the
--- blank lines at their ends.
+--- The lines `from` to `to` of `lines` without comments, and without the
+--- blank lines at their ends.
 local function code_lines(lines: {string}, from: integer, to: integer): {string}
   local out: {string} = {}
   for i = from, to do
@@ -109,7 +96,7 @@ local function code_lines(lines: {string}, from: integer, to: integer): {string}
   return out
 end
 
--- The text of the lines `from` to `to`, cut at column `x` of the line `to`.
+--- The text of the lines `from` to `to`, cut at column `x` of the line `to`.
 local function until_column(lines: {string}, from: integer, to: integer, x: integer): string
   local cut: {string} = {}
   for i = from, to do
@@ -119,8 +106,8 @@ local function until_column(lines: {string}, from: integer, to: integer, x: inte
   return (table.concat(code_lines(cut, 1, #cut), " "):gsub("%s+", " "):gsub("%s+$", ""))
 end
 
--- The field of a record that a `function Owner.name(...)` or
--- `function Owner:name(...)` statement defines: `name: function(...)`.
+--- The field of a record that a `function Owner.name(...)` or
+--- `function Owner:name(...)` statement defines: `name: function(...)`.
 local function field_of(statement: Node, lines: {string}, owner: string): string, string
   local header = until_column(lines, statement.y, statement.body.y, statement.body.x)
   local separator, name, rest = header:match("^function%s+[%w_]+([.:])([%w_]+)(.*)$")
@@ -146,8 +133,8 @@ local function is_record(statement: Node): boolean
   return def and KEPT_TYPES[def.typename] or false
 end
 
--- Whether `text` names the type `name`: after `name.`, or where a type goes.
--- A word that a `:` or `?:` follows is the name of a parameter or a field.
+--- Whether `text` names the type `name`: after `name.`, or where a type goes.
+--- A word that a `:` or `?:` follows is the name of a parameter or a field.
 local function uses(quoted: string, name: string): boolean
   local text = quoted:gsub('"[^"]*"', '""')
   if text:find("%f[%w_]" .. name .. "%.") then
@@ -169,9 +156,9 @@ local function uses(quoted: string, name: string): boolean
   return false
 end
 
--- Put `field` in the record at the end of `path` (`{"M", "Axis"}` is the
--- record `Axis` in the record `M`) in the lines `body` of the outer record,
--- unless it has a field of that name already.
+--- Put `field` in the record at the end of `path` (`{"M", "Axis"}` is the
+--- record `Axis` in the record `M`) in the lines `body` of the outer record,
+--- unless it has a field of that name already.
 local function add_field(body: {string}, path: {string}, name: string, field: string)
   local at = 1
   local finish: integer
@@ -213,7 +200,12 @@ local function add_field(body: {string}, path: {string}, name: string, field: st
   table.insert(body, finish, inner .. field)
 end
 
---- The declaration of a module, or nil when it has none.
+--- The declaration of a module, or nil when it has none. It keeps the
+--- records, the aliases and the signature of each function, and no body,
+--- local value or comment. A module that does not end with `return` of one
+--- of its own records (or of `setmetatable` on one) has none: a check reads
+--- its source. When a stale declaration stops the build of the runtime, run
+--- `tools/apidoc.sh regen`.
 function declarations.text(path: string, text: string): string
   compiler = compiler or (require as function(string): Compiler)("tl")
   local tree, errors = compiler.parse(text, path)

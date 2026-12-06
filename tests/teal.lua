@@ -215,3 +215,15 @@ test("teal: a check reads the declarations of the runtime, not its sources", fun
   eq(#found, 0, "no error")
   eq(table.concat(sources, " "), "", "a module of the runtime read from its source")
 end)
+
+test("teal: the shadow of the global paw is not counted in a module of the runtime", function()
+  local text = "local paw = (_G as {string:any}).paw\nreturn paw\n"
+  local inside = T.scratch .. "/teal/shadow/runtime/lua/paw/inside.tl"
+  local outside = T.scratch .. "/teal/shadow/other/outside.tl"
+  write(inside, text)
+  write(outside, text)
+  eq(#paw.lang.check({ inside }), 0, "a module of the runtime, by an absolute path")
+  local found = paw.lang.check({ outside })
+  eq(#found, 1, "another file still has the warning")
+  eq(found[1].kind, "warning", "a warning")
+end)
