@@ -974,10 +974,8 @@ mod tests {
         assert_eq!(bakes.status(&1), Status::Ready);
     }
 
-    /// A bake that plays or is visible takes the place of a background
-    /// bake at the next poll; an export does not preempt.
     #[test]
-    fn a_playing_or_visible_bake_takes_the_place_of_a_background_bake_and_an_export_waits() {
+    fn playing_takes_the_place_of_the_oldest_background_bake() {
         let mut bakes: Scheduler<u32> = Scheduler::new(1, 1);
         bakes.ask(&1, ScheduleTime::ZERO, hold);
         bakes.poll(&HashMap::from([(1, Priority::Background)]), Duration::ZERO, ScheduleTime::ZERO);
@@ -987,12 +985,16 @@ mod tests {
         bakes.poll(&wants, Duration::ZERO, ScheduleTime::ZERO);
         assert_eq!(bakes.status(&2), Status::Running, "the playing one runs");
         assert_eq!(bakes.status(&1), Status::Waiting, "the background one waits again");
+        // An export does not preempt: it waits its turn.
         bakes.ask(&3, ScheduleTime::ZERO, hold);
         let mut wants = wants;
         wants.insert(3, Priority::Export);
         bakes.poll(&wants, Duration::ZERO, ScheduleTime::ZERO);
         assert_eq!(bakes.status(&3), Status::Waiting);
+    }
 
+    #[test]
+    fn a_visible_bake_starts_at_the_next_poll_before_twenty_background_bakes() {
         let mut bakes: Scheduler<u32> = Scheduler::new(2, 1);
         let mut wants = HashMap::new();
         for key in 0..19 {
@@ -1004,6 +1006,7 @@ mod tests {
         wants.insert(19, Priority::Background);
         bakes.poll(&wants, Duration::ZERO, ScheduleTime::ZERO);
         assert_eq!(bakes.status(&19), Status::Waiting, "the lane is full of background bakes");
+        // A window scrolls to the clip of bake 19.
         wants.insert(19, Priority::Visible);
         bakes.poll(&wants, Duration::ZERO, ScheduleTime::ZERO);
         assert_eq!(bakes.status(&19), Status::Running, "the visible one runs");

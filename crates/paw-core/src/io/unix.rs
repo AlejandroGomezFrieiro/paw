@@ -699,28 +699,24 @@ mod tests {
         assert!(waiting[0].revents().contains(PollFlags::IN), "the sleep ended with its helper");
     }
 
-    /// A process that runs until it is stopped is awaited only until it
-    /// writes to its log, and not at all with no log. Another process is
-    /// work while it runs.
     #[test]
-    fn an_unpiped_process_is_awaited_as_its_kind_and_its_log_say() {
+    fn a_process_that_runs_until_it_is_stopped_is_not_awaited() {
         let mut io = Io::default();
         let lasting = unpiped(&mut io, true, None);
-        assert_eq!((io.awaited(), io.working()), (0, 0), "nothing waits for a lasting process with no log");
+        assert_eq!((io.awaited(), io.working()), (0, 0), "nothing waits for it");
         io.kill(lasting);
+    }
 
+    #[test]
+    fn a_process_that_runs_until_it_is_stopped_is_awaited_until_it_writes_to_its_log() {
         let dir = tempfile::tempdir().unwrap();
         let log = dir.path().join("run.log");
+        let mut io = Io::default();
         let id = unpiped(&mut io, true, Some(log.clone()));
         assert_eq!((io.awaited(), io.working()), (1, 1), "it starts and has said nothing");
         std::fs::write(&log, "listening\n").unwrap();
         assert_eq!((io.awaited(), io.working()), (0, 0), "it has said something and runs on");
         io.kill(id);
-
-        let work = unpiped(&mut io, false, None);
-        assert_eq!((io.awaited(), io.working()), (1, 1), "a download is work");
-        io.kill(work);
-        assert_eq!((io.awaited(), io.working()), (0, 0), "forgotten");
     }
 
     #[test]
@@ -734,6 +730,15 @@ mod tests {
         io.stop(id).unwrap();
         assert!(io.lasting[&id].stopping, "stop marks the process");
         io.kill(id);
+    }
+
+    #[test]
+    fn an_unpiped_process_that_is_not_marked_is_awaited_while_it_runs() {
+        let mut io = Io::default();
+        let work = unpiped(&mut io, false, None);
+        assert_eq!((io.awaited(), io.working()), (1, 1), "a download is work");
+        io.kill(work);
+        assert_eq!((io.awaited(), io.working()), (0, 0), "forgotten");
     }
 
     #[test]

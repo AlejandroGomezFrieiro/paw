@@ -321,15 +321,20 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_change_after_the_end_of_the_claim_is_not_paws_and_a_removal_in_it_is() {
+    fn a_change_after_the_end_of_the_claim_is_not_paws() {
         let dir = tempfile::tempdir().unwrap();
         let own = OwnWrites::default();
         let path = own.new_wav(dir.path(), "Mic-take1").path().to_path_buf();
         std::fs::write(&path, b"another program wrote this").unwrap();
         assert!(!own.is_own(&path), "a change after paw let go of the file");
         assert!(!own.is_own(&path), "the note is forgotten");
+    }
 
-        let file = own.new_wav(dir.path(), "Removed");
+    #[test]
+    fn a_file_paw_removes_in_its_claim_is_paws_while_it_is_not_there() {
+        let dir = tempfile::tempdir().unwrap();
+        let own = OwnWrites::default();
+        let file = own.new_wav(dir.path(), "Mic-take1");
         let path = file.path().to_path_buf();
         std::fs::write(&path, b"RIFF").unwrap();
         std::fs::remove_file(&path).unwrap();
@@ -354,15 +359,21 @@ mod tests {
     }
 
     #[test]
-    fn a_new_wav_takes_the_next_name_that_no_file_or_writer_has() {
+    fn a_new_wav_takes_the_next_free_name() {
         let dir = tempfile::tempdir().unwrap();
         let own = OwnWrites::default();
         std::fs::write(dir.path().join("Mic-take1.wav"), b"RIFF").unwrap();
         let file = own.new_wav(dir.path(), "Mic-take1");
-        assert_eq!(file.path(), dir.path().join("Mic-take1-2.wav"), "a file is there");
-        let first = own.new_wav(dir.path(), "Mic-take2");
-        let second = own.new_wav(dir.path(), "Mic-take2");
-        assert_eq!(first.path(), dir.path().join("Mic-take2.wav"));
-        assert_eq!(second.path(), dir.path().join("Mic-take2-2.wav"), "another writer claims the name");
+        assert_eq!(file.path(), dir.path().join("Mic-take1-2.wav"));
+    }
+
+    #[test]
+    fn a_new_wav_skips_the_names_that_other_writers_claim() {
+        let dir = tempfile::tempdir().unwrap();
+        let own = OwnWrites::default();
+        let first = own.new_wav(dir.path(), "Mic-take1");
+        let second = own.new_wav(dir.path(), "Mic-take1");
+        assert_eq!(first.path(), dir.path().join("Mic-take1.wav"));
+        assert_eq!(second.path(), dir.path().join("Mic-take1-2.wav"));
     }
 }

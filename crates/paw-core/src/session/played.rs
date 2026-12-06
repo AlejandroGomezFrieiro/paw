@@ -323,7 +323,7 @@ mod tests {
     }
 
     #[test]
-    fn an_entry_that_cannot_run_passes_its_notes_through_and_is_named_also_after_the_sync_kept_the_result_past_it() {
+    fn an_entry_of_an_extension_that_has_not_run_passes_its_notes_through_and_says_so() {
         let (session, id) = with_clip(json!([{ "kind": "octaver" }, { "kind": "waits.for" }]));
         let played = session.clip_played(id, &all(), 0).unwrap();
         assert_eq!(rows(&played.notes), [(1, 0.0, 60, 100), (2, 1.1, 64, 100), (3, 2.0, 125, 100)]);
@@ -331,11 +331,14 @@ mod tests {
             played.waits,
             ["modifier 1: `octaver` has not run yet", "modifier 2: `waits.for` waits: no extension that is loaded defines it"]
         );
+    }
 
+    #[test]
+    fn an_entry_that_cannot_run_is_named_also_after_the_sync_kept_the_result_past_it() {
         let (session, id) = with_clip(json!([{ "kind": "waits.for" }, { "kind": "transpose", "params": { "semitones": 1 } }]));
         let played = session.clip_played(id, &all(), 0).unwrap();
         assert_eq!(rows(&played.notes)[0], (1, 0.0, 61, 100));
-        assert_eq!(played.waits, ["modifier 1: `waits.for` waits: no extension that is loaded defines it"], "the result past it");
+        assert_eq!(played.waits, ["modifier 1: `waits.for` waits: no extension that is loaded defines it"]);
     }
 
     #[test]
