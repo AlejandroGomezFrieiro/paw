@@ -3,10 +3,10 @@ id: TASK-637
 title: >-
   The cursor, scroll, zoom and jump list of each window in Rust; `paw.cursor` is
   a facade
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-06T07:58:00Z'
-updated_date: '2026-12-06T10:45:00Z'
+updated_date: '2026-12-06T15:15:00Z'
 labels:
   - agent:builder
 milestone: m-23
@@ -44,4 +44,6 @@ D1a of the plan of TASK-617 (ADR 0127, Rust draws and Lua describes). Size M. Re
 
 <!-- SECTION:NOTES:BEGIN -->
 12-06 triage: TASK-569 (events to Lua by concern, one scoped change event) belongs with this ticket's rule that events reach Lua only with a listener: design the event shape here.
+
+On main in merge ad9734b06e948 (2026-12-06), set Done by tools/board-sync.sh.
 <!-- SECTION:NOTES:END -->

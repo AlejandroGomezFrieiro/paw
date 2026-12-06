@@ -3,10 +3,10 @@ id: TASK-658
 title: >-
   paw-mcp serves paw's skills over MCP (io.modelcontextprotocol/skills), so an
   agent controls paw with no external skill
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-06T10:22:00Z'
-updated_date: '2026-12-06T10:45:00Z'
+updated_date: '2026-12-06T15:16:00Z'
 labels:
   - agent:builder
 milestone: m-6
@@ -49,4 +49,6 @@ Design first (in the report, ADR if it changes a contract): (1) which skills: us
 Related: TASK-657 (resources.listChanged when extensions load) - an extension that adds a skill also changes the resource list. The skills extension spec has no list_changed of its own.
 
 12-06 owner: be state of the art: no 2025-11-25 client compatibility.
+
+On main in merge eb4084fe5fe66 (2026-12-06), set Done by tools/board-sync.sh.
 <!-- SECTION:NOTES:END -->
