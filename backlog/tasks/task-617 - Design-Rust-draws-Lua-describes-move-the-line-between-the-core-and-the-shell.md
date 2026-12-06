@@ -3,9 +3,10 @@ id: TASK-617
 title: >-
   Design: Rust draws, Lua describes (move the line between the core and the
   shell)
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-02T18:04:00Z'
+updated_date: '2026-12-02T19:40:00Z'
 labels:
   - agent:builder
   - design
@@ -41,3 +42,9 @@ Owner 2026-12-02: move the line between Rust and Lua to the correct place. Today
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Owner 12-02: agrees with the direction (do most things in Rust): yes to ADR 0127, ADR 0128, the AGENTS.md text of points 2 and 8, and no compatibility layer for Lua-drawn views. Next: an independent opus review of 0127/0128 before acceptance and any build (budget: next week).
+<!-- SECTION:NOTES:END -->

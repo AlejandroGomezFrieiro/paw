@@ -116,6 +116,7 @@ local record Opts
    swing: number
    templates_dir: string
    termcolors: string | number
+   termpalette: boolean
    threads: integer
    timeoutlen: number
    true_peak_target: number
