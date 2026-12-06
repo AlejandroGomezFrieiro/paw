@@ -1268,29 +1268,14 @@ local record types is base.Types, schema.Types
     height: number
   end
 
-  record SceneAxis
-    domain: string
-    from: number
-    per: number
-  end
-
-  record ScenePlane
-    x: SceneAxis
-    y: SceneAxis
-  end
-
-  interface Hit
-    kind: string
-  end
-
   record SceneOpenOptions
     role: string
     props: role_props.Props
-    hit: Hit
+    hit: types.Hit
     bind: string
     key: string
     clip: Rect
-    plane: ScenePlane
+    plane: types.ScenePlane
     into: string
   end
 
@@ -1303,7 +1288,7 @@ local record types is base.Types, schema.Types
 
   record SceneHit
     key: string
-    hit: Hit
+    hit: types.Hit
     at: Point
     rect: Rect
   end

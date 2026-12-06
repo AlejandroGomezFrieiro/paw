@@ -305,6 +305,11 @@ local record schema
     "st"
   end
 
+  --- What the rows of a view are.
+  enum ViewRows
+    "parts"
+  end
+
   --- What a wire carries.
   enum WireKind
     "audio"
@@ -2185,11 +2190,11 @@ local record schema
     --- What it is cut to, in its parent's space; its parent's cut without.
     clip: {number}
     --- Makes its rectangle a hit region: what a press there is on.
-    hit: base.SceneData
+    hit: base.Hit
     --- Its name, unique in the scene: what it is kept and diffed by.
     k: string
     kids: {string}
-    props: base.SceneData
+    props: base.SceneProps
     --- Where it is, in units of its parent's space.
     r: {number}
     role: string
@@ -2521,6 +2526,9 @@ local record schema
     items: {string}
     --- What the widget `timeline` shows: `clips`.
     lane: string
+    --- The name of the column for `after` and `before`: its field or its
+    --- widget when not given. Two columns of one widget need names.
+    name: string
     --- The widget that the column shows.
     widget: ColumnWidget
     --- The width in cells.
@@ -2532,10 +2540,11 @@ local record schema
   record ViewDescription
     columns: {ViewColumn}
     --- The layers that draw over the rows, first to last: `grid`, `clips`,
-    --- `selection`, `cursor`, `playhead`, `marks`.
+    --- `selection`, `cursor`, `playhead`, `marks`. The layer `marks` is
+    --- where the layers of `paw.view.set_marks` draw, in the order of
+    --- their priority: a view without it takes no marks.
     layers: {string}
-    --- The source of the rows, by name: `parts`.
-    rows: string
+    rows: ViewRows
     --- The components of the status line of the view, from left to right.
     status: {string}
   end
@@ -2625,6 +2634,7 @@ local record schema
     type TestOp = TestOp
     type Timebase = Timebase
     type Unit = Unit
+    type ViewRows = ViewRows
     type WireKind = WireKind
     type ArrangeRow = ArrangeRow
     type AudioEdit = AudioEdit

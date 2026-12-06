@@ -6903,7 +6903,7 @@
         "properties": {
           "props": {
             "default": null,
-            "x-teal": "SceneData"
+            "x-teal": "SceneProps"
           },
           "role": {
             "type": "string"
@@ -6943,7 +6943,7 @@
       },
       "hit": {
         "description": "Makes its rectangle a hit region: what a press there is on.",
-        "x-teal": "SceneData"
+        "x-teal": "Hit"
       },
       "k": {
         "description": "Its name, unique in the scene: what it is kept and diffed by.",
@@ -8290,6 +8290,13 @@
           "null"
         ]
       },
+      "name": {
+        "description": "The name of the column for `after` and `before`: its field or its\nwidget when not given. Two columns of one widget need names.",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
       "widget": {
         "anyOf": [
           {
@@ -8327,15 +8334,14 @@
       },
       "layers": {
         "default": [],
-        "description": "The layers that draw over the rows, first to last: `grid`, `clips`,\n`selection`, `cursor`, `playhead`, `marks`.",
+        "description": "The layers that draw over the rows, first to last: `grid`, `clips`,\n`selection`, `cursor`, `playhead`, `marks`. The layer `marks` is\nwhere the layers of `paw.view.set_marks` draw, in the order of\ntheir priority: a view without it takes no marks.",
         "items": {
           "type": "string"
         },
         "type": "array"
       },
       "rows": {
-        "description": "The source of the rows, by name: `parts`.",
-        "type": "string"
+        "$ref": "#/$defs/ViewRows"
       },
       "status": {
         "default": [],
@@ -8427,6 +8433,16 @@
       "style"
     ],
     "type": "object"
+  },
+  "ViewRows": {
+    "description": "What the rows of a view are.",
+    "oneOf": [
+      {
+        "const": "parts",
+        "description": "A row for each part of the project.",
+        "type": "string"
+      }
+    ]
   },
   "WarpMarker": {
     "description": "A warp marker of an audio clip: moments of its file in seconds; in a\nclip's view, with the `beat` it plays on.",

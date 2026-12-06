@@ -46,6 +46,14 @@ local record base
     "background"
   end
 
+  interface Hit
+    kind: string
+  end
+
+  type SceneProps = {string: any}
+
+  type PictureOps = {{string | number}}
+
   interface Types
     type Meta = Meta
     type ClipKind = ClipKind
@@ -56,6 +64,9 @@ local record base
     type NestPart = NestPart
     type BakeState = BakeState
     type BakeWhy = BakeWhy
+    type Hit = Hit
+    type SceneProps = SceneProps
+    type PictureOps = PictureOps
   end
 end
 

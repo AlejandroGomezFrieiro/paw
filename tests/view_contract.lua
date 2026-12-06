@@ -16,9 +16,10 @@ local function refused(f)
   return (message:gsub("^[^:]*view_contract%.lua:%d+: ", "")), message:find("view_contract.lua:", 1, true) ~= nil
 end
 
-test("the arrange view has its description as data", function()
-  eq(names(paw.view.get("arrange")), "index stripe name chips volume timeline", "the columns")
-end)
+test(
+  "the arrange view has its description as data",
+  function() eq(names(paw.view.get("arrange")), "index stripe name chips volume timeline", "the columns") end
+)
 
 test("an extension adds its columns at their places and a new description keeps them", function()
   T.after(function() paw.view.remove("contract_extend") end)
