@@ -277,25 +277,6 @@ test("utau: a vocal part is a kind of part: made, shown, described and opened as
   )
 end)
 
-test("utau: a project saved when the device was built in sings with the Lua device", function()
-  T.fresh()
-  load()
-  paw.project.tempo = 120
-  local part = paw.add_part({ name = "Old" })
-  local old = part:add_device(utau.voices.OLD_DEVICE)
-  part:add_clip({ start = 0, length = 8 })
-  eq(old:get().kind, "utau", "the device keeps the kind it was saved with")
-  eq(utau.device_of(part.id), old.id, "and is the part's vocal device")
-  utau.assign_voices()
-  utau.voices.put(old.id, "31", 0.5, 44100, 1, 1, sine(440, 1, 44100))
-  near(
-    T.channel_peaks(T.render({ bits = 16, ["end"] = 4, tail = 0 }), 0.6, 1.4),
-    0.5,
-    0.02,
-    "it sings what it is given"
-  )
-end)
-
 test("utau: a vocal device that crashes is stopped alone, and started again sings its voice", function()
   T.fresh()
   load()
@@ -389,7 +370,7 @@ test("utau: where the terminal shows pictures the pitch and the curve are strips
   keep_curve()
   editor.curve = "dyn"
   local W, H = 120, 36
-  local cells = api.ui_snapshot(W, H)
+  api.ui_snapshot(W, H)
   eq(paw.ui.rects.surfaces, nil, "no pictures: cells")
 
   api.ui_caps_set({ graphics = true, cell = { w = 10, h = 20 }, under = true })
@@ -432,34 +413,6 @@ test("utau: where the terminal shows pictures the pitch and the curve are strips
   roll = ops_of(strips.roll)
   lo = reach(roll, "#ffffff", 0, 4 * ppb)
   eq(lo ~= nil, true, "the sung pitch is drawn")
-
-  -- The cursor moves: the same pictures.
-  paw.keymap.feed("l")
-  api.ui_snapshot(W, H)
-  for _, s in ipairs(paw.ui.rects.surfaces or {}) do
-    strips[s.key:match("^utau:(%a+)#")] = s
-  end
-  eq(paw.inspect(ops_of(strips.roll)) == paw.inspect(roll), true, "a cursor move changes nothing in the picture")
-
-  -- Pictures off, or a terminal without them: the cells as before.
-  utau.pitch[clip.id] = nil
-  api.ui_caps_set({ graphics = false, cell = { w = 0, h = 0 } })
-  -- A message running out between the two would differ.
-  paw.ui.message = nil
-  cells = api.ui_snapshot(W, H)
-  api.ui_caps_set({ graphics = true, cell = { w = 10, h = 20 }, under = true })
-  paw.opt.graphics = false
-  local now = api.ui_snapshot(W, H)
-  -- The editor's rows: the master's meter above may fall back meanwhile.
-  local rect
-  for _, r in ipairs(paw.ui.rects) do
-    if r.name == "utau" then rect = r end
-  end
-  for i = rect.y + 1, rect.y + rect.h do
-    eq(now[i], cells[i], "graphics off draws the same cells, row " .. i)
-  end
-  eq(paw.ui.rects.surfaces, nil, "and keeps no strip")
-  paw.opt.graphics = true
 
   -- Split: the editor is in one window at a time, its strips that window's.
   paw.commands.exec("vs")

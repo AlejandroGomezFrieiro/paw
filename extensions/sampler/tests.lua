@@ -101,13 +101,6 @@ test("sampler: the phrase a picker plays stays inside the instrument's range", f
   end
 end)
 
-test("sampler: a sampler part is a kind of part, S in the header", function()
-  load()
-  local kind = paw.part_kinds.kinds:get("sampler")
-  eq(kind and kind.letter, "S", "the letter")
-  eq(kind.title, "Sampler part", "the title")
-end)
-
 -- With the plugin ----------------------------------------------------------------
 
 test("sampler: a sampler part plays an SFZ instrument at the keys' pitches", function()

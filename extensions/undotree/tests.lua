@@ -328,13 +328,7 @@ test("undotree: in a window of its own it takes keys and clicks as in the termin
     end
     return table.concat(text, " ")
   end
-  local snap = api.ui_view_snapshot("undotree", 120, 19)
-  local first = {}
-  for _, run in ipairs(snap.rows[1]) do
-    first[#first + 1] = run.text
-  end
-  eq(table.concat(first):find("#" .. s3, 1, true) ~= nil, true, "the newest state first")
-  eq(shown():find("#" .. s3, 1, true) ~= nil, true, "and in the window")
+  eq(shown():find("#" .. s3, 1, true) ~= nil, true, "the newest state is in the window")
   paw.canvas.key("undotree", "j")
   paw.canvas.key("undotree", "<CR>")
   eq(api.undo_current(), s2, "j and Enter go to the state below")

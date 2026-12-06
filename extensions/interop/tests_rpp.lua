@@ -640,6 +640,7 @@ end
 
 local function build(dir)
   T.fresh()
+  T.move_master(9)
   paw.project.tempo = 100
   paw.project.sig_num = 3
   paw.project.sig_den = 4
@@ -647,6 +648,7 @@ local function build(dir)
   paw.transport.loop_enabled = true
   paw.master.volume = -2
   paw.master.pan = 0.1
+  paw.master.mute = true
   local bus = paw.add_part({ name = "Drum Bus", volume = -1.5 })
   local kick = paw.add_part({ name = "Kick", output = bus, pan = -0.2 })
   local snare = paw.add_part({ name = "Snare", output = bus, volume = -4 })
@@ -872,22 +874,6 @@ test("rpp: export, then import, gives the same project", function()
   eq(marks[3].color, "#ff8000", "marker colour")
   eq(marks[2].name, "Verse", "region")
   near(marks[2].length, 6, 1e-9, "region length")
-end)
-
-test("rpp: the master goes out and comes back, whatever its id", function()
-  local r = load()
-  local dir = project_dir("song.rpp")
-  T.fresh()
-  T.move_master(9)
-  paw.master.volume = -6
-  paw.master.pan = 0.5
-  paw.master.mute = true
-  r.export(dir .. "/master.rpp")
-  T.fresh()
-  r.import(dir .. "/master.rpp")
-  near(paw.master.volume, -6, 1e-3, "the volume")
-  near(paw.master.pan, 0.5, 1e-3, "the pan")
-  eq(paw.master.mute, true, "the mute")
 end)
 
 test("rpp: a clip with modifiers goes out as the notes it plays, and the report says so", function()

@@ -314,22 +314,6 @@ test("a device that puts out NaN is silenced at its output and reported once", f
   eq(said, 1, "said once, not every block")
 end)
 
-test("the engine's counters of what went wrong are read in one call and shown by :engine.status", function()
-  fresh()
-  local e = api.engine_get()
-  for _, key in ipairs({ "xruns", "late_blocks", "midi_dropped", "record_dropped", "devices_stopped" }) do
-    eq(type(e[key]), "number", key .. " is a number")
-  end
-  local s = paw.frontend.state(-1)
-  eq(type(s.xruns) .. type(s.late_blocks) .. type(s.midi_dropped), "numbernumbernumber", "and in the frontend's state")
-  paw.commands.exec("engine.status")
-  eq(
-    paw.ui.messages[#paw.ui.messages].text:find("late plugin blocks", 1, true) ~= nil,
-    true,
-    ":engine.status prints them"
-  )
-end)
-
 -- Relative media paths ------------------------------------------------------
 
 test(

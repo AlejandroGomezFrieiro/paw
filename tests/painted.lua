@@ -131,13 +131,18 @@ end)
 
 -- Comping with the mouse ---------------------------------------------------------------
 
+--- The render of the source tone, made once: the three tests read the same file.
+local wav
+
 --- A part with an audio clip of eight beats whose three takes are three
 --- stretches of one file, the third playing; its take lanes shown.
 local function three_takes()
-  local source = T.tone("source", 32)
   paw.project.tempo = 120
-  local wav = render({ tail = 0, bits = 32 })
-  source:remove()
+  if not wav then
+    local source = T.tone("source", 32)
+    wav = render({ tail = 0, bits = 32 })
+    source:remove()
+  end
   local t = paw.add_part({ name = "vox" })
   local clip = t:add_clip({ file = wav.path, start = 0, length = 8, offset = 8 })
   api.clip_takes_set(clip.id, {

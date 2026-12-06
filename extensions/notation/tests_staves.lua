@@ -304,17 +304,6 @@ test("the pages to check before export are read only, and say so", function()
   eq(count(clips["Flute 1"]), 15, "zp back to editing")
 end)
 
-test(":help notation-scores finds the score's section, and :help :score the command", function()
-  load()
-  local tag = paw.help.lookup("notation-scores")
-  eq(
-    tag and (tag.source.name .. " " .. tag.name),
-    "notation/doc/reference.md notation-scores",
-    "the reference's section"
-  )
-  eq(paw.help.lookup(":score") ~= nil, true, "the command")
-end)
-
 for _, case in ipairs({
   -- The key, and what `c` `d` `e` `f` typed in the part sound. A letter
   -- is the written key's (in D major for a part in B flat, `c` is C

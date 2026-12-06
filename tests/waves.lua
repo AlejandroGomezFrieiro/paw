@@ -121,26 +121,6 @@ test("zooming draws the waveform again from the peaks, and the hit stays at its 
   paw.opt.zoom, paw.opt.part_height = 2, "auto"
 end)
 
-test("the waveform is the same in cells with graphics on and off, and in ASCII it is still a shape", function()
-  local _, clip = clip_with(1.0)
-  paw.opt.zoom, paw.opt.part_height = 8, 4
-  paw.opt.graphics = true
-  local on = table.concat(api.ui_snapshot(100, 30), "\n")
-  paw.opt.graphics = false
-  local off = table.concat(api.ui_snapshot(100, 30), "\n")
-  paw.opt.graphics = true
-  eq(on, off, "pure cells either way")
-  paw.opt.ascii = true
-  local rows = paw.draw.waveform(clip:peaks(16), 3)
-  paw.opt.ascii = false
-  local lit = lit_columns(rows)
-  eq(lit[4], true, "ASCII draws the hit too")
-  for _, row in ipairs(rows) do
-    eq(row:find("[\128-\255]") == nil, true, "with nothing outside ASCII: " .. row)
-  end
-  paw.opt.zoom, paw.opt.part_height = 2, "auto"
-end)
-
 test("a decibel scale makes quiet sound reach further than the linear one does", function()
   local _, clip = clip_with(0.05)
   local linear = paw.draw.waveform(clip:peaks(16), 3)

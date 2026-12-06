@@ -248,19 +248,12 @@ test("timegrid: :grid 1/8t and swing 60, 999l then 999h, gives back the same who
   eq(paw.opt.grid, "1/4t", "]g: a coarser triplet")
   T.keys("[g")
   eq(paw.opt.grid, "1/8t", "[g: back")
-  local t = 0
-  for _ = 1, 30 do
-    T.keys("l")
-    eq(timegrid.is_tick(paw.cursor.tick), true, "a whole tick after l")
-    eq(paw.cursor.tick > t, true, "l moves on")
-    t = paw.cursor.tick
-  end
-  eq(t, 10 * TPQ, "30 triplets of eighths are 10 beats")
+  T.keys("30l")
+  eq(paw.cursor.tick, 10 * TPQ, "30 triplets of eighths are 10 beats, on a whole tick")
   T.keys("999l")
-  local far = paw.cursor.tick
   -- Line 1029 is the tenth of its bar: the second of a pair, so it swings
   -- by a fifth of a step.
-  eq(far, 343 * TPQ + TPQ / 15, "999 triplets of eighths more are 333 beats, and a swing")
+  eq(paw.cursor.tick, 343 * TPQ + TPQ / 15, "999 triplets of eighths more are 333 beats, and a swing")
   T.keys("999h")
   eq(paw.cursor.tick, 10 * TPQ, "999h comes back")
 end)

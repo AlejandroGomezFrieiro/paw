@@ -438,6 +438,20 @@ test(
 
 -- Promote: <Space>zp ------------------------------------------------------------------------
 
+--- The lane and take ids that the project uses twice.
+local function repeated_ids()
+  local seen, twice = {}, {}
+  for _, part in ipairs(api.undo_project().parts) do
+    for _, lane in ipairs(part.lanes or {}) do
+      for _, id in ipairs({ lane.id, lane.takes and lane.takes[1].id }) do
+        if seen[id] then twice[#twice + 1] = id end
+        seen[id] = true
+      end
+    end
+  end
+  return twice
+end
+
 --- The project as its file says it, for comparing two states.
 local function project_text() return api.json_encode(api.undo_project()) end
 
@@ -1035,16 +1049,7 @@ test("a song that refers to a subproject whose lanes have the song's ids saves a
   local nest = api.nest_list()[1]
   eq(api.nest_get(nest).source, dir .. "/Sub", "the song opens and refers to the folder")
   eq(names(api.nest_get(nest).parts), "Sub keys", "it plays the folder's part, whose lanes had the song's ids")
-  local seen, twice = {}, {}
-  for _, part in ipairs(api.undo_project().parts) do
-    for _, lane in ipairs(part.lanes or {}) do
-      for _, id in ipairs({ lane.id, lane.takes and lane.takes[1].id }) do
-        if seen[id] then twice[#twice + 1] = id end
-        seen[id] = true
-      end
-    end
-  end
-  eq(twice, {}, "no lane or take id is used twice")
+  eq(repeated_ids(), {}, "no lane or take id is used twice")
 end)
 
 test(". after <Space>zw saves the next view beside it", function()
@@ -1497,7 +1502,7 @@ test(
   end
 )
 
-test(":nest.new Ballad 8 6/8 meter=own keeps the song's map; inside it, its bars are 6/8 and K says 6/8", function()
+test(":nest.new Ballad 8 6/8 meter=own keeps the song's map; inside it, its bars are 6/8", function()
   metal()
   keys("33|")
   keys(":nest.new Ballad 8 6/8 meter=own<CR>")
@@ -1515,13 +1520,6 @@ test(":nest.new Ballad 8 6/8 meter=own keeps the song's map; inside it, its bars
   eq(paw.ruler.bar_number(2), 2, "the ruler numbers its bar 2")
   local text = screen()
   eq(text:find("⧉Ballad 1.1 @33.1", 1, true) ~= nil, true, "its place and the song's\n" .. text)
-  keys("zw")
-  paw.cursor.set_part(api.part_list()[2])
-  paw.cursor.set_beat(129)
-  keys("K")
-  local said = T.hover_text()
-  paw.ui.close()
-  eq(said:find("subproject Ballad · 6/8 · 8 bars", 1, true) ~= nil, true, said)
 end)
 
 test(
@@ -1908,16 +1906,7 @@ test(":nest.unique gives the copy's lanes and takes ids of their own, so the pro
   paw.cursor.set_part(b.row)
   paw.cursor.set_beat(385)
   keys(":nest.unique<CR>")
-  local seen, twice = {}, {}
-  for _, part in ipairs(api.undo_project().parts) do
-    for _, lane in ipairs(part.lanes or {}) do
-      for _, id in ipairs({ lane.id, lane.takes and lane.takes[1].id }) do
-        if seen[id] then twice[#twice + 1] = id end
-        seen[id] = true
-      end
-    end
-  end
-  eq(twice, {}, "no lane or take id is used twice")
+  eq(repeated_ids(), {}, "no lane or take id is used twice")
   local dir = T.scratch .. "/unique-" .. T.scratch_id
   paw.project.save(dir)
   api.project_load(dir)

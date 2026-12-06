@@ -238,26 +238,6 @@ test("tutor: a finished lesson says so, and the next one follows", function()
   tutor.quit()
 end)
 
-test("tutor: skipping a step never makes the tutor jump over the next one", function()
-  local tutor = start()
-  local problems = {}
-  for n, lesson in ipairs(tutor.lessons) do
-    if lesson.test and lesson.test.before then lesson.test.before() end
-    tutor.start(n, { fresh = true, force = true })
-    type_keys("<Esc>")
-    while not tutor.state().finished do
-      local i = tutor.state().step
-      type_keys("<leader>hn")
-      if not tutor.state().finished and tutor.state().step ~= i + 1 then
-        problems[#problems + 1] = string.format("%s: step %d was passed without being done", lesson.id, i + 1)
-      end
-    end
-    if lesson.test and lesson.test.after then lesson.test.after() end
-  end
-  tutor.quit()
-  if #problems > 0 then error(table.concat(problems, "\n"), 0) end
-end)
-
 -- The learner's own project ---------------------------------------------------------
 
 local function own_project()

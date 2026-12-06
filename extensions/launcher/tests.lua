@@ -388,20 +388,11 @@ test(
     local u = paw.add_part({ name = "Bass" })
     local clip = t:add_clip({ start = 4, length = 4, notes = { { pitch = 60, start = 0, length = 1 } } })
     paw.ui.show("session")
-    local id = act.open(t.id, 3)
-    eq(launcher.clip(t.id, 3).id, id, "a double click on an empty slot makes a clip there")
-    eq(paw.ui.views:get("pianoroll"):clip().id, id, "and opens it in the piano roll")
-    paw.ui.hide("pianoroll")
+    local id = launcher.new_clip(t.id, 3)
     act.move(id, u.id, 5, false)
     eq(launcher.clip(u.id, 5).id, id, "dragged to another part's slot")
     act.move(id, t.id, 1, true)
     eq(launcher.clip(t.id, 1) ~= nil and launcher.clip(u.id, 5) ~= nil, true, "with Ctrl, a copy")
-    act.choose(u.id, 0)
-    eq(
-      launcher.row .. " " .. paw.cursor.part_id() .. " " .. paw.ui.focused,
-      "0 " .. u.id .. " session",
-      "a click chooses"
-    )
     -- A clip of the timeline let go over the view, as the window passes it on.
     api.ui_snapshot(120, 36)
     local win

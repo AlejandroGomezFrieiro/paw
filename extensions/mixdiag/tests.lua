@@ -138,19 +138,6 @@ end)
 
 -- Findings ------------------------------------------------------------------------
 
-test("mixdiag: a clean mix has no findings", function()
-  load()
-  fresh()
-  paw.project.tempo = 120
-  synth("Pad", 0, 16, { volume = -6 })
-  paw.opt.mixdiag_target = "none"
-  local findings = measure()
-  eq(describe(findings), "", "no findings")
-  local r = mixdiag.result
-  eq(r.integrated ~= nil, true, "it was measured")
-  eq(mixdiag.line:find("LUFS") ~= nil, true, "a summary line")
-end)
-
 test("mixdiag: meeting EBU R 128 after following the advice", function()
   load()
   fresh()
@@ -164,8 +151,9 @@ test("mixdiag: meeting EBU R 128 after following the advice", function()
   paw.master.volume = paw.master.volume + (-23 - r.integrated)
   local after = measure()
   none(after, "loudness")
-  none(after, "true_peak")
+  eq(describe(after), "", "a clean mix has no findings")
   near(mixdiag.result.integrated, -23, 0.1, "now at -23 LUFS")
+  eq(mixdiag.line:find("LUFS") ~= nil, true, "a summary line")
 end)
 
 test("mixdiag: clipping, true peak, loudness and a part over full scale", function()

@@ -86,28 +86,25 @@ test("Ctrl-= makes every part taller and Ctrl-0 fits them again; on a selection 
   eq(api.project_get().edits, edits, "no edit of the project: no undo step")
 end)
 
-test("z+ z- z= do what Ctrl-= Ctrl-- Ctrl-0 do", function()
+test("z+ z- z= do what Ctrl-= Ctrl-- Ctrl-0 do, and a count picks the first parts", function()
   local ids = band()
   local th = heights()[ids[1]]
-  keys("z+z+")
-  eq(heights()[ids[1]], th + 2, "z+ twice")
-  keys("z-")
-  eq(heights()[ids[1]], th + 1, "z-")
-  keys("z=")
-  eq(heights()[ids[1]], th, "z=")
-end)
-
-test("a count with z+ and z- picks the first parts in the arrange view", function()
-  local ids = band()
-  local th = heights()[ids[1]]
-  local function shape()
+  local steps = {
+    { "z+z+", { 2, 2, 2, 2 } },
+    { "z-", { 1, 1, 1, 1 } },
+    { "z=", { 0, 0, 0, 0 } },
+    { "2z+", { 1, 1, 0, 0 } },
+    { "2z-", { 0, 0, 0, 0 } },
+  }
+  for _, step in ipairs(steps) do
+    keys(step[1])
     local h = heights()
-    return table.concat({ h[ids[1]], h[ids[2]], h[ids[3]], h[ids[4]] }, " ")
+    local got, want = {}, {}
+    for i, id in ipairs(ids) do
+      got[i], want[i] = h[id], th + step[2][i]
+    end
+    eq(got, want, step[1])
   end
-  keys("2z+")
-  eq(shape(), table.concat({ th + 1, th + 1, th, th }, " "), "2z+: two parts")
-  keys("2z-")
-  eq(shape(), table.concat({ th, th, th, th }, " "), "2z- makes the two parts shorter")
 end)
 
 test("z+ is no change to repeat: . after it repeats the edit before it", function()
@@ -122,7 +119,7 @@ test("z+ is no change to repeat: . after it repeats the edit before it", functio
   eq(left, #ids - 2, "dd then . removed two parts, z+ in between")
 end)
 
-test("in the piano roll Ctrl-= gives two rows to a key: the note fills both, the cursor moves by key", function()
+local function roll_riff()
   fresh()
   reset()
   T.after(function()
@@ -134,6 +131,10 @@ test("in the piano roll Ctrl-= gives two rows to a key: the note fills both, the
   roll:edit(clip)
   roll.top, roll.scroll = 72, 0
   roll:set(60, 0)
+end
+
+test("in the piano roll Ctrl-= gives two rows to a key: the note fills both, the cursor moves by key", function()
+  roll_riff()
   local function cell(beat, line)
     local shot = api.ui_view_snapshot("pianoroll", 100, 30)
     local g = roll.geometry
@@ -158,17 +159,7 @@ test("in the piano roll Ctrl-= gives two rows to a key: the note fills both, the
 end)
 
 test("in the piano roll a count with z+ gives that many more rows a key", function()
-  fresh()
-  reset()
-  T.after(function()
-    paw.ui.hide("pianoroll")
-    reset()
-  end)
-  local t = paw.add_part({ name = "keys" })
-  local clip = t:add_clip({ name = "riff", start = 0, length = 8, notes = { { pitch = 60, start = 0, length = 2 } } })
-  roll:edit(clip)
-  roll.top, roll.scroll = 72, 0
-  roll:set(60, 0)
+  roll_riff()
   local function rows_per_key()
     api.ui_view_snapshot("pianoroll", 100, 30)
     return roll.geometry.per

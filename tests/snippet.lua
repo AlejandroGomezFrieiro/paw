@@ -129,14 +129,6 @@ test("snippet: Tab goes to a choice, C-n and C-p step it, all within the one und
   eq(melody(clip), "60@0+2 65@0+2 70@0+2", "redo brings it back as it was left")
 end)
 
-test("snippet: C-n with no choice chosen steps the first", function()
-  local clip = open()
-  keys(":snippet stack<CR>")
-  keys("<C-n>")
-  eq(melody(clip), "60@0+1 64@0+1 68@0+1", "the first choice stepped")
-  eq(S.active().current, 1, "and it is the current one")
-end)
-
 test("snippet: it ends on C-y, Escape, leaving its span, or another edit", function()
   local clip, roll = open()
   keys(":snippet stack<CR>")

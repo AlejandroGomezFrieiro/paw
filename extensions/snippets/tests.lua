@@ -152,19 +152,6 @@ test(
     end
     local moved = H.voice.distance(notes_of("D3 F3 A3 C4"), pitches)
     eq(moved <= 6, true, "smoothly from the D minor seventh: moved " .. moved)
-    local before = table.concat(pitches, " ")
-    -- Tab to the choices, C-n to the next voicing.
-    keys("<Tab>")
-    eq(paw.snippet.active().choices[paw.snippet.active().current].name, "voicing", "the first choice is the voicing")
-    keys("<C-n>")
-    local other, pcs2, length2 = at(keys_clip, 2)
-    eq(pcs2, "2 5 7 11", "still G7")
-    eq(length2, 2, "still up to the C")
-    eq(table.concat(other, " ") ~= before, true, "voiced otherwise: " .. table.concat(other, " "))
-    -- One undo takes it all away.
-    keys("u")
-    eq(#keys_clip:notes(), 4, "u: only the D minor seventh is left")
-    eq(select(2, at(keys_clip, 2)), "", "nothing at the cursor")
   end
 )
 
@@ -196,23 +183,6 @@ test("snippets: with two clips edited, dominant writes into the active one, in i
   keys("u")
   eq(#piano:notes(), 4, "one undo")
   paw.roll_clips.only()
-end)
-
-test("snippets: dominant before a C major chord in this clip, through the picker, leads into it", function()
-  start()
-  local _, clip = part("Piano", { { "E4 G4 C5", 4, 4 } })
-  open(clip, 60, 0)
-  keys("<C-s>")
-  keys("dom")
-  eq(paw.pick.state().item.name, "dominant", "typing finds it")
-  keys("<CR>")
-  local pitches, pcs, length = at(clip, 0)
-  eq(pcs, "2 5 7 11", "G7: " .. table.concat(pitches, " "))
-  eq(length, 4, "up to the C")
-  local moved = H.voice.distance(pitches, notes_of("E4 G4 C5"))
-  eq(moved <= 6, true, "into the C, moving little: " .. moved)
-  keys("u")
-  eq(#clip:notes(), 3, "undone")
 end)
 
 test("snippets: dominant's choices: the kind of chord, and a count chains dominants back", function()

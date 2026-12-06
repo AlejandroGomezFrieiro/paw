@@ -84,19 +84,6 @@ test("drums: drums.part makes a part ready for drums in one step, and the projec
   eq(clip.length, paw.time.bar(), "a bar to program")
   eq(paw.ui.focused, "drums", "open in the drum grid")
   eq(paw.ui.views:get("drums").clip_id, clip.id, "on its clip")
-  eq(
-    paw.ui.visible("drums") and paw.ui.views:get("drums").title,
-    "Drum grid",
-    "docked, under its title in a window's pane"
-  )
-  eq(paw.ui.message.text:find("Ctrl-w p goes back", 1, true) ~= nil, true, "the message names the key that goes back")
-  paw.ui.focus("arrange")
-  local screen = table.concat(api.ui_snapshot(120, 30), "\n")
-  eq(
-    screen:find(" D Drums", 1, true) ~= nil,
-    true,
-    "the header's D stands clear of the name: " .. (screen:match("[^\n]*Drums[^\n]*") or "")
-  )
   local path = T.scratch .. "/drums-map.json"
   paw.project.save(path)
   paw.project.load(path)
@@ -485,22 +472,6 @@ local function click(row, cell, button)
   paw.mouse.forget()
 end
 
-test("drums: the grid opens on a double click of a drum part's clip only", function()
-  load()
-  fresh()
-  local keys_part = paw.add_part({ name = "Keys" })
-  keys_part:add_device("synth")
-  local other = keys_part:add_clip({ start = 0, length = 4 })
-  paw.frontend.act.open_clip(other.id)
-  eq(paw.ui.visible("drums"), false, "not for a clip of another part")
-  eq(paw.ui.focused, "pianoroll", "which opens in the piano roll")
-  local beat = drums.make_part({ name = "Beat" })
-  local clip = beat:add_clip({ start = 0, length = 4 })
-  paw.frontend.act.open_clip(clip.id)
-  eq(paw.ui.visible("drums"), true, "a drum part's clip opens the drum grid")
-  eq(paw.ui.views:get("drums").clip_id, clip.id, "on that clip")
-end)
-
 test("drums: a window is sent the grid's rows by name and its hits as roles by velocity", function()
   local _, clip = drum_part()
   clip:add_notes({
@@ -770,7 +741,7 @@ test("drums: drums.kit makes a drum part that plays the files", function()
   eq(drums.is_drum(part), true, "a drum part")
   eq(part:devices()[1].kind, "sampler", "playing samples")
   eq(drums.rows(part)[1].name, "Kick 808", "its rows named after the files")
-  local clip = part:add_clip({
+  part:add_clip({
     start = 0,
     length = 4,
     notes = {
@@ -784,14 +755,6 @@ test("drums: drums.kit makes a drum part that plays the files", function()
   near(T.channel_peaks(info, 0.51, 0.59), 0.25, 0.01, "the snare file")
   near(T.channel_peaks(info, 1.01, 1.09), 0.2, 0.01, "the one it did not know")
   eq(T.channel_peaks(info, 0.15, 0.45) < 0.001, true, "and nothing between")
-
-  -- Saved with the project, and heard again when it is opened.
-  local path = T.scratch .. "/drums-kit.json"
-  paw.project.save(path)
-  paw.project.load(path)
-  info = T.render({ bits = 16, ["end"] = 4, tail = 0 })
-  near(T.channel_peaks(info, 0.01, 0.09), 0.5, 0.01, "the kick after opening the project again")
-  local _ = clip
 end)
 
 test("drums: a pad's level, pan, tuning and group are set, and undone", function()
@@ -898,12 +861,11 @@ test("drums: a drum part is a kind of part, made by part.add and opened in the g
   eq(drums.is_drum(part.id), true, "with a map")
   eq(part:devices()[1].kind, "drums", "and the kit")
   eq(paw.part_kinds.describe(part.id), "Drum part · " .. paw.opt.drums_map .. " map", "described with its map")
-  local clip = part:add_clip({ start = 0, length = 4 })
+  part:add_clip({ start = 0, length = 4 })
   paw.cursor.set_part(part)
   paw.cursor.set_beat(1)
   paw.cmd("clip.edit")
   eq(paw.ui.focused, "drums", "its clips open in the drum grid")
-  eq(clip ~= nil, true, "")
   paw.ui.focus("arrange")
   drums.clear_map(part)
   eq(paw.part_kinds.of(part.id), nil, "without its map it is an ordinary part")

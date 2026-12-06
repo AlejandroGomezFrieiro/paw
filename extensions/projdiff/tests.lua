@@ -64,6 +64,25 @@ local function list() return api.json_decode("[]") end
 --- of a device or a clip of the fixture, as the kernel counts ids across tests.
 local function unused_part_id() return paw.add_part({ name = "unused" }).id end
 
+--- A part of a project file with nothing in it.
+local function new_part(id, name, output)
+  return {
+    id = id,
+    name = name,
+    volume = 0,
+    pan = 0,
+    mute = false,
+    solo = false,
+    armed = false,
+    output = output,
+    sends = list(),
+    devices = list(),
+    clips = list(),
+    meta = {},
+    monitor = false,
+  }
+end
+
 local function decode(path)
   local doc, err = projdiff.file(path)
   assert(doc, err)
@@ -125,20 +144,7 @@ test(
         end
       end
       local pad = unused_part_id()
-      table.insert(now.project.parts, {
-        id = pad,
-        name = "Pad",
-        volume = 0,
-        pan = 0,
-        mute = false,
-        solo = false,
-        armed = false,
-        sends = list(),
-        devices = list(),
-        clips = list(),
-        meta = {},
-        monitor = false,
-      })
+      table.insert(now.project.parts, new_part(pad, "Pad"))
       now.project.tempo_changes = { { beat = 16, bpm = 90 } }
       now.project.marks[1].beat = 12
       table.insert(now.project.marks, { id = 7, beat = 20, name = "Outro" })
@@ -307,23 +313,6 @@ test(
   function()
     do
       local base, ours, theirs = sides()
-      local function new_part(id, name, output)
-        return {
-          id = id,
-          name = name,
-          volume = 0,
-          pan = 0,
-          mute = false,
-          solo = false,
-          armed = false,
-          output = output,
-          sends = list(),
-          devices = list(),
-          clips = list(),
-          meta = {},
-          monitor = false,
-        }
-      end
       local added, feeds_id = unused_part_id(), unused_part_id()
       table.insert(ours.project.parts, new_part(added, "Ours", nil))
       table.insert(theirs.project.parts, new_part(added, "Theirs", nil))
@@ -384,37 +373,6 @@ test(
       eq({ on.midi, on.audio }, { take, lanes.audio.active }, "each clip on the take of its lane")
       reopen(merged)
       eq(#paw.part("Bass"):get().lanes, #(part(base, "Bass").lanes or {}) + 2, "the merged project opens")
-    end
-    do
-      local base, ours, theirs = sides()
-      local id, lane, take, clip = unused_part_id(), unused_part_id(), unused_part_id(), unused_part_id()
-      local function add(doc, name)
-        table.insert(doc.project.parts, {
-          id = id,
-          name = name,
-          volume = 0,
-          pan = 0,
-          mute = false,
-          solo = false,
-          armed = false,
-          monitor = false,
-          sends = list(),
-          devices = list(),
-          meta = {},
-          lanes = { clip_lane(lane, take, "midi", "Notes") },
-          clips = { clip_on(clip, take, MIDI) },
-        })
-      end
-      add(ours, "Ours")
-      add(theirs, "Theirs")
-      local merged, conflicts = projdiff.merge.files(base, ours, theirs)
-      eq(#conflicts, 0, "no conflict")
-      local mine, other = part(merged, "Ours"), part(merged, "Theirs")
-      eq(mine.lanes[1].id, lane, "ours keeps its ids")
-      eq(other.lanes[1].id ~= lane and other.lanes[1].active ~= take, true, "theirs has new ones")
-      eq(other.clips[1].take, other.lanes[1].active, "its clip on its own take")
-      reopen(merged)
-      eq(#paw.parts(), 5, "the merged project opens")
     end
   end
 )
@@ -605,32 +563,6 @@ test(
       )
     end
     do
-      load()
-      local path, ids = nested("nest-deep")
-      local before = decode(path)
-      api.clip_add_notes(ids.strings_clip, { { pitch = 71, start = 1, length = 1 } })
-      local now = projdiff.state(nil)
-      eq(
-        lines(before, now),
-        table.concat({
-          ('~ subproject %d "Bridge"'):format(ids.bridge),
-          ('  ~ subproject %d "Verse"'):format(ids.verse),
-          ('    ~ part %d "Strings"'):format(ids.strings),
-          ('      ~ clip %d "pad"'):format(ids.strings_clip),
-          "        ~ notes +1",
-          "          + note 2 B4 at 1, 1 long, velocity 100",
-        }, "\n"),
-        "the edit, under Bridge and Verse"
-      )
-      local entries = projdiff.diff.entries(projdiff.diff.diff(before.project, now.project))
-      local trail = ('subproject %d "Bridge" › subproject %d "Verse" › part %d "Strings"'):format(
-        ids.bridge,
-        ids.verse,
-        ids.strings
-      )
-      eq(entries[1].text:sub(1, #trail), trail, "the quickfix entry names both subprojects")
-    end
-    do
       start()
       T.after(function() paw.scope.widen(true) end)
       local path, ids = nested("nest-go")
@@ -716,6 +648,19 @@ local function run(command)
   local out = p:read("*a")
   p:close()
   return out
+end
+
+local function no_git()
+  local found = os.execute("command -v git >/dev/null 2>&1")
+  return found ~= 0 and found ~= true
+end
+
+--- A new git repository at `root`, and a function that runs git in it.
+local function repository(root)
+  os.execute("rm -rf '" .. root .. "' && mkdir -p '" .. root .. "'")
+  local function git(args) return run("cd '" .. root .. "' && git -c user.name=t -c user.email=t@t " .. args) end
+  git("init -q -b main")
+  return git
 end
 
 test(
@@ -832,13 +777,9 @@ test(
     do
       start()
       T.after(function() paw.ui.close() end)
-      if os.execute("command -v git >/dev/null 2>&1") ~= 0 and os.execute("command -v git >/dev/null 2>&1") ~= true then
-        return "no git"
-      end
+      if no_git() then return "no git" end
       local root = scratch .. "/pdiff-git"
-      os.execute("rm -rf '" .. root .. "' && mkdir -p '" .. root .. "'")
-      local function git(args) return run("cd '" .. root .. "' && git -c user.name=t -c user.email=t@t " .. args) end
-      git("init -q -b main")
+      local git = repository(root)
       local song = fixture(root .. "/song", true)
       api.project_load(song)
       git("add -A")
@@ -879,19 +820,6 @@ test(
 )
 
 -- Merges of project folders ------------------------------------------------------
-
-local function no_git()
-  local found = os.execute("command -v git >/dev/null 2>&1")
-  return found ~= 0 and found ~= true
-end
-
---- A new git repository at `root`, and a function that runs git in it.
-local function repository(root)
-  os.execute("rm -rf '" .. root .. "' && mkdir -p '" .. root .. "'")
-  local function git(args) return run("cd '" .. root .. "' && git -c user.name=t -c user.email=t@t " .. args) end
-  git("init -q -b main")
-  return git
-end
 
 --- The id of the part named `name`, of the song or of a subproject.
 local function part_id(name)

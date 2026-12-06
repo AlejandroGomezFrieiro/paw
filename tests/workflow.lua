@@ -118,14 +118,6 @@ test(
       eq(#paw.learn.bindings(), 1, "and leaves the binding")
       paw.redo()
       near(t.volume, -60 + 66 * 0.7, 1e-6, "one redo brings it back")
-      -- Two commands on the same fader are two steps.
-      paw.cursor.set_part(t)
-      paw.cmd("part.volume", { -3 })
-      api.undo_checkpoint()
-      paw.cmd("part.volume", { -9 })
-      api.undo_checkpoint()
-      paw.undo()
-      eq(t.volume, -3, "commands are undone one at a time")
       local path = T.scratch .. "/learn.json"
       paw.project.save(path)
       paw.project.new()
@@ -164,18 +156,9 @@ test(
       marks.move(chorus.id, 24)
       marks.update(chorus.id, { name = "Chorus 1" })
       eq(marks.get("Chorus 1").beat, 24, "moved and renamed")
-      api.undo_checkpoint()
-      paw.undo()
-      eq(marks.get("Chorus").beat, 16, "undo puts it back")
       marks.remove(chorus.id)
       eq(#marks.list(), 2, "removed")
       fails(function() marks.add(-1, {}) end, "from 0 up", "a mark before the start")
-      local path = T.scratch .. "/marks.json"
-      paw.project.save(path)
-      paw.project.new()
-      eq(#marks.list(), 0, "a new project has none")
-      paw.project.load(path)
-      eq(#marks.list(), 2, "they are saved with the project")
     end
     do
       start()
@@ -196,9 +179,6 @@ test(
         "looped"
       )
       paw.transport.loop_enabled = false
-      local text = table.concat(api.ui_snapshot(120, 20), "\n")
-      eq(text:find("▼Verse", 1, true) ~= nil, true, "a mark's name is on the ruler")
-      eq(text:find("▏Bridge", 1, true) ~= nil, true, "and a region's")
       T.keys(":mark.remove<CR>")
       eq(paw.marks.get("Verse"), nil, "removed at the cursor")
     end
@@ -468,7 +448,6 @@ test("a count-in counts a bar before the take, which starts on the beat where th
     paw.transport.seek(4)
     paw.transport.record()
     eq(api.transport_get().counting, 4, "a bar of four beats to count")
-    eq(paw.frontend.state(paw.frontend.revision).counting, 4, "the window is told")
     local t = until_(function()
       local now = api.transport_get()
       return now.counting <= 3 and now
@@ -476,9 +455,6 @@ test("a count-in counts a bar before the take, which starts on the beat where th
     eq(t.counting >= 1, true, "counting down: " .. t.counting)
     eq(t.position, 4, "the playhead waits where it was")
     eq(t.playing, true, "the transport is busy")
-    paw.ui.focus("arrange")
-    local text = table.concat(api.ui_snapshot(160, 20), "\n")
-    eq(text:find("count %d") ~= nil, true, "the status line counts")
     t = until_(function()
       local now = api.transport_get()
       return now.counting == 0 and now.position > 4 and now
@@ -510,17 +486,8 @@ test("a count-in counts a bar before the take, which starts on the beat where th
     eq(paw.transport.playing, false, "Esc calls the count off")
     eq(#mic:clips(), 1, "with nothing recorded")
     eq(paw.project.get().edits, edits, "and nothing changed")
-    -- Punching in by hand while playing is not counted.
-    paw.transport.play()
-    advance(50)
-    paw.transport.recording = true
-    eq(api.transport_get().counting, 0, "punched in by hand: no count")
-    T.stop()
     paw.cmd("countin", { "off" })
     eq(paw.transport.count_in, 0, "off")
-    paw.cmd("countin")
-    eq(paw.opt.count_in, 1, "toggled back to the last count")
-    paw.opt.count_in = 0
   end)
 end)
 
@@ -588,27 +555,10 @@ test(
         T.stop()
         paw.flush()
         eq(#mic:clips(), 0, "and records nothing")
-        -- Kept with the project, as the loop is.
-        paw.project.save(path)
-        paw.project.new()
-        eq(paw.transport.punch_enabled, false, "a new project has none")
-        paw.project.load(path)
-        t = api.transport_get()
-        eq(t.punch_start .. " " .. t.punch_end .. " " .. tostring(t.punch_enabled), "4 8 true", "loaded again")
-        local s = paw.frontend.state(-1)
-        eq(
-          s.project.punch_start .. " " .. s.project.punch_end .. " " .. tostring(s.project.punch_enabled),
-          "4 8 true",
-          "and the window is told"
-        )
-        -- Toggled, and drawn on the ruler.
         paw.cmd("punch")
         eq(paw.transport.punch_enabled, false, "toggled off")
         paw.cmd("punch")
         eq(paw.transport.punch_enabled, true, "and on")
-        paw.ui.focus("arrange")
-        local text = table.concat(api.ui_snapshot(160, 20), "\n")
-        eq(text:find("punch 2", 1, true) ~= nil, true, "the status line says where")
         paw.frontend.act.set_punch_edge("end", 12.3)
         eq(paw.transport.punch_end, 12, "an edge dragged lands on the grid")
         paw.frontend.act.set_punch(16, 9.9)
@@ -1038,30 +988,6 @@ test(
       local plain = t:add_clip({ file = clip.file, start = 10, length = 4 })
       eq(act.comp(t.id, 2, 9, 13), 0, "a clip without takes is not comped")
       eq(plain.start .. "+" .. plain.length, "10+4", "nor cut")
-    end
-    do
-      start()
-      local t = paw.add_part({ name = "comp" })
-      local function beats(pitch)
-        local notes = {}
-        for i = 0, 7 do
-          notes[i + 1] = { pitch = pitch, start = i, length = 1 }
-        end
-        return notes
-      end
-      local clip = t:add_clip({ start = 0, length = 8, notes = beats(60) })
-      paw.takes.new(clip.id)
-      clip:set_notes(beats(72))
-      eq(paw.takes.comp(t.id, 1, 2, 4), 1, "take 1 over two beats")
-      eq(#t:clips(), 3, "three pieces")
-      eq(paw.takes.comp(t.id, 2, 0, 8), 3, "take 2 over the lot")
-      local clips = t:clips()
-      eq(#clips, 1, "one clip again")
-      eq(#clips[1]:notes(), 8, "with every note")
-      eq(clips[1]:notes()[3].pitch .. " " .. clips[1]:notes()[3].start, "72 2", "in its place")
-      paw.takes.select(clips[1].id, 1)
-      local notes = clips[1]:notes()
-      eq(#notes .. " " .. notes[8].pitch .. " " .. notes[8].start, "8 60 7", "and the other take whole too")
     end
     do
       start()

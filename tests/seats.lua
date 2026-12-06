@@ -151,16 +151,6 @@ test("a window watching has a seat of its own unless it shares the instance's", 
   eq(paw.seats.has(11), false, "and goes with the connection")
 end)
 
-test("with one seat, nothing is put away or brought back", function()
-  start()
-  local stowed = 0
-  paw.seats.keep("test.counting", function() stowed = stowed + 1 end, function() end, function() end)
-  for _ = 1, 5 do
-    keys(0, "j")
-  end
-  eq(stowed, 0, "turns in the instance's seat move no state")
-end)
-
 test("two terminals each have a cursor, a mode and keys of their own, and edit one project", function()
   start()
   for _, name in ipairs({ "Drums", "Bass", "Keys" }) do

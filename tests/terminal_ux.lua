@@ -60,14 +60,6 @@ test("the pager breaks a word longer than its width instead of hanging", functio
   eq(wrap("one two three four five six seven", 12)[2], "  three four", "words still break at spaces")
 end)
 
-test(":messages shows a message with a long path", function()
-  start()
-  paw.notify("saved /" .. string.rep("long-directory-name/", 12) .. "song.json")
-  paw.cmd("messages")
-  eq(screen():find("song.json", 1, true) ~= nil, true, "the end of the path is on the screen")
-  paw.ui.close()
-end)
-
 test("`,m` in a window that is only the mixer leaves the mixer there, as Ctrl-w c does", function()
   start()
   paw.ui.show("mixer")

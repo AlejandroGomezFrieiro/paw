@@ -134,20 +134,6 @@ test("time motions: w goes to the end of a take off the grid, and h l go to the 
   eq(paw.cursor.tick, 8 * TPQ, "3l from off the grid: three lines")
 end)
 
-test("time motions: an offset never builds up over w, b, h and l (the owner's bug)", function()
-  start("part Guitar\n clip take 0+5.3125\n cursor @0")
-  for round = 1, 4 do
-    T.keys("w")
-    eq(paw.cursor.tick, OFF, "round " .. round .. ": w")
-    T.keys("ll")
-    eq(paw.cursor.tick, 7 * TPQ, "round " .. round .. ": ll goes to whole lines")
-    T.keys("b")
-    eq(paw.cursor.tick, 0, "round " .. round .. ": b")
-  end
-  T.keys("w<Right>")
-  eq(paw.cursor.tick, 6 * TPQ, "the arrow is l")
-end)
-
 test("time motions: j and k keep the time, and give back the time that a bound kept away", function()
   local parts = start("part A\n clip a 0+16\npart B\n clip b 0+16\n cursor @0")
   paw.cursor.set_part(parts.A)

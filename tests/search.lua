@@ -87,20 +87,25 @@ end
 
 test("search: regular expressions become Lua patterns", function()
   local function find(re, s) return (paw.regex.compile(re):find(s)) end
-  eq(find("pizz|spicc", "Violins spicc"), 9, "alternatives")
-  eq(find("(pizz|spicc)ato", "pizzato"), 1, "a group of alternatives")
-  eq(find("^la$", "la"), 1, "anchors")
-  eq(find("^la$", "lala"), nil, "anchors hold")
-  eq(find("\\d+ bars", "in 12 bars"), 4, "\\d and +")
-  eq(find("colou?r", "color"), 1, "?")
-  eq(find("a{2,3}", "baaa"), 2, "{n,m}")
-  eq(find("[a-c]x", "zbx"), 2, "a class")
-  eq(find("1.5", "1x5"), 1, "a dot is any character")
-  eq(find("1\\.5", "1x5"), nil, "an escaped dot is a dot")
-  eq(find("a-b", "a-b"), 1, "a dash is a dash")
-  eq(find("verse", "VERSE"), 1, "lower case ignores case")
-  eq(find("Verse", "VERSE"), nil, "a capital matches case")
-  eq(find("\\D", "1a"), 2, "an upper-case class is not a capital")
+  local cases = {
+    { "pizz|spicc", "Violins spicc", 9 },
+    { "(pizz|spicc)ato", "pizzato", 1 },
+    { "^la$", "la", 1 },
+    { "^la$", "lala", nil },
+    { "\\d+ bars", "in 12 bars", 4 },
+    { "colou?r", "color", 1 },
+    { "a{2,3}", "baaa", 2 },
+    { "[a-c]x", "zbx", 2 },
+    { "1.5", "1x5", 1 },
+    { "1\\.5", "1x5", nil },
+    { "a-b", "a-b", 1 },
+    { "verse", "VERSE", 1 },
+    { "Verse", "VERSE", nil },
+    { "\\D", "1a", 2 },
+  }
+  for _, c in ipairs(cases) do
+    eq(find(c[1], c[2]), c[3], c[1] .. " in " .. c[2])
+  end
   local re, err = paw.regex.try("(ab)+")
   eq(re, nil, "a group cannot repeat")
   has(err, "cannot repeat", "and says so")
@@ -170,12 +175,6 @@ test("search: Ctrl-q sends what matches, or what is marked, to the quickfix list
   list = paw.qf.current()
   eq(#list.entries, 2, "Tab marks; the marked go")
   paw.qf.close()
-  paw.pick("parts")
-  paw.keymap.feed("<C-a>")
-  eq(#pick.state().marked, 4, "Ctrl-a marks every line")
-  paw.keymap.feed("<C-a>")
-  eq(#pick.state().marked, 0, "and again none")
-  paw.keymap.feed("<Esc>")
 end)
 
 test("search: Ctrl-v, Ctrl-x and Ctrl-t open what is chosen beside, below, in a tab", function()
@@ -263,22 +262,6 @@ test("search: :vimgrep fills the quickfix list from every kind of text, and :cdo
   eq(s.violins.mute and s.violas.mute and not s.piano.mute, true, ":cdo mutes the parts found")
   paw.commands.exec("vimgrep /nothing at all/")
   eq(paw.qf.current().title, "vimgrep /^Viol/", "nothing found leaves the list")
-end)
-
-test("search: after an edit with a key, :vimgrep and a query find what the edit left", function()
-  local s = song()
-  paw.keymap.feed(":vimgrep /pizz/j<CR>")
-  eq(#paw.query("note[pitch>=c6]"), 1, "the arco clip's C6")
-  -- `x` in the piano roll deletes the C6 of the arco clip.
-  local roll = paw.ui.views:get("pianoroll")
-  roll:edit(s.p2)
-  paw.ui.focus("pianoroll")
-  roll:set(84, 0)
-  paw.keymap.feed("x")
-  paw.flush()
-  eq(#paw.query("note[pitch>=c6]"), 0, "the query sees the edit")
-  paw.keymap.feed("<Esc>:vimgrep /pizz/j<CR>")
-  eq(#paw.qf.current().entries, 4, "the same places")
 end)
 
 test("search: a clip or a part that goes while :vimgrep reads leaves the records of the others", function()

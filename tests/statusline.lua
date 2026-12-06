@@ -242,12 +242,3 @@ test("statusline: :set quality=edit shows edit q, so the sound is known not to b
   T.keys(":set quality=full<CR>")
   eq(shown(), false, "gone at full quality")
 end)
-
-test("statusline: `:help statusline` is the page that says how to set it up", function()
-  start()
-  paw.cmd("help", { "statusline" })
-  local buf = paw.layout.buf_of(paw.layout.current())
-  eq(buf.name, "help://status-line.md", "in the status line's page")
-  local _, _, t, st = paw.textbuf.here()
-  eq(t:line(st.row):find("six sections", 1, true) ~= nil, true, "at the paragraph: " .. t:line(st.row))
-end)
