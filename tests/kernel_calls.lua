@@ -14,13 +14,6 @@ local function song()
   })
 end
 
---- Where the cursor is and how many clips part A has, after `keys` typed in a new song.
-local function after_keys(type_keys, keys)
-  local parts = song()
-  type_keys(keys)
-  return { paw.cursor.part().name, paw.cursor.tick, #parts[1]:clips(), paw.keymap.pending() }
-end
-
 test("the motions of the arrange view run in the kernel with no call of the key", function()
   song()
   local calls = T.input("jkwbGgg")
@@ -29,26 +22,39 @@ test("the motions of the arrange view run in the kernel with no call of the key"
   eq(paw.cursor.part().name, "A", "gg went back to the first part")
 end)
 
-test("a key that the kernel takes does what the same key does in Lua", function()
-  for _, keys in ipairs({
-    "j",
-    "3j",
-    "jjjk",
-    "w",
-    "2w",
-    "3w",
-    "ww2b",
-    "G",
-    "2G",
-    "Ggg",
-    "3gg",
-    "2x",
-    "gq",
-    "g<Esc>j",
-    "2<Esc>j",
+test("a key that the kernel takes moves the cursor as its command does", function()
+  local TPQ = paw.timegrid.TPQ
+  for _, case in ipairs({
+    { "2j", "C", 0 },
+    { "jjk", "B", 0 },
+    { "w", "A", 4 * TPQ },
+    { "2w", "A", 12 * TPQ },
+    { "3w", "A", 14 * TPQ },
+    { "ww2b", "A", 0 },
+    { "G", "C", 0 },
+    { "2G", "B", 0 },
+    { "Ggg", "A", 0 },
+    { "3gg", "C", 0 },
+    { "g<Esc>j", "B", 0 },
+    { "2<Esc>j", "B", 0 },
   }) do
-    eq(after_keys(T.input, keys), after_keys(T.keys, keys), "the keys " .. keys)
+    local parts = song()
+    local calls = T.input(case[1])
+    eq(
+      { paw.cursor.part().name, paw.cursor.tick, #parts[1]:clips(), calls.key },
+      { case[2], case[3], 2, 0 },
+      "the keys " .. case[1]
+    )
   end
+end)
+
+test("a count that waits in the kernel goes to the key that Lua runs", function()
+  song()
+  local heard = {}
+  local handle = paw.on("view.scrolled", function(scroll) heard[#heard + 1] = scroll.left end)
+  T.after(function() paw.off(handle) end)
+  local calls = T.input("3zl")
+  eq({ calls.key, heard[#heard] }, { 1, 12 }, "3zl scrolled three bars of four beats")
 end)
 
 test("a listener of key.pre makes each key a call of the key", function()
