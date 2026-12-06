@@ -180,9 +180,17 @@ impl SongReading {
     pub(super) fn update(&mut self, parts: &[Kept], changes: &Changes, map: &TempoMap, counts: &mut Counts) {
         let last = song_last(parts);
         let mut dirty = self.fit_windows(last);
+        let mut weighed = Vec::new();
         for (tone, side) in changes.tones() {
-            self.weigh_windows(&mut dirty, &tone, side, counts);
+            self.weigh_windows(&mut dirty, &mut weighed, &tone, side);
         }
+        weighed.sort_unstable();
+        weighed.dedup();
+        weighed.retain(|&i| !dirty[i]);
+        for &i in &weighed {
+            self.windows[i].settle(self.step);
+        }
+        counts.weighed += weighed.len();
         self.read_again(parts, &dirty, counts);
         self.weigh_bars(changes, bar_starts(map, last));
     }
@@ -230,10 +238,11 @@ impl SongReading {
         dirty
     }
 
-    /// Take `tone` out of the evidence of each window that reads it, or add
-    /// it, by its `side`. Mark in `dirty` each window where it changes the
-    /// lowest pitch or the beat: that window is read again.
-    fn weigh_windows(&mut self, dirty: &mut [bool], tone: &Tone, side: Side, counts: &mut Counts) {
+    /// Take `tone` out of the weights of each window that reads it, or add
+    /// it, by its `side`, and push the index of the window to `weighed`.
+    /// Mark in `dirty` each window where it changes the lowest pitch or the
+    /// beat: that window is read again.
+    fn weigh_windows(&mut self, dirty: &mut [bool], weighed: &mut Vec<usize>, tone: &Tone, side: Side) {
         let (s, e) = (tone.start, tone.start + tone.length);
         let before = self.step.max(1.0) + MARGIN;
         let first = self.windows.partition_point(|w| w.span(self.step).at <= s - before);
@@ -245,7 +254,7 @@ impl SongReading {
             }
             match w.change(tone, side.weight(), self.step) {
                 Delta::Untouched => {}
-                Delta::Weighed => counts.weighed += 1,
+                Delta::Weighed => weighed.push(i),
                 Delta::ReadAgain => dirty[i] = true,
             }
         }

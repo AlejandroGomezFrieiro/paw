@@ -464,6 +464,12 @@ fn weights_of(p: &Portion, span: f64) -> (Weights, Option<u8>, f64, Option<Bass>
     (w, bass.map(|b| b.0), total, Some(summary))
 }
 
+/// True when the scores of a window under a beat come from its whole beat:
+/// something sounds, but fewer than two pitch classes weigh something.
+fn reads_beat(w: &Weights, total: f64, step: f64) -> bool {
+    total > EPS && classes(w, total) < 2 && step < 1.0
+}
+
 /// How many pitch classes weigh something: a twentieth of the total.
 fn classes(w: &Weights, total: f64) -> usize {
     w.iter().filter(|&&v| v > 0.05 * total).count()
@@ -563,22 +569,17 @@ impl Evidence {
     /// Derive the window and its scores from the portion. When fewer than
     /// two pitch classes sound in a window under a beat, the scores wait
     /// for the notes of the whole beat: `beat` is then true.
-    fn settle(&mut self, step: f64) {
+    pub(crate) fn settle(&mut self, step: f64) {
         let (w, bass, total, low) = weights_of(&self.portion, self.window.length);
         (self.window.total, self.window.bass) = (total, low);
-        self.beat = total > EPS && classes(&w, total) < 2 && step < 1.0;
-        self.heard = if total <= EPS {
-            Heard::Silent
-        } else if classes(&w, total) >= 2 {
-            Heard::Chord { weights: w, bass, total }
-        } else {
-            Heard::Thin
-        };
+        self.beat = reads_beat(&w, total, step);
+        self.heard = if self.beat { Heard::Thin } else { Heard::of(&w, bass, total, self.window.length) };
     }
 
-    /// Take `tone` out of the window (`weight` -1) or add it (`weight` 1)
-    /// when it does not change the lowest pitch of the window. In windows
-    /// of `step` beats.
+    /// Take `tone` out of the weights of the window (`weight` -1) or add it
+    /// (`weight` 1) when it does not change the lowest pitch of the window.
+    /// In windows of `step` beats. After [`Delta::Weighed`], call
+    /// [`Evidence::settle`] before the path reads the window.
     pub(crate) fn change(&mut self, tone: &Tone, weight: f64, step: f64) -> Delta {
         if self.beat {
             return Delta::ReadAgain;
@@ -593,8 +594,8 @@ impl Evidence {
         let amount = weight * (b - a) * share(tone);
         self.portion.weights[usize::from(tone.pitch % 12)] += amount;
         self.portion.total += amount;
-        self.settle(step);
-        if self.beat { Delta::ReadAgain } else { Delta::Weighed }
+        let (w, _, total, _) = weights_of(&self.portion, self.window.length);
+        if reads_beat(&w, total, step) { Delta::ReadAgain } else { Delta::Weighed }
     }
 
     /// The window of this evidence in windows of `step` beats.
@@ -604,14 +605,32 @@ impl Evidence {
 }
 
 /// What sounds in a window, as the scores of its labels see it.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 enum Heard {
     /// Nothing sounds.
     Silent,
     /// Notes sound, but fewer than two pitch classes weigh something.
     Thin,
-    /// The weights, the bass and the total that give the scores.
-    Chord { weights: Weights, bass: Option<u8>, total: f64 },
+    /// The score of each label, from the weights, the bass and the total
+    /// of what sounds. Kept, because the path of the chords reads the
+    /// scores of each window again after each edit.
+    Chord(Box<[f64; LABELS]>),
+}
+
+impl Heard {
+    /// What the path reads of a window of `length` beats from weights `w`
+    /// with `bass` and `total`.
+    fn of(w: &Weights, bass: Option<u8>, total: f64, length: f64) -> Self {
+        if total <= EPS {
+            return Self::Silent;
+        }
+        if classes(w, total) < 2 {
+            return Self::Thin;
+        }
+        let mut scores = Box::new([0.0; LABELS]);
+        scores_of(w, bass, total, length, &mut scores);
+        Self::Chord(scores)
+    }
 }
 
 /// Reads windows in order from notes that start in order. Each window
@@ -639,7 +658,7 @@ impl<'a> WindowReader<'a> {
             let beat = beat_of(span.at);
             let whole = portion(self.beats.over(beat, beat + 1.0), beat, beat + 1.0, &mut self.scratch);
             let (w, bass, total, _) = weights_of(&whole, 1.0);
-            evidence.heard = if classes(&w, total) >= 2 { Heard::Chord { weights: w, bass, total } } else { Heard::Thin };
+            evidence.heard = if classes(&w, total) >= 2 { Heard::of(&w, bass, total, span.length) } else { Heard::Thin };
         }
         evidence
     }
@@ -714,7 +733,7 @@ pub(crate) fn path_of(evidence: &[Evidence], bar: f64) -> Vec<Chord> {
 /// The score of each label in the window of `e` into `into`, and true when
 /// something sounds in it. `quiet` counts the beats of silence up to it.
 fn scores(e: &Evidence, bar: f64, quiet: &mut f64, into: &mut [f64; LABELS]) -> bool {
-    match e.heard {
+    match &e.heard {
         Heard::Silent => {
             *quiet += e.window.length;
             if *quiet >= bar - EPS { gap(into) } else { flat(into) }
@@ -725,9 +744,9 @@ fn scores(e: &Evidence, bar: f64, quiet: &mut f64, into: &mut [f64; LABELS]) -> 
             flat(into);
             true
         }
-        Heard::Chord { weights, bass, total } => {
+        Heard::Chord(scores) => {
             *quiet = 0.0;
-            scores_of(&weights, bass, total, e.window.length, into);
+            into.copy_from_slice(&scores[..]);
             true
         }
     }
