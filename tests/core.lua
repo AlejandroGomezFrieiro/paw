@@ -570,7 +570,7 @@ test("an LV2 plugin that follows the song's tempo is told it", function()
   paw.project.tempo = 120
   local fast = echo()
   near(slow / fast, 2, 0.05, "following the song, half the tempo is twice the delay")
-end)
+end, { tier = "release" })
 
 test("a render can be one part, dithered, or brought to a level", function()
   fresh()
@@ -782,7 +782,7 @@ for _, format in ipairs({ "clap", "vst3", "lv2" }) do
       local own = T.frequency(render({ tail = 0, bits = 16 }), 0.5, 1.5)
       near(own / plain, 2 ^ (1 / 12), 0.02, "and a note's own bend reaches it as a note expression")
     end
-  end)
+  end, { tier = "release" })
 end
 
 test("one note is added, changed and removed without the others crossing over", function()

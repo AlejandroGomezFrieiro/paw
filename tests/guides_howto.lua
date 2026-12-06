@@ -425,7 +425,7 @@ test("guide: find and change a setting inside a plugin", function()
   paw.cursor.beat = 2
   keys(":plugstate.at " .. file .. ".jucepreset<CR>")
   eq(said():find("on its state lane", 1, true) ~= nil, true, "the preset at a point: " .. said())
-end)
+end, { tier = "release" })
 
 test("guide: switch amp models and presets from paw", function()
   local kind, pkg = amp_plugin("PAW_TEST_TONE3000", "clap", "TONE3000")
@@ -479,7 +479,7 @@ test("guide: switch amp models and presets from paw", function()
   keys("]v")
   eq(plugstate.current(amp.id), "A", "]v switches to the other snapshot")
   eq(amp:get().meta.preset, "A", "with its sound")
-end)
+end, { tier = "release" })
 
 -- Edit and arrange ---------------------------------------------------------------
 

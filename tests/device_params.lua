@@ -115,7 +115,7 @@ for _, format in ipairs({ "clap", "lv2", "vst3" }) do
     near(api.device_param_parse(fx.id, gain.id, text), gain.max, 1e-3 * math.max(1, math.abs(gain.max)), "read back")
     api.device_set_param(fx.id, gain.id, gain.min)
     eq(fx:get().params[gain.key], gain.min, "set by the plugin's own id")
-  end)
+  end, { tier = "release" })
 
   test("device params: a " .. format .. " plugin's lanes and values keep to its own ids", function()
     local kind = plugin_kind(format, "Limiter Stereo")
@@ -152,7 +152,7 @@ for _, format in ipairs({ "clap", "lv2", "vst3" }) do
     near(p.value, value, 1e-4, "with its value")
     eq(p.automated, true, "and its lane")
     eq(by_key(loaded:get(), "input_gain"), nil, "no other parameter took the old key")
-  end)
+  end, { tier = "release" })
 
   test("device params: a " .. format .. " chain written to its own file keeps the plugin's ids", function()
     local kind = plugin_kind(format, "Limiter Stereo")
@@ -197,5 +197,5 @@ for _, format in ipairs({ "clap", "lv2", "vst3" }) do
       if saved and saved:find('\\"in_level\\":\\"' .. gain.id .. '\\"', 1, true) then found = true end
     end
     eq(found, true, "the copied chain is saved in the project with the ids")
-  end)
+  end, { tier = "release" })
 end

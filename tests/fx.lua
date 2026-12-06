@@ -46,7 +46,7 @@ test("a plugin added by hand opens its editor; by a script, or with nobody there
   opened = watching_editors(true, function() paw.commands.exec("device.add " .. kind) end)
   paw.opt.editor_on_add = true
   eq(#opened, 0, "nor with the option off")
-end)
+end, { tier = "release" })
 
 test("a built-in device added by hand opens nothing", function()
   fresh()
@@ -247,7 +247,7 @@ for _, format in ipairs({ "clap", "lv2", "vst3" }) do
     paw.redo()
     T.near(fx.params[gain.key], gain.min, 1e-3, "and redo loads the preset again")
     forget_presets(kind)
-  end)
+  end, { tier = "release" })
 end
 
 test("clap presets: Surge XT's own presets are listed and loaded", function()
@@ -264,7 +264,7 @@ test("clap presets: Surge XT's own presets are listed and loaded", function()
   eq(api.device_state(surge.id) ~= before, true, "and the plugin's state changed")
   paw.undo()
   eq(paw.fx.current(surge), nil, "undo forgets it")
-end)
+end, { tier = "release" })
 
 test("lv2 presets: the presets a bundle describes are listed and loaded", function()
   local kind = plugin_kind("lv2", "^Surge XT$")
@@ -275,7 +275,7 @@ test("lv2 presets: the presets a bundle describes are listed and loaded", functi
   eq(#factory >= 1, true, "Surge XT's LV2 bundle has a preset")
   paw.fx.load(surge, factory[1])
   eq(paw.fx.current(surge), factory[1].name, "it loads")
-end)
+end, { tier = "release" })
 
 test("vst3 presets: a .vstpreset file is loaded", function()
   local kind = plugin_kind("vst3", "Limiter Stereo$")
@@ -293,7 +293,7 @@ test("vst3 presets: a .vstpreset file is loaded", function()
   fx:set(gain.key, gain.max)
   api.device_load(fx.id, { name = "quiet", factory = path })
   T.near(fx.params[gain.key], gain.min, 1e-3, "the file's state is loaded")
-end)
+end, { tier = "release" })
 
 -- Finding a device among hundreds --------------------------------------------------
 
