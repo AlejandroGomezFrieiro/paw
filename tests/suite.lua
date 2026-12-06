@@ -1637,6 +1637,12 @@ local function report(status, name, detail, ms)
   end
 end
 
+--- In a group of parts in one paw, the next part starts with the meters
+--- at rest and no held peak, as in a paw of its own.
+local function meters_of_a_new_paw()
+  if MANUAL and stepped() then pcall(until_meters_at_rest) end
+end
+
 local function check(part)
   unload_new_extensions(base)
   local now = fingerprint()
@@ -1808,6 +1814,7 @@ for round = 1, rounds do
     run(t)
     local next_test = selected[i + 1]
     if not next_test or next_test.part ~= t.part then check(t.part) end
+    if next_test and next_test.part ~= t.part then meters_of_a_new_paw() end
   end
   if rounds > 1 and failed > failed_before then
     print(string.format("\nrepeat: run %d of %d failed", round, rounds))

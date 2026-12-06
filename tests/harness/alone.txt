@@ -1,7 +1,11 @@
 # The parts that run in a paw of their own when tests/tools/suite.sh runs
 # every test (PAW_TEST_GROUPS=1). Each took 3 s or more in a run of the
 # suite. The other parts run in groups that share one paw: the start of a
-# paw costs about 1.6 s. tests/harness/src/lib.rs reads this file.
+# paw costs about 1.6 s. A part also runs alone when it changes the start
+# state of the paw as its file loads (tests/guides_record.lua starts the
+# engine with a test input), or when it leaves a state that the leak check
+# does not see (tests/roll_scene.lua leaves the row of tools of the roll
+# shown). tests/harness/src/lib.rs reads this file.
 extensions/articulations/
 extensions/chainlsp/
 extensions/columnplus/
@@ -34,6 +38,7 @@ tests/device_graph_keys.lua
 tests/export.lua
 tests/export_sound.lua
 tests/extensions_lazy.lua
+tests/file_marks.lua
 tests/files.lua
 tests/flow.lua
 tests/folds.lua
@@ -42,6 +47,7 @@ tests/graph_text.lua
 tests/guides.lua
 tests/guides_howto.lua
 tests/guides_projects.lua
+tests/guides_record.lua
 tests/guides_render.lua
 tests/guides_screen.lua
 tests/guides_trouble.lua
