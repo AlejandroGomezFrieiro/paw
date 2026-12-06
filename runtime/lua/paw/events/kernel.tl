@@ -262,6 +262,16 @@ local record kernel
       top: integer
    end
 
+   --- A window of a seat shows another scope (`paw.scope`), or the whole
+   --- song. `levels` is the scope stack of the window, outermost first, and
+   --- empty for the song. `group` is the innermost level of kind group, if any.
+   record ScopeChanged is Payload
+      seat: integer
+      window: integer
+      group: integer
+      levels: {types.ScopeLevel}
+   end
+
    --- The events of one delivery as columns (`paw.api.events_take`):
    --- entry `i` is the event `name[i]`, and `#name` is the count. An event
    --- of a clip, a lane or a device has its `id`, `part` and `stamp` in the
@@ -329,6 +339,7 @@ local record kernel
    files_changed: events.Event<FilesChanged>
    cursor_moved: events.Event<CursorMoved>
    view_scrolled: events.Event<ViewScrolled>
+   scope_changed: events.Event<ScopeChanged>
    --- The change list of one delivery, once, before the events by name.
    changes: events.Event<Changes>
 end
@@ -384,6 +395,7 @@ kernel.proc_output = events.event("proc.output")
 kernel.files_changed = events.event("files.changed")
 kernel.cursor_moved = events.event("cursor.moved")
 kernel.view_scrolled = events.event("view.scrolled")
+kernel.scope_changed = events.event("scope.changed")
 kernel.changes = events.event("changes")
 
 return kernel

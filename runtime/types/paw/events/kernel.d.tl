@@ -191,6 +191,13 @@ local record kernel
       top: integer
    end
 
+   record ScopeChanged is Payload
+      seat: integer
+      window: integer
+      group: integer
+      levels: {types.ScopeLevel}
+   end
+
    record Changes
       name: {string}
       id: {integer}
@@ -251,6 +258,7 @@ local record kernel
    files_changed: events.Event<FilesChanged>
    cursor_moved: events.Event<CursorMoved>
    view_scrolled: events.Event<ViewScrolled>
+   scope_changed: events.Event<ScopeChanged>
    changes: events.Event<Changes>
 end
 

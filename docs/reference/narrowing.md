@@ -332,7 +332,9 @@ beats. For a subproject, `clip` is the clip that the window entered
 through. `name` is its name, and `parent` is the scope that it is in, or
 nil.
 
-A window keeps the innermost level in `win.scope`.
+paw keeps the scope of each window of each seat, as a list of levels
+from the song inwards. `paw.scope.current(win)` gives the innermost
+level as a table, and `paw.scope.levels(win)` gives the list.
 
 | Function | Result |
 | --- | --- |
