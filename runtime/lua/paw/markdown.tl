@@ -41,9 +41,13 @@ local record M
   --- depth), an `item` of a list (depth, marker, text), a `table` (rows of
   --- cells, the first the header; depth), `code` (lines, depth), a `quote`
   --- (text), a `rule`, a `blank` or `tags` (names). `tag` is free for the
-  --- caller (paw/help.tl names its headings with it).
+  --- caller (paw/help.tl names its headings with it). `line` is the line
+  --- of the source where the block starts, and `row_lines` the line of
+  --- each row of a table.
   record Block
     type: BlockType
+    line: integer
+    row_lines: {integer}
     level: integer
     text: string
     depth: integer
@@ -63,9 +67,12 @@ local record M
   --- item, where a key or command is named before it is described.
   type Code = {integer, integer, string, boolean}
 
-  --- A rendered line: its text, its width, and its styles, links and code.
+  --- A rendered line: its text, its width, its styles, links and code,
+  --- and the line of the source that it comes from (nil for a line that
+  --- render adds, as a blank or a rule).
   record Line
     text: string
+    line: integer
     w: integer
     spans: {Span}
     links: {Link}
@@ -82,9 +89,12 @@ local record M
 
   --- A place in the rendered lines that can be named: a heading (level,
   --- text), help tags (names), code (col, text, first), or the bold words
-  --- at the start of a paragraph (`lead`: text).
+  --- at the start of a paragraph (`lead`: text). `line` is the line of the
+  --- source of the block or table row that holds it. `M.anchors` gives no
+  --- `row` and no `col`.
   record Anchor
     row: integer
+    line: integer
     kind: AnchorKind
     col: integer
     level: integer
@@ -354,6 +364,7 @@ function M.parse(text: string, pause?: function()): {Block}
   local para: Block
   while i <= #lines do
     pause()
+    local start = i
     local line = lines[i]
     local indent = #line:match("^ *")
     local fence = line:match("^%s*(```+)")
@@ -375,7 +386,7 @@ function M.parse(text: string, pause?: function()): {Block}
         body[#body + 1] = lines[i]:sub(math.min(indent, #lines[i]:match("^ *")) + 1)
         i = i + 1
       end
-      add({type = "code", lines = body, depth = indent > 0 and #stack or 0})
+      add({type = "code", lines = body, depth = indent > 0 and #stack or 0, line = start})
       i = i + 1
     elseif line:match("^%s*<!%-%-") then
       para = nil
@@ -386,7 +397,7 @@ function M.parse(text: string, pause?: function()): {Block}
       end
       local names = comment:match("<!%-%-%s*tags:%s*(.-)%s*%-%->")
       if names then
-        local block: Block = {type = "tags", names = {}}
+        local block: Block = {type = "tags", names = {}, line = start}
         for name in names:gmatch("%S+") do
           block.names[#block.names + 1] = name
         end
@@ -396,32 +407,34 @@ function M.parse(text: string, pause?: function()): {Block}
     elseif line:match("^#+%s") and indent == 0 then
       para = nil
       local hashes, title = line:match("^(#+)%s+(.-)%s*#*%s*$")
-      add({type = "heading", level = #hashes, text = title})
+      add({type = "heading", level = #hashes, text = title, line = i})
       stack = {}
       i = i + 1
     elseif line:match("^%s*|") and lines[i + 1] and is_rule_row(lines[i + 1]) then
       para = nil
       local rows = {cells(line)}
+      local row_lines = {i}
       i = i + 2
       while i <= #lines and lines[i]:match("^%s*|") do
         pause()
         rows[#rows + 1] = cells(lines[i])
+        row_lines[#row_lines + 1] = i
         i = i + 1
       end
-      add({type = "table", rows = rows, depth = indent > 0 and #stack or 0})
+      add({type = "table", rows = rows, depth = indent > 0 and #stack or 0, line = row_lines[1], row_lines = row_lines})
     elseif line:match("^%s*([-*_])%s*%1%s*%1[-*_%s]*$") and not marker then
       para = nil
-      add({type = "rule"})
+      add({type = "rule", line = i})
       i = i + 1
     elseif marker then
-      para = add({type = "item", depth = depth_of(#item_indent), marker = marker, text = item_text})
+      para = add({type = "item", depth = depth_of(#item_indent), marker = marker, text = item_text, line = i})
       i = i + 1
     elseif line:match("^%s*>") then
       local quoted = line:match("^%s*> ?(.*)$")
       if para and para.type == "quote" then
         para.text = para.text .. " " .. quoted
       else
-        para = add({type = "quote", text = quoted})
+        para = add({type = "quote", text = quoted, line = i})
       end
       i = i + 1
     elseif indent >= 4 and #stack == 0 and (not blocks[#blocks] or blocks[#blocks].type == "blank") then
@@ -434,7 +447,7 @@ function M.parse(text: string, pause?: function()): {Block}
       while #body > 0 and body[#body]:match("^%s*$") do
         body[#body], blank_after = nil, true
       end
-      add({type = "code", lines = body, depth = 0})
+      add({type = "code", lines = body, depth = 0, line = start})
       if blank_after then
         add({type = "blank"})
       end
@@ -448,7 +461,7 @@ function M.parse(text: string, pause?: function()): {Block}
       if indent == 0 then
         stack = {}
       end
-      para = add({type = "para", text = trim(line), depth = indent > 0 and #stack or 0})
+      para = add({type = "para", text = trim(line), depth = indent > 0 and #stack or 0, line = i})
       i = i + 1
     end
   end
@@ -538,7 +551,7 @@ local function mark(
     end
   end
   if code then
-    line.codes[#line.codes + 1] = {c0, c1, text, first}
+    line.codes[#line.codes + 1] = {c0, c1, code, first}
   end
 end
 
@@ -682,6 +695,95 @@ local function runs_width(runs: {Run}): integer
   return n
 end
 
+--- The runs of each cell of a table, and the width of each column in
+--- `w` characters, less the indent of the table.
+local function table_cells(block: Block, w: integer, pause: function()): {{{Run}}}, {integer}
+  local rows: {{{Run}}} = {}
+  local natural: {integer} = {}
+  for r, row in ipairs(block.rows) do
+    pause()
+    rows[r] = {}
+    for c, cell in ipairs(row) do
+      rows[r][c] = inline(cell)
+      natural[c] = math.max(natural[c] or 1, runs_width(rows[r][c]))
+    end
+  end
+  return rows, column_widths(natural, w - (block.depth or 0) * 4)
+end
+
+--- The bold words that start a paragraph, without a last `.` or `:`, or nil.
+local function lead_of(block: Block): string
+  local lead = block.type == "para" and block.text:match("^%*%*(.-)%*%*")
+  return lead and (lead:gsub("[%.:]$", ""))
+end
+
+--- The code of runs as `fill` marks it, with no lines kept: each code
+--- run, and whether it is `first` (see `fill`, `lead`).
+local function codes_of_runs(runs: {Run}, lead: string, line: integer, out: {Anchor})
+  local leading = lead ~= nil
+  for _, word in ipairs(words_of(runs)) do
+    local has_code = false
+    for _, piece in ipairs(word) do
+      has_code = has_code or piece.code
+    end
+    if lead == "lead" and not has_code then
+      leading = false
+    end
+    for _, piece in ipairs(word) do
+      if piece.code then
+        out[#out + 1] = {kind = "code", text = piece.text, first = leading, line = line}
+      end
+    end
+  end
+end
+
+--- The anchors that `render` gives the blocks, in its order, with no
+--- row, no column and no lines made: a scan for the tags of a page. A
+--- code in the first column of a table is `first` only on the first line
+--- of its cell, so a column narrower than its widest cell is filled as
+--- `render` fills it. `opts` as `render` takes it.
+function M.anchors(blocks: {Block}, opts?: M.RenderOptions): {Anchor}
+  opts = opts or {}
+  local W = opts.width or 78
+  local pause = opts.pause or function() end
+  local out: {Anchor} = {}
+  for _, block in ipairs(blocks) do
+    pause()
+    local t = block.type
+    if t == "heading" then
+      out[#out + 1] = {kind = "heading", level = block.level, text = M.plain(block.text), line = block.line}
+    elseif t == "para" or t == "quote" then
+      local lead = lead_of(block)
+      if lead then
+        out[#out + 1] = {kind = "lead", text = lead, line = block.line}
+      end
+      codes_of_runs(inline(block.text), nil, block.line, out)
+    elseif t == "item" then
+      codes_of_runs(inline(block.text), "lead", block.line, out)
+    elseif t == "tags" then
+      out[#out + 1] = {kind = "tags", names = block.names, line = block.line}
+    elseif t == "table" then
+      local rows, widths = table_cells(block, W, pause)
+      for r, row in ipairs(rows) do
+        local line = block.row_lines[r]
+        for c = 1, #widths do
+          local runs = row[c] or {}
+          if c == 1 and runs_width(runs) > widths[1] then
+            for k, laid in ipairs(fill(runs, widths[1], "", "", nil, "all")) do
+              for _, code in ipairs(laid.codes) do
+                out[#out + 1] = {kind = "code", text = code[3], first = code[4] and k == 1, line = line}
+              end
+            end
+          else
+            codes_of_runs(runs, c == 1 and "all" or nil, line, out)
+          end
+        end
+      end
+    end
+  end
+  return out
+end
+
 --- The blocks as lines `opts.width` wide (78 by default). `opts.heading_tag(block)`
 --- gives the tag that shows at the right of a heading (as the help of Vim
 --- shows `*tag*`). Returns `{ lines, anchors }`. An anchor is `{ row, kind =
@@ -692,7 +794,8 @@ function M.render(blocks: {Block}, opts?: M.RenderOptions): M.Document
   local W = opts.width or 78
   local lines: {Line} = {}
   local anchors: {Anchor} = {}
-  local function push(line: Line)
+  local function push(line: Line, src?: integer)
+    line.line = src
     lines[#lines + 1] = line
   end
   local function blank()
@@ -703,7 +806,9 @@ function M.render(blocks: {Block}, opts?: M.RenderOptions): M.Document
   local function codes_of(from: integer)
     for row = from, #lines do
       for _, code in ipairs(lines[row].codes) do
-        anchors[#anchors + 1] = {row = row, col = code[1], kind = "code", text = code[3], first = code[4]}
+        anchors[#anchors + 1] = {
+          row = row, col = code[1], kind = "code", text = code[3], first = code[4], line = lines[row].line
+        }
       end
     end
   end
@@ -734,21 +839,25 @@ function M.render(blocks: {Block}, opts?: M.RenderOptions): M.Document
           local pad = math.max(1, W - width(line.text) - width(tag) - 2)
           append(line, string.rep(" ", pad) .. "*" .. tag .. "*", "HelpTag")
         end
-        push(line)
+        push(line, block.line)
       end
       anchors[#anchors + 1] = {
-        row = from + (block.level == 2 and 1 or 0), kind = "heading", level = block.level, text = M.plain(block.text)
+        row = from + (block.level == 2 and 1 or 0),
+        kind = "heading",
+        level = block.level,
+        text = M.plain(block.text),
+        line = block.line,
       }
     elseif t == "para" or t == "quote" then
       -- A paragraph that starts in bold is named by those words.
-      local lead = t == "para" and block.text:match("^%*%*(.-)%*%*")
+      local lead = lead_of(block)
       if lead then
-        anchors[#anchors + 1] = {row = from, kind = "lead", text = lead:gsub("[%.:]$", "")}
+        anchors[#anchors + 1] = {row = from, kind = "lead", text = lead, line = block.line}
       end
       local indent = string.rep(" ", (block.depth or 0) * 4)
       local prefix = t == "quote" and indent .. "│ " or indent
       for _, line in ipairs(fill(inline(block.text), W, prefix, prefix)) do
-        push(line)
+        push(line, block.line)
       end
     elseif t == "item" then
       local pad = string.rep("    ", block.depth - 1)
@@ -763,33 +872,23 @@ function M.render(blocks: {Block}, opts?: M.RenderOptions): M.Document
         if k == 1 then
           line.spans[#line.spans + 1] = {width(pad), width(first), "HelpBullet"}
         end
-        push(line)
+        push(line, block.line)
       end
     elseif t == "code" then
       local indent = string.rep(" ", 4 + (block.depth or 0) * 4)
       for _, text in ipairs(block.lines) do
         local line = new_line(indent)
         append(line, text, "HelpCode")
-        push(line)
+        push(line, block.line)
       end
     elseif t == "rule" then
       blank()
       push(new_line(string.rep("─", W), "HelpRule"))
     elseif t == "tags" then
-      anchors[#anchors + 1] = {row = #lines + 1, kind = "tags", names = block.names}
+      anchors[#anchors + 1] = {row = #lines + 1, kind = "tags", names = block.names, line = block.line}
     elseif t == "table" then
       local indent = string.rep(" ", (block.depth or 0) * 4)
-      local rows: {{{Run}}} = {}
-      local natural: {integer} = {}
-      for r, row in ipairs(block.rows) do
-        pause()
-        rows[r] = {}
-        for c, cell in ipairs(row) do
-          rows[r][c] = inline(cell)
-          natural[c] = math.max(natural[c] or 1, runs_width(rows[r][c]))
-        end
-      end
-      local widths = column_widths(natural, W - #indent)
+      local rows, widths = table_cells(block, W, pause)
       local laid: {{{Line}}} = {}
       local tall = false
       for r, row in ipairs(rows) do
@@ -839,7 +938,7 @@ function M.render(blocks: {Block}, opts?: M.RenderOptions): M.Document
           end
           line.text = table.concat(texts):gsub("%s+$", "")
           line.w = width(line.text)
-          push(line)
+          push(line, block.row_lines and block.row_lines[r])
         end
         if r == 1 then
           local parts: {string} = {}

@@ -158,7 +158,8 @@ local help: contracts.PickSource<HelpModule.Tag> = {
   primary = function(tag: HelpModule.Tag): string return tag.name end,
   on_choose = function(tag: HelpModule.Tag) paw.help.jump(tag) end,
   location = function(tag: HelpModule.Tag): contracts.Location
-    return {uri = "paw://help/" .. tag.source.name, selector = {line = tag.row, col = tag.col}}
+    local row, col = paw.help.place(tag)
+    return {uri = "paw://help/" .. tag.source.name, selector = {line = row, col = col}}
   end,
   -- A page shown in a window split off this one, or in a tab of its own.
   open = function(tag: HelpModule.Tag, how: string)
@@ -173,14 +174,15 @@ local help: contracts.PickSource<HelpModule.Tag> = {
         paw.notify(why, "warn")
       end
     end
-    paw.help.show(tag.source, tag.row, tag.col)
+    paw.help.show(tag.source, paw.help.place(tag))
   end,
   preview = function(tag: HelpModule.Tag, _: integer, height: integer): {string | contracts.PageLine}
     local lines: {string | contracts.PageLine} = {}
-    local doc = tag.source.doc and tag.source.doc.lines or {}
-    for row = tag.row, math.min(#doc, tag.row + (height or 20)) do
+    local at = paw.help.place(tag)
+    local doc = paw.help.page(tag.source).lines
+    for row = at, math.min(#doc, at + (height or 20)) do
       local line = doc[row]
-      lines[#lines + 1] = {text = line.text, style = row == tag.row and "Title" or nil}
+      lines[#lines + 1] = {text = line.text, style = row == at and "Title" or nil}
     end
     return lines
   end,

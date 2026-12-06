@@ -3,7 +3,7 @@
 -- that comes during the build waits for the slice that runs.
 --   paw --clean --no-plugins -l bench/profile/help.lua [project dir] [alloc]
 -- One run makes the index once, as at the start of a session: every page
--- is read, parsed and rendered. Run it a few times for the spread. Prints
+-- is read and scanned for its tags. Run it a few times for the spread. Prints
 -- one JSON line: the slices, the slices over 5 ms (`paw.opt.budget_ms`,
 -- the slow-key warnings), the longest slice, the mean slice and the time
 -- of the build in ms. With `alloc`, the collector is stopped, and the

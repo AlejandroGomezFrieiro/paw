@@ -23,6 +23,8 @@ local record M
 
   record Block
     type: BlockType
+    line: integer
+    row_lines: {integer}
     level: integer
     text: string
     depth: integer
@@ -39,6 +41,7 @@ local record M
 
   record Line
     text: string
+    line: integer
     w: integer
     spans: {Span}
     links: {Link}
@@ -54,6 +57,7 @@ local record M
 
   record Anchor
     row: integer
+    line: integer
     kind: AnchorKind
     col: integer
     level: integer
@@ -77,6 +81,7 @@ local record M
   end
   plain: function(s: string): string
   parse: function(text: string, pause?: function()): {Block}
+  anchors: function(blocks: {Block}, opts?: M.RenderOptions): {Anchor}
   render: function(blocks: {Block}, opts?: M.RenderOptions): M.Document
 end
 
