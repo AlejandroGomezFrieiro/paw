@@ -4,12 +4,18 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
-description = "What a view shows, for every frontend: cells and their styles, and the scene (nodes in cell units, kept by key, sent as patches, hit-tested, lowered to cells)."
+description = "What a view shows, for every frontend: cells and their styles, and the scene (nodes in cell units, kept by key, sent as patches, hit-tested, lowered to cells), and the view contract: the description of a view, the marks of a layer and a surface. Builds for wasm32-unknown-unknown."
+
+[features]
+# The JSON Schemas of the view contract, for the shapes of paw.api.
+schemars = ["dep:schemars"]
 
 [dependencies]
 serde.workspace = true
 serde_json.workspace = true
+thiserror.workspace = true
 unicode-width = "0.2"
+schemars = { workspace = true, optional = true }
 
 [dev-dependencies]
 insta.workspace = true

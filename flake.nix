@@ -188,6 +188,25 @@
             cargoNextestExtraArgs = "-p paw-core --no-default-features -E 'test(not_native_tests)'";
             doInstallCargoArtifacts = false;
           });
+        /**
+        paw-scene builds for WebAssembly, so that a WebAssembly
+        extension makes and reads the values of the view contract with
+        the types of the kernel: no dependency that WebAssembly does not
+        have comes in.
+        */
+        scene-wasm = craneLib.mkCargoDerivation {
+          inherit src cargoVendorDir;
+          pname = "paw";
+          version = "0.1.0";
+          pnameSuffix = "-scene-wasm";
+          cargoArtifacts = null;
+          buildPhaseCargoCommand = ''
+            cargo check --locked -p paw-scene --target wasm32-unknown-unknown
+            cargo check --locked -p paw-scene --target wasm32-unknown-unknown --features schemars
+          '';
+          doInstallCargoArtifacts = false;
+          installPhaseCommand = "mkdir -p $out";
+        };
         # Licenses, banned crates and sources (deny.toml). Not the
         # advisories: they need the network and change with the day.
         deny = craneLib.cargoDeny (common

@@ -127,6 +127,30 @@ the window reads the clock from the state that the kernel pushes
 (`frontend.watch`) and paints only the bar. The terminal shows the same
 values in its status line.
 
+## Views described as data
+
+Lua builds each frame of a view today, and the kernel turns those cells and
+nodes into a scene. paw is moving to a design where Lua describes a view
+once and the kernel draws it, so that a key that only moves the cursor runs
+no Lua. A description names the source of the rows, the columns, the
+layers over the rows and the parts of the status line, as plain data with
+no function in it. `paw.view.define` gives a description to the kernel,
+`paw.view.extend` adds the columns of an extension, and
+`paw.view.set_marks` gives the marks that a module puts on a view, such as
+the sign of a diagnostic on a clip. The kernel checks each value and keeps
+the last one, with a revision that goes up with each change. The kernel
+also keeps which extension gave each value, so when you unload an
+extension, its columns and its marks go with it.
+
+The arrange view has its description in
+`runtime/lua/paw/views/arrange_description.tl`. The kernel keeps it, but
+nothing draws from it yet, so the arrange view still comes from its Lua
+code. The types of these values are in the crate `paw-scene`, beside the
+types of the scene, because a description, the marks of a layer and a
+surface that a view draws itself all end up as a scene. `paw-scene` also
+builds for WebAssembly, so an extension written for WebAssembly can make
+the same values as a Lua extension.
+
 ## What is not yet a scene
 
 Most views come from scenes, e.g., the arrange view, the mixer, the piano

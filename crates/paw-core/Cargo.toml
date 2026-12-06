@@ -24,7 +24,7 @@ paw-measure.workspace = true
 # Without its connection (the feature `net`), unless `native` asks for it.
 paw-proto = { path = "../paw-proto", default-features = false }
 paw-raster.workspace = true
-paw-scene.workspace = true
+paw-scene = { workspace = true, features = ["schemars"] }
 # The chain language: the schema of paw's kinds (`paw chain schema`).
 chain-syntax = { workspace = true, features = ["schemars"] }
 anyhow.workspace = true

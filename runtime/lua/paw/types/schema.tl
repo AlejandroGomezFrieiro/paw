@@ -50,6 +50,20 @@ local record schema
     "gone"
   end
 
+  --- Where a value sits in its column.
+  enum ColumnAlign
+    "left"
+    "center"
+    "right"
+  end
+
+  --- A widget of a column.
+  enum ColumnWidget
+    "stripe"
+    "chips"
+    "timeline"
+  end
+
   enum ControlType
     "cc"
     "bend"
@@ -136,6 +150,13 @@ local record schema
     "send"
   end
 
+  --- Where a mark sits in the cells of what it is on.
+  enum MarkPlace
+    "start"
+    "end"
+    "over"
+  end
+
   --- What a MIDI output sends where the port takes no MIDI 2.0 (see
   --- `paw_types::midi_form`).
   enum MidiOutForm
@@ -209,6 +230,15 @@ local record schema
     "strip"
   end
 
+  enum SceneNodeT
+    "group"
+    "run"
+    "fill"
+    "picture"
+    "plane"
+    "role"
+  end
+
   --- How an audio clip is stretched.
   enum StretchMode
     "auto"
@@ -273,6 +303,11 @@ local record schema
     "s"
     "%"
     "st"
+  end
+
+  --- What the rows of a view are.
+  enum ViewRows
+    "parts"
   end
 
   --- What a wire carries.
@@ -1369,6 +1404,14 @@ local record schema
     seconds: number
   end
 
+  --- The marks of one layer of a view.
+  record MarkLayer
+    marks: {ViewMark}
+    --- The order of the layers: a layer with a higher priority draws over
+    --- a layer with a lower one.
+    priority: integer
+  end
+
   --- What `media_collect` did: files copied into `dir`, files that play a
   --- copy of the same bytes already there, files missing.
   record MediaCollected
@@ -2174,6 +2217,64 @@ local record schema
     notes: integer
   end
 
+  --- How a plane's domain maps to units along one way: `per` units for each
+  --- unit of the domain (negative to run up or left), `from` at its edge.
+  record SceneAxis
+    domain: string
+    from: number
+    per: number
+  end
+
+  --- One node of a scene: what it is (`t`), where it is, and its kids by key.
+  record SceneNode
+    --- A live value the frontend moves it by (`position`, `meter:12`).
+    bind: string
+    ch: string
+    --- What it is cut to, in its parent's space; its parent's cut without.
+    clip: {number}
+    --- Makes its rectangle a hit region: what a press there is on.
+    hit: base.Hit
+    --- Its name, unique in the scene: what it is kept and diffed by.
+    k: string
+    kids: {string}
+    props: base.SceneProps
+    --- Where it is, in units of its parent's space.
+    r: {number}
+    role: string
+    s: SceneStyle
+    t: SceneNodeT
+    text: string
+  end
+
+  --- A drawing over a node's rectangle.
+  record ScenePicture
+    --- Or the content key of a drawing too big to send each time, which a
+    --- frontend asks for once (`scene.blob`).
+    blob: string
+    --- The drawing (see `paw.canvas.paint`), in pixels of a rectangle `px`
+    --- big, which a frontend scales to the node's.
+    ops: base.PictureOps
+    px: {number}
+    --- Under the cells drawn in its rectangle (their backgrounds under it,
+    --- their text over it), as `buf:strip` with `under` keeps it; else over.
+    under: boolean
+  end
+
+  --- The axes of a plane: how its domain maps to units along x and along y.
+  record ScenePlane
+    x: SceneAxis
+    y: SceneAxis
+  end
+
+  --- A change to apply to cells. Anything left `None` keeps what the cell had,
+  --- so text can be drawn over a background that was filled earlier.
+  record SceneStyle
+    bg: string | integer
+    fg: string | integer
+    off: integer
+    on: integer
+  end
+
   --- What [`Session::scope_export`] takes: a view, as `paw.scope` gives it.
   record ScopeExportOptions
     --- The time of the view, in the beats of that place.
@@ -2199,6 +2300,38 @@ local record schema
     beat: number
     den: integer
     num: integer
+  end
+
+  --- The drawing of a surface and its boxes.
+  record Surface
+    boxes: {SurfaceBox}
+    --- The nodes of the drawing, each with the keys of its kids.
+    nodes: {SceneNode}
+    --- The axes of the view when the surface uses its plane: then the
+    --- rectangles of the nodes and the boxes are in the domain of the
+    --- plane (beats along x, and pitch or rows along y).
+    plane: ScenePlane
+    --- The keys of the nodes at the top, in the order of drawing.
+    root: {string}
+    --- The size in cell units.
+    size: {number}
+  end
+
+  --- An object of a surface that a cursor or a pointer can reach: a note
+  --- head, a measure, a handle of a curve.
+  record SurfaceBox
+    --- The beat of the object, for the motions to a beat and the playhead.
+    beat: number
+    --- The id of the object, which the view knows it by.
+    id: integer
+    --- The kind of the object: the motions over boxes go to the next box
+    --- of a kind (`note`, `rest`, `measure`).
+    kind: string
+    --- Where the box is, in the space of the surface.
+    rect: {number}
+    --- The row of the object (a line of a staff, a pitch), for the motions
+    --- up and down.
+    row: number
   end
 
   --- One version of a lane's content: the clips that name it.
@@ -2417,6 +2550,72 @@ local record schema
     states: {UndoState}
   end
 
+  --- A column as Lua writes it: a `field` or a `widget`, and the keys that
+  --- each takes.
+  record ViewColumn
+    --- In `paw.view.extend`: the column to put this column after.
+    after: string
+    align: ColumnAlign
+    --- In `paw.view.extend`: the column to put this column before.
+    before: string
+    --- The field of the row that the column shows as text: `name`,
+    --- `volume`, `meta.lyrics`.
+    field: string
+    --- A share of the cells that the other columns leave.
+    flex: integer
+    --- The format of a number of a `field`: `%.1f`.
+    format: string
+    --- The states of the widget `chips`: `mute`, `solo`, `armed`.
+    items: {string}
+    --- What the widget `timeline` shows: `clips`.
+    lane: string
+    --- The name of the column for `after` and `before`: its field or its
+    --- widget when not given. Two columns of one widget need names.
+    name: string
+    --- The widget that the column shows.
+    widget: ColumnWidget
+    --- The width in cells.
+    width: integer
+  end
+
+  --- A description of a view. Its columns show from left to right, and its
+  --- layers draw over the rows in order.
+  record ViewDescription
+    columns: {ViewColumn}
+    --- The layers that draw over the rows, first to last: `grid`, `clips`,
+    --- `selection`, `cursor`, `playhead`, `marks`. The layer `marks` is
+    --- where the layers of `paw.view.set_marks` draw, in the order of
+    --- their priority: a view without it takes no marks.
+    layers: {string}
+    rows: ViewRows
+    --- The components of the status line of the view, from left to right.
+    status: {string}
+  end
+
+  --- What `paw.view.extend` adds to a view.
+  record ViewExtension
+    --- Each column with its place: `after` or `before` a column of the
+    --- view, else at the end.
+    columns: {ViewColumn}
+  end
+
+  --- A mark as Lua writes it: one of `part`, `clip` or `from`.
+  record ViewMark
+    --- The id of the clip that the mark is on.
+    clip: integer
+    --- The beat where a mark on the ruler starts.
+    from: number
+    --- The id of the part whose head the mark is on.
+    part: integer
+    place: MarkPlace
+    --- The highlight group of the mark.
+    style: string
+    --- The text of the mark: a sign or a word.
+    text: string
+    --- The beat where a mark on the ruler ends: `from` if not given.
+    to: number
+  end
+
   --- A warp marker of an audio clip: moments of its file in seconds; in a
   --- clip's view, with the `beat` it plays on.
   record WarpMarker
@@ -2450,6 +2649,8 @@ local record schema
     type ChainSeverity = ChainSeverity
     type ClipJobKind = ClipJobKind
     type ClipJobLanded = ClipJobLanded
+    type ColumnAlign = ColumnAlign
+    type ColumnWidget = ColumnWidget
     type ControlType = ControlType
     type DeviceStatus = DeviceStatus
     type EditorState = EditorState
@@ -2459,6 +2660,7 @@ local record schema
     type LaneBase = LaneBase
     type LaneShape = LaneShape
     type LaneTarget = LaneTarget
+    type MarkPlace = MarkPlace
     type MidiOutForm = MidiOutForm
     type NestMeterMode = NestMeterMode
     type NestTempoMode = NestTempoMode
@@ -2468,12 +2670,14 @@ local record schema
     type ProducerTier = ProducerTier
     type Quantize = Quantize
     type Role = Role
+    type SceneNodeT = SceneNodeT
     type StretchMode = StretchMode
     type TakeFreshness = TakeFreshness
     type TestField = TestField
     type TestOp = TestOp
     type Timebase = Timebase
     type Unit = Unit
+    type ViewRows = ViewRows
     type WireKind = WireKind
     type ArrangeRow = ArrangeRow
     type AudioEdit = AudioEdit
@@ -2547,6 +2751,7 @@ local record schema
     type LaneStripView = LaneStripView
     type LiveFrame = LiveFrame
     type Mark = Mark
+    type MarkLayer = MarkLayer
     type MediaCollected = MediaCollected
     type MediaFile = MediaFile
     type MediaFound = MediaFound
@@ -2598,9 +2803,16 @@ local record schema
     type RenderBake = RenderBake
     type RenderBaked = RenderBaked
     type Rendered = Rendered
+    type SceneAxis = SceneAxis
+    type SceneNode = SceneNode
+    type ScenePicture = ScenePicture
+    type ScenePlane = ScenePlane
+    type SceneStyle = SceneStyle
     type ScopeExportOptions = ScopeExportOptions
     type Send = Send
     type SigChange = SigChange
+    type Surface = Surface
+    type SurfaceBox = SurfaceBox
     type Take = Take
     type TakeContent = TakeContent
     type TakeData = TakeData
@@ -2617,6 +2829,10 @@ local record schema
     type UndoFileOpen = UndoFileOpen
     type UndoState = UndoState
     type UndoTree = UndoTree
+    type ViewColumn = ViewColumn
+    type ViewDescription = ViewDescription
+    type ViewExtension = ViewExtension
+    type ViewMark = ViewMark
     type WarpMarker = WarpMarker
     type WireEnd = WireEnd
   end

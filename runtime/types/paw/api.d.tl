@@ -527,8 +527,16 @@ local record api
    undo_step: function(n: integer): integer
    undo_travel: function(seconds: number): integer
    undo_tree: function(): types.UndoTree
+   view_define: function(name: string, description: types.ViewDescription, owner?: string): integer
+   view_extend: function(name: string, extension: types.ViewExtension, owner?: string): integer
+   view_get: function(name: string): types.ViewDescription, integer
+   view_marks: function(view: string, layer: string): types.MarkLayer, integer
+   view_marks_remove: function(view: string, layer: string): boolean
+   view_marks_set: function(view: string, layer: string, marks: types.MarkLayer, owner?: string): integer
    view_ranges: function(): {types.ViewRange}
    view_ranges_set: function(ranges: {types.ViewRange})
+   view_remove: function(name: string): boolean
+   view_unload: function(owner: string): integer
    wait: function(ms: number)
    wait_blocks: function(blocks: integer): integer
    warnings: function(): {string}

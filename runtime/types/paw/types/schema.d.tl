@@ -41,6 +41,18 @@ local record schema
     "gone"
   end
 
+  enum ColumnAlign
+    "left"
+    "center"
+    "right"
+  end
+
+  enum ColumnWidget
+    "stripe"
+    "chips"
+    "timeline"
+  end
+
   enum ControlType
     "cc"
     "bend"
@@ -119,6 +131,12 @@ local record schema
     "send"
   end
 
+  enum MarkPlace
+    "start"
+    "end"
+    "over"
+  end
+
   enum MidiOutForm
     "auto"
     "plain"
@@ -183,6 +201,15 @@ local record schema
     "strip"
   end
 
+  enum SceneNodeT
+    "group"
+    "run"
+    "fill"
+    "picture"
+    "plane"
+    "role"
+  end
+
   enum StretchMode
     "auto"
     "tonal"
@@ -239,6 +266,10 @@ local record schema
     "s"
     "%"
     "st"
+  end
+
+  enum ViewRows
+    "parts"
   end
 
   enum WireKind
@@ -920,6 +951,11 @@ local record schema
     seconds: number
   end
 
+  record MarkLayer
+    marks: {ViewMark}
+    priority: integer
+  end
+
   record MediaCollected
     copied: integer
     dir: string
@@ -1390,6 +1426,46 @@ local record schema
     notes: integer
   end
 
+  record SceneAxis
+    domain: string
+    from: number
+    per: number
+  end
+
+  record SceneNode
+    bind: string
+    ch: string
+    clip: {number}
+    hit: base.Hit
+    k: string
+    kids: {string}
+    props: base.SceneProps
+    r: {number}
+    role: string
+    s: SceneStyle
+    t: SceneNodeT
+    text: string
+  end
+
+  record ScenePicture
+    blob: string
+    ops: base.PictureOps
+    px: {number}
+    under: boolean
+  end
+
+  record ScenePlane
+    x: SceneAxis
+    y: SceneAxis
+  end
+
+  record SceneStyle
+    bg: string | integer
+    fg: string | integer
+    off: integer
+    on: integer
+  end
+
   record ScopeExportOptions
     from: number
     name: string
@@ -1407,6 +1483,22 @@ local record schema
     beat: number
     den: integer
     num: integer
+  end
+
+  record Surface
+    boxes: {SurfaceBox}
+    nodes: {SceneNode}
+    plane: ScenePlane
+    root: {string}
+    size: {number}
+  end
+
+  record SurfaceBox
+    beat: number
+    id: integer
+    kind: string
+    rect: {number}
+    row: number
   end
 
   record Take
@@ -1561,6 +1653,41 @@ local record schema
     states: {UndoState}
   end
 
+  record ViewColumn
+    after: string
+    align: ColumnAlign
+    before: string
+    field: string
+    flex: integer
+    format: string
+    items: {string}
+    lane: string
+    name: string
+    widget: ColumnWidget
+    width: integer
+  end
+
+  record ViewDescription
+    columns: {ViewColumn}
+    layers: {string}
+    rows: ViewRows
+    status: {string}
+  end
+
+  record ViewExtension
+    columns: {ViewColumn}
+  end
+
+  record ViewMark
+    clip: integer
+    from: number
+    part: integer
+    place: MarkPlace
+    style: string
+    text: string
+    to: number
+  end
+
   record WarpMarker
     beat: number
     source: number
@@ -1582,6 +1709,8 @@ local record schema
     type ChainSeverity = ChainSeverity
     type ClipJobKind = ClipJobKind
     type ClipJobLanded = ClipJobLanded
+    type ColumnAlign = ColumnAlign
+    type ColumnWidget = ColumnWidget
     type ControlType = ControlType
     type DeviceStatus = DeviceStatus
     type EditorState = EditorState
@@ -1591,6 +1720,7 @@ local record schema
     type LaneBase = LaneBase
     type LaneShape = LaneShape
     type LaneTarget = LaneTarget
+    type MarkPlace = MarkPlace
     type MidiOutForm = MidiOutForm
     type NestMeterMode = NestMeterMode
     type NestTempoMode = NestTempoMode
@@ -1600,12 +1730,14 @@ local record schema
     type ProducerTier = ProducerTier
     type Quantize = Quantize
     type Role = Role
+    type SceneNodeT = SceneNodeT
     type StretchMode = StretchMode
     type TakeFreshness = TakeFreshness
     type TestField = TestField
     type TestOp = TestOp
     type Timebase = Timebase
     type Unit = Unit
+    type ViewRows = ViewRows
     type WireKind = WireKind
     type ArrangeRow = ArrangeRow
     type AudioEdit = AudioEdit
@@ -1679,6 +1811,7 @@ local record schema
     type LaneStripView = LaneStripView
     type LiveFrame = LiveFrame
     type Mark = Mark
+    type MarkLayer = MarkLayer
     type MediaCollected = MediaCollected
     type MediaFile = MediaFile
     type MediaFound = MediaFound
@@ -1730,9 +1863,16 @@ local record schema
     type RenderBake = RenderBake
     type RenderBaked = RenderBaked
     type Rendered = Rendered
+    type SceneAxis = SceneAxis
+    type SceneNode = SceneNode
+    type ScenePicture = ScenePicture
+    type ScenePlane = ScenePlane
+    type SceneStyle = SceneStyle
     type ScopeExportOptions = ScopeExportOptions
     type Send = Send
     type SigChange = SigChange
+    type Surface = Surface
+    type SurfaceBox = SurfaceBox
     type Take = Take
     type TakeContent = TakeContent
     type TakeData = TakeData
@@ -1749,6 +1889,10 @@ local record schema
     type UndoFileOpen = UndoFileOpen
     type UndoState = UndoState
     type UndoTree = UndoTree
+    type ViewColumn = ViewColumn
+    type ViewDescription = ViewDescription
+    type ViewExtension = ViewExtension
+    type ViewMark = ViewMark
     type WarpMarker = WarpMarker
     type WireEnd = WireEnd
   end

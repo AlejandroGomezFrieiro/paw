@@ -220,6 +220,7 @@ impl Kernel {
             audio_watch: RefCell::default(),
             looked_on_a_tick: Cell::new(false),
             scenes: Default::default(),
+            views: RefCell::default(),
             control_reads: RefCell::default(),
             calls: Default::default(),
             env: Env {
@@ -266,6 +267,7 @@ impl Kernel {
     /// and their extensions in it. The session is untouched.
     pub fn boot(&mut self) -> Result<()> {
         self.shared.timers.queue.borrow_mut().clear();
+        *self.shared.views.borrow_mut() = crate::views::Views::default();
         // Extensions get the whole standard library, including `ffi` and `debug`.
         // SAFETY: the kernel's own Lua, as trusted as a user's extension; it is used only on
         // this thread, and the watchdog is detached from the old state before the new one

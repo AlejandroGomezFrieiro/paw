@@ -1591,36 +1591,17 @@ local record types is base.Types, schema.Types
     height: number
   end
 
-  --- An axis of a plane of a scene (`paw_scene::Axis`).
-  record SceneAxis
-    domain: string
-    from: number
-    per: number
-  end
-
-  record ScenePlane
-    x: SceneAxis
-    y: SceneAxis
-  end
-
-  --- A hit region's action (`paw.roles`): its `kind` names the view's
-  --- gesture for it, `view.gestures[kind]`. A view's own kind of hit adds
-  --- what that gesture needs (`record FaderHit is types.Hit`).
-  interface Hit
-    kind: string
-  end
-
   --- What `scene_open` takes (`scene.rs` `OpenOpts`). `props` is what the
   --- role shows (runtime/types/paw/role_props.d.tl, from the props that
   --- the window reads); `hit` comes back as it was in `scene_hit`.
   record SceneOpenOptions
     role: string
     props: role_props.Props
-    hit: Hit
+    hit: types.Hit
     bind: string
     key: string
     clip: Rect
-    plane: ScenePlane
+    plane: types.ScenePlane
     into: string
   end
 
@@ -1636,7 +1617,7 @@ local record types is base.Types, schema.Types
   --- What `scene_hit` finds: `hit` is what `scene_open` was given.
   record SceneHit
     key: string
-    hit: Hit
+    hit: types.Hit
     at: Point
     rect: Rect
   end

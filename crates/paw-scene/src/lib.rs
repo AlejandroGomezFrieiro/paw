@@ -25,6 +25,12 @@
 //!
 //! Any node may be a hit region (`hit`) and be bound to a live value
 //! (`bind`) a frontend moves without a new scene.
+//!
+//! The view contract is data that a view gives once and the kernel draws
+//! from: the description of a view ([`description`]), the marks of a layer
+//! ([`marks`]) and a surface that a view draws itself ([`surface`]). The
+//! crate has no audio, no threads and no system calls, so that it builds for
+//! `wasm32-unknown-unknown` and a WebAssembly extension uses these types.
 #![expect(clippy::cast_lossless, reason = "debt: pay down")]
 #![expect(clippy::cast_possible_truncation, reason = "debt: pay down")]
 #![cfg_attr(test, expect(clippy::cast_precision_loss, reason = "debt: pay down"))]
@@ -33,7 +39,36 @@
 
 pub mod cells;
 pub mod color;
+pub mod description;
+pub mod marks;
 pub mod props;
+pub mod surface;
+
+#[cfg(test)]
+mod contract_tests;
+
+/// `wire_schema!(Column, ViewColumn)`: the schema of a type that serde
+/// reads from and writes as `ViewColumn` is the schema of `ViewColumn`,
+/// under its name. So two types with one wire form give one definition.
+macro_rules! wire_schema {
+    ($type:ty, $wire:ty) => {
+        #[cfg(feature = "schemars")]
+        impl schemars::JsonSchema for $type {
+            fn schema_name() -> std::borrow::Cow<'static, str> {
+                <$wire as schemars::JsonSchema>::schema_name()
+            }
+
+            fn schema_id() -> std::borrow::Cow<'static, str> {
+                <$wire as schemars::JsonSchema>::schema_id()
+            }
+
+            fn json_schema(generator: &mut schemars::SchemaGenerator) -> schemars::Schema {
+                <$wire as schemars::JsonSchema>::json_schema(generator)
+            }
+        }
+    };
+}
+pub(crate) use wire_schema;
 
 use std::collections::{HashMap, HashSet};
 
@@ -62,7 +97,9 @@ fn number(v: f64) -> Value {
     if v.fract() == 0.0 && v.abs() < 1e15 { Value::from(v as i64) } else { Value::from(v) }
 }
 
+/// One node of a scene: what it is (`t`), where it is, and its kids by key.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema), schemars(rename = "SceneNode"))]
 pub struct Node {
     /// Its name, unique in the scene: what it is kept and diffed by.
     #[serde(rename = "k")]
@@ -79,6 +116,7 @@ pub struct Node {
     pub style: Style,
     /// Makes its rectangle a hit region: what a press there is on.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "schemars", schemars(extend("x-teal" = "Hit")))]
     pub hit: Option<Value>,
     /// A live value the frontend moves it by (`position`, `meter:12`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -94,6 +132,7 @@ impl Node {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema), schemars(rename = "SceneKind"))]
 #[serde(tag = "t", rename_all = "lowercase")]
 pub enum Kind {
     Group,
@@ -109,16 +148,19 @@ pub enum Kind {
     Role {
         role: String,
         #[serde(default)]
+        #[cfg_attr(feature = "schemars", schemars(extend("x-teal" = "SceneProps")))]
         props: Value,
     },
 }
 
 /// A drawing over a node's rectangle.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema), schemars(rename = "ScenePicture"))]
 pub struct Picture {
     /// The drawing (see `paw.canvas.paint`), in pixels of a rectangle `px`
     /// big, which a frontend scales to the node's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "schemars", schemars(extend("x-teal" = "PictureOps")))]
     pub ops: Option<Value>,
     /// Or the content key of a drawing too big to send each time, which a
     /// frontend asks for once (`scene.blob`).
@@ -134,13 +176,16 @@ pub struct Picture {
 /// How a plane's domain maps to units along one way: `per` units for each
 /// unit of the domain (negative to run up or left), `from` at its edge.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema), schemars(rename = "SceneAxis"))]
 pub struct Axis {
     pub domain: String,
     pub from: f64,
     pub per: f64,
 }
 
+/// The axes of a plane: how its domain maps to units along x and along y.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema), schemars(rename = "ScenePlane"))]
 pub struct Plane {
     pub x: Axis,
     pub y: Axis,

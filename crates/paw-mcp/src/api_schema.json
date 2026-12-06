@@ -1473,6 +1473,35 @@
     ],
     "type": "object"
   },
+  "ColumnAlign": {
+    "description": "Where a value sits in its column.",
+    "enum": [
+      "left",
+      "center",
+      "right"
+    ],
+    "type": "string"
+  },
+  "ColumnWidget": {
+    "description": "A widget of a column.",
+    "oneOf": [
+      {
+        "const": "stripe",
+        "description": "The color of the row.",
+        "type": "string"
+      },
+      {
+        "const": "chips",
+        "description": "One sign for each state in `items` that is on.",
+        "type": "string"
+      },
+      {
+        "const": "timeline",
+        "description": "Time from left to right, with what `lane` holds.",
+        "type": "string"
+      }
+    ]
+  },
   "Control": {
     "description": "A controller moving to a value at a point in a MIDI clip: a control\nchange, the pitch wheel, pressure, a registered or assignable controller,\nor a program change. With `key` it belongs to the note on that key\nalone, as MIDI 2.0 has it: that note's own pitch bend, pressure or\ncontroller.",
     "oneOf": [
@@ -3987,6 +4016,46 @@
       "beat"
     ],
     "type": "object"
+  },
+  "MarkLayer": {
+    "additionalProperties": false,
+    "description": "The marks of one layer of a view.",
+    "properties": {
+      "marks": {
+        "default": [],
+        "items": {
+          "$ref": "#/$defs/ViewMark"
+        },
+        "type": "array"
+      },
+      "priority": {
+        "default": 0,
+        "description": "The order of the layers: a layer with a higher priority draws over\na layer with a lower one.",
+        "format": "int32",
+        "type": "integer"
+      }
+    },
+    "type": "object"
+  },
+  "MarkPlace": {
+    "description": "Where a mark sits in the cells of what it is on.",
+    "oneOf": [
+      {
+        "const": "start",
+        "description": "The text at the first cell.",
+        "type": "string"
+      },
+      {
+        "const": "end",
+        "description": "The text at the last cell.",
+        "type": "string"
+      },
+      {
+        "const": "over",
+        "description": "The style on each cell, and the text at the first cell.",
+        "type": "string"
+      }
+    ]
   },
   "MediaCollected": {
     "description": "What `media_collect` did: files copied into `dir`, files that play a\ncopy of the same bytes already there, files missing.",
@@ -6859,6 +6928,282 @@
     ],
     "type": "string"
   },
+  "SceneAxis": {
+    "description": "How a plane's domain maps to units along one way: `per` units for each\nunit of the domain (negative to run up or left), `from` at its edge.",
+    "properties": {
+      "domain": {
+        "type": "string"
+      },
+      "from": {
+        "format": "double",
+        "type": "number"
+      },
+      "per": {
+        "format": "double",
+        "type": "number"
+      }
+    },
+    "required": [
+      "domain",
+      "from",
+      "per"
+    ],
+    "type": "object"
+  },
+  "SceneColor": {
+    "anyOf": [
+      {
+        "type": "string"
+      },
+      {
+        "maximum": 255,
+        "minimum": 0,
+        "type": "integer"
+      }
+    ],
+    "description": "`default`, `#rrggbb`, a name of a color, or the number of one of the 256 indexed colors."
+  },
+  "SceneNode": {
+    "description": "One node of a scene: what it is (`t`), where it is, and its kids by key.",
+    "oneOf": [
+      {
+        "properties": {
+          "t": {
+            "const": "group",
+            "type": "string"
+          }
+        },
+        "required": [
+          "t"
+        ],
+        "type": "object"
+      },
+      {
+        "properties": {
+          "t": {
+            "const": "run",
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "t",
+          "text"
+        ],
+        "type": "object"
+      },
+      {
+        "properties": {
+          "ch": {
+            "maxLength": 1,
+            "minLength": 1,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "t": {
+            "const": "fill",
+            "type": "string"
+          }
+        },
+        "required": [
+          "t"
+        ],
+        "type": "object"
+      },
+      {
+        "$ref": "#/$defs/ScenePicture",
+        "properties": {
+          "t": {
+            "const": "picture",
+            "type": "string"
+          }
+        },
+        "required": [
+          "t"
+        ],
+        "type": "object"
+      },
+      {
+        "$ref": "#/$defs/ScenePlane",
+        "properties": {
+          "t": {
+            "const": "plane",
+            "type": "string"
+          }
+        },
+        "required": [
+          "t"
+        ],
+        "type": "object"
+      },
+      {
+        "properties": {
+          "props": {
+            "default": null,
+            "x-teal": "SceneProps"
+          },
+          "role": {
+            "type": "string"
+          },
+          "t": {
+            "const": "role",
+            "type": "string"
+          }
+        },
+        "required": [
+          "t",
+          "role"
+        ],
+        "type": "object"
+      }
+    ],
+    "properties": {
+      "bind": {
+        "description": "A live value the frontend moves it by (`position`, `meter:12`).",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "clip": {
+        "description": "What it is cut to, in its parent's space; its parent's cut without.",
+        "items": {
+          "format": "float",
+          "type": "number"
+        },
+        "maxItems": 4,
+        "minItems": 4,
+        "type": [
+          "array",
+          "null"
+        ]
+      },
+      "hit": {
+        "description": "Makes its rectangle a hit region: what a press there is on.",
+        "x-teal": "Hit"
+      },
+      "k": {
+        "description": "Its name, unique in the scene: what it is kept and diffed by.",
+        "type": "string"
+      },
+      "kids": {
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "r": {
+        "description": "Where it is, in units of its parent's space.",
+        "items": {
+          "format": "float",
+          "type": "number"
+        },
+        "maxItems": 4,
+        "minItems": 4,
+        "type": "array"
+      },
+      "s": {
+        "$ref": "#/$defs/SceneStyle"
+      }
+    },
+    "required": [
+      "k",
+      "r"
+    ],
+    "type": "object"
+  },
+  "ScenePicture": {
+    "description": "A drawing over a node's rectangle.",
+    "properties": {
+      "blob": {
+        "description": "Or the content key of a drawing too big to send each time, which a\nfrontend asks for once (`scene.blob`).",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "ops": {
+        "description": "The drawing (see `paw.canvas.paint`), in pixels of a rectangle `px`\nbig, which a frontend scales to the node's.",
+        "x-teal": "PictureOps"
+      },
+      "px": {
+        "items": {
+          "format": "float",
+          "type": "number"
+        },
+        "maxItems": 2,
+        "minItems": 2,
+        "type": "array"
+      },
+      "under": {
+        "default": false,
+        "description": "Under the cells drawn in its rectangle (their backgrounds under it,\ntheir text over it), as `buf:strip` with `under` keeps it; else over.",
+        "type": "boolean"
+      }
+    },
+    "required": [
+      "px"
+    ],
+    "type": "object"
+  },
+  "ScenePlane": {
+    "description": "The axes of a plane: how its domain maps to units along x and along y.",
+    "properties": {
+      "x": {
+        "$ref": "#/$defs/SceneAxis"
+      },
+      "y": {
+        "$ref": "#/$defs/SceneAxis"
+      }
+    },
+    "required": [
+      "x",
+      "y"
+    ],
+    "type": "object"
+  },
+  "SceneStyle": {
+    "description": "A change to apply to cells. Anything left `None` keeps what the cell had,\nso text can be drawn over a background that was filled earlier.",
+    "properties": {
+      "bg": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/SceneColor"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "fg": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/SceneColor"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "off": {
+        "format": "uint8",
+        "maximum": 255,
+        "minimum": 0,
+        "type": "integer"
+      },
+      "on": {
+        "format": "uint8",
+        "maximum": 255,
+        "minimum": 0,
+        "type": "integer"
+      }
+    },
+    "type": "object"
+  },
   "ScopeExportOptions": {
     "additionalProperties": false,
     "description": "What [`Session::scope_export`] takes: a view, as `paw.scope` gives it.",
@@ -6957,6 +7302,108 @@
       "percussive"
     ],
     "type": "string"
+  },
+  "Surface": {
+    "additionalProperties": false,
+    "description": "The drawing of a surface and its boxes.",
+    "properties": {
+      "boxes": {
+        "default": [],
+        "items": {
+          "$ref": "#/$defs/SurfaceBox"
+        },
+        "type": "array"
+      },
+      "nodes": {
+        "default": [],
+        "description": "The nodes of the drawing, each with the keys of its kids.",
+        "items": {
+          "$ref": "#/$defs/SceneNode"
+        },
+        "type": "array"
+      },
+      "plane": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/ScenePlane"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "description": "The axes of the view when the surface uses its plane: then the\nrectangles of the nodes and the boxes are in the domain of the\nplane (beats along x, and pitch or rows along y)."
+      },
+      "root": {
+        "default": [],
+        "description": "The keys of the nodes at the top, in the order of drawing.",
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "size": {
+        "description": "The size in cell units.",
+        "items": {
+          "format": "float",
+          "type": "number"
+        },
+        "maxItems": 2,
+        "minItems": 2,
+        "type": "array"
+      }
+    },
+    "required": [
+      "size"
+    ],
+    "type": "object"
+  },
+  "SurfaceBox": {
+    "additionalProperties": false,
+    "description": "An object of a surface that a cursor or a pointer can reach: a note\nhead, a measure, a handle of a curve.",
+    "properties": {
+      "beat": {
+        "description": "The beat of the object, for the motions to a beat and the playhead.",
+        "format": "double",
+        "type": [
+          "number",
+          "null"
+        ]
+      },
+      "id": {
+        "description": "The id of the object, which the view knows it by.",
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "kind": {
+        "description": "The kind of the object: the motions over boxes go to the next box\nof a kind (`note`, `rest`, `measure`).",
+        "type": "string"
+      },
+      "rect": {
+        "description": "Where the box is, in the space of the surface.",
+        "items": {
+          "format": "float",
+          "type": "number"
+        },
+        "maxItems": 4,
+        "minItems": 4,
+        "type": "array"
+      },
+      "row": {
+        "description": "The row of the object (a line of a staff, a pitch), for the motions\nup and down.",
+        "format": "double",
+        "type": [
+          "number",
+          "null"
+        ]
+      }
+    },
+    "required": [
+      "id",
+      "kind",
+      "rect"
+    ],
+    "type": "object"
   },
   "Take": {
     "description": "One version of a lane's content: the clips that name it.",
@@ -7914,6 +8361,229 @@
     "maximum": 255,
     "minimum": 0,
     "type": "integer"
+  },
+  "ViewColumn": {
+    "additionalProperties": false,
+    "description": "A column as Lua writes it: a `field` or a `widget`, and the keys that\neach takes.",
+    "properties": {
+      "after": {
+        "description": "In `paw.view.extend`: the column to put this column after.",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "align": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/ColumnAlign"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "before": {
+        "description": "In `paw.view.extend`: the column to put this column before.",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "field": {
+        "description": "The field of the row that the column shows as text: `name`,\n`volume`, `meta.lyrics`.",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "flex": {
+        "description": "A share of the cells that the other columns leave.",
+        "format": "uint16",
+        "maximum": 65535,
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "format": {
+        "description": "The format of a number of a `field`: `%.1f`.",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "items": {
+        "description": "The states of the widget `chips`: `mute`, `solo`, `armed`.",
+        "items": {
+          "type": "string"
+        },
+        "type": [
+          "array",
+          "null"
+        ]
+      },
+      "lane": {
+        "description": "What the widget `timeline` shows: `clips`.",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "name": {
+        "description": "The name of the column for `after` and `before`: its field or its\nwidget when not given. Two columns of one widget need names.",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "widget": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/ColumnWidget"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "description": "The widget that the column shows."
+      },
+      "width": {
+        "description": "The width in cells.",
+        "format": "uint16",
+        "maximum": 65535,
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      }
+    },
+    "type": "object"
+  },
+  "ViewDescription": {
+    "additionalProperties": false,
+    "description": "A description of a view. Its columns show from left to right, and its\nlayers draw over the rows in order.",
+    "properties": {
+      "columns": {
+        "default": [],
+        "items": {
+          "$ref": "#/$defs/ViewColumn"
+        },
+        "type": "array"
+      },
+      "layers": {
+        "default": [],
+        "description": "The layers that draw over the rows, first to last: `grid`, `clips`,\n`selection`, `cursor`, `playhead`, `marks`. The layer `marks` is\nwhere the layers of `paw.view.set_marks` draw, in the order of\ntheir priority: a view without it takes no marks.",
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "rows": {
+        "$ref": "#/$defs/ViewRows"
+      },
+      "status": {
+        "default": [],
+        "description": "The components of the status line of the view, from left to right.",
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      }
+    },
+    "required": [
+      "rows"
+    ],
+    "type": "object"
+  },
+  "ViewExtension": {
+    "additionalProperties": false,
+    "description": "What `paw.view.extend` adds to a view.",
+    "properties": {
+      "columns": {
+        "default": [],
+        "description": "Each column with its place: `after` or `before` a column of the\nview, else at the end.",
+        "items": {
+          "$ref": "#/$defs/ViewColumn"
+        },
+        "type": "array"
+      }
+    },
+    "type": "object"
+  },
+  "ViewMark": {
+    "additionalProperties": false,
+    "description": "A mark as Lua writes it: one of `part`, `clip` or `from`.",
+    "properties": {
+      "clip": {
+        "description": "The id of the clip that the mark is on.",
+        "format": "uint64",
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "from": {
+        "description": "The beat where a mark on the ruler starts.",
+        "format": "double",
+        "type": [
+          "number",
+          "null"
+        ]
+      },
+      "part": {
+        "description": "The id of the part whose head the mark is on.",
+        "format": "uint64",
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "place": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/MarkPlace"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "style": {
+        "description": "The highlight group of the mark.",
+        "type": "string"
+      },
+      "text": {
+        "description": "The text of the mark: a sign or a word.",
+        "type": "string"
+      },
+      "to": {
+        "description": "The beat where a mark on the ruler ends: `from` if not given.",
+        "format": "double",
+        "type": [
+          "number",
+          "null"
+        ]
+      }
+    },
+    "required": [
+      "style"
+    ],
+    "type": "object"
+  },
+  "ViewRows": {
+    "description": "What the rows of a view are.",
+    "oneOf": [
+      {
+        "const": "parts",
+        "description": "A row for each part of the project.",
+        "type": "string"
+      }
+    ]
   },
   "WarpMarker": {
     "description": "A warp marker of an audio clip: moments of its file in seconds; in a\nclip's view, with the `beat` it plays on.",
