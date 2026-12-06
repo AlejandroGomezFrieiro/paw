@@ -677,33 +677,25 @@ mod tests {
         assert_eq!(p.parts[0].clip_lanes().count(), 1, "a lane with a name of its own stays");
     }
 
+    /// Each row breaks the lanes of a fitted part of a MIDI clip and an
+    /// audio clip, and gives the refusal of the check.
     #[test]
-    fn a_clip_of_another_kind_on_a_lane_is_refused() {
-        let mut p = project_with(vec![midi(2), audio(3)]);
-        let mut next_id = 10;
-        p.fit_lanes(None, &mut next_id);
-        assert!(p.validate().is_ok());
-        let part = Arc::make_mut(&mut p.parts[0]);
-        Arc::make_mut(&mut part.clips[1]).take = Some(TakeId::new(11));
-        let err = p.validate().unwrap_err().to_string();
-        assert_eq!(err, "clip c3 is audio, but lane Notes holds midi clips");
-        let part = Arc::make_mut(&mut p.parts[0]);
-        Arc::make_mut(&mut part.clips[1]).take = Some(TakeId::new(50));
-        let err = p.validate().unwrap_err().to_string();
-        assert_eq!(err, "clip c3 is on take 50, which no lane of Bass has");
-    }
-
-    #[test]
-    fn a_lane_with_no_take_or_a_playing_take_it_does_not_have_is_refused() {
-        let mut p = project_with(vec![midi(2)]);
-        let mut next_id = 10;
-        p.fit_lanes(None, &mut next_id);
-        let lane = Arc::make_mut(Arc::make_mut(&mut p.parts[0]).clip_lanes_mut().next().expect("a lane"));
-        lane.active = TakeId::new(7);
-        assert_eq!(p.validate().unwrap_err().to_string(), "lane Notes of Bass plays take 7, which it does not have");
-        let lane = Arc::make_mut(Arc::make_mut(&mut p.parts[0]).clip_lanes_mut().next().expect("a lane"));
-        lane.takes.clear();
-        assert_eq!(p.validate().unwrap_err().to_string(), "lane Notes of Bass has no take");
+    fn each_part_whose_lanes_break_a_rule_is_refused_by_name() {
+        type BreakIt = fn(&mut Part);
+        let rows: [(BreakIt, &str); 4] = [
+            (|part| Arc::make_mut(&mut part.clips[1]).take = Some(TakeId::new(11)), "clip c3 is audio, but lane Notes holds midi clips"),
+            (|part| Arc::make_mut(&mut part.clips[1]).take = Some(TakeId::new(50)), "clip c3 is on take 50, which no lane of Bass has"),
+            (|part| Arc::make_mut(part.clip_lanes_mut().next().expect("a lane")).active = TakeId::new(7), "lane Notes of Bass plays take 7, which it does not have"),
+            (|part| Arc::make_mut(part.clip_lanes_mut().next().expect("a lane")).takes.clear(), "lane Notes of Bass has no take"),
+        ];
+        for (break_it, want) in rows {
+            let mut p = project_with(vec![midi(2), audio(3)]);
+            let mut next_id = 10;
+            p.fit_lanes(None, &mut next_id);
+            assert!(p.validate().is_ok());
+            break_it(Arc::make_mut(&mut p.parts[0]));
+            assert_eq!(p.validate().unwrap_err().to_string(), want);
+        }
     }
 
     #[test]
