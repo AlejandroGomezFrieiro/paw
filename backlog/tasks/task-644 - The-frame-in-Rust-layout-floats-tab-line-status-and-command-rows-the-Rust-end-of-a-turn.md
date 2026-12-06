@@ -3,10 +3,10 @@ id: TASK-644
 title: >-
   The frame in Rust: layout, floats, tab line, status and command rows; the Rust
   end of a turn
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-06T07:58:00Z'
-updated_date: '2026-12-06T10:45:00Z'
+updated_date: '2026-12-06T15:16:00Z'
 labels:
   - agent:builder
 milestone: m-23
@@ -39,3 +39,9 @@ D3b of the plan of TASK-617 (ADR 0127, Rust draws and Lua describes). Size L. Re
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+On main in merge b410177dda12f (2026-12-06), set Done by tools/board-sync.sh.
+<!-- SECTION:NOTES:END -->
