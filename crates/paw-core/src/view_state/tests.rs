@@ -180,7 +180,7 @@ fn a_new_lua_state_forgets_the_windows_and_the_seats_and_keeps_the_cursor() {
 }
 
 #[test]
-fn a_set_closed_in_its_view_is_kept_for_gv_and_a_growing_one_elsewhere_is_not() {
+fn a_closed_set_is_kept_for_gv_only_in_its_view_or_with_no_range_that_grows() {
     type Close = fn(&mut Selections) -> Option<f64>;
     type KeptCursor = Option<(Option<f64>, Option<f64>)>;
     let rows: [(&str, Close, Option<f64>, KeptCursor); 3] = [
@@ -199,21 +199,26 @@ fn a_set_closed_in_its_view_is_kept_for_gv_and_a_growing_one_elsewhere_is_not() 
     }
 }
 
+/// A new Lua state numbers its windows again, and another project has
+/// none of the things of a set.
 #[test]
-fn a_new_lua_state_forgets_the_sets_of_windows_and_another_project_forgets_each_set() {
-    let mut states = ViewStates::default();
-    open(&mut states, 1);
-    states.change_selections(|sets| sets.set_last(SelectionPlace::Clip(7), Some(ranges("piano roll"))));
-    states.lua_started();
-    let sets = states.selections().expect("the instance has sets");
-    assert!(sets.open_at(&SelectionPlace::Window(1)).is_none(), "the set of window 1 of the old layout");
-    assert!(sets.last(&SelectionPlace::Clip(7)).is_some(), "the set of a clip stays");
-    states.project_loaded();
-    assert!(states.selections().expect("sets").last(&SelectionPlace::Clip(7)).is_none(), "the clips of the old project");
+fn a_set_goes_when_its_place_or_its_things_go() {
+    type Event = fn(&mut ViewStates);
+    let rows: [(&str, Event, SelectionPlace, bool); 3] = [
+        ("a new Lua state: the set of a window", ViewStates::lua_started, SelectionPlace::Window(1), false),
+        ("a new Lua state: the set of a clip", ViewStates::lua_started, SelectionPlace::Clip(7), true),
+        ("another project: the set of a clip", ViewStates::project_loaded, SelectionPlace::Clip(7), false),
+    ];
+    for (what, event, place, kept) in rows {
+        let mut states = ViewStates::default();
+        states.change_selections(|sets| sets.set_last(place.clone(), Some(ranges("arrange"))));
+        event(&mut states);
+        assert_eq!(states.selections().expect("the instance has sets").last(&place).is_some(), kept, "{what}");
+    }
 }
 
 #[test]
-fn each_seat_has_its_own_selection_and_automatic_marks() {
+fn the_view_state_of_a_seat_is_not_the_state_of_another() {
     let mut states = ViewStates::default();
     open(&mut states, 1);
     states.marks_mut().set(None, AutoName::ChangeStart, AutoPlace { beat: 4.0, part: Some(2) });

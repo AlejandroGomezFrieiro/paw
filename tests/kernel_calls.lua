@@ -78,12 +78,12 @@ test("visual mode gives Lua no event with no listener, and one a turn to a liste
   local heard = {}
   local handle = paw.on("selection.changed", function(change) heard[#heard + 1] = change end)
   T.after(function() paw.off(handle) end)
-  eq(T.input("vj<Esc>").events, 3, "v, j and Esc with a listener")
+  eq(T.input("vk<Esc>").events, 3, "v, k and Esc with a listener")
   eq({ heard[1].count, heard[1].family, heard[1].view }, { 1, "ranges", "arrange" }, "v opened a set of ranges")
   eq({ heard[3].count, heard[3].family }, { 0, nil }, "Esc closed it")
 end)
 
-test("u after a selection undoes the last edit and not the selection", function()
+test("u after a selection undoes the last edit", function()
   local part = T.three_clips()
   T.input("x")
   T.input("vl<Esc>")
