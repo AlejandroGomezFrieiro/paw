@@ -53,9 +53,6 @@ struct Conn {
     writer: OwnedWriteHalf,
 }
 
-/// The answer of a kernel whose loop ended while its socket still reads.
-const KERNEL_GONE: &str = "the kernel went away";
-
 pub(crate) struct Kernel {
     pub socket: PathBuf,
     timeout: Duration,
@@ -327,7 +324,7 @@ impl Kernel {
         let response: Value = serde_json::from_str(&answer)
             .map_err(|err| CallError::Unavailable(format!("bad answer from the kernel: {err}")))?;
         match response.get("error") {
-            Some(Value::String(error)) if error == KERNEL_GONE => {
+            Some(Value::String(error)) if error == paw_proto::KERNEL_GONE => {
                 self.conn = None;
                 self.hung_up = true;
                 Err(self.unavailable("the kernel went away during the call (it may have crashed, or quit)"))

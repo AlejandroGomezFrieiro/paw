@@ -135,12 +135,12 @@ impl Connection {
         self.next += 1;
         let id = self.next;
         self.send(&json!({ "id": id, "method": method, "params": params }))
-            .map_err(|_| anyhow!("the kernel went away"))?;
+            .map_err(|_| anyhow!(crate::KERNEL_GONE))?;
         loop {
             let response = self
                 .replies
                 .recv()
-                .map_err(|_| anyhow!("the kernel went away"))?;
+                .map_err(|_| anyhow!(crate::KERNEL_GONE))?;
             // Answers to requests nobody waits for are passed over.
             if response["id"].as_u64() != Some(id) {
                 continue;

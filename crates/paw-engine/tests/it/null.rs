@@ -313,7 +313,9 @@ fn rich_fixture(recipe: Recipe) -> Rig {
             let factory = registry.get(kind).unwrap();
             let dev = DeviceSlot(next);
             next += 1;
-            rig.send(Msg::insert_device(dev, factory.create(48000.0, MAX_BLOCK).unwrap().device));
+            #[expect(clippy::cast_possible_truncation, reason = "48 kHz is exact in f32")]
+            let rate = SR as f32;
+            rig.send(Msg::insert_device(dev, factory.create(rate, MAX_BLOCK).unwrap().device));
             if dev.0 % 3 == 1 {
                 let base = u32::try_from(factory.info().params.len()).unwrap();
                 let path = Box::new(HostPath::new(base, 9000, MAX_BLOCK));
@@ -489,7 +491,7 @@ fn each_way_to_render_the_rich_project_sounds_the_same() {
         if variant.sleep == Toggle::On {
             let ((plain, _), (runs, sleeps)) = (want.blocks, got.blocks);
             assert_eq!(runs + sleeps, plain, "{what}: each block of a device runs or sleeps");
-            assert!(sleeps * 3 > plain, "{what}: a third of the blocks of the devices sleep: {sleeps} of {plain}");
+            assert!(sleeps * 5 > plain * 2, "{what}: 0.4 of the blocks of the devices sleep: {sleeps} of {plain}");
         }
     }
 }
