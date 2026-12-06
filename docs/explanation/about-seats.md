@@ -47,10 +47,11 @@ keeps as a whole. A new seat must get a new table, or two seats share one
 table.
 
 Some state of a view is not in Lua at all. The kernel keeps the edit
-cursor of each seat and the scroll of each window of the arrange view and
-the mixer, and `paw.cursor` reads and writes them there. A key that only
-moves the cursor then needs no Lua to put away or to tell, and the
-`cursor.moved` and `view.scrolled` events go only to a script that
+cursor of each seat, the scroll of each window of the arrange view and
+the mixer, and the scope of each window, and `paw.cursor` and
+`paw.scope` read and write them there. A key that only moves the cursor
+then needs no Lua to put away or to tell, and the `cursor.moved`,
+`view.scrolled` and `scope.changed` events go only to a script that
 listens for them.
 
 ## Turns

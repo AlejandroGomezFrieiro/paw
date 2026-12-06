@@ -275,8 +275,9 @@ local function remember_parts()
 end
 
 -- The subprojects that each window is inside, outermost first, by the
--- window's id: the levels of its scope of kind `nest`. `scope.changed`
--- changes it. A window that closes keeps its entry.
+-- window's id: the levels of its scope of kind `nest`. Each scope that an
+-- action shows (`paw.scope.shown`) changes it. A window that closes keeps
+-- its entry.
 local windows_inside: {integer: {contracts.Scope}} = {}
 
 --- The levels of kind `nest` from the song to `level`, outermost first.
@@ -308,21 +309,21 @@ end
 -- longer inside, innermost first, and enters the new ones, outermost first.
 -- A move between two blocks of one subproject is no leave. The kind of the
 -- innermost subproject that it entered opens its view.
-events.on(
-  paw.scope.changed,
-  function(e: ScopeModule.Changed)
-    local was = windows_inside[e.win] or {}
-    local now = nest_levels(e.level)
-    windows_inside[e.win] = #now > 0 and now or nil
+table.insert(
+  paw.scope.shown,
+  function(win: integer, level: ScopeModule.Scope)
+    local was = windows_inside[win] or {}
+    local now = nest_levels(level)
+    windows_inside[win] = #now > 0 and now or nil
     local kept = 0
     while kept < #was and kept < #now and was[kept + 1].id == now[kept + 1].id do
       kept = kept + 1
     end
     for i = #was, kept + 1, -1 do
-      events.emit(M.left, {nest = was[i].id, win = e.win, clip = was[i].clip})
+      events.emit(M.left, {nest = was[i].id, win = win, clip = was[i].clip})
     end
     for i = kept + 1, #now do
-      events.emit(M.entered, {nest = now[i].id, win = e.win, clip = now[i].clip})
+      events.emit(M.entered, {nest = now[i].id, win = win, clip = now[i].clip})
     end
     if #now > kept then
       -- The edits inside come next: `nest.changed` finds the parts that
