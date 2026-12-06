@@ -785,6 +785,28 @@ local record schema
     midi: integer
   end
 
+  record KernelCalls
+    close_turn: integer
+    events: integer
+    exit: integer
+    focus: integer
+    key: integer
+    modifier_jobs: integer
+    mouse: integer
+    paste: integer
+    render: integer
+    render_live: integer
+    render_view: integer
+    resize: integer
+    rpc: integer
+    rpc_closed: integer
+    seat: integer
+    seat_close: integer
+    seat_open: integer
+    startup: integer
+    timer: integer
+  end
+
   record KeyChange
     beat: number
     key: string
@@ -1643,6 +1665,7 @@ local record schema
     type HarmonyReading = HarmonyReading
     type HarmonySongNote = HarmonySongNote
     type HeardLanes = HeardLanes
+    type KernelCalls = KernelCalls
     type KeyChange = KeyChange
     type KindInfo = KindInfo
     type Lane = Lane
