@@ -4,13 +4,13 @@ title: 'Modifier stacks 6: stack templates (M6)'
 status: To Do
 assignee: []
 created_date: '2026-11-23T16:02:00Z'
-updated_date: '2026-12-01T07:57:00Z'
+updated_date: '2026-12-06T19:54:00Z'
 labels:
   - nondestructive
   - templates
   - bundle
   - agent:builder
-milestone: m-10
+milestone: m-18
 dependencies:
   - TASK-75.4
   - TASK-298
@@ -52,4 +52,6 @@ This ticket has a title and a description only. The product owner adds the accep
 2026-12-01: moved to m-10. The roadmap puts this bundle before LOCK, and the rework (m-10, m-16, m-17) ends at LOCK; the owner agreed to move the LOCK tickets into a focus milestone.
 
 2026-12-01 from M4: \t in the stack panel saves the stack as a template (ADR 0022); M4 left it out because the template kind stack comes here.
+
+Milestone moved from m-10 to m-18: a new feature (stack templates), not part of the release.
 <!-- SECTION:NOTES:END -->
