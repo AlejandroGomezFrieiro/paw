@@ -214,8 +214,9 @@ struct Bass {
     lasts: f64,
 }
 
-/// What sounds in one stretch of time, before its bass is chosen.
-#[derive(Default)]
+/// What sounds in one stretch of time, before its bass is chosen. Each
+/// time in it is on [`GRID`], so its sums are exact in any order.
+#[derive(Clone, Debug, Default)]
 struct Portion {
     weights: Weights,
     total: f64,
@@ -294,13 +295,13 @@ fn portion<'a>(notes: impl Iterator<Item = &'a Tone>, from: f64, to: f64, s: &mu
     let mut p = Portion::default();
     s.sounding.clear();
     s.ends.clear();
+    let (from, to) = (on_grid(from), on_grid(to));
     for n in notes {
-        let (a, b) = (from.max(n.start), to.min(n.start + n.length));
+        let (a, b) = sounds_in(n, from, to);
         if b <= a {
             continue;
         }
-        let off_beat = (n.start - (n.start + 0.5).floor()).abs() > 1e-6;
-        let amount = (b - a) * if off_beat && n.length < 0.5 { 0.5 } else { 1.0 };
+        let amount = (b - a) * share(n);
         p.weights[usize::from(n.pitch % 12)] += amount;
         p.total += amount;
         s.sounding.push((a, b, n.pitch));
@@ -325,6 +326,41 @@ fn portion<'a>(notes: impl Iterator<Item = &'a Tone>, from: f64, to: f64, s: &mu
     }
     p.lowest = lowest;
     p
+}
+
+/// Where `n` sounds from `from` to `to` (both on [`GRID`]), on the grid:
+/// none when the end is not after the start.
+fn sounds_in(n: &Tone, from: f64, to: f64) -> (f64, f64) {
+    (from.max(on_grid(n.start)), to.min(on_grid(n.start + n.length)))
+}
+
+/// What a beat of `n` weighs: a short note off the beat weighs half.
+fn share(n: &Tone) -> f64 {
+    let off_beat = (n.start - (n.start + 0.5).floor()).abs() > 1e-6;
+    if off_beat && n.length < 0.5 { 0.5 } else { 1.0 }
+}
+
+impl Portion {
+    /// True when `pitch` from `a` to `b` is not the lowest pitch anywhere in
+    /// the portion, with the note (when `adding`) or without it: the pieces
+    /// of the lowest pitch and the lowest pitch of all stay as they are.
+    fn keeps_lowest(&self, pitch: u8, a: f64, b: f64, adding: bool) -> bool {
+        if self.pieces.is_empty() || pitch <= self.lowest {
+            return false;
+        }
+        let mut over = self.pieces.iter().filter(|&&(x, y, _)| x < b && y > a);
+        if !adding {
+            return over.all(|&(_, _, low)| low < pitch);
+        }
+        let mut covered = a;
+        for &(x, y, low) in over {
+            if x > covered || low >= pitch {
+                return false;
+            }
+            covered = y;
+        }
+        covered >= b
+    }
 }
 
 /// The times where a note of `s.sounding` starts or ends, in order: `from`
@@ -443,25 +479,30 @@ fn missing_cost(step: u8, quality: &Quality) -> f64 {
 }
 
 /// The score of each label (twelve roots times the qualities, then no
-/// chord) for weights `w` with `bass` and `total`, times `length`.
+/// chord) for weights `w` with `bass` and `total`, times `length`. Each
+/// quality is scored for the twelve roots at once; each sum adds the steps
+/// of the quality in their order.
 fn scores_of(w: &Weights, bass: Option<u8>, total: f64, length: f64, into: &mut [f64; LABELS]) {
     let low = 0.08 * total;
-    let mut l = 0;
-    for root in 0..12u8 {
-        let in_bass = if bass == Some(root) { ROOT_IN_BASS } else { 0.0 };
-        for q in &QUALITIES {
-            let mut inside = 0.0;
-            let mut missing = 0.0;
-            for &step in q.steps {
-                let v = w[usize::from((root + step) % 12)];
-                inside += v;
-                if v < low {
-                    missing += missing_cost(step, q);
-                }
+    let mut twice = [0.0; 24];
+    for (i, v) in twice.iter_mut().enumerate() {
+        *v = w[i % 12];
+    }
+    for (q_at, q) in QUALITIES.iter().enumerate() {
+        let mut inside = [0.0; 12];
+        let mut missing = [0.0; 12];
+        for &step in q.steps {
+            let cost = missing_cost(step, q);
+            let from = &twice[usize::from(step)..usize::from(step) + 12];
+            for ((sum, lack), &v) in inside.iter_mut().zip(missing.iter_mut()).zip(from) {
+                *sum += v;
+                *lack += if v < low { cost } else { 0.0 };
             }
-            let rest = (q.steps.len().saturating_sub(3) as f64) * EXTRA + q.cost;
-            into[l] = ((2.0 * inside - total) / total - missing - rest + in_bass) * length;
-            l += 1;
+        }
+        let rest = (q.steps.len().saturating_sub(3) as f64) * EXTRA + q.cost;
+        for (root, (sum, lack)) in (0u8..).zip(inside.iter().zip(&missing)) {
+            let in_bass = if bass == Some(root) { ROOT_IN_BASS } else { 0.0 };
+            into[usize::from(root) * QUALITIES.len() + q_at] = ((2.0 * sum - total) / total - lack - rest + in_bass) * length;
         }
     }
     into[NO_CHORD] = NONE * length;
@@ -478,16 +519,79 @@ pub(crate) struct Span {
 /// What the path of chords takes of one window: the window, and what its
 /// scores come from. It depends only on the notes that sound in the window,
 /// and in its beat when the step is under a beat.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub(crate) struct Evidence {
     window: Window,
     heard: Heard,
+    /// What sounds in the window itself.
+    portion: Portion,
+    /// The scores come from the notes of the whole beat of the window.
+    beat: bool,
+}
+
+/// What a note that changed does to the evidence of a window.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Delta {
+    /// The note does not sound in what the window reads.
+    Untouched,
+    /// The weights of the window took the note out or added it.
+    Weighed,
+    /// The note changes the lowest pitch or the beat of the window: the
+    /// window is to be read again.
+    ReadAgain,
 }
 
 impl Evidence {
     /// The evidence of a window that is not read yet: silence.
     pub(crate) fn unread(span: &Span) -> Self {
-        Self { window: Window { at: span.at, length: span.length, total: 0.0, bass: None }, heard: Heard::Silent }
+        let window = Window { at: span.at, length: span.length, total: 0.0, bass: None };
+        Self { window, heard: Heard::Silent, portion: Portion::default(), beat: false }
+    }
+
+    /// The evidence of `span` from what sounds in it, with its scores when
+    /// they do not need the notes of the whole beat.
+    fn of(span: &Span, portion: Portion, step: f64) -> Self {
+        let mut evidence = Self::unread(span);
+        evidence.portion = portion;
+        evidence.settle(step);
+        evidence
+    }
+
+    /// Derive the window and its scores from the portion. When fewer than
+    /// two pitch classes sound in a window under a beat, the scores wait
+    /// for the notes of the whole beat: `beat` is then true.
+    fn settle(&mut self, step: f64) {
+        let (w, bass, total, low) = weights_of(&self.portion, self.window.length);
+        (self.window.total, self.window.bass) = (total, low);
+        self.beat = total > EPS && classes(&w, total) < 2 && step < 1.0;
+        self.heard = if total <= EPS {
+            Heard::Silent
+        } else if classes(&w, total) >= 2 {
+            Heard::Chord { weights: w, bass, total }
+        } else {
+            Heard::Thin
+        };
+    }
+
+    /// Take `tone` out of the window (`weight` -1) or add it (`weight` 1)
+    /// when it does not change the lowest pitch of the window. In windows
+    /// of `step` beats.
+    pub(crate) fn change(&mut self, tone: &Tone, weight: f64, step: f64) -> Delta {
+        if self.beat {
+            return Delta::ReadAgain;
+        }
+        let (a, b) = sounds_in(tone, on_grid(self.window.at), on_grid(self.window.at + step));
+        if b <= a {
+            return Delta::Untouched;
+        }
+        if !self.portion.keeps_lowest(tone.pitch, a, b, weight > 0.0) {
+            return Delta::ReadAgain;
+        }
+        let amount = weight * (b - a) * share(tone);
+        self.portion.weights[usize::from(tone.pitch % 12)] += amount;
+        self.portion.total += amount;
+        self.settle(step);
+        if self.beat { Delta::ReadAgain } else { Delta::Weighed }
     }
 
     /// The window of this evidence in windows of `step` beats.
@@ -526,20 +630,15 @@ impl<'a> WindowReader<'a> {
     /// The evidence of the window `span`. When fewer than two pitch classes
     /// sound in a window under a beat, its whole beat gives the scores.
     pub(crate) fn read(&mut self, span: &Span) -> Evidence {
-        let p = portion(self.sweep.over(span.at, span.to), span.at, span.to, &mut self.scratch);
-        let (w, bass, total, low) = weights_of(&p, span.length);
-        let window = Window { at: span.at, length: span.length, total, bass: low };
-        if total <= EPS {
-            return Evidence { window, heard: Heard::Silent };
-        }
-        let (mut ew, mut ebass, mut etotal) = (w, bass, total);
-        if classes(&w, total) < 2 && self.step < 1.0 {
+        let own = portion(self.sweep.over(span.at, span.to), span.at, span.to, &mut self.scratch);
+        let mut evidence = Evidence::of(span, own, self.step);
+        if evidence.beat {
             let beat = beat_of(span.at);
             let whole = portion(self.beats.over(beat, beat + 1.0), beat, beat + 1.0, &mut self.scratch);
-            (ew, ebass, etotal, _) = weights_of(&whole, 1.0);
+            let (w, bass, total, _) = weights_of(&whole, 1.0);
+            evidence.heard = if classes(&w, total) >= 2 { Heard::Chord { weights: w, bass, total } } else { Heard::Thin };
         }
-        let heard = if classes(&ew, etotal) >= 2 { Heard::Chord { weights: ew, bass: ebass, total: etotal } } else { Heard::Thin };
-        Evidence { window, heard }
+        evidence
     }
 }
 
@@ -576,18 +675,20 @@ pub(crate) fn path_of(evidence: &[Evidence], bar: f64) -> Vec<Chord> {
     let mut stays: Vec<[u64; LABELS.div_ceil(64)]> = Vec::with_capacity(rest.len());
     let mut prev = [0.0; LABELS];
     let mut cur = [0.0; LABELS];
+    let mut scores_now = [0.0; LABELS];
     let mut quiet = 0.0;
     scores(first, bar, &mut quiet, &mut prev);
     for e in rest {
-        let mut scores_now = [0.0; LABELS];
         let sounds = scores(e, bar, &mut quiet, &mut scores_now);
         let (best, best_l) = first_best(&prev);
         let change = best - CHANGE - if sounds { 0.0 } else { 0.01 };
+        for ((next, &p), &s) in cur.iter_mut().zip(&prev).zip(&scores_now) {
+            *next = p.max(change) + s;
+        }
         let mut bits = [0u64; LABELS.div_ceil(64)];
-        for l in 0..LABELS {
-            cur[l] = prev[l].max(change) + scores_now[l];
-            if prev[l] >= change {
-                bits[l / 64] |= 1 << (l % 64);
+        for (word, chunk) in bits.iter_mut().zip(prev.chunks(64)) {
+            for (k, &p) in chunk.iter().enumerate() {
+                *word |= u64::from(p >= change) << k;
             }
         }
         firsts.push(best_l);

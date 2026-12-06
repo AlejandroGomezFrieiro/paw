@@ -155,6 +155,8 @@ pub(crate) struct Counts {
     pub readings: usize,
     /// Windows of the song whose notes were read again.
     pub windows: usize,
+    /// Windows that took a changed note out of their weights or added it.
+    pub weighed: usize,
     /// Notes that these windows were read from.
     pub notes: usize,
 }

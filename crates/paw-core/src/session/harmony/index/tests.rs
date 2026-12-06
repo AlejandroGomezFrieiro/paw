@@ -93,20 +93,27 @@ fn with_clip(parts: &[Arc<Part>], at: usize, id: Id, edit: impl FnOnce(&mut Clip
 }
 
 #[test]
-fn a_note_added_reads_again_only_the_windows_that_it_sounds_in() {
-    let mut f = Fixture::new();
-    let parts = song_parts();
-    f.update(&parts);
-    let before = f.index.counts();
-    let parts = with_clip(&parts, 0, 11, |c| {
-        let ClipContent::Midi { notes, .. } = &mut c.content else { unreachable!("a MIDI clip") };
-        let mut list: Vec<Note> = notes.iter().cloned().collect();
-        list.push(note(74, 2.0, 0.5));
-        *notes = Notes::from(list);
-    });
-    let reading = f.update(&parts);
-    assert_eq!(*reading, whole(&parts));
-    assert_eq!(f.index.counts().windows - before.windows, 2, "the window of the note at beat 6, and the window after it in the same beat");
+fn a_note_added_changes_only_the_window_that_it_sounds_in() {
+    let table = [
+        ("a note above the bass: the window takes it into its weights", 74, (0, 1)),
+        ("a note under the bass: the window is read again", 40, (1, 0)),
+    ];
+    for (case, pitch, (read, weighed)) in table {
+        let mut f = Fixture::new();
+        let parts = song_parts();
+        f.update(&parts);
+        let before = f.index.counts();
+        let parts = with_clip(&parts, 0, 11, |c| {
+            let ClipContent::Midi { notes, .. } = &mut c.content else { unreachable!("a MIDI clip") };
+            let mut list: Vec<Note> = notes.iter().cloned().collect();
+            list.push(note(pitch, 2.0, 0.5));
+            *notes = Notes::from(list);
+        });
+        let reading = f.update(&parts);
+        assert_eq!(*reading, whole(&parts), "{case}");
+        let after = f.index.counts();
+        assert_eq!((after.windows - before.windows, after.weighed - before.weighed), (read, weighed), "{case}");
+    }
 }
 
 #[test]

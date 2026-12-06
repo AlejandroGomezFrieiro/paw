@@ -1,19 +1,22 @@
 //! The reading of the song, kept window by window and bar by bar.
 //!
-//! An update gets the notes that an edit took away and added. It reads
-//! again only the windows where these notes sound, from the notes of the
-//! song that sound there. The weights of the bars take the old notes away
-//! and add the new ones: the sums are exact, so the result is the weights
-//! that a reading of the whole song gives. The path of the chords and the
-//! keys then run over all windows and bars, which is cheap.
+//! An update gets the notes that an edit took away and added. A window
+//! where such a note sounds takes it out of its weights or adds it, and the
+//! bars do the same. Each time of a weight is on a grid, so the sums are
+//! exact: the result is what a reading of the whole song gives. A window
+//! where the note changes the lowest pitch (the bass), or that reads its
+//! whole beat, is read again from the notes of the song that sound there.
+//! The path of the chords and the keys then run over all windows and bars.
 
 use std::cmp::Ordering;
 use std::sync::Arc;
 
 use paw_types::TempoMap;
+use rustc_hash::FxHashMap;
 
-use super::super::read::{self, ChordTime, Evidence, Span, Tone, Weights, WindowReader};
+use super::super::read::{self, ChordTime, Delta, Evidence, Span, Tone, Weights, WindowReader};
 use super::{Counts, Kept, Placed, Reading, Sounds};
+use crate::model::Id;
 
 /// The most notes of one clip that an update takes away and adds one by
 /// one. A clip with more changes is taken away and added whole.
@@ -62,8 +65,9 @@ impl Changes {
     /// clip at the same place gives the notes that differ, and a clip that
     /// moved gives all its old notes and all its new ones.
     pub(super) fn replace(&mut self, old: &[Placed], new: &[Placed]) {
+        let mut before_of: FxHashMap<Id, &Placed> = old.iter().map(|p| (p.clip, p)).collect();
         for now in new {
-            match old.iter().find(|before| before.clip == now.clip) {
+            match before_of.remove(&now.clip) {
                 Some(before) if before.start.to_bits() == now.start.to_bits() => self.differ(before, now),
                 Some(before) => {
                     self.whole(Side::Removed, before);
@@ -72,7 +76,7 @@ impl Changes {
                 None => self.whole(Side::Added, now),
             }
         }
-        for before in old.iter().filter(|before| !new.iter().any(|now| now.clip == before.clip)) {
+        for before in old.iter().filter(|before| before_of.contains_key(&before.clip)) {
             self.whole(Side::Removed, before);
         }
     }
@@ -176,11 +180,17 @@ impl SongReading {
     pub(super) fn update(&mut self, parts: &[Kept], changes: &Changes, map: &TempoMap, counts: &mut Counts) {
         let last = song_last(parts);
         let mut dirty = self.fit_windows(last);
-        for (tone, _) in changes.tones() {
-            self.mark(&mut dirty, &tone);
+        for (tone, side) in changes.tones() {
+            self.weigh_windows(&mut dirty, &tone, side, counts);
         }
         self.read_again(parts, &dirty, counts);
-        let bars = bar_starts(map, last);
+        self.weigh_bars(changes, bar_starts(map, last));
+    }
+
+    /// Take the notes that `changes` took away out of the weights of the
+    /// bars, and add the notes that it added. `bars` are the bars of the
+    /// song now: the same bars as before, more or fewer of them.
+    fn weigh_bars(&mut self, changes: &Changes, bars: Vec<f64>) {
         let longer = if bars.len() > self.bars.len() { &bars } else { &self.bars };
         self.hist.resize(longer.len() - 1, [0.0; 12]);
         for (tone, side) in changes.tones() {
@@ -220,16 +230,23 @@ impl SongReading {
         dirty
     }
 
-    /// Mark each window whose evidence reads `tone`.
-    fn mark(&self, dirty: &mut [bool], tone: &Tone) {
+    /// Take `tone` out of the evidence of each window that reads it, or add
+    /// it, by its `side`. Mark in `dirty` each window where it changes the
+    /// lowest pitch or the beat: that window is read again.
+    fn weigh_windows(&mut self, dirty: &mut [bool], tone: &Tone, side: Side, counts: &mut Counts) {
         let (s, e) = (tone.start, tone.start + tone.length);
         let before = self.step.max(1.0) + MARGIN;
         let first = self.windows.partition_point(|w| w.span(self.step).at <= s - before);
         let end = self.windows.partition_point(|w| w.span(self.step).at < e + 1.0);
-        for (i, w) in self.windows.iter().enumerate().take(end).skip(first) {
+        for (i, w) in self.windows.iter_mut().enumerate().take(end).skip(first) {
             let (from, to) = read::reach(&w.span(self.step), self.step);
-            if s < to && e > from {
-                dirty[i] = true;
+            if dirty[i] || s >= to || e <= from {
+                continue;
+            }
+            match w.change(tone, side.weight(), self.step) {
+                Delta::Untouched => {}
+                Delta::Weighed => counts.weighed += 1,
+                Delta::ReadAgain => dirty[i] = true,
             }
         }
     }

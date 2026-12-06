@@ -27,10 +27,13 @@
 --- of one wrapped call, to take away `calls * cost` from a total.
 local ffi = require("ffi")
 local bit = require("bit")
-pcall(ffi.cdef, [[
+pcall(
+  ffi.cdef,
+  [[
 long syscall(long number, ...);
 long read(int fd, void *buf, unsigned long n);
-]])
+]]
+)
 
 local function open_counter()
   local attr = ffi.new("uint8_t[128]")
@@ -84,16 +87,12 @@ local function through(d, ...)
 end
 
 local function wrap(fn, name)
-  return function(...)
-    return through(enter(name), fn(...))
-  end
+  return function(...) return through(enter(name), fn(...)) end
 end
 
 local function wrap_table(t, prefix, only)
   for k, fn in pairs(t) do
-    if type(fn) == "function" and (not only or only[k]) then
-      t[k] = wrap(fn, prefix and prefix .. k or only[k])
-    end
+    if type(fn) == "function" and (not only or only[k]) then t[k] = wrap(fn, prefix and prefix .. k or only[k]) end
   end
 end
 
@@ -121,7 +120,20 @@ wrap_table(paw.ui.Buf, nil, {
   surface = "cells",
   strip = "cells",
 })
-for _, m in ipairs({ "heads", "ruler", "groups", "nest", "derived", "scope", "folds", "statusline", "cursor", "time", "draw", "layout" }) do
+for _, m in ipairs({
+  "heads",
+  "ruler",
+  "groups",
+  "nest",
+  "derived",
+  "scope",
+  "folds",
+  "statusline",
+  "cursor",
+  "time",
+  "draw",
+  "layout",
+}) do
   local t = paw[m]
   if type(t) == "table" then wrap_table(t, "mod:" .. m .. ".") end
 end
