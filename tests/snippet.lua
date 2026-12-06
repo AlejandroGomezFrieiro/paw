@@ -129,6 +129,14 @@ test("snippet: Tab goes to a choice, C-n and C-p step it, all within the one und
   eq(melody(clip), "60@0+2 65@0+2 70@0+2", "redo brings it back as it was left")
 end)
 
+test("snippet: C-n with no choice chosen steps the first", function()
+  local clip = open()
+  keys(":snippet stack<CR>")
+  keys("<C-n>")
+  eq(melody(clip), "60@0+1 64@0+1 68@0+1", "the first choice stepped")
+  eq(S.active().current, 1, "and it is the current one")
+end)
+
 test("snippet: it ends on C-y, Escape, leaving its span, or another edit", function()
   local clip, roll = open()
   keys(":snippet stack<CR>")
@@ -192,6 +200,37 @@ test("snippet: one that does not fit says why and writes nothing", function()
   eq(paw.ui.message.text, "no snippet nosuch", "an unknown name")
 end)
 
+test("snippet: the picker lists the snippets of the view, previews them and expands the one chosen", function()
+  local clip = open()
+  paw.ui.focus("pianoroll")
+  keys("<C-s>")
+  local state = paw.pick.state()
+  eq(state ~= nil, true, "open")
+  local names = {}
+  for _, line in ipairs(state.matches) do
+    names[#names + 1] = line:match("^(%S+)")
+  end
+  eq(table.concat(names, " "), "nothing stack walk", "the snippets, by name")
+  keys("sta")
+  eq(paw.pick.state().matches[1]:match("^(%S+)"), "stack", "filtered")
+  -- The preview pane: the notes it would write, and the ghosts in the roll.
+  api.ui_snapshot(120, 40)
+  local ghosts = S.preview_marks(clip.id)
+  eq(ghosts and #ghosts, 3, "three ghost notes")
+  local screen = table.concat(api.ui_snapshot(120, 40), "\n")
+  eq(screen:find("C4 D#4 F#4", 1, true) ~= nil, true, "the preview names them")
+  eq(melody(clip), "", "nothing written while choosing")
+  keys("<CR>")
+  eq(melody(clip), "60@0+1 63@0+1 66@0+1", "Enter expands it")
+  eq(S.preview_marks(clip.id), nil, "no more ghosts")
+  eq(S.active().name, "stack", "active")
+  keys("<C-y>")
+  keys("<C-s>")
+  keys("<Esc>")
+  eq(paw.pick.state(), nil, "Escape closes it")
+  eq(melody(clip), "60@0+1 63@0+1 66@0+1", "writing nothing")
+end)
+
 test("snippet: works on a clip that starts later in the song, in project beats", function()
   local clip, roll = open(8)
   roll:set(62, 2)
@@ -244,46 +283,6 @@ test("snippet: the active snippet is drawn in the terminal and told to the windo
   eq(S.marks(clip.id), nil, "nothing once it ends")
 end)
 
-test("snippet: the picker lists the snippets of the view, previews them and expands the one chosen", function()
-  local clip = open()
-  paw.ui.focus("pianoroll")
-  keys("<C-s>")
-  local state = paw.pick.state()
-  eq(state ~= nil, true, "open")
-  local names = {}
-  for _, line in ipairs(state.matches) do
-    names[#names + 1] = line:match("^(%S+)")
-  end
-  eq(table.concat(names, " "), "nothing stack walk", "the snippets, by name")
-  keys("sta")
-  eq(paw.pick.state().matches[1]:match("^(%S+)"), "stack", "filtered")
-  -- The preview pane: the notes it would write, and the ghosts in the roll.
-  api.ui_snapshot(120, 40)
-  local ghosts = S.preview_marks(clip.id)
-  eq(ghosts and #ghosts, 3, "three ghost notes")
-  local screen = table.concat(api.ui_snapshot(120, 40), "\n")
-  eq(screen:find("C4 D#4 F#4", 1, true) ~= nil, true, "the preview names them")
-  eq(melody(clip), "", "nothing written while choosing")
-  keys("<CR>")
-  eq(melody(clip), "60@0+1 63@0+1 66@0+1", "Enter expands it")
-  eq(S.preview_marks(clip.id), nil, "no more ghosts")
-  eq(S.active().name, "stack", "active")
-  keys("<C-y>")
-  keys("<C-s>")
-  keys("<Esc>")
-  eq(paw.pick.state(), nil, "Escape closes it")
-  eq(melody(clip), "60@0+1 63@0+1 66@0+1", "writing nothing")
-end)
-
-test("snippet: the command completes the names", function()
-  open()
-  local found = {}
-  for _, c in ipairs(paw.commands.complete("snippet st")) do
-    found[#found + 1] = c.text or c
-  end
-  eq(table.concat(found, " "):find("stack") ~= nil, true, "stack: " .. table.concat(found, " "))
-end)
-
 test("snippet: an extension's snippet does not replace the user's", function()
   define()
   S.add({ name = "stack", source = "extension", desc = "theirs", expand = function() end })
@@ -320,6 +319,15 @@ return {
   for _, n in ipairs({ "file-a", "file-b", "file-c" }) do
     S.remove(n)
   end
+end)
+
+test("snippet: the command completes the names", function()
+  open()
+  local found = {}
+  for _, c in ipairs(paw.commands.complete("snippet st")) do
+    found[#found + 1] = c.text or c
+  end
+  eq(table.concat(found, " "):find("stack") ~= nil, true, "stack: " .. table.concat(found, " "))
 end)
 
 test("snippet: unloading an extension takes its snippets away, and the user's stay", function()

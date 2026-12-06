@@ -568,7 +568,7 @@ test("mixdiag: the report in a window of its own measures, reads and goes to fin
     if e.name:match("^clip") then flag = e end
   end
   eq(flag, nil, "cleared, the flags go")
-end)
+end, { tier = "window" })
 
 test("mixdiag: marks above the arrange view, and the summary", function()
   findings_at_known_places()
@@ -671,7 +671,7 @@ test("mixdiag: the painted report draws meters, a spectrum and the findings, whi
   paw.canvas.key("mixdiag_paint", "q")
   eq(paw.canvas.open_views.mixdiag_paint, nil, "q closes the window")
   mixdiag.clear()
-end)
+end, { tier = "window" })
 
 test(
   "mixdiag: <leader>mp opens the painted report in pixels where the terminal shows them, and the report in cells where it does not",

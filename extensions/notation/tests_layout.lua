@@ -135,120 +135,120 @@ local function clash(a, b)
   end
 end
 
-test(
-  "notation layout: no mark overlaps another, dynamics and hairpins share a line, slurs bend clear of the notes",
-  function()
-    do
-      local view = dense()
-      local eng = paint(view)
-      local placed, kinds = 0, {}
-      for _, sys in ipairs(eng.systems) do
-        local notes, marks = system_skies(view, eng, sys)
-        for i, sky in ipairs(marks) do
-          local item = sys.marks[i]
-          kinds[item.kind] = true
-          if item.kind ~= "slur" then
-            for k, staff in ipairs(notes) do
-              local x = clash(sky, staff)
-              if x then
-                error(string.format("a %s over the notes of staff %d at x %d (bar %d)", item.kind, k, x, sys.first))
-              end
-            end
+test("notation layout: on a dense score no mark overlaps another, nor the notes of either staff", function()
+  local view = dense()
+  local eng = paint(view)
+  local placed, kinds = 0, {}
+  for _, sys in ipairs(eng.systems) do
+    local notes, marks = system_skies(view, eng, sys)
+    for i, sky in ipairs(marks) do
+      local item = sys.marks[i]
+      kinds[item.kind] = true
+      if item.kind ~= "slur" then
+        for k, staff in ipairs(notes) do
+          local x = clash(sky, staff)
+          if x then
+            error(string.format("a %s over the notes of staff %d at x %d (bar %d)", item.kind, k, x, sys.first))
           end
-          for j = i + 1, #marks do
-            local x = clash(sky, marks[j])
-            if x then
-              error(string.format("a %s and a %s overlap at x %d (bar %d)", item.kind, sys.marks[j].kind, x, sys.first))
-            end
-          end
-          local _, top, _, bottom = require("notation.skyline").bounds(item.ink.shape)
-          local dy = sys.staff_top[item.staff] - sys.y + item.dy
-          eq(top + dy >= 0 and bottom + dy <= sys.height, true, "every mark inside its system's band")
-        end
-        placed = placed + #sys.marks
-        for k = 2, #sys.staff_top do
-          eq(sys.staff_top[k] > sys.staff_top[k - 1], true)
         end
       end
-      eq(placed > 20, true, "many marks were placed")
-      for _, kind in ipairs({ "dyn", "cresc", "dim", "text", "slur", "lyric", "number" }) do
-        eq(kinds[kind], true, kind .. " placed")
+      for j = i + 1, #marks do
+        local x = clash(sky, marks[j])
+        if x then
+          error(string.format("a %s and a %s overlap at x %d (bar %d)", item.kind, sys.marks[j].kind, x, sys.first))
+        end
       end
+      local _, top, _, bottom = require("notation.skyline").bounds(item.ink.shape)
+      local dy = sys.staff_top[item.staff] - sys.y + item.dy
+      eq(top + dy >= 0 and bottom + dy <= sys.height, true, "every mark inside its system's band")
     end
-    do
-      local view = dense()
-      local eng = paint(view)
-      local rows = 0
-      for _, sys in ipairs(eng.systems) do
-        local line
-        for _, item in ipairs(sys.marks) do
-          if (item.kind == "dyn" or item.kind == "cresc" or item.kind == "dim") and item.staff == 1 then
-            line = line or item.dy
-            eq(item.dy, line, "one line along the system")
-            rows = rows + 1
-          end
-        end
-      end
-      eq(rows > 8, true)
-      -- The diminuendo from beat 10 to 18 meets the f at beat 16: it ends there.
-      local found
-      for _, sys in ipairs(eng.systems) do
-        for _, item in ipairs(sys.marks) do
-          if item.kind == "dim" then found = item end
-        end
-      end
-      eq(found and found.to, 16, "ends at the dynamic")
-    end
-    do
-      local view = dense()
-      local eng = paint(view)
-      local slurs = 0
-      local engrave = require("notation.engrave")
-      local skyline = require("notation.skyline")
-      local layout = view:layout()
-      for _, sys in ipairs(eng.systems) do
-        for _, item in ipairs(sys.marks) do
-          if item.kind == "slur" then
-            slurs = slurs + 1
-            local sl = item.slur
-            -- The notes' own skyline of that staff, without marks.
-            local sky = skyline.new(sys.width + 100, 0, 4 * eng.style.sp)
-            for _, placed in ipairs(sys.measures) do
-              local si = engrave.staff(view.gui.measures, eng.style, placed.m, placed.p, item.staff)
-              sky:merge(si.sky, placed.x)
-            end
-            local curve = skyline.new(sys.width + 100)
-            curve:shape(item.ink.shape)
-            local s = eng.style.sp
-            for x = math.ceil(sl.x0 + s), math.floor(sl.x1 - s) do
-              if sl.d < 0 then
-                eq(
-                  curve.bottom[x] <= sky.top[x] - 0.15 * s,
-                  true,
-                  string.format(
-                    "the slur passes over the notes at %d: %g against %g (%g,%g to %g,%g bow %g)",
-                    x,
-                    curve.bottom[x],
-                    sky.top[x],
-                    sl.x0,
-                    sl.y0,
-                    sl.x1,
-                    sl.y1,
-                    sl.bow
-                  )
-                )
-              else
-                eq(curve.top[x] >= sky.bottom[x] + 0.15 * s, true, "the slur passes under the notes at " .. x)
-              end
-            end
-          end
-        end
-      end
-      eq(slurs >= 5, true, "the slurs were placed, those over systems in parts")
-      local _ = layout
+    placed = placed + #sys.marks
+    for k = 2, #sys.staff_top do
+      eq(sys.staff_top[k] > sys.staff_top[k - 1], true)
     end
   end
+  eq(placed > 20, true, "many marks were placed")
+  for _, kind in ipairs({ "dyn", "cresc", "dim", "text", "slur", "lyric", "number" }) do
+    eq(kinds[kind], true, kind .. " placed")
+  end
+end)
+
+test(
+  "notation layout: dynamics and hairpins of a system share one line, and a hairpin stops at the next dynamic",
+  function()
+    local view = dense()
+    local eng = paint(view)
+    local rows = 0
+    for _, sys in ipairs(eng.systems) do
+      local line
+      for _, item in ipairs(sys.marks) do
+        if (item.kind == "dyn" or item.kind == "cresc" or item.kind == "dim") and item.staff == 1 then
+          line = line or item.dy
+          eq(item.dy, line, "one line along the system")
+          rows = rows + 1
+        end
+      end
+    end
+    eq(rows > 8, true)
+    -- The diminuendo from beat 10 to 18 meets the f at beat 16: it ends there.
+    local found
+    for _, sys in ipairs(eng.systems) do
+      for _, item in ipairs(sys.marks) do
+        if item.kind == "dim" then found = item end
+      end
+    end
+    eq(found and found.to, 16, "ends at the dynamic")
+  end
 )
+
+test("notation layout: a slur bends over the notes under it, clear of them", function()
+  local view = dense()
+  local eng = paint(view)
+  local slurs = 0
+  local engrave = require("notation.engrave")
+  local skyline = require("notation.skyline")
+  local layout = view:layout()
+  for _, sys in ipairs(eng.systems) do
+    for _, item in ipairs(sys.marks) do
+      if item.kind == "slur" then
+        slurs = slurs + 1
+        local sl = item.slur
+        -- The notes' own skyline of that staff, without marks.
+        local sky = skyline.new(sys.width + 100, 0, 4 * eng.style.sp)
+        for _, placed in ipairs(sys.measures) do
+          local si = engrave.staff(view.gui.measures, eng.style, placed.m, placed.p, item.staff)
+          sky:merge(si.sky, placed.x)
+        end
+        local curve = skyline.new(sys.width + 100)
+        curve:shape(item.ink.shape)
+        local s = eng.style.sp
+        for x = math.ceil(sl.x0 + s), math.floor(sl.x1 - s) do
+          if sl.d < 0 then
+            eq(
+              curve.bottom[x] <= sky.top[x] - 0.15 * s,
+              true,
+              string.format(
+                "the slur passes over the notes at %d: %g against %g (%g,%g to %g,%g bow %g)",
+                x,
+                curve.bottom[x],
+                sky.top[x],
+                sl.x0,
+                sl.y0,
+                sl.x1,
+                sl.y1,
+                sl.bow
+              )
+            )
+          else
+            eq(curve.top[x] >= sky.bottom[x] + 0.15 * s, true, "the slur passes under the notes at " .. x)
+          end
+        end
+      end
+    end
+  end
+  eq(slurs >= 5, true, "the slurs were placed, those over systems in parts")
+  local _ = layout
+end)
 
 test("notation layout: systems break balanced: none stretched past the bound, no bar alone at the end", function()
   load()

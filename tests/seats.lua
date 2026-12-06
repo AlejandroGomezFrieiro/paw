@@ -115,6 +115,16 @@ test("a project that another terminal opens leaves this terminal's float with th
   end)
 end)
 
+test("with one seat, nothing is put away or brought back", function()
+  start()
+  local stowed = 0
+  paw.seats.keep("test.counting", function() stowed = stowed + 1 end, function() end, function() end)
+  for _ = 1, 5 do
+    keys(0, "j")
+  end
+  eq(stowed, 0, "turns in the instance's seat move no state")
+end)
+
 test("a seat that closes leaves nothing behind, and an unknown one is the instance's", function()
   start()
   paw.add_part({ name = "One" })

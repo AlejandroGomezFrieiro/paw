@@ -279,3 +279,13 @@ test("the terminal's cell view draws the score's names and a part's multi-measur
   api.undo_checkpoint()
   eq(view.parts, nil, "\\Po: the clip alone again")
 end)
+
+test(":help notation-parts finds the parts' section", function()
+  load()
+  local tag = paw.help.lookup("notation-parts")
+  eq(
+    tag and (tag.source.name .. " " .. tag.name),
+    "notation/doc/reference.md notation-parts",
+    "the reference's section"
+  )
+end)

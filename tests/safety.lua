@@ -257,6 +257,22 @@ test("decoded audio no clip or undo step refers to is let go", function()
   eq(api.engine_get().audio_files, 0, "opening a project lets go of what the last one used")
 end)
 
+test("the engine's counters of what went wrong are read in one call and shown by :engine.status", function()
+  fresh()
+  local e = api.engine_get()
+  for _, key in ipairs({ "xruns", "late_blocks", "midi_dropped", "record_dropped", "devices_stopped" }) do
+    eq(type(e[key]), "number", key .. " is a number")
+  end
+  local s = paw.frontend.state(-1)
+  eq(type(s.xruns) .. type(s.late_blocks) .. type(s.midi_dropped), "numbernumbernumber", "and in the frontend's state")
+  paw.commands.exec("engine.status")
+  eq(
+    paw.ui.messages[#paw.ui.messages].text:find("late plugin blocks", 1, true) ~= nil,
+    true,
+    ":engine.status prints them"
+  )
+end)
+
 test("a device that panics is bypassed and reported, and the rest plays on", function()
   fresh()
   api.test_devices()

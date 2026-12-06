@@ -113,15 +113,34 @@ test("statusline: a component may have a condition, a narrowest screen and a ran
   eq(narrow:find("early", 1, true) ~= nil, true, "the lowest stays")
 end)
 
-test("statusline: the project's name is cut before anything is dropped", function()
+test("statusline: the line is the same for the window and the terminal", function()
   start()
-  paw.project.new()
-  paw.api.project_set("name", string.rep("a-very-long-name", 4))
-  local l = line(70)
-  eq(text_of(l.left) .. text_of(l.right) ~= "", true, "something is shown")
-  local total = api.str_width(text_of(l.left)) + api.str_width(text_of(l.right))
-  eq(total <= 70, true, "it fits: " .. total)
-  eq(text_of(l.left):find("NOR", 1, true) ~= nil, true, "the mode stays")
+  eq(paw.frontend.state(-1).modal.statusline, nil, "nothing is sent while it is as it comes")
+  sl.setup({ sections = { z = { function() return "from a script" end } } })
+  local sent = paw.frontend.state(-1).modal.statusline
+  eq(type(sent), "table", "the pieces are sent once it is set up")
+  eq(text_of(sent.right):find("from a script", 1, true) ~= nil, true, "with what the script put in")
+  eq(text_of(sent.left):match("^ NORMAL") ~= nil, true, "and the mode")
+end)
+
+test("statusline: a view may have a line of its own, and a float that has the keys another", function()
+  start()
+  sl.setup({
+    sections = { c = { function() return "everywhere" end } },
+    views = { pianoroll = { sections = { c = { function() return "in the roll" end } } } },
+    inactive_sections = { c = { function() return "float open" end } },
+  })
+  local function left() return text_of(line().left) end
+  eq(left():find("everywhere", 1, true) ~= nil, true, "the usual")
+  paw.ui.show("pianoroll")
+  paw.ui.focus("pianoroll")
+  eq(left():find("in the roll", 1, true) ~= nil, true, "the roll's own")
+  eq(left():find("everywhere", 1, true), nil, "instead of the usual")
+  paw.ui.hide("pianoroll")
+  paw.ui.focus("arrange")
+  paw.ui.open("help")
+  eq(left():find("float open", 1, true) ~= nil, true, "while a float has the keys")
+  paw.ui.close()
 end)
 
 test("statusline: an extension adds a component and a script that fails is said, not fatal", function()
@@ -157,6 +176,17 @@ test("statusline: a component with a key is called again only when its key chang
   paw.statusline.components:remove("counted")
 end)
 
+test("statusline: the project's name is cut before anything is dropped", function()
+  start()
+  paw.project.new()
+  paw.api.project_set("name", string.rep("a-very-long-name", 4))
+  local l = line(70)
+  eq(text_of(l.left) .. text_of(l.right) ~= "", true, "something is shown")
+  local total = api.str_width(text_of(l.left)) + api.str_width(text_of(l.right))
+  eq(total <= 70, true, "it fits: " .. total)
+  eq(text_of(l.left):find("NOR", 1, true) ~= nil, true, "the mode stays")
+end)
+
 test("statusline: a theme chooses the colours of the mode pill and of each section", function()
   start()
   local function pill() return line().left[1][2] end
@@ -172,36 +202,6 @@ test("statusline: a theme chooses the colours of the mode pill and of each secti
     styles[piece[1]] = piece[2]
   end
   eq(styles.dimmed, "StatusDim", "a section drawn in a group of the theme's")
-end)
-
-test("statusline: the line is the same for the window and the terminal", function()
-  start()
-  eq(paw.frontend.state(-1).modal.statusline, nil, "nothing is sent while it is as it comes")
-  sl.setup({ sections = { z = { function() return "from a script" end } } })
-  local sent = paw.frontend.state(-1).modal.statusline
-  eq(type(sent), "table", "the pieces are sent once it is set up")
-  eq(text_of(sent.right):find("from a script", 1, true) ~= nil, true, "with what the script put in")
-  eq(text_of(sent.left):match("^ NORMAL") ~= nil, true, "and the mode")
-end)
-
-test("statusline: a view may have a line of its own, and a float that has the keys another", function()
-  start()
-  sl.setup({
-    sections = { c = { function() return "everywhere" end } },
-    views = { pianoroll = { sections = { c = { function() return "in the roll" end } } } },
-    inactive_sections = { c = { function() return "float open" end } },
-  })
-  local function left() return text_of(line().left) end
-  eq(left():find("everywhere", 1, true) ~= nil, true, "the usual")
-  paw.ui.show("pianoroll")
-  paw.ui.focus("pianoroll")
-  eq(left():find("in the roll", 1, true) ~= nil, true, "the roll's own")
-  eq(left():find("everywhere", 1, true), nil, "instead of the usual")
-  paw.ui.hide("pianoroll")
-  paw.ui.focus("arrange")
-  paw.ui.open("help")
-  eq(left():find("float open", 1, true) ~= nil, true, "while a float has the keys")
-  paw.ui.close()
 end)
 
 test("statusline: the tab line shows what its sections hold, and shows with one tab if asked", function()
@@ -241,4 +241,13 @@ test("statusline: :set quality=edit shows edit q, so the sound is known not to b
   eq(table.concat(screen(), "\n"):find("edit q", 1, true) ~= nil, true, "and drawn")
   T.keys(":set quality=full<CR>")
   eq(shown(), false, "gone at full quality")
+end)
+
+test("statusline: `:help statusline` is the page that says how to set it up", function()
+  start()
+  paw.cmd("help", { "statusline" })
+  local buf = paw.layout.buf_of(paw.layout.current())
+  eq(buf.name, "help://status-line.md", "in the status line's page")
+  local _, _, t, st = paw.textbuf.here()
+  eq(t:line(st.row):find("six sections", 1, true) ~= nil, true, "at the paragraph: " .. t:line(st.row))
 end)

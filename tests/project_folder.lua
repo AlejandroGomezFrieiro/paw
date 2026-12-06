@@ -249,78 +249,74 @@ test(
   end
 )
 
-test(
-  "a clip file from outside is referred to until its first edit, which undo takes back, and :collect makes every clip the project's own",
-  function()
-    do
-      fresh()
-      local lib = folder("library")
-      os.execute("mkdir -p '" .. lib .. "'")
-      api.midi2_write(lib .. "/riff.midi2", { notes = notes(0), length = 4 })
-      local t = paw.add_part({ name = "Keys" })
-      paw.cursor.set_part(t)
-      paw.cursor.beat = 4
-      T.keys(":import " .. lib .. "/riff.midi2<CR>")
-      local clip = t:clips()[1]
-      eq(clip.start, 4, "at the cursor")
-      eq(clip.length, 4, "the file's length")
-      eq(api.clip_get(clip.id).source, lib .. "/riff.midi2", "it refers to the file")
-      eq(#api.clip_notes(clip.id), 3, "its notes")
-      local dir = folder("refers")
-      paw.project.save(dir)
-      eq(exists(dir .. "/parts/Keys/lanes/Notes/takes/1/riff.midi2"), false, "no copy in the folder")
-      eq(
-        T.read_file(dir .. "/parts/Keys/lanes/Notes/takes/1/take.json"):find(lib .. "/riff.midi2", 1, true) ~= nil,
-        true,
-        "the take's take.json names the file"
-      )
-      api.project_load(dir)
-      paw.flush()
-      clip = paw.parts()[1]:clips()[1]
-      eq(api.clip_get(clip.id).source, lib .. "/riff.midi2", "still referred to after opening")
-      -- The first edit.
-      local copied = 0
-      local id = paw.on("clip.copied", function() copied = copied + 1 end)
-      T.after(function() paw.off(id) end)
-      api.clip_note_set(clip.id, 1, { pitch = 61 })
-      api.undo_checkpoint()
-      paw.flush()
-      eq(paw.ui.message.text, "riff is now this project's own copy (was " .. lib .. "/riff.midi2)", "said once")
-      eq(api.clip_get(clip.id).source, nil, "its own")
-      eq(api.clip_get(clip.id).origin, lib .. "/riff.midi2", "it remembers where it came from")
-      eq(api.midi2_read(lib .. "/riff.midi2").notes[1].pitch, 60, "the library's file did not change")
-      api.clip_note_set(clip.id, 2, { pitch = 65 })
-      api.undo_checkpoint()
-      paw.flush()
-      eq(copied, 1, "not said again")
-      api.undo()
-      api.undo()
-      eq(api.clip_get(clip.id).source, lib .. "/riff.midi2", "undo returns to the reference")
-      api.redo()
-      paw.project.save()
-      eq(exists(dir .. "/parts/Keys/lanes/Notes/takes/1/riff.midi2"), true, "the copy is in the folder")
-    end
-    do
-      fresh()
-      local lib = folder("library2")
-      os.execute("mkdir -p '" .. lib .. "'")
-      api.midi2_write(lib .. "/hook.midi2", { notes = notes(0), length = 2 })
-      local t = paw.add_part({ name = "Keys" })
-      t:add_clip({ file = lib .. "/hook.midi2", start = 0 })
-      local dir = folder("collect")
-      paw.project.save(dir)
-      T.keys(":collect<CR>")
-      eq(
-        paw.ui.message.text,
-        "1 clip and 0 sound files are now the project's own; `:w` writes them into its folder",
-        "said"
-      )
-      T.keys(":wa<CR>")
-      eq(exists(dir .. "/parts/Keys/lanes/Notes/takes/1/hook.midi2"), true, "copied in")
-      eq(api.clip_get(t:clips()[1].id).origin, lib .. "/hook.midi2", "where it came from")
-    end
-  end
-)
+test("a clip file from outside is referred to until its first edit, which makes a copy that undo takes back", function()
+  fresh()
+  local lib = folder("library")
+  os.execute("mkdir -p '" .. lib .. "'")
+  api.midi2_write(lib .. "/riff.midi2", { notes = notes(0), length = 4 })
+  local t = paw.add_part({ name = "Keys" })
+  paw.cursor.set_part(t)
+  paw.cursor.beat = 4
+  T.keys(":import " .. lib .. "/riff.midi2<CR>")
+  local clip = t:clips()[1]
+  eq(clip.start, 4, "at the cursor")
+  eq(clip.length, 4, "the file's length")
+  eq(api.clip_get(clip.id).source, lib .. "/riff.midi2", "it refers to the file")
+  eq(#api.clip_notes(clip.id), 3, "its notes")
+  local dir = folder("refers")
+  paw.project.save(dir)
+  eq(exists(dir .. "/parts/Keys/lanes/Notes/takes/1/riff.midi2"), false, "no copy in the folder")
+  eq(
+    T.read_file(dir .. "/parts/Keys/lanes/Notes/takes/1/take.json"):find(lib .. "/riff.midi2", 1, true) ~= nil,
+    true,
+    "the take's take.json names the file"
+  )
+  api.project_load(dir)
+  paw.flush()
+  clip = paw.parts()[1]:clips()[1]
+  eq(api.clip_get(clip.id).source, lib .. "/riff.midi2", "still referred to after opening")
+  -- The first edit.
+  local copied = 0
+  local id = paw.on("clip.copied", function() copied = copied + 1 end)
+  T.after(function() paw.off(id) end)
+  api.clip_note_set(clip.id, 1, { pitch = 61 })
+  api.undo_checkpoint()
+  paw.flush()
+  eq(paw.ui.message.text, "riff is now this project's own copy (was " .. lib .. "/riff.midi2)", "said once")
+  eq(api.clip_get(clip.id).source, nil, "its own")
+  eq(api.clip_get(clip.id).origin, lib .. "/riff.midi2", "it remembers where it came from")
+  eq(api.midi2_read(lib .. "/riff.midi2").notes[1].pitch, 60, "the library's file did not change")
+  api.clip_note_set(clip.id, 2, { pitch = 65 })
+  api.undo_checkpoint()
+  paw.flush()
+  eq(copied, 1, "not said again")
+  api.undo()
+  api.undo()
+  eq(api.clip_get(clip.id).source, lib .. "/riff.midi2", "undo returns to the reference")
+  api.redo()
+  paw.project.save()
+  eq(exists(dir .. "/parts/Keys/lanes/Notes/takes/1/riff.midi2"), true, "the copy is in the folder")
+end)
+
+test(":collect makes every clip from outside the project's own", function()
+  fresh()
+  local lib = folder("library2")
+  os.execute("mkdir -p '" .. lib .. "'")
+  api.midi2_write(lib .. "/hook.midi2", { notes = notes(0), length = 2 })
+  local t = paw.add_part({ name = "Keys" })
+  t:add_clip({ file = lib .. "/hook.midi2", start = 0 })
+  local dir = folder("collect")
+  paw.project.save(dir)
+  T.keys(":collect<CR>")
+  eq(
+    paw.ui.message.text,
+    "1 clip and 0 sound files are now the project's own; `:w` writes them into its folder",
+    "said"
+  )
+  T.keys(":wa<CR>")
+  eq(exists(dir .. "/parts/Keys/lanes/Notes/takes/1/hook.midi2"), true, "copied in")
+  eq(api.clip_get(t:clips()[1].id).origin, lib .. "/hook.midi2", "where it came from")
+end)
 
 test("a MIDI 1.0 file written, opened and written again is the same file", function()
   fresh()
@@ -363,80 +359,77 @@ local function wait_for_change()
   paw.flush()
 end
 
-test(
-  "a file changed outside paw is asked about at the next key and read again as one undo step, keep writes over it, and focus asks at once",
-  function()
-    do
-      local _, bass = song()
-      local dir = folder("watch")
-      paw.project.save(dir)
-      advance(400)
-      eq(#api.project_changed_files(), 0, "paw's own save is not a change from outside")
-      local path = dir .. "/parts/Bass/devices.chain"
-      local text = T.read_file(path)
-      save_outside(path, with_gain(text, -12))
-      wait_for_change()
-      eq(api.project_changed_files()[1], "parts/Bass/devices.chain", "the change is seen")
-      T.keys("j")
-      eq(
-        require("paw.views.cmdline").state().prompt:match("^1 file changed outside paw") ~= nil,
-        true,
-        "asked at the next key"
-      )
-      T.keys("y")
-      eq(api.part_get(bass).volume, -12, "read again")
-      eq(api.project_get().modified, false, "as on the disk")
-      eq(#api.project_changed_files(), 0, "acted on")
-      api.undo()
-      eq(api.part_get(bass).volume, 0, "one undo step")
-    end
-    do
-      local _, bass = song()
-      local dir = folder("keep")
-      paw.project.save(dir)
-      paw.opt.on_external_change = "keep"
-      T.after(function() paw.opt.on_external_change = "ask" end)
-      local path = dir .. "/parts/Bass/devices.chain"
-      local text = T.read_file(path)
-      save_outside(path, with_gain(text, -12))
-      wait_for_change()
-      T.keys("j")
-      eq(
-        paw.ui.message.text:match("^kept paw.s version: 1 file changed outside paw") ~= nil,
-        true,
-        "said: " .. tostring(paw.ui.message.text) .. tostring(paw.external)
-      )
-      eq(api.part_get(bass).volume, 0, "paw's version")
-      T.keys(":wa<CR>")
-      eq(T.read_file(path), text, "written over")
-      paw.opt.on_external_change = "ask"
-    end
-    do
-      local _, bass = song()
-      local dir = folder("focus")
-      paw.project.save(dir)
-      local path = dir .. "/parts/Bass/devices.chain"
-      paw._kernel.focus(false)
-      save_outside(path, with_gain(T.read_file(path), -12))
-      wait_for_change()
-      eq(paw.external.asking(), false, "nothing asked while paw does not have the focus")
-      paw._kernel.focus(true)
-      eq(
-        require("paw.views.cmdline").state().prompt:match("^1 file changed outside paw") ~= nil,
-        true,
-        "asked when paw gets the focus"
-      )
-      T.keys("y")
-      eq(api.part_get(bass).volume, -12, "the first key answers")
-      -- The window says the same through its action.
-      save_outside(path, with_gain(T.read_file(path), -6))
-      wait_for_change()
-      paw.frontend.act.focus(true)
-      T.keys("y")
-      eq(api.part_get(bass).volume, -6, "the window's focus asks too")
-    end
-  end
-)
+test("a file changed outside paw is asked about at the next key, read again as one undo step", function()
+  local _, bass = song()
+  local dir = folder("watch")
+  paw.project.save(dir)
+  advance(400)
+  eq(#api.project_changed_files(), 0, "paw's own save is not a change from outside")
+  local path = dir .. "/parts/Bass/devices.chain"
+  local text = T.read_file(path)
+  save_outside(path, with_gain(text, -12))
+  wait_for_change()
+  eq(api.project_changed_files()[1], "parts/Bass/devices.chain", "the change is seen")
+  T.keys("j")
+  eq(
+    require("paw.views.cmdline").state().prompt:match("^1 file changed outside paw") ~= nil,
+    true,
+    "asked at the next key"
+  )
+  T.keys("y")
+  eq(api.part_get(bass).volume, -12, "read again")
+  eq(api.project_get().modified, false, "as on the disk")
+  eq(#api.project_changed_files(), 0, "acted on")
+  api.undo()
+  eq(api.part_get(bass).volume, 0, "one undo step")
+end)
+
+test("on_external_change keep says so once and the next save writes over the file", function()
+  local _, bass = song()
+  local dir = folder("keep")
+  paw.project.save(dir)
+  paw.opt.on_external_change = "keep"
+  T.after(function() paw.opt.on_external_change = "ask" end)
+  local path = dir .. "/parts/Bass/devices.chain"
+  local text = T.read_file(path)
+  save_outside(path, with_gain(text, -12))
+  wait_for_change()
+  T.keys("j")
+  eq(
+    paw.ui.message.text:match("^kept paw.s version: 1 file changed outside paw") ~= nil,
+    true,
+    "said: " .. tostring(paw.ui.message.text) .. tostring(paw.external)
+  )
+  eq(api.part_get(bass).volume, 0, "paw's version")
+  T.keys(":wa<CR>")
+  eq(T.read_file(path), text, "written over")
+  paw.opt.on_external_change = "ask"
+end)
+
+test("coming back to paw (the terminal's or the window's focus) asks at once about files changed outside it", function()
+  local _, bass = song()
+  local dir = folder("focus")
+  paw.project.save(dir)
+  local path = dir .. "/parts/Bass/devices.chain"
+  paw._kernel.focus(false)
+  save_outside(path, with_gain(T.read_file(path), -12))
+  wait_for_change()
+  eq(paw.external.asking(), false, "nothing asked while paw does not have the focus")
+  paw._kernel.focus(true)
+  eq(
+    require("paw.views.cmdline").state().prompt:match("^1 file changed outside paw") ~= nil,
+    true,
+    "asked when paw gets the focus"
+  )
+  T.keys("y")
+  eq(api.part_get(bass).volume, -12, "the first key answers")
+  -- The window says the same through its action.
+  save_outside(path, with_gain(T.read_file(path), -6))
+  wait_for_change()
+  paw.frontend.act.focus(true)
+  T.keys("y")
+  eq(api.part_get(bass).volume, -6, "the window's focus asks too")
+end)
 
 --- A project saved as a folder, with an armed part on the test input's
 --- channel 1 and an armed synth on the MIDI port `Keys A`, at 240 bpm: a
@@ -487,55 +480,54 @@ local function take(beat, rounds)
 end
 
 test(
-  "takes round a loop and in a punch ask nothing about files changed outside paw, and a change while a take records is asked once after the stop",
+  "takes of audio and MIDI round a loop and in a punch, then Esc, <leader><Space> and :w, ask nothing about files changed outside paw",
   function()
-    do
-      studio_folder("takes")
-      T.keys("3|")
-      take(9, 0)
-      T.keys(":w<CR>")
-      T.keys("5|")
-      T.keys("gl1W")
-      take(16.8, 2)
-      T.keys("gL")
-      T.keys(":punch 6 6<CR>")
-      T.after(function() paw.cmd("punch", { "off" }) end)
-      T.keys("6|")
-      take(21.5, 0)
-      T.keys("<Esc>")
-      T.keys("<leader><Space>")
-      T.until_beat(paw.transport.position + 1)
-      T.keys("<leader><Space>")
-      T.keys(":w<CR>")
-      advance(1000)
-      T.keys("<Esc>")
-      eq(prompt(), "", "no question after the takes and the save")
-      eq(table.concat(api.project_changed_files(), ", "), "", "paw's own files are not changes from outside")
-    end
-    do
-      local dir = studio_folder("held")
-      T.keys("5|")
-      T.keys("R")
-      T.until_(function() return paw.transport.recording and paw.transport.playing end, "the recording")
-      local path = dir .. "/parts/Keys/devices.chain"
-      save_outside(path, with_gain(T.read_file(path), -12))
-      T.until_beat(paw.transport.position + 4)
-      T.keys("j")
-      eq(prompt(), "", "nothing asked while the take records")
-      eq(#api.project_changed_files(), 0, "the change waits for the stop")
-      eq(paw.transport.recording, true, "the key did not end the take")
-      T.keys("<leader><Space>")
-      T.until_recorded()
-      wait_for_change()
-      T.keys("j")
-      eq(prompt():match("^1 file changed outside paw") ~= nil, true, "asked after the stop: " .. prompt())
-      T.keys("n")
-      advance(1000)
-      T.keys("<Esc>")
-      eq(prompt(), "", "asked once")
-    end
+    studio_folder("takes")
+    T.keys("3|")
+    take(9, 0)
+    T.keys(":w<CR>")
+    T.keys("5|")
+    T.keys("gl1W")
+    take(16.8, 2)
+    T.keys("gL")
+    T.keys(":punch 6 6<CR>")
+    T.after(function() paw.cmd("punch", { "off" }) end)
+    T.keys("6|")
+    take(21.5, 0)
+    T.keys("<Esc>")
+    T.keys("<leader><Space>")
+    T.until_beat(paw.transport.position + 1)
+    T.keys("<leader><Space>")
+    T.keys(":w<CR>")
+    advance(1000)
+    T.keys("<Esc>")
+    eq(prompt(), "", "no question after the takes and the save")
+    eq(table.concat(api.project_changed_files(), ", "), "", "paw's own files are not changes from outside")
   end
 )
+
+test("a file changed outside paw while a take records is asked about once, after the transport stops", function()
+  local dir = studio_folder("held")
+  T.keys("5|")
+  T.keys("R")
+  T.until_(function() return paw.transport.recording and paw.transport.playing end, "the recording")
+  local path = dir .. "/parts/Keys/devices.chain"
+  save_outside(path, with_gain(T.read_file(path), -12))
+  T.until_beat(paw.transport.position + 4)
+  T.keys("j")
+  eq(prompt(), "", "nothing asked while the take records")
+  eq(#api.project_changed_files(), 0, "the change waits for the stop")
+  eq(paw.transport.recording, true, "the key did not end the take")
+  T.keys("<leader><Space>")
+  T.until_recorded()
+  wait_for_change()
+  T.keys("j")
+  eq(prompt():match("^1 file changed outside paw") ~= nil, true, "asked after the stop: " .. prompt())
+  T.keys("n")
+  advance(1000)
+  T.keys("<Esc>")
+  eq(prompt(), "", "asked once")
+end)
 
 --- A WAV file of half a second at a steady `level`, written as an editor
 --- writes it: beside the path, then renamed over it.
@@ -609,68 +601,69 @@ local function engine_level(id)
 end
 
 test(
-  "a sound file changed outside paw is read again without a question: outside media/, of a frozen part, after the transport stops, and while it is decoded",
+  "a sound file that a clip plays from outside media/ is read again without a question, and plays the new sound",
   function()
-    do
-      local dir, drums, clip = stems_project()
-      local from = #paw.ui.messages
-      steady(dir .. "/stems/kick.wav", 0.5)
-      T.advance_until(function() return loudest(clip) > 0.4 end, "the waveform of the new sound", 3000)
-      T.keys("j")
-      eq(prompt(), "", "no question")
-      eq(said_since(from), READ_AGAIN, "said once")
-      T.near(T.render({ tail = 0, bits = 16 }).peak, 0.5, 0.002, "a render plays the new sound")
-      T.near(engine_level(drums), 0.5, 0.01, "the engine plays the new sound")
-    end
-    do
-      fresh()
-      local dir = folder("frozen")
-      os.execute("mkdir -p '" .. dir .. "/stems'")
-      local bus = api.part_add({ name = "Bus" })
-      steady(dir .. "/stems/bus.wav", 0.25)
-      api.clip_add(bus, { start = 0, length = 4, notes = { { pitch = 60, start = 0, length = 1 } } })
-      paw.freeze.freeze(bus, { wait = true })
-      api.clip_set(api.clip_list(bus)[1].id, { file = dir .. "/stems/bus.wav" })
-      paw.project.save(dir)
-      advance(1000)
-      T.near(engine_level(bus), 0.25, 0.01, "the engine plays the frozen file")
-      local from = #paw.ui.messages
-      steady(dir .. "/stems/bus.wav", 0.5)
-      T.advance_until(function() return said_since(from) ~= "" end, "paw to read the file again", 3000)
-      eq(said_since(from), "stems/bus.wav changed outside paw: read again", "said once")
-      T.near(engine_level(bus), 0.5, 0.01, "the engine plays the new sound")
-    end
-    do
-      local dir, _, clip = stems_project()
-      local from = #paw.ui.messages
-      T.keys("<leader><Space>")
-      T.until_(function() return paw.transport.playing end, "the song to play")
-      steady(dir .. "/stems/kick.wav", 0.5)
-      advance(1000)
-      eq(said_since(from), "", "nothing said while the song plays")
-      eq(loudest(clip) < 0.3, true, "the old sound while the song plays")
-      T.keys("<leader><Space>")
-      T.advance_until(function() return loudest(clip) > 0.4 end, "the waveform of the new sound", 3000)
-      advance(1000)
-      T.keys("j")
-      eq(prompt(), "", "no question")
-      eq(said_since(from):find(READ_AGAIN, 1, true) ~= nil, true, "said: " .. said_since(from))
-      eq(select(2, said_since(from):gsub("changed outside paw", "")), 1, "said once: " .. said_since(from))
-    end
-    do
-      fresh()
-      local dir = folder("long")
-      os.execute("mkdir -p '" .. dir .. "/stems'")
-      local drums = api.part_add({ name = "Drums" })
-      local path = T.steady_wav(dir .. "/stems/long.wav", 30, 0.25)
-      local clip = api.clip_add(drums, { file = path, start = 0 })
-      paw.project.save(dir)
-      T.steady_wav(path, 30, 0.5)
-      T.advance_until(function() return loudest(clip) > 0.4 end, "the waveform of the new sound", 3000)
-      T.near(engine_level(drums), 0.5, 0.01, "the engine plays the new sound")
-    end
+    local dir, drums, clip = stems_project()
+    local from = #paw.ui.messages
+    steady(dir .. "/stems/kick.wav", 0.5)
+    T.advance_until(function() return loudest(clip) > 0.4 end, "the waveform of the new sound", 3000)
+    T.keys("j")
+    eq(prompt(), "", "no question")
+    eq(said_since(from), READ_AGAIN, "said once")
+    T.near(T.render({ tail = 0, bits = 16 }).peak, 0.5, 0.002, "a render plays the new sound")
+    T.near(engine_level(drums), 0.5, 0.01, "the engine plays the new sound")
   end
 )
+
+test("the sound file of a frozen part is read again when it changes, and the part plays the new sound", function()
+  fresh()
+  local dir = folder("frozen")
+  os.execute("mkdir -p '" .. dir .. "/stems'")
+  local bus = api.part_add({ name = "Bus" })
+  steady(dir .. "/stems/bus.wav", 0.25)
+  api.clip_add(bus, { start = 0, length = 4, notes = { { pitch = 60, start = 0, length = 1 } } })
+  paw.freeze.freeze(bus, { wait = true })
+  api.clip_set(api.clip_list(bus)[1].id, { file = dir .. "/stems/bus.wav" })
+  paw.project.save(dir)
+  advance(1000)
+  T.near(engine_level(bus), 0.25, 0.01, "the engine plays the frozen file")
+  local from = #paw.ui.messages
+  steady(dir .. "/stems/bus.wav", 0.5)
+  T.advance_until(function() return said_since(from) ~= "" end, "paw to read the file again", 3000)
+  eq(said_since(from), "stems/bus.wav changed outside paw: read again", "said once")
+  T.near(engine_level(bus), 0.5, 0.01, "the engine plays the new sound")
+end)
+
+test("a sound file changed while the song plays is read again once, after the transport stops", function()
+  local dir, _, clip = stems_project()
+  local from = #paw.ui.messages
+  T.keys("<leader><Space>")
+  T.until_(function() return paw.transport.playing end, "the song to play")
+  steady(dir .. "/stems/kick.wav", 0.5)
+  advance(1000)
+  eq(said_since(from), "", "nothing said while the song plays")
+  eq(loudest(clip) < 0.3, true, "the old sound while the song plays")
+  T.keys("<leader><Space>")
+  T.advance_until(function() return loudest(clip) > 0.4 end, "the waveform of the new sound", 3000)
+  advance(1000)
+  T.keys("j")
+  eq(prompt(), "", "no question")
+  eq(said_since(from):find(READ_AGAIN, 1, true) ~= nil, true, "said: " .. said_since(from))
+  eq(select(2, said_since(from):gsub("changed outside paw", "")), 1, "said once: " .. said_since(from))
+end)
+
+test("a long sound file that changes while it is decoded is read again and plays the new sound", function()
+  fresh()
+  local dir = folder("long")
+  os.execute("mkdir -p '" .. dir .. "/stems'")
+  local drums = api.part_add({ name = "Drums" })
+  local path = T.steady_wav(dir .. "/stems/long.wav", 30, 0.25)
+  local clip = api.clip_add(drums, { file = path, start = 0 })
+  paw.project.save(dir)
+  T.steady_wav(path, 30, 0.5)
+  T.advance_until(function() return loudest(clip) > 0.4 end, "the waveform of the new sound", 3000)
+  T.near(engine_level(drums), 0.5, 0.01, "the engine plays the new sound")
+end)
 
 test("two armed parts of one name record a take each, into two files", function()
   studio_folder("twins")
@@ -807,117 +800,111 @@ local function ids_unique()
 end
 
 test(
-  "a part folder and a chain file from outside are referred to until the first edit; :collect makes them the project's own",
+  "a part folder from outside is imported as a part that refers to it, and the first edit makes it the project's own",
   function()
-    do
-      local lib = library()
-      local before = T.read_file(lib .. "/parts/Lead/part.json")
-      song()
-      local dir = folder("with-lead")
-      paw.project.save(dir)
-      T.keys(":import " .. lib .. "/parts/Lead<CR>")
-      eq(
-        paw.ui.message.text,
-        "imported the part “Lead” from " .. lib .. "/parts/Lead; it refers to the folder until you edit it",
-        "said"
-      )
-      local lead = paw.part("Lead")
-      eq(lead:get().source, lib .. "/parts/Lead", "it refers to the folder")
-      eq(
-        #lead:devices() .. " " .. #lead:clips()[1]:notes() .. " " .. #api.lane_list(lead.id),
-        "2 3 1",
-        "with its devices, notes and lane"
-      )
-      eq(ids_unique(), true, "the ids of the library are made the project's own where they meet")
-      T.keys(":wa<CR>")
-      eq(exists(dir .. "/parts/Lead"), false, "a save writes nothing of it")
-      eq(
-        T.read_file(dir .. "/project.toml"):find(lib .. "/parts/Lead", 1, true) ~= nil,
-        true,
-        "project.toml names the folder"
-      )
-      -- Opened again, it is read from the library.
-      T.keys(":e! " .. dir .. "<CR>")
-      lead = paw.part("Lead")
-      eq(lead:get().source, lib .. "/parts/Lead", "opened again, it refers to the folder")
-      eq(#lead:clips()[1]:notes(), 3, "with its notes")
-      eq(ids_unique(), true, "with ids of its own")
-      paw.cursor.set_part(lead)
-      T.keys(":info<CR>")
-      -- The float breaks a long path across rows at any character, and the
-      -- length of the path depends on the folder of the run. Take the text of
-      -- the float box with no borders and no spaces, so the path reads the
-      -- same at each length.
-      local flat = table.concat(api.ui_snapshot(120, 40), "\n"):gsub("[│%s]", "")
-      eq(flat:find("refersto" .. (lib .. "/parts/Lead"):gsub("%s", ""), 1, true) ~= nil, true, ":info names the folder")
-      T.keys("q")
-      -- The first edit.
-      lead.volume = -3
-      api.undo_checkpoint()
-      paw.flush()
-      eq(
-        paw.ui.message.text,
-        "the part Lead is now this project's own copy (was " .. lib .. "/parts/Lead)",
-        "said once"
-      )
-      eq(lead:get().origin, lib .. "/parts/Lead", "it keeps where it came from")
-      T.keys(":wa<CR>")
-      eq(
-        exists(dir .. "/parts/Lead/part.json") and exists(dir .. "/parts/Lead/lanes/Notes/takes/1/hook.midi2"),
-        true,
-        "now saved in the project, its clips too"
-      )
-      eq(T.read_file(lib .. "/parts/Lead/part.json"), before, "the library is as it was")
-      api.undo()
-      eq(paw.part("Lead"):get().source, lib .. "/parts/Lead", "an undo refers to the folder again")
-    end
-    do
-      local lib = library()
-      local keys = song()
-      local dir = folder("with-chain")
-      paw.project.save(dir)
-      paw.cursor.set_part(paw.part(keys))
-      local chain = lib .. "/chains/lead/devices.json"
-      T.keys(":import " .. chain .. "<CR>")
-      eq(
-        paw.ui.message.text,
-        "the chain of " .. chain .. " (2 devices) is on part “Keys”; it refers to the file until you edit it",
-        "said"
-      )
-      eq(#paw.part(keys):devices(), 2, "the devices of the file")
-      eq(ids_unique(), true, "with ids of their own")
-      T.keys(":wa<CR>")
-      local entry = T.read_file(dir .. "/parts/Keys/part.json")
-      eq(entry:find('"devices_file": "' .. chain .. '"', 1, true) ~= nil, true, "part.json names the chain file")
-      eq(
-        T.read_file(dir .. "/parts/Keys/devices.chain"):find("synth", 1, true),
-        nil,
-        "and devices.chain holds no device"
-      )
-      T.keys(":e! " .. dir .. "<CR>")
-      local t = paw.part("Keys")
-      eq(t:get().chain_source .. " " .. #t:devices(), chain .. " 2", "opened again, from the file")
-      t:devices()[1]:set("wave", 3)
-      api.undo_checkpoint()
-      paw.flush()
-      eq(paw.ui.message.text, "the devices of Keys are now this project's own copy (was " .. chain .. ")", "said")
-      T.keys(":wa<CR>")
-      eq(
-        T.read_file(dir .. "/parts/Keys/devices.chain"):find("\n  synth #", 1, true) ~= nil,
-        true,
-        "the chain is written into the project"
-      )
-      -- :collect: a part from outside.
-      T.keys(":import " .. lib .. "/parts/Lead<CR>")
-      T.keys(":collect<CR>")
-      eq(
-        paw.ui.message.text,
-        "1 part, 1 clip and 0 sound files are now the project's own; `:w` writes them into its folder",
-        "said"
-      )
-      T.keys(":wa<CR>")
-      eq(exists(dir .. "/parts/Lead/lanes/Notes/takes/1/hook.midi2"), true, "copied in")
-    end
+    local lib = library()
+    local before = T.read_file(lib .. "/parts/Lead/part.json")
+    song()
+    local dir = folder("with-lead")
+    paw.project.save(dir)
+    T.keys(":import " .. lib .. "/parts/Lead<CR>")
+    eq(
+      paw.ui.message.text,
+      "imported the part “Lead” from " .. lib .. "/parts/Lead; it refers to the folder until you edit it",
+      "said"
+    )
+    local lead = paw.part("Lead")
+    eq(lead:get().source, lib .. "/parts/Lead", "it refers to the folder")
+    eq(
+      #lead:devices() .. " " .. #lead:clips()[1]:notes() .. " " .. #api.lane_list(lead.id),
+      "2 3 1",
+      "with its devices, notes and lane"
+    )
+    eq(ids_unique(), true, "the ids of the library are made the project's own where they meet")
+    T.keys(":wa<CR>")
+    eq(exists(dir .. "/parts/Lead"), false, "a save writes nothing of it")
+    eq(
+      T.read_file(dir .. "/project.toml"):find(lib .. "/parts/Lead", 1, true) ~= nil,
+      true,
+      "project.toml names the folder"
+    )
+    -- Opened again, it is read from the library.
+    T.keys(":e! " .. dir .. "<CR>")
+    lead = paw.part("Lead")
+    eq(lead:get().source, lib .. "/parts/Lead", "opened again, it refers to the folder")
+    eq(#lead:clips()[1]:notes(), 3, "with its notes")
+    eq(ids_unique(), true, "with ids of its own")
+    paw.cursor.set_part(lead)
+    T.keys(":info<CR>")
+    -- The float breaks a long path across rows at any character, and the
+    -- length of the path depends on the folder of the run. Take the text of
+    -- the float box with no borders and no spaces, so the path reads the
+    -- same at each length.
+    local flat = table.concat(api.ui_snapshot(120, 40), "\n"):gsub("[│%s]", "")
+    eq(flat:find("refersto" .. (lib .. "/parts/Lead"):gsub("%s", ""), 1, true) ~= nil, true, ":info names the folder")
+    T.keys("q")
+    -- The first edit.
+    lead.volume = -3
+    api.undo_checkpoint()
+    paw.flush()
+    eq(paw.ui.message.text, "the part Lead is now this project's own copy (was " .. lib .. "/parts/Lead)", "said once")
+    eq(lead:get().origin, lib .. "/parts/Lead", "it keeps where it came from")
+    T.keys(":wa<CR>")
+    eq(
+      exists(dir .. "/parts/Lead/part.json") and exists(dir .. "/parts/Lead/lanes/Notes/takes/1/hook.midi2"),
+      true,
+      "now saved in the project, its clips too"
+    )
+    eq(T.read_file(lib .. "/parts/Lead/part.json"), before, "the library is as it was")
+    api.undo()
+    eq(paw.part("Lead"):get().source, lib .. "/parts/Lead", "an undo refers to the folder again")
+  end
+)
+
+test(
+  "a chain file from outside refers to it until the chain's first edit; :collect makes parts and chains the project's own",
+  function()
+    local lib = library()
+    local keys = song()
+    local dir = folder("with-chain")
+    paw.project.save(dir)
+    paw.cursor.set_part(paw.part(keys))
+    local chain = lib .. "/chains/lead/devices.json"
+    T.keys(":import " .. chain .. "<CR>")
+    eq(
+      paw.ui.message.text,
+      "the chain of " .. chain .. " (2 devices) is on part “Keys”; it refers to the file until you edit it",
+      "said"
+    )
+    eq(#paw.part(keys):devices(), 2, "the devices of the file")
+    eq(ids_unique(), true, "with ids of their own")
+    T.keys(":wa<CR>")
+    local entry = T.read_file(dir .. "/parts/Keys/part.json")
+    eq(entry:find('"devices_file": "' .. chain .. '"', 1, true) ~= nil, true, "part.json names the chain file")
+    eq(T.read_file(dir .. "/parts/Keys/devices.chain"):find("synth", 1, true), nil, "and devices.chain holds no device")
+    T.keys(":e! " .. dir .. "<CR>")
+    local t = paw.part("Keys")
+    eq(t:get().chain_source .. " " .. #t:devices(), chain .. " 2", "opened again, from the file")
+    t:devices()[1]:set("wave", 3)
+    api.undo_checkpoint()
+    paw.flush()
+    eq(paw.ui.message.text, "the devices of Keys are now this project's own copy (was " .. chain .. ")", "said")
+    T.keys(":wa<CR>")
+    eq(
+      T.read_file(dir .. "/parts/Keys/devices.chain"):find("\n  synth #", 1, true) ~= nil,
+      true,
+      "the chain is written into the project"
+    )
+    -- :collect: a part from outside.
+    T.keys(":import " .. lib .. "/parts/Lead<CR>")
+    T.keys(":collect<CR>")
+    eq(
+      paw.ui.message.text,
+      "1 part, 1 clip and 0 sound files are now the project's own; `:w` writes them into its folder",
+      "said"
+    )
+    T.keys(":wa<CR>")
+    eq(exists(dir .. "/parts/Lead/lanes/Notes/takes/1/hook.midi2"), true, "copied in")
   end
 )
 

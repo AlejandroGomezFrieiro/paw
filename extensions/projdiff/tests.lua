@@ -64,25 +64,6 @@ local function list() return api.json_decode("[]") end
 --- of a device or a clip of the fixture, as the kernel counts ids across tests.
 local function unused_part_id() return paw.add_part({ name = "unused" }).id end
 
---- A part of a project file with nothing in it.
-local function new_part(id, name, output)
-  return {
-    id = id,
-    name = name,
-    volume = 0,
-    pan = 0,
-    mute = false,
-    solo = false,
-    armed = false,
-    output = output,
-    sends = list(),
-    devices = list(),
-    clips = list(),
-    meta = {},
-    monitor = false,
-  }
-end
-
 local function decode(path)
   local doc, err = projdiff.file(path)
   assert(doc, err)
@@ -117,92 +98,105 @@ test(
 )
 
 test(
-  "projdiff: a diff names every kind of change, with addresses for the quickfix list, and the master under master",
+  "projdiff: a diff names parts added, removed and renamed, devices, clips, notes, lanes, tempo and marks",
   function()
-    do
-      load()
-      local path = fixture("diff")
-      local base, now = decode(path), decode(path)
-      local lead, bass = part(now, "Lead"), part(now, "Bass")
-      lead.name = "Keys"
-      lead.volume = -3
-      lead.devices[1].params.cutoff = 1200
-      lead.clips[1].start = 8
-      lead.clips[1].content.notes[2].pitch = 65
-      table.remove(lead.clips[1].content.notes, 3)
-      table.insert(lead.clips[1].content.notes, { id = 9, pitch = 72, start = 3, length = 1, velocity = 100 })
-      local volume
-      for _, lane in ipairs(lead.lanes) do
-        volume = volume or (lane.points and lane)
-      end
-      volume.points[2].value = -6
-      table.insert(volume.points, { beat = 4, value = -9 })
-      for i, t in ipairs(now.project.parts) do
-        if t == bass then
-          table.remove(now.project.parts, i)
-          break
-        end
-      end
-      local pad = unused_part_id()
-      table.insert(now.project.parts, new_part(pad, "Pad"))
-      now.project.tempo_changes = { { beat = 16, bpm = 90 } }
-      now.project.marks[1].beat = 12
-      table.insert(now.project.marks, { id = 7, beat = 20, name = "Outro" })
-      local text = lines(base, now)
-      has(text, ('part %d "Lead" -> "Keys"'):format(lead.id), "the rename")
-      has(text, "volume: 0 -> -3", "the fader")
-      has(text, "cutoff: 800 -> 1200", "the parameter")
-      has(text, "start: 0 -> 8", "the clip moved")
-      has(text, "notes +1 -1 ~1", "notes summarised per clip")
-      has(text, "note 2 F4: pitch E4 -> F4", "a note changed")
-      has(text, "note 9 C5 at 3", "a note added")
-      has(text, "points +1 ~1", "automation")
-      has(text, "- part " .. bass.id .. ' "Bass"', "a part removed")
-      has(text, "+ part " .. pad .. ' "Pad"', "a part added")
-      has(text, "tempo at beat 16: 90 bpm", "the tempo map")
-      has(text, 'mark 1 "Chorus": beat 8 -> 12', "a mark moved")
-      has(text, 'mark 7 "Outro" at beat 20', "a mark added")
-      eq(projdiff.diff.diff(base.project, base.project).count, 0, "no difference from itself")
+    load()
+    local path = fixture("diff")
+    local base, now = decode(path), decode(path)
+    local lead, bass = part(now, "Lead"), part(now, "Bass")
+    lead.name = "Keys"
+    lead.volume = -3
+    lead.devices[1].params.cutoff = 1200
+    lead.clips[1].start = 8
+    lead.clips[1].content.notes[2].pitch = 65
+    table.remove(lead.clips[1].content.notes, 3)
+    table.insert(lead.clips[1].content.notes, { id = 9, pitch = 72, start = 3, length = 1, velocity = 100 })
+    local volume
+    for _, lane in ipairs(lead.lanes) do
+      volume = volume or (lane.points and lane)
     end
-    do
-      load()
-      local path = fixture("qf")
-      local base, now = decode(path), decode(path)
-      local lead = part(now, "Lead")
-      lead.clips[1].content.notes[1].velocity = 80
-      lead.devices[1].params.cutoff = 900
-      local tree = projdiff.diff.diff(base.project, now.project)
-      local entries = projdiff.diff.entries(tree)
-      eq(#entries, 2, "two changes")
-      local by = {}
-      for _, e in ipairs(entries) do
-        by[#by + 1] = e.address
+    volume.points[2].value = -6
+    table.insert(volume.points, { beat = 4, value = -9 })
+    for i, t in ipairs(now.project.parts) do
+      if t == bass then
+        table.remove(now.project.parts, i)
+        break
       end
-      table.sort(by)
-      eq(by[1], "paw://clip/" .. lead.clips[1].id .. "/note/1", "the note")
-      eq(by[2], "paw://part/" .. lead.id .. "/device/" .. lead.devices[1].id .. "/param/cutoff", "the parameter")
-      start()
-      local n = projdiff.to_quickfix(tree, "test diff")
-      eq(n, 2, "sent")
-      eq(#paw.qf.current().entries, 2, "in the list")
-      eq(paw.qf.current().entries[1].location.uri:match("^paw://") ~= nil, true, "each goes somewhere")
     end
-    do
-      load()
-      local path = fixture("master")
-      local base, now = decode(path), decode(path)
-      base.project.master.id, now.project.master.id = 9, 9
-      now.project.master.volume = -3
-      local tree = projdiff.diff.diff(base.project, now.project)
-      local heads = {}
-      for _, child in ipairs(tree.children) do
-        heads[#heads + 1] = child.text
-      end
-      eq(table.concat(heads, ","), "master", "one heading, named master")
-      eq(tree.children[1].address, "paw://part/9", "at the address of the master")
-    end
+    local pad = unused_part_id()
+    table.insert(now.project.parts, {
+      id = pad,
+      name = "Pad",
+      volume = 0,
+      pan = 0,
+      mute = false,
+      solo = false,
+      armed = false,
+      sends = list(),
+      devices = list(),
+      clips = list(),
+      meta = {},
+      monitor = false,
+    })
+    now.project.tempo_changes = { { beat = 16, bpm = 90 } }
+    now.project.marks[1].beat = 12
+    table.insert(now.project.marks, { id = 7, beat = 20, name = "Outro" })
+    local text = lines(base, now)
+    has(text, ('part %d "Lead" -> "Keys"'):format(lead.id), "the rename")
+    has(text, "volume: 0 -> -3", "the fader")
+    has(text, "cutoff: 800 -> 1200", "the parameter")
+    has(text, "start: 0 -> 8", "the clip moved")
+    has(text, "notes +1 -1 ~1", "notes summarised per clip")
+    has(text, "note 2 F4: pitch E4 -> F4", "a note changed")
+    has(text, "note 9 C5 at 3", "a note added")
+    has(text, "points +1 ~1", "automation")
+    has(text, "- part " .. bass.id .. ' "Bass"', "a part removed")
+    has(text, "+ part " .. pad .. ' "Pad"', "a part added")
+    has(text, "tempo at beat 16: 90 bpm", "the tempo map")
+    has(text, 'mark 1 "Chorus": beat 8 -> 12', "a mark moved")
+    has(text, 'mark 7 "Outro" at beat 20', "a mark added")
+    eq(projdiff.diff.diff(base.project, base.project).count, 0, "no difference from itself")
   end
 )
+
+test("projdiff: changes have addresses to go to, and become quickfix entries", function()
+  load()
+  local path = fixture("qf")
+  local base, now = decode(path), decode(path)
+  local lead = part(now, "Lead")
+  lead.clips[1].content.notes[1].velocity = 80
+  lead.devices[1].params.cutoff = 900
+  local tree = projdiff.diff.diff(base.project, now.project)
+  local entries = projdiff.diff.entries(tree)
+  eq(#entries, 2, "two changes")
+  local by = {}
+  for _, e in ipairs(entries) do
+    by[#by + 1] = e.address
+  end
+  table.sort(by)
+  eq(by[1], "paw://clip/" .. lead.clips[1].id .. "/note/1", "the note")
+  eq(by[2], "paw://part/" .. lead.id .. "/device/" .. lead.devices[1].id .. "/param/cutoff", "the parameter")
+  start()
+  local n = projdiff.to_quickfix(tree, "test diff")
+  eq(n, 2, "sent")
+  eq(#paw.qf.current().entries, 2, "in the list")
+  eq(paw.qf.current().entries[1].location.uri:match("^paw://") ~= nil, true, "each goes somewhere")
+end)
+
+test("projdiff: a change of the master of the song shows under master, whatever the id of the master", function()
+  load()
+  local path = fixture("master")
+  local base, now = decode(path), decode(path)
+  base.project.master.id, now.project.master.id = 9, 9
+  now.project.master.volume = -3
+  local tree = projdiff.diff.diff(base.project, now.project)
+  local heads = {}
+  for _, child in ipairs(tree.children) do
+    heads[#heads + 1] = child.text
+  end
+  eq(table.concat(heads, ","), "master", "one heading, named master")
+  eq(tree.children[1].address, "paw://part/9", "at the address of the master")
+end)
 
 -- Merging --------------------------------------------------------------------
 
@@ -295,6 +289,56 @@ test("projdiff: changes to different parts, clips, notes and parameters merge wi
   eq(#paw.parts(), 3, "the merged project opens")
 end)
 
+test("projdiff: parts, notes and marks both sides added keep both, with new numbers where they clash", function()
+  local base, ours, theirs = sides()
+  local function new_part(id, name, output)
+    return {
+      id = id,
+      name = name,
+      volume = 0,
+      pan = 0,
+      mute = false,
+      solo = false,
+      armed = false,
+      output = output,
+      sends = list(),
+      devices = list(),
+      clips = list(),
+      meta = {},
+      monitor = false,
+    }
+  end
+  local added, feeds_id = unused_part_id(), unused_part_id()
+  table.insert(ours.project.parts, new_part(added, "Ours", nil))
+  table.insert(theirs.project.parts, new_part(added, "Theirs", nil))
+  table.insert(theirs.project.parts, new_part(feeds_id, "Feeds", added))
+  table.insert(part(ours, "Lead").clips[1].content.notes, { id = 4, pitch = 72, start = 3, length = 1, velocity = 100 })
+  table.insert(
+    part(theirs, "Lead").clips[1].content.notes,
+    { id = 4, pitch = 74, start = 3.5, length = 1, velocity = 100 }
+  )
+  table.insert(ours.project.marks, { id = 2, beat = 16, name = "A" })
+  table.insert(theirs.project.marks, { id = 2, beat = 24, name = "B" })
+  local merged, conflicts = projdiff.merge.files(base, ours, theirs)
+  eq(#conflicts, 0, "no conflicts")
+  eq(names(merged), "Lead,Bass,Drums,Theirs,Feeds,Ours", "all the parts")
+  local theirs_id, feeds = part(merged, "Theirs").id, part(merged, "Feeds")
+  eq(part(merged, "Ours").id, added, "ours keeps its number")
+  eq(theirs_id ~= added, true, "theirs has another")
+  eq(feeds.output, theirs_id, "what pointed at theirs follows it")
+  local notes = part(merged, "Lead").clips[1].content.notes
+  eq(#notes, 5, "both notes")
+  local seen = {}
+  for i, n in ipairs(notes) do
+    eq(seen[n.id], nil, "note ids differ")
+    seen[n.id] = true
+    if i > 1 then eq(notes[i - 1].start <= n.start, true, "in order of time") end
+  end
+  eq(#merged.project.marks, 3, "both marks")
+  reopen(merged)
+  eq(#paw.parts(), 6, "the merged project opens")
+end)
+
 --- A clip lane of `kind` with the id `id` and one take `take`, which plays.
 local function clip_lane(id, take, kind, name)
   return { id = id, name = name, kind = kind, takes = { { id = take, name = "1" } }, active = take }
@@ -309,73 +353,68 @@ local MIDI = { kind = "midi", notes = list() }
 local AUDIO = { kind = "audio", file = "hit.wav", offset = 0, gain = 0 }
 
 test(
-  "projdiff: id clashes: parts, notes, marks, lanes and takes that both sides added keep both with ids of their own",
+  "projdiff: a lane that each side added to one part with the same ids keeps both lanes and is no conflict",
   function()
-    do
-      local base, ours, theirs = sides()
-      local added, feeds_id = unused_part_id(), unused_part_id()
-      table.insert(ours.project.parts, new_part(added, "Ours", nil))
-      table.insert(theirs.project.parts, new_part(added, "Theirs", nil))
-      table.insert(theirs.project.parts, new_part(feeds_id, "Feeds", added))
-      table.insert(
-        part(ours, "Lead").clips[1].content.notes,
-        { id = 4, pitch = 72, start = 3, length = 1, velocity = 100 }
-      )
-      table.insert(
-        part(theirs, "Lead").clips[1].content.notes,
-        { id = 4, pitch = 74, start = 3.5, length = 1, velocity = 100 }
-      )
-      table.insert(ours.project.marks, { id = 2, beat = 16, name = "A" })
-      table.insert(theirs.project.marks, { id = 2, beat = 24, name = "B" })
-      local merged, conflicts = projdiff.merge.files(base, ours, theirs)
-      eq(#conflicts, 0, "no conflicts")
-      eq(names(merged), "Lead,Bass,Drums,Theirs,Feeds,Ours", "all the parts")
-      local theirs_id, feeds = part(merged, "Theirs").id, part(merged, "Feeds")
-      eq(part(merged, "Ours").id, added, "ours keeps its number")
-      eq(theirs_id ~= added, true, "theirs has another")
-      eq(feeds.output, theirs_id, "what pointed at theirs follows it")
-      local notes = part(merged, "Lead").clips[1].content.notes
-      eq(#notes, 5, "both notes")
-      local seen = {}
-      for i, n in ipairs(notes) do
-        eq(seen[n.id], nil, "note ids differ")
-        seen[n.id] = true
-        if i > 1 then eq(notes[i - 1].start <= n.start, true, "in order of time") end
-      end
-      eq(#merged.project.marks, 3, "both marks")
-      reopen(merged)
-      eq(#paw.parts(), 6, "the merged project opens")
+    local base, ours, theirs = sides()
+    local lane, take, clip = unused_part_id(), unused_part_id(), unused_part_id()
+    local function add(doc, kind, name, content)
+      local bass = part(doc, "Bass")
+      bass.lanes = bass.lanes or list()
+      table.insert(bass.lanes, clip_lane(lane, take, kind, name))
+      table.insert(bass.clips, clip_on(clip, take, content))
     end
-    do
-      local base, ours, theirs = sides()
-      local lane, take, clip = unused_part_id(), unused_part_id(), unused_part_id()
-      local function add(doc, kind, name, content)
-        local bass = part(doc, "Bass")
-        bass.lanes = bass.lanes or list()
-        table.insert(bass.lanes, clip_lane(lane, take, kind, name))
-        table.insert(bass.clips, clip_on(clip, take, content))
-      end
-      add(ours, "midi", "Notes", MIDI)
-      add(theirs, "audio", "Audio", AUDIO)
-      local merged, conflicts = projdiff.merge.files(base, ours, theirs)
-      eq(#conflicts, 0, "no conflict")
-      local bass = part(merged, "Bass")
-      local lanes = {}
-      for _, l in ipairs(bass.lanes) do
-        if l.id == lane or l.kind == "audio" then lanes[l.kind] = l end
-      end
-      eq(lanes.midi.id, lane, "ours keeps its lane id")
-      eq(lanes.audio.id ~= lane and lanes.audio.active ~= take, true, "theirs has new ids for its lane and take")
-      local on = {}
-      for _, c in ipairs(bass.clips) do
-        on[c.content.kind] = c.take
-      end
-      eq({ on.midi, on.audio }, { take, lanes.audio.active }, "each clip on the take of its lane")
-      reopen(merged)
-      eq(#paw.part("Bass"):get().lanes, #(part(base, "Bass").lanes or {}) + 2, "the merged project opens")
+    add(ours, "midi", "Notes", MIDI)
+    add(theirs, "audio", "Audio", AUDIO)
+    local merged, conflicts = projdiff.merge.files(base, ours, theirs)
+    eq(#conflicts, 0, "no conflict")
+    local bass = part(merged, "Bass")
+    local lanes = {}
+    for _, l in ipairs(bass.lanes) do
+      if l.id == lane or l.kind == "audio" then lanes[l.kind] = l end
     end
+    eq(lanes.midi.id, lane, "ours keeps its lane id")
+    eq(lanes.audio.id ~= lane and lanes.audio.active ~= take, true, "theirs has new ids for its lane and take")
+    local on = {}
+    for _, c in ipairs(bass.clips) do
+      on[c.content.kind] = c.take
+    end
+    eq({ on.midi, on.audio }, { take, lanes.audio.active }, "each clip on the take of its lane")
+    reopen(merged)
+    eq(#paw.part("Bass"):get().lanes, #(part(base, "Bass").lanes or {}) + 2, "the merged project opens")
   end
 )
+
+test("projdiff: a part that each side added with the same lane and take ids gets ids of its own", function()
+  local base, ours, theirs = sides()
+  local id, lane, take, clip = unused_part_id(), unused_part_id(), unused_part_id(), unused_part_id()
+  local function add(doc, name)
+    table.insert(doc.project.parts, {
+      id = id,
+      name = name,
+      volume = 0,
+      pan = 0,
+      mute = false,
+      solo = false,
+      armed = false,
+      monitor = false,
+      sends = list(),
+      devices = list(),
+      meta = {},
+      lanes = { clip_lane(lane, take, "midi", "Notes") },
+      clips = { clip_on(clip, take, MIDI) },
+    })
+  end
+  add(ours, "Ours")
+  add(theirs, "Theirs")
+  local merged, conflicts = projdiff.merge.files(base, ours, theirs)
+  eq(#conflicts, 0, "no conflict")
+  local mine, other = part(merged, "Ours"), part(merged, "Theirs")
+  eq(mine.lanes[1].id, lane, "ours keeps its ids")
+  eq(other.lanes[1].id ~= lane and other.lanes[1].active ~= take, true, "theirs has new ones")
+  eq(other.clips[1].take, other.lanes[1].active, "its clip on its own take")
+  reopen(merged)
+  eq(#paw.parts(), 5, "the merged project opens")
+end)
 
 test("projdiff: the same thing changed two ways is a conflict that holds ours and says what it was", function()
   local base, ours, theirs = sides()
@@ -525,6 +564,59 @@ local function nested(name, folder)
   return path, ids
 end
 
+test("projdiff: <Space>gd shows an edit inside a subproject under the subproject's name", function()
+  start()
+  local path, ids = nested("nest-edit")
+  api.project_load(path)
+  api.clip_add_notes(ids.keys_clip, { { pitch = 67, start = 2, length = 1 } })
+  api.part_set(paw.nest.get(ids.bridge).master, { volume = -6 })
+  T.keys("<Space>gd")
+  local view = require("projdiff.view")
+  T.after(function() paw.ui.close() end)
+  eq(view.title_text:find("saved → now: 2 changes", 1, true) ~= nil, true, view.title_text)
+  local text = table.concat(projdiff.diff.lines(view.tree), "\n")
+  eq(
+    text,
+    table.concat({
+      ('~ subproject %d "Bridge"'):format(ids.bridge),
+      "  ~ master",
+      "    ~ volume: 0 -> -6",
+      ('  ~ part %d "Keys"'):format(ids.keys),
+      ('    ~ clip %d "chords"'):format(ids.keys_clip),
+      "      ~ notes +1",
+      "        + note 2 G4 at 2, 1 long, velocity 100",
+    }, "\n"),
+    "the edits, under Bridge, with its master part named so"
+  )
+end)
+
+test("projdiff: an edit inside a subproject of a subproject shows under both names", function()
+  load()
+  local path, ids = nested("nest-deep")
+  local before = decode(path)
+  api.clip_add_notes(ids.strings_clip, { { pitch = 71, start = 1, length = 1 } })
+  local now = projdiff.state(nil)
+  eq(
+    lines(before, now),
+    table.concat({
+      ('~ subproject %d "Bridge"'):format(ids.bridge),
+      ('  ~ subproject %d "Verse"'):format(ids.verse),
+      ('    ~ part %d "Strings"'):format(ids.strings),
+      ('      ~ clip %d "pad"'):format(ids.strings_clip),
+      "        ~ notes +1",
+      "          + note 2 B4 at 1, 1 long, velocity 100",
+    }, "\n"),
+    "the edit, under Bridge and Verse"
+  )
+  local entries = projdiff.diff.entries(projdiff.diff.diff(before.project, now.project))
+  local trail = ('subproject %d "Bridge" › subproject %d "Verse" › part %d "Strings"'):format(
+    ids.bridge,
+    ids.verse,
+    ids.strings
+  )
+  eq(entries[1].text:sub(1, #trail), trail, "the quickfix entry names both subprojects")
+end)
+
 --- The scopes of the window in front, from the song in: `nest 3 > nest 5`.
 local function scope_path()
   local out = {}
@@ -534,112 +626,87 @@ local function scope_path()
   return table.concat(out, " > ")
 end
 
+test("projdiff: Enter on a change inside a subproject goes inside it, with the cursor on the changed part", function()
+  start()
+  T.after(function() paw.scope.widen(true) end)
+  local path, ids = nested("nest-go")
+  api.project_load(path)
+  api.part_set(ids.keys, { volume = -6 })
+  api.undo_checkpoint()
+  T.keys("<Space>gd")
+  eq(
+    table.concat(projdiff.diff.lines(require("projdiff.view").tree), "\n"),
+    table.concat({
+      ('~ subproject %d "Bridge"'):format(ids.bridge),
+      ('  ~ part %d "Keys"'):format(ids.keys),
+      "    ~ volume: 0 -> -6",
+    }, "\n"),
+    "the change, under Bridge"
+  )
+  T.keys("j<CR>")
+  eq(paw.ui.float, nil, "the window closes")
+  eq(scope_path(), "nest " .. ids.bridge, "the window shows Bridge")
+  eq(paw.cursor.part_id(), ids.keys, "the cursor is on Keys")
+end)
+
 test(
-  "projdiff: subprojects: an edit shows under each name, and Enter and the quickfix list go inside to the changed part",
+  "projdiff: Enter goes two levels deep for a change there, and stays in the song for a change of the song",
   function()
-    do
-      start()
-      local path, ids = nested("nest-edit")
-      api.project_load(path)
-      api.clip_add_notes(ids.keys_clip, { { pitch = 67, start = 2, length = 1 } })
-      api.part_set(paw.nest.get(ids.bridge).master, { volume = -6 })
-      T.keys("<Space>gd")
-      local view = require("projdiff.view")
-      T.after(function() paw.ui.close() end)
-      eq(view.title_text:find("saved → now: 2 changes", 1, true) ~= nil, true, view.title_text)
-      local text = table.concat(projdiff.diff.lines(view.tree), "\n")
-      eq(
-        text,
-        table.concat({
-          ('~ subproject %d "Bridge"'):format(ids.bridge),
-          "  ~ master",
-          "    ~ volume: 0 -> -6",
-          ('  ~ part %d "Keys"'):format(ids.keys),
-          ('    ~ clip %d "chords"'):format(ids.keys_clip),
-          "      ~ notes +1",
-          "        + note 2 G4 at 2, 1 long, velocity 100",
-        }, "\n"),
-        "the edits, under Bridge, with its master part named so"
-      )
-    end
-    do
-      start()
-      T.after(function() paw.scope.widen(true) end)
-      local path, ids = nested("nest-go")
-      api.project_load(path)
-      api.part_set(ids.keys, { volume = -6 })
-      api.undo_checkpoint()
-      T.keys("<Space>gd")
-      eq(
-        table.concat(projdiff.diff.lines(require("projdiff.view").tree), "\n"),
-        table.concat({
-          ('~ subproject %d "Bridge"'):format(ids.bridge),
-          ('  ~ part %d "Keys"'):format(ids.keys),
-          "    ~ volume: 0 -> -6",
-        }, "\n"),
-        "the change, under Bridge"
-      )
-      T.keys("j<CR>")
-      eq(paw.ui.float, nil, "the window closes")
-      eq(scope_path(), "nest " .. ids.bridge, "the window shows Bridge")
-      eq(paw.cursor.part_id(), ids.keys, "the cursor is on Keys")
-    end
-    do
-      start()
-      T.after(function()
-        paw.ui.close()
-        paw.scope.widen(true)
-      end)
-      local path, ids = nested("nest-go-deep")
-      api.project_load(path)
-      local row = paw.parts()[1]
-      eq(row.name, "Bridge", "the song's row of the subproject")
-      row.volume = -3
-      api.part_set(ids.strings, { volume = -6 })
-      api.undo_checkpoint()
-      T.keys("<Space>gd")
-      eq(
-        table.concat(projdiff.diff.lines(require("projdiff.view").tree), "\n"),
-        table.concat({
-          ('~ part %d "Bridge"'):format(row.id),
-          "  ~ volume: 0 -> -3",
-          ('~ subproject %d "Bridge"'):format(ids.bridge),
-          ('  ~ subproject %d "Verse"'):format(ids.verse),
-          ('    ~ part %d "Strings"'):format(ids.strings),
-          "      ~ volume: 0 -> -6",
-        }, "\n"),
-        "a change of the song, and one two levels down"
-      )
-      T.keys("G<CR>")
-      eq(scope_path(), ("nest %d > nest %d"):format(ids.bridge, ids.verse), "the window shows Verse inside Bridge")
-      eq(paw.cursor.part_id(), ids.strings, "the cursor is on Strings")
-      T.keys("<Space>gdj<CR>")
-      eq(scope_path(), "", "a change of the song goes back to the song")
-      eq(paw.cursor.part_id(), row.id, "the cursor is on the song's row")
-    end
-    do
-      start()
-      T.after(function()
-        paw.qf.set({})
-        paw.scope.widen(true)
-      end)
-      local path, ids = nested("nest-qf")
-      api.project_load(path)
-      -- Inner is the second part of Bridge: the window enters on the first.
-      api.part_set(ids.inner, { volume = -6 })
-      api.part_set(ids.strings, { volume = -3 })
-      api.undo_checkpoint()
-      T.keys(":Pdiff.qf<CR>")
-      eq(#paw.qf.current().entries, 2, "two changes")
-      T.keys(":cnext<CR>")
-      eq(scope_path(), "nest " .. ids.bridge, "the window shows Bridge")
-      eq(paw.cursor.part_id(), ids.inner, "the cursor is on Inner")
-      T.keys("]q")
-      eq(scope_path(), ("nest %d > nest %d"):format(ids.bridge, ids.verse), "the window shows Verse inside Bridge")
-      eq(paw.cursor.part_id(), ids.strings, "the cursor is on Strings")
-    end
+    start()
+    T.after(function()
+      paw.ui.close()
+      paw.scope.widen(true)
+    end)
+    local path, ids = nested("nest-go-deep")
+    api.project_load(path)
+    local row = paw.parts()[1]
+    eq(row.name, "Bridge", "the song's row of the subproject")
+    row.volume = -3
+    api.part_set(ids.strings, { volume = -6 })
+    api.undo_checkpoint()
+    T.keys("<Space>gd")
+    eq(
+      table.concat(projdiff.diff.lines(require("projdiff.view").tree), "\n"),
+      table.concat({
+        ('~ part %d "Bridge"'):format(row.id),
+        "  ~ volume: 0 -> -3",
+        ('~ subproject %d "Bridge"'):format(ids.bridge),
+        ('  ~ subproject %d "Verse"'):format(ids.verse),
+        ('    ~ part %d "Strings"'):format(ids.strings),
+        "      ~ volume: 0 -> -6",
+      }, "\n"),
+      "a change of the song, and one two levels down"
+    )
+    T.keys("G<CR>")
+    eq(scope_path(), ("nest %d > nest %d"):format(ids.bridge, ids.verse), "the window shows Verse inside Bridge")
+    eq(paw.cursor.part_id(), ids.strings, "the cursor is on Strings")
+    T.keys("<Space>gdj<CR>")
+    eq(scope_path(), "", "a change of the song goes back to the song")
+    eq(paw.cursor.part_id(), row.id, "the cursor is on the song's row")
   end
 )
+
+test("projdiff: a quickfix entry of :Pdiff.qf goes inside the subproject of its change, as Enter does", function()
+  start()
+  T.after(function()
+    paw.qf.set({})
+    paw.scope.widen(true)
+  end)
+  local path, ids = nested("nest-qf")
+  api.project_load(path)
+  -- Inner is the second part of Bridge: the window enters on the first.
+  api.part_set(ids.inner, { volume = -6 })
+  api.part_set(ids.strings, { volume = -3 })
+  api.undo_checkpoint()
+  T.keys(":Pdiff.qf<CR>")
+  eq(#paw.qf.current().entries, 2, "two changes")
+  T.keys(":cnext<CR>")
+  eq(scope_path(), "nest " .. ids.bridge, "the window shows Bridge")
+  eq(paw.cursor.part_id(), ids.inner, "the cursor is on Inner")
+  T.keys("]q")
+  eq(scope_path(), ("nest %d > nest %d"):format(ids.bridge, ids.verse), "the window shows Verse inside Bridge")
+  eq(paw.cursor.part_id(), ids.strings, "the cursor is on Strings")
+end)
 
 -- Git ----------------------------------------------------------------------------
 
@@ -648,19 +715,6 @@ local function run(command)
   local out = p:read("*a")
   p:close()
   return out
-end
-
-local function no_git()
-  local found = os.execute("command -v git >/dev/null 2>&1")
-  return found ~= 0 and found ~= true
-end
-
---- A new git repository at `root`, and a function that runs git in it.
-local function repository(root)
-  os.execute("rm -rf '" .. root .. "' && mkdir -p '" .. root .. "'")
-  local function git(args) return run("cd '" .. root .. "' && git -c user.name=t -c user.email=t@t " .. args) end
-  git("init -q -b main")
-  return git
 end
 
 test(
@@ -735,91 +789,108 @@ local function shown()
   return view.title_text .. "\n" .. table.concat(projdiff.diff.lines(view.tree), "\n")
 end
 
+test("projdiff: :Pdiff compares the project now with its saved folder and with another project folder", function()
+  start()
+  T.after(function() paw.ui.close() end)
+  local dir = scratch .. "/pdiff-folders"
+  os.execute("rm -rf '" .. dir .. "' && mkdir -p '" .. dir .. "'")
+  local first = fixture(dir .. "/first", true)
+  -- A clip of audio: the folder names its media relative to itself.
+  local s = {}
+  for i = 1, 4800 do
+    s[i] = 0.1
+  end
+  part_named("Bass"):add_clip({ file = T.write_wav(dir .. "/tone.wav", s), start = 8, length = 2 })
+  api.undo_checkpoint()
+  api.project_save()
+  api.project_load(first)
+  T.keys(":Pdiff<CR>")
+  eq(
+    paw.ui.message and paw.ui.message.text,
+    "saved → now: 0 changes (nothing differs)",
+    "the folder reads as it opens"
+  )
+  api.project_save(dir .. "/second")
+  part_named("Lead").volume = -5
+  api.undo_checkpoint()
+  T.keys(":Pdiff " .. first .. "<CR>")
+  has(shown(), "first → now: 1 change", "the title")
+  has(shown(), "~ volume: 0 -> -5", "the change")
+  T.keys("q")
+  local from = mark()
+  T.keys(":Pdiff " .. dir .. "<CR>")
+  eq(
+    since(from)[1] and since(from)[1].text,
+    dir .. " is a folder with no project.toml, so it is not a project",
+    "a folder that is not a project is said plainly"
+  )
+end)
+
 test(
-  "projdiff: :Pdiff compares with a saved folder, another folder, a git revision and a snapshot beside it",
+  "projdiff: :Pdiff HEAD~1 reads the project folder at that revision of git, and leaves the files as they are",
   function()
-    do
-      start()
-      T.after(function() paw.ui.close() end)
-      local dir = scratch .. "/pdiff-folders"
-      os.execute("rm -rf '" .. dir .. "' && mkdir -p '" .. dir .. "'")
-      local first = fixture(dir .. "/first", true)
-      -- A clip of audio: the folder names its media relative to itself.
-      local s = {}
-      for i = 1, 4800 do
-        s[i] = 0.1
-      end
-      part_named("Bass"):add_clip({ file = T.write_wav(dir .. "/tone.wav", s), start = 8, length = 2 })
-      api.undo_checkpoint()
-      api.project_save()
-      api.project_load(first)
-      T.keys(":Pdiff<CR>")
-      eq(
-        paw.ui.message and paw.ui.message.text,
-        "saved → now: 0 changes (nothing differs)",
-        "the folder reads as it opens"
-      )
-      api.project_save(dir .. "/second")
-      part_named("Lead").volume = -5
-      api.undo_checkpoint()
-      T.keys(":Pdiff " .. first .. "<CR>")
-      has(shown(), "first → now: 1 change", "the title")
-      has(shown(), "~ volume: 0 -> -5", "the change")
-      T.keys("q")
-      local from = mark()
-      T.keys(":Pdiff " .. dir .. "<CR>")
-      eq(
-        since(from)[1] and since(from)[1].text,
-        dir .. " is a folder with no project.toml, so it is not a project",
-        "a folder that is not a project is said plainly"
-      )
+    start()
+    T.after(function() paw.ui.close() end)
+    if os.execute("command -v git >/dev/null 2>&1") ~= 0 and os.execute("command -v git >/dev/null 2>&1") ~= true then
+      return "no git"
     end
-    do
-      start()
-      T.after(function() paw.ui.close() end)
-      if no_git() then return "no git" end
-      local root = scratch .. "/pdiff-git"
-      local git = repository(root)
-      local song = fixture(root .. "/song", true)
-      api.project_load(song)
-      git("add -A")
-      git("commit -q -m base")
-      part_named("Bass").volume = -9
-      api.undo_checkpoint()
-      api.project_save()
-      git("commit -qam quieter")
-      part_named("Lead"):add_clip({ name = "added", start = 16, length = 2 })
-      api.undo_checkpoint()
-      T.keys(":Pdiff HEAD~1<CR>")
-      has(shown(), "HEAD~1 → now: 2 changes", "the title")
-      has(shown(), "~ volume: 0 -> -9", "the change of the last commit")
-      has(shown(), '"added"', "the edit not saved")
-      T.keys("q")
-      T.keys(":Pdiff HEAD~1 HEAD<CR>")
-      has(shown(), "HEAD~1 → HEAD: 1 change", "between two revisions, only the commit")
-      eq(git("status --porcelain"), "", "the files of the folder are as the last commit")
-    end
-    do
-      start()
-      T.after(function() paw.ui.close() end)
-      local song = fixture(scratch .. "/pdiff-snap", true)
-      api.project_load(song)
-      part_named("Lead").volume = -5
-      api.undo_checkpoint()
-      T.keys(":Psnapshot loud<CR>")
-      local snaps = projdiff.snapshots()
-      eq(snaps[#snaps].name, "loud", "the snapshot")
-      eq(snaps[#snaps].file:find(song .. "/", 1, true), 1, "kept in the folder of the project")
-      part_named("Lead"):add_clip({ name = "added", start = 16, length = 2 })
-      api.undo_checkpoint()
-      T.keys(":Pdiff snap:loud<CR>")
-      has(shown(), "loud → now: 1 change", "the title")
-      has(shown(), '"added"', "the clip added after the snapshot")
-    end
+    local root = scratch .. "/pdiff-git"
+    os.execute("rm -rf '" .. root .. "' && mkdir -p '" .. root .. "'")
+    local function git(args) return run("cd '" .. root .. "' && git -c user.name=t -c user.email=t@t " .. args) end
+    git("init -q -b main")
+    local song = fixture(root .. "/song", true)
+    api.project_load(song)
+    git("add -A")
+    git("commit -q -m base")
+    part_named("Bass").volume = -9
+    api.undo_checkpoint()
+    api.project_save()
+    git("commit -qam quieter")
+    part_named("Lead"):add_clip({ name = "added", start = 16, length = 2 })
+    api.undo_checkpoint()
+    T.keys(":Pdiff HEAD~1<CR>")
+    has(shown(), "HEAD~1 → now: 2 changes", "the title")
+    has(shown(), "~ volume: 0 -> -9", "the change of the last commit")
+    has(shown(), '"added"', "the edit not saved")
+    T.keys("q")
+    T.keys(":Pdiff HEAD~1 HEAD<CR>")
+    has(shown(), "HEAD~1 → HEAD: 1 change", "between two revisions, only the commit")
+    eq(git("status --porcelain"), "", "the files of the folder are as the last commit")
   end
 )
 
+test("projdiff: a snapshot kept beside a saved project folder compares with the project now", function()
+  start()
+  T.after(function() paw.ui.close() end)
+  local song = fixture(scratch .. "/pdiff-snap", true)
+  api.project_load(song)
+  part_named("Lead").volume = -5
+  api.undo_checkpoint()
+  T.keys(":Psnapshot loud<CR>")
+  local snaps = projdiff.snapshots()
+  eq(snaps[#snaps].name, "loud", "the snapshot")
+  eq(snaps[#snaps].file:find(song .. "/", 1, true), 1, "kept in the folder of the project")
+  part_named("Lead"):add_clip({ name = "added", start = 16, length = 2 })
+  api.undo_checkpoint()
+  T.keys(":Pdiff snap:loud<CR>")
+  has(shown(), "loud → now: 1 change", "the title")
+  has(shown(), '"added"', "the clip added after the snapshot")
+end)
+
 -- Merges of project folders ------------------------------------------------------
+
+local function no_git()
+  local found = os.execute("command -v git >/dev/null 2>&1")
+  return found ~= 0 and found ~= true
+end
+
+--- A new git repository at `root`, and a function that runs git in it.
+local function repository(root)
+  os.execute("rm -rf '" .. root .. "' && mkdir -p '" .. root .. "'")
+  local function git(args) return run("cd '" .. root .. "' && git -c user.name=t -c user.email=t@t " .. args) end
+  git("init -q -b main")
+  return git
+end
 
 --- The id of the part named `name`, of the song or of a subproject.
 local function part_id(name)

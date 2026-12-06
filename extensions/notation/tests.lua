@@ -75,102 +75,100 @@ test("notation: notes are written as values, ties, rests, chords and accidentals
   end
 end)
 
-test(
-  "notation: chromatic notes lean with the key, beams follow the beat, the clef follows the notes, and loose playing is written to the grid",
-  function()
-    do
-      local _, model = load()
-      local function names(fifths)
-        local out = {}
-        for _, p in ipairs({ 61, 63, 66, 68, 70 }) do
-          out[#out + 1] = model.name(model.spell(p, fifths))
-        end
-        return table.concat(out, " ")
-      end
-      eq(names(0), "C#4 Eb4 F#4 G#4 Bb4", "in C major")
-      eq(names(-3), "Db4 Eb4 Gb4 Ab4 Bb4", "in E flat major")
-      eq(names(4), "C#4 D#4 F#4 G#4 A#4", "in E major")
-      eq(model.fifths_of("A", "minor"), 0, "A minor has no sharps")
-      eq(model.fifths_of("Bb", "major"), -2, "B flat major two flats")
-      eq(model.fifths_of("C#", "major"), -5, "C sharp major as D flat: five flats")
-      eq(model.fifths_of("G", "dorian"), -1, "G dorian one flat")
+test("notation: chromatic notes lean the way the key does", function()
+  local _, model = load()
+  local function names(fifths)
+    local out = {}
+    for _, p in ipairs({ 61, 63, 66, 68, 70 }) do
+      out[#out + 1] = model.name(model.spell(p, fifths))
     end
-    do
-      local _, model = load()
-      local function beams(notes, opts)
-        local layout = model.layout(notes, opts)
-        local out = {}
-        for _, ev in ipairs(layout.measures[1].staves[1]) do
-          out[#out + 1] = ev.kind == "rest" and "r" or tostring(ev.beam or "-")
-        end
-        return table.concat(out, " ")
-      end
-      local eighths = {}
-      for i = 0, 7 do
-        eighths[#eighths + 1] = N(72, i * 0.5, 0.5)
-      end
-      eq(beams(eighths, { length = 4 }), "1 1 1 1 2 2 2 2", "eight eighths in 4/4: two beams of four")
-      eq(
-        beams({
-          N(72, 0, 0.5),
-          N(72, 0.5, 0.5),
-          N(72, 1, 1),
-          N(72, 2, 0.5),
-          N(72, 2.5, 0.25),
-          N(72, 2.75, 0.25),
-          N(72, 3, 1),
-        }, { length = 4 }),
-        "1 1 - 2 2 2 -",
-        "pairs within a beat; quarters stand alone"
-      )
-      local six = {}
-      for i = 0, 5 do
-        six[#six + 1] = N(72, i * 0.5, 0.5)
-      end
-      eq(beams(six, { length = 3, num = 6, den = 8 }), "1 1 1 2 2 2", "6/8: two groups of three")
-      eq(
-        written({ N(60, 0, 2), N(62, 2, 1) }, { length = 3, num = 6, den = 8 }),
-        "q.~ C4 e C4 q D4",
-        "6/8: a half note is split at the dotted quarter"
-      )
-      local layout = model.layout(
-        { N(72, 0, 0.5), N(74, 0.5, 0.5), N(60, 1, 0.5), N(62, 1.5, 0.5) },
-        { length = 2, num = 2, den = 4 }
-      )
-      local evs = layout.measures[1].staves[1]
-      eq(evs[1].stem, -1, "high notes: stems down")
-      eq(evs[3].stem, 1, "low notes: stems up")
-      eq(evs[1].flags, 1, "an eighth has one beam")
-    end
-    do
-      local _, model = load()
-      eq(
-        table.concat(model.layout({ N(72, 0, 1), N(64, 1, 1) }, { length = 4 }).staves, " "),
-        "treble",
-        "a melody above middle C"
-      )
-      eq(table.concat(model.layout({ N(40, 0, 1), N(48, 1, 1) }, { length = 4 }).staves, " "), "bass", "a bass line")
-      eq(
-        table.concat(model.layout({ N(36, 0, 1), N(79, 0, 1) }, { length = 4 }).staves, " "),
-        "treble bass",
-        "both: a grand staff"
-      )
-      eq(
-        table.concat(model.layout({ N(72, 0, 1) }, { length = 4, clef = "bass" }).staves, " "),
-        "bass",
-        "a fixed clef wins"
-      )
-      eq(written({ N(48, 0, 4), N(72, 0, 1), N(74, 1, 3) }, { staff = 2 }), "w C3", "the low C goes to the bass staff")
-    end
-    do
-      local _ = load()
-      local notes = { N(60, 0.03, 0.46), N(62, 0.52, 0.47), N(64, 0.98, 1.05) }
-      eq(written(notes), "e C4 e D4 q E4 hr", "rounded to sixteenths")
-      eq(notes[1].start, 0.03, "the notes themselves are not touched")
-      eq(written({ N(60, 0, 1) }, { offset = 2 }), "hr q C4 qr | R", "a clip starting on beat three begins with rests")
-    end
+    return table.concat(out, " ")
   end
-)
+  eq(names(0), "C#4 Eb4 F#4 G#4 Bb4", "in C major")
+  eq(names(-3), "Db4 Eb4 Gb4 Ab4 Bb4", "in E flat major")
+  eq(names(4), "C#4 D#4 F#4 G#4 A#4", "in E major")
+  eq(model.fifths_of("A", "minor"), 0, "A minor has no sharps")
+  eq(model.fifths_of("Bb", "major"), -2, "B flat major two flats")
+  eq(model.fifths_of("C#", "major"), -5, "C sharp major as D flat: five flats")
+  eq(model.fifths_of("G", "dorian"), -1, "G dorian one flat")
+end)
+
+test("notation: beams follow the beat, by half bars in 4/4 and by three eighths in 6/8", function()
+  local _, model = load()
+  local function beams(notes, opts)
+    local layout = model.layout(notes, opts)
+    local out = {}
+    for _, ev in ipairs(layout.measures[1].staves[1]) do
+      out[#out + 1] = ev.kind == "rest" and "r" or tostring(ev.beam or "-")
+    end
+    return table.concat(out, " ")
+  end
+  local eighths = {}
+  for i = 0, 7 do
+    eighths[#eighths + 1] = N(72, i * 0.5, 0.5)
+  end
+  eq(beams(eighths, { length = 4 }), "1 1 1 1 2 2 2 2", "eight eighths in 4/4: two beams of four")
+  eq(
+    beams({
+      N(72, 0, 0.5),
+      N(72, 0.5, 0.5),
+      N(72, 1, 1),
+      N(72, 2, 0.5),
+      N(72, 2.5, 0.25),
+      N(72, 2.75, 0.25),
+      N(72, 3, 1),
+    }, { length = 4 }),
+    "1 1 - 2 2 2 -",
+    "pairs within a beat; quarters stand alone"
+  )
+  local six = {}
+  for i = 0, 5 do
+    six[#six + 1] = N(72, i * 0.5, 0.5)
+  end
+  eq(beams(six, { length = 3, num = 6, den = 8 }), "1 1 1 2 2 2", "6/8: two groups of three")
+  eq(
+    written({ N(60, 0, 2), N(62, 2, 1) }, { length = 3, num = 6, den = 8 }),
+    "q.~ C4 e C4 q D4",
+    "6/8: a half note is split at the dotted quarter"
+  )
+  local layout = model.layout(
+    { N(72, 0, 0.5), N(74, 0.5, 0.5), N(60, 1, 0.5), N(62, 1.5, 0.5) },
+    { length = 2, num = 2, den = 4 }
+  )
+  local evs = layout.measures[1].staves[1]
+  eq(evs[1].stem, -1, "high notes: stems down")
+  eq(evs[3].stem, 1, "low notes: stems up")
+  eq(evs[1].flags, 1, "an eighth has one beam")
+end)
+
+test("notation: the clef is chosen by the notes, or fixed by the part", function()
+  local _, model = load()
+  eq(
+    table.concat(model.layout({ N(72, 0, 1), N(64, 1, 1) }, { length = 4 }).staves, " "),
+    "treble",
+    "a melody above middle C"
+  )
+  eq(table.concat(model.layout({ N(40, 0, 1), N(48, 1, 1) }, { length = 4 }).staves, " "), "bass", "a bass line")
+  eq(
+    table.concat(model.layout({ N(36, 0, 1), N(79, 0, 1) }, { length = 4 }).staves, " "),
+    "treble bass",
+    "both: a grand staff"
+  )
+  eq(
+    table.concat(model.layout({ N(72, 0, 1) }, { length = 4, clef = "bass" }).staves, " "),
+    "bass",
+    "a fixed clef wins"
+  )
+  eq(written({ N(48, 0, 4), N(72, 0, 1), N(74, 1, 3) }, { staff = 2 }), "w C3", "the low C goes to the bass staff")
+end)
+
+test("notation: what was played loosely is written to the grid, and the notes stay as played", function()
+  local _ = load()
+  local notes = { N(60, 0.03, 0.46), N(62, 0.52, 0.47), N(64, 0.98, 1.05) }
+  eq(written(notes), "e C4 e D4 q E4 hr", "rounded to sixteenths")
+  eq(notes[1].start, 0.03, "the notes themselves are not touched")
+  eq(written({ N(60, 0, 1) }, { offset = 2 }), "hr q C4 qr | R", "a clip starting on beat three begins with rests")
+end)
 
 -- The score layer: what was played, written as a musician would ----------------------------
 
@@ -258,243 +256,230 @@ local MELODY = "C4 0 0.5, D4 0.5 0.5, E4 1 1, G4 2 0.5, F4 2.5 0.5, E4 3 0.75, D
 
 local CHORDS = "E3+G#3+B3+E4 0 1, E3+G#3+B3+E4 1 1, A3+C#4+E4+A4 2 0.5, A3+C#4+E4+A4 2.5 0.5, B3+D#4+F#4+B4 3 1"
 
-test(
-  "score: a melody played loosely, ahead, legato, slowing down, strummed or swung is written as the clean score",
-  function()
-    do
-      for s = 1, 6 do
-        seed = s
-        local want, got = both(MELODY, { jitter = 20, release = 25 }, { length = 8 })
-        eq(got, want, "seed " .. s .. ": onsets within 20 ms and releases within 25 ms of the score")
-      end
-      eq(
-        select(1, both(MELODY, {}, { length = 8 })),
-        "e C4 e D4 q E4 e G4 e F4 e. E4 s D4 | h C4 q G4 q C5",
-        "the clean score itself"
-      )
-    end
-    do
-      seed = 3
-      local want, got = both(MELODY, { jitter = 10, ahead = 40 }, { length = 8 })
-      eq(got, want, "40 ms ahead of the beat throughout")
-      want, got = both(MELODY, { jitter = 15, overlap = 0.15 }, { length = 8 })
-      eq(got, want, "every note held into the next: legato, no ties")
-      want, got = both(MELODY, { jitter = 10, rit = 0.4 }, { length = 8 })
-      eq(got, want, "a ritardando against the grid, the last note almost half a beat late")
-      local run = "C4 0 0.5, D4 0.5 0.5, E4 1 0.5, F4 1.5 0.5, G4 2 0.5, A4 2.5 0.5, B4 3 0.5, C5 3.5 0.5, D5 4 1, C5 5 0.5, B4 5.5 0.5, "
-        .. "A4 6 0.5, G4 6.5 0.5, F4 7 0.5, E4 7.5 0.5, D4 8 0.5, C4 8.5 0.5, D4 9 0.5, E4 9.5 0.5, F4 10 0.5, E4 10.5 0.5, D4 11 0.5, B3 11.5 0.5, C4 12 4"
-      for s = 1, 3 do
-        seed = 30 + s
-        want, got = both(run, { jitter = 12, rit = 1.2 }, { length = 16 })
-        eq(got, want, "eighths slowing until they are more than a beat behind, seed " .. s)
-      end
-    end
-    do
-      seed = 7
-      for _, case in ipairs({ { 8, 1 }, { 12, -1 }, { 18, "alt" }, { 25, 1 } }) do
-        local want, got = both(CHORDS, { jitter = 15, strum = case[1], dir = case[2] }, { clef = "treble" })
-        eq(got, want, case[1] .. " ms a string, direction " .. tostring(case[2]))
-      end
-      local _, got = both(CHORDS, { jitter = 10, strum = 60, dir = 1 }, { clef = "treble" })
-      eq(
-        got,
-        "q <E3 G#3 B3 E4>^ q <E3 G3 B3 E4>^ e <A3 C#4 E4 A4>^ e <A3 C4 E4 A4>^ q <B3 Eb4 F#4 B4>^",
-        "a slow roll (180 ms across four strings) is marked with an arpeggio sign"
-      )
-      _, got = both(CHORDS, { jitter = 10, strum = 60, dir = -1 }, { clef = "treble" })
-      eq(got:find("q <E3 G#3 B3 E4>v", 1, true), 1, "high to low, the arrow points down")
-      local _, model = load()
-      local slow = play(clean(CHORDS), { strum = 60, tempo = 60 })
-      local layout = model.layout(slow, { length = 4, clef = "treble", tempo = 60, settings = { strum = 20 } })
-      eq(
-        model.text(layout):find("q <E3 G#3 B3 E4>", 1, true),
-        nil,
-        "with a window of 20 ms, strings 60 ms apart are not one chord"
-      )
-      layout = model.layout(slow, { length = 4, clef = "treble", tempo = 60 })
-      eq(model.text(layout):find("q <E3 G#3 B3 E4>^", 1, true), 1, "by default they are, with an arpeggio sign")
-    end
-    do
-      local text =
-        "C4 0 0.5, D4 0.5 0.5, E4 1 0.5, F4 1.5 0.5, G4 2 0.5, A4 2.5 0.5, G4 3 1, E4 4 0.5, D4 4.5 0.5, C4 5 0.5, D4 5.5 0.5, E4 6 2"
-      seed = 9
-      for _, ratio in ipairs({ 0.6, 0.66, 0.7 }) do
-        local want, got = both(text, { jitter = 8, swing = ratio }, { length = 8 })
-        eq(got, want, "long-short eighths at " .. ratio .. " of the beat")
-      end
-      local _, model = load()
-      local swung = play(clean(text), { swing = 0.66 })
-      eq(model.layout(swung, { length = 8 }).score.swing ~= nil, true, "the swing is recognised")
-      local straight = model.text(model.layout(swung, { length = 8, settings = { swing = "off" } }))
-      eq(straight:find("3{", 1, true) ~= nil, true, "with swing off, the same notes are triplets")
-    end
+test("score: a melody played loosely is written as the clean score", function()
+  for s = 1, 6 do
+    seed = s
+    local want, got = both(MELODY, { jitter = 20, release = 25 }, { length = 8 })
+    eq(got, want, "seed " .. s .. ": onsets within 20 ms and releases within 25 ms of the score")
   end
-)
+  eq(
+    select(1, both(MELODY, {}, { length = 8 })),
+    "e C4 e D4 q E4 e G4 e F4 e. E4 s D4 | h C4 q G4 q C5",
+    "the clean score itself"
+  )
+end)
 
-test(
-  "score: tuplets from where the notes fall, never in a straight part, and a tuplet said in notation wins",
-  function()
-    do
-      seed = 11
-      local want, got = both(
-        "C4 0 0.5, D4 0.5 0.5, E4 1 0.3333333333, F4 1.3333333333 0.3333333333, G4 1.6666666667 0.3333333333, A4 2 1, G4 3 1",
-        { jitter = 12 }
-      )
-      eq(want, "e C4 e D4 3{e E4 e F4 e G4} q A4 q G4", "a beat of triplet eighths among straight eighths")
-      eq(got, want, "played")
-      want, got =
-        both("C5 0 0.6666666667, B4 0.6666666667 0.6666666667, A4 1.3333333333 0.6666666667, G4 2 2", { jitter = 12 })
-      eq(want, "3{q C5 q B4 q A4} h G4", "quarter-note triplets over two beats")
-      eq(got, want, "played")
-      seed = 13
-      want, got = both(
-        "C4 0 1.5, D4 1.5 0.5, E4 2 0.5, F4 2.5 0.5, G4 3 1, A4 4 0.5, G4 4.5 1.5",
-        { jitter = 18, tempo = 160 },
-        { num = 6, den = 8, length = 6, tempo = 160 }
-      )
-      eq(want, "q. C4 e D4 e E4 e F4 | q G4 e A4 q. G4", "6/8 in dotted quarters")
-      eq(got, want, "played")
-      want = both("C4 0 0.75, D4 0.75 0.75, E4 1.5 1.5", {}, { num = 6, den = 8, length = 3 })
-      eq(want, "2{e C4 e D4} q. E4", "a duplet in 6/8")
-    end
-    do
-      local function beat_of(n, names)
-        local out = { "C4 0 0.5, D4 0.5 0.5" }
-        for k = 0, n - 1 do
-          out[#out + 1] = string.format("%s %.10f %.10f", names[k + 1], 1 + k / n, 1 / n)
-        end
-        out[#out + 1] = "C5 2 1, G4 3 1"
-        return table.concat(out, ", ")
-      end
-      local names = { "E4", "F4", "G4", "A4", "B4", "A4", "G4" }
-      for _, case in ipairs({
-        { 5, "5{s E4 s F4 s G4 s A4 s B4}" },
-        { 6, "6{s E4 s F4 s G4 s A4 s B4 s A4}" },
-        { 7, "7{s E4 s F4 s G4 s A4 s B4 s A4 s G4}" },
-      }) do
-        seed = 40 + case[1]
-        local want, got = both(beat_of(case[1], names), { jitter = 8 })
-        eq(want, "e C4 e D4 " .. case[2] .. " q C5 q G4", case[1] .. " in a beat")
-        eq(got, want, case[1] .. " in a beat, played")
-      end
-      seed = 47
-      local want, got = both(
-        "C4 0 0.375, D4 0.375 0.375, E4 0.75 0.375, F4 1.125 0.375, G4 1.5 1.5",
-        { jitter = 8 },
-        { num = 6, den = 8, length = 3 }
-      )
-      eq(want, "4{e C4 e D4 e E4 e F4} q. G4", "four eighths in the time of three in 6/8")
-      eq(got, want, "played")
-    end
-    do
-      local sixteenths = {}
-      for k = 0, 15 do
-        sixteenths[#sixteenths + 1] =
-          string.format("%s %g 0.25", ({ "C4", "D4", "E4", "F4", "G4" })[k % 5 + 1], k * 0.25)
-      end
-      sixteenths = table.concat(sixteenths, ", ")
-      for s = 1, 6 do
-        seed = 60 + s
-        local want, got = both(MELODY, { jitter = 20, release = 25 }, { length = 8 })
-        eq(got, want, "a melody within 20 ms, seed " .. s)
-        want, got = both(sixteenths, { jitter = 18 })
-        eq(got, want, "sixteenths within 18 ms, seed " .. s)
-        eq(got:find("{", 1, true), nil, "no tuplet")
-        want, got = both(
-          "C4 0 0.5, D4 0.5 0.5, E4 1 0.5, F4 1.5 0.5, G4 2 0.5, A4 2.5 0.5",
-          { jitter = 25, tempo = 150 },
-          { num = 6, den = 8, length = 3, tempo = 150 }
-        )
-        eq(got, want, "eighths in 6/8 within 25 ms, seed " .. s)
-      end
-    end
-    do
-      local _, model = load()
-      local five = clean("C4 0 1, E4 1 0.2, F4 1.2 0.2, G4 1.4 0.2, A4 1.6 0.2, B4 1.8 0.2, C5 2 2")
-      local said = model.text(model.layout(five, { length = 4, tuplets = { { start = 1, length = 1, plain = true } } }))
-      eq(said:find("5{", 1, true), nil, "a beat said to be plain: no quintuplet, " .. said)
-      local four = clean("C4 0 1, E4 1 0.25, F4 1.25 0.25, G4 1.5 0.25, A4 1.75 0.25, C5 2 2")
-      said = model.text(model.layout(four, { length = 4, tuplets = { { start = 1, length = 1, n = 5, normal = 4 } } }))
-      eq(said:find("5{", 1, true) ~= nil, true, "straight sixteenths said to be a quintuplet: one, " .. said)
-      local off = model.text(model.layout(five, { length = 4, settings = { tuplets = false } }))
-      eq(off:find("5{", 1, true), nil, "with tuplets off, no quintuplet: " .. off)
-    end
+test("score: a part played ahead of the beat, legato, or slowing down is written straight", function()
+  seed = 3
+  local want, got = both(MELODY, { jitter = 10, ahead = 40 }, { length = 8 })
+  eq(got, want, "40 ms ahead of the beat throughout")
+  want, got = both(MELODY, { jitter = 15, overlap = 0.15 }, { length = 8 })
+  eq(got, want, "every note held into the next: legato, no ties")
+  want, got = both(MELODY, { jitter = 10, rit = 0.4 }, { length = 8 })
+  eq(got, want, "a ritardando against the grid, the last note almost half a beat late")
+  local run = "C4 0 0.5, D4 0.5 0.5, E4 1 0.5, F4 1.5 0.5, G4 2 0.5, A4 2.5 0.5, B4 3 0.5, C5 3.5 0.5, D5 4 1, C5 5 0.5, B4 5.5 0.5, "
+    .. "A4 6 0.5, G4 6.5 0.5, F4 7 0.5, E4 7.5 0.5, D4 8 0.5, C4 8.5 0.5, D4 9 0.5, E4 9.5 0.5, F4 10 0.5, E4 10.5 0.5, D4 11 0.5, B3 11.5 0.5, C4 12 4"
+  for s = 1, 3 do
+    seed = 30 + s
+    want, got = both(run, { jitter = 12, rit = 1.2 }, { length = 16 })
+    eq(got, want, "eighths slowing until they are more than a beat behind, seed " .. s)
   end
-)
+end)
 
-test(
-  "score: grace notes, staccato, a second voice, a grand staff by the music, and the performance untouched",
-  function()
-    do
-      seed = 15
-      local _, got =
-        both("C5 0 1, E5 1 1, G5 2 2", { jitter = 8, graces = { { "D5", 1, 50, 35 }, { "F#5", 2, 45, 30 } } })
-      eq(got, "q C5 q [D5]E5 h [F#5]G5", "a short note just before another is its grace note")
-      seed = 19
-      _, got = both("C5 0 1, D5 1 1, E5 2 1, C5 3 1", { jitter = 10, legato = 0.3 })
-      eq(got, "q C5' q D5' q E5' q C5'", "quarters played short are staccato quarters, not sixteenths and rests")
-      seed = 17
-      local held = "E4 0 2, G4 0 0.5, A4 0.5 0.5, B4 1 0.5, C5 1.5 0.5, D5 2 1, C5 3 1"
-      _, got = both(held, { jitter = 10 }, {}, 1, 1)
-      eq(got, "e G4 e A4 e B4 e C5 q D5 q C5", "the melody is the first voice")
-      _, got = both(held, { jitter = 10 }, {}, 1, 2)
-      eq(got, "h E4 hr", "the held E under it the second")
-      local _, model = load()
-      local layout = model.layout(clean(held), { length = 4 })
-      local evs = layout.measures[1].staves[1]
-      eq(evs[1].stem, 1, "first voice: stems up")
-      local second
-      for _, ev in ipairs(evs) do
-        if ev.voice == 2 and ev.kind == "note" then second = ev end
-      end
-      eq(second.stem, -1, "second voice: stems down")
+test("score: strums are chords on the beat, in either direction, at any speed", function()
+  seed = 7
+  for _, case in ipairs({ { 8, 1 }, { 12, -1 }, { 18, "alt" }, { 25, 1 } }) do
+    local want, got = both(CHORDS, { jitter = 15, strum = case[1], dir = case[2] }, { clef = "treble" })
+    eq(got, want, case[1] .. " ms a string, direction " .. tostring(case[2]))
+  end
+  local _, got = both(CHORDS, { jitter = 10, strum = 60, dir = 1 }, { clef = "treble" })
+  eq(
+    got,
+    "q <E3 G#3 B3 E4>^ q <E3 G3 B3 E4>^ e <A3 C#4 E4 A4>^ e <A3 C4 E4 A4>^ q <B3 Eb4 F#4 B4>^",
+    "a slow roll (180 ms across four strings) is marked with an arpeggio sign"
+  )
+  _, got = both(CHORDS, { jitter = 10, strum = 60, dir = -1 }, { clef = "treble" })
+  eq(got:find("q <E3 G#3 B3 E4>v", 1, true), 1, "high to low, the arrow points down")
+  local _, model = load()
+  local slow = play(clean(CHORDS), { strum = 60, tempo = 60 })
+  local layout = model.layout(slow, { length = 4, clef = "treble", tempo = 60, settings = { strum = 20 } })
+  eq(
+    model.text(layout):find("q <E3 G#3 B3 E4>", 1, true),
+    nil,
+    "with a window of 20 ms, strings 60 ms apart are not one chord"
+  )
+  layout = model.layout(slow, { length = 4, clef = "treble", tempo = 60 })
+  eq(model.text(layout):find("q <E3 G#3 B3 E4>^", 1, true), 1, "by default they are, with an arpeggio sign")
+end)
+
+test("score: swing is written as straight eighths", function()
+  local text =
+    "C4 0 0.5, D4 0.5 0.5, E4 1 0.5, F4 1.5 0.5, G4 2 0.5, A4 2.5 0.5, G4 3 1, E4 4 0.5, D4 4.5 0.5, C4 5 0.5, D4 5.5 0.5, E4 6 2"
+  seed = 9
+  for _, ratio in ipairs({ 0.6, 0.66, 0.7 }) do
+    local want, got = both(text, { jitter = 8, swing = ratio }, { length = 8 })
+    eq(got, want, "long-short eighths at " .. ratio .. " of the beat")
+  end
+  local _, model = load()
+  local swung = play(clean(text), { swing = 0.66 })
+  eq(model.layout(swung, { length = 8 }).score.swing ~= nil, true, "the swing is recognised")
+  local straight = model.text(model.layout(swung, { length = 8, settings = { swing = "off" } }))
+  eq(straight:find("3{", 1, true) ~= nil, true, "with swing off, the same notes are triplets")
+end)
+
+test("score: triplets, quarter-note triplets and 6/8", function()
+  seed = 11
+  local want, got = both(
+    "C4 0 0.5, D4 0.5 0.5, E4 1 0.3333333333, F4 1.3333333333 0.3333333333, G4 1.6666666667 0.3333333333, A4 2 1, G4 3 1",
+    { jitter = 12 }
+  )
+  eq(want, "e C4 e D4 3{e E4 e F4 e G4} q A4 q G4", "a beat of triplet eighths among straight eighths")
+  eq(got, want, "played")
+  want, got =
+    both("C5 0 0.6666666667, B4 0.6666666667 0.6666666667, A4 1.3333333333 0.6666666667, G4 2 2", { jitter = 12 })
+  eq(want, "3{q C5 q B4 q A4} h G4", "quarter-note triplets over two beats")
+  eq(got, want, "played")
+  seed = 13
+  want, got = both(
+    "C4 0 1.5, D4 1.5 0.5, E4 2 0.5, F4 2.5 0.5, G4 3 1, A4 4 0.5, G4 4.5 1.5",
+    { jitter = 18, tempo = 160 },
+    { num = 6, den = 8, length = 6, tempo = 160 }
+  )
+  eq(want, "q. C4 e D4 e E4 e F4 | q G4 e A4 q. G4", "6/8 in dotted quarters")
+  eq(got, want, "played")
+  want = both("C4 0 0.75, D4 0.75 0.75, E4 1.5 1.5", {}, { num = 6, den = 8, length = 3 })
+  eq(want, "2{e C4 e D4} q. E4", "a duplet in 6/8")
+end)
+
+test("score: quintuplets, sextuplets, septuplets, and quadruplets in 6/8, from where the notes fall", function()
+  local function beat_of(n, names)
+    local out = { "C4 0 0.5, D4 0.5 0.5" }
+    for k = 0, n - 1 do
+      out[#out + 1] = string.format("%s %.10f %.10f", names[k + 1], 1 + k / n, 1 / n)
     end
-    do
-      local piano =
-        "C3+E3+G3+C5 0 1, B4 1 1, A4 2 0.5, G4 2.5 0.5, F4 3 0.5, E4 3.5 0.5, D4 4 0.5, C4 4.5 0.5, B3 5 1, C4 6 2, C3 4 4"
-      seed = 21
-      local _, rh = both(piano, { jitter = 10 }, { length = 8, clef = "grand" }, 1)
+    out[#out + 1] = "C5 2 1, G4 3 1"
+    return table.concat(out, ", ")
+  end
+  local names = { "E4", "F4", "G4", "A4", "B4", "A4", "G4" }
+  for _, case in ipairs({
+    { 5, "5{s E4 s F4 s G4 s A4 s B4}" },
+    { 6, "6{s E4 s F4 s G4 s A4 s B4 s A4}" },
+    { 7, "7{s E4 s F4 s G4 s A4 s B4 s A4 s G4}" },
+  }) do
+    seed = 40 + case[1]
+    local want, got = both(beat_of(case[1], names), { jitter = 8 })
+    eq(want, "e C4 e D4 " .. case[2] .. " q C5 q G4", case[1] .. " in a beat")
+    eq(got, want, case[1] .. " in a beat, played")
+  end
+  seed = 47
+  local want, got = both(
+    "C4 0 0.375, D4 0.375 0.375, E4 0.75 0.375, F4 1.125 0.375, G4 1.5 1.5",
+    { jitter = 8 },
+    { num = 6, den = 8, length = 3 }
+  )
+  eq(want, "4{e C4 e D4 e E4 e F4} q. G4", "four eighths in the time of three in 6/8")
+  eq(got, want, "played")
+end)
+
+test("score: a straight part played loosely is never written in tuplets", function()
+  local sixteenths = {}
+  for k = 0, 15 do
+    sixteenths[#sixteenths + 1] = string.format("%s %g 0.25", ({ "C4", "D4", "E4", "F4", "G4" })[k % 5 + 1], k * 0.25)
+  end
+  sixteenths = table.concat(sixteenths, ", ")
+  for s = 1, 6 do
+    seed = 60 + s
+    local want, got = both(MELODY, { jitter = 20, release = 25 }, { length = 8 })
+    eq(got, want, "a melody within 20 ms, seed " .. s)
+    want, got = both(sixteenths, { jitter = 18 })
+    eq(got, want, "sixteenths within 18 ms, seed " .. s)
+    eq(got:find("{", 1, true), nil, "no tuplet")
+    want, got = both(
+      "C4 0 0.5, D4 0.5 0.5, E4 1 0.5, F4 1.5 0.5, G4 2 0.5, A4 2.5 0.5",
+      { jitter = 25, tempo = 150 },
+      { num = 6, den = 8, length = 3, tempo = 150 }
+    )
+    eq(got, want, "eighths in 6/8 within 25 ms, seed " .. s)
+  end
+end)
+
+test("score: a tuplet said in notation wins over the guess, and other tuplets can be turned off", function()
+  local _, model = load()
+  local five = clean("C4 0 1, E4 1 0.2, F4 1.2 0.2, G4 1.4 0.2, A4 1.6 0.2, B4 1.8 0.2, C5 2 2")
+  local said = model.text(model.layout(five, { length = 4, tuplets = { { start = 1, length = 1, plain = true } } }))
+  eq(said:find("5{", 1, true), nil, "a beat said to be plain: no quintuplet, " .. said)
+  local four = clean("C4 0 1, E4 1 0.25, F4 1.25 0.25, G4 1.5 0.25, A4 1.75 0.25, C5 2 2")
+  said = model.text(model.layout(four, { length = 4, tuplets = { { start = 1, length = 1, n = 5, normal = 4 } } }))
+  eq(said:find("5{", 1, true) ~= nil, true, "straight sixteenths said to be a quintuplet: one, " .. said)
+  local off = model.text(model.layout(five, { length = 4, settings = { tuplets = false } }))
+  eq(off:find("5{", 1, true), nil, "with tuplets off, no quintuplet: " .. off)
+end)
+
+test("score: grace notes, staccato, and a held note as a second voice", function()
+  seed = 15
+  local _, got = both("C5 0 1, E5 1 1, G5 2 2", { jitter = 8, graces = { { "D5", 1, 50, 35 }, { "F#5", 2, 45, 30 } } })
+  eq(got, "q C5 q [D5]E5 h [F#5]G5", "a short note just before another is its grace note")
+  seed = 19
+  _, got = both("C5 0 1, D5 1 1, E5 2 1, C5 3 1", { jitter = 10, legato = 0.3 })
+  eq(got, "q C5' q D5' q E5' q C5'", "quarters played short are staccato quarters, not sixteenths and rests")
+  seed = 17
+  local held = "E4 0 2, G4 0 0.5, A4 0.5 0.5, B4 1 0.5, C5 1.5 0.5, D5 2 1, C5 3 1"
+  _, got = both(held, { jitter = 10 }, {}, 1, 1)
+  eq(got, "e G4 e A4 e B4 e C5 q D5 q C5", "the melody is the first voice")
+  _, got = both(held, { jitter = 10 }, {}, 1, 2)
+  eq(got, "h E4 hr", "the held E under it the second")
+  local _, model = load()
+  local layout = model.layout(clean(held), { length = 4 })
+  local evs = layout.measures[1].staves[1]
+  eq(evs[1].stem, 1, "first voice: stems up")
+  local second
+  for _, ev in ipairs(evs) do
+    if ev.voice == 2 and ev.kind == "note" then second = ev end
+  end
+  eq(second.stem, -1, "second voice: stems down")
+end)
+
+test("score: a grand staff's hands follow the music, not middle C", function()
+  local piano =
+    "C3+E3+G3+C5 0 1, B4 1 1, A4 2 0.5, G4 2.5 0.5, F4 3 0.5, E4 3.5 0.5, D4 4 0.5, C4 4.5 0.5, B3 5 1, C4 6 2, C3 4 4"
+  seed = 21
+  local _, rh = both(piano, { jitter = 10 }, { length = 8, clef = "grand" }, 1)
+  eq(rh, "q C5 q B4 e A4 e G4 e F4 e E4 | e D4 e C4 q B3 h C4", "the melody goes on below middle C in the right hand")
+  local _, lh = both(piano, { jitter = 10 }, { length = 8, clef = "grand" }, 2)
+  eq(lh, "q <C3 E3 G3> qr hr | w C3", "the chord and the held C in the left")
+end)
+
+test("score: the performance is untouched and every written note knows its notes", function()
+  local _, model = load()
+  seed = 5
+  local played = play(clean(CHORDS), { jitter = 15, strum = 25 })
+  local before = {}
+  for i, n in ipairs(played) do
+    before[i] = n.start .. "/" .. n.length .. "/" .. n.velocity
+  end
+  local layout = model.layout(played, { length = 4, clef = "treble" })
+  for i, n in ipairs(played) do
+    eq(n.start .. "/" .. n.length .. "/" .. n.velocity, before[i], "note " .. i .. " as played")
+  end
+  local seen = {}
+  for _, ev in ipairs(layout.score.events) do
+    for _, n in ipairs(ev.notes) do
+      seen[n.index] = true
       eq(
-        rh,
-        "q C5 q B4 e A4 e G4 e F4 e E4 | e D4 e C4 q B3 h C4",
-        "the melody goes on below middle C in the right hand"
+        math.abs(played[n.index].start - (ev.start + n.offset)) < 1e-9,
+        true,
+        "the offset from the written place is the played one"
       )
-      local _, lh = both(piano, { jitter = 10 }, { length = 8, clef = "grand" }, 2)
-      eq(lh, "q <C3 E3 G3> qr hr | w C3", "the chord and the held C in the left")
-    end
-    do
-      local _, model = load()
-      seed = 5
-      local played = play(clean(CHORDS), { jitter = 15, strum = 25 })
-      local before = {}
-      for i, n in ipairs(played) do
-        before[i] = n.start .. "/" .. n.length .. "/" .. n.velocity
-      end
-      local layout = model.layout(played, { length = 4, clef = "treble" })
-      for i, n in ipairs(played) do
-        eq(n.start .. "/" .. n.length .. "/" .. n.velocity, before[i], "note " .. i .. " as played")
-      end
-      local seen = {}
-      for _, ev in ipairs(layout.score.events) do
-        for _, n in ipairs(ev.notes) do
-          seen[n.index] = true
-          eq(
-            math.abs(played[n.index].start - (ev.start + n.offset)) < 1e-9,
-            true,
-            "the offset from the written place is the played one"
-          )
-        end
-      end
-      local count = 0
-      for _ in pairs(seen) do
-        count = count + 1
-      end
-      eq(count, #played, "each played note is in one written chord")
-      local raw = model.text(model.layout(played, { length = 4, clef = "treble", settings = { mode = "raw" } }))
-      eq(raw ~= model.text(layout), true, "the raw view writes the strums note for note")
     end
   end
-)
+  local count = 0
+  for _ in pairs(seen) do
+    count = count + 1
+  end
+  eq(count, #played, "each played note is in one written chord")
+  local raw = model.text(model.layout(played, { length = 4, clef = "treble", settings = { mode = "raw" } }))
+  eq(raw ~= model.text(layout), true, "the raw view writes the strums note for note")
+end)
 
 -- Editing ----------------------------------------------------------------------------------
 
@@ -567,102 +552,97 @@ test("notation: :notation opens the clip under the cursor, with the keyboard", f
   eq(mapped, "notation", "and the arrange view has a key for it")
 end)
 
-test(
-  "notation: insert mode enters notes by letter, nearest the note before, replaces a sketch's voice, and takes the key's sharps and flats",
-  function()
-    do
-      local view, clip = song()
-      keys("icdeb")
-      eq(
-        notes_of(clip),
-        "C4@0+1 D4@1+1 E4@2+1 B3@3+1",
-        "quarters by letter, B below C rather than above (each as long as its value)"
-      )
-      keys("<Esc>")
-      view:set(39, 0)
-      keys("i4ga'")
-      eq(
-        notes_of(clip),
-        "G4@0+0.5 A5@0.5+0.5 D4@1+1 E4@2+1 B3@3+1",
-        "eighths replace what was there; ' lifts the last an octave"
-      )
-    end
-    do
-      local _, clip = song({ N(60, 0, 1), N(62, 1, 1), N(64, 2, 1), N(65, 3, 1) })
-      keys("0g5igeaa")
-      eq(notes_of(clip), "G3@0+1 E3@1+1 A3@2+1 A3@3+1", "each letter replaces the quarter it is written on")
-    end
-    do
-      local view, clip = song()
-      paw.cmd("notation.key", { "D", "major" })
-      api.undo_checkpoint()
-      keys("if")
-      eq(notes_of(clip), "F#4@0+1", "f is F sharp in D major")
-      keys("+c-")
-      eq(notes_of(clip), "G4@0+1 C4@1+1", "+ raises the F sharp to G; c is C sharp, and - lowers it to C natural")
-      eq(model_text_has(view, "q G4 q Cn4"), true, "written as a C with a natural sign")
-    end
-    do
-      song()
-      keys("iv<Esc>")
-      local view, clip = song()
-      keys("ic<Esc>")
-      eq(notes_of(clip), "C4@0+1", "the note entered")
-      eq(model_text_has(view, "q C4"), true, "in voice 1, written on the staff")
-    end
-  end
-)
+test("notation: insert mode enters notes by letter, nearest the note before", function()
+  local view, clip = song()
+  keys("icdeb")
+  eq(
+    notes_of(clip),
+    "C4@0+1 D4@1+1 E4@2+1 B3@3+1",
+    "quarters by letter, B below C rather than above (each as long as its value)"
+  )
+  keys("<Esc>")
+  view:set(39, 0)
+  keys("i4ga'")
+  eq(
+    notes_of(clip),
+    "G4@0+0.5 A5@0.5+0.5 D4@1+1 E4@2+1 B3@3+1",
+    "eighths replace what was there; ' lifts the last an octave"
+  )
+end)
 
-test(
-  "notation: chords with capitals, rests, dots, the value keys, and normal keys move by lines and spaces and edit the note",
-  function()
-    do
-      local view, clip = song(nil, 8)
-      keys("iCEg")
-      eq(notes_of(clip), "C4@0+1 E4@0+1 G4@0+1", "C and E stay, g steps on")
-      keys("6.c")
-      eq(notes_of(clip), "C4@0+1 E4@0+1 G4@0+1 C5@1+3", "a dotted half")
-      keys("r")
-      eq(view.beat, 7, "a rest steps on by the value")
-      keys("<BS><BS>")
-      eq(notes_of(clip), "C4@0+1 E4@0+1 G4@0+1", "backspace steps back and removes")
-    end
-    do
-      local view, clip = song({ N(64, 0, 1), N(67, 3, 1) })
-      view:set(37, 0)
-      keys("k")
-      eq(view.step, 38, "k: up a line or space")
-      keys("j<C-a>")
-      eq(notes_of(clip), "F4@0+1 G4@3+1", "Ctrl-a sharpens the E: E sharp")
-      keys("<C-x><A-k>")
-      eq(view:note() and select(3, view:note()).alter, 0, "spelled F natural")
-      eq(notes_of(clip), "F4@0+1 G4@3+1", "flatten back, then up a step of the key")
-      keys("}")
-      eq(notes_of(clip), "F5@0+1 G4@3+1", "up an octave")
-      keys("<A-l>")
-      eq(notes_of(clip), "F5@0+2 G4@3+1", "lengthened by the chosen quarter: a half note")
-      keys("g.")
-      eq(notes_of(clip), "F5@0+3 G4@3+1", "dotted")
-      keys("x")
-      eq(notes_of(clip), "G4@3+1", "deleted")
-      keys("u")
-      eq(notes_of(clip), "F5@0+3 G4@3+1", "and back with undo")
-    end
-    do
-      local view, clip = song({ { pitch = 64, start = 0.02, length = 0.95, velocity = 77 } })
-      view:set(37, 0)
-      keys("<A-k>")
-      local n = clip:notes()[1]
-      eq(n.start, 0.02, "moving it up a step keeps when it was played")
-      keys("<A-l>")
-      n = clip:notes()[1]
-      eq(n.start, 0.02, "lengthened, it still starts as played")
-      eq(math.abs(n.length - 1.95) < 1e-9, true, "and played as much longer as it is written longer")
-      eq(n.velocity, 77, "as loud as it was")
-      eq(model_text_has(view, "h F4"), true, "written a half note")
-    end
-  end
-)
+test("notation: notes entered a little under a sketch's staff replace what that voice had there", function()
+  local _, clip = song({ N(60, 0, 1), N(62, 1, 1), N(64, 2, 1), N(65, 3, 1) })
+  keys("0g5igeaa")
+  eq(notes_of(clip), "G3@0+1 E3@1+1 A3@2+1 A3@3+1", "each letter replaces the quarter it is written on")
+end)
+
+test("notation: entering in a key takes its sharps and flats; + and - change the last note", function()
+  local view, clip = song()
+  paw.cmd("notation.key", { "D", "major" })
+  api.undo_checkpoint()
+  keys("if")
+  eq(notes_of(clip), "F#4@0+1", "f is F sharp in D major")
+  keys("+c-")
+  eq(notes_of(clip), "G4@0+1 C4@1+1", "+ raises the F sharp to G; c is C sharp, and - lowers it to C natural")
+  eq(model_text_has(view, "q G4 q Cn4"), true, "written as a C with a natural sign")
+end)
+
+test("notation: a clip opened is entered in voice 1, whatever voice the clip before was entered in", function()
+  song()
+  keys("iv<Esc>")
+  local view, clip = song()
+  keys("ic<Esc>")
+  eq(notes_of(clip), "C4@0+1", "the note entered")
+  eq(model_text_has(view, "q C4"), true, "in voice 1, written on the staff")
+end)
+
+test("notation: chords with capitals, rests, dots and the value keys", function()
+  local view, clip = song(nil, 8)
+  keys("iCEg")
+  eq(notes_of(clip), "C4@0+1 E4@0+1 G4@0+1", "C and E stay, g steps on")
+  keys("6.c")
+  eq(notes_of(clip), "C4@0+1 E4@0+1 G4@0+1 C5@1+3", "a dotted half")
+  keys("r")
+  eq(view.beat, 7, "a rest steps on by the value")
+  keys("<BS><BS>")
+  eq(notes_of(clip), "C4@0+1 E4@0+1 G4@0+1", "backspace steps back and removes")
+end)
+
+test("notation: normal keys move by lines and spaces and edit the note under the cursor", function()
+  local view, clip = song({ N(64, 0, 1), N(67, 3, 1) })
+  view:set(37, 0)
+  keys("k")
+  eq(view.step, 38, "k: up a line or space")
+  keys("j<C-a>")
+  eq(notes_of(clip), "F4@0+1 G4@3+1", "Ctrl-a sharpens the E: E sharp")
+  keys("<C-x><A-k>")
+  eq(view:note() and select(3, view:note()).alter, 0, "spelled F natural")
+  eq(notes_of(clip), "F4@0+1 G4@3+1", "flatten back, then up a step of the key")
+  keys("}")
+  eq(notes_of(clip), "F5@0+1 G4@3+1", "up an octave")
+  keys("<A-l>")
+  eq(notes_of(clip), "F5@0+2 G4@3+1", "lengthened by the chosen quarter: a half note")
+  keys("g.")
+  eq(notes_of(clip), "F5@0+3 G4@3+1", "dotted")
+  keys("x")
+  eq(notes_of(clip), "G4@3+1", "deleted")
+  keys("u")
+  eq(notes_of(clip), "F5@0+3 G4@3+1", "and back with undo")
+end)
+
+test("notation: a note played loosely keeps its timing when it is edited", function()
+  local view, clip = song({ { pitch = 64, start = 0.02, length = 0.95, velocity = 77 } })
+  view:set(37, 0)
+  keys("<A-k>")
+  local n = clip:notes()[1]
+  eq(n.start, 0.02, "moving it up a step keeps when it was played")
+  keys("<A-l>")
+  n = clip:notes()[1]
+  eq(n.start, 0.02, "lengthened, it still starts as played")
+  eq(math.abs(n.length - 1.95) < 1e-9, true, "and played as much longer as it is written longer")
+  eq(n.velocity, 77, "as loud as it was")
+  eq(model_text_has(view, "h F4"), true, "written a half note")
+end)
 
 local function played(clip)
   local out = {}
@@ -1297,55 +1277,57 @@ for _, name in ipairs({ "terminal", "window" }) do
 end
 
 test(
-  "notation terminal and window: a double click enters notes; in insert mode a click enters one and the note to enter follows the pointer",
+  "notation terminal: a double click enters notes; in insert mode a click enters one and the shadow note follows the pointer",
   function()
-    do
-      local view, clip = terminal_song(nil)
-      view.value = 0.5
-      local x, y = cell(view, 1, 39)
-      m("down", x, y)
-      m("up", x, y)
-      m("down", x, y)
-      m("up", x, y)
-      eq(paw.keymap.mode, "i", "a double click enters notes")
-      eq(notes_of(clip), "", "and enters nothing itself")
-      local hx, hy = cell(view, 2, 41)
-      m("move", hx, hy, "")
-      local screen = shot()
-      eq(screen[hy + 1]:find("██", 1, true) ~= nil, true, "the note to enter is drawn where the pointer is")
-      eq(view.cell_hover and view.cell_hover.step, 41, "the shadow note follows the pointer")
-      paw.mouse.forget()
-      m("down", x, y)
-      m("up", x, y)
-      eq(notes_of(clip), "G4@1+0.5", "a click enters an eighth G on beat two")
-      keys("<Esc>")
+    local view, clip = terminal_song(nil)
+    view.value = 0.5
+    local x, y = cell(view, 1, 39)
+    m("down", x, y)
+    m("up", x, y)
+    m("down", x, y)
+    m("up", x, y)
+    eq(paw.keymap.mode, "i", "a double click enters notes")
+    eq(notes_of(clip), "", "and enters nothing itself")
+    local hx, hy = cell(view, 2, 41)
+    m("move", hx, hy, "")
+    local screen = shot()
+    eq(screen[hy + 1]:find("██", 1, true) ~= nil, true, "the note to enter is drawn where the pointer is")
+    eq(view.cell_hover and view.cell_hover.step, 41, "the shadow note follows the pointer")
+    paw.mouse.forget()
+    m("down", x, y)
+    m("up", x, y)
+    eq(notes_of(clip), "G4@1+0.5", "a click enters an eighth G on beat two")
+    keys("<Esc>")
+  end
+)
+
+test(
+  "notation window: a double click enters notes there; in insert mode a click enters a note and the note to enter follows the pointer",
+  function()
+    local view, clip = song(nil, 4)
+    paw.ui.focus("notation")
+    paint(view)
+    view.value = 0.5
+    local x, y = spot(view, 1, 39)
+    pointer("double", x, y)
+    eq(paw.keymap.mode, "i", "a double click enters notes")
+    pointer("down", x, y)
+    pointer("up", x, y)
+    eq(notes_of(clip), "", "the double click's own second press enters nothing")
+    local hx, hy = spot(view, 2, 41)
+    paw.canvas.pointer("notation", { kind = "hover", x = hx, y = hy })
+    eq(view.gui.hover and view.gui.hover.step, 41, "the note to enter follows the pointer")
+    local drawing = paw.canvas.paint("notation", 1100, 560, { glyphs = true })
+    local in_caret, heads = false, 0
+    for _, op in ipairs(drawing.ops) do
+      if op[1] == "layer" then in_caret = op[2] == "caret" end
+      if in_caret and op[1] == "g" and op[5] == 0xE0A4 then heads = heads + 1 end
     end
-    do
-      local view, clip = song(nil, 4)
-      paw.ui.focus("notation")
-      paint(view)
-      view.value = 0.5
-      local x, y = spot(view, 1, 39)
-      pointer("double", x, y)
-      eq(paw.keymap.mode, "i", "a double click enters notes")
-      pointer("down", x, y)
-      pointer("up", x, y)
-      eq(notes_of(clip), "", "the double click's own second press enters nothing")
-      local hx, hy = spot(view, 2, 41)
-      paw.canvas.pointer("notation", { kind = "hover", x = hx, y = hy })
-      eq(view.gui.hover and view.gui.hover.step, 41, "the note to enter follows the pointer")
-      local drawing = paw.canvas.paint("notation", 1100, 560, { glyphs = true })
-      local in_caret, heads = false, 0
-      for _, op in ipairs(drawing.ops) do
-        if op[1] == "layer" then in_caret = op[2] == "caret" end
-        if in_caret and op[1] == "g" and op[5] == 0xE0A4 then heads = heads + 1 end
-      end
-      eq(heads, 1, "drawn half transparent in the caret's layer")
-      pointer("down", x, y)
-      pointer("up", x, y)
-      eq(notes_of(clip), "G4@1+0.5", "a click enters an eighth G on beat two")
-      keys("<Esc>")
-    end
+    eq(heads, 1, "drawn half transparent in the caret's layer")
+    pointer("down", x, y)
+    pointer("up", x, y)
+    eq(notes_of(clip), "G4@1+0.5", "a click enters an eighth G on beat two")
+    keys("<Esc>")
   end
 )
 
@@ -1619,75 +1601,75 @@ end)
 
 -- The pointer's place in time ----------------------------------------------------------------
 
+test("notation pointer: a click lands on the chosen value within the beat", function()
+  local _, model = load()
+  local four, six = model.meter(4, 4), model.meter(6, 8)
+  eq(model.snap(four, 1.2, 0.5), 1, "an eighth: to the eighth before")
+  eq(model.snap(four, 1.3, 0.5), 1.5, "or after")
+  eq(model.snap(four, 1.4, 1 / 3), 4 / 3, "a triplet eighth: to a third of the beat")
+  eq(model.snap(four, 2.6, 2), 3, "a half: to a beat, not only to the bar's halves")
+  eq(model.snap(four, 3.95, 1), 3, "never past the last place in the bar")
+  eq(model.snap(four, 3.95, 0.25), 3.75, "nor for a sixteenth")
+  eq(model.snap(six, 0.7, 0.5), 0.5, "6/8: eighths in the dotted quarter's beat")
+  eq(model.snap(six, 1.3, 1), 1.5, "a quarter in 6/8 counts from each dotted quarter")
+end)
+
 test(
-  "notation pointer: a click snaps to the chosen value within the beat, in the terminal and the window, Alt-click to the grid",
+  "notation pointer: in the terminal a click and an insert-mode click snap to the value, so typing after stays on the beat",
   function()
-    do
-      local _, model = load()
-      local four, six = model.meter(4, 4), model.meter(6, 8)
-      eq(model.snap(four, 1.2, 0.5), 1, "an eighth: to the eighth before")
-      eq(model.snap(four, 1.3, 0.5), 1.5, "or after")
-      eq(model.snap(four, 1.4, 1 / 3), 4 / 3, "a triplet eighth: to a third of the beat")
-      eq(model.snap(four, 2.6, 2), 3, "a half: to a beat, not only to the bar's halves")
-      eq(model.snap(four, 3.95, 1), 3, "never past the last place in the bar")
-      eq(model.snap(four, 3.95, 0.25), 3.75, "nor for a sixteenth")
-      eq(model.snap(six, 0.7, 0.5), 0.5, "6/8: eighths in the dotted quarter's beat")
-      eq(model.snap(six, 1.3, 1), 1.5, "a quarter in 6/8 counts from each dotted quarter")
+    local notes = {}
+    for i = 0, 7 do
+      notes[#notes + 1] = N(60, i * 0.25, 0.25)
     end
-    do
-      local notes = {}
-      for i = 0, 7 do
-        notes[#notes + 1] = N(60, i * 0.25, 0.25)
-      end
-      local view, clip = terminal_song(notes)
-      local x, y = cell(view, 2.75, 39)
-      m("down", x, y)
-      m("up", x, y)
-      eq(view.beat, 3, "a quarter chosen: a click off the beat puts the cursor on the beat")
-      keys("ig")
-      eq(notes_of(clip):match("G4@3%+1") ~= nil, true, "a G typed there is a quarter on beat four, not tied eighths")
-      keys("<Esc>")
-      shot()
-      paw.mouse.forget()
-      view.value = 0.5
-      keys("i")
-      local x2, y2 = cell(view, 2.4, 37)
-      m("down", x2, y2)
-      m("up", x2, y2)
-      eq(notes_of(clip):match("E4@2%.5%+0%.5") ~= nil, true, "in insert mode a click enters an eighth on an eighth")
-      keys("<Esc>")
-    end
-    do
-      local view, clip = song(nil, 4)
-      paw.ui.focus("notation")
-      view.value = 0.5
-      paint(view)
-      local x, y = spot(view, 1.2, 39)
-      pointer("down", x, y)
-      pointer("up", x, y)
-      eq(view.beat, 1, "an eighth chosen: the cursor on the eighth before")
-      x, y = spot(view, 1.3, 39)
-      pointer("down", x, y)
-      pointer("up", x, y)
-      eq(view.beat, 1.5, "or after")
-      pointer("down", x, y, { alt = true })
-      pointer("up", x, y, { alt = true })
-      eq(view.beat, 1.25, "Alt-click: on the sixteenths' grid")
-      keys("i")
-      x, y = spot(view, 2.2, 39)
-      pointer("down", x, y)
-      pointer("up", x, y)
-      eq(notes_of(clip), "G4@2+0.5", "in insert mode a click enters an eighth on beat three")
-      view.triplets = true
-      x, y = spot(view, 0.4, 39)
-      pointer("down", x, y)
-      pointer("up", x, y)
-      eq(notes_of(clip):match("G4@0%.333333%+0%.333333") ~= nil, true, "in triplets, on a third of the beat")
-      view.triplets = false
-      keys("<Esc>")
-    end
+    local view, clip = terminal_song(notes)
+    local x, y = cell(view, 2.75, 39)
+    m("down", x, y)
+    m("up", x, y)
+    eq(view.beat, 3, "a quarter chosen: a click off the beat puts the cursor on the beat")
+    keys("ig")
+    eq(notes_of(clip):match("G4@3%+1") ~= nil, true, "a G typed there is a quarter on beat four, not tied eighths")
+    keys("<Esc>")
+    shot()
+    paw.mouse.forget()
+    view.value = 0.5
+    keys("i")
+    local x2, y2 = cell(view, 2.4, 37)
+    m("down", x2, y2)
+    m("up", x2, y2)
+    eq(notes_of(clip):match("E4@2%.5%+0%.5") ~= nil, true, "in insert mode a click enters an eighth on an eighth")
+    keys("<Esc>")
   end
 )
+
+test("notation pointer: in the window a click snaps to the value, Alt-click to the grid", function()
+  local view, clip = song(nil, 4)
+  paw.ui.focus("notation")
+  view.value = 0.5
+  paint(view)
+  local x, y = spot(view, 1.2, 39)
+  pointer("down", x, y)
+  pointer("up", x, y)
+  eq(view.beat, 1, "an eighth chosen: the cursor on the eighth before")
+  x, y = spot(view, 1.3, 39)
+  pointer("down", x, y)
+  pointer("up", x, y)
+  eq(view.beat, 1.5, "or after")
+  pointer("down", x, y, { alt = true })
+  pointer("up", x, y, { alt = true })
+  eq(view.beat, 1.25, "Alt-click: on the sixteenths' grid")
+  keys("i")
+  x, y = spot(view, 2.2, 39)
+  pointer("down", x, y)
+  pointer("up", x, y)
+  eq(notes_of(clip), "G4@2+0.5", "in insert mode a click enters an eighth on beat three")
+  view.triplets = true
+  x, y = spot(view, 0.4, 39)
+  pointer("down", x, y)
+  pointer("up", x, y)
+  eq(notes_of(clip):match("G4@0%.333333%+0%.333333") ~= nil, true, "in triplets, on a third of the beat")
+  view.triplets = false
+  keys("<Esc>")
+end)
 
 -- Engraving detail (Gould, Behind Bars) --------------------------------------------------------
 

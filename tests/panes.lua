@@ -203,7 +203,8 @@ test(
     eq(now.view, "arrange", "the keyboard is back where it was")
     paw.ui.hide("panes_probe")
     paw.ui.views:remove("panes_probe")
-  end
+  end,
+  { tier = "window" }
 )
 
 test("panes: keys typed in the main window while a view is popped out go to the window before it", function()

@@ -89,7 +89,7 @@ test("a view drawn in cells shows braille as dots in a window", function()
   eq(table.concat(text):find("[\226][\160-\163]") == nil, true, "no braille is left to the font")
   eq(#dots(drawing.ops), 9, "its dots are drawn instead")
   paw.canvas.close("braille_probe")
-end)
+end, { tier = "window" })
 
 test("a curve in a window is drawn in braille dots, as in the terminal", function()
   start()
@@ -108,7 +108,7 @@ test("a curve in a window is drawn in braille dots, as in the terminal", functio
   )
   eq(#dots(drawing.ops) > 20, true, "but as dots")
   paw.canvas.close("curve_probe")
-end)
+end, { tier = "window" })
 
 test("a curve in a window is drawn in sextants as rectangles, the font having none", function()
   start()
@@ -127,7 +127,7 @@ test("a curve in a window is drawn in sextants as rectangles, the font having no
   eq(rects > 20, true, "but rectangles of half a cell")
   paw.canvas.close("curve_probe")
   paw.opt.curve_glyphs = "sextant"
-end)
+end, { tier = "window" })
 
 -- Comping with the mouse ---------------------------------------------------------------
 

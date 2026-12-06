@@ -244,3 +244,17 @@ test("audio clips report their waveform", function()
   eq(paw.frontend.state(-1).clips[1].waveform ~= before, true, "and it changes with the clip")
   fails(function() t:add_clip({ start = 2, length = 1 }):peaks(4) end, "only audio clips", "MIDI clip")
 end)
+
+test("drums respond to the General MIDI drum notes", function()
+  fresh()
+  local t = paw.add_part({ name = "drums" })
+  t:add_device("drums")
+  t:add_clip({
+    start = 0,
+    length = 4,
+    notes = { { pitch = 36, start = 0, length = 0.25 }, { pitch = 42, start = 1, length = 0.25 } },
+  })
+  eq(paw.render(scratch .. "/kick.wav", { start = 0, ["end"] = 0.5, tail = 0 }).peak > 0.1, true, "kick")
+  eq(paw.render(scratch .. "/hat.wav", { start = 1, ["end"] = 1.2, tail = 0 }).peak > 0.02, true, "hat")
+  eq(paw.render(scratch .. "/rest.wav", { start = 3, ["end"] = 4, tail = 0 }).peak < 0.001, true, "rest")
+end)

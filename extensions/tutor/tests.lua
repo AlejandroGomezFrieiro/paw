@@ -178,7 +178,7 @@ do
       local t = start()
       play_lesson(t, n)
       t.quit()
-    end)
+    end, { tier = "release" })
   end
 end
 
@@ -236,6 +236,37 @@ test("tutor: a finished lesson says so, and the next one follows", function()
   eq(tutor.state().lesson, "finding", "on to lesson 14")
   eq(tutor.state().step, 1, "at its first step")
   tutor.quit()
+end)
+
+test("tutor: every lesson opens on its first step, and skipping a step never jumps over the next one", function()
+  local tutor = start()
+  local problems = {}
+  for n, lesson in ipairs(tutor.lessons) do
+    if lesson.test and lesson.test.before then lesson.test.before() end
+    tutor.start(n, { fresh = true, force = true })
+    eq(
+      paw.ui.float and paw.ui.float.title,
+      "Lesson " .. n .. ": " .. lesson.title,
+      lesson.id .. ": the introduction is shown"
+    )
+    type_keys("<Esc>")
+    eq(tutor.state().step, 1, lesson.id .. ": the tutor is on its first step")
+    eq(
+      panel_text():find(require("tutor.panel").keys(lesson.steps[1].say), 1, true) ~= nil,
+      true,
+      lesson.id .. ": the panel says what to do first"
+    )
+    while not tutor.state().finished do
+      local i = tutor.state().step
+      type_keys("<leader>hn")
+      if not tutor.state().finished and tutor.state().step ~= i + 1 then
+        problems[#problems + 1] = string.format("%s: step %d was passed without being done", lesson.id, i + 1)
+      end
+    end
+    if lesson.test and lesson.test.after then lesson.test.after() end
+  end
+  tutor.quit()
+  if #problems > 0 then error(table.concat(problems, "\n"), 0) end
 end)
 
 -- The learner's own project ---------------------------------------------------------

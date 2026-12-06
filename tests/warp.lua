@@ -101,18 +101,16 @@ test("a render made while a stretch is being made waits for it, and is the same 
   eq(clip.stretching, true, "being made")
   local first = samples(render({ tail = 0, bits = 16, threads = 1 }))
   settled()
-  do
-    local again = samples(render({ tail = 0, bits = 16, threads = 1 }))
-    eq(#again, #first, "as long")
-    local differ
-    for i = 1, #first do
-      if first[i] ~= again[i] then
-        differ = i
-        break
-      end
+  local again = samples(render({ tail = 0, bits = 16, threads = 1 }))
+  eq(#again, #first, "as long")
+  local differ
+  for i = 1, #first do
+    if first[i] ~= again[i] then
+      differ = i
+      break
     end
-    eq(differ, nil, "the same samples")
   end
+  eq(differ, nil, "the same samples")
 end)
 
 -- Warp markers ----------------------------------------------------------------------

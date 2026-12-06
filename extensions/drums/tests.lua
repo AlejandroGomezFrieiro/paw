@@ -437,6 +437,22 @@ test("drums: the key bar shows only keys that are mapped", function()
   eq(table.concat(paw.ui.keybar.check(), ", "), "", "keys shown with nothing mapped to them")
 end)
 
+test("drums: the grid opens on a double click of a drum part's clip only", function()
+  load()
+  fresh()
+  local keys_part = paw.add_part({ name = "Keys" })
+  keys_part:add_device("synth")
+  local other = keys_part:add_clip({ start = 0, length = 4 })
+  paw.frontend.act.open_clip(other.id)
+  eq(paw.ui.visible("drums"), false, "not for a clip of another part")
+  eq(paw.ui.focused, "pianoroll", "which opens in the piano roll")
+  local beat = drums.make_part({ name = "Beat" })
+  local clip = beat:add_clip({ start = 0, length = 4 })
+  paw.frontend.act.open_clip(clip.id)
+  eq(paw.ui.visible("drums"), true, "a drum part's clip opens the drum grid")
+  eq(paw.ui.views:get("drums").clip_id, clip.id, "on that clip")
+end)
+
 -- The pointer ----------------------------------------------------------------------
 -- The grid is one view for both frontends: a window is sent its scene
 -- (paw/scene.tl) and a press there goes through the grid's hit regions in
@@ -755,6 +771,12 @@ test("drums: drums.kit makes a drum part that plays the files", function()
   near(T.channel_peaks(info, 0.51, 0.59), 0.25, 0.01, "the snare file")
   near(T.channel_peaks(info, 1.01, 1.09), 0.2, 0.01, "the one it did not know")
   eq(T.channel_peaks(info, 0.15, 0.45) < 0.001, true, "and nothing between")
+
+  local path = T.scratch .. "/drums-kit.json"
+  paw.project.save(path)
+  paw.project.load(path)
+  info = T.render({ bits = 16, ["end"] = 4, tail = 0 })
+  near(T.channel_peaks(info, 0.01, 0.09), 0.5, 0.01, "the kick after opening the project again")
 end)
 
 test("drums: a pad's level, pan, tuning and group are set, and undone", function()

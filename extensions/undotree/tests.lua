@@ -344,7 +344,7 @@ test("undotree: in a window of its own it takes keys and clicks as in the termin
   paw.canvas.key("undotree", "q")
   eq(paw.canvas.open_views.undotree, nil, "q closes the window")
   eq(paw.ui.focused, "arrange", "and the keyboard goes back")
-end)
+end, { tier = "window" })
 
 --- What a painted window of the tree drew: its nodes (the round rectangles,
 --- by state, newest first), its texts and its paths.
@@ -408,4 +408,4 @@ test("undotree: the painted window draws the tree, goes where a node is clicked 
   eq(api.undo_current(), s3, "k and Enter go to the node above")
   paw.canvas.key("undotree_paint", "q")
   eq(paw.canvas.open_views.undotree_paint, nil, "q closes the window")
-end)
+end, { tier = "window" })

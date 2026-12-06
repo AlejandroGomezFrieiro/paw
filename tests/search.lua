@@ -83,34 +83,29 @@ end
 
 -- Regular expressions -----------------------------------------------------------------
 
--- The picker's modes ---------------------------------------------------------------------
-
 test("search: regular expressions become Lua patterns", function()
   local function find(re, s) return (paw.regex.compile(re):find(s)) end
-  local cases = {
-    { "pizz|spicc", "Violins spicc", 9 },
-    { "(pizz|spicc)ato", "pizzato", 1 },
-    { "^la$", "la", 1 },
-    { "^la$", "lala", nil },
-    { "\\d+ bars", "in 12 bars", 4 },
-    { "colou?r", "color", 1 },
-    { "a{2,3}", "baaa", 2 },
-    { "[a-c]x", "zbx", 2 },
-    { "1.5", "1x5", 1 },
-    { "1\\.5", "1x5", nil },
-    { "a-b", "a-b", 1 },
-    { "verse", "VERSE", 1 },
-    { "Verse", "VERSE", nil },
-    { "\\D", "1a", 2 },
-  }
-  for _, c in ipairs(cases) do
-    eq(find(c[1], c[2]), c[3], c[1] .. " in " .. c[2])
-  end
+  eq(find("pizz|spicc", "Violins spicc"), 9, "alternatives")
+  eq(find("(pizz|spicc)ato", "pizzato"), 1, "a group of alternatives")
+  eq(find("^la$", "la"), 1, "anchors")
+  eq(find("^la$", "lala"), nil, "anchors hold")
+  eq(find("\\d+ bars", "in 12 bars"), 4, "\\d and +")
+  eq(find("colou?r", "color"), 1, "?")
+  eq(find("a{2,3}", "baaa"), 2, "{n,m}")
+  eq(find("[a-c]x", "zbx"), 2, "a class")
+  eq(find("1.5", "1x5"), 1, "a dot is any character")
+  eq(find("1\\.5", "1x5"), nil, "an escaped dot is a dot")
+  eq(find("a-b", "a-b"), 1, "a dash is a dash")
+  eq(find("verse", "VERSE"), 1, "lower case ignores case")
+  eq(find("Verse", "VERSE"), nil, "a capital matches case")
+  eq(find("\\D", "1a"), 2, "an upper-case class is not a capital")
   local re, err = paw.regex.try("(ab)+")
   eq(re, nil, "a group cannot repeat")
   has(err, "cannot repeat", "and says so")
   eq(paw.regex.try("[ab"), nil, "an open class is an error")
 end)
+
+-- The picker's modes ---------------------------------------------------------------------
 
 test("search: fuzzy terms as fzf's, exact mode and regex mode", function()
   local function ranked(query, list, mode)
@@ -175,6 +170,12 @@ test("search: Ctrl-q sends what matches, or what is marked, to the quickfix list
   list = paw.qf.current()
   eq(#list.entries, 2, "Tab marks; the marked go")
   paw.qf.close()
+  paw.pick("parts")
+  paw.keymap.feed("<C-a>")
+  eq(#pick.state().marked, 4, "Ctrl-a marks every line")
+  paw.keymap.feed("<C-a>")
+  eq(#pick.state().marked, 0, "and again none")
+  paw.keymap.feed("<Esc>")
 end)
 
 test("search: Ctrl-v, Ctrl-x and Ctrl-t open what is chosen beside, below, in a tab", function()
@@ -238,51 +239,6 @@ test("search: Ctrl-Up and Ctrl-Down step through what was typed before; resume a
   paw.keymap.feed("<C-r><C-r><Esc>")
 end)
 
--- Sources over the project --------------------------------------------------------------
-
--- The project's text -------------------------------------------------------------------
-
-test("search: :vimgrep fills the quickfix list from every kind of text, and :cdo acts on it", function()
-  local s = song()
-  paw.commands.exec("vimgrep /pizz/j")
-  local list = paw.qf.current()
-  eq(list.title, "vimgrep /pizz/", "titled by the pattern")
-  local fields = {}
-  for _, e in ipairs(list.entries) do
-    fields[#fields + 1] = e.text:match("^(%a+):")
-  end
-  eq(table.concat(fields, " "), "clip clip clip region", "clips and the region")
-  paw.commands.exec("vimgrep /^l[ao]$/j lyric")
-  eq(#paw.qf.current().entries, 2, "only lyrics")
-  with_notation()
-  paw.commands.exec("vimgrep /^staccato$/ art")
-  eq(paw.ui.focused, "pianoroll", "the first is gone to")
-  paw.commands.exec("vimgrep /^Viol/j part")
-  paw.commands.exec("cdo part.mute")
-  eq(s.violins.mute and s.violas.mute and not s.piano.mute, true, ":cdo mutes the parts found")
-  paw.commands.exec("vimgrep /nothing at all/")
-  eq(paw.qf.current().title, "vimgrep /^Viol/", "nothing found leaves the list")
-end)
-
-test("search: a clip or a part that goes while :vimgrep reads leaves the records of the others", function()
-  local s = song()
-  with_notation()
-  local texts, gone = {}, false
-  paw.grep.sources:get("clips")(function(r)
-    texts[#texts + 1] = r.text
-    if not gone then
-      gone = true
-      api.clip_remove(s.p1.id)
-      api.part_remove(s.violas.id)
-    end
-  end)
-  eq(
-    table.concat(texts, " "),
-    "pizz arco pizz 2 Verse la staccato lo",
-    "the rest of the part, not the part that went, then the piano"
-  )
-end)
-
 test("search: every picker opens and draws", function()
   song()
   for name in pairs(pick.sources:entries()) do
@@ -294,6 +250,8 @@ test("search: every picker opens and draws", function()
     end
   end
 end)
+
+-- Sources over the project --------------------------------------------------------------
 
 test("search: notes by lyric and articulation, drawn in a small piano roll", function()
   local s = song()
@@ -325,6 +283,65 @@ test("search: regions, help tags, the Lua API and the undo history as pickers", 
   paw.pick("extensions")
   eq(#pick.state().matches > 0, true, "the extensions")
   paw.keymap.feed("<Esc>")
+end)
+
+-- The project's text -------------------------------------------------------------------
+
+test("search: :vimgrep fills the quickfix list from every kind of text, and :cdo acts on it", function()
+  local s = song()
+  paw.commands.exec("vimgrep /pizz/j")
+  local list = paw.qf.current()
+  eq(list.title, "vimgrep /pizz/", "titled by the pattern")
+  local fields = {}
+  for _, e in ipairs(list.entries) do
+    fields[#fields + 1] = e.text:match("^(%a+):")
+  end
+  eq(table.concat(fields, " "), "clip clip clip region", "clips and the region")
+  paw.commands.exec("vimgrep /^l[ao]$/j lyric")
+  eq(#paw.qf.current().entries, 2, "only lyrics")
+  with_notation()
+  paw.commands.exec("vimgrep /^staccato$/ art")
+  eq(paw.ui.focused, "pianoroll", "the first is gone to")
+  paw.commands.exec("vimgrep /^Viol/j part")
+  paw.commands.exec("cdo part.mute")
+  eq(s.violins.mute and s.violas.mute and not s.piano.mute, true, ":cdo mutes the parts found")
+  paw.commands.exec("vimgrep /nothing at all/")
+  eq(paw.qf.current().title, "vimgrep /^Viol/", "nothing found leaves the list")
+end)
+
+test("search: after an edit with a key, :vimgrep and a query find what the edit left", function()
+  local s = song()
+  paw.keymap.feed(":vimgrep /pizz/j<CR>")
+  eq(#paw.query("note[pitch>=c6]"), 1, "the arco clip's C6")
+  -- `x` in the piano roll deletes the C6 of the arco clip.
+  local roll = paw.ui.views:get("pianoroll")
+  roll:edit(s.p2)
+  paw.ui.focus("pianoroll")
+  roll:set(84, 0)
+  paw.keymap.feed("x")
+  paw.flush()
+  eq(#paw.query("note[pitch>=c6]"), 0, "the query sees the edit")
+  paw.keymap.feed("<Esc>:vimgrep /pizz/j<CR>")
+  eq(#paw.qf.current().entries, 4, "the same places")
+end)
+
+test("search: a clip or a part that goes while :vimgrep reads leaves the records of the others", function()
+  local s = song()
+  with_notation()
+  local texts, gone = {}, false
+  paw.grep.sources:get("clips")(function(r)
+    texts[#texts + 1] = r.text
+    if not gone then
+      gone = true
+      api.clip_remove(s.p1.id)
+      api.part_remove(s.violas.id)
+    end
+  end)
+  eq(
+    table.concat(texts, " "),
+    "pizz arco pizz 2 Verse la staccato lo",
+    "the rest of the part, not the part that went, then the piano"
+  )
 end)
 
 test("search: the live grep picker finds any text, and goes there", function()
@@ -423,6 +440,21 @@ test("search: queries find nodes by kind, fields and where they sit", function()
   has(err, "no kind `chord`", "and an unknown kind")
 end)
 
+test("search: / in the arrange view goes to the clips and parts that a name holds", function()
+  local s = song()
+  local function at() return paw.api.part_get(paw.cursor.part_id(), "name") .. " " .. paw.cursor.beat end
+  paw.cursor.set_part(s.piano.id)
+  paw.cursor.set_beat(0)
+  paw.keymap.feed("/PIZZ<CR>")
+  eq(at(), "Violins 8", "the next clip whose name holds it, in any case")
+  paw.keymap.feed("n")
+  eq(at(), "Violins 0", "n goes round to the first")
+  paw.keymap.feed("n")
+  eq(at(), "Violas 0", "then the next part at that beat")
+  paw.keymap.feed("/iano<CR>")
+  eq(at(), "Piano 0", "a part's name, at the cursor's beat")
+end)
+
 test("search: a field that an extension adds or replaces is read by its function", function()
   song()
   local core_vel, core_name = paw.query.fields:get("note vel"), paw.query.fields:get("clip name")
@@ -459,21 +491,6 @@ test("search: :select chooses the notes or clips found; :query only lists them",
 end)
 
 -- The tree's motions and text objects -------------------------------------------------------
-
-test("search: / in the arrange view goes to the clips and parts that a name holds", function()
-  local s = song()
-  local function at() return paw.api.part_get(paw.cursor.part_id(), "name") .. " " .. paw.cursor.beat end
-  paw.cursor.set_part(s.piano.id)
-  paw.cursor.set_beat(0)
-  paw.keymap.feed("/PIZZ<CR>")
-  eq(at(), "Violins 8", "the next clip whose name holds it, in any case")
-  paw.keymap.feed("n")
-  eq(at(), "Violins 0", "n goes round to the first")
-  paw.keymap.feed("n")
-  eq(at(), "Violas 0", "then the next part at that beat")
-  paw.keymap.feed("/iano<CR>")
-  eq(at(), "Piano 0", "a part's name, at the cursor's beat")
-end)
 
 test("search: ]c and [c go to the clips of the same kind, ]s [s [u ]u through groups", function()
   local s = song()

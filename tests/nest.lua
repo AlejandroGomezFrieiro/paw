@@ -1711,7 +1711,7 @@ local tempo_cases = {
 }
 
 test(
-  "a ritardando of the song over a block moves the notes of a subproject that follows the tempo, not those of one with its own",
+  "inside a subproject with its own tempo, grt and :tempo set its tempo, not the song's, u takes it back, and the lane and status line show it",
   function()
     local b = cue()
     paw.cursor.set_part(b.row)

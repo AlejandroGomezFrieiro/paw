@@ -191,43 +191,39 @@ test("grammar: > and < move what is written, with its ids", function()
   eq(written(view), "q C4 qr hr | R", "<ic: back")
 end)
 
-test(
-  "grammar: ! filters through a named filter or a shell command, and says so in a build without processes",
-  function()
-    do
-      local view = song("6c4d3e3f")
-      view:set(C4, 0)
-      keys("!ib<C-u>reverse<CR>")
-      eq(written(view), "qr s F4 s E4 e D4 h C4 | R", "!ib reverse: the line backwards")
-      keys("u")
-      keys("!ib<C-u>transpose 12<CR>")
-      eq(written(view), "h C5 e D5 s E5 s F5 qr | R", "!ib transpose 12")
-      keys("u")
-      keys("!ib<C-u>tac<CR>")
-      eq(written(view), "qr s F4 s E4 e D4 h C4 | R", "!ib tac: the same through the shell")
-      keys("u")
-      keys("!ib<C-u>sed s/D4/G4/<CR>")
-      eq(written(view), "h C4 e G4 s E4 s F4 qr | R", "sed changes a note")
-    end
-    do
-      local view = song("6c4d3e3f")
-      view:set(C4, 0)
-      -- A build of the web, as the pod has it: no processes.
-      local real = paw.api.build
-      paw.api.build = function() return { vm = "lua52", features = {} } end
-      T.after(function() paw.api.build = real end)
-      keys("!ib<C-u>tac<CR>")
-      eq(written(view), "h C4 e D4 s E4 s F4 qr | R", "nothing changes")
-      eq(
-        paw.ui.messages[#paw.ui.messages].text:find("! with a shell command needs processes", 1, true) ~= nil,
-        true,
-        "and the message names ! and processes"
-      )
-      keys("!ib<C-u>reverse<CR>")
-      eq(written(view), "qr s F4 s E4 e D4 h C4 | R", "a named filter still works")
-    end
-  end
-)
+test("grammar: ! filters through a named filter or a shell command", function()
+  local view = song("6c4d3e3f")
+  view:set(C4, 0)
+  keys("!ib<C-u>reverse<CR>")
+  eq(written(view), "qr s F4 s E4 e D4 h C4 | R", "!ib reverse: the line backwards")
+  keys("u")
+  keys("!ib<C-u>transpose 12<CR>")
+  eq(written(view), "h C5 e D5 s E5 s F5 qr | R", "!ib transpose 12")
+  keys("u")
+  keys("!ib<C-u>tac<CR>")
+  eq(written(view), "qr s F4 s E4 e D4 h C4 | R", "!ib tac: the same through the shell")
+  keys("u")
+  keys("!ib<C-u>sed s/D4/G4/<CR>")
+  eq(written(view), "h C4 e G4 s E4 s F4 qr | R", "sed changes a note")
+end)
+
+test("grammar: ! in a build without processes says so, and its named filters still work", function()
+  local view = song("6c4d3e3f")
+  view:set(C4, 0)
+  -- A build of the web, as the pod has it: no processes.
+  local real = paw.api.build
+  paw.api.build = function() return { vm = "lua52", features = {} } end
+  T.after(function() paw.api.build = real end)
+  keys("!ib<C-u>tac<CR>")
+  eq(written(view), "h C4 e D4 s E4 s F4 qr | R", "nothing changes")
+  eq(
+    paw.ui.messages[#paw.ui.messages].text:find("! with a shell command needs processes", 1, true) ~= nil,
+    true,
+    "and the message names ! and processes"
+  )
+  keys("!ib<C-u>reverse<CR>")
+  eq(written(view), "qr s F4 s E4 e D4 h C4 | R", "a named filter still works")
+end)
 
 test("grammar: . repeats an operator with its object, and each is one undo step", function()
   local view = song("cdef")

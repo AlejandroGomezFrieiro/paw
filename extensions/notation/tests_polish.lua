@@ -86,135 +86,128 @@ local function scale()
   return notes
 end
 
-test(
-  "notation: in the cell view hairpins run over barlines and end at a dynamic inside, and a low voice's stems stop at their system",
-  function()
-    do
-      local view = song(scale())
-      view:set(nil, 0)
-      keys("v6l<localleader>d<lt>f<CR>")
-      local rows = api.ui_snapshot(160, 50)
-      local pin, bottom
-      for i, row in ipairs(rows) do
-        if row:find("<─", 1, true) then pin = i end
-        if row:find("└", 1, true) and not bottom then bottom = i end
-      end
-      eq(pin ~= nil and bottom ~= nil, true, "a hairpin under the staff:\n" .. table.concat(rows, "\n"))
-      local line, under = cells(rows[bottom]), cells(rows[pin])
-      local barline
-      for x, ch in ipairs(line) do
-        if ch == "┴" and not barline then barline = x end
-      end
-      eq(under[barline + 2], "─", "past the barline between bars one and two:\n" .. rows[bottom] .. "\n" .. rows[pin])
-      local f = rows[pin]:find("f", 1, true)
-      eq(f ~= nil, true, "and the dynamic it reaches after it")
-    end
-    do
-      -- Whole notes over quarters: the only stems are the low voice's.
-      local notes = {}
-      for i = 0, 15 do
-        if i % 4 == 0 then notes[#notes + 1] = N(72, i, 4) end
-        local low = N(55 - (i % 3), i, 1)
-        low.meta = { notation = { voice = 2 } }
-        notes[#notes + 1] = low
-      end
-      song(notes, 16)
-      paw.cmd("notation.clef", { "treble" })
-      local rows = api.ui_snapshot(80, 100)
-      local numbers
-      for i, row in ipairs(rows) do
-        -- The second system's bar numbers: a row that starts with a number past 1.
-        local first = row:match("^%s+(%d+)%s")
-        if first and tonumber(first) > 1 and not numbers then numbers = i end
-      end
-      eq(numbers ~= nil, true, "two systems:\n" .. table.concat(rows, "\n"))
-      eq(
-        rows[numbers]:find("│", 1, true),
-        nil,
-        "nothing of the system above on its bar numbers:\n"
-          .. table.concat(rows, "\n", math.max(1, numbers - 12), numbers)
-      )
-    end
-    do
-      local view, clip = song(scale())
-      view:set(nil, 0)
-      keys("v6l<localleader>dp<lt>f<CR>")
-      local function velocities()
-        local out = {}
-        for i, n in ipairs(clip:notes()) do
-          out[i] = n.velocity
-        end
-        return out
-      end
-      local v = velocities()
-      eq(v[1] < v[2] and v[2] < v[3] and v[3] < v[4], true, "a ramp from p: " .. table.concat(v, " "))
-      view:set(nil, 3)
-      keys("<localleader>dmf<CR>")
-      v = velocities()
-      eq(v[4], 80, "the note at the mf plays mf: " .. table.concat(v, " "))
-      eq(v[5], 80, "and so does the next, the hairpin over: " .. table.concat(v, " "))
-      eq(v[2] < v[3] and v[3] < 80, true, "the ramp before rises to mf: " .. table.concat(v, " "))
-    end
+test("notation: in the cell view a hairpin runs on over the barline to where it ends", function()
+  local view = song(scale())
+  view:set(nil, 0)
+  keys("v6l<localleader>d<lt>f<CR>")
+  local rows = api.ui_snapshot(160, 50)
+  local pin, bottom
+  for i, row in ipairs(rows) do
+    if row:find("<─", 1, true) then pin = i end
+    if row:find("└", 1, true) and not bottom then bottom = i end
   end
-)
+  eq(pin ~= nil and bottom ~= nil, true, "a hairpin under the staff:\n" .. table.concat(rows, "\n"))
+  local line, under = cells(rows[bottom]), cells(rows[pin])
+  local barline
+  for x, ch in ipairs(line) do
+    if ch == "┴" and not barline then barline = x end
+  end
+  eq(under[barline + 2], "─", "past the barline between bars one and two:\n" .. rows[bottom] .. "\n" .. rows[pin])
+  local f = rows[pin]:find("f", 1, true)
+  eq(f ~= nil, true, "and the dynamic it reaches after it")
+end)
 
-test(
-  "notation: the title keeps the key and metre in insert mode, names A minor, and a dynamic's popover opens under its row",
-  function()
-    do
-      local view = song(scale())
-      view:set(nil, 1)
-      keys("<localleader>dff")
-      local rows = api.ui_snapshot(160, 50)
-      local prompt, ghost
-      for i, row in ipairs(rows) do
-        if row:find("dynamic ff", 1, true) then
-          prompt = i
-        elseif row:find("ff", 1, true) and not ghost then
-          ghost = i
-        end
-      end
-      keys("<Esc>")
-      eq(prompt ~= nil, true, "the prompt is open")
-      eq(
-        ghost ~= nil and ghost < prompt,
-        true,
-        "the ff it would write is drawn, above the prompt:\n" .. table.concat(rows, "\n")
-      )
+test("notation: in the cell view a low second voice's stems stop at their system, clear of the next", function()
+  -- Whole notes over quarters: the only stems are the low voice's.
+  local notes = {}
+  for i = 0, 15 do
+    if i % 4 == 0 then notes[#notes + 1] = N(72, i, 4) end
+    local low = N(55 - (i % 3), i, 1)
+    low.meta = { notation = { voice = 2 } }
+    notes[#notes + 1] = low
+  end
+  song(notes, 16)
+  paw.cmd("notation.clef", { "treble" })
+  local rows = api.ui_snapshot(80, 100)
+  local numbers
+  for i, row in ipairs(rows) do
+    -- The second system's bar numbers: a row that starts with a number past 1.
+    local first = row:match("^%s+(%d+)%s")
+    if first and tonumber(first) > 1 and not numbers then numbers = i end
+  end
+  eq(numbers ~= nil, true, "two systems:\n" .. table.concat(rows, "\n"))
+  eq(
+    rows[numbers]:find("│", 1, true),
+    nil,
+    "nothing of the system above on its bar numbers:\n" .. table.concat(rows, "\n", math.max(1, numbers - 12), numbers)
+  )
+end)
+
+test("notation: a dynamic written inside a hairpin ends its ramp there, as it is drawn", function()
+  local view, clip = song(scale())
+  view:set(nil, 0)
+  keys("v6l<localleader>dp<lt>f<CR>")
+  local function velocities()
+    local out = {}
+    for i, n in ipairs(clip:notes()) do
+      out[i] = n.velocity
     end
-    do
-      song(scale())
-      keys("i")
-      local rows = api.ui_snapshot(160, 50)
-      keys("<Esc>")
-      local title
-      for _, row in ipairs(rows) do
-        if row:find(" INS ", 1, true) then title = row end
-      end
-      eq(title ~= nil, true, "the badge is drawn")
-      eq(title:find("C major  4/4", 1, true) ~= nil, true, "the key and metre whole: " .. tostring(title))
-      eq(
-        title:find("quarter", 1, true) == title:find("INS quarter", 1, true) + 4,
-        true,
-        "the value once, in the badge: " .. title
-      )
-    end
-    do
-      local function title()
-        for _, row in ipairs(api.ui_snapshot(160, 50)) do
-          if row:find("4/4", 1, true) and row:find("tune", 1, true) then return row end
-        end
-      end
-      -- A minor: the tonic chord first and last, the leading tone G sharp before it.
-      song({ N(57, 0, 1), N(60, 1, 1), N(64, 2, 1), N(69, 3, 1), N(64, 4, 1), N(68, 5, 1), N(71, 6, 1), N(69, 7, 1) })
-      local row = title()
-      eq(row and row:find("A minor  4/4", 1, true) ~= nil, true, "the minor key the music is in: " .. tostring(row))
-      song(scale())
-      row = title()
-      eq(row and row:find("C major  4/4", 1, true) ~= nil, true, "and C major for music in C: " .. tostring(row))
+    return out
+  end
+  local v = velocities()
+  eq(v[1] < v[2] and v[2] < v[3] and v[3] < v[4], true, "a ramp from p: " .. table.concat(v, " "))
+  view:set(nil, 3)
+  keys("<localleader>dmf<CR>")
+  v = velocities()
+  eq(v[4], 80, "the note at the mf plays mf: " .. table.concat(v, " "))
+  eq(v[5], 80, "and so does the next, the hairpin over: " .. table.concat(v, " "))
+  eq(v[2] < v[3] and v[3] < 80, true, "the ramp before rises to mf: " .. table.concat(v, " "))
+end)
+
+test("notation: a dynamic's popover opens under the row it previews on", function()
+  local view = song(scale())
+  view:set(nil, 1)
+  keys("<localleader>dff")
+  local rows = api.ui_snapshot(160, 50)
+  local prompt, ghost
+  for i, row in ipairs(rows) do
+    if row:find("dynamic ff", 1, true) then
+      prompt = i
+    elseif row:find("ff", 1, true) and not ghost then
+      ghost = i
     end
   end
-)
+  keys("<Esc>")
+  eq(prompt ~= nil, true, "the prompt is open")
+  eq(
+    ghost ~= nil and ghost < prompt,
+    true,
+    "the ff it would write is drawn, above the prompt:\n" .. table.concat(rows, "\n")
+  )
+end)
+
+test("notation: in insert mode the title keeps the key and metre beside the INS badge", function()
+  song(scale())
+  keys("i")
+  local rows = api.ui_snapshot(160, 50)
+  keys("<Esc>")
+  local title
+  for _, row in ipairs(rows) do
+    if row:find(" INS ", 1, true) then title = row end
+  end
+  eq(title ~= nil, true, "the badge is drawn")
+  eq(title:find("C major  4/4", 1, true) ~= nil, true, "the key and metre whole: " .. tostring(title))
+  eq(
+    title:find("quarter", 1, true) == title:find("INS quarter", 1, true) + 4,
+    true,
+    "the value once, in the badge: " .. title
+  )
+end)
+
+test("notation: the title names a song in A minor so, not C major, with no key set", function()
+  local function title()
+    for _, row in ipairs(api.ui_snapshot(160, 50)) do
+      if row:find("4/4", 1, true) and row:find("tune", 1, true) then return row end
+    end
+  end
+  -- A minor: the tonic chord first and last, the leading tone G sharp before it.
+  song({ N(57, 0, 1), N(60, 1, 1), N(64, 2, 1), N(69, 3, 1), N(64, 4, 1), N(68, 5, 1), N(71, 6, 1), N(69, 7, 1) })
+  local row = title()
+  eq(row and row:find("A minor  4/4", 1, true) ~= nil, true, "the minor key the music is in: " .. tostring(row))
+  song(scale())
+  row = title()
+  eq(row and row:find("C major  4/4", 1, true) ~= nil, true, "and C major for music in C: " .. tostring(row))
+end)
 
 test("notation: K on a note says how it is written and what MIDI note it is", function()
   local view = song(scale())

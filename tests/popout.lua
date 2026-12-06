@@ -53,7 +53,7 @@ test("popout: Ctrl-w d in a popped out view docks it back where it was, with the
   eq(focused, "popout_probe", "with the keyboard")
   paw.ui.hide("popout_probe")
   paw.ui.views:remove("popout_probe")
-end)
+end, { tier = "window" })
 
 test("popout: closing the window of a view that was never docked splits a pane for it", function()
   start()
@@ -65,7 +65,7 @@ test("popout: closing the window of a view that was never docked splits a pane f
   local now, focused = pane("qflist")
   eq(paw.canvas.open_views.qflist, nil, "the window is gone")
   eq(now ~= nil and focused, "qflist", "the list is a pane, with the keyboard")
-end)
+end, { tier = "window" })
 
 test("popout: view.dock in a view that is not in a window of its own leaves it where it is", function()
   start()

@@ -370,62 +370,54 @@ end
 
 -- Reading -------------------------------------------------------------------------------------
 
-test(
-  "musicxml: a piano piece reads as two staves, voices with rests to the barline, a tie, a slur, a hairpin and a tempo mark",
-  function()
-    do
-      local mx = load()
-      local file = assert(mx.parse(PIANO))
-      eq(file.title .. " / " .. file.composer, "Little Piece / A. Composer", "the title and the composer")
-      local part = file.parts[1]
-      eq(part.name .. " " .. tostring(part.program), "Piano 0", "the part's name and its MIDI program, from 0")
-      local text = describe(part.score)
-      eq(text:find("staff 1 treble\nstaff 2 bass", 1, true) ~= nil, true, "a grand staff:\n" .. text)
-      eq(text:find("m1 meter 4/4 key 2 D major", 1, true) ~= nil, true, "time and key in the first bar")
-      eq(
-        text:find("  s1v1: F#5/1:4  E5/1:8  D5/1:8  A5~/1:2", 1, true) ~= nil,
-        true,
-        "the upper voice, tied into bar 2"
-      )
-      eq(text:find("  s1v2: A4/1:2  B4/1:2", 1, true) ~= nil, true, "the second voice")
-      eq(
-        text:find("  s2v1: D3+A3/1:2  G2/1:4 [staccato]  r/1:4", 1, true) ~= nil,
-        true,
-        "MuseScore's voice 5 is the lower staff's first"
-      )
-      eq(text:find("  s2v1: D2/1:1", 1, true) ~= nil, true, "a whole note in bar 2")
-      eq(text:find("m2 barline |.", 1, true) ~= nil, true, "the final barline")
-      eq(text:find("mark slur 0 to 20160 staff 1", 1, true) ~= nil, true, "the slur, to the A")
-      eq(text:find("mark hairpin 20160 to 50400 value=cresc", 1, true) ~= nil, true, "the hairpin, to the f")
-      eq(text:find("mark dynamic 50400 value=f", 1, true) ~= nil, true, "the f")
-      eq(text:find("mark tempo 0 value=Andante q=72 bpm=72", 1, true) ~= nil, true, "the tempo mark with its bpm")
-      eq(mx.skipped_text(file), nil, "nothing left out")
-    end
-    do
-      -- Finale and Dorico leave out the rests at the end of a second voice.
-      local mx = load()
-      local file = assert(mx.parse(HEAD .. [[
+test("musicxml: a piano piece reads as two staves, voices, a tie, a slur, a hairpin and a tempo mark", function()
+  local mx = load()
+  local file = assert(mx.parse(PIANO))
+  eq(file.title .. " / " .. file.composer, "Little Piece / A. Composer", "the title and the composer")
+  local part = file.parts[1]
+  eq(part.name .. " " .. tostring(part.program), "Piano 0", "the part's name and its MIDI program, from 0")
+  local text = describe(part.score)
+  eq(text:find("staff 1 treble\nstaff 2 bass", 1, true) ~= nil, true, "a grand staff:\n" .. text)
+  eq(text:find("m1 meter 4/4 key 2 D major", 1, true) ~= nil, true, "time and key in the first bar")
+  eq(text:find("  s1v1: F#5/1:4  E5/1:8  D5/1:8  A5~/1:2", 1, true) ~= nil, true, "the upper voice, tied into bar 2")
+  eq(text:find("  s1v2: A4/1:2  B4/1:2", 1, true) ~= nil, true, "the second voice")
+  eq(
+    text:find("  s2v1: D3+A3/1:2  G2/1:4 [staccato]  r/1:4", 1, true) ~= nil,
+    true,
+    "MuseScore's voice 5 is the lower staff's first"
+  )
+  eq(text:find("  s2v1: D2/1:1", 1, true) ~= nil, true, "a whole note in bar 2")
+  eq(text:find("m2 barline |.", 1, true) ~= nil, true, "the final barline")
+  eq(text:find("mark slur 0 to 20160 staff 1", 1, true) ~= nil, true, "the slur, to the A")
+  eq(text:find("mark hairpin 20160 to 50400 value=cresc", 1, true) ~= nil, true, "the hairpin, to the f")
+  eq(text:find("mark dynamic 50400 value=f", 1, true) ~= nil, true, "the f")
+  eq(text:find("mark tempo 0 value=Andante q=72 bpm=72", 1, true) ~= nil, true, "the tempo mark with its bpm")
+  eq(mx.skipped_text(file), nil, "nothing left out")
+end)
+
+test("musicxml: a second voice that stops before the end of its bar gets rests to the barline", function()
+  -- Finale and Dorico leave out the rests at the end of a second voice.
+  local mx = load()
+  local file = assert(mx.parse(HEAD .. [[
   <score-partwise version="4.0">
-    <part-list><score-part id="P1"><part-name>Flute</part-name></score-part></part-list>
-    <part id="P1">
-      <measure number="1">
-        <attributes><divisions>1</divisions><time><beats>4</beats><beat-type>4</beat-type></time>
-          <clef><sign>G</sign><line>2</line></clef></attributes>
-        <note><pitch><step>G</step><octave>4</octave></pitch><duration>4</duration><voice>1</voice><type>whole</type></note>
-        <backup><duration>4</duration></backup>
-        <note><pitch><step>E</step><octave>4</octave></pitch><duration>1</duration><voice>2</voice><type>quarter</type></note>
-      </measure>
-    </part>
+  <part-list><score-part id="P1"><part-name>Flute</part-name></score-part></part-list>
+  <part id="P1">
+  <measure number="1">
+    <attributes><divisions>1</divisions><time><beats>4</beats><beat-type>4</beat-type></time>
+      <clef><sign>G</sign><line>2</line></clef></attributes>
+    <note><pitch><step>G</step><octave>4</octave></pitch><duration>4</duration><voice>1</voice><type>whole</type></note>
+    <backup><duration>4</duration></backup>
+    <note><pitch><step>E</step><octave>4</octave></pitch><duration>1</duration><voice>2</voice><type>quarter</type></note>
+  </measure>
+  </part>
   </score-partwise>]]))
-      local text = describe(file.parts[1].score)
-      eq(
-        text:find("  s1v2: E4/1:4  r/1:4  r/1:2", 1, true) ~= nil,
-        true,
-        "the quarter, then rests to the barline:\n" .. text
-      )
-    end
-  end
-)
+  local text = describe(file.parts[1].score)
+  eq(
+    text:find("  s1v2: E4/1:4  r/1:4  r/1:2", 1, true) ~= nil,
+    true,
+    "the quarter, then rests to the barline:\n" .. text
+  )
+end)
 
 test("musicxml: a lead sheet keeps its pickup, chord symbols, lyrics in verses, rehearsal mark and text", function()
   local mx, D = load()

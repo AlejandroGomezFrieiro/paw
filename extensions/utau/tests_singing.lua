@@ -484,7 +484,7 @@ test("the vocal editor's window selects several notes, and moves, stretches, cop
   eq(win.gui.S.selected[1] == true, true, "and the window shows them selected")
   paw.keymap.feed("<Esc>")
   win.close()
-end)
+end, { tier = "window" })
 
 test("the vocal editor selects a phrase, from the window and with a text object", function()
   local win = vocal_window({ 60, 62, 64, 65, 67 })
@@ -630,7 +630,7 @@ test("the vocal editor edits transition points and vibrato with the pointer", fu
   win.note("up", 2.5, 62, { ctrl = true })
   eq(shapes.vb(clip:notes()[3]), nil, "Ctrl+click again switches it off")
   win.close()
-end)
+end, { tier = "window" })
 
 test("the vocal editor moves and replaces phonemes, in the window and with keys", function()
   local win = vocal_window({ 60, 62 })

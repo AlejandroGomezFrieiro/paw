@@ -513,7 +513,8 @@ for _, c in ipairs(live) do
         (fw.open(state, c.format, { param_info = api.device_get(d.id).param_info, hint = c.hint }):get(c.path))
       )
       eq(back ~= nil, true, "u takes it back")
-    end
+    end,
+    { tier = "release" }
   )
 end
 
@@ -610,5 +611,6 @@ test(
       true,
       string.format("after the point the preset plays (%.4f, %.4f, %.4f)", first, rms(0.5, seconds - 0.1), second)
     )
-  end
+  end,
+  { tier = "release" }
 )

@@ -1185,7 +1185,7 @@ test("rpp: REAPER opens an exported project with the same parts, items, notes an
   near(got.marker[2][1], sec(9), 1e-6, "marker time")
   eq(#got.region, 1, "region")
   near(got.region[1][2], sec(9), 1e-6, "region end")
-end)
+end, { tier = "release" })
 
 test("rpp: a project that REAPER made and saved comes into paw as REAPER has it", function()
   local r = load()
@@ -1269,4 +1269,4 @@ test("rpp: a project that REAPER made and saved comes into paw as REAPER has it"
   eq(marks[2].name, got.region[1][3], "region name")
   near(sec(marks[2].beat + marks[2].length), got.region[1][2], 1e-6, "region end")
   eq(result.report:empty(), true, "everything came across: " .. result.report:text())
-end)
+end, { tier = "release" })
