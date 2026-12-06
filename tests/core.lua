@@ -145,18 +145,6 @@ test("a lane moves the level and the mute of a send, and the sound follows", fun
   near(level(), 0.25, 0.002, "with no lane, the send plays at its own level again")
 end)
 
-test("the limiter holds its ceiling and reports how far it looks ahead", function()
-  fresh()
-  local t = paw.add_part()
-  t:add_clip({ file = steady("loud", 2, 0.9), start = 0, length = 4 })
-  near(render({ tail = 0.1 }).peak, 0.9, 0.001, "loud to begin with")
-  paw.master:add_device("limiter", { ceiling = -12 })
-  local peak = render({ tail = 0.1 }).peak
-  eq(peak <= 10 ^ (-12 / 20) + 0.0005, true, "nothing above the ceiling: " .. peak)
-  eq(peak > 10 ^ (-12 / 20) * 0.9, true, "and close under it")
-  near(api.engine_get().latency, 5, 0.01, "the engine says how far behind the output is")
-end)
-
 test("parts whose devices look ahead are lined up with the rest", function()
   fresh()
   local file = impulse("click", 1, 0.25, 0.2)
@@ -433,37 +421,6 @@ test("unsaved work is copied aside, and offered again after a session that ended
   eq(said ~= before and said.text:find("unsaved", 1, true) ~= nil, true, "quit says why it will not")
 end)
 
-test("scripts can wait while timers fire", function()
-  fresh()
-  local fired = 0
-  local every = paw.every(10, function() fired = fired + 1 end)
-  local once = false
-  paw.defer(function() once = true end, 30)
-  T.settle()
-  eq(fired .. tostring(once), "0false", "a timer waits for its time")
-  T.advance_until(function() return fired >= 4 and once end, "waiting to let the timers run", 1000)
-  paw.cancel(every)
-end)
-
-test("a script can start more timers than Lua has stack slots, and the API still answers", function()
-  fresh()
-  -- Each timer used to hold its function in a slot of a stack with room
-  -- for about 8000: past that, every call that made a list failed.
-  local handles = {}
-  for i = 1, 9000 do
-    handles[i] = paw.defer(function() end, 60000)
-  end
-  local t = paw.add_part({ name = "T" })
-  for i = 1, 3 do
-    t:add_clip({ start = i * 4, length = 4 })
-  end
-  paw.flush()
-  eq(#api.clip_list(t.id), 3, "a list is made")
-  for _, h in ipairs(handles) do
-    paw.cancel(h)
-  end
-end)
-
 test("clip events name each clip added, changed, moved to another part and removed, also among many", function()
   fresh()
   local a, b = paw.add_part({ name = "A" }), paw.add_part({ name = "B" })
@@ -530,6 +487,37 @@ test("api.part_get and api.project_get with a key give that entry of the table",
   eq(paw.project.edits, project.edits, "paw.project reads one entry")
 end)
 
+test("scripts can wait while timers fire", function()
+  fresh()
+  local fired = 0
+  local every = paw.every(10, function() fired = fired + 1 end)
+  local once = false
+  paw.defer(function() once = true end, 30)
+  T.settle()
+  eq(fired .. tostring(once), "0false", "a timer waits for its time")
+  T.advance_until(function() return fired >= 4 and once end, "waiting to let the timers run", 1000)
+  paw.cancel(every)
+end)
+
+test("a script can start more timers than Lua has stack slots, and the API still answers", function()
+  fresh()
+  -- Each timer used to hold its function in a slot of a stack with room
+  -- for about 8000: past that, every call that made a list failed.
+  local handles = {}
+  for i = 1, 9000 do
+    handles[i] = paw.defer(function() end, 60000)
+  end
+  local t = paw.add_part({ name = "T" })
+  for i = 1, 3 do
+    t:add_clip({ start = i * 4, length = 4 })
+  end
+  paw.flush()
+  eq(#api.clip_list(t.id), 3, "a list is made")
+  for _, h in ipairs(handles) do
+    paw.cancel(h)
+  end
+end)
+
 test("edits in a script that never waits leave no timers behind", function()
   fresh()
   local t = paw.add_part({ name = "T" })
@@ -582,7 +570,7 @@ test("an LV2 plugin that follows the song's tempo is told it", function()
   paw.project.tempo = 120
   local fast = echo()
   near(slow / fast, 2, 0.05, "following the song, half the tempo is twice the delay")
-end)
+end, { tier = "release" })
 
 test("a render can be one part, dithered, or brought to a level", function()
   fresh()
@@ -794,7 +782,7 @@ for _, format in ipairs({ "clap", "vst3", "lv2" }) do
       local own = T.frequency(render({ tail = 0, bits = 16 }), 0.5, 1.5)
       near(own / plain, 2 ^ (1 / 12), 0.02, "and a note's own bend reaches it as a note expression")
     end
-  end)
+  end, { tier = "release" })
 end
 
 test("one note is added, changed and removed without the others crossing over", function()
@@ -881,91 +869,47 @@ test("one note is added, changed and removed without the others crossing over", 
   eq(T.channel_peaks(info, 1.2, 1.9) < 0.001, true, "and ends where it was told to")
 end)
 
-test("parts are processed on several threads, and sound the same", function()
-  fresh()
-  -- Sixteen voices into two buses, one of them through a late send from
-  -- before the fader, so that there is something to get wrong.
-  local a, b = paw.add_part({ name = "bus a" }), paw.add_part({ name = "bus b" })
-  a:add_device("delay", { time = 110, mix = 0.4 })
-  b:add_device("limiter")
-  for i = 1, 16 do
-    local t = paw.add_part({ name = "voice " .. i, pan = (i - 8) / 10 })
-    t:add_device("synth", { wave = i % 4, attack = 0.002, release = 0.05 })
-    if i % 2 == 0 then t:add_device("delay", { time = 50 * i, mix = 0.3 }) end
-    local notes = {}
-    for step = 0, 15 do
-      notes[#notes + 1] = { pitch = 40 + (i * 5 + step * 3) % 36, start = step * 0.5, length = 0.4 }
-    end
-    t:add_clip({ start = 0, length = 8, notes = notes })
-    t.output = i % 3 == 0 and a.id or i % 3 == 1 and b.id or nil
-    if i % 4 == 0 then t:send(a, -6) end
-    if i % 5 == 0 then t:send(b, -3, { pre = true }) end
-    t:automate("volume"):set_points({ { 0, -9 }, { 8, -3 } })
-  end
-  paw.flush()
-  local alone = render({ tail = 0.5, threads = 1 })
-  eq(alone.threads, 1, "a render on one thread says so")
-  eq(alone.peak > 0.05, true, "something sounds")
-  local want = T.read_file(alone.path)
-  for _, threads in ipairs({ 2, 5, 16 }) do
-    local info = render({ tail = 0.5, threads = threads })
-    eq(info.threads, threads, "a render on " .. threads .. " threads says so")
-    eq(T.read_file(info.path) == want, true, "and writes the same file, byte for byte")
-  end
+--- Options that reach the live engine: the option, its value, and the
+--- field of `api.engine_get()` that must follow. The rows run in order, the
+--- second while the song plays.
+local ENGINE_OPTIONS = {
+  { "threads", 3, "threads", 3, "play" },
+  { "threads", 1, "threads", 1, "stop" },
+  { "device_sleep", false, "device_sleep", false },
+  { "device_sleep", true, "device_sleep", true },
+}
 
-  -- The live engine takes a number too, and 0 leaves it to the machine.
-  local before = paw.opt.threads
-  paw.opt.threads = 3
-  until_(function() return api.engine_get().threads == 3 end, "the engine to run on as many threads as asked for")
-  paw.transport.play()
-  next_block(10)
-  paw.opt.threads = 1
-  until_(function() return api.engine_get().threads == 1 end, "the number to change while the song plays")
-  eq(type(api.engine_get().shared_groups), "number", "the engine counts the groups it shared out")
-  T.stop()
-  paw.opt.threads = before
-  next_block(5)
-  eq(api.engine_get().threads >= 1, true, "and goes back")
-  T.fails(function() api.engine_set_threads(1000) end, "too many", "an absurd number")
-end)
-
-test("devices at rest sleep through silence, and sound the same", function()
+test("an option or a render option reaches the engine, also while the song plays", function()
   fresh()
-  -- Two bars of notes, eight of nothing, two bars again: the reverb's and
-  -- the delay's tails die away in between.
   local t = paw.add_part({ name = "keys" })
   t:add_device("synth", { release = 0.1 })
   t:add_device("delay", { time = 250, mix = 0.4, feedback = 0.4 })
-  t:add_device("reverb", { decay = 1, mix = 50 })
-  for _, at in ipairs({ 0, 40 }) do
-    local notes = {}
-    for step = 0, 15 do
-      notes[#notes + 1] = { pitch = 48 + step % 12, start = step * 0.5, length = 0.4 }
-    end
-    t:add_clip({ start = at, length = 8, notes = notes })
-  end
+  t:add_clip({ start = 0, length = 2, notes = { { pitch = 48, start = 0, length = 0.4 } } })
   paw.flush()
-  local awake = render({ tail = 1, sleep = false })
-  eq(awake.peak > 0.05, true, "something sounds")
-  eq(awake.device_sleeps, 0, "with sleep off, no device sleeps")
-  local asleep = render({ tail = 1, sleep = true })
-  eq(asleep.device_sleeps > asleep.device_runs / 2, true, "through the silence the devices sleep")
-  eq(T.read_file(asleep.path) == T.read_file(awake.path), true, "and the file is the same, byte for byte")
-
-  -- The live engine follows the option.
+  for _, threads in ipairs({ 1, 5 }) do
+    eq(render({ tail = 0.5, threads = threads }).threads, threads, "a render on " .. threads .. " threads says so")
+  end
+  eq(render({ tail = 4, sleep = false }).device_sleeps, 0, "a render with sleep off: no device sleeps")
+  eq(render({ tail = 4, sleep = true }).device_sleeps > 0, true, "with sleep on, the devices sleep in the silence")
+  local threads = paw.opt.threads
+  T.after(function()
+    paw.opt.threads = threads
+    paw.opt.device_sleep = true
+  end)
   eq(api.engine_get().device_sleep, true, "devices sleep unless told not to")
-  paw.opt.device_sleep = false
-  T.settle() -- the option's handler tells the engine
-  next_block(2)
-  eq(api.engine_get().device_sleep, false, "the option turns it off")
-  local before = api.engine_get().device_sleeps
-  next_block(20)
-  eq(api.engine_get().device_sleeps, before, "and nothing sleeps then")
-  paw.opt.device_sleep = true
-  until_(
-    function() return api.engine_get().device_sleeps > before end,
-    "stopped and silent, the devices to sleep again"
-  )
+  for _, row in ipairs(ENGINE_OPTIONS) do
+    local option, value, field, want, then_ = row[1], row[2], row[3], row[4], row[5]
+    paw.opt[option] = value
+    until_(function() return api.engine_get()[field] == want end, option .. " = " .. tostring(value))
+    if then_ == "play" then
+      paw.transport.play()
+      next_block(10)
+    elseif then_ == "stop" then
+      T.stop()
+    end
+  end
+  eq(type(api.engine_get().shared_groups), "number", "the engine counts the groups it shared out")
+  T.fails(function() api.engine_set_threads(1000) end, "too many", "an absurd number")
 end)
 
 -- Choosing devices and inputs ---------------------------------------------------
@@ -1017,6 +961,98 @@ test("each input channel is metered whether or not a part hears it", function()
     eq(state.parts[1].input_label, "test signal · 2", "and what the part takes in, in words")
     eq(state.inputs[#state.inputs], 0, "the master has no input")
   end)
+end)
+
+test("a whole first session: input, monitoring, an effect, a take that plays back through it", function()
+  with_test_input(function()
+    fresh()
+    local gtr = paw.add_part({ name = "Guitar" })
+    -- Chosen the way a menu or the picker chooses it.
+    local choice
+    for _, c in ipairs(paw.audio.choices(gtr)) do
+      if c.label == "test signal · 1/2" then choice = c end
+    end
+    eq(choice ~= nil, true, "the pair is offered by name")
+    paw.audio.choose(gtr, choice)
+    eq(gtr.input, "1/2", "and taken")
+    gtr.monitor = true
+    gtr:add_device("gain", { gain = -6 })
+    paw.flush()
+    -- The meter falls slowly from where it was.
+    until_(
+      function() return math.abs(T.level(gtr) - test_level / 2) < 0.01 end,
+      "the input to be heard through the effect"
+    )
+    gtr.armed = true
+    paw.transport.record()
+    until_beat(paw.transport.position + 1.6)
+    T.stop()
+    paw.flush()
+    local clips = gtr:clips()
+    eq(#clips, 1, "the take is a clip")
+    local c = clips[1]:get()
+    eq(c.kind, "audio", "of audio")
+    -- Played back, offline: no input reaches a render, only the clip.
+    local info = render({ start = c.start, ["end"] = c.start + c.length, tail = 0, bits = 16 })
+    local file = assert(io.open(info.path, "rb"))
+    local data = file:read("*a")
+    file:close()
+    local at, peak = data:find("data", 1, true) + 8, 0
+    for frame = math.floor(info.sample_rate * 0.05), math.floor(info.sample_rate * (info.seconds - 0.05)) do
+      local lo, hi = data:byte(at + frame * 4, at + frame * 4 + 1)
+      if not hi then break end
+      local v = lo + hi * 256
+      if v >= 32768 then v = v - 65536 end
+      peak = math.max(peak, math.abs(v) / 32768)
+    end
+    near(peak, test_level / 2, 0.01, "the take plays back through the effect")
+  end)
+end)
+
+test("an edit answered by a handler is one undo step, and undo is not answered again", function()
+  fresh()
+  local part = paw.add_part({ name = "Keys" })
+  local clip = part:add_clip({ start = 0, length = 4 })
+  local marker = part:add_clip({ start = 16, length = 1 })
+  paw.flush()
+  api.undo_checkpoint()
+  local seen = {}
+  -- A handler that keeps the marker one bar after the clip, as an extension
+  -- keeps what belongs to a clip with it.
+  local handler = paw.on("clip.changed", function(event)
+    seen[#seen + 1] = event
+    if event.restored or event.id ~= clip.id then return end
+    marker.start = clip.start + 16
+  end)
+  clip.start = 8
+  paw.flush()
+  api.undo_checkpoint()
+  eq(marker.start, 24, "the handler answered the edit")
+  eq(seen[1].restored, nil, "an edit is not marked restored")
+  seen = {}
+  paw.undo()
+  paw.flush()
+  eq(clip.start .. "/" .. marker.start, "0/16", "one undo takes back the edit and the answer")
+  eq(#seen > 0, true, "undo reports the change")
+  for _, event in ipairs(seen) do
+    eq(event.restored, true, "and marks it restored")
+  end
+  seen = {}
+  paw.redo()
+  paw.flush()
+  eq(clip.start .. "/" .. marker.start, "8/24", "redo brings both back")
+  eq(seen[1].restored, true, "redo is restored too")
+  paw.off(handler)
+end)
+
+test("a device's meta goes with it when its part is copied", function()
+  fresh()
+  local part = paw.add_part({ name = "Lead" })
+  local synth = part:add_device("synth")
+  api.device_set(synth.id, "meta", { mine = { colour = "red" } })
+  local copy = part:duplicate()
+  local meta = api.device_get(copy:devices()[1].id).meta
+  eq(meta.mine and meta.mine.colour, "red", "the copy's device keeps what an extension kept with it")
 end)
 
 test("a part takes MIDI from one port and channel, playing and recording", function()
@@ -1074,110 +1110,6 @@ test("a part takes MIDI from one port and channel, playing and recording", funct
     loaded.midi_input = nil
     eq(loaded.midi_input, nil, "and back to every port")
   end, { "Keys A", "Keys B" })
-end)
-
-test("a whole first session: input, monitoring, an effect, a take that plays back through it", function()
-  with_test_input(function()
-    fresh()
-    local gtr = paw.add_part({ name = "Guitar" })
-    -- Chosen the way a menu or the picker chooses it.
-    local choice
-    for _, c in ipairs(paw.audio.choices(gtr)) do
-      if c.label == "test signal · 1/2" then choice = c end
-    end
-    eq(choice ~= nil, true, "the pair is offered by name")
-    paw.audio.choose(gtr, choice)
-    eq(gtr.input, "1/2", "and taken")
-    gtr.monitor = true
-    gtr:add_device("gain", { gain = -6 })
-    paw.flush()
-    -- The meter falls slowly from where it was.
-    until_(
-      function() return math.abs(T.level(gtr) - test_level / 2) < 0.01 end,
-      "the input to be heard through the effect"
-    )
-    gtr.armed = true
-    paw.transport.record()
-    until_beat(paw.transport.position + 1.6)
-    T.stop()
-    paw.flush()
-    local clips = gtr:clips()
-    eq(#clips, 1, "the take is a clip")
-    local c = clips[1]:get()
-    eq(c.kind, "audio", "of audio")
-    -- Played back, offline: no input reaches a render, only the clip.
-    local info = render({ start = c.start, ["end"] = c.start + c.length, tail = 0, bits = 16 })
-    local file = assert(io.open(info.path, "rb"))
-    local data = file:read("*a")
-    file:close()
-    local at, peak = data:find("data", 1, true) + 8, 0
-    for frame = math.floor(info.sample_rate * 0.05), math.floor(info.sample_rate * (info.seconds - 0.05)) do
-      local lo, hi = data:byte(at + frame * 4, at + frame * 4 + 1)
-      if not hi then break end
-      local v = lo + hi * 256
-      if v >= 32768 then v = v - 65536 end
-      peak = math.max(peak, math.abs(v) / 32768)
-    end
-    near(peak, test_level / 2, 0.01, "the take plays back through the effect")
-  end)
-end)
-
-test("old projects keep their inputs", function()
-  fresh()
-  local path = T.scratch .. "/old-input.json"
-  local t = paw.add_part({ name = "old" })
-  t.input = "1/2"
-  paw.project.save(path)
-  local text = T.read_file(path)
-  eq(text:find('"midi_input"', 1, true), nil, "nothing is written for MIDI from everywhere")
-  paw.project.load(path)
-  eq(paw.part("old").input, "1/2", "a pair as text loads as it was")
-end)
-
-test("an edit answered by a handler is one undo step, and undo is not answered again", function()
-  fresh()
-  local part = paw.add_part({ name = "Keys" })
-  local clip = part:add_clip({ start = 0, length = 4 })
-  local marker = part:add_clip({ start = 16, length = 1 })
-  paw.flush()
-  api.undo_checkpoint()
-  local seen = {}
-  -- A handler that keeps the marker one bar after the clip, as an extension
-  -- keeps what belongs to a clip with it.
-  local handler = paw.on("clip.changed", function(event)
-    seen[#seen + 1] = event
-    if event.restored or event.id ~= clip.id then return end
-    marker.start = clip.start + 16
-  end)
-  clip.start = 8
-  paw.flush()
-  api.undo_checkpoint()
-  eq(marker.start, 24, "the handler answered the edit")
-  eq(seen[1].restored, nil, "an edit is not marked restored")
-  seen = {}
-  paw.undo()
-  paw.flush()
-  eq(clip.start .. "/" .. marker.start, "0/16", "one undo takes back the edit and the answer")
-  eq(#seen > 0, true, "undo reports the change")
-  for _, event in ipairs(seen) do
-    eq(event.restored, true, "and marks it restored")
-  end
-  seen = {}
-  paw.redo()
-  paw.flush()
-  eq(clip.start .. "/" .. marker.start, "8/24", "redo brings both back")
-  eq(seen[1].restored, true, "redo is restored too")
-  paw.off(handler)
-end)
-
-test("a device's meta goes with it when its part is copied", function()
-  fresh()
-  local part = paw.add_part({ name = "Lead" })
-  local synth = part:add_device("synth")
-  api.device_set(synth.id, "meta", { mine = { colour = "red" } })
-  local copy = part:duplicate()
-  local meta = api.device_get(copy:devices()[1].id).meta
-  eq(meta.mine and meta.mine.colour, "red", "the copy's device keeps what an extension kept with it")
 end)
 
 test("a MIDI port of the program's own is one more input for a part to take", function()

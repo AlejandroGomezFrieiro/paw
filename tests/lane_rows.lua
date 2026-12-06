@@ -53,39 +53,42 @@ test("a clip lane row shows the name of the lane and its flags under the part", 
   T.expect_screen("clip_lane_rows", 80, 20, { rows = { 1, 6 }, cols = { 1, 21 } })
 end)
 
-test("M on a lane row mutes the lane, and u unmutes it", function()
-  local part = bass()
-  keys("jM")
-  eq(lanes(part), "Notes:M Audio:I1", "M mutes the lane of the row, not the part")
-  eq(said(), "muted Bass/Notes", "and says so")
-  eq(part.mute, false, "the part stays unmuted")
-  keys("u")
-  eq(lanes(part), "Notes: Audio:I1", "one u unmutes it")
-end)
+--- The lanes of a part as their rows show them, and the solo of its strip.
+local function state(part) return lanes(part) .. (part.solo and " solo" or "") end
 
-test("r on a lane row arms that lane, and r again disarms it", function()
-  local part = bass()
-  keys("jjr")
-  eq(lanes(part), "Notes: Audio:R I1", "r arms the audio lane")
-  eq(said(), "armed Bass/Audio (input 1)", "and names it with its input")
-  keys("r")
-  eq(lanes(part), "Notes: Audio:I1", "r again disarms it")
-  eq(said(), "disarmed Bass/Audio", "and says so")
-  keys("r")
-  keys("u")
-  eq(lanes(part), "Notes: Audio:I1", "u undoes an arm")
-end)
+--- Rows of the keys of a lane row and a part row: keys typed before, the
+--- keys of the row, the lanes after them, and the message. Each row starts
+--- on the part row of `bass()`, and one `u` gives the lanes back as they
+--- were before the keys of the row.
+local LANE_KEYS = {
+  { "", "jM", "Notes:M Audio:I1", "muted Bass/Notes" },
+  { "", "jjr", "Notes: Audio:R I1", "armed Bass/Audio (input 1)" },
+  { "jjr", "r", "Notes: Audio:I1", "disarmed Bass/Audio" },
+  { "", "r", "Notes:R Audio:R I1", "armed Bass/Notes (MIDI from every port), Bass/Audio (input 1)" },
+  { "r", "r", "Notes: Audio:I1" },
+  { "", "js", "Notes: Audio:M I1 solo", "soloed Bass/Notes: muted Audio" },
+  { "js", "s", "Notes: Audio:I1", "unsoloed Bass/Notes: unmuted Audio" },
+  { "", "jj:part.input 1/2<CR>", "Notes: Audio:I1/2" },
+}
 
-test("r on a part row arms each lane that records", function()
-  local part = bass()
-  keys("r")
-  eq(lanes(part), "Notes:R Audio:R I1", "both lanes")
-  eq(said(), "armed Bass/Notes (MIDI from every port), Bass/Audio (input 1)", "the message names each")
-  keys("r")
-  eq(lanes(part), "Notes: Audio:I1", "r again disarms them")
-end)
+test(
+  "M, r, s and :part.input on a lane row act on that lane, on a part row on each lane, one undo step each",
+  function()
+    for _, row in ipairs(LANE_KEYS) do
+      local part = bass()
+      keys(row[1])
+      local was = state(part)
+      keys(row[2])
+      local what = row[1] .. " then " .. row[2]
+      eq(state(part), row[3], what)
+      if row[4] then eq(said(), row[4], what .. ": the message") end
+      keys("u")
+      eq(state(part), was, what .. ", then u")
+    end
+  end
+)
 
-test("r on an empty part adds a MIDI lane in the same undo step and names it", function()
+test("r on an empty part adds a MIDI lane in the same undo step, and I chooses the input of a lane", function()
   T.start()
   paw.ui.focus("arrange")
   local keys_part = paw.add_part({ name = "Keys" })
@@ -96,9 +99,6 @@ test("r on an empty part adds a MIDI lane in the same undo step and names it", f
   eq(said(), "armed Keys/Notes (MIDI from every port, a new lane)", "the message names the new lane")
   keys("u")
   eq(lanes(keys_part), "", "one u takes the lane away")
-end)
-
-test("I on a lane row chooses the input of that lane from a list", function()
   local part = bass()
   api.engine_restart({ test_input = { frequency = 440, level = -12, channels = 2 } })
   T.after(function() api.engine_restart({}) end)
@@ -106,32 +106,9 @@ test("I on a lane row chooses the input of that lane from a list", function()
   keys("Input 1/2<CR>")
   eq(lanes(part), "Notes: Audio:I1/2", "the audio lane takes the pair")
   eq(said(), "Bass/Audio ← 1/2", "and says so")
-  keys("u")
-  eq(lanes(part), "Notes: Audio:I1", "one u gives the lane its input back")
-end)
-
-test(":part.input on a lane row sets the input of that lane, and refuses one of the other kind", function()
-  local part = bass()
-  keys("jj:part.input 1/2<CR>")
-  eq(lanes(part), "Notes: Audio:I1/2", "the audio lane takes the pair")
   T.expect_error("bad input `Keystation`")
   keys(":part.input Keystation<CR>")
   eq(lanes(part), "Notes: Audio:I1/2", "a refused input changes nothing")
-end)
-
-test("s on a lane row solos the strip and mutes the other lanes, and s again reverses it", function()
-  local part = bass()
-  keys("js")
-  eq(part.solo, true, "the strip that the lane feeds is soloed")
-  eq(lanes(part), "Notes: Audio:M I1", "the other lane is muted")
-  eq(said(), "soloed Bass/Notes: muted Audio", "the message names the lanes it muted")
-  keys("s")
-  eq(part.solo, false, "s again takes the solo off")
-  eq(lanes(part), "Notes: Audio:I1", "and unmutes the other lanes")
-  eq(said(), "unsoloed Bass/Notes: unmuted Audio", "and says so")
-  keys("s")
-  keys("u")
-  eq(tostring(part.solo) .. " " .. lanes(part), "false Notes: Audio:I1", "one u undoes a solo of a lane")
 end)
 
 test("a muted lane plays nothing", function()
@@ -321,7 +298,7 @@ test("I on a part row with two audio lanes names the lane that takes the input",
   eq(lanes(part), "Audio:R I2 Room:R I2", "the first audio lane takes it")
 end)
 
-test("s on a lane of a part soloed by s keeps the solo of the part after s, u and s again", function()
+test("s on a lane of a soloed part keeps the solo of the part after s, u, :w and a reopen", function()
   local part = bass()
   keys("s")
   eq(part.solo, true, "s on the part row solos the part")
@@ -332,9 +309,6 @@ test("s on a lane of a part soloed by s keeps the solo of the part after s, u an
   keys("s")
   eq(part.solo, true, "the part stays soloed")
   eq(said(), "unsoloed Bass/Notes: unmuted Audio, and Bass stays soloed", "the message says so")
-end)
-
-test("s on a lane of a soloed part keeps the solo of the part after :w, s and a reopen", function()
   local part = bass()
   keys("s")
   keys("js")
@@ -376,28 +350,41 @@ local function lane_strips(part)
   return table.concat(out, " ")
 end
 
-test("<leader>tS on a lane row gives the lane a strip of its own, and one u plays it into the part again", function()
-  local part = duo()
-  keys("<leader>aa")
-  T.after(function() paw.lanes.open(part, false) end)
-  api.undo_checkpoint()
-  keys("jj<leader>tS")
-  eq(lane_strips(part), "Room", "Room has a strip of its own")
-  eq(said(), "Duo/Room: a strip of its own, which plays into Duo", "and says so")
-  local room = paw.lanes.clip_lanes(part.id)[2]
-  local strip = paw.lane_arm.strip_of(part.id, room.id)
-  local fed = false
-  for _, wire in ipairs(api.graph_project().wires) do
-    fed = fed or (wire.from.lane == room.id and wire.to.node == strip)
+test(
+  "<leader>tS on a lane row gives the lane a strip of its own that one u takes back, and :lane.strip refuses a MIDI lane and a part row",
+  function()
+    local part = duo()
+    keys("<leader>aa")
+    T.after(function() paw.lanes.open(part, false) end)
+    api.undo_checkpoint()
+    keys("jj<leader>tS")
+    eq(lane_strips(part), "Room", "Room has a strip of its own")
+    eq(said(), "Duo/Room: a strip of its own, which plays into Duo", "and says so")
+    local room = paw.lanes.clip_lanes(part.id)[2]
+    local strip = paw.lane_arm.strip_of(part.id, room.id)
+    local fed = false
+    for _, wire in ipairs(api.graph_project().wires) do
+      fed = fed or (wire.from.lane == room.id and wire.to.node == strip)
+    end
+    eq(fed, true, "the graph of the project has the wire from Room into its strip")
+    eq(paw.lane_arm.unheard(part.id, room), "", "the strip of Room plays its input")
+    keys("u")
+    eq(lane_strips(part), "", "one u takes the strip away")
+    keys("<leader>tS")
+    keys("<leader>tS")
+    eq(said(), "Duo/Room plays into Duo again", "<leader>tS again takes it away")
+    local part = bass()
+    keys(":lane.strip<CR>")
+    eq(said(), "the cursor is not on a clip lane: `Space aa` shows the lanes", "a part row")
+    keys("j:lane.strip<CR>")
+    eq(
+      said(),
+      "Bass/Notes holds midi clips: only an audio lane takes a strip of its own, which has no instrument",
+      "a MIDI lane"
+    )
+    eq(lane_strips(part), "", "nothing changed")
   end
-  eq(fed, true, "the graph of the project has the wire from Room into its strip")
-  eq(paw.lane_arm.unheard(part.id, room), "", "the strip of Room plays its input")
-  keys("u")
-  eq(lane_strips(part), "", "one u takes the strip away")
-  keys("<leader>tS")
-  keys("<leader>tS")
-  eq(said(), "Duo/Room plays into Duo again", "<leader>tS again takes it away")
-end)
+)
 
 test("two armed audio lanes on two inputs both play once the second has a strip of its own", function()
   local part = duo()
@@ -410,19 +397,6 @@ test("two armed audio lanes on two inputs both play once the second has a strip 
   local left = api.part_meter(strip)
   eq(left > 0.1, true, "the strip of Room plays input 2: " .. left)
   eq(T.level(part) > 0.1, true, "the part plays input 1 and the strip of Room")
-end)
-
-test(":lane.strip refuses a MIDI lane and a part row, and says why", function()
-  local part = bass()
-  keys(":lane.strip<CR>")
-  eq(said(), "the cursor is not on a clip lane: `Space aa` shows the lanes", "a part row")
-  keys("j:lane.strip<CR>")
-  eq(
-    said(),
-    "Bass/Notes holds midi clips: only an audio lane takes a strip of its own, which has no instrument",
-    "a MIDI lane"
-  )
-  eq(lane_strips(part), "", "nothing changed")
 end)
 
 --- Duo with a strip of its own for Room, shown in the mixer, and the
@@ -443,65 +417,65 @@ local function column()
   return id
 end
 
-test("the mixer shows the strip of a lane as a column after its part, and l puts the cursor on it", function()
-  mixed()
-  keys("l")
-  T.settle()
-  T.expect_screen("mixer_lane_strip", 60, 30, { rows = { 9, 28 }, cols = { 1, 40 }, styles = false })
-end)
+test(
+  "the mixer shows the strip of a lane after its part, and l h + - [ ] M s act on it, each by one undo step",
+  function()
+    mixed()
+    keys("l")
+    T.settle()
+    T.expect_screen("mixer_lane_strip", 60, 30, { rows = { 9, 28 }, cols = { 1, 40 }, styles = false })
+    local part, strip = mixed()
+    keys("l")
+    eq(column(), strip, "l: the strip of Room")
+    local function node() return api.node_get(strip) end
+    keys("+")
+    eq({ node().gain, part:get().volume }, { 1, 0 }, "+ raises the fader of the strip, not of the part")
+    eq(said(), "Duo/Room: volume +1.0 dB", "and says so")
+    keys("u")
+    eq(node().gain, 0, "u lowers it again")
+    keys("3<C-x>")
+    eq(node().gain, -3, "Ctrl-x with a count")
+    keys("u")
+    keys("]")
+    eq({ node().pan, said() }, { 0.1, "Duo/Room: pan +0.10" }, "] pans it right")
+    keys("u")
+    eq(node().pan, 0, "u centres it")
+    keys("M")
+    eq({ node().mute, part:get().mute, said() }, { true, false, "Duo/Room: muted" }, "M mutes the strip alone")
+    keys("u")
+    eq(node().mute, false, "u unmutes it")
+    keys("s")
+    eq({ node().solo, said() }, { true, "Duo/Room: soloed" }, "s solos it")
+    keys("u")
+    eq(node().solo, false, "u takes the solo back")
+    keys("h")
+    eq(column(), part.id, "h: the part again")
+    keys("+")
+    eq({ node().gain, part:get().volume }, { 0, 1 }, "+ on the part is the part's")
+  end
+)
 
-test("l and h go onto the strip of a lane and back, and + - [ ] M s change it, each by one undo step", function()
-  local part, strip = mixed()
-  keys("l")
-  eq(column(), strip, "l: the strip of Room")
-  local function node() return api.node_get(strip) end
-  keys("+")
-  eq({ node().gain, part:get().volume }, { 1, 0 }, "+ raises the fader of the strip, not of the part")
-  eq(said(), "Duo/Room: volume +1.0 dB", "and says so")
-  keys("u")
-  eq(node().gain, 0, "u lowers it again")
-  keys("3<C-x>")
-  eq(node().gain, -3, "Ctrl-x with a count")
-  keys("u")
-  keys("]")
-  eq({ node().pan, said() }, { 0.1, "Duo/Room: pan +0.10" }, "] pans it right")
-  keys("u")
-  eq(node().pan, 0, "u centres it")
-  keys("M")
-  eq({ node().mute, part:get().mute, said() }, { true, false, "Duo/Room: muted" }, "M mutes the strip alone")
-  keys("u")
-  eq(node().mute, false, "u unmutes it")
-  keys("s")
-  eq({ node().solo, said() }, { true, "Duo/Room: soloed" }, "s solos it")
-  keys("u")
-  eq(node().solo, false, "u takes the solo back")
-  keys("h")
-  eq(column(), part.id, "h: the part again")
-  keys("+")
-  eq({ node().gain, part:get().volume }, { 0, 1 }, "+ on the part is the part's")
-end)
-
-test("a move of the cursor to another part forgets the strip of a lane, also when it comes back", function()
-  local part, strip = mixed()
-  local other = paw.add_part({ name = "Other" })
-  T.input("l")
-  eq(column(), strip, "l: the strip of Room")
-  paw.cursor.set_part(other)
-  paw.flush()
-  paw.cursor.set_part(part)
-  paw.flush()
-  eq(column(), part.id, "the column of Duo, not the strip of Room")
-end)
-
-test("K on the strip of a lane says whose lane it is and where it plays", function()
-  mixed()
-  keys("l")
-  keys("K")
-  local text = T.hover_text()
-  paw.ui.close()
-  eq(text:find("Room, a strip of the lane Room of Duo, plays into Duo", 1, true) ~= nil, true, "K: " .. text)
-  eq(text:find("Part  Duo", 1, true), nil, "the strip, not the part")
-end)
+test(
+  "a move of the cursor to another part forgets the strip of a lane, and K on the strip says whose lane it is and where it plays",
+  function()
+    local part, strip = mixed()
+    local other = paw.add_part({ name = "Other" })
+    T.input("l")
+    eq(column(), strip, "l: the strip of Room")
+    paw.cursor.set_part(other)
+    paw.flush()
+    paw.cursor.set_part(part)
+    paw.flush()
+    eq(column(), part.id, "the column of Duo, not the strip of Room")
+    mixed()
+    keys("l")
+    keys("K")
+    local text = T.hover_text()
+    paw.ui.close()
+    eq(text:find("Room, a strip of the lane Room of Duo, plays into Duo", 1, true) ~= nil, true, "K: " .. text)
+    eq(text:find("Part  Duo", 1, true), nil, "the strip, not the part")
+  end
+)
 
 test("the pointer drags the fader of a lane strip as one undo step, and its switches switch", function()
   local _, strip = mixed()

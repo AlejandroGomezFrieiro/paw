@@ -33,25 +33,51 @@ local function read_errors()
   paw.ui.close()
 end
 
-test("checkhealth: the core's checks each report, with a level and advice", function()
-  cjk_font(nil)
-  for _, name in ipairs({ "paw", "audio", "plugins", "ffmpeg", "terminal", "window", "fonts", "extensions" }) do
-    local r = paw.health.run(name)
-    eq(#r.items > 0, true, name .. " says something")
-    for _, item in ipairs(r.items) do
+test(
+  "checkhealth: the core's checks each report, with a level and advice, and the command shows every check or the ones named",
+  function()
+    cjk_font(nil)
+    for _, name in ipairs({ "paw", "audio", "plugins", "ffmpeg", "terminal", "window", "fonts", "extensions" }) do
+      local r = paw.health.run(name)
+      eq(#r.items > 0, true, name .. " says something")
+      for _, item in ipairs(r.items) do
+        eq(
+          ({ ok = true, info = true, warn = true, error = true })[item.level],
+          true,
+          name .. "'s level " .. tostring(item.level)
+        )
+      end
+    end
+    local paw_check = paw.health.run("paw")
+    eq(paw_check.items[1].text:find("Lua API " .. paw.api.version, 1, true) ~= nil, true, "the API version")
+    local audio = paw.health.run("audio")
+    eq(audio.items[1].level, "warn", "the null backend the suite runs on is a warning")
+    eq(#audio.items[1].advice > 0, true, "with advice")
+    paw.cmd("checkhealth")
+    local text = pager_text()
+    paw.ui.close()
+    for _, name in ipairs({ "paw", "audio", "plugins", "extensions" }) do
       eq(
-        ({ ok = true, info = true, warn = true, error = true })[item.level],
+        text:find("\n" .. name .. ": ", 1, true) ~= nil or text:sub(1, #name + 2) == name .. ": ",
         true,
-        name .. "'s level " .. tostring(item.level)
+        name .. " is in it"
       )
     end
+    eq(text:find("- WARN the null audio backend", 1, true) ~= nil, true, "levels shown as Neovim shows them")
+    eq(text:find("    - start without --audio null", 1, true) ~= nil, true, "advice under its item")
+    local worst = paw.cmd("checkhealth", { "ffmpeg" })
+    eq(pager_text():match("^ffmpeg: ") ~= nil, true, "one check by name")
+    eq(pager_text():find("audio:", 1, true), nil, "and only it")
+    eq(worst == "ok" or worst == "warn", true, "it returns the worst level")
+    paw.ui.close()
+    local completions = paw.commands.complete("checkhealth au")
+    local found = false
+    for _, c in ipairs(completions) do
+      found = found or (c.text or ""):match("audio$") ~= nil
+    end
+    eq(found, true, "names complete")
   end
-  local paw_check = paw.health.run("paw")
-  eq(paw_check.items[1].text:find("Lua API " .. paw.api.version, 1, true) ~= nil, true, "the API version")
-  local audio = paw.health.run("audio")
-  eq(audio.items[1].level, "warn", "the null backend the suite runs on is a warning")
-  eq(#audio.items[1].advice > 0, true, "with advice")
-end)
+)
 
 test("checkhealth fonts: names the font for Japanese and Chinese text, or warns that there is none", function()
   cjk_font("Noto Sans CJK JP")
@@ -81,33 +107,6 @@ test("checkhealth terminal: shows the characters of curves, and how to choose ot
   local plain = paw.health.run("terminal").items[1]
   eq(plain.text, "automation lanes draw curves with line characters: _-'", "ASCII lines")
   eq(plain.advice, nil, "lines need no advice")
-end)
-
-test("checkhealth: the command shows every check, or the ones named", function()
-  cjk_font(nil)
-  paw.cmd("checkhealth")
-  local text = pager_text()
-  paw.ui.close()
-  for _, name in ipairs({ "paw", "audio", "plugins", "extensions" }) do
-    eq(
-      text:find("\n" .. name .. ": ", 1, true) ~= nil or text:sub(1, #name + 2) == name .. ": ",
-      true,
-      name .. " is in it"
-    )
-  end
-  eq(text:find("- WARN the null audio backend", 1, true) ~= nil, true, "levels shown as Neovim shows them")
-  eq(text:find("    - start without --audio null", 1, true) ~= nil, true, "advice under its item")
-  local worst = paw.cmd("checkhealth", { "ffmpeg" })
-  eq(pager_text():match("^ffmpeg: ") ~= nil, true, "one check by name")
-  eq(pager_text():find("audio:", 1, true), nil, "and only it")
-  eq(worst == "ok" or worst == "warn", true, "it returns the worst level")
-  paw.ui.close()
-  local completions = paw.commands.complete("checkhealth au")
-  local found = false
-  for _, c in ipairs(completions) do
-    found = found or (c.text or ""):match("audio$") ~= nil
-  end
-  eq(found, true, "names complete")
 end)
 
 test("checkhealth: the window says whether it draws on a graphics card, and why not", function()

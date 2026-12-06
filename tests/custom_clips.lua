@@ -22,7 +22,7 @@ local function clip_kinds()
   return table.concat(out, " ")
 end
 
-test("a custom clip is added, set in one step, and undone", function()
+test("a custom clip is added, set in one step, and undone, and its data is plain data, never binary", function()
   fresh()
   local t = paw.add_part({ name = "Film" })
   fails(
@@ -67,6 +67,15 @@ test("a custom clip is added, set in one step, and undone", function()
   c = api.clip_custom(id)
   eq(c.data.json.cut .. " " .. #(c.signals or {}) .. " " .. #(c.media or {}), "x 0 0", "one undo restores them all")
   fails(function() api.clip_custom(api.clip_add(t.id, { length = 1 })) end, "not a custom one", "a MIDI clip")
+  local function set(json) api.clip_set_custom(id, { data = { json = json } }) end
+  fails(function() set({ frames = { 1, 2, print } }) end, "^.-%.frames%[3%]: a function is not data", "a function")
+  fails(
+    function() set({ blob = "\255\0" }) end,
+    "%.blob: a string that is not UTF%-8 is not data: binary data goes in a media file",
+    "binary"
+  )
+  fails(function() set({ big = string.rep("x", 1100000) }) end, "over the limit of 1 MB", "too big")
+  eq(api.clip_custom(id).data.json.cut, "x", "a refused set changes nothing")
 end)
 
 -- A kind of film clips: its data names a file and its scenes; it sounds as
@@ -191,56 +200,40 @@ test("clip_kinds: unloading the extension removes its kind; its clips keep their
   eq(right.offset .. " " .. right.data.json.words, "1 la", "split without the kind: the same data, from the cut")
 end)
 
-test("a custom clip's data is plain data, never binary", function()
-  fresh()
-  local t = paw.add_part({ name = "Film" })
-  kernel_film()
-  T.after(forget_film)
-  local id = api.clip_add(t.id, { kind = "film", data = { json = { n = 1 } }, length = 4 })
-  local function set(json) api.clip_set_custom(id, { data = { json = json } }) end
-  fails(function() set({ frames = { 1, 2, print } }) end, "^.-%.frames%[3%]: a function is not data", "a function")
-  fails(
-    function() set({ blob = "\255\0" }) end,
-    "%.blob: a string that is not UTF%-8 is not data: binary data goes in a media file",
-    "binary"
-  )
-  fails(function() set({ big = string.rep("x", 1100000) }) end, "over the limit of 1 MB", "too big")
-  eq(api.clip_custom(id).data.json.n, 1, "a refused set changes nothing")
-end)
-
-test("the arrange view draws a built-in clip and a clip of an extension by one path, the look of its kind", function()
-  T.start()
-  paw.kinds.define("clip", "cue", {
-    serialize = function(d) return d end,
-    deserialize = function(s) return s end,
-    create = function() return { words = "go" } end,
-    look = function(clip, ctx)
-      return { label = ctx.label .. " · cue", marks = { { at = 2, text = "*" .. clip:data().words } } }
-    end,
-  })
-  T.after(function() paw.kinds.remove("clip", "cue") end)
-  local part = paw.add_part({ name = "Mix" })
-  part:add_clip({ start = 0, length = 4, name = "riff", notes = { { pitch = 60, start = 0, length = 1 } } })
-  paw.clip_kinds.add(part, "cue", { name = "intro", start = 8, length = 8 })
-  local seen, look = {}, paw.clip_kinds.look
-  paw.clip_kinds.look = function(ctx)
-    seen[#seen + 1] = ctx.clip.kind
-    return look(ctx)
+test(
+  "the arrange view draws a built-in clip and a clip of an extension by one path, the look of its kind, and an unknown kind by its name",
+  function()
+    T.start()
+    paw.kinds.define("clip", "cue", {
+      serialize = function(d) return d end,
+      deserialize = function(s) return s end,
+      create = function() return { words = "go" } end,
+      look = function(clip, ctx)
+        return { label = ctx.label .. " · cue", marks = { { at = 2, text = "*" .. clip:data().words } } }
+      end,
+    })
+    T.after(function() paw.kinds.remove("clip", "cue") end)
+    local part = paw.add_part({ name = "Mix" })
+    part:add_clip({ start = 0, length = 4, name = "riff", notes = { { pitch = 60, start = 0, length = 1 } } })
+    paw.clip_kinds.add(part, "cue", { name = "intro", start = 8, length = 8 })
+    local seen, look = {}, paw.clip_kinds.look
+    paw.clip_kinds.look = function(ctx)
+      seen[#seen + 1] = ctx.clip.kind
+      return look(ctx)
+    end
+    T.after(function() paw.clip_kinds.look = look end)
+    local screen = T.screen()
+    table.sort(seen)
+    eq(table.concat(seen, " "), "cue midi", "each clip asks the look of its kind, through paw.clip_kinds.look")
+    eq(screen:find("intro · cue", 1, true) ~= nil, true, "the label of the kind's look")
+    eq(screen:find("*go", 1, true) ~= nil, true, "and its mark inside the clip")
+    eq(paw.clip_kinds.spec("midi").look ~= nil, true, "the built-in kind has its look in the same registry")
+    kernel_film()
+    T.after(forget_film)
+    api.clip_add(
+      paw.add_part({ name = "Film" }).id,
+      { kind = "film", name = "intro", data = { json = {} }, length = 8 }
+    )
+    eq(T.screen():find("?film intro", 1, true) ~= nil, true, "a kind that no extension here defines: `?` and its name")
   end
-  T.after(function() paw.clip_kinds.look = look end)
-  local screen = T.screen()
-  table.sort(seen)
-  eq(table.concat(seen, " "), "cue midi", "each clip asks the look of its kind, through paw.clip_kinds.look")
-  eq(screen:find("intro · cue", 1, true) ~= nil, true, "the label of the kind's look")
-  eq(screen:find("*go", 1, true) ~= nil, true, "and its mark inside the clip")
-  eq(paw.clip_kinds.spec("midi").look ~= nil, true, "the built-in kind has its look in the same registry")
-end)
-
-test("a clip whose kind no extension here defines draws as unknown, with its kind's name", function()
-  T.start()
-  local part = paw.add_part({ name = "Film" })
-  kernel_film()
-  T.after(forget_film)
-  api.clip_add(part.id, { kind = "film", name = "intro", data = { json = {} }, length = 8 })
-  eq(T.screen():find("?film intro", 1, true) ~= nil, true, "`?` and the kind before the clip's name")
-end)
+)

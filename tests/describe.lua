@@ -44,27 +44,24 @@ end
 --- The screen at the size of the golden screens, as text.
 local function screen(h) return table.concat(api.ui_snapshot(W, h or H), "\n") end
 
-test("K opens a float under the cursor, as wide as its text, and the song stays in view", function()
-  local t = song()
-  paw.cursor.set_part(t.Piano)
-  keys("9|")
-  screen()
-  keys("K")
-  eq(paw.ui.hovered and paw.ui.hovered.title, "Clip  Piano", "the clip's title on the border")
-  eq(paw.ui.focused, "arrange", "the keys stay in the song")
-  T.expect_screen("clip", W, H, SCREEN)
-end)
+test(
+  "K opens a float under the cursor, as wide as its text, the song stays in view, and the next key closes it and does what it does",
+  function()
+    local t = song()
+    paw.cursor.set_part(t.Piano)
+    keys("9|")
+    screen()
+    keys("K")
+    eq(paw.ui.hovered and paw.ui.hovered.title, "Clip  Piano", "the clip's title on the border")
+    eq(paw.ui.focused, "arrange", "the keys stay in the song")
+    T.expect_screen("clip", W, H, SCREEN)
+    keys("j")
+    eq(paw.ui.hovered, nil, "the next key, j, closes the float")
+    eq(paw.cursor.part_id(), t.Pad.id, "and goes down a part")
+  end
+)
 
-test("the next key closes the float of K and does what it does", function()
-  local t = song()
-  paw.cursor.set_part(t.Piano)
-  screen()
-  keys("Kj")
-  eq(paw.ui.hovered, nil, "j closes the float")
-  eq(paw.cursor.part_id(), t.Pad.id, "and goes down a part")
-end)
-
-test("K again goes into the float, where j and k scroll and Esc closes it", function()
+test("K again goes into the float, where j and k scroll and Esc closes it; :info shows all of it in a page", function()
   local t = song()
   paw.cursor.set_part(t.Piano)
   keys("9|")
@@ -74,6 +71,9 @@ test("K again goes into the float, where j and k scroll and Esc closes it", func
   T.expect_screen("clip_entered", W, H, SCREEN)
   keys("<Esc>")
   eq({ paw.ui.float == nil, paw.ui.focused }, { true, "arrange" }, "Esc closes it, the keys are in the song again")
+  keys(":info<CR>")
+  eq(paw.ui.float and paw.ui.float.title, "Under the cursor", ":info shows all of it in a page")
+  eq(paw.ui.hovered, nil, "not the float of K")
 end)
 
 test("the float of K is at most half the window high; its last row says that K again shows all of it", function()
@@ -84,14 +84,6 @@ test("the float of K is at most half the window high; its last row says that K a
   local text = screen(20)
   eq(text:find("K again: all of it", 1, true) ~= nil, true, text)
   eq(text:find("output  Keys", 1, true), nil, "the lines after it wait for K again:\n" .. text)
-end)
-
-test(":info shows all of it in a page", function()
-  local t = song()
-  paw.cursor.set_part(t.Piano)
-  keys(":info<CR>")
-  eq(paw.ui.float and paw.ui.float.title, "Under the cursor", "a page")
-  eq(paw.ui.hovered, nil, "not the float of K")
 end)
 
 test("K on a closed fold says what it holds and its keys, over the cursor when there is no room under it", function()

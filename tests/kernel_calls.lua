@@ -26,6 +26,7 @@ end)
 
 test("a key gives the same counts after an earlier frame of another view with live parts", function()
   two_parts()
+  T.input("gg")
   local first = T.input("gg")
   paw.ui.focus("mixer")
   T.input("l")

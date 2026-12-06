@@ -50,7 +50,7 @@ local function clip_with(notes)
   return t:add_clip({ start = 0, length = 4, notes = notes })
 end
 
-test("diagnostic: a Lua lint's diagnostics are kept by clip, counted and filtered", function()
+test("diagnostic: a Lua lint's diagnostics are kept by clip, counted and filtered, and go with the clip", function()
   start()
   local clip = clip_with({
     { pitch = 60, start = 0, length = 1 },
@@ -75,6 +75,11 @@ test("diagnostic: a Lua lint's diagnostics are kept by clip, counted and filtere
   eq(#diagnostic.get(clip), 2, "a namespace is reset alone")
   lint(clip, 0, 127)
   eq(#diagnostic.get(), 0, "an empty list clears the clip")
+  lint(clip, 48, 84)
+  eq(diagnostic.count().total, 2, "linted again")
+  clip:remove()
+  paw.flush()
+  eq(diagnostic.count().total, 0, "a clip that goes takes its diagnostics along")
 end)
 
 test("diagnostic: a note keeps its diagnostic when other notes move, and a fix is one undo step", function()
@@ -201,14 +206,4 @@ test("diagnostic: ]d and [d go from one to the next, in the piano roll and betwe
   eq(matches[1], "── Notes", "the heading")
   paw.keymap.feed("<C-n><CR>")
   eq(paw.ui.focused, "pianoroll", "Enter goes to one")
-end)
-
-test("diagnostic: a clip that goes takes its diagnostics along", function()
-  start()
-  local clip = clip_with({ { pitch = 100, start = 0, length = 1 } })
-  lint(clip, 48, 84)
-  eq(diagnostic.count().total, 1, "one")
-  clip:remove()
-  paw.flush()
-  eq(diagnostic.count().total, 0, "gone with the clip")
 end)

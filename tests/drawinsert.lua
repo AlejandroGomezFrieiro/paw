@@ -67,66 +67,80 @@ test("i l l Escape on C with no note there writes a C two grid steps long", func
   eq(paw.keymap.mode, "n", "and leaves insert mode")
 end)
 
-test("l and h grow and shrink the note by grid steps, with counts and the arrows", function()
-  local clip = empty()
-  typed("i4l")
-  eq(select(2, draw.text()), "60@0+1", "4l: four steps, a beat")
-  typed("h")
-  eq(select(2, draw.text()), "60@0+0.75", "h a step shorter")
-  typed("<Right><Right><Left>")
-  eq(select(2, draw.text()), "60@0+1", "the arrows too")
-  typed("12l")
-  eq(select(2, draw.text()), "60@0+4", "a count of two digits")
-  typed("20h")
-  eq(select(2, draw.text()), "60@0+0", "no shorter than nothing")
-  local edits = api.project_get().edits
-  typed("<Esc>")
-  eq(melody(clip), "", "a note of no length is not written")
-  eq(api.project_get().edits, edits, "and nothing changes")
-  paw.opt.note_grid = 0.5
-  typed("i3l<Esc>")
-  eq(melody(clip), "60@0+1.5", "the step is the piano roll's grid")
-end)
+local ONE = { { pitch = 60, start = 0, length = 1 } }
+local LATER = { { pitch = 64, start = 2, length = 1 } }
+local TWO_C = { { pitch = 60, start = 0, length = 0.5 }, { pitch = 60, start = 0.5, length = 0.5 } }
 
-test("+ and - move the note being drawn by semitones, J and K by octaves, r to a named pitch", function()
-  local clip = empty()
-  typed("i2l3+")
-  eq(select(2, draw.text()), "63@0+0.5", "3+: up three semitones")
-  typed("J")
-  eq(at(), "51@0.5", "J an octave down, and the cursor with it")
-  typed("K<C-x>")
-  eq(select(2, draw.text()), "62@0+0.5", "K, and Ctrl-x")
-  typed("ra")
-  eq(select(2, draw.text()), "57@0+0.5", "r a: the nearest A")
-  typed("rf#")
-  eq(select(2, draw.text()), "54@0+0.5", "r f #: the nearest F sharp")
-  typed("rdK")
-  typed("]")
-  eq(paw.opt.velocity, 110, "] makes the notes louder")
-  typed("<Esc>")
-  eq(melody(clip), "62@0+0.5", "written where it was drawn to")
-  eq(clip:notes()[1].velocity, 110, "as loud as that")
-  paw.opt.velocity = 100
-end)
+--- Rows of drawing: the notes in the clip first, the cursor (pitch and
+--- beat, else C4 at 0), keys typed before, the keys of the row, and the
+--- notes of the clip after them. A row that writes a change is one undo
+--- step that `u` takes back, with the growth of the clip, and `Ctrl-r`
+--- gives back. A row with `same` changes no note.
+local DRAWN = {
+  { keys = "i4lh<Right><Right><Left><Esc>", want = "60@0+1" },
+  { keys = "i12l<Esc>", want = "60@0+3" },
+  { keys = "i3l20h<Esc>", want = "", same = true },
+  { keys = "i3l<Esc>", want = "60@0+1.5", grid = 0.5 },
+  { keys = "i2l3+<Esc>", want = "63@0+0.5" },
+  { keys = "i2lJ<Esc>", want = "48@0+0.5" },
+  { keys = "i2lK<C-x><Esc>", want = "71@0+0.5" },
+  { keys = "i2lrarf#<Esc>", want = "54@0+0.5" },
+  { keys = "i2l]<Esc>", want = "60@0+0.5", velocity = 110 },
+  { keys = "i2l<CR>2+2l<Space>2+4l<Esc>", want = "60@0+0.5 62@0.5+0.5 64@1.25+1" },
+  { at = { 72, 3 }, keys = "$i2l<CR>2+<BS>l<Esc>", want = "72@4+0.75", length = 8 },
+  { at = { 60, 3 }, keys = "i2l<CR>2+4l<Space>+2l<Esc>", want = "60@3+0.5 62@3.5+1 63@4.75+0.5", length = 8 },
+  { notes = ONE, keys = "il<Esc>", want = "60@0.25+0.75" },
+  { notes = ONE, keys = "ah<Esc>", want = "60@0+0.75" },
+  { notes = ONE, keys = "ehh<Esc>", want = "60@0+1", same = true },
+  { notes = ONE, keys = "eah<Esc>", want = "60@0+0.75" },
+  { notes = ONE, keys = "0ioh<Esc>", want = "60@0+0.75" },
+  { notes = ONE, keys = "0i2h<Esc>", want = "60@0+1", same = true },
+  { notes = TWO_C, keys = "i<CR>l<Esc>", want = "60@0+0.5 60@0.75+0.25" },
+  { notes = TWO_C, keys = "a4lx<Esc>", want = "60@0.5+0.5" },
+  {
+    before = "i2l<CR>4+2l<Esc>",
+    at = { 67, 2 },
+    keys = ".",
+    want = "60@0+0.5 64@0.5+0.5 67@2+0.5 71@2.5+0.5",
+  },
+  { notes = { { pitch = 60, start = 0, length = 0.5 } }, keys = "a2l<Esc>", want = "60@0+1" },
+  { at = { 72, 2 }, keys = "al<Esc>", want = "72@2.25+0.25" },
+  { keys = "icCmaj7<CR>ll<Esc>", want = "60@0+0.5 64@0+0.5 67@0+0.5 71@0+0.5" },
+  { keys = "i4c<CR>4l<CR>2l<Esc>", want = "60@0+1 64@0+1 67@0+1 71@0+1 60@1+0.5" },
+  { keys = "iCC<CR>4l<Esc>", want = "60@0+1 64@0.0625+0.9375 67@0.125+0.875" },
+  { keys = "i2CC<CR>4l<Esc>", want = "67@0+1 64@0.125+0.875 60@0.25+0.75", strum_dir = "down" },
+  { keys = "iCC down @2<CR>4l<Esc>", want = "67@0+1 64@0.125+0.875 60@0.25+0.75" },
+  { keys = "iCC updown<CR>4l<Esc>", want = "60@0+1 67@0.0625+0.9375 64@0.125+0.875" },
+  { notes = LATER, keys = "i~<Esc>", want = "60@0+2 64@2+1" },
+  { notes = LATER, at = { 60, 3 }, keys = "i~<Esc>", want = "64@2+1", same = true },
+}
 
-test("Enter and Space keep the note and draw the next: after it, after a rest", function()
-  local clip = empty()
-  typed("i2l<CR>")
-  eq(draw.text(), "60@0+0.5", "Enter keeps the note")
-  eq(select(2, draw.text()), "60@0.5+0", "and the next starts where it ends")
-  typed("2+2l<Space>")
-  eq(select(2, draw.text()), "62@1.25+0", "Space leaves a step's rest before the next")
-  typed("2+4l")
-  eq(melody(clip), "", "none of it is written yet")
-  typed("<Esc>")
-  eq(melody(clip), "60@0+0.5 62@0.5+0.5 64@1.25+1", "a line, written together")
-  -- Backspace takes the last note kept back, to draw again.
-  roll:set(72, 3)
-  typed("$i2l<CR>2+<BS>")
-  eq(select(2, draw.text()), "72@4+0.5", "Backspace makes the note kept last the one being drawn")
-  typed("l<Esc>")
-  eq(melody(clip):match("%S+$"), "72@4+0.75", "and it is written as drawn again")
-  eq(clip.length, 8, "the clip grew a bar to hold what was drawn past its end")
+test("each row of keys of insert mode draws its notes as one undo step, and leaves insert mode", function()
+  for i, row in ipairs(DRAWN) do
+    local clip = empty()
+    if row.grid then paw.opt.note_grid = row.grid end
+    paw.opt.strum_dir = row.strum_dir or "up"
+    if row.notes then
+      clip:add_notes(row.notes)
+      api.undo_checkpoint()
+    end
+    if row.before then typed(row.before) end
+    local was, length = melody(clip), clip.length
+    roll:set(row.at and row.at[1] or 60, row.at and row.at[2] or 0)
+    typed(row.keys)
+    local what = "row " .. i .. ": " .. row.keys
+    eq(melody(clip), row.want, what)
+    eq(paw.keymap.mode, "n", what .. " ends in normal mode")
+    if row.length then eq(clip.length, row.length, what .. ": the clip grew") end
+    if row.velocity then eq(clip:notes()[1].velocity, row.velocity, what .. ": the velocity") end
+    if not row.same then
+      typed("u")
+      eq({ melody(clip), clip.length }, { was, length }, what .. ": one u takes it back")
+      typed("<C-r>")
+      eq(melody(clip), row.want, what .. ": Ctrl-r gives it back")
+    end
+  end
+  paw.opt.velocity, paw.opt.strum_dir = 100, "up"
 end)
 
 --- The clip's own moves of one kind on a key, as "start:semitones".
@@ -137,46 +151,6 @@ local function bends(clip, key)
   end
   return table.concat(out, " ")
 end
-
-test("pencil: on a note the pencil takes it: h l move the edge under the cursor, at its start or its end", function()
-  local clip = empty()
-  clip:add_note({ pitch = 60, start = 0, length = 1 })
-  api.undo_checkpoint()
-  typed("il")
-  eq(select(2, draw.text()), "60@0.25+0.75", "at its start, l moves the start a step right")
-  eq(at(), "60@0.25", "the cursor at the start")
-  typed("<Esc>")
-  eq(melody(clip), "60@0.25+0.75", "Escape writes it in its place: three steps from a step later")
-  typed("u")
-  eq(melody(clip), "60@0+1", "one undo step")
-  typed("ah<Esc>")
-  eq(melody(clip), "60@0+0.75", "a takes it at its end: h shortens it")
-  typed("u")
-  typed("ehh<Esc>")
-  eq(melody(clip), "60@0+1", "in normal mode h only moves")
-  typed("eah<Esc>")
-  eq(melody(clip), "60@0+0.75", "after e the cursor is where it ends, and a takes it there")
-  typed("u0ioh<Esc>")
-  eq(melody(clip), "60@0+0.75", "o goes to the other edge")
-  typed("u0i2h<Esc>")
-  eq(melody(clip), "60@0+1", "no note goes before its clip")
-end)
-
-test("pencil: the pencil takes up the note where Enter goes, and no note grows over the next of its pitch", function()
-  local clip = empty()
-  clip:add_notes({ { pitch = 60, start = 0, length = 0.5 }, { pitch = 60, start = 0.5, length = 0.5 } })
-  api.undo_checkpoint()
-  typed("i<CR>")
-  eq(select(2, draw.text()), "60@0.5+0.5", "Enter goes to the next note, which starts there, and takes it")
-  typed("l<Esc>")
-  eq(melody(clip), "60@0+0.5 60@0.75+0.25", "l at its start shortens it")
-  typed("u")
-  roll:set(60, 0)
-  typed("a4l")
-  eq(select(2, draw.text()), "60@0+0.5", "it stops at the next note of its pitch")
-  typed("x<Esc>")
-  eq(melody(clip), "60@0.5+0.5", "x erases the note under the pencil")
-end)
 
 test("pencil: j and k bend the note at its end: its own pitch bend, shown and described", function()
   local clip = empty()
@@ -224,18 +198,6 @@ test("pencil: the length in note values, the note in time, again with dot, and C
   eq(melody(clip), "", "and nothing is written")
 end)
 
-test("one insert is one undo step, the clip's growth with it", function()
-  local clip = empty()
-  roll:set(60, 3)
-  typed("i2l<CR>2+4l<Space>+2l<Esc>")
-  eq(melody(clip), "60@3+0.5 62@3.5+1 63@4.75+0.5", "three notes drawn, running past the end")
-  eq(clip.length, 8, "the clip grew to hold them")
-  typed("u")
-  eq(melody(clip) .. " " .. clip.length, " 4", "u takes them all back at once, and the growth")
-  typed("<C-r>")
-  eq(melody(clip), "60@3+0.5 62@3.5+1 63@4.75+0.5", "Ctrl-r puts them back")
-end)
-
 test("i m Enter in the arrange view: the clip that m makes and the notes drawn into it are one undo step", function()
   local _, part = empty()
   paw.ui.focus("arrange")
@@ -249,25 +211,6 @@ test("i m Enter in the arrange view: the clip that m makes and the notes drawn i
   eq(#part:clips(), 1, "one u takes back the clip with its notes")
   typed("<C-r>")
   eq(melody(part:clips()[2]), "60@0+1", "Ctrl-r puts both back")
-end)
-
-test("dot draws the last insert again at the cursor, moved to its pitch", function()
-  local clip = empty()
-  typed("i2l<CR>4+2l<Esc>")
-  eq(melody(clip), "60@0+0.5 64@0.5+0.5", "a shape drawn")
-  roll:set(67, 2)
-  typed(".")
-  eq(melody(clip), "60@0+0.5 64@0.5+0.5 67@2+0.5 71@2.5+0.5", "the same shape from G at beat 3")
-  eq(paw.keymap.mode, "n", "back in normal mode")
-  typed("u")
-  eq(melody(clip), "60@0+0.5 64@0.5+0.5", "a step of its own to undo")
-  -- `a` takes the note under the cursor at its end, or starts a step after the cursor.
-  roll:set(60, 0)
-  typed("a2l<Esc>")
-  eq(melody(clip), "60@0+1 64@0.5+0.5", "a lengthens the note under the cursor from its end")
-  roll:set(72, 2)
-  typed("al<Esc>")
-  eq(melody(clip):match("%S+$"), "72@2.25+0.25", "with no note there, a step after the cursor")
 end)
 
 test("with several clips edited, what is drawn goes into the active one", function()
@@ -413,31 +356,6 @@ test("pencil: chord symbols, absolute and in the key, read into pitches", functi
   eq(paw.chords.parse("Dm7").roman, "ii7", "and its numeral")
 end)
 
-test("pencil: c chooses a chord, which h l = < > shape as one note until Enter or Escape", function()
-  local clip = empty()
-  typed("ic")
-  eq(paw.ui.float and paw.ui.float.name, "pick", "c opens the chord picker")
-  typed("Cmaj7<CR>")
-  eq(select(2, draw.text()), "60@0+0 64@0+0 67@0+0 71@0+0", "the chord at the pencil")
-  typed("ll")
-  eq(
-    draw.label():match("^DRAW Cmaj7 end  2 steps"),
-    "DRAW Cmaj7 end  2 steps",
-    "shaped as one note, its name in the title"
-  )
-  typed("<Esc>")
-  eq(melody(clip), "60@0+0.5 64@0+0.5 67@0+0.5 71@0+0.5", "four notes two steps long")
-  typed("u")
-  eq(melody(clip), "", "one undo step")
-  roll:set(60, 0)
-  typed("i4c<CR>4l<CR>2l<Esc>")
-  eq(
-    melody(clip),
-    "60@0+1 64@0+1 67@0+1 71@0+1 60@1+0.5",
-    "4c: the diatonic seventh; Enter keeps it and draws on after it"
-  )
-end)
-
 test(
   "pencil: m puts marks of the song at the pencil: a tempo, a key change for the chords, a signature, a marker",
   function()
@@ -462,46 +380,6 @@ test(
     eq(melody(clip) .. "|" .. paw.tempo.at(0) .. "|" .. back, "|120|0", "one undo step takes all back")
   end
 )
-
-test("pencil: C strums a chord, its notes a 64th apart and ending together; a count is the 64ths", function()
-  local clip = empty()
-  typed("iCC<CR>4l")
-  eq(draw.label():match("^DRAW C strum end"), "DRAW C strum end", "a strum, shaped as one note")
-  typed("<Esc>")
-  eq(melody(clip), "60@0+1 64@0.0625+0.9375 67@0.125+0.875", "up from the lowest, a 64th apart, ending together")
-  roll:set(60, 2)
-  paw.opt.strum_dir = "down"
-  typed("i2CC<CR>4l<Esc>")
-  paw.opt.strum_dir = "up"
-  eq(melody(clip):match("60@2%.25%+0%.75"), "60@2.25+0.75", "2C: two 64ths apart, down from the highest")
-end)
-
-test("pencil: a strum goes up, down or up and down, with a gap typed in the picker", function()
-  local clip = empty()
-  typed("iCC down @2<CR>4l<Esc>")
-  eq(melody(clip), "67@0+1 64@0.125+0.875 60@0.25+0.75", "down, 2 64ths apart")
-  roll:set(60, 2)
-  typed("iCC updown<CR>4l<Esc>")
-  eq(
-    melody(clip):match("60@2%+1 67@2%.0625%+0%.9375 64@2%.125%+0%.875"),
-    "60@2+1 67@2.0625+0.9375 64@2.125+0.875",
-    "up and down: the lowest, then the highest, then the middle"
-  )
-end)
-
-test("pencil: ~ ties the note to the start of the next note", function()
-  local clip = empty()
-  clip:edit_notes({ add = { { pitch = 64, start = 2, length = 1, velocity = 100 } } })
-  api.undo_checkpoint()
-  typed("i~")
-  eq(select(2, draw.text()), "60@0+2", "the note reaches the start of the next one")
-  typed("<Esc>")
-  eq(melody(clip), "60@0+2 64@2+1", "written")
-  roll:set(60, 3)
-  typed("i~")
-  eq(select(2, draw.text()), "60@3+0", "no later note: nothing changes")
-  typed("<Esc>")
-end)
 
 test("pencil: Ctrl-r and a register put its notes at the pencil, count times", function()
   local clip = empty()

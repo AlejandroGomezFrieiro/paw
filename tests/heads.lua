@@ -107,16 +107,35 @@ local function kind_song()
   return plain, tested, last, state
 end
 
-test("a head of a kind draws its row, and without its extension the row has the default head", function()
-  kind_song()
-  paw.opt.part_height = 3
-  expect_screen("kind_head", 100, 20, { rows = { 2, 10 }, cols = { 1, 25 } })
-  T.keys("<Esc>")
-  paw.ext.unload("headtest")
-  paw.flush()
-  eq(#paw.api.part_list(), 3, "the part stays")
-  expect_screen("kind_head_unloaded", 100, 20, { rows = { 2, 10 }, cols = { 1, 25 } })
-end)
+test(
+  "a head of a kind draws its row, its key works on its rows only, and without its extension the row has the default head",
+  function()
+    local plain, _, last, state = kind_song()
+    paw.opt.part_height = 3
+    expect_screen("kind_head", 100, 20, { rows = { 2, 10 }, cols = { 1, 25 } })
+    T.keys("<Esc><Esc>")
+    paw.cursor.set_part(plain)
+    T.keys("j\\x")
+    eq(table.concat(state.said, ","), "Tested", "\\x on the head's row")
+    T.keys("<Esc>j\\x<Esc>")
+    eq(paw.cursor.part_id(), last.id, "the cursor went on")
+    eq(table.concat(state.said, ","), "Tested", "and \\x does nothing on a row of the default head")
+    T.fails(
+      function()
+        paw.heads.define("clash", { render = function() end, keys = { { lhs = "fi", run = "messages" } } })
+      end,
+      "the head clash cannot take .*fi: the arrange view uses it %(fades%)",
+      "the clash is refused with who uses the key"
+    )
+    eq(paw.heads.heads:get("clash"), nil, "and the head is not defined")
+    paw.cursor.set_part(plain)
+    T.keys("<Esc>")
+    paw.ext.unload("headtest")
+    paw.flush()
+    eq(#paw.api.part_list(), 3, "the part stays")
+    expect_screen("kind_head_unloaded", 100, 20, { rows = { 2, 10 }, cols = { 1, 25 } })
+  end
+)
 
 test("a head that fails gives one message, and the row shows the default head", function()
   fresh()
@@ -171,25 +190,6 @@ paw.kinds.define("part", "plainkind", { title = "Plain part", head = "plain" })
   expect_screen("lit_flag", 100, 20, { rows = { 2, 2 }, cols = { 1, 25 } })
   T.keys("K")
   eq(T.hover_text():find("muted", 1, true) ~= nil, true, "K says muted: " .. T.hover_text())
-end)
-
-test("a key of a head works on its rows only, and a head cannot take a key of the arrange view", function()
-  local plain, _, last, state = kind_song()
-  T.keys("<Esc><Esc>")
-  paw.cursor.set_part(plain)
-  T.keys("j\\x")
-  eq(table.concat(state.said, ","), "Tested", "\\x on the head's row")
-  T.keys("<Esc>j\\x<Esc>")
-  eq(paw.cursor.part_id(), last.id, "the cursor went on")
-  eq(table.concat(state.said, ","), "Tested", "and \\x does nothing on a row of the default head")
-  T.fails(
-    function()
-      paw.heads.define("clash", { render = function() end, keys = { { lhs = "fi", run = "messages" } } })
-    end,
-    "the head clash cannot take .*fi: the arrange view uses it %(fades%)",
-    "the clash is refused with who uses the key"
-  )
-  eq(paw.heads.heads:get("clash"), nil, "and the head is not defined")
 end)
 
 --- The first line and the height of each part's row, by the part's id.

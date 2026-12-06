@@ -1,53 +1,12 @@
--- MIDI 2.0 on the way out (crates/paw-types/src/midi_form.rs): the form a
--- route sends in where the port takes no MIDI 2.0, heard back through a
--- port of the program's own MIDI input; and the editor for controller
--- moves, in the piano roll's strip and in the event list.
+-- MIDI 2.0 on the way out: the form a route sends in where the port takes
+-- no MIDI 2.0 (its wire form is tested in crates/paw-types/src/midi_form.rs),
+-- and the editor for controller moves, in the piano roll's strip and in the
+-- event list.
 local T = ...
 local test, eq, near, fails, fresh = T.test, T.eq, T.near, T.fails, T.fresh
 local api = paw.api
 
--- Our port's name, told apart by the process id from those of other
--- instances running the suite at the same time, which a route by name
--- could otherwise reach.
-local ffi = require("ffi")
-pcall(ffi.cdef, "int getpid(void);")
-local LOOP = "Loop" .. ffi.C.getpid()
 local A = paw.frontend.act
-
-local LIVE = "MIDI goes out and comes back through the system's sequencer, in real time"
-
-local function output_named(name)
-  for _, port in ipairs(paw.midi.outputs()) do
-    if port.name == name then return port end
-  end
-end
-
---- Run `fn(heard)` with the sequencer open and a port of ours, "Loop", that
---- parts send to; `heard` fills with what arrives there. Nil and the
---- reason when the sequencer cannot be opened here.
-local function with_loop(fn)
-  -- The sequencer is shared by every process of the machine: open no port
-  -- of others, so that only what our parts send to our port arrives.
-  api.midi_select({})
-  api.engine_restart({ midi = true })
-  paw.midi.open_port(LOOP)
-  local heard = {}
-  local handler = paw.on("midi.in", function(event)
-    if event.port == LOOP then heard[#heard + 1] = event end
-  end)
-  local ok, err
-  if pcall(T.until_, function() return output_named("paw: " .. LOOP) end, "our port", 4000) then
-    ok, err = xpcall(fn, debug.traceback, heard)
-  else
-    ok, err = true, "skipped: no ALSA sequencer to send MIDI through"
-  end
-  paw.off(handler)
-  paw.midi.close_port(LOOP)
-  api.engine_restart({})
-  api.midi_select(nil)
-  if not ok then error(err, 0) end
-  return err
-end
 
 test("a MIDI output's form is checked, saved, undone and copied with the part", function()
   fresh()
@@ -103,96 +62,6 @@ test("the terminal and the window choose the form a part's MIDI output sends in"
   A.choose_input(t.id, "midi_out_form", 1)
   eq(t.midi_output.form, nil, "and back to MIDI 2.0 where the port takes it, which goes unsaid")
 end)
-
-test("a route in MPE plays each note of a chord on a channel of its own, bent there alone", function()
-  fresh()
-  return with_loop(function(heard)
-    paw.project.tempo = 120
-    local t = paw.add_part({ name = "Hardware" })
-    local clip = t:add_clip({
-      start = 0,
-      length = 4,
-      notes = {
-        { pitch = "C4", start = 0, length = 2 },
-        { pitch = "E4", start = 0, length = 2 },
-        { pitch = "G4", start = 0, length = 2 },
-      },
-    })
-    -- The E a semitone up, half a beat in.
-    clip:set_controls({ { start = 0.5, type = "bend", key = "E4", value = 1 / 48 } })
-    t.midi_output = { port = "paw: " .. LOOP, form = "mpe", members = 4 }
-    paw.transport.play()
-    local function ons()
-      local out = {}
-      for _, e in ipairs(heard) do
-        if e.type == "note_on" then out[e.pitch] = e.channel end
-      end
-      return out
-    end
-    T.until_(function()
-      for _, e in ipairs(heard) do
-        if e.type == "bend" and e.value > 0 then return true end
-      end
-    end, "what was sent to come back", 8000)
-    paw.transport.stop()
-    local on = ons()
-    eq(string.format("%s %s %s", on[60], on[64], on[67]), "2 3 4", "the chord on member channels 2, 3 and 4")
-    local bend
-    for _, e in ipairs(heard) do
-      if e.type == "bend" and e.value > 0 then bend = e end
-    end
-    eq(bend and bend.channel, on[64], "the E's own bend is its channel's pitch bend")
-    near(bend.value * 48, 1, 0.01, "a semitone, over the zone's 48")
-    local announced = false
-    for _, e in ipairs(heard) do
-      if e.type == "cc" and e.number == 6 and e.channel == 1 then announced = math.floor(e.value * 127 + 0.5) == 4 end
-    end
-    eq(announced, true, "the zone was announced on channel 1, with its four member channels")
-    T.until_(function()
-      local offs = 0
-      for _, e in ipairs(heard) do
-        if e.type == "note_off" then offs = offs + 1 end
-      end
-      return offs >= 3
-    end, "what was sent to come back", 4000)
-    local offs = {}
-    for _, e in ipairs(heard) do
-      if e.type == "note_off" then offs[e.pitch] = e.channel end
-    end
-    eq(string.format("%s %s %s", offs[60], offs[64], offs[67]), "2 3 4", "stopping ends each note on its channel")
-  end)
-end, { live = LIVE })
-
-test("a route with 14-bit controllers sends the fine part of control changes below 32", function()
-  fresh()
-  return with_loop(function(heard)
-    paw.project.tempo = 120
-    local t = paw.add_part({ name = "Hardware" })
-    local clip = t:add_clip({ start = 0, length = 2, notes = {} })
-    -- Halfway, and one fourteen-bit step past it.
-    clip:set_controls({ { start = 0.25, type = "cc", number = 1, value = (8192 + 1) / 16383 } })
-    t.midi_output = { port = "paw: " .. LOOP, channel = 3, form = "cc14" }
-    paw.transport.play()
-    T.until_(function()
-      for _, e in ipairs(heard) do
-        if e.type == "cc" and e.number == 33 then return true end
-      end
-    end, "what was sent to come back", 8000)
-    paw.transport.stop()
-    local coarse, fine
-    for _, e in ipairs(heard) do
-      if e.type == "cc" and e.number == 1 then coarse = e end
-      if e.type == "cc" and e.number == 33 then fine = e end
-    end
-    eq(coarse and coarse.channel, 3, "the coarse part on its channel")
-    eq(fine and fine.channel, 3, "and the fine part, on 33")
-    eq(
-      math.floor(coarse.value * 127 + 0.5) * 128 + math.floor(fine.value * 127 + 0.5),
-      8193,
-      "together the fourteen bits"
-    )
-  end)
-end, { live = LIVE })
 
 -- The editor for controller moves.
 

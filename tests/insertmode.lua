@@ -47,46 +47,45 @@ T.test("insert mode: i m m Escape lays two clips from the cursor, and u takes bo
   eq(spans(part), "", "one undo step for all that insert mode made")
 end)
 
-T.test("insert mode: a prompt opened from insert mode keeps the insert, and one u takes all of it back", function()
-  local part = part_at(8)
-  local edges = {}
-  local handler = paw.on(paw.keymap.mode_changed, function(e) edges[#edges + 1] = e.insert or "-" end)
-  paw.keymap.set("<F2>", function()
-    local clip = part:clips()[1]
-    paw.ui.input({ prompt = "Name: " }, function(text) api.clip_set(clip.id, { name = text }) end)
-  end, { mode = "i", view = "arrange" })
-  T.after(function()
-    paw.off(handler)
-    paw.keymap.del("<F2>", { mode = "i", view = "arrange" })
-  end)
-  keys("im<F2>")
-  eq(paw.keymap.mode, "c", "the prompt has the keys")
-  keys("Bass<CR>")
-  eq(paw.keymap.mode, "i", "Enter goes back to insert mode")
-  keys("m<F2>Lead<Esc>")
-  eq(paw.keymap.mode, "i", "Esc cancels the prompt and stays in insert mode")
-  keys("<Esc>")
-  eq(edges, { "begin", "hold", "resume", "hold", "resume", "end" }, "one insert, held by each prompt")
-  eq(part:clip_at(8).name, "Bass", "the name typed")
-  eq(spans(part), "12+4 8+4", "two clips")
-  keys("u")
-  eq(spans(part), "", "one u takes back the clips and the name")
-end)
-
-T.test("insert mode: a prompt opened over a prompt that holds the insert keeps it too", function()
-  local part = part_at(8)
-  paw.keymap.set("<F3>", function()
-    paw.ui.input({ prompt = "First: " }, function() end)
-    paw.ui.input({ prompt = "Second: " }, function(text) api.clip_set(part:clips()[1].id, { name = text }) end)
-  end, { mode = "i", view = "arrange" })
-  T.after(function() paw.keymap.del("<F3>", { mode = "i", view = "arrange" }) end)
-  keys("im<F3>")
-  eq(paw.ui.prompt().prompt, "Second: ", "the second prompt has the keys")
-  keys("Bass<CR>")
-  eq(paw.keymap.mode, "i", "it goes back to insert mode")
-  keys("<Esc>u")
-  eq(spans(part), "", "one u takes back the clip and the name")
-end)
+T.test(
+  "insert mode: a prompt opened from insert mode, or over such a prompt, keeps the insert, and one u takes all of it back",
+  function()
+    local part = part_at(8)
+    local edges = {}
+    local handler = paw.on(paw.keymap.mode_changed, function(e) edges[#edges + 1] = e.insert or "-" end)
+    paw.keymap.set("<F2>", function()
+      local clip = part:clips()[1]
+      paw.ui.input({ prompt = "Name: " }, function(text) api.clip_set(clip.id, { name = text }) end)
+    end, { mode = "i", view = "arrange" })
+    T.after(function()
+      paw.off(handler)
+      paw.keymap.del("<F2>", { mode = "i", view = "arrange" })
+    end)
+    keys("im<F2>")
+    eq(paw.keymap.mode, "c", "the prompt has the keys")
+    keys("Bass<CR>")
+    eq(paw.keymap.mode, "i", "Enter goes back to insert mode")
+    keys("m<F2>Lead<Esc>")
+    eq(paw.keymap.mode, "i", "Esc cancels the prompt and stays in insert mode")
+    keys("<Esc>")
+    eq(edges, { "begin", "hold", "resume", "hold", "resume", "end" }, "one insert, held by each prompt")
+    eq(part:clip_at(8).name, "Bass", "the name typed")
+    eq(spans(part), "12+4 8+4", "two clips")
+    keys("u")
+    eq(spans(part), "", "one u takes back the clips and the name")
+    paw.keymap.set("<F3>", function()
+      paw.ui.input({ prompt = "First: " }, function() end)
+      paw.ui.input({ prompt = "Second: " }, function(text) api.clip_set(part:clips()[1].id, { name = text }) end)
+    end, { mode = "i", view = "arrange" })
+    T.after(function() paw.keymap.del("<F3>", { mode = "i", view = "arrange" }) end)
+    keys("im<F3>")
+    eq(paw.ui.prompt().prompt, "Second: ", "a prompt over a prompt has the keys")
+    keys("Bass<CR>")
+    eq(paw.keymap.mode, "i", "it goes back to insert mode")
+    keys("<Esc>u")
+    eq(spans(part), "", "one u takes back the clip and the name")
+  end
+)
 
 T.test("insert mode: a count makes as many, and a clip in the way is refused", function()
   local part = part_at(0)
@@ -163,55 +162,40 @@ local function edges_of()
   return edges
 end
 
-T.test("insert mode: Ctrl-o then a motion moves the cursor and the insert goes on", function()
-  local part = part_at(8)
-  local edges = edges_of()
-  keys("im<C-o>")
-  eq(paw.keymap.mode, "n", "normal mode for one command")
-  eq(paw.keymap.inserting(), true, "the insert is held")
-  keys("3l")
-  eq(paw.keymap.mode, "i", "insert mode again")
-  keys("m<Esc>")
-  eq(spans(part), "15+4 8+4", "the second clip at the cursor that the motion left")
-  eq(edges, { "begin", "hold", "resume", "end" }, "one insert: no end before the Esc")
-  keys("u")
-  eq(spans(part), "", "one u takes back the insert and what the command did")
-end)
-
-T.test("insert mode: Ctrl-o then an operator joins the insert, and one u takes back both", function()
-  local part = part_at(8)
-  keys("im<Left><C-o>x")
-  eq(paw.keymap.mode, "i", "insert mode again after the operator")
-  eq(spans(part), "", "x deleted the clip that m made")
-  keys("m<Esc>")
-  eq(spans(part), "8+4", "the insert goes on")
-  keys("u")
-  eq(spans(part), "", "one u")
-  eq(#part:clips(), 0, "no clip is left")
-end)
-
-T.test("insert mode: Ctrl-o then a command line command, then insert again as one step", function()
-  local part = part_at(8)
-  keys("im<C-o>:cursor.right<CR>")
-  eq(paw.keymap.mode, "i", "the insert resumes after the command line")
-  keys("m<Esc>")
-  eq(spans(part), "13+4 8+4", "the command moved the cursor, then the clip went there")
-  keys("u")
-  eq(spans(part), "", "one u")
-end)
-
-T.test("insert mode: Esc after Ctrl-o cancels only the command and the insert goes on", function()
-  local part = part_at(8)
-  local edges = edges_of()
-  keys("im<C-o>")
-  keys("<Esc>")
-  eq(paw.keymap.mode, "i", "back in insert mode")
-  keys("m<Esc>")
-  eq(spans(part), "12+4 8+4", "both clips are there")
-  eq(edges, { "begin", "hold", "resume", "end" }, "the insert stayed open")
-  keys("u")
-  eq(spans(part), "", "one u")
-end)
+T.test(
+  "insert mode: Ctrl-o runs one command, a motion, an operator, a command line or Esc, and the insert goes on as one step",
+  function()
+    local cases = {
+      { "im<C-o>3lm<Esc>", "15+4 8+4", "a motion: the second clip at the cursor that the motion left" },
+      {
+        "im<Left><C-o>xm<Esc>",
+        "8+4",
+        "an operator: x deleted the clip that m made, then m made one",
+        false,
+      },
+      { "im<C-o>:cursor.right<CR>m<Esc>", "13+4 8+4", "a command line: the command moved the cursor", false },
+      { "im<C-o><Esc>m<Esc>", "12+4 8+4", "Esc cancels only the command" },
+    }
+    for _, case in ipairs(cases) do
+      local part = part_at(8)
+      local edges = edges_of()
+      keys(case[1])
+      eq(spans(part), case[2], case[3])
+      if case[4] ~= false then
+        eq(edges, { "begin", "hold", "resume", "end" }, case[1] .. ": one insert, no end before the last Esc")
+      end
+      keys("u")
+      eq(spans(part), "", case[1] .. ": one u takes back the insert and what the command did")
+    end
+    part_at(8)
+    keys("im<C-o>")
+    eq(paw.keymap.mode, "n", "normal mode for one command")
+    eq(paw.keymap.inserting(), true, "the insert is held")
+    keys("l")
+    eq(paw.keymap.mode, "i", "insert mode again")
+    keys("<Esc>")
+  end
+)
 
 T.test("insert mode: Ctrl-o then a key that changes the focus ends the insert", function()
   part_at(8)

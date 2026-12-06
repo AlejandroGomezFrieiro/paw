@@ -20,37 +20,36 @@ end
 
 local function order(t) return table.concat(api.part_get(t.id).devices, " ") end
 
-test("a wrap in a layer split says what it did, and u takes the chain away", function()
-  local t, d, h = part()
-  eq(paw.chain.get(h), nil, "a new part plays its devices in series, with no chain")
-  local done = paw.chain.wrap(h, { d[2], d[3] }, "layer")
-  eq(done.message, "wrapped 2 nodes in a layer split", "the message")
-  eq(paw.ui.message.text, done.message, "on the message line")
-  local split = paw.chain.find(paw.chain.get(h), done.id).split
-  eq(#split.branches, 2, "a layer split starts with two branches")
-  keys("u")
-  eq(paw.chain.get(h), nil, "one u: no chain again")
-  eq(order(t), table.concat(d, " "), "and the devices in their order")
-end)
-
-test("a refused chain edit says why and changes nothing", function()
-  local _, d, h = part()
-  local split = paw.chain.wrap(h, { d[2], d[3] }, "band").id
-  api.undo_checkpoint()
-  local before = paw.chain.get(h)
-  T.fails(
-    function() paw.chain.set(h, split, { values = { xover = { 2000, 120 } } }) end,
-    "the crossovers of a band split go from low to high: 120 Hz comes after 2000 Hz",
-    "crossovers out of order"
-  )
-  T.fails(
-    function() paw.chain.tap(h, d[1], d[3]) end,
-    "takes its key from node %d+, which comes later in the signal",
-    "a tap to a later node"
-  )
-  T.fails(function() paw.chain.of({ part = 999 }) end, "no part 999", "an owner that is not in the project")
-  eq(paw.chain.get(h), before, "the chain is as it was")
-end)
+test(
+  "a wrap in a layer split says what it did and u takes the chain away; a refused chain edit says why and changes nothing",
+  function()
+    local t, d, h = part()
+    eq(paw.chain.get(h), nil, "a new part plays its devices in series, with no chain")
+    local done = paw.chain.wrap(h, { d[2], d[3] }, "layer")
+    eq(done.message, "wrapped 2 nodes in a layer split", "the message")
+    eq(paw.ui.message.text, done.message, "on the message line")
+    local split = paw.chain.find(paw.chain.get(h), done.id).split
+    eq(#split.branches, 2, "a layer split starts with two branches")
+    keys("u")
+    eq(paw.chain.get(h), nil, "one u: no chain again")
+    eq(order(t), table.concat(d, " "), "and the devices in their order")
+    local split = paw.chain.wrap(h, { d[2], d[3] }, "band").id
+    api.undo_checkpoint()
+    local before = paw.chain.get(h)
+    T.fails(
+      function() paw.chain.set(h, split, { values = { xover = { 2000, 120 } } }) end,
+      "the crossovers of a band split go from low to high: 120 Hz comes after 2000 Hz",
+      "crossovers out of order"
+    )
+    T.fails(
+      function() paw.chain.tap(h, d[1], d[3]) end,
+      "takes its key from node %d+, which comes later in the signal",
+      "a tap to a later node"
+    )
+    T.fails(function() paw.chain.of({ part = 999 }) end, "no part 999", "an owner that is not in the project")
+    eq(paw.chain.get(h), before, "the chain is as it was")
+  end
+)
 
 test("a linked rack: a change reaches each instance, and an override stays", function()
   local _, d, h = part()

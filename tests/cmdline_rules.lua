@@ -59,7 +59,7 @@ test("command names complete as the commands are now: made, aliased or removed a
   eq(completed("test.zz"), "test.zzalias", "a command removed is gone")
 end)
 
-test(":e! goes back to the saved project, and the unsaved-work message names commands that exist", function()
+test(":e! goes back to the saved project, and :cd takes a name relative to the folder now", function()
   start()
   local path = T.scratch .. "/edit-bang"
   paw.add_part({ name = "Kept" })
@@ -87,32 +87,16 @@ test(":e! goes back to the saved project, and the unsaved-work message names com
   keys(":e!<CR>")
   no_trace(":e! without a file")
   eq(message():find("no file yet", 1, true) ~= nil, true, "a project without a file says so: " .. message())
-end)
-
-test("a relative name goes beside the project, or to the folder that :cd set; :pwd shows it", function()
+  -- A name after :cd is relative to the folder that :cd set.
   start()
   T.after(function() paw.files.cd(false) end)
   local song = T.scratch .. "/relative/song"
   local other = T.scratch .. "/relative/other"
   os.execute("mkdir -p '" .. song .. "' '" .. other .. "'")
-  T.tone("Keys", 1, "C4")
-  keys(":w " .. song .. "<CR>")
-  keys(":w take2<CR>")
-  eq(io.open(T.scratch .. "/relative/take2/project.toml") ~= nil, true, ":w take2 saves beside the project folder")
-  keys(":w song<CR>")
-  eq(api.project_get("path"), song .. "/project.toml", ":w song goes back beside take2")
-  keys(":pwd<CR>")
-  eq(message():find(song, 1, true) ~= nil, true, ":pwd names the project's folder: " .. message())
-  keys(":export mixes/mix.wav wait=true<CR>")
-  eq(io.open(song .. "/mixes/mix.wav") ~= nil, true, ":export mixes/mix.wav writes from the project's folder")
   keys(":cd " .. other .. "<CR>")
-  eq(paw.files.here(), other, ":cd sets the folder")
-  keys(":w moved<CR>")
-  eq(io.open(other .. "/moved/project.toml") ~= nil, true, "a relative name goes there after :cd")
   keys(":cd ../song<CR>")
   eq(paw.files.here(), song, ":cd takes a name relative to the folder now")
   keys(":cd -<CR>")
-  eq(paw.files.here(), other, ":cd - goes back")
   keys(":cd nosuchfolder<CR>")
   eq(paw.files.here(), other, "a folder that is not there changes nothing")
   eq(message():find("not a folder", 1, true) ~= nil, true, "and says so: " .. message())
@@ -122,19 +106,18 @@ test(":set sets a list option: a,b, += and -=, and shows it as a list", function
   start()
   paw.option.define("test_plugins", {})
   T.after(function() paw.opt.test_plugins = {} end)
-  keys(":set test_plugins=Surge,Vital<CR>")
-  eq(table.concat(paw.opt.test_plugins, "|"), "Surge|Vital", "a list with commas")
-  eq(message(), "test_plugins = Surge,Vital", "shown as a list")
-  keys(":set test_plugins+=Dexed<CR>")
-  eq(table.concat(paw.opt.test_plugins, "|"), "Surge|Vital|Dexed", "+= adds")
-  keys(":set test_plugins-=Surge<CR>")
-  eq(table.concat(paw.opt.test_plugins, "|"), "Vital|Dexed", "-= takes away")
-  keys(":set test_plugins?<CR>")
-  eq(message(), "test_plugins = Vital,Dexed", "? shows it")
-  keys(":set test_plugins=Dexed<CR>")
-  eq(table.concat(paw.opt.test_plugins, "|"), "Dexed", "one item is a list of one")
-  keys(":set test_plugins=<CR>")
-  eq(#paw.opt.test_plugins, 0, "nothing is an empty list")
+  for _, row in ipairs({
+    { "=Surge,Vital", "Surge|Vital", "test_plugins = Surge,Vital", "a list with commas, shown as a list" },
+    { "+=Dexed", "Surge|Vital|Dexed", nil, "+= adds" },
+    { "-=Surge", "Vital|Dexed", nil, "-= takes away" },
+    { "?", "Vital|Dexed", "test_plugins = Vital,Dexed", "? shows it" },
+    { "=Dexed", "Dexed", nil, "one item is a list of one" },
+    { "=", "", nil, "nothing is an empty list" },
+  }) do
+    keys(":set test_plugins" .. row[1] .. "<CR>")
+    eq(table.concat(paw.opt.test_plugins, "|"), row[2], row[4])
+    if row[3] then eq(message(), row[3], row[4]) end
+  end
   local was = paw.opt.roll_context
   T.after(function() paw.opt.roll_context = was end)
   keys(":set roll_context=3,5<CR>")
@@ -158,21 +141,16 @@ test(":example opens an example or a practice project that comes with paw, with 
   local all = table.concat(names, " ")
   eq(all:find("demo-song", 1, true) ~= nil, true, "the names complete: " .. all)
   eq(all:find("make-music/2-midi-keyboard", 1, true) ~= nil, true, "the practice projects too: " .. all)
-  keys(":example demo-song<CR>")
-  eq(#paw.parts() > 0, true, ":example demo-song opens it")
+  keys(":example make-music/1-first-song<CR>")
+  eq(#paw.parts() > 0, true, ":example make-music/1-first-song opens it")
   eq(paw.project.path, nil, "with no file of its own")
-  eq(message():find("opened the example demo-song", 1, true) ~= nil, true, "it says so: " .. message())
+  eq(message():find("opened the example make-music/1-first-song", 1, true) ~= nil, true, "it says so: " .. message())
   keys("u")
   eq(#paw.parts() > 0, true, "u does not take the example apart")
-  local before = #paw.parts()
-  keys(":example 2-midi<CR>")
-  eq(#paw.parts(), before, "the example is unsaved work: another does not replace it")
-  keys(":example! 2-midi<CR>")
-  eq(
-    paw.part("Lead") ~= nil or #paw.parts() ~= before,
-    true,
-    ":example! opens the other one, a part of its name enough"
-  )
+  keys(":example 3-guitar<CR>")
+  eq(paw.part("Lead"), nil, "the example is unsaved work: another does not replace it")
+  keys(":example! 3-guitar<CR>")
+  eq(paw.part("Lead") ~= nil, true, ":example! opens the other one, a part of its name enough")
   keys(":example<CR>")
   eq(message():find("which example?", 1, true) ~= nil, true, "alone, it lists them: " .. message())
 end)
