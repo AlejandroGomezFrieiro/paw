@@ -28,32 +28,37 @@ local function label()
   end
 end
 
-test(":freeze returns at once, the part plays live while it bakes, and the swap is one step that u undoes", function()
-  start()
-  local t = synth("Keys")
-  paw.cursor.set_part(t)
-  keys(":freeze<CR>")
-  eq(paw.freeze.state(t), nil, "the key did not wait: the part plays live")
-  eq(#freezes(), 1, "the freeze is a bake of its own")
-  eq(paw.freeze.describe(t), "freezing: it plays live until the file is ready", "K says it bakes")
-  T.until_(function() return paw.freeze.state(t) == "frozen" end, "the file to play")
-  eq(label(), "freeze Keys", "the swap is one undo step")
-  eq(#t:clips(), 2, "the file is a clip of its own, on the lane Freeze")
-  keys("u")
-  eq(paw.freeze.state(t), nil, "u plays the part live again")
-  eq(#t:clips(), 1, "u takes the clip of the file away")
-  keys("<C-r>")
-  eq(paw.freeze.state(t), "frozen", "<C-r> plays the file again")
-  local lane
-  for _, l in ipairs(api.part_get(t.id).lanes) do
-    if l.name == "Freeze" then lane = l.id end
+test(
+  ":freeze returns at once, the part plays live while it bakes, a second :freeze is the same bake, and the swap is one step that u undoes",
+  function()
+    start()
+    local t = synth("Keys")
+    paw.cursor.set_part(t)
+    keys(":freeze<CR>")
+    eq(paw.freeze.state(t), nil, "the key did not wait: the part plays live")
+    eq(#freezes(), 1, "the freeze is a bake of its own")
+    keys(":freeze<CR>")
+    eq(#freezes(), 1, "a second :freeze while it bakes is the same bake")
+    eq(paw.freeze.describe(t), "freezing: it plays live until the file is ready", "K says it bakes")
+    T.until_(function() return paw.freeze.state(t) == "frozen" end, "the file to play")
+    eq(label(), "freeze Keys", "the swap is one undo step")
+    eq(#t:clips(), 2, "the file is a clip of its own, on the lane Freeze")
+    keys("u")
+    eq(paw.freeze.state(t), nil, "u plays the part live again")
+    eq(#t:clips(), 1, "u takes the clip of the file away")
+    keys("<C-r>")
+    eq(paw.freeze.state(t), "frozen", "<C-r> plays the file again")
+    local lane
+    for _, l in ipairs(api.part_get(t.id).lanes) do
+      if l.name == "Freeze" then lane = l.id end
+    end
+    api.lane_set(lane, { mute = true })
+    paw.flush()
+    eq(paw.freeze.state(t), nil, "a muted lane Freeze plays the part live")
   end
-  api.lane_set(lane, { mute = true })
-  paw.flush()
-  eq(paw.freeze.state(t), nil, "a muted lane Freeze plays the part live")
-end)
+)
 
-test(":unfreeze while the freeze bakes cancels it", function()
+test(":unfreeze while the freeze bakes cancels it, and a part removed then drops it with no message", function()
   start()
   local t = synth("Pad")
   paw.cursor.set_part(t)
@@ -61,6 +66,15 @@ test(":unfreeze while the freeze bakes cancels it", function()
   eq(paw.ui.messages[#paw.ui.messages].text, "the freeze of Pad is cancelled", "said")
   T.settle()
   eq(paw.freeze.state(t), nil, "nothing is frozen")
+  local removed = synth("Keys")
+  paw.cursor.set_part(removed)
+  keys(":freeze<CR>")
+  local count = #paw.ui.messages
+  api.part_remove(removed.id)
+  paw.flush()
+  T.settle()
+  eq(#paw.ui.messages, count, "a part removed while its freeze bakes drops it with nothing said")
+  eq(#freezes(), 0, "nothing bakes")
 end)
 
 test("a freeze of the same content again is kept in the bake cache under the key of its job", function()
@@ -129,30 +143,6 @@ test(
     eq(paw.api.freeze_state(t.id).changed, {}, "the file that plays has the edit")
   end
 )
-
-test("a second :freeze of a part that bakes is the same bake, and gives one clip", function()
-  start()
-  local t = synth("Keys")
-  paw.cursor.set_part(t)
-  keys(":freeze<CR>:freeze<CR>")
-  eq(#freezes(), 1, "one bake")
-  T.until_(function() return paw.freeze.state(t) == "frozen" end, "the file to play")
-  T.settle()
-  eq(#t:clips(), 2, "one clip of the file")
-end)
-
-test("a part removed while its freeze bakes drops the freeze with no message", function()
-  start()
-  local t = synth("Keys")
-  paw.cursor.set_part(t)
-  keys(":freeze<CR>")
-  local count = #paw.ui.messages
-  api.part_remove(t.id)
-  paw.flush()
-  T.settle()
-  eq(#paw.ui.messages, count, "nothing is said")
-  eq(#freezes(), 0, "nothing bakes")
-end)
 
 test("another project opened while a freeze bakes gets nothing of it", function()
   start()

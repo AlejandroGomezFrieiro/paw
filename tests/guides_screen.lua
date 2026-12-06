@@ -17,6 +17,21 @@ local function windows()
   return table.concat(out, " ")
 end
 
+--- Each row: type `row[1]` (keys, or a list of keys and functions run in
+--- order), and compare `windows()` with `row[2]`.
+local function walk(rows)
+  for _, row in ipairs(rows) do
+    for _, step in ipairs(type(row[1]) == "table" and row[1] or { row[1] }) do
+      if type(step) == "function" then
+        step()
+      else
+        keys(step)
+      end
+    end
+    eq(windows(), row[2], row[3])
+  end
+end
+
 test("guide: arrange your screen: windows, tabs and layouts", function()
   fresh()
   local initial = L.capture()
@@ -28,7 +43,10 @@ test("guide: arrange your screen: windows, tabs and layouts", function()
     L.restore(initial)
     paw.ui.focus("arrange")
   end)
-  if not paw.ext.loaded.notation then paw.ext.load("extensions/notation") end
+  if not paw.ext.loaded.notation then
+    paw.ext.load("extensions/notation")
+    T.after(function() paw.ext.unload("notation", { force = true }) end)
+  end
   local t = paw.add_part({ name = "Piano" })
   local riff = t:add_clip({ start = 0, length = 4, name = "riff", notes = { { pitch = 60, start = 0, length = 1 } } })
   local hook = t:add_clip({ start = 4, length = 4, name = "hook", notes = { { pitch = 67, start = 0, length = 1 } } })
@@ -42,29 +60,21 @@ test("guide: arrange your screen: windows, tabs and layouts", function()
   eq(paw.ui.views:get("pianoroll").clip_id, hook.id, "a number names a clip")
   keys(":e notation://riff<CR>")
   eq(windows(), "notation", ":e notation://riff")
-  keys("<C-^>")
-  eq(windows(), "pianoroll", "Ctrl-^ returns to the view before")
-  -- Two views side by side.
-  keys(":e roll://riff<CR>")
-  keys(":vs roll://hook<CR>")
-  eq(windows(), "pianoroll pianoroll", ":vs roll://hook")
-  keys(":sp mixer<CR>")
-  eq(windows(), "pianoroll pianoroll mixer", ":sp mixer below")
+  walk({
+    { "<C-^>", "pianoroll", "Ctrl-^ returns to the view before" },
+    { { ":e roll://riff<CR>", ":vs roll://hook<CR>" }, "pianoroll pianoroll", ":vs roll://hook" },
+    { ":sp mixer<CR>", "pianoroll pianoroll mixer", ":sp mixer below" },
+  })
   keys("<C-w>c")
   keys("<C-w>h")
   eq(paw.ui.views:get("pianoroll").clip_id, riff.id, "Ctrl-w h: the left window, with its own clip")
-  keys("<C-w>v")
-  eq(windows(), "pianoroll pianoroll pianoroll", "Ctrl-w v shows the same view again")
-  eq(paw.ui.views:get("pianoroll").clip_id, riff.id, "on the same clip")
-  -- The whole screen.
-  keys("<C-w>|")
-  eq(windows(), "pianoroll", "Ctrl-w | for some time")
-  keys("<C-w>|")
-  eq(windows(), "pianoroll pianoroll pianoroll", "and back")
-  keys("<C-w>o")
-  eq(windows(), "pianoroll", "Ctrl-w o")
-  keys("<C-w>c")
-  eq(windows(), "pianoroll", "the last window does not close")
+  walk({
+    { "<C-w>v", "pianoroll pianoroll pianoroll", "Ctrl-w v shows the same view again" },
+    { "<C-w>|", "pianoroll", "Ctrl-w | for some time" },
+    { "<C-w>|", "pianoroll pianoroll pianoroll", "and back" },
+    { "<C-w>o", "pianoroll", "Ctrl-w o" },
+    { "<C-w>c", "pianoroll", "the last window does not close" },
+  })
   -- The devices of two parts.
   local bass = paw.add_part({ name = "Bass" })
   bass:add_device("gain")
@@ -106,12 +116,16 @@ test("guide: arrange your screen: windows, tabs and layouts", function()
   )
   keys(":tabclose<CR>")
   -- A start layout.
-  paw.ui.start_layout = "notation"
-  L.start()
-  eq(windows(), "notation", 'paw.ui.start_layout = "notation"')
-  paw.ui.start_layout = { dir = "h", "notation", "roll" }
-  L.start()
-  eq(windows(), "notation pianoroll", "a start layout that splits the screen")
+  local function start_layout(layout)
+    return function()
+      paw.ui.start_layout = layout
+      L.start()
+    end
+  end
+  walk({
+    { start_layout("notation"), "notation", 'paw.ui.start_layout = "notation"' },
+    { start_layout({ dir = "h", "notation", "roll" }), "notation pianoroll", "a start layout that splits the screen" },
+  })
   paw.ui.start_layout = { { name = "Write", layout = "notation" }, { name = "Mix", layout = "mixer" } }
   L.start()
   eq(#paw.ui.tabs .. " " .. L.tab_title(paw.ui.tabs[2]), "2 Mix", "a start layout with tabs")
@@ -146,33 +160,28 @@ end
 --- The status line of the screen.
 local function status() return api.ui_snapshot(W, H)[H - 1] end
 
-test(
-  "guide: arrange your screen: Space wm goes to the mix workspace, and Space we back to edit as you left it",
-  function()
-    sized()
-    paw.add_part({ name = "Piano" })
-    keys("<Space>we")
-    eq(windows(), "arrange pianoroll", "Space we: the edit workspace")
-    eq(status():find(" edit ", 1, true) ~= nil, true, "the status line names it")
-    keys("4l")
-    local beat = paw.cursor.beat
-    keys(":tabnew mixer<CR>")
-    keys("gt")
-    keys("<C-w>j")
-    keys("<Space>wm")
-    eq(#paw.ui.tabs .. " " .. windows(), "1 mixer devices", "Space wm: the mix workspace")
-    eq(status():find(" mix ", 1, true) ~= nil, true, "the status line names it")
-    keys("<Space>we")
-    eq(
-      #paw.ui.tabs .. " " .. paw.ui.tab .. " " .. windows() .. " " .. paw.ui.focused,
-      "2 1 arrange pianoroll pianoroll",
-      "Space we: its two tabs, the first one, and the keys in the piano roll, as left"
-    )
-    eq(paw.cursor.beat, beat, "the cursor where it was")
-  end
-)
-
-test("guide: arrange your screen: Space wr puts the cursor on the first armed part, or says that none is", function()
+test("guide: arrange your screen: workspaces", function()
+  sized()
+  paw.add_part({ name = "Piano" })
+  keys("<Space>we")
+  eq(windows(), "arrange pianoroll", "Space we: the edit workspace")
+  eq(status():find(" edit ", 1, true) ~= nil, true, "the status line names it")
+  keys("4l")
+  local beat = paw.cursor.beat
+  keys(":tabnew mixer<CR>")
+  keys("gt")
+  keys("<C-w>j")
+  keys("<Space>wm")
+  eq(#paw.ui.tabs .. " " .. windows(), "1 mixer devices", "Space wm: the mix workspace")
+  eq(status():find(" mix ", 1, true) ~= nil, true, "the status line names it")
+  keys("<Space>we")
+  eq(
+    #paw.ui.tabs .. " " .. paw.ui.tab .. " " .. windows() .. " " .. paw.ui.focused,
+    "2 1 arrange pianoroll pianoroll",
+    "Space we: its two tabs, the first one, and the keys in the piano roll, as left"
+  )
+  eq(paw.cursor.beat, beat, "the cursor where it was")
+  -- Space wr: the first armed part.
   sized()
   local first = paw.add_part({ name = "Drums" })
   local vox = paw.add_part({ name = "Vox" })
@@ -188,9 +197,7 @@ test("guide: arrange your screen: Space wr puts the cursor on the first armed pa
   keys("k")
   keys("<Space>wr")
   eq(paw.cursor.part_id(), vox.id, "Space wr: the cursor on Vox, the armed part")
-end)
-
-test("guide: arrange your screen: Space ws saves the screen as a workspace, and Space ww lists it", function()
+  -- Space ws and Space ww.
   sized()
   local file = api.env().state_dir .. "/layouts/guide_desk.json"
   T.after(function() os.remove(file) end)
@@ -201,9 +208,7 @@ test("guide: arrange your screen: Space ws saves the screen as a workspace, and 
   keys("<Space>ww")
   T.after(function() paw.ui.close() end)
   eq(table.concat(paw.pick.state().matches, "\n"):find("guide_desk", 1, true) ~= nil, true, "the picker lists it")
-end)
-
-test("guide: arrange your screen: :workspace.save! keeps a workspace in the project, which opens in it", function()
+  -- :workspace.save!.
   sized()
   keys("<Space>wm")
   eq(api.project_get("modified"), false, "going to a workspace changes nothing in the project")

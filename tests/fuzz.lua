@@ -14,8 +14,10 @@ test("a short run of the fuzzer keeps every invariant: undo, save then load, ren
     dir,
     dir
   )
-  local pipe = io.popen(env .. " /proc/self/exe --clean --no-plugins --audio null -l bench/fuzz.lua 1 120 2>&1")
+  local binary = assert(os.getenv("PAW_TEST_BIN"), "tests/tools/env.sh sets PAW_TEST_BIN") .. "/paw"
+  local pipe = io.popen(env .. " '" .. binary .. "' --clean --no-plugins --audio null -l bench/fuzz.lua 1 120 2>&1")
   local out = pipe:read("*a")
   local ok = pipe:close()
-  eq(ok == true and out:find('"failed"', 1, true) == nil, true, "the fuzzer's seed 1: " .. out:sub(-1500))
+  eq(ok, true, "the fuzzer exits well: " .. out:sub(-1500))
+  eq(out:find('"failed":false', 1, true) ~= nil, true, "the fuzzer's seed 1 keeps every invariant: " .. out:sub(-1500))
 end)

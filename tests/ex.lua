@@ -146,67 +146,62 @@ test("ex: co copies and m moves a range of bars, over what is there or making ro
   fails(function() paw.commands.exec("1co") end, "needs a place")
 end)
 
-test("ex: :s changes notes that match, the first of each bar, or all with g", function()
-  local t = song()
-  local a = t:clips()[1]
-  run("%s/c4/d4/")
-  eq(pitches(a), "62 61 62 63", "C4 becomes D4")
-  eq(step_name(), ":%s/c4/d4/", "named after the line")
-  paw.undo()
-  a:add_note({ pitch = 60, start = 2.5, length = 0.5 })
-  api.undo_checkpoint()
-  run("1s/c4/d4/")
-  eq(pitches(a):gsub(" ", ","), "62,61,62,60,63", "without g only the first in the bar")
-  paw.undo()
-  run("1s/c4/d4/g")
-  eq(pitches(a):gsub(" ", ","), "62,61,62,62,63", "with g every one")
-  paw.undo()
-  paw.opt.gdefault = true
-  run("1s/c4/d4/")
-  eq(pitches(a):gsub(" ", ","), "62,61,62,62,63", "gdefault turns g round")
-  paw.undo()
-  paw.opt.gdefault = false
-  run("%s/c/e/g")
-  eq(pitches(a):gsub(" ", ","), "64,61,62,64,63", "a pitch without an octave keeps the note's")
-  paw.undo()
-  run("%s/c4|d4/+12/g")
-  eq(pitches(a):gsub(" ", ","), "72,61,74,72,63", "either of two, an octave up")
-end)
-
-test("ex: :s sets velocity and length by field, and an empty replacement removes", function()
-  local _, drums = song()
-  local d = drums:clips()[1]
-  run("%s/vel>100/vel=90/g")
-  local vels = {}
-  for _, n in ipairs(d:notes()) do
-    vels[#vels + 1] = n.velocity
+--- The notes of a clip as "pitch/velocity/length", in their order.
+local function fields(clip)
+  local out = {}
+  for _, n in ipairs(clip:notes()) do
+    out[#out + 1] = n.pitch .. "/" .. n.velocity .. "/" .. n.length
   end
-  eq(vels[3], 90, "vel>100 set to 90")
-  paw.undo()
-  run("%s/vel<40/vel+20 len*2/g")
-  local n = d:notes()[2]
-  eq(n.velocity .. " " .. n.length, "50 2", "a step and a scale")
-  paw.undo()
-  run("%s/vel<40//g")
-  eq(#d:notes(), 3, "nothing after the pattern removes what matched")
-  paw.undo()
-  run("%s#len>=1 vel<40#len=1/8#g")
-  eq(d:notes()[2].length, 0.5, "any delimiter, so that `/` can be in the pattern")
-  paw.undo()
-  fails(function() paw.commands.exec("%s/vel>>3/vel=1/") end, "vel>>3")
-  fails(function() paw.commands.exec("%s/velo>3/vel=1/") end, "velo>3")
-  fails(function() paw.commands.exec("%s/c4/name:x/") end, "sets clips, but the pattern matches notes")
-end)
+  return table.concat(out, " ")
+end
 
-test("ex: :s renames clips by the part of the name that matched", function()
-  local t = song()
-  t:clips()[2].name = "Verse 2"
-  api.undo_checkpoint()
-  run("%s/name:verse/name:Chorus/g")
-  eq(t:clips()[2].name, "Chorus 2", "the matched part is replaced")
-  paw.undo()
-  run("%s/name:verse/name=Bridge/g")
-  eq(t:clips()[2].name, "Bridge", "= sets the whole name")
+--- Rows of `:s`: the line, what to read (`a` the pitches of clip a, `d`
+--- the notes of the drums, `name` the name of the second clip), and what
+--- it reads after the line. `extra` adds a second C4 to bar 1, `gdefault`
+--- sets the option. Each line is one undo step, named after the line.
+local SUBSTITUTE = {
+  { "%s/c4/d4/", "a", "62 61 62 63" },
+  { "1s/c4/d4/", "a", "62 61 62 60 63", extra = true },
+  { "1s/c4/d4/g", "a", "62 61 62 62 63", extra = true },
+  { "1s/c4/d4/", "a", "62 61 62 62 63", extra = true, gdefault = true },
+  { "%s/c/e/g", "a", "64 61 62 64 63", extra = true },
+  { "%s/c4|d4/+12/g", "a", "72 61 74 72 63", extra = true },
+  { "%s/vel>100/vel=90/g", "d", "36/100/1 38/30/1 36/90/1 38/100/1" },
+  { "%s/vel<40/vel+20 len*2/g", "d", "36/100/1 38/50/2 36/120/1 38/100/1" },
+  { "%s/vel<40//g", "d", "36/100/1 36/120/1 38/100/1" },
+  { "%s#len>=1 vel<40#len=1/8#g", "d", "36/100/1 38/30/0.5 36/120/1 38/100/1" },
+  { "%s/name:verse/name:Chorus/g", "name", "Chorus 2" },
+  { "%s/name:verse/name=Bridge/g", "name", "Bridge" },
+}
+
+test("ex: :s changes the notes or the clips that match, as its fields and flags say, one undo step each", function()
+  for _, row in ipairs(SUBSTITUTE) do
+    local t, drums = song()
+    local a = t:clips()[1]
+    t:clips()[2].name = "Verse 2"
+    if row.extra then a:add_note({ pitch = 60, start = 2.5, length = 0.5 }) end
+    api.undo_checkpoint()
+    paw.opt.gdefault = row.gdefault or false
+    local readers = {
+      a = function() return pitches(a) end,
+      d = function() return fields(drums:clips()[1]) end,
+      name = function() return t:clips()[2].name end,
+    }
+    local read = readers[row[2]]
+    local was = read()
+    run(row[1])
+    eq(read(), row[3], row[1])
+    eq(step_name(), ":" .. row[1], row[1] .. " is an undo step named after the line")
+    paw.undo()
+    eq(read(), was, row[1] .. ", then undo")
+  end
+  for _, case in ipairs({
+    { "%s/vel>>3/vel=1/", "vel>>3" },
+    { "%s/velo>3/vel=1/", "velo>3" },
+    { "%s/c4/name:x/", "sets clips, but the pattern matches notes" },
+  }) do
+    fails(function() paw.commands.exec(case[1]) end, case[2], case[1])
+  end
 end)
 
 test("ex: :g runs a command on every match, :v on the others, and with none fills the quickfix list", function()

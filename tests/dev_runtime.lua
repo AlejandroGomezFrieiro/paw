@@ -39,28 +39,22 @@ end
 
 local STALE = 'local dep = require("dep")\nlocal record M\n   n: number\nend\nreturn { n = dep.newname } as M\n'
 
-test("dev-runtime: a declaration that lacks a name of the source stops the compile", function()
-  if not sh("command -v luajit > /dev/null") then return "no luajit on the PATH" end
-  local root = scratch_runtime("strict", STALE)
-  local ok, log = compile(root, false)
-  eq(ok, false, "the compile fails")
-  eq(log:find("invalid key 'newname'", 1, true) ~= nil, true, "the error names the missing key")
-  eq(sh("test -e '" .. root .. "/out/lua/probe.lua'"), false, "no Lua is made")
-end)
-
-test("dev-runtime: the stale-declarations switch makes the Lua and reports the error", function()
-  if not sh("command -v luajit > /dev/null") then return "no luajit on the PATH" end
-  local root = scratch_runtime("lenient", STALE)
-  local ok, log = compile(root, true)
-  eq(ok, true, "the compile goes on")
-  eq(log:find("invalid key 'newname'", 1, true) ~= nil, true, "the error is still said")
-  eq(sh("test -e '" .. root .. "/out/lua/probe.lua'"), true, "the Lua is made")
-end)
-
-test("dev-runtime: a syntax error stops the compile also with the switch", function()
-  if not sh("command -v luajit > /dev/null") then return "no luajit on the PATH" end
-  local root = scratch_runtime("syntax", "local x =\n")
-  local ok = compile(root, true)
-  eq(ok, false, "the compile fails")
-  eq(sh("test -e '" .. root .. "/out/lua/probe.lua'"), false, "no Lua is made")
-end)
+test(
+  "dev-runtime: a stale declaration stops the strict compile, the switch makes the Lua, and a syntax error stops both",
+  function()
+    if not sh("command -v luajit > /dev/null") then return "no luajit on the PATH" end
+    local cases = {
+      { "strict", STALE, false, false, "invalid key 'newname'" },
+      { "lenient", STALE, true, true, "invalid key 'newname'" },
+      { "syntax", "local x =\n", true, false, nil },
+    }
+    for _, case in ipairs(cases) do
+      local name, source, lenient, made, said = case[1], case[2], case[3], case[4], case[5]
+      local root = scratch_runtime(name, source)
+      local ok, log = compile(root, lenient)
+      eq(ok, made, name .. ": the compile goes on only when the Lua is made")
+      if said then eq(log:find(said, 1, true) ~= nil, true, name .. ": the error names the missing key") end
+      eq(sh("test -e '" .. root .. "/out/lua/probe.lua'"), made, name .. ": the Lua is made")
+    end
+  end
+)

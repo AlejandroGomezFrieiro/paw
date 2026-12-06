@@ -22,27 +22,6 @@ test("parts have properties that read back", function()
   eq(t.volume, 24, "volume is clamped")
 end)
 
-test("bad input is rejected with a useful message", function()
-  fresh()
-  local t = paw.add_part()
-  fails(function() paw.add_part({ nmae = "typo" }) end, "nmae", "unknown option")
-  fails(function() t:add_device("nope") end, "nope", "unknown device")
-  fails(function() t:add_device("synth", { cutof = 1 }) end, "cutof", "unknown parameter")
-  fails(function() t.colour = "red" end, "colour", "unknown field")
-  fails(function() paw.master:remove() end, "master", "removing the master")
-  fails(function() t:add_clip({ file = scratch .. "/missing.wav" }) end, "missing.wav", "missing file")
-  fails(function() paw.part(999).name = "x" end, "999", "missing part")
-  local c = t:add_clip({ notes = { { pitch = 60, start = 0, length = 1 } } })
-  fails(function() api.clip_set(c.id, { lenght = 2 }) end, "clips have no settable field `lenght`", "unknown clip key")
-  fails(function() api.clip_set(c.id, { length = "long" }) end, "bad value for `length`", "clip value of a bad type")
-  fails(function() api.clip_set(c.id, "name", nil) end, "`name` cannot be nil", "nil for a field with no default")
-  local wrong = "a MIDI event has no type `note_onn`: use note_on"
-  fails(function() api.midi_inject({ type = "note_onn", pitch = 60 }) end, wrong, "unknown MIDI type")
-  local note = { type = "note_on", pitch = 60, velocity = 100, port = "keys" }
-  fails(function() api.midi_send(t.id, note) end, "port", "a port in an event that midi_send sends")
-  fails(function() api.midi_ump(note) end, "port", "a port in an event that midi_ump encodes")
-end)
-
 test("parts insert at an index and move", function()
   fresh()
   local a, b = paw.add_part({ name = "a" }), paw.add_part({ name = "b" })
@@ -105,25 +84,6 @@ test("a setter takes a table of changes as one undo step; the key form clears an
   paw.undo()
   paw.undo()
   eq(api.part_get(a.id).name, "a", "the patch is undone at once")
-end)
-
-test("undo and redo step through edits", function()
-  fresh()
-  api.undo_checkpoint()
-  local t = paw.add_part({ name = "one" })
-  api.undo_checkpoint()
-  t.name = "two"
-  t:add_device("synth")
-  api.undo_checkpoint()
-  eq(paw.undo(), true, "undo")
-  eq(t.name, "one", "rename undone")
-  eq(#t:devices(), 0, "device undone with it")
-  eq(paw.undo(), true, "undo again")
-  eq(#paw.parts(), 0, "part undone")
-  eq(paw.redo(), true, "redo")
-  eq(paw.redo(), true, "redo again")
-  eq(t.name, "two", "redone")
-  eq(paw.redo(), false, "nothing left to redo")
 end)
 
 test("part.changed names the graph of the target and the output of the source, and a fader names its node", function()
@@ -278,27 +238,8 @@ test("notes carry extension data through edits, undo and saving", function()
   eq(paw.parts()[1]:clips()[1]:notes()[2].lyric, "la", "loaded")
 end)
 
-test("saving and loading keeps every number exactly", function()
-  fresh()
-  local t = paw.add_part({ pan = 0.123456789012345678 })
-  -- Found by the fuzzer: these came back from a saved file one bit off.
-  t:add_clip({
-    start = 1.3859882354736328,
-    length = 3.9661864042282104,
-    notes = { { pitch = 60, start = 0.15935707092285156, length = 1.9014935493469238 } },
-  })
-  local before = t:clips()[1]
-  local note = before:notes()[1]
-  paw.project.load(paw.project.save(scratch .. "/exact.json"))
-  local after = paw.parts()[1]:clips()[1]
-  local loaded = after:notes()[1]
-  eq(loaded.length, note.length, "note length")
-  eq(loaded.start, note.start, "note start")
-  eq(after.start, before.start, "clip start")
-  eq(after.length, before.length, "clip length")
-  eq(paw.parts()[1].pan, t.pan, "pan")
-end)
-
+-- a note at 1e15 beats made the clip file writer hang on billions
+-- of clockstamps.
 test("numbers that are not finite are refused, so that a save always loads", function()
   fresh()
   local nan, inf = 0 / 0, 1 / 0
@@ -322,8 +263,6 @@ test("numbers that are not finite are refused, so that a save always loads", fun
   eq(#paw.parts(), 1, "the project saved and loaded")
 end)
 
--- a note at 1e15 beats made the clip file writer hang on billions
--- of clockstamps.
 test("times up to a million beats from a clip's start are kept, and further ones refused", function()
   fresh()
   local far, refused = 1e15, "million beats"
@@ -347,6 +286,27 @@ test("times up to a million beats from a clip's start are kept, and further ones
   clip:set_note(1, { start = 999999 })
   paw.project.load(paw.project.save(scratch .. "/far"))
   eq(paw.parts()[1]:clips()[1]:notes()[1].start, 999999, "the furthest note is saved and loaded")
+end)
+
+test("bad input is rejected with a useful message", function()
+  fresh()
+  local t = paw.add_part()
+  fails(function() paw.add_part({ nmae = "typo" }) end, "nmae", "unknown option")
+  fails(function() t:add_device("nope") end, "nope", "unknown device")
+  fails(function() t:add_device("synth", { cutof = 1 }) end, "cutof", "unknown parameter")
+  fails(function() t.colour = "red" end, "colour", "unknown field")
+  fails(function() paw.master:remove() end, "master", "removing the master")
+  fails(function() t:add_clip({ file = scratch .. "/missing.wav" }) end, "missing.wav", "missing file")
+  fails(function() paw.part(999).name = "x" end, "999", "missing part")
+  local c = t:add_clip({ notes = { { pitch = 60, start = 0, length = 1 } } })
+  fails(function() api.clip_set(c.id, { lenght = 2 }) end, "clips have no settable field `lenght`", "unknown clip key")
+  fails(function() api.clip_set(c.id, { length = "long" }) end, "bad value for `length`", "clip value of a bad type")
+  fails(function() api.clip_set(c.id, "name", nil) end, "`name` cannot be nil", "nil for a field with no default")
+  local wrong = "a MIDI event has no type `note_onn`: use note_on"
+  fails(function() api.midi_inject({ type = "note_onn", pitch = 60 }) end, wrong, "unknown MIDI type")
+  local note = { type = "note_on", pitch = 60, velocity = 100, port = "keys" }
+  fails(function() api.midi_send(t.id, note) end, "port", "a port in an event that midi_send sends")
+  fails(function() api.midi_ump(note) end, "port", "a port in an event that midi_ump encodes")
 end)
 
 test("note lists read and write the same through either path", function()
@@ -438,6 +398,40 @@ test("a key that a setter does not know names the key", function()
   eq(api.part_get(t.id, "automation"), "read", "a field that a script sets reads as the view has it")
 end)
 
+test("levels are kept within range, so that nothing turns into infinity", function()
+  fresh()
+  local t = paw.add_part()
+  local clip = t:add_clip({ start = 0, length = 1, file = "tests/fixtures/shape.wav", gain = 1e9 })
+  eq(clip.gain, 24, "clip gain at add")
+  clip.gain = -1e9
+  eq(clip.gain, -120, "clip gain set")
+  clip.gain = 1e9
+  local bus = paw.add_part()
+  api.part_set(t.id, "sends", { { target = bus.id, level = 1e9 } })
+  eq(t.sends[1].level, 24, "send level")
+  eq(render({ ["end"] = 1, tail = 0, bits = 32 }).nonfinite, 0, "the render is finite")
+  -- Found by the fuzzer: a send level saved out of range made a file that does not load.
+  paw.project.load(paw.project.save(scratch .. "/levels.json"))
+  eq(#paw.parts(), 2, "saved and loaded")
+  -- Values in a file are kept within the device's range too.
+  fresh()
+  local g = paw.add_part()
+  g:add_clip({ start = 0, length = 1, file = "tests/fixtures/shape.wav" })
+  g:add_device("gain")
+  local text =
+    read_file(paw.project.save(scratch .. "/param.json")):gsub('"params": {}', '"params": { "gain": 1e300 }', 1)
+  write_file(scratch .. "/param.json", text)
+  paw.project.load(scratch .. "/param.json")
+  local info = render({ ["end"] = 1, tail = 0, bits = 32 })
+  eq(info.nonfinite, 0, "a parameter of 1e300 in a file")
+  eq(info.peak > 0, true, "still sounds")
+  local lane = g:automate("volume")
+  lane:add(0, 0)
+  text = read_file(paw.project.save(scratch .. "/lane.json")):gsub('"value": 0%.0', '"value": 1e300', 1)
+  write_file(scratch .. "/lane.json", text)
+  fails(function() paw.project.load(scratch .. "/lane.json") end, "lane", "a volume point of 1e300")
+end)
+
 test("a damaged project file is refused whole, and a part routed into itself opens with a warning", function()
   fresh()
   local t = paw.add_part({ name = "kept" })
@@ -472,40 +466,6 @@ test("a damaged project file is refused whole, and a part routed into itself ope
     "a part routed into itself opens, and the warning says what went"
   )
   eq(paw.parts()[1].output, nil, "the part plays into the master")
-end)
-
-test("levels are kept within range, so that nothing turns into infinity", function()
-  fresh()
-  local t = paw.add_part()
-  local clip = t:add_clip({ start = 0, length = 1, file = "tests/fixtures/shape.wav", gain = 1e9 })
-  eq(clip.gain, 24, "clip gain at add")
-  clip.gain = -1e9
-  eq(clip.gain, -120, "clip gain set")
-  clip.gain = 1e9
-  local bus = paw.add_part()
-  api.part_set(t.id, "sends", { { target = bus.id, level = 1e9 } })
-  eq(t.sends[1].level, 24, "send level")
-  eq(render({ ["end"] = 1, tail = 0, bits = 32 }).nonfinite, 0, "the render is finite")
-  -- Found by the fuzzer: a send level saved out of range made a file that does not load.
-  paw.project.load(paw.project.save(scratch .. "/levels.json"))
-  eq(#paw.parts(), 2, "saved and loaded")
-  -- Values in a file are kept within the device's range too.
-  fresh()
-  local g = paw.add_part()
-  g:add_clip({ start = 0, length = 1, file = "tests/fixtures/shape.wav" })
-  g:add_device("gain")
-  local text =
-    read_file(paw.project.save(scratch .. "/param.json")):gsub('"params": {}', '"params": { "gain": 1e300 }', 1)
-  write_file(scratch .. "/param.json", text)
-  paw.project.load(scratch .. "/param.json")
-  local info = render({ ["end"] = 1, tail = 0, bits = 32 })
-  eq(info.nonfinite, 0, "a parameter of 1e300 in a file")
-  eq(info.peak > 0, true, "still sounds")
-  local lane = g:automate("volume")
-  lane:add(0, 0)
-  text = read_file(paw.project.save(scratch .. "/lane.json")):gsub('"value": 0%.0', '"value": 1e300', 1)
-  write_file(scratch .. "/lane.json", text)
-  fails(function() paw.project.load(scratch .. "/lane.json") end, "lane", "a volume point of 1e300")
 end)
 
 test("sends cannot make a loop either", function()

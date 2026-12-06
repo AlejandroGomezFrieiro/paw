@@ -150,7 +150,7 @@ test("leader: a leader set in init.lua moves every key on it", function()
   paw.keymap.feed(",<Space>")
 end)
 
-test("popover: an empty prompt shows examples, and Tab fills the line", function()
+test("popover: an empty prompt shows examples, Tab fills the line, and it sits under the staff", function()
   song()
   local wait = paw.opt.timeoutlen
   T.after(function() paw.opt.timeoutlen = wait end)
@@ -174,13 +174,12 @@ test("popover: an empty prompt shows examples, and Tab fills the line", function
     eq(#rows_with(ghost) > 0, true, "," .. key .. " shows " .. ghost .. " on\n" .. screen())
     paw.keymap.feed("<Esc>")
   end
-end)
-
-test("popover: it sits under the staff, so a tempo mark stays in sight", function()
-  song()
   paw.keymap.feed("<localleader>tAllegro q=132")
-  local rows = rows_with("Allegro")
-  eq(#rows >= 2, true, "the mark on the staff and the text in the prompt are both on the screen")
+  eq(
+    #rows_with("Allegro") >= 2,
+    true,
+    "the popover sits under the staff: the mark and the prompt are both on the screen"
+  )
   paw.keymap.feed("<Esc>")
 end)
 

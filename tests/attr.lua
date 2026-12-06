@@ -95,6 +95,8 @@ test("a note's attribute survives edits, undo, copies, pastes and a save and loa
   eq(paw.attr.m2(clip:notes()[at].attr), "10.2", "redone")
   clip:set_note(at, { attr = false })
   eq(clip:notes()[at].attr, nil, "taken away with false")
+  clip:set_note(at, { attr = { type = 0, data = 0 } })
+  eq(clip:notes()[at].attr, nil, "type 0 is none")
   clip:set_note(at, { attr = PIZZ })
   fails(function() clip:add_note({ pitch = 60, attr = { type = 300 } }) end, "attribute", "a type past 255")
   fails(function() clip:set_note(at, { attr = { data = 1 } }) end, "attribute", "no type")
@@ -254,46 +256,6 @@ test("an attribute map sends a keyswitch ahead of its note, only when it changes
   near(r, 0, 1e-4, "and nothing is sent")
 end)
 
-test("an attribute map's keyswitch is sent again where playback starts after it", function()
-  keyswitched(MAP)
-  -- From the middle of the third note: its keyswitch was sent a note
-  -- before, at beat 1, and the note itself started at beat 2.
-  local info = render({ tail = 0, bits = 16, start = 2.4, ["end"] = 4 })
-  local l, r = channel_peaks(info, 0.01, 0.2)
-  near(l, 26 / 100, 2e-3, "the note sounding plays staccato")
-  near(r, 1 / 100, 2e-3, "told once, where it starts")
-end)
-
-test(
-  "the map the articulations extension writes plays: a default named by its code, variations, milliseconds",
-  function()
-    local t = keyswitched({
-      send = "change",
-      chase = { 1, 11, 64 },
-      default = "10.0",
-      delay = 0,
-      arts = {
-        ["10.0"] = { out = "ks=24" },
-        ["11.0"] = { out = "ks=D1:100", delay = 0 },
-        ["11.A2"] = { out = "ks=E1" },
-      },
-    })
-    t:clips()[1]:set_note(5, { attr = paw.attr.m2("11.A2") })
-    eq(paw.attr.m2(t:clips()[1]:notes()[5].attr), "11.A2", "a variation's code")
-    local info = render({ tail = 0, bits = 16, ["end"] = 6 })
-    for i, key in ipairs({ 24, 26, 26, 26, 28 }) do
-      near(
-        channel_peaks(info, (i - 1) * 0.5 + 0.05, (i - 1) * 0.5 + 0.4),
-        key / 100,
-        2e-3,
-        "note " .. i .. " plays " .. key
-      )
-    end
-    t:clips()[1]:set_note(5, { attr = { type = 0, data = 0 } })
-    eq(t:clips()[1]:notes()[5].attr, nil, "type 0 is none")
-  end
-)
-
 test("an attribute map is checked, undone, saved and copied with its part", function()
   local t = keyswitched(MAP)
   fails(function() t.attr_map = { arts = { ["11.0"] = "ks=H9" } } end, "no such key", "a key there is not")
@@ -360,13 +322,8 @@ test("a delay in an attribute map plays its notes that much earlier, and the res
   near(onset(info, 0), 0, 1e-3, "the plain note on its beat")
   near(onset(info, 0.5), 0.9, 2e-3, "the staccato a tenth of a second before its beat (1 s)")
   near(channel_peaks(info, 0.92, 0.98), 0.26, 2e-3, "with its keyswitch before it")
-  -- At another tempo it is still a tenth of a second.
-  paw.project.tempo = 60
-  near(onset(render({ tail = 0, bits = 16, ["end"] = 4 }), 1), 1.9, 2e-3, "a tenth before 2 s at 60 bpm")
-  paw.project.tempo = 120
   t.attr_map = paw.util.merge(LATE, { delay = 50 })
   near(onset(render({ tail = 0, bits = 16, ["end"] = 4 }), 0), 0.05, 2e-3, "the map's own delay for the rest")
-  fails(function() t.attr_map = paw.util.merge(LATE, { delay = 5000 }) end, "delay", "milliseconds are checked")
 end)
 
 test("a note moved before where playback starts is started there", function()

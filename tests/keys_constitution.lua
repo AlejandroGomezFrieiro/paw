@@ -33,9 +33,10 @@ test("every view's keys keep to the one rule, the bundled extensions' too", func
   eq(table.concat(broken(), "\n"), "", "the core's mappings that break the rule")
   -- Loading every extension here would change the suite's kernel for the
   -- tests after this one: a kernel of its own walks them.
-  -- The shell's parent is this kernel: the same program runs the walk.
-  local cmd =
-    'exec "$(readlink /proc/$PPID/exe)" --clean --no-plugins --no-listen --audio null -l tests/fixtures/keys_walk.lua 2>&1'
+  local binary = assert(os.getenv("PAW_TEST_BIN"), "tests/tools/env.sh sets PAW_TEST_BIN") .. "/paw"
+  local cmd = "exec '"
+    .. binary
+    .. "' --clean --no-plugins --no-listen --audio null -l tests/fixtures/keys_walk.lua 2>&1"
   local out = io.popen(cmd):read("*a")
   eq(out:match("done%s*$") ~= nil, true, "the walk ran to its end:\n" .. out)
   local wrong = {}
@@ -45,67 +46,53 @@ test("every view's keys keep to the one rule, the bundled extensions' too", func
   eq(table.concat(wrong, "\n"), "", "with every extension loaded")
 end)
 
-test("the structural keys are motions wherever they are mapped: the arrange view's groups, the piano roll", function()
-  start()
-  local found = {}
-  for _, map in ipairs(keymap.every()) do
-    local keys = table.concat(map.keys)
-    if
-      map.mode == "n"
-      and (
-        keys == "]]"
-        or keys == "[["
-        or keys == "]c"
-        or keys == "]n"
-        or keys == "[{"
-        or keys == "]}"
-        or keys == "]s"
-        or keys == "[s"
-      )
-    then
-      found[#found + 1] = map.scope .. " " .. keys
+test(
+  "the structural keys are motions where they are mapped, and a mapping made later that breaks the rule is named",
+  function()
+    start()
+    local found = {}
+    local structural = { ["]]"] = true, ["[["] = true, ["]c"] = true, ["]n"] = true }
+    for _, k in ipairs({ "[{", "]}", "]s", "[s" }) do
+      structural[k] = true
     end
+    for _, map in ipairs(keymap.every()) do
+      local keys = table.concat(map.keys)
+      if map.mode == "n" and structural[keys] then found[#found + 1] = map.scope .. " " .. keys end
+    end
+    table.sort(found)
+    local text = table.concat(found, ", ")
+    eq(
+      text:find("arrange [{", 1, true) ~= nil and text:find("arrange ]}", 1, true) ~= nil,
+      true,
+      "the arrange view's group keys: " .. text
+    )
+    eq(text:find("pianoroll ]n", 1, true) ~= nil, true, "the roll's next note of a pitch")
+    local cases = {
+      { "]}", "keyrule.test n ]}: a motion key that does not move" },
+      { "j", "keyrule.test n j: a motion key that does not move" },
+      { "<leader>mm", "keyrule.test n <leader>mm: shadows a global leader key" },
+      { "<localleader>m", nil },
+    }
+    for _, case in ipairs(cases) do
+      keymap.set(case[1], function() end, { view = "keyrule.test", desc = "test: breaks the rule" })
+      local wrong = table.concat(broken(), "\n")
+      keymap.del(case[1], { view = "keyrule.test" })
+      if case[2] then
+        eq(wrong:find(case[2], 1, true) ~= nil, true, case[1] .. ": " .. wrong)
+      else
+        eq(wrong:find(case[1], 1, true), nil, case[1] .. ": the local leader is free")
+      end
+    end
+    eq(table.concat(paw.keyrule.lost_groups(), ", "), "", "every named group of keys leads to keys")
+    eq(paw.opt.localleader ~= paw.opt.leader, true, "the two leaders are two keys")
+    eq(
+      table.concat(keymap.parse("<LocalLeader>x")),
+      paw.opt.localleader .. "x",
+      "<LocalLeader> is expanded like <leader>"
+    )
+    eq(keymap.human("<localleader>d"), paw.opt.localleader .. "d", "and shown as typed")
   end
-  table.sort(found)
-  local text = table.concat(found, ", ")
-  eq(
-    text:find("arrange [{", 1, true) ~= nil and text:find("arrange ]}", 1, true) ~= nil,
-    true,
-    "the arrange view's group keys: " .. text
-  )
-  eq(text:find("pianoroll ]n", 1, true) ~= nil, true, "the roll's next note of a pitch")
-  keymap.set("]}", function() end, { view = "keyrule.test", desc = "test: not a motion" })
-  local wrong = table.concat(broken(), "\n")
-  keymap.del("]}", { view = "keyrule.test" })
-  eq(wrong:find("keyrule.test n ]}: a motion key that does not move", 1, true) ~= nil, true, wrong)
-end)
-
-test("the rule holds for a mapping made later, and says what it broke", function()
-  start()
-  keymap.set("j", function() end, { view = "keyrule.test", desc = "test: a fader on j" })
-  local found = table.concat(broken(), "\n")
-  keymap.del("j", { view = "keyrule.test" })
-  eq(found:find("keyrule.test n j: a motion key that does not move", 1, true) ~= nil, true, found)
-  eq(table.concat(paw.keyrule.lost_groups(), ", "), "", "and every named group of keys leads to keys")
-end)
-
-test("a view's own keys may not shadow a global leader key", function()
-  start()
-  keymap.set("<leader>mm", function() end, { view = "keyrule.test", desc = "test: the mixer taken away" })
-  keymap.set("<localleader>m", function() end, { view = "keyrule.test", desc = "test: on the local leader" })
-  local found = table.concat(broken(), "\n")
-  keymap.del("<leader>mm", { view = "keyrule.test" })
-  keymap.del("<localleader>m", { view = "keyrule.test" })
-  eq(found:find("keyrule.test n <leader>mm: shadows a global leader key", 1, true) ~= nil, true, found)
-  eq(found:find("<localleader>m", 1, true), nil, "the local leader is free")
-  eq(paw.opt.localleader ~= paw.opt.leader, true, "the two leaders are two keys")
-  eq(
-    table.concat(keymap.parse("<LocalLeader>x")),
-    paw.opt.localleader .. "x",
-    "<LocalLeader> is expanded like <leader>"
-  )
-  eq(keymap.human("<localleader>d"), paw.opt.localleader .. "d", "and shown as typed")
-end)
+)
 
 test("Escape cancels and stays in every view", function()
   start()
@@ -250,59 +237,56 @@ local function param_row(device, key)
   end
 end
 
-test("in the device panel w b go from device to device, + - change a parameter, gc bypasses, M r the part", function()
-  local t, synth, delay = panel()
-  keys("w")
-  local device, row = paw.ui.views:get("inspector"):selected()
-  eq(device.id == delay.id and not row.param, true, "w is the next device's heading")
-  keys("gcc")
-  eq(api.device_get(delay.id).bypass, true, "gcc bypasses it")
-  keys("Mr")
-  eq(
-    api.part_get(t.id).mute and api.part_get(t.id).armed,
-    true,
-    "M r mute and arm the panel's part, as wherever there is a part"
-  )
-  keys("b")
-  eq(paw.ui.views:get("inspector").row, 1, "b is the device before")
-  paw.ui.views:get("inspector").row = param_row(synth, "cutoff")
-  local before = api.device_get(synth.id).params.cutoff
-  keys("5<C-a>")
-  local after = api.device_get(synth.id).params.cutoff
-  eq(after > before, true, "5 Ctrl-a raises the parameter")
-  keys(".")
-  eq(api.device_get(synth.id).params.cutoff > after, true, ". does it again")
-  keys("dd")
-  near(
-    api.device_get(synth.id).params.cutoff,
-    synth:get().param_info[param_row(synth, "cutoff") - 1].default,
-    1e-3,
-    "dd on a parameter puts it back at its default"
-  )
-  paw.ui.views:get("inspector").row = 1
-  paw.ui.hide("devices")
-end)
-
-test("in the device panel y p copy a device's settings onto another", function()
-  local t, synth = panel()
-  local other = t:add_device("synth")
-  api.undo_checkpoint()
-  paw.ui.views:get("inspector").row = param_row(synth, "cutoff")
-  keys("10+")
-  keys("yy")
-  eq(keymap.getreg().kind, "params", "yy on a parameter yanks its setting")
-  paw.ui.views:get("inspector").row = param_row(other, "cutoff")
-  keys("p")
-  near(
-    api.device_get(other.id).params.cutoff,
-    api.device_get(synth.id).params.cutoff,
-    1e-6,
-    "p puts it on the device under the cursor"
-  )
-  eq(#t:devices(), 3, "no device was added")
-  paw.ui.views:get("inspector").row = 1
-  paw.ui.hide("devices")
-end)
+test(
+  "in the device panel w b go from device to device, + - change a parameter, gc bypasses, M r the part, y p copy a setting",
+  function()
+    local t, synth, delay = panel()
+    keys("w")
+    local device, row = paw.ui.views:get("inspector"):selected()
+    eq(device.id == delay.id and not row.param, true, "w is the next device's heading")
+    keys("gcc")
+    eq(api.device_get(delay.id).bypass, true, "gcc bypasses it")
+    keys("Mr")
+    eq(
+      api.part_get(t.id).mute and api.part_get(t.id).armed,
+      true,
+      "M r mute and arm the panel's part, as wherever there is a part"
+    )
+    keys("b")
+    eq(paw.ui.views:get("inspector").row, 1, "b is the device before")
+    paw.ui.views:get("inspector").row = param_row(synth, "cutoff")
+    local before = api.device_get(synth.id).params.cutoff
+    keys("5<C-a>")
+    local after = api.device_get(synth.id).params.cutoff
+    eq(after > before, true, "5 Ctrl-a raises the parameter")
+    keys(".")
+    eq(api.device_get(synth.id).params.cutoff > after, true, ". does it again")
+    keys("dd")
+    near(
+      api.device_get(synth.id).params.cutoff,
+      synth:get().param_info[param_row(synth, "cutoff") - 1].default,
+      1e-3,
+      "dd on a parameter puts it back at its default"
+    )
+    local other = t:add_device("synth")
+    api.undo_checkpoint()
+    paw.ui.views:get("inspector").row = param_row(synth, "cutoff")
+    keys("10+")
+    keys("yy")
+    eq(keymap.getreg().kind, "params", "yy on a parameter yanks its setting")
+    paw.ui.views:get("inspector").row = param_row(other, "cutoff")
+    keys("p")
+    near(
+      api.device_get(other.id).params.cutoff,
+      api.device_get(synth.id).params.cutoff,
+      1e-6,
+      "p puts it on the device under the cursor"
+    )
+    eq(#t:devices(), 3, "no device was added")
+    paw.ui.views:get("inspector").row = 1
+    paw.ui.hide("devices")
+  end
+)
 
 -- The piano roll ---------------------------------------------------------------------------
 

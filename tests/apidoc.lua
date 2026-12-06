@@ -4,36 +4,25 @@
 -- function. Loaded by tests/suite.lua with its helpers.
 local T = ...
 local test, eq = T.test, T.eq
-local api = paw.api
 
--- Functions in files another piece of work owns tonight (the scene: ui.lua,
--- buf.lua, canvas.lua, frontend.tl), to be given comments there.
-local KNOWN_GAPS = {}
-
--- What `paw -l tools/apidoc.lua check` says, run in a program of its own:
--- a fresh runtime, with nothing a test has added.
+--- What `paw -l tools/apidoc.lua check` says, run in a program of its own
+--- (a fresh runtime, with nothing a test has added), and whether it passed.
 local function check()
-  local pipe = io.popen("readlink /proc/" .. api.env().pid .. "/exe")
-  local binary = pipe:read("*l")
-  pipe:close()
+  local binary = assert(os.getenv("PAW_TEST_BIN"), "tests/tools/env.sh sets PAW_TEST_BIN") .. "/paw"
   local out = T.scratch .. "/apidoc.txt"
   local code = os.execute(string.format("'%s' --clean --no-plugins -l tools/apidoc.lua check > '%s' 2>&1", binary, out))
   return T.read_file(out), code == 0 or code == true
 end
 
-test("apidoc: every public function of the paw modules has a doc comment", function()
-  local text = check()
-  local gaps = {}
-  for name in text:gmatch("undocumented: (%S+)") do
-    if not KNOWN_GAPS[name] then gaps[#gaps + 1] = name end
+test(
+  "apidoc: each public function has a doc comment, and the declarations, schemas and events are up to date",
+  function()
+    local text, passed = check()
+    eq(text:match("undocumented: [^\n]*") or "", "", "a function with no `---` comment over it")
+    eq(text:match("out of date: [^\n]*") or "", "", "run `paw --clean --no-plugins -l tools/apidoc.lua`")
+    eq(passed, true, "apidoc check passes:\n" .. text)
   end
-  eq(table.concat(gaps, " "), "", "functions with no `---` comment over them")
-end)
-
-test("apidoc: the declarations, the schemas and the event descriptors are up to date", function()
-  local text = check()
-  eq(text:match("out of date: [^\n]*") or "", "", "run `paw --clean --no-plugins -l tools/apidoc.lua`")
-end)
+)
 
 test("apidoc: the reference is a page of help, and its names are tags", function()
   local apidoc = assert(loadfile("tools/apidoc.lua"))("module")

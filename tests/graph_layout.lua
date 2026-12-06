@@ -47,51 +47,41 @@ local function wire(from, to, label)
   return { from = from, to = to, kind = "audio", default = not label, label = label, id = label and from * 100 }
 end
 
-test("two parts that play into one bus join on one rail before the bus", function()
-  local text_of = text(
-    { node(1, "Kick", 1), node(2, "Snare", 2), node(3, "Drums", 3), node(9, "Master", 9, true) },
-    { wire(1, 3), wire(2, 3), wire(3, 9) }
-  )
-  eq(
-    text_of,
-    table.concat({
-      "Kick   ──┐",
-      "         ├─▶ Drums  ────▶ Master",
-      "Snare  ──┘",
-    }, "\n"),
-    "the merge"
-  )
-end)
-
-test("a long wire passes a column on its own row, and the bus takes a free row", function()
-  local text_of = text(
-    { node(1, "Kick", 1), node(2, "Bass", 2), node(3, "Drums", 3), node(9, "Master", 9, true) },
-    { wire(1, 3), wire(2, 9), wire(3, 9) }
-  )
-  eq(
-    text_of,
-    table.concat({
-      "Kick   ────▶ Drums  ──┐",
-      "                      ├─▶ Master",
-      "Bass   ───────────────┘",
-    }, "\n"),
-    "the long wire"
-  )
-end)
-
-test("two sends into one bus ride on their wires with their labels", function()
-  local text_of = text(
-    { node(1, "Bass", 1), node(2, "Vocal", 2), node(3, "Reverb", 3), node(9, "Master", 9, true) },
-    { wire(1, 9), wire(1, 3, "◇-9"), wire(2, 9), wire(2, 3, "◇-12"), wire(3, 9) }
-  )
-  eq(
-    text_of,
-    table.concat({
-      "Bass   ──┬───────────────────┐",
-      "         └─◇-9──┐            │",
-      "Vocal  ──┬──────│────────────┼─▶ Master",
-      "         └─◇-12─┴─▶ Reverb ──┘",
-    }, "\n"),
-    "the sends"
-  )
+test("the layout joins wires on rails, passes columns on rows of their own, and puts sends on their wires", function()
+  local cases = {
+    {
+      "two parts that play into one bus join on one rail before the bus",
+      { node(1, "Kick", 1), node(2, "Snare", 2), node(3, "Drums", 3), node(9, "Master", 9, true) },
+      { wire(1, 3), wire(2, 3), wire(3, 9) },
+      {
+        "Kick   ──┐",
+        "         ├─▶ Drums  ────▶ Master",
+        "Snare  ──┘",
+      },
+    },
+    {
+      "a long wire passes a column on its own row, and the bus takes a free row",
+      { node(1, "Kick", 1), node(2, "Bass", 2), node(3, "Drums", 3), node(9, "Master", 9, true) },
+      { wire(1, 3), wire(2, 9), wire(3, 9) },
+      {
+        "Kick   ────▶ Drums  ──┐",
+        "                      ├─▶ Master",
+        "Bass   ───────────────┘",
+      },
+    },
+    {
+      "two sends into one bus ride on their wires with their labels",
+      { node(1, "Bass", 1), node(2, "Vocal", 2), node(3, "Reverb", 3), node(9, "Master", 9, true) },
+      { wire(1, 9), wire(1, 3, "◇-9"), wire(2, 9), wire(2, 3, "◇-12"), wire(3, 9) },
+      {
+        "Bass   ──┬───────────────────┐",
+        "         └─◇-9──┐            │",
+        "Vocal  ──┬──────│────────────┼─▶ Master",
+        "         └─◇-12─┴─▶ Reverb ──┘",
+      },
+    },
+  }
+  for _, case in ipairs(cases) do
+    eq(text(case[2], case[3]), table.concat(case[4], "\n"), case[1])
+  end
 end)

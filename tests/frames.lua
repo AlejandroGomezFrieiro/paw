@@ -4,12 +4,7 @@ local T = ...
 local test, eq = T.test, T.eq
 local api = paw.api
 
-local function binary()
-  local pipe = io.popen("readlink /proc/" .. api.env().pid .. "/exe")
-  local path = pipe:read("*l")
-  pipe:close()
-  return path
-end
+local function binary() return assert(os.getenv("PAW_TEST_BIN"), "tests/tools/env.sh sets PAW_TEST_BIN") .. "/paw" end
 
 test("frames: paw.opt.fps set in init.lua is the ceiling of the frame rate", function()
   local dir = T.scratch .. "/fps-config"
@@ -103,14 +98,6 @@ local function live_run(list, what, count)
   end
   return drawn
 end
-
-test("frames: the live parts drawn again are the frame drawn whole", function()
-  T.fresh()
-  T.tone("Lead", 8)
-  T.tone("Bass", 4)
-  same_as_whole(1, 5, "the playhead from a clip to past one")
-  same_as_whole(5, 0.5, "and back over a clip's name")
-end)
 
 test(
   "frames: a playhead that stays in its column keeps its cells, and each column it crosses is the frame drawn whole",
@@ -373,10 +360,9 @@ test("frames: a key that only waits for the next draws the status and command li
   -- for the whole screen unless the keymap drew only the lines.
   paw.flush()
   local before = whole()
-  paw._kernel.key("d")
+  T.input("d")
   eq(whole(), before, "a key of the terminal that only waits")
-  paw._kernel.key("<Esc>")
-  paw._kernel.key("l")
+  T.input("<Esc>l")
   eq(whole() > before, true, "a key of the terminal that moves")
   -- The counts at the left of open lanes count parts after an operator,
   -- and the list of the keys that can follow goes away with Escape.
@@ -396,55 +382,27 @@ test("frames: a key that only waits for the next draws the status and command li
   eq(whole() > before, true, "Escape takes the list of keys off the views")
 end)
 
-test("frames: a move key in the piano roll does not draw the windows around it again", function()
-  roll_between_others()
-  local W, H = 120, 40
-  api.ui_frame_snapshot(W, H)
-  api.ui_frame_snapshot(W, H)
-  local calls, renders = {}, {}
-  for _, name in ipairs({ "arrange", "pianoroll", "mixer" }) do
-    local view = paw.ui.views:get(name)
-    -- Not `rawget`: the piano roll's view is a proxy (`window_instances`).
-    renders[name] = view.render
-    calls[name] = 0
-    view.render = function(...)
-      calls[name] = calls[name] + 1
-      return renders[name](...)
+test(
+  "frames: of three windows, a key asks only the window that changed to draw, also when one follows its time",
+  function()
+    roll_between_others()
+    T.input("j")
+    local calls = T.input("j")
+    eq(calls.render, 1, "one frame")
+    eq(
+      calls.render_view - 2,
+      1,
+      "the piano roll draws, the arrange view and the mixer keep their cells (the status line and the command line have no stamp)"
+    )
+    local L = require("paw.layout")
+    for _, win in ipairs(L.windows(paw.ui.layout)) do
+      if win.view == "arrange" or win.view == "pianoroll" then L.set_option(win, "timebind", true) end
     end
+    T.input("j")
+    calls = T.input("j")
+    eq(calls.render_view - 2, 1, "the piano roll draws, and the arrange view that follows its time keeps its cells")
   end
-  T.after(function()
-    for name, render in pairs(renders) do
-      paw.ui.views:get(name).render = render
-    end
-  end)
-  T.keys("j")
-  api.ui_frame_snapshot(W, H)
-  eq(calls.pianoroll, 1, "the roll is drawn")
-  eq(calls.arrange .. " " .. calls.mixer, "0 0", "the arrange view and the mixer keep their cells")
-end)
-
-test("frames: of three windows, a key asks only the window that changed to draw", function()
-  roll_between_others()
-  T.input("j")
-  local calls = T.input("j")
-  eq(calls.render, 1, "one frame")
-  eq(
-    calls.render_view - 2,
-    1,
-    "the piano roll draws, the arrange view and the mixer keep their cells (the status line and the command line have no stamp)"
-  )
-end)
-
-test("frames: a window that takes its time from the window with the keyboard is kept while its time stays", function()
-  roll_between_others()
-  local L = require("paw.layout")
-  for _, win in ipairs(L.windows(paw.ui.layout)) do
-    if win.view == "arrange" or win.view == "pianoroll" then L.set_option(win, "timebind", true) end
-  end
-  T.input("j")
-  local calls = T.input("j")
-  eq(calls.render_view - 2, 1, "the piano roll draws, and the arrange view that follows its time keeps its cells")
-end)
+)
 
 test("frames: a kept window and its playhead show what a frame drawn whole shows", function()
   roll_between_others()

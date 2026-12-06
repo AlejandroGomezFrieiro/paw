@@ -35,40 +35,38 @@ local function mix()
   return bass, reverb, drums
 end
 
-test("the part graph of a part shows its file, then the wires that leave it and its default output", function()
-  local bass = mix()
-  T.keys(":e paw://part/Bass/devices<CR>")
-  local eq_id = bass:devices()[1].id
-  local header = lines()[1]
-  eq(header:match('^chain 2 "Bass" rev="?%x+"?$') ~= nil, true, header)
-  eq(lines(), {
-    header,
-    "strip #" .. bass.id,
-    "  eq #" .. eq_id,
-    "send #s1 level=-9dB",
-    "#" .. bass.id .. " -> #s1",
-    '#s1 -> @"Reverb"',
-    "#" .. bass.id .. ' -> @"Master"',
-  }, "the text of Bass")
-end)
-
-test("a :w of the part graph applies the text as one undo step and says what changed", function()
-  local bass, _, drums = mix()
-  T.keys(":e paw://part/Bass/devices<CR>")
-  T.keys("/level<CR>f9r6")
-  T.keys("/Master<CR>cwDrums<Esc>")
-  T.keys(":w<CR>")
-  eq(last_message(), "Bass: send To Reverb -9 dB to -6 dB; output Master to Drums", "the message")
-  eq(api.part_get(bass.id).sends[1].level, -6, "the level of the send")
-  eq(api.part_get(bass.id).output, drums.id, "the output of Bass")
-  eq(tb.buf().state.text:modified(), false, "the buffer is read again")
-  T.keys("Go<Esc>:w<CR>")
-  eq(last_message(), "Bass: no change", "a text equal to the graph changes nothing")
-  paw.ui.focus("arrange")
-  T.keys("u")
-  eq(api.part_get(bass.id).sends[1].level, -9, "one u in another window gives the level back")
-  eq(api.part_get(bass.id).output ~= drums.id, true, "and the output")
-end)
+test(
+  "the part graph of a part shows its file, the wires that leave it and its default output, and :w applies it as one undo step",
+  function()
+    local bass, _, drums = mix()
+    T.keys(":e paw://part/Bass/devices<CR>")
+    local eq_id = bass:devices()[1].id
+    local header = lines()[1]
+    eq(header:match('^chain 2 "Bass" rev="?%x+"?$') ~= nil, true, header)
+    eq(lines(), {
+      header,
+      "strip #" .. bass.id,
+      "  eq #" .. eq_id,
+      "send #s1 level=-9dB",
+      "#" .. bass.id .. " -> #s1",
+      '#s1 -> @"Reverb"',
+      "#" .. bass.id .. ' -> @"Master"',
+    }, "the text of Bass")
+    T.keys("/level<CR>f9r6")
+    T.keys("/Master<CR>cwDrums<Esc>")
+    T.keys(":w<CR>")
+    eq(last_message(), "Bass: send To Reverb -9 dB to -6 dB; output Master to Drums", "the message")
+    eq(api.part_get(bass.id).sends[1].level, -6, "the level of the send")
+    eq(api.part_get(bass.id).output, drums.id, "the output of Bass")
+    eq(tb.buf().state.text:modified(), false, "the buffer is read again")
+    T.keys("Go<Esc>:w<CR>")
+    eq(last_message(), "Bass: no change", "a text equal to the graph changes nothing")
+    paw.ui.focus("arrange")
+    T.keys("u")
+    eq(api.part_get(bass.id).sends[1].level, -9, "one u in another window gives the level back")
+    eq(api.part_get(bass.id).output ~= drums.id, true, "and the output")
+  end
+)
 
 test("a :w of a part graph that changed since its print is refused, and :w! applies it", function()
   local bass, _, drums = mix()
@@ -89,20 +87,27 @@ test("a :w of a part graph that changed since its print is refused, and :w! appl
   eq(api.part_get(bass.id).sends[1].level, -6, ":w! applies the text over the change")
 end)
 
-test("two parts with one name: Enter on the second opens its graph by name and id, and :w changes it", function()
-  local _, _, drums = mix()
-  local first = paw.add_part({ name = "Kick" })
-  local second = paw.add_part({ name = "Kick" })
-  paw.flush()
-  api.undo_checkpoint()
-  T.keys(":e paw://parts<CR>")
-  T.keys("/Kick<CR>n<CR>")
-  eq(tb.buf().name, "paw://part/Kick%23" .. second.id .. "/devices", "the address names the second Kick by its id")
-  T.keys("/Master<CR>cwDrums<Esc>:w<CR>")
-  eq(last_message(), "Kick: output Master to Drums", "the message")
-  eq(api.part_get(first.id).output ~= drums.id, true, "the first Kick plays into the master")
-  eq(api.part_get(second.id).output, drums.id, "the second plays into Drums")
-end)
+test(
+  "Enter on a part in paw://parts opens its graph and - goes back; of two parts with one name, the second opens by name and id, and :w changes it",
+  function()
+    local _, _, drums = mix()
+    local first = paw.add_part({ name = "Kick" })
+    local second = paw.add_part({ name = "Kick" })
+    paw.flush()
+    api.undo_checkpoint()
+    T.keys(":e paw://parts<CR>")
+    T.keys("<CR>")
+    eq(tb.buf().name, "paw://part/Bass/devices", "Enter opens the part graph of Bass")
+    T.keys("-")
+    eq(tb.buf().name, "paw://parts", "- goes up to the parts")
+    T.keys("/Kick<CR>n<CR>")
+    eq(tb.buf().name, "paw://part/Kick%23" .. second.id .. "/devices", "the address names the second Kick by its id")
+    T.keys("/Master<CR>cwDrums<Esc>:w<CR>")
+    eq(last_message(), "Kick: output Master to Drums", "the message")
+    eq(api.part_get(first.id).output ~= drums.id, true, "the first Kick plays into the master")
+    eq(api.part_get(second.id).output, drums.id, "the second plays into Drums")
+  end
+)
 
 test("a text without the wire of a lane or of a send changes nothing and says what to do", function()
   local bass = mix()
@@ -148,15 +153,6 @@ test("a text with an error changes nothing, and the quickfix list has its line",
   eq(list.entries[1].location.selector.line, 7, "at its line")
   T.keys(":e!<CR>")
   eq(table.concat(lines(), "\n"), before, "the graph is as before")
-end)
-
-test("Enter on a part in paw://parts opens its part graph, and - goes back up", function()
-  mix()
-  T.keys(":e paw://parts<CR>")
-  T.keys("<CR>")
-  eq(tb.buf().name, "paw://part/Bass/devices", "Enter opens the part graph of Bass")
-  T.keys("-")
-  eq(tb.buf().name, "paw://parts", "- goes up to the parts")
 end)
 
 test("checkhealth parts names a wire of a part's file that names no part, and the file keeps it", function()

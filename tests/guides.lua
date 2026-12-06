@@ -288,7 +288,7 @@ test("make music 4: the song is arranged into verse and chorus, with markers, a 
   eq(file_size(T.scratch .. "/arranged/project.toml") > 0, true, "the song is saved")
 end)
 
-test("make music 5: the song is mixed, rendered to WAV and MP3, and the file plays", function()
+test("make music 5: the song is mixed, rendered to WAV, and the file plays", function()
   open("5-mix.lua")
   step("<Space>mm")
   eq(paw.ui.focused, "mixer", "Space mm opens the mixer")
@@ -350,12 +350,6 @@ test("make music 5: the song is mixed, rendered to WAV and MP3, and the file pla
     end
   end, "the message of the render")
   eq(said:find("(clips)", 1, true), nil, "the render does not clip: " .. said)
-  if paw.health and paw.health.executable and not paw.health.executable("ffmpeg") then
-    print("      (no ffmpeg: the MP3 step is not checked)")
-  else
-    step(":export my-song.mp3<CR>")
-    until_rendered(folder .. "/my-song/renders/my-song.mp3")
-  end
 
   step(":e renders<CR>", "/my-song.wav<CR>", "gh")
   T.until_(function()

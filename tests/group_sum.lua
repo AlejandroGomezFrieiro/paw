@@ -51,15 +51,6 @@ test(":group.sum puts the selected parts or the cursor part in a folder in one s
   end
 end)
 
-test("a folder of the parts renders the same samples as the parts with no folder", function()
-  song()
-  local alone = T.render({ bits = 16, tail = 0.1 })
-  eq(alone.peak > 0.05, true, "the parts play")
-  keys("V<Down><Down>:group.sum All<CR>")
-  eq(paw.groups.is_folder(paw.part("All")), true, "a folder of the three parts")
-  eq(samples(T.render({ bits = 16, tail = 0.1 })) == samples(alone), true, "the sum is the sum of the parts")
-end)
-
 test(":group.bus gives the folder a bus in one step that u takes back", function()
   local p = song()
   keys("V<Down>:group.sum Drums<CR>")
@@ -136,10 +127,13 @@ test("the value keys on a folder say that it has none, and K says where its part
   eq(text:find("no strip: its parts play straight into Master", 1, true) ~= nil, true, "K on the folder:\n" .. text)
 end)
 
-test("a folder is not frozen, renders as its parts, and takes no clip", function()
+test("a folder renders as its parts, in the mix and alone, is not frozen, and takes no clip", function()
   local p = song()
+  local alone = T.render({ bits = 16, tail = 0.1 })
+  eq(alone.peak > 0.05, true, "the parts play")
   keys("V<Down>:group.sum Drums<CR>")
   local drums = paw.part("Drums")
+  eq(samples(T.render({ bits = 16, tail = 0.1 })) == samples(alone), true, "the mix with a folder is the same")
   T.expect_error("Drums is a folder, which plays nothing of its own: freeze the parts in it, or give it a bus")
   keys("<Space>tf")
   eq(#drums:clips(), 0, "no frozen clip lands on the folder")

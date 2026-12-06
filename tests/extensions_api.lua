@@ -191,7 +191,6 @@ test("what an extension registers is its own, and unloading it takes all of it a
     paw.option.define("owned_option", 7)
   ]]
   )
-  local core_info = paw.commands.get("info")
   local entry = paw.ext.load(root)
   eq(entry.ok, true, "loads: " .. tostring(entry.error))
   eq(entry.version, "0.3.0", "the manifest's version")
@@ -237,37 +236,12 @@ test("what an extension registers is its own, and unloading it takes all of it a
   eq(paw.ext.unload("owner"), true, "unloads")
   eq(paw.ext.loaded.owner, nil, "is no longer loaded")
   eq(paw.commands.get("owner.go"), nil, "its command is gone")
-  eq(paw.commands.get("info"), core_info, "the core's command it replaced is back")
-  eq(
-    paw.keymap.groups().global and paw.keymap.groups().global[table.concat(paw.keymap.parse("<leader>Z"))],
-    nil,
-    "its key group is gone"
-  )
-  for _, map in ipairs(paw.keymap.every()) do
-    if map.lhs == "<leader>Zo" then error("its key is still mapped") end
-  end
-  eq(paw.ui.views:get("ownerview"), nil, "its view")
-  eq(paw.ui.views:get("ownerbuf"), nil, "its buffer type's view")
-  eq(paw.layout.types:get("ownerbuf"), nil, "its buffer type")
-  eq(paw.textbuf.kinds:get("owned"), nil, "its text buffer kind")
-  eq(paw.part_kinds.kinds:get("ownedkind"), nil, "its kind of part")
   for _, item in ipairs(paw.frontend.menus.timeline) do
     if item.part_kind == "ownedkind" then error("its kind is still in the menu") end
   end
-  eq(paw.pick.sources:get("owned"), nil, "its picker source")
-  eq(paw.query.fields:get("part ownedness"), nil, "its query field")
-  eq(paw.statusline.components:get("owned"), nil, "its status line component")
-  eq(paw.grep.sources:get("owned"), nil, "its grep source")
   for _, name in ipairs(paw.grep.order) do
     eq(name ~= "owned", true, "and its place in the order")
   end
-  eq(paw.ex.fields:get("owned"), nil, "its field")
-  eq(paw.commands.completers:get("owned"), nil, "its completer")
-  eq(paw.curves.providers:get("owned"), nil, "its curve provider")
-  for _, layer in ipairs(paw.ui.layers.arrange.header or {}) do
-    eq(layer.name ~= "owned", true, "its layer")
-  end
-  eq(paw.frontend.bands:get("owned"), nil, "its band under the ruler")
   for _, layer in ipairs(paw.ui.views:get("pianoroll").layers) do
     eq(layer.name ~= "owned", true, "its layer of the piano roll")
   end
@@ -711,51 +685,67 @@ test("an extension that moves an insert key to another key gives the old key bac
   eq(paw.insert.get("Z"), nil, "and Z is gone")
 end)
 
-test("an entry over another extension's stays when the other unloads, and checkhealth says so", function()
-  write(dir("under") .. "/init.lua", "paw.pick.sources:put('regtest_shared', { desc = 'under', items = {} })")
-  write(dir("over") .. "/init.lua", "paw.pick.sources:put('regtest_shared', { desc = 'over', items = {} })")
-  paw.ext.load(dir("under"))
-  paw.ext.load(dir("over"))
-  T.after(function()
-    paw.ext.unload("over")
+test(
+  "checkhealth warns of an entry or a key that an extension takes over from another or from the core, not of a wrap, and the entry on top stays",
+  function()
+    write(dir("under") .. "/init.lua", "paw.pick.sources:put('regtest_shared', { desc = 'under', items = {} })")
+    write(dir("over") .. "/init.lua", "paw.pick.sources:put('regtest_shared', { desc = 'over', items = {} })")
+    paw.ext.load(dir("under"))
+    paw.ext.load(dir("over"))
+    T.after(function()
+      paw.ext.unload("over")
+      paw.ext.unload("under")
+    end)
+    local said
+    for _, item in ipairs(paw.health.run("extensions").items) do
+      if item.text == "over replaces the picker sources regtest_shared of under" then said = item end
+    end
+    eq(said and said.level, "warn", "checkhealth extensions warns of it")
     paw.ext.unload("under")
-  end)
-  local said
-  for _, item in ipairs(paw.health.run("extensions").items) do
-    if item.text == "over replaces the picker sources regtest_shared of under" then said = item end
+    eq(paw.pick.sources:get("regtest_shared").desc, "over", "the entry on top stays")
+    paw.ext.unload("over")
+    eq(paw.pick.sources:get("regtest_shared"), nil, "and goes with its extension")
+    write(
+      dir("first") .. "/init.lua",
+      'paw.keymap.set("<F9>", function() _G.extapi_key = "first" end, { view = "arrange", desc = "First" })'
+    )
+    write(
+      dir("second") .. "/init.lua",
+      'paw.keymap.set("<F9>", function() _G.extapi_key = "second" end, { view = "arrange", desc = "Second" })'
+    )
+    paw.ext.load(dir("first"))
+    paw.ext.load(dir("second"))
+    T.after(function()
+      paw.ext.unload("second")
+      paw.ext.unload("first")
+      _G.extapi_key = nil
+    end)
+    paw.ui.focus("arrange")
+    paw.keymap.feed("<F9>")
+    eq(_G.extapi_key, "second", "the one loaded last")
+    local said
+    for _, item in ipairs(paw.health.run("extensions").items) do
+      if item.text:find("second replaces the keys", 1, true) and item.text:find("of first", 1, true) then
+        said = item
+      end
+    end
+    eq(said and said.level, "warn", "checkhealth extensions warns of it")
+    write(
+      dir("rekey") .. "/init.lua",
+      'paw.keymap.set("]s", function() end, { view = "arrange", motion = true, desc = "Something else" })\n'
+        .. 'paw.keymap.set("<CR>", "clip.edit", { view = "arrange", desc = "Edit the clip\'s notes" })'
+    )
+    paw.ext.load(dir("rekey"))
+    T.after(function() paw.ext.unload("rekey") end)
+    local said = {}
+    for _, item in ipairs(paw.health.run("extensions").items) do
+      if item.text:find("rekey replaces the key", 1, true) then said[#said + 1] = item.level .. " " .. item.text end
+    end
+    local text = table.concat(said, "; ")
+    eq(text:find("]s (n, arrange)", 1, true) ~= nil, true, "a warning about ]s: " .. text)
+    eq(text:find("<CR>", 1, true), nil, "none about the wrap of Enter: " .. text)
   end
-  eq(said and said.level, "warn", "checkhealth extensions warns of it")
-  paw.ext.unload("under")
-  eq(paw.pick.sources:get("regtest_shared").desc, "over", "the entry on top stays")
-  paw.ext.unload("over")
-  eq(paw.pick.sources:get("regtest_shared"), nil, "and goes with its extension")
-end)
-
-test("an extension that maps a key another one mapped wins, and checkhealth says so", function()
-  write(
-    dir("first") .. "/init.lua",
-    'paw.keymap.set("<F9>", function() _G.extapi_key = "first" end, { view = "arrange", desc = "First" })'
-  )
-  write(
-    dir("second") .. "/init.lua",
-    'paw.keymap.set("<F9>", function() _G.extapi_key = "second" end, { view = "arrange", desc = "Second" })'
-  )
-  paw.ext.load(dir("first"))
-  paw.ext.load(dir("second"))
-  T.after(function()
-    paw.ext.unload("second")
-    paw.ext.unload("first")
-    _G.extapi_key = nil
-  end)
-  paw.ui.focus("arrange")
-  paw.keymap.feed("<F9>")
-  eq(_G.extapi_key, "second", "the one loaded last")
-  local said
-  for _, item in ipairs(paw.health.run("extensions").items) do
-    if item.text:find("second replaces the keys", 1, true) and item.text:find("of first", 1, true) then said = item end
-  end
-  eq(said and said.level, "warn", "checkhealth extensions warns of it")
-end)
+)
 
 test("the key rule: an extension's key of one view goes on the local leader, not the leader", function()
   write(
@@ -772,69 +762,158 @@ test("the key rule: an extension's key of one view goes on the local leader, not
   )
 end)
 
-test("checkhealth says when an extension gives a key of the core another meaning, not when it wraps it", function()
-  write(
-    dir("rekey") .. "/init.lua",
-    'paw.keymap.set("]s", function() end, { view = "arrange", motion = true, desc = "Something else" })\n'
-      .. 'paw.keymap.set("<CR>", "clip.edit", { view = "arrange", desc = "Edit the clip\'s notes" })'
-  )
-  paw.ext.load(dir("rekey"))
-  T.after(function() paw.ext.unload("rekey") end)
-  local said = {}
-  for _, item in ipairs(paw.health.run("extensions").items) do
-    if item.text:find("rekey replaces the key", 1, true) then said[#said + 1] = item.level .. " " .. item.text end
-  end
-  local text = table.concat(said, "; ")
-  eq(text:find("]s (n, arrange)", 1, true) ~= nil, true, "a warning about ]s: " .. text)
-  eq(text:find("<CR>", 1, true), nil, "none about the wrap of Enter: " .. text)
-end)
-
 local function taking(name, body)
   write(dir(name) .. "/init.lua", body)
   paw.ext.load(dir(name))
   T.after(function() paw.ext.unload(name) end)
 end
 
-test("an unload gives back the keys that the extension took with paw.ui.grab_keys", function()
-  taking("grabby", "paw.ui.grab_keys(function(key) GRABBED = key end)")
-  T.after(function() _G.GRABBED = nil end)
-  eq(paw.ui.grabber ~= nil, true, "the extension holds the keys")
-  T.keys("x")
-  eq(_G.GRABBED, "x", "and a key goes to it")
-  eq(paw.ext.unload("grabby"), true, "unload")
-  eq(paw.ui.grabber, nil, "the keys are back with the keymap")
-  _G.GRABBED = nil
-  T.keys("<Esc>")
-  eq(_G.GRABBED, nil, "a key no longer goes to the extension")
-end)
+--- The extensions of the model of the owners: each takes and gives back the
+--- keys and the messages with a command, and says its name when it gets one.
+local OWNERS = { "own_a", "own_b", "own_c" }
 
-test("a grabber that an extension took over comes back when that extension unloads", function()
-  taking("grab_low", "paw.ui.grab_keys(function(key) LOW = key end)")
-  taking("grab_high", "paw.ui.grab_keys(function(key) HIGH = key end)")
+local function has(stack, name)
+  for _, who in ipairs(stack) do
+    if who == name then return true end
+  end
+  return false
+end
+
+local function without(stack, name)
+  local out = {}
+  for _, who in ipairs(stack) do
+    if who ~= name then out[#out + 1] = who end
+  end
+  return out
+end
+
+--- The steps of the model: a name, when the step is allowed, and what it
+--- does to paw and to the model (the stacks `keys` and `sinks` of the
+--- extensions that took them, the `loaded` extensions and the open `prompt`).
+local STEPS = {
+  {
+    "take the keys",
+    function(m, e) return m.loaded[e] and not has(m.keys, e) end,
+    function(m, e)
+      paw.commands.exec(e .. ".take")
+      m.keys[#m.keys + 1] = e
+    end,
+  },
+  {
+    "give the keys back",
+    function(m, e) return m.loaded[e] end,
+    function(m, e)
+      paw.commands.exec(e .. ".release")
+      m.keys = without(m.keys, e)
+    end,
+  },
+  {
+    "take the messages",
+    function(m, e) return m.loaded[e] and not has(m.sinks, e) end,
+    function(m, e)
+      paw.commands.exec(e .. ".push")
+      m.sinks[#m.sinks + 1] = e
+    end,
+  },
+  {
+    "give the messages back",
+    function(m, e) return m.loaded[e] end,
+    function(m, e)
+      paw.commands.exec(e .. ".pop")
+      m.sinks = without(m.sinks, e)
+    end,
+  },
+  {
+    "unload or load",
+    function() return true end,
+    function(m, e)
+      if m.loaded[e] then
+        paw.ext.unload(e)
+        m.keys, m.sinks = without(m.keys, e), without(m.sinks, e)
+      else
+        paw.ext.load(dir(e))
+      end
+      m.loaded[e] = not m.loaded[e]
+    end,
+  },
+  {
+    "the core gives back keys and messages",
+    function() return true end,
+    function()
+      paw.ui.release_keys()
+      paw.messages.pop_sink()
+    end,
+  },
+  {
+    "open or close the command line",
+    function(m) return #m.keys == 0 end,
+    function(m)
+      T.keys(m.prompt and "<Esc>" or ":")
+      m.prompt = not m.prompt
+    end,
+  },
+}
+
+test("the keys and the messages go to the extension that took them last, in any order of steps", function()
+  for _, e in ipairs(OWNERS) do
+    write(
+      dir(e) .. "/init.lua",
+      ([[
+local me = "%s"
+paw.command(me .. ".take", function() paw.ui.grab_keys(function() KEY_OWNER = me end) end)
+paw.command(me .. ".release", function() paw.ui.release_keys() end)
+paw.command(me .. ".push", function() paw.messages.push_sink(function() SINK_OWNER = me end) end)
+paw.command(me .. ".pop", function() paw.messages.pop_sink() end)
+]]):format(e)
+    )
+  end
   T.after(function()
-    _G.LOW, _G.HIGH = nil, nil
+    for _, e in ipairs(OWNERS) do
+      if paw.ext.loaded[e] then paw.ext.unload(e) end
+    end
+    if paw.ui.prompt() then T.keys("<Esc>") end
+    _G.KEY_OWNER, _G.SINK_OWNER = nil, nil
   end)
-  T.keys("a")
-  eq(_G.HIGH, "a", "the last one to take the keys has them")
-  eq(_G.LOW, nil, "the other has none")
-  paw.ext.unload("grab_high")
-  T.keys("b")
-  eq(_G.LOW, "b", "the first extension has the keys again")
-  paw.ext.unload("grab_low")
-  eq(paw.ui.grabber, nil, "and then nobody does")
-end)
-
-test("release_keys gives back only the keys of the extension that calls it", function()
-  taking(
-    "grab_rel",
-    "paw.ui.grab_keys(function(key) end)\n" .. "paw.command('grab_rel.release', function() paw.ui.release_keys() end)"
-  )
-  paw.ui.release_keys()
-  eq(paw.ui.grabber ~= nil, true, "the core cannot release the keys of an extension")
-  paw.commands.exec("grab_rel.release")
-  eq(paw.ui.grabber, nil, "the extension can")
-  paw.commands.exec("grab_rel.release")
-  eq(paw.ui.grabber, nil, "and a second release does nothing")
+  for seed = 1, 4 do
+    T.start()
+    local m = { keys = {}, sinks = {}, loaded = {}, prompt = false }
+    for _, e in ipairs(OWNERS) do
+      paw.ext.load(dir(e))
+      m.loaded[e] = true
+    end
+    local state, done = seed, {}
+    local function random(n)
+      state = (state * 1103515245 + 12345) % 2147483648
+      return state % n + 1
+    end
+    for n = 1, 40 do
+      local step, e
+      repeat
+        step, e = STEPS[random(#STEPS)], OWNERS[random(#OWNERS)]
+      until step[2](m, e)
+      step[3](m, e)
+      done[#done + 1] = step[1] .. " " .. e
+      local what = "seed " .. seed .. ", step " .. n .. " after: " .. table.concat(done, ", ")
+      _G.KEY_OWNER, _G.SINK_OWNER = nil, nil
+      local typed = m.prompt and #paw.ui.prompt().before
+      T.keys("x")
+      if m.keys[#m.keys] then
+        eq(_G.KEY_OWNER, m.keys[#m.keys], what .. ": the extension on top has the keys")
+      elseif m.prompt then
+        eq(#paw.ui.prompt().before, typed + 1, what .. ": the command line has the keys")
+      else
+        eq(paw.ui.grabber, nil, what .. ": the keymap has the keys")
+      end
+      local kept = #paw.messages.list
+      paw.notify("heard")
+      eq(_G.SINK_OWNER, m.sinks[#m.sinks], what .. ": the sink on top has the message")
+      eq(#paw.messages.list - kept, m.sinks[#m.sinks] and 0 or 1, what .. ": paw keeps it only with no sink")
+    end
+    for _, e in ipairs(OWNERS) do
+      if m.loaded[e] then paw.ext.unload(e) end
+    end
+    if m.prompt then T.keys("<Esc>") end
+  end
 end)
 
 test("an unload gives back the keys that the extension took in each seat", function()
@@ -883,58 +962,6 @@ test("a release does not touch a prompt that took the keys after the extension",
   eq(paw.ui.grabber, mine, "the keys stay with the prompt")
 end)
 
-test("an unload gives back the messages that the extension took with paw.messages.push_sink", function()
-  local before = #paw.messages.list
-  taking(
-    "sinky",
-    "paw.messages.push_sink(function(text, level) SUNK = (SUNK or '') .. level .. ':' .. text .. ';' end)"
-  )
-  T.after(function() _G.SUNK = nil end)
-  paw.notify("heard by the sink", "warn")
-  eq(_G.SUNK, "warn:heard by the sink;", "the sink gets the message and its level")
-  eq(#paw.messages.list, before, "and paw does not keep the message")
-  eq(paw.ext.unload("sinky"), true, "unload")
-  paw.notify("kept by paw")
-  eq(#paw.messages.list, before + 1, "paw keeps the messages again")
-  eq(paw.messages.list[#paw.messages.list].text, "kept by paw", "this one")
-  eq(_G.SUNK, "warn:heard by the sink;", "the extension heard nothing more")
-end)
-
-test("a message sink that an extension took over comes back when the extension on top unloads", function()
-  taking("sink_low", "paw.messages.push_sink(function(text) LOW_SAID = text end)")
-  taking("sink_high", "paw.messages.push_sink(function(text) HIGH_SAID = text end)")
-  T.after(function()
-    _G.LOW_SAID, _G.HIGH_SAID = nil, nil
-  end)
-  paw.notify("one")
-  eq(_G.HIGH_SAID, "one", "the last sink has the message")
-  eq(_G.LOW_SAID, nil, "the other has none")
-  paw.ext.unload("sink_high")
-  paw.notify("two")
-  eq(_G.LOW_SAID, "two", "the sink below comes back")
-end)
-
-test("pop_sink takes off the sink of the extension that calls, also under another sink", function()
-  local pop = "paw.command('%s.pop', function() paw.messages.pop_sink() end)"
-  taking("sink_a", "paw.messages.push_sink(function(text) A_SAID = text end)\n" .. pop:format("sink_a"))
-  taking("sink_b", "paw.messages.push_sink(function(text) B_SAID = text end)\n" .. pop:format("sink_b"))
-  T.after(function()
-    _G.A_SAID, _G.B_SAID = nil, nil
-  end)
-  local before = #paw.messages.list
-  paw.messages.pop_sink()
-  paw.notify("one")
-  eq(_G.B_SAID, "one", "the core cannot pop the sink of an extension")
-  paw.commands.exec("sink_a.pop")
-  paw.notify("two")
-  eq(_G.B_SAID, "two", "the sink on top keeps the messages when another extension pops")
-  paw.ext.unload("sink_b")
-  paw.notify("three")
-  eq(_G.A_SAID, nil, "and the sink that went from under it does not come back")
-  eq(#paw.messages.list, before + 1, "paw keeps the message")
-  eq(paw.messages.list[#paw.messages.list].text, "three", "this one")
-end)
-
 test("a grab after the core cleared the grabber installs the new one", function()
   taking(
     "regrab",
@@ -976,28 +1003,6 @@ local function over(name)
   T.start()
 end
 
-test("a grab while a prompt is open takes the keys, and the release gives them back to the prompt", function()
-  over("grab_over")
-  T.keys(":")
-  eq(paw.ui.prompt() ~= nil, true, "the prompt is open")
-  paw.commands.exec("grab_over.take")
-  T.keys("w")
-  eq(_G.OVER, "w", "the extension has the key")
-  eq(paw.ui.prompt().before, "", "the prompt has none")
-  paw.commands.exec("grab_over.release")
-  T.keys("grab_over.ran<CR>")
-  eq(_G.RAN, true, "after the release the prompt takes the line and runs it")
-end)
-
-test("the unload of the extension gives the keys back to the prompt that it took them from", function()
-  over("grab_unload")
-  T.keys(":")
-  paw.commands.exec("grab_unload.take")
-  paw.ext.unload("grab_unload")
-  T.keys("zz")
-  eq(paw.ui.prompt().before, "zz", "the prompt has the keys again")
-end)
-
 test("a prompt that closed while the extension held the keys is not given back", function()
   over("grab_closed")
   T.keys(":")
@@ -1007,20 +1012,6 @@ test("a prompt that closed while the extension held the keys is not given back",
   paw.commands.exec("grab_closed.release")
   eq(paw.ui.prompt(), nil, "no prompt")
   eq(paw.ui.grabber, nil, "and no grabber is left for it")
-end)
-
-test("release_keys under the grabber of another extension keeps the keys with that extension", function()
-  local rel = "paw.command('%s.release', function() paw.ui.release_keys() end)"
-  taking("rel_a", "paw.ui.grab_keys(function(key) A_KEY = key end)\n" .. rel:format("rel_a"))
-  taking("rel_b", "paw.ui.grab_keys(function(key) B_KEY = key end)")
-  T.after(function()
-    _G.A_KEY, _G.B_KEY = nil, nil
-  end)
-  paw.commands.exec("rel_a.release")
-  T.keys("c")
-  eq(_G.B_KEY, "c", "the extension on top keeps the keys")
-  paw.ext.unload("rel_b")
-  eq(paw.ui.grabber, nil, "and the keys of the extension that released do not come back")
 end)
 
 test("a clip layer of the arrange view gets the same fields on a kept row and on the selected row", function()

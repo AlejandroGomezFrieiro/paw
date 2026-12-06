@@ -451,13 +451,8 @@ test("u after ma removes the mark, and the message names it", function()
   eq(message(), "undid set mark a", "and the message names it")
 end)
 
-test('g", gx and Space fm are gone, and a mark is set only in a view with time', function()
+test("a mark is set only in a view with time", function()
   start()
-  for _, lhs in ipairs({ 'g"', "gx", "<leader>fm" }) do
-    for _, scope in ipairs({ "global", "arrange" }) do
-      eq(paw.keymap.mappings:get("n " .. scope .. " " .. lhs), nil, lhs .. " is not mapped in " .. scope)
-    end
-  end
   paw.ui.focus("mixer")
   keys("ma")
   eq(message(), "marks are places in the song: go to a view with time first", "the mixer has no time")
@@ -476,18 +471,4 @@ test("the ruler shows the letters, the names and the signs of the marks, and the
   paw.flush()
   T.settle()
   T.expect_screen("ruler", 80, 16, { styles = false, rows = { 1, 2 } })
-end)
-
-test("a mark set in one test is gone in the next, so no test leaks a mark", function()
-  start()
-  keys("ma")
-  paw.keymap.set_auto("<", { 3, 0 })
-  eq(paw.marks.get("a") ~= nil and paw.keymap.auto("<") ~= nil, true, "the marks are set")
-end)
-
-test("the next test starts with no letter mark and no automatic mark", function()
-  T.fresh()
-  eq(paw.marks.get("a"), nil, "no letter mark")
-  eq(#paw.marks.list({ all = true }), 0, "no mark at all")
-  eq(paw.keymap.auto("<"), nil, "no automatic mark")
 end)

@@ -50,133 +50,138 @@ end
 
 local function plan(words, range) return paw.export.plan(words, range and paw.ex.range(range)) end
 
-test("export plan: the range, in= and each= give the files, their time, tap and channels", function()
-  local s = song()
-  paw.transport.loop_start, paw.transport.loop_end = 2, 6
-  local rows = {
-    {
-      "",
-      nil,
-      { "renders/song.wav | the mix | song | nil-nil | master | stereo" },
-      "no words: the mix of the song",
-    },
-    {
-      "",
-      "t/Bass/",
-      { "renders/Bass.wav | Bass | song | nil-nil | master | stereo" },
-      "an Ex range of parts",
-    },
-    {
-      "bridge.wav",
-      "2,2",
-      { "renders/bridge.wav | the mix | bar 2 | 4-8 | master | stereo" },
-      "an Ex range of time",
-    },
-    { "in=loop", nil, { "renders/song.wav | the mix | loop | 2-6 | master | stereo" }, "in=loop" },
-    { "in=Chorus", nil, { "renders/song.wav | the mix | Chorus | 4-8 | master | stereo" }, "in=<region>" },
-    {
-      "each=group",
-      nil,
+test(
+  "export plan: the range, in=, each= and the fields of a name give the files, their time, tap and channels",
+  function()
+    local s = song()
+    paw.transport.loop_start, paw.transport.loop_end = 2, 6
+    local rows = {
       {
-        "renders/song Drums.wav | Kick, Snare | song | nil-nil | master | stereo",
-        "renders/song Bass.wav | Bass | song | nil-nil | master | stereo",
+        "",
+        nil,
+        { "renders/song.wav | the mix | song | nil-nil | master | stereo" },
+        "no words: the mix of the song",
       },
-      "each=group: the groups at the top, and the parts outside a group",
-    },
-    {
-      "each=part",
-      nil,
       {
-        "renders/song Kick.wav | Kick | song | nil-nil | master | stereo",
-        "renders/song Snare.wav | Snare | song | nil-nil | master | stereo",
-        "renders/song Bass.wav | Bass | song | nil-nil | master | stereo",
+        "",
+        "t/Bass/",
+        { "renders/Bass.wav | Bass | song | nil-nil | master | stereo" },
+        "an Ex range of parts",
       },
-      "each=part",
-    },
-    {
-      "each=region",
-      "t/Bass/",
       {
-        "renders/Bass 01 Verse.wav | Bass | Verse | 0-4 | master | stereo",
-        "renders/Bass 02 Chorus.wav | Bass | Chorus | 4-8 | master | stereo",
+        "bridge.wav",
+        "2,2",
+        { "renders/bridge.wav | the mix | bar 2 | 4-8 | master | stereo" },
+        "an Ex range of time",
       },
-      "each=region",
-    },
-    {
-      "each=clip",
-      "t/Bass/",
-      { "renders/Bass Bass 01.wav | Bass | midi | 0-8 | master | stereo" },
-      "each=clip",
-    },
-    {
-      "each=region,group",
-      nil,
+      { "in=loop", nil, { "renders/song.wav | the mix | loop | 2-6 | master | stereo" }, "in=loop" },
+      { "in=Chorus", nil, { "renders/song.wav | the mix | Chorus | 4-8 | master | stereo" }, "in=<region>" },
       {
-        "renders/song 01 Verse - Drums.wav | Kick, Snare | Verse | 0-4 | master | stereo",
-        "renders/song 01 Verse - Bass.wav | Bass | Verse | 0-4 | master | stereo",
-        "renders/song 02 Chorus - Drums.wav | Kick, Snare | Chorus | 4-8 | master | stereo",
-        "renders/song 02 Chorus - Bass.wav | Bass | Chorus | 4-8 | master | stereo",
+        "each=group",
+        nil,
+        {
+          "renders/song Drums.wav | Kick, Snare | song | nil-nil | master | stereo",
+          "renders/song Bass.wav | Bass | song | nil-nil | master | stereo",
+        },
+        "each=group: the groups at the top, and the parts outside a group",
       },
-      "two each= joined: the region matrix",
-    },
-    {
-      "parts format=flac channels=stereo tap=groups",
-      nil,
       {
-        "renders/parts/Kick.flac | Kick | song | nil-nil | groups | stereo",
-        "renders/parts/Snare.flac | Snare | song | nil-nil | groups | stereo",
-        "renders/parts/Bass.flac | Bass | song | nil-nil | groups | stereo",
+        "each=part",
+        nil,
+        {
+          "renders/song Kick.wav | Kick | song | nil-nil | master | stereo",
+          "renders/song Snare.wav | Snare | song | nil-nil | master | stereo",
+          "renders/song Bass.wav | Bass | song | nil-nil | master | stereo",
+        },
+        "each=part",
       },
-      "the words after a preset win",
-    },
-  }
-  for _, row in ipairs(rows) do
-    local words, range, want, what = row[1], row[2], row[3], row[4]
-    local p = plan(words, range)
-    local got = shown(p, s)
-    eq(got, want, what)
-  end
-  T.fails(function() plan("in=Verse", "2,2") end, "in= and a range of time say the same", "in= and a range")
-  T.fails(function() plan("tap=pre") end, "tap=pre is the sound of parts", "the mix has no tap before its fader")
-  T.fails(function() plan("each=bar") end, "each=bar: use group, part, region or clip", "each= of a wrong word")
-  T.fails(function() plan("loud=yes") end, "loud=: not a word of :export", "a word that :export does not know")
-end)
-
-test("export plan: names take fields, each= adds one, two of one name get a number, no folder is renders/", function()
-  local s = song()
-  local function files(words, range)
-    local out = {}
-    for i, r in ipairs(plan(words, range).renders) do
-      out[i] = r.file:sub(#s.dir + 2)
+      {
+        "each=region",
+        "t/Bass/",
+        {
+          "renders/Bass 01 Verse.wav | Bass | Verse | 0-4 | master | stereo",
+          "renders/Bass 02 Chorus.wav | Bass | Chorus | 4-8 | master | stereo",
+        },
+        "each=region",
+      },
+      {
+        "each=clip",
+        "t/Bass/",
+        { "renders/Bass Bass 01.wav | Bass | midi | 0-8 | master | stereo" },
+        "each=clip",
+      },
+      {
+        "each=region,group",
+        nil,
+        {
+          "renders/song 01 Verse - Drums.wav | Kick, Snare | Verse | 0-4 | master | stereo",
+          "renders/song 01 Verse - Bass.wav | Bass | Verse | 0-4 | master | stereo",
+          "renders/song 02 Chorus - Drums.wav | Kick, Snare | Chorus | 4-8 | master | stereo",
+          "renders/song 02 Chorus - Bass.wav | Bass | Chorus | 4-8 | master | stereo",
+        },
+        "two each= joined: the region matrix",
+      },
+      {
+        "parts format=flac channels=stereo tap=groups",
+        nil,
+        {
+          "renders/parts/Kick.flac | Kick | song | nil-nil | groups | stereo",
+          "renders/parts/Snare.flac | Snare | song | nil-nil | groups | stereo",
+          "renders/parts/Bass.flac | Bass | song | nil-nil | groups | stereo",
+        },
+        "the words after a preset win",
+      },
+    }
+    for _, row in ipairs(rows) do
+      local words, range, want, what = row[1], row[2], row[3], row[4]
+      local p = plan(words, range)
+      local got = shown(p, s)
+      eq(got, want, what)
     end
-    return table.concat(out, ", ")
+    local function files(words, range)
+      local out = {}
+      for i, r in ipairs(plan(words, range).renders) do
+        out[i] = r.file:sub(#s.dir + 2)
+      end
+      return table.concat(out, ", ")
+    end
+    local names = {
+      { '"{project} - {parts}.wav"', "t/Bass/", "renders/song - Bass.wav", "{project} and {parts}" },
+      {
+        '"{n} {group}.flac" each=group',
+        nil,
+        "renders/01 Drums.flac, renders/02 Bass.flac",
+        "{n} and {group}, the ending gives the format",
+      },
+      { "{part}.wav each=part", "t/Drums/", "renders/Kick.wav, renders/Snare.wav", "{part}" },
+      { '"{region}.wav" each=region', nil, "renders/Verse.wav, renders/Chorus.wav", "{region}" },
+      { "all each=group", nil, "renders/all Drums.wav, renders/all Bass.wav", "each= adds its field to a name" },
+      { "out/ each=part", "t/Drums/", "out/Kick.wav, out/Snare.wav", "and to a folder, which is beside the project" },
+      { "mix.mp3", nil, "renders/mix.mp3", "a name with no folder goes into renders/" },
+    }
+    for _, row in ipairs(names) do
+      eq(files(row[1], row[2]), row[3], row[4])
+    end
+    eq(files('"{date}.wav"'):match("^renders/%d%d%d%d%-%d%d%-%d%d%.wav$") ~= nil, true, "{date}")
+    T.tone("Bass", 8, "A2")
+    eq(
+      files("each=part", "t/Bass/"),
+      "renders/Bass+Bass Bass.wav, renders/Bass+Bass Bass 2.wav",
+      "two files of one name get a number"
+    )
+    eq(
+      files("stems format=flac"),
+      "renders/stems/Drums.flac, renders/stems/Bass.flac, renders/stems/Bass 2.flac",
+      "format= changes the ending of a preset"
+    )
+    T.fails(function() plan("song.flac format=mp3") end, "song.flac and format=mp3 say two formats", "two formats")
+    T.fails(function() plan("{who}.wav") end, "{who}: not a field of a name", "a field that is not one")
+    T.fails(function() plan("in=Verse", "2,2") end, "in= and a range of time say the same", "in= and a range")
+    T.fails(function() plan("tap=pre") end, "tap=pre is the sound of parts", "the mix has no tap before its fader")
+    T.fails(function() plan("each=bar") end, "each=bar: use group, part, region or clip", "each= of a wrong word")
+    T.fails(function() plan("loud=yes") end, "loud=: not a word of :export", "a word that :export does not know")
   end
-  eq(files('"{project} - {parts}.wav"', "t/Bass/"), "renders/song - Bass.wav", "{project} and {parts}")
-  eq(
-    files('"{n} {group}.flac" each=group'),
-    "renders/01 Drums.flac, renders/02 Bass.flac",
-    "{n} and {group}, the ending gives the format"
-  )
-  eq(files("{part}.wav each=part", "t/Drums/"), "renders/Kick.wav, renders/Snare.wav", "{part}")
-  eq(files('"{region}.wav" each=region'), "renders/Verse.wav, renders/Chorus.wav", "{region}")
-  eq(files('"{date}.wav"'):match("^renders/%d%d%d%d%-%d%d%-%d%d%.wav$") ~= nil, true, "{date}")
-  eq(files("all each=group"), "renders/all Drums.wav, renders/all Bass.wav", "each= adds its field to a name")
-  eq(files("out/ each=part", "t/Drums/"), "out/Kick.wav, out/Snare.wav", "and to a folder, which is beside the project")
-  T.tone("Bass", 8, "A2")
-  eq(
-    files("each=part", "t/Bass/"),
-    "renders/Bass+Bass Bass.wav, renders/Bass+Bass Bass 2.wav",
-    "two files of one name get a number"
-  )
-  eq(files("mix.mp3"), "renders/mix.mp3", "a name with no folder goes into renders/")
-  eq(
-    files("stems format=flac"),
-    "renders/stems/Drums.flac, renders/stems/Bass.flac, renders/stems/Bass 2.flac",
-    "format= changes the ending of a preset"
-  )
-  T.fails(function() plan("song.flac format=mp3") end, "song.flac and format=mp3 say two formats", "two formats")
-  T.fails(function() plan("{who}.wav") end, "{who}: not a field of a name", "a field that is not one")
-end)
+)
 
 test(
   "export plan: a muted part is left out and named, a range of only muted parts says so, a compressor gives a note",
@@ -449,6 +454,7 @@ test("export presets: a file that does not parse shows as broken with its file, 
   T.after(function()
     os.remove(user .. "/bad.json")
     os.remove(user .. "/nothing.json")
+    os.remove(user .. "/broken.json")
   end)
   T.write_file(user .. "/bad.json", "{ not json")
   T.write_file(user .. "/nothing.json", "null")
@@ -456,8 +462,15 @@ test("export presets: a file that does not parse shows as broken with its file, 
   T.settle()
   T.expect_screen("preset_broken", 80, 24, { styles = false, rows = { 3, 21 }, cols = { 1, 80 } })
   keys("q")
-  T.fails(function() plan("bad") end, "bad.json is not JSON", "using it names the file and why")
-  T.fails(function() plan("nothing") end, "nothing.json is not a preset", "text that is null is not a preset")
+  T.write_file(user .. "/broken.json", "{}")
+  local broken = {
+    { "bad", "bad.json is not JSON", "using it names the file and why" },
+    { "nothing", "nothing.json is not a preset", "text that is null is not a preset" },
+    { "broken", "templates/export/broken%.json is not a preset", "an object with no words names the file" },
+  }
+  for _, row in ipairs(broken) do
+    T.fails(function() plan(row[1]) end, row[2], row[3])
+  end
   eq(#plan("stems").renders, 2, "a good preset still works")
 end)
 
@@ -487,15 +500,6 @@ test(":export.preset saves the words of the last export in the project, ! replac
   local file = T.read_file(s.dir .. "/templates/export/mine.json")
   eq(paw.api.json_decode(file).data, "parts", "the project folder keeps it in templates/export/: " .. file)
   eq(T.read_file(s.dir .. "/project.toml"):find("export", 1, true), nil, "and project.toml does not")
-end)
-
-test("a preset of the user that is not a preset says which file is wrong", function()
-  song()
-  local user = paw.store.user_dir() .. "/export"
-  paw.api.fs_mkdir(user)
-  T.after(function() os.remove(user .. "/broken.json") end)
-  T.write_file(user .. "/broken.json", "{}")
-  T.fails(function() plan("broken") end, "templates/export/broken%.json is not a preset", "the file is named")
 end)
 
 test("a preset that is a list of exports gives one plan, one confirm and one queue", function()

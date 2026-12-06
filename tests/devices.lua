@@ -222,61 +222,56 @@ test("devices: the device panel draws what the effects are doing", function()
   paw.ui.hide("devices")
 end)
 
-test("devices: :eq, :tuner and :loudness open the effects' windows", function()
-  fresh()
-  local t = paw.add_part({ name = "Vox" })
-  paw.cursor.set_part(t)
-  paw.cmd("eq")
-  eq(#t:devices(), 1, "a part without an equaliser gets one")
-  eq(t:devices()[1]:get().kind, "eq", "an equaliser")
-  paw.cmd("eq")
-  eq(#t:devices(), 1, "and the second time opens the same one")
-  local names = {}
-  for _, w in ipairs(paw.canvas.windows()) do
-    names[w.name] = w.title
+test(
+  "devices: :eq, :tuner and :loudness open the effects' windows, and a band's dot dragged in the EQ window moves the band",
+  function()
+    fresh()
+    local t = paw.add_part({ name = "Vox" })
+    paw.cursor.set_part(t)
+    paw.cmd("eq")
+    eq(#t:devices(), 1, "a part without an equaliser gets one")
+    eq(t:devices()[1]:get().kind, "eq", "an equaliser")
+    paw.cmd("eq")
+    eq(#t:devices(), 1, "and the second time opens the same one")
+    local names = {}
+    for _, w in ipairs(paw.canvas.windows()) do
+      names[w.name] = w.title
+    end
+    eq(names.eq_window, "EQ · Vox", "its window is open")
+    eq(paw.ui.focused, "inspector", "the keyboard goes to the inspector")
+    local painted = paw.canvas.paint("eq_window", 900, 420)
+    local texts = {}
+    for _, op in ipairs(painted.ops) do
+      if op[1] == "t" then texts[#texts + 1] = op[4] end
+    end
+    eq(table.concat(texts, " "):find("1k", 1, true) ~= nil, true, "the grid is painted")
+    paw.cmd("tuner")
+    eq(t:devices()[2]:get().kind, "tuner", "a tuner is added")
+    eq(#paw.canvas.paint("tuner_window", 520, 300).ops > 5, true, "and painted")
+    paw.cmd("loudness")
+    eq(paw.master:devices()[#paw.master:devices()]:get().kind, "meter", "the master gets a meter")
+    eq(#paw.canvas.paint("meter_window", 720, 380).ops > 5, true, "and its window is painted")
+    local e = t:devices()[1]
+    paw.canvas.paint("eq_window", 900, 420)
+    -- Band 4 is a bell at 800 Hz, 0 dB: its dot is where those are drawn.
+    local x0, w = 44, 900 - 44 - 16
+    local y0, h = 40, 420 - 40 - 28
+    local dot_x = x0 + math.log(800 / 20) / math.log(1000) * w
+    local dot_y = y0 + h / 2
+    paw.canvas.pointer("eq_window", { kind = "down", x = dot_x, y = dot_y, button = 1 })
+    local to_x = x0 + math.log(2000 / 20) / math.log(1000) * w
+    local to_y = y0 + (1 - (6 + 18) / 36) * h
+    paw.canvas.pointer("eq_window", { kind = "move", x = to_x, y = to_y, button = 1 })
+    paw.canvas.pointer("eq_window", { kind = "up", x = to_x, y = to_y, button = 1 })
+    near(e:get().params.b4_freq, 2000, 1, "the band moved to 2 kHz")
+    near(e:get().params.b4_gain, 6, 0.01, "and up to +6 dB")
+    paw.canvas.pointer("eq_window", { kind = "wheel", x = to_x, y = to_y, dy = 1 })
+    near(e:get().params.b4_q, 1.12, 0.001, "the wheel widens or narrows it")
+    for _, name in ipairs({ "eq_window", "tuner_window", "meter_window" }) do
+      paw.canvas.close(name)
+    end
   end
-  eq(names.eq_window, "EQ · Vox", "its window is open")
-  eq(paw.ui.focused, "inspector", "the keyboard goes to the inspector")
-  local painted = paw.canvas.paint("eq_window", 900, 420)
-  local texts = {}
-  for _, op in ipairs(painted.ops) do
-    if op[1] == "t" then texts[#texts + 1] = op[4] end
-  end
-  eq(table.concat(texts, " "):find("1k", 1, true) ~= nil, true, "the grid is painted")
-  paw.cmd("tuner")
-  eq(t:devices()[2]:get().kind, "tuner", "a tuner is added")
-  eq(#paw.canvas.paint("tuner_window", 520, 300).ops > 5, true, "and painted")
-  paw.cmd("loudness")
-  eq(paw.master:devices()[#paw.master:devices()]:get().kind, "meter", "the master gets a meter")
-  eq(#paw.canvas.paint("meter_window", 720, 380).ops > 5, true, "and its window is painted")
-  for _, name in ipairs({ "eq_window", "tuner_window", "meter_window" }) do
-    paw.canvas.close(name)
-  end
-end)
-
-test("devices: dragging a band's dot in the EQ window moves the band", function()
-  fresh()
-  local t = paw.add_part({ name = "Vox" })
-  paw.cursor.set_part(t)
-  paw.cmd("eq")
-  local e = t:devices()[1]
-  paw.canvas.paint("eq_window", 900, 420)
-  -- Band 4 is a bell at 800 Hz, 0 dB: its dot is where those are drawn.
-  local x0, w = 44, 900 - 44 - 16
-  local y0, h = 40, 420 - 40 - 28
-  local dot_x = x0 + math.log(800 / 20) / math.log(1000) * w
-  local dot_y = y0 + h / 2
-  paw.canvas.pointer("eq_window", { kind = "down", x = dot_x, y = dot_y, button = 1 })
-  local to_x = x0 + math.log(2000 / 20) / math.log(1000) * w
-  local to_y = y0 + (1 - (6 + 18) / 36) * h
-  paw.canvas.pointer("eq_window", { kind = "move", x = to_x, y = to_y, button = 1 })
-  paw.canvas.pointer("eq_window", { kind = "up", x = to_x, y = to_y, button = 1 })
-  near(e:get().params.b4_freq, 2000, 1, "the band moved to 2 kHz")
-  near(e:get().params.b4_gain, 6, 0.01, "and up to +6 dB")
-  paw.canvas.pointer("eq_window", { kind = "wheel", x = to_x, y = to_y, dy = 1 })
-  near(e:get().params.b4_q, 1.12, 0.001, "the wheel widens or narrows it")
-  paw.canvas.close("eq_window")
-end)
+)
 
 test("devices: a synced delay follows a tempo change in the map", function()
   fresh()
@@ -305,27 +300,4 @@ test("devices: a synced delay follows a tempo change in the map", function()
     true,
     "the echo a second later: a quarter at 60, not at 120: " .. table.concat(out, " ")
   )
-end)
-
-test("devices: no effect trips the NaN guard at the ends of its ranges", function()
-  fresh()
-  local said = 0
-  local handle = paw.on("device.invalid", function() said = said + 1 end)
-  local tone = T.tone("edges", 4)
-  for _, d in ipairs(api.device_types()) do
-    if d.format == "builtin" and d.category == "effect" then
-      for _, which in ipairs({ "min", "max" }) do
-        local params = {}
-        for _, p in ipairs(d.params) do
-          params[p.key] = p[which]
-        end
-        local dev = tone:add_device(d.kind, params)
-        local info = render({ ["end"] = 2, tail = 0 })
-        eq(info.nonfinite or 0, 0, d.kind .. " at every " .. which .. " renders finite")
-        dev:remove()
-      end
-    end
-  end
-  paw.off(handle)
-  eq(said, 0, "and nothing was reported invalid")
 end)

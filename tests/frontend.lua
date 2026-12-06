@@ -36,7 +36,7 @@ test("the window is told how many frames a second to draw while the song plays",
   paw.commands.exec("set window_cache=false")
   eq(paw.frontend.state(-1).window_cache, false, ":set window_cache=false draws it straight")
   paw.opt.window_cache = "auto"
-end)
+end, { tier = "window" })
 
 test("the frontend is told colours, chains, both meter sides and when notes change", function()
   local a, _, clip = song()
