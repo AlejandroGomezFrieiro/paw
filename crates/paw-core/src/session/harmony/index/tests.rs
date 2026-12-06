@@ -80,6 +80,87 @@ fn an_edit_of_one_clip_reads_that_clip_again_and_gives_the_whole_reading() {
     assert_eq!((after.parts - before.parts, after.clips - before.clips, after.readings - before.readings), (1, 1, 1), "one part, one clip, one reading");
 }
 
+/// `parts` with the clip `id` of the part at `at` changed by `edit`.
+fn with_clip(parts: &[Arc<Part>], at: usize, id: Id, edit: impl FnOnce(&mut Clip)) -> Vec<Arc<Part>> {
+    let mut parts = parts.to_vec();
+    let mut changed = (*parts[at]).clone();
+    let slot = changed.clips.iter().position(|c| c.id == id).expect("the part has the clip");
+    let mut clip = (*changed.clips[slot]).clone();
+    edit(&mut clip);
+    changed.clips[slot] = Arc::new(clip);
+    parts[at] = Arc::new(changed);
+    parts
+}
+
+#[test]
+fn a_note_added_changes_only_the_window_that_it_sounds_in() {
+    let table = [
+        ("a note above the bass: the window takes it into its weights", 74, (0, 0, 1)),
+        ("a note under the bass: the window is read again from the 4 notes there", 40, (1, 4, 0)),
+    ];
+    for (case, pitch, (read, notes_read, weighed)) in table {
+        let mut f = Fixture::new();
+        let parts = song_parts();
+        f.update(&parts);
+        let before = f.index.counts();
+        let parts = with_clip(&parts, 0, 11, |c| {
+            let ClipContent::Midi { notes, .. } = &mut c.content else { unreachable!("a MIDI clip") };
+            let mut list: Vec<Note> = notes.iter().cloned().collect();
+            list.push(note(pitch, 2.0, 0.5));
+            *notes = Notes::from(list);
+        });
+        let reading = f.update(&parts);
+        assert_eq!(*reading, whole(&parts), "{case}");
+        let after = f.index.counts();
+        let work = (after.windows - before.windows, after.notes - before.notes, after.weighed - before.weighed);
+        assert_eq!(work, (read, notes_read, weighed), "{case}");
+    }
+}
+
+#[test]
+fn a_clip_moved_far_and_back_gives_back_the_room_of_its_windows() {
+    let mut f = Fixture::new();
+    let parts = song_parts();
+    f.update(&parts);
+    f.update(&with_clip(&parts, 1, 23, |c| c.start = 40_000.0));
+    f.update(&parts);
+    let room = f.index.song.as_ref().expect("a reading of the song").room();
+    assert!(room <= 128, "room for {room} windows, for a song of 64 windows");
+}
+
+#[test]
+fn each_kind_of_edit_gives_the_reading_of_the_whole_song() {
+    let parts = song_parts();
+    let loop_on = |c: &mut Clip| (c.looped, c.loop_length, c.length) = (true, Some(1.5), 7.0);
+    let mut drums = (*parts[1]).clone();
+    drums.name = "Drums".into();
+    let table: [(&str, Vec<Arc<Part>>); 4] = [
+        ("a loop on, longer than the clip was", with_clip(&parts, 0, 12, loop_on)),
+        ("a shorter clip that ends the song inside a window", with_clip(&parts, 1, 23, |c| c.length = 1.25)),
+        ("a part that becomes a drum part", vec![parts[0].clone(), Arc::new(drums)]),
+        ("a part deleted", vec![parts[1].clone()]),
+    ];
+    for (edit, edited) in table {
+        let mut f = Fixture::new();
+        f.update(&parts);
+        let reading = f.update(&edited);
+        assert_eq!(*reading, whole(&edited), "{edit}");
+    }
+}
+
+#[test]
+fn a_new_signature_reads_the_bars_again() {
+    let mut f = Fixture::new();
+    let parts = song_parts();
+    f.update(&parts);
+    f.map = TempoMap::constant(120.0, 3, 4);
+    let song = Song { parts: parts.iter(), stacks: Generations::default(), step: 0.5, tempo: 1, map: &f.map, heard: None };
+    f.index.update(&song, |_, _| None);
+    let mut fresh = Harmony::default();
+    fresh.update(&song, |_, _| None);
+    assert_eq!(f.index.reading(), fresh.reading());
+}
+
 #[test]
 fn a_change_that_does_not_change_the_notes_keeps_the_reading() {
     let mut f = Fixture::new();
