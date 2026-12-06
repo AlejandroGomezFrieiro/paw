@@ -348,50 +348,47 @@ test(
   end
 )
 
-test(
-  "harmony: the project's key wins over the one read, a key change at the start spells the chords, and a region has its key",
-  function()
-    do
-      fresh()
-      chords("Piano", { { "A2 C3 E3", 4 }, { "D3 F3 A3", 4 }, { "E3 G#3 B3", 4 }, { "A2 C3 E3", 4 } })
-      paw.flush()
-      eq(H.key(0).name, "A minor", "read")
-      eq(reading(nil, nil, "roman"), "0:i 4:iv 8:V 12:i", "numerals in A minor")
-      H.set_key("C major")
-      paw.flush()
-      eq(H.key(0).name, "C major", "set")
-      eq(api.project_get().key, "C major", "kept as the project's key")
-      eq(reading(nil, nil, "roman"), "0:vi 4:ii 8:III 12:vi", "numerals in the key set")
-      eq(keys(), "0:C major", "the only key")
-      H.set_key(nil)
-      paw.flush()
-      eq(H.project_key(), nil, "cleared")
-      eq(H.key(0).name, "A minor", "read again")
-    end
-    do
-      fresh()
-      chords("Piano", { { "F#3 A#3 C#4", 4 }, { "B2 D#3 F#3", 4 } })
-      H.set_key("G major", 0)
-      paw.flush()
-      eq(H.key(0).name, "G major", "the marked key")
-      eq(reading(), "0:F# 4:B", "F#, not Gb")
-    end
-    do
-      fresh()
-      chords("Piano", { { "C3 E3 G3", 16 } })
-      H.set_key("C major")
-      paw.regions.add(8, 8, "Verse", { key = "E minor" })
-      paw.flush()
-      eq(H.key(9).name, "E minor", "inside the region")
-      eq(H.key(4).name, "C major", "before it")
-      eq(H.key(17).name, "C major", "after it")
-      H.set_key("A minor", 10)
-      paw.flush()
-      eq(H.key(11).name, "A minor", "a key change inside it changes the key")
-      eq(H.marked_key(0), nil, "nothing is written at the start")
-    end
-  end
-)
+test("harmony: the project's key wins over the one read, and is kept in the project", function()
+  fresh()
+  chords("Piano", { { "A2 C3 E3", 4 }, { "D3 F3 A3", 4 }, { "E3 G#3 B3", 4 }, { "A2 C3 E3", 4 } })
+  paw.flush()
+  eq(H.key(0).name, "A minor", "read")
+  eq(reading(nil, nil, "roman"), "0:i 4:iv 8:V 12:i", "numerals in A minor")
+  H.set_key("C major")
+  paw.flush()
+  eq(H.key(0).name, "C major", "set")
+  eq(api.project_get().key, "C major", "kept as the project's key")
+  eq(reading(nil, nil, "roman"), "0:vi 4:ii 8:III 12:vi", "numerals in the key set")
+  eq(keys(), "0:C major", "the only key")
+  H.set_key(nil)
+  paw.flush()
+  eq(H.project_key(), nil, "cleared")
+  eq(H.key(0).name, "A minor", "read again")
+end)
+
+test("harmony: with no project key a key change at the start spells the chords in its key", function()
+  fresh()
+  chords("Piano", { { "F#3 A#3 C#4", 4 }, { "B2 D#3 F#3", 4 } })
+  H.set_key("G major", 0)
+  paw.flush()
+  eq(H.key(0).name, "G major", "the marked key")
+  eq(reading(), "0:F# 4:B", "F#, not Gb")
+end)
+
+test("harmony: a region with a key is in that key over its time", function()
+  fresh()
+  chords("Piano", { { "C3 E3 G3", 16 } })
+  H.set_key("C major")
+  paw.regions.add(8, 8, "Verse", { key = "E minor" })
+  paw.flush()
+  eq(H.key(9).name, "E minor", "inside the region")
+  eq(H.key(4).name, "C major", "before it")
+  eq(H.key(17).name, "C major", "after it")
+  H.set_key("A minor", 10)
+  paw.flush()
+  eq(H.key(11).name, "A minor", "a key change inside it changes the key")
+  eq(H.marked_key(0), nil, "nothing is written at the start")
+end)
 
 --- The theory of keys and chords: a call and the answer it must give.
 local THEORY = {
@@ -433,45 +430,42 @@ local THEORY = {
   { "not a chord", function() return H.parse_chord("H7") end, nil },
 }
 
-test(
-  "harmony: theory of keys and chords, voicings in a range, and an instrument's range guessed from the part",
-  function()
-    do
-      for _, row in ipairs(THEORY) do
-        eq(row[2](), row[3], row[1])
-      end
-    end
-    do
-      local V = H.voice
-      local g7 = H.tones(7, "7")
-      local p = V.voice(g7, { low = 48, high = 84, prev = { 60, 64, 67 } })
-      eq(#p, 4, "four voices")
-      for _, x in ipairs(p) do
-        eq(x >= 48 and x <= 84, true, "within the range")
-      end
-      eq(V.distance({ 60, 64, 67 }, p) <= 5, true, "close to the C major before: " .. table.concat(p, " "))
-      local into = V.voice(g7, { low = 48, high = 84, next = { 60, 64, 67, 72 } })
-      eq(V.distance(into, { 60, 64, 67, 72 }) <= 5, true, "close to the C after: " .. table.concat(into, " "))
-      local bass = V.voice(H.tones(0, "maj"), { low = 28, high = 55, count = 3, bass = 4 })
-      eq(bass[1] % 12, 4, "the bass asked for is lowest")
-      eq(bass[3] <= 55, true, "within a bass's range")
-      local drop = V.voice(H.tones(0, "maj7"), { low = 40, high = 84, style = "drop2", center = 60 })
-      eq(drop[2] - drop[1] > 4, true, "drop 2 opens the bottom: " .. table.concat(drop, " "))
-      eq(V.voice(g7, { low = 60, high = 62 }), nil, "nothing fits a range too narrow")
-    end
-    do
-      fresh()
-      local bass = paw.add_part({ name = "Bass" })
-      eq(H.range(bass).low, 28, "a bass")
-      eq(H.range(paw.add_part({ name = "Lead Guitar" })).name, "guitar", "a guitar")
-      eq(H.range(paw.add_part({ name = "Part 3" })).low, 48, "else C3")
-      eq(H.range(paw.add_part({ name = "Part 4" })).high, 84, "to C6")
-      local own = paw.add_part({ name = "Odd" })
-      own.meta = { range = { low = 50, high = 70 } }
-      eq(H.range(own).high, 70, "or the part's own")
-    end
+test("harmony: theory: keys, spelling, degrees, chord symbols", function()
+  for _, row in ipairs(THEORY) do
+    eq(row[2](), row[3], row[1])
   end
-)
+end)
+
+test("harmony: voicings fit the range and lead smoothly", function()
+  local V = H.voice
+  local g7 = H.tones(7, "7")
+  local p = V.voice(g7, { low = 48, high = 84, prev = { 60, 64, 67 } })
+  eq(#p, 4, "four voices")
+  for _, x in ipairs(p) do
+    eq(x >= 48 and x <= 84, true, "within the range")
+  end
+  eq(V.distance({ 60, 64, 67 }, p) <= 5, true, "close to the C major before: " .. table.concat(p, " "))
+  local into = V.voice(g7, { low = 48, high = 84, next = { 60, 64, 67, 72 } })
+  eq(V.distance(into, { 60, 64, 67, 72 }) <= 5, true, "close to the C after: " .. table.concat(into, " "))
+  local bass = V.voice(H.tones(0, "maj"), { low = 28, high = 55, count = 3, bass = 4 })
+  eq(bass[1] % 12, 4, "the bass asked for is lowest")
+  eq(bass[3] <= 55, true, "within a bass's range")
+  local drop = V.voice(H.tones(0, "maj7"), { low = 40, high = 84, style = "drop2", center = 60 })
+  eq(drop[2] - drop[1] > 4, true, "drop 2 opens the bottom: " .. table.concat(drop, " "))
+  eq(V.voice(g7, { low = 60, high = 62 }), nil, "nothing fits a range too narrow")
+end)
+
+test("harmony: an instrument's range is guessed from the part", function()
+  fresh()
+  local bass = paw.add_part({ name = "Bass" })
+  eq(H.range(bass).low, 28, "a bass")
+  eq(H.range(paw.add_part({ name = "Lead Guitar" })).name, "guitar", "a guitar")
+  eq(H.range(paw.add_part({ name = "Part 3" })).low, 48, "else C3")
+  eq(H.range(paw.add_part({ name = "Part 4" })).high, 84, "to C6")
+  local own = paw.add_part({ name = "Odd" })
+  own.meta = { range = { low = 50, high = 70 } }
+  eq(H.range(own).high, 70, "or the part's own")
+end)
 
 test("harmony: a provider answers instead of the reading", function()
   fresh()

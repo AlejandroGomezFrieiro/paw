@@ -183,218 +183,191 @@ test("events report what changed", function()
   eq(family, 1, "family pattern")
 end)
 
-test("projects save and load, and notes carry extension data through edits, undo and saving", function()
-  do
-    fresh()
-    local t = paw.add_part({ name = "Keys", pan = -0.25 })
-    t:add_device("synth", { wave = 2 })
-    t:add_clip({ start = 2, notes = { { pitch = 72, start = 0.5, length = 0.25, velocity = 64 } } })
-    paw.project.tempo = 97
-    paw.project.meta = { my_extension = { answer = 42 } }
-    paw.transport.loop_start, paw.transport.loop_end = 4, 12
-    local path = paw.project.save(scratch .. "/song.json")
-    fresh()
-    eq(#paw.parts(), 0, "new project is empty")
-    paw.project.load(path)
-    local loaded = paw.parts()[1]
-    eq(loaded.name, "Keys", "name")
-    eq(loaded.pan, -0.25, "pan")
-    eq(loaded:device("synth").params.wave, 2, "device parameter")
-    local note = loaded:clips()[1]:notes()[1]
-    eq(note.pitch .. "/" .. note.start .. "/" .. note.length .. "/" .. note.velocity, "72/0.5/0.25/64", "note")
-    eq(paw.project.tempo, 97, "tempo")
-    eq(paw.project.meta.my_extension.answer, 42, "extension data")
-    eq(paw.transport.loop_end, 12, "loop")
-    -- Ids handed out after loading must not collide with loaded ones.
-    local another = paw.add_part()
-    eq(another.id > loaded:clips()[1].id, true, "fresh ids")
-  end
-  do
-    fresh()
-    local t = paw.add_part({ name = "Words" })
-    local clip = t:add_clip({
-      start = 0,
-      length = 4,
-      notes = {
-        { pitch = 60, start = 1, length = 1, lyric = "la", meta = { extra = { 1, 2 } } },
-        { pitch = 62, start = 0, length = 1 },
-      },
-    })
-    local notes = clip:notes()
-    eq(notes[1].meta, nil, "a note without data has no meta")
-    eq(notes[2].lyric, "la", "the data is kept, and stays with its note when the list is sorted")
-    api.undo_checkpoint()
-    -- Changing a note the way the piano roll does keeps its data.
-    notes[2].start = 2
-    clip:set_notes(notes)
-    eq(clip:notes()[2].meta.extra[2], 2, "kept when the note moves")
-    paw.undo()
-    eq(clip:notes()[2].start, 1, "undone")
-    eq(clip:notes()[2].lyric, "la", "and the data with it")
-    local path = paw.project.save(scratch .. "/words.json")
-    eq(read_file(path):find('"lyric": "la"', 1, true) ~= nil, true, "saved in the project file")
-    fresh()
-    paw.project.load(path)
-    eq(paw.parts()[1]:clips()[1]:notes()[2].lyric, "la", "loaded")
-  end
+test("projects save and load", function()
+  fresh()
+  local t = paw.add_part({ name = "Keys", pan = -0.25 })
+  t:add_device("synth", { wave = 2 })
+  t:add_clip({ start = 2, notes = { { pitch = 72, start = 0.5, length = 0.25, velocity = 64 } } })
+  paw.project.tempo = 97
+  paw.project.meta = { my_extension = { answer = 42 } }
+  paw.transport.loop_start, paw.transport.loop_end = 4, 12
+  local path = paw.project.save(scratch .. "/song.json")
+  fresh()
+  eq(#paw.parts(), 0, "new project is empty")
+  paw.project.load(path)
+  local loaded = paw.parts()[1]
+  eq(loaded.name, "Keys", "name")
+  eq(loaded.pan, -0.25, "pan")
+  eq(loaded:device("synth").params.wave, 2, "device parameter")
+  local note = loaded:clips()[1]:notes()[1]
+  eq(note.pitch .. "/" .. note.start .. "/" .. note.length .. "/" .. note.velocity, "72/0.5/0.25/64", "note")
+  eq(paw.project.tempo, 97, "tempo")
+  eq(paw.project.meta.my_extension.answer, 42, "extension data")
+  eq(paw.transport.loop_end, 12, "loop")
+  -- Ids handed out after loading must not collide with loaded ones.
+  local another = paw.add_part()
+  eq(another.id > loaded:clips()[1].id, true, "fresh ids")
+end)
+
+test("notes carry extension data through edits, undo and saving", function()
+  fresh()
+  local t = paw.add_part({ name = "Words" })
+  local clip = t:add_clip({
+    start = 0,
+    length = 4,
+    notes = {
+      { pitch = 60, start = 1, length = 1, lyric = "la", meta = { extra = { 1, 2 } } },
+      { pitch = 62, start = 0, length = 1 },
+    },
+  })
+  local notes = clip:notes()
+  eq(notes[1].meta, nil, "a note without data has no meta")
+  eq(notes[2].lyric, "la", "the data is kept, and stays with its note when the list is sorted")
+  api.undo_checkpoint()
+  -- Changing a note the way the piano roll does keeps its data.
+  notes[2].start = 2
+  clip:set_notes(notes)
+  eq(clip:notes()[2].meta.extra[2], 2, "kept when the note moves")
+  paw.undo()
+  eq(clip:notes()[2].start, 1, "undone")
+  eq(clip:notes()[2].lyric, "la", "and the data with it")
+  local path = paw.project.save(scratch .. "/words.json")
+  eq(read_file(path):find('"lyric": "la"', 1, true) ~= nil, true, "saved in the project file")
+  fresh()
+  paw.project.load(path)
+  eq(paw.parts()[1]:clips()[1]:notes()[2].lyric, "la", "loaded")
 end)
 
 -- a note at 1e15 beats made the clip file writer hang on billions
 -- of clockstamps.
-test("numbers that are not finite and times past a million beats are refused, so that a save always loads", function()
-  do
-    fresh()
-    local nan, inf = 0 / 0, 1 / 0
-    local t = paw.add_part()
-    local synth = t:add_device("synth")
-    fails(function() paw.add_part({ volume = nan }) end, "finite", "volume NaN")
-    fails(function() paw.add_part({ pan = inf }) end, "finite", "pan infinite")
-    fails(function() synth:set("cutoff", nan) end, "finite", "parameter NaN")
-    fails(function() t:add_clip({ notes = { { pitch = 60, start = inf, length = 1 } } }) end, "finite", "note start")
-    fails(
-      function() t:add_clip({ notes = { { pitch = 60, start = 0, length = nan } } }) end,
-      "length",
-      "note length NaN"
-    )
-    -- A note-off before its note-on would leave the note sounding.
-    fails(
-      function() t:add_clip({ notes = { { pitch = 60, start = 0, length = -1 } } }) end,
-      "length",
-      "negative length"
-    )
-    fails(function() t:add_clip({ notes = { { pitch = 200, start = 0, length = 1 } } }) end, "127", "pitch 200")
-    local clip = t:add_clip({ start = 0, length = 4 })
-    fails(function() clip:set_notes({ { pitch = 60, start = 0, length = 0 } }) end, "length", "zero length")
-    fails(function() t:add_clip({ file = "tests/fixtures/shape.wav", gain = nan }) end, "finite", "clip gain NaN")
-    fails(function() t:add_clip({ file = "tests/fixtures/shape.wav", offset = -inf }) end, "offset", "clip offset")
-    fails(function() api.note_on(t.id, 60, nan) end, "velocity", "live velocity NaN")
-    fails(function() api.midi_inject({ type = "note_on", pitch = 60, velocity = inf }) end, "velocity", "MIDI velocity")
-    paw.project.load(paw.project.save(scratch .. "/finite.json"))
-    eq(#paw.parts(), 1, "the project saved and loaded")
-  end
-  do
-    fresh()
-    local far, refused = 1e15, "million beats"
-    local t = paw.add_part()
-    fails(function() t:add_clip({ notes = { { pitch = 60, start = far, length = 1 } } }) end, refused, "a far note")
-    fails(
-      function() t:add_clip({ notes = { { pitch = 60, start = -far, length = 1 } } }) end,
-      refused,
-      "a note far before"
-    )
-    fails(function() t:add_clip({ start = 0, length = far }) end, refused, "a long clip")
-    local clip = t:add_clip({ start = 0, length = 4, notes = { { pitch = 60, start = 0, length = 1 } } })
-    fails(function() clip:set_note(1, { start = far }) end, refused, "a note moved far")
-    fails(function() clip:set_note(1, { length = far }) end, refused, "a long note")
-    fails(function() clip:set_controls({ { start = far, type = "bend", value = 0 } }) end, refused, "a far move")
-    fails(function() clip.length = far end, refused, "a clip made long")
-    local file = { notes = { { pitch = 60, start = far, length = 1 } }, length = 4 }
-    fails(function() api.midi2_write(scratch .. "/far.midi2", file) end, refused, "a clip file")
-    eq(clip:notes()[1].start, 0, "a refused edit changes nothing")
-
-    clip:set_note(1, { start = 999999 })
-    paw.project.load(paw.project.save(scratch .. "/far"))
-    eq(paw.parts()[1]:clips()[1]:notes()[1].start, 999999, "the furthest note is saved and loaded")
-  end
+test("numbers that are not finite are refused, so that a save always loads", function()
+  fresh()
+  local nan, inf = 0 / 0, 1 / 0
+  local t = paw.add_part()
+  local synth = t:add_device("synth")
+  fails(function() paw.add_part({ volume = nan }) end, "finite", "volume NaN")
+  fails(function() paw.add_part({ pan = inf }) end, "finite", "pan infinite")
+  fails(function() synth:set("cutoff", nan) end, "finite", "parameter NaN")
+  fails(function() t:add_clip({ notes = { { pitch = 60, start = inf, length = 1 } } }) end, "finite", "note start")
+  fails(function() t:add_clip({ notes = { { pitch = 60, start = 0, length = nan } } }) end, "length", "note length NaN")
+  -- A note-off before its note-on would leave the note sounding.
+  fails(function() t:add_clip({ notes = { { pitch = 60, start = 0, length = -1 } } }) end, "length", "negative length")
+  fails(function() t:add_clip({ notes = { { pitch = 200, start = 0, length = 1 } } }) end, "127", "pitch 200")
+  local clip = t:add_clip({ start = 0, length = 4 })
+  fails(function() clip:set_notes({ { pitch = 60, start = 0, length = 0 } }) end, "length", "zero length")
+  fails(function() t:add_clip({ file = "tests/fixtures/shape.wav", gain = nan }) end, "finite", "clip gain NaN")
+  fails(function() t:add_clip({ file = "tests/fixtures/shape.wav", offset = -inf }) end, "offset", "clip offset")
+  fails(function() api.note_on(t.id, 60, nan) end, "velocity", "live velocity NaN")
+  fails(function() api.midi_inject({ type = "note_on", pitch = 60, velocity = inf }) end, "velocity", "MIDI velocity")
+  paw.project.load(paw.project.save(scratch .. "/finite.json"))
+  eq(#paw.parts(), 1, "the project saved and loaded")
 end)
 
-test(
-  "bad input is rejected with a useful message, and note lists read and write the same through either path",
-  function()
-    do
-      fresh()
-      local t = paw.add_part()
-      fails(function() paw.add_part({ nmae = "typo" }) end, "nmae", "unknown option")
-      fails(function() t:add_device("nope") end, "nope", "unknown device")
-      fails(function() t:add_device("synth", { cutof = 1 }) end, "cutof", "unknown parameter")
-      fails(function() t.colour = "red" end, "colour", "unknown field")
-      fails(function() paw.master:remove() end, "master", "removing the master")
-      fails(function() t:add_clip({ file = scratch .. "/missing.wav" }) end, "missing.wav", "missing file")
-      fails(function() paw.part(999).name = "x" end, "999", "missing part")
-      local c = t:add_clip({ notes = { { pitch = 60, start = 0, length = 1 } } })
-      fails(
-        function() api.clip_set(c.id, { lenght = 2 }) end,
-        "clips have no settable field `lenght`",
-        "unknown clip key"
-      )
-      fails(
-        function() api.clip_set(c.id, { length = "long" }) end,
-        "bad value for `length`",
-        "clip value of a bad type"
-      )
-      fails(function() api.clip_set(c.id, "name", nil) end, "`name` cannot be nil", "nil for a field with no default")
-      local wrong = "a MIDI event has no type `note_onn`: use note_on"
-      fails(function() api.midi_inject({ type = "note_onn", pitch = 60 }) end, wrong, "unknown MIDI type")
-      local note = { type = "note_on", pitch = 60, velocity = 100, port = "keys" }
-      fails(function() api.midi_send(t.id, note) end, "port", "a port in an event that midi_send sends")
-      fails(function() api.midi_ump(note) end, "port", "a port in an event that midi_ump encodes")
-    end
-    do
-      fresh()
-      local clip = paw.add_part():add_clip({ start = 0, length = 8 })
-      local notes = {
-        { pitch = 60, start = 0.5, length = 0.25 },
-        { pitch = 64, start = 0, length = 1.5, velocity = 7, extra = "ignored" },
-      }
-      api.clip_set_notes(clip.id, notes)
-      local got = api.clip_notes(clip.id)
-      eq(#got, 2, "count")
-      eq(
-        got[1].pitch .. "/" .. got[1].start .. "/" .. got[1].length .. "/" .. got[1].velocity,
-        "64/0/1.5/7",
-        "sorted, fields"
-      )
-      eq(got[2].velocity, 100, "default velocity")
-      eq(got[1].extra, nil, "unknown fields are not kept")
-      api.clip_add_notes(clip.id, {})
-      eq(#api.clip_notes(clip.id), 2, "adding nothing")
-      -- Not plain note tables: the general path decides, with its own messages.
-      fails(
-        function() api.clip_set_notes(clip.id, { { pitch = "C4", start = 0, length = 1 } }) end,
-        "u8",
-        "a pitch name"
-      )
-      fails(function() api.clip_set_notes(clip.id, { { pitch = 300, start = 0, length = 1 } }) end, "300", "pitch 300")
-      fails(function() api.clip_set_notes(clip.id, { { pitch = 60, length = 1 } }) end, "start", "no start")
-      fails(
-        function() api.clip_set_notes(clip.id, { { pitch = 60.5, start = 0, length = 1 } }) end,
-        nil,
-        "a fractional pitch"
-      )
-      fails(function() api.clip_set_notes(clip.id, "notes") end, nil, "not a table")
-      api.clip_set_notes(clip.id, { [1] = { pitch = 1, start = 0, length = 1 }, x = 1 })
-      eq(#api.clip_notes(clip.id), 1, "a list with another key goes through the general path")
-    end
-  end
-)
+test("times up to a million beats from a clip's start are kept, and further ones refused", function()
+  fresh()
+  local far, refused = 1e15, "million beats"
+  local t = paw.add_part()
+  fails(function() t:add_clip({ notes = { { pitch = 60, start = far, length = 1 } } }) end, refused, "a far note")
+  fails(
+    function() t:add_clip({ notes = { { pitch = 60, start = -far, length = 1 } } }) end,
+    refused,
+    "a note far before"
+  )
+  fails(function() t:add_clip({ start = 0, length = far }) end, refused, "a long clip")
+  local clip = t:add_clip({ start = 0, length = 4, notes = { { pitch = 60, start = 0, length = 1 } } })
+  fails(function() clip:set_note(1, { start = far }) end, refused, "a note moved far")
+  fails(function() clip:set_note(1, { length = far }) end, refused, "a long note")
+  fails(function() clip:set_controls({ { start = far, type = "bend", value = 0 } }) end, refused, "a far move")
+  fails(function() clip.length = far end, refused, "a clip made long")
+  local file = { notes = { { pitch = 60, start = far, length = 1 } }, length = 4 }
+  fails(function() api.midi2_write(scratch .. "/far.midi2", file) end, refused, "a clip file")
+  eq(clip:notes()[1].start, 0, "a refused edit changes nothing")
 
-test("a device brought back by undo reads as loaded at once, and a refused edit leaves no undo step", function()
-  do
-    fresh()
-    local t = paw.add_part()
-    api.undo_checkpoint()
-    local synth = t:add_device("synth", { cutoff = 900 })
-    api.undo_checkpoint()
-    synth:remove()
-    paw.flush()
-    api.undo_checkpoint()
-    paw.undo()
-    -- No flush after the undo: found by the fuzzer.
-    local view = api.device_get(synth.id)
-    eq(view.missing, false, "not missing")
-    eq(view.params.cutoff, 900, "its parameters")
-  end
-  do
-    fresh()
-    local t = paw.add_part()
-    api.undo_checkpoint()
-    t.volume = -6
-    api.undo_checkpoint()
-    fails(function() api.part_set(t.id, "volume", "loud") end, "volume", "bad value")
-    api.undo_checkpoint()
-    paw.undo()
-    eq(t.volume, 0, "one undo undoes the last edit that went through")
-  end
+  clip:set_note(1, { start = 999999 })
+  paw.project.load(paw.project.save(scratch .. "/far"))
+  eq(paw.parts()[1]:clips()[1]:notes()[1].start, 999999, "the furthest note is saved and loaded")
+end)
+
+test("bad input is rejected with a useful message", function()
+  fresh()
+  local t = paw.add_part()
+  fails(function() paw.add_part({ nmae = "typo" }) end, "nmae", "unknown option")
+  fails(function() t:add_device("nope") end, "nope", "unknown device")
+  fails(function() t:add_device("synth", { cutof = 1 }) end, "cutof", "unknown parameter")
+  fails(function() t.colour = "red" end, "colour", "unknown field")
+  fails(function() paw.master:remove() end, "master", "removing the master")
+  fails(function() t:add_clip({ file = scratch .. "/missing.wav" }) end, "missing.wav", "missing file")
+  fails(function() paw.part(999).name = "x" end, "999", "missing part")
+  local c = t:add_clip({ notes = { { pitch = 60, start = 0, length = 1 } } })
+  fails(function() api.clip_set(c.id, { lenght = 2 }) end, "clips have no settable field `lenght`", "unknown clip key")
+  fails(function() api.clip_set(c.id, { length = "long" }) end, "bad value for `length`", "clip value of a bad type")
+  fails(function() api.clip_set(c.id, "name", nil) end, "`name` cannot be nil", "nil for a field with no default")
+  local wrong = "a MIDI event has no type `note_onn`: use note_on"
+  fails(function() api.midi_inject({ type = "note_onn", pitch = 60 }) end, wrong, "unknown MIDI type")
+  local note = { type = "note_on", pitch = 60, velocity = 100, port = "keys" }
+  fails(function() api.midi_send(t.id, note) end, "port", "a port in an event that midi_send sends")
+  fails(function() api.midi_ump(note) end, "port", "a port in an event that midi_ump encodes")
+end)
+
+test("note lists read and write the same through either path", function()
+  fresh()
+  local clip = paw.add_part():add_clip({ start = 0, length = 8 })
+  local notes = {
+    { pitch = 60, start = 0.5, length = 0.25 },
+    { pitch = 64, start = 0, length = 1.5, velocity = 7, extra = "ignored" },
+  }
+  api.clip_set_notes(clip.id, notes)
+  local got = api.clip_notes(clip.id)
+  eq(#got, 2, "count")
+  eq(
+    got[1].pitch .. "/" .. got[1].start .. "/" .. got[1].length .. "/" .. got[1].velocity,
+    "64/0/1.5/7",
+    "sorted, fields"
+  )
+  eq(got[2].velocity, 100, "default velocity")
+  eq(got[1].extra, nil, "unknown fields are not kept")
+  api.clip_add_notes(clip.id, {})
+  eq(#api.clip_notes(clip.id), 2, "adding nothing")
+  -- Not plain note tables: the general path decides, with its own messages.
+  fails(function() api.clip_set_notes(clip.id, { { pitch = "C4", start = 0, length = 1 } }) end, "u8", "a pitch name")
+  fails(function() api.clip_set_notes(clip.id, { { pitch = 300, start = 0, length = 1 } }) end, "300", "pitch 300")
+  fails(function() api.clip_set_notes(clip.id, { { pitch = 60, length = 1 } }) end, "start", "no start")
+  fails(
+    function() api.clip_set_notes(clip.id, { { pitch = 60.5, start = 0, length = 1 } }) end,
+    nil,
+    "a fractional pitch"
+  )
+  fails(function() api.clip_set_notes(clip.id, "notes") end, nil, "not a table")
+  api.clip_set_notes(clip.id, { [1] = { pitch = 1, start = 0, length = 1 }, x = 1 })
+  eq(#api.clip_notes(clip.id), 1, "a list with another key goes through the general path")
+end)
+
+test("a device brought back by undo reads as loaded at once", function()
+  fresh()
+  local t = paw.add_part()
+  api.undo_checkpoint()
+  local synth = t:add_device("synth", { cutoff = 900 })
+  api.undo_checkpoint()
+  synth:remove()
+  paw.flush()
+  api.undo_checkpoint()
+  paw.undo()
+  -- No flush after the undo: found by the fuzzer.
+  local view = api.device_get(synth.id)
+  eq(view.missing, false, "not missing")
+  eq(view.params.cutoff, 900, "its parameters")
+end)
+
+test("a refused edit leaves no undo step behind", function()
+  fresh()
+  local t = paw.add_part()
+  api.undo_checkpoint()
+  t.volume = -6
+  api.undo_checkpoint()
+  fails(function() api.part_set(t.id, "volume", "loud") end, "volume", "bad value")
+  api.undo_checkpoint()
+  paw.undo()
+  eq(t.volume, 0, "one undo undoes the last edit that went through")
 end)
 
 test("a key that a setter does not know names the key", function()
@@ -459,50 +432,49 @@ test("levels are kept within range, so that nothing turns into infinity", functi
   fails(function() paw.project.load(scratch .. "/lane.json") end, "lane", "a volume point of 1e300")
 end)
 
-test("a damaged project file is refused whole, and neither a part routed into itself nor sends make a loop", function()
-  do
-    fresh()
-    local t = paw.add_part({ name = "kept" })
-    t:add_device("synth")
-    t:add_clip({ start = 0, length = 4, notes = { { pitch = 60, start = 0, length = 1 } } })
-    local good = read_file(paw.project.save(scratch .. "/good.json"))
-    local function load(text, pattern, what)
-      write_file(scratch .. "/bad.json", text)
-      fails(function() paw.project.load(scratch .. "/bad.json") end, pattern, what)
-      eq(paw.parts()[1].name, "kept", what .. ": the open project is untouched")
-    end
-    load(good:gsub('"tempo": 120.0', '"tempo": 0.0'), "tempo", "tempo 0, which made renders never end")
-    load(good:gsub('"sig_den": 4', '"sig_den": 0'), "denominator", "time signature")
-    load(good:gsub('"length": 4.0', '"length": -4.0', 1), "length", "negative clip length")
-    load(good:gsub('"length": 1.0', '"length": -1.0', 1), "note", "negative note length")
-    load(good:gsub('"volume": 0.0', '"volume": 1e300', 1), "volume", "volume out of range")
-    local id = t.id
-    -- The master part comes first in the file; the second output is the part's.
-    local n = 0
-    local looped = good:gsub('"output": null', function()
-      n = n + 1
-      if n == 2 then return '"output": ' .. id end
-    end)
-    local dup = good:gsub('"id": ' .. t:clips()[1].id, '"id": ' .. id, 1)
-    load(dup, "twice", "two things with one id")
-    api.warnings()
-    write_file(scratch .. "/looped.json", looped)
-    paw.project.load(scratch .. "/looped.json")
-    eq(
-      api.warnings(),
-      { "kept: its output goes to part " .. id .. ", which it cannot: it is left out" },
-      "a part routed into itself opens, and the warning says what went"
-    )
-    eq(paw.parts()[1].output, nil, "the part plays into the master")
+test("a damaged project file is refused whole, and a part routed into itself opens with a warning", function()
+  fresh()
+  local t = paw.add_part({ name = "kept" })
+  t:add_device("synth")
+  t:add_clip({ start = 0, length = 4, notes = { { pitch = 60, start = 0, length = 1 } } })
+  local good = read_file(paw.project.save(scratch .. "/good.json"))
+  local function load(text, pattern, what)
+    write_file(scratch .. "/bad.json", text)
+    fails(function() paw.project.load(scratch .. "/bad.json") end, pattern, what)
+    eq(paw.parts()[1].name, "kept", what .. ": the open project is untouched")
   end
-  do
-    fresh()
-    local a, b, c = paw.add_part(), paw.add_part(), paw.add_part()
-    a:send(b, -6)
-    b:send(c, -6)
-    fails(function() c:send(a, -6) end, "loop", "a loop through sends")
-    fails(function() c.output = a end, "loop", "a loop through a send and an output")
-  end
+  load(good:gsub('"tempo": 120.0', '"tempo": 0.0'), "tempo", "tempo 0, which made renders never end")
+  load(good:gsub('"sig_den": 4', '"sig_den": 0'), "denominator", "time signature")
+  load(good:gsub('"length": 4.0', '"length": -4.0', 1), "length", "negative clip length")
+  load(good:gsub('"length": 1.0', '"length": -1.0', 1), "note", "negative note length")
+  load(good:gsub('"volume": 0.0', '"volume": 1e300', 1), "volume", "volume out of range")
+  local id = t.id
+  -- The master part comes first in the file; the second output is the part's.
+  local n = 0
+  local looped = good:gsub('"output": null', function()
+    n = n + 1
+    if n == 2 then return '"output": ' .. id end
+  end)
+  local dup = good:gsub('"id": ' .. t:clips()[1].id, '"id": ' .. id, 1)
+  load(dup, "twice", "two things with one id")
+  api.warnings()
+  write_file(scratch .. "/looped.json", looped)
+  paw.project.load(scratch .. "/looped.json")
+  eq(
+    api.warnings(),
+    { "kept: its output goes to part " .. id .. ", which it cannot: it is left out" },
+    "a part routed into itself opens, and the warning says what went"
+  )
+  eq(paw.parts()[1].output, nil, "the part plays into the master")
+end)
+
+test("sends cannot make a loop either", function()
+  fresh()
+  local a, b, c = paw.add_part(), paw.add_part(), paw.add_part()
+  a:send(b, -6)
+  b:send(c, -6)
+  fails(function() c:send(a, -6) end, "loop", "a loop through sends")
+  fails(function() c.output = a end, "loop", "a loop through a send and an output")
 end)
 
 test("renders and engines refuse sizes and rates they cannot do", function()

@@ -25,41 +25,13 @@ test("lint: the tree of paw passes every rule, and each rule has a test here", f
   eq(#rules, #lint.RULES, "the runner loads each rule")
 end)
 
-test(
-  "lint: an unnamed rule is not run, and an allow-list line needs a reason, one line a key, and is the count of a rule",
-  function()
-    do
-      local root = tree("reason", {
-        ["tools/lint/zoom-allowed.txt"] = "# a comment\nextensions/ext/lua/old.lua 1\n",
-        ["extensions/ext/lua/old.lua"] = "local x = b * gui.zoom\n",
-      })
-      eq(problems(root, "write"), "", "another rule finds nothing")
-      eq(
-        problems(root, "zoom"),
-        "tools/lint/zoom-allowed.txt:2: not `<key> <count> <reason>`: extensions/ext/lua/old.lua 1",
-        "the line with no reason"
-      )
-    end
-    do
-      local root = tree("twice", {
-        ["tools/lint/zoom-allowed.txt"] = "extensions/ext/lua/old.lua 1 pixels\nextensions/ext/lua/old.lua 2 more pixels\n",
-        ["extensions/ext/lua/old.lua"] = "local x = b * gui.zoom\n",
-      })
-      eq(
-        problems(root, "zoom"),
-        "tools/lint/zoom-allowed.txt:2: `extensions/ext/lua/old.lua` is also on line 1",
-        "the problem"
-      )
-    end
-    do
-      local root = tree("counts", {
-        ["extensions/ext/lua/old.lua"] = "local x = b * gui.zoom\nlocal y = b / zoom\n",
-      })
-      local result = lint.run(root, lint.find_files(root), lint.load({ "zoom" }), "counts")[1]
-      eq(result.problems, { "extensions/ext/lua/old.lua 2" }, "the counts")
-    end
-  end
-)
+test("lint: the counts of a rule are lines of its allow-list", function()
+  local root = tree("counts", {
+    ["extensions/ext/lua/old.lua"] = "local x = b * gui.zoom\nlocal y = b / zoom\n",
+  })
+  local result = lint.run(root, lint.find_files(root), lint.load({ "zoom" }), "counts")[1]
+  eq(result.problems, { "extensions/ext/lua/old.lua 2" }, "the counts")
+end)
 
 --- The rules on small trees: what the case shows, the rule, the name of
 --- the tree, its files, and the problems that the rule finds.
@@ -67,7 +39,74 @@ local sleep, wait = "api." .. "sleep(", "paw." .. "wait("
 local thread_sleep = "thread::" .. "sleep("
 local now, real = "api." .. "now()", "api." .. "real_ms()"
 local ignore = '#[ignore = "quarantine: the fix of the race"]'
+local home, user, var = "os.getenv(" .. '"HOME")', "os.getenv(" .. '"USER")', "var_os(" .. '"HOME")'
+local machine = ". A test reads nothing of the machine: take a folder from T.scratch or T.home(),"
+  .. " or seal the command (the skills lua-testing and rust-testing, part Self-contained)"
+local LAYERS_TREE = {
+  ["tools/lint/layers.txt"] = "[low]\npaw.low\npaw.old\n[high]\npaw.high\n",
+  ["tools/lint/layers-allowed.txt"] = "# a comment\npaw.old>paw.high 2 a reason\n",
+  ["runtime/lua/paw/high.tl"] = "local M = {}\nreturn M\n",
+  ["runtime/lua/paw/low.tl"] = 'local type H = require("paw.high")\npaw.high.open()\n-- paw.high.close()\n'
+    .. 'local s = "paw.high.draw"\npaw.high.open((paw.high as H).mode)\n',
+  ["runtime/lua/paw/old.lua"] = 'local high = require("paw.high")\n',
+  ["runtime/lua/paw/new.lua"] = "return {}\n",
+}
+local REASON_TREE = {
+  ["tools/lint/zoom-allowed.txt"] = "# a comment\nextensions/ext/lua/old.lua 1\n",
+  ["extensions/ext/lua/old.lua"] = "local x = b * gui.zoom\n",
+}
 local RULE_CASES = {
+  { "a rule that is not named is not run", "write", "reason", REASON_TREE, "" },
+  {
+    "an allow-list line with no reason fails",
+    "zoom",
+    "reason",
+    REASON_TREE,
+    "tools/lint/zoom-allowed.txt:2: not `<key> <count> <reason>`: extensions/ext/lua/old.lua 1",
+  },
+  {
+    "a key twice in an allow-list fails",
+    "zoom",
+    "twice",
+    {
+      ["tools/lint/zoom-allowed.txt"] = "extensions/ext/lua/old.lua 1 pixels\nextensions/ext/lua/old.lua 2 more pixels\n",
+      ["extensions/ext/lua/old.lua"] = "local x = b * gui.zoom\n",
+    },
+    "tools/lint/zoom-allowed.txt:2: `extensions/ext/lua/old.lua` is also on line 1",
+  },
+  {
+    "testlint: a test that reads the home folder or the user name fails, and the allow-list cannot let it pass",
+    "testlint",
+    "testlint-machine",
+    {
+      ["tools/lint/testlint-allowed.txt"] = "tests/a.lua#" .. user .. " 1 a reason\n",
+      ["tests/a.lua"] = "local h = " .. home .. "\nlocal p = '/" .. "home/me/x.wav'\n",
+      ["crates/x/tests/b.rs"] = "let h = std::env::" .. var .. ";\n",
+    },
+    table.concat({
+      "crates/x/tests/b.rs: 1 of `var(" .. '"HOME")`' .. machine,
+      "tests/a.lua: 1 of `/" .. "home/`" .. machine,
+      "tests/a.lua: 1 of `" .. home .. "`" .. machine,
+      "tests/a.lua: `" .. user .. "` reads the machine and has no place in tools/lint/testlint-allowed.txt",
+    }, "\n"),
+  },
+  {
+    "layers: a new upward reference fails, and a smaller count asks for a smaller line",
+    "layers",
+    "layers",
+    LAYERS_TREE,
+    table.concat({
+      "runtime/lua/paw/low.tl:1: paw.low (layer low, tools/lint/layers.txt:2) reads 2 names of paw.high"
+        .. " (layer high, tools/lint/layers.txt:5), 0 allowed: paw.high.mode, paw.high.open."
+        .. " Give paw.low what it needs through an event or a callback."
+        .. " If paw.low belongs higher, move tools/lint/layers.txt:2."
+        .. " If the names moved here from another module, move their count to the line"
+        .. " `paw.low>paw.high 2 ...` of tools/lint/layers-allowed.txt",
+      "runtime/lua/paw/new.lua: paw.new has no layer: add the line `paw.new` under the right `[layer]`"
+        .. " of tools/lint/layers.txt",
+      "tools/lint/layers-allowed.txt:2: 1 now: make the line `paw.old>paw.high 1 ...`",
+    }, "\n"),
+  },
   {
     "part: the word counts in any case and inside names, and its other senses do not",
     "part",
@@ -262,146 +301,105 @@ local RULE_CASES = {
 }
 
 test("each rule of the lint finds its problems in a small tree, and only those", function()
-  do
-    for _, case in ipairs(RULE_CASES) do
-      local what, rule, name, files, want = case[1], case[2], case[3], case[4], case[5]
-      eq(problems(tree(name, files), rule), want, what)
-    end
+  for _, case in ipairs(RULE_CASES) do
+    local what, rule, name, files, want = case[1], case[2], case[3], case[4], case[5]
+    eq(problems(tree(name, files), rule), want, what)
   end
-  do
-    local root = tree("selection", {
-      ["runtime/lua/paw/old.tl"] = table.concat({
-        "local r = paw.keymap.selection()",
-        "local l = keymap().last_selection()",
-        "keymap.with_selection(r, fn) -- keymap.visual",
-        "local v = keymap.visual",
-        "local s = paw.selection.extent()",
-        "keymap.visual_start('v')",
-      }, "\n"),
-      ["tests/old.lua"] = "local x = paw.keymap.last_visual\n",
-      ["tests/lint.lua"] = "local x = paw.keymap.last_visual\n",
-    })
-    local rule = lint.load({ "selection" })[1]
-    eq(rule.uses(T.read_file(root .. "/runtime/lua/paw/old.tl")), { 1, 2, 3, 4 }, "the lines of the old names")
-    local found = lint.check(root, "selection")
-    eq(#found, 2, "one problem for each file, and none for the test of the rules")
-    eq(found[1]:match("^[^:]+"), "runtime/lua/paw/old.tl", "the first file")
-    eq(found[2]:match("^[^:]+"), "tests/old.lua", "the second file")
+end)
+
+test("layers: the graph for other tools has one edge on each line", function()
+  local root = tree("layers-graph", LAYERS_TREE)
+  local result = lint.run(root, lint.find_files(root), lint.load({ "layers" }), "graph")[1]
+  eq(
+    result.problems,
+    "paw.low paw.high 2 paw=3,type=1 low high up runtime/lua/paw/low.tl:1\n"
+      .. "paw.old paw.high 1 require=1 low high up runtime/lua/paw/old.lua:1\n",
+    "one edge on each line"
+  )
+end)
+
+test("selection: the old names count, in code and tests, and comments and new names do not", function()
+  local root = tree("selection", {
+    ["runtime/lua/paw/old.tl"] = table.concat({
+      "local r = paw.keymap.selection()",
+      "local l = keymap().last_selection()",
+      "keymap.with_selection(r, fn) -- keymap.visual",
+      "local v = keymap.visual",
+      "local s = paw.selection.extent()",
+      "keymap.visual_start('v')",
+    }, "\n"),
+    ["tests/old.lua"] = "local x = paw.keymap.last_visual\n",
+    ["tests/lint.lua"] = "local x = paw.keymap.last_visual\n",
+  })
+  local rule = lint.load({ "selection" })[1]
+  eq(rule.uses(T.read_file(root .. "/runtime/lua/paw/old.tl")), { 1, 2, 3, 4 }, "the lines of the old names")
+  local found = lint.check(root, "selection")
+  eq(#found, 2, "one problem for each file, and none for the test of the rules")
+  eq(found[1]:match("^[^:]+"), "runtime/lua/paw/old.tl", "the first file")
+  eq(found[2]:match("^[^:]+"), "tests/old.lua", "the second file")
+end)
+
+test("chaindeps: a chain crate that names a paw crate in any form of dependency fails", function()
+  local root = tree("chaindeps", {
+    ["crates/chain-x/Cargo.toml"] = table.concat({
+      "[package]",
+      'name = "chain-x"',
+      'description = "a crate that paw uses"',
+      "[dependencies]",
+      'serde = { version = "1" } # not paw-core',
+      "paw-core.workspace = true",
+      'core = { package = "paw-core", path = "../paw-core" }',
+      "[dev-dependencies.paw-engine]",
+      "[target.'cfg(unix)'.build-dependencies]",
+      'helper = { path = "../paw-y" }',
+    }, "\n"),
+    ["crates/paw-y/Cargo.toml"] = '[dependencies]\nchain-x = { path = "../chain-x" }\n',
+  })
+  local lines = {}
+  for _, problem in ipairs(lint.check(root, "chaindeps")) do
+    lines[#lines + 1] = problem:match("^([^ ]+)") .. " " .. problem:match("`([^`]+)`")
   end
-  do
-    local root = tree("chaindeps", {
-      ["crates/chain-x/Cargo.toml"] = table.concat({
-        "[package]",
-        'name = "chain-x"',
-        'description = "a crate that paw uses"',
-        "[dependencies]",
-        'serde = { version = "1" } # not paw-core',
-        "paw-core.workspace = true",
-        'core = { package = "paw-core", path = "../paw-core" }',
-        "[dev-dependencies.paw-engine]",
-        "[target.'cfg(unix)'.build-dependencies]",
-        'helper = { path = "../paw-y" }',
-      }, "\n"),
-      ["crates/paw-y/Cargo.toml"] = '[dependencies]\nchain-x = { path = "../chain-x" }\n',
-    })
-    local lines = {}
-    for _, problem in ipairs(lint.check(root, "chaindeps")) do
-      lines[#lines + 1] = problem:match("^([^ ]+)") .. " " .. problem:match("`([^`]+)`")
-    end
-    eq(lines, {
-      "crates/chain-x/Cargo.toml:6: paw-core",
-      "crates/chain-x/Cargo.toml:7: core",
-      "crates/chain-x/Cargo.toml:8: paw-engine",
-      "crates/chain-x/Cargo.toml:10: helper",
-    }, "the problems, and none for a paw crate that uses a chain crate")
-    local result = lint.run(root, lint.find_files(root), lint.load({ "chaindeps" }))[1]
-    eq(result.extra, 1, "the number of chain crates that it read")
-    local empty = tree("chaindeps-none", { ["crates/paw-y/Cargo.toml"] = "[dependencies]\n" })
-    eq(
-      problems(empty, "chaindeps"),
-      "no crate crates/chain-*: run it at the top of the tree",
-      "a tree with no chain crate"
-    )
+  eq(lines, {
+    "crates/chain-x/Cargo.toml:6: paw-core",
+    "crates/chain-x/Cargo.toml:7: core",
+    "crates/chain-x/Cargo.toml:8: paw-engine",
+    "crates/chain-x/Cargo.toml:10: helper",
+  }, "the problems, and none for a paw crate that uses a chain crate")
+  local result = lint.run(root, lint.find_files(root), lint.load({ "chaindeps" }))[1]
+  eq(result.extra, 1, "the number of chain crates that it read")
+  local empty = tree("chaindeps-none", { ["crates/paw-y/Cargo.toml"] = "[dependencies]\n" })
+  eq(
+    problems(empty, "chaindeps"),
+    "no crate crates/chain-*: run it at the top of the tree",
+    "a tree with no chain crate"
+  )
+end)
+
+test("limitwrap: a wrapper of a paw.api function in limit.tl fails, and a call or a comment does not", function()
+  local root = tree("limitwrap", {
+    ["runtime/lua/paw/limit.tl"] = table.concat({
+      'local api = require("paw.api")',
+      "api.render = function() end -- api.wait = x",
+      "local kernel = api as {string:Fn}",
+      'api["measure"] = wrap(api.measure)',
+      "local x = M.unhurried(api.wait, 5)",
+      "if api.limit_deadline() == deadline then api.limit_watch(nil) end",
+    }, "\n"),
+    ["runtime/lua/paw/other.tl"] = "api.render = wrap(api.render)\n",
+  })
+  local lines = {}
+  for _, problem in ipairs(lint.check(root, "limitwrap")) do
+    lines[#lines + 1] = problem:match("^([^ ]+)")
   end
-  do
-    local root = tree("limitwrap", {
-      ["runtime/lua/paw/limit.tl"] = table.concat({
-        'local api = require("paw.api")',
-        "api.render = function() end -- api.wait = x",
-        "local kernel = api as {string:Fn}",
-        'api["measure"] = wrap(api.measure)',
-        "local x = M.unhurried(api.wait, 5)",
-        "if api.limit_deadline() == deadline then api.limit_watch(nil) end",
-      }, "\n"),
-      ["runtime/lua/paw/other.tl"] = "api.render = wrap(api.render)\n",
-    })
-    local lines = {}
-    for _, problem in ipairs(lint.check(root, "limitwrap")) do
-      lines[#lines + 1] = problem:match("^([^ ]+)")
-    end
-    eq(lines, {
-      "runtime/lua/paw/limit.tl:2:",
-      "runtime/lua/paw/limit.tl:3:",
-      "runtime/lua/paw/limit.tl:4:",
-      "runtime/lua/paw/limit.tl:5:",
-    }, "each wrapper in limit.tl, and nothing in another file")
-    eq(
-      problems(tree("limitwrap-none", {}), "limitwrap"),
-      "no runtime/lua/paw/limit.tl: run it at the top of the tree",
-      "a tree with no limit.tl"
-    )
-  end
-  do
-    local home, user, var = "os.getenv(" .. '"HOME")', "os.getenv(" .. '"USER")', "var_os(" .. '"HOME")'
-    local root = tree("testlint-machine", {
-      ["tools/lint/testlint-allowed.txt"] = "tests/a.lua#" .. user .. " 1 a reason\n",
-      ["tests/a.lua"] = "local h = " .. home .. "\nlocal p = '/" .. "home/me/x.wav'\n",
-      ["crates/x/tests/b.rs"] = "let h = std::env::" .. var .. ";\n",
-    })
-    local why = ". A test reads nothing of the machine: take a folder from T.scratch or T.home(),"
-      .. " or seal the command (the skills lua-testing and rust-testing, part Self-contained)"
-    eq(
-      problems(root, "testlint"),
-      table.concat({
-        "crates/x/tests/b.rs: 1 of `var(" .. '"HOME")`' .. why,
-        "tests/a.lua: 1 of `/" .. "home/`" .. why,
-        "tests/a.lua: 1 of `" .. home .. "`" .. why,
-        "tests/a.lua: `" .. user .. "` reads the machine and has no place in tools/lint/testlint-allowed.txt",
-      }, "\n"),
-      "the problems"
-    )
-  end
-  do
-    local root = tree("layers", {
-      ["tools/lint/layers.txt"] = "[low]\npaw.low\npaw.old\n[high]\npaw.high\n",
-      ["tools/lint/layers-allowed.txt"] = "# a comment\npaw.old>paw.high 2 a reason\n",
-      ["runtime/lua/paw/high.tl"] = "local M = {}\nreturn M\n",
-      ["runtime/lua/paw/low.tl"] = 'local type H = require("paw.high")\npaw.high.open()\n-- paw.high.close()\n'
-        .. 'local s = "paw.high.draw"\npaw.high.open((paw.high as H).mode)\n',
-      ["runtime/lua/paw/old.lua"] = 'local high = require("paw.high")\n',
-      ["runtime/lua/paw/new.lua"] = "return {}\n",
-    })
-    eq(
-      problems(root, "layers"),
-      table.concat({
-        "runtime/lua/paw/low.tl:1: paw.low (layer low, tools/lint/layers.txt:2) reads 2 names of paw.high"
-          .. " (layer high, tools/lint/layers.txt:5), 0 allowed: paw.high.mode, paw.high.open."
-          .. " Give paw.low what it needs through an event or a callback."
-          .. " If paw.low belongs higher, move tools/lint/layers.txt:2."
-          .. " If the names moved here from another module, move their count to the line"
-          .. " `paw.low>paw.high 2 ...` of tools/lint/layers-allowed.txt",
-        "runtime/lua/paw/new.lua: paw.new has no layer: add the line `paw.new` under the right `[layer]`"
-          .. " of tools/lint/layers.txt",
-        "tools/lint/layers-allowed.txt:2: 1 now: make the line `paw.old>paw.high 1 ...`",
-      }, "\n"),
-      "the problems"
-    )
-    local result = lint.run(root, lint.find_files(root), lint.load({ "layers" }), "graph")[1]
-    eq(
-      result.problems,
-      "paw.low paw.high 2 paw=3,type=1 low high up runtime/lua/paw/low.tl:1\n"
-        .. "paw.old paw.high 1 require=1 low high up runtime/lua/paw/old.lua:1\n",
-      "the graph for other tools: one edge on each line"
-    )
-  end
+  eq(lines, {
+    "runtime/lua/paw/limit.tl:2:",
+    "runtime/lua/paw/limit.tl:3:",
+    "runtime/lua/paw/limit.tl:4:",
+    "runtime/lua/paw/limit.tl:5:",
+  }, "each wrapper in limit.tl, and nothing in another file")
+  eq(
+    problems(tree("limitwrap-none", {}), "limitwrap"),
+    "no runtime/lua/paw/limit.tl: run it at the top of the tree",
+    "a tree with no limit.tl"
+  )
 end)

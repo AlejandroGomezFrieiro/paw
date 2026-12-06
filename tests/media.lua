@@ -48,7 +48,7 @@ local function project_in(dir, outside)
   return t
 end
 
-test("a project folder that is moved opens with every file, and an old one with full paths opens unchanged", function()
+test("a project folder that is moved opens with every file", function()
   local root = T.scratch .. "/moved"
   mkdir(root)
   local outside = steady(root .. "/elsewhere.wav", 1, 0.5)
@@ -65,6 +65,9 @@ test("a project folder that is moved opens with every file, and an old one with 
   eq(clip.offline, nil, "and is not offline")
   T.near(peak(), 0.75, 0.002, "both files play")
   eq(paw.project.modified, false, "and opening it changes nothing")
+end)
+
+test("an old project with full paths opens unchanged", function()
   local dir = T.scratch .. "/old"
   project_in(dir)
   local text = T.read_file(dir .. "/song.json")

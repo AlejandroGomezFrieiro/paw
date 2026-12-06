@@ -85,65 +85,64 @@ test("audio clips fade in and out, and a cut edge does not click", function()
   near(s[40000], 0.5, 0.001, "and alone before it")
 end)
 
-test("a send can be taken before the fader, and a lane moves its level and mute", function()
-  do
-    fresh()
-    local file = steady("level", 2, 0.5)
-    local source = paw.add_part({ name = "Source" })
-    local bus = paw.add_part({ name = "Bus" })
-    source:add_clip({ file = file, start = 0, length = 4 })
-    source:send(bus, -6)
-    eq(source.sends[1].pre, nil, "sends follow the fader unless told otherwise")
-    near(samples(render({ tail = 0, bits = 16 }))[1000], 0.5 + 0.25, 0.002, "the part and its send")
-    source.volume = -120
-    near(samples(render({ tail = 0, bits = 16 }))[1000], 0, 0.001, "an ordinary send goes down with the fader")
-    source.sends = { { target = bus.id, level = -6, pre = true } }
-    eq(source.sends[1].pre, true, "pre reads back")
-    near(samples(render({ tail = 0, bits = 16 }))[1000], 0.25, 0.002, "one from before the fader does not")
-    source.pan = 1
-    near(samples(render({ tail = 0, bits = 16 }))[1000], 0.25, 0.002, "nor with the pan")
-    source.mute = true
-    near(samples(render({ tail = 0, bits = 16 }))[1000], 0, 0.001, "but muting the part silences it")
-    source.mute = false
-    local path = paw.project.save(T.scratch .. "/pre.json")
-    fresh()
-    paw.project.load(path)
-    eq(paw.parts()[1].sends[1].pre, true, "saved and loaded")
-    local copy = paw.parts()[1]:duplicate()
-    eq(copy.sends[1].pre, true, "and kept by a copy of the part")
+test("a send can be taken before the fader", function()
+  fresh()
+  local file = steady("level", 2, 0.5)
+  local source = paw.add_part({ name = "Source" })
+  local bus = paw.add_part({ name = "Bus" })
+  source:add_clip({ file = file, start = 0, length = 4 })
+  source:send(bus, -6)
+  eq(source.sends[1].pre, nil, "sends follow the fader unless told otherwise")
+  near(samples(render({ tail = 0, bits = 16 }))[1000], 0.5 + 0.25, 0.002, "the part and its send")
+  source.volume = -120
+  near(samples(render({ tail = 0, bits = 16 }))[1000], 0, 0.001, "an ordinary send goes down with the fader")
+  source.sends = { { target = bus.id, level = -6, pre = true } }
+  eq(source.sends[1].pre, true, "pre reads back")
+  near(samples(render({ tail = 0, bits = 16 }))[1000], 0.25, 0.002, "one from before the fader does not")
+  source.pan = 1
+  near(samples(render({ tail = 0, bits = 16 }))[1000], 0.25, 0.002, "nor with the pan")
+  source.mute = true
+  near(samples(render({ tail = 0, bits = 16 }))[1000], 0, 0.001, "but muting the part silences it")
+  source.mute = false
+  local path = paw.project.save(T.scratch .. "/pre.json")
+  fresh()
+  paw.project.load(path)
+  eq(paw.parts()[1].sends[1].pre, true, "saved and loaded")
+  local copy = paw.parts()[1]:duplicate()
+  eq(copy.sends[1].pre, true, "and kept by a copy of the part")
+end)
+
+test("a lane moves the level and the mute of a send, and the sound follows", function()
+  fresh()
+  local source = paw.add_part({ name = "Source" })
+  local bus = paw.add_part({ name = "Bus" })
+  source:add_clip({ file = steady("level", 2, 0.5), start = 0, length = 4 })
+  source.sends = { { target = bus.id, level = -6, pre = true } }
+  source.volume = -120
+  local level = function() return samples(render({ tail = 0, bits = 16 }))[1000] end
+  near(level(), 0.25, 0.002, "the send alone, at -6 dB")
+  local graph = api.part_get(source.id).graph
+  eq(graph.head, source.id, "the head of a part has the id of the part")
+  local send
+  for _, node in ipairs(graph.nodes) do
+    if node.level then send = node.id end
   end
-  do
-    fresh()
-    local source = paw.add_part({ name = "Source" })
-    local bus = paw.add_part({ name = "Bus" })
-    source:add_clip({ file = steady("level", 2, 0.5), start = 0, length = 4 })
-    source.sends = { { target = bus.id, level = -6, pre = true } }
-    source.volume = -120
-    local level = function() return samples(render({ tail = 0, bits = 16 }))[1000] end
-    near(level(), 0.25, 0.002, "the send alone, at -6 dB")
-    local graph = api.part_get(source.id).graph
-    eq(graph.head, source.id, "the head of a part has the id of the part")
-    local send
-    for _, node in ipairs(graph.nodes) do
-      if node.level then send = node.id end
-    end
-    local lane = api.lane_add(source.id, { target = "send", node = send, points = { { 0, 0 }, { 8, 0 } } })
-    eq(api.lane_get(lane).target, "send", "a send lane")
-    eq(api.lane_get(lane).to, { node = send, param = "level" }, "its wire feeds the level of the send")
-    near(level(), 0.5, 0.002, "the lane lifts the send to 0 dB")
-    local mute = api.lane_add(source.id, { to = { node = send, param = "mute" }, points = { { 0, 1 } } })
-    eq(api.lane_get(mute).param, "mute", "a lane made by its wire")
-    near(level(), 0, 0.001, "the lane of the mute silences the send")
-    paw.undo()
-    near(level(), 0.5, 0.002, "one undo takes the lane of the mute away")
-    local copy = source:duplicate()
-    local copied = api.lane_list(copy.id)[1]
-    eq({ copied.target, copied.param }, { "send", "level" }, "a copy of the part keeps the send lane")
-    eq(api.node_get(copied.node).part, copy.id, "on the send of the copy")
-    copy:remove()
-    api.lane_remove(lane)
-    near(level(), 0.25, 0.002, "with no lane, the send plays at its own level again")
-  end
+  local lane = api.lane_add(source.id, { target = "send", node = send, points = { { 0, 0 }, { 8, 0 } } })
+  eq(api.lane_get(lane).target, "send", "a send lane")
+  eq(api.lane_get(lane).to, { node = send, param = "level" }, "its wire feeds the level of the send")
+  near(level(), 0.5, 0.002, "the lane lifts the send to 0 dB")
+  local mute = api.lane_add(source.id, { to = { node = send, param = "mute" }, points = { { 0, 1 } } })
+  eq(api.lane_get(mute).param, "mute", "a lane made by its wire")
+  near(level(), 0, 0.001, "the lane of the mute silences the send")
+  paw.undo()
+  near(level(), 0.5, 0.002, "one undo takes the lane of the mute away")
+  local copy = source:duplicate()
+  local copied = api.lane_list(copy.id)[1]
+  eq({ copied.target, copied.param }, { "send", "level" }, "a copy of the part keeps the send lane")
+  eq(api.node_get(copied.node).part, copy.id, "on the send of the copy")
+  copy:remove()
+  api.lane_remove(lane)
+  near(level(), 0.25, 0.002, "with no lane, the send plays at its own level again")
 end)
 
 test("parts whose devices look ahead are lined up with the rest", function()
@@ -186,126 +185,109 @@ local function sine_part()
   return t
 end
 
-test(
-  "MIDI clips and notes hold controller moves, and the synth follows the wheel, the pedal and a note's own bend",
-  function()
-    do
-      fresh()
-      local t = sine_part()
-      local clip = t:add_clip({ start = 0, length = 8, notes = { { pitch = "A3", start = 0, length = 4 } } })
-      near(T.frequency(render({ tail = 0, bits = 16 }), 0.2, 1.8), 220, 1.5, "A3 as written")
-      clip:set_controls({ { start = 2, type = "bend", value = 1 } })
-      eq(clip.control_count, 1, "the clip counts its controller moves")
-      local info = render({ tail = 0, bits = 16 })
-      near(T.frequency(info, 0.2, 0.9), 220, 2, "before the wheel moves")
-      near(T.frequency(info, 1.2, 1.9), 220 * 2 ^ (2 / 12), 2, "bent up two semitones after it")
-      near(
-        T.frequency(render({ start = 3, tail = 0, bits = 16 }), 0.1, 0.4),
-        220 * 2 ^ (2 / 12),
-        3,
-        "playing from later still starts bent"
-      )
+test("MIDI clips hold controller moves, and the synth follows the wheel and the pedal", function()
+  fresh()
+  local t = sine_part()
+  local clip = t:add_clip({ start = 0, length = 8, notes = { { pitch = "A3", start = 0, length = 4 } } })
+  near(T.frequency(render({ tail = 0, bits = 16 }), 0.2, 1.8), 220, 1.5, "A3 as written")
+  clip:set_controls({ { start = 2, type = "bend", value = 1 } })
+  eq(clip.control_count, 1, "the clip counts its controller moves")
+  local info = render({ tail = 0, bits = 16 })
+  near(T.frequency(info, 0.2, 0.9), 220, 2, "before the wheel moves")
+  near(T.frequency(info, 1.2, 1.9), 220 * 2 ^ (2 / 12), 2, "bent up two semitones after it")
+  near(
+    T.frequency(render({ start = 3, tail = 0, bits = 16 }), 0.1, 0.4),
+    220 * 2 ^ (2 / 12),
+    3,
+    "playing from later still starts bent"
+  )
 
-      -- The sustain pedal holds a short note until it comes up.
-      clip:set_notes({ { pitch = "A3", start = 0, length = 0.5 } })
-      clip:set_controls({})
-      info = render({ tail = 0, bits = 16 })
-      local quiet = T.channel_peaks(info, 1.0, 1.9)
-      eq(quiet < 0.001, true, "a short note is over after a beat")
-      clip:set_controls({
-        { start = 0, type = "cc", number = 64, value = 1 },
-        { start = 4, type = "cc", number = 64, value = 0 },
-      })
-      info = render({ tail = 0, bits = 16 })
-      eq(T.channel_peaks(info, 1.0, 1.9) > 0.05, true, "with the pedal down it sounds on")
-      eq(T.channel_peaks(info, 2.5, 3.9) < 0.001, true, "and stops when the pedal comes up")
+  -- The sustain pedal holds a short note until it comes up.
+  clip:set_notes({ { pitch = "A3", start = 0, length = 0.5 } })
+  clip:set_controls({})
+  info = render({ tail = 0, bits = 16 })
+  local quiet = T.channel_peaks(info, 1.0, 1.9)
+  eq(quiet < 0.001, true, "a short note is over after a beat")
+  clip:set_controls({
+    { start = 0, type = "cc", number = 64, value = 1 },
+    { start = 4, type = "cc", number = 64, value = 0 },
+  })
+  info = render({ tail = 0, bits = 16 })
+  eq(T.channel_peaks(info, 1.0, 1.9) > 0.05, true, "with the pedal down it sounds on")
+  eq(T.channel_peaks(info, 2.5, 3.9) < 0.001, true, "and stops when the pedal comes up")
 
-      -- What a clip takes, and what it refuses.
-      clip:set_controls({
-        { start = 1, type = "pressure", value = 0.5 },
-        { start = 0, type = "program", program = 12, bank = 258 },
-        { start = 0.5, type = "registered", bank = 0, index = 6, value = 0.25 },
-        { start = 2, type = "bend", key = "A3", value = 0.01 },
-        { start = 3, type = "cc", number = 74, key = 57, value = 0.123456789 },
-      })
-      local moves = clip:controls()
-      eq(#moves .. moves[1].type .. moves[2].type, "5programregistered", "kept in the order they happen")
-      eq(moves[1].program .. "/" .. moves[1].bank, "12/258", "a program with its bank")
-      eq(moves[4].key, 57, "a move can belong to one note")
-      eq(moves[5].value, 0.123456789, "values are fractions, not seven-bit steps")
-      T.fails(
-        function() clip:set_controls({ { start = 0, type = "bend", value = 2 } }) end,
-        "range",
-        "a bend past the end"
-      )
-      T.fails(
-        function() clip:set_controls({ { start = 0, type = "cc", number = 200, value = 0 } }) end,
-        "127",
-        "a controller that does not exist"
-      )
-      T.fails(
-        function() clip:set_controls({ { start = 0, type = "wobble", value = 0 } }) end,
-        "wobble",
-        "an unknown kind"
-      )
-      T.fails(
-        function() clip:set_controls({ { start = 0, type = "program", program = 1, key = 60 } }) end,
-        "channel",
-        "a program for one note"
-      )
+  -- What a clip takes, and what it refuses.
+  clip:set_controls({
+    { start = 1, type = "pressure", value = 0.5 },
+    { start = 0, type = "program", program = 12, bank = 258 },
+    { start = 0.5, type = "registered", bank = 0, index = 6, value = 0.25 },
+    { start = 2, type = "bend", key = "A3", value = 0.01 },
+    { start = 3, type = "cc", number = 74, key = 57, value = 0.123456789 },
+  })
+  local moves = clip:controls()
+  eq(#moves .. moves[1].type .. moves[2].type, "5programregistered", "kept in the order they happen")
+  eq(moves[1].program .. "/" .. moves[1].bank, "12/258", "a program with its bank")
+  eq(moves[4].key, 57, "a move can belong to one note")
+  eq(moves[5].value, 0.123456789, "values are fractions, not seven-bit steps")
+  T.fails(function() clip:set_controls({ { start = 0, type = "bend", value = 2 } }) end, "range", "a bend past the end")
+  T.fails(
+    function() clip:set_controls({ { start = 0, type = "cc", number = 200, value = 0 } }) end,
+    "127",
+    "a controller that does not exist"
+  )
+  T.fails(function() clip:set_controls({ { start = 0, type = "wobble", value = 0 } }) end, "wobble", "an unknown kind")
+  T.fails(
+    function() clip:set_controls({ { start = 0, type = "program", program = 1, key = 60 } }) end,
+    "channel",
+    "a program for one note"
+  )
 
-      -- They survive undo, saving, copying and cutting.
-      api.undo_checkpoint()
-      clip:set_controls({})
-      api.undo_checkpoint()
-      paw.undo()
-      eq(#clip:controls(), 5, "undo brings them back")
-      local path = paw.project.save(T.scratch .. "/controls.json")
-      fresh()
-      paw.project.load(path)
-      t = paw.parts()[1]
-      clip = t:clips()[1]
-      eq(clip:controls()[5].value, 0.123456789, "saved and loaded exactly")
-      local copy = clip:duplicate()
-      eq(#copy:controls(), 5, "a copy has them")
-      copy:remove()
-      paw.cursor.set_part(t)
-      paw.cursor.set_beat(1.5)
-      paw.ui.focus("arrange")
-      paw.keymap.feed("<Esc>S")
-      local left, right = t:clips()[1], t:clips()[2]
-      eq(#left:controls() .. " " .. #right:controls(), "3 2", "a split gives each half the moves in it")
-      eq(right:controls()[1].start, 0.5, "counted from its own start")
-      paw.cursor.set_beat(0)
-      paw.keymap.feed("J")
-      eq(#t:clips() .. " " .. #t:clips()[1]:controls(), "1 5", "and a join puts them together again")
-    end
-    do
-      fresh()
-      local t = sine_part()
-      local clip = t:add_clip({
-        start = 0,
-        length = 8,
-        notes = {
-          { pitch = "A3", start = 0, length = 2 },
-          { pitch = "A3", start = 4, length = 2 },
-        },
-      })
-      -- One semitone of the 48 a note's own bend spans.
-      clip:set_controls({ { start = 0, type = "bend", key = "A3", value = 1 / 48 } })
-      local info = render({ tail = 0, bits = 16 })
-      near(T.frequency(info, 0.2, 0.9), 220 * 2 ^ (1 / 12), 2, "the note is bent by its own controller")
-      near(T.frequency(info, 2.2, 2.9), 220, 2, "the next note on the same key starts unbent")
-      clip:set_controls({ { start = 0, type = "bend", key = "C5", value = 1 / 48 } })
-      near(
-        T.frequency(render({ tail = 0, bits = 16 }), 0.2, 0.9),
-        220,
-        2,
-        "a bend for another key leaves this one alone"
-      )
-    end
-  end
-)
+  -- They survive undo, saving, copying and cutting.
+  api.undo_checkpoint()
+  clip:set_controls({})
+  api.undo_checkpoint()
+  paw.undo()
+  eq(#clip:controls(), 5, "undo brings them back")
+  local path = paw.project.save(T.scratch .. "/controls.json")
+  fresh()
+  paw.project.load(path)
+  t = paw.parts()[1]
+  clip = t:clips()[1]
+  eq(clip:controls()[5].value, 0.123456789, "saved and loaded exactly")
+  local copy = clip:duplicate()
+  eq(#copy:controls(), 5, "a copy has them")
+  copy:remove()
+  paw.cursor.set_part(t)
+  paw.cursor.set_beat(1.5)
+  paw.ui.focus("arrange")
+  paw.keymap.feed("<Esc>S")
+  local left, right = t:clips()[1], t:clips()[2]
+  eq(#left:controls() .. " " .. #right:controls(), "3 2", "a split gives each half the moves in it")
+  eq(right:controls()[1].start, 0.5, "counted from its own start")
+  paw.cursor.set_beat(0)
+  paw.keymap.feed("J")
+  eq(#t:clips() .. " " .. #t:clips()[1]:controls(), "1 5", "and a join puts them together again")
+end)
+
+test("a note has controllers of its own, as in MIDI 2.0", function()
+  fresh()
+  local t = sine_part()
+  local clip = t:add_clip({
+    start = 0,
+    length = 8,
+    notes = {
+      { pitch = "A3", start = 0, length = 2 },
+      { pitch = "A3", start = 4, length = 2 },
+    },
+  })
+  -- One semitone of the 48 a note's own bend spans.
+  clip:set_controls({ { start = 0, type = "bend", key = "A3", value = 1 / 48 } })
+  local info = render({ tail = 0, bits = 16 })
+  near(T.frequency(info, 0.2, 0.9), 220 * 2 ^ (1 / 12), 2, "the note is bent by its own controller")
+  near(T.frequency(info, 2.2, 2.9), 220, 2, "the next note on the same key starts unbent")
+  clip:set_controls({ { start = 0, type = "bend", key = "C5", value = 1 / 48 } })
+  near(T.frequency(render({ tail = 0, bits = 16 }), 0.2, 0.9), 220, 2, "a bend for another key leaves this one alone")
+end)
 
 test("MIDI input reaches scripts, at the resolution it came in", function()
   fresh()
@@ -505,56 +487,56 @@ test("api.part_get and api.project_get with a key give that entry of the table",
   eq(paw.project.edits, project.edits, "paw.project reads one entry")
 end)
 
-test("scripts wait while timers fire, start more timers than Lua has stack slots, and leave none behind", function()
-  do
-    fresh()
-    local fired = 0
-    local every = paw.every(10, function() fired = fired + 1 end)
-    local once = false
-    paw.defer(function() once = true end, 30)
-    T.settle()
-    eq(fired .. tostring(once), "0false", "a timer waits for its time")
-    T.advance_until(function() return fired >= 4 and once end, "waiting to let the timers run", 1000)
-    paw.cancel(every)
+test("scripts can wait while timers fire", function()
+  fresh()
+  local fired = 0
+  local every = paw.every(10, function() fired = fired + 1 end)
+  local once = false
+  paw.defer(function() once = true end, 30)
+  T.settle()
+  eq(fired .. tostring(once), "0false", "a timer waits for its time")
+  T.advance_until(function() return fired >= 4 and once end, "waiting to let the timers run", 1000)
+  paw.cancel(every)
+end)
+
+test("a script can start more timers than Lua has stack slots, and the API still answers", function()
+  fresh()
+  -- Each timer used to hold its function in a slot of a stack with room
+  -- for about 8000: past that, every call that made a list failed.
+  local handles = {}
+  for i = 1, 9000 do
+    handles[i] = paw.defer(function() end, 60000)
   end
-  do
-    fresh()
-    -- Each timer used to hold its function in a slot of a stack with room
-    -- for about 8000: past that, every call that made a list failed.
-    local handles = {}
-    for i = 1, 9000 do
-      handles[i] = paw.defer(function() end, 60000)
-    end
-    local t = paw.add_part({ name = "T" })
-    for i = 1, 3 do
-      t:add_clip({ start = i * 4, length = 4 })
-    end
-    paw.flush()
-    eq(#api.clip_list(t.id), 3, "a list is made")
-    for _, h in ipairs(handles) do
-      paw.cancel(h)
-    end
+  local t = paw.add_part({ name = "T" })
+  for i = 1, 3 do
+    t:add_clip({ start = i * 4, length = 4 })
   end
-  do
-    fresh()
-    local t = paw.add_part({ name = "T" })
+  paw.flush()
+  eq(#api.clip_list(t.id), 3, "a list is made")
+  for _, h in ipairs(handles) do
+    paw.cancel(h)
+  end
+end)
+
+test("edits in a script that never waits leave no timers behind", function()
+  fresh()
+  local t = paw.add_part({ name = "T" })
+  paw.flush()
+  api.undo_checkpoint()
+  local function count()
+    local n = 0
+    for _ in pairs(paw.timers.waiting:entries()) do
+      n = n + 1
+    end
+    return n
+  end
+  local before = count()
+  for i = 1, 50 do
+    t:add_clip({ start = i * 4, length = 4 })
     paw.flush()
     api.undo_checkpoint()
-    local function count()
-      local n = 0
-      for _ in pairs(paw.timers.waiting:entries()) do
-        n = n + 1
-      end
-      return n
-    end
-    local before = count()
-    for i = 1, 50 do
-      t:add_clip({ start = i * 4, length = 4 })
-      paw.flush()
-      api.undo_checkpoint()
-    end
-    eq(count() - before <= 1, true, "timers left by 50 edits: " .. (count() - before))
   end
+  eq(count() - before <= 1, true, "timers left by 50 edits: " .. (count() - before))
 end)
 
 test("an LV2 plugin that follows the song's tempo is told it", function()
@@ -942,44 +924,43 @@ local function with_test_input(fn, midi)
   if not ok then error(err, 0) end
 end
 
-test("the audio devices are listed, a name that matches none is refused, and each input channel is metered", function()
-  do
-    with_test_input(function()
-      fresh()
-      local list = paw.audio.devices()
-      eq(#list.inputs, 1, "the test input is the one input device")
-      eq(list.inputs[1].name .. " " .. list.inputs[1].channels, "test signal 2", "with its name and channels")
-      eq(list.input, "test signal", "and it is the one open")
-      local ok, err = pcall(paw.audio.use, { input = "Steinberg" })
-      eq(ok, false, "an input that is not there is refused")
-      eq(tostring(err):find("test signal", 1, true) ~= nil, true, "saying what there is: " .. tostring(err))
-      eq(api.engine_get().input_device, "test signal", "and nothing changes")
-      paw.audio.use({ input = "test", buffer = 256 })
-      eq(api.engine_get().buffer_size, 256, "a part of the name and a block size are taken")
-      eq(api.engine_get().input_channels, 2, "the input is open again")
-      -- The backend that runs (the suite's is `step`), and no device name:
-      -- the test input is no output device.
-      eq(paw.audio.summary(), api.engine_get().backend .. " · 48 kHz", "the engine in a few words")
-    end)
-  end
-  do
-    with_test_input(function()
-      fresh()
-      local t = paw.add_part({ name = "guitar" })
-      t.input = "2"
-      paw.flush()
-      until_(function() return math.abs(paw.audio.levels()[1] - test_level) < 0.01 end, "channel 1 to arrive")
-      local levels = paw.audio.levels()
-      eq(#levels, 2, "a level for each channel of the device")
-      near(levels[1], test_level, 0.01, "channel 1 arrives")
-      near(paw.audio.level(t:get()), test_level, 0.01, "the part's input level, not armed and not monitored")
-      eq(T.level(t), 0, "while the part itself is silent")
-      local state = paw.frontend.state(-1)
-      near(state.inputs[1], test_level, 0.01, "the frontend is told it with the meters")
-      eq(state.parts[1].input_label, "test signal · 2", "and what the part takes in, in words")
-      eq(state.inputs[#state.inputs], 0, "the master has no input")
-    end)
-  end
+test("the audio devices are listed, and a name that matches none is refused", function()
+  with_test_input(function()
+    fresh()
+    local list = paw.audio.devices()
+    eq(#list.inputs, 1, "the test input is the one input device")
+    eq(list.inputs[1].name .. " " .. list.inputs[1].channels, "test signal 2", "with its name and channels")
+    eq(list.input, "test signal", "and it is the one open")
+    local ok, err = pcall(paw.audio.use, { input = "Steinberg" })
+    eq(ok, false, "an input that is not there is refused")
+    eq(tostring(err):find("test signal", 1, true) ~= nil, true, "saying what there is: " .. tostring(err))
+    eq(api.engine_get().input_device, "test signal", "and nothing changes")
+    paw.audio.use({ input = "test", buffer = 256 })
+    eq(api.engine_get().buffer_size, 256, "a part of the name and a block size are taken")
+    eq(api.engine_get().input_channels, 2, "the input is open again")
+    -- The backend that runs (the suite's is `step`), and no device name:
+    -- the test input is no output device.
+    eq(paw.audio.summary(), api.engine_get().backend .. " · 48 kHz", "the engine in a few words")
+  end)
+end)
+
+test("each input channel is metered whether or not a part hears it", function()
+  with_test_input(function()
+    fresh()
+    local t = paw.add_part({ name = "guitar" })
+    t.input = "2"
+    paw.flush()
+    until_(function() return math.abs(paw.audio.levels()[1] - test_level) < 0.01 end, "channel 1 to arrive")
+    local levels = paw.audio.levels()
+    eq(#levels, 2, "a level for each channel of the device")
+    near(levels[1], test_level, 0.01, "channel 1 arrives")
+    near(paw.audio.level(t:get()), test_level, 0.01, "the part's input level, not armed and not monitored")
+    eq(T.level(t), 0, "while the part itself is silent")
+    local state = paw.frontend.state(-1)
+    near(state.inputs[1], test_level, 0.01, "the frontend is told it with the meters")
+    eq(state.parts[1].input_label, "test signal · 2", "and what the part takes in, in words")
+    eq(state.inputs[#state.inputs], 0, "the master has no input")
+  end)
 end)
 
 test("a whole first session: input, monitoring, an effect, a take that plays back through it", function()
@@ -1074,116 +1055,97 @@ test("a device's meta goes with it when its part is copied", function()
   eq(meta.mine and meta.mine.colour, "red", "the copy's device keeps what an extension kept with it")
 end)
 
-test(
-  "a part takes MIDI from one port and channel, from a port of the program's own, and old projects keep their inputs",
-  function()
-    do
-      with_test_input(function()
-        fresh()
-        local ports = {}
-        for i, p in ipairs(paw.midi.inputs()) do
-          ports[i] = p.name
-        end
-        eq(table.concat(ports, ", "), "Keys A, Keys B", "the ports to choose from")
-        local a, any = paw.add_part({ name = "a" }), paw.add_part({ name = "any" })
-        for _, t in ipairs({ a, any }) do
-          t:add_device("synth")
-          t.armed = true
-        end
-        a.midi_input = { port = "Keys A", channel = 2 }
-        eq(a.midi_input.port .. "/" .. a.midi_input.channel, "Keys A/2", "the choice reads back")
-        paw.flush()
-        paw.midi.inject({ type = "note_on", pitch = 60, velocity = 100, port = "Keys B", channel = 2 })
-        until_(function() return T.level(any) > 0.01 end, "a part that takes every port to hear another port")
-        eq(T.level(a), 0, "another port is not heard")
-        paw.midi.inject({ type = "note_off", pitch = 60, port = "Keys B", channel = 2 })
-        paw.midi.inject({ type = "note_on", pitch = 62, velocity = 100, port = "Keys A", channel = 1 })
-        next_block(10)
-        eq(T.level(a), 0, "nor another channel")
-        paw.midi.inject({ type = "note_off", pitch = 62, port = "Keys A", channel = 1 })
-        paw.midi.inject({ type = "note_on", pitch = 64, velocity = 100, port = "Keys A", channel = 2 })
-        until_(function() return T.level(a) > 0.01 end, "the port and channel chosen to be heard")
-        paw.midi.inject({ type = "note_off", pitch = 64, port = "Keys A", channel = 2 })
+test("a part takes MIDI from one port and channel, playing and recording", function()
+  with_test_input(function()
+    fresh()
+    local ports = {}
+    for i, p in ipairs(paw.midi.inputs()) do
+      ports[i] = p.name
+    end
+    eq(table.concat(ports, ", "), "Keys A, Keys B", "the ports to choose from")
+    local a, any = paw.add_part({ name = "a" }), paw.add_part({ name = "any" })
+    for _, t in ipairs({ a, any }) do
+      t:add_device("synth")
+      t.armed = true
+    end
+    a.midi_input = { port = "Keys A", channel = 2 }
+    eq(a.midi_input.port .. "/" .. a.midi_input.channel, "Keys A/2", "the choice reads back")
+    paw.flush()
+    paw.midi.inject({ type = "note_on", pitch = 60, velocity = 100, port = "Keys B", channel = 2 })
+    until_(function() return T.level(any) > 0.01 end, "a part that takes every port to hear another port")
+    eq(T.level(a), 0, "another port is not heard")
+    paw.midi.inject({ type = "note_off", pitch = 60, port = "Keys B", channel = 2 })
+    paw.midi.inject({ type = "note_on", pitch = 62, velocity = 100, port = "Keys A", channel = 1 })
+    next_block(10)
+    eq(T.level(a), 0, "nor another channel")
+    paw.midi.inject({ type = "note_off", pitch = 62, port = "Keys A", channel = 1 })
+    paw.midi.inject({ type = "note_on", pitch = 64, velocity = 100, port = "Keys A", channel = 2 })
+    until_(function() return T.level(a) > 0.01 end, "the port and channel chosen to be heard")
+    paw.midi.inject({ type = "note_off", pitch = 64, port = "Keys A", channel = 2 })
 
-        paw.transport.record()
-        until_beat(paw.transport.position + 0.2)
-        for _, n in ipairs({ { 65, "Keys A", 2 }, { 67, "Keys B", 2 }, { 69, "Keys A", 3 } }) do
-          paw.midi.inject({ type = "note_on", pitch = n[1], velocity = 100, port = n[2], channel = n[3] })
-          next_block(3)
-          paw.midi.inject({ type = "note_off", pitch = n[1], port = n[2], channel = n[3] })
-        end
-        next_block(3)
-        T.stop()
-        local pitches = function(t)
-          local out = {}
-          for i, n in ipairs(t:clips()[1]:notes()) do
-            out[i] = n.pitch
-          end
-          return table.concat(out, " ")
-        end
-        eq(pitches(a), "65", "a take keeps only what the part hears")
-        eq(pitches(any), "65 67 69", "and one from every port keeps everything")
+    paw.transport.record()
+    until_beat(paw.transport.position + 0.2)
+    for _, n in ipairs({ { 65, "Keys A", 2 }, { 67, "Keys B", 2 }, { 69, "Keys A", 3 } }) do
+      paw.midi.inject({ type = "note_on", pitch = n[1], velocity = 100, port = n[2], channel = n[3] })
+      next_block(3)
+      paw.midi.inject({ type = "note_off", pitch = n[1], port = n[2], channel = n[3] })
+    end
+    next_block(3)
+    T.stop()
+    local pitches = function(t)
+      local out = {}
+      for i, n in ipairs(t:clips()[1]:notes()) do
+        out[i] = n.pitch
+      end
+      return table.concat(out, " ")
+    end
+    eq(pitches(a), "65", "a take keeps only what the part hears")
+    eq(pitches(any), "65 67 69", "and one from every port keeps everything")
 
-        local path = T.scratch .. "/midi-input.json"
-        paw.project.save(path)
-        paw.project.load(path)
-        local loaded = paw.part("a")
-        eq(
-          loaded.midi_input.port .. "/" .. loaded.midi_input.channel,
-          "Keys A/2",
-          "saved with the project by port name"
-        )
-        loaded.midi_input = nil
-        eq(loaded.midi_input, nil, "and back to every port")
-      end, { "Keys A", "Keys B" })
-    end
-    do
-      fresh()
-      local path = T.scratch .. "/old-input.json"
-      local t = paw.add_part({ name = "old" })
-      t.input = "1/2"
-      paw.project.save(path)
-      local text = T.read_file(path)
-      eq(text:find('"midi_input"', 1, true), nil, "nothing is written for MIDI from everywhere")
-      paw.project.load(path)
-      eq(paw.part("old").input, "1/2", "a pair as text loads as it was")
-    end
-    do
-      fresh()
-      T.fails(function() paw.midi.open_port("") end, "name", "a port with no name")
-      paw.midi.open_port("Guitar to MIDI")
-      paw.midi.open_port("Guitar to MIDI")
-      local own = {}
-      for _, p in ipairs(paw.midi.inputs()) do
-        if p.own then own[#own + 1] = p.name .. (p.open and " open" or " closed") end
-      end
-      eq(table.concat(own, ", "), "Guitar to MIDI open", "it is listed once among the inputs, as our own")
-      local part = paw.add_part({ name = "Pad" })
-      part:add_device("synth")
-      local offered
-      for _, choice in ipairs(paw.audio.choices(part.id)) do
-        if choice.group == "midi" and choice.label == "Guitar to MIDI" then offered = choice end
-      end
-      eq(offered ~= nil, true, "and offered where a part's input is chosen")
-      paw.audio.choose(part.id, offered.value)
-      eq(part.midi_input.port, "Guitar to MIDI", "choosing it there is choosing the port by name")
-      part.armed = true
-      paw.flush()
-      paw.midi.inject({ type = "note_on", pitch = 60, velocity = 100 })
-      next_block(10)
-      eq(T.level(part), 0, "what other ports send is not heard")
-      paw.midi.inject({ type = "note_off", pitch = 60 })
-      paw.midi.inject({ type = "note_on", pitch = 64, velocity = 100, port = "Guitar to MIDI" })
-      until_(function() return T.level(part) > 0.01 end, "what arrives at the port to be heard")
-      paw.midi.inject({ type = "note_off", pitch = 64, port = "Guitar to MIDI" })
-      eq(paw.midi.close_port("Guitar to MIDI"), true, "the port is taken away")
-      eq(paw.midi.close_port("Guitar to MIDI"), false, "once")
-      for _, p in ipairs(paw.midi.inputs()) do
-        eq(p.own, false, "and no longer listed")
-      end
-    end
+    local path = T.scratch .. "/midi-input.json"
+    paw.project.save(path)
+    paw.project.load(path)
+    local loaded = paw.part("a")
+    eq(loaded.midi_input.port .. "/" .. loaded.midi_input.channel, "Keys A/2", "saved with the project by port name")
+    loaded.midi_input = nil
+    eq(loaded.midi_input, nil, "and back to every port")
+  end, { "Keys A", "Keys B" })
+end)
+
+test("a MIDI port of the program's own is one more input for a part to take", function()
+  fresh()
+  T.fails(function() paw.midi.open_port("") end, "name", "a port with no name")
+  paw.midi.open_port("Guitar to MIDI")
+  paw.midi.open_port("Guitar to MIDI")
+  local own = {}
+  for _, p in ipairs(paw.midi.inputs()) do
+    if p.own then own[#own + 1] = p.name .. (p.open and " open" or " closed") end
   end
-)
+  eq(table.concat(own, ", "), "Guitar to MIDI open", "it is listed once among the inputs, as our own")
+  local part = paw.add_part({ name = "Pad" })
+  part:add_device("synth")
+  local offered
+  for _, choice in ipairs(paw.audio.choices(part.id)) do
+    if choice.group == "midi" and choice.label == "Guitar to MIDI" then offered = choice end
+  end
+  eq(offered ~= nil, true, "and offered where a part's input is chosen")
+  paw.audio.choose(part.id, offered.value)
+  eq(part.midi_input.port, "Guitar to MIDI", "choosing it there is choosing the port by name")
+  part.armed = true
+  paw.flush()
+  paw.midi.inject({ type = "note_on", pitch = 60, velocity = 100 })
+  next_block(10)
+  eq(T.level(part), 0, "what other ports send is not heard")
+  paw.midi.inject({ type = "note_off", pitch = 60 })
+  paw.midi.inject({ type = "note_on", pitch = 64, velocity = 100, port = "Guitar to MIDI" })
+  until_(function() return T.level(part) > 0.01 end, "what arrives at the port to be heard")
+  paw.midi.inject({ type = "note_off", pitch = 64, port = "Guitar to MIDI" })
+  eq(paw.midi.close_port("Guitar to MIDI"), true, "the port is taken away")
+  eq(paw.midi.close_port("Guitar to MIDI"), false, "once")
+  for _, p in ipairs(paw.midi.inputs()) do
+    eq(p.own, false, "and no longer listed")
+  end
+end)
 
 test("JSON goes to text and back, and a helper process is asked to finish", function()
   local text = paw.json.encode({ name = "Guitar", gain = 1.5, on = true, split = { { pitch = 52, channel = 2 } } })
