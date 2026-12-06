@@ -74,10 +74,28 @@ function of the module. It has no body, no local value and no comment.
 `tools/apidoc.lua check` fails when one is out of date. A module with no
 declaration is read from its source.
 
-After you change a signature, an out-of-date declaration can stop the
-build of the runtime, and then `tools/apidoc.lua` cannot start. Run
-`tools/apidoc.sh regen`: it makes the declarations from the sources in
-the tree, with no build.
+A declaration that `tools/apidoc.lua` makes depends on paw itself. The
+kernel gives the schema types and the functions of `paw.api`, and the tool
+runs inside a built paw. When you add a schema type, a `paw.api` function
+or area, or a Teal module, the kept declarations are out of date until the
+tool runs, and the build of the runtime would stop on them before the tool
+could start.
+
+`tools/apidoc.sh regen` breaks that loop, and it needs no hand edit of a
+generated file. It uses a paw of the same Rust sources when one exists.
+Otherwise it builds paw, first as usual, and when that build stops on a
+stale declaration, again with `PAW_TEAL_STALE_DECLARATIONS` set. With the
+variable set, the build (`crates/paw-core/build.rs`) and
+`tools/dev-runtime.lua` report a type error as a warning and still make the
+Lua. A syntax error still stops them.
+
+The command compiles the runtime the same way with `tools/dev-runtime.sh`,
+so a new Teal module is there too, and it runs `tools/apidoc.lua` with that
+paw and that runtime. The tool writes every kept file in one run. At the
+end, the command compiles the runtime strictly and prints how many type
+errors remain. The next build and `tools/apidoc.lua check` have no such
+leniency. A kept declaration that is out of date fails them, and a build
+with type errors keeps running its build script until the errors are gone.
 
 The first check in a run reads the types of all of them, and that time is
 not part of the time limit on Lua. The cache key of a file includes a hash

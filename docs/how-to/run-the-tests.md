@@ -614,8 +614,8 @@ they ask the kernel what it holds.
    It names each function that has no doc comment, and it says if a
    Teal declaration or a schema that git keeps is out of date.
 3. If you changed the signature of a function, or a Rust type of the
-   kernel's data, make the declarations again and commit them:
-   `tests/tools/run.sh --clean --no-plugins -l tools/apidoc.lua`. The API
+   kernel's data, or you added a Teal module, make the declarations again
+   and commit them: `tools/apidoc.sh regen`. The API
    reference (`docs/reference/api.md`) is not in git: the tests make it
    again when a doc comment changes, and `tools/apidoc.sh` makes it at
    any time.

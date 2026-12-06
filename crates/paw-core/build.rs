@@ -12,7 +12,11 @@
 //! starts. The compiler checks the types first, as `tl gen` does, with the
 //! declarations in `runtime/types` (tlconfig.lua): in some places the Lua
 //! depends on the types (`x is F`, where `F` names a function type, tests
-//! for a function). A type error fails the build.
+//! for a function). A type error fails the build, except when the variable
+//! `PAW_TEAL_STALE_DECLARATIONS` is set (`tools/apidoc.sh regen` sets it): a
+//! declaration that tools/apidoc.lua makes can be out of date until that tool
+//! runs, and the tool needs a built paw. Then a type error is a cargo warning,
+//! the Lua is made all the same, and the next build checks again.
 //!
 //! The declarations are in the program too (`DECLARATIONS`), with a hash of
 //! what a check of a Teal file reads from the runtime (`TEAL_TYPES`): the
@@ -54,6 +58,7 @@ fn compile_runtime(target: &str) {
     let types = root.join("../types");
     println!("cargo:rerun-if-changed={}", root.display());
     println!("cargo:rerun-if-changed={}", types.display());
+    println!("cargo:rerun-if-env-changed=PAW_TEAL_STALE_DECLARATIONS");
     let mut files = Vec::new();
     collect(&root, &root, &mut files);
     files.sort();
@@ -169,7 +174,12 @@ fn compile_teal(lua: &mlua::Lua, root: &Path, types: &Path, files: &[String], ou
     }
     if !errors.is_empty() {
         errors.sort();
-        panic!("the runtime's Teal has errors (tools/tlcheck.sh says the same):\n{}", errors.join("\n"));
+        let message = format!("the runtime's Teal has errors (tools/tlcheck.sh says the same):\n{}", errors.join("\n"));
+        if std::env::var_os("PAW_TEAL_STALE_DECLARATIONS").is_none() || has_syntax_error(&loaded) {
+            panic!("{message}");
+        }
+        println!("cargo:warning={}", message.replace('\n', " | "));
+        println!("cargo:rerun-if-changed={}", out.join("teal-errors-keep-this-build-stale").display());
     }
     let dir = out.join("teal");
     std::fs::create_dir_all(&dir).expect("teal directory");
@@ -181,6 +191,15 @@ fn compile_teal(lua: &mlua::Lua, root: &Path, types: &Path, files: &[String], ou
         done.push((rel.clone(), code));
     }
     done
+}
+
+/// Whether a file that the check read has a syntax error: such a file has no
+/// complete syntax tree, so the build never goes on past it.
+fn has_syntax_error(loaded: &mlua::Table) -> bool {
+    loaded.pairs::<String, mlua::Table>().any(|pair| {
+        let (_, result) = pair.unwrap();
+        result.get::<mlua::Table>("syntax_errors").is_ok_and(|list| list.raw_len() > 0)
+    })
 }
 
 /// FNV-1a, 64 bits: a hash that is the same on each build of the same files.
