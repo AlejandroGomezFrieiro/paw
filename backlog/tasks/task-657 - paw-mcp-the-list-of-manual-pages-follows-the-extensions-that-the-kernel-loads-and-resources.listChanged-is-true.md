@@ -6,9 +6,10 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-12-06T10:20:00Z'
+updated_date: '2026-12-06T19:54:00Z'
 labels:
   - agent:worker
-milestone: m-6
+milestone: m-18
 dependencies: []
 priority: medium
 ordinal: 925000
@@ -38,3 +39,9 @@ mcpscore 1.34.0 gives 163/166. One lost point is capabilities.resources.listChan
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Milestone moved from m-6 to m-18: one lost point of the mcpscore, a polish that does not gate the release.
+<!-- SECTION:NOTES:END -->
