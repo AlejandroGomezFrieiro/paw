@@ -57,8 +57,10 @@ the next:
    and in them only at the clips whose notes, length or modifiers changed.
 2. A change that does not change the notes that sound, for example a
    volume, a device, a name or a selection, reads nothing again.
-3. When the notes that sound changed, the reading chooses the chords and
-   the keys again for the whole song. This choice is quick, and the
+3. When the notes that sound changed, the reading weighs again only the
+   windows and the bars where the changed notes sound, and keeps the
+   weights of the rest of the song. It then chooses the chords and the
+   keys again for the whole song from these weights, which is quick. The
    result is the same as a reading of all the notes at once.
 
 The reading starts some milliseconds after the edit, so the next key does

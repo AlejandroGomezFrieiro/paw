@@ -4,10 +4,13 @@
 //! `Arc` of the project), the notes that each clip plays, and the reading.
 //! An edit makes a new `Arc` of each part that it changes, so an update
 //! reads again only those parts, and of them only the clips whose notes,
-//! length or stack changed. When the notes that sound are the same (a
-//! fader, a device, a part that only moved), the reading stays. Else the
-//! chords and the keys are read again over the whole song, which is quick
-//! in Rust.
+//! length or stack changed. The notes that these clips no longer play and
+//! the notes that they now play are the changes of the update: the reading
+//! of the song (`song.rs`) reads again only the windows and bars where they
+//! sound. When the notes that sound are the same (a fader, a device, a part
+//! that only moved), the reading stays.
+
+mod song;
 
 use std::sync::Arc;
 
@@ -15,10 +18,11 @@ use paw_types::TempoMap;
 use rustc_hash::{FxHashMap, FxHashSet};
 use serde_json::Value;
 
-use super::read::{self, Chord, Key, Tone};
+use super::read::{Chord, Key, Tone};
 use crate::model::modifiers::ChainKey;
 use crate::model::{Clip, ClipContent, Id, Note, Part};
 use crate::sync::Generations;
+use song::{Changes, SongReading};
 
 /// What a clip plays through its stacks, when an entry of them is on.
 pub(crate) struct Played {
@@ -71,24 +75,35 @@ struct ClipKey {
     chain: Option<ChainKey>,
 }
 
+/// How far the notes of a clip reach, in the beats of the clip.
+#[derive(Clone, Copy, Debug, Default)]
+struct Reach {
+    /// Where the last of them ends.
+    end: f64,
+    /// The length of the longest of them.
+    longest: f64,
+}
+
+impl Reach {
+    fn of(notes: &[Sounds]) -> Self {
+        notes.iter().fold(Self::default(), |r, n| Self { end: r.end.max(n.tone.start + n.tone.length), longest: r.longest.max(n.tone.length) })
+    }
+}
+
 /// The notes that a clip plays, as the index read them last.
 struct ClipNotes {
     key: ClipKey,
     notes: Arc<[Sounds]>,
+    reach: Reach,
 }
 
-/// A clip that sounds where it is.
-#[derive(Clone)]
+/// A clip that sounds where it is. Its notes are in the order of their
+/// start, then pitch, then length.
 struct Placed {
     clip: Id,
     start: f64,
     notes: Arc<[Sounds]>,
-}
-
-impl PartialEq for Placed {
-    fn eq(&self, other: &Self) -> bool {
-        self.clip == other.clip && self.start.to_bits() == other.start.to_bits() && Arc::ptr_eq(&self.notes, &other.notes)
-    }
+    reach: Reach,
 }
 
 /// A part as the index read it last: the clips of it that sound.
@@ -133,11 +148,15 @@ pub(crate) struct Reading {
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(crate) struct Counts {
     /// Parts whose clips were looked at again.
-    pub parts: u64,
+    pub parts: usize,
     /// Clips whose notes were read again.
-    pub clips: u64,
+    pub clips: usize,
     /// Readings of the chords and the keys of the song.
-    pub readings: u64,
+    pub readings: usize,
+    /// Windows of the song whose notes were read again.
+    pub windows: usize,
+    /// Notes that these windows were read from.
+    pub notes: usize,
 }
 
 /// A note of the song, with its part and its clip.
@@ -199,6 +218,7 @@ pub(crate) struct Harmony {
     stacks: Generations,
     clips: FxHashMap<Id, ClipNotes>,
     made: Option<Made>,
+    song: Option<SongReading>,
     reading: Option<Reading>,
     revision: u64,
     counts: Counts,
@@ -249,7 +269,7 @@ fn sounding<'a>(notes: impl Iterator<Item = &'a Note>, clip: &Clip) -> Arc<[Soun
             }
         }
     }
-    out.sort_by(|a, b| a.tone.start.total_cmp(&b.tone.start).then(a.tone.pitch.cmp(&b.tone.pitch)));
+    out.sort_by(|a, b| song::by_tone(&a.tone, &b.tone));
     out.into()
 }
 
@@ -286,29 +306,52 @@ impl Harmony {
         if self.is_fresh(song) {
             return;
         }
-        let before = placed_by_clip(&self.parts);
         let mut old: FxHashMap<Id, Kept> = self.parts.drain(..).map(|k| (k.part.id(), k)).collect();
         let mut parts = Vec::with_capacity(old.len());
+        let mut changes = Changes::default();
         for part in song.parts.clone() {
             let kept = match old.remove(&part.id()) {
                 Some(k) if k.holds(part, song.hears(part.id()), self.stacks, song.stacks) => k,
-                _ => {
+                before => {
                     self.counts.parts += 1;
-                    self.placements(part, song.hears(part.id()), &played)
+                    let now = self.placements(part, song.hears(part.id()), &played);
+                    changes.replace(before.as_ref().map_or(&[], |k| &k.placed), &now.placed);
+                    now
                 }
             };
             parts.push(kept);
         }
+        for gone in old.values() {
+            changes.replace(&gone.placed, &[]);
+        }
         self.stacks = song.stacks;
-        let changed = before != placed_by_clip(&parts);
         self.parts = parts;
         let used: FxHashSet<Id> = self.parts.iter().flat_map(|k| k.placed.iter().map(|p| p.clip)).collect();
         self.clips.retain(|id, _| used.contains(id));
         let made = made_of(song);
-        if changed || self.made != Some(made) || self.reading.is_none() {
-            self.read_song(song);
+        match &mut self.song {
+            Some(reading) if self.made == Some(made) => {
+                if changes.is_empty() {
+                    return;
+                }
+                reading.update(&self.parts, &changes, song.map, &mut self.counts);
+            }
+            _ => self.song = Some(SongReading::whole(&self.parts, song.step, song.map, &mut self.counts)),
         }
         self.made = Some(made);
+        self.publish();
+    }
+
+    /// Take the chords and the keys of the song reading, and count a new
+    /// revision when they changed.
+    fn publish(&mut self) {
+        let Some(song) = &self.song else { return };
+        self.counts.readings += 1;
+        let reading = song.reading();
+        if self.reading.as_ref() != Some(&reading) {
+            self.revision += 1;
+            self.reading = Some(reading);
+        }
     }
 
     /// The clips of `part` that sound, in the order of their start. A
@@ -329,56 +372,29 @@ impl Harmony {
             kept.provisional |= provisional;
             let repeat = clip.repeat().map(|(from, period)| (from.to_bits(), period.to_bits()));
             let key = ClipKey { stamp: notes.stamp(), length: clip.length.to_bits(), repeat, chain: result.as_ref().map(|r| r.key) };
-            let notes = match self.clips.get(&clip.id).filter(|c| c.key == key && !provisional) {
-                Some(cached) => cached.notes.clone(),
+            let (notes, reach) = match self.clips.get(&clip.id).filter(|c| c.key == key && !provisional) {
+                Some(cached) => (cached.notes.clone(), cached.reach),
                 None => {
                     self.counts.clips += 1;
                     let read = match &result {
                         Some(played) => sounding(played.notes.iter(), clip),
                         None => sounding(notes.iter(), clip),
                     };
+                    let reach = Reach::of(&read);
                     if provisional {
                         self.clips.remove(&clip.id);
                     } else {
-                        self.clips.insert(clip.id, ClipNotes { key, notes: read.clone() });
+                        self.clips.insert(clip.id, ClipNotes { key, notes: read.clone(), reach });
                     }
-                    read
+                    (read, reach)
                 }
             };
             if !notes.is_empty() {
-                kept.placed.push(Placed { clip: clip.id, start: clip.start, notes });
+                kept.placed.push(Placed { clip: clip.id, start: clip.start, notes, reach });
             }
         }
         kept.placed.sort_by(|a, b| a.start.total_cmp(&b.start).then(a.clip.cmp(&b.clip)));
         kept
-    }
-
-    /// Read the chords and the keys of the song again.
-    fn read_song<P>(&mut self, song: &Song<'_, P>) {
-        self.counts.readings += 1;
-        let notes = self.tones();
-        let bar = song.map.bar_length(0.0);
-        let chords = read::song_chords(&notes, song.step, bar);
-        let bars = bar_starts(song.map, read::song_end(&notes));
-        let times: Vec<read::ChordTime> = chords.iter().map(read::ChordTime::from).collect();
-        let keys = read::keys(&notes, &bars, &times);
-        let reading = Reading { chords, keys };
-        if self.reading.as_ref() != Some(&reading) {
-            self.revision += 1;
-            self.reading = Some(reading);
-        }
-    }
-
-    /// Each note that sounds, in beats of the song, in the order of its start.
-    fn tones(&self) -> Vec<Tone> {
-        let mut notes: Vec<Tone> = self
-            .parts
-            .iter()
-            .flat_map(|k| &k.placed)
-            .flat_map(|p| p.notes.iter().map(move |n| Tone { start: p.start + n.tone.start, ..n.tone }))
-            .collect();
-        notes.sort_by(|a, b| a.start.total_cmp(&b.start).then(a.pitch.cmp(&b.pitch)).then(a.length.total_cmp(&b.length)));
-        notes
     }
 
     /// Each note of the range that sounds, part by part and clip by clip, as
@@ -418,26 +434,7 @@ fn made_of<P>(song: &Song<'_, P>) -> Made {
     Made { step: song.step.to_bits(), tempo: song.tempo }
 }
 
-/// The clips that sound in `parts`, by their id: two lists that are the
-/// same sound the same notes.
-fn placed_by_clip(parts: &[Kept]) -> Vec<Placed> {
-    let mut placed: Vec<Placed> = parts.iter().flat_map(|k| k.placed.iter().cloned()).collect();
-    placed.sort_by_key(|p| p.clip);
-    placed
-}
-
-/// The starts of the bars from the first to past `last`, by the tempo map.
-fn bar_starts(map: &TempoMap, last: f64) -> Vec<f64> {
-    let mut bars = Vec::new();
-    for n in 0..100_000 {
-        let start = map.bar_start(n);
-        bars.push(start);
-        if start > last {
-            break;
-        }
-    }
-    bars
-}
-
+#[cfg(test)]
+mod props;
 #[cfg(test)]
 mod tests;

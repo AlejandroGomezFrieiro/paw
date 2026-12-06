@@ -136,12 +136,7 @@ local stopped = false
 function __layers_start(stop_gc) -- luacheck: ignore 111
   instr, kb, calls = {}, {}, {}
   if stop_gc then
-    local c = require("paw.collector")
-    _G.__layers_grow = c.grow
-    c.grow = math.huge
-    if paw.slices.job("collector") then paw.slices.stop("collector") end
-    collectgarbage()
-    collectgarbage("stop")
+    require("paw.collector").begin()
     stopped = true
   end
   depth = 0
@@ -155,8 +150,7 @@ function __layers_stop() -- luacheck: ignore 111
   charge(depth > 0 and names[depth] or "kernel")
   on = false
   if stopped then
-    require("paw.collector").grow = _G.__layers_grow
-    collectgarbage("restart")
+    require("paw.collector").finish()
     stopped = false
   end
   local list = {}
