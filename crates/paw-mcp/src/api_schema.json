@@ -1957,6 +1957,62 @@
     ],
     "type": "object"
   },
+  "Cursor": {
+    "description": "Where the edit cursor of a seat is: a part, a row of the part, and a\nposition in ticks.",
+    "properties": {
+      "lane": {
+        "description": "The automation lane row of the part, if the cursor is on one.",
+        "format": "uint64",
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "part": {
+        "description": "The part, or none before the first move in a project.",
+        "format": "uint64",
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "source": {
+        "description": "The clip lane row of the part, by the id of the lane, if the cursor is on one.",
+        "format": "uint64",
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "take": {
+        "description": "The take lane row of the part, from 1, if the cursor is on one.",
+        "format": "uint32",
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "tick": {
+        "description": "The position in ticks.",
+        "format": "int64",
+        "type": "integer"
+      },
+      "want": {
+        "description": "The tick that the last move of time asked for. A move by rows\nkeeps it when a bound took the cursor off it.",
+        "format": "int64",
+        "type": "integer"
+      }
+    },
+    "required": [
+      "tick",
+      "want"
+    ],
+    "type": "object"
+  },
   "CustomContent": {
     "x-teal": "CustomContent"
   },
