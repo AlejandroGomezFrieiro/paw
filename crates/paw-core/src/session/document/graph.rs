@@ -889,11 +889,15 @@ mod tests {
     }
 
     #[test]
-    fn a_wire_from_a_member_into_the_master_of_the_song_or_of_its_subproject_is_added_once_and_removed() {
-        use crate::model::nest::tests::{add_nest, song};
+    fn a_wire_from_a_member_into_the_master_is_added_once_and_removed() {
         let (mut doc, ids) = doc_of(&[("Drums", Some(Role::Bus)), ("Kick", None)]);
         let master = doc.project.master.id();
         check_a_wire_into_the_root(&mut doc, ids[1], ids[0], master);
+    }
+
+    #[test]
+    fn a_wire_from_a_member_into_the_master_of_its_subproject_is_added_once_and_removed() {
+        use crate::model::nest::tests::{add_nest, song};
         let mut project = song(10);
         add_nest(&mut project, 10, "Ballad", Vec::new());
         let mut drums = Part::new(20).with_role(Role::Bus);

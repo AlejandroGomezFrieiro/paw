@@ -941,6 +941,25 @@ mod tests {
     }
 
     #[test]
+    fn a_long_lyric_of_any_letters_spans_several_packets_and_comes_back() {
+        let lyric = "ありがとう ございます";
+        let mut notes = named(vec![note(0.0, 1.0, 60), note(1.0, 1.0, 62)]);
+        notes[1].lyric = Some(lyric.into());
+        let bytes = encode(&notes, &[], 2.0).unwrap();
+        let forms: Vec<u32> = packets(&bytes)
+            .lines()
+            .filter(|l| l.starts_with('d') && l[4..8] == *"0201")
+            .map(|l| (u32::from_str_radix(&l[..8], 16).unwrap() >> 22) & 3)
+            .collect();
+        // Start, continue, end: 31 bytes in packets of 12.
+        assert_eq!(forms, [1, 2, 3]);
+        let clip = decode(&bytes).unwrap();
+        assert_eq!(clip.notes[0].lyric, None);
+        assert_eq!(clip.notes[1].lyric.as_deref(), Some(lyric));
+        assert_eq!(encode(&clip.notes, &[], clip.length).unwrap(), bytes);
+    }
+
+    #[test]
     fn a_lyric_after_its_notes_goes_to_the_first_free_note_of_its_tick() {
         // Another program can write a lyric after the note-ons of its tick.
         let lyric = |words: &mut Vec<u32>, head: u32, text: &str| {

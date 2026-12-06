@@ -220,20 +220,21 @@ mod tests {
 
     /// A cancelled helper is killed, though it ignores SIGTERM, and a cancel
     /// is no failure. A helper that fails is told with what it said. The
-    /// helper gives its process id through a FIFO, so the test waits for
-    /// the helper to run and then for its end, never for a time.
+    /// helper gives its process id through a FIFO and then waits on the
+    /// FIFO for a writer that never comes, so the test waits for the helper
+    /// to run and then for its end, never for a time.
     #[test]
     fn a_cancelled_helper_is_killed_and_a_failed_helper_is_told_with_what_it_said() {
         use rustix::event::{PollFd, PollFlags, poll};
         use rustix::process::{Pid, PidfdFlags, pidfd_open};
         let dir = tempfile::tempdir().unwrap();
         let fifo = dir.path().join("pid");
-        assert!(std::process::Command::new("mkfifo").arg(&fifo).status().unwrap().success(), "a FIFO");
+        rustix::fs::mknodat(rustix::fs::CWD, &fifo, rustix::fs::FileType::Fifo, rustix::fs::Mode::from_raw_mode(0o600), 0).unwrap();
         let store = Store::new(dir.path().join("bakes"), u64::MAX);
         let waiter = Waiter::new().unwrap();
         let mut bakes: Scheduler<u32> = Scheduler::new(1, 1);
         bakes.set_workers(waiter.doorbell().bell(Woken::BAKES), Jobs::new(waiter.doorbell().clone(), Mode::Threads));
-        let script = format!("trap '' TERM; echo $$ > '{}'; sleep 30", fifo.display());
+        let script = format!("trap '' TERM; echo $$ > '{0}'; read x < '{0}'", fifo.display());
         bakes.ask(&1, crate::clock::ScheduleTime::ZERO, || Some(helper(&store, &script)));
         bakes.poll(&HashMap::from([(1, Priority::Playing)]), Duration::ZERO, crate::clock::ScheduleTime::ZERO);
         let pid: i32 = std::fs::read_to_string(&fifo).unwrap().trim().parse().unwrap();

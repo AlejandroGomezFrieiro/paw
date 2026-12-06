@@ -24,11 +24,14 @@ fn names(events: &[KernelEvent]) -> Vec<String> {
 #[test]
 fn each_turn_of_moves_gives_the_events_its_listeners_hear() {
     type Turn = fn(&mut ViewStates);
-    let rows: [(&str, Turn, &[&str]); 7] = [
-        ("no listener: no event, and none later", |s| {
+    let rows: [(&str, Turn, &[&str]); 8] = [
+        ("a move before the listener came is not told later", |s| {
             s.set_cursor(at(1, 0));
-            assert!(s.take_events().is_empty(), "no listener: no event");
+            s.take_events();
             s.listen("cursor.moved", true);
+        }, &[]),
+        ("no listener: no event", |s| {
+            s.set_cursor(at(1, 0));
         }, &[]),
         ("the moves of one turn give one event with the last place, in beats", |s| {
             s.listen("cursor.moved", true);

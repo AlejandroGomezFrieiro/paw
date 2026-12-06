@@ -754,7 +754,6 @@ mod tests {
         Look { deadline, fired: false, cpu, wall: Duration::from_secs(wall), callback }
     }
 
-
     /// Each row is a series of looks of the thread, each with the decision
     /// it gives, or `None` where the decision is no part of the rule. The
     /// series of a row share their progress.

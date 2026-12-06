@@ -575,22 +575,23 @@ fn text_of(session: &mut Session, part: Id) -> String {
     session.part_graph_text(part).expect("a text")
 }
 
-/// Each row applies a text to a part of [`mix`]: its message, whether
-/// paw refuses it, and whether it is stale. A refused text changes no
+/// Each row applies a text to a part of [`mix`]: whether it is applied,
+/// whether paw refuses it, whether it is stale, and its message. A refused text changes no
 /// byte of the project.
 #[test]
 fn each_text_applies_or_is_refused_as_its_row_says() {
-    let cases: Vec<(&str, Apply, (bool, bool), &str)> = vec![
-        ("a part that is not there", |s, m| plain(m.bass, edited(&text_of(s, m.bass), &[("level=-9dB", "level=-6dB"), ("@\"Master\"", "@\"Drumz\"")])), (true, false),
+    type Outcome = (bool, bool, bool);
+    let cases: Vec<(&str, Apply, Outcome, &str)> = vec![
+        ("a part that is not there", |s, m| plain(m.bass, edited(&text_of(s, m.bass), &[("level=-9dB", "level=-6dB"), ("@\"Master\"", "@\"Drumz\"")])), (false, true, false),
             "line 8: no part or lane \"Drumz\"; nothing changed"),
-        ("a cycle in the part", |s, m| plain(m.bass, edited(&text_of(s, m.bass), &[("#1 -> @\"Master\"", "#1 -> @\"Reverb\"\n@\"Reverb\" -> #1")])), (true, false),
+        ("a cycle in the part", |s, m| plain(m.bass, edited(&text_of(s, m.bass), &[("#1 -> @\"Master\"", "#1 -> @\"Reverb\"\n@\"Reverb\" -> #1")])), (false, true, false),
             "line 9: the wires make a cycle: #1 -> #s1 -> @\"Reverb\" -> #1; nothing changed"),
-        ("a head that plays into two parts", |s, m| plain(m.bass, format!("{}#1 -> @\"Drums\"\n", text_of(s, m.bass))), (true, false),
+        ("a head that plays into two parts", |s, m| plain(m.bass, format!("{}#1 -> @\"Drums\"\n", text_of(s, m.bass))), (false, true, false),
             "line 9: the head plays into one part: line 8 gives its output; nothing changed"),
-        ("a loop through another part", |s, _| plain(2, edited(&text_of(s, 2), &[("#2 -> @\"Master\"", "#2 -> @\"Bass\"")])), (true, false),
+        ("a loop through another part", |s, _| plain(2, edited(&text_of(s, 2), &[("#2 -> @\"Master\"", "#2 -> @\"Bass\"")])), (false, true, false),
             "line 4: Reverb into Bass makes a loop: Bass, Reverb, Bass; nothing changed"),
-        ("a VCA controls a bus", |s, m| plain(m.beat, format!("{}#4 -> @\"Drums#3.gain\"\n", text_of(s, m.beat))), (false, false), "Beat: Drums under VCA Beat"),
-        ("a bus is no VCA", |s, m| plain(m.bass, edited(&text_of(s, m.bass), &[("@\"Beat\" -> #1.gain", "@\"Drums\" -> #1.gain")])), (true, false),
+        ("a VCA controls a bus", |s, m| plain(m.beat, format!("{}#4 -> @\"Drums#3.gain\"\n", text_of(s, m.beat))), (true, false, false), "Beat: Drums under VCA Beat"),
+        ("a bus is no VCA", |s, m| plain(m.bass, edited(&text_of(s, m.bass), &[("@\"Beat\" -> #1.gain", "@\"Drums\" -> #1.gain")])), (false, true, false),
             "line 6: `#1.gain` is a parameter: it takes curve or state, and @\"Drums\" gives audio; nothing changed"),
         ("a VCA over a VCA", |s, m| {
             let role = serde_json::from_value::<NodePatch>(json!({ "role": "vca" })).expect("a patch");
@@ -599,41 +600,45 @@ fn each_text_applies_or_is_refused_as_its_row_says() {
             s.flush();
             s.checkpoint();
             plain(m.beat, format!("{}#{} -> @\"Ride#{other}.gain\"\n", text_of(s, m.beat), m.beat))
-        }, (true, false), "line 4: a VCA controls strips and buses, not the VCA Ride; nothing changed"),
+        }, (false, true, false), "line 4: a VCA controls strips and buses, not the VCA Ride; nothing changed"),
         ("a side-chain that makes a loop", |s, m| {
             let compressor = s.device_add(m.bass, "compressor", Default::default()).expect("a compressor");
             plain(m.bass, edited(&text_of(s, m.bass), &[(&format!("compressor #{compressor}"), &format!("compressor #{compressor} key=@\"Reverb\""))]))
-        }, (true, false), "line 4: a side-chain from Reverb into Bass makes a loop: Bass, Reverb, Bass; nothing changed"),
+        }, (false, true, false), "line 4: a side-chain from Reverb into Bass makes a loop: Bass, Reverb, Bass; nothing changed"),
         ("a lane strip that plays into another part", |s, m| {
             two_audio_lanes(s, m.bass);
             let text = text_of(s, m.bass).replace("\"Room\" -> #1\n", "");
             plain(m.bass, format!("{text}strip #l1\n\"Room\" -> #l1\n#l1 -> @\"Drums\"\n"))
-        }, (true, false), "line 12: the lane strip `#l1` plays into the head of its part: keep the line `#l1 -> #1`; nothing changed"),
+        }, (false, true, false), "line 12: the lane strip `#l1` plays into the head of its part: keep the line `#l1 -> #1`; nothing changed"),
         ("a lane strip that a missing lane feeds", |s, m| {
             two_audio_lanes(s, m.bass);
             let text = text_of(s, m.bass).replace("\"Room\" -> #1\n", "");
             plain(m.bass, format!("{text}\"Room\" -> #1\nstrip #l1\n\"Nobody\" -> #l1\n#l1 -> #1\n"))
-        }, (true, false), "line 1: Bass has no lane \"Nobody\"; nothing changed"),
-        ("a print with no change", |s, m| plain(m.bass, text_of(s, m.bass)), (false, false), "Bass: no change"),
+        }, (false, true, false), "line 1: Bass has no lane \"Nobody\"; nothing changed"),
+        ("a print with no change", |s, m| plain(m.bass, text_of(s, m.bass)), (false, false, false), "Bass: no change"),
         ("a text printed before a change", |s, m| {
             let old = printed_before_a_change(s, m.bass);
             plain(m.bass, edited(&old, &[("#s1 level=-9dB", "#s1 level=-3dB")]))
-        }, (true, true), "Bass changed since this text was printed: print it again, or apply with force; nothing changed"),
-        ("a stale text with force", |s, m| (m.bass, printed_before_a_change(s, m.bass), forced()), (false, false), "Bass: output Drums to Master"),
-        ("a text with a wrong rev", |s, m| plain(m.bass, edited(&text_of(s, m.bass), &[("rev=", "rev=\"0000\" x=")])), (true, true),
+        }, (false, true, true), "Bass changed since this text was printed: print it again, or apply with force; nothing changed"),
+        ("a stale text with force", |s, m| (m.bass, printed_before_a_change(s, m.bass), forced()), (true, false, false), "Bass: output Drums to Master"),
+        ("a text with a wrong rev", |s, m| plain(m.bass, edited(&text_of(s, m.bass), &[("rev=", "rev=\"0000\" x=")])), (false, true, true),
             "Bass changed since this text was printed: print it again, or apply with force; nothing changed"),
         ("a hand-written text with no rev", |s, m| {
             let text = text_of(s, m.bass);
             let plain_text = text.lines().enumerate().map(|(row, line)| if row == 0 { "chain 2 \"Bass\"" } else { line }).collect::<Vec<_>>().join("\n") + "\n";
             plain(m.bass, edited(&plain_text, &[("#1 -> @\"Master\"", "#1 -> @\"Drums\"")]))
-        }, (false, false), "Bass: output Master to Drums"),
+        }, (true, false, false), "Bass: output Master to Drums"),
     ];
-    for (what, apply, (refused, stale), message) in cases {
+    for (what, apply, (applied_now, refused, stale), message) in cases {
         let Mix { mut session, bass, beat } = mix();
         let (part, text, options) = apply(&mut session, Ids { bass, beat });
         let before = format!("{:?}", session.doc.project);
         let applied = session.part_graph_apply(part, &text, options).expect("an apply");
-        assert_eq!((applied.refused, applied.stale, applied.message.as_str()), (refused, stale, message), "{what}:\n{text}");
+        assert_eq!(
+            (applied.applied, applied.refused, applied.stale, applied.message.as_str()),
+            (applied_now, refused, stale, message),
+            "{what}:\n{text}"
+        );
         if refused {
             assert_eq!(format!("{:?}", session.doc.project), before, "{what}: a refused text changes no byte");
         }

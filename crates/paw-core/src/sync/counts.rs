@@ -222,9 +222,10 @@ fn join(project: &mut Project, to: u64) {
     project.set_output(10_004, Some(to));
 }
 
-/// Each row edits the song after a first edit, on a new [`Rig`]: the
-/// parts that compose reads again, whether it orders the graph again, the
-/// count of mix messages and the other messages.
+/// Each row edits the song after a first edit: the parts that compose
+/// reads again, whether it orders the graph again, the count of mix
+/// messages and the other messages. One [`Rig`] serves each row: after a
+/// row it syncs back to the song.
 #[test]
 fn each_kind_of_edit_does_the_work_of_its_row() {
     let none: Edit = |_| {};
@@ -262,10 +263,14 @@ fn each_kind_of_edit_does_the_work_of_its_row() {
             (1, false, 0, BTreeMap::from([("edit clips", 1)]))),
         ("a part deleted sends one schedule", none, |p| p.parts.retain(|t| t.id() != 10_006), (0, true, 0, BTreeMap::from([("remove part", 1), ("schedule", 1)]))),
     ];
+    let mut rig = Rig::new();
+    let song = rig.project.clone();
     for (what, first, edit, (parts, order, mix, others)) in cases {
-        let mut rig = Rig::new();
         rig.edit(first);
         let work = rig.edit(edit);
         assert_eq!((work.stats.parts, work.stats.order, work.mix, work.others), (parts, order, mix, others), "{what}");
+        rig.edit(|p| *p = song.clone());
     }
+    rig.edit(|p| p.parts.retain(|t| t.id() != 10_006));
+    assert_eq!(rig.map.ledger.parts.len(), 190, "a part deleted leaves the ledger");
 }

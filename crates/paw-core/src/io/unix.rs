@@ -687,8 +687,11 @@ mod tests {
     #[test]
     fn a_kill_ends_the_processes_that_the_helper_started() {
         use rustix::process::{Pid, PidfdFlags, pidfd_open};
+        let dir = tempfile::tempdir().unwrap();
+        let fifo = dir.path().join("never");
+        rustix::fs::mknodat(rustix::fs::CWD, &fifo, rustix::fs::FileType::Fifo, rustix::fs::Mode::from_raw_mode(0o600), 0).unwrap();
         let (mut io, _, ring) = counted();
-        let id = piped(&mut io, "sleep 600 & echo $!; wait");
+        let id = piped(&mut io, &format!("read x < '{}' & echo $!; wait", fifo.display()));
         until_arrived(&mut io, &ring, id);
         let line = io.read_output(id, 100).unwrap().unwrap();
         let pid: i32 = String::from_utf8(line).unwrap().trim().parse().unwrap();
@@ -696,7 +699,7 @@ mod tests {
         io.kill(id);
         let mut waiting = [PollFd::new(&grandchild, PollFlags::IN)];
         poll(&mut waiting, None).unwrap();
-        assert!(waiting[0].revents().contains(PollFlags::IN), "the sleep ended with its helper");
+        assert!(waiting[0].revents().contains(PollFlags::IN), "the process that waits on the FIFO ended with its helper");
     }
 
     #[test]

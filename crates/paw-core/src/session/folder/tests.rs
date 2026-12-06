@@ -993,6 +993,8 @@ fn each_bad_folder_opens_with_its_problems_or_is_refused() {
             (Ok(read), Opens::With(problems)) => {
                 assert_eq!(problems_in(&read, &dir), problems, "{name}");
                 assert!(read.project.validate_mix(&[]).is_ok(), "{name}: every edit of the routing can be made");
+                let kept_takes = read.project.parts.iter().flat_map(|part| part.clips.iter()).filter(|clip| clip.takes.is_some()).count();
+                assert_eq!(kept_takes, 0, "{name}: no clip of these folders keeps takes, and one take left is a clip with no takes");
             }
             (Err(error), Opens::Refused(message)) => assert_eq!(format!("{error:#}"), message, "{name}"),
             (Ok(read), Opens::Refused(_)) => panic!("{name}: the folder opened with {:?}", read.problems),

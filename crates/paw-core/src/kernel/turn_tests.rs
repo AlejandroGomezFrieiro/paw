@@ -249,11 +249,14 @@ fn each_series_of_turns_counts_its_missed_wakes() {
         ("a ring that comes after the flag and the safety tick", vec![(true, none, Woken::RENDER, Some(0)), (false, Woken::RENDER, none, Some(0))], none),
         ("a ring of another kind does not clear a suspect", vec![(true, none, Woken::RENDER, None), (false, Woken::BAKES, none, Some(1))], Woken::RENDER),
     ];
+    let home = tempfile::tempdir().unwrap();
+    let log = Log::default();
+    let kernel = kernel(&home, &log);
+    let reactor = kernel.reactor();
     for (what, turns, missed) in cases {
-        let home = tempfile::tempdir().unwrap();
-        let log = Log::default();
-        let kernel = kernel(&home, &log);
-        let reactor = kernel.reactor();
+        kernel.shared.suspected.set(Woken::empty());
+        kernel.shared.missed.set(Woken::empty());
+        kernel.shared.missed_wakes.set(0);
         for (at, (tick, woken, news, want)) in turns.into_iter().enumerate() {
             kernel.shared.looked_on_a_tick.set(tick);
             reactor.note_missed_wakes(woken, news);

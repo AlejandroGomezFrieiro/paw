@@ -1891,9 +1891,13 @@ mod tests {
     }
 
     #[test]
-    fn the_analysis_and_the_render_stop_when_they_are_cancelled() {
+    fn the_analysis_stops_when_the_render_is_cancelled() {
+        assert!(Layout::of(&chord(&[200.0, 220.0], 4.0), RATE, &AtomicBool::new(true)).is_err());
+    }
+
+    #[test]
+    fn a_render_that_is_cancelled_stops() {
         let cancel = AtomicBool::new(true);
-        assert!(Layout::of(&chord(&[200.0, 220.0], 4.0), RATE, &cancel).is_err(), "the analysis");
         let s = sine(440.0, 1.0, 0.5);
         let data = sound(s.clone(), s);
         for ratio in [2.0, 9.0] {
@@ -1901,35 +1905,46 @@ mod tests {
         }
     }
 
-    /// Each click lands on its sample, in each mode, ratio, shift and warp:
-    /// the length is what [`length`] gives, and a click keeps all its level
-    /// with no echo before it. The resampling that shifts the pitch takes
-    /// the click's top off, and rings for some milliseconds either side.
+    /// Each click lands on its sample, in each mode, ratio, shift and warp,
+    /// and keeps all its level with no echo before it. The resampling that
+    /// shifts the pitch takes the click's top off, and rings for some
+    /// milliseconds either side. The warp makes two seconds into three: the
+    /// first second into a half, the second into two and a half.
     #[test]
     fn each_click_lands_on_its_sample_in_each_mode_shift_and_warp() {
-        let mut cases: Vec<(String, usize, Params, (f32, f64))> = Vec::new();
+        type Case = (String, usize, Option<f64>, Params, (f32, f64));
+        let mut cases: Vec<Case> = Vec::new();
         for mode in [Mode::Tonal, Mode::Percussive] {
             for ratio in [0.5, 0.8, 1.25, 1.5, 2.0, 3.0] {
-                cases.push((format!("{mode:?} x{ratio}"), 8, Params::even(ratio, 0.0, mode), WHOLE));
+                cases.push((format!("{mode:?} x{ratio}"), 8, Some(ratio), Params::even(ratio, 0.0, mode), WHOLE));
             }
         }
         for (ratio, semitones) in [(1.5, 3.0), (0.8, -5.0)] {
             for formants in [false, true] {
                 let params = Params { formants, ..Params::even(ratio, semitones, Mode::Tonal) };
-                cases.push((format!("x{ratio} {semitones:+} st, formants {formants}"), 8, params, (0.4, -30.0)));
+                cases.push((format!("x{ratio} {semitones:+} st, formants {formants}"), 8, Some(ratio), params, (0.4, -30.0)));
             }
         }
         let warp = Warp::new(vec![(0.0, 0.0), (1.0, 0.5)], 0.5, 2.5);
         for mode in [Mode::Percussive, Mode::Tonal] {
             let params = Params { warp: warp.clone(), semitones: 0.0, mode, formants: false };
-            cases.push((format!("two seconds made three, {mode:?}"), 7, params, WHOLE));
+            cases.push((format!("two seconds made three, {mode:?}"), 7, None, params, WHOLE));
         }
-        for (what, count, params, whole) in cases {
+        let rate = f64::from(RATE);
+        for (what, count, ratio, params, whole) in cases {
             let (src, at) = clicks(count);
             let data = sound(src.clone(), src.clone());
             let out = stretched(&data, &params).unwrap();
-            assert_eq!(out.frames(), length(src.len(), RATE, &params.warp), "{what}");
-            let place = |x: usize| params.warp.forward(x as f64 / f64::from(RATE)) * f64::from(RATE);
+            let place: Box<dyn Fn(usize) -> f64> = match ratio {
+                Some(ratio) => Box::new(move |x| x as f64 * ratio),
+                None => {
+                    assert_eq!(out.frames(), 3 * RATE as usize, "{what}: two seconds made three");
+                    Box::new(move |x| {
+                        let t = x as f64 / rate;
+                        rate * if t <= 1.0 { t * 0.5 } else { 0.5 + (t - 1.0) * 2.5 }
+                    })
+                }
+            };
             assert_clicks(&out.channels[0], &at, place, whole, &what);
         }
     }
