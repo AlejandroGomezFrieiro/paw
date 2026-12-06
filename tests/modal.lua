@@ -469,7 +469,7 @@ test("devices are cut, yanked and pasted in the device panel", function()
   paw.ui.focus("arrange")
 end)
 
-test("views draw without errors at several sizes", function()
+test("views draw without errors at several sizes, and the screen draws what the project holds", function()
   fresh()
   local t = tone("tone", 4)
   t:add_device("delay")
@@ -491,12 +491,7 @@ test("views draw without errors at several sizes", function()
     paw.ui.hide(name)
   end
   paw.ui.focus("arrange")
-end)
-
-test("the screen draws what the project holds", function()
-  fresh()
-  local t = tone("Lead Synth", 4)
-  t:add_device("delay")
+  t.name = "Lead Synth"
   paw.cursor.set_part(t)
   local function screen(width, height) return table.concat(api.ui_snapshot(width, height), "\n") end
   local text = screen(100, 30)

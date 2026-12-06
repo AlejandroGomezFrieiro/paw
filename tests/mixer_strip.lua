@@ -108,55 +108,53 @@ test("a mixer strip names four devices, the last counting those it has no room f
   done()
 end)
 
-test("a meter at full scale lights the clip light, and a click on the peak or the light puts it out", function()
-  fresh()
-  local a = paw.add_part({ name = "Alto" })
-  local s, at, _, lines
-  metered(1.0, 0.5, function()
-    s, at, _, lines = shown(a, 30)
-  end)
-  local x, y = at(s.x + 1, s.fader)
-  eq(lines[y + 1]:find("▀", 1, true) ~= nil, true, "the clip light on top of the meters")
-  local _, clipped = select(3, paw.draw.part_peak(a.id))
-  eq(clipped, true, "lit")
-  eq(paw.scene.live().clips[tostring(a.id)], true, "and a window is told so with the live values")
-  -- The peak readout, at the strip's right under the fader.
-  click(at(s.x + s.w - 2, s.fader + s.rows))
-  local hold, out = select(3, paw.draw.part_peak(a.id))
-  eq(out, false, "a click on the peak puts it out")
-  eq(hold, 0, "and the peak falls")
-  metered(1.0, 1.0, function() paw.draw.part_peak(a.id) end)
-  click(x, y)
-  eq(select(4, paw.draw.part_peak(a.id)), false, "so does a click on the light")
-  done()
-end)
-
-test("in a window the clip light goes out at a click on the peak, as in the terminal", function()
-  fresh()
-  local a = paw.add_part({ name = "Alto" })
-  paw.cursor.set_part(a)
-  api.scene_forget(0)
-  api.scene_roles(0, { "label", "button", "switch", "knob", "fader", "meter", "peak", "chip" })
-  metered(1.0, 1.0, function() paw.ui.render_scene("mixer", 80, 30, { w = 8, h = 16 }) end)
-  api.scene_end(0, "mixer")
-  local s = mixer.geometry.strips[1]
-  eq(select(4, paw.draw.part_peak(a.id)), true, "lit")
-  local held = {}
-  eq(
-    paw.roles.input(
-      0,
-      "mixer",
-      mixer,
-      nil,
-      { kind = "down", x = s.x + s.w - 1.5, y = 1 + s.fader + s.rows + 0.5, button = "left" },
-      held
-    ),
-    true,
-    "the peak takes the click"
-  )
-  eq(select(4, paw.draw.part_peak(a.id)), false, "and puts out the light")
-  api.scene_forget(0)
-end)
+test(
+  "a meter at full scale lights the clip light, and a click on the peak or the light puts it out, in the terminal and in a window",
+  function()
+    fresh()
+    local a = paw.add_part({ name = "Alto" })
+    local s, at, _, lines
+    metered(1.0, 0.5, function()
+      s, at, _, lines = shown(a, 30)
+    end)
+    local x, y = at(s.x + 1, s.fader)
+    eq(lines[y + 1]:find("▀", 1, true) ~= nil, true, "the clip light on top of the meters")
+    local _, clipped = select(3, paw.draw.part_peak(a.id))
+    eq(clipped, true, "lit")
+    eq(paw.scene.live().clips[tostring(a.id)], true, "and a window is told so with the live values")
+    -- The peak readout, at the strip's right under the fader.
+    click(at(s.x + s.w - 2, s.fader + s.rows))
+    local hold, out = select(3, paw.draw.part_peak(a.id))
+    eq(out, false, "a click on the peak puts it out")
+    eq(hold, 0, "and the peak falls")
+    metered(1.0, 1.0, function() paw.draw.part_peak(a.id) end)
+    click(x, y)
+    eq(select(4, paw.draw.part_peak(a.id)), false, "so does a click on the light")
+    done()
+    paw.cursor.set_part(a)
+    api.scene_forget(0)
+    api.scene_roles(0, { "label", "button", "switch", "knob", "fader", "meter", "peak", "chip" })
+    metered(1.0, 1.0, function() paw.ui.render_scene("mixer", 80, 30, { w = 8, h = 16 }) end)
+    api.scene_end(0, "mixer")
+    s = mixer.geometry.strips[1]
+    eq(select(4, paw.draw.part_peak(a.id)), true, "lit in a window")
+    local held = {}
+    eq(
+      paw.roles.input(
+        0,
+        "mixer",
+        mixer,
+        nil,
+        { kind = "down", x = s.x + s.w - 1.5, y = 1 + s.fader + s.rows + 0.5, button = "left" },
+        held
+      ),
+      true,
+      "the peak takes the click"
+    )
+    eq(select(4, paw.draw.part_peak(a.id)), false, "and puts out the light, as in the terminal")
+    api.scene_forget(0)
+  end
+)
 
 test("a mixer that plays sends its meters, peaks and clip lights as live values and no new scene", function()
   fresh()

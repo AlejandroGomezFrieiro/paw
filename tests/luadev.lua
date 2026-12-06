@@ -39,24 +39,22 @@ return dev
 
 local function gain_script(scale) return GAIN:gsub("SCALE", tostring(scale or 1)) end
 
-test("a device written in Lua is listed among the devices, as lua:<file>", function()
-  fresh()
-  local _, found = scripts({ ["listed_gain.lua"] = gain_script() })
-  eq(#found.errors, 0, "it loaded")
-  eq(found.added[1], "lua:listed_gain", "found")
-  local info
-  for _, t in ipairs(paw.device_types()) do
-    if t.kind == "lua:listed_gain" then info = t end
-  end
-  eq(info and info.name, "Test gain", "with the name it gives")
-  eq(info.format .. " " .. info.category, "lua effect", "as an effect written in Lua")
-  eq(info.params[1].key .. " " .. info.params[1].unit, "gain dB", "with its parameters")
-end)
-
-test("a Lua device's parameters take the words of the kernel's parameter schema", function()
-  fresh()
-  scripts({
-    ["schema_words.lua"] = [[
+test(
+  "a device written in Lua is listed among the devices, as lua:<file>, and its parameters take the words of the kernel's parameter schema",
+  function()
+    fresh()
+    local _, found = scripts({ ["listed_gain.lua"] = gain_script() })
+    eq(#found.errors, 0, "it loaded")
+    eq(found.added[1], "lua:listed_gain", "found")
+    local info
+    for _, t in ipairs(paw.device_types()) do
+      if t.kind == "lua:listed_gain" then info = t end
+    end
+    eq(info and info.name, "Test gain", "with the name it gives")
+    eq(info.format .. " " .. info.category, "lua effect", "as an effect written in Lua")
+    eq(info.params[1].key .. " " .. info.params[1].unit, "gain dB", "with its parameters")
+    scripts({
+      ["schema_words.lua"] = [[
 local dsp = require("paw.dsp")
 local dev = dsp.device {
   params = {
@@ -69,32 +67,32 @@ local dev = dsp.device {
 function dev.process() end
 return dev
 ]],
-  })
-  local info
-  for _, t in ipairs(paw.device_types()) do
-    if t.kind == "lua:schema_words" then info = t end
+    })
+    for _, t in ipairs(paw.device_types()) do
+      if t.kind == "lua:schema_words" then info = t end
+    end
+    local function shown(s) return table.concat({ s.kind, s.min, s.max, s.default, s.steps, s.unit }, " ") end
+    eq(shown(info.params[1]), "continuous 20 20000 440 0 Hz", "a number: its range, default and unit")
+    eq(
+      shown(info.params[2]) .. " " .. info.params[2].choices[2],
+      "enum 0 1 1 1  hard",
+      "a text of choices: the default by name"
+    )
+    eq(shown(info.params[3]) .. " " .. info.params[3].choices[2], "enum 0 1 1 1  on", "a boolean: off and on")
+    eq(shown(info.params[4]), "stepped 1 8 4 7 ", "an integer: whole steps")
+    local dsp = require("paw.dsp")
+    fails(
+      function() dsp.device({ params = { { key = "path", type = "source" } } }) end,
+      "type source",
+      "a type a device has not"
+    )
+    fails(
+      function() dsp.device({ params = { { key = "path", type = "string" } } }) end,
+      "needs its choices",
+      "a text with no choices"
+    )
   end
-  local function shown(s) return table.concat({ s.kind, s.min, s.max, s.default, s.steps, s.unit }, " ") end
-  eq(shown(info.params[1]), "continuous 20 20000 440 0 Hz", "a number: its range, default and unit")
-  eq(
-    shown(info.params[2]) .. " " .. info.params[2].choices[2],
-    "enum 0 1 1 1  hard",
-    "a text of choices: the default by name"
-  )
-  eq(shown(info.params[3]) .. " " .. info.params[3].choices[2], "enum 0 1 1 1  on", "a boolean: off and on")
-  eq(shown(info.params[4]), "stepped 1 8 4 7 ", "an integer: whole steps")
-  local dsp = require("paw.dsp")
-  fails(
-    function() dsp.device({ params = { { key = "path", type = "source" } } }) end,
-    "type source",
-    "a type a device has not"
-  )
-  fails(
-    function() dsp.device({ params = { { key = "path", type = "string" } } }) end,
-    "needs its choices",
-    "a text with no choices"
-  )
-end)
+)
 
 test("a Lua device changes the sound by the numbers it says", function()
   fresh()

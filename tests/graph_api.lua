@@ -28,29 +28,54 @@ end
 
 local function output(part) return api.part_get(part.id).output end
 
-test("paw.graph.connect joins two parts as one undo step and says what it did", function()
-  local p = song()
-  eq({ paw.graph.connect("Bass", "Vocal") }, { true, "Bass: output Master to Vocal" }, "the output of Bass")
-  eq(output(p.bass), p.vocal.id, "Bass plays into Vocal")
-  keys("u")
-  eq(output(p.bass), nil, "one u gives the default output back")
-end)
-
-test("paw.graph.connect into the key of a device makes a side-chain, and disconnect takes it away", function()
+test("each wire that paw.graph.connect or disconnect changes is one undo step that says what it did", function()
   local p = song()
   local key = string.format('@"Bass#%d.key"', p.compressor.id)
-  eq({ paw.graph.connect("Kick", key) }, { true, "Bass: Compressor listens to Kick" }, "the side-chain")
-  eq(api.device_get(p.compressor.id).sidechain, p.kick.id, "the compressor listens to Kick")
+  local function sidechain() return api.device_get(p.compressor.id).sidechain end
+  local function sends(part) return #api.part_get(part.id).sends end
+  local cases = {
+    {
+      "connect",
+      "Bass",
+      "Vocal",
+      nil,
+      "Bass: output Master to Vocal",
+      function() return output(p.bass) end,
+      nil,
+      p.vocal.id,
+    },
+    { "connect", "Kick", key, nil, "Bass: Compressor listens to Kick", sidechain, nil, p.kick.id },
+    {
+      "disconnect",
+      '@"Bass#s1"',
+      "Reverb",
+      nil,
+      "Bass: removed send s1 to Reverb",
+      function() return sends(p.bass) end,
+      1,
+      0,
+    },
+    {
+      "connect",
+      "Vocal",
+      "Reverb",
+      { send = true, level = -12 },
+      "Vocal: send s1 to Reverb at -12.0 dB",
+      function() return api.part_get(p.vocal.id).sends[1] and api.part_get(p.vocal.id).sends[1].level end,
+      nil,
+      -12,
+    },
+  }
+  for _, case in ipairs(cases) do
+    local what = case[1] .. " " .. case[2] .. " " .. case[3]
+    eq({ paw.graph[case[1]](case[2], case[3], case[4]) }, { true, case[5] }, what)
+    eq(case[6](), case[8], what .. ": the project")
+    keys("u")
+    eq(case[6](), case[7], what .. ": one u takes it back")
+  end
+  paw.graph.connect("Kick", key)
   eq({ paw.graph.disconnect("Kick", key) }, { true, "Bass: Compressor listens to no part" }, "no side-chain")
-  eq(api.device_get(p.compressor.id).sidechain, nil, "the side-chain is gone")
-end)
-
-test("paw.graph.disconnect of a send wire removes the send, and of a default output says why not", function()
-  local p = song()
-  eq({ paw.graph.disconnect('@"Bass#s1"', "Reverb") }, { true, "Bass: removed send s1 to Reverb" }, "the send")
-  eq(#api.part_get(p.bass.id).sends, 0, "Bass has no send")
-  keys("u")
-  eq(#api.part_get(p.bass.id).sends, 1, "one u gives the send back")
+  eq(sidechain(), nil, "the side-chain is gone")
   eq(
     { paw.graph.disconnect("Vocal", "master") },
     { false, "Vocal plays into Master by default: connect it to another part to change that" },
@@ -94,21 +119,16 @@ test("each refusal of paw.graph.connect changes nothing and says why, by the nam
       "Bass has no node #" .. (p.compressor.id + 1000),
     },
     { "Kick", "Nobody", 'no part "Nobody"' },
+    {
+      string.format('@"Bass#%d.out2"', p.compressor.id),
+      "Reverb",
+      "compressor has 1 pair; out2 is not one",
+    },
   }
   for _, case in ipairs(cases) do
     eq({ paw.graph.connect(case[1], case[2]) }, { false, case[3] }, case[1] .. " into " .. case[2])
   end
   eq(paw.graph.project().revision, before, "no wire came or went")
-end)
-
-test("paw.graph.connect with send adds a send node at its level", function()
-  local p = song()
-  eq(
-    { paw.graph.connect("Vocal", "Reverb", { send = true, level = -12 }) },
-    { true, "Vocal: send s1 to Reverb at -12.0 dB" },
-    "the new send"
-  )
-  eq(api.part_get(p.vocal.id).sends[1].level, -12, "its level")
 end)
 
 test("an export and an import of the part graph keep a side-chain, and an error names the file and the line", function()
@@ -185,12 +205,4 @@ test("paw.graph.connect from an output pair of a device plays it into a part, an
   eq({ paw.graph.disconnect(port, "Reverb") }, { true, "Vocal: Drums out2 plays into no part" }, "the removal")
   eq(next(api.device_get(kit.id).outputs), nil, "no pair is routed")
   eq({ paw.graph.disconnect(port, "Reverb") }, { false, "no wire from Drums out2 to Reverb" }, "nothing to remove")
-end)
-
-test("paw.graph.connect refuses an output pair that the device does not have", function()
-  local p = song()
-  local ok, why = paw.graph.connect(string.format('@"Bass#%d.out2"', p.compressor.id), "Reverb")
-  eq(ok, false, "a compressor has one pair")
-  eq(why, "compressor has 1 pair; out2 is not one", "the message")
-  eq(api.device_get(p.compressor.id).outputs, {}, "nothing changed")
 end)

@@ -119,29 +119,32 @@ local function trash_dir() return os.getenv("XDG_DATA_HOME") .. "/Trash" end
 
 -- Reading ---------------------------------------------------------------------
 
-test("files: a folder is a buffer: folders first, then files, with what a sound file's header says", function()
-  start()
-  open(root)
-  eq(tb.buf().name, "paw://files" .. root, "named by its folder")
-  local text = lines()
-  eq(text[1]:match("^samples/") ~= nil, true, "folders first: " .. text[1])
-  eq(text[2]:match("^songs/") ~= nil, true, "in order: " .. text[2])
-  local kick = text[row_of("kick.wav")]
-  eq(kick:find("1ch", 1, true) ~= nil and kick:find("8k", 1, true) ~= nil, true, "kick.wav is mono at 8 kHz: " .. kick)
-  eq(kick:match("%d+%.%ds") ~= nil, true, "with its length: " .. kick)
-  eq(text[row_of("notes.txt")]:find("5B", 1, true) ~= nil, true, "a text file has its size only")
-  eq(table.concat(text, "\n"):find(".hidden", 1, true), nil, "files with a dot are left out")
-  keys("g.")
-  eq(table.concat(lines(), "\n"):find(".hidden", 1, true) ~= nil, true, "`g.` shows them")
-  keys("g.")
-  eq(table.concat(lines(), "\n"):find(".hidden", 1, true), nil, "and hides them again")
-end)
-
-test("files: paw started with a folder that is no project lists it, as `:e` does", function()
-  start()
-  paw.open(root .. "/samples") -- what `paw <path>` runs
-  eq(tb.buf().name, "paw://files" .. root .. "/samples", "the folder is the buffer")
-end)
+test(
+  "files: a folder is a buffer: folders first, then files, with what a sound file's header says, as paw started with a folder shows it",
+  function()
+    start()
+    open(root)
+    eq(tb.buf().name, "paw://files" .. root, "named by its folder")
+    local text = lines()
+    eq(text[1]:match("^samples/") ~= nil, true, "folders first: " .. text[1])
+    eq(text[2]:match("^songs/") ~= nil, true, "in order: " .. text[2])
+    local kick = text[row_of("kick.wav")]
+    eq(
+      kick:find("1ch", 1, true) ~= nil and kick:find("8k", 1, true) ~= nil,
+      true,
+      "kick.wav is mono at 8 kHz: " .. kick
+    )
+    eq(kick:match("%d+%.%ds") ~= nil, true, "with its length: " .. kick)
+    eq(text[row_of("notes.txt")]:find("5B", 1, true) ~= nil, true, "a text file has its size only")
+    eq(table.concat(text, "\n"):find(".hidden", 1, true), nil, "files with a dot are left out")
+    keys("g.")
+    eq(table.concat(lines(), "\n"):find(".hidden", 1, true) ~= nil, true, "`g.` shows them")
+    keys("g.")
+    eq(table.concat(lines(), "\n"):find(".hidden", 1, true), nil, "and hides them again")
+    paw.open(root .. "/samples")
+    eq(tb.buf().name, "paw://files" .. root .. "/samples", "paw started with a folder that is no project lists it")
+  end
+)
 
 test("files: a line left alone is no change, and `-` goes up and Enter goes in", function()
   start()
@@ -363,64 +366,45 @@ end)
 
 -- The project's media folder ---------------------------------------------------------------
 
-test("files: the media folder marks what no clip plays, and `:media.unused` lists only that", function()
-  start()
-  local song = home .. "/files-song"
-  sh("rm -rf '" .. song .. "' && mkdir -p '" .. song .. "/media'")
-  sh("cp tests/fixtures/tone-mono-8k.wav '" .. song .. "/media/used.wav'")
-  sh("cp tests/fixtures/shape.wav '" .. song .. "/media/spare-" .. T.scratch_id .. ".wav'")
-  local t = paw.add_part({ name = "Take" })
-  t:add_clip({ start = 0, file = song .. "/media/used.wav" })
-  paw.flush()
-  paw.project.save(song .. "/song.json")
-  keys(":files media<CR>")
-  eq(tb.buf().name, "paw://files" .. song .. "/media", "`:files media` is the project's folder")
-  eq(
-    lines()[row_of("spare-" .. T.scratch_id .. ".wav")]:find("unused", 1, true) ~= nil,
-    true,
-    "the spare file is marked"
-  )
-  eq(lines()[row_of("used.wav")]:find("unused", 1, true), nil, "the one a clip plays is not")
-  keys(":media.unused<CR>")
-  eq(#lines(), 1, "only the unused file is listed: " .. table.concat(lines(), "\n"))
-  keys("dd")
-  write()
-  local spare = "spare-" .. T.scratch_id .. ".wav"
-  eq(exists(song .. "/media/" .. spare), false, "deleted")
-  eq(exists(song .. "/media/used.wav"), true, "and the other is not touched")
-  eq(exists(trash_dir() .. "/files/" .. spare), true, "to the trash")
-end)
-
-test("files: `dd` on an unused take in `:media.unused` and `:w` ask nothing about files changed outside paw", function()
-  start()
-  local song = home .. "/files-folder-song"
-  sh("rm -rf '" .. song .. "' && mkdir -p '" .. song .. "/media'")
-  sh("cp tests/fixtures/tone-mono-8k.wav '" .. song .. "/media/used.wav'")
-  sh("cp tests/fixtures/shape.wav '" .. song .. "/media/Mic-take1.wav'")
-  local t = paw.add_part({ name = "Take" })
-  t:add_clip({ start = 0, file = song .. "/media/used.wav" })
-  paw.flush()
-  paw.project.save(song)
-  advance(1000)
-  keys(":media.unused<CR>")
-  eq(#lines(), 1, "only the unused take is listed: " .. table.concat(lines(), "\n"))
-  keys("dd")
-  write()
-  eq(exists(song .. "/media/Mic-take1.wav"), false, "to the trash")
-  advance(1000)
-  eq(
-    table.concat(api.project_changed_files(), ", "),
-    "",
-    "the trash of paw's file manager is not a change from outside"
-  )
-  keys("<Esc>")
-  paw.ui.focus("arrange")
-  keys(":w<CR>")
-  advance(1000)
-  keys("j")
-  local state = require("paw.views.cmdline").state()
-  eq(state and state.prompt or "", "", "no question")
-end)
+test(
+  "files: the media folder marks what no clip plays, `:media.unused` lists only that, and `dd` there and `:w` ask nothing about files changed outside paw",
+  function()
+    start()
+    local song = home .. "/files-folder-song"
+    sh("rm -rf '" .. song .. "' && mkdir -p '" .. song .. "/media'")
+    sh("cp tests/fixtures/tone-mono-8k.wav '" .. song .. "/media/used.wav'")
+    sh("cp tests/fixtures/shape.wav '" .. song .. "/media/Mic-take1.wav'")
+    local t = paw.add_part({ name = "Take" })
+    t:add_clip({ start = 0, file = song .. "/media/used.wav" })
+    paw.flush()
+    paw.project.save(song)
+    advance(1000)
+    keys(":files media<CR>")
+    eq(tb.buf().name, "paw://files" .. song .. "/media", "`:files media` is the project's folder")
+    eq(lines()[row_of("Mic-take1.wav")]:find("unused", 1, true) ~= nil, true, "the spare take is marked")
+    eq(lines()[row_of("used.wav")]:find("unused", 1, true), nil, "the one a clip plays is not")
+    keys(":media.unused<CR>")
+    eq(#lines(), 1, "only the unused take is listed: " .. table.concat(lines(), "\n"))
+    keys("dd")
+    write()
+    eq(exists(song .. "/media/Mic-take1.wav"), false, "deleted")
+    eq(exists(song .. "/media/used.wav"), true, "and the other is not touched")
+    eq(exists(trash_dir() .. "/files/Mic-take1.wav"), true, "to the trash")
+    advance(1000)
+    eq(
+      table.concat(api.project_changed_files(), ", "),
+      "",
+      "the trash of paw's file manager is not a change from outside"
+    )
+    keys("<Esc>")
+    paw.ui.focus("arrange")
+    keys(":w<CR>")
+    advance(1000)
+    keys("j")
+    local state = require("paw.views.cmdline").state()
+    eq(state and state.prompt or "", "", "no question")
+  end
+)
 
 test("files: `:help files` is the page that says how the file manager works", function()
   start()

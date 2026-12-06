@@ -68,45 +68,45 @@ test("paw.events.stamp changes with an edit at once and with each event, and not
   eq(stamp() ~= edited, true, "an event")
 end)
 
-test("edit.before refuses an edit, and the project is as the turn found it", function()
-  T.fresh()
-  local keep = paw.add_part({ name = "Keep" })
-  turn()
-  local state = api.undo_current()
-  hear("edit.before", function(e)
-    for _, c in ipairs(e.changes) do
-      if c.name == "part.removed" then return false, "parts stay" end
-    end
-  end)
-  local after = hear("edit.after")
-  keep:remove()
-  turn()
-  eq(paw.part("Keep") ~= nil, true, "the part is back")
-  eq(api.undo_current(), state, "and no undo step was made")
-  eq(#after, 0, "edit.after did not hear of it")
-  eq(paw.ui.messages[#paw.ui.messages].text, "not done: parts stay", "the reason is shown")
-  paw.part("Keep").name = "Renamed"
-  turn()
-  eq(paw.part("Renamed") ~= nil, true, "other edits go on")
-end)
-
-test("an edit.before handler's own edits join the step", function()
-  T.fresh()
-  turn()
-  hear("edit.before", function(e)
-    for _, c in ipairs(e.changes) do
-      if c.name == "part.added" then
-        local t = paw.part(c.payload.id)
-        if t and t.name == "raw" then t.name = "cooked" end
+test(
+  "edit.before refuses an edit, and the project is as the turn found it; a handler's own edits join the step",
+  function()
+    T.fresh()
+    local keep = paw.add_part({ name = "Keep" })
+    turn()
+    local state = api.undo_current()
+    hear("edit.before", function(e)
+      for _, c in ipairs(e.changes) do
+        if c.name == "part.removed" then return false, "parts stay" end
       end
-    end
-  end)
-  paw.add_part({ name = "raw" })
-  turn()
-  eq(paw.part("cooked") ~= nil, true, "the handler's answer")
-  paw.undo()
-  eq(#paw.parts(), 0, "one undo takes both away")
-end)
+    end)
+    local after = hear("edit.after")
+    keep:remove()
+    turn()
+    eq(paw.part("Keep") ~= nil, true, "the part is back")
+    eq(api.undo_current(), state, "and no undo step was made")
+    eq(#after, 0, "edit.after did not hear of it")
+    eq(paw.ui.messages[#paw.ui.messages].text, "not done: parts stay", "the reason is shown")
+    paw.part("Keep").name = "Renamed"
+    turn()
+    eq(paw.part("Renamed") ~= nil, true, "other edits go on")
+    T.fresh()
+    turn()
+    hear("edit.before", function(e)
+      for _, c in ipairs(e.changes) do
+        if c.name == "part.added" then
+          local t = paw.part(c.payload.id)
+          if t and t.name == "raw" then t.name = "cooked" end
+        end
+      end
+    end)
+    paw.add_part({ name = "raw" })
+    turn()
+    eq(paw.part("cooked") ~= nil, true, "the handler's answer")
+    paw.undo()
+    eq(#paw.parts(), 0, "one undo takes both away")
+  end
+)
 
 test("undo and redo are heard of, with the states and the step's label", function()
   T.fresh()
@@ -203,38 +203,38 @@ test("selection.changed hears visual mode, its moves and its end", function()
   eq(heard[#heard].count, 0, "nothing selected")
 end)
 
-test("view.opened and view.closed hear views come on and off the screen", function()
-  T.fresh()
-  turn()
-  local opened, closed = hear("view.opened"), hear("view.closed")
-  turn()
-  paw.ui.toggle("mixer")
-  turn()
-  local found = false
-  for _, e in ipairs(opened) do
-    found = found or e.name == "mixer"
+test(
+  "view.opened and view.closed hear views come on and off the screen, ext.loaded and ext.unloaded extensions",
+  function()
+    T.fresh()
+    turn()
+    local opened, closed = hear("view.opened"), hear("view.closed")
+    turn()
+    paw.ui.toggle("mixer")
+    turn()
+    local found = false
+    for _, e in ipairs(opened) do
+      found = found or e.name == "mixer"
+    end
+    eq(found, true, "the mixer opened")
+    paw.ui.toggle("mixer")
+    turn()
+    found = false
+    for _, e in ipairs(closed) do
+      found = found or e.name == "mixer"
+    end
+    eq(found, true, "and closed")
+    local loaded, unloaded = hear("ext.loaded"), hear("ext.unloaded")
+    local dir = T.scratch .. "/hooks-ext"
+    os.execute("mkdir -p '" .. dir .. "'")
+    T.write_file(dir .. "/heard.lua", "paw.command('heard.hi', function() end)")
+    paw.ext.load(dir .. "/heard.lua")
+    eq(loaded[#loaded].name, "heard", "loaded")
+    eq(loaded[#loaded].ok, true, "and how it went")
+    paw.ext.unload("heard")
+    eq(unloaded[#unloaded].name, "heard", "unloaded")
   end
-  eq(found, true, "the mixer opened")
-  paw.ui.toggle("mixer")
-  turn()
-  found = false
-  for _, e in ipairs(closed) do
-    found = found or e.name == "mixer"
-  end
-  eq(found, true, "and closed")
-end)
-
-test("ext.loaded and ext.unloaded are heard", function()
-  local loaded, unloaded = hear("ext.loaded"), hear("ext.unloaded")
-  local dir = T.scratch .. "/hooks-ext"
-  os.execute("mkdir -p '" .. dir .. "'")
-  T.write_file(dir .. "/heard.lua", "paw.command('heard.hi', function() end)")
-  paw.ext.load(dir .. "/heard.lua")
-  eq(loaded[#loaded].name, "heard", "loaded")
-  eq(loaded[#loaded].ok, true, "and how it went")
-  paw.ext.unload("heard")
-  eq(unloaded[#unloaded].name, "heard", "unloaded")
-end)
+)
 
 test("every event the runtime and the kernel emit is in the table of events", function()
   local doc = T.read_file("docs/reference/events.md")

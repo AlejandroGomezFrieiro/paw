@@ -124,7 +124,7 @@ test("an event or a view of an extension that waits loads it, and its handler ge
 end)
 
 test(
-  "a project with a clip of a kind that waits opens and plays as it was saved, and the kind loads its extension",
+  "a project with a clip of a kind that waits opens and plays as it was saved, the kind loads its extension, and a kind trigger is any key of any registry",
   function()
     T.fresh()
     local root = extension(
@@ -159,21 +159,17 @@ test(
     local id = api.clip_list(api.part_list()[1])[1].id
     eq(paw.inspect(api.clip_custom(id).sound), saved, "the clip plays what it saved")
     eq(api.undo_pending(), false, "opening is not an undo step")
+    local pick_root = extension(
+      "lazypick",
+      'return { kind = { { registry = "pickers", key = "lazypick" } } }',
+      'paw.pick.sources:put("lazypick", { desc = "Things", items = function() return {} end })'
+    )
+    paw.ext.use(pick_root)
+    eq(paw.ext.loaded.lazypick, nil, "it waits")
+    eq(paw.pick.sources:get("lazypick").desc, "Things", "asking the registry for the key loads it")
+    eq(paw.ext.loaded.lazypick.loaded_by, "kind pickers lazypick", "and says so")
   end
 )
-
-test("a kind trigger is any key of any registry", function()
-  T.fresh()
-  local root = extension(
-    "lazypick",
-    'return { kind = { { registry = "pickers", key = "lazypick" } } }',
-    'paw.pick.sources:put("lazypick", { desc = "Things", items = function() return {} end })'
-  )
-  paw.ext.use(root)
-  eq(paw.ext.loaded.lazypick, nil, "it waits")
-  eq(paw.pick.sources:get("lazypick").desc, "Things", "asking the registry for the key loads it")
-  eq(paw.ext.loaded.lazypick.loaded_by, "kind pickers lazypick", "and says so")
-end)
 
 test("an extension that waits and fails to load says so once, and its stub stays", function()
   T.start()

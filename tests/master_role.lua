@@ -37,16 +37,13 @@ test("the cursor reaches the master with j from the last part, and leaves it wit
   eq(paw.cursor.on_master(), false, "off the master")
 end)
 
-test("the arrange view draws the master that the cursor is on", function()
+test("the arrange view and the mixer draw the master that the cursor is on, and the geometry gives its id", function()
   local MASTER = song()
   paw.cursor.set_part(MASTER)
   paw.ui.focus("arrange")
   T.settle()
   eq(T.screen():find("Master", 1, true) ~= nil, true, "the master row is on the screen")
-end)
-
-test("the mixer draws the master strip that the cursor is on", function()
-  local MASTER = song()
+  eq(paw.ui.views:get("arrange").geometry.layout.master.id, MASTER, "the master row of the geometry")
   paw.ui.show("mixer")
   T.after(function() paw.ui.hide("mixer") end)
   paw.cursor.set_part(MASTER)
@@ -110,15 +107,6 @@ test("the grid of the arrange view and of the mixer reaches the master past the 
     eq(paw.cursor.part_id(), MASTER, view .. ": a row past the last part is the master")
     eq(paw.cursor.on_master(), true, view .. ": the cursor says so")
   end
-end)
-
-test("the geometry of the arrange view gives the master its id", function()
-  local MASTER = song()
-  paw.cursor.set_part(MASTER)
-  paw.ui.focus("arrange")
-  T.settle()
-  T.screen()
-  eq(paw.ui.views:get("arrange").geometry.layout.master.id, MASTER, "the master row")
 end)
 
 test("a send menu does not offer the master, whatever its id", function()
