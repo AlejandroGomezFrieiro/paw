@@ -83,88 +83,85 @@ local function riff()
   return part, clip
 end
 
-test("editor: a spec is checked, and an unknown field is refused with its name", function()
-  start()
-  local cases = {
-    { { kinds = { "midi" }, placement = "view", view = "x", colour = "red" }, "unknown field `colour`" },
-    { { placement = "view", view = "x" }, "kinds" },
-    { { kinds = { "midi" }, placement = "window", view = "x" }, "placement" },
-    { { kinds = { "midi" }, placement = "view" }, "`view`" },
-    { { kinds = { "midi" }, placement = "tool" }, "program" },
-    { { kinds = { "midi" }, placement = "view", view = "x", live = 1 }, "`live`" },
-    { { kinds = { "midi" }, placement = "program", program = { name = "p", argv = { "p" } } }, "exchange" },
-    { { kinds = { "midi" }, placement = "view", view = "x", default = true }, "pianoroll" },
-  }
-  for _, case in ipairs(cases) do
-    fails(function() paw.editor.define("broken", case[1]) end, case[2], case[2])
+test(
+  "editor: a spec is checked and an unknown field is refused with its name; each kind has a default, and paw.opt.editors overrides it",
+  function()
+    start()
+    local cases = {
+      { { kinds = { "midi" }, placement = "view", view = "x", colour = "red" }, "unknown field `colour`" },
+      { { placement = "view", view = "x" }, "kinds" },
+      { { kinds = { "midi" }, placement = "window", view = "x" }, "placement" },
+      { { kinds = { "midi" }, placement = "view" }, "`view`" },
+      { { kinds = { "midi" }, placement = "tool" }, "program" },
+      { { kinds = { "midi" }, placement = "view", view = "x", live = 1 }, "`live`" },
+      { { kinds = { "midi" }, placement = "program", program = { name = "p", argv = { "p" } } }, "exchange" },
+      { { kinds = { "midi" }, placement = "view", view = "x", default = true }, "pianoroll" },
+    }
+    for _, case in ipairs(cases) do
+      fails(function() paw.editor.define("broken", case[1]) end, case[2], case[2])
+    end
+    eq(paw.editor.get("broken"), nil, "no broken editor is kept")
+    note_list()
+    eq(paw.editor.default("midi").name, "pianoroll", "the piano roll is the default of MIDI clips")
+    local names = {}
+    for _, e in ipairs(paw.editor.list("midi")) do
+      names[#names + 1] = e.name
+    end
+    eq(table.concat(names, " "), "eventlist notelist pianoroll", "the editors of MIDI clips")
+    paw.opt.editors = { midi = "notelist" }
+    eq(paw.editor.default("midi").name, "notelist", "the option chooses another")
+    local _, clip = riff()
+    T.keys("<CR>")
+    eq(paw.ui.focused, "notelist", "Enter on a clip opens the editor that the option chooses")
+    local subject = paw.editor.current()
+    eq(
+      subject.editor .. " " .. tostring(subject.clip == clip.id) .. " " .. subject.cursor.pitch,
+      "notelist true 60",
+      "the subject of the focused editor"
+    )
+    eq(subject.owner, clip:get().part, "the part that owns the clip")
   end
-  eq(paw.editor.get("broken"), nil, "no broken editor is kept")
-end)
+)
 
-test("editor: each kind has a default, and paw.opt.editors overrides it", function()
-  start()
-  note_list()
-  eq(paw.editor.default("midi").name, "pianoroll", "the piano roll is the default of MIDI clips")
-  local names = {}
-  for _, e in ipairs(paw.editor.list("midi")) do
-    names[#names + 1] = e.name
+test(
+  "editor: :editor opens the clip in a named editor, its picker lists the editors, and a tool or program editor is refused in words",
+  function()
+    start()
+    note_list()
+    local _, clip = riff()
+    T.keys(":editor notelist<CR>")
+    eq(paw.ui.focused, "notelist", ":editor notelist opens the note list")
+    eq(paw.ui.views:get("notelist").clip_id, clip.id, "on the clip under the cursor")
+    eq(paw.ui.message.text, "riff in Note list", "and says so")
+    T.keys(":editor<CR>")
+    eq(paw.ui.float and paw.ui.float.title, "Editors of midi clips", "without a name, a picker")
+    T.keys("piano<CR>")
+    eq(paw.ui.focused, "pianoroll", "the editor chosen in the picker opens")
+    eq(paw.ui.views:get("pianoroll").clip_id, clip.id, "on the clip of the editor before")
+    T.keys(":editor nothing<CR>")
+    eq(paw.ui.message.text, "no editor nothing: `:editor` lists those of midi clips", "an unknown name is said")
+    define("drawtool", {
+      kinds = { "midi" },
+      placement = "tool",
+      title = "Draw tool",
+      live = 1,
+      program = { name = "drawtool", argv = { "drawtool", "{socket}" } },
+    })
+    define("outside", {
+      kinds = { "midi" },
+      placement = "program",
+      title = "Outside",
+      exchange = "midi",
+      returns = "take",
+      program = { name = "outside", argv = { "outside", "{file}" } },
+    })
+    T.keys(":editor drawtool<CR>")
+    eq(paw.ui.message.text, "Draw tool: this paw cannot host a tool view yet", "a tool editor")
+    T.keys(":editor outside<CR>")
+    eq(paw.ui.message.text, "Outside: this paw cannot run an outside program as an editor yet", "a program editor")
+    eq(paw.ui.focused, "pianoroll", "and the window stays")
   end
-  eq(table.concat(names, " "), "eventlist notelist pianoroll", "the editors of MIDI clips")
-  paw.opt.editors = { midi = "notelist" }
-  eq(paw.editor.default("midi").name, "notelist", "the option chooses another")
-  local _, clip = riff()
-  T.keys("<CR>")
-  eq(paw.ui.focused, "notelist", "Enter on a clip opens the editor that the option chooses")
-  local subject = paw.editor.current()
-  eq(
-    subject.editor .. " " .. tostring(subject.clip == clip.id) .. " " .. subject.cursor.pitch,
-    "notelist true 60",
-    "the subject of the focused editor"
-  )
-  eq(subject.owner, clip:get().part, "the part that owns the clip")
-end)
-
-test("editor: :editor opens the clip in a named editor, and its picker lists the editors", function()
-  start()
-  note_list()
-  local _, clip = riff()
-  T.keys(":editor notelist<CR>")
-  eq(paw.ui.focused, "notelist", ":editor notelist opens the note list")
-  eq(paw.ui.views:get("notelist").clip_id, clip.id, "on the clip under the cursor")
-  eq(paw.ui.message.text, "riff in Note list", "and says so")
-  T.keys(":editor<CR>")
-  eq(paw.ui.float and paw.ui.float.title, "Editors of midi clips", "without a name, a picker")
-  T.keys("piano<CR>")
-  eq(paw.ui.focused, "pianoroll", "the editor chosen in the picker opens")
-  eq(paw.ui.views:get("pianoroll").clip_id, clip.id, "on the clip of the editor before")
-  T.keys(":editor nothing<CR>")
-  eq(paw.ui.message.text, "no editor nothing: `:editor` lists those of midi clips", "an unknown name is said")
-end)
-
-test("editor: an editor of placement tool or program says that this paw cannot open it yet", function()
-  start()
-  riff()
-  define("drawtool", {
-    kinds = { "midi" },
-    placement = "tool",
-    title = "Draw tool",
-    live = 1,
-    program = { name = "drawtool", argv = { "drawtool", "{socket}" } },
-  })
-  define("outside", {
-    kinds = { "midi" },
-    placement = "program",
-    title = "Outside",
-    exchange = "midi",
-    returns = "take",
-    program = { name = "outside", argv = { "outside", "{file}" } },
-  })
-  T.keys(":editor drawtool<CR>")
-  eq(paw.ui.message.text, "Draw tool: this paw cannot host a tool view yet", "a tool editor")
-  T.keys(":editor outside<CR>")
-  eq(paw.ui.message.text, "Outside: this paw cannot run an outside program as an editor yet", "a program editor")
-  eq(paw.ui.focused, "arrange", "and the window stays")
-end)
+)
 
 test("editor: a second note editor gets Ex ranges and diagnostics with real keys", function()
   start()
@@ -224,13 +221,18 @@ test("editor: \\v shows the clip of the roll in the event list in the same windo
 end)
 
 test(
-  "editor: E in the roll shows the event list in its window, and the list changes a cell as one undo step",
+  "editor: E in the roll shows the event list in its window, K names its cells, and the list changes a cell as one undo step",
   function()
     start()
     local _, clip = riff()
     T.keys("<CR>E")
     eq(paw.ui.focused, "eventlist", "E shows the list")
     eq(#L.windows(), 1, "in the window of the roll")
+    T.keys("K")
+    local text = T.hover_text()
+    eq(text:find("Length  1", 1, true) ~= nil, true, "K names each cell of the row, the length too: " .. text)
+    eq(text:find("Which   C4", 1, true) ~= nil, true, "and the pitch")
+    paw.ui.close()
     T.keys("lll")
     T.keys("<CR>")
     T.keys("<C-u>99<CR>")
@@ -275,16 +277,6 @@ test("editor: no column of the event list cuts a value, and a narrow window leav
   eq(paw.ui.focused, "eventlist", "the list has the keys")
   T.expect_screen("eventlist-narrow-80", 80, 24, { rows = { 1, 6 }, cols = { 41, 80 } })
   T.expect_screen("eventlist-wide-120", 120, 24, { rows = { 1, 6 }, cols = { 61, 120 } })
-end)
-
-test("editor: K in the event list names each cell of the row, the length too", function()
-  start()
-  riff()
-  T.keys("<CR>E")
-  T.keys("K")
-  local text = T.hover_text()
-  eq(text:find("Length  1", 1, true) ~= nil, true, "K gives the length: " .. text)
-  eq(text:find("Which   C4", 1, true) ~= nil, true, "and the pitch")
 end)
 
 test("editor: a key that does not move the cursor moves no other window of the clip", function()

@@ -36,29 +36,38 @@ local function states()
   return out
 end
 
-test("opening a project starts no bake until the first edit, and :bakes says why it waits", function()
-  local dir = stretched_project("held", 77, true)
-  paw.project.load(dir)
-  T.advance(1000)
-  eq(states(), { "held background stretching source.wav" }, "the stretch is held after the open")
-  local clip = paw.parts()[1]:clips()[1]
-  eq(clip.preview, true, "the clip plays its rough preview, not an old version")
-  T.keys("<Esc>:bakes<CR>")
-  eq(
-    T.screen():find("held  stretching render%d+%.wav: waits for the first edit, or :bakes run") ~= nil,
-    true,
-    ":bakes shows the held bake and why it waits"
-  )
-  T.keys("q")
-  T.keys(":t1 mute<CR>")
-  eq(paw.parts()[1].mute, true, "the first edit, by its keys")
-  T.advance_until(
-    function() return not api.clip_get(clip.id).stretching end,
-    "the first edit lets the stretch start, and it is made",
-    5000
-  )
-  eq(paw.bakes.list()[1].state, "ready", "the bake is made")
-end)
+test(
+  "opening a project starts no bake until the first edit, and :bakes says why it waits and when nothing waits",
+  function()
+    local dir = stretched_project("held", 77, true)
+    paw.project.load(dir)
+    T.advance(1000)
+    eq(states(), { "held background stretching source.wav" }, "the stretch is held after the open")
+    local clip = paw.parts()[1]:clips()[1]
+    eq(clip.preview, true, "the clip plays its rough preview, not an old version")
+    T.keys("<Esc>:bakes<CR>")
+    eq(
+      T.screen():find("held  stretching render%d+%.wav: waits for the first edit, or :bakes run") ~= nil,
+      true,
+      ":bakes shows the held bake and why it waits"
+    )
+    T.keys("q")
+    T.keys(":t1 mute<CR>")
+    eq(paw.parts()[1].mute, true, "the first edit, by its keys")
+    T.advance_until(
+      function() return not api.clip_get(clip.id).stretching end,
+      "the first edit lets the stretch start, and it is made",
+      5000
+    )
+    eq(paw.bakes.list()[1].state, "ready", "the bake is made")
+    T.keys(":bakes<CR>")
+    eq(paw.ui.messages[#paw.ui.messages].text, "no bake runs or waits (1 bake made)", "nothing runs or waits")
+    T.keys(":bakes run<CR>")
+    eq(paw.ui.messages[#paw.ui.messages].text, "no bake waits for the first edit", "a run has none to start")
+    T.keys(":bakes now<CR>")
+    eq(paw.ui.messages[#paw.ui.messages].text, "usage: bakes, bakes run or bakes retry", "a wrong word says the usage")
+  end
+)
 
 test("an edit of the user in the same turn as the open lets the bakes start", function()
   local dir = stretched_project("same", 83, true)
@@ -79,21 +88,6 @@ test("a held bake that the song plays starts at once", function()
   T.after(paw.transport.stop)
   T.until_(function() return paw.bakes.list()[1].state ~= "held" end, "the song wants the stretch")
   eq(paw.bakes.list()[1].why, "playing", "it is wanted because the song plays it")
-end)
-
-test(":bakes run starts the held bakes and says how many, and :bakes says when nothing waits", function()
-  local dir = stretched_project("run", 79, true)
-  paw.project.load(dir)
-  T.settle()
-  T.keys("<Esc>:bakes run<CR>")
-  eq(paw.ui.messages[#paw.ui.messages].text, "1 held bake start now", "the message counts them")
-  T.advance_until(function() return paw.bakes.list()[1].state == "ready" end, "the stretch is made", 5000)
-  T.keys(":bakes<CR>")
-  eq(paw.ui.messages[#paw.ui.messages].text, "no bake runs or waits (1 bake made)", "nothing runs or waits")
-  T.keys(":bakes run<CR>")
-  eq(paw.ui.messages[#paw.ui.messages].text, "no bake waits for the first edit", "a second run has none")
-  T.keys(":bakes now<CR>")
-  eq(paw.ui.messages[#paw.ui.messages].text, "usage: bakes, bakes run or bakes retry", "a wrong word says the usage")
 end)
 
 test("a stretch that the cache keeps plays at once after the open, with no preview and no bake", function()
@@ -133,17 +127,6 @@ test("a stretch kept from other bytes of its file shows as stale and waits for t
   paw.add_part({ name = "edit" })
   T.advance_until(function() return not api.clip_get(clip.id).stretching end, "the first edit makes it again", 5000)
   eq({ paw.bakes.list()[1].stale, api.clip_get(clip.id).stale }, { false, nil }, "made again, it is not stale")
-end)
-
-test("an edit that a handler makes as the project loads does not let the bakes start", function()
-  local dir = stretched_project("fixed", 82, true)
-  local id = paw.on("project.loaded", function() paw.parts()[1].name = "fixed" end)
-  T.after(function() paw.off(id) end)
-  paw.project.load(dir)
-  T.settle()
-  T.advance(1000)
-  eq(paw.parts()[1].name, "fixed", "the handler fixed the project as it loaded")
-  eq(states(), { "held background stretching source.wav" }, "the fix is not an edit of the user")
 end)
 
 test("a handler that settles as the project loads counts its fixes once, and the bakes stay held", function()
@@ -210,15 +193,23 @@ test("recovering a safety copy does not let the bakes start", function()
   eq(states(), { "held background stretching source.wav" }, "a recovered copy opens as a project does")
 end)
 
-test("a project put aside and brought back keeps its open gate", function()
-  local dir = stretched_project("shelved", 85, true)
-  paw.project.load(dir)
-  T.settle()
-  eq(paw.bakes.run(), 1, "the held stretch may start")
-  api.project_shelve()
-  api.project_unshelve()
-  eq(paw.bakes.list()[1].state, "waiting", "the gate is open again, so the stretch is not held")
-end)
+test(
+  ":bakes run starts the held bakes and says how many, and a project put aside and brought back keeps its open gate",
+  function()
+    local dir = stretched_project("shelved", 85, true)
+    paw.project.load(dir)
+    T.settle()
+    T.keys("<Esc>:bakes run<CR>")
+    eq(
+      paw.ui.messages[#paw.ui.messages].text,
+      "1 held bake start now",
+      ":bakes run starts the held stretch and counts it"
+    )
+    api.project_shelve()
+    api.project_unshelve()
+    eq(paw.bakes.list()[1].state, "waiting", "the gate is open again, so the stretch is not held")
+  end
+)
 
 test("the key of a bake's job is the hash that the kernel gives the same job", function()
   local golden = "765f75d4e2cd73eb42a8b17026510ba6913b024dcec1d413eb5ca46ddaf7bc41"

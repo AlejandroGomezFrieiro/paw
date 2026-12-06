@@ -5,7 +5,7 @@ local scratch = T.scratch
 local paw = require("paw")
 local api = paw.api
 
-test("command lines parse into arguments", function()
+test("command lines parse into arguments, and custom commands, mappings and counts work", function()
   local name, args = paw.commands.parse('part.add "Lead Guitar" volume=-6 solo=true note="two words" plain')
   eq(name, "part.add", "name")
   eq(args[1], "Lead Guitar", "quoted positional")
@@ -15,9 +15,6 @@ test("command lines parse into arguments", function()
   eq(args[2], "plain", "second positional")
   local _, raw = paw.commands.parse("lua  return 1 + 1 ")
   eq(raw[1], "return 1 + 1", "raw commands keep their text")
-end)
-
-test("custom commands, mappings and counts work", function()
   fresh()
   local got
   paw.command("test.echo", function(ctx) got = { ctx.args[1], ctx.args.loud, ctx.count } end, { desc = "test" })

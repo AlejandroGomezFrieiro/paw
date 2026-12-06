@@ -167,17 +167,22 @@ end
 
 for _, size in ipairs({ { 80, 24 }, { 120, 40 } }) do
   local w, h = size[1], size[2]
-  test("at " .. w .. "x" .. h .. " the graph window of a short chain has the height of its content", function()
-    T.start()
-    open(short_chain())
-    T.expect_screen("short_" .. w .. "x" .. h, w, h, { styles = false })
-  end)
-  test("at " .. w .. "x" .. h .. " the graph window of a long chain takes the free rows", function()
-    T.start()
-    open(guitar_bus())
-    keys("zR")
-    T.expect_screen("long_" .. w .. "x" .. h, w, h, { styles = false })
-  end)
+  test(
+    "at "
+      .. w
+      .. "x"
+      .. h
+      .. " the graph window of a short chain has the height of its content, and of a long one takes the free rows",
+    function()
+      T.start()
+      open(short_chain())
+      T.expect_screen("short_" .. w .. "x" .. h, w, h, { styles = false })
+      T.start()
+      open(guitar_bus())
+      keys("zR")
+      T.expect_screen("long_" .. w .. "x" .. h, w, h, { styles = false })
+    end
+  )
 end
 
 test(
@@ -200,22 +205,6 @@ test(
   end
 )
 
-test("folding and opening the chain changes the height of the graph window", function()
-  T.start()
-  open(guitar_bus())
-  local function height()
-    for _, rect in ipairs(paw.ui.arrange(120, 60)) do
-      if rect.name == "devices" then return rect.h end
-    end
-  end
-  local folded = height()
-  keys("zR")
-  local open_height = height()
-  eq(open_height > folded, true, "zR opens the splits and the window grows: " .. folded .. " to " .. open_height)
-  keys("zM")
-  eq(height(), folded, "zM folds them and the window has the folded height again")
-end)
-
 test("in a narrow window the devices view is an outline, one row for each node", function()
   T.start()
   paw.cursor.set_part(vocal())
@@ -226,69 +215,79 @@ test("in a narrow window the devices view is an outline, one row for each node",
   T.expect_screen("vocal_outline", 110, H, { cols = { 71, 110 } })
 end)
 
-test("l and h go along the signal, j and k across the branches, and the path to the cursor opens", function()
-  T.start()
-  local t = guitar_bus()
-  open(t)
-  local view = paw.ui.views:get("devices")
-  local function at()
-    local node = view:node().node
-    return node.kind == "device" and node.summary or node.name
+test(
+  "zR and zM change the height of the graph window; l and h go along the signal, j and k across the branches, and the path to the cursor opens",
+  function()
+    T.start()
+    local t = guitar_bus()
+    open(t)
+    local view = paw.ui.views:get("devices")
+    local function at()
+      local node = view:node().node
+      return node.kind == "device" and node.summary or node.name
+    end
+    local function height()
+      for _, rect in ipairs(paw.ui.arrange(120, 60)) do
+        if rect.name == "devices" then return rect.h end
+      end
+    end
+    local folded = height()
+    keys("zR")
+    local open_height = height()
+    eq(open_height > folded, true, "zR opens the splits and the window grows: " .. folded .. " to " .. open_height)
+    keys("zM")
+    eq(height(), folded, "zM folds them and the window has the folded height again")
+    eq(at(), "HP 90 · LP 9k", "the cursor starts on the first device")
+    keys("2l")
+    eq(at(), "Tame", "2l: the band split, folded")
+    keys("zo")
+    keys("l")
+    eq(at(), "1 Low", "in an open split, l goes to its first branch")
+    keys("l")
+    eq(at(), "Low comp", "and then to its device")
+    keys("j")
+    eq(at(), "Mud 400", "j: the same place in the branch below")
+    keys("k")
+    eq(at(), "Low comp", "k: back up")
+    keys("zc")
+    eq(at(), "Tame", "zc folds the split around the cursor, and the cursor goes to it")
+    keys("G")
+    eq(at(), "Glue", "G: the last node, the rack, folded")
+    keys("gg")
+    eq(at(), "HP 90 · LP 9k", "gg: the first")
+    keys("zR")
+    keys("G")
+    eq(at(), "Meter", "with all open, G goes into the rack")
+    eq(view:path()[1].node.name, "Glue", "and the path starts at the rack")
   end
-  eq(at(), "HP 90 · LP 9k", "the cursor starts on the first device")
-  keys("2l")
-  eq(at(), "Tame", "2l: the band split, folded")
-  keys("zo")
-  keys("l")
-  eq(at(), "1 Low", "in an open split, l goes to its first branch")
-  keys("l")
-  eq(at(), "Low comp", "and then to its device")
-  keys("j")
-  eq(at(), "Mud 400", "j: the same place in the branch below")
-  keys("k")
-  eq(at(), "Low comp", "k: back up")
-  keys("zc")
-  eq(at(), "Tame", "zc folds the split around the cursor, and the cursor goes to it")
-  keys("G")
-  eq(at(), "Glue", "G: the last node, the rack, folded")
-  keys("gg")
-  eq(at(), "HP 90 · LP 9k", "gg: the first")
-  keys("zR")
-  keys("G")
-  eq(at(), "Meter", "with all open, G goes into the rack")
-  eq(view:path()[1].node.name, "Glue", "and the path starts at the rack")
-end)
+)
 
-test("Enter goes to the inspector, which shows the node under the cursor", function()
-  T.start()
-  local t = guitar_bus()
-  open(t)
-  local inspector = paw.ui.views:get("inspector")
-  keys("l")
-  keys("<CR>")
-  eq(paw.ui.focused, "inspector", "the inspector has the keys")
-  local device, row = inspector:selected()
-  eq(device and device:get().meta.preset, "Thump 131", "on the device under the cursor")
-  eq(row.param, nil, "on its heading")
-  keys("<C-w>k")
-  eq(paw.ui.focused, "devices", "Ctrl-w k goes back to the graph above it")
-  keys("l")
-  local place = inspector:node()
-  eq(place.chain_split.name, "Tame", "on a split, the inspector shows it")
-end)
-
-test("x on a split cuts the split with its devices, and u brings it back", function()
-  T.start()
-  local t = guitar_bus()
-  open(t)
-  keys("2l")
-  local before = #api.part_get(t.id).devices
-  keys("x")
-  eq(#api.part_get(t.id).devices, before - 3, "the three devices of the band split go")
-  eq(tostring(paw.ui.message and paw.ui.message.text), "cut Tame", "the message says what went")
-  keys("u")
-  eq(#api.part_get(t.id).devices, before, "one undo brings them back")
-end)
+test(
+  "Enter goes to the inspector, which shows the node under the cursor, and x on a split cuts it with its devices in one undo step",
+  function()
+    T.start()
+    local t = guitar_bus()
+    open(t)
+    local inspector = paw.ui.views:get("inspector")
+    keys("l")
+    keys("<CR>")
+    eq(paw.ui.focused, "inspector", "the inspector has the keys")
+    local device, row = inspector:selected()
+    eq(device and device:get().meta.preset, "Thump 131", "on the device under the cursor")
+    eq(row.param, nil, "on its heading")
+    keys("<C-w>k")
+    eq(paw.ui.focused, "devices", "Ctrl-w k goes back to the graph above it")
+    keys("l")
+    local place = inspector:node()
+    eq(place.chain_split.name, "Tame", "on a split, the inspector shows it")
+    local before = #api.part_get(t.id).devices
+    keys("x")
+    eq(#api.part_get(t.id).devices, before - 3, "the three devices of the band split go")
+    eq(tostring(paw.ui.message and paw.ui.message.text), "cut Tame", "the message says what went")
+    keys("u")
+    eq(#api.part_get(t.id).devices, before, "one undo brings them back")
+  end
+)
 
 test("K on a split of a kind that no loaded extension defines says that it plays its first branch, and why", function()
   T.start()

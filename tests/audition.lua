@@ -54,154 +54,140 @@ end
 
 -- The picker -------------------------------------------------------------------
 
-test("a picker hears the item the selection rests on, once, after the delay", function()
-  start()
-  local calls = {}
-  paw.pick({
-    title = "Sounds",
-    items = { "one", "two", "three", "four" },
-    audition = function(item)
-      calls[#calls + 1] = item
-      return "hearing " .. item
-    end,
-    on_choose = function() end,
-  })
-  eq(#calls, 0, "nothing is heard before the selection has rested")
-  keys("<C-n><C-n>")
-  eq(#calls, 0, "moving on before the delay hears nothing")
-  T.advance_until(function() return #calls > 0 end, "then it is heard", 5000)
-  advance(paw.opt.audition_delay + 100)
-  eq(table.concat(calls, " "), "three", "only the item rested on")
-  eq(heard().label, "hearing three", "the label the pane shows")
-  local screen = table.concat(api.ui_snapshot(120, 30), "\n")
-  eq(screen:find("♪ hearing three", 1, true) ~= nil, true, "the pane says what plays")
-  eq(screen:find("C-Space hear", 1, true) ~= nil, true, "the footer names the key")
-  keys("<Esc>")
-end)
-
-test("Ctrl-Space turns hearing off and on, and the picker remembers it", function()
-  start()
-  local calls = 0
-  local spec = {
-    title = "Sounds",
-    items = { "one", "two" },
-    audition = function() calls = calls + 1 end,
-    on_choose = function() end,
-  }
-  paw.pick(spec)
-  keys("<C-Space>")
-  eq(heard().on, false, "off")
-  keys("<C-n>")
-  advance(paw.opt.audition_delay + 100)
-  eq(calls, 0, "nothing is heard while it is off")
-  eq(
-    table.concat(api.ui_snapshot(120, 30), "\n"):find("off · Ctrl-Space hears", 1, true) ~= nil,
-    true,
-    "the pane says it is off"
-  )
-  keys("<Esc>")
-  paw.pick(spec)
-  eq(heard().on, false, "still off when opened again")
-  keys("<C-Space>")
-  T.advance_until(function() return calls == 1 end, "on again, it hears the item under the selection", 5000)
-  keys("<Esc>")
-end)
+test(
+  "a picker hears the item the selection rests on, once, after the delay, and Ctrl-Space turns hearing off and on",
+  function()
+    start()
+    local calls = {}
+    paw.pick({
+      title = "Sounds",
+      items = { "one", "two", "three", "four" },
+      audition = function(item)
+        calls[#calls + 1] = item
+        return "hearing " .. item
+      end,
+      on_choose = function() end,
+    })
+    eq(#calls, 0, "nothing is heard before the selection has rested")
+    keys("<C-n><C-n>")
+    eq(#calls, 0, "moving on before the delay hears nothing")
+    T.advance_until(function() return #calls > 0 end, "then it is heard", 5000)
+    advance(paw.opt.audition_delay + 100)
+    eq(table.concat(calls, " "), "three", "only the item rested on")
+    eq(heard().label, "hearing three", "the label the pane shows")
+    local screen = table.concat(api.ui_snapshot(120, 30), "\n")
+    eq(screen:find("♪ hearing three", 1, true) ~= nil, true, "the pane says what plays")
+    eq(screen:find("C-Space hear", 1, true) ~= nil, true, "the footer names the key")
+    keys("<Esc>")
+    local calls = 0
+    local spec = {
+      title = "Sounds",
+      items = { "one", "two" },
+      audition = function() calls = calls + 1 end,
+      on_choose = function() end,
+    }
+    paw.pick(spec)
+    keys("<C-Space>")
+    eq(heard().on, false, "off")
+    keys("<C-n>")
+    advance(paw.opt.audition_delay + 100)
+    eq(calls, 0, "nothing is heard while it is off")
+    eq(
+      table.concat(api.ui_snapshot(120, 30), "\n"):find("off · Ctrl-Space hears", 1, true) ~= nil,
+      true,
+      "the pane says it is off"
+    )
+    keys("<Esc>")
+    paw.pick(spec)
+    eq(heard().on, false, "still off when opened again")
+    keys("<C-Space>")
+    T.advance_until(function() return calls == 1 end, "on again, it hears the item under the selection", 5000)
+    keys("<Esc>")
+  end
+)
 
 -- Presets ----------------------------------------------------------------------
 
-test("a preset is heard as a trial over the part's own bar, and Escape leaves no trace", function()
-  start()
-  local t = keys_part()
-  local device = t:devices()[1]
-  local before = api.device_get(device.id).params.cutoff
-  local undo = api.undo_current()
-  paw.fx.pick(device)
-  keys("Pluck")
-  T.advance_until(function() return heard() and heard().item ~= nil end, "it is heard", 5000)
-  eq(api.device_get(device.id).params.cutoff, 3000, "the preset is loaded")
-  eq(api.trial_active(), true, "as a trial")
-  local now = paw.audition.state()
-  eq(now.kind .. " " .. pitches(now.notes), "phrase C4 E4 G4", "the part's bar plays")
-  eq(heard().label, "Pluck · loop bar 1", "and the pane says so")
-  T.advance_until(function() return #paw.audition.heard >= 3 end, "its notes reach the part", 5000)
-  eq(paw.audition.heard[1].part, t.id, "through the part")
-  keys("<Esc>")
-  eq(api.device_get(device.id).params.cutoff, before, "Escape puts the device back")
-  eq(api.trial_active(), false, "the trial is over")
-  eq(api.undo_current(), undo, "no undo step was made")
-  eq(paw.audition.state(), nil, "and nothing plays")
-end)
-
-test("choosing the preset heard keeps it as one undo step", function()
-  start()
-  local t = keys_part()
-  local device = t:devices()[1]
-  local before = api.device_get(device.id).params.cutoff
-  paw.fx.pick(device)
-  keys("Sub bass")
-  T.advance_until(function() return heard() and heard().item ~= nil end, "the selection to be heard", 5000)
-  keys("<CR>")
-  eq(api.device_get(device.id).params.cutoff, 400, "the preset stays")
-  eq(api.trial_active(), false, "the trial is over")
-  keys("u")
-  eq(api.device_get(device.id).params.cutoff, before, "one undo takes it back")
-end)
-
-test("moving through presets keeps the bar going and swaps only the sound", function()
-  start()
-  local t = keys_part()
-  local device = t:devices()[1]
-  paw.fx.pick(device)
-  keys("Pluck")
-  T.advance_until(function() return heard() and heard().item ~= nil end, "the selection to be heard", 5000)
-  local first = paw.audition.state()
-  keys("<C-u>Saw")
-  T.advance_until(
-    function() return heard() and heard().label == "Saw bass · loop bar 1" end,
-    "the next preset is heard",
-    5000
-  )
-  eq(api.device_get(device.id).params.cutoff, 900, "and loaded")
-  eq(paw.audition.state().notes == first.notes, true, "over the same phrase, not started again")
-  keys("<Esc>")
-end)
+test(
+  "a preset is heard as a trial over the part's own bar: Escape leaves no trace, a move swaps only the sound, and the one chosen is one undo step",
+  function()
+    start()
+    local t = keys_part()
+    local device = t:devices()[1]
+    local before = api.device_get(device.id).params.cutoff
+    local undo = api.undo_current()
+    paw.fx.pick(device)
+    keys("Pluck")
+    T.advance_until(function() return heard() and heard().item ~= nil end, "it is heard", 5000)
+    eq(api.device_get(device.id).params.cutoff, 3000, "the preset is loaded")
+    eq(api.trial_active(), true, "as a trial")
+    local now = paw.audition.state()
+    eq(now.kind .. " " .. pitches(now.notes), "phrase C4 E4 G4", "the part's bar plays")
+    eq(heard().label, "Pluck · loop bar 1", "and the pane says so")
+    T.advance_until(function() return #paw.audition.heard >= 3 end, "its notes reach the part", 5000)
+    eq(paw.audition.heard[1].part, t.id, "through the part")
+    keys("<Esc>")
+    eq(api.device_get(device.id).params.cutoff, before, "Escape puts the device back")
+    eq(api.trial_active(), false, "the trial is over")
+    eq(api.undo_current(), undo, "no undo step was made")
+    eq(paw.audition.state(), nil, "and nothing plays")
+    paw.fx.pick(device)
+    keys("Pluck")
+    T.advance_until(function() return heard() and heard().item ~= nil end, "the selection to be heard", 5000)
+    local first = paw.audition.state()
+    keys("<C-u>Saw")
+    T.advance_until(
+      function() return heard() and heard().label == "Saw bass · loop bar 1" end,
+      "the next preset is heard",
+      5000
+    )
+    eq(api.device_get(device.id).params.cutoff, 900, "and loaded")
+    eq(paw.audition.state().notes == first.notes, true, "over the same phrase, not started again")
+    keys("<C-u>Sub bass")
+    T.advance_until(
+      function() return heard() and heard().label == "Sub bass · loop bar 1" end,
+      "the selection to be heard",
+      5000
+    )
+    keys("<CR>")
+    eq(api.device_get(device.id).params.cutoff, 400, "the preset chosen stays")
+    eq(api.trial_active(), false, "the trial is over")
+    keys("u")
+    eq(api.device_get(device.id).params.cutoff, before, "one undo takes it back")
+  end
+)
 
 -- Devices ----------------------------------------------------------------------
 
-test("an instrument tried from the device picker plays a phrase, and is gone again on cancel", function()
-  start()
-  local t = paw.add_part({ name = "Empty" })
-  paw.flush()
-  api.undo_checkpoint()
-  paw.cursor.set_part(t)
-  local undo = api.undo_current()
-  paw.pick("devices", { query = "synth @instrument" })
-  T.advance_until(function() return heard() and heard().item ~= nil end, "it is heard", 5000)
-  eq(#t:devices(), 1, "the instrument is on the part while it is heard")
-  local now = paw.audition.state()
-  eq(now.kind, "phrase", "a phrase plays")
-  eq(#now.notes > 0, true, "a built-in one, the part having no notes")
-  eq(heard().label:find("built-in phrase", 1, true) ~= nil, true, "the pane says so: " .. heard().label)
-  keys("<Esc>")
-  eq(#t:devices(), 0, "cancelling takes it away")
-  eq(api.undo_current(), undo, "and no undo step was made")
-end)
-
-test("choosing the instrument heard keeps that one, as one undo step", function()
-  start()
-  local t = paw.add_part({ name = "Empty" })
-  paw.flush()
-  api.undo_checkpoint()
-  paw.cursor.set_part(t)
-  paw.pick("devices", { query = "synth @instrument" })
-  T.advance_until(function() return heard() and heard().item ~= nil end, "the selection to be heard", 5000)
-  local id = t:devices()[1].id
-  keys("<CR>")
-  eq(#t:devices(), 1, "one instrument")
-  eq(t:devices()[1].id, id, "the very one heard, not another made")
-  keys("u")
-  eq(#t:devices(), 0, "one undo takes it away")
-end)
+test(
+  "an instrument tried from the device picker plays a phrase, is gone again on cancel, and the one chosen is one undo step",
+  function()
+    start()
+    local t = paw.add_part({ name = "Empty" })
+    paw.flush()
+    api.undo_checkpoint()
+    paw.cursor.set_part(t)
+    local undo = api.undo_current()
+    paw.pick("devices", { query = "synth @instrument" })
+    T.advance_until(function() return heard() and heard().item ~= nil end, "it is heard", 5000)
+    eq(#t:devices(), 1, "the instrument is on the part while it is heard")
+    local now = paw.audition.state()
+    eq(now.kind, "phrase", "a phrase plays")
+    eq(#now.notes > 0, true, "a built-in one, the part having no notes")
+    eq(heard().label:find("built-in phrase", 1, true) ~= nil, true, "the pane says so: " .. heard().label)
+    keys("<Esc>")
+    eq(#t:devices(), 0, "cancelling takes it away")
+    eq(api.undo_current(), undo, "and no undo step was made")
+    paw.pick("devices", { query = "synth @instrument" })
+    T.advance_until(function() return heard() and heard().item ~= nil end, "the selection to be heard", 5000)
+    local id = t:devices()[1].id
+    keys("<CR>")
+    eq(#t:devices(), 1, "one instrument")
+    eq(t:devices()[1].id, id, "the very one heard, not another made")
+    keys("u")
+    eq(#t:devices(), 0, "one undo takes it away")
+  end
+)
 
 -- Files ------------------------------------------------------------------------
 

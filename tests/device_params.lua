@@ -12,49 +12,49 @@ local function by_key(d, key)
   end
 end
 
-test("device params: one description for each parameter of a built-in device", function()
-  fresh()
-  local part = paw.add_part({ name = "lead" })
-  local synth = part:add_device("synth")
-  local d = synth:get()
-  eq(d.plugin, nil, "a built-in device is not a plugin")
-  local wave, cutoff = by_key(d, "wave"), by_key(d, "cutoff")
-  eq(wave.index, 1, "paw's place in the list, from 1")
-  eq(wave.id, "wave", "a built-in parameter's own id is its key")
-  eq(wave.kind, "enum", "named options")
-  eq(wave.steps, 3, "four options are three steps")
-  eq(cutoff.kind, "continuous", "a continuous parameter")
-  eq(cutoff.automatable, true, "it can be automated")
-  eq(cutoff.read_only, false, "it takes values")
-  eq(cutoff.automated, false, "nothing moves it yet")
-  api.lane_add(part.id, { target = "param", device = synth.id, param = "cutoff", points = { { 0, 200 }, { 4, 8000 } } })
-  eq(by_key(synth:get(), "cutoff").automated, true, "a lane moves it")
-end)
-
-test("device params: values as text and back, the same as the device panel shows", function()
-  fresh()
-  local part = paw.add_part({ name = "lead" })
-  local synth = part:add_device("synth")
-  local eqd = part:add_device("eq")
-  for _, case in ipairs({
-    { synth, "cutoff", 2500 },
-    { synth, "gain", -18 },
-    { synth, "wave", 2 },
-    { synth, "attack", 0.25 },
-    { eqd, "b5_freq", 12500 },
-    { eqd, "b5_q", 0.71 },
-  }) do
-    local dev, key, value = case[1], case[2], case[3]
-    eq(api.device_param_text(dev.id, key, value), paw.params.format(by_key(dev:get(), key), value), key .. " as text")
+test(
+  "device params: one description for each parameter of a built-in device, and its values as text and back, the same as the device panel shows",
+  function()
+    fresh()
+    local part = paw.add_part({ name = "lead" })
+    local synth = part:add_device("synth")
+    local d = synth:get()
+    eq(d.plugin, nil, "a built-in device is not a plugin")
+    local wave, cutoff = by_key(d, "wave"), by_key(d, "cutoff")
+    eq(wave.index, 1, "paw's place in the list, from 1")
+    eq(wave.id, "wave", "a built-in parameter's own id is its key")
+    eq(wave.kind, "enum", "named options")
+    eq(wave.steps, 3, "four options are three steps")
+    eq(cutoff.kind, "continuous", "a continuous parameter")
+    eq(cutoff.automatable, true, "it can be automated")
+    eq(cutoff.read_only, false, "it takes values")
+    eq(cutoff.automated, false, "nothing moves it yet")
+    api.lane_add(
+      part.id,
+      { target = "param", device = synth.id, param = "cutoff", points = { { 0, 200 }, { 4, 8000 } } }
+    )
+    eq(by_key(synth:get(), "cutoff").automated, true, "a lane moves it")
+    local eqd = part:add_device("eq")
+    for _, case in ipairs({
+      { synth, "cutoff", 2500 },
+      { synth, "gain", -18 },
+      { synth, "wave", 2 },
+      { synth, "attack", 0.25 },
+      { eqd, "b5_freq", 12500 },
+      { eqd, "b5_q", 0.71 },
+    }) do
+      local dev, key, value = case[1], case[2], case[3]
+      eq(api.device_param_text(dev.id, key, value), paw.params.format(by_key(dev:get(), key), value), key .. " as text")
+    end
+    eq(api.device_param_text(synth.id, "cutoff", 2500), "2.5 kHz", "in the unit's own size")
+    eq(api.device_param_parse(synth.id, "cutoff", "2.5 kHz"), 2500, "and back")
+    eq(api.device_param_parse(synth.id, "wave", "Square"), 2, "an option by name")
+    fails(function() api.device_param_parse(synth.id, "cutoff", "bright") end, "not a value", "text that is no value")
+    local p = api.device_param(synth.id, "cutoff")
+    eq(p.value, p.default, "one parameter, with its value")
+    eq(p.text, "4 kHz", "and its text")
   end
-  eq(api.device_param_text(synth.id, "cutoff", 2500), "2.5 kHz", "in the unit's own size")
-  eq(api.device_param_parse(synth.id, "cutoff", "2.5 kHz"), 2500, "and back")
-  eq(api.device_param_parse(synth.id, "wave", "Square"), 2, "an option by name")
-  fails(function() api.device_param_parse(synth.id, "cutoff", "bright") end, "not a value", "text that is no value")
-  local p = api.device_param(synth.id, "cutoff")
-  eq(p.value, p.default, "one parameter, with its value")
-  eq(p.text, "4 kHz", "and its text")
-end)
+)
 
 test("device params: set by text and by the device's own id, and told with that id", function()
   fresh()

@@ -18,7 +18,7 @@ local function info(kind, key)
   error("no " .. kind .. "." .. key)
 end
 
-test("devices: values read in their units", function()
+test("devices: values read in their units, and sliders and keys of a frequency move on a log scale", function()
   local fmt = paw.params.format
   eq(fmt(info("eq", "b5_freq"), 2500), "2.5 kHz", "kilohertz")
   eq(fmt(info("eq", "b5_freq"), 80), "80 Hz", "hertz")
@@ -26,9 +26,6 @@ test("devices: values read in their units", function()
   eq(fmt(info("eq", "b5_gain"), -18), "-18.0 dB", "decibels with one decimal")
   eq(fmt(info("eq", "b5_q"), 0.71), "0.71", "Q")
   eq(fmt(info("eq", "b5_type"), 3), "Bell", "a choice by name")
-end)
-
-test("devices: frequency sliders and keys move on a log scale", function()
   local p = info("eq", "b5_freq")
   near(paw.params.fraction(p, 632.46), 0.5, 0.001, "the middle of 20 Hz to 20 kHz is 632 Hz")
   near(paw.params.from_fraction(p, 0.5), 632.46, 0.1, "and back")
@@ -39,7 +36,7 @@ test("devices: frequency sliders and keys move on a log scale", function()
   eq(paw.params.step(info("eq", "b5_type"), 3, 1), 4, "a choice moves to the next option")
 end)
 
-test("devices: the equaliser reports its curve", function()
+test("devices: the equaliser reports its curve, and an equaliser in a part changes the render", function()
   fresh()
   local t = paw.add_part()
   local e = t:add_device("eq", { b4_gain = 6, b4_freq = 1000, b4_q = 1 })
@@ -56,9 +53,6 @@ test("devices: the equaliser reports its curve", function()
   e:set("b4_gain", -3)
   paw.flush()
   near(paw.params.read(e, "at", 1000)[1], -3, 0.001, "following its settings")
-end)
-
-test("devices: an equaliser in a part changes the render", function()
   fresh()
   local s = {}
   for i = 1, 48000 do
@@ -117,7 +111,7 @@ test("devices: a compressor that looks ahead is lined up with the other parts", 
   eq(loud_samples(), "12000:0.40", "and still together")
 end)
 
-test("devices: a compressor's meters and curve are read from scripts", function()
+test("devices: a compressor's meters and curve, the meter and the tuner are read while the song plays", function()
   fresh()
   api.engine_restart({})
   local s = {}
@@ -140,9 +134,6 @@ test("devices: a compressor's meters and curve are read from scripts", function(
   paw.transport.stop()
   -- A -6 dB square: 14 dB over, 3:1 of it taken off at 4:1 → 10.5 dB of reduction.
   near(m.gr, -10.5, 0.1, "the gain reduction of the last block: " .. tostring(m.gr))
-end)
-
-test("devices: the meter and the tuner are read while the song plays", function()
   fresh()
   api.engine_restart({})
   local s = {}
@@ -222,61 +213,56 @@ test("devices: the device panel draws what the effects are doing", function()
   paw.ui.hide("devices")
 end)
 
-test("devices: :eq, :tuner and :loudness open the effects' windows", function()
-  fresh()
-  local t = paw.add_part({ name = "Vox" })
-  paw.cursor.set_part(t)
-  paw.cmd("eq")
-  eq(#t:devices(), 1, "a part without an equaliser gets one")
-  eq(t:devices()[1]:get().kind, "eq", "an equaliser")
-  paw.cmd("eq")
-  eq(#t:devices(), 1, "and the second time opens the same one")
-  local names = {}
-  for _, w in ipairs(paw.canvas.windows()) do
-    names[w.name] = w.title
+test(
+  "devices: :eq, :tuner and :loudness open the effects' windows, and a band's dot dragged in the EQ window moves the band",
+  function()
+    fresh()
+    local t = paw.add_part({ name = "Vox" })
+    paw.cursor.set_part(t)
+    paw.cmd("eq")
+    eq(#t:devices(), 1, "a part without an equaliser gets one")
+    eq(t:devices()[1]:get().kind, "eq", "an equaliser")
+    paw.cmd("eq")
+    eq(#t:devices(), 1, "and the second time opens the same one")
+    local names = {}
+    for _, w in ipairs(paw.canvas.windows()) do
+      names[w.name] = w.title
+    end
+    eq(names.eq_window, "EQ · Vox", "its window is open")
+    eq(paw.ui.focused, "inspector", "the keyboard goes to the inspector")
+    local painted = paw.canvas.paint("eq_window", 900, 420)
+    local texts = {}
+    for _, op in ipairs(painted.ops) do
+      if op[1] == "t" then texts[#texts + 1] = op[4] end
+    end
+    eq(table.concat(texts, " "):find("1k", 1, true) ~= nil, true, "the grid is painted")
+    paw.cmd("tuner")
+    eq(t:devices()[2]:get().kind, "tuner", "a tuner is added")
+    eq(#paw.canvas.paint("tuner_window", 520, 300).ops > 5, true, "and painted")
+    paw.cmd("loudness")
+    eq(paw.master:devices()[#paw.master:devices()]:get().kind, "meter", "the master gets a meter")
+    eq(#paw.canvas.paint("meter_window", 720, 380).ops > 5, true, "and its window is painted")
+    local e = t:devices()[1]
+    paw.canvas.paint("eq_window", 900, 420)
+    -- Band 4 is a bell at 800 Hz, 0 dB: its dot is where those are drawn.
+    local x0, w = 44, 900 - 44 - 16
+    local y0, h = 40, 420 - 40 - 28
+    local dot_x = x0 + math.log(800 / 20) / math.log(1000) * w
+    local dot_y = y0 + h / 2
+    paw.canvas.pointer("eq_window", { kind = "down", x = dot_x, y = dot_y, button = 1 })
+    local to_x = x0 + math.log(2000 / 20) / math.log(1000) * w
+    local to_y = y0 + (1 - (6 + 18) / 36) * h
+    paw.canvas.pointer("eq_window", { kind = "move", x = to_x, y = to_y, button = 1 })
+    paw.canvas.pointer("eq_window", { kind = "up", x = to_x, y = to_y, button = 1 })
+    near(e:get().params.b4_freq, 2000, 1, "the band moved to 2 kHz")
+    near(e:get().params.b4_gain, 6, 0.01, "and up to +6 dB")
+    paw.canvas.pointer("eq_window", { kind = "wheel", x = to_x, y = to_y, dy = 1 })
+    near(e:get().params.b4_q, 1.12, 0.001, "the wheel widens or narrows it")
+    for _, name in ipairs({ "eq_window", "tuner_window", "meter_window" }) do
+      paw.canvas.close(name)
+    end
   end
-  eq(names.eq_window, "EQ · Vox", "its window is open")
-  eq(paw.ui.focused, "inspector", "the keyboard goes to the inspector")
-  local painted = paw.canvas.paint("eq_window", 900, 420)
-  local texts = {}
-  for _, op in ipairs(painted.ops) do
-    if op[1] == "t" then texts[#texts + 1] = op[4] end
-  end
-  eq(table.concat(texts, " "):find("1k", 1, true) ~= nil, true, "the grid is painted")
-  paw.cmd("tuner")
-  eq(t:devices()[2]:get().kind, "tuner", "a tuner is added")
-  eq(#paw.canvas.paint("tuner_window", 520, 300).ops > 5, true, "and painted")
-  paw.cmd("loudness")
-  eq(paw.master:devices()[#paw.master:devices()]:get().kind, "meter", "the master gets a meter")
-  eq(#paw.canvas.paint("meter_window", 720, 380).ops > 5, true, "and its window is painted")
-  for _, name in ipairs({ "eq_window", "tuner_window", "meter_window" }) do
-    paw.canvas.close(name)
-  end
-end)
-
-test("devices: dragging a band's dot in the EQ window moves the band", function()
-  fresh()
-  local t = paw.add_part({ name = "Vox" })
-  paw.cursor.set_part(t)
-  paw.cmd("eq")
-  local e = t:devices()[1]
-  paw.canvas.paint("eq_window", 900, 420)
-  -- Band 4 is a bell at 800 Hz, 0 dB: its dot is where those are drawn.
-  local x0, w = 44, 900 - 44 - 16
-  local y0, h = 40, 420 - 40 - 28
-  local dot_x = x0 + math.log(800 / 20) / math.log(1000) * w
-  local dot_y = y0 + h / 2
-  paw.canvas.pointer("eq_window", { kind = "down", x = dot_x, y = dot_y, button = 1 })
-  local to_x = x0 + math.log(2000 / 20) / math.log(1000) * w
-  local to_y = y0 + (1 - (6 + 18) / 36) * h
-  paw.canvas.pointer("eq_window", { kind = "move", x = to_x, y = to_y, button = 1 })
-  paw.canvas.pointer("eq_window", { kind = "up", x = to_x, y = to_y, button = 1 })
-  near(e:get().params.b4_freq, 2000, 1, "the band moved to 2 kHz")
-  near(e:get().params.b4_gain, 6, 0.01, "and up to +6 dB")
-  paw.canvas.pointer("eq_window", { kind = "wheel", x = to_x, y = to_y, dy = 1 })
-  near(e:get().params.b4_q, 1.12, 0.001, "the wheel widens or narrows it")
-  paw.canvas.close("eq_window")
-end)
+)
 
 test("devices: a synced delay follows a tempo change in the map", function()
   fresh()

@@ -53,7 +53,7 @@ test("lanes hold sorted points in their target's units", function()
   eq(t:lane("pan"), nil, "gone from the part")
 end)
 
-test("a volume lane fades a part in", function()
+test("a volume lane fades a part in, and a lane that is off or has no points does nothing", function()
   fresh()
   local t = tone("tone", 8)
   local reference = render({ tail = 0, bits = 16 })
@@ -64,6 +64,12 @@ test("a volume lane fades a part in", function()
   near(relative(faded, reference, 2), db(-30), 0.005, "at 2 s")
   near(relative(faded, reference, 3), db(-15), 0.02, "at 3 s")
   near(relative(faded, reference, 3.9), db(-1.5), 0.04, "at 3.9 s")
+  local lane = t:lane("volume")
+  lane.enabled = false
+  near(render({ tail = 0 }).peak, reference.peak, 0.005, "a lane that is off does nothing")
+  lane.enabled = true
+  lane:clear()
+  near(render({ tail = 0 }).peak, reference.peak, 0.005, "a lane with no points does nothing either")
 end)
 
 test("pan automation moves the signal between channels", function()
@@ -94,20 +100,6 @@ test("a device parameter lane changes the level at the right beats", function()
   eq(relative(info, reference, 3.5) < 0.002, true, "held at the last point")
   eq(gain.params.gain, 0, "the device's own value is untouched")
   eq(gain:value_at("gain", 5.5), -30, "value_at")
-end)
-
-test("a disabled lane does nothing", function()
-  fresh()
-  local t = tone("tone", 4)
-  local reference = render({ tail = 0 }).peak
-  local lane = t:automate("volume")
-  lane:add(0, -60)
-  eq(render({ tail = 0 }).peak < reference * 0.01, true, "on")
-  lane.enabled = false
-  near(render({ tail = 0 }).peak, reference, 0.005, "off")
-  lane.enabled = true
-  lane:clear()
-  near(render({ tail = 0 }).peak, reference, 0.005, "a lane with no points does nothing either")
 end)
 
 test("lanes are undone, saved and loaded", function()

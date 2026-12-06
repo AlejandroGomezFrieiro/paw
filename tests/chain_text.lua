@@ -21,67 +21,65 @@ local function codes(found)
   return table.concat(out, " ")
 end
 
-test("the lints find a value at its default, and an allow comment turns one off", function()
-  T.fresh()
-  local text = "chain 1\ncompressor ratio=2\ngain\n"
-  eq(codes(paw.chain.lint.run(text)), "2:L004", "ratio=2 is the default of a compressor")
-  local fix = paw.chain.lint.run(text)[1].fix
-  eq(fix.title ~= nil, true, "the lint has a fix")
-  eq(codes(paw.chain.lint.run("chain 1\ncompressor ratio=2  -- allow L004\ngain\n")), "", "allowed on its line")
-  eq(codes(paw.chain.lint.run("chain 1\ncompressor ratio=x\n")), "2:E203", "an error, and no lint after it")
-end)
+test(
+  "the lints find a value at its default, an allow comment turns one off, and a lint of an extension finds its nodes",
+  function()
+    T.fresh()
+    local text = "chain 1\ncompressor ratio=2\ngain\n"
+    eq(codes(paw.chain.lint.run(text)), "2:L004", "ratio=2 is the default of a compressor")
+    local fix = paw.chain.lint.run(text)[1].fix
+    eq(fix.title ~= nil, true, "the lint has a fix")
+    eq(codes(paw.chain.lint.run("chain 1\ncompressor ratio=2  -- allow L004\ngain\n")), "", "allowed on its line")
+    eq(codes(paw.chain.lint.run("chain 1\ncompressor ratio=x\n")), "2:E203", "an error, and no lint after it")
+    local saved = paw.chain.lint.lints:save()
+    T.after(function() paw.chain.lint.lints:restore(saved) end)
+    paw.chain.lint.add("X001", function(linted)
+      local found = {}
+      for at, node in ipairs(linted.nodes) do
+        if node.kind == "gain" then found[#found + 1] = { node = at, message = "a gain here" } end
+      end
+      return found
+    end)
+    eq(codes(paw.chain.lint.run("chain 1\ncompressor ratio=3\ngain\n")), "3:X001", "the gain on line 3")
+    eq(codes(paw.chain.lint.run("chain 1\ncompressor ratio=3\ngain  -- allow X001\n")), "", "allowed")
+    T.fails(function()
+      paw.chain.lint.add("L011", function() return {} end)
+    end, "belongs to the chain language", "a code of the language")
+  end
+)
 
-test("a lint of an extension finds its nodes, and its code can be allowed", function()
-  T.fresh()
-  local saved = paw.chain.lint.lints:save()
-  T.after(function() paw.chain.lint.lints:restore(saved) end)
-  paw.chain.lint.add("X001", function(linted)
-    local found = {}
-    for at, node in ipairs(linted.nodes) do
-      if node.kind == "gain" then found[#found + 1] = { node = at, message = "a gain here" } end
-    end
-    return found
-  end)
-  eq(codes(paw.chain.lint.run("chain 1\ncompressor ratio=3\ngain\n")), "3:X001", "the gain on line 3")
-  eq(codes(paw.chain.lint.run("chain 1\ncompressor ratio=3\ngain  -- allow X001\n")), "", "allowed")
-  T.fails(function()
-    paw.chain.lint.add("L011", function() return {} end)
-  end, "belongs to the chain language", "a code of the language")
-end)
-
-test("the text of a chain names each device with its id, and applies back with no change", function()
-  local _, comp, gain, h = part()
-  local text = paw.chain.text(h)
-  local rev = text:match('^chain 1 "Bus" rev=("?%x+"?)\n')
-  T.eq(rev ~= nil, true, "a header with the part's name and a rev: " .. text)
-  T.eq(
-    rev:match('^"') ~= nil,
-    rev:match('^"?%d') ~= nil,
-    "a rev is quoted only when it does not start as a word: " .. rev
-  )
-  T.eq(text:find("compressor #" .. comp, 1, true) ~= nil, true, "the compressor and its id")
-  T.eq(text:find("gain #" .. gain, 1, true) ~= nil, true, "the gain and its id")
-  local applied = paw.chain.apply(h, text)
-  eq(applied.applied, false, "nothing to change")
-  eq(applied.message, "the text is the chain: nothing changed", "the message")
-end)
-
-test("a value at its default is the same with or without its key, and makes no undo step", function()
-  local _, comp, gain, h = part()
-  local plain =
-    paw.chain.apply(h, "chain 1\ncompressor #" .. comp .. " ratio=2\ngain #" .. gain .. "\n", { force = true })
-  eq(plain.message, "the text is the chain: nothing changed", "a default named in the text")
-  paw.chain.apply(h, "chain 1\ncompressor #" .. comp .. " ratio=3\ngain #" .. gain .. "\n", { force = true })
-  api.undo_checkpoint()
-  api.device_set_param(comp, "ratio", 2)
-  api.undo_checkpoint()
-  eq(api.device_get(comp).params.ratio, 2, "the default is kept")
-  local applied = paw.chain.apply(h, paw.chain.text(h))
-  eq(applied.message, "the text is the chain: nothing changed", "a kept default and a text without it")
-  eq(applied.applied, false, "nothing applied")
-  T.keys("u")
-  eq(api.device_get(comp).params.ratio, 3, "u takes back the change to the default, not an empty step")
-end)
+test(
+  "the text of a chain names each device with its id and applies back with no change; a value at its default is the same with or without its key",
+  function()
+    local _, comp, gain, h = part()
+    local text = paw.chain.text(h)
+    local rev = text:match('^chain 1 "Bus" rev=("?%x+"?)\n')
+    T.eq(rev ~= nil, true, "a header with the part's name and a rev: " .. text)
+    T.eq(
+      rev:match('^"') ~= nil,
+      rev:match('^"?%d') ~= nil,
+      "a rev is quoted only when it does not start as a word: " .. rev
+    )
+    T.eq(text:find("compressor #" .. comp, 1, true) ~= nil, true, "the compressor and its id")
+    T.eq(text:find("gain #" .. gain, 1, true) ~= nil, true, "the gain and its id")
+    local applied = paw.chain.apply(h, text)
+    eq(applied.applied, false, "nothing to change")
+    eq(applied.message, "the text is the chain: nothing changed", "the message")
+    local plain =
+      paw.chain.apply(h, "chain 1\ncompressor #" .. comp .. " ratio=2\ngain #" .. gain .. "\n", { force = true })
+    eq(plain.message, "the text is the chain: nothing changed", "a default named in the text")
+    paw.chain.apply(h, "chain 1\ncompressor #" .. comp .. " ratio=3\ngain #" .. gain .. "\n", { force = true })
+    api.undo_checkpoint()
+    api.device_set_param(comp, "ratio", 2)
+    api.undo_checkpoint()
+    eq(api.device_get(comp).params.ratio, 2, "the default is kept")
+    local applied = paw.chain.apply(h, paw.chain.text(h))
+    eq(applied.message, "the text is the chain: nothing changed", "a kept default and a text without it")
+    eq(applied.applied, false, "nothing applied")
+    T.keys("u")
+    eq(api.device_get(comp).params.ratio, 3, "u takes back the change to the default, not an empty step")
+  end
+)
 
 test("an apply changes a value, adds and removes devices, and one u takes it back", function()
   local t, comp, gain, h = part()
@@ -104,32 +102,31 @@ test("an apply changes a value, adds and removes devices, and one u takes it bac
   eq(paw.chain.text(h), before, "one u: the chain as it was")
 end)
 
-test("an apply of a text read before a change is refused, and force applies it", function()
-  local _, comp, _, h = part()
-  local old = paw.chain.text(h)
-  paw.chain.apply(h, (old:gsub("compressor #" .. comp, "compressor #" .. comp .. " ratio=4")))
-  local stale = paw.chain.apply(h, (old:gsub("compressor #" .. comp, "compressor #" .. comp .. " ratio=8")))
-  eq(stale.applied, false, "refused")
-  eq(stale.stale, true, "stale")
-  eq(stale.message:find("read it again, or apply with force", 1, true) ~= nil, true, "the message: " .. stale.message)
-  eq(api.device_get(comp).params.ratio, 4, "the newer value stays")
-  local forced =
-    paw.chain.apply(h, (old:gsub("compressor #" .. comp, "compressor #" .. comp .. " ratio=8")), { force = true })
-  eq(forced.applied, true, "force applies")
-  eq(api.device_get(comp).params.ratio, 8, "the value of the text")
-end)
-
-test("a dry run says what would change and changes nothing; a text with an error changes nothing", function()
-  local _, comp, _, h = part()
-  local text = paw.chain.text(h):gsub("compressor #" .. comp, "compressor #" .. comp .. " ratio=6")
-  local dry = paw.chain.apply(h, text, { dry_run = true })
-  eq(dry.applied, false, "not applied")
-  eq(dry.message, "would apply: changed #" .. comp .. " ratio 2 to 6", "the message")
-  eq(api.device_get(comp).params.ratio or 2, 2, "the ratio stays")
-  local bad = paw.chain.apply(h, "chain 1\ncompressor #" .. comp .. " ratio=x\n")
-  eq(bad.message, "the text has 1 error: nothing changed", "the message")
-  eq(bad.diagnostics[1].code, "E203", "the diagnostic")
-end)
+test(
+  "a dry run and a text with an error change nothing; an apply of a text read before a change is refused, and force applies it",
+  function()
+    local _, comp, _, h = part()
+    local text = paw.chain.text(h):gsub("compressor #" .. comp, "compressor #" .. comp .. " ratio=6")
+    local dry = paw.chain.apply(h, text, { dry_run = true })
+    eq(dry.applied, false, "not applied")
+    eq(dry.message, "would apply: changed #" .. comp .. " ratio 2 to 6", "the message")
+    eq(api.device_get(comp).params.ratio or 2, 2, "the ratio stays")
+    local bad = paw.chain.apply(h, "chain 1\ncompressor #" .. comp .. " ratio=x\n")
+    eq(bad.message, "the text has 1 error: nothing changed", "the message")
+    eq(bad.diagnostics[1].code, "E203", "the diagnostic")
+    local old = paw.chain.text(h)
+    paw.chain.apply(h, (old:gsub("compressor #" .. comp, "compressor #" .. comp .. " ratio=4")))
+    local stale = paw.chain.apply(h, (old:gsub("compressor #" .. comp, "compressor #" .. comp .. " ratio=8")))
+    eq(stale.applied, false, "refused")
+    eq(stale.stale, true, "stale")
+    eq(stale.message:find("read it again, or apply with force", 1, true) ~= nil, true, "the message: " .. stale.message)
+    eq(api.device_get(comp).params.ratio, 4, "the newer value stays")
+    local forced =
+      paw.chain.apply(h, (old:gsub("compressor #" .. comp, "compressor #" .. comp .. " ratio=8")), { force = true })
+    eq(forced.applied, true, "force applies")
+    eq(api.device_get(comp).params.ratio, 8, "the value of the text")
+  end
+)
 
 test("paw chain test passes the checks of each bundled chain template", function()
   T.fresh()

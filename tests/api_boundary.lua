@@ -105,6 +105,7 @@ end
 local function pcall_in(dir, fn, ...)
   api.fs_mkdir(dir)
   local back, pwd = current_folder(), os.getenv("PWD") or "/"
+  T.after(function() change_folder(back, pwd) end)
   change_folder(dir, dir)
   local result = { pcall(fn, ...) }
   change_folder(back, pwd)
@@ -332,83 +333,78 @@ T.test("each paw.api function given wrong arguments gives an error that names it
   T.eq(table.concat(problems, "\n"), "", #problems .. " of " .. calls .. " calls")
 end)
 
-T.test("an unknown key in a patch or in options is refused with its name, in each typed area", function()
-  local ids = fixture()
-  local node = api.part_get(ids.part).graph.nodes[1].id
-  local edits = api.project_get("edits")
-  local calls = {
-    { "project_set", { colour = 1 } },
-    { "part_set", ids.part, { colour = 1 } },
-    { "part_add", { colour = 1 } },
-    { "part_list", { colour = 1 } },
-    { "nest_add", { colour = 1 } },
-    { "clip_set", ids.clip, { colour = 1 } },
-    { "device_set", ids.device, { colour = 1 } },
-    { "device_add", ids.part, "synth", { colour = 1 } },
-    { "device_find", { colour = 1 } },
-    { "lane_set", ids.lane, { colour = 1 } },
-    { "lane_add", ids.part, { target = "volume", colour = 1 } },
-    { "node_set", node, { colour = 1 } },
-    { "wire_add", { node = node, colour = 1 }, { node = node } },
-    { "project_load", T.scratch .. "/no-such-project", { colour = 1 } },
-  }
-  local problems = {}
-  for _, call in ipairs(calls) do
-    local ok, err = pcall(api[call[1]], unpack(call, 2))
-    if ok or not tostring(err):find("`colour`", 1, true) then
-      problems[#problems + 1] = call[1] .. ": " .. tostring(err)
+T.test(
+  "an unknown key, a loop shorter than the floor and an empty save path are refused with what is wrong, and change nothing",
+  function()
+    local ids = fixture()
+    local node = api.part_get(ids.part).graph.nodes[1].id
+    local edits = api.project_get("edits")
+    local calls = {
+      { "project_set", { colour = 1 } },
+      { "part_set", ids.part, { colour = 1 } },
+      { "part_add", { colour = 1 } },
+      { "part_list", { colour = 1 } },
+      { "nest_add", { colour = 1 } },
+      { "clip_set", ids.clip, { colour = 1 } },
+      { "device_set", ids.device, { colour = 1 } },
+      { "device_add", ids.part, "synth", { colour = 1 } },
+      { "device_find", { colour = 1 } },
+      { "lane_set", ids.lane, { colour = 1 } },
+      { "lane_add", ids.part, { target = "volume", colour = 1 } },
+      { "node_set", node, { colour = 1 } },
+      { "wire_add", { node = node, colour = 1 }, { node = node } },
+      { "project_load", T.scratch .. "/no-such-project", { colour = 1 } },
+    }
+    local problems = {}
+    for _, call in ipairs(calls) do
+      local ok, err = pcall(api[call[1]], unpack(call, 2))
+      if ok or not tostring(err):find("`colour`", 1, true) then
+        problems[#problems + 1] = call[1] .. ": " .. tostring(err)
+      end
     end
-  end
-  T.eq(table.concat(problems, "\n"), "", "each call names the key")
-  T.eq(api.project_get("edits"), edits, "no call changed the project")
-end)
-
-T.test("a loop shorter than the floor is refused by clip_set and clip_add, naming loop_length", function()
-  local ids = fixture()
-  local before = fingerprint()
-  for _, tiny in ipairs({ 1e-300, 1e-9, 5e-7 }) do
-    local ok, err = pcall(api.clip_set, ids.clip, "loop_length", tiny)
-    T.eq(ok, false, "clip_set accepts " .. tiny)
-    T.eq(tostring(err):find("loop_length", 1, true) ~= nil, true, "clip_set names the field: " .. tostring(err))
-    ok, err = pcall(api.clip_add, ids.part, { start = 0, length = 1e6, loop = true, loop_length = tiny })
-    T.eq(ok, false, "clip_add accepts " .. tiny)
-    T.eq(tostring(err):find("loop_length", 1, true) ~= nil, true, "clip_add names the field: " .. tostring(err))
-  end
-  T.eq(fingerprint(), before, "a refusal changes nothing")
-  api.clip_set(ids.clip, "loop_length", 1e-6)
-  T.eq(api.clip_get(ids.clip).loop_length, 1e-6, "the floor itself is accepted")
-end)
-
-T.test("a panic in a paw.api function fails the walk with the name of the function", function()
-  local problem = check("test_panic", { "a bug for the test", true }, 2)
-  T.eq(
-    problem,
-    "panicked: runtime error: paw.api.test_panic stopped on a bug in paw: a bug for the test",
-    "the problem"
-  )
-end)
-
-T.test("saving the project to an empty path is refused, and writes nothing in the current folder", function()
-  fixture()
-  local away = T.scratch .. "/empty-save-cwd"
-  local ok, err = pcall_in(away, api.project_save, "")
-  T.eq(ok, false, 'save to "" fails')
-  T.eq(
-    tostring(err):find("a project needs a path to save to, not an empty one", 1, true) ~= nil,
-    true,
-    "the message: " .. tostring(err)
-  )
-  T.eq(api.project_get("path"), nil, "the project has no file still")
-  T.eq(api.read_dir(away), {}, "what the call wrote in its current folder")
-end)
-
-T.test("the functions that the paw.api walk does not call or restores are functions of paw.api", function()
-  local gone = {}
-  for _, list in ipairs({ NOT_CALLED, SHAPES }) do
-    for name in pairs(list) do
-      if type(api[name]) ~= "function" then gone[#gone + 1] = name end
+    T.eq(table.concat(problems, "\n"), "", "each call names the key")
+    T.eq(api.project_get("edits"), edits, "no call changed the project")
+    local before = fingerprint()
+    for _, tiny in ipairs({ 1e-300, 1e-9, 5e-7 }) do
+      local ok, err = pcall(api.clip_set, ids.clip, "loop_length", tiny)
+      T.eq(ok, false, "clip_set accepts " .. tiny)
+      T.eq(tostring(err):find("loop_length", 1, true) ~= nil, true, "clip_set names the field: " .. tostring(err))
+      ok, err = pcall(api.clip_add, ids.part, { start = 0, length = 1e6, loop = true, loop_length = tiny })
+      T.eq(ok, false, "clip_add accepts " .. tiny)
+      T.eq(tostring(err):find("loop_length", 1, true) ~= nil, true, "clip_add names the field: " .. tostring(err))
     end
+    T.eq(fingerprint(), before, "a refusal changes nothing")
+    api.clip_set(ids.clip, "loop_length", 1e-6)
+    T.eq(api.clip_get(ids.clip).loop_length, 1e-6, "the floor itself is accepted")
+    local away = T.scratch .. "/empty-save-cwd"
+    local ok, err = pcall_in(away, api.project_save, "")
+    T.eq(ok, false, 'save to "" fails')
+    T.eq(
+      tostring(err):find("a project needs a path to save to, not an empty one", 1, true) ~= nil,
+      true,
+      "the message: " .. tostring(err)
+    )
+    T.eq(api.project_get("path"), nil, "the project has no file still")
+    T.eq(api.read_dir(away), {}, "what the call wrote in its current folder")
   end
-  table.sort(gone)
-  T.eq(table.concat(gone, " "), "", "names to take out of NOT_CALLED and SHAPES")
-end)
+)
+
+T.test(
+  "a panic in a paw.api function fails the walk with its name, and the functions that the walk does not call or restores are functions of paw.api",
+  function()
+    local problem = check("test_panic", { "a bug for the test", true }, 2)
+    T.eq(
+      problem,
+      "panicked: runtime error: paw.api.test_panic stopped on a bug in paw: a bug for the test",
+      "the problem"
+    )
+    local gone = {}
+    for _, list in ipairs({ NOT_CALLED, SHAPES }) do
+      for name in pairs(list) do
+        if type(api[name]) ~= "function" then gone[#gone + 1] = name end
+      end
+    end
+    table.sort(gone)
+    T.eq(table.concat(gone, " "), "", "names to take out of NOT_CALLED and SHAPES")
+  end
+)

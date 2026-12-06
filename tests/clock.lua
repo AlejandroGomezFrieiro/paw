@@ -31,43 +31,41 @@ test("T.until_ on a condition that never holds fails with 'nothing is left to do
   T.advance_until(function() return fired end, "the timer", 10000)
 end)
 
-test("T.advance fires each timer at its own time, in order, and paw.api.pending names the next one", function()
-  local skip = manual()
-  if skip then return skip end
-  local fired = {}
-  T.settle()
-  timer(function() fired[#fired + 1] = "30" end, 30)
-  timer(function() fired[#fired + 1] = "10" end, 10)
-  local pending = api.pending()
-  eq(pending.timers_due, 0, "nothing is due")
-  eq(pending.next_ms <= 10, true, "a timer is due in 10 ms at most: " .. pending.next_ms)
-  T.advance(9)
-  eq(table.concat(fired, " "), "", "after 9 ms")
-  T.advance(1)
-  eq(table.concat(fired, " "), "10", "after 10 ms")
-  T.advance(19)
-  eq(table.concat(fired, " "), "10", "after 29 ms")
-  T.advance(1)
-  eq(table.concat(fired, " "), "10 30", "after 30 ms, in order")
-end)
-
-test("T.advance_until moves the clock to the timer that makes the state, and fails past its limit", function()
-  local skip = manual()
-  if skip then return skip end
-  local done, later = false, false
-  timer(function() done = true end, 250)
-  timer(function() later = true end, 400)
-  T.advance_until(function() return done end, "the timer", 1000)
-  eq(later, false, "the clock stopped at the timer")
-  -- The second timer is 150 ms away: past a limit of 100 ms.
-  fails(function()
-    T.advance_until(function() return later end, "the second timer", 100)
-  end, "the second timer is false after 100 ms", "a state that comes after the limit")
-  T.advance(49)
-  eq(later, false, "149 ms after the first timer")
-  T.advance(1)
-  eq(later, true, "150 ms after the first timer")
-end)
+test(
+  "T.advance fires each timer at its own time, in order, and T.advance_until moves the clock to the timer that makes the state and fails past its limit",
+  function()
+    local skip = manual()
+    if skip then return skip end
+    local fired = {}
+    T.settle()
+    timer(function() fired[#fired + 1] = "30" end, 30)
+    timer(function() fired[#fired + 1] = "10" end, 10)
+    local pending = api.pending()
+    eq(pending.timers_due, 0, "nothing is due")
+    eq(pending.next_ms <= 10, true, "a timer is due in 10 ms at most: " .. pending.next_ms)
+    T.advance(9)
+    eq(table.concat(fired, " "), "", "after 9 ms")
+    T.advance(1)
+    eq(table.concat(fired, " "), "10", "after 10 ms")
+    T.advance(19)
+    eq(table.concat(fired, " "), "10", "after 29 ms")
+    T.advance(1)
+    eq(table.concat(fired, " "), "10 30", "after 30 ms, in order")
+    local done, later = false, false
+    timer(function() done = true end, 250)
+    timer(function() later = true end, 400)
+    T.advance_until(function() return done end, "the timer", 1000)
+    eq(later, false, "the clock stopped at the timer")
+    -- The second timer is 150 ms away: past a limit of 100 ms.
+    fails(function()
+      T.advance_until(function() return later end, "the second timer", 100)
+    end, "the second timer is false after 100 ms", "a state that comes after the limit")
+    T.advance(49)
+    eq(later, false, "149 ms after the first timer")
+    T.advance(1)
+    eq(later, true, "150 ms after the first timer")
+  end
+)
 
 test("a job that looks again at no delay does not stop the clock before a later timer", function()
   local skip = manual()
