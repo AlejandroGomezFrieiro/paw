@@ -155,13 +155,119 @@ function M.count_rust(text, whole)
   return counts
 end
 
+--- The names of the counts of tests that hold several old tests in
+--- sequence: three or more `do ... end` blocks at the top of the body of a
+--- test, or a call of `option.restore` in it (the runner restores the
+--- options after each test, so a restore in a test puts a seam between two
+--- old tests). A test is judged by its lines and its time with the same
+--- rules guarded, not by the count of tests.
+M.bundle = { ["do blocks in a test"] = true, ["option.restore in a test"] = true }
+
+M.BUNDLE_MESSAGE = "a test holds several old tests in sequence; delete each body whose rule is guarded elsewhere,"
+  .. " make it a table row, or keep it as its own test"
+
+--- The tokens of Lua source that decide its blocks: names and keywords,
+--- and the punctuation `(`, `)`, `.`, `:`. Strings, long strings and
+--- comments give no token.
+local function tokens(text)
+  local out, i, n = {}, 1, #text
+  while i <= n do
+    local c = text:sub(i, i)
+    local long = text:match("^%[(=*)%[", i)
+    if text:sub(i, i + 1) == "--" then
+      local level = text:match("^%-%-%[(=*)%[", i)
+      if level then
+        local _, stop = text:find("]" .. level .. "]", i, true)
+        i = (stop or n) + 1
+      else
+        i = (text:find("\n", i, true) or n) + 1
+      end
+    elseif long then
+      local _, stop = text:find("]" .. long .. "]", i, true)
+      i = (stop or n) + 1
+    elseif c == '"' or c == "'" then
+      local j = i + 1
+      while j <= n do
+        local d = text:sub(j, j)
+        if d == "\\" then
+          j = j + 2
+        elseif d == c then
+          break
+        else
+          j = j + 1
+        end
+      end
+      out[#out + 1] = "<string>"
+      i = j + 1
+    elseif c:match("[%a_]") then
+      local word = text:match("^[%w_]+", i)
+      out[#out + 1] = word
+      i = i + #word
+    elseif c:match("[%(%)%.:]") then
+      out[#out + 1] = c
+      i = i + 1
+    else
+      i = i + 1
+    end
+  end
+  return out
+end
+
+local OPENS = { ["function"] = true, ["if"] = true, ["do"] = true, ["repeat"] = true }
+local CLOSES = { ["end"] = true, ["until"] = true }
+
+--- The number of tests in the Lua source `text` that hold three or more
+--- `do ... end` blocks at the top of their body, and the number that call
+--- `option.restore`. A test is the function given to `test(` or `last(`
+--- (`T.test`, `T.last`, or a local name of them).
+function M.count_bundles(text)
+  local list = tokens(text)
+  local depth, pending, body, loop = 0, false, nil, false
+  local blocks, restores, tests = 0, 0, 0
+  local found = { blocks = 0, restores = 0 }
+  for k, token in ipairs(list) do
+    if (token == "test" or token == "last") and list[k + 1] == "(" and list[k - 1] ~= "function" then pending = true end
+    if body and depth == body then
+      if token == "while" or token == "for" then
+        loop = true
+      elseif token == "do" then
+        if loop then
+          loop = false
+        else
+          blocks = blocks + 1
+        end
+      end
+    end
+    if body and token == "restore" and list[k - 1] == "." and list[k - 2] == "option" then restores = restores + 1 end
+    if OPENS[token] then
+      depth = depth + 1
+      if token == "function" and pending and not body then
+        body, pending, blocks, restores, loop = depth, false, 0, 0, false
+      end
+    elseif CLOSES[token] then
+      if body and depth == body then
+        tests = tests + 1
+        if blocks >= 3 then found.blocks = found.blocks + 1 end
+        if restores > 0 then found.restores = found.restores + 1 end
+        body = nil
+      end
+      depth = depth - 1
+    end
+  end
+  return found.blocks, found.restores, tests
+end
+
 --- The counts of today: `{ [file] = { [pattern] = count } }`, files
 --- relative to the root.
 function M.counts(ctx)
   local out = {}
   local lua, rust = M.files(ctx.files)
   for _, file in ipairs(lua) do
-    local counts = M.count_lua(ctx.read(file), file:find(LESSONS) ~= nil)
+    local text = ctx.read(file)
+    local counts = M.count_lua(text, file:find(LESSONS) ~= nil)
+    local blocks, restores = M.count_bundles(text)
+    if blocks > 0 then counts["do blocks in a test"] = blocks end
+    if restores > 0 then counts["option.restore in a test"] = restores end
     if next(counts) then out[file] = counts end
   end
   for _, file in ipairs(rust) do
@@ -337,6 +443,9 @@ function M.check(ctx, mode)
           n,
           pattern
         )
+      elseif n > limit and M.bundle[pattern] then
+        problems[#problems + 1] =
+          string.format("%s: %d of `%s`, %d allowed: %s", file, n, pattern, limit, M.BUNDLE_MESSAGE)
       elseif n > limit then
         problems[#problems + 1] = string.format(
           "%s: %d of `%s`, %d allowed. A test does not sleep, read the clock or check a speed:"

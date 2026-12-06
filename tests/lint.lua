@@ -292,6 +292,25 @@ test("testlint: a new api.sleep in a test file fails, and a smaller count asks f
   )
 end)
 
+test("testlint: a test that holds old tests in do blocks or between restores of the options fails", function()
+  local message = "a test holds several old tests in sequence; delete each body whose rule is guarded elsewhere,"
+    .. " make it a table row, or keep it as its own test"
+  local root = tree("testlint-bundle", {
+    ["tools/lint/testlint-allowed.txt"] = "",
+    ["tests/blocks.lua"] = "local T = ...\nT.test('three', function()\n  do a() end\n  do b() end\n  do c() end\nend)\n"
+      .. "T.test('loops', function()\n  for i = 1, 2 do a() end\n  while b() do end\n  do c() end\n  do d() end\nend)\n",
+    ["tests/restore.lua"] = "local T = ...\nT.test('two', function()\n  a()\n  paw.option.restore(start)\n  b()\nend)\n",
+  })
+  eq(
+    problems(root, "testlint"),
+    table.concat({
+      "tests/blocks.lua: 1 of `do blocks in a test`, 0 allowed: " .. message,
+      "tests/restore.lua: 1 of `option.restore in a test`, 0 allowed: " .. message,
+    }, "\n"),
+    "the problems"
+  )
+end)
+
 test(
   "testlint: a test that reads the home folder or the user name fails, and the allow-list cannot let it pass",
   function()

@@ -320,6 +320,20 @@ below keep a test independent of the tests that ran before it:
 - Put back with `T.after` what the test changes outside the project, for
   example the MIDI test ports or the audio engine.
 
+## Make the suite smaller without hiding tests
+
+A smaller suite has fewer lines of test code and takes less time, and it
+still guards the same rules. The count of tests is not the measure. To make
+the suite smaller, follow these rules:
+
+- Delete a test when another test already guards its rule.
+- Turn tests that differ only in their input into the rows of one table.
+- Don't put old tests in sequence inside one test. The rule `testlint` of
+  `tools/lint.lua` refuses a Lua test with three or more `do ... end`
+  blocks at the top of its body, or with a call of `option.restore`, and
+  `tools/rustlint.sh` refuses a Rust `#[test]` with three or more bare
+  blocks `{ ... }`. The message says what to do instead.
+
 ## Check the screen with golden files
 
 A golden file holds the screen as a person read and accepted it. A test

@@ -21,6 +21,10 @@
 #   the session (each file under session/files_watch/, recording/, media/,
 #   render/, stretching/, readback/, watch/, clip_jobs/, freezing/,
 #   midi_in/ and audition/) does not name Session.
+# - test-in-blocks: no `#[test]` function with three or more bare blocks
+#   `{ ... }` in its body: those are old tests put in sequence to lower the
+#   count of tests. Delete each body whose rule another test guards, make it
+#   a row of a table, or keep it as a test of its own.
 #
 # It also tests the comment rules of tools/ast-grep/comments, which
 # tools/comment-hook.py runs on each edit of an agent, and scans the rule
