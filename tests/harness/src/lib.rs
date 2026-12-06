@@ -36,9 +36,15 @@ const HARNESS: &str = "PAW_TEST_HARNESS";
 /// when its name holds one of them.
 const WORDS: &str = "PAW_TEST_WORDS";
 
-/// Set by `tests/tools/suite.sh` for a run of every test: the parts that
-/// are not in `ALONE` run in groups that share one paw.
+/// Set to 1 by the person who runs the suite, or by the nightly `grouped`
+/// job of `.github/workflows/extended-tests.yml`: the parts that are not in
+/// `ALONE` run in groups that share one paw. Not set: each part runs in a
+/// paw of its own.
 const GROUPS: &str = "PAW_TEST_GROUPS";
+
+/// The file in the folder of a group that names its parts, one on each
+/// line. `tests/tools/suite.sh` finds the groups by it.
+const GROUP_MARKER: &str = "group-parts";
 
 /// The parts that run in a paw of their own when the parts run in groups,
 /// one on each line (`#` starts a line of text).
@@ -190,6 +196,11 @@ impl Suite {
         // The slot holds for both passes: a part runs one paw at a time.
         let _slot = self.slots.take()?;
         let scratch = self.fresh_folder(&format!("parts/{}", group_folder_name(part)))?;
+        if part.contains(char::is_whitespace) {
+            let marker = scratch.join(GROUP_MARKER);
+            fs::write(&marker, part.split_whitespace().collect::<Vec<_>>().join("\n") + "\n")
+                .map_err(|error| format!("cannot write {}: {error}", marker.display()))?;
+        }
         let out = scratch.join("suite.out");
         let manual = self.pass(part, &scratch, &out, Pass::Manual)?;
         let printed = fs::read_to_string(&out).unwrap_or_default();

@@ -27,21 +27,21 @@
 # Lua suite is the test binary of tests/harness: cargo nextest runs each
 # part in a paw of its own, with the limits of .config/nextest.toml (the
 # profiles lua and lua-one). With PAW_TEST_GROUPS=1, a run of every test
-# puts the small parts in groups of up to 8 that share a paw (the start of
-# a paw costs about 1.6 s), and the parts of tests/harness/alone.txt run
+# puts the small parts in groups of up to 8 that share a paw (the start of a
+# paw costs about 1.6 s), and the parts of tests/harness/alone.txt run
 # alone; the tests of a group run in the order of --shuffle too. Groups are
-# off by default until the parts that depend on the part before are fixed. Each part also takes one of the slots of the
-# machine ($PAW_SUITE_SLOTS lock files in $PAW_SUITE_LOCKS, else 4 in
-# /tmp/paw-suite-locks), so all runs together start at most 4 paw
-# processes. On a machine of 12 cores or more they run on a third of the
-# cores, so that their bake and engine threads, which count the cores they
-# may use, leave the rest to the builds. On a smaller machine (a CI runner
-# has 4) they run on all the cores: a third of 4 cores is one core, where
-# four paw processes and their threads would wait for each other.
-# $PAW_SUITE_CPUS (a taskset list, for example 0-3) gives the cores on any
-# machine: `PAW_SUITE_CPUS=0-3 tests/tools/suite.sh -j 2` runs the suite as
-# CI does. A part that runs longer than $PAW_SUITE_SLOW seconds (60) is
-# named at the end.
+# off by default until the parts that depend on the part before are fixed.
+# Each part also takes one of the slots of the machine ($PAW_SUITE_SLOTS
+# lock files in $PAW_SUITE_LOCKS, else 4 in /tmp/paw-suite-locks), so all
+# runs together start at most 4 paw processes. On a machine of 12 cores or
+# more they run on a third of the cores, so that their bake and engine
+# threads, which count the cores they may use, leave the rest to the builds.
+# On a smaller machine (a CI runner has 4) they run on all the cores: a
+# third of 4 cores is one core, where four paw processes and their threads
+# would wait for each other. $PAW_SUITE_CPUS (a taskset list, for example
+# 0-3) gives the cores on any machine: `PAW_SUITE_CPUS=0-3
+# tests/tools/suite.sh -j 2` runs the suite as CI does. A part that runs
+# longer than $PAW_SUITE_SLOW seconds (60) is named at the end.
 #
 # Each paw of a part has a limit of data memory (RLIMIT_DATA, `ulimit -d`) of
 # $PAW_TEST_MEMORY kB (4000000, 4 GB): a paw that allocates without end
@@ -153,7 +153,7 @@ for folder in sorted(os.listdir(sys.argv[1])):
             continue
         found = leak.match(line)
         if found:
-            if "-and-" in folder and part_ms >= 3000:
+            if os.path.isfile(os.path.join(sys.argv[1], folder, "group-parts")) and part_ms >= 3000:
                 grouped.append((part_ms, found.group(1)))
             part_ms = 0
 tests.sort(reverse=True)

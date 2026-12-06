@@ -326,7 +326,7 @@ test("tests/tools/run.sh refuses to start inside a paw that run.sh started", fun
 end)
 
 test("tests/tools/suite.sh refuses to start inside a run of the suite", function()
-  local flood_limit = '$(( $(ps -u "$(id -u)" -L --no-headers | wc -l) + 10000 ))'
+  local flood_limit = '$(( $(ps -u "$(id -u)" -L --no-headers | wc -l) + 1000 ))'
   local pipe = io.popen([[bash -c 'ulimit -u ]] .. flood_limit .. [[ &&
       PAW_TEST_IN_SUITE=1 tests/tools/suite.sh only x' 2>&1; echo "exit $?" ]])
   local printed = pipe:read("*a")
@@ -350,7 +350,28 @@ test("each run has the terminal, the language and the time zone of every machine
   end
 end)
 
-test("the tests on the clock of the tests have ten minutes of processor time for each call of Lua", function()
-  if not T.manual then return "the live pass runs on the wall clock" end
-  eq(paw.opt.lua_limit, 600000, "paw.opt.lua_limit")
-end)
+test(
+  "the tests on the clock of the tests have 30 s of processor time for each call of Lua, and a loop stops",
+  function()
+    if not T.manual then return "the live pass runs on the wall clock" end
+    eq(paw.opt.lua_limit, 30000, "paw.opt.lua_limit")
+    T.fresh()
+    local kind = {
+      serialize = function(data) return data end,
+      deserialize = function(stored) return stored end,
+      create = function() return { scenes = 1 } end,
+      compile = function()
+        return { sound = { kind = "midi", notes = { { start = 0, length = 1, pitch = 60 } } }, length = 1 }
+      end,
+    }
+    paw.kinds.define("clip", "runaway", kind)
+    T.after(function() paw.kinds.remove("clip", "runaway") end)
+    local clip = paw.clip_kinds.add(paw.add_part({ name = "Loop" }), "runaway", {})
+    kind.compile = function()
+      while true do
+      end
+    end
+    paw.kinds.define("clip", "runaway", kind)
+    T.fails(function() clip:set_data({ scenes = 2 }) end, "ran for more than 0.05 s", "a compile that does not return")
+  end
+)

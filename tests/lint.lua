@@ -298,7 +298,8 @@ test("testlint: a test that holds old tests in do blocks or between restores of 
   local root = tree("testlint-bundle", {
     ["tools/lint/testlint-allowed.txt"] = "",
     ["tests/blocks.lua"] = "local T = ...\nT.test('three', function()\n  do a() end\n  do b() end\n  do c() end\nend)\n"
-      .. "T.test('loops', function()\n  for i = 1, 2 do a() end\n  while b() do end\n  do c() end\n  do d() end\nend)\n",
+      .. "T.test('loops', function()\n  for i = 1, 2 do a() end\n  while b() do end\n  do c() end\n  do d() end\nend)\n"
+      .. "T.test('by name', body)\nlocal function helper()\n  do a() end\n  do b() end\n  do c() end\nend\n",
     ["tests/restore.lua"] = "local T = ...\nT.test('two', function()\n  a()\n  paw.option.restore(start)\n  b()\nend)\n",
   })
   eq(

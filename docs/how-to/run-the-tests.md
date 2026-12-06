@@ -35,9 +35,10 @@ workflow**. It runs these jobs:
 - The same suite with the small parts in groups (`PAW_TEST_GROUPS=1`). A
   failure there names a test file that depends on the part before it, and
   the workflow still passes.
-- Every Rust test, with the ignored tests of the release and hardware
-  tiers (`cargo nextest run --run-ignored all`). The quarantined tests
-  stay out.
+- Every Rust test except those of the paused window, with the ignored
+  tests of the release and hardware tiers
+  (`cargo nextest run --run-ignored all`). The quarantined tests and the
+  MIDI port tests stay out.
 - The property tests with 10000 cases each, and the number of the run as
   the seed. The log prints the seed, and the job keeps the files of
   `proptest-regressions/` that a failure writes.
@@ -55,7 +56,14 @@ and before a release. Paw has these tiers:
 | --- | --- |
 | `window` | Lua tests of paths that only the graphical window uses, while work on the window is paused |
 | `release` | Lua and Rust tests that use real REAPER, real plugins or the full lessons of the tutor |
-| hardware | Rust tests that need an audio or MIDI device; they skip themselves when the machine has none |
+| hardware | Rust tests that need an audio or MIDI device |
+
+A test file says its tier itself, so the tiers hold only the tests that
+their authors gave a tier. On GitHub, **Extended tests** runs the hardware
+tests that skip themselves when the runner has no device. It doesn't run
+the MIDI port tests (`midi_ports::`), because they need the ALSA
+sequencer, which the runner doesn't have. Run them on your machine with
+`cargo nextest run -p paw-engine --run-ignored all -E 'test(/midi_ports::/)'`.
 
 To put a Lua test in a tier, give it `tier` in its options:
 
@@ -125,6 +133,8 @@ run has no `NO_COLOR` and no display, so a test gives the same result in
 your terminal, on CI and in the Nix build. To run paw by
 hand in the same setup, use `tests/tools/run.sh` in place of `paw`, for
 example `tests/tools/run.sh --clean --no-plugins -l tools/apidoc.lua check`.
+A paw that you start with `run.sh` keeps your `TERM`, `COLORTERM` and
+`NO_COLOR`, so it draws as your terminal can.
 
 `tests/suite.lua` is the runner and the helpers (`T`). The tests of the
 core are in `tests/<area>.lua`, and the tests of an extension are beside
@@ -437,8 +447,9 @@ tests. Follow these rules when you write a test:
   `bench/`, for example `bench/heavy.lua`, which reports the processor
   time with the load of the machine and does not fail.
 - Don't rely on the time limit of Lua. On the clock of the tests, the
-  suite sets `paw.opt.lua_limit` to ten minutes, because a limit of 2
-  seconds of processor time fails a long test on a loaded machine. A test
+  suite sets `paw.opt.lua_limit` to 30 seconds of processor time, because
+  one call of a long test can use more than the 2 seconds that paw gives by
+  default. A loop that never ends still fails with a clear error. A test
   of the limit sets it itself. A shorter limit inside a call, such as the
   limit of a kind of clip's `compile`, still holds.
 - Wait for an event or a state, not for a time. `T.until_` waits for a

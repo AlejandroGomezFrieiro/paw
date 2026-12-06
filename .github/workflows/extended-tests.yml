@@ -101,9 +101,11 @@ jobs:
           retention-days: 14
 
   # The Rust tests with the ignored ones: the release tier
-  # (#[ignore = "release tier: ..."]) and the hardware tier, whose tests
-  # skip themselves on a runner with no device. The quarantined tests of
-  # tests/quarantine.txt stay out: they wait for a fix.
+  # (#[ignore = "release tier: ..."]) and the hardware tests that skip
+  # themselves on a runner with no device. The MIDI port tests
+  # (midi_ports::) need the ALSA sequencer, which a runner does not have,
+  # and paw-gui is paused: both stay out, as do the quarantined tests of
+  # tests/quarantine.txt.
   rust-tiers:
     name: Rust tests (every tier)
     runs-on: ubuntu-24.04
@@ -125,13 +127,13 @@ jobs:
       - name: Run every Rust test, the ignored ones too
         shell: bash
         run: |
-          filter='all()'
+          filter='all() - test(/midi_ports::/)'
           while IFS=$'\t' read -r id _; do
             name=${id##* }
             filter="$filter - test(=$name)"
           done < <(grep '^paw' tests/quarantine.txt || true)
-          echo "tiers that ran: default, release, hardware (filter: $filter)"
-          nix develop -c cargo nextest run --locked --workspace --run-ignored all --jobs 2 --test-threads 2 -E "$filter"
+          echo "tiers that ran: default, release, hardware with no device (filter: $filter)"
+          nix develop -c cargo nextest run --locked --workspace --exclude paw-gui --run-ignored all --jobs 2 --test-threads 2 -E "$filter"
 
   # The end-to-end scenarios in their short mode: the first days of each
   # (tests/tools/e2e.sh, docs/explanation/about-the-e2e-tests.md).

@@ -15,6 +15,7 @@ if [ -n "$PAW_TEST_UNDER_RUN" ]; then
   echo "run.sh: paw does not start inside a paw that run.sh started" >&2
   exit 2
 fi
+PAW_ENV_BY_HAND=1
 . "$(dirname "$0")/env.sh"
 cd "$ROOT" || exit 1
 paw_ready || exit 1

@@ -222,11 +222,18 @@ local CLOSES = { ["end"] = true, ["until"] = true }
 --- (`T.test`, `T.last`, or a local name of them).
 function M.count_bundles(text)
   local list = tokens(text)
-  local depth, pending, body, loop = 0, false, nil, false
+  local depth, pending, body, loop, parens = 0, false, nil, false, 0
   local blocks, restores, tests = 0, 0, 0
   local found = { blocks = 0, restores = 0 }
   for k, token in ipairs(list) do
-    if (token == "test" or token == "last") and list[k + 1] == "(" and list[k - 1] ~= "function" then pending = true end
+    if (token == "test" or token == "last") and list[k + 1] == "(" and list[k - 1] ~= "function" and not body then
+      pending, parens = true, 0
+    elseif pending and token == "(" then
+      parens = parens + 1
+    elseif pending and token == ")" then
+      parens = parens - 1
+      if parens == 0 then pending = false end
+    end
     if body and depth == body then
       if token == "while" or token == "for" then
         loop = true
