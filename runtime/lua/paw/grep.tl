@@ -75,7 +75,7 @@ end
 --- `paw.pick` (paw/pick.tl), the part of it that this module calls: how a
 --- query matches a line, as the pickers match.
 local record Pick
-  match: function(query: string, text: string, want_positions?: boolean, mode?: string): number, {integer}
+  match: function(query: string, text: string, mode?: types.PickMode): number, {integer}
 end
 
 local record Paw is partial.Paw
@@ -358,7 +358,9 @@ function M.matcher(pattern: string, mode?: Mode): function(text: string): boolea
     local re = paw.regex.compile(pattern)
     return function(text: string): boolean return re:find(text) ~= nil end
   end
-  return function(text: string): boolean return paw.pick.match(pattern, text, false, mode) ~= nil end
+  return function(text: string): boolean
+    return paw.pick.match(pattern, text, mode as string as types.PickMode) ~= nil
+  end
 end
 
 --- The records whose text matches `pattern`. `opts.mode` is as `matcher`

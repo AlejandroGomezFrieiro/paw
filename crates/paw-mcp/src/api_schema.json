@@ -6687,6 +6687,14 @@
         },
         "type": "array"
       },
+      "lua_keys": {
+        "default": [],
+        "description": "The keys that Lua takes: the actions of the picker and the keys\nof every picker that apply to it. The kernel does not read them.",
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
       "marks_column": {
         "default": false,
         "description": "The column of marks shows when no line is marked too.",
@@ -6717,10 +6725,8 @@
         "description": "What is typed already.",
         "type": "string"
       },
-      "ranks": {
-        "default": false,
-        "description": "The picker ranks its lines in Lua (`rank`): Lua filters them.",
-        "type": "boolean"
+      "ranker": {
+        "$ref": "#/$defs/PickRanker"
       }
     },
     "required": [
@@ -6728,6 +6734,21 @@
       "lines"
     ],
     "type": "object"
+  },
+  "PickRanker": {
+    "description": "Who ranks the lines of a picker.",
+    "oneOf": [
+      {
+        "const": "kernel",
+        "description": "The matcher of the kernel, except for a regular expression.",
+        "type": "string"
+      },
+      {
+        "const": "lua",
+        "description": "The picker's own `rank` in Lua.",
+        "type": "string"
+      }
+    ]
   },
   "PickSet": {
     "additionalProperties": false,

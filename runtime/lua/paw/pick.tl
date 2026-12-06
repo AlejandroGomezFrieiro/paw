@@ -144,9 +144,9 @@ local record Picker
   note: string
   history_at: integer
   history_query: string
-  --- What was typed when the last action ran: an action can close the
-  --- picker before it reads it.
-  query: string
+  --- What was typed when the last action ran. An action runs after the
+  --- picker closes, and then the kernel has no picker to ask.
+  query_at_action: string
   typed: string
   hear_timer: integer
   more_job: slices.Job
@@ -326,7 +326,7 @@ end
 --- Words of the query separated by spaces must each match. `mode` is one
 --- of `paw.pick.MODES`, "fuzzy" by default.
 ---   paw.pick.match("bs", "Bass Synth")   --> score, { 1, 6 }
-function M.match(query: string, text: string, _want_positions?: boolean, mode?: Mode): number, {integer}
+function M.match(query: string, text: string, mode?: Mode): number, {integer}
   if mode ~= "regex" then return api.pick_match(query, text, mode) end
   local a, b = regex_span(query, text)
   if not a then return nil end
@@ -737,7 +737,7 @@ local function send_to_list(loc: boolean): function(p: Picker, entries: {Entry})
   return function(p: Picker, entries: {Entry})
     local list: {QfModule.Item} = {}
     for i, e in ipairs(entries) do list[i] = { location = location_of(p, e.item), text = e.text } end
-    local query = p.query or ""
+    local query = p.query_at_action or ""
     paw.qf.set(list, { title = (p.spec.title or "pick") .. (query ~= "" and " · " .. query or ""), win = loc or nil, source = "pick" })
     paw.qf.open({ loc = loc })
     paw.notify(string.format("%d line%s in the %s", #list, #list == 1 and "" or "s", loc and "location list" or "quickfix list"))
@@ -755,14 +755,16 @@ local function insert(p: Picker, entries: {Entry})
   end)
 end
 
+local lua_keys_of: function(p: Picker): {string}
+
 --- Give the kernel the lines of the picker, with what is typed and the
 --- mode, and filter them.
 local function send(p: Picker, query: string, mode: Mode)
   local spec = p.spec
   api.pick_open({
-    prompt = spec.prompt or "> ", query = query, mode = mode, ranks = spec.rank ~= nil, multi = p.multi,
+    prompt = spec.prompt or "> ", query = query, mode = mode, ranker = (spec.rank and "lua" or "kernel") as types.PickRanker, multi = p.multi,
     marks_column = spec.multi == true, follows = spec.audition ~= nil, empty = spec.empty, footer = p.footer,
-    note = p.note, lines = lines_of(p.entries, spec),
+    note = p.note, lua_keys = lua_keys_of(p), lines = lines_of(p.entries, spec),
   })
   if spec.rank or (mode == "regex" and query ~= "") then refilter(p) end
 end
@@ -806,6 +808,15 @@ local function generic_of(p: Picker, key: string): Key
   return nil
 end
 
+lua_keys_of = function(p: Picker): {string}
+  local keys: {string} = {}
+  for key in pairs(p.spec.actions or {}) do keys[#keys + 1] = key end
+  for key in pairs(M.keys) do
+    if generic_of(p, key) then keys[#keys + 1] = key end
+  end
+  return keys
+end
+
 local function cycle_mode(p: Picker)
   local mode = state_of().mode
   local at = 1
@@ -824,7 +835,7 @@ local function act(p: Picker, action: contracts.PickAction<Item>, g: Key)
   local item, entry = current(p)
   local entries = g and chosen_entries(p, g.all)
   local query = state_of().query
-  p.query = query
+  p.query_at_action = query
   remember(p)
   if not (action and action.keep or g and g.keep) then
     close(p)

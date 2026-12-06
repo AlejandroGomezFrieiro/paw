@@ -7,7 +7,9 @@ fn lines(texts: &[&str]) -> Vec<PickLine> {
 }
 
 fn picker(texts: &[&str], ranks: bool, follows: bool) -> Picker {
-    Picker::open(PickOpen { prompt: "> ".into(), ranks, follows, multi: true, lines: lines(texts), ..PickOpen::default() })
+    let ranker = if ranks { Ranker::Lua } else { Ranker::Kernel };
+    let lua_keys = vec!["<C-d>".into(), "x".into()];
+    Picker::open(PickOpen { prompt: "> ".into(), ranker, follows, multi: true, lua_keys, lines: lines(texts), ..PickOpen::default() })
 }
 
 fn shown(p: &Picker) -> Vec<String> {
@@ -17,8 +19,10 @@ fn shown(p: &Picker) -> Vec<String> {
 const WORDS: &[&str] = &["alpha", "beta", "gamma", "delta", "Bass Synth", "bass drum", "Brass", "Synth Pad"];
 
 #[test]
-fn the_kernel_reads_the_keys_of_the_query_when_it_filters_and_leaves_them_to_lua_when_lua_ranks() {
-    let cases: [(&str, bool, Option<bool>); 6] = [
+fn the_kernel_leaves_to_lua_the_keys_lua_names_and_the_query_when_lua_ranks() {
+    let cases: [(&str, bool, Option<bool>); 8] = [
+        ("x", false, None),
+        ("<C-d>", false, None),
         ("t", false, Some(false)),
         ("<BS>", false, Some(false)),
         ("<C-n>", false, Some(false)),

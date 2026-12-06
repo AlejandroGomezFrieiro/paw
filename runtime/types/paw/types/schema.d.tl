@@ -187,6 +187,11 @@ local record schema
     "regex"
   end
 
+  enum PickRanker
+    "kernel"
+    "lua"
+  end
+
   enum PreviewState
     "loading"
     "playing"
@@ -1410,13 +1415,14 @@ local record schema
     follows: boolean
     footer: string
     lines: {PickLine}
+    lua_keys: {string}
     marks_column: boolean
     mode: PickMode
     multi: boolean
     note: string
     prompt: string
     query: string
-    ranks: boolean
+    ranker: PickRanker
   end
 
   record PickSet
@@ -1928,6 +1934,7 @@ local record schema
     type ParamType = ParamType
     type PickChanged = PickChanged
     type PickMode = PickMode
+    type PickRanker = PickRanker
     type PreviewState = PreviewState
     type ProducerTier = ProducerTier
     type Quantize = Quantize

@@ -214,6 +214,12 @@ local record schema
     "regex"
   end
 
+  --- Who ranks the lines of a picker.
+  enum PickRanker
+    "kernel"
+    "lua"
+  end
+
   --- What a preview does now.
   enum PreviewState
     "loading"
@@ -2182,6 +2188,9 @@ local record schema
     --- The line of keys along the bottom.
     footer: string
     lines: {PickLine}
+    --- The keys that Lua takes: the actions of the picker and the keys
+    --- of every picker that apply to it. The kernel does not read them.
+    lua_keys: {string}
     --- The column of marks shows when no line is marked too.
     marks_column: boolean
     mode: PickMode
@@ -2192,8 +2201,7 @@ local record schema
     prompt: string
     --- What is typed already.
     query: string
-    --- The picker ranks its lines in Lua (`rank`): Lua filters them.
-    ranks: boolean
+    ranker: PickRanker
   end
 
   --- What Lua changes of an open picker. A field that is nil stays.
@@ -2996,6 +3004,7 @@ local record schema
     type ParamType = ParamType
     type PickChanged = PickChanged
     type PickMode = PickMode
+    type PickRanker = PickRanker
     type PreviewState = PreviewState
     type ProducerTier = ProducerTier
     type Quantize = Quantize

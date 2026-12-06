@@ -66,3 +66,10 @@ test("a move in a picker that hears its items gives Lua the move once, and no ke
   T.advance_until(function() return #heard > 0 end, "the item under the selection is heard", 1000)
   eq(heard[#heard], "beta", "the picker hears the item that the selection went to")
 end)
+
+test("an action of a picker on a key that marks runs in Lua on the item selected", function()
+  local ran = {}
+  greek_on_f9({ actions = { ["<C-a>"] = function(item) ran[#ran + 1] = item end } })
+  local pressed = T.input("<C-a>")
+  eq({ pressed.key, ran }, { 1, { "alpha" } }, "Ctrl-a went to Lua and ran the action on alpha")
+end)

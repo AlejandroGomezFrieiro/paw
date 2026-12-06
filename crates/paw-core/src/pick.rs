@@ -11,7 +11,7 @@ pub(crate) mod matcher;
 #[cfg(test)]
 mod tests;
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -45,8 +45,19 @@ impl From<PickLine> for Line {
     }
 }
 
+/// Who ranks the lines of a picker.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+#[schemars(rename = "PickRanker")]
+pub(crate) enum Ranker {
+    /// The matcher of the kernel, except for a regular expression.
+    #[default]
+    Kernel,
+    /// The picker's own `rank` in Lua.
+    Lua,
+}
+
 /// A picker as Lua opens it.
-#[expect(clippy::struct_excessive_bools, reason = "the fields are the flags of a picker as Lua gives them")]
 #[derive(Clone, Debug, Default, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct PickOpen {
@@ -56,9 +67,8 @@ pub(crate) struct PickOpen {
     pub query: String,
     #[serde(default)]
     pub mode: Mode,
-    /// The picker ranks its lines in Lua (`rank`): Lua filters them.
     #[serde(default)]
-    pub ranks: bool,
+    pub ranker: Ranker,
     /// Tab marks lines.
     #[serde(default)]
     pub multi: bool,
@@ -77,6 +87,10 @@ pub(crate) struct PickOpen {
     /// A note before the count, such as how far a picker read.
     #[serde(default)]
     pub note: Option<String>,
+    /// The keys that Lua takes: the actions of the picker and the keys
+    /// of every picker that apply to it. The kernel does not read them.
+    #[serde(default)]
+    pub lua_keys: Vec<String>,
     pub lines: Vec<PickLine>,
 }
 
@@ -195,13 +209,13 @@ impl PickKey {
 const PAGE: usize = 10;
 
 /// The picker of a seat.
-#[expect(clippy::struct_excessive_bools, reason = "the flags of a picker as Lua opens it, which change together")]
 #[derive(Debug, Default)]
 pub(crate) struct Picker {
     lines: Vec<Line>,
     query: String,
     mode: Mode,
-    ranks: bool,
+    ranker: Ranker,
+    lua_keys: HashSet<String>,
     /// The lines that match, best first.
     matches: Vec<Scored>,
     /// For each match, the bytes that matched, when Lua filters.
@@ -231,7 +245,8 @@ impl Picker {
             matches,
             query: open.query,
             mode: open.mode,
-            ranks: open.ranks,
+            ranker: open.ranker,
+            lua_keys: open.lua_keys.into_iter().collect(),
             multi: open.multi,
             marks_column: open.marks_column,
             follows: open.follows,
@@ -250,7 +265,7 @@ impl Picker {
     /// The kernel filters the lines: Lua filters a regular expression, and
     /// the lines of a picker that ranks them.
     fn kernel_filters(&self) -> bool {
-        !self.ranks && self.mode != Mode::Regex
+        self.ranker == Ranker::Kernel && self.mode != Mode::Regex
     }
 
     /// Filter the lines again for what is typed. A query typed on from the
@@ -372,10 +387,15 @@ impl Picker {
     }
 
     /// Take the key `key` in the kernel, while the picker has the keys.
-    /// None when Lua takes it: a key of the picker's own actions, Enter,
-    /// Escape, or a key that changes the query while Lua filters. Some
-    /// with true when Lua hears the moves and the line selected changed.
+    /// None when Lua takes it: a key that Lua named at the open (an
+    /// action of the picker, a key of every picker), a key that is not a
+    /// move, a mark or an edit of the query (Enter, Escape), or a key that
+    /// changes the query while Lua filters. Some with true when Lua hears
+    /// the moves and the line selected changed.
     pub(crate) fn read(&mut self, key: &str) -> Option<bool> {
+        if self.lua_keys.contains(key) {
+            return None;
+        }
         let key = PickKey::of(key, self.multi)?;
         if key.edits_query() && !self.kernel_filters() {
             return None;
@@ -486,6 +506,13 @@ impl Pickers {
             Some(view) => self.readers.insert(seat, view),
             None => self.readers.remove(&seat),
         };
+    }
+
+    /// An input of `seat` went to Lua: Lua can close the picker or move
+    /// the focus, so the kernel reads no key of the seat until Lua names
+    /// the reader again at the close of the turn.
+    pub(crate) fn give_to_lua(&mut self, seat: u64) {
+        self.readers.remove(&seat);
     }
 
     /// The picker of the seat while it has the keys.

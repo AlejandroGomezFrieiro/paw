@@ -29,7 +29,7 @@ local record Picker
   note: string
   history_at: integer
   history_query: string
-  query: string
+  query_at_action: string
   typed: string
   hear_timer: integer
   more_job: slices.Job
@@ -121,7 +121,7 @@ local record M
   open: function<T>(spec: string | contracts.PickSource<T>, extra?: contracts.PickExtra): Picker
   again: function(query: string): Picker
   metamethod __call: function<T>(self: M, spec: string | contracts.PickSource<T>, extra?: contracts.PickExtra): Picker
-  match: function(query: string, text: string, _want_positions?: boolean, mode?: Mode): number, {integer}
+  match: function(query: string, text: string, mode?: Mode): number, {integer}
   filter: function<T>(query: string, items: {T}, format?: TextOf<T>, primary?: TextOf<T>, mode?: Mode): {Match<T>}
   show: function(where: string | contracts.Location, how?: string): boolean
   moved: function()

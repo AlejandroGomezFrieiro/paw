@@ -503,6 +503,9 @@ impl<'a> Reactor<'a> {
         // A key asks for its own frame (`K.key` in paw/init.lua): the whole
         // screen, or only the lines when it only waits for the next key.
         let key = matches!(event, InputEvent::Key(_));
+        if !key {
+            self.give_to_lua();
+        }
         let result = match event {
             InputEvent::Key(key) => match self.picker_reads(&key) {
                 Ok(false) => self.call::<()>(Entry::Key, key),
