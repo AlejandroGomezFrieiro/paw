@@ -3,9 +3,10 @@ id: TASK-636
 title: >-
   Real keys through the kernel input in Lua tests, and a count of the kernel's
   calls into Lua
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-06T07:58:00Z'
+updated_date: '2026-12-06T08:02:00Z'
 labels:
   - agent:builder
 milestone: m-23

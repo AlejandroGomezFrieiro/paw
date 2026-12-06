@@ -3,9 +3,10 @@ id: TASK-512
 title: >-
   API stubs: runtime/types/paw.lua names a parameter with a Lua keyword
   (timer_start's repeat)
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-11-30T20:20:00Z'
+updated_date: '2026-12-06T09:15:00Z'
 labels:
   - agent:worker
   - bug
@@ -32,3 +33,9 @@ The generated stub has function paw.api.timer_start(ms, repeat, func, idle), whi
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+12-06 triage: duplicate of TASK-454, fixed (timer_start's parameter is repeat_).
+<!-- SECTION:NOTES:END -->

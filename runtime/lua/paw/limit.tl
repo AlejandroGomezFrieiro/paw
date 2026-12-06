@@ -27,6 +27,12 @@
 --
 -- `-l` scripts and `paw.wait` run outside any limit; `:lua` gets a minute.
 --
+-- A callback that waits in the kernel (a plugin or a process that does not
+-- answer) uses no processor time, and no limit stops it. After
+-- `paw.opt.stall_ms` (10 s) of such a wait the kernel names it once in the
+-- log, with the function of `paw.api` it waits in, and the message line
+-- shows it when the callback returns.
+--
 -- The budget (`paw.opt.budget_ms`, 0: off) is a far shorter time that a
 -- callback should take: a key handler, an event handler, a timer, a
 -- command, drawing. A callback over it is named once in `:messages`
@@ -104,6 +110,9 @@ local budget: number       -- the milliseconds of a shorter limit (`within`), or
 options.define("lua_limit", 2000, { min = 0 })
 local opt = options.opt
 
+options.define("stall_ms", 10000, { min = 0 })
+api.limit_stall(opt.stall_ms as number)
+
 local async = api.limit_async == true
 
 -- The budget of a callback, `paw.opt.budget_ms`, kept here so that a
@@ -119,6 +128,8 @@ events.on(
   function(e: options.Changed)
     if e.name == "budget_ms" then
       slow_ms = (opt.budget_ms as number) or 0
+    elseif e.name == "stall_ms" then
+      api.limit_stall((opt.stall_ms as number) or 0)
     end
   end
 )
@@ -158,9 +169,10 @@ local function resume<R>(before: number, ...: R): R...
   return ...
 end
 
---- Set when the running call must have returned (nil: it has).
-local function set(to: number)
-  api.limit_watch(to)
+--- Set when the running call must have returned (nil: it has). A `name`
+--- starts a new callback, for the stall report.
+local function set(to: number, name?: string)
+  api.limit_watch(to, name)
 end
 
 --- When the running call must have returned, or nil.
@@ -190,13 +202,15 @@ if async then api.limit_hook(hook) end
 --- that is limited already, it is `paw.try`.
 local function limited<A>(name: string, call: Call<A>, fn: Body<A>, ...: A): Results
   local names, was = what, budget
-  set(api.cpu_ms() + opt.lua_limit)
+  set(api.cpu_ms() + opt.lua_limit, name or "a callback")
   what, budget = { name }, nil
   if not async then debug.sethook(hook, "", CHECK_EVERY) end
   local result = { call(fn, ...) }
   if not async then (debug.sethook as function())() end
   set(nil)
   what, budget = names, was
+  local stall = api.limit_stalled()
+  if stall then messages.notify(stall, "warn") end
   return result
 end
 
@@ -242,14 +256,18 @@ function M.call<A, R>(name: string, fn: function(A...): (R...), ...: A): R...
   return (lua51.unpack as function(Results, integer, integer): R...)(result, 2, maxn(result))
 end
 
---- Name what runs inside the limited call, for the error should it run away:
---- `paw.limit.named("command `x`", fn, ...)`.
+--- Name what runs inside the limited call, for the error should it run away
+--- and for a stall report: `paw.limit.named("command `x`", fn, ...)`.
 function M.named<A, R>(name: string, fn: function(A...): (R...), ...: A): R...
-  if not current() then return M.timed(name, fn, ...) end
+  local deadline = current()
+  if not deadline then return M.timed(name, fn, ...) end
   local depth = #what
   what[depth + 1] = name
+  set(deadline, name)
   local result = { M.timed(name, fn, ...) }
   for i = #what, depth + 1, -1 do what[i] = nil end
+  local after = current()
+  if after then set(after, what[#what] or "a callback") end
   return lua51.unpack(result)
 end
 

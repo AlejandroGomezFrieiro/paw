@@ -110,6 +110,7 @@ local record Opts
    snap: boolean
    splitbelow: boolean
    splitright: boolean
+   stall_ms: number
    step_velocity: integer | string
    strum: number
    strum_dir: string

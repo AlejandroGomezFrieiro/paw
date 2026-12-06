@@ -1578,6 +1578,7 @@ paw.opt.check_stamps = true
 -- (paw/timegrid.tl): the motions must give whole ticks.
 paw.timegrid.strict = true
 paw.opt.termpalette = false
+if not live_pass then paw.opt.stall_ms = 0 end
 local start_options = paw.option.snapshot()
 local base = fingerprint()
 local leaked = {}

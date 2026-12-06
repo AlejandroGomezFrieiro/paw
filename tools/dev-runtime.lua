@@ -62,6 +62,7 @@ local out = assert(arg and arg[1], "usage: luajit tools/dev-runtime.lua <out>")
 local compiled, errors = M.compile("runtime/lua", "runtime/types")
 if #errors > 0 then
   io.stderr:write("the runtime's Teal has errors:\n", table.concat(errors, "\n"), "\n")
+  io.stderr:write("a declaration of runtime/types that is out of date stops the runtime: run tools/apidoc.sh regen\n")
   os.exit(1)
 end
 for rel, code in pairs(compiled) do

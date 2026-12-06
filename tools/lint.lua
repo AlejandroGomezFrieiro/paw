@@ -26,7 +26,8 @@
 -- reason fails.
 local M = {}
 
-M.RULES = { "part", "zoom", "grid", "write", "selection", "privatepath", "chaindeps", "testlint", "layers" }
+M.RULES =
+  { "part", "zoom", "grid", "write", "selection", "privatepath", "chaindeps", "limitwrap", "testlint", "layers" }
 
 local function read(path)
   local f = io.open(path, "rb")

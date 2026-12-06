@@ -1,9 +1,10 @@
 ---
 id: TASK-581
 title: 'Terminal: diff only the rows that changed'
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-12-02T05:51:00Z'
+updated_date: '2026-12-06T09:15:00Z'
 labels:
   - agent:builder
   - perf
@@ -29,3 +30,9 @@ While a song plays, a frame changes about 3 cells. But the terminal writer threa
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+12-06 triage: duplicate of TASK-643 (D3a of the TASK-617 plan).
+<!-- SECTION:NOTES:END -->

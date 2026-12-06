@@ -461,6 +461,9 @@ pub(crate) fn as_ms(d: Duration) -> f64 {
 /// arguments knows the name and stays on the fast path of mlua.
 pub(crate) trait Named {
     const NAME: &'static str;
+    /// [`Named::NAME`] at a fixed place, for the stall report of the
+    /// watchdog ([`watchdog::kernel_call`]).
+    const PLACE: &'static &'static str;
 }
 
 /// The arguments of the function `N`: a conversion that fails names it.
@@ -581,7 +584,9 @@ where
 {
     move |lua, Args(args, _)| {
         let call = Call::enter();
+        let place = watchdog::kernel_call(N::PLACE);
         let result = std::panic::catch_unwind(AssertUnwindSafe(|| f(lua, args)));
+        drop(place);
         drop(call);
         result.unwrap_or_else(|panic| {
             if ENDING.get() || PASSING.replace(false) {
@@ -599,6 +604,7 @@ macro_rules! named {
         struct $type;
         impl $crate::api::Named for $type {
             const NAME: &'static str = concat!("paw.api.", $name);
+            const PLACE: &'static &'static str = &concat!("paw.api.", $name);
         }
     };
 }

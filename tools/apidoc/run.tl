@@ -6,11 +6,13 @@
 local api = require("paw.api")
 local model = require("apidoc.model")
 local source = require("apidoc.source")
+local names = require("apidoc.names")
 local anys = require("apidoc.anys")
 local rust = require("apidoc.read.rust")
 local lua = require("apidoc.read.lua")
 local teal = require("apidoc.read.teal")
 local schema = require("apidoc.read.schema")
+local declarations = require("apidoc.write.declarations")
 
 local record run
   --- The writers, in the order they run: the allow-list's writer last, as
@@ -53,6 +55,7 @@ function run.model(): model.Model
   m.modules = lua.modules()
   m.functions = lua.functions(m.modules, m.kernel)
   m.teal_modules = teal.modules(m.modules, paw_global)
+  m.runtime_sources = teal.sources()
   m.teal_values = teal.values(m.teal_modules)
   m.lua_types = lua.types(m.modules, m.teal_modules, m.teal_values)
   m.options = lua.options()
@@ -71,6 +74,7 @@ local record Made
   path: string
   current: string
   text: string
+  product: boolean
 end
 
 --- The text of each file, from the model, and the count of `any` in them.
@@ -80,7 +84,26 @@ function run.make(m: model.Model): {Made}, anys.Counts
   local out: {Made} = {}
   for _, writer in ipairs(run.WRITERS) do
     local current = source.read(writer.path)
-    out[#out + 1] = {path = writer.path, current = current, text = writer.text(m, {anys = counts, current = current})}
+    out[#out + 1] = {
+      path = writer.path,
+      current = current,
+      text = writer.text(m, {anys = counts, current = current}),
+      product = writer.product,
+    }
+  end
+  -- A module's declaration comes from the file as it will be, so that one
+  -- run writes the generated modules and their declarations together.
+  local after: {string: string} = {}
+  for _, file in ipairs(out) do
+    after[file.path] = file.text
+  end
+  for _, path in ipairs(m.runtime_sources) do
+    local text = declarations.text(path, after[path] or source.read(path))
+    if text then
+      local file = declarations.file(path)
+      assert(not after[file], file .. " is the file of a writer and of a module")
+      out[#out + 1] = {path = file, current = source.read(file), text = text}
+    end
   end
   return out, counts
 end
@@ -96,6 +119,25 @@ function run.undocumented(m: model.Model): {string}
   return out
 end
 
+--- The declarations that a generator made and no module has any more:
+--- they begin with the generator's header and are not in `made`.
+function run.orphans(made: {Made}): {string}
+  local known: {string: boolean} = {}
+  for _, file in ipairs(made) do
+    known[file.path] = true
+  end
+  local out: {string} = {}
+  local pipe = assert(io.popen("find runtime/types -name '*.d.tl' | sort"))
+  for path in pipe:lines() do
+    local text = source.read(path) or ""
+    if not known[path] and text:sub(1, #names.HEADER + 3) == "-- " .. names.HEADER then
+      out[#out + 1] = path
+    end
+  end
+  pipe:close()
+  return out
+end
+
 --- Write every file that changed, or only the products when `products`
 --- is true. A file with the same text is not written again, as the build
 --- of paw runs again when a file of runtime/lua or runtime/types changes.
@@ -104,13 +146,19 @@ function run.write(products: boolean): integer
   os.execute("mkdir -p runtime/types/paw runtime/lua/paw/events runtime/lua/paw/types runtime/meta docs/reference")
   local made = run.make(run.model())
   local paths: {string} = {}
-  for i, file in ipairs(made) do
-    if (run.WRITERS[i].product or not products) and file.current ~= file.text then
+  for _, file in ipairs(made) do
+    if (file.product or not products) and file.current ~= file.text then
+      os.execute("mkdir -p '" .. file.path:match("^(.*)/") .. "'")
       local f = assert(io.open(file.path, "w"))
       f:write(file.text)
       f:close()
       paths[#paths + 1] = file.path
     end
+  end
+  local orphans: {string} = products and {} or run.orphans(made)
+  for _, path in ipairs(orphans) do
+    os.remove(path)
+    paths[#paths + 1] = "removed " .. path
   end
   print(#paths == 0 and "wrote no file: each is up to date" or "wrote " .. table.concat(paths, ", "))
   return 0
@@ -124,10 +172,13 @@ function run.check(): integer
   local gaps = run.undocumented(m)
   local made, counts = run.make(m)
   local stale: {string} = {}
-  for i, file in ipairs(made) do
-    if not run.WRITERS[i].product and file.current ~= file.text then
+  for _, file in ipairs(made) do
+    if not file.product and file.current ~= file.text then
       stale[#stale + 1] = file.path
     end
+  end
+  for _, path in ipairs(run.orphans(made)) do
+    stale[#stale + 1] = path .. " (no module has it)"
   end
   local loose = anys.problems(counts, source.read(anys.PATH))
   local comments = rust.stale_comments()
