@@ -265,6 +265,16 @@ local record schema
     "role"
   end
 
+  --- What a level of a scope is made of.
+  enum ScopeKind
+    "group"
+    "part"
+    "parts"
+    "region"
+    "range"
+    "nest"
+  end
+
   --- How an audio clip is stretched.
   enum StretchMode
     "auto"
@@ -2612,6 +2622,26 @@ local record schema
     to: number
   end
 
+  --- A level of the scope stack of a window, as `paw.scope` and the
+  --- project's screen keep it.
+  record ScopeLevel
+    --- The clip of a subproject that the window entered through: it puts
+    --- the beats of the subproject in the song.
+    clip: integer
+    --- The start of the time of a range, in beats.
+    from: number
+    --- The group, part, region or subproject that the level is made of.
+    id: integer
+    kind: ScopeKind
+    --- The name that the window bar and the picker show.
+    name: string
+    --- The fixed list of parts ("parts", "range"). None: every part of the
+    --- level above.
+    parts: {integer}
+    --- The end of the time of a range, in beats.
+    to: number
+  end
+
   --- What a screen shows: the tree of windows of the current tab, the rows
   --- along the bottom, and the tab line along the top.
   record ScreenLayout
@@ -3010,6 +3040,7 @@ local record schema
     type Quantize = Quantize
     type Role = Role
     type SceneNodeT = SceneNodeT
+    type ScopeKind = ScopeKind
     type StretchMode = StretchMode
     type TakeFreshness = TakeFreshness
     type TestField = TestField
@@ -3167,6 +3198,7 @@ local record schema
     type ScenePlane = ScenePlane
     type SceneStyle = SceneStyle
     type ScopeExportOptions = ScopeExportOptions
+    type ScopeLevel = ScopeLevel
     type ScreenLayout = ScreenLayout
     type Send = Send
     type SigChange = SigChange
