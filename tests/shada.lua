@@ -101,8 +101,10 @@ test("shada: a bad automatic mark in the file is left out and the others come ba
         ["["] = { beat = 4 },
         ["?"] = { beat = 8 },
         ["]"] = { part = 1 },
+        ["<"] = { beat = 2, part = 1.5 },
       },
       nest = { [">"] = { beat = 2 } },
+      ["2.5"] = { ["^"] = { beat = 3 } },
     },
   })
   local names = {}

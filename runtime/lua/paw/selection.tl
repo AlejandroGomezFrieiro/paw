@@ -381,12 +381,29 @@ local function grown(grow: Grow, made: Made, view: string, g: Grid, row: number,
   return out
 end
 
+--- The order of the members of a set, which the kernel keeps too: by
+--- start, then row, then the thing (its kind, id and owner). Two things
+--- at one place keep one order, so a splice names the same member on
+--- both sides.
 local function before(a: Member, b: Member): boolean
   local x, y = a.region, b.region
   if x.c0 ~= y.c0 then
     return x.c0 < y.c0
   end
-  return x.r0 < y.r0
+  if x.r0 ~= y.r0 then
+    return x.r0 < y.r0
+  end
+  local p, q = a.ref, b.ref
+  if not (p and q) then
+    return q ~= nil and p == nil
+  end
+  if p.kind ~= q.kind then
+    return p.kind < q.kind
+  end
+  if p.id ~= q.id then
+    return p.id < q.id
+  end
+  return (p.owner or 0) < (q.owner or 0)
 end
 
 local function same_ref(a: ObjectRef, b: ObjectRef): boolean
@@ -997,10 +1014,16 @@ function M.toggle(): string, string
   if not added then
     return nil, "no " .. spec.noun .. " under the cursor"
   end
-  open.members[#open.members + 1] = added
-  table.sort(open.members, before)
+  local at = #open.members + 1
+  for i, m in ipairs(open.members) do
+    if before(added, m) then
+      at = i
+      break
+    end
+  end
+  table.insert(open.members, at, added)
   open.primary = added
-  put_change(place(), open, {at = primary_at(open), insert = {added as types.SelectionMember}})
+  put_change(place(), open, {at = at, insert = {added as types.SelectionMember}})
   return "added " .. spec.name(ref, added.region) .. ": " .. M.count_words(build(open))
 end
 

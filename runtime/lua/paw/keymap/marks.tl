@@ -300,6 +300,14 @@ local AUTO_NAMES: {string: boolean} = {
   ['"'] = true,
 }
 
+--- `v` as a whole number, or nil: an id that the shada file holds.
+local function whole(v: string | number): integer
+  local n = tonumber(v)
+  if n and n == math.floor(n) then
+    return math.floor(n)
+  end
+end
+
 --- Put back what `shada_project` gave, in place of the marks and places
 --- now. A mark that the file holds with a name or a place that is wrong
 --- is left out, and the rest comes back.
@@ -312,13 +320,13 @@ function M.shada_set_project(data: ProjectPlaces)
   end
   local autos: {types.AutoMark} = {}
   for key, set in pairs(data.auto or {}) do
-    local nest = tonumber(key) as integer
+    local nest = whole(key)
     if (nest or key == "song") and type(set) == "table" then
       for name, place in pairs(set) do
-        if AUTO_NAMES[name] and type(place) == "table" and type(place.beat) == "number" then
-          autos[#autos + 1] = {
-            nest = nest, name = name as types.AutoName, beat = place.beat, part = tonumber(place.part) as integer
-          }
+        local good = AUTO_NAMES[name] and type(place) == "table" and type(place.beat) == "number"
+        local part = good and whole(place.part)
+        if good and (part or place.part == nil) then
+          autos[#autos + 1] = {nest = nest, name = name as types.AutoName, beat = place.beat, part = part}
         end
       end
     end

@@ -59,6 +59,51 @@ test("gv after comma gives back the whole set that comma cut", function()
   eq(members(), 1, "and gv again the kept clip")
 end)
 
+test("m keeps the order of the kernel's set when two things start at one place", function()
+  T.three_clips()
+  local cursor
+  local at = { a = 1, x = 1, b = 2, c = 3, z = 0 }
+  local ids = { a = 1, x = 2, b = 3, c = 4, z = 5 }
+  paw.selection.kind("splice-test", {
+    view = "arrange",
+    noun = "thing",
+    plural = "things",
+    at = function() return { kind = "splice-test", id = ids[cursor], owner = 0 } end,
+    regions = function(refs)
+      local out = {}
+      for i, ref in ipairs(refs) do
+        for name, id in pairs(ids) do
+          if id == ref.id then
+            out[i] = { view = "arrange", kind = "block", r0 = 0, r1 = 0, c0 = at[name], c1 = at[name] + 1 }
+          end
+        end
+      end
+      return out
+    end,
+    name = function(ref) return "thing " .. ref.id end,
+  })
+  T.after(function() paw.selection.kinds["splice-test"] = nil end)
+  local function ref(name) return { kind = "splice-test", id = ids[name], owner = 0 } end
+  paw.selection.set(paw.selection.objects("splice-test", { ref("a"), ref("x"), ref("b"), ref("c") }))
+  local function both()
+    local lua, kernel = {}, {}
+    for _, m in ipairs(paw.selection.get().members) do
+      lua[#lua + 1] = m.ref.id
+    end
+    local set = api.selection_open({ window = paw.layout.current().id })
+    for _, m in ipairs(set.members) do
+      kernel[#kernel + 1] = m.ref.id
+    end
+    return table.concat(lua, " ") .. " | " .. table.concat(kernel, " ")
+  end
+  cursor = "z"
+  paw.selection.toggle()
+  eq(both(), "5 1 2 3 4 | 5 1 2 3 4", "m adds a thing in the order that both keep")
+  cursor = "x"
+  paw.selection.toggle()
+  eq(both(), "5 1 3 4 | 5 1 3 4", "m takes out the thing at the cursor in both")
+end)
+
 test("K describes the set and its primary member", function()
   T.three_clips()
   keys("vmwmK")
