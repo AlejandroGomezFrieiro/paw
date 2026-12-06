@@ -128,3 +128,11 @@ included.
 
 A build without that flag uses the count hook, and it keeps code that is
 not part of the runtime in the interpreter of LuaJIT.
+
+Code that waits for paw, for example for a plugin that doesn't answer,
+uses no processor time, so the limit never passes, and a hook can't run
+on a thread that doesn't run. paw doesn't try to stop such a wait. After
+`paw.opt.stall_ms` of it, paw writes one line to the log that names the
+code and the function of `paw.api` that it waits in, and the message
+line shows the same warning when the code returns. The line points at
+the part of paw that should have a bound of its own on the wait.

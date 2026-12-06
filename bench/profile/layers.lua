@@ -4,7 +4,9 @@
 --- of the calling thread (perf_event_open), so the load of the machine does
 --- not change it.
 ---
----   bench/profile/run.sh layers --setup "dofile('bench/profile/layers.lua')"
+---   bench/profile/run.sh layers --alloc --counters
+---
+--- The scenario `layers` of drive.py loads this file after `--setup`.
 ---
 --- The buckets:
 ---   key       the Lua of `paw._kernel.key` that is not in a bucket below
@@ -18,8 +20,8 @@
 ---   turn      `paw._kernel.close_turn`: the events, the hooks, the scenes
 ---   live      `paw._kernel.render_live`: a frame of what moves
 ---   timer     `paw._kernel.timer`
----   kernel    the thread outside each Lua callback: the turn in Rust, the
----             sync, the copy of the grid for the terminal
+---   kernel    the thread outside each Lua callback: the turn in Rust and
+---             the copy of the grid for the terminal
 ---
 --- `__layers_start(stop_gc)` starts a count (with the collector stopped when
 --- `stop_gc`), `__layers_stop()` ends it and gives the buckets as text. Each

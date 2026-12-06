@@ -239,6 +239,35 @@ test("chaindeps: a chain crate that names a paw crate in any form of dependency 
   )
 end)
 
+test("limitwrap: a wrapper of a paw.api function in limit.tl fails, and a call or a comment does not", function()
+  local root = tree("limitwrap", {
+    ["runtime/lua/paw/limit.tl"] = table.concat({
+      'local api = require("paw.api")',
+      "api.render = function() end -- api.wait = x",
+      "local kernel = api as {string:Fn}",
+      'api["measure"] = wrap(api.measure)',
+      "local x = M.unhurried(api.wait, 5)",
+      "if api.limit_deadline() == deadline then api.limit_watch(nil) end",
+    }, "\n"),
+    ["runtime/lua/paw/other.tl"] = "api.render = wrap(api.render)\n",
+  })
+  local lines = {}
+  for _, problem in ipairs(lint.check(root, "limitwrap")) do
+    lines[#lines + 1] = problem:match("^([^ ]+)")
+  end
+  eq(lines, {
+    "runtime/lua/paw/limit.tl:2:",
+    "runtime/lua/paw/limit.tl:3:",
+    "runtime/lua/paw/limit.tl:4:",
+    "runtime/lua/paw/limit.tl:5:",
+  }, "each wrapper in limit.tl, and nothing in another file")
+  eq(
+    problems(tree("limitwrap-none", {}), "limitwrap"),
+    "no runtime/lua/paw/limit.tl: run it at the top of the tree",
+    "a tree with no limit.tl"
+  )
+end)
+
 test("testlint: a new api.sleep in a test file fails, and a smaller count asks for a smaller line", function()
   local sleep, wait = "api." .. "sleep(", "paw." .. "wait("
   local root = tree("testlint", {

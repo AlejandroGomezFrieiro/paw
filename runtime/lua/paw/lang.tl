@@ -503,6 +503,15 @@ M.add(
   }
 )
 
+-- Whether `problem` is the shadow of the global `paw` in a module of the
+-- runtime. These modules take the global through `partial.Paw`, because a
+-- declaration cannot name the global: the check does not count it.
+local function takes_global(problem: Problem): boolean
+  return problem.kind == "warning"
+    and problem.msg == "variable shadows previous declaration of 'paw'"
+    and (problem.file:find("^runtime/lua/paw/") or problem.file:find("/runtime/lua/paw/", 1, true)) ~= nil
+end
+
 --- The Teal configuration of the source tree (tlconfig.lua): the
 --- directories with declarations and modules (`include_dir`), and the file
 --- that declares the global names (`global_env_def`).
@@ -559,7 +568,7 @@ function M.check(files: {string}, opts?: CheckOptions): {Problem}
               -- A module two files require is checked once, and said once.
               local item: Problem = {file = e.filename or file, line = e.y, col = e.x, msg = e.msg, kind = list[2]}
               local id = item.file .. ":" .. item.line .. ":" .. item.col .. ":" .. item.msg
-              if not seen[id] then
+              if not seen[id] and not takes_global(item) then
                 seen[id] = true
                 out[#out + 1] = item
               end

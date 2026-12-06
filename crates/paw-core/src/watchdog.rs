@@ -18,12 +18,21 @@
 //! plugin host call) runs inside [`outside`]: its processor time does not
 //! count either. This module keeps the only copy of the deadline:
 //! `paw.limit` sets it and reads it.
+//!
+//! A callback that waits in the kernel (a lock, a pipe, a plugin that does
+//! not return) uses no processor time, so its limit never passes, and a hook
+//! cannot stop a thread that does not run. The thread here also keeps the
+//! time on the wall: when the callback used no processor time for
+//! `paw.opt.stall_ms`, it writes one stall report to the log (the callback,
+//! the function of `paw.api` in which it waits, the time on the wall) and
+//! keeps it for the message line ([`Watchdog::take_stall`]). It stops
+//! nothing.
 #![expect(clippy::cast_possible_truncation, reason = "debt: pay down")]
 #![expect(clippy::cast_sign_loss, reason = "debt: pay down")]
 
 use std::cell::RefCell;
 use std::ffi::c_int;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicPtr, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread::{self, Thread};
 use std::time::{Duration, Instant};
@@ -44,6 +53,13 @@ const GONE: u64 = u64::MAX;
 /// deadline far in the future (`paw.api.limit_watch(2^53)`) does not keep
 /// the thread asleep after it is taken away.
 const LONGEST_NAP: Duration = Duration::from_secs(1);
+
+/// The stall time before `paw.opt.stall_ms` sets it.
+const STALL: Duration = Duration::from_secs(10);
+
+/// A callback that uses less processor time than this share of the time on
+/// the wall uses none: it waits.
+const WAITS_BELOW: u32 = 100;
 
 thread_local! {
     /// The watchdog of the Lua state that this thread runs, from `attach`
@@ -97,7 +113,7 @@ impl LimitClock {
 
     /// The time of the clock in microseconds, as the deadline keeps it.
     fn micros(self) -> Option<u64> {
-        self.now().map(|time| u64::try_from(time.as_micros()).unwrap_or(GONE - 1))
+        self.now().map(micros_of)
     }
 }
 
@@ -120,8 +136,26 @@ struct Inner {
     /// The thread is parked with nothing to watch.
     parked: AtomicBool,
     /// The deadline for which the thread naps, or 0: a deadline set before
-    /// it wakes the thread.
+    /// it wakes the thread. [`GONE`] while it naps with no deadline.
     napping: AtomicU64,
+    /// A callback runs, and kernel work ([`outside`]) holds its deadline
+    /// back: the thread watches for a stall, not for the deadline.
+    held: AtomicBool,
+    /// How many callbacks started: a new one starts a new watch of a stall.
+    callbacks: AtomicU64,
+    /// The name of the running callback, for the stall report.
+    name: Mutex<String>,
+    /// The name of the callback whose deadline kernel work holds back: a
+    /// callback inside the work gives it back to [`Inner::name`] when it
+    /// returns.
+    held_name: Mutex<String>,
+    /// The function of `paw.api` that runs (null: none), from
+    /// [`kernel_call`]. Each pointer is to a `'static` name.
+    place: AtomicPtr<&'static str>,
+    /// The stall time in microseconds (`paw.opt.stall_ms`), 0: off.
+    stall: AtomicU64,
+    /// The stall report that the message line did not show yet.
+    report: Mutex<Option<String>>,
 }
 
 /// The state of a watchdog and its thread, which the thread that runs Lua
@@ -156,6 +190,25 @@ impl Link {
         if self.inner.parked.swap(false, Ordering::SeqCst) || (napping != 0 && micros < napping) {
             self.thread.unpark();
         }
+    }
+
+    /// Set whether kernel work holds the deadline of a callback back. The
+    /// thread wakes when it is parked and has a callback to watch again.
+    fn set_held(&self, held: bool) {
+        self.inner.held.store(held, Ordering::SeqCst);
+        if held && self.inner.parked.swap(false, Ordering::SeqCst) {
+            self.thread.unpark();
+        }
+    }
+
+    /// The name of the running callback, which the stall report gives.
+    fn name(&self) -> std::sync::MutexGuard<'_, String> {
+        self.inner.name.lock().expect("a thread panicked while it held the lock")
+    }
+
+    /// The name of the callback that kernel work holds ([`Inner::held_name`]).
+    fn held_name(&self) -> std::sync::MutexGuard<'_, String> {
+        self.inner.held_name.lock().expect("a thread panicked while it held the lock")
     }
 }
 
@@ -221,32 +274,89 @@ pub(crate) struct Outside {
     held: Option<Held>,
 }
 
-/// The deadline that a guard of [`outside`] holds back.
+/// The deadline that a guard of [`outside`] or [`nested_turn`] holds back,
+/// and what it puts back.
 struct Held {
     link: Link,
+    /// The deadline of the callback, or 0 when kernel work held it already.
     deadline: u64,
     start: u64,
+    was_held: bool,
+    /// The name of the callback that held work around this one held, put
+    /// back at the end.
+    outer: String,
 }
 
-/// Start kernel work that is not Lua (see [`Outside`]).
+/// Start kernel work that is not Lua (see [`Outside`]). A stall in the work
+/// is a stall of the callback.
 pub(crate) fn outside() -> Outside {
+    hold(true)
+}
+
+/// Start a turn of the loop that a callback asks for (`paw.wait`, `step`):
+/// as [`outside`], but the turn waits for news by design, so its waits are
+/// no stall. Each callback in it is watched as its own.
+pub(crate) fn nested_turn() -> Outside {
+    hold(false)
+}
+
+fn hold(watch_stall: bool) -> Outside {
     let Some(link) = WATCHING.with(|watching| watching.borrow().clone()) else {
         return Outside { held: None };
     };
     let deadline = link.inner.deadline.load(Ordering::SeqCst);
-    if deadline == 0 || deadline == GONE {
+    let was_held = link.inner.held.load(Ordering::SeqCst);
+    if deadline == GONE || (deadline == 0 && !was_held) {
         return Outside { held: None };
     }
-    let Some(start) = link.micros() else { return Outside { held: None } };
+    let start = if deadline == 0 {
+        0
+    } else {
+        let Some(start) = link.micros() else { return Outside { held: None } };
+        start
+    };
+    link.set_held(watch_stall);
     link.inner.deadline.store(0, Ordering::SeqCst);
-    Outside { held: Some(Held { link, deadline, start }) }
+    let name = link.name().clone();
+    let outer = std::mem::replace(&mut *link.held_name(), name);
+    Outside { held: Some(Held { link, deadline, start, was_held, outer }) }
 }
 
 impl Drop for Outside {
     fn drop(&mut self) {
         let Some(held) = self.held.take() else { return };
-        let used = held.link.micros().unwrap_or(held.start).saturating_sub(held.start);
-        held.link.set_deadline(held.deadline.saturating_add(used).min(GONE - 1));
+        let name = std::mem::replace(&mut *held.link.held_name(), held.outer);
+        *held.link.name() = name;
+        if held.deadline != 0 {
+            let used = held.link.micros().unwrap_or(held.start).saturating_sub(held.start);
+            held.link.set_deadline(held.deadline.saturating_add(used).min(GONE - 1));
+        }
+        held.link.set_held(held.was_held);
+    }
+}
+
+/// A function of `paw.api` that runs: while the guard lives, a stall report
+/// names it. The guard puts back the function that ran before.
+pub(crate) struct KernelCall {
+    was: Option<*mut &'static str>,
+}
+
+/// The function of `paw.api` named `place` starts (see [`KernelCall`]).
+pub(crate) fn kernel_call(place: &'static &'static str) -> KernelCall {
+    let pointer = std::ptr::from_ref(place).cast_mut();
+    let was = WATCHING
+        .with(|watching| watching.borrow().as_ref().map(|link| link.inner.place.swap(pointer, Ordering::Relaxed)));
+    KernelCall { was }
+}
+
+impl Drop for KernelCall {
+    fn drop(&mut self) {
+        let Some(was) = self.was else { return };
+        WATCHING.with(|watching| {
+            if let Some(link) = watching.borrow().as_ref() {
+                link.inner.place.store(was, Ordering::Relaxed);
+            }
+        });
     }
 }
 
@@ -258,6 +368,13 @@ impl Watchdog {
             fired: AtomicU64::new(0),
             parked: AtomicBool::new(false),
             napping: AtomicU64::new(0),
+            held: AtomicBool::new(false),
+            callbacks: AtomicU64::new(0),
+            name: Mutex::new(String::new()),
+            held_name: Mutex::new(String::new()),
+            place: AtomicPtr::new(std::ptr::null_mut()),
+            stall: AtomicU64::new(micros_of(STALL)),
+            report: Mutex::new(None),
         });
         let theirs = inner.clone();
         let handle = thread::Builder::new()
@@ -274,6 +391,7 @@ impl Watchdog {
         // SAFETY: the closure only copies the pointer of the state out; it touches nothing.
         unsafe { lua.exec_raw::<()>((), |state| main = state)? };
         self.link.set_deadline(0);
+        self.link.set_held(false);
         *self.link.inner.watched.lock().expect("a thread panicked while it held the lock") =
             Watched { state: StatePtr(main), clock: Some(LimitClock::of_this_thread()) };
         WATCHING.with(|watching| *watching.borrow_mut() = Some(self.link.clone()));
@@ -283,6 +401,7 @@ impl Watchdog {
     /// Stop watching, before the Lua state goes away.
     pub(crate) fn detach(&self) {
         self.link.set_deadline(0);
+        self.link.set_held(false);
         *self.link.inner.watched.lock().expect("a thread panicked while it held the lock") =
             Watched { state: StatePtr(std::ptr::null_mut()), clock: None };
         WATCHING.with(|watching| *watching.borrow_mut() = None);
@@ -294,9 +413,34 @@ impl Watchdog {
     }
 
     /// The running callback must return by `ms` (on the clock of
-    /// [`Watchdog::now`]), or `None` when it has returned.
-    pub(crate) fn watch(&self, ms: Option<f64>) {
+    /// [`Watchdog::now`]), or `None` when it has returned. A `name` starts
+    /// a new callback: the stall report gives the name. When a callback
+    /// inside kernel work returns, the name of the held callback comes back.
+    pub(crate) fn watch(&self, ms: Option<f64>, name: Option<&str>) {
+        if let Some(name) = name {
+            let mut kept = self.link.name();
+            kept.clear();
+            kept.push_str(name);
+            drop(kept);
+            self.link.inner.callbacks.fetch_add(1, Ordering::SeqCst);
+        } else if ms.is_none() && self.link.inner.held.load(Ordering::SeqCst) {
+            let held = self.link.held_name().clone();
+            *self.link.name() = held;
+        }
         self.link.set_deadline(deadline_micros(ms));
+    }
+
+    /// Report a callback that uses no processor time for `stall` on the
+    /// wall (`paw.opt.stall_ms`). Zero turns the report off. The thread
+    /// wakes, because it can nap for the stall time that it had before.
+    pub(crate) fn set_stall(&self, stall: Duration) {
+        self.link.inner.stall.store(micros_of(stall), Ordering::SeqCst);
+        self.link.thread.unpark();
+    }
+
+    /// The stall report that the message line did not show yet, once.
+    pub(crate) fn take_stall(&self) -> Option<String> {
+        self.link.inner.report.lock().expect("a thread panicked while it held the lock").take()
     }
 
     /// When the running callback must return, on the clock of
@@ -321,12 +465,9 @@ fn deadline_micros(ms: Option<f64>) -> u64 {
     ms.map_or(0, |ms| ((ms.max(0.0) * 1000.0) as u64).clamp(1, GONE - 1))
 }
 
-/// How long the thread sleeps while a deadline is ahead: until it, or
-/// [`LONGEST_NAP`] if that comes first. The processor time of one thread
-/// does not move faster than the wall, so the deadline cannot pass in the
-/// nap.
-fn nap(deadline: u64, now: u64) -> Duration {
-    Duration::from_micros(deadline.saturating_sub(now)).min(LONGEST_NAP)
+/// Microseconds as the thread keeps a time.
+fn micros_of(time: Duration) -> u64 {
+    u64::try_from(time.as_micros()).unwrap_or(GONE - 1)
 }
 
 impl Drop for Watchdog {
@@ -336,53 +477,174 @@ impl Drop for Watchdog {
     }
 }
 
-/// Whether the thread has a deadline to watch: one is set, and the hook
-/// was not set for it yet.
-fn to_watch(inner: &Inner, deadline: u64) -> bool {
-    deadline != 0 && deadline != inner.fired.load(Ordering::SeqCst)
+/// What the thread sees at one look at a running callback.
+#[derive(Clone, Copy, Debug)]
+struct Look {
+    /// The deadline in microseconds of the clock of the limit, or 0 while
+    /// kernel work holds it back.
+    deadline: u64,
+    /// The hook was set for this deadline already.
+    fired: bool,
+    /// The clock of the limit in microseconds.
+    cpu: u64,
+    /// The time on the wall since the thread started.
+    wall: Duration,
+    /// The count of callbacks that started, from [`Inner::callbacks`].
+    callback: u64,
 }
 
+/// The last look at which the callback used processor time: a stall is
+/// counted from it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Progress {
+    callback: u64,
+    cpu: u64,
+    wall: Duration,
+    /// The stall since this look is reported.
+    reported: bool,
+}
+
+impl Progress {
+    fn at(look: Look) -> Self {
+        Self { callback: look.callback, cpu: look.cpu, wall: look.wall, reported: false }
+    }
+}
+
+/// What the thread does after a look.
+#[derive(Debug, PartialEq, Eq)]
+enum Decision {
+    /// The deadline passed: set the hook.
+    Fire,
+    /// The callback used no processor time for this time on the wall:
+    /// report it once.
+    Report(Duration),
+    /// Sleep this long, and look again.
+    Nap(Duration),
+}
+
+/// The decision of the thread at `look`, with `progress` from the looks
+/// before (`None` after the thread parked). `stall` is
+/// `paw.opt.stall_ms`, zero for off. A callback that used at least one
+/// [`WAITS_BELOW`]th of the time on the wall in processor time moves
+/// `progress` on. The nap ends at the deadline, at the stall time, or after
+/// [`LONGEST_NAP`]: the processor time of one thread does not move faster
+/// than the wall, so the deadline cannot pass in the nap.
+fn decide(look: Look, progress: &mut Option<Progress>, stall: Duration) -> Decision {
+    if look.deadline != 0 && !look.fired && look.cpu >= look.deadline {
+        return Decision::Fire;
+    }
+    let mut since = match *progress {
+        Some(since) if since.callback == look.callback => since,
+        _ => Progress::at(look),
+    };
+    let waited = look.wall.saturating_sub(since.wall);
+    let used = Duration::from_micros(look.cpu.saturating_sub(since.cpu));
+    if used.saturating_mul(WAITS_BELOW) >= waited {
+        since = Progress::at(look);
+    }
+    let waited = look.wall.saturating_sub(since.wall);
+    let watch_stall = !stall.is_zero() && !since.reported;
+    if watch_stall && waited >= stall {
+        since.reported = true;
+        *progress = Some(since);
+        return Decision::Report(waited);
+    }
+    *progress = Some(since);
+    let mut nap = LONGEST_NAP;
+    if look.deadline != 0 && !look.fired {
+        nap = nap.min(Duration::from_micros(look.deadline - look.cpu));
+    }
+    if watch_stall {
+        nap = nap.min(stall - waited);
+    }
+    Decision::Nap(nap)
+}
+
+/// Whether the thread has a callback to watch: a deadline is set, or kernel
+/// work holds it back.
+fn active(inner: &Inner, deadline: u64) -> bool {
+    deadline != 0 || inner.held.load(Ordering::SeqCst)
+}
+
+/// The stall report: one line in the log now, and the text for the
+/// message line when the callback returns.
+fn report_stall(inner: &Inner, waited: Duration) {
+    let name = inner.name.lock().expect("a thread panicked while it held the lock").clone();
+    let name = if name.is_empty() { "a callback" } else { name.as_str() };
+    let place = inner.place.load(Ordering::Relaxed);
+    let place = if place.is_null() {
+        "the kernel"
+    } else {
+        // SAFETY: `kernel_call` stores only pointers to `'static` names, and null.
+        unsafe { *place }
+    };
+    let text = format!(
+        "stall: {name} waited {:.1} s in {place} and used no processor time",
+        waited.as_secs_f64()
+    );
+    tracing::warn!(target: "kernel", "{text}");
+    *inner.report.lock().expect("a thread panicked while it held the lock") = Some(text);
+}
+
+#[expect(clippy::disallowed_methods, reason = "a stall is a time on the wall with no processor time")]
 fn watch(inner: &Inner) {
+    let born = Instant::now();
+    let mut progress = None;
     loop {
         let deadline = inner.deadline.load(Ordering::SeqCst);
         if deadline == GONE {
             return;
         }
-        if !to_watch(inner, deadline) {
+        if !active(inner, deadline) {
             inner.parked.store(true, Ordering::SeqCst);
             // A deadline set between the look and the flag would be missed.
             let again = inner.deadline.load(Ordering::SeqCst);
-            if again != GONE && !to_watch(inner, again) {
+            if again != GONE && !active(inner, again) {
                 thread::park();
             }
             inner.parked.store(false, Ordering::SeqCst);
+            progress = None;
             continue;
         }
         let clock = inner.watched.lock().expect("a thread panicked while it held the lock").clock;
-        let Some(now) = clock.and_then(LimitClock::micros) else {
+        let Some(cpu) = clock.and_then(LimitClock::micros) else {
             thread::sleep(LONGEST_NAP);
             continue;
         };
-        if now < deadline {
-            // Callbacks come and go many times before one overruns: nap
-            // through them and look at whichever is running afterwards.
-            inner.napping.store(deadline, Ordering::SeqCst);
-            if inner.deadline.load(Ordering::SeqCst) == deadline {
-                thread::park_timeout(nap(deadline, now));
+        let look = Look {
+            deadline,
+            fired: inner.fired.load(Ordering::SeqCst) == deadline,
+            cpu,
+            wall: born.elapsed(),
+            callback: inner.callbacks.load(Ordering::SeqCst),
+        };
+        let stall = Duration::from_micros(inner.stall.load(Ordering::SeqCst));
+        match decide(look, &mut progress, stall) {
+            Decision::Fire => fire(inner, deadline),
+            Decision::Report(waited) => report_stall(inner, waited),
+            Decision::Nap(nap) => {
+                // Callbacks come and go many times before one overruns: nap
+                // through them and look at whichever is running afterwards.
+                inner.napping.store(if deadline == 0 { GONE } else { deadline }, Ordering::SeqCst);
+                if inner.deadline.load(Ordering::SeqCst) == deadline {
+                    thread::park_timeout(nap);
+                }
+                inner.napping.store(0, Ordering::SeqCst);
             }
-            inner.napping.store(0, Ordering::SeqCst);
-            continue;
         }
-        // Its time is up: the hook once for this deadline. The Lua side
-        // reads the deadline again, so a deadline that moved since is safe.
-        if inner.fired.swap(deadline, Ordering::SeqCst) != deadline && ASYNC {
-            let watched = inner.watched.lock().expect("a thread panicked while it held the lock");
-            if !watched.state.0.is_null() {
-                // SAFETY: the state is not null and the lock is held, so `detach` cannot clear
-                // it and the state cannot go away before the call returns; `hook` has the
-                // signature that LuaJIT calls.
-                unsafe { ffi::lua_sethook(watched.state.0, Some(hook), ffi::LUA_MASKCOUNT, 1 as c_int) };
-            }
+    }
+}
+
+/// The time of `deadline` is up: the hook once for it. The Lua side reads
+/// the deadline again, so a deadline that moved since is safe.
+fn fire(inner: &Inner, deadline: u64) {
+    if inner.fired.swap(deadline, Ordering::SeqCst) != deadline && ASYNC {
+        let watched = inner.watched.lock().expect("a thread panicked while it held the lock");
+        if !watched.state.0.is_null() {
+            // SAFETY: the state is not null and the lock is held, so `detach` cannot clear
+            // it and the state cannot go away before the call returns; `hook` has the
+            // signature that LuaJIT calls.
+            unsafe { ffi::lua_sethook(watched.state.0, Some(hook), ffi::LUA_MASKCOUNT, 1 as c_int) };
         }
     }
 }
@@ -415,14 +677,14 @@ mod tests {
         let lua = Lua::new();
         let watchdog = Watchdog::new();
         watchdog.attach(&lua).expect("attach");
-        watchdog.watch(Some(1e9));
+        watchdog.watch(Some(1e9), Some("a key"));
         let before = watchdog.deadline().expect("the deadline of the callback");
         {
             let _outside = outside();
             assert_eq!(watchdog.deadline(), None, "no deadline while the kernel works");
-            watchdog.watch(Some(2e9));
+            watchdog.watch(Some(2e9), Some("a timer"));
             work();
-            watchdog.watch(None);
+            watchdog.watch(None, None);
         }
         let after = watchdog.deadline().expect("the deadline of the callback again");
         assert!(after > before, "the deadline moves on by the work: {before:?} to {after:?}");
@@ -444,8 +706,127 @@ mod tests {
     }
 
     #[test]
-    fn the_thread_looks_again_within_a_second_of_a_far_deadline() {
-        assert_eq!(nap(GONE - 1, 0), LONGEST_NAP, "a deadline far in the future");
-        assert_eq!(nap(2_500, 1_000), Duration::from_micros(1_500), "a near deadline");
+    fn a_stall_in_kernel_work_names_the_callback_and_the_function_once() {
+        let lua = Lua::new();
+        let watchdog = Watchdog::new();
+        watchdog.attach(&lua).expect("attach");
+        watchdog.watch(Some(1e9), Some("the key j"));
+        {
+            let _outside = outside();
+            let _call = kernel_call(&"paw.api.device_add");
+            report_stall(&watchdog.link.inner, Duration::from_secs(12));
+        }
+        assert_eq!(
+            watchdog.take_stall().as_deref(),
+            Some("stall: the key j waited 12.0 s in paw.api.device_add and used no processor time"),
+            "the report of the stall"
+        );
+        assert_eq!(watchdog.take_stall(), None, "the message line shows a report once");
+        watchdog.detach();
+    }
+
+    #[test]
+    fn a_callback_that_returns_inside_kernel_work_gives_the_name_back() {
+        let lua = Lua::new();
+        let watchdog = Watchdog::new();
+        watchdog.attach(&lua).expect("attach");
+        watchdog.watch(Some(1e9), Some("the key j"));
+        {
+            let _outside = outside();
+            watchdog.watch(Some(2e9), Some("a timer"));
+            watchdog.watch(None, None);
+            report_stall(&watchdog.link.inner, Duration::from_secs(12));
+        }
+        assert_eq!(
+            watchdog.take_stall().as_deref(),
+            Some("stall: the key j waited 12.0 s in the kernel and used no processor time"),
+            "a stall after the timer names the key"
+        );
+        watchdog.detach();
+    }
+
+    const SECOND: u64 = 1_000_000;
+    const STALL: Duration = Duration::from_secs(10);
+
+    /// A look at `wall` seconds, with `cpu` microseconds of processor time,
+    /// at the deadline `deadline` (0: held back) of the callback `callback`.
+    fn look(callback: u64, wall: u64, cpu: u64, deadline: u64) -> Look {
+        Look { deadline, fired: false, cpu, wall: Duration::from_secs(wall), callback }
+    }
+
+    #[test]
+    fn the_thread_fires_once_at_the_deadline_and_naps_until_it() {
+        let mut progress = None;
+        assert_eq!(decide(look(1, 0, 2_500, 2_500), &mut progress, STALL), Decision::Fire, "at the deadline");
+        let fired = Look { fired: true, ..look(1, 0, 3_000, 2_500) };
+        assert_eq!(decide(fired, &mut progress, STALL), Decision::Nap(LONGEST_NAP), "fired already");
+        assert_eq!(
+            decide(look(1, 0, 1_000, 2_500), &mut progress, STALL),
+            Decision::Nap(Duration::from_micros(1_500)),
+            "a near deadline"
+        );
+        assert_eq!(decide(look(1, 0, 0, GONE - 1), &mut progress, STALL), Decision::Nap(LONGEST_NAP), "a far deadline");
+    }
+
+    #[test]
+    fn a_callback_that_waits_is_reported_once_at_the_stall_time() {
+        let mut progress = None;
+        let deadline = 2 * SECOND;
+        assert_eq!(decide(look(1, 0, 0, deadline), &mut progress, STALL), Decision::Nap(LONGEST_NAP), "the start");
+        assert_eq!(
+            decide(look(1, 9, 5_000, deadline), &mut progress, STALL),
+            Decision::Nap(Duration::from_secs(1)),
+            "less than a hundredth of the wall in processor time is a wait: the nap ends at the stall time"
+        );
+        assert_eq!(
+            decide(look(1, 10, 5_000, deadline), &mut progress, STALL),
+            Decision::Report(Duration::from_secs(10)),
+            "the stall time"
+        );
+        assert_eq!(
+            decide(look(1, 30, 5_000, deadline), &mut progress, STALL),
+            Decision::Nap(LONGEST_NAP),
+            "one report for one stall"
+        );
+    }
+
+    #[test]
+    fn processor_time_or_a_new_callback_starts_the_stall_time_again() {
+        let mut progress = None;
+        decide(look(1, 0, 0, 2 * SECOND), &mut progress, STALL);
+        decide(look(1, 5, SECOND / 10, 2 * SECOND), &mut progress, STALL);
+        assert_eq!(
+            decide(look(1, 12, SECOND / 10, 2 * SECOND), &mut progress, STALL),
+            Decision::Nap(LONGEST_NAP),
+            "a hundredth of the wall in processor time is work: no stall at 12 s"
+        );
+        assert_eq!(
+            decide(look(2, 16, SECOND / 10, 2 * SECOND), &mut progress, STALL),
+            Decision::Nap(LONGEST_NAP),
+            "a new callback"
+        );
+        assert_eq!(
+            decide(look(2, 26, SECOND / 10, 2 * SECOND), &mut progress, STALL),
+            Decision::Report(Duration::from_secs(10)),
+            "the stall of the new callback"
+        );
+    }
+
+    #[test]
+    fn a_wait_in_kernel_work_is_a_stall_and_no_stall_time_reports_nothing() {
+        let mut progress = None;
+        decide(look(1, 0, 0, 0), &mut progress, STALL);
+        assert_eq!(
+            decide(look(1, 10, 0, 0), &mut progress, STALL),
+            Decision::Report(Duration::from_secs(10)),
+            "a deadline held back by kernel work"
+        );
+        let mut progress = None;
+        decide(look(1, 0, 0, 2 * SECOND), &mut progress, Duration::ZERO);
+        assert_eq!(
+            decide(look(1, 60, 0, 2 * SECOND), &mut progress, Duration::ZERO),
+            Decision::Nap(LONGEST_NAP),
+            "paw.opt.stall_ms = 0"
+        );
     }
 }

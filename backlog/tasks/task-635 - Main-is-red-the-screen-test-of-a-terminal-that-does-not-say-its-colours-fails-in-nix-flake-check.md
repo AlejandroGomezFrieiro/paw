@@ -3,10 +3,10 @@ id: TASK-635
 title: >-
   Main is red: the screen test of a terminal that does not say its colours fails
   in nix flake check
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-06T07:56:00Z'
-updated_date: '2026-12-06T07:56:00Z'
+updated_date: '2026-12-06T09:42:00Z'
 labels:
   - agent:worker
 milestone: m-6
@@ -38,3 +38,9 @@ TASK-630 merged without the merge checks. nix flake check on main 5538cb1 fails 
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+On main in merge ba91f444b5b5e (2026-12-06), set Done by tools/board-sync.sh.
+<!-- SECTION:NOTES:END -->

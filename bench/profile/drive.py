@@ -63,12 +63,13 @@ Options (all optional):
   --counters       keys and scope: `perf stat` the kernel thread over the
                    first time of each key: its instructions and cycles in
                    user space (the instructions do not change with the
-                   load of the machine); needs perf
-  --alloc          keys and scope: a full cycle of the garbage collector
-                   before each key, and the collector stopped during the
-                   first time of the key: the kB of Lua that the key
-                   allocates (`lua_alloc_kb`), a count that the load does
-                   not change
+                   load of the machine); layers: `perf stat` the thread
+                   of the terminal over each key; needs perf
+  --alloc          keys, scope and layers: a full cycle of the garbage
+                   collector before each key, and the collector stopped
+                   during the first time of the key: the kB of Lua that the
+                   key allocates (`lua_alloc_kb`, in layers the kB of each
+                   layer), a count that the load does not change
   --collect        scope: a full cycle of the garbage collector before each
                    key, outside the measurement, so that no key pays for
                    the garbage of the keys before it
@@ -1064,14 +1065,15 @@ def layers_key(opts, paw, name, data, writer):
 
 
 def scenario_layers(opts, project):
-    """The work of each key and of a playing frame by layer (layers.lua):
-    give --setup "dofile('bench/profile/layers.lua')". With --alloc the
+    """The work of each key and of a playing frame by layer: the probe
+    layers.lua, which the scenario loads after --setup. With --alloc the
     collector stops during each measured key, so the kB are what each
     layer allocates. With --counters the thread of the terminal is
     counted too (the diff and the write). A key of LAYER_KEYS marked
     repeated is a move: it is pressed once to compile its traces, then
     measured --reps times, and each bucket is the median."""
     paw, first = start(opts, project)
+    paw.eval("dofile(...)", os.path.join(HERE, "layers.lua"))
     paw.screen.wait_quiet(500, 30)
     writer = writer_tid(paw)
     emit(opts, {"scenario": "layers", "probe_cost": paw.eval("return __layers_cost()")})
@@ -1088,7 +1090,6 @@ def scenario_layers(opts, project):
             rec = layers_key(opts, paw, name, data, writer)
         rec["scenario"] = "layers"
         emit(opts, rec)
-    emit(opts, {"scenario": "layers", "native": native_state(paw)})
     paw.eval("paw.api.transport_set('loop_enabled', true); paw.api.transport_play()")
     time.sleep(2)
     frames0 = paw.eval("return paw.api.ui_frames()")
@@ -1102,15 +1103,8 @@ def scenario_layers(opts, project):
     if counter:
         rec["writer_instructions"] = counter.stop()
     emit(opts, rec)
-    emit(opts, {"scenario": "layers", "native": native_state(paw)})
     paw.eval("paw.api.transport_stop()")
     paw.quit()
-
-
-def native_state(paw):
-    """The counts of the frame that the kernel draws itself, or None for a
-    paw that has none."""
-    return paw.eval("return paw.api.native_state and paw.api.native_state()")
 
 
 def scenario_play(opts, project, record=False):

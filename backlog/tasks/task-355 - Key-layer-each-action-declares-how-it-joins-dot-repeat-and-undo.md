@@ -1,10 +1,10 @@
 ---
 id: TASK-355
 title: 'Key layer: each action declares how it joins dot repeat and undo'
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-11-24T11:10:00Z'
-updated_date: '2026-11-30T20:21:00Z'
+updated_date: '2026-12-06T09:15:00Z'
 labels:
   - agent:builder
   - ux
@@ -45,4 +45,6 @@ Idea from modalkit (2026-11-24): its ApplicationAction gives each action a Seque
 2026-11-30: moved from m-10 to m-18 for planning (owner agreed): long-horizon, nothing in m-15, m-16 or m-17 waits on it.
 
 2026-11-30: AC#1 (DP7, one owner of the visual region) is built in SS1 (ADR 0097).
+
+12-06 triage: folded into TASK-641 and TASK-642 (D2b, D2c).
 <!-- SECTION:NOTES:END -->

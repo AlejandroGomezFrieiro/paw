@@ -6,11 +6,12 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-12-01T06:20:00Z'
+updated_date: '2026-12-06T09:15:00Z'
 labels:
   - agent:worker
   - follow-up
   - tests
-milestone: m-18
+milestone: m-24
 dependencies: []
 priority: medium
 ordinal: 804000
@@ -41,3 +42,9 @@ Small test follow-ups of the reports of TASK-447, 289, 308 and 513. All are test
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+12-06 triage: moved to m-24 (no flaky or order-dependent tests before the release).
+<!-- SECTION:NOTES:END -->

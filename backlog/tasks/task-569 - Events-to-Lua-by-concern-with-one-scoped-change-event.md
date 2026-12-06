@@ -4,7 +4,7 @@ title: Events to Lua by concern, with one scoped change event
 status: To Do
 assignee: []
 created_date: '2026-12-01T17:00:00Z'
-updated_date: '2026-12-01T19:00:00Z'
+updated_date: '2026-12-06T09:15:00Z'
 labels:
   - agent:builder
   - architecture
@@ -42,4 +42,6 @@ Candidate 8 of the review, for the API lock: KernelEvent (paw-core/src/events.rs
 
 <!-- SECTION:NOTES:BEGIN -->
 2026-12-01 PO: merged TASK-556 into this ticket (same work: events.md as a product of the generator). TASK-556 is archived.
+
+12-06 triage: see TASK-637 (D1a): events reach Lua only with a listener; the scoped change event is designed there.
 <!-- SECTION:NOTES:END -->

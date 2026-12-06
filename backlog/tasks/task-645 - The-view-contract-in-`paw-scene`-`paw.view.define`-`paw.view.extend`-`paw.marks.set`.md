@@ -3,9 +3,10 @@ id: TASK-645
 title: >-
   The view contract in `paw-scene`; `paw.view.define`, `paw.view.extend`,
   `paw.marks.set`
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-06T07:58:00Z'
+updated_date: '2026-12-06T08:47:00Z'
 labels:
   - agent:builder
 milestone: m-23

@@ -34,8 +34,12 @@ under `ulimit -d 6000000`. Instruction counts are of the kernel thread
 The heap after the start (no project) is 10.2 MB, and 81.7 MB after the
 index of help (`bench/profile/heap.lua`). The checker requires every
 module of the runtime from its source (`runtime/types/paw.d.tl`, about
-147 000 lines). With declarations in place of the sources, a check is
-171 M instructions.
+147 000 lines). With a declaration for each module in place of its
+source (about 430 kB), `paw.lang.check` of `extensions/comments/init.tl`
+costs 2.2 G instructions the first time and 1.2 G the next time, against
+19 G and 15 G before (`bench/profile/check.lua`, the counter of the
+calling thread). The parse of the declarations is most of it. The 171 M
+figure was not reached: about 1.3 G of the cost is the parse of the 430 kB.
 
 The suite on main (`PAW_TEST_MEMLOG_LIVE=1`): `tests/nest.lua` has a
 heap of 1 312 MB and at most 19 MB live, the garbage under the stopped

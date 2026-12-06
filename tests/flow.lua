@@ -686,7 +686,7 @@ local function map_gz(fn, desc)
 end
 
 test("a script and a key that make ten times the heap in garbage keep the heap near what is live", function()
-  start()
+  start({ opts = { lua_limit = 600000 } })
   T.settle()
   collectgarbage("collect")
   local live = collectgarbage("count")
@@ -703,7 +703,7 @@ test("a script and a key that make ten times the heap in garbage keep the heap n
 end)
 
 test("a turn over the soft size shrinks the heap in slices, once for data that stays live", function()
-  start()
+  start({ opts = { lua_limit = 600000 } })
   T.settle()
   local collector = require("paw.collector")
   local soft, kept = collector.soft_kb, collector.kept_kb

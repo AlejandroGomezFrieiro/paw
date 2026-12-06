@@ -4,6 +4,7 @@ title: Edits record their changes; the sync stops comparing snapshots
 status: To Do
 assignee: []
 created_date: '2026-12-01T14:40:00Z'
+updated_date: '2026-12-06T09:15:00Z'
 labels:
   - agent:builder
   - architecture
@@ -35,3 +36,9 @@ Target of ADR 0116: in place of Part::changed_fields comparing a part before and
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+12-06 triage: same change list as TASK-590 and TASK-634 (chord analysis from the change list). Do it with or after them.
+<!-- SECTION:NOTES:END -->
