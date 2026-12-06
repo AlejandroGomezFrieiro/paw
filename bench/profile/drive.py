@@ -9,9 +9,11 @@ Scenarios: startup, idle, idle-armed, keys, play, record, long, heap, repeat
 scope (the keys in a region and in a group of parts, and the cost of a
 frame there against a frame of the song), heap (the Lua heap by owner
 after the start, with the large project and with none, and after the keys
-of `keys`: heap.lua), and
+of `keys`: heap.lua),
 scope-keys (the keys of --keys
-in the region Verse B of scope, --times rounds, each key on its own).
+in the region Verse B of scope, --times rounds, each key on its own), and
+layers (the instructions and the kB of Lua of each layer of the kernel
+thread, for a list of keys and for playback: layers.lua).
 
 paw runs with --clean --no-plugins --audio null, its XDG_* folders and HOME
 in a scratch folder, and a control socket of its own. The driver plays the
@@ -61,12 +63,13 @@ Options (all optional):
   --counters       keys and scope: `perf stat` the kernel thread over the
                    first time of each key: its instructions and cycles in
                    user space (the instructions do not change with the
-                   load of the machine); needs perf
-  --alloc          keys and scope: a full cycle of the garbage collector
-                   before each key, and the collector stopped during the
-                   first time of the key: the kB of Lua that the key
-                   allocates (`lua_alloc_kb`), a count that the load does
-                   not change
+                   load of the machine); layers: `perf stat` the thread
+                   of the terminal over each key; needs perf
+  --alloc          keys, scope and layers: a full cycle of the garbage
+                   collector before each key, and the collector stopped
+                   during the first time of the key: the kB of Lua that the
+                   key allocates (`lua_alloc_kb`, in layers the kB of each
+                   layer), a count that the load does not change
   --collect        scope: a full cycle of the garbage collector before each
                    key, outside the measurement, so that no key pays for
                    the garbage of the keys before it
@@ -988,6 +991,122 @@ def scenario_idle(opts, project, armed=False):
     paw.quit()
 
 
+LAYER_KEYS = [
+    ("j", b"j", True), ("k", b"k", True), ("w", b"w", True), ("b", b"b", True),
+    ("G", b"G", False), ("gg", b"gg", False), ("G again", b"G", False), ("gg again", b"gg", False),
+    ("x", b"x", False), ("u", b"u", False), ("dd", b"dd", False), ("u", b"u", False),
+    ("open piano roll (CR)", b"\r", False), ("j in roll", b"j", True),
+    ("close (Esc, :q)", [ESC, b":q\r"], False),
+]
+
+
+def parse_layers(text):
+    """{bucket: [instructions, kB, calls]} from __layers_stop."""
+    out = {}
+    for line in (text or "").split("\n"):
+        name, i, k, c = line.rsplit(" ", 3)
+        out[name] = [int(i), float(k), int(c)]
+    return out
+
+
+def median_layers(runs):
+    """The median of each bucket over runs (a bucket a run lacks is 0)."""
+    names = set()
+    for r in runs:
+        names.update(r)
+    out = {}
+    for name in names:
+        cols = [sorted(r.get(name, [0, 0, 0])[i] for r in runs) for i in range(3)]
+        out[name] = [col[len(col) // 2] for col in cols]
+    return out
+
+
+def writer_tid(paw):
+    for tid, (name, _) in paw.threads().items():
+        if name == "paw-terminal":
+            return tid
+    return None
+
+
+class WriterCounter:
+    """perf stat of the thread that diffs the grid and writes the terminal."""
+
+    def __init__(self, opts, tid):
+        self.path = os.path.join(opts.out, f"{opts.label}-writer.csv")
+        self.proc = subprocess.Popen(
+            ["perf", "stat", "-x", ",", "-e", "instructions:u", "-t", str(tid), "-o", self.path],
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) if tid else None
+        time.sleep(0.3)
+
+    def stop(self):
+        if not self.proc:
+            return None
+        self.proc.send_signal(signal.SIGINT)
+        self.proc.wait(timeout=60)
+        for line in open(self.path).read().splitlines():
+            parts = line.split(",")
+            if len(parts) > 3 and not line.startswith("#") and parts[2].startswith("instructions"):
+                try:
+                    return int(float(parts[0]))
+                except ValueError:
+                    return None
+        return None
+
+
+def layers_key(opts, paw, name, data, writer):
+    paw.eval("__layers_start(...)", bool(opts.alloc))
+    counter = WriterCounter(opts, writer) if opts.counters else None
+    rec = measure_key(paw, name, data)
+    layers = parse_layers(paw.eval("return __layers_stop()"))
+    if counter:
+        rec["writer_instructions"] = counter.stop()
+    rec["layers"] = layers
+    return rec
+
+
+def scenario_layers(opts, project):
+    """The work of each key and of a playing frame by layer: the probe
+    layers.lua, which the scenario loads after --setup. With --alloc the
+    collector stops during each measured key, so the kB are what each
+    layer allocates. With --counters the thread of the terminal is
+    counted too (the diff and the write). A key of LAYER_KEYS marked
+    repeated is a move: it is pressed once to compile its traces, then
+    measured --reps times, and each bucket is the median."""
+    paw, first = start(opts, project)
+    paw.eval("dofile(...)", os.path.join(HERE, "layers.lua"))
+    paw.screen.wait_quiet(500, 30)
+    writer = writer_tid(paw)
+    emit(opts, {"scenario": "layers", "probe_cost": paw.eval("return __layers_cost()")})
+    for name, data, repeated in LAYER_KEYS:
+        if repeated:
+            measure_key(paw, name, data)
+            runs = [layers_key(opts, paw, name, data, writer) for _ in range(opts.reps)]
+            rec = runs[0]
+            rec["layers"] = median_layers([r["layers"] for r in runs])
+            ws = sorted(r.get("writer_instructions") or 0 for r in runs)
+            rec["writer_instructions"] = ws[len(ws) // 2]
+            rec["reps"] = len(runs)
+        else:
+            rec = layers_key(opts, paw, name, data, writer)
+        rec["scenario"] = "layers"
+        emit(opts, rec)
+    paw.eval("paw.api.transport_set('loop_enabled', true); paw.api.transport_play()")
+    time.sleep(2)
+    frames0 = paw.eval("return paw.api.ui_frames()")
+    paw.eval("__layers_start(...)", bool(opts.alloc))
+    counter = WriterCounter(opts, writer) if opts.counters else None
+    time.sleep(opts.secs)
+    layers = parse_layers(paw.eval("return __layers_stop()"))
+    frames1 = paw.eval("return paw.api.ui_frames()")
+    rec = {"scenario": "layers", "key": "playing", "secs": opts.secs, "layers": layers,
+           "kernel_frames": {k: frames1[k] - frames0[k] for k in frames1}}
+    if counter:
+        rec["writer_instructions"] = counter.stop()
+    emit(opts, rec)
+    paw.eval("paw.api.transport_stop()")
+    paw.quit()
+
+
 def scenario_play(opts, project, record=False):
     paw, first = start(opts, project)
     paw.screen.wait_quiet(500, 30)
@@ -1187,6 +1306,8 @@ def main():
         scenario_heap(opts, project)
     elif s == "scope-keys":
         scenario_scope_keys(opts, project)
+    elif s == "layers":
+        scenario_layers(opts, project)
     else:
         sys.exit(f"unknown scenario {s}\n{__doc__}")
 
