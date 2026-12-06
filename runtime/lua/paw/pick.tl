@@ -144,6 +144,9 @@ local record Picker
   note: string
   history_at: integer
   history_query: string
+  --- What was typed when the last action ran: an action can close the
+  --- picker before it reads it.
+  query: string
   typed: string
   hear_timer: integer
   more_job: slices.Job
@@ -734,7 +737,7 @@ local function send_to_list(loc: boolean): function(p: Picker, entries: {Entry})
   return function(p: Picker, entries: {Entry})
     local list: {QfModule.Item} = {}
     for i, e in ipairs(entries) do list[i] = { location = location_of(p, e.item), text = e.text } end
-    local query = state_of().query
+    local query = p.query or ""
     paw.qf.set(list, { title = (p.spec.title or "pick") .. (query ~= "" and " · " .. query or ""), win = loc or nil, source = "pick" })
     paw.qf.open({ loc = loc })
     paw.notify(string.format("%d line%s in the %s", #list, #list == 1 and "" or "s", loc and "location list" or "quickfix list"))
@@ -821,6 +824,7 @@ local function act(p: Picker, action: contracts.PickAction<Item>, g: Key)
   local item, entry = current(p)
   local entries = g and chosen_entries(p, g.all)
   local query = state_of().query
+  p.query = query
   remember(p)
   if not (action and action.keep or g and g.keep) then
     close(p)

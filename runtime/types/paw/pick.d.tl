@@ -29,6 +29,7 @@ local record Picker
   note: string
   history_at: integer
   history_query: string
+  query: string
   typed: string
   hear_timer: integer
   more_job: slices.Job
