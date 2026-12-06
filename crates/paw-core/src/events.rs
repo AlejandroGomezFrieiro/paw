@@ -360,6 +360,19 @@ pub(crate) struct SelectionChanged {
     pub count: u32,
 }
 
+/// A window of a seat shows another scope (`paw.scope`), or the whole
+/// song. `levels` is the scope stack of the window, outermost first, and
+/// empty for the song. `group` is the innermost level of kind group, if any.
+#[derive(Debug, Clone, Serialize)]
+pub(crate) struct ScopeChanged {
+    pub seat: u64,
+    pub window: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub group: Option<Id>,
+    /// @type {types.ScopeLevel}
+    pub levels: Vec<crate::view_state::ScopeLevel>,
+}
+
 /// Each event of the kernel, by its name, with its payload.
 #[derive(Debug, Clone, Serialize)]
 #[serde(tag = "name", content = "payload")]
@@ -472,6 +485,8 @@ pub(crate) enum KernelEvent {
     ViewScrolled(ViewScrolled),
     #[serde(rename = "selection.changed")]
     SelectionChanged(SelectionChanged),
+    #[serde(rename = "scope.changed")]
+    ScopeChanged(ScopeChanged),
 }
 
 impl KernelEvent {

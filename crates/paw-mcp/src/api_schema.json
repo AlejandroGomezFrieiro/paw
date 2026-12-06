@@ -8016,6 +8016,106 @@
     ],
     "type": "object"
   },
+  "ScopeKind": {
+    "description": "What a level of a scope is made of.",
+    "oneOf": [
+      {
+        "const": "group",
+        "description": "A group and every part in it.",
+        "type": "string"
+      },
+      {
+        "const": "part",
+        "description": "One part.",
+        "type": "string"
+      },
+      {
+        "const": "parts",
+        "description": "A fixed list of parts.",
+        "type": "string"
+      },
+      {
+        "const": "region",
+        "description": "A region: every part, in the time of the region.",
+        "type": "string"
+      },
+      {
+        "const": "range",
+        "description": "A fixed list of parts, or every part, in a stretch of time.",
+        "type": "string"
+      },
+      {
+        "const": "nest",
+        "description": "A subproject: its own parts and timeline.",
+        "type": "string"
+      }
+    ]
+  },
+  "ScopeLevel": {
+    "description": "A level of the scope stack of a window, as `paw.scope` and the\nproject's screen keep it.",
+    "properties": {
+      "clip": {
+        "description": "The clip of a subproject that the window entered through: it puts\nthe beats of the subproject in the song.",
+        "format": "uint64",
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "from": {
+        "description": "The start of the time of a range, in beats.",
+        "format": "double",
+        "type": [
+          "number",
+          "null"
+        ]
+      },
+      "id": {
+        "description": "The group, part, region or subproject that the level is made of.",
+        "format": "uint64",
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "kind": {
+        "$ref": "#/$defs/ScopeKind"
+      },
+      "name": {
+        "description": "The name that the window bar and the picker show.",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "parts": {
+        "description": "The fixed list of parts (\"parts\", \"range\"). None: every part of the\nlevel above.",
+        "items": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "type": [
+          "array",
+          "null"
+        ]
+      },
+      "to": {
+        "description": "The end of the time of a range, in beats.",
+        "format": "double",
+        "type": [
+          "number",
+          "null"
+        ]
+      }
+    },
+    "required": [
+      "kind"
+    ],
+    "type": "object"
+  },
   "ScreenLayout": {
     "additionalProperties": false,
     "description": "What a screen shows: the tree of windows of the current tab, the rows\nalong the bottom, and the tab line along the top.",

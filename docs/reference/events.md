@@ -22,7 +22,7 @@ Every event of paw is listed below, with the payload that its handler gets.
 - Some events ask a question, namely `edit.before`, `project.saving` and `key.pre`. A handler that returns `false, "why"` refuses the action, and `paw.emit` then returns `false, "why"` to the code that sent the event.
 - paw calculates `edit.before`, `edit.after`, `view.opened` and `view.closed` at the end of each turn, and it sends `key.pre`, `undo` and `redo` when they occur.
 - paw sends those seven events only when a handler listens to them by name or by family, so `paw.on("*")` alone does not get them.
-- `cursor.moved`, `view.scrolled` and `selection.changed` follow the same rule. paw keeps the cursor, the scroll and the selection of each seat and window itself, and it sends one event for each seat whose cursor moved or whose selection changed, and for each window that scrolled, at the end of the turn. With no handler, a move of the cursor or of the selection runs no Lua for the event. A scroll that drawing the screen makes arrives at the end of the next turn.
+- `cursor.moved`, `view.scrolled`, `scope.changed` and `selection.changed` follow the same rule. paw keeps the cursor, the scroll, the scope and the selection of each seat and window itself. At the end of the turn, it sends one event for each seat whose cursor moved or whose selection changed, for each window that scrolled and for each window that shows another scope. With no handler, a move of the cursor or of the selection, or a key such as `]z`, runs no Lua for the event. A scroll that drawing the screen makes arrives at the end of the next turn.
 
 ## Every event
 
@@ -124,7 +124,7 @@ paw.on(options.changed, function(e: options.Changed) print(e.name) end)
 | `render.before` | `{ path, opts, measure }` | a render will start | `paw.render.before` |
 | `render.finished` | `{ path, frames, seconds, sample_rate, peak, format, bits, channels, gain, loudness, nonfinite, elapsed, processing, blocks, threads, device_runs, device_sleeps, left_out, silenced }` | what a render in the foreground wrote | `paw.render.finished` |
 | `roll_clips.changed` | `{ active, count }` | the clips that the piano roll edits changed | `paw.roll_clips.changed` |
-| `scope.changed` | `{ scope, win, level }` | a window shows a different scope (`paw.scope`), or the whole song. `scope` is the innermost group of the scope, if any, and `level` is the scope that the window shows now, or nil for the song | `paw.scope.changed` |
+| `scope.changed` | `{ seat, window, group, levels }` | a window shows a different scope (`paw.scope`), or the whole song. `levels` is the scope stack of the window, outermost first, and empty for the song. `group` is the innermost group of the scope, if any. The kernel gives it at the end of the turn, and only to a listener of `scope.changed` or `scope.*` | `paw.scope.changed` |
 | `selection.kind` | `{ name, view }` | a kind of object was declared (`name`, and `view` its view) | `paw.selection.declared` |
 | `snippet.expanded` | `{ name, clip }` | a snippet went into a clip | `paw.snippet.expanded` |
 | `snippet.finished` | `{ name }` | a snippet stopped, and the notes that it wrote stay | `paw.snippet.finished` |

@@ -200,6 +200,13 @@ local record kernel
       count: integer
    end
 
+   record ScopeChanged is Payload
+      seat: integer
+      window: integer
+      group: integer
+      levels: {types.ScopeLevel}
+   end
+
    record KernelEvent
       name: string
       payload: Payload
@@ -257,6 +264,7 @@ local record kernel
    cursor_moved: events.Event<CursorMoved>
    view_scrolled: events.Event<ViewScrolled>
    selection_changed: events.Event<SelectionChanged>
+   scope_changed: events.Event<ScopeChanged>
 end
 
 return kernel

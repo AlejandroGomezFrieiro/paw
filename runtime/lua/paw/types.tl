@@ -1276,7 +1276,7 @@ local record types is base.Types, schema.Types
     children: {SavedNode}
     --- The window's scope stack (paw/scope.tl), outermost first: only in
     --- the screen a project keeps.
-    scope: {SavedScope}
+    scope: {types.ScopeLevel}
     --- The window's folds (paw/folds.tl) and its fold level: only in the
     --- screen a project keeps.
     folds: {SavedFold}
@@ -1344,17 +1344,6 @@ local record types is base.Types, schema.Types
     closed: boolean
   end
 
-  --- A level of a window's scope stack as the project's screen keeps it.
-  record SavedScope
-    kind: string
-    id: integer
-    parts: {integer}
-    from: number
-    to: number
-    name: string
-    clip: integer
-  end
-
   --- A tab as a layout keeps it: its name, its tree, and the place in the
   --- tree's order of the window with the keyboard.
   record SavedTab
@@ -1377,7 +1366,7 @@ local record types is base.Types, schema.Types
     default: SavedLayout
     seats: {string: SavedLayout}
     --- The named scopes (`:scope.name`), each a stack outermost first.
-    scopes: {{SavedScope}}
+    scopes: {{types.ScopeLevel}}
     --- The workspaces that `:workspace.save!` keeps, by name, and the
     --- one that the project opens in.
     workspaces: {string: SavedLayout}

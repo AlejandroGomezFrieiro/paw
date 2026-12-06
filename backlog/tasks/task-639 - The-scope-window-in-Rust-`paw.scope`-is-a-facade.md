@@ -1,10 +1,10 @@
 ---
 id: TASK-639
 title: The scope window in Rust; `paw.scope` is a facade
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-06T07:58:00Z'
-updated_date: '2026-12-06T18:53:00Z'
+updated_date: '2026-12-06T22:03:00Z'
 labels:
   - agent:builder
 milestone: m-23
@@ -42,4 +42,6 @@ D1c of the plan of TASK-617 (ADR 0127, Rust draws and Lua describes). Size M. Re
 
 <!-- SECTION:NOTES:BEGIN -->
 From TASK-637: the jump list moves to Rust with this ticket, because it holds scope tables (ADR 0131).
+
+On main in merge 28717afc95494 (2026-12-07), set Done by tools/board-sync.sh.
 <!-- SECTION:NOTES:END -->

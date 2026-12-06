@@ -53,6 +53,7 @@ end
 local record Scope
   current: function(): contracts.Scope
   restore: function(s: contracts.Scope)
+  same: function(a: contracts.Scope, b: contracts.Scope): boolean
 end
 local record Marks
   timeline: function(): integer
@@ -131,7 +132,10 @@ local function same(a: Place, b: Place): boolean
       return false
     end
   end
-  return a.part == b.part and a.beat == b.beat and a.scoped == b.scoped and a.scope == b.scope
+  if a.part ~= b.part or a.beat ~= b.beat or a.scoped ~= b.scoped then
+    return false
+  end
+  return a.scope == b.scope or (paw.scope ~= nil and paw.scope.same(a.scope, b.scope))
 end
 
 -- Add `here` at the end of a list of places, unless it is there already,
