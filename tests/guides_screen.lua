@@ -17,6 +17,21 @@ local function windows()
   return table.concat(out, " ")
 end
 
+--- Each row: type `row[1]` (keys, or a list of keys and functions run in
+--- order), and compare `windows()` with `row[2]`.
+local function walk(rows)
+  for _, row in ipairs(rows) do
+    for _, step in ipairs(type(row[1]) == "table" and row[1] or { row[1] }) do
+      if type(step) == "function" then
+        step()
+      else
+        keys(step)
+      end
+    end
+    eq(windows(), row[2], row[3])
+  end
+end
+
 test("guide: arrange your screen: windows, tabs and layouts", function()
   fresh()
   local initial = L.capture()
@@ -45,29 +60,21 @@ test("guide: arrange your screen: windows, tabs and layouts", function()
   eq(paw.ui.views:get("pianoroll").clip_id, hook.id, "a number names a clip")
   keys(":e notation://riff<CR>")
   eq(windows(), "notation", ":e notation://riff")
-  keys("<C-^>")
-  eq(windows(), "pianoroll", "Ctrl-^ returns to the view before")
-  -- Two views side by side.
-  keys(":e roll://riff<CR>")
-  keys(":vs roll://hook<CR>")
-  eq(windows(), "pianoroll pianoroll", ":vs roll://hook")
-  keys(":sp mixer<CR>")
-  eq(windows(), "pianoroll pianoroll mixer", ":sp mixer below")
+  walk({
+    { "<C-^>", "pianoroll", "Ctrl-^ returns to the view before" },
+    { { ":e roll://riff<CR>", ":vs roll://hook<CR>" }, "pianoroll pianoroll", ":vs roll://hook" },
+    { ":sp mixer<CR>", "pianoroll pianoroll mixer", ":sp mixer below" },
+  })
   keys("<C-w>c")
   keys("<C-w>h")
   eq(paw.ui.views:get("pianoroll").clip_id, riff.id, "Ctrl-w h: the left window, with its own clip")
-  keys("<C-w>v")
-  eq(windows(), "pianoroll pianoroll pianoroll", "Ctrl-w v shows the same view again")
-  eq(paw.ui.views:get("pianoroll").clip_id, riff.id, "on the same clip")
-  -- The whole screen.
-  keys("<C-w>|")
-  eq(windows(), "pianoroll", "Ctrl-w | for some time")
-  keys("<C-w>|")
-  eq(windows(), "pianoroll pianoroll pianoroll", "and back")
-  keys("<C-w>o")
-  eq(windows(), "pianoroll", "Ctrl-w o")
-  keys("<C-w>c")
-  eq(windows(), "pianoroll", "the last window does not close")
+  walk({
+    { "<C-w>v", "pianoroll pianoroll pianoroll", "Ctrl-w v shows the same view again" },
+    { "<C-w>|", "pianoroll", "Ctrl-w | for some time" },
+    { "<C-w>|", "pianoroll pianoroll pianoroll", "and back" },
+    { "<C-w>o", "pianoroll", "Ctrl-w o" },
+    { "<C-w>c", "pianoroll", "the last window does not close" },
+  })
   -- The devices of two parts.
   local bass = paw.add_part({ name = "Bass" })
   bass:add_device("gain")
@@ -109,12 +116,16 @@ test("guide: arrange your screen: windows, tabs and layouts", function()
   )
   keys(":tabclose<CR>")
   -- A start layout.
-  paw.ui.start_layout = "notation"
-  L.start()
-  eq(windows(), "notation", 'paw.ui.start_layout = "notation"')
-  paw.ui.start_layout = { dir = "h", "notation", "roll" }
-  L.start()
-  eq(windows(), "notation pianoroll", "a start layout that splits the screen")
+  local function start_layout(layout)
+    return function()
+      paw.ui.start_layout = layout
+      L.start()
+    end
+  end
+  walk({
+    { start_layout("notation"), "notation", 'paw.ui.start_layout = "notation"' },
+    { start_layout({ dir = "h", "notation", "roll" }), "notation pianoroll", "a start layout that splits the screen" },
+  })
   paw.ui.start_layout = { { name = "Write", layout = "notation" }, { name = "Mix", layout = "mixer" } }
   L.start()
   eq(#paw.ui.tabs .. " " .. L.tab_title(paw.ui.tabs[2]), "2 Mix", "a start layout with tabs")

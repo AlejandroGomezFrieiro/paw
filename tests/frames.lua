@@ -360,10 +360,9 @@ test("frames: a key that only waits for the next draws the status and command li
   -- for the whole screen unless the keymap drew only the lines.
   paw.flush()
   local before = whole()
-  paw._kernel.key("d")
+  T.input("d")
   eq(whole(), before, "a key of the terminal that only waits")
-  paw._kernel.key("<Esc>")
-  paw._kernel.key("l")
+  T.input("<Esc>l")
   eq(whole() > before, true, "a key of the terminal that moves")
   -- The counts at the left of open lanes count parts after an operator,
   -- and the list of the keys that can follow goes away with Escape.

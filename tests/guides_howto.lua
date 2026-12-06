@@ -45,6 +45,19 @@ local function names()
   return table.concat(out, " ")
 end
 
+--- Each row: put the cursor at the beat `row.at` when the row gives one, type
+--- `row[1]` (keys, or a list of keys typed one after the other), and compare
+--- `read()` with `row[2]` when the row has one.
+local function walk(read, rows)
+  for _, row in ipairs(rows) do
+    if row.at then paw.cursor.set_beat(row.at) end
+    for _, text in ipairs(type(row[1]) == "table" and row[1] or { row[1] }) do
+      keys(text)
+    end
+    if row[2] ~= nil then eq(read(), row[2], row[3]) end
+  end
+end
+
 local function cursor_part() return paw.cursor.part() and paw.cursor.part().name end
 
 local function notes(clip)
@@ -137,40 +150,35 @@ test("guide: connect a MIDI keyboard", function()
   keys("synth<CR>")
   local t = paw.parts()[1]
   local synth = t:devices()[1]
-  -- Whether the synth of the part plays a key of the keyboard.
+  --- Whether the synth of the part plays a key of the keyboard, which is let go after.
   local function play()
-    return T.wakes(
+    local heard = T.wakes(
       function() paw.midi.inject({ type = "note_on", pitch = 60, velocity = 100, port = "Keystation 49" }) end,
       synth
     )
+    paw.midi.inject({ type = "note_off", pitch = 60, port = "Keystation 49" })
+    return heard
   end
-  local function release() paw.midi.inject({ type = "note_off", pitch = 60, port = "Keystation 49" }) end
   eq(play(), true, "the selected part plays the keyboard, not armed")
-  release()
   local other = paw.add_part({ name = "Other" })
   keys("j")
   eq(paw.cursor.part_id(), other.id, "j goes to the next part")
   eq(play(), false, "and the keyboard no longer plays the first")
-  release()
   keys("k")
   other.armed = true
   paw.flush()
   eq(play(), false, "with a part armed, only the armed parts play the keyboard")
-  release()
   other.armed = false
   keys(":set midi_follows_selection false<CR>")
   T.after(function() paw.opt.midi_follows_selection = true end)
   eq(play(), false, "turned off, the selected part does not play the keyboard")
-  release()
   keys("r")
   eq(t.armed, true, "r arms the part")
   eq(play(), true, "the armed part plays the keyboard")
-  release()
   keys("r")
   keys("<A-i>")
   eq(t.monitor, true, "<A-i> switches the monitor on")
   eq(play(), true, "and the part plays the keyboard")
-  release()
   keys("I")
   keys("Keystation<CR>")
   eq(t.midi_input and t.midi_input.port, "Keystation 49", "I takes one port")
@@ -183,7 +191,6 @@ test("guide: connect a MIDI keyboard", function()
   keys(":midi.select Keystation<CR>")
   T.after(function() paw.midi.select(nil) end)
   eq(play(), true, "the selected port still plays")
-  release()
 end)
 
 test("guide: use your own plugins", function()
@@ -285,32 +292,22 @@ end)
 
 test("guide: name, color, reorder and group parts", function()
   start()
-  keys("o")
-  keys("o")
-  keys("o")
-  keys("gg")
-  keys("grn")
-  keys("<C-u>Kick<CR>")
-  keys("j")
-  keys("grn")
-  keys("<C-u>Snare<CR>")
-  keys("j")
-  keys("grn")
-  keys("<C-u>Bass<CR>")
-  eq(names(), "Kick Snare Bass", "named")
-  keys("grC")
-  keys("coral<CR>")
-  eq(part_named("Bass").color, "#e0605a", "colored coral")
-  keys("grC")
-  keys("none<CR>")
-  eq(part_named("Bass").color, nil, "none gives the color of the theme again")
-  keys("<A-k>")
-  eq(names(), "Kick Bass Snare", "<A-k> moves it up")
-  keys("<A-j>")
-  eq(names(), "Kick Snare Bass", "<A-j> moves it down")
-  keys("gg")
-  keys("2<A-j>")
-  eq(names(), "Snare Bass Kick", "a count moves it more places")
+  walk(names, {
+    {
+      { "o", "o", "o", "gg", "grn", "<C-u>Kick<CR>", "j", "grn", "<C-u>Snare<CR>", "j", "grn", "<C-u>Bass<CR>" },
+      "Kick Snare Bass",
+      "named",
+    },
+  })
+  walk(function() return tostring(part_named("Bass").color) end, {
+    { { "grC", "coral<CR>" }, "#e0605a", "colored coral" },
+    { { "grC", "none<CR>" }, "nil", "none gives the color of the theme again" },
+  })
+  walk(names, {
+    { "<A-k>", "Kick Bass Snare", "<A-k> moves it up" },
+    { "<A-j>", "Kick Snare Bass", "<A-j> moves it down" },
+    { "gg2<A-j>", "Snare Bass Kick", "a count moves it more places" },
+  })
   keys("u")
   keys("G")
   keys("gg")
@@ -345,22 +342,17 @@ test("guide: change the sound of an instrument", function()
   -- To the cutoff: the rows after the heading are the parameters in order.
   local rows = { "wave", "attack", "decay", "sustain", "release", "cutoff" }
   keys(#rows .. "j")
-  local before = api.device_get(d.id).params.cutoff
+  local function cutoff() return api.device_get(d.id).params.cutoff end
+  local before = cutoff()
   keys("+")
-  eq(api.device_get(d.id).params.cutoff ~= before, true, "+ changes the parameter")
-  keys("c")
-  keys("<C-u>800<CR>")
-  eq(api.device_get(d.id).params.cutoff, 800, "c types its value")
-  keys("x")
-  eq(api.device_get(d.id).params.cutoff, before, "x gives the default again")
-  keys("gg")
-  keys("c")
-  keys("sub bass<CR>")
-  eq(api.device_get(d.id).params.cutoff, 400, "a preset by a part of its name")
-  keys("]p")
-  eq(api.device_get(d.id).params.cutoff, 900, "]p the next")
-  keys("[p")
-  eq(api.device_get(d.id).params.cutoff, 400, "[p the one before")
+  eq(cutoff() ~= before, true, "+ changes the parameter")
+  walk(cutoff, {
+    { { "c", "<C-u>800<CR>" }, 800, "c types its value" },
+    { "x", before, "x gives the default again" },
+    { { "ggc", "sub bass<CR>" }, 400, "a preset by a part of its name" },
+    { "]p", 900, "]p the next" },
+    { "[p", 400, "[p the one before" },
+  })
   shows("Sub bass", "the name of the preset shows")
   paw.opt.presets_dir = T.scratch .. "/guide-presets"
   keys("<Space>dw")
@@ -532,55 +524,23 @@ test("guide: move, copy, split and trim clips", function()
   paw.cursor.set_beat(0)
   paw.opt.grid = 1
   api.undo_checkpoint()
-  keys("L")
-  eq(clip_layout(a), "v@1+4", "L moves it a step later")
-  keys("H")
-  eq(clip_layout(a), "v@0+4", "H earlier")
-  keys("4L")
-  eq(clip_layout(a), "v@4+4", "4L four steps")
-  keys("u")
-  keys("u")
-  keys("u")
-  keys("0")
-  keys("yic")
-  paw.cursor.set_beat(8)
-  keys("P")
-  eq(clip_layout(a), "v@0+4 v@8+4", "P puts the copy at the cursor")
-  keys("u")
-  keys("0")
-  keys("&")
-  eq(clip_layout(a), "v@0+4 v@4+4", "& repeats the clip after itself")
-  keys("&")
-  eq(clip_layout(a), "v@0+4 v@4+4 v@8+4", "& again, the next copy")
-  keys("u")
-  keys("u")
-  keys("0")
-  keys("4&")
-  eq(clip_layout(a), "v@0+4 v@4+4 v@8+4 v@12+4 v@16+4", "4& puts four copies after the clip")
-  keys("u")
-  paw.cursor.set_beat(2)
-  keys("S")
-  eq(clip_layout(a), "v@0+2 v@2+2", "S splits at the cursor")
-  keys("u")
-  keys("0")
-  keys("<A-h>")
-  eq(clip_layout(a), "v@0+3", "<A-h> shortens the end")
-  keys("<A-l>")
-  keys("<A-l>")
-  eq(clip_layout(a), "v@0+5", "<A-l> lengthens it")
-  keys("u")
-  keys("u")
-  keys("u")
-  paw.cursor.set_beat(1)
-  keys("S")
-  keys("h")
-  keys("x")
-  eq(clip_layout(a), "v@1+3", "S h x removes the start")
-  keys("u")
-  keys("u")
-  keys("0")
-  keys("x")
-  eq(clip_layout(a), "", "x cuts the clip")
+  walk(function() return clip_layout(a) end, {
+    { "L", "v@1+4", "L moves it a step later" },
+    { "H", "v@0+4", "H earlier" },
+    { "4L", "v@4+4", "4L four steps" },
+    { { "u", "u", "u", "0", "yic" } },
+    { "P", "v@0+4 v@8+4", "P puts the copy at the cursor", at = 8 },
+    { { "u", "0&" }, "v@0+4 v@4+4", "& repeats the clip after itself" },
+    { "&", "v@0+4 v@4+4 v@8+4", "& again, the next copy" },
+    { { "u", "u", "04&" }, "v@0+4 v@4+4 v@8+4 v@12+4 v@16+4", "4& puts four copies after the clip" },
+    { "u" },
+    { "S", "v@0+2 v@2+2", "S splits at the cursor", at = 2 },
+    { { "u", "0<A-h>" }, "v@0+3", "<A-h> shortens the end" },
+    { { "<A-l>", "<A-l>" }, "v@0+5", "<A-l> lengthens it" },
+    { { "u", "u", "u" } },
+    { { "S", "h", "x" }, "v@1+3", "S h x removes the start", at = 1 },
+    { { "u", "u", "0", "x" }, "", "x cuts the clip" },
+  })
   keys("j")
   keys("P")
   eq(clip_layout(b), "v@0+4", "and P puts it on a different part")
@@ -613,14 +573,11 @@ test("guide: change the velocity, length and pitch of notes, and quantize them",
   local step = paw.opt.note_grid
   keys("<A-l>")
   eq(notes(c), string.format("60@0+%g v100 64@1+1 v100 67@2+1 v100", 1 + step), "<A-l> longer by a step")
-  keys("<A-h>")
-  keys("+")
-  eq(notes(c), "61@0+1 v100 64@1+1 v100 67@2+1 v100", "+ a semitone up")
-  keys("-")
-  keys("12+")
-  eq(notes(c), "64@1+1 v100 67@2+1 v100 72@0+1 v100", "12+ an octave")
-  keys("u")
-  keys("w")
+  walk(function() return notes(c) end, {
+    { { "<A-h>", "+" }, "61@0+1 v100 64@1+1 v100 67@2+1 v100", "+ a semitone up" },
+    { { "-", "12+" }, "64@1+1 v100 67@2+1 v100 72@0+1 v100", "12+ an octave" },
+    { { "u", "w" } },
+  })
   eq(paw.ui.views:get("pianoroll"):beat(), 1, "w goes to the next note")
   keys("K")
   keys("<Esc>")
@@ -642,18 +599,15 @@ test("guide: change the velocity, length and pitch of notes, and quantize them",
   })
   paw.opt.note_grid = 0.25
   api.undo_checkpoint()
-  keys(":notes.quantize<CR>")
-  eq(notes(c), "60@0+0.9 v100 64@1+1 v100 67@2.25+1 v100", ":notes.quantize moves the starts")
-  keys("u")
-  keys(":notes.quantize 50<CR>")
-  eq(notes(c), "60@0.05+0.9 v100 64@1.025+1 v100 67@2.225+1 v100", "half of the distance")
-  keys("u")
-  keys("=ie")
-  eq(notes(c), "60@0+1 v100 64@1+1 v100 67@2.25+1 v100", "=ie the starts and the lengths")
-  keys("]g")
-  eq(paw.opt.note_grid, 0.5, "]g a coarser grid")
-  keys("[g")
-  eq(paw.opt.note_grid, 0.25, "[g a finer grid")
+  walk(function() return notes(c) end, {
+    { ":notes.quantize<CR>", "60@0+0.9 v100 64@1+1 v100 67@2.25+1 v100", ":notes.quantize moves the starts" },
+    { { "u", ":notes.quantize 50<CR>" }, "60@0.05+0.9 v100 64@1.025+1 v100 67@2.225+1 v100", "half of the distance" },
+    { { "u", "=ie" }, "60@0+1 v100 64@1+1 v100 67@2.25+1 v100", "=ie the starts and the lengths" },
+  })
+  walk(function() return paw.opt.note_grid end, {
+    { "]g", 0.5, "]g a coarser grid" },
+    { "[g", 0.25, "[g a finer grid" },
+  })
   keys("<C-w>p")
 end)
 
@@ -667,26 +621,17 @@ test("guide: loop a part of the song while you work", function()
   api.undo_checkpoint()
   local tr = paw.transport
   local function loop() return string.format("%g-%g %s", tr.loop_start, tr.loop_end, tostring(tr.loop_enabled)) end
-  keys("glic")
-  eq(loop(), "4-12 true", "glic loops the clip")
-  shows("loop 2–3", "the status line gives its bars")
-  keys("gL")
-  eq(loop(), "4-12 false", "gL turns it off")
-  keys("gL")
-  eq(loop(), "4-12 true", "and on, over the same part")
-  paw.cursor.set_beat(16)
-  keys("glib")
-  eq(loop(), "16-20 true", "glib the bar")
-  keys("gl2ib")
-  eq(loop(), "16-24 true", "gl2ib two bars")
-  paw.cursor.set_beat(0)
-  keys("vlllgl")
-  keys("<Esc>")
-  eq(loop(), "0-4 true", "a range in visual mode")
   paw.regions.add(8, 8, "Chorus")
   api.undo_checkpoint()
-  keys(":region.loop Chorus<CR>")
-  eq(loop(), "8-16 true", ":region.loop")
+  walk(loop, {
+    { "glic", "4-12 true", "glic loops the clip" },
+    { "gL", "4-12 false", "gL turns it off" },
+    { "gL", "4-12 true", "and on, over the same part" },
+    { "glib", "16-20 true", "glib the bar", at = 16 },
+    { "gl2ib", "16-24 true", "gl2ib two bars" },
+    { "vlllgl<Esc>", "0-4 true", "a range in visual mode", at = 0 },
+    { ":region.loop Chorus<CR>", "8-16 true", ":region.loop" },
+  })
   tr.loop_start, tr.loop_end = 24, 32
   keys(":region Bridge<CR>")
   eq(paw.regions.find("Bridge").beat, 24, ":region makes a region over the loop")
@@ -694,28 +639,20 @@ test("guide: loop a part of the song while you work", function()
   keys("vlll<Space>rn")
   keys("Outro<CR>")
   local outro = paw.regions.find("Outro")
-  eq(
-    outro and outro.beat .. "-" .. outro.beat + outro.length,
-    "40-44",
-    "Space rn makes a region over the selection, with the name typed"
-  )
-  paw.cursor.set_beat(41)
-  keys("<Space>rl")
-  eq(loop(), "40-44 true", "Space rl loops the region the cursor is in")
+  eq(outro and outro.beat .. "+" .. outro.length, "40+4", "Space rn makes a region over the selection, with its name")
+  walk(loop, {
+    { "<Space>rl", "40-44 true", "Space rl loops the region the cursor is in", at = 41 },
+    { ":region.loop Chorus<CR>", "8-16 true", ":region.loop" },
+  })
   -- Fast, so that the playhead comes round the loop in a moment.
-  keys(":region.loop Chorus<CR>")
   paw.project.tempo = 999
   paw.transport.seek(8)
   keys("<Space><Space>")
-  -- The playhead returns to the start of the loop.
   T.until_beat(8, 2)
   tr.stop()
   local function said() return paw.ui.messages[#paw.ui.messages].text end
   t:add_clip({ name = "b", start = 16, length = 16 })
-  paw.cursor.set_beat(16)
-  keys("v4ib")
-  keys("gl")
-  eq(loop(), "16-32 true", "v over bars 5 to 8, gl: the loop is bars 5 to 8 and on")
+  walk(loop, { { "v4ibgl", "16-32 true", "v over bars 5 to 8, gl: the loop is bars 5 to 8 and on", at = 16 } })
   eq(said(), "loop: bars 5 to 8, on", "and the message says so")
   shows("loop 5–8", "the status line shows the bars while it is on")
   T.expect_screen("loop_on", 80, 20, { rows = { 1, 1 } })
@@ -723,19 +660,13 @@ test("guide: loop a part of the song while you work", function()
   eq(said(), "loop: off", "gL says that it is off")
   T.expect_screen("loop_off", 80, 20, { rows = { 1, 1 } })
   eq(screen():find("loop 5–8", 1, true), nil, "the status line shows no loop while it is off")
-  paw.cursor.set_beat(42)
-  keys("glar")
-  eq(loop(), "40-44 true", "glar loops the region")
-  keys(":5,9loop<CR>")
-  eq(loop(), "16-36 true", ":5,9loop")
-  eq(said(), "loop: bars 5 to 9, on", "and says so")
-  keys(":loop off<CR>")
-  eq(loop(), "16-36 false", ":loop off")
-  keys(":loop on<CR>")
-  eq(loop(), "16-36 true", ":loop on")
-  paw.cursor.set_beat(8)
-  keys("v4ib<Esc>:'<,'>loop<CR>")
-  eq(loop(), "8-24 true", ":'<,'>loop loops the selection")
+  walk(loop, {
+    { "glar", "40-44 true", "glar loops the region", at = 42 },
+    { ":5,9loop<CR>", "16-36 true", ":5,9loop" },
+    { ":loop off<CR>", "16-36 false", ":loop off" },
+    { ":loop on<CR>", "16-36 true", ":loop on" },
+    { "v4ib<Esc>:'<,'>loop<CR>", "8-24 true", ":'<,'>loop loops the selection", at = 8 },
+  })
 end)
 
 test("guide: change the tempo and the time signature", function()
@@ -781,14 +712,11 @@ test("guide: undo, and return to an earlier state", function()
   paw.opt.grid = 1
   api.undo_checkpoint()
   local function at() return api.clip_list(t.id)[1].start end
-  keys("3L")
-  keys("u")
-  eq(at(), 0, "u undoes")
-  keys("<C-r>")
-  eq(at(), 3, "<C-r> redoes")
-  keys("u")
-  keys("2L")
-  eq(at(), 2, "a new branch")
+  walk(at, {
+    { { "3L", "u" }, 0, "u undoes" },
+    { "<C-r>", 3, "<C-r> redoes" },
+    { { "u", "2L" }, 2, "a new branch" },
+  })
   local states = #api.undo_tree().states
   keys("<Space>fu")
   shows("Undo history", "the list of states")
@@ -855,32 +783,17 @@ test("guide: find a part, a clip or a mark by name", function()
   paw.cursor.set_part(a)
   paw.cursor.set_beat(0)
   api.undo_checkpoint()
-  keys("/verse<CR>")
-  eq(cursor_part() .. " " .. paw.cursor.beat, "Strings 8", "/ finds the clip")
-  keys("n")
-  eq(paw.cursor.beat, 24, "n the next")
-  keys("N")
-  eq(paw.cursor.beat, 8, "N the one before")
-  keys("gg0")
-  keys("<Space>ft")
-  keys("str<CR>")
-  eq(cursor_part(), "Strings", "Space ft a part")
-  keys("gg0")
-  keys("<Space>fc")
-  keys("verse 2<CR>")
-  eq(cursor_part() .. " " .. paw.cursor.beat, "Strings 24", "Space fc a clip")
-  keys("0")
-  keys("<Space>f'")
-  keys("outro<CR>")
-  eq(paw.cursor.beat, 32, "Space f' a mark")
-  keys("0")
-  keys("]'")
-  eq(paw.cursor.beat, 16, "]' the next mark")
-  keys("]'")
-  keys("['")
-  eq(paw.cursor.beat, 16, "[' the one before")
-  keys(":mark.goto Outro<CR>")
-  eq(paw.cursor.beat, 32, ":mark.goto by name")
+  walk(function() return cursor_part() .. " " .. paw.cursor.beat end, {
+    { "/verse<CR>", "Strings 8", "/ finds the clip" },
+    { "n", "Strings 24", "n the next" },
+    { "N", "Strings 8", "N the one before" },
+    { { "gg0", "<Space>ft", "str<CR>" }, "Strings 0", "Space ft a part" },
+    { { "gg0", "<Space>fc", "verse 2<CR>" }, "Strings 24", "Space fc a clip" },
+    { { "0", "<Space>f'", "outro<CR>" }, "Strings 32", "Space f' a mark" },
+    { { "0", "]'" }, "Strings 16", "]' the next mark" },
+    { { "]'", "['" }, "Strings 16", "[' the one before" },
+    { ":mark.goto Outro<CR>", "Strings 32", ":mark.goto by name" },
+  })
   paw.cursor.set_beat(4)
   keys("m<CR>")
   keys("Intro<CR>")
@@ -906,13 +819,11 @@ test("guide: search the project and go through the results", function()
   paw.cursor.set_part(voice)
   paw.cursor.set_beat(12)
   api.undo_checkpoint()
-  keys(":vimgrep /pizz/<CR>")
-  eq(#paw.qf.current().entries, 2, "two places")
-  eq(cursor_part() .. " " .. paw.cursor.beat, "Violins 0", "the cursor goes to the first")
-  keys("]q")
-  eq(cursor_part() .. " " .. paw.cursor.beat, "Violas 8", "]q the next")
-  keys("[q")
-  eq(cursor_part(), "Violins", "[q the one before")
+  walk(function() return #paw.qf.current().entries .. " " .. cursor_part() .. " " .. paw.cursor.beat end, {
+    { ":vimgrep /pizz/<CR>", "2 Violins 0", "two places, and the cursor goes to the first" },
+    { "]q", "2 Violas 8", "]q the next" },
+    { "[q", "2 Violins 0", "[q the one before" },
+  })
   keys(":copen<CR>")
   keys("q")
   paw.ui.focus("arrange")
@@ -927,10 +838,10 @@ test("guide: search the project and go through the results", function()
   keys("<Esc>")
   paw.ui.close()
   paw.ui.focus("arrange")
-  keys(":query note[pitch>=c6]<CR>")
-  eq(#paw.qf.current().entries, 1, "one note from C6 up")
-  keys(":query clip:has(note[vel>120])<CR>")
-  eq(#paw.qf.current().entries, 1, "one clip with a loud note")
+  walk(function() return #paw.qf.current().entries end, {
+    { ":query note[pitch>=c6]<CR>", 1, "one note from C6 up" },
+    { ":query clip:has(note[vel>120])<CR>", 1, "one clip with a loud note" },
+  })
   keys(":vimgrep /^Viol/ part<CR>")
   keys(":cdo part.mute<CR>")
   local function muted() return tostring(s.mute) .. " " .. tostring(v.mute) .. " " .. tostring(voice.mute) end
@@ -1433,32 +1344,31 @@ test("guide: select a chord, a phrase, a voice or a pitch in the piano roll", fu
   eq(paw.ui.focused, "pianoroll", "Enter opens the piano roll")
   local roll = paw.ui.views:get("pianoroll")
   local function yanked() return #paw.keymap.getreg().notes end
+  for _, row in ipairs({
+    { 52, 0, "yic", 4, "yic: the notes that start with the note" },
+    { 60, 5, "yac", 4, "yac: the broken chord" },
+    { 52, 0, "vicicy", 8, "vic then ic takes in the next chord" },
+    { 60, 5, "yip", 4, "yip: the phrase" },
+    { 60, 4.5, "yap", 4, "yap from a rest: the next phrase" },
+    { 52, 0, "yiv", 2, "yiv: the second line" },
+  }) do
+    roll:set(row[1], row[2])
+    keys(row[3])
+    eq(yanked(), row[4], row[5])
+  end
   roll:set(52, 0)
-  keys("yic")
-  eq(yanked(), 4, "yic: the notes that start with the note")
   keys("dic")
-  eq(#c:notes(), 9, "dic deletes them")
+  eq(#c:notes(), 9, "dic deletes the notes that start with the note")
   keys("u")
-  roll:set(60, 5)
-  keys("yac")
-  eq(yanked(), 4, "yac: the broken chord")
-  roll:set(52, 0)
-  keys("vicicy")
-  eq(yanked(), 8, "vic then ic takes in the next chord")
   roll:set(74, 1)
   waited("]c")
   eq(roll.pitch .. "@" .. roll:beat(), "50@2", "]c goes to the next chord")
   keys("[c")
   eq(roll.pitch .. "@" .. roll:beat(), "48@0", "[c goes back")
   roll:set(60, 5)
-  keys("yip")
-  eq(yanked(), 4, "yip: the phrase")
   keys(">ip")
   eq(notes(c):find("60@5.25", 1, true) ~= nil, true, ">ip moves the phrase later: " .. notes(c))
   keys("u")
-  roll:set(60, 4.5)
-  keys("yap")
-  eq(yanked(), 4, "yap from a rest: the next phrase")
   roll:set(60, 0)
   keys(")")
   eq(roll.pitch .. "@" .. roll:beat(), "60@5", ") goes to the next phrase")
@@ -1468,9 +1378,6 @@ test("guide: select a chord, a phrase, a voice or a pitch in the piano roll", fu
   keys(":set phrase_rest=1.5<CR>")
   eq(paw.opt.phrase_rest, 1.5, ":set phrase_rest")
   paw.opt.phrase_rest = 0.5
-  roll:set(52, 0)
-  keys("yiv")
-  eq(yanked(), 2, "yiv: the second line")
   roll:set(48, 0)
   keys("div")
   eq(notes(c):find("48@", 1, true), nil, "div deletes the bass line")

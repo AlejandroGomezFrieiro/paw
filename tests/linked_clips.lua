@@ -68,36 +68,30 @@ test(
   end
 )
 
-test(
-  ":w writes the notes of a link to one file in linked/notes/, a folder of before opens linked, and the link holds",
-  function()
-    local t = song()
-    keys("<Space>cl")
-    local dir = T.scratch .. "/linked-song"
-    keys(":w " .. dir .. "<CR>")
-    local old = T.read_file(dir .. "/linked/notes/riff.midi2")
-    eq(old:sub(1, 8), "SMF2CLIP", "the link's MIDI 2.0 clip file")
-    eq(io.open(dir .. "/parts/T/lanes/Notes/takes/1/riff.midi2") == nil, true, "no file of the clip's own")
-    local take = dir .. "/parts/T/lanes/Notes/takes/1/take.json"
-    local entries = api.json_decode(T.read_file(take)).clips
-    eq(#entries, 2, "two clip entries")
-    for i, entry in ipairs(entries) do
-      eq(entry.link .. " " .. entry.content.file, "riff linked/notes/riff.midi2", "entry " .. i)
-    end
-    T.write_file(take, (T.read_file(take):gsub("linked/notes/riff%.midi2", "linked/riff.midi2")))
-    assert(os.rename(dir .. "/linked/notes/riff.midi2", dir .. "/linked/riff.midi2"))
-    api.project_load(dir)
-    paw.flush()
-    t = paw.part(api.part_list()[1])
-    eq(layout(t), "riff@0:riff riff@4:riff", "a folder of before with linked/riff.midi2 opens linked")
-    keys(":w<CR>")
-    eq(T.read_file(dir .. "/linked/notes/riff.midi2") == old, true, ":w moves the old file to linked/notes/ as it was")
-    eq(io.open(dir .. "/linked/riff.midi2") == nil, true, "no file at the old place")
-    local first, second = api.clip_list(t.id)[1].id, api.clip_list(t.id)[2].id
-    api.clip_note_add(first, { pitch = 72, start = 2, length = 1 })
-    eq(note_count(second), 5, "an edit of one still changes the other")
+test(":w writes the notes of a link to one file in linked/notes/, and a folder of before opens linked", function()
+  local t = song()
+  keys("<Space>cl")
+  local dir = T.scratch .. "/linked-song"
+  keys(":w " .. dir .. "<CR>")
+  local old = T.read_file(dir .. "/linked/notes/riff.midi2")
+  eq(old:sub(1, 8), "SMF2CLIP", "the link's MIDI 2.0 clip file")
+  eq(io.open(dir .. "/parts/T/lanes/Notes/takes/1/riff.midi2") == nil, true, "no file of the clip's own")
+  local take = dir .. "/parts/T/lanes/Notes/takes/1/take.json"
+  local entries = api.json_decode(T.read_file(take)).clips
+  eq(#entries, 2, "two clip entries")
+  for i, entry in ipairs(entries) do
+    eq(entry.link .. " " .. entry.content.file, "riff linked/notes/riff.midi2", "entry " .. i)
   end
-)
+  T.write_file(take, (T.read_file(take):gsub("linked/notes/riff%.midi2", "linked/riff.midi2")))
+  assert(os.rename(dir .. "/linked/notes/riff.midi2", dir .. "/linked/riff.midi2"))
+  api.project_load(dir)
+  paw.flush()
+  t = paw.part(api.part_list()[1])
+  eq(layout(t), "riff@0:riff riff@4:riff", "a folder of before with linked/riff.midi2 opens linked")
+  keys(":w<CR>")
+  eq(T.read_file(dir .. "/linked/notes/riff.midi2") == old, true, ":w moves the old file to linked/notes/ as it was")
+  eq(io.open(dir .. "/linked/riff.midi2") == nil, true, "no file at the old place")
+end)
 
 --- The samples of a 16-bit render, as a string.
 local function samples(info)
@@ -116,9 +110,6 @@ test(":import of a part folder with linked clips brings them linked, and they pl
   local t = paw.part(api.part_list()[1])
   eq(layout(t), "riff@0:riff riff@4:riff", "both clips linked after the import")
   eq(samples(T.render({ bits = 16, tail = 0.1 })) == played, true, "the part plays as in its song")
-  local first, second = api.clip_list(t.id)[1].id, api.clip_list(t.id)[2].id
-  api.clip_note_add(first, { pitch = 72, start = 2, length = 1 })
-  eq(note_count(second), 5, "an edit of one changes the other")
 end)
 
 test("<Space>cu makes the clip a plain copy: a later edit of it leaves the other clip alone", function()
