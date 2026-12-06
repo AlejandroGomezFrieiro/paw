@@ -10,28 +10,18 @@ use std::collections::BTreeSet;
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
-use std::time::{Duration, Instant};
 
 use paw_test_support::{Scratch, scratch, scratch_in};
 use serde_json::{Value, json};
 
-/// The `paw` binary, built beside this crate's when it is not there yet.
+/// The `paw` binary: `PAW_BIN`, or the one beside this crate's. A test
+/// does not build it.
 fn paw_binary() -> PathBuf {
     if let Some(path) = std::env::var_os("PAW_BIN") {
         return path.into();
     }
-    let dir = Path::new(env!("CARGO_BIN_EXE_paw-mcp")).parent().unwrap();
-    let paw = dir.join("paw");
-    if !paw.is_file() {
-        let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".into());
-        let mut command = Command::new(cargo);
-        command.args(["build", "-p", "paw-tui", "--bin", "paw"]);
-        if dir.ends_with("release") {
-            command.arg("--release");
-        }
-        let status = command.status().expect("running cargo build -p paw-tui");
-        assert!(status.success(), "could not build the paw binary");
-    }
+    let paw = Path::new(env!("CARGO_BIN_EXE_paw-mcp")).with_file_name("paw");
+    assert!(paw.is_file(), "no {}: build it with `cargo build -p paw-tui`, or give its path in PAW_BIN", paw.display());
     paw
 }
 
@@ -170,21 +160,12 @@ impl Client {
         self.child.wait().unwrap()
     }
 
-    /// Close stdin and wait for the server to exit by itself.
+    /// Close stdin and wait for the server to exit by itself. The stall
+    /// guard of nextest ends a server that does not.
     fn finish(mut self) {
         drop(self.stdin);
-        let deadline = Instant::now() + Duration::from_secs(15);
-        loop {
-            if let Some(status) = self.child.try_wait().unwrap() {
-                assert!(status.success(), "paw-mcp exited with {status}");
-                return;
-            }
-            assert!(
-                Instant::now() < deadline,
-                "paw-mcp did not exit when stdin closed"
-            );
-            std::thread::sleep(Duration::from_millis(20));
-        }
+        let status = self.child.wait().unwrap();
+        assert!(status.success(), "paw-mcp exited with {status}");
     }
 }
 
@@ -639,8 +620,15 @@ fn escape_hatches_with_allow_eval() {
     // The kernel this server started goes away: the next call starts another
     // and says so.
     c.ok("lua", json!({ "code": "paw.api.quit(0)" }));
-    std::thread::sleep(Duration::from_millis(300));
-    let text = c.ok("get_project", json!({}));
+    let mut failures = Vec::new();
+    let text = loop {
+        let (text, failed) = c.call("get_project", json!({}));
+        if !failed {
+            break text;
+        }
+        assert!(text.contains("went away") && failures.is_empty(), "the kernel on its way out: {text} after {failures:?}");
+        failures.push(text);
+    };
     assert!(
         text.starts_with("NOTE: The kernel this server started had stopped"),
         "{text}"
@@ -657,21 +645,22 @@ fn kernel_gone_and_back() {
     let sockets = socket_dir();
     let socket = sockets.path().join("k.sock");
     let kernel = || {
-        let child = paw_test_support::sealed::seal(&mut Command::new(paw_binary()), dir.path())
+        let mut child = paw_test_support::sealed::seal(&mut Command::new(paw_binary()), dir.path())
             .args(["--headless", "--listen"])
             .arg(&socket)
+            .args(["--listen-tcp", "127.0.0.1:0", "--token-file"])
+            .arg(dir.path().join("token"))
             .args(KERNEL_ARGS)
             .env("XDG_CACHE_HOME", dir.path())
             .env("XDG_DATA_HOME", dir.path())
             .stdin(Stdio::null())
             .stdout(Stdio::null())
+            .stderr(Stdio::piped())
             .spawn()
             .unwrap();
-        let deadline = Instant::now() + Duration::from_secs(60);
-        while std::os::unix::net::UnixStream::connect(&socket).is_err() {
-            assert!(Instant::now() < deadline, "the kernel did not start");
-            std::thread::sleep(Duration::from_millis(20));
-        }
+        let stderr = BufReader::new(child.stderr.take().unwrap());
+        let listening = stderr.lines().map_while(Result::ok).any(|line| line.contains("listening on"));
+        assert!(listening, "the kernel says when it listens on the network, after the socket");
         child
     };
     let mut c = Client::start(&dir, &["--socket", socket.to_str().unwrap()]);

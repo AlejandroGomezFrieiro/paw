@@ -447,7 +447,7 @@ async fn requests(
             }
             result
                 .await
-                .unwrap_or_else(|_| Err("the kernel went away".to_string()))
+                .unwrap_or_else(|_| Err(paw_proto::KERNEL_GONE.to_string()))
         };
         let response = match outcome {
             Ok(result) => json!({ "id": request_id, "result": result }),

@@ -527,17 +527,14 @@ fn the_audio_thread_never_allocates() {
     assert_eq!(run(&mut engine, 20, 512, 4), 0, "back to full quality");
 
     // The rest on several threads. The workers count as audio threads too:
-    // every one of them is marked before the engine is given the pool.
+    // every one of them is marked before the engine is given the pool. The
+    // barrier holds each thread in its item until all four have one.
     let mut pool = Pool::new(4);
-    let marked = AtomicUsize::new(0);
-    while marked.load(Ordering::Relaxed) < 4 {
-        pool.run(64, &|_| {
-            if !AUDIO.with(|a| a.replace(true)) {
-                marked.fetch_add(1, Ordering::Relaxed);
-            }
-            std::thread::sleep(std::time::Duration::from_micros(200));
-        });
-    }
+    let all_four = std::sync::Barrier::new(4);
+    pool.run(4, &|_| {
+        AUDIO.with(|a| a.set(true));
+        all_four.wait();
+    });
     AUDIO.with(|a| a.set(false));
     send(&mut handle, Msg::SetPool(Some(Box::new(pool))));
     assert_eq!(run(&mut engine, 200, 512, 4), 0, "playback on four threads");

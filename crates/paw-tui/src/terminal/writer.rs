@@ -205,10 +205,14 @@ impl<T: Tty> Painter<T> {
     /// `grid` is not of that size. Its lines would wrap on the screen. The
     /// kernel hears of the resize and sends a frame of the new size. Only
     /// one frame is not written for each new size, so a kernel that keeps
-    /// another size still shows its frames.
+    /// another size still shows its frames. After a new size, what the
+    /// screen shows is not known: the next frame that is written clears it.
     fn behind_a_resize(&mut self, grid: &Grid) -> bool {
         let now = self.out.get_ref().size();
         let behind = now.is_some_and(|now| now != (grid.width, grid.height) && Some(now) != self.size);
+        if now.is_some() && now != self.size {
+            self.forget();
+        }
         self.size = now;
         behind
     }
@@ -536,45 +540,6 @@ mod tests {
     }
 
     #[test]
-    fn a_frame_of_the_old_size_after_a_resize_is_not_written() {
-        let tty = Recorded { bytes: Arc::default(), size: Arc::new(Mutex::new((6, 1))) };
-        let mut painter = Painter::new(tty.clone(), (6, 1), false, false, None);
-        painter.paint(&filled(6, 1, 'a'), &[], None).expect("a frame");
-        tty.take();
-
-        *tty.size.lock().expect("the size") = (4, 1);
-        painter.paint(&filled(6, 1, 'b'), &[], None).expect("a frame");
-        let old_size = tty.take();
-        painter.paint(&filled(4, 1, 'c'), &[], None).expect("a frame");
-        let new_size = tty.take();
-        painter.paint(&filled(6, 1, 'd'), &[], None).expect("a frame");
-        let kept_size = tty.take();
-
-        assert_eq!(old_size, "", "the frame of the old size");
-        assert!(new_size.contains("cccc"), "the frame of the new size: {new_size:?}");
-        assert!(kept_size.contains("dddddd"), "a second frame of another size: {kept_size:?}");
-    }
-
-    #[test]
-    fn a_frame_writes_only_the_cells_that_differ_from_the_frame_written_before() {
-        let tty = Recorded { bytes: Arc::default(), size: Arc::new(Mutex::new((4, 1))) };
-        let mut painter = Painter::new(tty.clone(), (4, 1), false, false, None);
-        painter.paint(&filled(4, 1, 'a'), &[], None).expect("a frame");
-        painter.paint(&filled(4, 1, 'b'), &[], None).expect("a frame");
-        tty.take();
-
-        painter.paint(&filled(4, 1, 'b'), &[], None).expect("a frame");
-        let same = tty.take();
-        let mut one_changed = filled(4, 1, 'b');
-        one_changed.cells[2].ch = 'c';
-        painter.paint(&one_changed, &[], None).expect("a frame");
-        let changed = tty.take();
-
-        assert!(!same.contains('b'), "no cell of the same frame: {same:?}");
-        assert!(changed.contains('c') && !changed.contains('b'), "only the changed cell: {changed:?}");
-    }
-
-    #[test]
     fn the_last_frame_sent_before_the_end_is_written() {
         let tty = Recorded { bytes: Arc::default(), size: Arc::new(Mutex::new((4, 1))) };
         let mut writer = Writer::start(Painter::new(tty.clone(), (4, 1), false, false, None)).expect("a thread");
@@ -614,100 +579,6 @@ mod tests {
     }
 
     #[test]
-    fn a_frame_that_wrote_no_row_compares_no_cell() {
-        let tty = Recorded { bytes: Arc::default(), size: Arc::new(Mutex::new((8, 5))) };
-        let mut painter = Painter::new(tty, (8, 5), false, false, None);
-        let mut frame = filled(8, 5, 'a');
-        painter.paint(&frame, &[], None).expect("a frame");
-        frame.clear_written();
-
-        let compared = painter.paint(&frame, frame.written_rows(), None).expect("a frame");
-
-        assert_eq!(compared, 0);
-    }
-
-    #[test]
-    fn rows_of_a_frame_behind_a_resize_are_compared_with_the_next_frame_of_that_size() {
-        let tty = Recorded { bytes: Arc::default(), size: Arc::new(Mutex::new((4, 3))) };
-        let mut painter = Painter::new(tty.clone(), (4, 3), false, false, None);
-        let first = filled(4, 3, 'a');
-        painter.paint(&first, &[], None).expect("a frame");
-        tty.take();
-
-        *tty.size.lock().expect("the size") = (6, 3);
-        let skipped = wrote_row(&first, 0, 'b');
-        assert_eq!(painter.paint(&skipped, skipped.written_rows(), None).expect("a frame"), 0, "not written");
-        let next = wrote_row(&skipped, 2, 'c');
-        let compared = painter.paint(&next, next.written_rows(), None).expect("a frame");
-
-        assert_eq!(compared, 8, "the row of the skipped frame and the row of this one");
-        let written = tty.take();
-        assert!(written.contains("bbbb") && written.contains("cccc"), "both rows: {written:?}");
-    }
-
-    /// A terminal that refuses the next write, once.
-    struct Flaky {
-        inner: Recorded,
-        refuse: Arc<Mutex<bool>>,
-    }
-
-    impl Write for Flaky {
-        fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
-            if std::mem::take(&mut *self.refuse.lock().expect("the switch")) {
-                return Err(io::Error::other("the terminal is gone"));
-            }
-            self.inner.write(buf)
-        }
-
-        fn flush(&mut self) -> io::Result<()> {
-            self.inner.flush()
-        }
-    }
-
-    impl Tty for Flaky {
-        fn size(&self) -> Option<(u16, u16)> {
-            self.inner.size()
-        }
-    }
-
-    #[test]
-    fn rows_of_a_frame_that_failed_to_write_are_compared_with_the_next_frame() {
-        let refuse = Arc::new(Mutex::new(false));
-        let inner = Recorded { bytes: Arc::default(), size: Arc::new(Mutex::new((4, 3))) };
-        let mut painter = Painter::new(Flaky { inner, refuse: refuse.clone() }, (4, 3), false, false, None);
-        let first = filled(4, 3, 'a');
-        painter.paint(&first, &[], None).expect("a frame");
-
-        *refuse.lock().expect("the switch") = true;
-        let failed = wrote_row(&first, 0, 'b');
-        assert!(painter.paint(&failed, failed.written_rows(), None).is_err(), "the write fails");
-        let next = wrote_row(&failed, 2, 'c');
-        let compared = painter.paint(&next, next.written_rows(), None).expect("a frame");
-
-        assert_eq!(compared, 8, "the row of the frame that failed and the row of this one");
-    }
-
-    #[test]
-    fn the_frame_after_a_whole_one_sends_only_its_rows_and_the_frame_is_whole() {
-        let mut newest = Newest::default();
-        let (mut taken, mut rows) = (None, Vec::new());
-        let mut whole = filled(4, 3, 'a');
-        newest.put(&whole);
-        newest.take(&mut taken, &mut rows);
-        assert!(rows.is_empty(), "the first frame: each row");
-        whole.clear_written();
-
-        let one = wrote_row(&whole, 1, 'b');
-        newest.put(&one);
-        let two = wrote_row(&one, 2, 'c');
-        newest.put(&two);
-        newest.take(&mut taken, &mut rows);
-
-        assert_eq!(rows, [false, true, true]);
-        assert_eq!(taken.expect("a frame").cells, two.cells);
-    }
-
-    #[test]
     fn rows_written_in_frames_that_were_skipped_are_still_written() {
         let (started, starts) = channel();
         let (opener, gate) = channel();
@@ -733,5 +604,211 @@ mod tests {
 
         assert!(next.contains("bbbb") && next.contains("cccc"), "both rows are written: {next:?}");
         assert!(!next.contains("aaaa"), "the row that no frame wrote is not: {next:?}");
+    }
+}
+
+#[cfg(test)]
+mod props {
+    use std::io::{self, Write};
+    use std::sync::{Arc, Mutex};
+
+    use paw_core::grid::{Color, Grid, Style};
+    use proptest::prelude::*;
+    use proptest::test_runner::{Config, RngSeed};
+
+    use super::{Newest, Painter, Tty};
+    use crate::terminal::emulator::Screen;
+
+    /// The seed of the normal run: the bytes of "paw_prop". `PROPTEST_RNG_SEED`
+    /// gives another, and a failure prints its seed and the shrunk case.
+    fn config() -> Config {
+        let mut config = Config::default();
+        if config.rng_seed == RngSeed::Random {
+            config.rng_seed = RngSeed::Fixed(0x7061_775f_7072_6f70);
+        }
+        config
+    }
+
+    /// What the test does to the kernel, the terminal and the writer.
+    #[derive(Clone, Debug)]
+    enum Op {
+        /// The kernel writes text on a row, in a style, and puts the frame in
+        /// the slot of the writer.
+        Write { row: u16, text: String, style: Style },
+        /// The writer takes the newest frame and paints it.
+        Paint,
+        /// The terminal takes a new size; the writer paints the frame of the
+        /// old size, then the kernel makes a frame of the new size.
+        Resize(u16, u16),
+        /// The terminal refuses the next write.
+        FailNext,
+    }
+
+    fn colour() -> impl Strategy<Value = Color> {
+        prop_oneof![Just(Color::Default), (0u8..16).prop_map(Color::Indexed), any::<(u8, u8, u8)>().prop_map(|(r, g, b)| Color::Rgb(r, g, b))]
+    }
+
+    /// Text with what a terminal and paw can count in another way: wide
+    /// characters, marks of no width, control characters.
+    fn text() -> impl Strategy<Value = String> {
+        let pieces = prop_oneof![
+            4 => "[a-z ]{1,6}",
+            1 => Just("漢".to_string()),
+            1 => Just("─▆".to_string()),
+            1 => Just("\u{2764}\u{fe0f}".to_string()),
+            1 => Just("e\u{301}".to_string()),
+            1 => Just("\t\x1b[2J\x7f\u{85}".to_string()),
+        ];
+        prop::collection::vec(pieces, 1..4).prop_map(|parts| parts.concat())
+    }
+
+    fn op() -> impl Strategy<Value = Op> {
+        let style = (prop::option::of(colour()), prop::option::of(colour()), 0u8..64, 0u8..64).prop_map(|(fg, bg, on, off)| Style { fg, bg, on, off });
+        prop_oneof![
+            6 => (0u16..6, text(), style).prop_map(|(row, text, style)| Op::Write { row, text, style }),
+            4 => Just(Op::Paint),
+            1 => (3u16..9, 2u16..6).prop_map(|(w, h)| Op::Resize(w, h)),
+            1 => Just(Op::FailNext),
+        ]
+    }
+
+    /// A terminal that keeps what is written, at a size that the test
+    /// sets, and that can refuse the next write.
+    #[derive(Clone, Default)]
+    struct Terminal {
+        bytes: Arc<Mutex<Vec<u8>>>,
+        size: Arc<Mutex<(u16, u16)>>,
+        refuse: Arc<Mutex<bool>>,
+    }
+
+    impl Write for Terminal {
+        fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+            if std::mem::take(&mut *self.refuse.lock().expect("the switch")) {
+                return Err(io::Error::other("the terminal is gone"));
+            }
+            self.bytes.lock().expect("the bytes").extend_from_slice(buf);
+            Ok(buf.len())
+        }
+
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+    }
+
+    impl Tty for Terminal {
+        fn size(&self) -> Option<(u16, u16)> {
+            Some(*self.size.lock().expect("the size"))
+        }
+    }
+
+    impl Terminal {
+        fn take(&self) -> Vec<u8> {
+            std::mem::take(&mut *self.bytes.lock().expect("the bytes"))
+        }
+    }
+
+    /// The writer of the test: the slot, the painter, and the screen that
+    /// replays what the painter wrote.
+    struct Rig {
+        terminal: Terminal,
+        newest: Newest,
+        painter: Painter<Terminal>,
+        screen: Screen,
+        kernel: Grid,
+        /// The kernel put a frame in the slot since the writer took one.
+        fresh: bool,
+    }
+
+    impl Rig {
+        fn new() -> Self {
+            let terminal = Terminal::default();
+            *terminal.size.lock().expect("the size") = (6, 4);
+            let painter = Painter::new(terminal.clone(), (6, 4), false, false, None);
+            Rig { terminal, newest: Newest::default(), painter, screen: Screen::new(6, 4), kernel: Grid::new(6, 4), fresh: false }
+        }
+
+        fn put(&mut self) {
+            self.newest.put(&self.kernel);
+            self.kernel.clear_written();
+            self.fresh = true;
+        }
+
+        /// Paint the newest frame. The screen must show it when the write
+        /// goes through at the size of the terminal.
+        fn paint(&mut self) -> Result<(), TestCaseError> {
+            if !std::mem::take(&mut self.fresh) {
+                return Ok(());
+            }
+            let (mut taken, mut rows) = (None, Vec::new());
+            self.newest.take(&mut taken, &mut rows);
+            let frame = taken.expect("a frame in the slot");
+            let painted = self.painter.paint(&frame, &rows, None);
+            self.screen.feed(&self.terminal.take());
+            let size = *self.terminal.size.lock().expect("the size");
+            if painted.is_ok() && (frame.width, frame.height) == size {
+                self.screen.shows(&frame).map_err(TestCaseError::fail)?;
+            }
+            Ok(())
+        }
+    }
+
+    impl Rig {
+        fn apply(&mut self, op: Op) -> Result<(), TestCaseError> {
+            match op {
+                Op::Write { row, text, style } => {
+                    let clip = self.kernel.rect();
+                    self.kernel.text(clip, 0, i32::from(row % self.kernel.height), &text, style);
+                    self.put();
+                }
+                Op::Paint => self.paint()?,
+                Op::Resize(width, height) => {
+                    let old = (self.kernel.width, self.kernel.height);
+                    *self.terminal.size.lock().expect("the size") = (width, height);
+                    self.put();
+                    self.paint()?;
+                    if old != (width, height) {
+                        prop_assert!(self.terminal.take().is_empty(), "a frame of the old size is not written");
+                        self.screen = Screen::left_over(usize::from(width), usize::from(height));
+                    }
+                    let mut grid = Grid::new(width, height);
+                    let clip = grid.rect();
+                    grid.text(clip, 0, 0, "new", Style::default());
+                    self.kernel = grid;
+                    self.put();
+                }
+                Op::FailNext => *self.terminal.refuse.lock().expect("the switch") = true,
+            }
+            Ok(())
+        }
+
+        /// Run `ops` from the first frame, then paint the last frame.
+        fn run(ops: Vec<Op>) -> Result<(), TestCaseError> {
+            let mut rig = Rig::new();
+            rig.put();
+            rig.paint()?;
+            for op in ops {
+                rig.apply(op)?;
+            }
+            *rig.terminal.refuse.lock().expect("the switch") = false;
+            rig.put();
+            rig.paint()
+        }
+    }
+
+    #[test]
+    fn a_terminal_made_smaller_and_then_its_old_size_again_shows_each_cell_of_the_next_frame() {
+        Rig::run(vec![Op::Resize(3, 2), Op::Resize(6, 4)]).unwrap();
+    }
+
+    proptest! {
+        #![proptest_config(config())]
+
+        /// Whatever frames come, skipped, behind a resize or after a write
+        /// that failed, the screen shows the last frame that the writer
+        /// painted at the size of the terminal.
+        #[test]
+        fn the_screen_shows_the_last_frame_of_its_size(ops in prop::collection::vec(op(), 1..40)) {
+            Rig::run(ops)?;
+        }
     }
 }

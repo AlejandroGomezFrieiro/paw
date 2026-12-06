@@ -27,6 +27,9 @@ pub use tls::Wire;
 /// TLS and gave every attached terminal and window a seat of its own.
 pub const VERSION: u32 = 3;
 
+/// The error of a call whose kernel stopped before it answered.
+pub const KERNEL_GONE: &str = "the kernel went away";
+
 /// A connection, as the kernel names it. 0 is no connection at all: the
 /// program's own terminal, or a call made from inside.
 pub type ClientId = u64;

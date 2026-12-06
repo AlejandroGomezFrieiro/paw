@@ -1,5 +1,6 @@
-//! Parts processed on several threads: the output is the same, bit for
-//! bit, as on one, and a schedule that is wrong does no harm.
+//! Parts processed on several threads: a schedule that is wrong does no
+//! harm, and only a group with enough work is shared. `null.rs` shows that
+//! the output is the same, bit for bit, as on one thread.
 #![cfg_attr(test, expect(clippy::cast_possible_truncation, reason = "debt: pay down"))]
 #![cfg_attr(test, expect(clippy::cast_precision_loss, reason = "debt: pay down"))]
 
@@ -134,48 +135,6 @@ fn play(engine: &mut Engine) -> Vec<u32> {
         done += size;
     }
     out
-}
-
-#[test]
-fn the_output_does_not_depend_on_the_number_of_threads() {
-    let (mut engine, _handle) = project(|entries| entries);
-    let alone = play(&mut engine);
-    assert!(
-        alone.iter().any(|bits| f32::from_bits(*bits).abs() > 0.01),
-        "something sounds"
-    );
-    for threads in [2, 3, 8] {
-        let (mut engine, _handle) = project(|entries| entries);
-        engine.set_pool(Some(Box::new(Pool::new(threads))));
-        assert_eq!(engine.shared().threads(), threads as u32);
-        let together = play(&mut engine);
-        assert!(alone == together, "{threads} threads give the same samples");
-    }
-}
-
-#[test]
-fn a_pool_can_be_given_and_taken_away_while_playing() {
-    let (mut alone, _handle) = project(|entries| entries);
-    let (mut engine, mut handle) = project(|entries| entries);
-    let block = |engine: &mut Engine| {
-        let (mut left, mut right) = (vec![0.0f32; 480], vec![0.0f32; 480]);
-        engine.process(&mut left, &mut right);
-        (left, right)
-    };
-    for round in 0..200 {
-        if round % 20 == 0 {
-            let pool = (round % 40 == 0).then(|| Box::new(Pool::new(4)));
-            send(&mut handle, &mut engine, Msg::SetPool(pool));
-            handle.collect_garbage();
-        }
-        let (want, got) = (block(&mut alone), block(&mut engine));
-        let same = |a: &[f32], b: &[f32]| a.iter().zip(b).all(|(a, b)| a.to_bits() == b.to_bits());
-        assert!(
-            same(&want.0, &got.0) && same(&want.1, &got.1),
-            "block {round} is the same with and without the pool"
-        );
-    }
-    assert_eq!(handle.shared.leaked(), 0);
 }
 
 #[test]

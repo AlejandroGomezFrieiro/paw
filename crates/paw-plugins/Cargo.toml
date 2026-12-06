@@ -42,6 +42,7 @@ walkdir.workspace = true
 
 [dev-dependencies]
 hound = "3.5"
+insta.workspace = true
 tempfile = "3"
 
 # A CLAP plugin of the tests' own (tests/stub.rs).

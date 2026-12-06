@@ -714,6 +714,43 @@ mod imp {
             _ => return None,
         })
     }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        fn note(channel: u8, key: u8, velocity: u8) -> snd_seq_event_data_t {
+            snd_seq_event_data_t { note: snd_seq_ev_note { channel, note: key, velocity, off_velocity: 0, duration: 0 } }
+        }
+
+        fn control(channel: u8, param: u32, value: i32) -> snd_seq_event_data_t {
+            snd_seq_event_data_t { control: snd_seq_ev_ctrl { channel, unused: [0; 3], param, value } }
+        }
+
+        /// Each MIDI 1.0 event of the sequencer comes as the same event of
+        /// the engine, its seven or fourteen bits widened.
+        #[test]
+        fn a_midi_1_event_of_the_sequencer_is_the_same_event_of_the_engine() {
+            let cases = [
+                (SND_SEQ_EVENT_NOTEON, note(6, 114, 96), Some(EventKind::NoteOn { key: 114, vel: ump::velocity7(96), ch: 6, attr: paw_types::Attr::NONE })),
+                (SND_SEQ_EVENT_NOTEON, note(6, 114, 0), Some(EventKind::NoteOff { key: 114, ch: 6 })),
+                (SND_SEQ_EVENT_NOTEOFF, note(6, 114, 40), Some(EventKind::NoteOff { key: 114, ch: 6 })),
+                (SND_SEQ_EVENT_NOTEON, note(17, 200, 255), Some(EventKind::NoteOn { key: 72, vel: 1.0, ch: 1, attr: paw_types::Attr::NONE })),
+                (SND_SEQ_EVENT_KEYPRESS, note(2, 60, 127), Some(EventKind::NoteControl { key: 60, ctl: NoteCtl::Pressure, value: 1.0, ch: 2 })),
+                (SND_SEQ_EVENT_CONTROLLER, control(6, 64, 127), Some(EventKind::Control { ctl: Ctl::Cc(64), value: 1.0, ch: 6 })),
+                (SND_SEQ_EVENT_CONTROLLER, control(6, 74, 0), Some(EventKind::Control { ctl: Ctl::Cc(74), value: 0.0, ch: 6 })),
+                (SND_SEQ_EVENT_PITCHBEND, control(6, 0, 8191), Some(EventKind::Control { ctl: Ctl::Bend, value: 1.0, ch: 6 })),
+                (SND_SEQ_EVENT_PITCHBEND, control(6, 0, 0), Some(EventKind::Control { ctl: Ctl::Bend, value: 0.0, ch: 6 })),
+                (SND_SEQ_EVENT_PITCHBEND, control(6, 0, -9000), Some(EventKind::Control { ctl: Ctl::Bend, value: -1.0, ch: 6 })),
+                (SND_SEQ_EVENT_CHANPRESS, control(3, 0, 127), Some(EventKind::Control { ctl: Ctl::Pressure, value: 1.0, ch: 3 })),
+                (SND_SEQ_EVENT_PGMCHANGE, control(3, 0, 5), Some(EventKind::Program { program: 5, bank: None, ch: 3 })),
+                (SND_SEQ_EVENT_CLOCK, control(0, 0, 0), None),
+            ];
+            for (type_, data, want) in cases {
+                assert_eq!(legacy(type_, &data), want, "an event of type {type_}");
+            }
+        }
+    }
 }
 
 #[cfg(not(feature = "midi"))]

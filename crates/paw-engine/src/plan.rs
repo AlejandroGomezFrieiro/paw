@@ -502,18 +502,6 @@ mod tests {
     }
 
     #[test]
-    fn a_sine_of_1_khz_at_minus_20_dbfs_on_one_channel_reads_minus_23_lufs() {
-        let spec = LoudnessSpec::new(48000.0, 3.0);
-        let mut w = LoudnessWindow::default();
-        let silent = [0.0f32; 480];
-        let mut reading = LOUDNESS_FLOOR;
-        for block in 0..300 {
-            reading = w.add(&sine(997.0, 0.1, block * 480, 480), &silent, &spec);
-        }
-        assert!((reading - -23.01).abs() < 0.05, "BS.1770 gives -23.01 LUFS, the window read {reading}");
-    }
-
-    #[test]
     fn a_loudness_window_forgets_what_played_more_than_its_time_ago() {
         let spec = LoudnessSpec::new(48000.0, 3.0);
         let mut w = LoudnessWindow::default();

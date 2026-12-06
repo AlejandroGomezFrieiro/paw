@@ -568,7 +568,10 @@ shape.
 
 ## Run the Rust tests
 
-1. To test one crate, run `cargo nextest run -p <crate>`.
+1. To test one crate, run `cargo nextest run -p <crate>`. The tests of
+   `paw-mcp` start the `paw` program, and they don't build it. When you
+   test `paw-mcp` alone, run `cargo build -p paw-tui` first, or set
+   `PAW_BIN` to the path of a `paw` program.
 2. To run all the Rust tests, run
    `cargo nextest run --workspace --exclude paw-gui --profile gate`. The
    profile `gate` leaves out the Lua suite, which `tests/tools/suite.sh`
@@ -577,6 +580,11 @@ shape.
    `cargo insta review`. It shows the difference from the saved file in
    a `snapshots/` folder. Accept the change only when the new output is
    correct, and commit the changed file with the code.
+4. Some tests need the hardware of the machine: a user that may run a
+   thread in real time, and an ALSA sequencer. They're marked
+   `#[ignore = "hardware: ..."]`, and the normal run skips them. To run
+   them on a machine that has that hardware, run
+   `cargo nextest run -p paw-engine --run-ignored all`.
 
 ## Check the MCP server with mcpscore
 

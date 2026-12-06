@@ -443,6 +443,68 @@ fn an_effect_sounds_the_same_whether_it_sleeps_or_not() {
     }
 }
 
+/// How close a transparent effect comes to its input.
+#[derive(Clone, Copy)]
+enum Law {
+    /// Bit for bit, on stereo noise.
+    Exact,
+    /// Within this much of each sample, on a quiet sine of 1 kHz, after the
+    /// filters of the oversampling have settled.
+    Near(f32),
+}
+
+/// An effect, settings of it, and how close it comes to its input.
+type Transparent = (&'static str, Vec<(&'static str, f32)>, Law);
+
+/// Each effect at settings that must leave its input as it is, but late
+/// by its latency.
+fn transparent() -> Vec<Transparent> {
+    let mix = |kind| (kind, vec![("mix", 0.0)], Law::Exact);
+    vec![
+        ("eq", vec![], Law::Exact),
+        ("utility", vec![], Law::Exact),
+        ("meter", vec![], Law::Exact),
+        ("limiter", vec![], Law::Exact),
+        mix("chorus"),
+        mix("flanger"),
+        mix("phaser"),
+        mix("delay"),
+        mix("reverb"),
+        ("tremolo", vec![("depth", 0.0)], Law::Exact),
+        ("compressor", vec![("mix", 0.0), ("threshold", -60.0)], Law::Exact),
+        ("compressor", vec![("threshold", 0.0), ("knee", 0.0)], Law::Exact),
+        ("saturation", vec![("mix", 0.0), ("drive", 30.0)], Law::Exact),
+        ("saturation", vec![("drive", 0.0), ("oversample", 0.0)], Law::Near(1e-4)),
+        ("saturation", vec![("drive", 0.0), ("oversample", 1.0)], Law::Near(1e-4)),
+    ]
+}
+
+#[test]
+fn at_its_transparent_setting_an_effect_is_the_input_late_by_its_latency() {
+    for (kind, settings, law) in transparent() {
+        for sr in [44100.0, 48000.0, 96000.0] {
+            let mut fx = configured(kind, &settings, sr);
+            let what = format!("{kind} with {settings:?} at {sr} Hz");
+            let late = fx.latency() as usize;
+            match law {
+                Law::Exact => {
+                    let left: Vec<f32> = noise(9000, 1).iter().map(|v| v * 0.5).collect();
+                    let right: Vec<f32> = noise(9000, 2).iter().map(|v| v * 0.5).collect();
+                    let (l, r) = fx.run_stereo(&left, &right, 77);
+                    assert_eq!(&l[late..], &left[..left.len() - late], "{what}: left");
+                    assert_eq!(&r[late..], &right[..right.len() - late], "{what}: right");
+                }
+                Law::Near(limit) => {
+                    let x = sine(1000.0, sr, 8000, 0.01);
+                    let out = fx.run(&x, 128);
+                    let err = (2000..8000).map(|i| (out[i] - x[i - late]).abs()).fold(0.0, f32::max);
+                    assert!(err < limit, "{what}: {err} from the input");
+                }
+            }
+        }
+    }
+}
+
 #[test]
 fn every_parameter_has_a_name_a_range_and_a_default_inside_it() {
     for (kind, _, _) in effects() {

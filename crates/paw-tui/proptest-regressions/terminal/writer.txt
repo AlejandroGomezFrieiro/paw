@@ -1,0 +1,9 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc b544419829b840ec32cd959c259a050e961b856b63c877f675cca7f423100f3e # shrinks to ops = [Write { row: 3, text: "a" }, FailNext, Paint, Resize(3, 2)]
+cc 938b4fe1f990a8c148639c712df0ad1cbeed9f393d7016950498ad461b20b355 # shrinks to ops = [FailNext, Write { row: 0, text: "aaaa", style: Style { fg: None, bg: None, on: 0, off: 0 } }, Paint, Resize(3, 2)]
+cc f8cfdd2f7320f4d16a36fffeca768c756a7491d3677dea6e2a10ff1fa1d4eee9 # shrinks to ops = [Resize(3, 2), Resize(6, 4)]
