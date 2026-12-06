@@ -149,15 +149,6 @@ mod tests {
     }
 
     #[test]
-    fn a_first_read_gives_every_move() {
-        let mut reads = Reads::default();
-        let all = moves(&[0.1, 0.2]);
-        let changes = reads.read(4, None, &all, &[0, 7]);
-        assert!(changes.full, "no read before");
-        assert_eq!((changes.added, changes.owners), (all.as_slice(), [0, 7].as_slice()), "every move and owner");
-    }
-
-    #[test]
     fn a_read_after_a_change_gives_only_the_moves_between_the_first_and_the_last_change() {
         let mut reads = Reads::default();
         let old = moves(&[0.1, 0.2, 0.3, 0.4, 0.5]);
@@ -181,8 +172,16 @@ mod tests {
         assert_eq!((changes.places, changes.ids), (vec![2], vec![3]), "the move at place 2 has the note 3 now");
     }
 
+    /// A first read, a token of a read that is not the last of its clip,
+    /// and a token whose copy went give every move and owner.
     #[test]
-    fn a_token_that_is_not_the_last_read_of_the_clip_gives_every_move() {
+    fn a_read_with_no_token_it_can_use_gives_every_move() {
+        let mut reads = Reads::default();
+        let all = moves(&[0.1, 0.2]);
+        let changes = reads.read(4, None, &all, &[0, 7]);
+        assert!(changes.full, "no read before");
+        assert_eq!((changes.added, changes.owners), (all.as_slice(), [0, 7].as_slice()), "every move and owner");
+
         let mut reads = Reads::default();
         let all = moves(&[0.1]);
         let first = reads.read(4, None, &all, &[0]).token;
@@ -190,16 +189,12 @@ mod tests {
         assert!(reads.read(4, Some(first), &all, &[0]).full, "another read came between");
         let other = reads.read(5, None, &all, &[0]).token;
         assert!(reads.read(4, Some(other), &all, &[0]).full, "the token of another clip");
-    }
 
-    #[test]
-    fn the_oldest_copy_goes_when_too_many_clips_keep_one() {
         let mut reads = Reads::default();
-        let all = moves(&[0.1]);
         let first = reads.read(0, None, &all, &[0]).token;
         for id in 1..=KEPT as Id {
             reads.read(id, None, &all, &[0]);
         }
-        assert!(reads.read(0, Some(first), &all, &[0]).full, "the copy of the first clip went");
+        assert!(reads.read(0, Some(first), &all, &[0]).full, "the copy of the first clip went when too many clips keep one");
     }
 }

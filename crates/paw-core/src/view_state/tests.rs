@@ -10,7 +10,7 @@ fn names(events: &[KernelEvent]) -> Vec<String> {
     events
         .iter()
         .map(|event| match event {
-            KernelEvent::CursorMoved(moved) => format!("cursor.moved seat {} part {:?}", moved.seat, moved.part),
+            KernelEvent::CursorMoved(moved) => format!("cursor.moved seat {} part {:?} beat {}", moved.seat, moved.part, moved.beat),
             KernelEvent::ViewScrolled(scrolled) => {
                 format!("view.scrolled seat {} window {} {} top {}", scrolled.seat, scrolled.window, scrolled.view, scrolled.top)
             }
@@ -19,53 +19,54 @@ fn names(events: &[KernelEvent]) -> Vec<String> {
         .collect()
 }
 
+/// Each row is the work of one turn, and the events that the turn gives.
+/// A second take after a row gives nothing: an event is told once.
 #[test]
-fn a_move_with_no_listener_gives_no_event_and_is_not_told_later() {
-    let mut states = ViewStates::default();
-    states.set_cursor(at(1, 0));
-    assert!(states.take_events().is_empty(), "no listener: no event");
-    states.listen("cursor.moved", true);
-    assert!(states.take_events().is_empty(), "the move before the listener came is not told");
-}
-
-#[test]
-fn the_moves_of_one_turn_give_one_event_with_the_last_place() {
-    let mut states = ViewStates::default();
-    states.listen("cursor.moved", true);
-    states.set_cursor(at(1, 0));
-    states.set_cursor(at(2, BEAT));
-    let events = states.take_events();
-    let [KernelEvent::CursorMoved(moved)] = events.as_slice() else { panic!("one event: {events:?}") };
-    assert_eq!((moved.part, moved.beat), (Some(2), 1.0), "the last place, in beats");
-    assert!(states.take_events().is_empty(), "told once");
-}
-
-#[test]
-fn a_move_back_to_where_the_turn_started_gives_no_event() {
-    let mut states = ViewStates::default();
-    states.listen("cursor.moved", true);
-    states.set_cursor(at(1, 0));
-    states.take_events();
-    states.set_cursor(at(2, 0));
-    states.set_cursor(at(1, 0));
-    assert!(states.take_events().is_empty());
-}
-
-#[test]
-fn a_listener_of_the_family_hears_a_move_and_one_of_every_event_does_not() {
-    let mut states = ViewStates::default();
-    states.listen("cursor.*", true);
-    states.set_cursor(at(1, 0));
-    assert_eq!(names(&states.take_events()), ["cursor.moved seat 0 part Some(1)"], "cursor.*");
-    let mut states = ViewStates::default();
-    states.listen("*", true);
-    states.set_cursor(at(1, 0));
-    assert!(states.take_events().is_empty(), "*");
-    let mut states = ViewStates::default();
-    states.listen("cursor.moved", true);
-    states.listen("cursor.moved", false);
-    states.set_cursor(at(1, 0));
-    assert!(states.take_events().is_empty(), "the last listener went");
+fn each_turn_of_moves_gives_the_events_its_listeners_hear() {
+    type Turn = fn(&mut ViewStates);
+    let rows: [(&str, Turn, &[&str]); 7] = [
+        ("no listener: no event, and none later", |s| {
+            s.set_cursor(at(1, 0));
+            assert!(s.take_events().is_empty(), "no listener: no event");
+            s.listen("cursor.moved", true);
+        }, &[]),
+        ("the moves of one turn give one event with the last place, in beats", |s| {
+            s.listen("cursor.moved", true);
+            s.set_cursor(at(1, 0));
+            s.set_cursor(at(2, BEAT));
+        }, &["cursor.moved seat 0 part Some(2) beat 1"]),
+        ("a move back to where the turn started", |s| {
+            s.listen("cursor.moved", true);
+            s.set_cursor(at(1, 0));
+            s.take_events();
+            s.set_cursor(at(2, 0));
+            s.set_cursor(at(1, 0));
+        }, &[]),
+        ("a listener of the family", |s| {
+            s.listen("cursor.*", true);
+            s.set_cursor(at(1, 0));
+        }, &["cursor.moved seat 0 part Some(1) beat 0"]),
+        ("a listener of every event hears no move", |s| {
+            s.listen("*", true);
+            s.set_cursor(at(1, 0));
+        }, &[]),
+        ("the last listener went", |s| {
+            s.listen("cursor.moved", true);
+            s.listen("cursor.moved", false);
+            s.set_cursor(at(1, 0));
+        }, &[]),
+        ("a new Lua state has no listener", |s| {
+            s.listen("cursor.moved", true);
+            s.lua_started();
+            s.set_cursor(at(1, 0));
+        }, &[]),
+    ];
+    for (what, turn, want) in rows {
+        let mut states = ViewStates::default();
+        turn(&mut states);
+        assert_eq!(names(&states.take_events()), want, "{what}");
+        assert!(states.take_events().is_empty(), "{what}: told once");
+    }
 }
 
 #[test]
@@ -126,13 +127,4 @@ fn a_new_lua_state_forgets_the_windows_and_the_seats_and_keeps_the_cursor() {
     assert_eq!(states.cursor(), at(1, BEAT), "the cursor of the instance");
     assert_eq!(states.scroll(1, arrange), Scroll::default(), "window 1 of the old layout");
     assert_eq!(states.seats.keys().copied().collect::<Vec<_>>(), [0], "the seat of the old Lua state");
-}
-
-#[test]
-fn a_new_lua_state_has_no_listener() {
-    let mut states = ViewStates::default();
-    states.listen("cursor.moved", true);
-    states.lua_started();
-    states.set_cursor(at(1, 0));
-    assert!(states.take_events().is_empty());
 }

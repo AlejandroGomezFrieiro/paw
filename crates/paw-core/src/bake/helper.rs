@@ -174,12 +174,12 @@ async fn stop(child: &mut tokio::process::Child, pid: u32) {
 }
 
 #[cfg(test)]
-#[expect(clippy::disallowed_methods, reason = "a stall guard of the tests: the wall time that a helper process may take")]
 mod tests {
     use std::collections::HashMap;
-    use std::time::Instant;
 
     use super::*;
+    use crate::doorbell::Waiter;
+    use crate::jobs::{Jobs, Mode};
     use crate::bake::key::{Operation, Output, PeaksParams, Stream};
     use crate::bake::scheduler::{Priority, Scheduler, Status};
 
@@ -199,40 +199,52 @@ mod tests {
         })
     }
 
-    /// Poll until `until` holds, for at most 10 s.
-    fn poll_until(bakes: &mut Scheduler<u32>, wants: &HashMap<u32, Priority>, until: impl Fn(&Scheduler<u32>) -> bool) {
-        let deadline = Instant::now() + Duration::from_secs(10);
-        while !until(bakes) {
-            assert!(Instant::now() < deadline, "timed out");
+    /// Poll `bakes` with `wants` until `until` holds: each poll that does
+    /// not end it waits for the ring of a bake that ends.
+    fn poll_until(bakes: &mut Scheduler<u32>, waiter: &Waiter, wants: &HashMap<u32, Priority>, until: impl Fn(&Scheduler<u32>) -> bool) {
+        loop {
             bakes.poll(wants, Duration::ZERO, crate::clock::ScheduleTime::ZERO);
-            std::thread::sleep(Duration::from_millis(5));
+            if until(bakes) {
+                return;
+            }
+            waiter.wait(None).expect("a wait for a ring");
+            waiter.doorbell().take();
         }
     }
 
     #[test]
-    fn a_cancelled_helper_is_killed() {
+    fn a_progress_line_gives_the_fraction_of_its_whole() {
+        let line = ProgressLine { prefix: "done=".into(), whole: 100.0 };
+        assert_eq!((line.read("done=50"), line.read("done=x"), line.read("other=50")), (Some(0.5), None, None));
+    }
+
+    /// A cancelled helper is killed, though it ignores SIGTERM, and a cancel
+    /// is no failure. A helper that fails is told with what it said. The
+    /// helper gives its process id through a FIFO, so the test waits for
+    /// the helper to run and then for its end, never for a time.
+    #[test]
+    fn a_cancelled_helper_is_killed_and_a_failed_helper_is_told_with_what_it_said() {
+        use rustix::event::{PollFd, PollFlags, poll};
+        use rustix::process::{Pid, PidfdFlags, pidfd_open};
         let dir = tempfile::tempdir().unwrap();
+        let fifo = dir.path().join("pid");
+        assert!(std::process::Command::new("mkfifo").arg(&fifo).status().unwrap().success(), "a FIFO");
         let store = Store::new(dir.path().join("bakes"), u64::MAX);
+        let waiter = Waiter::new().unwrap();
         let mut bakes: Scheduler<u32> = Scheduler::new(1, 1);
-        // It ignores SIGTERM: only the kill ends it.
-        bakes.ask(&1, crate::clock::ScheduleTime::ZERO, || Some(helper(&store, "trap '' TERM; echo $$ > {out}/pid; echo done=50; sleep 30")));
-        let wants = HashMap::from([(1, Priority::Playing)]);
-        poll_until(&mut bakes, &wants, |b| b.progress(&1) > 0.4);
-        let pid_file = std::fs::read_dir(dir.path().join("bakes/tmp"))
-            .unwrap()
-            .flatten()
-            .map(|e| e.path().join("pid"))
-            .find(|p| p.is_file())
-            .unwrap();
-        let pid = std::fs::read_to_string(pid_file).unwrap().trim().to_string();
-        assert!(std::path::Path::new(&format!("/proc/{pid}")).exists());
-        poll_until(&mut bakes, &HashMap::new(), |b| b.status(&1) == Status::Unknown);
-        assert!(!std::path::Path::new(&format!("/proc/{pid}")).exists(), "the helper is gone");
+        bakes.set_workers(waiter.doorbell().bell(Woken::BAKES), Jobs::new(waiter.doorbell().clone(), Mode::Threads));
+        let script = format!("trap '' TERM; echo $$ > '{}'; sleep 30", fifo.display());
+        bakes.ask(&1, crate::clock::ScheduleTime::ZERO, || Some(helper(&store, &script)));
+        bakes.poll(&HashMap::from([(1, Priority::Playing)]), Duration::ZERO, crate::clock::ScheduleTime::ZERO);
+        let pid: i32 = std::fs::read_to_string(&fifo).unwrap().trim().parse().unwrap();
+        let helper_process = pidfd_open(Pid::from_raw(pid).unwrap(), PidfdFlags::empty()).unwrap();
+        poll_until(&mut bakes, &waiter, &HashMap::new(), |b| b.status(&1) == Status::Unknown);
+        let mut ended = [PollFd::new(&helper_process, PollFlags::IN)];
+        poll(&mut ended, None).unwrap();
+        assert!(ended[0].revents().contains(PollFlags::IN), "the helper is gone");
         assert!(bakes.failures.is_empty(), "a cancel is not a failure: {:?}", bakes.failures);
-        // A helper that fails is told with what it said.
         bakes.ask(&2, crate::clock::ScheduleTime::ZERO, || Some(helper(&store, "echo no room >&2; exit 3")));
-        let wants = HashMap::from([(2, Priority::Background)]);
-        poll_until(&mut bakes, &wants, |b| b.status(&2) == Status::Failed);
+        poll_until(&mut bakes, &waiter, &HashMap::from([(2, Priority::Background)]), |b| b.status(&2) == Status::Failed);
         assert!(bakes.failures[0].contains("no room"), "{:?}", bakes.failures);
     }
 }

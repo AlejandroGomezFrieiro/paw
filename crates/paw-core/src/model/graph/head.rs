@@ -525,9 +525,4 @@ impl Part {
         }
         self
     }
-
-    pub(crate) fn with_attr_map(mut self, attr_map: Option<AttrMap>) -> Self {
-        self.set_attr_map(attr_map);
-        self
-    }
 }

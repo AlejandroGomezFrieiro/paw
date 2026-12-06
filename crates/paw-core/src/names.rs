@@ -50,29 +50,20 @@ mod tests {
     /// The names that are taken in the tests.
     const TAKEN: [&str; 5] = ["a.wav", "a.2.wav", "a-2.wav", "Verse", "Verse 2"];
 
-    fn check(stem: &str, ext: &str, scheme: Scheme, want: &str) {
-        let name = free(|name| TAKEN.contains(&name), stem, ext, scheme);
-        assert_eq!(name, want, "{stem}{ext} in the scheme {scheme:?}");
-    }
-
+    /// A free name is kept, and each scheme puts the first free number
+    /// in its place.
     #[test]
-    fn a_free_name_is_kept() {
-        check("b", ".wav", Scheme::Dash, "b.wav");
-    }
-
-    #[test]
-    fn the_dot_scheme_puts_the_number_before_the_extension() {
-        check("a", ".wav", Scheme::Dot, "a.3.wav");
-    }
-
-    #[test]
-    fn the_dash_scheme_joins_the_number_with_a_dash() {
-        check("a", ".wav", Scheme::Dash, "a-3.wav");
-    }
-
-    #[test]
-    fn the_space_scheme_joins_the_number_with_a_space() {
-        check("Verse", "", Scheme::Space, "Verse 3");
+    fn each_scheme_puts_the_number_of_a_taken_name_in_its_place() {
+        let cases = [
+            ("b", ".wav", Scheme::Dash, "b.wav"),
+            ("a", ".wav", Scheme::Dot, "a.3.wav"),
+            ("a", ".wav", Scheme::Dash, "a-3.wav"),
+            ("Verse", "", Scheme::Space, "Verse 3"),
+        ];
+        for (stem, ext, scheme, want) in cases {
+            let name = free(|name| TAKEN.contains(&name), stem, ext, scheme);
+            assert_eq!(name, want, "{stem}{ext} in the scheme {scheme:?}");
+        }
     }
 
     #[test]

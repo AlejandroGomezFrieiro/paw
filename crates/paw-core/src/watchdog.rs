@@ -754,79 +754,57 @@ mod tests {
         Look { deadline, fired: false, cpu, wall: Duration::from_secs(wall), callback }
     }
 
+
+    /// Each row is a series of looks of the thread, each with the decision
+    /// it gives, or `None` where the decision is no part of the rule. The
+    /// series of a row share their progress.
     #[test]
-    fn the_thread_fires_once_at_the_deadline_and_naps_until_it() {
-        let mut progress = None;
-        assert_eq!(decide(look(1, 0, 2_500, 2_500), &mut progress, STALL), Decision::Fire, "at the deadline");
+    fn each_series_of_looks_gives_its_decisions() {
         let fired = Look { fired: true, ..look(1, 0, 3_000, 2_500) };
-        assert_eq!(decide(fired, &mut progress, STALL), Decision::Nap(LONGEST_NAP), "fired already");
-        assert_eq!(
-            decide(look(1, 0, 1_000, 2_500), &mut progress, STALL),
-            Decision::Nap(Duration::from_micros(1_500)),
-            "a near deadline"
-        );
-        assert_eq!(decide(look(1, 0, 0, GONE - 1), &mut progress, STALL), Decision::Nap(LONGEST_NAP), "a far deadline");
-    }
-
-    #[test]
-    fn a_callback_that_waits_is_reported_once_at_the_stall_time() {
-        let mut progress = None;
-        let deadline = 2 * SECOND;
-        assert_eq!(decide(look(1, 0, 0, deadline), &mut progress, STALL), Decision::Nap(LONGEST_NAP), "the start");
-        assert_eq!(
-            decide(look(1, 9, 5_000, deadline), &mut progress, STALL),
-            Decision::Nap(Duration::from_secs(1)),
-            "less than a hundredth of the wall in processor time is a wait: the nap ends at the stall time"
-        );
-        assert_eq!(
-            decide(look(1, 10, 5_000, deadline), &mut progress, STALL),
-            Decision::Report(Duration::from_secs(10)),
-            "the stall time"
-        );
-        assert_eq!(
-            decide(look(1, 30, 5_000, deadline), &mut progress, STALL),
-            Decision::Nap(LONGEST_NAP),
-            "one report for one stall"
-        );
-    }
-
-    #[test]
-    fn processor_time_or_a_new_callback_starts_the_stall_time_again() {
-        let mut progress = None;
-        decide(look(1, 0, 0, 2 * SECOND), &mut progress, STALL);
-        decide(look(1, 5, SECOND / 10, 2 * SECOND), &mut progress, STALL);
-        assert_eq!(
-            decide(look(1, 12, SECOND / 10, 2 * SECOND), &mut progress, STALL),
-            Decision::Nap(LONGEST_NAP),
-            "a hundredth of the wall in processor time is work: no stall at 12 s"
-        );
-        assert_eq!(
-            decide(look(2, 16, SECOND / 10, 2 * SECOND), &mut progress, STALL),
-            Decision::Nap(LONGEST_NAP),
-            "a new callback"
-        );
-        assert_eq!(
-            decide(look(2, 26, SECOND / 10, 2 * SECOND), &mut progress, STALL),
-            Decision::Report(Duration::from_secs(10)),
-            "the stall of the new callback"
-        );
-    }
-
-    #[test]
-    fn a_wait_in_kernel_work_is_a_stall_and_no_stall_time_reports_nothing() {
-        let mut progress = None;
-        decide(look(1, 0, 0, 0), &mut progress, STALL);
-        assert_eq!(
-            decide(look(1, 10, 0, 0), &mut progress, STALL),
-            Decision::Report(Duration::from_secs(10)),
-            "a deadline held back by kernel work"
-        );
-        let mut progress = None;
-        decide(look(1, 0, 0, 2 * SECOND), &mut progress, Duration::ZERO);
-        assert_eq!(
-            decide(look(1, 60, 0, 2 * SECOND), &mut progress, Duration::ZERO),
-            Decision::Nap(LONGEST_NAP),
-            "paw.opt.stall_ms = 0"
-        );
+        let nap = || Some(Decision::Nap(LONGEST_NAP));
+        let report = || Some(Decision::Report(Duration::from_secs(10)));
+        type Series = Vec<(Look, Option<Decision>)>;
+        let cases: Vec<(&str, Duration, Series)> = vec![
+            ("the thread fires at the deadline", STALL, vec![(look(1, 0, 2_500, 2_500), Some(Decision::Fire))]),
+            ("once", STALL, vec![(look(1, 0, 2_500, 2_500), None), (fired, nap())]),
+            ("and naps until a near deadline", STALL, vec![(look(1, 0, 1_000, 2_500), Some(Decision::Nap(Duration::from_micros(1_500))))]),
+            ("and as long as it can before a far one", STALL, vec![(look(1, 0, 0, GONE - 1), nap())]),
+            (
+                "less than a hundredth of the wall in processor time is a wait, reported once at the stall time",
+                STALL,
+                vec![
+                    (look(1, 0, 0, 2 * SECOND), nap()),
+                    (look(1, 9, 5_000, 2 * SECOND), Some(Decision::Nap(Duration::from_secs(1)))),
+                    (look(1, 10, 5_000, 2 * SECOND), report()),
+                    (look(1, 30, 5_000, 2 * SECOND), nap()),
+                ],
+            ),
+            (
+                "a hundredth of the wall in processor time is work, and a new callback starts the stall time again",
+                STALL,
+                vec![
+                    (look(1, 0, 0, 2 * SECOND), None),
+                    (look(1, 5, SECOND / 10, 2 * SECOND), None),
+                    (look(1, 12, SECOND / 10, 2 * SECOND), nap()),
+                    (look(2, 16, SECOND / 10, 2 * SECOND), nap()),
+                    (look(2, 26, SECOND / 10, 2 * SECOND), report()),
+                ],
+            ),
+            ("a deadline held back by kernel work is a stall", STALL, vec![(look(1, 0, 0, 0), None), (look(1, 10, 0, 0), report())]),
+            (
+                "no stall time reports nothing (paw.opt.stall_ms = 0)",
+                Duration::ZERO,
+                vec![(look(1, 0, 0, 2 * SECOND), None), (look(1, 60, 0, 2 * SECOND), nap())],
+            ),
+        ];
+        for (what, stall, looks) in cases {
+            let mut progress = None;
+            for (at, (look, want)) in looks.into_iter().enumerate() {
+                let got = decide(look, &mut progress, stall);
+                if let Some(want) = want {
+                    assert_eq!(got, want, "{what}: look {at}");
+                }
+            }
+        }
     }
 }

@@ -2079,13 +2079,9 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_tiny_period_gives_a_bounded_number_of_repeats() {
+    fn a_loop_gives_each_of_its_repeats_and_a_tiny_period_a_bounded_number() {
         assert_eq!(repeats(0.0, 1e-9, MAX_BEATS).count(), MAX_REPEATS);
         assert_eq!(repeats(0.0, 1e-300, 1.0).count(), MAX_REPEATS);
-    }
-
-    #[test]
-    fn a_real_loop_gives_each_of_its_repeats() {
         let all: Vec<_> = repeats(0.0, 2.0, 5.0).collect();
         assert_eq!(all, [(0.0, 2.0), (2.0, 4.0), (4.0, 6.0)]);
         assert_eq!(repeats(0.0, 0.0, 5.0).count(), 0);
@@ -2131,7 +2127,7 @@ mod tests {
     }"#;
 
     #[test]
-    fn an_old_project_loads_unchanged() {
+    fn an_old_project_loads_unchanged_and_a_height_and_hidden_moves_are_kept() {
         let project: Project = serde_json::from_str(OLD).expect("an old project loads");
         project.validate().expect("and is valid");
         let part = &project.parts[0];
@@ -2145,6 +2141,18 @@ mod tests {
         assert_eq!((notes.len(), controls.len()), (1, 1));
         let saved = serde_json::to_string(&project).unwrap();
         assert!(!saved.contains("height"), "and is saved as it was: {saved}");
+
+        let mut project = project;
+        let part = Arc::make_mut(&mut project.parts[0]);
+        part.height = Some(2.5);
+        let clip = Arc::make_mut(&mut part.clips[0]);
+        if let ClipContent::Midi { notes, controls } = &mut clip.content {
+            notes[0].start = -1.0;
+            controls[0].start = -0.5;
+        }
+        project.validate().expect("notes and moves before the start are allowed");
+        let again: Project = serde_json::from_str(&serde_json::to_string(&project).unwrap()).unwrap();
+        assert_eq!(again.parts[0].height, Some(2.5), "a height is kept");
     }
 
     fn gain(id: Id) -> DeviceInst {
@@ -2180,24 +2188,6 @@ mod tests {
             assert_eq!(error.to_string(), want);
         }
     }
-
-    #[test]
-    fn a_height_and_hidden_moves_are_kept() {
-        let mut project: Project = serde_json::from_str(OLD).unwrap();
-        let part = Arc::make_mut(&mut project.parts[0]);
-        part.height = Some(2.5);
-        let clip = Arc::make_mut(&mut part.clips[0]);
-        if let ClipContent::Midi { notes, controls } = &mut clip.content {
-            notes[0].start = -1.0;
-            controls[0].start = -0.5;
-        }
-        project
-            .validate()
-            .expect("notes and moves before the start are allowed");
-        let again: Project =
-            serde_json::from_str(&serde_json::to_string(&project).unwrap()).unwrap();
-        assert_eq!(again.parts[0].height, Some(2.5));
-    }
 }
 
 #[cfg(test)]
@@ -2205,17 +2195,14 @@ mod tempo_tests {
     use super::*;
 
     #[test]
-    fn one_tempo_saves_as_before() {
+    fn one_tempo_saves_as_before_and_changes_load_into_the_map() {
         let p = Project::default();
         let text = serde_json::to_value(&p).unwrap();
         let o = text.as_object().unwrap();
         assert!(!o.contains_key("tempo_changes") && !o.contains_key("sig_changes"));
         assert!(!o.contains_key("tempo_ramp") && !o.contains_key("map"));
         assert_eq!(o["tempo"], 120.0);
-    }
 
-    #[test]
-    fn changes_load_into_the_map() {
         let mut v = serde_json::to_value(Project::default()).unwrap();
         v["tempo"] = 100.0.into();
         v["tempo_ramp"] = true.into();
@@ -2244,7 +2231,7 @@ mod note_ids {
     }
 
     #[test]
-    fn notes_without_an_id_get_the_next_free_ones_and_the_same_ones_again() {
+    fn notes_without_an_id_or_with_the_id_of_the_note_before_get_the_next_free_ones() {
         let mut notes = Notes::from(vec![note(60, 0), note(62, 0), note(64, 0)]);
         assert!(name_notes(&mut notes));
         assert_eq!(notes.iter().map(|n| n.id).collect::<Vec<_>>(), [1, 2, 3]);
@@ -2252,13 +2239,10 @@ mod note_ids {
         let mut again = Notes::from(vec![note(60, 0), note(62, 0), note(64, 0)]);
         name_notes(&mut again);
         assert_eq!(again, notes, "the same notes, the same ids");
-    }
 
-    #[test]
-    fn a_copy_next_to_its_original_gets_an_id_of_its_own() {
         let mut notes = Notes::from(vec![note(60, 7), note(60, 7), note(62, 3), note(65, 0)]);
         assert!(name_notes(&mut notes));
-        assert_eq!(notes.iter().map(|n| n.id).collect::<Vec<_>>(), [7, 8, 3, 9]);
+        assert_eq!(notes.iter().map(|n| n.id).collect::<Vec<_>>(), [7, 8, 3, 9], "a copy next to its original gets an id of its own");
     }
 
     #[test]

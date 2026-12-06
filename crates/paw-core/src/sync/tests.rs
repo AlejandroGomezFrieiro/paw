@@ -245,24 +245,6 @@ fn played(project: &Project) -> Vec<f32> {
     play(&mut engine, &mut handle, 0.0)
 }
 
-/// A custom clip plays its sound as the clip of that sound does: MIDI to
-/// the part's instrument.
-#[test]
-fn a_custom_clip_plays_its_midi_sound() {
-    let midi = json!({ "kind": "midi", "notes": [
-        { "start": 0.0, "length": 1.0, "pitch": 60, "velocity": 100 },
-        { "start": 1.0, "length": 1.0, "pitch": 64, "velocity": 100 },
-    ] });
-    let own = played(&with_clip(midi.clone(), true));
-    assert!(own.iter().any(|s| *s != 0.0), "the MIDI clip sounds");
-    assert!(own == played(&with_clip(custom(midi), true)), "the custom clip sounds the same");
-    let none = json!({ "kind": "custom", "type": "idea", "data": { "json": "{}" } });
-    assert!(
-        played(&with_clip(none, true)).iter().all(|s| *s == 0.0),
-        "a custom clip with no sound is silent"
-    );
-}
-
 /// A half second of a tone at 48 kHz, as a 16-bit mono WAV file `name` in
 /// a scratch folder of the test, which the caller removes.
 fn tone_wav(name: &str) -> (std::path::PathBuf, std::path::PathBuf) {
@@ -369,18 +351,6 @@ fn a_forgotten_file_takes_its_copy_at_another_rate_and_its_shifted_version() {
     assert!(!audio.renders.known(&key), "its shifted version is gone");
     assert_eq!(audio.playing(&other, 44100).map(|d| d.sample_rate), Some(44100), "the other copy stays");
     assert!(audio.renders.known(&other_key), "the other shifted version stays");
-}
-
-/// A custom clip with an audio sound is scheduled as the audio clip is.
-#[test]
-fn a_custom_clip_plays_its_audio_sound() {
-    let (dir, file) = tone_wav("custom");
-    let audio = json!({ "kind": "audio", "file": file, "offset": 0.1, "gain": -3.0 });
-    let own = played(&with_clip(audio.clone(), false));
-    let wrapped = played(&with_clip(custom(audio), false));
-    std::fs::remove_dir_all(&dir).unwrap();
-    assert!(own.iter().any(|s| *s != 0.0), "the audio clip sounds");
-    assert!(own == wrapped, "the custom clip sounds the same");
 }
 
 /// Whether part 1 hears MIDI input after a sync with `follow`, while
@@ -599,59 +569,6 @@ fn compiles(states: &[&Project]) -> (Mapper, usize) {
     (map, count)
 }
 
-/// Copies of a clip share its compiled events: an edit of the notes they
-/// share compiles them one time, however many copies play them.
-#[test]
-fn an_edit_of_notes_that_copies_share_compiles_them_once() {
-    let base = with_clip(json!({ "kind": "midi", "notes": [] }), true);
-    let copies = |source: &Clip, count: usize| {
-        let mut p = base.clone();
-        let clips: Vec<Arc<Clip>> = (0..count)
-            .map(|k| Arc::new(Clip { id: 1000 + k as u64, start: k as f64 * 32.0, ..source.clone() }))
-            .collect();
-        p.part_mut(1).unwrap().clips = clips.into();
-        p
-    };
-    let source = source_clip(384);
-    let (a, b) = (copies(&source, 100), copies(&bumped(&source), 100));
-    let (map, count) = compiles(&[&a, &b]);
-    assert_eq!(count, 1, "the piece of notes the edit changed, one time");
-    // The engine has one list of each piece for all the copies.
-    assert_eq!(compiled(&map).len(), 2, "the controllers and the notes");
-    // A thousand copies, sent whole: as many lists as for one.
-    let (map, count) = compiles(&[&copies(&source, 1000)]);
-    assert_eq!((count, compiled(&map).len()), (2, 2));
-}
-
-/// An edit of one clip of a link of 10 reaches the other 9 as the same
-/// notes (`model/links.rs`): the sync compiles them one time.
-#[test]
-fn an_edit_of_a_link_of_ten_clips_compiles_once() {
-    let mut linked = with_clip(json!({ "kind": "midi", "notes": [] }), true);
-    let source = source_clip(384);
-    let clips: Vec<Arc<Clip>> = (0..10)
-        .map(|k| Arc::new(Clip { id: 1000 + k, start: k as f64 * 32.0, ..source.clone() }))
-        .collect();
-    linked.part_mut(1).unwrap().clips = clips.into();
-    let names: Vec<_> = (0..10).map(|k| (1000 + k, "riff".to_string())).collect();
-    assert!(linked.link_by_names(&names).is_empty());
-    let mut edited = linked.clone();
-    let links = crate::model::Links::before(&edited);
-    let fourth = Arc::make_mut(&mut edited.part_mut(1).unwrap().clips[3]);
-    *fourth = bumped(fourth);
-    links.settle(&mut edited);
-    let (map, count) = compiles(&[&linked, &edited]);
-    assert_eq!(count, 1, "the piece of notes the edit changed, one time");
-    // Every clip of the link plays the edit, from one list of events.
-    let pitches: Vec<u8> = edited.part(1).unwrap().clips.iter().map(|clip| match &clip.content {
-        ClipContent::Midi { notes, .. } => notes[100].pitch,
-        _ => 0,
-    }).collect();
-    let bumped_pitch = pitches[3];
-    assert!(pitches.iter().all(|p| *p == bumped_pitch), "{pitches:?}");
-    assert_eq!(compiled(&map).len(), 2, "the controllers and the notes");
-}
-
 /// A copy with a `transpose` and a `velocity` modifier
 /// (`model/modifiers.rs`) plays its notes transposed
 /// and with the velocity change, as a copy whose notes were changed that
@@ -693,47 +610,6 @@ fn entries(semitones: i8, add: i8) -> [Value; 2] {
     ]
 }
 
-/// How many entries of stacks ran while a mapper went through `states`,
-/// and how many times events were compiled for the last.
-fn stack_runs(states: &[&Project]) -> (usize, usize) {
-    let before = crate::model::modifiers::APPLIED.with(|n| n.get());
-    let (_, compiles) = compiles(states);
-    (crate::model::modifiers::APPLIED.with(|n| n.get()) - before, compiles)
-}
-
-/// Copies with the same notes and the same stack share one result of the
-/// stack and its events: a thousand copies cost what one copy costs.
-#[test]
-fn copies_with_the_same_stack_evaluate_and_compile_one_time() {
-    let base = with_clip(json!({ "kind": "midi", "notes": [] }), true);
-    let source = stacked(&source_clip(384), json!(entries(3, -10)));
-    let one = with_copies(&base, &source, 1);
-    let mut many = base.clone();
-    many.part_mut(1).unwrap().clips = (0..1000)
-        .map(|k| Arc::new(Clip { id: 1000 + k, start: k as f64 * 32.0, ..source.clone() }))
-        .collect::<Vec<_>>()
-        .into();
-    let (runs, compiles) = stack_runs(&[&one]);
-    assert_eq!(runs, 2, "each entry of one clip's stack, one time");
-    assert_eq!(stack_runs(&[&many]), (runs, compiles), "a thousand copies");
-}
-
-/// A change of entry 3 of a stack of 4 keeps the results of entries 1 and
-/// 2: only entries 3 and 4 run again. Back to the first values, nothing runs.
-#[test]
-fn a_change_of_an_entry_runs_that_entry_and_the_entries_after_it() {
-    let base = with_clip(json!({ "kind": "midi", "notes": [] }), true);
-    let stack = |third: i8| {
-        let [a, b] = entries(1, 2);
-        let [c, d] = entries(third, 4);
-        let clip = stacked(&source_clip(384), json!([a, b, c, d]));
-        with_copies(&base, &clip, 1)
-    };
-    let (first, changed) = (stack(5), stack(7));
-    assert_eq!(stack_runs(&[&first]).0, 4);
-    assert_eq!(stack_runs(&[&first, &changed]).0, 4 + 2, "entries 3 and 4 of the change");
-    assert_eq!(stack_runs(&[&first, &changed, &first]).0, 4 + 2, "an undo finds the results kept");
-}
 
 /// `project` with its clips on the lanes of their kind, and `stack` on the
 /// MIDI lane of part 1.
@@ -1511,4 +1387,86 @@ fn a_clip_that_waits_for_an_extension_plays_again_when_its_result_comes() {
         map.stacks_mut().restack(&octaver, [1000, 1001]);
     });
     assert!(counts[1] > 0, "a definition that came or went plays the clips again: {counts:?}");
+}
+
+/// A custom clip plays its sound as the clip of that sound does: MIDI to
+/// the part's instrument, audio as the audio clip is scheduled.
+#[test]
+fn a_custom_clip_plays_its_sound_as_the_clip_of_that_sound() {
+    let (dir, file) = tone_wav("custom");
+    let midi = json!({ "kind": "midi", "notes": [
+        { "start": 0.0, "length": 1.0, "pitch": 60, "velocity": 100 },
+        { "start": 1.0, "length": 1.0, "pitch": 64, "velocity": 100 },
+    ] });
+    let audio = json!({ "kind": "audio", "file": file, "offset": 0.1, "gain": -3.0 });
+    for (what, sound, synth) in [("MIDI", midi, true), ("audio", audio, false)] {
+        let own = played(&with_clip(sound.clone(), synth));
+        assert!(own.iter().any(|s| *s != 0.0), "the {what} clip sounds");
+        assert!(own == played(&with_clip(custom(sound), synth)), "the custom clip of {what} sounds the same");
+    }
+    std::fs::remove_dir_all(&dir).unwrap();
+    let none = json!({ "kind": "custom", "type": "idea", "data": { "json": "{}" } });
+    assert!(played(&with_clip(none, true)).iter().all(|s| *s == 0.0), "a custom clip with no sound is silent");
+}
+
+/// The work of a mapper brought through `states`: the entries of stacks
+/// that ran, the times events were compiled for the last state, and the
+/// lists of events that the engine has for part 1.
+fn work(states: &[&Project]) -> (usize, usize, usize) {
+    let before = crate::model::modifiers::APPLIED.with(|n| n.get());
+    let (map, compiles) = compiles(states);
+    (crate::model::modifiers::APPLIED.with(|n| n.get()) - before, compiles, compiled(&map).len())
+}
+
+/// `count` copies of `source` on part 1 of `base`, 32 beats apart.
+fn copies(base: &Project, source: &Clip, count: u64) -> Project {
+    let mut p = base.clone();
+    p.part_mut(1).unwrap().clips = (0..count).map(|k| Arc::new(Clip { id: 1000 + k, start: k as f64 * 32.0, ..source.clone() })).collect::<Vec<_>>().into();
+    p
+}
+
+/// Ten copies of `source` in the link `riff`, then the same with one note
+/// of the fourth changed, which the link gives the other nine.
+fn link_of_ten(base: &Project, source: &Clip) -> (Project, Project) {
+    let mut linked = copies(base, source, 10);
+    let names: Vec<_> = (0..10).map(|k| (1000 + k, "riff".to_string())).collect();
+    assert!(linked.link_by_names(&names).is_empty());
+    let mut edited = linked.clone();
+    let links = crate::model::Links::before(&edited);
+    let fourth = Arc::make_mut(&mut edited.part_mut(1).unwrap().clips[3]);
+    *fourth = bumped(fourth);
+    links.settle(&mut edited);
+    (linked, edited)
+}
+
+/// Copies that share their notes, by a copy or by a link, share their
+/// compiled events, and copies with the same stack share its result: each
+/// row gives the entries that ran, the compiles for the last state, and
+/// the lists of events of the part. A list is the controllers or the notes.
+#[test]
+fn copies_share_their_stack_runs_and_their_compiled_events() {
+    let base = with_clip(json!({ "kind": "midi", "notes": [] }), true);
+    let source = source_clip(384);
+    let stacked_source = stacked(&source, json!(entries(3, -10)));
+    let entry = |third: i8| {
+        let [a, b] = entries(1, 2);
+        let [c, d] = entries(third, 4);
+        with_copies(&base, &stacked(&source, json!([a, b, c, d])), 1)
+    };
+    let (linked, edited) = link_of_ten(&base, &source);
+    type Work = (usize, usize, usize);
+    let cases: Vec<(&str, Vec<Project>, Work)> = vec![
+        ("an edit of the notes of 100 copies compiles the piece it changed", vec![copies(&base, &source, 100), copies(&base, &bumped(&source), 100)], (0, 1, 2)),
+        ("a thousand copies sent whole", vec![copies(&base, &source, 1000)], (0, 2, 2)),
+        ("an edit of one clip of a link of ten", vec![linked, edited], (0, 1, 2)),
+        ("one copy with a stack of two entries", vec![with_copies(&base, &stacked_source, 1)], (2, 2, 2)),
+        ("a thousand copies with the same stack", vec![copies(&base, &stacked_source, 1000)], (2, 2, 2)),
+        ("a stack of four", vec![entry(5)], (4, 2, 2)),
+        ("a change of entry 3 runs entries 3 and 4", vec![entry(5), entry(7)], (6, 1, 2)),
+        ("an undo finds the results kept", vec![entry(5), entry(7), entry(5)], (6, 0, 2)),
+    ];
+    for (what, states, want) in cases {
+        let states: Vec<&Project> = states.iter().collect();
+        assert_eq!(work(&states), want, "{what}");
+    }
 }

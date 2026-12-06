@@ -431,29 +431,6 @@ mod tests {
     }
 
     #[test]
-    fn the_recordings_that_a_save_moves_into_the_folder_are_paws() {
-        let home = tempfile::tempdir().unwrap();
-        let mut session = session(home.path());
-        let recording = home.path().join("data/paw/recordings/Mic-take1.wav");
-        tone(&recording);
-        let part = session.doc.part_add(PartOpts::default()).unwrap();
-        session.clip_add(part, ClipOpts { file: Some(recording), ..ClipOpts::default() }).unwrap();
-        session.project_save(Some(&home.path().join("song"))).unwrap();
-        let moved = home.path().join("song/media/Mic-take1.wav");
-        assert!(moved.is_file(), "the recording is in the folder");
-        assert!(session.files_watch.own().is_own(&moved), "and is paw's");
-    }
-
-    #[test]
-    fn the_copies_that_media_collect_makes_are_not_reported() {
-        let home = tempfile::tempdir().unwrap();
-        let (mut session, folder) = saved_with(home.path(), &home.path().join("elsewhere/drums.wav"));
-        session.media_collect().unwrap();
-        assert!(folder.join("media/drums.wav").is_file(), "the copy is in the folder");
-        assert_eq!(settled(&mut session), Vec::<PathBuf>::new());
-    }
-
-    #[test]
     fn nothing_of_the_last_project_is_reported_for_the_next() {
         let home = tempfile::tempdir().unwrap();
         let (mut session, first) = saved_with(home.path(), &home.path().join("elsewhere/drums.wav"));
@@ -476,25 +453,46 @@ mod tests {
         assert_eq!(session.media_new_path("bounce.wav").unwrap(), home.path().join("other/media/bounce.wav"), "a project in another folder keeps none");
     }
 
-    #[test]
-    fn a_checkpoint_written_and_deleted_is_not_reported() {
-        let home = tempfile::tempdir().unwrap();
-        let (mut session, _) = saved_with(home.path(), &home.path().join("elsewhere/drums.wav"));
-        let written = session.checkpoint_write("verse", None).unwrap();
-        let file = written.file;
-        assert!(file.is_file(), "the checkpoint is in the folder");
-        assert_eq!(settled(&mut session), Vec::<PathBuf>::new(), "written");
-        session.checkpoint_delete(&file.file_name().unwrap().to_string_lossy()).unwrap();
-        assert_eq!(settled(&mut session), Vec::<PathBuf>::new(), "deleted");
-    }
 
+    /// Each row is an act of paw on the saved song of [`saved_with`], whose
+    /// clip plays `home/elsewhere/drums.wav`: the watch reports none of the
+    /// files that the act writes, moves or deletes.
     #[test]
-    fn a_file_rendered_into_the_folder_is_not_reported() {
-        let home = tempfile::tempdir().unwrap();
-        let (mut session, folder) = saved_with(home.path(), &home.path().join("elsewhere/drums.wav"));
-        let bounce = folder.join("media/bounce.wav");
-        session.render(&bounce, &RenderOpts { end: Some(1.0), ..RenderOpts::default() }).unwrap();
-        assert!(bounce.is_file(), "the render is in the folder");
-        assert_eq!(settled(&mut session), Vec::<PathBuf>::new());
+    fn no_file_that_paw_writes_moves_or_deletes_is_reported() {
+        type Act = fn(&mut Session, &Path);
+        let cases: [(&str, Act); 5] = [
+            ("the copies that media collect makes", |session, folder| {
+                session.media_collect().unwrap();
+                assert!(folder.join("media/drums.wav").is_file(), "the copy is in the folder");
+            }),
+            ("a checkpoint written", |session, _| {
+                assert!(session.checkpoint_write("verse", None).unwrap().file.is_file(), "the checkpoint is in the folder");
+            }),
+            ("a checkpoint written and deleted", |session, _| {
+                let file = session.checkpoint_write("verse", None).unwrap().file;
+                session.checkpoint_delete(&file.file_name().unwrap().to_string_lossy()).unwrap();
+            }),
+            ("a file rendered into the folder", |session, folder| {
+                let bounce = folder.join("media/bounce.wav");
+                session.render(&bounce, &RenderOpts { end: Some(1.0), ..RenderOpts::default() }).unwrap();
+                assert!(bounce.is_file(), "the render is in the folder");
+            }),
+            ("a recording that a save moves into the folder", |session, folder| {
+                let home = folder.parent().unwrap();
+                let recording = home.join("data/paw/recordings/Mic-take1.wav");
+                tone(&recording);
+                let part = session.doc.part_add(PartOpts::default()).unwrap();
+                session.clip_add(part, ClipOpts { file: Some(recording), ..ClipOpts::default() }).unwrap();
+                session.project_save(Some(folder)).unwrap();
+                let moved = folder.join("media/Mic-take1.wav");
+                assert!(moved.is_file() && session.files_watch.own().is_own(&moved), "the recording is in the folder and is paw's");
+            }),
+        ];
+        for (what, act) in cases {
+            let home = tempfile::tempdir().unwrap();
+            let (mut session, folder) = saved_with(home.path(), &home.path().join("elsewhere/drums.wav"));
+            act(&mut session, &folder);
+            assert_eq!(settled(&mut session), Vec::<PathBuf>::new(), "{what}");
+        }
     }
 }

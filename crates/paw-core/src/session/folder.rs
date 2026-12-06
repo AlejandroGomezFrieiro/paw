@@ -74,7 +74,6 @@ mod nests;
 mod read;
 mod renumber;
 #[cfg(test)]
-#[expect(clippy::disallowed_methods, reason = "a measure of work in a test that prints times and asserts none")]
 mod tests;
 
 pub(crate) use commit::{Committed, commit, files_to_save, is_on_disk, unused_place};

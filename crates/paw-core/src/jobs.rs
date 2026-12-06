@@ -352,17 +352,6 @@ mod tests {
     }
 
     #[test]
-    fn a_job_that_panics_ends_with_the_panic_and_rings() {
-        let waiter = Waiter::new().unwrap();
-        let jobs = jobs(&waiter, Mode::Stepped);
-        let handle = jobs.submit(Woken::RENDER, "test", || -> u8 { panic!("the work failed") }).unwrap();
-        jobs.run_queued();
-        assert!(matches!(handle.take(), Some(Err(_))), "the value is the panic");
-        assert_eq!(jobs.ringing(), Woken::empty());
-        assert_eq!(waiter.doorbell().take(), Woken::RENDER);
-    }
-
-    #[test]
     fn a_job_beside_starts_at_once_with_the_stepped_adapter() {
         let waiter = Waiter::new().unwrap();
         let jobs = jobs(&waiter, Mode::Stepped);

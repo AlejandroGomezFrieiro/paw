@@ -306,7 +306,9 @@ mod tests {
         cache.get(&wav, 48_000, NOW, &mut warnings);
         let waiter = ringing(&mut cache);
         cache.poll_decodes(NOW);
-        a_second_at_44k(&wav, 0.25);
+        let quieter = dir.path().join("quieter.wav");
+        a_second_at_44k(&quieter, 0.25);
+        std::fs::rename(&quieter, &wav).unwrap();
         cache.forget(&wav);
         waiter.wait(None).unwrap();
         assert_eq!(cache.poll_decodes(NOW), std::slice::from_ref(&wav), "what plays it is built again");
