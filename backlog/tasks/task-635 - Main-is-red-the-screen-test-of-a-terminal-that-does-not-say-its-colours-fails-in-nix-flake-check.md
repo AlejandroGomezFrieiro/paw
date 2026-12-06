@@ -3,9 +3,10 @@ id: TASK-635
 title: >-
   Main is red: the screen test of a terminal that does not say its colours fails
   in nix flake check
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-06T07:56:00Z'
+updated_date: '2026-12-06T07:56:00Z'
 labels:
   - agent:worker
 milestone: m-6
