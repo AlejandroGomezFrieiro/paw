@@ -31,11 +31,11 @@ use std::collections::HashMap;
 use std::time::Duration;
 
 use anyhow::{Context, Result, anyhow, bail};
-use mlua::{FromLuaMulti, Function, IntoLuaMulti, Lua, LuaSerdeExt, Table, Value as LuaValue};
+use mlua::{FromLuaMulti, Function, IntoLuaMulti, Lua, LuaSerdeExt, Value as LuaValue};
 use serde_json::Value;
 
 use super::{Frontend, InputEvent, KernelMsg, told};
-use crate::api::{self, Shared};
+use crate::api::{self, Entry, Shared};
 use crate::clock::{Agenda, ScheduleTime};
 use crate::doorbell::Woken;
 use crate::grid::{Caps, Color, Grid, Style};
@@ -191,7 +191,7 @@ impl<'a> Reactor<'a> {
     fn fire_timers(&self, now: ScheduleTime) {
         for key in api::due_timers(self.shared, now) {
             let func = self.lua.registry_value::<Function>(&key);
-            if let Err(err) = func.and_then(|func| self.call::<()>("timer", func)) {
+            if let Err(err) = func.and_then(|func| self.call::<()>(Entry::Timer, func)) {
                 self.report("timer", err);
             }
         }
@@ -207,7 +207,7 @@ impl<'a> Reactor<'a> {
         self.run_modifier_jobs();
         // c to e. In Lua: deliver the events, the edit hooks, the scenes
         // and the state of the connections.
-        if let Err(err) = self.call::<()>("close_turn", ()) {
+        if let Err(err) = self.call::<()>(Entry::CloseTurn, ()) {
             self.report("close_turn", err);
         }
         // f. The undo step.
@@ -229,7 +229,7 @@ impl<'a> Reactor<'a> {
             let done = self
                 .lua
                 .to_value(&jobs)
-                .and_then(|jobs| self.call::<LuaValue>("modifier_jobs", (jobs, round == 0)))
+                .and_then(|jobs| self.call::<LuaValue>(Entry::ModifierJobs, (jobs, round == 0)))
                 .and_then(|done| self.lua.from_value::<Vec<crate::session::JobDone>>(done));
             let done = done.unwrap_or_else(|err| {
                 self.report("modifier_jobs", err.clone());
@@ -475,10 +475,8 @@ impl<'a> Reactor<'a> {
     }
 
     /// Call one of the entry points the Lua runtime registers in `paw._kernel`.
-    pub(crate) fn call<R: FromLuaMulti>(&self, name: &str, args: impl IntoLuaMulti) -> mlua::Result<R> {
-        let paw: Table = self.lua.globals().get("paw")?;
-        let kernel: Table = paw.get("_kernel")?;
-        kernel.get::<Function>(name)?.call(args)
+    pub(crate) fn call<R: FromLuaMulti>(&self, entry: Entry, args: impl IntoLuaMulti) -> mlua::Result<R> {
+        api::call_kernel(self.lua, self.shared, entry, args)
     }
 
     /// A Lua error that no one caught: an error in the log, which a
@@ -491,7 +489,7 @@ impl<'a> Reactor<'a> {
     /// instance's when it has none of its own).
     pub(crate) fn enter(&self, client: ClientId) {
         self.shared.screen.seat.set(client);
-        if let Err(err) = self.call::<()>("seat", client) {
+        if let Err(err) = self.call::<()>(Entry::Seat, client) {
             self.report("seat", err);
         }
     }
@@ -503,8 +501,8 @@ impl<'a> Reactor<'a> {
         // screen, or only the lines when it only waits for the next key.
         let key = matches!(event, InputEvent::Key(_));
         let result = match event {
-            InputEvent::Key(key) => self.call::<()>("key", key),
-            InputEvent::Paste(text) => self.call::<()>("paste", text),
+            InputEvent::Key(key) => self.call::<()>(Entry::Key, key),
+            InputEvent::Paste(text) => self.call::<()>(Entry::Paste, text),
             InputEvent::Mouse {
                 kind,
                 button,
@@ -523,12 +521,12 @@ impl<'a> Reactor<'a> {
                     event.set("px", px)?;
                     event.set("py", py)?;
                 }
-                self.call::<()>("mouse", event)
+                self.call::<()>(Entry::Mouse, event)
             })(),
             InputEvent::Resize(width, height) => {
                 self.shared.screen.sizes.borrow_mut().insert(client, (width, height));
                 self.shared.screen.grid.borrow_mut().resize(width, height);
-                self.call::<()>("resize", (width, height))
+                self.call::<()>(Entry::Resize, (width, height))
             }
             InputEvent::CellSize(width, height) => {
                 if let Some(caps) = self.shared.screen.caps.borrow_mut().get_mut(&client) {
@@ -536,7 +534,7 @@ impl<'a> Reactor<'a> {
                 }
                 Ok(())
             }
-            InputEvent::Focus(on) => self.call::<()>("focus", on),
+            InputEvent::Focus(on) => self.call::<()>(Entry::Focus, on),
         };
         // A key whose Lua failed asked for nothing: the whole screen then.
         if !key || result.is_err() {
@@ -564,7 +562,7 @@ impl<'a> Reactor<'a> {
                 self.shared.screen.caps.borrow_mut().insert(client, Caps::from_json(&params[2]));
                 self.shared.screen.attached.set(true);
                 // A seat of its own: its own cursor, mode and selection.
-                if let Err(err) = self.call::<()>("seat_open", (client, "terminal")) {
+                if let Err(err) = self.call::<()>(Entry::SeatOpen, (client, "terminal")) {
                     self.report("seat_open", err);
                 }
                 self.input(client, InputEvent::Resize(width, height));
@@ -603,7 +601,7 @@ impl<'a> Reactor<'a> {
             self.shared.screen.sizes.borrow_mut().remove(&client);
             self.shared.screen.caps.borrow_mut().remove(&client);
             self.enter(0);
-            if let Err(err) = self.call::<()>("seat_close", (client, "terminal")) {
+            if let Err(err) = self.call::<()>(Entry::SeatClose, (client, "terminal")) {
                 self.report("seat_close", err);
             }
         }
@@ -628,7 +626,7 @@ impl<'a> Reactor<'a> {
         self.shared.seats.input_from.set(client);
         let result = (|| {
             let params = api::to_lua(self.lua, params)?;
-            let value: LuaValue = self.call("rpc", (method, params, client))?;
+            let value: LuaValue = self.call(Entry::Rpc, (method, params, client))?;
             self.lua.from_value::<Value>(value)
         })()
         .map_err(|err| anyhow!(told(&err)));
@@ -681,7 +679,7 @@ impl<'a> Reactor<'a> {
                     desk.uploads.closed(client);
                     desk.monitor.closed(client, &mut self.shared.session.borrow_mut());
                 }
-                if let Err(err) = self.call::<()>("rpc_closed", client) {
+                if let Err(err) = self.call::<()>(Entry::RpcClosed, client) {
                     self.report("rpc_closed", err);
                 }
             }
@@ -694,16 +692,64 @@ impl<'a> Reactor<'a> {
         }
     }
 
+    /// A turn asked for a frame: whole, or of its live parts.
+    fn frame_asked(&self) -> bool {
+        self.shared.screen.dirty.get() || self.shared.screen.live_dirty.get()
+    }
+
+    /// The frame that a turn asked for, as the loop of the program draws
+    /// it after each turn.
+    pub(crate) fn frame(&self) {
+        if self.frame_asked() {
+            self.render();
+        }
+    }
+
+    /// The turns of one key of `paw.api.input_keys`, as the loop of the
+    /// program takes them: a turn takes the key, then the turns that are
+    /// ready at once run. A frame follows each turn that asked for one.
+    /// With no terminal, the frame of the program's own terminal is drawn
+    /// and not shown.
+    pub(crate) fn turns_of_input(&self) {
+        for _ in 0..TURNS_AT_ONE_INSTANT {
+            let agenda = self.turn(self.shared.clock.now());
+            if self.frame_asked() {
+                let mut clients = self.showing();
+                if clients.is_empty() {
+                    clients.push(0);
+                }
+                self.render_on(clients);
+            }
+            if !agenda.ready {
+                return;
+            }
+        }
+    }
+
+    /// The connections whose terminals show the screen (0 for the
+    /// program's own).
+    fn showing(&self) -> Vec<ClientId> {
+        self.shared.desk.borrow().frontends.iter().map(|(id, _)| *id).collect()
+    }
+
     /// Draw the screen on each terminal that shows it: only the live parts,
     /// unless something else asked for a frame.
     pub(crate) fn render(&self) {
+        let clients = self.showing();
+        if clients.is_empty() {
+            self.shared.screen.dirty.set(false);
+            self.shared.screen.live_dirty.set(false);
+            return;
+        }
+        self.render_on(clients);
+    }
+
+    /// Draw the screen of each of `clients` from its own seat, and show it
+    /// on its terminal when one shows the screen.
+    fn render_on(&self, clients: Vec<ClientId>) {
         let live_only = !self.shared.screen.dirty.get();
         self.shared.screen.dirty.set(false);
         self.shared.screen.live_dirty.set(false);
-        let clients: Vec<ClientId> = self.shared.desk.borrow().frontends.iter().map(|(id, _)| *id).collect();
-        if clients.is_empty() {
-            return;
-        }
         let mut gone = Vec::new();
         for client in clients {
             // Each terminal keeps the frame it was shown last, and is drawn

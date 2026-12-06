@@ -884,6 +884,21 @@ local function keys(text)
   api.undo_checkpoint()
 end
 
+--- Type keys through the input of the kernel, as the terminal sends them:
+--- one turn for each key, and the frame that the turn asks for
+--- (`api.input_keys`). Gives how many times the kernel called each entry
+--- point of the runtime in those turns, and how many change events Lua
+--- took (`api.kernel_calls`): `T.input("j").key` is 1.
+local function input(text)
+  local before = api.kernel_calls()
+  api.input_keys(paw.keymap.parse(text))
+  local made = api.kernel_calls()
+  for name, count in pairs(made) do
+    made[name] = count - before[name]
+  end
+  return made
+end
+
 -- The home folder of a test. env.sh gives the run a scratch HOME, and a test
 -- reads no home folder of its own accord: a test of `~` takes a folder of its
 -- own with T.home, so that what it expects does not depend on the run.
@@ -1077,6 +1092,7 @@ local T = {
   layout = layout,
   melody = melody,
   keys = keys,
+  input = input,
   roll_notes = roll_notes,
 }
 -- T.expect_screen and the check of unused golden files (tests/tools/golden.lua).

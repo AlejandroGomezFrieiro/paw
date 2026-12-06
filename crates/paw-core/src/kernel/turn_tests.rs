@@ -260,3 +260,21 @@ fn the_end_of_a_job_found_a_turn_before_its_ring_is_no_missed_wake_even_when_the
     assert_eq!(counted(&kernel), 0);
     assert!(kernel.shared.missed.get().is_empty());
 }
+
+#[test]
+fn keys_typed_with_no_terminal_draw_the_frame_of_each_turn_and_count_each_call_into_lua() {
+    let home = tempfile::tempdir().unwrap();
+    let log = Log::default();
+    let kernel = kernel(&home, &log);
+    kernel.shared.desk.borrow_mut().frontends.clear();
+    let before = kernel.shared.calls.get();
+    kernel.lua.load(r#"paw.api.input_keys({ "a", "b" })"#).exec().unwrap();
+    assert_eq!(
+        log.take(),
+        ["key a", "close the turn", "draw", "key b", "close the turn", "draw"],
+        "a turn and a frame for each key, with no terminal to show the frame"
+    );
+    let calls = kernel.shared.calls.get();
+    let made = (calls.key - before.key, calls.close_turn - before.close_turn, calls.render - before.render);
+    assert_eq!(made, (2, 2, 2), "the keys, the ends of the turns and the frames are counted");
+}
