@@ -74,7 +74,7 @@ impl Screen {
     fn run(mut command: Command, dir: Scratch, socket: PathBuf) -> Self {
         let (master, slave) = pty::pty();
         sealed::seal(&mut command, &dir);
-        command.env("TERM", "xterm-256color");
+        command.env("TERM", "xterm-256color").env("COLORTERM", "truecolor");
         pty::run_in(&mut command, &slave);
         // SAFETY: setrlimit is async-signal-safe.
         unsafe {
