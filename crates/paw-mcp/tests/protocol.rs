@@ -1417,7 +1417,7 @@ fn every_name_in_a_skill_is_a_thing_of_paw() {
     let ext = write_skill_extension(dir.path(), "demo-ext");
     let bundled = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../extensions");
     let mut load = format!("paw.ext.load({:?})\n", ext.to_str().unwrap());
-    for entry in std::fs::read_dir(&bundled).unwrap().flatten() {
+    for entry in std::fs::read_dir(&bundled).into_iter().flatten().flatten() {
         if entry.path().join("skills").is_dir() {
             load.push_str(&format!("paw.ext.load({:?})\n", entry.path().canonicalize().unwrap().to_str().unwrap()));
         }
