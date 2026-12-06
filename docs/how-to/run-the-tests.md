@@ -32,6 +32,9 @@ workflow**. It runs these jobs:
   shuffled run fails, read `shuffle-seed.txt` in the artifact for that
   job, check out the run's commit and run
   `PAW_SUITE_CPUS=0-3 sh tools/ci-lua.sh release --tier all -j 2 --shuffle <seed>`.
+- The same suite with the small parts in groups (`PAW_TEST_GROUPS=1`). A
+  failure there names a test file that depends on the part before it, and
+  the workflow still passes.
 - Every Rust test, with the ignored tests of the release and hardware
   tiers (`cargo nextest run --run-ignored all`). The quarantined tests
   stay out.
@@ -161,9 +164,13 @@ words: `tests/tools/suite.sh -j 1` runs the parts one after the other.
 The `plugins` run works the same way. Each part also gets the plugin
 folders of the dev shell, and paw scans them when it starts.
 
-In a run of all the tests, the small parts share a paw, because the start
-of a paw takes about 1.6 seconds and the tests of a small part take less
-than a second. The parts in `tests/harness/alone.txt` run in a paw of
+Each part runs in a paw of its own by default. To make a run of all the
+tests faster, set `PAW_TEST_GROUPS=1`, and the small parts share a paw,
+because the start of a paw takes about 1.6 seconds and the tests of a
+small part take less than a second. Groups are opt-in until the test files
+that depend on the part before them are fixed.
+
+In a run with groups, the parts in `tests/harness/alone.txt` run in a paw of
 their own, and the other parts run in groups of up to 8, in the order of
 their names. Between two parts of a group, the runner puts back what the
 tests changed and checks for leaks, as it does at the end of a part, and

@@ -17,15 +17,19 @@ env:
 jobs:
   # The release build: one part at a time, and 2 parts at a time in a new
   # order, with the tests of every tier (window and release). CI runs the
-  # dev build on each push (ci.yml), with no tier.
+  # dev build on each push (ci.yml), with no tier. The pass `grouped` puts
+  # the small parts in groups that share a paw (PAW_TEST_GROUPS=1): it
+  # reports the parts that depend on the part before, and does not fail the
+  # workflow.
   lua:
     name: Lua suite (release, ${{ matrix.order }})
     runs-on: ubuntu-24.04
     timeout-minutes: 90
+    continue-on-error: ${{ matrix.order == 'grouped' }}
     strategy:
       fail-fast: false
       matrix:
-        order: [serial, shuffle]
+        order: [serial, shuffle, grouped]
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -47,9 +51,12 @@ jobs:
           SEED: ${{ github.run_number }}
         run: |
           args=(--tier all -j 1)
-          if [[ "$ORDER" == shuffle ]]; then
+          if [[ "$ORDER" != serial ]]; then
             printf '%s\n' "$SEED" > shuffle-seed.txt
             args=(--tier all -j 2 --shuffle "$SEED")
+          fi
+          if [[ "$ORDER" == grouped ]]; then
+            export PAW_TEST_GROUPS=1
           fi
           nix develop -c sh tools/ci-lua.sh release "${args[@]}"
       # upload-artifact v6

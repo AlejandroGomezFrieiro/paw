@@ -26,10 +26,11 @@
 # A part is a test file of tests/, or the test files of one extension. The
 # Lua suite is the test binary of tests/harness: cargo nextest runs each
 # part in a paw of its own, with the limits of .config/nextest.toml (the
-# profiles lua and lua-one). In a run of every test, the small parts share
-# a paw in groups of up to 8 (the start of a paw costs about 1.6 s), and the
-# parts of tests/harness/alone.txt run alone; the tests of a group run in the
-# order of --shuffle too. Each part also takes one of the slots of the
+# profiles lua and lua-one). With PAW_TEST_GROUPS=1, a run of every test
+# puts the small parts in groups of up to 8 that share a paw (the start of
+# a paw costs about 1.6 s), and the parts of tests/harness/alone.txt run
+# alone; the tests of a group run in the order of --shuffle too. Groups are
+# off by default until the parts that depend on the part before are fixed. Each part also takes one of the slots of the
 # machine ($PAW_SUITE_SLOTS lock files in $PAW_SUITE_LOCKS, else 4 in
 # /tmp/paw-suite-locks), so all runs together start at most 4 paw
 # processes. On a machine of 12 cores or more they run on a third of the
@@ -243,7 +244,7 @@ if [ "$1" = only ]; then
   profile=lua-one
 fi
 [ -n "$PAW_TEST_REPEAT" ] && profile=lua-one
-[ -z "${PAW_TEST_WORDS:-}" ] && export PAW_TEST_GROUPS=1
+[ -n "${PAW_TEST_WORDS:-}" ] && export PAW_TEST_GROUPS=0
 rm -rf "$SCRATCH/parts"
 pin=
 cores=$(nproc)
