@@ -3,10 +3,10 @@ id: TASK-656
 title: >-
   Declarations: a new schema type does not need a hand edit before
   tools/apidoc.sh regen can run
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-06T09:49:00Z'
-updated_date: '2026-12-06T10:45:00Z'
+updated_date: '2026-12-06T12:04:00Z'
 labels:
   - agent:worker
 milestone: m-24
@@ -43,4 +43,6 @@ Found at the merge of TASK-636 after TASK-619. A branch that adds a type to api_
 
 <!-- SECTION:NOTES:BEGIN -->
 12-06 at the merge of TASK-645: worse than a new schema type. A new Teal module (paw.view) is not in the built binary, and tools/apidoc.sh regen (PAW_RUNTIME=runtime) does not compile Teal, so regen failed until the builder copied code lines into types/schema.d.tl, types/base.d.tl and types.d.tl and added signatures to api.d.tl by hand. The fix must cover a new Teal module, a new schema type and a new paw.api area in one regen.
+
+On main in merge 9a95b6dbed51b (2026-12-06), set Done by tools/board-sync.sh.
 <!-- SECTION:NOTES:END -->
