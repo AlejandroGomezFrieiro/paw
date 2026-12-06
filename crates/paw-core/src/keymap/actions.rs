@@ -4,9 +4,8 @@
 //! runtime/lua/paw/defaults/cursor.lua does, in the shape of the view that
 //! Lua gave ([`Native`]).
 
-use crate::clipfile::TPQ;
 use crate::model::{Id, Project};
-use crate::view_state::Cursor;
+use crate::view_state::{Cursor, tick_of};
 
 use super::Native;
 
@@ -138,12 +137,6 @@ fn to_nth(at: &mut Cursor, n: i64, parts: &[Id]) {
 enum Edge {
     Start,
     End,
-}
-
-/// The tick of a beat: the nearest tick (`paw.timegrid.tick`).
-#[expect(clippy::cast_possible_truncation, reason = "a beat of a project is far under 2^52 ticks")]
-fn tick_of(beat: f64) -> i64 {
-    (beat * f64::from(TPQ) + 0.5).floor() as i64
 }
 
 /// Where the clips of `part` start or end, in ticks, in order.

@@ -74,13 +74,27 @@ test("a jump that the kernel runs goes on the jump list", function()
   eq(paw.cursor.part().name, "A", "<C-o> went back to where G jumped from")
 end)
 
-test("a key that waits in the kernel shows the keys that can follow it", function()
+test("a key that waits in the kernel draws the keys that can follow it when the hint is due", function()
   song()
+  local redraw, asked = api.ui_redraw, 0
+  T.after(function() api.ui_redraw = redraw end)
+  api.ui_redraw = function()
+    asked = asked + 1
+    redraw()
+  end
   T.input("g")
-  eq(paw.keymap.pending(), "g", "g waits")
-  T.advance(paw.opt.hint_delay + 1)
-  local hints = paw.keymap.hints()
-  eq(hints ~= nil and #hints > 0, true, "the keys after g show")
+  api.ui_redraw = redraw
+  T.advance(paw.opt.hint_delay)
+  eq({ paw.keymap.pending(), asked }, { "g", 0 }, "g waits, and the hint is not due yet")
+  T.advance(2)
+  eq(asked, 1, "the kernel asked for one frame when the hint is due")
+  eq(T.screen():find("First part", 1, true) ~= nil, true, "the frame lists gg")
+end)
+
+test("a key after a key of Lua in the same turn goes to Lua", function()
+  song()
+  T.input("dj", { one_turn = true })
+  eq({ #api.part_list(), paw.cursor.part().name, paw.keymap.pending() }, { 1, "C", "" }, "dj deleted A and B")
 end)
 
 test("a key of the user wins over the key of an extension that loads after it", function()
@@ -107,18 +121,26 @@ test("an edit typed through the kernel's input gives its change events to Lua an
 end)
 
 test("a key gives the same counts after an earlier frame of another view with live parts", function()
-  two_parts()
-  T.input("gg")
-  local first = T.input("gg")
-  paw.ui.focus("mixer")
-  T.input("l")
-  two_parts()
-  eq(T.input("gg"), first, "the counts of gg")
-  eq(
-    { first.key, first.render, first.render_live },
-    { 0, 1, 1 },
-    "the kernel takes both keys: g waits and draws only the live parts, gg draws the whole frame"
-  )
+  for _, case in ipairs({
+    {
+      "arrange",
+      { 0, 1, 1 },
+      "the kernel takes both keys: g waits and draws only the live parts, gg draws the whole frame",
+    },
+    { "mixer", { 2, 1, 1 }, "Lua takes both keys in the mixer" },
+  }) do
+    local view, want, what = case[1], case[2], case[3]
+    two_parts()
+    paw.ui.focus(view)
+    T.input("gg")
+    local first = T.input("gg")
+    paw.ui.focus(view == "mixer" and "arrange" or "mixer")
+    T.input("l")
+    two_parts()
+    paw.ui.focus(view)
+    eq(T.input("gg"), first, "the counts of gg in the " .. view)
+    eq({ first.key, first.render, first.render_live }, want, what)
+  end
 end)
 
 test("a key typed inside a turn is an error", function()

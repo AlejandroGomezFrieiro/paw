@@ -20,20 +20,19 @@
 //! option moves every binding on it.
 
 mod actions;
-mod native;
+mod seats;
 
 #[cfg(test)]
 mod tests;
 
 use std::collections::HashMap;
+use std::rc::Rc;
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 pub(crate) use actions::{Action, part_of};
-pub(crate) use native::{Fed, Native, Typing};
-
-use crate::view_state::{Cursor, SeatId};
+pub(crate) use seats::{Fed, Native, Seats, Typing};
 
 /// The number that Lua gives a binding: the mapping that it runs.
 pub(crate) type BindingId = u32;
@@ -115,7 +114,7 @@ struct Place {
 /// A binding at its place, and the order in which it came.
 #[derive(Debug)]
 struct Kept {
-    binding: Binding,
+    binding: Rc<Binding>,
     order: u64,
 }
 
@@ -147,7 +146,7 @@ impl Table {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Found<'a> {
     /// The binding of exactly the keys, in the first scope that has one.
-    pub exact: Option<&'a Binding>,
+    pub exact: Option<&'a Rc<Binding>>,
     /// A longer binding in a scope starts with the keys.
     pub longer: bool,
 }
@@ -181,30 +180,41 @@ impl Leaders {
     }
 }
 
-/// The bindings, the names of prefixes and what each seat typed.
+/// The keymap of the kernel: the bindings, which all seats share, and
+/// what each seat typed.
 #[derive(Debug, Default)]
 pub(crate) struct Keymap {
+    pub(crate) bindings: Bindings,
+    pub(crate) seats: Seats,
+}
+
+impl Keymap {
+    /// Take the key `key` of `seat` at `now` (milliseconds of the
+    /// schedule clock), or give it to Lua.
+    pub(crate) fn feed(&mut self, seat: crate::view_state::SeatId, key: &str, now: f64) -> Fed {
+        self.seats.feed(&self.bindings, seat, key, now)
+    }
+}
+
+/// The bindings and the names of prefixes.
+#[derive(Debug, Default)]
+pub(crate) struct Bindings {
     kept: HashMap<Place, Kept>,
-    tables: HashMap<(Mode, String), Table>,
+    tables: HashMap<Mode, HashMap<String, Table>>,
     leaders: Leaders,
     /// The names of prefixes by scope and keys as written.
     groups: HashMap<String, HashMap<Vec<String>, String>>,
     order: u64,
-    native: HashMap<SeatId, Native>,
-    typing: HashMap<SeatId, Typing>,
-    /// The places that built-in actions jumped from, by seat, for the jump
-    /// list in Lua.
-    jumps: HashMap<SeatId, Vec<Cursor>>,
 }
 
-impl Keymap {
+impl Bindings {
     /// Put `binding` at its place, in place of the binding there.
     pub(crate) fn put(&mut self, mode: Mode, scope: &str, origin: Origin, binding: Binding) {
         let place = Place { mode, scope: scope.to_owned(), written: binding.keys.concat(), origin };
         self.remove_place(&place);
         self.order += 1;
         self.index(&place, &binding.keys, self.order);
-        self.kept.insert(place, Kept { binding, order: self.order });
+        self.kept.insert(place, Kept { binding: Rc::new(binding), order: self.order });
     }
 
     /// Remove the binding of `origin` with the keys `keys` as written, if any.
@@ -216,7 +226,9 @@ impl Keymap {
     fn remove_place(&mut self, place: &Place) {
         let Some(kept) = self.kept.remove(place) else { return };
         let (joined, prefixes) = self.joined(&kept.binding.keys);
-        let Some(table) = self.tables.get_mut(&(place.mode, place.scope.clone())) else { return };
+        let Some(table) = self.tables.get_mut(&place.mode).and_then(|scopes| scopes.get_mut(&place.scope)) else {
+            return;
+        };
         if let Some(entries) = table.exact.get_mut(&joined) {
             entries.retain(|entry| entry.order != kept.order);
             if entries.is_empty() {
@@ -235,7 +247,7 @@ impl Keymap {
 
     fn index(&mut self, place: &Place, written: &[String], order: u64) {
         let (joined, prefixes) = self.joined(written);
-        let table = self.tables.entry((place.mode, place.scope.clone())).or_default();
+        let table = self.tables.entry(place.mode).or_default().entry(place.scope.clone()).or_default();
         table.exact.entry(joined).or_default().push(Entry { origin: place.origin, order, place: place.clone() });
         for prefix in prefixes {
             *table.longer.entry(prefix).or_default() += 1;
@@ -266,8 +278,12 @@ impl Keymap {
         }
     }
 
-    fn binding(&self, entry: &Entry) -> Option<&Binding> {
+    fn binding(&self, entry: &Entry) -> Option<&Rc<Binding>> {
         self.kept.get(&entry.place).map(|kept| &kept.binding)
+    }
+
+    fn table(&self, mode: Mode, scope: &str) -> Option<&Table> {
+        self.tables.get(&mode)?.get(scope)
     }
 
     /// Find the binding of the typed keys `keys` (joined) in `mode`, in
@@ -275,7 +291,7 @@ impl Keymap {
     pub(crate) fn lookup<S: AsRef<str>>(&self, mode: Mode, scopes: &[S], keys: &str) -> Found<'_> {
         let mut found = Found::default();
         for scope in scopes {
-            let Some(table) = self.tables.get(&(mode, scope.as_ref().to_owned())) else { continue };
+            let Some(table) = self.table(mode, scope.as_ref()) else { continue };
             if found.exact.is_none() {
                 found.exact = table.winner(keys).and_then(|entry| self.binding(entry));
             }
@@ -285,16 +301,17 @@ impl Keymap {
     }
 
     /// The binding that wins in one scope for the typed keys `keys`.
-    pub(crate) fn get(&self, mode: Mode, scope: &str, keys: &str) -> Option<&Binding> {
-        let table = self.tables.get(&(mode, scope.to_owned()))?;
-        self.binding(table.winner(keys)?)
+    pub(crate) fn get(&self, mode: Mode, scope: &str, keys: &str) -> Option<&Rc<Binding>> {
+        self.binding(self.table(mode, scope)?.winner(keys)?)
     }
 
     /// The bindings that win, in `mode` and `scope` when given, in no order.
-    pub(crate) fn winners(&self, mode: Option<Mode>, scope: Option<&str>) -> Vec<&Binding> {
+    pub(crate) fn winners(&self, mode: Option<Mode>, scope: Option<&str>) -> Vec<&Rc<Binding>> {
         self.tables
             .iter()
-            .filter(|((m, s), _)| mode.is_none_or(|mode| mode == *m) && scope.is_none_or(|scope| scope == s))
+            .filter(|(m, _)| mode.is_none_or(|mode| mode == **m))
+            .flat_map(|(_, scopes)| scopes.iter())
+            .filter(|(s, _)| scope.is_none_or(|scope| scope == s.as_str()))
             .flat_map(|(_, table)| table.exact.keys().filter_map(|keys| table.winner(keys)))
             .filter_map(|entry| self.binding(entry))
             .collect()
@@ -322,48 +339,5 @@ impl Keymap {
                 (scope.as_str(), names)
             })
             .collect()
-    }
-
-    /// Lua says what the kernel can do with the keys of `seat` until the
-    /// next turn of Lua: take them in a view (`native`), or none.
-    pub(crate) fn set_native(&mut self, seat: SeatId, native: Option<Native>) {
-        match native {
-            Some(native) => self.native.insert(seat, native),
-            None => self.native.remove(&seat),
-        };
-    }
-
-    /// What Lua said the kernel can do with the keys of `seat`.
-    pub(crate) fn native(&self, seat: SeatId) -> Option<&Native> {
-        self.native.get(&seat)
-    }
-
-    /// The keys that `seat` typed and that wait in the kernel.
-    pub(crate) fn typing(&self, seat: SeatId) -> Option<&Typing> {
-        self.typing.get(&seat).filter(|typing| !typing.is_empty())
-    }
-
-    /// Take the keys that `seat` typed and that wait in the kernel: Lua
-    /// goes on from them.
-    pub(crate) fn take_typing(&mut self, seat: SeatId) -> Option<Typing> {
-        self.typing.remove(&seat).filter(|typing| !typing.is_empty())
-    }
-
-    /// A built-in action of `seat` jumps from `from`: the place goes on the
-    /// jump list of Lua at the end of the turn.
-    pub(crate) fn jumped(&mut self, seat: SeatId, from: Cursor) {
-        self.jumps.entry(seat).or_default().push(from);
-    }
-
-    /// Take the places that the built-in actions of `seat` jumped from, oldest first.
-    pub(crate) fn take_jumps(&mut self, seat: SeatId) -> Vec<Cursor> {
-        self.jumps.remove(&seat).unwrap_or_default()
-    }
-
-    /// Forget what a seat that closed typed and what Lua said of it.
-    pub(crate) fn close(&mut self, seat: SeatId) {
-        self.native.remove(&seat);
-        self.typing.remove(&seat);
-        self.jumps.remove(&seat);
     }
 }

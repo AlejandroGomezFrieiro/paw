@@ -115,14 +115,15 @@ functions! {
     /// Type `keys` as the terminal sends them, for tests (`T.input`).
     /// First the turn of the caller ends, and the frame that waits is drawn
     /// whole, as the program draws it after the turn before the key. These
-    /// are not counted. Then each key
-    /// goes into the input of the kernel, one key a turn. After each turn,
-    /// the turns that are ready at once run, and the screen is drawn as the
-    /// program draws it after a turn, also with no terminal. Gives the
-    /// calls into the runtime and the change events of those turns. A
-    /// reload or a quit that a key asks for is not done. Not inside a turn:
-    /// a key, a timer or an event handler cannot call it.
-    fn input_keys(lua, sh, keys: Vec<String>) -> KernelCalls {
+    /// are not counted. Then each key goes into the input of the kernel,
+    /// one key a turn, or with `one_turn` all keys in one turn, as keys that
+    /// come at once. After each turn, the turns that are ready at once run,
+    /// and the screen is drawn as the program draws it after a turn, also
+    /// with no terminal. Gives the calls into the runtime and the change
+    /// events of those turns. A reload or a quit that a key asks for is not
+    /// done. Not inside a turn: a key, a timer or an event handler cannot
+    /// call it.
+    fn input_keys(lua, sh, keys: Vec<String>, one_turn: Option<bool>) -> KernelCalls {
         if sh.turning.get() {
             return Err(mlua::Error::runtime("input_keys types keys between turns, not inside a turn"));
         }
@@ -130,9 +131,15 @@ functions! {
         reactor.close_turn();
         reactor.whole_frame();
         let before = sh.calls.get();
-        for key in keys {
-            sh.inbox.waiting.borrow_mut().push_back(KernelMsg::Input(InputEvent::Key(key)));
+        let send = |key| sh.inbox.waiting.borrow_mut().push_back(KernelMsg::Input(InputEvent::Key(key)));
+        if one_turn.unwrap_or(false) {
+            keys.into_iter().for_each(send);
             reactor.turns_of_input().map_err(mlua::Error::runtime)?;
+        } else {
+            for key in keys {
+                send(key);
+                reactor.turns_of_input().map_err(mlua::Error::runtime)?;
+            }
         }
         Ok(sh.calls.get().since(before))
     }

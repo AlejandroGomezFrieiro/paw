@@ -5,6 +5,7 @@ use serde_json::json;
 use super::*;
 use crate::clipfile::TPQ;
 use crate::model::{Clip, Id, Part, Project};
+use crate::view_state::{Cursor, SeatId};
 
 const SEAT: SeatId = 0;
 
@@ -24,7 +25,7 @@ type Put<'a> = (&'a str, Origin, &'a str, BindingId);
 fn keymap(bindings: &[Put]) -> Keymap {
     let mut map = Keymap::default();
     for &(scope, origin, written, id) in bindings {
-        map.put(Mode::Normal, scope, origin, binding(id, written, None));
+        map.bindings.put(Mode::Normal, scope, origin, binding(id, written, None));
     }
     map
 }
@@ -33,7 +34,7 @@ fn keymap(bindings: &[Put]) -> Keymap {
 type Looked = (Option<BindingId>, bool);
 
 fn found(map: &Keymap, scopes: &[&str], typed: &str) -> Looked {
-    let found = map.lookup(Mode::Normal, scopes, typed);
+    let found = map.bindings.lookup(Mode::Normal, scopes, typed);
     (found.exact.map(|binding| binding.id), found.longer)
 }
 
@@ -56,9 +57,9 @@ fn a_key_finds_the_binding_of_the_order_of_lookup() {
 #[test]
 fn a_binding_that_goes_leaves_the_one_of_a_lower_origin() {
     let mut map = keymap(&[("global", Origin::Default, "x", 1), ("global", Origin::User, "x", 2)]);
-    map.remove(Mode::Normal, "global", Origin::User, &keys("x"));
+    map.bindings.remove(Mode::Normal, "global", Origin::User, &keys("x"));
     assert_eq!(found(&map, &["global"], "x"), (Some(1), false));
-    map.remove(Mode::Normal, "global", Origin::Default, &keys("x"));
+    map.bindings.remove(Mode::Normal, "global", Origin::Default, &keys("x"));
     assert_eq!(found(&map, &["global"], "x"), (None, false));
 }
 
@@ -67,7 +68,7 @@ fn a_new_leader_moves_each_binding_on_it() {
     let mut map = keymap(&[("global", Origin::Default, "<leader> m", 1)]);
     assert_eq!(found(&map, &["global"], "<Space>m"), (Some(1), false));
     assert_eq!(found(&map, &["global"], "<Space>"), (None, true));
-    map.set_leaders(keys(","), keys("\\"));
+    map.bindings.set_leaders(keys(","), keys("\\"));
     assert_eq!(found(&map, &["global"], ",m"), (Some(1), false));
     assert_eq!(found(&map, &["global"], "<Space>"), (None, false));
 }
@@ -81,9 +82,9 @@ fn native(rows: &[Id], master: Option<Id>) -> Native {
 fn fed_keymap() -> Keymap {
     let mut map = Keymap::default();
     for (id, written, command) in [(1, "j", Some("cursor.down")), (2, "g g", Some("cursor.first_part")), (3, "x", None)] {
-        map.put(Mode::Normal, "global", Origin::Default, binding(id, written, command));
+        map.bindings.put(Mode::Normal, "global", Origin::Default, binding(id, written, command));
     }
-    map.set_native(SEAT, Some(native(&[1, 2], None)));
+    map.seats.set_native(SEAT, Some(native(&[1, 2], None)));
     map
 }
 
@@ -93,7 +94,10 @@ fn feed_all(map: &mut Keymap, typed: &[&str]) -> Vec<String> {
     typed
         .iter()
         .map(|key| match map.feed(SEAT, key, 0.0) {
-            Fed::Runs { action, count, before, .. } => format!("run {action:?} {count:?} after {before:?}"),
+            Fed::Runs { action, .. } => {
+                let typed = map.seats.ran(SEAT);
+                format!("run {action:?} {:?} after {:?}", typed.count, typed.keys)
+            }
             Fed::Waits { .. } => "wait".into(),
             Fed::Dropped { .. } => "drop".into(),
             Fed::Lua => "lua".into(),
@@ -101,9 +105,16 @@ fn feed_all(map: &mut Keymap, typed: &[&str]) -> Vec<String> {
         .collect()
 }
 
+/// The keys, the count and the time of the hint that wait for Lua.
+type Left = Option<(Vec<String>, Option<u32>, Option<f64>)>;
+
 /// A case of the keys of a seat: its name, the keys typed, what the kernel
 /// did with each key, and the keys that wait for Lua at the end.
-type Typed<'a> = (&'a str, &'a [&'a str], &'a [&'a str], Option<Typing>);
+type Typed<'a> = (&'a str, &'a [&'a str], &'a [&'a str], Left);
+
+fn left(map: &mut Keymap) -> Left {
+    map.seats.take_typing(SEAT).map(|typing| (typing.keys, typing.count, typing.hint_at))
+}
 
 #[test]
 fn a_key_goes_to_the_kernel_or_to_lua_by_the_keys_that_wait() {
@@ -118,36 +129,34 @@ fn a_key_goes_to_the_kernel_or_to_lua_by_the_keys_that_wait() {
             "a key of Lua leaves the count for Lua",
             &["2", "x"],
             &["wait", "lua"],
-            Some(Typing { keys: vec![], count: Some(2), hint_at: Some(500.0) }),
+            Some((vec![], Some(2), Some(500.0))),
         ),
         ("a register is for Lua", &["\""], &["lua"], None),
         (
             "a key with no binding after a wait leaves the keys for Lua",
             &["g", "q"],
             &["wait", "lua"],
-            Some(Typing { keys: keys("g"), count: None, hint_at: Some(500.0) }),
+            Some((keys("g"), None, Some(500.0))),
         ),
     ];
-    for (name, typed, want, left) in cases {
+    for (name, typed, want, left_want) in cases {
         let mut map = fed_keymap();
         assert_eq!(feed_all(&mut map, typed), want, "{name}");
-        assert_eq!(map.take_typing(SEAT), left, "{name}: what Lua goes on from");
+        assert_eq!(left(&mut map), left_want, "{name}: what Lua goes on from");
     }
 }
 
 #[test]
 fn with_no_shape_from_lua_each_key_is_for_lua() {
     let mut map = fed_keymap();
-    map.set_native(SEAT, None);
+    map.seats.set_native(SEAT, None);
     assert_eq!(feed_all(&mut map, &["2", "j"]), ["lua", "lua"]);
 }
 
 #[test]
-fn an_action_that_cannot_run_gives_its_keys_back() {
+fn after_a_key_of_lua_each_key_of_the_turn_is_for_lua() {
     let mut map = fed_keymap();
-    feed_all(&mut map, &["3", "g", "g"]);
-    map.give_back(SEAT, keys("g"), Some(3));
-    assert_eq!(map.take_typing(SEAT), Some(Typing { keys: keys("g"), count: Some(3), hint_at: None }));
+    assert_eq!(feed_all(&mut map, &["x", "j", "2", "j"]), ["lua", "lua", "lua", "lua"]);
 }
 
 fn project(clips: &[(f64, f64)]) -> Project {

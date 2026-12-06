@@ -16,17 +16,20 @@ local record M
   run: function(name: string, count?: integer)
 end
 
---- Run a built-in action of paw by the name of its command, `count` times.
---- A key that you map to such a command runs in the kernel too, with no
---- Lua:
+--- Run a built-in action of paw by the name of its command, `count` times:
 ---   paw.keymap.set("<C-n>", function() paw.action.run("cursor.down", 2) end)
 --- The kernel has `cursor.down`, `cursor.up`, `cursor.first_part`,
---- `cursor.last_part`, `cursor.next_clip` and `cursor.prev_clip` in the
---- arrange view. Any other command, or a view where the kernel cannot run
---- it, runs as `:name` does.
+--- `cursor.last_part`, `cursor.next_clip` and `cursor.prev_clip`. It runs
+--- them when the arrange view is alone on the screen and has the keyboard,
+--- with no fold, no open lane and no bound of time. Any other command, or
+--- another view, runs as `:name` does.
+---
+--- A key mapped to a function always calls Lua, as above. A key mapped to
+--- the name of the command, as `paw.keymap.set("<C-n>", "cursor.down")`,
+--- runs in the kernel with no call into Lua when the view is as above and
+--- no other key waits in Lua.
 function M.run(name: string, count?: integer)
-  api.keymap_native(native.shape())
-  if not api.action_run(name, count) then
+  if not api.action_run(name, count, native.shape()) then
     paw.commands.exec(name, {count = count})
   end
 end

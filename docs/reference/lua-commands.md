@@ -125,7 +125,15 @@ When more than one mapping has the typed keys, paw picks one in this order:
 3. In one scope, your own mapping wins over the mapping of an extension, and the mapping of an extension wins over the mapping that paw has by default. A mapping from `init.lua`, a command or a script is your own, also when an extension that loads later maps the same keys. Of two mappings of the same kind, the one made last wins.
 4. When a longer mapping in any scope starts with the typed keys, paw waits for the next key.
 
-`paw.action.run(name, count)` runs a built-in action of paw by the name of its command, such as `cursor.down`. A key that you map to `cursor.down`, `cursor.up`, `cursor.first_part`, `cursor.last_part`, `cursor.next_clip` or `cursor.prev_clip` runs in the kernel in the arrange view, with no Lua.
+`paw.action.run(name, count)` runs a built-in action of paw by the name of its command, such as `cursor.down`. The built-in actions are `cursor.down`, `cursor.up`, `cursor.first_part`, `cursor.last_part`, `cursor.next_clip` and `cursor.prev_clip`.
+
+A key that you map to the name of one of these commands, as in `paw.keymap.set("<C-n>", "cursor.down")`, runs in the kernel with no Lua when all of these are true:
+
+- The arrange view is alone on the screen and has the keyboard.
+- No part is folded, no lane is open and no bound of time is set.
+- No other key waits in Lua.
+
+Else the key runs in Lua, as before. A key that you map to a function always runs in Lua, also when the function calls `paw.action.run`.
 
 ### Operators and text objects
 

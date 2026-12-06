@@ -8,7 +8,7 @@ local type kernel_events = require("paw.events.kernel")
 local record api
    version: string
    limit_async: boolean
-   action_run: function(name: string, count?: integer): boolean
+   action_run: function(name: string, count?: integer, native?: types.Native): boolean
    api_consts: function(): string
    api_functions: function(): string
    api_schema: function(): string
@@ -220,7 +220,7 @@ local record api
    hl_id: function(name: string): integer
    hl_set: function(name: string, def: string | types.CellStyle, full?: string | types.CellStyle)
    inflate: function(data: string, format: string): string, integer | string
-   input_keys: function(keys: {string}): types.KernelCalls
+   input_keys: function(keys: {string}, one_turn?: boolean): types.KernelCalls
    input_levels: function(): {number}
    json_array: function<T>(t?: {T}): {T}
    json_decode: function(text: string): any, string

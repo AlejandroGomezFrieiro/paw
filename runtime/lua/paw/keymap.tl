@@ -2065,7 +2065,7 @@ end
 local next_key: {function()} = {}
 
 --- Go on from the keys that wait in the kernel: a count and the keys of a
---- mapping that waits, which the kernel took (crates/paw-core/src/keymap/native.rs).
+--- mapping that waits, which the kernel took (crates/paw-core/src/keymap/seats.rs).
 local function adopt_typing()
   local typed = api.keymap_typing_take()
   if not typed then
@@ -2587,7 +2587,7 @@ function M.defaults_done()
 end
 
 --- The keys that wait in the kernel, when nothing waits here
---- (crates/paw-core/src/keymap/native.rs).
+--- (crates/paw-core/src/keymap/seats.rs).
 kernel_typing = function(): types.Typing
   if #pending > 0 or count or register or op then
     return nil
