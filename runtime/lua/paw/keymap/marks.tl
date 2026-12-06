@@ -149,8 +149,10 @@ local function append(list: Places, here: Place)
   end
 end
 
---- Remember where the cursor is before it goes somewhere far away.
-function M.push_jump()
+--- Remember where the cursor is before it goes somewhere far away, or the
+--- place `from` of the grid of the focused view (a jump that the kernel
+--- made, crates/paw-core/src/keymap.rs).
+function M.push_jump(from?: Place)
   local g = M.grid()
   if not g then
     return
@@ -164,7 +166,10 @@ function M.push_jump()
     end
     list.at = nil
   end
-  append(list, spot(g))
+  if from and paw.scope then
+    from.scoped, from.scope = true, paw.scope.current()
+  end
+  append(list, from or spot(g))
 end
 
 --- Return through the places of the jumps (with a negative `n`, go forward again).

@@ -222,6 +222,7 @@ impl Kernel {
             scenes: Default::default(),
             views: RefCell::default(),
             view_state: RefCell::default(),
+            keymap: RefCell::default(),
             control_reads: RefCell::default(),
             calls: Default::default(),
             env: Env {
@@ -270,6 +271,7 @@ impl Kernel {
         self.shared.timers.queue.borrow_mut().clear();
         *self.shared.views.borrow_mut() = crate::views::Views::default();
         self.shared.view_state.borrow_mut().lua_started();
+        *self.shared.keymap.borrow_mut() = crate::keymap::Keymap::default();
         // Extensions get the whole standard library, including `ffi` and `debug`.
         // SAFETY: the kernel's own Lua, as trusted as a user's extension; it is used only on
         // this thread, and the watchdog is detached from the old state before the new one

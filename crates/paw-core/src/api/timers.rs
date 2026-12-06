@@ -37,6 +37,24 @@ pub(crate) struct Timers {
     pub next_id: Cell<u64>,
 }
 
+/// Start a timer that runs `func` after `ms` milliseconds, and again each
+/// `ms` with `repeat`. Gives its id.
+fn push_timer(sh: &Shared, ms: f64, repeat: bool, idle: bool, func: Rc<mlua::RegistryKey>) -> u64 {
+    let id = sh.timers.next_id.get() + 1;
+    sh.timers.next_id.set(id);
+    let period = super::millis(ms);
+    // A repeating timer with no period would starve everything else.
+    let repeat = repeat.then(|| period.max(Duration::from_millis(1)));
+    sh.timers.queue.borrow_mut().push(Timer { id, due: sh.clock.now() + period, repeat, idle, func });
+    id
+}
+
+/// Start a timer of the kernel that runs the Lua function `func` once
+/// after `ms` milliseconds.
+pub(crate) fn start_timer(sh: &Shared, ms: f64, func: Rc<mlua::RegistryKey>) {
+    push_timer(sh, ms, false, false, func);
+}
+
 /// The most sound that one `wait_blocks` plays: a count past it is a
 /// mistake, which would keep the main loop busy for ever.
 const MOST_BLOCKS_TIME: Duration = Duration::from_secs(60);
@@ -180,14 +198,7 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
         // @param func function()
         fn timer_start(lua, sh, (ms, repeat, func, idle) => (f64, bool, Function, Option<bool>)) {
             let func = Rc::new(lua.create_registry_value(func)?);
-            let id = sh.timers.next_id.get() + 1;
-            sh.timers.next_id.set(id);
-            let period = super::millis(ms);
-            // A repeating timer with no period would starve everything else.
-            let repeat = repeat.then(|| period.max(Duration::from_millis(1)));
-            let idle = idle.unwrap_or(false);
-            sh.timers.queue.borrow_mut().push(Timer { id, due: sh.clock.now() + period, repeat, idle, func });
-            Ok(id)
+            Ok(push_timer(&sh, ms, repeat, idle.unwrap_or(false), func))
         }
         // @return nil
         fn timer_stop(_, sh, id => u64) {

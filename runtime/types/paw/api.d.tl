@@ -8,6 +8,7 @@ local type kernel_events = require("paw.events.kernel")
 local record api
    version: string
    limit_async: boolean
+   action_run: function(name: string, count?: integer, native?: types.Native): boolean
    api_consts: function(): string
    api_functions: function(): string
    api_schema: function(): string
@@ -219,12 +220,24 @@ local record api
    hl_id: function(name: string): integer
    hl_set: function(name: string, def: string | types.CellStyle, full?: string | types.CellStyle)
    inflate: function(data: string, format: string): string, integer | string
-   input_keys: function(keys: {string}): types.KernelCalls
+   input_keys: function(keys: {string | types.MouseInput}, one_turn?: boolean): types.KernelCalls
    input_levels: function(): {number}
    json_array: function<T>(t?: {T}): {T}
    json_decode: function(text: string): any, string
    json_encode: function(value: any, pretty?: boolean): string
    kernel_calls: function(): types.KernelCalls
+   keymap_get: function(mode: types.Mode, scope: string, keys: string): integer
+   keymap_group: function(scope: string, keys: {string}, name?: string)
+   keymap_groups: function(): {string: {string: string}}
+   keymap_ids: function(mode?: types.Mode, scope?: string): {integer}
+   keymap_jumps_take: function(): {types.Cursor}
+   keymap_leaders: function(leader: {string}, local_: {string})
+   keymap_lookup: function(mode: types.Mode, scopes: {string}, keys: string): integer, boolean
+   keymap_native: function(native?: types.Native)
+   keymap_put: function(mode: types.Mode, scope: string, origin: types.Origin, binding: types.Binding)
+   keymap_remove: function(mode: types.Mode, scope: string, origin: types.Origin, keys: {string})
+   keymap_typing: function(): types.Typing
+   keymap_typing_take: function(): types.Typing
    kinds_list: function(family?: string): {types.KindInfo}
    kinds_put: function(family: string, name: string, spec: types.KindSpec, owner?: string)
    lane_add: function(part: integer, opts: types.LaneOptions): integer

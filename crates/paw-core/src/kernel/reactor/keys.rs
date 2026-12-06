@@ -1,0 +1,90 @@
+//! A key that a terminal sent: the kernel takes it when its keymap can
+//! (`crate::keymap`), else Lua takes it (`K.key` in paw/init.lua).
+
+use std::rc::Rc;
+
+use mlua::{Function, Table};
+
+use super::Reactor;
+use crate::api::{self, Entry};
+use crate::keymap::{Binding, Fed, Typing};
+
+/// A key that a listener of `key.pre` must hear goes to Lua.
+const KEY_PRE: &str = "key.pre";
+
+impl Reactor<'_> {
+    /// Take the key `key` in the kernel, or give it to Lua.
+    pub(super) fn key(&self, key: String) -> mlua::Result<()> {
+        let seat = self.shared.view_state.borrow().seat();
+        if self.shared.view_state.borrow().listens(KEY_PRE) {
+            self.shared.keymap.borrow_mut().seats.give_to_lua(seat);
+            return self.call::<()>(Entry::Key, key);
+        }
+        let now = self.shared.clock.now().as_ms();
+        let fed = self.shared.keymap.borrow_mut().feed(seat, &key, now);
+        match fed {
+            Fed::Lua => self.call::<()>(Entry::Key, key),
+            Fed::Waits { hint, draws_all } => {
+                if let Some(delay) = hint {
+                    self.redraw_after(delay + 1.0)?;
+                }
+                self.frame_of_wait(draws_all);
+                Ok(())
+            }
+            Fed::Dropped { draws_all } => {
+                self.frame_of_wait(draws_all);
+                Ok(())
+            }
+            Fed::Runs { action, binding } => {
+                if api::run_action(self.shared, action, binding.jump) {
+                    let typed = self.shared.keymap.borrow_mut().seats.ran(seat);
+                    self.ran(&binding, &typed, &key);
+                    Ok(())
+                } else {
+                    self.shared.keymap.borrow_mut().seats.give_to_lua(seat);
+                    self.call::<()>(Entry::Key, key)
+                }
+            }
+        }
+    }
+
+    /// The undo step, the log and the frame of a binding that the kernel
+    /// ran after the keys `typed`, as `paw.keymap` gives them to a key that
+    /// Lua runs.
+    fn ran(&self, binding: &Rc<Binding>, typed: &Typing, key: &str) {
+        {
+            let mut session = self.shared.session.borrow_mut();
+            if binding.log.is_some() {
+                session.doc.undo_label(None);
+                session.doc.undo_label(binding.desc.clone());
+            }
+            session.doc.undo_keys(typed.typed(key));
+        }
+        if let Some(line) = &binding.log {
+            self.shared.log(tracing::Level::DEBUG, line.clone());
+        }
+        api::ask_redraw(self.shared);
+    }
+
+    /// The frame of a key that only waits: the lines that show the keys,
+    /// or the whole screen when the list of the keys that can follow is
+    /// up or a title bar shows them.
+    fn frame_of_wait(&self, draws_all: bool) {
+        if draws_all {
+            api::ask_redraw(self.shared);
+        } else {
+            api::ask_redraw_line(self.shared);
+        }
+    }
+
+    /// Draw the screen again after `ms` milliseconds: the list of the
+    /// keys that can follow then shows. The timer runs `ui_redraw` of
+    /// `paw.api`, as a timer of `paw.defer` would.
+    fn redraw_after(&self, ms: f64) -> mlua::Result<()> {
+        let loaded: Table = self.lua.globals().get::<Table>("package")?.get("loaded")?;
+        let redraw: Function = loaded.get::<Table>("paw.api")?.get("ui_redraw")?;
+        let func = Rc::new(self.lua.create_registry_value(redraw)?);
+        api::start_timer(self.shared, ms, func);
+        Ok(())
+    }
+}

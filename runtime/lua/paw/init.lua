@@ -50,6 +50,8 @@ paw.defer, paw.every, paw.cancel, paw.wait = timers.defer, timers.every, timers.
 paw.slices = require("paw.slices")
 -- The garbage collector runs at all times (paw/collector.tl).
 local collector = require("paw.collector")
+--- What the kernel can do with the next keys (paw/keymap/native.tl), once the runtime has started.
+local keys_native
 -- What paw works out from the project (paw/derived.tl): `settle` gives it
 -- the events of the kernel before it sends them.
 local derived = require("paw.derived")
@@ -358,6 +360,8 @@ function K.startup()
   -- Searching the project: queries over its tree, and its text.
   paw.query = require("paw.query")
   paw.grep = require("paw.grep")
+  keys_native = require("paw.keymap.native")
+  paw.action = require("paw.action")
   require("paw.structure")
   -- The manual inside the program (`:help`).
   paw.markdown = require("paw.markdown")
@@ -374,6 +378,8 @@ function K.startup()
   -- Extensions that wait for their first use (paw/lazy.tl).
   paw.ext.lazy = require("paw.lazy")
   local env = api.env()
+  -- The keys mapped from now on are the user's or an extension's, not paw's own.
+  paw.keymap.defaults_done()
   -- Extensions the program was built with (`paw.withExtensions` in the
   -- flake): part of the program, so loaded with `--clean` too.
   paw.ext.load_packaged(os.getenv("PAW_EXTENSIONS"))
@@ -491,6 +497,7 @@ function K.close_turn()
   paw.limit.guard("the end of a turn", paw.hooks.turn)
   if paw.scene then paw.limit.guard("sending scenes", paw.scene.turn) end
   if paw.remote and paw.remote.turn then paw.limit.guard("sending the state", paw.remote.turn) end
+  if keys_native then paw.limit.guard("the keys for the kernel", keys_native.turn) end
   collector.turn()
 end
 

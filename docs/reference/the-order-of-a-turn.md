@@ -14,7 +14,8 @@ paw does its work in turns, and each turn runs the same steps in the same order.
     1. paw sends the edits of the turn to the engine. Automation that a control holds is written, and the media files are read ahead of the playhead.
     2. paw sends the change events of the edits to their handlers. A handler can edit the project too, and paw then sends the events of those edits, for up to 64 rounds.
     3. paw sends `edit.before`, `edit.after`, `selection.changed`, `view.opened` and `view.closed`. Then it sends the scenes and the state to the connections.
-    4. paw closes the undo step. The edits of the turn are one step.
+    4. paw tells the kernel whether it can take the next keys by itself. It can when the arrange view is alone on the screen and has the keyboard, with no fold, no open lane, no bound of time and no key that waits in Lua. Then a count and the moves `j`, `k`, `gg`, `G`, `w` and `b` run with no Lua. Each other key goes to Lua, and so does each key that comes after it in the same turn. paw also puts the places that those moves jumped from on the jump list.
+    5. paw closes the undo step. The edits of the turn are one step.
 6. **Wait.** paw waits until a message comes, work in the background ends, or the next timer is due. Each background job wakes paw when it ends. While a plugin window is open or a plugin asks for a call, paw also takes a turn about 60 times a second. When nothing is due and nothing runs, paw sleeps until something happens.
 
 After a turn that changed the screen, paw draws it again on each terminal. paw lays out the windows and draws their edges. A view draws only a window that changed, and the other windows keep their cells (see [A stamp for each window](lua-views.md#a-stamp-for-each-window)).

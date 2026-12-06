@@ -68,8 +68,14 @@ impl Cursor {
 
 /// The beat of a tick.
 #[expect(clippy::cast_precision_loss, reason = "a tick of a project is far under 2^52")]
-fn beat_of(tick: i64) -> f64 {
+pub(crate) fn beat_of(tick: i64) -> f64 {
     tick as f64 / f64::from(TPQ)
+}
+
+/// The nearest tick of a beat (`paw.timegrid.tick`).
+#[expect(clippy::cast_possible_truncation, reason = "a beat of a project is far under 2^52 ticks")]
+pub(crate) fn tick_of(beat: f64) -> i64 {
+    (beat * f64::from(TPQ) + 0.5).floor() as i64
 }
 
 /// How far a window of a view is scrolled: `left` along the columns (a
@@ -360,6 +366,11 @@ impl ViewStates {
         } else {
             self.listened.0.remove(pattern);
         }
+    }
+
+    /// True if a Lua listener of the event `name` or of its family exists.
+    pub(crate) fn listens(&self, name: &str) -> bool {
+        self.listened.hears(name)
     }
 
     /// A new Lua state has no listener, no window and no seat but the

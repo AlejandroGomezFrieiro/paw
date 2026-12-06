@@ -24,6 +24,8 @@ local record M
     put: function(self: Registry<T>, key: string, value: T, owner?: string)
     remove: function(self: Registry<T>, key: string): T
     get: function(self: Registry<T>, key: string): T
+    stack: function(self: Registry<T>, key: string): {T}
+    remove_value: function(self: Registry<T>, key: string, value: T): boolean
     owner: function(self: Registry<T>, key: string): string
     entries: function(self: Registry<T>): {string: T}
     unload_at: function(self: Registry<T>, key: string, owner: string): integer
