@@ -76,6 +76,8 @@ local type MidifileModule = require("paw.midifile")
 local sources = require("paw.pick.sources")
 local registry = require("paw.registry")
 local type SourcesModule = require("paw.pick.sources")
+local type BufModule = require("paw.buf")
+local type DrawModule = require("paw.draw")
 
 --- An item of a picker that is a table, as this module reads one that the
 --- picker gives no `format`: its `text`, its `name`, or its first value.
@@ -108,39 +110,18 @@ local type PickFn = function(extra: contracts.PickExtra): contracts.PickInfo
 
 --- How a query is read: letters in order (`fuzzy`), each word as it is
 --- written (`exact`), or a regular expression (`regex`).
-local enum Mode
-  "fuzzy" "exact" "regex"
-end
+local type Mode = types.PickMode
 
---- How a term of a query matches.
-local enum TermKind
-  "fuzzy" "exact" "prefix" "suffix" "regex"
-end
-
---- A term of a query: a word, or the whole query as a regular expression
---- (`find`, or `invalid` when it does not read).
-local record Term
-  kind: TermKind
-  text: string
-  exact: boolean
-  negate: boolean
-  find: function(text: string): integer, integer
-  invalid: string
-end
-
---- An item with its line: the text shown and matched, lowered, and its
---- place in the list; the part that counts first (`primary`) and the whole
---- text a query matches (`hay`) when the picker gives them; and its score.
+--- An item with its line: the text shown and matched, its place in the
+--- list (from 1, as the kernel numbers the lines), the part that counts
+--- first and the whole text that a query matches when the picker gives
+--- them.
 local record Entry
   item: Item
   text: string
-  low: string
   index: integer
   primary: string
   hay: string
-  hay_low: string
-  score: number
-  finish: integer
 end
 
 --- An item that matches (`paw.pick.filter`), with its line and score.
@@ -150,28 +131,19 @@ local record Match<T>
   score: number
 end
 
---- An open picker: its source, what is typed (a character each), the
---- entries and those that match, the selection and the top row shown, the
---- lines marked, the mode, and what it hears.
+--- An open picker: its source and its entries. The kernel keeps what is
+--- typed, the mode, the matches, the selection and the marks
+--- (`paw.api.pick_state`). Lua keeps the note, the steps through what was
+--- typed before, and what it hears.
 local record Picker
   spec: Source
   source: string
-  prompt: string
-  query: {string}
   entries: {Entry}
-  matches: {Entry}
-  selected: integer
-  top: integer
   multi: boolean
-  marked: {Entry: boolean}
-  last_query: string
-  last_mode: Mode
-  mode: Mode
   footer: string
   note: string
-  rows: integer
-  list_y: integer
   history_at: integer
+  history_query: string
   typed: string
   hear_timer: integer
   more_job: slices.Job
@@ -290,6 +262,7 @@ local record Paw is partial.Paw
   regex: RegexModule
   midifile: MidifileModule
   address: A
+  draw: DrawModule
 end
 local paw = (_G as {string:Paw}).paw
 
@@ -298,8 +271,6 @@ local record M
   type Item = Item
   type Source = Source
   type Mode = Mode
-  type TermKind = TermKind
-  type Term = Term
   type Entry = Entry
   type Match<T> = Match<T>
   type TextOf<T> = TextOf<T>
@@ -327,259 +298,24 @@ local record M
 end
 M.sources = registry.new("pickers", "picker sources")
 
-local byte, lower, sub = string.byte, string.lower, string.sub
 local floor, max, min = math.floor, math.max, math.min
 
 -- Matching ---------------------------------------------------------------------
 --
--- The scoring follows fzf's: every matched character is worth `MATCH`, a gap
--- costs `GAP_START` and `GAP_EXTEND` for each further character skipped, and a
--- character earns a bonus for where it is: after a space, a separator or at the
--- start of a word, at a lower-to-upper case change, or when it carries on a run
--- of consecutive matches. The first character's bonus counts double. Of all the
--- ways the query can be found in a line, the best scoring one is taken. Equal
--- scores go to the match nearer the start, then to the shorter line.
-
-local MATCH, GAP_START, GAP_EXTEND = 16, -3, -1
-local BONUS_BOUNDARY = MATCH / 2                         -- 8: start of a word
-local BONUS_WHITE = BONUS_BOUNDARY + 2                   -- 10: after a space
-local BONUS_DELIMITER = BONUS_BOUNDARY + 1               -- 9: after / : , ; |
-local BONUS_NONWORD = BONUS_BOUNDARY                     -- 8: punctuation itself
-local BONUS_CAMEL = BONUS_BOUNDARY + GAP_EXTEND          -- 7: aB, a1
-local BONUS_CONSECUTIVE = -(GAP_START + GAP_EXTEND)      -- 4
-local FIRST_MULTIPLIER = 2
-local NONE = -1e9
-
--- Character classes, by byte.
-local WHITE, NONWORD, DELIM, LOWER, UPPER, NUMBER = 0, 1, 2, 3, 4, 5
-local class: {integer: integer} = {}
-for b = 0, 255 do
-  local c = NONWORD
-  if b == 32 or b == 9 or b == 10 or b == 13 then
-    c = WHITE
-  elseif b >= 97 and b <= 122 or b >= 128 then
-    c = LOWER   -- bytes of non-ASCII characters count as letters
-  elseif b >= 65 and b <= 90 then
-    c = UPPER
-  elseif b >= 48 and b <= 57 then
-    c = NUMBER
-  elseif b == 47 or b == 58 or b == 44 or b == 59 or b == 124 then
-    c = DELIM
-  end
-  class[b] = c
-end
-
-local function bonus_for(prev: integer, cur: integer): number
-  if cur > DELIM then
-    if prev == WHITE then return BONUS_WHITE end
-    if prev == DELIM then return BONUS_DELIMITER end
-    if prev == NONWORD then return BONUS_BOUNDARY end
-  end
-  if prev == LOWER and cur == UPPER or prev ~= NUMBER and cur == NUMBER then return BONUS_CAMEL end
-  if cur == NONWORD or cur == DELIM then return BONUS_NONWORD end
-  if cur == WHITE then return BONUS_WHITE end
-  return 0
-end
-
-local bonus_table: {integer: {integer: number}} = {}
-for prev = 0, 5 do
-  bonus_table[prev] = {}
-  for cur = 0, 5 do bonus_table[prev][cur] = bonus_for(prev, cur) end
-end
-
--- Scratch rows, reused for every line so that matching makes no garbage.
-local bonus: {integer: number} = {}
-local cmp: {integer: integer} = {}
-local first: {integer: integer} = {}
-local last: {integer: integer} = {}
-local prev_score: {integer: number} = {}
-local prev_run: {integer: integer} = {}
-local score_row: {integer: number} = {}
-local run_row: {integer: integer} = {}
-
---- Score one term (no spaces) against a line. `text` is the line as it is
---- compared: lowered when the term is. Returns the score, or nil when the term
---- is not in the line. With `trace` a table, fills it with the byte positions
---- matched.
-local function match_term(term: string, text: string, orig: string, trace?: {integer}): number, integer
-  local m, n = #term, #text
-  if m == 0 then return 0 end
-  if m > n then return nil end
-  -- Where each character of the term can first and last be, which also
-  -- rejects lines that do not hold the term as a subsequence.
-  local j = 1
-  for i = 1, m do
-    local c = byte(term, i)
-    while j <= n and byte(text, j) ~= c do j = j + 1 end
-    if j > n then return nil end
-    first[i] = j
-    j = j + 1
-  end
-  j = n
-  for i = m, 1, -1 do
-    local c = byte(term, i)
-    while byte(text, j) ~= c do j = j - 1 end
-    last[i] = j
-    j = j - 1
-  end
-
-  local lo, hi = first[1], last[m]
-  local prev_class = lo > 1 and class[byte(orig, lo - 1)] or WHITE
-  for k = lo, hi do
-    local cur = class[byte(orig, k)]
-    bonus[k] = bonus_table[prev_class][cur]
-    prev_class = cur
-    cmp[k] = byte(text, k)
-  end
-
-  -- prev_score[k]: best score with term[i-1] matched at k; run: length of the
-  -- run of consecutive matches ending there.
-  local from: {{integer: integer}} = trace and {} or nil
-  local c1 = byte(term, 1)
-  for k = lo, hi do
-    if k >= first[1] and k <= last[1] and cmp[k] == c1 then
-      prev_score[k], prev_run[k] = MATCH + bonus[k] * FIRST_MULTIPLIER, 1
-    else
-      prev_score[k], prev_run[k] = NONE, 0
-    end
-  end
-  if from then
-    from[1] = {}
-  end
-  for i = 2, m do
-    local c = byte(term, i)
-    local a, b = first[i], last[i]
-    local gap, gap_at = NONE, 0   -- best of prev_score[k] less the gap up to here
-    local row_from: {integer: integer} = from and {} or nil
-    if from then from[i] = row_from end
-    for k = lo, hi do
-      -- Bring the gap candidate forward to column k: a match of the
-      -- previous character two or more columns back.
-      if k - 2 >= lo then
-        local p = prev_score[k - 2]
-        if gap ~= NONE then gap = gap + GAP_EXTEND end
-        if p ~= NONE and p + GAP_START > gap then gap, gap_at = p + GAP_START, k - 2 end
-      end
-      local s: number = NONE
-      local r = 0
-      local src: integer = nil
-      if k >= a and k <= b and cmp[k] == c then
-        local own = bonus[k]
-        local d = k > lo and prev_score[k - 1] or NONE
-        if d ~= NONE then
-          local run = prev_run[k - 1]
-          local start_bonus = bonus[k - run]
-          local bb = own
-          if own >= BONUS_BOUNDARY and own > start_bonus then
-            run = 0   -- a new word starts here: a run of its own
-          else
-            bb = max(own, BONUS_CONSECUTIVE, start_bonus)
-          end
-          s, r, src = d + MATCH + bb, run + 1, k - 1
-        end
-        if gap ~= NONE and gap + MATCH + own > s then
-          s, r, src = gap + MATCH + own, 1, gap_at
-        end
-      end
-      score_row[k], run_row[k] = s, r
-      if row_from then row_from[k] = src end
-    end
-    for k = lo, hi do
-      prev_score[k], prev_run[k] = score_row[k], run_row[k]
-    end
-  end
-  local best: number = NONE
-  local at: integer = nil
-  for k = lo, hi do
-    if prev_score[k] > best then best, at = prev_score[k], k end
-  end
-  if best == NONE then return nil end
-  local finish = at
-  if trace then
-    for i = m, 1, -1 do
-      trace[#trace + 1] = at
-      at = i > 1 and from[i][at] or nil
-    end
-  end
-  return best, finish
-end
-
 -- The ways a query is read: "fuzzy" (letters in order, with fzf's `'`,
 -- `^`, `$` and `!` before or after a word), "exact" (each word as it is
 -- written, anywhere) and "regex" (the whole query, `paw.regex`).
 M.MODES = { "fuzzy", "exact", "regex" }
 
---- Split a query into terms. A term with a capital letter is matched as
---- typed; one without ignores case. In fuzzy mode a term may say how it
---- matches, as in fzf: `'word` as written, `^word` at the start of the
---- line, `word$` at its end, `!word` not in the line (`!^word`, `!word$`).
-local function terms_of(query: string, mode?: Mode): {Term}
-  local out: {Term} = {}
-  if mode == "regex" then
-    if query:match("%S") then
-      local re, err = paw.regex.try(query)
-      out[1] = { kind = "regex", invalid = err, text = query,
-        find = re and function(s: string): integer, integer return re:find(s) end or nil }
-    end
-    return out
-  end
-  for word in query:gmatch("%S+") do
-    local kind: TermKind = mode == "exact" and "exact" or "fuzzy"
-    local negate = false
-    if mode ~= "exact" then
-      if #word > 1 and sub(word, 1, 1) == "!" then negate, word, kind = true, sub(word, 2), "exact" end
-      if #word > 1 and sub(word, 1, 1) == "'" then
-        kind, word = "exact", sub(word, 2)
-      elseif #word > 1 and sub(word, 1, 1) == "^" then
-        kind, word = "prefix", sub(word, 2)
-      elseif #word > 1 and sub(word, -1) == "$" then
-        kind, word = "suffix", sub(word, 1, -2)
-      end
-    end
-    out[#out + 1] = { text = word, exact = word:find("%u") ~= nil, kind = kind, negate = negate }
-  end
-  return out
-end
-
---- Score a term that is not fuzzy: the place it is found, worth what the
---- same characters in a run would be, with the bonus of where it starts.
-local function match_plain(term: Term, text: string, orig: string, trace?: {integer}): number, integer
-  local a, b: integer, integer
-  if term.invalid then
-    return nil
-  elseif term.kind == "regex" then
-    a, b = term.find(orig)
-    if a and b < a then b = a end
-  elseif term.kind == "prefix" then
-    if sub(text, 1, #term.text) == term.text then a, b = 1, #term.text end
-  elseif term.kind == "suffix" then
-    if #term.text <= #text and sub(text, -#term.text) == term.text then a, b = #text - #term.text + 1, #text end
-  else
-    a, b = text:find(term.text, 1, true)
-  end
-  if term.negate then return (not a) and 0 or nil, 0 end
-  if not a then return nil end
-  local prev = a > 1 and class[byte(orig, a - 1)] or WHITE
-  local start = bonus_table[prev][class[byte(orig, a)] or WHITE] or 0
-  if trace then
-    for k = a, b do trace[#trace + 1] = k end
-  end
-  return (b - a + 1) * (MATCH + BONUS_CONSECUTIVE) + start * FIRST_MULTIPLIER, b
-end
-
---- Score one term of any kind against a line; `low` is the line lowered.
-local function score_term(term: Term, orig: string, low: string, trace?: {integer}): number, integer
-  local text = term.exact and orig or low
-  if term.kind == "fuzzy" then return match_term(term.text, text, orig, trace) end
-  return match_plain(term, text, orig, trace)
-end
-
---- Lower the text of the terms that ignore case, once.
-local function ready(terms: {Term}): {Term}
-  for _, term in ipairs(terms) do
-    if not term.exact and term.text and term.kind ~= "regex" then term.text = lower(term.text) end
-  end
-  return terms
+--- Where a regular expression is in `text`: the first and the last byte,
+--- or nil. A query of only spaces is everywhere.
+local function regex_span(query: string, text: string): integer, integer
+  if not query:match("%S") then return 0, 0 end
+  local re = paw.regex.try(query)
+  if not re then return nil end
+  local a, b = re:find(text)
+  if a and b < a then b = a end
+  return a, b
 end
 
 --- How well `query` matches `text`: a score, higher is better, and the byte
@@ -587,27 +323,20 @@ end
 --- Words of the query separated by spaces must each match. `mode` is one
 --- of `paw.pick.MODES`, "fuzzy" by default.
 ---   paw.pick.match("bs", "Bass Synth")   --> score, { 1, 6 }
-function M.match(query: string, text: string, want_positions?: boolean, mode?: Mode): number, {integer}
-  if want_positions == nil then want_positions = true end
-  local total: number = 0
-  local positions: {integer} = want_positions and {} or nil
-  local low = lower(text)
-  for _, term in ipairs(ready(terms_of(query, mode))) do
-    local s = score_term(term, text, low, positions)
-    if not s then return nil end
-    total = total + s
+function M.match(query: string, text: string, _want_positions?: boolean, mode?: Mode): number, {integer}
+  if mode ~= "regex" then return api.pick_match(query, text, mode) end
+  local a, b = regex_span(query, text)
+  if not a then return nil end
+  local positions: {integer} = {}
+  for k = a, b do
+    if k > 0 then positions[#positions + 1] = k end
   end
-  if positions then table.sort(positions) end
-  return total, positions
+  return #positions, positions
 end
 
---- Entries for a list of items: { item, text, low, index }, and `primary`
---- (lowered) when the picker says which part of a line counts first.
---- `search(item)` gives the whole text that a query matches, when the line
---- shows a part of it (a description cut to the width).
---- Fill the texts of an entry from its item: the line, lowered, the
---- primary part and the text a query matches. `entries_of` calls it for
---- each item, and an action with `refresh` calls it again.
+--- Fill the texts of an entry from its item: the line, the primary part
+--- and the text a query matches. `entries_of` calls it for each item, and
+--- an action with `refresh` calls it again.
 local function describe(e: Entry, format?: ItemText, primary?: ItemText, search?: ItemText)
   local item = e.item
   local text: string | Item
@@ -616,118 +345,31 @@ local function describe(e: Entry, format?: ItemText, primary?: ItemText, search?
   elseif item is Fields then
     text = item.text or item.name or item[1]
   end
-  local line = tostring(text == nil and item or text):gsub("[\r\n\t]", " ")
-  e.text, e.low = line, lower(line)
+  e.text = tostring(text == nil and item or text):gsub("[\r\n\t]", " ")
   if primary then e.primary = tostring(primary(item) or "") end
-  if search then
-    local hay = tostring(search(item) or line):gsub("[\r\n\t]", " ")
-    e.hay, e.hay_low = hay, lower(hay)
-  end
+  if search then e.hay = tostring(search(item) or e.text):gsub("[\r\n\t]", " ") end
 end
 
-local function entries_of(items: {Item}, format?: ItemText, primary?: ItemText, search?: ItemText): {Entry}
+local function entries_of(items: {Item}, format?: ItemText, primary?: ItemText, search?: ItemText, from?: integer): {Entry}
   local out: {Entry} = {}
   for i, item in ipairs(items) do
-    out[i] = { item = item, index = i }
+    out[i] = { item = item, index = (from or 0) + i }
     describe(out[i], format, primary, search)
   end
   return out
 end
 
--- What a match in an entry's primary part (a command's name, say) is worth
--- over one found only in the rest of the line.
-local PRIMARY_BONUS = 1000
-
--- A line holding every term as the start of a word ("send" in "Send the
--- part"), a primary part that starts with the term or is it: worth more
--- than the same letters scattered, and less than a match in the primary.
-local WORD_BONUS, PREFIX_BONUS, EXACT_BONUS = 200, 300, 600
-
--- What a picker's `boost` may add: more than the difference between two
--- matches in the same name, less than a prefix match is worth over one.
-local BOOST_MAX = 120
-
---- Whether `text` has `term` at the start of a word.
-local function starts_word(text: string, term: string): boolean
-  local from = 1
-  while true do
-    local at = text:find(term, from, true)
-    if not at then return false end
-    if at == 1 or not sub(text, at - 1, at - 1):match("%w") then return true end
-    from = at + 1
-  end
+--- The line of an entry for the kernel, with the boost of its item: what
+--- the picker adds to the score of a line that matches (what is used
+--- often, or belongs to the focused view).
+local function line_of(e: Entry, boost?: function(item: Item): number): types.PickLine
+  return { text = e.text, primary = e.primary, search = e.hay, boost = boost and boost(e.item) or nil }
 end
 
--- Equal scores go to the match that ends sooner, then to the shorter line.
-local function by_score(a: Entry, b: Entry): boolean
-  if a.score ~= b.score then return a.score > b.score end
-  if a.finish ~= b.finish then return a.finish < b.finish end
-  if #a.text ~= #b.text then return #a.text < #b.text end
-  return a.index < b.index
-end
-
---- Keep the entries that match `query`, best first. An empty query keeps
---- every entry, in its order.
-local function filter_entries(query: string, entries: {Entry}, mode?: Mode): {Entry}
-  local terms = ready(terms_of(query, mode))
-  if #terms == 0 then
-    local out: {Entry} = {}
-    for i, e in ipairs(entries) do
-      e.score, e.finish = 0, 0
-      out[i] = e
-    end
-    return out
-  end
-  -- A regex finds a place rather than ranks: the lines keep their order.
-  local plain = mode == "regex"
-  local out: {Entry} = {}
-  for _, e in ipairs(entries) do
-    local total: number = 0
-    local finish: integer = nil
-    for _, term in ipairs(terms) do
-      local s, at = score_term(term, e.hay or e.text, e.hay_low or e.low)
-      if not s then
-        total = nil
-        break
-      end
-      total, finish = total + s, finish or at
-    end
-    if plain then
-      total, finish = total and 0, 0
-    elseif total and e.primary then
-      local all = true
-      local low = lower(e.primary)
-      for _, term in ipairs(terms) do
-        if not term.negate and not score_term(term, e.primary, low) then
-          all = false
-          break
-        end
-      end
-      if all then
-        total = total + PRIMARY_BONUS
-        if #terms == 1 and (terms[1].exact and e.primary or low) == terms[1].text then
-          total = total + EXACT_BONUS
-        elseif #terms == 1 and sub(terms[1].exact and e.primary or low, 1, #terms[1].text) == terms[1].text then
-          total = total + PREFIX_BONUS
-        end
-      end
-    end
-    if total and not plain and not (e.primary and total >= PRIMARY_BONUS) then
-      local words = true
-      for _, term in ipairs(terms) do
-        if not term.negate and not starts_word(term.exact and (e.hay or e.text) or (e.hay_low or e.low), term.text) then
-          words = false
-          break
-        end
-      end
-      if words then total = total + WORD_BONUS end
-    end
-    if total then
-      e.score, e.finish = total, finish
-      out[#out + 1] = e
-    end
-  end
-  table.sort(out, by_score)
+local function lines_of(entries: {Entry}, spec?: Source): {types.PickLine}
+  local out: {types.PickLine} = {}
+  local boost = spec and spec.boost
+  for i, e in ipairs(entries) do out[i] = line_of(e, boost) end
   return out
 end
 
@@ -735,10 +377,17 @@ end
 --- `mode` is as `paw.pick.match` takes it.
 ---   paw.pick.filter("bass", { "Bass", "Bass Synth", "Drums" })
 function M.filter<T>(query: string, items: {T}, format?: TextOf<T>, primary?: TextOf<T>, mode?: Mode): {Match<T>}
-  local out: {Match<T>} = {}
   local entries = entries_of(items as {Item}, format as ItemText, primary as ItemText)
-  for i, e in ipairs(filter_entries(query, entries, mode)) do
-    out[i] = { item = e.item as T, text = e.text, score = e.score }
+  local out: {Match<T>} = {}
+  if mode == "regex" then
+    for _, e in ipairs(entries) do
+      if regex_span(query, e.text) then out[#out + 1] = { item = e.item as T, text = e.text, score = 0 } end
+    end
+    return out
+  end
+  for i, found in ipairs(api.pick_filter(query, lines_of(entries), mode)) do
+    local e = entries[found.line]
+    out[i] = { item = e.item as T, text = e.text, score = found.score }
   end
   return out
 end
@@ -754,56 +403,57 @@ seats.keep("pick",
 
 local view: contracts.View = { modal = true }
 
-local function chars_of(text: string): {string}
-  local out: {string} = {}
-  for ch in text:gmatch("[%z\1-\127\194-\244][\128-\191]*") do out[#out + 1] = ch end
-  return out
+--- What the kernel keeps of the open picker.
+local function state_of(): types.PickState
+  return api.pick_state()
 end
 
---- Whether a query typed on from `before` can only narrow what it matched:
---- in fuzzy and exact mode, unless a word says what must not be there or
---- what the line ends with.
-local function narrows(p: Picker, before: string, query: string): boolean
-  if before == "" or query:sub(1, #before) ~= before or p.mode == "regex" then return false end
-  return not (query:find("!", 1, true) or query:find("$", 1, true)) or p.mode == "exact"
+--- Lua filters the lines of a picker that ranks them itself, and a
+--- regular expression. The kernel filters the others.
+local function lua_filters(p: Picker, st: types.PickState): boolean
+  return p.spec.rank ~= nil or st.mode == "regex"
 end
 
+--- Filter the lines in Lua for what is typed, when Lua filters, and give
+--- the matches to the kernel. A picker may match and rank its items
+--- itself: `rank(item, query, line)` returns a score, higher first, or nil
+--- to leave the item out. With nothing typed the list keeps its own order.
 local function refilter(p: Picker)
-  local query = table.concat(p.query)
-  -- Typing on only narrows the matches (a longer term, another term, a
-  -- capital that makes a term match case), so start from the last ones.
-  local base = p.entries
-  if narrows(p, p.last_query, query) and p.last_mode == p.mode then base = p.matches end
-  p.last_mode = p.mode
-  -- A picker may match and rank its items itself: `rank(item, query, line)`
-  -- returns a score, higher first, or nil to leave the item out.
+  local st = state_of()
+  if not lua_filters(p, st) then return end
+  local query = st.query
+  local found: {types.PickMatch} = {}
   if p.spec.rank then
-    local kept: {Entry} = {}
-    for _, e in ipairs(base) do
-      e.score, e.finish = p.spec.rank(e.item, query, e.text), 0
-      if e.score then kept[#kept + 1] = e end
+    for _, e in ipairs(p.entries) do
+      local score = p.spec.rank(e.item, query, e.text)
+      if score then found[#found + 1] = { line = e.index, score = score } end
     end
-    -- With nothing typed the list keeps its own order.
-    if query ~= "" then table.sort(kept, by_score) end
-    p.matches = kept
-  else
-    p.matches = filter_entries(query, base, p.mode)
-    -- A picker may weigh its items by something besides the match (what is
-    -- used often, what belongs to the focused view): `boost(item)` is added
-    -- to the score, at most BOOST_MAX, so that exact and prefix matches stay first.
-    if p.spec.boost and query ~= "" and p.mode ~= "regex" then
-      for _, e in ipairs(p.matches) do e.score = e.score + min(max(p.spec.boost(e.item) or 0, 0), BOOST_MAX) end
-      table.sort(p.matches, by_score)
+    return api.pick_matches_set(found, query ~= "")
+  end
+  for _, e in ipairs(p.entries) do
+    if regex_span(query, e.hay or e.text) then
+      local a, b = regex_span(query, e.text)
+      found[#found + 1] = { line = e.index, span = a and a > 0 and { a, b } or nil }
     end
   end
-  p.last_query = query
-  p.selected, p.top = 1, 1
+  api.pick_matches_set(found, false)
 end
 
 local function current(p: Picker): Item, Entry
-  local e = p.matches[p.selected]
+  local st = state_of()
+  local e = st and st.current and p.entries[st.current]
   return e and e.item, e
 end
+
+local function move(by: integer)
+  local st = state_of()
+  if st.matched == 0 then return end
+  api.pick_set({ selected = (st.selected - 1 + by) % st.matched + 1 })
+end
+
+
+--- The row of the first line of the list in the float.
+local LIST_Y = 2
 
 -- Hearing ------------------------------------------------------------------------
 
@@ -879,8 +529,20 @@ local function toggle_hearing(p: Picker)
   api.ui_redraw()
 end
 
+--- Keep what is typed, the mode and the selection of the last picker,
+--- as `resume` opens it again.
+local function keep_for_resume(p: Picker, st: types.PickState)
+  if st and last_spec and last_spec.spec == p.spec then
+    last_spec.query, last_spec.mode, last_spec.selected = st.query, st.mode, st.selected
+  end
+end
+
 local function close(p: Picker)
-  if active == p then active = nil end
+  if active == p then
+    keep_for_resume(p, state_of())
+    active = nil
+    api.pick_close()
+  end
   if p.more_job and slices.job("pick") == p.more_job then slices.stop("pick") end
   if p.spec.audition then
     hush(p)
@@ -889,10 +551,18 @@ local function close(p: Picker)
   if paw.ui.float and paw.ui.float.name == "pick" then paw.ui.close() end
 end
 
+--- The entries marked, in their order.
+local function marked_entries(p: Picker, st: types.PickState): {Entry}
+  local out: {Entry} = {}
+  for i, line in ipairs(st.marked) do out[i] = p.entries[line] end
+  return out
+end
+
 local function choose_item(p: Picker)
   local item = current(p)
+  local marked = p.multi and marked_entries(p, state_of()) or {}
   local keep = p.hearing and p.hearing.keep
-  local kept = keep and item ~= nil and p.heard == item and not (p.multi and next(p.marked))
+  local kept = keep and item ~= nil and p.heard == item and #marked == 0
   close(p)
   if p.spec.audition then
     -- What was heard is what is kept, as the step that choosing it makes.
@@ -902,11 +572,9 @@ local function choose_item(p: Picker)
     end
     paw.audition.revert()
   end
-  if p.multi and next(p.marked) then
+  if #marked > 0 then
     local items: {Item} = {}
-    for _, e in ipairs(p.entries) do
-      if p.marked[e] then items[#items + 1] = e.item end
-    end
+    for i, e in ipairs(marked) do items[i] = e.item end
     if p.spec.on_choose_multi then return p.spec.on_choose_multi(items) end
     for _, it in ipairs(items) do p.spec.on_choose(it) end
     return
@@ -931,12 +599,6 @@ local function cancel(p: Picker)
   if p.spec.on_cancel then p.spec.on_cancel() end
 end
 
-local function move(p: Picker, by: integer)
-  local n = #p.matches
-  if n == 0 then return end
-  p.selected = (p.selected - 1 + by) % n + 1
-end
-
 local function action_of(p: Picker, key: string): contracts.PickAction<Item>
   local a = p.spec.actions and p.spec.actions[key]
   if a is contracts.PickAction<Item> then return a end
@@ -959,7 +621,7 @@ end
 
 --- Remember the query of a picker that was used, unless it is the last one.
 local function remember(p: Picker)
-  local query = table.concat(p.query)
+  local query = state_of().query
   if not query:match("%S") then return end
   local list = { query }
   for _, q in ipairs(history_of(p)) do
@@ -968,14 +630,22 @@ local function remember(p: Picker)
   paw.state["pick.history." .. source_key(p)] = list as util.Data
 end
 
+--- Type `query` in the picker, in place of what was typed.
+local function retype(p: Picker, query: string)
+  api.pick_set({ query = query })
+  refilter(p)
+end
+
 local function step_history(p: Picker, by: integer)
   local list = history_of(p)
   if #list == 0 then return paw.notify("nothing typed in this picker before", "warn") end
-  if not p.history_at then p.typed = table.concat(p.query) end
+  local typed = state_of().query
+  if p.history_at and typed ~= p.history_query then p.history_at = nil end
+  if not p.history_at then p.typed = typed end
   local at = max(0, min(#list, (p.history_at or 0) + by))
   p.history_at = at
-  p.query = chars_of(at == 0 and (p.typed or "") or list[at])
-  refilter(p)
+  p.history_query = at == 0 and (p.typed or "") or list[at]
+  retype(p, p.history_query)
 end
 
 -- Keys every picker has --------------------------------------------------------------
@@ -991,13 +661,10 @@ end
 --- The entries marked, in their order, or the one under the selection
 --- (with `all`, every one that matches).
 local function chosen_entries(p: Picker, all: boolean): {Entry}
-  local out: {Entry} = {}
-  for _, e in ipairs(p.entries) do
-    if p.marked[e] then out[#out + 1] = e end
-  end
+  local out = marked_entries(p, state_of())
   if #out == 0 then
     if all then
-      for i, e in ipairs(p.matches) do out[i] = e end
+      for i, line in ipairs(api.pick_matches()) do out[i] = p.entries[line] end
     else
       local _, e = current(p)
       out[1] = e
@@ -1067,7 +734,7 @@ local function send_to_list(loc: boolean): function(p: Picker, entries: {Entry})
   return function(p: Picker, entries: {Entry})
     local list: {QfModule.Item} = {}
     for i, e in ipairs(entries) do list[i] = { location = location_of(p, e.item), text = e.text } end
-    local query = table.concat(p.query)
+    local query = state_of().query
     paw.qf.set(list, { title = (p.spec.title or "pick") .. (query ~= "" and " · " .. query or ""), win = loc or nil, source = "pick" })
     paw.qf.open({ loc = loc })
     paw.notify(string.format("%d line%s in the %s", #list, #list == 1 and "" or "s", loc and "location list" or "quickfix list"))
@@ -1085,14 +752,27 @@ local function insert(p: Picker, entries: {Entry})
   end)
 end
 
+--- Give the kernel the lines of the picker, with what is typed and the
+--- mode, and filter them.
+local function send(p: Picker, query: string, mode: Mode)
+  local spec = p.spec
+  api.pick_open({
+    prompt = spec.prompt or "> ", query = query, mode = mode, ranks = spec.rank ~= nil, multi = p.multi,
+    marks_column = spec.multi == true, follows = spec.audition ~= nil, empty = spec.empty, footer = p.footer,
+    note = p.note, lines = lines_of(p.entries, spec),
+  })
+  if spec.rank or (mode == "regex" and query ~= "") then refilter(p) end
+end
+
 --- Read a picker's items again, keeping what is typed.
 local function reload(p: Picker)
+  local st = state_of()
   local given = p.spec.items
   local items: {Item}
   if given is {Item} then items = given elseif given then items = (given as ItemsFn)() end
   p.entries = entries_of(items or {}, p.spec.format, p.spec.primary, p.spec.search)
-  p.marked, p.last_query = {}, ""
-  refilter(p)
+  send(p, st.query, st.mode)
+  api.pick_set({ selected = st.selected })
 end
 
 local function delete(p: Picker, entries: {Entry})
@@ -1101,9 +781,7 @@ local function delete(p: Picker, entries: {Entry})
   for i, e in ipairs(entries) do items[i] = e.item end
   local ok, err = pcall(p.spec.delete, items) as (boolean, string)
   if not ok then paw.notify((tostring(err):gsub("^[^:]*:%d+: ", "")), "error") end
-  local selected = p.selected
   reload(p)
-  p.selected = max(1, min(selected, #p.matches))
 end
 
 local function can_open(p: Picker): boolean return p.spec.location ~= nil or p.spec.open ~= nil end
@@ -1126,47 +804,51 @@ local function generic_of(p: Picker, key: string): Key
 end
 
 local function cycle_mode(p: Picker)
+  local mode = state_of().mode
   local at = 1
   for i, m in ipairs(M.MODES) do
-    if m == p.mode then at = i end
+    if m == mode then at = i end
   end
-  p.mode = M.MODES[at % #M.MODES + 1]
-  paw.state["pick.mode." .. source_key(p)] = p.mode
+  mode = M.MODES[at % #M.MODES + 1]
+  paw.state["pick.mode." .. source_key(p)] = mode
+  api.pick_set({ mode = mode })
   refilter(p)
 end
 
+--- An action of the picker, or a key that every picker has, on the item
+--- under the selection or the entries chosen.
+local function act(p: Picker, action: contracts.PickAction<Item>, g: Key)
+  local item, entry = current(p)
+  local entries = g and chosen_entries(p, g.all)
+  local query = state_of().query
+  remember(p)
+  if not (action and action.keep or g and g.keep) then
+    close(p)
+    paw.audition.revert()
+  end
+  if action then action.fn(item, query) else g.fn(p, entries) end
+  if action and action.refresh and entry and active == p then
+    describe(entry, p.spec.format, p.spec.primary, p.spec.search)
+    api.pick_line_set(entry.index, line_of(entry, p.spec.boost))
+  end
+  if active == p then follow(p) end
+  api.ui_redraw()
+end
+
+--- A key of the picker in Lua: the picker's own actions, Enter, Escape,
+--- the mode, hearing and the steps through what was typed. The kernel
+--- takes the other keys of the picker, also when Lua has the key (a
+--- listener of `key.pre`).
 function view:on_key(key: string): boolean
   local p = active
   if not p then
     paw.ui.close()
     return true
   end
-  -- `resume` reopens as it was when Enter or Escape closed it.
-  local function keep_for_resume()
-    if last_spec and last_spec.spec == p.spec then
-      last_spec.query, last_spec.mode, last_spec.selected = table.concat(p.query), p.mode, p.selected
-    end
-  end
-  keep_for_resume()
   local action = action_of(p, key)
   local g = not action and generic_of(p, key) or nil
   if action or g then
-    local item, entry = current(p)
-    local entries = g and chosen_entries(p, g.all)
-    remember(p)
-    if not (action and action.keep or g and g.keep) then
-      close(p)
-      paw.audition.revert()
-    end
-    if action then action.fn(item, table.concat(p.query)) else g.fn(p, entries) end
-    -- The action changed what the line of its item shows. The entry is
-    -- the same table in `entries` and `matches`, so the list keeps its
-    -- order and selection, and the next query matches the new text.
-    if action and action.refresh and entry then
-      describe(entry, p.spec.format, p.spec.primary, p.spec.search)
-    end
-    if active == p then follow(p) end
-    api.ui_redraw()
+    act(p, action, g)
     return true
   end
   local stepping = key == "<C-Up>" or key == "<C-Down>"
@@ -1185,97 +867,42 @@ function view:on_key(key: string): boolean
     if p.spec.rank then paw.notify("this picker reads what is typed its own way", "warn") else cycle_mode(p) end
   elseif stepping then
     step_history(p, key == "<C-Up>" and 1 or -1)
-  elseif key == "<C-a>" and p.multi then
-    -- Mark every line that matches, or none when all are.
-    local all = #p.matches > 0
-    for _, e in ipairs(p.matches) do all = all and p.marked[e] end
-    for _, e in ipairs(p.matches) do p.marked[e] = (not all) or nil end
-  elseif key == "<C-n>" or key == "<Down>" or key == "<C-j>" then
-    move(p, 1)
-  elseif key == "<C-p>" or key == "<Up>" or key == "<C-k>" then
-    move(p, -1)
-  elseif key == "<PageDown>" or key == "<C-d>" then
-    p.selected = min(#p.matches, p.selected + (p.rows or 10))
-  elseif key == "<PageUp>" then
-    p.selected = max(1, p.selected - (p.rows or 10))
-  elseif key == "<Home>" then
-    p.selected = 1
-  elseif key == "<End>" then
-    p.selected = max(1, #p.matches)
-  elseif key == "<Tab>" and p.multi then
-    local _, e = current(p)
-    if e then p.marked[e] = not p.marked[e] or nil end
-    move(p, 1)
-  elseif key == "<S-Tab>" and p.multi then
-    local _, e = current(p)
-    if e then p.marked[e] = not p.marked[e] or nil end
-    move(p, -1)
-  elseif key == "<C-u>" then
-    p.query = {}
+  elseif api.pick_key(key) == "query" then
     refilter(p)
-  elseif key == "<C-w>" then
-    local q = p.query
-    while #q > 0 and q[#q] == " " do q[#q] = nil end
-    while #q > 0 and q[#q] ~= " " do q[#q] = nil end
-    refilter(p)
-  elseif key == "<BS>" or key == "<C-h>" then
-    if #p.query > 0 then
-      p.query[#p.query] = nil
-      refilter(p)
-    end
-  else
-    local ch = key == "<Space>" and " " or key == "<lt>" and "<" or key
-    if not ch:match("^<.+>$") then
-      p.query[#p.query + 1] = ch
-      refilter(p)
-    end
   end
-  keep_for_resume()
   follow(p)
   api.ui_redraw()
   return true
+end
+
+--- The kernel read a key that moved the selection of a picker that hears
+--- the item under it (`paw._kernel.pick_moved`).
+function M.moved()
+  if active then follow(active) end
 end
 
 function view:on_mouse(event: contracts.MouseEvent): boolean
   local p = active
   if not p then return false end
   if event.kind == "scroll_down" then
-    move(p, 3)
+    move(3)
   elseif event.kind == "scroll_up" then
-    move(p, -3)
-  elseif event.kind == "down" and p.list_y and event.y >= p.list_y then
+    move(-3)
+  elseif event.kind == "down" and event.y >= LIST_Y then
     -- A row of the list: a window gives a place within the cell.
-    local at = p.top + floor(event.y) - p.list_y
-    if p.matches[at] then
-      if at == p.selected then
+    local st = state_of()
+    local at = st.top + floor(event.y) - LIST_Y
+    if at >= 1 and at <= st.matched then
+      if at == st.selected then
         choose(p)
         return true
       end
-      p.selected = at
+      api.pick_set({ selected = at })
     end
   end
   follow(p)
   api.ui_redraw()
   return true
-end
-
---- Draw `text` cut to `width` columns, with the characters at byte
---- `positions` (sorted) in `style`.
-local function draw_matched(buf: contracts.Buf, x: integer, y: integer, text: string, positions: {integer}, width: integer, style: string)
-  buf:text(x, y, util.fit(text, width), nil)
-  if not positions or #positions == 0 then return end
-  -- A line that does not fit ends in "…" in its last column.
-  local limit = api.str_width(text) > width and width - 1 or width
-  local at, col, pi = 1, 0, 1
-  for ch in text:gmatch("[%z\1-\127\194-\244][\128-\191]*") do
-    local w = api.str_width(ch)
-    if col + w > limit then break end
-    local stop = at + #ch - 1
-    while positions[pi] and positions[pi] < at do pi = pi + 1 end
-    if not positions[pi] then break end
-    if positions[pi] <= stop then buf:fill(x + col, y, w, 1, nil, style) end
-    at, col = stop + 1, col + w
-  end
 end
 
 local function clock(seconds: number): string
@@ -1336,93 +963,42 @@ local function preview_lines(p: Picker, item: Item, width: integer, height: inte
   return out
 end
 
-function view:render(buf?: contracts.Buf, ctx?: contracts.RenderContext)
+function view:render(given?: contracts.Buf, _ctx?: contracts.RenderContext)
   local p = active
   if not p then return end
+  local buf = given as BufModule
   local w, h = buf.width, buf.height
-  buf:fill(0, 0, w, h, " ", "Normal")
-
-  -- The query line: the prompt, what is typed, and how many match.
-  local query = table.concat(p.query)
-  local count = string.format("%d/%d", #p.matches, #p.entries)
-  -- A picker that reads its items in slices says how far it is.
-  if p.note then count = p.note .. "  " .. count end
-  -- A mode other than fuzzy says so beside the count.
-  if p.mode ~= "fuzzy" then count = p.mode .. "  " .. count end
-  if p.multi and next(p.marked) then
-    local n = 0
-    for _ in pairs(p.marked) do n = n + 1 end
-    count = string.format("(%d) %s", n, count)
-  end
-  local used = buf:text(0, 0, p.prompt, "PickPrompt")
-  local room = max(1, w - used - #count - 2)
-  local shown = query
-  if api.str_width(shown) > room then shown = "…" .. shown:sub(-(room - 1)) end
-  local qw = buf:text(used, 0, shown, "Normal")
-  buf:text(w - #count, 0, count, "PickCount")
-  if ctx then api.ui_cursor(ctx.x + used + qw, ctx.y) end
-  buf:text(0, 1, string.rep("─", w), "Border")
-
+  local st = state_of()
   -- A preview pane takes the right 40% when there is room for one.
-  local list_w = w
   local has_preview = (p.spec.preview ~= nil or p.spec.audition ~= nil) and w >= 60
-  if has_preview then list_w = floor(w * 0.6) end
-
+  local list_w = has_preview and floor(w * 0.6) or w
+  local item = current(p)
+  local heard = p.heard ~= nil and p.heard == item and paw.audition.state() ~= nil
+  local bad: string = nil
+  if st.mode == "regex" and st.matched == 0 then
+    local _, err = paw.regex.try(st.query)
+    bad = err
+  end
+  api.pick_draw({
+    x = buf.x, y = buf.y, w = w, h = h, cx = buf.cx, cy = buf.cy, cw = buf.cw, ch = buf.ch,
+    list_width = list_w, heard = heard and st.current or nil, error = bad,
+    ellipsis = paw.draw and paw.draw.g.ellipsis or "…", rule = "─",
+  })
+  if not has_preview then return end
   local footer = p.footer
   local rows = h - 2 - (footer and 1 or 0)
-  p.rows, p.list_y = rows, 2
-  if p.selected < p.top then p.top = p.selected end
-  if p.selected >= p.top + rows then p.top = p.selected - rows + 1 end
-  p.top = max(1, min(p.top, max(1, #p.matches - rows + 1)))
-
-  if #p.entries == 0 then
-    buf:text(2, 2, p.spec.empty or "Nothing to choose from.", "Dim")
-  elseif #p.matches == 0 then
-    local bad: string = nil
-    if p.mode == "regex" then
-      local _, err = paw.regex.try(query)
-      bad = err
-    end
-    buf:text(2, 2, bad and util.fit(bad, list_w - 3) or "Nothing matches.", bad and "Warn" or "Dim")
+  for y = 2, h - 1 - (footer and 1 or 0) do buf:text(list_w, y, "│", "Border") end
+  local pw = w - list_w - 2
+  local lines = preview_lines(p, item, pw, rows)
+  if p.spec.audition then
+    local top = hearing_lines(p, pw)
+    for i = #top, 1, -1 do table.insert(lines, 1, top[i]) end
   end
-  -- The column of marks shows once something is marked.
-  local mark_room = (p.spec.multi or next(p.marked) ~= nil) and 2 or 0
-  local terms_query = query:match("%S") and query or nil
-  for row = 0, rows - 1 do
-    local index = p.top + row
-    local e = p.matches[index]
-    if not e then break end
-    local y = 2 + row
-    local selected = index == p.selected
-    if selected then buf:fill(0, y, list_w, 1, nil, "PickSelected") end
-    -- The cursor is `▶`; the row that is heard has `♪` in its place.
-    local heard = selected and p.heard ~= nil and p.heard == e.item and paw.audition.state() ~= nil
-    buf:text(0, y, heard and "♪" or selected and "▶" or " ", selected and "PickCaret" or nil)
-    if mark_room > 0 then buf:text(2, y, p.marked[e] and "+" or " ", "PickMarked") end
-    local positions: {integer}
-    if terms_query then
-      local _, pos = M.match(terms_query, e.text, true, p.mode)
-      positions = pos
-    end
-    draw_matched(buf, 2 + mark_room, y, e.text, positions, list_w - 3 - mark_room, "PickMatch")
+  for i, line in ipairs(lines) do
+    if i > rows then break end
+    buf:text(list_w + 2, 1 + i, util.fit(line.text, pw), line.style or "Normal")
+    if line.at and line.at <= pw then buf:fill(list_w + 1 + line.at, 1 + i, 1, 1, nil, "PickPlayhead") end
   end
-
-  if has_preview then
-    for y = 2, h - 1 - (footer and 1 or 0) do buf:text(list_w, y, "│", "Border") end
-    local pw = w - list_w - 2
-    local lines = preview_lines(p, current(p), pw, rows)
-    if p.spec.audition then
-      local top = hearing_lines(p, pw)
-      for i = #top, 1, -1 do table.insert(lines, 1, top[i]) end
-    end
-    for i, line in ipairs(lines) do
-      if i > rows then break end
-      buf:text(list_w + 2, 1 + i, util.fit(line.text, pw), line.style or "Normal")
-      -- The column a sound file has got to, across its outline.
-      if line.at and line.at <= pw then buf:fill(list_w + 1 + line.at, 1 + i, 1, 1, nil, "PickPlayhead") end
-    end
-  end
-  if footer then buf:text(0, h - 1, util.fit(footer, w), "Dim") end
 end
 
 paw.ui.view("pick", view)
@@ -1476,28 +1052,20 @@ local function read_more(p: Picker, ms: number): boolean
   if active ~= p or not p.spec.more then return true end
   local items, done, note = p.spec.more(ms)
   if items and #items > 0 then
-    local added = entries_of(items, p.spec.format, p.spec.primary, p.spec.search)
-    local n = #p.entries
-    for i, e in ipairs(added) do
-      e.index = n + i
-      p.entries[n + i] = e
-    end
+    local added = entries_of(items, p.spec.format, p.spec.primary, p.spec.search, #p.entries)
+    for _, e in ipairs(added) do p.entries[e.index] = e end
+    api.pick_add(lines_of(added, p.spec))
     p.more_new = true
   end
   p.note = note
+  api.pick_note(note)
   local now = api.now()
   if done or now - (p.more_shown or 0) >= MORE_SHOWN_MS then
     if p.more_new then
       p.more_new = false
-      local _, chosen = current(p)
-      p.last_query = ""
-      refilter(p)
-      if chosen then
-        for i, e in ipairs(p.matches) do
-          if e == chosen then p.selected = i break end
-        end
-        p.top = max(1, p.selected - 3)
-      end
+      local chosen = state_of().current
+      if lua_filters(p, state_of()) then refilter(p) else api.pick_refilter() end
+      if chosen then api.pick_set({ line = chosen }) end
     end
     p.more_shown = now
     api.ui_redraw()
@@ -1547,16 +1115,12 @@ open_spec = function(spec: Source, source_name: string): Picker
     paw.audition.revert()
   end
   local p: Picker = {
-    spec = spec, source = source_name, prompt = spec.prompt or "> ", query = chars_of(spec.query or ""),
-    entries = entries_of(items or {}, spec.format, spec.primary, spec.search), selected = 1, top = 1,
-    multi = spec.multi ~= false, marked = {}, last_query = "",
+    spec = spec, source = source_name, entries = entries_of(items or {}, spec.format, spec.primary, spec.search),
+    multi = spec.multi ~= false, note = spec.more and "reading…" or nil,
   }
-  -- The mode chosen last in this picker, else the picker's own.
-  p.mode = not spec.rank and (paw.state["pick.mode." .. source_key(p)] or spec.mode) as Mode or "fuzzy"
-  p.matches = p.entries
   p.footer = footer_of(p)
-  if spec.more then p.note = "reading…" end
-  if #p.query > 0 or spec.rank then refilter(p) end
+  local mode = not spec.rank and (paw.state["pick.mode." .. source_key(p)] or spec.mode) as Mode or "fuzzy"
+  send(p, spec.query or "", mode)
   active, last_spec = p, { spec = spec, query = spec.query, source = source_name }
   local width, height = api.ui_size()
   paw.ui.open("pick", {
@@ -1580,10 +1144,9 @@ function M.resume(): Picker
   local was = last_spec
   local p = open_spec(was.spec, nil)
   p.source, last_spec.source = was.source, was.source
-  p.mode = was.mode or p.mode
-  p.query = chars_of(was.query or "")
+  api.pick_set({ mode = was.mode, query = was.query or "" })
   refilter(p)
-  p.selected = max(1, min(was.selected or 1, #p.matches))
+  api.pick_set({ selected = was.selected or 1 })
   follow(p)
   return p
 end
@@ -1598,8 +1161,7 @@ function M.again(query: string): Picker
   end
   local was = last_spec
   local p = open_spec(was.spec, was.source)
-  p.query = chars_of(query or "")
-  refilter(p)
+  retype(p, query or "")
   follow(p)
   return p
 end
@@ -1609,18 +1171,17 @@ end
 function M.state(): State
   local p = active
   if not p or not (paw.ui.float and paw.ui.float.name == "pick") then return nil end
+  local st = state_of()
   local lines: {string} = {}
-  for i, e in ipairs(p.matches) do lines[i] = e.text end
+  for i, line in ipairs(api.pick_matches()) do lines[i] = p.entries[line].text end
   local hearing: HearState
   if p.spec.audition then
     hearing = { on = hearing_on(p), item = p.heard, label = p.hearing and p.hearing.label, error = p.hear_error, waiting = p.hear_timer ~= nil }
   end
   local marked: {Item} = {}
-  for _, e in ipairs(p.entries) do
-    if p.marked[e] then marked[#marked + 1] = e.item end
-  end
-  return { query = table.concat(p.query), matches = lines, selected = p.selected, item = (current(p)), title = p.spec.title or "Pick",
-    audition = hearing, mode = p.mode, marked = marked, source = p.source, note = p.note }
+  for i, e in ipairs(marked_entries(p, st)) do marked[i] = e.item end
+  return { query = st.query, matches = lines, selected = st.selected, item = (current(p)), title = p.spec.title or "Pick",
+    audition = hearing, mode = st.mode, marked = marked, source = p.source, note = p.note }
 end
 
 local palette = theme.palette

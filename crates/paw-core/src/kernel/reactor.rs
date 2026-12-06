@@ -27,6 +27,8 @@
 #![expect(clippy::cast_possible_truncation, reason = "debt: pay down")]
 #![expect(clippy::cast_possible_wrap, reason = "debt: pay down")]
 
+mod reader;
+
 use std::collections::HashMap;
 use std::time::Duration;
 
@@ -502,7 +504,10 @@ impl<'a> Reactor<'a> {
         // screen, or only the lines when it only waits for the next key.
         let key = matches!(event, InputEvent::Key(_));
         let result = match event {
-            InputEvent::Key(key) => self.call::<()>(Entry::Key, key),
+            InputEvent::Key(key) => match self.picker_reads(&key) {
+                Ok(false) => self.call::<()>(Entry::Key, key),
+                read => read.map(drop),
+            },
             InputEvent::Paste(text) => self.call::<()>(Entry::Paste, text),
             InputEvent::Mouse {
                 kind,

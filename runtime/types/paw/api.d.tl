@@ -225,6 +225,7 @@ local record api
    json_decode: function(text: string): any, string
    json_encode: function(value: any, pretty?: boolean): string
    kernel_calls: function(): types.KernelCalls
+   keys_reader_set: function(view?: string)
    kinds_list: function(family?: string): {types.KindInfo}
    kinds_put: function(family: string, name: string, spec: types.KindSpec, owner?: string)
    lane_add: function(part: integer, opts: types.LaneOptions): integer
@@ -351,6 +352,20 @@ local record api
    part_set: function(id: integer, patch: types.PartChanges)
    part_set: function(id: integer, key: string, value: nil)
    pending: function(): types.Pending
+   pick_add: function(lines: {types.PickLine})
+   pick_close: function()
+   pick_draw: function(area: types.PickArea)
+   pick_filter: function(query: string, lines: {types.PickLine}, mode?: types.PickMode): {types.PickFound}
+   pick_key: function(key: string): types.PickChanged
+   pick_line_set: function(line: integer, given: types.PickLine)
+   pick_match: function(query: string, text: string, mode?: types.PickMode): number, {integer}
+   pick_matches: function(): {integer}
+   pick_matches_set: function(found: {types.PickMatch}, sort: boolean)
+   pick_note: function(note?: string)
+   pick_open: function(open: types.PickOpen)
+   pick_refilter: function()
+   pick_set: function(set: types.PickSet)
+   pick_state: function(): types.PickState
    plugins_add_dir: function(dir: string): types.PluginDir
    plugins_attach: function(path: string): string
    plugins_dirs: function(): {string: {string}}

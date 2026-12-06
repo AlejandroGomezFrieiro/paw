@@ -492,7 +492,12 @@ function K.close_turn()
   if paw.scene then paw.limit.guard("sending scenes", paw.scene.turn) end
   if paw.remote and paw.remote.turn then paw.limit.guard("sending the state", paw.remote.turn) end
   collector.turn()
+  api.keys_reader_set(paw.keymap.reader())
 end
+
+--- The kernel read a key of a picker that hears the item under its
+--- selection, and the selection went to another item.
+function K.pick_moved() paw.limit.guard("the picker", paw.pick.moved) end
 
 function K.timer(fn) paw.limit.guard("a timer", fn) end
 

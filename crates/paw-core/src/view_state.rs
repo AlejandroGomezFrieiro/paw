@@ -315,6 +315,11 @@ impl ViewStates {
         }
     }
 
+    /// True if a Lua listener of the event `name` or of its family exists.
+    pub(crate) fn listens(&self, name: &str) -> bool {
+        self.listened.hears(name)
+    }
+
     /// A new Lua state has no listener, no window and no seat but the
     /// instance: the layout and the seats of Lua start again, and the ids
     /// of their windows too. The cursor of the instance stays.

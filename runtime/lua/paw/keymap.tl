@@ -2031,6 +2031,19 @@ function M.on_next_key(fn: function())
   next_key[#next_key + 1] = fn
 end
 
+--- The modal view that takes the next key with nothing before it: no
+--- prompt, no function that waits for the next key, and no macro that
+--- records. Nil when something else takes the key first. The kernel reads
+--- the keys of a picker while it is the picker's view.
+function M.reader(): string
+  if paw.ui.grabber or #next_key > 0 or registers.recording() then
+    return nil
+  end
+  local name = paw.ui.focused
+  local view = paw.ui.views:get(name)
+  return view and view.modal and name or nil
+end
+
 --- Handle one key as if the user typed it. The kernel calls this. Scripts use `feed`.
 function M.dispatch(key: string)
   -- What the frame after a key that only waits must draw: what the screen

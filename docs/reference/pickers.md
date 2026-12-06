@@ -103,7 +103,7 @@ The match is fuzzy, so the typed letters must be in the line in that order, but 
 
 A mode that is not fuzzy shows next to the count, and a picker keeps the mode that it had last. A regular expression that paw cannot read shows the reason in place of the list.
 
-The notes of a thousand parts open in less than a second, and each key takes tens of milliseconds, because each key filters the last matches and paw draws only the lines on the screen.
+The notes of a thousand parts open in less than a second, and each key takes tens of milliseconds, because each key filters the last matches and paw draws only the lines on the screen. The kernel of paw keeps what you type, the matches and the selection, so a letter or a move runs none of the Lua of the picker. Enter, Esc and the keys of actions go to Lua. A function that listens to `key.pre` gets every key, and then each key of the picker goes through Lua too.
 
 ## Audition
 
