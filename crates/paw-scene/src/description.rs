@@ -282,7 +282,7 @@ impl ViewColumn {
         Ok(content)
     }
 
-    fn column(mut self) -> Result<(Column, Option<String>, Option<String>), ContractError> {
+    fn into_insert(mut self) -> Result<ColumnInsert, ContractError> {
         let content = self.content()?;
         let name = || content.name().to_string();
         let size = match (self.width, self.flex) {
@@ -292,8 +292,13 @@ impl ViewColumn {
             (None, Some(flex)) => Size::Flex(flex),
             (None, None) => Size::Fit,
         };
-        let column = Column { content, size, align: self.align.unwrap_or_default() };
-        Ok((column, self.after, self.before))
+        let place = match (self.after, self.before) {
+            (Some(_), Some(_)) => return Err(ContractError::AfterAndBefore { column: name() }),
+            (Some(anchor), None) => Place::After(anchor),
+            (None, Some(anchor)) => Place::Before(anchor),
+            (None, None) => Place::End,
+        };
+        Ok(ColumnInsert { column: Column { content, size, align: self.align.unwrap_or_default() }, place })
     }
 }
 
@@ -304,12 +309,13 @@ impl TryFrom<ViewColumn> for Column {
     type Error = ContractError;
 
     fn try_from(spec: ViewColumn) -> Result<Self, ContractError> {
-        let (column, after, before) = spec.column()?;
-        let placed = [("after", after.is_some()), ("before", before.is_some())];
-        match placed.into_iter().find(|(_, given)| *given) {
-            Some((key, _)) => Err(ContractError::PlacedInDefine { column: column.name().to_string(), key }),
-            None => Ok(column),
-        }
+        let ColumnInsert { column, place } = spec.into_insert()?;
+        let key = match place {
+            Place::End => return Ok(column),
+            Place::After(_) => "after",
+            Place::Before(_) => "before",
+        };
+        Err(ContractError::PlacedInDefine { column: column.name().to_string(), key })
     }
 }
 
@@ -317,14 +323,7 @@ impl TryFrom<ViewColumn> for ColumnInsert {
     type Error = ContractError;
 
     fn try_from(spec: ViewColumn) -> Result<Self, ContractError> {
-        let (column, after, before) = spec.column()?;
-        let place = match (after, before) {
-            (Some(_), Some(_)) => return Err(ContractError::AfterAndBefore { column: column.name().to_string() }),
-            (Some(anchor), None) => Place::After(anchor),
-            (None, Some(anchor)) => Place::Before(anchor),
-            (None, None) => Place::End,
-        };
-        Ok(ColumnInsert { column, place })
+        spec.into_insert()
     }
 }
 

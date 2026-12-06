@@ -24,7 +24,7 @@ test("the arrange view has its description as data", function()
   eq(description.columns[4].items, { "automation", "mute", "solo", "armed", "input" }, "the states that the chips show")
   eq(table.concat(description.layers, " "), "grid clips selection cursor playhead marks", "the layers")
   eq(table.concat(description.status, " "), "mode position time tempo grid cpu", "the status line")
-  eq(math.type(revision), "integer", "a revision")
+  eq(type(revision) == "number" and revision % 1 == 0, true, "a revision")
 end)
 
 test("an extension adds its columns at their places and a new description keeps them", function()
