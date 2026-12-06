@@ -400,7 +400,15 @@ function draw_list(buf)
     end
   end
 end
-paw.ui.draw_popup = M.draw_popup
+--- The command line's list as a box over a screen of `width` by `height`
+--- cells, for the kernel to compose: none while no list shows.
+function paw.ui.popup_overlays(width, height)
+  local a = active
+  if not a or (a.single and not anchored(a)) then return {} end
+  return {
+    { key = "popup", x = 0, y = 0, w = width, h = height, paint = M.draw_popup },
+  }
+end
 
 --- A prompt drawn beside what it is about (`anchor`): one line in a small
 --- float with the few words its preview says, and the candidates under it

@@ -37,6 +37,9 @@ pub(crate) struct FrameWindow {
     /// The highlight group of the lines of a box.
     #[serde(default)]
     pub border: Option<String>,
+    /// The title on the top line of a box.
+    #[serde(default)]
+    pub title: Option<String>,
     /// The highlight group that fills the window before its view draws.
     #[serde(default)]
     pub background: Option<String>,
@@ -61,7 +64,7 @@ pub(crate) struct FrameWindow {
 /// A window of a frame that is not possible.
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 pub(crate) enum WindowError {
-    #[error("the window {0} has a border but no box")]
+    #[error("the window {0} has a border or a title but no box")]
     BorderWithoutBox(String),
     #[error("the window {0} is too small for its view and has a stamp")]
     SmallWithStamp(String),
@@ -77,8 +80,9 @@ pub(crate) enum WindowEdge {
     None,
     /// A rule in the column on the left of the window.
     Rule,
-    /// A box around the window, with its lines in the highlight group.
-    Box { border: String },
+    /// A box around the window, with its lines in the highlight group
+    /// `border`, and a title on its top line.
+    Box { border: String, title: Option<String> },
 }
 
 /// When the kernel knows the stamp of a window.
@@ -122,12 +126,12 @@ impl TryFrom<FrameWindow> for Window {
     type Error = WindowError;
 
     fn try_from(window: FrameWindow) -> Result<Self, WindowError> {
-        let FrameWindow { key, view, x, y, w, h, edge, border, background, stamp, late_stamp, small, bar } = window;
-        let edge = match (edge, border) {
-            (None, None) => WindowEdge::None,
-            (Some(Edge::Rule), None) => WindowEdge::Rule,
-            (Some(Edge::Box), border) => WindowEdge::Box { border: border.unwrap_or_else(|| "Border".into()) },
-            (_, Some(_)) => return Err(WindowError::BorderWithoutBox(view)),
+        let FrameWindow { key, view, x, y, w, h, edge, border, title, background, stamp, late_stamp, small, bar } = window;
+        let edge = match (edge, border, title) {
+            (None, None, None) => WindowEdge::None,
+            (Some(Edge::Rule), None, None) => WindowEdge::Rule,
+            (Some(Edge::Box), border, title) => WindowEdge::Box { border: border.unwrap_or_else(|| "Border".into()), title },
+            _ => return Err(WindowError::BorderWithoutBox(view)),
         };
         let content = match (bar, small, stamp, late_stamp) {
             (Some(bar), None, None, false) => Content::Bar(bar),
@@ -313,7 +317,7 @@ impl Frame<'_> {
                 let column = Rect { x: x - 1, y, w: 1, h };
                 self.grid.borrow_mut().fill(column, column, glyphs.rule.chars().next(), style);
             }
-            WindowEdge::Box { border } => {
+            WindowEdge::Box { border, title } => {
                 let (normal, line) = (self.style("Normal"), self.style(border));
                 let outer = Rect { x: x - 1, y: y - 1, w: w + 2, h: h + 2 };
                 let mut grid = self.grid.borrow_mut();
@@ -326,6 +330,9 @@ impl Frame<'_> {
                     grid.text(outer, x + w, row, &glyphs.v, line);
                 }
                 grid.text(outer, outer.x, y + h, &format!("{}{across}{}", glyphs.bl, glyphs.br), line);
+                if let Some(title) = title {
+                    grid.text(outer, outer.x + 2, outer.y, &format!(" {title} "), self.style("Title"));
+                }
             }
         }
     }
@@ -488,7 +495,8 @@ mod tests {
     fn the_kernel_draws_the_edge_of_a_window_and_the_text_of_a_small_one() {
         let cases = [
             (window(WindowEdge::Rule, Content::View(Stamp::None)), ["", "|one", "|", ""], vec![0]),
-            (window(WindowEdge::Box { border: "Border".into() }, Content::View(Stamp::None)), ["+------+", "|one   |", "|      |", "+------+"], vec![0]),
+            (window(WindowEdge::Box { border: "Border".into(), title: None }, Content::View(Stamp::None)), ["+------+", "|one   |", "|      |", "+------+"], vec![0]),
+            (window(WindowEdge::Box { border: "Border".into(), title: Some("K".into()) }, Content::View(Stamp::None)), ["+- K --+", "|one   |", "|      |", "+------+"], vec![0]),
             (window(WindowEdge::None, Content::Small("small".into())), ["", " small", "", ""], vec![]),
         ];
         for (window, rows, drew) in cases {
@@ -502,6 +510,7 @@ mod tests {
     #[test]
     fn a_window_that_lua_gives_in_a_state_that_is_not_possible_is_refused() {
         let lua = |edge, border: Option<&str>, stamp: Option<&str>, late_stamp, small: Option<&str>| FrameWindow {
+            title: None,
             key: "w".into(),
             view: "v".into(),
             x: 0,
@@ -518,6 +527,7 @@ mod tests {
         };
         let cases = [
             (lua(Some(Edge::Rule), Some("Border"), None, false, None), WindowError::BorderWithoutBox("v".into())),
+            (FrameWindow { title: Some("K".into()), ..lua(None, None, None, false, None) }, WindowError::BorderWithoutBox("v".into())),
             (lua(None, None, Some("a"), false, Some("small")), WindowError::SmallWithStamp("v".into())),
             (lua(None, None, None, true, Some("small")), WindowError::SmallWithStamp("v".into())),
             (lua(None, None, Some("a"), true, None), WindowError::TwoStamps("v".into())),

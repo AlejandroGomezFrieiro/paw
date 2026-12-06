@@ -27,6 +27,7 @@ local record schema
   enum Bar
     "status"
     "command"
+    "tabs"
   end
 
   enum BoundValue
@@ -782,6 +783,7 @@ local record schema
     late_stamp: boolean
     small: string
     stamp: string
+    title: string
     view: string
     w: integer
     x: integer
@@ -1731,6 +1733,13 @@ local record schema
     row: number
   end
 
+  record TabRowIn
+    current: integer
+    mark: string
+    right: StatusRowIn
+    tabs: {string}
+  end
+
   record Take
     id: integer
     name: string
@@ -2131,6 +2140,7 @@ local record schema
     type StatusTime = StatusTime
     type Surface = Surface
     type SurfaceBox = SurfaceBox
+    type TabRowIn = TabRowIn
     type Take = Take
     type TakeContent = TakeContent
     type TakeData = TakeData

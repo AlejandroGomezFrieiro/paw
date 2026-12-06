@@ -6,6 +6,7 @@
 use mlua::Lua;
 
 use crate::bars::command::CommandRow;
+use crate::bars::tabs::TabRowIn;
 use crate::bars::status::{Bound, Line, Moving, Piece, Separators, StatusGlyphs, StatusRowIn, StatusTime};
 use crate::bars::{self, Bar, Now};
 use crate::grid::Rect;
@@ -57,15 +58,29 @@ impl Shared {
         now.status_line(&mut self.screen.bars.status.borrow_mut(), width)
     }
 
+    /// The sections at the right end of the tab line, fitted to `width`
+    /// with the values of now.
+    fn tabs_right_now(&self, width: i32) -> Option<Line> {
+        let mut tabs = self.screen.bars.tabs.borrow_mut();
+        let right = tabs.right_mut()?;
+        let session = self.session.borrow();
+        let project = &session.doc.project;
+        let now = Now { moving: self.moving(), song: project.tempo_map(), project, now_ms: self.clock.now().as_ms() };
+        Some(now.status_line(right, width))
+    }
+
     /// Draw the row `bar` along `area` as a live part of the screen.
     pub(crate) fn draw_bar(&self, bar: Bar, area: Rect) {
-        let line = (bar == Bar::Status).then(|| self.status_now(area.w));
         let mut grid = self.screen.grid.borrow_mut();
         let Some(index) = grid.live_begin_bar(area, bar) else { return };
         let highlights = self.screen.highlights.borrow();
-        match line {
-            Some(line) => bars::paint_status(&mut grid, &highlights, area, &line),
-            None => {
+        match bar {
+            Bar::Status => bars::paint_status(&mut grid, &highlights, area, &self.status_now(area.w)),
+            Bar::Tabs => {
+                let right = self.tabs_right_now(area.w);
+                bars::paint_tabs(&mut grid, &highlights, area, &self.screen.bars.tabs.borrow(), right.as_ref());
+            }
+            Bar::Command => {
                 let command = self.screen.bars.command.borrow();
                 bars::paint_command(&mut grid, &highlights, area, &command, &self.messages.borrow(), self.clock.now());
             }
@@ -155,6 +170,12 @@ functions! {
     fn cmdrow_set(_, sh, row: Data<CommandRow>) -> () {
         *sh.screen.bars.command.borrow_mut() = row.0;
         Ok(())
+    }
+    /// Describe the tab line that paw draws along the top: the label of
+    /// each tab, the number of the current one, the mark before its label,
+    /// and the sections at its right end as for `status_set`.
+    fn tabrow_set(_, sh, row: Data<TabRowIn>) -> () {
+        sh.screen.bars.tabs.borrow_mut().set(row.0).map_err(mlua::Error::external)
     }
     /// Draw the row `bar` along a row of the screen as a live part, as a
     /// window of `paw.api.ui_compose` with `bar` is drawn.

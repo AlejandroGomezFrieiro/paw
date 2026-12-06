@@ -422,6 +422,47 @@ test(
   end
 )
 
+test("frames: a key in a box over three windows draws only that box", function()
+  local rows = {
+    {
+      "a float",
+      function()
+        local lines = {}
+        for i = 1, 80 do
+          lines[i] = "line " .. i
+        end
+        paw.ui.page("Lines", lines, { width = 40, height = 12 })
+      end,
+      "j",
+    },
+    {
+      "a menu over a menu",
+      function()
+        local run = function() end
+        paw.ui.menu({
+          { label = "Colour", items = { { label = "Coral", run = run }, { label = "Teal", run = run } } },
+          { label = "Mute", run = run },
+        }, { x = 30, y = 10 })
+        T.input("l")
+      end,
+      "j",
+    },
+  }
+  for _, row in ipairs(rows) do
+    local what, open, key = row[1], row[2], row[3]
+    roll_between_others()
+    open()
+    T.input(key)
+    local calls = T.input(key)
+    eq(
+      calls.render_view,
+      1,
+      what .. ": the box with the keys draws, and the kernel keeps the windows and boxes under it"
+    )
+    T.keys("<Esc><Esc>")
+  end
+end)
+
 test("frames: a kept window and its playhead show what a frame drawn whole shows", function()
   roll_between_others()
   local W, H = 120, 40

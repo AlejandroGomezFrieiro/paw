@@ -87,6 +87,18 @@ local record PageOptions
   height: integer
   near_cursor: boolean
 end
+local record Overlay
+  key: string
+  x: integer
+  y: integer
+  w: integer
+  h: integer
+  box: boolean
+  border: string
+  title: string
+  stamp: string
+  paint: function(inside: Buf)
+end
 local type Keybar = KeybarModule
 local record ViewFocused
   view: string
@@ -109,6 +121,7 @@ local record M
   type PageOptions = PageOptions
   type Keybar = Keybar
   type Buf = Buf
+  type Overlay = Overlay
 
   views: registry.Registry<View>
   focused: string
@@ -151,8 +164,9 @@ local record M
   role: function<P is contracts.MarkProps>(name: string, spec: contracts.Role<P>)
   roles: registry.Registry<contracts.Role<contracts.MarkProps>>
   menu: function(items: {contracts.MenuEntry}, opts?: contracts.MenuOptions)
-  draw_menu: function(buf: Buf)
-  draw_popup: function(buf: Buf)
+  menu_overlays: function(width: integer, height: integer): {Overlay}
+  menu_open: function(): boolean
+  popup_overlays: function(width: integer, height: integer): {Overlay}
   ask_value: function(opts: AskOptions, set: function(value: number))
   page: function(title: string, lines: {string | contracts.PageLine}, opts?: PageOptions)
 
@@ -163,7 +177,6 @@ local record M
   focus: function(name: string)
   edit: function(name: string)
   close: function()
-  draw_hints: function(buf: Buf)
   view: function<V is contracts.View>(name: string, def: V): V
   visible: function(name: string): boolean
   show: function(name: string)

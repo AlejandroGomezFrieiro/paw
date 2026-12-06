@@ -34,6 +34,7 @@ local record schema
   enum Bar
     "status"
     "command"
+    "tabs"
   end
 
   enum BoundValue
@@ -1099,6 +1100,8 @@ local record schema
     --- A text of all that the drawing of the window reads. A window
     --- without one is drawn in each frame.
     stamp: string
+    --- The title on the top line of a box.
+    title: string
     --- The view of the window.
     view: string
     w: integer
@@ -2704,6 +2707,18 @@ local record schema
     row: number
   end
 
+  --- The tab line as Lua describes it.
+  record TabRowIn
+    --- The number of the current tab, from 1.
+    current: integer
+    --- What goes before the label of the current tab.
+    mark: string
+    --- The sections at the right end, as for the status row.
+    right: StatusRowIn
+    --- The label of each tab, in order.
+    tabs: {string}
+  end
+
   --- One version of a lane's content: the clips that name it.
   record Take
     id: integer
@@ -3211,6 +3226,7 @@ local record schema
     type StatusTime = StatusTime
     type Surface = Surface
     type SurfaceBox = SurfaceBox
+    type TabRowIn = TabRowIn
     type Take = Take
     type TakeContent = TakeContent
     type TakeData = TakeData

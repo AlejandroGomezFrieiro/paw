@@ -109,7 +109,7 @@ local record M
   answer: function(ids: {integer})
   draw: function(buf: contracts.Buf, which?: string, y?: integer, extra?: Extra): Line
   winbar: function(view: string, focused: boolean): string
-  tabline: function(width: integer): {Piece}
+  tabline_row: function(width: integer): types.StatusRowIn
   tabline_always: function(): boolean
   customized: function(): boolean
   frontend: function(width?: integer): Line

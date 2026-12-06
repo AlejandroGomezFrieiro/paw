@@ -472,6 +472,7 @@ local record api
    step: function()
    str_width: function(text: string): integer
    stream_check: function(ty: types.StreamType)
+   tabrow_set: function(row: types.TabRowIn)
    tempo_at: function(beat: number): number
    tempo_bar_length: function(beat: number): number
    tempo_bar_of: function(beat: number): integer

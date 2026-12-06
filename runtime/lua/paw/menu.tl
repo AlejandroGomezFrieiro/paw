@@ -194,10 +194,65 @@ on_key = function(key: string): boolean
   api.ui_redraw()
 end
 
---- Draw the menus over the screen. Called last by `paw.ui.render`.
-function M.draw(buf: Buf)
+--- A text of what the entries of `level` show, for the kernel to keep
+--- its box while it stays the same.
+local function level_stamp(level: Level): string
+  local text: {string} = {tostring(level.selected)}
+  for _, entry in ipairs(level.items) do
+    if separator(entry) then
+      text[#text + 1] = "-"
+    else
+      local item = entry as Item
+      text[#text + 1] = table.concat(
+        {
+          item.label,
+          tostring(item.checked == true),
+          tostring(usable(item)),
+          tostring(item.items ~= nil),
+          item.keys or "",
+        },
+        "\t"
+      )
+    end
+  end
+  return table.concat(text, "\n")
+end
+
+--- Draw the entries of `level` inside its box.
+local function draw_level(level: Level, inner: Buf)
   local g = draw.g
-  for _, level in ipairs(open.levels) do
+  inner:fill(0, 0, inner.width, inner.height, " ", "Pmenu")
+  for i, entry in ipairs(level.items) do
+    local row = i - 1
+    if row >= inner.height then
+      break
+    end
+    if separator(entry) then
+      inner:fill(0, row, inner.width, 1, g.h, "Border")
+    else
+      local item = entry as Item
+      local sel = i == level.selected
+      local style = sel and "PmenuSel" or usable(item) and "Pmenu" or "PmenuDesc"
+      inner:fill(0, row, inner.width, 1, " ", style)
+      if item.checked then
+        inner:text(0, row, g.on, style)
+      end
+      inner:text(2, row, util.fit(item.label, math.max(1, inner.width - 3)), style)
+      if item.items then
+        inner:text(inner.width - 1, row, g.closed, style)
+      elseif item.keys then
+        inner:text(inner.width - 1 - api.str_width(item.keys), row, item.keys, sel and "PmenuSelDesc" or "PmenuDesc")
+      end
+    end
+  end
+end
+
+--- The boxes of the menus over a screen of `width` by `height` cells, the
+--- first menu at the bottom. Each menu keeps where its box is, for the
+--- pointer.
+function M.overlays(width: integer, height: integer): {UiModule.Overlay}
+  local out: {UiModule.Overlay} = {}
+  for index, level in ipairs(open.levels) do
     local items = level.items
     local label_w, keys_w = 0, 0
     for _, entry in ipairs(items) do
@@ -209,49 +264,31 @@ function M.draw(buf: Buf)
         end
       end
     end
-    local w = math.min(buf.width, label_w + (keys_w > 0 and keys_w + 2 or 0) + 4 + 2)
-    local h = math.min(buf.height, #items + 2)
-    local x = util.clamp(level.x, 0, math.max(0, buf.width - w))
+    local w = math.min(width, label_w + (keys_w > 0 and keys_w + 2 or 0) + 4 + 2)
+    local h = math.min(height, #items + 2)
+    local x = util.clamp(level.x, 0, math.max(0, width - w))
     -- A submenu that has no room to the right of its menu opens to the left.
-    if level ~= open.levels[1] and level.x + w > buf.width then
-      local parent = open.levels[1]
-      for i, l in ipairs(open.levels) do
-        if open.levels[i + 1] == level then
-          parent = l
-        end
-      end
+    if index > 1 and level.x + w > width then
+      local parent = open.levels[index - 1]
       if parent.rect then
         x = math.max(0, parent.rect.x - w + 1)
       end
     end
-    local y = util.clamp(level.y, 0, math.max(0, buf.height - h))
+    local y = util.clamp(level.y, 0, math.max(0, height - h))
     level.rect = {x = x, y = y, w = w, h = h}
-    local inner = runtime.ui.box(buf:sub(x, y, w, h), nil, "BorderFocus")
-    inner:fill(0, 0, inner.width, inner.height, " ", "Pmenu")
-    for i, entry in ipairs(items) do
-      local row = i - 1
-      if row >= inner.height then
-        break
-      end
-      if separator(entry) then
-        inner:fill(0, row, inner.width, 1, g.h, "Border")
-      else
-        local item = entry as Item
-        local sel = i == level.selected
-        local style = sel and "PmenuSel" or usable(item) and "Pmenu" or "PmenuDesc"
-        inner:fill(0, row, inner.width, 1, " ", style)
-        if item.checked then
-          inner:text(0, row, g.on, style)
-        end
-        inner:text(2, row, util.fit(item.label, math.max(1, inner.width - 3)), style)
-        if item.items then
-          inner:text(inner.width - 1, row, g.closed, style)
-        elseif item.keys then
-          inner:text(inner.width - 1 - api.str_width(item.keys), row, item.keys, sel and "PmenuSelDesc" or "PmenuDesc")
-        end
-      end
-    end
+    out[index] = {
+      key = "menu" .. index,
+      x = math.floor(x) + 1,
+      y = math.floor(y) + 1,
+      w = w - 2,
+      h = h - 2,
+      box = true,
+      border = "BorderFocus",
+      stamp = level_stamp(level),
+      paint = function(inner: Buf) draw_level(level, inner) end,
+    }
   end
+  return out
 end
 
 --- The level and entry under a cell of the screen, the topmost first.
@@ -312,6 +349,7 @@ mouse.overlays[#mouse.overlays + 1] = function(e: contracts.MouseEvent): boolean
 end
 
 runtime.ui.menu = M.open
-runtime.ui.draw_menu = M.draw
+runtime.ui.menu_overlays = M.overlays
+runtime.ui.menu_open = M.is_open
 
 return M

@@ -1,12 +1,14 @@
-//! The rows that the kernel draws along the bottom of the screen: the
-//! status row ([`status`]) and the command row while no prompt is on it
-//! ([`command`]). Lua describes them at a whole frame (`paw.api.status_set`,
-//! `paw.api.cmdrow_set`). The kernel draws each as a live part of the
+//! The rows that the kernel draws: the status row ([`status`]) and the
+//! command row while no prompt is on it ([`command`]) along the bottom of
+//! the screen, and the tab line ([`tabs`]) along its top. Lua describes
+//! them at a whole frame (`paw.api.status_set`, `paw.api.cmdrow_set`,
+//! `paw.api.tabrow_set`). The kernel draws each as a live part of the
 //! screen, so a frame of what moves draws them again with the values of
 //! now and no call into Lua.
 
 pub(crate) mod command;
 pub(crate) mod status;
+pub(crate) mod tabs;
 
 use std::cell::RefCell;
 
@@ -21,6 +23,7 @@ use paw_scene::cells::text_width;
 
 use command::{CommandRow, Row};
 use status::{Bound, Line, Moving, Piece, StatusRow, Values, WindowTime};
+use tabs::TabRow;
 
 /// A row that the kernel draws.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, JsonSchema)]
@@ -28,6 +31,7 @@ use status::{Bound, Line, Moving, Piece, StatusRow, Values, WindowTime};
 pub(crate) enum Bar {
     Status,
     Command,
+    Tabs,
 }
 
 /// The rows as Lua described them last.
@@ -35,6 +39,7 @@ pub(crate) enum Bar {
 pub(crate) struct Bars {
     pub status: RefCell<StatusRow>,
     pub command: RefCell<CommandRow>,
+    pub tabs: RefCell<TabRow>,
 }
 
 /// The song's map, from the window's beat 0 at `origin`.
@@ -156,6 +161,13 @@ pub(crate) fn paint_status(grid: &mut Grid, highlights: &Highlights, area: Rect,
     for (text, style) in &line.right {
         x += row.text(x, text, style);
     }
+}
+
+/// Draw the tab line `tabs` along `area`, with `right`, its sections
+/// fitted with the values of now.
+pub(crate) fn paint_tabs(grid: &mut Grid, highlights: &Highlights, area: Rect, tabs: &TabRow, right: Option<&Line>) {
+    grid.fill(area, area, Some(' '), highlights.get("TitleBar"));
+    tabs.draw(&mut GridRow { grid, highlights, area }, right);
 }
 
 /// Draw the command row `row` along `area`, with the messages of now.

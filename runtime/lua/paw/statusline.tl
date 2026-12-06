@@ -1297,13 +1297,15 @@ function M.winbar(view: string, focused: boolean): string
   return #text > 0 and table.concat(text) or nil
 end
 
---- What the tab line holds at its right end, as pieces, for `width` columns.
-function M.tabline(width: integer): {Piece}
+--- The sections of the tab line as the kernel takes them for `width`
+--- columns (`paw.api.tabrow_set`), or nil when the tab line has none.
+--- Only the right side shows, at the right end of the tab line.
+function M.tabline_row(width: integer): types.StatusRowIn
   local c = M.config()
   if not c.tabline then
-    return {}
+    return nil
   end
-  return M.line(width, "tabline").right
+  return (row_of(width, "tabline", nil))
 end
 
 --- True if the tab line shows with one tab.

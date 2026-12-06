@@ -176,6 +176,28 @@ local record PageOptions
   near_cursor: boolean
 end
 
+--- A box over the windows: a float, the hover, the hints, the command
+--- line's list or a menu. The kernel composes the boxes after the windows
+--- (`paw.api.ui_compose`): it draws the edge and the title, and it puts
+--- the inside back with no call into Lua while `stamp` stays the same.
+local record Overlay
+  --- Its name in the frame of the seat.
+  key: string
+  --- The inside of the box, where `paint` draws.
+  x: integer
+  y: integer
+  w: integer
+  h: integer
+  --- A box goes around the inside, with its lines in `border` and
+  --- `title` on its top line.
+  box: boolean
+  border: string
+  title: string
+  --- A text of all that `paint` draws from. Nil: it draws in each frame.
+  stamp: string
+  paint: function(inside: Buf)
+end
+
 --- The state of each seat's screen.
 local record SeatState
   focused: string
@@ -225,7 +247,7 @@ local record Canvas
 end
 local record Statusline
   winbar: function(view: string, focused: boolean): string
-  tabline: function(width: integer): {contracts.Piece}
+  tabline_row: function(width: integer): types.StatusRowIn
   tabline_always: function(): boolean
 end
 local record Waker
@@ -278,6 +300,7 @@ local record M
   type PageOptions = PageOptions
   type Keybar = Keybar
   type Buf = Buf
+  type Overlay = Overlay
 
   --- The views by name, with the extension that made each one.
   --- `paw.ui.view` puts one.
@@ -365,11 +388,16 @@ local record M
   --- A role (`paw.roles.define`) and every role.
   role: function<P is contracts.MarkProps>(name: string, spec: contracts.Role<P>)
   roles: registry.Registry<contracts.Role<contracts.MarkProps>>
-  --- A menu at the pointer (paw/menu.tl), and what draws it.
+  --- A menu at the pointer (paw/menu.tl), and its boxes over a screen of
+  --- `width` by `height` cells: one for each menu open.
   menu: function(items: {contracts.MenuEntry}, opts?: contracts.MenuOptions)
-  draw_menu: function(buf: Buf)
-  --- The command line's list over the screen (paw/views/cmdline.lua).
-  draw_popup: function(buf: Buf)
+  menu_overlays: function(width: integer, height: integer): {Overlay}
+  --- True while a menu is open: it has the keys, and the window with the
+  --- keyboard gets none of them.
+  menu_open: function(): boolean
+  --- The command line's list over a screen of `width` by `height` cells
+  --- (paw/views/cmdline.lua): none while no list shows.
+  popup_overlays: function(width: integer, height: integer): {Overlay}
   --- Ask for a value on the command line (paw/views/cmdline.lua).
   ask_value: function(opts: AskOptions, set: function(value: number))
   --- Show lines of text in a float (paw/views/help.lua).
@@ -382,7 +410,6 @@ local record M
   focus: function(name: string)
   edit: function(name: string)
   close: function()
-  draw_hints: function(buf: Buf)
 end
 
 -- A change of a view draws the screen again. The view of a buffer type is
@@ -1104,6 +1131,8 @@ local record FrameDraw
   key: string
   --- The window is a row that the kernel draws.
   bar: boolean
+  --- What draws a box over the windows, in place of a view.
+  paint: function(inside: Buf)
   view: View
   area: Buf
   ctx: RenderContext
@@ -1199,10 +1228,10 @@ end
 --- The stamp of a window: the view's own `stamp`, with what the screen
 --- gives it (its place, its background, its winbar) and `frame` (the
 --- `frame_stamp`). Nil when the window is drawn whatever it shows: its view
---- has no stamp, the window has the keyboard, or the screen is not the
---- terminal's.
+--- has no stamp, the window has the keyboard and no menu takes the keys
+--- from it, or the screen is not the terminal's.
 local function window_stamp(view: View, area: Buf, ctx: RenderContext, background: string, frame: string): string
-  if not (view.stamp and recording) or ctx.focused then return nil end
+  if not (view.stamp and recording) or (ctx.focused and not (M.menu_open and M.menu_open())) then return nil end
   if ctx.win then L.bind(ctx.win as Node) end
   -- A view with instances gives the stamp of the window's instance.
   local mine = ctx.win and L.instance_of(ctx.win as Node)
@@ -1230,6 +1259,7 @@ function M.render_window(index: integer)
   local was = recording
   recording = parts
   local ok, err = pcall(function()
+    if w.paint then return w.paint(w.area) end
     if w.lead and not w.followed then L.time_follow(w.lead, ctx.win as Node) end
     if view.live_part then
       -- All of it moves (the status line's clock): a live part.
@@ -1503,8 +1533,129 @@ function M.render(buf: Buf)
   api.ui_live_lua(not views_still())
 end
 
--- Draws the float of `K` over the windows (with the hover, below).
-local draw_hover: function(buf: Buf)
+-- The box of `K` over the windows (with the hover, below).
+local hover_overlay: function(buf: Buf): Overlay
+
+--- The tab line, a row that the kernel draws (`paw.api.tabrow_set`). The
+--- labels of the tabs are where a click finds them.
+local tabline_view: View = {
+  name = "tabline",
+  bar = function(_: View, width: integer): types.Bar
+    local mark = paw.draw.g.mark
+    local titles: {string} = {}
+    local spans: {L.Span} = {}
+    local x = 0
+    for i, t in ipairs(M.tabs) do
+      titles[i] = L.tab_title(t)
+      local used = math.min(api.str_width((i == M.tab and mark or " ") .. i .. " " .. titles[i] .. " "), math.max(0, width - x))
+      spans[i] = { x = x, w = used }
+      x = x + used + 1
+    end
+    if M.rects.tabline then M.rects.tabline.spans = spans end
+    api.tabrow_set({ tabs = titles, current = M.tab, mark = mark, right = paw.statusline.tabline_row(width) })
+    return "tabs"
+  end,
+}
+
+--- Compose the windows of `plan` (`paw.api.ui_compose`), whose drawing
+--- is in `frame_windows`, and list their live parts.
+local function compose(plan: {types.FrameWindow})
+  local composed = api.ui_compose(plan, frame_glyphs(), opt.check_stamps == true, late_stamp)
+  list_window_parts(composed.kept)
+  frame_windows = {}
+  for _, miss in ipairs(composed.misses) do
+    M.stamp_misses[#M.stamp_misses + 1] = miss
+    api.log(miss)
+  end
+end
+
+--- The float that has the keys: its view inside a box, and its keys
+--- along the bottom line of the box, as on the key line.
+local function float_overlay(buf: Buf): Overlay
+  local r = float_rect(buf.width, buf.height)
+  if r.w <= 2 or r.h <= 2 then return nil end
+  local inside: ScreenRect = { name = r.name, x = r.x + 1, y = r.y + 1, w = r.w - 2, h = r.h - 2 }
+  M.rects[#M.rects + 1] = inside
+  local view = M.views:get(r.name)
+  return {
+    key = "float", x = inside.x, y = inside.y, w = inside.w, h = inside.h, box = true, border = "BorderFocus", title = M.float.title,
+    paint = function(b: Buf)
+      draw(view, b, { focused = true, x = inside.x, y = inside.y })
+      local entries: {KeyHint} = {}
+      if M.keybar and M.keybar.lines[r.name] then entries = M.keybar.entries() end
+      if #entries > 0 and inside.w > 12 then
+        local footer = buf:sub(r.x + 2, r.y + r.h - 1, inside.w - 2, 1)
+        local used = paw.draw.keys(footer, 1, 0, entries, inside.w - 4, "FloatFooter")
+        if used > 0 then
+          footer:text(0, 0, " ", "FloatFooter")
+          footer:text(used + 1, 0, " ", "FloatFooter")
+        end
+      end
+    end,
+  }
+end
+
+--- The keys that can follow a half-typed command, in a box along the
+--- bottom of the screen.
+local function hints_overlay(buf: Buf): Overlay
+  if not opt.hints then return nil end
+  local hints, title = keymap().hints()
+  if not hints then return nil end
+  local width = 0
+  for _, hint in ipairs(hints) do width = math.max(width, api.str_width(hint.key) + api.str_width(hint.desc) + 4) end
+  width = math.min(width, buf.width - 2)
+  local columns = math.max(1, math.floor((buf.width - 2) / width))
+  local rows = math.min(math.ceil(#hints / columns), buf.height - 6)
+  if rows < 1 then return nil end
+  local stamp: {string} = { title or "", tostring(width) }
+  for i, hint in ipairs(hints) do stamp[i + 2] = hint.key .. "\t" .. hint.desc end
+  return {
+    key = "hints", x = 1, y = buf.height - 3 - rows, w = buf.width - 2, h = rows, box = true, border = "BorderFocus", title = title,
+    stamp = table.concat(stamp, "\n"),
+    paint = function(inner: Buf)
+      for i, hint in ipairs(hints) do
+        local col, row = math.floor((i - 1) / rows), (i - 1) % rows
+        if col < columns then
+          local x = col * width
+          local used = inner:text(x + 1, row, hint.key, "HintKey")
+          inner:text(x + 2 + used, row, util.fit(hint.desc, math.max(1, width - used - 3)), "Normal")
+        end
+      end
+    end,
+  }
+end
+
+--- The boxes over the windows of the screen `buf`, from the bottom one.
+local function overlays(buf: Buf): {Overlay}
+  local list: {Overlay} = {}
+  local function add(o: Overlay)
+    if o and o.w > 0 and o.h > 0 then list[#list + 1] = o end
+  end
+  if M.hovered then add(hover_overlay(buf)) end
+  if M.float and M.views:get(M.float.name) then add(float_overlay(buf)) end
+  add(hints_overlay(buf))
+  for _, o in ipairs(M.popup_overlays and M.popup_overlays(buf.width, buf.height) or {}) do add(o) end
+  for _, o in ipairs(M.menu_overlays and M.menu_overlays(buf.width, buf.height) or {}) do add(o) end
+  return list
+end
+
+--- Compose the boxes over the windows of the screen `buf`: the kernel
+--- draws the edge of each and puts back the inside of each one whose
+--- stamp stays. Call it after the windows are composed: a box next to
+--- the cursor reads where the view drew its cursor in this frame.
+local function compose_overlays(buf: Buf)
+  local plan: {types.FrameWindow} = {}
+  frame_windows = {}
+  for i, o in ipairs(overlays(buf)) do
+    plan[i] = {
+      key = "overlay:" .. seats.current .. ":" .. o.key, view = o.key, x = o.x, y = o.y, w = o.w, h = o.h,
+      edge = o.box and "box" or nil, border = o.box and (o.border or "Border") or nil, title = o.box and o.title or nil,
+      stamp = o.stamp,
+    }
+    frame_windows[i] = { key = plan[i].key, area = buf:sub(o.x, o.y, o.w, o.h), paint = o.paint, bar = false }
+  end
+  if #plan > 0 then compose(plan) end
+end
 
 --- Draw the whole screen into `buf`: the tab's windows, floats, the status
 --- and command lines.
@@ -1514,7 +1665,6 @@ function M.render_screen(buf: Buf)
   if buf.width < M.min_width or buf.height < M.min_height then return too_small(buf) end
   local sizes_before = M.rects.sizes or {}
   M.rects = M.arrange(buf.width, buf.height)
-  local g = paw.draw.g
   local current = L.current()
   -- A time bound window with the keyboard is drawn first, and the other
   -- time bound windows take its time before they are drawn.
@@ -1573,13 +1723,11 @@ function M.render_screen(buf: Buf)
       end
     end
   end
-  local composed = api.ui_compose(plan, frame_glyphs(), opt.check_stamps == true, late_stamp)
-  list_window_parts(composed.kept)
-  frame_windows = {}
-  for _, miss in ipairs(composed.misses) do
-    M.stamp_misses[#M.stamp_misses + 1] = miss
-    api.log(miss)
+  if M.rects.tabline then
+    plan[#plan + 1] = { key = window_key(nil, "tabline"), view = "tabline", x = 0, y = 0, w = buf.width, h = 1, bar = tabline_view:bar(buf.width) }
+    frame_windows[#plan] = { key = plan[#plan].key, view = tabline_view, area = buf:sub(0, 0, buf.width, 1), bar = true }
   end
+  compose(plan)
   M.rects.sizes = sizes
   L.settle()
   if #resized > 0 then
@@ -1587,54 +1735,7 @@ function M.render_screen(buf: Buf)
       for _, id in ipairs(resized) do events.emit(win_resized, { win = id }) end
     end)
   end
-  if M.rects.tabline then
-    -- The tabs along the top, the current one bright. Its sections may
-    -- show what moves, as the status line's do: a live part.
-    local tabline = M.rects.tabline
-    M.live(buf:sub(0, 0, buf.width, 1), function(line: Buf)
-      line:fill(0, 0, line.width, 1, " ", "TitleBar")
-      local x = 0
-      local spans: {L.Span} = {}
-      for i, t in ipairs(M.tabs) do
-        local mine = i == M.tab
-        local used = line:text(x, 0, (mine and g.mark or " ") .. i .. " " .. L.tab_title(t) .. " ", mine and "TitleBarNameFocus" or "TitleBarName")
-        spans[i] = { x = x, w = used }
-        x = x + used + 1
-      end
-      tabline.spans = spans
-      -- What the tab line's own sections hold goes at the right end.
-      local right = paw.statusline.tabline(line.width)
-      local used = 0
-      for _, piece in ipairs(right) do used = used + api.str_width(piece[1]) end
-      local at = line.width - used - 1
-      if used > 0 and at > x then
-        for _, piece in ipairs(right) do at = at + line:text(at, 0, piece[1], piece[2]) end
-      end
-    end)
-  end
-  if M.hovered then draw_hover(buf) end
-  if M.float and M.views:get(M.float.name) then
-    local r = float_rect(buf.width, buf.height)
-    local outer = buf:sub(r.x, r.y, r.w, r.h)
-    local inner = M.box(outer, M.float.title, "BorderFocus") as Buf
-    r.x, r.y, r.w, r.h = r.x + 1, r.y + 1, r.w - 2, r.h - 2
-    M.rects[#M.rects + 1] = r
-    draw(M.views:get(r.name), inner, { focused = true, x = r.x, y = r.y })
-    -- The float's keys along its bottom border, as on the key line.
-    local entries: {KeyHint} = {}
-    if M.keybar and M.keybar.lines[r.name] then entries = M.keybar.entries() end
-    if #entries > 0 and r.w > 12 then
-      local footer = outer:sub(2, r.h + 1, r.w - 2, 1)
-      local used = paw.draw.keys(footer, 1, 0, entries, r.w - 4, "FloatFooter")
-      if used > 0 then
-        footer:text(0, 0, " ", "FloatFooter")
-        footer:text(used + 1, 0, " ", "FloatFooter")
-      end
-    end
-  end
-  M.draw_hints(buf)
-  if M.draw_popup then M.draw_popup(buf) end
-  if M.draw_menu then M.draw_menu(buf) end
+  compose_overlays(buf)
   paint_surfaces()
 end
 
@@ -1707,29 +1808,6 @@ function M.render_scene(name: string, w: number, h: number, cell: types.Size, wi
       ops = paw.canvas.draw(p.draw, px), px = { px.w, px.h }, under = true,
       clip = { x = p.x, y = p.y, w = p.w, h = p.h },
     })
-  end
-end
-
---- List the keys that can follow a half-typed command, in a box along the
---- bottom of the screen.
-function M.draw_hints(buf: Buf)
-  if not opt.hints then return end
-  local hints, title = keymap().hints()
-  if not hints then return end
-  local width = 0
-  for _, hint in ipairs(hints) do width = math.max(width, api.str_width(hint.key) + api.str_width(hint.desc) + 4) end
-  width = math.min(width, buf.width - 2)
-  local columns = math.max(1, math.floor((buf.width - 2) / width))
-  local rows = math.min(math.ceil(#hints / columns), buf.height - 6)
-  if rows < 1 then return end
-  local inner = M.box(buf:sub(0, buf.height - 2 - rows - 2, buf.width, rows + 2), title, "BorderFocus")
-  for i, hint in ipairs(hints) do
-    local col, row = math.floor((i - 1) / rows), (i - 1) % rows
-    if col < columns then
-      local x = col * width
-      local used = inner:text(x + 1, row, hint.key, "HintKey")
-      inner:text(x + 2 + used, row, util.fit(hint.desc, math.max(1, width - used - 3)), "Normal")
-    end
   end
 end
 
@@ -2097,22 +2175,34 @@ local function hover_size(hover: contracts.Hover, width: integer): integer, {con
   return w, hover_rows(hover.lines, w - 4)
 end
 
---- Draw the hover next to the cursor, as high as its rows and at most
---- half the window. With more rows than fit, the last row says how to see
---- all of them.
-draw_hover = function(buf: Buf)
+--- The hover next to the cursor, as high as its rows and at most half the
+--- window. With more rows than fit, the last row says how to see all of
+--- them.
+hover_overlay = function(buf: Buf): Overlay
   local hover = M.hovered
   local w, rows = hover_size(hover, buf.width)
   local area = cursor_anchor(M.focused)
   local h = math.min(#rows + 2, math.max(3, area.h // 2), buf.height)
   local x, y = near_cursor(M.focused, w, h, buf.width, buf.height)
-  local inner = M.box(buf:sub(x, y, w, h), hover.title, "Border") as Buf
-  local more = #rows > inner.height
-  for row = 1, more and inner.height - 1 or inner.height do
+  local inside = h - 2
+  local more = #rows > inside
+  local shown = more and inside - 1 or inside
+  local stamp: {string} = { hover.title or "", tostring(more) }
+  for row = 1, shown do
     local line = rows[row]
-    if line then inner:text(1, row - 1, line.text, line.style or "Normal") end
+    if line then stamp[#stamp + 1] = (line.style or "") .. "\t" .. line.text end
   end
-  if more then inner:text(1, inner.height - 1, "K again: all of it", "Dim") end
+  return {
+    key = "hover", x = x + 1, y = y + 1, w = w - 2, h = inside, box = true, border = "Border", title = hover.title,
+    stamp = table.concat(stamp, "\n"),
+    paint = function(inner: Buf)
+      for row = 1, shown do
+        local line = rows[row]
+        if line then inner:text(1, row - 1, line.text, line.style or "Normal") end
+      end
+      if more then inner:text(1, inner.height - 1, "K again: all of it", "Dim") end
+    end,
+  }
 end
 
 --- Show lines next to the cursor of the focused window, in a small float

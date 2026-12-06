@@ -246,7 +246,8 @@
     "description": "A row that the kernel draws.",
     "enum": [
       "status",
-      "command"
+      "command",
+      "tabs"
     ],
     "type": "string"
   },
@@ -2862,6 +2863,14 @@
       "stamp": {
         "default": null,
         "description": "A text of all that the drawing of the window reads. A window\nwithout one is drawn in each frame.",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "title": {
+        "default": null,
+        "description": "The title on the top line of a box.",
         "type": [
           "string",
           "null"
@@ -8063,6 +8072,106 @@
     ],
     "type": "object"
   },
+  "ScopeKind": {
+    "description": "What a level of a scope is made of.",
+    "oneOf": [
+      {
+        "const": "group",
+        "description": "A group and every part in it.",
+        "type": "string"
+      },
+      {
+        "const": "part",
+        "description": "One part.",
+        "type": "string"
+      },
+      {
+        "const": "parts",
+        "description": "A fixed list of parts.",
+        "type": "string"
+      },
+      {
+        "const": "region",
+        "description": "A region: every part, in the time of the region.",
+        "type": "string"
+      },
+      {
+        "const": "range",
+        "description": "A fixed list of parts, or every part, in a stretch of time.",
+        "type": "string"
+      },
+      {
+        "const": "nest",
+        "description": "A subproject: its own parts and timeline.",
+        "type": "string"
+      }
+    ]
+  },
+  "ScopeLevel": {
+    "description": "A level of the scope stack of a window, as `paw.scope` and the\nproject's screen keep it.",
+    "properties": {
+      "clip": {
+        "description": "The clip of a subproject that the window entered through: it puts\nthe beats of the subproject in the song.",
+        "format": "uint64",
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "from": {
+        "description": "The start of the time of a range, in beats.",
+        "format": "double",
+        "type": [
+          "number",
+          "null"
+        ]
+      },
+      "id": {
+        "description": "The group, part, region or subproject that the level is made of.",
+        "format": "uint64",
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "kind": {
+        "$ref": "#/$defs/ScopeKind"
+      },
+      "name": {
+        "description": "The name that the window bar and the picker show.",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "parts": {
+        "description": "The fixed list of parts (\"parts\", \"range\"). None: every part of the\nlevel above.",
+        "items": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "type": [
+          "array",
+          "null"
+        ]
+      },
+      "to": {
+        "description": "The end of the time of a range, in beats.",
+        "format": "double",
+        "type": [
+          "number",
+          "null"
+        ]
+      }
+    },
+    "required": [
+      "kind"
+    ],
+    "type": "object"
+  },
   "ScreenLayout": {
     "additionalProperties": false,
     "description": "What a screen shows: the tree of windows of the current tab, the rows\nalong the bottom, and the tab line along the top.",
@@ -8466,6 +8575,46 @@
       "id",
       "kind",
       "rect"
+    ],
+    "type": "object"
+  },
+  "TabRowIn": {
+    "additionalProperties": false,
+    "description": "The tab line as Lua describes it.",
+    "properties": {
+      "current": {
+        "description": "The number of the current tab, from 1.",
+        "format": "uint",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "mark": {
+        "description": "What goes before the label of the current tab.",
+        "type": "string"
+      },
+      "right": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/StatusRowIn"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "description": "The sections at the right end, as for the status row."
+      },
+      "tabs": {
+        "description": "The label of each tab, in order.",
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      }
+    },
+    "required": [
+      "tabs",
+      "current",
+      "mark"
     ],
     "type": "object"
   },

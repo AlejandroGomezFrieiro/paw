@@ -92,7 +92,7 @@ A command can act on a view from a different window, e.g., `Enter` on a clip in 
 
 ### A stamp for each window
 
-A view with `stamp(self, ctx)` gives a text of what its drawing reads, and paw keeps the cells of each of its windows under that text. On a later frame, a window that doesn't have the keyboard and has the same text gets its cells back, and paw doesn't call `render`. The playhead and the meters of the window still move. The window with the keyboard is always drawn.
+A view with `stamp(self, ctx)` gives a text of what its drawing reads, and paw keeps the cells of each of its windows under that text. On a later frame, a window that doesn't have the keyboard and has the same text gets its cells back, and paw doesn't call `render`. The playhead and the meters of the window still move. The window with the keyboard is always drawn, except while a menu is open and takes the keys from it.
 
 ```lua
 stamp = function(self, ctx)

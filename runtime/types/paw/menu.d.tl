@@ -3,7 +3,6 @@
 local type contracts = require("paw.contracts")
 local type UiModule = require("paw.ui")
 local type Entry = contracts.MenuEntry
-local type Buf = UiModule.Buf
 local record Rect
   x: number
   y: number
@@ -23,7 +22,7 @@ local record M
   close: function(keep?: integer)
   open: function(items: {Entry}, opts?: contracts.MenuOptions)
   shown: function(): {Entry}, integer
-  draw: function(buf: Buf)
+  overlays: function(width: integer, height: integer): {UiModule.Overlay}
 end
 
 return M
