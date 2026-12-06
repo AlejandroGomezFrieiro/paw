@@ -145,6 +145,10 @@ struct Inner {
     callbacks: AtomicU64,
     /// The name of the running callback, for the stall report.
     name: Mutex<String>,
+    /// The name of the callback whose deadline kernel work holds back: a
+    /// callback inside the work gives it back to [`Inner::name`] when it
+    /// returns.
+    held_name: Mutex<String>,
     /// The function of `paw.api` that runs (null: none), from
     /// [`kernel_call`]. Each pointer is to a `'static` name.
     place: AtomicPtr<&'static str>,
@@ -200,6 +204,11 @@ impl Link {
     /// The name of the running callback, which the stall report gives.
     fn name(&self) -> std::sync::MutexGuard<'_, String> {
         self.inner.name.lock().expect("a thread panicked while it held the lock")
+    }
+
+    /// The name of the callback that kernel work holds ([`Inner::held_name`]).
+    fn held_name(&self) -> std::sync::MutexGuard<'_, String> {
+        self.inner.held_name.lock().expect("a thread panicked while it held the lock")
     }
 }
 
@@ -273,9 +282,9 @@ struct Held {
     deadline: u64,
     start: u64,
     was_held: bool,
-    /// The name of the callback, put back at the end: a callback inside
-    /// sets its own.
-    name: String,
+    /// The name of the callback that held work around this one held, put
+    /// back at the end.
+    outer: String,
 }
 
 /// Start kernel work that is not Lua (see [`Outside`]). A stall in the work
@@ -309,13 +318,15 @@ fn hold(watch_stall: bool) -> Outside {
     link.set_held(watch_stall);
     link.inner.deadline.store(0, Ordering::SeqCst);
     let name = link.name().clone();
-    Outside { held: Some(Held { link, deadline, start, was_held, name }) }
+    let outer = std::mem::replace(&mut *link.held_name(), name);
+    Outside { held: Some(Held { link, deadline, start, was_held, outer }) }
 }
 
 impl Drop for Outside {
     fn drop(&mut self) {
         let Some(held) = self.held.take() else { return };
-        *held.link.name() = held.name;
+        let name = std::mem::replace(&mut *held.link.held_name(), held.outer);
+        *held.link.name() = name;
         if held.deadline != 0 {
             let used = held.link.micros().unwrap_or(held.start).saturating_sub(held.start);
             held.link.set_deadline(held.deadline.saturating_add(used).min(GONE - 1));
@@ -360,6 +371,7 @@ impl Watchdog {
             held: AtomicBool::new(false),
             callbacks: AtomicU64::new(0),
             name: Mutex::new(String::new()),
+            held_name: Mutex::new(String::new()),
             place: AtomicPtr::new(std::ptr::null_mut()),
             stall: AtomicU64::new(micros_of(STALL)),
             report: Mutex::new(None),
@@ -402,7 +414,8 @@ impl Watchdog {
 
     /// The running callback must return by `ms` (on the clock of
     /// [`Watchdog::now`]), or `None` when it has returned. A `name` starts
-    /// a new callback: the stall report gives the name.
+    /// a new callback: the stall report gives the name. When a callback
+    /// inside kernel work returns, the name of the held callback comes back.
     pub(crate) fn watch(&self, ms: Option<f64>, name: Option<&str>) {
         if let Some(name) = name {
             let mut kept = self.link.name();
@@ -410,14 +423,19 @@ impl Watchdog {
             kept.push_str(name);
             drop(kept);
             self.link.inner.callbacks.fetch_add(1, Ordering::SeqCst);
+        } else if ms.is_none() && self.link.inner.held.load(Ordering::SeqCst) {
+            let held = self.link.held_name().clone();
+            *self.link.name() = held;
         }
         self.link.set_deadline(deadline_micros(ms));
     }
 
     /// Report a callback that uses no processor time for `stall` on the
-    /// wall (`paw.opt.stall_ms`). Zero turns the report off.
+    /// wall (`paw.opt.stall_ms`). Zero turns the report off. The thread
+    /// wakes, because it can nap for the stall time that it had before.
     pub(crate) fn set_stall(&self, stall: Duration) {
         self.link.inner.stall.store(micros_of(stall), Ordering::SeqCst);
+        self.link.thread.unpark();
     }
 
     /// The stall report that the message line did not show yet, once.
@@ -704,6 +722,26 @@ mod tests {
             "the report of the stall"
         );
         assert_eq!(watchdog.take_stall(), None, "the message line shows a report once");
+        watchdog.detach();
+    }
+
+    #[test]
+    fn a_callback_that_returns_inside_kernel_work_gives_the_name_back() {
+        let lua = Lua::new();
+        let watchdog = Watchdog::new();
+        watchdog.attach(&lua).expect("attach");
+        watchdog.watch(Some(1e9), Some("the key j"));
+        {
+            let _outside = outside();
+            watchdog.watch(Some(2e9), Some("a timer"));
+            watchdog.watch(None, None);
+            report_stall(&watchdog.link.inner, Duration::from_secs(12));
+        }
+        assert_eq!(
+            watchdog.take_stall().as_deref(),
+            Some("stall: the key j waited 12.0 s in the kernel and used no processor time"),
+            "a stall after the timer names the key"
+        );
         watchdog.detach();
     }
 

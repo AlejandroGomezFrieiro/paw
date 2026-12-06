@@ -52,6 +52,36 @@ test("time spent waiting in the kernel does not count against a callback", funct
   end
 end, { live = "it spins in Lua to pass a limit of time" })
 
+--- The `stall:` warnings written since message `from`.
+local function stalls_since(from)
+  local out = {}
+  for i = from + 1, #paw.ui.messages do
+    if paw.ui.messages[i].text:match("^stall: ") then out[#out + 1] = paw.ui.messages[i] end
+  end
+  return out
+end
+
+test("a key that waits in the kernel past paw.opt.stall_ms is named once, until stall_ms is 0", function()
+  start()
+  paw.keymap.set("gS", function() paw.api.sleep(400) end, { view = "arrange", desc = "zz stall" })
+  T.after(function() paw.keymap.del("gS", { view = "arrange" }) end)
+  paw.opt.stall_ms = 20
+  local before = #paw.ui.messages
+  paw._kernel.key("g")
+  paw._kernel.key("S")
+  local stalls = stalls_since(before)
+  eq(#stalls, 1, "one warning")
+  eq(stalls[1].level, "warn", "a warning")
+  has(stalls[1].text, "stall: the key gS (zz stall) waited ", "it names the key")
+  has(stalls[1].text, " s in paw.api.sleep and used no processor time", "it names the function of the kernel")
+  paw.opt.stall_ms = 0
+  before = #paw.ui.messages
+  paw._kernel.key("g")
+  paw._kernel.key("S")
+  eq(#stalls_since(before), 0, "paw.opt.stall_ms = 0 turns the report off")
+  read_errors()
+end, { live = "a stall is a time on the wall" })
+
 test(":lua asked for by hand gets far longer than a callback", function()
   start()
   local limit = paw.opt.lua_limit

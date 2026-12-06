@@ -110,9 +110,6 @@ local budget: number       -- the milliseconds of a shorter limit (`within`), or
 options.define("lua_limit", 2000, { min = 0 })
 local opt = options.opt
 
--- A callback that waits in the kernel this long on the wall, with no
--- processor time, is named once in the log and on the message line
--- (`paw.opt.stall_ms`, 0: off). Nothing stops it.
 options.define("stall_ms", 10000, { min = 0 })
 api.limit_stall(opt.stall_ms as number)
 
@@ -259,14 +256,18 @@ function M.call<A, R>(name: string, fn: function(A...): (R...), ...: A): R...
   return (lua51.unpack as function(Results, integer, integer): R...)(result, 2, maxn(result))
 end
 
---- Name what runs inside the limited call, for the error should it run away:
---- `paw.limit.named("command `x`", fn, ...)`.
+--- Name what runs inside the limited call, for the error should it run away
+--- and for a stall report: `paw.limit.named("command `x`", fn, ...)`.
 function M.named<A, R>(name: string, fn: function(A...): (R...), ...: A): R...
-  if not current() then return M.timed(name, fn, ...) end
+  local deadline = current()
+  if not deadline then return M.timed(name, fn, ...) end
   local depth = #what
   what[depth + 1] = name
+  set(deadline, name)
   local result = { M.timed(name, fn, ...) }
   for i = #what, depth + 1, -1 do what[i] = nil end
+  local after = current()
+  if after then set(after, what[#what] or "a callback") end
   return lua51.unpack(result)
 end
 
