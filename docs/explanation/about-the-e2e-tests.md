@@ -12,8 +12,8 @@ step. For the commands, see
 ## Who runs the scenarios
 
 The scenarios are for a CI pipeline and for the release check before a
-tag. The short mode is for each pull request, and the full mode is for each
-night. The repository has no CI pipeline that runs them yet. An agent that
+tag. The **Extended tests** workflow on GitHub runs the short mode every
+night. The full mode is for the release check. An agent that
 tests a change runs the Lua suite and not the scenarios, and
 `tests/tools/suite.sh` and the default `nix flake check` do not run them.
 

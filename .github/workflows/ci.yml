@@ -34,7 +34,7 @@ jobs:
       - run: nix flake check --print-build-logs
 
   lua:
-    name: Lua suite
+    name: Lua suite (dev, 2 parts at a time, shuffled)
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -43,14 +43,32 @@ jobs:
           persist-credentials: false
       # install-nix-action v31
       - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
-      - run: nix develop -c sh tools/ci-lua.sh dev -j 4
+      # cache v5.1.0: the compiled crates of sccache, the compiler wrapper of
+      # the dev shell. A new Cargo.lock starts from the newest cache.
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25
+        with:
+          path: ~/.cache/sccache
+          key: sccache-dev-${{ hashFiles('Cargo.lock') }}-${{ github.sha }}
+          restore-keys: |
+            sccache-dev-${{ hashFiles('Cargo.lock') }}-
+            sccache-dev-
+      # The runner has 4 cores: 2 parts at a time leave cores to the
+      # threads of each paw. The seed is the number of the run, so a run
+      # of the workflow again gives the same order.
+      - name: Run the Lua suite
+        env:
+          SEED: ${{ github.run_number }}
+        run: |
+          printf '%s\n' "$SEED" > shuffle-seed.txt
+          nix develop -c sh tools/ci-lua.sh dev -j 2 --shuffle "$SEED"
       # upload-artifact v6
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
-        if: ${{ !cancelled() }}
+        if: always()
         with:
           name: lua-suite
           path: |
             target/nextest/lua/junit.xml
             target/test-scratch/suite.out
+            shuffle-seed.txt
           if-no-files-found: ignore
           retention-days: 14

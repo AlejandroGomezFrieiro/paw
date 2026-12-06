@@ -18,8 +18,10 @@ local api = paw.api
 -- them in the environment:
 --
 --   PAW_TEST_PART     run only this part (see "A part" below): a file of
---                     tests/, or `extensions/<name>/`. The harness runs
---                     each part in a paw of its own. Not set: every part.
+--                     tests/, or `extensions/<name>/`, or several parts
+--                     with a space between them. The harness runs each
+--                     part, or each group of small parts, in a paw of its
+--                     own. Not set: every part.
 --   PAW_TEST_LIST     print one line `part<tab><part>` for each part that
 --                     has a test of the words, and run no test.
 --   PAW_TEST_REPEAT   run the tests N times, and stop after the first run
@@ -32,7 +34,14 @@ local api = paw.api
 --                     tests/runner.lua): its `*.lua` files, its own
 --                     `quarantine.txt`, and `declarations.txt` in place of
 --                     runtime/types/paw/api.d.tl.
-local only_part = os.getenv("PAW_TEST_PART")
+local only_parts
+if os.getenv("PAW_TEST_PART") then
+  only_parts = {}
+  for part in os.getenv("PAW_TEST_PART"):gmatch("%S+") do
+    only_parts[#only_parts + 1] = part
+    only_parts[part] = true
+  end
+end
 local list_parts = os.getenv("PAW_TEST_LIST") == "1"
 local rounds = tonumber(os.getenv("PAW_TEST_REPEAT") or "") or 1
 local shuffle_seed = tonumber(os.getenv("PAW_TEST_SHUFFLE") or "")
@@ -125,7 +134,7 @@ local tmp = os.getenv("TMPDIR") or "/tmp"
 -- folder of the run. The name of the part keeps apart the folders of
 -- parts that start at once.
 local scratch_id = os.time() .. "-" .. math.floor(api.real_ms() * 1000)
-local scratch = tmp .. "/paw-test-" .. (only_part and (only_part:gsub("%W", "-") .. "-") or "") .. scratch_id
+local scratch = tmp .. "/paw-test-" .. (only_parts and (only_parts[1]:gsub("%W", "-") .. "-") or "") .. scratch_id
 os.execute("mkdir -p '" .. scratch .. "'")
 
 -- Every file of the checkout outside `target/` and `.git`: at the end,
@@ -1161,19 +1170,21 @@ function T.parts()
   end
   return out
 end
-local part_found = false
+local parts_found = {}
 for _, path in ipairs(files) do
   local part = part_of(path)
-  if not only_part or part == only_part then
-    part_found = true
+  if not only_parts or only_parts[part] then
+    parts_found[part] = true
     loading, loading_file = part, path
     assert(loadfile(path))(T)
   end
 end
 loading, loading_file = nil, nil
-if only_part and not part_found then
-  refuse("the part has test files", "PAW_TEST_PART is " .. only_part .. ", and no test file is in that part")
-  return
+for _, part in ipairs(only_parts or {}) do
+  if not parts_found[part] then
+    refuse("the part has test files", "PAW_TEST_PART names " .. part .. ", and no test file is in that part")
+    return
+  end
 end
 for _, t in ipairs(lasts) do
   tests[#tests + 1] = t
@@ -1587,6 +1598,7 @@ paw.opt.check_stamps = true
 paw.timegrid.strict = true
 paw.opt.termpalette = false
 if not live_pass then paw.opt.stall_ms = 0 end
+if MANUAL then paw.opt.lua_limit = 0 end
 local start_options = paw.option.snapshot()
 local base = fingerprint()
 local leaked = {}
@@ -1609,17 +1621,18 @@ end
 -- Each result is a line of the output, which the harness (tests/harness) and
 -- tests/tools/suite.sh read: "ok", "skip", "FAIL" or "quarantined", then the
 -- name of the test, and the error on the lines after it.
-local function report(status, name, detail)
+local function report(status, name, detail, ms)
   local indented = detail and ("\n      " .. tostring(detail):gsub("\n", "\n      ")) or ""
+  local took = ms and string.format(" [%d ms]", ms) or ""
   if status == "ok" then
-    print("ok    " .. name .. (detail and (" (" .. detail .. ")") or ""))
+    print("ok    " .. name .. (detail and (" (" .. detail .. ")") or "") .. took)
   elseif status == "skip" then
-    print("skip  " .. name .. " (" .. detail .. ")")
+    print("skip  " .. name .. " (" .. detail .. ")" .. took)
   elseif status == "quarantined" then
-    print("quarantined  " .. name .. " (waits for: " .. quarantined[name] .. ")" .. indented)
+    print("quarantined  " .. name .. " (waits for: " .. quarantined[name] .. ")" .. took .. indented)
   else
     failed = failed + 1
-    print("FAIL  " .. name .. indented)
+    print("FAIL  " .. name .. took .. indented)
   end
 end
 
@@ -1708,6 +1721,7 @@ local function run(t)
   end
   paw.ui.message = nil
   test_began = api.now()
+  local wall_began = api.real_ms()
   local ok, err = xpcall(stamps_kept, debug.traceback, t.fn)
   test_began = nil
   require("paw.collector").settle()
@@ -1732,21 +1746,22 @@ local function run(t)
     missed_wakes = missed
   end
   errors = table.concat(errors, "\n")
+  local ms = math.floor(api.real_ms() - wall_began + 0.5)
   if ok and type(err) ~= "string" and errors ~= "" then
     ok, err = false, errors
   elseif not ok and errors ~= "" then
     err = tostring(err) .. "\n" .. errors
   end
   if ok and type(err) == "string" then
-    report("skip", t.name, err)
+    report("skip", t.name, err, ms)
   elseif ok and quarantined[t.name] then
-    report("ok", t.name, "quarantined, and it passed: its line can go when the fix is merged")
+    report("ok", t.name, "quarantined, and it passed: its line can go when the fix is merged", ms)
   elseif ok then
-    report("ok", t.name)
+    report("ok", t.name, nil, ms)
   elseif quarantined[t.name] then
-    report("quarantined", t.name, err)
+    report("quarantined", t.name, err, ms)
   else
-    report("FAIL", t.name, err)
+    report("FAIL", t.name, err, ms)
   end
 end
 

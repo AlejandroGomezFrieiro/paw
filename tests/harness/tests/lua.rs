@@ -37,7 +37,7 @@ fn main() -> ExitCode {
     // known, and the list (a paw, with the words of `only`) is not needed.
     let parts = match (&args.filter, args.exact) {
         (Some(part), true) => Ok(vec![part.clone()]),
-        _ => suite.parts(),
+        _ => suite.tests(),
     };
     let parts = match parts {
         Ok(parts) => parts,

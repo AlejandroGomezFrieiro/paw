@@ -23,13 +23,21 @@
 # A part is a test file of tests/, or the test files of one extension. The
 # Lua suite is the test binary of tests/harness: cargo nextest runs each
 # part in a paw of its own, with the limits of .config/nextest.toml (the
-# profiles lua and lua-one). Each part also takes one of the slots of the
+# profiles lua and lua-one). In a run of every test, the small parts share
+# a paw in groups of up to 8 (the start of a paw costs about 1.6 s), and the
+# parts of tests/harness/alone.txt run alone; the tests of a group run in the
+# order of --shuffle too. Each part also takes one of the slots of the
 # machine ($PAW_SUITE_SLOTS lock files in $PAW_SUITE_LOCKS, else 4 in
 # /tmp/paw-suite-locks), so all runs together start at most 4 paw
-# processes. They run on a third of the cores ($PAW_SUITE_CPUS, a taskset
-# list), so that their bake and engine threads, which count the cores they
-# may use, leave the rest to the builds. A part that runs longer than
-# $PAW_SUITE_SLOW seconds (60) is named at the end.
+# processes. On a machine of 12 cores or more they run on a third of the
+# cores, so that their bake and engine threads, which count the cores they
+# may use, leave the rest to the builds. On a smaller machine (a CI runner
+# has 4) they run on all the cores: a third of 4 cores is one core, where
+# four paw processes and their threads would wait for each other.
+# $PAW_SUITE_CPUS (a taskset list, for example 0-3) gives the cores on any
+# machine: `PAW_SUITE_CPUS=0-3 tests/tools/suite.sh -j 2` runs the suite as
+# CI does. A part that runs longer than $PAW_SUITE_SLOW seconds (60) is
+# named at the end.
 #
 # Each paw of a part has a limit of data memory (RLIMIT_DATA, `ulimit -d`) of
 # $PAW_TEST_MEMORY kB (4000000, 4 GB): a paw that allocates without end
@@ -40,8 +48,11 @@
 # Prints what nextest reports (the parts that fail, run long or leak), the
 # quarantined tests, and the last line ("all passed" or "N failed"). The
 # output of each part is in target/test-scratch/parts/<part>/suite.out, and
-# all of it in target/test-scratch/suite.out. nextest writes
-# target/nextest/<profile>/junit.xml (each part, its result and its time).
+# all of it in target/test-scratch/suite.out, with the wall time of each
+# test ("[12 ms]"). The five slowest tests are named at the end, and a part
+# of a group that took 3 s or more (it belongs in tests/harness/alone.txt).
+# nextest writes target/nextest/<profile>/junit.xml (each part or group, its
+# result and its time).
 . "$(dirname "$0")/env.sh"
 cd "$ROOT" || exit 1
 # A paw of the suite has PAW_TEST_IN_SUITE. A test that starts the suite
@@ -106,6 +117,34 @@ print("slowest parts: " + ", ".join("%s %.0fs" % (name, time) for time, name in 
 for time, name in parts:
     if time > float(sys.argv[2]):
         print("SLOW PART: %s took %.0fs; a part over %ss makes more work than its tests check" % (name, time, sys.argv[2]))
+PY
+  python3 -I - "$SCRATCH/parts" << 'PY'
+import os, re, sys
+result = re.compile(r"^(?:ok|skip|FAIL|quarantined) +(.*?) \[(\d+) ms\]$")
+leak = re.compile(r"^(?:ok|FAIL) +(\S+) leaves no state behind")
+tests, grouped = [], []
+for folder in sorted(os.listdir(sys.argv[1])):
+    path = os.path.join(sys.argv[1], folder, "suite.out")
+    if not os.path.isfile(path):
+        continue
+    part_ms = 0
+    for line in open(path, errors="replace"):
+        line = line.rstrip("\n")
+        found = result.match(line)
+        if found:
+            tests.append((int(found.group(2)), found.group(1)))
+            part_ms += int(found.group(2))
+            continue
+        found = leak.match(line)
+        if found:
+            if "-and-" in folder and part_ms >= 3000:
+                grouped.append((part_ms, found.group(1)))
+            part_ms = 0
+tests.sort(reverse=True)
+if tests:
+    print("slowest tests: " + ", ".join("%s %.1fs" % (name, ms / 1000) for ms, name in tests[:5]))
+for ms, part in sorted(grouped, reverse=True):
+    print("SLOW IN A GROUP: %s took %.0fs in a paw that it shares; add it to tests/harness/alone.txt" % (part, ms / 1000))
 PY
 }
 heaviest() {
@@ -181,10 +220,18 @@ if [ "$1" = only ]; then
   profile=lua-one
 fi
 [ -n "$PAW_TEST_REPEAT" ] && profile=lua-one
+[ -z "${PAW_TEST_WORDS:-}" ] && export PAW_TEST_GROUPS=1
 rm -rf "$SCRATCH/parts"
 pin=
-if command -v taskset > /dev/null; then
-  pin="taskset -c ${PAW_SUITE_CPUS:-0-$(($(nproc) / 3 - 1))}"
+cores=$(nproc)
+if [ -n "${PAW_SUITE_CPUS:-}" ]; then
+  pin="taskset -c $PAW_SUITE_CPUS"
+elif [ "$cores" -ge 12 ]; then
+  pin="taskset -c 0-$((cores / 3 - 1))"
+fi
+if [ -n "$pin" ] && ! command -v taskset > /dev/null; then
+  echo "suite.sh: taskset is not on the PATH: the suite runs on all the cores" >&2
+  pin=
 fi
 cargo nextest run --cargo-quiet --no-run -p paw-lua-suite || exit 1
 HEAVY_HELD=cargo $pin cargo nextest run --cargo-quiet --no-tests warn -p paw-lua-suite --profile "$profile" ${jobs:+--test-threads "$jobs"}

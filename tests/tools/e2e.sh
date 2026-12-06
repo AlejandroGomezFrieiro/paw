@@ -2,8 +2,8 @@
 # The end-to-end scenarios: a user who works on a project day after day.
 #
 # DO NOT RUN THIS unless the owner or the release check asks for it. It is
-# for CI (the short mode on pull requests, the full mode each night) and for
-# the main checkout before a tagged release, not for agents that test a
+# for CI (the short mode each night, in .github/workflows/extended-tests.yml)
+# and for the main checkout before a tagged release, not for agents that test a
 # change: use tests/tools/suite.sh for that. tests/tools/suite.sh and the
 # default `nix flake check` do not run it.
 #

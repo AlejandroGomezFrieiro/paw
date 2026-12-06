@@ -7,7 +7,8 @@ use std::process::Command;
 /// Give `command` the environment of tests/tools/env.sh, with each folder
 /// under `dir`: a scratch home, XDG folders, a runtime folder for its
 /// sockets, a scratch `WINEPREFIX`, empty plugin folders, a user name that
-/// is not the owner's, and no desktop bus. The owner's ~/.clap and ~/.vst3
+/// is not the owner's, no desktop bus, and the same terminal, language,
+/// time zone and display on each machine. The owner's ~/.clap and ~/.vst3
 /// are never searched: a bundle there can be a yabridge bridge, which starts
 /// wine in the owner's prefix.
 ///
@@ -34,13 +35,19 @@ pub fn seal<'a>(command: &'a mut Command, dir: &Path) -> &'a mut Command {
         ("DSSI_PATH", empty.clone()),
         ("VST3_PRESET_PATH", empty),
     ];
-    let values: [(&str, &OsStr); 5] = [
+    let values: [(&str, &OsStr); 10] = [
         ("USER", OsStr::new("paw-test")),
         ("LOGNAME", OsStr::new("paw-test")),
         ("DBUS_SESSION_BUS_ADDRESS", OsStr::new("unix:path=/nonexistent/bus")),
         ("GIT_CONFIG_NOSYSTEM", OsStr::new("1")),
         ("PAW_TEST_ENV", OsStr::new("1")),
+        ("TERM", OsStr::new("xterm-256color")),
+        ("COLORTERM", OsStr::new("truecolor")),
+        ("LANG", OsStr::new("C.UTF-8")),
+        ("LC_ALL", OsStr::new("C.UTF-8")),
+        ("TZ", OsStr::new("UTC")),
     ];
+    let removed = ["NO_COLOR", "DISPLAY", "WAYLAND_DISPLAY", "XAUTHORITY"];
     let given: Vec<_> = command
         .get_envs()
         .map(|(name, _)| name.to_os_string())
@@ -57,5 +64,42 @@ pub fn seal<'a>(command: &'a mut Command, dir: &Path) -> &'a mut Command {
             command.env(name, value);
         }
     }
+    for name in removed {
+        if unset(name) {
+            command.env_remove(name);
+        }
+    }
     command
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn value<'a>(command: &'a Command, name: &str) -> Option<Option<&'a OsStr>> {
+        command
+            .get_envs()
+            .find(|(key, _)| *key == name)
+            .map(|(_, value)| value)
+    }
+
+    #[test]
+    fn a_sealed_command_has_the_terminal_and_language_of_each_machine_and_no_display() {
+        let dir = tempfile::tempdir().expect("a scratch folder");
+        let mut command = Command::new("true");
+        command.env("TZ", "Europe/Madrid");
+        seal(&mut command, dir.path());
+        for (name, want) in [
+            ("TERM", "xterm-256color"),
+            ("COLORTERM", "truecolor"),
+            ("LANG", "C.UTF-8"),
+            ("LC_ALL", "C.UTF-8"),
+            ("TZ", "Europe/Madrid"),
+        ] {
+            assert_eq!(value(&command, name), Some(Some(OsStr::new(want))), "{name}");
+        }
+        for name in ["NO_COLOR", "DISPLAY", "WAYLAND_DISPLAY", "XAUTHORITY"] {
+            assert_eq!(value(&command, name), Some(None), "{name} is removed");
+        }
+    }
 }

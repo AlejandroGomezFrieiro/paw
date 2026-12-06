@@ -1,8 +1,11 @@
 # Sourced by the scripts beside it, and by bench/. Everything a test run
 # writes goes under the checkout's own `target/test-scratch` (or
 # $PAW_TEST_SCRATCH), never into the home directory, and the window is only
-# ever shown on a private display. A script outside tests/tools sets ROOT to
-# the checkout first.
+# ever shown on a private display. The terminal, the language, the time zone
+# and the display are the same on each machine (TERM, COLORTERM, LANG, LC_ALL,
+# TZ, and no NO_COLOR or DISPLAY): the values of the terminal of the person
+# do not reach a test. crates/paw-test-support/src/sealed.rs gives the Rust
+# tests the same. A script outside tests/tools sets ROOT to the checkout first.
 ROOT=${ROOT:-$(cd "$(dirname "$0")/../.." && pwd)}
 SCRATCH=${PAW_TEST_SCRATCH:-$ROOT/target/test-scratch}
 mkdir -p "$SCRATCH/xdg" "$SCRATCH/shots"
@@ -29,6 +32,8 @@ export WINEPREFIX=$SCRATCH/wine
 # The user name is not the owner's, so that no test finds the owner's
 # /etc/profiles/per-user folder. git reads no configuration of the system.
 export USER=paw-test LOGNAME=paw-test GIT_CONFIG_NOSYSTEM=1
+export TERM=xterm-256color COLORTERM=truecolor LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC
+unset NO_COLOR DISPLAY WAYLAND_DISPLAY XAUTHORITY
 # A paw that is not told where to listen opens its control socket in the
 # runtime folder, where the owner's paw listens: the tests get their own.
 # It is short, for a socket path must fit in 108 bytes. Each run makes a new
