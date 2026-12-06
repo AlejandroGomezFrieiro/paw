@@ -149,7 +149,7 @@ test("tags are found for keys, commands, options, Lua modules, sections and page
   eq(where("<C-w>o"), where("Ctrl-w o"), "a key written either way")
   -- Each lands on the line that names it.
   local tag = H.lookup("gU")
-  eq(tag.source.doc.lines[tag.row].text:find("gU", 1, true) ~= nil, true, "the tag's line names it")
+  eq(H.page(tag.source).lines[(H.place(tag))].text:find("gU", 1, true) ~= nil, true, "the tag's line names it")
 end)
 
 test(
@@ -222,7 +222,7 @@ test(
     )
     -- The contents show them under the four headings, in Diátaxis' order.
     local text = {}
-    for _, line in ipairs(H.index().sources[1].doc.lines) do
+    for _, line in ipairs(H.page(H.index().sources[1]).lines) do
       text[#text + 1] = line.text
     end
     text = table.concat(text, "\n")
@@ -290,22 +290,98 @@ test(":help opens the contents in a window split off, which cannot be changed", 
   eq(at:find("gU", 1, true) ~= nil, true, "on the key: " .. at)
 end)
 
-test("help is made at idle, and the first :help after it reads no page again", function()
-  start()
-  H.dirty = true -- every page made again, as at the start of a session
-  H.prepare()
-  eq(H.preparing(), true, "made at idle")
-  T.until_(function() return not H.preparing() end, "help to be made at idle")
-  -- Count the pages that are read: the index made at idle has them all.
-  local parse, parsed = md.parse, 0
-  md.parse = function(...)
-    parsed = parsed + 1
-    return parse(...)
+--- Count the pages that help makes into lines and the files that it reads,
+--- from now until the test ends.
+local function count_work()
+  local work = { rendered = 0, reads = {} }
+  local render, read = md.render, paw.fs.read
+  md.render = function(...)
+    work.rendered = work.rendered + 1
+    return render(...)
   end
-  T.after(function() md.parse = parse end)
+  paw.fs.read = function(path, ...)
+    work.reads[#work.reads + 1] = path
+    return read(path, ...)
+  end
+  T.after(function()
+    md.render, paw.fs.read = render, read
+  end)
+  return work
+end
+
+test("the index made at idle reads the pages and makes none into lines", function()
+  start()
+  H.forget()
+  local work = count_work()
+  H.prepare()
+  T.until_(function() return not H.preparing() end, "help to be made at idle")
+  eq(work.rendered, 0, "no page made into lines")
+  eq(#work.reads > 100, true, "the pages read: " .. #work.reads)
+end)
+
+test(":help reads and makes into lines only the page it shows", function()
+  start()
+  local page = H.lookup("gU").source
+  local work = count_work()
   T.keys(":help gU<CR>")
-  eq(parsed, 0, "the first :help reads no page again")
-  eq((here() or ""):match("^help://") ~= nil, true, "it opens the page")
+  eq((here() or ""), "help://" .. page.name, "it opens the page")
+  eq(work.rendered, 1, "one page made into lines")
+  eq(table.concat(work.reads, " "), page.path, "one file read")
+end)
+
+test("the tags of the scan are the tags of each page made into lines, on the manual and each README", function()
+  start()
+  local index = H.index()
+  local want = {}
+  local function put(name, source, row, col, prio)
+    if not name or name == "" or (want[name] and want[name].prio <= prio) then return end
+    want[name] = { at = source.name .. ":" .. row .. ":" .. col, prio = prio }
+  end
+  local mismatches, count = {}, 0
+  local by_source = {}
+  for _, tag in pairs(index.tags) do
+    by_source[tag.source] = by_source[tag.source] or {}
+    table.insert(by_source[tag.source], tag)
+  end
+  local got = {}
+  for _, source in ipairs(index.sources) do
+    local doc = H.page(source)
+    for _, alias in ipairs(source.aliases) do
+      put(alias, source, 1, 0, 0)
+    end
+    for _, a in ipairs(doc.anchors) do
+      if a.line then
+        H.tags_of_anchor(source, a, function(name, prio) put(name, source, a.row, a.col or 0, prio) end)
+      end
+    end
+    for _, tag in ipairs(by_source[source] or {}) do
+      local row, col = H.place(tag)
+      got[tag.name] = source.name .. ":" .. row .. ":" .. col
+    end
+  end
+  for name, w in pairs(want) do
+    count = count + 1
+    if got[name] ~= w.at then mismatches[#mismatches + 1] = name .. " " .. w.at .. " ~= " .. tostring(got[name]) end
+  end
+  for name, at in pairs(got) do
+    if not want[name] then mismatches[#mismatches + 1] = name .. " only in the scan, at " .. at end
+  end
+  table.sort(mismatches)
+  eq(count > 5000, true, "the tags of the manual: " .. count)
+  eq(table.concat(mismatches, "\n", 1, math.min(#mismatches, 20)), "", #mismatches .. " tags differ")
+end)
+
+test("the index keeps a few hundred bytes for each tag", function()
+  start()
+  H.forget()
+  collectgarbage("collect")
+  collectgarbage("collect")
+  local before = collectgarbage("count")
+  local tags = #H.index().list
+  collectgarbage("collect")
+  collectgarbage("collect")
+  local per_tag = (collectgarbage("count") - before) * 1024 / tags
+  eq(per_tag < 768, true, string.format("%d bytes for each of %d tags", per_tag, tags))
 end)
 
 test(":help with a topic puts the cursor on its line, and says when there is none", function()
@@ -420,6 +496,65 @@ test("Ctrl-] in the keys picker opens the help of the key chosen", function()
   paw.keymap.feed("<C-]>")
   local _, at = here()
   eq(at:find(":helpgrep", 1, true) ~= nil, true, "at the command: " .. tostring(at))
+end)
+
+test("the help of a command with no tag opens where a code over a line break names it", function()
+  start()
+  local dir = T.scratch .. "/helpmention"
+  os.execute("mkdir -p '" .. dir .. "'")
+  T.write_file(dir .. "/notes.md", "# Notes\n\nSome words first.\n\nThen run `zz9cmd\nfast` once.\n")
+  H.add(dir .. "/notes.md", { tag = "helpmention" })
+  T.after(function()
+    table.remove(H.extra)
+    H.dirty = true
+  end)
+  H.for_command("zz9cmd")
+  local name, line = here()
+  eq(name, "help://helpmention.md", "the page")
+  eq(line:find("zz9cmd fast", 1, true) ~= nil, true, "at the code: " .. tostring(line))
+end)
+
+test("help tags sent from the picker to the quickfix list make at most one page into lines for each page", function()
+  start()
+  paw.pick("help", { query = "quickfix" })
+  T.settle()
+  local work = count_work()
+  T.keys("<C-q>")
+  local pages = {}
+  local entries = paw.qf.current().entries
+  for _, e in ipairs(entries) do
+    pages[e.location.uri:match("^paw://help/([^#]+)")] = true
+  end
+  local count = 0
+  for _ in pairs(pages) do
+    count = count + 1
+  end
+  eq(#entries > count, true, "more tags than pages: " .. #entries .. " tags, " .. count .. " pages")
+  eq(work.rendered <= count, true, work.rendered .. " pages made into lines for " .. count .. " pages")
+end)
+
+test("the help picker previews the page from the line of the tag chosen", function()
+  start()
+  paw.pick("help", { query = "quickfix-list" })
+  T.settle()
+  local first
+  for _, row in ipairs(api.ui_snapshot(200, 40)) do
+    first = first or (row:find("▶ quickfix-list", 1, true) and row)
+  end
+  eq(
+    first and first:find("│ As in Neovim, the quickfix", 1, true) ~= nil,
+    true,
+    "the preview from the tag: " .. tostring(first)
+  )
+end)
+
+test("Enter in the help picker opens the page at the line of the tag chosen", function()
+  start()
+  paw.pick("help", { query = "quickfix-list" })
+  T.keys("<CR>")
+  local name, line = here()
+  eq(name, "help://quickfix.md", "the page")
+  eq(line:find("As in Neovim, the quickfix", 1, true) ~= nil, true, "at the tag: " .. tostring(line))
 end)
 
 test("the keys picker shows the help of the key chosen, wide columns, and a key line", function()
