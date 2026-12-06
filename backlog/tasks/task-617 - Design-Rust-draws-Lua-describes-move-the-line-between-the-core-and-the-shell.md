@@ -6,7 +6,7 @@ title: >-
 status: In Progress
 assignee: []
 created_date: '2026-12-02T18:04:00Z'
-updated_date: '2026-12-02T19:40:00Z'
+updated_date: '2026-12-06T07:59:00Z'
 labels:
   - agent:builder
   - design
@@ -47,4 +47,6 @@ Owner 2026-12-02: move the line between Rust and Lua to the correct place. Today
 
 <!-- SECTION:NOTES:BEGIN -->
 Owner 12-02: agrees with the direction (do most things in Rust): yes to ADR 0127, ADR 0128, the AGENTS.md text of points 2 and 8, and no compatibility layer for Lua-drawn views. Next: an independent opus review of 0127/0128 before acceptance and any build (budget: next week).
+
+12-06 review round 1 done. ADRs 0127 and 0128 accepted. Plan tickets: D0 636, D1a 637, D1b 638, D1c 639, D2a 640, D2b 641, D2c 642, D3a 643, D3b 644, D4a 645, D4b 646, D4c 647, D5 648, D6 649, D7 650, D8 651, D9 652, D10 653, D11 654; chord analysis 634. Only branch task-617b-bench-layers (f2782d45) merges; the prototype stays on its branch for 646.
 <!-- SECTION:NOTES:END -->
