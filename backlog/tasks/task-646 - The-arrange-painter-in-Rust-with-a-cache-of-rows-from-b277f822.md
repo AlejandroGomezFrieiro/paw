@@ -4,7 +4,7 @@ title: The arrange painter in Rust with a cache of rows (from b277f822)
 status: To Do
 assignee: []
 created_date: '2026-12-06T07:58:00Z'
-updated_date: '2026-12-06T07:59:00Z'
+updated_date: '2026-12-06T10:45:00Z'
 labels:
   - agent:builder
 milestone: m-23
@@ -47,4 +47,6 @@ D4b of the plan of TASK-617 (ADR 0127, Rust draws and Lua describes). Size L. Re
 
 <!-- SECTION:NOTES:BEGIN -->
 Base: the prototype commit b277f822 on branch task-617-rust-draws-lua-describes (not merged to main). Port from it; do not merge it as is.
+
+From the TASK-645 review: add ViewRows variants for lanes, folds, groups and subprojects; keys and gestures name actions.
 <!-- SECTION:NOTES:END -->

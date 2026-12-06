@@ -4,6 +4,7 @@ title: Surfaces and animation (levels 2 and 3)
 status: To Do
 assignee: []
 created_date: '2026-12-06T07:58:00Z'
+updated_date: '2026-12-06T10:45:00Z'
 labels:
   - agent:builder
 milestone: m-23
@@ -38,3 +39,9 @@ D6 of the plan of TASK-617 (ADR 0127, Rust draws and Lua describes). Size L. Rea
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+From TASK-645: the Teal record SceneNode (types/schema.tl) has the fields of the kinds run, fill and role, but not of picture and plane: tools/apidoc/read/schema.tl merges only the properties of each variant, and these two are newtype variants (Kind::Picture(Picture)). paw.surface.set needs them: give the variants their fields, or make the reader follow the $ref of a variant. Also from the 645 review: keys, gestures and status components that name actions, and rows other than parts, are for TASK-646 and this ticket.
+<!-- SECTION:NOTES:END -->

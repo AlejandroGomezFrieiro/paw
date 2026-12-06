@@ -21,7 +21,7 @@ D4c of the plan of TASK-617 (ADR 0127, Rust draws and Lua describes). Size M. Re
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 The Lua render of arrange and its helpers go. Paint functions of `paw.ui.layer` on arrange become `paw.marks.set`; the extensions of the repository change in the same branch.
+- [ ] #1 The Lua render of arrange and its helpers go. Paint functions of `paw.ui.layer` on arrange become `paw.view.set_marks`; the extensions of the repository change in the same branch.
 - [ ] #2 Guard: an extension's `clip` layer: 0 Lua calls a frame, 1 a change of its data
 <!-- AC:END -->
 
