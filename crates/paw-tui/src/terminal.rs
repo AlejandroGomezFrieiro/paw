@@ -267,35 +267,54 @@ type Pen = (Color, Color, u8);
 /// it): the cursor moved only to a cell that does not follow the last one
 /// written, and after each cell that is not ASCII, because a terminal can
 /// advance by another width than paw counts, the style changed by `pen` from the last one. `written` marks
-/// each cell written, when it is not empty.
-fn write_cells(out: &mut Vec<u8>, shown: Option<&Grid>, grid: &Grid, written: &mut [bool], pen: impl Fn(&mut Vec<u8>, Option<Pen>, Pen)) {
+/// each cell written, when it is not empty. `rows` gives the rows to
+/// compare, one flag for each row: a cell of another row is as `shown` has
+/// it. Without `rows`, each row is compared. Returns how many cells were
+/// compared.
+fn write_cells(
+    out: &mut Vec<u8>,
+    shown: Option<&Grid>,
+    grid: &Grid,
+    rows: Option<&[bool]>,
+    written: &mut [bool],
+    pen: impl Fn(&mut Vec<u8>, Option<Pen>, Pen),
+) -> usize {
     // The style and position the terminal is in: not known at first.
     let mut style: Option<Pen> = None;
     let mut at: Option<(u16, u16)> = None;
     let width = grid.width as usize;
-    for (index, cell) in grid.cells.iter().enumerate() {
-        let unchanged = shown.is_some_and(|s| s.cells[index] == *cell);
-        if unchanged || cell.ch == '\0' {
+    let mut compared = 0;
+    for (y, row) in grid.cells.chunks(width.max(1)).enumerate() {
+        if rows.is_some_and(|rows| !rows.get(y).copied().unwrap_or(true)) {
             continue;
         }
-        let (x, y) = ((index % width) as u16, (index / width) as u16);
-        if let Some(mark) = written.get_mut(index) {
-            *mark = true;
+        compared += row.len();
+        for (x, cell) in row.iter().enumerate() {
+            let index = y * width + x;
+            let unchanged = shown.is_some_and(|s| s.cells[index] == *cell);
+            if unchanged || cell.ch == '\0' {
+                continue;
+            }
+            if let Some(mark) = written.get_mut(index) {
+                *mark = true;
+            }
+            let (x, y) = (x as u16, y as u16);
+            if at != Some((x, y)) {
+                queue!(out, cursor::MoveTo(x, y)).expect("writing to memory");
+            }
+            let now = (cell.fg, cell.bg, cell.attrs);
+            if style != Some(now) {
+                pen(out, style, now);
+                style = Some(now);
+            }
+            let shown = grid::visible(cell.ch);
+            let mut utf8 = [0; 4];
+            out.extend_from_slice(shown.encode_utf8(&mut utf8).as_bytes());
+            let wide = grid.cells.get(index + 1).is_some_and(|next| next.ch == '\0');
+            at = if shown.is_ascii() { Some((x + if wide { 2 } else { 1 }, y)) } else { None };
         }
-        if at != Some((x, y)) {
-            queue!(out, cursor::MoveTo(x, y)).expect("writing to memory");
-        }
-        let now = (cell.fg, cell.bg, cell.attrs);
-        if style != Some(now) {
-            pen(out, style, now);
-            style = Some(now);
-        }
-        let shown = grid::visible(cell.ch);
-        let mut utf8 = [0; 4];
-        out.extend_from_slice(shown.encode_utf8(&mut utf8).as_bytes());
-        let wide = grid.cells.get(index + 1).is_some_and(|next| next.ch == '\0');
-        at = if shown.is_ascii() { Some((x + if wide { 2 } else { 1 }, y)) } else { None };
     }
+    compared
 }
 
 /// The attributes, each with the SGR parameter that sets it and the one
@@ -656,13 +675,13 @@ mod tests {
         let mut shown: Option<&Grid> = None;
         for (i, grid) in frames.iter().enumerate() {
             let mut out = Vec::new();
-            write_cells(&mut out, shown, grid, &mut [], write_pen);
+            write_cells(&mut out, shown, grid, None, &mut [], write_pen);
             out.extend_from_slice(b"\x1b[0m");
             screen.feed(&out);
             bytes += out.len();
             screen.shows(grid).unwrap_or_else(|err| panic!("frame {i}: {err}"));
             let mut out = Vec::new();
-            write_cells(&mut out, shown, grid, &mut [], whole_pen);
+            write_cells(&mut out, shown, grid, None, &mut [], whole_pen);
             out.extend_from_slice(b"\x1b[0m");
             whole.feed(&out);
             whole_bytes += out.len();
