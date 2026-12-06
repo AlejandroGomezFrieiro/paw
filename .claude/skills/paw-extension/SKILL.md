@@ -1,38 +1,38 @@
 ---
 name: paw-extension
-description: 'Create, extend or debug an extension for paw (the personal audio workstation in this repository): a directory of Lua that adds commands, keys, views, buffer types, kinds of part, Lua devices, picker sources, query fields, status line components, hooks, health checks, and optionally native parts built by Nix. Use whenever a task adds a feature to paw that is not core (see docs/explanation/about-core-and-extensions.md), writes or changes anything under extensions/ or ~/.config/paw/extensions, or asks "how do I make paw do X" where the answer is Lua — even if it only says "add a command", "a new view", "a tracker", "a plugin for paw".'
+description: 'Create, extend or debug an extension for paw (the personal audio workstation in this repository): a directory of Lua that adds commands, keys, views, buffer types, kinds of part, Lua devices, picker sources, query fields, status line components, hooks, health checks, and optionally native parts built by Nix. Use whenever a task adds a feature to paw that is not core (see the page About the core and extensions), writes or changes anything under extensions/ or ~/.config/paw/extensions, or asks "how do I make paw do X" where the answer is Lua, even if it only says "add a command", "a new view", "a tracker", "a plugin for paw".'
 ---
 
-# Creating a paw extension
+# Create a paw extension
 
 paw is built like Neovim: a small Rust kernel, and everything you touch is Lua
-over one API, `paw`. An extension is ordinary Lua that calls that API — there
-is no separate plugin interface. Read these before writing anything (they are
-the source of truth; this page is the map):
+over one API, `paw`. An extension is ordinary Lua that calls that API. The
+runtime has no separate plugin interface. Read these before writing anything. They are
+the source of truth, and the list below is the map:
 
-- `docs/explanation/about-core-and-extensions.md` — what belongs in the core
+- `docs/explanation/about-core-and-extensions.md`: what belongs in the core
   vs an extension, and why.
-- The skill `architecture` — the target design (kinds, templates,
+- The skill `architecture`: the target design (kinds, templates,
   modifiers). Use it before an extension needs a new part of the core.
-- `docs/reference/extensions.md` — layout, manifests and versions, what an
+- `docs/reference/extensions.md`: layout, manifests and versions, what an
   extension owns and `:ext.unload`, views in the graphical window, health
   checks, what the core gives an extension (devices, part kinds, native
-  engines, Nix packaging). `docs/reference/pictures.md` — strips,
+  engines, Nix build). `docs/reference/pictures.md`: strips,
   pictures of pixels (`paw.canvas.image`, `buf:image`) and `paw.plot`.
-- `docs/reference/scripting.md` and the `lua-*.md` pages beside it — the API by area; `docs/reference/events.md` (every hook, one
+- `docs/reference/scripting.md` and the `lua-*.md` pages beside it: the API by area; `docs/reference/events.md` (every hook, one
   table) and buffer types / text buffer kinds.
-- `docs/reference/api.md` (`:help paw.<name>`) — every public function, generated.
+- `docs/reference/api.md` (`:help paw.<name>`): every public function, generated.
   `runtime/meta/paw.lua` is the LuaLS meta file (not in git; the tests
   and `tools/apidoc.sh` make it): point LuaLS's `workspace.library` at
   `runtime/meta` to get completion while writing.
-- `docs/reference/key-rule.md`, `docs/reference/grammar.md` and `docs/reference/keys.md` — the keys a user expects;
-  `runtime/lua/paw/keyrule.tl` — the key rule your keys must follow.
+- `docs/reference/key-rule.md`, `docs/reference/grammar.md` and `docs/reference/keys.md`: the keys a user expects;
+  `runtime/lua/paw/keyrule.tl`: the key rule your keys must follow.
 - A bundled extension close to what you want, as a model (below).
 
 The manual's contents are `docs/README.md`, by kind (tutorials, how-to,
 reference, explanation): find a page through it.
 `docs/reference/limits.md` says what paw does not do yet:
-take out what your extension adds. An extension's README follows
+remove what your extension adds. An extension's README follows
 `.claude/skills/diataxis-docs/SKILL.md` (sections by kind). A README is an external page: write it with
 `.claude/skills/plain-writing`.
 
@@ -56,32 +56,32 @@ take out what your extension adds. An extension's README follows
    `<localleader>` (backslash), **never** `<leader>` for one view's keys.
    A key on `<leader>` that works from every view goes in a domain:
    `<leader>` + noun + verb (`<leader>ma` measures the mix, `<leader>pu` the
-   undo tree). Use the domain of what the key does (docs/reference/keys.md,
-   "The leader keys"); a new domain names its group with `paw.keymap.group`.
+   undo tree). Use the domain of what the key does (`docs/reference/keys.md`,
+   "The leader keys"). A new domain names its group with `paw.keymap.group`.
    `tests/fixtures/keys_walk.lua` fails on a leader key outside a domain.
    Motions are declared `motion = true` so operators and visual mode work.
    A musical object of the piano roll is a text object
    (`paw.keymap.textobject`), not a new selection key: return the region of
    its notes, with `notes` (note ids by clip id) when other notes lie
    between them, as `require("paw.note_objects").region(notes)` makes it.
-   The core objects are in docs/reference/grammar.md ("Objects of the
-   piano roll"); do not map their letters again.
+   The core objects are in `docs/reference/grammar.md` ("Objects of the
+   piano roll"). Do not map their letters again.
    `tests/keys_constitution.lua` and `paw.keyrule.broken()` check it.
 3. **Terminal first, both frontends from one code path.** Draw views in
    cells with `buf:text`/`buf:fill`; the window renders the same scene (see
-   docs/reference/extensions.md "Views in the graphical window"). For pixels, use
+   `docs/reference/extensions.md`, "Views in the graphical window"). For pixels, use
    strips (`buf:strip`, `paw.plot.*`) under the cells, with the cell drawing
    as the fallback; for a picture of pixels, `buf:image` (half blocks where
    there are no pictures). Never write a second window-only UI.
 4. **Everything undoable, everything said.** Edits go through the API so they
    are undo steps (one per user action); every action gives feedback
-   (`paw.notify`) and every failure a clear message, never a stack trace.
+   (`paw.notify`) and every failure a clear message, not a stack trace.
 5. **Fast keys.** A key handler stays well under 100 ms on large projects;
    Lua that runs away is stopped after 2 s (`paw.opt.lua_limit`).
 
 ## Write it in Teal
 
-New extensions are written in Teal (AGENTS.md, rule 8): Lua with types,
+New extensions are written in Teal (`AGENTS.md`, rule 8): Lua with types,
 which paw compiles as it loads `init.tl`, `name.tl` or `lua/<name>/*.tl`,
 with the Lua cached in `~/.cache/paw/lang`. No build step. Read
 `docs/how-to/write-an-extension-in-teal.md` and
@@ -95,7 +95,7 @@ with the Lua cached in `~/.cache/paw/lang`. No build step. Read
   the functions that register a view, a buffer type, a text kind, a part
   kind, a role, a picker, a status component, a query field, a grep source
   and a health check. The rest of paw is `paw.Untyped`: callable and
-  indexable, and you cast what you keep (`x as integer`).
+  usable with an index, and you cast what you keep (`x as integer`).
 - The tables you give paw have types in `paw.contracts`
   (runtime/lua/paw/contracts.tl): `local record V is paw.contracts.View`,
   `paw.contracts.PickSource<Item>`, `paw.contracts.Buftype`, ... A method
@@ -218,14 +218,14 @@ and kinds of part are registries, for example. Read an entry with `get`:
   `tests/extensions_api.lua`.
 - The page "Extensions" of the reference (section "Registries") gives the full reference.
 
-Check exact signatures in docs/reference/lua-*.md / `:help` before using one; the
+Check exact signatures in `docs/reference/lua-*.md` or `:help` before you use one. The
 lines above are a map, not the contract. For devices see
-docs/reference/lua-devices.md (`dsp.device{…}`; `dev.call` receives
-`paw.api.device_call`; large data via `dsp.map`). For an extension that ships
+`docs/reference/lua-devices.md` (`dsp.device{…}`, and `dev.call` receives
+`paw.api.device_call`). Send large data through `dsp.map`. For an extension that ships
 an engine or a plugin, follow `extensions/utau` and `extensions/sampler`
 (`nix/default.nix`, `paw.plugins.add_dir`, `paw.withExtensions`). For a
 native library that takes plugins and reaches their own extensions (ARA),
-follow `extensions/ara` (`paw.plugins.attach`, docs/reference/attachments.md).
+follow `extensions/ara` (`paw.plugins.attach`, `docs/reference/attachments.md`).
 
 ## Models to copy
 
@@ -239,9 +239,9 @@ follow `extensions/ara` (`paw.plugins.attach`, docs/reference/attachments.md).
 | a native engine / CLAP plugin built by Nix | `extensions/sampler`, `extensions/utau` |
 | components and signs of the part column, rows and marks of the ruler, in Teal | `extensions/columnplus`, `extensions/rulerplus` |
 | an extension in Teal with many modules (`lua/<name>/*.tl`), formats of other programs | `extensions/interop` |
-| a buffer type (e.g. a tracker, time top→down) | docs/reference/lua-views.md `paw.buftype` example ("tally") |
+| a buffer type (e.g. a tracker, time top→down) | `docs/reference/lua-views.md`, `paw.buftype` example ("tally") |
 
-## Tests and checks (do these before calling it done)
+## Tests and checks (do these before you call it done)
 
 `extensions/<name>/tests.lua` receives the suite's helpers:
 
@@ -280,8 +280,9 @@ file to `M.real_time` in `tools/lint/testlint.lua`.
 The runner gives back the options of the start of the run after each test.
 `T.fresh()` gives a new project, the default layout, normal mode and no
 float. `T.start()` also types `<Esc><Esc>` and focuses the arrange view.
+
 `T.screen(w, h)` gives the text of the screen. After the test files of an
-extension, the runner unloads the extensions that the tests loaded, and
+extension, the runner unloads the extensions that the tests loaded. It
 removes the event handlers, timers and key mappings that test code made. A
 handler, timer or key mapping that is still there fails
 "`extensions/<name>/` leaves no state behind".
@@ -304,7 +305,7 @@ tests/tools/run.sh --clean --no-plugins -l tools/apidoc.lua check  # API docs cu
 Also, inside paw: `:checkhealth`, `:extensions`, `:ext.unload <name>` then
 `:ext.load <name>` (must work cleanly), `:help <your command>` and
 `:help <your key>` (must land in your README), and `paw.keyrule.broken()`
-empty. Test with `--audio null` and a scratch `XDG_CONFIG_HOME`; never touch
+empty. Test with `--audio null` and a scratch `XDG_CONFIG_HOME`. Do not touch
 the user's real config, devices or display from tests.
 
 ## Documentation
