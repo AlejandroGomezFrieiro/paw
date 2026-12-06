@@ -284,24 +284,34 @@ fn song_last(parts: &[Kept]) -> f64 {
 /// beats of the song, in the order of [`by_tone`].
 fn gather(parts: &[Kept], from: f64, to: f64) -> Vec<Tone> {
     let mut notes = Vec::new();
-    for placed in parts.iter().flat_map(|k| &k.placed) {
-        if placed.start >= to || placed.start + placed.reach.end + MARGIN <= from {
-            continue;
-        }
-        let earliest = from - placed.start - placed.reach.longest - MARGIN;
-        let first = placed.notes.partition_point(|n| n.tone.start < earliest);
-        for n in &placed.notes[first..] {
-            let start = placed.start + n.tone.start;
-            if start >= to {
-                break;
-            }
-            if start + n.tone.length > from {
-                notes.push(Tone { start, ..n.tone });
-            }
+    for kept in parts {
+        let first = kept.placed.partition_point(|p| p.start + kept.reach + MARGIN <= from);
+        let end = kept.placed.partition_point(|p| p.start < to);
+        for placed in kept.placed.get(first..end).unwrap_or_default() {
+            gather_clip(placed, from, to, &mut notes);
         }
     }
     notes.sort_by(by_tone);
     notes
+}
+
+/// Each note of `placed` that sounds somewhere from `from` to `to`, into
+/// `notes`, in beats of the song.
+fn gather_clip(placed: &Placed, from: f64, to: f64, notes: &mut Vec<Tone>) {
+    if placed.start + placed.reach.end + MARGIN <= from {
+        return;
+    }
+    let earliest = from - placed.start - placed.reach.longest - MARGIN;
+    let first = placed.notes.partition_point(|n| n.tone.start < earliest);
+    for n in &placed.notes[first..] {
+        let start = placed.start + n.tone.start;
+        if start >= to {
+            break;
+        }
+        if start + n.tone.length > from {
+            notes.push(Tone { start, ..n.tone });
+        }
+    }
 }
 
 /// The starts of the bars from the first to past `last`, by the tempo map.

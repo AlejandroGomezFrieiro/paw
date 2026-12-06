@@ -485,18 +485,21 @@ fn missing_cost(step: u8, quality: &Quality) -> f64 {
 fn scores_of(w: &Weights, bass: Option<u8>, total: f64, length: f64, into: &mut [f64; LABELS]) {
     let low = 0.08 * total;
     let mut twice = [0.0; 24];
-    for (i, v) in twice.iter_mut().enumerate() {
+    let mut short = [0.0; 24];
+    for (i, (v, lacks)) in twice.iter_mut().zip(short.iter_mut()).enumerate() {
         *v = w[i % 12];
+        *lacks = if *v < low { 1.0 } else { 0.0 };
     }
     for (q_at, q) in QUALITIES.iter().enumerate() {
         let mut inside = [0.0; 12];
         let mut missing = [0.0; 12];
         for &step in q.steps {
             let cost = missing_cost(step, q);
-            let from = &twice[usize::from(step)..usize::from(step) + 12];
-            for ((sum, lack), &v) in inside.iter_mut().zip(missing.iter_mut()).zip(from) {
+            let at = usize::from(step);
+            let (from, lacks) = (&twice[at..at + 12], &short[at..at + 12]);
+            for ((sum, lack), (&v, &lacking)) in inside.iter_mut().zip(missing.iter_mut()).zip(from.iter().zip(lacks)) {
                 *sum += v;
-                *lack += if v < low { cost } else { 0.0 };
+                *lack += cost * lacking;
             }
         }
         let rest = (q.steps.len().saturating_sub(3) as f64) * EXTRA + q.cost;

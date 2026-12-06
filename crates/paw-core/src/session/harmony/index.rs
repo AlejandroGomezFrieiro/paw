@@ -115,7 +115,10 @@ struct Kept {
     stacked: bool,
     /// A clip of it plays a provisional result of its stacks.
     provisional: bool,
+    /// The clips that sound, in the order of their start.
     placed: Vec<Placed>,
+    /// The longest reach of a clip of `placed`, in beats.
+    reach: f64,
 }
 
 impl Kept {
@@ -359,7 +362,7 @@ impl Harmony {
     /// The clips of `part` that sound, in the order of their start. A
     /// provisional result of a stack is not kept for the next update.
     fn placements(&mut self, part: &Arc<Part>, heard: bool, played: &impl Fn(&Part, &Clip) -> Option<Played>) -> Kept {
-        let mut kept = Kept { part: part.clone(), heard, stacked: false, provisional: false, placed: Vec::new() };
+        let mut kept = Kept { part: part.clone(), heard, stacked: false, provisional: false, placed: Vec::new(), reach: 0.0 };
         if !heard || part.is_muted() || is_drums(part) {
             return kept;
         }
@@ -396,6 +399,7 @@ impl Harmony {
             }
         }
         kept.placed.sort_by(|a, b| a.start.total_cmp(&b.start).then(a.clip.cmp(&b.clip)));
+        kept.reach = kept.placed.iter().fold(0.0, |most, p| f64::max(most, p.reach.end));
         kept
     }
 
