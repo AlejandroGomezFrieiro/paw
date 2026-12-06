@@ -179,7 +179,7 @@ fn compile_teal(lua: &mlua::Lua, root: &Path, types: &Path, files: &[String], ou
             panic!("{message}");
         }
         println!("cargo:warning={}", message.replace('\n', " | "));
-        println!("cargo:rerun-if-changed=teal-errors-keep-this-build-stale");
+        println!("cargo:rerun-if-changed={}", out.join("teal-errors-keep-this-build-stale").display());
     }
     let dir = out.join("teal");
     std::fs::create_dir_all(&dir).expect("teal directory");

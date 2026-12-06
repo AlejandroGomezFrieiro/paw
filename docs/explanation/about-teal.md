@@ -82,15 +82,20 @@ tool runs, and the build of the runtime would stop on them before the tool
 could start.
 
 `tools/apidoc.sh regen` breaks that loop, and it needs no hand edit of a
-generated file. It sets `PAW_TEAL_STALE_DECLARATIONS`, builds paw, and
-compiles the runtime with `tools/dev-runtime.sh`. With the variable set, the
-build (`crates/paw-core/build.rs`) and `tools/dev-runtime.lua` report a type
-error as a warning and still make the Lua. A syntax error still stops them.
-The command then runs `tools/apidoc.lua` with that paw and that runtime, so
-a new Teal module is there too, and the tool writes every kept file in one
-run. The next build and `tools/apidoc.lua check` have no such leniency: a
-kept declaration that is out of date fails them, and a build with type
-errors keeps running its build script until the errors are gone.
+generated file. It uses a paw of the same Rust sources when one exists.
+Otherwise it builds paw, first as usual, and when that build stops on a
+stale declaration, again with `PAW_TEAL_STALE_DECLARATIONS` set. With the
+variable set, the build (`crates/paw-core/build.rs`) and
+`tools/dev-runtime.lua` report a type error as a warning and still make the
+Lua. A syntax error still stops them.
+
+The command compiles the runtime the same way with `tools/dev-runtime.sh`,
+so a new Teal module is there too, and it runs `tools/apidoc.lua` with that
+paw and that runtime. The tool writes every kept file in one run. At the
+end, the command compiles the runtime strictly and prints how many type
+errors remain. The next build and `tools/apidoc.lua check` have no such
+leniency. A kept declaration that is out of date fails them, and a build
+with type errors keeps running its build script until the errors are gone.
 
 The first check in a run reads the types of all of them, and that time is
 not part of the time limit on Lua. The cache key of a file includes a hash

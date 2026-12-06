@@ -14,14 +14,7 @@ local function scratch_runtime(name, module_source)
   local checkout = os.getenv("PAW_ROOT")
   assert(
     sh(
-      string.format(
-        "rm -rf '%s' && mkdir -p '%s/runtime/lua' '%s/runtime/types' '%s/out/lua'",
-        root,
-        root,
-        root,
-        root,
-        root
-      )
+      string.format("rm -rf '%s' && mkdir -p '%s/runtime/lua' '%s/runtime/types' '%s/out/lua'", root, root, root, root)
     )
   )
   assert(sh(string.format("ln -s '%s/runtime/lua/tl.lua' '%s/runtime/lua/tl.lua'", checkout, root)))
