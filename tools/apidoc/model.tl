@@ -217,6 +217,9 @@ local record model
     functions: {Function}
     kernel: Kernel
     teal_modules: {TealModule}
+    --- The files of the modules of the runtime in Teal, sorted: each has
+    --- a declaration if its shape allows it.
+    runtime_sources: {string}
     --- The Teal type of each value of a module in Teal, by the value.
     teal_values: {any: string}
     lua_types: LuaTypes

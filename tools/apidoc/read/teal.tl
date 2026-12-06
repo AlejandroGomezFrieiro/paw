@@ -81,6 +81,17 @@ function teal.modules(modules: {Module}, global: model.Table): {TealModule}
   return out
 end
 
+--- The files of the modules of the runtime in Teal, sorted.
+function teal.sources(): {string}
+  local out: {string} = {}
+  local pipe = assert(io.popen("find runtime/lua -name '*.tl' | sort"))
+  for line in pipe:lines() do
+    out[#out + 1] = line
+  end
+  pipe:close()
+  return out
+end
+
 --- The Teal type of each value that a module written in Teal gives, by the
 --- value, for the names that are another way to it (`paw.on` is
 --- `paw.events.on`, `paw.opt` is `paw.option.opt`): the function's
