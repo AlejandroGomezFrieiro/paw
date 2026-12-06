@@ -23,9 +23,12 @@ local record Node is {Node}
   vars: {Node}
   exps: {Node}
   value: Node
+  e1: Node
+  e2: Node
   newtype: Node
   def: Node
   typename: string
+  t: Node
   fields: {string: Node}
   fn_owner: Node
   name: Node
@@ -41,7 +44,7 @@ end
 local record Entry
   name: string
   text: string
-  always: boolean
+  nested: boolean
 end
 
 local compiler: Compiler
@@ -54,7 +57,7 @@ local record declarations
   file: function(path: string): string
 end
 
-local KEPT_TYPES = {record = true, interface = true}
+local KEPT_TYPES: {string: boolean} = {record = true, interface = true}
 
 --- The file of the declaration of the module at `path`
 --- (`runtime/lua/paw/axis.tl` is `runtime/types/paw/axis.d.tl`).
@@ -82,7 +85,7 @@ local function code_of(line: string): string
     if not found then
       return line
     end
-    local quotes = select(2, line:sub(1, found):gsub('"', ""))
+    local _, quotes = line:sub(1, found):gsub('"', "")
     if quotes % 2 == 0 then
       return (line:sub(1, found - 1):gsub("%s+$", ""))
     end
@@ -91,15 +94,13 @@ local function code_of(line: string): string
 end
 
 -- The lines `from` to `to` of `lines` without comments, and without the
--- blank lines at their ends. A generic type that a record gives under its
--- own name (`type Option<T> = Option<T>`) loses its parameters: a
--- declaration file does not resolve the instances of the other form.
+-- blank lines at their ends.
 local function code_lines(lines: {string}, from: integer, to: integer): {string}
   local out: {string} = {}
   for i = from, to do
     local code = code_of(lines[i])
     if code then
-      out[#out + 1] = (code:gsub("^(%s*type [%w_]+)%b<>( = [%w_]+)%b<>%s*$", "%1%2"))
+      out[#out + 1] = code
     end
   end
   while #out > 0 and out[#out]:match("^%s*$") do
@@ -115,7 +116,7 @@ local function until_column(lines: {string}, from: integer, to: integer, x: inte
     cut[#cut + 1] = lines[i]
   end
   cut[#cut] = cut[#cut]:sub(1, x - 1)
-  return table.concat(code_lines(cut, 1, #cut), " "):gsub("%s+", " "):gsub("%s+$", "")
+  return (table.concat(code_lines(cut, 1, #cut), " "):gsub("%s+", " "):gsub("%s+$", ""))
 end
 
 -- The field of a record that a `function Owner.name(...)` or
@@ -139,14 +140,33 @@ end
 
 local function is_record(statement: Node): boolean
   local def = statement.kind == "local_type" and statement.value.newtype and statement.value.newtype.def
+  if def and def.typename == "generic" then
+    def = def.t
+  end
   return def and KEPT_TYPES[def.typename] or false
 end
 
 -- Whether `text` names the type `name`: after `name.`, or where a type goes.
-local function uses(text: string, name: string): boolean
-  return text:find("%f[%w_]" .. name .. "%.") ~= nil
-    or text:find("[:<{|(,=]%s*" .. name .. "%f[^%w_]") ~= nil
-    or text:find("%sis%s+" .. name .. "%f[^%w_]") ~= nil
+-- A word that a `:` or `?:` follows is the name of a parameter or a field.
+local function uses(quoted: string, name: string): boolean
+  local text = quoted:gsub('"[^"]*"', '""')
+  if text:find("%f[%w_]" .. name .. "%.") then
+    return true
+  end
+  for _, pattern in ipairs({"[:<{|(,=]%s*" .. name .. "%f[^%w_]()", "%sis%s+" .. name .. "%f[^%w_]()"}) do
+    local at = 1
+    while true do
+      local after = tonumber(text:match(pattern, at)) as integer
+      if not after then
+        break
+      end
+      if not text:sub(after):match("^%??:") then
+        return true
+      end
+      at = after
+    end
+  end
+  return false
 end
 
 -- Put `field` in the record at the end of `path` (`{"M", "Axis"}` is the
@@ -201,7 +221,22 @@ function declarations.text(path: string, text: string): string
     return nil
   end
   local last = tree[#tree]
-  local returned = last and last.kind == "return" and #last.exps == 1 and last.exps[1].kind == "variable" and last.exps[1].tk
+  local returned: string
+  local metas: Node
+  if last and last.kind == "return" and #last.exps == 1 then
+    local value = last.exps[1]
+    if value.kind == "variable" then
+      returned = value.tk
+    elseif value.kind == "op" and value.e1 and value.e1.tk == "setmetatable" and value.e2 and #value.e2 == 2 then
+      local first, second = value.e2[1], value.e2[2]
+      local owner = first.kind == "variable" and first.tk
+        or lines_of(text)[last.y]:match("^return setmetatable%({} as ([%w_]+),")
+      local table_node = second.kind == "literal_table" and second or second.kind == "op" and second.e1
+      if owner and table_node and table_node.kind == "literal_table" then
+        returned, metas = owner, table_node
+      end
+    end
+  end
   if not returned then
     return nil
   end
@@ -214,9 +249,6 @@ function declarations.text(path: string, text: string): string
       bodies[statement.var.tk] = code_lines(lines, statement.y, finish)
       places[statement.var.tk] = {statement.var.tk}
     end
-  end
-  if not bodies[returned] then
-    return nil
   end
   for _, statement in ipairs(tree) do
     if statement.kind == "local_type" and not bodies[statement.var.tk] then
@@ -231,7 +263,9 @@ function declarations.text(path: string, text: string): string
     end
   end
   for _, statement in ipairs(tree) do
-    local owner = statement.kind == "record_function" and statement.fn_owner.kind == "type_identifier" and statement.fn_owner.tk
+    local owner = statement.kind == "record_function"
+      and statement.fn_owner.kind == "type_identifier"
+      and statement.fn_owner.tk
     local place = owner and places[owner]
     if place then
       local name, field = field_of(statement, lines, place[#place])
@@ -240,36 +274,87 @@ function declarations.text(path: string, text: string): string
       end
     end
   end
+  for _, item in ipairs(metas or {}) do
+    local call = item.tk == "__call" and item.value
+    if call and call.kind == "function" and bodies[returned] then
+      local header = until_column(lines, call.y, call.body.y, call.body.x):match("function.*$")
+      add_field(bodies[returned], places[returned], "metamethod __call", "metamethod __call: " .. header)
+    end
+  end
+  local aliases: {string: string} = {}
+  for _, statement in ipairs(tree) do
+    if statement.kind == "local_type" and not bodies[statement.var.tk] then
+      local alias = lines[statement.y]:match("^local (type [%w_]+%b<> = .*)$")
+      if alias then
+        aliases[statement.var.tk] = alias
+      end
+    end
+  end
+  local absorbed: {string: boolean} = {}
+  for _, body in pairs(bodies) do
+    for i = #body, 1, -1 do
+      local alias_pad, alias_name = body[i]:match("^(%s*)type [%w_]+%b<> = ([%w_]+)%b<>%s*$")
+      if alias_name and aliases[alias_name] then
+        body[i] = alias_pad .. aliases[alias_name]
+        absorbed[alias_name] = true
+      end
+      local pad, target = body[i]:match("^(%s*)type [%w_]+%b<> = ([%w_]+)%b<>%s*$")
+      local inner = target and bodies[target]
+      if inner and inner[1]:find("^local record [%w_]+<") then
+        table.remove(body, i)
+        for j, line in ipairs(inner) do
+          table.insert(body, i + j - 1, pad .. (j == 1 and line:gsub("^local ", "") or line))
+        end
+        absorbed[target] = true
+      end
+    end
+  end
   local entries: {Entry} = {}
   for i, statement in ipairs(tree) do
     local finish = tree[i + 1] and tree[i + 1].y - 1 or #lines
     if statement.kind == "local_type" then
       local body = bodies[statement.var.tk] or code_lines(lines, statement.y, statement.value.yend or finish)
-      local def = statement.value.newtype and statement.value.newtype.def
       entries[#entries + 1] = {
         name = statement.var.tk,
         text = table.concat(body, "\n"),
-        always = is_record(statement) or (def ~= nil and def.typename == "enum"),
+        nested = (body[1] or ""):find("^local type [%w_]+ = " .. returned .. "%.") ~= nil,
       }
     elseif statement.kind == "local_declaration" and #statement.vars == 1 then
       local name, value = lines[statement.y]:match("^local ([%w_]+) = (require%b())%s*$")
       name = name or lines[statement.y]:match("^local ([%w_]+) = [%w_]+%.[%w_.]+%s*$")
       value = value or lines[statement.y]:match("^local [%w_]+ = ([%w_]+%.[%w_.]+)%s*$")
       if name and value then
-        entries[#entries + 1] = {name = name, text = "local type " .. name .. " = " .. value}
+        entries[#entries + 1] = {
+          name = name,
+          text = "local type " .. name .. " = " .. value,
+          nested = value:find("^" .. returned .. "%.") ~= nil,
+        }
       end
     end
   end
+  local found = false
+  for _, entry in ipairs(entries) do
+    found = found or entry.name == returned
+  end
+  if not found then
+    return nil
+  end
   local kept: {boolean} = {}
   for i, entry in ipairs(entries) do
-    kept[i] = entry.always
+    kept[i] = entry.name == returned
   end
   local changed = true
   while changed do
     changed = false
     for i, entry in ipairs(entries) do
       for j, other in ipairs(entries) do
-        if not kept[i] and kept[j] and uses(other.text, entry.name) then
+        if
+          not kept[i]
+          and kept[j]
+          and not absorbed[entry.name]
+          and not (entry.nested and other.name == returned)
+          and uses(other.text, entry.name)
+        then
           kept[i], changed = true, true
         end
       end

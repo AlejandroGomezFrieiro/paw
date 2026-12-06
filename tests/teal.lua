@@ -197,3 +197,21 @@ test("teal: the dev runtime compiler reports each file with an error, and makes 
   eq(#errors, 0, "no errors")
   eq(compiled["paw/util.tl"]:find("local record", 1, true), nil, "the types are gone from the Lua of a module")
 end)
+
+test("teal: a check reads the declarations of the runtime, not its sources", function()
+  local file = T.scratch .. "/teal/small.tl"
+  write(file, "local n: integer = 1\nreturn n\n")
+  local compiler = require("tl")
+  local search = compiler.search_module
+  local sources = {}
+  compiler.search_module = function(name, all)
+    local found, handle, tried = search(name, all)
+    if found and not found:find("%.d%.tl$") then sources[#sources + 1] = found end
+    return found, handle, tried
+  end
+  local ok, found = pcall(paw.lang.check, { file })
+  compiler.search_module = search
+  assert(ok, found)
+  eq(#found, 0, "no error")
+  eq(table.concat(sources, " "), "", "a module of the runtime read from its source")
+end)

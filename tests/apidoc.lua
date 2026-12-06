@@ -66,3 +66,32 @@ test("apidoc: the reference is a page of help, and its names are tags", function
   local tag = paw.help.lookup("paw.ext.unload")
   eq(tag ~= nil, true, ":help paw.ext.unload finds it")
 end)
+
+test("apidoc: a declaration keeps the types and the signatures of a module, and nothing else", function()
+  assert(loadfile("tools/apidoc.lua"))("module")
+  local declarations = require("apidoc.write.declarations")
+  local source = table.concat({
+    "--- A point.",
+    "local record Point",
+    "  x: number -- the column",
+    "end",
+    "local record M",
+    "  origin: Point",
+    "end",
+    "local secret = 1",
+    "--- Move.",
+    "function M.move(p: Point, by: number): Point",
+    "  return {x = p.x + by + secret}",
+    "end",
+    "return M",
+    "",
+  }, "\n")
+  local text = declarations.text("runtime/lua/paw/sample.tl", source)
+  eq(text:find("secret", 1, true), nil, "no local value")
+  eq(text:find("return {x", 1, true), nil, "no body")
+  eq(text:find("the column", 1, true), nil, "no comment")
+  eq(text:find("move: function(p: Point, by: number): Point", 1, true) ~= nil, true, "a function is a field")
+  eq(text:find("x: number", 1, true) ~= nil, true, "a record keeps its fields")
+  eq(declarations.file("runtime/lua/paw/views/a.tl"), "runtime/types/paw/views/a.d.tl", "the file of a declaration")
+  eq(declarations.text("runtime/lua/paw/f.tl", "return function() end\n"), nil, "a module that is a function has none")
+end)

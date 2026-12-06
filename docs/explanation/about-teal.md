@@ -64,8 +64,17 @@ shows the errors one time, when it compiles the file, and
 ### What a check reads
 
 The program contains the declarations of `runtime/types` and the modules
-of the runtime in Teal (`paw.api.runtime_file`). The first check in a run
-reads the types of all of them, in about half a second, and that time is
+of the runtime in Teal (`paw.api.runtime_file`). Each module of the runtime
+in Teal has a declaration, `runtime/types/paw/<module>.d.tl`, and a check
+finds the declaration before the source.
+
+A declaration keeps the records, the aliases and the signature of each
+function of the module. It has no body, no local value and no comment.
+`tools/apidoc.lua` makes the declarations from the sources, and
+`tools/apidoc.lua check` fails when one is out of date. A module with no
+declaration is read from its source.
+
+The first check in a run reads the types of all of them, and that time is
 not part of the time limit on Lua. The cache key of a file includes a hash
 of the types, so a file compiles again when the types of paw change. A file
 in the cache costs no check.

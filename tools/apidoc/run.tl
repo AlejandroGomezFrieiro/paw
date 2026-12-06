@@ -155,7 +155,8 @@ function run.write(products: boolean): integer
       paths[#paths + 1] = file.path
     end
   end
-  for _, path in ipairs(products and {} or run.orphans(made)) do
+  local orphans: {string} = products and {} or run.orphans(made)
+  for _, path in ipairs(orphans) do
     os.remove(path)
     paths[#paths + 1] = "removed " .. path
   end
