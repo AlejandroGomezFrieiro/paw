@@ -247,29 +247,6 @@ test("a split shows the song beside a scope; an edit in one shows in the other; 
   reset()
 end)
 
-test("in a scope Ex ranges, :g and :s see only its parts", function()
-  start()
-  local o = orchestra()
-  paw.scope.narrow("Strings")
-  local function range(text) return names(paw.ex.range(text).parts) end
-  eq(range("t*"), "Strings Violins Cellos", "t*")
-  eq(range("t2"), "Violins", "t2 is the scope's second part")
-  eq(range("t$"), "Cellos", "t$ its last")
-  eq(range("t/o/"), "Violins Cellos", "t/o/ searches the scope's names")
-  local _, _, err = paw.ex.range("t5")
-  eq(tostring(err):find("3 parts", 1, true) ~= nil, true, "t5 is past its end: " .. tostring(err))
-  keys(":%s/c3/d3/<CR>")
-  paw.flush()
-  local function first(t) return t:clips()[1]:notes()[1].pitch end
-  eq(first(o.cellos), 50, ":%s changed the scope's notes")
-  eq(first(o.drums), 36, "and not the rest's")
-  keys(":g/c4/d<CR>")
-  eq(#o.horns:clips()[1]:notes(), 3, ":g finds nothing in the scope to delete: the horns' C4 is outside it")
-  keys(":g/c5/d<CR>")
-  eq(#o.violins:clips()[1]:notes(), 2, ":g/c5/d deletes the violins' C5")
-  reset()
-end)
-
 test("a part added in a scope goes into its group; one undo tree", function()
   start()
   local o = orchestra()
@@ -289,36 +266,60 @@ test("a part added in a scope goes into its group; one undo tree", function()
   reset()
 end)
 
-test("paw://parts in a scope lists its parts, and writing it leaves the rest alone", function()
-  start()
-  local o = orchestra()
-  -- A buffer an earlier test read is forgotten, so that this one reads afresh.
-  local function forget()
-    for _, buf in ipairs(L.buffers_list()) do
-      if buf.type == "textbuf" then L.buf_delete(buf) end
+test("in a scope Ex ranges, :g, :s and paw://parts see only its parts, and writing it leaves the rest alone", function()
+  do
+    start()
+    local o = orchestra()
+    paw.scope.narrow("Strings")
+    local function range(text) return names(paw.ex.range(text).parts) end
+    eq(range("t*"), "Strings Violins Cellos", "t*")
+    eq(range("t2"), "Violins", "t2 is the scope's second part")
+    eq(range("t$"), "Cellos", "t$ its last")
+    eq(range("t/o/"), "Violins Cellos", "t/o/ searches the scope's names")
+    local _, _, err = paw.ex.range("t5")
+    eq(tostring(err):find("3 parts", 1, true) ~= nil, true, "t5 is past its end: " .. tostring(err))
+    keys(":%s/c3/d3/<CR>")
+    paw.flush()
+    local function first(t) return t:clips()[1]:notes()[1].pitch end
+    eq(first(o.cellos), 50, ":%s changed the scope's notes")
+    eq(first(o.drums), 36, "and not the rest's")
+    keys(":g/c4/d<CR>")
+    eq(#o.horns:clips()[1]:notes(), 3, ":g finds nothing in the scope to delete: the horns' C4 is outside it")
+    keys(":g/c5/d<CR>")
+    eq(#o.violins:clips()[1]:notes(), 2, ":g/c5/d deletes the violins' C5")
+    reset()
+  end
+  do
+    start()
+    local o = orchestra()
+    -- A buffer an earlier test read is forgotten, so that this one reads afresh.
+    local function forget()
+      for _, buf in ipairs(L.buffers_list()) do
+        if buf.type == "textbuf" then L.buf_delete(buf) end
+      end
     end
+    forget()
+    T.after(forget)
+    -- One read wide is read again in the narrowed window.
+    keys(":e paw://parts<CR>")
+    keys(":b arrange<CR>")
+    paw.scope.narrow("Strings")
+    keys(":e paw://parts<CR>")
+    local lines = {}
+    for i, l in ipairs(paw.textbuf.buf().state.text.lines) do
+      lines[i] = l.text
+    end
+    local text = table.concat(lines, "\n")
+    eq(text:find("Violins", 1, true) ~= nil and text:find("Horns", 1, true) == nil, true, "only the strings: " .. text)
+    -- Rename the cellos and write: the rest keeps its parts and their order.
+    keys("G0")
+    keys('cw"Basses"<Esc>')
+    keys(":w<CR>")
+    keys("y")
+    eq(o.cellos.name, "Basses", "renamed")
+    eq(names(api.part_list()), "Orchestra Strings Violins Basses Brass Horns Drums", "the rest as it was")
+    reset()
   end
-  forget()
-  T.after(forget)
-  -- One read wide is read again in the narrowed window.
-  keys(":e paw://parts<CR>")
-  keys(":b arrange<CR>")
-  paw.scope.narrow("Strings")
-  keys(":e paw://parts<CR>")
-  local lines = {}
-  for i, l in ipairs(paw.textbuf.buf().state.text.lines) do
-    lines[i] = l.text
-  end
-  local text = table.concat(lines, "\n")
-  eq(text:find("Violins", 1, true) ~= nil and text:find("Horns", 1, true) == nil, true, "only the strings: " .. text)
-  -- Rename the cellos and write: the rest keeps its parts and their order.
-  keys("G0")
-  keys('cw"Basses"<Esc>')
-  keys(":w<CR>")
-  keys("y")
-  eq(o.cellos.name, "Basses", "renamed")
-  eq(names(api.part_list()), "Orchestra Strings Violins Basses Brass Horns Drums", "the rest as it was")
-  reset()
 end)
 
 -- Scopes of time ---------------------------------------------------------------------------
@@ -338,160 +339,145 @@ local function bridge()
   return o, from, to
 end
 
-test(":narrow on a region shows its time: bars from 1 in its meter, the cursor kept in it, its loop", function()
-  start()
-  local o, from, to = bridge()
-  eq(to - from, 24, "eight bars of 6/8")
-  local edits = api.project_get().edits
-  paw.cursor.set_part(o.drums)
-  paw.cursor.set_beat(from + 1)
-  keys("znar")
-  eq(paw.scope.current().kind, "region", "znar: a scope of the region")
-  eq(#paw.groups.rows(), 7, "every part")
-  eq(paw.cursor.beat, from, "the cursor came into its time")
-  local t = api.transport_get()
-  eq(t.loop_enabled and t.loop_start == from and t.loop_end == to, true, "the loop is the region")
-  local text = screen()
-  eq(text:find("Bridge 1.1 @17.1", 1, true) ~= nil, true, "the status line: the path, and both places")
-  eq(text:find("cur 1.1 @17.1", 1, true) ~= nil, true, "the window bar: the place in its bars and the song's")
-  eq(text:find("loop 1%D+8%D") ~= nil, true, "the status line's loop in its bars")
-  eq(paw.ruler.bar_number(18), 2, "the song's bar 18 is its bar 2")
-  -- Motions stop at its edges.
-  keys("$")
-  eq(paw.cursor.beat, to, "$: the drums' clip ends after it; the cursor stops at its end")
-  keys("0")
-  eq(paw.cursor.beat, from, "0: its start")
-  keys("20W")
-  eq(paw.cursor.beat, to, "W stops at its end")
-  -- Bars typed are its own.
-  keys("3|")
-  eq(paw.cursor.beat, paw.time.bar_start(19), "3| is the song's bar 19")
-  eq(screen():find("Bridge 3.1 @19.1", 1, true) ~= nil, true, "and the status line says both\n" .. screen())
-  keys(":2<CR>")
-  eq(paw.cursor.beat, paw.time.bar_start(18), ":2 is the song's bar 18")
-  eq(api.project_get().edits, edits, "nothing in the project changed")
-  paw.regions.add(to, 8, "Outro")
-  keys("]z")
-  eq(paw.scope.breadcrumb(), "Song › Outro", "]z: the next region")
-  keys("[z")
-  eq(paw.scope.breadcrumb(), "Song › Bridge", "[z: the region before")
-  keys("zw")
-  eq(paw.scope.current(), nil, "zw: the song")
-  eq(api.transport_get().loop_enabled, false, "the loop as it was")
-  keys("0")
-  eq(paw.cursor.beat, 0, "the cursor goes anywhere again")
-  reset()
-end)
-
 -- The ruler of a scope: the window bar in its left cells (the scope's
 -- path and the cursor's place in its bars and the song's), the scope's
 -- bars on the bar row and the song's under them with `@`, no region row
 -- for the region that is the scope, and a hard end: `┃` down every row,
 -- nothing after it, and what the ruler says there.
-test("a region scope: the window bar, the song's bars with @, and its end ┃ with nothing after it", function()
-  start()
-  paw.opt.zoom = 1
-  local parts = {}
-  for _, name in ipairs({ "Kick", "Snare", "Bass" }) do
-    local t = paw.add_part({ name = name })
-    t:add_clip({ name = name, start = 0, length = 96 })
-    parts[#parts + 1] = t
+test(
+  "a region scope: its time from bar 1 in its meter, the cursor and loop kept in it, the window bar, its end, and K",
+  function()
+    do
+      start()
+      local o, from, to = bridge()
+      eq(to - from, 24, "eight bars of 6/8")
+      local edits = api.project_get().edits
+      paw.cursor.set_part(o.drums)
+      paw.cursor.set_beat(from + 1)
+      keys("znar")
+      eq(paw.scope.current().kind, "region", "znar: a scope of the region")
+      eq(#paw.groups.rows(), 7, "every part")
+      eq(paw.cursor.beat, from, "the cursor came into its time")
+      local t = api.transport_get()
+      eq(t.loop_enabled and t.loop_start == from and t.loop_end == to, true, "the loop is the region")
+      local text = screen()
+      eq(text:find("Bridge 1.1 @17.1", 1, true) ~= nil, true, "the status line: the path, and both places")
+      eq(text:find("cur 1.1 @17.1", 1, true) ~= nil, true, "the window bar: the place in its bars and the song's")
+      eq(text:find("loop 1%D+8%D") ~= nil, true, "the status line's loop in its bars")
+      eq(paw.ruler.bar_number(18), 2, "the song's bar 18 is its bar 2")
+      -- Motions stop at its edges.
+      keys("$")
+      eq(paw.cursor.beat, to, "$: the drums' clip ends after it; the cursor stops at its end")
+      keys("0")
+      eq(paw.cursor.beat, from, "0: its start")
+      keys("20W")
+      eq(paw.cursor.beat, to, "W stops at its end")
+      -- Bars typed are its own.
+      keys("3|")
+      eq(paw.cursor.beat, paw.time.bar_start(19), "3| is the song's bar 19")
+      eq(screen():find("Bridge 3.1 @19.1", 1, true) ~= nil, true, "and the status line says both\n" .. screen())
+      keys(":2<CR>")
+      eq(paw.cursor.beat, paw.time.bar_start(18), ":2 is the song's bar 18")
+      eq(api.project_get().edits, edits, "nothing in the project changed")
+      paw.regions.add(to, 8, "Outro")
+      keys("]z")
+      eq(paw.scope.breadcrumb(), "Song › Outro", "]z: the next region")
+      keys("[z")
+      eq(paw.scope.breadcrumb(), "Song › Bridge", "[z: the region before")
+      keys("zw")
+      eq(paw.scope.current(), nil, "zw: the song")
+      eq(api.transport_get().loop_enabled, false, "the loop as it was")
+      keys("0")
+      eq(paw.cursor.beat, 0, "the cursor goes anywhere again")
+      reset()
+    end
+    do
+      start()
+      paw.opt.zoom = 1
+      local parts = {}
+      for _, name in ipairs({ "Kick", "Snare", "Bass" }) do
+        local t = paw.add_part({ name = name })
+        t:add_clip({ name = name, start = 0, length = 96 })
+        parts[#parts + 1] = t
+      end
+      paw.groups.make({ parts[1], parts[2] }, "Drums")
+      paw.regions.add(0, 32, "Intro")
+      paw.regions.add(32, 32, "Verse")
+      paw.regions.add(64, 32, "Chorus")
+      paw.flush()
+      api.undo_checkpoint()
+      paw.ui.views:get("arrange").scroll = 0
+      paw.cursor.set_part(parts[3])
+      paw.cursor.set_beat(32)
+      keys(":narrow Verse<CR>")
+      api.transport_seek(36)
+      T.after(function() api.transport_seek(0) end)
+      T.expect_screen("region_scope", 100, 30, { styles = false, rows = { 1, 28 } })
+      eq(screen():find("Verse 1.1 @9.1", 1, true) ~= nil, true, "the status line: the path, and both places")
+      keys("zw")
+      reset()
+    end
+    do
+      start()
+      local o, from = bridge()
+      paw.cursor.set_part(o.violins)
+      paw.cursor.set_beat(from + 1)
+      keys("znar")
+      keys("K")
+      local text = T.hover_text()
+      eq(
+        text:find("Scope  Bridge\n  Song › Bridge · bars 1-8 (song @17-24) · 6/8 · 7 parts\n", 1, true) ~= nil,
+        true,
+        text
+      )
+      eq(text:find("Part  Violins", 1, true) ~= nil, true, "then the part")
+      reset()
+    end
   end
-  paw.groups.make({ parts[1], parts[2] }, "Drums")
-  paw.regions.add(0, 32, "Intro")
-  paw.regions.add(32, 32, "Verse")
-  paw.regions.add(64, 32, "Chorus")
-  paw.flush()
-  api.undo_checkpoint()
-  paw.ui.views:get("arrange").scroll = 0
-  paw.cursor.set_part(parts[3])
-  paw.cursor.set_beat(32)
-  keys(":narrow Verse<CR>")
-  api.transport_seek(36)
-  T.after(function() api.transport_seek(0) end)
-  T.expect_screen("region_scope", 100, 30, { styles = false, rows = { 1, 28 } })
-  eq(screen():find("Verse 1.1 @9.1", 1, true) ~= nil, true, "the status line: the path, and both places")
-  keys("zw")
-  reset()
-end)
+)
 
-test("K in a region scope, with no clip under the cursor: its path, its bars and the song's, its meter", function()
-  start()
-  local o, from = bridge()
-  paw.cursor.set_part(o.violins)
-  paw.cursor.set_beat(from + 1)
-  keys("znar")
-  keys("K")
-  local text = T.hover_text()
-  eq(
-    text:find("Scope  Bridge\n  Song › Bridge · bars 1-8 (song @17-24) · 6/8 · 7 parts\n", 1, true) ~= nil,
-    true,
-    text
-  )
-  eq(text:find("Part  Violins", 1, true) ~= nil, true, "then the part")
-  reset()
-end)
-
-test("a region scope follows its region when the region gets longer, and u takes it back", function()
-  start()
-  local o, from, to = bridge()
-  paw.cursor.set_part(o.violins)
-  paw.cursor.set_beat(from + 1)
-  keys("znar")
-  local a, b = paw.scope.span()
-  eq(a == from and b == to, true, "the bridge's time")
-  paw.regions.set(paw.regions.find("Bridge").id, { length = to - from + 6 })
-  a, b = paw.scope.span()
-  eq(a == from and b == to + 6, true, "the window shows the longer region at once")
-  keys("u")
-  a, b = paw.scope.span()
-  eq(a == from and b == to, true, "u: the bridge's time again")
-  reset()
-end)
-
-test("in a region, znn enters the region inside it at the cursor, and ]z its sibling in the same parent", function()
-  start()
-  orchestra()
-  paw.regions.add(0, 16, "Chorus")
-  paw.regions.add(0, 8, "Verse A")
-  paw.regions.add(8, 8, "Verse B")
-  paw.regions.add(16, 8, "Outro")
-  paw.flush()
-  paw.cursor.set_beat(2)
-  keys("znar")
-  eq(paw.scope.breadcrumb(), "Song › Verse A", "znar: the innermost region at the cursor")
-  keys("zW")
-  keys(":narrow Chorus<CR>")
-  keys("znn")
-  eq(paw.scope.breadcrumb(), "Song › Chorus › Verse A", "znn in a region: the region inside it")
-  keys("]z")
-  eq(paw.scope.breadcrumb(), "Song › Chorus › Verse B", "]z: its sibling")
-  keys("]z")
-  eq(paw.scope.breadcrumb(), "Song › Chorus › Verse B", "not the Outro, which is not inside Chorus")
-  reset()
-end)
-
-test("a scope inside a scope shows what both show: the strings in the bridge", function()
-  start()
-  local o, from, to = bridge()
-  keys(":narrow Bridge<CR>")
-  keys(":narrow Strings<CR>")
-  eq(paw.scope.breadcrumb(), "Song › Bridge › Strings", "its path")
-  eq(names(paw.groups.rows()), "Strings Violins Cellos", "the strings")
-  local a, b = paw.scope.span()
-  eq(a == from and b == to, true, "in the bridge's time")
-  eq(paw.scope.contains(o.drums), false, "not the drums")
-  eq(screen():find("Song › Bridge › Strings", 1, true) ~= nil, true, "the status line")
-  keys(":narrow Brass<CR>")
-  eq(said():find("no part of Brass is in Strings", 1, true) ~= nil, true, "an empty scope is refused: " .. said())
-  keys("zw")
-  eq(paw.scope.breadcrumb(), "Song › Bridge", "zw: up one level")
-  eq(#paw.groups.rows(), 7, "every part again")
-  keys(":narrow Strings<CR>")
-  keys(":widen!<CR>")
-  eq(paw.scope.current(), nil, ":widen! goes up to the song")
-  reset()
-end)
+test(
+  "a region scope follows its region when it gets longer, u takes it back, and znn and ]z go to regions inside and beside",
+  function()
+    do
+      start()
+      local o, from, to = bridge()
+      paw.cursor.set_part(o.violins)
+      paw.cursor.set_beat(from + 1)
+      keys("znar")
+      local a, b = paw.scope.span()
+      eq(a == from and b == to, true, "the bridge's time")
+      paw.regions.set(paw.regions.find("Bridge").id, { length = to - from + 6 })
+      a, b = paw.scope.span()
+      eq(a == from and b == to + 6, true, "the window shows the longer region at once")
+      keys("u")
+      a, b = paw.scope.span()
+      eq(a == from and b == to, true, "u: the bridge's time again")
+      reset()
+    end
+    do
+      start()
+      orchestra()
+      paw.regions.add(0, 16, "Chorus")
+      paw.regions.add(0, 8, "Verse A")
+      paw.regions.add(8, 8, "Verse B")
+      paw.regions.add(16, 8, "Outro")
+      paw.flush()
+      paw.cursor.set_beat(2)
+      keys("znar")
+      eq(paw.scope.breadcrumb(), "Song › Verse A", "znar: the innermost region at the cursor")
+      keys("zW")
+      keys(":narrow Chorus<CR>")
+      keys("znn")
+      eq(paw.scope.breadcrumb(), "Song › Chorus › Verse A", "znn in a region: the region inside it")
+      keys("]z")
+      eq(paw.scope.breadcrumb(), "Song › Chorus › Verse B", "]z: its sibling")
+      keys("]z")
+      eq(paw.scope.breadcrumb(), "Song › Chorus › Verse B", "not the Outro, which is not inside Chorus")
+      reset()
+    end
+  end
+)
 
 -- Views in a scope ------------------------------------------------------------------------
 
@@ -514,164 +500,201 @@ local function line_with(text, what)
   return ""
 end
 
-test("in Song › Bridge › Strings dar deletes only the strings' clips in the region; u restores", function()
-  start()
-  local o, from = bridge()
-  local inside = clip_over(o.violins, 18, 20)
-  local before = clip_over(o.violins, 2, 3)
-  local horns = clip_over(o.horns, 18, 20)
-  paw.flush()
-  api.undo_checkpoint()
-  keys(":narrow Bridge<CR>")
-  keys(":narrow Strings<CR>")
-  paw.cursor.set_part(o.violins)
-  paw.cursor.set_beat(from + 2)
-  -- The part column: the scope's parts from 1.
-  local text = screen()
-  -- The part's own row, not the window bar that names the scope.
-  local first
-  for line in text:gmatch("[^\n]+") do
-    if line:find("Strings", 1, true) and not line:find("›", 1, true) then
-      first = line
-      break
+test(
+  "a scope inside a scope shows what both show; dar, :%quantize and @19 work in Song › Bridge › Strings",
+  function()
+    do
+      start()
+      local o, from, to = bridge()
+      keys(":narrow Bridge<CR>")
+      keys(":narrow Strings<CR>")
+      eq(paw.scope.breadcrumb(), "Song › Bridge › Strings", "its path")
+      eq(names(paw.groups.rows()), "Strings Violins Cellos", "the strings")
+      local a, b = paw.scope.span()
+      eq(a == from and b == to, true, "in the bridge's time")
+      eq(paw.scope.contains(o.drums), false, "not the drums")
+      eq(screen():find("Song › Bridge › Strings", 1, true) ~= nil, true, "the status line")
+      keys(":narrow Brass<CR>")
+      eq(said():find("no part of Brass is in Strings", 1, true) ~= nil, true, "an empty scope is refused: " .. said())
+      keys("zw")
+      eq(paw.scope.breadcrumb(), "Song › Bridge", "zw: up one level")
+      eq(#paw.groups.rows(), 7, "every part again")
+      keys(":narrow Strings<CR>")
+      keys(":widen!<CR>")
+      eq(paw.scope.current(), nil, ":widen! goes up to the song")
+      reset()
+    end
+    do
+      start()
+      local o, from = bridge()
+      local inside = clip_over(o.violins, 18, 20)
+      local before = clip_over(o.violins, 2, 3)
+      local horns = clip_over(o.horns, 18, 20)
+      paw.flush()
+      api.undo_checkpoint()
+      keys(":narrow Bridge<CR>")
+      keys(":narrow Strings<CR>")
+      paw.cursor.set_part(o.violins)
+      paw.cursor.set_beat(from + 2)
+      -- The part column: the scope's parts from 1.
+      local text = screen()
+      -- The part's own row, not the window bar that names the scope.
+      local first
+      for line in text:gmatch("[^\n]+") do
+        if line:find("Strings", 1, true) and not line:find("›", 1, true) then
+          first = line
+          break
+        end
+      end
+      eq(first ~= nil and first:match("^%s*1%s") ~= nil, true, "row 1: " .. tostring(first))
+      eq(line_with(text, "Cellos"):find("3", 1, true) ~= nil, true, "Cellos is row 3: " .. line_with(text, "Cellos"))
+      keys("vie")
+      local sel = paw.selection.extent()
+      eq(
+        table.concat({ sel.r0, sel.r1, sel.c0, sel.c1 }, " "),
+        table.concat({ 1, 3, from, paw.time.bar_start(25) }, " "),
+        "vie: the scope's three rows in its time"
+      )
+      keys("<Esc>")
+      paw.cursor.set_beat(from + 2)
+      keys("dar")
+      local function has(t, clip)
+        for _, c in ipairs(api.clip_list(t.id)) do
+          if c.id == clip.id then return true end
+        end
+        return false
+      end
+      eq(has(o.violins, inside), false, "the violins' clip in the region is gone")
+      eq(has(o.violins, before), true, "the one before the region stays")
+      eq(has(o.horns, horns), true, "the horns are not in the scope: their clip stays")
+      keys("u")
+      eq(has(o.violins, inside), true, "u: back")
+      reset()
+    end
+    do
+      start()
+      local o, from, to = bridge()
+      local clip = clip_over(o.cellos, 15, 27)
+      -- A long note before the bridge that sounds into it: not in its time.
+      api.clip_note_add(clip.id, { pitch = 50, start = from - clip.start - 2.9, length = 8 })
+      paw.flush()
+      keys(":narrow Bridge<CR>")
+      keys(":%quantize 1/4<CR>")
+      for _, n in ipairs(api.clip_notes(clip.id)) do
+        local at = clip.start + n.start
+        local snapped = math.abs(n.start - math.floor(n.start + 0.5)) < 1e-6
+        eq(snapped, at >= from and at < to, "only the notes in bars 17-24 of the song snap: " .. n.pitch)
+      end
+      keys(":tempo 96 at @19<CR>")
+      local point = paw.tempo.point_at(paw.time.bar_start(19))
+      eq(point.beat .. " " .. point.bpm, paw.time.bar_start(19) .. " 96", ":tempo 96 at @19: the song's bar 19")
+      keys("0")
+      keys(":@20<CR>")
+      eq(paw.cursor.beat, paw.time.bar_start(20), ":@20 is the song's bar 20")
+      keys("0")
+      keys("@21|")
+      eq(paw.cursor.beat, paw.time.bar_start(21), "@21| is the song's bar 21")
+      reset()
     end
   end
-  eq(first ~= nil and first:match("^%s*1%s") ~= nil, true, "row 1: " .. tostring(first))
-  eq(line_with(text, "Cellos"):find("3", 1, true) ~= nil, true, "Cellos is row 3: " .. line_with(text, "Cellos"))
-  keys("vie")
-  local sel = paw.selection.extent()
-  eq(
-    table.concat({ sel.r0, sel.r1, sel.c0, sel.c1 }, " "),
-    table.concat({ 1, 3, from, paw.time.bar_start(25) }, " "),
-    "vie: the scope's three rows in its time"
-  )
-  keys("<Esc>")
-  paw.cursor.set_beat(from + 2)
-  keys("dar")
-  local function has(t, clip)
-    for _, c in ipairs(api.clip_list(t.id)) do
-      if c.id == clip.id then return true end
+)
+
+test(
+  "a clip across the scope's start is drawn cut, and the piano roll in a scope shows its clips and stops at its end",
+  function()
+    do
+      start()
+      local o, from = bridge()
+      local clip = clip_over(o.violins, 15, 19)
+      paw.flush()
+      keys(":narrow Bridge<CR>")
+      eq(
+        line_with(screen(), "Violins"):find("‹", 1, true) ~= nil,
+        true,
+        "‹ at the cut: " .. line_with(screen(), "Violins")
+      )
+      paw.cursor.set_part(o.violins)
+      paw.cursor.set_beat(from)
+      keys("x")
+      eq(
+        #api.clip_list(o.violins.id) == 1 and api.clip_list(o.violins.id)[1].id ~= clip.id,
+        true,
+        "the whole clip went"
+      )
+      reset()
     end
-    return false
+    do
+      start()
+      local o, from, to = bridge()
+      local clip = clip_over(o.violins, 15, 27)
+      clip_over(o.cellos, 18, 20)
+      clip_over(o.horns, 18, 20)
+      paw.flush()
+      keys(":narrow Bridge<CR>")
+      keys(":narrow Strings<CR>")
+      paw.cursor.set_part(o.violins)
+      paw.cursor.set_beat(from + 1)
+      keys("<CR>")
+      eq(paw.ui.focused, "pianoroll", "the roll")
+      local parts = {}
+      for _, n in ipairs(paw.roll_clips.context()) do
+        parts[api.part_get(n.part).name] = true
+      end
+      eq(parts.Cellos and not parts.Horns and not parts.Drums, true, "behind its notes: the cellos, not the rest")
+      keys("$")
+      eq(clip.start + paw.ui.views:get("pianoroll"):beat(), to, "$ stops at the scope's end")
+      keys("0")
+      eq(clip.start + paw.ui.views:get("pianoroll"):beat() >= from, true, "0 stays in it")
+      reset()
+    end
   end
-  eq(has(o.violins, inside), false, "the violins' clip in the region is gone")
-  eq(has(o.violins, before), true, "the one before the region stays")
-  eq(has(o.horns, horns), true, "the horns are not in the scope: their clip stays")
-  keys("u")
-  eq(has(o.violins, inside), true, "u: back")
-  reset()
-end)
-
-test("in Song › Bridge, :%quantize sees the bridge's time, and @19 names a bar of the song", function()
-  start()
-  local o, from, to = bridge()
-  local clip = clip_over(o.cellos, 15, 27)
-  -- A long note before the bridge that sounds into it: not in its time.
-  api.clip_note_add(clip.id, { pitch = 50, start = from - clip.start - 2.9, length = 8 })
-  paw.flush()
-  keys(":narrow Bridge<CR>")
-  keys(":%quantize 1/4<CR>")
-  for _, n in ipairs(api.clip_notes(clip.id)) do
-    local at = clip.start + n.start
-    local snapped = math.abs(n.start - math.floor(n.start + 0.5)) < 1e-6
-    eq(snapped, at >= from and at < to, "only the notes in bars 17-24 of the song snap: " .. n.pitch)
-  end
-  keys(":tempo 96 at @19<CR>")
-  local point = paw.tempo.point_at(paw.time.bar_start(19))
-  eq(point.beat .. " " .. point.bpm, paw.time.bar_start(19) .. " 96", ":tempo 96 at @19: the song's bar 19")
-  keys("0")
-  keys(":@20<CR>")
-  eq(paw.cursor.beat, paw.time.bar_start(20), ":@20 is the song's bar 20")
-  keys("0")
-  keys("@21|")
-  eq(paw.cursor.beat, paw.time.bar_start(21), "@21| is the song's bar 21")
-  reset()
-end)
-
-test("a clip across the scope's start is drawn cut with ‹; x removes all of it", function()
-  start()
-  local o, from = bridge()
-  local clip = clip_over(o.violins, 15, 19)
-  paw.flush()
-  keys(":narrow Bridge<CR>")
-  eq(
-    line_with(screen(), "Violins"):find("‹", 1, true) ~= nil,
-    true,
-    "‹ at the cut: " .. line_with(screen(), "Violins")
-  )
-  paw.cursor.set_part(o.violins)
-  paw.cursor.set_beat(from)
-  keys("x")
-  eq(#api.clip_list(o.violins.id) == 1 and api.clip_list(o.violins.id)[1].id ~= clip.id, true, "the whole clip went")
-  reset()
-end)
-
-test("the piano roll opened in a scope shows the scope's clips, and $ stops at its end", function()
-  start()
-  local o, from, to = bridge()
-  local clip = clip_over(o.violins, 15, 27)
-  clip_over(o.cellos, 18, 20)
-  clip_over(o.horns, 18, 20)
-  paw.flush()
-  keys(":narrow Bridge<CR>")
-  keys(":narrow Strings<CR>")
-  paw.cursor.set_part(o.violins)
-  paw.cursor.set_beat(from + 1)
-  keys("<CR>")
-  eq(paw.ui.focused, "pianoroll", "the roll")
-  local parts = {}
-  for _, n in ipairs(paw.roll_clips.context()) do
-    parts[api.part_get(n.part).name] = true
-  end
-  eq(parts.Cellos and not parts.Horns and not parts.Drums, true, "behind its notes: the cellos, not the rest")
-  keys("$")
-  eq(clip.start + paw.ui.views:get("pianoroll"):beat(), to, "$ stops at the scope's end")
-  keys("0")
-  eq(clip.start + paw.ui.views:get("pianoroll"):beat() >= from, true, "0 stays in it")
-  reset()
-end)
+)
 
 -- What the rest does ---------------------------------------------------------------------
 
-test("scope_rest=mute silences the rest while the scope's window is in front", function()
-  start()
-  local o = orchestra()
-  paw.project.tempo = 60
-  paw.scope.narrow("Strings")
-  paw.opt.scope_rest = "mute"
-  paw.transport.seek(0)
-  paw.transport.play()
-  T.until_(function() return T.level(o.violins) > 0.01 end, "the violins to be heard")
-  eq(T.level(o.drums) < 1e-4, true, "the drums are silent")
-  eq(T.level(o.orchestra) > 0.01, true, "the group the strings pass through is not")
-  keys("zW")
-  T.until_(function() return T.level(o.drums) > 0.01 end, "the drums to be heard")
-  T.stop()
-  eq(o.drums.mute, false, "the project's mute was not touched")
-  reset()
-end)
-
-test("scope_rest=frozen plays the rest from files rendered in the background", function()
-  start()
-  local o = orchestra()
-  paw.scope.narrow("Strings")
-  local edits = api.project_get().edits
-  eq(names(paw.scope.rest_parts()), "Brass Drums", "the parts of the rest: whole groups, not the scope's own")
-  paw.opt.scope_rest = "frozen"
-  T.advance_until(function() return #paw.scope.held() == 2 end, "the rest to be frozen", 60000)
-  T.until_(function() return #api.engine_held() == 2 end, "the engine to play them from files")
-  eq(api.project_get().edits, edits, "the project is not changed")
-  keys("zW")
-  eq(#api.engine_held(), 0, "the song plays everything live")
-  keys("<C-o>")
-  eq(#api.engine_held(), 2, "back in the scope, the files are there already")
-  -- An edit to a frozen part plays it live until it is rendered again.
-  o.horns:clips()[1]:set_notes({ { pitch = 62, start = 0, length = 2 } })
-  T.advance_until(function() return #paw.scope.held() == 2 end, "the brass to be frozen again", 60000)
-  paw.scope.widen()
-  eq(#api.engine_held(), 0, "widening lets it go")
-  reset()
-end)
+test(
+  "scope_rest=mute silences the rest, and scope_rest=frozen plays it from files rendered in the background",
+  function()
+    do
+      start()
+      local o = orchestra()
+      paw.project.tempo = 60
+      paw.scope.narrow("Strings")
+      paw.opt.scope_rest = "mute"
+      paw.transport.seek(0)
+      paw.transport.play()
+      T.until_(function() return T.level(o.violins) > 0.01 end, "the violins to be heard")
+      eq(T.level(o.drums) < 1e-4, true, "the drums are silent")
+      eq(T.level(o.orchestra) > 0.01, true, "the group the strings pass through is not")
+      keys("zW")
+      T.until_(function() return T.level(o.drums) > 0.01 end, "the drums to be heard")
+      T.stop()
+      eq(o.drums.mute, false, "the project's mute was not touched")
+      reset()
+    end
+    do
+      start()
+      local o = orchestra()
+      paw.scope.narrow("Strings")
+      local edits = api.project_get().edits
+      eq(names(paw.scope.rest_parts()), "Brass Drums", "the parts of the rest: whole groups, not the scope's own")
+      paw.opt.scope_rest = "frozen"
+      T.advance_until(function() return #paw.scope.held() == 2 end, "the rest to be frozen", 60000)
+      T.until_(function() return #api.engine_held() == 2 end, "the engine to play them from files")
+      eq(api.project_get().edits, edits, "the project is not changed")
+      keys("zW")
+      eq(#api.engine_held(), 0, "the song plays everything live")
+      keys("<C-o>")
+      eq(#api.engine_held(), 2, "back in the scope, the files are there already")
+      -- An edit to a frozen part plays it live until it is rendered again.
+      o.horns:clips()[1]:set_notes({ { pitch = 62, start = 0, length = 2 } })
+      T.advance_until(function() return #paw.scope.held() == 2 end, "the brass to be frozen again", 60000)
+      paw.scope.widen()
+      eq(#api.engine_held(), 0, "widening lets it go")
+      reset()
+    end
+  end
+)
 
 test("the engine lets go of a held part that is gone, and another project holds none", function()
   fresh()
@@ -701,25 +724,6 @@ local function freeze_keys(text, t)
   T.until_(function() return paw.freeze.state(t) == "frozen" end, "the freeze to be made")
 end
 
-test("a frozen part renders as it did live, and its fader stays live", function()
-  start()
-  local t = synth("Lead", 60)
-  t:add_device("delay", {})
-  paw.flush()
-  local live = render()
-  paw.freeze.freeze(t, { wait = true })
-  eq(paw.freeze.state(t), "frozen", "frozen")
-  eq(#t:clips(), 2, "its clip as it was, and the clip of the file")
-  local frozen = render()
-  local worst, peak = difference(live, frozen)
-  eq(peak > 0.05, true, "it sounds")
-  eq(worst < 1e-5, true, "the same sound, frozen as live: " .. worst)
-  t.volume = -6
-  local quieter = render()
-  near(quieter.peak / frozen.peak, 10 ^ (-6 / 20), 1e-3, "the fader still works")
-  reset()
-end)
-
 -- Bounce ---------------------------------------------------------------------------
 
 --- The place of each part in the song's list.
@@ -732,260 +736,217 @@ local function places()
 end
 
 test(
-  "a bounce renders after the fader, below the part, and sounds the same through the groups and the master",
+  "a bounce takes a range of parts or of bars, mutes only those bars, and before the fader gives the new part the fader",
   function()
-    start()
-    local o = orchestra()
-    o.violins.volume, o.violins.pan = -6, 0.5
-    o.strings:add_device("gain", { gain = -6 })
-    paw.master:add_device("gain", { gain = -6 })
-    paw.flush()
-    api.undo_checkpoint()
-    local live = render()
-    local count = #api.part_list()
-    paw.cursor.set_part(o.violins)
-    keys(":bounce<CR>")
-    local bounced = paw.cursor.part()
-    local file = bounced:clips()[1].file
-    eq(
-      bounced.name .. " " .. tostring(o.violins.mute),
-      "Violins (bounced) true",
-      "a new part beside the muted original"
-    )
-    eq(said(), "bounced to “Violins (bounced)”; Violins muted · u undoes it", "the message names the new part")
-    eq(places()[bounced.id], places()[o.violins.id] + 1, "right below it")
-    eq(bounced.output, o.strings.id, "into the group of the original")
-    eq(bounced.volume .. " " .. bounced.pan, "0 0", "its fader at 0 dB in the center")
-    -- The group's gain, the master's gain and the part's fader are each heard once.
-    local worst, peak = difference(live, render())
-    eq(peak > 0.05, true, "it sounds")
-    eq(worst < 1e-5, true, "the same sound, bounced as live: " .. worst)
-    keys("u")
-    eq(#api.part_list() .. " " .. tostring(o.violins.mute), count .. " false", "one u takes the bounce back")
-    os.remove(file)
-    reset()
+    do
+      start()
+      local a, b, c = synth("A", 60), synth("B", 64), synth("C", 67)
+      paw.flush()
+      api.undo_checkpoint()
+      local live = render()
+      local count, at = #api.part_list(), places()
+      local files = {}
+      local function bounced()
+        local t = paw.cursor.part()
+        files[#files + 1] = t:clips()[1].file
+        return t
+      end
+      local function muted() return tostring(a.mute) .. " " .. tostring(b.mute) .. " " .. tostring(c.mute) end
+
+      keys(string.format(":t%d,t%dbounce<CR>", at[a.id], at[b.id]))
+      local t = bounced()
+      eq(t.name .. " " .. #t:clips(), "A + 1 (bounced) 1", "one new part with one clip for both")
+      eq(#api.part_list() .. " " .. muted(), (count + 1) .. " true true false", "and both parts muted")
+      eq(places()[t.id], at[b.id] + 1, "below the last of them")
+      local worst = difference(live, render())
+      eq(worst < 1e-5, true, "the song sounds the same: " .. worst)
+      keys("u")
+
+      paw.cursor.set_part(b)
+      keys("Vj<Esc>")
+      keys(":t'<,'>bounce<CR>")
+      t = bounced()
+      eq(t.name .. " " .. muted(), "B + 1 (bounced) false true true", "the parts of the selection")
+      keys("u")
+      paw.cursor.set_part(b)
+      keys("Vj<Space>tb")
+      t = bounced()
+      eq(
+        t.name .. " " .. paw.keymap.mode,
+        "B + 1 (bounced) n",
+        "<Space>tb in visual mode: the same, and visual mode ends"
+      )
+      keys("u")
+      paw.cursor.set_part(b)
+      keys("<Space>tb")
+      eq(bounced().name, "B (bounced)", "<Space>tb in normal mode: the part at the cursor")
+      keys("u")
+
+      paw.cursor.set_part(a)
+      paw.cursor.set_beat(1)
+      keys("vll<Esc>")
+      keys(":'<,'>bounce<CR>")
+      t = bounced()
+      local selection, clip = paw.selection.span(paw.selection.last()), t:clips()[1]
+      eq(t.name, "A (bounced)", "the part of the selection")
+      near(clip.start, selection.c0, 1e-9, "the clip starts where the selection starts")
+      -- The last note that starts in it plays to beat 4. At 120 bpm the tail of
+      -- 2 seconds is 4 beats.
+      near(clip.length, math.max(selection.c1, 4) - selection.c0 + 4, 1e-3, "and holds its notes whole and the tail")
+      keys("u")
+      for _, file in ipairs(files) do
+        os.remove(file)
+      end
+      reset()
+    end
+    do
+      start()
+      local lead = paw.add_part({ name = "Lead" })
+      lead:add_device("synth", { attack = 0.001, release = 0.05 })
+      local notes = {}
+      for beat = 0, 46, 2 do
+        notes[#notes + 1] = { pitch = 60 + beat % 12, start = beat, length = 1 }
+      end
+      -- One note is held into bar 5, and one rings on past bar 8.
+      notes[#notes + 1] = { pitch = 48, start = 14, length = 4 }
+      notes[#notes + 1] = { pitch = 50, start = 30, length = 4 }
+      lead:add_clip({ name = "Lead", start = 0, length = 48, notes = notes })
+      paw.flush()
+      api.undo_checkpoint()
+      local live = render()
+      paw.cursor.set_part(lead)
+      keys(":5,8bounce<CR>")
+      local bounced = paw.cursor.part()
+      local file = bounced:clips()[1].file
+      eq(
+        said(),
+        "bounced bars 5–8 of Lead to “Lead (bounced)”; those bars of Lead muted · u undoes it",
+        "the message names the bars and the new part"
+      )
+      local parts = {}
+      for i, c in ipairs(api.clip_list(lead.id)) do
+        parts[i] = string.format("%g-%g%s", c.start, c.start + c.length, c.muted and " muted" or "")
+      end
+      eq(table.concat(parts, ", "), "0-16, 16-32 muted, 32-48", "bars 5 to 8 cut out and muted, the rest plays")
+      eq(
+        tostring(lead.mute) .. " " .. bounced:clips()[1].start,
+        "false 14",
+        "the part plays, and the new clip starts with the note held into the bars"
+      )
+      local worst, peak, n, m = difference(live, render())
+      eq(m, n, "as long as before")
+      eq(peak > 0.05, true, "it sounds")
+      eq(worst < 1e-5, true, "the same sound, with the notes across the edges whole: " .. worst)
+      T.expect_screen("bounce_bars", 100, 16, { rows = { 1, 12 } })
+      paw.cursor.set_beat(20)
+      paw.cursor.set_part(lead)
+      keys("K")
+      eq(
+        screen():find("muted by a bounce: “Lead (bounced)” plays it", 1, true) ~= nil,
+        true,
+        "K names the new part"
+      )
+      keys("<Esc>u")
+      parts = {}
+      for i, c in ipairs(api.clip_list(lead.id)) do
+        parts[i] = string.format("%g-%g%s", c.start, c.start + c.length, c.muted and " muted" or "")
+      end
+      local kept = #api.clip_notes(api.clip_list(lead.id)[1].id)
+      eq(
+        table.concat(parts, ", ") .. " " .. #api.part_list() .. " " .. kept,
+        "0-48 1 26",
+        "one u puts the clip back whole"
+      )
+      os.remove(file)
+      reset()
+    end
+    do
+      start()
+      local pad = synth("Pad", 60)
+      local echo = paw.add_part({ name = "Echo" })
+      echo:add_device("delay", {})
+      pad.volume, pad.pan = -6, -0.5
+      pad:send(echo, -9)
+      paw.flush()
+      api.undo_checkpoint()
+      local live = render()
+      paw.cursor.set_part(pad)
+      keys(":bounce tap=pre<CR>")
+      local bounced = paw.cursor.part()
+      local send = api.part_get(bounced.id).sends[1]
+      eq(
+        string.format("%s %g %g %s %g", bounced.name, bounced.volume, bounced.pan, send.target == echo.id, send.level),
+        "Pad (bounced) -6 -0.5 true -9",
+        "the fader, the pan and the send"
+      )
+      local worst, peak = difference(live, render())
+      eq(peak > 0.05, true, "it sounds")
+      eq(worst < 1e-5, true, "the same sound, with the fader live: " .. worst)
+      os.remove(bounced:clips()[1].file)
+      keys("u")
+      fails(function() paw.commands.exec("t*bounce tap=pre") end, "one part at a time", "tap=pre of two parts")
+      fails(function() paw.commands.exec("bounce tap=master") end, "tap=post or tap=pre", "a tap that plays twice")
+      reset()
+    end
   end
 )
 
-test("a bounce takes a range of parts to one new part, and a range of time to that time only", function()
-  start()
-  local a, b, c = synth("A", 60), synth("B", 64), synth("C", 67)
-  paw.flush()
-  api.undo_checkpoint()
-  local live = render()
-  local count, at = #api.part_list(), places()
-  local files = {}
-  local function bounced()
-    local t = paw.cursor.part()
-    files[#files + 1] = t:clips()[1].file
-    return t
-  end
-  local function muted() return tostring(a.mute) .. " " .. tostring(b.mute) .. " " .. tostring(c.mute) end
-
-  keys(string.format(":t%d,t%dbounce<CR>", at[a.id], at[b.id]))
-  local t = bounced()
-  eq(t.name .. " " .. #t:clips(), "A + 1 (bounced) 1", "one new part with one clip for both")
-  eq(#api.part_list() .. " " .. muted(), (count + 1) .. " true true false", "and both parts muted")
-  eq(places()[t.id], at[b.id] + 1, "below the last of them")
-  local worst = difference(live, render())
-  eq(worst < 1e-5, true, "the song sounds the same: " .. worst)
-  keys("u")
-
-  paw.cursor.set_part(b)
-  keys("Vj<Esc>")
-  keys(":t'<,'>bounce<CR>")
-  t = bounced()
-  eq(t.name .. " " .. muted(), "B + 1 (bounced) false true true", "the parts of the selection")
-  keys("u")
-  paw.cursor.set_part(b)
-  keys("Vj<Space>tb")
-  t = bounced()
-  eq(t.name .. " " .. paw.keymap.mode, "B + 1 (bounced) n", "<Space>tb in visual mode: the same, and visual mode ends")
-  keys("u")
-  paw.cursor.set_part(b)
-  keys("<Space>tb")
-  eq(bounced().name, "B (bounced)", "<Space>tb in normal mode: the part at the cursor")
-  keys("u")
-
-  paw.cursor.set_part(a)
-  paw.cursor.set_beat(1)
-  keys("vll<Esc>")
-  keys(":'<,'>bounce<CR>")
-  t = bounced()
-  local selection, clip = paw.selection.span(paw.selection.last()), t:clips()[1]
-  eq(t.name, "A (bounced)", "the part of the selection")
-  near(clip.start, selection.c0, 1e-9, "the clip starts where the selection starts")
-  -- The last note that starts in it plays to beat 4. At 120 bpm the tail of
-  -- 2 seconds is 4 beats.
-  near(clip.length, math.max(selection.c1, 4) - selection.c0 + 4, 1e-3, "and holds its notes whole and the tail")
-  keys("u")
-  for _, file in ipairs(files) do
-    os.remove(file)
-  end
-  reset()
-end)
-
-test("a bounce of bars mutes only those bars of the clips, which say so, and the song sounds the same", function()
-  start()
-  local lead = paw.add_part({ name = "Lead" })
-  lead:add_device("synth", { attack = 0.001, release = 0.05 })
-  local notes = {}
-  for beat = 0, 46, 2 do
-    notes[#notes + 1] = { pitch = 60 + beat % 12, start = beat, length = 1 }
-  end
-  -- One note is held into bar 5, and one rings on past bar 8.
-  notes[#notes + 1] = { pitch = 48, start = 14, length = 4 }
-  notes[#notes + 1] = { pitch = 50, start = 30, length = 4 }
-  lead:add_clip({ name = "Lead", start = 0, length = 48, notes = notes })
-  paw.flush()
-  api.undo_checkpoint()
-  local live = render()
-  paw.cursor.set_part(lead)
-  keys(":5,8bounce<CR>")
-  local bounced = paw.cursor.part()
-  local file = bounced:clips()[1].file
-  eq(
-    said(),
-    "bounced bars 5–8 of Lead to “Lead (bounced)”; those bars of Lead muted · u undoes it",
-    "the message names the bars and the new part"
-  )
-  local parts = {}
-  for i, c in ipairs(api.clip_list(lead.id)) do
-    parts[i] = string.format("%g-%g%s", c.start, c.start + c.length, c.muted and " muted" or "")
-  end
-  eq(table.concat(parts, ", "), "0-16, 16-32 muted, 32-48", "bars 5 to 8 cut out and muted, the rest plays")
-  eq(
-    tostring(lead.mute) .. " " .. bounced:clips()[1].start,
-    "false 14",
-    "the part plays, and the new clip starts with the note held into the bars"
-  )
-  local worst, peak, n, m = difference(live, render())
-  eq(m, n, "as long as before")
-  eq(peak > 0.05, true, "it sounds")
-  eq(worst < 1e-5, true, "the same sound, with the notes across the edges whole: " .. worst)
-  T.expect_screen("bounce_bars", 100, 16, { rows = { 1, 12 } })
-  paw.cursor.set_beat(20)
-  paw.cursor.set_part(lead)
-  keys("K")
-  eq(screen():find("muted by a bounce: “Lead (bounced)” plays it", 1, true) ~= nil, true, "K names the new part")
-  keys("<Esc>u")
-  parts = {}
-  for i, c in ipairs(api.clip_list(lead.id)) do
-    parts[i] = string.format("%g-%g%s", c.start, c.start + c.length, c.muted and " muted" or "")
-  end
-  local kept = #api.clip_notes(api.clip_list(lead.id)[1].id)
-  eq(table.concat(parts, ", ") .. " " .. #api.part_list() .. " " .. kept, "0-48 1 26", "one u puts the clip back whole")
-  os.remove(file)
-  reset()
-end)
-
-test("a bounce before the fader gives the new part the fader, pan and sends of the old one", function()
-  start()
-  local pad = synth("Pad", 60)
-  local echo = paw.add_part({ name = "Echo" })
-  echo:add_device("delay", {})
-  pad.volume, pad.pan = -6, -0.5
-  pad:send(echo, -9)
-  paw.flush()
-  api.undo_checkpoint()
-  local live = render()
-  paw.cursor.set_part(pad)
-  keys(":bounce tap=pre<CR>")
-  local bounced = paw.cursor.part()
-  local send = api.part_get(bounced.id).sends[1]
-  eq(
-    string.format("%s %g %g %s %g", bounced.name, bounced.volume, bounced.pan, send.target == echo.id, send.level),
-    "Pad (bounced) -6 -0.5 true -9",
-    "the fader, the pan and the send"
-  )
-  local worst, peak = difference(live, render())
-  eq(peak > 0.05, true, "it sounds")
-  eq(worst < 1e-5, true, "the same sound, with the fader live: " .. worst)
-  os.remove(bounced:clips()[1].file)
-  keys("u")
-  fails(function() paw.commands.exec("t*bounce tap=pre") end, "one part at a time", "tap=pre of two parts")
-  fails(function() paw.commands.exec("bounce tap=master") end, "tap=post or tap=pre", "a tap that plays twice")
-  reset()
-end)
-
-test("a frozen group renders as it did live; its members are held", function()
-  start()
-  local o = orchestra()
-  o.strings:add_device("delay", {})
-  o.violins.volume = -3
-  paw.flush()
-  local live = render()
-  paw.freeze.freeze(o.strings, { wait = true })
-  eq(paw.freeze.state(o.violins), "held", "a member is held")
-  eq(paw.freeze.state(o.strings), "frozen", "the group frozen")
-  local worst, peak = difference(live, render())
-  eq(peak > 0.05, true, "it sounds")
-  eq(worst < 1e-5, true, "the song is the same: " .. worst)
-  fails(function() paw.freeze.freeze(o.violins) end, "unfreeze that first", "a held part is not frozen again")
-  -- The group's fader and mute stay live.
-  o.strings.mute = true
-  local without = render()
-  o.strings.mute = false
-  local w2 = difference(live, without)
-  eq(w2 > 0.01, true, "muting the frozen group takes it out")
-  reset()
-end)
-
-test("freezing is one undo step and saved with the project, the file beside it", function()
-  start()
-  local t = synth("Pad", 55)
-  paw.flush()
-  api.undo_checkpoint()
-  local file = paw.freeze.freeze(t, { wait = true })
-  api.undo_checkpoint()
-  paw.undo()
-  eq(paw.freeze.state(t), nil, "undone")
-  paw.redo()
-  eq(file_of(t), file, "and redone")
-  local dir = T.scratch .. "/frozen-project"
-  os.execute("mkdir -p '" .. dir .. "'")
-  paw.cmd("write", { dir .. "/song" })
-  local saved = {}
-  local function read(folder)
-    for _, entry in ipairs(api.read_dir(folder)) do
-      local path = folder .. "/" .. entry.name
-      if entry.is_dir then
-        read(path)
-      else
-        saved[#saved + 1] = T.read_file(path)
+test("freezing is one undo step saved with the project; :freeze, :unfreeze, and an edit asks to unfreeze", function()
+  do
+    start()
+    local t = synth("Pad", 55)
+    paw.flush()
+    api.undo_checkpoint()
+    local file = paw.freeze.freeze(t, { wait = true })
+    api.undo_checkpoint()
+    paw.undo()
+    eq(paw.freeze.state(t), nil, "undone")
+    paw.redo()
+    eq(file_of(t), file, "and redone")
+    local dir = T.scratch .. "/frozen-project"
+    os.execute("mkdir -p '" .. dir .. "'")
+    paw.cmd("write", { dir .. "/song" })
+    local saved = {}
+    local function read(folder)
+      for _, entry in ipairs(api.read_dir(folder)) do
+        local path = folder .. "/" .. entry.name
+        if entry.is_dir then
+          read(path)
+        else
+          saved[#saved + 1] = T.read_file(path)
+        end
       end
     end
+    read(dir .. "/song/parts/Pad")
+    saved = table.concat(saved, "\n")
+    eq(saved:find('"media/Pad%-frozen') ~= nil, true, "the file is named relative to the project")
+    paw.project.new()
+    paw.open(dir .. "/song")
+    local pad = paw.part(api.part_list()[1])
+    local frozen = file_of(pad)
+    eq(frozen and frozen:find("^/") ~= nil and io.open(frozen) ~= nil, true, "it opens frozen, the file found")
+    paw.freeze.unfreeze(pad)
+    eq(paw.freeze.state(pad), nil, ":unfreeze")
+    reset()
   end
-  read(dir .. "/song/parts/Pad")
-  saved = table.concat(saved, "\n")
-  eq(saved:find('"media/Pad%-frozen') ~= nil, true, "the file is named relative to the project")
-  paw.project.new()
-  paw.open(dir .. "/song")
-  local pad = paw.part(api.part_list()[1])
-  local frozen = file_of(pad)
-  eq(frozen and frozen:find("^/") ~= nil and io.open(frozen) ~= nil, true, "it opens frozen, the file found")
-  paw.freeze.unfreeze(pad)
-  eq(paw.freeze.state(pad), nil, ":unfreeze")
-  reset()
-end)
-
-test(":freeze and :unfreeze, and an edit to a frozen part asks to unfreeze it", function()
-  start()
-  local t = synth("Keys", 64)
-  paw.cursor.set_part(t)
-  local clip = t:clips()[1]
-  freeze_keys(":freeze<CR>", t)
-  eq(paw.freeze.state(t), "frozen", ":freeze the cursor's part")
-  clip:set_notes({ { pitch = 70, start = 0, length = 1 } })
-  T.settle()
-  eq(screen():find("Keys is frozen: unfreeze it", 1, true) ~= nil, true, "asked")
-  keys("y<CR>")
-  eq(paw.freeze.state(t), nil, "y: unfrozen")
-  freeze_keys(":freeze Keys<CR>", t)
-  eq(paw.freeze.state(t), "frozen", ":freeze by name")
-  keys(":unfreeze<CR>")
-  eq(paw.freeze.state(t), nil, ":unfreeze")
-  reset()
+  do
+    start()
+    local t = synth("Keys", 64)
+    paw.cursor.set_part(t)
+    local clip = t:clips()[1]
+    freeze_keys(":freeze<CR>", t)
+    eq(paw.freeze.state(t), "frozen", ":freeze the cursor's part")
+    clip:set_notes({ { pitch = 70, start = 0, length = 1 } })
+    T.settle()
+    eq(screen():find("Keys is frozen: unfreeze it", 1, true) ~= nil, true, "asked")
+    keys("y<CR>")
+    eq(paw.freeze.state(t), nil, "y: unfrozen")
+    freeze_keys(":freeze Keys<CR>", t)
+    eq(paw.freeze.state(t), "frozen", ":freeze by name")
+    keys(":unfreeze<CR>")
+    eq(paw.freeze.state(t), nil, ":unfreeze")
+    reset()
+  end
 end)
 
 -- What `K` says, as one text; the float closes again.
@@ -995,69 +956,6 @@ local function info()
   paw.ui.close()
   return said
 end
-
-test("an edit inside a frozen part makes it stale with the reason, K says so, and u makes it up to date", function()
-  start()
-  local t = synth("Drums", 36)
-  paw.cursor.set_part(t)
-  paw.flush()
-  freeze_keys(":freeze<CR>", t)
-  local said = info()
-  eq(said:find("frozen, up to date", 1, true) ~= nil, true, "K after :freeze: " .. said)
-  keys("<Space>dd")
-  keys("j+")
-  T.until_(
-    function() return screen():find("Drums is frozen: unfreeze it", 1, true) ~= nil end,
-    "the question to unfreeze"
-  )
-  keys("n<CR>")
-  keys("<Space>dd")
-  eq(paw.ui.focused, "arrange", "back in the arrange view")
-  said = info()
-  eq(
-    said:find("frozen, stale: Drums changed since: devices", 1, true) ~= nil,
-    true,
-    "K after + on a parameter: " .. said
-  )
-  keys("u")
-  said = info()
-  eq(said:find("frozen, up to date", 1, true) ~= nil, true, "K after u: " .. said)
-  reset()
-end)
-
-test("a frozen group is stale after an edit of what its file plays, and only then", function()
-  -- Each edit, and what `K` says of the group after it.
-  local cases = {
-    {
-      "a note of a member",
-      function(o) o.violins:clips()[1]:set_notes({ { pitch = 70, start = 0, length = 1 } }) end,
-      "stale: Strings changed since: clips",
-    },
-    { "a member's fader", function(o) o.violins.volume = -6 end, "stale: Strings changed since: mix" },
-    {
-      "a lane of a member",
-      function(o) api.lane_add(o.violins.id, { target = "volume" }) end,
-      "stale: Strings changed since: automation",
-    },
-    { "the tempo", function() api.tempo_set(0, 97) end, "stale: Strings changed since: tempo" },
-    { "the group's own fader", function(o) o.strings.volume = -6 end, "up to date" },
-    {
-      "a lane of the group's own fader",
-      function(o) api.lane_add(o.strings.id, { target = "volume" }) end,
-      "up to date",
-    },
-  }
-  for _, case in ipairs(cases) do
-    start()
-    local o = orchestra()
-    paw.freeze.freeze(o.strings, { wait = true })
-    case[2](o)
-    paw.flush()
-    eq(paw.freeze.describe(o.strings), "frozen, " .. case[3], case[1])
-    eq(paw.freeze.describe(o.violins), "held in Strings, which is frozen, " .. case[3], case[1] .. ", of a member")
-    reset()
-  end
-end)
 
 -- Freezing a block of a subproject --------------------------------------------------------
 
@@ -1094,53 +992,200 @@ local function freeze_block_keys(text, clip)
   T.until_(function() return paw.freeze_block.frozen(clip) end, "the freeze of the block to be made")
 end
 
-test("a frozen block renders as it did live; :unfreeze plays it live again, and u undoes each", function()
-  start()
-  local b = ballad()
-  local live = render()
-  freeze_block_keys(":freeze<CR>", b.clip)
-  local file = frozen_file(b.clip)
-  eq(file ~= nil, true, ":freeze on the block")
-  -- Muted inside, the subproject plays nothing: what sounds is the file.
-  api.part_set(b.keys, { mute = true })
-  paw.flush()
-  api.undo_checkpoint()
-  local worst, peak = difference(live, render())
-  eq(peak > 0.05, true, "it sounds")
-  eq(worst < 1e-5, true, "the same sound, frozen as live: " .. worst)
-  keys(":unfreeze<CR>")
-  eq(frozen_file(b.clip), nil, ":unfreeze")
-  eq(render().peak < 1e-6, true, "live again: the muted part is silent")
-  keys("u")
-  eq(frozen_file(b.clip), file, "u: frozen again")
-  keys("u")
-  eq(api.part_get(b.keys, "mute"), false, "u: the mute undone")
-  keys("u")
-  eq(frozen_file(b.clip), nil, "u: the freeze undone")
-  keys("<C-r>")
-  eq(frozen_file(b.clip), file, "<C-r>: frozen again")
-  reset()
-end)
+test(
+  "a frozen part, a frozen group and a frozen block render as they did live, and a bounce sounds the same through the groups and the master",
+  function()
+    do
+      start()
+      local t = synth("Lead", 60)
+      t:add_device("delay", {})
+      paw.flush()
+      local live = render()
+      paw.freeze.freeze(t, { wait = true })
+      eq(paw.freeze.state(t), "frozen", "frozen")
+      eq(#t:clips(), 2, "its clip as it was, and the clip of the file")
+      local frozen = render()
+      local worst, peak = difference(live, frozen)
+      eq(peak > 0.05, true, "it sounds")
+      eq(worst < 1e-5, true, "the same sound, frozen as live: " .. worst)
+      t.volume = -6
+      local quieter = render()
+      near(quieter.peak / frozen.peak, 10 ^ (-6 / 20), 1e-3, "the fader still works")
+      reset()
+    end
+    do
+      start()
+      local o = orchestra()
+      o.violins.volume, o.violins.pan = -6, 0.5
+      o.strings:add_device("gain", { gain = -6 })
+      paw.master:add_device("gain", { gain = -6 })
+      paw.flush()
+      api.undo_checkpoint()
+      local live = render()
+      local count = #api.part_list()
+      paw.cursor.set_part(o.violins)
+      keys(":bounce<CR>")
+      local bounced = paw.cursor.part()
+      local file = bounced:clips()[1].file
+      eq(
+        bounced.name .. " " .. tostring(o.violins.mute),
+        "Violins (bounced) true",
+        "a new part beside the muted original"
+      )
+      eq(said(), "bounced to “Violins (bounced)”; Violins muted · u undoes it", "the message names the new part")
+      eq(places()[bounced.id], places()[o.violins.id] + 1, "right below it")
+      eq(bounced.output, o.strings.id, "into the group of the original")
+      eq(bounced.volume .. " " .. bounced.pan, "0 0", "its fader at 0 dB in the center")
+      -- The group's gain, the master's gain and the part's fader are each heard once.
+      local worst, peak = difference(live, render())
+      eq(peak > 0.05, true, "it sounds")
+      eq(worst < 1e-5, true, "the same sound, bounced as live: " .. worst)
+      keys("u")
+      eq(#api.part_list() .. " " .. tostring(o.violins.mute), count .. " false", "one u takes the bounce back")
+      os.remove(file)
+      reset()
+    end
+    do
+      start()
+      local o = orchestra()
+      o.strings:add_device("delay", {})
+      o.violins.volume = -3
+      paw.flush()
+      local live = render()
+      paw.freeze.freeze(o.strings, { wait = true })
+      eq(paw.freeze.state(o.violins), "held", "a member is held")
+      eq(paw.freeze.state(o.strings), "frozen", "the group frozen")
+      local worst, peak = difference(live, render())
+      eq(peak > 0.05, true, "it sounds")
+      eq(worst < 1e-5, true, "the song is the same: " .. worst)
+      fails(function() paw.freeze.freeze(o.violins) end, "unfreeze that first", "a held part is not frozen again")
+      -- The group's fader and mute stay live.
+      o.strings.mute = true
+      local without = render()
+      o.strings.mute = false
+      local w2 = difference(live, without)
+      eq(w2 > 0.01, true, "muting the frozen group takes it out")
+      reset()
+    end
+    do
+      start()
+      local b = ballad()
+      local live = render()
+      freeze_block_keys(":freeze<CR>", b.clip)
+      local file = frozen_file(b.clip)
+      eq(file ~= nil, true, ":freeze on the block")
+      -- Muted inside, the subproject plays nothing: what sounds is the file.
+      api.part_set(b.keys, { mute = true })
+      paw.flush()
+      api.undo_checkpoint()
+      local worst, peak = difference(live, render())
+      eq(peak > 0.05, true, "it sounds")
+      eq(worst < 1e-5, true, "the same sound, frozen as live: " .. worst)
+      keys(":unfreeze<CR>")
+      eq(frozen_file(b.clip), nil, ":unfreeze")
+      eq(render().peak < 1e-6, true, "live again: the muted part is silent")
+      keys("u")
+      eq(frozen_file(b.clip), file, "u: frozen again")
+      keys("u")
+      eq(api.part_get(b.keys, "mute"), false, "u: the mute undone")
+      keys("u")
+      eq(frozen_file(b.clip), nil, "u: the freeze undone")
+      keys("<C-r>")
+      eq(frozen_file(b.clip), file, "<C-r>: frozen again")
+      reset()
+    end
+  end
+)
 
-test("an edit inside a frozen block makes K and the status line say stale; :freeze makes it current", function()
-  start()
-  local b = ballad()
-  freeze_block_keys(":freeze<CR>", b.clip)
-  local said = info()
-  eq(said:find("frozen, up to date", 1, true) ~= nil, true, "K after :freeze: " .. said)
-  paw.part(b.keys):clips()[1]:set_notes({ { pitch = 64, start = 0, length = 1 } })
-  paw.flush()
-  api.undo_checkpoint()
-  said = info()
-  eq(said:find("frozen, stale: Ballad changed since: clips", 1, true) ~= nil, true, "K after an edit inside: " .. said)
-  eq(screen():find("stale: Ballad", 1, true) ~= nil, true, "the status line says so")
-  keys(":freeze<CR>")
-  T.until_(function() return paw.freeze_block.describe(b.clip) == "frozen, up to date" end, "the freeze made again")
-  said = info()
-  eq(said:find("frozen, up to date", 1, true) ~= nil, true, "K after :freeze again: " .. said)
-  eq(screen():find("stale: Ballad", 1, true), nil, "the status line says nothing")
-  reset()
-end)
+test(
+  "an edit inside a frozen part, group or block makes it stale with the reason, and only then; K says so, :freeze and u make it current",
+  function()
+    do
+      start()
+      local t = synth("Drums", 36)
+      paw.cursor.set_part(t)
+      paw.flush()
+      freeze_keys(":freeze<CR>", t)
+      local said = info()
+      eq(said:find("frozen, up to date", 1, true) ~= nil, true, "K after :freeze: " .. said)
+      keys("<Space>dd")
+      keys("j+")
+      T.until_(
+        function() return screen():find("Drums is frozen: unfreeze it", 1, true) ~= nil end,
+        "the question to unfreeze"
+      )
+      keys("n<CR>")
+      keys("<Space>dd")
+      eq(paw.ui.focused, "arrange", "back in the arrange view")
+      said = info()
+      eq(
+        said:find("frozen, stale: Drums changed since: devices", 1, true) ~= nil,
+        true,
+        "K after + on a parameter: " .. said
+      )
+      keys("u")
+      said = info()
+      eq(said:find("frozen, up to date", 1, true) ~= nil, true, "K after u: " .. said)
+      reset()
+    end
+    do
+      -- Each edit, and what `K` says of the group after it.
+      local cases = {
+        {
+          "a note of a member",
+          function(o) o.violins:clips()[1]:set_notes({ { pitch = 70, start = 0, length = 1 } }) end,
+          "stale: Strings changed since: clips",
+        },
+        { "a member's fader", function(o) o.violins.volume = -6 end, "stale: Strings changed since: mix" },
+        {
+          "a lane of a member",
+          function(o) api.lane_add(o.violins.id, { target = "volume" }) end,
+          "stale: Strings changed since: automation",
+        },
+        { "the tempo", function() api.tempo_set(0, 97) end, "stale: Strings changed since: tempo" },
+        { "the group's own fader", function(o) o.strings.volume = -6 end, "up to date" },
+        {
+          "a lane of the group's own fader",
+          function(o) api.lane_add(o.strings.id, { target = "volume" }) end,
+          "up to date",
+        },
+      }
+      for _, case in ipairs(cases) do
+        start()
+        local o = orchestra()
+        paw.freeze.freeze(o.strings, { wait = true })
+        case[2](o)
+        paw.flush()
+        eq(paw.freeze.describe(o.strings), "frozen, " .. case[3], case[1])
+        eq(paw.freeze.describe(o.violins), "held in Strings, which is frozen, " .. case[3], case[1] .. ", of a member")
+        reset()
+      end
+    end
+    do
+      start()
+      local b = ballad()
+      freeze_block_keys(":freeze<CR>", b.clip)
+      local said = info()
+      eq(said:find("frozen, up to date", 1, true) ~= nil, true, "K after :freeze: " .. said)
+      paw.part(b.keys):clips()[1]:set_notes({ { pitch = 64, start = 0, length = 1 } })
+      paw.flush()
+      api.undo_checkpoint()
+      said = info()
+      eq(
+        said:find("frozen, stale: Ballad changed since: clips", 1, true) ~= nil,
+        true,
+        "K after an edit inside: " .. said
+      )
+      eq(screen():find("stale: Ballad", 1, true) ~= nil, true, "the status line says so")
+      keys(":freeze<CR>")
+      T.until_(function() return paw.freeze_block.describe(b.clip) == "frozen, up to date" end, "the freeze made again")
+      said = info()
+      eq(said:find("frozen, up to date", 1, true) ~= nil, true, "K after :freeze again: " .. said)
+      eq(screen():find("stale: Ballad", 1, true), nil, "the status line says nothing")
+      reset()
+    end
+  end
+)
 
 test("two blocks at places with the same tempo use one bake file", function()
   start()

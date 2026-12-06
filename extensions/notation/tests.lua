@@ -111,18 +111,15 @@ test(
       end
       eq(beams(eighths, { length = 4 }), "1 1 1 1 2 2 2 2", "eight eighths in 4/4: two beams of four")
       eq(
-        beams(
-          {
-            N(72, 0, 0.5),
-            N(72, 0.5, 0.5),
-            N(72, 1, 1),
-            N(72, 2, 0.5),
-            N(72, 2.5, 0.25),
-            N(72, 2.75, 0.25),
-            N(72, 3, 1),
-          },
-          { length = 4 }
-        ),
+        beams({
+          N(72, 0, 0.5),
+          N(72, 0.5, 0.5),
+          N(72, 1, 1),
+          N(72, 2, 0.5),
+          N(72, 2.5, 0.25),
+          N(72, 2.75, 0.25),
+          N(72, 3, 1),
+        }, { length = 4 }),
         "1 1 - 2 2 2 -",
         "pairs within a beat; quarters stand alone"
       )

@@ -62,62 +62,6 @@ end
 
 -- Reading ------------------------------------------------------------------------------
 
-test(
-  "articulations: M2-123 codes are read and written, with the profile's fallback and the words libraries use",
-  function()
-    local m2 = load().m2
-    local a = m2.parse("11.A")
-    eq(a.type .. " " .. a.data, "17 40960", "11.A is classification 0x11, subclass A in the top four bits")
-    eq(m2.code(m2.parse("11.a3")), "11.A3", "a variation")
-    eq(m2.describe(a), "pizzicato (11.A)", "in words")
-    eq(select(2, m2.parse("21.0")), "`21.0`: a classification runs from 10 to 1F", "out of the profile")
-    local f = m2.fallbacks(m2.parse("11.A3"))
-    eq(
-      f[1] .. " " .. f[2] .. " " .. f[4] .. " " .. f[5],
-      "11.A3 11.A 11.0 10.0",
-      "variation, subclass, classification, sustain"
-    )
-    eq(
-      m2.guess("Trill M2") .. " " .. m2.guess("trill m2"),
-      "13.2 13.0",
-      "a capital tells a major second from a minor one"
-    )
-    eq(
-      m2.guess("Spicc short") .. " " .. m2.guess("Legato fast") .. " " .. (m2.guess("rach") or "nil"),
-      "11.5 10.2 nil",
-      "words"
-    )
-    eq(m2.modifier("Con Sord Long"), "mute=straight", "a modifier the profile makes a controller")
-  end
-)
-
-test("articulations: the example map reads, in file order, with its ranges and keyswitch rows", function()
-  local maps = load().maps
-  local map = assert(maps.load(EXAMPLE))
-  local ids = {}
-  for i, a in ipairs(map.arts) do
-    ids[i] = a.id .. "=" .. a.code
-  end
-  eq(
-    table.concat(ids, " "),
-    "sustain=10.0 legato=10.2 staccato=11.0 spiccato=11.5 pizzicato=11.A col-legno=11.C tremolo=12.0 trill-min=13.0 trill-maj=13.2 harmonics=14.0",
-    "the articulations"
-  )
-  eq(
-    table.concat({ map.range[1], map.range[2], map.keyswitches[1], map.keyswitches[2] }, " "),
-    "55 105 24 33",
-    "G3-A7, C1-A1"
-  )
-  eq(
-    map.by_id.harmonics.out .. " | " .. maps.out_text(map.by_id.harmonics.events),
-    "ks=A1 cc1=96 | ks=A1 cc1=96",
-    "an out line, read and written"
-  )
-  eq(#map.mods .. " " .. map.mods[1].id, "2 con-sord", "the modifiers")
-  local bad = select(2, maps.parse('format = 1\n[art]\nx = { m2 = "11.0", out = "ks=H9" }\n', "bad.art.toml"))
-  eq(bad, "bad.art.toml: articulation `x`: `ks=H9`: `H9` is not a key (D1, C#1, 26)", "a wrong key is named")
-end)
-
 -- Binding and setting ------------------------------------------------------------------------
 
 test("articulations: binding keeps the map on the part and hands the core its downgrade map", function()
@@ -157,19 +101,75 @@ test(
   end
 )
 
-test("articulations: a part with no map takes codes and the words libraries use", function()
-  load()
-  fresh()
-  local part = paw.add_part({ name = "Any" })
-  local clip = part:add_clip({ start = 0, length = 4, notes = { { pitch = 60, start = 0, length = 1 } } })
-  paw.flush()
-  local roll = paw.ui.views:get("pianoroll")
-  roll:edit(clip)
-  roll:set(60, 0)
-  paw.commands.exec("art pizz")
-  eq(codes(clip), "60:11.A", "pizz is 11.A")
-  eq(art.tag_of(part.id, clip:notes()[1]), "11.A", "shown by its code")
-end)
+test(
+  "articulations: codes are read and written, the example map reads, and a part with no map takes codes and words",
+  function()
+    do
+      local m2 = load().m2
+      local a = m2.parse("11.A")
+      eq(a.type .. " " .. a.data, "17 40960", "11.A is classification 0x11, subclass A in the top four bits")
+      eq(m2.code(m2.parse("11.a3")), "11.A3", "a variation")
+      eq(m2.describe(a), "pizzicato (11.A)", "in words")
+      eq(select(2, m2.parse("21.0")), "`21.0`: a classification runs from 10 to 1F", "out of the profile")
+      local f = m2.fallbacks(m2.parse("11.A3"))
+      eq(
+        f[1] .. " " .. f[2] .. " " .. f[4] .. " " .. f[5],
+        "11.A3 11.A 11.0 10.0",
+        "variation, subclass, classification, sustain"
+      )
+      eq(
+        m2.guess("Trill M2") .. " " .. m2.guess("trill m2"),
+        "13.2 13.0",
+        "a capital tells a major second from a minor one"
+      )
+      eq(
+        m2.guess("Spicc short") .. " " .. m2.guess("Legato fast") .. " " .. (m2.guess("rach") or "nil"),
+        "11.5 10.2 nil",
+        "words"
+      )
+      eq(m2.modifier("Con Sord Long"), "mute=straight", "a modifier the profile makes a controller")
+    end
+    do
+      local maps = load().maps
+      local map = assert(maps.load(EXAMPLE))
+      local ids = {}
+      for i, a in ipairs(map.arts) do
+        ids[i] = a.id .. "=" .. a.code
+      end
+      eq(
+        table.concat(ids, " "),
+        "sustain=10.0 legato=10.2 staccato=11.0 spiccato=11.5 pizzicato=11.A col-legno=11.C tremolo=12.0 trill-min=13.0 trill-maj=13.2 harmonics=14.0",
+        "the articulations"
+      )
+      eq(
+        table.concat({ map.range[1], map.range[2], map.keyswitches[1], map.keyswitches[2] }, " "),
+        "55 105 24 33",
+        "G3-A7, C1-A1"
+      )
+      eq(
+        map.by_id.harmonics.out .. " | " .. maps.out_text(map.by_id.harmonics.events),
+        "ks=A1 cc1=96 | ks=A1 cc1=96",
+        "an out line, read and written"
+      )
+      eq(#map.mods .. " " .. map.mods[1].id, "2 con-sord", "the modifiers")
+      local bad = select(2, maps.parse('format = 1\n[art]\nx = { m2 = "11.0", out = "ks=H9" }\n', "bad.art.toml"))
+      eq(bad, "bad.art.toml: articulation `x`: `ks=H9`: `H9` is not a key (D1, C#1, 26)", "a wrong key is named")
+    end
+    do
+      load()
+      fresh()
+      local part = paw.add_part({ name = "Any" })
+      local clip = part:add_clip({ start = 0, length = 4, notes = { { pitch = 60, start = 0, length = 1 } } })
+      paw.flush()
+      local roll = paw.ui.views:get("pianoroll")
+      roll:edit(clip)
+      roll:set(60, 0)
+      paw.commands.exec("art pizz")
+      eq(codes(clip), "60:11.A", "pizz is 11.A")
+      eq(art.tag_of(part.id, clip:notes()[1]), "11.A", "shown by its code")
+    end
+  end
+)
 
 -- The roll -----------------------------------------------------------------------------
 
@@ -208,102 +208,33 @@ test("articulations: the roll labels keyswitch rows, tags notes, shows the band 
   eq(said:find("sus", 1, true) ~= nil and said:find("hrm", 1, true) ~= nil, true, "the keyswitch rows: " .. said)
 end)
 
-test("articulations: K on a note says its articulation and how it is sent", function()
-  local _, _, roll = strings()
-  paw.ui.focus("pianoroll")
-  paw.commands.exec("art pz")
-  local lines = roll:describe()
-  local text = {}
-  for i, l in ipairs(lines) do
-    text[i] = type(l) == "table" and l.text or l
-  end
-  eq(
-    table.concat(text, "\n"):find("articulation  Pizzicato (11.A), sent as ks=E1", 1, true) ~= nil,
-    true,
-    table.concat(text, "\n")
-  )
-  roll:set(69, 1)
-  text = {}
-  for i, l in ipairs(roll:describe()) do
-    text[i] = type(l) == "table" and l.text or l
-  end
-  eq(
-    table.concat(text, "\n"):find("none: the part's default plays, Sustain", 1, true) ~= nil,
-    true,
-    table.concat(text, "\n")
-  )
-end)
-
-test("articulations: notes entered in insert mode and with the mouse take the pen", function()
-  local _, clip, roll = strings({})
-  paw.ui.focus("pianoroll")
-  paw.cmd("art.pen", { "spc" })
-  roll:set(67, 2)
-  keys("i")
-  keys("l")
-  keys("<Esc>")
-  eq(codes(clip), "67:11.5", "insert mode, drawing")
-  paw.frontend.act.add_note(clip.id, 64, 4)
-  eq(codes(clip), "67:11.5 64:11.5", "a click")
-  paw.cmd("art.pen", { "none" })
-  paw.frontend.act.add_note(clip.id, 65, 5)
-  eq(codes(clip), "67:11.5 64:11.5 65:-", "no pen")
-end)
-
-test("articulations: the popover lists the map's articulations and writes the one chosen", function()
-  local _, clip = strings()
-  paw.ui.focus("pianoroll")
-  keys("\\a")
-  eq(paw.ui.float ~= nil, true, "a list opened")
-  local s = screen(120, 40)
-  eq(s:find("5 pz   Pizzicato", 1, true) ~= nil, true, "numbered, with tags, names and codes:\n" .. s)
-  keys("col<CR>")
-  eq(codes(clip), "67:11.C 69:- 71:- 72:-", "col legno written")
-  keys("u")
-  eq(codes(clip), "67:- 69:- 71:- 72:-", "one undo step")
-end)
-
 test(
-  "articulations: the highlight resting on an articulation tries it on the notes, and Escape takes it back",
+  "articulations: the popover lists and writes the map's articulations, and the highlight tries one on the notes",
   function()
-    local _, clip = strings()
-    paw.ui.focus("pianoroll")
-    keys("\\a")
-    keys("<Down>")
-    T.advance_until(function() return codes(clip) == "67:10.2 69:- 71:- 72:-" end, "legato tried on the note", 2000)
-    keys("<Esc>")
-    eq(codes(clip), "67:- 69:- 71:- 72:-", "taken back")
-    eq(api.trial_active(), false, "no trial left")
+    do
+      local _, clip = strings()
+      paw.ui.focus("pianoroll")
+      keys("\\a")
+      eq(paw.ui.float ~= nil, true, "a list opened")
+      local s = screen(120, 40)
+      eq(s:find("5 pz   Pizzicato", 1, true) ~= nil, true, "numbered, with tags, names and codes:\n" .. s)
+      keys("col<CR>")
+      eq(codes(clip), "67:11.C 69:- 71:- 72:-", "col legno written")
+      keys("u")
+      eq(codes(clip), "67:- 69:- 71:- 72:-", "one undo step")
+    end
+    do
+      local _, clip = strings()
+      paw.ui.focus("pianoroll")
+      keys("\\a")
+      keys("<Down>")
+      T.advance_until(function() return codes(clip) == "67:10.2 69:- 71:- 72:-" end, "legato tried on the note", 2000)
+      keys("<Esc>")
+      eq(codes(clip), "67:- 69:- 71:- 72:-", "taken back")
+      eq(api.trial_active(), false, "no trial left")
+    end
   end
 )
-
-test("articulations: in insert mode \\a sets the pen", function()
-  local part = strings({})
-  paw.ui.focus("pianoroll")
-  keys("i")
-  keys("\\a")
-  keys("pz<CR>")
-  eq(paw.keymap.mode, "i", "still entering")
-  eq(art.info(part.id).pen, "pizzicato", "the pen")
-  keys("<Esc>")
-end)
-
-test("articulations: a sampler's describe makes a map", function()
-  local gen = (load() and require("articulations.gen"))
-  local spec = assert(gen.describe({
-    name = "Cello KS",
-    format = "sfz",
-    range = { lo = 36, hi = 84 },
-    keyswitches = { { pitch = 24, name = "Sustain" }, { pitch = 25, name = "Pizz" } },
-    articulations = { { name = "Sustain" }, { name = "Pizz", m2 = "11.A" }, { name = "Air" } },
-  }))
-  local out = {}
-  for i, a in ipairs(spec.arts) do
-    out[i] = a.name .. "=" .. a.m2 .. "/" .. a.out
-  end
-  eq(table.concat(out, " "), "Sustain=10.0/ks=C1 attr Pizz=11.A/ks=C#1 attr Air=1A.0/attr", "named, coded, keyswitched")
-  eq(spec.range .. " " .. spec.keyswitches, "C2-C6 C1-C#1", "range and rows")
-end)
 
 test("articulations: ia is the run of notes with the articulation under the cursor", function()
   local _, clip, roll = strings({
@@ -323,84 +254,56 @@ end)
 
 -- Diagnostics -------------------------------------------------------------------------
 
-test("articulations: notes out of range and on keyswitch rows are diagnosed, with fixes", function()
-  local _, clip = strings({
-    { pitch = 43, start = 0, length = 1 },
-    { pitch = 26, start = 1, length = 1 },
-    { pitch = 72, start = 2, length = 1 },
-  })
-  local diags = require("articulations.diagnostics")
-  local list = diags.of_clip(clip.id)
-  local rules = {}
-  for i, d in ipairs(list) do
-    rules[i] = d.rule
+test(
+  "articulations: out of range and keyswitch notes are diagnosed with fixes, and the diagnostics follow u and <C-r>",
+  function()
+    do
+      local _, clip = strings({
+        { pitch = 43, start = 0, length = 1 },
+        { pitch = 26, start = 1, length = 1 },
+        { pitch = 72, start = 2, length = 1 },
+      })
+      local diags = require("articulations.diagnostics")
+      local list = diags.of_clip(clip.id)
+      local rules = {}
+      for i, d in ipairs(list) do
+        rules[i] = d.rule
+      end
+      table.sort(rules)
+      eq(table.concat(rules, " "), "keyswitch-row out-of-range", "two things wrong")
+      diags.check()
+      local found = paw.diagnostic.get({ clip = clip.id }, { namespace = "articulations" })
+      eq(#found, 2, "published")
+      for _, d in ipairs(found) do
+        if d.rule == "out-of-range" then paw.diagnostic.apply(d, d.fixes[1]) end
+      end
+      eq(clip:notes()[1].pitch, 55, "G2 moved an octave up into the range")
+      found = paw.diagnostic.get({ clip = clip.id }, { namespace = "articulations" })
+      for _, d in ipairs(found) do
+        if d.rule == "keyswitch-row" then paw.diagnostic.apply(d, d.fixes[1]) end
+      end
+      eq(codes(clip), "55:- 72:11.0", "the keyswitch D1 became the staccato of the note after it")
+    end
+    do
+      local _, clip = strings({ { pitch = 43, start = 0, length = 1 }, { pitch = 72, start = 1, length = 1 } })
+      local diags = require("articulations.diagnostics")
+      diags.check()
+      local function said() return #paw.diagnostic.get({ clip = clip.id }, { namespace = "articulations" }) end
+      eq(said(), 1, "the G2 under the range is diagnosed")
+      local d = paw.diagnostic.get({ clip = clip.id }, { namespace = "articulations" })[1]
+      paw.diagnostic.apply(d, d.fixes[1])
+      api.undo_checkpoint()
+      T.advance_until(function() return said() == 0 end, "nothing is wrong after the fix", 5000)
+      paw.ui.focus("pianoroll")
+      keys("u")
+      T.advance_until(function() return said() == 1 end, "the G2 is diagnosed again after u", 5000)
+      keys("<C-r>")
+      T.advance_until(function() return said() == 0 end, "nothing is wrong again after <C-r>", 5000)
+    end
   end
-  table.sort(rules)
-  eq(table.concat(rules, " "), "keyswitch-row out-of-range", "two things wrong")
-  diags.check()
-  local found = paw.diagnostic.get({ clip = clip.id }, { namespace = "articulations" })
-  eq(#found, 2, "published")
-  for _, d in ipairs(found) do
-    if d.rule == "out-of-range" then paw.diagnostic.apply(d, d.fixes[1]) end
-  end
-  eq(clip:notes()[1].pitch, 55, "G2 moved an octave up into the range")
-  found = paw.diagnostic.get({ clip = clip.id }, { namespace = "articulations" })
-  for _, d in ipairs(found) do
-    if d.rule == "keyswitch-row" then paw.diagnostic.apply(d, d.fixes[1]) end
-  end
-  eq(codes(clip), "55:- 72:11.0", "the keyswitch D1 became the staccato of the note after it")
-end)
-
-test("articulations: the diagnostics follow u and <C-r>", function()
-  local _, clip = strings({ { pitch = 43, start = 0, length = 1 }, { pitch = 72, start = 1, length = 1 } })
-  local diags = require("articulations.diagnostics")
-  diags.check()
-  local function said() return #paw.diagnostic.get({ clip = clip.id }, { namespace = "articulations" }) end
-  eq(said(), 1, "the G2 under the range is diagnosed")
-  local d = paw.diagnostic.get({ clip = clip.id }, { namespace = "articulations" })[1]
-  paw.diagnostic.apply(d, d.fixes[1])
-  api.undo_checkpoint()
-  T.advance_until(function() return said() == 0 end, "nothing is wrong after the fix", 5000)
-  paw.ui.focus("pianoroll")
-  keys("u")
-  T.advance_until(function() return said() == 1 end, "the G2 is diagnosed again after u", 5000)
-  keys("<C-r>")
-  T.advance_until(function() return said() == 0 end, "nothing is wrong again after <C-r>", 5000)
-end)
+)
 
 -- Making maps ---------------------------------------------------------------------------
-
-test("articulations: an SFZ's keyswitches make a map, through #define and #include", function()
-  local gen = (load() and require("articulations.gen"))
-  local spec, stats = gen.sfz("extensions/articulations/fixtures/sfz/violins.sfz")
-  assert(spec, stats)
-  local out = {}
-  for i, a in ipairs(spec.arts) do
-    out[i] = a.name .. "=" .. a.m2 .. "/" .. a.out .. "/" .. a.range
-  end
-  eq(
-    table.concat(out, " "),
-    "Sustain=10.0/ks=C1/G3-E7 Staccato=11.0/ks=C#1/G3-E7 Pizz=11.A/ks=D1/G3-C7 Tremolo=12.0/ks=D#1/G3-C7 Trill m2=13.0/ks=E1/G3-A6 Col legno=11.C/ks=F1/G3-C7",
-    "the articulations"
-  )
-  eq(spec.keyswitches .. " " .. spec.default .. " " .. stats.coded, "C1-F1 sustain 6", "rows, default, coded")
-  local map = assert(art.maps.parse(gen.text(spec), "violins.art.toml"))
-  -- What the library does not say, from the profile.
-  local filled = {}
-  for _, a in ipairs(map.arts) do
-    filled[#filled + 1] = a.tag .. "/" .. tostring(a.class) .. "/" .. tostring(a.mark or a.text)
-  end
-  eq(
-    table.concat(filled, " "),
-    "nor/long/nil stc/short/staccato pz/short-light/pizz. trm/long-dark/trem. trm2/long-dark/nil clb/short/col legno",
-    "tags as the README writes them, classes, marks and texts"
-  )
-  eq(
-    #map.linked .. " " .. map.linked[1].id .. " " .. table.concat(map.linked[1].cc, ","),
-    "1 dynamics 1,11",
-    "dynamics linked on CC1 and CC11"
-  )
-end)
 
 test("articulations: :query and :select find notes by their attribute's tag, name and code", function()
   local _, clip = strings()
@@ -416,95 +319,6 @@ test("articulations: :query and :select find notes by their attribute's tag, nam
   eq(count("note[art=stc]") .. " " .. count("note[art=staccato]"), "1 1", "the staccato, by tag and by its first word")
   eq(#clip:notes(), 4, "nothing else changed")
 end)
-
-test("articulations: a Decent Sampler preset's keyswitch bindings make a map", function()
-  local gen = (load() and require("articulations.gen"))
-  local spec = assert(gen.ds("extensions/articulations/fixtures/ds/cello.dspreset"))
-  local out = {}
-  for i, a in ipairs(spec.arts) do
-    out[i] = a.name .. "=" .. a.m2 .. "/" .. a.out
-  end
-  eq(table.concat(out, " "), "Sustain=10.0/ks=C1 Spiccato=11.5/ks=C#1 Harmonics=14.0/ks=D1", "the articulations")
-  eq(spec.range .. " " .. spec.keyswitches, "C3-C7 C1-D1", "the range and the rows")
-end)
-
-test("articulations: a folder of samples named by articulation makes a map played by the attribute", function()
-  local gen = (load() and require("articulations.gen"))
-  local dir = T.scratch .. "/vsco/Violin"
-  for _, f in ipairs({
-    "Spiccato/Vln_Spic_A4_v1_rr1.wav",
-    "Spiccato/Vln_Spic_C5_v1_rr1.wav",
-    "Sustain/Vln_sus_G3_v1.wav",
-    "Sustain/Vln_sus_E7_v1.wav",
-    "Pizzicato/Vln_pizz_D4_v1.wav",
-    "Notes/readme.txt",
-  }) do
-    os.execute("mkdir -p '" .. (dir .. "/" .. f):match("^(.*)/") .. "'")
-    T.write_file(dir .. "/" .. f, "")
-  end
-  local spec = assert(gen.folder(dir))
-  local out = {}
-  for i, a in ipairs(spec.arts) do
-    out[i] = a.name .. "=" .. a.m2 .. "/" .. a.out .. "/" .. tostring(a.range)
-  end
-  eq(
-    table.concat(out, " "),
-    "Pizzicato=11.A/attr/D4-D4 Spiccato=11.5/attr/A4-C5 Sustain=10.0/attr/G3-E7",
-    "the folders that hold samples"
-  )
-  eq(spec.default, "sustain", "sustain by default")
-end)
-
-test(
-  "articulations: every bank of Reaticulate's factory file reads, nine in ten articulations get a code, and a map goes back to a bank",
-  function()
-    local gen = (load() and require("articulations.gen"))
-    local text = T.read_file("extensions/articulations/fixtures/reaticulate/factory.reabank")
-    local specs, stats = gen.reabank(text)
-    eq(stats.banks .. " " .. stats.articulations, "218 1426", "banks and articulations")
-    -- 1283 of 1426: 89.97 %, as the design's experiment measured.
-    eq(stats.coded >= 0.899 * stats.articulations, true, "coded: " .. stats.coded)
-    local bad = {}
-    for _, spec in ipairs(specs) do
-      local map, err = art.maps.parse(gen.text(spec), spec.file .. ".art.toml")
-      if not map then bad[#bad + 1] = err end
-    end
-    eq(table.concat(bad, "\n"), "", "every map reads")
-    local first = assert(art.maps.parse(gen.text(specs[1]), "x.art.toml"))
-    eq(
-      first.by_id.pizz.out .. " " .. first.by_id.pizz.code .. " " .. first.by_id["trill-m2-2"].code,
-      "cc32=56 11.A 13.2",
-      "Spitfire's UACC, and the major trill by its icon"
-    )
-    local back = gen.reabank(gen.to_reabank(first))[1]
-    local names = {}
-    for i, a in ipairs(back.arts) do
-      names[i] = a.program .. " " .. a.name .. " " .. a.out
-    end
-    eq(
-      table.concat(names, ", "):sub(1, 60),
-      "20 legato cc32=20, 1 long cc32=1, 42 spiccato cc32=42, 40 st",
-      "exported and read back"
-    )
-  end
-)
-
-test(
-  "articulations: :art.from-keyswitches turns keyswitch notes and UACC moves into the notes' articulations",
-  function()
-    local _, clip = strings({
-      { pitch = 26, start = 0, length = 0.25 },
-      { pitch = 67, start = 0, length = 1 },
-      { pitch = 69, start = 1, length = 1 },
-      { pitch = 28, start = 2, length = 0.25 },
-      { pitch = 71, start = 2, length = 1 },
-      { pitch = 72, start = 3, length = 1 },
-    })
-    paw.ui.focus("pianoroll")
-    paw.cmd("art.from-keyswitches")
-    eq(codes(clip), "67:11.0 69:11.0 71:11.A 72:11.A", "D1 staccato, E1 pizzicato")
-  end
-)
 
 test("articulations: :art.import writes a map per bank, and :art.map binds one by name", function()
   load()
@@ -568,23 +382,6 @@ test(
 )
 
 -- Delays and linked controllers ------------------------------------------------------------
-
-test("articulations: delays go from the map into the downgrade map, and K says them", function()
-  local part, _, roll = strings()
-  local am = art.attr_map(part.id)
-  eq(
-    table.concat({ am.delay, am.arts["10.2"].delay, am.arts["11.0"].delay }, " "),
-    "-30 -80 -30",
-    "the instrument's, legato's own, the instrument's again"
-  )
-  paw.ui.focus("pianoroll")
-  paw.commands.exec("art leg")
-  local text = {}
-  for i, l in ipairs(roll:describe()) do
-    text[i] = type(l) == "table" and l.text or l
-  end
-  eq(table.concat(text, "\n"):find("delay         -80ms", 1, true) ~= nil, true, table.concat(text, "\n"))
-end)
 
 -- An instrument that starts each articulation's sound late: 20 ms for each
 -- key above C1 its last keyswitch was (C1 0, C#1 20, D1 40).
@@ -705,48 +502,213 @@ test("articulations: linked controllers are one lane, written through their curv
   paw.ui.hide("curve")
 end)
 
-test("articulations: K on a note with an articulation says it once, in the map's words or the attribute's", function()
-  local part, clip, roll = strings()
-  local map = art.map_of(part.id)
-  art.set({ { clip = clip.id, place = 1 } }, { attr = map.by_id.staccato.attr })
-  api.undo_checkpoint()
-  roll:set(67, 0)
-  local function said()
-    local out = {}
-    for _, line in ipairs(roll:describe()) do
-      local text = type(line) == "table" and line.text or line
-      if text:find("articulation", 1, true) then out[#out + 1] = text end
+test("articulations: K on a note says its articulation once, how it is sent, and its delays", function()
+  do
+    local _, _, roll = strings()
+    paw.ui.focus("pianoroll")
+    paw.commands.exec("art pz")
+    local lines = roll:describe()
+    local text = {}
+    for i, l in ipairs(lines) do
+      text[i] = type(l) == "table" and l.text or l
     end
-    return out
+    eq(
+      table.concat(text, "\n"):find("articulation  Pizzicato (11.A), sent as ks=E1", 1, true) ~= nil,
+      true,
+      table.concat(text, "\n")
+    )
+    roll:set(69, 1)
+    text = {}
+    for i, l in ipairs(roll:describe()) do
+      text[i] = type(l) == "table" and l.text or l
+    end
+    eq(
+      table.concat(text, "\n"):find("none: the part's default plays, Sustain", 1, true) ~= nil,
+      true,
+      table.concat(text, "\n")
+    )
   end
-  local lines = said()
-  eq(#lines, 1, "one line about it with a map: " .. table.concat(lines, " | "))
-  eq(lines[1]:find(map.by_id.staccato.name, 1, true) ~= nil, true, "the map's name for it")
-  art.unbind(part.id)
-  api.undo_checkpoint()
-  lines = said()
-  eq(#lines, 1, "and one without: " .. table.concat(lines, " | "))
+  do
+    local part, clip, roll = strings()
+    local map = art.map_of(part.id)
+    art.set({ { clip = clip.id, place = 1 } }, { attr = map.by_id.staccato.attr })
+    api.undo_checkpoint()
+    roll:set(67, 0)
+    local function said()
+      local out = {}
+      for _, line in ipairs(roll:describe()) do
+        local text = type(line) == "table" and line.text or line
+        if text:find("articulation", 1, true) then out[#out + 1] = text end
+      end
+      return out
+    end
+    local lines = said()
+    eq(#lines, 1, "one line about it with a map: " .. table.concat(lines, " | "))
+    eq(lines[1]:find(map.by_id.staccato.name, 1, true) ~= nil, true, "the map's name for it")
+    art.unbind(part.id)
+    api.undo_checkpoint()
+    lines = said()
+    eq(#lines, 1, "and one without: " .. table.concat(lines, " | "))
+  end
+  do
+    local part, _, roll = strings()
+    local am = art.attr_map(part.id)
+    eq(
+      table.concat({ am.delay, am.arts["10.2"].delay, am.arts["11.0"].delay }, " "),
+      "-30 -80 -30",
+      "the instrument's, legato's own, the instrument's again"
+    )
+    paw.ui.focus("pianoroll")
+    paw.commands.exec("art leg")
+    local text = {}
+    for i, l in ipairs(roll:describe()) do
+      text[i] = type(l) == "table" and l.text or l
+    end
+    eq(table.concat(text, "\n"):find("delay         -80ms", 1, true) ~= nil, true, table.concat(text, "\n"))
+  end
 end)
 
 -- Plugin instruments ------------------------------------------------------------------------
 
-test("articulations: every map shipped with paw reads, and the core takes what it sends", function()
-  load()
-  fresh()
-  local part = paw.add_part({ name = "Any" })
-  paw.flush()
-  local n = 0
-  for _, f in ipairs(art.maps.list()) do
-    if f.file:find("extensions/articulations/articulations/", 1, true) then
-      local map, err = art.maps.load(f.file, f.id)
-      eq(err, nil, f.id .. " reads")
-      local ok, why = pcall(api.part_set, part.id, "attr_map", art.compile(map))
-      eq(ok, true, f.id .. ": the core takes its downgrade map: " .. tostring(why))
-      n = n + 1
+test(
+  "articulations: the map readers: SFZ keyswitches, Decent Sampler bindings, a folder of samples and Reaticulate banks make maps",
+  function()
+    do
+      local gen = (load() and require("articulations.gen"))
+      local spec, stats = gen.sfz("extensions/articulations/fixtures/sfz/violins.sfz")
+      assert(spec, stats)
+      local out = {}
+      for i, a in ipairs(spec.arts) do
+        out[i] = a.name .. "=" .. a.m2 .. "/" .. a.out .. "/" .. a.range
+      end
+      eq(
+        table.concat(out, " "),
+        "Sustain=10.0/ks=C1/G3-E7 Staccato=11.0/ks=C#1/G3-E7 Pizz=11.A/ks=D1/G3-C7 Tremolo=12.0/ks=D#1/G3-C7 Trill m2=13.0/ks=E1/G3-A6 Col legno=11.C/ks=F1/G3-C7",
+        "the articulations"
+      )
+      eq(spec.keyswitches .. " " .. spec.default .. " " .. stats.coded, "C1-F1 sustain 6", "rows, default, coded")
+      local map = assert(art.maps.parse(gen.text(spec), "violins.art.toml"))
+      -- What the library does not say, from the profile.
+      local filled = {}
+      for _, a in ipairs(map.arts) do
+        filled[#filled + 1] = a.tag .. "/" .. tostring(a.class) .. "/" .. tostring(a.mark or a.text)
+      end
+      eq(
+        table.concat(filled, " "),
+        "nor/long/nil stc/short/staccato pz/short-light/pizz. trm/long-dark/trem. trm2/long-dark/nil clb/short/col legno",
+        "tags as the README writes them, classes, marks and texts"
+      )
+      eq(
+        #map.linked .. " " .. map.linked[1].id .. " " .. table.concat(map.linked[1].cc, ","),
+        "1 dynamics 1,11",
+        "dynamics linked on CC1 and CC11"
+      )
+    end
+    do
+      local gen = (load() and require("articulations.gen"))
+      local spec = assert(gen.ds("extensions/articulations/fixtures/ds/cello.dspreset"))
+      local out = {}
+      for i, a in ipairs(spec.arts) do
+        out[i] = a.name .. "=" .. a.m2 .. "/" .. a.out
+      end
+      eq(table.concat(out, " "), "Sustain=10.0/ks=C1 Spiccato=11.5/ks=C#1 Harmonics=14.0/ks=D1", "the articulations")
+      eq(spec.range .. " " .. spec.keyswitches, "C3-C7 C1-D1", "the range and the rows")
+    end
+    do
+      local gen = (load() and require("articulations.gen"))
+      local dir = T.scratch .. "/vsco/Violin"
+      for _, f in ipairs({
+        "Spiccato/Vln_Spic_A4_v1_rr1.wav",
+        "Spiccato/Vln_Spic_C5_v1_rr1.wav",
+        "Sustain/Vln_sus_G3_v1.wav",
+        "Sustain/Vln_sus_E7_v1.wav",
+        "Pizzicato/Vln_pizz_D4_v1.wav",
+        "Notes/readme.txt",
+      }) do
+        os.execute("mkdir -p '" .. (dir .. "/" .. f):match("^(.*)/") .. "'")
+        T.write_file(dir .. "/" .. f, "")
+      end
+      local spec = assert(gen.folder(dir))
+      local out = {}
+      for i, a in ipairs(spec.arts) do
+        out[i] = a.name .. "=" .. a.m2 .. "/" .. a.out .. "/" .. tostring(a.range)
+      end
+      eq(
+        table.concat(out, " "),
+        "Pizzicato=11.A/attr/D4-D4 Spiccato=11.5/attr/A4-C5 Sustain=10.0/attr/G3-E7",
+        "the folders that hold samples"
+      )
+      eq(spec.default, "sustain", "sustain by default")
+    end
+    do
+      local gen = (load() and require("articulations.gen"))
+      local text = T.read_file("extensions/articulations/fixtures/reaticulate/factory.reabank")
+      local specs, stats = gen.reabank(text)
+      eq(stats.banks .. " " .. stats.articulations, "218 1426", "banks and articulations")
+      -- 1283 of 1426: 89.97 %, as the design's experiment measured.
+      eq(stats.coded >= 0.899 * stats.articulations, true, "coded: " .. stats.coded)
+      local bad = {}
+      for _, spec in ipairs(specs) do
+        local map, err = art.maps.parse(gen.text(spec), spec.file .. ".art.toml")
+        if not map then bad[#bad + 1] = err end
+      end
+      eq(table.concat(bad, "\n"), "", "every map reads")
+      local first = assert(art.maps.parse(gen.text(specs[1]), "x.art.toml"))
+      eq(
+        first.by_id.pizz.out .. " " .. first.by_id.pizz.code .. " " .. first.by_id["trill-m2-2"].code,
+        "cc32=56 11.A 13.2",
+        "Spitfire's UACC, and the major trill by its icon"
+      )
+      local back = gen.reabank(gen.to_reabank(first))[1]
+      local names = {}
+      for i, a in ipairs(back.arts) do
+        names[i] = a.program .. " " .. a.name .. " " .. a.out
+      end
+      eq(
+        table.concat(names, ", "):sub(1, 60),
+        "20 legato cc32=20, 1 long cc32=1, 42 spiccato cc32=42, 40 st",
+        "exported and read back"
+      )
+    end
+    do
+      local gen = (load() and require("articulations.gen"))
+      local spec = assert(gen.describe({
+        name = "Cello KS",
+        format = "sfz",
+        range = { lo = 36, hi = 84 },
+        keyswitches = { { pitch = 24, name = "Sustain" }, { pitch = 25, name = "Pizz" } },
+        articulations = { { name = "Sustain" }, { name = "Pizz", m2 = "11.A" }, { name = "Air" } },
+      }))
+      local out = {}
+      for i, a in ipairs(spec.arts) do
+        out[i] = a.name .. "=" .. a.m2 .. "/" .. a.out
+      end
+      eq(
+        table.concat(out, " "),
+        "Sustain=10.0/ks=C1 attr Pizz=11.A/ks=C#1 attr Air=1A.0/attr",
+        "named, coded, keyswitched"
+      )
+      eq(spec.range .. " " .. spec.keyswitches, "C2-C6 C1-C#1", "range and rows")
+    end
+    do
+      load()
+      fresh()
+      local part = paw.add_part({ name = "Any" })
+      paw.flush()
+      local n = 0
+      for _, f in ipairs(art.maps.list()) do
+        if f.file:find("extensions/articulations/articulations/", 1, true) then
+          local map, err = art.maps.load(f.file, f.id)
+          eq(err, nil, f.id .. " reads")
+          local ok, why = pcall(api.part_set, part.id, "attr_map", art.compile(map))
+          eq(ok, true, f.id .. ": the core takes its downgrade map: " .. tostring(why))
+          n = n + 1
+        end
+      end
+      eq(n >= 6, true, "the maps found: " .. n)
     end
   end
-  eq(n >= 6, true, "the maps found: " .. n)
-end)
+)
 
 test(
   "articulations: a plugin's map binds itself, names keys as its vendor does, and :art.shift moves its keyswitches",
@@ -798,30 +760,78 @@ test(
   end
 )
 
-test("articulations: :art.from-keyswitches reads a controller whose values choose articulations, by ranges", function()
-  local part, clip = strings()
-  art.bind(part.id, "sine-cc")
-  api.undo_checkpoint()
-  clip:set_controls({
-    { start = 0, type = "cc", number = 58, value = 70 / 127 }, -- pizzicato, 64-79
-    { start = 2, type = "cc", number = 58, value = 33 / 127 }, -- staccato, 32-47
-    { start = 0, type = "cc", number = 1, value = 0.5 }, -- dynamics stay
-  })
-  api.undo_checkpoint()
-  paw.ui.focus("pianoroll")
-  keys(":art.from-keyswitches<CR>")
-  eq(codes(clip), "67:11.A 69:11.A 71:11.0 72:11.0", "the notes after each move")
-  eq(#clip:controls(), 1, "the switches go, the dynamics stay")
-end)
+test(
+  "articulations: :art.from-keyswitches turns keyswitch notes, UACC and controller ranges into articulations",
+  function()
+    do
+      local _, clip = strings({
+        { pitch = 26, start = 0, length = 0.25 },
+        { pitch = 67, start = 0, length = 1 },
+        { pitch = 69, start = 1, length = 1 },
+        { pitch = 28, start = 2, length = 0.25 },
+        { pitch = 71, start = 2, length = 1 },
+        { pitch = 72, start = 3, length = 1 },
+      })
+      paw.ui.focus("pianoroll")
+      paw.cmd("art.from-keyswitches")
+      eq(codes(clip), "67:11.0 69:11.0 71:11.A 72:11.A", "D1 staccato, E1 pizzicato")
+    end
+    do
+      local part, clip = strings()
+      art.bind(part.id, "sine-cc")
+      api.undo_checkpoint()
+      clip:set_controls({
+        { start = 0, type = "cc", number = 58, value = 70 / 127 }, -- pizzicato, 64-79
+        { start = 2, type = "cc", number = 58, value = 33 / 127 }, -- staccato, 32-47
+        { start = 0, type = "cc", number = 1, value = 0.5 }, -- dynamics stay
+      })
+      api.undo_checkpoint()
+      paw.ui.focus("pianoroll")
+      keys(":art.from-keyswitches<CR>")
+      eq(codes(clip), "67:11.A 69:11.A 71:11.0 72:11.0", "the notes after each move")
+      eq(#clip:controls(), 1, "the switches go, the dynamics stay")
+    end
+  end
+)
 
-test("articulations: a in insert mode gives the note under the pencil an articulation of the map", function()
-  local _, clip = strings()
-  keys("iastaccato<CR><Esc>")
-  eq(
-    codes(clip):match("^%S+"),
-    "67:" .. art.m2.code(art.lookup(art.map_of(clip:get().part), "staccato").attr),
-    "the first note, by the map's name"
-  )
-  keys("u")
-  eq(codes(clip):match("^%S+"), "67:-", "one undo step")
-end)
+test(
+  "articulations: the pen is set by \\a and a in insert mode, and notes entered by keys and the mouse take it",
+  function()
+    do
+      local _, clip, roll = strings({})
+      paw.ui.focus("pianoroll")
+      paw.cmd("art.pen", { "spc" })
+      roll:set(67, 2)
+      keys("i")
+      keys("l")
+      keys("<Esc>")
+      eq(codes(clip), "67:11.5", "insert mode, drawing")
+      paw.frontend.act.add_note(clip.id, 64, 4)
+      eq(codes(clip), "67:11.5 64:11.5", "a click")
+      paw.cmd("art.pen", { "none" })
+      paw.frontend.act.add_note(clip.id, 65, 5)
+      eq(codes(clip), "67:11.5 64:11.5 65:-", "no pen")
+    end
+    do
+      local part = strings({})
+      paw.ui.focus("pianoroll")
+      keys("i")
+      keys("\\a")
+      keys("pz<CR>")
+      eq(paw.keymap.mode, "i", "still entering")
+      eq(art.info(part.id).pen, "pizzicato", "the pen")
+      keys("<Esc>")
+    end
+    do
+      local _, clip = strings()
+      keys("iastaccato<CR><Esc>")
+      eq(
+        codes(clip):match("^%S+"),
+        "67:" .. art.m2.code(art.lookup(art.map_of(clip:get().part), "staccato").attr),
+        "the first note, by the map's name"
+      )
+      keys("u")
+      eq(codes(clip):match("^%S+"), "67:-", "one undo step")
+    end
+  end
+)
