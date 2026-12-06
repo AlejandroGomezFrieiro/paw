@@ -1,10 +1,10 @@
 ---
 id: TASK-618
 title: A stall report for a callback that waits in the kernel
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-02T19:09:00Z'
-updated_date: '2026-12-02T19:27:00Z'
+updated_date: '2026-12-06T07:27:00Z'
 labels:
   - agent:builder
 milestone: m-24

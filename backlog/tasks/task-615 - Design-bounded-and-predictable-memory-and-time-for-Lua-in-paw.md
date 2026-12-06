@@ -4,7 +4,7 @@ title: 'Design: bounded and predictable memory and time for Lua in paw'
 status: Done
 assignee: []
 created_date: '2026-12-02T15:59:00Z'
-updated_date: '2026-12-02T19:08:00Z'
+updated_date: '2026-12-06T07:59:00Z'
 labels:
   - agent:builder
   - design
@@ -55,4 +55,6 @@ Scope: the whole memory and time model of the Lua side (kernel Lua state, collec
 Owner decisions 2026-12-02: lua_memory default 1 GiB (soft size half); the Lua limit counts CPU time of the kernel thread; user Teal compiles in a tool process (first load after a change waits); stall report after 10 s (log line + one warning). ADRs 0123-0126 wait for the Opus review before acceptance.
 
 On main in merge 963da51a98dca (2026-12-02), set Done by tools/board-sync.sh.
+
+T1 and T2 no longer wait (ADR 0128). 0128 needs points 1, 2 and 4 of ADR 0125.
 <!-- SECTION:NOTES:END -->

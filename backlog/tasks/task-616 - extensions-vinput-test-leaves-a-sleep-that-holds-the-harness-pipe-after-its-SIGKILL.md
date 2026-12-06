@@ -3,10 +3,10 @@ id: TASK-616
 title: >-
   extensions/vinput test leaves a sleep that holds the harness pipe after its
   SIGKILL
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-02T17:21:00Z'
-updated_date: '2026-12-02T19:27:00Z'
+updated_date: '2026-12-06T07:27:00Z'
 labels:
   - agent:worker
 milestone: m-24

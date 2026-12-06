@@ -4,7 +4,7 @@ title: 'm-23 R4: edits give Lua the change list, not objects'
 status: To Do
 assignee: []
 created_date: '2026-12-02T07:04:00Z'
-updated_date: '2026-12-02T19:09:00Z'
+updated_date: '2026-12-06T07:59:00Z'
 labels:
   - agent:builder
   - perf
@@ -43,4 +43,6 @@ After R1 to R3. An edit hands Lua the change list (ADR 0116) and not whole objec
 
 <!-- SECTION:NOTES:BEGIN -->
 12-02: waits for TASK-617 (Rust draws, Lua describes), which may absorb or change it.
+
+12-06: stays (the change list to Lua). Its view part is absorbed by TASK-646 (D4b, arrange painter) of the TASK-617 plan.
 <!-- SECTION:NOTES:END -->
