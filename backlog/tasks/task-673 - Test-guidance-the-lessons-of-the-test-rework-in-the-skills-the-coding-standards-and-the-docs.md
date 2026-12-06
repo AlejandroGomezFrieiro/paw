@@ -3,9 +3,10 @@ id: TASK-673
 title: >-
   Test guidance: the lessons of the test rework in the skills, the coding
   standards and the docs
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-12-06T17:08:00Z'
+updated_date: '2026-12-06T19:36:00Z'
 labels:
   - agent:worker
 milestone: m-24
@@ -39,3 +40,9 @@ Put the eleven rules of the test rework of 2026-12-06 (one rule at one level; fa
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+On main in merge 0aa65b6d687b9 (2026-12-06), set Done by tools/board-sync.sh.
+<!-- SECTION:NOTES:END -->

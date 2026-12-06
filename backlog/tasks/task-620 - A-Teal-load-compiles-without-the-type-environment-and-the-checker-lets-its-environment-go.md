@@ -3,9 +3,10 @@ id: TASK-620
 title: >-
   A Teal load compiles without the type environment, and the checker lets its
   environment go
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-02T19:09:00Z'
+updated_date: '2026-12-06T19:50:00Z'
 labels:
   - agent:builder
 milestone: m-24
