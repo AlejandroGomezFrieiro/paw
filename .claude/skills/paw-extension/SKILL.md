@@ -106,7 +106,7 @@ with the Lua cached in `~/.cache/paw/lang`. No build step. Read
   event payload (`paw.on("project.saved", function(p: Saved) ... end)`) and
   each `meta` entry of yours (`note.meta.fingering as Fingering`).
 - Check: `nix develop -c tools/tlcheck.sh`, or `paw.lang.check(files)` in
-  paw; the suite runs the check over every `.tl` file (tests/teal.lua).
+  paw; `tools/tlcheck.sh` and the flake check `teal` run it over every `.tl` file.
   The loader checks too, as it compiles (the Lua of `x is F` depends on the
   types): a file with type errors still loads, with a warning, and
   `:checkhealth teal` lists the errors.
