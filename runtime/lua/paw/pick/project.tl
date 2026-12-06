@@ -157,10 +157,7 @@ local help: contracts.PickSource<HelpModule.Tag> = {
   format = function(tag: HelpModule.Tag): string return string.format("%-34s %s", tag.name, tag.source.name) end,
   primary = function(tag: HelpModule.Tag): string return tag.name end,
   on_choose = function(tag: HelpModule.Tag) paw.help.jump(tag) end,
-  location = function(tag: HelpModule.Tag): contracts.Location
-    local row, col = paw.help.place(tag)
-    return {uri = "paw://help/" .. tag.source.name, selector = {line = row, col = col}}
-  end,
+  location = function(tag: HelpModule.Tag): contracts.Location return paw.help.location(tag) end,
   -- A page shown in a window split off this one, or in a tab of its own.
   open = function(tag: HelpModule.Tag, how: string)
     local L = paw.layout as Layout

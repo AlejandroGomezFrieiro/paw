@@ -18,14 +18,14 @@
 --
 -- Tags are made at idle after paw starts (see `M.prepare`), or the first
 -- time help is asked for before that, from a scan of each page that keeps
--- only the tags. A page is made into lines only when it is
--- shown. The tags come from the headings (the
--- page's name for its title, the heading's words joined by `-` below it,
--- after the extension's name or `course-N` in theirs), from `<!-- tags: a b
--- -->` comments, and from every key, command (`:s`), option (`'timebind'`),
--- Lua name (`paw.qf.feed`) and address (`paw://parts`) written as code:
--- each at the first place it is described (a table's first column, the
--- start of a list item), else where it is first named.
+-- only the tags. A page is made into lines only when it is shown. The tags
+-- come from the headings (the page's name for its title, the heading's
+-- words joined by `-` below it, after the extension's name or `course-N` in
+-- theirs), from `<!-- tags: a b -->` comments, and from every key, command
+-- (`:s`), option (`'timebind'`), Lua name (`paw.qf.feed`) and address
+-- (`paw://parts`) written as code: each at the first place it is described
+-- (a table's first column, the start of a list item), else where it is
+-- first named.
 --
 -- Written in Teal (paw/lang.tl): the build compiles it to Lua.
 local api = require("paw.api")
@@ -1407,7 +1407,8 @@ events.on(events.startup, prepare_soon)
 events.on(ext_loaded_event, prepare_soon)
 events.on(ext_unloaded, prepare_soon)
 
---- What help knows: `{ sources, tags = name -> { name, source, row, col }, list }`.
+--- What help knows: `{ sources, tags = name -> { name, source, line, prio }, list }`.
+--- `paw.help.place(tag)` gives the row and column of a tag in its page.
 function M.index(): Index
   return build()
 end
@@ -1927,7 +1928,14 @@ paw.textbuf.kind(
 
 -- The page of help a location names, or nil.
 local function page_of(uri: string): Source
-  return build().by_name[uri:match("^paw://help/(.+)$") or ""]
+  return build().by_name[uri:match("^paw://help/([^#]+)") or ""]
+end
+
+--- The address of a tag: its page and its name, `paw://help/keys.md#gU`.
+--- The row is found when a frontend goes there, so no page is made into
+--- lines for the address.
+function M.location(tag: Tag): contracts.Location
+  return {uri = "paw://help/" .. tag.source.name .. "#" .. tag.name}
 end
 
 A.scheme(
@@ -1936,12 +1944,20 @@ A.scheme(
     resolve = function(uri: string): A.Thing return page_of(uri) as A.Thing end,
     where = function(loc: contracts.Location): string
       local name = loc.uri:match("^paw://help/(.+)$") or "?"
+      if name:find("#", 1, true) then
+        return name
+      end
       return name .. ":" .. tostring(loc.selector and loc.selector.line or 1)
     end,
     go = function(loc: contracts.Location): boolean
       local source = page_of(loc.uri)
       if not source then
         return false
+      end
+      local tag = build().tags[loc.uri:match("#(.*)$") or ""]
+      if tag and tag.source == source then
+        M.show(source, M.place(tag))
+        return true
       end
       local sel = loc.selector or {}
       M.show(source, sel.line or 1, sel.col or 0)
@@ -1978,42 +1994,85 @@ keymap.set(
   }
 )
 
---- The first place in help that names `text` as code, the manual's first.
---- Only a page whose text holds it is scanned, and no page is made into
---- lines. The index keeps what it finds.
-local function mention(text: string): Tag
-  local index = build()
-  if index.mentions[text] or index.unmentioned[text] then
-    return index.mentions[text]
+--- True when Markdown `body` may hold a code that starts with the word
+--- `word`: the word after a backtick and before a backtick or a blank, or
+--- after two backticks for a word that holds one.
+local function holds_code(body: string, word: string): boolean
+  if word:find("`", 1, true) then
+    return body:find("`` " .. word, 1, true) ~= nil
+  end
+  for _, after in ipairs({"`", " ", "\n"}) do
+    if body:find("`" .. word .. after, 1, true) then
+      return true
+    end
+  end
+  return false
+end
+
+--- The first place in help that names `text` as code, in the page `source`
+--- (with the text `body`), or nil.
+local function mention_in(source: Source, body: string, text: string): Tag
+  if not holds_code(body, text:match("^%S+") or text) then
+    return nil
+  end
+  for _, a in ipairs(md.anchors(md.parse(body), {width = M.width})) do
+    if a.kind == "code" and names_code(a.text, text) then
+      return {name = text, source = source, line = a.line}
+    end
+  end
+  return nil
+end
+
+--- Find the first place in help that names each of `names` as code, the
+--- manual's first, in one read of the pages. Only a page whose text holds
+--- a code that starts with the first word of a name is scanned (a code can
+--- go on over a line break), and no page is made into lines. The index
+--- keeps what it finds. The search stops at the first name that is found,
+--- as the names after it are not needed.
+local function find_mentions(index: Index, names: {string})
+  local open: {string} = {}
+  for _, text in ipairs(names) do
+    if index.mentions[text] then
+      break
+    end
+    if not index.unmentioned[text] then
+      open[#open + 1] = text
+    end
+  end
+  if #open == 0 then
+    return
   end
   for _, source in ipairs(index.sources) do
     local body = page_text(source)
-    if body:find("`" .. text .. "`", 1, true) or body:find("`" .. text .. " ", 1, true) then
-      for _, a in ipairs(md.anchors(md.parse(body), {width = M.width})) do
-        if a.kind == "code" and names_code(a.text, text) then
-          index.mentions[text] = {name = text, source = source, line = a.line}
-          return index.mentions[text]
-        end
+    for _, text in ipairs(open) do
+      if not index.mentions[text] then
+        index.mentions[text] = mention_in(source, body, text)
       end
     end
+    if index.mentions[open[1]] then
+      return
+    end
   end
-  index.unmentioned[text] = true
-  return nil
+  for _, text in ipairs(open) do
+    if not index.mentions[text] then
+      index.unmentioned[text] = true
+    end
+  end
 end
 
 --- Where the help of the first of `names` is: a tag, else where it is
 --- named. Nil when there is none.
 local function place_for(names: {string}): Tag
-  local tags = build().tags
+  local index = build()
   for _, name in ipairs(names) do
-    if tags[name] then
-      return tags[name]
+    if index.tags[name] then
+      return index.tags[name]
     end
   end
+  find_mentions(index, names)
   for _, name in ipairs(names) do
-    local at = mention(name)
-    if at then
-      return at
+    if index.mentions[name] then
+      return index.mentions[name]
     end
   end
   return nil

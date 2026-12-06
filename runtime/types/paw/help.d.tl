@@ -120,6 +120,7 @@ local record M
   follow: function()
   keyword: function()
   grep: function(given?: string): {QfModule.Item}
+  location: function(tag: Tag): contracts.Location
   for_map: function(map: Map): contracts.Window
   excerpt_for_map: function(map: Map, width: integer, rows: integer): {contracts.PageLine}
   for_command: function(name: string): contracts.Window

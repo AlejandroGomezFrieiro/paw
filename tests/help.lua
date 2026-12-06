@@ -371,7 +371,7 @@ test("the tags of the scan are the tags of each page made into lines, on the man
   eq(table.concat(mismatches, "\n", 1, math.min(#mismatches, 20)), "", #mismatches .. " tags differ")
 end)
 
-test("the index keeps a few hundred bytes for each tag, and no page", function()
+test("the index keeps a few hundred bytes for each tag", function()
   start()
   H.forget()
   collectgarbage("collect")
@@ -498,7 +498,42 @@ test("Ctrl-] in the keys picker opens the help of the key chosen", function()
   eq(at:find(":helpgrep", 1, true) ~= nil, true, "at the command: " .. tostring(at))
 end)
 
-test("the help picker previews the page from the line of the tag chosen, and Enter opens it there", function()
+test("the help of a command with no tag opens where a code over a line break names it", function()
+  start()
+  local dir = T.scratch .. "/helpmention"
+  os.execute("mkdir -p '" .. dir .. "'")
+  T.write_file(dir .. "/notes.md", "# Notes\n\nSome words first.\n\nThen run `zz9cmd\nfast` once.\n")
+  H.add(dir .. "/notes.md", { tag = "helpmention" })
+  T.after(function()
+    table.remove(H.extra)
+    H.dirty = true
+  end)
+  H.for_command("zz9cmd")
+  local name, line = here()
+  eq(name, "help://helpmention.md", "the page")
+  eq(line:find("zz9cmd fast", 1, true) ~= nil, true, "at the code: " .. tostring(line))
+end)
+
+test("help tags sent from the picker to the quickfix list make at most one page into lines for each page", function()
+  start()
+  paw.pick("help", { query = "quickfix" })
+  T.settle()
+  local work = count_work()
+  T.keys("<C-q>")
+  local pages = {}
+  local entries = paw.qf.current().entries
+  for _, e in ipairs(entries) do
+    pages[e.location.uri:match("^paw://help/([^#]+)")] = true
+  end
+  local count = 0
+  for _ in pairs(pages) do
+    count = count + 1
+  end
+  eq(#entries > count, true, "more tags than pages: " .. #entries .. " tags, " .. count .. " pages")
+  eq(work.rendered <= count, true, work.rendered .. " pages made into lines for " .. count .. " pages")
+end)
+
+test("the help picker previews the page from the line of the tag chosen", function()
   start()
   paw.pick("help", { query = "quickfix-list" })
   T.settle()
@@ -511,6 +546,11 @@ test("the help picker previews the page from the line of the tag chosen, and Ent
     true,
     "the preview from the tag: " .. tostring(first)
   )
+end)
+
+test("Enter in the help picker opens the page at the line of the tag chosen", function()
+  start()
+  paw.pick("help", { query = "quickfix-list" })
   T.keys("<CR>")
   local name, line = here()
   eq(name, "help://quickfix.md", "the page")
