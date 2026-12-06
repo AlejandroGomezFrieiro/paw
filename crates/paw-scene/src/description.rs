@@ -4,6 +4,9 @@
 //! (`paw.view.extend`). The kernel keeps the last value and its painter
 //! draws from it. A description holds data only, no function.
 
+use std::iter::Peekable;
+use std::str::Chars;
+
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
@@ -41,6 +44,10 @@ pub enum ContractError {
     ToWithoutFrom,
     #[error("a mark ends at beat {to}, before its start at beat {from}")]
     EndBeforeStart { from: f64, to: f64 },
+    #[error("a mark has a beat that is not a number: {beat}")]
+    NotFinite { beat: f64 },
+    #[error("the column `{column}` has the format `{format}`: give a format of one number, such as `%.1f` or `%3d`")]
+    BadFormat { column: String, format: String },
 }
 
 /// A description of a view. Its columns show from left to right, and its
@@ -49,12 +56,13 @@ pub enum ContractError {
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields)]
 pub struct ViewDescription {
-    /// The source of the rows, by name: `parts`.
-    pub rows: String,
+    pub rows: Rows,
     #[serde(default)]
     pub columns: Vec<Column>,
     /// The layers that draw over the rows, first to last: `grid`, `clips`,
-    /// `selection`, `cursor`, `playhead`, `marks`.
+    /// `selection`, `cursor`, `playhead`, `marks`. The layer `marks` is
+    /// where the layers of `paw.view.set_marks` draw, in the order of
+    /// their priority: a view without it takes no marks.
     #[serde(default)]
     pub layers: Vec<String>,
     /// The components of the status line of the view, from left to right.
@@ -62,7 +70,22 @@ pub struct ViewDescription {
     pub status: Vec<String>,
 }
 
+/// What the rows of a view are.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema), schemars(rename = "ViewRows"))]
+#[serde(rename_all = "lowercase")]
+pub enum Rows {
+    /// A row for each part of the project.
+    Parts,
+}
+
 impl ViewDescription {
+    /// Whether the view has the layer `name`.
+    pub fn has_layer(&self, name: &str) -> bool {
+        self.layers.iter().any(|layer| layer == name)
+    }
+
+
     /// Refuse two columns with one name and a layer named two times.
     ///
     /// # Errors
@@ -131,16 +154,18 @@ pub struct ViewExtension {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(try_from = "ViewColumn", into = "ViewColumn")]
 pub struct Column {
+    /// The name of the column, when it is not the name of its content.
+    pub name: Option<String>,
     pub content: Content,
     pub size: Size,
     pub align: Align,
 }
 
 impl Column {
-    /// The name that an extension places a column by: its field, or the
-    /// name of its widget.
+    /// The name that an extension places a column by: its own name, else
+    /// its field or the name of its widget.
     pub fn name(&self) -> &str {
-        self.content.name()
+        self.name.as_deref().unwrap_or_else(|| self.content.name())
     }
 }
 
@@ -229,6 +254,10 @@ pub enum Widget {
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields)]
 pub struct ViewColumn {
+    /// The name of the column for `after` and `before`: its field or its
+    /// widget when not given. Two columns of one widget need names.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
     /// The field of the row that the column shows as text: `name`,
     /// `volume`, `meta.lyrics`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -262,11 +291,20 @@ pub struct ViewColumn {
 }
 
 impl ViewColumn {
-    fn content(&mut self) -> Result<Content, ContractError> {
+    /// The content of the column: its `field` or `widget` and the keys of
+    /// that kind, which it takes out of the wire form.
+    fn take_content(&mut self) -> Result<Content, ContractError> {
         let content = match (self.field.take(), self.widget) {
             (Some(_), Some(_)) => return Err(ContractError::FieldAndWidget),
             (None, None) => return Err(ContractError::NoContent),
-            (Some(field), None) => Content::Field { field, format: self.format.take() },
+            (Some(field), None) => {
+                let format = self.format.take();
+                if let Some(format) = format.as_deref().filter(|format| !is_number_format(format)) {
+                    let column = self.name.clone().unwrap_or_else(|| field.clone());
+                    return Err(ContractError::BadFormat { column, format: format.to_string() });
+                }
+                Content::Field { field, format }
+            }
             (None, Some(Widget::Stripe)) => Content::Stripe,
             (None, Some(Widget::Chips)) => Content::Chips { items: self.items.take().ok_or(ContractError::NoChips)? },
             (None, Some(Widget::Timeline)) => Content::Timeline { lane: self.lane.take().ok_or(ContractError::NoLane)? },
@@ -277,14 +315,16 @@ impl ViewColumn {
             ("lane", self.lane.is_some(), "the widget `timeline`"),
         ];
         if let Some((key, _, owner)) = unused.into_iter().find(|(_, given, _)| *given) {
-            return Err(ContractError::KeyNotUsed { column: content.name().to_string(), key, owner });
+            let column = self.name.clone().unwrap_or_else(|| content.name().to_string());
+            return Err(ContractError::KeyNotUsed { column, key, owner });
         }
         Ok(content)
     }
 
     fn into_insert(mut self) -> Result<ColumnInsert, ContractError> {
-        let content = self.content()?;
-        let name = || content.name().to_string();
+        let content = self.take_content()?;
+        let column_name = self.name.take();
+        let name = || column_name.clone().unwrap_or_else(|| content.name().to_string());
         let size = match (self.width, self.flex) {
             (Some(_), Some(_)) => return Err(ContractError::WidthAndFlex { column: name() }),
             (Some(0), None) | (None, Some(0)) => return Err(ContractError::ZeroSize { column: name() }),
@@ -298,8 +338,37 @@ impl ViewColumn {
             (None, Some(anchor)) => Place::Before(anchor),
             (None, None) => Place::End,
         };
-        Ok(ColumnInsert { column: Column { content, size, align: self.align.unwrap_or_default() }, place })
+        let column = Column { name: column_name, content, size, align: self.align.unwrap_or_default() };
+        Ok(ColumnInsert { column, place })
     }
+}
+
+/// Whether `format` is a format of `string.format` for one number: one
+/// `%d`, `%i`, `%o`, `%u`, `%x`, `%X`, `%e`, `%E`, `%f`, `%g` or `%G`
+/// with flags, a width and a precision of at most two digits, and `%%`.
+fn is_number_format(format: &str) -> bool {
+    let mut chars = format.chars().peekable();
+    let mut numbers = 0;
+    while let Some(c) = chars.next() {
+        if c != '%' || chars.next_if_eq(&'%').is_some() {
+            continue;
+        }
+        while chars.next_if(|c| "-+ #0".contains(*c)).is_some() {}
+        if !short_number(&mut chars) || (chars.next_if_eq(&'.').is_some() && !short_number(&mut chars)) {
+            return false;
+        }
+        match chars.next() {
+            Some('d' | 'i' | 'o' | 'u' | 'x' | 'X' | 'e' | 'E' | 'f' | 'g' | 'G') => numbers += 1,
+            _ => return false,
+        }
+    }
+    numbers == 1
+}
+
+/// Take the digits at the start of `chars`, and whether they are at most
+/// two, as `string.format` takes in a width or a precision.
+fn short_number(chars: &mut Peekable<Chars>) -> bool {
+    (0..3).take_while(|_| chars.next_if(char::is_ascii_digit).is_some()).count() <= 2
 }
 
 crate::wire_schema!(Column, ViewColumn);
@@ -329,7 +398,7 @@ impl TryFrom<ViewColumn> for ColumnInsert {
 
 impl From<Column> for ViewColumn {
     fn from(column: Column) -> Self {
-        let mut spec = ViewColumn { align: (column.align != Align::Left).then_some(column.align), ..ViewColumn::default() };
+        let mut spec = ViewColumn { name: column.name, align: (column.align != Align::Left).then_some(column.align), ..ViewColumn::default() };
         match column.content {
             Content::Field { field, format } => (spec.field, spec.format) = (Some(field), format),
             Content::Stripe => spec.widget = Some(Widget::Stripe),

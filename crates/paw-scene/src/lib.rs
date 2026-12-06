@@ -116,7 +116,7 @@ pub struct Node {
     pub style: Style,
     /// Makes its rectangle a hit region: what a press there is on.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[cfg_attr(feature = "schemars", schemars(extend("x-teal" = "SceneData")))]
+    #[cfg_attr(feature = "schemars", schemars(extend("x-teal" = "Hit")))]
     pub hit: Option<Value>,
     /// A live value the frontend moves it by (`position`, `meter:12`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -148,7 +148,7 @@ pub enum Kind {
     Role {
         role: String,
         #[serde(default)]
-        #[cfg_attr(feature = "schemars", schemars(extend("x-teal" = "SceneData")))]
+        #[cfg_attr(feature = "schemars", schemars(extend("x-teal" = "SceneProps")))]
         props: Value,
     },
 }

@@ -138,7 +138,9 @@ no function in it. `paw.view.define` gives a description to the kernel,
 `paw.view.extend` adds the columns of an extension, and
 `paw.view.set_marks` gives the marks that a module puts on a view, such as
 the sign of a diagnostic on a clip. The kernel checks each value and keeps
-the last one, with a revision that goes up with each change.
+the last one, with a revision that goes up with each change. The kernel
+also keeps which extension gave each value, so when you unload an
+extension, its columns and its marks go with it.
 
 The arrange view has its description in
 `runtime/lua/paw/views/arrange_description.tl`. The kernel keeps it, but

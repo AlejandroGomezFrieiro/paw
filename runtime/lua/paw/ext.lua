@@ -446,7 +446,8 @@ local function devices_in_use(entry)
 end
 
 --- Unload an extension. paw removes all that it registered (while it
---- loaded, and later from its handlers and timers). paw puts back what it
+--- loaded, and later from its handlers and timers), with its descriptions
+--- of views, its columns and the marks of its layers (`paw.view`). paw puts back what it
 --- replaced (a command or key of the core that it mapped again). Its
 --- options go with their values, and its timers stop. paw stops to offer
 --- the devices written in Lua and the plugin directories that it added. paw
@@ -503,6 +504,7 @@ function M.unload(name, opts)
   -- The kinds of split that it defined (`paw.chain.define_kind`) live in
   -- the kernel: they go too, and a split of one stays, absent.
   api.chain_kinds_unload(name)
+  api.view_unload(name)
   if entry.lua_path then
     local prefix = entry.path .. "/lua/"
     for module, _ in pairs(package.loaded) do

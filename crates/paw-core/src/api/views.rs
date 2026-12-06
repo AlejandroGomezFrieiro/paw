@@ -13,16 +13,17 @@ fn refused(error: ViewError) -> mlua::Error {
 }
 
 functions! {
-    /// Keep the description of the view `name`, in place of the one it
-    /// had. The columns that extensions added to the view go into it again.
+    /// Keep the description of the view `name` from `owner` (nil for the
+    /// core and the user), in place of the one that `owner` gave before.
+    /// The columns that extensions added to the view go into it again.
     /// Gives the revision of the description.
-    fn view_define(_, sh, name: String, description: Data<ViewDescription>) -> Revision {
-        sh.views.borrow_mut().define(&name, description.0).map_err(refused)
+    fn view_define(_, sh, name: String, description: Data<ViewDescription>, owner: Option<String>) -> Revision {
+        sh.views.borrow_mut().define(&name, owner, description.0).map_err(refused)
     }
-    /// Add the columns of `extension` to the view `name`. Gives the
-    /// revision of the description.
-    fn view_extend(_, sh, name: String, extension: Data<ViewExtension>) -> Revision {
-        sh.views.borrow_mut().extend(&name, extension.0).map_err(refused)
+    /// Add the columns of `extension` from `owner` to the view `name`.
+    /// Gives the revision of the description.
+    fn view_extend(_, sh, name: String, extension: Data<ViewExtension>, owner: Option<String>) -> Revision {
+        sh.views.borrow_mut().extend(&name, owner, extension.0).map_err(refused)
     }
     /// The description of the view `name` with the columns of its
     /// extensions, and its revision. Nil when the view has none.
@@ -31,10 +32,25 @@ functions! {
         let found = views.get(&name);
         Ok(Many((found.map(|(description, _)| description.clone()), found.map(|(_, revision)| revision))))
     }
-    /// Keep the marks of the layer `layer` of the view `view`, in place of
-    /// the marks it had. Gives the revision of the marks.
-    fn view_marks_set(_, sh, view: String, layer: String, marks: Data<MarkLayer>) -> Revision {
-        Ok(sh.views.borrow_mut().set_marks(&view, &layer, marks.0))
+    /// Take the view `name` away, with its extensions and its marks. Gives
+    /// whether it was there.
+    fn view_remove(_, sh, name: String) -> bool {
+        Ok(sh.views.borrow_mut().remove(&name))
+    }
+    /// Take away the descriptions, the extensions and the marks that the
+    /// extension `owner` gave, at its unload. Gives how many views changed.
+    fn view_unload(_, sh, owner: String) -> usize {
+        Ok(sh.views.borrow_mut().unload(&owner))
+    }
+    /// Keep the marks of the layer `layer` of the view `view` from `owner`,
+    /// in place of the marks it had. Gives the revision of the marks.
+    fn view_marks_set(_, sh, view: String, layer: String, marks: Data<MarkLayer>, owner: Option<String>) -> Revision {
+        sh.views.borrow_mut().set_marks(&view, &layer, owner, marks.0).map_err(refused)
+    }
+    /// Take the marks of the layer `layer` of the view `view` away. Gives
+    /// whether the layer had marks.
+    fn view_marks_remove(_, sh, view: String, layer: String) -> bool {
+        Ok(sh.views.borrow_mut().remove_marks(&view, &layer))
     }
     /// The marks of the layer `layer` of the view `view`, and their
     /// revision. Nil when the layer has none.

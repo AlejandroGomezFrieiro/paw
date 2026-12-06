@@ -95,6 +95,9 @@ impl TryFrom<ViewMark> for Mark {
             return Err(ContractError::MarkTargets { count: targets.len() });
         };
         match target {
+            Target::Time { from, to } if !from.is_finite() || !to.is_finite() => {
+                return Err(ContractError::NotFinite { beat: if from.is_finite() { to } else { from } });
+            }
             Target::Time { from, to } if to < from => return Err(ContractError::EndBeforeStart { from, to }),
             Target::Part(_) | Target::Clip(_) if spec.to.is_some() => return Err(ContractError::ToWithoutFrom),
             _ => {}

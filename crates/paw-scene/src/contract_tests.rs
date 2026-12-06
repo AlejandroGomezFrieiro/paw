@@ -5,7 +5,7 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
-use crate::description::{Align, Column, ColumnInsert, Content, ContractError, Place, Size, ViewDescription, ViewExtension};
+use crate::description::{Align, Column, ColumnInsert, Content, ContractError, Place, Rows, Size, ViewDescription, ViewExtension};
 use crate::marks::{Mark, MarkLayer, MarkPlace, Target};
 use crate::surface::{Surface, SurfaceBox};
 use crate::{Axis, Kind, Node, Picture, Plane};
@@ -23,12 +23,12 @@ fn read<T: DeserializeOwned>(wire: Value) -> Result<T, String> {
 }
 
 fn column(content: Content, size: Size, align: Align) -> Column {
-    Column { content, size, align }
+    Column { name: None, content, size, align }
 }
 
 fn arrange() -> ViewDescription {
     ViewDescription {
-        rows: "parts".into(),
+        rows: Rows::Parts,
         columns: vec![
             column(Content::Field { field: "index".into(), format: None }, Size::Width(3), Align::Right),
             column(Content::Stripe, Size::Fit, Align::Left),
@@ -55,6 +55,7 @@ fn each_value_of_the_contract_comes_back_the_same_from_the_wire() {
             ColumnInsert { column: column(Content::Field { field: "meta.lyrics".into(), format: None }, Size::Width(8), Align::Left), place: Place::After("name".into()) },
             ColumnInsert { column: column(Content::Stripe, Size::Fit, Align::Left), place: Place::Before("index".into()) },
             ColumnInsert { column: column(Content::Field { field: "pan".into(), format: None }, Size::Fit, Align::Left), place: Place::End },
+            ColumnInsert { column: Column { name: Some("lint".into()), ..column(Content::Chips { items: vec!["error".into()] }, Size::Fit, Align::Left) }, place: Place::End },
         ],
     };
     round_trip(&extension, "an extension");
@@ -91,7 +92,7 @@ fn each_value_of_the_contract_comes_back_the_same_from_the_wire() {
 
 #[test]
 fn a_column_takes_the_keys_of_its_kind_only() {
-    let cases: [(Value, &str); 9] = [
+    let cases: [(Value, &str); 12] = [
         (json!({ "field": "name", "widget": "stripe" }), "a column has `field` and `widget`: give one of them"),
         (json!({ "width": 4 }), "a column has no `field` and no `widget`: give one of them"),
         (json!({ "widget": "chips" }), "the widget `chips` needs `items`, the names of its chips"),
@@ -101,6 +102,9 @@ fn a_column_takes_the_keys_of_its_kind_only() {
         (json!({ "field": "name", "width": 4, "flex": 1 }), "the column `name` has `width` and `flex`: give one of them"),
         (json!({ "field": "name", "flex": 0 }), "the column `name` has a width or a flex of 0"),
         (json!({ "field": "name", "after": "index" }), "the column `name` has `after`: only `paw.view.extend` places a column"),
+        (json!({ "field": "volume", "format": "%.1f dB %d" }), "the column `volume` has the format `%.1f dB %d`: give a format of one number, such as `%.1f` or `%3d`"),
+        (json!({ "field": "volume", "format": "%s" }), "the column `volume` has the format `%s`: give a format of one number, such as `%.1f` or `%3d`"),
+        (json!({ "field": "volume", "name": "gain", "format": "%100d" }), "the column `gain` has the format `%100d`: give a format of one number, such as `%.1f` or `%3d`"),
     ];
     for (wire, message) in cases {
         assert_eq!(read::<Column>(wire.clone()), Err(message.to_string()), "{wire}");
@@ -109,6 +113,9 @@ fn a_column_takes_the_keys_of_its_kind_only() {
     assert!(unknown.starts_with("unknown field `widht`"), "a misspelled key: {unknown}");
     let widget = read::<Column>(json!({ "widget": "knob" })).unwrap_err();
     assert!(widget.starts_with("unknown variant `knob`, expected one of `stripe`, `chips`, `timeline`"), "{widget}");
+    for format in ["%.1f", "%+5.2f dB", "%3d%%", "%-#x"] {
+        assert!(read::<Column>(json!({ "field": "volume", "format": format })).is_ok(), "the format {format}");
+    }
     let both = read::<ColumnInsert>(json!({ "field": "pan", "after": "a", "before": "b" }));
     assert_eq!(both, Err("the column `pan` has `after` and `before`: give one of them".to_string()));
 }
@@ -132,6 +139,8 @@ fn an_extension_that_cannot_place_a_column_changes_nothing() {
     assert_eq!(description.extend(&lost), Err(ContractError::NoAnchor { column: "gain".into() }));
     let twice = ViewExtension { columns: vec![insert("name", Place::End)] };
     assert_eq!(description.extend(&twice), Err(ContractError::DuplicateColumn { column: "name".into() }));
+    let chips = ViewExtension { columns: vec![ColumnInsert { column: column(Content::Chips { items: vec!["lint".into()] }, Size::Fit, Align::Left), place: Place::End }] };
+    assert_eq!(description.extend(&chips), Err(ContractError::DuplicateColumn { column: "chips".into() }), "a second widget needs a name");
     assert_eq!(description, arrange(), "the description before the failed extensions");
 }
 
@@ -156,6 +165,10 @@ fn a_mark_is_on_one_thing() {
     ];
     for (wire, message) in cases {
         assert_eq!(read::<Mark>(wire.clone()), Err(message.to_string()), "{wire}");
+    }
+    for (from, to) in [(f64::NAN, 1.0), (0.0, f64::INFINITY)] {
+        let wire = crate::marks::ViewMark { from: Some(from), to: Some(to), style: "S".into(), ..Default::default() };
+        assert!(matches!(Mark::try_from(wire), Err(ContractError::NotFinite { .. })), "the beats {from} to {to}");
     }
     let point = read::<Mark>(json!({ "from": 4, "style": "S" })).unwrap();
     assert_eq!(point.target, Target::Time { from: 4.0, to: 4.0 }, "a mark at one beat");

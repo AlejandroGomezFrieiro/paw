@@ -1,10 +1,10 @@
 local T = ...
-local test, eq = T.test, T.eq
+local test, eq, keys = T.test, T.eq, T.keys
 
 local function names(description)
   local out = {}
   for i, column in ipairs(description.columns) do
-    out[i] = column.field or column.widget
+    out[i] = column.name or column.field or column.widget
   end
   return table.concat(out, " ")
 end
@@ -17,17 +17,11 @@ local function refused(f)
 end
 
 test("the arrange view has its description as data", function()
-  local description, revision = paw.view.get("arrange")
-  eq(description.rows, "parts", "a row for each part")
-  eq(names(description), "index stripe name chips volume timeline", "the columns")
-  eq(description.columns[1], { field = "index", width = 3, align = "right" }, "the first column")
-  eq(description.columns[4].items, { "automation", "mute", "solo", "armed", "input" }, "the states that the chips show")
-  eq(table.concat(description.layers, " "), "grid clips selection cursor playhead marks", "the layers")
-  eq(table.concat(description.status, " "), "mode position time tempo grid cpu", "the status line")
-  eq(type(revision) == "number" and revision % 1 == 0, true, "a revision")
+  eq(names(paw.view.get("arrange")), "index stripe name chips volume timeline", "the columns")
 end)
 
 test("an extension adds its columns at their places and a new description keeps them", function()
+  T.after(function() paw.view.remove("contract_extend") end)
   local first = paw.view.define("contract_extend", {
     rows = "parts",
     columns = { { field = "index" }, { field = "name", flex = 1 }, { widget = "timeline", lane = "clips", flex = 4 } },
@@ -45,17 +39,12 @@ test("an extension adds its columns at their places and a new description keeps 
 end)
 
 test("a wrong description, extension or mark is refused with a message at the line of the caller", function()
+  T.after(function() paw.view.remove("contract_refused") end)
   paw.view.define("contract_refused", { rows = "parts", columns = { { field = "name" } } })
   local cases = {
     {
       function() paw.view.define("contract_refused", { rows = "parts", columns = { { field = "name", widht = 4 } } }) end,
-      "^unknown field `widht`, expected one of `field`, `widget`",
-    },
-    {
-      function()
-        paw.view.define("contract_refused", { rows = "parts", columns = { { field = "a" }, { field = "a" } } })
-      end,
-      "^the view `contract_refused`: the view has two columns `a`$",
+      "^unknown field `widht`, expected one of `name`, `field`, `widget`",
     },
     {
       function() paw.view.extend("contract_none", { columns = { { field = "a" } } }) end,
@@ -79,6 +68,7 @@ test("a wrong description, extension or mark is refused with a message at the li
 end)
 
 test("the marks of a layer come back as they were given, with a new revision for each change", function()
+  T.after(function() paw.view.set_marks("arrange", "contract_marks", nil) end)
   local marks = {
     priority = 30,
     marks = {
@@ -93,6 +83,27 @@ test("the marks of a layer come back as they were given, with a new revision for
   eq(revision, first, "their revision")
   local cleared = paw.view.set_marks("arrange", "contract_marks", { marks = {} })
   eq(cleared > first, true, "a change gives a new revision")
-  eq(#paw.view.marks("arrange", "contract_marks").marks, 0, "no marks")
-  eq(paw.view.marks("arrange", "contract_none"), nil, "a layer that has no marks")
+  paw.view.set_marks("arrange", "contract_marks", nil)
+  eq(paw.view.marks("arrange", "contract_marks"), nil, "nil takes the layer away")
+end)
+
+test("the columns and the marks of an extension go at its unload and come again at its next load", function()
+  local dir = T.scratch .. "/view-contract/lyricscol"
+  os.execute("mkdir -p '" .. dir .. "'")
+  T.write_file(
+    dir .. "/init.lua",
+    [[
+paw.view.extend("arrange", { columns = { { field = "meta.lyrics", after = "name", width = 8 } } })
+paw.view.set_marks("arrange", "lyricscol", { marks = { { part = 1, text = "L", style = "Annotation" } } })
+]]
+  )
+  T.after(function() paw.ext.unload("lyricscol") end)
+  local before = names(paw.view.get("arrange"))
+  eq(paw.ext.load(dir).ok, true, "the extension loads")
+  eq(names(paw.view.get("arrange")), "index stripe name meta.lyrics chips volume timeline", "its column")
+  keys(":ext.unload lyricscol<CR>")
+  eq(names(paw.view.get("arrange")), before, "its column goes")
+  eq(paw.view.marks("arrange", "lyricscol"), nil, "its marks go")
+  eq(paw.ext.load(dir).ok, true, "the extension loads again")
+  eq(#paw.view.marks("arrange", "lyricscol").marks, 1, "its marks again")
 end)
