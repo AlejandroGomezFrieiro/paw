@@ -197,7 +197,8 @@ end
 --- A text of what the entries of `level` show, for the kernel to keep
 --- its box while it stays the same.
 local function level_stamp(level: Level): string
-  local text: {string} = {tostring(level.selected)}
+  local g = draw.g
+  local text: {string} = {tostring(level.selected), g.h, g.on, g.closed}
   for _, entry in ipairs(level.items) do
     if separator(entry) then
       text[#text + 1] = "-"

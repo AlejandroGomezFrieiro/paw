@@ -65,7 +65,7 @@ pub(crate) struct FrameWindow {
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 pub(crate) enum WindowError {
     #[error("the window {0} has a border or a title but no box")]
-    BorderWithoutBox(String),
+    EdgeWithoutBox(String),
     #[error("the window {0} is too small for its view and has a stamp")]
     SmallWithStamp(String),
     #[error("the window {0} has a stamp and a late stamp")]
@@ -131,7 +131,7 @@ impl TryFrom<FrameWindow> for Window {
             (None, None, None) => WindowEdge::None,
             (Some(Edge::Rule), None, None) => WindowEdge::Rule,
             (Some(Edge::Box), border, title) => WindowEdge::Box { border: border.unwrap_or_else(|| "Border".into()), title },
-            _ => return Err(WindowError::BorderWithoutBox(view)),
+            _ => return Err(WindowError::EdgeWithoutBox(view)),
         };
         let content = match (bar, small, stamp, late_stamp) {
             (Some(bar), None, None, false) => Content::Bar(bar),
@@ -526,8 +526,8 @@ mod tests {
             bar: None,
         };
         let cases = [
-            (lua(Some(Edge::Rule), Some("Border"), None, false, None), WindowError::BorderWithoutBox("v".into())),
-            (FrameWindow { title: Some("K".into()), ..lua(None, None, None, false, None) }, WindowError::BorderWithoutBox("v".into())),
+            (lua(Some(Edge::Rule), Some("Border"), None, false, None), WindowError::EdgeWithoutBox("v".into())),
+            (FrameWindow { title: Some("K".into()), ..lua(None, None, None, false, None) }, WindowError::EdgeWithoutBox("v".into())),
             (lua(None, None, Some("a"), false, Some("small")), WindowError::SmallWithStamp("v".into())),
             (lua(None, None, None, true, Some("small")), WindowError::SmallWithStamp("v".into())),
             (lua(None, None, Some("a"), true, None), WindowError::TwoStamps("v".into())),

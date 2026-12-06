@@ -198,8 +198,7 @@ test("frames: while the song plays, the frames of a screen that the kernel draws
   )
 end)
 
-test("frames: a status line component runs as its update says while the song plays", function()
-  still_screen()
+test("frames: a component of the status line or the tab line runs as its update says while the song plays", function()
   local calls = { events = 0, stopped = 0, every = 0 }
   local updates = { events = "events", stopped = "stopped", every = { every = 100 } }
   for name, update in pairs(updates) do
@@ -217,13 +216,27 @@ test("frames: a status line component runs as its update says while the song pla
       paw.status.components:remove("frames_" .. name)
     end
   end)
-  paw.statusline.setup({ sections = { a = { "frames_events", "frames_stopped", "frames_every" } } })
-  play_settled()
-  calls = { events = 0, stopped = 0, every = 0 }
-  api.ui_ticks(30)
-  eq(calls.events, 1, "events: the whole frame before the frames of what moves")
-  eq(calls.stopped, 0, "stopped: never while the song plays")
-  eq(calls.every >= 4, true, "every 100 ms: asked again in the frames of half a second, " .. calls.every .. " times")
+  local three = { "frames_events", "frames_stopped", "frames_every" }
+  local rows = {
+    { "the status line", { sections = { a = three } } },
+    { "the tab line", { sections = { a = {} }, tabline = { always = true, sections = { z = three } } } },
+  }
+  for _, row in ipairs(rows) do
+    local where, config = row[1], row[2]
+    still_screen()
+    paw.statusline.setup(config)
+    play_settled()
+    calls = { events = 0, stopped = 0, every = 0 }
+    api.ui_ticks(30)
+    eq(calls.events, 1, where .. ", events: the whole frame before the frames of what moves")
+    eq(calls.stopped, 0, where .. ", stopped: never while the song plays")
+    eq(
+      calls.every >= 4,
+      true,
+      where .. ", every 100 ms: asked again in the frames of half a second, " .. calls.every .. " times"
+    )
+    paw.transport.stop()
+  end
 end)
 
 test("frames: a status line component with an update that is not possible is refused", function()
@@ -499,12 +512,19 @@ test("frames: a key in a box over three windows draws only that box", function()
       "j",
     },
   }
+  --- The kernel calls of the second press of `key`. The first press draws
+  --- each window once with the box open and keeps its cells, so the second
+  --- shows what one key in the box costs.
+  local function second_press(key)
+    T.input(key)
+    return T.input(key)
+  end
+  T.after(function() T.keys("<Esc><Esc>") end)
   for _, row in ipairs(rows) do
     local what, open, key = row[1], row[2], row[3]
     roll_between_others()
     open()
-    T.input(key)
-    local calls = T.input(key)
+    local calls = second_press(key)
     eq(
       calls.render_view,
       1,

@@ -39,17 +39,17 @@ pub(crate) struct TabRow {
 }
 
 impl TabRow {
-    /// Take the description of Lua.
+    /// Take the description of Lua. The sections at the right end keep
+    /// what they measured over time (the average load), as the status row
+    /// does.
     pub(crate) fn set(&mut self, row: TabRowIn) -> Result<(), SegmentError> {
-        let right = match row.right {
-            Some(described) => {
-                let mut status = StatusRow::default();
-                status.set(described)?;
-                Some(status)
-            }
-            None => None,
-        };
-        *self = Self { tabs: row.tabs, current: row.current, mark: row.mark, right };
+        match row.right {
+            Some(described) => self.right.get_or_insert_default().set(described)?,
+            None => self.right = None,
+        }
+        self.tabs = row.tabs;
+        self.current = row.current;
+        self.mark = row.mark;
         Ok(())
     }
 

@@ -1232,7 +1232,8 @@ local function gets_keys(ctx: RenderContext): boolean
 end
 
 --- The stamp of a window: the view's own `stamp`, with what the screen
---- gives it (its place, its background, its winbar) and `frame` (the
+--- gives it (its place, its background, its winbar, whether it has the
+--- keyboard) and `frame` (the
 --- `frame_stamp`). Nil when the window is drawn whatever it shows: its view
 --- has no stamp, the window has the keyboard and no menu takes the keys
 --- from it, or the screen is not the terminal's.
@@ -1243,8 +1244,8 @@ local function window_stamp(view: View, area: Buf, ctx: RenderContext, backgroun
   local mine = ctx.win and L.instance_of(ctx.win as Node)
   local ok, own = pcall(view.stamp, mine and mine as View or view, ctx) as (boolean, string)
   if not ok or own == nil then return nil end
-  local winbar = paw.statusline and paw.statusline.winbar(view.name, false)
-  return table.concat({own, frame, area.x, area.y, area.width, area.height, background or "", winbar or ""}, "\n")
+  local winbar = paw.statusline and paw.statusline.winbar(view.name, ctx.focused == true)
+  return table.concat({own, frame, area.x, area.y, area.width, area.height, background or "", winbar or "", tostring(ctx.focused == true)}, "\n")
 end
 
 --- The key that the screen keeps a window under: by its seat and its
@@ -1613,8 +1614,8 @@ local function hints_overlay(buf: Buf): Overlay
   local columns = math.max(1, math.floor((buf.width - 2) / width))
   local rows = math.min(math.ceil(#hints / columns), buf.height - 6)
   if rows < 1 then return nil end
-  local stamp: {string} = { title or "", tostring(width) }
-  for i, hint in ipairs(hints) do stamp[i + 2] = hint.key .. "\t" .. hint.desc end
+  local stamp: {string} = { title or "", tostring(width), paw.draw.g.ellipsis }
+  for i, hint in ipairs(hints) do stamp[i + 3] = hint.key .. "\t" .. hint.desc end
   return {
     key = "hints", x = 1, y = buf.height - 3 - rows, w = buf.width - 2, h = rows, box = true, border = "BorderFocus", title = title,
     stamp = table.concat(stamp, "\n"),
