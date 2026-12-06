@@ -684,7 +684,7 @@ local record M
   --- goes up at each change of the project, the transport or the options,
   --- at `bump`, and at each move of a cursor (`paw.api.cursor_revision`).
   revision: integer
-  --- Make the revision go up: the state changed in a way that no event tells.
+  --- Raise the revision: the state changed in a way that no event tells.
   bump: function()
   --- How many parameters a device's card shows.
   max_params: integer
@@ -752,7 +752,7 @@ end
 M.max_params, M.peak_points, M.preview_notes = 16, 128, 2000
 
 local bumps = 0
---- Make the revision go up: the state changed in a way that no event tells.
+--- Raise the revision: the state changed in a way that no event tells.
 function M.bump()
   bumps = bumps + 1
 end
