@@ -24,7 +24,8 @@ rm -rf "$out"
 mkdir -p "$out"
 cp -a runtime/lua "$out/lua"
 if ! log=$(luajit tools/dev-runtime.lua "$out" 2>&1); then
-  echo "$log"
+  echo "$log" >&2
   exit 1
 fi
+[ -z "$log" ] || echo "$log" >&2
 echo "runtime: $out ($(find "$out/lua" -name '*.lua' | wc -l) Lua modules)"

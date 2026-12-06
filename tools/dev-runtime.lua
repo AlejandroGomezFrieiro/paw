@@ -20,7 +20,7 @@ end
 --- The Lua of each `.tl` module under `root`, made as crates/paw-core/build.rs
 --- makes it, by its path relative to `root`,
 --- and the errors as sorted `file:line:col: message` lines.
-function M.compile(root, types)
+function M.compile(root, types, lenient)
   local tl = dofile(root .. "/tl.lua")
   tl.path = table.concat({
     types .. "/?.lua",
@@ -48,7 +48,11 @@ function M.compile(root, types)
   end
   table.sort(errors)
   local compiled = {}
-  if #errors == 0 then
+  local syntax = false
+  for _, result in pairs(env.loaded) do
+    if #(result.syntax_errors or {}) > 0 then syntax = true end
+  end
+  if #errors == 0 or (lenient and not syntax) then
     for _, path in ipairs(modules) do
       compiled[path:sub(#root + 2)] = tl.generate(results[path].ast, "5.1")
     end
@@ -59,11 +63,14 @@ end
 if ... == "module" then return M end
 
 local out = assert(arg and arg[1], "usage: luajit tools/dev-runtime.lua <out>")
-local compiled, errors = M.compile("runtime/lua", "runtime/types")
+local lenient = os.getenv("PAW_TEAL_STALE_DECLARATIONS") ~= nil
+local compiled, errors = M.compile("runtime/lua", "runtime/types", lenient)
 if #errors > 0 then
   io.stderr:write("the runtime's Teal has errors:\n", table.concat(errors, "\n"), "\n")
-  io.stderr:write("a declaration of runtime/types that is out of date stops the runtime: run tools/apidoc.sh regen\n")
-  os.exit(1)
+  if not lenient or next(compiled) == nil then
+    io.stderr:write("a declaration of runtime/types that is out of date stops the runtime: run tools/apidoc.sh regen\n")
+    os.exit(1)
+  end
 end
 for rel, code in pairs(compiled) do
   local file = assert(io.open(out .. "/lua/" .. rel:gsub("%.tl$", ".lua"), "wb"))
