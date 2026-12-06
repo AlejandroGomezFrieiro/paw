@@ -1225,13 +1225,19 @@ local function frame_stamp(): string
   }, " ")
 end
 
+--- True when the window of `ctx` gets the keys: it has the keyboard, and
+--- no menu takes the keys from it.
+local function gets_keys(ctx: RenderContext): boolean
+  return ctx.focused and not (M.menu_open and M.menu_open())
+end
+
 --- The stamp of a window: the view's own `stamp`, with what the screen
 --- gives it (its place, its background, its winbar) and `frame` (the
 --- `frame_stamp`). Nil when the window is drawn whatever it shows: its view
 --- has no stamp, the window has the keyboard and no menu takes the keys
 --- from it, or the screen is not the terminal's.
 local function window_stamp(view: View, area: Buf, ctx: RenderContext, background: string, frame: string): string
-  if not (view.stamp and recording) or (ctx.focused and not (M.menu_open and M.menu_open())) then return nil end
+  if not (view.stamp and recording) or gets_keys(ctx) then return nil end
   if ctx.win then L.bind(ctx.win as Node) end
   -- A view with instances gives the stamp of the window's instance.
   local mine = ctx.win and L.instance_of(ctx.win as Node)
@@ -1533,7 +1539,7 @@ function M.render(buf: Buf)
   api.ui_live_lua(not views_still())
 end
 
--- The box of `K` over the windows (with the hover, below).
+--- The box of `K` over the windows (with the hover, below).
 local hover_overlay: function(buf: Buf): Overlay
 
 --- The tab line, a row that the kernel draws (`paw.api.tabrow_set`). The
