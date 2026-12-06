@@ -8,6 +8,7 @@ local type UntypedLua = require("paw.untyped")
 local type Partial = require("paw.partial")
 local type types = require("paw.types")
 local type contracts = require("paw.contracts")
+local type ActionModule = require("paw.action")
 local type AddressModule = require("paw.address")
 local type AnnotationModule = require("paw.annotation")
 local type AttrModule = require("paw.attr")
@@ -129,6 +130,7 @@ local type ZipModule = require("paw.zip")
 global record paw
    api: Api
    type Untyped = UntypedLua
+   action: ActionModule
    add_part: function(opts?: ObjectsModule.PartInput): ObjectsModule.Part
    address: AddressModule
    annotation: AnnotationModule

@@ -931,7 +931,7 @@ end
 --- (`api.input_keys`): first the frame that waits, then one turn for each
 --- key and the frame that the turn asks for. Gives how many times the
 --- kernel called each entry point of the runtime in the turns of the keys,
---- and how many change events Lua took: `T.input("j").key` is 1.
+--- and how many change events Lua took: `T.input("x").key` is 1.
 local function input(text) return api.input_keys(paw.keymap.parse(text)) end
 
 -- The home folder of a test. env.sh gives the run a scratch HOME, and a test

@@ -4,22 +4,98 @@ local api = paw.api
 
 local function two_parts() return T.start({ parts = { { name = "A" }, { name = "B" } } }) end
 
-test("a motion typed through the kernel's input makes one call of the key and one frame", function()
-  two_parts()
-  local calls = T.input("j")
-  eq(paw.cursor.part().name, "B", "j moved the cursor down one part")
-  eq(calls.key, 1, "the key")
-  eq(calls.render, 1, "the frame that the key asked for")
-  eq(calls.render_live, 0, "no frame of the live parts")
-  eq(calls.close_turn, 1, "the end of its turn")
+local function song()
+  return T.start({
+    parts = {
+      { name = "A", clips = { { name = "one", start = 4, length = 4 }, { name = "two", start = 12, length = 2 } } },
+      { name = "B" },
+      { name = "C" },
+    },
+  })
+end
+
+--- Where the cursor is and how many clips part A has, after `keys` typed in a new song.
+local function after_keys(type_keys, keys)
+  local parts = song()
+  type_keys(keys)
+  return { paw.cursor.part().name, paw.cursor.tick, #parts[1]:clips(), paw.keymap.pending() }
+end
+
+test("the motions of the arrange view run in the kernel with no call of the key", function()
+  song()
+  local calls = T.input("jkwbGgg")
+  eq(calls.key, 0, "no key went to Lua")
   eq(calls.events, 0, "a motion changes no data")
+  eq(paw.cursor.part().name, "A", "gg went back to the first part")
+end)
+
+test("a key that the kernel takes does what the same key does in Lua", function()
+  for _, keys in ipairs({
+    "j",
+    "3j",
+    "jjjk",
+    "w",
+    "2w",
+    "3w",
+    "ww2b",
+    "G",
+    "2G",
+    "Ggg",
+    "3gg",
+    "2x",
+    "gq",
+    "g<Esc>j",
+    "2<Esc>j",
+  }) do
+    eq(after_keys(T.input, keys), after_keys(T.keys, keys), "the keys " .. keys)
+  end
+end)
+
+test("a listener of key.pre makes each key a call of the key", function()
+  song()
+  local heard = 0
+  local handle = paw.on("key.pre", function() heard = heard + 1 end)
+  T.after(function() paw.off(handle) end)
+  eq(T.input("jk").key, 2, "one call for each key")
+  eq(heard, 2, "the listener heard each key")
+end)
+
+test("a jump that the kernel runs goes on the jump list", function()
+  song()
+  T.input("G")
+  eq(paw.cursor.part().name, "C", "G went to the last part")
+  T.input("<C-o>")
+  eq(paw.cursor.part().name, "A", "<C-o> went back to where G jumped from")
+end)
+
+test("a key that waits in the kernel shows the keys that can follow it", function()
+  song()
+  T.input("g")
+  eq(paw.keymap.pending(), "g", "g waits")
+  T.advance(paw.opt.hint_delay + 1)
+  local hints = paw.keymap.hints()
+  eq(hints ~= nil and #hints > 0, true, "the keys after g show")
+end)
+
+test("a key of the user wins over the key of an extension that loads after it", function()
+  local dir = T.scratch .. "/keyorigin"
+  os.execute("mkdir -p '" .. dir .. "'")
+  T.write_file(dir .. "/init.lua", 'paw.keymap.set("<F8>", function() paw.notify("extension") end)')
+  local said
+  paw.keymap.set("<F8>", function() said = "user" end)
+  T.after(function() paw.keymap.del("<F8>") end)
+  eq(paw.ext.load(dir).ok, true, "the extension loaded")
+  T.after(function() paw.ext.unload("keyorigin") end)
+  song()
+  T.input("<F8>")
+  eq(said, "user", "the key of the user ran")
 end)
 
 test("an edit typed through the kernel's input gives its change events to Lua and makes one undo step", function()
   local part = T.three_clips()
   local calls = T.input("x")
   eq(#part:clips(), 2, "x deleted the clip at the cursor")
-  eq(calls.events, 14, "Lua took the change events of the edit")
+  eq(calls.events, 3, "Lua took the change events of the edit")
   T.input("u")
   eq(#part:clips(), 3, "one u undoes it")
 end)
@@ -34,8 +110,8 @@ test("a key gives the same counts after an earlier frame of another view with li
   eq(T.input("gg"), first, "the counts of gg")
   eq(
     { first.key, first.render, first.render_live },
-    { 2, 1, 1 },
-    "two keys: g waits and draws only the live parts, gg draws the whole frame"
+    { 0, 1, 1 },
+    "the kernel takes both keys: g waits and draws only the live parts, gg draws the whole frame"
   )
 end)
 

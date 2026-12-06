@@ -1,0 +1,34 @@
+--- The built-in actions by name: the kernel runs them, with no call into
+--- Lua, where it can (crates/paw-core/src/keymap/actions.rs).
+---
+--- Written in Teal (paw/lang.tl): the build compiles it to Lua.
+local api = require("paw.api")
+local native = require("paw.keymap.native")
+local type partial = require("paw.partial")
+local type CommandsModule = require("paw.commands")
+
+local record Paw is partial.Paw
+  commands: CommandsModule
+end
+local paw = (_G as {string: Paw}).paw
+
+local record M
+  run: function(name: string, count?: integer)
+end
+
+--- Run a built-in action of paw by the name of its command, `count` times.
+--- A key that you map to such a command runs in the kernel too, with no
+--- Lua:
+---   paw.keymap.set("<C-n>", function() paw.action.run("cursor.down", 2) end)
+--- The kernel has `cursor.down`, `cursor.up`, `cursor.first_part`,
+--- `cursor.last_part`, `cursor.next_clip` and `cursor.prev_clip` in the
+--- arrange view. Any other command, or a view where the kernel cannot run
+--- it, runs as `:name` does.
+function M.run(name: string, count?: integer)
+  api.keymap_native(native.shape())
+  if not api.action_run(name, count) then
+    paw.commands.exec(name, {count = count})
+  end
+end
+
+return M

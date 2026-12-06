@@ -113,8 +113,9 @@ functions! {
     /// events Lua took. The counts only go up.
     fn kernel_calls(_, sh) -> KernelCalls { Ok(sh.calls.get()) }
     /// Type `keys` as the terminal sends them, for tests (`T.input`).
-    /// First the frame that waits is drawn whole, as the program draws it
-    /// after the turn before the key, and it is not counted. Then each key
+    /// First the turn of the caller ends, and the frame that waits is drawn
+    /// whole, as the program draws it after the turn before the key. These
+    /// are not counted. Then each key
     /// goes into the input of the kernel, one key a turn. After each turn,
     /// the turns that are ready at once run, and the screen is drawn as the
     /// program draws it after a turn, also with no terminal. Gives the
@@ -126,6 +127,7 @@ functions! {
             return Err(mlua::Error::runtime("input_keys types keys between turns, not inside a turn"));
         }
         let reactor = Reactor::new(&sh, lua);
+        reactor.close_turn();
         reactor.whole_frame();
         let before = sh.calls.get();
         for key in keys {
