@@ -38,6 +38,23 @@ names what a review looks for first.
   and fails only when that behavior breaks.
 - A fix of the user experience has a test that uses the real keys.
 - A test waits for a state or an event. It does not check a time.
+- The rule of the test has no other guard at the same level (the
+  reviewer searches). A rule of the model, of a format or of an error
+  text is tested in Rust, and a key, a command or a message in one Lua
+  test with real keys.
+- Three or more tests that differ only in data are one table, a property
+  or a model key test. A row is data, not a copy of a body.
+- A test has no old bodies in sequence: not as `do` blocks, not as a second
+  fixture built inside it (`song()`, `T.start()`), and not as a name that
+  joins rules with "and". The lints find only the blocks.
+- A cut of tests lowers the lines of test code or the time, with the same
+  rules guarded. A lower count alone is not a cut. Each deleted test names
+  the test that guards its rule, and the report gives the count, the lines
+  and the time before and after.
+- The report names the mutation that made each new test fail. A test that
+  passes without its fix is sent back.
+- A test of a costly guard has a tier (`prune-tests`, `paw-code` part 7),
+  and is not deleted. A test of the window alone has `tier = "window"`.
 
 ## Comments and text (skills `paw-code` part 5, `plain-writing`)
 

@@ -58,12 +58,12 @@ once, and lists the errors under `:checkhealth teal`.
 
 The Teal files have one check: `tools/tlcheck.lua`, which runs
 `paw.lang.check` (the compiler in the program, with `tlconfig.lua`) on every
-`.tl` file of `runtime`, `config`, `extensions` and `tools`. Three places run
-it, and they give the same result:
+`.tl` file of `runtime`, `config`, `extensions` and `tools`. Two places run
+it, and they give the same result. The test suite does not run it:
+`tests/teal.lua` tests the checker and its cache only.
 
 - `tools/tlcheck.sh` (with the paw of `tests/tools/run.sh`; a change of
   Teal needs no build, because the binary of the main checkout serves),
-- the test suite (`tests/teal.lua`),
 - `nix flake check` (the `teal` check, with the binary of the commit).
 
 The rules:

@@ -377,6 +377,10 @@ below keep a test independent of the tests that ran before it:
   test itself, and not in a test before it.
 - Put back with `T.after` what the test changes outside the project, for
   example the MIDI test ports or the audio engine.
+- A file that changes the start state of the paw as it loads, for example
+  with an engine restart, puts the state back, or it is listed in
+  `tests/harness/alone.txt`. To check a test file for order, run the
+  suite shuffled on 4 cores: `PAW_SUITE_CPUS=0-3 tests/tools/suite.sh -j 2 --shuffle`.
 
 ## Make the suite smaller without hiding tests
 
@@ -386,7 +390,11 @@ the suite smaller, follow these rules:
 
 - Delete a test when another test already guards its rule.
 - Turn tests that differ only in their input into the rows of one table.
-- Don't put old tests in sequence inside one test. The rule `testlint` of
+- Measure the change with the lines of test code and the time of the
+  suite, before and after. A lower count of tests alone is not a cut.
+- Don't put old tests in sequence inside one test. Don't build the same
+  fixture a second time inside it, and don't give it a name that joins
+  rules with "and". The rule `testlint` of
   `tools/lint.lua` refuses a Lua test with three or more `do ... end`
   blocks at the top of its body, or with a call of `option.restore`, and
   `tools/rustlint.sh` refuses a Rust `#[test]` with three or more bare

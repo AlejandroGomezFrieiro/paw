@@ -46,6 +46,18 @@ For example:
 - It sleeps, reads the clock, or checks that nothing happened in a time. Rewrite it to wait for a state or an event, and to check an absence only after a sync point. When you remove a sleep or a clock read, make its line in `tools/lint/testlint-allowed.txt` smaller: `tools/lint.lua testlint` fails until you do.
 - It reads state that it did not make. Rewrite it to make that state.
 
+**A cut is measured by lines and time**
+
+A prune is judged by the lines of test code and by the time of the suite, with the same rules guarded. The count of tests is not the measure: a lower count with the same lines or the same time is not a cut. Report the count, the lines and the time before and after.
+
+- Never put old tests in sequence in one test. Each of these is a refused cut:
+  - Old bodies as `do ... end` blocks in one test, or as bare blocks `{ ... }` in a Rust test.
+  - A second fixture built inside one test (a second `song()` or `T.start()`).
+  - A name that joins rules with "and".
+- Instead, delete a body whose rule has a guard, make it a row of a table, or keep it as its own test. A shared contract registers one test for each check.
+- `tools/lint.lua testlint` refuses three or more `do` blocks at the top of a Lua test, and the ast-grep rule `test-in-blocks` (`tools/rustlint.sh`) refuses three or more bare blocks in a Rust `#[test]`. The rest is for review.
+- Each deleted test names the test that guards its rule. A deletion with no named guard is a lost rule: put it back.
+
 **2. Prune**
 
 - Delete every test that is not anchored to intended behavior.

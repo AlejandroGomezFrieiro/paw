@@ -306,3 +306,5 @@ Kiro
 Kakoune
 [Tt]imecodes?
 frontmatter
+testlint
+schemars
