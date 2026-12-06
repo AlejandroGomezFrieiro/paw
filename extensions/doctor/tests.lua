@@ -116,173 +116,164 @@ test("the doctor lists nine checks, and another extension can add one", function
   table.remove(doctor.checks)
 end)
 
-test(
-  "the doctor's checks of sound, input, recording and MIDI read what arrived, and fail without hanging when nothing does",
-  function()
-    local start_options = paw.option.snapshot()
-    do
-      load()
-      null_backend()
-      fresh()
-      local r = run({ only = { "system" }, unattended = true })
-      local c = result(r, "system")
-      eq(c.status, "warn", "the null backend is a warning")
-      eq(c.facts.backend, api.engine_get().backend, "the backend")
-      eq(c.facts.sample_rate, 48000, "the rate")
-      local joined = table.concat(c.lines, "\n")
-      eq(joined:find("null backend", 1, true) ~= nil, true, "the warning says why")
-      eq(joined:find("latency reported", 1, true) ~= nil, true, "the latencies are listed")
-    end
-    do
-      paw.option.restore(start_options)
-      load()
-      null_backend()
-      fresh()
-      local r = run({ only = { "input" }, unattended = true })
-      local c = result(r, "input")
-      eq(c.status, "ok", c.summary)
-      eq(c.facts.channels, 2, "two channels")
-      eq(c.facts.silent_channels, "none", "none silent")
-      eq(c.measures.peak_1:find("%-1[0-9]%.%d dBFS") ~= nil, true, "a tone at about -12 dB: " .. c.measures.peak_1)
-    end
-    do
-      paw.option.restore(start_options)
-      load()
-      null_backend()
-      fresh()
-      local before = listing(api.env().data_dir .. "/recordings")
-      local r = run({ only = { "recording" }, unattended = true })
-      local c = result(r, "recording")
-      eq(c.status, "ok", c.summary)
-      eq(c.facts.take_format, "2 channels, 48000 Hz", "a stereo take")
-      eq(c.measures.peak_1:find("%-1[0-9]%.%d dBFS") ~= nil, true, "the tone is in it: " .. c.measures.peak_1)
-      eq(c.measures.playback_peak ~= "-120.0 dBFS", true, "and it was played back")
-      eq(listing(api.env().data_dir .. "/recordings"), before, "the file is gone")
-      eq(api.project_shelved(), false, "the scratch project is closed")
-    end
-    do
-      paw.option.restore(start_options)
-      load()
-      null_backend()
-      fresh()
-      local sent = {}
-      local r = run({
-        only = { "midi" },
-        auto = function(prompt)
-          if sent[prompt.question] then return nil end
-          sent[prompt.question] = true
-          if prompt.question:find("key", 1, true) then
-            paw.midi.inject({ type = "note_on", pitch = 62, velocity = 99, channel = 3, port = "Keys A" })
-          else
-            paw.midi.inject({ type = "cc", number = 74, value = 0.5, channel = 3, port = "Keys A" })
-          end
-        end,
-      })
-      local c = result(r, "midi")
-      eq(c.status, "ok", c.summary)
-      local joined = table.concat(c.lines, "\n")
-      eq(joined:find("“Keys A”, channel 3, note 62, velocity 99", 1, true) ~= nil, true, joined)
-      eq(joined:find("controller 74", 1, true) ~= nil, true, joined)
-      eq(c.facts.note_port, "Keys A", "the port is a fact")
-    end
-    do
-      paw.option.restore(start_options)
-      load()
-      null_backend()
-      fresh()
-      local r = run({ only = { "midi" } })
-      eq(result(r, "midi").status, "fail", "nothing was played")
-    end
-    do
-      paw.option.restore(start_options)
-      null_backend()
-      fresh()
-      local seen
-      local handler = paw.on("midi.in", function(event) seen = event end)
-      paw.midi.inject({ type = "note_on", pitch = 60, velocity = 100, port = "Keys A" })
-      paw.flush()
-      paw.off(handler)
-      eq(seen.port, "Keys A", "the port")
-      eq(seen.pitch, 60, "and the note")
-    end
-  end
-)
+test("the doctor's sound system check reads the engine and warns about the null backend", function()
+  load()
+  null_backend()
+  fresh()
+  local r = run({ only = { "system" }, unattended = true })
+  local c = result(r, "system")
+  eq(c.status, "warn", "the null backend is a warning")
+  eq(c.facts.backend, api.engine_get().backend, "the backend")
+  eq(c.facts.sample_rate, 48000, "the rate")
+  local joined = table.concat(c.lines, "\n")
+  eq(joined:find("null backend", 1, true) ~= nil, true, "the warning says why")
+  eq(joined:find("latency reported", 1, true) ~= nil, true, "the latencies are listed")
+end)
 
-test("a doctor run leaves the project as it was, with its undo tree, and the scratch one empty", function()
-  local start_options = paw.option.snapshot()
-  do
-    load()
-    null_backend()
-    fresh()
-    local t = paw.add_part({ name = "Mine" })
-    paw.flush()
-    api.undo_checkpoint()
-    t:add_clip({ start = 0, length = 4, notes = { { pitch = "C4", start = 0, length = 1 } } })
-    paw.flush()
-    api.undo_checkpoint()
-    local before = state()
-    api.project_shelve()
-    eq(api.project_shelved(), true, "put aside")
-    eq(#api.part_list(), 0, "an empty project in its place")
-    paw.add_part({ name = "scratch" })
-    paw.flush()
-    api.project_unshelve()
-    paw.flush()
-    eq(api.project_shelved(), false, "back")
-    eq(state(), before, "exactly as it was, undo tree and all")
-    eq(api.part_get(api.part_list()[1]).name, "Mine", "the part")
-    api.undo()
-    eq(#api.part_list(), 1, "undo goes back to the project's own earlier step, not the scratch one's")
-  end
-  do
-    paw.option.restore(start_options)
-    load()
-    null_backend()
-    fresh()
-    local t = paw.add_part({ name = "Keep" })
-    t:add_device("synth")
-    t:add_clip({
-      start = 0,
-      length = 4,
-      notes = { { pitch = "C4", start = 0, length = 1 }, { pitch = "E4", start = 1, length = 1 } },
-    })
-    paw.add_part({ name = "Other" })
-    paw.flush()
-    api.undo_checkpoint()
-    paw.transport.seek(6)
-    local before = state()
-    local recordings = listing(api.env().data_dir .. "/recordings")
-    local streamed = paw.opt.media_stream
-    paw.opt.media_stream = 2
-    local autosave = paw.opt.autosave
-    paw.opt.autosave = 30
+test("the doctor's input check sees both channels of the test input", function()
+  load()
+  null_backend()
+  fresh()
+  local r = run({ only = { "input" }, unattended = true })
+  local c = result(r, "input")
+  eq(c.status, "ok", c.summary)
+  eq(c.facts.channels, 2, "two channels")
+  eq(c.facts.silent_channels, "none", "none silent")
+  eq(c.measures.peak_1:find("%-1[0-9]%.%d dBFS") ~= nil, true, "a tone at about -12 dB: " .. c.measures.peak_1)
+end)
 
-    local asked, during = {}, nil
-    local r = run({
-      auto = function(prompt, check)
-        during = paw.opt.autosave
-        asked[#asked + 1] = prompt.question
-        for _, choice in ipairs(prompt.choices) do
-          if choice[1] == "y" then return "y" end
-        end
-        return "d"
-      end,
-    })
-    paw.opt.media_stream = streamed
-    eq(during, 0, "autosave was turned off while the doctor ran")
-    eq(paw.opt.autosave, 30, "and put back")
-    paw.opt.autosave = autosave
-    eq(#r.done >= 9, true, "every check ran")
-    eq(r.running, false, "the run is over")
-    eq(api.project_shelved(), false, "the person's project is back")
-    eq(state(), before, "and is exactly as it was: parts, clips, undo history, playhead")
-    eq(listing(api.env().data_dir .. "/recordings"), recordings, "the recordings directory is as it was")
-    eq(listing(T.scratch .. "/doctor"):find("tmp-", 1, true), nil, "the run's own files are gone")
-    eq(listing(T.scratch .. "/doctor"):find("open-project", 1, true), nil, "and the safety copy of the project")
-    eq(#asked > 0, true, "the person was asked things")
-    eq(paw.transport.recording, false, "not recording")
-    eq(paw.transport.playing, false, "not playing")
-  end
+test("the doctor's recording check records the test tone and takes it away", function()
+  load()
+  null_backend()
+  fresh()
+  local before = listing(api.env().data_dir .. "/recordings")
+  local r = run({ only = { "recording" }, unattended = true })
+  local c = result(r, "recording")
+  eq(c.status, "ok", c.summary)
+  eq(c.facts.take_format, "2 channels, 48000 Hz", "a stereo take")
+  eq(c.measures.peak_1:find("%-1[0-9]%.%d dBFS") ~= nil, true, "the tone is in it: " .. c.measures.peak_1)
+  eq(c.measures.playback_peak ~= "-120.0 dBFS", true, "and it was played back")
+  eq(listing(api.env().data_dir .. "/recordings"), before, "the file is gone")
+  eq(api.project_shelved(), false, "the scratch project is closed")
+end)
+
+test("the doctor's MIDI check records the port, channel, note and controller that arrived", function()
+  load()
+  null_backend()
+  fresh()
+  local sent = {}
+  local r = run({
+    only = { "midi" },
+    auto = function(prompt)
+      if sent[prompt.question] then return nil end
+      sent[prompt.question] = true
+      if prompt.question:find("key", 1, true) then
+        paw.midi.inject({ type = "note_on", pitch = 62, velocity = 99, channel = 3, port = "Keys A" })
+      else
+        paw.midi.inject({ type = "cc", number = 74, value = 0.5, channel = 3, port = "Keys A" })
+      end
+    end,
+  })
+  local c = result(r, "midi")
+  eq(c.status, "ok", c.summary)
+  local joined = table.concat(c.lines, "\n")
+  eq(joined:find("“Keys A”, channel 3, note 62, velocity 99", 1, true) ~= nil, true, joined)
+  eq(joined:find("controller 74", 1, true) ~= nil, true, joined)
+  eq(c.facts.note_port, "Keys A", "the port is a fact")
+end)
+
+test("the doctor's MIDI check fails when nothing arrives, without hanging", function()
+  load()
+  null_backend()
+  fresh()
+  local r = run({ only = { "midi" } })
+  eq(result(r, "midi").status, "fail", "nothing was played")
+end)
+
+test("midi.in names the port a message came from", function()
+  null_backend()
+  fresh()
+  local seen
+  local handler = paw.on("midi.in", function(event) seen = event end)
+  paw.midi.inject({ type = "note_on", pitch = 60, velocity = 100, port = "Keys A" })
+  paw.flush()
+  paw.off(handler)
+  eq(seen.port, "Keys A", "the port")
+  eq(seen.pitch, 60, "and the note")
+end)
+
+test("a project put aside comes back with its undo tree, and the scratch one is empty", function()
+  load()
+  null_backend()
+  fresh()
+  local t = paw.add_part({ name = "Mine" })
+  paw.flush()
+  api.undo_checkpoint()
+  t:add_clip({ start = 0, length = 4, notes = { { pitch = "C4", start = 0, length = 1 } } })
+  paw.flush()
+  api.undo_checkpoint()
+  local before = state()
+  api.project_shelve()
+  eq(api.project_shelved(), true, "put aside")
+  eq(#api.part_list(), 0, "an empty project in its place")
+  paw.add_part({ name = "scratch" })
+  paw.flush()
+  api.project_unshelve()
+  paw.flush()
+  eq(api.project_shelved(), false, "back")
+  eq(state(), before, "exactly as it was, undo tree and all")
+  eq(api.part_get(api.part_list()[1]).name, "Mine", "the part")
+  api.undo()
+  eq(#api.part_list(), 1, "undo goes back to the project's own earlier step, not the scratch one's")
+end)
+
+test("a whole doctor run leaves the open project exactly as it was, and nothing behind", function()
+  load()
+  null_backend()
+  fresh()
+  local t = paw.add_part({ name = "Keep" })
+  t:add_device("synth")
+  t:add_clip({
+    start = 0,
+    length = 4,
+    notes = { { pitch = "C4", start = 0, length = 1 }, { pitch = "E4", start = 1, length = 1 } },
+  })
+  paw.add_part({ name = "Other" })
+  paw.flush()
+  api.undo_checkpoint()
+  paw.transport.seek(6)
+  local before = state()
+  local recordings = listing(api.env().data_dir .. "/recordings")
+  local streamed = paw.opt.media_stream
+  paw.opt.media_stream = 2
+  local autosave = paw.opt.autosave
+  paw.opt.autosave = 30
+
+  local asked, during = {}, nil
+  local r = run({
+    auto = function(prompt, check)
+      during = paw.opt.autosave
+      asked[#asked + 1] = prompt.question
+      for _, choice in ipairs(prompt.choices) do
+        if choice[1] == "y" then return "y" end
+      end
+      return "d"
+    end,
+  })
+  paw.opt.media_stream = streamed
+  eq(during, 0, "autosave was turned off while the doctor ran")
+  eq(paw.opt.autosave, 30, "and put back")
+  paw.opt.autosave = autosave
+  eq(#r.done >= 9, true, "every check ran")
+  eq(r.running, false, "the run is over")
+  eq(api.project_shelved(), false, "the person's project is back")
+  eq(state(), before, "and is exactly as it was: parts, clips, undo history, playhead")
+  eq(listing(api.env().data_dir .. "/recordings"), recordings, "the recordings directory is as it was")
+  eq(listing(T.scratch .. "/doctor"):find("tmp-", 1, true), nil, "the run's own files are gone")
+  eq(listing(T.scratch .. "/doctor"):find("open-project", 1, true), nil, "and the safety copy of the project")
+  eq(#asked > 0, true, "the person was asked things")
+  eq(paw.transport.recording, false, "not recording")
+  eq(paw.transport.playing, false, "not playing")
 end)
 
 test("the doctor's dropout check runs, reports its numbers and takes its file away", function()
@@ -306,88 +297,82 @@ test("the doctor's dropout check runs, reports its numbers and takes its file aw
   eq(listing(T.scratch .. "/doctor"):find("tmp-", 1, true), nil, "the long file is gone")
 end, { live = "the check measures dropouts and the processor over seconds of real time" })
 
-test(
-  "a doctor check that errs or waits too long fails and is cleaned up, and a cancel mid-question writes the report",
-  function()
-    local start_options = paw.option.snapshot()
-    do
-      load()
-      null_backend()
-      fresh()
-      local seen
-      table.insert(doctor.checks, {
-        id = "bad",
-        name = "Bad",
-        run = function(ctx)
-          ctx:part({ name = "left behind" })
-          ctx:file(ctx:dir() .. "/x.wav")
-          io.open(ctx:dir() .. "/x.wav", "w"):close()
-          error("something broke")
-        end,
-      })
-      table.insert(doctor.checks, {
-        id = "after",
-        name = "After",
-        run = function(ctx)
-          ctx:scratch()
-          seen = #api.part_list()
-          return "ok", "looked"
-        end,
-      })
-      local r = run({ only = { "bad", "after" } })
-      table.remove(doctor.checks)
-      table.remove(doctor.checks)
-      eq(result(r, "bad").status, "fail", "the check failed")
-      eq(result(r, "bad").summary:find("something broke", 1, true) ~= nil, true, result(r, "bad").summary)
-      eq(result(r, "after").status, "ok", "the next one ran")
-      eq(seen, 0, "the part the first one added was removed")
-    end
-    do
-      paw.option.restore(start_options)
-      load()
-      null_backend()
-      fresh()
-      table.insert(doctor.checks, { id = "slow", name = "Slow", limit = 0.4, run = function(ctx) ctx:sleep(60000) end })
-      local r = run({ only = { "slow" } })
-      table.remove(doctor.checks)
-      eq(result(r, "slow").status, "fail", "stopped")
-      eq(result(r, "slow").summary:find("did not finish", 1, true) ~= nil, true, result(r, "slow").summary)
-    end
-    do
-      paw.option.restore(start_options)
-      load()
-      null_backend()
-      fresh()
-      paw.add_part({ name = "Keep" })
-      paw.flush()
-      api.undo_checkpoint()
-      local before = state()
-      table.insert(doctor.checks, {
-        id = "asks",
-        name = "Asks",
-        run = function(ctx)
-          ctx:part({ name = "temporary" })
-          ctx:ask("Will you answer?")
-          return "ok", "answered"
-        end,
-      })
-      table.insert(doctor.checks, { id = "never", name = "Never", run = function() return "ok", "ran" end })
-      local started = doctor.start({ only = { "asks", "never" } })
-      T.advance_until(function() return started.prompt end, "the question to be shown", 5000)
-      eq(doctor.answer("x"), false, "a key that is not an answer is not one")
-      eq(doctor.cancel(), true, "cancelled")
-      T.advance_until(function() return not started.running end, "the run to end", 5000)
-      table.remove(doctor.checks)
-      table.remove(doctor.checks)
-      eq(started.running, false, "ended")
-      eq(result(started, "asks").status, "skip", "the question was not answered")
-      eq(result(started, "never").summary, "cancelled", "the rest were not run")
-      eq(started.report ~= nil, true, "the report was written")
-      eq(text(started.report):find("cancelled", 1, true) ~= nil, true, "and says so")
-      eq(state(), before, "the project is as it was")
-    end
-  end
-)
+test("a doctor check that raises an error fails, and what it added is taken away", function()
+  load()
+  null_backend()
+  fresh()
+  local seen
+  table.insert(doctor.checks, {
+    id = "bad",
+    name = "Bad",
+    run = function(ctx)
+      ctx:part({ name = "left behind" })
+      ctx:file(ctx:dir() .. "/x.wav")
+      io.open(ctx:dir() .. "/x.wav", "w"):close()
+      error("something broke")
+    end,
+  })
+  table.insert(doctor.checks, {
+    id = "after",
+    name = "After",
+    run = function(ctx)
+      ctx:scratch()
+      seen = #api.part_list()
+      return "ok", "looked"
+    end,
+  })
+  local r = run({ only = { "bad", "after" } })
+  table.remove(doctor.checks)
+  table.remove(doctor.checks)
+  eq(result(r, "bad").status, "fail", "the check failed")
+  eq(result(r, "bad").summary:find("something broke", 1, true) ~= nil, true, result(r, "bad").summary)
+  eq(result(r, "after").status, "ok", "the next one ran")
+  eq(seen, 0, "the part the first one added was removed")
+end)
+
+test("a doctor check that waits too long is stopped at its limit", function()
+  load()
+  null_backend()
+  fresh()
+  table.insert(doctor.checks, { id = "slow", name = "Slow", limit = 0.4, run = function(ctx) ctx:sleep(60000) end })
+  local r = run({ only = { "slow" } })
+  table.remove(doctor.checks)
+  eq(result(r, "slow").status, "fail", "stopped")
+  eq(result(r, "slow").summary:find("did not finish", 1, true) ~= nil, true, result(r, "slow").summary)
+end)
+
+test("cancelling a doctor run mid-question ends it, cleans up and writes the report", function()
+  load()
+  null_backend()
+  fresh()
+  paw.add_part({ name = "Keep" })
+  paw.flush()
+  api.undo_checkpoint()
+  local before = state()
+  table.insert(doctor.checks, {
+    id = "asks",
+    name = "Asks",
+    run = function(ctx)
+      ctx:part({ name = "temporary" })
+      ctx:ask("Will you answer?")
+      return "ok", "answered"
+    end,
+  })
+  table.insert(doctor.checks, { id = "never", name = "Never", run = function() return "ok", "ran" end })
+  local started = doctor.start({ only = { "asks", "never" } })
+  T.advance_until(function() return started.prompt end, "the question to be shown", 5000)
+  eq(doctor.answer("x"), false, "a key that is not an answer is not one")
+  eq(doctor.cancel(), true, "cancelled")
+  T.advance_until(function() return not started.running end, "the run to end", 5000)
+  table.remove(doctor.checks)
+  table.remove(doctor.checks)
+  eq(started.running, false, "ended")
+  eq(result(started, "asks").status, "skip", "the question was not answered")
+  eq(result(started, "never").summary, "cancelled", "the rest were not run")
+  eq(started.report ~= nil, true, "the report was written")
+  eq(text(started.report):find("cancelled", 1, true) ~= nil, true, "and says so")
+  eq(state(), before, "the project is as it was")
+end)
 
 test("the doctor's report holds each check, the machine, and what changed since the last one", function()
   load()
@@ -476,59 +461,56 @@ test("paw doctor runs from the shell without the extension in the configuration"
   eq(listing(state .. "/paw/doctor"):find(".md", 1, true) ~= nil, true, "and one written to the state directory")
 end)
 
-test("the doctor's page and window show the checks and the question, and its buttons answer", function()
-  local start_options = paw.option.snapshot()
-  do
-    load()
-    null_backend()
-    fresh()
-    paw.ui.open("doctor", { title = "Doctor", width = 100, height = 30 })
-    paw.flush()
-    local screen = table.concat(api.ui_snapshot(110, 34), "\n")
-    eq(screen:find("The sound system", 1, true) ~= nil, true, "the list is on the page")
-    eq(screen:find("Plugins", 1, true) ~= nil, true, "all of it")
-    paw.ui.close()
-    paw.cmd("doctor")
-    eq(paw.ui.focused, "doctor", "with no terminal, the page has the keyboard")
-    eq(
-      paw.ui.visible("doctor") and require("paw.canvas").titles.doctor,
-      "Doctor",
-      "docked for a graphical frontend, under its title"
-    )
-    paw.cmd("doctor.close")
-    paw.flush()
-    eq(paw.ui.float, nil, "closed")
-    eq(paw.ui.focused, "arrange", "the keyboard is back")
-    eq(require("paw.canvas").open_views.doctor, nil, "and the window with it")
+test("the doctor's page lists the checks and the question being asked", function()
+  load()
+  null_backend()
+  fresh()
+  paw.ui.open("doctor", { title = "Doctor", width = 100, height = 30 })
+  paw.flush()
+  local screen = table.concat(api.ui_snapshot(110, 34), "\n")
+  eq(screen:find("The sound system", 1, true) ~= nil, true, "the list is on the page")
+  eq(screen:find("Plugins", 1, true) ~= nil, true, "all of it")
+  paw.ui.close()
+  paw.cmd("doctor")
+  eq(paw.ui.focused, "doctor", "with no terminal, the page has the keyboard")
+  eq(
+    paw.ui.visible("doctor") and require("paw.canvas").titles.doctor,
+    "Doctor",
+    "docked for a graphical frontend, under its title"
+  )
+  paw.cmd("doctor.close")
+  paw.flush()
+  eq(paw.ui.float, nil, "closed")
+  eq(paw.ui.focused, "arrange", "the keyboard is back")
+  eq(require("paw.canvas").open_views.doctor, nil, "and the window with it")
+end)
+
+test("the doctor's window paints the checks and its buttons answer the question", function()
+  load()
+  null_backend()
+  fresh()
+  paw.cmd("doctor")
+  local canvas = require("paw.canvas")
+  local words = {}
+  for _, op in ipairs(canvas.paint("doctor", 900, 560).ops) do
+    if op[1] == "t" then words[#words + 1] = op[4] end
   end
-  do
-    paw.option.restore(start_options)
-    load()
-    null_backend()
-    fresh()
-    paw.cmd("doctor")
-    local canvas = require("paw.canvas")
-    local words = {}
-    for _, op in ipairs(canvas.paint("doctor", 900, 560).ops) do
-      if op[1] == "t" then words[#words + 1] = op[4] end
-    end
-    eq(table.concat(words, "\n"):find("The sound system", 1, true) ~= nil, true, "the list")
-    eq(table.concat(words, "\n"):find("Run all", 1, true) ~= nil, true, "and the button")
-    table.insert(
-      doctor.checks,
-      { id = "asks", name = "Asks", run = function(ctx) return ctx:ask("Heard it?") == "y" and "ok" or "fail", "" end }
-    )
-    local started = doctor.start({ only = { "asks" } })
-    T.advance_until(function() return started.prompt end, "the question to be shown", 5000)
-    local at
-    for _, op in ipairs(canvas.paint("doctor", 900, 560).ops) do
-      if op[1] == "t" and op[4]:find("yes  (y)", 1, true) then at = op end
-    end
-    eq(at ~= nil, true, "a button for yes")
-    canvas.pointer("doctor", { kind = "down", button = "left", x = at[2] + 2, y = at[3] + 2 })
-    T.advance_until(function() return not started.running end, "the run to end", 5000)
-    table.remove(doctor.checks)
-    eq(result(started, "asks").status, "ok", "a click on the button answered")
-    paw.cmd("doctor.close")
+  eq(table.concat(words, "\n"):find("The sound system", 1, true) ~= nil, true, "the list")
+  eq(table.concat(words, "\n"):find("Run all", 1, true) ~= nil, true, "and the button")
+  table.insert(
+    doctor.checks,
+    { id = "asks", name = "Asks", run = function(ctx) return ctx:ask("Heard it?") == "y" and "ok" or "fail", "" end }
+  )
+  local started = doctor.start({ only = { "asks" } })
+  T.advance_until(function() return started.prompt end, "the question to be shown", 5000)
+  local at
+  for _, op in ipairs(canvas.paint("doctor", 900, 560).ops) do
+    if op[1] == "t" and op[4]:find("yes  (y)", 1, true) then at = op end
   end
+  eq(at ~= nil, true, "a button for yes")
+  canvas.pointer("doctor", { kind = "down", button = "left", x = at[2] + 2, y = at[3] + 2 })
+  T.advance_until(function() return not started.running end, "the run to end", 5000)
+  table.remove(doctor.checks)
+  eq(result(started, "asks").status, "ok", "a click on the button answered")
+  paw.cmd("doctor.close")
 end)

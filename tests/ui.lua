@@ -43,42 +43,39 @@ test("the bottom line shows the keys for the focused view, and gives way to mess
   paw.opt.keybar = true
 end)
 
-test("a new project says how to begin, and the welcome page keeps each key apart from what it does", function()
-  local start_options = paw.option.snapshot()
-  do
-    fresh()
-    -- The master's meter is on the screen: the sound of an earlier test falls first.
-    T.until_meters_at_rest()
-    with_tutor()
-    paw.cmd("view.only")
-    paw.ui.message = nil
-    expect_screen("welcome", 80, 20)
-    paw.add_part({ name = "one" })
-    paw.flush()
-    expect_screen("one_part", 80, 20)
-  end
-  do
-    paw.option.restore(start_options)
-    fresh()
-    with_tutor()
-    paw.cmd("view.only")
-    paw.ui.message = nil
-    -- The rows of the page only: the ruler and the master are in "welcome".
-    expect_screen("welcome_60", 60, 20, { rows = { 3, 16 } })
-    expect_screen("welcome_120", 120, 20, { rows = { 3, 16 } })
-    -- A leader of the user's makes the widest key of the page.
-    T.keys(":set leader=<lt>C-A-S-Space><CR>")
-    paw.ui.message = nil
-    local keys = { "o", "a", "i Enter", "Ctrl-Alt-Shift-Space Space", "Ctrl-Alt-Shift-Space f:", ":help" }
-    for _, width in ipairs({ 60, 80, 120 }) do
-      local rows = api.ui_snapshot(width, 24)
-      for _, key in ipairs(keys) do
-        local apart = false
-        for _, row in ipairs(rows) do
-          apart = apart or row:find("^%s+" .. key:gsub("%p", "%%%0") .. "%s%s+%S") ~= nil
-        end
-        eq(apart, true, string.format("at %d columns, two spaces at least after the key %q", width, key))
+test("a new project says how to begin", function()
+  fresh()
+  -- The master's meter is on the screen: the sound of an earlier test falls first.
+  T.until_meters_at_rest()
+  with_tutor()
+  paw.cmd("view.only")
+  paw.ui.message = nil
+  expect_screen("welcome", 80, 20)
+  paw.add_part({ name = "one" })
+  paw.flush()
+  expect_screen("one_part", 80, 20)
+end)
+
+test("the welcome page keeps each key apart from what it does, at any width and key length", function()
+  fresh()
+  with_tutor()
+  paw.cmd("view.only")
+  paw.ui.message = nil
+  -- The rows of the page only: the ruler and the master are in "welcome".
+  expect_screen("welcome_60", 60, 20, { rows = { 3, 16 } })
+  expect_screen("welcome_120", 120, 20, { rows = { 3, 16 } })
+  -- A leader of the user's makes the widest key of the page.
+  T.keys(":set leader=<lt>C-A-S-Space><CR>")
+  paw.ui.message = nil
+  local keys = { "o", "a", "i Enter", "Ctrl-Alt-Shift-Space Space", "Ctrl-Alt-Shift-Space f:", ":help" }
+  for _, width in ipairs({ 60, 80, 120 }) do
+    local rows = api.ui_snapshot(width, 24)
+    for _, key in ipairs(keys) do
+      local apart = false
+      for _, row in ipairs(rows) do
+        apart = apart or row:find("^%s+" .. key:gsub("%p", "%%%0") .. "%s%s+%S") ~= nil
       end
+      eq(apart, true, string.format("at %d columns, two spaces at least after the key %q", width, key))
     end
   end
 end)
@@ -111,34 +108,31 @@ test("clips show their notes, and the piano roll its keyboard and velocities", f
   paw.ui.focus("arrange")
 end)
 
-test("parts take colours in turn, by name, or the one they are given", function()
-  local start_options = paw.option.snapshot()
-  do
-    fresh()
-    local a, b = paw.add_part({ name = "a" }), paw.add_part({ name = "b" })
-    local first, second = paw.draw.part_colour(a:get(), 1), paw.draw.part_colour(b:get(), 2)
-    eq(first ~= second, true, "two parts, two colours")
-    a.color = "#123456"
-    eq(paw.draw.part_colour(a:get(), 1), "#123456", "a part's own colour wins")
-    local hue = paw.draw.hue("#123456")
-    eq(type(hue.title), "string", "shades of it are highlight groups")
-    eq(hue.title, paw.draw.hue("#123456").title, "made once")
-    eq(paw.draw.mix("#000000", "#ffffff", 0.5), "#808080", "colours mix")
-  end
-  do
-    paw.option.restore(start_options)
-    fresh()
-    local t = paw.add_part({ name = "t" })
-    paw.cursor.set_part(t)
-    paw.cmd("part.color", { "teal" })
-    eq(t.color, require("paw.theme").hues[6], "a name from the theme")
-    paw.cmd("part.color", { "#ff8800" })
-    eq(t.color, "#ff8800", "or any colour")
-    paw.cmd("part.color", { "puce" })
-    eq(t.color, "#ff8800", "a name it does not know changes nothing")
-    paw.cmd("part.color", { "none" })
-    eq(t.color, nil, "and none goes back to the theme's")
-  end
+test("parts take colours in turn, or the one they are given", function()
+  fresh()
+  local a, b = paw.add_part({ name = "a" }), paw.add_part({ name = "b" })
+  local first, second = paw.draw.part_colour(a:get(), 1), paw.draw.part_colour(b:get(), 2)
+  eq(first ~= second, true, "two parts, two colours")
+  a.color = "#123456"
+  eq(paw.draw.part_colour(a:get(), 1), "#123456", "a part's own colour wins")
+  local hue = paw.draw.hue("#123456")
+  eq(type(hue.title), "string", "shades of it are highlight groups")
+  eq(hue.title, paw.draw.hue("#123456").title, "made once")
+  eq(paw.draw.mix("#000000", "#ffffff", 0.5), "#808080", "colours mix")
+end)
+
+test("a part is given a colour by name", function()
+  fresh()
+  local t = paw.add_part({ name = "t" })
+  paw.cursor.set_part(t)
+  paw.cmd("part.color", { "teal" })
+  eq(t.color, require("paw.theme").hues[6], "a name from the theme")
+  paw.cmd("part.color", { "#ff8800" })
+  eq(t.color, "#ff8800", "or any colour")
+  paw.cmd("part.color", { "puce" })
+  eq(t.color, "#ff8800", "a name it does not know changes nothing")
+  paw.cmd("part.color", { "none" })
+  eq(t.color, nil, "and none goes back to the theme's")
 end)
 
 test("Tab completes what a command takes, after its name", function()
@@ -176,165 +170,146 @@ local function parts_song(n)
   T.until_meters_at_rest()
 end
 
-test(
-  "parts fit their height to the screen and the headers their width, and part_height auto fits 7 or 11 parts on 100 by 30",
-  function()
-    local start_options = paw.option.snapshot()
-    do
-      fresh()
-      paw.cmd("view.only")
-      local arrange = paw.ui.views:get("arrange")
-      for i = 1, 2 do
-        paw.add_part({ name = "t" .. i })
-      end
-      paw.flush()
-      eq(arrange:layout(120, 34).th, 3, "two parts on a tall screen get three rows each, the most")
-      for i = 3, 12 do
-        paw.add_part({ name = "t" .. i })
-      end
-      paw.flush()
-      eq(arrange:layout(120, 34).th, 2, "twelve get two, so that all of them fit")
-      for i = 13, 40 do
-        paw.add_part({ name = "t" .. i })
-      end
-      paw.flush()
-      local many = arrange:layout(120, 34)
-      eq(many.th .. " " .. many.rows[1].h, "1 1", "forty get one, the least")
-      eq(#many.rows < 40, true, "and scroll")
-      paw.opt.part_height = 2
-      eq(arrange:layout(120, 34).th, 2, "a number in the option wins")
-      paw.opt.part_height = "auto"
-      eq(arrange.header_width(150), 26, "26 columns of header from 120 wide")
-      eq(arrange.header_width(110), 22, "22 from 100")
-      eq(arrange.header_width(85), 18, "18 from 80")
-      eq(arrange.header_width(70), 12, "12 below")
-    end
-    do
-      paw.option.restore(start_options)
-      parts_song(7)
-      eq(paw.opt.part_height, "auto", "the option of a new start")
-      expect_screen("seven_parts", 100, 30, { rows = { 1, 28 }, styles = false })
-    end
-    do
-      paw.option.restore(start_options)
-      parts_song(11)
-      expect_screen("eleven_parts", 100, 30, { rows = { 1, 28 }, styles = false })
-    end
+test("parts fit their height to the screen, and the headers their width", function()
+  fresh()
+  paw.cmd("view.only")
+  local arrange = paw.ui.views:get("arrange")
+  for i = 1, 2 do
+    paw.add_part({ name = "t" .. i })
   end
-)
-
-test("a part's header shows its input and level, I lists the inputs, and the chips read M S R I", function()
-  local start_options = paw.option.snapshot()
-  do
-    api.engine_restart({ test_input = { frequency = 440, level = -12, channels = 2 } })
-    local ok, err = pcall(function()
-      fresh()
-      paw.cmd("view.only")
-      paw.ui.focus("arrange")
-      -- The input is on the fourth row of a part's header.
-      paw.opt.part_height = 4
-      local t = paw.add_part({ name = "Gtr" })
-      t.input = "1/2"
-      T.next_block(10)
-      local text = screen(150, 36)
-      eq(text:find("test signal · 1/2", 1, true) ~= nil, true, "the input by device and channels:\n" .. text)
-      eq(text:find("M S R I", 1, true) ~= nil, true, "I for monitoring after mute, solo and arm")
-      local glyph = paw.ui.views:get("arrange").level_glyph(paw.audio.level(t:get()))
-      eq(glyph ~= "·", true, "the level shows before the part is armed or monitored")
-      eq(text:find(glyph .. " test signal", 1, true) ~= nil, true, "in front of the input")
-    end)
-    api.engine_restart({})
-    assert(ok, err)
+  paw.flush()
+  eq(arrange:layout(120, 34).th, 3, "two parts on a tall screen get three rows each, the most")
+  for i = 3, 12 do
+    paw.add_part({ name = "t" .. i })
   end
-  do
-    paw.option.restore(start_options)
-    api.engine_restart({ test_input = { frequency = 440, level = -12, channels = 2 } })
-    local ok, err = pcall(function()
-      fresh()
-      paw.ui.focus("arrange")
-      local t = paw.add_part({ name = "Gtr" })
-      paw.cursor.set_part(t)
-      paw.keymap.feed("I")
-      local text = screen()
-      eq(text:find("Input of Gtr", 1, true) ~= nil, true, "a picker:\n" .. text)
-      eq(text:find("Monitor", 1, true) ~= nil, true, "with monitoring first")
-      eq(text:find("MIDI channel", 1, true) ~= nil, true, "and MIDI under its own heading")
-      paw.keymap.feed("1/2<CR>")
-      eq(t.input, "1/2", "typing part of one and Enter chooses it")
-    end)
-    paw.ui.close()
-    api.engine_restart({})
-    assert(ok, err)
+  paw.flush()
+  eq(arrange:layout(120, 34).th, 2, "twelve get two, so that all of them fit")
+  for i = 13, 40 do
+    paw.add_part({ name = "t" .. i })
   end
-  do
-    paw.option.restore(start_options)
-    fresh()
-    paw.cmd("view.only")
-    local t = paw.add_part({ name = "Gtr" })
-    t.mute = true
-    paw.flush()
-    expect_screen("chips", 150, 36, { rows = { 2, 4 }, cols = { 1, 28 } })
-  end
+  paw.flush()
+  local many = arrange:layout(120, 34)
+  eq(many.th .. " " .. many.rows[1].h, "1 1", "forty get one, the least")
+  eq(#many.rows < 40, true, "and scroll")
+  paw.opt.part_height = 2
+  eq(arrange:layout(120, 34).th, 2, "a number in the option wins")
+  paw.opt.part_height = "auto"
+  eq(arrange.header_width(150), 26, "26 columns of header from 120 wide")
+  eq(arrange.header_width(110), 22, "22 from 100")
+  eq(arrange.header_width(85), 18, "18 from 80")
+  eq(arrange.header_width(70), 12, "12 below")
 end)
 
-test(
-  "colours fall back to the 256 without 24-bit colour, a refused group does not fail again, and ascii draws plain ASCII",
-  function()
-    local start_options = paw.option.snapshot()
-    do
-      local draw = paw.draw
-      eq(draw.nearest256("#ff0000"), 196, "pure red is in the cube")
-      eq(draw.nearest256("#5fafd7"), 74, "a colour of the cube is itself")
-      eq(draw.nearest256("#101216"), 233, "a near-black grey is a grey")
-      eq(draw.nearest256("#8a91a3"), 246, "a cool grey stays grey, not lilac")
-      local _, shade = draw.nearest256("#647133")
-      eq(
-        not (shade:sub(2, 3) == shade:sub(4, 5) and shade:sub(4, 5) == shade:sub(6, 7)),
-        true,
-        "a dull olive keeps a hue: " .. shade
-      )
-      local def = draw.term_def({ fg = "#ff0000", bg = "#101216", bold = true }, false)
-      eq(def.fg .. " " .. def.bg .. " " .. tostring(def.bold), "196 233 true", "a group's colours become numbers")
-      eq(draw.term_def({ fg = "#ff0000" }, true).fg, "#ff0000", "and stay as they are with 24-bit colour")
-      paw.opt.termcolors = "256"
-      eq(draw.truecolor(), false, "the option forces 256")
-      paw.opt.termcolors = "true"
-      eq(draw.truecolor(), true, "or 24-bit")
-      paw.opt.termcolors = "auto"
-    end
-    do
-      paw.option.restore(start_options)
-      eq(pcall(paw.ui.hl, {}, {}), false, "a table is not a group's name")
-      -- The runner fails the test if the change of colours reports an error.
-      paw.opt.termcolors = "256"
-      paw.opt.termcolors = "auto"
-    end
-    do
-      paw.option.restore(start_options)
-      fresh()
-      -- The master's meter is on the screen: the sound of an earlier test falls first.
-      T.until_meters_at_rest()
-      paw.cmd("view.only")
-      local t = paw.add_part({ name = "t" })
-      t:add_clip({ start = 0, length = 4, name = "c", notes = { { pitch = 60, start = 0, length = 1 } } })
-      paw.flush()
-      paw.ui.message = nil -- a message is text someone wrote, not drawing
-      -- A screen drawn first in box drawing: what the status line keeps of it
-      -- does not come back when the option changes.
-      api.ui_snapshot(120, 30)
-      paw.opt.ascii = true
-      local text = table.concat(api.ui_snapshot(120, 30), "\n")
-      expect_screen("ascii", 60, 16, { styles = false })
-      paw.opt.ascii = false
-      eq(text:find("[\128-\255]"), nil, "no character outside ASCII:\n" .. text)
-      eq(
-        table.concat(api.ui_snapshot(120, 30), "\n"):find("│", 1, true) ~= nil,
-        true,
-        "and back to box drawing after"
-      )
-    end
-  end
-)
+test("with part_height auto, every part of a song of 7 fits on 100 by 30, three rows each", function()
+  parts_song(7)
+  eq(paw.opt.part_height, "auto", "the option of a new start")
+  expect_screen("seven_parts", 100, 30, { rows = { 1, 28 }, styles = false })
+end)
+
+test("with part_height auto, a song of 11 parts gets two rows a part and fits on 100 by 30", function()
+  parts_song(11)
+  expect_screen("eleven_parts", 100, 30, { rows = { 1, 28 }, styles = false })
+end)
+
+test("a part's header shows its input, the level arriving there, and a monitor switch", function()
+  api.engine_restart({ test_input = { frequency = 440, level = -12, channels = 2 } })
+  local ok, err = pcall(function()
+    fresh()
+    paw.cmd("view.only")
+    paw.ui.focus("arrange")
+    -- The input is on the fourth row of a part's header.
+    paw.opt.part_height = 4
+    local t = paw.add_part({ name = "Gtr" })
+    t.input = "1/2"
+    T.next_block(10)
+    local text = screen(150, 36)
+    eq(text:find("test signal · 1/2", 1, true) ~= nil, true, "the input by device and channels:\n" .. text)
+    eq(text:find("M S R I", 1, true) ~= nil, true, "I for monitoring after mute, solo and arm")
+    local glyph = paw.ui.views:get("arrange").level_glyph(paw.audio.level(t:get()))
+    eq(glyph ~= "·", true, "the level shows before the part is armed or monitored")
+    eq(text:find(glyph .. " test signal", 1, true) ~= nil, true, "in front of the input")
+  end)
+  api.engine_restart({})
+  assert(ok, err)
+end)
+
+test("I opens a list of the part's inputs to choose from", function()
+  api.engine_restart({ test_input = { frequency = 440, level = -12, channels = 2 } })
+  local ok, err = pcall(function()
+    fresh()
+    paw.ui.focus("arrange")
+    local t = paw.add_part({ name = "Gtr" })
+    paw.cursor.set_part(t)
+    paw.keymap.feed("I")
+    local text = screen()
+    eq(text:find("Input of Gtr", 1, true) ~= nil, true, "a picker:\n" .. text)
+    eq(text:find("Monitor", 1, true) ~= nil, true, "with monitoring first")
+    eq(text:find("MIDI channel", 1, true) ~= nil, true, "and MIDI under its own heading")
+    paw.keymap.feed("1/2<CR>")
+    eq(t.input, "1/2", "typing part of one and Enter chooses it")
+  end)
+  paw.ui.close()
+  api.engine_restart({})
+  assert(ok, err)
+end)
+
+test("the selected part's chips read M S R I, lit when on", function()
+  fresh()
+  paw.cmd("view.only")
+  local t = paw.add_part({ name = "Gtr" })
+  t.mute = true
+  paw.flush()
+  expect_screen("chips", 150, 36, { rows = { 2, 4 }, cols = { 1, 28 } })
+end)
+
+test("colours fall back to the nearest of the 256 when the terminal has no 24-bit colour", function()
+  local draw = paw.draw
+  eq(draw.nearest256("#ff0000"), 196, "pure red is in the cube")
+  eq(draw.nearest256("#5fafd7"), 74, "a colour of the cube is itself")
+  eq(draw.nearest256("#101216"), 233, "a near-black grey is a grey")
+  eq(draw.nearest256("#8a91a3"), 246, "a cool grey stays grey, not lilac")
+  local _, shade = draw.nearest256("#647133")
+  eq(
+    not (shade:sub(2, 3) == shade:sub(4, 5) and shade:sub(4, 5) == shade:sub(6, 7)),
+    true,
+    "a dull olive keeps a hue: " .. shade
+  )
+  local def = draw.term_def({ fg = "#ff0000", bg = "#101216", bold = true }, false)
+  eq(def.fg .. " " .. def.bg .. " " .. tostring(def.bold), "196 233 true", "a group's colours become numbers")
+  eq(draw.term_def({ fg = "#ff0000" }, true).fg, "#ff0000", "and stay as they are with 24-bit colour")
+  paw.opt.termcolors = "256"
+  eq(draw.truecolor(), false, "the option forces 256")
+  paw.opt.termcolors = "true"
+  eq(draw.truecolor(), true, "or 24-bit")
+  paw.opt.termcolors = "auto"
+end)
+
+test("a highlight group that paw refused does not fail again when termcolors changes", function()
+  eq(pcall(paw.ui.hl, {}, {}), false, "a table is not a group's name")
+  -- The runner fails the test if the change of colours reports an error.
+  paw.opt.termcolors = "256"
+  paw.opt.termcolors = "auto"
+end)
+
+test("with paw.opt.ascii the screen is drawn in plain ASCII", function()
+  fresh()
+  -- The master's meter is on the screen: the sound of an earlier test falls first.
+  T.until_meters_at_rest()
+  paw.cmd("view.only")
+  local t = paw.add_part({ name = "t" })
+  t:add_clip({ start = 0, length = 4, name = "c", notes = { { pitch = 60, start = 0, length = 1 } } })
+  paw.flush()
+  paw.ui.message = nil -- a message is text someone wrote, not drawing
+  -- A screen drawn first in box drawing: what the status line keeps of it
+  -- does not come back when the option changes.
+  api.ui_snapshot(120, 30)
+  paw.opt.ascii = true
+  local text = table.concat(api.ui_snapshot(120, 30), "\n")
+  expect_screen("ascii", 60, 16, { styles = false })
+  paw.opt.ascii = false
+  eq(text:find("[\128-\255]"), nil, "no character outside ASCII:\n" .. text)
+  eq(table.concat(api.ui_snapshot(120, 30), "\n"):find("│", 1, true) ~= nil, true, "and back to box drawing after")
+end)
 
 --- A wave of `seconds` at 48 kHz in the test's folder, whose level in each
 --- half second is the next of `levels`, round and round.
@@ -347,179 +322,167 @@ local function stepped_wave(name, seconds, levels)
   return T.write_wav(T.scratch .. "/" .. name .. ".wav", samples)
 end
 
-test(
-  "the status line keeps its segments by width, says what a selection holds, and a screen too small says so",
-  function()
-    local start_options = paw.option.snapshot()
-    do
-      fresh()
-      paw.cmd("view.only")
-      paw.add_part({ name = "t" })
-      paw.flush()
-      local wide = status_line(150, 40)
-      eq(wide:find("NORMAL", 1, true) ~= nil, true, "the mode in full: " .. wide)
-      eq(wide:find("grid 1/4", 1, true) ~= nil, true, "the grid as a note value at 150: " .. wide)
-      eq(wide:find("cpu", 1, true) ~= nil, true, "the engine's load at 150")
-      eq(wide:find("48k", 1, true) ~= nil, true, "and the engine at 150")
-      local mid = status_line(95, 40)
-      eq(mid:find("grid", 1, true), nil, "no grid under 100: " .. mid)
-      eq(mid:find("48k", 1, true), nil, "no engine under 120")
-      eq(mid:find("cpu", 1, true) ~= nil, true, "the load down to 90")
-      -- Under 80 a short mode, under 90 no load, down to 70 the tempo.
-      expect_screen("status_narrow", 70, 20, { rows = { 19, 19 } })
-      paw.project.name = "a rather long name for a song that goes on and on"
-      local cut = status_line(70, 20)
-      eq(cut:find("a rather", 1, true) ~= nil, true, "a long name is cut, not dropped: " .. cut)
-      eq(api.str_width(cut) <= 70, true, "and the line still fits")
-      -- Toggles show only while they are on.
-      eq(wide:find("loop", 1, true), nil, "no loop while it is off")
-      paw.transport.loop_start, paw.transport.loop_end, paw.transport.loop_enabled = 8, 16, true
-      eq(status_line(150, 40):find("loop 3", 1, true) ~= nil, true, "the loop's bars while it is on")
-      paw.transport.loop_enabled = false
-    end
-    do
-      paw.option.restore(start_options)
-      fresh()
-      paw.cmd("view.only")
-      paw.opt.zoom, paw.opt.grid = 1, 4
-      for _, name in ipairs({ "a", "b", "c" }) do
-        paw.add_part({ name = name })
-      end
-      -- Each from bar 3 of the first part: bars 3 and 4 of it, the first two
-      -- parts, then bars 3 and 4 of all three.
-      local status = { rows = { 11, 11 }, cols = { 1, 64 } }
-      T.keys("gg0llvl")
-      expect_screen("selection_time", 80, 12, status)
-      T.keys("<Esc>gg0llVj")
-      expect_screen("selection_parts", 80, 12, status)
-      T.keys("<Esc>gg0ll<C-v>2jl")
-      expect_screen("selection_block", 80, 12, status)
-      T.keys("<Esc>")
-    end
-    do
-      paw.option.restore(start_options)
-      fresh()
-      paw.ui.message = nil
-      expect_screen("too_small", 52, 14)
-      eq(table.concat(api.ui_snapshot(60, 16), "\n"):find("too small", 1, true), nil, "60 by 16 is enough")
-    end
-  end
-)
+test("the status line keeps its segments by width and never drops the project's name", function()
+  fresh()
+  paw.cmd("view.only")
+  paw.add_part({ name = "t" })
+  paw.flush()
+  local wide = status_line(150, 40)
+  eq(wide:find("NORMAL", 1, true) ~= nil, true, "the mode in full: " .. wide)
+  eq(wide:find("grid 1/4", 1, true) ~= nil, true, "the grid as a note value at 150: " .. wide)
+  eq(wide:find("cpu", 1, true) ~= nil, true, "the engine's load at 150")
+  eq(wide:find("48k", 1, true) ~= nil, true, "and the engine at 150")
+  local mid = status_line(95, 40)
+  eq(mid:find("grid", 1, true), nil, "no grid under 100: " .. mid)
+  eq(mid:find("48k", 1, true), nil, "no engine under 120")
+  eq(mid:find("cpu", 1, true) ~= nil, true, "the load down to 90")
+  -- Under 80 a short mode, under 90 no load, down to 70 the tempo.
+  expect_screen("status_narrow", 70, 20, { rows = { 19, 19 } })
+  paw.project.name = "a rather long name for a song that goes on and on"
+  local cut = status_line(70, 20)
+  eq(cut:find("a rather", 1, true) ~= nil, true, "a long name is cut, not dropped: " .. cut)
+  eq(api.str_width(cut) <= 70, true, "and the line still fits")
+  -- Toggles show only while they are on.
+  eq(wide:find("loop", 1, true), nil, "no loop while it is off")
+  paw.transport.loop_start, paw.transport.loop_end, paw.transport.loop_enabled = 8, 16, true
+  eq(status_line(150, 40):find("loop 3", 1, true) ~= nil, true, "the loop's bars while it is on")
+  paw.transport.loop_enabled = false
+end)
 
-test(
-  "each cell of a clip and of a take lane shows its own time, also with loops, warp markers and controller curves",
-  function()
-    local start_options = paw.option.snapshot()
-    do
-      fresh()
-      paw.cmd("view.only")
-      paw.opt.zoom, paw.opt.part_height = 1, 4
-      -- Two MIDI clips side by side, each with a note on its first beat; the
-      -- first starts under the stopped playhead.
-      local keys = paw.add_part({ name = "keys" })
-      for _, start in ipairs({ 0, 4 }) do
-        keys:add_clip({ name = "riff", start = start, length = 4, notes = { { pitch = 60, start = 0, length = 1 } } })
-      end
-      -- An audio clip whose sound starts at once, a beat after the playhead.
-      local samples = {}
-      for i = 1, 48000 * 2 do
-        samples[i] = 0.5 * math.sin(i / 20)
-      end
-      local voice = paw.add_part({ name = "voice" })
-      voice:add_clip({
-        name = "vox",
-        file = T.write_wav(T.scratch .. "/first-cell.wav", samples),
-        start = 1,
-        length = 4,
-      })
-      paw.flush()
-      paw.ui.message = nil
-      -- The parts' rows of the timeline, from the rule before it (column 15).
-      T.keys("gg0")
-      expect_screen("first_cell_zoom1", 60, 16, { rows = { 2, 9 }, cols = { 15, 31 } })
-      T.keys("zizi")
-      eq(paw.opt.zoom, 4, "two zi zoom to 4 columns a beat")
-      expect_screen("first_cell_zoom4", 60, 16, { rows = { 2, 9 }, cols = { 15, 47 } })
-    end
-    do
-      paw.option.restore(start_options)
-      fresh()
-      paw.cmd("view.only")
-      paw.opt.zoom, paw.opt.part_height = 2, 3
-      -- A MIDI clip whose first take has two notes and whose second (playing)
-      -- has one, and an audio clip whose takes are loud in turns.
-      local keys = paw.add_part({ name = "keys" })
-      local riff = keys:add_clip({
-        name = "riff",
-        start = 0,
-        length = 4,
-        notes = { { pitch = 60, start = 0, length = 1 }, { pitch = 64, start = 2, length = 1 } },
-      })
-      paw.takes.new(riff.id)
-      riff:set_notes({ { pitch = 67, start = 1, length = 1 } })
-      local voice = paw.add_part({ name = "voice" })
-      local vox = voice:add_clip({ name = "vox", file = stepped_wave("loud-quiet", 2, { 0.9, 0.05 }), start = 0 })
-      paw.takes.new(vox.id)
-      api.clip_set(vox.id, { file = stepped_wave("quiet-loud", 2, { 0.05, 0.9 }) })
-      api.undo_checkpoint()
-      paw.flush()
-      T.keys("gg0zt")
-      T.keys("Gzt")
-      paw.ui.message = nil
-      expect_screen("take_lanes", 60, 24, { rows = { 2, 15 }, cols = { 1, 27 } })
-    end
-    do
-      paw.option.restore(start_options)
-      fresh()
-      paw.cmd("view.only")
-      paw.opt.zoom, paw.opt.part_height = 1, 3
-      local synth = paw.add_part({ name = "synth" })
-      local clip =
-        synth:add_clip({ name = "pad", start = 0, length = 16, notes = { { pitch = 60, start = 0, length = 16 } } })
-      -- The mod wheel rises from beat 6, is up at beat 10, and falls at 14.
-      clip:set_controls({
-        { start = 6, type = "cc", number = 1, value = 0.25 },
-        { start = 8, type = "cc", number = 1, value = 0.5 },
-        { start = 10, type = "cc", number = 1, value = 1 },
-        { start = 14, type = "cc", number = 1, value = 0 },
-      })
-      paw.groups.link(paw.groups.make({ synth }, "band"), true)
-      api.undo_checkpoint()
-      paw.flush()
-      -- The meters in the headers show no sound of a test before.
-      T.until_meters_at_rest()
-      T.keys("gg0")
-      paw.ui.message = nil
-      expect_screen("controller_moves", 60, 16, { rows = { 2, 7 }, cols = { 1, 33 } })
-    end
-    do
-      paw.option.restore(start_options)
-      fresh()
-      paw.cmd("view.only")
-      paw.opt.zoom, paw.opt.part_height = 2, 4
-      -- A beat that repeats each bar, a note on the first beat of each repeat.
-      local drums = paw.add_part({ name = "drums" })
-      local beat = drums:add_clip({
-        name = "beat",
-        start = 0,
-        length = 4,
-        notes = { { pitch = 36, start = 0, length = 1 }, { pitch = 38, start = 2, length = 1 } },
-      })
-      paw.stretch.loop(beat.id, true)
-      beat.length = 12
-      -- Sound that is loud on each beat, with a warp marker on beat 2.
-      local voice = paw.add_part({ name = "voice" })
-      local vox = voice:add_clip({ name = "vox", file = stepped_wave("beats", 4, { 0.9, 0.05 }), start = 0 })
-      vox.stretch_mode = "tonal"
-      paw.stretch.warp_add(vox.id, 2)
-      -- The clip plays through the stretcher, which makes its sound first.
-      paw.flush()
-      T.until_(function() return not api.clip_get(vox.id).stretching end, "the clip's sound is made")
-      api.undo_checkpoint()
-      paw.flush()
-      T.keys("gg0")
-      paw.ui.message = nil
-      expect_screen("repeats_and_warps", 60, 16, { rows = { 2, 9 }, cols = { 15, 47 } })
-    end
+test("the status line says how much a selection holds, the same in each visual mode", function()
+  fresh()
+  paw.cmd("view.only")
+  paw.opt.zoom, paw.opt.grid = 1, 4
+  for _, name in ipairs({ "a", "b", "c" }) do
+    paw.add_part({ name = name })
   end
-)
+  -- Each from bar 3 of the first part: bars 3 and 4 of it, the first two
+  -- parts, then bars 3 and 4 of all three.
+  local status = { rows = { 11, 11 }, cols = { 1, 64 } }
+  T.keys("gg0llvl")
+  expect_screen("selection_time", 80, 12, status)
+  T.keys("<Esc>gg0llVj")
+  expect_screen("selection_parts", 80, 12, status)
+  T.keys("<Esc>gg0ll<C-v>2jl")
+  expect_screen("selection_block", 80, 12, status)
+  T.keys("<Esc>")
+end)
+
+test("a screen too small to draw on says so, with the status line", function()
+  fresh()
+  paw.ui.message = nil
+  expect_screen("too_small", 52, 14)
+  eq(table.concat(api.ui_snapshot(60, 16), "\n"):find("too small", 1, true), nil, "60 by 16 is enough")
+end)
+
+test("each cell of a clip shows its own time: the first note and the first sound fill the first cell", function()
+  fresh()
+  paw.cmd("view.only")
+  paw.opt.zoom, paw.opt.part_height = 1, 4
+  -- Two MIDI clips side by side, each with a note on its first beat; the
+  -- first starts under the stopped playhead.
+  local keys = paw.add_part({ name = "keys" })
+  for _, start in ipairs({ 0, 4 }) do
+    keys:add_clip({ name = "riff", start = start, length = 4, notes = { { pitch = 60, start = 0, length = 1 } } })
+  end
+  -- An audio clip whose sound starts at once, a beat after the playhead.
+  local samples = {}
+  for i = 1, 48000 * 2 do
+    samples[i] = 0.5 * math.sin(i / 20)
+  end
+  local voice = paw.add_part({ name = "voice" })
+  voice:add_clip({
+    name = "vox",
+    file = T.write_wav(T.scratch .. "/first-cell.wav", samples),
+    start = 1,
+    length = 4,
+  })
+  paw.flush()
+  paw.ui.message = nil
+  -- The parts' rows of the timeline, from the rule before it (column 15).
+  T.keys("gg0")
+  expect_screen("first_cell_zoom1", 60, 16, { rows = { 2, 9 }, cols = { 15, 31 } })
+  T.keys("zizi")
+  eq(paw.opt.zoom, 4, "two zi zoom to 4 columns a beat")
+  expect_screen("first_cell_zoom4", 60, 16, { rows = { 2, 9 }, cols = { 15, 47 } })
+end)
+
+test("each take lane shows its take's notes or sound under its time", function()
+  fresh()
+  paw.cmd("view.only")
+  paw.opt.zoom, paw.opt.part_height = 2, 3
+  -- A MIDI clip whose first take has two notes and whose second (playing)
+  -- has one, and an audio clip whose takes are loud in turns.
+  local keys = paw.add_part({ name = "keys" })
+  local riff = keys:add_clip({
+    name = "riff",
+    start = 0,
+    length = 4,
+    notes = { { pitch = 60, start = 0, length = 1 }, { pitch = 64, start = 2, length = 1 } },
+  })
+  paw.takes.new(riff.id)
+  riff:set_notes({ { pitch = 67, start = 1, length = 1 } })
+  local voice = paw.add_part({ name = "voice" })
+  local vox = voice:add_clip({ name = "vox", file = stepped_wave("loud-quiet", 2, { 0.9, 0.05 }), start = 0 })
+  paw.takes.new(vox.id)
+  api.clip_set(vox.id, { file = stepped_wave("quiet-loud", 2, { 0.05, 0.9 }) })
+  api.undo_checkpoint()
+  paw.flush()
+  T.keys("gg0zt")
+  T.keys("Gzt")
+  paw.ui.message = nil
+  expect_screen("take_lanes", 60, 24, { rows = { 2, 15 }, cols = { 1, 27 } })
+end)
+
+test("a clip's controller moves show as a curve on its name row, and a group with linked faders has a mark", function()
+  fresh()
+  paw.cmd("view.only")
+  paw.opt.zoom, paw.opt.part_height = 1, 3
+  local synth = paw.add_part({ name = "synth" })
+  local clip =
+    synth:add_clip({ name = "pad", start = 0, length = 16, notes = { { pitch = 60, start = 0, length = 16 } } })
+  -- The mod wheel rises from beat 6, is up at beat 10, and falls at 14.
+  clip:set_controls({
+    { start = 6, type = "cc", number = 1, value = 0.25 },
+    { start = 8, type = "cc", number = 1, value = 0.5 },
+    { start = 10, type = "cc", number = 1, value = 1 },
+    { start = 14, type = "cc", number = 1, value = 0 },
+  })
+  paw.groups.link(paw.groups.make({ synth }, "band"), true)
+  api.undo_checkpoint()
+  paw.flush()
+  -- The meters in the headers show no sound of a test before.
+  T.until_meters_at_rest()
+  T.keys("gg0")
+  paw.ui.message = nil
+  expect_screen("controller_moves", 60, 16, { rows = { 2, 7 }, cols = { 1, 33 } })
+end)
+
+test("a looped clip's repeats and an audio clip's warp markers leave each cell its notes or sound", function()
+  fresh()
+  paw.cmd("view.only")
+  paw.opt.zoom, paw.opt.part_height = 2, 4
+  -- A beat that repeats each bar, a note on the first beat of each repeat.
+  local drums = paw.add_part({ name = "drums" })
+  local beat = drums:add_clip({
+    name = "beat",
+    start = 0,
+    length = 4,
+    notes = { { pitch = 36, start = 0, length = 1 }, { pitch = 38, start = 2, length = 1 } },
+  })
+  paw.stretch.loop(beat.id, true)
+  beat.length = 12
+  -- Sound that is loud on each beat, with a warp marker on beat 2.
+  local voice = paw.add_part({ name = "voice" })
+  local vox = voice:add_clip({ name = "vox", file = stepped_wave("beats", 4, { 0.9, 0.05 }), start = 0 })
+  vox.stretch_mode = "tonal"
+  paw.stretch.warp_add(vox.id, 2)
+  -- The clip plays through the stretcher, which makes its sound first.
+  paw.flush()
+  T.until_(function() return not api.clip_get(vox.id).stretching end, "the clip's sound is made")
+  api.undo_checkpoint()
+  paw.flush()
+  T.keys("gg0")
+  paw.ui.message = nil
+  expect_screen("repeats_and_warps", 60, 16, { rows = { 2, 9 }, cols = { 15, 47 } })
+end)

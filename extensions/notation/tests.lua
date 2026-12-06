@@ -527,47 +527,44 @@ local function model_text_has(view, text)
   return model.text((view:layout())):find(text, 1, true) ~= nil
 end
 
-test("notation: :notation and the roll opened from the view take the clip under the cursor", function()
-  local start_options = paw.option.snapshot()
-  do
-    local _, clip = song({ N(67, 1, 1) })
-    local roll = paw.ui.views:get("pianoroll")
-    roll.clip_id = nil
-    paw.ui.hide("pianoroll")
-    paw.ui.focus("notation")
-    -- (`,p` is the popover for pitch in the notation view: the toggle is the command.)
-    paw.cmd("view.toggle", { "pianoroll" })
-    eq(roll.clip_id, clip.id, "the toggle opens the notation view's clip")
-    paw.ui.hide("pianoroll")
-    roll.clip_id = nil
-    paw.ui.focus("notation")
-    paw.cmd("vs", { "pianoroll" })
-    eq(roll.clip_id, clip.id, "so does a split")
-    eq(paw.layout.find(paw.ui.layout, "pianoroll") ~= nil, true, "and it is in a window")
+test("notation: the piano roll opened from the notation view takes its clip", function()
+  local _, clip = song({ N(67, 1, 1) })
+  local roll = paw.ui.views:get("pianoroll")
+  roll.clip_id = nil
+  paw.ui.hide("pianoroll")
+  paw.ui.focus("notation")
+  -- (`,p` is the popover for pitch in the notation view: the toggle is the command.)
+  paw.cmd("view.toggle", { "pianoroll" })
+  eq(roll.clip_id, clip.id, "the toggle opens the notation view's clip")
+  paw.ui.hide("pianoroll")
+  roll.clip_id = nil
+  paw.ui.focus("notation")
+  paw.cmd("vs", { "pianoroll" })
+  eq(roll.clip_id, clip.id, "so does a split")
+  eq(paw.layout.find(paw.ui.layout, "pianoroll") ~= nil, true, "and it is in a window")
+end)
+
+test("notation: :notation opens the clip under the cursor, with the keyboard", function()
+  local view, clip, part = song({ N(67, 1, 1) })
+  paw.ui.focus("arrange")
+  view.clip_id = nil
+  paw.cursor.set_part(part)
+  paw.cursor.beat = 0
+  paw.cmd("notation")
+  eq(view.clip_id, clip.id, "the clip is open")
+  eq(paw.ui.focused, "notation", "and has the keyboard")
+  eq(view.step, 39, "the cursor on the first note's line (G4)")
+  eq(view.beat, 1, "at its time")
+  local found
+  for _, entry in ipairs(paw.frontend.menus.clip) do
+    if entry.command == "notation.open" then found = entry end
   end
-  do
-    paw.option.restore(start_options)
-    local view, clip, part = song({ N(67, 1, 1) })
-    paw.ui.focus("arrange")
-    view.clip_id = nil
-    paw.cursor.set_part(part)
-    paw.cursor.beat = 0
-    paw.cmd("notation")
-    eq(view.clip_id, clip.id, "the clip is open")
-    eq(paw.ui.focused, "notation", "and has the keyboard")
-    eq(view.step, 39, "the cursor on the first note's line (G4)")
-    eq(view.beat, 1, "at its time")
-    local found
-    for _, entry in ipairs(paw.frontend.menus.clip) do
-      if entry.command == "notation.open" then found = entry end
-    end
-    eq(found and found.only, "midi", "the clip menu offers it for MIDI clips")
-    local mapped
-    for _, m in ipairs(paw.keymap.list("n", "arrange")) do
-      if m.lhs == "<localleader>n" then mapped = m.rhs end
-    end
-    eq(mapped, "notation", "and the arrange view has a key for it")
+  eq(found and found.only, "midi", "the clip menu offers it for MIDI clips")
+  local mapped
+  for _, m in ipairs(paw.keymap.list("n", "arrange")) do
+    if m.lhs == "<localleader>n" then mapped = m.rhs end
   end
+  eq(mapped, "notation", "and the arrange view has a key for it")
 end)
 
 test(
@@ -675,127 +672,117 @@ local function played(clip)
   return table.concat(out, " ")
 end
 
-test("score editing: a chord moved, a note put in, quantize and write again move the played notes", function()
-  local start_options = paw.option.snapshot()
-  do
-    local strum = {
-      { pitch = 52, start = 1.01, length = 0.9, velocity = 90 },
-      { pitch = 56, start = 1.04, length = 0.85, velocity = 80 },
-      { pitch = 59, start = 1.07, length = 0.8, velocity = 70 },
-      { pitch = 72, start = 5.0, length = 1, velocity = 64 },
-    }
-    local view, clip = song(strum, 8)
-    paw.cmd("notation.clef", { "treble" })
-    view.cache = nil
-    eq(view:layout().score.events[1].start, 1, "the strum is written on beat two")
-    view:set(37, 1)
-    keys("L")
-    eq(
-      played(clip),
-      "E3@2.010+0.900/90 G#3@2.040+0.850/80 B3@2.070+0.800/70 C5@5.000+1.000/64",
-      "a beat later, strummed and as loud as before"
-    )
-    eq(view.beat, 2, "the cursor goes with it")
-    keys("<A-l>")
-    eq(
-      played(clip):find("E3@2.010+1.900/90 G#3@2.040+1.850/80 B3@2.070+1.800/70", 1, true) ~= nil,
-      true,
-      "a half note: each played a quarter longer, as much shorter than written as it was"
-    )
-    keys("X")
-    eq(played(clip), "C5@5.000+1.000/64", "the chord deleted, all of it")
-    keys("u")
-    eq(#clip:notes(), 4, "and back")
-  end
-  do
-    paw.option.restore(start_options)
-    local view, clip = song({
-      { pitch = 60, start = 0.03, length = 0.9, velocity = 50 },
-      { pitch = 62, start = 1.02, length = 0.9, velocity = 54 },
-    })
-    view:set(37, 2)
-    keys("<CR>")
-    local n = clip:notes()[3]
-    eq(n.start, 2, "on beat three exactly")
-    eq(n.velocity, paw.opt.velocity, "as loud as the piano roll enters notes, where no dynamic is written")
-    view:set(35, 0)
-    keys("i")
-    keys("e")
-    keys("<Esc>")
-    eq(
-      played(clip):sub(1, 18),
-      string.format("E4@0.000+1.000/%d", paw.opt.velocity):sub(1, 18),
-      "entering over a loosely played C replaces it"
-    )
-  end
-  do
-    paw.option.restore(start_options)
-    local view, clip = song({
-      { pitch = 60, start = 0.03, length = 0.4, velocity = 80 },
-      { pitch = 62, start = 0.52, length = 0.45, velocity = 80 },
-      { pitch = 64, start = 0.98, length = 1.9, velocity = 80 },
-    })
-    api.undo_checkpoint()
-    paw.cmd("notation.quantize")
-    api.undo_checkpoint()
-    eq(notes_of(clip), "C4@0+0.5 D4@0.5+0.5 E4@1+2", "each note where it is written and as long")
-    keys("u")
-    eq(clip:notes()[1].start, 0.03, "undone")
-    view:set(35, 0)
-    keys("=in")
-    eq(clip:notes()[1].start, 0, "= on the note under the cursor")
-    eq(clip:notes()[2].start, 0.52, "and on that one only")
-  end
+test("score editing: a chord moved, lengthened or deleted moves its played notes", function()
+  local strum = {
+    { pitch = 52, start = 1.01, length = 0.9, velocity = 90 },
+    { pitch = 56, start = 1.04, length = 0.85, velocity = 80 },
+    { pitch = 59, start = 1.07, length = 0.8, velocity = 70 },
+    { pitch = 72, start = 5.0, length = 1, velocity = 64 },
+  }
+  local view, clip = song(strum, 8)
+  paw.cmd("notation.clef", { "treble" })
+  view.cache = nil
+  eq(view:layout().score.events[1].start, 1, "the strum is written on beat two")
+  view:set(37, 1)
+  keys("L")
+  eq(
+    played(clip),
+    "E3@2.010+0.900/90 G#3@2.040+0.850/80 B3@2.070+0.800/70 C5@5.000+1.000/64",
+    "a beat later, strummed and as loud as before"
+  )
+  eq(view.beat, 2, "the cursor goes with it")
+  keys("<A-l>")
+  eq(
+    played(clip):find("E3@2.010+1.900/90 G#3@2.040+1.850/80 B3@2.070+1.800/70", 1, true) ~= nil,
+    true,
+    "a half note: each played a quarter longer, as much shorter than written as it was"
+  )
+  keys("X")
+  eq(played(clip), "C5@5.000+1.000/64", "the chord deleted, all of it")
+  keys("u")
+  eq(#clip:notes(), 4, "and back")
 end)
 
-test("score editing: voices, triplets, grace notes, strums, beams and spelling by key", function()
-  local start_options = paw.option.snapshot()
-  do
-    local view = song({ N(64, 0, 2), N(67, 0, 0.5), N(69, 0.5, 0.5), N(71, 1, 0.5), N(72, 1.5, 0.5), N(74, 2, 2) })
-    local _, model = load()
-    eq(model.text(view:layout(), 1, 2), "h E4 hr", "the held E is a second voice")
-    view:set(37, 0)
-    keys("gV")
-    eq(model.text(view:layout(), 1, 2), "h E4 hr", "voice 1 has other notes there: the E stays")
-    view:set(43, 2)
-    keys("gV")
-    eq(model.text(view:layout(), 1, 1), "e G4 e A4 e B4 e C5 hr", "the D leaves voice 1")
-    eq(model.text(view:layout(), 1, 2), "h E4 h D5", "for voice 2, where it was silent")
-    -- An edit elsewhere: the voices stay as written.
-    view:set(39, 0)
-    keys("<C-a>")
-    eq(model.text(view:layout(), 1, 2), "h E4 h D5", "still in voice 2")
-    view:set(41, 1)
-    keys("<localleader>33<CR>")
-    eq(model.text(view:layout(), 1, 1):find("3{", 1, true) ~= nil, true, "beat two in triplets")
-    keys("<localleader>3off<CR>")
-    eq(model.text(view:layout(), 1, 1):find("3{", 1, true), nil, "and not")
-    paw.cmd("notation.retranscribe")
-    api.undo_checkpoint()
-    eq(
-      model.text(view:layout(), 1, 2),
-      "h E4 hr",
-      "written again from the playing: the held E is voice 2, the D voice 1"
-    )
-  end
-  do
-    paw.option.restore(start_options)
-    local view =
-      song({ N(72, 0, 0.5), N(74, 0.5, 0.5), N(76, 1, 0.5), N(77, 1.5, 0.5), N(60, 2, 1), N(64, 2, 1), N(67, 2, 1) })
-    local _, model = load()
-    view:set(43, 0.5)
-    keys("gb")
-    eq(view:layout().measures[1].staves[1][1].beam, nil, "the beam broken before the D: the C stands alone")
-    view:set(43, 0.5)
-    keys("gG")
-    eq(model.text((view:layout())):find("[D5]E5", 1, true) ~= nil, true, "the D a grace note of the E")
-    view:set(35, 2)
-    keys("gs")
-    eq(model.text((view:layout())):find("<C4 E4 G4>^", 1, true) ~= nil, true, "an arpeggio sign on the chord")
-    view:set(45, 1.5)
-    keys("g~in")
-    eq(model.text((view:layout())):find("E#5", 1, true) ~= nil, true, "F respelled as E sharp")
-  end
+test("score editing: a note put in goes exactly on the grid, as loud as the dynamic there", function()
+  local view, clip = song({
+    { pitch = 60, start = 0.03, length = 0.9, velocity = 50 },
+    { pitch = 62, start = 1.02, length = 0.9, velocity = 54 },
+  })
+  view:set(37, 2)
+  keys("<CR>")
+  local n = clip:notes()[3]
+  eq(n.start, 2, "on beat three exactly")
+  eq(n.velocity, paw.opt.velocity, "as loud as the piano roll enters notes, where no dynamic is written")
+  view:set(35, 0)
+  keys("i")
+  keys("e")
+  keys("<Esc>")
+  eq(
+    played(clip):sub(1, 18),
+    string.format("E4@0.000+1.000/%d", paw.opt.velocity):sub(1, 18),
+    "entering over a loosely played C replaces it"
+  )
+end)
+
+test("score editing: quantize to the notation, and write again from the playing", function()
+  local view, clip = song({
+    { pitch = 60, start = 0.03, length = 0.4, velocity = 80 },
+    { pitch = 62, start = 0.52, length = 0.45, velocity = 80 },
+    { pitch = 64, start = 0.98, length = 1.9, velocity = 80 },
+  })
+  api.undo_checkpoint()
+  paw.cmd("notation.quantize")
+  api.undo_checkpoint()
+  eq(notes_of(clip), "C4@0+0.5 D4@0.5+0.5 E4@1+2", "each note where it is written and as long")
+  keys("u")
+  eq(clip:notes()[1].start, 0.03, "undone")
+  view:set(35, 0)
+  keys("=in")
+  eq(clip:notes()[1].start, 0, "= on the note under the cursor")
+  eq(clip:notes()[2].start, 0.52, "and on that one only")
+end)
+
+test("score editing: voices, triplets, and writing again from the playing", function()
+  local view = song({ N(64, 0, 2), N(67, 0, 0.5), N(69, 0.5, 0.5), N(71, 1, 0.5), N(72, 1.5, 0.5), N(74, 2, 2) })
+  local _, model = load()
+  eq(model.text(view:layout(), 1, 2), "h E4 hr", "the held E is a second voice")
+  view:set(37, 0)
+  keys("gV")
+  eq(model.text(view:layout(), 1, 2), "h E4 hr", "voice 1 has other notes there: the E stays")
+  view:set(43, 2)
+  keys("gV")
+  eq(model.text(view:layout(), 1, 1), "e G4 e A4 e B4 e C5 hr", "the D leaves voice 1")
+  eq(model.text(view:layout(), 1, 2), "h E4 h D5", "for voice 2, where it was silent")
+  -- An edit elsewhere: the voices stay as written.
+  view:set(39, 0)
+  keys("<C-a>")
+  eq(model.text(view:layout(), 1, 2), "h E4 h D5", "still in voice 2")
+  view:set(41, 1)
+  keys("<localleader>33<CR>")
+  eq(model.text(view:layout(), 1, 1):find("3{", 1, true) ~= nil, true, "beat two in triplets")
+  keys("<localleader>3off<CR>")
+  eq(model.text(view:layout(), 1, 1):find("3{", 1, true), nil, "and not")
+  paw.cmd("notation.retranscribe")
+  api.undo_checkpoint()
+  eq(model.text(view:layout(), 1, 2), "h E4 hr", "written again from the playing: the held E is voice 2, the D voice 1")
+end)
+
+test("score editing: grace notes, strums, beams and spelling by key", function()
+  local view =
+    song({ N(72, 0, 0.5), N(74, 0.5, 0.5), N(76, 1, 0.5), N(77, 1.5, 0.5), N(60, 2, 1), N(64, 2, 1), N(67, 2, 1) })
+  local _, model = load()
+  view:set(43, 0.5)
+  keys("gb")
+  eq(view:layout().measures[1].staves[1][1].beam, nil, "the beam broken before the D: the C stands alone")
+  view:set(43, 0.5)
+  keys("gG")
+  eq(model.text((view:layout())):find("[D5]E5", 1, true) ~= nil, true, "the D a grace note of the E")
+  view:set(35, 2)
+  keys("gs")
+  eq(model.text((view:layout())):find("<C4 E4 G4>^", 1, true) ~= nil, true, "an arpeggio sign on the chord")
+  view:set(45, 1.5)
+  keys("g~in")
+  eq(model.text((view:layout())):find("E#5", 1, true) ~= nil, true, "F respelled as E sharp")
 end)
 
 test("notation: Enter adds a note of the chosen value at the cursor and takes it away", function()
@@ -900,64 +887,61 @@ test("score: the clip keeps its settings, and the view reads the song's bars", f
   view.cache = nil
 end)
 
-test("marks: articulations, dynamics, hairpins and slurs are written and played", function()
-  local start_options = paw.option.snapshot()
-  do
-    local view, clip = song({ N(72, 0, 1), N(74, 1, 1), N(76, 2, 1), N(77, 3, 1) })
-    view:set(42, 0)
-    keys("g'")
-    eq(clip:notes()[1].length, 0.5, "staccato: played half its written length")
-    local ev = view:layout().measures[1].staves[1][1]
-    eq(ev.art.staccato, true, "the written note carries it")
-    eq(model_text_has(view, "q C5"), true, "still written a quarter")
-    keys("g'")
-    eq(clip:notes()[1].length, 1, "taken away: as long as before the mark")
-    view:set(43, 1)
-    local before = clip:notes()[2].velocity
-    keys("g>")
-    eq(clip:notes()[2].velocity, before + 20, "an accent: louder")
-    keys("g>")
-    eq(clip:notes()[2].velocity, before, "and back")
-    view:set(44, 2)
-    keys("vlg_")
-    eq(view:layout().measures[1].staves[1][3].art.tenuto, true, "on a selection")
+test("marks: articulations are written and played", function()
+  local view, clip = song({ N(72, 0, 1), N(74, 1, 1), N(76, 2, 1), N(77, 3, 1) })
+  view:set(42, 0)
+  keys("g'")
+  eq(clip:notes()[1].length, 0.5, "staccato: played half its written length")
+  local ev = view:layout().measures[1].staves[1][1]
+  eq(ev.art.staccato, true, "the written note carries it")
+  eq(model_text_has(view, "q C5"), true, "still written a quarter")
+  keys("g'")
+  eq(clip:notes()[1].length, 1, "taken away: as long as before the mark")
+  view:set(43, 1)
+  local before = clip:notes()[2].velocity
+  keys("g>")
+  eq(clip:notes()[2].velocity, before + 20, "an accent: louder")
+  keys("g>")
+  eq(clip:notes()[2].velocity, before, "and back")
+  view:set(44, 2)
+  keys("vlg_")
+  eq(view:layout().measures[1].staves[1][3].art.tenuto, true, "on a selection")
+end)
+
+test("marks: dynamics set the loudness, hairpins ramp it, slurs join the notes", function()
+  local notes = {}
+  for i = 0, 7 do
+    notes[#notes + 1] = { pitch = 72, start = i, length = 0.5, velocity = 60 + (i % 2) * 10 }
   end
-  do
-    paw.option.restore(start_options)
-    local notes = {}
-    for i = 0, 7 do
-      notes[#notes + 1] = { pitch = 72, start = i, length = 0.5, velocity = 60 + (i % 2) * 10 }
-    end
-    local view, clip = song(notes, 8)
-    view:set(42, 0)
-    paw.cmd("notation.dyn", { "f" })
-    api.undo_checkpoint()
-    local v = {}
-    for i, n in ipairs(clip:notes()) do
-      v[i] = n.velocity
-    end
-    eq(v[1] .. " " .. v[2], "96 96", "f: the notes from there as loud as f")
-    eq(view.score_of(clip:get()).marks[1].value, "f", "the dynamic is written in the score")
-    view:set(42, 0)
-    paw.cmd("notation.dyn", { "p" })
-    view:set(42, 4)
-    paw.cmd("notation.dyn", { "f" })
-    view:set(42, 0)
-    keys("vlll")
-    paw.cmd("notation.cresc")
-    keys("<Esc>")
-    for i, n in ipairs(clip:notes()) do
-      v[i] = n.velocity
-    end
-    eq(v[1] < v[3] and v[3] < v[5] and v[2] < v[4], true, "a crescendo from p to f: louder beat by beat")
-    eq(v[5], 96, "reaching the f")
-    local m = view:layout().measures[1]
-    eq(#m.marks >= 2, true, "the hairpin is on the measure, to be drawn")
-    paw.cmd("notation.slur")
-    local xml = require("notation.export").musicxml(view:layout(), {})
-    eq(xml:find("<dynamics><f/></dynamics>", 1, true) ~= nil, true, "MusicXML carries the dynamic")
-    eq(xml:find('<wedge type="crescendo"/>', 1, true) ~= nil, true, "and the hairpin")
+  local view, clip = song(notes, 8)
+  view:set(42, 0)
+  paw.cmd("notation.dyn", { "f" })
+  api.undo_checkpoint()
+  local v = {}
+  for i, n in ipairs(clip:notes()) do
+    v[i] = n.velocity
   end
+  eq(v[1] .. " " .. v[2], "96 96", "f: the notes from there as loud as f")
+  eq(view.score_of(clip:get()).marks[1].value, "f", "the dynamic is written in the score")
+  view:set(42, 0)
+  paw.cmd("notation.dyn", { "p" })
+  view:set(42, 4)
+  paw.cmd("notation.dyn", { "f" })
+  view:set(42, 0)
+  keys("vlll")
+  paw.cmd("notation.cresc")
+  keys("<Esc>")
+  for i, n in ipairs(clip:notes()) do
+    v[i] = n.velocity
+  end
+  eq(v[1] < v[3] and v[3] < v[5] and v[2] < v[4], true, "a crescendo from p to f: louder beat by beat")
+  eq(v[5], 96, "reaching the f")
+  local m = view:layout().measures[1]
+  eq(#m.marks >= 2, true, "the hairpin is on the measure, to be drawn")
+  paw.cmd("notation.slur")
+  local xml = require("notation.export").musicxml(view:layout(), {})
+  eq(xml:find("<dynamics><f/></dynamics>", 1, true) ~= nil, true, "MusicXML carries the dynamic")
+  eq(xml:find('<wedge type="crescendo"/>', 1, true) ~= nil, true, "and the hairpin")
 end)
 
 test("tablature: a guitar part gets strings and frets, and the guitar's clef", function()
@@ -1103,39 +1087,39 @@ local function find_event(view, mi, pred)
   end
 end
 
-test("notation terminal: staff lines unbroken, heads by value, heads in spaces, accidentals and ties", function()
-  local start_options = paw.option.snapshot()
-  do
-    local view = song({ N(67, 0, 1), N(69, 1, 1), N(71, 2, 1), N(72, 3, 1) }, 8)
-    paw.ui.focus("notation")
-    local rows = panel(120, 40)
-    local sys = view.geometry.systems[1]
-    eq(view.geometry.dense, true, "dense at the usual zoom")
-    local first, last = sys.measures[1], sys.measures[#sys.measures]
-    local x_end = last.x + last.m.width
-    for pos = 0, 8, 2 do
-      local r = rows[sys.row_of(1, pos)]
-      for x = 0, x_end do
-        eq(r[x + 1] ~= " ", true, "the line at step " .. pos .. " has no gap at column " .. x)
-      end
-      eq(rows[sys.row_of(1, pos) + 1][x_end + 1] ~= "─", true, "and each line has a row of its own")
+test("notation terminal: staff lines run unbroken from the clef to the end, the barlines join them", function()
+  local view = song({ N(67, 0, 1), N(69, 1, 1), N(71, 2, 1), N(72, 3, 1) }, 8)
+  paw.ui.focus("notation")
+  local rows = panel(120, 40)
+  local sys = view.geometry.systems[1]
+  eq(view.geometry.dense, true, "dense at the usual zoom")
+  local first, last = sys.measures[1], sys.measures[#sys.measures]
+  local x_end = last.x + last.m.width
+  for pos = 0, 8, 2 do
+    local r = rows[sys.row_of(1, pos)]
+    for x = 0, x_end do
+      eq(r[x + 1] ~= " ", true, "the line at step " .. pos .. " has no gap at column " .. x)
     end
-    local bx = first.x + first.m.width
-    eq(
-      rows[sys.row_of(1, 8)][bx + 1] .. rows[sys.row_of(1, 4)][bx + 1] .. rows[sys.row_of(1, 0)][bx + 1],
-      "┬┼┴",
-      "a barline joins the lines it crosses"
-    )
-    eq(
-      rows[sys.row_of(1, 8)][x_end + 1] .. rows[sys.row_of(1, 0)][x_end + 1],
-      "┐┘",
-      "the system's last barline closes them"
-    )
-    eq(rows[sys.row_of(1, 8)][1] .. rows[sys.row_of(1, 0)][1], "┌└", "and its first opens them")
-    eq(sys.row_of(1, 0) - sys.row_of(1, 8), 4, "five lines in five rows")
+    eq(rows[sys.row_of(1, pos) + 1][x_end + 1] ~= "─", true, "and each line has a row of its own")
   end
-  do
-    paw.option.restore(start_options)
+  local bx = first.x + first.m.width
+  eq(
+    rows[sys.row_of(1, 8)][bx + 1] .. rows[sys.row_of(1, 4)][bx + 1] .. rows[sys.row_of(1, 0)][bx + 1],
+    "┬┼┴",
+    "a barline joins the lines it crosses"
+  )
+  eq(
+    rows[sys.row_of(1, 8)][x_end + 1] .. rows[sys.row_of(1, 0)][x_end + 1],
+    "┐┘",
+    "the system's last barline closes them"
+  )
+  eq(rows[sys.row_of(1, 8)][1] .. rows[sys.row_of(1, 0)][1], "┌└", "and its first opens them")
+  eq(sys.row_of(1, 0) - sys.row_of(1, 8), 4, "five lines in five rows")
+end)
+
+test(
+  "notation terminal: heads show their value, a quarter has a stem, an eighth a flag, rests look like rests",
+  function()
     -- q G4, quarter rest, e G4, eighth rest, q G4 | whole rest | h D5 (stem down), half rest
     local view = song({ N(67, 0, 1), N(67, 2, 0.5), N(67, 3, 1), N(74, 8, 2) }, 12)
     paw.ui.focus("notation")
@@ -1175,122 +1159,119 @@ test("notation terminal: staff lines unbroken, heads by value, heads in spaces, 
     local hr = find_event(view, 3, function(ev) return ev.kind == "rest" and ev.base == 2 end)
     eq(ch(at(3, hr.start), 4), "▀", "a half rest sits on the middle line")
   end
-  do
-    paw.option.restore(start_options)
-    -- F#4 in the first space; G4 from beat four tied over the barline.
-    local view = song({ N(66, 0, 1), N(67, 3, 2) }, 8)
-    paw.ui.focus("notation")
-    view:set(30, 6)
-    local rows = panel(160, 45)
-    local sys = view.geometry.systems[1]
-    local R = sys.rows[1]
-    local model = require("notation.model")
-    local p1, p2 = sys.measures[1], sys.measures[2]
-    local fx = p1.x + math.floor(model.x_of(p1.m, 0) + 0.5)
-    eq(
-      rows[R.above(1)][fx + 1] .. rows[R.above(1)][fx + 2],
-      "▄▄",
-      "F4 in the first space: the lower half of the row above"
-    )
-    eq(rows[R.below(1)][fx + 1] .. rows[R.below(1)][fx + 2], "▀▀", "and the upper half of the row below")
-    eq(rows[R.above(1)][fx], "♯", "its sharp before it")
-    local gx = p1.x + math.floor(model.x_of(p1.m, 3) + 0.5)
-    local nx = p2.x + math.floor(model.x_of(p2.m, 4) + 0.5)
-    local arc = table.concat(rows[R.below(1)], "", gx + 3, nx)
-    eq(arc:gsub("─", ""), "╰╯", "a tie under the G, over the barline to the next G: " .. arc)
-  end
+)
+
+test("notation terminal: a head in a space lies across two rows; accidentals before heads, ties as arcs", function()
+  -- F#4 in the first space; G4 from beat four tied over the barline.
+  local view = song({ N(66, 0, 1), N(67, 3, 2) }, 8)
+  paw.ui.focus("notation")
+  view:set(30, 6)
+  local rows = panel(160, 45)
+  local sys = view.geometry.systems[1]
+  local R = sys.rows[1]
+  local model = require("notation.model")
+  local p1, p2 = sys.measures[1], sys.measures[2]
+  local fx = p1.x + math.floor(model.x_of(p1.m, 0) + 0.5)
+  eq(
+    rows[R.above(1)][fx + 1] .. rows[R.above(1)][fx + 2],
+    "▄▄",
+    "F4 in the first space: the lower half of the row above"
+  )
+  eq(rows[R.below(1)][fx + 1] .. rows[R.below(1)][fx + 2], "▀▀", "and the upper half of the row below")
+  eq(rows[R.above(1)][fx], "♯", "its sharp before it")
+  local gx = p1.x + math.floor(model.x_of(p1.m, 3) + 0.5)
+  local nx = p2.x + math.floor(model.x_of(p2.m, 4) + 0.5)
+  local arc = table.concat(rows[R.below(1)], "", gx + 3, nx)
+  eq(arc:gsub("─", ""), "╰╯", "a tie under the G, over the barline to the next G: " .. arc)
 end)
 
-test("notation terminal: the staff in eighteen rows, in common font characters, and in ASCII", function()
-  local start_options = paw.option.snapshot()
-  do
-    -- The view with the arrange view alone, whatever other tests left open.
-    paw.cmd("view.only")
-    local view = song({ N(36, 0, 1), N(43, 1, 1), N(76, 0, 1), N(79, 1, 1) }, 4)
-    paw.ui.focus("notation")
-    local rows, rect = panel(120, 50)
-    eq(rect.h >= 20, true, "a panel of twenty rows or more: " .. rect.h)
-    local g = view.geometry
-    eq(#g.staves, 2, "both staves are drawn")
-    local sys = g.systems[1]
-    eq(
-      sys.row_of(2, 0) - sys.row_of(1, 8) + 1 <= 14,
-      true,
-      "from the treble's top line to the bass's bottom one in fourteen rows or fewer"
-    )
-    eq(g.staff_rows * 2 <= 18, true, "the whole system, with room for ledger lines and stems, in eighteen")
-    eq(rows[sys.row_of(1, 8)][1], "⎧", "a brace before the system")
-    -- The keys zoom the window's page too.
-    T.after(function()
-      view.zoom, view.space = 1, nil
-    end)
-    keys("zi")
-    rows = panel(120, 50)
-    g = view.geometry
-    eq(g.dense, false, "zoomed in, the staff is open")
-    sys = g.systems[1]
-    eq(sys.row_of(1, 0) - sys.row_of(1, 8), 8, "nine rows from the top line to the bottom one")
-    eq(rows[sys.row_of(1, 1)][sys.measures[1].x + 1] ~= "─", true, "a space has a row between the lines")
-    keys("zo")
-    eq(view.dense(), true, "and back")
-  end
-  do
-    paw.option.restore(start_options)
-    load()
-    -- Checked against DejaVu Sans Mono, JetBrains Mono, Fira Code and Noto
-    -- Sans Mono; the accidentals are the one exception (cells.lua says why).
-    local common = "─━│┆┌┐└┘├┤┬┳┴┻┼║╭╮╯╰╱╲╵╷╸╺▀▄█●·–•⎧⎨⎩⎪"
-      .. "♯♭♮"
-    local seen = {}
-    local function walk(v)
-      if type(v) == "table" then
-        for _, x in pairs(v) do
-          walk(x)
-        end
-        return
+test("notation terminal: a grand staff fits in eighteen rows; zoomed in, every line and space has a row", function()
+  -- The view with the arrange view alone, whatever other tests left open.
+  paw.cmd("view.only")
+  local view = song({ N(36, 0, 1), N(43, 1, 1), N(76, 0, 1), N(79, 1, 1) }, 4)
+  paw.ui.focus("notation")
+  local rows, rect = panel(120, 50)
+  eq(rect.h >= 20, true, "a panel of twenty rows or more: " .. rect.h)
+  local g = view.geometry
+  eq(#g.staves, 2, "both staves are drawn")
+  local sys = g.systems[1]
+  eq(
+    sys.row_of(2, 0) - sys.row_of(1, 8) + 1 <= 14,
+    true,
+    "from the treble's top line to the bass's bottom one in fourteen rows or fewer"
+  )
+  eq(g.staff_rows * 2 <= 18, true, "the whole system, with room for ledger lines and stems, in eighteen")
+  eq(rows[sys.row_of(1, 8)][1], "⎧", "a brace before the system")
+  -- The keys zoom the window's page too.
+  T.after(function()
+    view.zoom, view.space = 1, nil
+  end)
+  keys("zi")
+  rows = panel(120, 50)
+  g = view.geometry
+  eq(g.dense, false, "zoomed in, the staff is open")
+  sys = g.systems[1]
+  eq(sys.row_of(1, 0) - sys.row_of(1, 8), 8, "nine rows from the top line to the bottom one")
+  eq(rows[sys.row_of(1, 1)][sys.measures[1].x + 1] ~= "─", true, "a space has a row between the lines")
+  keys("zo")
+  eq(view.dense(), true, "and back")
+end)
+
+test("notation terminal: the staff is drawn only in characters the common monospace fonts have", function()
+  load()
+  -- Checked against DejaVu Sans Mono, JetBrains Mono, Fira Code and Noto
+  -- Sans Mono; the accidentals are the one exception (cells.lua says why).
+  local common = "─━│┆┌┐└┘├┤┬┳┴┻┼║╭╮╯╰╱╲╵╷╸╺▀▄█●·–•⎧⎨⎩⎪"
+    .. "♯♭♮"
+  local seen = {}
+  local function walk(v)
+    if type(v) == "table" then
+      for _, x in pairs(v) do
+        walk(x)
       end
-      if type(v) ~= "string" then return end
-      for ch in v:gmatch("[\194-\244][\128-\191]*") do
-        if not common:find(ch, 1, true) then seen[#seen + 1] = ch end
-      end
+      return
     end
-    local cells = require("notation.cells")
-    walk(cells.unicode)
-    for _, clef in ipairs({ "treble", "bass" }) do
-      walk(cells.clef(clef, true))
+    if type(v) ~= "string" then return end
+    for ch in v:gmatch("[\194-\244][\128-\191]*") do
+      if not common:find(ch, 1, true) then seen[#seen + 1] = ch end
     end
-    eq(table.concat(seen, " "), "", "characters outside the common set")
-    seen = {}
-    local function ascii(v)
-      if type(v) == "table" then
-        for _, x in pairs(v) do
-          ascii(x)
-        end
-        return
-      end
-      if type(v) == "string" and v:find("[\128-\255]") then seen[#seen + 1] = v end
-    end
-    ascii(cells.ascii)
-    eq(table.concat(seen, " "), "", "the ASCII set is ASCII")
   end
-  do
-    paw.option.restore(start_options)
-    local view = song({ N(67, 0, 0.5), N(69, 0.5, 0.5), N(71, 1, 1), N(66, 2, 2) }, 8)
-    paw.ui.focus("notation")
-    T.after(function() paw.opt.ascii = false end)
-    paw.opt.ascii = true
-    local rows = panel(120, 40)
-    paw.opt.ascii = false
-    local text = {}
-    for y = 1, #rows do
-      text[#text + 1] = table.concat(rows[y])
-    end
-    text = table.concat(text, "\n")
-    eq(text:find("[\128-\255]"), nil, "no character outside ASCII:\n" .. text)
-    eq(view.geometry.dense, false, "open: ASCII has no half blocks")
-    eq(text:find("@@", 1, true) ~= nil and text:find("()", 1, true) ~= nil, true, "filled and open heads")
-    eq(text:find("&", 1, true) ~= nil, true, "a treble clef")
+  local cells = require("notation.cells")
+  walk(cells.unicode)
+  for _, clef in ipairs({ "treble", "bass" }) do
+    walk(cells.clef(clef, true))
   end
+  eq(table.concat(seen, " "), "", "characters outside the common set")
+  seen = {}
+  local function ascii(v)
+    if type(v) == "table" then
+      for _, x in pairs(v) do
+        ascii(x)
+      end
+      return
+    end
+    if type(v) == "string" and v:find("[\128-\255]") then seen[#seen + 1] = v end
+  end
+  ascii(cells.ascii)
+  eq(table.concat(seen, " "), "", "the ASCII set is ASCII")
+end)
+
+test("notation terminal: with paw.opt.ascii the staff is drawn in plain ASCII", function()
+  local view = song({ N(67, 0, 0.5), N(69, 0.5, 0.5), N(71, 1, 1), N(66, 2, 2) }, 8)
+  paw.ui.focus("notation")
+  T.after(function() paw.opt.ascii = false end)
+  paw.opt.ascii = true
+  local rows = panel(120, 40)
+  paw.opt.ascii = false
+  local text = {}
+  for y = 1, #rows do
+    text[#text + 1] = table.concat(rows[y])
+  end
+  text = table.concat(text, "\n")
+  eq(text:find("[\128-\255]"), nil, "no character outside ASCII:\n" .. text)
+  eq(view.geometry.dense, false, "open: ASCII has no half blocks")
+  eq(text:find("@@", 1, true) ~= nil and text:find("()", 1, true) ~= nil, true, "filled and open heads")
+  eq(text:find("&", 1, true) ~= nil, true, "a treble clef")
 end)
 
 -- The window -----------------------------------------------------------------------------------
@@ -1321,112 +1302,106 @@ local function spot(view, beat, step)
   end
 end
 
-test("notation terminal and window: a click chooses, a drag moves a note, a right click opens a menu", function()
-  local start_options = paw.option.snapshot()
-  do
-    local view, clip = terminal_song({ N(67, 1, 0.5) })
-    local x, y = cell(view, 2, 39)
-    m("down", x, y)
-    m("up", x, y)
-    eq(notes_of(clip), "G4@1+0.5", "a click on the paper adds nothing")
-    eq(view.beat .. " " .. view.step, "2 39", "it puts the cursor on that line and time")
-    paw.mouse.forget()
-    local hx, hy = cell(view, 1, 39)
-    local tx, ty = cell(view, 2, 41)
-    m("down", hx, hy)
-    eq(view.beat, 1, "a click on a note puts the cursor on it")
-    m("drag", hx + 1, hy - 1)
-    m("drag", tx, ty)
-    m("up", tx, ty)
-    eq(notes_of(clip), "B4@2+0.5", "dragged two steps up and a beat later")
-    shot()
-    paw.mouse.forget()
-    local rx, ry = cell(view, 2, 41)
-    m("down", rx, ry, "right")
-    eq(require("paw.menu").is_open(), true, "a right click opens a menu")
-    eq(table.concat(shot(), "\n"):find("Delete the note", 1, true) ~= nil, true, "of what can be done to the note")
-    keys("<CR>")
-    eq(notes_of(clip), "", "its first entry deletes the note")
-  end
-  do
-    paw.option.restore(start_options)
-    local view, clip = song({ N(67, 1, 0.5) }, 4)
-    paw.ui.focus("notation")
-    paint(view)
-    local x, y = spot(view, 2, 39)
-    pointer("down", x, y)
-    pointer("up", x, y)
-    eq(notes_of(clip), "G4@1+0.5", "a click on the paper adds nothing")
-    eq(view.beat, 2, "it puts the cursor there")
-    paint(view)
-    local hx, hy = spot(view, 1, 39)
-    local tx, ty = spot(view, 2, 41)
-    pointer("down", hx, hy)
-    eq(view.beat, 1, "a click on a note puts the cursor on it")
-    pointer("move", (hx + tx) / 2, (hy + ty) / 2)
-    pointer("move", tx, ty)
-    pointer("up", tx, ty)
-    eq(notes_of(clip), "B4@2+0.5", "dragged two steps up and a beat later")
-    paint(view)
-    local rx, ry = spot(view, 2, 41)
-    pointer("down", rx, ry, { button = "right" })
-    eq(require("paw.menu").is_open(), true, "a right click opens a menu")
-    keys("<CR>")
-    eq(notes_of(clip), "", "its first entry deletes the note")
-  end
+test("notation terminal: a click chooses, a drag moves a note, a right click opens a menu", function()
+  local view, clip = terminal_song({ N(67, 1, 0.5) })
+  local x, y = cell(view, 2, 39)
+  m("down", x, y)
+  m("up", x, y)
+  eq(notes_of(clip), "G4@1+0.5", "a click on the paper adds nothing")
+  eq(view.beat .. " " .. view.step, "2 39", "it puts the cursor on that line and time")
+  paw.mouse.forget()
+  local hx, hy = cell(view, 1, 39)
+  local tx, ty = cell(view, 2, 41)
+  m("down", hx, hy)
+  eq(view.beat, 1, "a click on a note puts the cursor on it")
+  m("drag", hx + 1, hy - 1)
+  m("drag", tx, ty)
+  m("up", tx, ty)
+  eq(notes_of(clip), "B4@2+0.5", "dragged two steps up and a beat later")
+  shot()
+  paw.mouse.forget()
+  local rx, ry = cell(view, 2, 41)
+  m("down", rx, ry, "right")
+  eq(require("paw.menu").is_open(), true, "a right click opens a menu")
+  eq(table.concat(shot(), "\n"):find("Delete the note", 1, true) ~= nil, true, "of what can be done to the note")
+  keys("<CR>")
+  eq(notes_of(clip), "", "its first entry deletes the note")
 end)
 
-test("notation terminal and window: Shift-click extends a selection, a drag on the paper selects a block", function()
-  local start_options = paw.option.snapshot()
-  do
-    local view = terminal_song({ N(60, 0, 1), N(62, 1, 1), N(64, 2, 1), N(65, 3, 1) })
-    local x, y = cell(view, 0, 35)
-    m("down", x, y)
-    m("up", x, y)
-    paw.mouse.forget()
-    local x2, y2 = cell(view, 2, 37)
-    m("down", x2, y2, "left", "S")
-    m("up", x2, y2, "left", "S")
-    local sel = paw.selection.extent()
-    eq(sel and sel.c0, 0, "a selection from the cursor")
-    eq(sel and sel.c1 >= 2, true, "to the note clicked with Shift")
-    keys("<Esc>")
-    shot()
-    paw.mouse.forget()
-    local ax, ay = cell(view, 1.5, 33)
-    local bx, by = cell(view, 3.5, 40)
-    m("down", ax, ay)
-    m("drag", ax + 1, ay)
-    m("drag", bx, by)
-    m("up", bx, by)
-    sel = paw.selection.extent()
-    eq(sel and sel.kind, "block", "a box drawn on the paper selects a block")
-    keys("<Esc>")
-  end
-  do
-    paw.option.restore(start_options)
-    local view = song({ N(60, 0, 1), N(62, 1, 1), N(64, 2, 1), N(65, 3, 1) }, 4)
-    paw.ui.focus("notation")
-    paint(view)
-    local x, y = spot(view, 0, 35)
-    pointer("down", x, y)
-    pointer("up", x, y)
-    local x2, y2 = spot(view, 2, 37)
-    pointer("down", x2, y2, { shift = true })
-    local sel = paw.selection.extent()
-    eq(sel and sel.c0, 0, "a selection from the cursor")
-    eq(sel and sel.c1 >= 2, true, "to the note clicked with Shift")
-    keys("<Esc>")
-    paint(view)
-    local ax, ay = spot(view, 1, 33)
-    local bx, by = spot(view, 3, 40)
-    pointer("down", ax, ay)
-    pointer("move", bx, by)
-    pointer("up", bx, by)
-    sel = paw.selection.extent()
-    eq(sel and sel.kind, "block", "a box drawn on the paper selects a block")
-    keys("<Esc>")
-  end
+test("notation window: in normal mode a click chooses, a drag moves a note, a right click opens a menu", function()
+  local view, clip = song({ N(67, 1, 0.5) }, 4)
+  paw.ui.focus("notation")
+  paint(view)
+  local x, y = spot(view, 2, 39)
+  pointer("down", x, y)
+  pointer("up", x, y)
+  eq(notes_of(clip), "G4@1+0.5", "a click on the paper adds nothing")
+  eq(view.beat, 2, "it puts the cursor there")
+  paint(view)
+  local hx, hy = spot(view, 1, 39)
+  local tx, ty = spot(view, 2, 41)
+  pointer("down", hx, hy)
+  eq(view.beat, 1, "a click on a note puts the cursor on it")
+  pointer("move", (hx + tx) / 2, (hy + ty) / 2)
+  pointer("move", tx, ty)
+  pointer("up", tx, ty)
+  eq(notes_of(clip), "B4@2+0.5", "dragged two steps up and a beat later")
+  paint(view)
+  local rx, ry = spot(view, 2, 41)
+  pointer("down", rx, ry, { button = "right" })
+  eq(require("paw.menu").is_open(), true, "a right click opens a menu")
+  keys("<CR>")
+  eq(notes_of(clip), "", "its first entry deletes the note")
+end)
+
+test("notation terminal: Shift-click extends a selection, a drag on the paper selects a block", function()
+  local view = terminal_song({ N(60, 0, 1), N(62, 1, 1), N(64, 2, 1), N(65, 3, 1) })
+  local x, y = cell(view, 0, 35)
+  m("down", x, y)
+  m("up", x, y)
+  paw.mouse.forget()
+  local x2, y2 = cell(view, 2, 37)
+  m("down", x2, y2, "left", "S")
+  m("up", x2, y2, "left", "S")
+  local sel = paw.selection.extent()
+  eq(sel and sel.c0, 0, "a selection from the cursor")
+  eq(sel and sel.c1 >= 2, true, "to the note clicked with Shift")
+  keys("<Esc>")
+  shot()
+  paw.mouse.forget()
+  local ax, ay = cell(view, 1.5, 33)
+  local bx, by = cell(view, 3.5, 40)
+  m("down", ax, ay)
+  m("drag", ax + 1, ay)
+  m("drag", bx, by)
+  m("up", bx, by)
+  sel = paw.selection.extent()
+  eq(sel and sel.kind, "block", "a box drawn on the paper selects a block")
+  keys("<Esc>")
+end)
+
+test("notation window: Shift extends a selection, a drag on the paper selects a box", function()
+  local view = song({ N(60, 0, 1), N(62, 1, 1), N(64, 2, 1), N(65, 3, 1) }, 4)
+  paw.ui.focus("notation")
+  paint(view)
+  local x, y = spot(view, 0, 35)
+  pointer("down", x, y)
+  pointer("up", x, y)
+  local x2, y2 = spot(view, 2, 37)
+  pointer("down", x2, y2, { shift = true })
+  local sel = paw.selection.extent()
+  eq(sel and sel.c0, 0, "a selection from the cursor")
+  eq(sel and sel.c1 >= 2, true, "to the note clicked with Shift")
+  keys("<Esc>")
+  paint(view)
+  local ax, ay = spot(view, 1, 33)
+  local bx, by = spot(view, 3, 40)
+  pointer("down", ax, ay)
+  pointer("move", bx, by)
+  pointer("up", bx, by)
+  sel = paw.selection.extent()
+  eq(sel and sel.kind, "block", "a box drawn on the paper selects a block")
+  keys("<Esc>")
 end)
 
 test(
@@ -1482,96 +1457,96 @@ test(
   end
 )
 
-test("notation window: engraving with the music font on whole pixels, and the toolbar", function()
-  local start_options = paw.option.snapshot()
-  do
-    local view = song({ N(72, 0, 0.5), N(74, 0.5, 0.5), N(76, 1, 1), N(67, 2, 2) })
-    local drawing = paw.canvas.paint("notation", 1100, 560, { glyphs = true })
-    local glyphs, layers, cuts = {}, {}, 0
-    for _, op in ipairs(drawing.ops) do
-      if op[1] == "g" and layers[#layers] == "ink" then glyphs[op[5]] = (glyphs[op[5]] or 0) + 1 end
-      if op[1] == "layer" then layers[#layers + 1] = op[2] end
-      if op[1] == "cut" then cuts = cuts + 1 end
-    end
-    eq(glyphs[0xE0A4], 3, "three black note heads (Leland's noteheadBlack)")
-    eq(glyphs[0xE0A3], 1, "a half note's head")
-    eq(glyphs[0xE050], 1, "a treble clef")
-    eq(
-      table.concat(layers, " "),
-      "ink selection ghost diagnostic caret playhead",
-      "the page's ink, then what moves over it, as layers"
-    )
-    eq(cuts >= 1, true, "and where a frontend may cut it at a barline")
-    eq(#view.gui.heads, 4, "four note heads, each remembered for the pointer")
-    local paths = 0
-    for _, op in ipairs(paint(view).ops) do
-      if op[1] == "g" then error("a frontend that does not draw glyphs is given none") end
-      if op[1] == "p" then paths = paths + 1 end
-    end
-    eq(paths > 10, true, "the window is given each glyph as a path from the font's outline")
+test("notation window: it engraves notes, stems, beams and the clef with the music font", function()
+  local view = song({ N(72, 0, 0.5), N(74, 0.5, 0.5), N(76, 1, 1), N(67, 2, 2) })
+  local drawing = paw.canvas.paint("notation", 1100, 560, { glyphs = true })
+  local glyphs, layers, cuts = {}, {}, 0
+  for _, op in ipairs(drawing.ops) do
+    if op[1] == "g" and layers[#layers] == "ink" then glyphs[op[5]] = (glyphs[op[5]] or 0) + 1 end
+    if op[1] == "layer" then layers[#layers + 1] = op[2] end
+    if op[1] == "cut" then cuts = cuts + 1 end
   end
-  do
-    paw.option.restore(start_options)
-    local view = song({ N(72, 0, 0.5), N(74, 0.5, 0.5), N(76, 1, 1), N(67, 2, 2), N(60, 4, 4), N(64, 8, 1) }, 16)
-    local drawing = paw.canvas.paint(
-      "notation",
-      1053,
-      600,
-      { glyphs = true, surface = true, cell = { w = 13, h = 27 }, colors = { fg = "#cdd6f4", bg = "#1e1e2e" } }
-    )
-    local whole = true
-    for _, op in ipairs(drawing.ops) do
-      if op[1] == "r" then
-        for i = 2, 5 do
-          whole = whole and op[i] == math.floor(op[i])
-        end
-      end
-      eq(op[1] ~= "t" or op[4] ~= "midi", true, "no toolbar on a terminal's surface")
-    end
-    eq(whole, true, "every rectangle on whole pixels")
-    eq(drawing.ops[1][1], "layer", "no background: the terminal's own shows")
-    local eng = view.gui.engraved
-    eq(eng.style.sp, 9, "a staff space of a third of a 27 px cell")
-    for _, sys in ipairs(eng.systems) do
-      eq(sys.height % 27, 0, "each system whole rows of cells high")
-      for _, placed in ipairs(sys.measures) do
-        eq(placed.x % 13, 0, "each measure starting on a whole column")
+  eq(glyphs[0xE0A4], 3, "three black note heads (Leland's noteheadBlack)")
+  eq(glyphs[0xE0A3], 1, "a half note's head")
+  eq(glyphs[0xE050], 1, "a treble clef")
+  eq(
+    table.concat(layers, " "),
+    "ink selection ghost diagnostic caret playhead",
+    "the page's ink, then what moves over it, as layers"
+  )
+  eq(cuts >= 1, true, "and where a frontend may cut it at a barline")
+  eq(#view.gui.heads, 4, "four note heads, each remembered for the pointer")
+  local paths = 0
+  for _, op in ipairs(paint(view).ops) do
+    if op[1] == "g" then error("a frontend that does not draw glyphs is given none") end
+    if op[1] == "p" then paths = paths + 1 end
+  end
+  eq(paths > 10, true, "the window is given each glyph as a path from the font's outline")
+end)
+
+test("notation window: staff lines, stems and barlines are on whole pixels, systems whole cell rows", function()
+  local view = song({ N(72, 0, 0.5), N(74, 0.5, 0.5), N(76, 1, 1), N(67, 2, 2), N(60, 4, 4), N(64, 8, 1) }, 16)
+  local drawing = paw.canvas.paint(
+    "notation",
+    1053,
+    600,
+    { glyphs = true, surface = true, cell = { w = 13, h = 27 }, colors = { fg = "#cdd6f4", bg = "#1e1e2e" } }
+  )
+  local whole = true
+  for _, op in ipairs(drawing.ops) do
+    if op[1] == "r" then
+      for i = 2, 5 do
+        whole = whole and op[i] == math.floor(op[i])
       end
     end
-    eq(eng.systems[1].height <= 6 * 27, true, "a single staff in no more than six rows")
+    eq(op[1] ~= "t" or op[4] ~= "midi", true, "no toolbar on a terminal's surface")
   end
-  do
-    paw.option.restore(start_options)
-    local view, clip = song({ N(64, 0, 4) }, 4)
-    paint(view)
-    local function press(label)
-      for _, b in ipairs(view.gui.buttons) do
-        if b.label == label then return pointer("down", b.x + 4, b.y + 4) end
-      end
-      error("no button " .. label)
+  eq(whole, true, "every rectangle on whole pixels")
+  eq(drawing.ops[1][1], "layer", "no background: the terminal's own shows")
+  local eng = view.gui.engraved
+  eq(eng.style.sp, 9, "a staff space of a third of a 27 px cell")
+  for _, sys in ipairs(eng.systems) do
+    eq(sys.height % 27, 0, "each system whole rows of cells high")
+    for _, placed in ipairs(sys.measures) do
+      eq(placed.x % 13, 0, "each measure starting on a whole column")
     end
-    press("half")
-    eq(view.value, 2, "half notes")
-    press("sharp")
-    keys("i")
-    paint(view)
-    local x, y = spot(view, 2, 38)
-    pointer("down", x, y)
-    pointer("up", x, y)
-    eq(
-      notes_of(clip),
-      "E4@0+2 F#4@2+2",
-      "an F sharp half note; the E is written a half note, and played two beats shorter"
-    )
-    press("rest")
-    paint(view)
-    x, y = spot(view, 2, 38)
-    pointer("down", x, y)
-    eq(notes_of(clip), "E4@0+2", "a rest clears it")
-    view.gui.rest, view.gui.accidental = false, nil
   end
-  do
-    paw.option.restore(start_options)
+  eq(eng.systems[1].height <= 6 * 27, true, "a single staff in no more than six rows")
+end)
+
+test("notation window: the toolbar chooses the value, the accidental and rests", function()
+  local view, clip = song({ N(64, 0, 4) }, 4)
+  paint(view)
+  local function press(label)
+    for _, b in ipairs(view.gui.buttons) do
+      if b.label == label then return pointer("down", b.x + 4, b.y + 4) end
+    end
+    error("no button " .. label)
+  end
+  press("half")
+  eq(view.value, 2, "half notes")
+  press("sharp")
+  keys("i")
+  paint(view)
+  local x, y = spot(view, 2, 38)
+  pointer("down", x, y)
+  pointer("up", x, y)
+  eq(
+    notes_of(clip),
+    "E4@0+2 F#4@2+2",
+    "an F sharp half note; the E is written a half note, and played two beats shorter"
+  )
+  press("rest")
+  paint(view)
+  x, y = spot(view, 2, 38)
+  pointer("down", x, y)
+  eq(notes_of(clip), "E4@0+2", "a rest clears it")
+  view.gui.rest, view.gui.accidental = false, nil
+end)
+
+test(
+  "notation window: the toolbar's buttons are one height, labels centred, and wrap instead of overlapping",
+  function()
     local view = song({ N(64, 0, 4) }, 4)
     for _, width in ipairs({ 1100, 520, 380 }) do
       local drawing = paw.canvas.paint("notation", width, 560)
@@ -1606,7 +1581,7 @@ test("notation window: engraving with the music font on whole pixels, and the to
       eq(count > 1, width < 800, "the buttons wrap onto more rows only when the window is narrow")
     end
   end
-end)
+)
 
 --- The ops of a layer of a drawing.
 local function layer_ops(drawing, name)
@@ -1881,61 +1856,61 @@ local function ties(ops, sp)
   return out
 end
 
-test("notation page: accidentals keep clear, tuplet numbers and brackets, flat ties, beam spacing", function()
-  local start_options = paw.option.snapshot()
-  do
-    -- Sixteenths up and down the staff with sharps, then a bar that reminds
-    -- of the naturals in parentheses, and a chord with a second.
-    local p = { 60, 61, 62, 63, 64, 65, 66, 67, 72, 73, 74, 75, 76, 77, 78, 79, 72, 60, 74, 61, 62, 73, 72, 75 }
-    local notes = {}
-    for i, pitch in ipairs(p) do
-      notes[i] = N(pitch, (i - 1) * 0.25, 0.25)
-    end
-    for _, pitch in ipairs({ 65, 67, 68, 72 }) do
-      notes[#notes + 1] = N(pitch, 7, 1)
-    end
-    local _, eng, measures = engraved(notes, 8)
-    local st = eng.style
-    local signs, courtesy = 0, 0
-    for _, mi in ipairs(measures) do
-      local obstacles, accs = {}, {}
-      for _, op in ipairs(mi.ink.ops) do
-        if op[1] == "r" and op[4] == st.stem and op[5] > st.sp then
-          obstacles[#obstacles + 1] = { op[2], op[3], op[2] + op[4], op[3] + op[5] }
-        elseif op[1] == "g" then
-          local x0, y0, x1, y1, name = glyph_box(st, op)
-          if name and name:match("^notehead") then obstacles[#obstacles + 1] = { x0, y0, x1, y1 } end
-          if name and name:match("^accidental") then
-            accs[#accs + 1] = { x0, y0, x1, y1, name = name }
-            if name:match("Parens") then courtesy = courtesy + 1 end
-          end
-        end
-      end
-      for _, a in ipairs(accs) do
-        signs = signs + 1
-        for _, o in ipairs(obstacles) do
-          if overlap(a, o) then
-            error(
-              string.format(
-                "%s at %.0f,%.0f touches what is at %.0f,%.0f to %.0f,%.0f",
-                a.name,
-                a[1],
-                a[2],
-                o[1],
-                o[2],
-                o[3],
-                o[4]
-              )
-            )
-          end
-        end
-      end
-    end
-    eq(signs > 12, true, "many accidentals checked")
-    eq(courtesy >= 2, true, "courtesy ones among them, in parentheses")
+test("notation page: accidentals, courtesy ones too, never touch a stem or a head", function()
+  -- Sixteenths up and down the staff with sharps, then a bar that reminds
+  -- of the naturals in parentheses, and a chord with a second.
+  local p = { 60, 61, 62, 63, 64, 65, 66, 67, 72, 73, 74, 75, 76, 77, 78, 79, 72, 60, 74, 61, 62, 73, 72, 75 }
+  local notes = {}
+  for i, pitch in ipairs(p) do
+    notes[i] = N(pitch, (i - 1) * 0.25, 0.25)
   end
-  do
-    paw.option.restore(start_options)
+  for _, pitch in ipairs({ 65, 67, 68, 72 }) do
+    notes[#notes + 1] = N(pitch, 7, 1)
+  end
+  local _, eng, measures = engraved(notes, 8)
+  local st = eng.style
+  local signs, courtesy = 0, 0
+  for _, mi in ipairs(measures) do
+    local obstacles, accs = {}, {}
+    for _, op in ipairs(mi.ink.ops) do
+      if op[1] == "r" and op[4] == st.stem and op[5] > st.sp then
+        obstacles[#obstacles + 1] = { op[2], op[3], op[2] + op[4], op[3] + op[5] }
+      elseif op[1] == "g" then
+        local x0, y0, x1, y1, name = glyph_box(st, op)
+        if name and name:match("^notehead") then obstacles[#obstacles + 1] = { x0, y0, x1, y1 } end
+        if name and name:match("^accidental") then
+          accs[#accs + 1] = { x0, y0, x1, y1, name = name }
+          if name:match("Parens") then courtesy = courtesy + 1 end
+        end
+      end
+    end
+    for _, a in ipairs(accs) do
+      signs = signs + 1
+      for _, o in ipairs(obstacles) do
+        if overlap(a, o) then
+          error(
+            string.format(
+              "%s at %.0f,%.0f touches what is at %.0f,%.0f to %.0f,%.0f",
+              a.name,
+              a[1],
+              a[2],
+              o[1],
+              o[2],
+              o[3],
+              o[4]
+            )
+          )
+        end
+      end
+    end
+  end
+  eq(signs > 12, true, "many accidentals checked")
+  eq(courtesy >= 2, true, "courtesy ones among them, in parentheses")
+end)
+
+test(
+  "notation page: a beamed tuplet has its number on the beam's side; an unbeamed one a bracket from its first note to its last",
+  function()
     local t = 1 / 3
     local _, eng, measures = engraved({
       N(77, 0, t),
@@ -1986,185 +1961,172 @@ test("notation page: accidentals keep clear, tuplet numbers and brackets, flat t
     )
     eq(numbers[3].x > x0 and numbers[3].x < x1, true, "with its number inside it")
   end
-  do
-    paw.option.restore(start_options)
-    local notes = {}
-    -- Halves tied over every barline, for eight bars: they break onto systems.
-    for k = 0, 6 do
-      notes[#notes + 1] = N(72, 2 + 4 * k, 4)
-    end
-    -- A half on beat two: two quarters tied inside the bar.
-    notes[#notes + 1] = N(76, 33, 2)
-    local _, eng, measures = engraved(notes, 36, 700)
-    local engrave = require("notation.engrave")
-    local st = eng.style
-    eq(#eng.systems >= 2, true, "more than one system")
-    local all = {}
-    for _, mi in ipairs(measures) do
-      for _, t in ipairs(ties(mi.ink.ops, st.sp)) do
-        all[#all + 1] = t
-      end
-    end
-    local inside = #all
-    for _, sys in ipairs(eng.systems) do
-      for _, t in ipairs(ties(sys.spans, st.sp)) do
-        all[#all + 1] = t
-      end
-    end
-    eq(inside >= 1, true, "ties inside bars")
-    eq(#all - inside >= 7, true, "ties over barlines and system breaks")
-    for _, t in ipairs(all) do
-      eq(
-        t.rise <= engrave.TIE_HEIGHT + st.tie_mid / st.sp / 2 + 0.01,
-        true,
-        string.format("a tie rises no more than %.1f of a space (%.2f)", engrave.TIE_HEIGHT, t.rise)
-      )
-      eq(t.inset <= 0.15, true, "flat: its curve turns near its ends")
-    end
-    -- Each tie in a bar starts at a head of its own, no more than a space from its middle.
-    for _, mi in ipairs(measures) do
-      for _, t in ipairs(ties(mi.ink.ops, st.sp)) do
-        local near = false
-        for _, h in ipairs(mi.ink.heads) do
-          if math.abs(h.y - t.y) <= st.sp and t.x0 >= h.gx - st.sp and t.x0 <= h.gx + 2 * st.sp then near = true end
-        end
-        eq(near, true, "a tie starts at its head")
-      end
+)
+
+test("notation page: ties are flat and close to the heads, in a bar, over a barline and over a system break", function()
+  local notes = {}
+  -- Halves tied over every barline, for eight bars: they break onto systems.
+  for k = 0, 6 do
+    notes[#notes + 1] = N(72, 2 + 4 * k, 4)
+  end
+  -- A half on beat two: two quarters tied inside the bar.
+  notes[#notes + 1] = N(76, 33, 2)
+  local _, eng, measures = engraved(notes, 36, 700)
+  local engrave = require("notation.engrave")
+  local st = eng.style
+  eq(#eng.systems >= 2, true, "more than one system")
+  local all = {}
+  for _, mi in ipairs(measures) do
+    for _, t in ipairs(ties(mi.ink.ops, st.sp)) do
+      all[#all + 1] = t
     end
   end
-  do
-    paw.option.restore(start_options)
-    local _, eng, measures = engraved(
-      { N(72, 0, 0.25), N(72, 0.25, 0.25), N(72, 0.5, 0.5), N(60, 1, 0.25), N(60, 1.25, 0.25), N(60, 1.5, 0.5) },
-      4
-    )
-    local st = eng.style
-    local d = require("notation.smufl").font().defaults
-    eq(
-      st.beam_gap,
-      math.max(1, math.floor(d.beamSpacing * st.sp + 0.5)),
-      "the gap is the font's beamSpacing, in whole pixels"
-    )
-    -- Each beam is drawn note to note; flat ones share their top.
-    local tops, seen = {}, {}
-    for _, op in ipairs(measures[1].ink.ops) do
-      local c = op[1] == "P" and op[2]
-      if c and c[4] == "L" and #c == 13 and not seen[c[3]] then
-        seen[c[3]] = true
-        tops[#tops + 1] = c[3]
-      end
+  local inside = #all
+  for _, sys in ipairs(eng.systems) do
+    for _, t in ipairs(ties(sys.spans, st.sp)) do
+      all[#all + 1] = t
     end
-    table.sort(tops)
-    eq(#tops, 4, "two groups, each a primary and a secondary beam, at four heights")
-    for i = 1, 3, 2 do
-      eq(tops[i], math.floor(tops[i]), "a flat beam on whole pixels")
-      eq(tops[i + 1] - (tops[i] + st.beam), st.beam_gap, "the two beams the gap apart")
+  end
+  eq(inside >= 1, true, "ties inside bars")
+  eq(#all - inside >= 7, true, "ties over barlines and system breaks")
+  for _, t in ipairs(all) do
+    eq(
+      t.rise <= engrave.TIE_HEIGHT + st.tie_mid / st.sp / 2 + 0.01,
+      true,
+      string.format("a tie rises no more than %.1f of a space (%.2f)", engrave.TIE_HEIGHT, t.rise)
+    )
+    eq(t.inset <= 0.15, true, "flat: its curve turns near its ends")
+  end
+  -- Each tie in a bar starts at a head of its own, no more than a space from its middle.
+  for _, mi in ipairs(measures) do
+    for _, t in ipairs(ties(mi.ink.ops, st.sp)) do
+      local near = false
+      for _, h in ipairs(mi.ink.heads) do
+        if math.abs(h.y - t.y) <= st.sp and t.x0 >= h.gx - st.sp and t.x0 <= h.gx + 2 * st.sp then near = true end
+      end
+      eq(near, true, "a tie starts at its head")
     end
   end
 end)
 
-test("notation page: the last system never holds a bar alone, and a rest keeps clear of the other voice", function()
-  local start_options = paw.option.snapshot()
-  do
-    local notes = {}
-    for i = 0, 55 do
-      notes[#notes + 1] = N(60 + (i * 5) % 14, i * 0.5, 0.5)
+test("notation page: secondary beams stand the font's beam spacing from the primary", function()
+  local _, eng, measures = engraved(
+    { N(72, 0, 0.25), N(72, 0.25, 0.25), N(72, 0.5, 0.5), N(60, 1, 0.25), N(60, 1.25, 0.25), N(60, 1.5, 0.5) },
+    4
+  )
+  local st = eng.style
+  local d = require("notation.smufl").font().defaults
+  eq(
+    st.beam_gap,
+    math.max(1, math.floor(d.beamSpacing * st.sp + 0.5)),
+    "the gap is the font's beamSpacing, in whole pixels"
+  )
+  -- Each beam is drawn note to note; flat ones share their top.
+  local tops, seen = {}, {}
+  for _, op in ipairs(measures[1].ink.ops) do
+    local c = op[1] == "P" and op[2]
+    if c and c[4] == "L" and #c == 13 and not seen[c[3]] then
+      seen[c[3]] = true
+      tops[#tops + 1] = c[3]
     end
-    local view = song(notes, 28)
-    local engrave = require("notation.engrave")
-    paw.ui.focus("notation")
-    paw.canvas.paint("notation", 1100, 560)
-    local layout, st = view:layout(), view.gui.engraved.style
-    local seen = 0
-    for width = 300, 4000, 25 do
-      local systems = engrave.systems(layout, st, { width = width }).systems
-      local last, before = systems[#systems], systems[#systems - 1]
-      if before and #last.measures == 1 then
-        eq(
-          #before.measures <= 2,
-          true,
-          "a bar alone at " .. width .. " px only when the system before has none to spare"
-        )
-      end
-      if before and #last.measures == 2 and #before.measures >= 2 then seen = seen + 1 end
-    end
-    eq(seen > 0, true, "and widths where a bar was taken over")
   end
-  do
-    paw.option.restore(start_options)
-    local v2 = { notation = { voice = 2 } }
-    local view = song({
-      { pitch = 64, start = 0, length = 1 },
-      { pitch = 69, start = 1, length = 1, meta = v2 }, -- a low E4 over the lower voice's rest
-      { pitch = 71, start = 2, length = 1, meta = v2 },
-      { pitch = 77, start = 3, length = 1 }, -- a B4 under the upper voice's rest
-    }, 4)
-    local rests = {}
-    for _, ev in ipairs(view:layout().measures[1].staves[1]) do
-      if ev.kind == "rest" then rests[ev.voice .. "@" .. ev.start] = ev end
-    end
-    local low, high = rests["2@0"], rests["1@2"]
-    eq(low ~= nil and high ~= nil, true, "a rest in each voice")
-    -- A rest reaches about three positions from its middle (4 + shift); a head one.
-    eq(4 + low.shift + 3 <= 0 - 1, true, "the lower voice's rest under the E4 (the bottom line)")
-    eq(4 + high.shift - 3 >= 4 + 1, true, "the upper voice's rest over the B4")
+  table.sort(tops)
+  eq(#tops, 4, "two groups, each a primary and a secondary beam, at four heights")
+  for i = 1, 3, 2 do
+    eq(tops[i], math.floor(tops[i]), "a flat beam on whole pixels")
+    eq(tops[i + 1] - (tops[i] + st.beam), st.beam_gap, "the two beams the gap apart")
   end
+end)
+
+test("notation page: the last system never holds a bar alone when the one before can spare one", function()
+  local notes = {}
+  for i = 0, 55 do
+    notes[#notes + 1] = N(60 + (i * 5) % 14, i * 0.5, 0.5)
+  end
+  local view = song(notes, 28)
+  local engrave = require("notation.engrave")
+  paw.ui.focus("notation")
+  paw.canvas.paint("notation", 1100, 560)
+  local layout, st = view:layout(), view.gui.engraved.style
+  local seen = 0
+  for width = 300, 4000, 25 do
+    local systems = engrave.systems(layout, st, { width = width }).systems
+    local last, before = systems[#systems], systems[#systems - 1]
+    if before and #last.measures == 1 then
+      eq(#before.measures <= 2, true, "a bar alone at " .. width .. " px only when the system before has none to spare")
+    end
+    if before and #last.measures == 2 and #before.measures >= 2 then seen = seen + 1 end
+  end
+  eq(seen > 0, true, "and widths where a bar was taken over")
+end)
+
+test("notation page: with two voices a rest keeps clear of the other voice's notes", function()
+  local v2 = { notation = { voice = 2 } }
+  local view = song({
+    { pitch = 64, start = 0, length = 1 },
+    { pitch = 69, start = 1, length = 1, meta = v2 }, -- a low E4 over the lower voice's rest
+    { pitch = 71, start = 2, length = 1, meta = v2 },
+    { pitch = 77, start = 3, length = 1 }, -- a B4 under the upper voice's rest
+  }, 4)
+  local rests = {}
+  for _, ev in ipairs(view:layout().measures[1].staves[1]) do
+    if ev.kind == "rest" then rests[ev.voice .. "@" .. ev.start] = ev end
+  end
+  local low, high = rests["2@0"], rests["1@2"]
+  eq(low ~= nil and high ~= nil, true, "a rest in each voice")
+  -- A rest reaches about three positions from its middle (4 + shift); a head one.
+  eq(4 + low.shift + 3 <= 0 - 1, true, "the lower voice's rest under the E4 (the bottom line)")
+  eq(4 + high.shift - 3 >= 4 + 1, true, "the upper voice's rest over the B4")
 end)
 
 -- Export -------------------------------------------------------------------------------------
 
-test("notation export: LilyPond, MusicXML and :notation.export write what is shown", function()
-  local start_options = paw.option.snapshot()
-  do
-    local _, model = load()
-    local export = require("notation.export")
-    local layout = model.layout(
-      { N(74, 0, 1.5), N(73, 1.5, 0.5), N(71, 2, 3), N(48, 6, 1) },
-      { length = 8, fifths = 2 }
-    )
-    local ly = export.lilypond(layout, { title = "tune" })
-    eq(ly:find("\\key d \\major", 1) ~= nil, true, "the key")
-    eq(ly:find("\\new PianoStaff", 1, true) ~= nil, true, "a grand staff for notes on both sides of middle C")
-    eq(ly:find("d''4. cis''8 b'2~ |", 1, true) ~= nil, true, "values, octaves, sharps and the tie, bar by bar")
-    eq(ly:find("R1*4/4", 1, true) ~= nil, true, "a whole bar's rest")
-    eq(ly:find("c4 r4 |", 1, true) ~= nil, true, "the bass staff's C")
-  end
-  do
-    paw.option.restore(start_options)
-    local _, model = load()
-    local export = require("notation.export")
-    local layout = model.layout(
-      { N(72, 0, 0.5), N(74, 0.5, 0.25), N(76, 0.75, 0.25), N(65, 1, 2), N(67, 3, 2) },
-      { length = 8, fifths = 2 }
-    )
-    local xml = export.musicxml(layout, { title = "tune", part = "Lead" })
-    eq(xml:find("<fifths>2</fifths>", 1, true) ~= nil, true, "two sharps")
-    eq(xml:find("<accidental>natural</accidental>", 1, true) ~= nil, true, "F natural in D major")
-    eq(
-      xml:find('<beam number="1">begin</beam>', 1, true) ~= nil
-        and xml:find('<beam number="2">end</beam>', 1, true) ~= nil,
-      true,
-      "beams with a second level"
-    )
-    eq(
-      xml:find('<tie type="start"/>', 1, true) ~= nil and xml:find('<tied type="stop"/>', 1, true) ~= nil,
-      true,
-      "a tie across the barline"
-    )
-    eq(select(2, xml:gsub("<measure ", "")), 2, "two measures")
-  end
-  do
-    paw.option.restore(start_options)
-    local _, _, part = song({ N(72, 0, 1), N(74, 1, 1) })
-    part:add_clip({ start = 8, length = 4, name = "more", notes = { N(76, 0, 4) } })
-    local path = T.scratch .. "/notation-test.ly"
-    paw.cmd("notation.export", { path, "part" })
-    local f = io.open(path, "rb")
-    local text = f and f:read("*a") or ""
-    if f then f:close() end
-    eq(text:find("c''4 d''4", 1, true) ~= nil, true, "the first clip")
-    eq(text:find("e''1", 1, true) ~= nil, true, "and the second, in its bar")
-  end
+test("notation export: LilyPond source writes what is shown", function()
+  local _, model = load()
+  local export = require("notation.export")
+  local layout = model.layout({ N(74, 0, 1.5), N(73, 1.5, 0.5), N(71, 2, 3), N(48, 6, 1) }, { length = 8, fifths = 2 })
+  local ly = export.lilypond(layout, { title = "tune" })
+  eq(ly:find("\\key d \\major", 1) ~= nil, true, "the key")
+  eq(ly:find("\\new PianoStaff", 1, true) ~= nil, true, "a grand staff for notes on both sides of middle C")
+  eq(ly:find("d''4. cis''8 b'2~ |", 1, true) ~= nil, true, "values, octaves, sharps and the tie, bar by bar")
+  eq(ly:find("R1*4/4", 1, true) ~= nil, true, "a whole bar's rest")
+  eq(ly:find("c4 r4 |", 1, true) ~= nil, true, "the bass staff's C")
+end)
+
+test("notation export: MusicXML has the key, ties, beams and accidentals", function()
+  local _, model = load()
+  local export = require("notation.export")
+  local layout = model.layout(
+    { N(72, 0, 0.5), N(74, 0.5, 0.25), N(76, 0.75, 0.25), N(65, 1, 2), N(67, 3, 2) },
+    { length = 8, fifths = 2 }
+  )
+  local xml = export.musicxml(layout, { title = "tune", part = "Lead" })
+  eq(xml:find("<fifths>2</fifths>", 1, true) ~= nil, true, "two sharps")
+  eq(xml:find("<accidental>natural</accidental>", 1, true) ~= nil, true, "F natural in D major")
+  eq(
+    xml:find('<beam number="1">begin</beam>', 1, true) ~= nil
+      and xml:find('<beam number="2">end</beam>', 1, true) ~= nil,
+    true,
+    "beams with a second level"
+  )
+  eq(
+    xml:find('<tie type="start"/>', 1, true) ~= nil and xml:find('<tied type="stop"/>', 1, true) ~= nil,
+    true,
+    "a tie across the barline"
+  )
+  eq(select(2, xml:gsub("<measure ", "")), 2, "two measures")
+end)
+
+test("notation export: :notation.export writes a file for the clip or the whole part", function()
+  local _, _, part = song({ N(72, 0, 1), N(74, 1, 1) })
+  part:add_clip({ start = 8, length = 4, name = "more", notes = { N(76, 0, 4) } })
+  local path = T.scratch .. "/notation-test.ly"
+  paw.cmd("notation.export", { path, "part" })
+  local f = io.open(path, "rb")
+  local text = f and f:read("*a") or ""
+  if f then f:close() end
+  eq(text:find("c''4 d''4", 1, true) ~= nil, true, "the first clip")
+  eq(text:find("e''1", 1, true) ~= nil, true, "and the second, in its bar")
 end)
 
 -- Modal editing to trust ----------------------------------------------------------------------
@@ -2179,61 +2141,50 @@ local function sorted_notes(clip)
   return table.concat(out, " ")
 end
 
-test("notation entry: a bass note under a melody and a second voice under a first leave the other alone", function()
-  local start_options = paw.option.snapshot()
-  do
-    local view, clip = song({ N(67, 0, 1), N(69, 1, 1), N(71, 2, 1), N(74, 3, 1) })
-    eq(#view:layout().staves, 1, "one staff before the bass")
-    view:set(25, 0)
-    keys("i7g<Esc>")
-    eq(
-      sorted_notes(clip),
-      "A4@1+1 B4@2+1 D5@3+1 G2@0+4 G4@0+1",
-      "the whole-note G2 is added and the melody of bar 1 kept"
-    )
-    eq(#view:layout().staves, 2, "now a grand staff")
-    view:set(25, 0)
-    keys("i5d<Esc>")
-    eq(
-      sorted_notes(clip),
-      "A4@1+1 B4@2+1 D2@0+1 D5@3+1 G4@0+1",
-      "on the bass staff, entry still replaces what is there"
-    )
-    view:set(25, 1)
-    keys("ir<Esc>")
-    eq(
-      sorted_notes(clip),
-      "A4@1+1 B4@2+1 D2@0+1 D5@3+1 G4@0+1",
-      "a rest on the bass staff takes nothing from the treble"
-    )
-  end
-  do
-    paw.option.restore(start_options)
-    local held = { voice = 2 }
-    local view, clip = song({
-      N(76, 0, 1),
-      N(77, 1, 1),
-      N(79, 2, 1),
-      N(77, 3, 1),
-      { pitch = 72, start = 0, length = 2, meta = { notation = held } },
-      { pitch = 72, start = 2, length = 2, meta = { notation = held } },
-    })
-    view:set(44, 0) -- E5, voice 1
-    keys("i4ga<Esc>")
-    eq(
-      sorted_notes(clip),
-      "A5@0.5+0.5 C5@0+2 C5@2+2 F5@1+1 F5@3+1 G5@0+0.5 G5@2+1",
-      "eighths in voice 1 replace its E; the held C of voice 2 stays"
-    )
-    view:set(42, 2) -- C5 on beat three, voice 2
-    keys("i6b<Esc>")
-    eq(
-      sorted_notes(clip),
-      "A5@0.5+0.5 B4@2+2 C5@0+2 F5@1+1 F5@3+1 G5@0+0.5 G5@2+1",
-      "entering on the voice-2 note replaces it alone, and the melody over it stays"
-    )
-    eq(require("notation.model").text(view:layout(), 1, 2), "h C5 h B4", "the new note is written in voice 2")
-  end
+test("notation entry: a bass note entered under a melody leaves the melody alone", function()
+  local view, clip = song({ N(67, 0, 1), N(69, 1, 1), N(71, 2, 1), N(74, 3, 1) })
+  eq(#view:layout().staves, 1, "one staff before the bass")
+  view:set(25, 0)
+  keys("i7g<Esc>")
+  eq(
+    sorted_notes(clip),
+    "A4@1+1 B4@2+1 D5@3+1 G2@0+4 G4@0+1",
+    "the whole-note G2 is added and the melody of bar 1 kept"
+  )
+  eq(#view:layout().staves, 2, "now a grand staff")
+  view:set(25, 0)
+  keys("i5d<Esc>")
+  eq(sorted_notes(clip), "A4@1+1 B4@2+1 D2@0+1 D5@3+1 G4@0+1", "on the bass staff, entry still replaces what is there")
+  view:set(25, 1)
+  keys("ir<Esc>")
+  eq(sorted_notes(clip), "A4@1+1 B4@2+1 D2@0+1 D5@3+1 G4@0+1", "a rest on the bass staff takes nothing from the treble")
+end)
+
+test("notation entry: a second voice under a first is left alone, and entered in on its own", function()
+  local held = { voice = 2 }
+  local view, clip = song({
+    N(76, 0, 1),
+    N(77, 1, 1),
+    N(79, 2, 1),
+    N(77, 3, 1),
+    { pitch = 72, start = 0, length = 2, meta = { notation = held } },
+    { pitch = 72, start = 2, length = 2, meta = { notation = held } },
+  })
+  view:set(44, 0) -- E5, voice 1
+  keys("i4ga<Esc>")
+  eq(
+    sorted_notes(clip),
+    "A5@0.5+0.5 C5@0+2 C5@2+2 F5@1+1 F5@3+1 G5@0+0.5 G5@2+1",
+    "eighths in voice 1 replace its E; the held C of voice 2 stays"
+  )
+  view:set(42, 2) -- C5 on beat three, voice 2
+  keys("i6b<Esc>")
+  eq(
+    sorted_notes(clip),
+    "A5@0.5+0.5 B4@2+2 C5@0+2 F5@1+1 F5@3+1 G5@0+0.5 G5@2+1",
+    "entering on the voice-2 note replaces it alone, and the melody over it stays"
+  )
+  eq(require("notation.model").text(view:layout(), 1, 2), "h C5 h B4", "the new note is written in voice 2")
 end)
 
 test("notation: Esc stays in the view; ,n, ZZ and :q leave it", function()
@@ -2255,36 +2206,33 @@ test("notation: Esc stays in the view; ,n, ZZ and :q leave it", function()
   eq(paw.ui.focused, "arrange", ":q closes the notation, and the program runs on")
 end)
 
-test("notation: a visual selection takes in the note under the cursor, and : from it runs a command over it", function()
-  local start_options = paw.option.snapshot()
-  do
-    local view, clip = song({ N(60, 0, 1), N(62, 1, 1), N(64, 2, 1), N(65, 3, 1) })
-    view:set(35, 0)
-    keys("v3wg(")
-    local evs = view:layout().measures[1].staves[1]
-    eq(evs[1].slur_to ~= nil, true, "the slur starts on the first note")
-    eq(evs[1].slur_to == evs[4], true, "and reaches over the fourth, under the cursor")
-    view:set(35, 0)
-    keys("v3wd")
-    eq(notes_of(clip), "", "v3wd deletes the four notes")
-  end
-  do
-    paw.option.restore(start_options)
-    local view, clip = song({ N(60, 0, 1), N(62, 1, 1), N(64, 2, 1), N(65, 3, 1), N(67, 4, 4), N(69, 8, 4) }, 12)
-    view:set(35, 0)
-    keys("vw:")
-    eq(paw.ui.prompt().before, "'<,'>", "the prompt starts with the selection's range")
-    keys("notation.cresc<CR>")
-    local mark = view:layout().measures[1].marks[1]
-    eq(mark.kind, "cresc", "a crescendo")
-    eq(mark.at == 0 and mark.to == 2, true, "over the two selected notes, the second under the cursor included")
-    paw.commands.exec("2,3notation.transpose 2")
-    eq(notes_of(clip), "C4@0+1 D4@1+1 E4@2+1 F4@3+1 A4@4+4 B4@8+4", "bars 2 and 3 a tone up")
-    paw.commands.exec("1notation.transpose -1 steps")
-    eq(notes_of(clip), "B3@0+1 C4@1+1 D4@2+1 E4@3+1 A4@4+4 B4@8+4", "bar 1 a step of the key down")
-    paw.commands.exec("'<,'>notation.transpose 12")
-    eq(notes_of(clip), "B4@0+1 C5@1+1 D4@2+1 E4@3+1 A4@4+4 B4@8+4", "'<,'> typed later names the last selection again")
-  end
+test("notation: a visual selection takes in the note under the cursor", function()
+  local view, clip = song({ N(60, 0, 1), N(62, 1, 1), N(64, 2, 1), N(65, 3, 1) })
+  view:set(35, 0)
+  keys("v3wg(")
+  local evs = view:layout().measures[1].staves[1]
+  eq(evs[1].slur_to ~= nil, true, "the slur starts on the first note")
+  eq(evs[1].slur_to == evs[4], true, "and reaches over the fourth, under the cursor")
+  view:set(35, 0)
+  keys("v3wd")
+  eq(notes_of(clip), "", "v3wd deletes the four notes")
+end)
+
+test("notation: : from a selection runs a command over it, and commands take bars", function()
+  local view, clip = song({ N(60, 0, 1), N(62, 1, 1), N(64, 2, 1), N(65, 3, 1), N(67, 4, 4), N(69, 8, 4) }, 12)
+  view:set(35, 0)
+  keys("vw:")
+  eq(paw.ui.prompt().before, "'<,'>", "the prompt starts with the selection's range")
+  keys("notation.cresc<CR>")
+  local mark = view:layout().measures[1].marks[1]
+  eq(mark.kind, "cresc", "a crescendo")
+  eq(mark.at == 0 and mark.to == 2, true, "over the two selected notes, the second under the cursor included")
+  paw.commands.exec("2,3notation.transpose 2")
+  eq(notes_of(clip), "C4@0+1 D4@1+1 E4@2+1 F4@3+1 A4@4+4 B4@8+4", "bars 2 and 3 a tone up")
+  paw.commands.exec("1notation.transpose -1 steps")
+  eq(notes_of(clip), "B3@0+1 C4@1+1 D4@2+1 E4@3+1 A4@4+4 B4@8+4", "bar 1 a step of the key down")
+  paw.commands.exec("'<,'>notation.transpose 12")
+  eq(notes_of(clip), "B4@0+1 C5@1+1 D4@2+1 E4@3+1 A4@4+4 B4@8+4", "'<,'> typed later names the last selection again")
 end)
 
 local contract = dofile("tests/tools/editor_contract.lua")(T)

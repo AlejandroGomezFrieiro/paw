@@ -90,95 +90,85 @@ test("the wire mode of the graph view joins Lead to the mono bus with the conver
 end)
 
 test(
-  "a change of channels with no converter is refused through the API, the text and the graph, and changes nothing",
+  "a change of channels with no converter into the master is refused the same through the API, the text and the keys",
   function()
-    local start_options = paw.option.snapshot()
-    do
-      local p = song()
-      local ok, err = pcall(api.node_set, paw.graph.head(paw.master.id), { channels = 6 })
-      eq(ok, false, "six channels for the master of the song")
-      eq(tostring(err):find(MASTER, 1, true) ~= nil, true, "paw.api.node_set: " .. tostring(err))
-      local text = paw.graph.export(paw.master.id)
-      local wide = text:gsub("(master #%d+)", "%1 channels=6")
-      eq(wide ~= text, true, text)
-      local applied = paw.graph.import(paw.master.id, wide)
-      eq(applied.refused, true, "paw.graph.import of the text of the master")
-      eq(applied.message:find(MASTER, 1, true) ~= nil, true, applied.message)
-      local stereo = paw.graph.export(p.surround):gsub("channels=6", "channels=2")
-      local nested = paw.graph.import(p.surround, stereo)
-      eq(nested.message:find(FILM, 1, true) ~= nil, true, "into the master of a subproject: " .. nested.message)
-      local file = T.scratch .. "/surround.chain"
-      T.write_file(file, stereo)
-      keys(":graph.import Surround " .. file .. "<CR>")
-      eq(said():find(FILM, 1, true) ~= nil, true, ":graph.import: " .. said())
-      local refused, why = pcall(api.node_set, paw.graph.head(p.film_master), { channels = 2 })
-      eq(refused, false, "two channels for the master of Film, which takes six")
-      eq(
-        tostring(why):find("Master needs audio with channels=2, and Surround gives channels=6", 1, true) ~= nil,
-        true,
-        tostring(why)
-      )
-      eq({ channels(paw.master.id), channels(p.surround), channels(p.film_master) }, { 2, 6, 6 }, "nothing changed")
-    end
-    do
-      paw.option.restore(start_options)
-      local p = song()
-      local ok, err = pcall(api.node_set, paw.graph.head(p.lead.id), { channels = 6 })
-      eq(ok, false, "six channels for Lead")
-      eq(tostring(err):find('Lead needs audio with channels=6, and "', 1, true) ~= nil, true, tostring(err))
-      eq(api.node_get(paw.graph.head(p.lead.id)).channels, 2, "Lead keeps two")
-      local lane = audio_lane(p.lead)
-      local refused, why = pcall(api.lane_set, lane.id, "props", { channels = 6 })
-      eq(refused, false, "a lane of six channels into Lead")
-      eq(tostring(why):find("Lead needs audio with channels=2", 1, true) ~= nil, true, tostring(why))
-      api.lane_set(lane.id, "props", { channels = 1 })
-      eq(audio_lane(p.lead).props, { channels = 1 }, "a mono lane takes the converter stereo")
-      local wrong = select(2, pcall(api.lane_set, lane.id, "props", { lyrics = true }))
-      eq(
-        tostring(wrong):find("the stream kind `audio` has no property `lyrics`", 1, true) ~= nil,
-        true,
-        tostring(wrong)
-      )
-    end
+    local p = song()
+    local ok, err = pcall(api.node_set, paw.graph.head(paw.master.id), { channels = 6 })
+    eq(ok, false, "six channels for the master of the song")
+    eq(tostring(err):find(MASTER, 1, true) ~= nil, true, "paw.api.node_set: " .. tostring(err))
+    local text = paw.graph.export(paw.master.id)
+    local wide = text:gsub("(master #%d+)", "%1 channels=6")
+    eq(wide ~= text, true, text)
+    local applied = paw.graph.import(paw.master.id, wide)
+    eq(applied.refused, true, "paw.graph.import of the text of the master")
+    eq(applied.message:find(MASTER, 1, true) ~= nil, true, applied.message)
+    local stereo = paw.graph.export(p.surround):gsub("channels=6", "channels=2")
+    local nested = paw.graph.import(p.surround, stereo)
+    eq(nested.message:find(FILM, 1, true) ~= nil, true, "into the master of a subproject: " .. nested.message)
+    local file = T.scratch .. "/surround.chain"
+    T.write_file(file, stereo)
+    keys(":graph.import Surround " .. file .. "<CR>")
+    eq(said():find(FILM, 1, true) ~= nil, true, ":graph.import: " .. said())
+    local refused, why = pcall(api.node_set, paw.graph.head(p.film_master), { channels = 2 })
+    eq(refused, false, "two channels for the master of Film, which takes six")
+    eq(
+      tostring(why):find("Master needs audio with channels=2, and Surround gives channels=6", 1, true) ~= nil,
+      true,
+      tostring(why)
+    )
+    eq({ channels(paw.master.id), channels(p.surround), channels(p.film_master) }, { 2, 6, 6 }, "nothing changed")
   end
 )
 
-test("the text of a mono bus writes its channels, and the chain schema has channels and the converters", function()
-  local start_options = paw.option.snapshot()
-  do
-    local p = song()
-    paw.graph.connect("Lead", "Mono")
-    local text = paw.graph.export(p.mono)
-    eq(text:find("bus #%d+ channels=1") ~= nil, true, text)
-    local applied = paw.graph.import(p.mono, text)
-    eq({ applied.refused or false, #applied.changes }, { false, 0 }, "the same text")
-    eq(paw.graph.export(p.mono), text, "the text round trips")
-    local stereo = text:gsub(" channels=1", "")
-    local back = paw.graph.import(p.mono, stereo)
-    eq(back.changes, { "channels 1 to 2" }, "a text with no channels gives the bus two")
-    keys("u")
-    eq(api.node_get(paw.graph.head(p.mono.id)).channels, 1, "one u gives the bus one channel again")
+test("a change of channels or of the properties of a lane with no converter is refused and changes nothing", function()
+  local p = song()
+  local ok, err = pcall(api.node_set, paw.graph.head(p.lead.id), { channels = 6 })
+  eq(ok, false, "six channels for Lead")
+  eq(tostring(err):find('Lead needs audio with channels=6, and "', 1, true) ~= nil, true, tostring(err))
+  eq(api.node_get(paw.graph.head(p.lead.id)).channels, 2, "Lead keeps two")
+  local lane = audio_lane(p.lead)
+  local refused, why = pcall(api.lane_set, lane.id, "props", { channels = 6 })
+  eq(refused, false, "a lane of six channels into Lead")
+  eq(tostring(why):find("Lead needs audio with channels=2", 1, true) ~= nil, true, tostring(why))
+  api.lane_set(lane.id, "props", { channels = 1 })
+  eq(audio_lane(p.lead).props, { channels = 1 }, "a mono lane takes the converter stereo")
+  local wrong = select(2, pcall(api.lane_set, lane.id, "props", { lyrics = true }))
+  eq(tostring(wrong):find("the stream kind `audio` has no property `lyrics`", 1, true) ~= nil, true, tostring(wrong))
+end)
+
+test("the text of a mono bus writes its channels, and an apply of it changes nothing", function()
+  local p = song()
+  paw.graph.connect("Lead", "Mono")
+  local text = paw.graph.export(p.mono)
+  eq(text:find("bus #%d+ channels=1") ~= nil, true, text)
+  local applied = paw.graph.import(p.mono, text)
+  eq({ applied.refused or false, #applied.changes }, { false, 0 }, "the same text")
+  eq(paw.graph.export(p.mono), text, "the text round trips")
+  local stereo = text:gsub(" channels=1", "")
+  local back = paw.graph.import(p.mono, stereo)
+  eq(back.changes, { "channels 1 to 2" }, "a text with no channels gives the bus two")
+  keys("u")
+  eq(api.node_get(paw.graph.head(p.mono.id)).channels, 1, "one u gives the bus one channel again")
+end)
+
+test("the chain schema has the property channels of audio and the converters mono and stereo", function()
+  local schema = paw.json.decode(api.chain_schema())
+  local audio, converters = nil, {}
+  for _, stream in ipairs(schema.streams) do
+    if stream.stream == "audio" then audio = stream end
   end
-  do
-    paw.option.restore(start_options)
-    local schema = paw.json.decode(api.chain_schema())
-    local audio, converters = nil, {}
-    for _, stream in ipairs(schema.streams) do
-      if stream.stream == "audio" then audio = stream end
-    end
-    eq(audio.props[1].key, "channels", "audio has channels")
-    for _, kind in ipairs(schema.producers) do
-      if kind.converts then converters[#converters + 1] = kind.kind end
-    end
-    eq(converters, { "mono", "stereo" }, "the built-in converters")
-    local ok, err = pcall(paw.kinds.define, "producer", "mono", { tier = "live" })
-    eq({ ok, tostring(err):find("built-in converter", 1, true) ~= nil }, { false, true }, tostring(err))
-    local live, why = pcall(paw.kinds.define, "producer", "fold", {
-      tier = "live",
-      converts = true,
-      ports = { { port = "in", type = "audio" }, { port = "out", type = "audio", out = true } },
-    })
-    eq(live, false, "an extension's converter of tier live")
-    eq(tostring(why):find("is of tier bake", 1, true) ~= nil, true, tostring(why))
+  eq(audio.props[1].key, "channels", "audio has channels")
+  for _, kind in ipairs(schema.producers) do
+    if kind.converts then converters[#converters + 1] = kind.kind end
   end
+  eq(converters, { "mono", "stereo" }, "the built-in converters")
+  local ok, err = pcall(paw.kinds.define, "producer", "mono", { tier = "live" })
+  eq({ ok, tostring(err):find("built-in converter", 1, true) ~= nil }, { false, true }, tostring(err))
+  local live, why = pcall(paw.kinds.define, "producer", "fold", {
+    tier = "live",
+    converts = true,
+    ports = { { port = "in", type = "audio" }, { port = "out", type = "audio", out = true } },
+  })
+  eq(live, false, "an extension's converter of tier live")
+  eq(tostring(why):find("is of tier bake", 1, true) ~= nil, true, tostring(why))
 end)

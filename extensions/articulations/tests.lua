@@ -502,73 +502,70 @@ test("articulations: linked controllers are one lane, written through their curv
   paw.ui.hide("curve")
 end)
 
-test("articulations: K on a note says its articulation once, how it is sent, and its delays", function()
-  local start_options = paw.option.snapshot()
-  do
-    local _, _, roll = strings()
-    paw.ui.focus("pianoroll")
-    paw.commands.exec("art pz")
-    local lines = roll:describe()
-    local text = {}
-    for i, l in ipairs(lines) do
-      text[i] = type(l) == "table" and l.text or l
-    end
-    eq(
-      table.concat(text, "\n"):find("articulation  Pizzicato (11.A), sent as ks=E1", 1, true) ~= nil,
-      true,
-      table.concat(text, "\n")
-    )
-    roll:set(69, 1)
-    text = {}
-    for i, l in ipairs(roll:describe()) do
-      text[i] = type(l) == "table" and l.text or l
-    end
-    eq(
-      table.concat(text, "\n"):find("none: the part's default plays, Sustain", 1, true) ~= nil,
-      true,
-      table.concat(text, "\n")
-    )
+test("articulations: K on a note says its articulation and how it is sent", function()
+  local _, _, roll = strings()
+  paw.ui.focus("pianoroll")
+  paw.commands.exec("art pz")
+  local lines = roll:describe()
+  local text = {}
+  for i, l in ipairs(lines) do
+    text[i] = type(l) == "table" and l.text or l
   end
-  do
-    paw.option.restore(start_options)
-    local part, clip, roll = strings()
-    local map = art.map_of(part.id)
-    art.set({ { clip = clip.id, place = 1 } }, { attr = map.by_id.staccato.attr })
-    api.undo_checkpoint()
-    roll:set(67, 0)
-    local function said()
-      local out = {}
-      for _, line in ipairs(roll:describe()) do
-        local text = type(line) == "table" and line.text or line
-        if text:find("articulation", 1, true) then out[#out + 1] = text end
-      end
-      return out
-    end
-    local lines = said()
-    eq(#lines, 1, "one line about it with a map: " .. table.concat(lines, " | "))
-    eq(lines[1]:find(map.by_id.staccato.name, 1, true) ~= nil, true, "the map's name for it")
-    art.unbind(part.id)
-    api.undo_checkpoint()
-    lines = said()
-    eq(#lines, 1, "and one without: " .. table.concat(lines, " | "))
+  eq(
+    table.concat(text, "\n"):find("articulation  Pizzicato (11.A), sent as ks=E1", 1, true) ~= nil,
+    true,
+    table.concat(text, "\n")
+  )
+  roll:set(69, 1)
+  text = {}
+  for i, l in ipairs(roll:describe()) do
+    text[i] = type(l) == "table" and l.text or l
   end
-  do
-    paw.option.restore(start_options)
-    local part, _, roll = strings()
-    local am = art.attr_map(part.id)
-    eq(
-      table.concat({ am.delay, am.arts["10.2"].delay, am.arts["11.0"].delay }, " "),
-      "-30 -80 -30",
-      "the instrument's, legato's own, the instrument's again"
-    )
-    paw.ui.focus("pianoroll")
-    paw.commands.exec("art leg")
-    local text = {}
-    for i, l in ipairs(roll:describe()) do
-      text[i] = type(l) == "table" and l.text or l
+  eq(
+    table.concat(text, "\n"):find("none: the part's default plays, Sustain", 1, true) ~= nil,
+    true,
+    table.concat(text, "\n")
+  )
+end)
+
+test("articulations: K on a note with an articulation says it once, in the map's words or the attribute's", function()
+  local part, clip, roll = strings()
+  local map = art.map_of(part.id)
+  art.set({ { clip = clip.id, place = 1 } }, { attr = map.by_id.staccato.attr })
+  api.undo_checkpoint()
+  roll:set(67, 0)
+  local function said()
+    local out = {}
+    for _, line in ipairs(roll:describe()) do
+      local text = type(line) == "table" and line.text or line
+      if text:find("articulation", 1, true) then out[#out + 1] = text end
     end
-    eq(table.concat(text, "\n"):find("delay         -80ms", 1, true) ~= nil, true, table.concat(text, "\n"))
+    return out
   end
+  local lines = said()
+  eq(#lines, 1, "one line about it with a map: " .. table.concat(lines, " | "))
+  eq(lines[1]:find(map.by_id.staccato.name, 1, true) ~= nil, true, "the map's name for it")
+  art.unbind(part.id)
+  api.undo_checkpoint()
+  lines = said()
+  eq(#lines, 1, "and one without: " .. table.concat(lines, " | "))
+end)
+
+test("articulations: delays go from the map into the downgrade map, and K says them", function()
+  local part, _, roll = strings()
+  local am = art.attr_map(part.id)
+  eq(
+    table.concat({ am.delay, am.arts["10.2"].delay, am.arts["11.0"].delay }, " "),
+    "-30 -80 -30",
+    "the instrument's, legato's own, the instrument's again"
+  )
+  paw.ui.focus("pianoroll")
+  paw.commands.exec("art leg")
+  local text = {}
+  for i, l in ipairs(roll:describe()) do
+    text[i] = type(l) == "table" and l.text or l
+  end
+  eq(table.concat(text, "\n"):find("delay         -80ms", 1, true) ~= nil, true, table.concat(text, "\n"))
 end)
 
 -- Plugin instruments ------------------------------------------------------------------------

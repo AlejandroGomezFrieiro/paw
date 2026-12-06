@@ -89,76 +89,73 @@ test("the full score orders instruments as an orchestra does, a bracket over eac
   eq(pitches(layout.measures[1].staves[3]), "C4 D4 E4 F4", "the score is at concert pitch")
 end)
 
-test("a part in B flat is written a second up, rests are one multi-measure rest, and cues are small", function()
-  local start_options = paw.option.snapshot()
-  do
-    local _, P, parts = quartet()
-    local iv = P.interval("Bb")
-    eq(iv.steps .. "," .. iv.semis .. "," .. iv.fifths, "1,2,2", "B flat: a second, two semitones, two sharps")
-    iv = P.interval("Eb up")
-    eq(
-      iv.steps .. "," .. iv.semis .. "," .. iv.fifths,
-      "-2,-3,3",
-      "an E flat clarinet is written a minor third down: C major as A major"
-    )
-    iv = P.interval("F")
-    eq(iv.steps .. "," .. iv.semis .. "," .. iv.fifths, "4,7,1", "a horn in F a fifth up")
-    eq(P.interval("Bb octave").semis, 14, "a tenor sax a ninth up")
-    eq(P.interval("C"), nil, "in C is not transposed")
-    local id = parts["Clarinet in Bb"].id
-    eq(P.transposition(id).name, "Bb", "the name says the key")
-    local layout = P.part_layout(id)
-    eq(layout.fifths, 2, "D major's two sharps")
-    eq(pitches(layout.measures[1].staves[1]), "D4 E4 F#4 G4", "each note a tone up, spelled in the key")
-    eq(layout.part_name, "Clarinet in Bb", "the part is named")
-    paw.commands.exec("part Clarinet")
-    paw.commands.exec("staff.transpose A")
-    eq(pitches(P.part_layout(id).measures[1].staves[1]), "Eb4 F4 G4 Ab4", "in A a minor third up")
-    paw.commands.exec("staff.transpose off")
-    eq(pitches(P.part_layout(id).measures[1].staves[1]), "C4 D4 E4 F4", "off: as it sounds")
+test("a part for an instrument in B flat is written a major second up, in its key", function()
+  local _, P, parts = quartet()
+  local iv = P.interval("Bb")
+  eq(iv.steps .. "," .. iv.semis .. "," .. iv.fifths, "1,2,2", "B flat: a second, two semitones, two sharps")
+  iv = P.interval("Eb up")
+  eq(
+    iv.steps .. "," .. iv.semis .. "," .. iv.fifths,
+    "-2,-3,3",
+    "an E flat clarinet is written a minor third down: C major as A major"
+  )
+  iv = P.interval("F")
+  eq(iv.steps .. "," .. iv.semis .. "," .. iv.fifths, "4,7,1", "a horn in F a fifth up")
+  eq(P.interval("Bb octave").semis, 14, "a tenor sax a ninth up")
+  eq(P.interval("C"), nil, "in C is not transposed")
+  local id = parts["Clarinet in Bb"].id
+  eq(P.transposition(id).name, "Bb", "the name says the key")
+  local layout = P.part_layout(id)
+  eq(layout.fifths, 2, "D major's two sharps")
+  eq(pitches(layout.measures[1].staves[1]), "D4 E4 F#4 G4", "each note a tone up, spelled in the key")
+  eq(layout.part_name, "Clarinet in Bb", "the part is named")
+  paw.commands.exec("part Clarinet")
+  paw.commands.exec("staff.transpose A")
+  eq(pitches(P.part_layout(id).measures[1].staves[1]), "Eb4 F4 G4 Ab4", "in A a minor third up")
+  paw.commands.exec("staff.transpose off")
+  eq(pitches(P.part_layout(id).measures[1].staves[1]), "C4 D4 E4 F4", "off: as it sounds")
+end)
+
+test("bars of rest in a part are one multi-measure rest, numbered on after it", function()
+  local _, P, parts = quartet()
+  local layout = P.part_layout(parts["Violoncello"].id)
+  eq(#layout.measures, 5, "bar 1, the rest, bars 6, 7 and 8")
+  eq(layout.measures[2].multirest, 4, "four bars counted")
+  eq(layout.measures[2].staves[1][1].multirest, 4, "a rest that says so")
+  eq(layout.measures[3].number, 6, "the bar after it is bar 6")
+  eq(layout.measures[3].index, 3, "measures numbered again in order")
+  -- A rehearsal mark breaks the rest where it is.
+  local view = require("notation")
+  view:edit(parts["Flute 1"]:clips()[1])
+  view:write(function(sc)
+    sc.measures[4].rehearsal = "B"
+    require("notation.doc").touch(sc, 4)
+  end)
+  layout = P.part_layout(parts["Violoncello"].id)
+  eq(layout.measures[2].multirest, 2, "two bars before the mark")
+  eq(layout.measures[3].rehearsal, "B", "the score's rehearsal mark is in every part")
+  eq(layout.measures[3].multirest, 2, "two after it")
+end)
+
+test("a cue writes another instrument's notes small in a part's rests", function()
+  local view, P, parts = quartet()
+  view:edit(parts["Violoncello"]:clips()[1])
+  paw.commands.exec("part Violoncello")
+  paw.commands.exec("2,3staff.cue Flute 1")
+  local own = P.own(parts["Violoncello"].id)
+  eq(#own.cues, 1, "kept with the printed part")
+  local layout = P.part_layout(parts["Violoncello"].id)
+  local cue = layout.measures[2].staves[1]
+  local small = 0
+  for _, ev in ipairs(cue) do
+    if ev.cue and ev.kind == "note" then small = small + 1 end
   end
-  do
-    paw.option.restore(start_options)
-    local _, P, parts = quartet()
-    local layout = P.part_layout(parts["Violoncello"].id)
-    eq(#layout.measures, 5, "bar 1, the rest, bars 6, 7 and 8")
-    eq(layout.measures[2].multirest, 4, "four bars counted")
-    eq(layout.measures[2].staves[1][1].multirest, 4, "a rest that says so")
-    eq(layout.measures[3].number, 6, "the bar after it is bar 6")
-    eq(layout.measures[3].index, 3, "measures numbered again in order")
-    -- A rehearsal mark breaks the rest where it is.
-    local view = require("notation")
-    view:edit(parts["Flute 1"]:clips()[1])
-    view:write(function(sc)
-      sc.measures[4].rehearsal = "B"
-      require("notation.doc").touch(sc, 4)
-    end)
-    layout = P.part_layout(parts["Violoncello"].id)
-    eq(layout.measures[2].multirest, 2, "two bars before the mark")
-    eq(layout.measures[3].rehearsal, "B", "the score's rehearsal mark is in every part")
-    eq(layout.measures[3].multirest, 2, "two after it")
-  end
-  do
-    paw.option.restore(start_options)
-    local view, P, parts = quartet()
-    view:edit(parts["Violoncello"]:clips()[1])
-    paw.commands.exec("part Violoncello")
-    paw.commands.exec("2,3staff.cue Flute 1")
-    local own = P.own(parts["Violoncello"].id)
-    eq(#own.cues, 1, "kept with the printed part")
-    local layout = P.part_layout(parts["Violoncello"].id)
-    local cue = layout.measures[2].staves[1]
-    local small = 0
-    for _, ev in ipairs(cue) do
-      if ev.cue and ev.kind == "note" then small = small + 1 end
-    end
-    eq(small, 4, "the flute's four notes of bar 2")
-    eq(pitches({ cue[1] }), "D5", "as the flute plays them")
-    eq(layout.measures[2].marks[1].value, "Fl. 1", "named over them")
-    eq(layout.measures[4].multirest, 2, "the rest after the cue counts on")
-    paw.commands.exec("2,3staff.cue off")
-    eq(P.own(parts["Violoncello"].id).cues, nil, "taken away")
-  end
+  eq(small, 4, "the flute's four notes of bar 2")
+  eq(pitches({ cue[1] }), "D5", "as the flute plays them")
+  eq(layout.measures[2].marks[1].value, "Fl. 1", "named over them")
+  eq(layout.measures[4].multirest, 2, "the rest after the cue counts on")
+  paw.commands.exec("2,3staff.cue off")
+  eq(P.own(parts["Violoncello"].id).cues, nil, "taken away")
 end)
 
 test("a part's pages turn where it rests", function()
@@ -257,41 +254,38 @@ test("parts and the score export as PDF pages and MusicXML with parts", function
   eq(require("notation.doc").pitch(first), 60, "C4 as it sounds")
 end)
 
-test("the cell view draws the score's names and a part's multi-measure rest, and :help finds the parts", function()
-  local start_options = paw.option.snapshot()
-  do
-    local view, P, parts = quartet()
-    view:edit(parts["Violoncello"]:clips()[1])
-    paw.ui.focus("notation")
-    paw.keymap.set_mode("n")
-    paw.keymap.feed("\\Ps")
-    api.undo_checkpoint()
-    eq(view.parts and view.parts.kind, "score", "\\Ps shows the score")
-    local text = table.concat(api.ui_snapshot(140, 60), "\n")
-    ok(text:find("Flute 1", 1, true), "the first flute named")
-    ok(
-      text:find("the full score, staff 4 of 4", 1, true),
-      "the info line says what is shown, and the cello's staff is the active one"
-    )
-    paw.commands.exec("part Violoncello")
-    text = table.concat(api.ui_snapshot(140, 60), "\n")
-    ok(text:find("━━ 4 ━━", 1, true), "the cello's four bars of rest as one")
-    ok(text:find("part: Violoncello", 1, true), "the part named")
-    paw.keymap.feed("\\Pn")
-    api.undo_checkpoint()
-    eq(view.parts.part, P.instruments()[1].id, "\\Pn goes round to the first part")
-    paw.keymap.feed("\\Po")
-    api.undo_checkpoint()
-    eq(view.parts, nil, "\\Po: the clip alone again")
-  end
-  do
-    paw.option.restore(start_options)
-    load()
-    local tag = paw.help.lookup("notation-parts")
-    eq(
-      tag and (tag.source.name .. " " .. tag.name),
-      "notation/doc/reference.md notation-parts",
-      "the reference's section"
-    )
-  end
+test("the terminal's cell view draws the score's names and a part's multi-measure rest", function()
+  local view, P, parts = quartet()
+  view:edit(parts["Violoncello"]:clips()[1])
+  paw.ui.focus("notation")
+  paw.keymap.set_mode("n")
+  paw.keymap.feed("\\Ps")
+  api.undo_checkpoint()
+  eq(view.parts and view.parts.kind, "score", "\\Ps shows the score")
+  local text = table.concat(api.ui_snapshot(140, 60), "\n")
+  ok(text:find("Flute 1", 1, true), "the first flute named")
+  ok(
+    text:find("the full score, staff 4 of 4", 1, true),
+    "the info line says what is shown, and the cello's staff is the active one"
+  )
+  paw.commands.exec("part Violoncello")
+  text = table.concat(api.ui_snapshot(140, 60), "\n")
+  ok(text:find("━━ 4 ━━", 1, true), "the cello's four bars of rest as one")
+  ok(text:find("part: Violoncello", 1, true), "the part named")
+  paw.keymap.feed("\\Pn")
+  api.undo_checkpoint()
+  eq(view.parts.part, P.instruments()[1].id, "\\Pn goes round to the first part")
+  paw.keymap.feed("\\Po")
+  api.undo_checkpoint()
+  eq(view.parts, nil, "\\Po: the clip alone again")
+end)
+
+test(":help notation-parts finds the parts' section", function()
+  load()
+  local tag = paw.help.lookup("notation-parts")
+  eq(
+    tag and (tag.source.name .. " " .. tag.name),
+    "notation/doc/reference.md notation-parts",
+    "the reference's section"
+  )
 end)

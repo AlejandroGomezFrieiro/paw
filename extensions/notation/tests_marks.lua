@@ -65,30 +65,30 @@ end
 
 -- Notation edits follow the marks --------------------------------------------------------------------
 
-test("marks follow: a note entered or moved takes the dynamic where it lands, and a roll edit is left alone", function()
-  local start_options = paw.option.snapshot()
-  do
-    local view, clip = dynamics()
-    eq(vel(clip), "52 52 52 52", "bar 1 is p")
-    view:set(35, 4)
-    keys("ia<Esc>")
-    eq(vel(clip), "52 52 52 52 96", "a note entered in bar 2 is f")
-    paw.commands.exec("2notation.cresc")
-    api.undo_checkpoint()
-    view:set(37, 6)
-    keys("ib<Esc>")
-    local entered
-    for _, n in ipairs(clip:notes()) do
-      if n.start == 6 then entered = n end
-    end
-    eq(
-      entered ~= nil and entered.velocity > 96 and entered.velocity < 127,
-      true,
-      "a note halfway up a crescendo from the f is between: " .. vel(clip)
-    )
+test("marks follow: a note entered under a dynamic takes its velocity, and under a hairpin the ramp's", function()
+  local view, clip = dynamics()
+  eq(vel(clip), "52 52 52 52", "bar 1 is p")
+  view:set(35, 4)
+  keys("ia<Esc>")
+  eq(vel(clip), "52 52 52 52 96", "a note entered in bar 2 is f")
+  paw.commands.exec("2notation.cresc")
+  api.undo_checkpoint()
+  view:set(37, 6)
+  keys("ib<Esc>")
+  local entered
+  for _, n in ipairs(clip:notes()) do
+    if n.start == 6 then entered = n end
   end
-  do
-    paw.option.restore(start_options)
+  eq(
+    entered ~= nil and entered.velocity > 96 and entered.velocity < 127,
+    true,
+    "a note halfway up a crescendo from the f is between: " .. vel(clip)
+  )
+end)
+
+test(
+  "marks follow: a note moved in notation takes the dynamic where it lands, and one that stays under the same dynamic keeps the roll's",
+  function()
     local view, clip = dynamics()
     -- The roll gives the first note its own velocity; moving another note in notation leaves it be.
     clip:set_note(1, { velocity = 33 })
@@ -106,24 +106,24 @@ test("marks follow: a note entered or moved takes the dynamic where it lands, an
     keys("L")
     eq(clip:notes()[2].velocity, 52, "a note moved within its p is still p")
   end
-  do
-    paw.option.restore(start_options)
-    local view, clip = dynamics()
-    clip:set_note(2, { velocity = 33, length = 0.25 })
-    clip:set_note(3, { pitch = 67 })
-    api.undo_checkpoint()
-    view:set(35, 4)
-    keys("ic<Esc>")
-    eq(clip:notes()[2].velocity, 33, "the roll's velocity")
-    eq(clip:notes()[2].length, 0.25, "the roll's length")
-    eq(clip:notes()[3].pitch, 67, "the roll's pitch")
-    eq(clip:notes()[5].velocity, 96, "while the new note follows the f")
-    -- A mark written elsewhere is a change of the marks, and says so: it sets the notes it reaches.
-    view:set(nil, 4)
-    paw.cmd("notation.dyn", { "mf" })
-    api.undo_checkpoint()
-    eq(clip:notes()[2].velocity, 33, "a dynamic after it does not reach it")
-  end
+)
+
+test("marks follow: a roll edit, then a notation edit elsewhere, leaves the roll edit alone", function()
+  local view, clip = dynamics()
+  clip:set_note(2, { velocity = 33, length = 0.25 })
+  clip:set_note(3, { pitch = 67 })
+  api.undo_checkpoint()
+  view:set(35, 4)
+  keys("ic<Esc>")
+  eq(clip:notes()[2].velocity, 33, "the roll's velocity")
+  eq(clip:notes()[2].length, 0.25, "the roll's length")
+  eq(clip:notes()[3].pitch, 67, "the roll's pitch")
+  eq(clip:notes()[5].velocity, 96, "while the new note follows the f")
+  -- A mark written elsewhere is a change of the marks, and says so: it sets the notes it reaches.
+  view:set(nil, 4)
+  paw.cmd("notation.dyn", { "mf" })
+  api.undo_checkpoint()
+  eq(clip:notes()[2].velocity, 33, "a dynamic after it does not reach it")
 end)
 
 -- notation.apply-marks -----------------------------------------------------------------------------

@@ -731,46 +731,43 @@ test("two armed parts of one name record a take each, into two files", function(
   eq(files[1] ~= files[2], true, "two files: " .. table.concat(files, ", "))
 end)
 
-test("files that paw writes, and a sound file no clip plays after a relink, are not changes from outside", function()
-  local start_options = paw.option.snapshot()
-  do
-    local dir, _, clip = stems_project()
-    steady(dir .. "/bounces/kick.wav", 0.25)
-    advance(1000)
-    T.keys(":media.relink " .. dir .. "/stems/kick.wav " .. dir .. "/bounces/kick.wav<CR>")
-    eq(api.clip_get(clip).file, dir .. "/bounces/kick.wav", "relinked away")
-    local from = #paw.ui.messages
-    steady(dir .. "/stems/kick.wav", 0.75)
-    advance(1000)
-    T.keys("j")
-    eq(prompt(), "", "no question")
-    eq(said_since(from):find("stems/kick.wav", 1, true), nil, "nothing said of the old file: " .. said_since(from))
-    eq(table.concat(api.project_changed_files(), ", "), "", "no change is seen")
-  end
-  do
-    paw.option.restore(start_options)
-    song()
-    local dir = folder("midi2")
-    paw.project.save(dir)
-    advance(1000)
-    api.midi2_write(dir .. "/riff.midi2", { notes = { { pitch = 60, start = 0, length = 1 } }, length = 4 })
-    advance(1000)
-    eq(table.concat(api.project_changed_files(), ", "), "", "the clip file is paw's")
-  end
-  do
-    paw.option.restore(start_options)
-    song()
-    local dir = folder("export-into")
-    paw.project.save(dir)
-    advance(1000)
-    T.keys(":export media/song.mid<CR>")
-    eq(exists(dir .. "/media/song.mid"), true, "the export is in media/")
-    eq(paw.util.write_file(dir .. "/maps/strings.art.toml", "[map]\n"), nil, "no folder: " .. dir)
-    api.fs_mkdir(dir .. "/maps")
-    eq(paw.util.write_file(dir .. "/maps/strings.art.toml", "[map]\n"), true, "a map file")
-    advance(1000)
-    eq(table.concat(api.project_changed_files(), ", "), "", "both files are paw's")
-  end
+test("a sound file that no clip plays any more after a relink is not watched", function()
+  local dir, _, clip = stems_project()
+  steady(dir .. "/bounces/kick.wav", 0.25)
+  advance(1000)
+  T.keys(":media.relink " .. dir .. "/stems/kick.wav " .. dir .. "/bounces/kick.wav<CR>")
+  eq(api.clip_get(clip).file, dir .. "/bounces/kick.wav", "relinked away")
+  local from = #paw.ui.messages
+  steady(dir .. "/stems/kick.wav", 0.75)
+  advance(1000)
+  T.keys("j")
+  eq(prompt(), "", "no question")
+  eq(said_since(from):find("stems/kick.wav", 1, true), nil, "nothing said of the old file: " .. said_since(from))
+  eq(table.concat(api.project_changed_files(), ", "), "", "no change is seen")
+end)
+
+test("a clip file that paw writes into the project folder is not a change from outside", function()
+  song()
+  local dir = folder("midi2")
+  paw.project.save(dir)
+  advance(1000)
+  api.midi2_write(dir .. "/riff.midi2", { notes = { { pitch = 60, start = 0, length = 1 } }, length = 4 })
+  advance(1000)
+  eq(table.concat(api.project_changed_files(), ", "), "", "the clip file is paw's")
+end)
+
+test("a file that a command of paw writes where the user points it is not a change from outside", function()
+  song()
+  local dir = folder("export-into")
+  paw.project.save(dir)
+  advance(1000)
+  T.keys(":export media/song.mid<CR>")
+  eq(exists(dir .. "/media/song.mid"), true, "the export is in media/")
+  eq(paw.util.write_file(dir .. "/maps/strings.art.toml", "[map]\n"), nil, "no folder: " .. dir)
+  api.fs_mkdir(dir .. "/maps")
+  eq(paw.util.write_file(dir .. "/maps/strings.art.toml", "[map]\n"), true, "a map file")
+  advance(1000)
+  eq(table.concat(api.project_changed_files(), ", "), "", "both files are paw's")
 end)
 
 test(":export to a MIDI 1.0 file says what it rounded and what it left out", function()
@@ -968,49 +965,46 @@ test(
   end
 )
 
-test("a clip file and a chain file open alone on a part of their own, and :w writes them back", function()
-  local start_options = paw.option.snapshot()
-  do
-    local lib = folder("alone")
-    os.execute("mkdir -p '" .. lib .. "'")
-    local path = lib .. "/riff.midi2"
-    api.midi2_write(path, { notes = notes(0), length = 4 })
-    fresh()
-    T.keys(":e " .. path .. "<CR>")
-    eq(paw.ui.message.text, "opened riff.midi2 alone: `:w` writes it back, `:w song` saves a project of it", "said")
-    eq(#paw.parts(), 1, "one part")
-    eq(paw.parts()[1]:devices()[1].kind, "synth", "the default instrument")
-    eq(paw.ui.views:get("pianoroll"):clip().name, "riff", "the piano roll shows it")
-    eq(api.project_get().modified, false, "nothing changed yet")
-    local clip = paw.parts()[1]:clips()[1]
-    api.clip_note_set(clip.id, 1, { pitch = 72 })
-    api.undo_checkpoint()
-    T.keys(":w<CR>")
-    eq(paw.ui.message.text, "wrote " .. path, "written back")
-    eq(api.midi2_read(path).notes[1].pitch, 72, "the file has the edit")
-    eq(api.project_get().modified, false, "saved")
-    eq(api.midi2_text(path):match("^# 3 notes") ~= nil, true, "as text: " .. api.midi2_text(path))
-  end
-  do
-    paw.option.restore(start_options)
-    local lib = library()
-    local chain = lib .. "/chains/lead/devices.json"
-    fresh()
-    T.keys(":e " .. chain .. "<CR>")
-    eq(
-      paw.ui.message.text,
-      "opened the chain " .. chain .. " alone: `:w` writes it back, `:w song` saves a project of it",
-      "said"
-    )
-    eq(#paw.parts() .. " " .. #paw.parts()[1]:devices(), "1 2", "one part with the chain")
-    eq(api.project_get().modified, false, "nothing changed yet")
-    paw.parts()[1]:add_device("eq")
-    api.undo_checkpoint()
-    T.keys(":w<CR>")
-    eq(paw.ui.message.text, "wrote " .. chain, "written back")
-    eq(#api.json_decode(T.read_file(chain)), 3, "the file has the new device")
-    eq(api.project_get().modified, false, "saved")
-  end
+test("a clip file opens alone in the piano roll, plays on a part of its own, and :w writes it back", function()
+  local lib = folder("alone")
+  os.execute("mkdir -p '" .. lib .. "'")
+  local path = lib .. "/riff.midi2"
+  api.midi2_write(path, { notes = notes(0), length = 4 })
+  fresh()
+  T.keys(":e " .. path .. "<CR>")
+  eq(paw.ui.message.text, "opened riff.midi2 alone: `:w` writes it back, `:w song` saves a project of it", "said")
+  eq(#paw.parts(), 1, "one part")
+  eq(paw.parts()[1]:devices()[1].kind, "synth", "the default instrument")
+  eq(paw.ui.views:get("pianoroll"):clip().name, "riff", "the piano roll shows it")
+  eq(api.project_get().modified, false, "nothing changed yet")
+  local clip = paw.parts()[1]:clips()[1]
+  api.clip_note_set(clip.id, 1, { pitch = 72 })
+  api.undo_checkpoint()
+  T.keys(":w<CR>")
+  eq(paw.ui.message.text, "wrote " .. path, "written back")
+  eq(api.midi2_read(path).notes[1].pitch, 72, "the file has the edit")
+  eq(api.project_get().modified, false, "saved")
+  eq(api.midi2_text(path):match("^# 3 notes") ~= nil, true, "as text: " .. api.midi2_text(path))
+end)
+
+test("a chain file opens alone, on a part of its own, and :w writes it back", function()
+  local lib = library()
+  local chain = lib .. "/chains/lead/devices.json"
+  fresh()
+  T.keys(":e " .. chain .. "<CR>")
+  eq(
+    paw.ui.message.text,
+    "opened the chain " .. chain .. " alone: `:w` writes it back, `:w song` saves a project of it",
+    "said"
+  )
+  eq(#paw.parts() .. " " .. #paw.parts()[1]:devices(), "1 2", "one part with the chain")
+  eq(api.project_get().modified, false, "nothing changed yet")
+  paw.parts()[1]:add_device("eq")
+  api.undo_checkpoint()
+  T.keys(":w<CR>")
+  eq(paw.ui.message.text, "wrote " .. chain, "written back")
+  eq(#api.json_decode(T.read_file(chain)), 3, "the file has the new device")
+  eq(api.project_get().modified, false, "saved")
 end)
 
 test("a subproject made through the API has its own parts, and they route only inside it", function()

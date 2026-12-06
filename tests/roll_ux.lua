@@ -262,45 +262,42 @@ test("roll grid: the cursor off the grid and after l, the header, the status lin
   end
 end)
 
+test("roll grid: K gives the time in bars, the offset from the grid and the length as a note value", function()
+  song()
+  open()
+  T.keys("20lw")
+  T.keys("K")
+  local text = T.hover_text()
+  eq(text:find("starts at 2.2.40, +.15 beat after 2.2.25", 1, true) ~= nil, true, "the start and its offset")
+  eq(text:find("1/8 note, 0.5 beats long, velocity 64", 1, true) ~= nil, true, "the length and the velocity")
+  T.keys("<Esc>0wK")
+  text = T.hover_text()
+  eq(text:find("on the grid", 1, true) ~= nil, true, "a note on a line")
+end)
+
 test(
-  "roll grid: K gives the time, the offset and the length, and the velocity bar and a point sit in their note's column",
+  "roll grid: the velocity bar and a controller point are in the column of their note's start, at three zooms",
   function()
-    local start_options = paw.option.snapshot()
-    do
-      song()
-      open()
-      T.keys("20lw")
-      T.keys("K")
-      local text = T.hover_text()
-      eq(text:find("starts at 2.2.40, +.15 beat after 2.2.25", 1, true) ~= nil, true, "the start and its offset")
-      eq(text:find("1/8 note, 0.5 beats long, velocity 64", 1, true) ~= nil, true, "the length and the velocity")
-      T.keys("<Esc>0wK")
-      text = T.hover_text()
-      eq(text:find("on the grid", 1, true) ~= nil, true, "a note on a line")
+    local s = song()
+    s.verse:set_controls({ { start = G4_AT, type = "bend", value = 0.5 } })
+    open()
+    local lanes = roll:lanes(roll:clip())
+    lanes.list, lanes.custom = { { kind = "bend" } }, true
+    T.keys("20lw")
+    for _, zoom in ipairs({ 2, 4, 8 }) do
+      roll:set_note_zoom(zoom)
+      roll.scroll = 0
+      local x = column_of(G4_AT)
+      eq(above_status(4)[x + 1], "▆", zoom .. " columns a beat: the bend point starts in the G4's column")
+      eq(above_status(4)[x], " ", zoom .. " columns a beat: and not before it")
     end
-    do
-      paw.option.restore(start_options)
-      local s = song()
-      s.verse:set_controls({ { start = G4_AT, type = "bend", value = 0.5 } })
-      open()
-      local lanes = roll:lanes(roll:clip())
-      lanes.list, lanes.custom = { { kind = "bend" } }, true
-      T.keys("20lw")
-      for _, zoom in ipairs({ 2, 4, 8 }) do
-        roll:set_note_zoom(zoom)
-        roll.scroll = 0
-        local x = column_of(G4_AT)
-        eq(above_status(4)[x + 1], "▆", zoom .. " columns a beat: the bend point starts in the G4's column")
-        eq(above_status(4)[x], " ", zoom .. " columns a beat: and not before it")
-      end
-      lanes.list = { { kind = "velocity" } }
-      for _, zoom in ipairs({ 2, 4, 8 }) do
-        roll:set_note_zoom(zoom)
-        roll.scroll = 0
-        local x = column_of(G4_AT)
-        eq(above_status(1)[x + 1] ~= " ", true, zoom .. " columns a beat: the G4's velocity bar is in its column")
-        eq(above_status(1)[x], " ", zoom .. " columns a beat: and no bar before it")
-      end
+    lanes.list = { { kind = "velocity" } }
+    for _, zoom in ipairs({ 2, 4, 8 }) do
+      roll:set_note_zoom(zoom)
+      roll.scroll = 0
+      local x = column_of(G4_AT)
+      eq(above_status(1)[x + 1] ~= " ", true, zoom .. " columns a beat: the G4's velocity bar is in its column")
+      eq(above_status(1)[x], " ", zoom .. " columns a beat: and no bar before it")
     end
   end
 )
@@ -355,54 +352,54 @@ test(
 )
 
 test(
-  "roll grid: 5w stops on the last note, 999l 999h come back on a swung triplet grid, and the auto grid steps by the fitted zoom",
+  "roll grid: 5w with only two notes after the cursor stops on the last note",
   function()
-    local start_options = paw.option.snapshot()
-    do
-      T.check_keys(
-        "part T\n clip a 0+4\n 60 0+0.5\n 62 1+0.5\n 64 2+0.5\n cursor 60@0",
-        "5w",
-        "part T\n clip a 0+4\n 60 0+0.5\n 62 1+0.5\n 64 2+0.5\n cursor 64@2",
-        "5w goes as far as the notes go"
-      )
+    T.check_keys(
+      "part T\n clip a 0+4\n 60 0+0.5\n 62 1+0.5\n 64 2+0.5\n cursor 60@0",
+      "5w",
+      "part T\n clip a 0+4\n 60 0+0.5\n 62 1+0.5\n 64 2+0.5\n cursor 64@2",
+      "5w goes as far as the notes go"
+    )
+  end
+)
+
+test("roll grid: 999l then 999h on a triplet grid with swing comes back to the same tick, each tick whole", function()
+  T.start()
+  paw.opt.note_grid, paw.opt.swing = "1/8t", 60
+  T.fixture("part Long\n clip long 0+400\n  60 0+1\n  cursor 60@0")
+  T.keys("999l")
+  local far = roll.tick
+  eq(far > 300 * TPQ and far == math.floor(far), true, "999l: far on, on a whole tick")
+  T.keys("999h")
+  eq(roll.tick, 0, "999h: back at the start")
+  local whole = true
+  for _ = 1, 12 do
+    T.keys("l")
+    whole = whole and roll.tick == math.floor(roll.tick)
+  end
+  eq(whole, true, "each step is a whole tick")
+end)
+
+test(
+  "roll grid: with the grid auto, l and :quantize step by the grid of the window's fitted zoom, not the option's",
+  function()
+    local s = song()
+    paw.opt.note_zoom, paw.opt.note_grid = 16, "auto"
+    open()
+    T.screen(80, 24)
+    eq(roll:note_zoom(), 4, "fitted at four columns a beat, the option at sixteen")
+    local function first_line(zoom)
+      local g = paw.timegrid.window({ note = true, bare = true, zoom = zoom })
+      return paw.timegrid.beat(g:ceil(1))
     end
-    do
-      paw.option.restore(start_options)
-      T.start()
-      paw.opt.note_grid, paw.opt.swing = "1/8t", 60
-      T.fixture("part Long\n clip long 0+400\n  60 0+1\n  cursor 60@0")
-      T.keys("999l")
-      local far = roll.tick
-      eq(far > 300 * TPQ and far == math.floor(far), true, "999l: far on, on a whole tick")
-      T.keys("999h")
-      eq(roll.tick, 0, "999h: back at the start")
-      local whole = true
-      for _ = 1, 12 do
-        T.keys("l")
-        whole = whole and roll.tick == math.floor(roll.tick)
-      end
-      eq(whole, true, "each step is a whole tick")
-    end
-    do
-      paw.option.restore(start_options)
-      local s = song()
-      paw.opt.note_zoom, paw.opt.note_grid = 16, "auto"
-      open()
-      T.screen(80, 24)
-      eq(roll:note_zoom(), 4, "fitted at four columns a beat, the option at sixteen")
-      local function first_line(zoom)
-        local g = paw.timegrid.window({ note = true, bare = true, zoom = zoom })
-        return paw.timegrid.beat(g:ceil(1))
-      end
-      local step = first_line(4)
-      eq(step > first_line(16), true, "the grid on screen is wider than the option's")
-      eq(paw.editor.step(), step, "the step of the note grid is the window's")
-      T.keys("0l")
-      eq(roll:beat(), step, "l steps by the grid on screen")
-      s.verse:add_note({ pitch = 60, start = 0.6 * step, length = step, velocity = 90 })
-      T.keys(":quantize<CR>")
-      eq(start_of(s.verse, 60), step, "quantize puts the note on the grid on screen")
-    end
+    local step = first_line(4)
+    eq(step > first_line(16), true, "the grid on screen is wider than the option's")
+    eq(paw.editor.step(), step, "the step of the note grid is the window's")
+    T.keys("0l")
+    eq(roll:beat(), step, "l steps by the grid on screen")
+    s.verse:add_note({ pitch = 60, start = 0.6 * step, length = step, velocity = 90 })
+    T.keys(":quantize<CR>")
+    eq(start_of(s.verse, 60), step, "quantize puts the note on the grid on screen")
   end
 )
 
@@ -419,35 +416,29 @@ local function one_clip(notes_of_clip)
   return clip
 end
 
-test(
-  "roll frame: a note added in a folded run shows its row, and after zM and a delete of every note j k Enter still work",
-  function()
-    local start_options = paw.option.snapshot()
-    do
-      local s = song()
-      open()
-      T.keys("zM")
-      T.screen(80, 24)
-      eq(roll.geometry.map.rows.list[roll.geometry.map.rows.index[60]].count > 1, true, "C4 is in a gap row")
-      s.verse:add_note({ pitch = 60, start = 8, length = 1, velocity = 90 })
-      T.screen(80, 24)
-      eq(roll.geometry.map.rows.list[roll.geometry.map.rows.index[60]].count, 1, "C4 has a row of its own")
-    end
-    do
-      paw.option.restore(start_options)
-      one_clip(notes({ { 64, 0, 1, 90 }, { 67, 0, 1, 90 } }))
-      T.keys("zMxkx")
-      T.screen(80, 24)
-      eq(#roll:clip():notes(), 0, "x deleted both notes")
-      T.keys("jk")
-      T.screen(80, 24)
-      eq(roll.geometry.map.rows.index[roll.pitch] ~= nil, true, "the cursor is on a row that shows")
-      T.keys("<CR>")
-      T.screen(80, 24)
-      eq(#roll:clip():notes(), 1, "Enter draws a note at the cursor")
-    end
-  end
-)
+test("roll frame: a note added in a folded run of rows shows its row", function()
+  local s = song()
+  open()
+  T.keys("zM")
+  T.screen(80, 24)
+  eq(roll.geometry.map.rows.list[roll.geometry.map.rows.index[60]].count > 1, true, "C4 is in a gap row")
+  s.verse:add_note({ pitch = 60, start = 8, length = 1, velocity = 90 })
+  T.screen(80, 24)
+  eq(roll.geometry.map.rows.list[roll.geometry.map.rows.index[60]].count, 1, "C4 has a row of its own")
+end)
+
+test("roll frame: after zM and a delete of every note, j, k and Enter work on the rows that show", function()
+  one_clip(notes({ { 64, 0, 1, 90 }, { 67, 0, 1, 90 } }))
+  T.keys("zMxkx")
+  T.screen(80, 24)
+  eq(#roll:clip():notes(), 0, "x deleted both notes")
+  T.keys("jk")
+  T.screen(80, 24)
+  eq(roll.geometry.map.rows.index[roll.pitch] ~= nil, true, "the cursor is on a row that shows")
+  T.keys("<CR>")
+  T.screen(80, 24)
+  eq(#roll:clip():notes(), 1, "Enter draws a note at the cursor")
+end)
 
 test("roll frame: zM zR za zK fold the rows of the window, never an undo step, and say what they did", function()
   song()
@@ -521,61 +512,51 @@ test("roll frame: the folds are the window's, and the project's screen keeps the
   eq(folds(), "zM", "the fold comes back with the project")
 end)
 
-test(
-  "roll frame: the roll opens fitted, zx fits again, a message waits for the next key, and an audio clip has no editor",
-  function()
-    local start_options = paw.option.snapshot()
-    do
-      song()
-      paw.opt.note_zoom = 16
-      open()
-      T.screen(80, 24)
-      eq(folds(), "fit", "fitted at open")
-      eq(roll:note_zoom(), 4, "sixteen beats in the window: four columns a beat")
-      eq(paw.opt.note_zoom, 16, "the option stays as the user set it")
-      T.keys("zR")
-      T.screen(80, 24)
-      eq(folds(), nil, "zR opens every row")
-      T.keys("zx")
-      T.screen(80, 24)
-      eq(folds(), "fit", "zx fits again")
-      T.keys("<C-^>")
-      paw.cursor.set_beat(17)
-      T.keys("<CR>")
-      T.screen(80, 24)
-      eq(roll:clip().name, "verse 2", "the short clip")
-      eq(roll:note_zoom(), 16, "four beats: the fit zooms in")
-    end
-    do
-      paw.option.restore(start_options)
-      song()
-      open()
-      T.keys("z+")
-      eq(paw.ui.message.text, "piano roll: 2 rows per key", "z+ says what it did")
-      T.keys("l")
-      eq(paw.ui.message, nil, "the next key takes it away")
-    end
-    do
-      paw.option.restore(start_options)
-      T.start()
-      local part = paw.add_part({ name = "Loop" })
-      local samples = {}
-      for i = 1, 4800 do
-        samples[i] = 0
-      end
-      part:add_clip({ name = "drums", file = T.write_wav(T.scratch .. "/roll-audio.wav", samples), start = 0 })
-      paw.cursor.set_part(part)
-      paw.cursor.set_beat(0)
-      T.keys("<CR>")
-      eq(paw.ui.focused, "arrange", "the arrange view keeps the keys")
-      eq(
-        paw.ui.message.text,
-        "drums is an audio clip: no editor for kind audio",
-        "the message names the clip and its kind"
-      )
-    end
+test("roll frame: the roll opens fitted to the clip, and zx fits again", function()
+  song()
+  paw.opt.note_zoom = 16
+  open()
+  T.screen(80, 24)
+  eq(folds(), "fit", "fitted at open")
+  eq(roll:note_zoom(), 4, "sixteen beats in the window: four columns a beat")
+  eq(paw.opt.note_zoom, 16, "the option stays as the user set it")
+  T.keys("zR")
+  T.screen(80, 24)
+  eq(folds(), nil, "zR opens every row")
+  T.keys("zx")
+  T.screen(80, 24)
+  eq(folds(), "fit", "zx fits again")
+  T.keys("<C-^>")
+  paw.cursor.set_beat(17)
+  T.keys("<CR>")
+  T.screen(80, 24)
+  eq(roll:clip().name, "verse 2", "the short clip")
+  eq(roll:note_zoom(), 16, "four beats: the fit zooms in")
+end)
+
+test("roll frame: a message of the roll goes at the next key", function()
+  song()
+  open()
+  T.keys("z+")
+  eq(paw.ui.message.text, "piano roll: 2 rows per key", "z+ says what it did")
+  T.keys("l")
+  eq(paw.ui.message, nil, "the next key takes it away")
+end)
+
+test("roll frame: Enter on an audio clip keeps the arrange view and says that the clip has no editor", function()
+  T.start()
+  local part = paw.add_part({ name = "Loop" })
+  local samples = {}
+  for i = 1, 4800 do
+    samples[i] = 0
   end
-)
+  part:add_clip({ name = "drums", file = T.write_wav(T.scratch .. "/roll-audio.wav", samples), start = 0 })
+  paw.cursor.set_part(part)
+  paw.cursor.set_beat(0)
+  T.keys("<CR>")
+  eq(paw.ui.focused, "arrange", "the arrange view keeps the keys")
+  eq(paw.ui.message.text, "drums is an audio clip: no editor for kind audio", "the message names the clip and its kind")
+end)
 
 test("roll frame: the screens of the roll at 80 by 24 and 120 by 40, in visual mode, empty and small", function()
   song()
@@ -750,75 +731,72 @@ test("roll lanes: \\l adds a lane by its name or number and removes it, and list
 end)
 
 test(
-  "roll lanes: the curve editor's keys and i add, raise, remove and draw points at the roll's time, and gC focuses a controller's lane",
+  "roll lanes: in a controller's lane the keys of the curve editor add, raise and remove a point at the roll's time",
   function()
-    local start_options = paw.option.snapshot()
-    do
-      local s = song()
-      open()
-      T.keys("8l<C-w>j<C-w>j")
-      eq(
-        roll:curve_window().uri,
-        paw.address.clip(s.verse.id) .. "/control/cc/1",
-        "the lane gives the curve editor its curve"
-      )
-      eq(roll:curve_window().state.beat, 2, "at the roll's cursor, eight sixteenths on")
-      T.keys("o")
-      local function moves()
-        local out = {}
-        for _, q in ipairs(paw.curves.target(roll:curve_window().uri).points()) do
-          out[#out + 1] = string.format("%g:%d", q.beat, math.floor(q.value * 127 + 0.5))
-        end
-        return table.concat(out, " ")
+    local s = song()
+    open()
+    T.keys("8l<C-w>j<C-w>j")
+    eq(
+      roll:curve_window().uri,
+      paw.address.clip(s.verse.id) .. "/control/cc/1",
+      "the lane gives the curve editor its curve"
+    )
+    eq(roll:curve_window().state.beat, 2, "at the roll's cursor, eight sixteenths on")
+    T.keys("o")
+    local function moves()
+      local out = {}
+      for _, q in ipairs(paw.curves.target(roll:curve_window().uri).points()) do
+        out[#out + 1] = string.format("%g:%d", q.beat, math.floor(q.value * 127 + 0.5))
       end
-      local at_cursor = moves():match("2:%d+")
-      eq(at_cursor, "2:13", "o adds a point at the cursor, at the value of the curve there")
-      T.keys("5+")
-      eq(moves():match("2:%d+"), "2:18", "5+ raises it five steps")
-      T.keys("uu")
-      eq(moves(), "0:13 4:44 8:76 12:108", "one u for each")
-      T.keys("8l")
-      eq(roll:curve_window().state.beat, 4, "l moves the roll's cursor a step of its grid")
-      T.keys("x")
-      eq(moves(), "0:13 8:76 12:108", "x removes the point at the cursor")
-      T.keys("u")
-      eq(moves(), "0:13 4:44 8:76 12:108", "one u puts back what x took")
-      T.keys("w")
-      eq(roll:curve_window().state.beat, 8, "w goes to the next point")
-      eq(roll:beat(), 8, "and the roll's cursor with it")
+      return table.concat(out, " ")
     end
-    do
-      paw.option.restore(start_options)
-      local s = song()
-      open()
-      T.keys("<C-w>j<C-w>j")
-      local function points() return #paw.curves.target(roll:curve_window().uri).points() end
-      local before = #s.verse:controls()
-      T.keys("ill<Esc>")
-      eq(points() > 4, true, "the drawing adds points")
-      T.keys("u")
-      eq(#s.verse:controls(), before, "one u takes the drawing back")
-      eq(paw.ui.focused, "pianoroll", "the roll keeps the keys")
-    end
-    do
-      paw.option.restore(start_options)
-      local s = song()
-      s.verse:set_controls({ { start = 0, type = "bend", value = 0.25 } })
-      open()
-      eq(lanes_text(), "velocity bend", "the lanes of the clip")
-      T.keys("gC")
-      eq(lanes_text(), "velocity >bend", "gC: the lane of the pitch wheel at the cursor")
-      T.keys("<C-w>k<C-w>k")
-      s.verse:set_controls({})
-      T.keys("gC")
-      eq(lanes_text(), "velocity bend >cc1", "with no controller at the cursor, modulation, added")
-      eq(paw.ui.message.text, "lane added: CC 1 Modulation", "it says so")
-      T.keys("<C-w>f")
-      eq(paw.layout.current().view, "curve", "Ctrl-w f: the curve in a window of its own")
-      eq(paw.buf.current().name, paw.address.clip(s.verse.id) .. "/control/cc/1", "the lane's curve")
-    end
+    local at_cursor = moves():match("2:%d+")
+    eq(at_cursor, "2:13", "o adds a point at the cursor, at the value of the curve there")
+    T.keys("5+")
+    eq(moves():match("2:%d+"), "2:18", "5+ raises it five steps")
+    T.keys("uu")
+    eq(moves(), "0:13 4:44 8:76 12:108", "one u for each")
+    T.keys("8l")
+    eq(roll:curve_window().state.beat, 4, "l moves the roll's cursor a step of its grid")
+    T.keys("x")
+    eq(moves(), "0:13 8:76 12:108", "x removes the point at the cursor")
+    T.keys("u")
+    eq(moves(), "0:13 4:44 8:76 12:108", "one u puts back what x took")
+    T.keys("w")
+    eq(roll:curve_window().state.beat, 8, "w goes to the next point")
+    eq(roll:beat(), 8, "and the roll's cursor with it")
   end
 )
+
+test("roll lanes: i in a controller's lane draws the curve, and Esc writes it as one undo step", function()
+  local s = song()
+  open()
+  T.keys("<C-w>j<C-w>j")
+  local function points() return #paw.curves.target(roll:curve_window().uri).points() end
+  local before = #s.verse:controls()
+  T.keys("ill<Esc>")
+  eq(points() > 4, true, "the drawing adds points")
+  T.keys("u")
+  eq(#s.verse:controls(), before, "one u takes the drawing back")
+  eq(paw.ui.focused, "pianoroll", "the roll keeps the keys")
+end)
+
+test("roll lanes: gC focuses the lane of the controller at the cursor or adds it, Ctrl-w f opens its curve", function()
+  local s = song()
+  s.verse:set_controls({ { start = 0, type = "bend", value = 0.25 } })
+  open()
+  eq(lanes_text(), "velocity bend", "the lanes of the clip")
+  T.keys("gC")
+  eq(lanes_text(), "velocity >bend", "gC: the lane of the pitch wheel at the cursor")
+  T.keys("<C-w>k<C-w>k")
+  s.verse:set_controls({})
+  T.keys("gC")
+  eq(lanes_text(), "velocity bend >cc1", "with no controller at the cursor, modulation, added")
+  eq(paw.ui.message.text, "lane added: CC 1 Modulation", "it says so")
+  T.keys("<C-w>f")
+  eq(paw.layout.current().view, "curve", "Ctrl-w f: the curve in a window of its own")
+  eq(paw.buf.current().name, paw.address.clip(s.verse.id) .. "/control/cc/1", "the lane's curve")
+end)
 
 test("roll lanes: the set of lanes and their heights are window state, kept in the screen and never undone", function()
   song()
@@ -1079,88 +1057,82 @@ test("singer: \\w types the lyrics from the note at the cursor on, Tab goes on, 
   eq(lyrics(clip), "- la mo ga na ri", "the other edit closed the undo step: u takes back the lyric after it")
 end)
 
-test("singer: :note.set, the phoneme row and the note line set the lyric, phonemes, vibrato and gender", function()
-  local start_options = paw.option.snapshot()
-  do
-    local _, clip = singer_song()
-    T.keys(":note.set lyric=sa gender=-20<CR>")
-    eq(lyrics(clip), "sa mo ga na ri", "the lyric")
-    eq(sung(clip, 4).gender, -20, "the gender")
-    T.keys(":note.set gender=x<CR>")
-    eq(paw.ui.message.text, "gender: gender is a number", "a bad value says why")
-  end
-  do
-    paw.option.restore(start_options)
-    local _, clip = singer_song()
-    T.keys("<C-w>j")
-    eq(lanes_text(), ">phonemes velocity note producer1 producer2", "the phoneme row has the keys")
-    T.keys("]p+")
-    eq(paw.ui.message.text, "phoneme u at +5 ms", "+ moves the vowel 5 ms later")
-    eq(sung(clip, 4).phonemes[2].ms, 5, "the note keeps it")
-    T.keys("[p--")
-    eq(paw.ui.message.text, "phoneme k at -50 ms", "[p goes back, - moves the consonant earlier")
-    T.keys("cg<CR>")
-    eq(paw.ui.message.text, "phonemes ph g u (g 50 ms early, u 5 ms late)", "c types the phoneme")
-    T.keys("x")
-    eq(paw.ui.message.text, "phoneme k as voice sings it", "x gives back the producer's phoneme")
-    T.keys("]px")
-    eq(sung(clip, 4).phonemes, nil, "the note keeps nothing when it is as the producer sings it")
-    T.keys("]p]p")
-    eq(paw.ui.message, nil, "]p after the last phoneme of a note goes to the next note")
-    eq(roll:beat(), 4.5, "on the note mo")
-  end
-  do
-    paw.option.restore(start_options)
-    local _, clip = singer_song()
-    T.keys("<C-w>j<C-w>j<C-w>j")
-    eq(lanes_text(), "phonemes velocity >note producer1 producer2", "the note line has the keys")
-    T.keys("6l")
-    eq(paw.ui.message.text, "field vib", "l goes to the vibrato")
-    T.keys("~")
-    eq(paw.ui.message.text, "vib on", "~ switches it on")
-    eq(sung(clip, 4).vib.on, true, "the note keeps it")
-    T.keys("l+")
-    T.keys("+")
-    eq(paw.ui.message.text, "gender 10", "+ steps the gender by 5")
-    T.keys("u")
-    eq(sung(clip, 4).gender, 5, "each step is an undo step")
-  end
+test("singer: :note.set sets the lyric and the fields of the singer", function()
+  local _, clip = singer_song()
+  T.keys(":note.set lyric=sa gender=-20<CR>")
+  eq(lyrics(clip), "sa mo ga na ri", "the lyric")
+  eq(sung(clip, 4).gender, -20, "the gender")
+  T.keys(":note.set gender=x<CR>")
+  eq(paw.ui.message.text, "gender: gender is a number", "a bad value says why")
 end)
 
-test("singer: gR sings the clip again, and an absent singer shows its data read-only with K saying why", function()
-  local start_options = paw.option.snapshot()
-  do
-    local part = singer_song()
-    T.keys("gR")
-    eq(paw.ui.message.text, "voice sings Voice again", "it says what it does")
-    T.settle()
-    local voice
-    for _, l in ipairs(paw.lanes.clip_lanes(part)) do
-      if l.name == "Voice" then voice = l.id end
-    end
-    eq(#paw.lane_derive.clips(part.id, voice), 1, "the lane Voice has the sung clip")
+test("singer: the phoneme row moves, types and gives back a phoneme with ]p [p + - c x", function()
+  local _, clip = singer_song()
+  T.keys("<C-w>j")
+  eq(lanes_text(), ">phonemes velocity note producer1 producer2", "the phoneme row has the keys")
+  T.keys("]p+")
+  eq(paw.ui.message.text, "phoneme u at +5 ms", "+ moves the vowel 5 ms later")
+  eq(sung(clip, 4).phonemes[2].ms, 5, "the note keeps it")
+  T.keys("[p--")
+  eq(paw.ui.message.text, "phoneme k at -50 ms", "[p goes back, - moves the consonant earlier")
+  T.keys("cg<CR>")
+  eq(paw.ui.message.text, "phonemes ph g u (g 50 ms early, u 5 ms late)", "c types the phoneme")
+  T.keys("x")
+  eq(paw.ui.message.text, "phoneme k as voice sings it", "x gives back the producer's phoneme")
+  T.keys("]px")
+  eq(sung(clip, 4).phonemes, nil, "the note keeps nothing when it is as the producer sings it")
+  T.keys("]p]p")
+  eq(paw.ui.message, nil, "]p after the last phoneme of a note goes to the next note")
+  eq(roll:beat(), 4.5, "on the note mo")
+end)
+
+test("singer: the note line switches the vibrato with ~ and steps the gender with +", function()
+  local _, clip = singer_song()
+  T.keys("<C-w>j<C-w>j<C-w>j")
+  eq(lanes_text(), "phonemes velocity >note producer1 producer2", "the note line has the keys")
+  T.keys("6l")
+  eq(paw.ui.message.text, "field vib", "l goes to the vibrato")
+  T.keys("~")
+  eq(paw.ui.message.text, "vib on", "~ switches it on")
+  eq(sung(clip, 4).vib.on, true, "the note keeps it")
+  T.keys("l+")
+  T.keys("+")
+  eq(paw.ui.message.text, "gender 10", "+ steps the gender by 5")
+  T.keys("u")
+  eq(sung(clip, 4).gender, 5, "each step is an undo step")
+end)
+
+test("singer: gR sings the clip again into the lane of its store wire", function()
+  local part = singer_song()
+  T.keys("gR")
+  eq(paw.ui.message.text, "voice sings Voice again", "it says what it does")
+  T.settle()
+  local voice
+  for _, l in ipairs(paw.lanes.clip_lanes(part)) do
+    if l.name == "Voice" then voice = l.id end
   end
-  do
-    paw.option.restore(start_options)
-    local _, clip = singer_song(true)
-    T.keys(":note.set lyric=ka<CR>")
-    T.keys("<C-w>j+")
-    eq(
-      paw.ui.message.text,
-      "absent: the producer voice is not loaded, and its data on the notes does not change",
-      "a change is refused"
-    )
-    eq(lyrics(clip), "ka mo ga na ri", "the lyric is core data, and changes")
-    T.keys("K")
-    eq(T.screen(120, 40):find("absent: the producer voice", 1, true) ~= nil, true, "K says it is absent")
-    eq(T.screen(120, 40):find("singer: voice, absent", 1, true) ~= nil, true, "the header says it")
-    T.keys("gR")
-    eq(
-      paw.ui.message.text,
-      "absent: the producer voice is not loaded, and its data on the notes does not change",
-      "gR is refused"
-    )
-  end
+  eq(#paw.lane_derive.clips(part.id, voice), 1, "the lane Voice has the sung clip")
+end)
+
+test("singer: an absent singer shows its data read-only, and K says why", function()
+  local _, clip = singer_song(true)
+  T.keys(":note.set lyric=ka<CR>")
+  T.keys("<C-w>j+")
+  eq(
+    paw.ui.message.text,
+    "absent: the producer voice is not loaded, and its data on the notes does not change",
+    "a change is refused"
+  )
+  eq(lyrics(clip), "ka mo ga na ri", "the lyric is core data, and changes")
+  T.keys("K")
+  eq(T.screen(120, 40):find("absent: the producer voice", 1, true) ~= nil, true, "K says it is absent")
+  eq(T.screen(120, 40):find("singer: voice, absent", 1, true) ~= nil, true, "the header says it")
+  T.keys("gR")
+  eq(
+    paw.ui.message.text,
+    "absent: the producer voice is not loaded, and its data on the notes does not change",
+    "gR is refused"
+  )
 end)
 
 local stack_looks = require("paw.views.pianoroll_stack")
@@ -1262,86 +1234,77 @@ test(
   end
 )
 
-test(
-  "roll stack: a transpose alone shows no ghost, and the fold keeps the rows of what plays with a cross on a dropped note",
-  function()
-    local start_options = paw.option.snapshot()
-    do
-      local s = song()
-      api.clip_set(s.verse.id, { modifiers = { { kind = "transpose", params = { semitones = 2 } } } })
-      paw.flush()
-      open()
-      eq(stack_looks.look(roll), "notes", "the ink holds the whole stack")
-      local screen = T.screen(120, 40)
-      eq(screen:find("░", 1, true), nil, "no ghost")
-      eq(screen:find("what plays", 1, true), nil, "no legend")
-      eq(screen:find("≡ +2 · notes", 1, true) ~= nil, true, "the header names the stack and the look")
-      api.clip_set(s.verse.id, { modifiers = {} })
-      paw.flush()
-      T.keys("\\m")
-      eq(paw.ui.message.text, "the clip plays its notes as they are: <Space>ca adds a modifier", "\\m without a stack")
-    end
-    do
-      paw.option.restore(start_options)
-      local s = song()
-      local lane = paw.lanes.clip_lanes(s.keys.id)[1]
-      api.lane_set(lane.id, { modifiers = { { kind = "transpose", params = { semitones = 12 } } } })
-      api.clip_set(s.verse.id, { modifiers = { { kind = "range", params = { low = 42, high = 80, mode = "drop" } } } })
-      paw.flush()
-      open()
-      T.keys("zM")
-      local screen = T.screen(120, 40)
-      eq(roll.geometry.map:line(91) ~= nil, true, "the row of G6, where the G5 plays an octave up, stays")
-      eq(roll.geometry.map:line(90), nil, "the empty row of F#6 folds")
-      eq(screen:find("✕", 1, true) ~= nil, true, "the range drops the F2, and its note ends with a cross")
-      eq(screen:find("lane +12", 1, true) ~= nil, true, "the header names the stack of the lane")
-    end
-  end
-)
+test("roll stack: a clip with only a transpose shows its notes as before, with no ghost and no legend", function()
+  local s = song()
+  api.clip_set(s.verse.id, { modifiers = { { kind = "transpose", params = { semitones = 2 } } } })
+  paw.flush()
+  open()
+  eq(stack_looks.look(roll), "notes", "the ink holds the whole stack")
+  local screen = T.screen(120, 40)
+  eq(screen:find("░", 1, true), nil, "no ghost")
+  eq(screen:find("what plays", 1, true), nil, "no legend")
+  eq(screen:find("≡ +2 · notes", 1, true) ~= nil, true, "the header names the stack and the look")
+  api.clip_set(s.verse.id, { modifiers = {} })
+  paw.flush()
+  T.keys("\\m")
+  eq(paw.ui.message.text, "the clip plays its notes as they are: <Space>ca adds a modifier", "\\m without a stack")
+end)
 
-test("roll stack: \\m steps the looks, the played look refuses edits, and the legend shows three times", function()
-  local start_options = paw.option.snapshot()
-  do
-    local s = stacked()
-    roll:set(76, 1)
-    local before = stored(s.verse)
-    T.keys("\\m")
-    eq(paw.ui.message.text, "look: what plays, not edited: \\m to edit the notes", "\\m says the look")
-    eq(stack_looks.look(roll), "played", "the look played")
-    local refusal = "the roll shows what plays: \\m to edit the notes"
-    T.expect_error(refusal)
-    for _, key in ipairs({ "+", "]", "dd", "x", "i<Esc>", "<C-w>j+" }) do
-      paw.ui.message.text = ""
-      T.keys(key)
-      eq(stored(s.verse), before, key .. " changes no note")
-      eq(paw.ui.message.text:find(refusal, 1, true) ~= nil, true, key .. " says why")
-    end
-    T.keys("<Esc><C-w>k\\m")
-    eq(paw.ui.message.text, "look: the notes", "\\m again: the notes alone")
-    T.keys("\\m")
-    eq(paw.ui.message.text, "look: the notes, and what plays as ░", "and round to the notes and what plays")
-    T.keys("+")
-    eq(stored(s.verse) ~= before, true, "+ edits the notes again")
-    T.keys("u")
-    eq(stored(s.verse), before, "one u undoes it, and the looks were no undo step")
+test("roll stack: the fold keeps the rows of what plays, and a dropped note ends with a cross", function()
+  local s = song()
+  local lane = paw.lanes.clip_lanes(s.keys.id)[1]
+  api.lane_set(lane.id, { modifiers = { { kind = "transpose", params = { semitones = 12 } } } })
+  api.clip_set(s.verse.id, { modifiers = { { kind = "range", params = { low = 42, high = 80, mode = "drop" } } } })
+  paw.flush()
+  open()
+  T.keys("zM")
+  local screen = T.screen(120, 40)
+  eq(roll.geometry.map:line(91) ~= nil, true, "the row of G6, where the G5 plays an octave up, stays")
+  eq(roll.geometry.map:line(90), nil, "the empty row of F#6 folds")
+  eq(screen:find("✕", 1, true) ~= nil, true, "the range drops the F2, and its note ends with a cross")
+  eq(screen:find("lane +12", 1, true) ~= nil, true, "the header names the stack of the lane")
+end)
+
+test("roll stack: \\m steps the looks, and the look played refuses each edit with the message", function()
+  local s = stacked()
+  roll:set(76, 1)
+  local before = stored(s.verse)
+  T.keys("\\m")
+  eq(paw.ui.message.text, "look: what plays, not edited: \\m to edit the notes", "\\m says the look")
+  eq(stack_looks.look(roll), "played", "the look played")
+  local refusal = "the roll shows what plays: \\m to edit the notes"
+  T.expect_error(refusal)
+  for _, key in ipairs({ "+", "]", "dd", "x", "i<Esc>", "<C-w>j+" }) do
+    paw.ui.message.text = ""
+    T.keys(key)
+    eq(stored(s.verse), before, key .. " changes no note")
+    eq(paw.ui.message.text:find(refusal, 1, true) ~= nil, true, key .. " says why")
   end
-  do
-    paw.option.restore(start_options)
-    local s = stacked()
-    local function legend() return T.screen(80, 24):find("C4 you edit", 1, true) ~= nil end
-    eq(legend(), true, "the first open shows the legend")
-    for i = 2, 4 do
-      T.keys("<C-^>")
-      paw.cursor.set_part(s.keys)
-      paw.cursor.set_beat(0)
-      open()
-      eq(legend(), i <= 3, "open " .. i)
-    end
-    T.keys("\\m")
-    eq(legend(), true, "\\m shows it")
-    T.keys("\\m\\m")
-    eq(stack_looks.look(roll), "notes+played", "round to the notes and what plays")
-    paw.opt.roll_legend = "never"
-    eq(legend(), false, "roll_legend never hides it")
+  T.keys("<Esc><C-w>k\\m")
+  eq(paw.ui.message.text, "look: the notes", "\\m again: the notes alone")
+  T.keys("\\m")
+  eq(paw.ui.message.text, "look: the notes, and what plays as ░", "and round to the notes and what plays")
+  T.keys("+")
+  eq(stored(s.verse) ~= before, true, "+ edits the notes again")
+  T.keys("u")
+  eq(stored(s.verse), before, "one u undoes it, and the looks were no undo step")
+end)
+
+test("roll stack: the legend shows the first three times, after \\m, and never with roll_legend never", function()
+  local s = stacked()
+  local function legend() return T.screen(80, 24):find("C4 you edit", 1, true) ~= nil end
+  eq(legend(), true, "the first open shows the legend")
+  for i = 2, 4 do
+    T.keys("<C-^>")
+    paw.cursor.set_part(s.keys)
+    paw.cursor.set_beat(0)
+    open()
+    eq(legend(), i <= 3, "open " .. i)
   end
+  T.keys("\\m")
+  eq(legend(), true, "\\m shows it")
+  T.keys("\\m\\m")
+  eq(stack_looks.look(roll), "notes+played", "round to the notes and what plays")
+  paw.opt.roll_legend = "never"
+  eq(legend(), false, "roll_legend never hides it")
 end)

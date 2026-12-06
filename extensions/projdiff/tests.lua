@@ -419,70 +419,67 @@ test(
   end
 )
 
-test("projdiff: the same thing changed two ways is a conflict that holds ours, settled one by one", function()
-  local start_options = paw.option.snapshot()
-  do
-    local base, ours, theirs = sides()
-    part(ours, "Lead").devices[1].params.cutoff = 1500
-    part(theirs, "Lead").devices[1].params.cutoff = 300
-    part(ours, "Lead").clips[1].content.notes[1].velocity = 90
-    part(theirs, "Lead").clips[1].content.notes[1].velocity = 80
-    part(ours, "Bass").volume = -6
-    for i, t in ipairs(theirs.project.parts) do
-      if t.name == "Bass" then
-        table.remove(theirs.project.parts, i)
-        break
-      end
+test("projdiff: the same thing changed two ways is a conflict that holds ours and says what it was", function()
+  local base, ours, theirs = sides()
+  part(ours, "Lead").devices[1].params.cutoff = 1500
+  part(theirs, "Lead").devices[1].params.cutoff = 300
+  part(ours, "Lead").clips[1].content.notes[1].velocity = 90
+  part(theirs, "Lead").clips[1].content.notes[1].velocity = 80
+  part(ours, "Bass").volume = -6
+  for i, t in ipairs(theirs.project.parts) do
+    if t.name == "Bass" then
+      table.remove(theirs.project.parts, i)
+      break
     end
-    local merged, conflicts = projdiff.merge.files(base, ours, theirs)
-    eq(#conflicts, 3, "three conflicts")
-    eq(part(merged, "Lead").devices[1].params.cutoff, 1500, "ours holds")
-    eq(part(merged, "Lead").clips[1].content.notes[1].velocity, 90, "ours holds in the note")
-    eq(part(merged, "Bass").volume, -6, "ours holds the part that theirs removed")
-    local recorded = projdiff.merge.conflicts(merged)
-    eq(#recorded, 3, "recorded in the project")
-    local cutoff
-    for _, c in ipairs(recorded) do
-      if c.ours == 1500 then cutoff = c end
-    end
-    eq(cutoff.theirs, 300, "theirs")
-    eq(cutoff.base, 800, "before")
-    eq(
-      projdiff.merge.describe(merged, cutoff.path):find("params › cutoff", 1, true) ~= nil,
-      true,
-      "in words: " .. projdiff.merge.describe(merged, cutoff.path)
-    )
-    local text = api.project_file_text(merged)
-    local again = decode(reopen(merged))
-    eq(#projdiff.merge.conflicts(again), 3, "still recorded in the file")
-    eq(api.project_file_text(again), text, "and the file is stable")
-    eq(paw.api.project_get().meta.merge_conflicts ~= nil, true, "the open project holds them")
   end
-  do
-    paw.option.restore(start_options)
-    local base, ours, theirs = sides()
-    part(ours, "Lead").devices[1].params.cutoff = 1500
-    part(theirs, "Lead").devices[1].params.cutoff = 300
-    part(ours, "Bass").volume = -6
-    for i, t in ipairs(theirs.project.parts) do
-      if t.name == "Bass" then
-        table.remove(theirs.project.parts, i)
-        break
-      end
-    end
-    local merged = projdiff.merge.files(base, ours, theirs)
-    local list = projdiff.merge.conflicts(merged)
-    eq(#list, 2, "two")
-    for _, c in ipairs(list) do
-      if c.theirs == 300 then projdiff.merge.resolve(merged, c, "theirs") end
-    end
-    eq(part(merged, "Lead").devices[1].params.cutoff, 300, "theirs taken")
-    eq(#projdiff.merge.conflicts(merged), 1, "one left")
-    projdiff.merge.resolve(merged, projdiff.merge.conflicts(merged)[1], "theirs")
-    eq(part(merged, "Bass"), nil, "theirs removed the part, and now it is gone")
-    eq(merged.project.meta.merge_conflicts, nil, "none left, none recorded")
-    eq(names(merged), "Lead,Drums", "the parts")
+  local merged, conflicts = projdiff.merge.files(base, ours, theirs)
+  eq(#conflicts, 3, "three conflicts")
+  eq(part(merged, "Lead").devices[1].params.cutoff, 1500, "ours holds")
+  eq(part(merged, "Lead").clips[1].content.notes[1].velocity, 90, "ours holds in the note")
+  eq(part(merged, "Bass").volume, -6, "ours holds the part that theirs removed")
+  local recorded = projdiff.merge.conflicts(merged)
+  eq(#recorded, 3, "recorded in the project")
+  local cutoff
+  for _, c in ipairs(recorded) do
+    if c.ours == 1500 then cutoff = c end
   end
+  eq(cutoff.theirs, 300, "theirs")
+  eq(cutoff.base, 800, "before")
+  eq(
+    projdiff.merge.describe(merged, cutoff.path):find("params › cutoff", 1, true) ~= nil,
+    true,
+    "in words: " .. projdiff.merge.describe(merged, cutoff.path)
+  )
+  local text = api.project_file_text(merged)
+  local again = decode(reopen(merged))
+  eq(#projdiff.merge.conflicts(again), 3, "still recorded in the file")
+  eq(api.project_file_text(again), text, "and the file is stable")
+  eq(paw.api.project_get().meta.merge_conflicts ~= nil, true, "the open project holds them")
+end)
+
+test("projdiff: conflicts are settled one by one, ours, theirs or what it was", function()
+  local base, ours, theirs = sides()
+  part(ours, "Lead").devices[1].params.cutoff = 1500
+  part(theirs, "Lead").devices[1].params.cutoff = 300
+  part(ours, "Bass").volume = -6
+  for i, t in ipairs(theirs.project.parts) do
+    if t.name == "Bass" then
+      table.remove(theirs.project.parts, i)
+      break
+    end
+  end
+  local merged = projdiff.merge.files(base, ours, theirs)
+  local list = projdiff.merge.conflicts(merged)
+  eq(#list, 2, "two")
+  for _, c in ipairs(list) do
+    if c.theirs == 300 then projdiff.merge.resolve(merged, c, "theirs") end
+  end
+  eq(part(merged, "Lead").devices[1].params.cutoff, 300, "theirs taken")
+  eq(#projdiff.merge.conflicts(merged), 1, "one left")
+  projdiff.merge.resolve(merged, projdiff.merge.conflicts(merged)[1], "theirs")
+  eq(part(merged, "Bass"), nil, "theirs removed the part, and now it is gone")
+  eq(merged.project.meta.merge_conflicts, nil, "none left, none recorded")
+  eq(names(merged), "Lead,Drums", "the parts")
 end)
 
 -- The views -------------------------------------------------------------------
@@ -1082,9 +1079,9 @@ local function song_at(path, bridge)
   api.project_save(path)
 end
 
-test("projdiff: :Pmerge keeps two subprojects or two parts that both sides added with the same id", function()
-  local start_options = paw.option.snapshot()
-  do
+test(
+  "projdiff: :Pmerge keeps two subprojects that both sides added with the same id, and the merge saves, opens and plays",
+  function()
     start()
     T.after(function() paw.ui.close() end)
     if no_git() then return "no git" end
@@ -1115,26 +1112,26 @@ test("projdiff: :Pmerge keeps two subprojects or two parts that both sides added
     eq(T.channel_peaks(info, 0, 0.4) > 0, true, "Bridge plays at beat 0")
     eq(T.channel_peaks(info, 4, 4.4) > 0, true, "Verse plays at beat 8")
   end
-  do
-    paw.option.restore(start_options)
-    start()
-    T.after(function() paw.ui.close() end)
-    if no_git() then return "no git" end
-    local song = same_ids(scratch .. "/pmerge-same-part", function(path) song_at(path, true) end, function()
-      local bells = api.part_add({ name = "Bells", nest = paw.nest.list()[1].id })
-      api.clip_add(bells, { name = "hit", start = 0, length = 1, notes = { { pitch = 72, start = 0, length = 1 } } })
-    end, function()
-      -- Ours renames the part only: its clip is the same as theirs, with the same id.
-      api.part_set(part_id("Bells"), { name = "Choir" })
-    end)
-    T.keys(":Pmerge<CR>")
-    local bridge = paw.nest.list()[1].id
-    eq(nest_parts(bridge), "Keys,Bells,Choir", "both parts, in Bridge")
-    local bells, choir = api.clip_list(part_id("Bells"))[1].id, api.clip_list(part_id("Choir"))[1].id
-    eq({ part_id("Choir") ~= part_id("Bells"), bells ~= choir }, { true, true }, "two parts and two clips")
-    api.project_save()
-    api.project_new()
-    api.project_load(song)
-    eq(nest_parts(paw.nest.list()[1].id), "Keys,Bells,Choir", "both parts after the project opens again")
-  end
+)
+
+test("projdiff: :Pmerge keeps two parts that both sides added with the same id to one subproject", function()
+  start()
+  T.after(function() paw.ui.close() end)
+  if no_git() then return "no git" end
+  local song = same_ids(scratch .. "/pmerge-same-part", function(path) song_at(path, true) end, function()
+    local bells = api.part_add({ name = "Bells", nest = paw.nest.list()[1].id })
+    api.clip_add(bells, { name = "hit", start = 0, length = 1, notes = { { pitch = 72, start = 0, length = 1 } } })
+  end, function()
+    -- Ours renames the part only: its clip is the same as theirs, with the same id.
+    api.part_set(part_id("Bells"), { name = "Choir" })
+  end)
+  T.keys(":Pmerge<CR>")
+  local bridge = paw.nest.list()[1].id
+  eq(nest_parts(bridge), "Keys,Bells,Choir", "both parts, in Bridge")
+  local bells, choir = api.clip_list(part_id("Bells"))[1].id, api.clip_list(part_id("Choir"))[1].id
+  eq({ part_id("Choir") ~= part_id("Bells"), bells ~= choir }, { true, true }, "two parts and two clips")
+  api.project_save()
+  api.project_new()
+  api.project_load(song)
+  eq(nest_parts(paw.nest.list()[1].id), "Keys,Bells,Choir", "both parts after the project opens again")
 end)

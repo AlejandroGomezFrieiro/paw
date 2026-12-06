@@ -266,62 +266,59 @@ test("a part added in a scope goes into its group; one undo tree", function()
   reset()
 end)
 
-test("in a scope Ex ranges, :g, :s and paw://parts see only its parts, and writing it leaves the rest alone", function()
-  local start_options = paw.option.snapshot()
-  do
-    start()
-    local o = orchestra()
-    paw.scope.narrow("Strings")
-    local function range(text) return names(paw.ex.range(text).parts) end
-    eq(range("t*"), "Strings Violins Cellos", "t*")
-    eq(range("t2"), "Violins", "t2 is the scope's second part")
-    eq(range("t$"), "Cellos", "t$ its last")
-    eq(range("t/o/"), "Violins Cellos", "t/o/ searches the scope's names")
-    local _, _, err = paw.ex.range("t5")
-    eq(tostring(err):find("3 parts", 1, true) ~= nil, true, "t5 is past its end: " .. tostring(err))
-    keys(":%s/c3/d3/<CR>")
-    paw.flush()
-    local function first(t) return t:clips()[1]:notes()[1].pitch end
-    eq(first(o.cellos), 50, ":%s changed the scope's notes")
-    eq(first(o.drums), 36, "and not the rest's")
-    keys(":g/c4/d<CR>")
-    eq(#o.horns:clips()[1]:notes(), 3, ":g finds nothing in the scope to delete: the horns' C4 is outside it")
-    keys(":g/c5/d<CR>")
-    eq(#o.violins:clips()[1]:notes(), 2, ":g/c5/d deletes the violins' C5")
-    reset()
-  end
-  do
-    paw.option.restore(start_options)
-    start()
-    local o = orchestra()
-    -- A buffer an earlier test read is forgotten, so that this one reads afresh.
-    local function forget()
-      for _, buf in ipairs(L.buffers_list()) do
-        if buf.type == "textbuf" then L.buf_delete(buf) end
-      end
+test("in a scope Ex ranges, :g and :s see only its parts", function()
+  start()
+  local o = orchestra()
+  paw.scope.narrow("Strings")
+  local function range(text) return names(paw.ex.range(text).parts) end
+  eq(range("t*"), "Strings Violins Cellos", "t*")
+  eq(range("t2"), "Violins", "t2 is the scope's second part")
+  eq(range("t$"), "Cellos", "t$ its last")
+  eq(range("t/o/"), "Violins Cellos", "t/o/ searches the scope's names")
+  local _, _, err = paw.ex.range("t5")
+  eq(tostring(err):find("3 parts", 1, true) ~= nil, true, "t5 is past its end: " .. tostring(err))
+  keys(":%s/c3/d3/<CR>")
+  paw.flush()
+  local function first(t) return t:clips()[1]:notes()[1].pitch end
+  eq(first(o.cellos), 50, ":%s changed the scope's notes")
+  eq(first(o.drums), 36, "and not the rest's")
+  keys(":g/c4/d<CR>")
+  eq(#o.horns:clips()[1]:notes(), 3, ":g finds nothing in the scope to delete: the horns' C4 is outside it")
+  keys(":g/c5/d<CR>")
+  eq(#o.violins:clips()[1]:notes(), 2, ":g/c5/d deletes the violins' C5")
+  reset()
+end)
+
+test("paw://parts in a scope lists its parts, and writing it leaves the rest alone", function()
+  start()
+  local o = orchestra()
+  -- A buffer an earlier test read is forgotten, so that this one reads afresh.
+  local function forget()
+    for _, buf in ipairs(L.buffers_list()) do
+      if buf.type == "textbuf" then L.buf_delete(buf) end
     end
-    forget()
-    T.after(forget)
-    -- One read wide is read again in the narrowed window.
-    keys(":e paw://parts<CR>")
-    keys(":b arrange<CR>")
-    paw.scope.narrow("Strings")
-    keys(":e paw://parts<CR>")
-    local lines = {}
-    for i, l in ipairs(paw.textbuf.buf().state.text.lines) do
-      lines[i] = l.text
-    end
-    local text = table.concat(lines, "\n")
-    eq(text:find("Violins", 1, true) ~= nil and text:find("Horns", 1, true) == nil, true, "only the strings: " .. text)
-    -- Rename the cellos and write: the rest keeps its parts and their order.
-    keys("G0")
-    keys('cw"Basses"<Esc>')
-    keys(":w<CR>")
-    keys("y")
-    eq(o.cellos.name, "Basses", "renamed")
-    eq(names(api.part_list()), "Orchestra Strings Violins Basses Brass Horns Drums", "the rest as it was")
-    reset()
   end
+  forget()
+  T.after(forget)
+  -- One read wide is read again in the narrowed window.
+  keys(":e paw://parts<CR>")
+  keys(":b arrange<CR>")
+  paw.scope.narrow("Strings")
+  keys(":e paw://parts<CR>")
+  local lines = {}
+  for i, l in ipairs(paw.textbuf.buf().state.text.lines) do
+    lines[i] = l.text
+  end
+  local text = table.concat(lines, "\n")
+  eq(text:find("Violins", 1, true) ~= nil and text:find("Horns", 1, true) == nil, true, "only the strings: " .. text)
+  -- Rename the cellos and write: the rest keeps its parts and their order.
+  keys("G0")
+  keys('cw"Basses"<Esc>')
+  keys(":w<CR>")
+  keys("y")
+  eq(o.cellos.name, "Basses", "renamed")
+  eq(names(api.part_list()), "Orchestra Strings Violins Basses Brass Horns Drums", "the rest as it was")
+  reset()
 end)
 
 -- Scopes of time ---------------------------------------------------------------------------
@@ -893,64 +890,61 @@ test(
   end
 )
 
-test("freezing is one undo step saved with the project; :freeze, :unfreeze, and an edit asks to unfreeze", function()
-  local start_options = paw.option.snapshot()
-  do
-    start()
-    local t = synth("Pad", 55)
-    paw.flush()
-    api.undo_checkpoint()
-    local file = paw.freeze.freeze(t, { wait = true })
-    api.undo_checkpoint()
-    paw.undo()
-    eq(paw.freeze.state(t), nil, "undone")
-    paw.redo()
-    eq(file_of(t), file, "and redone")
-    local dir = T.scratch .. "/frozen-project"
-    os.execute("mkdir -p '" .. dir .. "'")
-    paw.cmd("write", { dir .. "/song" })
-    local saved = {}
-    local function read(folder)
-      for _, entry in ipairs(api.read_dir(folder)) do
-        local path = folder .. "/" .. entry.name
-        if entry.is_dir then
-          read(path)
-        else
-          saved[#saved + 1] = T.read_file(path)
-        end
+test("freezing is one undo step and saved with the project, the file beside it", function()
+  start()
+  local t = synth("Pad", 55)
+  paw.flush()
+  api.undo_checkpoint()
+  local file = paw.freeze.freeze(t, { wait = true })
+  api.undo_checkpoint()
+  paw.undo()
+  eq(paw.freeze.state(t), nil, "undone")
+  paw.redo()
+  eq(file_of(t), file, "and redone")
+  local dir = T.scratch .. "/frozen-project"
+  os.execute("mkdir -p '" .. dir .. "'")
+  paw.cmd("write", { dir .. "/song" })
+  local saved = {}
+  local function read(folder)
+    for _, entry in ipairs(api.read_dir(folder)) do
+      local path = folder .. "/" .. entry.name
+      if entry.is_dir then
+        read(path)
+      else
+        saved[#saved + 1] = T.read_file(path)
       end
     end
-    read(dir .. "/song/parts/Pad")
-    saved = table.concat(saved, "\n")
-    eq(saved:find('"media/Pad%-frozen') ~= nil, true, "the file is named relative to the project")
-    paw.project.new()
-    paw.open(dir .. "/song")
-    local pad = paw.part(api.part_list()[1])
-    local frozen = file_of(pad)
-    eq(frozen and frozen:find("^/") ~= nil and io.open(frozen) ~= nil, true, "it opens frozen, the file found")
-    paw.freeze.unfreeze(pad)
-    eq(paw.freeze.state(pad), nil, ":unfreeze")
-    reset()
   end
-  do
-    paw.option.restore(start_options)
-    start()
-    local t = synth("Keys", 64)
-    paw.cursor.set_part(t)
-    local clip = t:clips()[1]
-    freeze_keys(":freeze<CR>", t)
-    eq(paw.freeze.state(t), "frozen", ":freeze the cursor's part")
-    clip:set_notes({ { pitch = 70, start = 0, length = 1 } })
-    T.settle()
-    eq(screen():find("Keys is frozen: unfreeze it", 1, true) ~= nil, true, "asked")
-    keys("y<CR>")
-    eq(paw.freeze.state(t), nil, "y: unfrozen")
-    freeze_keys(":freeze Keys<CR>", t)
-    eq(paw.freeze.state(t), "frozen", ":freeze by name")
-    keys(":unfreeze<CR>")
-    eq(paw.freeze.state(t), nil, ":unfreeze")
-    reset()
-  end
+  read(dir .. "/song/parts/Pad")
+  saved = table.concat(saved, "\n")
+  eq(saved:find('"media/Pad%-frozen') ~= nil, true, "the file is named relative to the project")
+  paw.project.new()
+  paw.open(dir .. "/song")
+  local pad = paw.part(api.part_list()[1])
+  local frozen = file_of(pad)
+  eq(frozen and frozen:find("^/") ~= nil and io.open(frozen) ~= nil, true, "it opens frozen, the file found")
+  paw.freeze.unfreeze(pad)
+  eq(paw.freeze.state(pad), nil, ":unfreeze")
+  reset()
+end)
+
+test(":freeze and :unfreeze, and an edit to a frozen part asks to unfreeze it", function()
+  start()
+  local t = synth("Keys", 64)
+  paw.cursor.set_part(t)
+  local clip = t:clips()[1]
+  freeze_keys(":freeze<CR>", t)
+  eq(paw.freeze.state(t), "frozen", ":freeze the cursor's part")
+  clip:set_notes({ { pitch = 70, start = 0, length = 1 } })
+  T.settle()
+  eq(screen():find("Keys is frozen: unfreeze it", 1, true) ~= nil, true, "asked")
+  keys("y<CR>")
+  eq(paw.freeze.state(t), nil, "y: unfrozen")
+  freeze_keys(":freeze Keys<CR>", t)
+  eq(paw.freeze.state(t), "frozen", ":freeze by name")
+  keys(":unfreeze<CR>")
+  eq(paw.freeze.state(t), nil, ":unfreeze")
+  reset()
 end)
 
 -- What `K` says, as one text; the float closes again.

@@ -41,75 +41,69 @@ local function orchestra()
   return t, low
 end
 
-test(
-  "part column: rnu counts, groups as a nested tree worked out once, and the timeline's column with and without groups",
-  function()
-    local start_options = paw.option.snapshot()
-    do
-      local _, low = orchestra()
-      paw.keymap.feed(":set rnu<CR>jj")
-      eq(paw.cursor.part().name, "Violins", "jj from Drums goes to the group's first member")
-      paw.groups.fold(low, true)
-      paw.flush()
-      eq(tonumber(row("Violins"):match("^ *(%d+)")), 3, "the cursor's part keeps its own number")
-      for i, id in ipairs(paw.groups.rows()) do
-        local name = api.part_get(id).name
-        if name ~= "Violins" then
-          local n = row(name):match("^ *(%d+)")
-          local key = n .. (i < 3 and "k" or "j")
-          paw.keymap.feed(key)
-          eq(paw.cursor.part().name, name, key .. " lands on the part marked " .. n)
-          paw.keymap.feed("3G")
-        end
-      end
-    end
-    do
-      paw.option.restore(start_options)
-      local _, low = orchestra()
-      local screen = lines()
-      eq(after_number(row("Strings", screen)), "▾ ", "an open group has ▾")
-      eq(after_number(row("Low", screen)), "│▾", "a group inside one, a column in")
-      eq(after_number(row("Cellos", screen)), "││", "a guide down the members")
-      eq(after_number(row("Violas", screen)), "╰╰", "the last member closes both groups")
-      paw.groups.fold(low, true)
-      paw.flush()
-      eq(after_number(row("Low")), "╰▸", "a folded group has ▸")
-      eq(row("Low"):find("Low +2", 1, true) ~= nil, true, "and says how many it holds")
-    end
-    do
-      paw.option.restore(start_options)
-      -- The left part of a 100 wide screen: the ruler and the first parts.
-      local region = { rows = { 1, 6 }, cols = { 1, 30 }, styles = false }
-      fresh()
-      for _, n in ipairs({ "Drums", "Violins", "Cellos", "Violas", "Bass", "Keys" }) do
-        paw.add_part({ name = n })
-      end
-      paw.opt.part_height = 1
-      after(function() paw.opt.part_height = "auto" end)
-      paw.flush()
-      T.expect_screen("grid_no_groups", 100, 16, region)
-      orchestra()
-      T.expect_screen("grid_nested_groups", 100, 16, region)
-      T.keys(":narrow Strings<CR>")
-      T.expect_screen("grid_scope", 100, 16, region)
-    end
-    do
-      paw.option.restore(start_options)
-      local _, low = orchestra()
-      lines()
-      local before = paw.partcolumn.tree_builds
-      paw.keymap.feed("j")
-      lines()
-      eq(paw.partcolumn.tree_builds - before, 0, "a move keeps the tree")
-      paw.groups.fold(low, true)
-      paw.flush()
-      before = paw.partcolumn.tree_builds
-      lines()
-      eq(paw.partcolumn.tree_builds - before, 1, "a fold: one tree for the parts and groups of the draw")
-      eq(after_number(row("Low")), "╰▸", "the tree that it drew is the new one")
+test("part column: with rnu, each part shows the count of j or k that reaches it, a folded group one row", function()
+  local _, low = orchestra()
+  paw.keymap.feed(":set rnu<CR>jj")
+  eq(paw.cursor.part().name, "Violins", "jj from Drums goes to the group's first member")
+  paw.groups.fold(low, true)
+  paw.flush()
+  eq(tonumber(row("Violins"):match("^ *(%d+)")), 3, "the cursor's part keeps its own number")
+  for i, id in ipairs(paw.groups.rows()) do
+    local name = api.part_get(id).name
+    if name ~= "Violins" then
+      local n = row(name):match("^ *(%d+)")
+      local key = n .. (i < 3 and "k" or "j")
+      paw.keymap.feed(key)
+      eq(paw.cursor.part().name, name, key .. " lands on the part marked " .. n)
+      paw.keymap.feed("3G")
     end
   end
-)
+end)
+
+test("part column: open and folded groups as a tree, nested", function()
+  local _, low = orchestra()
+  local screen = lines()
+  eq(after_number(row("Strings", screen)), "▾ ", "an open group has ▾")
+  eq(after_number(row("Low", screen)), "│▾", "a group inside one, a column in")
+  eq(after_number(row("Cellos", screen)), "││", "a guide down the members")
+  eq(after_number(row("Violas", screen)), "╰╰", "the last member closes both groups")
+  paw.groups.fold(low, true)
+  paw.flush()
+  eq(after_number(row("Low")), "╰▸", "a folded group has ▸")
+  eq(row("Low"):find("Low +2", 1, true) ~= nil, true, "and says how many it holds")
+end)
+
+test("part column: the timeline starts in the same column with and without groups, and in a scope", function()
+  -- The left part of a 100 wide screen: the ruler and the first parts.
+  local region = { rows = { 1, 6 }, cols = { 1, 30 }, styles = false }
+  fresh()
+  for _, n in ipairs({ "Drums", "Violins", "Cellos", "Violas", "Bass", "Keys" }) do
+    paw.add_part({ name = n })
+  end
+  paw.opt.part_height = 1
+  after(function() paw.opt.part_height = "auto" end)
+  paw.flush()
+  T.expect_screen("grid_no_groups", 100, 16, region)
+  orchestra()
+  T.expect_screen("grid_nested_groups", 100, 16, region)
+  T.keys(":narrow Strings<CR>")
+  T.expect_screen("grid_scope", 100, 16, region)
+end)
+
+test("part column: a draw works out the tree of groups once, whatever the count of parts, and keeps it", function()
+  local _, low = orchestra()
+  lines()
+  local before = paw.partcolumn.tree_builds
+  paw.keymap.feed("j")
+  lines()
+  eq(paw.partcolumn.tree_builds - before, 0, "a move keeps the tree")
+  paw.groups.fold(low, true)
+  paw.flush()
+  before = paw.partcolumn.tree_builds
+  lines()
+  eq(paw.partcolumn.tree_builds - before, 1, "a fold: one tree for the parts and groups of the draw")
+  eq(after_number(row("Low")), "╰▸", "the tree that it drew is the new one")
+end)
 
 test("groups: a project opened in the turn that read the groups gives its own groups", function()
   local t = orchestra()

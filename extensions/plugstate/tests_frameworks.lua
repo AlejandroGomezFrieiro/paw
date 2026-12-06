@@ -156,146 +156,137 @@ test("plugstate: JUCE's VST3 wrapper that replaces a VST2 plugin (VstW and an FX
   end
 end)
 
-test("plugstate: iPlug2, Dplug and JSON states give their parameters by name and change in place", function()
-  local start_options = paw.option.snapshot()
-  do
-    local fw = load()
-    local b = bytes_of()
-    local info = {
-      { id = "0", key = "gain" },
-      { id = "1", key = "mix" },
-      { id = "2", key = "mode" },
-      { id = "65536", key = "cc0" },
-      { id = "fx_gain", key = "fx_gain" },
-    }
-    -- NAM's form: a header, a version, two paths (one empty), the parameters.
-    local chunk = iplug_chunk({ "###Amp###", "1.2.3", "/models/a.nam", "" }, { 0, -80, 2 }, "\1\2\3")
-    local vst3 = b.base64(b.le32(#chunk + 4) .. chunk .. "\0\0\0\0" .. b.le32(0))
-    local doc = fw.open(vst3, "vst3", { param_info = info })
-    eq(doc.framework, "iplug2", "the header names iPlug2")
-    eq(doc:get("/IPlug/Chunk@string3"), "/models/a.nam", "its strings")
-    eq(doc:param("mix"), -80, "a parameter by its name, not its place")
-    eq(#doc:params(), 3, "only the plugin's own parameters")
-    eq(doc:get("/IPlug@bypass"), 0, "the bypass flag of VST3")
-    eq(doc:write(), vst3, "written back the same")
-    doc:set_param("mode", 1)
-    doc:set("/IPlug/Chunk@string3", "/models/b.nam")
-    local again = fw.open(doc:write(), "vst3", { param_info = info })
-    eq(again:param("mode"), 1, "the parameter is written")
-    eq(again:get("/IPlug/Chunk@string3"), "/models/b.nam", "and the string, with its new length")
-    eq(again:get("/IPlug/Chunk@data").binary, "\1\2\3", "the plugin's own data after them stays")
-    -- CLAP: the chunk alone, and the default `SerializeState` (the
-    -- parameters only), found with the hint of the binary.
-    local plain = b.base64(iplug_chunk({}, { 0.5, 1, 0 }))
-    local c = fw.open(plain, "clap", { param_info = info, hint = "iplug2" })
-    eq(c.framework, "iplug2", "the hint of the binary")
-    eq(c:param("gain"), 0.5, "the first double is the first parameter")
-    eq(c:write(), plain, "written back the same")
-  end
-  do
-    paw.option.restore(start_options)
-    local fw = load()
-    local b = bytes_of()
-    local ffi = require("ffi")
-    local f = ffi.new("float[1]")
-    local function float(v)
-      f[0] = v
-      return ffi.string(f, 4)
-    end
-    -- preset.d `writeStateChunk`: magic, versions 1.0, plugin version, preset 2, 2 floats, its data.
-    local chunk = "\11\32\186\146"
-      .. b.le32(1)
-      .. b.le32(0)
-      .. b.le32(65536)
-      .. b.le32(2)
-      .. b.le32(2)
-      .. float(0.25)
-      .. float(1)
-      .. b.le32(3)
-      .. "abc"
-    local state = b.base64(chunk)
-    local info = { { id = "0", key = "drive" }, { id = "1", key = "mix" } }
-    local doc = fw.open(state, "clap", { param_info = info })
-    eq(doc.framework, "dplug", "the magic of Dplug")
-    eq(doc:param("drive"), 0.25, "a parameter by its name")
-    eq(doc:get("/Dplug/State@data").binary, "abc", "the plugin's own data")
-    eq(doc:write(), state, "written back the same")
-    doc:set_param("mix", 0.5)
-    doc:set("/Dplug@preset", 0)
-    local again = fw.open(doc:write(), "clap", { param_info = info })
-    eq(again:param("mix"), 0.5, "the parameter is written")
-    eq(again:get("/Dplug@preset"), 0, "and the current preset")
-    eq(again:get("/Dplug/State@data").binary, "abc", "the data stays")
-  end
-  do
-    paw.option.restore(start_options)
-    local fw = load()
-    local b = bytes_of()
-    local text = '{"version":"0.1.0","params":{"gain":{"f32":-6.0},"mode":{"string":"fast"},"on":{"bool":true}},'
-      .. '"fields":{"editor-state":"{\\"open\\":false}"}}'
-    local state = b.base64(text)
-    local doc = fw.open(state, "clap")
-    eq(doc.framework, "nih-plug", "params and fields: nih-plug's PluginState")
-    eq(doc:param("gain"), -6, "a parameter's value")
-    eq(doc:param("mode"), "fast", "an enum by its id")
-    eq(doc:write(), state, "written back the same")
-    doc:set_param("gain", -3.5)
-    eq(b.unbase64(doc:write()), text:gsub("%-6%.0", "-3.5"), "only that value changes in the text")
-    T.fails(function()
-      local d = fw.open(state, "clap")
-      d:set("/state@new", 1)
-      d:write()
-    end, "only values", "a new key has no place")
-    local vital = b.base64('{"author":"me","settings":{"osc_1_level":0.7,"osc_1_on":1.0},"synth_version":"1.5.5"}')
-    local v = fw.open(vital, "clap")
-    eq(v.framework, "vital", "Vital's preset JSON")
-    eq(v:param("osc_1_level"), 0.7, "its settings are the parameters")
-    -- In a VST3 state, with a zero byte at its end, as a JUCE plugin keeps text.
-    local vst3 = b.base64(b.le32(#text + 1) .. text .. "\0" .. b.le32(0))
-    eq(fw.open(vst3, "vst3"):write(), vst3, "JSON in VST3, back the same")
-  end
+test("plugstate: an iPlug2 state gives its parameters by name, with the host's list of them", function()
+  local fw = load()
+  local b = bytes_of()
+  local info = {
+    { id = "0", key = "gain" },
+    { id = "1", key = "mix" },
+    { id = "2", key = "mode" },
+    { id = "65536", key = "cc0" },
+    { id = "fx_gain", key = "fx_gain" },
+  }
+  -- NAM's form: a header, a version, two paths (one empty), the parameters.
+  local chunk = iplug_chunk({ "###Amp###", "1.2.3", "/models/a.nam", "" }, { 0, -80, 2 }, "\1\2\3")
+  local vst3 = b.base64(b.le32(#chunk + 4) .. chunk .. "\0\0\0\0" .. b.le32(0))
+  local doc = fw.open(vst3, "vst3", { param_info = info })
+  eq(doc.framework, "iplug2", "the header names iPlug2")
+  eq(doc:get("/IPlug/Chunk@string3"), "/models/a.nam", "its strings")
+  eq(doc:param("mix"), -80, "a parameter by its name, not its place")
+  eq(#doc:params(), 3, "only the plugin's own parameters")
+  eq(doc:get("/IPlug@bypass"), 0, "the bypass flag of VST3")
+  eq(doc:write(), vst3, "written back the same")
+  doc:set_param("mode", 1)
+  doc:set("/IPlug/Chunk@string3", "/models/b.nam")
+  local again = fw.open(doc:write(), "vst3", { param_info = info })
+  eq(again:param("mode"), 1, "the parameter is written")
+  eq(again:get("/IPlug/Chunk@string3"), "/models/b.nam", "and the string, with its new length")
+  eq(again:get("/IPlug/Chunk@data").binary, "\1\2\3", "the plugin's own data after them stays")
+  -- CLAP: the chunk alone, and the default `SerializeState` (the
+  -- parameters only), found with the hint of the binary.
+  local plain = b.base64(iplug_chunk({}, { 0.5, 1, 0 }))
+  local c = fw.open(plain, "clap", { param_info = info, hint = "iplug2" })
+  eq(c.framework, "iplug2", "the hint of the binary")
+  eq(c:param("gain"), 0.5, "the first double is the first parameter")
+  eq(c:write(), plain, "written back the same")
 end)
 
-test(
-  "plugstate: the bytes and floats of an unknown state, and the framework from the marker strings of a binary",
-  function()
-    local start_options = paw.option.snapshot()
-    do
-      local fw = load()
-      local state = fixture("binary-mt-powerdrumkit.vst3")
-      local doc = fw.open(state, "vst3")
-      eq(doc.framework, "binary", "no framework knows it")
-      eq(#doc:params() > 100, true, "its words read as floats")
-      local before = doc:get("/State/Floats@at8")
-      doc:set("/State/Floats@at8", 0.25)
-      local raw, raw2 = bytes_of().unbase64(state), bytes_of().unbase64(doc:write())
-      eq(#raw2, #raw, "the same length")
-      local differ = 0
-      for i = 1, #raw do
-        if raw:byte(i) ~= raw2:byte(i) then differ = differ + 1 end
-      end
-      eq(differ <= 4 and differ > 0, true, "only the four bytes of that float change")
-      eq(fw.open(doc:write(), "vst3"):get("/State/Floats@at8"), 0.25, "it reads back")
-      eq(before ~= 0.25, true, "it was another value")
-    end
-    do
-      paw.option.restore(start_options)
-      local fw = load()
-      local function binary(name, text)
-        local path = T.scratch .. "/" .. name
-        T.write_file(path, "\127ELF" .. ("\0"):rep(64) .. text .. ("\0"):rep(16))
-        return path
-      end
-      eq((fw.markers(binary("a.so", "JUCE v8.0.15 JucePlugin_Name"))), "juce", "JUCE")
-      eq(select(2, fw.markers(binary("b.so", "JUCE v7.0.2"))), "7.0.2", "and its version")
-      eq((fw.markers(binary("c.so", "DISTRHO::Plugin"))), "dpf", "DPF")
-      eq((fw.markers(binary("d.so", "iPlug2 IPlugAPIBase"))), "iplug2", "iPlug2")
-      eq((fw.markers(binary("e.so", "N4hise14MainControllerE JUCE v6.1.3"))), "hise", "HISE, made on JUCE")
-      eq((fw.markers(binary("f.so", "VSTGUI::CFrame"))), "vstgui", "VSTGUI")
-      eq((fw.markers(binary("g.so", "nothing"))), nil, "none")
-    end
+test("plugstate: a Dplug state gives its normalized parameters by name, and its own data", function()
+  local fw = load()
+  local b = bytes_of()
+  local ffi = require("ffi")
+  local f = ffi.new("float[1]")
+  local function float(v)
+    f[0] = v
+    return ffi.string(f, 4)
   end
-)
+  -- preset.d `writeStateChunk`: magic, versions 1.0, plugin version, preset 2, 2 floats, its data.
+  local chunk = "\11\32\186\146"
+    .. b.le32(1)
+    .. b.le32(0)
+    .. b.le32(65536)
+    .. b.le32(2)
+    .. b.le32(2)
+    .. float(0.25)
+    .. float(1)
+    .. b.le32(3)
+    .. "abc"
+  local state = b.base64(chunk)
+  local info = { { id = "0", key = "drive" }, { id = "1", key = "mix" } }
+  local doc = fw.open(state, "clap", { param_info = info })
+  eq(doc.framework, "dplug", "the magic of Dplug")
+  eq(doc:param("drive"), 0.25, "a parameter by its name")
+  eq(doc:get("/Dplug/State@data").binary, "abc", "the plugin's own data")
+  eq(doc:write(), state, "written back the same")
+  doc:set_param("mix", 0.5)
+  doc:set("/Dplug@preset", 0)
+  local again = fw.open(doc:write(), "clap", { param_info = info })
+  eq(again:param("mix"), 0.5, "the parameter is written")
+  eq(again:get("/Dplug@preset"), 0, "and the current preset")
+  eq(again:get("/Dplug/State@data").binary, "abc", "the data stays")
+end)
+
+test("plugstate: JSON states (nih-plug, Vital) change in place", function()
+  local fw = load()
+  local b = bytes_of()
+  local text = '{"version":"0.1.0","params":{"gain":{"f32":-6.0},"mode":{"string":"fast"},"on":{"bool":true}},'
+    .. '"fields":{"editor-state":"{\\"open\\":false}"}}'
+  local state = b.base64(text)
+  local doc = fw.open(state, "clap")
+  eq(doc.framework, "nih-plug", "params and fields: nih-plug's PluginState")
+  eq(doc:param("gain"), -6, "a parameter's value")
+  eq(doc:param("mode"), "fast", "an enum by its id")
+  eq(doc:write(), state, "written back the same")
+  doc:set_param("gain", -3.5)
+  eq(b.unbase64(doc:write()), text:gsub("%-6%.0", "-3.5"), "only that value changes in the text")
+  T.fails(function()
+    local d = fw.open(state, "clap")
+    d:set("/state@new", 1)
+    d:write()
+  end, "only values", "a new key has no place")
+  local vital = b.base64('{"author":"me","settings":{"osc_1_level":0.7,"osc_1_on":1.0},"synth_version":"1.5.5"}')
+  local v = fw.open(vital, "clap")
+  eq(v.framework, "vital", "Vital's preset JSON")
+  eq(v:param("osc_1_level"), 0.7, "its settings are the parameters")
+  -- In a VST3 state, with a zero byte at its end, as a JUCE plugin keeps text.
+  local vst3 = b.base64(b.le32(#text + 1) .. text .. "\0" .. b.le32(0))
+  eq(fw.open(vst3, "vst3"):write(), vst3, "JSON in VST3, back the same")
+end)
+
+test("plugstate: the bytes of an unknown state, and the floats in them", function()
+  local fw = load()
+  local state = fixture("binary-mt-powerdrumkit.vst3")
+  local doc = fw.open(state, "vst3")
+  eq(doc.framework, "binary", "no framework knows it")
+  eq(#doc:params() > 100, true, "its words read as floats")
+  local before = doc:get("/State/Floats@at8")
+  doc:set("/State/Floats@at8", 0.25)
+  local raw, raw2 = bytes_of().unbase64(state), bytes_of().unbase64(doc:write())
+  eq(#raw2, #raw, "the same length")
+  local differ = 0
+  for i = 1, #raw do
+    if raw:byte(i) ~= raw2:byte(i) then differ = differ + 1 end
+  end
+  eq(differ <= 4 and differ > 0, true, "only the four bytes of that float change")
+  eq(fw.open(doc:write(), "vst3"):get("/State/Floats@at8"), 0.25, "it reads back")
+  eq(before ~= 0.25, true, "it was another value")
+end)
+
+test("plugstate: the framework of a plugin from the marker strings of its binary", function()
+  local fw = load()
+  local function binary(name, text)
+    local path = T.scratch .. "/" .. name
+    T.write_file(path, "\127ELF" .. ("\0"):rep(64) .. text .. ("\0"):rep(16))
+    return path
+  end
+  eq((fw.markers(binary("a.so", "JUCE v8.0.15 JucePlugin_Name"))), "juce", "JUCE")
+  eq(select(2, fw.markers(binary("b.so", "JUCE v7.0.2"))), "7.0.2", "and its version")
+  eq((fw.markers(binary("c.so", "DISTRHO::Plugin"))), "dpf", "DPF")
+  eq((fw.markers(binary("d.so", "iPlug2 IPlugAPIBase"))), "iplug2", "iPlug2")
+  eq((fw.markers(binary("e.so", "N4hise14MainControllerE JUCE v6.1.3"))), "hise", "HISE, made on JUCE")
+  eq((fw.markers(binary("f.so", "VSTGUI::CFrame"))), "vstgui", "VSTGUI")
+  eq((fw.markers(binary("g.so", "nothing"))), nil, "none")
+end)
 
 -- --- the real plugins ---------------------------------------------------------------
 -- Each runs when its variable names the plugin's package (a store path) or

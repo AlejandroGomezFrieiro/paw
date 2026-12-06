@@ -26,9 +26,9 @@ test(
   end
 )
 
-test("paw.util, paw.fs and the files without a shell: paths, temporary files, copies and reads", function()
-  local start_options = paw.option.snapshot()
-  do
+test(
+  "files without a shell: exists, a copy of a folder, removing what paw made, the free space, a program on the PATH",
+  function()
     local dir = T.scratch .. "/shared-fs"
     api.fs_mkdir(dir .. "/a/b")
     local f = assert(io.open(dir .. "/a/b/x.txt", "w"))
@@ -46,80 +46,80 @@ test("paw.util, paw.fs and the files without a shell: paths, temporary files, co
     eq(api.which("sh") ~= nil and api.which("sh"):match("/sh$") ~= nil, true, "sh is on the PATH")
     eq(api.which("no-such-program-paw"), nil, "a program that is not there")
   end
-  do
-    paw.option.restore(start_options)
-    local dir = (os.getenv("TMPDIR") or "/tmp"):gsub("/+$", "")
-    local made = {}
-    T.after(function()
-      for _, path in ipairs(made) do
-        os.remove(path)
-      end
-    end)
-    made[#made + 1] = paw.util.tmpname()
-    made[#made + 1] = paw.util.tmpname()
-    local first, second = made[1], made[2]
-    eq(first:sub(1, #dir + 1), dir .. "/", "the file is in the temporary folder")
-    eq(first ~= second, true, "a second call gives another path")
+)
+
+test("paw.util.tmpname gives a new empty file in the temporary folder, and each call its own", function()
+  local dir = (os.getenv("TMPDIR") or "/tmp"):gsub("/+$", "")
+  local made = {}
+  T.after(function()
     for _, path in ipairs(made) do
-      local file = assert(io.open(path, "r"), path .. " is there")
-      eq(file:read("*a"), "", path .. " is empty")
-      file:close()
+      os.remove(path)
     end
+  end)
+  made[#made + 1] = paw.util.tmpname()
+  made[#made + 1] = paw.util.tmpname()
+  local first, second = made[1], made[2]
+  eq(first:sub(1, #dir + 1), dir .. "/", "the file is in the temporary folder")
+  eq(first ~= second, true, "a second call gives another path")
+  for _, path in ipairs(made) do
+    local file = assert(io.open(path, "r"), path .. " is there")
+    eq(file:read("*a"), "", path .. " is empty")
+    file:close()
   end
-  do
-    paw.option.restore(start_options)
-    local a = { 1, { x = { 2 } }, name = "n" }
-    local b = paw.util.copy(a)
-    b[2].x[1] = 3
-    eq(a[2].x[1], 2, "the copy shares no table with the original")
-    eq(b.name, "n", "and has its values")
+end)
+
+test("paw.util.copy copies tables all the way down", function()
+  local a = { 1, { x = { 2 } }, name = "n" }
+  local b = paw.util.copy(a)
+  b[2].x[1] = 3
+  eq(a[2].x[1], 2, "the copy shares no table with the original")
+  eq(b.name, "n", "and has its values")
+end)
+
+test("paw.fs reads a file and a JSON file, and gives nil and a message for a missing or wrong file", function()
+  local dir = T.scratch .. "/shared-fs-json"
+  T.after(function() pcall(api.fs_remove, dir) end)
+  local path = dir .. "/sub/state.json"
+  eq(paw.fs.write_json(path, { name = "Bass", list = { 1, 2 } }), true, "write_json makes the folder")
+  eq(paw.fs.read_json(path), { name = "Bass", list = { 1, 2 } }, "read_json gives the value back")
+  eq(paw.fs.read(path):sub(-1), "\n", "the file ends with a new line")
+  local text, why = paw.fs.read(dir .. "/nothing.txt")
+  eq(text, nil, "a missing file gives nil")
+  eq(why:find(dir .. "/nothing.txt", 1, true) ~= nil, true, "and a message that names it: " .. tostring(why))
+  T.write_file(dir .. "/bad.json", "{ not json")
+  local value, bad = paw.fs.read_json(dir .. "/bad.json")
+  eq(value, nil, "text that is not JSON gives nil")
+  eq(bad:find(dir .. "/bad.json", 1, true) ~= nil, true, "and a message that names the file: " .. tostring(bad))
+  local ok, cannot = paw.fs.write_json(dir .. "/bad.json/inside.json", {})
+  eq(ok, nil, "a file under a file gives nil")
+  eq(type(cannot), "string", "and a message")
+end)
+
+test("paw.util: dirname, basename, shell_quote, sorted_keys, shallow_copy, exists and fail", function()
+  local cases = {
+    { "/a/b.wav", "/a", "b.wav" },
+    { "b.wav", ".", "b.wav" },
+    { "/b.wav", "/", "b.wav" },
+  }
+  for _, c in ipairs(cases) do
+    eq(paw.util.dirname(c[1]), c[2], "dirname of " .. c[1])
+    eq(paw.util.basename(c[1]), c[3], "basename of " .. c[1])
   end
-  do
-    paw.option.restore(start_options)
-    local dir = T.scratch .. "/shared-fs-json"
-    T.after(function() pcall(api.fs_remove, dir) end)
-    local path = dir .. "/sub/state.json"
-    eq(paw.fs.write_json(path, { name = "Bass", list = { 1, 2 } }), true, "write_json makes the folder")
-    eq(paw.fs.read_json(path), { name = "Bass", list = { 1, 2 } }, "read_json gives the value back")
-    eq(paw.fs.read(path):sub(-1), "\n", "the file ends with a new line")
-    local text, why = paw.fs.read(dir .. "/nothing.txt")
-    eq(text, nil, "a missing file gives nil")
-    eq(why:find(dir .. "/nothing.txt", 1, true) ~= nil, true, "and a message that names it: " .. tostring(why))
-    T.write_file(dir .. "/bad.json", "{ not json")
-    local value, bad = paw.fs.read_json(dir .. "/bad.json")
-    eq(value, nil, "text that is not JSON gives nil")
-    eq(bad:find(dir .. "/bad.json", 1, true) ~= nil, true, "and a message that names the file: " .. tostring(bad))
-    local ok, cannot = paw.fs.write_json(dir .. "/bad.json/inside.json", {})
-    eq(ok, nil, "a file under a file gives nil")
-    eq(type(cannot), "string", "and a message")
-  end
-  do
-    paw.option.restore(start_options)
-    local cases = {
-      { "/a/b.wav", "/a", "b.wav" },
-      { "b.wav", ".", "b.wav" },
-      { "/b.wav", "/", "b.wav" },
-    }
-    for _, c in ipairs(cases) do
-      eq(paw.util.dirname(c[1]), c[2], "dirname of " .. c[1])
-      eq(paw.util.basename(c[1]), c[3], "basename of " .. c[1])
-    end
-    eq(paw.util.shell_quote("it's"), "'it'\\''s'", "a quote in the text")
-    eq(paw.util.sorted_keys({ [10] = 1, [2] = 1, [1] = 1 }), { 1, 2, 10 }, "numbers by value")
-    eq(paw.util.sorted_keys({ b = 1, a = 1 }), { "a", "b" }, "texts in order")
-    local inner = { 1 }
-    local copy = paw.util.shallow_copy({ inner = inner, n = 2 })
-    eq(copy.inner == inner and copy.n == 2, true, "a shallow copy shares the tables in it")
-    eq(paw.util.shallow_copy(5), 5, "a value that is not a table is given back")
-    T.fresh()
-    local id = paw.add_part({ name = "Here" }).id
-    eq(paw.util.exists(api.part_get, id), true, "a part that is there")
-    eq(paw.util.exists(api.part_get, nil), false, "no id")
-    api.part_remove(id)
-    eq(paw.util.exists(api.part_get, id), false, "a part that is gone")
-    T.fails(function() paw.util.fail("bar %d of %s", 3, "song") end, "^bar 3 of song$", "fail formats its text")
-    T.fails(function() paw.util.fail("50% done") end, "^50%% done$", "with no values the text stays as it is")
-  end
+  eq(paw.util.shell_quote("it's"), "'it'\\''s'", "a quote in the text")
+  eq(paw.util.sorted_keys({ [10] = 1, [2] = 1, [1] = 1 }), { 1, 2, 10 }, "numbers by value")
+  eq(paw.util.sorted_keys({ b = 1, a = 1 }), { "a", "b" }, "texts in order")
+  local inner = { 1 }
+  local copy = paw.util.shallow_copy({ inner = inner, n = 2 })
+  eq(copy.inner == inner and copy.n == 2, true, "a shallow copy shares the tables in it")
+  eq(paw.util.shallow_copy(5), 5, "a value that is not a table is given back")
+  T.fresh()
+  local id = paw.add_part({ name = "Here" }).id
+  eq(paw.util.exists(api.part_get, id), true, "a part that is there")
+  eq(paw.util.exists(api.part_get, nil), false, "no id")
+  api.part_remove(id)
+  eq(paw.util.exists(api.part_get, id), false, "a part that is gone")
+  T.fails(function() paw.util.fail("bar %d of %s", 3, "song") end, "^bar 3 of song$", "fail formats its text")
+  T.fails(function() paw.util.fail("50% done") end, "^50%% done$", "with no values the text stays as it is")
 end)
 
 test(
@@ -137,9 +137,9 @@ test("paw.api.device_find finds a kind of device by its kind, its format, or its
   eq(#builtin > 1 and builtin[1].format, "builtin", "device_find_all: a list")
 end)
 
-test("paw.xml and paw.toml read and write back what they read, with the line of an error", function()
-  local start_options = paw.option.snapshot()
-  do
+test(
+  "paw.xml reads a DOCTYPE, comments, CDATA, references and quotes with > in them, and writes back what did not change byte for byte",
+  function()
     local xml = paw.xml
     local root = assert(
       xml.decode(
@@ -171,31 +171,27 @@ test("paw.xml and paw.toml read and write back what they read, with the line of 
       "a changed element written anew, a removed one gone with the space before it"
     )
   end
-  do
-    paw.option.restore(start_options)
-    local t = assert(paw.toml.decode([==[
-  # a comment
-  b = "x\ty"   # after a value
-  a = 1
-  [t.u]
-  c = [1, 2,
-    3, ]
-  d = { f = true, e = 'lit' }
-  [[arr]]
-  x = 2.5
-  ]==]))
-    eq(
-      paw.json.encode(t),
-      '{"a":1,"arr":[{"x":2.5}],"b":"x\\ty","t":{"u":{"c":[1,2,3],"d":{"e":"lit","f":true}}}}',
-      "the table"
-    )
-    eq(table.concat(getmetatable(t).__keys, ","), "b,a,t,arr", "keys in the order written")
-    eq(select(2, paw.toml.decode("a = 1\na = 2")):match("^line 2: ") ~= nil, true, "the line of an error")
-    eq(paw.toml.encode({ m2 = "11.0", out = "ks=D1" }, true), '{ m2 = "11.0", out = "ks=D1" }', "a value on one line")
-    eq(
-      paw.json.encode(paw.toml.decode(paw.toml.encode(t))),
-      paw.json.encode(t),
-      "a document written reads back the same"
-    )
-  end
+)
+
+test("paw.toml reads TOML with its keys in order, says the line of an error, and writes a table back", function()
+  local t = assert(paw.toml.decode([==[
+# a comment
+b = "x\ty"   # after a value
+a = 1
+[t.u]
+c = [1, 2,
+  3, ]
+d = { f = true, e = 'lit' }
+[[arr]]
+x = 2.5
+]==]))
+  eq(
+    paw.json.encode(t),
+    '{"a":1,"arr":[{"x":2.5}],"b":"x\\ty","t":{"u":{"c":[1,2,3],"d":{"e":"lit","f":true}}}}',
+    "the table"
+  )
+  eq(table.concat(getmetatable(t).__keys, ","), "b,a,t,arr", "keys in the order written")
+  eq(select(2, paw.toml.decode("a = 1\na = 2")):match("^line 2: ") ~= nil, true, "the line of an error")
+  eq(paw.toml.encode({ m2 = "11.0", out = "ks=D1" }, true), '{ m2 = "11.0", out = "ks=D1" }', "a value on one line")
+  eq(paw.json.encode(paw.toml.decode(paw.toml.encode(t))), paw.json.encode(t), "a document written reads back the same")
 end)

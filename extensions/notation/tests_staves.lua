@@ -291,31 +291,28 @@ test(
   end
 )
 
-test("the pages to check before export are read only, and :help finds the score's section and :score", function()
-  local start_options = paw.option.snapshot()
-  do
-    local view, clips = quartet()
-    paw.commands.exec("score.check")
-    api.undo_checkpoint()
-    view:set(nil, 0)
-    keys("x")
-    eq(count(clips["Flute 1"]), 16, "x deletes nothing")
-    ok((paw.ui.message and paw.ui.message.text or ""):find("to check before export", 1, true), "and says why")
-    keys("zp")
-    keys("x")
-    eq(count(clips["Flute 1"]), 15, "zp back to editing")
-  end
-  do
-    paw.option.restore(start_options)
-    load()
-    local tag = paw.help.lookup("notation-scores")
-    eq(
-      tag and (tag.source.name .. " " .. tag.name),
-      "notation/doc/reference.md notation-scores",
-      "the reference's section"
-    )
-    eq(paw.help.lookup(":score") ~= nil, true, "the command")
-  end
+test("the pages to check before export are read only, and say so", function()
+  local view, clips = quartet()
+  paw.commands.exec("score.check")
+  api.undo_checkpoint()
+  view:set(nil, 0)
+  keys("x")
+  eq(count(clips["Flute 1"]), 16, "x deletes nothing")
+  ok((paw.ui.message and paw.ui.message.text or ""):find("to check before export", 1, true), "and says why")
+  keys("zp")
+  keys("x")
+  eq(count(clips["Flute 1"]), 15, "zp back to editing")
+end)
+
+test(":help notation-scores finds the score's section, and :help :score the command", function()
+  load()
+  local tag = paw.help.lookup("notation-scores")
+  eq(
+    tag and (tag.source.name .. " " .. tag.name),
+    "notation/doc/reference.md notation-scores",
+    "the reference's section"
+  )
+  eq(paw.help.lookup(":score") ~= nil, true, "the command")
 end)
 
 for _, case in ipairs({

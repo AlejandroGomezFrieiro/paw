@@ -172,19 +172,16 @@ local function all_checked(names, check)
   return table.concat(bad, "\n")
 end
 
-test("every view draws only through its buffer at two sizes, and its scene lowered to cells is its drawing", function()
-  local start_options = paw.option.snapshot()
-  do
-    fresh()
-    eq(all_checked(views(), written), "", "views whose drawing is not what they wrote")
-    eq(written("scene_parity_around", 40, 4) ~= nil, true, "a view writing around its buffer is noticed")
-  end
-  do
-    paw.option.restore(start_options)
-    fresh()
-    eq(all_checked(views(), lowered), "", "views whose scene is not their drawing")
-    api.scene_forget(0)
-  end
+test("every view draws only through its buffer, at a small size and a big one", function()
+  fresh()
+  eq(all_checked(views(), written), "", "views whose drawing is not what they wrote")
+  eq(written("scene_parity_around", 40, 4) ~= nil, true, "a view writing around its buffer is noticed")
+end)
+
+test("every view's scene lowered to cells is its drawing", function()
+  fresh()
+  eq(all_checked(views(), lowered), "", "views whose scene is not their drawing")
+  api.scene_forget(0)
 end)
 
 test("a scene drawn again is sent as what changed of it", function()
@@ -208,40 +205,37 @@ test("a scene drawn again is sent as what changed of it", function()
   api.scene_forget(0)
 end)
 
-test("a strip is a picture under the cells, and a view that paints is one picture of the whole", function()
-  local start_options = paw.option.snapshot()
-  do
-    fresh()
-    api.scene_forget(0)
-    local patch = scene_of("scene_parity_strip", 30, 6)
-    local picture, texts
-    for _, node in ipairs(patch.set) do
-      if node.t == "picture" then picture = node end
-      if node.t == "run" then texts = (texts or "") .. node.text .. "|" end
-    end
-    eq(texts, "pixels|+|", "the view knew it had pixels, and drew its cells over them")
-    eq(picture.under, true, "under the cells")
-    eq(api.json_encode(picture.r), "[2,1,10,3]", "where the strip is, in cells")
-    eq(picture.px[1] == 10 * CELL.w and picture.px[2] == 3 * CELL.h, true, "drawn at the window's cell")
-    eq(picture.ops[1][6], "#204060", "the strip's drawing")
-    -- Lowered to cells it is what the cells say: a picture has none.
-    local cells = api.scene_cells(0, "parity")
-    eq(cells.rows[3][1].text:sub(4, 4), "+", "the cell over the picture")
-    api.scene_forget(0)
+test("a strip under a view's cells is a picture under them in its scene", function()
+  fresh()
+  api.scene_forget(0)
+  local patch = scene_of("scene_parity_strip", 30, 6)
+  local picture, texts
+  for _, node in ipairs(patch.set) do
+    if node.t == "picture" then picture = node end
+    if node.t == "run" then texts = (texts or "") .. node.text .. "|" end
   end
-  do
-    paw.option.restore(start_options)
-    fresh()
-    api.scene_forget(0)
-    local patch = scene_of("scene_parity_paint", 20.5, 4)
-    eq(#patch.set, 1, "one node")
-    local picture = patch.set[1]
-    eq(picture.t, "picture", "a picture")
-    eq(api.json_encode(picture.r), "[0,0,20.5,4]", "over the whole window, fractions and all")
-    eq(picture.px[1] == 20.5 * CELL.w and picture.px[2] == 4 * CELL.h, true, "painted at its size in pixels")
-    eq(picture.ops[1][6], "#102030", "its drawing")
-    api.scene_forget(0)
-  end
+  eq(texts, "pixels|+|", "the view knew it had pixels, and drew its cells over them")
+  eq(picture.under, true, "under the cells")
+  eq(api.json_encode(picture.r), "[2,1,10,3]", "where the strip is, in cells")
+  eq(picture.px[1] == 10 * CELL.w and picture.px[2] == 3 * CELL.h, true, "drawn at the window's cell")
+  eq(picture.ops[1][6], "#204060", "the strip's drawing")
+  -- Lowered to cells it is what the cells say: a picture has none.
+  local cells = api.scene_cells(0, "parity")
+  eq(cells.rows[3][1].text:sub(4, 4), "+", "the cell over the picture")
+  api.scene_forget(0)
+end)
+
+test("a view that paints is one picture of the whole in its scene", function()
+  fresh()
+  api.scene_forget(0)
+  local patch = scene_of("scene_parity_paint", 20.5, 4)
+  eq(#patch.set, 1, "one node")
+  local picture = patch.set[1]
+  eq(picture.t, "picture", "a picture")
+  eq(api.json_encode(picture.r), "[0,0,20.5,4]", "over the whole window, fractions and all")
+  eq(picture.px[1] == 20.5 * CELL.w and picture.px[2] == 4 * CELL.h, true, "painted at its size in pixels")
+  eq(picture.ops[1][6], "#102030", "its drawing")
+  api.scene_forget(0)
 end)
 
 test(

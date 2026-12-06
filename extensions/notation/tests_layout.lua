@@ -250,64 +250,61 @@ test(
   end
 )
 
-test("notation layout: systems break balanced, and a tie into a new system starts after the clef and key", function()
-  local start_options = paw.option.snapshot()
-  do
-    load()
-    local breaks = require("notation.breaks")
-    local function pre() return 10 end
-    -- Filled one at a time these make three bars and one; balanced, two and two.
-    local function lines(...) return table.concat(breaks.lines(...), " ") end
-    eq(lines({ 30, 30, 30, 30 }, pre, 100), "1 3")
-    -- Uneven bars: the stretch is shared out.
-    local widths = { 20, 35, 20, 25, 40, 15, 30, 20, 25, 35, 20, 30, 15 }
-    local starts = breaks.lines(widths, pre, 100)
-    eq(breaks.measure(widths, pre, 100, starts) <= breaks.STRETCH, true, "no line stretched past the bound")
-    local last = 0
-    for i = starts[#starts], #widths do
-      last = last + widths[i]
+test("notation layout: systems break balanced: none stretched past the bound, no bar alone at the end", function()
+  load()
+  local breaks = require("notation.breaks")
+  local function pre() return 10 end
+  -- Filled one at a time these make three bars and one; balanced, two and two.
+  local function lines(...) return table.concat(breaks.lines(...), " ") end
+  eq(lines({ 30, 30, 30, 30 }, pre, 100), "1 3")
+  -- Uneven bars: the stretch is shared out.
+  local widths = { 20, 35, 20, 25, 40, 15, 30, 20, 25, 35, 20, 30, 15 }
+  local starts = breaks.lines(widths, pre, 100)
+  eq(breaks.measure(widths, pre, 100, starts) <= breaks.STRETCH, true, "no line stretched past the bound")
+  local last = 0
+  for i = starts[#starts], #widths do
+    last = last + widths[i]
+  end
+  eq((10 + last) / 100 >= breaks.LONELY, true, "the last line is not lonely")
+  -- What the score asks: a break, a join, a number to a line.
+  eq(lines({ 30, 30, 30, 30 }, pre, 100, { breaks = { [2] = true } }), "1 2")
+  eq(breaks.lines({ 30, 30, 30, 30 }, pre, 100, { joins = { [3] = true } })[2] ~= 3, true)
+  eq(lines({ 10, 10, 10, 10, 10 }, pre, 100, { per = 2 }), "1 3 5")
+  -- On the page: every system but the last is spread to the width, by less than the bound.
+  local view = dense()
+  local eng = paint(view)
+  eq(#eng.systems >= 3, true)
+  for k, sys in ipairs(eng.systems) do
+    local natural = 0
+    for _, placed in ipairs(sys.measures) do
+      natural = natural + placed.p.natural
     end
-    eq((10 + last) / 100 >= breaks.LONELY, true, "the last line is not lonely")
-    -- What the score asks: a break, a join, a number to a line.
-    eq(lines({ 30, 30, 30, 30 }, pre, 100, { breaks = { [2] = true } }), "1 2")
-    eq(breaks.lines({ 30, 30, 30, 30 }, pre, 100, { joins = { [3] = true } })[2] ~= 3, true)
-    eq(lines({ 10, 10, 10, 10, 10 }, pre, 100, { per = 2 }), "1 3 5")
-    -- On the page: every system but the last is spread to the width, by less than the bound.
-    local view = dense()
-    local eng = paint(view)
-    eq(#eng.systems >= 3, true)
-    for k, sys in ipairs(eng.systems) do
-      local natural = 0
-      for _, placed in ipairs(sys.measures) do
-        natural = natural + placed.p.natural
-      end
-      if k < #eng.systems then
-        eq((sys.width - sys.x0) / natural - 1 <= breaks.STRETCH + 0.05, true, "system " .. k .. " not over-stretched")
-      end
+    if k < #eng.systems then
+      eq((sys.width - sys.x0) / natural - 1 <= breaks.STRETCH + 0.05, true, "system " .. k .. " not over-stretched")
     end
   end
-  do
-    paw.option.restore(start_options)
-    local view = score({ N(67, 0, 4), N(69, 4, 8), N(71, 12, 4) }, 16)
-    paw.commands.exec("notation.bars-per-system 2")
-    local eng = paint(view)
-    local sys = eng.systems[2]
-    eq(sys.first, 3)
-    local engrave = require("notation.engrave")
-    local _, spans = engrave.system_ink(eng.style, view:layout(), sys, eng)
-    local tie
-    for _, op in ipairs(spans.ops) do
-      if op[1] == "P" and op[2][2] < sys.x0 then tie = op[2] end
-    end
-    eq(tie ~= nil, true, "a tie comes in from the system before")
-    local s = eng.style.sp
-    eq(tie[2] >= sys.signs and tie[2] <= sys.signs + s, true, "it starts just after the clef and key")
-    local x1
-    for i, v in ipairs(tie) do
-      if v == "L" then x1 = tie[i + 1] end
-    end
-    eq(x1 - tie[2] >= 1.5 * s, true, "and is as long as a tie: " .. (x1 - tie[2]) / s .. " spaces")
+end)
+
+test("notation layout: a tie into a new system starts after the clef and key, as long as a tie", function()
+  local view = score({ N(67, 0, 4), N(69, 4, 8), N(71, 12, 4) }, 16)
+  paw.commands.exec("notation.bars-per-system 2")
+  local eng = paint(view)
+  local sys = eng.systems[2]
+  eq(sys.first, 3)
+  local engrave = require("notation.engrave")
+  local _, spans = engrave.system_ink(eng.style, view:layout(), sys, eng)
+  local tie
+  for _, op in ipairs(spans.ops) do
+    if op[1] == "P" and op[2][2] < sys.x0 then tie = op[2] end
   end
+  eq(tie ~= nil, true, "a tie comes in from the system before")
+  local s = eng.style.sp
+  eq(tie[2] >= sys.signs and tie[2] <= sys.signs + s, true, "it starts just after the clef and key")
+  local x1
+  for i, v in ipairs(tie) do
+    if v == "L" then x1 = tie[i + 1] end
+  end
+  eq(x1 - tie[2] >= 1.5 * s, true, "and is as long as a tie: " .. (x1 - tie[2]) / s .. " spaces")
 end)
 
 test(

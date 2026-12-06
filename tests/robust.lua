@@ -41,106 +41,100 @@ local function step()
   end
 end
 
-test(
-  "an option and ui_caps_set take values of their type, and commands given what they cannot take say so and change nothing",
-  function()
-    local start_options = paw.option.snapshot()
-    do
-      local before = api.ui_caps()
-      for _, bad in ipairs({ 1, "abc", true }) do
-        local ok, err = pcall(api.ui_caps_set, bad)
-        eq(ok, false, "refused: " .. tostring(bad))
-        eq(tostring(err):find("takes a table", 1, true) ~= nil, true, tostring(err))
-      end
-      api.ui_caps_set({})
-      api.ui_caps_set({ cell = 3 })
-      api.ui_caps_set(before)
-    end
-    do
-      paw.option.restore(start_options)
-      fresh()
-      local grid = paw.opt.grid
-      T.keys(":set grid=abc<CR>")
-      has(said("error"), "grid takes a number of beats, a note value (1/8, 1/8t), bar, auto, frame", ":set grid=abc")
-      eq(paw.opt.grid, grid, "and grid keeps what it had")
-      for _, bad in ipairs({ 0, -1, 1e-9, 1e300, 0 / 0, "2", true }) do
-        local ok, err = pcall(function() paw.opt.grid = bad end)
-        eq(ok, false, "grid = " .. tostring(bad) .. " is refused")
-        has(err, "grid takes a number", "grid = " .. tostring(bad))
-      end
-      eq(paw.opt.grid, grid, "grid unchanged")
-      paw.add_part({ name = "Steps" })
-      T.keys(":set grid=0.5<CR>")
-      eq(paw.opt.grid, 0.5, ":set grid=0.5")
-      T.keys("l")
-      eq(paw.cursor.beat, 0.5, "and l steps by it")
-      paw.opt.grid = grid
-      T.keys(":set part_height=3<CR>")
-      eq(paw.opt.part_height, 3, 'a number where "auto" is the default')
-      T.keys(":set part_height=auto<CR>")
-      eq(paw.opt.part_height, "auto", '"auto" again')
-      T.keys(":set part_height=40<CR>")
-      has(said("error"), 'part_height takes a whole number from 1 to 12, or "auto"', "out of range")
-      local ffmpeg = paw.opt.ffmpeg
-      T.keys(":set ffmpeg=7<CR>")
-      eq(paw.opt.ffmpeg, "7", "text stays text for an option that takes text")
-      paw.opt.ffmpeg = ffmpeg
-      paw.option.define("zz_lanes", 4, { min = 1, max = 16, integer = true })
-      T.fails(
-        function() paw.opt.zz_lanes = 2.5 end,
-        "zz_lanes takes a whole number from 1 to 16",
-        "an extension's own range"
-      )
-      paw.opt.zz_lanes = 16
-      eq(paw.opt.zz_lanes, 16, "in range is taken")
-      paw.opt.zz_free = { 1 }
-      eq(paw.opt.zz_free[1], 1, "an option nobody defined takes anything")
-    end
-    do
-      paw.option.restore(start_options)
-      fresh()
-      local a = paw.add_part({ name = "A" })
-      paw.add_part({ name = "B" })
-      paw.cursor.set_part(a)
-      local tempo = paw.project.tempo
-      T.expect_error("^a tempo is from 1 to 999 bpm")
-      T.expect_error("^part.remove removes the part at the cursor and takes no argument")
-      T.expect_error("^clip.add puts a clip at the cursor and takes length= and name=")
-      T.expect_error("^a clip's length is a number of beats above 0")
-      for _, line in ipairs({ "tempo abc", "tempo 0", "tempo -1", "tempo by=abc" }) do
-        T.keys(":" .. line .. "<CR>")
-        has(said("error"), "a tempo is from 1 to 999 bpm", ":" .. line)
-      end
-      eq(paw.project.tempo, tempo, "the tempo is as it was")
-      T.keys(":tempo 133<CR>")
-      eq(paw.project.tempo, 133, ":tempo 133 sets it")
-      has(said("info"), "133 bpm", "and says so")
-      for _, line in ipairs({ "part.remove 99", "part.remove abc" }) do
-        T.keys(":" .. line .. "<CR>")
-        has(said("error"), "takes no argument", ":" .. line)
-      end
-      eq(#paw.parts(), 2, "no part was removed")
-      for line, why in pairs({
-        ["clip.add -1 4"] = "takes length= and name=",
-        ["clip.add abc"] = "takes length= and name=",
-        ["clip.add length=-4"] = "not -4",
-        ["clip.add length=0"] = "not 0",
-        ["clip.add length=abc"] = "not abc",
-      }) do
-        T.keys(":" .. line .. "<CR>")
-        has(said("error"), why, ":" .. line .. " is refused")
-      end
-      eq(#a:clips(), 0, "no clip was made")
-      T.fails(
-        function() T.render({ rate = -5 }) end,
-        "a sample rate is a whole number of Hz from 8000 to 384000, not %-5",
-        "rate=-5"
-      )
-      a:add_clip({ start = 0, length = 1 })
-      T.fails(function() T.render({ tail = 1e9 }) end, "tail is at most 600 seconds", "an absurd tail")
-    end
+test("ui_caps_set takes a table and says so when it is given something else", function()
+  local before = api.ui_caps()
+  for _, bad in ipairs({ 1, "abc", true }) do
+    local ok, err = pcall(api.ui_caps_set, bad)
+    eq(ok, false, "refused: " .. tostring(bad))
+    eq(tostring(err):find("takes a table", 1, true) ~= nil, true, tostring(err))
   end
-)
+  api.ui_caps_set({})
+  api.ui_caps_set({ cell = 3 })
+  api.ui_caps_set(before)
+end)
+
+test("an option takes values of its type and range, and :set says what it takes", function()
+  fresh()
+  local grid = paw.opt.grid
+  T.keys(":set grid=abc<CR>")
+  has(said("error"), "grid takes a number of beats, a note value (1/8, 1/8t), bar, auto, frame", ":set grid=abc")
+  eq(paw.opt.grid, grid, "and grid keeps what it had")
+  for _, bad in ipairs({ 0, -1, 1e-9, 1e300, 0 / 0, "2", true }) do
+    local ok, err = pcall(function() paw.opt.grid = bad end)
+    eq(ok, false, "grid = " .. tostring(bad) .. " is refused")
+    has(err, "grid takes a number", "grid = " .. tostring(bad))
+  end
+  eq(paw.opt.grid, grid, "grid unchanged")
+  paw.add_part({ name = "Steps" })
+  T.keys(":set grid=0.5<CR>")
+  eq(paw.opt.grid, 0.5, ":set grid=0.5")
+  T.keys("l")
+  eq(paw.cursor.beat, 0.5, "and l steps by it")
+  paw.opt.grid = grid
+  T.keys(":set part_height=3<CR>")
+  eq(paw.opt.part_height, 3, 'a number where "auto" is the default')
+  T.keys(":set part_height=auto<CR>")
+  eq(paw.opt.part_height, "auto", '"auto" again')
+  T.keys(":set part_height=40<CR>")
+  has(said("error"), 'part_height takes a whole number from 1 to 12, or "auto"', "out of range")
+  local ffmpeg = paw.opt.ffmpeg
+  T.keys(":set ffmpeg=7<CR>")
+  eq(paw.opt.ffmpeg, "7", "text stays text for an option that takes text")
+  paw.opt.ffmpeg = ffmpeg
+  paw.option.define("zz_lanes", 4, { min = 1, max = 16, integer = true })
+  T.fails(
+    function() paw.opt.zz_lanes = 2.5 end,
+    "zz_lanes takes a whole number from 1 to 16",
+    "an extension's own range"
+  )
+  paw.opt.zz_lanes = 16
+  eq(paw.opt.zz_lanes, 16, "in range is taken")
+  paw.opt.zz_free = { 1 }
+  eq(paw.opt.zz_free[1], 1, "an option nobody defined takes anything")
+end)
+
+test("commands given what they cannot take say so and change nothing", function()
+  fresh()
+  local a = paw.add_part({ name = "A" })
+  paw.add_part({ name = "B" })
+  paw.cursor.set_part(a)
+  local tempo = paw.project.tempo
+  T.expect_error("^a tempo is from 1 to 999 bpm")
+  T.expect_error("^part.remove removes the part at the cursor and takes no argument")
+  T.expect_error("^clip.add puts a clip at the cursor and takes length= and name=")
+  T.expect_error("^a clip's length is a number of beats above 0")
+  for _, line in ipairs({ "tempo abc", "tempo 0", "tempo -1", "tempo by=abc" }) do
+    T.keys(":" .. line .. "<CR>")
+    has(said("error"), "a tempo is from 1 to 999 bpm", ":" .. line)
+  end
+  eq(paw.project.tempo, tempo, "the tempo is as it was")
+  T.keys(":tempo 133<CR>")
+  eq(paw.project.tempo, 133, ":tempo 133 sets it")
+  has(said("info"), "133 bpm", "and says so")
+  for _, line in ipairs({ "part.remove 99", "part.remove abc" }) do
+    T.keys(":" .. line .. "<CR>")
+    has(said("error"), "takes no argument", ":" .. line)
+  end
+  eq(#paw.parts(), 2, "no part was removed")
+  for line, why in pairs({
+    ["clip.add -1 4"] = "takes length= and name=",
+    ["clip.add abc"] = "takes length= and name=",
+    ["clip.add length=-4"] = "not -4",
+    ["clip.add length=0"] = "not 0",
+    ["clip.add length=abc"] = "not abc",
+  }) do
+    T.keys(":" .. line .. "<CR>")
+    has(said("error"), why, ":" .. line .. " is refused")
+  end
+  eq(#a:clips(), 0, "no clip was made")
+  T.fails(
+    function() T.render({ rate = -5 }) end,
+    "a sample rate is a whole number of Hz from 8000 to 384000, not %-5",
+    "rate=-5"
+  )
+  a:add_clip({ start = 0, length = 1 })
+  T.fails(function() T.render({ tail = 1e9 }) end, "tail is at most 600 seconds", "an absurd tail")
+end)
 
 test("stems add up to the mix with buses and returns on the way", function()
   fresh()
@@ -219,132 +213,117 @@ test("thousands of parts and the warnings they bring stay usable", function()
   fresh()
 end)
 
-test(
-  "an undo step is named by what changed, a value set to itself makes none, and a second mute says it was muted",
-  function()
-    local start_options = paw.option.snapshot()
-    do
-      T.three_clips()
-      T.keys("x")
-      local x = step().label
-      eq(x ~= nil, true, "x names its step")
-      paw.undo()
-      T.keys("ggGx")
-      eq(step().label, x, "a motion before it in the same turn leaves the name to x")
-      T.keys(":%d<CR>")
-      eq(step().label, ":%d", "a command line is named by the line")
-      paw.undo()
-      T.keys(":part.add<CR>")
-      eq(step().label, ":part.add", "a command without a range too")
-      for _, s in ipairs(api.undo_tree().states) do
-        eq(s.label ~= "Type a command" and s.keys ~= "<CR>", true, "no step is named by the keys that typed a line")
-      end
-    end
-    do
-      paw.option.restore(start_options)
-      fresh()
-      local t = paw.add_part({ name = "Same" })
-      local clip = t:add_clip({ start = 4, length = 4 })
-      t.volume = -6
-      paw.project.meta = { a = 1 }
-      api.undo_checkpoint()
-      local before = #api.undo_tree().states
-      t.volume = -6
-      t.name = "Same"
-      clip.start = 4
-      paw.project.tempo = paw.project.tempo
-      paw.project.meta = { a = 1 }
-      api.tempo_set(0, paw.project.tempo)
-      api.undo_checkpoint()
-      eq(#api.undo_tree().states, before, "no step")
-      eq(api.undo_tree().pending, false, "and nothing pending")
-      t.volume = -5
-      api.undo_checkpoint()
-      eq(#api.undo_tree().states, before + 1, "a real change is a step")
-    end
-    do
-      paw.option.restore(start_options)
-      fresh()
-      for i = 1, 4 do
-        paw.add_part({ name = "M" .. i })
-      end
-      T.keys(":t2,t4 mute<CR>")
-      eq(said("info"), "muted 3 parts", "the first time")
-      T.keys(":t2,t4 mute<CR>")
-      eq(said("info"), "3 parts were muted already", "the second time")
-      T.keys(":t1,t2 mute<CR>")
-      eq(said("info"), "muted 1 part (1 was already)", "some of them")
-    end
+test("an undo step is named by what changed the project, and a command line by the line", function()
+  T.three_clips()
+  T.keys("x")
+  local x = step().label
+  eq(x ~= nil, true, "x names its step")
+  paw.undo()
+  T.keys("ggGx")
+  eq(step().label, x, "a motion before it in the same turn leaves the name to x")
+  T.keys(":%d<CR>")
+  eq(step().label, ":%d", "a command line is named by the line")
+  paw.undo()
+  T.keys(":part.add<CR>")
+  eq(step().label, ":part.add", "a command without a range too")
+  for _, s in ipairs(api.undo_tree().states) do
+    eq(s.label ~= "Type a command" and s.keys ~= "<CR>", true, "no step is named by the keys that typed a line")
   end
-)
+end)
 
-test(
-  "a yank and a paste say their beats, and Ctrl-^ goes back to what the window showed, from a text buffer too",
-  function()
-    local start_options = paw.option.snapshot()
-    do
-      fresh()
-      paw.keymap.feed("<Esc><Esc>")
-      paw.ui.focus("arrange")
-      local t = paw.add_part({ name = "Lead" })
-      t:add_clip({ name = "tune", start = 16, length = 16, notes = { { pitch = 60, start = 0, length = 1 } } })
-      paw.cursor.set_part(t)
-      paw.cursor.set_beat(20)
-      paw.opt.grid, paw.opt.ripple = 1, false
-      api.undo_checkpoint()
-      T.keys("vicy")
-      eq(said("info"), "yanked 16 beats", "the yank of a clip of 16 beats")
-      T.keys("0P")
-      eq(said("info"), "pasted 16 beats", "and its paste")
-      eq(T.layout(t), "tune@0+16 tune@16+16", "which put the clip at the start")
-      paw.cursor.set_beat(40)
-      T.keys("vy")
-      eq(said("info"), "yanked 1 beat", "one beat")
-      T.keys("P")
-      eq(said("info"), "pasted 1 beat", "and its paste")
-    end
-    do
-      paw.option.restore(start_options)
-      fresh()
-      paw.add_part({ name = "Back" })
-      T.keys(":e paw://parts<CR>")
-      eq(paw.layout.buf_of(paw.layout.current()).name, "paw://parts", ":e shows the listing here")
-      T.keys("<C-^>")
-      eq(paw.layout.current().view, "arrange", "Ctrl-^ goes back to the arrange view")
-      T.keys(":b #<CR>")
-      eq(paw.layout.buf_of(paw.layout.current()).name, "paw://parts", ":b # goes to the listing again")
-      T.keys("<C-^>")
-      eq(paw.layout.current().view, "arrange", "and back")
-    end
-  end
-)
+test("setting a value to what it already is makes no undo step", function()
+  fresh()
+  local t = paw.add_part({ name = "Same" })
+  local clip = t:add_clip({ start = 4, length = 4 })
+  t.volume = -6
+  paw.project.meta = { a = 1 }
+  api.undo_checkpoint()
+  local before = #api.undo_tree().states
+  t.volume = -6
+  t.name = "Same"
+  clip.start = 4
+  paw.project.tempo = paw.project.tempo
+  paw.project.meta = { a = 1 }
+  api.tempo_set(0, paw.project.tempo)
+  api.undo_checkpoint()
+  eq(#api.undo_tree().states, before, "no step")
+  eq(api.undo_tree().pending, false, "and nothing pending")
+  t.volume = -5
+  api.undo_checkpoint()
+  eq(#api.undo_tree().states, before + 1, "a real change is a step")
+end)
 
-test(":vimgrep takes %, and :query in a narrowed tab sees its group, as Ex ranges do", function()
-  local start_options = paw.option.snapshot()
-  do
-    fresh()
-    paw.add_part({ name = "Lead g3" })
-    paw.add_part({ name = "Bass" })
-    T.keys(":vimgrep /g3/j %<CR>")
-    local list = paw.qf.current(paw.qf.stack())
-    eq(list and #list.entries, 1, "found with % as without")
+test("muting twice says the second time that they were muted already", function()
+  fresh()
+  for i = 1, 4 do
+    paw.add_part({ name = "M" .. i })
   end
-  do
-    paw.option.restore(start_options)
-    fresh()
-    local a, b = paw.add_part({ name = "Violins" }), paw.add_part({ name = "Cellos" })
-    paw.add_part({ name = "Drums" })
-    paw.groups.make({ a, b }, "Strings")
-    paw.flush()
-    eq(#paw.query("part"), 4, "the whole song: the group and its parts, and the drums")
-    paw.scope.narrow("Strings")
-    local names = {}
-    for _, n in ipairs(paw.query("part")) do
-      names[#names + 1] = n.data.name
-    end
-    eq(table.concat(names, " "), "Strings Violins Cellos", "narrowed: the group's")
-    paw.scope.widen()
+  T.keys(":t2,t4 mute<CR>")
+  eq(said("info"), "muted 3 parts", "the first time")
+  T.keys(":t2,t4 mute<CR>")
+  eq(said("info"), "3 parts were muted already", "the second time")
+  T.keys(":t1,t2 mute<CR>")
+  eq(said("info"), "muted 1 part (1 was already)", "some of them")
+end)
+
+test("a yank and a paste say how many beats they took, in the singular for one", function()
+  fresh()
+  paw.keymap.feed("<Esc><Esc>")
+  paw.ui.focus("arrange")
+  local t = paw.add_part({ name = "Lead" })
+  t:add_clip({ name = "tune", start = 16, length = 16, notes = { { pitch = 60, start = 0, length = 1 } } })
+  paw.cursor.set_part(t)
+  paw.cursor.set_beat(20)
+  paw.opt.grid, paw.opt.ripple = 1, false
+  api.undo_checkpoint()
+  T.keys("vicy")
+  eq(said("info"), "yanked 16 beats", "the yank of a clip of 16 beats")
+  T.keys("0P")
+  eq(said("info"), "pasted 16 beats", "and its paste")
+  eq(T.layout(t), "tune@0+16 tune@16+16", "which put the clip at the start")
+  paw.cursor.set_beat(40)
+  T.keys("vy")
+  eq(said("info"), "yanked 1 beat", "one beat")
+  T.keys("P")
+  eq(said("info"), "pasted 1 beat", "and its paste")
+end)
+
+test("Ctrl-^ goes back to what the window showed before, from a text buffer too", function()
+  fresh()
+  paw.add_part({ name = "Back" })
+  T.keys(":e paw://parts<CR>")
+  eq(paw.layout.buf_of(paw.layout.current()).name, "paw://parts", ":e shows the listing here")
+  T.keys("<C-^>")
+  eq(paw.layout.current().view, "arrange", "Ctrl-^ goes back to the arrange view")
+  T.keys(":b #<CR>")
+  eq(paw.layout.buf_of(paw.layout.current()).name, "paw://parts", ":b # goes to the listing again")
+  T.keys("<C-^>")
+  eq(paw.layout.current().view, "arrange", "and back")
+end)
+
+test(":vimgrep takes % as Vim does, for the whole project", function()
+  fresh()
+  paw.add_part({ name = "Lead g3" })
+  paw.add_part({ name = "Bass" })
+  T.keys(":vimgrep /g3/j %<CR>")
+  local list = paw.qf.current(paw.qf.stack())
+  eq(list and #list.entries, 1, "found with % as without")
+end)
+
+test(":query in a tab narrowed to a group sees that group, as Ex ranges do", function()
+  fresh()
+  local a, b = paw.add_part({ name = "Violins" }), paw.add_part({ name = "Cellos" })
+  paw.add_part({ name = "Drums" })
+  paw.groups.make({ a, b }, "Strings")
+  paw.flush()
+  eq(#paw.query("part"), 4, "the whole song: the group and its parts, and the drums")
+  paw.scope.narrow("Strings")
+  local names = {}
+  for _, n in ipairs(paw.query("part")) do
+    names[#names + 1] = n.data.name
   end
+  eq(table.concat(names, " "), "Strings Violins Cellos", "narrowed: the group's")
+  paw.scope.widen()
 end)
 
 test("a Lua device that fails or hangs in a render is ended as soon as it would be live", function()

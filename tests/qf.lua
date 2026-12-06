@@ -71,115 +71,109 @@ local function song()
   return a, b, clip, synth
 end
 
-test("qf: :copen docks the list, a buffer :vs shows beside and q closes, and lists keep a history", function()
-  local start_options = paw.option.snapshot()
-  do
-    start()
-    local a, _, clip, synth = song()
-    local lane = a:automate("volume")
-    lane:set_points({ { 0, -6 }, { 6, -3 } })
-    paw.flush()
-    qf.set({
-      { address = A.clip(clip.id), text = "the clip" },
-      { address = A.param(synth.id, "cutoff"), text = "the cutoff", level = "warning" },
-      { address = A.lane(lane.id), selector = { time = { 6, 6 } }, text = "a point" },
-      { address = A.project(), selector = { time = { 16, 16 } }, text = "bar 5" },
-    }, { title = "Places" })
-    ex("copen")
-    local cur = L.current()
-    eq(cur.view, "qflist", "the list's window has the keyboard")
-    local rects = {}
-    for _, r in ipairs(paw.ui.arrange(W, H)) do
-      rects[r.name] = r
-    end
-    eq(rects.qflist.w, W, "the whole width")
-    eq(rects.qflist.h, paw.opt.qf_height, "qf_height rows")
-    eq(rects.qflist.y > rects.arrange.y, true, "below the arrange view")
-    local text = screen()
-    eq(text:find("Quickfix list · Places", 1, true) ~= nil, true, "its title\n" .. text)
-    eq(text:find("the cutoff", 1, true) ~= nil, true, "and entries")
-    eq(
-      text:find("Bass › Synth · Cutoff", 1, true) ~= nil or text:find("Bass › Synth", 1, true) ~= nil,
-      true,
-      "where each is"
-    )
-    keys("j<CR>")
-    eq(paw.ui.focused, "inspector", "Enter on a parameter goes to the device panel")
-    local row = paw.ui.views:get("inspector"):rows()[paw.ui.views:get("inspector").row]
-    eq(row.param and row.param.key, "cutoff", "on the parameter")
-    eq(qf.current().idx, 2, "which becomes the current entry")
-    ex("copen")
-    eq(L.current().view, "qflist", ":copen again goes to the window it has")
-    keys("j<CR>")
-    eq(
-      paw.ui.focused .. " " .. paw.cursor.part_id() .. " " .. tostring(paw.cursor.lane_id()) .. " " .. paw.cursor.beat,
-      "arrange " .. a.id .. " " .. lane.id .. " 6",
-      "a lane's point: its row in the arrange view, at the point"
-    )
-    ex("copen")
-    keys("G<CR>")
-    eq(paw.cursor.beat, 16, "a bar of the project")
-    ex("copen")
-    keys("gg<CR>")
-    eq(paw.ui.focused .. " " .. paw.cursor.beat, "arrange 4", "a clip: in the arrange view, where it starts")
-    ex("cclose")
-    for _, r in ipairs(paw.ui.arrange(W, H)) do
-      eq(r.name ~= "qflist", true, ":cclose closes it")
-    end
-    ex("cwindow")
-    eq(L.current().view, "qflist", ":cwindow opens it while there are entries")
-    qf.set({}, { title = "Places" })
-    ex("cwindow")
-    eq(L.current().view ~= "qflist", true, "and closes it when there are none")
+test("qf: :copen docks the list along the bottom; j and Enter go to an entry in the view that shows it", function()
+  start()
+  local a, _, clip, synth = song()
+  local lane = a:automate("volume")
+  lane:set_points({ { 0, -6 }, { 6, -3 } })
+  paw.flush()
+  qf.set({
+    { address = A.clip(clip.id), text = "the clip" },
+    { address = A.param(synth.id, "cutoff"), text = "the cutoff", level = "warning" },
+    { address = A.lane(lane.id), selector = { time = { 6, 6 } }, text = "a point" },
+    { address = A.project(), selector = { time = { 16, 16 } }, text = "bar 5" },
+  }, { title = "Places" })
+  ex("copen")
+  local cur = L.current()
+  eq(cur.view, "qflist", "the list's window has the keyboard")
+  local rects = {}
+  for _, r in ipairs(paw.ui.arrange(W, H)) do
+    rects[r.name] = r
   end
-  do
-    paw.option.restore(start_options)
-    start()
-    local a = paw.add_part({ name = "Oboe" })
-    qf.set({ { address = A.part(a.id), text = "here" } }, { title = "Mine" })
-    ex("vs quickfix")
-    local names = {}
-    for _, r in ipairs(paw.ui.arrange(W, H)) do
-      if r.win then names[#names + 1] = r.name end
-    end
-    eq(table.concat(names, " "), "arrange qflist", "beside the arrange view")
-    eq(screen():find("here", 1, true) ~= nil, true, "showing the entry")
-    keys("q")
-    names = {}
-    for _, r in ipairs(paw.ui.arrange(W, H)) do
-      if r.win then names[#names + 1] = r.name end
-    end
-    eq(table.concat(names, " "), "arrange", "q closes the window")
+  eq(rects.qflist.w, W, "the whole width")
+  eq(rects.qflist.h, paw.opt.qf_height, "qf_height rows")
+  eq(rects.qflist.y > rects.arrange.y, true, "below the arrange view")
+  local text = screen()
+  eq(text:find("Quickfix list · Places", 1, true) ~= nil, true, "its title\n" .. text)
+  eq(text:find("the cutoff", 1, true) ~= nil, true, "and entries")
+  eq(
+    text:find("Bass › Synth · Cutoff", 1, true) ~= nil or text:find("Bass › Synth", 1, true) ~= nil,
+    true,
+    "where each is"
+  )
+  keys("j<CR>")
+  eq(paw.ui.focused, "inspector", "Enter on a parameter goes to the device panel")
+  local row = paw.ui.views:get("inspector"):rows()[paw.ui.views:get("inspector").row]
+  eq(row.param and row.param.key, "cutoff", "on the parameter")
+  eq(qf.current().idx, 2, "which becomes the current entry")
+  ex("copen")
+  eq(L.current().view, "qflist", ":copen again goes to the window it has")
+  keys("j<CR>")
+  eq(
+    paw.ui.focused .. " " .. paw.cursor.part_id() .. " " .. tostring(paw.cursor.lane_id()) .. " " .. paw.cursor.beat,
+    "arrange " .. a.id .. " " .. lane.id .. " 6",
+    "a lane's point: its row in the arrange view, at the point"
+  )
+  ex("copen")
+  keys("G<CR>")
+  eq(paw.cursor.beat, 16, "a bar of the project")
+  ex("copen")
+  keys("gg<CR>")
+  eq(paw.ui.focused .. " " .. paw.cursor.beat, "arrange 4", "a clip: in the arrange view, where it starts")
+  ex("cclose")
+  for _, r in ipairs(paw.ui.arrange(W, H)) do
+    eq(r.name ~= "qflist", true, ":cclose closes it")
   end
-  do
-    paw.option.restore(start_options)
-    start()
-    local a = paw.add_part({ name = "Oboe" })
-    qf.set({ { address = A.part(a.id), text = "first" } }, { title = "One" })
-    qf.set(
-      { { address = A.part(a.id), text = "second" }, { address = A.part(a.id), text = "more" } },
-      { title = "Two" }
-    )
-    eq(qf.current().title, "Two", "the newest is current")
-    ex("colder")
-    eq(qf.current().title, "One", ":colder")
-    ex("cnewer")
-    eq(qf.current().title, "Two", ":cnewer")
-    ex("cc 2")
-    qf.set({ { address = A.part(a.id), text = "new" }, { address = A.part(a.id), text = "more" } }, { title = "Two" })
-    eq(
-      #qf.stack().lists .. " " .. qf.current().idx,
-      "2 2",
-      "the same title is replaced in place, the entry it was on kept"
-    )
-    ex("colder")
-    qf.set({ { address = A.part(a.id), text = "third" } }, { title = "Three" })
-    eq(#qf.stack().lists, 2, "a new list after an older one drops the newer, as in Neovim")
-    for i = 1, 12 do
-      qf.set({}, { title = "L" .. i })
-    end
-    eq(#qf.stack().lists, qf.HISTORY, "ten are kept")
+  ex("cwindow")
+  eq(L.current().view, "qflist", ":cwindow opens it while there are entries")
+  qf.set({}, { title = "Places" })
+  ex("cwindow")
+  eq(L.current().view ~= "qflist", true, "and closes it when there are none")
+end)
+
+test("qf: the list is a buffer: :vs quickfix shows it beside, q closes it", function()
+  start()
+  local a = paw.add_part({ name = "Oboe" })
+  qf.set({ { address = A.part(a.id), text = "here" } }, { title = "Mine" })
+  ex("vs quickfix")
+  local names = {}
+  for _, r in ipairs(paw.ui.arrange(W, H)) do
+    if r.win then names[#names + 1] = r.name end
   end
+  eq(table.concat(names, " "), "arrange qflist", "beside the arrange view")
+  eq(screen():find("here", 1, true) ~= nil, true, "showing the entry")
+  keys("q")
+  names = {}
+  for _, r in ipairs(paw.ui.arrange(W, H)) do
+    if r.win then names[#names + 1] = r.name end
+  end
+  eq(table.concat(names, " "), "arrange", "q closes the window")
+end)
+
+test("qf: lists keep a history: :colder and :cnewer, one of the same title replaced where it is", function()
+  start()
+  local a = paw.add_part({ name = "Oboe" })
+  qf.set({ { address = A.part(a.id), text = "first" } }, { title = "One" })
+  qf.set({ { address = A.part(a.id), text = "second" }, { address = A.part(a.id), text = "more" } }, { title = "Two" })
+  eq(qf.current().title, "Two", "the newest is current")
+  ex("colder")
+  eq(qf.current().title, "One", ":colder")
+  ex("cnewer")
+  eq(qf.current().title, "Two", ":cnewer")
+  ex("cc 2")
+  qf.set({ { address = A.part(a.id), text = "new" }, { address = A.part(a.id), text = "more" } }, { title = "Two" })
+  eq(
+    #qf.stack().lists .. " " .. qf.current().idx,
+    "2 2",
+    "the same title is replaced in place, the entry it was on kept"
+  )
+  ex("colder")
+  qf.set({ { address = A.part(a.id), text = "third" } }, { title = "Three" })
+  eq(#qf.stack().lists, 2, "a new list after an older one drops the newer, as in Neovim")
+  for i = 1, 12 do
+    qf.set({}, { title = "L" .. i })
+  end
+  eq(#qf.stack().lists, qf.HISTORY, "ten are kept")
 end)
 
 test("qf: diagnostics feed Problems; :cdiag makes a list of them; :cfix makes the fixes as one undo step", function()
@@ -285,191 +279,179 @@ test("qf: location lists are each window's own: :ldiag, :lopen below it, :lnext"
   eq(paw.ui.focused, "arrange", "a window without one has none")
 end)
 
-test(
-  "qf: renders that clip or fail, missing files, stopped plugins and an extension's findings are problems in a list",
-  function()
-    local start_options = paw.option.snapshot()
-    do
-      start()
-      local t = T.tone("loud", 4)
-      t.volume = 24
-      local info = T.render({ ["end"] = 4, tail = 0, bits = 16 })
-      paw.flush()
-      local entries = qf.fed("render")
-      eq(#entries >= 1, true, "a render that clips is listed")
-      eq(entries[1].level .. " " .. entries[1].address, "error " .. A.render(info.path), "as an error about the file")
-      eq(entries[1].text:find("over full scale", 1, true) ~= nil, true, entries[1].text)
-      eq(qf.fix_title(entries[1]):find("again", 1, true) ~= nil, true, "its fix renders it again")
-      t.volume = -12
-      T.render({ ["end"] = 4, tail = 0, bits = 16 })
-      paw.flush()
-      eq(#qf.fed("render"), 1, "each file has its own")
-      paw.emit("render.failed", { path = "/nowhere/x.wav", error = "the disk is full" })
-      local said
-      for _, e in ipairs(qf.fed("render")) do
-        if e.address == A.render("/nowhere/x.wav") then said = e.text end
-      end
-      eq(said, "render of x.wav failed: the disk is full", "a failed render")
-    end
-    do
-      paw.option.restore(start_options)
-      start()
-      local dir = T.scratch .. "/qfmedia"
-      os.execute("mkdir -p '" .. dir .. "/media'")
-      local s = {}
-      for i = 1, 4800 do
-        s[i] = 0.1
-      end
-      local t = paw.add_part({ name = "Drums" })
-      t:add_clip({ file = T.write_wav(dir .. "/media/kick.wav", s), start = 0, length = 2, name = "kick" })
-      paw.project.save(dir .. "/song.json")
-      os.rename(dir .. "/media/kick.wav", dir .. "/media/moved.wav")
-      api.warnings()
-      paw.project.load(dir .. "/song.json")
-      paw.flush()
-      local media = qf.fed("media")
-      eq(#media, 1, "the clip playing a missing file")
-      eq(media[1].text, "kick plays kick.wav, which is not there", media[1].text)
-      eq(media[1].address, A.clip(paw.parts()[1]:clips()[1].id), "about its clip")
-
-      api.test_devices()
-      local bad = paw.parts()[1]:add_device("test.panic")
-      bad:set("fail", 1)
-      paw.transport.play()
-      local waited = 0
-      while #qf.fed("plugins") == 0 and waited < 5000 do
-        advance(100)
-        waited = waited + 100
-      end
-      paw.transport.stop()
-      local plugins = qf.fed("plugins")
-      eq(#plugins, 1, "a plugin that stopped")
-      eq(plugins[1].address, A.device(bad.id), "about the device")
-      eq(qf.fix_title(plugins[1]):find("again", 1, true) ~= nil, true, "with a fix that starts it again")
-      bad:set("fail", 0)
-      qf.fix(plugins)
-      paw.flush()
-      eq(#qf.fed("plugins"), 0, "fixed, it is no longer listed")
-
-      paw.emit("plugins.scanned", { notes = { "/usr/lib/clap/broken.clap: no entry point" } })
-      local scan = qf.fed("plugin scan")
-      eq(#scan .. " " .. scan[1].fix, "1 plugins.rescan broken", "a plugin file that could not be looked into")
-      local problems = qf.current()
-      eq(problems.title, qf.PROBLEMS, "all in Problems")
-      eq(problems.entries[1].level, "error", "the worst first")
-    end
-    do
-      paw.option.restore(start_options)
-      start()
-      for _, source in ipairs({ "render", "plugin scan" }) do
-        qf.feed(source, {})
-      end
-      local a = paw.add_part({ name = "Oboe" })
-      qf.feed("tests", { { address = A.part(a.id), text = "from an extension", level = "info" } })
-      eq(qf.current().title, qf.PROBLEMS, "Problems")
-      eq(qf.current().entries[1].source, "tests", "the source named")
-      local openable = {}
-      for _, v in ipairs(paw.canvas.openable()) do
-        openable[v.name] = true
-      end
-      eq(openable.qflist, true, "More lists it")
-      ex("qf.window")
-      local windows = paw.frontend.state(-1).modal.windows
-      local found
-      for _, w in ipairs(windows) do
-        if w.name == "qflist" then found = w end
-      end
-      eq(found and found.cells, true, "it opens in a window, drawn in cells")
-      local snap = api.ui_view_snapshot("qflist", 100, 8)
-      local text = {}
-      for _, row in ipairs(snap.rows) do
-        local parts = {}
-        for _, run in ipairs(row) do
-          parts[#parts + 1] = run.text
-        end
-        text[#text + 1] = table.concat(parts)
-      end
-      eq(table.concat(text, "\n"):find("from an extension", 1, true) ~= nil, true, table.concat(text, "\n"))
-      paw.keymap.feed("<CR>")
-      eq(paw.cursor.part_id(), a.id, "Enter in it goes to the entry")
-    end
+test("qf: renders that clip, are too loud or fail are problems, with a fix to render again", function()
+  start()
+  local t = T.tone("loud", 4)
+  t.volume = 24
+  local info = T.render({ ["end"] = 4, tail = 0, bits = 16 })
+  paw.flush()
+  local entries = qf.fed("render")
+  eq(#entries >= 1, true, "a render that clips is listed")
+  eq(entries[1].level .. " " .. entries[1].address, "error " .. A.render(info.path), "as an error about the file")
+  eq(entries[1].text:find("over full scale", 1, true) ~= nil, true, entries[1].text)
+  eq(qf.fix_title(entries[1]):find("again", 1, true) ~= nil, true, "its fix renders it again")
+  t.volume = -12
+  T.render({ ["end"] = 4, tail = 0, bits = 16 })
+  paw.flush()
+  eq(#qf.fed("render"), 1, "each file has its own")
+  paw.emit("render.failed", { path = "/nowhere/x.wav", error = "the disk is full" })
+  local said
+  for _, e in ipairs(qf.fed("render")) do
+    if e.address == A.render("/nowhere/x.wav") then said = e.text end
   end
-)
+  eq(said, "render of x.wav failed: the disk is full", "a failed render")
+end)
 
-test(
-  "qf: ]q [q ]Q [Q go through a list to each place, the status line counts it, and the roll keeps its ] and [",
-  function()
-    local start_options = paw.option.snapshot()
-    do
-      start()
-      local a, b, clip = song()
-      local notes = clip:notes()
-      qf.set({
-        { address = A.part(a.id), selector = { time = { 12, 12 } }, text = "too quiet here", level = "warning" },
-        { address = A.note(clip.id, notes[2].id), text = "out of range", level = "error", source = "tests" },
-        { address = A.part(b.id), text = "nothing plays" },
-      }, { title = "Mine" })
-      eq(qf.current().title, "Mine", "the list is current")
-      keys("]q")
-      eq(
-        paw.ui.focused .. " " .. paw.cursor.part_id() .. " " .. paw.cursor.beat,
-        "arrange " .. a.id .. " 12",
-        "the first ]q goes to the first entry"
-      )
-      keys("]q")
-      local roll = paw.ui.views:get("pianoroll")
-      eq(
-        paw.ui.focused .. " " .. tostring(roll.clip_id) .. " " .. roll:beat() .. " " .. roll.pitch,
-        "pianoroll " .. clip.id .. " 2 100",
-        "a note's entry opens its clip in the piano roll, the cursor on it"
-      )
-      keys("]q")
-      eq(paw.cursor.part_id(), b.id, "a part's")
-      keys("]q")
-      eq(qf.current().idx, 3, "]q stops at the last")
-      keys("[Q")
-      eq(qf.current().idx, 1, "[Q goes to the first")
-      keys("]Q")
-      eq(qf.current().idx, 3, "]Q to the last")
-      keys("2[q")
-      eq(qf.current().idx, 1, "a count steps further")
-      ex("cc 2")
-      eq(qf.current().idx, 2, ":cc 2")
-      ex("cnext")
-      eq(qf.current().idx, 3, ":cnext")
-      ex("cprev")
-      eq(qf.current().idx, 2, ":cprev")
-      ex("clast")
-      ex("cfirst")
-      eq(qf.current().idx, 1, ":clast, :cfirst")
-    end
-    do
-      paw.option.restore(start_options)
-      start()
-      local a = paw.add_part({ name = "Oboe" })
-      eq(screen():find("qf ", 1, true), nil, "nothing while there is no list")
-      qf.set({
-        { address = A.part(a.id), text = "one", level = "error" },
-        { address = A.part(a.id), text = "two", level = "warning" },
-        { address = A.part(a.id), text = "three", level = "warning" },
-      }, { title = "Mine" })
-      eq(screen():find("qf E1 W2", 1, true) ~= nil, true, "qf E1 W2\n" .. screen())
-      ex("cc 2")
-      eq(screen():find("qf 2/3 E1 W2", 1, true) ~= nil, true, "with the position once one has been gone to")
-      qf.set({}, { title = "Mine" })
-      eq(screen():find("qf ", 1, true), nil, "and nothing once it is empty")
-    end
-    do
-      paw.option.restore(start_options)
-      start()
-      local _, _, clip = song()
-      paw.ui.views:get("pianoroll"):edit(clip)
-      paw.ui.focus("pianoroll")
-      paw.ui.views:get("pianoroll"):set(100, 2)
-      local before = clip:notes()[2].velocity
-      keys("]")
-      advance(paw.opt.timeoutlen + 300)
-      eq(clip:notes()[2].velocity, math.min(127, before + 10), "] alone still makes the note louder, after the wait")
-    end
+test("qf: missing sound files, stopped plugins and plugin files that fail are problems", function()
+  start()
+  local dir = T.scratch .. "/qfmedia"
+  os.execute("mkdir -p '" .. dir .. "/media'")
+  local s = {}
+  for i = 1, 4800 do
+    s[i] = 0.1
   end
-)
+  local t = paw.add_part({ name = "Drums" })
+  t:add_clip({ file = T.write_wav(dir .. "/media/kick.wav", s), start = 0, length = 2, name = "kick" })
+  paw.project.save(dir .. "/song.json")
+  os.rename(dir .. "/media/kick.wav", dir .. "/media/moved.wav")
+  api.warnings()
+  paw.project.load(dir .. "/song.json")
+  paw.flush()
+  local media = qf.fed("media")
+  eq(#media, 1, "the clip playing a missing file")
+  eq(media[1].text, "kick plays kick.wav, which is not there", media[1].text)
+  eq(media[1].address, A.clip(paw.parts()[1]:clips()[1].id), "about its clip")
+
+  api.test_devices()
+  local bad = paw.parts()[1]:add_device("test.panic")
+  bad:set("fail", 1)
+  paw.transport.play()
+  local waited = 0
+  while #qf.fed("plugins") == 0 and waited < 5000 do
+    advance(100)
+    waited = waited + 100
+  end
+  paw.transport.stop()
+  local plugins = qf.fed("plugins")
+  eq(#plugins, 1, "a plugin that stopped")
+  eq(plugins[1].address, A.device(bad.id), "about the device")
+  eq(qf.fix_title(plugins[1]):find("again", 1, true) ~= nil, true, "with a fix that starts it again")
+  bad:set("fail", 0)
+  qf.fix(plugins)
+  paw.flush()
+  eq(#qf.fed("plugins"), 0, "fixed, it is no longer listed")
+
+  paw.emit("plugins.scanned", { notes = { "/usr/lib/clap/broken.clap: no entry point" } })
+  local scan = qf.fed("plugin scan")
+  eq(#scan .. " " .. scan[1].fix, "1 plugins.rescan broken", "a plugin file that could not be looked into")
+  local problems = qf.current()
+  eq(problems.title, qf.PROBLEMS, "all in Problems")
+  eq(problems.entries[1].level, "error", "the worst first")
+end)
+
+test("qf: any extension feeds Problems, and the window shows the list in a window of its own", function()
+  start()
+  for _, source in ipairs({ "render", "plugin scan" }) do
+    qf.feed(source, {})
+  end
+  local a = paw.add_part({ name = "Oboe" })
+  qf.feed("tests", { { address = A.part(a.id), text = "from an extension", level = "info" } })
+  eq(qf.current().title, qf.PROBLEMS, "Problems")
+  eq(qf.current().entries[1].source, "tests", "the source named")
+  local openable = {}
+  for _, v in ipairs(paw.canvas.openable()) do
+    openable[v.name] = true
+  end
+  eq(openable.qflist, true, "More lists it")
+  ex("qf.window")
+  local windows = paw.frontend.state(-1).modal.windows
+  local found
+  for _, w in ipairs(windows) do
+    if w.name == "qflist" then found = w end
+  end
+  eq(found and found.cells, true, "it opens in a window, drawn in cells")
+  local snap = api.ui_view_snapshot("qflist", 100, 8)
+  local text = {}
+  for _, row in ipairs(snap.rows) do
+    local parts = {}
+    for _, run in ipairs(row) do
+      parts[#parts + 1] = run.text
+    end
+    text[#text + 1] = table.concat(parts)
+  end
+  eq(table.concat(text, "\n"):find("from an extension", 1, true) ~= nil, true, table.concat(text, "\n"))
+  paw.keymap.feed("<CR>")
+  eq(paw.cursor.part_id(), a.id, "Enter in it goes to the entry")
+end)
+
+test("qf: ]q [q ]Q [Q go through a list from Lua, to each entry's place, stopping at the ends", function()
+  start()
+  local a, b, clip = song()
+  local notes = clip:notes()
+  qf.set({
+    { address = A.part(a.id), selector = { time = { 12, 12 } }, text = "too quiet here", level = "warning" },
+    { address = A.note(clip.id, notes[2].id), text = "out of range", level = "error", source = "tests" },
+    { address = A.part(b.id), text = "nothing plays" },
+  }, { title = "Mine" })
+  eq(qf.current().title, "Mine", "the list is current")
+  keys("]q")
+  eq(
+    paw.ui.focused .. " " .. paw.cursor.part_id() .. " " .. paw.cursor.beat,
+    "arrange " .. a.id .. " 12",
+    "the first ]q goes to the first entry"
+  )
+  keys("]q")
+  local roll = paw.ui.views:get("pianoroll")
+  eq(
+    paw.ui.focused .. " " .. tostring(roll.clip_id) .. " " .. roll:beat() .. " " .. roll.pitch,
+    "pianoroll " .. clip.id .. " 2 100",
+    "a note's entry opens its clip in the piano roll, the cursor on it"
+  )
+  keys("]q")
+  eq(paw.cursor.part_id(), b.id, "a part's")
+  keys("]q")
+  eq(qf.current().idx, 3, "]q stops at the last")
+  keys("[Q")
+  eq(qf.current().idx, 1, "[Q goes to the first")
+  keys("]Q")
+  eq(qf.current().idx, 3, "]Q to the last")
+  keys("2[q")
+  eq(qf.current().idx, 1, "a count steps further")
+  ex("cc 2")
+  eq(qf.current().idx, 2, ":cc 2")
+  ex("cnext")
+  eq(qf.current().idx, 3, ":cnext")
+  ex("cprev")
+  eq(qf.current().idx, 2, ":cprev")
+  ex("clast")
+  ex("cfirst")
+  eq(qf.current().idx, 1, ":clast, :cfirst")
+end)
+
+test("qf: the status line counts the list's entries by level while it has some", function()
+  start()
+  local a = paw.add_part({ name = "Oboe" })
+  eq(screen():find("qf ", 1, true), nil, "nothing while there is no list")
+  qf.set({
+    { address = A.part(a.id), text = "one", level = "error" },
+    { address = A.part(a.id), text = "two", level = "warning" },
+    { address = A.part(a.id), text = "three", level = "warning" },
+  }, { title = "Mine" })
+  eq(screen():find("qf E1 W2", 1, true) ~= nil, true, "qf E1 W2\n" .. screen())
+  ex("cc 2")
+  eq(screen():find("qf 2/3 E1 W2", 1, true) ~= nil, true, "with the position once one has been gone to")
+  qf.set({}, { title = "Mine" })
+  eq(screen():find("qf ", 1, true), nil, "and nothing once it is empty")
+end)
+
+test("qf: ]q and [q do not take the piano roll's ] and [ away", function()
+  start()
+  local _, _, clip = song()
+  paw.ui.views:get("pianoroll"):edit(clip)
+  paw.ui.focus("pianoroll")
+  paw.ui.views:get("pianoroll"):set(100, 2)
+  local before = clip:notes()[2].velocity
+  keys("]")
+  advance(paw.opt.timeoutlen + 300)
+  eq(clip:notes()[2].velocity, math.min(127, before + 10), "] alone still makes the note louder, after the wait")
+end)

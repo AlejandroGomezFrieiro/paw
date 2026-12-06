@@ -33,74 +33,68 @@ test("tempo: one tempo saves as before; a map saves and loads", function()
   eq(paw.tempo.bar_of(32), 9, "and the signature")
 end)
 
-test(
-  "tempo: conversions follow the map, a signature inside a bar cuts it, and a render's notes fall where it puts them",
-  function()
-    local start_options = paw.option.snapshot()
-    do
-      song()
-      near(paw.tempo.beats_to_seconds(8), 4, 1e-9, "two bars at 120")
-      -- Linear in time: the ramp averages 105 BPM.
-      near(paw.tempo.beats_to_seconds(16), 4 + 8 * 60 / 105, 1e-9, "through the ramp")
-      near(paw.tempo.seconds_to_beats(paw.tempo.beats_to_seconds(13.7)), 13.7, 1e-9, "and back")
-      eq(paw.tempo.at(20), 90, "after the ramp")
-      eq(paw.tempo.bar_of(32), 9, "bar 9 starts the 6/8")
-      eq(paw.tempo.bar_start(10), 35, "6/8 bars are three beats")
-      eq(paw.time.format(33.5), "9.4.00", "the fourth eighth of bar 9")
-      eq(paw.time.bar(33), 3, "bar length at a beat")
-      eq(paw.time.bar(), 4, "the first bar's length")
-      local num, den = paw.tempo.signature_at(40)
-      eq(num .. "/" .. den, "6/8", "signature at a beat")
-      near(paw.time.seconds(8, 16), 8 * 60 / 90, 1e-9, "a length from a beat")
-      eq(paw.project.tempo, 120, "the project's tempo is the start's")
-      local lines = paw.tempo.lines(30, 36)
-      eq(#lines, 2 + 8, "two quarter beats of 4/4, then six eighths and two")
-      eq(lines[3].beat, 32, "a bar line")
-      eq(lines[3].index, 0, "marked as the bar's first")
-    end
-    do
-      paw.option.restore(start_options)
-      fresh()
-      api.signature_set(6, 3, 4)
-      eq(paw.tempo.bar_of(5), 2, "the cut bar")
-      eq(paw.tempo.bar_of(6), 3, "a new bar at the change")
-      eq(paw.time.bar(5), 2, "two beats long")
-      eq(paw.tempo.bar_start(4), 9, "then bars of three")
-    end
-    do
-      paw.option.restore(start_options)
-      song()
-      -- A short note on every beat of the signature, through the 6/8 and the ramp.
-      local lines = paw.tempo.lines(0, 44)
-      local notes = {}
-      for i, line in ipairs(lines) do
-        notes[i] = { pitch = 81, start = line.beat, length = 0.05 }
-      end
-      local part = paw.add_part()
-      part:add_device("synth", { attack = 0, release = 0.001 })
-      part:add_clip({ start = 0, length = 44, notes = notes })
-      local info = T.render({ start = 0, ["end"] = 44, tail = 0, bits = 16 })
-      local s = T.samples(info)
-      local onsets, silent = {}, 100
-      for i, v in ipairs(s) do
-        if v == 0 then
-          silent = silent + 1
-        else
-          if silent >= 50 then onsets[#onsets + 1] = i - 1 end
-          silent = 0
-        end
-      end
-      eq(#onsets, #lines, "a note for each beat of the signature")
-      local worst = 0
-      for i, line in ipairs(lines) do
-        local want = paw.tempo.beats_to_seconds(line.beat) * 48000
-        worst = math.max(worst, math.abs(onsets[i] - want))
-      end
-      eq(worst <= 2, true, "every note within two frames of the map's time (worst " .. worst .. ")")
-      near(info.seconds, paw.tempo.beats_to_seconds(44), 1e-3, "the render lasts as long as the map says")
+test("tempo: conversions follow the map", function()
+  song()
+  near(paw.tempo.beats_to_seconds(8), 4, 1e-9, "two bars at 120")
+  -- Linear in time: the ramp averages 105 BPM.
+  near(paw.tempo.beats_to_seconds(16), 4 + 8 * 60 / 105, 1e-9, "through the ramp")
+  near(paw.tempo.seconds_to_beats(paw.tempo.beats_to_seconds(13.7)), 13.7, 1e-9, "and back")
+  eq(paw.tempo.at(20), 90, "after the ramp")
+  eq(paw.tempo.bar_of(32), 9, "bar 9 starts the 6/8")
+  eq(paw.tempo.bar_start(10), 35, "6/8 bars are three beats")
+  eq(paw.time.format(33.5), "9.4.00", "the fourth eighth of bar 9")
+  eq(paw.time.bar(33), 3, "bar length at a beat")
+  eq(paw.time.bar(), 4, "the first bar's length")
+  local num, den = paw.tempo.signature_at(40)
+  eq(num .. "/" .. den, "6/8", "signature at a beat")
+  near(paw.time.seconds(8, 16), 8 * 60 / 90, 1e-9, "a length from a beat")
+  eq(paw.project.tempo, 120, "the project's tempo is the start's")
+  local lines = paw.tempo.lines(30, 36)
+  eq(#lines, 2 + 8, "two quarter beats of 4/4, then six eighths and two")
+  eq(lines[3].beat, 32, "a bar line")
+  eq(lines[3].index, 0, "marked as the bar's first")
+end)
+
+test("tempo: a signature change inside a bar cuts it short", function()
+  fresh()
+  api.signature_set(6, 3, 4)
+  eq(paw.tempo.bar_of(5), 2, "the cut bar")
+  eq(paw.tempo.bar_of(6), 3, "a new bar at the change")
+  eq(paw.time.bar(5), 2, "two beats long")
+  eq(paw.tempo.bar_start(4), 9, "then bars of three")
+end)
+
+test("tempo: a render's notes fall where the map puts them", function()
+  song()
+  -- A short note on every beat of the signature, through the 6/8 and the ramp.
+  local lines = paw.tempo.lines(0, 44)
+  local notes = {}
+  for i, line in ipairs(lines) do
+    notes[i] = { pitch = 81, start = line.beat, length = 0.05 }
+  end
+  local part = paw.add_part()
+  part:add_device("synth", { attack = 0, release = 0.001 })
+  part:add_clip({ start = 0, length = 44, notes = notes })
+  local info = T.render({ start = 0, ["end"] = 44, tail = 0, bits = 16 })
+  local s = T.samples(info)
+  local onsets, silent = {}, 100
+  for i, v in ipairs(s) do
+    if v == 0 then
+      silent = silent + 1
+    else
+      if silent >= 50 then onsets[#onsets + 1] = i - 1 end
+      silent = 0
     end
   end
-)
+  eq(#onsets, #lines, "a note for each beat of the signature")
+  local worst = 0
+  for i, line in ipairs(lines) do
+    local want = paw.tempo.beats_to_seconds(line.beat) * 48000
+    worst = math.max(worst, math.abs(onsets[i] - want))
+  end
+  eq(worst <= 2, true, "every note within two frames of the map's time (worst " .. worst .. ")")
+  near(info.seconds, paw.tempo.beats_to_seconds(44), 1e-3, "the render lasts as long as the map says")
+end)
 
 test("tempo: audio clips keep their length in time when the tempo changes", function()
   fresh()
@@ -190,65 +184,62 @@ test("tempo: the window gets the map's lines and flags, and moves and removes th
   eq(paw.tempo.at(8), 95, "and takes it")
 end)
 
-test("tempo: commands, tap tempo and grt set, ramp, list and remove changes, each one undo step", function()
-  local start_options = paw.option.snapshot()
-  do
-    fresh()
-    local function run(line)
-      paw.commands.exec(line)
-      api.undo_checkpoint()
-    end
-    run("tempo 100")
-    eq(paw.project.tempo, 100, "`tempo 100` sets the start")
-    run("tempo 80 at 5")
-    eq(paw.tempo.at(16), 80, "`tempo 80 at 5` from bar 5")
-    paw.cursor.set_beat(8)
-    run("tempo 90 here")
-    eq(paw.tempo.at(8), 90, "at the cursor")
-    run("tempo.ramp")
-    eq(paw.tempo.points()[2].ramp, true, "the change at the cursor ramps")
-    run("timesig 6/8")
-    eq(paw.tempo.bar_start(3), 8, "6/8 from the cursor's bar")
-    eq(paw.tempo.bar_start(4), 11, "bars of three beats")
-    local lines = paw.commands.exec("tempo.list")
-    eq(#lines, 5, "three tempos and two signatures listed")
-    paw.cursor.set_beat(9)
-    run("tempo.remove")
-    eq(#paw.tempo.points(), 2, "the change before the cursor is gone")
-    paw.undo()
-    eq(#paw.tempo.points(), 3, "undo brings it back")
-    paw.undo()
-    local num = paw.tempo.signature_at(9)
-    eq(num, 4, "undo takes the signature away")
-    paw.undo()
-    eq(paw.tempo.points()[2].ramp, false, "and the ramp")
-    fails(function() paw.commands.exec("timesig 6-8") end, "6/8", "a bad signature")
-    fails(function() api.tempo_set(4, 0) end, "between 1 and 999", "a bad tempo")
+test("tempo: commands set, ramp, list and remove changes, each one undo step", function()
+  fresh()
+  local function run(line)
+    paw.commands.exec(line)
+    api.undo_checkpoint()
   end
-  do
-    paw.option.restore(start_options)
-    fresh()
-    paw.commands.exec("tempo.tap")
-    advance(250)
-    paw.commands.exec("tempo.tap")
-    advance(250)
-    paw.commands.exec("tempo.tap")
-    near(paw.project.tempo, 240, 30, "taps a quarter second apart")
+  run("tempo 100")
+  eq(paw.project.tempo, 100, "`tempo 100` sets the start")
+  run("tempo 80 at 5")
+  eq(paw.tempo.at(16), 80, "`tempo 80 at 5` from bar 5")
+  paw.cursor.set_beat(8)
+  run("tempo 90 here")
+  eq(paw.tempo.at(8), 90, "at the cursor")
+  run("tempo.ramp")
+  eq(paw.tempo.points()[2].ramp, true, "the change at the cursor ramps")
+  run("timesig 6/8")
+  eq(paw.tempo.bar_start(3), 8, "6/8 from the cursor's bar")
+  eq(paw.tempo.bar_start(4), 11, "bars of three beats")
+  local lines = paw.commands.exec("tempo.list")
+  eq(#lines, 5, "three tempos and two signatures listed")
+  paw.cursor.set_beat(9)
+  run("tempo.remove")
+  eq(#paw.tempo.points(), 2, "the change before the cursor is gone")
+  paw.undo()
+  eq(#paw.tempo.points(), 3, "undo brings it back")
+  paw.undo()
+  local num = paw.tempo.signature_at(9)
+  eq(num, 4, "undo takes the signature away")
+  paw.undo()
+  eq(paw.tempo.points()[2].ramp, false, "and the ramp")
+  fails(function() paw.commands.exec("timesig 6-8") end, "6/8", "a bad signature")
+  fails(function() api.tempo_set(4, 0) end, "between 1 and 999", "a bad tempo")
+end)
+
+test("tempo: tap tempo sets the tempo from the taps", function()
+  fresh()
+  paw.commands.exec("tempo.tap")
+  advance(250)
+  paw.commands.exec("tempo.tap")
+  advance(250)
+  paw.commands.exec("tempo.tap")
+  near(paw.project.tempo, 240, 30, "taps a quarter second apart")
+end)
+
+test("tempo: grt sets the tempo in force at the cursor; commands complete", function()
+  song()
+  paw.cursor.set_beat(12)
+  paw.commands.exec("tempo.set")
+  paw.frontend.act.keys("<C-u>100<CR>")
+  eq(paw.tempo.points()[3].bpm, 90, "the change after the cursor stays")
+  eq(paw.tempo.points()[2].bpm, 100, "the change in force at the cursor takes the value")
+  eq(paw.project.tempo, 120, "the start keeps its tempo")
+  local found = false
+  for _, c in ipairs(paw.commands.complete("timesig ")) do
+    if c.label == "6/8" or c.text:find("6/8", 1, true) then found = true end
   end
-  do
-    paw.option.restore(start_options)
-    song()
-    paw.cursor.set_beat(12)
-    paw.commands.exec("tempo.set")
-    paw.frontend.act.keys("<C-u>100<CR>")
-    eq(paw.tempo.points()[3].bpm, 90, "the change after the cursor stays")
-    eq(paw.tempo.points()[2].bpm, 100, "the change in force at the cursor takes the value")
-    eq(paw.project.tempo, 120, "the start keeps its tempo")
-    local found = false
-    for _, c in ipairs(paw.commands.complete("timesig ")) do
-      if c.label == "6/8" or c.text:find("6/8", 1, true) then found = true end
-    end
-    eq(found, true, "`timesig` offers common signatures")
-    eq(paw.commands.label(paw.commands.get("timesig")), "Set the time signature", "its undo step reads well")
-  end
+  eq(found, true, "`timesig` offers common signatures")
+  eq(paw.commands.label(paw.commands.get("timesig")), "Set the time signature", "its undo step reads well")
 end)

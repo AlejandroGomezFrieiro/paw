@@ -184,81 +184,78 @@ end
 
 -- Hints, skipping, restarting -----------------------------------------------------
 
-test("tutor: hints, skips that never jump a step, restarts and the finished lesson's next", function()
-  local start_options = paw.option.snapshot()
-  do
-    local tutor = start()
-    type_keys(":tutor 1<CR>")
-    type_keys("<Esc>")
-    local lesson = tutor.by_id["first-steps"]
-    eq(tutor.state().step, 1, "on the first step")
-    eq(screen():find("Hint:", 1, true), nil, "no hint before it is asked for")
-    type_keys("<leader>hh")
-    eq(panel_text():find("Hint: " .. lesson.steps[1].hint, 1, true) == nil, false, "the hint is in the panel")
+test("tutor: a hint is shown when asked for, and skipping goes on without doing the step", function()
+  local tutor = start()
+  type_keys(":tutor 1<CR>")
+  type_keys("<Esc>")
+  local lesson = tutor.by_id["first-steps"]
+  eq(tutor.state().step, 1, "on the first step")
+  eq(screen():find("Hint:", 1, true), nil, "no hint before it is asked for")
+  type_keys("<leader>hh")
+  eq(panel_text():find("Hint: " .. lesson.steps[1].hint, 1, true) == nil, false, "the hint is in the panel")
+  type_keys("<leader>hn")
+  eq(tutor.state().step, 2, "skipped to the second step")
+  eq(tutor.record("first-steps").steps[1], "skipped", "recorded as skipped")
+  eq(panel_text():find("✓ Skipped.", 1, true) ~= nil, true, "the panel says so")
+  eq(panel_text():find("Hint:", 1, true), nil, "the hint goes with its step")
+  eq(paw.transport.playing, false, "skipping did not do the step")
+  -- A step that is not done is not noticed, even after other keys.
+  type_keys("jk")
+  eq(tutor.state().step, 2, "other keys do not do the step")
+  tutor.quit()
+end)
+
+test("tutor: restarting a lesson builds its practice project again", function()
+  local tutor = start()
+  type_keys(":tutor 5<CR><Esc>")
+  type_keys("dw")
+  eq(tutor.state().step, 2, "the first step is done")
+  eq(require("tutor.look").names("Beat"), "snare fill crash", "kick deleted")
+  type_keys("<leader>hr")
+  type_keys("<Esc>")
+  eq(tutor.state().step, 1, "back at the first step")
+  eq(require("tutor.look").names("Beat"), "kick snare fill crash", "a fresh practice project")
+  eq(next(tutor.record("grammar").steps), nil, "the lesson's record starts again")
+  eq(paw.undo(), false, "the fresh project has nothing to undo: building it is not an edit")
+  tutor.quit()
+end)
+
+test("tutor: a finished lesson says so, and the next one follows", function()
+  local tutor = start()
+  type_keys(":tutor 13<CR><Esc>")
+  for _ = 1, #tutor.by_id.saving.steps do
     type_keys("<leader>hn")
-    eq(tutor.state().step, 2, "skipped to the second step")
-    eq(tutor.record("first-steps").steps[1], "skipped", "recorded as skipped")
-    eq(panel_text():find("✓ Skipped.", 1, true) ~= nil, true, "the panel says so")
-    eq(panel_text():find("Hint:", 1, true), nil, "the hint goes with its step")
-    eq(paw.transport.playing, false, "skipping did not do the step")
-    -- A step that is not done is not noticed, even after other keys.
-    type_keys("jk")
-    eq(tutor.state().step, 2, "other keys do not do the step")
-    tutor.quit()
   end
-  do
-    paw.option.restore(start_options)
-    local tutor = start()
-    type_keys(":tutor 5<CR><Esc>")
-    type_keys("dw")
-    eq(tutor.state().step, 2, "the first step is done")
-    eq(require("tutor.look").names("Beat"), "snare fill crash", "kick deleted")
-    type_keys("<leader>hr")
+  eq(tutor.state().finished, true, "finished")
+  eq(
+    panel_text():find("Lesson done. `<Space>hn` goes on to lesson 14", 1, true) ~= nil,
+    true,
+    "the panel offers the next lesson"
+  )
+  type_keys("<leader>hn<Esc>")
+  eq(tutor.state().lesson, "finding", "on to lesson 14")
+  eq(tutor.state().step, 1, "at its first step")
+  tutor.quit()
+end)
+
+test("tutor: skipping a step never makes the tutor jump over the next one", function()
+  local tutor = start()
+  local problems = {}
+  for n, lesson in ipairs(tutor.lessons) do
+    if lesson.test and lesson.test.before then lesson.test.before() end
+    tutor.start(n, { fresh = true, force = true })
     type_keys("<Esc>")
-    eq(tutor.state().step, 1, "back at the first step")
-    eq(require("tutor.look").names("Beat"), "kick snare fill crash", "a fresh practice project")
-    eq(next(tutor.record("grammar").steps), nil, "the lesson's record starts again")
-    eq(paw.undo(), false, "the fresh project has nothing to undo: building it is not an edit")
-    tutor.quit()
-  end
-  do
-    paw.option.restore(start_options)
-    local tutor = start()
-    type_keys(":tutor 13<CR><Esc>")
-    for _ = 1, #tutor.by_id.saving.steps do
+    while not tutor.state().finished do
+      local i = tutor.state().step
       type_keys("<leader>hn")
-    end
-    eq(tutor.state().finished, true, "finished")
-    eq(
-      panel_text():find("Lesson done. `<Space>hn` goes on to lesson 14", 1, true) ~= nil,
-      true,
-      "the panel offers the next lesson"
-    )
-    type_keys("<leader>hn<Esc>")
-    eq(tutor.state().lesson, "finding", "on to lesson 14")
-    eq(tutor.state().step, 1, "at its first step")
-    tutor.quit()
-  end
-  do
-    paw.option.restore(start_options)
-    local tutor = start()
-    local problems = {}
-    for n, lesson in ipairs(tutor.lessons) do
-      if lesson.test and lesson.test.before then lesson.test.before() end
-      tutor.start(n, { fresh = true, force = true })
-      type_keys("<Esc>")
-      while not tutor.state().finished do
-        local i = tutor.state().step
-        type_keys("<leader>hn")
-        if not tutor.state().finished and tutor.state().step ~= i + 1 then
-          problems[#problems + 1] = string.format("%s: step %d was passed without being done", lesson.id, i + 1)
-        end
+      if not tutor.state().finished and tutor.state().step ~= i + 1 then
+        problems[#problems + 1] = string.format("%s: step %d was passed without being done", lesson.id, i + 1)
       end
-      if lesson.test and lesson.test.after then lesson.test.after() end
     end
-    tutor.quit()
-    if #problems > 0 then error(table.concat(problems, "\n"), 0) end
+    if lesson.test and lesson.test.after then lesson.test.after() end
   end
+  tutor.quit()
+  if #problems > 0 then error(table.concat(problems, "\n"), 0) end
 end)
 
 -- The learner's own project ---------------------------------------------------------
@@ -275,165 +272,156 @@ local function own_project()
   return path, T.read_file(path)
 end
 
-test("tutor: the learner's project, unsaved or from MIDI, is never touched or replaced without asking", function()
-  local start_options = paw.option.snapshot()
-  do
-    local tutor = start()
-    local path, before = own_project()
-    type_keys(":tutor 3<CR>")
-    eq(
-      paw.ui.messages[#paw.ui.messages].text:find(path .. " is closed while you practise", 1, true) ~= nil,
-      true,
-      "the tutor says what happens to it"
-    )
-    type_keys("<Esc>")
-    eq(paw.project.path ~= path, true, "a practice project of its own")
-    eq(paw.part("Mine"), nil, "the learner's parts are not in it")
-    eq(paw.opt.grid, 1, "lessons start from the default grid")
-    type_keys("o")
-    type_keys("<leader>hq")
-    eq(tutor.state().active, false, "left the tutor")
-    eq(paw.project.path, path, "the learner's project is open again")
-    eq(paw.part("Mine") ~= nil and #paw.parts() == 1, true, "as it was")
-    eq(paw.project.modified, false, "with nothing to save")
-    eq(T.read_file(path), before, "its file was not written")
-    eq(paw.opt.grid, 2, "the learner's grid is back")
-    eq(paw.ui.visible("tutor"), false, "the panel is gone")
-  end
-  do
-    paw.option.restore(start_options)
-    local tutor = start()
-    local path = own_project()
-    paw.add_part({ name = "Unsaved" })
-    api.undo_checkpoint()
-    paw.flush()
-    type_keys(":tutor 1<CR>")
-    eq(tutor.state().active, false, "the lesson did not start")
-    eq(
-      paw.ui.messages[#paw.ui.messages].text:find("changes that are not saved", 1, true) ~= nil,
-      true,
-      "the tutor says why"
-    )
-    eq(paw.part("Unsaved") ~= nil and paw.project.path == path, true, "the project is still open, changes and all")
-    type_keys(":tutor! 1<CR><Esc>")
-    eq(tutor.state().active, true, "`:tutor!` starts anyway")
-    tutor.quit()
-    eq(paw.project.path, path, "and leaving reopens the project as last saved")
-    eq(paw.part("Unsaved"), nil, "without the changes that were thrown away")
-  end
-  do
-    paw.option.restore(start_options)
-    local tutor = start()
-    local t = paw.add_part({ name = "Keys" })
-    t:add_clip({ start = 0, length = 4, notes = { { pitch = 60, start = 0, length = 1, velocity = 90 } } })
-    local path = T.scratch .. "/tutor-import.mid"
-    paw.midifile.export(path)
-    T.fresh()
-    type_keys(":open " .. path .. "<CR>")
-    eq(api.project_get("modified"), false, "an imported project is not modified")
-    type_keys(":tutor 1<CR>")
-    eq(tutor.state().active, false, "yet the lesson did not start")
-    eq(paw.part("Keys") ~= nil, true, "and the notes are still there")
-    type_keys(":tutor! 1<CR><Esc>")
-    eq(tutor.state().active, true, "`:tutor!` starts anyway")
-    tutor.quit()
-  end
+test("tutor: the learner's project is never touched, and comes back when they leave", function()
+  local tutor = start()
+  local path, before = own_project()
+  type_keys(":tutor 3<CR>")
+  eq(
+    paw.ui.messages[#paw.ui.messages].text:find(path .. " is closed while you practise", 1, true) ~= nil,
+    true,
+    "the tutor says what happens to it"
+  )
+  type_keys("<Esc>")
+  eq(paw.project.path ~= path, true, "a practice project of its own")
+  eq(paw.part("Mine"), nil, "the learner's parts are not in it")
+  eq(paw.opt.grid, 1, "lessons start from the default grid")
+  type_keys("o")
+  type_keys("<leader>hq")
+  eq(tutor.state().active, false, "left the tutor")
+  eq(paw.project.path, path, "the learner's project is open again")
+  eq(paw.part("Mine") ~= nil and #paw.parts() == 1, true, "as it was")
+  eq(paw.project.modified, false, "with nothing to save")
+  eq(T.read_file(path), before, "its file was not written")
+  eq(paw.opt.grid, 2, "the learner's grid is back")
+  eq(paw.ui.visible("tutor"), false, "the panel is gone")
 end)
 
-test("tutor: progress survives leaving, a restart and a quit, and :tutor goes back from another project", function()
-  local start_options = paw.option.snapshot()
-  do
-    local tutor = start()
-    type_keys(":tutor 3<CR><Esc>")
-    type_keys("o") -- step 1: a part
-    type_keys("grn<C-u>Bass<CR>") -- step 2: its name
-    eq(tutor.state().step, 3, "two steps done")
-    type_keys("<leader>hq")
-    eq(require("tutor.store").exists(T.scratch .. "/tutor/progress.lua"), true, "progress is in the tutor's directory")
-    -- As if the program had been closed and started again.
-    tutor._forget()
-    T.fresh()
-    type_keys(":tutor<CR>")
-    eq(paw.ui.float and paw.ui.float.title, "Lesson 3: Parts, clips and notes", "back in lesson 3")
-    type_keys("<Esc>")
-    eq(tutor.state().step, 3, "at the step after the last one done")
-    eq(paw.part("Bass") ~= nil, true, "with the practice project as it was left")
-    eq(tutor.record("making").steps[2], "done", "and the steps done are remembered")
-    type_keys("asynth<CR>")
-    eq(tutor.state().step, 4, "and it carries on noticing")
-    tutor.quit()
-  end
-  do
-    paw.option.restore(start_options)
-    local tutor = start()
-    type_keys(":tutor 3<CR><Esc>o")
-    eq(tutor.state().step, 2, "a step done")
-    paw.emit("command.pre", { name = "quit", args = {} }) -- what `:q` in the last window says before the program ends
-    tutor._forget()
-    T.fresh()
-    type_keys(":tutor<CR><Esc>")
-    eq(tutor.state().lesson .. " " .. tutor.state().step, "making 2", "back where it was")
-    eq(#paw.parts(), 2, "with the part that was added")
-    tutor.quit()
-  end
-  do
-    paw.option.restore(start_options)
-    local tutor = start()
-    local path = own_project()
-    type_keys(":tutor 2<CR><Esc>")
-    type_keys(":e " .. path .. "<CR>")
-    eq(paw.project.path, path, "the learner opened their own project")
-    type_keys("lll")
-    eq(tutor.state().step, 1, "steps are not checked against it")
-    eq(panel_text():find("not the lesson's project", 1, true) ~= nil, true, "the panel says the tutor is waiting")
-    type_keys(":tutor<CR><Esc>")
-    eq(paw.project.path ~= path and tutor.state().step == 1, true, "back in the lesson")
-    type_keys("lll")
-    eq(tutor.state().step, 2, "and noticing again")
-    tutor.quit()
-  end
+test("tutor: a project with unsaved changes is not closed without asking", function()
+  local tutor = start()
+  local path = own_project()
+  paw.add_part({ name = "Unsaved" })
+  api.undo_checkpoint()
+  paw.flush()
+  type_keys(":tutor 1<CR>")
+  eq(tutor.state().active, false, "the lesson did not start")
+  eq(
+    paw.ui.messages[#paw.ui.messages].text:find("changes that are not saved", 1, true) ~= nil,
+    true,
+    "the tutor says why"
+  )
+  eq(paw.part("Unsaved") ~= nil and paw.project.path == path, true, "the project is still open, changes and all")
+  type_keys(":tutor! 1<CR><Esc>")
+  eq(tutor.state().active, true, "`:tutor!` starts anyway")
+  tutor.quit()
+  eq(paw.project.path, path, "and leaving reopens the project as last saved")
+  eq(paw.part("Unsaved"), nil, "without the changes that were thrown away")
 end)
 
-test("tutor: the lessons are listed with progress, and another extension can add one", function()
-  local start_options = paw.option.snapshot()
-  do
-    local tutor = start()
-    type_keys(":tutor 1<CR><Esc>")
-    for _ = 1, #tutor.by_id["first-steps"].steps do
-      type_keys("<leader>hn")
-    end
-    type_keys("<leader>hl")
-    local state = paw.pick.state()
-    eq(state and state.title, "Lessons", "a picker of lessons")
-    eq(#state.matches, #tutor.lessons, "every lesson")
-    eq(state.matches[1]:find("✓", 1, true) ~= nil, true, "lesson 1 is marked done")
-    type_keys("visual<CR><Esc>")
-    eq(tutor.state().lesson, "visual", "the chosen lesson starts")
-    tutor.quit()
+test("tutor: a project opened from a MIDI file is not replaced without asking", function()
+  local tutor = start()
+  local t = paw.add_part({ name = "Keys" })
+  t:add_clip({ start = 0, length = 4, notes = { { pitch = 60, start = 0, length = 1, velocity = 90 } } })
+  local path = T.scratch .. "/tutor-import.mid"
+  paw.midifile.export(path)
+  T.fresh()
+  type_keys(":open " .. path .. "<CR>")
+  eq(api.project_get("modified"), false, "an imported project is not modified")
+  type_keys(":tutor 1<CR>")
+  eq(tutor.state().active, false, "yet the lesson did not start")
+  eq(paw.part("Keys") ~= nil, true, "and the notes are still there")
+  type_keys(":tutor! 1<CR><Esc>")
+  eq(tutor.state().active, true, "`:tutor!` starts anyway")
+  tutor.quit()
+end)
+
+test("tutor: progress survives leaving and coming back, and a restart of the program", function()
+  local tutor = start()
+  type_keys(":tutor 3<CR><Esc>")
+  type_keys("o") -- step 1: a part
+  type_keys("grn<C-u>Bass<CR>") -- step 2: its name
+  eq(tutor.state().step, 3, "two steps done")
+  type_keys("<leader>hq")
+  eq(require("tutor.store").exists(T.scratch .. "/tutor/progress.lua"), true, "progress is in the tutor's directory")
+  -- As if the program had been closed and started again.
+  tutor._forget()
+  T.fresh()
+  type_keys(":tutor<CR>")
+  eq(paw.ui.float and paw.ui.float.title, "Lesson 3: Parts, clips and notes", "back in lesson 3")
+  type_keys("<Esc>")
+  eq(tutor.state().step, 3, "at the step after the last one done")
+  eq(paw.part("Bass") ~= nil, true, "with the practice project as it was left")
+  eq(tutor.record("making").steps[2], "done", "and the steps done are remembered")
+  type_keys("asynth<CR>")
+  eq(tutor.state().step, 4, "and it carries on noticing")
+  tutor.quit()
+end)
+
+test("tutor: quitting the program in a lesson keeps the place", function()
+  local tutor = start()
+  type_keys(":tutor 3<CR><Esc>o")
+  eq(tutor.state().step, 2, "a step done")
+  paw.emit("command.pre", { name = "quit", args = {} }) -- what `:q` in the last window says before the program ends
+  tutor._forget()
+  T.fresh()
+  type_keys(":tutor<CR><Esc>")
+  eq(tutor.state().lesson .. " " .. tutor.state().step, "making 2", "back where it was")
+  eq(#paw.parts(), 2, "with the part that was added")
+  tutor.quit()
+end)
+
+test("tutor: in another project the tutor waits, and `:tutor` goes back to the lesson", function()
+  local tutor = start()
+  local path = own_project()
+  type_keys(":tutor 2<CR><Esc>")
+  type_keys(":e " .. path .. "<CR>")
+  eq(paw.project.path, path, "the learner opened their own project")
+  type_keys("lll")
+  eq(tutor.state().step, 1, "steps are not checked against it")
+  eq(panel_text():find("not the lesson's project", 1, true) ~= nil, true, "the panel says the tutor is waiting")
+  type_keys(":tutor<CR><Esc>")
+  eq(paw.project.path ~= path and tutor.state().step == 1, true, "back in the lesson")
+  type_keys("lll")
+  eq(tutor.state().step, 2, "and noticing again")
+  tutor.quit()
+end)
+
+test("tutor: the lessons are listed with progress, and one is chosen from the list", function()
+  local tutor = start()
+  type_keys(":tutor 1<CR><Esc>")
+  for _ = 1, #tutor.by_id["first-steps"].steps do
+    type_keys("<leader>hn")
   end
-  do
-    paw.option.restore(start_options)
-    local tutor = start()
-    local lesson = tutor.register({
-      id = "extra",
-      title = "An extra lesson",
-      setup = function() paw.add_part({ name = "X" }) end,
-      steps = { { say = "Press `o`.", keys = { "o" }, check = function() return #paw.parts() == 2 end } },
-    }, { after = "first-steps" })
-    eq(tutor.number(lesson), 2, "it goes where it was asked")
-    type_keys(":tutor extra<CR><Esc>o")
-    eq(tutor.state().finished, true, "it runs like the others")
-    tutor.quit()
-    for i, other in ipairs(tutor.lessons) do
-      if other == lesson then table.remove(tutor.lessons, i) end
-    end
-    tutor.by_id.extra = nil
-    T.fails(
-      function() tutor.register({ id = "bad", title = "Bad", steps = { { say = "x" } } }) end,
-      "keys",
-      "a step needs its keys"
-    )
+  type_keys("<leader>hl")
+  local state = paw.pick.state()
+  eq(state and state.title, "Lessons", "a picker of lessons")
+  eq(#state.matches, #tutor.lessons, "every lesson")
+  eq(state.matches[1]:find("✓", 1, true) ~= nil, true, "lesson 1 is marked done")
+  type_keys("visual<CR><Esc>")
+  eq(tutor.state().lesson, "visual", "the chosen lesson starts")
+  tutor.quit()
+end)
+
+test("tutor: another extension can add a lesson", function()
+  local tutor = start()
+  local lesson = tutor.register({
+    id = "extra",
+    title = "An extra lesson",
+    setup = function() paw.add_part({ name = "X" }) end,
+    steps = { { say = "Press `o`.", keys = { "o" }, check = function() return #paw.parts() == 2 end } },
+  }, { after = "first-steps" })
+  eq(tutor.number(lesson), 2, "it goes where it was asked")
+  type_keys(":tutor extra<CR><Esc>o")
+  eq(tutor.state().finished, true, "it runs like the others")
+  tutor.quit()
+  for i, other in ipairs(tutor.lessons) do
+    if other == lesson then table.remove(tutor.lessons, i) end
   end
+  tutor.by_id.extra = nil
+  T.fails(
+    function() tutor.register({ id = "bad", title = "Bad", steps = { { say = "x" } } }) end,
+    "keys",
+    "a step needs its keys"
+  )
 end)
 
 -- The course as text -------------------------------------------------------------------
@@ -518,103 +506,100 @@ test(
   end
 )
 
-test("tutor: every key in keys.md is paw's, and a lesson's keys follow the learner's leaders", function()
-  local start_options = paw.option.snapshot()
-  do
-    ext()
-    -- keys.md also lists the keys of these extensions.
-    for _, name in ipairs({ "launcher", "sections" }) do
-      if not paw.ext.loaded[name] then
-        paw.ext.load("extensions/" .. name)
-        T.after(function() paw.ext.unload(name) end)
-      end
+test("tutor: every key in docs/reference/keys.md is a key paw has", function()
+  ext()
+  -- keys.md also lists the keys of these extensions.
+  for _, name in ipairs({ "launcher", "sections" }) do
+    if not paw.ext.loaded[name] then
+      paw.ext.load("extensions/" .. name)
+      T.after(function() paw.ext.unload(name) end)
     end
-    local keymap = paw.keymap
-    local known, operators, chars = {}, {}, {}
-    for _, mode in ipairs({ "n", "x", "o", "i" }) do
-      for _, view in ipairs({
-        "arrange",
-        "arrange.take",
-        "pianoroll",
-        "pianoroll.complete",
-        "mixer",
-        "devices",
-        "inspector",
-        "session",
-        "textbuf",
-      }) do
-        for _, map in ipairs(keymap.list(mode, view)) do
-          local keys = table.concat(keymap.parse(map.lhs))
-          known[keys] = true
-          if map.operator and mode == "n" then operators[#operators + 1] = keymap.parse(map.lhs) end
-          if map.char then chars[keys] = true end
-        end
-      end
-    end
-    local function plain(token)
-      local keys = keymap.parse(token)
-      local text = table.concat(keys)
-      if known[text] then return true end
-      if #keys >= 2 and chars[table.concat(keys, "", 1, #keys - 1)] then return true end -- `ma`, `'a`, `g'a`, `qa`
-      -- `@19|`: the key after `@` reads a bar, then `|`.
-      local bar = text:match("^@%d+(.+)$")
-      if bar and known[bar] then return true end
-      return false
-    end
-    local function counted(token)
-      if token:match("^%d+$") then return plain(token) end
-      return plain(token:gsub("^%d+", ""))
-    end
-    local function ok(token)
-      if token == "<" then token = "<lt>" end
-      if token:match("^:.") then
-        local name = token:sub(2):match("^%S+")
-        return name:match("^%d+$") ~= nil or paw.commands.get(name) ~= nil
-      end
-      if token:find(" ") then
-        for piece in token:gmatch("%S+") do
-          if not ok(piece) then return false end
-        end
-        return true
-      end
-      token = token:gsub('^"[%w_"]', "")
-      if token == "" then return true end
-      if counted(token) then return true end
-      -- An operator and what follows it.
-      local rest = token:gsub("^%d+", "")
-      for _, op in ipairs(operators) do
-        local lhs = table.concat(op)
-        if rest:sub(1, #lhs) == lhs then
-          local after = rest:sub(#lhs + 1)
-          if after == op[#op] or after:gsub("^%d+", "") == op[#op] or counted(after) then return true end
-        end
-      end
-      return false
-    end
-    local text = T.read_file("docs/reference/keys.md")
-    local checked = 0
-    for line in text:gmatch("[^\n]+") do
-      local first = line:gsub("\\|", "\1"):match("^| ([^|]*) |")
-      if first and first:find("`") then
-        first = first:gsub("\1", "|")
-        for token in first:gmatch("`([^`]+)`") do
-          checked = checked + 1
-          if not ok(token) then error("keys.md: `" .. token .. "` is not a key of paw", 0) end
-        end
-      end
-    end
-    eq(checked > 150, true, "keys checked: " .. checked)
   end
-  do
-    paw.option.restore(start_options)
-    local panel = require("tutor.panel")
-    local leader, localleader = paw.opt.leader, paw.opt.localleader
-    T.after(function()
-      paw.opt.leader, paw.opt.localleader = leader, localleader
-    end)
-    paw.opt.leader, paw.opt.localleader = "-", ";"
-    eq(panel.keys("Press `<leader>hh`, then `\\Sa` and `\\`."), "Press `-hh`, then `;Sa` and `\\`.")
-    paw.opt.leader, paw.opt.localleader = " ", "\\"
-    eq(panel.keys("Press `<leader><Space>`."), "Press `<Space><Space>`.", "the default leader is the space bar")
+  local keymap = paw.keymap
+  local known, operators, chars = {}, {}, {}
+  for _, mode in ipairs({ "n", "x", "o", "i" }) do
+    for _, view in ipairs({
+      "arrange",
+      "arrange.take",
+      "pianoroll",
+      "pianoroll.complete",
+      "mixer",
+      "devices",
+      "inspector",
+      "session",
+      "textbuf",
+    }) do
+      for _, map in ipairs(keymap.list(mode, view)) do
+        local keys = table.concat(keymap.parse(map.lhs))
+        known[keys] = true
+        if map.operator and mode == "n" then operators[#operators + 1] = keymap.parse(map.lhs) end
+        if map.char then chars[keys] = true end
+      end
+    end
   end
+  local function plain(token)
+    local keys = keymap.parse(token)
+    local text = table.concat(keys)
+    if known[text] then return true end
+    if #keys >= 2 and chars[table.concat(keys, "", 1, #keys - 1)] then return true end -- `ma`, `'a`, `g'a`, `qa`
+    -- `@19|`: the key after `@` reads a bar, then `|`.
+    local bar = text:match("^@%d+(.+)$")
+    if bar and known[bar] then return true end
+    return false
+  end
+  local function counted(token)
+    if token:match("^%d+$") then return plain(token) end
+    return plain(token:gsub("^%d+", ""))
+  end
+  local function ok(token)
+    if token == "<" then token = "<lt>" end
+    if token:match("^:.") then
+      local name = token:sub(2):match("^%S+")
+      return name:match("^%d+$") ~= nil or paw.commands.get(name) ~= nil
+    end
+    if token:find(" ") then
+      for piece in token:gmatch("%S+") do
+        if not ok(piece) then return false end
+      end
+      return true
+    end
+    token = token:gsub('^"[%w_"]', "")
+    if token == "" then return true end
+    if counted(token) then return true end
+    -- An operator and what follows it.
+    local rest = token:gsub("^%d+", "")
+    for _, op in ipairs(operators) do
+      local lhs = table.concat(op)
+      if rest:sub(1, #lhs) == lhs then
+        local after = rest:sub(#lhs + 1)
+        if after == op[#op] or after:gsub("^%d+", "") == op[#op] or counted(after) then return true end
+      end
+    end
+    return false
+  end
+  local text = T.read_file("docs/reference/keys.md")
+  local checked = 0
+  for line in text:gmatch("[^\n]+") do
+    local first = line:gsub("\\|", "\1"):match("^| ([^|]*) |")
+    if first and first:find("`") then
+      first = first:gsub("\1", "|")
+      for token in first:gmatch("`([^`]+)`") do
+        checked = checked + 1
+        if not ok(token) then error("keys.md: `" .. token .. "` is not a key of paw", 0) end
+      end
+    end
+  end
+  eq(checked > 150, true, "keys checked: " .. checked)
+end)
+
+test("tutor: the keys in a lesson follow the learner's leader and local leader", function()
+  local panel = require("tutor.panel")
+  local leader, localleader = paw.opt.leader, paw.opt.localleader
+  T.after(function()
+    paw.opt.leader, paw.opt.localleader = leader, localleader
+  end)
+  paw.opt.leader, paw.opt.localleader = "-", ";"
+  eq(panel.keys("Press `<leader>hh`, then `\\Sa` and `\\`."), "Press `-hh`, then `;Sa` and `\\`.")
+  paw.opt.leader, paw.opt.localleader = " ", "\\"
+  eq(panel.keys("Press `<leader><Space>`."), "Press `<Space><Space>`.", "the default leader is the space bar")
 end)

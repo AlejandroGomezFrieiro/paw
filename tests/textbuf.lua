@@ -70,101 +70,98 @@ end
 
 -- Edits ------------------------------------------------------------------------
 
-test("cw, Ctrl-a, dd, yyp, moved lines and new lines change parts as one undo step at :w", function()
-  local start_options = paw.option.snapshot()
-  do
-    start()
-    local _, bass = band()
-    keys(":e paw://parts<CR>")
-    keys("jcwBassline<Esc>")
-    eq(line(2):match("^Bassline  ") ~= nil, true, "cw leaves the spaces after the word: " .. line(2))
-    keys("fv3<C-a>")
-    eq(line(2):find("vol -3.0", 1, true) ~= nil, true, "Ctrl-a with a count adds to the number: " .. line(2))
-    eq(tb.buf().state.text:modified(), true, "modified")
-    eq(screen():find("[+]", 1, true) ~= nil, true, "the title says so")
-    local plan = write()
-    eq(plan:find("rename Bass → Bassline", 1, true) ~= nil, true, "the plan renames: " .. plan)
-    eq(plan:find("volume -6.0 → -3.0 dB", 1, true) ~= nil, true, "and sets the volume")
-    eq(bass.name, "Bassline", "renamed")
-    eq(bass.volume, -3, "louder")
-    eq(tb.buf().state.text:modified(), false, "read again, unmodified")
-    paw.undo()
-    paw.flush()
-    eq(bass.name, "Bass", "one undo takes the name back")
-    eq(bass.volume, -6, "and the volume")
-    eq(line(2):match("^Bass ") ~= nil, true, "the buffer follows the undo")
-  end
-  do
-    paw.option.restore(start_options)
-    start()
-    local drums = band()
-    keys(":e paw://parts<CR>")
-    keys("Gdd")
-    keys("ggyyp")
-    keys("cwBeat<Esc>")
-    -- Bass to the top.
-    keys("Gddggp")
-    eq(
-      table.concat(lines(), "|"):gsub("%s+", " "):match("^Drums.-|Bass.-|Beat") ~= nil,
-      true,
-      "Bass after Drums, then the copy"
-    )
-    local plan = write()
-    eq(plan:find("delete Pad", 1, true) ~= nil, true, "the plan deletes: " .. plan)
-    eq(plan:find("copy Drums as Beat (1 device", 1, true) ~= nil, true, "copies with the devices")
-    eq(plan:find("move Bass from 2", 1, true) == nil, true, "Bass stays second")
-    eq(names(), "Drums Bass Beat", "deleted, copied and in order")
-    local beat = paw.part("Beat")
-    eq(#beat:devices(), 1, "the copy has the devices")
-    eq(beat.volume, drums.volume, "and the volume")
-    paw.undo()
-    eq(names(), "Drums Bass Pad", "one undo puts it all back")
-  end
-  do
-    paw.option.restore(start_options)
-    start()
-    local _, bass = band()
-    local id = bass.id
-    keys(":e paw://parts<CR>")
-    keys("jddp")
-    eq(line(3):match("^Bass") ~= nil, true, "Bass last")
-    local plan = write()
-    eq(plan, "move Bass from 2 to 3", "a move alone")
-    eq(names(), "Drums Pad Bass", "moved")
-    eq(api.part_list()[3], id, "the same part")
-  end
-  do
-    paw.option.restore(start_options)
-    start()
-    band()
-    keys(":e paw://parts<CR>")
-    keys("GoLead  vol -12  ▸ synth<Esc>")
-    local plan = write()
-    eq(plan:find("add Lead with synth", 1, true) ~= nil, true, "the plan adds: " .. plan)
-    local lead = paw.part("Lead")
-    eq(lead.volume, -12, "at its volume")
-    eq(#lead:devices(), 1, "with its device")
-    eq(api.part_list()[4], lead.id, "where the line is")
-  end
-  do
-    paw.option.restore(start_options)
-    start()
-    local drums, bass = band()
-    keys(":e paw://parts<CR>")
-    -- Mute the bass with `r`, and send it out through the drums.
-    keys("j0/---<CR>")
-    keys("rM")
-    keys("A  out Drums<Esc>")
-    local plan = write()
-    eq(plan:find("Bass: mute on", 1, true) ~= nil, true, "mute: " .. plan)
-    eq(plan:find("Bass: output → Drums", 1, true) ~= nil, true, "output")
-    eq(bass.mute, true, "muted")
-    eq(api.part_get(bass.id).output, drums.id, "routed")
-    eq(line(2):find("out Drums", 1, true) ~= nil, true, "the line says so after reading again")
-    -- An output to a part that is not there.
-    keys("j$a  out Nowhere<Esc>:w<CR>")
-    eq(paw.ui.focused ~= "textbuf.plan", true, "no plan")
-  end
+test("cw renames a part, Ctrl-a changes its volume, and :w applies both as one undo step", function()
+  start()
+  local _, bass = band()
+  keys(":e paw://parts<CR>")
+  keys("jcwBassline<Esc>")
+  eq(line(2):match("^Bassline  ") ~= nil, true, "cw leaves the spaces after the word: " .. line(2))
+  keys("fv3<C-a>")
+  eq(line(2):find("vol -3.0", 1, true) ~= nil, true, "Ctrl-a with a count adds to the number: " .. line(2))
+  eq(tb.buf().state.text:modified(), true, "modified")
+  eq(screen():find("[+]", 1, true) ~= nil, true, "the title says so")
+  local plan = write()
+  eq(plan:find("rename Bass → Bassline", 1, true) ~= nil, true, "the plan renames: " .. plan)
+  eq(plan:find("volume -6.0 → -3.0 dB", 1, true) ~= nil, true, "and sets the volume")
+  eq(bass.name, "Bassline", "renamed")
+  eq(bass.volume, -3, "louder")
+  eq(tb.buf().state.text:modified(), false, "read again, unmodified")
+  paw.undo()
+  paw.flush()
+  eq(bass.name, "Bass", "one undo takes the name back")
+  eq(bass.volume, -6, "and the volume")
+  eq(line(2):match("^Bass ") ~= nil, true, "the buffer follows the undo")
+end)
+
+test("dd deletes a part, yyp copies one with its devices, and moving lines orders them", function()
+  start()
+  local drums = band()
+  keys(":e paw://parts<CR>")
+  keys("Gdd")
+  keys("ggyyp")
+  keys("cwBeat<Esc>")
+  -- Bass to the top.
+  keys("Gddggp")
+  eq(
+    table.concat(lines(), "|"):gsub("%s+", " "):match("^Drums.-|Bass.-|Beat") ~= nil,
+    true,
+    "Bass after Drums, then the copy"
+  )
+  local plan = write()
+  eq(plan:find("delete Pad", 1, true) ~= nil, true, "the plan deletes: " .. plan)
+  eq(plan:find("copy Drums as Beat (1 device", 1, true) ~= nil, true, "copies with the devices")
+  eq(plan:find("move Bass from 2", 1, true) == nil, true, "Bass stays second")
+  eq(names(), "Drums Bass Beat", "deleted, copied and in order")
+  local beat = paw.part("Beat")
+  eq(#beat:devices(), 1, "the copy has the devices")
+  eq(beat.volume, drums.volume, "and the volume")
+  paw.undo()
+  eq(names(), "Drums Bass Pad", "one undo puts it all back")
+end)
+
+test("a line moved is the part moved, not deleted and made again", function()
+  start()
+  local _, bass = band()
+  local id = bass.id
+  keys(":e paw://parts<CR>")
+  keys("jddp")
+  eq(line(3):match("^Bass") ~= nil, true, "Bass last")
+  local plan = write()
+  eq(plan, "move Bass from 2 to 3", "a move alone")
+  eq(names(), "Drums Pad Bass", "moved")
+  eq(api.part_list()[3], id, "the same part")
+end)
+
+test("new lines make parts, with devices named on them", function()
+  start()
+  band()
+  keys(":e paw://parts<CR>")
+  keys("GoLead  vol -12  ▸ synth<Esc>")
+  local plan = write()
+  eq(plan:find("add Lead with synth", 1, true) ~= nil, true, "the plan adds: " .. plan)
+  local lead = paw.part("Lead")
+  eq(lead.volume, -12, "at its volume")
+  eq(#lead:devices(), 1, "with its device")
+  eq(api.part_list()[4], lead.id, "where the line is")
+end)
+
+test("flags, outputs and groups are fields of the line", function()
+  start()
+  local drums, bass = band()
+  keys(":e paw://parts<CR>")
+  -- Mute the bass with `r`, and send it out through the drums.
+  keys("j0/---<CR>")
+  keys("rM")
+  keys("A  out Drums<Esc>")
+  local plan = write()
+  eq(plan:find("Bass: mute on", 1, true) ~= nil, true, "mute: " .. plan)
+  eq(plan:find("Bass: output → Drums", 1, true) ~= nil, true, "output")
+  eq(bass.mute, true, "muted")
+  eq(api.part_get(bass.id).output, drums.id, "routed")
+  eq(line(2):find("out Drums", 1, true) ~= nil, true, "the line says so after reading again")
+  -- An output to a part that is not there.
+  keys("j$a  out Nowhere<Esc>:w<CR>")
+  eq(paw.ui.focused ~= "textbuf.plan", true, "no plan")
 end)
 
 test(". repeats a change to the text, and u and Ctrl-r undo and redo it", function()
@@ -186,305 +183,283 @@ end)
 
 -- Other buffers -------------------------------------------------------------------
 
-test("the sends and marks buffers add, change and remove what they list", function()
-  local start_options = paw.option.snapshot()
-  do
-    start()
-    local drums, bass, pad = band()
-    local verb = paw.add_part({ name = "Verb" })
-    drums:send(verb, -12)
-    paw.flush()
-    api.undo_checkpoint()
-    keys(":e paw://sends<CR>")
-    eq(#lines(), 1, "a line a send")
-    eq(line(1):match("^Drums  → Verb  %-12%.0 dB  post$") ~= nil, true, "from, to, level, post: " .. line(1))
-    keys("yyp0cwBass<Esc>")
-    keys("k0f-3<C-a>")
-    local plan = write()
-    eq(plan:find("add a send Bass → Verb at -12.0 dB", 1, true) ~= nil, true, "a send added: " .. plan)
-    eq(plan:find("Drums → Verb: -12.0 → -9.0 dB", 1, true) ~= nil, true, "a level changed")
-    eq(api.part_get(bass.id).sends[1].target, verb.id, "the bass sends")
-    eq(api.part_get(drums.id).sends[1].level, -9, "the drums' level")
-    keys("ggdd")
-    plan = write()
-    eq(#api.part_get(drums.id).sends, 0, "a send removed: " .. plan)
-    eq(pad.name, "Pad", "the other parts are left alone")
-  end
-  do
-    paw.option.restore(start_options)
-    start()
-    paw.marks.add(0, { name = "Intro" })
-    paw.regions.add(16, 16, "Verse")
-    paw.flush()
-    api.undo_checkpoint()
-    keys(":e paw://marks<CR>")
-    eq(line(1), "1.1  Intro", "a mark: where and its name")
-    eq(line(2), "5.1  Verse  to 9.1", "a region: where it ends")
-    keys("j<C-a>")
-    eq(line(2), "6.1  Verse  to 9.1", "Ctrl-a moves it a bar")
-    keys("oChorus<Esc>0i9.1  <Esc>")
-    keys("$a  to 13.1<Esc>")
-    local plan = write()
-    eq(plan:find("change the region Verse at 5.1 to region Verse at 6.1", 1, true) ~= nil, true, "moved: " .. plan)
-    eq(plan:find("add the region Chorus at 9.1", 1, true) ~= nil, true, "added")
-    local chorus = paw.regions.find("Chorus")
-    eq(chorus.beat, 32, "at bar 9")
-    eq(chorus.length, 16, "four bars long")
-    eq(paw.regions.find("Verse").beat, 20, "Verse a bar later")
-  end
+test("the sends buffer adds, changes and removes sends", function()
+  start()
+  local drums, bass, pad = band()
+  local verb = paw.add_part({ name = "Verb" })
+  drums:send(verb, -12)
+  paw.flush()
+  api.undo_checkpoint()
+  keys(":e paw://sends<CR>")
+  eq(#lines(), 1, "a line a send")
+  eq(line(1):match("^Drums  → Verb  %-12%.0 dB  post$") ~= nil, true, "from, to, level, post: " .. line(1))
+  keys("yyp0cwBass<Esc>")
+  keys("k0f-3<C-a>")
+  local plan = write()
+  eq(plan:find("add a send Bass → Verb at -12.0 dB", 1, true) ~= nil, true, "a send added: " .. plan)
+  eq(plan:find("Drums → Verb: -12.0 → -9.0 dB", 1, true) ~= nil, true, "a level changed")
+  eq(api.part_get(bass.id).sends[1].target, verb.id, "the bass sends")
+  eq(api.part_get(drums.id).sends[1].level, -9, "the drums' level")
+  keys("ggdd")
+  plan = write()
+  eq(#api.part_get(drums.id).sends, 0, "a send removed: " .. plan)
+  eq(pad.name, "Pad", "the other parts are left alone")
+end)
+
+test("the marks buffer moves, renames and adds marks and regions", function()
+  start()
+  paw.marks.add(0, { name = "Intro" })
+  paw.regions.add(16, 16, "Verse")
+  paw.flush()
+  api.undo_checkpoint()
+  keys(":e paw://marks<CR>")
+  eq(line(1), "1.1  Intro", "a mark: where and its name")
+  eq(line(2), "5.1  Verse  to 9.1", "a region: where it ends")
+  keys("j<C-a>")
+  eq(line(2), "6.1  Verse  to 9.1", "Ctrl-a moves it a bar")
+  keys("oChorus<Esc>0i9.1  <Esc>")
+  keys("$a  to 13.1<Esc>")
+  local plan = write()
+  eq(plan:find("change the region Verse at 5.1 to region Verse at 6.1", 1, true) ~= nil, true, "moved: " .. plan)
+  eq(plan:find("add the region Chorus at 9.1", 1, true) ~= nil, true, "added")
+  local chorus = paw.regions.find("Chorus")
+  eq(chorus.beat, 32, "at bar 9")
+  eq(chorus.length, 16, "four bars long")
+  eq(paw.regions.find("Verse").beat, 20, "Verse a bar later")
 end)
 
 -- Conflicts ------------------------------------------------------------------------
 
 -- Round trips, extensions and the window -------------------------------------------
 
-test(
-  "a part list reads as aligned lines that read back, quoted where needed, and a line that does not read stops the write",
-  function()
-    local start_options = paw.option.snapshot()
-    do
-      start()
-      band()
-      keys(":e paw://parts<CR>")
-      eq(L.current().view, "textbuf", "the buffer is in this window")
-      eq(tb.buf().name, "paw://parts", "named by its address")
-      local text = lines()
-      eq(#text, 3, "a line a part")
-      eq(
-        text[1]:match("^Drums%s+vol %-3%.0  pan C%s+%-%-%-  .*▸ ") ~= nil,
-        true,
-        "name, volume, pan, flags, devices: " .. text[1]
-      )
-      eq(text[2]:match("^Bass%s+vol %-6%.0  pan L10") ~= nil, true, "pan to the left: " .. text[2])
-      -- Columns line up.
-      eq(text[1]:find("vol", 1, true), text[3]:find("vol", 1, true), "the volumes line up")
-      -- Every line reads back as the fields it was written from.
-      local buf = tb.buf()
-      for i, l in ipairs(buf.state.text.lines) do
-        local f = buf.state.kind.parse(l.text)
-        eq(f ~= nil, true, "line " .. i .. " reads")
-        eq(tb.same(f, buf.state.fields[l.id]), true, "line " .. i .. " reads as it was written")
-      end
-      eq(tb.buf().state.text:modified(), false, "nothing changed")
-      eq(screen():find("paw://parts", 1, true) ~= nil, true, "the window shows it")
-    end
-    do
-      paw.option.restore(start_options)
-      start()
-      band()
-      keys(":e paw://parts<CR>")
-      keys("A  vol loud<Esc>")
-      local text = screen()
-      eq(text:find("vol is in dB", 1, true) ~= nil, true, "the error is shown under the line")
-      keys(":w<CR>")
-      eq(paw.ui.focused ~= "textbuf.plan", true, "no plan")
-      eq(names(), "Drums Bass Pad", "nothing changed")
-      keys("jA  bogus<Esc>:w<CR>")
-      eq(L.current().state.row, 1, "the cursor goes to the first line that does not read")
-    end
-    do
-      paw.option.restore(start_options)
-      start()
-      local odd = paw.add_part({ name = "Lead  Vox" })
-      paw.add_part({ name = "vol" })
-      local verb = paw.add_part({ name = "Verb" })
-      odd:send(verb, -120, { pre = true })
-      odd:add_device("synth")
-      paw.marks.add(0.5, { name = "" })
-      paw.regions.add(6, 2.25, "Bridge  B", { color = "#9ece6a" })
-      paw.flush()
-      api.undo_checkpoint()
-      for _, name in ipairs({ "paw://parts", "paw://sends", "paw://marks" }) do
-        keys(":e " .. name .. "<CR>")
-        local buf = tb.buf()
-        eq(buf.name, name, "shown")
-        for i, l in ipairs(buf.state.text.lines) do
-          local f, err = buf.state.kind.parse(l.text, { args = buf.state.args })
-          eq(err, nil, name .. " line " .. i .. " reads: " .. l.text)
-          eq(tb.same(f, buf.state.fields[l.id]), true, name .. " line " .. i .. " reads as written")
-        end
-        eq(#tb.plan(buf), 0, name .. ": nothing to change, nothing to plan")
-      end
-      keys(":e paw://parts<CR>")
-      eq(line(1):match('^"Lead  Vox"') ~= nil, true, "two spaces in a name are quoted: " .. line(1))
-      keys(":e paw://sends<CR>")
-      eq(line(1):find("-inf dB  pre", 1, true) ~= nil, true, "silence and before the fader: " .. line(1))
-      keys(":e paw://marks<CR>")
-      eq(line(1), "1.1.50", "a mark without a name, half a beat in")
-      eq(
-        line(2),
-        '2.3     "Bridge  B"  to 3.1.25  color #9ece6a',
-        "a region with a colour, ending part way through a beat"
-      )
-    end
-    do
-      paw.option.restore(start_options)
-      eq(tb.align({ { "a", "vol 1" }, { "long", "vol 2", "x" } })[1], "a     vol 1", "padded to the widest")
-      local cells = tb.cells("Lead Vox  vol -3.0    pan C")
-      eq(
-        #cells .. " " .. cells[1].text .. "|" .. cells[2].text .. "|" .. cells[3].col,
-        "3 Lead Vox|vol -3.0|22",
-        "single spaces stay inside a cell"
-      )
-      eq(tb.add_number("vol -6.0", 0, 1), "vol -5.0", "the number after the cursor, with its sign and decimals")
-      eq(tb.add_number("vol -0.5", 5, 1), "vol 0.5", "across zero")
-      eq(tb.add_number("pan L10", 0, 5), "pan L15", "a number in a word")
-      eq(tb.add_number("5.1  Verse", 0, 2), "7.1  Verse", "a bar of a position: the whole number under the cursor")
-      eq(tb.add_number("take 007", 0, 1), "take 008", "leading zeros kept")
-      eq(tb.add_number("no number", 0, 1), nil, "nothing to add to")
-    end
+test("a part list reads as aligned lines that read back as the same fields", function()
+  start()
+  band()
+  keys(":e paw://parts<CR>")
+  eq(L.current().view, "textbuf", "the buffer is in this window")
+  eq(tb.buf().name, "paw://parts", "named by its address")
+  local text = lines()
+  eq(#text, 3, "a line a part")
+  eq(
+    text[1]:match("^Drums%s+vol %-3%.0  pan C%s+%-%-%-  .*▸ ") ~= nil,
+    true,
+    "name, volume, pan, flags, devices: " .. text[1]
+  )
+  eq(text[2]:match("^Bass%s+vol %-6%.0  pan L10") ~= nil, true, "pan to the left: " .. text[2])
+  -- Columns line up.
+  eq(text[1]:find("vol", 1, true), text[3]:find("vol", 1, true), "the volumes line up")
+  -- Every line reads back as the fields it was written from.
+  local buf = tb.buf()
+  for i, l in ipairs(buf.state.text.lines) do
+    local f = buf.state.kind.parse(l.text)
+    eq(f ~= nil, true, "line " .. i .. " reads")
+    eq(tb.same(f, buf.state.fields[l.id]), true, "line " .. i .. " reads as it was written")
   end
-)
-
-test("visual mode, visual block, :s, :sort, text objects, :m and :d edit the lines as Vim does", function()
-  local start_options = paw.option.snapshot()
-  do
-    start()
-    band()
-    keys(":e paw://parts<CR>")
-    keys("ggdGione two<CR>three four<CR>five six<Esc>gg0")
-    keys("vld")
-    eq(lines(), { "e two", "three four", "five six" }, "vl takes two characters")
-    keys("u")
-    keys("wviwd")
-    eq(lines(), { "one ", "three four", "five six" }, "viw takes the word, and not the space after it")
-    keys("u")
-    keys("0vawd")
-    eq(lines(), { "two", "three four", "five six" }, "vaw takes the word and the space after it")
-    keys("u")
-    keys("vjd")
-    eq(lines(), { "hree four", "five six" }, "v over two lines takes the character under the cursor of the second")
-    keys("u")
-    keys("gg0v$d")
-    eq(lines(), { "", "three four", "five six" }, "v$ takes the whole line, and the line stays")
-    keys("u")
-    keys("gg0lv2jd")
-    eq(lines(), { "ove six" }, "a selection over three lines")
-    keys("u")
-    keys("gg0l<C-v>jld")
-    eq(lines(), { "o two", "tee four", "five six" }, "a block takes the columns of the cursor and of the anchor")
-    keys("u")
-  end
-  do
-    paw.option.restore(start_options)
-    start()
-    band()
-    keys(":e paw://parts<CR>")
-    keys(":%s/vol %-?%d+%.%d/vol -9.0/<CR>")
-    eq(
-      line(1):find("vol -9.0", 1, true) ~= nil and line(3):find("vol -9.0", 1, true) ~= nil,
-      true,
-      ":% s changes every line"
-    )
-    keys("u")
-    eq(line(1):find("vol -3.0", 1, true) ~= nil, true, "u takes it back")
-    -- Ctrl-v down the flag column and `r` mutes all three.
-    local col = line(1):find("---", 1, true) - 1
-    keys("gg0" .. col .. "l<C-v>jjrM")
-    eq(
-      line(1):sub(col + 1, col + 1) .. line(2):sub(col + 1, col + 1) .. line(3):sub(col + 1, col + 1),
-      "MMM",
-      "a block of flags replaced"
-    )
-    -- And `I` in a block types on every line.
-    keys("gg0<C-v>jjIX<Esc>")
-    eq(line(1):sub(1, 1) .. line(2):sub(1, 1) .. line(3):sub(1, 1), "XXX", "typed on every line of the block")
-    keys("u")
-    local plan = write()
-    eq(
-      plan:find("Drums: mute on", 1, true) ~= nil and plan:find("Pad: mute on", 1, true) ~= nil,
-      true,
-      "the plan mutes all: " .. plan
-    )
-  end
-  do
-    paw.option.restore(start_options)
-    start()
-    band()
-    keys(":e paw://parts<CR>")
-    keys(":sort<CR>")
-    eq(lines()[1]:match("^Bass") ~= nil, true, "sorted")
-    write()
-    eq(names(), "Bass Drums Pad", "the parts are in the lines' order")
-    keys(":sort!<CR>")
-    write()
-    eq(names(), "Pad Drums Bass", "and the other way")
-  end
-  do
-    paw.option.restore(start_options)
-    start()
-    band()
-    keys(":e paw://parts<CR>")
-    keys("fvcif-12<Esc>")
-    eq(line(1):find("vol -12  pan", 1, true) ~= nil, true, "cif changes the field's value: " .. line(1))
-    keys("u:1m$<CR>")
-    eq(line(3):match("^Drums") ~= nil, true, ":m moves a line")
-    keys(":2,3d<CR>")
-    eq(#lines(), 1, ":d deletes a range")
-    keys("p")
-    eq(#lines(), 3, "and puts it back")
-    keys("2G0fvdaf")
-    eq(line(2):find("vol", 1, true), nil, "daf deletes a whole field: " .. line(2))
-  end
+  eq(tb.buf().state.text:modified(), false, "nothing changed")
+  eq(screen():find("paw://parts", 1, true) ~= nil, true, "the window shows it")
 end)
 
-test(
-  "a buffer follows the project until it is modified, asks before it is closed with changes, and a failed step takes back the steps before",
-  function()
-    local start_options = paw.option.snapshot()
-    do
-      start()
-      local drums, bass = band()
-      keys(":e paw://parts<CR>")
-      bass.name = "Low"
-      paw.flush()
-      screen()
-      eq(line(2):match("^Low") ~= nil, true, "read again when the project changes")
-      keys("ggcwKick<Esc>")
-      bass.volume = -1
-      paw.flush()
-      screen()
-      eq(tb.buf().state.conflict, true, "behind the project")
-      eq(screen():find("changed elsewhere", 1, true) ~= nil, true, "and says so")
-      keys(":w<CR>")
-      eq(paw.ui.focused ~= "textbuf.plan", true, ":w does not write over it")
-      eq(drums.name, "Drums", "nothing written")
-      keys(":w!<CR>")
-      eq(paw.ui.focused, "textbuf.plan", ":w! does")
-      keys("y")
-      eq(drums.name, "Kick", "the change made")
-      eq(bass.volume, -1, "and the change made elsewhere kept: only what the lines changed is written")
-      keys("cwSnare<Esc>:e!<CR>")
-      eq(line(1):match("^Kick") ~= nil, true, ":e! reads it again")
+test("a line that does not read says why and stops the write", function()
+  start()
+  band()
+  keys(":e paw://parts<CR>")
+  keys("A  vol loud<Esc>")
+  local text = screen()
+  eq(text:find("vol is in dB", 1, true) ~= nil, true, "the error is shown under the line")
+  keys(":w<CR>")
+  eq(paw.ui.focused ~= "textbuf.plan", true, "no plan")
+  eq(names(), "Drums Bass Pad", "nothing changed")
+  keys("jA  bogus<Esc>:w<CR>")
+  eq(L.current().state.row, 1, "the cursor goes to the first line that does not read")
+end)
+
+test("names that would not read back are quoted, and every kind reads back what it writes", function()
+  start()
+  local odd = paw.add_part({ name = "Lead  Vox" })
+  paw.add_part({ name = "vol" })
+  local verb = paw.add_part({ name = "Verb" })
+  odd:send(verb, -120, { pre = true })
+  odd:add_device("synth")
+  paw.marks.add(0.5, { name = "" })
+  paw.regions.add(6, 2.25, "Bridge  B", { color = "#9ece6a" })
+  paw.flush()
+  api.undo_checkpoint()
+  for _, name in ipairs({ "paw://parts", "paw://sends", "paw://marks" }) do
+    keys(":e " .. name .. "<CR>")
+    local buf = tb.buf()
+    eq(buf.name, name, "shown")
+    for i, l in ipairs(buf.state.text.lines) do
+      local f, err = buf.state.kind.parse(l.text, { args = buf.state.args })
+      eq(err, nil, name .. " line " .. i .. " reads: " .. l.text)
+      eq(tb.same(f, buf.state.fields[l.id]), true, name .. " line " .. i .. " reads as written")
     end
-    do
-      paw.option.restore(start_options)
-      start()
-      band()
-      keys(":e paw://parts<CR>")
-      keys(":vs paw://marks<CR>")
-      keys("<C-w>h")
-      keys("dd:q<CR>")
-      eq(L.current().view, "textbuf", ":q with changes does not close")
-      keys(":q!<CR>")
-      eq(tb.buf() and tb.buf().name, "paw://marks", ":q! does, throwing the changes away")
-    end
-    do
-      paw.option.restore(start_options)
-      start()
-      local drums, bass = band()
-      keys(":e paw://parts<CR>")
-      keys("cwKick<Esc>")
-      -- Bass plays into Drums, and Drums into Bass: a loop the project refuses.
-      keys("jA  out Kick<Esc>kA  out Bass<Esc>")
-      write()
-      eq(drums.name, "Drums", "the rename before the failing step is taken back")
-      eq(api.part_get(bass.id).output, nil, "and the output")
-      eq(tb.buf().state.text:modified(), true, "the buffer keeps its changes")
-      eq(paw.ui.message.text:find("loop", 1, true) ~= nil, true, "the message says why: " .. paw.ui.message.text)
-    end
+    eq(#tb.plan(buf), 0, name .. ": nothing to change, nothing to plan")
   end
-)
+  keys(":e paw://parts<CR>")
+  eq(line(1):match('^"Lead  Vox"') ~= nil, true, "two spaces in a name are quoted: " .. line(1))
+  keys(":e paw://sends<CR>")
+  eq(line(1):find("-inf dB  pre", 1, true) ~= nil, true, "silence and before the fader: " .. line(1))
+  keys(":e paw://marks<CR>")
+  eq(line(1), "1.1.50", "a mark without a name, half a beat in")
+  eq(line(2), '2.3     "Bridge  B"  to 3.1.25  color #9ece6a', "a region with a colour, ending part way through a beat")
+end)
+
+test("cells, alignment and Ctrl-a on numbers", function()
+  eq(tb.align({ { "a", "vol 1" }, { "long", "vol 2", "x" } })[1], "a     vol 1", "padded to the widest")
+  local cells = tb.cells("Lead Vox  vol -3.0    pan C")
+  eq(
+    #cells .. " " .. cells[1].text .. "|" .. cells[2].text .. "|" .. cells[3].col,
+    "3 Lead Vox|vol -3.0|22",
+    "single spaces stay inside a cell"
+  )
+  eq(tb.add_number("vol -6.0", 0, 1), "vol -5.0", "the number after the cursor, with its sign and decimals")
+  eq(tb.add_number("vol -0.5", 5, 1), "vol 0.5", "across zero")
+  eq(tb.add_number("pan L10", 0, 5), "pan L15", "a number in a word")
+  eq(tb.add_number("5.1  Verse", 0, 2), "7.1  Verse", "a bar of a position: the whole number under the cursor")
+  eq(tb.add_number("take 007", 0, 1), "take 008", "leading zeros kept")
+  eq(tb.add_number("no number", 0, 1), nil, "nothing to add to")
+end)
+
+test("visual mode in a text buffer takes the character under the cursor and the objects, as Vim does", function()
+  start()
+  band()
+  keys(":e paw://parts<CR>")
+  keys("ggdGione two<CR>three four<CR>five six<Esc>gg0")
+  keys("vld")
+  eq(lines(), { "e two", "three four", "five six" }, "vl takes two characters")
+  keys("u")
+  keys("wviwd")
+  eq(lines(), { "one ", "three four", "five six" }, "viw takes the word, and not the space after it")
+  keys("u")
+  keys("0vawd")
+  eq(lines(), { "two", "three four", "five six" }, "vaw takes the word and the space after it")
+  keys("u")
+  keys("vjd")
+  eq(lines(), { "hree four", "five six" }, "v over two lines takes the character under the cursor of the second")
+  keys("u")
+  keys("gg0v$d")
+  eq(lines(), { "", "three four", "five six" }, "v$ takes the whole line, and the line stays")
+  keys("u")
+  keys("gg0lv2jd")
+  eq(lines(), { "ove six" }, "a selection over three lines")
+  keys("u")
+  keys("gg0l<C-v>jld")
+  eq(lines(), { "o two", "tee four", "five six" }, "a block takes the columns of the cursor and of the anchor")
+  keys("u")
+end)
+
+test("visual block and :s edit several lines at once", function()
+  start()
+  band()
+  keys(":e paw://parts<CR>")
+  keys(":%s/vol %-?%d+%.%d/vol -9.0/<CR>")
+  eq(
+    line(1):find("vol -9.0", 1, true) ~= nil and line(3):find("vol -9.0", 1, true) ~= nil,
+    true,
+    ":% s changes every line"
+  )
+  keys("u")
+  eq(line(1):find("vol -3.0", 1, true) ~= nil, true, "u takes it back")
+  -- Ctrl-v down the flag column and `r` mutes all three.
+  local col = line(1):find("---", 1, true) - 1
+  keys("gg0" .. col .. "l<C-v>jjrM")
+  eq(
+    line(1):sub(col + 1, col + 1) .. line(2):sub(col + 1, col + 1) .. line(3):sub(col + 1, col + 1),
+    "MMM",
+    "a block of flags replaced"
+  )
+  -- And `I` in a block types on every line.
+  keys("gg0<C-v>jjIX<Esc>")
+  eq(line(1):sub(1, 1) .. line(2):sub(1, 1) .. line(3):sub(1, 1), "XXX", "typed on every line of the block")
+  keys("u")
+  local plan = write()
+  eq(
+    plan:find("Drums: mute on", 1, true) ~= nil and plan:find("Pad: mute on", 1, true) ~= nil,
+    true,
+    "the plan mutes all: " .. plan
+  )
+end)
+
+test(":sort orders the lines and so the parts", function()
+  start()
+  band()
+  keys(":e paw://parts<CR>")
+  keys(":sort<CR>")
+  eq(lines()[1]:match("^Bass") ~= nil, true, "sorted")
+  write()
+  eq(names(), "Bass Drums Pad", "the parts are in the lines' order")
+  keys(":sort!<CR>")
+  write()
+  eq(names(), "Pad Drums Bass", "and the other way")
+end)
+
+test("text objects, :m and :d work on the lines", function()
+  start()
+  band()
+  keys(":e paw://parts<CR>")
+  keys("fvcif-12<Esc>")
+  eq(line(1):find("vol -12  pan", 1, true) ~= nil, true, "cif changes the field's value: " .. line(1))
+  keys("u:1m$<CR>")
+  eq(line(3):match("^Drums") ~= nil, true, ":m moves a line")
+  keys(":2,3d<CR>")
+  eq(#lines(), 1, ":d deletes a range")
+  keys("p")
+  eq(#lines(), 3, "and puts it back")
+  keys("2G0fvdaf")
+  eq(line(2):find("vol", 1, true), nil, "daf deletes a whole field: " .. line(2))
+end)
+
+test("an unmodified buffer follows the project, and a modified one will not overwrite it unasked", function()
+  start()
+  local drums, bass = band()
+  keys(":e paw://parts<CR>")
+  bass.name = "Low"
+  paw.flush()
+  screen()
+  eq(line(2):match("^Low") ~= nil, true, "read again when the project changes")
+  keys("ggcwKick<Esc>")
+  bass.volume = -1
+  paw.flush()
+  screen()
+  eq(tb.buf().state.conflict, true, "behind the project")
+  eq(screen():find("changed elsewhere", 1, true) ~= nil, true, "and says so")
+  keys(":w<CR>")
+  eq(paw.ui.focused ~= "textbuf.plan", true, ":w does not write over it")
+  eq(drums.name, "Drums", "nothing written")
+  keys(":w!<CR>")
+  eq(paw.ui.focused, "textbuf.plan", ":w! does")
+  keys("y")
+  eq(drums.name, "Kick", "the change made")
+  eq(bass.volume, -1, "and the change made elsewhere kept: only what the lines changed is written")
+  keys("cwSnare<Esc>:e!<CR>")
+  eq(line(1):match("^Kick") ~= nil, true, ":e! reads it again")
+end)
+
+test("a buffer with changes asks before it is closed", function()
+  start()
+  band()
+  keys(":e paw://parts<CR>")
+  keys(":vs paw://marks<CR>")
+  keys("<C-w>h")
+  keys("dd:q<CR>")
+  eq(L.current().view, "textbuf", ":q with changes does not close")
+  keys(":q!<CR>")
+  eq(tb.buf() and tb.buf().name, "paw://marks", ":q! does, throwing the changes away")
+end)
+
+test("a step that fails takes back the steps before it", function()
+  start()
+  local drums, bass = band()
+  keys(":e paw://parts<CR>")
+  keys("cwKick<Esc>")
+  -- Bass plays into Drums, and Drums into Bass: a loop the project refuses.
+  keys("jA  out Kick<Esc>kA  out Bass<Esc>")
+  write()
+  eq(drums.name, "Drums", "the rename before the failing step is taken back")
+  eq(api.part_get(bass.id).output, nil, "and the output")
+  eq(tb.buf().state.text:modified(), true, "the buffer keeps its changes")
+  eq(paw.ui.message.text:find("loop", 1, true) ~= nil, true, "the message says why: " .. paw.ui.message.text)
+end)
 
 test("an extension adds a kind of text buffer of its own", function()
   start()
@@ -570,43 +545,37 @@ local function scratch()
   keys("ggdG")
 end
 
-test(
-  "insert mode in a text buffer: Ctrl-o then a motion, an operator or a command, and Esc after Ctrl-o cancels only the command",
-  function()
-    local start_options = paw.option.snapshot()
-    do
-      scratch()
-      keys("iab<C-o>0")
-      eq(paw.keymap.mode, "i", "insert mode again after the motion")
-      keys("Xcd<Esc>")
-      eq(lines(), { "Xcdab" }, "the text goes in at the cursor that the motion left")
-      keys("u")
-      eq(lines(), { "" }, "one u takes back the whole insert")
-    end
-    do
-      paw.option.restore(start_options)
-      scratch()
-      keys("iab<Left><C-o>xZ<Esc>")
-      eq(lines(), { "Za" }, "x took the b, the cursor went to the a, and Z went before it")
-      keys("u")
-      eq(lines(), { "" }, "one u takes back the insert and the x")
-    end
-    do
-      paw.option.restore(start_options)
-      scratch()
-      keys("iab<C-o>:s/a/Q/<CR>")
-      eq(paw.keymap.mode, "i", "insert mode again after the command line")
-      keys("Z<Esc>")
-      eq(lines()[1]:find("Q", 1, true) ~= nil, true, "the command ran: " .. lines()[1])
-      keys("u")
-      eq(lines(), { "" }, "one u")
-    end
-    do
-      paw.option.restore(start_options)
-      scratch()
-      keys("iab<C-o><Esc>c<Esc>")
-      eq(lines(), { "abc" }, "the insert went on")
-      eq(paw.keymap.mode, "n", "the second Esc ends it")
-    end
-  end
-)
+test("insert mode in a text buffer: Ctrl-o then a motion, and the insert goes on from the cursor", function()
+  scratch()
+  keys("iab<C-o>0")
+  eq(paw.keymap.mode, "i", "insert mode again after the motion")
+  keys("Xcd<Esc>")
+  eq(lines(), { "Xcdab" }, "the text goes in at the cursor that the motion left")
+  keys("u")
+  eq(lines(), { "" }, "one u takes back the whole insert")
+end)
+
+test("insert mode in a text buffer: Ctrl-o then an operator is one step with the insert", function()
+  scratch()
+  keys("iab<Left><C-o>xZ<Esc>")
+  eq(lines(), { "Za" }, "x took the b, the cursor went to the a, and Z went before it")
+  keys("u")
+  eq(lines(), { "" }, "one u takes back the insert and the x")
+end)
+
+test("insert mode in a text buffer: Ctrl-o then a command line command", function()
+  scratch()
+  keys("iab<C-o>:s/a/Q/<CR>")
+  eq(paw.keymap.mode, "i", "insert mode again after the command line")
+  keys("Z<Esc>")
+  eq(lines()[1]:find("Q", 1, true) ~= nil, true, "the command ran: " .. lines()[1])
+  keys("u")
+  eq(lines(), { "" }, "one u")
+end)
+
+test("insert mode in a text buffer: Esc after Ctrl-o cancels only the command", function()
+  scratch()
+  keys("iab<C-o><Esc>c<Esc>")
+  eq(lines(), { "abc" }, "the insert went on")
+  eq(paw.keymap.mode, "n", "the second Esc ends it")
+end)
