@@ -762,11 +762,11 @@ mod timers;
 mod live;
 mod processes;
 mod formats;
+mod calls;
 mod chain;
 mod kinds;
 mod system;
 mod typed;
-mod calls;
 
 pub(crate) use screen::{render, render_live};
 pub(crate) use screen::draw_view;

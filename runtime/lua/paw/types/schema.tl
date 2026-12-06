@@ -1123,9 +1123,8 @@ local record schema
     midi: integer
   end
 
-  --- How many times the kernel called each entry point of `paw._kernel`
-  --- since paw started, and how many change events it gave to Lua. The
-  --- counts only go up: a test reads them before and after its keys.
+  --- How many times the kernel called each entry point of
+  --- `paw._kernel`, and how many change events it gave to Lua.
   record KernelCalls
     --- The end of a turn: the events, the hooks and the scenes.
     close_turn: integer

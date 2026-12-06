@@ -19,9 +19,23 @@ test("an edit typed through the kernel's input gives its change events to Lua an
   local part = T.three_clips()
   local calls = T.input("x")
   eq(#part:clips(), 2, "x deleted the clip at the cursor")
-  eq(calls.events > 0, true, "Lua took the change events of the edit")
+  eq(calls.events, 14, "Lua took the change events of the edit")
   T.input("u")
   eq(#part:clips(), 3, "one u undoes it")
+end)
+
+test("a key gives the same counts after an earlier frame of another view with live parts", function()
+  two_parts()
+  local first = T.input("gg")
+  paw.ui.focus("mixer")
+  T.input("l")
+  two_parts()
+  eq(T.input("gg"), first, "the counts of gg")
+  eq(
+    { first.key, first.render, first.render_live },
+    { 2, 1, 1 },
+    "two keys: g waits and draws only the live parts, gg draws the whole frame"
+  )
 end)
 
 test("a key typed inside a turn is an error", function()

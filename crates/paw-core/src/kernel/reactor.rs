@@ -705,25 +705,39 @@ impl<'a> Reactor<'a> {
         }
     }
 
+    /// The frame of each terminal that shows the screen drawn whole, or of
+    /// the program's own terminal (connection 0) when none does, which is
+    /// drawn and not shown. `paw.api.input_keys` draws it before its keys:
+    /// the frame that waits, and a frame that an earlier frame does not
+    /// change.
+    pub(crate) fn whole_frame(&self) {
+        self.shared.screen.dirty.set(true);
+        self.render_on(self.showing_or_own());
+    }
+
     /// The turns of one key of `paw.api.input_keys`, as the loop of the
     /// program takes them: a turn takes the key, then the turns that are
-    /// ready at once run. A frame follows each turn that asked for one.
-    /// With no terminal, the frame of the program's own terminal is drawn
-    /// and not shown.
-    pub(crate) fn turns_of_input(&self) {
+    /// ready at once run. A frame follows each turn that asked for one,
+    /// also with no terminal (see [`Self::whole_frame`]). An error when
+    /// the turns are still ready after [`TURNS_AT_ONE_INSTANT`] of them.
+    pub(crate) fn turns_of_input(&self) -> Result<(), String> {
         for _ in 0..TURNS_AT_ONE_INSTANT {
             let agenda = self.turn(self.shared.clock.now());
             if self.frame_asked() {
-                let mut clients = self.showing();
-                if clients.is_empty() {
-                    clients.push(0);
-                }
-                self.render_on(clients);
+                self.render_on(self.showing_or_own());
             }
             if !agenda.ready {
-                return;
+                return Ok(());
             }
         }
+        Err(format!("still ready after {TURNS_AT_ONE_INSTANT} turns"))
+    }
+
+    /// [`Self::showing`], or the program's own terminal (connection 0)
+    /// when no terminal shows the screen.
+    fn showing_or_own(&self) -> Vec<ClientId> {
+        let clients = self.showing();
+        if clients.is_empty() { vec![0] } else { clients }
     }
 
     /// The connections whose terminals show the screen (0 for the

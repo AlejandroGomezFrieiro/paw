@@ -33,12 +33,12 @@ impl Frontend for Recording {
 }
 
 /// The kernel's hooks in Lua, each of which notes that it ran. A key asks
-/// for a frame, as the runtime's does.
+/// for a frame, as the runtime's does, except `<Nop>`, which asks for none.
 const HOOKS: &str = r#"
 paw = { api = require("paw.api") }
 paw._kernel = {
   seat = function() end,
-  key = function(key) note("key " .. key); paw.api.ui_redraw() end,
+  key = function(key) note("key " .. key); if key ~= "<Nop>" then paw.api.ui_redraw() end end,
   timer = function(fn) note("timer"); fn() end,
   close_turn = function() note("close the turn") end,
   render = function() note("draw") end,
@@ -262,19 +262,21 @@ fn the_end_of_a_job_found_a_turn_before_its_ring_is_no_missed_wake_even_when_the
 }
 
 #[test]
-fn keys_typed_with_no_terminal_draw_the_frame_of_each_turn_and_count_each_call_into_lua() {
+fn keys_typed_with_no_terminal_count_only_the_frames_that_they_ask_for() {
     let home = tempfile::tempdir().unwrap();
     let log = Log::default();
     let kernel = kernel(&home, &log);
     kernel.shared.desk.borrow_mut().frontends.clear();
-    let before = kernel.shared.calls.get();
-    kernel.lua.load(r#"paw.api.input_keys({ "a", "b" })"#).exec().unwrap();
+    kernel.shared.screen.dirty.set(true);
+    let (keys, frames): (u64, u64) = kernel
+        .lua
+        .load(r#"local calls = paw.api.input_keys({ "a", "<Nop>" }); return calls.key, calls.render"#)
+        .eval()
+        .unwrap();
     assert_eq!(
         log.take(),
-        ["key a", "close the turn", "draw", "key b", "close the turn", "draw"],
-        "a turn and a frame for each key, with no terminal to show the frame"
+        ["draw", "key a", "close the turn", "draw", "key <Nop>", "close the turn"],
+        "the frame that waits, then a turn for each key and the frame that each asks for, with no terminal to show it"
     );
-    let calls = kernel.shared.calls.get();
-    let made = (calls.key - before.key, calls.close_turn - before.close_turn, calls.render - before.render);
-    assert_eq!(made, (2, 2, 2), "the keys, the ends of the turns and the frames are counted");
+    assert_eq!((keys, frames), (2, 1), "the frame that waited is not the frame of a key");
 }

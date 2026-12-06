@@ -3172,7 +3172,7 @@
     "type": "object"
   },
   "KernelCalls": {
-    "description": "How many times the kernel called each entry point of `paw._kernel`\nsince paw started, and how many change events it gave to Lua. The\ncounts only go up: a test reads them before and after its keys.",
+    "description": "How many times the kernel called each entry point of\n`paw._kernel`, and how many change events it gave to Lua.",
     "properties": {
       "close_turn": {
         "description": "The end of a turn: the events, the hooks and the scenes.",

@@ -454,18 +454,22 @@ T.eq(calls.key, 1, "the kernel gave the key to Lua")
 T.eq(calls.render, 1, "and Lua drew the frame that the key asked for")
 ```
 
+`T.input` first draws the whole frame that waits, as paw draws it after
+the turn before a key, and doesn't count it. So the frame that the setup
+of the test asked for isn't counted as the frame of the key. Then
 `T.input` sends each key to the input of the kernel, as the terminal
 sends it, and takes one turn of the kernel for each key. After each turn,
 the kernel draws the frame that the turn asked for, also when no terminal
 shows the screen. `T.input` returns when the turns end, and the clock
-doesn't move.
+doesn't move. A reload or a quit that a key asks for isn't done.
 
 `T.input` gives a table with the count of each call that the kernel made
-in those turns, by the name of its entry point in `paw._kernel`, for
-example `key`, `render`, `render_live`, `close_turn` and `timer`. The
-field `events` counts the change events that Lua took. Each field is a
-number, and 0 when no such call was made. `paw.api.kernel_calls()` gives
-the counts since paw started, in the same shape.
+in the turns of the keys, by the name of its entry point in
+`paw._kernel`, for example `key`, `render`, `render_live`, `close_turn`
+and `timer`. The field `events` counts the change events that Lua took.
+Each field is a number, and 0 when no such call was made.
+`paw.api.kernel_calls()` gives the counts since paw started, in the same
+shape.
 
 ## Run the Rust tests
 
