@@ -103,7 +103,7 @@ test("the pointer selects, moves, copies, resizes and makes clips", function()
   act.close_roll()
   eq(paw.ui.visible("pianoroll"), false, "and they close again")
   eq(paw.ui.focused, "arrange", "leaving the arrange view with the keyboard")
-end, { tier = "window" })
+end)
 
 test("menus act on what was clicked, and dragging selects or loops", function()
   local a, b, clip = song()
@@ -153,7 +153,7 @@ test("menus act on what was clicked, and dragging selects or loops", function()
   eq(#a:clips(), 0, "and a key, or the menu, acts on the selection")
   act.select(a.id, 0)
   eq(paw.frontend.state(-1).modal.selection, nil, "a click lets go of it")
-end, { tier = "window" })
+end)
 
 --- A drawn length becomes the piano roll's note length, which a new project
 --- keeps: the length it had comes back after the test, for the next test.
@@ -210,7 +210,7 @@ test("the pointer edits notes, velocities, the mixer, automation and devices", f
   act.move_device(delay.id, -1)
   eq(a:devices()[1].id, delay.id, "a device is moved up its chain")
   T.fails(function() act.set_param(synth.id, "nope", 0) end, "no parameter", "a parameter that is not there")
-end, { tier = "window" })
+end)
 
 test("any parameter is automated, and lanes are drawn with a pencil", function()
   local a = song()
@@ -256,7 +256,7 @@ test("any parameter is automated, and lanes are drawn with a pencil", function()
   eq(pan.enabled, false, "a lane is switched off")
   act.clear_lane(pan.id)
   eq(#pan:points(), 0, "and emptied")
-end, { tier = "window" })
+end)
 
 test("controller moves are drawn into a clip with a pencil", function()
   local _, _, clip = song()
@@ -286,7 +286,7 @@ test("controller moves are drawn into a clip with a pencil", function()
     if c.type == "cc" then left = left + 1 end
   end
   eq(left, 0, "a kind is cleared")
-end, { tier = "window" })
+end)
 
 test("the record button arms the selected part, and stopping ends record mode", function()
   local _, b = song()
@@ -309,7 +309,7 @@ test("the record button arms the selected part, and stopping ends record mode", 
   eq(paw.transport.recording, false, "stopping any take ends record mode")
   paw.flush()
   api.engine_restart({})
-end, { tier = "window" })
+end)
 
 test("a view paints in pixels for a graphical frontend, and gets the pointer", function()
   fresh()
@@ -401,7 +401,7 @@ test("extensions add entries to the frontend's menus", function()
   table.remove(menus.clip)
   table.remove(menus.timeline)
   eq(#menus.clip .. " " .. #menus.timeline, before[1] .. " " .. before[2], "the test leaves the menus as they were")
-end, { tier = "window" })
+end)
 
 test("a picker in a floating window takes clicks and the wheel", function()
   fresh()
@@ -428,7 +428,7 @@ test("a picker in a floating window takes clicks and the wheel", function()
   eq(paw.pick.state().selected > 1, true, "the wheel moves down the list")
   act.float_pointer("down", 200)
   eq(paw.ui.float, nil, "a click outside closes it")
-end, { tier = "window" })
+end)
 
 -- Inputs and devices, chosen from menus the kernel fills.
 
@@ -480,7 +480,7 @@ test("a part's input is chosen from a menu: audio channels and pairs by device, 
     act.toggle(a.id, "monitor")
     eq(a.monitor, true, "monitoring is a switch beside mute and solo")
   end)
-end, { tier = "window" })
+end)
 
 test("a choice that is saved but not there now is shown, and can be changed", function()
   local a = song()
@@ -492,7 +492,7 @@ test("a choice that is saved but not there now is shown, and can be changed", fu
   eq(labels(menu.midi):find("*Gone keyboard (not connected)", 1, true) ~= nil, true, "a port that is not connected too")
   act.choose_input(a.id, "audio", 1)
   eq(a.input, nil, "and none chosen instead")
-end, { tier = "window" })
+end)
 
 test("the audio devices are chosen from the engine's menu", function()
   with_test_input(function()
@@ -518,7 +518,7 @@ test("the audio devices are chosen from the engine's menu", function()
       "the indicator in the transport bar: the backend that runs, and no device"
     )
   end)
-end, { tier = "window" })
+end)
 
 test("notes are drawn, chosen with clicks and a box, and moved and stretched together", function()
   fresh()
@@ -625,7 +625,7 @@ test("notes are drawn, chosen with clicks and a box, and moved and stretched tog
   eq(chosen() .. " " .. paw.ui.focused, " pianoroll", "Esc lets go of them first")
   paw.keymap.feed("<Esc>")
   eq(paw.ui.focused, "pianoroll", "and then stays in the roll, as Escape does in every view")
-end, { tier = "window" })
+end)
 
 -- Clips chosen with the pointer.
 
@@ -701,7 +701,7 @@ test("clips are chosen with clicks, Ctrl, Shift and a box", function()
   eq(chosen(), "2.2 2.3 3.1", "Ctrl turns them over")
   paw.keymap.feed("<Esc>")
   eq(chosen(), "", "Esc lets go of them")
-end, { tier = "window" })
+end)
 
 test("the keys act on the chosen clips", function()
   local parts, c, chosen = grid_song()
@@ -736,7 +736,7 @@ test("the keys act on the chosen clips", function()
   eq(chosen(), "1.2", "a clip chosen with a click stays chosen when the cursor leaves it")
   paw.keymap.feed("<Esc>")
   eq(chosen(), "", "and Esc lets go of it")
-end, { tier = "window" })
+end)
 
 test("chosen clips move and copy together, by whole grid steps, as one undo step", function()
   local _, c, chosen = grid_song()
@@ -787,7 +787,7 @@ test("chosen clips move and copy together, by whole grid steps, as one undo step
   -- A clip that is not chosen goes alone.
   act.drag_clips(c["1.4"], 4, 0, false, false)
   eq(at("1.4") .. " " .. chosen(), "t1@16 1.4", "a clip that was not chosen moves alone, and is then chosen")
-end, { tier = "window" })
+end)
 
 test("either edge of chosen clips is trimmed, hiding notes, and Alt slips what plays", function()
   local parts, c = grid_song()
@@ -891,7 +891,7 @@ test("either edge of chosen clips is trimmed, hiding notes, and Alt slips what p
     if clip.id == audio.id then told = clip end
   end
   eq(told.fade_in .. " " .. told.gain, "1.5 -60", "the frontend is told the fades and the gain")
-end, { tier = "window" })
+end)
 
 test("a part's height is its own, flags are swept, and headers are dragged into and out of groups", function()
   fresh()
@@ -957,7 +957,7 @@ test("a part's height is its own, flags are swept, and headers are dragged into 
   eq(order(), "d G a<G b<G c<G", "dropped right under a group's own header, into it")
   act.move_part(g.id, 1)
   eq(order(), "G a<G b<G c<G d", "a group takes its parts along")
-end, { tier = "window" })
+end)
 
 test("the chosen clips are split at the edit cursor and glued", function()
   local parts, c = grid_song()
@@ -1022,7 +1022,7 @@ test("the chosen clips are split at the edit cursor and glued", function()
   act.glue_clips()
   paw.media.glue = glue
   eq(paw.ui.message.text, "the disk is full", "the message gives the error")
-end, { tier = "window" })
+end)
 
 test("the piano roll's other gestures: erase, keyboard ranges, velocity strokes, note length, snap", function()
   fresh()
@@ -1156,7 +1156,7 @@ test("the piano roll's other gestures: erase, keyboard ranges, velocity strokes,
   paw.ui.views:get("pianoroll"):edit(clip)
   act.roll_seek(id, 2)
   eq(api.transport_get().position, 6, "the playhead goes to that beat of the clip")
-end, { tier = "window" })
+end)
 
 test("an audio clip's start is trimmed by the tempo map where it is", function()
   fresh()
@@ -1177,7 +1177,7 @@ test("an audio clip's start is trimmed by the tempo map where it is", function()
   act.trim_clips(clip.id, "start", -5, false, false)
   eq(clip:get().start, 10, "and the start goes back no further than the file's")
   near(clip:get().offset, 0, 1e-6, "which is where it began")
-end, { tier = "window" })
+end)
 
 test("a part's output and sends are shown and changed", function()
   fresh()
@@ -1231,7 +1231,7 @@ test("a part's output and sends are shown and changed", function()
   eq(a.output, bus.id, "part.output names the part to play into")
   paw.cmd("part.output", { "master" })
   eq(a.output, nil, "or the master")
-end, { tier = "window" })
+end)
 
 test("a click on a mixer strip's insert picks that device in the device panel", function()
   local a, b = song()
@@ -1243,4 +1243,4 @@ test("a click on a mixer strip's insert picks that device in the device panel", 
   local state = paw.frontend.state(-1)
   eq(state.modal.device, 2, "on the second device")
   eq(state.modal.param, 0, "on its own line")
-end, { tier = "window" })
+end)
