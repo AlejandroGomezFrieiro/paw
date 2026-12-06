@@ -3,10 +3,10 @@ id: TASK-645
 title: >-
   The view contract in `paw-scene`; `paw.view.define`, `paw.view.extend`,
   `paw.marks.set`
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-06T07:58:00Z'
-updated_date: '2026-12-06T08:47:00Z'
+updated_date: '2026-12-06T10:44:00Z'
 labels:
   - agent:builder
 milestone: m-23
@@ -38,3 +38,9 @@ D4a of the plan of TASK-617 (ADR 0127, Rust draws and Lua describes). Size M. Re
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+On main in merge b21d8e439d693 (2026-12-06), set Done by tools/board-sync.sh.
+<!-- SECTION:NOTES:END -->

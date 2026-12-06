@@ -6,7 +6,7 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-11-24T15:28:00Z'
-updated_date: '2026-11-30T09:46:00Z'
+updated_date: '2026-12-06T10:20:00Z'
 labels:
   - mcp
   - extensions
@@ -50,4 +50,6 @@ Owner 2026-11-24. Today an agent reaches an extension's commands only through ru
 
 <!-- SECTION:NOTES:BEGIN -->
 2026-11-30: moved from m-10 to m-18 for planning (owner agreed): long-horizon, nothing in m-15, m-16 or m-17 waits on it.
+
+12-06: when the tool list can change, send notifications/tools/list_changed and declare capabilities.tools.listChanged = true (crates/paw-mcp/src/server.rs:93-99): one more mcpscore point; raise MIN_SCORE in tools/mcpscore.sh.
 <!-- SECTION:NOTES:END -->
