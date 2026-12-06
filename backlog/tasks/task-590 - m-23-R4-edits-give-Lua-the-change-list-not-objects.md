@@ -1,10 +1,10 @@
 ---
 id: TASK-590
 title: 'm-23 R4: edits give Lua the change list, not objects'
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-02T07:04:00Z'
-updated_date: '2026-12-06T07:59:00Z'
+updated_date: '2026-12-06T20:07:00Z'
 labels:
   - agent:builder
   - perf
