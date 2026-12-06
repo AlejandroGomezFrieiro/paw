@@ -15,7 +15,7 @@ fn told(events: &[KernelEvent]) -> Vec<String> {
         .iter()
         .map(|event| match event {
             KernelEvent::ScopeChanged(changed) => {
-                format!("seat {} window {} group {:?} levels {}", changed.seat, changed.window, changed.group, changed.levels.len())
+                format!("seat {} window {} levels {}", changed.seat, changed.window, changed.levels.len())
             }
             other => format!("{other:?}"),
         })
@@ -31,11 +31,11 @@ fn each_turn_of_scope_changes_gives_the_events_its_listeners_hear() {
         ("no listener: no event", |s| {
             s.set_scope(1, bridge_strings());
         }, &[]),
-        ("the changes of one turn give one event with the last scope and its innermost group", |s| {
+        ("the changes of one turn give one event with the last scope", |s| {
             s.listen("scope.changed", true);
             s.set_scope(1, vec![level(ScopeKind::Region, 7)]);
             s.set_scope(1, bridge_strings());
-        }, &["seat 0 window 1 group Some(3) levels 3"]),
+        }, &["seat 0 window 1 levels 3"]),
         ("a window back at the scope of the start of the turn", |s| {
             s.listen("scope.changed", true);
             s.set_scope(1, bridge_strings());
@@ -48,7 +48,7 @@ fn each_turn_of_scope_changes_gives_the_events_its_listeners_hear() {
             s.set_scope(2, bridge_strings());
             s.take_events();
             s.set_scope(2, Levels::new());
-        }, &["seat 0 window 2 group None levels 0"]),
+        }, &["seat 0 window 2 levels 0"]),
         ("a window that starts with a scope", |s| {
             s.listen("scope.changed", true);
             s.start_scope(3, bridge_strings());
@@ -72,14 +72,32 @@ fn each_turn_of_scope_changes_gives_the_events_its_listeners_hear() {
 }
 
 #[test]
-fn each_seat_keeps_the_scopes_of_its_own_windows() {
+fn a_new_seat_starts_with_the_scopes_of_the_instance_and_keeps_its_own() {
     let mut states = ViewStates::default();
+    states.listen("scope.changed", true);
     states.set_scope(1, bridge_strings());
+    states.take_events();
     states.enter(5);
-    assert!(states.scope(1).is_empty(), "window 1 of seat 5 shows the song");
+    assert_eq!(states.scope(1), bridge_strings().as_slice(), "window 1 of seat 5 is a copy of the window of the instance");
+    assert!(states.take_events().is_empty(), "the copy is no change");
     states.set_scope(1, vec![level(ScopeKind::Nest, 9)]);
     states.enter(0);
     assert_eq!(states.scope(1), bridge_strings().as_slice(), "the scope of the instance");
+}
+
+#[test]
+fn the_group_of_an_event_is_the_innermost_group_that_exists() {
+    let outer_and_inner = vec![level(ScopeKind::Group, 2), level(ScopeKind::Group, 3), level(ScopeKind::Part, 4)];
+    let rows: [(&str, &[Id], Option<Id>); 3] = [
+        ("both groups exist", &[2, 3, 4], Some(3)),
+        ("the inner group is gone", &[2, 4], Some(2)),
+        ("no group exists", &[4], None),
+    ];
+    for (what, parts, want) in rows {
+        let mut changed = ScopeChanged::of(0, 1, outer_and_inner.clone());
+        changed.find_group(|id| parts.contains(&id));
+        assert_eq!(changed.group, want, "{what}");
+    }
 }
 
 #[test]
@@ -88,6 +106,7 @@ fn the_revision_moves_only_when_a_scope_changes() {
     let start = states.scope_revision();
     states.set_scope(1, bridge_strings());
     let changed = states.scope_revision();
+    assert_ne!(changed, start, "a change of scope");
     states.set_scope(1, bridge_strings());
-    assert_eq!((start == changed, states.scope_revision()), (false, changed), "a change, then the same scope");
+    assert_eq!(states.scope_revision(), changed, "the same scope again");
 }

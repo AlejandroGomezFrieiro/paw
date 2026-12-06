@@ -171,6 +171,7 @@ local record WinEvent
   win: integer
 end
 local win_enter: events.Event<WinEvent> = events.event("win.enter")
+local win_closed: events.Event<WinEvent> = events.event("win.closed")
 
 local function L(): LayoutModule
   return paw.layout
@@ -1866,6 +1867,12 @@ events.on(tab_enter, function() follow(false, tab_window(L().tab())) end)
 -- The window entered, from the event: while it is entered, the focused
 -- view is not yet its view.
 events.on(win_enter, function(e: WinEvent) follow(false, (L().get(e.win))) end)
+--- Forget the scope of a window that closed for good, here and in the kernel.
+local function forget(e: WinEvent)
+  read.chains[e.win], read.checked[e.win] = nil, nil
+  api.scope_start(e.win, {})
+end
+events.on(win_closed, forget)
 events.on(
   options.changed,
   function(e: options.Changed)

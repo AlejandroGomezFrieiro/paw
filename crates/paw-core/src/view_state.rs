@@ -124,8 +124,10 @@ struct Seat {
 }
 
 impl Seat {
-    fn starting_at(cursor: Cursor) -> Self {
-        Self { cursor: Told::new(cursor), scrolls: HashMap::new(), scopes: Scopes::default() }
+    /// A new seat: the cursor `cursor`, and the scopes of `instance` as
+    /// told, because its windows are copies of those of the instance.
+    fn starting_at(cursor: Cursor, instance: Option<&Scopes>) -> Self {
+        Self { cursor: Told::new(cursor), scrolls: HashMap::new(), scopes: instance.map(Scopes::started_from).unwrap_or_default() }
     }
 }
 
@@ -172,7 +174,7 @@ impl Default for ViewStates {
     fn default() -> Self {
         Self {
             seat: 0,
-            seats: BTreeMap::from([(0, Seat::starting_at(Cursor::default()))]),
+            seats: BTreeMap::from([(0, Seat::starting_at(Cursor::default(), None))]),
             views: Vec::new(),
             view_ids: HashMap::new(),
             listened: Listened::default(),
@@ -184,14 +186,15 @@ impl Default for ViewStates {
     }
 }
 
-/// The event names of [`KernelEvent::CursorMoved`] and [`KernelEvent::ViewScrolled`].
+/// The event names of [`KernelEvent::CursorMoved`], [`KernelEvent::ViewScrolled`]
+/// and [`KernelEvent::ScopeChanged`].
 const CURSOR_MOVED: &str = "cursor.moved";
 const VIEW_SCROLLED: &str = "view.scrolled";
 const SCOPE_CHANGED: &str = "scope.changed";
 
 impl ViewStates {
-    /// Make it the turn of `seat`. A new seat starts with the cursor of
-    /// the instance.
+    /// Make it the turn of `seat`. A new seat starts with the cursor and
+    /// the scopes of the instance, with no event.
     pub(crate) fn enter(&mut self, seat: SeatId) {
         self.seat = seat;
         self.seat_mut();
@@ -208,8 +211,12 @@ impl ViewStates {
     }
 
     fn seat_mut(&mut self) -> &mut Seat {
-        let start = self.seats.get(&0).map_or_else(Cursor::default, |instance| instance.cursor.now);
-        self.seats.entry(self.seat).or_insert_with(|| Seat::starting_at(start))
+        if !self.seats.contains_key(&self.seat) {
+            let instance = self.seats.get(&0);
+            let seat = Seat::starting_at(instance.map_or_else(Cursor::default, |instance| instance.cursor.now), instance.map(|instance| &instance.scopes));
+            self.seats.insert(self.seat, seat);
+        }
+        self.seats.get_mut(&self.seat).expect("the seat of the turn was made above")
     }
 
     /// The seat whose turn it is.

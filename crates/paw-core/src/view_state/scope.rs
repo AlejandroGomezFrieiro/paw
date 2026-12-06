@@ -98,6 +98,12 @@ impl Scopes {
         }
     }
 
+    /// The scopes of a seat whose windows are copies of the windows of
+    /// `instance`: the same levels, and no change to tell.
+    pub(super) fn started_from(instance: &Scopes) -> Scopes {
+        Scopes(instance.0.iter().map(|(&window, shown)| (window, Shown { now: shown.now.clone(), told: shown.now.clone() })).collect())
+    }
+
     pub(super) fn clear(&mut self) {
         self.0.clear();
     }
@@ -121,8 +127,19 @@ impl Scopes {
 
 impl ScopeChanged {
     fn of(seat: SeatId, window: WindowId, levels: Levels) -> Self {
-        let group = levels.iter().rev().find(|level| level.kind == ScopeKind::Group).and_then(|level| level.id);
-        Self { seat, window, group, levels }
+        Self { seat, window, group: None, levels }
+    }
+
+    /// Name in `group` the innermost level of kind group whose part
+    /// `exists`: a group that is gone is left out, as `paw.scope` does.
+    pub(crate) fn find_group(&mut self, exists: impl Fn(Id) -> bool) {
+        self.group = self
+            .levels
+            .iter()
+            .rev()
+            .filter(|level| level.kind == ScopeKind::Group)
+            .filter_map(|level| level.id)
+            .find(|&id| exists(id));
     }
 }
 
