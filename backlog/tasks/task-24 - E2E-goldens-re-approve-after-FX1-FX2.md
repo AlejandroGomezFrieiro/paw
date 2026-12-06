@@ -4,12 +4,12 @@ title: 'E2E goldens: re-approve after FX1/FX2'
 status: To Do
 assignee: []
 created_date: '2026-11-21T18:33:00Z'
-updated_date: '2026-11-24T14:21:00Z'
+updated_date: '2026-12-06T19:54:00Z'
 labels:
   - tests
   - release
   - agent:worker
-milestone: m-6
+milestone: m-24
 dependencies: []
 priority: medium
 ordinal: 531000
@@ -46,4 +46,6 @@ Better testing (2026-11-22): TASK-143 changes the e2e speed check of the keys (t
 Board review 2026-11-23: still open. tests/e2e/golden has no commit after the FX1 and FX2 merges. Only the release check runs e2e.sh.
 
 PO 2026-11-23 (cleanup for plan V2, architecture-plan.md): The e2e golden outputs change again after W1, LA and MX (architecture-plan.md V2.8, V2.10 m-6). Approve them one time after MX, or once now and again after each of these bundles.
+
+Milestone moved from m-6 to m-24: the e2e goldens must be approved again before a release, so this gates the release.
 <!-- SECTION:NOTES:END -->

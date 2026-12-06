@@ -4,11 +4,11 @@ title: Re-run bench/media for the stretch after the onset fix
 status: To Do
 assignee: []
 created_date: '2026-11-29T11:46:00Z'
-updated_date: '2026-11-30T07:53:00Z'
+updated_date: '2026-12-06T19:54:00Z'
 labels:
   - agent:worker
   - performance
-milestone: m-15
+milestone: m-18
 dependencies: []
 priority: low
 ordinal: 704000
@@ -47,4 +47,6 @@ PO 2026-11-29: run this after TASK-448 (adaptive resolution), so one run measure
 2026-11-30: blocked for agents: the guard hook refuses release builds outside CI, and the rows need a release build. Owner: run bench/media on your machine or in CI (bench/media/run.sh <release bin> <dir>, the stretch rows several times, median and spread, and the auto picks line), or allow the bench/media manifest in the hook.
 
 2026-11-30: after TASK-448, files with tones closer than 32 Hz take the 16384 frame (about 1.5x the time); the rows measured again should say which layout each file took.
+
+Milestone moved from m-15 to m-18: a bench rerun on a release build. It does not gate the release.
 <!-- SECTION:NOTES:END -->

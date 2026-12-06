@@ -4,13 +4,13 @@ title: 'API: lock file and version check before the first release'
 status: To Do
 assignee: []
 created_date: '2026-11-22T10:39:00Z'
-updated_date: '2026-12-01T06:36:00Z'
+updated_date: '2026-12-06T19:54:00Z'
 labels:
   - extensions
   - release
   - blocked-by-plan
   - agent:builder
-milestone: m-10
+milestone: m-24
 dependencies:
   - TASK-132
 priority: low
@@ -62,4 +62,6 @@ Before the lock: decide the status of paw.dsp, paw.lsp.*, paw.util, paw.xml, paw
 2026-11-30: moved from m-10 to m-18 for planning (owner agreed): long-horizon, nothing in m-15, m-16 or m-17 waits on it.
 
 2026-12-01: moved to m-10. The roadmap puts this bundle before LOCK, and the rework (m-10, m-16, m-17) ends at LOCK; the owner agreed to move the LOCK tickets into a focus milestone.
+
+Milestone moved from m-10 to m-24: the title says the lock file is needed before the first release, so it gates the release. The owner can move it to m-18 if the lock may wait.
 <!-- SECTION:NOTES:END -->
