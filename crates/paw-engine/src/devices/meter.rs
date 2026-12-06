@@ -563,57 +563,20 @@ impl Face for TunerFace {
 mod tests {
     use super::*;
     use crate::devices::testkit::*;
+    use crate::plan::{LoudnessSpec, LoudnessWindow};
 
-    fn stereo_sine(fx: &mut Fx, db: f32, seconds: f32) {
-        let n = (fx.sr * seconds) as usize;
-        let x = sine(1000.0, fx.sr, n, dsp::db_to_lin(db));
-        let (l, r) = fx.run_stereo(&x, &x, 512);
-        assert_eq!(l, x, "the meter passes audio untouched");
-        assert_eq!(r, x);
+    /// A stereo signal made of stretches of a 1 kHz sine at a level in dB.
+    fn stretches(sr: f32, parts: &[(f32, f32)]) -> (Vec<f32>, Vec<f32>) {
+        let x: Vec<f32> = parts
+            .iter()
+            .flat_map(|(db, seconds)| sine(1000.0, sr, (sr * seconds) as usize, dsp::db_to_lin(*db)))
+            .collect();
+        (x.clone(), x)
     }
 
-    #[test]
-    fn a_1khz_tone_reads_its_level_in_lufs_at_every_rate() {
-        for sr in [44100.0, 48000.0, 96000.0] {
-            let mut fx = Fx::new("meter", sr);
-            stereo_sine(&mut fx, -23.0, 4.0);
-            for name in ["momentary", "short_term", "integrated"] {
-                let v = fx.field("meters", name);
-                assert!((v + 23.0).abs() < 0.05, "{name} at {sr}: {v}");
-            }
-        }
-    }
-
-    #[test]
-    fn integrated_loudness_gates_as_ebu_tech_3341_says() {
-        // Cases 3 and 4 of EBU Tech 3341: quiet stretches around a -23 LUFS
-        // minute are gated out and the whole reads -23.
-        let mut fx = Fx::new("meter", 48000.0);
-        for (db, seconds) in [(-36.0, 10.0), (-23.0, 60.0), (-36.0, 10.0)] {
-            stereo_sine(&mut fx, db, seconds);
-        }
-        let v = fx.field("meters", "integrated");
-        assert!((v + 23.0).abs() < 0.1, "case 3: {v}");
-        fx.call("reset", "");
-        for (db, seconds) in [
-            (-72.0, 10.0),
-            (-36.0, 10.0),
-            (-23.0, 60.0),
-            (-36.0, 10.0),
-            (-72.0, 10.0),
-        ] {
-            stereo_sine(&mut fx, db, seconds);
-        }
-        let v = fx.field("meters", "integrated");
-        assert!((v + 23.0).abs() < 0.1, "case 4: {v}");
-    }
-
-    /// The meter on a part and `:analyze` on its render show one number.
-    #[test]
-    fn the_meter_and_the_analysis_of_a_file_agree() {
-        let sr = 48000.0;
-        // Ten seconds that change: a loud part with peaks between the
-        // samples, and a quiet part that the relative gate leaves out.
+    /// Ten seconds that change: a loud part with peaks between the samples,
+    /// and a quiet part that the relative gate leaves out.
+    fn changing(sr: f32) -> (Vec<f32>, Vec<f32>) {
         let x: Vec<f32> = (0..(sr as usize * 10))
             .map(|i| {
                 let t = i as f32 / sr;
@@ -624,50 +587,92 @@ mod tests {
                 tone * level * fade
             })
             .collect();
-        let mut fx = Fx::new("meter", sr);
-        fx.run_stereo(&x, &x, 512);
-        let analysis = paw_measure::analyze(f64::from(sr), &x, &x);
-
-        let integrated = fx.field("meters", "integrated");
-        let want = analysis.integrated.unwrap();
-        assert!((integrated - want).abs() < 0.1, "integrated: meter {integrated}, analysis {want}");
-        let true_peak = fx.field("meters", "true_peak");
-        let want = analysis.true_peak;
-        assert!((true_peak - want).abs() < 0.1, "true peak: meter {true_peak}, analysis {want}");
+        (x.clone(), x)
     }
 
-    #[test]
-    fn true_peak_sees_between_the_samples() {
-        // A sine at a quarter of the rate, sampled 45 degrees off its crests:
-        // the samples read 3 dB under the true peak.
-        let mut fx = Fx::new("meter", 48000.0);
+    /// A sine at a quarter of the rate, sampled 45 degrees off its crests:
+    /// the samples read 3 dB under the true peak.
+    fn between_samples(sr: f32) -> (Vec<f32>, Vec<f32>) {
         let a = dsp::db_to_lin(-6.02);
-        let x: Vec<f32> = (0..48000)
+        let x: Vec<f32> = (0..sr as usize)
             .map(|i| [1.0, 1.0, -1.0, -1.0][i % 4] * std::f32::consts::FRAC_1_SQRT_2 * a)
             .collect();
-        // The sine's sudden start rings past its level: measure from after it.
-        fx.run_stereo(&x, &x, 256);
-        fx.call("reset", "");
-        fx.run_stereo(&x[..4000], &x[..4000], 256);
-        fx.run_stereo(&x, &x, 256);
-        let tp = fx.field("meters", "true_peak");
-        let sp = fx.field("meters", "sample_peak");
-        assert!((tp + 6.02).abs() < 0.1, "true peak {tp}");
-        assert!((sp + 9.03).abs() < 0.02, "sample peak {sp}");
+        (x.clone(), x)
     }
 
+    /// The meter on a part, the loudness window of a part's meter and
+    /// `:analyze` on the render read one number for each signal. Steady
+    /// tones also compare the readings of a window with the maximum of the
+    /// whole file. `paw-measure` checks its own readings against EBU
+    /// Tech 3341.
     #[test]
-    fn rms_and_correlation() {
-        let mut fx = Fx::new("meter", 48000.0);
-        let x = sine(997.0, 48000.0, 48000, 0.5);
-        let neg: Vec<f32> = x.iter().map(|v| -v).collect();
-        fx.run_stereo(&x, &x, 256);
-        assert!((fx.field("meters", "rms_l") + 9.03).abs() < 0.05);
-        assert!((fx.field("meters", "correlation") - 1.0).abs() < 1e-3);
-        fx.run_stereo(&x, &neg, 256);
-        assert!((fx.field("meters", "correlation") + 1.0).abs() < 1e-3);
-        fx.run_stereo(&noise(48000, 1), &noise(48000, 2), 256);
-        assert!(fx.field("meters", "correlation").abs() < 0.1);
+    fn the_meters_and_the_analysis_of_a_file_agree() {
+        type Make = fn(f32) -> (Vec<f32>, Vec<f32>);
+        let rows: &[(&str, Make, &[f32], bool)] = &[
+            ("a 1 kHz tone at -23 dB", |sr| stretches(sr, &[(-23.0, 4.0)]), &[44100.0, 48000.0, 96000.0], true),
+            (
+                "the same tone on the left only",
+                |sr| {
+                    let (l, r) = stretches(sr, &[(-20.0, 4.0)]);
+                    (l, r.iter().map(|_| 0.0).collect())
+                },
+                &[48000.0],
+                true,
+            ),
+            ("the tone against itself upside down", |sr| {
+                let (l, r) = stretches(sr, &[(-6.0, 4.0)]);
+                (l, r.iter().map(|v| -v).collect())
+            }, &[48000.0], true),
+            ("unrelated noise", |_| (noise(192_000, 1), noise(192_000, 2)), &[48000.0], false),
+            (
+                "EBU Tech 3341 case 3",
+                |sr| stretches(sr, &[(-36.0, 10.0), (-23.0, 60.0), (-36.0, 10.0)]),
+                &[48000.0],
+                false,
+            ),
+            (
+                "EBU Tech 3341 case 4",
+                |sr| stretches(sr, &[(-72.0, 10.0), (-36.0, 10.0), (-23.0, 60.0), (-36.0, 10.0), (-72.0, 10.0)]),
+                &[48000.0],
+                false,
+            ),
+            ("a changing signal with peaks between the samples", changing, &[48000.0], false),
+            ("a sine at a quarter of the rate", between_samples, &[44100.0, 48000.0, 96000.0], false),
+        ];
+        for (what, make, rates, steady) in rows {
+            for &sr in *rates {
+                let (left, right) = make(sr);
+                let mut fx = Fx::new("meter", sr);
+                fx.run_stereo(&left, &right, 512);
+                let analysis = paw_measure::analyze(f64::from(sr), &left, &right);
+                let mut near = |name: &str, want: Option<f64>, limit: f64| {
+                    let want = want.unwrap_or_else(|| panic!("{what} at {sr}: no {name} in the analysis"));
+                    let got = fx.field("meters", name);
+                    assert!((got - want).abs() < limit, "{what} at {sr}: {name} {got}, analysis {want}");
+                };
+                near("integrated", analysis.integrated, 0.1);
+                near("true_peak", Some(analysis.true_peak), 0.1);
+                near("sample_peak", Some(analysis.sample_peak), 0.02);
+                let correlation_limit = if analysis.correlation.abs() > 0.999 { 1e-3 } else { 0.1 };
+                near("correlation", Some(analysis.correlation), correlation_limit);
+                if *steady {
+                    for (name, channel) in [("rms_l", &left), ("rms_r", &right)] {
+                        let tail = &channel[channel.len() - sr as usize / 2..];
+                        let power = tail.iter().map(|v| f64::from(*v).powi(2)).sum::<f64>() / tail.len() as f64;
+                        if power > 0.0 {
+                            near(name, Some(10.0 * power.log10()), 0.05);
+                        }
+                    }
+                    near("momentary", analysis.momentary_max, 0.05);
+                    near("short_term", analysis.short_term_max, 0.05);
+                    let spec = LoudnessSpec::new(f64::from(sr), 3.0);
+                    let mut window = LoudnessWindow::default();
+                    let reading = left.chunks(480).zip(right.chunks(480)).fold(0.0, |_, (l, r)| window.add(l, r, &spec));
+                    let want = analysis.short_term_max.unwrap();
+                    assert!((f64::from(reading) - want).abs() < 0.05, "{what} at {sr}: a part's window {reading}, analysis {want}");
+                }
+            }
+        }
     }
 
     #[test]

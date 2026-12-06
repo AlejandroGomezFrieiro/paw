@@ -64,6 +64,9 @@ pub(crate) struct Kernel {
     next_id: u64,
     /// Said once in the next result: the kernel was restarted, say.
     pub notice: Option<String>,
+    /// The kernel closed the connection: a kernel that this server started
+    /// is on its way out, and the next start waits for its exit.
+    hung_up: bool,
 }
 
 /// The user's base directories, read from the environment once. This is a
@@ -101,6 +104,7 @@ impl Kernel {
             child: None,
             next_id: 1,
             notice: None,
+            hung_up: false,
         }
     }
 
@@ -131,12 +135,23 @@ impl Kernel {
         self.runtime.clone().block_on(self.start_async())
     }
 
+    /// Start the kernel, if it is not running. After the kernel closed the
+    /// connection, wait for its exit first. The new kernel gets a new socket
+    /// file: a kernel on its way out can still hold the old one.
     async fn start_async(&mut self) -> Result<(), CallError> {
         let Some(opts) = &self.spawn else {
             return Ok(());
         };
         if let Some(child) = self.child.as_mut() {
-            match child.try_wait() {
+            let exited = if std::mem::take(&mut self.hung_up) {
+                match tokio::time::timeout(self.timeout, child.wait()).await {
+                    Ok(status) => status.map(Some),
+                    Err(_elapsed) => Ok(None),
+                }
+            } else {
+                child.try_wait()
+            };
+            match exited {
                 Ok(None) => return Ok(()),
                 Ok(Some(status)) => {
                     self.child = None;
@@ -148,6 +163,7 @@ impl Kernel {
                 Err(_) => self.child = None,
             }
         }
+        let _ = std::fs::remove_file(&self.socket);
         let mut command = Command::new(&opts.binary);
         command
             .arg("--headless")
@@ -243,10 +259,11 @@ impl Kernel {
     }
 
     async fn connect(&mut self) -> Result<(), CallError> {
-        if let Some(conn) = &self.conn
-            && !Self::stale(conn.reader.get_ref().as_ref())
-        {
-            return Ok(());
+        if let Some(conn) = &self.conn {
+            if !Self::stale(conn.reader.get_ref().as_ref()) {
+                return Ok(());
+            }
+            self.hung_up = true;
         }
         self.conn = None;
         if self.spawn.is_some() {
@@ -275,6 +292,7 @@ impl Kernel {
         let conn = self.conn.as_mut().expect("connect() leaves a connection");
         if let Err(err) = conn.writer.write_all(line.as_bytes()).await {
             self.conn = None;
+            self.hung_up = true;
             return Err(self.unavailable(err));
         }
         let mut answer = String::new();
@@ -291,6 +309,7 @@ impl Kernel {
             }
             Ok(Ok(0)) => {
                 self.conn = None;
+                self.hung_up = true;
                 return Err(self.unavailable(
                     "the kernel went away during the call (it may have crashed, or quit)",
                 ));
@@ -298,12 +317,18 @@ impl Kernel {
             Ok(Ok(_)) => {}
             Ok(Err(err)) => {
                 self.conn = None;
+                self.hung_up = true;
                 return Err(self.unavailable(err));
             }
         }
         let response: Value = serde_json::from_str(&answer)
             .map_err(|err| CallError::Unavailable(format!("bad answer from the kernel: {err}")))?;
         match response.get("error") {
+            Some(Value::String(error)) if error == paw_proto::KERNEL_GONE => {
+                self.conn = None;
+                self.hung_up = true;
+                Err(self.unavailable("the kernel went away during the call (it may have crashed, or quit)"))
+            }
             Some(Value::String(error)) => Err(CallError::Kernel(clean_error(error))),
             Some(other) if !other.is_null() => Err(CallError::Kernel(other.to_string())),
             _ => Ok(response.get("result").cloned().unwrap_or(Value::Null)),

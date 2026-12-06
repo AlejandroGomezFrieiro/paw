@@ -1,15 +1,13 @@
-//! Devices at rest sleep through silent blocks: the output is the same, bit
-//! for bit, as when every device runs every block, and they do sleep. When
-//! the song is stopped and nothing sounds, the whole engine rests.
+//! When the song is stopped and nothing sounds, the whole engine rests, and
+//! it stays awake while something can sound. `null.rs` shows that devices
+//! that sleep sound the same as devices that run every block.
 #![cfg_attr(test, expect(clippy::cast_possible_truncation, reason = "debt: pay down"))]
-#![cfg_attr(test, expect(clippy::cast_precision_loss, reason = "debt: pay down"))]
 
-use paw_engine::host::HostPath;
 use paw_engine::GraphPlan;
 use paw_engine::launch::{Launch, Target};
 use paw_engine::{
-    ClipSet, DeviceSlot, Engine, EngineHandle, MAX_BLOCK, Msg, Registry, SchedEntry, Schedule,
-    SendRt, PartRt, PartSlot,
+    DeviceSlot, Engine, EngineHandle, MAX_BLOCK, Msg, Registry, SchedEntry, Schedule,
+    PartRt, PartSlot,
 };
 use paw_types::{Attr, EventKind, Quantize};
 
@@ -17,163 +15,6 @@ use crate::common::SR;
 
 fn send(handle: &mut EngineHandle, engine: &mut Engine, msg: Msg) {
     handle.send_while(msg, engine);
-}
-
-/// Instruments and effects on four parts and a bus, playing two bars,
-/// then nothing for long enough that every tail dies away, then two bars
-/// again. Around some devices the host mixes wet and dry with a latency,
-/// and one is bypassed.
-fn project(sleep: bool) -> (Engine, EngineHandle) {
-    let (mut engine, mut handle) = Engine::new(SR).unwrap();
-    engine.set_sleep(sleep);
-    let registry = Registry::with_builtins();
-    let chains: [(u32, &[&str]); 5] = [
-        (1, &["synth", "delay", "eq"]),
-        (2, &["drums", "chorus", "utility"]),
-        (3, &["synth", "phaser", "tremolo", "gain"]),
-        (4, &["synth", "flanger"]),
-        (5, &["reverb", "delay"]),
-    ];
-    let mut next = 0;
-    let mut list = Vec::new();
-    for (n, kinds) in chains {
-        let slot = PartSlot(n);
-        send(
-            &mut handle,
-            &mut engine,
-            Msg::InsertPart {
-                slot,
-                part: PartRt::new(),
-            },
-        );
-        let mut chain = Vec::new();
-        for kind in kinds {
-            let factory = registry.get(kind).unwrap();
-            let device = factory.create(SR as f32, MAX_BLOCK).unwrap().device;
-            let dev = DeviceSlot(next);
-            next += 1;
-            send(
-                &mut handle,
-                &mut engine,
-                Msg::insert_device(dev, device),
-            );
-            if dev.0 % 3 == 1 {
-                // Half wet, and the dry signal held back 9000 frames: longer than
-                // some devices take to come to rest.
-                let base = factory.info().params.len() as u32;
-                let path = Box::new(HostPath::new(base, 9000, MAX_BLOCK));
-                send(&mut handle, &mut engine, Msg::SetHost { device: dev, path });
-                let wet = Msg::SetParam {
-                    device: dev,
-                    param: base,
-                    value: 50.0,
-                };
-                send(&mut handle, &mut engine, wet);
-            }
-            if dev.0 == 5 {
-                let bypass = Msg::SetBypass {
-                    device: dev,
-                    bypass: true,
-                };
-                send(&mut handle, &mut engine, bypass);
-            }
-            chain.push(dev);
-        }
-        send(
-            &mut handle,
-            &mut engine,
-            Msg::SetGraph { slot: slot.into(), plan: GraphPlan::serial(&chain) },
-        );
-        if n < 5 {
-            let mut clips = ClipSet::default();
-            for bars in [0.0, 64.0] {
-                for step in 0..32 {
-                    let at = bars + step as f64 * 0.25;
-                    let key = 36 + ((n as usize * 7 + step * 5) % 40) as u8;
-                    clips.push_note(at, at + 0.2, key, 0.8);
-                }
-            }
-            clips.finish();
-            let clips = Box::new(clips);
-            send(&mut handle, &mut engine, Msg::SetClips { part: slot, clips });
-        }
-        let mut entry = SchedEntry::new(slot, if n < 5 { PartSlot(5) } else { PartSlot::MASTER });
-        if n == 1 {
-            entry.sends.push(SendRt::new(PartSlot::MASTER, 0.5));
-        }
-        list.push(entry);
-    }
-    list.push(SchedEntry::new(PartSlot::MASTER, PartSlot::NONE));
-    let schedule = Box::new(Schedule::new(list, 0));
-    send(&mut handle, &mut engine, Msg::SetSchedule(schedule));
-    send(&mut handle, &mut engine, Msg::SetTempo(120.0));
-    send(&mut handle, &mut engine, Msg::Play);
-    (engine, handle)
-}
-
-/// Seventy-two beats (36 seconds) of output, in blocks of uneven sizes,
-/// and the meters of every part after each block.
-fn play(engine: &mut Engine) -> Vec<u32> {
-    let mut out = Vec::new();
-    let (mut left, mut right) = (vec![0.0f32; 700], vec![0.0f32; 700]);
-    let (mut done, mut size) = (0, 0);
-    while done < 36 * 48000 {
-        size = (size * 31 + 97) % 700 + 1;
-        engine.process(&mut left[..size], &mut right[..size]);
-        for (l, r) in left[..size].iter().zip(&right[..size]) {
-            out.push(l.to_bits());
-            out.push(r.to_bits());
-        }
-        for slot in 0..6 {
-            let (l, r) = engine.shared().meter(PartSlot(slot));
-            out.push(l.to_bits());
-            out.push(r.to_bits());
-        }
-        done += size;
-    }
-    out
-}
-
-#[test]
-fn devices_that_sleep_sound_the_same() {
-    let (mut awake, _a) = project(false);
-    let (mut asleep, _b) = project(true);
-    let want = play(&mut awake);
-    let got = play(&mut asleep);
-    assert!(
-        want.iter().any(|bits| f32::from_bits(*bits).abs() > 0.01),
-        "something sounds"
-    );
-    let first = want.iter().zip(&got).position(|(a, b)| a != b);
-    assert!(first.is_none(), "the output differs from value {first:?} on");
-    let (runs, sleeps) = awake.shared().device_blocks();
-    assert_eq!(sleeps, 0, "with sleep off, every device runs");
-    assert!(runs > 0);
-    let (runs, sleeps) = asleep.shared().device_blocks();
-    assert!(
-        sleeps > runs,
-        "through the long silence most devices sleep: {runs} runs, {sleeps} sleeps"
-    );
-}
-
-#[test]
-fn sleep_can_be_turned_off_and_on_while_playing() {
-    let (mut awake, _a) = project(false);
-    let (mut engine, mut handle) = project(true);
-    let block = |engine: &mut Engine| {
-        let (mut left, mut right) = (vec![0.0f32; 512], vec![0.0f32; 512]);
-        engine.process(&mut left, &mut right);
-        left.into_iter().chain(right).map(f32::to_bits).collect::<Vec<_>>()
-    };
-    for round in 0..3375 {
-        if round % 400 == 0 {
-            send(&mut handle, &mut engine, Msg::SetSleep(round % 800 != 0));
-        }
-        assert!(
-            block(&mut awake) == block(&mut engine),
-            "block {round} is the same"
-        );
-    }
 }
 
 /// A stopped engine with a part for each chain, each into the master.
@@ -323,40 +164,28 @@ fn a_ringing_reverb_keeps_the_engine_awake() {
     assert!(first_rest > last_run, "it rests after the reverb's last run ({last_run})");
 }
 
+/// A stopped engine with nothing in its clips stays awake, block for block
+/// the same as with sleep off, while something can sound: a device that
+/// never sleeps, a monitored input, or a count-in, whose four clicks half a
+/// second apart leave far more than eight blocks of silence between them.
 #[test]
-fn a_device_that_never_sleeps_keeps_the_engine_awake() {
-    let engine = sounds_in_full(&[&["compressor"]], 100, &[], |_, _| {});
-    assert_eq!(engine.shared().engine_rests(), 0);
-}
-
-#[test]
-fn a_monitored_input_keeps_the_engine_awake() {
+fn a_stopped_engine_stays_awake_while_something_can_sound() {
     let silent = [0.0f32; 512];
-    let engine = sounds_in_full(&[&[]], 100, &silent, |engine, h| {
-        let input = Msg::SetInput {
-            part: PartSlot(1),
-            first: 0,
-            channels: 1,
-            monitor: true,
-            armed: false,
-        };
-        send(h, engine, input);
-    });
-    assert_eq!(engine.shared().engine_rests(), 0);
-}
-
-#[test]
-fn a_count_in_keeps_the_engine_awake() {
-    // Four clicks half a second apart: much more than eight blocks of
-    // silence between them.
-    let engine = sounds_in_full(&[&["synth"]], 180, &[], |engine, h| {
-        let count = Msg::CountIn {
-            frames: 96000,
-            every: 24000.0,
-            clicks: 4,
-            per_bar: 4,
-        };
-        send(h, engine, count);
-    });
-    assert_eq!(engine.shared().engine_rests(), 0);
+    let monitor = |engine: &mut Engine, h: &mut EngineHandle| {
+        send(h, engine, Msg::SetInput { part: PartSlot(1), first: 0, channels: 1, monitor: true, armed: false });
+    };
+    let count_in = |engine: &mut Engine, h: &mut EngineHandle| {
+        send(h, engine, Msg::CountIn { frames: 96000, every: 24000.0, clicks: 4, per_bar: 4 });
+    };
+    type Setup = fn(&mut Engine, &mut EngineHandle);
+    type Case<'a> = (&'a str, &'a [&'a str], usize, &'a [f32], Setup);
+    let cases: [Case; 3] = [
+        ("a device that never sleeps", &["compressor"], 100, &[], |_, _| {}),
+        ("a monitored input", &[], 100, &silent, monitor),
+        ("a count-in", &["synth"], 180, &[], count_in),
+    ];
+    for (what, chain, blocks, input, setup) in cases {
+        let engine = sounds_in_full(&[chain], blocks, input, setup);
+        assert_eq!(engine.shared().engine_rests(), 0, "{what} keeps the engine awake");
+    }
 }

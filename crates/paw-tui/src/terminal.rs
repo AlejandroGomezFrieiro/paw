@@ -25,6 +25,8 @@ use crate::graphics::Graphics;
 use crate::keys;
 use crate::stdio::{self, Screen};
 
+#[cfg(test)]
+mod emulator;
 mod signals;
 mod writer;
 
@@ -483,17 +485,8 @@ fn mouse_event(mouse: MouseEvent, cell: Option<(u16, u16)>) -> InputEvent {
 
 #[cfg(test)]
 mod tests {
+    use super::emulator::PLAIN;
     use super::*;
-    use crossterm::style::{Attribute, Color as TermColor, SetAttribute, SetBackgroundColor, SetForegroundColor};
-    use paw_core::grid::Cell;
-
-    fn term_color(color: Color) -> TermColor {
-        match color {
-            Color::Default => TermColor::Reset,
-            Color::Indexed(index) => TermColor::AnsiValue(index),
-            Color::Rgb(r, g, b) => TermColor::Rgb { r, g, b },
-        }
-    }
 
     #[test]
     fn control_and_a_bracket_is_that_key_not_a_digit() {
@@ -503,192 +496,6 @@ mod tests {
         assert_eq!(ctrl('w').as_deref(), Some("<C-w>"));
         let five = key_notation(KeyEvent::new(KeyCode::Char('5'), KeyModifiers::NONE));
         assert_eq!(five.as_deref(), Some("5"));
-    }
-
-    /// A terminal for the tests: what is written replayed onto a screen of
-    /// cells, as a terminal shows it. It knows what paw writes: the
-    /// cursor's moves, SGR, clearing; the rest is passed over.
-    struct Screen {
-        width: usize,
-        cells: Vec<(char, Pen)>,
-        at: (usize, usize),
-        pen: Pen,
-    }
-
-    const PLAIN: Pen = (Color::Default, Color::Default, 0);
-
-    fn wide(c: char) -> bool {
-        matches!(c as u32, 0x1100..=0x115F | 0x2E80..=0xA4CF | 0xAC00..=0xD7A3 | 0xF900..=0xFAFF | 0xFF00..=0xFF60)
-    }
-
-    impl Screen {
-        fn new(width: usize, height: usize) -> Screen {
-            Screen { width, cells: vec![(' ', PLAIN); width * height], at: (0, 0), pen: PLAIN }
-        }
-
-        fn feed(&mut self, bytes: &[u8]) {
-            let text = std::str::from_utf8(bytes).expect("UTF-8");
-            let mut chars = text.chars().peekable();
-            while let Some(c) = chars.next() {
-                if c == '\x1b' {
-                    if chars.next() != Some('[') {
-                        continue;
-                    }
-                    let mut params = String::new();
-                    let mut last = ' ';
-                    for n in chars.by_ref() {
-                        if ('@'..='~').contains(&n) {
-                            last = n;
-                            break;
-                        }
-                        params.push(n);
-                    }
-                    self.csi(&params, last);
-                    continue;
-                }
-                let (x, y) = self.at;
-                self.cells[y * self.width + x] = (c, self.pen);
-                if wide(c) {
-                    self.cells[y * self.width + x + 1] = ('\0', self.pen);
-                }
-                self.at.0 += if wide(c) { 2 } else { 1 };
-            }
-        }
-
-        fn csi(&mut self, params: &str, last: char) {
-            match last {
-                'H' => {
-                    let mut it = params.split(';').map(|p| p.parse::<usize>().unwrap_or(1));
-                    let (row, col) = (it.next().unwrap_or(1), it.next().unwrap_or(1));
-                    self.at = (col - 1, row - 1);
-                }
-                'J' if params == "2" => self.cells.fill((' ', PLAIN)),
-                'm' => {
-                    let numbers: Vec<u32> = params.split(';').map(|p| p.parse().unwrap_or(0)).collect();
-                    let mut it = numbers.into_iter();
-                    while let Some(n) = it.next() {
-                        let colour = |it: &mut std::vec::IntoIter<u32>| match it.next() {
-                            Some(5) => Color::Indexed(it.next().unwrap() as u8),
-                            Some(2) => Color::Rgb(it.next().unwrap() as u8, it.next().unwrap() as u8, it.next().unwrap() as u8),
-                            other => panic!("a colour of kind {other:?}"),
-                        };
-                        let pen = &mut self.pen;
-                        match n {
-                            0 => *pen = PLAIN,
-                            1 => pen.2 |= grid::BOLD,
-                            2 => pen.2 |= grid::DIM,
-                            3 => pen.2 |= grid::ITALIC,
-                            4 => pen.2 |= grid::UNDERLINE,
-                            7 => pen.2 |= grid::REVERSE,
-                            9 => pen.2 |= grid::STRIKE,
-                            22 => pen.2 &= !(grid::BOLD | grid::DIM),
-                            23 => pen.2 &= !grid::ITALIC,
-                            24 => pen.2 &= !grid::UNDERLINE,
-                            27 => pen.2 &= !grid::REVERSE,
-                            29 => pen.2 &= !grid::STRIKE,
-                            39 => pen.0 = Color::Default,
-                            49 => pen.1 = Color::Default,
-                            38 => pen.0 = colour(&mut it),
-                            48 => pen.1 = colour(&mut it),
-                            other => panic!("SGR {other}"),
-                        }
-                    }
-                }
-                _ => {}
-            }
-        }
-
-        /// Whether it shows `grid`, each cell with its style.
-        fn shows(&self, grid: &Grid) -> Result<(), String> {
-            for (i, cell) in grid.cells.iter().enumerate() {
-                if cell.ch == '\0' {
-                    continue;
-                }
-                let (ch, pen) = self.cells[i];
-                if (ch, pen) != (cell.ch, (cell.fg, cell.bg, cell.attrs)) {
-                    return Err(format!("cell {i}: {:?} shown as {:?}", (cell.ch, cell.fg, cell.bg, cell.attrs), (ch, pen)));
-                }
-            }
-            Ok(())
-        }
-    }
-
-    /// Frames as a view's would be: rows of text in a few styles, the
-    /// cursor's row and a meter changing from one to the next, with bold,
-    /// dim and the rest coming and going, and a wide character.
-    fn frames() -> Vec<Grid> {
-        let colours = [Color::Default, Color::Rgb(0x20, 0x24, 0x2d), Color::Rgb(0xe3, 0xcf, 0x4f), Color::Indexed(4), Color::Rgb(0x6f, 0xbf, 0x73)];
-        let mut seed = 7u32;
-        let mut next = move || {
-            seed = seed.wrapping_mul(1_103_515_245).wrapping_add(12345);
-            (seed >> 16) as usize
-        };
-        let (width, height) = (60u16, 12u16);
-        let mut out = Vec::new();
-        let mut grid = Grid::new(width, height);
-        for frame in 0..40 {
-            for _ in 0..if frame == 0 { 400 } else { 30 } {
-                let at = next() % grid.cells.len();
-                if grid.cells[at].ch == '\0' || grid.cells.get(at + 1).is_some_and(|c| c.ch == '\0') {
-                    continue;
-                }
-                grid.cells[at] = Cell {
-                    ch: ['a', 'b', '─', '▆', ' ', 'x'][next() % 6],
-                    fg: colours[next() % colours.len()],
-                    bg: colours[next() % colours.len()],
-                    attrs: (next() % 64) as u8 & if next() % 3 == 0 { 0xff } else { grid::BOLD | grid::DIM },
-                };
-            }
-            if frame % 7 == 0 {
-                let at = (frame as usize % 10) * 2 + width as usize;
-                grid.cells[at] = Cell { ch: '漢', ..Cell::default() };
-                grid.cells[at + 1] = Cell { ch: '\0', ..Cell::default() };
-            }
-            out.push(grid.clone());
-        }
-        out
-    }
-
-    /// What paw wrote before it sent only the changes: a reset, both
-    /// colours and every attribute at each change of style.
-    fn whole_pen(out: &mut Vec<u8>, _from: Option<Pen>, to: Pen) {
-        queue!(out, SetAttribute(Attribute::Reset), SetForegroundColor(term_color(to.0)), SetBackgroundColor(term_color(to.1))).unwrap();
-        for (bit, attribute) in [
-            (grid::BOLD, Attribute::Bold),
-            (grid::DIM, Attribute::Dim),
-            (grid::ITALIC, Attribute::Italic),
-            (grid::UNDERLINE, Attribute::Underlined),
-            (grid::REVERSE, Attribute::Reverse),
-            (grid::STRIKE, Attribute::CrossedOut),
-        ] {
-            if to.2 & bit != 0 {
-                queue!(out, SetAttribute(attribute)).unwrap();
-            }
-        }
-    }
-
-    #[test]
-    fn only_what_changed_of_the_style_is_sent_and_the_screen_is_the_same() {
-        let frames = frames();
-        let (mut screen, mut whole) = (Screen::new(60, 12), Screen::new(60, 12));
-        let (mut bytes, mut whole_bytes) = (0, 0);
-        let mut shown: Option<&Grid> = None;
-        for (i, grid) in frames.iter().enumerate() {
-            let mut out = Vec::new();
-            write_cells(&mut out, shown, grid, None, &mut [], write_pen);
-            out.extend_from_slice(b"\x1b[0m");
-            screen.feed(&out);
-            bytes += out.len();
-            screen.shows(grid).unwrap_or_else(|err| panic!("frame {i}: {err}"));
-            let mut out = Vec::new();
-            write_cells(&mut out, shown, grid, None, &mut [], whole_pen);
-            out.extend_from_slice(b"\x1b[0m");
-            whole.feed(&out);
-            whole_bytes += out.len();
-            assert_eq!(screen.cells, whole.cells, "frame {i}: the same screen as before");
-            shown = Some(grid);
-        }
-        assert!(bytes * 10 < whole_bytes * 9, "{bytes} bytes against {whole_bytes}: a tenth fewer at least");
     }
 
     #[test]

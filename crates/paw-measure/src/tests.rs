@@ -104,67 +104,72 @@ fn k_weighting_matches_the_table_in_bs1770_at_48k() {
     }
 }
 
-#[test]
-fn tech_3341_case_1_and_2_steady_sines() {
-    // Case 1: 1 kHz stereo sine at -23 dBFS reads -23.0 for M, S and I.
-    let a = Signal::new(48_000.0).sine(1000.0, -23.0, 20.0).run();
-    near(a.integrated.unwrap(), -23.0, 0.1, "case 1 integrated");
-    near(a.momentary_max.unwrap(), -23.0, 0.1, "case 1 momentary max");
-    near(
-        a.short_term_max.unwrap(),
-        -23.0,
-        0.1,
-        "case 1 short-term max",
-    );
-    // Case 2: the same at -33 dBFS reads -33.0.
-    let a = Signal::new(48_000.0).sine(1000.0, -33.0, 20.0).run();
-    near(a.integrated.unwrap(), -33.0, 0.1, "case 2 integrated");
-}
+/// A stretch of a 1 kHz sine at a level in dBFS, or of silence, for a time
+/// in seconds.
+type Stretch = (Option<f64>, f64);
 
-#[test]
-fn tech_3341_cases_3_to_5_gating() {
-    // Case 3: -36, -23, -36 dBFS for 10, 60, 10 s: the quiet parts fall
-    // under the relative gate and the programme reads -23.0.
-    let a = Signal::new(48_000.0)
-        .sine(1000.0, -36.0, 10.0)
-        .sine(1000.0, -23.0, 60.0)
-        .sine(1000.0, -36.0, 10.0)
-        .run();
-    near(a.integrated.unwrap(), -23.0, 0.1, "case 3");
-    // Case 4: -72, -36, -23, -36, -72 for 10, 10, 60, 10, 10 s: the -72
-    // parts fall under the absolute gate as well.
-    let a = Signal::new(48_000.0)
-        .sine(1000.0, -72.0, 10.0)
-        .sine(1000.0, -36.0, 10.0)
-        .sine(1000.0, -23.0, 60.0)
-        .sine(1000.0, -36.0, 10.0)
-        .sine(1000.0, -72.0, 10.0)
-        .run();
-    near(a.integrated.unwrap(), -23.0, 0.1, "case 4");
-    // Case 5: -26, -20, -26 for 20, 20.1, 20 s: nothing is gated and the
-    // energy mean is -23.0.
-    let a = Signal::new(48_000.0)
-        .sine(1000.0, -26.0, 20.0)
-        .sine(1000.0, -20.0, 20.1)
-        .sine(1000.0, -26.0, 20.0)
-        .run();
-    near(a.integrated.unwrap(), -23.0, 0.1, "case 5");
-}
+/// A case: what it is, its stretches, the integrated loudness or `None`
+/// for none, the tolerance, and whether it is steady.
+type Case = (&'static str, &'static [Stretch], Option<f64>, f64, bool);
 
+/// The integrated loudness of the cases of EBU Tech 3341 that are made of
+/// 1 kHz sines, and of the gates around them. A steady case also reads its
+/// level as the maximum of the momentary and the short-term loudness.
 #[test]
-fn the_absolute_gate_ignores_material_under_minus_70() {
-    let a = Signal::new(48_000.0).sine(1000.0, -75.0, 10.0).run();
-    assert_eq!(a.integrated, None, "nothing passes the gate");
-    // Silence around a tone is gated out. The three blocks at each edge that
-    // hold 3/4, 1/2 and 1/4 of tone pass the gates, as the standard has it:
-    // 97 whole blocks and 6 partial ones average 100/103 of the tone's power.
-    let a = Signal::new(48_000.0)
-        .silence(5.0)
-        .sine(1000.0, -23.0, 10.0)
-        .silence(5.0)
-        .run();
-    let want = -23.0 + 10.0 * (100.0f64 / 103.0).log10();
-    near(a.integrated.unwrap(), want, 0.02, "silence is gated out");
+fn tech_3341_integrated_loudness_and_its_gates() {
+    let edges = -23.0 + 10.0 * (100.0f64 / 103.0).log10();
+    let cases: &[Case] = &[
+        ("case 1: a sine at -23 dBFS", &[(Some(-23.0), 20.0)], Some(-23.0), 0.1, true),
+        ("case 2: a sine at -33 dBFS", &[(Some(-33.0), 20.0)], Some(-33.0), 0.1, false),
+        (
+            "case 3: the quiet parts fall under the relative gate",
+            &[(Some(-36.0), 10.0), (Some(-23.0), 60.0), (Some(-36.0), 10.0)],
+            Some(-23.0),
+            0.1,
+            false,
+        ),
+        (
+            "case 4: the parts at -72 fall under the absolute gate as well",
+            &[(Some(-72.0), 10.0), (Some(-36.0), 10.0), (Some(-23.0), 60.0), (Some(-36.0), 10.0), (Some(-72.0), 10.0)],
+            Some(-23.0),
+            0.1,
+            false,
+        ),
+        (
+            "case 5: nothing is gated and the energy mean is -23",
+            &[(Some(-26.0), 20.0), (Some(-20.0), 20.1), (Some(-26.0), 20.0)],
+            Some(-23.0),
+            0.1,
+            false,
+        ),
+        ("a sine under -70: nothing passes the absolute gate", &[(Some(-75.0), 10.0)], None, 0.0, false),
+        (
+            "silence around a tone is gated out, but the 6 blocks at its edges that hold some tone pass: 100/103 of its power",
+            &[(None, 5.0), (Some(-23.0), 10.0), (None, 5.0)],
+            Some(edges),
+            0.02,
+            false,
+        ),
+    ];
+    for (what, stretches, want, tolerance, steady) in cases {
+        let mut signal = Signal::new(48_000.0);
+        for (level, seconds) in *stretches {
+            signal = match level {
+                Some(dbfs) => signal.sine(1000.0, *dbfs, *seconds),
+                None => signal.silence(*seconds),
+            };
+        }
+        let a = signal.run();
+        let Some(want) = want else {
+            assert_eq!(a.integrated, None, "{what}");
+            continue;
+        };
+        near(a.integrated.unwrap(), *want, *tolerance, what);
+        if *steady {
+            near(a.momentary_max.unwrap(), *want, *tolerance, &format!("{what}: momentary max"));
+            near(a.short_term_max.unwrap(), *want, *tolerance, &format!("{what}: short-term max"));
+        }
+    }
 }
 
 #[test]

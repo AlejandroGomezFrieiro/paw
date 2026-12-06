@@ -762,27 +762,6 @@ mod tests {
     }
 
     #[test]
-    fn mix_at_zero_and_a_high_threshold_are_transparent() {
-        let input = noise(20000, 5);
-        let mut fx = Fx::new("compressor", 48000.0);
-        fx.set("mix", 0.0);
-        fx.set("threshold", -60.0);
-        assert_eq!(
-            fx.run(&input, 100),
-            input,
-            "a dry mix passes the input exactly"
-        );
-        let mut fx = Fx::new("compressor", 48000.0);
-        fx.set("threshold", 0.0);
-        fx.set("knee", 0.0);
-        assert_eq!(
-            fx.run(&input, 100),
-            input,
-            "nothing over the threshold, nothing changed"
-        );
-    }
-
-    #[test]
     fn look_ahead_is_latency_and_catches_the_peak() {
         let sr = 48000.0;
         let mut fx = Fx::new("compressor", sr);

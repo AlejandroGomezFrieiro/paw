@@ -12,7 +12,7 @@
 use std::io::{BufRead, BufReader};
 use std::path::PathBuf;
 use std::process::{Child, Stdio};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use paw_core::grid::Grid;
 use paw_core::rpc::{Connection, Wire};
@@ -97,18 +97,31 @@ impl Instance {
     }
 }
 
-/// The next event called `name`, within a generous while.
+/// The next event called `name`. The stall guard of nextest ends a test
+/// that waits for an event that never comes.
 fn event(connection: &Connection, name: &str) -> Value {
-    let until = Instant::now() + Duration::from_secs(20);
-    while let Ok((got, payload)) = connection
-        .events
-        .recv_timeout(until.saturating_duration_since(Instant::now()))
-    {
+    loop {
+        let (got, payload) = connection.events.recv().expect("the connection is open");
         if got == name {
             return payload;
         }
     }
-    panic!("no `{name}` event arrived");
+}
+
+/// Ask the kernel `code` until it answers `want`: the kernel waits a turn
+/// of its loop between two questions. The stall guard of nextest ends a
+/// wait that never ends.
+fn until_kernel(connection: &mut Connection, code: &str, want: &Value) {
+    while connection.call("eval", json!([code])).unwrap() != *want {
+        connection.call("eval", json!(["paw.api.wait(20)"])).unwrap();
+    }
+}
+
+/// Move the manual clock of the kernel by `ms`, in turns of `step` ms.
+fn wait_in_steps(connection: &mut Connection, ms: u64, step: u64) {
+    for _ in 0..ms / step {
+        connection.call("eval", json!([format!("paw.api.wait({step})")])).unwrap();
+    }
 }
 
 /// A barrier: `frontend.sync` answers after the kernel pushed all that was
@@ -189,6 +202,45 @@ fn each_request_is_a_turn_of_its_own() {
 }
 
 #[test]
+fn lua_that_runs_away_over_the_socket_is_stopped_and_errors_are_plain() {
+    let instance = start("runaway");
+    let mut c = Connection::unix(&instance.socket).unwrap();
+    c.call("eval", json!(["paw.opt.lua_limit = 300"])).unwrap();
+    c.call("eval", json!(["paw.command('zz_spin', function() while true do end end)"])).unwrap();
+    c.call(
+        "eval",
+        json!(["paw.keymap.set('gZ', function() while true do end end, { view = 'arrange' })"]),
+    )
+    .unwrap();
+    // Each way in: code, a command, keys. Each is stopped, and the instance
+    // answers again afterwards.
+    for (method, params) in [
+        ("eval", json!(["while true do end"])),
+        ("cmd", json!(["zz_spin"])),
+        ("keys", json!(["gZ"])),
+    ] {
+        let outcome = c.call(method, params);
+        if let Err(err) = outcome {
+            assert!(err.to_string().contains("ran for more than"), "{method}: {err}");
+        }
+        assert_eq!(c.call("eval", json!(["return 2 + 2"])).unwrap(), json!(4), "after {method}");
+    }
+    // Errors are their message, as docs/reference/protocol.md shows them.
+    let mut error = |method: &str, params: Value| c.call(method, params).unwrap_err().to_string();
+    let told = [
+        (error("no_such_method", json!([])), "no method `no_such_method`"),
+        (error("eval", json!(["error('boom')"])), "boom"),
+        (error("clip_notes", json!([999])), "no clip 999"),
+        (error("eval", json!(["paw.parts("])), "rpc:1: unexpected symbol near '<eof>'"),
+        (error("eval", json!([7])), "`eval` takes the code to run, as a string"),
+    ];
+    for (got, want) in told {
+        assert!(got.ends_with(want), "{got}");
+        assert!(!got.contains("stack traceback") && !got.contains("runtime error"), "{got}");
+    }
+}
+
+#[test]
 fn the_network_wants_tls_and_the_token() {
     let instance = start("token");
     let mut good = instance.tcp().unwrap();
@@ -242,6 +294,51 @@ fn in_the_clear_only_when_asked_and_still_with_the_token() {
     assert!(answer["error"].as_str().unwrap().contains("hello"), "{answer}");
     assert!(lines.next().is_none(), "and the connection is closed");
     assert_eq!(good.call("eval", json!(["return 'still here'"])).unwrap(), json!("still here"));
+}
+
+#[test]
+fn connections_that_misbehave_are_closed_and_the_kernel_goes_on() {
+    use std::io::{Read, Write};
+    use std::net::TcpStream;
+    use std::os::unix::net::UnixStream;
+    // What is checked here happens before the token is shown, the same
+    // with TLS or without; in the clear it can be done by hand.
+    let instance = start_with("rude", None, &["--no-tls"]);
+    let mut good = Connection::unix(&instance.socket).unwrap();
+    let open = |good: &mut Connection| {
+        good.call("eval", json!(["return #paw.api.rpc_clients()"])).unwrap().as_u64().unwrap()
+    };
+    assert_eq!(open(&mut good), 1);
+
+    // One that says more than a greeting may hold before showing the token.
+    let mut long = TcpStream::connect(&instance.address).unwrap();
+    long.set_read_timeout(Some(Duration::from_secs(20))).unwrap();
+    // (Just past the limit: all of it is taken in, so the answer is not
+    // lost to a connection reset.)
+    let _ = long.write_all(&vec![b'x'; 4097]);
+    let mut said = String::new();
+    let _ = long.read_to_string(&mut said);
+    assert!(said.contains("too long"), "it is told why and closed: {said}");
+
+    // One that connects and says nothing is not kept.
+    let mut silent = TcpStream::connect(&instance.address).unwrap();
+    silent.set_read_timeout(Some(Duration::from_secs(30))).unwrap();
+    let mut said = String::new();
+    // The end of the stream, not the read timeout: the instance closed it.
+    let read = silent.read_to_string(&mut said);
+    assert!(said.contains("nonce"), "it was greeted: {said}");
+    assert!(read.is_ok(), "and then let go: {read:?}");
+
+    // One that asks for a great deal and reads none of it.
+    let mut deaf = UnixStream::connect(&instance.socket).unwrap();
+    for _ in 0..80 {
+        let request = json!({ "id": 1, "method": "eval", "params": ["return string.rep('x', 2 ^ 20)"] });
+        if writeln!(deaf, "{request}").is_err() {
+            break;
+        }
+    }
+    until_kernel(&mut good, "return #paw.api.rpc_clients()", &json!(1));
+    assert_eq!(good.call("eval", json!(["return 2 + 2"])).unwrap(), json!(4));
 }
 
 #[test]
@@ -338,7 +435,7 @@ fn a_watching_frontend_is_sent_what_changed_and_nothing_when_nothing_did() {
 
 #[test]
 fn a_window_is_sent_what_moves_at_its_own_pace_and_an_edit_at_once() {
-    let instance = start("pace");
+    let instance = start_with("pace", None, &["--clock", "manual", "--audio", "step"]);
     let mut c = Connection::unix(&instance.socket).unwrap();
     c.call("eval", json!(["paw.add_part({ name = 'one' }):add_clip({ start = 0, length = 64 })"])).unwrap();
     c.call("frontend.watch", json!([])).unwrap();
@@ -347,43 +444,30 @@ fn a_window_is_sent_what_moves_at_its_own_pace_and_an_edit_at_once() {
     c.notify("frontend.pace", json!([100])).unwrap();
     sync(&mut c);
     c.call("cmd", json!(["transport.play"])).unwrap();
-    event(&c, "scene.live");
-    let (mut states, mut lives) = (0, 0);
-    let until = Instant::now() + Duration::from_secs(2);
-    while let Ok((name, _)) = c.events.recv_timeout(until.saturating_duration_since(Instant::now())) {
-        match name.as_str() {
-            "frontend.state" => states += 1,
-            "scene.live" => lives += 1,
-            _ => {}
-        }
-    }
-    assert!((12..=26).contains(&states), "about ten states a second: {states} in 2 s");
-    assert!((12..=26).contains(&lives), "and as many live values: {lives} in 2 s");
+    wait_in_steps(&mut c, 200, 50);
+    let (_, pushed) = pushed_by(&mut c, |c| wait_in_steps(c, 2000, 2000));
+    let count = |kind: &str| pushed.iter().filter(|(name, _)| name == kind).count();
+    let (sent, lives) = (count("frontend.state"), count("scene.live"));
+    assert!((19..=22).contains(&sent), "ten states a second: {sent} in 2 s");
+    assert!((19..=22).contains(&lives), "and as many live values: {lives} in 2 s");
     // Stopped, once the state and the live values said so, the kernel sends
     // nothing. The clip is silent, so no meter has to fall first.
-    c.call("cmd", json!(["transport.stop"])).unwrap();
-    let (mut state_stopped, mut live_stopped) = (false, false);
-    while !(state_stopped && live_stopped) {
-        let (name, payload) = c.events.recv().expect("the connection is open");
-        let stopped = payload["playing"] == false;
-        match name.as_str() {
-            "frontend.state" => state_stopped |= stopped,
-            "scene.live" => live_stopped |= stopped,
-            _ => {}
-        }
+    let (_, pushed) = pushed_by(&mut c, |c| {
+        c.call("cmd", json!(["transport.stop"])).unwrap();
+        wait_in_steps(c, 200, 50);
+    });
+    for kind in ["frontend.state", "scene.live"] {
+        let last = pushed.iter().rev().find(|(name, _)| name == kind).map(|(_, payload)| &payload["playing"]);
+        assert_eq!(last, Some(&json!(false)), "the last {kind} says the song stopped: {pushed:?}");
     }
-    let (_, pushed) = pushed_by(&mut c, |_| {});
+    let (_, pushed) = pushed_by(&mut c, |c| wait_in_steps(c, 1000, 50));
     assert!(pushed.is_empty(), "nothing once the song stopped: {pushed:?}");
     // An edit is sent after its turn, without waiting for the next tick.
-    let asked = Instant::now();
-    c.call("eval", json!(["paw.add_part({ name = 'two' })"])).unwrap();
-    loop {
-        let state = event(&c, "frontend.state");
-        if state["sections"]["parts"][1]["name"] == "two" {
-            break;
-        }
-    }
-    assert!(asked.elapsed() < Duration::from_millis(500), "at once: {:?}", asked.elapsed());
+    let (_, pushed) = pushed_by(&mut c, |c| {
+        c.call("eval", json!(["paw.add_part({ name = 'two' })"])).unwrap();
+    });
+    let sent = states(&pushed).iter().any(|state| state["sections"]["parts"][1]["name"] == "two");
+    assert!(sent, "the edit is sent at once: {pushed:?}");
 }
 
 /// A window's scene as a frontend keeps it, its patches applied, and what
@@ -503,7 +587,6 @@ fn a_big_drawing_is_fetched_once_by_its_key_and_live_values_are_pushed() {
 /// The screen a terminal attached over `c` shows, as lines of text, once
 /// `ready` says it holds what is waited for.
 fn screen(c: &Connection, grid: &mut Grid, ready: impl Fn(&str) -> bool) -> String {
-    let until = Instant::now() + Duration::from_secs(20);
     loop {
         let text: String = grid
             .cells
@@ -513,13 +596,9 @@ fn screen(c: &Connection, grid: &mut Grid, ready: impl Fn(&str) -> bool) -> Stri
         if ready(&text) {
             return text;
         }
-        let wait = until.saturating_duration_since(Instant::now());
-        match c.events.recv_timeout(wait) {
-            Ok((name, payload)) if name == "ui.grid" => {
-                paw_core::remote::apply(grid, &payload).unwrap();
-            }
-            Ok(_) => {}
-            Err(_) => panic!("the screen never showed what was waited for:\n{text}"),
+        let (name, payload) = c.events.recv().unwrap_or_else(|_| panic!("the screen never showed what was waited for:\n{text}"));
+        if name == "ui.grid" {
+            paw_core::remote::apply(grid, &payload).unwrap();
         }
     }
 }
@@ -551,100 +630,6 @@ fn a_terminal_attaches_to_a_kernel_without_one_types_and_leaves() {
     event(&c, "ui.detached");
     assert_eq!(c.call("eval", json!(["return paw.api.ui_attached()"])).unwrap(), json!(false));
     assert_eq!(c.call("eval", json!(["return #paw.parts()"])).unwrap(), json!(2));
-}
-
-#[test]
-fn connections_that_misbehave_are_closed_and_the_kernel_goes_on() {
-    use std::io::{Read, Write};
-    use std::net::TcpStream;
-    use std::os::unix::net::UnixStream;
-    // What is checked here happens before the token is shown, the same
-    // with TLS or without; in the clear it can be done by hand.
-    let instance = start_with("rude", None, &["--no-tls"]);
-    let mut good = Connection::unix(&instance.socket).unwrap();
-    let open = |good: &mut Connection| {
-        good.call("eval", json!(["return #paw.api.rpc_clients()"])).unwrap().as_u64().unwrap()
-    };
-    assert_eq!(open(&mut good), 1);
-
-    // One that says more than a greeting may hold before showing the token.
-    let mut long = TcpStream::connect(&instance.address).unwrap();
-    long.set_read_timeout(Some(Duration::from_secs(20))).unwrap();
-    // (Just past the limit: all of it is taken in, so the answer is not
-    // lost to a connection reset.)
-    let _ = long.write_all(&vec![b'x'; 4097]);
-    let mut said = String::new();
-    let _ = long.read_to_string(&mut said);
-    assert!(said.contains("too long"), "it is told why and closed: {said}");
-
-    // One that connects and says nothing is not kept.
-    let mut silent = TcpStream::connect(&instance.address).unwrap();
-    silent.set_read_timeout(Some(Duration::from_secs(30))).unwrap();
-    let mut said = String::new();
-    // The end of the stream, not the read timeout: the instance closed it.
-    let read = silent.read_to_string(&mut said);
-    assert!(said.contains("nonce"), "it was greeted: {said}");
-    assert!(read.is_ok(), "and then let go: {read:?}");
-
-    // One that asks for a great deal and reads none of it.
-    let mut deaf = UnixStream::connect(&instance.socket).unwrap();
-    for _ in 0..80 {
-        let request = json!({ "id": 1, "method": "eval", "params": ["return string.rep('x', 2 ^ 20)"] });
-        if writeln!(deaf, "{request}").is_err() {
-            break;
-        }
-    }
-    let until = Instant::now() + Duration::from_secs(30);
-    while open(&mut good) != 1 && Instant::now() < until {
-        std::thread::sleep(Duration::from_millis(50));
-    }
-    assert_eq!(open(&mut good), 1, "only the well-behaved connection is left");
-    assert_eq!(good.call("eval", json!(["return 2 + 2"])).unwrap(), json!(4));
-}
-
-#[test]
-fn lua_that_runs_away_over_the_socket_is_stopped_and_errors_are_plain() {
-    let instance = start("runaway");
-    let mut c = Connection::unix(&instance.socket).unwrap();
-    c.call("eval", json!(["paw.opt.lua_limit = 300"])).unwrap();
-    c.call("eval", json!(["paw.command('zz_spin', function() while true do end end)"])).unwrap();
-    c.call(
-        "eval",
-        json!(["paw.keymap.set('gZ', function() while true do end end, { view = 'arrange' })"]),
-    )
-    .unwrap();
-    // Each way in: code, a command, keys. Each is stopped, and the instance
-    // answers again afterwards.
-    for (method, params) in [
-        ("eval", json!(["while true do end"])),
-        ("cmd", json!(["zz_spin"])),
-        ("keys", json!(["gZ"])),
-    ] {
-        let outcome = c.call(method, params);
-        if let Err(err) = outcome {
-            assert!(err.to_string().contains("ran for more than"), "{method}: {err}");
-        }
-        assert_eq!(c.call("eval", json!(["return 2 + 2"])).unwrap(), json!(4), "after {method}");
-    }
-    // Errors are their message, as docs/reference/protocol.md shows them.
-    let mut error = |method: &str, params: Value| c.call(method, params).unwrap_err().to_string();
-    let told = [
-        (error("no_such_method", json!([])), "no method `no_such_method`"),
-        (error("eval", json!(["error('boom')"])), "boom"),
-        (error("clip_notes", json!([999])), "no clip 999"),
-        (error("eval", json!(["paw.parts("])), "rpc:1: unexpected symbol near '<eof>'"),
-        (error("eval", json!([7])), "`eval` takes the code to run, as a string"),
-    ];
-    for (got, want) in told {
-        assert!(got.ends_with(want), "{got}");
-        assert!(!got.contains("stack traceback") && !got.contains("runtime error"), "{got}");
-    }
-}
-
-fn type_keys(c: &mut Connection, keys: &[&str]) {
-    for key in keys {
-        c.notify("ui.input", json!([{ "key": key }])).unwrap();
-    }
 }
 
 #[test]
@@ -681,11 +666,13 @@ fn two_terminals_attached_have_a_seat_each_in_one_project() {
     let seats = |c: &mut Connection| c.call("eval", json!(["return #paw.seats.list()"])).unwrap();
     assert_eq!(seats(&mut ctl), json!(3));
     drop(a);
-    let until = Instant::now() + Duration::from_secs(20);
-    while seats(&mut ctl) != json!(2) && Instant::now() < until {
-        std::thread::sleep(Duration::from_millis(50));
+    until_kernel(&mut ctl, "return #paw.seats.list()", &json!(2));
+}
+
+fn type_keys(c: &mut Connection, keys: &[&str]) {
+    for key in keys {
+        c.notify("ui.input", json!([{ "key": key }])).unwrap();
     }
-    assert_eq!(seats(&mut ctl), json!(2));
 }
 
 #[test]
@@ -768,7 +755,7 @@ fn a_file_from_the_clients_disk_is_sent_and_imported() {
 
 #[test]
 fn the_instances_sound_is_heard_where_the_client_is() {
-    let instance = start("listen");
+    let instance = start_with("listen", None, &["--clock", "manual", "--audio", "step"]);
     let mut c = instance.tcp().unwrap();
     // A long note on a synth, playing, on the null device.
     c.call(
@@ -779,25 +766,28 @@ fn the_instances_sound_is_heard_where_the_client_is() {
     )
     .unwrap();
     let heard = instance.dir.join("heard.wav");
-    let player = paw_listen::Player::file(&heard, 48000).unwrap();
+    let player = paw_listen::Player::stepped_file(&heard, 48000).unwrap();
     let answer = c.call("monitor.listen", json!([])).unwrap();
     assert_eq!(answer["format"], "s16le");
     assert_eq!(answer["rate"], json!(24000));
-    let until = Instant::now() + Duration::from_secs(3);
-    let mut frames = 0;
-    let mut last = 0;
-    while Instant::now() < until {
-        if let Ok((name, payload)) = c.events.recv_timeout(Duration::from_millis(100))
-            && name == "audio.frame"
-        {
-            let seq = payload["seq"].as_u64().unwrap();
-            assert!(last == 0 || seq == last + 1, "frames in order: {last} then {seq}");
-            last = seq;
-            frames += 1;
-            player.push(&payload).unwrap();
+    let mut frames = Vec::new();
+    for half in 1..=6 {
+        wait_in_steps(&mut c, 500, 20);
+        while frames.len() < half * 25 - 2 {
+            let (name, payload) = c.events.recv().expect("the connection is open");
+            if name == "audio.frame" {
+                frames.push(payload);
+            }
         }
     }
-    assert!(frames >= 100, "about fifty frames a second: {frames} in three seconds");
+    let mut last = 0;
+    for payload in &frames {
+        let seq = payload["seq"].as_u64().unwrap();
+        assert!(last == 0 || seq == last + 1, "frames in order: {last} then {seq}");
+        last = seq;
+        player.push(payload).unwrap();
+        player.play(960).unwrap();
+    }
     drop(player);
     let data = std::fs::read(&heard).unwrap();
     let samples: Vec<i16> = data[44..].chunks_exact(2).map(|b| i16::from_le_bytes([b[0], b[1]])).collect();

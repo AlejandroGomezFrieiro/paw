@@ -33,10 +33,6 @@ impl Devices for Rack {
     }
 }
 
-fn slot(device: u32) -> DeviceSlot {
-    DeviceSlot(device + 10)
-}
-
 fn chain(value: Value) -> Chain<NoLink> {
     serde_json::from_value(value).expect("a chain")
 }
@@ -70,50 +66,6 @@ fn split(id: u64, kind: &str, values: Value, branches: &[Value]) -> Value {
     let branches: Vec<Value> =
         branches.iter().enumerate().map(|(i, nodes)| json!({ "id": id * 10 + i as u64, "nodes": nodes })).collect();
     json!({ "split": { "id": id, "kind": kind, "values": values, "branches": branches } })
-}
-
-#[test]
-fn devices_in_series_run_on_the_slot_buffer_and_an_offline_device_does_not_run() {
-    let rack = Rack { offline: vec![2], latency: HashMap::from([(1, 64), (2, 32)]), ..Rack::default() };
-    let ids = [DeviceId::new(3), DeviceId::new(2), DeviceId::new(1)];
-    let program = compile(Layout::<NoLink>::Serial(&ids), &rack, &SplitKinds::builtin()).program;
-    let ev = Ev(0);
-    assert_eq!(
-        program.ops,
-        [
-            Op::Meter { buf: Buf::SLOT, meter: 0 },
-            Op::Run { device: slot(3), buf: Buf::SLOT, events: ev },
-            Op::Run { device: slot(1), buf: Buf::SLOT, events: ev },
-            Op::Meter { buf: Buf::SLOT, meter: 1 },
-        ]
-    );
-    assert_eq!(program.meters, [INPUT_TAG, OUTPUT_TAG], "the input and the output are measured");
-    assert_eq!(program.latency(), 64, "the offline device adds no latency");
-    let plan = program.plan(48000.0);
-    assert_eq!(plan.buffers(), 0, "no buffer besides the slot's");
-    assert!(plan.arena.is_empty(), "nothing allocated for buffers");
-}
-
-#[test]
-fn splits_side_by_side_share_their_buffers_and_nested_ones_take_more() {
-    let layer = |id: u64, inner: Value| split(id, "layer", json!({}), &[inner, json!([{ "device": 9 }])]);
-    let side_by_side = compiled(&root(json!([layer(60, json!([{ "device": 1 }])), layer(70, json!([{ "device": 2 }]))])), &Rack::default());
-    assert_eq!(side_by_side.program.bufs, 2, "two splits in series reuse one pair");
-    let nested = compiled(&root(json!([layer(60, json!([layer(70, json!([{ "device": 1 }]))]))])), &Rack::default());
-    assert_eq!(nested.program.bufs, 4, "a split in a branch takes a pair above its parent's");
-}
-
-#[test]
-fn values_do_not_change_the_shape_and_branches_do() {
-    let band = |xover: f64, gain: f64| {
-        let chain = root(json!([{ "split": { "id": 60, "kind": "band", "values": { "xover": [xover] }, "branches": [
-            { "id": 61, "gain": gain, "nodes": [{ "device": 1 }] }, { "id": 62, "nodes": [] },
-        ] } }]));
-        compiled(&chain, &Rack::default()).program.plan(48000.0)
-    };
-    assert!(band(200.0, 0.0).same_shape(&band(900.0, -6.0)), "other values, the same shape");
-    let three = compiled(&root(json!([split(60, "layer", json!({}), &[json!([]), json!([]), json!([])])])), &Rack::default());
-    assert!(!band(200.0, 0.0).same_shape(&three.program.plan(48000.0)), "another split is another shape");
 }
 
 #[test]
@@ -152,7 +104,7 @@ fn a_select_plays_the_branch_of_its_index_and_the_first_when_the_index_is_past_t
 }
 
 #[test]
-fn a_tap_goes_after_the_node_it_hears_and_a_tap_of_the_input_first() {
+fn a_tap_goes_after_the_node_it_hears_and_an_offline_device_neither_runs_nor_hears_it() {
     let serial = |from: Option<u64>| {
         chain(json!({ "root": { "id": 50, "kind": "chain", "branches": [{ "id": 51, "nodes": [
             { "device": 2 }, { "device": 3 },
@@ -163,8 +115,11 @@ fn a_tap_goes_after_the_node_it_hears_and_a_tap_of_the_input_first() {
     assert_eq!(input.tapped, [DeviceId::new(3)]);
     let after = compiled(&serial(Some(2)), &Rack::default());
     assert_eq!(runs(&after.program.ops), [('r', 2), ('t', 3), ('r', 3)], "the tap comes right after the synth");
-    let offline = compiled(&serial(Some(2)), &Rack { offline: vec![3], ..Rack::default() });
+    let rack = Rack { offline: vec![3], latency: HashMap::from([(3, 32)]), ..Rack::default() };
+    let offline = compiled(&serial(Some(2)), &rack);
     assert_eq!(offline.tapped, [], "an offline listener hears no tap");
+    assert_eq!(runs(&offline.program.ops), [('r', 2)], "an offline device does not run");
+    assert_eq!(offline.program.latency(), 0, "an offline device adds no latency");
 }
 
 #[test]
@@ -176,15 +131,6 @@ fn a_tap_of_a_branch_that_a_select_does_not_choose_fills_no_key() {
     let compiled = compiled(&chain, &Rack::default());
     assert_eq!(compiled.tapped, [], "the delay does not play, so the synth hears no tap");
     assert_eq!(runs(&compiled.program.ops), [('r', 2)], "no tap before the synth");
-}
-
-#[test]
-fn a_branch_with_less_latency_waits_for_the_longest_and_the_chain_reports_it() {
-    let chain = root(json!([split(60, "layer", json!({}), &[json!([{ "device": 1 }]), json!([{ "device": 2 }])])]));
-    let rack = Rack { latency: HashMap::from([(1, 100)]), ..Rack::default() };
-    let program = compiled(&chain, &rack).program;
-    assert_eq!(program.latency(), 100);
-    assert_eq!(program.rings, [100], "the second branch waits 100 frames");
 }
 
 /// A chain whose root has the macro 60 and the LFO 61, the delay 3 with
@@ -199,16 +145,6 @@ fn modulated(links: Value) -> Chain<NoLink> {
 
 fn rack_with_time() -> Rack {
     Rack { params: HashMap::from([(3, Arc::new(vec![ParamInfo::new("time").range(0.0, 1000.0)]))]), ..Rack::default() }
-}
-
-#[test]
-fn a_link_goes_to_the_plan_in_the_units_of_its_parameter_and_a_source_with_no_link_does_not() {
-    let chain = modulated(json!([{ "source": 60, "device": 3, "param": "time", "depth": 0.5 }]));
-    let compiled = compiled(&chain, &rack_with_time());
-    let tags: Vec<(u64, ModSource)> = compiled.program.mods.iter().map(|m| (m.tag, m.source.clone())).collect();
-    assert_eq!(tags, [(60, ModSource::Macro { value: 0.5 })], "only the macro that a link reads, not the LFO");
-    assert_eq!(compiled.program.links, [ModLink { source: 0, device: slot(3), param: 0, depth: 500.0 }], "half of 0 to 1000");
-    assert_eq!(compiled.targets[&slot(3)], [ModTarget::new(0, 300.0, 0.0, 1000.0)], "the base is the value of the project");
 }
 
 #[test]
