@@ -66,6 +66,7 @@ local record M
   made_by: function(key: string, row: number, col: number): Made
   object_range: function(region: Region, made: Made)
   object_things: function(kind: string, refs: {ObjectRef}, add?: boolean, made?: Made)
+  update: function(sel: Selection)
   count_words: function(sel: Selection, n?: integer): string
   member_name: function(member: Member): string
   toggle: function(): string, string

@@ -779,6 +779,28 @@ function M.object_things(kind: string, refs: {ObjectRef}, add?: boolean, made?: 
   store(open)
 end
 
+--- Tell the selection that the things of a set of objects moved and got
+--- new ids. `sel` is a set that `get` gave, with the new ids in its
+--- members. The open set of the window with the keys takes them, or its
+--- last set when an operator closed the set first, so `gv` finds the
+--- things again.
+function M.update(sel: Selection)
+  if not (sel and sel.family == "objects") then
+    return
+  end
+  local open, at = current()
+  local set = open or last_at(at)
+  if not (set and set.family == "objects") then
+    return
+  end
+  set.members, set.primary = sel.members, sel.members[sel.primary]
+  if open then
+    put_open(at, set)
+  else
+    put_last(at, set)
+  end
+end
+
 --- The words of a count of members: `3 clips`, `1 range`.
 function M.count_words(sel: Selection, n?: integer): string
   n = n or (sel and #sel.members or 0)
