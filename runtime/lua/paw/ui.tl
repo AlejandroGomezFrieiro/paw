@@ -1339,12 +1339,13 @@ end
 
 --- What every window's drawing can read, read once for a whole frame: the
 --- project and the events sent so far (`paw.events.stamp()`: an edit, an
---- option, the mode, the cursor of the arrange view, a chord read again),
---- and the transport.
+--- option, the mode, a chord read again), the moves of the cursors, which
+--- send no event (`paw.api.cursor_revision`), and the transport.
 local function frame_stamp(): string
   local t = M.transport()
   return table.concat({
     events.stamp(),
+    api.cursor_revision(),
     tostring(t.playing),
     tostring(t.recording),
     t.take or "",

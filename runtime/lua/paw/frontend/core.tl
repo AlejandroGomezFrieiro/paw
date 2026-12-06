@@ -752,10 +752,10 @@ end
 M.max_params, M.peak_points, M.preview_notes = 16, 128, 2000
 
 local bumps = 0
-local function bump()
+--- Make the revision go up: the state changed in a way that no event tells.
+function M.bump()
   bumps = bumps + 1
 end
-M.bump = bump
 
 setmetatable(
   M,
@@ -779,7 +779,7 @@ for _, name in ipairs(
   }
 ) do
   local event: events.Event<events.Payload> = events.event(name)
-  events.on(event, bump)
+  events.on(event, M.bump)
 end
 
 -- What a pointer does ---------------------------------------------------------

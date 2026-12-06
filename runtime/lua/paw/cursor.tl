@@ -146,16 +146,14 @@ function M.part_id(): integer
   if lens then
     return lens
   end
-  local part_id, tick, want, lane, take, source = read()
+  local part_id = read()
   if songmaster.is(part_id) then
     return part_id
   end
   if part_id and pcall(part_id_of, part_id, "id") then
     return part_id
   end
-  part_id = api.part_list()[1]
-  api.cursor_set(part_id, lane, take, source, tick, want)
-  return part_id
+  return api.part_list()[1]
 end
 
 --- True if the cursor is on the master part: the row after the last

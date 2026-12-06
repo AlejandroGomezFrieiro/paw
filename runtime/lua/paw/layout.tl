@@ -725,7 +725,9 @@ local function copy_state(entry: Instanced, from: Instance, split: boolean, meta
   local out: Instance = setmetatable({}, meta)
   for _, k in ipairs(entry.order) do
     local v = rawget(from, k)
-    if split and entry.fresh[k] then
+    if entry.scroll[k] then
+      v = nil
+    elseif split and entry.fresh[k] then
       v = nil
     elseif split and type(v) == "table" then
       local copied: {Kept: Kept} = {}
@@ -833,6 +835,9 @@ function M.instances<V>(name: string, def: V, keys: {string}, fresh?: {string}, 
   end
   -- A deep copy: a new seat shares no list with this one.
   entry.start = copy(entry.home)
+  for k in pairs(entry.scroll) do
+    entry.home[k] = nil
+  end
   -- An instance: its own fields of `keys`, the rest from the view.
   entry.meta = {
     __index = function(own: Instance, k: string): Kept
@@ -862,7 +867,13 @@ function M.instances<V>(name: string, def: V, keys: {string}, fresh?: {string}, 
       "layout.instances." .. name,
       function(): Instance return instanced[name].home end,
       function(home: Instance) instanced[name].home = home end,
-      function(): Instance return copy(instanced[name].start) end
+      function(): Instance
+        local home = copy(instanced[name].start)
+        for k in pairs(instanced[name].scroll) do
+          home[k] = nil
+        end
+        return home
+      end
     )
   end
   setmetatable(
