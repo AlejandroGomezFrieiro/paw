@@ -67,7 +67,7 @@ impl Serialize for Color {
 #[cfg(feature = "schemars")]
 impl schemars::JsonSchema for Color {
     fn schema_name() -> std::borrow::Cow<'static, str> {
-        "Color".into()
+        "SceneColor".into()
     }
 
     fn json_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
@@ -120,7 +120,7 @@ impl Default for Cell {
 /// A change to apply to cells. Anything left `None` keeps what the cell had,
 /// so text can be drawn over a background that was filled earlier.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema), schemars(rename = "SceneStyle"))]
 #[serde(default)]
 pub struct Style {
     #[serde(skip_serializing_if = "Option::is_none")]

@@ -23,7 +23,6 @@ pub struct MarkLayer {
 
 /// One mark: a text and a style on a part, a clip or a stretch of time.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 #[serde(try_from = "ViewMark", into = "ViewMark")]
 pub struct Mark {
     pub target: Target,
@@ -83,6 +82,8 @@ pub struct ViewMark {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub place: Option<MarkPlace>,
 }
+
+crate::wire_schema!(Mark, ViewMark);
 
 impl TryFrom<ViewMark> for Mark {
     type Error = ContractError;

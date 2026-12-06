@@ -71,6 +71,7 @@ paw.axis = require("paw.axis")
 paw.attr = require("paw.attr")
 paw.params = require("paw.params")
 paw.ui = require("paw.ui")
+paw.view = require("paw.view")
 -- Buffers, windows and tabs (paw/layout.tl).
 paw.layout = require("paw.layout")
 paw.buf, paw.win, paw.tab = paw.layout.buf, paw.layout.win, paw.layout.tabs
@@ -249,6 +250,7 @@ function K.startup()
   }) do
     require("paw.views." .. name)
   end
+  require("paw.views.arrange_description")
   -- Insert mode's drawing, which draws on the piano roll as one of its
   -- layers (paw/roll_draw.tl). It names the roll's types, so the roll
   -- cannot load it.

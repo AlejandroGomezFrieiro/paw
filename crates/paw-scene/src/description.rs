@@ -129,7 +129,6 @@ pub struct ViewExtension {
 
 /// One column of a view.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 #[serde(try_from = "ViewColumn", into = "ViewColumn")]
 pub struct Column {
     pub content: Content,
@@ -147,7 +146,6 @@ impl Column {
 
 /// A column of an extension and its place.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 #[serde(try_from = "ViewColumn", into = "ViewColumn")]
 pub struct ColumnInsert {
     pub column: Column,
@@ -203,7 +201,7 @@ pub enum Size {
 
 /// Where a value sits in its column.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema), schemars(rename = "ColumnAlign"))]
 #[serde(rename_all = "lowercase")]
 pub enum Align {
     #[default]
@@ -214,7 +212,7 @@ pub enum Align {
 
 /// A widget of a column.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema), schemars(rename = "ColumnWidget"))]
 #[serde(rename_all = "lowercase")]
 pub enum Widget {
     /// The color of the row.
@@ -298,6 +296,9 @@ impl ViewColumn {
         Ok((column, self.after, self.before))
     }
 }
+
+crate::wire_schema!(Column, ViewColumn);
+crate::wire_schema!(ColumnInsert, ViewColumn);
 
 impl TryFrom<ViewColumn> for Column {
     type Error = ContractError;

@@ -120,6 +120,7 @@ local type UiModule = require("paw.ui")
 local type UndofileModule = require("paw.undofile")
 local type UtilModule = require("paw.util")
 local type VcaModule = require("paw.vca")
+local type ViewModule = require("paw.view")
 local type VzoomModule = require("paw.vzoom")
 local type WorkspaceModule = require("paw.workspace")
 local type XmlModule = require("paw.xml")
@@ -300,6 +301,7 @@ global record paw
    util: UtilModule
    vca: VcaModule
    version: Untyped
+   view: ViewModule
    vzoom: VzoomModule
    wait: function(ms: number)
    win: LayoutModule.Wins

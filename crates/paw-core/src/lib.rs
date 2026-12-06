@@ -64,6 +64,7 @@ mod stretched;
 mod tempo_api;
 mod toml_api;
 mod upload;
+mod views;
 mod warp;
 mod watchdog;
 mod xml;

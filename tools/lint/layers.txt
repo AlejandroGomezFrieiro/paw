@@ -155,6 +155,7 @@ paw.mouse
 paw.roles
 paw.roles.*
 paw.ui
+paw.view
 paw.menu
 paw.plot
 paw.statusline

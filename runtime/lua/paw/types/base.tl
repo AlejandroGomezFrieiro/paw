@@ -67,6 +67,16 @@ local record base
     "background"
   end
 
+  --- Data of a node of a scene that the kernel keeps for the view and
+  --- does not read: what a press on the node is on (`hit`), and the
+  --- properties of a role (`props`).
+  type SceneData = {string: any}
+
+  --- The drawing of a picture of a scene: the operations of
+  --- `paw.canvas.paint`, each a list of its name and its numbers
+  --- (`types.CanvasOp`).
+  type PictureOps = {{string | number}}
+
   --- Each type of this file, as `paw.types` gives it.
   interface Types
     type Meta = Meta
@@ -78,6 +88,8 @@ local record base
     type NestPart = NestPart
     type BakeState = BakeState
     type BakeWhy = BakeWhy
+    type SceneData = SceneData
+    type PictureOps = PictureOps
   end
 end
 

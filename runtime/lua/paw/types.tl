@@ -1591,18 +1591,6 @@ local record types is base.Types, schema.Types
     height: number
   end
 
-  --- An axis of a plane of a scene (`paw_scene::Axis`).
-  record SceneAxis
-    domain: string
-    from: number
-    per: number
-  end
-
-  record ScenePlane
-    x: SceneAxis
-    y: SceneAxis
-  end
-
   --- A hit region's action (`paw.roles`): its `kind` names the view's
   --- gesture for it, `view.gestures[kind]`. A view's own kind of hit adds
   --- what that gesture needs (`record FaderHit is types.Hit`).
@@ -1620,7 +1608,7 @@ local record types is base.Types, schema.Types
     bind: string
     key: string
     clip: Rect
-    plane: ScenePlane
+    plane: types.ScenePlane
     into: string
   end
 
