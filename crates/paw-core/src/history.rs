@@ -652,23 +652,6 @@ mod tests {
     }
 
     #[test]
-    fn undo_and_redo_walk_a_line() {
-        let mut t = T::new(100);
-        t.edit("a");
-        t.edit("b");
-        assert_eq!(t.at(), "b");
-        assert!(t.h.undo().is_some());
-        assert_eq!(t.at(), "a");
-        assert!(t.h.undo().is_some());
-        assert_eq!(t.at(), "root");
-        assert!(t.h.undo().is_none(), "nothing before the root");
-        assert!(t.h.redo().is_some());
-        assert!(t.h.redo().is_some());
-        assert_eq!(t.at(), "b");
-        assert!(t.h.redo().is_none(), "nothing after the newest");
-    }
-
-    #[test]
     fn an_edit_after_undo_starts_a_branch() {
         let mut t = T::new(100);
         let a = t.edit("a");
@@ -688,6 +671,8 @@ mod tests {
         t.h.undo();
         t.h.redo();
         assert_eq!(t.at(), "c");
+        t.h.goto(t.h.root());
+        assert!(t.h.undo().is_none(), "nothing before the root");
     }
 
     #[test]

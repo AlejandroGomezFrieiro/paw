@@ -4,11 +4,6 @@
 # A count that goes up fails: a new test waits for a state, or measures in
 # bench/. A count that goes down fails until its line is made smaller, so
 # this list only gets shorter. Comments do not count.
-crates/paw-core/src/bake/helper.rs#Instant::now 2 a Rust test or its helper that waits on real time
-crates/paw-core/src/bake/helper.rs#thread::sleep 1 a Rust test or its helper that waits on real time
-crates/paw-core/src/io/unix.rs#Instant::now 6 a Rust test or its helper that waits on real time
-crates/paw-core/src/io/unix.rs#thread::sleep 3 a Rust test or its helper that waits on real time
-crates/paw-core/src/session/folder/tests.rs#Instant::now 2 a Rust test or its helper that waits on real time
 crates/paw-core/src/startuptime.rs#Instant::now 1 a Rust test or its helper that waits on real time
 crates/paw-engine/src/pool.rs#thread::sleep 1 a Rust test or its helper that waits on real time
 crates/paw-engine/src/record.rs#thread::sleep 1 a Rust test or its helper that waits on real time

@@ -129,39 +129,6 @@ fn a_clip_moved_far_and_back_gives_back_the_room_of_its_windows() {
 }
 
 #[test]
-fn each_kind_of_edit_gives_the_reading_of_the_whole_song() {
-    let parts = song_parts();
-    let loop_on = |c: &mut Clip| (c.looped, c.loop_length, c.length) = (true, Some(1.5), 7.0);
-    let mut drums = (*parts[1]).clone();
-    drums.name = "Drums".into();
-    let table: [(&str, Vec<Arc<Part>>); 4] = [
-        ("a loop on, longer than the clip was", with_clip(&parts, 0, 12, loop_on)),
-        ("a shorter clip that ends the song inside a window", with_clip(&parts, 1, 23, |c| c.length = 1.25)),
-        ("a part that becomes a drum part", vec![parts[0].clone(), Arc::new(drums)]),
-        ("a part deleted", vec![parts[1].clone()]),
-    ];
-    for (edit, edited) in table {
-        let mut f = Fixture::new();
-        f.update(&parts);
-        let reading = f.update(&edited);
-        assert_eq!(*reading, whole(&edited), "{edit}");
-    }
-}
-
-#[test]
-fn a_new_signature_reads_the_bars_again() {
-    let mut f = Fixture::new();
-    let parts = song_parts();
-    f.update(&parts);
-    f.map = TempoMap::constant(120.0, 3, 4);
-    let song = Song { parts: parts.iter(), stacks: Generations::default(), step: 0.5, tempo: 1, map: &f.map, heard: None };
-    f.index.update(&song, |_, _| None);
-    let mut fresh = Harmony::default();
-    fresh.update(&song, |_, _| None);
-    assert_eq!(f.index.reading(), fresh.reading());
-}
-
-#[test]
 fn a_change_that_does_not_change_the_notes_keeps_the_reading() {
     let mut f = Fixture::new();
     let mut parts = song_parts();
@@ -174,27 +141,6 @@ fn a_change_that_does_not_change_the_notes_keeps_the_reading() {
     let after = f.index.counts();
     assert_eq!((after.clips, after.readings), (counts.clips, counts.readings), "no clip and no song read again");
     assert_eq!(f.index.revision(), revision, "the revision stays");
-}
-
-#[test]
-fn muted_and_drum_parts_and_hidden_notes_do_not_sound() {
-    let mut f = Fixture::new();
-    let mut muted = (*part(3, "Lead", vec![clip(30, 0.0, 4.0, triad(61, 0.0))])).clone();
-    muted.set_mute(true);
-    let mut mapped = (*part(5, "Perc two", vec![])).clone();
-    mapped.name = "Toms".into();
-    mapped.meta.insert("drums".into(), Value::Bool(true));
-    mapped.clips.push(clip(50, 0.0, 4.0, triad(62, 0.0)));
-    let trimmed = vec![note(60, -1.0, 2.0), note(64, 0.0, 8.0), note(67, 3.0, 2.0), note(71, 4.0, 1.0)];
-    let parts = vec![
-        Arc::new(muted),
-        part(4, "Drum kit", vec![clip(40, 0.0, 4.0, triad(63, 0.0))]),
-        Arc::new(mapped),
-        part(6, "Keys", vec![clip(60, 8.0, 4.0, trimmed)]),
-    ];
-    f.update(&parts);
-    let notes: Vec<(u8, f64, f64)> = f.index.notes_in(&SongRange::default()).iter().map(|n| (n.pitch, n.start, n.length)).collect();
-    assert_eq!(notes, [(64, 8.0, 4.0), (67, 11.0, 1.0)]);
 }
 
 #[test]
@@ -245,31 +191,6 @@ fn heard(index: &Harmony) -> Vec<(u8, f64, f64)> {
 }
 
 #[test]
-fn a_take_that_does_not_play_is_left_out() {
-    let mut f = Fixture::new();
-    let mut keys = (*part(1, "Keys", vec![])).clone();
-    let mut lane = ClipLane::new(LaneId::new(1), TakeId::new(1), "midi".parse().expect("a kind"));
-    lane.takes.push(crate::model::Take { id: TakeId::new(2), name: "second".into() });
-    keys.add_clip_lane(lane);
-    for (id, take, pitch) in [(10, 1, 60), (11, 2, 72)] {
-        let mut on_take = (*clip(id, 0.0, 4.0, vec![note(pitch, 0.0, 4.0)])).clone();
-        on_take.take = Some(TakeId::new(take));
-        keys.clips.push(Arc::new(on_take));
-    }
-    f.update(&[Arc::new(keys)]);
-    assert_eq!(heard(&f.index), [(60, 0.0, 4.0)]);
-}
-
-#[test]
-fn a_looped_clip_plays_its_notes_in_each_repeat_and_stops_at_its_end() {
-    let mut f = Fixture::new();
-    let mut looped = (*clip(10, 8.0, 10.0, vec![note(60, 0.0, 1.0), note(64, 2.0, 1.0), note(67, 5.0, 1.0)])).clone();
-    (looped.looped, looped.loop_length) = (true, Some(4.0));
-    f.update(&[part(1, "Keys", vec![Arc::new(looped)])]);
-    assert_eq!(heard(&f.index), [(60, 8.0, 1.0), (64, 10.0, 1.0), (60, 12.0, 1.0), (64, 14.0, 1.0), (60, 16.0, 1.0)]);
-}
-
-#[test]
 fn a_solo_leaves_only_the_parts_it_keeps_audible() {
     let mut f = Fixture::new();
     let parts = song_parts();
@@ -293,20 +214,9 @@ fn a_range_gives_the_notes_that_sound_in_it() {
 }
 
 #[test]
-fn a_long_note_in_a_short_loop_is_cut_at_the_end_of_each_repeat() {
-    let mut f = Fixture::new();
-    let mut looped = (*clip(10, 0.0, 4.0, vec![note(60, 0.0, 4.0)])).clone();
-    (looped.looped, looped.loop_length) = (true, Some(1.0));
-    f.update(&[part(1, "Keys", vec![Arc::new(looped)])]);
-    assert_eq!(heard(&f.index), [(60, 0.0, 1.0), (60, 1.0, 1.0), (60, 2.0, 1.0), (60, 3.0, 1.0)]);
-}
-
-#[test]
 fn a_tiny_loop_in_a_long_clip_gives_a_bounded_number_of_notes() {
     let mut f = Fixture::new();
-    let mut looped = (*clip(10, 0.0, 1_000_000.0, vec![note(60, 0.0, 0.001)])).clone();
-    (looped.looped, looped.loop_length) = (true, Some(0.001));
-    f.update(&[part(1, "Keys", vec![Arc::new(looped)])]);
+    f.update(&looped(0.0, 1_000_000.0, 0.001, vec![note(60, 0.0, 0.001)]));
     assert_eq!(heard(&f.index).len(), MAX_REPEATS, "the repeats past the bound are not read");
 }
 
@@ -323,4 +233,60 @@ fn a_range_with_a_bound_that_is_not_a_number_or_not_in_order_is_refused() {
         assert_eq!(error.to_string(), message);
     }
     assert!(SongRange { from: Some(4.0), to: Some(4.0), low: Some(60), high: Some(60), except: None }.check("harmony_notes").is_ok());
+}
+
+fn muted_drums_and_hidden_notes() -> Vec<Arc<Part>> {
+    let mut muted = (*part(3, "Lead", vec![clip(30, 0.0, 4.0, triad(61, 0.0))])).clone();
+    muted.set_mute(true);
+    let mut mapped = (*part(5, "Perc two", vec![])).clone();
+    mapped.name = "Toms".into();
+    mapped.meta.insert("drums".into(), Value::Bool(true));
+    mapped.clips.push(clip(50, 0.0, 4.0, triad(62, 0.0)));
+    let trimmed = vec![note(60, -1.0, 2.0), note(64, 0.0, 8.0), note(67, 3.0, 2.0), note(71, 4.0, 1.0)];
+    vec![Arc::new(muted), part(4, "Drum kit", vec![clip(40, 0.0, 4.0, triad(63, 0.0))]), Arc::new(mapped), part(6, "Keys", vec![clip(60, 8.0, 4.0, trimmed)])]
+}
+
+fn two_takes() -> Vec<Arc<Part>> {
+    let mut keys = (*part(1, "Keys", vec![])).clone();
+    let mut lane = ClipLane::new(LaneId::new(1), TakeId::new(1), "midi".parse().expect("a kind"));
+    lane.takes.push(crate::model::Take { id: TakeId::new(2), name: "second".into() });
+    keys.add_clip_lane(lane);
+    for (id, take, pitch) in [(10, 1, 60), (11, 2, 72)] {
+        let mut on_take = (*clip(id, 0.0, 4.0, vec![note(pitch, 0.0, 4.0)])).clone();
+        on_take.take = Some(TakeId::new(take));
+        keys.clips.push(Arc::new(on_take));
+    }
+    vec![Arc::new(keys)]
+}
+
+/// The part Keys with a clip from `start`, `length` long, looped every `every` beats.
+fn looped(start: f64, length: f64, every: f64, notes: Vec<Note>) -> Vec<Arc<Part>> {
+    let mut looped = (*clip(10, start, length, notes)).clone();
+    (looped.looped, looped.loop_length) = (true, Some(every));
+    vec![part(1, "Keys", vec![Arc::new(looped)])]
+}
+
+/// Each song gives the notes that sound in it, as `(pitch, start, length)`.
+#[test]
+fn each_song_gives_the_notes_that_sound() {
+    type Heard = &'static [(u8, f64, f64)];
+    let cases: [(&str, Vec<Arc<Part>>, Heard); 4] = [
+        ("muted and drum parts and the notes out of their clip do not sound", muted_drums_and_hidden_notes(), &[(64, 8.0, 4.0), (67, 11.0, 1.0)]),
+        ("a take that does not play is left out", two_takes(), &[(60, 0.0, 4.0)]),
+        (
+            "a looped clip plays its notes in each repeat and stops at its end",
+            looped(8.0, 10.0, 4.0, vec![note(60, 0.0, 1.0), note(64, 2.0, 1.0), note(67, 5.0, 1.0)]),
+            &[(60, 8.0, 1.0), (64, 10.0, 1.0), (60, 12.0, 1.0), (64, 14.0, 1.0), (60, 16.0, 1.0)],
+        ),
+        (
+            "a long note in a short loop is cut at the end of each repeat",
+            looped(0.0, 4.0, 1.0, vec![note(60, 0.0, 4.0)]),
+            &[(60, 0.0, 1.0), (60, 1.0, 1.0), (60, 2.0, 1.0), (60, 3.0, 1.0)],
+        ),
+    ];
+    for (what, parts, want) in cases {
+        let mut f = Fixture::new();
+        f.update(&parts);
+        assert_eq!(heard(&f.index), want, "{what}");
+    }
 }

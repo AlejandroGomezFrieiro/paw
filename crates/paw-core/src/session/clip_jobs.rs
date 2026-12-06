@@ -310,14 +310,15 @@ mod tests {
     use crate::model::{ClipContent, Factor};
     use crate::session::document::{ClipOpts, PartOpts};
 
-    /// A session on the null backend whose workers ring `waiter`, whose
+    /// A session on the null backend whose jobs wait for the turn and ring
+    /// `waiter`, whose
     /// project is in `dir` (its media in `dir/media`), and that decodes
     /// apart each sound file, however short: the kernel thread decodes
     /// none.
     fn session(waiter: &Waiter, dir: &Path) -> Session {
         let backend = BackendOptions { backend: BackendChoice::Null, ..Default::default() };
         let mut session = Session::new(&backend, Registry::with_builtins()).unwrap();
-        session.set_doorbell(waiter.doorbell().clone(), crate::jobs::Mode::Threads);
+        session.set_doorbell(waiter.doorbell().clone(), crate::jobs::Mode::Stepped);
         session.sounds.audio.decode_apart_past(0.0);
         session.opened.path = Some(dir.join("song"));
         session
@@ -349,14 +350,19 @@ mod tests {
         ids
     }
 
-    /// Turn the upkeep until `done`. Between turns the clock moves to the
-    /// next due time of the session, as the loop wakes then, or else the
-    /// test waits for a ring.
+    /// Turn the upkeep until `done`. Each turn first runs the jobs that wait
+    /// on the stepped adapter, as the loop does. Between turns the clock
+    /// moves to the next due time of the session, as the loop wakes then,
+    /// or else the test waits for the ring of a job beside the kernel.
     fn until(session: &mut Session, waiter: &Waiter, done: impl Fn(&Session) -> bool) {
         loop {
+            session.jobs().clone().run_queued();
             session.idle();
             if done(session) {
                 return;
+            }
+            if session.jobs().has_queued() {
+                continue;
             }
             match session.agenda(session.clock.now).next_due {
                 Some(due) => session.set_now(due.max(session.clock.now)),

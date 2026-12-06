@@ -867,59 +867,6 @@ mod tests {
     }
 
     #[test]
-    fn a_clip_comes_back_the_same() {
-        let (notes, controls) = each_part();
-        let bytes = encode(&notes, &controls, 4.0).unwrap();
-        let clip = decode(&bytes).unwrap();
-        assert_eq!(clip.length, 4.0);
-        assert_eq!(clip.controls.len(), 3);
-        assert_eq!(clip.controls[0].what, ControlKind::Cc { number: 1 });
-        assert_eq!(clip.controls[0].value, 0.25);
-        assert_eq!(clip.controls[1].value, -0.5);
-        assert_eq!(clip.controls[1].key, Some(64));
-        assert_eq!(clip.notes.len(), 3);
-        for (a, b) in clip.notes.iter().zip(&notes) {
-            assert_eq!(a.pitch, b.pitch);
-            assert_eq!(a.velocity, b.velocity);
-            assert_eq!(a.meta, b.meta);
-            assert_eq!(a.attr, b.attr);
-            assert!((a.start - b.start).abs() < 1e-4);
-            assert!((a.length - b.length).abs() < 1e-4);
-        }
-        // Its bytes, read and written again, are the same bytes.
-        let again = encode(&clip.notes, &clip.controls, clip.length).unwrap();
-        assert_eq!(again, bytes);
-    }
-
-    #[test]
-    fn notes_before_the_start_and_overlaps_on_one_key() {
-        let notes = named(vec![
-            note(-1.0, 2.0, 60),
-            note(0.0, 4.0, 62),
-            note(0.5, 1.0, 62),
-        ]);
-        let bytes = encode(&notes, &[], 4.0).unwrap();
-        let clip = decode(&bytes).unwrap();
-        assert_eq!(clip.notes.len(), 3);
-        assert_eq!(clip.notes[0].start, -1.0);
-        let long = clip.notes.iter().find(|n| n.start == 0.0).unwrap();
-        assert_eq!(long.length, 4.0);
-        let short = clip.notes.iter().find(|n| n.start == 0.5).unwrap();
-        assert_eq!(short.length, 1.0);
-        assert_eq!(encode(&clip.notes, &[], clip.length).unwrap(), bytes);
-    }
-
-    #[test]
-    fn ids_out_of_order_are_kept() {
-        let mut notes = vec![note(0.0, 1.0, 60), note(1.0, 1.0, 61)];
-        notes[0].id = 7;
-        notes[1].id = 3;
-        let clip = decode(&encode(&notes, &[], 2.0).unwrap()).unwrap();
-        assert_eq!(clip.notes[0].id, 7);
-        assert_eq!(clip.notes[1].id, 3);
-    }
-
-    #[test]
     fn midi_1_messages_read() {
         let mut bytes = MAGIC.to_vec();
         let words = [

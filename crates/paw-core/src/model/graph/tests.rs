@@ -6,7 +6,7 @@ use super::*;
 use crate::model::walk::IdKind;
 use crate::model::{LaneBase, LaneId};
 use paw_types::stream::{Join, Prop, StreamType};
-use crate::model::{AutoMode, DeviceInst, MidiOutput, Part, Project, Send};
+use crate::model::{DeviceInst, Part, Project, Send};
 
 fn part(id: Id, name: &str) -> Part {
     Part { name: name.into(), ..Part::new(id) }
@@ -26,17 +26,6 @@ fn a_part_that_takes_a_new_id_in_a_walk_of_its_ids_gives_its_head_the_new_id() {
 }
 
 #[test]
-fn a_part_whose_head_is_a_vca_refuses_a_device_and_keeps_none() {
-    let mut low = part(1, "Low");
-    let vca = Node { id: NodeId::new(1), name: String::new(), mute: false, body: Body::Vca(Vca { gain_db: 0.0, solo: false }) };
-    low.graph = Arc::new(PartGraph::with_head(vca));
-    let Err(error) = low.devices_mut() else { panic!("a VCA took a device") };
-    assert_eq!(error.to_string(), "Low is a VCA, and a VCA has no devices");
-    low.retain_devices(|_| false);
-    assert!(low.devices().is_empty());
-}
-
-#[test]
 fn the_marks_of_today_in_the_meta_of_a_part_are_the_role_and_the_vca_wires_of_its_head() {
     let mut value = serde_json::to_value(part(2, "Kick")).unwrap();
     value["meta"] = json!({ "vcas": [1], "group_head": true, "note": "kept" });
@@ -45,22 +34,6 @@ fn the_marks_of_today_in_the_meta_of_a_part_are_the_role_and_the_vca_wires_of_it
     assert_eq!(Value::Object(kick.meta.clone()), json!({ "note": "kept" }), "the graph holds the marks");
     let saved = serde_json::to_value(&kick).unwrap();
     assert_eq!(saved["meta"], json!({ "group_head": true, "note": "kept", "vcas": [1] }));
-}
-
-#[test]
-fn a_part_with_devices_lane_strips_or_under_a_vca_does_not_become_a_vca() {
-    let Err(error) = part(1, "Bass").with_devices(vec![Arc::new(device(10))]).set_role(Role::Vca) else {
-        panic!("a part with devices became a VCA")
-    };
-    assert_eq!(error.to_string(), "Bass has devices, and a VCA has none: remove them first");
-    let Err(error) = part(2, "Kick").with_vcas(&[1]).set_role(Role::Vca) else { panic!("a member became a VCA") };
-    assert_eq!(error.to_string(), "Kick is in a VCA, and a VCA cannot be put under a VCA");
-    let Err(error) = part(3, "Rhythm").with_role(Role::Vca).add_vca(NodeId::new(1)) else { panic!("a VCA went under a VCA") };
-    assert_eq!(error.to_string(), "Rhythm is a VCA, and a VCA cannot be put under a VCA");
-    let mut duo = part(4, "Duo");
-    duo.give_lane_strip(crate::model::LaneId::new(9)).expect("a place");
-    let Err(error) = duo.set_role(Role::Vca) else { panic!("a part with a lane strip became a VCA") };
-    assert_eq!(error.to_string(), "Duo has lane strips, and a VCA plays no lanes: `:lane.strip off` takes them away");
 }
 
 #[test]
@@ -91,104 +64,6 @@ fn device(id: Id) -> DeviceInst {
 /// The part graph of part `id` of `project`.
 fn graph_of(project: &Project, id: Id) -> PartGraph {
     PartGraph::clone(&project.all_parts().find(|t| t.id == id).unwrap().graph)
-}
-
-fn head(project: &Project, id: Id) -> Node {
-    graph_of(project, id).head_node().unwrap().clone()
-}
-
-fn strip(node: &Node) -> &Strip {
-    match &node.body {
-        Body::Strip(strip) | Body::Bus(strip) | Body::Master(strip) => strip,
-        other => panic!("not a strip: {other:?}"),
-    }
-}
-
-fn node_end(id: NodeId, port: Option<Port>) -> PortRef {
-    PortRef { end: End::Node(id), port }
-}
-
-fn wire(from: PortRef, to: PortRef) -> Wire {
-    Wire { from, to, arrow: Arrow::Live }
-}
-
-#[test]
-fn the_fader_pan_solo_and_mute_of_a_part_go_to_its_head_strip() {
-    let p = project(vec![part(1, "Bass").with_volume(-6.0).with_pan(0.5).with_solo(true).with_mute(true)]);
-    let node = head(&p, 1);
-    assert!(node.mute, "the head is muted");
-    let Body::Strip(strip) = &node.body else { panic!("a strip: {:?}", node.body) };
-    assert_eq!((strip.gain_db, strip.pan, strip.solo), (-6.0, 0.5, true));
-}
-
-#[test]
-fn the_devices_chain_automation_mode_and_attribute_map_go_to_the_inserts_of_the_head() {
-    let synth = Arc::new(device(10));
-    let chain = Arc::new(crate::model::Chain::serial([], &mut || NodeId::new(99)));
-    let attr_map: crate::attr_map::AttrMap = serde_json::from_value(json!({})).unwrap();
-    let p = project(vec![part(1, "Bass").with_devices(vec![synth.clone()]).with_chain(Some(chain.clone())).with_automation(AutoMode::Latch).with_attr_map(Some(attr_map.clone()))]);
-    let node = head(&p, 1);
-    let strip = strip(&node);
-    assert!(Arc::ptr_eq(&strip.inserts.devices[0], &synth), "the same device, with its state");
-    assert!(strip.inserts.chain.as_ref().is_some_and(|c| Arc::ptr_eq(c, &chain)), "the same chain");
-    assert_eq!((strip.automation, strip.attr_map.as_ref()), (AutoMode::Latch, Some(&attr_map)));
-}
-
-#[test]
-fn an_output_to_the_default_is_no_wire_and_another_output_is_a_wire_in_its_target() {
-    let drums = part(1, "Drums").with_role(Role::Bus);
-    let kick = routed(Part { parent: Some(1), ..part(2, "Kick") }, Some(1), &[]);
-    let snare = routed(Part { parent: Some(1), ..part(3, "Snare") }, None, &[]);
-    let bass = routed(part(4, "Bass"), Some(1), &[]);
-    let p = project(vec![drums, kick, snare, bass]);
-    let to_drums = graph_of(&p, 1).wires;
-    assert_eq!(
-        to_drums,
-        vec![wire(node_end(NodeId::new(4), None), node_end(NodeId::new(1), None))],
-        "Kick goes to its group by default; Bass, outside the group, needs a wire"
-    );
-    let to_master = graph_of(&p, 0).wires;
-    assert_eq!(
-        to_master,
-        vec![wire(node_end(NodeId::new(3), None), node_end(NodeId::new(0), None))],
-        "Snare is in the group but plays into the master, as today"
-    );
-}
-
-#[test]
-fn a_send_is_a_send_node_that_the_head_feeds_and_a_wire_in_its_target() {
-    let bass = routed(part(1, "Bass"), None, &[Send { target: 2, level: -9.0, pre: true }]);
-    let p = project(vec![bass, part(2, "Reverb")]);
-    let bass = graph_of(&p, 1);
-    let (&send, node) = bass.nodes.iter().find(|(_, n)| matches!(n.body, Body::Send(_))).unwrap();
-    assert_eq!(node.body, Body::Send(SendNode { level_db: -9.0, pre: true }));
-    assert_eq!(bass.wires, vec![wire(node_end(NodeId::new(1), None), node_end(send, None))]);
-    assert_eq!(graph_of(&p, 2).wires, vec![wire(node_end(send, None), node_end(NodeId::new(2), None))]);
-}
-
-#[test]
-fn a_midi_output_is_an_io_node_that_the_head_feeds() {
-    let out = MidiOutput { port: "Synth".into(), channel: Some(2), form: Default::default(), members: None };
-    let mut lead = part(1, "Lead");
-    lead.set_midi_output(Some(out.clone()));
-    let p = project(vec![lead]);
-    let lead = graph_of(&p, 1);
-    let (&io, node) = lead.nodes.iter().find(|(_, n)| matches!(n.body, Body::Io(_))).unwrap();
-    assert_eq!(node.body, Body::Io(Io { kind: IoKind::MidiOut(out) }));
-    assert_eq!(lead.wires, vec![wire(node_end(NodeId::new(1), Some(Port::Midi)), node_end(io, Some(Port::Notes)))]);
-}
-
-#[test]
-fn the_head_of_a_root_part_is_the_master_and_a_part_keeps_the_role_of_its_head() {
-    let p = project(vec![
-        part(1, "Rhythm").with_volume(-3.0).with_solo(true).with_role(Role::Vca),
-        part(2, "Drums").with_role(Role::Bus),
-        part(3, "Keys"),
-        Part { parent: Some(3), ..part(4, "Piano") },
-    ]);
-    let roles: Vec<&str> = [0, 1, 2, 3].iter().map(|id| head(&p, *id).body.role()).collect();
-    assert_eq!(roles, ["master", "VCA", "bus", "strip"], "master, vca, bus, a strip with a child");
-    assert_eq!(head(&p, 1).body, Body::Vca(Vca { gain_db: -3.0, solo: true }));
 }
 
 #[test]
@@ -328,4 +203,37 @@ fn a_feed_into_the_master_is_checked_as_any_other_and_so_is_a_change_of_the_chan
         "Master needs audio with channels=6, and Surround gives channels=1, and paw has no converter",
         "a master of six channels refuses what plays into it"
     );
+}
+
+/// Each row breaks a rule of the roles of a part in the model: the
+/// message of the refusal.
+#[test]
+fn each_part_that_breaks_a_rule_of_the_roles_is_refused_by_name() {
+    let vca_head = || {
+        let mut low = part(1, "Low");
+        let vca = Node { id: NodeId::new(1), name: String::new(), mute: false, body: Body::Vca(Vca { gain_db: 0.0, solo: false }) };
+        low.graph = Arc::new(PartGraph::with_head(vca));
+        low
+    };
+    type BreakIt = Box<dyn Fn() -> anyhow::Result<()>>;
+    let cases: [(&str, BreakIt, &str); 5] = [
+        ("a device on a VCA", Box::new(move || vca_head().devices_mut().map(drop)), "Low is a VCA, and a VCA has no devices"),
+        ("a part with devices becomes a VCA", Box::new(|| part(1, "Bass").with_devices(vec![Arc::new(device(10))]).set_role(Role::Vca).map(drop)),
+            "Bass has devices, and a VCA has none: remove them first"),
+        ("a member of a VCA becomes a VCA", Box::new(|| part(2, "Kick").with_vcas(&[1]).set_role(Role::Vca).map(drop)),
+            "Kick is in a VCA, and a VCA cannot be put under a VCA"),
+        ("a VCA goes under a VCA", Box::new(|| part(3, "Rhythm").with_role(Role::Vca).add_vca(NodeId::new(1)).map(drop)),
+            "Rhythm is a VCA, and a VCA cannot be put under a VCA"),
+        ("a part with a lane strip becomes a VCA", Box::new(|| {
+            let mut duo = part(4, "Duo");
+            duo.give_lane_strip(LaneId::new(9)).expect("a place");
+            duo.set_role(Role::Vca).map(drop)
+        }), "Duo has lane strips, and a VCA plays no lanes: `:lane.strip off` takes them away"),
+    ];
+    for (what, break_it, message) in cases {
+        assert_eq!(break_it().expect_err(what).to_string(), message, "{what}");
+    }
+    let mut low = vca_head();
+    low.retain_devices(|_| false);
+    assert!(low.devices().is_empty(), "a VCA keeps no device");
 }

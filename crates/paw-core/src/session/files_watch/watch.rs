@@ -569,21 +569,6 @@ mod tests {
         assert_eq!(reported(&mut watch, settled + LATER, true), Vec::<PathBuf>::new(), "once");
     }
 
-    #[test]
-    fn a_file_that_paw_writes_over_a_time_is_not_reported() {
-        let dir = tempfile::tempdir().unwrap();
-        let mut watch = watch(dir.path());
-        let take = watch.own.new_wav(&dir.path().join("media"), "Mic-take1");
-        std::fs::write(take.path(), b"RIFF half").unwrap();
-        assert_eq!(reported(&mut watch, ScheduleTime::ZERO, true), Vec::<PathBuf>::new());
-        let settled = ScheduleTime::ZERO + LATER;
-        assert_eq!(reported(&mut watch, settled, true), Vec::<PathBuf>::new(), "a settle in the take");
-        std::fs::write(take.path(), b"RIFF half and the rest").unwrap();
-        drop(take);
-        assert_eq!(reported(&mut watch, settled, true), Vec::<PathBuf>::new());
-        assert_eq!(reported(&mut watch, settled + LATER, true), Vec::<PathBuf>::new(), "the end of the take");
-    }
-
     /// A watch of the folder `root` alone, before it has a `media` folder.
     fn watch_without_media(root: &Path) -> FileWatch {
         let mut watch = FileWatch { root: Some(root.to_path_buf()), ..FileWatch::default() };
@@ -604,45 +589,6 @@ mod tests {
         std::fs::write(&late, b"RIFF after the watch").unwrap();
         assert_eq!(reported(&mut watch, ScheduleTime::ZERO + LATER, true), Vec::<PathBuf>::new());
         assert_eq!(reported(&mut watch, ScheduleTime::ZERO + LATER + LATER, true), vec![early, late], "after the settle");
-    }
-
-    #[test]
-    fn a_take_into_a_new_media_folder_is_not_reported() {
-        let dir = tempfile::tempdir().unwrap();
-        let mut watch = watch_without_media(dir.path());
-        let media = dir.path().join("media");
-        std::fs::create_dir(&media).unwrap();
-        let take = watch.own.new_wav(&media, "Mic-take1");
-        std::fs::write(take.path(), b"RIFF half").unwrap();
-        assert_eq!(reported(&mut watch, ScheduleTime::ZERO, true), Vec::<PathBuf>::new());
-        std::fs::write(take.path(), b"RIFF half and the rest").unwrap();
-        drop(take);
-        assert_eq!(reported(&mut watch, ScheduleTime::ZERO + LATER, true), Vec::<PathBuf>::new());
-        assert_eq!(reported(&mut watch, ScheduleTime::ZERO + LATER + LATER, true), Vec::<PathBuf>::new(), "after the settle");
-    }
-
-    #[test]
-    fn a_new_hidden_folder_is_not_followed() {
-        let dir = tempfile::tempdir().unwrap();
-        let mut watch = watch_without_media(dir.path());
-        let hidden = dir.path().join(".git");
-        std::fs::create_dir(&hidden).unwrap();
-        std::fs::write(hidden.join("index.json"), b"{}").unwrap();
-        reported(&mut watch, ScheduleTime::ZERO, true);
-        std::fs::write(hidden.join("other.json"), b"{}").unwrap();
-        reported(&mut watch, ScheduleTime::ZERO + LATER, true);
-        assert_eq!(reported(&mut watch, ScheduleTime::ZERO + LATER + LATER, true), Vec::<PathBuf>::new());
-    }
-
-    #[test]
-    fn a_change_of_a_file_that_paw_makes_again_is_not_reported() {
-        let dir = tempfile::tempdir().unwrap();
-        let mut watch = watch(dir.path());
-        let derived = dir.path().join("media").join("video-3f9a.flac");
-        std::fs::write(&derived, b"fLaC").unwrap();
-        watch.poll(ScheduleTime::ZERO, true, |path| path == derived);
-        let polled = watch.poll(ScheduleTime::ZERO + LATER, true, |path| path == derived);
-        assert!(polled.asked.is_empty() && polled.read_again.is_empty());
     }
 
     #[test]
@@ -725,19 +671,6 @@ mod tests {
     }
 
     #[test]
-    fn a_new_unused_folder_is_not_followed() {
-        let dir = tempfile::tempdir().unwrap();
-        let mut watch = watch(dir.path());
-        let unused = dir.path().join("unused");
-        std::fs::create_dir(&unused).unwrap();
-        std::fs::write(unused.join("Mic-take1.wav"), b"RIFF").unwrap();
-        reported(&mut watch, ScheduleTime::ZERO, true);
-        assert!(!watch.by_dir.contains_key(&unused));
-        assert_eq!(reported(&mut watch, ScheduleTime::ZERO + LATER, true), Vec::<PathBuf>::new());
-    }
-
-
-    #[test]
     fn a_new_path_needs_a_plain_name_and_stays_paws_for_a_time() {
         let dir = tempfile::tempdir().unwrap();
         let mut watch = watch(dir.path());
@@ -777,5 +710,70 @@ mod tests {
         let other = tempfile::tempdir().unwrap();
         watch.watch(Some(other.path().to_path_buf()), &Project::default());
         assert_eq!(watch.reserve(&media, "bounce.wav", ScheduleTime::ZERO).unwrap(), first, "a project in another folder keeps none");
+    }
+
+    /// A take that paw writes over a time into `media`, with a poll at each
+    /// step and one after the settle.
+    fn take_over_a_time(watch: &mut FileWatch, media: &Path) -> Vec<PathBuf> {
+        let take = watch.own.new_wav(media, "Mic-take1");
+        std::fs::write(take.path(), b"RIFF half").unwrap();
+        let mut seen = reported(watch, ScheduleTime::ZERO, true);
+        seen.extend(reported(watch, ScheduleTime::ZERO + LATER, true));
+        std::fs::write(take.path(), b"RIFF half and the rest").unwrap();
+        drop(take);
+        seen.extend(reported(watch, ScheduleTime::ZERO + LATER, true));
+        seen.extend(reported(watch, ScheduleTime::ZERO + LATER + LATER, true));
+        seen
+    }
+
+    #[test]
+    fn a_file_that_paw_writes_over_a_time_is_not_reported() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut watch = watch(dir.path());
+        assert_eq!(take_over_a_time(&mut watch, &dir.path().join("media")), Vec::<PathBuf>::new());
+    }
+
+    #[test]
+    fn a_take_into_a_new_media_folder_is_not_reported() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut watch = watch_without_media(dir.path());
+        std::fs::create_dir(dir.path().join("media")).unwrap();
+        assert_eq!(take_over_a_time(&mut watch, &dir.path().join("media")), Vec::<PathBuf>::new());
+    }
+
+    #[test]
+    fn a_new_hidden_folder_is_not_followed() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut watch = watch_without_media(dir.path());
+        let hidden = dir.path().join(".git");
+        std::fs::create_dir(&hidden).unwrap();
+        std::fs::write(hidden.join("index.json"), b"{}").unwrap();
+        reported(&mut watch, ScheduleTime::ZERO, true);
+        std::fs::write(hidden.join("other.json"), b"{}").unwrap();
+        reported(&mut watch, ScheduleTime::ZERO + LATER, true);
+        assert_eq!(reported(&mut watch, ScheduleTime::ZERO + LATER + LATER, true), Vec::<PathBuf>::new());
+    }
+
+    #[test]
+    fn a_change_of_a_file_that_paw_makes_again_is_not_reported() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut watch = watch(dir.path());
+        let derived = dir.path().join("media").join("video-3f9a.flac");
+        std::fs::write(&derived, b"fLaC").unwrap();
+        watch.poll(ScheduleTime::ZERO, true, |path| path == derived);
+        let polled = watch.poll(ScheduleTime::ZERO + LATER, true, |path| path == derived);
+        assert!(polled.asked.is_empty() && polled.read_again.is_empty());
+    }
+
+    #[test]
+    fn a_new_unused_folder_is_not_followed() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut watch = watch(dir.path());
+        let unused = dir.path().join("unused");
+        std::fs::create_dir(&unused).unwrap();
+        std::fs::write(unused.join("Mic-take1.wav"), b"RIFF").unwrap();
+        reported(&mut watch, ScheduleTime::ZERO, true);
+        assert!(!watch.by_dir.contains_key(&unused));
+        assert_eq!(reported(&mut watch, ScheduleTime::ZERO + LATER, true), Vec::<PathBuf>::new());
     }
 }

@@ -29,17 +29,6 @@ fn extern_kind() -> ExternKind {
     ExternKind { version: Version::ONE, title: String::new(), schema: None, main: None, stamp: 0 }
 }
 
-/// The notes of `stack` over `notes`, each as `pitch@start+length`.
-fn timeline(stack: &[Modifier], notes: Vec<Note>) -> Vec<String> {
-    let (result, skipped) = run(&builtin_kinds(), stack, midi(notes, vec![]));
-    assert!(skipped.is_empty(), "{skipped:?}");
-    result.notes.iter().map(|n| format!("{}@{}+{}", n.pitch, n.start, n.length)).collect()
-}
-
-fn one(kind: &str, params: Value) -> [Modifier; 1] {
-    [entry(json!({ "kind": kind, "params": params }))]
-}
-
 fn long(pitch: u8, start: f64, length: f64) -> Note {
     Note { length, ..note(pitch, start) }
 }
@@ -73,16 +62,6 @@ fn transpose_and_velocity_change_what_plays_in_the_midi_range() {
     assert!(skipped.is_empty());
     assert_eq!(played(&result), [(63, 127)], "125 + 3 does not play, and 130 stays at 127");
     assert_eq!(&*result.controls, [bend(63), wheel], "a note's bend follows it, or goes with it");
-    let down = [entry(json!({ "kind": "velocity", "params": { "add": -120 } }))];
-    assert_eq!(played(&run(&kinds, &down, midi(vec![note(60, 0.0)], vec![])).0), [(60, 1)], "at least 1");
-}
-
-#[test]
-fn a_scope_changes_only_the_notes_that_start_in_it() {
-    let kinds = crate::model::modifiers::builtin_kinds();
-    let stack = [entry(json!({ "kind": "transpose", "params": { "semitones": 12 }, "scope": { "from": 1.0, "to": 2.0 } }))];
-    let input = midi(vec![note(60, 0.0), note(60, 1.0), note(60, 2.0)], vec![]);
-    assert_eq!(played(&run(&kinds, &stack, input).0), [(60, 100), (72, 100), (60, 100)]);
 }
 
 #[test]
@@ -190,101 +169,10 @@ fn check_refuses_the_bad_values_of_a_built_in_kind_and_lets_an_unknown_kind_wait
 }
 
 #[test]
-fn quantize_in_a_stack_moves_the_starts_in_its_scope_by_the_rule_of_paw_notes_quantize() {
-    let even = vec![note(60, 0.0), note(62, 0.5), note(64, 1.0), note(65, 1.5)];
-    let stack = [entry(json!({ "kind": "quantize", "params": { "grid": 0.5, "swing": 0.5 }, "scope": { "from": 0.0, "to": 1.0 } }))];
-    assert_eq!(timeline(&stack, even), ["60@0+1", "62@0.75+1", "64@1+1", "65@1.5+1"], "the second line is late, in the scope only");
-}
-
-/// What `paw.notes.quantize` gives notes of `(start, length)` with
-/// `opts`, each note as `start+length`.
-fn quantized(notes: &[(f64, f64)], opts: Value) -> Result<Vec<String>, ModError> {
-    let placed = Placed { start: notes.iter().map(|n| n.0).collect(), length: notes.iter().map(|n| n.1).collect(), offset: vec![] };
-    let after = quantize(&placed, serde_json::from_value(opts).expect("options"))?;
-    Ok(after.start.iter().zip(&after.length).map(|(s, l)| format!("{s}+{l}")).collect())
-}
-
-#[test]
-fn quantize_on_the_lines_of_the_song_obeys_them_and_not_the_step() {
-    let seven_eighths = json!([0.0, 1.0, 2.0, 3.0, 3.5, 4.5, 5.5]);
-    let check = |notes: &[(f64, f64)], opts: Value, want: &[&str], what: &str| {
-        assert_eq!(quantized(notes, opts).unwrap(), want, "{what}");
-    };
-    check(&[(3.3, 0.5), (4.4, 0.5)], json!({ "lines": seven_eighths, "grid": 1.0 }), &["3.5+0.5", "4.5+0.5"], "the short last cell of a bar");
-    check(&[(2.4, 0.5)], json!({ "lines": seven_eighths, "offset": 1.0 }), &["2.5+0.5"], "an offset finds the place on the song's lines");
-    check(&[(3.1, 0.2)], json!({ "lines": seven_eighths, "lengths": true }), &["3+0.5"], "a short note ends one line after its start");
-    check(&[(1.1, 2.0)], json!({ "lines": seven_eighths, "lengths": true }), &["1+2"], "an end goes to the nearest line");
-    check(&[(5.4, 1.0)], json!({ "lines": seven_eighths, "within": 4.0 }), &["3.5+0.5"], "a note starts before the end of its clip");
-}
-
-#[test]
-fn quantize_with_swing_moves_a_note_to_the_nearest_late_line() {
-    let swung = json!({ "grid": 0.5, "swing": 0.5 });
-    assert_eq!(quantized(&[(0.3, 1.0), (0.45, 1.0)], swung).unwrap(), ["0+1", "0.75+1"], "the late line is at 0.75");
-}
-
-#[test]
-fn quantize_refuses_lines_out_of_order() {
-    let Err(error) = quantized(&[(1.0, 1.0)], json!({ "lines": [0.0, 2.0, 1.0] })) else { panic!("lines out of order were taken") };
-    assert_eq!(error.to_string(), "quantize: its lines are not numbers in order");
-}
-
-#[test]
-fn quantize_refuses_lines_that_are_not_numbers() {
-    let placed = Placed { start: vec![1.0], length: vec![1.0], offset: vec![] };
-    let options = QuantizeOptions { lines: vec![0.0, f64::NAN, 2.0], ..QuantizeOptions::default() };
-    let Err(error) = quantize(&placed, options) else { panic!("a line that is not a number was taken") };
-    assert_eq!(error.to_string(), "quantize: its lines are not numbers in order");
-}
-
-#[test]
-fn quantize_inside_a_clip_keeps_a_note_shorter_than_a_64th_as_short() {
-    let notes = [(1.1, 0.01)];
-    let opts = json!({ "lines": [0.0, 1.0, 2.0], "within": 4.0 });
-    assert_eq!(quantized(&notes, opts).unwrap(), ["1+0.01"], "the short note keeps its length");
-}
-
-#[test]
-fn quantize_inside_a_clip_with_no_line_before_its_end_keeps_the_note_inside() {
-    let notes = [(0.5, 1.0)];
-    let opts = json!({ "lines": [2.0, 3.0], "within": 1.5 });
-    assert_eq!(quantized(&notes, opts).unwrap(), ["0.5+1"], "the note does not move past the end of its clip");
-}
-
-#[test]
-fn velocity_scales_curves_or_fixes_before_it_adds() {
-    let kinds = builtin_kinds();
-    let velocity = |params: Value| played(&run(&kinds, &one("velocity", params), midi(vec![note(60, 0.0)], vec![])).0)[0].1;
-    assert_eq!(velocity(json!({ "scale": 50 })), 50);
-    assert_eq!(velocity(json!({ "scale": 50, "add": 5 })), 55);
-    assert_eq!(velocity(json!({ "curve": 50 })), 113, "a curve above 0 lifts a note under 127");
-    assert_eq!(velocity(json!({ "curve": -50 })), 79);
-    assert_eq!(velocity(json!({ "fixed": 64, "add": 30 })), 64, "a fixed velocity is the velocity");
-}
-
-#[test]
-fn length_delay_and_range_change_each_note_by_their_rule() {
-    let spaced = || vec![long(60, 0.0, 0.25), long(64, 0.0, 0.5), long(62, 1.0, 0.5), long(65, 1.5, 1.0)];
-    assert_eq!(
-        timeline(&one("length", json!({ "legato": true })), spaced()),
-        ["60@0+1", "64@0+1", "62@1+0.5", "65@1.5+1"],
-        "each held to the next start, the last as it was"
-    );
-    assert_eq!(timeline(&one("length", json!({ "factor": 0.5 })), spaced())[1], "64@0+0.25");
-    assert_eq!(timeline(&one("delay", json!({ "beats": -0.5 })), vec![note(60, 1.0)]), ["60@0.5+1"]);
-    let wide = || vec![note(30, 0.0), note(60, 1.0), note(90, 2.0)];
-    assert_eq!(
-        timeline(&one("range", json!({ "low": 48, "high": 72 })), wide()),
-        ["54@0+1", "60@1+1", "66@2+1"],
-        "folded in by octaves"
-    );
-    assert_eq!(timeline(&one("range", json!({ "low": 48, "high": 72, "mode": "drop" })), wide()), ["60@1+1"]);
-}
-
-#[test]
 fn humanize_and_chance_draw_the_same_numbers_from_the_same_seed() {
     let kinds = builtin_kinds();
     let line = || midi(vec![note(60, 0.0), note(62, 1.0), note(64, 2.0)], vec![]);
+    let one = |kind: &str, params: Value| [entry(json!({ "kind": kind, "params": params }))];
     let stack = one("humanize", json!({ "time": 0.25, "velocity": 10, "length": 0.5, "seed": 7 }));
     let (a, _) = run(&kinds, &stack, line());
     assert_eq!(a, run(&kinds, &stack, line()).0, "the same notes each time");
@@ -300,15 +188,6 @@ fn humanize_and_chance_draw_the_same_numbers_from_the_same_seed() {
     assert_eq!(starts(json!({ "percent": 50, "seed": 42 })), [0.0, 2.0, 5.0, 6.0, 7.0]);
     assert_eq!(starts(json!({ "percent": 0 })), Vec::<f64>::new());
     assert_eq!(starts(json!({})).len(), 8, "100% by default");
-}
-
-#[test]
-fn arpeggiate_breaks_each_chord_and_leaves_a_lone_note() {
-    let chord = || vec![long(60, 0.0, 1.0), long(64, 0.0, 1.0), long(67, 0.0, 1.0), long(72, 2.0, 0.5)];
-    assert_eq!(
-        timeline(&one("arpeggiate", json!({ "mode": "updown", "gate": 0.5 })), chord()),
-        ["60@0+0.125", "64@0.25+0.125", "67@0.5+0.125", "64@0.75+0.125", "72@2+0.5"]
-    );
 }
 
 #[test]
@@ -353,4 +232,112 @@ fn a_kind_that_is_defined_changes_the_key_and_a_built_in_kind_is_not_defined_aga
         kinds.define("quantize".parse().unwrap(), extern_kind(), Owner::User).unwrap_err().to_string(),
         "`quantize` is a built-in kind of modifier: it is not defined again"
     );
+}
+
+/// Notes written `pitch@start+length`, each with the velocity 100.
+fn notes(text: &str) -> Vec<Note> {
+    text.split_whitespace()
+        .map(|n| {
+            let (pitch, rest) = n.split_once('@').expect("pitch@start+length");
+            let (start, length) = rest.split_once('+').expect("start+length");
+            long(pitch.parse().unwrap(), start.parse().unwrap(), length.parse().unwrap())
+        })
+        .collect()
+}
+
+/// Each row is a stack, the notes that it takes and the notes that it
+/// gives, each as `pitch@start+length:velocity`.
+#[test]
+fn each_stack_of_built_in_kinds_gives_its_notes() {
+    let cases: &[(&str, Value, &str, &str)] = &[
+        ("a velocity stays at 1 or more", json!([{ "kind": "velocity", "params": { "add": -120 } }]), "60@0+1", "60@0+1:1"),
+        ("velocity scales", json!([{ "kind": "velocity", "params": { "scale": 50 } }]), "60@0+1", "60@0+1:50"),
+        ("velocity scales before it adds", json!([{ "kind": "velocity", "params": { "scale": 50, "add": 5 } }]), "60@0+1", "60@0+1:55"),
+        ("a curve above 0 lifts a note under 127", json!([{ "kind": "velocity", "params": { "curve": 50 } }]), "60@0+1", "60@0+1:113"),
+        ("a curve under 0 lowers it", json!([{ "kind": "velocity", "params": { "curve": -50 } }]), "60@0+1", "60@0+1:79"),
+        ("a fixed velocity is the velocity", json!([{ "kind": "velocity", "params": { "fixed": 64, "add": 30 } }]), "60@0+1", "60@0+1:64"),
+        (
+            "a scope changes only the notes that start in it",
+            json!([{ "kind": "transpose", "params": { "semitones": 12 }, "scope": { "from": 1.0, "to": 2.0 } }]),
+            "60@0+1 60@1+1 60@2+1",
+            "60@0+1:100 72@1+1:100 60@2+1:100",
+        ),
+        (
+            "quantize with swing makes the second line late, in its scope only",
+            json!([{ "kind": "quantize", "params": { "grid": 0.5, "swing": 0.5 }, "scope": { "from": 0.0, "to": 1.0 } }]),
+            "60@0+1 62@0.5+1 64@1+1 65@1.5+1",
+            "60@0+1:100 62@0.75+1:100 64@1+1:100 65@1.5+1:100",
+        ),
+        (
+            "legato holds each note to the next start, the last as it was",
+            json!([{ "kind": "length", "params": { "legato": true } }]),
+            "60@0+0.25 64@0+0.5 62@1+0.5 65@1.5+1",
+            "60@0+1:100 64@0+1:100 62@1+0.5:100 65@1.5+1:100",
+        ),
+        (
+            "a factor scales each length",
+            json!([{ "kind": "length", "params": { "factor": 0.5 } }]),
+            "60@0+0.25 64@0+0.5",
+            "60@0+0.125:100 64@0+0.25:100",
+        ),
+        ("a delay moves each start", json!([{ "kind": "delay", "params": { "beats": -0.5 } }]), "60@1+1", "60@0.5+1:100"),
+        (
+            "a range folds the notes in by octaves",
+            json!([{ "kind": "range", "params": { "low": 48, "high": 72 } }]),
+            "30@0+1 60@1+1 90@2+1",
+            "54@0+1:100 60@1+1:100 66@2+1:100",
+        ),
+        (
+            "a range can drop the notes out of it",
+            json!([{ "kind": "range", "params": { "low": 48, "high": 72, "mode": "drop" } }]),
+            "30@0+1 60@1+1 90@2+1",
+            "60@1+1:100",
+        ),
+        (
+            "arpeggiate breaks each chord and leaves a lone note",
+            json!([{ "kind": "arpeggiate", "params": { "mode": "updown", "gate": 0.5 } }]),
+            "60@0+1 64@0+1 67@0+1 72@2+0.5",
+            "60@0+0.125:100 64@0.25+0.125:100 67@0.5+0.125:100 64@0.75+0.125:100 72@2+0.5:100",
+        ),
+    ];
+    let kinds = builtin_kinds();
+    for (what, stack, input, want) in cases {
+        let stack: Vec<Modifier> = serde_json::from_value(stack.clone()).expect("a stack");
+        let (result, skipped) = run(&kinds, &stack, midi(notes(input), vec![]));
+        assert!(skipped.is_empty(), "{what}: {skipped:?}");
+        let got: Vec<String> = result.notes.iter().map(|n| format!("{}@{}+{}:{}", n.pitch, n.start, n.length, n.velocity.0)).collect();
+        assert_eq!(got.join(" "), *want, "{what}");
+    }
+}
+
+/// What `paw.notes.quantize` gives notes of `(start, length)` with
+/// `opts`, each note as `start+length`.
+fn quantized(notes: &[(f64, f64)], options: QuantizeOptions) -> Result<String, ModError> {
+    let placed = Placed { start: notes.iter().map(|n| n.0).collect(), length: notes.iter().map(|n| n.1).collect(), offset: vec![] };
+    let after = quantize(&placed, options)?;
+    Ok(after.start.iter().zip(&after.length).map(|(s, l)| format!("{s}+{l}")).collect::<Vec<_>>().join(" "))
+}
+
+#[test]
+fn each_quantize_obeys_the_lines_of_the_song_and_its_options() {
+    let seven_eighths = json!([0.0, 1.0, 2.0, 3.0, 3.5, 4.5, 5.5]);
+    let refused = "quantize: its lines are not numbers in order";
+    type Row<'a> = (&'a str, &'a [(f64, f64)], Value, Result<&'a str, &'a str>);
+    let cases: &[Row<'_>] = &[
+        ("the short last cell of a bar", &[(3.3, 0.5), (4.4, 0.5)], json!({ "lines": seven_eighths, "grid": 1.0 }), Ok("3.5+0.5 4.5+0.5")),
+        ("an offset finds the place on the song's lines", &[(2.4, 0.5)], json!({ "lines": seven_eighths, "offset": 1.0 }), Ok("2.5+0.5")),
+        ("a short note ends one line after its start", &[(3.1, 0.2)], json!({ "lines": seven_eighths, "lengths": true }), Ok("3+0.5")),
+        ("an end goes to the nearest line", &[(1.1, 2.0)], json!({ "lines": seven_eighths, "lengths": true }), Ok("1+2")),
+        ("a note starts before the end of its clip", &[(5.4, 1.0)], json!({ "lines": seven_eighths, "within": 4.0 }), Ok("3.5+0.5")),
+        ("swing moves a note to the nearest late line", &[(0.3, 1.0), (0.45, 1.0)], json!({ "grid": 0.5, "swing": 0.5 }), Ok("0+1 0.75+1")),
+        ("a note shorter than a 64th stays short", &[(1.1, 0.01)], json!({ "lines": [0.0, 1.0, 2.0], "within": 4.0 }), Ok("1+0.01")),
+        ("with no line before the end of its clip the note stays", &[(0.5, 1.0)], json!({ "lines": [2.0, 3.0], "within": 1.5 }), Ok("0.5+1")),
+        ("lines out of order", &[(1.0, 1.0)], json!({ "lines": [0.0, 2.0, 1.0] }), Err(refused)),
+    ];
+    for (what, notes, options, want) in cases {
+        let got = quantized(notes, serde_json::from_value(options.clone()).expect("options")).map_err(|e| e.to_string());
+        assert_eq!(got.as_deref().map_err(String::as_str), *want, "{what}");
+    }
+    let not_a_number = QuantizeOptions { lines: vec![0.0, f64::NAN, 2.0], ..QuantizeOptions::default() };
+    assert_eq!(quantized(&[(1.0, 1.0)], not_a_number).unwrap_err().to_string(), refused, "a line that is not a number");
 }

@@ -588,20 +588,23 @@ fn wait_for_exits<'a>(children: impl Iterator<Item = &'a mut Child>, limit: Dura
 }
 
 #[cfg(test)]
-#[expect(clippy::disallowed_methods, reason = "a stall guard of the tests: the wall time that a process may take")]
 mod tests {
     use super::*;
     use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::mpsc::Receiver;
 
-    /// An `Io` that counts how often it was woken.
-    fn counted() -> (Io, Arc<AtomicUsize>) {
+    /// An `Io` that counts how often it was woken, and a channel that
+    /// gets one message for each wake.
+    fn counted() -> (Io, Arc<AtomicUsize>, Receiver<()>) {
         let wakes = Arc::new(AtomicUsize::new(0));
+        let (rang, ring) = std::sync::mpsc::channel();
         let mut io = Io::default();
         let count = wakes.clone();
         io.on_output(Arc::new(move || {
             count.fetch_add(1, Ordering::SeqCst);
+            let _ = rang.send(());
         }));
-        (io, wakes)
+        (io, wakes, ring)
     }
 
     fn piped(io: &mut Io, script: &str) -> u64 {
@@ -610,16 +613,12 @@ mod tests {
     }
 
     /// Everything a process writes until it closes its output, read as the
-    /// kernel would: when it is named as having written.
-    fn read_to_end(io: &mut Io, id: u64) -> Vec<u8> {
-        let deadline = Instant::now() + Duration::from_secs(20);
+    /// kernel would: when it is named as having written. Each wait is a
+    /// wait for a wake of the process.
+    fn read_to_end(io: &mut Io, ring: &Receiver<()>, id: u64) -> Vec<u8> {
         let mut all = Vec::new();
         loop {
-            assert!(Instant::now() < deadline, "the process never closed its output");
-            if !io.arrived().contains(&id) {
-                std::thread::sleep(Duration::from_millis(2));
-                continue;
-            }
+            until_arrived(io, ring, id);
             loop {
                 match io.read_output(id, 7).unwrap() {
                     None => return all,
@@ -630,14 +629,23 @@ mod tests {
         }
     }
 
+    /// Wait until the process is named as having written: a wake for each
+    /// check that finds it not named (the stall guard of the test is the
+    /// only limit).
+    fn until_arrived(io: &mut Io, ring: &Receiver<()>, id: u64) {
+        while !io.arrived().contains(&id) {
+            ring.recv().expect("a wake of the process");
+        }
+    }
+
     #[test]
     fn a_piped_process_answers_what_it_is_sent_and_wakes_the_kernel() {
-        let (mut io, wakes) = counted();
+        let (mut io, wakes, ring) = counted();
         let id = piped(&mut io, "cat");
         let line = b"{\"jsonrpc\":\"2.0\",\"method\":\"ping\"}\n";
         io.write_input(id, line).unwrap();
         io.close_input(id).unwrap();
-        assert_eq!(read_to_end(&mut io, id), line.to_vec());
+        assert_eq!(read_to_end(&mut io, &ring, id), line.to_vec());
         assert!(wakes.load(Ordering::SeqCst) >= 2, "woken for the bytes and for the end");
         assert!(io.write_input(id, b"more").is_err(), "nothing goes into a closed input");
         io.kill(id);
@@ -645,38 +653,28 @@ mod tests {
     }
 
     #[test]
-    fn a_write_waits_for_a_slow_reader_to_make_room() {
-        let (mut io, _) = counted();
-        let id = piped(&mut io, "sleep 0.3; wc -c");
+    fn a_write_larger_than_the_pipe_waits_for_the_reader_to_make_room() {
+        let (mut io, _, ring) = counted();
+        let id = piped(&mut io, "wc -c");
         io.write_input(id, &vec![b'x'; 1 << 20]).unwrap();
         io.close_input(id).unwrap();
-        let count = String::from_utf8(read_to_end(&mut io, id)).unwrap();
+        let count = String::from_utf8(read_to_end(&mut io, &ring, id)).unwrap();
         assert_eq!(count.trim(), "1048576");
-    }
-
-    /// Wait until the process is named as having written (the stall guard
-    /// of the test is the only limit).
-    fn until_arrived(io: &mut Io, id: u64) {
-        let deadline = Instant::now() + Duration::from_secs(20);
-        while !io.arrived().contains(&id) {
-            assert!(Instant::now() < deadline);
-            std::thread::sleep(Duration::from_millis(2));
-        }
     }
 
     #[test]
     fn a_server_is_awaited_until_it_answers_and_after_its_input_is_closed() {
-        let (mut io, _) = counted();
+        let (mut io, _, ring) = counted();
         let id = piped(&mut io, "cat");
         assert_eq!(io.awaited(), 1, "a process never written to works on its own");
         io.write_input(id, b"ping\n").unwrap();
-        until_arrived(&mut io, id);
+        until_arrived(&mut io, &ring, id);
         assert_eq!(io.awaited(), 0, "it answered and waits for more");
         io.read_output(id, 100).unwrap();
         io.write_input(id, b"again\n").unwrap();
         assert_eq!(io.awaited(), 1, "it owes an answer");
         io.close_input(id).unwrap();
-        read_to_end(&mut io, id);
+        read_to_end(&mut io, &ring, id);
         assert_eq!(io.awaited(), 0, "it ended");
         io.kill(id);
     }
@@ -689,16 +687,19 @@ mod tests {
     #[test]
     fn a_kill_ends_the_processes_that_the_helper_started() {
         use rustix::process::{Pid, PidfdFlags, pidfd_open};
-        let (mut io, _) = counted();
-        let id = piped(&mut io, "sleep 600 & echo $!; wait");
-        until_arrived(&mut io, id);
+        let dir = tempfile::tempdir().unwrap();
+        let fifo = dir.path().join("never");
+        rustix::fs::mknodat(rustix::fs::CWD, &fifo, rustix::fs::FileType::Fifo, rustix::fs::Mode::from_raw_mode(0o600), 0).unwrap();
+        let (mut io, _, ring) = counted();
+        let id = piped(&mut io, &format!("read x < '{}' & echo $!; wait", fifo.display()));
+        until_arrived(&mut io, &ring, id);
         let line = io.read_output(id, 100).unwrap().unwrap();
         let pid: i32 = String::from_utf8(line).unwrap().trim().parse().unwrap();
         let grandchild = pidfd_open(Pid::from_raw(pid).unwrap(), PidfdFlags::empty()).unwrap();
         io.kill(id);
         let mut waiting = [PollFd::new(&grandchild, PollFlags::IN)];
         poll(&mut waiting, None).unwrap();
-        assert!(waiting[0].revents().contains(PollFlags::IN), "the sleep ended with its helper");
+        assert!(waiting[0].revents().contains(PollFlags::IN), "the process that waits on the FIFO ended with its helper");
     }
 
     #[test]
@@ -762,14 +763,14 @@ mod tests {
 
     #[test]
     fn a_process_is_named_once_until_it_is_read() {
-        let (mut io, _) = counted();
+        let (mut io, _, ring) = counted();
         let id = piped(&mut io, "printf one; read _; printf two");
-        until_arrived(&mut io, id);
+        until_arrived(&mut io, &ring, id);
         assert!(io.arrived().is_empty(), "not named again before it is read");
         assert_eq!(io.read_output(id, 100).unwrap(), Some(b"one".to_vec()));
         assert_eq!(io.read_output(id, 100).unwrap(), Some(Vec::new()), "nothing more yet");
         io.write_input(id, b"\n").unwrap();
-        assert_eq!(read_to_end(&mut io, id), b"two".to_vec());
+        assert_eq!(read_to_end(&mut io, &ring, id), b"two".to_vec());
     }
 
     #[test]
@@ -787,19 +788,14 @@ mod tests {
 
     #[test]
     fn a_piped_process_writes_its_errors_to_the_log_and_not_the_pipe() {
-        let (mut io, _) = counted();
+        let (mut io, _, ring) = counted();
         let dir = tempfile::tempdir().unwrap();
         // The folder of the log does not exist yet.
         let log = dir.path().join("logs").join("helper.log");
         let argv = ["sh", "-c", "echo out; echo err >&2"].map(String::from);
         let opts = SpawnOpts { pipe: true, log: Some(log.clone()), ..Default::default() };
         let id = io.spawn(&argv, opts).unwrap();
-        assert_eq!(read_to_end(&mut io, id), b"out\n".to_vec());
-        let deadline = Instant::now() + Duration::from_secs(20);
-        while io.status(id).unwrap()["running"] == true {
-            assert!(Instant::now() < deadline);
-            std::thread::sleep(Duration::from_millis(2));
-        }
+        assert_eq!(read_to_end(&mut io, &ring, id), b"out\n".to_vec());
         assert_eq!(std::fs::read_to_string(&log).unwrap(), "err\n");
     }
 }

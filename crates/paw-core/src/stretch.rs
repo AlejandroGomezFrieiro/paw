@@ -1818,80 +1818,134 @@ mod tests {
         (spectrum.strongest(band), spectrum.off(&[beat], 3.0, band))
     }
 
-    /// A minor triad in the octave under middle C: 220 and 261.63 Hz are
-    /// 1.8 bins of the short frame apart, so the short frame alone shows
-    /// them as one peak and smears them.
-    #[test]
-    fn a_minor_triad_keeps_each_tone_at_half_and_twice_the_length() {
-        let tones = [220.0, 261.63, 329.63];
-        let src = chord(&tones, 4.0);
-        let data = sound(src.clone(), src.clone());
-        for ratio in [0.5, 2.0] {
-            let out = stretched(&data, &Params::even(ratio, 0.0, Mode::Tonal)).unwrap();
-            let off = off_the_partials(&out.channels[0], &tones);
-            assert!(off < -40.0, "x{ratio}: {off:.1} dB off the tones");
-            let level = 20.0 * (rms(&out.channels[0]) / rms(&src)).log10();
-            assert!(level.abs() < 0.5, "x{ratio}: level {level:+.2} dB");
-        }
+    /// What a row of [`each_chord_keeps_its_tones_at_half_and_twice_the_length`]
+    /// checks besides the tones.
+    struct ChordCase {
+        what: &'static str,
+        tones: &'static [f64],
+        /// The layout that the analysis gives the chord, when it is not
+        /// the default.
+        layout: Option<Layout>,
+        /// The beat of two close tones, in Hz.
+        beat: Option<f64>,
+        /// The level stays within 0.5 dB.
+        level: bool,
     }
 
-    /// Two tones 45 Hz apart beat 45 times a second. Stretched as one peak,
-    /// their beat would slow down or speed up with the stretch and their
-    /// partials would move. Kept apart, each tone stays where it was and
-    /// the beat stays at 45 Hz, with no other change of level.
+    /// Each chord, stretched to half and twice its length, keeps its tones
+    /// with less than -40 dB off them.
+    ///
+    /// - A minor triad under middle C: 220 and 261.63 Hz are 1.8 bins of the
+    ///   short frame apart, so the short frame alone smears them.
+    /// - Two tones 45 Hz apart beat 45 times a second. Kept apart, each tone
+    ///   stays where it was and the beat stays at 45 Hz.
+    /// - A major ninth chord from C3 to G4: seven tones 31 to 63 Hz apart,
+    ///   all under the crossover.
+    /// - Two tones closer than the default frames: 20 Hz under the crossover
+    ///   is 3.4 bins of the default long frame, and 70 Hz over it 3 bins of
+    ///   the short frame. The analysis gives a longer long frame or a higher
+    ///   crossover.
     #[test]
-    fn two_close_tones_keep_their_frequencies_and_their_beat() {
-        let tones = [200.0, 245.0];
-        let src = chord(&tones, 4.0);
-        let data = sound(src.clone(), src);
-        for ratio in [0.5, 2.0] {
-            let out = stretched(&data, &Params::even(ratio, 0.0, Mode::Tonal)).unwrap();
-            let left = &out.channels[0];
-            let off = off_the_partials(left, &tones);
-            assert!(off < -40.0, "x{ratio}: {off:.1} dB off the tones");
-            let (beat, other) = beating(left, 45.0);
-            assert!((beat - 45.0).abs() < 1.0, "x{ratio}: a beat at {beat:.2} Hz");
-            assert!(other < -30.0, "x{ratio}: {other:.1} dB of other changes of level");
-        }
-    }
-
-    /// A major ninth chord on C3 with its third and fifth again in the
-    /// octave over, up to G4: seven tones 31 to 63 Hz apart, all under the
-    /// crossover.
-    #[test]
-    fn a_chord_from_c3_to_g4_keeps_each_tone() {
-        let tones = [130.81, 164.81, 196.0, 246.94, 293.66, 329.63, 392.0];
-        let src = chord(&tones, 4.0);
-        let data = sound(src.clone(), src);
-        for ratio in [0.5, 2.0] {
-            let out = stretched(&data, &Params::even(ratio, 0.0, Mode::Tonal)).unwrap();
-            let off = off_the_partials(&out.channels[0], &tones);
-            assert!(off < -40.0, "x{ratio}: {off:.1} dB off the tones");
-        }
-    }
-
-    /// Two tones closer than the default frames keep apart: 20 Hz under the
-    /// crossover is 3.4 bins of the default long frame, and 70 Hz over it
-    /// is 3 bins of the short frame. Each comes out as one peak with the
-    /// default frames, and the analysis gives the sound a longer long frame
-    /// or a higher crossover.
-    #[test]
-    fn close_tones_that_the_default_frames_blur_keep_apart() {
+    fn each_chord_keeps_its_tones_at_half_and_twice_the_length() {
         let cases = [
-            ([200.0, 220.0], Layout { long: 16384, crossover: (400.0, 600.0) }),
-            ([1000.0, 1070.0], Layout { long: 8192, crossover: (1600.0, 2400.0) }),
+            ChordCase { what: "a minor triad", tones: &[220.0, 261.63, 329.63], layout: None, beat: None, level: true },
+            ChordCase { what: "two tones that beat", tones: &[200.0, 245.0], layout: None, beat: Some(45.0), level: false },
+            ChordCase { what: "C3 to G4", tones: &[130.81, 164.81, 196.0, 246.94, 293.66, 329.63, 392.0], layout: None, beat: None, level: false },
+            ChordCase {
+                what: "close tones under the crossover",
+                tones: &[200.0, 220.0],
+                layout: Some(Layout { long: 16384, crossover: (400.0, 600.0) }),
+                beat: None,
+                level: true,
+            },
+            ChordCase {
+                what: "close tones over the crossover",
+                tones: &[1000.0, 1070.0],
+                layout: Some(Layout { long: 8192, crossover: (1600.0, 2400.0) }),
+                beat: None,
+                level: true,
+            },
         ];
-        for (tones, layout) in cases {
-            let src = chord(&tones, 4.0);
-            assert_eq!(Layout::of(&src, RATE, &AtomicBool::new(false)).unwrap(), layout, "{tones:?}");
+        for ChordCase { what, tones, layout, beat, level } in cases {
+            let src = chord(tones, 4.0);
+            if let Some(layout) = layout {
+                assert_eq!(Layout::of(&src, RATE, &AtomicBool::new(false)).unwrap(), layout, "{what}");
+            }
             let data = sound(src.clone(), src.clone());
             for ratio in [0.5, 2.0] {
                 let out = stretched(&data, &Params::even(ratio, 0.0, Mode::Tonal)).unwrap();
-                let off = off_the_partials(&out.channels[0], &tones);
-                assert!(off < -40.0, "{tones:?} x{ratio}: {off:.1} dB off the tones");
-                let level = 20.0 * (rms(&out.channels[0]) / rms(&src)).log10();
-                assert!(level.abs() < 0.5, "{tones:?} x{ratio}: level {level:+.2} dB");
+                let left = &out.channels[0];
+                let off = off_the_partials(left, tones);
+                assert!(off < -40.0, "{what} x{ratio}: {off:.1} dB off the tones");
+                if level {
+                    let level = 20.0 * (rms(left) / rms(&src)).log10();
+                    assert!(level.abs() < 0.5, "{what} x{ratio}: level {level:+.2} dB");
+                }
+                if let Some(want) = beat {
+                    let (beat, other) = beating(left, want);
+                    assert!((beat - want).abs() < 1.0, "{what} x{ratio}: a beat at {beat:.2} Hz");
+                    assert!(other < -30.0, "{what} x{ratio}: {other:.1} dB of other changes of level");
+                }
             }
+        }
+    }
+
+    #[test]
+    fn the_analysis_stops_when_the_render_is_cancelled() {
+        assert!(Layout::of(&chord(&[200.0, 220.0], 4.0), RATE, &AtomicBool::new(true)).is_err());
+    }
+
+    #[test]
+    fn a_render_that_is_cancelled_stops() {
+        let cancel = AtomicBool::new(true);
+        let s = sine(440.0, 1.0, 0.5);
+        let data = sound(s.clone(), s);
+        for ratio in [2.0, 9.0] {
+            assert!(render(&data, &Params::even(ratio, 0.0, Mode::Tonal), Sink::memory(), &cancel).is_err(), "x{ratio}");
+        }
+    }
+
+    /// Each click lands on its sample, in each mode, ratio, shift and warp,
+    /// and keeps all its level with no echo before it. The resampling that
+    /// shifts the pitch takes the click's top off, and rings for some
+    /// milliseconds either side. The warp makes two seconds into three: the
+    /// first second into a half, the second into two and a half.
+    #[test]
+    fn each_click_lands_on_its_sample_in_each_mode_shift_and_warp() {
+        type Case = (String, usize, Option<f64>, Params, (f32, f64));
+        let mut cases: Vec<Case> = Vec::new();
+        for mode in [Mode::Tonal, Mode::Percussive] {
+            for ratio in [0.5, 0.8, 1.25, 1.5, 2.0, 3.0] {
+                cases.push((format!("{mode:?} x{ratio}"), 8, Some(ratio), Params::even(ratio, 0.0, mode), WHOLE));
+            }
+        }
+        for (ratio, semitones) in [(1.5, 3.0), (0.8, -5.0)] {
+            for formants in [false, true] {
+                let params = Params { formants, ..Params::even(ratio, semitones, Mode::Tonal) };
+                cases.push((format!("x{ratio} {semitones:+} st, formants {formants}"), 8, Some(ratio), params, (0.4, -30.0)));
+            }
+        }
+        let warp = Warp::new(vec![(0.0, 0.0), (1.0, 0.5)], 0.5, 2.5);
+        for mode in [Mode::Percussive, Mode::Tonal] {
+            let params = Params { warp: warp.clone(), semitones: 0.0, mode, formants: false };
+            cases.push((format!("two seconds made three, {mode:?}"), 7, None, params, WHOLE));
+        }
+        let rate = f64::from(RATE);
+        for (what, count, ratio, params, whole) in cases {
+            let (src, at) = clicks(count);
+            let data = sound(src.clone(), src.clone());
+            let out = stretched(&data, &params).unwrap();
+            let place: Box<dyn Fn(usize) -> f64> = match ratio {
+                Some(ratio) => Box::new(move |x| x as f64 * ratio),
+                None => {
+                    assert_eq!(out.frames(), 3 * RATE as usize, "{what}: two seconds made three");
+                    Box::new(move |x| {
+                        let t = x as f64 / rate;
+                        rate * if t <= 1.0 { t * 0.5 } else { 0.5 + (t - 1.0) * 2.5 }
+                    })
+                }
+            };
+            assert_clicks(&out.channels[0], &at, place, whole, &what);
         }
     }
 
@@ -1922,12 +1976,6 @@ mod tests {
                 (0.3 * tone) as f32
             })
             .collect()
-    }
-
-    #[test]
-    fn the_analysis_stops_when_the_render_is_cancelled() {
-        let src = chord(&[200.0, 220.0], 4.0);
-        assert!(Layout::of(&src, RATE, &AtomicBool::new(true)).is_err());
     }
 
     /// The default layout is the vocoder as it was before the analysis, so
@@ -2130,19 +2178,6 @@ mod tests {
     /// What a stretched click keeps: all its level, and no echo before it.
     const WHOLE: (f32, f64) = (0.8, -40.0);
 
-    #[test]
-    fn a_click_lands_on_its_sample_whole_and_with_no_pre_echo_in_each_mode() {
-        let (src, at) = clicks(8);
-        let data = sound(src.clone(), src);
-        for mode in [Mode::Tonal, Mode::Percussive] {
-            for ratio in [0.5, 0.8, 1.25, 1.5, 2.0, 3.0] {
-                let out = stretched(&data, &Params::even(ratio, 0.0, mode)).unwrap();
-                let what = format!("{mode:?} x{ratio}");
-                assert_clicks(&out.channels[0], &at, |a| a as f64 * ratio, WHOLE, &what);
-            }
-        }
-    }
-
     /// A click of half a millisecond has much of its power in the low band,
     /// which the long frame of the vocoder holds away from onsets. Nothing
     /// of it may come out before its sample, down to -60 dB: a waveform
@@ -2192,31 +2227,6 @@ mod tests {
                         from as i64 - place as i64
                     );
                 }
-            }
-        }
-    }
-
-    /// The resampling that shifts the pitch takes the click's top off, and
-    /// rings for some milliseconds either side.
-    #[test]
-    fn a_click_shifted_in_pitch_lands_on_its_sample() {
-        let (src, at) = clicks(8);
-        let data = sound(src.clone(), src);
-        for (ratio, semitones) in [(1.5, 3.0), (0.8, -5.0)] {
-            for formants in [false, true] {
-                let params = Params {
-                    formants,
-                    ..Params::even(ratio, semitones, Mode::Tonal)
-                };
-                let out = stretched(&data, &params).unwrap();
-                let what = format!("x{ratio} {semitones:+} st, formants {formants}");
-                assert_clicks(
-                    &out.channels[0],
-                    &at,
-                    |a| a as f64 * ratio,
-                    (0.4, -30.0),
-                    &what,
-                );
             }
         }
     }
@@ -2343,56 +2353,6 @@ mod tests {
         let out = stretched(&sound(s, half), &Params::even(1.5, 0.0, Mode::Tonal)).unwrap();
         let ratio = rms(&out.channels[1]) / rms(&out.channels[0]);
         assert!((ratio - 0.5).abs() < 0.01, "right against left {ratio}");
-    }
-
-    #[test]
-    fn a_render_that_is_cancelled_stops() {
-        let s = sine(440.0, 1.0, 0.5);
-        let cancel = AtomicBool::new(true);
-        let data = sound(s.clone(), s);
-        assert!(
-            render(
-                &data,
-                &Params::even(2.0, 0.0, Mode::Tonal),
-                Sink::memory(),
-                &cancel
-            )
-            .is_err()
-        );
-        assert!(
-            render(
-                &data,
-                &Params::even(9.0, 0.0, Mode::Tonal),
-                Sink::memory(),
-                &cancel
-            )
-            .is_err()
-        );
-    }
-
-    #[test]
-    fn a_warp_puts_each_click_where_it_says_in_both_ways() {
-        // Two seconds made into three: the first second into a half, the
-        // second into two and a half.
-        let (src, at) = clicks(7);
-        let warp = Warp::new(vec![(0.0, 0.0), (1.0, 0.5)], 0.5, 2.5);
-        let data = sound(src.clone(), src.clone());
-        let place = |x: usize| warp.forward(x as f64 / RATE as f64) * RATE as f64;
-        for mode in [Mode::Percussive, Mode::Tonal] {
-            let params = Params {
-                warp: warp.clone(),
-                semitones: 0.0,
-                mode,
-                formants: false,
-            };
-            let out = stretched(&data, &params).unwrap();
-            assert_eq!(out.frames(), length(src.len(), RATE, &warp));
-            assert_eq!(
-                out.frames(),
-                (warp.forward(2.0) * RATE as f64).round() as usize
-            );
-            assert_clicks(&out.channels[0], &at, place, WHOLE, &format!("{mode:?}"));
-        }
     }
 
     #[test]

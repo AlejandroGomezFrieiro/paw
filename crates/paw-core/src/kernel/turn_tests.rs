@@ -166,62 +166,6 @@ fn counted(kernel: &Kernel) -> u64 {
 }
 
 #[test]
-fn news_with_no_ring_after_the_safety_tick_is_a_missed_wake() {
-    let home = tempfile::tempdir().unwrap();
-    let log = Log::default();
-    let kernel = kernel(&home, &log);
-    let reactor = kernel.reactor();
-    let after_a_tick = |woken, news| {
-        kernel.shared.looked_on_a_tick.set(true);
-        reactor.note_missed_wakes(woken, news);
-    };
-    after_a_tick(Woken::BAKES, Woken::BAKES);
-    after_a_tick(Woken::empty(), Woken::PLUGINS);
-    reactor.note_missed_wakes(Woken::empty(), Woken::empty());
-    assert_eq!(kernel.shared.missed_wakes.get(), 0, "a ring, and news that rings no bell");
-    after_a_tick(Woken::empty(), Woken::BAKES);
-    assert_eq!(counted(&kernel), 0, "a bake that ended with no ring is a suspect until the next turn");
-    reactor.note_missed_wakes(Woken::empty(), Woken::empty());
-    assert_eq!(kernel.shared.missed_wakes.get(), 1, "the next turn takes no ring of the kind");
-    assert_eq!(counted(&kernel), 1, "judged once");
-    reactor.note_missed_wakes(Woken::empty(), Woken::BAKES);
-    reactor.note_missed_wakes(Woken::empty(), Woken::empty());
-    assert_eq!(kernel.shared.missed_wakes.get(), 1, "news found with no tick before the turn is no miss");
-}
-
-#[test]
-fn a_ring_that_comes_after_the_flag_and_the_safety_tick_is_no_missed_wake() {
-    let home = tempfile::tempdir().unwrap();
-    let log = Log::default();
-    let kernel = kernel(&home, &log);
-    let reactor = kernel.reactor();
-    let bell = kernel.shared.waiter.doorbell().bell(Woken::RENDER);
-
-    kernel.shared.looked_on_a_tick.set(true);
-    reactor.note_missed_wakes(Woken::empty(), Woken::RENDER);
-    assert_eq!(counted(&kernel), 0, "the ring is late at the moment of the read: no miss yet");
-    bell.ring();
-    let woken = kernel.shared.waiter.doorbell().take();
-    reactor.note_missed_wakes(woken, Woken::empty());
-    assert_eq!(counted(&kernel), 0, "the next turn takes the late ring");
-    assert!(kernel.shared.missed.get().is_empty());
-}
-
-#[test]
-fn a_ring_of_another_kind_does_not_clear_a_suspect() {
-    let home = tempfile::tempdir().unwrap();
-    let log = Log::default();
-    let kernel = kernel(&home, &log);
-    let reactor = kernel.reactor();
-
-    kernel.shared.looked_on_a_tick.set(true);
-    reactor.note_missed_wakes(Woken::empty(), Woken::RENDER);
-    reactor.note_missed_wakes(Woken::BAKES, Woken::empty());
-    assert_eq!(counted(&kernel), 1, "a render that ended with no ring");
-    assert_eq!(kernel.shared.missed.get(), Woken::RENDER);
-}
-
-#[test]
 fn midi_that_came_in_waits_on_the_channel_until_a_turn_hears_it() {
     let home = tempfile::tempdir().unwrap();
     let log = Log::default();
@@ -279,4 +223,47 @@ fn keys_typed_with_no_terminal_count_only_the_frames_that_they_ask_for() {
         "the frame that waits, then a turn for each key and the frame that each asks for, with no terminal to show it"
     );
     assert_eq!((keys, frames), (2, 1), "the frame that waited is not the frame of a key");
+}
+
+/// One turn for the check of missed wakes: whether the safety tick looked
+/// before it, the bells that rang, the news found, and the count of
+/// missed wakes after it (`None`: no part of the rule).
+type Turn = (bool, Woken, Woken, Option<u64>);
+
+/// Each row is a series of turns: the count of missed wakes after each,
+/// and the kinds still missed at the end. News of a kind that no ring
+/// takes after the safety tick is a suspect, and a miss when the next turn
+/// takes no ring of its kind either.
+#[test]
+fn each_series_of_turns_counts_its_missed_wakes() {
+    let none = Woken::empty();
+    let cases: Vec<(&str, Vec<Turn>, Woken)> = vec![
+        ("a ring with its news", vec![(true, Woken::BAKES, Woken::BAKES, Some(0))], none),
+        ("news that rings no bell", vec![(true, none, Woken::PLUGINS, None), (false, none, none, Some(0))], none),
+        (
+            "a bake that ended with no ring is a suspect, then a miss, judged once",
+            vec![(true, none, Woken::BAKES, Some(0)), (false, none, none, Some(1)), (false, none, none, Some(1))],
+            Woken::BAKES,
+        ),
+        ("news found with no tick before the turn is no miss", vec![(false, none, Woken::BAKES, None), (false, none, none, Some(0))], none),
+        ("a ring that comes after the flag and the safety tick", vec![(true, none, Woken::RENDER, Some(0)), (false, Woken::RENDER, none, Some(0))], none),
+        ("a ring of another kind does not clear a suspect", vec![(true, none, Woken::RENDER, None), (false, Woken::BAKES, none, Some(1))], Woken::RENDER),
+    ];
+    let home = tempfile::tempdir().unwrap();
+    let log = Log::default();
+    let kernel = kernel(&home, &log);
+    let reactor = kernel.reactor();
+    for (what, turns, missed) in cases {
+        kernel.shared.suspected.set(Woken::empty());
+        kernel.shared.missed.set(Woken::empty());
+        kernel.shared.missed_wakes.set(0);
+        for (at, (tick, woken, news, want)) in turns.into_iter().enumerate() {
+            kernel.shared.looked_on_a_tick.set(tick);
+            reactor.note_missed_wakes(woken, news);
+            if let Some(want) = want {
+                assert_eq!(counted(&kernel), want, "{what}: turn {at}");
+            }
+        }
+        assert_eq!(kernel.shared.missed.get(), missed, "{what}");
+    }
 }

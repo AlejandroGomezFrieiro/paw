@@ -547,6 +547,7 @@ mod tests {
     /// The Lua that tools/dev-runtime.lua makes of each Teal module is the Lua
     /// that build.rs put in the program, so a dev runtime and a build agree.
     #[test]
+    #[ignore = "release tier: compiles the whole Teal runtime; runs nightly and before a release"]
     fn the_dev_runtime_compiles_teal_as_the_build_does() {
         let top = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
         let script = std::fs::read(top.join("tools/dev-runtime.lua")).unwrap();

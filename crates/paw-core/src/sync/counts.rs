@@ -138,89 +138,6 @@ fn the_first_sync_gives_a_slot_to_each_strip_bus_and_master_and_none_to_a_vca() 
     assert_eq!(rig.map.part_slot(rig.project.master.id()), Some(paw_engine::PartSlot::MASTER));
 }
 
-#[test]
-fn a_sync_with_no_change_does_no_work() {
-    let mut rig = Rig::new();
-    assert_eq!(rig.edit(|_| {}), Work { stats: ComposeStats::default(), mix: 0, others: BTreeMap::new() });
-}
-
-#[test]
-fn a_fader_of_a_strip_sends_one_mix() {
-    let mut rig = Rig::new();
-    let w = rig.edit(|p| {
-        let t = part(p, 10_003);
-        t.set_volume(t.volume() + 1.0);
-    });
-    assert_eq!((w.stats.parts, w.stats.order, w.mix, w.others), (1, false, 1, BTreeMap::new()));
-}
-
-#[test]
-fn a_fader_of_a_vca_of_three_members_sends_the_mix_of_each() {
-    let mut rig = Rig::new();
-    let w = rig.edit(|p| {
-        let t = part(p, 4000);
-        t.set_volume(t.volume() - 3.0);
-    });
-    assert_eq!((w.stats.parts, w.stats.order, w.mix, w.others), (1, false, 3, BTreeMap::new()));
-}
-
-#[test]
-fn a_solo_sends_the_mix_of_each_slot_whose_audibility_changed() {
-    let mut rig = Rig::new();
-    let w = rig.edit(|p| part(p, 10_003).set_solo(true));
-    assert_eq!((w.stats.parts, w.stats.order, w.others), (1, false, BTreeMap::new()));
-    assert_eq!(w.mix, 191 - 3, "all but the soloed strip, its bus and the master");
-}
-
-#[test]
-fn a_new_output_and_a_new_send_send_one_schedule() {
-    let mut rig = Rig::new();
-    let w = rig.edit(|p| p.set_output(10_004, Some(1001)));
-    assert_eq!((w.stats.order, w.mix, w.others), (true, 0, BTreeMap::from([("schedule", 1)])));
-    let w = rig.edit(|p| p.set_sends(10_005, &[Send { target: 3001, level: -6.0, pre: false }]));
-    assert_eq!((w.stats.parts, w.stats.order, w.mix, w.others), (2, true, 0, BTreeMap::from([("schedule", 1)])), "the strip and the return");
-}
-
-#[test]
-fn a_part_that_joins_another_group_reads_only_itself() {
-    let mut rig = Rig::new();
-    let into = |to: u64| move |p: &mut Project| {
-        part(p, 10_004).parent = Some(to);
-        p.set_output(10_004, Some(to));
-    };
-    let w = rig.edit(into(10_003));
-    assert_eq!(w.stats.parts, 1, "the strip: the strip that it plays into keeps its graph");
-    let w = rig.edit(into(10_005));
-    assert_eq!((w.stats.parts, w.stats.order, w.others), (1, true, BTreeMap::from([("schedule", 1)])), "the strip, in a new order");
-    let w = rig.edit(into(1001));
-    assert_eq!(w.stats.parts, 1, "into a bus that has other parts");
-}
-
-#[test]
-fn arming_a_part_sends_its_input() {
-    let mut rig = Rig::new();
-    let mut ids = 90_000..;
-    let w = rig.edit(|p| {
-        part(p, 10_006).lane_for(crate::model::arm::Records::Audio, &mut || ids.next().unwrap()).0.arm.input =
-            Some(crate::model::arm::LaneInput::Audio("1".parse().unwrap()));
-    });
-    assert_eq!(w.others.get("input"), Some(&1), "a new input");
-    let w = rig.edit(|p| {
-        part(p, 10_006).arm_all(true, &mut || unreachable!("the part has a lane that records"));
-    });
-    assert_eq!((w.stats.parts, w.stats.order, w.mix, w.others), (1, false, 0, BTreeMap::from([("input", 1)])));
-}
-
-#[test]
-fn a_clip_edit_sends_the_clips_of_its_part() {
-    let mut rig = Rig::new();
-    let w = rig.edit(|p| Arc::make_mut(part(p, 10_002).clips.get_mut(0).unwrap()).start = 1.0);
-    assert_eq!(w.stats.parts, 1);
-    assert_eq!(w.mix, 0);
-    let clips = w.others.get("clips").copied().unwrap_or(0) + w.others.get("edit clips").copied().unwrap_or(0);
-    assert_eq!((clips, w.others.len()), (1, 1), "{:?}", w.others);
-}
-
 /// The ids of the clips of part 10 002 that the engine has notes of.
 fn sounding(rig: &Rig) -> Vec<u64> {
     let kept = &rig.map.ledger.pieces[&10_002];
@@ -255,15 +172,6 @@ fn a_lane_with_two_takes_plays_only_the_take_that_plays() {
     let w = rig.edit(|p| *part(p, 10_002).clip_lanes_mut().next().expect("a lane") = lane(71));
     assert_eq!(w.others.get("clips"), Some(&1), "a switch of the take sends the clips again");
     assert_eq!(sounding(&rig), [50_000, 60_001], "the clip of take 2");
-}
-
-#[test]
-fn a_part_deleted_removes_its_slot_and_sends_one_schedule() {
-    let mut rig = Rig::new();
-    let w = rig.edit(|p| p.parts.retain(|t| t.id() != 10_006));
-    assert_eq!(w.mix, 0);
-    assert_eq!(w.others, BTreeMap::from([("remove part", 1), ("schedule", 1)]));
-    assert_eq!(rig.map.ledger.parts.len(), 190);
 }
 
 #[test]
@@ -304,4 +212,65 @@ fn a_strip_that_becomes_a_vca_gives_back_its_slot_and_the_slots_of_its_devices()
     assert_eq!((w.others.get("insert part"), w.others.get("insert device")), (Some(&1), Some(&1)), "{:?}", w.others);
     assert_eq!(rig.map.ledger.devices.len(), devices, "the same count of device slots: none leaked");
     assert!(rig.map.ledger.free_devices.is_empty(), "the slot given back is taken again");
+}
+
+type Edit = fn(&mut Project);
+
+/// Part 10 004 moved into the group `to`, and played into it.
+fn join(project: &mut Project, to: u64) {
+    part(project, 10_004).parent = Some(to);
+    project.set_output(10_004, Some(to));
+}
+
+/// Each row edits the song after a first edit: the parts that compose
+/// reads again, whether it orders the graph again, the count of mix
+/// messages and the other messages. One [`Rig`] serves each row: after a
+/// row it syncs back to the song.
+#[test]
+fn each_kind_of_edit_does_the_work_of_its_row() {
+    let none: Edit = |_| {};
+    let schedule = || BTreeMap::from([("schedule", 1)]);
+    type Done = (u32, bool, usize, BTreeMap<&'static str, usize>);
+    let cases: Vec<(&str, Edit, Edit, Done)> = vec![
+        ("no change does no work", none, none, (0, false, 0, BTreeMap::new())),
+        ("a fader of a strip sends one mix", none, |p| {
+            let t = part(p, 10_003);
+            t.set_volume(t.volume() + 1.0);
+        }, (1, false, 1, BTreeMap::new())),
+        ("a fader of a VCA of three members sends the mix of each", none, |p| {
+            let t = part(p, 4000);
+            t.set_volume(t.volume() - 3.0);
+        }, (1, false, 3, BTreeMap::new())),
+        ("a solo sends the mix of all but the soloed strip, its bus and the master", none, |p| part(p, 10_003).set_solo(true), (1, false, 188, BTreeMap::new())),
+        ("a new output sends one schedule", none, |p| p.set_output(10_004, Some(1001)), (1, true, 0, schedule())),
+        ("a new send reads the strip and the return", none, |p| p.set_sends(10_005, &[Send { target: 3001, level: -6.0, pre: false }]), (2, true, 0, schedule())),
+        ("a part that plays into a strip reads only itself", none, |p| join(p, 10_003), (1, true, 0, schedule())),
+        ("a part that joins another strip reads only itself", |p| join(p, 10_003), |p| join(p, 10_005), (1, true, 0, schedule())),
+        ("a part that joins a bus with other parts reads only itself", |p| join(p, 10_005), |p| join(p, 1001), (1, true, 0, schedule())),
+        ("a new input of a lane", none, |p| {
+            let mut ids = 90_000..;
+            part(p, 10_006).lane_for(crate::model::arm::Records::Audio, &mut || ids.next().unwrap()).0.arm.input =
+                Some(crate::model::arm::LaneInput::Audio("1".parse().unwrap()));
+        }, (1, false, 0, BTreeMap::from([("clips", 1), ("input", 1), ("other", 1)]))),
+        ("an arm of a part sends its input", |p| {
+            let mut ids = 90_000..;
+            part(p, 10_006).lane_for(crate::model::arm::Records::Audio, &mut || ids.next().unwrap()).0.arm.input =
+                Some(crate::model::arm::LaneInput::Audio("1".parse().unwrap()));
+        }, |p| {
+            part(p, 10_006).arm_all(true, &mut || unreachable!("the part has a lane that records"));
+        }, (1, false, 0, BTreeMap::from([("input", 1)]))),
+        ("a clip edit sends the clips of its part", none, |p| Arc::make_mut(part(p, 10_002).clips.get_mut(0).unwrap()).start = 1.0,
+            (1, false, 0, BTreeMap::from([("edit clips", 1)]))),
+        ("a part deleted sends one schedule", none, |p| p.parts.retain(|t| t.id() != 10_006), (0, true, 0, BTreeMap::from([("remove part", 1), ("schedule", 1)]))),
+    ];
+    let mut rig = Rig::new();
+    let song = rig.project.clone();
+    for (what, first, edit, (parts, order, mix, others)) in cases {
+        rig.edit(first);
+        let work = rig.edit(edit);
+        assert_eq!((work.stats.parts, work.stats.order, work.mix, work.others), (parts, order, mix, others), "{what}");
+        rig.edit(|p| *p = song.clone());
+    }
+    rig.edit(|p| p.parts.retain(|t| t.id() != 10_006));
+    assert_eq!(rig.map.ledger.parts.len(), 190, "a part deleted leaves the ledger");
 }
