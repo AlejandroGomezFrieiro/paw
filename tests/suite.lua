@@ -11,6 +11,7 @@ if os.getenv("PAW_TEST_ENV") ~= "1" then
   os.exit(1)
 end
 local api = paw.api
+io.stdout:setvbuf("line")
 
 -- The settings of the run --------------------------------------------------
 --

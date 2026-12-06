@@ -303,3 +303,24 @@ test("tests/tools/suite.sh refuses to start inside a run of the suite", function
   pipe:close()
   eq(printed, "suite.sh: the suite does not start inside a run of the suite\nexit 2\n", "what it printed")
 end)
+
+test("each run has the terminal, the language and the time zone of every machine, and no display", function()
+  local want = {
+    TERM = "xterm-256color",
+    COLORTERM = "truecolor",
+    LANG = "C.UTF-8",
+    LC_ALL = "C.UTF-8",
+    TZ = "UTC",
+  }
+  for name, value in pairs(want) do
+    eq(os.getenv(name), value, name)
+  end
+  for _, name in ipairs({ "NO_COLOR", "DISPLAY", "WAYLAND_DISPLAY", "XAUTHORITY" }) do
+    eq(os.getenv(name), nil, name)
+  end
+end)
+
+test("the tests on the clock of the tests run with no time limit on Lua", function()
+  if not T.manual then return "the live pass runs on the wall clock" end
+  eq(paw.opt.lua_limit, 0, "paw.opt.lua_limit")
+end)

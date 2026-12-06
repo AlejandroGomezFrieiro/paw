@@ -70,6 +70,7 @@ tests/plugins.lua
 tests/project_folder.lua
 tests/record_mix.lua
 tests/robust.lua
+tests/roll_scene.lua
 tests/roll_takes.lua
 tests/roll_ux.lua
 tests/roughedges.lua
