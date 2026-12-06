@@ -4817,6 +4817,45 @@
     ],
     "type": "object"
   },
+  "MouseInput": {
+    "description": "An event of the mouse that `input_keys` types, as the terminal sends it.",
+    "properties": {
+      "button": {
+        "default": "",
+        "description": "\"left\", \"middle\" or \"right\", or \"\" for a move or a scroll.",
+        "type": "string"
+      },
+      "kind": {
+        "description": "\"down\", \"up\", \"drag\", \"move\", \"scroll_up\", \"scroll_down\",\n\"scroll_left\" or \"scroll_right\".",
+        "type": "string"
+      },
+      "mods": {
+        "default": "",
+        "description": "The modifiers held: \"C\", \"A\" and \"S\", in that order.",
+        "type": "string"
+      },
+      "x": {
+        "description": "The column of the cell.",
+        "format": "uint16",
+        "maximum": 65535,
+        "minimum": 0,
+        "type": "integer"
+      },
+      "y": {
+        "description": "The line of the cell.",
+        "format": "uint16",
+        "maximum": 65535,
+        "minimum": 0,
+        "type": "integer"
+      }
+    },
+    "required": [
+      "kind",
+      "x",
+      "y"
+    ],
+    "type": "object"
+  },
   "NameHit": {
     "description": "A row of a view that a name matches: a part's name (no `start`), or the\nname of a clip on it that starts at `start`.",
     "properties": {
@@ -8846,6 +8885,20 @@
       }
     },
     "type": "object"
+  },
+  "Typed": {
+    "anyOf": [
+      {
+        "description": "A key in Neovim notation.",
+        "type": "string"
+      },
+      {
+        "$ref": "#/$defs/MouseInput",
+        "description": "An event of the mouse, in cells of the screen."
+      }
+    ],
+    "description": "One input that `input_keys` types: a key, or an event of the mouse.",
+    "x-teal": "string | MouseInput"
   },
   "Typing": {
     "description": "The keys that a seat typed and that wait in the kernel: a count, then\nthe keys of a binding that waits for more keys.",

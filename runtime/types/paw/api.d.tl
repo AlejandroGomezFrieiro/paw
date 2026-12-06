@@ -220,7 +220,7 @@ local record api
    hl_id: function(name: string): integer
    hl_set: function(name: string, def: string | types.CellStyle, full?: string | types.CellStyle)
    inflate: function(data: string, format: string): string, integer | string
-   input_keys: function(keys: {string}, one_turn?: boolean): types.KernelCalls
+   input_keys: function(keys: {string | types.MouseInput}, one_turn?: boolean): types.KernelCalls
    input_levels: function(): {number}
    json_array: function<T>(t?: {T}): {T}
    json_decode: function(text: string): any, string

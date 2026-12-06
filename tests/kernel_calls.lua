@@ -120,6 +120,21 @@ test("an edit typed through the kernel's input gives its change events to Lua an
   eq(#part:clips(), 3, "one u undoes it")
 end)
 
+test("a key after a click in the same turn goes to Lua", function()
+  T.start({ parts = { { name = "A" }, { name = "B" } }, opts = { mouse = true } })
+  T.after(function() require("paw.menu").close(0) end)
+  T.input({})
+  local a = paw.cursor.part()
+  local y
+  for _, row in ipairs(paw.ui.views:get("arrange").geometry.layout.rows) do
+    if row.id == a.id and row.kind == "part" then y = row.y + 1 end
+  end
+  local right = { kind = "down", button = "right", x = 3, y = y }
+  local calls = T.input({ right, { kind = "up", button = "right", x = 3, y = y }, "j" }, { one_turn = true })
+  eq({ calls.key, paw.cursor.part().name }, { 1, "A" }, "j went to the menu that the click opened")
+  eq(T.screen():find("Bounce to audio", 1, true) ~= nil, true, "the menu of the part is open")
+end)
+
 test("a key gives the same counts after an earlier frame of another view with live parts", function()
   for _, case in ipairs({
     {

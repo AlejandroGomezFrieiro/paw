@@ -1116,6 +1116,14 @@ local record schema
     to: number
   end
 
+  record MouseInput
+    button: string
+    kind: string
+    mods: string
+    x: integer
+    y: integer
+  end
+
   record NameHit
     row: integer
     start: number
@@ -1989,6 +1997,7 @@ local record schema
     type MidiPort = MidiPort
     type Modifier = Modifier
     type ModifierScope = ModifierScope
+    type MouseInput = MouseInput
     type NameHit = NameHit
     type Native = Native
     type NestExported = NestExported
