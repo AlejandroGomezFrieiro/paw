@@ -431,10 +431,10 @@ local function normal_keys(): {KeybarModule.Entry}
   if view:clip() and (view.ghost_take or #M.pieces() > 1) then
     return {{"]t", "take"}, {"<localleader>t", "ghost take"}, {"<localleader>c", "comp"}, {"K", "names the take"}}
   end
-  if normal_line is KeybarModule.EntriesFn then
-    return normal_line()
+  if normal_line is {KeybarModule.Entry} then
+    return normal_line
   end
-  return normal_line as {KeybarModule.Entry} or {}
+  return normal_line and (normal_line as KeybarModule.EntriesFn)() or {}
 end
 keybar.set("pianoroll", "n", normal_keys)
 

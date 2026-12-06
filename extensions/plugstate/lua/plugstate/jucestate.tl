@@ -959,13 +959,13 @@ local function tree_from_file(t: TreeFile): Tree
 end
 
 local function value_file(v: Value): FileValue
-  if v is juce.Blob then
-    if v.binary then
-      return {binary64 = paw.bytes.base64(v.binary)}
-    end
-    return {array = v.array}
+  if v is number or v is boolean or v is string then
+    return v
   end
-  return v
+  if v.binary then
+    return {binary64 = paw.bytes.base64(v.binary)}
+  end
+  return {array = v.array}
 end
 
 local function value_from_file(v: FileValue): Value

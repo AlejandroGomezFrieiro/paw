@@ -337,15 +337,33 @@ M.register("extensions", function(h)
   end
 end, { desc = "extensions, their versions and what they require" })
 
+-- Whether a file loaded before is still there to check.
+local function readable(file)
+  local f = io.open(file, "r")
+  if f then f:close() end
+  return f ~= nil
+end
+
 M.register("teal", function(h)
   local files = {}
-  for file in pairs(paw.lang.problems) do
-    files[#files + 1] = file
+  for file in pairs(paw.lang.loaded) do
+    if paw.lang.of(file) == "tl" and readable(file) then files[#files + 1] = file end
   end
   table.sort(files)
-  if #files == 0 then h.ok("no type errors in the files in Teal loaded") end
-  for _, file in ipairs(files) do
-    local list = paw.lang.problems[file]
+  if #files == 0 then return h.ok("no file in Teal loaded") end
+  local errors, order = {}, {}
+  for _, p in ipairs(paw.limit.unhurried(paw.lang.check, files, { loader = true })) do
+    if p.kind == "error" then
+      if not errors[p.file] then
+        errors[p.file] = {}
+        order[#order + 1] = p.file
+      end
+      table.insert(errors[p.file], string.format("%d:%d: %s", p.line, p.col, p.msg))
+    end
+  end
+  if #order == 0 then h.ok(string.format("no type errors in the %d files in Teal loaded", #files)) end
+  for _, file in ipairs(order) do
+    local list = errors[file]
     h.warn(string.format("%s: %d type error%s; it loads as it is", file, #list, #list == 1 and "" or "s"), list)
   end
 end, { desc = "the types of the configuration and extensions written in Teal" })

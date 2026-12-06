@@ -68,15 +68,49 @@ test("teal: an extension in Teal compiles once, then comes from the cache", func
   eq(paw.lang.stats.cached, cached + 1, "taken from the cache")
 end)
 
-test("teal: the loader compiles with the types: `is` a name of a function type tests for a function", function()
-  local file = T.scratch .. "/teal/alias.tl"
-  write(
-    file,
-    "local type Fn = function(): string\n"
-      .. "local function call(x: Fn | string): string\n  if x is Fn then return x() end\n  return x\nend\n"
-      .. 'return call(function(): string return "called" end)\n'
-  )
-  eq(assert(paw.lang.loadfile(file))(), "called", "the function is called")
+--- A file whose `is` names the function type `Fn`, which `head` declares.
+local function is_function(head)
+  return head
+    .. '\nlocal function call(x: Fn | string): string\n  if x is Fn then\n    x()\n    return "called"\n  end\n'
+    .. "  return x\nend\nreturn call(function() end)\n"
+end
+
+test(
+  "teal: a load compiles `is` a function type to a test for a function, with the types only for a type of another module",
+  function()
+    local compile = paw.lang.compilers:get("tl").compile
+    for _, row in ipairs({
+      { "a type of the file", "local type Fn = function()", 0 },
+      {
+        "a type of another module",
+        'local type contracts = require("paw.contracts")\nlocal type Fn = contracts.KeyFn',
+        1,
+      },
+    }) do
+      local typed = paw.lang.stats.typed
+      local code = assert(compile(is_function(row[2]), T.scratch .. "/teal/is.tl"))
+      eq(assert(loadstring(code))(), "called", row[1] .. ": the function is called")
+      eq(paw.lang.stats.typed - typed, row[3], row[1] .. ": compiles with the types")
+    end
+  end
+)
+
+test("teal: the Lua heap returns within 10 MB after a load and a check that make the type environment", function()
+  local function heap()
+    collectgarbage("collect")
+    collectgarbage("collect")
+    return collectgarbage("count")
+  end
+  local file = T.scratch .. "/teal/heap.tl"
+  local source = is_function('local type contracts = require("paw.contracts")\nlocal type Fn = contracts.KeyFn')
+  write(file, source)
+  local before = heap()
+  local typed = paw.lang.stats.typed
+  assert(paw.lang.compilers:get("tl").compile(source, file))
+  eq(paw.lang.stats.typed, typed + 1, "the load made the type environment")
+  eq(#paw.lang.check({ file }, { loader = true }), 0, "the check made it again, with no error")
+  local grown = heap() - before
+  eq(grown < 10 * 1024, true, "the heap grew " .. math.floor(grown) .. " KB")
 end)
 
 -- The guide's test (tests/guides_howto.lua) runs `table.unpack`, `&`, `|`,
@@ -127,23 +161,16 @@ test("teal: ipairs is LuaJIT's own after compat-5.3 loads, so it does not follow
   eq(sum, 15, "a plain list is walked as before")
 end)
 
-test("teal: a file with a type error loads, and its errors stay known from the cache", function()
+test("teal: :checkhealth teal gives the type error of a file that loads", function()
   local file = T.scratch .. "/teal/typo.tl"
   write(file, 'local n: integer = "one"\nreturn 1\n')
   local chunk = paw.lang.loadfile(file)
   eq(chunk and chunk(), 1, "it loads and runs")
-  local function said()
-    local items = paw.health.run("teal").items
-    for _, item in ipairs(items) do
-      if item.text:find(file, 1, true) then return item.level .. " " .. table.concat(item.advice or {}, "\n") end
-    end
+  local said
+  for _, item in ipairs(paw.health.run("teal").items) do
+    if item.text:find(file, 1, true) then said = item.level .. " " .. table.concat(item.advice or {}, "\n") end
   end
-  eq((said() or ""):match("^warn 1:"), "warn 1:", ":checkhealth teal shows the error and its line")
-  paw.lang.problems[file] = nil
-  local cached = paw.lang.stats.cached
-  paw.lang.loadfile(file)
-  eq(paw.lang.stats.cached, cached + 1, "taken from the cache")
-  eq((said() or ""):match("^warn 1:"), "warn 1:", "the error comes back with it")
+  eq((said or ""):match("^warn 1:"), "warn 1:", ":checkhealth teal shows the error and its line")
 end)
 
 test("teal: an error in a Teal file names the file and its line", function()

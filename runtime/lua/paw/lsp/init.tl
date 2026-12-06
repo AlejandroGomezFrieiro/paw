@@ -921,8 +921,8 @@ end
 
 local function command_of(config: Config): {string}
   local cmd = config.cmd
-  if cmd is standard.CommandFn then
-    cmd = cmd()
+  if cmd and not (cmd is string or cmd is {string}) then
+    cmd = (cmd as standard.CommandFn)()
   end
   if cmd is string then
     return {cmd}

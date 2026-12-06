@@ -491,10 +491,10 @@ local function normal_keys(): {KeybarModule.Entry}
       {"K", "the singer"},
     }
   end
-  if before is KeybarModule.EntriesFn then
-    return before()
+  if before is {KeybarModule.Entry} then
+    return before
   end
-  return before as {KeybarModule.Entry} or {}
+  return before and (before as KeybarModule.EntriesFn)() or {}
 end
 keybar.set("pianoroll", "n", normal_keys)
 

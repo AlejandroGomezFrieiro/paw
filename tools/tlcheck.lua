@@ -33,7 +33,7 @@ function M.include() return lines_of("find extensions -mindepth 2 -maxdepth 2 -t
 --- Each problem as `file:line:col: message`, in the order of the files.
 function M.problems()
   local out = {}
-  for _, e in ipairs(paw.lang.check(M.files(), { include = M.include() })) do
+  for _, e in ipairs(paw.lang.check(M.files(), { include = M.include(), compare = true })) do
     out[#out + 1] = string.format("%s:%d:%d: %s", e.file, e.line, e.col, e.msg)
   end
   return out

@@ -1789,10 +1789,10 @@ function M.powers(scope: string, def: contracts.Powers, wrap?: Wrap)
     end
   end
   local function wrapped(rhs: contracts.KeyRhs): KeymapModule.Rhs
-    if rhs is contracts.KeyFn then
-      return wrapping(rhs as KeyFn) as contracts.KeyFn
+    if rhs is string then
+      return rhs
     end
-    return rhs as string
+    return wrapping(rhs as KeyFn) as contracts.KeyFn
   end
   each(
     def.keymaps, function(lhs: string, rhs: contracts.KeyRhs, opts: MapOptions) keymap.set(lhs, wrapped(rhs), opts) end
