@@ -27,15 +27,56 @@ bundled extensions or the manual. GitHub release builds use Nix instead.
 **Extended tests** runs every night, and you can start it with **Run
 workflow**. It runs these jobs:
 
-- The Lua suite on a release build, one part at a time, and 2 parts at a
-  time in the order of a seed. If the shuffled run fails, read
-  `shuffle-seed.txt` in the artifact for that job, check out the run's
-  commit and run `PAW_SUITE_CPUS=0-3 sh tools/ci-lua.sh release -j 2 --shuffle <seed>`.
+- The Lua suite on a release build, with the tests of every tier, one
+  part at a time, and 2 parts at a time in the order of a seed. If the
+  shuffled run fails, read `shuffle-seed.txt` in the artifact for that
+  job, check out the run's commit and run
+  `PAW_SUITE_CPUS=0-3 sh tools/ci-lua.sh release --tier all -j 2 --shuffle <seed>`.
+- Every Rust test, with the ignored tests of the release and hardware
+  tiers (`cargo nextest run --run-ignored all`). The quarantined tests
+  stay out.
 - The property tests with 10000 cases each, and the number of the run as
   the seed. The log prints the seed, and the job keeps the files of
   `proptest-regressions/` that a failure writes.
 - The end-to-end scenarios in their short mode (see
   [Run the end-to-end scenarios](#run-the-end-to-end-scenarios)).
+
+## Run the tests of a tier
+
+Some tests are too slow or need too much of the machine for each commit,
+so they belong to a tier. The default run of the suite, the merge check
+and CI on each push skip them, and **Extended tests** runs them each night
+and before a release. Paw has these tiers:
+
+| Tier | What goes in it |
+| --- | --- |
+| `window` | Lua tests of paths that only the graphical window uses, while work on the window is paused |
+| `release` | Lua and Rust tests that use real REAPER, real plugins or the full lessons of the tutor |
+| hardware | Rust tests that need an audio or MIDI device; they skip themselves when the machine has none |
+
+To put a Lua test in a tier, give it `tier` in its options:
+
+```lua
+T.test("the tutor's lessons run to their end", function()
+  -- ...
+end, { tier = "release" })
+```
+
+A Rust test of a tier has an ignore with the name of its tier, such as
+`#[ignore = "release tier: loads real plugins"]`.
+
+The end of the suite's output says how many tests each tier skipped. To
+run them too, give `--tier`:
+
+```sh
+tests/tools/suite.sh --tier window
+tests/tools/suite.sh --tier release
+tests/tools/suite.sh --tier all
+```
+
+`--tier` sets `PAW_TEST_TIERS`, which a run of nextest also reads. A tier
+that paw doesn't know is an error. To run the ignored Rust tests of a
+crate, run `cargo nextest run -p <crate> --run-ignored all`.
 
 ## Run the Lua suite
 

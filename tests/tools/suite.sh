@@ -19,6 +19,9 @@
 #   --shuffle 7    run the tests of each part in the order that the seed 7
 #                  gives (the same seed gives the same order); with no
 #                  number, a new seed, which it prints
+#   --tier window  run the tests of a tier too (window, release or all;
+#                  PAW_TEST_TIERS): the default run skips the tests with a
+#                  tier, and names their count by tier at the end
 #
 # A part is a test file of tests/, or the test files of one extension. The
 # Lua suite is the test binary of tests/harness: cargo nextest runs each
@@ -99,6 +102,18 @@ while :; do
       export PAW_TEST_SHUFFLE
       echo "shuffle seed $PAW_TEST_SHUFFLE"
       ;;
+    --tier)
+      case "$2" in
+        window | release | all) ;;
+        *)
+          echo "suite.sh: --tier takes window, release or all, not '$2'" >&2
+          exit 2
+          ;;
+      esac
+      PAW_TEST_TIERS="${PAW_TEST_TIERS:+$PAW_TEST_TIERS }$2"
+      export PAW_TEST_TIERS
+      shift 2
+      ;;
     *) break ;;
   esac
 done
@@ -156,9 +171,17 @@ heaviest() {
     fi
   done
 }
+tiers() {
+  sed -n 's/^tier \([a-z]*\): \([0-9]*\) tests skipped.*/\1 \2/p' "$out" |
+    awk '{ n[$1] += $2 } END { for (t in n) printf "tier %s: %d tests skipped (tests/tools/suite.sh --tier %s runs them)\n", t, n[t], t }' | sort
+  ran=$(sed -n 's/^tier \([a-z]*\): runs$/\1/p' "$out" | sort -u | tr '\n' ' ')
+  [ -n "$ran" ] && echo "tiers that ran: $ran"
+  return 0
+}
 finish() {
   slowest
   heaviest
+  tiers
   grep "^quarantined\|(quarantined, and it passed\|^repeat: " "$out"
   # Each pass ends with "all passed" or "N failed": the last line adds them.
   failed=$(sed -n 's/^\([0-9]*\) failed$/\1/p' "$out" | awk '{ n += $1 } END { print n + 0 }')

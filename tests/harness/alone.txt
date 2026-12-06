@@ -5,7 +5,9 @@
 # state of the paw as its file loads (tests/guides_record.lua starts the
 # engine with a test input), or when it leaves a state that the leak check
 # does not see (tests/roll_scene.lua leaves the row of tools of the roll
-# shown). tests/harness/src/lib.rs reads this file.
+# shown, and tests/kernel_calls.lua counts the frames that a key draws,
+# which depend on the frame before). tests/harness/src/lib.rs reads this
+# file.
 extensions/articulations/
 extensions/chainlsp/
 extensions/columnplus/
@@ -53,6 +55,7 @@ tests/guides_screen.lua
 tests/guides_trouble.lua
 tests/help.lua
 tests/help_owners.lua
+tests/kernel_calls.lua
 tests/keys_constitution.lua
 tests/lane_rows.lua
 tests/leader_hints.lua

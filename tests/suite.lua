@@ -23,6 +23,9 @@ io.stdout:setvbuf("line")
 --                     with a space between them. The harness runs each
 --                     part, or each group of small parts, in a paw of its
 --                     own. Not set: every part.
+--   PAW_TEST_TIERS    the tiers of tests that run besides the default
+--                     tests: `window`, `release`, several with a space
+--                     between them, or `all`. Not set: no tier runs.
 --   PAW_TEST_LIST     print one line `part<tab><part>` for each part that
 --                     has a test of the words, and run no test.
 --   PAW_TEST_REPEAT   run the tests N times, and stop after the first run
@@ -44,6 +47,19 @@ if os.getenv("PAW_TEST_PART") then
   end
 end
 local list_parts = os.getenv("PAW_TEST_LIST") == "1"
+local TIERS = { "window", "release" }
+local tiers_on = {}
+for tier in (os.getenv("PAW_TEST_TIERS") or ""):gmatch("[^%s,]+") do
+  if tier == "all" then
+    for _, name in ipairs(TIERS) do
+      tiers_on[name] = true
+    end
+  elseif tier == "window" or tier == "release" then
+    tiers_on[tier] = true
+  else
+    error("PAW_TEST_TIERS names the tier " .. tier .. ": the tiers are window, release and all", 0)
+  end
+end
 local rounds = tonumber(os.getenv("PAW_TEST_REPEAT") or "") or 1
 local shuffle_seed = tonumber(os.getenv("PAW_TEST_SHUFFLE") or "")
 local fixture = os.getenv("PAW_TEST_FIXTURE")
@@ -164,15 +180,32 @@ local tests, failed = {}, 0
 -- leaves state behind.
 local loading, loading_file
 -- `opts.live` marks a test that needs real time, and says why: it runs in a
--- second paw on the wall clock (see "Time in the tests").
+-- second paw on the wall clock (see "Time in the tests"). `opts.tier` puts
+-- a test in a tier that the default run skips: "window" or "release"
+-- (PAW_TEST_TIERS above).
+local function tier_of(name, opts)
+  local tier = opts and opts.tier
+  if tier ~= nil and tier ~= "window" and tier ~= "release" then
+    error('the test "' .. name .. '" has the tier ' .. tostring(tier) .. ": the tiers are window and release", 3)
+  end
+  return tier
+end
 local function test(name, fn, opts)
-  tests[#tests + 1] = { name = name, fn = fn, part = loading, file = loading_file, live = opts and opts.live }
+  tests[#tests + 1] =
+    { name = name, fn = fn, part = loading, file = loading_file, live = opts and opts.live, tier = tier_of(name, opts) }
 end
 -- Tests that run after all the others: those that load every extension.
 local lasts = {}
 local function last(name, fn, opts)
-  lasts[#lasts + 1] =
-    { name = name, fn = fn, part = loading, file = loading_file, live = opts and opts.live, last = true }
+  lasts[#lasts + 1] = {
+    name = name,
+    fn = fn,
+    part = loading,
+    file = loading_file,
+    live = opts and opts.live,
+    tier = tier_of(name, opts),
+    last = true,
+  }
 end
 -- What a test asks to have undone when it ends, passed or failed, so that
 -- a failure does not leave a setting behind for the tests after it.
@@ -1515,14 +1548,17 @@ if live_pass and MANUAL then
   error("PAW_TEST_LIVE=1 runs the live tests on the wall clock: start paw without --clock manual")
 end
 local function in_pass(t)
+  if t.tier and not tiers_on[t.tier] then return false end
   if live_pass then return t.live ~= nil end
   return not (MANUAL and t.live)
 end
-local selected, whole, live_left = {}, {}, 0
+local selected, whole, live_left, tier_left = {}, {}, 0, {}
 for _, t in ipairs(tests) do
   if in_pass(t) and wanted(t.name) then
     selected[#selected + 1] = t
     whole[t.part] = (whole[t.part] or 0) + 1
+  elseif t.tier and not tiers_on[t.tier] and wanted(t.name) then
+    if not live_pass then tier_left[t.tier] = (tier_left[t.tier] or 0) + 1 end
   elseif t.live and wanted(t.name) then
     live_left = live_left + 1
   end
@@ -1530,6 +1566,13 @@ end
 -- The pass on the manual clock says how many live tests it left to the
 -- live pass: the harness starts the live pass only when there are some.
 if MANUAL then print("live tests: " .. live_left) end
+for _, tier in ipairs(TIERS) do
+  if tier_left[tier] then
+    print(string.format("tier %s: %d tests skipped (tests/tools/suite.sh --tier %s)", tier, tier_left[tier], tier))
+  elseif tiers_on[tier] then
+    print("tier " .. tier .. ": runs")
+  end
+end
 
 -- The order of a shuffled run. The parts move as wholes, so that the leak
 -- check after each part stays true, and the tests of each part move inside

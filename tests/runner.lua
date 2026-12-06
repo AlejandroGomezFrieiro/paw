@@ -32,7 +32,7 @@ local function run_fixture(files, env, words)
   end
   -- The child gets folders of its own, and none of the settings of this run.
   local vars = {
-    "env -u PAW_TEST_PART -u PAW_TEST_LIST -u PAW_TEST_LIVE -u PAW_TEST_REPEAT -u PAW_TEST_SHUFFLE -u PAW_BLESS",
+    "env -u PAW_TEST_PART -u PAW_TEST_LIST -u PAW_TEST_LIVE -u PAW_TEST_REPEAT -u PAW_TEST_SHUFFLE -u PAW_TEST_TIERS -u PAW_BLESS",
     "PAW_TEST_FIXTURE='" .. dir .. "'",
     "HOME='" .. dir .. "/home'",
   }
@@ -143,6 +143,36 @@ test("PAW_TEST_PART with several parts runs each of them in one paw, with the le
   end
   eq(checked, { "a", "c" }, "the parts that the leak check names")
   eq(printed:find("part b", 1, true), nil, "the test of the part that is not named: " .. printed)
+end)
+
+test("a test with a tier is skipped and counted by default, and runs when its tier is on", function()
+  local files = {
+    ["a.lua"] = 'local T = ...\nT.test("a default test", function() end)\n'
+      .. 'T.test("a test of the window", function() end, { tier = "window" })\n'
+      .. 'T.test("a test before a release", function() end, { tier = "release" })\n',
+  }
+  local printed, passed = run_fixture(files)
+  eq(passed, true, printed)
+  eq(printed:find("a test of the window", 1, true), nil, "the window test in the default run: " .. printed)
+  for _, line in ipairs({
+    "ok    a default test",
+    "tier window: 1 tests skipped (tests/tools/suite.sh --tier window)",
+    "tier release: 1 tests skipped (tests/tools/suite.sh --tier release)",
+  }) do
+    eq(printed:find(line, 1, true) ~= nil, true, line .. " in: " .. printed)
+  end
+  printed, passed = run_fixture(files, { PAW_TEST_TIERS = "window" })
+  eq(passed, true, printed)
+  eq(printed:find("ok    a test of the window", 1, true) ~= nil, true, "the window test with its tier on: " .. printed)
+  eq(printed:find("a test before a release", 1, true), nil, "the release test with only the window tier: " .. printed)
+  printed, passed = run_fixture(files, { PAW_TEST_TIERS = "all" })
+  eq(printed:find("ok    a test before a release", 1, true) ~= nil, true, "the release test with all: " .. printed)
+  printed, passed = run_fixture(files, { PAW_TEST_TIERS = "nightly" })
+  eq(passed, false, "an unknown tier")
+  eq(printed:find("PAW_TEST_TIERS names the tier nightly", 1, true) ~= nil, true, printed)
+  printed, passed = run_fixture({ ["a.lua"] = 'local T = ...\nT.test("x", function() end, { tier = "gui" })\n' })
+  eq(passed, false, "a test with an unknown tier")
+  eq(printed:find('the test "x" has the tier gui', 1, true) ~= nil, true, printed)
 end)
 
 test("a part with no test file fails the run, and names the part", function()
