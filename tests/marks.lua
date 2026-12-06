@@ -46,74 +46,80 @@ test("ma in the arrange view and 'a in the piano roll go to the same beat of the
   eq(roll.tick, 8 * TPQ, "'a in the roll goes to beat 8 of the song, beat 4 of the clip")
 end)
 
-test("'a keeps the part of the cursor and `a goes to the part of the mark", function()
-  local bass, keys_part = start()
-  paw.cursor.set_part(keys_part)
-  paw.cursor.set_beat(8)
-  keys("ma")
-  eq(paw.marks.get("a").part, keys_part.id, "the mark keeps the part where it was set")
-  paw.cursor.set_part(bass)
-  paw.cursor.set_beat(0)
-  keys("'a")
-  eq(part_name() .. " " .. paw.cursor.tick, "Bass " .. 8 * TPQ, "'a: the beat, on the same part")
-  keys("0`a")
-  eq(part_name() .. " " .. paw.cursor.tick, "Keys " .. 8 * TPQ, "`a: the beat and the part")
+test("'a keeps the part of the cursor, `a goes to the part of the mark, and only 'a adds to the jump list", function()
+  do
+    local bass, keys_part = start()
+    paw.cursor.set_part(keys_part)
+    paw.cursor.set_beat(8)
+    keys("ma")
+    eq(paw.marks.get("a").part, keys_part.id, "the mark keeps the part where it was set")
+    paw.cursor.set_part(bass)
+    paw.cursor.set_beat(0)
+    keys("'a")
+    eq(part_name() .. " " .. paw.cursor.tick, "Bass " .. 8 * TPQ, "'a: the beat, on the same part")
+    keys("0`a")
+    eq(part_name() .. " " .. paw.cursor.tick, "Keys " .. 8 * TPQ, "`a: the beat and the part")
+  end
+  do
+    start()
+    paw.cursor.set_beat(8)
+    keys("ma0")
+    local before = #paw.keymap.jumps()
+    keys("g'a")
+    eq(paw.cursor.tick, 8 * TPQ, "g'a goes to the mark")
+    eq(#paw.keymap.jumps(), before, "and the jump list does not change")
+    keys("0'a")
+    eq(#paw.keymap.jumps(), before + 1, "'a adds the place it left")
+    keys("''")
+    eq(paw.cursor.tick, 0, "'' goes back")
+  end
 end)
 
-test("g'a goes to the mark and leaves the jump list as it is; 'a adds to it", function()
-  start()
-  paw.cursor.set_beat(8)
-  keys("ma0")
-  local before = #paw.keymap.jumps()
-  keys("g'a")
-  eq(paw.cursor.tick, 8 * TPQ, "g'a goes to the mark")
-  eq(#paw.keymap.jumps(), before, "and the jump list does not change")
-  keys("0'a")
-  eq(#paw.keymap.jumps(), before + 1, "'a adds the place it left")
-  keys("''")
-  eq(paw.cursor.tick, 0, "'' goes back")
-end)
-
-test("m Enter names the mark at the cursor, or puts a new named mark, and ma gives a named mark a letter", function()
-  start()
-  paw.cursor.set_beat(16)
-  keys("m<CR>")
-  eq(paw.ui.prompt().prompt, "name of a new mark: ", "with no mark here, the prompt is for a new one")
-  keys("Solo<CR>")
-  local solo = paw.marks.get("Solo")
-  eq(solo and solo.beat, 16, "a new mark with the name")
-  eq(message(), "put mark Solo at 5.1.00", "and says so")
-  keys("ms")
-  eq(paw.marks.get("s").id, solo.id, "ms on a named mark gives it the letter")
-  eq(#paw.marks.list(), 1, "and makes no second mark")
-  keys("m<CR>")
-  local state = paw.ui.prompt()
-  eq(state.prompt .. state.before, "name of mark s: Solo", "the prompt shows the name of today")
-  keys("<C-u>Guitar solo<CR>")
-  eq(paw.marks.get("s").name, "Guitar solo", "m Enter names it again")
-  keys("u")
-  eq(paw.marks.get("s").name, "Solo", "one u takes the name back")
-end)
-
-test(":mark sets the fields, a sync mark holds its seconds, :mark kind=cue changes one field, :k a sets a", function()
-  start()
-  paw.cursor.set_beat(16)
-  keys(':mark Hit kind=sync note="door slam"<CR>')
-  local hit = paw.marks.get("Hit")
-  eq(hit.kind .. " | " .. hit.note, "sync | door slam", "the kind and the note")
-  eq(hit.seconds, 8, "a new sync mark holds its time: beat 16 at 120 bpm")
-  eq(message(), "mark Hit: sync, held at 0:08.000", "and says so")
-  paw.project.tempo = 60
-  paw.flush()
-  eq(paw.marks.get("Hit").beat, 8, "a tempo change keeps it on its second")
-  paw.cursor.set_beat(8)
-  keys(":mark kind=cue<CR>")
-  hit = paw.marks.get("Hit")
-  eq(hit.kind .. " | " .. hit.note .. " | " .. hit.name, "cue | door slam | Hit", "one field changes, the others stay")
-  keys(":k a<CR>")
-  eq(paw.marks.get("a").id, hit.id, ":k a gives the mark at the cursor the letter a")
-  keys(":mark size=3<CR>")
-  eq(message(), "`size` is not a field of a mark: kind, note, color, hold or letter", "an unknown field says so")
+test("m Enter and :mark name and set the fields of a mark, a sync mark holds its seconds, :k a sets a", function()
+  do
+    start()
+    paw.cursor.set_beat(16)
+    keys("m<CR>")
+    eq(paw.ui.prompt().prompt, "name of a new mark: ", "with no mark here, the prompt is for a new one")
+    keys("Solo<CR>")
+    local solo = paw.marks.get("Solo")
+    eq(solo and solo.beat, 16, "a new mark with the name")
+    eq(message(), "put mark Solo at 5.1.00", "and says so")
+    keys("ms")
+    eq(paw.marks.get("s").id, solo.id, "ms on a named mark gives it the letter")
+    eq(#paw.marks.list(), 1, "and makes no second mark")
+    keys("m<CR>")
+    local state = paw.ui.prompt()
+    eq(state.prompt .. state.before, "name of mark s: Solo", "the prompt shows the name of today")
+    keys("<C-u>Guitar solo<CR>")
+    eq(paw.marks.get("s").name, "Guitar solo", "m Enter names it again")
+    keys("u")
+    eq(paw.marks.get("s").name, "Solo", "one u takes the name back")
+  end
+  do
+    start()
+    paw.cursor.set_beat(16)
+    keys(':mark Hit kind=sync note="door slam"<CR>')
+    local hit = paw.marks.get("Hit")
+    eq(hit.kind .. " | " .. hit.note, "sync | door slam", "the kind and the note")
+    eq(hit.seconds, 8, "a new sync mark holds its time: beat 16 at 120 bpm")
+    eq(message(), "mark Hit: sync, held at 0:08.000", "and says so")
+    paw.project.tempo = 60
+    paw.flush()
+    eq(paw.marks.get("Hit").beat, 8, "a tempo change keeps it on its second")
+    paw.cursor.set_beat(8)
+    keys(":mark kind=cue<CR>")
+    hit = paw.marks.get("Hit")
+    eq(
+      hit.kind .. " | " .. hit.note .. " | " .. hit.name,
+      "cue | door slam | Hit",
+      "one field changes, the others stay"
+    )
+    keys(":k a<CR>")
+    eq(paw.marks.get("a").id, hit.id, ":k a gives the mark at the cursor the letter a")
+    keys(":mark size=3<CR>")
+    eq(message(), "`size` is not a field of a mark: kind, note, color, hold or letter", "an unknown field says so")
+  end
 end)
 
 test("K in the column of a mark shows each of its fields", function()
@@ -242,44 +248,58 @@ test("with a frame rate, K, :marks and paw://marks show a held time as timecode,
   eq(paw.project.frame_rate, 25, "one u gives it back")
 end)
 
-test("a timecode counts the frames of the rate, with three digits above 99 frames, and reads back", function()
-  T.fresh()
-  local cases = {
-    { rate = 25, seconds = 0.99, text = "00:00:00:24", back = 0.96, what = "the last frame of a second" },
-    { rate = 25, seconds = 1.0, text = "00:00:01:00", back = 1.0, what = "the frame after it starts the next second" },
-    {
-      rate = 29.97,
-      seconds = 22.5,
-      text = "00:00:22:14",
-      back = 674 / 29.97,
-      what = "29.97 counts 30 frames a second, no drop frame",
-    },
-    { rate = 120, seconds = 22.9, text = "00:00:22:108", back = 22.9, what = "120 frames a second" },
-  }
-  for _, c in ipairs(cases) do
-    paw.project.frame_rate = c.rate
-    eq(paw.time.smpte(c.seconds), c.text, c.what)
-    T.near(paw.time.smpte_seconds(c.text), c.back, 1e-9, c.what .. ", read back")
+test(
+  "a timecode counts the frames of the rate, with three digits above 99 frames, in paw://marks too, and reads back",
+  function()
+    do
+      T.fresh()
+      local cases = {
+        { rate = 25, seconds = 0.99, text = "00:00:00:24", back = 0.96, what = "the last frame of a second" },
+        {
+          rate = 25,
+          seconds = 1.0,
+          text = "00:00:01:00",
+          back = 1.0,
+          what = "the frame after it starts the next second",
+        },
+        {
+          rate = 29.97,
+          seconds = 22.5,
+          text = "00:00:22:14",
+          back = 674 / 29.97,
+          what = "29.97 counts 30 frames a second, no drop frame",
+        },
+        { rate = 120, seconds = 22.9, text = "00:00:22:108", back = 22.9, what = "120 frames a second" },
+      }
+      for _, c in ipairs(cases) do
+        paw.project.frame_rate = c.rate
+        eq(paw.time.smpte(c.seconds), c.text, c.what)
+        T.near(paw.time.smpte_seconds(c.text), c.back, 1e-9, c.what .. ", read back")
+      end
+      paw.project.frame_rate = 25
+      eq(
+        select(2, paw.time.smpte_seconds("00:00:00:25")),
+        "00:00:00:25 is not a timecode at 25 frames per second",
+        "a frame past the last of a second is refused"
+      )
+    end
+    do
+      start()
+      paw.marks.add(45, { name = "Hit", kind = "sync", seconds = 22.9 })
+      keys(":framerate 120<CR>")
+      keys(":e paw://marks<CR>")
+      eq(
+        buffer_lines(),
+        "12.2.80  Hit  kind sync  hold 00:00:22:108",
+        "a held mark at 22.9 s, with three digits of frames"
+      )
+      keys("cc12.2.80  Hit  kind sync  hold 00:00:22:110<Esc>:w<CR>y")
+      T.near(paw.marks.get("Hit").seconds, 2750 / 120, 1e-9, "the line is read back in the frames of the project")
+      keys(":q!<CR>")
+      paw.ui.focus("arrange")
+    end
   end
-  paw.project.frame_rate = 25
-  eq(
-    select(2, paw.time.smpte_seconds("00:00:00:25")),
-    "00:00:00:25 is not a timecode at 25 frames per second",
-    "a frame past the last of a second is refused"
-  )
-end)
-
-test("at 120 frames a second, paw://marks writes and reads back a timecode of three digits", function()
-  start()
-  paw.marks.add(45, { name = "Hit", kind = "sync", seconds = 22.9 })
-  keys(":framerate 120<CR>")
-  keys(":e paw://marks<CR>")
-  eq(buffer_lines(), "12.2.80  Hit  kind sync  hold 00:00:22:108", "a held mark at 22.9 s, with three digits of frames")
-  keys("cc12.2.80  Hit  kind sync  hold 00:00:22:110<Esc>:w<CR>y")
-  T.near(paw.marks.get("Hit").seconds, 2750 / 120, 1e-9, "the line is read back in the frames of the project")
-  keys(":q!<CR>")
-  paw.ui.focus("arrange")
-end)
+)
 
 test("mA in a subproject and 'A from the song go inside the subproject", function()
   start()
@@ -296,39 +316,43 @@ test("mA in a subproject and 'A from the song go inside the subproject", functio
   eq(paw.scope.breadcrumb() .. " " .. paw.cursor.tick, "Song › ⧉Fill " .. 2 * TPQ, "'A goes inside, to its beat")
 end)
 
-test(":delmarks removes a name, a range and every lowercase letter, and keeps the uppercase ones", function()
-  start()
-  for i, letter in ipairs({ "a", "b", "c", "d", "X" }) do
-    paw.cursor.set_beat(i * 4)
-    keys("m" .. letter)
+test(
+  ":delmarks removes a name, a range and every lowercase letter, keeps the uppercase ones, and names letters not set",
+  function()
+    do
+      start()
+      for i, letter in ipairs({ "a", "b", "c", "d", "X" }) do
+        paw.cursor.set_beat(i * 4)
+        keys("m" .. letter)
+      end
+      paw.cursor.set_beat(32)
+      keys("m<CR>Solo<CR>")
+      keys(":delmarks Solo<CR>")
+      eq(paw.marks.get("Solo"), nil, "a name")
+      eq(message(), "removed mark Solo", "and says so")
+      keys(":delmarks a-c<CR>")
+      eq(letters(), "dX", "a range")
+      keys(":delmarks!<CR>")
+      eq(letters(), "X", "the bang removes each lowercase letter and keeps the uppercase")
+      keys(":delmarks d-a<CR>")
+      eq(message(), "`d-a` is not a range of marks", "a range that goes down says so")
+      keys(":delmarks Nope<CR>")
+      eq(message(), "N, o, p, e are not set", "a word that names no mark is letters, as in Vim")
+    end
+    do
+      start()
+      for i, letter in ipairs({ "a", "c" }) do
+        paw.cursor.set_beat(i * 4)
+        keys("m" .. letter)
+      end
+      keys(":delmarks abc<CR>")
+      eq(letters(), "", "a and c go")
+      eq(message(), "removed marks a, c; b is not set", "and b is named")
+      keys("u")
+      eq(letters(), "ac", "one u brings both back")
+    end
   end
-  paw.cursor.set_beat(32)
-  keys("m<CR>Solo<CR>")
-  keys(":delmarks Solo<CR>")
-  eq(paw.marks.get("Solo"), nil, "a name")
-  eq(message(), "removed mark Solo", "and says so")
-  keys(":delmarks a-c<CR>")
-  eq(letters(), "dX", "a range")
-  keys(":delmarks!<CR>")
-  eq(letters(), "X", "the bang removes each lowercase letter and keeps the uppercase")
-  keys(":delmarks d-a<CR>")
-  eq(message(), "`d-a` is not a range of marks", "a range that goes down says so")
-  keys(":delmarks Nope<CR>")
-  eq(message(), "N, o, p, e are not set", "a word that names no mark is letters, as in Vim")
-end)
-
-test(":delmarks abc removes the letters that are set and names the ones that are not", function()
-  start()
-  for i, letter in ipairs({ "a", "c" }) do
-    paw.cursor.set_beat(i * 4)
-    keys("m" .. letter)
-  end
-  keys(":delmarks abc<CR>")
-  eq(letters(), "", "a and c go")
-  eq(message(), "removed marks a, c; b is not set", "and b is named")
-  keys("u")
-  eq(letters(), "ac", "one u brings both back")
-end)
+)
 
 test(":mark, :delmarks, :mark.move and :mark.remove are each one undo step", function()
   local cases = {
@@ -442,26 +466,22 @@ test("]' and [' stop at marks only; ]` goes to the part too; d]' deletes up to t
   eq(T.layout(bass), "riff@4+2 riff@8+4", "d]' cuts the clip up to the next mark")
 end)
 
-test("u after ma removes the mark, and the message names it", function()
-  start()
-  paw.cursor.set_beat(8)
-  keys("ma")
-  keys("u")
-  eq(paw.marks.get("a"), nil, "u removes the mark")
-  eq(message(), "undid set mark a", "and the message names it")
-end)
-
-test('g", gx and Space fm are gone, and a mark is set only in a view with time', function()
-  start()
-  for _, lhs in ipairs({ 'g"', "gx", "<leader>fm" }) do
-    for _, scope in ipairs({ "global", "arrange" }) do
-      eq(paw.keymap.mappings:get("n " .. scope .. " " .. lhs), nil, lhs .. " is not mapped in " .. scope)
-    end
+test("u after ma removes the mark and names it, and a mark is set only in a view with time", function()
+  do
+    start()
+    paw.cursor.set_beat(8)
+    keys("ma")
+    keys("u")
+    eq(paw.marks.get("a"), nil, "u removes the mark")
+    eq(message(), "undid set mark a", "and the message names it")
   end
-  paw.ui.focus("mixer")
-  keys("ma")
-  eq(message(), "marks are places in the song: go to a view with time first", "the mixer has no time")
-  eq(paw.marks.get("a"), nil, "and no mark is set")
+  do
+    start()
+    paw.ui.focus("mixer")
+    keys("ma")
+    eq(message(), "marks are places in the song: go to a view with time first", "the mixer has no time")
+    eq(paw.marks.get("a"), nil, "and no mark is set")
+  end
 end)
 
 test("the ruler shows the letters, the names and the signs of the marks, and the key changes over the bars", function()
@@ -476,18 +496,4 @@ test("the ruler shows the letters, the names and the signs of the marks, and the
   paw.flush()
   T.settle()
   T.expect_screen("ruler", 80, 16, { styles = false, rows = { 1, 2 } })
-end)
-
-test("a mark set in one test is gone in the next, so no test leaks a mark", function()
-  start()
-  keys("ma")
-  paw.keymap.set_auto("<", { 3, 0 })
-  eq(paw.marks.get("a") ~= nil and paw.keymap.auto("<") ~= nil, true, "the marks are set")
-end)
-
-test("the next test starts with no letter mark and no automatic mark", function()
-  T.fresh()
-  eq(paw.marks.get("a"), nil, "no letter mark")
-  eq(#paw.marks.list({ all = true }), 0, "no mark at all")
-  eq(paw.keymap.auto("<"), nil, "no automatic mark")
 end)

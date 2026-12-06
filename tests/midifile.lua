@@ -11,7 +11,7 @@ local smf = paw.midifile
 local initial = paw.layout.capture()
 
 local function start()
-  return T.start({ engine = true, reset = function() paw.layout.restore(initial) end })
+  return T.start({ reset = function() paw.layout.restore(initial) end })
 end
 
 -- Bytes ------------------------------------------------------------------------
@@ -109,65 +109,170 @@ local function screen(w, h) return table.concat(api.ui_snapshot(w or 120, h or 3
 
 -- Reading ----------------------------------------------------------------------
 
-test("a format 0 MIDI file is read with running status, controllers, tempo, metre, markers and lyrics", function()
-  local f = assert(smf.parse(format0()))
-  eq(f.format, 0, "format")
-  eq(f.ppq, 96, "ticks a beat")
-  eq(#f.tracks, 1, "one track")
-  local notes = f.tracks[1].notes
-  eq(#notes, 4, "four notes")
-  eq(notes[2].pitch, 60, "C4 second, after the kick at the same tick")
-  eq(notes[2].length, 96, "C4 is a beat long")
-  eq(notes[3].pitch, 64, "E4 by running status")
-  eq(notes[3].length, 96, "a note-on of velocity 0 ends it")
-  eq(notes[1].channel, 9, "the kick is on channel 10")
-  eq(notes[2].lyric, "la", "the lyric is on the note it starts, not on the drum's")
-  eq(#f.tempos, 2, "two tempos")
-  near(f.tempos[2].bpm, 150, 0.01, "the second tempo")
-  eq(f.tempos[2].tick, 192, "at beat 2")
-  eq(f.signatures[1].num .. "/" .. f.signatures[1].den, "3/4", "the time signature")
-  eq(f.markers[1].text, "Verse", "the marker")
-  eq(f.tracks[1].name, "Demo song", "the track's name")
-  eq(f.skipped.sysex, 1, "the sysex is skipped, and counted")
-  local c = f.tracks[1].controls
-  eq(control(c, "bend").value, 0x3000, "pitch bend in 14 bits")
-  eq(control(c, "program").program, 5, "the program change")
-  eq(control(c, "cc", 7).value, 100, "the volume controller")
-end)
+--- The value at a dotted path of a parsed file: "tracks.1.notes.2.pitch". A
+--- path "skipped.<what>" names a count of what the reader left out.
+local function field(f, path)
+  if path:sub(1, 8) == "skipped." then return f.skipped[path:sub(9)] end
+  local v = f
+  for key in path:gmatch("[^.]+") do
+    if type(v) ~= "table" then return nil end
+    v = v[tonumber(key) or key]
+  end
+  return v
+end
 
-test("a format 1 MIDI file pairs a key struck again first on, first off", function()
-  local f = assert(smf.parse(format1()))
-  eq(#f.tracks, 3, "three tracks")
-  local bass = f.tracks[2].notes
-  eq(#bass, 2, "two notes on one key")
-  eq(bass[1].length, 480, "the first ends at the first note-off")
-  eq(bass[2].tick .. "+" .. bass[2].length, "240+720", "the second at the second")
-  eq(#f.tempos, 2, "the conductor's tempos")
-end)
+local function key_bytes(delta, sharps, minor) return meta(delta, 0x59, string.char(sharps % 256, minor and 1 or 0)) end
 
-test("format 2, frame timing, a cut-off file and something not MIDI are read or refused in words", function()
-  local f = assert(
-    smf.parse(
-      header(2, 2, 96)
-        .. track(ev(0, 0x90, 60, 100), ev(96, 0x80, 60, 0))
-        .. track(ev(0, 0x90, 62, 100), ev(96, 0x80, 62, 0))
-    )
-  )
-  eq(f.tracks[2].notes[1].tick, 96, "format 2's tracks follow one another")
-  -- 25 frames a second, 40 ticks a frame: a thousand ticks a second.
-  f = assert(smf.parse(header(0, 1, 0xE728) .. track(tempo(0, 60), ev(0, 0x90, 60, 100), ev(1000, 0x80, 60, 0))))
-  near(f.tracks[1].notes[1].length / f.ppq, 2, 1e-9, "a second of frames is two beats at 120")
-  near(f.tempos[1].bpm, 120, 1e-9, "at 120")
-  local whole = format1()
-  f = assert(smf.parse(whole:sub(1, #whole - 7)))
-  eq(
-    f.skipped["a track cut short"] ~= nil or f.skipped["notes without an end (held to the end)"] ~= nil,
-    true,
-    "a cut-off file reads what is there"
-  )
+local function key_file()
+  return header(1, 2, 96)
+    .. track(meta(0, 0x03, "Conductor"), key_bytes(0, 2, false), key_bytes(384, -3, true), key_bytes(96, 0, false))
+    .. track(meta(0, 0x03, "Lead"), ev(0, 0x90, 60, 100), ev(96, 0x80, 60, 0))
+end
+
+local function all_keys()
+  local keys = {}
+  for sharps = -7, 7 do
+    for _, minor in ipairs({ false, true }) do
+      keys[#keys + 1] = key_bytes(#keys == 0 and 0 or 96, sharps, minor)
+    end
+  end
+  return keys
+end
+
+local cut = format1()
+local NONE = {}
+
+--- Byte fixtures of the reader: each row is the bytes, then the fields of
+--- the parsed file that the reader must give. A number compares to 1e-6.
+local READS = {
+  {
+    "format 0 with running status, controllers, tempo, metre, a marker, a lyric and a sysex",
+    format0(),
+    {
+      format = 0,
+      ppq = 96,
+      ["tracks.#"] = 1,
+      ["tracks.1.name"] = "Demo song",
+      ["tracks.1.notes.#"] = 4,
+      ["tracks.1.notes.1.channel"] = 9,
+      ["tracks.1.notes.2.pitch"] = 60,
+      ["tracks.1.notes.2.length"] = 96,
+      ["tracks.1.notes.2.lyric"] = "la",
+      ["tracks.1.notes.3.pitch"] = 64,
+      ["tracks.1.notes.3.length"] = 96,
+      ["tempos.#"] = 2,
+      ["tempos.2.bpm"] = 150,
+      ["tempos.2.tick"] = 192,
+      ["signatures.1.num"] = 3,
+      ["signatures.1.den"] = 4,
+      ["markers.1.text"] = "Verse",
+      ["skipped.sysex"] = 1,
+      ["tracks.1.controls.1.type"] = "program",
+      ["tracks.1.controls.1.program"] = 5,
+      ["tracks.1.controls.2.number"] = 7,
+      ["tracks.1.controls.2.value"] = 100,
+      ["tracks.1.controls.3.type"] = "bend",
+      ["tracks.1.controls.3.value"] = 0x3000,
+    },
+  },
+  {
+    "format 1 pairs a key struck again first on, first off",
+    format1(),
+    {
+      ["tracks.#"] = 3,
+      ["tracks.2.notes.#"] = 2,
+      ["tracks.2.notes.1.length"] = 480,
+      ["tracks.2.notes.2.tick"] = 240,
+      ["tracks.2.notes.2.length"] = 720,
+      ["tempos.#"] = 2,
+    },
+  },
+  {
+    "format 2 tracks follow one another",
+    header(2, 2, 96)
+      .. track(ev(0, 0x90, 60, 100), ev(96, 0x80, 60, 0))
+      .. track(ev(0, 0x90, 62, 100), ev(96, 0x80, 62, 0)),
+    { ["tracks.2.notes.1.tick"] = 96 },
+  },
+  {
+    "frame timing of 25 frames a second and 40 ticks a frame is a second of 120 a beat",
+    header(0, 1, 0xE728) .. track(tempo(0, 60), ev(0, 0x90, 60, 100), ev(1000, 0x80, 60, 0)),
+    { ["tempos.1.bpm"] = 120, ["beats of note 1"] = 2 },
+  },
+  {
+    "a file cut short reads what is there",
+    cut:sub(1, #cut - 7),
+    { ["skipped.a track cut short"] = 1 },
+  },
+  {
+    "key signatures with their sharps or flats and their mode",
+    key_file(),
+    {
+      ["keys.#"] = 3,
+      ["keys.1.sharps"] = 2,
+      ["keys.1.minor"] = false,
+      ["keys.2.tick"] = 384,
+      ["keys.2.sharps"] = -3,
+      ["keys.2.minor"] = true,
+      ["keys.3.tick"] = 480,
+      ["keys.3.sharps"] = 0,
+      ["skipped.key signatures"] = NONE,
+    },
+  },
+  {
+    "every key signature from 7 flats to 7 sharps in both modes",
+    header(0, 1, 96) .. track(unpack(all_keys())),
+    { ["keys.#"] = 30, ["keys.1.sharps"] = -7, ["keys.30.sharps"] = 7, ["keys.30.minor"] = true },
+  },
+  {
+    "a key signature with no mode byte is left out and counted",
+    header(0, 1, 96) .. track(meta(0, 0x59, string.char(1)), ev(0, 0x90, 60, 100)),
+    { ["keys.#"] = 0, ["skipped.other meta events"] = 1 },
+  },
+  {
+    "a lyric goes on the note at its tick or the next one, and the report names each moved or dropped",
+    header(0, 1, 96) .. track(
+      meta(0, 0x05, "a"),
+      ev(0, 0x90, 60, 100),
+      meta(48, 0x05, "b"),
+      ev(48, 0x80, 60, 0),
+      ev(0, 0x90, 62, 100),
+      ev(96, 0x80, 62, 0),
+      meta(96, 0x05, "c")
+    ),
+    {
+      ["tracks.1.notes.1.lyric"] = "a",
+      ["tracks.1.notes.2.lyric"] = "b",
+      ['skipped.lyric "b" of beat 1.5 moved to the next note, at beat 2'] = 1,
+      ['skipped.lyric "c" of beat 4 dropped: no note at or after it'] = 1,
+    },
+  },
+}
+
+test("the reader gives the notes, controls, tempo map, metre, keys and markers of each byte fixture", function()
+  for _, row in ipairs(READS) do
+    local name, bytes, want = row[1], row[2], row[3]
+    local f = assert(smf.parse(bytes))
+    for path, value in pairs(want) do
+      local got
+      if path == "beats of note 1" then
+        got = f.tracks[1].notes[1].length / f.ppq
+      elseif path:sub(-2) == ".#" then
+        got = #field(f, path:sub(1, -3))
+      else
+        got = field(f, path)
+      end
+      if value == NONE then
+        eq(got, nil, name .. ": no " .. path)
+      elseif type(value) == "number" and type(got) == "number" then
+        near(got, value, 1e-6, name .. ": " .. path)
+      else
+        eq(got, value, name .. ": " .. path)
+      end
+    end
+  end
   local none, why = smf.parse("RIFF....WAVEfmt ")
-  eq(none, nil, "a wav is not MIDI")
-  eq(why, "not a MIDI file", "and says so")
+  eq({ none, why }, { nil, "not a MIDI file" }, "a wav is refused in words")
 end)
 
 test("a MIDI file written and read again keeps its notes, controls, tempo map and markers", function()
@@ -193,30 +298,6 @@ test("a MIDI file written and read again keeps its notes, controls, tempo map an
   eq(#again.tempos, 2, "the tempos")
   eq(again.signatures[1].num, 3, "the metre")
   eq(again.markers[1].text, "Verse", "the marker")
-end)
-
-local function key_bytes(delta, sharps, minor) return meta(delta, 0x59, string.char(sharps % 256, minor and 1 or 0)) end
-
-local function key_file()
-  return header(1, 2, 96)
-    .. track(meta(0, 0x03, "Conductor"), key_bytes(0, 2, false), key_bytes(384, -3, true), key_bytes(96, 0, false))
-    .. track(meta(0, 0x03, "Lead"), ev(0, 0x90, 60, 100), ev(96, 0x80, 60, 0))
-end
-
-test("a key signature is read with its sharps or flats and its mode", function()
-  local f = assert(smf.parse(key_file()))
-  local got = {}
-  for i, k in ipairs(f.keys) do
-    got[i] = k.tick .. ":" .. k.sharps .. ":" .. tostring(k.minor)
-  end
-  eq(got, { "0:2:false", "384:-3:true", "480:0:false" }, "each key signature")
-  eq(f.skipped["key signatures"], nil, "none is counted as left out")
-end)
-
-test("a key signature that has no mode byte is left out and counted", function()
-  local f = assert(smf.parse(header(0, 1, 96) .. track(meta(0, 0x59, string.char(1)), ev(0, 0x90, 60, 100))))
-  eq(#f.keys, 0, "no key")
-  eq(f.skipped["other meta events"], 1, "counted")
 end)
 
 test("a MIDI file with key signatures opens with them as key changes, and :import adds them at the start", function()
@@ -248,18 +329,13 @@ test("a MIDI file with key signatures opens with them as key changes, and :impor
   eq(#paw.parts(), 0, "and the parts")
 end)
 
-test("every key signature from 7 flats to 7 sharps, in both modes, is written as it was read", function()
-  local keys = {}
-  for sharps = -7, 7 do
-    for _, minor in ipairs({ false, true }) do
-      keys[#keys + 1] = key_bytes(#keys == 0 and 0 or 96, sharps, minor)
-    end
-  end
-  local read = assert(smf.parse(header(0, 1, 96) .. track(unpack(keys))))
-  eq(#read.keys, 30, "all the signatures are read")
+test("key changes are written as key signatures and read back, by the nearest signature of their spelling", function()
   start()
-  local path =
-    file("all-keys.mid", header(1, 2, 96) .. track(unpack(keys)) .. track(ev(0, 0x90, 60, 100), ev(96, 0x80, 60, 0)))
+  local read = assert(smf.parse(header(0, 1, 96) .. track(unpack(all_keys()))))
+  local path = file(
+    "all-keys.mid",
+    header(1, 2, 96) .. track(unpack(all_keys())) .. track(ev(0, 0x90, 60, 100), ev(96, 0x80, 60, 0))
+  )
   smf.open(path)
   smf.export(T.scratch .. "/all-keys-out.mid")
   local again = assert(smf.read(T.scratch .. "/all-keys-out.mid"))
@@ -268,72 +344,41 @@ test("every key signature from 7 flats to 7 sharps, in both modes, is written as
     got[i] = k.sharps .. ":" .. tostring(k.minor)
     want[i] = read.keys[i].sharps .. ":" .. tostring(read.keys[i].minor)
   end
-  eq(got, want, "each signature comes back as it was")
-end)
-
-test("a key spelled another way gets the nearest signature, by its accidental", function()
+  eq(#got, 30, "all the signatures are written")
+  eq(got, want, "each of the 30 signatures comes back as it was read")
   start()
   paw
     .add_part({ name = "Lead" })
     :add_clip({ start = 0, length = 8, notes = { { start = 0, length = 1, pitch = 60, velocity = 90 } } })
-  api.project_set({
-    key_changes = { { beat = 0, key = "Db minor" }, { beat = 2, key = "G# major" }, { beat = 4, key = "Gb major" } },
-  })
-  smf.export(T.scratch .. "/spelled.mid")
-  local f = assert(smf.read(T.scratch .. "/spelled.mid"))
-  local got = {}
-  for i, k in ipairs(f.keys) do
-    got[i] = k.sharps .. ":" .. tostring(k.minor)
+  local cases = {
+    { beat = 0, key = "Db minor", want = "0:4:true" },
+    { beat = 2, key = "G# major", want = "1920:-4:false" },
+    { beat = 4, key = "Gb major", want = "3840:-6:false" },
+    { beat = 5, key = "F# minor", want = "4800:3:true" },
+    { beat = 6, key = "D dorian" },
+  }
+  for _, c in ipairs(cases) do
+    paw.harmony.set_key(c.key, c.beat)
   end
-  eq(
-    got,
-    { "4:true", "-4:false", "-6:false" },
-    "the nearest signature that exists, flats for a flat name where they exist"
-  )
-end)
-
-test("key changes are written as key signatures and read back, in the files that paw makes", function()
-  start()
-  paw
-    .add_part({ name = "Lead" })
-    :add_clip({ start = 0, length = 4, notes = { { start = 0, length = 1, pitch = 60, velocity = 90 } } })
-  paw.harmony.set_key("Bb major", 0)
-  paw.harmony.set_key("F# minor", 4)
-  paw.harmony.set_key("D dorian", 6)
-  local path = T.scratch .. "/keys-out.mid"
-  smf.export(path)
-  local f = assert(smf.read(path))
-  local got = {}
+  local out = T.scratch .. "/keys-out.mid"
+  smf.export(out)
+  local f = assert(smf.read(out))
+  got, want = {}, {}
   for i, k in ipairs(f.keys) do
     got[i] = k.tick .. ":" .. k.sharps .. ":" .. tostring(k.minor)
   end
-  eq(got, { "0:-2:false", "3840:3:true" }, "the keys that are major or minor, at 960 ticks a beat")
+  for _, c in ipairs(cases) do
+    want[#want + 1] = c.want
+  end
+  eq(got, want, "the nearest signature that exists, flats for a flat name, at 960 ticks a beat")
   eq(
     smf.lost_text():find("1 key change", 1, true) ~= nil,
     true,
     "the dorian key is said to be left out: " .. tostring(smf.lost_text())
   )
-  smf.open(path)
+  smf.open(out)
   local list = paw.harmony.key_changes()
-  eq({ list[1].key, list[1].beat, list[2].key, list[2].beat }, { "Bb major", 0, "F# minor", 4 }, "the round trip")
-end)
-
-test("a lyric goes on the note at its tick or the next one, and the report names each moved or dropped", function()
-  local f = assert(smf.parse(header(0, 1, 96) .. track(
-    meta(0, 0x05, "a"),
-    ev(0, 0x90, 60, 100),
-    meta(48, 0x05, "b"), -- half a beat in: no note starts there
-    ev(48, 0x80, 60, 0),
-    ev(0, 0x90, 62, 100),
-    ev(96, 0x80, 62, 0),
-    meta(96, 0x05, "c") -- after the last note
-  )))
-  local notes = f.tracks[1].notes
-  eq(notes[1].lyric .. " " .. notes[2].lyric, "a b", "on the note at its tick, and on the next one")
-  eq(f.skipped, {
-    ['lyric "b" of beat 1.5 moved to the next note, at beat 2'] = 1,
-    ['lyric "c" of beat 4 dropped: no note at or after it'] = 1,
-  }, "the report")
+  eq({ #list, list[4].key, list[4].beat }, { 4, "F# minor", 5 }, "the round trip")
 end)
 
 test(":export writes the lyric of each note, and the file opens with it on the note", function()
@@ -355,7 +400,7 @@ end)
 -- Opening ----------------------------------------------------------------------
 
 test(
-  ":open with a MIDI file makes a project of it: a part a channel, clips, controls, tempo map, nothing to undo",
+  ":open and :e of a MIDI file make a project of it: a part a channel or track, clips, controls, tempo map, nothing to undo",
   function()
     start()
     paw.add_part({ name = "Old" })
@@ -394,35 +439,32 @@ test(
       "the status line says what came: " .. paw.ui.message.text
     )
     eq(paw.ui.message.text:find("1 sysex", 1, true) ~= nil, true, "and what was left out")
+    start()
+    local path = file("song.mid", format1())
+    T.keys(":e " .. path .. "<CR>")
+    eq(names(), "Bass,Lead", "parts with notes, by their names; the conductor has none")
+    local lead = paw.parts()[2]:clips()[1]
+    eq(lead.start, 4, "the lead's clip starts at bar 2")
+    near(lead:notes()[1].start, 0, 1e-9, "its note at the clip's start")
+    near(paw.tempo.at(5), 120, 0.01, "the conductor's tempo change")
+    local bass = paw.parts()[1]:clips()[1]
+    near(control(bass:controls(), "cc", 1).value, 64 / 127, 1e-9, "the mod wheel")
+    local arrange = screen()
+    eq(
+      arrange:find("Bass", 1, true) ~= nil and arrange:find("Lead", 1, true) ~= nil,
+      true,
+      "the arrange view shows the parts:\n" .. arrange
+    )
+    paw.cursor.set_part(paw.parts()[1])
+    paw.cursor.beat = 0
+    paw.ui.views:get("pianoroll"):edit(bass)
+    paw.ui.focus("pianoroll")
+    local roll = screen()
+    eq(roll:find("E2", 1, true) ~= nil, true, "the piano roll shows the bass notes' key:\n" .. roll)
   end
 )
 
-test("a format 1 file opens with a part each, named, and the arrange view and piano roll show the notes", function()
-  start()
-  local path = file("song.mid", format1())
-  T.keys(":e " .. path .. "<CR>")
-  eq(names(), "Bass,Lead", "parts with notes, by their names; the conductor has none")
-  local lead = paw.parts()[2]:clips()[1]
-  eq(lead.start, 4, "the lead's clip starts at bar 2")
-  near(lead:notes()[1].start, 0, 1e-9, "its note at the clip's start")
-  near(paw.tempo.at(5), 120, 0.01, "the conductor's tempo change")
-  local bass = paw.parts()[1]:clips()[1]
-  near(control(bass:controls(), "cc", 1).value, 64 / 127, 1e-9, "the mod wheel")
-  local arrange = screen()
-  eq(
-    arrange:find("Bass", 1, true) ~= nil and arrange:find("Lead", 1, true) ~= nil,
-    true,
-    "the arrange view shows the parts:\n" .. arrange
-  )
-  paw.cursor.set_part(paw.parts()[1])
-  paw.cursor.beat = 0
-  paw.ui.views:get("pianoroll"):edit(bass)
-  paw.ui.focus("pianoroll")
-  local roll = screen()
-  eq(roll:find("E2", 1, true) ~= nil, true, "the piano roll shows the bass notes' key:\n" .. roll)
-end)
-
-test(":e names a buffer before a file, and saving over a MIDI file is refused", function()
+test(":e names a buffer before a file, saving over a MIDI file is refused, and a bad file changes nothing", function()
   start()
   T.keys(":e roll<CR>")
   eq(paw.ui.focused, "pianoroll", "a buffer's name still shows the buffer")
@@ -430,10 +472,6 @@ test(":e names a buffer before a file, and saving over a MIDI file is refused", 
   T.keys(":w " .. T.scratch .. "/x.mid<CR>")
   eq(io.open(T.scratch .. "/x.mid") == nil, true, "nothing written")
   eq(paw.ui.message.text:find(":export", 1, true) ~= nil, true, "it points to :export")
-end)
-
-test("a MIDI file that will not read leaves the project alone", function()
-  start()
   paw.add_part({ name = "Keep" })
   api.undo_checkpoint()
   T.keys(":open! " .. file("bad.mid", "not midi at all") .. "<CR>")

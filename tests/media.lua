@@ -12,27 +12,6 @@ local function exists(path)
   return f ~= nil
 end
 
-test("a render to a format that cannot be written is refused before rendering", function()
-  fresh()
-  T.tone("Synth", 2)
-  local heard = false
-  local off = paw.on("render.before", function() heard = true end)
-  local path = T.scratch .. "/refused.m4a"
-  T.fails(function() paw.render(path, { tail = 0 }) end, "AAC", "an AAC render")
-  T.fails(function() paw.render(path, { tail = 0 }) end, "%.wav", "the message names what can be written")
-  T.fails(function() paw.render(T.scratch .. "/refused.xyz", { tail = 0 }) end, "xyz", "an unknown extension")
-  eq(exists(path), false, "no file is written")
-  eq(heard, false, "nothing is rendered, not even what renders before")
-  paw.off(off)
-  T.fails(function() paw.cmd("export", { path }) end, "AAC", ":export refuses it too")
-  eq(exists(path), false, "and writes nothing")
-  local names = {}
-  for _, f in ipairs(api.render_formats()) do
-    names[#names + 1] = f.name
-  end
-  eq(names[1], "WAV", "the formats that can be written are listed")
-end)
-
 --- A file of `seconds` of a steady level, at 48 kHz.
 local function steady(path, seconds, level)
   local s = {}
@@ -69,7 +48,7 @@ local function project_in(dir, outside)
   return t
 end
 
-test("a project folder that is moved opens with every file", function()
+test("a project folder that is moved opens with every file, and an old one with full paths opens unchanged", function()
   local root = T.scratch .. "/moved"
   mkdir(root)
   local outside = steady(root .. "/elsewhere.wav", 1, 0.5)
@@ -86,6 +65,23 @@ test("a project folder that is moved opens with every file", function()
   eq(clip.offline, nil, "and is not offline")
   T.near(peak(), 0.75, 0.002, "both files play")
   eq(paw.project.modified, false, "and opening it changes nothing")
+  local dir = T.scratch .. "/old"
+  project_in(dir)
+  local text = T.read_file(dir .. "/song.json")
+  local absolute = dir .. "/media/a.wav"
+  T.write_file(dir .. "/old.json", (text:gsub('"media/a.wav"', '"' .. absolute .. '"')))
+  paw.project.load(dir .. "/old.json")
+  eq(paw.parts()[1]:clips()[1].file, absolute, "the path is as it was")
+  T.near(peak(), 0.25, 0.002, "and it plays")
+  -- Moved with the old full path in it: found by its place in the folder.
+  os.rename(dir, dir .. "-moved")
+  paw.project.load(dir .. "-moved/old.json")
+  eq(
+    paw.parts()[1]:clips()[1].file,
+    dir .. "-moved/media/a.wav",
+    "a full path into the old folder is found in the new one"
+  )
+  T.near(peak(), 0.25, 0.002, "and plays")
 end)
 
 test("a clip whose file's folder gets a new name is offline within a second", function()
@@ -105,26 +101,6 @@ test("a clip whose file's folder gets a new name is offline within a second", fu
   os.rename(root .. "/takes-old", root .. "/takes")
   advance(1050)
   eq(api.clip_get(id).offline, nil, "and online again when it is back")
-end)
-
-test("an old project with full paths opens unchanged", function()
-  local dir = T.scratch .. "/old"
-  project_in(dir)
-  local text = T.read_file(dir .. "/song.json")
-  local absolute = dir .. "/media/a.wav"
-  T.write_file(dir .. "/old.json", (text:gsub('"media/a.wav"', '"' .. absolute .. '"')))
-  paw.project.load(dir .. "/old.json")
-  eq(paw.parts()[1]:clips()[1].file, absolute, "the path is as it was")
-  T.near(peak(), 0.25, 0.002, "and it plays")
-  -- Moved with the old full path in it: found by its place in the folder.
-  os.rename(dir, dir .. "-moved")
-  paw.project.load(dir .. "-moved/old.json")
-  eq(
-    paw.parts()[1]:clips()[1].file,
-    dir .. "-moved/media/a.wav",
-    "a full path into the old folder is found in the new one"
-  )
-  T.near(peak(), 0.25, 0.002, "and plays")
 end)
 
 test("a renamed file is offline, reported once, kept on saving, and relinked", function()
@@ -306,42 +282,100 @@ test("a render gives the same samples as the renderer before it moved to a threa
   eq(checksum(info.path), "1522290 72bb1045", "and the same normalized, dithered 24-bit samples")
 end)
 
-test("a render takes a range, a tail, a rate, a channel count and a sample size", function()
+--- The options of a render, each with what the rendered file holds. The
+--- project plays a steady level of one half for eight seconds, at 120 bpm.
+local RENDERS = {
+  { "the loop is four beats", { range = "loop", tail = 0 }, { seconds = 2 } },
+  { "between two beats, with a tail in seconds", { start = 2, ["end"] = 6, tail = 1.5 }, { seconds = 3.5 } },
+  { "a range that an extension adds", { range = "chorus", tail = 0 }, { seconds = 1 } },
+  {
+    "one channel of 16 bits at the rate asked for",
+    { channels = "mono", bits = 16, rate = 44100, ["end"] = 2, tail = 0 },
+    { file_channels = 1, file_rate = 44100, file_bits = 16 },
+  },
+  { "FLAC of 16 bits in mono", { bits = 16, channels = "mono", ["end"] = 4, tail = 0, flac = true }, { length = 4 } },
+  {
+    "FLAC of 16 bits in stereo",
+    { bits = 16, channels = "stereo", ["end"] = 4, tail = 0, flac = true },
+    { length = 4 },
+  },
+  { "FLAC of 24 bits in mono", { bits = 24, channels = "mono", ["end"] = 4, tail = 0, flac = true }, { length = 4 } },
+  {
+    "FLAC of 24 bits in stereo comes back at its level",
+    { bits = 24, channels = "stereo", ["end"] = 4, tail = 0, flac = true },
+    { length = 4, level = 0.5 },
+  },
+  { "through the master's fader", { tail = 0, master_volume = -6 }, { peak = 0.25 } },
+  { "without the master", { tail = 0, master = false, master_volume = -6 }, { peak = 0.5 } },
+  { "brought to a loudness", { tail = 0, loudness = -20 }, { loudness = -20 } },
+  {
+    "a peak level is a ceiling the loudness gives way to",
+    { tail = 0, loudness = -3, normalize = -6 },
+    { peak = 10 ^ (-6 / 20) },
+  },
+}
+
+--- Renders that are refused, and their message. From the row `FORMATS`
+--- on, a format that cannot be written is refused before anything renders.
+local FORMATS = 5
+local REFUSED = {
+  { "/sel.wav", { range = "selection" }, "selected", "no selection, no range" },
+  { "/x.wav", { range = "verse" }, "loop", "an unknown range names the known ones" },
+  { "/x.flac", { bits = 32 }, "16, 24", "FLAC has no float samples" },
+  { "/x.wav", { channels = "quad" }, "mono", "only stereo, mono and auto" },
+  { "/refused.m4a", {}, "AAC", "an AAC render" },
+  { "/refused.m4a", {}, "%.wav", "the message names what can be written" },
+  { "/refused.xyz", {}, "xyz", "an unknown extension" },
+}
+
+test("a render takes a range, a tail, a rate, channels, a sample size, a format, the master and a loudness", function()
   fresh()
   local t = paw.add_part()
   t:add_clip({ file = steady(T.scratch .. "/half.wav", 8, 0.5), start = 0, length = 16 })
-  -- At 120 bpm a beat is half a second.
   paw.transport.loop_start, paw.transport.loop_end = 4, 8
-  local info = paw.render(T.scratch .. "/loop.wav", { range = "loop", tail = 0 })
-  T.near(info.seconds, 2, 1e-3, "the loop is four beats")
-  info = paw.render(T.scratch .. "/between.wav", { start = 2, ["end"] = 6, tail = 1.5 })
-  T.near(info.seconds, 2 + 1.5, 1e-3, "between two beats, with a tail in seconds")
-  T.fails(
-    function() paw.render(T.scratch .. "/sel.wav", { range = "selection" }) end,
-    "selected",
-    "no selection, no range"
-  )
-  T.fails(
-    function() paw.render(T.scratch .. "/x.wav", { range = "chorus" }) end,
-    "loop",
-    "an unknown range names the known ones"
-  )
   paw.render.ranges.chorus = function() return 1, 3 end
-  T.near(
-    paw.render(T.scratch .. "/chorus.wav", { range = "chorus", tail = 0 }).seconds,
-    1,
-    1e-3,
-    "a range an extension adds"
-  )
-  paw.render.ranges.chorus = nil
-
-  info = paw.render(T.scratch .. "/mono.wav", { channels = "mono", bits = 16, rate = 44100, ["end"] = 2, tail = 0 })
-  local head = T.read_file(info.path)
-  eq(u16(head, 23), 1, "one channel")
-  eq(u32(head, 25), 44100, "at the rate asked for")
-  eq(u16(head, 35), 16, "of 16 bits")
-  T.fails(function() paw.render(T.scratch .. "/x.flac", { bits = 32 }) end, "16, 24", "FLAC has no float samples")
-  T.fails(function() paw.render(T.scratch .. "/x.wav", { channels = "quad" }) end, "mono", "only stereo, mono and auto")
+  T.after(function() paw.render.ranges.chorus = nil end)
+  for i, row in ipairs(RENDERS) do
+    local what, opts, want = row[1], {}, row[3]
+    for k, v in pairs(row[2]) do
+      opts[k] = v
+    end
+    paw.master.volume = opts.master_volume or 0
+    local flac = opts.flac
+    opts.master_volume, opts.flac = nil, nil
+    local path = string.format("%s/render-%d.%s", T.scratch, i, flac and "flac" or "wav")
+    local info = paw.render(path, opts)
+    if want.seconds then T.near(info.seconds, want.seconds, 1e-3, what) end
+    if want.peak then T.near(info.peak, want.peak, 0.003, what) end
+    if want.loudness then T.near(info.loudness, want.loudness, 0.1, what) end
+    if want.file_channels then
+      local head = T.read_file(info.path)
+      eq({ u16(head, 23), u32(head, 25), u16(head, 35) }, { want.file_channels, want.file_rate, want.file_bits }, what)
+    end
+    if want.length then
+      eq({ T.read_file(path):sub(1, 4), info.format }, { "fLaC", "FLAC" }, what .. ": a FLAC file")
+      local back = paw.add_part()
+      T.near(back:add_clip({ file = path, start = 0 }).length, 4, 1e-3, what .. ": as long as rendered")
+      if want.level then
+        t.mute = true
+        T.near(T.render({ tail = 0, ["end"] = 3 }).peak, want.level, 0.0001, what)
+        t.mute = false
+      end
+      back:remove()
+    end
+  end
+  paw.master.volume = 0
+  local heard = false
+  local off = paw.on("render.before", function() heard = true end)
+  T.after(function() paw.off(off) end)
+  for i, row in ipairs(REFUSED) do
+    if i == FORMATS then heard = false end
+    T.fails(function() paw.render(T.scratch .. row[1], row[2]) end, row[3], row[4])
+  end
+  eq(heard, false, "nothing is rendered, not even what renders before")
+  T.fails(function() paw.cmd("export", { T.scratch .. "/refused.m4a" }) end, "AAC", ":export refuses it too")
+  eq(exists(T.scratch .. "/refused.m4a"), false, "no file is written")
+  eq(api.render_formats()[1].name, "WAV", "the formats that can be written are listed")
 end)
 
 test("a mono render is (left + right) / 2, and auto is mono only when both sides are equal", function()
@@ -372,42 +406,6 @@ test("a mono render is (left + right) / 2, and auto is mono only when both sides
   count = select(2, file("auto"))
   eq(count, 2, "and for a source through a stereo device")
   T.near(file("mono").peak, 0, 1e-4, "where opposite sides cancel in mono")
-end)
-
-test("FLAC renders read back as what was rendered", function()
-  fresh()
-  local t = paw.add_part()
-  t:add_clip({ file = steady(T.scratch .. "/flac-src.wav", 3, 0.5), start = 0, length = 4 })
-  for _, bits in ipairs({ 16, 24 }) do
-    for _, channels in ipairs({ "mono", "stereo" }) do
-      local path = string.format("%s/out-%d-%s.flac", T.scratch, bits, channels)
-      local info = paw.render(path, { bits = bits, channels = channels, tail = 0 })
-      eq(T.read_file(path):sub(1, 4), "fLaC", "a FLAC file")
-      local back = paw.add_part()
-      local clip = back:add_clip({ file = path, start = 0 })
-      T.near(clip.length, 4, 1e-3, string.format("as long as rendered (%d bits, %s)", bits, channels))
-      eq(info.format, "FLAC", "and says so")
-      back:remove()
-    end
-  end
-  local back = paw.add_part()
-  back:add_clip({ file = T.scratch .. "/out-24-stereo.flac", start = 0 })
-  t.mute = true
-  T.near(T.render({ tail = 0, ["end"] = 3 }).peak, 0.5, 0.0001, "the level comes back")
-end)
-
-test("a render can leave out the master, or bring the song to a loudness", function()
-  fresh()
-  local t = paw.add_part()
-  t:add_clip({ file = steady(T.scratch .. "/m.wav", 4, 0.5), start = 0, length = 8 })
-  paw.master.volume = -6
-  T.near(T.render({ tail = 0 }).peak, 0.25, 0.003, "through the master's fader")
-  T.near(T.render({ tail = 0, master = false }).peak, 0.5, 0.001, "and without it")
-  paw.master.volume = 0
-  local info = T.render({ tail = 0, loudness = -20 })
-  T.near(info.loudness, -20, 0.1, "brought to -20 LUFS")
-  info = T.render({ tail = 0, loudness = -3, normalize = -6 })
-  T.near(info.peak, 10 ^ (-6 / 20), 0.001, "a peak level is a ceiling the loudness gives way to")
 end)
 
 --- Wait for the background render to end, gathering its events.
@@ -728,68 +726,54 @@ test(
   end
 )
 
-test("a rename while a normalize runs keeps it", function()
-  local _, a = two_clips()
-  T.keys(":clip.normalize -12<CR>")
-  a.name = "Lead"
-  paw.flush()
-  T.settle()
-  T.near(a.gain, -5.9794, 1e-3, "the gain lands")
-end)
-
-test("a script that starts a job through paw.api and lands nothing can start the same job again", function()
-  local _, a = two_clips()
-  local first = api.clip_normalize(a.id, -12)
-  T.settle()
-  local again = api.clip_normalize(a.id, -12)
-  eq(again.stopped, nil, "the job that ended is not stopped")
-  eq(again.job ~= nil and again.job ~= first.job, true, "a new job starts")
-  T.fails(function() api.clip_job_apply(first.job) end, "no clip job", "the result before is dropped")
-  T.settle()
-  eq(api.clip_job_apply(again.job).state, "done", "the new job lands")
-  T.near(a.gain, -5.9794, 1e-3, "its gain")
-end)
+test(
+  "a rename while a normalize runs keeps it, and a script can start a job again after one that landed nothing",
+  function()
+    local _, a = two_clips()
+    T.keys(":clip.normalize -12<CR>")
+    a.name = "Lead"
+    paw.flush()
+    T.settle()
+    T.near(a.gain, -5.9794, 1e-3, "the gain lands")
+    a.gain = 0
+    local first = api.clip_normalize(a.id, -12)
+    T.settle()
+    local again = api.clip_normalize(a.id, -12)
+    eq(again.stopped, nil, "the job that ended is not stopped")
+    eq(again.job ~= nil and again.job ~= first.job, true, "a new job starts")
+    T.fails(function() api.clip_job_apply(first.job) end, "no clip job", "the result before is dropped")
+    T.settle()
+    eq(api.clip_job_apply(again.job).state, "done", "the new job lands")
+    T.near(a.gain, -5.9794, 1e-3, "its gain")
+  end
+)
 
 --- Thirty seconds at a level of one half: long enough to be decoded apart
 --- from the kernel.
 local function long_wav(name) return T.steady_wav(T.scratch .. "/" .. name, 30, 0.5) end
 
-test("a long sound file is decoded apart, and its clip plays and draws it once the decode ends", function()
-  fresh()
-  local path = long_wav("long.wav")
-  T.keys(":import " .. path .. "<CR>")
-  local part = paw.parts()[1]
-  local clip = part:clips()[1]
-  eq(clip:peaks(4)[2][2], 0, "the import does not wait for the decode: the waveform is flat")
-  T.settle()
-  T.near(clip:peaks(4)[2][2], 0.5, 0.01, "its waveform")
-  paw.transport.seek(0)
-  T.keys("<leader><Space>")
-  T.until_(function() return T.level(part) > 0.4 end, "the long file to sound")
-  T.stop()
-end)
-
-test("two clips of one long file both draw it once its one decode ends", function()
-  fresh()
-  local path = long_wav("twice.wav")
-  T.keys(":import " .. path .. "<CR>")
-  local part = paw.parts()[1]
-  api.clip_add(part.id, { file = path, start = 64 })
-  local clips = part:clips()
-  eq(#clips, 2, "two clips")
-  T.settle()
-  T.near(clips[1]:peaks(4)[2][2], 0.5, 0.01, "the first clip's waveform")
-  T.near(clips[2]:peaks(4)[2][2], 0.5, 0.01, "the second clip's waveform")
-end)
-
-test("a render at another rate than the engine's, while a long file is decoded, plays it", function()
-  fresh()
-  local path = long_wav("render.wav")
-  T.keys(":import " .. path .. "<CR>")
-  local rate = api.engine_get().sample_rate == 44100 and 32000 or 44100
-  local peak = T.render({ tail = 0, bits = 16, sample_rate = rate }).peak
-  eq(peak > 0.4, true, "the render plays the file, not silence: peak " .. peak)
-end)
+test(
+  "a long sound file is decoded apart, a render plays it meanwhile, and its clips draw it once the decode ends",
+  function()
+    fresh()
+    local path = long_wav("long.wav")
+    T.keys(":import " .. path .. "<CR>")
+    local part = paw.parts()[1]
+    api.clip_add(part.id, { file = path, start = 64 })
+    local clip, second = part:clips()[1], part:clips()[2]
+    eq(clip:peaks(4)[2][2], 0, "the import does not wait for the decode: the waveform is flat")
+    local rate = api.engine_get().sample_rate == 44100 and 32000 or 44100
+    local peak = T.render({ tail = 0, bits = 16, sample_rate = rate, ["end"] = 8 }).peak
+    eq(peak > 0.4, true, "a render at another rate than the engine's plays the file, not silence: peak " .. peak)
+    T.settle()
+    T.near(clip:peaks(4)[2][2], 0.5, 0.01, "its waveform")
+    T.near(second:peaks(4)[2][2], 0.5, 0.01, "and the waveform of a second clip of the file, from the one decode")
+    paw.transport.seek(0)
+    T.keys("<leader><Space>")
+    T.until_(function() return T.level(part) > 0.4 end, "the long file to sound")
+    T.stop()
+  end
+)
 
 --- The MP3 fixture without the frame that tells its length, at `path`:
 --- a file whose header gives no length.

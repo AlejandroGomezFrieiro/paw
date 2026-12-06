@@ -44,83 +44,82 @@ local function missing()
   if not have("ffmpeg") then return "skipped: ffmpeg not found" end
 end
 
-test("a render to MP3, Ogg Vorbis and Opus has the length asked for and leaves nothing else", function()
-  if missing() then return missing() end
-  fresh()
-  api.engine_restart({})
-  T.tone("Synth", 4)
-  paw.project.tempo = 120
-  local dir = fresh_dir("formats")
-  for _, ext in ipairs({ "mp3", "ogg", "opus" }) do
-    local path = dir .. "/song." .. ext
-    local info = paw.render(path, { tail = 0 })
-    eq(info.path, path, ext .. ": the file is the one asked for")
-    local data = T.read_file(path)
-    eq(#data > 1000, true, ext .. ": it has content")
-    eq(data:sub(1, 4) ~= "RIFF", true, ext .. ": it is not a WAV")
-    local seconds = duration(path)
-    if seconds then T.near(seconds, 2, 0.15, ext .. ": two seconds long") end
+test(
+  "a render to MP3, Ogg Vorbis and Opus has the length, quality and bitrate asked for, reports its file once, and leaves nothing else",
+  function()
+    do
+      if missing() then return missing() end
+      fresh()
+      api.engine_restart({})
+      T.tone("Synth", 4)
+      paw.project.tempo = 120
+      local dir = fresh_dir("formats")
+      for _, ext in ipairs({ "mp3", "ogg", "opus" }) do
+        local path = dir .. "/song." .. ext
+        local info = paw.render(path, { tail = 0 })
+        eq(info.path, path, ext .. ": the file is the one asked for")
+        local data = T.read_file(path)
+        eq(#data > 1000, true, ext .. ": it has content")
+        eq(data:sub(1, 4) ~= "RIFF", true, ext .. ": it is not a WAV")
+        local seconds = duration(path)
+        if seconds then T.near(seconds, 2, 0.15, ext .. ": two seconds long") end
+      end
+      eq(names(dir), "song.mp3 song.ogg song.opus", "no part file and no temporary WAV is left")
+      paw.project.name = "Sunrise"
+      paw.render(dir .. "/titled.mp3", { tail = 0 })
+      if have("ffprobe") then
+        local p =
+          io.popen("ffprobe -v error -show_entries format_tags=title -of csv=p=0 " .. sh_quote(dir .. "/titled.mp3"))
+        local title = p:read("*l")
+        p:close()
+        eq(title, "Sunrise", "the project's name is the title")
+      end
+    end
+    do
+      fresh()
+      T.tone("Synth", 8)
+      local dir = fresh_dir("quality")
+      local sizes = {}
+      for _, q in ipairs({ "low", "best" }) do
+        paw.render(dir .. "/" .. q .. ".opus", { tail = 0, quality = q })
+        sizes[q] = #T.read_file(dir .. "/" .. q .. ".opus")
+      end
+      eq(sizes.low < sizes.best, true, "best is bigger than low")
+      paw.render(dir .. "/num.mp3", { tail = 0, bitrate = 64 })
+      paw.render(dir .. "/num320.mp3", { tail = 0, bitrate = 320 })
+      eq(#T.read_file(dir .. "/num.mp3") < #T.read_file(dir .. "/num320.mp3"), true, "a bitrate in kbit/s is taken")
+      fails(
+        function() paw.render(dir .. "/x.mp3", { tail = 0, quality = "loud" }) end,
+        "quality",
+        "a quality that is not one is refused"
+      )
+      eq(names(dir):find("%.part") == nil, true, "nothing partial is left, even after a refusal")
+    end
+    do
+      fresh()
+      T.tone("Synth", 4)
+      local dir = fresh_dir("background")
+      local events = {}
+      local handles = {}
+      for _, name in ipairs({ "render.progress", "render.done", "render.cancelled", "render.failed" }) do
+        handles[#handles + 1] = paw.on(name, function(e) events[#events + 1] = { name = name, e = e } end)
+      end
+      local path = dir .. "/bg.mp3"
+      eq(paw.render(path, { tail = 0, background = true }), nil, "it returns at once")
+      wait_idle()
+      for _, h in ipairs(handles) do
+        paw.off(h)
+      end
+      local ends = {}
+      for _, ev in ipairs(events) do
+        if ev.name ~= "render.progress" then ends[#ends + 1] = ev.name .. " " .. ev.e.path end
+      end
+      eq(table.concat(ends, ","), "render.done " .. path, "one event at the end, for the final file")
+      eq(#T.read_file(path) > 1000, true, "the file is there")
+      eq(names(dir), "bg.mp3", "and nothing else")
+    end
   end
-  eq(names(dir), "song.mp3 song.ogg song.opus", "no part file and no temporary WAV is left")
-  paw.project.name = "Sunrise"
-  paw.render(dir .. "/titled.mp3", { tail = 0 })
-  if have("ffprobe") then
-    local p =
-      io.popen("ffprobe -v error -show_entries format_tags=title -of csv=p=0 " .. sh_quote(dir .. "/titled.mp3"))
-    local title = p:read("*l")
-    p:close()
-    eq(title, "Sunrise", "the project's name is the title")
-  end
-end)
-
-test("quality and bitrate change the size of a lossy file", function()
-  if missing() then return missing() end
-  fresh()
-  api.engine_restart({})
-  T.tone("Synth", 8)
-  local dir = fresh_dir("quality")
-  local sizes = {}
-  for _, q in ipairs({ "low", "best" }) do
-    paw.render(dir .. "/" .. q .. ".opus", { tail = 0, quality = q })
-    sizes[q] = #T.read_file(dir .. "/" .. q .. ".opus")
-  end
-  eq(sizes.low < sizes.best, true, "best is bigger than low")
-  paw.render(dir .. "/num.mp3", { tail = 0, bitrate = 64 })
-  paw.render(dir .. "/num320.mp3", { tail = 0, bitrate = 320 })
-  eq(#T.read_file(dir .. "/num.mp3") < #T.read_file(dir .. "/num320.mp3"), true, "a bitrate in kbit/s is taken")
-  fails(
-    function() paw.render(dir .. "/x.mp3", { tail = 0, quality = "loud" }) end,
-    "quality",
-    "a quality that is not one is refused"
-  )
-  eq(names(dir):find("%.part") == nil, true, "nothing partial is left, even after a refusal")
-end)
-
-test("a background render to MP3 reports the final file once", function()
-  if missing() then return missing() end
-  fresh()
-  api.engine_restart({})
-  T.tone("Synth", 4)
-  local dir = fresh_dir("background")
-  local events = {}
-  local handles = {}
-  for _, name in ipairs({ "render.progress", "render.done", "render.cancelled", "render.failed" }) do
-    handles[#handles + 1] = paw.on(name, function(e) events[#events + 1] = { name = name, e = e } end)
-  end
-  local path = dir .. "/bg.mp3"
-  eq(paw.render(path, { tail = 0, background = true }), nil, "it returns at once")
-  wait_idle()
-  for _, h in ipairs(handles) do
-    paw.off(h)
-  end
-  local ends = {}
-  for _, ev in ipairs(events) do
-    if ev.name ~= "render.progress" then ends[#ends + 1] = ev.name .. " " .. ev.e.path end
-  end
-  eq(table.concat(ends, ","), "render.done " .. path, "one event at the end, for the final file")
-  eq(#T.read_file(path) > 1000, true, "the file is there")
-  eq(names(dir), "bg.mp3", "and nothing else")
-end)
+)
 
 test("cancelling during the encode stops it and leaves nothing", function()
   if missing() then return missing() end
