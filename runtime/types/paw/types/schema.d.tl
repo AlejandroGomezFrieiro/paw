@@ -721,6 +721,7 @@ local record schema
     edge: WindowEdge
     h: integer
     key: string
+    late_stamp: boolean
     small: string
     stamp: string
     view: string

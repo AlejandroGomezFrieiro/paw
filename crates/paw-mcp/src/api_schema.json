@@ -2565,7 +2565,7 @@
   },
   "FrameWindow": {
     "additionalProperties": false,
-    "description": "A window of a frame, where its view draws, in the order of the screen.",
+    "description": "A window of a frame as Lua gives it ([`Window`] is the window that the\nkernel composes).",
     "properties": {
       "background": {
         "default": null,
@@ -2602,6 +2602,11 @@
       "key": {
         "description": "The key that the kernel keeps the cells of the window under: one\nfor each seat and window.",
         "type": "string"
+      },
+      "late_stamp": {
+        "default": false,
+        "description": "The stamp of the window comes from Lua when the windows before it\nare composed (`stamp_of`): the window takes its time from one of\nthem.",
+        "type": "boolean"
       },
       "small": {
         "default": null,
@@ -4040,6 +4045,7 @@
     "properties": {
       "hidden": {
         "default": false,
+        "description": "The row takes no room.",
         "type": "boolean"
       },
       "size": {
@@ -4048,6 +4054,7 @@
         "type": "integer"
       },
       "view": {
+        "description": "The view of the row.",
         "type": "string"
       }
     },
@@ -6452,9 +6459,11 @@
           {
             "type": "null"
           }
-        ]
+        ],
+        "description": "What it has along its edge, in its own area: a rule in its left\ncolumn, or a box around it."
       },
       "h": {
+        "description": "Its height.",
         "format": "int32",
         "type": "integer"
       },
@@ -6468,13 +6477,16 @@
         ]
       },
       "view": {
+        "description": "The view of the window.",
         "type": "string"
       },
       "w": {
+        "description": "Its width.",
         "format": "int32",
         "type": "integer"
       },
       "win": {
+        "description": "The id of the window. None for a row along the bottom.",
         "format": "int64",
         "type": [
           "integer",
@@ -6482,10 +6494,12 @@
         ]
       },
       "x": {
+        "description": "The column of its left edge.",
         "format": "int32",
         "type": "integer"
       },
       "y": {
+        "description": "The row of its top edge.",
         "format": "int32",
         "type": "integer"
       }

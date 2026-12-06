@@ -98,9 +98,11 @@ pub struct LayoutNode {
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields)]
 pub struct LayoutBar {
+    /// The view of the row.
     pub view: String,
     /// Its height.
     pub size: i32,
+    /// The row takes no room.
     #[serde(default)]
     pub hidden: bool,
 }
@@ -137,12 +139,20 @@ pub struct PlacedWindow {
     /// is 0, then each child before the next sibling). None for a row
     /// along the bottom.
     pub node: Option<usize>,
+    /// The view of the window.
     pub view: String,
+    /// The id of the window. None for a row along the bottom.
     pub win: Option<i64>,
+    /// The column of its left edge.
     pub x: i32,
+    /// The row of its top edge.
     pub y: i32,
+    /// Its width.
     pub w: i32,
+    /// Its height.
     pub h: i32,
+    /// What it has along its edge, in its own area: a rule in its left
+    /// column, or a box around it.
     pub edge: Option<Edge>,
 }
 
@@ -341,7 +351,7 @@ impl<'a, F: FnMut(usize, i32) -> Option<i32>> Layout<'a, F> {
                 }
             }
             let open: Vec<usize> = (0..children.len()).filter(|&i| size_of(i).is_none() && sizes[i].is_none()).collect();
-            let cut = |seen: f64| (f64::from(left) * seen / weights).floor() as i32;
+            let cut = |seen: f64| floor_units(f64::from(left) * seen / weights);
             let mut seen = 0.0;
             let mut grew = false;
             for &i in &open {
@@ -375,7 +385,7 @@ impl<'a, F: FnMut(usize, i32) -> Option<i32>> Layout<'a, F> {
     /// between the children.
     fn limit_shares(&mut self, children: &[usize], sizes: &mut [i32], total: i32, vertical: bool, width: i32) {
         let flexible: Vec<usize> = (0..children.len()).filter(|&i| self.nodes[children[i]].node.size.is_none()).collect();
-        let part = |of: f64| (f64::from(total) * of + 1e-9).floor() as i32;
+        let part = |of: f64| floor_units(f64::from(total) * of + 1e-9);
         if flexible.len() >= 3 {
             for &i in &flexible {
                 if let Some(most) = self.nodes[children[i]].share.most {
@@ -448,11 +458,27 @@ impl<'a, F: FnMut(usize, i32) -> Option<i32>> Layout<'a, F> {
         for (&j, room) in at.iter().zip(room) {
             seen += room;
             let upto = moved * seen / sum;
-            sizes[j] += sign * (upto - given) as i32;
+            sizes[j] += sign * units(upto - given);
             given = upto;
         }
-        moved as i32
+        units(moved)
     }
+}
+
+/// The whole units under `value`, held in the range of `i32`. A value that
+/// is not a number gives 0.
+#[expect(clippy::cast_possible_truncation, reason = "the value is floored and clamped to the range of i32 first")]
+fn floor_units(value: f64) -> i32 {
+    if value.is_nan() {
+        return 0;
+    }
+    value.floor().clamp(f64::from(i32::MIN), f64::from(i32::MAX)) as i32
+}
+
+/// A count of units in `i64`, held in the range of `i32`. A share of an
+/// `i32` amount always fits.
+fn units(value: i64) -> i32 {
+    i32::try_from(value).unwrap_or(if value < 0 { i32::MIN } else { i32::MAX })
 }
 
 fn weight(node: &LayoutNode) -> f64 {
@@ -547,6 +573,16 @@ mod tests {
         assert_eq!(windows(&placed), ["a 0 0 40 20", "b 40 0 41 20 rule"]);
         assert_eq!(placed.borders, [PlacedBorder { node: 0, a: 1, b: 2, dir: Dir::H, x: 40, y: 0, length: 20 }]);
         assert_eq!(placed.nodes[0], PlacedNode { node: 0, x: 0, y: 0, w: 81, h: 20 });
+    }
+
+    #[test]
+    fn of_three_windows_one_takes_at_most_its_most_and_one_at_least_its_least() {
+        let a = LayoutNode { share: Share { most: Some(0.2), ..Share::default() }, ..leaf("a") };
+        let c = LayoutNode { share: Share { least: Some(0.5), ..Share::default() }, ..leaf("c") };
+        let placed = place(&split(Dir::H, vec![a, leaf("b"), c]), 0, 0, 90, 10, no_fit);
+        assert_eq!(windows(&placed), ["a 0 0 16 10", "b 16 0 29 10 rule", "c 45 0 45 10 rule"]);
+        let two = place(&split(Dir::H, vec![LayoutNode { share: Share { most: Some(0.2), ..Share::default() }, ..leaf("a") }, leaf("b")]), 0, 0, 90, 10, no_fit);
+        assert_eq!(windows(&two), ["a 0 0 45 10", "b 45 0 45 10 rule"], "two windows do not limit their shares");
     }
 
     #[test]

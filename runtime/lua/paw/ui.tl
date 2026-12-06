@@ -680,19 +680,32 @@ function M.focus_next(step?: integer)
   if win then L.enter(win) end
 end
 
+--- A number of cells as the layout of the kernel takes it: a whole
+--- number. A size that a user or an extension gave as a fraction is
+--- floored, as the layout in Lua did.
+local function whole(n: number): integer
+  return n and math.floor(n) as integer
+end
+
+--- The `share` of a view as the layout of the kernel takes it: only the
+--- fields that it reads, so that a view can keep other fields there.
+local function share_of(share: types.LayoutShare): types.LayoutShare
+  return share and { column = share.column, least = share.least, most = share.most }
+end
+
 --- The tree under `node` as the kernel lays it out, with each view's
 --- `share`, `hide_below` and `fit_rows`. `nodes` gets the nodes in the
 --- order of their numbers.
 local function describe(node: Node, nodes: {Node}): types.LayoutNode
   nodes[#nodes + 1] = node
   local out: types.LayoutNode = {
-    view = node.view, win = node.id, dir = node.dir as types.LayoutDir, size = node.size, weight = node.weight,
-    min = node.min, float_below = node.float_below, hidden = node.hidden == true,
+    view = node.view, win = node.id, dir = node.dir as types.LayoutDir, size = whole(node.size),
+    weight = node.weight, min = whole(node.min), float_below = whole(node.float_below), hidden = node.hidden == true,
   }
   local view = node.view and M.views:get(node.view)
   if view then
-    out.share = view.share as types.LayoutShare
-    out.hide_below = view.hide_below
+    out.share = share_of(view.share as types.LayoutShare)
+    out.hide_below = whole(view.hide_below)
     out.fits = view.fit_rows ~= nil
   elseif not node.view then
     local children: {types.LayoutNode} = {}
@@ -707,7 +720,7 @@ end
 local function fit(nodes: {Node}): function(n: integer, width: integer): integer
   return function(n: integer, width: integer): integer
     local view = M.views:get(nodes[n + 1].view)
-    return view and view.fit_rows and view:fit_rows(width)
+    return view and view.fit_rows and whole(view:fit_rows(width))
   end
 end
 
@@ -755,7 +768,7 @@ end
 function M.arrange(width?: integer, height?: integer): Arrangement
   if not width then width, height = M.size() end
   local bars: {types.LayoutBar} = {}
-  for i, node in ipairs(M.bars) do bars[i] = { view = node.view, size = node.size, hidden = node.hidden == true } end
+  for i, node in ipairs(M.bars) do bars[i] = { view = node.view, size = whole(node.size) or 1, hidden = node.hidden == true } end
   local nodes: {Node} = {}
   local screen: types.ScreenLayout = {
     root = describe(M.layout, nodes), bars = bars, tabline = #M.tabs > 1 or paw.statusline.tabline_always(),
@@ -1055,23 +1068,21 @@ local frame_transport: types.Transport
 --- What moves, as `paw.api.live_frame` gave it for the frame being drawn.
 local frame_live: types.LiveFrame
 
--- Windows kept whole. A view with `stamp(self, ctx)` gives a text of all
--- that its drawing reads. The kernel keeps the cells of each window of
--- the view under that text (`paw.api.ui_compose`). On a later whole
--- frame, a window that does not have the keyboard and has the same text
--- gets its cells back, and the view does not draw it. The kernel forgets
--- kept cells when a highlight group changes. The live parts that the
--- window drew (the playhead, the meters) come back too: the kernel puts
--- them back on the grid, and the screen lists them again from here.
-
 --- The live parts that a window drew, and the stamp of the values that
---- each drew, for when the kernel puts the window back.
+--- each drew, for when the kernel puts the window back. A view with
+--- `stamp(self, ctx)` gives a text of all that its drawing reads, and the
+--- kernel keeps the cells of each window of the view under that text
+--- (`paw.api.ui_compose`). On a later whole frame, a window with the same
+--- text gets its cells back, and the view does not draw it. The kernel
+--- forgets kept cells when a highlight group changes. The live parts that
+--- the window drew (the playhead, the meters) come back too: the kernel
+--- puts them back on the grid, and the screen lists them again from here.
 local record WindowParts
   parts: Live
   lasts: {string}
 end
 
--- The live parts of each window, by its key (`window_key`).
+--- The live parts of each window, by its key (`window_key`).
 local window_parts: {string:WindowParts} = {}
 
 --- A window of the frame that the kernel composes: what its view draws
@@ -1083,10 +1094,12 @@ local record FrameDraw
   ctx: RenderContext
   background: string
   lead: Node
+  frame: string
+  followed: boolean
   drawn: boolean
 end
 
--- The windows of the frame that the kernel composes now, in order.
+--- The windows of the frame that the kernel composes now, in order.
 local frame_windows: {FrameDraw} = {}
 seats.keep("ui.live", function(): Live return live end, function(l: Live) live = l end, function(): Live return nil end)
 
@@ -1201,7 +1214,7 @@ function M.render_window(index: integer)
   local was = recording
   recording = parts
   local ok, err = pcall(function()
-    if w.lead then L.time_follow(w.lead, ctx.win as Node) end
+    if w.lead and not w.followed then L.time_follow(w.lead, ctx.win as Node) end
     if view.live_part then
       -- All of it moves (the status line's clock): a live part.
       M.live(w.area, function(b: Buf)
@@ -1218,6 +1231,16 @@ function M.render_window(index: integer)
   for i, part in ipairs(parts) do lasts[i] = part.last end
   window_parts[w.key] = { parts = parts, lasts = lasts }
   if not ok then error(err, 0) end
+end
+
+--- The stamp of the window `index` of the frame that takes its time from
+--- the window with the keyboard: the kernel asks it after that window is
+--- drawn, so the window takes the time first.
+local function late_stamp(index: integer): string
+  local w = frame_windows[index]
+  L.time_follow(w.lead, w.ctx.win as Node)
+  w.followed = true
+  return window_stamp(w.view, w.area, w.ctx, w.background, w.frame)
 end
 
 --- List the live parts of each window of the frame, in order: the parts
@@ -1493,12 +1516,15 @@ function M.render_screen(buf: Buf)
       }
       if win and (r.w < L.min_width or r.h < (focusable(r.name) and 2 or 1)) then
         window.small = util.fit("too small", r.w)
-      elseif not (view.live_part or follower) then
+      elseif follower and not view.live_part then
+        window.late_stamp = true
+      elseif not view.live_part then
         window.stamp = window_stamp(view, area, ctx, background, frame)
       end
       plan[#plan + 1] = window
       frame_windows[#plan] = {
         key = window.key, view = view, area = area, ctx = ctx, background = background, lead = follower and lead or nil,
+        frame = frame,
       }
       if win then
         sizes[win.id] = r.w .. "x" .. r.h
@@ -1506,7 +1532,7 @@ function M.render_screen(buf: Buf)
       end
     end
   end
-  local composed = api.ui_compose(plan, frame_glyphs(), opt.check_stamps == true)
+  local composed = api.ui_compose(plan, frame_glyphs(), opt.check_stamps == true, late_stamp)
   list_window_parts(composed.kept)
   frame_windows = {}
   for _, miss in ipairs(composed.misses) do

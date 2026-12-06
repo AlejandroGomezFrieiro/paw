@@ -487,7 +487,7 @@ local record api
    ui_caps: function(): types.Caps
    ui_caps_set: function(caps: types.Caps)
    ui_client: function(): integer
-   ui_compose: function(windows: {types.FrameWindow}, glyphs: types.FrameGlyphs, check: boolean): types.Composed
+   ui_compose: function(windows: {types.FrameWindow}, glyphs: types.FrameGlyphs, check: boolean, stamp_of: types.StampOf): types.Composed
    ui_cursor: function(x?: number, y?: number)
    ui_detach: function(client: integer)
    ui_frame_snapshot: function(width: integer, height: integer, live?: boolean): types.FrameSnapshot

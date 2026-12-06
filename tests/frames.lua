@@ -435,6 +435,17 @@ test("frames: of three windows, a key asks only the window that changed to draw"
   )
 end)
 
+test("frames: a window that takes its time from the window with the keyboard is kept while its time stays", function()
+  roll_between_others()
+  local L = require("paw.layout")
+  for _, win in ipairs(L.windows(paw.ui.layout)) do
+    if win.view == "arrange" or win.view == "pianoroll" then L.set_option(win, "timebind", true) end
+  end
+  T.input("j")
+  local calls = T.input("j")
+  eq(calls.render_view - 2, 1, "the piano roll draws, and the arrange view that follows its time keeps its cells")
+end)
+
 test("frames: a kept window and its playhead show what a frame drawn whole shows", function()
   roll_between_others()
   local W, H = 120, 40

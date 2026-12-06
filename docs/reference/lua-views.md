@@ -106,7 +106,7 @@ paw adds to the text what each window can read, so `stamp` gives only the rest:
 | the transport | play, record, the playhead, the loop and the punch range |
 | the place and the size of the window, its background, and its winbar | a window made larger |
 
-What `stamp` gives is the state of the window that changes without an event, for example its cursor and its scroll, and what its drawing reads from other modules without an event. A change of a highlight group draws every window again. A window that shows pixels (`buf:surface`, `buf:strip`) is always drawn. A view without `stamp` is drawn on each frame, and so is a window that takes its time from the window with the keyboard (`timebind`).
+What `stamp` gives is the state of the window that changes without an event, for example its cursor and its scroll, and what its drawing reads from other modules without an event. A change of a highlight group draws every window again. A window that shows pixels (`buf:surface`, `buf:strip`) is always drawn. A view without `stamp` is drawn on each frame.
 
 A stamp that misses something shows an old picture. With `paw.opt.check_stamps`, paw draws each window anyway and logs each window that drew other cells with the same stamp. The test suite runs with it on, and a test fails on such a window. The arrange view, the piano roll and the mixer give a stamp.
 

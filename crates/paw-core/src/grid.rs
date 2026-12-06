@@ -159,8 +159,8 @@ impl KeptCells {
             return None;
         }
         let width = self.rect.w.max(1);
-        self.cells.iter().zip(&other.cells).enumerate().find_map(|(i, (mine, theirs))| {
-            let (x, y) = (self.rect.x + i as i32 % width, self.rect.y + i as i32 / width);
+        self.cells.iter().zip(&other.cells).zip(0..).find_map(|((mine, theirs), i): ((&Cell, &Cell), i32)| {
+            let (x, y) = (self.rect.x + i % width, self.rect.y + i / width);
             (mine != theirs && !skip.iter().any(|r| r.contains(x, y))).then_some(((x, y), *mine, *theirs))
         })
     }

@@ -88,6 +88,11 @@ local record base
   --- window's node and the width.
   type FitRows = function(node: integer, width: integer): integer
 
+  --- The stamp of a window of a frame that the kernel asks after the
+  --- windows before it are composed (`paw.api.ui_compose`): the number of
+  --- the window in the frame, from 1.
+  type StampOf = function(window: integer): string
+
   --- Each type of this file, as `paw.types` gives it.
   interface Types
     type Meta = Meta
@@ -103,6 +108,7 @@ local record base
     type SceneProps = SceneProps
     type PictureOps = PictureOps
     type FitRows = FitRows
+    type StampOf = StampOf
   end
 end
 

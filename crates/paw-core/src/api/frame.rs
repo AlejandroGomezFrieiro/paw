@@ -7,10 +7,10 @@ use mlua::{FromLua, Function, Lua, Value as LuaValue};
 use paw_scene::layout::{self, LayoutNode, Placement, ScreenLayout};
 use schemars::{JsonSchema, Schema, SchemaGenerator};
 
-use crate::compose::{Composed, Frame, FrameGlyphs, FrameWindow};
+use crate::compose::{Composed, Frame, FrameGlyphs, FrameViews, FrameWindow, KeptUse, Window};
 
 use super::typed::Data;
-use super::{Entry, call_kernel};
+use super::{Entry, Shared, call_kernel};
 
 /// The function that gives the rows that the view of a window needs at a
 /// width: it takes the number of the window's node and the width
@@ -34,6 +34,53 @@ impl JsonSchema for FitRows {
 
     fn json_schema(_: &mut SchemaGenerator) -> Schema {
         schemars::json_schema!({ "x-teal": "FitRows" })
+    }
+}
+
+/// The function that gives the stamp of a window with a late stamp, after
+/// the windows before it are composed: it takes the number of the window
+/// in the frame, from 1 (`types.StampOf`).
+pub(crate) struct StampOf(Function);
+
+impl FromLua for StampOf {
+    fn from_lua(value: LuaValue, lua: &Lua) -> mlua::Result<Self> {
+        Function::from_lua(value, lua).map(Self)
+    }
+}
+
+impl JsonSchema for StampOf {
+    fn inline_schema() -> bool {
+        true
+    }
+
+    fn schema_name() -> Cow<'static, str> {
+        "StampOf".into()
+    }
+
+    fn json_schema(_: &mut SchemaGenerator) -> Schema {
+        schemars::json_schema!({ "x-teal": "StampOf" })
+    }
+}
+
+/// The views of the screen, as the composition asks them: through
+/// `paw._kernel.render_view` and `stamp_of`.
+struct ScreenViews<'a> {
+    lua: &'a Lua,
+    shared: &'a Shared,
+    windows: &'a [Window],
+    stamp_of: &'a StampOf,
+}
+
+impl FrameViews for ScreenViews<'_> {
+    type Error = mlua::Error;
+
+    fn draw(&mut self, index: usize) -> mlua::Result<()> {
+        let window = &self.windows[index];
+        call_kernel::<()>(self.lua, self.shared, Entry::RenderView, (window.view.as_str(), window.area.w, window.area.h, index + 1))
+    }
+
+    fn stamp(&mut self, index: usize) -> mlua::Result<Option<String>> {
+        self.stamp_of.0.call(index + 1)
     }
 }
 
@@ -70,20 +117,19 @@ functions! {
     /// edge and the background of each window. It puts the cells of a
     /// window back when its stamp is the same as when paw kept them.
     /// Else the view draws the window (`paw._kernel.render_view`), and paw
-    /// keeps its cells when it has a stamp. With `check`, each window is
-    /// drawn, and `misses` tells each one that drew other cells with the
-    /// same stamp.
-    fn ui_compose(lua, sh, windows: Data<Vec<FrameWindow>>, glyphs: Data<FrameGlyphs>, check: bool) -> Composed {
+    /// keeps its cells when it has a stamp. `stamp_of` gives the stamp of
+    /// a window with `late_stamp`, after the windows before it. With
+    /// `check`, each window is drawn, and `misses` tells each one that
+    /// drew other cells with the same stamp.
+    fn ui_compose(lua, sh, windows: Data<Vec<FrameWindow>>, glyphs: Data<FrameGlyphs>, check: bool, stamp_of: StampOf) -> Composed {
+        let windows = windows.0.into_iter().map(Window::try_from).collect::<Result<Vec<_>, _>>().map_err(mlua::Error::external)?;
         let frame = Frame {
             grid: &sh.screen.grid,
             highlights: &sh.screen.highlights,
             kept: &sh.screen.kept_windows,
             glyphs: &glyphs.0,
-            check,
+            kept_use: if check { KeptUse::Check } else { KeptUse::PutBack },
         };
-        frame.compose(&windows.0, |index| {
-            let window = &windows.0[index];
-            call_kernel::<()>(lua, &sh, Entry::RenderView, (window.view.as_str(), window.w, window.h, index + 1))
-        })
+        frame.compose(&windows, &mut ScreenViews { lua, shared: &sh, windows: &windows, stamp_of: &stamp_of })
     }
 }

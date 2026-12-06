@@ -993,7 +993,8 @@ local record schema
     v: string
   end
 
-  --- A window of a frame, where its view draws, in the order of the screen.
+  --- A window of a frame as Lua gives it ([`Window`] is the window that the
+  --- kernel composes).
   record FrameWindow
     --- The highlight group that fills the window before its view draws.
     background: string
@@ -1006,6 +1007,10 @@ local record schema
     --- The key that the kernel keeps the cells of the window under: one
     --- for each seat and window.
     key: string
+    --- The stamp of the window comes from Lua when the windows before it
+    --- are composed (`stamp_of`): the window takes its time from one of
+    --- them.
+    late_stamp: boolean
     --- The window is too small for its view: this text shows in its place.
     small: string
     --- A text of all that the drawing of the window reads. A window
@@ -1430,9 +1435,11 @@ local record schema
 
   --- A row along the bottom of each tab: the status line or the command line.
   record LayoutBar
+    --- The row takes no room.
     hidden: boolean
     --- Its height.
     size: integer
+    --- The view of the row.
     view: string
   end
 
@@ -2104,16 +2111,24 @@ local record schema
 
   --- A window, or a row along the bottom, where it is on the screen.
   record PlacedWindow
+    --- What it has along its edge, in its own area: a rule in its left
+    --- column, or a box around it.
     edge: WindowEdge
+    --- Its height.
     h: integer
     --- The number of its node in a walk of the tree from the root (the root
     --- is 0, then each child before the next sibling). None for a row
     --- along the bottom.
     node: integer
+    --- The view of the window.
     view: string
+    --- Its width.
     w: integer
+    --- The id of the window. None for a row along the bottom.
     win: integer
+    --- The column of its left edge.
     x: integer
+    --- The row of its top edge.
     y: integer
   end
 
