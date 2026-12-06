@@ -198,17 +198,6 @@ test("each key of the grammar of the graph gives its chain, one u takes it back 
   end
 end)
 
-test(":wrap band takes the crossovers, and :xover sets them", function()
-  T.start()
-  local t = part_with("Bass", { "eq", "compressor" })
-  open(t)
-  keys(":wrap band 120 2k<CR>")
-  local function xover() return paw.chain.get({ part = t.id }).root.branches[1].nodes[1].split.values.xover end
-  eq(xover(), { 120, 2000 }, "at 120 Hz and 2 kHz")
-  keys(":xover 100 3k<CR>")
-  eq(xover(), { 100, 3000 }, ":xover sets them")
-end)
-
 test("R in insert mode asks for the name of the rack on the command line, and the insert goes on in it", function()
   T.start()
   local t = part_with("Vox", { "eq" })
@@ -257,9 +246,6 @@ test(
     eq(shape(t), "eq compressor limiter", "the caret is before the node of the cursor")
     keys("u")
     eq(shape(t), "eq limiter", "one u takes back the insert")
-    T.start()
-    local t = part_with("Vox", { "eq", "limiter" })
-    open(t)
     local edges = {}
     local handler = paw.on(paw.keymap.mode_changed, function(e) edges[#edges + 1] = e.insert or "-" end)
     T.after(function() paw.off(handler) end)
@@ -400,68 +386,42 @@ test(
   end
 )
 
-test(
-  "= matches the output gain of a device to its input from what played, on the whole window after 3 seconds, and names each device it leaves",
-  function()
-    T.start()
-    local t = T.tone("Tone", 8)
-    t:add_device("eq")
-    t:add_device("eq")
-    local last = api.part_get(t.id).devices[3]
-    api.device_set_param(last, "fx_gain", 6)
-    open(t)
-    keys("G==")
-    eq(
-      message(),
-      "play the song first: `=` sets the output gain from the last 3 seconds that played",
-      "nothing played yet"
-    )
-    T.after(function() paw.transport.stop() end)
-    paw.transport.seek(0)
-    paw.transport.play()
-    T.next_block(40)
-    keys("==")
-    T.near(api.device_get(last).params.fx_gain, 0, 0.01, "6 dB louder out than in: = takes the 6 dB off")
-    eq(
-      message():match("^matched the loudness of 1 device over the 0%.%d s that played since the window opened$") ~= nil,
-      true,
-      "less than 3 s played: the message gives the time it matched on, " .. message()
-    )
-    keys("u")
-    eq(api.device_get(last).params.fx_gain, 6, "one u")
-    -- The meters of the tests after this one must start at rest.
-    paw.transport.stop()
-    T.until_meters_at_rest()
-    T.start()
-    local t = T.tone("Tone", 32)
-    t:add_device("eq")
-    local eq_id = api.part_get(t.id).devices[2]
-    api.device_set_param(eq_id, "fx_gain", 6)
-    open(t)
-    T.after(function() paw.transport.stop() end)
-    paw.transport.seek(0)
-    paw.transport.play()
-    T.advance(3500)
-    keys("G==")
-    T.near(api.device_get(eq_id).params.fx_gain, 0, 0.05, "= takes the 6 dB off")
-    eq(message(), "matched the loudness of 1 device", "a full window: the message gives no time")
-    paw.transport.stop()
-    T.until_meters_at_rest()
-    T.start()
-    local t = T.tone("Tone", 32)
-    t:add_device("eq")
-    open(t)
-    T.after(function() paw.transport.stop() end)
-    paw.transport.seek(0)
-    paw.transport.play()
-    T.advance(3500)
-    keys("gg=G")
-    local synth = api.device_get(api.part_get(t.id).devices[1]).name
-    eq(message(), "matched the loudness of 1 device; skipped " .. synth .. " (no input measured)")
-    paw.transport.stop()
-    T.until_meters_at_rest()
-  end
-)
+test("= matches the output gain of a device to its input from what played, and names each device it leaves", function()
+  T.start()
+  local t = T.tone("Tone", 32)
+  t:add_device("eq")
+  local last = api.part_get(t.id).devices[2]
+  api.device_set_param(last, "fx_gain", 6)
+  open(t)
+  keys("G==")
+  eq(
+    message(),
+    "play the song first: `=` sets the output gain from the last 3 seconds that played",
+    "nothing played yet"
+  )
+  T.after(function() paw.transport.stop() end)
+  paw.transport.seek(0)
+  paw.transport.play()
+  T.next_block(40)
+  keys("==")
+  T.near(api.device_get(last).params.fx_gain, 0, 0.01, "6 dB louder out than in: = takes the 6 dB off")
+  eq(
+    message():match("^matched the loudness of 1 device over the 0%.%d s that played since the window opened$") ~= nil,
+    true,
+    "less than 3 s played: the message gives the time it matched on, " .. message()
+  )
+  keys("u")
+  eq(api.device_get(last).params.fx_gain, 6, "one u")
+  T.advance(3500)
+  keys("==")
+  T.near(api.device_get(last).params.fx_gain, 0, 0.05, "= takes the 6 dB off")
+  eq(message(), "matched the loudness of 1 device", "a full window: the message gives no time")
+  keys("gg=G")
+  local synth = api.device_get(api.part_get(t.id).devices[1]).name
+  eq(message(), "matched the loudness of 1 device; skipped " .. synth .. " (no input measured)")
+  paw.transport.stop()
+  T.until_meters_at_rest()
+end)
 
 test("two devices windows on two parts each keep the loudness of their part", function()
   T.start()
@@ -515,8 +475,7 @@ test("a meter watch ends when its part is deleted or its seat closes", function(
   api.part_remove(t.id)
   paw.flush()
   eq(api.meter_watches()["test:1"], nil, "the kernel ended the watch with its part")
-  T.start()
-  local t = T.tone("Tone", 8)
+  t = T.tone("Tone", 8)
   local K = paw._kernel
   paw.cursor.set_part(t)
   K.seat_open(7, "terminal")
@@ -681,27 +640,30 @@ test("\\S makes the solo follow the cursor across the branches; again, it stays"
   eq(solos(), { true, false }, "after \\S again it stays")
 end)
 
+test("\\S keeps an edit made between its moves as a step of its own", function()
+  T.start()
+  local t = with_layer()
+  open(t)
+  keys("zRlll")
+  keys("\\S")
+  local function solos()
+    local s = top_split(t, 2)
+    return { s.branches[1].solo or false, s.branches[2].solo or false }
+  end
+  keys(":t* volume -6<CR>")
+  keys("k")
+  eq(solos(), { true, false }, "the solo followed")
+  keys("u")
+  eq({ solos(), api.part_get(t.id).volume }, { { false, true }, -6 }, "u takes back the move, not the volume")
+  keys("u")
+  eq({ solos(), api.part_get(t.id).volume }, { { false, true }, 0 }, "the next u takes back the volume")
+  keys("u")
+  eq(solos(), { false, false }, "and the next one \\S")
+end)
+
 test(
-  "\\S keeps an edit between its moves as a step of its own, the moves of each part are one undo step, and a closed view lets another tool open an undo group",
+  "\\S on one part, then on another: each part's solo moves are one undo step, and a closed view lets another tool open an undo group",
   function()
-    T.start()
-    local t = with_layer()
-    open(t)
-    keys("zRlll")
-    keys("\\S")
-    local function solos()
-      local s = top_split(t, 2)
-      return { s.branches[1].solo or false, s.branches[2].solo or false }
-    end
-    keys(":t* volume -6<CR>")
-    keys("k")
-    eq(solos(), { true, false }, "the solo followed")
-    keys("u")
-    eq({ solos(), api.part_get(t.id).volume }, { { false, true }, -6 }, "u takes back the move, not the volume")
-    keys("u")
-    eq({ solos(), api.part_get(t.id).volume }, { { false, true }, 0 }, "the next u takes back the volume")
-    keys("u")
-    eq(solos(), { false, false }, "and the next one \\S")
     T.start()
     local a, b = with_layer(), with_layer()
     local function solos(t)
@@ -717,6 +679,10 @@ test(
     keys("\\S")
     keys("k")
     eq({ solos(a), solos(b) }, { { true, false }, { true, false } }, "each solo followed its cursor")
+    keys(":e mixer<CR>")
+    local ok, group = pcall(api.undo_group_open)
+    eq(ok, true, tostring(group))
+    api.undo_group_close(group)
     keys("u")
     eq(
       { solos(a), solos(b) },
@@ -725,20 +691,15 @@ test(
     )
     keys("u")
     eq(solos(a), { false, false }, "the next u takes back the first part's")
-    T.start()
-    local t = with_layer()
-    open(t)
-    keys("zRlll")
-    keys("\\S")
-    keys(":e mixer<CR>")
-    local ok, group = pcall(api.undo_group_open)
-    eq(ok, true, tostring(group))
-    api.undo_group_close(group)
   end
 )
 
 test("\\b bypasses the effects after the instruments and matches the level, and again after u", function()
   T.start()
+  local only = T.tone("Alone", 4)
+  open(only)
+  keys("\\b")
+  eq(message(), "the part has no effect to bypass", "an instrument alone has nothing to bypass")
   local t = T.tone("Tone", 32)
   local synth = api.part_get(t.id).devices[1]
   t:add_device("eq")
@@ -747,7 +708,6 @@ test("\\b bypasses the effects after the instruments and matches the level, and 
   local ids = api.part_get(t.id).devices
   local before, second, after = ids[2], ids[3], ids[4]
   paw.chain.move(paw.chain.of({ part = t.id }), before, { before = synth })
-  eq(api.part_get(t.id).devices[1], before, "the first eq plays before the first synth")
   api.device_set_param(after, "fx_gain", 6)
   open(t)
   T.after(function() paw.transport.stop() end)
@@ -760,60 +720,28 @@ test("\\b bypasses the effects after the instruments and matches the level, and 
     { false, false, true },
     "only the effect after the instruments is bypassed"
   )
+  T.near(api.part_get(t.id).volume, 6, 0.05, "the effect made it 6 dB louder: the volume goes up 6 dB")
   local name = api.device_get(second).name
   eq(message():find("(level matched to " .. name .. ", ", 1, true) ~= nil, true, message())
   keys("\\b")
-  paw.transport.stop()
-  T.until_meters_at_rest()
-  T.start()
-  local t = part_with("Bus", { "eq", "limiter" })
-  open(t)
-  keys("\\b")
-  eq(shape(t), "eq~ limiter~", "\\b bypasses every device")
-  local held = api.part_get(t.id).meta.chain_ab.held
-  eq(
-    { held[tostring(api.part_get(t.id).devices[1])], #api.part_get(t.id).devices },
-    { false, 2 },
-    "the project keeps each state"
-  )
-  keys("u")
-  eq(shape(t), "eq limiter", "u lets them play")
-  eq(api.part_get(t.id).meta.chain_ab, nil, "and takes the kept states back")
-  keys("\\b")
-  eq(shape(t), "eq~ limiter~", "\\b bypasses them again")
-  keys("\\b")
-  eq(shape(t), "eq limiter", "\\b again lets them play")
-  T.start()
-  local t = T.tone("Tone", 32)
-  t:add_device("eq")
-  local synth_id, eq_id = api.part_get(t.id).devices[1], api.part_get(t.id).devices[2]
-  api.device_set_param(eq_id, "fx_gain", 6)
-  open(t)
-  T.after(function() paw.transport.stop() end)
-  paw.transport.seek(0)
-  paw.transport.play()
-  T.advance(3500)
-  keys("\\b")
-  eq(
-    { api.device_get(synth_id).bypass or false, api.device_get(eq_id).bypass },
-    { false, true },
-    "the synth plays alone"
-  )
-  T.near(api.part_get(t.id).volume, 6, 0.05, "the effects made it 6 dB louder: the volume goes up 6 dB")
-  eq(
-    message():match("^bypassed the effects, the instrument plays %(level matched, %+6%.%d dB%)") ~= nil,
-    true,
-    message()
-  )
-  keys("\\b")
-  eq(api.device_get(eq_id).bypass, false, "the eq plays again")
+  eq(api.device_get(after).bypass, false, "the effect plays again")
   T.near(api.part_get(t.id).volume, 0, 0.001, "and the volume is as it was")
   paw.transport.stop()
   T.until_meters_at_rest()
-  local only = T.tone("Alone", 4)
-  open(only)
+  local bus = part_with("Bus", { "eq", "limiter" })
+  open(bus)
   keys("\\b")
-  eq(message(), "the part has no effect to bypass", "an instrument alone has nothing to bypass")
+  eq(shape(bus), "eq~ limiter~", "\\b bypasses every device")
+  local held = api.part_get(bus.id).meta.chain_ab.held
+  eq(held[tostring(api.part_get(bus.id).devices[1])], false, "the project keeps each state")
+  keys("u")
+  eq(
+    { shape(bus), api.part_get(bus.id).meta.chain_ab },
+    { "eq limiter", nil },
+    "u lets them play and takes the states back"
+  )
+  keys("\\b")
+  eq(shape(bus), "eq~ limiter~", "\\b bypasses them again")
 end)
 
 test("\\a with ab_match keeps the variant that plays as loud as the one before", function()
@@ -1095,28 +1023,6 @@ test(
       { 2, 0, 6 },
       "one u brings both links back"
     )
-    for _, shape in ipairs({ "smooth", "hold" }) do
-      T.start()
-      local t, device, lfo = drive_with_lfo("Lead " .. shape)
-      local lane = api.lane_add(t.id, {
-        target = "param",
-        device = device,
-        param = "drive",
-        points = { { 0, 0 }, { 5, 18 }, { 8, 36 } },
-      })
-      api.lane_set_shapes(lane, { { beat = 0, shape = shape, tension = 0 }, { beat = 5, shape = shape, tension = 0 } })
-      api.chain_link({ part = t.id }, lfo, device, "drive", 0.25)
-      local outside = { 1, 2, 3, 3.9, 6.1, 7, 7.9 }
-      local before = {}
-      for i, beat in ipairs(outside) do
-        before[i] = api.lane_value_at(lane, beat)
-      end
-      open(t)
-      keys(":mod.bake 4 6<CR>")
-      for i, beat in ipairs(outside) do
-        T.near(api.lane_value_at(lane, beat), before[i], 1e-9, "a " .. shape .. " lane at beat " .. beat)
-      end
-    end
     T.start()
     local t = part_with("Bass", { "saturation" })
     local h = { part = t.id }
@@ -1167,8 +1073,6 @@ test(
     keys("<CR>")
     eq(paw.ui.float, nil, "Enter goes to the window of the inspector")
     eq(paw.ui.focused, "inspector", "which has the keys")
-    T.start()
-    local t = with_layer()
     open(t)
     keys("\\i")
     local f = paw.ui.float

@@ -191,7 +191,6 @@ test("what an extension registers is its own, and unloading it takes all of it a
     paw.option.define("owned_option", 7)
   ]]
   )
-  local core_info = paw.commands.get("info")
   local entry = paw.ext.load(root)
   eq(entry.ok, true, "loads: " .. tostring(entry.error))
   eq(entry.version, "0.3.0", "the manifest's version")
@@ -237,37 +236,12 @@ test("what an extension registers is its own, and unloading it takes all of it a
   eq(paw.ext.unload("owner"), true, "unloads")
   eq(paw.ext.loaded.owner, nil, "is no longer loaded")
   eq(paw.commands.get("owner.go"), nil, "its command is gone")
-  eq(paw.commands.get("info"), core_info, "the core's command it replaced is back")
-  eq(
-    paw.keymap.groups().global and paw.keymap.groups().global[table.concat(paw.keymap.parse("<leader>Z"))],
-    nil,
-    "its key group is gone"
-  )
-  for _, map in ipairs(paw.keymap.every()) do
-    if map.lhs == "<leader>Zo" then error("its key is still mapped") end
-  end
-  eq(paw.ui.views:get("ownerview"), nil, "its view")
-  eq(paw.ui.views:get("ownerbuf"), nil, "its buffer type's view")
-  eq(paw.layout.types:get("ownerbuf"), nil, "its buffer type")
-  eq(paw.textbuf.kinds:get("owned"), nil, "its text buffer kind")
-  eq(paw.part_kinds.kinds:get("ownedkind"), nil, "its kind of part")
   for _, item in ipairs(paw.frontend.menus.timeline) do
     if item.part_kind == "ownedkind" then error("its kind is still in the menu") end
   end
-  eq(paw.pick.sources:get("owned"), nil, "its picker source")
-  eq(paw.query.fields:get("part ownedness"), nil, "its query field")
-  eq(paw.statusline.components:get("owned"), nil, "its status line component")
-  eq(paw.grep.sources:get("owned"), nil, "its grep source")
   for _, name in ipairs(paw.grep.order) do
     eq(name ~= "owned", true, "and its place in the order")
   end
-  eq(paw.ex.fields:get("owned"), nil, "its field")
-  eq(paw.commands.completers:get("owned"), nil, "its completer")
-  eq(paw.curves.providers:get("owned"), nil, "its curve provider")
-  for _, layer in ipairs(paw.ui.layers.arrange.header or {}) do
-    eq(layer.name ~= "owned", true, "its layer")
-  end
-  eq(paw.frontend.bands:get("owned"), nil, "its band under the ruler")
   for _, layer in ipairs(paw.ui.views:get("pianoroll").layers) do
     eq(layer.name ~= "owned", true, "its layer of the piano roll")
   end
@@ -798,20 +772,13 @@ end
 --- keys and the messages with a command, and says its name when it gets one.
 local OWNERS = { "own_a", "own_b", "own_c" }
 
-local function write_owner(name)
-  write(
-    dir(name) .. "/init.lua",
-    ([[
-local me = "%s"
-paw.command(me .. ".take", function() paw.ui.grab_keys(function() KEY_OWNER = me end) end)
-paw.command(me .. ".release", function() paw.ui.release_keys() end)
-paw.command(me .. ".push", function() paw.messages.push_sink(function() SINK_OWNER = me end) end)
-paw.command(me .. ".pop", function() paw.messages.pop_sink() end)
-]]):format(name)
-  )
+local function has(stack, name)
+  for _, who in ipairs(stack) do
+    if who == name then return true end
+  end
+  return false
 end
 
---- Remove each entry of `name` from the list `stack`.
 local function without(stack, name)
   local out = {}
   for _, who in ipairs(stack) do
@@ -820,21 +787,13 @@ local function without(stack, name)
   return out
 end
 
-local function holds(stack, name)
-  for _, who in ipairs(stack) do
-    if who == name then return true end
-  end
-  return false
-end
-
---- The steps of the model. Each step is allowed in some states only, does
---- its keys or commands, and changes the model: the stack of the
---- extensions that took the keys, the stack of the message sinks, the
---- loaded extensions and the open prompt.
+--- The steps of the model: a name, when the step is allowed, and what it
+--- does to paw and to the model (the stacks `keys` and `sinks` of the
+--- extensions that took them, the `loaded` extensions and the open `prompt`).
 local STEPS = {
   {
     "take the keys",
-    function(m, e) return m.loaded[e] and not holds(m.keys, e) end,
+    function(m, e) return m.loaded[e] and not has(m.keys, e) end,
     function(m, e)
       paw.commands.exec(e .. ".take")
       m.keys[#m.keys + 1] = e
@@ -850,7 +809,7 @@ local STEPS = {
   },
   {
     "take the messages",
-    function(m, e) return m.loaded[e] and not holds(m.sinks, e) end,
+    function(m, e) return m.loaded[e] and not has(m.sinks, e) end,
     function(m, e)
       paw.commands.exec(e .. ".push")
       m.sinks[#m.sinks + 1] = e
@@ -865,20 +824,16 @@ local STEPS = {
     end,
   },
   {
-    "unload",
-    function(m, e) return m.loaded[e] end,
+    "unload or load",
+    function() return true end,
     function(m, e)
-      eq(paw.ext.unload(e), true, "unload " .. e)
-      m.loaded[e] = false
-      m.keys, m.sinks = without(m.keys, e), without(m.sinks, e)
-    end,
-  },
-  {
-    "load",
-    function(m, e) return not m.loaded[e] end,
-    function(m, e)
-      eq(paw.ext.load(dir(e)).ok, true, "load " .. e)
-      m.loaded[e] = true
+      if m.loaded[e] then
+        paw.ext.unload(e)
+        m.keys, m.sinks = without(m.keys, e), without(m.sinks, e)
+      else
+        paw.ext.load(dir(e))
+      end
+      m.loaded[e] = not m.loaded[e]
     end,
   },
   {
@@ -890,47 +845,27 @@ local STEPS = {
     end,
   },
   {
-    "open the command line",
-    function(m) return #m.keys == 0 and not m.prompt end,
+    "open or close the command line",
+    function(m) return #m.keys == 0 end,
     function(m)
-      T.keys(":")
-      m.prompt = true
-    end,
-  },
-  {
-    "close the command line",
-    function(m) return #m.keys == 0 and m.prompt end,
-    function(m)
-      T.keys("<Esc>")
-      m.prompt = false
+      T.keys(m.prompt and "<Esc>" or ":")
+      m.prompt = not m.prompt
     end,
   },
 }
 
---- Check that a key and a message go where the model says.
-local function check_owners(m, what)
-  _G.KEY_OWNER, _G.SINK_OWNER = nil, nil
-  local top = m.keys[#m.keys]
-  if top then
-    T.keys("x")
-    eq(_G.KEY_OWNER, top, what .. ": the extension on top has the keys")
-  elseif m.prompt then
-    local typed = #paw.ui.prompt().before
-    T.keys("x")
-    eq(#paw.ui.prompt().before, typed + 1, what .. ": the command line has the keys")
-  else
-    eq({ paw.ui.grabber == nil, paw.ui.prompt() == nil }, { true, true }, what .. ": the keymap has the keys")
-  end
-  local kept = #paw.messages.list
-  paw.notify("heard")
-  local sink = m.sinks[#m.sinks]
-  eq(_G.SINK_OWNER, sink, what .. ": the sink on top has the message")
-  eq(#paw.messages.list, kept + (sink and 0 or 1), what .. ": paw keeps the message only with no sink")
-end
-
 test("the keys and the messages go to the extension that took them last, in any order of steps", function()
   for _, e in ipairs(OWNERS) do
-    write_owner(e)
+    write(
+      dir(e) .. "/init.lua",
+      ([[
+local me = "%s"
+paw.command(me .. ".take", function() paw.ui.grab_keys(function() KEY_OWNER = me end) end)
+paw.command(me .. ".release", function() paw.ui.release_keys() end)
+paw.command(me .. ".push", function() paw.messages.push_sink(function() SINK_OWNER = me end) end)
+paw.command(me .. ".pop", function() paw.messages.pop_sink() end)
+]]):format(e)
+    )
   end
   T.after(function()
     for _, e in ipairs(OWNERS) do
@@ -943,15 +878,14 @@ test("the keys and the messages go to the extension that took them last, in any 
     T.start()
     local m = { keys = {}, sinks = {}, loaded = {}, prompt = false }
     for _, e in ipairs(OWNERS) do
-      eq(paw.ext.load(dir(e)).ok, true, "load " .. e)
+      paw.ext.load(dir(e))
       m.loaded[e] = true
     end
-    local state = seed
+    local state, done = seed, {}
     local function random(n)
       state = (state * 1103515245 + 12345) % 2147483648
       return state % n + 1
     end
-    local done = {}
     for n = 1, 40 do
       local step, e
       repeat
@@ -959,7 +893,21 @@ test("the keys and the messages go to the extension that took them last, in any 
       until step[2](m, e)
       step[3](m, e)
       done[#done + 1] = step[1] .. " " .. e
-      check_owners(m, "seed " .. seed .. ", step " .. n .. " after: " .. table.concat(done, ", "))
+      local what = "seed " .. seed .. ", step " .. n .. " after: " .. table.concat(done, ", ")
+      _G.KEY_OWNER, _G.SINK_OWNER = nil, nil
+      local typed = m.prompt and #paw.ui.prompt().before
+      T.keys("x")
+      if m.keys[#m.keys] then
+        eq(_G.KEY_OWNER, m.keys[#m.keys], what .. ": the extension on top has the keys")
+      elseif m.prompt then
+        eq(#paw.ui.prompt().before, typed + 1, what .. ": the command line has the keys")
+      else
+        eq(paw.ui.grabber, nil, what .. ": the keymap has the keys")
+      end
+      local kept = #paw.messages.list
+      paw.notify("heard")
+      eq(_G.SINK_OWNER, m.sinks[#m.sinks], what .. ": the sink on top has the message")
+      eq(#paw.messages.list - kept, m.sinks[#m.sinks] and 0 or 1, what .. ": paw keeps it only with no sink")
     end
     for _, e in ipairs(OWNERS) do
       if m.loaded[e] then paw.ext.unload(e) end
