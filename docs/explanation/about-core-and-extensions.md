@@ -116,6 +116,14 @@ computer change it much less than the time on the wall. Work that the
 kernel does for the code, such as the read of a project, doesn't count
 either.
 
+Code that waits for paw, for example for a plugin that doesn't answer,
+uses no processor time, so the limit never passes, and a hook can't run
+on a thread that doesn't run. paw doesn't try to stop such a wait. After
+`paw.opt.stall_ms` of it, paw writes one line to the log that names the
+code and the function of `paw.api` that it waits in, and the message
+line shows the same warning when the code returns. The line points at
+the part of paw that should have a bound of its own on the wait.
+
 The usual way to do that is a hook that counts instructions, but such a
 hook costs time in each call, and LuaJIT cannot compile the code.
 
