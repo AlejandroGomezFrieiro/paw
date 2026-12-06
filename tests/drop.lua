@@ -27,10 +27,10 @@ test(
   "sound files dropped on a lane go one after another on its part; below the parts or nowhere, on new parts",
   function()
     local cases = {
-      { "on the second lane, snapped to the grid", { "kick.wav" }, 2, 3.4, "2 3", 2 },
-      { "two on the first lane", { "one.wav", "two.wav" }, 1, 8, "1 8, 1 8.2", 2 },
-      { "two below the parts", { "one.wav", "two.wav" }, 3, 4, "3 4, 4 4", 4 },
-      { "with no place", { "three.wav" }, nil, nil, "3 0", 3 },
+      { "on the second lane, snapped to the grid", { "kick.wav" }, 2, 3.4, "b 3", 2 },
+      { "two on the first lane", { "one.wav", "two.wav" }, 1, 8, "a 8, a 8.2", 2 },
+      { "two below the parts", { "one.wav", "two.wav" }, 3, 4, "one 4, two 4", 4 },
+      { "with no place", { "three.wav" }, nil, nil, "three 0", 3 },
     }
     for _, case in ipairs(cases) do
       local what, names, lane, beat, want, parts = case[1], case[2], case[3], case[4], case[5], case[6]
@@ -43,10 +43,7 @@ test(
       local got = {}
       for i, id in ipairs(out.clips) do
         local clip = paw.clip(id)
-        local part = clip:part().id
-        for n, p in ipairs(paw.parts()) do
-          if p.id == part then got[i] = n .. " " .. clip.start end
-        end
+        got[i] = clip:part().name .. " " .. clip.start
       end
       eq(table.concat(got, ", "), want, what .. ": the part and the beat of each clip")
       eq(#paw.parts(), parts, what .. ": the parts")
