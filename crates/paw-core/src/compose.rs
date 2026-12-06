@@ -225,3 +225,78 @@ fn miss(view: &str, before: &KeptWindow, now: &KeptWindow) -> Option<String> {
         is.ch, was.ch
     ))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct Screen {
+        grid: RefCell<Grid>,
+        highlights: RefCell<Highlights>,
+        kept: KeptWindows,
+        glyphs: FrameGlyphs,
+    }
+
+    impl Screen {
+        fn new() -> Self {
+            let glyph = |text: &str| text.to_string();
+            Self {
+                grid: RefCell::new(Grid::new(8, 2)),
+                highlights: RefCell::default(),
+                kept: KeptWindows::default(),
+                glyphs: FrameGlyphs { rule: glyph("|"), tl: glyph("+"), tr: glyph("+"), bl: glyph("+"), br: glyph("+"), h: glyph("-"), v: glyph("|") },
+            }
+        }
+
+        /// Clear the grid, compose one window with `stamp` whose view
+        /// writes `text`, and give the windows that drew and the first row.
+        fn frame(&self, stamp: Option<&str>, check: bool, text: &str) -> (Vec<usize>, Composed, String) {
+            self.grid.borrow_mut().clear();
+            let window = FrameWindow {
+                key: "w".into(),
+                view: "v".into(),
+                x: 0,
+                y: 0,
+                w: 8,
+                h: 2,
+                edge: None,
+                border: None,
+                background: None,
+                stamp: stamp.map(str::to_string),
+                small: None,
+            };
+            let frame = Frame { grid: &self.grid, highlights: &self.highlights, kept: &self.kept, glyphs: &self.glyphs, check };
+            let mut drew = Vec::new();
+            let composed = frame
+                .compose(std::slice::from_ref(&window), |index| {
+                    drew.push(index);
+                    self.grid.borrow_mut().text(window.area(), 0, 0, text, Style::default());
+                    Ok::<(), ()>(())
+                })
+                .expect("the draw does not fail");
+            let row = self.grid.borrow().cells[..8].iter().map(|cell| cell.ch).collect::<String>();
+            (drew, composed, row)
+        }
+    }
+
+    #[test]
+    fn a_window_with_the_same_stamp_gets_its_cells_back_and_its_view_does_not_draw() {
+        let screen = Screen::new();
+        assert_eq!(screen.frame(Some("a"), false, "one").0, [0], "the first frame draws the window");
+        let (drew, composed, row) = screen.frame(Some("a"), false, "two");
+        assert_eq!((drew.len(), composed.kept, row.trim_end()), (0, vec![true], "one"), "the same stamp");
+        let (drew, _, row) = screen.frame(Some("b"), false, "two");
+        assert_eq!((drew, row.trim_end()), (vec![0], "two"), "another stamp draws again");
+        assert_eq!(screen.frame(None, false, "two").0, [0], "a window without a stamp draws in each frame");
+    }
+
+    #[test]
+    fn the_check_tells_a_window_that_drew_other_cells_with_the_same_stamp() {
+        let screen = Screen::new();
+        screen.frame(Some("a"), true, "one");
+        assert_eq!(screen.frame(Some("a"), true, "one").1.misses, Vec::<String>::new(), "the same cells");
+        let misses = screen.frame(Some("a"), true, "two").1.misses;
+        assert_eq!(misses.len(), 1, "other cells: {misses:?}");
+        assert!(misses[0].contains("at column 0, row 0"), "the first cell that differs: {}", misses[0]);
+    }
+}

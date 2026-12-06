@@ -1076,7 +1076,7 @@ local window_parts: {string:WindowParts} = {}
 
 --- A window of the frame that the kernel composes: what its view draws
 --- with, and whether it drew in this frame.
-local record FrameWindow
+local record FrameDraw
   key: string
   view: View
   area: Buf
@@ -1087,7 +1087,7 @@ local record FrameWindow
 end
 
 -- The windows of the frame that the kernel composes now, in order.
-local frame_windows: {FrameWindow} = {}
+local frame_windows: {FrameDraw} = {}
 seats.keep("ui.live", function(): Live return live end, function(l: Live) live = l end, function(): Live return nil end)
 
 --- True if a live part drawn now is one of the terminal's screen.
