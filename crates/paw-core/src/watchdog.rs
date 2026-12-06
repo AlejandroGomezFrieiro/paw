@@ -273,7 +273,8 @@ struct Held {
     deadline: u64,
     start: u64,
     was_held: bool,
-    /// The name of the callback: a callback inside takes the place.
+    /// The name of the callback, put back at the end: a callback inside
+    /// sets its own.
     name: String,
 }
 
@@ -307,7 +308,7 @@ fn hold(watch_stall: bool) -> Outside {
     };
     link.set_held(watch_stall);
     link.inner.deadline.store(0, Ordering::SeqCst);
-    let name = std::mem::take(&mut *link.name());
+    let name = link.name().clone();
     Outside { held: Some(Held { link, deadline, start, was_held, name }) }
 }
 
@@ -683,6 +684,26 @@ mod tests {
             work();
         }
         assert_eq!(watchdog.deadline(), None, "no callback, no deadline");
+        watchdog.detach();
+    }
+
+    #[test]
+    fn a_stall_in_kernel_work_names_the_callback_and_the_function_once() {
+        let lua = Lua::new();
+        let watchdog = Watchdog::new();
+        watchdog.attach(&lua).expect("attach");
+        watchdog.watch(Some(1e9), Some("the key j"));
+        {
+            let _outside = outside();
+            let _call = kernel_call(&"paw.api.device_add");
+            report_stall(&watchdog.link.inner, Duration::from_secs(12));
+        }
+        assert_eq!(
+            watchdog.take_stall().as_deref(),
+            Some("stall: the key j waited 12.0 s in paw.api.device_add and used no processor time"),
+            "the report of the stall"
+        );
+        assert_eq!(watchdog.take_stall(), None, "the message line shows a report once");
         watchdog.detach();
     }
 

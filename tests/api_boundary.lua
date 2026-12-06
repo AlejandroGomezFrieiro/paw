@@ -50,6 +50,7 @@ local SHAPES = {
     restore = function() api.undo_limits(paw.opt.undo_steps, math.floor(paw.opt.undo_memory * 1024 * 1024)) end,
   },
   ui_mouse = { restore = function() api.ui_mouse(paw.opt.mouse ~= false) end },
+  limit_stall = { restore = function() api.limit_stall(paw.opt.stall_ms) end },
   preview_level = { restore = function() api.preview_level(paw.opt.audition_level) end },
   engine_follow = { restore = function() api.engine_follow(nil) end },
   engine_follow_always = { restore = function() api.engine_follow_always(nil) end },

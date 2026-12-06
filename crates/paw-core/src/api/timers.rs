@@ -359,7 +359,8 @@ fn install_limit(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Result<()
         // @param func function()
         // @return nil
         fn limit_hook(lua, _sh, func => Function) { Watchdog::set_hook(lua, func) }
-        // The name starts a new callback, for the stall report.
+        // A name starts a new callback, and a stall report gives that name
+        // (`limit_stall`).
         // @param name? string
         // @return nil
         fn limit_watch(_, sh, (deadline, name) => (Option<f64>, Option<mlua::LuaString>)) {
