@@ -72,18 +72,35 @@ local function is_vca(id: integer): boolean
 end
 
 --- The lane strip whose column the cursor is on: `view.lane_strip` while
---- it is a lane strip of the cursor's part, else nil. A cursor on another
---- part forgets the lane strip.
+--- it is a lane strip of the cursor's part, else nil.
 local function on_lane(): integer
   local node = view.lane_strip
   local part = paw.cursor.part_id()
   if node and part and node ~= part and graph.part_of(node) == part then
     return node
   end
-  if node and graph.part_of(node) ~= part then
-    view.lane_strip = nil
-  end
   return nil
+end
+
+--- The handle of the listener of the moves of the cursor while a lane
+--- strip is chosen: a move to another part forgets the lane strip. With
+--- no lane strip, a move calls no Lua.
+local lane_listener: integer
+
+view.follow_lane = function()
+  if view.lane_strip and not lane_listener then
+    lane_listener = paw.on(
+      kernel.cursor_moved,
+      function(e: kernel.CursorMoved)
+        if e.seat == paw.seats.current and view.lane_strip and graph.part_of(view.lane_strip) ~= e.part then
+          view.lane_strip = nil
+        end
+      end
+    )
+  elseif not view.lane_strip and lane_listener then
+    paw.off(lane_listener)
+    lane_listener = nil
+  end
 end
 
 --- The column that the cursor is on: its lane strip, or its part.

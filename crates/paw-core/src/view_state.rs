@@ -24,6 +24,10 @@ pub(crate) type SeatId = u64;
 /// view: the state that it keeps while no window shows it.
 pub(crate) type WindowId = u64;
 
+/// A view whose windows have a scroll, by the number that
+/// [`ViewStates::view_id`] gave its name.
+pub(crate) type ViewId = u32;
+
 /// Where the edit cursor of a seat is: a part, a row of the part, and a
 /// position in ticks.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -64,7 +68,7 @@ fn beat_of(tick: i64) -> f64 {
 
 /// How far a window of a view is scrolled: `left` along the columns (a
 /// beat, or a column of the view), `top` along the rows.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(crate) struct Scroll {
     pub left: f64,
     pub top: i64,
@@ -91,10 +95,18 @@ impl<T: Copy + PartialEq> Told<T> {
 }
 
 /// The scroll of a window of a view.
-#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 struct ScrollKey {
     window: WindowId,
-    view: String,
+    view: ViewId,
+}
+
+/// A view whose windows have a scroll: its name, for the events, and the
+/// scroll that a window starts with.
+#[derive(Debug)]
+struct ScrolledView {
+    name: String,
+    start: Scroll,
 }
 
 /// The state of the views of one seat.
@@ -134,6 +146,8 @@ impl Listened {
 pub(crate) struct ViewStates {
     seat: SeatId,
     seats: BTreeMap<SeatId, Seat>,
+    views: Vec<ScrolledView>,
+    view_ids: HashMap<String, ViewId>,
     listened: Listened,
     /// The cursor of the instance before the last project opened.
     closed: Option<Cursor>,
@@ -149,6 +163,8 @@ impl Default for ViewStates {
         Self {
             seat: 0,
             seats: BTreeMap::from([(0, Seat::starting_at(Cursor::default()))]),
+            views: Vec::new(),
+            view_ids: HashMap::new(),
             listened: Listened::default(),
             closed: None,
             revision: 0,
@@ -236,37 +252,57 @@ impl ViewStates {
         self.revision
     }
 
-    /// The scroll of the window `window` of the view `view`, in the seat
-    /// whose turn it is. None before the first scroll.
-    pub(crate) fn scroll(&self, window: WindowId, view: &str) -> Option<Scroll> {
-        let key = ScrollKey { window, view: view.to_owned() };
-        self.seats.get(&self.seat)?.scrolls.get(&key).map(|scroll| scroll.now)
+    /// The number of the view `name`, whose windows start at the scroll
+    /// `start`. The calls with a scroll take the number, so that a read of a
+    /// scroll makes no string.
+    pub(crate) fn view_id(&mut self, name: &str, start: Scroll) -> ViewId {
+        if let Some(&id) = self.view_ids.get(name) {
+            self.views[id as usize].start = start;
+            return id;
+        }
+        let id = ViewId::try_from(self.views.len()).expect("fewer views than u32::MAX");
+        self.views.push(ScrolledView { name: name.to_owned(), start });
+        self.view_ids.insert(name.to_owned(), id);
+        id
     }
 
-    /// Scroll the window `window` of the view `view` to `scroll`. The
-    /// first scroll of a window is not a change that Lua hears of.
-    pub(crate) fn set_scroll(&mut self, window: WindowId, view: &str, scroll: Scroll) {
-        let key = ScrollKey { window, view: view.to_owned() };
+    fn start_of(&self, view: ViewId) -> Scroll {
+        self.views.get(view as usize).map_or_else(Scroll::default, |view| view.start)
+    }
+
+    /// The scroll of the window `window` of the view `view`, in the seat
+    /// whose turn it is: the start of the view before the first scroll.
+    pub(crate) fn scroll(&self, window: WindowId, view: ViewId) -> Scroll {
+        let key = ScrollKey { window, view };
+        self.seats.get(&self.seat).and_then(|seat| seat.scrolls.get(&key)).map_or_else(|| self.start_of(view), |scroll| scroll.now)
+    }
+
+    /// Scroll the window `window` of the view `view` to `left` and `top`. A
+    /// side that is none keeps its value. The first scroll of a window is
+    /// not a change that Lua hears of.
+    pub(crate) fn set_scroll(&mut self, window: WindowId, view: ViewId, left: Option<f64>, top: Option<i64>) {
+        let key = ScrollKey { window, view };
+        let was = self.scroll(window, view);
+        let scroll = Scroll { left: left.unwrap_or(was.left), top: top.unwrap_or(was.top) };
         self.seat_mut().scrolls.entry(key).and_modify(|kept| kept.now = scroll).or_insert_with(|| Told::new(scroll));
     }
 
     /// Give the window `to` of the view `view` the scroll of the window
     /// `from`, or no scroll when `from` has none: a split starts where its
     /// window is.
-    pub(crate) fn copy_scroll(&mut self, view: &str, from: WindowId, to: WindowId) {
-        match self.scroll(from, view) {
+    pub(crate) fn copy_scroll(&mut self, view: ViewId, from: WindowId, to: WindowId) {
+        let kept = self.seats.get(&self.seat).and_then(|seat| seat.scrolls.get(&ScrollKey { window: from, view })).map(|scroll| scroll.now);
+        match kept {
             Some(scroll) => {
-                let key = ScrollKey { window: to, view: view.to_owned() };
-                self.seat_mut().scrolls.insert(key, Told::new(scroll));
+                self.seat_mut().scrolls.insert(ScrollKey { window: to, view }, Told::new(scroll));
             }
             None => self.forget_scroll(to, view),
         }
     }
 
     /// Forget the scroll of a window that closed.
-    pub(crate) fn forget_scroll(&mut self, window: WindowId, view: &str) {
-        let key = ScrollKey { window, view: view.to_owned() };
-        self.seat_mut().scrolls.remove(&key);
+    pub(crate) fn forget_scroll(&mut self, window: WindowId, view: ViewId) {
+        self.seat_mut().scrolls.remove(&ScrollKey { window, view });
     }
 
     /// A Lua listener of the event or pattern `pattern` came (`on`), or the
@@ -279,10 +315,16 @@ impl ViewStates {
         }
     }
 
-    /// A new Lua state has no listener.
-    pub(crate) fn forget_listeners(&mut self) {
+    /// A new Lua state has no listener, no window and no seat but the
+    /// instance: the layout and the seats of Lua start again, and the ids
+    /// of their windows too. The cursor of the instance stays.
+    pub(crate) fn lua_started(&mut self) {
         self.listened = Listened::default();
         self.seat = 0;
+        self.seats.retain(|&id, _| id == 0);
+        for seat in self.seats.values_mut() {
+            seat.scrolls.clear();
+        }
     }
 
     /// The events of the changes since the last call, for the events that
@@ -302,7 +344,7 @@ impl ViewStates {
             let mut scrolled: Vec<_> = seat
                 .scrolls
                 .iter_mut()
-                .filter_map(|(key, scroll)| scroll.tell().map(|scroll| (key, scroll)))
+                .filter_map(|(&key, scroll)| scroll.tell().map(|scroll| (key, scroll)))
                 .filter(|_| scrolls)
                 .collect();
             scrolled.sort_by_key(|&(key, _)| key);
@@ -310,7 +352,7 @@ impl ViewStates {
                 KernelEvent::ViewScrolled(ViewScrolled {
                     seat: id,
                     window: key.window,
-                    view: key.view.clone(),
+                    view: self.views.get(key.view as usize).map(|view| view.name.clone()).unwrap_or_default(),
                     left: scroll.left,
                     top: scroll.top,
                 })

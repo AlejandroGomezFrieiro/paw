@@ -134,7 +134,7 @@ local record api
    cursor_follow: function(on: boolean)
    cursor_get: function(): integer, integer, integer, integer, integer, integer
    cursor_revision: function(): integer
-   cursor_set: function(part?: integer, lane?: integer, take?: integer, source?: integer, tick: integer, want: integer): boolean
+   cursor_set: function(cursor: types.Cursor): boolean
    deflate: function(data: string, format: string): string, string
    device_add: function(part: integer, kind: string, opts?: types.DeviceOptions): integer
    device_alias: function(old: string, new: string)
@@ -542,10 +542,11 @@ local record api
    view_ranges: function(): {types.ViewRange}
    view_ranges_set: function(ranges: {types.ViewRange})
    view_remove: function(name: string): boolean
-   view_scroll: function(window: integer, view: string): number, integer
-   view_scroll_copy: function(view: string, from: integer, to: integer)
-   view_scroll_forget: function(window: integer, view: string)
-   view_scroll_set: function(window: integer, view: string, left: number, top: integer)
+   view_scroll: function(window: integer, view: integer): number, integer
+   view_scroll_copy: function(view: integer, from: integer, to: integer)
+   view_scroll_forget: function(window: integer, view: integer)
+   view_scroll_id: function(view: string, left: number, top: integer): integer
+   view_scroll_set: function(window: integer, view: integer, left?: number, top?: integer)
    view_seat_close: function(seat: integer)
    view_unload: function(owner: string): integer
    wait: function(ms: number)

@@ -54,6 +54,9 @@ local record Mixer is contracts.View
   current: function(): Row, integer, integer
   --- What a row is called and holds (paw/mixer_rows.tl sets it).
   describe_row: function(id: integer, row: Row): string, string
+  --- Listen to the moves of the cursor while a lane strip is chosen, so
+  --- that a move to another part forgets it (paw/mixer_rows.tl sets it).
+  follow_lane: function()
   curve_uri: function(self: Mixer): string, string
 end
 
@@ -228,6 +231,9 @@ local function set_rows(focused: boolean): {integer: boolean}
 end
 
 function view:render(buf?: Buf, ctx?: contracts.RenderContext)
+  if view.follow_lane then
+    view.follow_lane()
+  end
   local g = paw.draw.g
   local list, lane_nodes = column_parts()
   local row, row_part: Row, integer

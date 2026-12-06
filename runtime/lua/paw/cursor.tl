@@ -91,9 +91,23 @@ end
 --- take lane and the clip lane rows it is on.
 local read = api.cursor_get
 
---- Put the cursor of the seat where the arguments say, and draw again.
+--- `part_get(id, "id")`: one field, which fails when the part is gone,
+--- without the list of clips that the whole part has. `part_id` runs
+--- many times in each frame.
+local part_id_of = api.part_get as function(integer, string): integer
+
+--- `part`, or the first part when `part` does not exist now.
+local function existing(part: integer): integer
+  if songmaster.is(part) or part and pcall(part_id_of, part, "id") then
+    return part
+  end
+  return api.part_list()[1]
+end
+
+--- Put the cursor of the seat where the arguments say, and draw again. A
+--- cursor on no part goes to the first part, as `part_id` reads it.
 local function write(part: integer, tick: integer, want: integer, lane: integer, take: integer, source: integer)
-  api.cursor_set(part, lane, take, source, tick, want)
+  api.cursor_set({part = existing(part), lane = lane, take = take, source = source, tick = tick, want = want})
   api.ui_redraw()
 end
 
@@ -133,11 +147,6 @@ setmetatable(
 --- (paw/views/devices.lua) sets it, for while its window has the keyboard.
 M.lens = nil
 
--- `part_get(id, "id")`: one field, which fails when the part is gone,
--- without the list of clips that the whole part has. `part_id` runs
--- many times in each frame.
-local part_id_of = api.part_get as function(integer, string): integer
-
 --- The id of the part of the cursor, or of the first part when that part
 --- does not exist now. Nil when the project has no parts. The id of
 --- the master when the cursor is on the master part (`on_master`).
@@ -146,14 +155,7 @@ function M.part_id(): integer
   if lens then
     return lens
   end
-  local part_id = read()
-  if songmaster.is(part_id) then
-    return part_id
-  end
-  if part_id and pcall(part_id_of, part_id, "id") then
-    return part_id
-  end
-  return api.part_list()[1]
+  return existing((read()))
 end
 
 --- True if the cursor is on the master part: the row after the last
