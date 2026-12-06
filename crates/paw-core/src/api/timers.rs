@@ -205,31 +205,6 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
         // in a test. For a delay or a throttle, use `now`.
         // @return number
         fn real_ms(_, sh, () => ()) { Ok(super::as_ms(sh.started.elapsed())) }
-        // The processor time in milliseconds that the thread of the kernel,
-        // which runs Lua, has used: the clock of the time limit on Lua
-        // (`paw.limit`). A wait of the kernel doesn't move it, and other
-        // programs on the computer change it much less than the time on the
-        // wall. On a system with no such clock, it's the time on the wall.
-        // @return number
-        fn cpu_ms(_, sh, () => ()) { Ok(super::as_ms(sh.watchdog.now())) }
-        // The time limit on Lua (`paw.limit`). The arguments are the function to
-        // call when a callback runs too long, and the time when the current
-        // callback must return (on the clock of `cpu_ms`, nil when it returned).
-        // `limit_async` tells if paw finds an overrun inside compiled code too.
-        // @param func function()
-        // @return nil
-        fn limit_hook(lua, _sh, func => Function) { Watchdog::set_hook(lua, func) }
-        // @return nil
-        fn limit_watch(_, sh, deadline => Option<f64>) {
-            sh.watchdog.watch(deadline);
-            Ok(())
-        }
-        // When the current callback must return, on the clock of `cpu_ms`, or
-        // nil when no callback is watched. Work of the kernel inside a
-        // callback (a turn that it asks for, a job, a plugin) moves it on by
-        // the time that the work used.
-        // @return number
-        fn limit_deadline(_, sh, () => ()) { Ok(sh.watchdog.deadline().map(super::as_ms)) }
         // @return nil
         fn sleep(_, _sh, ms => f64) {
             std::thread::sleep(super::millis(ms));
@@ -362,6 +337,56 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
         fn log_dump(_, _sh, () => ()) {
             Ok(crate::logging::dump(":log dump"))
         }
+    }
+    install_limit(lua, api, shared)
+}
+
+/// The clock and the deadline of the time limit on Lua (`paw.limit`), and
+/// the stall report.
+fn install_limit(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Result<()> {
+    define! { lua, api, shared;
+        // The processor time in milliseconds that the thread of the kernel,
+        // which runs Lua, has used: the clock of the time limit on Lua
+        // (`paw.limit`). A wait of the kernel doesn't move it, and other
+        // programs on the computer change it much less than the time on the
+        // wall. On a system with no such clock, it's the time on the wall.
+        // @return number
+        fn cpu_ms(_, sh, () => ()) { Ok(super::as_ms(sh.watchdog.now())) }
+        // The time limit on Lua (`paw.limit`). The arguments are the function to
+        // call when a callback runs too long, and the time when the current
+        // callback must return (on the clock of `cpu_ms`, nil when it returned).
+        // `limit_async` tells if paw finds an overrun inside compiled code too.
+        // @param func function()
+        // @return nil
+        fn limit_hook(lua, _sh, func => Function) { Watchdog::set_hook(lua, func) }
+        // The name starts a new callback, for the stall report.
+        // @param name? string
+        // @return nil
+        fn limit_watch(_, sh, (deadline, name) => (Option<f64>, Option<mlua::LuaString>)) {
+            match name {
+                Some(name) => sh.watchdog.watch(deadline, Some(&name.to_str()?)),
+                None => sh.watchdog.watch(deadline, None),
+            }
+            Ok(())
+        }
+        // Report a callback that waits in the kernel for `ms` milliseconds
+        // on the wall and uses no processor time (`paw.opt.stall_ms`). 0
+        // turns the report off.
+        // @return nil
+        fn limit_stall(_, sh, ms => f64) {
+            sh.watchdog.set_stall(super::millis(ms));
+            Ok(())
+        }
+        // The stall report that the message line didn't show yet, once, or
+        // nil.
+        // @return string
+        fn limit_stalled(_, sh, () => ()) { Ok(sh.watchdog.take_stall()) }
+        // When the current callback must return, on the clock of `cpu_ms`, or
+        // nil when no callback is watched. Work of the kernel inside a
+        // callback (a turn that it asks for, a job, a plugin) moves it on by
+        // the time that the work used.
+        // @return number
+        fn limit_deadline(_, sh, () => ()) { Ok(sh.watchdog.deadline().map(super::as_ms)) }
     }
     Ok(())
 }
