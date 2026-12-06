@@ -31,6 +31,7 @@ local events = require("paw.events")
 local kernel = require("paw.events.kernel")
 local options = require("paw.options")
 local seats = require("paw.seats")
+local view_state = require("paw.view_state")
 local command_registry = require("paw.command")
 local type types = require("paw.types")
 local type contracts = require("paw.contracts")
@@ -237,7 +238,7 @@ local record SpecNode is {string | SpecNode}
   scope: {types.ScopeLevel}
   folds: {types.SavedFold}
   foldlevel: integer
-  vzoom: types.SavedVZoom
+  vzoom: types.VZoom
   pitch_folds: types.SavedPitchFolds
   note_zoom: number
   lanes: types.SavedEditorLanes
@@ -679,7 +680,7 @@ local window_of: {Instance: integer} = setmetatable({}, {__mode = "k"})
 --- The value of the scroll key `k` of a view in the window `id`: the
 --- start of the view before the first scroll.
 local function scroll_get(entry: Instanced, id: integer, k: string): Kept
-  local left, top = api.view_scroll(id, entry.scroll_id)
+  local left, top = view_state.scroll(id, entry.scroll_id)
   if entry.scroll[k] == "left" then
     return left as Kept
   end
@@ -691,9 +692,9 @@ end
 local function scroll_set(entry: Instanced, id: integer, k: string, v: Kept)
   local value = (v or entry.start[k]) as number or 0
   if entry.scroll[k] == "left" then
-    api.view_scroll_set(id, entry.scroll_id, value, nil)
+    view_state.set_scroll(id, entry.scroll_id, value, nil)
   else
-    api.view_scroll_set(id, entry.scroll_id, nil, math.floor(value))
+    view_state.set_scroll(id, entry.scroll_id, nil, math.floor(value))
   end
 end
 
@@ -2175,7 +2176,9 @@ function M.split(opts: SplitOptions): Node, string
   end
   win.folds = cur and copy_folds(cur.folds)
   win.foldlevel = cur and cur.foldlevel
-  win.vzoom = cur and copy(cur.vzoom)
+  if cur then
+    view_state.set_zoom(win.id, view_state.zoom(cur.id))
+  end
   win.pitch_folds = cur and copy(cur.pitch_folds)
   win.note_zoom = cur and cur.note_zoom
   win.lanes = cur and copy_lanes(cur.lanes)
@@ -2796,7 +2799,7 @@ local function export(node: Node, scopes?: boolean): SpecNode
     end
     if scopes then
       out.foldlevel = node.foldlevel
-      out.vzoom = copy(node.vzoom) as types.SavedVZoom
+      out.vzoom = view_state.zoom(node.id)
       out.pitch_folds = copy(node.pitch_folds) as types.SavedPitchFolds
       out.note_zoom = node.note_zoom
       out.lanes = saved_lanes(node.lanes)
@@ -2883,7 +2886,9 @@ local function import(spec: Spec): Node
     end
     win.folds = copy_folds(node_spec.folds as {contracts.Fold})
     win.foldlevel = node_spec.foldlevel
-    win.vzoom = copy(node_spec.vzoom) as contracts.VZoom
+    if node_spec.vzoom then
+      view_state.set_zoom(win.id, node_spec.vzoom)
+    end
     win.pitch_folds = copy(node_spec.pitch_folds as contracts.PitchFolds)
     win.note_zoom = node_spec.note_zoom
     win.lanes = loaded_lanes(node_spec.lanes)
@@ -3819,7 +3824,7 @@ function M.setup()
       -- parts and regions.
       local function wide()
         for _, tw in ipairs(M.all_windows()) do
-          tw.win.folds, tw.win.foldlevel, tw.win.vzoom = nil, nil, nil
+          tw.win.folds, tw.win.foldlevel = nil, nil
           tw.win.pitch_folds, tw.win.note_zoom, tw.win.lanes = nil, nil, nil
         end
       end

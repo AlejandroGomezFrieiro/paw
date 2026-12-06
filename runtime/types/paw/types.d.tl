@@ -1027,7 +1027,7 @@ local record types is base.Types, schema.Types
     scope: {types.ScopeLevel}
     folds: {SavedFold}
     foldlevel: integer
-    vzoom: SavedVZoom
+    vzoom: types.VZoom
     pitch_folds: SavedPitchFolds
     note_zoom: number
     lanes: SavedEditorLanes
@@ -1047,18 +1047,6 @@ local record types is base.Types, schema.Types
   record SavedPitchFolds
     mode: string
     hidden: {integer}
-  end
-
-  record SavedVZoom
-    part_rows: integer
-    parts: {SavedPartRows}
-    lane_rows: integer
-    key_rows: integer
-  end
-
-  record SavedPartRows
-    part: integer
-    rows: integer
   end
 
   record SavedFold

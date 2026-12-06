@@ -1,8 +1,8 @@
 -- The edit cursor: a part and a position. Commands act on it and views
 -- draw it. The kernel keeps it, one for each seat (`paw.api.cursor_get`
--- and `cursor_set`): this module reads and writes it there, and keeps
--- nothing of its own. So it survives a reload, and a move is no undo
--- step. The kernel tells a move to the listeners of `cursor.moved` at the
+-- and `cursor_set`): this module reads and writes it there, through the
+-- copy of paw/view_state.tl, and keeps nothing of its own. So it survives
+-- a reload, and a move is no undo step. The kernel tells a move to the listeners of `cursor.moved` at the
 -- end of the turn, and calls no Lua when there is no listener.
 --
 -- The position is a whole number of ticks (paw/timegrid.tl): `tick`, and
@@ -16,6 +16,7 @@ local api = require("paw.api")
 local util = require("paw.util")
 local songmaster = require("paw.songmaster")
 local timegrid = require("paw.timegrid")
+local view_state = require("paw.view_state")
 local type objects = require("paw.objects")
 local type partial = require("paw.partial")
 local type KeymapModule = require("paw.keymap")
@@ -89,7 +90,7 @@ end
 --- The cursor of the seat as the kernel keeps it: its part, its tick, the
 --- tick that the last move of time asked for, and the automation lane, the
 --- take lane and the clip lane rows it is on.
-local read = api.cursor_get
+local read = view_state.cursor
 
 --- `part_get(id, "id")`: one field, which fails when the part is gone,
 --- without the list of clips that the whole part has. `part_id` runs
@@ -107,7 +108,7 @@ end
 --- Put the cursor of the seat where the arguments say, and draw again. A
 --- cursor on no part goes to the first part, as `part_id` reads it.
 local function write(part: integer, tick: integer, want: integer, lane: integer, take: integer, source: integer)
-  api.cursor_set({part = existing(part), lane = lane, take = take, source = source, tick = tick, want = want})
+  view_state.set_cursor({part = existing(part), lane = lane, take = take, source = source, tick = tick, want = want})
   api.ui_redraw()
 end
 

@@ -37,7 +37,11 @@ test("roll map: without folds each row is one pitch, counted from the top row on
 end)
 
 test("roll map: with two lines a row a line gives the pitch of its row", function()
-  local map = RW.map({ vzoom = { key_rows = 2 } }, unread, 12, 72)
+  local win = { id = paw.layout.current().id }
+  local view_state = require("paw.view_state")
+  view_state.set_zoom(win.id, { key_rows = 2 })
+  T.after(function() view_state.set_zoom(win.id, nil) end)
+  local map = RW.map(win, unread, 12, 72)
   eq(map:line(70), 4, "two rows down is four lines down")
   eq(map:pitch_at(5), 70, "the second line of a row")
   eq(map:cursor_line(70), 4, "the cursor's line")

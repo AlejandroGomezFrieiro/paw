@@ -51,6 +51,7 @@ paw.events.*
 paw.options
 paw.limit
 paw.seats
+paw.view_state
 paw.slices
 paw.collector
 paw.derived

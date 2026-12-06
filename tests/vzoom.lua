@@ -43,21 +43,27 @@ local function heights()
   return out
 end
 
-test("the zoom is the window's: a split starts with it, and the project's screen keeps it", function()
+--- The rows of each part that the kernel keeps for the window `win`.
+local function kept_rows(win)
+  local zoom = api.view_zoom(win.id)
+  return zoom and zoom.part_rows
+end
+
+test("the kernel keeps the zoom of each window: a split starts with it, and the project's screen keeps it", function()
   local ids = band()
   local th = heights()[ids[1]]
-  keys("<C-=><C-=>")
-  keys(":vs<CR>")
-  eq(L.current().vzoom.part_rows, th + 2, "the split has it")
-  keys("<C-->")
-  eq(L.current().vzoom.part_rows, th + 1, "and changes its own")
+  T.input("z+z+")
+  T.input(":vs<CR>")
+  eq(kept_rows(L.current()), th + 2, "the split has it")
+  T.input("z-")
+  eq(kept_rows(L.current()), th + 1, "and changes its own")
   local path = T.scratch .. "/vzoom-project"
   keys(":w " .. path .. "<CR>")
   L.restore(initial)
   keys(":e " .. path .. "<CR>")
   local rows = {}
   for _, win in ipairs(L.windows(paw.ui.layout)) do
-    if win.view == "arrange" then rows[#rows + 1] = win.vzoom and win.vzoom.part_rows end
+    if win.view == "arrange" then rows[#rows + 1] = kept_rows(win) end
   end
   table.sort(rows)
   eq(table.concat(rows, " "), (th + 1) .. " " .. (th + 2), "each window's zoom comes back with the project")

@@ -15,10 +15,11 @@
 -- lanes when the cursor is on one; the piano roll, the rows of each key
 -- (1 to 3). An extension's view adds its own with `paw.vzoom.define`.
 --
--- The zoom is view state, as the folds are (paw/folds.tl): each window
--- keeps its own (`win.vzoom`), a split starts with that of the window it
--- comes from, a change is never an undo step, and the project's screen
--- (`screen.json`) keeps it. `paw.opt.part_height` stays the height of a
+-- The zoom is view state: the kernel keeps the zoom of each window of
+-- each seat (`paw.api.view_zoom`), and this module reads and writes it
+-- through the copy of paw/view_state.tl. A split starts with the zoom of
+-- the window it comes from, a change is never an undo step, and the
+-- project's screen (`screen.json`) keeps it. `paw.opt.part_height` stays the height of a
 -- window that was not zoomed.
 --
 -- Written in Teal (paw/lang.tl): the build compiles it to Lua.
@@ -26,11 +27,13 @@ local api = require("paw.api")
 local commands = require("paw.commands")
 local type contracts = require("paw.contracts")
 local selection = require("paw.selection")
+local view_state = require("paw.view_state")
 local type partial = require("paw.partial")
 local type KeymapModule = require("paw.keymap")
 
 local type Window = contracts.Window
-local type VZoom = contracts.VZoom
+local type types = require("paw.types")
+local type VZoom = types.VZoom
 local type registry = require("paw.registry")
 
 -- The parts of the modules that this one reads.
@@ -107,50 +110,54 @@ function M.window(view: string): Window
   return paw.layout.bound(view) or paw.layout.current()
 end
 
---- The zoom of a window, nil fields where it has none.
-local function of(view: string): VZoom
+--- The rows that the field `field` of the zoom of the window of `view`
+--- gives, or nil.
+local function zoom_rows(view: string, field: view_state.ZoomRows): integer
   local w = M.window(view)
-  return w and w.vzoom or {}
+  return w and view_state.zoom_rows(w.id, field)
 end
 
---- The zoom of a window to change, made if it has none.
-local function own(view: string): VZoom
+--- Change the zoom of the window of `view`: `change` changes a copy of it
+--- and gives what it did, and the window keeps the copy.
+local function change(view: string, edit: function(z: VZoom): string): string
   local w = M.window(view)
   if not w then
     error("no window to zoom in", 0)
   end
-  w.vzoom = w.vzoom or {}
-  return w.vzoom
+  local z = view_state.zoom(w.id) or {}
+  local said = edit(z)
+  view_state.set_zoom(w.id, z)
+  return said
 end
 
 --- Rows per part in the arrange view's window, or nil for the option's.
 function M.part_rows(): integer
-  return of("arrange").part_rows
+  return zoom_rows("arrange", "part_rows")
 end
 
 --- The rows of a part of its own in the arrange view's window, or nil.
 function M.rows_of(id: integer): integer
-  for _, t in ipairs(of("arrange").parts or {}) do
-    if t.part == id then
-      return t.rows
-    end
-  end
+  local w = M.window("arrange")
+  return w and view_state.zoom_part(w.id, id)
 end
 
 --- Whether some parts of the arrange view's window have rows of their own.
 function M.any_own(): boolean
-  local list = of("arrange").parts
-  return list ~= nil and #list > 0
+  local w = M.window("arrange")
+  return w ~= nil and view_state.zoom_has_parts(w.id)
 end
 
 --- Rows per automation lane shown as a row in the arrange view: 2 at no zoom.
 function M.lane_rows(): integer
-  return of("arrange").lane_rows or 2
+  return zoom_rows("arrange", "lane_rows") or 2
 end
 
---- Rows per key in the piano roll: 1 at no zoom.
-function M.key_rows(): integer
-  return of("pianoroll").key_rows or 1
+--- Rows per key in the window `win` of the piano roll, else in the window
+--- of the piano roll that acts: 1 at no zoom, and in a window that is not
+--- in the layout (no `id`).
+function M.key_rows(win?: Window): integer
+  win = win or M.window("pianoroll")
+  return win and win.id and view_state.zoom_rows(win.id, "key_rows") or 1
 end
 
 --- Add the vertical zoom of a view: `zoomer.step(by, opts)` and
@@ -246,7 +253,7 @@ local function drop_own(z: VZoom, ids: {integer})
   for _, id in ipairs(ids) do
     gone[id] = true
   end
-  local kept: {contracts.PartRows} = {}
+  local kept: {types.PartRows} = {}
   for _, t in ipairs(z.parts or {}) do
     if not gone[t.part] then
       kept[#kept + 1] = t
@@ -263,42 +270,50 @@ M.define(
   "arrange",
   {
     step = function(by: integer, opts: StepOptions): string
-      local z = own("arrange")
       local ids = chosen_parts(opts)
-      if not ids and paw.cursor.lane_id() then
-        z.lane_rows = clamp((z.lane_rows or 2) + by, 2, M.max_lane)
-        return "lane height " .. z.lane_rows
-      end
       local base = part_rows_now()
-      if ids then
-        local rows = base
-        for _, id in ipairs(ids) do
-          rows = clamp((M.rows_of(id) or base) + by, 1, M.max_part)
-          set_own(z, id, rows)
+      return change(
+        "arrange",
+        function(z: VZoom): string
+          if not ids and paw.cursor.lane_id() then
+            z.lane_rows = clamp((z.lane_rows or 2) + by, 2, M.max_lane)
+            return "lane height " .. z.lane_rows
+          end
+          if ids then
+            local now = base
+            for _, id in ipairs(ids) do
+              now = clamp((M.rows_of(id) or base) + by, 1, M.max_part)
+              set_own(z, id, now)
+            end
+            return string.format("part height %d: %s", now, parts_word(#ids))
+          end
+          z.part_rows = clamp(base + by, 1, M.max_part)
+          for _, t in ipairs(z.parts or {}) do
+            t.rows = clamp(t.rows + by, 1, M.max_part)
+          end
+          return "part height " .. z.part_rows
         end
-        return string.format("part height %d: %s", rows, parts_word(#ids))
-      end
-      z.part_rows = clamp(base + by, 1, M.max_part)
-      -- Parts of their own height grow and shrink with the others.
-      for _, t in ipairs(z.parts or {}) do
-        t.rows = clamp(t.rows + by, 1, M.max_part)
-      end
-      return "part height " .. z.part_rows
+      )
     end,
     fit = function(opts: StepOptions): string
-      local z = own("arrange")
       local ids = chosen_parts(opts)
-      if ids then
-        drop_own(z, ids)
-        return "part height as the others: " .. parts_word(#ids)
-      end
-      if paw.cursor.lane_id() and z.lane_rows then
-        z.lane_rows = nil
-        return "lane height 2"
-      end
-      z.part_rows, z.parts, z.lane_rows = nil, nil, nil
-      local auto = math.tointeger(paw.opt.part_height)
-      return auto and ("part height " .. auto) or "part height fits the parts to the window"
+      local on_lane = paw.cursor.lane_id() ~= nil
+      return change(
+        "arrange",
+        function(z: VZoom): string
+          if ids then
+            drop_own(z, ids)
+            return "part height as the others: " .. parts_word(#ids)
+          end
+          if on_lane and z.lane_rows then
+            z.lane_rows = nil
+            return "lane height 2"
+          end
+          z.part_rows, z.parts, z.lane_rows = nil, nil, nil
+          local auto = math.tointeger(paw.opt.part_height)
+          return auto and ("part height " .. auto) or "part height fits the parts to the window"
+        end
+      )
     end,
   }
 )
@@ -313,12 +328,18 @@ M.define(
   "pianoroll",
   {
     step = function(by: integer, opts: StepOptions): string
-      local z = own("pianoroll")
-      local n = clamp((z.key_rows or 1) + by * math.max(1, opts.count or 1), 1, M.max_key)
-      z.key_rows = n > 1 and n or nil
-      return per_key(n)
+      return change(
+        "pianoroll",
+        function(z: VZoom): string
+          local n = clamp((z.key_rows or 1) + by * math.max(1, opts.count or 1), 1, M.max_key)
+          z.key_rows = n > 1 and n or nil
+          return per_key(n)
+        end
+      )
     end,
-    fit = function(): string own("pianoroll").key_rows = nil; return per_key(1) end,
+    fit = function(): string
+      return change("pianoroll", function(z: VZoom): string z.key_rows = nil; return per_key(1) end)
+    end,
   }
 )
 

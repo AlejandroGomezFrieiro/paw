@@ -876,6 +876,7 @@ local record schema
 
   record KernelCalls
     close_turn: integer
+    cursor_reads: integer
     events: integer
     exit: integer
     focus: integer
@@ -889,11 +890,13 @@ local record schema
     resize: integer
     rpc: integer
     rpc_closed: integer
+    scroll_reads: integer
     seat: integer
     seat_close: integer
     seat_open: integer
     startup: integer
     timer: integer
+    zoom_reads: integer
   end
 
   record KeyChange
@@ -1367,6 +1370,11 @@ local record schema
     volume: number
   end
 
+  record PartRows
+    part: integer
+    rows: integer
+  end
+
   record PlacedBorder
     a: integer
     b: integer
@@ -1790,6 +1798,13 @@ local record schema
     states: {UndoState}
   end
 
+  record VZoom
+    key_rows: integer
+    lane_rows: integer
+    part_rows: integer
+    parts: {PartRows}
+  end
+
   record ViewColumn
     after: string
     align: ColumnAlign
@@ -1993,6 +2008,7 @@ local record schema
     type PartLane = PartLane
     type PartListOptions = PartListOptions
     type PartOptions = PartOptions
+    type PartRows = PartRows
     type PlacedBorder = PlacedBorder
     type PlacedNode = PlacedNode
     type PlacedWindow = PlacedWindow
@@ -2042,6 +2058,7 @@ local record schema
     type UndoFileOpen = UndoFileOpen
     type UndoState = UndoState
     type UndoTree = UndoTree
+    type VZoom = VZoom
     type ViewColumn = ViewColumn
     type ViewDescription = ViewDescription
     type ViewExtension = ViewExtension

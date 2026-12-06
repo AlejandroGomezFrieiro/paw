@@ -21,7 +21,7 @@ local record M
   rows_of: function(id: integer): integer
   any_own: function(): boolean
   lane_rows: function(): integer
-  key_rows: function(): integer
+  key_rows: function(win?: Window): integer
   define: function(view: string, zoomer: Zoomer)
   step: function(by: integer, opts?: StepOptions)
   fit: function(opts?: StepOptions)

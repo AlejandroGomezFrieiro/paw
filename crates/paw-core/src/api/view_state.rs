@@ -6,6 +6,7 @@ use crate::model::Id;
 use crate::view_state::{Cursor, Scroll, SeatId, ViewId, WindowId};
 
 use super::Shared;
+use super::calls::ViewRead;
 use super::typed::{Data, Many};
 
 /// The part of the cursor that the engine plays MIDI input on, when the
@@ -28,6 +29,7 @@ functions! {
     /// last move of time asked for, and the automation lane, the take lane
     /// and the clip lane rows it is on.
     fn cursor_get(_, sh) -> Many<(Option<Id>, i64, i64, Option<Id>, Option<u32>, Option<Id>)> {
+        sh.calls.read(ViewRead::Cursor);
         let cursor = sh.view_state.borrow().cursor();
         Ok(Many((cursor.part, cursor.tick, cursor.want, cursor.lane, cursor.take, cursor.source)))
     }
@@ -35,19 +37,20 @@ functions! {
     /// The event `cursor.moved` tells a listener at the end of the turn.
     /// While the engine follows the cursor (`cursor_follow`), a move of the
     /// cursor of the instance to another part plays MIDI input on that
-    /// part. Gives whether the cursor moved.
-    fn cursor_set(_, sh, cursor: Data<Cursor>) -> bool {
+    /// part. Gives `view_revision` before and after the move.
+    fn cursor_set(_, sh, cursor: Data<Cursor>) -> Many<(u64, u64)> {
         let Data(cursor) = cursor;
-        let (seat, before, moved) = {
+        let (seat, before, moved, revisions) = {
             let mut states = sh.view_state.borrow_mut();
             let before = states.cursor().part;
+            let revision = states.view_revision();
             let moved = states.set_cursor(cursor);
-            (states.seat(), before, moved)
+            (states.seat(), before, moved, (revision, states.view_revision()))
         };
         if moved && seat == 0 && sh.view_state.borrow().follows() {
             follow_cursor(&sh, before, cursor.part);
         }
-        Ok(moved)
+        Ok(Many(revisions))
     }
     /// While `on`, the engine plays MIDI input on the part of the cursor
     /// of the instance, when no part is armed
@@ -65,6 +68,14 @@ functions! {
     fn cursor_revision(_, sh) -> u64 {
         Ok(sh.view_state.borrow().revision())
     }
+    /// A number that goes up at each change of what `cursor_get`,
+    /// `view_scroll` or `view_zoom` gives: a change of a cursor, a scroll or
+    /// a vertical zoom of any seat, a change of the seat of the turn,
+    /// another project and a new Lua state. Lua keeps what it read until
+    /// it changes.
+    fn view_revision(_, sh) -> u64 {
+        Ok(sh.view_state.borrow().view_revision())
+    }
     /// The number of the view `view`, whose windows have a scroll and
     /// start at `left` and `top`. The other calls of the scroll take it.
     fn view_scroll_id(_, sh, view: String, left: f64, top: i64) -> ViewId {
@@ -74,15 +85,21 @@ functions! {
     /// its `left` and its `top`. Window 0 is the view while no window shows
     /// it. Before the first scroll, the start that `view_scroll_id` gave.
     fn view_scroll(_, sh, window: WindowId, view: ViewId) -> Many<(f64, i64)> {
+        sh.calls.read(ViewRead::Scroll);
         let scroll = sh.view_state.borrow().scroll(window, view);
         Ok(Many((scroll.left, scroll.top)))
     }
     /// Scroll the window `window` of the view `view` in the seat. A side
     /// that is nil keeps its value. It is no undo step. The event
-    /// `view.scrolled` tells a listener at the end of the turn.
-    fn view_scroll_set(_, sh, window: WindowId, view: ViewId, left: Option<f64>, top: Option<i64>) -> () {
-        sh.view_state.borrow_mut().set_scroll(window, view, left, top);
-        Ok(())
+    /// `view.scrolled` tells a listener at the end of the turn. Gives the
+    /// scroll after it, its `left` and its `top`, and `view_revision`
+    /// before and after it.
+    fn view_scroll_set(_, sh, window: WindowId, view: ViewId, left: Option<f64>, top: Option<i64>) -> Many<(f64, i64, u64, u64)> {
+        let mut states = sh.view_state.borrow_mut();
+        let before = states.view_revision();
+        states.set_scroll(window, view, left, top);
+        let scroll = states.scroll(window, view);
+        Ok(Many((scroll.left, scroll.top, before, states.view_revision())))
     }
     /// Give the window `to` of the view `view` the scroll of the window
     /// `from`: a split starts where its window is.

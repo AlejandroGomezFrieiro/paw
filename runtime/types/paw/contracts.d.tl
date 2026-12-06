@@ -697,18 +697,6 @@ local record contracts
     closed: boolean
   end
 
-  record PartRows
-    part: integer
-    rows: integer
-  end
-
-  record VZoom
-    part_rows: integer
-    parts: {PartRows}
-    lane_rows: integer
-    key_rows: integer
-  end
-
   record PitchFolds
     mode: string
     hidden: {integer}
@@ -737,7 +725,6 @@ local record contracts
     state: {string: string | number | boolean}
     folds: {Fold}
     foldlevel: integer
-    vzoom: VZoom
     pitch_folds: PitchFolds
     note_zoom: number
     lanes: EditorLanes

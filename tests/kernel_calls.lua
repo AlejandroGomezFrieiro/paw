@@ -101,3 +101,30 @@ test("a move of the cursor is no undo step", function()
   eq(#part:clips(), 3, "u undid the delete, not the move")
   eq(paw.cursor.beat, beat, "and the cursor stayed")
 end)
+
+test("j in the arrange view reads the cursor and the scroll of the kernel at most twice each", function()
+  two_parts()
+  local calls = T.input("j")
+  eq(paw.cursor.part().name, "B", "j moved the cursor down one part")
+  eq(
+    calls.cursor_reads <= 2 and calls.scroll_reads <= 2,
+    true,
+    ("at most 2 reads each: %d of the cursor, %d of the scroll"):format(calls.cursor_reads, calls.scroll_reads)
+  )
+end)
+
+test("Lua's copy of the view state sees a change that the kernel made without it", function()
+  local rows = {
+    { "a change of the kernel", function() end },
+    { "then a scroll through the copy", function() paw.ui.views:get("arrange").scroll = 8 end },
+  }
+  for _, row in ipairs(rows) do
+    two_parts()
+    local win = paw.layout.current()
+    eq(paw.vzoom.part_rows(), nil, row[1] .. ": no zoom")
+    api.view_zoom_set(win.id, { part_rows = 5 })
+    T.after(function() api.view_zoom_set(win.id, {}) end)
+    row[2]()
+    eq(paw.vzoom.part_rows(), 5, row[1])
+  end
+end)

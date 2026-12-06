@@ -40,6 +40,12 @@ macro_rules! entries {
             $(#[doc = $doc] pub $name: u64,)*
             /// The change events that Lua took (`events_take`).
             pub events: u64,
+            /// The reads of the cursor that Lua made (`cursor_get`).
+            pub cursor_reads: u64,
+            /// The reads of the scroll of a window that Lua made (`view_scroll`).
+            pub scroll_reads: u64,
+            /// The reads of the vertical zoom of a window that Lua made (`view_zoom`).
+            pub zoom_reads: u64,
         }
 
         impl KernelCalls {
@@ -54,6 +60,9 @@ macro_rules! entries {
                 Self {
                     $($name: self.$name.saturating_sub(before.$name),)*
                     events: self.events.saturating_sub(before.events),
+                    cursor_reads: self.cursor_reads.saturating_sub(before.cursor_reads),
+                    scroll_reads: self.scroll_reads.saturating_sub(before.scroll_reads),
+                    zoom_reads: self.zoom_reads.saturating_sub(before.zoom_reads),
                 }
             }
         }
@@ -81,6 +90,14 @@ entries! {
     RpcClosed rpc_closed "A connection that closed.";
 }
 
+/// A read of the state of a view that [`KernelCalls`] counts.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum ViewRead {
+    Cursor,
+    Scroll,
+    Zoom,
+}
+
 /// The counts of [`KernelCalls`] since paw started. They only go up, and a
 /// reload of the Lua state does not reset them.
 #[derive(Default)]
@@ -90,6 +107,17 @@ impl CallCounts {
     /// Count the change events that Lua took.
     pub(crate) fn events(&self, taken: usize) {
         self.0.borrow_mut().events += u64::try_from(taken).unwrap_or(u64::MAX);
+    }
+
+    /// Count a read of the state of a view that Lua made.
+    pub(crate) fn read(&self, what: ViewRead) {
+        let mut calls = self.0.borrow_mut();
+        let count = match what {
+            ViewRead::Cursor => &mut calls.cursor_reads,
+            ViewRead::Scroll => &mut calls.scroll_reads,
+            ViewRead::Zoom => &mut calls.zoom_reads,
+        };
+        *count += 1;
     }
 
     /// The counts now.
@@ -109,8 +137,9 @@ pub(crate) fn call_kernel<R: FromLuaMulti>(lua: &Lua, shared: &Shared, entry: En
 
 functions! {
     /// How many times the kernel called each entry point of the Lua
-    /// runtime (`paw._kernel`) since paw started, and how many change
-    /// events Lua took. The counts only go up.
+    /// runtime (`paw._kernel`) since paw started, how many change events
+    /// Lua took, and how many reads of a cursor, a scroll and a vertical
+    /// zoom Lua made. The counts only go up.
     fn kernel_calls(_, sh) -> KernelCalls { Ok(sh.calls.get()) }
     /// Type `keys` as the terminal sends them, for tests (`T.input`).
     /// First the frame that waits is drawn whole, as the program draws it

@@ -1036,24 +1036,6 @@ local record contracts
     closed: boolean
   end
 
-  --- The rows of one part in a window's vertical zoom.
-  record PartRows
-    part: integer
-    rows: integer
-  end
-
-  --- A window's vertical zoom (paw/vzoom.tl): the rows of each part in
-  --- the arrange view (`part_rows`; nil: `paw.opt.part_height`), the
-  --- rows of some parts of their own (`parts`), the rows of each
-  --- automation lane (`lane_rows`; nil: 2) and the rows of each key in
-  --- the piano roll (`key_rows`; nil: 1). View state: never in the project.
-  record VZoom
-    part_rows: integer
-    parts: {PartRows}
-    lane_rows: integer
-    key_rows: integer
-  end
-
   --- The folds of a window of the piano roll (paw/roll_rows.tl): the
   --- pitches it hides (`hidden`) and how they were chosen (`mode`: "fit",
   --- "zM" or "zK"). A run of three hidden pitches or more shows as one gap
@@ -1093,8 +1075,8 @@ local record contracts
   --- (`paw.layout.Node`). `scope` is the part of the song it shows, the
   --- innermost level of its stack (nil: the whole song). `folds` are its
   --- folds (paw/folds.tl), and `foldlevel` how many levels of regions
-  --- stay open (nil: all of them). `vzoom` is how tall its rows are
-  --- (paw/vzoom.tl; nil: as the options say). `pitch_folds` are the folds
+  --- stay open (nil: all of them). The kernel keeps how tall its rows
+  --- are (paw/vzoom.tl). `pitch_folds` are the folds
   --- of the piano roll's rows (nil: all rows open), and `note_zoom` its
   --- columns per beat (nil: as `paw.opt.note_zoom` says). `lanes` are the
   --- lanes of an editor under its rows (paw/editor/lanes.tl).
@@ -1107,7 +1089,6 @@ local record contracts
     state: {string: string | number | boolean}
     folds: {Fold}
     foldlevel: integer
-    vzoom: VZoom
     pitch_folds: PitchFolds
     note_zoom: number
     lanes: EditorLanes

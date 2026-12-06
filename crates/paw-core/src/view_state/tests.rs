@@ -131,3 +131,52 @@ fn a_new_lua_state_forgets_the_windows_and_the_seats_and_keeps_the_cursor() {
     assert_eq!(states.scroll(1, arrange), Scroll::default(), "window 1 of the old layout");
     assert_eq!(states.seats.keys().copied().collect::<Vec<_>>(), [0], "the seat of the old Lua state");
 }
+
+/// Each row changes the state once after a first read, and says whether
+/// Lua must read the state again: the copy of Lua is good while
+/// `view_revision` stays.
+#[test]
+fn the_view_revision_goes_up_at_each_change_that_a_read_sees() {
+    type Change = fn(&mut ViewStates, ViewId);
+    let rows: [(&str, Change, bool); 13] = [
+        ("a move of the cursor", |s, _| _ = s.set_cursor(at(2, 0)), true),
+        ("the cursor where it is", |s, _| _ = s.set_cursor(at(1, 0)), false),
+        ("a scroll", |s, view| s.set_scroll(1, view, Some(4.0), None), true),
+        ("a scroll to where the window is", |s, view| s.set_scroll(1, view, Some(2.0), None), false),
+        ("a split of a window", |s, view| s.copy_scroll(view, 1, 2), true),
+        ("a window that closed", |s, view| s.forget_scroll(1, view), true),
+        ("a view that starts at another scroll", |s, _| _ = s.view_id("arrange", Scroll { left: 1.0, top: 0 }), true),
+        ("a zoom", |s, _| s.set_zoom(1, VZoom { key_rows: Some(3), ..VZoom::default() }), true),
+        ("the zoom that the window has", |s, _| s.set_zoom(1, VZoom { key_rows: Some(2), ..VZoom::default() }), false),
+        ("another seat", |s, _| s.enter(7), true),
+        ("the seat of the turn again", |s, _| s.enter(0), false),
+        ("another project", |s, _| s.project_loaded(), true),
+        ("a new Lua state", |s, _| s.lua_started(), true),
+    ];
+    for (what, change, seen) in rows {
+        let mut states = ViewStates::default();
+        let view = states.view_id("arrange", Scroll::default());
+        states.set_cursor(at(1, 0));
+        states.set_scroll(1, view, Some(2.0), None);
+        states.set_zoom(1, VZoom { key_rows: Some(2), ..VZoom::default() });
+        let before = states.view_revision();
+        change(&mut states, view);
+        assert_eq!(states.view_revision() != before, seen, "{what}");
+    }
+}
+
+#[test]
+fn a_zoom_belongs_to_one_window_of_one_seat() {
+    let mut states = ViewStates::default();
+    let taller = VZoom { part_rows: Some(4), ..VZoom::default() };
+    states.set_zoom(1, taller.clone());
+    assert_eq!(states.zoom(2), None, "another window");
+    states.enter(3);
+    assert_eq!(states.zoom(1), Some(&taller), "a new seat has the windows of the instance");
+    states.set_zoom(1, VZoom::default());
+    assert_eq!(states.zoom(1), None, "a zoom with no field: as the options say");
+    states.enter(0);
+    assert_eq!(states.zoom(1), Some(&taller), "the zoom of seat 3 did not change the instance");
+    states.project_loaded();
+    assert_eq!(states.zoom(1), None, "another project");
+}
