@@ -24,19 +24,24 @@ end
 
 local function kept(why) eq(#paw.parts(), 1, why) end
 
-test(
-  "a project from a MIDI file, or a new one with a part in it, is unsaved work, and the window asks about it",
-  function()
-    imported()
-    eq(paw.project.unsaved(), true, "no file, and something in it")
-    eq(paw.frontend.closing().modified, true, "the window's question is asked")
-    fresh()
-    eq(paw.project.unsaved(), false, "an empty untitled project has nothing to lose")
-    paw.add_part({ name = "Idea" })
-    api.undo_checkpoint()
-    eq(paw.project.unsaved(), true, "a new project with a part in it is unsaved until it has a file")
-  end
-)
+test("a project opened from a MIDI file counts as unsaved work, and the window asks about it", function()
+  imported()
+  eq(paw.project.unsaved(), true, "no file, and something in it")
+  eq(paw.frontend.closing().modified, true, "the window's question is asked")
+  fresh()
+  eq(paw.project.unsaved(), false, "an empty untitled project has nothing to lose")
+end)
+
+test("a new project with a part in it is unsaved work until it has a file", function()
+  fresh()
+  paw.add_part({ name = "Idea" })
+  api.undo_checkpoint()
+  eq(paw.project.unsaved(), true, "changed")
+  T.keys(":new<CR>")
+  eq(#paw.parts(), 1, "refused")
+  T.keys(":new!<CR>")
+  eq(#paw.parts(), 0, "forced")
+end)
 
 test(
   "each way to replace unsaved work is refused and says why, its ! form goes on, and saved work is replaced",

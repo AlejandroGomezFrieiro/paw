@@ -181,7 +181,7 @@ test("plugstate: an amp model is chosen with keys, undone, kept in snapshots and
   local bad, why = plugstate.set(other.id, nil, models .. "/none.nam")
   eq(bad, nil, "a file that is not there")
   eq(why:find("no file", 1, true) ~= nil, true, "says so: " .. tostring(why))
-end, { tier = "release" })
+end)
 
 test("plugstate: an impulse response file goes into LSP's convolver", function()
   local kind = kind_of("lv2", "^LSP Impulse Responses Stereo$")
@@ -229,7 +229,7 @@ test("plugstate: a state codec gives sfizz (VST3) another instrument", function(
   local b = T.render({ tail = 0, bits = 16 })
   T.near(T.frequency(a, 0.5, 1.5), 220, 5, "the first plays the note")
   T.near(T.frequency(b, 0.5, 1.5), 440, 10, "the second an octave higher")
-end, { tier = "release" })
+end)
 
 -- --- TONE3000 and Soundshed Guitar ---------------------------------------------
 -- These plugins are not in nixpkgs: their tests run when PAW_TEST_TONE3000
@@ -662,8 +662,7 @@ test(
     keys("u")
     holds(d, "0")
     T.near(pitch(), 220, 6, "u: back")
-  end,
-  { tier = "release" }
+  end
 )
 
 test("plugstate: the JUCE layer reads TONE3000's real states byte for byte in each format", function()
@@ -780,7 +779,7 @@ test("plugstate: a state lane switches the NAM model on the frame of a bar, in e
   -- network has heard as much of the note.
   local late = at + math.floor(info.sample_rate / 2)
   T.near(rms(mixed, late, late + 4800), rms(b, late, late + 4800), 0.002, "the second model after the bar")
-end, { tier = "release" })
+end)
 
 test("plugstate: a state lane gives sfizz another instrument through its saved state, on its frame", function()
   local kind = kind_of("vst3", "^sfizz$")
@@ -808,7 +807,7 @@ test("plugstate: a state lane gives sfizz another instrument through its saved s
   T.near(T.frequency(info, 0.2, seconds - 0.05), 220, 5, "the first instrument up to the point")
   T.near(T.frequency(info, seconds * 1.15, 2 * seconds - 0.05), 440, 10, "the second from it")
   eq(first_difference(left(render16()), left(info)), nil, "a second render is the same")
-end, { tier = "release" })
+end)
 
 --- A state lane on an amp that changes only through its saved state:
 --- `a` from the start and `b` from beat 8 of a held note of 16 beats.

@@ -102,6 +102,30 @@ test("a project saved to a folder name writes a folder of files and opens again 
   eq(api.project_get().modified, false, "not changed by opening")
 end)
 
+test("saving a folder again changes no file, and the same project gives the same bytes", function()
+  song()
+  local dir = folder("same")
+  paw.project.save(dir)
+  local first = T.read_file(dir .. "/parts/Keys/part.json")
+  paw.flush()
+  local events = {}
+  local off = paw.on("project.saved", function(e) events[#events + 1] = e end)
+  paw.project.save()
+  paw.flush()
+  paw.off(off)
+  eq(#events[1].written, 0, "nothing written: " .. table.concat(events[1].written, ", "))
+  api.project_load(dir)
+  paw.flush()
+  local dir2 = folder("again")
+  paw.project.save(dir2)
+  eq(T.read_file(dir2 .. "/parts/Keys/part.json"), first, "the same bytes after a round trip")
+  eq(
+    T.read_file(dir2 .. "/parts/Keys/lanes/Notes/takes/1/riff.midi2"),
+    T.read_file(dir .. "/parts/Keys/lanes/Notes/takes/1/riff.midi2"),
+    "the same clip file"
+  )
+end)
+
 test("repeats of a part share one file until one of them is edited", function()
   local keys = song()
   local copy = api.clip_add(keys, { name = "riff", start = 8, length = 4, notes = notes(0) })
@@ -701,23 +725,29 @@ test("a sound file that no clip plays any more after a relink is not watched", f
   eq(table.concat(api.project_changed_files(), ", "), "", "no change is seen")
 end)
 
-test(
-  "a file that paw writes in the project folder, or a command writes where the user points it, is not a change from outside",
-  function()
-    song()
-    local dir = folder("own-writes")
-    paw.project.save(dir)
-    advance(1000)
-    api.midi2_write(dir .. "/riff.midi2", { notes = { { pitch = 60, start = 0, length = 1 } }, length = 4 })
-    T.keys(":export media/song.mid<CR>")
-    eq(exists(dir .. "/media/song.mid"), true, "the export is in media/")
-    eq(paw.util.write_file(dir .. "/maps/strings.art.toml", "[map]\n"), nil, "no folder: " .. dir)
-    api.fs_mkdir(dir .. "/maps")
-    eq(paw.util.write_file(dir .. "/maps/strings.art.toml", "[map]\n"), true, "a map file")
-    advance(1000)
-    eq(table.concat(api.project_changed_files(), ", "), "", "the clip file, the export and the map are paw's")
-  end
-)
+test("a clip file that paw writes into the project folder is not a change from outside", function()
+  song()
+  local dir = folder("midi2")
+  paw.project.save(dir)
+  advance(1000)
+  api.midi2_write(dir .. "/riff.midi2", { notes = { { pitch = 60, start = 0, length = 1 } }, length = 4 })
+  advance(1000)
+  eq(table.concat(api.project_changed_files(), ", "), "", "the clip file is paw's")
+end)
+
+test("a file that a command of paw writes where the user points it is not a change from outside", function()
+  song()
+  local dir = folder("export-into")
+  paw.project.save(dir)
+  advance(1000)
+  T.keys(":export media/song.mid<CR>")
+  eq(exists(dir .. "/media/song.mid"), true, "the export is in media/")
+  eq(paw.util.write_file(dir .. "/maps/strings.art.toml", "[map]\n"), nil, "no folder: " .. dir)
+  api.fs_mkdir(dir .. "/maps")
+  eq(paw.util.write_file(dir .. "/maps/strings.art.toml", "[map]\n"), true, "a map file")
+  advance(1000)
+  eq(table.concat(api.project_changed_files(), ", "), "", "both files are paw's")
+end)
 
 test(":export to a MIDI 1.0 file says what it rounded and what it left out", function()
   fresh()

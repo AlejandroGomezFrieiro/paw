@@ -49,32 +49,33 @@ local function screen(w, h) return table.concat(api.ui_snapshot(w or 120, h or 4
 
 -- Maps and parts -------------------------------------------------------------------
 
-test(
-  "drums: the General MIDI map names the pieces a beat needs, in order, and maps are tables an init.lua adds to",
-  function()
-    local d = load()
-    local names = {}
-    for _, row in ipairs(d.maps.gm.rows) do
-      names[#names + 1] = row.note .. " " .. row.name
-    end
-    eq(
-      table.concat(names, ", "),
-      "36 Kick, 38 Snare, 37 Rim, 39 Clap, 42 Closed hat, 44 Pedal hat, 46 Open hat, "
-        .. "50 High tom, 47 Mid tom, 45 Low tom, 49 Crash, 51 Ride, 53 Ride bell, 56 Cowbell, 54 Tambourine",
-      "the rows"
-    )
-    eq(#d.maps["gm-full"].rows, 47, "every General MIDI percussion note is in gm-full")
-    fresh()
-    drums.maps.tiny = { label = "two pieces", rows = { { note = "C2", name = "Boom" }, { note = 40, name = "Crack" } } }
-    T.after(function() drums.maps.tiny = nil end)
-    local t = paw.add_part({ name = "T" })
-    drums.set_map(t, "tiny")
-    eq(drums.rows(t)[1].note, 36, "a map that an init.lua adds: notes may be given by name")
-    eq(drums.rows(t)[2].name, "Crack", "and the rows keep their names")
+test("drums: the General MIDI map names the pieces a beat needs, in order", function()
+  local d = load()
+  local names = {}
+  for _, row in ipairs(d.maps.gm.rows) do
+    names[#names + 1] = row.note .. " " .. row.name
   end
-)
+  eq(
+    table.concat(names, ", "),
+    "36 Kick, 38 Snare, 37 Rim, 39 Clap, 42 Closed hat, 44 Pedal hat, 46 Open hat, "
+      .. "50 High tom, 47 Mid tom, 45 Low tom, 49 Crash, 51 Ride, 53 Ride bell, 56 Cowbell, 54 Tambourine",
+    "the rows"
+  )
+  eq(#d.maps["gm-full"].rows, 47, "every General MIDI percussion note is in gm-full")
+end)
 
-test("drums: drums.part makes a part ready for drums in one step, and the project keeps its map", function()
+test("drums: maps are plain tables an init.lua can add to", function()
+  load()
+  fresh()
+  drums.maps.tiny = { label = "two pieces", rows = { { note = "C2", name = "Boom" }, { note = 40, name = "Crack" } } }
+  local t = paw.add_part({ name = "T" })
+  drums.set_map(t, "tiny")
+  eq(drums.rows(t)[1].note, 36, "notes may be given by name")
+  eq(drums.rows(t)[2].name, "Crack", "and the rows keep their names")
+  drums.maps.tiny = nil
+end)
+
+test("drums: drums.part makes a part ready for drums in one step", function()
   local part, clip = drum_part()
   eq(part.name, "Drums", "named")
   eq(part.color, drums.colour, "coloured")
@@ -84,13 +85,31 @@ test("drums: drums.part makes a part ready for drums in one step, and the projec
   eq(clip.length, paw.time.bar(), "a bar to program")
   eq(paw.ui.focused, "drums", "open in the drum grid")
   eq(paw.ui.views:get("drums").clip_id, clip.id, "on its clip")
+  eq(
+    paw.ui.visible("drums") and paw.ui.views:get("drums").title,
+    "Drum grid",
+    "docked, under its title in a window's pane"
+  )
+  eq(paw.ui.message.text:find("Ctrl-w p goes back", 1, true) ~= nil, true, "the message names the key that goes back")
+  paw.ui.focus("arrange")
+  local screen = table.concat(api.ui_snapshot(120, 30), "\n")
+  eq(
+    screen:find(" D Drums", 1, true) ~= nil,
+    true,
+    "the header's D stands clear of the name: " .. (screen:match("[^\n]*Drums[^\n]*") or "")
+  )
+end)
+
+test("drums: the map is kept with the part in the project", function()
+  local part = drum_part()
   local path = T.scratch .. "/drums-map.json"
   paw.project.save(path)
   paw.project.load(path)
   local again = paw.parts()[1]
-  eq(drums.info(again).map, "gm", "the project keeps the map's name")
+  eq(drums.info(again).map, "gm", "the map's name")
   eq(drums.rows(again)[5].name, "Closed hat", "and its rows")
   eq(drums.is_drum(again), true, "still a drum part")
+  local _ = part
 end)
 
 test("drums: drums.map turns any part into a drum part, and back", function()
@@ -123,37 +142,42 @@ end)
 
 -- The terminal grid -------------------------------------------------------------------
 
-test(
-  "drums: Enter toggles a hit that sounds, and the grid shows it by name and by how hard under a ruler of ticks",
-  function()
-    local _, clip = drum_part()
-    keys("<CR>")
-    eq(hits(clip, true), "36@0:100", "a kick on the first step")
-    keys("2l<CR>")
-    eq(hits(clip), "36@0 36@0.5", "and on the third")
-    keys("<CR>")
-    eq(hits(clip), "36@0", "Enter again takes it out")
-    keys("j2l<CR>")
-    eq(hits(clip), "36@0 38@1", "a snare on beat two")
-    paw.flush()
-    local text = screen(120, 30)
-    eq(text:find("Kick", 1, true) ~= nil and text:find("Snare", 1, true) ~= nil, true, "rows are named")
-    eq(text:find("▇▇", 1, true) ~= nil, true, "a hit at 100 is drawn seven eighths tall")
-    local lines = api.ui_snapshot(140, 30)
-    local ruler
-    for i, line in ipairs(lines) do
-      if line:find("Kick", 1, true) and line:find("·", 1, true) then
-        ruler = lines[i - 1]
-        break
-      end
+test("drums: Enter toggles a hit, and the grid shows it by name and by how hard", function()
+  local _, clip = drum_part()
+  keys("<CR>")
+  eq(hits(clip, true), "36@0:100", "a kick on the first step")
+  keys("2l<CR>")
+  eq(hits(clip), "36@0 36@0.5", "and on the third")
+  keys("<CR>")
+  eq(hits(clip), "36@0", "Enter again takes it out")
+  keys("j2l<CR>")
+  eq(hits(clip), "36@0 38@1", "a snare on beat two")
+  paw.flush()
+  local text = screen(120, 30)
+  eq(text:find("Kick", 1, true) ~= nil and text:find("Snare", 1, true) ~= nil, true, "rows are named")
+  eq(text:find("▇▇", 1, true) ~= nil, true, "a hit at 100 is drawn seven eighths tall")
+end)
+
+test("drums: the ruler marks the beats with ticks and no numbers, as the roll's does", function()
+  drum_part()
+  paw.flush()
+  local lines = api.ui_snapshot(140, 30)
+  local ruler
+  for i, line in ipairs(lines) do
+    if line:find("Kick", 1, true) and line:find("·", 1, true) then
+      ruler = lines[i - 1]
+      break
     end
-    eq(type(ruler), "string", "the ruler is above the first row")
-    eq(ruler:find("▏", 1, true) ~= nil, true, "beats are ticks, as in the roll: " .. ruler)
-    eq(ruler:find("▏%d") == nil, true, "with no number after them: " .. ruler)
-    local part = drum_part()
-    eq(T.wakes(function() keys("<CR>") end, part:devices()[1]), true, "the kick sounds when it is entered")
   end
-)
+  eq(type(ruler), "string", "the ruler is above the first row")
+  eq(ruler:find("▏", 1, true) ~= nil, true, "beats are ticks: " .. ruler)
+  eq(ruler:find("▏%d") == nil, true, "with no number after them: " .. ruler)
+end)
+
+test("drums: a new hit is heard", function()
+  local part = drum_part()
+  eq(T.wakes(function() keys("<CR>") end, part:devices()[1]), true, "the kick sounds when it is entered")
+end)
 
 test("drums: the step size changes, with triplets", function()
   local _, clip, grid = drum_part()
@@ -291,103 +315,109 @@ end)
 local contract = dofile("tests/tools/editor_contract.lua")(T)
 local TPQ = paw.timegrid.TPQ
 
-test("drums: the editor contract: a set of hits, and the cells on the lines of the song", function()
+local clip
+local function three_kicks()
+  local _
+  _, clip = drum_part()
+  clip:add_notes({
+    { pitch = 36, start = 0, length = 0.25 },
+    { pitch = 36, start = 1, length = 0.25 },
+    { pitch = 36, start = 2, length = 0.25 },
+  })
+  api.undo_checkpoint()
+end
+
+contract.sets("drums: m makes a set of hits apart, and - and x act on each in one undo step", {
+  {
+    what = "the drum grid",
+    open = three_kicks,
+    first = "0",
+    second = "8l",
+    first_said = "added Kick at 1.1.00: 1 hit",
+    second_said = "added Kick at 1.3.00: 2 hits",
+    act = "-",
+    state = function() return hits(clip, true) end,
+    after = "36@0:84 36@1:100 36@2:84",
+  },
+  {
+    what = "the drum grid, gv and x",
+    open = three_kicks,
+    first = "0",
+    second = "8l",
+    first_said = "added Kick at 1.1.00: 1 hit",
+    second_said = "added Kick at 1.3.00: 2 hits",
+    act = "<Esc>gvx",
+    state = function() return hits(clip) end,
+    after = "36@1",
+  },
+})
+
+test("drums: the keys of a set stay after the extension unloads and loads again", function()
   load()
   local path = paw.ext.loaded.drums.path
   eq(paw.ext.unload("drums"), true, "drums unloads")
-  eq(paw.ext.load(path).ok, true, "and loads again, with the keys of a set")
-  local clip
-  contract.sets({
-    {
-      what = "the drum grid",
-      open = function()
-        local _
-        _, clip = drum_part()
-        clip:add_notes({
-          { pitch = 36, start = 0, length = 0.25 },
-          { pitch = 36, start = 1, length = 0.25 },
-          { pitch = 36, start = 2, length = 0.25 },
-        })
-        api.undo_checkpoint()
-      end,
-      first = "0",
-      second = "8l",
-      first_said = "added Kick at 1.1.00: 1 hit",
-      second_said = "added Kick at 1.3.00: 2 hits",
-      act = "-",
-      state = function() return hits(clip, true) end,
-      after = "36@0:84 36@1:100 36@2:84",
-    },
-    {
-      what = "the drum grid, gv and x",
-      open = function()
-        local _
-        _, clip = drum_part()
-        clip:add_notes({
-          { pitch = 36, start = 0, length = 0.25 },
-          { pitch = 36, start = 1, length = 0.25 },
-          { pitch = 36, start = 2, length = 0.25 },
-        })
-        api.undo_checkpoint()
-      end,
-      first = "0",
-      second = "8l",
-      first_said = "added Kick at 1.1.00: 1 hit",
-      second_said = "added Kick at 1.3.00: 2 hits",
-      act = "<Esc>gvx",
-      state = function() return hits(clip) end,
-      after = "36@1",
-    },
-  })
-  local function off_line()
+  eq(paw.ext.load(path).ok, true, "and loads again")
+  local _, clip = drum_part()
+  clip:add_notes({ { pitch = 36, start = 0, length = 0.25 }, { pitch = 36, start = 2, length = 0.25 } })
+  api.undo_checkpoint()
+  keys("0vm8lm")
+  eq(paw.ui.messages[#paw.ui.messages].text, "added Kick at 1.3.00: 2 hits", "m makes a set of hits again")
+end)
+
+local function off_line()
+  local _, grid
+  _, clip, grid = drum_part()
+  paw.opt.swing = 50
+  clip.start = 1.6
+  grid:edit(clip)
+  return function() return grid.tick end
+end
+
+local function meter(step, timesig, swing)
+  return function()
     local _, grid
     _, clip, grid = drum_part()
-    paw.opt.swing = 50
-    clip.start = 1.6
+    clip.length = 12
+    paw.opt.drums_step, paw.opt.swing = step, swing or 50
+    if timesig then paw.commands.exec(timesig) end
     grid:edit(clip)
     return function() return grid.tick end
   end
-  local function meter(step, timesig, swing)
-    return function()
-      local _, grid
-      _, clip, grid = drum_part()
-      clip.length = 12
-      paw.opt.drums_step, paw.opt.swing = step, swing or 50
-      if timesig then paw.commands.exec(timesig) end
-      grid:edit(clip)
-      return function() return grid.tick end
-    end
-  end
-  local function at(beat)
-    return function() paw.ui.views:get("drums"):set(nil, beat) end
-  end
-  contract.song_lines({
-    { what = "a clip that starts between two lines: the cursor at its start", open = off_line, keys = "", want = 1.6 },
-    {
-      what = "l goes to the next line of the song, not a step after the clip's start",
-      open = off_line,
-      keys = "l",
-      want = 1.75,
-    },
-    { what = "3l: three lines on", open = off_line, keys = "l3l", want = 2.5 },
-    { what = "h: the line before", open = off_line, keys = "l3lh", want = 2.25 },
-    { what = "W: the bar line of the song", open = off_line, keys = "W", want = 4 },
-    { what = "0: the start of the clip", open = off_line, keys = "W0", want = 1.6 },
-    { what = "7/8 from bar 2", open = meter(1, "timesig 7/8 at 2"), from = at(6), keys = "ll", want = 7.5 },
-    { what = "after the short cell", open = meter(1, "timesig 7/8 at 2"), from = at(7), keys = "ll", want = 8.5 },
-    {
-      what = "swing 60 %: the second eighth is later",
-      open = meter(0.5, nil, 60),
-      from = at(0),
-      keys = "l",
-      want = 0.6,
-    },
-    { what = "swing 60 %: then the beat", open = meter(0.5, nil, 60), from = at(0), keys = "ll", want = 1 },
-  })
-  off_line()
-  keys("l<CR>")
-  eq(hits(clip), "36@0.15", "a hit entered there starts on the line")
-end)
+end
+
+local function at(beat)
+  return function() paw.ui.views:get("drums"):set(nil, beat) end
+end
+
+contract.song_lines("drums: in a clip that starts between two lines, the cells start at the bars of the song", {
+  { what = "the cursor at the clip's start", open = off_line, keys = "", want = 1.6 },
+  {
+    what = "l goes to the next line of the song, not a step after the clip's start",
+    open = off_line,
+    keys = "l",
+    want = 1.75,
+  },
+  { what = "3l: three lines on", open = off_line, keys = "l3l", want = 2.5 },
+  { what = "h: the line before", open = off_line, keys = "l3lh", want = 2.25 },
+  { what = "W: the bar line of the song", open = off_line, keys = "W", want = 4 },
+  {
+    what = "0: the start of the clip",
+    open = off_line,
+    keys = "W0",
+    want = 1.6,
+    check = function()
+      keys("l<CR>")
+      eq(hits(clip), "36@0.15", "a hit entered there starts on the line")
+    end,
+  },
+})
+
+contract.song_lines("drums: a short bar of the song's meter and swing move the cells", {
+  { what = "7/8 from bar 2", open = meter(1, "timesig 7/8 at 2"), from = at(6), keys = "ll", want = 7.5 },
+  { what = "after the short cell", open = meter(1, "timesig 7/8 at 2"), from = at(7), keys = "ll", want = 8.5 },
+  { what = "swing 60 %: the second eighth is later", open = meter(0.5, nil, 60), from = at(0), keys = "l", want = 0.6 },
+  { what = "swing 60 %: then the beat", open = meter(0.5, nil, 60), from = at(0), keys = "ll", want = 1 },
+})
 
 test("drums: an off-grid hit shows in its cell with a dot, and the keys of its cell reach it", function()
   local _, clip, grid = drum_part()

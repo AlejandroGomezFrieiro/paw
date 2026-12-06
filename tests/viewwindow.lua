@@ -98,6 +98,21 @@ test("a floating view moves into a window, and closing it closes the window", fu
   eq(paw.ui.focused, "arrange", "and the keyboard goes back")
 end, { tier = "window" })
 
+test("the views that can be opened in a window are those that take the keyboard", function()
+  start()
+  local names = {}
+  for _, v in ipairs(paw.canvas.openable()) do
+    names[v.name] = v.title
+  end
+  eq(names.viewwindow_probe, "Probe", "a view's own title")
+  eq(names.mixer, nil, "not the mixer, which the window has of its own")
+  eq(names.help, nil, "nor a page that needs something to show")
+  eq(names.status, nil, "nor the status line")
+  eq(names.cmdline, nil, "nor the command line")
+  local state = paw.frontend.state(-1)
+  eq(#state.modal.views > 0, true, "the frontend is told them")
+end)
+
 test("keys typed in a view's window reach it with it focused", function()
   start()
   seen.keys = {}
@@ -161,6 +176,20 @@ test("a view in a window shows a prompt on its last line, and keys answer it", f
   paw.canvas.close("viewwindow_asking")
   paw.ui.views:remove("viewwindow_asking")
 end, { tier = "window" })
+
+test("g:mono draws a run of cells with a background, cut by whole cells", function()
+  start()
+  local cell = paw.canvas.cell
+  paw.canvas.cell = { w = 10, h = 20 }
+  local ops = {}
+  local g = paw.canvas.Painter
+  local p = setmetatable({ ops = ops, x = 0, y = 0, width = 100, height = 100 }, g):sub(0, 0, 45, 100)
+  p:mono(-10, 0, "abcdef", { color = "#ffffff", background = "#000000", bold = true, underline = true })
+  paw.canvas.cell = cell
+  local op = ops[1]
+  eq(op[1] .. " " .. op[2] .. " " .. op[4] .. " " .. op[6], "m 0 40 bcde", "the cells inside, from the second")
+  eq(op[7] .. " " .. op[8] .. " " .. op[9], "#ffffff #000000 9", "colours and attributes")
+end)
 
 test("a view drawn by itself has the text it shows in the terminal", function()
   start()

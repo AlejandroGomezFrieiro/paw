@@ -646,7 +646,7 @@ test("plugstate: a model from TONE3000's library plays in Neural Amp Modeler and
   end, "the plugin tells its model")
   eq(plugstate.slot(loaded.id).value, want, "the project keeps the file")
   eq(api.device_get(loaded.id).meta.plugstate.tone3000.model.tone, "Plexi Clean", "and the tone's name")
-end, { tier = "release" })
+end)
 
 test("plugstate: a model from TONE3000's library goes into a block of the TONE3000 plugin", function()
   if (os.getenv("PAW_TEST_TONE3000") or "") == "" then return "skipped: PAW_TEST_TONE3000 names no package" end

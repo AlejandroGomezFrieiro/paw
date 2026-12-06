@@ -12,7 +12,8 @@
 ---
 --- The rules of each key: a motion keeps the state. A change that changes
 --- the state is one undo step: `u` gives back the state before it exactly,
---- and `<C-r>` the state after it. A failure names the seed and every key
+--- and `<C-r>` the state after it. At least one key must change the
+--- project. A failure, or an error of a key, names the seed and every key
 --- typed until then.
 
 --- A linear congruential generator: the same numbers for the same seed.
@@ -44,24 +45,31 @@ return function(T)
         3
       )
     end
+    local function press(key)
+      local ok, err = pcall(T.keys, key)
+      if not ok then fail("the keys raise an error: " .. tostring(err), "", "") end
+    end
     local kinds = { { list = spec.motions, motion = true }, { list = spec.changes, motion = false } }
+    local changed = 0
     for _ = 1, spec.count or 200 do
       local kind = kinds[random(2)]
       local key = kind.list[random(#kind.list)]
       typed[#typed + 1] = key
       local before = spec.state()
-      T.keys(key)
+      press(key)
       local after = spec.state()
       if kind.motion then
         if after ~= before then fail(key .. " is a motion and keeps the project", before, after) end
       elseif after ~= before then
-        T.keys("u")
+        changed = changed + 1
+        press("u")
         local undone = spec.state()
         if undone ~= before then fail("one u after " .. key .. " gives the project back", before, undone) end
-        T.keys("<C-r>")
+        press("<C-r>")
         local redone = spec.state()
         if redone ~= after then fail("<C-r> after u does " .. key .. " again", after, redone) end
       end
     end
+    if changed == 0 then fail("no key changed the project, so no undo was checked", "", "") end
   end
 end

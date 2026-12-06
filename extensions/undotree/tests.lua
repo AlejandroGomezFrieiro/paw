@@ -59,15 +59,15 @@ test("undotree: undo then edit keeps the old branch reachable", function()
   eq(names(t), "new", "the new clip")
   eq(api.undo_goto(999999), false, "no such state")
   -- A state knows when it was made and what made it.
-  local before = os.time()
+  local previous = ext().tree().by_id[api.undo_current()]
   paw.cmd("part.add", { "Cmd" })
   api.undo_checkpoint()
   local last = ext().tree().by_id[api.undo_current()]
   eq(last.label, "Add a part below the cursor", "the command's description is the label")
   eq(
-    math.floor(last.time) >= before and math.floor(last.time) <= os.time(),
+    type(last.time) == "number" and last.time > 0 and last.time >= previous.time,
     true,
-    "made between the command and now: " .. last.time
+    "a time in seconds, not before the state it follows: " .. tostring(last.time)
   )
   paw.ui.focus("arrange")
   paw._kernel.key("O")

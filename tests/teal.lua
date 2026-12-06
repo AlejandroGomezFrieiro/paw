@@ -1,8 +1,8 @@
--- Languages that compile to Lua (paw/lang.tl), Teal first: the checker, and
--- files in such languages that load as extensions and modules, compiled once
--- and then taken from the cache. tools/tlcheck.sh checks the types of every
--- Teal file of the source tree.
--- Loaded by tests/suite.lua with its helpers.
+--- Languages that compile to Lua (paw/lang.tl), Teal first: the checker, and
+--- files in such languages that load as extensions and modules, compiled once
+--- and then taken from the cache. tools/tlcheck.sh checks the types of every
+--- Teal file of the source tree.
+--- Loaded by tests/suite.lua with its helpers.
 local T = ...
 local test, eq = T.test, T.eq
 

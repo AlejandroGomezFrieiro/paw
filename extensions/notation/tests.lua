@@ -774,6 +774,26 @@ test("notation: Enter adds a note of the chosen value at the cursor and takes it
   eq(notes_of(clip), "", "and gone")
 end)
 
+test("notation: operators and visual mode work on notes as in the piano roll", function()
+  local view, clip = song({ N(60, 0, 1), N(62, 1, 1), N(64, 2, 1), N(65, 3, 1) })
+  view:set(35, 0)
+  keys("dw")
+  eq(notes_of(clip), "D4@1+1 E4@2+1 F4@3+1", "dw deletes up to the next note")
+  view:set(36, 1)
+  keys("vll<A-k>")
+  eq(
+    notes_of(clip),
+    "E4@1+1 F4@2+1 G4@3+1",
+    "a selection from beat two to the note under the cursor on beat four, both in, up a step of the key"
+  )
+  view:set(38, 2)
+  keys("v<C-a>")
+  eq(notes_of(clip), "E4@1+1 F#4@2+1 G4@3+1", "Ctrl-a on a selection of the note under the cursor alone")
+  view:set(39, 3)
+  keys("yinP")
+  eq(#clip:notes(), 3, "yank and paste over itself")
+end)
+
 test("notation: w, b and W move by what is written", function()
   local view = song({ N(60, 0, 1.5), N(62, 1.5, 0.5), N(64, 2, 2), N(65, 4, 4) }, 8)
   view:set(35, 0)
@@ -801,6 +821,27 @@ test("notation: :notation.key and :notation.clef keep the key with the project a
   eq(view:layout().staves[1], "treble", "undone like any edit")
 end)
 
+test("notation: the terminal draws the staff, clef, key, heads, stems and beams", function()
+  song({ N(72, 0, 0.5), N(74, 0.5, 0.5), N(76, 1, 1), N(65, 2, 2) })
+  paw.cmd("notation.key", { "D", "major" })
+  local text = table.concat(api.ui_snapshot(120, 40), "\n")
+  eq(text:find("│●┼╮", 1, true) ~= nil, true, "a treble clef, curled round its G line")
+  eq(select(2, text:gsub("♯", "")) >= 2, true, "two sharps in the key signature")
+  eq(
+    select(2, text:gsub("██", "")) + select(2, text:gsub("▄▄", "")) >= 3,
+    true,
+    "filled heads for the eighths and the quarter"
+  )
+  eq(text:find("╭┤", 1, true) ~= nil, true, "an open head for the half note, in its space, with its stem")
+  eq(text:find("♮", 1, true) ~= nil, true, "F natural against the key")
+  eq(text:find("━", 1, true) ~= nil, true, "a beam over the eighths")
+  eq(
+    text:find("tune", 1, true) ~= nil and text:find("D major", 1, true) ~= nil,
+    true,
+    "the title says the clip and the key"
+  )
+end)
+
 test("score: the clip keeps its settings, and the view reads the song's bars", function()
   local view, clip = song(clean("C4 0 0.5, D4 0.5 0.5"), 8)
   paw.cmd("notation.set", { "voices", "off" })
@@ -824,6 +865,63 @@ test("score: the clip keeps its settings, and the view reads the song's bars", f
   eq(#layout.measures, 3, "a bar of 4/4 and two of 3/4 in eight beats")
   eq(layout.measures[2].meter.num, 3, "the second bar in 3/4")
   view.cache = nil
+end)
+
+test("marks: articulations are written and played", function()
+  local view, clip = song({ N(72, 0, 1), N(74, 1, 1), N(76, 2, 1), N(77, 3, 1) })
+  view:set(42, 0)
+  keys("g'")
+  eq(clip:notes()[1].length, 0.5, "staccato: played half its written length")
+  local ev = view:layout().measures[1].staves[1][1]
+  eq(ev.art.staccato, true, "the written note carries it")
+  eq(model_text_has(view, "q C5"), true, "still written a quarter")
+  keys("g'")
+  eq(clip:notes()[1].length, 1, "taken away: as long as before the mark")
+  view:set(43, 1)
+  local before = clip:notes()[2].velocity
+  keys("g>")
+  eq(clip:notes()[2].velocity, before + 20, "an accent: louder")
+  keys("g>")
+  eq(clip:notes()[2].velocity, before, "and back")
+  view:set(44, 2)
+  keys("vlg_")
+  eq(view:layout().measures[1].staves[1][3].art.tenuto, true, "on a selection")
+end)
+
+test("marks: dynamics set the loudness, hairpins ramp it, slurs join the notes", function()
+  local notes = {}
+  for i = 0, 7 do
+    notes[#notes + 1] = { pitch = 72, start = i, length = 0.5, velocity = 60 + (i % 2) * 10 }
+  end
+  local view, clip = song(notes, 8)
+  view:set(42, 0)
+  paw.cmd("notation.dyn", { "f" })
+  api.undo_checkpoint()
+  local v = {}
+  for i, n in ipairs(clip:notes()) do
+    v[i] = n.velocity
+  end
+  eq(v[1] .. " " .. v[2], "96 96", "f: the notes from there as loud as f")
+  eq(view.score_of(clip:get()).marks[1].value, "f", "the dynamic is written in the score")
+  view:set(42, 0)
+  paw.cmd("notation.dyn", { "p" })
+  view:set(42, 4)
+  paw.cmd("notation.dyn", { "f" })
+  view:set(42, 0)
+  keys("vlll")
+  paw.cmd("notation.cresc")
+  keys("<Esc>")
+  for i, n in ipairs(clip:notes()) do
+    v[i] = n.velocity
+  end
+  eq(v[1] < v[3] and v[3] < v[5] and v[2] < v[4], true, "a crescendo from p to f: louder beat by beat")
+  eq(v[5], 96, "reaching the f")
+  local m = view:layout().measures[1]
+  eq(#m.marks >= 2, true, "the hairpin is on the measure, to be drawn")
+  paw.cmd("notation.slur")
+  local xml = require("notation.export").musicxml(view:layout(), {})
+  eq(xml:find("<dynamics><f/></dynamics>", 1, true) ~= nil, true, "MusicXML carries the dynamic")
+  eq(xml:find('<wedge type="crescendo"/>', 1, true) ~= nil, true, "and the hairpin")
 end)
 
 test("tablature: a guitar part gets strings and frets, and the guitar's clef", function()
@@ -1953,6 +2051,18 @@ test("notation page: with two voices a rest keeps clear of the other voice's not
   eq(4 + high.shift - 3 >= 4 + 1, true, "the upper voice's rest over the B4")
 end)
 
+test("notation export: LilyPond source writes what is shown", function()
+  local _, model = load()
+  local export = require("notation.export")
+  local layout = model.layout({ N(74, 0, 1.5), N(73, 1.5, 0.5), N(71, 2, 3), N(48, 6, 1) }, { length = 8, fifths = 2 })
+  local ly = export.lilypond(layout, { title = "tune" })
+  eq(ly:find("\\key d \\major", 1) ~= nil, true, "the key")
+  eq(ly:find("\\new PianoStaff", 1, true) ~= nil, true, "a grand staff for notes on both sides of middle C")
+  eq(ly:find("d''4. cis''8 b'2~ |", 1, true) ~= nil, true, "values, octaves, sharps and the tie, bar by bar")
+  eq(ly:find("R1*4/4", 1, true) ~= nil, true, "a whole bar's rest")
+  eq(ly:find("c4 r4 |", 1, true) ~= nil, true, "the bass staff's C")
+end)
+
 -- Export -------------------------------------------------------------------------------------
 
 -- Modal editing to trust ----------------------------------------------------------------------
@@ -2032,6 +2142,18 @@ test("notation: Esc stays in the view; ,n, ZZ and :q leave it", function()
   eq(paw.ui.focused, "arrange", ":q closes the notation, and the program runs on")
 end)
 
+test("notation: a visual selection takes in the note under the cursor", function()
+  local view, clip = song({ N(60, 0, 1), N(62, 1, 1), N(64, 2, 1), N(65, 3, 1) })
+  view:set(35, 0)
+  keys("v3wg(")
+  local evs = view:layout().measures[1].staves[1]
+  eq(evs[1].slur_to ~= nil, true, "the slur starts on the first note")
+  eq(evs[1].slur_to == evs[4], true, "and reaches over the fourth, under the cursor")
+  view:set(35, 0)
+  keys("v3wd")
+  eq(notes_of(clip), "", "v3wd deletes the four notes")
+end)
+
 test("notation: : from a selection runs a command over it, and commands take bars", function()
   local view, clip = song({ N(60, 0, 1), N(62, 1, 1), N(64, 2, 1), N(65, 3, 1), N(67, 4, 4), N(69, 8, 4) }, 12)
   view:set(35, 0)
@@ -2051,15 +2173,15 @@ end)
 
 local contract = dofile("tests/tools/editor_contract.lua")(T)
 
-test("notation: the editor contract: \\n opens the score in place, and a set of notes", function()
-  local part, clip
-  contract.open_in_place({
+contract.open_in_place(
+  "notation: the localleader n key opens the score in place, Ctrl-^ returns, and roll_open split opens it below",
+  {
     {
       what = "the score",
       view = "notation",
       key = "<localleader>n",
       open = function()
-        local _
+        local _, part
         _, _, part = song({ N(67, 1, 1) })
         paw.ui.hide("notation")
         paw.ui.focus("arrange")
@@ -2067,33 +2189,35 @@ test("notation: the editor contract: \\n opens the score in place, and a set of 
         paw.cursor.beat = 0
       end,
     },
-  })
-  local view
-  local function members()
-    view, clip = song({ N(60, 0, 1), N(62, 1, 1), N(64, 2, 1), N(65, 3, 1) })
-  end
-  contract.sets({
-    {
-      what = "the score, +",
-      open = members,
-      first = function() view:set(35, 0) end,
-      second = function() view:set(37, 2) end,
-      first_said = "added C4: 1 note",
-      second_said = "added E4: 2 notes",
-      act = "+",
-      state = function() return notes_of(clip) end,
-      after = "C#4@0+1 D4@1+1 F4@2+1 F4@3+1",
-    },
-    {
-      what = "the score, gv and x",
-      open = members,
-      first = function() view:set(35, 0) end,
-      second = function() view:set(37, 2) end,
-      first_said = "added C4: 1 note",
-      second_said = "added E4: 2 notes",
-      act = "<Esc>gvx",
-      state = function() return notes_of(clip) end,
-      after = "D4@1+1 F4@3+1",
-    },
-  })
-end)
+  }
+)
+
+local set_view, set_clip
+local function members()
+  set_view, set_clip = song({ N(60, 0, 1), N(62, 1, 1), N(64, 2, 1), N(65, 3, 1) })
+end
+
+contract.sets("notation: m makes a set of notes apart, and + and x act on each in one undo step", {
+  {
+    what = "the score, +",
+    open = members,
+    first = function() set_view:set(35, 0) end,
+    second = function() set_view:set(37, 2) end,
+    first_said = "added C4: 1 note",
+    second_said = "added E4: 2 notes",
+    act = "+",
+    state = function() return notes_of(set_clip) end,
+    after = "C#4@0+1 D4@1+1 F4@2+1 F4@3+1",
+  },
+  {
+    what = "the score, gv and x",
+    open = members,
+    first = function() set_view:set(35, 0) end,
+    second = function() set_view:set(37, 2) end,
+    first_said = "added C4: 1 note",
+    second_said = "added E4: 2 notes",
+    act = "<Esc>gvx",
+    state = function() return notes_of(set_clip) end,
+    after = "D4@1+1 F4@3+1",
+  },
+})

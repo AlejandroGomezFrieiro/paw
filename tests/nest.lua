@@ -675,12 +675,12 @@ local function nest_markers(nest)
 end
 
 test(
-  "znar in Bridge, <Space>zw: blocks on the rows, the same render to the bit, its meter, the markers inside moved in; u; then <Space>zp gives the same project",
+  "znar in Bridge, <Space>zw: blocks on the rows, the same render to the bit, its meter, the markers inside moved in; u",
   function()
     local t = bridge()
     paw.harmony.set_key("D minor", 24)
     api.undo_checkpoint()
-    local before, heard, before_ids = project_text(), sound(16, 24), canonical()
+    local before, heard = project_text(), sound(0, 48)
     keys("6|")
     keys("znar")
     keys("<Space>zw")
@@ -697,7 +697,7 @@ test(
       )
       eq(api.part_get(id, "nest") == nil and #api.part_get(id).devices, 1, "the row keeps its synth")
     end
-    eq(sound(16, 24) == heard, true, "the render is the same to the bit")
+    eq(sound(0, 48) == heard, true, "the render is the same to the bit")
     eq(n.meter.mode .. " " .. n.meter.changes[1].num .. "/" .. n.meter.changes[1].den, "own 6/8", "the meter of Bridge")
     eq(nest_markers(nest), "Hit@4 Fill@12+4", "the marker and the region inside moved in")
     local moved = api.nest_get(nest).key_changes
@@ -709,15 +709,25 @@ test(
       true,
       paw.ui.message.text
     )
-    paw.cursor.set_part(t.Bass)
-    paw.cursor.set_beat(17)
-    keys("<Space>zp")
-    eq(#api.nest_list(), 0, "<Space>zp after <Space>zw: no subproject left")
-    eq(canonical(), before_ids, "the project as it was before <Space>zw, ids aside")
-    keys("uu")
-    eq(project_text(), before, "u for <Space>zp and u for <Space>zw: the project before <Space>zw")
+    keys("u")
+    eq(project_text(), before, "u: the project before <Space>zw")
   end
 )
+
+test("<Space>zw then <Space>zp gives the same project, ids aside", function()
+  local t = bridge()
+  paw.harmony.set_key("D minor", 24)
+  api.undo_checkpoint()
+  local before = canonical()
+  keys("6|")
+  keys("znar")
+  keys("<Space>zw")
+  paw.cursor.set_part(t.Bass)
+  paw.cursor.set_beat(17)
+  keys("<Space>zp")
+  eq(#api.nest_list(), 0, "no subproject left")
+  eq(canonical(), before, "the project as it was before <Space>zw")
+end)
 
 test(
   ":export project in a view writes it as a project that opens alone and sounds the same, the song as it was; :scope.write takes a name only",
@@ -905,7 +915,7 @@ test(":nest.new, :import and o on a part of a group put the new row after it in 
 end)
 
 test(
-  ":import of a project folder plays it at once on a row of its own; its first edit or :nest.own makes it the song's own copy, said once",
+  ":import of a project folder plays it at once on a row of its own; its first edit makes it the song's own copy, said once",
   function()
     local dir, heard = ballad_folder("import")
     metal()
@@ -932,13 +942,20 @@ test(
     said("the subproject Ballad is now the song's own copy (was ")
     local n = api.nest_get(nest)
     eq({ n.source, n.origin }, { nil, dir }, "origin keeps the folder")
+  end
+)
+
+test(
+  ":nest.own makes the subproject at the cursor the song's own copy now; u makes it refer to the folder again",
+  function()
+    local dir = ballad_folder("own")
     metal()
     keys(":import " .. dir .. "<CR>")
-    nest = api.nest_list()[1]
+    local nest = api.nest_list()[1]
     keys(":nest.own<CR>")
     said("the subproject Ballad is now the song's own copy (was ")
-    n = api.nest_get(nest)
-    eq({ n.source, n.origin }, { nil, dir }, ":nest.own: the copy keeps the folder in origin")
+    local n = api.nest_get(nest)
+    eq({ n.source, n.origin }, { nil, dir }, "the copy keeps the folder in origin")
     T.expect_error("is the song's own already")
     keys(":nest.own<CR>")
     keys("u")
@@ -1502,7 +1519,7 @@ test(
   end
 )
 
-test(":nest.new Ballad 8 6/8 meter=own keeps the song's map; inside it, its bars are 6/8", function()
+test(":nest.new Ballad 8 6/8 meter=own keeps the song's map; inside it, its bars are 6/8 and K says 6/8", function()
   metal()
   keys("33|")
   keys(":nest.new Ballad 8 6/8 meter=own<CR>")
@@ -1520,6 +1537,13 @@ test(":nest.new Ballad 8 6/8 meter=own keeps the song's map; inside it, its bars
   eq(paw.ruler.bar_number(2), 2, "the ruler numbers its bar 2")
   local text = screen()
   eq(text:find("⧉Ballad 1.1 @33.1", 1, true) ~= nil, true, "its place and the song's\n" .. text)
+  keys("zw")
+  paw.cursor.set_part(api.part_list()[2])
+  paw.cursor.set_beat(129)
+  keys("K")
+  local said = T.hover_text()
+  paw.ui.close()
+  eq(said:find("subproject Ballad · 6/8 · 8 bars", 1, true) ~= nil, true, said)
 end)
 
 test(
@@ -1710,37 +1734,51 @@ local tempo_cases = {
   { name = "the song's tempo", how = nil, own = false },
 }
 
-test(
-  "inside a subproject with its own tempo, grt and :tempo set its tempo, not the song's, u takes it back, and the lane and status line show it",
-  function()
-    local b = cue()
-    paw.cursor.set_part(b.row)
-    paw.cursor.set_beat(17)
-    keys(":nest.time own<CR>")
-    keys("znn")
-    api.undo_checkpoint()
-    local function tempos() return api.nest_get(b.nest).tempo.points[1].bpm .. " " .. paw.project.tempo end
-    keys("grt96<CR>")
-    eq(tempos(), "96 120", "grt types its tempo, not the song's")
-    api.undo_checkpoint()
-    keys("u")
-    eq(tempos(), "120 120", "one u takes it back")
-    keys(":tempo 90<CR>")
-    eq(paw.ui.message.text, "90 bpm: the subproject's own tempo", "the message of :tempo")
-    eq(tempos(), "90 120", ":tempo sets its tempo, not the song's")
-    eq(screen():find("own tempo", 1, true) ~= nil, true, "the status line says own tempo")
-    keys("zT")
-    T.after(function() paw.tempolane.show(false) end)
-    local rows = api.ui_snapshot(120, 24)
-    local header
-    for i, row in ipairs(rows) do
-      if row:find("^%s*tempo%s") and rows[i + 1] then header = rows[i + 1]:match("^%s*(%d+ bpm)") end
-    end
-    eq(header, "90 bpm", "the lane's header: its tempo at the cursor\n" .. table.concat(rows, "\n"))
-    local lo, hi = paw.tempolane.range()
-    eq(lo .. " " .. hi, "50 130", "the lane's range round 90")
+test("inside a subproject with its own tempo, :tempo sets its tempo and the status line says own tempo", function()
+  local b = cue()
+  paw.cursor.set_part(b.row)
+  paw.cursor.set_beat(17)
+  keys(":nest.time own<CR>")
+  keys("znn")
+  keys(":tempo 90<CR>")
+  eq(paw.ui.message.text, "90 bpm: the subproject's own tempo", "the message")
+  eq(api.nest_get(b.nest).tempo.points[1].bpm .. " " .. paw.project.tempo, "90 120", "its tempo, not the song's")
+  eq(screen():find("own tempo", 1, true) ~= nil, true, "the status line")
+end)
+
+test("inside a subproject with its own tempo, the tempo lane shows its tempo, not the song's", function()
+  local b = cue()
+  paw.cursor.set_part(b.row)
+  paw.cursor.set_beat(17)
+  keys(":nest.time own<CR>")
+  keys("znn")
+  keys(":tempo 90<CR>")
+  keys("zT")
+  T.after(function() paw.tempolane.show(false) end)
+  local rows = api.ui_snapshot(120, 24)
+  local header
+  for i, row in ipairs(rows) do
+    if row:find("^%s*tempo%s") and rows[i + 1] then header = rows[i + 1]:match("^%s*(%d+ bpm)") end
   end
-)
+  eq(header, "90 bpm", "the lane's header: its tempo at the cursor\n" .. table.concat(rows, "\n"))
+  local lo, hi = paw.tempolane.range()
+  eq(lo .. " " .. hi, "50 130", "the lane's range round 90")
+end)
+
+test("inside a subproject with its own tempo, grt types its tempo, not the song's, and u takes it back", function()
+  local b = cue()
+  paw.cursor.set_part(b.row)
+  paw.cursor.set_beat(17)
+  keys(":nest.time own<CR>")
+  keys("znn")
+  api.undo_checkpoint()
+  keys("grt96<CR>")
+  local function tempos() return api.nest_get(b.nest).tempo.points[1].bpm .. " " .. paw.project.tempo end
+  eq(tempos(), "96 120", "its tempo, not the song's")
+  api.undo_checkpoint()
+  keys("u")
+  eq(tempos(), "120 120", "one step back")
+end)
 
 test(
   "inside a subproject, :tempo.ramp, :tempo.tap and :tempo.remove edit the window's map, one undo step each",

@@ -80,6 +80,47 @@ test("the welcome page keeps each key apart from what it does, at any width and 
   end
 end)
 
+test("parts take colours in turn, or the one they are given", function()
+  fresh()
+  local a, b = paw.add_part({ name = "a" }), paw.add_part({ name = "b" })
+  local first, second = paw.draw.part_colour(a:get(), 1), paw.draw.part_colour(b:get(), 2)
+  eq(first ~= second, true, "two parts, two colours")
+  a.color = "#123456"
+  eq(paw.draw.part_colour(a:get(), 1), "#123456", "a part's own colour wins")
+  local hue = paw.draw.hue("#123456")
+  eq(type(hue.title), "string", "shades of it are highlight groups")
+  eq(hue.title, paw.draw.hue("#123456").title, "made once")
+  eq(paw.draw.mix("#000000", "#ffffff", 0.5), "#808080", "colours mix")
+end)
+
+test("clips show their notes, and the piano roll its keyboard and velocities", function()
+  fresh()
+  local t = paw.add_part({ name = "t" })
+  local clip = t:add_clip({
+    start = 0,
+    length = 4,
+    name = "riff",
+    notes = {
+      { pitch = 60, start = 0, length = 1, velocity = 120 },
+      { pitch = 72, start = 2, length = 1, velocity = 40 },
+    },
+  })
+  paw.flush()
+  local text = screen()
+  eq(text:find("riff", 1, true) ~= nil, true, "the clip's name")
+  eq(text:find("▀", 1, true) ~= nil or text:find("▄", 1, true) ~= nil, true, "and its notes as a small roll")
+  local rows = paw.draw.miniroll(clip:notes(), 8, 2, paw.axis.new(0, 2), 0)
+  eq(#rows, 2, "a roll of as many rows as asked for")
+  eq(api.str_width(rows[1]), 8, "and as wide")
+  eq(rows[2]:sub(1, 3) ~= "   ", true, "the low note at the bottom left")
+  paw.ui.views:get("pianoroll"):edit(clip)
+  text = screen(120, 90)
+  eq(text:find("C4", 1, true) ~= nil, true, "the keyboard names its Cs")
+  eq(text:find("vel", 1, true) ~= nil, true, "velocities have a lane when there is room")
+  paw.ui.hide("pianoroll")
+  paw.ui.focus("arrange")
+end)
+
 test("a part is given a colour by name", function()
   fresh()
   local t = paw.add_part({ name = "t" })
@@ -233,6 +274,13 @@ test("colours fall back to the nearest of the 256 when the terminal has no 24-bi
   eq(draw.truecolor(), false, "the option forces 256")
   paw.opt.termcolors = "true"
   eq(draw.truecolor(), true, "or 24-bit")
+  paw.opt.termcolors = "auto"
+end)
+
+test("a highlight group that paw refused does not fail again when termcolors changes", function()
+  eq(pcall(paw.ui.hl, {}, {}), false, "a table is not a group's name")
+  -- The runner fails the test if the change of colours reports an error.
+  paw.opt.termcolors = "256"
   paw.opt.termcolors = "auto"
 end)
 

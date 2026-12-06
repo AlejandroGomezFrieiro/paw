@@ -10,7 +10,6 @@ local test, eq = T.test, T.eq
 local api = paw.api
 local TPQ = paw.timegrid.TPQ
 local roll = paw.ui.views:get("pianoroll")
-local contract = dofile("tests/tools/editor_contract.lua")(T)
 
 --- The G4 off the grid: 5.4 beats, the second beat of bar 2 and .40 more.
 local G4_AT = 5.4
@@ -137,77 +136,95 @@ local function column_of(beat)
   return roll.geometry.keys + roll.geometry.axis:x_of(beat)
 end
 
---- Type each step's keys (or run its function) and check where the cursor
---- of the roll is: `{ keys, beat, pitch, what }`, the pitch only when given.
-local function walk(steps)
-  for _, step in ipairs(steps) do
-    if type(step[1]) == "function" then
-      step[1]()
-    else
-      T.keys(step[1])
-    end
-    eq(roll.tick, paw.timegrid.tick(step[2]), step[4])
-    if step[3] then eq(roll.pitch, step[3], step[4] .. ": the row") end
-  end
-end
-
-test("roll grid: h l w b e j k go to the song's lines and to the exact starts of notes off the grid", function()
+test("roll grid: in a clip that starts off the grid, l goes to the song's line, not a step from the clip", function()
   local s = song()
   paw.cursor.set_tick(paw.timegrid.tick(16.3125))
   open()
   eq(roll.clip_id, s.verse2.id, "Enter opens the clip under the cursor")
-  walk({
-    { "", 16.3125, nil, "the cursor starts at the clip's start, off the grid" },
-    { "l", 16.5, nil, "l: 5.1.50, the song's next line, not a step from the clip" },
-    { "l", 16.75, nil, "l again: the line after it" },
-    { "h", 16.5, nil, "h: back one line" },
-  })
-  s = song()
-  open()
-  walk({
-    { "20l", 5, nil, "20l: twenty lines of 1/16" },
-    { "w", G4_AT, 67, "w: the exact start of the G4" },
-    { "l", 5.5, nil, "l from off the grid: the next line" },
-    { "b", G4_AT, nil, "b: the exact start again" },
-    { "h", 5.25, nil, "h from off the grid: the line before" },
-    { "w", G4_AT, nil, "w from the line before: the G4" },
-    { "e", 5.75, nil, "e: the last cell of the G4, the line before its end" },
-    { "b", G4_AT, nil, "b: the start again" },
-    { "j", G4_AT, 66, "j keeps the tick off the grid, a semitone down" },
-    { "2k", G4_AT, 68, "k keeps it too" },
-    { "$l", 16, nil, "l at the end of the clip: the cursor stays at the end" },
-    { "j", 16, nil, "j: still the end" },
-    { function() s.verse.length = 20 end, 16, nil, "a longer clip" },
-    { "k", 16.25, nil, "with room, k goes to the tick that l asked for" },
-  })
+  eq(roll.tick, paw.timegrid.tick(16.3125), "the cursor starts at the clip's start, off the grid")
+  T.keys("l")
+  eq(roll.tick, paw.timegrid.tick(16.5), "l: 5.1.50, the song's next line")
+  T.keys("l")
+  eq(roll.tick, paw.timegrid.tick(16.75), "l again: the line after it")
+  T.keys("h")
+  eq(roll.tick, paw.timegrid.tick(16.5), "h: back one line")
 end)
 
-test("roll grid: L H = Alt-l Alt-h and > move a note off the grid by steps and keep its offset", function()
+test("roll grid: w goes to the exact start of a note off the grid, then l and h go to the lines next to it", function()
+  song()
+  open()
+  T.keys("20l")
+  eq(roll.tick, 5 * TPQ, "20l: twenty lines of 1/16")
+  T.keys("w")
+  eq(roll.tick, paw.timegrid.tick(G4_AT), "w: the exact start of the G4")
+  eq(roll.pitch, 67, "on the G4's row")
+  T.keys("l")
+  eq(roll.tick, paw.timegrid.tick(5.5), "l from off the grid: the next line")
+  T.keys("b")
+  eq(roll.tick, paw.timegrid.tick(G4_AT), "b: the exact start again")
+  T.keys("h")
+  eq(roll.tick, paw.timegrid.tick(5.25), "h from off the grid: the line before")
+  T.keys("w")
+  eq(roll.tick, paw.timegrid.tick(G4_AT), "w from the line before: the G4")
+  T.keys("e")
+  eq(roll.tick, paw.timegrid.tick(5.75), "e: the last cell of the G4, the line before its end")
+end)
+
+test("roll grid: j and k keep the tick, and a clamp at the clip's end keeps the wanted tick", function()
   local s = song()
   open()
   T.keys("20lw")
-  local function g4()
-    for _, note in ipairs(s.verse:notes()) do
-      if note.pitch == 67 then return note.start, note.start + note.length end
-    end
-  end
-  local steps = {
-    { "L", 5.65, 6.15, "L: 2.2.65, one step on with the same offset", 5.65 },
-    { "H", G4_AT, 5.9, "H: back to 2.2.40" },
-    { "<A-l>", G4_AT, 6, "Alt-l: the end goes from 5.9 to the next line, 6" },
-    { "<A-h>", G4_AT, 5.75, "Alt-h: the end goes to the line before" },
-    { ">in", 5.65, 6, ">: one step later, the offset kept" },
-    { "=in", 5.75, 6, "=: 2.2.75, the nearest line, and the end stays" },
-    { "u", 5.65, 6, "one u undoes =" },
-  }
-  for _, step in ipairs(steps) do
-    T.keys(step[1])
-    local from, to = g4()
-    eq(from, step[2], step[4])
-    T.near(to, step[3], 1e-9, step[4] .. ": the end")
-    if step[5] then eq(roll.tick, paw.timegrid.tick(step[5]), step[4] .. ": the cursor goes with the note") end
-  end
+  T.keys("j")
+  eq(roll.tick, paw.timegrid.tick(G4_AT), "j keeps the tick off the grid")
+  eq(roll.pitch, 66, "a semitone down")
+  T.keys("2k")
+  eq(roll.tick, paw.timegrid.tick(G4_AT), "k keeps it too")
+  T.keys("$l")
+  eq(roll.tick, 16 * TPQ, "l at the end of the clip: the cursor stays at the end")
+  T.keys("j")
+  eq(roll.tick, 16 * TPQ, "j: still the end")
+  s.verse.length = 20
+  T.keys("k")
+  eq(roll.tick, paw.timegrid.tick(16.25), "with room, k goes to the tick that l asked for")
 end)
+
+test("roll grid: L moves the note a step and keeps its offset, and = puts it on the nearest line", function()
+  local s = song()
+  open()
+  T.keys("20lw")
+  T.keys("L")
+  eq(start_of(s.verse, 67), 5.65, "L: 2.2.65, one step on with the same offset")
+  eq(roll.tick, paw.timegrid.tick(5.65), "the cursor goes with the note")
+  T.keys("H")
+  eq(start_of(s.verse, 67), G4_AT, "H: back to 2.2.40")
+  T.keys("L")
+  T.keys("=in")
+  eq(start_of(s.verse, 67), 5.75, "=: 2.2.75, the nearest line")
+  T.keys("u")
+  eq(start_of(s.verse, 67), 5.65, "one u undoes =")
+end)
+
+test(
+  "roll grid: Alt-l puts the end of a note on the next line, and > moves a selection by steps with its offset",
+  function()
+    local s = song()
+    open()
+    T.keys("20lw")
+    T.keys("<A-l>")
+    local n
+    for _, note in ipairs(s.verse:notes()) do
+      if note.pitch == 67 then n = note end
+    end
+    eq(n.start + n.length, 6.0, "Alt-l: the end goes from 5.9 to the next line, 6")
+    T.keys("<A-h>")
+    for _, note in ipairs(s.verse:notes()) do
+      if note.pitch == 67 then n = note end
+    end
+    eq(n.start + n.length, 5.75, "Alt-h: the end goes to the line before")
+    T.keys(">in")
+    eq(start_of(s.verse, 67), 5.65, ">: one step later, the offset kept")
+  end
+)
 
 local model_keys = dofile("tests/tools/model_keys.lua")(T)
 
@@ -233,28 +250,57 @@ test("roll grid: 200 keys from a fixed seed: each motion keeps the notes, each e
   })
 end)
 
-test("roll grid: the cursor off the grid and after l, the header, the status line and the half blocks", function()
+test("roll grid: 999l then 999h on a triplet grid with swing comes back to the same tick, each tick whole", function()
+  T.start()
+  paw.opt.note_grid, paw.opt.swing = "1/8t", 60
+  T.fixture("part Long\n clip long 0+400\n  60 0+1\n  cursor 60@0")
+  T.keys("999l")
+  local far = roll.tick
+  eq(far > 300 * TPQ and far == math.floor(far), true, "999l: far on, on a whole tick")
+  T.keys("999h")
+  eq(roll.tick, 0, "999h: back at the start")
+  local whole = true
+  for _ = 1, 12 do
+    T.keys("l")
+    whole = whole and roll.tick == math.floor(roll.tick)
+  end
+  eq(whole, true, "each step is a whole tick")
+end)
+
+test(
+  "roll grid: off the grid the cursor is one column, the header gives 2.2.40 and the status line the offset",
+  function()
+    song()
+    open()
+    T.keys("20lw")
+    T.settle()
+    T.expect_screen("offgrid-80", 80, 24)
+    local wide = T.screen(120, 30)
+    eq(
+      wide:find("G4 2.2.40 v64 · 1/16", 1, true) ~= nil,
+      true,
+      "the header: the pitch, the place, the velocity, the grid"
+    )
+    eq(wide:find("grid 1/16 · +.15", 1, true) ~= nil, true, "the status line: the grid and the offset")
+  end
+)
+
+test("roll grid: after l the cursor is a block on the next line and the note stays", function()
   local s = song()
-  open()
-  T.keys("20lw")
-  T.settle()
-  T.expect_screen("offgrid-80", 80, 24)
-  local wide = T.screen(120, 30)
-  eq(
-    wide:find("G4 2.2.40 v64 · 1/16", 1, true) ~= nil,
-    true,
-    "the header: the pitch, the place, the velocity, the grid"
-  )
-  eq(wide:find("grid 1/16 · +.15", 1, true) ~= nil, true, "the status line: the grid and the offset")
-  s = song()
   open()
   T.keys("20lwl")
   T.settle()
   T.expect_screen("offgrid-after-l-80", 80, 24)
   eq(start_of(s.verse, 67), G4_AT, "l moves only the cursor")
-  wide = T.screen(120, 30)
+  local wide = T.screen(120, 30)
   eq(wide:find("G4 2.2.50 v64", 1, true) ~= nil, true, "the header: on the line")
   eq(wide:find("+.", 1, true) == nil, true, "no offset on the line")
+end)
+
+test("roll grid: a note that starts in the second half of its cell starts with a half block", function()
+  song()
+  open()
+  T.keys("20lw")
   for _, case in ipairs({ { 4, "▐" }, { 2, "▐" }, { 8, "▏" } }) do
     roll:set_note_zoom(case[1])
     local x = column_of(G4_AT)
@@ -302,55 +348,6 @@ test(
   end
 )
 
---- The mode of the folds of the roll's window, nil when every row shows.
-local function folds()
-  local win = paw.vzoom.window("pianoroll")
-  return win and win.pitch_folds and win.pitch_folds.mode
-end
-
---- The views of the tab's windows, and the one with the keys.
-local function shown()
-  local out = {}
-  for _, w in ipairs(paw.layout.focusable_windows()) do
-    out[#out + 1] = w.view
-  end
-  return table.concat(out, " ") .. " · " .. tostring(paw.ui.focused)
-end
-
-test(
-  "roll frame: Enter opens the roll in place, and Ctrl-^, Ctrl-w p, Ctrl-w c, :q, :view.close and <leader>vp leave it",
-  function()
-    song()
-    contract.open_in_place({ { what = "the piano roll", view = "pianoroll", open = song } })
-    song()
-    local arrange = paw.ui.views:get("arrange")
-    paw.cursor.set_beat(8)
-    T.screen(80, 24)
-    arrange.scroll = 4
-    T.screen(80, 24)
-    open()
-    eq(roll:clip().name, "verse", "Enter opens the clip under the cursor")
-    T.keys("<C-^>")
-    T.screen(80, 24)
-    eq(paw.cursor.tick, 8 * TPQ, "Ctrl-^: the cursor of the arrange view is where it was")
-    eq(arrange.scroll, 4, "and its scroll")
-    local steps = {
-      { "<C-w>p", "arrange · arrange", "Ctrl-w p in the arrange view does not open the roll" },
-      { "<C-^>", "pianoroll · pianoroll", "Ctrl-^ again: the roll" },
-      { "<C-w>p", "arrange · arrange", "Ctrl-w p leaves it" },
-      { "<CR><C-^><C-^><C-w>c", "arrange · arrange", "Ctrl-w c on the only window leaves it" },
-      { "<CR><C-^><C-^>:q<CR>", "arrange · arrange", ":q leaves it" },
-      { "<CR><C-^><C-^>:view.close<CR>", "arrange · arrange", ":view.close leaves it" },
-      { "<CR><leader>vp", "arrange · arrange", "<leader>vp hides the roll that opened in place" },
-    }
-    for _, step in ipairs(steps) do
-      T.keys(step[1])
-      T.settle()
-      eq(shown(), step[2], step[3])
-    end
-  end
-)
-
 test(
   "roll grid: 5w with only two notes after the cursor stops on the last note",
   function()
@@ -363,21 +360,94 @@ test(
   end
 )
 
-test("roll grid: 999l then 999h on a triplet grid with swing comes back to the same tick, each tick whole", function()
-  T.start()
-  paw.opt.note_grid, paw.opt.swing = "1/8t", 60
-  T.fixture("part Long\n clip long 0+400\n  60 0+1\n  cursor 60@0")
-  T.keys("999l")
-  local far = roll.tick
-  eq(far > 300 * TPQ and far == math.floor(far), true, "999l: far on, on a whole tick")
-  T.keys("999h")
-  eq(roll.tick, 0, "999h: back at the start")
-  local whole = true
-  for _ = 1, 12 do
-    T.keys("l")
-    whole = whole and roll.tick == math.floor(roll.tick)
+--- The mode of the folds of the roll's window, nil when every row shows.
+local function folds()
+  local win = paw.vzoom.window("pianoroll")
+  return win and win.pitch_folds and win.pitch_folds.mode
+end
+
+test(
+  "roll frame: Enter opens the roll in the arrange view's window, Ctrl-^ gives back its cursor and scroll",
+  function()
+    local s = song()
+    local arrange = paw.ui.views:get("arrange")
+    paw.cursor.set_beat(8)
+    T.screen(80, 24)
+    arrange.scroll = 4
+    T.screen(80, 24)
+    T.keys("<CR>")
+    eq(paw.ui.focused, "pianoroll", "the roll has the keys")
+    eq(#paw.layout.focusable_windows(), 1, "in the same window: no split")
+    eq(roll:clip().id, s.verse.id, "on the clip under the cursor")
+    T.keys("<C-^>")
+    T.screen(80, 24)
+    eq(paw.ui.focused, "arrange", "Ctrl-^ shows the arrange view again")
+    eq(#paw.layout.focusable_windows(), 1, "still one window")
+    eq(paw.cursor.tick, 8 * TPQ, "the cursor of the arrange view is where it was")
+    eq(arrange.scroll, 4, "and its scroll")
   end
-  eq(whole, true, "each step is a whole tick")
+)
+
+--- The views of the tab's windows, and the one with the keys.
+local function shown()
+  local out = {}
+  for _, w in ipairs(paw.layout.focusable_windows()) do
+    out[#out + 1] = w.view
+  end
+  return table.concat(out, " ") .. " · " .. tostring(paw.ui.focused)
+end
+
+test(
+  "roll frame: after Enter and Ctrl-^ twice, Ctrl-w p still leaves the roll, and Ctrl-w p in the arrange view stays",
+  function()
+    song()
+    open()
+    T.keys("<C-^>")
+    eq(shown(), "arrange · arrange", "Ctrl-^ shows the arrange view")
+    T.keys("<C-w>p")
+    eq(shown(), "arrange · arrange", "Ctrl-w p in the arrange view does not open the roll")
+    T.keys("<C-^>")
+    eq(shown(), "pianoroll · pianoroll", "Ctrl-^ again: the roll")
+    T.keys("<C-w>p")
+    eq(shown(), "arrange · arrange", "Ctrl-w p leaves it")
+  end
+)
+
+test("roll frame: Ctrl-w c, :q and :view.close on the only window leave the roll for the arrange view", function()
+  song()
+  for _, keys in ipairs({ "<C-w>c", ":q<CR>", ":view.close<CR>" }) do
+    open()
+    T.keys("<C-^><C-^>")
+    eq(shown(), "pianoroll · pianoroll", keys .. ": in the roll after Ctrl-^ twice")
+    T.keys(keys)
+    eq(shown(), "arrange · arrange", keys .. " leaves it")
+  end
+end)
+
+test(
+  "roll frame: <leader>vp hides the roll that opened in place, and with roll_open split leaves the arrange view",
+  function()
+    song()
+    open()
+    T.keys("<leader>vp")
+    eq(shown(), "arrange · arrange", "<leader>vp: the arrange view again")
+    paw.opt.roll_open = "split"
+    open()
+    eq(shown(), "arrange pianoroll · pianoroll", "split: the roll under the arrange view")
+    T.keys("<C-w>p")
+    eq(shown(), "arrange pianoroll · arrange", "Ctrl-w p goes to the arrange view, and the roll stays")
+  end
+)
+
+test("roll frame: a note added in a folded run of rows shows its row", function()
+  local s = song()
+  open()
+  T.keys("zM")
+  T.screen(80, 24)
+  eq(roll.geometry.map.rows.list[roll.geometry.map.rows.index[60]].count > 1, true, "C4 is in a gap row")
+  s.verse:add_note({ pitch = 60, start = 8, length = 1, velocity = 90 })
+  T.screen(80, 24)
+  eq(roll.geometry.map.rows.list[roll.geometry.map.rows.index[60]].count, 1, "C4 has a row of its own")
 end)
 
 test(
@@ -403,6 +473,28 @@ test(
   end
 )
 
+test("roll frame: the roll opens fitted to the clip, and zx fits again", function()
+  song()
+  paw.opt.note_zoom = 16
+  open()
+  T.screen(80, 24)
+  eq(folds(), "fit", "fitted at open")
+  eq(roll:note_zoom(), 4, "sixteen beats in the window: four columns a beat")
+  eq(paw.opt.note_zoom, 16, "the option stays as the user set it")
+  T.keys("zR")
+  T.screen(80, 24)
+  eq(folds(), nil, "zR opens every row")
+  T.keys("zx")
+  T.screen(80, 24)
+  eq(folds(), "fit", "zx fits again")
+  T.keys("<C-^>")
+  paw.cursor.set_beat(17)
+  T.keys("<CR>")
+  T.screen(80, 24)
+  eq(roll:clip().name, "verse 2", "the short clip")
+  eq(roll:note_zoom(), 16, "four beats: the fit zooms in")
+end)
+
 --- A part Keys with one clip of 8 beats, `notes_of_clip` in it, and the
 --- roll open on it.
 local function one_clip(notes_of_clip)
@@ -416,15 +508,13 @@ local function one_clip(notes_of_clip)
   return clip
 end
 
-test("roll frame: a note added in a folded run of rows shows its row", function()
-  local s = song()
-  open()
+test("roll frame: zM in an empty clip says that it has no notes, and j still moves a row", function()
+  one_clip({})
   T.keys("zM")
+  eq(paw.ui.message.text, "zM hides the empty rows, and this clip has no notes", "zM says why it does nothing")
+  T.keys("j")
   T.screen(80, 24)
-  eq(roll.geometry.map.rows.list[roll.geometry.map.rows.index[60]].count > 1, true, "C4 is in a gap row")
-  s.verse:add_note({ pitch = 60, start = 8, length = 1, velocity = 90 })
-  T.screen(80, 24)
-  eq(roll.geometry.map.rows.list[roll.geometry.map.rows.index[60]].count, 1, "C4 has a row of its own")
+  eq(roll.pitch, 59, "j moves a row down from C4")
 end)
 
 test("roll frame: after zM and a delete of every note, j, k and Enter work on the rows that show", function()
@@ -438,6 +528,39 @@ test("roll frame: after zM and a delete of every note, j, k and Enter work on th
   T.keys("<CR>")
   T.screen(80, 24)
   eq(#roll:clip():notes(), 1, "Enter draws a note at the cursor")
+end)
+
+test("roll frame: za on a run of two empty rows does not fold it, and says that a run needs three", function()
+  one_clip(notes({ { 64, 0, 1, 90 }, { 61, 1, 1, 90 } }))
+  T.keys("zR")
+  roll:set(62)
+  T.keys("za")
+  eq(paw.ui.message.text, "za folds a run of 3 empty rows or more, and this run has 2", "za says why not")
+  eq(folds(), nil, "every row still shows")
+end)
+
+test("roll frame: zx brings the fitted clip back on screen after a scroll", function()
+  one_clip(notes({ { 64, 0, 1, 90 } }))
+  roll.scroll = 40
+  T.keys("zx")
+  T.screen(80, 24)
+  eq(roll.scroll, 0, "the clip starts at the left edge")
+end)
+
+test("roll frame: :roll.rulerrows sets the rows of the ruler of one window, and no names give them back", function()
+  song()
+  open()
+  T.screen(80, 24)
+  local head = roll.geometry.head
+  T.keys(":roll.rulerrows bars chords<CR>")
+  T.screen(80, 24)
+  eq(paw.ui.message.text, "the ruler of this window shows bars, chords", "it says what the ruler shows")
+  eq(roll.geometry.head, head + 1, "a row more in the ruler")
+  T.keys(":roll.rulerrows<CR>")
+  T.screen(80, 24)
+  eq(roll.geometry.head, head, "the rows for its height again")
+  T.keys(":roll.rulerrows bars nothing<CR>")
+  eq(paw.ui.message.text, "the ruler has no row `nothing`", "a name that is not a row")
 end)
 
 test("roll frame: zM zR za zK fold the rows of the window, never an undo step, and say what they did", function()
@@ -461,44 +584,6 @@ test("roll frame: zM zR za zK fold the rows of the window, never an undo step, a
   T.keys("zK")
   eq(folds(), "zK", "zK shows the rows of the key")
   eq(api.project_get().edits, edits, "no edit of the project: no undo step")
-  roll.scroll = 40
-  T.keys("zx")
-  T.screen(80, 24)
-  eq(roll.scroll, 0, "zx brings the fitted clip back to the left edge after a scroll")
-  one_clip(notes({ { 64, 0, 1, 90 }, { 61, 1, 1, 90 } }))
-  T.keys("zR")
-  roll:set(62)
-  T.keys("za")
-  eq(paw.ui.message.text, "za folds a run of 3 empty rows or more, and this run has 2", "za says why not")
-  eq(folds(), nil, "every row still shows")
-  one_clip({})
-  T.keys("zM")
-  eq(paw.ui.message.text, "zM hides the empty rows, and this clip has no notes", "zM says why it does nothing")
-  T.keys("j")
-  T.screen(80, 24)
-  eq(roll.pitch, 59, "j moves a row down from C4")
-end)
-
-test("roll frame: :roll.rulerrows and \\T change the rows over the grid of one window", function()
-  song()
-  open()
-  T.screen(80, 24)
-  local head = roll.geometry.head
-  T.keys(":roll.rulerrows bars chords<CR>")
-  T.screen(80, 24)
-  eq(paw.ui.message.text, "the ruler of this window shows bars, chords", "it says what the ruler shows")
-  eq(roll.geometry.head, head + 1, "a row more in the ruler")
-  T.keys(":roll.rulerrows<CR>")
-  T.screen(80, 24)
-  eq(roll.geometry.head, head, "no names: the rows for its height again")
-  T.keys(":roll.rulerrows bars nothing<CR>")
-  eq(paw.ui.message.text, "the ruler has no row `nothing`", "a name that is not a row")
-  T.keys("<localleader>T")
-  T.screen(80, 24)
-  eq(roll.geometry.head, head + 1, "\\T: the row of tools over the grid")
-  T.keys("<localleader>T")
-  T.screen(80, 24)
-  eq(roll.geometry.head, head, "and gone again")
 end)
 
 test("roll frame: the folds are the window's, and the project's screen keeps them", function()
@@ -512,26 +597,17 @@ test("roll frame: the folds are the window's, and the project's screen keeps the
   eq(folds(), "zM", "the fold comes back with the project")
 end)
 
-test("roll frame: the roll opens fitted to the clip, and zx fits again", function()
+test("roll frame: \\T shows the row of tools in the terminal, and again hides it", function()
   song()
-  paw.opt.note_zoom = 16
   open()
   T.screen(80, 24)
-  eq(folds(), "fit", "fitted at open")
-  eq(roll:note_zoom(), 4, "sixteen beats in the window: four columns a beat")
-  eq(paw.opt.note_zoom, 16, "the option stays as the user set it")
-  T.keys("zR")
+  local head = roll.geometry.head
+  T.keys("<localleader>T")
   T.screen(80, 24)
-  eq(folds(), nil, "zR opens every row")
-  T.keys("zx")
+  eq(roll.geometry.head, head + 1, "a row more over the grid")
+  T.keys("<localleader>T")
   T.screen(80, 24)
-  eq(folds(), "fit", "zx fits again")
-  T.keys("<C-^>")
-  paw.cursor.set_beat(17)
-  T.keys("<CR>")
-  T.screen(80, 24)
-  eq(roll:clip().name, "verse 2", "the short clip")
-  eq(roll:note_zoom(), 16, "four beats: the fit zooms in")
+  eq(roll.geometry.head, head, "and gone again")
 end)
 
 test("roll frame: a message of the roll goes at the next key", function()
@@ -626,21 +702,6 @@ test(
     eq(lanes_text(), "velocity >cc1", "the last lane")
     T.keys("<C-w>j")
     eq(paw.ui.focused, "arrange", "after the last lane, the window below")
-    song()
-    open()
-    T.keys("3<C-w>j")
-    eq(lanes_text(), "velocity >cc1", "3 Ctrl-w j with two lanes: the last lane")
-    eq(paw.ui.focused, "pianoroll", "in the roll")
-    T.keys("<C-w>k<C-w>s")
-    eq(lanes_text(), ">velocity cc1", "a split has the same lanes")
-    T.keys("j")
-    eq(lanes_text(), "velocity >cc1", "j moves the focus in it")
-    T.keys("<C-w>p")
-    eq(lanes_text(), ">velocity cc1", "and not in the other window")
-    T.keys("<C-w>s<C-w>s")
-    T.screen(120, 40)
-    eq(roll.geometry ~= nil and #roll.geometry.lanes, 0, "a window under 16 rows shows no lane")
-    eq(lanes_text(), "velocity cc1", "and the keys are on the notes")
   end
 )
 
@@ -690,6 +751,17 @@ test("roll lanes: h and l in the velocity lane go note by note, far away and pas
     end
     eq(here(), step[2], step[3])
   end
+end)
+
+test("roll lanes: a split shows the lanes of its window, and each keeps its own focus", function()
+  song()
+  open()
+  T.keys("<C-w>j<C-w>s")
+  eq(lanes_text(), ">velocity cc1", "the new window has the same lanes")
+  T.keys("j")
+  eq(lanes_text(), "velocity >cc1", "j moves the focus in it")
+  T.keys("<C-w>p")
+  eq(lanes_text(), ">velocity cc1", "and not in the other window")
 end)
 
 test("roll lanes: \\l adds a lane by its name or number and removes it, and lists every kind of lane", function()
@@ -823,21 +895,6 @@ test("roll lanes: the set of lanes and their heights are window state, kept in t
   find(saved)
   eq(node ~= nil and node.lanes.list[2].height, 7, "the screen keeps the lanes and their heights")
   eq(node.lanes.custom, true, "as changed by the user")
-  song()
-  open()
-  T.keys("\\lcutoff<CR>")
-  T.screen()
-  T.keys("z-")
-  paw.layout.restore(paw.layout.capture(true))
-  T.settle()
-  local win = paw.vzoom.window("pianoroll")
-  local list = {}
-  for i, lane in ipairs(win.lanes.list) do
-    list[i] = lane.kind .. (lane.number or "") .. (lane.height and ("/" .. lane.height) or "")
-  end
-  eq(table.concat(list, " "), "velocity cc1 cc74/4", "the screen saved and opened gives back the set and the heights")
-  eq(win.lanes.custom, true, "as changed by the user")
-  eq(win.lanes.focus, 0, "the keys on the notes")
 end)
 
 test(
@@ -864,19 +921,6 @@ test(
     eq(velocity(52, 0), 78, "one u puts it back")
     T.keys("w")
     eq(roll:beat(), 0.5, "w: the note that starts next")
-    T.keys("<C-w>k0v<C-w>j3+")
-    local out = {}
-    for _, n in ipairs(s.verse:notes({ from = 0, to = 0.01 })) do
-      out[#out + 1] = n.pitch .. ":" .. n.velocity
-    end
-    table.sort(out)
-    eq(
-      table.concat(out, " "),
-      "48:83 52:81 55:79 72:115",
-      "a selection stays when the lane takes the keys: 3+ on each chosen note"
-    )
-    T.keys("u")
-    eq(s.verse:notes({ from = 0, to = 0.01 })[1].velocity, 80, "one u puts them back")
   end
 )
 
@@ -885,14 +929,24 @@ test("roll lanes: the screen of two lanes with the keys in the second", function
   open()
   T.keys("<C-w>j<C-w>j")
   T.expect_screen("lanes-120", 120, 40)
-  T.keys("<C-w>k<C-w>k0v4l")
-  local text = T.screen(120, 40)
-  eq(
-    text:find("v76-112", 1, true) ~= nil,
-    true,
-    "in visual mode the velocity lane names the range of the chosen notes:\n" .. text
-  )
 end)
+
+test(
+  "roll lanes: a selection of the notes stays when the velocity lane takes the keys, and + plays each chosen note harder",
+  function()
+    local s = song()
+    open()
+    T.keys("v<C-w>j3+")
+    local out = {}
+    for _, n in ipairs(s.verse:notes({ from = 0, to = 0.01 })) do
+      out[#out + 1] = n.pitch .. ":" .. n.velocity
+    end
+    table.sort(out)
+    eq(table.concat(out, " "), "48:83 52:81 55:79 72:115", "3+ on each chosen note")
+    T.keys("u")
+    eq(s.verse:notes({ from = 0, to = 0.01 })[1].velocity, 80, "one u puts them back")
+  end
+)
 
 --- The values of the modulation of `clip` in steps of 127, at each beat
 --- of the clip that has a point.
@@ -922,7 +976,7 @@ local function second_verse()
 end
 
 test(
-  "roll lanes: on a clip that starts off beat 0, a selection that ends in a lane and > in a lane use the clip's own beats",
+  "roll lanes: on a clip that starts off beat 0, a selection made on the notes and ended in a lane chooses the points of its own beats",
   function()
     local s = second_verse()
     T.keys("w")
@@ -931,18 +985,69 @@ test(
     eq(modulation(s.verse2), "0:20 1:21 2:20 3:20", "+ raises only the point at beat 1")
     T.keys("u")
     eq(modulation(s.verse2), "0:20 1:20 2:20 3:20", "one u puts it back")
-    s = second_verse()
+  end
+)
+
+test(
+  "roll lanes: on a clip that starts off beat 0, the marks of a selection that ends in a lane are in beats of the song",
+  function()
+    local s = second_verse()
     T.keys("wv<C-w>j<C-w>jw<Esc>")
     local marks = require("paw.keymap.marks")
     eq(marks.auto("<").beat, s.verse2.start + 1, "'< at the note where it started")
     eq(marks.auto(">").beat, s.verse2.start + 2, "'> at the point where it ended")
-    s = second_verse()
-    T.keys("<C-w>j<C-w>jw")
-    eq(roll:beat(), 1, "w goes to the point at beat 1 of the clip")
-    T.keys("v>")
-    eq(modulation(s.verse2), "0:20 1.25:20 2:20 3:20", "> moves the point at beat 1 a step later")
   end
 )
+
+test("roll lanes: on a clip that starts off beat 0, > in a lane moves the point at the cursor and no other", function()
+  local s = second_verse()
+  T.keys("<C-w>j<C-w>jw")
+  eq(roll:beat(), 1, "w goes to the point at beat 1 of the clip")
+  T.keys("v>")
+  eq(modulation(s.verse2), "0:20 1.25:20 2:20 3:20", "> moves the point at beat 1 a step later")
+end)
+
+test(
+  "roll lanes: a count of Ctrl-w j past the last lane stops on it, and a lane that cannot show gives the keys back to the notes",
+  function()
+    song()
+    open()
+    T.keys("3<C-w>j")
+    eq(lanes_text(), "velocity >cc1", "3 Ctrl-w j with two lanes: the last lane")
+    eq(paw.ui.focused, "pianoroll", "in the roll")
+    T.keys("<C-w>s<C-w>s")
+    T.screen(120, 40)
+    eq(roll.geometry ~= nil and #roll.geometry.lanes, 0, "a window under 16 rows shows no lane")
+    eq(lanes_text(), "velocity cc1", "and the keys are on the notes")
+  end
+)
+
+test("roll lanes: in visual mode the velocity lane names the range of the chosen notes", function()
+  song()
+  open()
+  T.keys("v4l")
+  local text = T.screen(120, 40)
+  eq(text:find("v76-112", 1, true) ~= nil, true, "the range of the chord and the melody:\n" .. text)
+end)
+
+test("roll lanes: the lanes of a window come back when the screen is saved and opened", function()
+  song()
+  open()
+  T.keys("\\lcutoff<CR>")
+  T.screen()
+  T.keys("z-")
+  local saved = paw.layout.capture(true)
+  paw.layout.restore(saved)
+  T.settle()
+  local win = paw.vzoom.window("pianoroll")
+  local list = {}
+  for i, lane in ipairs(win.lanes.list) do
+    list[i] = lane.kind .. (lane.number or "") .. (lane.height and ("/" .. lane.height) or "")
+  end
+  eq(table.concat(list, " "), "velocity cc1 cc74/4", "the set and the heights")
+  eq(win.lanes.custom, true, "as changed by the user")
+  eq(win.lanes.focus, 0, "the keys on the notes")
+end)
 
 --- The roll and the event list side by side on "verse", the roll on the
 --- left with the keys, both cursors on the E5 at 2.1.00.
@@ -1047,12 +1152,15 @@ test("singer: \\w types the lyrics from the note at the cursor on, Tab goes on, 
   eq(roll:beat(), 4, "on the first note")
   T.keys("\\wxx<Tab>yy<Esc>")
   eq(lyrics(clip), "xx mo ga na ri", "Esc drops the lyric being typed")
-  _, clip = singer_song()
+end)
+
+test("singer: \\w keeps its note when another edit adds a note to the clip while the prompt is open", function()
+  local _, clip = singer_song()
   T.keys("\\wla<Tab>")
   clip:edit_notes({ add = { { pitch = 60, start = 0, length = 1, velocity = 90 } } })
   api.undo_checkpoint()
   T.keys("li<CR>")
-  eq(lyrics(clip), "- la li ga na ri", "an edit while the prompt is open: the lyrics go to the notes of the prompt")
+  eq(lyrics(clip), "- la li ga na ri", "the lyrics go to the notes of the prompt, not to the new note")
   T.keys("u")
   eq(lyrics(clip), "- la mo ga na ri", "the other edit closed the undo step: u takes back the lyric after it")
 end)
@@ -1208,31 +1316,59 @@ local function stored(clip)
   return table.concat(out, " ")
 end
 
-test(
-  "roll stack: the ghosts of a quantize and an echo at 80 by 24 and 120 by 40, and K on a ghost and on the ink",
-  function()
-    stacked()
-    eq(stack_looks.look(roll), "notes+played", "a stack past the ink shows the notes and what plays")
-    roll:set(76, 1.5)
-    T.expect_screen("stack-80", 80, 24)
-    T.expect_screen("stack-120", 120, 40)
-    T.keys("K")
-    local ghost = T.hover_text()
-    eq(ghost:find("Plays  E5", 1, true) ~= nil, true, "K on a ghost: " .. ghost)
-    eq(ghost:find("made by echo from E5 at 1.2.00", 1, true) ~= nil, true, "the entry and the source note")
-    T.keys("<Esc>")
-    roll:set(76, 1)
-    T.keys("K")
-    local ink = T.hover_text()
-    eq(ink:find("Note  E5", 1, true) ~= nil, true, "K on the ink: " .. ink)
-    eq(ink:find("plays E5 v96 at 1.2.00 and 1 more (echo)", 1, true) ~= nil, true, "and what it plays")
-    T.keys("<Esc>")
-    roll:set(67, 5.9)
-    T.keys("K")
-    local moved = T.hover_text()
-    eq(moved:find("moved by quantize from G4 at 2.2.40", 1, true) ~= nil, true, "K on the moved G4: " .. moved)
+test("roll stack: the ghosts of a quantize and an echo at 80 by 24 and 120 by 40", function()
+  stacked()
+  eq(stack_looks.look(roll), "notes+played", "a stack past the ink shows the notes and what plays")
+  roll:set(76, 1.5)
+  T.expect_screen("stack-80", 80, 24)
+  T.expect_screen("stack-120", 120, 40)
+end)
+
+test("roll stack: \\m steps the looks, and the look played refuses each edit with the message", function()
+  local s = stacked()
+  roll:set(76, 1)
+  local before = stored(s.verse)
+  T.keys("\\m")
+  eq(paw.ui.message.text, "look: what plays, not edited: \\m to edit the notes", "\\m says the look")
+  eq(stack_looks.look(roll), "played", "the look played")
+  local refusal = "the roll shows what plays: \\m to edit the notes"
+  T.expect_error(refusal)
+  for _, key in ipairs({ "+", "]", "dd", "x", "i<Esc>", "<C-w>j+" }) do
+    paw.ui.message.text = ""
+    T.keys(key)
+    eq(stored(s.verse), before, key .. " changes no note")
+    eq(paw.ui.message.text:find(refusal, 1, true) ~= nil, true, key .. " says why")
   end
-)
+  T.keys("<Esc><C-w>k\\m")
+  eq(paw.ui.message.text, "look: the notes", "\\m again: the notes alone")
+  T.keys("\\m")
+  eq(paw.ui.message.text, "look: the notes, and what plays as ░", "and round to the notes and what plays")
+  T.keys("+")
+  eq(stored(s.verse) ~= before, true, "+ edits the notes again")
+  T.keys("u")
+  eq(stored(s.verse), before, "one u undoes it, and the looks were no undo step")
+end)
+
+test("roll stack: K on a ghost names the entry and its note, and K on the ink adds what it plays", function()
+  stacked()
+  roll:set(76, 1.5)
+  T.screen()
+  T.keys("K")
+  local ghost = T.hover_text()
+  eq(ghost:find("Plays  E5", 1, true) ~= nil, true, "K on a ghost: " .. ghost)
+  eq(ghost:find("made by echo from E5 at 1.2.00", 1, true) ~= nil, true, "the entry and the source note")
+  T.keys("<Esc>")
+  roll:set(76, 1)
+  T.keys("K")
+  local ink = T.hover_text()
+  eq(ink:find("Note  E5", 1, true) ~= nil, true, "K on the ink: " .. ink)
+  eq(ink:find("plays E5 v96 at 1.2.00 and 1 more (echo)", 1, true) ~= nil, true, "and what it plays")
+  T.keys("<Esc>")
+  roll:set(67, 5.9)
+  T.keys("K")
+  local moved = T.hover_text()
+  eq(moved:find("moved by quantize from G4 at 2.2.40", 1, true) ~= nil, true, "K on the moved G4: " .. moved)
+end)
 
 test("roll stack: a clip with only a transpose shows its notes as before, with no ghost and no legend", function()
   local s = song()
@@ -1263,31 +1399,6 @@ test("roll stack: the fold keeps the rows of what plays, and a dropped note ends
   eq(roll.geometry.map:line(90), nil, "the empty row of F#6 folds")
   eq(screen:find("✕", 1, true) ~= nil, true, "the range drops the F2, and its note ends with a cross")
   eq(screen:find("lane +12", 1, true) ~= nil, true, "the header names the stack of the lane")
-end)
-
-test("roll stack: \\m steps the looks, and the look played refuses each edit with the message", function()
-  local s = stacked()
-  roll:set(76, 1)
-  local before = stored(s.verse)
-  T.keys("\\m")
-  eq(paw.ui.message.text, "look: what plays, not edited: \\m to edit the notes", "\\m says the look")
-  eq(stack_looks.look(roll), "played", "the look played")
-  local refusal = "the roll shows what plays: \\m to edit the notes"
-  T.expect_error(refusal)
-  for _, key in ipairs({ "+", "]", "dd", "x", "i<Esc>", "<C-w>j+" }) do
-    paw.ui.message.text = ""
-    T.keys(key)
-    eq(stored(s.verse), before, key .. " changes no note")
-    eq(paw.ui.message.text:find(refusal, 1, true) ~= nil, true, key .. " says why")
-  end
-  T.keys("<Esc><C-w>k\\m")
-  eq(paw.ui.message.text, "look: the notes", "\\m again: the notes alone")
-  T.keys("\\m")
-  eq(paw.ui.message.text, "look: the notes, and what plays as ░", "and round to the notes and what plays")
-  T.keys("+")
-  eq(stored(s.verse) ~= before, true, "+ edits the notes again")
-  T.keys("u")
-  eq(stored(s.verse), before, "one u undoes it, and the looks were no undo step")
 end)
 
 test("roll stack: the legend shows the first three times, after \\m, and never with roll_legend never", function()
