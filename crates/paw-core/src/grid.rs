@@ -198,6 +198,9 @@ impl Rows {
 pub struct Grid {
     pub width: u16,
     pub height: u16,
+    /// The cells, row by row. A write to this field marks no row in
+    /// [`Grid::written_rows`]. A frontend then misses it, unless no
+    /// [`Grid::clear_written`] was called since the grid was made.
     pub cells: Vec<Cell>,
     /// The terminal keeps the pointer for its own selection instead of
     /// reporting it (`paw.opt.mouse` off); set by the runtime as it draws.
@@ -284,9 +287,10 @@ impl Grid {
     }
 
     /// The rows that a frame wrote since the last [`Grid::clear_written`],
-    /// one flag for each row. A grid that no frame wrote to has no flags:
-    /// a reader takes all its rows as written then. A cell outside these
-    /// rows is as it was when the frontend took the frame.
+    /// one flag for each row. A new grid marks each row. Only a grid made
+    /// with `Grid::default` has no flags: a reader takes all its rows as
+    /// written then. A cell outside these rows is as it was when the
+    /// frontend took the frame.
     pub fn written_rows(&self) -> &[bool] {
         &self.written.0
     }
@@ -298,7 +302,7 @@ impl Grid {
 
     /// Copy the cells of the rows that `rows` marks into `into`, which has
     /// the size of this grid.
-    pub fn copy_rows(&self, rows: &[bool], into: &mut Grid) {
+    fn copy_rows(&self, rows: &[bool], into: &mut Grid) {
         debug_assert_eq!(self.cells.len(), into.cells.len());
         let width = (self.width as usize).max(1);
         let pairs = self.cells.chunks(width).zip(into.cells.chunks_mut(width));
@@ -642,7 +646,9 @@ impl Grid {
 
     /// Mark the rows `y..y + height` as written, except those inside the
     /// live part that is drawn now: [`Grid::live_end`] marks its rows that
-    /// changed.
+    /// changed. A live part draws through a buffer that clips to its
+    /// rectangle, so a write outside the rows of the part is one that the
+    /// part does not own, and it is marked.
     fn mark_drawn(&mut self, y: i32, height: i32) {
         match self.drawing {
             Some(rect) if y >= rect.y && y + height <= rect.y + rect.h => {}
@@ -847,6 +853,22 @@ mod tests {
         draw(&mut grid, 1);
         assert_eq!(grid.written_rows(), [false; 4], "no row for a part drawn as before");
         assert_eq!(changed_rows(&before, &grid), [false; 4]);
+    }
+
+    #[test]
+    fn a_write_outside_the_rows_of_the_live_part_that_is_drawn_marks_its_row() {
+        let mut grid = Grid::new(10, 5);
+        let clip = grid.rect();
+        let plain = Style::default();
+        grid.clear_written();
+        let part = grid.live_begin(Rect { x: 0, y: 1, w: 10, h: 2 }).unwrap();
+        grid.text(clip, 0, 2, "in", plain);
+        grid.fill(clip, Rect { x: 0, y: 1, w: 3, h: 1 }, Some('.'), plain);
+        assert_eq!(grid.written_rows(), [false; 5], "inside the part: its end decides");
+        grid.text(clip, 0, 4, "out", plain);
+        grid.fill(clip, Rect { x: 0, y: 0, w: 3, h: 2 }, Some('.'), plain);
+        assert_eq!(grid.written_rows(), [true, true, false, false, true], "outside it, or a fill that is not all inside");
+        grid.live_end(part);
     }
 
     #[test]

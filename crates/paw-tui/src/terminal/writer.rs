@@ -85,8 +85,6 @@ pub(crate) struct Painter<T: Tty> {
     size: Option<(u16, u16)>,
     /// The rows that the screen does not show yet.
     owed: Owed,
-    /// How many cells the last frame compared with the screen.
-    compared: usize,
 }
 
 impl<T: Tty> Painter<T> {
@@ -103,14 +101,7 @@ impl<T: Tty> Painter<T> {
             cells: Vec::new(),
             size: Some(size),
             owed: Owed::default(),
-            compared: 0,
         }
-    }
-
-    /// How many cells the last frame compared with the screen.
-    #[cfg(test)]
-    pub(crate) fn compared(&self) -> usize {
-        self.compared
     }
 
     /// Write what changes the screen into `frame`, and put the cursor at
@@ -119,17 +110,19 @@ impl<T: Tty> Painter<T> {
     /// of a frame that it did not write. Without flags for each row, it
     /// compares each row. A frame of the old size after a resize is not
     /// written. The painter keeps what it wrote as what the screen shows.
-    pub(crate) fn paint(&mut self, frame: &Grid, rows: &[bool], cursor_at: Option<(u16, u16)>) -> io::Result<()> {
+    /// Returns how many cells it compared with the screen.
+    pub(crate) fn paint(&mut self, frame: &Grid, rows: &[bool], cursor_at: Option<(u16, u16)>) -> io::Result<usize> {
         self.owed.add(rows, frame.height as usize);
         if self.behind_a_resize(frame) {
-            return Ok(());
+            return Ok(0);
         }
-        match self.write(frame, cursor_at)? {
+        let (backed, compared) = self.write(frame, cursor_at)?;
+        match backed {
             Some(backed) => self.shown = Some(backed),
             None => self.keep_shown(frame),
         }
         self.owed.clear();
-        Ok(())
+        Ok(compared)
     }
 
     /// Keep `frame` as what the screen shows: only the rows that were
@@ -147,8 +140,8 @@ impl<T: Tty> Painter<T> {
 
     /// Write `grid` as [`Painter::paint`] does. The result is the grid that
     /// was written in place of `grid`, when strips under the text paint
-    /// the backgrounds of its cells.
-    fn write(&mut self, grid: &Grid, cursor_at: Option<(u16, u16)>) -> io::Result<Option<Grid>> {
+    /// the backgrounds of its cells, and how many cells were compared.
+    fn write(&mut self, grid: &Grid, cursor_at: Option<(u16, u16)>) -> io::Result<(Option<Grid>, usize)> {
         if signals::take_resumed() {
             enter(&mut self.out, self.mouse, self.pixel_mouse)?;
             self.shown = None;
@@ -188,7 +181,7 @@ impl<T: Tty> Painter<T> {
         let mut cells = std::mem::take(&mut self.cells);
         cells.clear();
         let rows = if self.shown.is_none() || self.graphics.is_some() { None } else { self.owed.rows() };
-        self.compared = write_cells(&mut cells, self.shown.as_ref(), grid, rows, &mut written, write_pen);
+        let compared = write_cells(&mut cells, self.shown.as_ref(), grid, rows, &mut written, write_pen);
         self.out.write_all(&cells)?;
         self.cells = cells;
         queue!(self.out, SetAttribute(Attribute::Reset))?;
@@ -205,7 +198,7 @@ impl<T: Tty> Painter<T> {
         }
         queue!(self.out, terminal::EndSynchronizedUpdate)?;
         self.out.flush()?;
-        Ok(backed)
+        Ok((backed, compared))
     }
 
     /// Whether the terminal took a new size since the last frame and
@@ -260,8 +253,11 @@ struct Newest {
     grid: Option<Grid>,
     /// One flag for each row of `grid`.
     rows: Vec<bool>,
-    /// Each row of `grid` is one that the thread did not take yet.
+    /// Each row of the frame is one that the thread did not take yet.
     all: bool,
+    /// `grid` holds an older frame than the thread has, because the thread
+    /// took the newest frame by a swap. The next frame is copied whole.
+    behind: bool,
 }
 
 impl Newest {
@@ -269,9 +265,16 @@ impl Newest {
     /// these are copied, and the thread gets them with the rows of the
     /// frames that it did not take.
     fn put(&mut self, grid: &Grid) {
-        if grid.copy_shown_rows(grid.written_rows(), &mut self.grid) && !self.all {
-            self.rows.resize(grid.height as usize, false);
-            for (owed, written) in self.rows.iter_mut().zip(grid.written_rows()) {
+        let flags = grid.written_rows();
+        if self.behind {
+            grid.copy_shown(&mut self.grid);
+            self.behind = false;
+        } else {
+            grid.copy_shown_rows(flags, &mut self.grid);
+        }
+        if flags.len() == grid.height as usize {
+            self.rows.resize(flags.len(), false);
+            for (owed, written) in self.rows.iter_mut().zip(flags) {
                 *owed |= written;
             }
         } else {
@@ -279,14 +282,18 @@ impl Newest {
         }
     }
 
-    /// Copy the newest frame into `into`, with the rows that changed since
-    /// the frame before, which are all rows when `rows` stays empty.
+    /// Give the newest frame to `into`, which holds the frame that the
+    /// thread took before, and the rows that changed since then. `rows`
+    /// stays empty when each row changed. When each row did, the thread
+    /// takes the frame itself and this keeps the memory of the older one.
     fn take(&mut self, into: &mut Option<Grid>, rows: &mut Vec<bool>) {
         rows.clear();
-        let Some(newest) = &self.grid else { return };
         if self.all {
-            newest.copy_shown(into);
-        } else if newest.copy_shown_rows(&self.rows, into) {
+            std::mem::swap(&mut self.grid, into);
+            self.behind = true;
+        } else if let Some(newest) = &self.grid
+            && newest.copy_shown_rows(&self.rows, into)
+        {
             rows.extend_from_slice(&self.rows);
         }
         self.all = false;
@@ -339,7 +346,7 @@ impl Writer {
                     painter.forget();
                 }
                 if let Some(grid) = &drawing
-                    && let Err(err) = painter.paint(grid, &rows, cursor)
+                    && let Err(err) = painter.paint(grid, &rows, cursor).map(drop)
                 {
                     theirs.slot().failed = Some(err);
                 }
@@ -594,14 +601,14 @@ mod tests {
         let tty = Recorded { bytes: Arc::default(), size: Arc::new(Mutex::new((8, 5))) };
         let mut painter = Painter::new(tty.clone(), (8, 5), false, false, None);
         let first = filled(8, 5, 'a');
-        painter.paint(&first, &[], None).expect("a frame");
-        assert_eq!(painter.compared(), 40, "the first frame compares each cell");
+        let compared = painter.paint(&first, &[], None).expect("a frame");
+        assert_eq!(compared, 40, "the first frame compares each cell");
         tty.take();
 
         let next = wrote_row(&first, 3, 'b');
-        painter.paint(&next, next.written_rows(), None).expect("a frame");
+        let compared = painter.paint(&next, next.written_rows(), None).expect("a frame");
 
-        assert_eq!(painter.compared(), 8, "one row of 8 cells");
+        assert_eq!(compared, 8, "one row of 8 cells");
         let written = tty.take();
         assert!(written.contains("bbbbbbbb") && !written.contains('a'), "only the row that changed: {written:?}");
     }
@@ -614,9 +621,90 @@ mod tests {
         painter.paint(&frame, &[], None).expect("a frame");
         frame.clear_written();
 
-        painter.paint(&frame, frame.written_rows(), None).expect("a frame");
+        let compared = painter.paint(&frame, frame.written_rows(), None).expect("a frame");
 
-        assert_eq!(painter.compared(), 0);
+        assert_eq!(compared, 0);
+    }
+
+    #[test]
+    fn rows_of_a_frame_behind_a_resize_are_compared_with_the_next_frame_of_that_size() {
+        let tty = Recorded { bytes: Arc::default(), size: Arc::new(Mutex::new((4, 3))) };
+        let mut painter = Painter::new(tty.clone(), (4, 3), false, false, None);
+        let first = filled(4, 3, 'a');
+        painter.paint(&first, &[], None).expect("a frame");
+        tty.take();
+
+        *tty.size.lock().expect("the size") = (6, 3);
+        let skipped = wrote_row(&first, 0, 'b');
+        assert_eq!(painter.paint(&skipped, skipped.written_rows(), None).expect("a frame"), 0, "not written");
+        let next = wrote_row(&skipped, 2, 'c');
+        let compared = painter.paint(&next, next.written_rows(), None).expect("a frame");
+
+        assert_eq!(compared, 8, "the row of the skipped frame and the row of this one");
+        let written = tty.take();
+        assert!(written.contains("bbbb") && written.contains("cccc"), "both rows: {written:?}");
+    }
+
+    /// A terminal that refuses the next write, once.
+    struct Flaky {
+        inner: Recorded,
+        refuse: Arc<Mutex<bool>>,
+    }
+
+    impl Write for Flaky {
+        fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+            if std::mem::take(&mut *self.refuse.lock().expect("the switch")) {
+                return Err(io::Error::other("the terminal is gone"));
+            }
+            self.inner.write(buf)
+        }
+
+        fn flush(&mut self) -> io::Result<()> {
+            self.inner.flush()
+        }
+    }
+
+    impl Tty for Flaky {
+        fn size(&self) -> Option<(u16, u16)> {
+            self.inner.size()
+        }
+    }
+
+    #[test]
+    fn rows_of_a_frame_that_failed_to_write_are_compared_with_the_next_frame() {
+        let refuse = Arc::new(Mutex::new(false));
+        let inner = Recorded { bytes: Arc::default(), size: Arc::new(Mutex::new((4, 3))) };
+        let mut painter = Painter::new(Flaky { inner, refuse: refuse.clone() }, (4, 3), false, false, None);
+        let first = filled(4, 3, 'a');
+        painter.paint(&first, &[], None).expect("a frame");
+
+        *refuse.lock().expect("the switch") = true;
+        let failed = wrote_row(&first, 0, 'b');
+        assert!(painter.paint(&failed, failed.written_rows(), None).is_err(), "the write fails");
+        let next = wrote_row(&failed, 2, 'c');
+        let compared = painter.paint(&next, next.written_rows(), None).expect("a frame");
+
+        assert_eq!(compared, 8, "the row of the frame that failed and the row of this one");
+    }
+
+    #[test]
+    fn the_frame_after_a_whole_one_sends_only_its_rows_and_the_frame_is_whole() {
+        let mut newest = Newest::default();
+        let (mut taken, mut rows) = (None, Vec::new());
+        let mut whole = filled(4, 3, 'a');
+        newest.put(&whole);
+        newest.take(&mut taken, &mut rows);
+        assert!(rows.is_empty(), "the first frame: each row");
+        whole.clear_written();
+
+        let one = wrote_row(&whole, 1, 'b');
+        newest.put(&one);
+        let two = wrote_row(&one, 2, 'c');
+        newest.put(&two);
+        newest.take(&mut taken, &mut rows);
+
+        assert_eq!(rows, [false, true, true]);
+        assert_eq!(taken.expect("a frame").cells, two.cells);
     }
 
     #[test]

@@ -692,23 +692,6 @@ mod tests {
     }
 
     #[test]
-    fn cells_are_compared_only_in_the_rows_that_are_marked() {
-        let shown = Grid::new(6, 4);
-        let mut grid = shown.clone();
-        for cell in &mut grid.cells {
-            cell.ch = 'x';
-        }
-        let mut all = Vec::new();
-        assert_eq!(write_cells(&mut all, Some(&shown), &grid, None, &mut [], write_pen), 24);
-
-        let mut some = Vec::new();
-        let compared = write_cells(&mut some, Some(&shown), &grid, Some(&[false, true, false, true]), &mut [], write_pen);
-
-        assert_eq!(compared, 12, "two rows of 6 cells");
-        assert_eq!(String::from_utf8(some).unwrap().matches('x').count(), 12, "and only those rows are written");
-    }
-
-    #[test]
     fn a_change_of_pen_says_only_what_changed() {
         let pen = |from: Option<Pen>, to: Pen| {
             let mut out = Vec::new();
