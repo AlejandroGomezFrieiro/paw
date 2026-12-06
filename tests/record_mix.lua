@@ -9,7 +9,7 @@ local start = T.start
 
 --- The last message paw gave.
 local function said()
-  local m = paw.ui.messages[#paw.ui.messages]
+  local m = paw.ui.messages()[#paw.ui.messages()]
   return m and m.text or ""
 end
 

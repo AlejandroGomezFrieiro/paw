@@ -3,7 +3,7 @@ local test, eq, keys = T.test, T.eq, T.keys
 local paw = require("paw")
 local api = paw.api
 
-local function said() return paw.ui.messages[#paw.ui.messages].text end
+local function said() return paw.ui.messages()[#paw.ui.messages()].text end
 
 local function part_with(name, kinds)
   local t = paw.add_part({ name = name })

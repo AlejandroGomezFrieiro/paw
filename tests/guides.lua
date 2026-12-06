@@ -345,7 +345,7 @@ test("make music 5: the song is mixed, rendered to WAV, and the file plays", fun
   -- The WAV file is in the folder renders of the song.
   until_rendered(folder .. "/my-song/renders/my-song.wav")
   local said = T.until_(function()
-    for _, m in ipairs(paw.ui.messages) do
+    for _, m in ipairs(paw.ui.messages()) do
       if m.text:find("^wrote renders/my%-song%.wav") then return m.text end
     end
   end, "the message of the render")

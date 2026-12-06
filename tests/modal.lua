@@ -168,7 +168,7 @@ test("a transposition in the arrange view moves the notes of the selection only,
   end
   local keys_clip, bass_clip = riff("Keys", 60), riff("Bass", 36)
   api.undo_checkpoint()
-  local function message() return paw.ui.messages[#paw.ui.messages].text end
+  local function message() return paw.ui.messages()[#paw.ui.messages()].text end
   local bar1, bar3 = "60@0+1 61@1+1 62@2+1 63@3+1", "60@8+1 61@9+1 62@10+1 63@11+1"
   local untouched = bar1 .. " 60@4+1 61@5+1 62@6+1 63@7+1 " .. bar3
   local bass = "36@0+1 37@1+1 38@2+1 39@3+1 36@4+1 37@5+1 38@6+1 39@7+1 36@8+1 37@9+1 38@10+1 39@11+1"
@@ -372,10 +372,10 @@ test("half-typed commands show what can follow, and are counted right", function
   -- An operator that fails leaves normal mode behind.
   T.expect_error("boom")
   paw.keymap.operator("gz", function() error("boom") end, { view = "arrange", desc = "Fails" })
-  local before = paw.ui.messages[#paw.ui.messages]
+  local before = paw.ui.messages()[#paw.ui.messages()]
   paw.keymap.feed("gzl")
   eq(paw.keymap.mode .. paw.keymap.pending(), "n", "back to normal after an error")
-  local said = paw.ui.messages[#paw.ui.messages]
+  local said = paw.ui.messages()[#paw.ui.messages()]
   eq(said ~= before and said.text:find("boom") ~= nil, true, "which is reported")
   paw.keymap.del("gz", { view = "arrange" })
   paw.keymap.del("gz", { view = "arrange", mode = "x" })

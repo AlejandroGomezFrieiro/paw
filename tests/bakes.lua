@@ -61,11 +61,15 @@ test(
     )
     eq(paw.bakes.list()[1].state, "ready", "the bake is made")
     T.keys(":bakes<CR>")
-    eq(paw.ui.messages[#paw.ui.messages].text, "no bake runs or waits (1 bake made)", "nothing runs or waits")
+    eq(paw.ui.messages()[#paw.ui.messages()].text, "no bake runs or waits (1 bake made)", "nothing runs or waits")
     T.keys(":bakes run<CR>")
-    eq(paw.ui.messages[#paw.ui.messages].text, "no bake waits for the first edit", "a run has none to start")
+    eq(paw.ui.messages()[#paw.ui.messages()].text, "no bake waits for the first edit", "a run has none to start")
     T.keys(":bakes now<CR>")
-    eq(paw.ui.messages[#paw.ui.messages].text, "usage: bakes, bakes run or bakes retry", "a wrong word says the usage")
+    eq(
+      paw.ui.messages()[#paw.ui.messages()].text,
+      "usage: bakes, bakes run or bakes retry",
+      "a wrong word says the usage"
+    )
   end
 )
 
@@ -201,7 +205,7 @@ test(
     T.settle()
     T.keys("<Esc>:bakes run<CR>")
     eq(
-      paw.ui.messages[#paw.ui.messages].text,
+      paw.ui.messages()[#paw.ui.messages()].text,
       "1 held bake start now",
       ":bakes run starts the held stretch and counts it"
     )

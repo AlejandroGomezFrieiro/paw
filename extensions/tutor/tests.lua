@@ -288,7 +288,7 @@ test("tutor: the learner's project is never touched, and comes back when they le
   local path, before = own_project()
   type_keys(":tutor 3<CR>")
   eq(
-    paw.ui.messages[#paw.ui.messages].text:find(path .. " is closed while you practise", 1, true) ~= nil,
+    paw.ui.messages()[#paw.ui.messages()].text:find(path .. " is closed while you practise", 1, true) ~= nil,
     true,
     "the tutor says what happens to it"
   )
@@ -316,7 +316,7 @@ test("tutor: a project with unsaved changes is not closed without asking", funct
   type_keys(":tutor 1<CR>")
   eq(tutor.state().active, false, "the lesson did not start")
   eq(
-    paw.ui.messages[#paw.ui.messages].text:find("changes that are not saved", 1, true) ~= nil,
+    paw.ui.messages()[#paw.ui.messages()].text:find("changes that are not saved", 1, true) ~= nil,
     true,
     "the tutor says why"
   )

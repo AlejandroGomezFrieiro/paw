@@ -236,7 +236,7 @@ function paw.try(fn, ...)
   local result = { paw_try(fn, ...) }
   if not result[1] then
     -- The text as the message line shows it: paw.try has just said it.
-    local said = paw.ui.messages[#paw.ui.messages]
+    local said = paw.ui.messages()[#paw.ui.messages()]
     reported[#reported + 1] =
       { text = said and said.text or tostring(result[2]), from = origin(fn, ...), whole = tostring(result[2]) }
   end
@@ -1763,7 +1763,7 @@ local function run(t)
   reported, expected = {}, {}
   -- The messages of the tests before go. The list keeps the last 500
   -- (paw/messages.tl): once it is full, a test that counts the messages
-  -- that came (`#paw.ui.messages` before and after) sees none. And the
+  -- that came (`#paw.ui.messages()` before and after) sees none. And the
   -- message on the command line would go off it while this test draws.
   api.messages_forget()
   test_began = api.now()

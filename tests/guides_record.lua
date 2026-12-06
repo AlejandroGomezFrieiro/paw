@@ -138,7 +138,7 @@ test("guide: use the metronome", function()
   eq(api.transport_get().click_output, 0, ":click output=song puts it back")
   keys(":click<CR>")
   eq(
-    paw.ui.messages[#paw.ui.messages].text,
+    paw.ui.messages()[#paw.ui.messages()].text,
     "click at -6 dB, the first beat higher, with the song",
     ":click shows the settings"
   )
@@ -151,7 +151,7 @@ test("guide: use the metronome", function()
   until_(function() return paw.transport.counting == 0 and not paw.transport.playing end, "the count to stop")
   eq(paw.transport.recording, false, "Esc cancels the count and the recording")
   eq(
-    paw.ui.messages[#paw.ui.messages].text,
+    paw.ui.messages()[#paw.ui.messages()].text,
     "recording called off in the count-in: nothing recorded",
     "and says that nothing was recorded"
   )

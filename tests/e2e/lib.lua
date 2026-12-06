@@ -189,7 +189,7 @@ function E:act(a)
   self.step = self.step + 1
   if a.apply then a.apply(self.model, self) end
   if not self.live then return end
-  local before = #paw.ui.messages
+  local before = #paw.ui.messages()
   local ok, err = pcall(function()
     if a.run then return a.run(self) end
     local ms = self:type(a.keys)
@@ -197,8 +197,8 @@ function E:act(a)
   end)
   if not ok and type(err) == "table" and err.e2e then error(err, 0) end
   if not ok then self:fail(a.name, "the keys raised an error: " .. tostring(err)) end
-  for i = before + 1, #paw.ui.messages do
-    local m = paw.ui.messages[i]
+  for i = before + 1, #paw.ui.messages() do
+    local m = paw.ui.messages()[i]
     if m.level == "error" and not (a.error and m.text:find(a.error)) then
       self:fail(a.name, "paw showed an error: " .. m.text)
     end
@@ -395,8 +395,8 @@ end
 --- No message of the day was an error (each action checks its own; this
 --- catches those of timers and the engine).
 function E:check_errors(from)
-  for i = from + 1, #paw.ui.messages do
-    local m = paw.ui.messages[i]
+  for i = from + 1, #paw.ui.messages() do
+    local m = paw.ui.messages()[i]
     if m.level == "error" then self:fail("messages", "paw showed an error during the day: " .. m.text) end
   end
 end

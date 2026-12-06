@@ -26,7 +26,7 @@
 --- give `after()`, run when the editor is closed.
 
 --- The text of the last message.
-local function said() return paw.ui.messages[#paw.ui.messages].text end
+local function said() return paw.ui.messages()[#paw.ui.messages()].text end
 
 --- The views of the windows of the tab, and the view that has the keys.
 local function shown()

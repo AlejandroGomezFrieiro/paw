@@ -357,7 +357,7 @@ test("guide: find and change a setting inside a plugin", function()
   if not kind then return "skipped: LSP Compressor Mono (CLAP) not found" end
   start()
   load_bundled("plugstate")
-  local function said() return paw.ui.messages[#paw.ui.messages].text end
+  local function said() return paw.ui.messages()[#paw.ui.messages()].text end
   local t = paw.add_part({ name = "Bass" })
   t:add_device("synth")
   t:add_clip({ start = 0, length = 4, notes = { { pitch = "A2", start = 0, length = 4 } } })
@@ -626,7 +626,7 @@ test("guide: loop a part of the song while you work", function()
   keys("<Space><Space>")
   T.until_beat(8, 2)
   tr.stop()
-  local function said() return paw.ui.messages[#paw.ui.messages].text end
+  local function said() return paw.ui.messages()[#paw.ui.messages()].text end
   t:add_clip({ name = "b", start = 16, length = 16 })
   walk(loop, { { "v4ibgl", "16-32 true", "v over bars 5 to 8, gl: the loop is bars 5 to 8 and on", at = 16 } })
   eq(said(), "loop: bars 5 to 8, on", "and the message says so")
@@ -878,7 +878,7 @@ test("guide: use articulations with a plugin instrument", function()
     { name = "MODO BASS 2", plugin = { format = "vst3", id = "0", name = "MODO BASS 2" } }
   )
   eq(map and art.info(bass.id).map, "plugins/ik-multimedia/modo-bass-2", "the map of the plugin binds itself")
-  eq(paw.ui.messages[#paw.ui.messages].text:find("bound", 1, true) ~= nil, true, "a message tells so")
+  eq(paw.ui.messages()[#paw.ui.messages()].text:find("bound", 1, true) ~= nil, true, "a message tells so")
 
   -- Give notes an articulation.
   local roll = paw.ui.views:get("pianoroll")
@@ -1479,7 +1479,7 @@ test("guide: derive a lane and render it", function()
   keys(":e paw://part/Keys/devices<CR>")
   keys('Goproducer drop2 #p1<CR>"Notes" -> #p1<CR>#p1 => "Voicing"<Esc>:w<CR>')
   eq(
-    paw.ui.messages[#paw.ui.messages].text,
+    paw.ui.messages()[#paw.ui.messages()].text,
     "Keys: producer #p1 drop2; new lane Voicing, which #p1 drop2 feeds",
     "step 2"
   )

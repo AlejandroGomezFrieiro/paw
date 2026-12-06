@@ -90,7 +90,7 @@ fn ask_status(lua: &Lua, shared: &Shared) -> mlua::Result<()> {
 /// (`paw._kernel.render_live`). False when the frame must be drawn whole.
 pub(crate) fn live_frame(lua: &Lua, shared: &Shared, lua_asked: bool) -> mlua::Result<bool> {
     ask_status(lua, shared)?;
-    let by_kernel = !lua_asked && !shared.screen.live_lua.get() && shared.screen.grid.borrow().live_all_bars();
+    let by_kernel = !lua_asked && !shared.screen.bars.live_lua.get() && shared.screen.grid.borrow().live_all_bars();
     if !by_kernel {
         return super::render_live(lua, shared);
     }
@@ -176,13 +176,13 @@ functions! {
     /// whether it moves. paw draws a frame of the live parts with no Lua
     /// only when this is false.
     fn ui_live_lua(_, sh, ask: bool) -> () {
-        sh.screen.live_lua.set(ask);
+        sh.screen.bars.live_lua.set(ask);
         Ok(())
     }
     /// Keep the frames of what moves going for `ms` milliseconds (1500 when
     /// not given, a minute at most), for example after paw plays a note.
     fn ui_poke(_, sh, ms: Option<f64>) -> () {
-        let ms = ms.unwrap_or(1500.0);
+        let ms = ms.unwrap_or(crate::ticker::AFTER_STOP.as_secs_f64() * 1000.0);
         let ms = if ms.is_nan() { 0.0 } else { ms.clamp(0.0, LONGEST_POKE_MS) };
         let time = std::time::Duration::from_secs_f64(ms / 1000.0);
         let moves = sh.moves();

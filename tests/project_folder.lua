@@ -576,8 +576,8 @@ end
 --- What paw said since the message `from`, as one text.
 local function said_since(from)
   local out = {}
-  for i = from + 1, #paw.ui.messages do
-    out[#out + 1] = paw.ui.messages[i].text
+  for i = from + 1, #paw.ui.messages() do
+    out[#out + 1] = paw.ui.messages()[i].text
   end
   return table.concat(out, " | ")
 end
@@ -628,7 +628,7 @@ test(
   "a sound file that a clip plays from outside media/ is read again without a question, and plays the new sound",
   function()
     local dir, drums, clip = stems_project()
-    local from = #paw.ui.messages
+    local from = #paw.ui.messages()
     steady(dir .. "/stems/kick.wav", 0.5)
     T.advance_until(function() return loudest(clip) > 0.4 end, "the waveform of the new sound", 3000)
     T.keys("j")
@@ -651,7 +651,7 @@ test("the sound file of a frozen part is read again when it changes, and the par
   paw.project.save(dir)
   advance(1000)
   T.near(engine_level(bus), 0.25, 0.01, "the engine plays the frozen file")
-  local from = #paw.ui.messages
+  local from = #paw.ui.messages()
   steady(dir .. "/stems/bus.wav", 0.5)
   T.advance_until(function() return said_since(from) ~= "" end, "paw to read the file again", 3000)
   eq(said_since(from), "stems/bus.wav changed outside paw: read again", "said once")
@@ -660,7 +660,7 @@ end)
 
 test("a sound file changed while the song plays is read again once, after the transport stops", function()
   local dir, _, clip = stems_project()
-  local from = #paw.ui.messages
+  local from = #paw.ui.messages()
   T.keys("<leader><Space>")
   T.until_(function() return paw.transport.playing end, "the song to play")
   steady(dir .. "/stems/kick.wav", 0.5)
@@ -716,7 +716,7 @@ test("a sound file that no clip plays any more after a relink is not watched", f
   advance(1000)
   T.keys(":media.relink " .. dir .. "/stems/kick.wav " .. dir .. "/bounces/kick.wav<CR>")
   eq(api.clip_get(clip).file, dir .. "/bounces/kick.wav", "relinked away")
-  local from = #paw.ui.messages
+  local from = #paw.ui.messages()
   steady(dir .. "/stems/kick.wav", 0.75)
   advance(1000)
   T.keys("j")

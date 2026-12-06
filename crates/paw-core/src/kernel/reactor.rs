@@ -36,6 +36,7 @@ use serde_json::Value;
 
 use super::{Frontend, InputEvent, KernelMsg, told};
 use crate::api::{self, Entry, Shared};
+use crate::bars::Bars;
 use crate::clock::{Agenda, ScheduleTime};
 use crate::doorbell::Woken;
 use crate::grid::{Caps, Color, Grid, Style};
@@ -107,11 +108,13 @@ impl Desk {
     }
 }
 
-/// A terminal's last frame and where its cursor was.
+/// A terminal's last frame, where its cursor was, and the rows along the
+/// bottom as its seat described them.
 #[derive(Default)]
 struct Kept {
     grid: Grid,
     cursor: Option<(u16, u16)>,
+    bars: Bars,
 }
 
 /// The kernel's state and its Lua state, lent for a piece of work: what
@@ -819,11 +822,12 @@ impl<'a> Reactor<'a> {
                 (grid.width, grid.height)
             });
             let kept = self.shared.desk.borrow_mut().kept.remove(&client);
-            let mut kept = kept.unwrap_or_else(|| Kept { grid: Grid::new(width, height), cursor: None });
+            let mut kept = kept.unwrap_or_else(|| Kept { grid: Grid::new(width, height), ..Kept::default() });
             if (kept.grid.width, kept.grid.height) != (width, height) {
                 kept.grid.resize(width, height);
             }
             std::mem::swap(&mut *self.shared.screen.grid.borrow_mut(), &mut kept.grid);
+            self.shared.screen.bars.swap(&kept.bars);
             if self.shared.screen.seat.get() != client || !live_only {
                 self.enter(client);
             }
@@ -885,6 +889,7 @@ impl<'a> Reactor<'a> {
             }
             kept.cursor = self.shared.screen.cursor.get();
             std::mem::swap(&mut *self.shared.screen.grid.borrow_mut(), &mut kept.grid);
+            self.shared.screen.bars.swap(&kept.bars);
             self.shared.desk.borrow_mut().kept.insert(client, kept);
         }
         if self.shared.screen.seat.get() != 0 {

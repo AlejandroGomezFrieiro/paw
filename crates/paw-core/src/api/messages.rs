@@ -52,7 +52,7 @@ functions! {
         Ok(cleared)
     }
     /// Forget the messages that paw keeps, and take the one shown off the
-    /// command row.
+    /// command row. The test runner calls it before each test.
     fn messages_forget(_, sh) -> () {
         sh.messages.borrow_mut().forget();
         sh.screen.kernel_live.set(true);

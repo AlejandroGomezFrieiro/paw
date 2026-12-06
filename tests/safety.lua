@@ -154,7 +154,7 @@ test("starting to record with little room on the disk says how many minutes are 
     paw.opt.record_warn_minutes = nil
     T.stop()
     local found
-    for _, m in ipairs(paw.ui.messages) do
+    for _, m in ipairs(paw.ui.messages()) do
       if m.text:find("minutes? of recording") then found = m.text end
     end
     eq(found ~= nil, true, "a warning names the minutes left")
@@ -211,15 +211,15 @@ test(
     -- A render makes instances of its own, which hang too: it goes on
     -- without them. Its own part plays on, the effect passed through.
     steady.mute = true
-    local last = paw.ui.messages[#paw.ui.messages]
+    local last = paw.ui.messages()[#paw.ui.messages()]
     local info = render({ ["end"] = 8, tail = 0 })
     eq(info.peak > 0.05, true, "the render has the part of the plugin that hangs")
     paw.flush()
     -- The messages after the last one before the render: the list holds
     -- 500 messages at most, so a count would not do.
     local said = false
-    for i = #paw.ui.messages, 1, -1 do
-      local m = paw.ui.messages[i]
+    for i = #paw.ui.messages(), 1, -1 do
+      local m = paw.ui.messages()[i]
       if m == last then break end
       if m.text:find("stopped during the render", 1, true) then said = true end
     end
@@ -267,7 +267,7 @@ test("the engine's counters of what went wrong are read in one call and shown by
   eq(type(s.xruns) .. type(s.late_blocks) .. type(s.midi_dropped), "numbernumbernumber", "and in the frontend's state")
   paw.commands.exec("engine.status")
   eq(
-    paw.ui.messages[#paw.ui.messages].text:find("late plugin blocks", 1, true) ~= nil,
+    paw.ui.messages()[#paw.ui.messages()].text:find("late plugin blocks", 1, true) ~= nil,
     true,
     ":engine.status prints them"
   )
@@ -360,8 +360,8 @@ test(
     T.expect_error("TOML parse error")
     T.keys(":e! " .. dir .. "<CR>")
     local said = {}
-    for i = math.max(1, #paw.ui.messages - 4), #paw.ui.messages do
-      said[#said + 1] = paw.ui.messages[i].text
+    for i = math.max(1, #paw.ui.messages() - 4), #paw.ui.messages() do
+      said[#said + 1] = paw.ui.messages()[i].text
     end
     said = table.concat(said, "\n")
     eq(
@@ -426,7 +426,7 @@ test("takes in media/ that no clip refers to are offered on open", function()
   paw.project.load(dir .. "/song.json")
   paw.flush()
   local found
-  for _, m in ipairs(paw.ui.messages) do
+  for _, m in ipairs(paw.ui.messages()) do
     if m.text:find("1 recorded take in media/", 1, true) then found = true end
   end
   eq(found, true, "opening the project says a take is not in it")

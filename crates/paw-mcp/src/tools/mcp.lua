@@ -1165,7 +1165,7 @@ function T.status(a)
     },
     messages = {},
   }
-  local msgs = paw.ui.messages
+  local msgs = paw.ui.messages()
   for i = math.max(1, #msgs - (a.messages or 10) + 1), #msgs do
     out.messages[#out.messages + 1] = { text = msgs[i].text, level = msgs[i].level }
   end
@@ -1528,11 +1528,11 @@ local name, args, label = ...
 local fn = T[name] or fail("no tool `" .. tostring(name) .. "` in the kernel side")
 args = args or {}
 
-local before = paw.ui.messages
+local before = paw.ui.messages()
 local last = before[#before]
 local function new_messages()
   local out = {}
-  local messages = paw.ui.messages
+  local messages = paw.ui.messages()
   for i = #messages, math.max(1, #messages - 20), -1 do
     if last and messages[i].serial <= last.serial then break end
     table.insert(out, 1, { text = messages[i].text, level = messages[i].level })

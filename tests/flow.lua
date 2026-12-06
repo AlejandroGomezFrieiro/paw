@@ -461,8 +461,8 @@ local function read_errors()
 end
 
 local function last_error()
-  for i = #paw.ui.messages, 1, -1 do
-    if paw.ui.messages[i].level == "error" then return paw.ui.messages[i].text end
+  for i = #paw.ui.messages(), 1, -1 do
+    if paw.ui.messages()[i].level == "error" then return paw.ui.messages()[i].text end
   end
   return ""
 end
@@ -655,7 +655,7 @@ test(
     T.input("gZ")
     T.settle()
     eq(collectgarbage("isrunning"), true, "the end of the turn ends the measurement")
-    local messages = paw.ui.messages
+    local messages = paw.ui.messages()
     has(messages[#messages].text, "a measurement of the Lua heap grew by 1 MB and ended", "the warning")
   end
 )

@@ -85,11 +85,11 @@ test("a project changed outside paw opens without its undo file, and says so onc
   keys(":w<CR>")
   fresh()
   T.write_file(path .. "/project.toml", T.read_file(path .. "/project.toml") .. "# changed\n")
-  local before = #paw.ui.messages
+  local before = #paw.ui.messages()
   keys(":e " .. path .. "<CR>")
   local said = 0
-  for i = before + 1, #paw.ui.messages do
-    if paw.ui.messages[i].text:find("the undo file is for another version of the project", 1, true) then
+  for i = before + 1, #paw.ui.messages() do
+    if paw.ui.messages()[i].text:find("the undo file is for another version of the project", 1, true) then
       said = said + 1
     end
   end

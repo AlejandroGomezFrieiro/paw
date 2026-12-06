@@ -3,7 +3,7 @@ local test, eq, keys = T.test, T.eq, T.keys
 local paw = require("paw")
 local api = paw.api
 
-local function said() return paw.ui.messages[#paw.ui.messages].text end
+local function said() return paw.ui.messages()[#paw.ui.messages()].text end
 
 --- The part of `T.three_clips`, and a second part U below it with the
 --- clips d, e and f at the same beats. The cursor is on part T at beat 0.

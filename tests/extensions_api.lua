@@ -904,10 +904,10 @@ paw.command(me .. ".pop", function() paw.messages.pop_sink() end)
       else
         eq(paw.ui.grabber, nil, what .. ": the keymap has the keys")
       end
-      local kept = #paw.ui.messages
+      local kept = #paw.ui.messages()
       paw.notify("heard")
       eq(_G.SINK_OWNER, m.sinks[#m.sinks], what .. ": the sink on top has the message")
-      eq(#paw.ui.messages - kept, m.sinks[#m.sinks] and 0 or 1, what .. ": paw keeps it only with no sink")
+      eq(#paw.ui.messages() - kept, m.sinks[#m.sinks] and 0 or 1, what .. ": paw keeps it only with no sink")
     end
     for _, e in ipairs(OWNERS) do
       if m.loaded[e] then paw.ext.unload(e) end

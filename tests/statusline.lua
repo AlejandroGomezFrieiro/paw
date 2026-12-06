@@ -251,3 +251,43 @@ test("statusline: `:help statusline` is the page that says how to set it up", fu
   local _, _, t, st = paw.textbuf.here()
   eq(t:line(st.row):find("six sections", 1, true) ~= nil, true, "at the paragraph: " .. t:line(st.row))
 end)
+
+test("statusline: a component asked again while the song plays has the width of the seat that asks", function()
+  start()
+  local K = paw._kernel
+  T.after(function()
+    if paw.seats.has(21) then K.seat_close(21, "terminal") end
+    K.seat(0)
+    paw.status.components:remove("frames_width")
+  end)
+  paw.status.component("frames_width", { update = { every = 100 }, fn = function(ctx) return "w" .. ctx.width end })
+  sl.setup({ sections = { a = { "frames_width" }, c = {}, x = {} } })
+  local set, answer = api.status_set, api.status_answer
+  local id, given
+  T.after(function()
+    api.status_set, api.status_answer = set, answer
+  end)
+  local function find(t)
+    if type(t) ~= "table" then return end
+    if t.every and t.id then id = t.id end
+    for _, v in pairs(t) do
+      find(v)
+    end
+  end
+  api.status_set = function(row)
+    find(row)
+    return set(row)
+  end
+  api.status_answer = function(_, pieces) given = pieces[1] and pieces[1][1] end
+  api.ui_frame_snapshot(100, 20)
+  K.seat_open(21, "terminal")
+  K.seat(21)
+  api.ui_frame_snapshot(60, 20)
+  K.seat(0)
+  eq(id ~= nil, true, "the kernel heard the component")
+  K.status({ id })
+  eq(given, "w100", "seat 0 asks at the width of its own row")
+  K.seat(21)
+  K.status({ id })
+  eq(given, "w60", "and the other seat at its own")
+end)

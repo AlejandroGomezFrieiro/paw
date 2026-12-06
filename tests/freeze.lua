@@ -63,17 +63,17 @@ test(":unfreeze while the freeze bakes cancels it, and a part removed then drops
   local t = synth("Pad")
   paw.cursor.set_part(t)
   keys(":freeze<CR>:unfreeze<CR>")
-  eq(paw.ui.messages[#paw.ui.messages].text, "the freeze of Pad is cancelled", "said")
+  eq(paw.ui.messages()[#paw.ui.messages()].text, "the freeze of Pad is cancelled", "said")
   T.settle()
   eq(paw.freeze.state(t), nil, "nothing is frozen")
   local removed = synth("Keys")
   paw.cursor.set_part(removed)
   keys(":freeze<CR>")
-  local count = #paw.ui.messages
+  local count = #paw.ui.messages()
   api.part_remove(removed.id)
   paw.flush()
   T.settle()
-  eq(#paw.ui.messages, count, "a part removed while its freeze bakes drops it with nothing said")
+  eq(#paw.ui.messages(), count, "a part removed while its freeze bakes drops it with nothing said")
   eq(#freezes(), 0, "nothing bakes")
 end)
 
@@ -115,7 +115,7 @@ test("a project that opens with a stale freeze bakes nothing, and an edit bakes 
 end)
 
 local function said(text)
-  for _, m in ipairs(paw.ui.messages) do
+  for _, m in ipairs(paw.ui.messages()) do
     if m.text == text then return true end
   end
   return false

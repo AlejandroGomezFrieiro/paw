@@ -49,7 +49,7 @@ local function written(path)
 end
 
 --- The last message, as the command line shows it.
-local function said() return paw.ui.messages[#paw.ui.messages].text end
+local function said() return paw.ui.messages()[#paw.ui.messages()].text end
 
 test(":export writes what a clip plays through its stacks, and notes=source writes its notes", function()
   riff()

@@ -186,7 +186,7 @@ test("guide: arrange your screen: workspaces", function()
   local first = paw.add_part({ name = "Drums" })
   local vox = paw.add_part({ name = "Vox" })
   paw.cursor.set_part(first)
-  local function said() return paw.ui.messages[#paw.ui.messages].text end
+  local function said() return paw.ui.messages()[#paw.ui.messages()].text end
   keys("<Space>wr")
   eq(paw.cursor.part_id(), first.id, "with no part armed, the cursor stays")
   eq(said():find("no part is armed", 1, true) ~= nil, true, "and the message says so: " .. said())

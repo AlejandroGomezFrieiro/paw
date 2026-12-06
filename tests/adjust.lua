@@ -46,7 +46,7 @@ end
 
 local function states() return #api.undo_tree().states end
 
-local function last_message() return paw.ui.messages[#paw.ui.messages].text end
+local function last_message() return paw.ui.messages()[#paw.ui.messages()].text end
 
 test("adjust: <leader>. changes the grid of :quantize in place of its undo step", function()
   local _, b = song()

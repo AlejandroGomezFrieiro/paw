@@ -112,7 +112,7 @@ local record M
 
   views: registry.Registry<View>
   focused: string
-  messages: {Message}
+  messages: function(): {Message}
   message: Message
   notify: function(text: string, level?: string)
   grabber: function(key: string, pasted?: boolean)

@@ -803,7 +803,7 @@ test("a render while a file with no length in its header is decoded has the file
   local after = T.render({ tail = 0, bits = 16 }).seconds
   eq(during < 0.9, true, "not the guessed second: " .. during)
   T.near(during, after, 1e-3, "the length that the decode found")
-  local said = paw.ui.messages[#paw.ui.messages].text
+  local said = paw.ui.messages()[#paw.ui.messages()].text
   eq(said:find("stream.mp3: length set from the decoded file (was 0:01.0, now 0:00.", 1, true), 1, said)
 end)
 

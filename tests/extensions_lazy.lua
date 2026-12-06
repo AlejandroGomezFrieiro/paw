@@ -179,12 +179,12 @@ test("an extension that waits and fails to load says so once, and its stub stays
   T.start()
   local root = extension("lazybad", 'return { cmd = "bad.go" }', 'error("broken on purpose")')
   paw.ext.use(root)
-  local before = #paw.ui.messages
+  local before = #paw.ui.messages()
   T.keys(":bad.go<CR>")
   eq(paw.ext.loaded.lazybad.ok, false, "it failed")
   local said = {}
-  for i = before + 1, #paw.ui.messages do
-    said[#said + 1] = paw.ui.messages[i].text:match("^[^\n]*")
+  for i = before + 1, #paw.ui.messages() do
+    said[#said + 1] = paw.ui.messages()[i].text:match("^[^\n]*")
   end
   eq(#said, 1, "one message: " .. table.concat(said, " | "))
   eq(said[1]:find("extension lazybad failed: ", 1, true) ~= nil, true, "which says which extension failed")

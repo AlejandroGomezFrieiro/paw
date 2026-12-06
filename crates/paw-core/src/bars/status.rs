@@ -90,7 +90,7 @@ pub(crate) struct Segment {
 }
 
 /// A segment that is not possible.
-#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
+#[derive(Clone, Debug, PartialEq, thiserror::Error)]
 pub(crate) enum SegmentError {
     #[error("a status segment of section {0} has both a bound value and pieces")]
     BoundWithPieces(String),
@@ -98,6 +98,19 @@ pub(crate) enum SegmentError {
     EveryWithoutId(String),
     #[error("a status segment of section {0} has a bound value and an interval")]
     BoundWithEvery(String),
+    #[error("a status segment of section {0} is given again every {1} ms: the interval is a number of milliseconds from 1 to a day")]
+    Interval(String, f64),
+}
+
+/// The longest interval of a segment that Lua gives again: a day.
+const LONGEST_EVERY_MS: f64 = 86_400_000.0;
+
+/// The interval `ms` of a segment of `section`, from 1 ms to a day.
+fn interval(ms: f64, section: &str) -> Result<Duration, SegmentError> {
+    if !(1.0..=LONGEST_EVERY_MS).contains(&ms) {
+        return Err(SegmentError::Interval(section.to_owned(), ms));
+    }
+    Ok(Duration::from_secs_f64(ms / 1000.0))
 }
 
 impl TryFrom<SegmentIn> for Segment {
@@ -110,7 +123,7 @@ impl TryFrom<SegmentIn> for Segment {
             (Some(_), None, _) if !pieces.is_empty() => return Err(SegmentError::BoundWithPieces(section)),
             (Some(bound), None, _) => Source::Bound(bound),
             (None, Some(_), None) => return Err(SegmentError::EveryWithoutId(section)),
-            (None, Some(ms), Some(id)) => Source::Asked { id, every: Duration::from_secs_f64(ms.max(0.0) / 1000.0), pieces, asked: None },
+            (None, Some(ms), Some(id)) => Source::Asked { id, every: interval(ms, &section)?, pieces, asked: None },
             (None, None, _) => Source::Text(pieces),
         };
         Ok(Self { rank, pill, name, section, source })
@@ -255,16 +268,15 @@ pub(crate) struct Values<'a> {
     pub load: f64,
 }
 
-/// `x` rounded down to a whole number.
-#[expect(clippy::cast_possible_truncation, reason = "a fraction of a beat or of the load in hundredths or eighths: far inside i64")]
-fn whole(x: f64) -> i64 {
-    x.floor() as i64
-}
-
 /// `bar.beat.hundredths`, bars from `bar + 1 - offset`.
 fn place_text(prefix: &str, (bar, beat, fraction): (i64, u32, f64), offset: i64) -> String {
-    let hundredths = whole(fraction * 100.0 + 0.5).min(99);
-    format!("{prefix}{}.{}.{hundredths:02}", bar + 1 - offset, beat + 1)
+    let hundredths = (fraction * 100.0 + 0.5).floor().clamp(0.0, 99.0);
+    format!("{prefix}{}.{}.{hundredths:02.0}", bar + 1 - offset, beat + 1)
+}
+
+/// The eighth of a full bar that the load `busy` (0 to 1) fills.
+fn eighth_of(busy: f64) -> usize {
+    (0..8u8).rev().find(|&eighth| f64::from(eighth) <= busy * 7.99).map_or(0, usize::from)
 }
 
 impl Values<'_> {
@@ -309,7 +321,7 @@ impl Values<'_> {
             }
             Bound::Cpu => {
                 let busy = self.load.clamp(0.0, 1.0);
-                let eighth = usize::try_from(whole(busy * 7.99)).unwrap_or(0);
+                let eighth = eighth_of(busy);
                 let bar = self.glyphs.eighths.get(eighth).map_or("", String::as_str);
                 let style = if busy > 0.8 {
                     "StatusError"
@@ -542,7 +554,9 @@ mod tests {
             self.song_bbt(local)
         }
         fn song_bbt(&self, song: f64) -> (i64, u32, f64) {
-            (whole(song / 4.0), u32::try_from(whole(song % 4.0)).unwrap_or(0), song.fract())
+            let bar = (0..i32::MAX).find(|&bar| f64::from(bar + 1) * 4.0 > song).unwrap_or(0);
+            let beat = (0..4u32).rev().find(|&beat| f64::from(beat) <= song - f64::from(bar) * 4.0).unwrap_or(0);
+            (i64::from(bar), beat, song.fract())
         }
         fn song_seconds(&self, song: f64) -> f64 {
             song / 2.0
@@ -635,9 +649,24 @@ mod tests {
     }
 
     #[test]
-    fn a_segment_with_a_bound_value_and_pieces_is_refused() {
-        let both = SegmentIn { rank: 0, pill: false, name: false, section: "c".into(), pieces: vec![("x".into(), "S".into())], bind: Some(Bound::Clock), every: None, id: None };
-        assert_eq!(Segment::try_from(both), Err(SegmentError::BoundWithPieces("c".into())));
+    fn a_segment_that_is_not_possible_is_refused() {
+        let blank = SegmentIn { rank: 0, pill: false, name: false, section: "c".into(), pieces: Vec::new(), bind: None, every: None, id: None };
+        let asked = |every| SegmentIn { every: Some(every), id: Some(1), ..blank.clone() };
+        let rows = [
+            (
+                SegmentIn { pieces: vec![("x".into(), "S".into())], bind: Some(Bound::Clock), ..blank.clone() },
+                SegmentError::BoundWithPieces("c".into()),
+            ),
+            (SegmentIn { every: Some(250.0), ..blank.clone() }, SegmentError::EveryWithoutId("c".into())),
+            (asked(f64::INFINITY), SegmentError::Interval("c".into(), f64::INFINITY)),
+            (asked(1e300), SegmentError::Interval("c".into(), 1e300)),
+            (asked(0.0), SegmentError::Interval("c".into(), 0.0)),
+            (asked(-5.0), SegmentError::Interval("c".into(), -5.0)),
+        ];
+        for (segment, error) in rows {
+            let what = format!("{segment:?}");
+            assert_eq!(Segment::try_from(segment), Err(error), "{what}");
+        }
     }
 
     #[test]

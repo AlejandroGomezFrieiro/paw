@@ -10,29 +10,7 @@
 --- per frame, the instructions and the calls of the groups and the 25
 --- `paw.api` functions that cost the most. The first frames after the start
 --- draw the screen whole, so give the run 30 s or more.
-local ffi = require("ffi")
-ffi.cdef([[
-long syscall(long number, ...);
-long read(int fd, void *buf, unsigned long n);
-]])
-
-local function open_counter()
-  local attr = ffi.new("uint8_t[128]")
-  ffi.cast("uint32_t*", attr)[1] = 128
-  ffi.cast("uint64_t*", attr)[1] = 1
-  ffi.cast("uint64_t*", attr)[5] = bit.lshift(1, 5) + bit.lshift(1, 6)
-  local no = ffi.new("long", -1)
-  local fd = tonumber(ffi.C.syscall(298, attr, ffi.new("long", 0), no, no, ffi.new("long", 0)))
-  assert(fd >= 0, "perf_event_open failed: kernel.perf_event_paranoid must be 2 or less")
-  return fd
-end
-
-local fd = open_counter()
-local buf = ffi.new("uint64_t[1]")
-local function now()
-  ffi.C.read(fd, buf, 8)
-  return tonumber(buf[0])
-end
+local now = dofile("bench/profile/counter.lua")
 
 local acc, cnt = {}, {}
 local function add(key, since)

@@ -504,7 +504,7 @@ end, { desc = "Run Lua: `lua paw.project.tempo = 90`, `lua paw.parts()`", raw = 
 command("messages", function()
   local styles = { info = "Normal", warn = "Warn", error = "Error" }
   local lines = {}
-  for _, m in ipairs(paw.ui.messages) do
+  for _, m in ipairs(paw.ui.messages()) do
     lines[#lines + 1] = { text = m.text, style = styles[m.level] }
   end
   if #lines == 0 then lines[1] = { text = "No messages yet.", style = "Dim" } end
