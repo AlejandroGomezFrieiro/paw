@@ -83,6 +83,11 @@ local record base
   --- (`types.CanvasOp`).
   type PictureOps = {{string | number}}
 
+  --- The rows that the view of a window needs at a width, as the layout
+  --- of the kernel asks them (`paw.api.ui_arrange`): the number of the
+  --- window's node and the width.
+  type FitRows = function(node: integer, width: integer): integer
+
   --- Each type of this file, as `paw.types` gives it.
   interface Types
     type Meta = Meta
@@ -97,6 +102,7 @@ local record base
     type Hit = Hit
     type SceneProps = SceneProps
     type PictureOps = PictureOps
+    type FitRows = FitRows
   end
 end
 

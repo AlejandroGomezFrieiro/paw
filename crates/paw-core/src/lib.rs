@@ -29,6 +29,7 @@ mod bake;
 mod chain_schema;
 mod chain_text;
 mod codec;
+mod compose;
 mod doorbell;
 mod edits;
 mod events;

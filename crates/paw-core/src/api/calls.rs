@@ -76,7 +76,7 @@ entries! {
     ModifierJobs modifier_jobs "The modifiers of extensions that a turn ran.";
     Render render "A whole frame of the screen.";
     RenderLive render_live "A frame of only the live parts of the screen.";
-    RenderView render_view "One view drawn by itself.";
+    RenderView render_view "One view drawn by itself: a window of the screen that changed, or a window of a graphical frontend.";
     Rpc rpc "A request of a connection.";
     RpcClosed rpc_closed "A connection that closed.";
 }

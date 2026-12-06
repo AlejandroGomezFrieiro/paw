@@ -423,6 +423,18 @@ test("frames: a move key in the piano roll does not draw the windows around it a
   eq(calls.arrange .. " " .. calls.mixer, "0 0", "the arrange view and the mixer keep their cells")
 end)
 
+test("frames: of three windows, a key asks only the window that changed to draw", function()
+  roll_between_others()
+  T.input("j")
+  local calls = T.input("j")
+  eq(calls.render, 1, "one frame")
+  eq(
+    calls.render_view - 2,
+    1,
+    "the piano roll draws, the arrange view and the mixer keep their cells (the status line and the command line have no stamp)"
+  )
+end)
+
 test("frames: a kept window and its playhead show what a frame drawn whole shows", function()
   roll_between_others()
   local W, H = 120, 40

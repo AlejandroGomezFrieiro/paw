@@ -482,16 +482,19 @@ local record api
    trial_active: function(): boolean
    trial_begin: function()
    trial_end: function(keep?: boolean): boolean
+   ui_arrange: function(screen: types.ScreenLayout, width: integer, height: integer, fit: types.FitRows): types.Placement
    ui_attached: function(): boolean
    ui_caps: function(): types.Caps
    ui_caps_set: function(caps: types.Caps)
    ui_client: function(): integer
+   ui_compose: function(windows: {types.FrameWindow}, glyphs: types.FrameGlyphs, check: boolean): types.Composed
    ui_cursor: function(x?: number, y?: number)
    ui_detach: function(client: integer)
    ui_frame_snapshot: function(width: integer, height: integer, live?: boolean): types.FrameSnapshot
    ui_frames: function(): types.FrameCounts
    ui_line_redraws: function(): integer
    ui_mouse: function(on: boolean)
+   ui_place: function(root: types.LayoutNode, x: integer, y: integer, w: integer, h: integer, fit: types.FitRows): types.Placement
    ui_redraw: function()
    ui_redraw_line: function()
    ui_redraw_live: function()

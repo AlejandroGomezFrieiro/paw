@@ -131,6 +131,11 @@ local record schema
     "send"
   end
 
+  enum LayoutDir
+    "v"
+    "h"
+  end
+
   enum MarkPlace
     "start"
     "end"
@@ -270,6 +275,11 @@ local record schema
 
   enum ViewRows
     "parts"
+  end
+
+  enum WindowEdge
+    "rule"
+    "box"
   end
 
   enum WireKind
@@ -523,6 +533,11 @@ local record schema
     start: number
   end
 
+  record Composed
+    kept: {boolean}
+    misses: {string}
+  end
+
   record Control
     bank: integer
     index: integer
@@ -688,6 +703,30 @@ local record schema
     clip: Clip
     notes: {Note}
     places: {integer}
+  end
+
+  record FrameGlyphs
+    bl: string
+    br: string
+    h: string
+    rule: string
+    tl: string
+    tr: string
+    v: string
+  end
+
+  record FrameWindow
+    background: string
+    border: string
+    edge: WindowEdge
+    h: integer
+    key: string
+    small: string
+    stamp: string
+    view: string
+    w: integer
+    x: integer
+    y: integer
   end
 
   record FreezeKey
@@ -926,6 +965,33 @@ local record schema
   record LaneStripView
     lane: integer
     strip: integer
+  end
+
+  record LayoutBar
+    hidden: boolean
+    size: integer
+    view: string
+  end
+
+  record LayoutNode
+    children: {LayoutNode}
+    dir: LayoutDir
+    fits: boolean
+    float_below: integer
+    hidden: boolean
+    hide_below: integer
+    min: integer
+    share: LayoutShare
+    size: integer
+    view: string
+    weight: number
+    win: integer
+  end
+
+  record LayoutShare
+    column: number
+    least: number
+    most: number
   end
 
   record LiveFrame
@@ -1282,6 +1348,42 @@ local record schema
     volume: number
   end
 
+  record PlacedBorder
+    a: integer
+    b: integer
+    dir: LayoutDir
+    length: integer
+    node: integer
+    x: integer
+    y: integer
+  end
+
+  record PlacedNode
+    h: integer
+    node: integer
+    w: integer
+    x: integer
+    y: integer
+  end
+
+  record PlacedWindow
+    edge: WindowEdge
+    h: integer
+    node: integer
+    view: string
+    w: integer
+    win: integer
+    x: integer
+    y: integer
+  end
+
+  record Placement
+    borders: {PlacedBorder}
+    nodes: {PlacedNode}
+    tabline: boolean
+    windows: {PlacedWindow}
+  end
+
   record Played
     changes: boolean
     controls: {Control}
@@ -1471,6 +1573,12 @@ local record schema
     name: string
     parts: {integer}
     to: number
+  end
+
+  record ScreenLayout
+    bars: {LayoutBar}
+    root: LayoutNode
+    tabline: boolean
   end
 
   record Send
@@ -1720,6 +1828,7 @@ local record schema
     type LaneBase = LaneBase
     type LaneShape = LaneShape
     type LaneTarget = LaneTarget
+    type LayoutDir = LayoutDir
     type MarkPlace = MarkPlace
     type MidiOutForm = MidiOutForm
     type NestMeterMode = NestMeterMode
@@ -1738,6 +1847,7 @@ local record schema
     type Timebase = Timebase
     type Unit = Unit
     type ViewRows = ViewRows
+    type WindowEdge = WindowEdge
     type WireKind = WireKind
     type ArrangeRow = ArrangeRow
     type AudioEdit = AudioEdit
@@ -1762,6 +1872,7 @@ local record schema
     type ClipLaneChanges = ClipLaneChanges
     type ClipTakes = ClipTakes
     type ClipWords = ClipWords
+    type Composed = Composed
     type Control = Control
     type ControlChanges = ControlChanges
     type ControlRange = ControlRange
@@ -1781,6 +1892,8 @@ local record schema
     type DiffCount = DiffCount
     type FieldTest = FieldTest
     type FoundNotes = FoundNotes
+    type FrameGlyphs = FrameGlyphs
+    type FrameWindow = FrameWindow
     type FreezeKey = FreezeKey
     type FreezeState = FreezeState
     type GraphApplied = GraphApplied
@@ -1809,6 +1922,9 @@ local record schema
     type LaneSegment = LaneSegment
     type LaneState = LaneState
     type LaneStripView = LaneStripView
+    type LayoutBar = LayoutBar
+    type LayoutNode = LayoutNode
+    type LayoutShare = LayoutShare
     type LiveFrame = LiveFrame
     type Mark = Mark
     type MarkLayer = MarkLayer
@@ -1846,6 +1962,10 @@ local record schema
     type PartLane = PartLane
     type PartListOptions = PartListOptions
     type PartOptions = PartOptions
+    type PlacedBorder = PlacedBorder
+    type PlacedNode = PlacedNode
+    type PlacedWindow = PlacedWindow
+    type Placement = Placement
     type Played = Played
     type PlayedStep = PlayedStep
     type PlayedTrace = PlayedTrace
@@ -1869,6 +1989,7 @@ local record schema
     type ScenePlane = ScenePlane
     type SceneStyle = SceneStyle
     type ScopeExportOptions = ScopeExportOptions
+    type ScreenLayout = ScreenLayout
     type Send = Send
     type SigChange = SigChange
     type Surface = Surface
