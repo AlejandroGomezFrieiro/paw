@@ -50,81 +50,80 @@ local function message() return paw.ui.message and paw.ui.message.text or "" end
 
 -- Markdown --------------------------------------------------------------------------
 
-test(
-  "Markdown is made into text: headings with their tag, bullets, aligned tables that wrap their widest column, code apart, links",
-  function()
-    local doc = md.render(
-      md.parse(table.concat({
-        "# Title",
-        "",
-        "## A section",
-        "",
-        "Some **bold** and *italic* words with `gU` and a [link](other.md#there).",
-        "",
-        "- one item that is long enough to wrap onto the next line of the page, so that the hanging indent shows",
-        "  - a nested item",
-        "1. first",
-        "",
-        "| Key | What |",
-        "| --- | --- |",
-        "| `dd` | delete a part |",
-        "| `yy` | yank it |",
-        "",
-        "```lua",
-        'paw.opt.keys = "classic"',
-        "```",
-      }, "\n")),
-      { width = 60, heading_tag = function(b) return b.level == 1 and "title" or "a-section" end }
-    )
-    local text = {}
-    for i, line in ipairs(doc.lines) do
-      text[i] = line.text
-    end
-    local shown = table.concat(text, "\n")
-    eq(text[1]:match("^Title %s+%*title%*$") ~= nil, true, "the title with its tag at the right: " .. text[1])
-    eq(md.width(text[1]), 60, "the tag ends at the page's edge")
-    eq(text[3], string.rep("─", 60), "a rule above a section")
-    eq(shown:find("Some bold and italic words with gU and a link.", 1, true) ~= nil, true, "marks taken out: " .. shown)
-    eq(shown:find("  • one item that is long enough", 1, true) ~= nil, true, "a bullet")
-    eq(
-      shown:find("\n    so that the hanging indent shows", 1, true) ~= nil or shown:find("\n    [^ ]", 1) ~= nil,
-      true,
-      "the item goes on under its text"
-    )
-    eq(shown:find("      • a nested item", 1, true) ~= nil, true, "a nested item deeper")
-    eq(shown:find("\n 1. first", 1, true) ~= nil, true, "a number")
-    eq(
-      shown:find(
-        "Key  What\n───  ─────────────\ndd   delete a part\nyy   yank it",
-        1,
-        true
-      ) ~= nil,
-      true,
-      "the table's columns aligned: " .. shown
-    )
-    eq(shown:find('\n    paw.opt.keys = "classic"', 1, true) ~= nil, true, "code indented")
-    -- What each piece is drawn as, and the link's target.
-    local para
-    for _, line in ipairs(doc.lines) do
-      if line.text:find("^Some") then para = line end
-    end
-    local styles = {}
-    for _, span in ipairs(para.spans) do
-      styles[#styles + 1] = span[3]
-    end
-    eq(table.concat(styles, " "), "HelpBold HelpItalic HelpCode HelpLink", "bold, italic, code, link")
-    eq(para.links[1][3], "other.md#there", "the link's target")
-    eq(para.codes[1][3], "gU", "the code, for tags")
-    local long = string.rep("word ", 30)
-    local doc =
-      md.render(md.parse("| A | B |\n| --- | --- |\n| `x` | " .. long .. " |\n| `y` | short |"), { width = 40 })
-    for _, line in ipairs(doc.lines) do
-      eq(md.width(line.text) <= 40, true, "within the page: " .. line.text)
-    end
-    eq(doc.lines[3].text:match("^x  word") ~= nil, true, "the first column keeps its width")
-    eq(doc.lines[4].text:match("^   word") ~= nil, true, "the cell goes on under itself")
+test("Markdown is made into text: headings with their tag, bullets, aligned tables, code apart, links", function()
+  local doc = md.render(
+    md.parse(table.concat({
+      "# Title",
+      "",
+      "## A section",
+      "",
+      "Some **bold** and *italic* words with `gU` and a [link](other.md#there).",
+      "",
+      "- one item that is long enough to wrap onto the next line of the page, so that the hanging indent shows",
+      "  - a nested item",
+      "1. first",
+      "",
+      "| Key | What |",
+      "| --- | --- |",
+      "| `dd` | delete a part |",
+      "| `yy` | yank it |",
+      "",
+      "```lua",
+      'paw.opt.keys = "classic"',
+      "```",
+    }, "\n")),
+    { width = 60, heading_tag = function(b) return b.level == 1 and "title" or "a-section" end }
+  )
+  local text = {}
+  for i, line in ipairs(doc.lines) do
+    text[i] = line.text
   end
-)
+  local shown = table.concat(text, "\n")
+  eq(text[1]:match("^Title %s+%*title%*$") ~= nil, true, "the title with its tag at the right: " .. text[1])
+  eq(md.width(text[1]), 60, "the tag ends at the page's edge")
+  eq(text[3], string.rep("─", 60), "a rule above a section")
+  eq(shown:find("Some bold and italic words with gU and a link.", 1, true) ~= nil, true, "marks taken out: " .. shown)
+  eq(shown:find("  • one item that is long enough", 1, true) ~= nil, true, "a bullet")
+  eq(
+    shown:find("\n    so that the hanging indent shows", 1, true) ~= nil or shown:find("\n    [^ ]", 1) ~= nil,
+    true,
+    "the item goes on under its text"
+  )
+  eq(shown:find("      • a nested item", 1, true) ~= nil, true, "a nested item deeper")
+  eq(shown:find("\n 1. first", 1, true) ~= nil, true, "a number")
+  eq(
+    shown:find(
+      "Key  What\n───  ─────────────\ndd   delete a part\nyy   yank it",
+      1,
+      true
+    ) ~= nil,
+    true,
+    "the table's columns aligned: " .. shown
+  )
+  eq(shown:find('\n    paw.opt.keys = "classic"', 1, true) ~= nil, true, "code indented")
+  -- What each piece is drawn as, and the link's target.
+  local para
+  for _, line in ipairs(doc.lines) do
+    if line.text:find("^Some") then para = line end
+  end
+  local styles = {}
+  for _, span in ipairs(para.spans) do
+    styles[#styles + 1] = span[3]
+  end
+  eq(table.concat(styles, " "), "HelpBold HelpItalic HelpCode HelpLink", "bold, italic, code, link")
+  eq(para.links[1][3], "other.md#there", "the link's target")
+  eq(para.codes[1][3], "gU", "the code, for tags")
+end)
+
+test("a table too wide for the page wraps its widest column", function()
+  local long = string.rep("word ", 30)
+  local doc = md.render(md.parse("| A | B |\n| --- | --- |\n| `x` | " .. long .. " |\n| `y` | short |"), { width = 40 })
+  for _, line in ipairs(doc.lines) do
+    eq(md.width(line.text) <= 40, true, "within the page: " .. line.text)
+  end
+  eq(doc.lines[3].text:match("^x  word") ~= nil, true, "the first column keeps its width")
+  eq(doc.lines[4].text:match("^   word") ~= nil, true, "the cell goes on under itself")
+end)
 
 -- Tags -------------------------------------------------------------------------------
 
@@ -239,67 +238,57 @@ test(
   end
 )
 
-test(
-  "a link to the contents page goes to help's contents, and a topic finds the tag itself, then those that start with it, then those that hold its letters",
-  function()
-    start()
-    local index = H.index()
-    local readme = index.sources[1].readme
-    eq(readme ~= nil and readme:match("/docs/README%.md$") ~= nil, true, "the contents stand for docs/README.md")
-    eq(index.by_path[readme], index.sources[1], "found by its path")
-    start()
-    local found = H.find("key-r", 3)
-    eq(found[1].name, "key-rule", "the start of a tag")
-    found = H.find("qflst", 5)
-    eq(found[1] ~= nil and found[1].name:find("q") ~= nil, true, "letters in order")
-    eq(H.find("gU", 1)[1].name, "gU", "the tag itself")
-    local completion = paw.commands.complete("help key-r")
-    eq(completion[1] and completion[1].text, "help key-rule", "Tab completes the tag")
-    completion = paw.commands.complete("help quickfx")
-    local any = false
-    for _, c in ipairs(completion) do
-      any = any or c.label == "quickfix-list"
-    end
-    eq(any, true, "a fuzzy match is offered too")
+test("a link to the manual's contents page goes to help's contents", function()
+  start()
+  local index = H.index()
+  local readme = index.sources[1].readme
+  eq(readme ~= nil and readme:match("/docs/README%.md$") ~= nil, true, "the contents stand for docs/README.md")
+  eq(index.by_path[readme], index.sources[1], "found by its path")
+end)
+
+test("a topic finds the tag itself first, then those that start with it, then those that hold its letters", function()
+  start()
+  local found = H.find("key-r", 3)
+  eq(found[1].name, "key-rule", "the start of a tag")
+  found = H.find("qflst", 5)
+  eq(found[1] ~= nil and found[1].name:find("q") ~= nil, true, "letters in order")
+  eq(H.find("gU", 1)[1].name, "gU", "the tag itself")
+  local completion = paw.commands.complete("help key-r")
+  eq(completion[1] and completion[1].text, "help key-rule", "Tab completes the tag")
+  completion = paw.commands.complete("help quickfx")
+  local any = false
+  for _, c in ipairs(completion) do
+    any = any or c.label == "quickfix-list"
   end
-)
+  eq(any, true, "a fuzzy match is offered too")
+end)
 
 -- The help window -------------------------------------------------------------------
 
-test(
-  ":help opens the contents in a window that cannot be changed, and with a topic puts the cursor on its line or says there is none",
-  function()
-    start()
-    local before = #L.windows()
-    paw.cmd("help")
-    local name, line = here()
-    eq(name, "help://index", "the contents")
-    eq(#L.windows(), before + 1, "in a window of its own")
-    eq(line:find("paw help", 1, true) ~= nil, true, "at the top")
-    local count = paw.textbuf.buf().state.text:count()
-    paw.keymap.feed("dd")
-    paw.keymap.feed("x")
-    eq(paw.textbuf.buf().state.text:count(), count, "dd removed nothing")
-    eq(message():find("cannot be changed", 1, true) ~= nil, true, "and says why: " .. message())
-    paw.keymap.feed("i")
-    eq(paw.keymap.mode, "n", "no insert mode")
-    -- Text in it can be chosen and yanked as any text.
-    paw.keymap.feed("ggVy")
-    eq(paw.keymap.getreg('"').kind, "lines", "yanked")
-    -- A second :help reuses the window.
-    paw.cmd("help", { "gU" })
-    eq(#L.windows(), before + 1, "the same window")
-    local _, at = here()
-    eq(at:find("gU", 1, true) ~= nil, true, "on the key: " .. at)
-    start()
-    paw.cmd("help", { "key-rule" })
-    local name, line = here()
-    eq(name, "help://key-rule.md", "the page")
-    eq(line:find("The key rule", 1, true) ~= nil, true, "the heading: " .. line)
-    paw.cmd("help", { "zzzzqqqqxxxx" })
-    eq(message():find("no help for zzzzqqqqxxxx", 1, true) ~= nil, true, message())
-  end
-)
+test(":help opens the contents in a window split off, which cannot be changed", function()
+  start()
+  local before = #L.windows()
+  paw.cmd("help")
+  local name, line = here()
+  eq(name, "help://index", "the contents")
+  eq(#L.windows(), before + 1, "in a window of its own")
+  eq(line:find("paw help", 1, true) ~= nil, true, "at the top")
+  local count = paw.textbuf.buf().state.text:count()
+  paw.keymap.feed("dd")
+  paw.keymap.feed("x")
+  eq(paw.textbuf.buf().state.text:count(), count, "dd removed nothing")
+  eq(message():find("cannot be changed", 1, true) ~= nil, true, "and says why: " .. message())
+  paw.keymap.feed("i")
+  eq(paw.keymap.mode, "n", "no insert mode")
+  -- Text in it can be chosen and yanked as any text.
+  paw.keymap.feed("ggVy")
+  eq(paw.keymap.getreg('"').kind, "lines", "yanked")
+  -- A second :help reuses the window.
+  paw.cmd("help", { "gU" })
+  eq(#L.windows(), before + 1, "the same window")
+  local _, at = here()
+  eq(at:find("gU", 1, true) ~= nil, true, "on the key: " .. at)
+end)
 
 test("help is made at idle, and the first :help after it reads no page again", function()
   start()
@@ -319,7 +308,17 @@ test("help is made at idle, and the first :help after it reads no page again", f
   eq((here() or ""):match("^help://") ~= nil, true, "it opens the page")
 end)
 
-test("Ctrl-] follows a link, Ctrl-t and Ctrl-o come back, and K looks up the word under the cursor", function()
+test(":help with a topic puts the cursor on its line, and says when there is none", function()
+  start()
+  paw.cmd("help", { "key-rule" })
+  local name, line = here()
+  eq(name, "help://key-rule.md", "the page")
+  eq(line:find("The key rule", 1, true) ~= nil, true, "the heading: " .. line)
+  paw.cmd("help", { "zzzzqqqqxxxx" })
+  eq(message():find("no help for zzzzqqqqxxxx", 1, true) ~= nil, true, message())
+end)
+
+test("Ctrl-] follows a link, Ctrl-t and Ctrl-o come back", function()
   start()
   paw.cmd("help")
   local row = cursor_on("Motions, operators and modes")
@@ -340,6 +339,9 @@ test("Ctrl-] follows a link, Ctrl-t and Ctrl-o come back, and K looks up the wor
   paw.keymap.feed("<CR>")
   local _, line = here()
   eq(line:find(":only", 1, true) ~= nil, true, "Enter followed the code: " .. line)
+end)
+
+test("K looks up the word under the cursor", function()
   start()
   paw.cmd("help", { "ex" })
   cursor_on("quickfix")
@@ -406,43 +408,46 @@ test("the page of an extension that is not loaded says how to load it", function
   end
 end)
 
-test(
-  "the keys picker shows the help of the key chosen and Ctrl-] opens it, and the key line names the view's topic of help, which is a tag",
-  function()
-    start()
-    paw.pick("keys", { query = "Ctrl-w o" })
-    paw.keymap.feed("<C-]>")
-    local name, line = here()
-    eq(name, "help://keys.md", "the key table: " .. message())
-    eq(line:find("<C-w>o", 1, true) ~= nil, true, "at the key: " .. tostring(line))
-    -- And in the commands picker, the command's.
-    paw.pick("commands", { query = "helpgrep" })
-    paw.keymap.feed("<C-]>")
-    local _, at = here()
-    eq(at:find(":helpgrep", 1, true) ~= nil, true, "at the command: " .. tostring(at))
-    start()
-    paw.pick("keys", { query = "Ctrl-w o" })
-    local text = table.concat(api.ui_snapshot(200, 40), "\n")
-    eq(text:find("Ctrl-w o", 1, true) ~= nil, true, "the key is listed")
-    -- A key's help is its row in the key table, so the preview names that page.
-    eq(text:find("Keys, by idea", 1, true) ~= nil, true, "the manual's page is named in the preview")
-    local shown = {}
-    for _, e in ipairs(paw.ui.keybar.entries()) do
-      shown[#shown + 1] = e[1] .. " " .. e[2]
-    end
-    eq(table.concat(shown, " · "), "Enter run · Ctrl-] help · Esc close", "the key line")
-    paw.ui.close()
-    start()
-    eq(H.topic_of("arrange"), "arrange-view", "the arrange view's")
-    for view, topic in pairs(H.view_topics) do
-      eq(H.index().tags[topic] ~= nil, true, view .. "'s topic " .. topic .. " is a tag")
-    end
-    paw.ui.message = nil
-    local W = 200
-    local bottom = api.ui_snapshot(W, 40)[40]
-    eq(bottom:find(":help arrange-view", 1, true) ~= nil, true, "on the bottom line: " .. bottom)
+test("Ctrl-] in the keys picker opens the help of the key chosen", function()
+  start()
+  paw.pick("keys", { query = "Ctrl-w o" })
+  paw.keymap.feed("<C-]>")
+  local name, line = here()
+  eq(name, "help://keys.md", "the key table: " .. message())
+  eq(line:find("<C-w>o", 1, true) ~= nil, true, "at the key: " .. tostring(line))
+  -- And in the commands picker, the command's.
+  paw.pick("commands", { query = "helpgrep" })
+  paw.keymap.feed("<C-]>")
+  local _, at = here()
+  eq(at:find(":helpgrep", 1, true) ~= nil, true, "at the command: " .. tostring(at))
+end)
+
+test("the keys picker shows the help of the key chosen, wide columns, and a key line", function()
+  start()
+  paw.pick("keys", { query = "Ctrl-w o" })
+  local text = table.concat(api.ui_snapshot(200, 40), "\n")
+  eq(text:find("Ctrl-w o", 1, true) ~= nil, true, "the key is listed")
+  -- A key's help is its row in the key table, so the preview names that page.
+  eq(text:find("Keys, by idea", 1, true) ~= nil, true, "the manual's page is named in the preview")
+  local shown = {}
+  for _, e in ipairs(paw.ui.keybar.entries()) do
+    shown[#shown + 1] = e[1] .. " " .. e[2]
   end
-)
+  eq(table.concat(shown, " · "), "Enter run · Ctrl-] help · Esc close", "the key line")
+  paw.ui.close()
+end)
+
+test("the key line names the view's topic of help, and every such topic is a tag", function()
+  start()
+  eq(H.topic_of("arrange"), "arrange-view", "the arrange view's")
+  for view, topic in pairs(H.view_topics) do
+    eq(H.index().tags[topic] ~= nil, true, view .. "'s topic " .. topic .. " is a tag")
+  end
+  paw.ui.message = nil
+  local W = 200
+  local bottom = api.ui_snapshot(W, 40)[40]
+  eq(bottom:find(":help arrange-view", 1, true) ~= nil, true, "on the bottom line: " .. bottom)
+end)
 
 test("in the graphical frontend help opens as a docked pane, and pops out on request", function()
   start()

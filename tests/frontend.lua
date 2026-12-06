@@ -25,135 +25,135 @@ local function song()
   return a, b, clip
 end
 
-test(
-  "the window is told how many frames a second to draw, and the frontend colours, chains, both meter sides and when notes change",
-  function()
-    eq(paw.frontend.state(-1).window_fps, "auto", "auto at first: the window knows its renderer")
-    paw.commands.exec("set window_fps=10")
-    eq(paw.frontend.state(-1).window_fps, 10, ":set window_fps=10")
-    eq(pcall(function() paw.opt.window_fps = 0 end), false, "not 0")
-    eq(pcall(function() paw.opt.window_fps = "fast" end), false, "a number or auto")
-    paw.opt.window_fps = "auto"
-    eq(paw.frontend.state(-1).window_cache, "auto", "the still part in a texture, auto")
-    paw.commands.exec("set window_cache=false")
-    eq(paw.frontend.state(-1).window_cache, false, ":set window_cache=false draws it straight")
-    paw.opt.window_cache = "auto"
-    local a, _, clip = song()
-    local state = paw.frontend.state(-1)
-    eq(state.parts[1].color, paw.draw.part_colour(a:get(), 1), "a part's colour")
-    eq(state.parts[1].chain, "Synth", "what it goes through")
-    eq(#state.levels, 2 * #state.parts, "a level for each side of each part")
-    eq(type(state.clock), "string", "the time in minutes and seconds")
-    local stamp = state.clips[1].stamp
-    eq(type(stamp), "string", "a stamp for the clip's notes")
-    eq(paw.frontend.state(-1).clips[1].stamp, stamp, "the same while nothing changes")
-    clip:set_note(1, { velocity = 90 })
-    eq(paw.frontend.state(-1).clips[1].stamp ~= stamp, true, "another when a note does")
-    local flat = paw.frontend.preview(clip.id)
-    eq(#flat, 6, "the notes for the clip's picture, three numbers each")
-    eq(flat[3], 60, "start, length, pitch")
-    -- The piano roll as a window is sent it: notes in the part's colour,
-    -- with how hard each is played.
-    paw.ui.views:get("pianoroll"):edit(clip)
-    local notes = T.roll_notes()
-    eq(notes[1].props.color, state.parts[1].color, "the notes in the part's colour")
-    eq(notes[2].props.velocity, 80, "and how hard each note is played")
-    paw.ui.hide("pianoroll")
-    paw.ui.focus("arrange")
-    a.color = "#abcdef"
-    eq(paw.frontend.state(-1).parts[1].color, "#abcdef", "a colour of the part's own is passed on")
-  end
-)
+test("the window is told how many frames a second to draw while the song plays", function()
+  eq(paw.frontend.state(-1).window_fps, "auto", "auto at first: the window knows its renderer")
+  paw.commands.exec("set window_fps=10")
+  eq(paw.frontend.state(-1).window_fps, 10, ":set window_fps=10")
+  eq(pcall(function() paw.opt.window_fps = 0 end), false, "not 0")
+  eq(pcall(function() paw.opt.window_fps = "fast" end), false, "a number or auto")
+  paw.opt.window_fps = "auto"
+  eq(paw.frontend.state(-1).window_cache, "auto", "the still part in a texture, auto")
+  paw.commands.exec("set window_cache=false")
+  eq(paw.frontend.state(-1).window_cache, false, ":set window_cache=false draws it straight")
+  paw.opt.window_cache = "auto"
+end)
 
-test(
-  "the pointer selects, moves, copies, resizes and makes clips, menus act on what was clicked, and dragging selects or loops",
-  function()
-    local a, b, clip = song()
-    act.select(b.id, 2.4)
-    eq(paw.cursor.part_id(), b.id, "a click on a lane puts the cursor on its part")
-    eq(paw.cursor.beat, 2, "at the beat, on the grid")
-    act.select_clip(clip.id, 5.2)
-    eq(paw.cursor.part_id(), a.id, "a click on a clip puts it on the clip's part")
-    eq(paw.frontend.state(-1).modal.clip, clip.id, "and the frontend is told which clip that is")
+test("the frontend is told colours, chains, both meter sides and when notes change", function()
+  local a, _, clip = song()
+  local state = paw.frontend.state(-1)
+  eq(state.parts[1].color, paw.draw.part_colour(a:get(), 1), "a part's colour")
+  eq(state.parts[1].chain, "Synth", "what it goes through")
+  eq(#state.levels, 2 * #state.parts, "a level for each side of each part")
+  eq(type(state.clock), "string", "the time in minutes and seconds")
+  local stamp = state.clips[1].stamp
+  eq(type(stamp), "string", "a stamp for the clip's notes")
+  eq(paw.frontend.state(-1).clips[1].stamp, stamp, "the same while nothing changes")
+  clip:set_note(1, { velocity = 90 })
+  eq(paw.frontend.state(-1).clips[1].stamp ~= stamp, true, "another when a note does")
+  local flat = paw.frontend.preview(clip.id)
+  eq(#flat, 6, "the notes for the clip's picture, three numbers each")
+  eq(flat[3], 60, "start, length, pitch")
+  -- The piano roll as a window is sent it: notes in the part's colour,
+  -- with how hard each is played.
+  paw.ui.views:get("pianoroll"):edit(clip)
+  local notes = T.roll_notes()
+  eq(notes[1].props.color, state.parts[1].color, "the notes in the part's colour")
+  eq(notes[2].props.velocity, 80, "and how hard each note is played")
+  paw.ui.hide("pianoroll")
+  paw.ui.focus("arrange")
+  a.color = "#abcdef"
+  eq(paw.frontend.state(-1).parts[1].color, "#abcdef", "a colour of the part's own is passed on")
+end)
 
-    act.move_clip(clip.id, 8.3, b.id)
-    eq(clip.start, 8, "a dragged clip lands on the grid")
-    eq(clip:get().part, b.id, "on the part it was dropped on")
-    act.move_clip(clip.id, -3, nil)
-    eq(clip.start, 0, "and never before the start")
-    local copy = paw.clip(act.move_clip(clip.id, 12, a.id, true))
-    eq(clip.start, 0, "dragged with copy held, the clip stays")
-    eq(copy.start, 12, "and a copy is dropped")
-    eq(#copy:notes(), 2, "with its notes")
-    eq(copy:get().part, a.id, "where it was dropped")
+test("the pointer selects, moves, copies, resizes and makes clips", function()
+  local a, b, clip = song()
+  act.select(b.id, 2.4)
+  eq(paw.cursor.part_id(), b.id, "a click on a lane puts the cursor on its part")
+  eq(paw.cursor.beat, 2, "at the beat, on the grid")
+  act.select_clip(clip.id, 5.2)
+  eq(paw.cursor.part_id(), a.id, "a click on a clip puts it on the clip's part")
+  eq(paw.frontend.state(-1).modal.clip, clip.id, "and the frontend is told which clip that is")
 
-    act.resize_clip(clip.id, 6.4)
-    eq(clip.length, 6, "the right edge is dragged to a length on the grid")
-    act.resize_clip(clip.id, 0.1)
-    eq(clip.length, 1, "never under one step")
+  act.move_clip(clip.id, 8.3, b.id)
+  eq(clip.start, 8, "a dragged clip lands on the grid")
+  eq(clip:get().part, b.id, "on the part it was dropped on")
+  act.move_clip(clip.id, -3, nil)
+  eq(clip.start, 0, "and never before the start")
+  local copy = paw.clip(act.move_clip(clip.id, 12, a.id, true))
+  eq(clip.start, 0, "dragged with copy held, the clip stays")
+  eq(copy.start, 12, "and a copy is dropped")
+  eq(#copy:notes(), 2, "with its notes")
+  eq(copy:get().part, a.id, "where it was dropped")
 
-    local made = paw.clip(act.add_clip(b.id, 21.5))
-    eq(made.start, 20, "a double click on a lane makes a clip in that bar")
-    eq(made.length, 4, "a bar long")
+  act.resize_clip(clip.id, 6.4)
+  eq(clip.length, 6, "the right edge is dragged to a length on the grid")
+  act.resize_clip(clip.id, 0.1)
+  eq(clip.length, 1, "never under one step")
 
-    act.open_clip(clip.id)
-    eq(
-      paw.ui.visible("pianoroll") and paw.ui.views:get("pianoroll"):clip().id,
-      clip.id,
-      "a double click on a clip opens its notes"
-    )
-    act.close_roll()
-    eq(paw.ui.visible("pianoroll"), false, "and they close again")
-    eq(paw.ui.focused, "arrange", "leaving the arrange view with the keyboard")
-    local a, b, clip = song()
-    act.select(b.id, 0)
-    act.clip_command(clip.id, 6, "clip.split")
-    eq(#a:clips(), 2, "a command from a clip's menu is run on that clip")
-    eq(a:clips()[2].start, 6, "where it was clicked")
-    act.clip_command(a:clips()[1].id, nil, "clip.mute")
-    eq(a:clips()[1].muted, true, "another")
-    act.part_command(b.id, "part.color teal")
-    eq(b.color, require("paw.theme").hues[6], "and one from a part's menu on that part")
-    act.color_part(b.id, "none")
-    eq(b.color, nil, "the colour menu")
-    act.rename_part(b.id, "  drums ")
-    eq(b.name, "drums", "a new name, trimmed")
-    paw.flush()
-    local revision = paw.frontend.revision
-    act.move_part(b.id, 1)
-    eq(api.part_list()[1], b.id, "a header dragged to the top")
-    paw.flush()
-    eq(paw.frontend.revision > revision, true, "and the frontend hears that the order changed")
+  local made = paw.clip(act.add_clip(b.id, 21.5))
+  eq(made.start, 20, "a double click on a lane makes a clip in that bar")
+  eq(made.length, 4, "a bar long")
 
-    act.set_loop(8.2, 3.9)
-    eq(paw.transport.loop_start, 4, "a drag along the ruler loops that stretch, either way round")
-    eq(paw.transport.loop_end, 8, "to the grid")
-    eq(paw.transport.loop_enabled, true, "and turns the loop on")
-    act.set_loop(2.1, 2.3)
-    eq(paw.transport.loop_start, 4, "a click on the ruler leaves the loop alone")
-    act.set_loop_edge("start", 2.2)
-    act.set_loop_edge("end", 10.4)
-    eq(paw.transport.loop_start .. " " .. paw.transport.loop_end, "2 10", "the loop's edges are dragged, to the grid")
-    act.set_loop_edge("start", 12)
-    eq(paw.transport.loop_start .. " " .. paw.transport.loop_end, "9 10", "and stay a step apart")
-    act.ruler_click(6.3)
-    eq(
-      paw.cursor.beat .. " " .. paw.transport.position,
-      "6 6",
-      "a click on the ruler puts the edit cursor and the playhead"
-    )
+  act.open_clip(clip.id)
+  eq(
+    paw.ui.visible("pianoroll") and paw.ui.views:get("pianoroll"):clip().id,
+    clip.id,
+    "a double click on a clip opens its notes"
+  )
+  act.close_roll()
+  eq(paw.ui.visible("pianoroll"), false, "and they close again")
+  eq(paw.ui.focused, "arrange", "leaving the arrange view with the keyboard")
+end)
 
-    act.select_range(1, 4, 2, 8)
-    local sel = paw.frontend.state(-1).modal.selection
-    eq(sel ~= nil, true, "a drag across lanes selects")
-    eq(sel.span.r0 .. " " .. sel.span.r1, "1 2", "those parts")
-    eq(sel.span.c0 .. " " .. sel.span.c1, "4 8", "over that stretch")
-    act.keys("<Del>")
-    eq(#a:clips(), 0, "and a key, or the menu, acts on the selection")
-    act.select(a.id, 0)
-    eq(paw.frontend.state(-1).modal.selection, nil, "a click lets go of it")
-  end
-)
+test("menus act on what was clicked, and dragging selects or loops", function()
+  local a, b, clip = song()
+  act.select(b.id, 0)
+  act.clip_command(clip.id, 6, "clip.split")
+  eq(#a:clips(), 2, "a command from a clip's menu is run on that clip")
+  eq(a:clips()[2].start, 6, "where it was clicked")
+  act.clip_command(a:clips()[1].id, nil, "clip.mute")
+  eq(a:clips()[1].muted, true, "another")
+  act.part_command(b.id, "part.color teal")
+  eq(b.color, require("paw.theme").hues[6], "and one from a part's menu on that part")
+  act.color_part(b.id, "none")
+  eq(b.color, nil, "the colour menu")
+  act.rename_part(b.id, "  drums ")
+  eq(b.name, "drums", "a new name, trimmed")
+  paw.flush()
+  local revision = paw.frontend.revision
+  act.move_part(b.id, 1)
+  eq(api.part_list()[1], b.id, "a header dragged to the top")
+  paw.flush()
+  eq(paw.frontend.revision > revision, true, "and the frontend hears that the order changed")
+
+  act.set_loop(8.2, 3.9)
+  eq(paw.transport.loop_start, 4, "a drag along the ruler loops that stretch, either way round")
+  eq(paw.transport.loop_end, 8, "to the grid")
+  eq(paw.transport.loop_enabled, true, "and turns the loop on")
+  act.set_loop(2.1, 2.3)
+  eq(paw.transport.loop_start, 4, "a click on the ruler leaves the loop alone")
+  act.set_loop_edge("start", 2.2)
+  act.set_loop_edge("end", 10.4)
+  eq(paw.transport.loop_start .. " " .. paw.transport.loop_end, "2 10", "the loop's edges are dragged, to the grid")
+  act.set_loop_edge("start", 12)
+  eq(paw.transport.loop_start .. " " .. paw.transport.loop_end, "9 10", "and stay a step apart")
+  act.ruler_click(6.3)
+  eq(
+    paw.cursor.beat .. " " .. paw.transport.position,
+    "6 6",
+    "a click on the ruler puts the edit cursor and the playhead"
+  )
+
+  act.select_range(1, 4, 2, 8)
+  local sel = paw.frontend.state(-1).modal.selection
+  eq(sel ~= nil, true, "a drag across lanes selects")
+  eq(sel.span.r0 .. " " .. sel.span.r1, "1 2", "those parts")
+  eq(sel.span.c0 .. " " .. sel.span.c1, "4 8", "over that stretch")
+  act.keys("<Del>")
+  eq(#a:clips(), 0, "and a key, or the menu, acts on the selection")
+  act.select(a.id, 0)
+  eq(paw.frontend.state(-1).modal.selection, nil, "a click lets go of it")
+end)
 
 --- A drawn length becomes the piano roll's note length, which a new project
 --- keeps: the length it had comes back after the test, for the next test.
@@ -212,7 +212,7 @@ test("the pointer edits notes, velocities, the mixer, automation and devices", f
   T.fails(function() act.set_param(synth.id, "nope", 0) end, "no parameter", "a parameter that is not there")
 end)
 
-test("any parameter is automated, and lanes and controller moves are drawn with a pencil", function()
+test("any parameter is automated, and lanes are drawn with a pencil", function()
   local a = song()
   local synth = a:devices()[1]
   local pan = paw.lane(act.lane(a.id, "pan"))
@@ -256,6 +256,9 @@ test("any parameter is automated, and lanes and controller moves are drawn with 
   eq(pan.enabled, false, "a lane is switched off")
   act.clear_lane(pan.id)
   eq(#pan:points(), 0, "and emptied")
+end)
+
+test("controller moves are drawn into a clip with a pencil", function()
   local _, _, clip = song()
   paw.opt.note_grid = 0.25
   local stroke = {}
@@ -447,76 +450,75 @@ local function labels(list)
   return table.concat(out, ", ")
 end
 
-test(
-  "a part's input and the audio devices are chosen from menus, and a saved choice that is not there now is shown and can be changed",
-  function()
-    with_test_input(function()
-      local a = song()
-      local menu = paw.frontend.input_menu(a.id)
-      eq(
-        labels(menu.audio),
-        "*No audio input, test signal · 1, test signal · 2, test signal · 1/2",
-        "each channel and each pair, named with the device"
-      )
-      eq(labels(menu.midi), "*All MIDI ports, Keys A", "every port, or one")
-      eq(#menu.channel, 17, "every channel, or one of sixteen")
-      act.choose_input(a.id, "audio", 4)
-      eq(a.input, "1/2", "choosing a pair")
-      eq(
-        labels(paw.frontend.input_menu(a.id).audio):find("*test signal · 1/2", 1, true) ~= nil,
-        true,
-        "is shown as chosen"
-      )
-      eq(paw.frontend.state(-1).parts[1].input_label, "test signal · 1/2", "and in the header")
-      act.choose_input(a.id, "midi", 2)
-      act.choose_input(a.id, "channel", 3)
-      eq(a.input, nil, "a MIDI port takes the place of the audio input")
-      eq(a.midi_input.port .. "/" .. a.midi_input.channel, "Keys A/2", "with the channel chosen")
-      eq(paw.frontend.state(-1).parts[1].input_label, "MIDI · Keys A · ch 2", "shown in words")
-      act.choose_input(a.id, "midi", 1)
-      act.choose_input(a.id, "channel", 1)
-      eq(a.midi_input, nil, "back to every port and channel")
-      act.toggle(a.id, "monitor")
-      eq(a.monitor, true, "monitoring is a switch beside mute and solo")
-    end)
+test("a part's input is chosen from a menu: audio channels and pairs by device, MIDI ports, channels", function()
+  with_test_input(function()
     local a = song()
-    a.input = "3/4"
-    a.midi_input = { port = "Gone keyboard" }
     local menu = paw.frontend.input_menu(a.id)
-    eq(menu.audio[#menu.audio].checked, true, "the missing pair is listed as chosen")
-    eq(menu.audio[#menu.audio].label:find("no such channel", 1, true) ~= nil, true, "and said to be missing")
     eq(
-      labels(menu.midi):find("*Gone keyboard (not connected)", 1, true) ~= nil,
-      true,
-      "a port that is not connected too"
+      labels(menu.audio),
+      "*No audio input, test signal · 1, test signal · 2, test signal · 1/2",
+      "each channel and each pair, named with the device"
     )
-    act.choose_input(a.id, "audio", 1)
-    eq(a.input, nil, "and none chosen instead")
-    with_test_input(function()
-      song()
-      local menu = paw.frontend.engine_menu()
-      eq(
-        menu.info[1].label:find("48 kHz", 1, true) ~= nil,
-        true,
-        "the sample rate and block size are shown: " .. menu.info[1].label
-      )
-      eq(
-        labels(menu.input):find("*test signal  (2 ch)", 1, true) ~= nil,
-        true,
-        "the input open, with its channels: " .. labels(menu.input)
-      )
-      eq(#menu.block, 8, "the device's own block size, or one of seven")
-      act.choose_engine("block", 4)
-      eq(api.engine_get().buffer_size, 128, "a block size is chosen")
-      eq(labels(paw.frontend.engine_menu().block):find("*128 frames", 1, true) ~= nil, true, "and shown as chosen")
-      eq(
-        paw.frontend.state(-1).project.engine,
-        api.engine_get().backend .. " · 48 kHz",
-        "the indicator in the transport bar: the backend that runs, and no device"
-      )
-    end)
-  end
-)
+    eq(labels(menu.midi), "*All MIDI ports, Keys A", "every port, or one")
+    eq(#menu.channel, 17, "every channel, or one of sixteen")
+    act.choose_input(a.id, "audio", 4)
+    eq(a.input, "1/2", "choosing a pair")
+    eq(
+      labels(paw.frontend.input_menu(a.id).audio):find("*test signal · 1/2", 1, true) ~= nil,
+      true,
+      "is shown as chosen"
+    )
+    eq(paw.frontend.state(-1).parts[1].input_label, "test signal · 1/2", "and in the header")
+    act.choose_input(a.id, "midi", 2)
+    act.choose_input(a.id, "channel", 3)
+    eq(a.input, nil, "a MIDI port takes the place of the audio input")
+    eq(a.midi_input.port .. "/" .. a.midi_input.channel, "Keys A/2", "with the channel chosen")
+    eq(paw.frontend.state(-1).parts[1].input_label, "MIDI · Keys A · ch 2", "shown in words")
+    act.choose_input(a.id, "midi", 1)
+    act.choose_input(a.id, "channel", 1)
+    eq(a.midi_input, nil, "back to every port and channel")
+    act.toggle(a.id, "monitor")
+    eq(a.monitor, true, "monitoring is a switch beside mute and solo")
+  end)
+end)
+
+test("a choice that is saved but not there now is shown, and can be changed", function()
+  local a = song()
+  a.input = "3/4"
+  a.midi_input = { port = "Gone keyboard" }
+  local menu = paw.frontend.input_menu(a.id)
+  eq(menu.audio[#menu.audio].checked, true, "the missing pair is listed as chosen")
+  eq(menu.audio[#menu.audio].label:find("no such channel", 1, true) ~= nil, true, "and said to be missing")
+  eq(labels(menu.midi):find("*Gone keyboard (not connected)", 1, true) ~= nil, true, "a port that is not connected too")
+  act.choose_input(a.id, "audio", 1)
+  eq(a.input, nil, "and none chosen instead")
+end)
+
+test("the audio devices are chosen from the engine's menu", function()
+  with_test_input(function()
+    song()
+    local menu = paw.frontend.engine_menu()
+    eq(
+      menu.info[1].label:find("48 kHz", 1, true) ~= nil,
+      true,
+      "the sample rate and block size are shown: " .. menu.info[1].label
+    )
+    eq(
+      labels(menu.input):find("*test signal  (2 ch)", 1, true) ~= nil,
+      true,
+      "the input open, with its channels: " .. labels(menu.input)
+    )
+    eq(#menu.block, 8, "the device's own block size, or one of seven")
+    act.choose_engine("block", 4)
+    eq(api.engine_get().buffer_size, 128, "a block size is chosen")
+    eq(labels(paw.frontend.engine_menu().block):find("*128 frames", 1, true) ~= nil, true, "and shown as chosen")
+    eq(
+      paw.frontend.state(-1).project.engine,
+      api.engine_get().backend .. " · 48 kHz",
+      "the indicator in the transport bar: the backend that runs, and no device"
+    )
+  end)
+end)
 
 test("notes are drawn, chosen with clicks and a box, and moved and stretched together", function()
   fresh()
@@ -660,7 +662,7 @@ local function grid_song()
   return parts, clips, chosen
 end
 
-test("clips are chosen with clicks, Ctrl, Shift and a box, and the keys act on the chosen clips", function()
+test("clips are chosen with clicks, Ctrl, Shift and a box", function()
   local parts, c, chosen = grid_song()
   act.select_clip(c["1.2"], 4.5)
   eq(chosen(), "1.2", "a click chooses the clip alone")
@@ -699,6 +701,9 @@ test("clips are chosen with clicks, Ctrl, Shift and a box, and the keys act on t
   eq(chosen(), "2.2 2.3 3.1", "Ctrl turns them over")
   paw.keymap.feed("<Esc>")
   eq(chosen(), "", "Esc lets go of them")
+end)
+
+test("the keys act on the chosen clips", function()
   local parts, c, chosen = grid_song()
   act.select_clips_box(1, 3, 2, 9, "only")
   paw.keymap.feed("y")
@@ -733,121 +738,56 @@ test("clips are chosen with clicks, Ctrl, Shift and a box, and the keys act on t
   eq(chosen(), "", "and Esc lets go of it")
 end)
 
-test(
-  "chosen clips move and copy together by whole grid steps as one undo step, and are split at the edit cursor and glued",
-  function()
-    local _, c, chosen = grid_song()
-    local function at(name)
-      local clip = paw.clip(c[name])
-      return clip:part().name .. "@" .. clip.start
-    end
-    act.select_clip(c["1.2"], 4, "only")
-    act.select_clip(c["2.3"], 8, "toggle")
-    api.undo_checkpoint()
-    act.drag_clips(c["1.2"], 2.4, 1, false, false)
-    api.undo_checkpoint()
-    eq(at("1.2") .. " " .. at("2.3"), "t2@6 t3@10", "dragging one chosen clip moves them all, across parts")
-    eq(chosen(), "1.2 2.3", "and they stay chosen")
-    paw.undo()
-    eq(at("1.2") .. " " .. at("2.3"), "t1@4 t2@8", "as one undo step")
-
-    -- Relative snapping.
-    paw.clip(c["1.2"]).start = 4.5
-    act.select_clip(c["1.2"], 4.5, "only")
-    act.drag_clips(c["1.2"], 1.3, 0, false, false)
-    eq(at("1.2"), "t1@5.5", "a clip off the grid moves by whole steps and keeps its offset")
-    act.drag_clips(c["1.2"], 0.3, 0, false, true)
-    near(paw.clip(c["1.2"]).start, 5.8, 1e-9, "Shift moves it freely")
-    paw.clip(c["1.2"]).start = 4
-
-    -- Limits.
-    act.select_clip(c["1.1"], 0, "only")
-    act.select_clip(c["3.1"], 0, "toggle")
-    act.drag_clips(c["3.1"], -3, 5, false, false)
-    eq(at("1.1") .. " " .. at("3.1"), "t1@0 t3@0", "nothing goes before the start or off the parts")
-    act.drag_clips(c["3.1"], 0, -2, false, false)
-    eq(at("1.1") .. " " .. at("3.1"), "t1@0 t3@0", "nor above the first part, together")
-
-    -- Copies.
-    act.select_clip(c["2.2"], 4, "only")
-    act.select_clip(c["2.3"], 8, "toggle")
-    local made = act.drag_clips(c["2.2"], 12, 1, true, false)
-    eq(at("2.2") .. " " .. at("2.3"), "t2@4 t2@8", "with Ctrl the clips stay")
-    eq(
-      #made .. " " .. paw.clip(made[1]):part().name .. "@" .. paw.clip(made[1]).start .. " " .. paw.clip(made[2]).start,
-      "2 t3@16 20",
-      "and copies are dropped"
-    )
-    eq(#paw.clip(made[1]):notes(), 1, "with their notes")
-    eq(table.concat(T.chosen_clips(), " "), made[1] .. " " .. made[2], "the copies are then the chosen ones")
-
-    -- A clip that is not chosen goes alone.
-    act.drag_clips(c["1.4"], 4, 0, false, false)
-    eq(at("1.4") .. " " .. chosen(), "t1@16 1.4", "a clip that was not chosen moves alone, and is then chosen")
-    local parts, c = grid_song()
-    paw.clip(c["2.2"]).length = 4
-    act.select_clip(c["1.2"], 4, "only")
-    act.select_clip(c["2.2"], 4, "toggle")
-    paw.cursor.set_beat(5)
-    paw.keymap.feed("S")
-    local function starts(t)
-      local out = {}
-      for i, clip in ipairs(parts[t]:clips()) do
-        out[i] = clip.start .. "+" .. clip.length
-      end
-      return table.concat(out, " ")
-    end
-    eq(
-      starts(1) .. " | " .. starts(2),
-      "0+2 4+1 5+1 8+2 12+2 | 0+2 4+1 5+3 8+2 12+2",
-      "S splits every chosen clip at the cursor"
-    )
-    eq(#T.chosen_clips(), 4, "and both halves are chosen")
-    act.clear_clip_selection()
-    paw.cursor.set_part(parts[3])
-    paw.cursor.set_beat(9)
-    paw.keymap.feed("S")
-    eq(starts(3), "0+2 4+2 8+1 9+1 12+2", "with none chosen, the clip under the cursor")
-
-    act.select_clip(c["1.3"], 8, "only")
-    act.select_clip(c["1.4"], 12, "toggle")
-    act.select_clip(c["3.1"], 0, "toggle")
-    act.glue_clips()
-    eq(starts(1), "0+2 4+1 5+1 8+6", "glue makes one clip of the chosen clips on a part, the gap with them")
-    eq(#paw.clip(c["1.3"]):notes(), 2, "with all their notes")
-    eq(starts(3), "0+2 4+2 8+1 9+1 12+2", "one clip alone on its part stays as it is")
-
-    -- Audio clips are glued into a new file.
-    local samples = {}
-    for i = 1, 48000 do
-      samples[i] = 0.25
-    end
-    local file = T.write_wav(T.scratch .. "/glue.wav", samples)
-    local a1 = parts[2]:add_clip({ file = file, start = 20, length = 1 })
-    local a2 = parts[2]:add_clip({ file = file, start = 21, length = 1 })
-    act.select_clip(a1.id, 20, "only")
-    act.select_clip(a2.id, 21, "toggle")
-    act.glue_clips()
-    T.settle()
-    local audio = {}
-    for _, clip in ipairs(parts[2]:clips()) do
-      if clip.kind == "audio" then audio[#audio + 1] = clip.start .. "+" .. clip.length end
-    end
-    eq(table.concat(audio, " "), "20+2", "chosen audio clips are glued into one")
-
-    -- A glue of audio clips that fails says why.
-    local glue = paw.media.glue
-    paw.media.glue = function() error("the disk is full", 0) end
-    T.after(function() paw.media.glue = glue end)
-    local b1 = parts[2]:add_clip({ file = file, start = 24, length = 1 })
-    local b2 = parts[2]:add_clip({ file = file, start = 25, length = 1 })
-    act.select_clip(b1.id, 24, "only")
-    act.select_clip(b2.id, 25, "toggle")
-    act.glue_clips()
-    paw.media.glue = glue
-    eq(paw.ui.message.text, "the disk is full", "the message gives the error")
+test("chosen clips move and copy together, by whole grid steps, as one undo step", function()
+  local _, c, chosen = grid_song()
+  local function at(name)
+    local clip = paw.clip(c[name])
+    return clip:part().name .. "@" .. clip.start
   end
-)
+  act.select_clip(c["1.2"], 4, "only")
+  act.select_clip(c["2.3"], 8, "toggle")
+  api.undo_checkpoint()
+  act.drag_clips(c["1.2"], 2.4, 1, false, false)
+  api.undo_checkpoint()
+  eq(at("1.2") .. " " .. at("2.3"), "t2@6 t3@10", "dragging one chosen clip moves them all, across parts")
+  eq(chosen(), "1.2 2.3", "and they stay chosen")
+  paw.undo()
+  eq(at("1.2") .. " " .. at("2.3"), "t1@4 t2@8", "as one undo step")
+
+  -- Relative snapping.
+  paw.clip(c["1.2"]).start = 4.5
+  act.select_clip(c["1.2"], 4.5, "only")
+  act.drag_clips(c["1.2"], 1.3, 0, false, false)
+  eq(at("1.2"), "t1@5.5", "a clip off the grid moves by whole steps and keeps its offset")
+  act.drag_clips(c["1.2"], 0.3, 0, false, true)
+  near(paw.clip(c["1.2"]).start, 5.8, 1e-9, "Shift moves it freely")
+  paw.clip(c["1.2"]).start = 4
+
+  -- Limits.
+  act.select_clip(c["1.1"], 0, "only")
+  act.select_clip(c["3.1"], 0, "toggle")
+  act.drag_clips(c["3.1"], -3, 5, false, false)
+  eq(at("1.1") .. " " .. at("3.1"), "t1@0 t3@0", "nothing goes before the start or off the parts")
+  act.drag_clips(c["3.1"], 0, -2, false, false)
+  eq(at("1.1") .. " " .. at("3.1"), "t1@0 t3@0", "nor above the first part, together")
+
+  -- Copies.
+  act.select_clip(c["2.2"], 4, "only")
+  act.select_clip(c["2.3"], 8, "toggle")
+  local made = act.drag_clips(c["2.2"], 12, 1, true, false)
+  eq(at("2.2") .. " " .. at("2.3"), "t2@4 t2@8", "with Ctrl the clips stay")
+  eq(
+    #made .. " " .. paw.clip(made[1]):part().name .. "@" .. paw.clip(made[1]).start .. " " .. paw.clip(made[2]).start,
+    "2 t3@16 20",
+    "and copies are dropped"
+  )
+  eq(#paw.clip(made[1]):notes(), 1, "with their notes")
+  eq(table.concat(T.chosen_clips(), " "), made[1] .. " " .. made[2], "the copies are then the chosen ones")
+
+  -- A clip that is not chosen goes alone.
+  act.drag_clips(c["1.4"], 4, 0, false, false)
+  eq(at("1.4") .. " " .. chosen(), "t1@16 1.4", "a clip that was not chosen moves alone, and is then chosen")
+end)
 
 test("either edge of chosen clips is trimmed, hiding notes, and Alt slips what plays", function()
   local parts, c = grid_song()
@@ -1017,6 +957,71 @@ test("a part's height is its own, flags are swept, and headers are dragged into 
   eq(order(), "d G a<G b<G c<G", "dropped right under a group's own header, into it")
   act.move_part(g.id, 1)
   eq(order(), "G a<G b<G c<G d", "a group takes its parts along")
+end)
+
+test("the chosen clips are split at the edit cursor and glued", function()
+  local parts, c = grid_song()
+  paw.clip(c["2.2"]).length = 4
+  act.select_clip(c["1.2"], 4, "only")
+  act.select_clip(c["2.2"], 4, "toggle")
+  paw.cursor.set_beat(5)
+  paw.keymap.feed("S")
+  local function starts(t)
+    local out = {}
+    for i, clip in ipairs(parts[t]:clips()) do
+      out[i] = clip.start .. "+" .. clip.length
+    end
+    return table.concat(out, " ")
+  end
+  eq(
+    starts(1) .. " | " .. starts(2),
+    "0+2 4+1 5+1 8+2 12+2 | 0+2 4+1 5+3 8+2 12+2",
+    "S splits every chosen clip at the cursor"
+  )
+  eq(#T.chosen_clips(), 4, "and both halves are chosen")
+  act.clear_clip_selection()
+  paw.cursor.set_part(parts[3])
+  paw.cursor.set_beat(9)
+  paw.keymap.feed("S")
+  eq(starts(3), "0+2 4+2 8+1 9+1 12+2", "with none chosen, the clip under the cursor")
+
+  act.select_clip(c["1.3"], 8, "only")
+  act.select_clip(c["1.4"], 12, "toggle")
+  act.select_clip(c["3.1"], 0, "toggle")
+  act.glue_clips()
+  eq(starts(1), "0+2 4+1 5+1 8+6", "glue makes one clip of the chosen clips on a part, the gap with them")
+  eq(#paw.clip(c["1.3"]):notes(), 2, "with all their notes")
+  eq(starts(3), "0+2 4+2 8+1 9+1 12+2", "one clip alone on its part stays as it is")
+
+  -- Audio clips are glued into a new file.
+  local samples = {}
+  for i = 1, 48000 do
+    samples[i] = 0.25
+  end
+  local file = T.write_wav(T.scratch .. "/glue.wav", samples)
+  local a1 = parts[2]:add_clip({ file = file, start = 20, length = 1 })
+  local a2 = parts[2]:add_clip({ file = file, start = 21, length = 1 })
+  act.select_clip(a1.id, 20, "only")
+  act.select_clip(a2.id, 21, "toggle")
+  act.glue_clips()
+  T.settle()
+  local audio = {}
+  for _, clip in ipairs(parts[2]:clips()) do
+    if clip.kind == "audio" then audio[#audio + 1] = clip.start .. "+" .. clip.length end
+  end
+  eq(table.concat(audio, " "), "20+2", "chosen audio clips are glued into one")
+
+  -- A glue of audio clips that fails says why.
+  local glue = paw.media.glue
+  paw.media.glue = function() error("the disk is full", 0) end
+  T.after(function() paw.media.glue = glue end)
+  local b1 = parts[2]:add_clip({ file = file, start = 24, length = 1 })
+  local b2 = parts[2]:add_clip({ file = file, start = 25, length = 1 })
+  act.select_clip(b1.id, 24, "only")
+  act.select_clip(b2.id, 25, "toggle")
+  act.glue_clips()
+  paw.media.glue = glue
+  eq(paw.ui.message.text, "the disk is full", "the message gives the error")
 end)
 
 test("the piano roll's other gestures: erase, keyboard ranges, velocity strokes, note length, snap", function()

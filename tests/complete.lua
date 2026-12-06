@@ -131,100 +131,103 @@ test("without a source nothing is suggested and the piano roll's keys are as the
   eq(paw.ui.focused, "pianoroll", "Escape stays in the piano roll, as in every view")
 end)
 
-test(
-  "a suggestion shows as ghost notes with its badge, dashed on their rows in the terminal, and changes nothing in the project",
-  function()
-    local _, clip = start()
-    with({ fixed("fixed", next_bar) }, {}, function()
-      local edits, before = api.project_get().edits, T.melody(clip)
-      paw.keymap.feed("<C-Space>")
-      eq(shown_notes(), "67@4 69@5", "the first alternative shows")
-      eq(log[1], "fixed asked manual", "the source was asked by the key")
-      local text = screen()
-      eq(text:find("1/2 fixed: rise", 1, true) ~= nil, true, "the badge says which of how many, from where")
-      eq(text:find("G4", 1, true) ~= nil, true, "the ghost notes are drawn with their names")
-      local line = paw.ui.keybar.entries()
-      eq(line[1] and line[1][1] .. " " .. line[1][2], "Tab accept", "the key line says how to take it")
-      eq(#paw.ui.keybar.check(), 0, "and every key it shows is mapped")
-      eq(T.melody(clip), before, "the clip is as it was")
-      eq(api.project_get().edits, edits, "and nothing was edited")
-    end)
-    start()
-    local function line_of(lines, text)
-      for i, l in ipairs(lines) do
-        if l:find(text, 1, true) then return i end
-      end
-    end
-    with({ fixed("fixed", next_bar) }, {}, function()
-      paw.keymap.feed("<C-Space>")
-      local lines = api.ui_snapshot(120, 40)
-      local g, a, badge = line_of(lines, "G4┄"), line_of(lines, "A4┄"), line_of(lines, "1/2 fixed: rise")
-      eq(g ~= nil and a ~= nil, true, "both ghost notes, named and dashed")
-      eq(g - a, 2, "each on its pitch's row: A4 two rows above G4")
-      eq(badge, a - 1, "the badge on the row above the highest")
-      paw.keymap.feed("<C-n>")
-      lines = api.ui_snapshot(120, 40)
-      eq(line_of(lines, "2/2 fixed: fall") ~= nil and line_of(lines, "E4┄") ~= nil, true, "Ctrl-n draws the other")
-      paw.keymap.feed("<Esc>")
-      eq(line_of(api.ui_snapshot(120, 40), "┄"), nil, "Esc takes it all away")
-    end)
-    with({ fixed("high", { { label = "high", notes = { n(120, 4) } } }) }, {}, function()
-      complete.request()
-      eq(screen():find("1/1 high", 1, true) ~= nil, true, "a badge for notes above the screen stays on it")
-    end)
-  end
-)
+test("a suggestion shows as ghost notes with its badge and changes nothing in the project", function()
+  local _, clip = start()
+  with({ fixed("fixed", next_bar) }, {}, function()
+    local edits, before = api.project_get().edits, T.melody(clip)
+    paw.keymap.feed("<C-Space>")
+    eq(shown_notes(), "67@4 69@5", "the first alternative shows")
+    eq(log[1], "fixed asked manual", "the source was asked by the key")
+    local text = screen()
+    eq(text:find("1/2 fixed: rise", 1, true) ~= nil, true, "the badge says which of how many, from where")
+    eq(text:find("G4", 1, true) ~= nil, true, "the ghost notes are drawn with their names")
+    local line = paw.ui.keybar.entries()
+    eq(line[1] and line[1][1] .. " " .. line[1][2], "Tab accept", "the key line says how to take it")
+    eq(#paw.ui.keybar.check(), 0, "and every key it shows is mapped")
+    eq(T.melody(clip), before, "the clip is as it was")
+    eq(api.project_get().edits, edits, "and nothing was edited")
+  end)
+end)
 
-test(
-  "tab accepts the whole suggestion as one undo step, ctrl-l the next onset, and ctrl-n ctrl-p alt and a digit choose among alternatives",
-  function()
-    local _, clip = start()
-    with({ fixed("fixed", { { label = "on", notes = { n(67, 4), n(69, 5, 2), n(71, 7) } } }) }, {}, function()
-      local before = T.melody(clip)
-      paw.keymap.feed("<C-Space>")
-      T.keys("<Tab>")
-      eq(T.melody(clip), before .. " 67@4+1 69@5+2 71@7+1", "every note is written")
-      eq(clip.length, 8, "the clip grew to hold them, by whole bars")
-      eq(complete.current(), nil, "and the suggestion is gone")
-      eq(roll:beat(), 8, "the cursor is where they end")
-      paw.undo()
-      eq(T.melody(clip), before, "one undo takes all of it away")
-      eq(clip.length, 4, "the clip's length too")
-    end)
-    local _, clip = start()
-    local item = { label = "on", notes = { n(62, 5), n(60, 4), n(64, 4), n(67, 4), n(65, 5.5) } }
-    with({ fixed("fixed", { item, { label = "other", notes = { n(48, 4) } } }) }, {}, function()
-      local before = T.melody(clip)
-      paw.keymap.feed("<C-Space>")
-      T.keys("<C-l>")
-      eq(T.melody(clip), before .. " 60@4+1 64@4+1 67@4+1", "the chord that starts first, whole")
-      eq(shown_notes(), "62@5 65@5.5", "the rest still shows")
-      eq(#complete.current().items, 1, "alone, without the other alternatives")
-      eq(roll:beat(), 5, "the cursor waits where the rest begins")
-      T.keys("<C-l>")
-      eq(T.melody(clip), before .. " 60@4+1 64@4+1 67@4+1 62@5+1", "then one note")
-      T.keys("<C-l>")
-      eq(complete.current(), nil, "the last one ends the suggestion")
-      paw.undo()
-      eq(T.melody(clip), before .. " 60@4+1 64@4+1 67@4+1 62@5+1", "each part is an undo step of its own")
-    end)
-    start()
-    local three = { next_bar[1], next_bar[2], { label = "stay", notes = { n(65, 4) } } }
-    with({ fixed("fixed", three) }, {}, function()
-      complete.request()
-      paw.keymap.feed("<C-n>")
-      eq(complete.current().index, 2, "the next")
-      paw.keymap.feed("<C-n><C-n>")
-      eq(complete.current().index, 1, "round past the last")
-      paw.keymap.feed("<C-p>")
-      eq(complete.current().index, 3, "and back past the first")
-      paw.keymap.feed("<A-2>")
-      eq(shown_notes(), "64@4 62@5", "Alt-2 shows the second")
-      paw.keymap.feed("<A-9>")
-      eq(complete.current().index, 2, "a digit with no alternative does nothing")
-    end)
+test("the terminal's piano roll draws ghost notes dashed on their rows, under a badge kept on screen", function()
+  start()
+  local function line_of(lines, text)
+    for i, l in ipairs(lines) do
+      if l:find(text, 1, true) then return i end
+    end
   end
-)
+  with({ fixed("fixed", next_bar) }, {}, function()
+    paw.keymap.feed("<C-Space>")
+    local lines = api.ui_snapshot(120, 40)
+    local g, a, badge = line_of(lines, "G4┄"), line_of(lines, "A4┄"), line_of(lines, "1/2 fixed: rise")
+    eq(g ~= nil and a ~= nil, true, "both ghost notes, named and dashed")
+    eq(g - a, 2, "each on its pitch's row: A4 two rows above G4")
+    eq(badge, a - 1, "the badge on the row above the highest")
+    paw.keymap.feed("<C-n>")
+    lines = api.ui_snapshot(120, 40)
+    eq(line_of(lines, "2/2 fixed: fall") ~= nil and line_of(lines, "E4┄") ~= nil, true, "Ctrl-n draws the other")
+    paw.keymap.feed("<Esc>")
+    eq(line_of(api.ui_snapshot(120, 40), "┄"), nil, "Esc takes it all away")
+  end)
+  with({ fixed("high", { { label = "high", notes = { n(120, 4) } } }) }, {}, function()
+    complete.request()
+    eq(screen():find("1/1 high", 1, true) ~= nil, true, "a badge for notes above the screen stays on it")
+  end)
+end)
+
+test("tab accepts the whole suggestion as one undo step", function()
+  local _, clip = start()
+  with({ fixed("fixed", { { label = "on", notes = { n(67, 4), n(69, 5, 2), n(71, 7) } } }) }, {}, function()
+    local before = T.melody(clip)
+    paw.keymap.feed("<C-Space>")
+    T.keys("<Tab>")
+    eq(T.melody(clip), before .. " 67@4+1 69@5+2 71@7+1", "every note is written")
+    eq(clip.length, 8, "the clip grew to hold them, by whole bars")
+    eq(complete.current(), nil, "and the suggestion is gone")
+    eq(roll:beat(), 8, "the cursor is where they end")
+    paw.undo()
+    eq(T.melody(clip), before, "one undo takes all of it away")
+    eq(clip.length, 4, "the clip's length too")
+  end)
+end)
+
+test("ctrl-l accepts exactly the next onset, a chord or a note, and the rest stays", function()
+  local _, clip = start()
+  local item = { label = "on", notes = { n(62, 5), n(60, 4), n(64, 4), n(67, 4), n(65, 5.5) } }
+  with({ fixed("fixed", { item, { label = "other", notes = { n(48, 4) } } }) }, {}, function()
+    local before = T.melody(clip)
+    paw.keymap.feed("<C-Space>")
+    T.keys("<C-l>")
+    eq(T.melody(clip), before .. " 60@4+1 64@4+1 67@4+1", "the chord that starts first, whole")
+    eq(shown_notes(), "62@5 65@5.5", "the rest still shows")
+    eq(#complete.current().items, 1, "alone, without the other alternatives")
+    eq(roll:beat(), 5, "the cursor waits where the rest begins")
+    T.keys("<C-l>")
+    eq(T.melody(clip), before .. " 60@4+1 64@4+1 67@4+1 62@5+1", "then one note")
+    T.keys("<C-l>")
+    eq(complete.current(), nil, "the last one ends the suggestion")
+    paw.undo()
+    eq(T.melody(clip), before .. " 60@4+1 64@4+1 67@4+1 62@5+1", "each part is an undo step of its own")
+  end)
+end)
+
+test("alternatives are stepped through with ctrl-n and ctrl-p and picked with alt and a digit", function()
+  start()
+  local three = { next_bar[1], next_bar[2], { label = "stay", notes = { n(65, 4) } } }
+  with({ fixed("fixed", three) }, {}, function()
+    complete.request()
+    paw.keymap.feed("<C-n>")
+    eq(complete.current().index, 2, "the next")
+    paw.keymap.feed("<C-n><C-n>")
+    eq(complete.current().index, 1, "round past the last")
+    paw.keymap.feed("<C-p>")
+    eq(complete.current().index, 3, "and back past the first")
+    paw.keymap.feed("<A-2>")
+    eq(shown_notes(), "64@4 62@5", "Alt-2 shows the second")
+    paw.keymap.feed("<A-9>")
+    eq(complete.current().index, 2, "a digit with no alternative does nothing")
+  end)
+end)
 
 test("escape dismisses the suggestion before it leaves insert mode", function()
   start()
@@ -245,57 +248,60 @@ test("escape dismisses the suggestion before it leaves insert mode", function()
   end)
 end)
 
-test(
-  "a request shows what came by the deadline in the sources' order, adds late answers at the end, and a source that never answers holds up no other",
-  function()
-    start()
-    local sizes = {}
-    local id = paw.on("complete.changed", function()
-      local cur = complete.current()
-      sizes[#sizes + 1] = cur and #cur.items or 0
-    end)
-    with(
-      { fixed("quick", { next_bar[1] }), slow("late", 900, { next_bar[2] }, 100) },
-      { complete_deadline_ms = 200 },
-      function()
-        complete.request()
-        eq(complete.current(), nil, "nothing before the deadline while one source is still out")
-        eq(complete.pending(), true, "the request waits")
-        T.advance_until(
-          function() return complete.current() and #complete.current().items == 2 end,
-          "the late answer to arrive",
-          5000
-        )
-        eq(sizes[1], 1, "what came in time showed first")
-        eq(sizes[#sizes], 2, "then the late one was added")
-        eq(complete.current().items[2].source, "late", "at the end, though its source ranks higher")
-        eq(complete.pending(), false, "nothing is owed any more")
-      end
-    )
-    paw.off(id)
-    start()
-    with({ fixed("low", { next_bar[1] }, 1), fixed("high", { next_bar[2] }, 9) }, {}, function()
+test("a request shows what came by the deadline and adds late answers at the end", function()
+  start()
+  local sizes = {}
+  local id = paw.on("complete.changed", function()
+    local cur = complete.current()
+    sizes[#sizes + 1] = cur and #cur.items or 0
+  end)
+  with(
+    { fixed("quick", { next_bar[1] }), slow("late", 900, { next_bar[2] }, 100) },
+    { complete_deadline_ms = 200 },
+    function()
       complete.request()
-      local cur = complete.current()
-      eq(cur and #cur.items, 2, "both, without waiting for the deadline")
-      eq(cur.items[1].source, "high", "the higher priority first")
-    end)
-    start()
-    local never = {
-      name = "never",
-      complete = function() end,
-      cancel = function(ctx) log[#log + 1] = "never cancelled " .. ctx.id end,
-    }
-    with({ never, fixed("quick", next_bar) }, { complete_deadline_ms = 50 }, function()
-      local id = complete.request()
-      T.advance_until(function() return complete.current() ~= nil end, "the others to show at the deadline", 5000)
-      complete.dismiss()
-      eq(log[#log], "never cancelled " .. id, "dismissing cancels what is still owed")
-    end)
-  end
-)
+      eq(complete.current(), nil, "nothing before the deadline while one source is still out")
+      eq(complete.pending(), true, "the request waits")
+      T.advance_until(
+        function() return complete.current() and #complete.current().items == 2 end,
+        "the late answer to arrive",
+        5000
+      )
+      eq(sizes[1], 1, "what came in time showed first")
+      eq(sizes[#sizes], 2, "then the late one was added")
+      eq(complete.current().items[2].source, "late", "at the end, though its source ranks higher")
+      eq(complete.pending(), false, "nothing is owed any more")
+    end
+  )
+  paw.off(id)
+end)
 
-test("a newer request or an edit of the clip cancels the request, and its late answer is dropped", function()
+test("answers that all come in time show at once, in the sources' order", function()
+  start()
+  with({ fixed("low", { next_bar[1] }, 1), fixed("high", { next_bar[2] }, 9) }, {}, function()
+    complete.request()
+    local cur = complete.current()
+    eq(cur and #cur.items, 2, "both, without waiting for the deadline")
+    eq(cur.items[1].source, "high", "the higher priority first")
+  end)
+end)
+
+test("a source that never answers does not hold up the others", function()
+  start()
+  local never = {
+    name = "never",
+    complete = function() end,
+    cancel = function(ctx) log[#log + 1] = "never cancelled " .. ctx.id end,
+  }
+  with({ never, fixed("quick", next_bar) }, { complete_deadline_ms = 50 }, function()
+    local id = complete.request()
+    T.advance_until(function() return complete.current() ~= nil end, "the others to show at the deadline", 5000)
+    complete.dismiss()
+    eq(log[#log], "never cancelled " .. id, "dismissing cancels what is still owed")
+  end)
+end)
+
+test("a newer request cancels the older one and its late answer is dropped", function()
   start()
   local function labelled(ctx) return { { label = "for " .. ctx.id, notes = { n(67, 4) } } } end
   with({ slow("late", 150, labelled) }, { complete_deadline_ms = 1000 }, function()
@@ -307,6 +313,9 @@ test("a newer request or an edit of the clip cancels the request, and its late a
     eq(#complete.current().items, 1, "the older answer never joins it")
     eq(complete.current().item.label, "for " .. second, "it is the newer answer that shows")
   end)
+end)
+
+test("an edit of the clip dismisses the suggestion and cancels the request", function()
   local _, clip = start()
   with({ fixed("fixed", next_bar) }, {}, function()
     complete.request()

@@ -220,24 +220,15 @@ test(
   end
 )
 
-test(
-  "in a window either end of a clip is trimmed from within a cell of it, and the pointer over the edge says it trims",
-  function()
-    local _, _, riff, _, at = song()
-    local x, y = at(riff:part(), 4)
-    drag(x + 0.3, y, x + 0.3 + 3, y)
-    eq(riff:get().start .. "+" .. riff:get().length, "5+3", "its start, a beat on")
-    x = at(riff:part(), 8)
-    drag(x - 0.3, y, x - 0.3 + 6, y)
-    eq(riff:get().start .. "+" .. riff:get().length, "5+5", "its end, two beats on")
-    local _, _, riff, _, at = song()
-    local x, y = at(riff:part(), 4)
-    input("hover", x + 0.2, y)
-    local text, shape = paw.mouse.hint_text()
-    eq(shape, "resize_h", "a shape for an edge dragged sideways: " .. tostring(text))
-    eq(paw.frontend.state(-1).modal.pointer, "resize_h", "told to the window")
-  end
-)
+test("in a window either end of a clip is trimmed from within a cell of it", function()
+  local _, _, riff, _, at = song()
+  local x, y = at(riff:part(), 4)
+  drag(x + 0.3, y, x + 0.3 + 3, y)
+  eq(riff:get().start .. "+" .. riff:get().length, "5+3", "its start, a beat on")
+  x = at(riff:part(), 8)
+  drag(x - 0.3, y, x - 0.3 + 6, y)
+  eq(riff:get().start .. "+" .. riff:get().length, "5+5", "its end, two beats on")
+end)
 
 test(
   "in a window an audio clip's fade handle and gain line take the pointer, which a terminal cell is too big for",
@@ -257,43 +248,20 @@ test(
   end
 )
 
-test(
-  "in a window the header's switches and volume take the pointer, and its bottom edge dragged makes its part taller",
-  function()
-    local a, _, _, _, at = song()
-    local _, y = at(a, 0, 0.5)
-    local mute
-    for _, hit in ipairs(view.head_hits) do
-      if hit.subject.part == a.id and hit.name == "mute" then mute = hit.x end
-    end
-    input("down", mute + 0.4, y)
-    input("up", mute + 0.4, y)
-    eq(a:get().mute, true, "M mutes it")
-    local x = view.geometry.hw - 6
-    drag(x, y + 1, x + 3.5, y + 1)
-    near(a:get().volume, 3.5, 0.01, "the volume, a dB a column")
-    local a, b = song()
-    local row
-    for _, r in ipairs(view.geometry.layout.rows) do
-      if r.id == a.id then row = r end
-    end
-    local x = 6
-    local y = row.y + row.h - 0.1
-    drag(x, y, x, y + 2)
-    near(a:get().height, (row.h + 2) / view.geometry.th, 0.01, "two lines taller")
-    local rows = {}
-    for _, r in ipairs(view.geometry.layout.rows) do
-      rows[r.id] = r.h
-    end
-    eq(rows[a.id] .. " " .. rows[b.id], (row.h + 2) .. " " .. row.h, "drawn so, the other as it was")
-    paw.mouse.forget()
-    input("down", x, rows[a.id] + row.y - 0.1)
-    input("up", x, rows[a.id] + row.y - 0.1)
-    input("down", x, rows[a.id] + row.y - 0.1)
-    input("up", x, rows[a.id] + row.y - 0.1)
-    eq(a:get().height or 1, 1, "a double click gives it the others' height")
+test("in a window the header's switches and its volume take the pointer", function()
+  local a, _, _, _, at = song()
+  local _, y = at(a, 0, 0.5)
+  local mute
+  for _, hit in ipairs(view.head_hits) do
+    if hit.subject.part == a.id and hit.name == "mute" then mute = hit.x end
   end
-)
+  input("down", mute + 0.4, y)
+  input("up", mute + 0.4, y)
+  eq(a:get().mute, true, "M mutes it")
+  local x = view.geometry.hw - 6
+  drag(x, y + 1, x + 3.5, y + 1)
+  near(a:get().volume, 3.5, 0.01, "the volume, a dB a column")
+end)
 
 test(
   "in a window the ruler puts the playhead on the step under the pointer, a drag loops, and Ctrl and the wheel zoom about the pointer",
@@ -321,25 +289,10 @@ test(
   end
 )
 
-test(
-  "the arrange view does not move on its own while stopped, and a stop after playback past its end brings the cursor back into view",
-  function()
-    song()
-    eq(view:moving(), false, "stopped, it does not move")
-    song()
-    eq(paw.cursor.beat, 0, "the cursor starts at the first beat")
-    local span = view.geometry.span
-    paw.keymap.feed("<Space><Space>")
-    T.until_beat(math.ceil(span) + 4)
-    redraw()
-    eq(view.scroll > 0, true, "the view followed the playhead")
-    paw.keymap.feed("<Space><Space>")
-    redraw()
-    paw.keymap.feed("0")
-    redraw()
-    eq(view.scroll, 0, "the cursor is in view after the stop and 0")
-  end
-)
+test("the arrange view does not move on its own while the song is stopped", function()
+  song()
+  eq(view:moving(), false, "stopped, it does not move")
+end)
 
 test(
   "a header in a window: its ground and stripe, its name in words, a knob for the pan, the input and the monitor as buttons",
@@ -381,6 +334,38 @@ test("the master is a header like the others, its level on both sides; the timel
   eq(master.r[1] < view.geometry.hw, true, "in the header's column")
 end)
 
+test("a header's bottom edge dragged in a window makes its part taller, the others keeping theirs", function()
+  local a, b = song()
+  local row
+  for _, r in ipairs(view.geometry.layout.rows) do
+    if r.id == a.id then row = r end
+  end
+  local x = 6
+  local y = row.y + row.h - 0.1
+  drag(x, y, x, y + 2)
+  near(a:get().height, (row.h + 2) / view.geometry.th, 0.01, "two lines taller")
+  local rows = {}
+  for _, r in ipairs(view.geometry.layout.rows) do
+    rows[r.id] = r.h
+  end
+  eq(rows[a.id] .. " " .. rows[b.id], (row.h + 2) .. " " .. row.h, "drawn so, the other as it was")
+  paw.mouse.forget()
+  input("down", x, rows[a.id] + row.y - 0.1)
+  input("up", x, rows[a.id] + row.y - 0.1)
+  input("down", x, rows[a.id] + row.y - 0.1)
+  input("up", x, rows[a.id] + row.y - 0.1)
+  eq(a:get().height or 1, 1, "a double click gives it the others' height")
+end)
+
+test("over a clip's edge the pointer says it trims, with a shape for a window to show", function()
+  local _, _, riff, _, at = song()
+  local x, y = at(riff:part(), 4)
+  input("hover", x + 0.2, y)
+  local text, shape = paw.mouse.hint_text()
+  eq(shape, "resize_h", "a shape for an edge dragged sideways: " .. tostring(text))
+  eq(paw.frontend.state(-1).modal.pointer, "resize_h", "told to the window")
+end)
+
 test("a take lane in a window: each take a clip of its own, with the take's key for what it shows", function()
   local a, _, riff = song()
   paw.takes.new(riff.id)
@@ -407,58 +392,73 @@ test("in a window the new part button under the parts offers the kinds of part",
   paw.frontend.act.menu_dismiss()
 end)
 
-test(
-  "a jump to a marker off screen puts it at the left margin or in the middle, and a step scrolls just enough",
-  function()
-    song()
-    local saved = { view = paw.opt.jumpview, margin = paw.opt.jumpmargin }
-    T.after(function()
-      paw.opt.jumpview, paw.opt.jumpmargin = saved.view, saved.margin
-    end)
-    paw.marks.add(200, { name = "far" })
-    paw.marks.add(210, { name = "farther" })
-    paw.opt.jumpview, paw.opt.jumpmargin = "left", 6
-    paw.keymap.feed("]'")
-    redraw()
-    near(view.scroll, 200 - 6 / 3, 0.01, "the marker 6 columns from the left edge")
-    paw.keymap.feed("]'")
-    redraw()
-    near(view.scroll, 200 - 2, 0.01, "a marker on screen does not scroll")
-    paw.keymap.feed("0")
-    redraw()
-    eq(view.scroll, 0, "back at the start")
-    paw.opt.jumpview = "center"
-    paw.keymap.feed("]'")
-    redraw()
-    near(view.scroll + view.geometry.span / 2, 200, 0.01, "in the middle")
-    paw.keymap.feed("zs")
-    redraw()
-    near(view.scroll, 200 - 2, 0.01, "zs puts the cursor at the left margin")
-    paw.keymap.feed("zz")
-    redraw()
-    near(view.scroll + view.geometry.span / 2, 200, 0.01, "zz puts it in the middle")
-    song()
-    local saved = { view = paw.opt.jumpview, margin = paw.opt.jumpmargin }
-    T.after(function()
-      paw.opt.jumpview, paw.opt.jumpmargin = saved.view, saved.margin
-    end)
-    paw.opt.jumpview, paw.opt.jumpmargin = "left", 6
-    local span = view.geometry.span
-    local edge = math.ceil(span - 1 / 3) + 2
-    paw.marks.add(edge, { name = "just past" })
-    paw.keymap.feed("]'")
-    redraw()
-    near(view.scroll, edge - 2, 0.01, "2 beats past the edge: at the left margin")
-    paw.keymap.feed("<Esc>0")
-    redraw()
-    eq(view.scroll, 0, "back at the start")
-    paw.cursor.set_beat(math.floor(span - 1 / 3))
-    redraw()
-    paw.keymap.feed("l")
-    redraw()
-    eq(paw.cursor.beat - view.scroll > span * 0.75, true, "a step past the edge scrolls just enough")
-    paw.keymap.feed("ze")
-    redraw()
-    near(view.scroll + span - 1 / 3, paw.cursor.beat, 0.01, "ze puts the cursor at the right edge")
-  end
-)
+test("a jump to a marker off screen puts it at the left margin, or in the middle with jumpview center", function()
+  song()
+  local saved = { view = paw.opt.jumpview, margin = paw.opt.jumpmargin }
+  T.after(function()
+    paw.opt.jumpview, paw.opt.jumpmargin = saved.view, saved.margin
+  end)
+  paw.marks.add(200, { name = "far" })
+  paw.marks.add(210, { name = "farther" })
+  paw.opt.jumpview, paw.opt.jumpmargin = "left", 6
+  paw.keymap.feed("]'")
+  redraw()
+  near(view.scroll, 200 - 6 / 3, 0.01, "the marker 6 columns from the left edge")
+  paw.keymap.feed("]'")
+  redraw()
+  near(view.scroll, 200 - 2, 0.01, "a marker on screen does not scroll")
+  paw.keymap.feed("0")
+  redraw()
+  eq(view.scroll, 0, "back at the start")
+  paw.opt.jumpview = "center"
+  paw.keymap.feed("]'")
+  redraw()
+  near(view.scroll + view.geometry.span / 2, 200, 0.01, "in the middle")
+  paw.keymap.feed("zs")
+  redraw()
+  near(view.scroll, 200 - 2, 0.01, "zs puts the cursor at the left margin")
+  paw.keymap.feed("zz")
+  redraw()
+  near(view.scroll + view.geometry.span / 2, 200, 0.01, "zz puts it in the middle")
+end)
+
+test("after playback past the view's end, a stop brings the cursor back into view", function()
+  song()
+  eq(paw.cursor.beat, 0, "the cursor starts at the first beat")
+  local span = view.geometry.span
+  paw.keymap.feed("<Space><Space>")
+  T.until_beat(math.ceil(span) + 4)
+  redraw()
+  eq(view.scroll > 0, true, "the view followed the playhead")
+  paw.keymap.feed("<Space><Space>")
+  redraw()
+  paw.keymap.feed("0")
+  redraw()
+  eq(view.scroll, 0, "the cursor is in view after the stop and 0")
+end)
+
+test("a jump just past the right edge aligns the target at the left margin; a step scrolls just enough", function()
+  song()
+  local saved = { view = paw.opt.jumpview, margin = paw.opt.jumpmargin }
+  T.after(function()
+    paw.opt.jumpview, paw.opt.jumpmargin = saved.view, saved.margin
+  end)
+  paw.opt.jumpview, paw.opt.jumpmargin = "left", 6
+  local span = view.geometry.span
+  local edge = math.ceil(span - 1 / 3) + 2
+  paw.marks.add(edge, { name = "just past" })
+  paw.keymap.feed("]'")
+  redraw()
+  near(view.scroll, edge - 2, 0.01, "2 beats past the edge: at the left margin")
+  paw.keymap.feed("<Esc>0")
+  redraw()
+  eq(view.scroll, 0, "back at the start")
+  paw.cursor.set_beat(math.floor(span - 1 / 3))
+  redraw()
+  paw.keymap.feed("l")
+  redraw()
+  eq(paw.cursor.beat - view.scroll > span * 0.75, true, "a step past the edge scrolls just enough")
+  paw.keymap.feed("ze")
+  redraw()
+  near(view.scroll + span - 1 / 3, paw.cursor.beat, 0.01, "ze puts the cursor at the right edge")
+end)
