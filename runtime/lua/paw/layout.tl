@@ -1789,8 +1789,8 @@ function M.powers(scope: string, def: contracts.Powers, wrap?: Wrap)
     end
   end
   local function wrapped(rhs: contracts.KeyRhs): KeymapModule.Rhs
-    if rhs is string then
-      return rhs
+    if rhs == nil or rhs is string then
+      return rhs as string
     end
     return wrapping(rhs as KeyFn) as contracts.KeyFn
   end
