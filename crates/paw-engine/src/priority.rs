@@ -106,6 +106,7 @@ mod tests {
 
     /// The children of a thread made real-time do not inherit its policy.
     #[test]
+    #[ignore = "hardware: needs a user that may make a thread real-time; run with --run-ignored all"]
     fn a_real_time_thread_does_not_pass_its_policy_to_its_children() {
         let flags = std::thread::spawn(|| {
             let fifo = Scheduling {
@@ -122,8 +123,7 @@ mod tests {
         .join()
         .unwrap();
         let Some((policy, now)) = flags else {
-            eprintln!("skipped: this user may not make a thread real-time");
-            return;
+            panic!("this user may not make a thread real-time");
         };
         assert_eq!(policy, libc::SCHED_FIFO | libc::SCHED_RESET_ON_FORK);
         assert_eq!(

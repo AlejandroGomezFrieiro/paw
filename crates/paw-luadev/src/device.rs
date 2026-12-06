@@ -875,27 +875,21 @@ mod tests {
             .collect()
     }
 
+    /// Each event that has no room, in the event list or in the buffer of
+    /// what spills to the next block, counts as a drop of the device.
     #[test]
-    fn a_send_into_a_full_event_list_counts_as_a_drop_of_the_device() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = script(&dir, "cc.lua", SENDS_A_CC);
-        let (mut device, mut controller) = build(&path, 48000.0, 64).unwrap();
-        // The input fills the list, so the script's controller has no room.
-        let out = through(&mut device, &note_ons(paw_engine::PART_EVENTS));
-        assert_eq!(out.len(), paw_engine::PART_EVENTS);
-        assert_eq!(controller.call("lua.drops", b"").unwrap(), b"1");
-    }
-
-    #[test]
-    fn events_that_do_not_fit_the_spill_buffer_count_as_drops_of_the_device() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = script(&dir, "cc.lua", SENDS_A_CC);
-        let (mut device, mut controller) = build(&path, 48000.0, 64).unwrap();
-        // A list of 2100 events: 1024 go to the script, 1024 spill, 5 are lost.
-        // The output (2049 events) fits the list, so the merge drops none.
-        let out = through_in(&mut device, &note_ons(2 * MAX_EVENTS + 5), 2100);
-        assert_eq!(out.len(), 2 * MAX_EVENTS + 1);
-        assert_eq!(controller.call("lua.drops", b"").unwrap(), b"5");
+    fn events_with_no_room_count_as_drops_of_the_device() {
+        let cases = [
+            ("the input fills the list: no room for the controller of the script", paw_engine::PART_EVENTS, paw_engine::PART_EVENTS, paw_engine::PART_EVENTS, "1"),
+            ("1024 go to the script, 1024 spill, 5 are lost; the output fits", 2 * MAX_EVENTS + 5, 2100, 2 * MAX_EVENTS + 1, "5"),
+        ];
+        for (what, sent, capacity, out, drops) in cases {
+            let dir = tempfile::tempdir().unwrap();
+            let path = script(&dir, "cc.lua", SENDS_A_CC);
+            let (mut device, mut controller) = build(&path, 48000.0, 64).unwrap();
+            assert_eq!(through_in(&mut device, &note_ons(sent), capacity).len(), out, "{what}");
+            assert_eq!(controller.call("lua.drops", b"").unwrap(), drops.as_bytes(), "{what}");
+        }
     }
 
     #[test]

@@ -26,6 +26,7 @@ serde_json.workspace = true
 # views of paw-core. Only with the feature `schemars`.
 schemars = { workspace = true, optional = true }
 rtrb = "0.4"
+tempfile = "3"
 # Atomic f32 and f64 for meters and positions: plain loads and stores of the
 # bits, as `AtomicU32`/`AtomicU64` with `from_bits`, no lock.
 atomic_float = "1.1"
@@ -48,6 +49,7 @@ rustix = { version = "1", default-features = false, features = ["std", "event", 
 [dev-dependencies]
 proptest.workspace = true
 rtrb = "0.4"
+tempfile = "3"
 alsa-sys = "0.4"
 
 [[bench]]

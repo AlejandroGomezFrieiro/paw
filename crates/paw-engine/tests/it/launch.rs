@@ -122,26 +122,6 @@ fn changes(out: &[f32], from: usize, level: f32) -> usize {
 }
 
 #[test]
-fn a_launch_lands_on_the_next_bar_to_the_frame_and_silences_the_timeline() {
-    let (mut engine, mut handle) = engine(4.0, 4.0);
-    send(&mut handle, Msg::Play);
-    // Into the first bar, in blocks that do not divide a beat.
-    let mut out = run(&mut engine, 1000, 333);
-    send(&mut handle, launch(Target::Slot(0), Quantize::Bars(1)));
-    out.extend(run(&mut engine, 6 * BEAT, 333));
-    assert_eq!(changes(&out, 0, 0.25), 4 * BEAT, "the slot starts on bar 2");
-    assert_eq!(
-        changes(&out, 4 * BEAT, 0.5),
-        out.len(),
-        "the slot alone is heard"
-    );
-    let state = engine.shared().launch(PART).unwrap();
-    assert_eq!(state.playing, Target::Slot(0));
-    assert_eq!(state.since, 4.0);
-    assert!((state.phase - 2.0 - 1000.0 / BEAT as f64).abs() < 1e-6);
-}
-
-#[test]
 fn a_slot_goes_round_its_loop() {
     // Two beats long, sounding for the first.
     let (mut engine, mut handle) = engine(2.0, 1.0);
@@ -160,101 +140,190 @@ fn a_slot_goes_round_its_loop() {
     }
 }
 
-#[test]
-fn stopping_and_going_back_to_the_arrangement_wait_for_their_boundary() {
-    let (mut engine, mut handle) = engine(4.0, 4.0);
-    send(&mut handle, Msg::Play);
-    send(&mut handle, launch(Target::Slot(0), Quantize::Off));
-    let mut out = run(&mut engine, BEAT / 2, 256);
-    send(&mut handle, launch(Target::Stop, Quantize::Beat));
-    out.extend(run(&mut engine, 2 * BEAT + 100, 256));
-    send(
-        &mut handle,
-        launch(Target::Arrangement, Quantize::Grid(0.25)),
-    );
-    out.extend(run(&mut engine, BEAT, 256));
-    assert_eq!(changes(&out, 0, 0.5), BEAT, "stops on the beat");
-    let state = engine.shared().launch(PART).unwrap();
-    assert_eq!(state.playing, Target::Arrangement);
-    // Asked for 100 frames after 2.5 beats, so back on the next sixteenth.
-    let back = BEAT * 11 / 4;
-    assert_eq!(changes(&out, BEAT, 0.0), back, "silent until then");
-    assert_eq!(changes(&out, back, 0.25), out.len());
+/// One step of a launch case.
+#[derive(Clone, Copy)]
+enum Step {
+    Play,
+    Stop,
+    Seek(f64),
+    Loop(f64, f64),
+    /// A launch, quantized, counted from a beat if given.
+    Launch(Target, Quantize, Option<f64>),
+    /// Run frames in blocks of a size, and keep the output.
+    Run(usize, usize),
+    /// Run frames in blocks of a size, and forget the output so far.
+    Skip(usize, usize),
+    /// What plays now, and what is queued for which beat.
+    Shows(Target, Option<(Target, f64)>),
+}
+
+/// Where the output changes: from a frame on, the level that it holds,
+/// and the frame where it stops holding it (`None`: to the end).
+#[derive(Clone, Copy)]
+enum Change {
+    At(usize, f32, Option<usize>),
+    /// The same, within a frame.
+    Near(usize, f32, usize),
+    /// The level holds at least to the frame.
+    AtLeast(usize, f32, usize),
+}
+
+/// The state that a case expects at its end: what plays, since which
+/// beat, and the beat of the slot's own clock.
+type Expected = Option<(Target, Option<f64>, Option<f64>)>;
+
+struct Case {
+    what: &'static str,
+    length: f64,
+    sounding: f64,
+    steps: &'static [Step],
+    changes: &'static [Change],
+    state: Expected,
+}
+
+const CASES: &[Case] = &[
+    Case {
+        what: "a launch lands on the next bar to the frame and silences the timeline",
+        length: 4.0,
+        sounding: 4.0,
+        steps: &[Step::Play, Step::Run(1000, 333), Step::Launch(Target::Slot(0), Quantize::Bars(1), None), Step::Run(6 * BEAT, 333)],
+        changes: &[Change::At(0, 0.25, Some(4 * BEAT)), Change::At(4 * BEAT, 0.5, None)],
+        state: Some((Target::Slot(0), Some(4.0), Some(2.0 + 1000.0 / BEAT as f64))),
+    },
+    Case {
+        what: "stopping and going back to the arrangement wait for their boundary",
+        length: 4.0,
+        sounding: 4.0,
+        steps: &[
+            Step::Play,
+            Step::Launch(Target::Slot(0), Quantize::Off, None),
+            Step::Run(BEAT / 2, 256),
+            Step::Launch(Target::Stop, Quantize::Beat, None),
+            Step::Run(2 * BEAT + 100, 256),
+            Step::Launch(Target::Arrangement, Quantize::Grid(0.25), None),
+            Step::Run(BEAT, 256),
+        ],
+        changes: &[
+            Change::At(0, 0.5, Some(BEAT)),
+            Change::At(BEAT, 0.0, Some(BEAT * 11 / 4)),
+            Change::At(BEAT * 11 / 4, 0.25, None),
+        ],
+        state: Some((Target::Arrangement, None, None)),
+    },
+    Case {
+        what: "a queued launch shows, and a second launch replaces it",
+        length: 4.0,
+        sounding: 4.0,
+        steps: &[
+            Step::Play,
+            Step::Skip(100, 100),
+            Step::Launch(Target::Slot(1), Quantize::Bars(2), None),
+            Step::Skip(100, 100),
+            Step::Shows(Target::Arrangement, Some((Target::Slot(1), 8.0))),
+            Step::Launch(Target::Slot(0), Quantize::Bars(1), None),
+            Step::Run(5 * BEAT, 100),
+            Step::Shows(Target::Slot(0), None),
+        ],
+        changes: &[Change::At(0, 0.25, Some(4 * BEAT - 200))],
+        state: None,
+    },
+    Case {
+        what: "stopping the song plays the timeline again",
+        length: 4.0,
+        sounding: 4.0,
+        steps: &[
+            Step::Play,
+            Step::Launch(Target::Slot(0), Quantize::Off, None),
+            Step::Skip(1000, 500),
+            Step::Stop,
+            Step::Seek(0.0),
+            Step::Play,
+            Step::Run(1000, 500),
+        ],
+        changes: &[Change::At(0, 0.25, None)],
+        state: None,
+    },
+    Case {
+        what: "a launch past the end of the loop lands where the loop begins again",
+        length: 4.0,
+        sounding: 4.0,
+        steps: &[
+            Step::Loop(0.0, 6.0),
+            Step::Seek(5.0),
+            Step::Play,
+            Step::Skip(375, 375),
+            Step::Launch(Target::Slot(0), Quantize::Bars(1), None),
+            Step::Run(2 * BEAT, 256),
+        ],
+        changes: &[Change::Near(0, 0.25, BEAT - 375), Change::At(BEAT - 375 + 1, 0.5, None)],
+        state: Some((Target::Slot(0), Some(0.0), None)),
+    },
+    Case {
+        what: "a launch counted from an earlier beat starts where the clip would have got to",
+        length: 3.0,
+        sounding: 1.0,
+        steps: &[Step::Play, Step::Launch(Target::Slot(0), Quantize::Off, Some(-1.0)), Step::Run(4 * BEAT, 256)],
+        changes: &[Change::At(0, 0.0, Some(2 * BEAT)), Change::AtLeast(2 * BEAT, 0.5, 3 * BEAT - 1)],
+        state: None,
+    },
+];
+
+fn play_case(case: &Case) -> (Engine, Vec<f32>) {
+    let (mut engine, mut handle) = engine(case.length, case.sounding);
+    let mut out = Vec::new();
+    for step in case.steps {
+        match *step {
+            Step::Play => send(&mut handle, Msg::Play),
+            Step::Stop => send(&mut handle, Msg::Stop),
+            Step::Seek(beat) => send(&mut handle, Msg::Seek(beat)),
+            Step::Loop(start, end) => send(&mut handle, Msg::SetLoop { enabled: true, start, end }),
+            Step::Launch(target, quantize, from) => {
+                send(&mut handle, Msg::Launch(Box::new([Launch { part: PART, target, quantize, legato: false, from }])));
+            }
+            Step::Run(frames, block) => out.extend(run(&mut engine, frames, block)),
+            Step::Skip(frames, block) => {
+                run(&mut engine, frames, block);
+                out.clear();
+            }
+            Step::Shows(playing, queued) => {
+                let state = engine.shared().launch(PART).unwrap();
+                assert_eq!((state.playing, state.queued), (playing, queued), "{}: what plays and what is queued", case.what);
+            }
+        }
+    }
+    (engine, out)
 }
 
 #[test]
-fn launches_sent_together_land_together_and_a_queued_one_shows() {
-    let (mut engine, mut handle) = engine(4.0, 4.0);
-    send(&mut handle, Msg::Play);
-    run(&mut engine, 100, 100);
-    send(&mut handle, launch(Target::Slot(1), Quantize::Bars(2)));
-    run(&mut engine, 100, 100);
-    let state = engine.shared().launch(PART).unwrap();
-    assert_eq!(state.playing, Target::Arrangement);
-    assert_eq!(state.queued, Some((Target::Slot(1), 8.0)));
-    // A second launch replaces the first.
-    send(&mut handle, launch(Target::Slot(0), Quantize::Bars(1)));
-    let out = run(&mut engine, 5 * BEAT, 100);
-    assert_eq!(changes(&out, 0, 0.25), 4 * BEAT - 200);
-    assert_eq!(engine.shared().launch(PART).unwrap().queued, None);
-}
-
-#[test]
-fn stopping_the_song_plays_the_timeline_again() {
-    let (mut engine, mut handle) = engine(4.0, 4.0);
-    send(&mut handle, Msg::Play);
-    send(&mut handle, launch(Target::Slot(0), Quantize::Off));
-    run(&mut engine, 1000, 500);
-    send(&mut handle, Msg::Stop);
-    send(&mut handle, Msg::Seek(0.0));
-    send(&mut handle, Msg::Play);
-    let out = run(&mut engine, 1000, 500);
-    assert_eq!(changes(&out, 0, 0.25), out.len());
-}
-
-#[test]
-fn a_launch_past_the_end_of_the_loop_lands_where_the_loop_begins_again() {
-    let (mut engine, mut handle) = engine(4.0, 4.0);
-    send(
-        &mut handle,
-        Msg::SetLoop {
-            enabled: true,
-            start: 0.0,
-            end: 6.0,
-        },
-    );
-    send(&mut handle, Msg::Seek(5.0));
-    send(&mut handle, Msg::Play);
-    run(&mut engine, 375, 375);
-    // Bar 3 starts at beat 8, beyond the loop: the next bar is its start.
-    send(&mut handle, launch(Target::Slot(0), Quantize::Bars(1)));
-    let out = run(&mut engine, 2 * BEAT, 256);
-    // On the frame the loop goes round, which the engine puts within one
-    // frame of its end's beat.
-    let at = changes(&out, 0, 0.25);
-    assert!(at.abs_diff(BEAT - 375) <= 1, "{at}");
-    assert_eq!(changes(&out, at, 0.5), out.len());
-    assert_eq!(engine.shared().launch(PART).unwrap().since, 0.0);
-}
-
-#[test]
-fn a_launch_counted_from_an_earlier_beat_starts_where_the_clip_would_have_got_to() {
-    // Three beats long, sounding for the first; counted from a beat ago.
-    let (mut engine, mut handle) = engine(3.0, 1.0);
-    send(&mut handle, Msg::Play);
-    send(
-        &mut handle,
-        Msg::Launch(Box::new([Launch {
-            part: PART,
-            target: Target::Slot(0),
-            quantize: Quantize::Off,
-            legato: false,
-            from: Some(-1.0),
-        }])),
-    );
-    let out = run(&mut engine, 4 * BEAT, 256);
-    assert_eq!(changes(&out, 0, 0.0), 2 * BEAT, "silent to the end of its loop");
-    assert!(changes(&out, 2 * BEAT, 0.5) >= 3 * BEAT - 1);
+fn a_launch_starts_and_stops_on_its_boundary_to_the_frame() {
+    for case in CASES {
+        let what = case.what;
+        let (engine, out) = play_case(case);
+        for change in case.changes {
+            match *change {
+                Change::At(from, level, at) => {
+                    assert_eq!(changes(&out, from, level), at.unwrap_or(out.len()), "{what}: {level} from {from}");
+                }
+                Change::Near(from, level, at) => {
+                    let got = changes(&out, from, level);
+                    assert!(got.abs_diff(at) <= 1, "{what}: {level} from {from} to {got}, not {at}");
+                }
+                Change::AtLeast(from, level, at) => {
+                    assert!(changes(&out, from, level) >= at, "{what}: {level} from {from} to {at} at least");
+                }
+            }
+        }
+        if let Some((playing, since, phase)) = case.state {
+            let state = engine.shared().launch(PART).unwrap();
+            assert_eq!(state.playing, playing, "{what}: what plays");
+            if let Some(since) = since {
+                assert_eq!(state.since, since, "{what}: since");
+            }
+            if let Some(phase) = phase {
+                assert!((state.phase - phase).abs() < 1e-6, "{what}: the phase {} against {phase}", state.phase);
+            }
+        }
+    }
 }
 
 #[test]

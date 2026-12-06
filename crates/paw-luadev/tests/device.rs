@@ -5,7 +5,6 @@
 #![cfg_attr(test, expect(clippy::float_cmp, reason = "debt: pay down"))]
 
 use std::path::PathBuf;
-use std::time::Instant;
 
 use paw_engine::device::{Instance, Io};
 use paw_engine::{Event, EventBuf, ProcessCtx};
@@ -272,22 +271,4 @@ fn the_library_registers_scripts_and_sees_them_change() {
     std::fs::write(dir.join("lib_gain.lua"), GAIN.replace("\"Gain\"", "\"Louder\"")).unwrap();
     assert_eq!(paw_luadev::rescan(&mut registry).changed, ["lua:lib_gain"]);
     assert_eq!(registry.get("lua:lib_gain").unwrap().info().name, "Louder");
-}
-
-/// Not a check, a number for the record: what a block costs.
-#[test]
-fn a_block_of_a_simple_device_is_cheap() {
-    let mut dev = paw_luadev::make(&script("cost.lua", GAIN), 48000.0, 256).unwrap();
-    for _ in 0..200 {
-        run(&mut dev, 0.5, 256, &[]);
-    }
-    let started = Instant::now();
-    let blocks = 2000;
-    for _ in 0..blocks {
-        run(&mut dev, 0.5, 256, &[]);
-    }
-    let each = started.elapsed() / blocks;
-    eprintln!("a block of 256 frames through a gain written in Lua: {each:?}");
-    // 256 frames at 48 kHz last 5.3 ms.
-    assert!(each.as_micros() < 1000, "{each:?}");
 }

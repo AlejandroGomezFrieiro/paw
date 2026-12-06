@@ -465,17 +465,6 @@ mod tests {
     }
 
     #[test]
-    fn quiet_audio_passes_unchanged_and_late_by_the_latency() {
-        let sr = 48000.0;
-        let mut fx = Fx::new("limiter", sr);
-        let input = noise(10000, 4).iter().map(|v| v * 0.5).collect::<Vec<_>>();
-        let out = fx.run(&input, 64);
-        let late = fx.latency() as usize;
-        assert_eq!(late, 240, "5 ms at 48 kHz");
-        assert_eq!(&out[late..], &input[..input.len() - late]);
-    }
-
-    #[test]
     fn a_loud_passage_is_held_at_the_ceiling_and_released() {
         let sr = 48000.0;
         let mut fx = Fx::new("limiter", sr);

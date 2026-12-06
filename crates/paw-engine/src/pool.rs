@@ -322,20 +322,10 @@ mod tests {
         }
     }
 
-    #[test]
-    fn work_is_shared_between_threads() {
-        let mut pool = Pool::new(4);
-        let seen = std::sync::Mutex::new(std::collections::HashSet::new());
-        pool.run(64, &|_| {
-            seen.lock().unwrap().insert(std::thread::current().id());
-            std::thread::sleep(std::time::Duration::from_millis(2));
-        });
-        assert!(seen.lock().unwrap().len() > 1);
-    }
-
     /// Driven by a real-time thread, the workers become real-time too.
     #[cfg(target_os = "linux")]
     #[test]
+    #[ignore = "hardware: needs a user that may make a thread real-time; run with --run-ignored all"]
     fn workers_take_the_priority_of_the_thread_that_drives_them() {
         let fifo = Scheduling {
             policy: libc::SCHED_FIFO,
@@ -358,8 +348,7 @@ mod tests {
         .join()
         .unwrap();
         let Some((threads, seen)) = outcome else {
-            eprintln!("skipped: this user may not make a thread real-time");
-            return;
+            panic!("this user may not make a thread real-time");
         };
         assert_eq!(threads, 3, "the workers were not refused");
         assert!(

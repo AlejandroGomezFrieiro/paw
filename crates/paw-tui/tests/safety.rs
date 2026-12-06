@@ -7,7 +7,6 @@ use std::io::{BufRead, BufReader};
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::time::{Duration, Instant};
 
 use paw_test_support::{Scratch, scratch_in, sealed_command};
 
@@ -49,11 +48,9 @@ fn a_disk_that_fills_up_stops_the_take_and_keeps_it() {
     let script = format!(
         r#"{RECORD}
 paw.transport.record()
-local waited = 0
 -- The take stops by itself, and its clip comes after.
-while (paw.transport.playing or paw.api.transport_get().closing > 0) and waited < 15000 do
+while paw.transport.playing or paw.api.transport_get().closing > 0 do
   paw.wait(100)
-  waited = waited + 100
 end
 paw.flush()
 local clips = mic:clips()
@@ -105,89 +102,6 @@ for _, m in ipairs(paw.ui.messages) do print("message", m.text) end
     );
 }
 
-#[test]
-fn a_take_survives_the_program_being_killed() {
-    let dir = scratch("killed");
-    let script = format!(
-        r#"{RECORD}
-paw.opt.autosave = 60
-paw.transport.record()
-paw.flush()
-print("recording")
-io.stdout:flush()
-paw.wait(20000)
-"#
-    );
-    let mut command = paw(&dir, &script, &[]);
-    command.stdout(Stdio::piped());
-    let mut child = command.spawn().unwrap();
-    let mut lines = BufReader::new(child.stdout.take().unwrap()).lines();
-    let started = Instant::now();
-    loop {
-        let line = lines.next().expect("the script started").unwrap();
-        if line == "recording" {
-            break;
-        }
-        assert!(started.elapsed() < Duration::from_secs(30));
-    }
-    std::thread::sleep(Duration::from_millis(3500));
-    // SIGKILL: nothing of the program runs after this.
-    child.kill().unwrap();
-    child.wait().unwrap();
-
-    let check = r#"
-local dir = ...
-paw.flush()
-for _, m in ipairs(paw.ui.messages) do print("message", m.text) end
-local takes = paw.autosave.orphan_takes()
-print("orphans", #takes)
-local choices = paw.autosave.choices()
-for i, c in ipairs(choices) do print("choice", i, c.name, c.take and "take" or "copy") end
--- The safety copy puts the take back where it was, on its part.
-for i, c in ipairs(choices) do
-  if not c.take and c.path == dir .. "/song.json" then
-    paw.commands.exec("recover " .. i)
-    break
-  end
-end
-local clips = paw.parts()[1]:clips()
-print("part", paw.parts()[1].name)
-print("clips", #clips)
-print("beats", clips[1] and clips[1].length or 0)
-"#;
-    let song = dir.join("song.json");
-    let mut command = paw(&dir, check, &[&song]);
-    let out = command.output().unwrap();
-    let stdout = String::from_utf8_lossy(&out.stdout);
-    assert!(
-        out.status.success(),
-        "{stdout}\n{}",
-        String::from_utf8_lossy(&out.stderr)
-    );
-    assert!(
-        stdout.contains("orphans\t1"),
-        "the take file is offered:\n{stdout}"
-    );
-    assert!(
-        stdout.contains("recorded take in media/"),
-        "and named on opening:\n{stdout}"
-    );
-    assert!(
-        stdout.contains("part\tmic") && stdout.contains("clips\t1"),
-        "recovered onto its part:\n{stdout}"
-    );
-    let beats: f64 = stdout
-        .lines()
-        .find_map(|l| l.strip_prefix("beats\t"))
-        .and_then(|b| b.parse().ok())
-        .unwrap();
-    // Killed after 3.5 s; the header is at most two seconds behind.
-    assert!(
-        (2.0..=7.5).contains(&beats),
-        "with what was recorded: {beats} beats"
-    );
-}
-
 /// A `.clap` whose loading runs `body` (C) first: a library that kills or
 /// stalls whatever loads it.
 fn bad_plugin(dir: &Path, name: &str, body: &str) -> PathBuf {
@@ -195,7 +109,7 @@ fn bad_plugin(dir: &Path, name: &str, body: &str) -> PathBuf {
     std::fs::write(
         &source,
         format!(
-            "#include <signal.h>\n#include <unistd.h>\n__attribute__((constructor)) static void load(void) {{ {body} }}\n"
+            "#include <fcntl.h>\n#include <signal.h>\n#include <unistd.h>\n__attribute__((constructor)) static void load(void) {{ {body} }}\n"
         ),
     )
     .unwrap();
@@ -274,7 +188,15 @@ fn plugin_files_that_failed_are_skipped_until_rescanned() {
 #[test]
 fn a_plugin_file_being_scanned_when_the_program_is_killed_is_skipped_next_time() {
     let dir = scratch("scan-killed");
-    bad_plugin(&dir, "stalls", "sleep(6);");
+    let loading = dir.join("loading");
+    let fifo = std::ffi::CString::new(loading.to_str().unwrap()).unwrap();
+    // SAFETY: `fifo` is a string that ends in a zero byte.
+    assert_eq!(unsafe { libc::mkfifo(fifo.as_ptr(), 0o600) }, 0, "a fifo");
+    bad_plugin(
+        &dir,
+        "stalls",
+        &format!("int fd = open(\"{}\", O_WRONLY); write(fd, \"x\", 1); close(fd); sleep(6);", loading.display()),
+    );
     let mut command = paw_plugins(&dir, MESSAGES, &[Path::new("--clean")], true);
     command.env_remove("PAW_TEST_PLUGINS");
     command
@@ -282,7 +204,7 @@ fn a_plugin_file_being_scanned_when_the_program_is_killed_is_skipped_next_time()
         .env("VST3_PATH", dir.join("none"))
         .env("LV2_PATH", dir.join("none"));
     let mut child = command.stdout(Stdio::null()).spawn().unwrap();
-    std::thread::sleep(Duration::from_millis(1500));
+    assert_eq!(std::fs::read(&loading).unwrap(), b"x", "the plugin file is being looked into");
     child.kill().unwrap();
     child.wait().unwrap();
 
@@ -344,8 +266,8 @@ print("part", paw.parts()[1].name)
 }
 
 #[test]
-fn a_take_cut_off_by_a_kill_is_offered_after_the_folder_moved() {
-    let dir = scratch("killed-moved");
+fn a_take_cut_off_by_a_kill_comes_back_from_the_safety_copy_and_after_the_folder_moved() {
+    let dir = scratch("killed");
     std::fs::create_dir_all(dir.join("proj")).unwrap();
     let script = r#"
 local dir = ...
@@ -353,9 +275,10 @@ paw.api.engine_restart({ backend = "null", test_input = { frequency = 440, level
 local mic = paw.add_part({ name = "mic" })
 mic.input, mic.armed = "1", true
 paw.project.save(dir .. "/proj/song.json")
+paw.opt.autosave = 60
 paw.transport.record()
-paw.flush()
-print("recording")
+while paw.transport.position < 7 do paw.wait(50) end
+print("recorded")
 io.stdout:flush()
 paw.wait(20000)
 "#;
@@ -363,45 +286,60 @@ paw.wait(20000)
     command.stdout(Stdio::piped());
     let mut child = command.spawn().unwrap();
     let mut lines = BufReader::new(child.stdout.take().unwrap()).lines();
-    while lines.next().expect("the script started").unwrap() != "recording" {}
-    std::thread::sleep(Duration::from_millis(3500));
+    while lines.next().expect("the script started").unwrap() != "recorded" {}
     child.kill().unwrap();
     child.wait().unwrap();
-    std::fs::rename(dir.join("proj"), dir.join("moved")).unwrap();
+    let copied = Command::new("cp").arg("-r").arg(dir.join("proj")).arg(dir.join("moved")).status().unwrap();
+    assert!(copied.success());
+    let beats = |stdout: &str| -> f64 {
+        stdout.lines().find_map(|l| l.strip_prefix("beats\t")).and_then(|b| b.parse().ok()).unwrap()
+    };
+    let run = |script: &str, song: &Path| {
+        let out = paw(&dir, script, &[song]).output().unwrap();
+        let stdout = String::from_utf8_lossy(&out.stdout).into_owned();
+        assert!(out.status.success(), "{stdout}\n{}", String::from_utf8_lossy(&out.stderr));
+        stdout
+    };
 
-    let check = r#"
+    let in_place = run(
+        r#"
+local dir = ...
 paw.flush()
 for _, m in ipairs(paw.ui.messages) do print("message", m.text) end
+print("orphans", #paw.autosave.orphan_takes())
+for i, c in ipairs(paw.autosave.choices()) do
+  if not c.take and c.path == dir .. "/proj/song.json" then
+    paw.commands.exec("recover " .. i)
+    break
+  end
+end
+local clips = paw.parts()[1]:clips()
+print("part", paw.parts()[1].name, #clips)
+print("beats", clips[1] and clips[1].length or 0)
+"#,
+        &dir.join("proj/song.json"),
+    );
+    assert!(in_place.contains("orphans\t1"), "the take file is offered:\n{in_place}");
+    assert!(in_place.contains("recorded take in media/"), "and named on opening:\n{in_place}");
+    assert!(in_place.contains("part\tmic\t1"), "the safety copy puts it back on its part:\n{in_place}");
+    assert!(
+        (2.0..=7.5).contains(&beats(&in_place)),
+        "3.5 s were recorded, and the header is at most two seconds behind:\n{in_place}"
+    );
+
+    let moved = run(
+        r#"
+paw.flush()
 local takes = paw.autosave.orphan_takes()
 print("orphans", #takes)
 if takes[1] then paw.autosave.import_take(takes[1].file) end
 local mic = paw.parts()[1]
 print("part", mic.name, #mic:clips())
 print("beats", mic:clips()[1] and mic:clips()[1].length or 0)
-"#;
-    let song = dir.join("moved/song.json");
-    let out = paw(&dir, check, &[&song]).output().unwrap();
-    let stdout = String::from_utf8_lossy(&out.stdout);
-    assert!(
-        out.status.success(),
-        "{stdout}\n{}",
-        String::from_utf8_lossy(&out.stderr)
+"#,
+        &dir.join("moved/song.json"),
     );
-    assert!(
-        stdout.contains("orphans\t1"),
-        "the take is offered:\n{stdout}"
-    );
-    assert!(
-        stdout.contains("part\tmic\t1"),
-        "and lands on its part:\n{stdout}"
-    );
-    let beats: f64 = stdout
-        .lines()
-        .find_map(|l| l.strip_prefix("beats\t"))
-        .and_then(|b| b.parse().ok())
-        .unwrap();
-    assert!(
-        (2.0..=7.5).contains(&beats),
-        "with what was recorded: {beats} beats"
-    );
+    assert!(moved.contains("orphans\t1"), "the take is offered in the moved folder:\n{moved}");
+    assert!(moved.contains("part\tmic\t1"), "and lands on its part:\n{moved}");
+    assert!((2.0..=7.5).contains(&beats(&moved)), "with what was recorded:\n{moved}");
 }
