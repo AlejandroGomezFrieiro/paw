@@ -22,7 +22,7 @@ use crate::events::{CursorMoved, KernelEvent, ViewScrolled};
 use crate::model::Id;
 
 pub(crate) use marks::{AutoMark, AutoMarks, AutoName, AutoPlace};
-pub(crate) use selection::{SelectionPlace, SelectionSet, Selections, ViewCursor};
+pub(crate) use selection::{MemberSplice, SelectionHead, SelectionPlace, SelectionSet, Selections, ViewCursor};
 
 /// A seat: 0 for the instance, else the connection that took it.
 pub(crate) type SeatId = u64;
@@ -385,7 +385,8 @@ impl ViewStates {
 
     /// The events of the changes since the last call, for the events that
     /// a Lua listener listens for: one for each seat whose cursor moved,
-    /// and one for each window that scrolled. Lua is told of each change
+    /// one for each window that scrolled, and one for each seat whose open
+    /// selection changed (`selection.changed`). Lua is told of each change
     /// once, also of the changes that no listener hears.
     pub(crate) fn take_events(&mut self) -> Vec<KernelEvent> {
         let moves = self.listened.hears(CURSOR_MOVED);

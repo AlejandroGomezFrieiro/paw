@@ -161,7 +161,69 @@ pub(crate) struct SelectionSet {
     pub col: Option<f64>,
 }
 
+/// All of a set but its members: what most keys of visual mode change.
+/// The fields are those of [`SelectionSet`].
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub(crate) struct SelectionHead {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub view: Option<String>,
+    pub family: SelectionFamily,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub primary: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub grow: Option<SelectionGrow>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub made: Option<SelectionMade>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub row: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub col: Option<f64>,
+}
+
+/// A change of the members of a set: from the member at `at` (from 1),
+/// `remove` members go, and the members `insert` take their place.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub(crate) struct MemberSplice {
+    pub at: u32,
+    #[serde(default)]
+    pub remove: u32,
+    #[serde(default)]
+    pub insert: Vec<SelectionMember>,
+}
+
+/// Why a change of the open set did not apply.
+#[derive(Debug, PartialEq, thiserror::Error)]
+pub(crate) enum ChangeError {
+    #[error("no set is open in this place")]
+    NotOpen,
+    #[error("the members {at} to {end} are not in a set of {len}")]
+    OutOfSet { at: u32, end: u32, len: usize },
+}
+
 impl SelectionSet {
+    /// Take the fields of `head`; the members stay.
+    fn set_head(&mut self, head: SelectionHead) {
+        let SelectionHead { view, family, kind, primary, grow, made, row, col } = head;
+        (self.view, self.family, self.kind, self.primary) = (view, family, kind, primary);
+        (self.grow, self.made, self.row, self.col) = (grow, made, row, col);
+    }
+
+    /// Change the members by `splice`.
+    fn splice(&mut self, splice: MemberSplice) -> Result<(), ChangeError> {
+        let MemberSplice { at, remove, insert } = splice;
+        let start = usize::try_from(at).unwrap_or(usize::MAX).wrapping_sub(1);
+        let end = start.checked_add(usize::try_from(remove).unwrap_or(usize::MAX));
+        match end {
+            Some(end) if start <= self.members.len() && end <= self.members.len() => {
+                self.members.splice(start..end, insert);
+                Ok(())
+            }
+            _ => Err(ChangeError::OutOfSet { at, end: at.saturating_add(remove).saturating_sub(1), len: self.members.len() }),
+        }
+    }
+
     /// The number of members, the range that grows with them.
     fn count(&self) -> u32 {
         let members = u32::try_from(self.members.len()).unwrap_or(u32::MAX);
@@ -178,6 +240,14 @@ pub(crate) struct ViewCursor<'a> {
     pub col: f64,
 }
 
+/// What closing the open set did: the column of the fixed end of the
+/// range that grew, and whether the set became the last set of its place.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) struct Closed {
+    pub fixed: Option<f64>,
+    pub kept: bool,
+}
+
 /// A set and the place that holds it.
 type Placed = (SelectionPlace, SelectionSet);
 
@@ -186,8 +256,19 @@ type Placed = (SelectionPlace, SelectionSet);
 pub(crate) struct Selections {
     open: Option<Placed>,
     last: HashMap<SelectionPlace, SelectionSet>,
-    /// The open set that Lua was last told of.
-    told: Option<Placed>,
+    /// A number that goes up at each change of the open set.
+    version: u64,
+    /// The `version` that Lua was last told of, and what it was told: the
+    /// place, the view and the family of the open set.
+    told: (u64, Option<Told>),
+}
+
+/// What `selection.changed` told of an open set.
+#[derive(Debug, Clone)]
+struct Told {
+    place: SelectionPlace,
+    view: Option<String>,
+    family: SelectionFamily,
 }
 
 impl Selections {
@@ -200,6 +281,32 @@ impl Selections {
     /// closes and is not kept.
     pub(crate) fn open(&mut self, place: SelectionPlace, set: SelectionSet) {
         self.open = Some((place, set));
+        self.version += 1;
+    }
+
+    /// Change the open set of `place`: its members by `splice`, then all
+    /// but its members to `head`.
+    pub(crate) fn change(&mut self, place: &SelectionPlace, head: SelectionHead, splice: Option<MemberSplice>) -> Result<(), ChangeError> {
+        let Some((_, set)) = self.open.as_mut().filter(|(at, _)| at == place) else {
+            return Err(ChangeError::NotOpen);
+        };
+        if let Some(splice) = splice {
+            set.splice(splice)?;
+        }
+        set.set_head(head);
+        self.version += 1;
+        Ok(())
+    }
+
+    /// Keep the open set of `place` as its last set too, for `gv` after a
+    /// key that puts another set in its place. Gives whether `place` has an
+    /// open set.
+    pub(crate) fn keep(&mut self, place: &SelectionPlace) -> bool {
+        let Some(set) = self.open_at(place).cloned() else {
+            return false;
+        };
+        self.last.insert(place.clone(), set);
+        true
     }
 
     /// Close the open set without keeping it, when `place` holds it. Gives
@@ -208,6 +315,7 @@ impl Selections {
         let held = self.open_at(place).is_some();
         if held {
             self.open = None;
+            self.version += 1;
         }
         held
     }
@@ -215,25 +323,40 @@ impl Selections {
     /// Close the open set. With the cursor of its view (`cursor`, the
     /// cursor of the view with the keys), the set becomes the last set of
     /// its place, with the cursor in it. Without it, the set stays only when
-    /// no range grows. Gives the column of the fixed end of the range that
-    /// grew.
-    pub(crate) fn close(&mut self, cursor: Option<ViewCursor<'_>>) -> Option<f64> {
-        let (place, mut set) = self.open.take()?;
-        match cursor.filter(|cursor| set.view.as_deref() == Some(cursor.view)) {
+    /// no range grows.
+    pub(crate) fn close(&mut self, cursor: Option<ViewCursor<'_>>) -> Closed {
+        let Some((place, mut set)) = self.open.take() else {
+            return Closed::default();
+        };
+        self.version += 1;
+        let closed = match cursor.filter(|cursor| set.view.as_deref() == Some(cursor.view)) {
             Some(ViewCursor { row, col, .. }) => {
                 set.row = Some(row);
                 set.col = Some(col);
-                let fixed = set.grow.map(|grow| grow.col);
-                self.last.insert(place, set);
-                fixed
+                Closed { fixed: set.grow.map(|grow| grow.col), kept: true }
             }
-            None => {
-                if set.grow.is_none() {
-                    self.last.insert(place, set);
-                }
-                None
-            }
+            None => Closed { fixed: None, kept: set.grow.is_none() },
+        };
+        if closed.kept {
+            self.last.insert(place, set);
         }
+        closed
+    }
+
+    /// Open the last set of `place` again, with all but its members from
+    /// `head`. With `swap`, the open set of `place` becomes its last set,
+    /// as `gv` in visual mode does. Gives whether `place` has a last set.
+    pub(crate) fn restore(&mut self, place: &SelectionPlace, head: SelectionHead, swap: bool) -> bool {
+        let Some(mut set) = (if swap { self.last.remove(place) } else { self.last.get(place).cloned() }) else {
+            return false;
+        };
+        set.set_head(head);
+        let was = self.open.replace((place.clone(), set));
+        if let Some((at, open)) = was.filter(|(at, _)| swap && at == place) {
+            self.last.insert(at, open);
+        }
+        self.version += 1;
+        true
     }
 
     /// The last set of `place`, for `gv`.
@@ -262,6 +385,7 @@ impl Selections {
         let changed = set.row != Some(row) || set.col != Some(col);
         set.row = Some(row);
         set.col = Some(col);
+        self.version += u64::from(changed);
         changed
     }
 
@@ -271,28 +395,29 @@ impl Selections {
         let window = |place: &SelectionPlace| matches!(place, SelectionPlace::Window(_));
         if self.open.as_ref().is_some_and(|(place, _)| window(place)) {
             self.open = None;
+            self.version += 1;
         }
         self.last.retain(|place, _| !window(place));
     }
 
     /// Forget every set: another project opened, and the things are gone.
     pub(crate) fn forget(&mut self) {
-        self.open = None;
+        if self.open.take().is_some() {
+            self.version += 1;
+        }
         self.last.clear();
     }
 
     /// The change of the open set since Lua was last told, and Lua is told
     /// now: the open set, or the set that closed with a count of 0.
     pub(crate) fn tell(&mut self, seat: u64) -> Option<SelectionChanged> {
-        if self.open == self.told {
+        if self.told.0 == self.version {
             return None;
         }
-        let was = std::mem::replace(&mut self.told, self.open.clone());
-        let (place, set, count) = match (&self.open, was) {
-            (Some((place, set)), _) => (place.clone(), set.clone(), set.count()),
-            (None, Some((place, set))) => (place, set, 0),
-            (None, None) => return None,
-        };
+        let now = self.open.as_ref().map(|(place, set)| Told { place: place.clone(), view: set.view.clone(), family: set.family });
+        let count = self.open.as_ref().map_or(0, |(_, set)| set.count());
+        let (_, was) = std::mem::replace(&mut self.told, (self.version, now.clone()));
+        let Told { place, view, family } = now.or(was)?;
         let (window, clip) = match place {
             SelectionPlace::Window(window) => (Some(window), None),
             SelectionPlace::Clip(clip) => (None, Some(clip)),
@@ -302,8 +427,8 @@ impl Selections {
             seat,
             window,
             clip,
-            view: set.view,
-            family: (count > 0).then(|| set.family.name().to_owned()),
+            view,
+            family: (count > 0).then(|| family.name().to_owned()),
             count,
         })
     }

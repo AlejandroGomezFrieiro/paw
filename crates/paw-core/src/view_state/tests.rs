@@ -20,6 +20,26 @@ fn ranges(view: &str) -> SelectionSet {
     }
 }
 
+fn head_of(set: &SelectionSet) -> SelectionHead {
+    SelectionHead {
+        view: set.view.clone(),
+        family: set.family,
+        kind: set.kind.clone(),
+        primary: set.primary,
+        grow: set.grow,
+        made: set.made.clone(),
+        row: set.row,
+        col: set.col,
+    }
+}
+
+fn clip_member(id: i64) -> selection::SelectionMember {
+    selection::SelectionMember {
+        region: selection::GridRegion { view: None, kind: None, r0: None, r1: None, c0: None, c1: None, made: None },
+        thing: Some(selection::ObjectRef { kind: "clip".to_owned(), id, owner: None }),
+    }
+}
+
 fn open(states: &mut ViewStates, window: WindowId) {
     states.change_selections(|sets| sets.open(SelectionPlace::Window(window), ranges("arrange")));
 }
@@ -46,7 +66,7 @@ fn names(events: &[KernelEvent]) -> Vec<String> {
 #[test]
 fn each_turn_of_moves_gives_the_events_its_listeners_hear() {
     type Turn = fn(&mut ViewStates);
-    let rows: [(&str, Turn, &[&str]); 13] = [
+    let rows: [(&str, Turn, &[&str]); 14] = [
         ("a move before the listener came is not told later", |s| {
             s.set_cursor(at(1, 0));
             s.take_events();
@@ -109,6 +129,13 @@ fn each_turn_of_moves_gives_the_events_its_listeners_hear() {
             open(s, 1);
             s.take_events();
             s.change_selections(|sets| sets.follow(1.0, 0.0));
+        }, &["selection.changed seat 0 window Some(1) Some(\"arrange\") Some(\"ranges\") count 1"]),
+        ("a change of all but the members after a turn", |s| {
+            s.listen("selection.changed", true);
+            open(s, 1);
+            s.take_events();
+            let head = SelectionHead { row: Some(3.0), ..head_of(&ranges("arrange")) };
+            s.change_selections(|sets| sets.change(&SelectionPlace::Window(1), head, None)).0.expect("the set is open");
         }, &["selection.changed seat 0 window Some(1) Some(\"arrange\") Some(\"ranges\") count 1"]),
     ];
     for (what, turn, want) in rows {
@@ -181,7 +208,7 @@ fn a_new_lua_state_forgets_the_windows_and_the_seats_and_keeps_the_cursor() {
 
 #[test]
 fn a_closed_set_is_kept_for_gv_only_in_its_view_or_with_no_range_that_grows() {
-    type Close = fn(&mut Selections) -> Option<f64>;
+    type Close = fn(&mut Selections) -> selection::Closed;
     type KeptCursor = Option<(Option<f64>, Option<f64>)>;
     let rows: [(&str, Close, Option<f64>, KeptCursor); 3] = [
         ("in its view: kept with the cursor", |sets| sets.close(Some(ViewCursor { view: "arrange", row: 2.0, col: 8.0 })), Some(0.0), Some((Some(2.0), Some(8.0)))),
@@ -192,10 +219,37 @@ fn a_closed_set_is_kept_for_gv_only_in_its_view_or_with_no_range_that_grows() {
         let mut states = ViewStates::default();
         open(&mut states, 1);
         let (got, _) = states.change_selections(close);
-        assert_eq!(got, fixed, "{what}: the fixed end");
+        assert_eq!(got, selection::Closed { fixed, kept: last.is_some() }, "{what}: the fixed end, and whether it is kept");
         let sets = states.selections().expect("the instance has sets");
         assert!(sets.open_at(&SelectionPlace::Window(1)).is_none(), "{what}: the set closed");
         assert_eq!(sets.last(&SelectionPlace::Window(1)).map(|set| (set.row, set.col)), last, "{what}: the last set");
+    }
+}
+
+#[test]
+fn a_splice_changes_the_members_of_the_open_set_or_nothing() {
+    use selection::ChangeError;
+    let splice = |at, remove, insert: &[i64]| Some(MemberSplice { at, remove, insert: insert.iter().copied().map(clip_member).collect() });
+    type Row = (&'static str, SelectionPlace, Option<MemberSplice>, Result<(), ChangeError>, [i64; 4]);
+    let rows: [Row; 6] = [
+        ("no splice keeps the members", SelectionPlace::Window(1), None, Ok(()), [1, 2, 3, 0]),
+        ("one goes", SelectionPlace::Window(1), splice(2, 1, &[]), Ok(()), [1, 3, 0, 0]),
+        ("one comes first", SelectionPlace::Window(1), splice(1, 0, &[9]), Ok(()), [9, 1, 2, 3]),
+        ("one comes last", SelectionPlace::Window(1), splice(4, 0, &[9]), Ok(()), [1, 2, 3, 9]),
+        ("past the end", SelectionPlace::Window(1), splice(3, 2, &[]), Err(ChangeError::OutOfSet { at: 3, end: 4, len: 3 }), [1, 2, 3, 0]),
+        ("another place", SelectionPlace::Window(2), splice(1, 1, &[]), Err(ChangeError::NotOpen), [1, 2, 3, 0]),
+    ];
+    for (what, place, splice, result, want) in rows {
+        let mut set = SelectionSet { members: [1, 2, 3].map(clip_member).to_vec(), grow: None, ..ranges("arrange") };
+        set.family = selection::SelectionFamily::Objects;
+        let mut sets = Selections::default();
+        sets.open(SelectionPlace::Window(1), set.clone());
+        let head = SelectionHead { primary: Some(1), ..head_of(&set) };
+        assert_eq!(sets.change(&place, head, splice), result, "{what}");
+        let open = sets.open_at(&SelectionPlace::Window(1)).expect("the set stays open");
+        let ids: Vec<i64> = open.members.iter().filter_map(|m| m.thing.as_ref().map(|thing| thing.id)).collect();
+        assert_eq!(ids, want.into_iter().filter(|&id| id != 0).collect::<Vec<_>>(), "{what}: the members");
+        assert_eq!(open.primary, result.is_ok().then_some(1), "{what}: the head only with the change");
     }
 }
 

@@ -4,7 +4,9 @@
 //! Lua listens for.
 
 use crate::model::Id;
-use crate::view_state::{AutoMark, AutoName, AutoPlace, Cursor, SelectionPlace, Scroll, SeatId, SelectionSet, ViewCursor, ViewId, WindowId};
+use crate::view_state::{
+    AutoMark, AutoName, AutoPlace, Cursor, MemberSplice, SelectionHead, SelectionPlace, Scroll, SeatId, SelectionSet, ViewCursor, ViewId, WindowId,
+};
 
 use super::Shared;
 use super::typed::{Data, Many};
@@ -123,15 +125,49 @@ functions! {
         });
         Ok(revision)
     }
+    /// Change the open set of the selection of the seat in `place`, without
+    /// sending all its members: first its members by `splice` (nil leaves
+    /// them), then all but its members to `head`. An error when `place`
+    /// holds no open set, or when the members of `splice` are not in it.
+    /// It is no undo step. Gives the revision of the sets.
+    fn selection_change(_, sh, place: Data<SelectionPlace>, head: Data<SelectionHead>, splice: Option<Data<MemberSplice>>) -> u64 {
+        let (Data(place), Data(head)) = (place, head);
+        let (changed, revision) =
+            sh.view_state.borrow_mut().change_selections(|sets| sets.change(&place, head, splice.map(|Data(splice)| splice)));
+        changed.map_err(|err| mlua::Error::runtime(err.to_string()))?;
+        Ok(revision)
+    }
+    /// Keep the open set of the selection of `place` in the seat as its
+    /// last set too, for `gv` after a key that puts another set in its
+    /// place. Gives the revision of the sets.
+    fn selection_keep(_, sh, place: Data<SelectionPlace>) -> u64 {
+        let Data(place) = place;
+        let (_, revision) = sh.view_state.borrow_mut().change_selections(|sets| sets.keep(&place));
+        Ok(revision)
+    }
     /// Close the open set of the selection of the seat. When `view` is the
     /// view of the set, the set becomes the last set of its place, for
     /// `gv`, with the cursor of the view (`row`, `col`). Else it stays only
     /// when no range grows. Gives the column of the fixed end of the range
-    /// that grew, and the revision of the sets.
-    fn selection_close(_, sh, view: Option<String>, row: Option<f64>, col: Option<f64>) -> Many<(Option<f64>, u64)> {
+    /// that grew, whether the set became the last set of its place, and the
+    /// revision of the sets.
+    fn selection_close(_, sh, view: Option<String>, row: Option<f64>, col: Option<f64>) -> Many<(Option<f64>, bool, u64)> {
         let cursor = view.as_deref().zip(row.zip(col)).map(|(view, (row, col))| ViewCursor { view, row, col });
-        let (fixed, revision) = sh.view_state.borrow_mut().change_selections(|sets| sets.close(cursor));
-        Ok(Many((fixed, revision)))
+        let (closed, revision) = sh.view_state.borrow_mut().change_selections(|sets| sets.close(cursor));
+        Ok(Many((closed.fixed, closed.kept, revision)))
+    }
+    /// Open the last set of the selection of `place` in the seat again,
+    /// with all but its members from `head`, without sending its members.
+    /// With `swap`, the open set of `place` becomes its last set, as `gv`
+    /// in visual mode does. An error when `place` has no last set. Gives the
+    /// revision of the sets.
+    fn selection_restore(_, sh, place: Data<SelectionPlace>, head: Data<SelectionHead>, swap: bool) -> u64 {
+        let (Data(place), Data(head)) = (place, head);
+        let (restored, revision) = sh.view_state.borrow_mut().change_selections(|sets| sets.restore(&place, head, swap));
+        if !restored {
+            return Err(mlua::Error::runtime("no last set in this place"));
+        }
+        Ok(revision)
     }
     /// The last set of the selection of `place` in the seat, for `gv`.
     fn selection_last(_, sh, place: Data<SelectionPlace>) -> Option<SelectionSet> {

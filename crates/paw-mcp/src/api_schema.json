@@ -4699,6 +4699,33 @@
     ],
     "type": "string"
   },
+  "MemberSplice": {
+    "description": "A change of the members of a set: from the member at `at` (from 1),\n`remove` members go, and the members `insert` take their place.",
+    "properties": {
+      "at": {
+        "format": "uint32",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "insert": {
+        "default": [],
+        "items": {
+          "$ref": "#/$defs/SelectionMember"
+        },
+        "type": "array"
+      },
+      "remove": {
+        "default": 0,
+        "format": "uint32",
+        "minimum": 0,
+        "type": "integer"
+      }
+    },
+    "required": [
+      "at"
+    ],
+    "type": "object"
+  },
   "Midi2Clip": {
     "description": "A clip as a file holds it. Lua gives it to `paw.api.midi2_write`\nwithout `skipped`.",
     "properties": {
@@ -8041,6 +8068,72 @@
       "shape",
       "row",
       "col"
+    ],
+    "type": "object"
+  },
+  "SelectionHead": {
+    "description": "All of a set but its members: what most keys of visual mode change.\nThe fields are those of [`SelectionSet`].",
+    "properties": {
+      "col": {
+        "format": "double",
+        "type": [
+          "number",
+          "null"
+        ]
+      },
+      "family": {
+        "$ref": "#/$defs/SelectionFamily"
+      },
+      "grow": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/SelectionGrow"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "kind": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "made": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/SelectionMade"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "primary": {
+        "format": "uint32",
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "row": {
+        "format": "double",
+        "type": [
+          "number",
+          "null"
+        ]
+      },
+      "view": {
+        "type": [
+          "string",
+          "null"
+        ]
+      }
+    },
+    "required": [
+      "family"
     ],
     "type": "object"
   },

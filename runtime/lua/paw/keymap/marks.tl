@@ -290,7 +290,19 @@ function M.shada_project(): ProjectPlaces
   return out
 end
 
---- Put back what `shada_project` gave, in place of the marks and places now.
+--- The names of the automatic marks, which the shada file may hold.
+local AUTO_NAMES: {string: boolean} = {
+  ["["] = true,
+  ["]"] = true,
+  ["<"] = true,
+  [">"] = true,
+  ["^"] = true,
+  ['"'] = true,
+}
+
+--- Put back what `shada_project` gave, in place of the marks and places
+--- now. A mark that the file holds with a name or a place that is wrong
+--- is left out, and the rest comes back.
 function M.shada_set_project(data: ProjectPlaces)
   for view in pairs(jumps) do
     jumps[view] = nil
@@ -300,10 +312,15 @@ function M.shada_set_project(data: ProjectPlaces)
   end
   local autos: {types.AutoMark} = {}
   for key, set in pairs(data.auto or {}) do
-    for name, place in pairs(set) do
-      autos[#autos + 1] = {
-        nest = tonumber(key) as integer, name = name as types.AutoName, beat = place.beat, part = place.part
-      }
+    local nest = tonumber(key) as integer
+    if (nest or key == "song") and type(set) == "table" then
+      for name, place in pairs(set) do
+        if AUTO_NAMES[name] and type(place) == "table" and type(place.beat) == "number" then
+          autos[#autos + 1] = {
+            nest = nest, name = name as types.AutoName, beat = place.beat, part = tonumber(place.part) as integer
+          }
+        end
+      end
     end
   end
   api.marks_auto_replace(autos)

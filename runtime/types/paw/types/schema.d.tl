@@ -1107,6 +1107,12 @@ local record schema
     missing: {string}
   end
 
+  record MemberSplice
+    at: integer
+    insert: {SelectionMember}
+    remove: integer
+  end
+
   record Midi2Clip
     controls: {Control}
     length: number
@@ -1656,6 +1662,17 @@ local record schema
     shape: GrowShape
   end
 
+  record SelectionHead
+    col: number
+    family: SelectionFamily
+    grow: SelectionGrow
+    kind: string
+    made: SelectionMade
+    primary: integer
+    row: number
+    view: string
+  end
+
   record SelectionMade
     at_col: number
     at_row: number
@@ -2048,6 +2065,7 @@ local record schema
     type MediaCollected = MediaCollected
     type MediaFile = MediaFile
     type MediaFound = MediaFound
+    type MemberSplice = MemberSplice
     type Midi2Clip = Midi2Clip
     type MidiInput = MidiInput
     type MidiOutput = MidiOutput
@@ -2109,6 +2127,7 @@ local record schema
     type ScopeExportOptions = ScopeExportOptions
     type ScreenLayout = ScreenLayout
     type SelectionGrow = SelectionGrow
+    type SelectionHead = SelectionHead
     type SelectionMade = SelectionMade
     type SelectionMember = SelectionMember
     type SelectionPlace = SelectionPlace

@@ -435,12 +435,15 @@ local record api
    section_get: function(path: string): string
    section_list: function(folder: string): {string}
    section_set: function(path: string, bytes?: string)
-   selection_close: function(view?: string, row?: number, col?: number): number, integer
+   selection_change: function(place: types.SelectionPlace, head: types.SelectionHead, splice?: types.MemberSplice): integer
+   selection_close: function(view?: string, row?: number, col?: number): number, boolean, integer
    selection_follow: function(row: number, col: number): integer
+   selection_keep: function(place: types.SelectionPlace): integer
    selection_last: function(place: types.SelectionPlace): types.SelectionSet
    selection_last_put: function(place: types.SelectionPlace, set?: types.SelectionSet): integer
    selection_open: function(place: types.SelectionPlace): types.SelectionSet
    selection_put: function(place: types.SelectionPlace, set?: types.SelectionSet): integer
+   selection_restore: function(place: types.SelectionPlace, head: types.SelectionHead, swap: boolean): integer
    selection_revision: function(): integer
    settle: function(): types.Pending
    signature_remove: function(beat: number)

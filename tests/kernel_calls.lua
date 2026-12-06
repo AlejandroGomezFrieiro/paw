@@ -72,7 +72,7 @@ test("a scroll gives Lua no event with no listener, and one event to a listener 
   eq({ heard[1].view, heard[1].left }, { "arrange", 8 }, "the arrange view scrolled two bars from the start")
 end)
 
-test("visual mode gives Lua no event with no listener, and one a turn to a listener of selection.changed", function()
+test("selection.changed reaches Lua only when a listener hears it", function()
   two_parts()
   eq(T.input("vjj<Esc>").events, 0, "v j j Esc with no listener")
   local heard = {}

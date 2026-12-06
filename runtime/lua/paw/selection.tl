@@ -179,23 +179,44 @@ local function decode(set: types.SelectionSet): Open
   }
 end
 
+--- The place of the primary member of `open` in its members, or nil.
+local function primary_at(open: Open): integer
+  local primary = open.primary
+  if not primary then
+    return nil
+  end
+  for i, m in ipairs(open.members) do
+    if m == primary then
+      return i
+    end
+  end
+end
+
+--- All of `open` but its members, for the kernel.
+local function head_of(open: Open): types.SelectionHead
+  return {
+    view = open.view,
+    family = open.family as types.SelectionFamily,
+    kind = open.kind,
+    primary = primary_at(open),
+    grow = open.grow as types.SelectionGrow,
+    made = open.made as types.SelectionMade,
+    row = open.row,
+    col = open.col,
+  }
+end
+
 --- A set for the kernel: its primary member as a place in `members`.
 local function encode(open: Open): types.SelectionSet
   if not open then
     return nil
-  end
-  local primary: integer
-  for i, m in ipairs(open.members) do
-    if m == open.primary then
-      primary = i
-    end
   end
   return {
     view = open.view,
     family = open.family as types.SelectionFamily,
     kind = open.kind,
     members = open.members as {types.SelectionMember},
-    primary = primary,
+    primary = primary_at(open),
     grow = open.grow as types.SelectionGrow,
     made = open.made as types.SelectionMade,
     row = open.row,
@@ -205,7 +226,11 @@ end
 
 --- What this module read of the sets of the kernel, by the key of the
 --- place, at the revision `revision` of the sets: the open set (`opens`,
---- and `open_read` for a place without one) and the last sets.
+--- and `open_read` for a place without one) and the last sets. A table is
+--- in one of the two caches only, and never in a set that `get` or `last`
+--- gives: a put of one kind forgets the cache of the other kind, so a
+--- change of a set in place cannot reach a set that the kernel keeps
+--- apart.
 local revision = -1
 local opens: {string: Open} = {}
 local open_read: {string: boolean} = {}
@@ -243,12 +268,77 @@ end
 local function put_open(at: Where, open: Open)
   revision = api.selection_put(at.place, encode(open))
   opens, open_read = {[at.key] = open}, {[at.key] = true}
+  lasts, last_read = {}, {}
+end
+
+--- Tell the kernel of a change of the open set `open` of `at` that keeps
+--- its members, or changes them only by `splice`: a key of visual mode
+--- sends what it changed, not each member of a large set.
+local function put_change(at: Where, open: Open, splice?: types.MemberSplice)
+  revision = api.selection_change(at.place, head_of(open), splice)
+  opens, open_read = {[at.key] = open}, {[at.key] = true}
+  lasts, last_read = {}, {}
 end
 
 --- Make `set` the last set of `at`, or forget it.
 local function put_last(at: Where, set: Open)
   revision = api.selection_last_put(at.place, encode(set))
   lasts[at.key], last_read[at.key] = set, true
+  opens, open_read = {}, {}
+end
+
+--- A copy of the member `m` that shares no table with it.
+local function copy_member(m: Member): Member
+  local r, ref = m.region, m.ref
+  return {
+    region = r
+      and {
+        view = r.view,
+        kind = r.kind,
+        r0 = r.r0,
+        r1 = r.r1,
+        c0 = r.c0,
+        c1 = r.c1,
+        made = r.made,
+        scope = paw.util.copy(r.scope),
+        entire = r.entire,
+      },
+    ref = ref and {kind = ref.kind, id = ref.id, owner = ref.owner},
+  }
+end
+
+local function copy_members(members: {Member}): {Member}
+  local out: {Member} = {}
+  for i, m in ipairs(members) do
+    out[i] = copy_member(m)
+  end
+  return out
+end
+
+--- A copy of the set `open` that shares no table with it.
+local function cloned(open: Open): Open
+  if not open then
+    return nil
+  end
+  local members = copy_members(open.members)
+  local primary: Member
+  for i, m in ipairs(open.members) do
+    if m == open.primary then
+      primary = members[i]
+    end
+  end
+  local grow = open.grow
+  return {
+    view = open.view,
+    family = open.family,
+    kind = open.kind,
+    members = members,
+    primary = primary,
+    grow = grow and {shape = grow.shape, row = grow.row, col = grow.col},
+    made = paw.util.copy(open.made),
+    row = open.row,
+    col = open.col,
+  }
 end
 
 --- The region from the corner `r`, `c` to the corner `r2`, `c2` in the
@@ -405,7 +495,7 @@ local function placed(kind: string, refs: {ObjectRef}): {Member}
   local regions = spec.regions(refs)
   for i, ref in ipairs(refs) do
     if regions[i] then
-      out[#out + 1] = {region = regions[i], ref = ref}
+      out[#out + 1] = {region = regions[i], ref = {kind = ref.kind, id = ref.id, owner = ref.owner}}
     end
   end
   table.sort(out, before)
@@ -448,6 +538,17 @@ local function refs_of(members: {Member}): {ObjectRef}
     out[i] = m.ref
   end
   return out
+end
+
+--- The set `sel` for a reader, who may change it: its members share no
+--- table with a set that this module keeps. The members of a set of
+--- objects are those of `placed`, which hold copies of the refs; the
+--- members of a set of ranges are copied here.
+local function given(sel: Selection): Selection
+  if sel and sel.family == "ranges" then
+    sel.members = copy_members(sel.members)
+  end
+  return sel
 end
 
 --- The selection that `open` is now: its members where their things are,
@@ -504,7 +605,7 @@ function M.get(win?: Window): Selection
   if not open then
     return nil
   end
-  return build(open)
+  return given(build(open))
 end
 
 --- The last selection of `win`, as `'<,'>` and `gv` name it: the open one,
@@ -518,7 +619,7 @@ function M.last(win?: Window): Selection
   if not last then
     return nil
   end
-  return build(last, last.row, last.col)
+  return given(build(last, last.row, last.col))
 end
 
 --- The open set as the keys change it, or nil, and its place. A change
@@ -550,7 +651,7 @@ function M.start(shape: string): boolean
     else
       open.grow = {shape = shape, row = row, col = col}
     end
-    put_open(at, open)
+    put_change(at, open)
     return true
   end
   put_open(at, {view = focused(), family = "ranges", members = {}, grow = {shape = shape, row = row, col = col}})
@@ -599,21 +700,33 @@ end
 --- cursor at `row`, `col` (when the view has the keys). Gives the column of
 --- the fixed end of the range that grew, or nil.
 function M.close(row?: number, col?: number): number
+  fresh()
+  local key, held: string, Open
+  for k, open in pairs(opens) do
+    key, held = k, open
+  end
   local focused_view = focused()
   local fixed: number
+  local kept: boolean
   if row and focused_view then
-    fixed, revision = api.selection_close(focused_view, row, col)
+    fixed, kept, revision = api.selection_close(focused_view, row, col)
   else
-    fixed, revision = api.selection_close()
+    fixed, kept, revision = api.selection_close()
   end
-  opens, open_read, lasts, last_read = {}, {}, {}, {}
+  opens, open_read = {}, {}
+  if held and kept then
+    if row and focused_view and held.view == focused_view then
+      held.row, held.col = row, col
+    end
+    lasts[key], last_read[key] = held, true
+  end
   return fixed
 end
 
 --- The last set of the place of the window with the keys, to put back
 --- with `put_last`.
 function M.saved(): Open
-  return last_at(place())
+  return cloned(last_at(place()))
 end
 
 --- Put back the last set that `saved` gave.
@@ -629,10 +742,7 @@ function M.set_last(sel: Selection, win?: Window)
     put_last(place(win), nil)
     return
   end
-  local members: {Member} = {}
-  for i, m in ipairs(sel.members) do
-    members[i] = m
-  end
+  local members = copy_members(sel.members)
   put_last(
     place(win),
     {view = sel.view, family = sel.family, kind = sel.kind, members = members, primary = members[sel.primary]}
@@ -640,36 +750,55 @@ function M.set_last(sel: Selection, win?: Window)
   api.ui_redraw()
 end
 
---- Open the last set of the window with the keys again, with the cursor
---- where it was. Gives the members of the set and how many of its things
---- are gone, or nil when there is no last set.
-function M.restore(): Selection, integer
-  local at = place()
+--- Whether the things of the set of objects `sel` are the members of
+--- `open`, in the same order: none is gone, and none moved past another.
+local function same_things(open: Open, sel: Selection): boolean
+  if open.family ~= "objects" then
+    return true
+  end
+  if not sel or #sel.members ~= #open.members then
+    return false
+  end
+  for i, m in ipairs(open.members) do
+    if not same_ref(m.ref, sel.members[i].ref) then
+      return false
+    end
+  end
+  return true
+end
+
+--- Open the last set of `at` again, with the cursor where it was. With
+--- `old`, the open set of `at`, it becomes the last set. Gives what
+--- `restore` gives.
+local function reopen(at: Where, old?: Open): Selection, integer
   local last = last_at(at)
   local g = marks.grid()
   if not (g and last and last.view == focused()) then
     return nil
   end
-  local open: Open = {
-    view = last.view,
-    family = last.family,
-    kind = last.kind,
-    members = last.members,
-    primary = last.primary,
-    grow = last.grow and {shape = last.grow.shape, row = last.grow.row, col = last.grow.col},
-    made = last.made,
-  }
   if last.row then
     g.set(last.row, last.col)
   end
-  local sel = build(open)
-  local gone = #last.members - (sel and #sel.members - (open.grow and 1 or 0) or 0)
-  if open.family == "objects" and sel then
-    open.members = sel.members
-    open.primary = sel.members[sel.primary]
+  local sel = build(last)
+  local gone = #last.members - (sel and #sel.members - (last.grow and 1 or 0) or 0)
+  if same_things(last, sel) then
+    last.row, last.col = nil, nil
+    revision = api.selection_restore(at.place, head_of(last), old ~= nil)
+    opens, open_read = {[at.key] = last}, {[at.key] = true}
+    lasts[at.key], last_read[at.key] = old, old ~= nil
+    return given(sel), gone
+  end
+  local open = cloned(last)
+  open.row, open.col = nil, nil
+  if sel then
+    open.members = copy_members(sel.members)
+    open.primary = open.members[sel.primary]
   end
   put_open(at, open)
-  return sel, gone
+  if old then
+    put_last(at, old)
+  end
+  return given(sel), gone
 end
 
 --- Keep the cursor of `win` in the open set `open` when it is the view
@@ -681,6 +810,13 @@ local function keep_cursor(open: Open)
   end
 end
 
+--- Open the last set of the window with the keys again, with the cursor
+--- where it was. Gives the members of the set and how many of its things
+--- are gone, or nil when there is no last set.
+function M.restore(): Selection, integer
+  return reopen(place())
+end
+
 --- Keep the open set of the window with the keys as the last set of its
 --- place, before a key puts another set in its place: `gv` in visual mode
 --- gives it back.
@@ -688,8 +824,9 @@ function M.remember()
   local open, at = current()
   if open then
     keep_cursor(open)
-    put_open(at, open)
-    put_last(at, open)
+    put_change(at, open)
+    revision = api.selection_keep(at.place)
+    lasts, last_read = {}, {}
   end
 end
 
@@ -703,11 +840,8 @@ function M.exchange(): Selection, integer
   end
   keep_cursor(open)
   local at = place()
-  local sel, gone = M.restore()
-  if sel then
-    put_last(at, open)
-  end
-  return sel, gone
+  put_change(at, open)
+  return reopen(at, open)
 end
 
 --- Swap the cursor with the fixed end of the range that grows.
@@ -719,7 +853,7 @@ function M.swap()
   local row, col = g.get()
   g.set(open.grow.row, open.grow.col)
   open.grow.row, open.grow.col = row, col
-  store(open)
+  put_change(place(), open)
 end
 
 --- The text object that made the range that grows, when the cursor is
@@ -742,7 +876,7 @@ function M.object_range(region: Region, made: Made)
   end
   local shape = region.kind == "line" and "V" or region.kind == "block" and "b" or "v"
   open.grow, open.made = {shape = shape, row = region.r0, col = region.c0}, made
-  store(open)
+  put_change(place(), open)
 end
 
 --- A text object named things (`refs`) in visual mode: the set becomes a
@@ -793,7 +927,8 @@ function M.update(sel: Selection)
   if not (set and set.family == "objects") then
     return
   end
-  set.members, set.primary = sel.members, sel.members[sel.primary]
+  local members = copy_members(sel.members)
+  set.members, set.primary = members, members[sel.primary]
   if open then
     put_open(at, set)
   else
@@ -854,7 +989,7 @@ function M.toggle(): string, string
       if open.primary == m then
         open.primary = open.members[math.min(i, #open.members)]
       end
-      store(open)
+      put_change(place(), open, {at = i, remove = 1})
       return "took out " .. spec.name(ref, m.region) .. ": " .. M.count_words(build(open), #open.members)
     end
   end
@@ -865,7 +1000,7 @@ function M.toggle(): string, string
   open.members[#open.members + 1] = added
   table.sort(open.members, before)
   open.primary = added
-  store(open)
+  put_change(place(), open, {at = primary_at(open), insert = {added as types.SelectionMember}})
   return "added " .. spec.name(ref, added.region) .. ": " .. M.count_words(build(open))
 end
 
@@ -900,14 +1035,16 @@ end
 
 --- Remove the member `member` (one of `sel`) from `open`. Gives the member
 --- that becomes the primary one.
-local function take_out(open: Open, sel: Selection, member: Member): Member
+local function take_out(open: Open, sel: Selection, member: Member): Member, integer
   local next_member = sel.members[sel.primary + 1] or sel.members[sel.primary - 1]
+  local removed: integer
   if open.grow and member.ref == nil and member == sel.members[sel.primary] and not open.primary then
     open.grow = nil
   else
     for i, m in ipairs(open.members) do
       if m == member or (m.ref and member.ref and same_ref(m.ref, member.ref)) then
         table.remove(open.members, i)
+        removed = i
         break
       end
     end
@@ -927,7 +1064,7 @@ local function take_out(open: Open, sel: Selection, member: Member): Member
       end
     end
   end
-  return next_member
+  return next_member, removed
 end
 
 --- `Backspace`: take the primary member out. The next member becomes the
@@ -942,11 +1079,11 @@ function M.drop(): string, boolean
   if #sel.members == 1 then
     return "took out " .. name, true
   end
-  local next_member = take_out(open, sel, member)
+  local next_member, removed = take_out(open, sel, member)
   if next_member and open.grow then
     open.grow = nil
   end
-  store(open)
+  put_change(place(), open, removed and {at = removed, remove = 1})
   local after = build(open)
   if after and next_member then
     M.go(next_member)
@@ -962,7 +1099,8 @@ function M.keep_primary(): string
     return nil
   end
   if member.ref or not open.grow or open.primary then
-    open.members, open.primary, open.grow = {member}, member, nil
+    local kept = copy_member(member)
+    open.members, open.primary, open.grow = {kept}, kept, nil
   else
     open.members = {}
   end
@@ -993,9 +1131,9 @@ function M.step(n: integer): string
   if not sel or #sel.members < 2 then
     return nil
   end
-  if open.grow then
-    local grew = sel.members[sel.primary].region
-    add_range(open.members, grew)
+  local grew = open.grow ~= nil
+  if grew then
+    add_range(open.members, sel.members[sel.primary].region)
     open.grow = nil
     sel = build(open)
   end
@@ -1012,7 +1150,11 @@ function M.step(n: integer): string
       open.primary = m
     end
   end
-  store(open)
+  if grew then
+    store(open)
+  else
+    put_change(place(), open)
+  end
   M.go(member)
   return M.member_name(member) .. " " .. to .. "/" .. #sel.members
 end
@@ -1335,10 +1477,7 @@ function M.set(sel: Selection, win?: Window)
     M.clear(win)
     return
   end
-  local members: {Member} = {}
-  for i, m in ipairs(sel.members) do
-    members[i] = m
-  end
+  local members = copy_members(sel.members)
   put_open(
     place(win),
     {view = sel.view, family = sel.family, kind = sel.kind, members = members, primary = members[sel.primary]}

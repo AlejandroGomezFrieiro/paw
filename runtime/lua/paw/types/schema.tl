@@ -1650,6 +1650,14 @@ local record schema
     missing: {string}
   end
 
+  --- A change of the members of a set: from the member at `at` (from 1),
+  --- `remove` members go, and the members `insert` take their place.
+  record MemberSplice
+    at: integer
+    insert: {SelectionMember}
+    remove: integer
+  end
+
   --- A clip as a file holds it. Lua gives it to `paw.api.midi2_write`
   --- without `skipped`.
   record Midi2Clip
@@ -2572,6 +2580,19 @@ local record schema
     shape: GrowShape
   end
 
+  --- All of a set but its members: what most keys of visual mode change.
+  --- The fields are those of [`SelectionSet`].
+  record SelectionHead
+    col: number
+    family: SelectionFamily
+    grow: SelectionGrow
+    kind: string
+    made: SelectionMade
+    primary: integer
+    row: number
+    view: string
+  end
+
   --- The text object that made the range that grows: the mapping (`key`),
   --- its count, where it was asked from (`row`, `col`), where it left the
   --- cursor (`at_row`, `at_col`) and where the thing ends (`finish`).
@@ -3105,6 +3126,7 @@ local record schema
     type MediaCollected = MediaCollected
     type MediaFile = MediaFile
     type MediaFound = MediaFound
+    type MemberSplice = MemberSplice
     type Midi2Clip = Midi2Clip
     type MidiInput = MidiInput
     type MidiOutput = MidiOutput
@@ -3166,6 +3188,7 @@ local record schema
     type ScopeExportOptions = ScopeExportOptions
     type ScreenLayout = ScreenLayout
     type SelectionGrow = SelectionGrow
+    type SelectionHead = SelectionHead
     type SelectionMade = SelectionMade
     type SelectionMember = SelectionMember
     type SelectionPlace = SelectionPlace
