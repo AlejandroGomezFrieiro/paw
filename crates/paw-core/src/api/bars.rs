@@ -62,7 +62,7 @@ impl Shared {
     /// with the values of now.
     fn tabs_right_now(&self, width: i32) -> Option<Line> {
         let mut tabs = self.screen.bars.tabs.borrow_mut();
-        let right = tabs.right_mut()?;
+        let right = tabs.get_mut(&self.screen.seat.get())?.right_mut()?;
         let session = self.session.borrow();
         let project = &session.doc.project;
         let now = Now { moving: self.moving(), song: project.tempo_map(), project, now_ms: self.clock.now().as_ms() };
@@ -78,7 +78,9 @@ impl Shared {
             Bar::Status => bars::paint_status(&mut grid, &highlights, area, &self.status_now(area.w)),
             Bar::Tabs => {
                 let right = self.tabs_right_now(area.w);
-                bars::paint_tabs(&mut grid, &highlights, area, &self.screen.bars.tabs.borrow(), right.as_ref());
+                if let Some(tabs) = self.screen.bars.tabs.borrow().get(&self.screen.seat.get()) {
+                    bars::paint_tabs(&mut grid, &highlights, area, tabs, right.as_ref());
+                }
             }
             Bar::Command => {
                 let command = self.screen.bars.command.borrow();
@@ -171,11 +173,12 @@ functions! {
         *sh.screen.bars.command.borrow_mut() = row.0;
         Ok(())
     }
-    /// Describe the tab line that paw draws along the top: the label of
-    /// each tab, the number of the current one, the mark before its label,
-    /// and the sections at its right end as for `status_set`.
+    /// Describe the tab line that paw draws along the top of the screen of
+    /// the seat whose turn it is: the label of each tab, the number of the
+    /// current one, the mark before its label, and the sections at its
+    /// right end as for `status_set`.
     fn tabrow_set(_, sh, row: Data<TabRowIn>) -> () {
-        sh.screen.bars.tabs.borrow_mut().set(row.0).map_err(mlua::Error::external)
+        sh.screen.bars.tabs.borrow_mut().entry(sh.screen.seat.get()).or_default().set(row.0).map_err(mlua::Error::external)
     }
     /// Draw the row `bar` along a row of the screen as a live part, as a
     /// window of `paw.api.ui_compose` with `bar` is drawn.

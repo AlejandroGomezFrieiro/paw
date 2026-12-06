@@ -626,6 +626,7 @@ impl<'a> Reactor<'a> {
             self.shared.seats.clients.push(client, "ui.detached", &Value::Null);
             self.shared.screen.sizes.borrow_mut().remove(&client);
             self.shared.screen.caps.borrow_mut().remove(&client);
+            self.shared.screen.bars.tabs.borrow_mut().remove(&client);
             self.enter(0);
             if let Err(err) = self.call::<()>(Entry::SeatClose, (client, "terminal")) {
                 self.report("seat_close", err);

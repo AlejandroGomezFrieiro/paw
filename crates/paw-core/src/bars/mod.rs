@@ -11,6 +11,7 @@ pub(crate) mod status;
 pub(crate) mod tabs;
 
 use std::cell::RefCell;
+use std::collections::HashMap;
 
 use paw_types::TempoMap;
 use schemars::JsonSchema;
@@ -39,7 +40,9 @@ pub(crate) enum Bar {
 pub(crate) struct Bars {
     pub status: RefCell<StatusRow>,
     pub command: RefCell<CommandRow>,
-    pub tabs: RefCell<TabRow>,
+    /// The tab line of each seat, by its connection (0 for the program's
+    /// own): each terminal shows its own tabs.
+    pub tabs: RefCell<HashMap<u64, TabRow>>,
 }
 
 /// The song's map, from the window's beat 0 at `origin`.
