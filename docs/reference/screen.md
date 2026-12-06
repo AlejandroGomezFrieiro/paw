@@ -60,6 +60,18 @@ its clips, its notes in the piano roll, and its name plate in the mixer.
 `paw.ui.hl(group, { fg = ..., bg = ... })` changes a highlight group. The
 groups are in `runtime/lua/paw/theme.tl`.
 
+By default the screen has the default text and background colors of the
+terminal (SGR 39 and 49), so the theme and the opacity of the terminal
+show. The accents use the 16 colors of the terminal: index 1 for recording
+and errors, 2 for insert mode, 3 for focus and the playhead, 4 for normal
+mode, 5 for visual mode, 6 for the monitor, and 11 for solo. The part
+headers, the ruler, the status line and the key bar have a solid tint: the
+background mixed a little toward the text color. paw asks the terminal
+for its colors when it starts (OSC 10, 11 and 4), and it makes the tints
+and the shades of parts from them. When the terminal does not answer, paw
+uses its own palette for them. `paw.opt.termpalette = false` gives paw's
+own palette for each cell.
+
 paw uses 24-bit color or the nearest of 256 colors (`paw.opt.termcolors`).
 `paw.opt.ascii` draws with ASCII characters only. `paw.opt.curve_glyphs`
 sets the characters of curves. See [Options](options.md#screen).

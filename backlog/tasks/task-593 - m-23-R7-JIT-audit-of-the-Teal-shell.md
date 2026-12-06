@@ -4,7 +4,7 @@ title: 'm-23 R7: JIT audit of the Teal shell'
 status: To Do
 assignee: []
 created_date: '2026-12-02T07:04:00Z'
-updated_date: '2026-12-02T18:05:00Z'
+updated_date: '2026-12-02T19:09:00Z'
 labels:
   - agent:worker
   - perf
@@ -37,5 +37,5 @@ After R1 to R4. The interpreter share (25-45 % now) and the aborted traces per k
 ## Implementation Notes
 
 <!-- SECTION:NOTES:BEGIN -->
-12-02: waits for TASK-617 (Rust draws, Lua describes), which may absorb or change it.
+12-02: measure the baseline again after TASK-615; the collector change differs from main by less than the 17 percent spread between runs.
 <!-- SECTION:NOTES:END -->

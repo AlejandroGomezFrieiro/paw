@@ -6,11 +6,12 @@ title: >-
 status: In Progress
 assignee: []
 created_date: '2026-12-02T10:05:00Z'
-updated_date: '2026-12-02T16:00:00Z'
+updated_date: '2026-12-02T19:09:00Z'
 labels:
   - agent:worker
 milestone: m-24
-dependencies: []
+dependencies:
+  - TASK-629
 priority: high
 ordinal: 875000
 ---
@@ -41,5 +42,5 @@ The owner, 12-02: a release cannot happen while testing is not robust. This tick
 ## Implementation Notes
 
 <!-- SECTION:NOTES:BEGIN -->
-12-02: the release check waits for the design of TASK-615 (bounded memory and time for Lua) and its first tickets. Owner: solve the design cause, not the symptoms.
+12-02: the release check runs after TASK-629 (lower suite limits), on the bounded Lua memory and time of TASK-615.
 <!-- SECTION:NOTES:END -->

@@ -258,6 +258,33 @@ fn a_terminal_that_takes_a_new_size_gets_a_whole_frame_of_that_size() {
     assert!(!frame.contains("\x1b[30;"), "no row of the old size:\n{frame:?}");
 }
 
+/// Whether an SGR sequence in `text` sets the parameter `param`, as one
+/// of its parameters.
+fn sets(text: &str, param: &str) -> bool {
+    text.split("\x1b[").filter_map(|sgr| sgr.split_once('m')).any(|(params, _)| {
+        params.chars().all(|c| c.is_ascii_digit() || c == ';') && params.split(';').any(|p| p == param)
+    })
+}
+
+/// paw's own background, `#101216`, as SGR.
+const OWN_BACKGROUND: &str = "48;2;16;18;22";
+
+#[test]
+fn a_terminal_that_does_not_say_its_colours_shows_its_own_background_and_termpalette_flips_to_paws() {
+    let mut screen = Screen::start("palette");
+    assert!(!screen.text.contains(OWN_BACKGROUND), "the screen is in the terminal's background:\n{:?}", screen.text);
+    assert!(screen.text.contains("48;2;22;25;31"), "the chrome in paw's tint, as the terminal said no colours:\n{:?}", screen.text);
+
+    let before = screen.text.len();
+    screen.type_until(":set termpalette!\r", "termpalette = false");
+    assert!(screen.text[before..].contains(OWN_BACKGROUND), "paw's own background:\n{:?}", &screen.text[before..]);
+
+    let before = screen.text.len();
+    screen.type_until(":set termpalette!\r", "termpalette = true");
+    let after = &screen.text[before..];
+    assert!(sets(after, "49") && !after.contains(OWN_BACKGROUND), "the terminal's background again (SGR 49):\n{after:?}");
+}
+
 #[test]
 fn a_panic_gives_the_terminal_back_and_prints_its_message_there() {
     let mut screen = Screen::start("panic");

@@ -315,7 +315,8 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
             Ok(())
         }
         // What the terminal of the seat whose turn it is can show besides
-        // cells: `{ graphics, pixels, cell = { w, h }, pixel_mouse, fg, bg }`,
+        // cells: `{ graphics, pixels, cell = { w, h }, pixel_mouse, fg, bg,
+        // palette }` (`palette` the 16 colors when the terminal gave them),
         // `pixels` when a view can be shown in pixels there.
         // @return types.Caps
         fn ui_caps(lua, sh, () => ()) {

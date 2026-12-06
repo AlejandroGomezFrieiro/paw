@@ -134,6 +134,7 @@ The log also has a flight recorder. paw keeps the last 2000 events of the `debug
 | `paw.opt.fps` | `60` | The most frames a second that the terminal draws while something moves, from 1 to 240. paw sends a frame only when a cell changes, and while the song plays it draws only the parts that move, which are the playhead, the meters and the status line. After paw plays a note with the song stopped, the frames go on until the meters are at rest. |
 | `paw.opt.message_time` | `4000` | The time in ms that a message stays on the command line. |
 | `paw.opt.termcolors` | `"auto"` | `"true"` for 24-bit color, `"256"` for 256 colors, or `"auto"`. |
+| `paw.opt.termpalette` | `true` | The screen uses the text and background colors of the terminal, and the accents use its 16 colors. When `false`, paw uses its own palette, and each cell has a solid color. `:set termpalette!` changes between the two. See [How to use the colors of your terminal](../how-to/use-the-colors-of-your-terminal.md). |
 | `paw.opt.ascii` | `false` | Draws with ASCII characters only, and this has priority over `curve_glyphs` and `braille`. |
 | `paw.opt.curve_glyphs` | `"sextant"` | How curves show in cells: `"sextant"`, `"braille"` or `"line"`. Some terminal fonts have no sextants. `:checkhealth terminal` shows the characters, so you can see if your font draws them. |
 | `paw.opt.braille` | `true` | When `false`, curves show as `"line"`, whatever `curve_glyphs` is. |

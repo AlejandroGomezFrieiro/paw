@@ -1521,7 +1521,8 @@ local record types is base.Types, schema.Types
 
   --- What a terminal can show besides cells (`ui_caps`, `ui_caps_set`):
   --- `cell` is a cell's size in pixels, `pixels` whether a view can be
-  --- shown in pixels there.
+  --- shown in pixels there; `fg`, `bg` and the 16 colours of `palette`
+  --- (`#rrggbb`) as the terminal said them, nil where it did not.
   record Caps
     graphics: boolean
     pixels: boolean
@@ -1529,6 +1530,7 @@ local record types is base.Types, schema.Types
     pixel_mouse: boolean
     fg: string
     bg: string
+    palette: {string}
     under: boolean
   end
 

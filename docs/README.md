@@ -37,6 +37,7 @@ groups below link the main ones.
 - [How to map a MIDI controller](how-to/map-a-midi-controller.md)
 - [How to use your own plugins](how-to/use-your-own-plugins.md): CLAP, VST3, LV2, where paw looks, Windows plugins through yabridge
 - [How to configure paw](how-to/configure-paw.md): `init.lua`, options, colors, commands, keys, events
+- [How to use the colors of your terminal](how-to/use-the-colors-of-your-terminal.md): its theme, a transparent background, and paw's own colors
 - [How to change the status line](how-to/change-the-status-line.md): sections and components in `init.lua`
 - [How to personalize the part column and the ruler](how-to/personalize-the-part-column-and-the-ruler.md): glyphs, styles, signs and components of your own, and two extensions to copy
 - [How to add a row to the ruler](how-to/add-a-row-to-the-ruler.md): a row of your own, marks in a namespace, and marks sent to another row

@@ -461,12 +461,13 @@ function M.hue(colour: string): Hue
   local c, mix = theme.palette, M.mix
   local key = colour:sub(2)
   local dark = mix(colour, "#000000", 0.78)
+  local ink = theme.is_dark(c.bg) and "#ffffff" or "#000000"
   local defs: {string: types.CellStyle} = {
     fg = {fg = colour},
-    title = {fg = mix(colour, "#ffffff", 0.85), bg = mix(c.bg, colour, 0.55), bold = true},
+    title = {fg = mix(colour, ink, 0.85), bg = mix(c.bg, colour, 0.55), bold = true},
     body = {fg = mix(c.bg, colour, 0.75), bg = mix(c.bg, colour, 0.20)},
     title_cur = {fg = dark, bg = colour, bold = true},
-    body_cur = {fg = mix(colour, "#ffffff", 0.25), bg = mix(c.bg, colour, 0.34)},
+    body_cur = {fg = mix(colour, ink, 0.25), bg = mix(c.bg, colour, 0.34)},
     title_off = {fg = c.dim, bg = mix(c.bg, colour, 0.10), italic = true},
     body_off = {fg = mix(c.bg, colour, 0.30), bg = mix(c.bg, colour, 0.06)},
     lane_sel = {fg = c.line_hi, bg = mix(c.bg, colour, 0.06)},
@@ -474,7 +475,7 @@ function M.hue(colour: string): Hue
     note_soft = {fg = dark, bg = mix(c.bg, colour, 0.82)},
     note_faint = {fg = dark, bg = mix(c.bg, colour, 0.6)},
     pill = {fg = dark, bg = colour, bold = true},
-    plate = {fg = mix(colour, "#ffffff", 0.85), bg = mix(c.bg, colour, 0.55), bold = true},
+    plate = {fg = mix(colour, ink, 0.85), bg = mix(c.bg, colour, 0.55), bold = true},
   }
   local names: {string: string} = {}
   for name, def in pairs(defs) do
