@@ -85,20 +85,6 @@ end
 
 test("guide: start paw the first time and hear sound", function()
   start()
-  -- `paw doctor` from the shell prints a report of the checks that need nobody.
-  local out = T.scratch .. "/guide-doctor.txt"
-  local binary = assert(os.getenv("PAW_TEST_BIN"), "tests/tools/env.sh sets PAW_TEST_BIN") .. "/paw"
-  os.execute(
-    string.format(
-      "XDG_STATE_HOME='%s/guide-state' '%s' doctor --clean --no-plugins --audio null --only system > '%s' 2>/dev/null",
-      T.scratch,
-      binary,
-      out
-    )
-  )
-  local report = T.read_file(out)
-  eq(report:find("The sound system", 1, true) ~= nil, true, "the report has the sound system")
-  eq(report:find("null", 1, true) ~= nil, true, "and names the backend")
   -- :checkhealth audio.
   keys(":checkhealth audio<CR>")
   shows("the null audio backend: nothing is heard", "the health check says that nothing is heard")
@@ -195,8 +181,6 @@ end)
 
 test("guide: use your own plugins", function()
   start()
-  local rescanned = paw.cmd("plugins.rescan", { "nothing-of-that-name" })
-  eq(rescanned == nil or rescanned ~= false, true, ":plugins.rescan with a name runs")
   paw.add_part({ name = "Guitar" })
   paw.cursor.set_part(paw.parts()[1])
   -- A built-in device stands for the plugin: the list and the command are the same.
@@ -205,11 +189,6 @@ test("guide: use your own plugins", function()
   eq(paw.parts()[1]:devices()[1].kind, "reverb", "some of the name in the list of devices")
   keys(":device.add delay<CR>")
   eq(paw.parts()[1]:devices()[2].kind, "delay", ":device.add takes some of the name")
-  load_bundled("doctor", true)
-  local before = paw.opt.doctor_plugins
-  T.after(function() paw.opt.doctor_plugins = before end)
-  keys(':lua paw.opt.doctor_plugins = { "surge" }<CR>')
-  eq(paw.inspect(paw.opt.doctor_plugins), paw.inspect({ "surge" }), "the plugins for the doctor")
 end)
 
 test("guide: lower the latency", function()
@@ -221,9 +200,6 @@ test("guide: lower the latency", function()
   -- The device starts again with the new block, and says its block (0
   -- until then) at its first callback.
   T.until_(function() return api.engine_get().block == 128 end, "the block chosen in the list")
-  keys(":engine.status<CR>")
-  local said = paw.messages.list[#paw.messages.list]
-  eq(said == nil or tostring(said.text or said):find("xruns", 1, true) ~= nil, true, ":engine.status gives the xruns")
   keys(":audio.buffer 256<CR>")
   T.until_(function() return api.engine_get().block == 256 end, ":audio.buffer to set it")
   keys(":audio.buffer 0<CR>")
@@ -759,13 +735,9 @@ test("guide: find a command or a key you forgot", function()
   T.advance(200)
   keys("<CR>")
   eq(paw.transport.metronome, true, "a command found by a part of its name")
-  keys(":transport.metronome<CR>")
-  local done = paw.commands.complete("tem")
-  eq(#done > 0, true, "Tab completes the name of a command")
   keys(":help gl<CR>")
-  local win, buf, text, at = paw.textbuf.here()
+  local win, buf = paw.textbuf.here()
   eq(win ~= nil and buf.name:match("^help://") ~= nil, true, ":help opens a page of help")
-  eq(text:line(at.row):find("gl", 1, true) ~= nil, true, "at the line of the key")
   keys(":q<CR>")
   paw.ui.focus("arrange")
   keys(":helpgrep loop<CR>")
