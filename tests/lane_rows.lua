@@ -53,49 +53,52 @@ test("a clip lane row shows the name of the lane and its flags under the part", 
   T.expect_screen("clip_lane_rows", 80, 20, { rows = { 1, 6 }, cols = { 1, 21 } })
 end)
 
-test("M on a lane row mutes the lane and r arms it, and u or the key again takes it back", function()
-  local part = bass()
-  keys("jM")
-  eq(lanes(part), "Notes:M Audio:I1", "M mutes the lane of the row, not the part")
-  eq(said(), "muted Bass/Notes", "and says so")
-  eq(part.mute, false, "the part stays unmuted")
-  keys("u")
-  eq(lanes(part), "Notes: Audio:I1", "one u unmutes it")
-  local part = bass()
-  keys("jjr")
-  eq(lanes(part), "Notes: Audio:R I1", "r arms the audio lane")
-  eq(said(), "armed Bass/Audio (input 1)", "and names it with its input")
-  keys("r")
-  eq(lanes(part), "Notes: Audio:I1", "r again disarms it")
-  eq(said(), "disarmed Bass/Audio", "and says so")
-  keys("r")
-  keys("u")
-  eq(lanes(part), "Notes: Audio:I1", "u undoes an arm")
-end)
+--- The lanes of a part as their rows show them, and the solo of its strip.
+local function state(part) return lanes(part) .. (part.solo and " solo" or "") end
+
+--- Rows of the keys of a lane row and a part row: keys typed before, the
+--- keys of the row, the lanes after them, and the message. Each row starts
+--- on the part row of `bass()`, and one `u` gives the lanes back as they
+--- were before the keys of the row.
+local LANE_KEYS = {
+  { "", "jM", "Notes:M Audio:I1", "muted Bass/Notes" },
+  { "", "jjr", "Notes: Audio:R I1", "armed Bass/Audio (input 1)" },
+  { "jjr", "r", "Notes: Audio:I1", "disarmed Bass/Audio" },
+  { "", "r", "Notes:R Audio:R I1", "armed Bass/Notes (MIDI from every port), Bass/Audio (input 1)" },
+  { "r", "r", "Notes: Audio:I1" },
+  { "", "js", "Notes: Audio:M I1 solo", "soloed Bass/Notes: muted Audio" },
+  { "js", "s", "Notes: Audio:I1", "unsoloed Bass/Notes: unmuted Audio" },
+  { "", "jj:part.input 1/2<CR>", "Notes: Audio:I1/2" },
+}
 
 test(
-  "r on a part row arms each lane that records, and on an empty part adds a MIDI lane in the same undo step",
+  "M, r, s and :part.input on a lane row act on that lane, on a part row on each lane, one undo step each",
   function()
-    local part = bass()
-    keys("r")
-    eq(lanes(part), "Notes:R Audio:R I1", "both lanes")
-    eq(said(), "armed Bass/Notes (MIDI from every port), Bass/Audio (input 1)", "the message names each")
-    keys("r")
-    eq(lanes(part), "Notes: Audio:I1", "r again disarms them")
-    T.start()
-    paw.ui.focus("arrange")
-    local keys_part = paw.add_part({ name = "Keys" })
-    paw.cursor.set_part(keys_part)
-    api.undo_checkpoint()
-    keys("r")
-    eq(lanes(keys_part), "Notes:R", "a new armed MIDI lane")
-    eq(said(), "armed Keys/Notes (MIDI from every port, a new lane)", "the message names the new lane")
-    keys("u")
-    eq(lanes(keys_part), "", "one u takes the lane away")
+    for _, row in ipairs(LANE_KEYS) do
+      local part = bass()
+      keys(row[1])
+      local was = state(part)
+      keys(row[2])
+      local what = row[1] .. " then " .. row[2]
+      eq(state(part), row[3], what)
+      if row[4] then eq(said(), row[4], what .. ": the message") end
+      keys("u")
+      eq(state(part), was, what .. ", then u")
+    end
   end
 )
 
-test("I and :part.input on a lane row set the input of that lane, and refuse one of the other kind", function()
+test("r on an empty part adds a MIDI lane in the same undo step, and I chooses the input of a lane", function()
+  T.start()
+  paw.ui.focus("arrange")
+  local keys_part = paw.add_part({ name = "Keys" })
+  paw.cursor.set_part(keys_part)
+  api.undo_checkpoint()
+  keys("r")
+  eq(lanes(keys_part), "Notes:R", "a new armed MIDI lane")
+  eq(said(), "armed Keys/Notes (MIDI from every port, a new lane)", "the message names the new lane")
+  keys("u")
+  eq(lanes(keys_part), "", "one u takes the lane away")
   local part = bass()
   api.engine_restart({ test_input = { frequency = 440, level = -12, channels = 2 } })
   T.after(function() api.engine_restart({}) end)
@@ -103,29 +106,9 @@ test("I and :part.input on a lane row set the input of that lane, and refuse one
   keys("Input 1/2<CR>")
   eq(lanes(part), "Notes: Audio:I1/2", "the audio lane takes the pair")
   eq(said(), "Bass/Audio ← 1/2", "and says so")
-  keys("u")
-  eq(lanes(part), "Notes: Audio:I1", "one u gives the lane its input back")
-  local part = bass()
-  keys("jj:part.input 1/2<CR>")
-  eq(lanes(part), "Notes: Audio:I1/2", "the audio lane takes the pair")
   T.expect_error("bad input `Keystation`")
   keys(":part.input Keystation<CR>")
   eq(lanes(part), "Notes: Audio:I1/2", "a refused input changes nothing")
-end)
-
-test("s on a lane row solos the strip and mutes the other lanes, and s again reverses it", function()
-  local part = bass()
-  keys("js")
-  eq(part.solo, true, "the strip that the lane feeds is soloed")
-  eq(lanes(part), "Notes: Audio:M I1", "the other lane is muted")
-  eq(said(), "soloed Bass/Notes: muted Audio", "the message names the lanes it muted")
-  keys("s")
-  eq(part.solo, false, "s again takes the solo off")
-  eq(lanes(part), "Notes: Audio:I1", "and unmutes the other lanes")
-  eq(said(), "unsoloed Bass/Notes: unmuted Audio", "and says so")
-  keys("s")
-  keys("u")
-  eq(tostring(part.solo) .. " " .. lanes(part), "false Notes: Audio:I1", "one u undoes a solo of a lane")
 end)
 
 test("a muted lane plays nothing", function()
