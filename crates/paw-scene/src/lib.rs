@@ -33,7 +33,13 @@
 
 pub mod cells;
 pub mod color;
+pub mod description;
+pub mod marks;
 pub mod props;
+pub mod surface;
+
+#[cfg(test)]
+mod contract_tests;
 
 use std::collections::{HashMap, HashSet};
 
@@ -63,6 +69,7 @@ fn number(v: f64) -> Value {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 pub struct Node {
     /// Its name, unique in the scene: what it is kept and diffed by.
     #[serde(rename = "k")]
@@ -79,6 +86,7 @@ pub struct Node {
     pub style: Style,
     /// Makes its rectangle a hit region: what a press there is on.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "schemars", schemars(extend("x-teal" = "SceneData")))]
     pub hit: Option<Value>,
     /// A live value the frontend moves it by (`position`, `meter:12`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -94,6 +102,7 @@ impl Node {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 #[serde(tag = "t", rename_all = "lowercase")]
 pub enum Kind {
     Group,
@@ -109,16 +118,19 @@ pub enum Kind {
     Role {
         role: String,
         #[serde(default)]
+        #[cfg_attr(feature = "schemars", schemars(extend("x-teal" = "SceneData")))]
         props: Value,
     },
 }
 
 /// A drawing over a node's rectangle.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 pub struct Picture {
     /// The drawing (see `paw.canvas.paint`), in pixels of a rectangle `px`
     /// big, which a frontend scales to the node's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "schemars", schemars(extend("x-teal" = "PictureOps")))]
     pub ops: Option<Value>,
     /// Or the content key of a drawing too big to send each time, which a
     /// frontend asks for once (`scene.blob`).
@@ -134,6 +146,7 @@ pub struct Picture {
 /// How a plane's domain maps to units along one way: `per` units for each
 /// unit of the domain (negative to run up or left), `from` at its edge.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 pub struct Axis {
     pub domain: String,
     pub from: f64,
@@ -141,6 +154,7 @@ pub struct Axis {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 pub struct Plane {
     pub x: Axis,
     pub y: Axis,
