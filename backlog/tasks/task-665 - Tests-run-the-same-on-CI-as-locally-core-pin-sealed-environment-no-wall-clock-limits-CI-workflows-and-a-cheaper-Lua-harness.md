@@ -3,10 +3,10 @@ id: TASK-665
 title: >-
   Tests run the same on CI as locally: core pin, sealed environment, no
   wall-clock limits, CI workflows, and a cheaper Lua harness
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-06T15:04:00Z'
-updated_date: '2026-12-06T15:06:00Z'
+updated_date: '2026-12-06T18:51:00Z'
 labels:
   - agent:builder
 milestone: m-24
@@ -39,3 +39,9 @@ Phase 0 and 1 of the test plan of 2026-12-06. Brief: .orchestrator/briefs/TESTCU
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+On main in merge 3b26bf466c789 (2026-12-06), set Done by tools/board-sync.sh.
+<!-- SECTION:NOTES:END -->
