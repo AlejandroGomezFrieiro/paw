@@ -72,7 +72,7 @@ test("a scroll gives Lua no event with no listener, and one event to a listener 
   eq({ heard[1].view, heard[1].left }, { "arrange", 8 }, "the arrange view scrolled two bars from the start")
 end)
 
-test("]z and zw give Lua the scope event only when a listener of scope.changed exists", function()
+test("a key that changes the scope gives Lua its event only when a listener of scope.changed exists", function()
   local parts = two_parts()
   local function next_then_up()
     T.input("ggznn")
@@ -83,7 +83,11 @@ test("]z and zw give Lua the scope event only when a listener of scope.changed e
   local heard = {}
   local handle = paw.on("scope.changed", function(scope) heard[#heard + 1] = scope end)
   T.after(function() paw.off(handle) end)
-  eq(next_then_up(), { quiet[1] + 1, 1 }, "]z and zw with a listener: one event more each, over the pan of the eager ] that z takes back")
+  eq(
+    next_then_up(),
+    { quiet[1] + 1, 1 },
+    "]z and zw with a listener: one event more each, over the pan of the eager ] that z takes back"
+  )
   eq(heard[2].levels[1].id, parts[2].id, "]z: the window shows the next part")
   eq(#heard[3].levels, 0, "zw: the window shows the song")
 end)

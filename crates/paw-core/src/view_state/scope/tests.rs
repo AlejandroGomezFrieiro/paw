@@ -83,7 +83,7 @@ fn each_seat_keeps_the_scopes_of_its_own_windows() {
 }
 
 #[test]
-fn a_change_of_scope_moves_the_revision_and_the_same_scope_does_not() {
+fn the_revision_moves_only_when_a_scope_changes() {
     let mut states = ViewStates::default();
     let start = states.scope_revision();
     states.set_scope(1, bridge_strings());
