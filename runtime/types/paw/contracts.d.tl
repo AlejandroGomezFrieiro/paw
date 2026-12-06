@@ -674,14 +674,7 @@ local record contracts
   end
 
 
-  enum ScopeKind
-    "group"
-    "part"
-    "parts"
-    "region"
-    "range"
-    "nest"
-  end
+  type ScopeKind = types.ScopeKind
 
   record Scope
     kind: ScopeKind
@@ -742,7 +735,6 @@ local record contracts
     hidden: boolean
     opts: {string: string | number | boolean}
     state: {string: string | number | boolean}
-    scope: Scope
     folds: {Fold}
     foldlevel: integer
     vzoom: VZoom

@@ -11,9 +11,10 @@
 --   paw.scope.parts()            -- the parts it shows, in order
 --   paw.scope.span()              -- its time, `from, to` in beats, or nil for all of it
 --
--- A scope belongs to a window, as Vim's folds do: each window keeps its
--- scope stack (`win.scope`, each level naming its parent), so that a split
--- shows the song beside the bridge. A split starts with the scope of the
+-- A scope belongs to a window, as Vim's folds do: the kernel keeps the
+-- scope stack of each window of each seat (`paw.api.scope_get`), and this
+-- module reads it as a chain of levels, each naming its parent, so that a
+-- split shows the song beside the bridge. A split starts with the scope of the
 -- window it is split from. What a view shows while it draws is the scope
 -- of the window it draws (`paw.ui.drawing_win`); everything else reads the
 -- scope of the current window. The tab is named after the scope of its
@@ -25,8 +26,10 @@
 -- that changes changes the scopes made of it at once.
 --
 -- The scope is view state: entering and leaving change nothing in the
--- project and make no undo step. Entering, leaving and `]z` are jumps:
--- `<C-o>` comes back into the scope and to the place (paw/keymap.tl).
+-- project and make no undo step. The kernel tells a listener of
+-- `scope.changed` at the end of the turn, and with no listener it calls no
+-- Lua. Entering, leaving and `]z` are jumps: `<C-o>` comes back into the
+-- scope and to the place (paw/keymap.tl).
 --
 -- In a scope with time, bars count from 1 at its start (`scopebars`); the
 -- loop is its time while its window is in front (`scopeloop`); the cursor
@@ -45,6 +48,7 @@ local options = require("paw.options")
 local command = require("paw.command")
 local derived = require("paw.derived")
 local timegrid = require("paw.timegrid")
+local seats = require("paw.seats")
 local type types = require("paw.types")
 local type contracts = require("paw.contracts")
 local type partial = require("paw.partial")
@@ -123,25 +127,23 @@ local record Item
   label: string
 end
 
---- The payload of `scope.changed`: the window, the group of its scope if
---- any, and the level that the window shows now (nil for the song).
-local record Changed
-  scope: integer
-  win: integer
-  level: Scope
-end
-
 local record M
   type Scope = Scope
   type Kind = Kind
   type Item = Item
-  type Changed = Changed
   source: contracts.PickSource<Item>
   --- The event `scope.changed`: a window shows a different scope
-  --- (`paw.scope`), or the whole song. `scope` is the innermost group of
-  --- the scope, if any, and `level` is the scope that the window shows
-  --- now, or nil for the song.
-  changed: events.Event<Changed>
+  --- (`paw.scope`), or the whole song. `levels` is the scope stack of the
+  --- window, outermost first, and empty for the song. `group` is the
+  --- innermost group of the scope, if any. The kernel gives it at the end
+  --- of the turn, and only to a listener of `scope.changed` or `scope.*`.
+  changed: events.Event<kernel.ScopeChanged>
+  --- Called with the window and its new scope (nil for the song) each
+  --- time an action shows another scope in a window, before the frame:
+  --- the subprojects follow it (paw/nest.tl).
+  shown: {function(win: integer, level: Scope)}
+  --- True if two scope stacks have the same levels.
+  same: function(a: Scope, b: Scope): boolean
 end
 
 local opt = options.opt
@@ -156,8 +158,8 @@ options.define(
 ) -- bar numbers in a scope with time: "local" (from 1 at its start) or "song"
 options.define("scopeloop", true) -- entering a scope with time loops its time while its window is in front
 
-local changed: events.Event<Changed> = events.event("scope.changed")
-M.changed = changed
+M.changed = kernel.scope_changed
+M.shown = {}
 --- `part.added`, which says whether undo or a load put the part back.
 local record Added
   id: integer
@@ -317,12 +319,128 @@ local function live(s: Scope): Scope
   return s
 end
 
+--- The scope stacks of the windows of this seat that were read from the
+--- kernel, by the id of the window: `chains` holds the innermost level of
+--- each (nil for the song), and `checked` the windows whose chain is that
+--- of `revision`. A stack that did not change keeps its table, because
+--- callers compare scopes as tables (`follow`, the jump list).
+local record Read
+  revision: integer
+  chains: {integer: Scope}
+  checked: {integer: boolean}
+end
+local read: Read = {revision = -1, chains = {}, checked = {}}
+seats.keep(
+  "scope.read",
+  function(): Read return read end,
+  function(r: Read) read = r end,
+  function(): Read return {revision = -1, chains = {}, checked = {}} end
+)
+
+--- A scope stack as plain data, outermost first, as the kernel keeps it.
+local function levels_of(s: Scope): {types.ScopeLevel}
+  local out: {types.ScopeLevel} = {}
+  while s do
+    table.insert(
+      out, 1, {kind = s.kind, id = s.id, parts = s.parts, from = s.from, to = s.to, name = s.name, clip = s.clip}
+    )
+    s = s.parent
+  end
+  return out
+end
+
+--- A scope stack from its plain data: the innermost level, each naming its parent.
+local function chain_of(levels: {types.ScopeLevel}): Scope
+  local s: Scope
+  for _, level in ipairs(levels or {}) do
+    s = {
+      kind = level.kind,
+      id = level.id,
+      parts = level.parts,
+      from = level.from,
+      to = level.to,
+      name = level.name,
+      clip = level.clip,
+      parent = s,
+    }
+  end
+  return s
+end
+
+--- True if two levels are made of the same source, parts and time.
+local function same_level(a: Scope, b: Scope): boolean
+  if not (a and b) or a.kind ~= b.kind or a.id ~= b.id or a.from ~= b.from or a.to ~= b.to or a.clip ~= b.clip then
+    return false
+  end
+  return table.concat(a.parts or {}, ",") == table.concat(b.parts or {}, ",")
+end
+
+--- True if two scope stacks have the same levels, with the same names.
+local function same_stack(a: Scope, b: Scope): boolean
+  while a and b do
+    if not same_level(a, b) or a.name ~= b.name then
+      return false
+    end
+    a, b = a.parent, b.parent
+  end
+  return a == b
+end
+M.same = same_stack
+
+--- The scope stack that the kernel keeps for a window, as a chain.
+local function shown(w: Window): Scope
+  if not w then
+    return nil
+  end
+  local now = api.scope_revision()
+  if now ~= read.revision then
+    read.revision, read.checked = now, {}
+  end
+  if not read.checked[w.id] then
+    local kept = read.chains[w.id]
+    local got = chain_of(api.scope_get(w.id))
+    if not same_stack(kept, got) then
+      read.chains[w.id] = got
+    end
+    read.checked[w.id] = true
+  end
+  return read.chains[w.id]
+end
+
+--- Keep the scope stack `s` of a window in the kernel. With `start`, the
+--- window starts now with it, and no listener hears of it.
+local function store(w: Window, s: Scope, start?: boolean)
+  local levels = levels_of(s)
+  local revision: integer
+  if start then
+    revision = api.scope_start(w.id, levels)
+  else
+    revision = api.scope_set(w.id, levels)
+  end
+  if revision ~= read.revision then
+    read.revision, read.checked = revision, {}
+  end
+  read.chains[w.id], read.checked[w.id] = s, true
+end
+
+--- Give a window that starts now (a split, a window of a saved screen)
+--- the scope stack `levels`, outermost first. No listener hears of it.
+function M.start(win: Window, levels: {types.ScopeLevel})
+  store(win, chain_of(levels), true)
+end
+
+--- The scope stack of a window as plain data, outermost first: what the
+--- project's screen keeps.
+function M.levels(win: Window): {types.ScopeLevel}
+  return levels_of(shown(win))
+end
+
 --- The scope a window shows, or nil for the song: the window given, else
 --- the window being drawn, else the current one. A level whose group,
 --- part or region is gone is left out.
 function M.current(win?: Window): Scope
   local w = window_of(win)
-  return w and live(w.scope)
+  return w and live(shown(w))
 end
 
 --- The window of a tab that has the keyboard there.
@@ -679,8 +797,7 @@ function M.origin(): number
   if not (u.drawing_win or u.tabs[u.tab]) then
     return 0
   end
-  local w = window_of()
-  local s = w and w.scope
+  local s = shown(window_of())
   if not s then
     return 0
   end
@@ -776,8 +893,8 @@ function M.own_time(): types.NestTime
   if not (u.drawing_win or u.tabs[u.tab]) then
     return nil
   end
-  local w = window_of()
-  local nest = w and w.scope and M.nest(w.scope)
+  local s = shown(window_of())
+  local nest = s and M.nest(s)
   if not (nest and nest.clip) then
     return nil
   end
@@ -813,8 +930,9 @@ function M.cursor_beat(win?: Window): number
   local song = in_window(here, paw.time.song_beat, beat)
   local at = in_window(there, paw.time.local_beat, song)
   local from, to: number, number
-  if there.scope then
-    from, to = M.span(there.scope)
+  local stack = shown(there)
+  if stack then
+    from, to = M.span(stack)
   end
   if from and (at < from - 1e-9 or at > to + 1e-9) then
     return nil
@@ -1163,10 +1281,19 @@ local function sync_loop(s: Scope)
   end
 end
 
---- Show a scope in a window, in place of the one it shows.
+local follow: function(force?: boolean, win?: Window)
+
+--- Show a scope in a window, in place of the one it shows. What shows
+--- parts follows it at once (`follow`, the folds, `M.shown`). A listener
+--- of `scope.changed` hears of it at the end of the turn. Back from a
+--- scope, the cursor goes to the row of the fold that it is in.
 local function set(win: Window, s: Scope)
-  win.scope = s
-  events.emit(changed, {scope = s and M.group(s) or nil, win = win.id, level = s})
+  store(win, s)
+  follow(true)
+  paw.folds.reveal()
+  for _, fn in ipairs(M.shown) do
+    fn(win.id, s)
+  end
   api.ui_redraw()
 end
 
@@ -1218,13 +1345,6 @@ local function level(spec: Scope, parent: Scope): Scope
     end
   end
   return s
-end
-
-local function same_level(a: Scope, b: Scope): boolean
-  if not (a and b) or a.kind ~= b.kind or a.id ~= b.id or a.from ~= b.from or a.to ~= b.to or a.clip ~= b.clip then
-    return false
-  end
-  return table.concat(a.parts or {}, ",") == table.concat(b.parts or {}, ",")
 end
 
 --- Enter a scope (`{ kind, id, parts, from, to, name }`) in a window (the
@@ -1279,7 +1399,7 @@ end
 --- its own, no check. Nil is the song.
 function M.restore(s: Scope, win?: Window)
   local w = holder(win)
-  if w and w.scope ~= s then
+  if w and not same_stack(shown(w), s) then
     set(w, s)
   end
 end
@@ -1408,7 +1528,7 @@ function M.open(how: string, spec?: Scope): Scope
     local ok, err = pcall(M.enter, spec, w) as (boolean, string)
     if not ok then
       -- Not inside the scope it came from: from the song.
-      w.scope = nil
+      store(w, nil)
       M.enter(spec, w)
       paw.notify(tostring(err) .. ": opened from the song", "warn")
     end
@@ -1452,12 +1572,16 @@ events.on(
       return
     end
     for _, tw in ipairs(L().all_windows()) do
-      local s = tw.win.scope
+      local stack = shown(tw.win)
+      local s, renamed = stack, false
       while s do
-        if (s.kind == "group" or s.kind == "part") and s.id == event.id then
-          s.name = name_of(event.id)
+        if (s.kind == "group" or s.kind == "part") and s.id == event.id and s.name ~= name_of(event.id) then
+          s.name, renamed = name_of(event.id), true
         end
         s = s.parent
+      end
+      if renamed then
+        store(tw.win, stack)
       end
     end
   end
@@ -1714,7 +1838,7 @@ local followed: Scope
 --- Everything that shows parts catches up with the window in front when
 --- its scope is another: lists edited as text, a graphical frontend's
 --- state, the engine, the loop, the cursor.
-local function follow(force?: boolean, win?: Window)
+follow = function(force?: boolean, win?: Window)
   local s = M.current(holder(win))
   if s == followed and not force then
     return
@@ -1742,7 +1866,6 @@ events.on(tab_enter, function() follow(false, tab_window(L().tab())) end)
 -- The window entered, from the event: while it is entered, the focused
 -- view is not yet its view.
 events.on(win_enter, function(e: WinEvent) follow(false, (L().get(e.win))) end)
-events.on(changed, function() follow(true) end)
 events.on(
   options.changed,
   function(e: options.Changed)
@@ -1779,7 +1902,7 @@ events.on(
     named_scopes = {}
     local screen = api.project_screen()
     for _, levels in ipairs(screen and screen.scopes or {}) do
-      local s = L().scope_chain(levels)
+      local s = chain_of(levels)
       if s then
         named_scopes[#named_scopes + 1] = s
       end
@@ -1936,7 +2059,7 @@ local function choose(item: Item)
     if not ok then
       local w = holder()
       jump(w)
-      w.scope = nil
+      store(w, nil)
       ok, err = pcall(M.enter, item.scope) as (boolean, string)
       if not ok then
         paw.notify(tostring(err), "warn")

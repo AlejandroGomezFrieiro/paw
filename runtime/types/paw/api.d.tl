@@ -428,6 +428,10 @@ local record api
    scene_picture: function(rect: types.Rect, opts: types.ScenePictureOptions)
    scene_roles: function(client: integer, roles: {string})
    scope_export: function(opts: types.ScopeExportOptions, dir: string): types.NestExported
+   scope_get: function(window: integer): {types.ScopeLevel}
+   scope_revision: function(): integer
+   scope_set: function(window: integer, levels: {types.ScopeLevel}): integer
+   scope_start: function(window: integer, levels: {types.ScopeLevel}): integer
    section_get: function(path: string): string
    section_list: function(folder: string): {string}
    section_set: function(path: string, bytes?: string)
