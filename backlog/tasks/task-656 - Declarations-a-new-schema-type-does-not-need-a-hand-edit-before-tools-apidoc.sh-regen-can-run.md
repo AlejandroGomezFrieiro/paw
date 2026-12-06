@@ -3,10 +3,10 @@ id: TASK-656
 title: >-
   Declarations: a new schema type does not need a hand edit before
   tools/apidoc.sh regen can run
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-06T09:49:00Z'
-updated_date: '2026-12-06T10:09:00Z'
+updated_date: '2026-12-06T10:45:00Z'
 labels:
   - agent:worker
 milestone: m-24

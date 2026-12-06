@@ -3,10 +3,10 @@ id: TASK-637
 title: >-
   The cursor, scroll, zoom and jump list of each window in Rust; `paw.cursor` is
   a facade
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-06T07:58:00Z'
-updated_date: '2026-12-06T09:15:00Z'
+updated_date: '2026-12-06T10:45:00Z'
 labels:
   - agent:builder
 milestone: m-23
