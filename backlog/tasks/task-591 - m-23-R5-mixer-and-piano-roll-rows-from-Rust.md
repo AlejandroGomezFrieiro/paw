@@ -4,7 +4,7 @@ title: 'm-23 R5: mixer and piano roll rows from Rust'
 status: To Do
 assignee: []
 created_date: '2026-12-02T07:04:00Z'
-updated_date: '2026-12-02T18:05:00Z'
+updated_date: '2026-12-06T07:59:00Z'
 labels:
   - agent:worker
   - perf
@@ -38,4 +38,6 @@ The pattern of R1 for the mixer and the piano roll. Target: j in the mixer 81 M 
 
 <!-- SECTION:NOTES:BEGIN -->
 12-02: waits for TASK-617 (Rust draws, Lua describes), which may absorb or change it.
+
+12-06: absorbed by TASK-650 (roll, D7) and TASK-651 (mixer, D8) of the TASK-617 plan (ADR 0127). Close when both merge.
 <!-- SECTION:NOTES:END -->
