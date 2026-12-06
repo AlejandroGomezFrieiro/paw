@@ -350,8 +350,8 @@ end
 -- Lua 5.1 as LuaJIT runs it, without the compatibility code for 5.3.
 local GEN_TARGET = "5.1"
 
--- A new environment. `lax` is "on" for a file checked alone, whose modules
--- are not found.
+--- A new environment. `lax` is "on" for a file checked alone, whose modules
+--- are not found.
 local function new_env(compiler: TL, lax: string, predefined?: {string}): TealEnv
   return assert(
     compiler.new_env(
@@ -397,12 +397,12 @@ local function search(name: string, all: boolean): string, File
   return nil
 end
 
--- A file checked alone finds no module.
+--- The module search of a file checked alone: it finds no module.
 local function nowhere(): string, File
   return nil
 end
 
--- Run `fn` with `finder` as the compiler's way to find modules.
+--- Run `fn` with `finder` as the compiler's way to find modules.
 local function searching<T>(compiler: TL, finder: Search, fn: function(): T): T
   local saved = compiler.search_module
   compiler.search_module = finder
@@ -418,8 +418,8 @@ local function at(e: TealError): string
   return string.format("%d:%d: %s", e.y, e.x, e.msg)
 end
 
--- Whether a file checked alone cannot know `t`: a name of a type of
--- another module.
+--- Whether a file checked alone cannot know `t`: a name of a type of
+--- another module.
 local function foreign(t: TealType): boolean
   if t.typename == "nominal" then
     return t.resolved == nil
@@ -432,9 +432,9 @@ local function foreign(t: TealType): boolean
   return false
 end
 
--- The line of the first `is` under `node` whose type is from another
--- module, or nil. The Lua of such an `is` depends on what the type is: a
--- function, an enum, a record with `where`.
+--- The line of the first `is` under `node` whose type is from another
+--- module, or nil. The Lua of such an `is` depends on what the type is: a
+--- function, an enum, a record with `where`.
 local function foreign_is(node: Node, seen: {Node: boolean}): integer
   seen[node] = true
   if node.kind == "op" and node.op.op == "is" and foreign(node.e2.casttype) then
@@ -470,8 +470,8 @@ local function alone(compiler: TL, source: string, path: string): Alone
   return {code = code, err = err, foreign = foreign_is(result.ast, {})}
 end
 
--- The Lua of a Teal file checked with the global `paw` and the modules a
--- load finds. The environment goes when the compile ends.
+--- The Lua of a Teal file checked with the global `paw` and the modules a
+--- load finds. The environment goes when the compile ends.
 local function with_types(compiler: TL, source: string, path: string): string, string
   local result = searching(
     compiler,
@@ -493,8 +493,6 @@ M.add(
     version = "0.24.8/3/" .. tostring(api.env().teal_types),
     compile = function(source: string, path: string): string, string
       local compiler = teal()
-      -- A compile with the types reads the declarations of the runtime:
-      -- work that ends, so not counted in the time limit.
       return limit.unhurried(
         function(): (string, string)
           local lua = alone(compiler, source, path)
@@ -509,7 +507,8 @@ M.add(
   }
 )
 
--- Whether `file` is a module of the runtime, which the build compiles.
+--- Whether `file` is in `runtime/lua/<dir>`: a module of the runtime,
+--- which the build compiles with the types.
 local function in_runtime(file: string, dir: string): boolean
   return (file:find("^runtime/lua/" .. dir) or file:find("/runtime/lua/" .. dir, 1, true)) ~= nil
 end
@@ -532,8 +531,8 @@ function M.tlconfig(root?: string): Config
   return ok and config is Config and config or {}
 end
 
--- The problems of the Lua that a load makes of `file`, against `typed`,
--- the Lua of its check.
+--- The problems of the Lua that a load makes of `file`, against `typed`,
+--- the Lua of its check.
 local function compare(compiler: TL, file: string, typed: string): {Problem}
   local source = fs.read(file)
   if not source then
@@ -562,8 +561,8 @@ local function compare(compiler: TL, file: string, typed: string): {Problem}
   return out
 end
 
--- The directories of modules for a check of the source tree: those of
--- tlconfig.lua, then `include`, as a `package.path`.
+--- The directories of modules for a check of the source tree: those of
+--- tlconfig.lua, then `include`, as a `package.path`.
 local function tree_path(config: Config, include: {string}): string
   local path: {string} = {}
   for _, list in ipairs({config.include_dir or {}, include or {}}) do

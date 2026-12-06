@@ -337,7 +337,7 @@ M.register("extensions", function(h)
   end
 end, { desc = "extensions, their versions and what they require" })
 
--- Whether a file loaded before is still there to check.
+--- Whether a file loaded before is still there to check.
 local function readable(file)
   local f = io.open(file, "r")
   if f then f:close() end
