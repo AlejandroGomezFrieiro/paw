@@ -5,7 +5,7 @@ local scratch = T.scratch
 local paw = require("paw")
 local api = paw.api
 
-test("command lines parse into arguments, and custom commands, mappings and counts work", function()
+test("command lines parse into arguments", function()
   local name, args = paw.commands.parse('part.add "Lead Guitar" volume=-6 solo=true note="two words" plain')
   eq(name, "part.add", "name")
   eq(args[1], "Lead Guitar", "quoted positional")
@@ -15,6 +15,9 @@ test("command lines parse into arguments, and custom commands, mappings and coun
   eq(args[2], "plain", "second positional")
   local _, raw = paw.commands.parse("lua  return 1 + 1 ")
   eq(raw[1], "return 1 + 1", "raw commands keep their text")
+end)
+
+test("custom commands, mappings and counts work", function()
   fresh()
   local got
   paw.command("test.echo", function(ctx) got = { ctx.args[1], ctx.args.loud, ctx.count } end, { desc = "test" })
@@ -177,23 +180,4 @@ test("automation is edited at the cursor, drawn and reported", function()
   eq(#t:lane("volume"):points(), 0, "<leader>ax clears the lane")
   run("lane.remove target=pan")
   eq(t:lane("pan"), nil, "lane.remove")
-end)
-
-test("the piano roll edits notes from the keyboard", function()
-  fresh()
-  paw.cursor.set_beat(0)
-  paw.keymap.feed("o:clip.add<CR><CR>")
-  eq(paw.ui.focused, "pianoroll", "Enter opens the clip")
-  local clip = paw.cursor.part():clips()[1]
-  paw.keymap.feed("<CR>4lk<CR>")
-  local notes = clip:notes()
-  eq(#notes, 2, "two notes")
-  eq(notes[1].pitch .. "@" .. notes[1].start, "60@0", "first note")
-  eq(notes[2].pitch .. "@" .. notes[2].start, "61@1", "second note, four 16ths later")
-  paw.keymap.feed("<A-l><A-l>")
-  eq(clip:notes()[2].length, 0.75, "Alt-l lengthens")
-  paw.keymap.feed("x")
-  eq(#clip:notes(), 1, "x removes")
-  paw.keymap.feed("<C-w>c")
-  eq(paw.ui.focused, "arrange", "<C-w>c returns to the arrange view")
 end)

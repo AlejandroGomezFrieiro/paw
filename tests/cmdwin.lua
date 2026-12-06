@@ -91,21 +91,22 @@ test("q/ opens the command-line window on the searches, and Enter searches a lin
   eq(paw.cursor.part().name, "Bass", "and the cursor went to it")
 end)
 
-test(
-  "Ctrl-f in the command line opens the command-line window with the text typed so far, and qa still records a macro",
-  function()
-    start()
-    keys(":test.say 1<CR>:test.say ty<C-f>")
-    eq(cmdline.state(), nil, "the prompt gave way to the window")
-    eq(table.concat(lines(), "|"), "test.say 1|test.say ty", "the typed text is the last line")
-    keys("Aped<Esc><CR>")
-    eq(said[#said], "typed", "Enter ran the line")
-    T.after(function()
-      if paw.keymap.recording() then keys("q") end
-    end)
-    keys("qa")
-    eq(paw.keymap.recording(), "a", "recording into a")
-    keys("q")
-    eq(paw.keymap.recording(), nil, "q stopped it")
-  end
-)
+test("Ctrl-f in the command line opens the command-line window with the text typed so far on the last line", function()
+  start()
+  keys(":test.say 1<CR>:test.say ty<C-f>")
+  eq(cmdline.state(), nil, "the prompt gave way to the window")
+  eq(table.concat(lines(), "|"), "test.say 1|test.say ty", "the typed text is the last line")
+  keys("Aped<Esc><CR>")
+  eq(said[#said], "typed", "Enter ran the line")
+end)
+
+test("qa still records a macro in register a, though q: opens the command-line window", function()
+  start()
+  T.after(function()
+    if paw.keymap.recording() then keys("q") end
+  end)
+  keys("qa")
+  eq(paw.keymap.recording(), "a", "recording into a")
+  keys("q")
+  eq(paw.keymap.recording(), nil, "q stopped it")
+end)

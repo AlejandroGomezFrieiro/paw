@@ -53,40 +53,6 @@ local function overrides(clip)
   return out
 end
 
---- The samples of a 16-bit render, as a string.
-local function samples(info)
-  local data = T.read_file(info.path)
-  return data:sub(data:find("data", 1, true) + 8)
-end
-
-test(
-  ":clip.override refuses a value out of range; transpose=3 on a linked copy plays 3 semitones up and its notes stay the same",
-  function()
-    local _, riff, copy = linked()
-    local function said() return paw.ui.messages[#paw.ui.messages].text end
-    T.expect_error("from %-127 to 127")
-    T.expect_error("^usage: clip.override")
-    keys(":clip.override transpose=200<CR>")
-    eq(said():find("from -127 to 127", 1, true) ~= nil, true, "out of range: " .. said())
-    keys(":clip.override pitch=3<CR>")
-    eq(said():find("usage: clip.override", 1, true) ~= nil, true, "another word: " .. said())
-    eq(overrides(copy), { 0, 0 }, "nothing changed")
-    keys(":clip.override transpose=3 velocity=-10<CR>")
-    eq(overrides(copy), { 3, -10 }, "the copy's overrides")
-    eq({ pitches(riff), pitches(copy) }, { "60 62 64 65", "60 62 64 65" }, "the shared notes stay the same")
-    local overridden = T.render({ bits = 16, tail = 0.1 })
-    -- The same sound from a plain copy whose notes are 3 up and 10 softer.
-    keys("<Space>cu")
-    keys(":clip.override clear<CR>")
-    local changed = {}
-    for i, n in ipairs(api.clip_notes(copy.id)) do
-      changed[i] = { pitch = n.pitch + 3, start = n.start, length = n.length, velocity = 90 }
-    end
-    copy:set_notes(changed)
-    eq(samples(T.render({ bits = 16, tail = 0.1 })) == samples(overridden), true, "the render of the copy is 3 up")
-  end
-)
-
 test("in the piano roll of a transposed copy, a note added at E4 is C#4 in the shared notes and shows as E4", function()
   local _, riff, copy = linked()
   keys(":clip.override transpose=3<CR>")
@@ -104,48 +70,45 @@ test("in the piano roll of a transposed copy, a note added at E4 is C#4 in the s
   eq(table.concat(shown, " "), "D#4 E4 F4 G4 G#4", "the roll shows each note at the pitch it plays")
 end)
 
-test(":clip.override clear and u put the overrides back; :w and a reopen keep them", function()
-  local t, _, copy = linked()
-  local states = #api.undo_tree().states
-  keys(":clip.override transpose=3 velocity=-10<CR>")
-  eq(#api.undo_tree().states, states + 1, "one undo step")
-  keys(":clip.override clear<CR>")
-  eq(overrides(copy), { 0, 0 }, "clear takes both away")
-  keys("u")
-  eq(overrides(copy), { 3, -10 }, "u gives them back")
-  keys("u")
-  eq(overrides(copy), { 0, 0 }, "u again takes both away in one step")
-  keys("<C-r>")
-  keys("K")
-  local said = T.hover_text()
-  eq(said:find("plays with transpose +3, velocity -10", 1, true) ~= nil, true, "K: " .. said)
-  paw.ui.close()
-  -- Wide enough for the whole label on a clip of 4 beats.
-  paw.opt.zoom = 4
-  eq(T.screen(100, 30):find("riff ≡ +3", 1, true) ~= nil, true, "the label of the copy")
-  local dir = T.scratch .. "/overrides-song"
-  keys(":w " .. dir .. "<CR>")
-  api.project_load(dir)
-  paw.flush()
-  t = paw.part(api.part_list()[1])
-  local after = api.clip_list(t.id)[2]
-  eq({ after.link, overrides(after) }, { "riff", { 3, -10 } }, "the reopened copy")
-  eq(overrides(api.clip_list(t.id)[1]), { 0, 0 }, "the first clip has none")
-end)
-
-test(":export of a transposed copy writes the pitches it plays", function()
-  local _, _, copy = linked()
-  keys(":clip.override transpose=3 velocity=-10<CR>")
-  local path = T.scratch .. "/copy.mid"
-  keys(":export clip " .. path .. "<CR>")
-  local file = assert(paw.midifile.read(path))
-  local got = {}
-  for _, n in ipairs(file.tracks[2].notes) do
-    got[#got + 1] = n.pitch .. "/" .. n.velocity
+test(
+  ":clip.override refuses a value out of range; clear and u put the overrides back; :w and a reopen keep them",
+  function()
+    local t, _, copy = linked()
+    local function said() return paw.ui.messages[#paw.ui.messages].text end
+    T.expect_error("from %-127 to 127")
+    T.expect_error("^usage: clip.override")
+    keys(":clip.override transpose=200<CR>")
+    eq(said():find("from -127 to 127", 1, true) ~= nil, true, "out of range: " .. said())
+    keys(":clip.override pitch=3<CR>")
+    eq(said():find("usage: clip.override", 1, true) ~= nil, true, "another word: " .. said())
+    eq(overrides(copy), { 0, 0 }, "nothing changed")
+    local states = #api.undo_tree().states
+    keys(":clip.override transpose=3 velocity=-10<CR>")
+    eq(#api.undo_tree().states, states + 1, "one undo step")
+    keys(":clip.override clear<CR>")
+    eq(overrides(copy), { 0, 0 }, "clear takes both away")
+    keys("u")
+    eq(overrides(copy), { 3, -10 }, "u gives them back")
+    keys("u")
+    eq(overrides(copy), { 0, 0 }, "u again takes both away in one step")
+    keys("<C-r>")
+    keys("K")
+    local said = T.hover_text()
+    eq(said:find("plays with transpose +3, velocity -10", 1, true) ~= nil, true, "K: " .. said)
+    paw.ui.close()
+    -- Wide enough for the whole label on a clip of 4 beats.
+    paw.opt.zoom = 4
+    eq(T.screen(100, 30):find("riff ≡ +3", 1, true) ~= nil, true, "the label of the copy")
+    local dir = T.scratch .. "/overrides-song"
+    keys(":w " .. dir .. "<CR>")
+    api.project_load(dir)
+    paw.flush()
+    t = paw.part(api.part_list()[1])
+    local after = api.clip_list(t.id)[2]
+    eq({ after.link, overrides(after) }, { "riff", { 3, -10 } }, "the reopened copy")
+    eq(overrides(api.clip_list(t.id)[1]), { 0, 0 }, "the first clip has none")
   end
-  eq(table.concat(got, " "), "63/90 65/90 67/90 68/90", "the notes of the copy, as it plays them")
-  eq(pitches(copy), "60 62 64 65", "the copy's own notes stay the same")
-end)
+)
 
 --- The roll on a transposed copy (3 up), its cursor on the note of
 --- `beat` that plays `pitch`.

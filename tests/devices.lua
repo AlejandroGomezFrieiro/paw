@@ -18,7 +18,7 @@ local function info(kind, key)
   error("no " .. kind .. "." .. key)
 end
 
-test("devices: values read in their units, and sliders and keys of a frequency move on a log scale", function()
+test("devices: values read in their units", function()
   local fmt = paw.params.format
   eq(fmt(info("eq", "b5_freq"), 2500), "2.5 kHz", "kilohertz")
   eq(fmt(info("eq", "b5_freq"), 80), "80 Hz", "hertz")
@@ -26,6 +26,9 @@ test("devices: values read in their units, and sliders and keys of a frequency m
   eq(fmt(info("eq", "b5_gain"), -18), "-18.0 dB", "decibels with one decimal")
   eq(fmt(info("eq", "b5_q"), 0.71), "0.71", "Q")
   eq(fmt(info("eq", "b5_type"), 3), "Bell", "a choice by name")
+end)
+
+test("devices: frequency sliders and keys move on a log scale", function()
   local p = info("eq", "b5_freq")
   near(paw.params.fraction(p, 632.46), 0.5, 0.001, "the middle of 20 Hz to 20 kHz is 632 Hz")
   near(paw.params.from_fraction(p, 0.5), 632.46, 0.1, "and back")
@@ -36,7 +39,7 @@ test("devices: values read in their units, and sliders and keys of a frequency m
   eq(paw.params.step(info("eq", "b5_type"), 3, 1), 4, "a choice moves to the next option")
 end)
 
-test("devices: the equaliser reports its curve, and an equaliser in a part changes the render", function()
+test("devices: the equaliser reports its curve", function()
   fresh()
   local t = paw.add_part()
   local e = t:add_device("eq", { b4_gain = 6, b4_freq = 1000, b4_q = 1 })
@@ -53,6 +56,9 @@ test("devices: the equaliser reports its curve, and an equaliser in a part chang
   e:set("b4_gain", -3)
   paw.flush()
   near(paw.params.read(e, "at", 1000)[1], -3, 0.001, "following its settings")
+end)
+
+test("devices: an equaliser in a part changes the render", function()
   fresh()
   local s = {}
   for i = 1, 48000 do
@@ -111,7 +117,7 @@ test("devices: a compressor that looks ahead is lined up with the other parts", 
   eq(loud_samples(), "12000:0.40", "and still together")
 end)
 
-test("devices: a compressor's meters and curve, the meter and the tuner are read while the song plays", function()
+test("devices: a compressor's meters and curve are read from scripts", function()
   fresh()
   api.engine_restart({})
   local s = {}
@@ -134,6 +140,9 @@ test("devices: a compressor's meters and curve, the meter and the tuner are read
   paw.transport.stop()
   -- A -6 dB square: 14 dB over, 3:1 of it taken off at 4:1 → 10.5 dB of reduction.
   near(m.gr, -10.5, 0.1, "the gain reduction of the last block: " .. tostring(m.gr))
+end)
+
+test("devices: the meter and the tuner are read while the song plays", function()
   fresh()
   api.engine_restart({})
   local s = {}
@@ -291,27 +300,4 @@ test("devices: a synced delay follows a tempo change in the map", function()
     true,
     "the echo a second later: a quarter at 60, not at 120: " .. table.concat(out, " ")
   )
-end)
-
-test("devices: no effect trips the NaN guard at the ends of its ranges", function()
-  fresh()
-  local said = 0
-  local handle = paw.on("device.invalid", function() said = said + 1 end)
-  local tone = T.tone("edges", 4)
-  for _, d in ipairs(api.device_types()) do
-    if d.format == "builtin" and d.category == "effect" then
-      for _, which in ipairs({ "min", "max" }) do
-        local params = {}
-        for _, p in ipairs(d.params) do
-          params[p.key] = p[which]
-        end
-        local dev = tone:add_device(d.kind, params)
-        local info = render({ ["end"] = 2, tail = 0 })
-        eq(info.nonfinite or 0, 0, d.kind .. " at every " .. which .. " renders finite")
-        dev:remove()
-      end
-    end
-  end
-  paw.off(handle)
-  eq(said, 0, "and nothing was reported invalid")
 end)

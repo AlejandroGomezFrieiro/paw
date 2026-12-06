@@ -165,25 +165,20 @@ local function short_chain()
   return t
 end
 
-for _, size in ipairs({ { 80, 24 }, { 120, 40 } }) do
-  local w, h = size[1], size[2]
-  test(
-    "at "
-      .. w
-      .. "x"
-      .. h
-      .. " the graph window of a short chain has the height of its content, and of a long one takes the free rows",
-    function()
-      T.start()
-      open(short_chain())
-      T.expect_screen("short_" .. w .. "x" .. h, w, h, { styles = false })
-      T.start()
-      open(guitar_bus())
-      keys("zR")
-      T.expect_screen("long_" .. w .. "x" .. h, w, h, { styles = false })
+test(
+  "the graph window of a short chain has the height of its content, and of a long one takes the free rows",
+  function()
+    for _, case in ipairs({ { "short", short_chain, "" }, { "long", guitar_bus, "zR" } }) do
+      for _, size in ipairs({ { 80, 24 }, { 120, 40 } }) do
+        local w, h = size[1], size[2]
+        T.start()
+        open(case[2]())
+        keys(case[3])
+        T.expect_screen(case[1] .. "_" .. w .. "x" .. h, w, h, { styles = false })
+      end
     end
-  )
-end
+  end
+)
 
 test(
   "at 80x24 the inspector opens with Enter and goes back with Ctrl-w p, and \\i floats and closes it, also on a long chain",

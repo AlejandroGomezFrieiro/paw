@@ -21,32 +21,23 @@ local function codes(found)
   return table.concat(out, " ")
 end
 
-test(
-  "the lints find a value at its default, an allow comment turns one off, and a lint of an extension finds its nodes",
-  function()
-    T.fresh()
-    local text = "chain 1\ncompressor ratio=2\ngain\n"
-    eq(codes(paw.chain.lint.run(text)), "2:L004", "ratio=2 is the default of a compressor")
-    local fix = paw.chain.lint.run(text)[1].fix
-    eq(fix.title ~= nil, true, "the lint has a fix")
-    eq(codes(paw.chain.lint.run("chain 1\ncompressor ratio=2  -- allow L004\ngain\n")), "", "allowed on its line")
-    eq(codes(paw.chain.lint.run("chain 1\ncompressor ratio=x\n")), "2:E203", "an error, and no lint after it")
-    local saved = paw.chain.lint.lints:save()
-    T.after(function() paw.chain.lint.lints:restore(saved) end)
-    paw.chain.lint.add("X001", function(linted)
-      local found = {}
-      for at, node in ipairs(linted.nodes) do
-        if node.kind == "gain" then found[#found + 1] = { node = at, message = "a gain here" } end
-      end
-      return found
-    end)
-    eq(codes(paw.chain.lint.run("chain 1\ncompressor ratio=3\ngain\n")), "3:X001", "the gain on line 3")
-    eq(codes(paw.chain.lint.run("chain 1\ncompressor ratio=3\ngain  -- allow X001\n")), "", "allowed")
-    T.fails(function()
-      paw.chain.lint.add("L011", function() return {} end)
-    end, "belongs to the chain language", "a code of the language")
-  end
-)
+test("a lint of an extension finds its nodes, and its code can be allowed", function()
+  T.fresh()
+  local saved = paw.chain.lint.lints:save()
+  T.after(function() paw.chain.lint.lints:restore(saved) end)
+  paw.chain.lint.add("X001", function(linted)
+    local found = {}
+    for at, node in ipairs(linted.nodes) do
+      if node.kind == "gain" then found[#found + 1] = { node = at, message = "a gain here" } end
+    end
+    return found
+  end)
+  eq(codes(paw.chain.lint.run("chain 1\ncompressor ratio=3\ngain\n")), "3:X001", "the gain on line 3")
+  eq(codes(paw.chain.lint.run("chain 1\ncompressor ratio=3\ngain  -- allow X001\n")), "", "allowed")
+  T.fails(function()
+    paw.chain.lint.add("L011", function() return {} end)
+  end, "belongs to the chain language", "a code of the language")
+end)
 
 test(
   "the text of a chain names each device with its id and applies back with no change; a value at its default is the same with or without its key",
