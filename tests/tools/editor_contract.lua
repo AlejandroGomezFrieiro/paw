@@ -19,9 +19,10 @@
 ---
 --- `open_in_place(rows)`: Enter on a clip opens its editor in the window of
 --- the arrange view, `<C-^>` gives the arrange view back, and with the option
---- `roll_open` set to `split` the editor opens below it and `<C-w>c` closes
---- it. A row is `{ what, open, view }`: `open()` puts the cursor of the
---- arrange view on the clip.
+--- `roll_open` set to `split` the editor opens below it, `<C-w>p` goes to the
+--- arrange view and `<C-w>c` closes the editor. A row is
+--- `{ what, open, view, key }`: `open()` puts the cursor of the arrange view
+--- on the clip, and `key` opens the editor in place of Enter.
 
 --- The text of the last message.
 local function said() return paw.ui.messages[#paw.ui.messages].text end
@@ -73,14 +74,14 @@ return function(T)
 
   local function open_in_place(rows)
     for _, row in ipairs(rows) do
-      local view = row.view
+      local view, key = row.view, row.key or "<CR>"
       row.open()
-      T.keys("<CR>")
+      T.keys(key)
       eq(shown(), view .. " · " .. view, row.what .. ": Enter opens the editor in the window of the arrange view")
       T.keys("<C-^>")
       eq(shown(), "arrange · arrange", row.what .. ": Ctrl-^ shows the arrange view again")
       paw.opt.roll_open = "split"
-      T.keys("<CR>")
+      T.keys(key)
       eq(shown(), "arrange " .. view .. " · " .. view, row.what .. ": with roll_open split it opens below")
       T.keys("<C-w>p")
       eq(shown(), "arrange " .. view .. " · arrange", row.what .. ": Ctrl-w p goes to the arrange view")

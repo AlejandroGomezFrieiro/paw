@@ -105,34 +105,38 @@ test(
   end
 )
 
-test("notation: a page of a few tall systems keeps them close, not spread over the page", function()
-  load()
-  local E = require("notation.engrave")
-  local systems = {}
-  for i = 1, 3 do
-    systems[i] = { height = 400 }
+test(
+  "notation: a page of a few tall systems keeps them close, and the key bar names + and - as the manual does",
+  function()
+    do
+      load()
+      local E = require("notation.engrave")
+      local systems = {}
+      for i = 1, 3 do
+        systems[i] = { height = 400 }
+      end
+      local pg = { height = 1200, gap = 20, margin = 50, header = 0 }
+      local pages = E.paginate(systems, pg, 0, function(sys, y) sys.y = y end, 1)
+      eq(#pages, 2, "two systems on the first page, the third on the next")
+      local gap = systems[2].y - (systems[1].y + systems[1].height)
+      eq(gap > 0 and gap <= pg.height / 16, true, "a little room between them, not a quarter of the page: " .. gap)
+    end
+    do
+      song({ N(60, 0, 1) }, 4)
+      paw.ui.focus("notation")
+      paw.keymap.set_mode("n")
+      local words = {}
+      for _, e in ipairs(paw.ui.keybar.entries()) do
+        words[#words + 1] = e[1] .. " " .. e[2]
+      end
+      local line = table.concat(words, " · ")
+      eq(line:find("+ sharp", 1, true) ~= nil and line:find("- flat", 1, true) ~= nil, true, "the key bar: " .. line)
+      paw.keymap.feed("+")
+      eq(paw.ui.views:get("notation"):clip():notes()[1].pitch, 61, "and + sharpens")
+      paw.ui.focus("arrange")
+    end
   end
-  local pg = { height = 1200, gap = 20, margin = 50, header = 0 }
-  local pages = E.paginate(systems, pg, 0, function(sys, y) sys.y = y end, 1)
-  eq(#pages, 2, "two systems on the first page, the third on the next")
-  local gap = systems[2].y - (systems[1].y + systems[1].height)
-  eq(gap > 0 and gap <= pg.height / 16, true, "a little room between them, not a quarter of the page: " .. gap)
-end)
-
-test("notation: the key bar names + and - for sharp and flat, as the manual does", function()
-  song({ N(60, 0, 1) }, 4)
-  paw.ui.focus("notation")
-  paw.keymap.set_mode("n")
-  local words = {}
-  for _, e in ipairs(paw.ui.keybar.entries()) do
-    words[#words + 1] = e[1] .. " " .. e[2]
-  end
-  local line = table.concat(words, " · ")
-  eq(line:find("+ sharp", 1, true) ~= nil and line:find("- flat", 1, true) ~= nil, true, "the key bar: " .. line)
-  paw.keymap.feed("+")
-  eq(paw.ui.views:get("notation"):clip():notes()[1].pitch, 61, "and + sharpens")
-  paw.ui.focus("arrange")
-end)
+)
 
 test("notation: entering and moving notes at the top of the MIDI range stops at G9 and raises no error", function()
   local view, clip = song({}, 4)

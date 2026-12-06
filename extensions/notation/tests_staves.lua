@@ -125,103 +125,103 @@ test(
   end
 )
 
-test("every edit in a score goes to the staff under the cursor, as an ordinary MIDI edit of its clip", function()
-  local view, clips = quartet()
-  local before = {}
-  for name, clip in pairs(clips) do
-    before[name] = names(clip)
-  end
-  keys("2]]")
-  eq(active(view), "Clarinet", "on the clarinet")
-  view:set(nil, 0)
-  keys("x")
-  eq(count(clips["Clarinet"]), 15, "x deleted one of the clarinet's notes")
-  for _, name in ipairs({ "Flute 1", "Flute 2", "Piano", "Violoncello" }) do
-    eq(names(clips[name]), before[name], name .. " is untouched")
-  end
-  keys("u")
-  eq(names(clips["Clarinet"]), before["Clarinet"], "one undo puts it back")
-  -- Entering notes by letter on the cello's staff.
-  keys("]]]]")
-  eq(active(view), "Violoncello", "on the cello, past the piano")
-  view:set(nil, 12)
-  keys("icdef<Esc>")
-  local found = {}
-  for _, n in ipairs(clips["Violoncello"]:notes()) do
-    if n.start >= 12 then found[#found + 1] = paw.music.name(n.pitch) end
-  end
-  eq(table.concat(found, " "), "C3 D3 E3 F3", "the letters wrote the cello's MIDI, in its octave")
-  eq(names(clips["Flute 1"]), before["Flute 1"], "the flute's clip is untouched")
-  -- A popover on the active staff.
-  keys("[[")
-  view:set(nil, 0)
-  paw.commands.exec("notation.dyn f")
-  api.undo_checkpoint()
-  local marks = (clips["Piano"]:get().meta.notation or {}).marks or {}
-  eq(#marks, 1, "the dynamic is kept with the piano's clip")
-  eq(((clips["Violoncello"]:get().meta.notation or {}).marks or {})[1], nil, "and not the cello's")
-end)
-
 test(
-  "a block over staves (Ctrl-v, Ctrl-j) deletes, moves and transposes on each staff's clip, one undo step",
+  "every edit in a score goes to the staff under the cursor, a block over staves edits each clip in one undo step, and a passage pastes into another staff",
   function()
-    local view, clips = quartet()
-    local before = {}
-    for name, clip in pairs(clips) do
-      before[name] = names(clip)
+    do
+      local view, clips = quartet()
+      local before = {}
+      for name, clip in pairs(clips) do
+        before[name] = names(clip)
+      end
+      keys("2]]")
+      eq(active(view), "Clarinet", "on the clarinet")
+      view:set(nil, 0)
+      keys("x")
+      eq(count(clips["Clarinet"]), 15, "x deleted one of the clarinet's notes")
+      for _, name in ipairs({ "Flute 1", "Flute 2", "Piano", "Violoncello" }) do
+        eq(names(clips[name]), before[name], name .. " is untouched")
+      end
+      keys("u")
+      eq(names(clips["Clarinet"]), before["Clarinet"], "one undo puts it back")
+      -- Entering notes by letter on the cello's staff.
+      keys("]]]]")
+      eq(active(view), "Violoncello", "on the cello, past the piano")
+      view:set(nil, 12)
+      keys("icdef<Esc>")
+      local found = {}
+      for _, n in ipairs(clips["Violoncello"]:notes()) do
+        if n.start >= 12 then found[#found + 1] = paw.music.name(n.pitch) end
+      end
+      eq(table.concat(found, " "), "C3 D3 E3 F3", "the letters wrote the cello's MIDI, in its octave")
+      eq(names(clips["Flute 1"]), before["Flute 1"], "the flute's clip is untouched")
+      -- A popover on the active staff.
+      keys("[[")
+      view:set(nil, 0)
+      paw.commands.exec("notation.dyn f")
+      api.undo_checkpoint()
+      local marks = (clips["Piano"]:get().meta.notation or {}).marks or {}
+      eq(#marks, 1, "the dynamic is kept with the piano's clip")
+      eq(((clips["Violoncello"]:get().meta.notation or {}).marks or {})[1], nil, "and not the cello's")
     end
-    view:set(nil, 0)
-    -- Bar 1 of the two flutes and the clarinet.
-    keys("<C-v><C-j><C-j>3l")
-    local sel = paw.selection.extent()
-    ok(sel and sel.kind == "block", "a block")
-    keys("x")
-    eq(
-      count(clips["Flute 1"]) .. " " .. count(clips["Flute 2"]) .. " " .. count(clips["Clarinet"]),
-      "12 12 12",
-      "bar 1 gone from each"
-    )
-    eq(names(clips["Piano"]), before["Piano"], "the piano is outside the block")
-    keys("u")
-    for _, name in ipairs({ "Flute 1", "Flute 2", "Clarinet" }) do
-      eq(names(clips[name]), before[name], name .. ": one undo for the three")
+    do
+      local view, clips = quartet()
+      local before = {}
+      for name, clip in pairs(clips) do
+        before[name] = names(clip)
+      end
+      view:set(nil, 0)
+      -- Bar 1 of the two flutes and the clarinet.
+      keys("<C-v><C-j><C-j>3l")
+      local sel = paw.selection.extent()
+      ok(sel and sel.kind == "block", "a block")
+      keys("x")
+      eq(
+        count(clips["Flute 1"]) .. " " .. count(clips["Flute 2"]) .. " " .. count(clips["Clarinet"]),
+        "12 12 12",
+        "bar 1 gone from each"
+      )
+      eq(names(clips["Piano"]), before["Piano"], "the piano is outside the block")
+      keys("u")
+      for _, name in ipairs({ "Flute 1", "Flute 2", "Clarinet" }) do
+        eq(names(clips[name]), before[name], name .. ": one undo for the three")
+      end
+      -- V over staves takes them whole.
+      keys("gg")
+      view:set(nil, 0)
+      keys("V2]]d")
+      eq(
+        count(clips["Flute 1"]) + count(clips["Flute 2"]) + count(clips["Clarinet"]),
+        0,
+        "V and 2]]: the woodwinds' staves whole"
+      )
+      keys("u")
+      eq(names(clips["Clarinet"]), before["Clarinet"], "undone in one step")
+      -- An operator on a block: up a step of the key on both flutes.
+      view:activate(clips["Flute 1"].id)
+      view:set(nil, 0)
+      keys("<C-v><C-j>3lgU")
+      eq(names(clips["Flute 1"]):sub(1, 7), "D5@0 E5", "the first flute a step up")
+      eq(names(clips["Flute 2"]):sub(1, 7), "A4@0 B4", "the second too")
+      eq(names(clips["Clarinet"]), before["Clarinet"], "the clarinet is outside it")
     end
-    -- V over staves takes them whole.
-    keys("gg")
-    view:set(nil, 0)
-    keys("V2]]d")
-    eq(
-      count(clips["Flute 1"]) + count(clips["Flute 2"]) + count(clips["Clarinet"]),
-      0,
-      "V and 2]]: the woodwinds' staves whole"
-    )
-    keys("u")
-    eq(names(clips["Clarinet"]), before["Clarinet"], "undone in one step")
-    -- An operator on a block: up a step of the key on both flutes.
-    view:activate(clips["Flute 1"].id)
-    view:set(nil, 0)
-    keys("<C-v><C-j>3lgU")
-    eq(names(clips["Flute 1"]):sub(1, 7), "D5@0 E5", "the first flute a step up")
-    eq(names(clips["Flute 2"]):sub(1, 7), "A4@0 B4", "the second too")
-    eq(names(clips["Clarinet"]), before["Clarinet"], "the clarinet is outside it")
+    do
+      local view, clips = quartet()
+      view:set(nil, 4)
+      keys("yib")
+      keys("4]]")
+      eq(active(view), "Violoncello", "on the cello")
+      view:set(nil, 8)
+      keys("P")
+      local found = {}
+      for _, n in ipairs(clips["Violoncello"]:notes()) do
+        if n.start >= 8 and n.start < 12 then found[#found + 1] = paw.music.name(n.pitch) end
+      end
+      eq(table.concat(found, " "), "C5 D5 E5 F5", "the flute's bar in the cello's clip")
+      eq(count(clips["Flute 1"]), 16, "and still in the flute's")
+    end
   end
 )
-
-test("a passage yanked from one staff pastes into another instrument's", function()
-  local view, clips = quartet()
-  view:set(nil, 4)
-  keys("yib")
-  keys("4]]")
-  eq(active(view), "Violoncello", "on the cello")
-  view:set(nil, 8)
-  keys("P")
-  local found = {}
-  for _, n in ipairs(clips["Violoncello"]:notes()) do
-    if n.start >= 8 and n.start < 12 then found[#found + 1] = paw.music.name(n.pitch) end
-  end
-  eq(table.concat(found, " "), "C5 D5 E5 F5", "the flute's bar in the cello's clip")
-  eq(count(clips["Flute 1"]), 16, "and still in the flute's")
-end)
 
 test("Ex in a score: staves by number, by group, before or after the bars", function()
   local _, clips = quartet()
@@ -291,17 +291,29 @@ test(
   end
 )
 
-test("the pages to check before export are read only, and say so", function()
-  local view, clips = quartet()
-  paw.commands.exec("score.check")
-  api.undo_checkpoint()
-  view:set(nil, 0)
-  keys("x")
-  eq(count(clips["Flute 1"]), 16, "x deletes nothing")
-  ok((paw.ui.message and paw.ui.message.text or ""):find("to check before export", 1, true), "and says why")
-  keys("zp")
-  keys("x")
-  eq(count(clips["Flute 1"]), 15, "zp back to editing")
+test("the pages to check before export are read only, and :help finds the score's section and :score", function()
+  do
+    local view, clips = quartet()
+    paw.commands.exec("score.check")
+    api.undo_checkpoint()
+    view:set(nil, 0)
+    keys("x")
+    eq(count(clips["Flute 1"]), 16, "x deletes nothing")
+    ok((paw.ui.message and paw.ui.message.text or ""):find("to check before export", 1, true), "and says why")
+    keys("zp")
+    keys("x")
+    eq(count(clips["Flute 1"]), 15, "zp back to editing")
+  end
+  do
+    load()
+    local tag = paw.help.lookup("notation-scores")
+    eq(
+      tag and (tag.source.name .. " " .. tag.name),
+      "notation/doc/reference.md notation-scores",
+      "the reference's section"
+    )
+    eq(paw.help.lookup(":score") ~= nil, true, "the command")
+  end
 end)
 
 for _, case in ipairs({
@@ -405,17 +417,6 @@ test(
     paw.commands.exec("staff.condense off")
   end
 )
-
-test(":help notation-scores finds the score's section, and :help :score the command", function()
-  load()
-  local tag = paw.help.lookup("notation-scores")
-  eq(
-    tag and (tag.source.name .. " " .. tag.name),
-    "notation/doc/reference.md notation-scores",
-    "the reference's section"
-  )
-  eq(paw.help.lookup(":score") ~= nil, true, "the command")
-end)
 
 test(
   "a staff is every clip of its part: pasted clips in a row, a gap as rests, the cursor and edits going to the clip there",

@@ -370,54 +370,62 @@ end
 
 -- Reading -------------------------------------------------------------------------------------
 
-test("musicxml: a piano piece reads as two staves, voices, a tie, a slur, a hairpin and a tempo mark", function()
-  local mx = load()
-  local file = assert(mx.parse(PIANO))
-  eq(file.title .. " / " .. file.composer, "Little Piece / A. Composer", "the title and the composer")
-  local part = file.parts[1]
-  eq(part.name .. " " .. tostring(part.program), "Piano 0", "the part's name and its MIDI program, from 0")
-  local text = describe(part.score)
-  eq(text:find("staff 1 treble\nstaff 2 bass", 1, true) ~= nil, true, "a grand staff:\n" .. text)
-  eq(text:find("m1 meter 4/4 key 2 D major", 1, true) ~= nil, true, "time and key in the first bar")
-  eq(text:find("  s1v1: F#5/1:4  E5/1:8  D5/1:8  A5~/1:2", 1, true) ~= nil, true, "the upper voice, tied into bar 2")
-  eq(text:find("  s1v2: A4/1:2  B4/1:2", 1, true) ~= nil, true, "the second voice")
-  eq(
-    text:find("  s2v1: D3+A3/1:2  G2/1:4 [staccato]  r/1:4", 1, true) ~= nil,
-    true,
-    "MuseScore's voice 5 is the lower staff's first"
-  )
-  eq(text:find("  s2v1: D2/1:1", 1, true) ~= nil, true, "a whole note in bar 2")
-  eq(text:find("m2 barline |.", 1, true) ~= nil, true, "the final barline")
-  eq(text:find("mark slur 0 to 20160 staff 1", 1, true) ~= nil, true, "the slur, to the A")
-  eq(text:find("mark hairpin 20160 to 50400 value=cresc", 1, true) ~= nil, true, "the hairpin, to the f")
-  eq(text:find("mark dynamic 50400 value=f", 1, true) ~= nil, true, "the f")
-  eq(text:find("mark tempo 0 value=Andante q=72 bpm=72", 1, true) ~= nil, true, "the tempo mark with its bpm")
-  eq(mx.skipped_text(file), nil, "nothing left out")
-end)
-
-test("musicxml: a second voice that stops before the end of its bar gets rests to the barline", function()
-  -- Finale and Dorico leave out the rests at the end of a second voice.
-  local mx = load()
-  local file = assert(mx.parse(HEAD .. [[
-<score-partwise version="4.0">
-  <part-list><score-part id="P1"><part-name>Flute</part-name></score-part></part-list>
-  <part id="P1">
-    <measure number="1">
-      <attributes><divisions>1</divisions><time><beats>4</beats><beat-type>4</beat-type></time>
-        <clef><sign>G</sign><line>2</line></clef></attributes>
-      <note><pitch><step>G</step><octave>4</octave></pitch><duration>4</duration><voice>1</voice><type>whole</type></note>
-      <backup><duration>4</duration></backup>
-      <note><pitch><step>E</step><octave>4</octave></pitch><duration>1</duration><voice>2</voice><type>quarter</type></note>
-    </measure>
-  </part>
-</score-partwise>]]))
-  local text = describe(file.parts[1].score)
-  eq(
-    text:find("  s1v2: E4/1:4  r/1:4  r/1:2", 1, true) ~= nil,
-    true,
-    "the quarter, then rests to the barline:\n" .. text
-  )
-end)
+test(
+  "musicxml: a piano piece reads as two staves, voices with rests to the barline, a tie, a slur, a hairpin and a tempo mark",
+  function()
+    do
+      local mx = load()
+      local file = assert(mx.parse(PIANO))
+      eq(file.title .. " / " .. file.composer, "Little Piece / A. Composer", "the title and the composer")
+      local part = file.parts[1]
+      eq(part.name .. " " .. tostring(part.program), "Piano 0", "the part's name and its MIDI program, from 0")
+      local text = describe(part.score)
+      eq(text:find("staff 1 treble\nstaff 2 bass", 1, true) ~= nil, true, "a grand staff:\n" .. text)
+      eq(text:find("m1 meter 4/4 key 2 D major", 1, true) ~= nil, true, "time and key in the first bar")
+      eq(
+        text:find("  s1v1: F#5/1:4  E5/1:8  D5/1:8  A5~/1:2", 1, true) ~= nil,
+        true,
+        "the upper voice, tied into bar 2"
+      )
+      eq(text:find("  s1v2: A4/1:2  B4/1:2", 1, true) ~= nil, true, "the second voice")
+      eq(
+        text:find("  s2v1: D3+A3/1:2  G2/1:4 [staccato]  r/1:4", 1, true) ~= nil,
+        true,
+        "MuseScore's voice 5 is the lower staff's first"
+      )
+      eq(text:find("  s2v1: D2/1:1", 1, true) ~= nil, true, "a whole note in bar 2")
+      eq(text:find("m2 barline |.", 1, true) ~= nil, true, "the final barline")
+      eq(text:find("mark slur 0 to 20160 staff 1", 1, true) ~= nil, true, "the slur, to the A")
+      eq(text:find("mark hairpin 20160 to 50400 value=cresc", 1, true) ~= nil, true, "the hairpin, to the f")
+      eq(text:find("mark dynamic 50400 value=f", 1, true) ~= nil, true, "the f")
+      eq(text:find("mark tempo 0 value=Andante q=72 bpm=72", 1, true) ~= nil, true, "the tempo mark with its bpm")
+      eq(mx.skipped_text(file), nil, "nothing left out")
+    end
+    do
+      -- Finale and Dorico leave out the rests at the end of a second voice.
+      local mx = load()
+      local file = assert(mx.parse(HEAD .. [[
+  <score-partwise version="4.0">
+    <part-list><score-part id="P1"><part-name>Flute</part-name></score-part></part-list>
+    <part id="P1">
+      <measure number="1">
+        <attributes><divisions>1</divisions><time><beats>4</beats><beat-type>4</beat-type></time>
+          <clef><sign>G</sign><line>2</line></clef></attributes>
+        <note><pitch><step>G</step><octave>4</octave></pitch><duration>4</duration><voice>1</voice><type>whole</type></note>
+        <backup><duration>4</duration></backup>
+        <note><pitch><step>E</step><octave>4</octave></pitch><duration>1</duration><voice>2</voice><type>quarter</type></note>
+      </measure>
+    </part>
+  </score-partwise>]]))
+      local text = describe(file.parts[1].score)
+      eq(
+        text:find("  s1v2: E4/1:4  r/1:4  r/1:2", 1, true) ~= nil,
+        true,
+        "the quarter, then rests to the barline:\n" .. text
+      )
+    end
+  end
+)
 
 test("musicxml: a lead sheet keeps its pickup, chord symbols, lyrics in verses, rehearsal mark and text", function()
   local mx, D = load()
@@ -449,24 +457,25 @@ test("musicxml: a lead sheet keeps its pickup, chord symbols, lyrics in verses, 
   end
 end)
 
-test("musicxml: key, clef and time signature changes are on their bars", function()
-  local mx = load()
-  local text = describe(assert(mx.parse(CHANGES)).parts[1].score)
-  eq(text:find("m1 meter 4/4 common key 0 C major", 1, true) ~= nil, true, "common time in C:\n" .. text)
-  eq(text:find("m2 meter 3/4 key -3 Eb major", 1, true) ~= nil, true, "Eb major in 3/4")
-  eq(text:find("m3 clef 1=bass", 1, true) ~= nil, true, "the clef written at the end of bar 2 is bar 3's")
-  eq(text:find("m4 meter 6/8 key -3 C minor", 1, true) ~= nil, true, "C minor in 6/8")
-  eq(text:find("m5 meter 8/8(3+3+2) clef 1=treble8", 1, true) ~= nil, true, "3+3+2/8 in the guitar's clef")
-end)
-
-test("musicxml: repeats, first and second endings, double and final barlines", function()
-  local mx = load()
-  local text = describe(assert(mx.parse(REPEATS)).parts[1].score)
-  eq(text:find("m1 meter 2/4 repeat_start true", 1, true) ~= nil, true, "the repeat starts:\n" .. text)
-  eq(text:find("m2 barline :| volta 1", 1, true) ~= nil, true, "the first ending, the repeat ends")
-  eq(text:find("m3 volta 2", 1, true) ~= nil, true, "the second ending")
-  eq(text:find("m4 barline ||", 1, true) ~= nil, true, "a double barline")
-  eq(text:find("m5 barline |.", 1, true) ~= nil, true, "the final barline")
+test("musicxml: key, clef and time changes, repeats, endings and barlines are on their bars", function()
+  do
+    local mx = load()
+    local text = describe(assert(mx.parse(CHANGES)).parts[1].score)
+    eq(text:find("m1 meter 4/4 common key 0 C major", 1, true) ~= nil, true, "common time in C:\n" .. text)
+    eq(text:find("m2 meter 3/4 key -3 Eb major", 1, true) ~= nil, true, "Eb major in 3/4")
+    eq(text:find("m3 clef 1=bass", 1, true) ~= nil, true, "the clef written at the end of bar 2 is bar 3's")
+    eq(text:find("m4 meter 6/8 key -3 C minor", 1, true) ~= nil, true, "C minor in 6/8")
+    eq(text:find("m5 meter 8/8(3+3+2) clef 1=treble8", 1, true) ~= nil, true, "3+3+2/8 in the guitar's clef")
+  end
+  do
+    local mx = load()
+    local text = describe(assert(mx.parse(REPEATS)).parts[1].score)
+    eq(text:find("m1 meter 2/4 repeat_start true", 1, true) ~= nil, true, "the repeat starts:\n" .. text)
+    eq(text:find("m2 barline :| volta 1", 1, true) ~= nil, true, "the first ending, the repeat ends")
+    eq(text:find("m3 volta 2", 1, true) ~= nil, true, "the second ending")
+    eq(text:find("m4 barline ||", 1, true) ~= nil, true, "a double barline")
+    eq(text:find("m5 barline |.", 1, true) ~= nil, true, "the final barline")
+  end
 end)
 
 test("musicxml: tuplets, grace notes, ornaments and dynamics; what cannot be kept is counted", function()
@@ -629,80 +638,81 @@ test("musicxml: grace notes play before the beat or on it, and a pickup's clip s
   eq(num .. "/" .. den, "3/4", "the time signature with tempo=yes")
 end)
 
-test("musicxml: :notation.export writes the score clip back, and `all` every part as a part of the score", function()
-  fresh()
-  local mx = load()
-  local path = T.scratch .. "/mx-changes.musicxml"
-  write_file(path, CHANGES)
-  paw.commands.exec("open! " .. path)
-  local part = paw.parts()[1]
-  paw.cursor.set_part(part)
-  paw.cursor.set_beat(0)
-  local out = T.scratch .. "/mx-changes-out.musicxml"
-  paw.commands.exec("notation.export " .. out)
-  local again = assert(mx.read(out))
-  eq(describe(again.parts[1].score), describe(assert(mx.parse(CHANGES)).parts[1].score), "the score as it came in")
-  local other = paw.add_part({ name = "Bass" })
-  other:add_clip({ start = 0, length = 4, notes = { { pitch = 40, start = 0, length = 4, velocity = 80 } } })
-  paw.flush()
-  paw.commands.exec("notation.export " .. T.scratch .. "/mx-all.mxl all")
-  local both = assert(mx.read(T.scratch .. "/mx-all.mxl"))
-  eq(#both.parts, 2, "two parts")
-  eq(both.parts[2].name, "Bass", "the plain MIDI clip's part too, written as a score")
-  eq(#both.parts[2].score.measures, #both.parts[1].score.measures, "as many bars as the longest part")
-  eq(describe(both.parts[2].score):find("s1v1: E2/1:1", 1, true) ~= nil, true, "the bass's whole note")
-end)
-
-test("musicxml: LilyPond is written from the score with its changes, endings, tuplets, graces and lyrics", function()
-  local mx = load()
-  local ly = require("notation.lilypond")
-  local function lily(text)
-    local file = assert(mx.parse(text))
-    return ly.write({ { name = file.parts[1].name, score = file.parts[1].score } }, { title = "t" })
+test("musicxml: :notation.export writes the score clip back, all the parts, and LilyPond with its changes", function()
+  do
+    fresh()
+    local mx = load()
+    local path = T.scratch .. "/mx-changes.musicxml"
+    write_file(path, CHANGES)
+    paw.commands.exec("open! " .. path)
+    local part = paw.parts()[1]
+    paw.cursor.set_part(part)
+    paw.cursor.set_beat(0)
+    local out = T.scratch .. "/mx-changes-out.musicxml"
+    paw.commands.exec("notation.export " .. out)
+    local again = assert(mx.read(out))
+    eq(describe(again.parts[1].score), describe(assert(mx.parse(CHANGES)).parts[1].score), "the score as it came in")
+    local other = paw.add_part({ name = "Bass" })
+    other:add_clip({ start = 0, length = 4, notes = { { pitch = 40, start = 0, length = 4, velocity = 80 } } })
+    paw.flush()
+    paw.commands.exec("notation.export " .. T.scratch .. "/mx-all.mxl all")
+    local both = assert(mx.read(T.scratch .. "/mx-all.mxl"))
+    eq(#both.parts, 2, "two parts")
+    eq(both.parts[2].name, "Bass", "the plain MIDI clip's part too, written as a score")
+    eq(#both.parts[2].score.measures, #both.parts[1].score.measures, "as many bars as the longest part")
+    eq(describe(both.parts[2].score):find("s1v1: E2/1:1", 1, true) ~= nil, true, "the bass's whole note")
   end
-  local a = lily(CHANGES)
-  for _, want in ipairs({
-    "\\key es \\major",
-    "\\time 3/4",
-    "\\clef bass",
-    "\\key c \\minor",
-    "\\time 3,3,2 8/8",
-    '\\clef "treble_8"',
-    "\\defaultTimeSignature",
-  }) do
-    eq(a:find(want, 1, true) ~= nil, true, want .. " in\n" .. a)
-  end
-  local b = lily(REPEATS)
-  for _, want in ipairs({ '\\bar ".|:"', '\\bar ":|."', '(volta "1.")', '(volta "2.")', '\\bar "||"', '\\bar "|."' }) do
-    eq(b:find(want, 1, true) ~= nil, true, want .. " in\n" .. b)
-  end
-  local c = lily(TUPLETS)
-  for _, want in ipairs({
-    "\\tuplet 3/2 {",
-    "\\tuplet 5/4 {",
-    "\\acciaccatura { d''8 }",
-    "\\appoggiatura { b'8 }",
-    "\\trill",
-    "\\sfz",
-    "\\arpeggio",
-    "\\shortfermata",
-    "\\>",
-    "\\!",
-  }) do
-    eq(c:find(want, 1, true) ~= nil, true, want .. " in\n" .. c)
-  end
-  local d = lily(LEAD)
-  for _, want in ipairs({
-    "\\partial 4*1",
-    '\\mark "A"',
-    '\\lyricsto "p1s1v1" { "Oh" "hap" -- "py" "day" __',
-    '"And" "sing" -- "ing" "now"',
-    '^\\markup { "Am7" }',
-  }) do
-    eq(d:find(want, 1, true) ~= nil, true, want .. " in\n" .. d)
-  end
-  local e = lily(PIANO)
-  for _, want in ipairs({ "\\new PianoStaff", "\\voiceTwo", '\\tempo "Andante" 4 = 72', "a''2~", "\\p", "\\<", "\\f" }) do
-    eq(e:find(want, 1, true) ~= nil, true, want .. " in\n" .. e)
+  do
+    local mx = load()
+    local ly = require("notation.lilypond")
+    local function lily(text)
+      local file = assert(mx.parse(text))
+      return ly.write({ { name = file.parts[1].name, score = file.parts[1].score } }, { title = "t" })
+    end
+    local a = lily(CHANGES)
+    for _, want in ipairs({
+      "\\key es \\major",
+      "\\time 3/4",
+      "\\clef bass",
+      "\\key c \\minor",
+      "\\time 3,3,2 8/8",
+      '\\clef "treble_8"',
+      "\\defaultTimeSignature",
+    }) do
+      eq(a:find(want, 1, true) ~= nil, true, want .. " in\n" .. a)
+    end
+    local b = lily(REPEATS)
+    for _, want in ipairs({ '\\bar ".|:"', '\\bar ":|."', '(volta "1.")', '(volta "2.")', '\\bar "||"', '\\bar "|."' }) do
+      eq(b:find(want, 1, true) ~= nil, true, want .. " in\n" .. b)
+    end
+    local c = lily(TUPLETS)
+    for _, want in ipairs({
+      "\\tuplet 3/2 {",
+      "\\tuplet 5/4 {",
+      "\\acciaccatura { d''8 }",
+      "\\appoggiatura { b'8 }",
+      "\\trill",
+      "\\sfz",
+      "\\arpeggio",
+      "\\shortfermata",
+      "\\>",
+      "\\!",
+    }) do
+      eq(c:find(want, 1, true) ~= nil, true, want .. " in\n" .. c)
+    end
+    local d = lily(LEAD)
+    for _, want in ipairs({
+      "\\partial 4*1",
+      '\\mark "A"',
+      '\\lyricsto "p1s1v1" { "Oh" "hap" -- "py" "day" __',
+      '"And" "sing" -- "ing" "now"',
+      '^\\markup { "Am7" }',
+    }) do
+      eq(d:find(want, 1, true) ~= nil, true, want .. " in\n" .. d)
+    end
+    local e = lily(PIANO)
+    for _, want in ipairs({ "\\new PianoStaff", "\\voiceTwo", '\\tempo "Andante" 4 = 72', "a''2~", "\\p", "\\<", "\\f" }) do
+      eq(e:find(want, 1, true) ~= nil, true, want .. " in\n" .. e)
+    end
   end
 end)

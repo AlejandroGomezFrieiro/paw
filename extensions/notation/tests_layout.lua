@@ -135,153 +135,176 @@ local function clash(a, b)
   end
 end
 
-test("notation layout: on a dense score no mark overlaps another, nor the notes of either staff", function()
-  local view = dense()
-  local eng = paint(view)
-  local placed, kinds = 0, {}
-  for _, sys in ipairs(eng.systems) do
-    local notes, marks = system_skies(view, eng, sys)
-    for i, sky in ipairs(marks) do
-      local item = sys.marks[i]
-      kinds[item.kind] = true
-      if item.kind ~= "slur" then
-        for k, staff in ipairs(notes) do
-          local x = clash(sky, staff)
-          if x then
-            error(string.format("a %s over the notes of staff %d at x %d (bar %d)", item.kind, k, x, sys.first))
+test(
+  "notation layout: no mark overlaps another, dynamics and hairpins share a line, slurs bend clear of the notes",
+  function()
+    do
+      local view = dense()
+      local eng = paint(view)
+      local placed, kinds = 0, {}
+      for _, sys in ipairs(eng.systems) do
+        local notes, marks = system_skies(view, eng, sys)
+        for i, sky in ipairs(marks) do
+          local item = sys.marks[i]
+          kinds[item.kind] = true
+          if item.kind ~= "slur" then
+            for k, staff in ipairs(notes) do
+              local x = clash(sky, staff)
+              if x then
+                error(string.format("a %s over the notes of staff %d at x %d (bar %d)", item.kind, k, x, sys.first))
+              end
+            end
+          end
+          for j = i + 1, #marks do
+            local x = clash(sky, marks[j])
+            if x then
+              error(string.format("a %s and a %s overlap at x %d (bar %d)", item.kind, sys.marks[j].kind, x, sys.first))
+            end
+          end
+          local _, top, _, bottom = require("notation.skyline").bounds(item.ink.shape)
+          local dy = sys.staff_top[item.staff] - sys.y + item.dy
+          eq(top + dy >= 0 and bottom + dy <= sys.height, true, "every mark inside its system's band")
+        end
+        placed = placed + #sys.marks
+        for k = 2, #sys.staff_top do
+          eq(sys.staff_top[k] > sys.staff_top[k - 1], true)
+        end
+      end
+      eq(placed > 20, true, "many marks were placed")
+      for _, kind in ipairs({ "dyn", "cresc", "dim", "text", "slur", "lyric", "number" }) do
+        eq(kinds[kind], true, kind .. " placed")
+      end
+    end
+    do
+      local view = dense()
+      local eng = paint(view)
+      local rows = 0
+      for _, sys in ipairs(eng.systems) do
+        local line
+        for _, item in ipairs(sys.marks) do
+          if (item.kind == "dyn" or item.kind == "cresc" or item.kind == "dim") and item.staff == 1 then
+            line = line or item.dy
+            eq(item.dy, line, "one line along the system")
+            rows = rows + 1
           end
         end
       end
-      for j = i + 1, #marks do
-        local x = clash(sky, marks[j])
-        if x then
-          error(string.format("a %s and a %s overlap at x %d (bar %d)", item.kind, sys.marks[j].kind, x, sys.first))
+      eq(rows > 8, true)
+      -- The diminuendo from beat 10 to 18 meets the f at beat 16: it ends there.
+      local found
+      for _, sys in ipairs(eng.systems) do
+        for _, item in ipairs(sys.marks) do
+          if item.kind == "dim" then found = item end
         end
       end
-      local _, top, _, bottom = require("notation.skyline").bounds(item.ink.shape)
-      local dy = sys.staff_top[item.staff] - sys.y + item.dy
-      eq(top + dy >= 0 and bottom + dy <= sys.height, true, "every mark inside its system's band")
+      eq(found and found.to, 16, "ends at the dynamic")
     end
-    placed = placed + #sys.marks
-    for k = 2, #sys.staff_top do
-      eq(sys.staff_top[k] > sys.staff_top[k - 1], true)
-    end
-  end
-  eq(placed > 20, true, "many marks were placed")
-  for _, kind in ipairs({ "dyn", "cresc", "dim", "text", "slur", "lyric", "number" }) do
-    eq(kinds[kind], true, kind .. " placed")
-  end
-end)
-
-test(
-  "notation layout: dynamics and hairpins of a system share one line, and a hairpin stops at the next dynamic",
-  function()
-    local view = dense()
-    local eng = paint(view)
-    local rows = 0
-    for _, sys in ipairs(eng.systems) do
-      local line
-      for _, item in ipairs(sys.marks) do
-        if (item.kind == "dyn" or item.kind == "cresc" or item.kind == "dim") and item.staff == 1 then
-          line = line or item.dy
-          eq(item.dy, line, "one line along the system")
-          rows = rows + 1
+    do
+      local view = dense()
+      local eng = paint(view)
+      local slurs = 0
+      local engrave = require("notation.engrave")
+      local skyline = require("notation.skyline")
+      local layout = view:layout()
+      for _, sys in ipairs(eng.systems) do
+        for _, item in ipairs(sys.marks) do
+          if item.kind == "slur" then
+            slurs = slurs + 1
+            local sl = item.slur
+            -- The notes' own skyline of that staff, without marks.
+            local sky = skyline.new(sys.width + 100, 0, 4 * eng.style.sp)
+            for _, placed in ipairs(sys.measures) do
+              local si = engrave.staff(view.gui.measures, eng.style, placed.m, placed.p, item.staff)
+              sky:merge(si.sky, placed.x)
+            end
+            local curve = skyline.new(sys.width + 100)
+            curve:shape(item.ink.shape)
+            local s = eng.style.sp
+            for x = math.ceil(sl.x0 + s), math.floor(sl.x1 - s) do
+              if sl.d < 0 then
+                eq(
+                  curve.bottom[x] <= sky.top[x] - 0.15 * s,
+                  true,
+                  string.format(
+                    "the slur passes over the notes at %d: %g against %g (%g,%g to %g,%g bow %g)",
+                    x,
+                    curve.bottom[x],
+                    sky.top[x],
+                    sl.x0,
+                    sl.y0,
+                    sl.x1,
+                    sl.y1,
+                    sl.bow
+                  )
+                )
+              else
+                eq(curve.top[x] >= sky.bottom[x] + 0.15 * s, true, "the slur passes under the notes at " .. x)
+              end
+            end
+          end
         end
       end
+      eq(slurs >= 5, true, "the slurs were placed, those over systems in parts")
+      local _ = layout
     end
-    eq(rows > 8, true)
-    -- The diminuendo from beat 10 to 18 meets the f at beat 16: it ends there.
-    local found
-    for _, sys in ipairs(eng.systems) do
-      for _, item in ipairs(sys.marks) do
-        if item.kind == "dim" then found = item end
-      end
-    end
-    eq(found and found.to, 16, "ends at the dynamic")
   end
 )
 
-test("notation layout: a slur bends over the notes under it, clear of them", function()
-  local view = dense()
-  local eng = paint(view)
-  local slurs = 0
-  local engrave = require("notation.engrave")
-  local skyline = require("notation.skyline")
-  local layout = view:layout()
-  for _, sys in ipairs(eng.systems) do
-    for _, item in ipairs(sys.marks) do
-      if item.kind == "slur" then
-        slurs = slurs + 1
-        local sl = item.slur
-        -- The notes' own skyline of that staff, without marks.
-        local sky = skyline.new(sys.width + 100, 0, 4 * eng.style.sp)
-        for _, placed in ipairs(sys.measures) do
-          local si = engrave.staff(view.gui.measures, eng.style, placed.m, placed.p, item.staff)
-          sky:merge(si.sky, placed.x)
-        end
-        local curve = skyline.new(sys.width + 100)
-        curve:shape(item.ink.shape)
-        local s = eng.style.sp
-        for x = math.ceil(sl.x0 + s), math.floor(sl.x1 - s) do
-          if sl.d < 0 then
-            eq(
-              curve.bottom[x] <= sky.top[x] - 0.15 * s,
-              true,
-              string.format(
-                "the slur passes over the notes at %d: %g against %g (%g,%g to %g,%g bow %g)",
-                x,
-                curve.bottom[x],
-                sky.top[x],
-                sl.x0,
-                sl.y0,
-                sl.x1,
-                sl.y1,
-                sl.bow
-              )
-            )
-          else
-            eq(curve.top[x] >= sky.bottom[x] + 0.15 * s, true, "the slur passes under the notes at " .. x)
-          end
-        end
+test("notation layout: systems break balanced, and a tie into a new system starts after the clef and key", function()
+  do
+    load()
+    local breaks = require("notation.breaks")
+    local function pre() return 10 end
+    -- Filled one at a time these make three bars and one; balanced, two and two.
+    local function lines(...) return table.concat(breaks.lines(...), " ") end
+    eq(lines({ 30, 30, 30, 30 }, pre, 100), "1 3")
+    -- Uneven bars: the stretch is shared out.
+    local widths = { 20, 35, 20, 25, 40, 15, 30, 20, 25, 35, 20, 30, 15 }
+    local starts = breaks.lines(widths, pre, 100)
+    eq(breaks.measure(widths, pre, 100, starts) <= breaks.STRETCH, true, "no line stretched past the bound")
+    local last = 0
+    for i = starts[#starts], #widths do
+      last = last + widths[i]
+    end
+    eq((10 + last) / 100 >= breaks.LONELY, true, "the last line is not lonely")
+    -- What the score asks: a break, a join, a number to a line.
+    eq(lines({ 30, 30, 30, 30 }, pre, 100, { breaks = { [2] = true } }), "1 2")
+    eq(breaks.lines({ 30, 30, 30, 30 }, pre, 100, { joins = { [3] = true } })[2] ~= 3, true)
+    eq(lines({ 10, 10, 10, 10, 10 }, pre, 100, { per = 2 }), "1 3 5")
+    -- On the page: every system but the last is spread to the width, by less than the bound.
+    local view = dense()
+    local eng = paint(view)
+    eq(#eng.systems >= 3, true)
+    for k, sys in ipairs(eng.systems) do
+      local natural = 0
+      for _, placed in ipairs(sys.measures) do
+        natural = natural + placed.p.natural
+      end
+      if k < #eng.systems then
+        eq((sys.width - sys.x0) / natural - 1 <= breaks.STRETCH + 0.05, true, "system " .. k .. " not over-stretched")
       end
     end
   end
-  eq(slurs >= 5, true, "the slurs were placed, those over systems in parts")
-  local _ = layout
-end)
-
-test("notation layout: systems break balanced: none stretched past the bound, no bar alone at the end", function()
-  load()
-  local breaks = require("notation.breaks")
-  local function pre() return 10 end
-  -- Filled one at a time these make three bars and one; balanced, two and two.
-  local function lines(...) return table.concat(breaks.lines(...), " ") end
-  eq(lines({ 30, 30, 30, 30 }, pre, 100), "1 3")
-  -- Uneven bars: the stretch is shared out.
-  local widths = { 20, 35, 20, 25, 40, 15, 30, 20, 25, 35, 20, 30, 15 }
-  local starts = breaks.lines(widths, pre, 100)
-  eq(breaks.measure(widths, pre, 100, starts) <= breaks.STRETCH, true, "no line stretched past the bound")
-  local last = 0
-  for i = starts[#starts], #widths do
-    last = last + widths[i]
-  end
-  eq((10 + last) / 100 >= breaks.LONELY, true, "the last line is not lonely")
-  -- What the score asks: a break, a join, a number to a line.
-  eq(lines({ 30, 30, 30, 30 }, pre, 100, { breaks = { [2] = true } }), "1 2")
-  eq(breaks.lines({ 30, 30, 30, 30 }, pre, 100, { joins = { [3] = true } })[2] ~= 3, true)
-  eq(lines({ 10, 10, 10, 10, 10 }, pre, 100, { per = 2 }), "1 3 5")
-  -- On the page: every system but the last is spread to the width, by less than the bound.
-  local view = dense()
-  local eng = paint(view)
-  eq(#eng.systems >= 3, true)
-  for k, sys in ipairs(eng.systems) do
-    local natural = 0
-    for _, placed in ipairs(sys.measures) do
-      natural = natural + placed.p.natural
+  do
+    local view = score({ N(67, 0, 4), N(69, 4, 8), N(71, 12, 4) }, 16)
+    paw.commands.exec("notation.bars-per-system 2")
+    local eng = paint(view)
+    local sys = eng.systems[2]
+    eq(sys.first, 3)
+    local engrave = require("notation.engrave")
+    local _, spans = engrave.system_ink(eng.style, view:layout(), sys, eng)
+    local tie
+    for _, op in ipairs(spans.ops) do
+      if op[1] == "P" and op[2][2] < sys.x0 then tie = op[2] end
     end
-    if k < #eng.systems then
-      eq((sys.width - sys.x0) / natural - 1 <= breaks.STRETCH + 0.05, true, "system " .. k .. " not over-stretched")
+    eq(tie ~= nil, true, "a tie comes in from the system before")
+    local s = eng.style.sp
+    eq(tie[2] >= sys.signs and tie[2] <= sys.signs + s, true, "it starts just after the clef and key")
+    local x1
+    for i, v in ipairs(tie) do
+      if v == "L" then x1 = tie[i + 1] end
     end
+    eq(x1 - tie[2] >= 1.5 * s, true, "and is as long as a tie: " .. (x1 - tie[2]) / s .. " spaces")
   end
 end)
 
@@ -348,28 +371,6 @@ test(
     )
   end
 )
-
-test("notation layout: a tie into a new system starts after the clef and key, as long as a tie", function()
-  local view = score({ N(67, 0, 4), N(69, 4, 8), N(71, 12, 4) }, 16)
-  paw.commands.exec("notation.bars-per-system 2")
-  local eng = paint(view)
-  local sys = eng.systems[2]
-  eq(sys.first, 3)
-  local engrave = require("notation.engrave")
-  local _, spans = engrave.system_ink(eng.style, view:layout(), sys, eng)
-  local tie
-  for _, op in ipairs(spans.ops) do
-    if op[1] == "P" and op[2][2] < sys.x0 then tie = op[2] end
-  end
-  eq(tie ~= nil, true, "a tie comes in from the system before")
-  local s = eng.style.sp
-  eq(tie[2] >= sys.signs and tie[2] <= sys.signs + s, true, "it starts just after the clef and key")
-  local x1
-  for i, v in ipairs(tie) do
-    if v == "L" then x1 = tie[i + 1] end
-  end
-  eq(x1 - tie[2] >= 1.5 * s, true, "and is as long as a tie: " .. (x1 - tie[2]) / s .. " spaces")
-end)
 
 test("notation layout: zp lays the systems on pages under the title, and export writes PDF, SVG and PNG", function()
   local view, clip = dense()
