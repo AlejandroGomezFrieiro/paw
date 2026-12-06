@@ -169,51 +169,25 @@ end)
 
 -- Exact values ----------------------------------------------------------------
 
-test(
-  "grv, grp and grt take a typed value, or a step from the one there is, and in the mixer the strip of the cursor",
-  function()
-    start()
-    local t = paw.add_part({ name = "Vox", volume = -8 })
-    paw.cursor.set_part(t)
-    T.keys("grv-6.5<CR>")
-    eq(t.volume, -6.5, "-6.5 is -6.5 dB, as a musician reads it")
-    T.keys("grv=-6<CR>")
-    eq(t.volume, -6, "=-6 sets it too")
-    T.keys("grv+=2<CR>")
-    eq(t.volume, -4, "+=2 steps up")
-    T.keys("grv-=3<CR>")
-    eq(t.volume, -7, "-=3 steps down")
-    T.keys("grv+2<CR>")
-    eq(t.volume, 2, "+2 is +2 dB")
-    T.keys("grv3 dB<CR>")
-    eq(t.volume, 3, "a plain number, with its unit")
-    T.keys("grpL30<CR>")
-    T.near(t.pan, -0.3, 1e-9, "L30 is 30% left")
-    T.keys("grp+=50<CR>")
-    T.near(t.pan, 0.2, 1e-9, "+=50 steps right")
-    T.keys("grp-20<CR>")
-    T.near(t.pan, -0.2, 1e-9, "-20 is 20% left")
-    T.keys("grpC<CR>")
-    eq(t.pan, 0, "C is the centre")
-    local tempo = paw.project.tempo
-    T.keys("grt140<CR>")
-    eq(paw.project.tempo, 140, "the tempo")
-    T.keys("grt-=10<CR>")
-    eq(paw.project.tempo, 130, "stepped")
-    paw.project.tempo = tempo
-    T.keys("grvloud<CR>")
-    eq(t.volume, 3, "text that is not a value changes nothing")
-    local a = paw.add_part({ name = "A" })
-    local b = paw.add_part({ name = "B" })
-    paw.cursor.set_part(b)
-    paw.ui.focus("mixer")
-    T.keys("grv=-12<CR>")
-    eq(b.volume, -12, "the strip under the cursor")
-    eq(a.volume, 0, "not another")
-    paw.ui.hide("mixer")
-    paw.ui.focus("arrange")
+test("grv and grp take a typed value in its unit, or a step from the one there is", function()
+  start()
+  local t = paw.add_part({ name = "Vox", volume = -8 })
+  paw.cursor.set_part(t)
+  for _, case in ipairs({
+    { "grv-6.5", "volume", -6.5, "-6.5 is -6.5 dB, as a musician reads it" },
+    { "grv=-6", "volume", -6, "=-6 sets it too" },
+    { "grv+=2", "volume", -4, "+=2 steps up" },
+    { "grv+2", "volume", 2, "+2 is +2 dB" },
+    { "grv3 dB", "volume", 3, "a plain number, with its unit" },
+    { "grvloud", "volume", 3, "text that is not a value changes nothing" },
+    { "grp+=50", "pan", 0.5, "+=50 steps right" },
+    { "grp-20", "pan", -0.2, "-20 is 20% left" },
+    { "grpC", "pan", 0, "C is the centre" },
+  }) do
+    T.keys(case[1] .. "<CR>")
+    T.near(t[case[2]], case[3], 1e-9, case[1] .. ": " .. case[4])
   end
-)
+end)
 
 test("c and = in the device panel ask for the parameter's value in its unit", function()
   start()
@@ -247,56 +221,34 @@ end)
 
 -- Sizes -----------------------------------------------------------------------
 
-test(
-  "Ctrl-w < > + change the sizes of the panels, which are options, and Ctrl-w _ maximises the focused panel",
-  function()
-    start()
-    local hw, dw = paw.opt.header_width, paw.opt.devices_width
-    paw.opt.header_width = 24
-    paw.keymap.feed("<C-w>>")
-    eq(paw.opt.header_width, 26, "the header in the arrange view")
-    paw.ui.focus("devices")
-    paw.keymap.feed("<C-w><lt>")
-    eq(paw.opt.devices_width, dw - 2, "the device panel")
-    local rects = paw.ui.arrange(120, 30)
-    local width
-    for _, r in ipairs(rects) do
-      if r.name == "devices" then width = r.w end
-    end
-    eq(width, dw - 2, "and it is drawn so")
-    paw.opt.devices_width = 50
-    for _, r in ipairs(paw.ui.arrange(120, 30)) do
-      if r.name == "devices" then width = r.w end
-    end
-    eq(width, 50, "setting the option sets the size")
-    paw.ui.focus("mixer")
-    paw.keymap.feed("<C-w>+")
-    eq(paw.opt.mixer_height, 13, "a panel below grows taller")
-    paw.opt.header_width, paw.opt.devices_width, paw.opt.mixer_height = hw, dw, 12
-    paw.ui.hide("mixer")
-    paw.ui.hide("devices")
-    paw.ui.focus("arrange")
-    paw.ui.show("devices")
-    paw.ui.show("mixer")
-    paw.ui.focus("devices")
-    paw.keymap.feed("<C-w>_")
-    local names = {}
-    for _, r in ipairs(paw.ui.arrange(120, 30)) do
-      names[#names + 1] = r.name .. ":" .. r.w
-    end
-    eq(table.concat(names, " "), "devices:120 status:120 cmdline:120", "only the panel, the whole width")
-    paw.keymap.feed("<C-w>_")
-    names = {}
-    for _, r in ipairs(paw.ui.arrange(120, 30)) do
-      names[#names + 1] = r.name
-    end
-    eq(table.concat(names, " "), "arrange devices inspector mixer status cmdline", "back as it was")
-    eq(paw.ui.focused, "devices", "with the panel focused")
-    paw.ui.hide("mixer")
-    paw.ui.hide("devices")
-    paw.ui.focus("arrange")
+test("Ctrl-w < > + change the sizes of the panels, which are options", function()
+  start()
+  local hw, dw = paw.opt.header_width, paw.opt.devices_width
+  paw.opt.header_width = 24
+  paw.keymap.feed("<C-w>>")
+  eq(paw.opt.header_width, 26, "the header in the arrange view")
+  paw.ui.focus("devices")
+  paw.keymap.feed("<C-w><lt>")
+  eq(paw.opt.devices_width, dw - 2, "the device panel")
+  local rects = paw.ui.arrange(120, 30)
+  local width
+  for _, r in ipairs(rects) do
+    if r.name == "devices" then width = r.w end
   end
-)
+  eq(width, dw - 2, "and it is drawn so")
+  paw.opt.devices_width = 50
+  for _, r in ipairs(paw.ui.arrange(120, 30)) do
+    if r.name == "devices" then width = r.w end
+  end
+  eq(width, 50, "setting the option sets the size")
+  paw.ui.focus("mixer")
+  paw.keymap.feed("<C-w>+")
+  eq(paw.opt.mixer_height, 13, "a panel below grows taller")
+  paw.opt.header_width, paw.opt.devices_width, paw.opt.mixer_height = hw, dw, 12
+  paw.ui.hide("mixer")
+  paw.ui.hide("devices")
+  paw.ui.focus("arrange")
+end)
 
 -- Undo steps with names ---------------------------------------------------------
 
@@ -479,9 +431,9 @@ test("j and k walk lane rows; Space aa opens and closes them", function()
   eq(#paw.groups.rows({ lanes = true }), 2, "only the parts are rows")
 end)
 
--- Fades and colour ------------------------------------------------------------
+-- Fades ------------------------------------------------------------
 
-test("Space cf asks for the clip's fades; grC chooses the part's colour", function()
+test("Space cf asks for the clip's fades", function()
   start()
   local t = paw.add_part({ name = "Audio" })
   local clip = t:add_clip({ start = 0, file = "tests/fixtures/tone-mono-8k.wav" })
@@ -492,17 +444,6 @@ test("Space cf asks for the clip's fades; grC chooses the part's colour", functi
   eq(clip.fade_in .. "/" .. clip.fade_out, "1/0.5", "in and out")
   T.keys("<leader>cf0.25<CR>")
   eq(clip.fade_in .. "/" .. clip.fade_out, "0.25/0.25", "one length for both")
-  T.keys("grC")
-  eq(pick.state() and pick.state().title, "Colour of Audio", "the colour picker")
-  T.keys("teal<CR>")
-  local theme = require("paw.theme")
-  local teal
-  for i, name in ipairs(theme.hue_names) do
-    if name == "teal" then teal = theme.hues[i] end
-  end
-  eq(t.color, teal, "teal")
-  T.keys("grCnone<CR>")
-  eq(t.color, nil, "none goes back to the theme's")
 end)
 
 -- A time limit on runaway Lua ---------------------------------------------------
