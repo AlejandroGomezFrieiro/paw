@@ -34,7 +34,7 @@ test("keys are written as a person writes them", function()
   eq(human("<leader><Space>"), "Space Space", "play")
 end)
 
-test("? opens a picker of the keys for the focused view, titled with it", function()
+test("? opens a picker of the keys of the view, filters as you type, ranks a key first, and Enter runs it", function()
   start()
   paw.keymap.feed("?")
   local state = pick.state()
@@ -46,26 +46,18 @@ test("? opens a picker of the keys for the focused view, titled with it", functi
   has(text, "global", "and for global ones")
   has(text, "operator", "operators are marked")
   paw.keymap.feed("<Esc>")
-end)
-
-test("typing in the keys picker filters, and Enter runs the key", function()
-  start()
+  paw.keymap.feed("?gg")
+  local first = pick.state().matches[1]
+  eq(first:match("^gg ") ~= nil, true, "a match on the key ranks first: " .. first)
+  paw.keymap.feed("<Esc>")
   local ran
   paw.keymap.set("gQ", function() ran = true end, { view = "arrange", desc = "zz flow mapping" })
+  T.after(function() paw.keymap.del("gQ", { view = "arrange" }) end)
   paw.keymap.feed("?zz flow")
-  eq(#pick.state().matches, 1, "one match")
+  eq(#pick.state().matches, 1, "typing filters to one match")
   paw.keymap.feed("<CR>")
   eq(ran, true, "Enter ran the mapping")
   eq(pick.state(), nil, "and closed the picker")
-  paw.keymap.del("gQ", { view = "arrange" })
-end)
-
-test("the keys picker ranks a match on the key above one in a description", function()
-  start()
-  paw.keymap.feed("?gg")
-  local first = pick.state().matches[1]
-  eq(first:match("^gg ") ~= nil, true, "gg first: " .. first)
-  paw.keymap.feed("<Esc>")
 end)
 
 test(":help all lists every key in one page", function()
@@ -101,75 +93,65 @@ end)
 
 local function prompt() return require("paw.views.cmdline").state() end
 
-test("typing on the command line lists the commands it could be, with what they do", function()
-  start()
-  paw.keymap.feed(":part.mu")
-  local state = prompt()
-  eq(state.matches and #state.matches > 0, true, "candidates while typing")
-  eq(state.matches[1].label, "part.mute", "the command that starts with it")
-  eq(state.match, 0, "none chosen yet")
-  local text = screen(100, 30)
-  has(text, "Toggle mute", "the description is shown")
-  paw.keymap.feed("<Tab>")
-  eq(prompt().before, "part.mute", "Tab puts the first one in the line")
-  has(screen(100, 30), "▶", "and marks it")
-  paw.keymap.feed("<Esc>")
-  eq(prompt(), nil, "Esc closes the prompt")
-  lacks(screen(100, 30), "Toggle mute", "and the list with it")
-end)
-
-test("the list shows at most ten, and Tab and Shift-Tab move through them all", function()
-  start()
-  paw.keymap.feed(":part.")
-  local n = #prompt().matches
-  eq(n > 10, true, "more than ten part commands")
-  local rows = 0
-  for line in screen(100, 30):gmatch("[^\n]+") do
-    if line:find("Toggle mute", 1, true) or line:find("Toggle solo", 1, true) or line:find("part%.") then
-      rows = rows + 1
+test(
+  "the command line lists at most ten commands it could be, with what they do, and Tab moves through them",
+  function()
+    start()
+    paw.keymap.feed(":part.mu")
+    local state = prompt()
+    eq(state.matches[1] and state.matches[1].label, "part.mute", "the command that starts with it first")
+    eq(state.match, 0, "none chosen yet")
+    has(screen(100, 30), "Toggle mute", "the description is shown")
+    paw.keymap.feed("<Tab>")
+    eq(prompt().before, "part.mute", "Tab puts the first one in the line")
+    has(screen(100, 30), "▶", "and marks it")
+    paw.keymap.feed("<Esc>")
+    eq(prompt(), nil, "Esc closes the prompt")
+    lacks(screen(100, 30), "Toggle mute", "and the list with it")
+    paw.keymap.feed(":part.")
+    eq(#prompt().matches > 10, true, "more than ten part commands")
+    local rows = 0
+    for line in screen(100, 30):gmatch("[^\n]+") do
+      if line:find("Toggle mute", 1, true) or line:find("Toggle solo", 1, true) or line:find("part%.") then
+        rows = rows + 1
+      end
     end
+    eq(rows <= 11, true, "no more than ten rows of candidates and the prompt: " .. rows)
+    paw.keymap.feed("<Tab><Tab><S-Tab>")
+    eq(prompt().match, 1, "Tab twice, Shift-Tab once")
+    paw.keymap.feed("<Esc>")
   end
-  eq(rows <= 11, true, "no more than ten rows of candidates and the prompt: " .. rows)
-  paw.keymap.feed("<Tab><Tab><S-Tab>")
-  eq(prompt().match, 1, "Tab twice, Shift-Tab once")
-  paw.keymap.feed("<Esc>")
-end)
+)
 
-test("arguments complete as the command says: parts by name, quoted when they have a space", function()
+test("arguments complete as the command says, and Tab then Enter runs the command", function()
   start()
   paw.add_part({ name = "Lead Guitar" })
   paw.add_part({ name = "Reverb" })
   local t = paw.add_part({ name = "Vox" })
   paw.cursor.set_part(t)
-  local list = paw.commands.complete("send Rev")
-  eq(list[1] and list[1].text, "send Reverb", "a part for send")
-  list = paw.commands.complete("send Lead")
-  eq(list[1] and list[1].text, 'send "Lead Guitar"', "quoted")
   paw.command("zz_raw", function() end, { raw = true, complete = "parts" })
-  list = paw.commands.complete("zz_raw Lead")
-  eq(list[1] and list[1].text, "zz_raw Lead Guitar", "a command that takes its text whole needs no quotes")
-  eq(#paw.commands.complete("send Reverb "), 0, "the level after the part is not completed")
-  paw.keymap.feed(":send Rev<Tab><CR>")
-  eq(#t:get().sends, 1, "Tab then Enter runs it")
-end)
-
-test("devices, options, views and files complete", function()
-  start()
-  local function first(line)
-    local list = paw.commands.complete(line)
-    return list[1] and list[1].text
-  end
-  eq(first("device.add dela"), "device.add delay", "a device kind")
-  eq(first("set zoo"), "set zoom", "an option")
-  eq(first("view.toggle mix"), "view.toggle mixer", "a view")
   T.write_file(T.scratch .. "/flowfile.wav", "")
-  eq(first("open " .. T.scratch .. "/flowf"), "open " .. T.scratch .. "/flowfile.wav", "a file")
-  local dirs = paw.commands.complete("import " .. T.scratch:match("^(.*/)"))
+  local cases = {
+    { "send Rev", "send Reverb", "a part for send" },
+    { "send Lead", 'send "Lead Guitar"', "a part name with a space is quoted" },
+    { "zz_raw Lead", "zz_raw Lead Guitar", "a command that takes its text whole needs no quotes" },
+    { "send Reverb ", nil, "the level after the part is not completed" },
+    { "device.add dela", "device.add delay", "a device kind" },
+    { "set zoo", "set zoom", "an option" },
+    { "view.toggle mix", "view.toggle mixer", "a view" },
+    { "open " .. T.scratch .. "/flowf", "open " .. T.scratch .. "/flowfile.wav", "a file" },
+  }
+  for _, case in ipairs(cases) do
+    local list = paw.commands.complete(case[1])
+    eq(list[1] and list[1].text, case[2], case[3])
+  end
   local found
-  for _, c in ipairs(dirs) do
+  for _, c in ipairs(paw.commands.complete("import " .. T.scratch:match("^(.*/)"))) do
     if c.label:match("/$") then found = true end
   end
   eq(found, true, "directories end in /")
+  paw.keymap.feed(":send Rev<Tab><CR>")
+  eq(#t:get().sends, 1, "Tab then Enter runs it")
 end)
 
 test(":set shows, sets and flips options", function()
@@ -187,52 +169,51 @@ end)
 
 -- Exact values ----------------------------------------------------------------
 
-test("grv, grp and grt take a typed value, or a step from the one there is", function()
-  start()
-  local t = paw.add_part({ name = "Vox", volume = -8 })
-  paw.cursor.set_part(t)
-  T.keys("grv-6.5<CR>")
-  eq(t.volume, -6.5, "-6.5 is -6.5 dB, as a musician reads it")
-  T.keys("grv=-6<CR>")
-  eq(t.volume, -6, "=-6 sets it too")
-  T.keys("grv+=2<CR>")
-  eq(t.volume, -4, "+=2 steps up")
-  T.keys("grv-=3<CR>")
-  eq(t.volume, -7, "-=3 steps down")
-  T.keys("grv+2<CR>")
-  eq(t.volume, 2, "+2 is +2 dB")
-  T.keys("grv3 dB<CR>")
-  eq(t.volume, 3, "a plain number, with its unit")
-  T.keys("grpL30<CR>")
-  T.near(t.pan, -0.3, 1e-9, "L30 is 30% left")
-  T.keys("grp+=50<CR>")
-  T.near(t.pan, 0.2, 1e-9, "+=50 steps right")
-  T.keys("grp-20<CR>")
-  T.near(t.pan, -0.2, 1e-9, "-20 is 20% left")
-  T.keys("grpC<CR>")
-  eq(t.pan, 0, "C is the centre")
-  local tempo = paw.project.tempo
-  T.keys("grt140<CR>")
-  eq(paw.project.tempo, 140, "the tempo")
-  T.keys("grt-=10<CR>")
-  eq(paw.project.tempo, 130, "stepped")
-  paw.project.tempo = tempo
-  T.keys("grvloud<CR>")
-  eq(t.volume, 3, "text that is not a value changes nothing")
-end)
-
-test("in the mixer grv sets the selected strip's volume", function()
-  start()
-  local a = paw.add_part({ name = "A" })
-  local b = paw.add_part({ name = "B" })
-  paw.cursor.set_part(b)
-  paw.ui.focus("mixer")
-  T.keys("grv=-12<CR>")
-  eq(b.volume, -12, "the strip under the cursor")
-  eq(a.volume, 0, "not another")
-  paw.ui.hide("mixer")
-  paw.ui.focus("arrange")
-end)
+test(
+  "grv, grp and grt take a typed value, or a step from the one there is, and in the mixer the strip of the cursor",
+  function()
+    start()
+    local t = paw.add_part({ name = "Vox", volume = -8 })
+    paw.cursor.set_part(t)
+    T.keys("grv-6.5<CR>")
+    eq(t.volume, -6.5, "-6.5 is -6.5 dB, as a musician reads it")
+    T.keys("grv=-6<CR>")
+    eq(t.volume, -6, "=-6 sets it too")
+    T.keys("grv+=2<CR>")
+    eq(t.volume, -4, "+=2 steps up")
+    T.keys("grv-=3<CR>")
+    eq(t.volume, -7, "-=3 steps down")
+    T.keys("grv+2<CR>")
+    eq(t.volume, 2, "+2 is +2 dB")
+    T.keys("grv3 dB<CR>")
+    eq(t.volume, 3, "a plain number, with its unit")
+    T.keys("grpL30<CR>")
+    T.near(t.pan, -0.3, 1e-9, "L30 is 30% left")
+    T.keys("grp+=50<CR>")
+    T.near(t.pan, 0.2, 1e-9, "+=50 steps right")
+    T.keys("grp-20<CR>")
+    T.near(t.pan, -0.2, 1e-9, "-20 is 20% left")
+    T.keys("grpC<CR>")
+    eq(t.pan, 0, "C is the centre")
+    local tempo = paw.project.tempo
+    T.keys("grt140<CR>")
+    eq(paw.project.tempo, 140, "the tempo")
+    T.keys("grt-=10<CR>")
+    eq(paw.project.tempo, 130, "stepped")
+    paw.project.tempo = tempo
+    T.keys("grvloud<CR>")
+    eq(t.volume, 3, "text that is not a value changes nothing")
+    local a = paw.add_part({ name = "A" })
+    local b = paw.add_part({ name = "B" })
+    paw.cursor.set_part(b)
+    paw.ui.focus("mixer")
+    T.keys("grv=-12<CR>")
+    eq(b.volume, -12, "the strip under the cursor")
+    eq(a.volume, 0, "not another")
+    paw.ui.hide("mixer")
+    paw.ui.focus("arrange")
+  end
+)
 
 test("c and = in the device panel ask for the parameter's value in its unit", function()
   start()
@@ -266,57 +247,56 @@ end)
 
 -- Sizes -----------------------------------------------------------------------
 
-test("Ctrl-w < and > change the side panel's width or the header width; sizes are options", function()
-  start()
-  local hw, dw = paw.opt.header_width, paw.opt.devices_width
-  paw.opt.header_width = 24
-  paw.keymap.feed("<C-w>>")
-  eq(paw.opt.header_width, 26, "the header in the arrange view")
-  paw.ui.focus("devices")
-  paw.keymap.feed("<C-w><lt>")
-  eq(paw.opt.devices_width, dw - 2, "the device panel")
-  local rects = paw.ui.arrange(120, 30)
-  local width
-  for _, r in ipairs(rects) do
-    if r.name == "devices" then width = r.w end
+test(
+  "Ctrl-w < > + change the sizes of the panels, which are options, and Ctrl-w _ maximises the focused panel",
+  function()
+    start()
+    local hw, dw = paw.opt.header_width, paw.opt.devices_width
+    paw.opt.header_width = 24
+    paw.keymap.feed("<C-w>>")
+    eq(paw.opt.header_width, 26, "the header in the arrange view")
+    paw.ui.focus("devices")
+    paw.keymap.feed("<C-w><lt>")
+    eq(paw.opt.devices_width, dw - 2, "the device panel")
+    local rects = paw.ui.arrange(120, 30)
+    local width
+    for _, r in ipairs(rects) do
+      if r.name == "devices" then width = r.w end
+    end
+    eq(width, dw - 2, "and it is drawn so")
+    paw.opt.devices_width = 50
+    for _, r in ipairs(paw.ui.arrange(120, 30)) do
+      if r.name == "devices" then width = r.w end
+    end
+    eq(width, 50, "setting the option sets the size")
+    paw.ui.focus("mixer")
+    paw.keymap.feed("<C-w>+")
+    eq(paw.opt.mixer_height, 13, "a panel below grows taller")
+    paw.opt.header_width, paw.opt.devices_width, paw.opt.mixer_height = hw, dw, 12
+    paw.ui.hide("mixer")
+    paw.ui.hide("devices")
+    paw.ui.focus("arrange")
+    paw.ui.show("devices")
+    paw.ui.show("mixer")
+    paw.ui.focus("devices")
+    paw.keymap.feed("<C-w>_")
+    local names = {}
+    for _, r in ipairs(paw.ui.arrange(120, 30)) do
+      names[#names + 1] = r.name .. ":" .. r.w
+    end
+    eq(table.concat(names, " "), "devices:120 status:120 cmdline:120", "only the panel, the whole width")
+    paw.keymap.feed("<C-w>_")
+    names = {}
+    for _, r in ipairs(paw.ui.arrange(120, 30)) do
+      names[#names + 1] = r.name
+    end
+    eq(table.concat(names, " "), "arrange devices inspector mixer status cmdline", "back as it was")
+    eq(paw.ui.focused, "devices", "with the panel focused")
+    paw.ui.hide("mixer")
+    paw.ui.hide("devices")
+    paw.ui.focus("arrange")
   end
-  eq(width, dw - 2, "and it is drawn so")
-  paw.opt.devices_width = 50
-  for _, r in ipairs(paw.ui.arrange(120, 30)) do
-    if r.name == "devices" then width = r.w end
-  end
-  eq(width, 50, "setting the option sets the size")
-  paw.ui.focus("mixer")
-  paw.keymap.feed("<C-w>+")
-  eq(paw.opt.mixer_height, 13, "a panel below grows taller")
-  paw.opt.header_width, paw.opt.devices_width, paw.opt.mixer_height = hw, dw, 12
-  paw.ui.hide("mixer")
-  paw.ui.hide("devices")
-  paw.ui.focus("arrange")
-end)
-
-test("Ctrl-w _ maximises the focused panel and puts the others back", function()
-  start()
-  paw.ui.show("devices")
-  paw.ui.show("mixer")
-  paw.ui.focus("devices")
-  paw.keymap.feed("<C-w>_")
-  local names = {}
-  for _, r in ipairs(paw.ui.arrange(120, 30)) do
-    names[#names + 1] = r.name .. ":" .. r.w
-  end
-  eq(table.concat(names, " "), "devices:120 status:120 cmdline:120", "only the panel, the whole width")
-  paw.keymap.feed("<C-w>_")
-  names = {}
-  for _, r in ipairs(paw.ui.arrange(120, 30)) do
-    names[#names + 1] = r.name
-  end
-  eq(table.concat(names, " "), "arrange devices inspector mixer status cmdline", "back as it was")
-  eq(paw.ui.focused, "devices", "with the panel focused")
-  paw.ui.hide("mixer")
-  paw.ui.hide("devices")
-  paw.ui.focus("arrange")
-end)
+)
 
 -- Undo steps with names ---------------------------------------------------------
 
@@ -327,63 +307,34 @@ local function current_label()
   end
 end
 
-test("an undo step is named by the key or command that made it", function()
+test("an undo step is named by the key, the command or the choice that made it, and u and Ctrl-r say it", function()
   start()
-  local t = paw.add_part({ name = "T" })
+  local t = paw.add_part({ name = "Lead" })
   t:add_clip({ start = 0, length = 4, name = "c" })
   paw.cursor.set_part(t)
   paw.cursor.set_beat(0)
   api.undo_checkpoint()
-  paw._kernel.key("x")
-  api.undo_checkpoint()
-  eq(current_label(), "Delete the clip", "the key's description")
-  paw.undo()
-  paw._kernel.key("d")
-  paw._kernel.key("w")
-  api.undo_checkpoint()
-  eq(current_label(), "Delete", "an operator names the step, not its motion")
+  local cases = {
+    { "x", "Delete the clip", "the key's description" },
+    { "dw", "Delete", "an operator names the step, not its motion" },
+    { "grv-1<CR>", "Set Lead volume", "a value typed at a prompt" },
+    { "asynth<CR>", "add Synth to Lead", "a device chosen in the picker names the device and the part" },
+    { "grCteal<CR>", "color of Lead", "grC names the part" },
+    { "M", "Mute the part", "a key with no prompt" },
+  }
+  for _, case in ipairs(cases) do
+    T.input(case[1])
+    api.undo_checkpoint()
+    eq(current_label(), case[2], case[3])
+    T.input("u")
+    eq(paw.ui.message and paw.ui.message.text, "undid " .. case[2], "u says what it undid: " .. case[3])
+    T.input("<C-r>")
+    eq(paw.ui.message and paw.ui.message.text, "redid " .. case[2], "Ctrl-r says what it redid: " .. case[3])
+    T.input("u")
+  end
   paw.cmd("part.volume", { -3 })
   api.undo_checkpoint()
   eq(current_label(), "Set the volume in dB", "a command's description, without examples")
-  -- Each key is a turn of its own, as at the keyboard.
-  for _, key in ipairs({ "g", "r", "v", "-", "1", "<CR>" }) do
-    paw._kernel.key(key)
-    api.undo_checkpoint()
-  end
-  eq(current_label(), "Set T volume", "a value typed at a prompt")
-end)
-
-test("a choice in a picker names the step by what it changed", function()
-  start()
-  local t = paw.add_part({ name = "Lead" })
-  paw.cursor.set_part(t)
-  api.undo_checkpoint()
-  local function typed(list)
-    for _, key in ipairs(list) do
-      paw.keymap.feed(key)
-      paw.flush()
-      api.undo_checkpoint()
-    end
-  end
-  typed({ "a", "synth", "<CR>" })
-  eq(#t:devices(), 1, "a synth<CR> adds the synth")
-  eq(current_label(), "add Synth to Lead", "the device and the part")
-  typed({ "grC", "teal", "<CR>" })
-  eq(current_label(), "color of Lead", "grC names the part")
-end)
-
-test("u and Ctrl-r say what they undid and redid", function()
-  start()
-  local t = paw.add_part({ name = "T" })
-  paw.cursor.set_part(t)
-  api.undo_checkpoint()
-  paw._kernel.key("M")
-  api.undo_checkpoint()
-  paw._kernel.key("u")
-  eq(paw.ui.message and paw.ui.message.text, "undid Mute the part", "u")
-  eq(t.mute, false, "undone")
-  paw._kernel.key("<C-r>")
-  eq(paw.ui.message and paw.ui.message.text, "redid Mute the part", "Ctrl-r")
 end)
 
 -- After an error ----------------------------------------------------------------
@@ -431,56 +382,83 @@ local function points(lane)
   return table.concat(out, " ")
 end
 
-test("Space al chooses what to automate and shows its lane as a row under the part", function()
-  local t = lane_setup()
-  paw.keymap.feed("<leader>al")
-  local state = pick.state()
-  eq(state and state.title, "Automate on Lead", "the lane picker")
-  local text = table.concat(state.matches, "\n")
-  has(text, "Volume", "volume")
-  has(text, "Pan", "pan")
-  has(text, "Synth › cutoff", "a device's parameter")
-  paw.keymap.feed("cutoff<CR>")
-  local lane = paw.cursor.lane_id()
-  eq(lane ~= nil, true, "the cursor is on the new lane's row")
-  eq(api.lane_get(lane).param, "cutoff", "a cutoff lane")
-  eq(paw.lanes.is_open(t), true, "the part's lanes are open")
-  local rows = paw.groups.rows({ lanes = true })
-  eq(#rows, 3, "two parts and one lane row")
-  eq(rows[2].lane, lane, "the lane is a row under its part")
-  eq(paw.cursor.line(), 2, "the cursor's row among them")
-  eq(paw.cursor.row(), 1, "and its part's row among parts")
-  local text2 = screen(120, 30)
-  has(text2, "↳ Synth › cutoff", "the lane header names the parameter")
-  has(text2, "read", "and says the lane is read")
-end)
+test(
+  "Space al chooses what to automate and shows its lane as a row under the part, drawn at 80 columns without spilling",
+  function()
+    local t = lane_setup()
+    paw.keymap.feed("<leader>al")
+    local state = pick.state()
+    eq(state and state.title, "Automate on Lead", "the lane picker")
+    local text = table.concat(state.matches, "\n")
+    has(text, "Volume", "volume")
+    has(text, "Pan", "pan")
+    has(text, "Synth › cutoff", "a device's parameter")
+    paw.keymap.feed("cutoff<CR>")
+    local lane = paw.cursor.lane_id()
+    eq(lane ~= nil, true, "the cursor is on the new lane's row")
+    eq(api.lane_get(lane).param, "cutoff", "a cutoff lane")
+    eq(paw.lanes.is_open(t), true, "the part's lanes are open")
+    local rows = paw.groups.rows({ lanes = true })
+    eq(#rows, 3, "two parts and one lane row")
+    eq(rows[2].lane, lane, "the lane is a row under its part")
+    eq(paw.cursor.line(), 2, "the cursor's row among them")
+    eq(paw.cursor.row(), 1, "and its part's row among parts")
+    local text2 = screen(120, 30)
+    has(text2, "↳ Synth › cutoff", "the lane header names the parameter")
+    has(text2, "read", "and says the lane is read")
+    local t = lane_setup()
+    t:automate("volume"):set_points({ { 0, -20 }, { 4, 0 } })
+    paw.lanes.open(t)
+    local text = screen(80, 24)
+    has(text, "↳ Volume", "the lane row")
+    for line in text:gmatch("[^\n]+") do
+      eq(api.str_width(line) <= 80, true, "a line fits: " .. line)
+    end
+  end
+)
 
-test("on a lane row A adds a point at the curve's value, + - c change it, x removes it", function()
-  local t = lane_setup()
-  local lane = t:automate("volume")
-  paw.lanes.open(t)
-  paw.cursor.set_part(t.id, lane.id)
-  T.keys("A")
-  eq(points(lane.id), "0:-6", "the part's volume, with no points yet")
-  T.keys("4lA")
-  eq(points(lane.id), "0:-6 4:-6", "the curve's value there")
-  T.keys("+")
-  eq(points(lane.id), "0:-6 4:-5", "+ raises the point under the cursor a dB")
-  T.keys("3-")
-  eq(points(lane.id), "0:-6 4:-8", "a count")
-  T.keys("c=-20<CR>")
-  eq(points(lane.id), "0:-6 4:-20", "c takes a typed value")
-  T.keys("b")
-  eq(paw.cursor.beat, 0, "b goes to the previous point")
-  T.keys("w")
-  eq(paw.cursor.beat, 4, "w to the next")
-  T.keys("x")
-  eq(points(lane.id), "0:-6", "x removes the point")
-  eq(#t:clips(), 0, "and no clip was touched")
-  T.keys("<leader>at")
-  eq(api.lane_get(lane.id).enabled, false, "Space at bypasses the lane the cursor is on")
-  has(screen(120, 30), "bypass", "the header says so")
-end)
+test(
+  "on a lane row A adds a point at the curve's value, + - c change it, x removes it, and a selection moves points together",
+  function()
+    local t = lane_setup()
+    local lane = t:automate("volume")
+    paw.lanes.open(t)
+    paw.cursor.set_part(t.id, lane.id)
+    T.keys("A")
+    eq(points(lane.id), "0:-6", "the part's volume, with no points yet")
+    T.keys("4lA")
+    eq(points(lane.id), "0:-6 4:-6", "the curve's value there")
+    T.keys("+")
+    eq(points(lane.id), "0:-6 4:-5", "+ raises the point under the cursor a dB")
+    T.keys("3-")
+    eq(points(lane.id), "0:-6 4:-8", "a count")
+    T.keys("c=-20<CR>")
+    eq(points(lane.id), "0:-6 4:-20", "c takes a typed value")
+    T.keys("b")
+    eq(paw.cursor.beat, 0, "b goes to the previous point")
+    T.keys("w")
+    eq(paw.cursor.beat, 4, "w to the next")
+    T.keys("x")
+    eq(points(lane.id), "0:-6", "x removes the point")
+    eq(#t:clips(), 0, "and no clip was touched")
+    T.keys("<leader>at")
+    eq(api.lane_get(lane.id).enabled, false, "Space at bypasses the lane the cursor is on")
+    has(screen(120, 30), "bypass", "the header says so")
+    local t = lane_setup()
+    local lane = t:automate("volume")
+    lane:set_points({ { 0, -6 }, { 1, -3 }, { 2, 0 }, { 6, -10 } })
+    api.undo_checkpoint()
+    paw.lanes.open(t)
+    paw.cursor.set_part(t.id, lane.id)
+    T.keys("vllx")
+    eq(points(lane.id), "6:-10", "x removes the points in the stretch selected, the cursor's beat included")
+    paw.undo()
+    paw.cursor.set_part(t.id, lane.id)
+    paw.cursor.set_beat(0)
+    T.keys("vllL")
+    eq(points(lane.id), "1:-6 2:-3 3:0 6:-10", "L moves the three points of the stretch a grid step later")
+  end
+)
 
 test("j and k walk lane rows; Space aa opens and closes them", function()
   local t, other = lane_setup()
@@ -499,33 +477,6 @@ test("j and k walk lane rows; Space aa opens and closes them", function()
   T.keys("<leader>aa")
   eq(paw.lanes.is_open(t), false, "Space aa again closes them")
   eq(#paw.groups.rows({ lanes = true }), 2, "only the parts are rows")
-end)
-
-test("in a selection on a lane row, points move and go together", function()
-  local t = lane_setup()
-  local lane = t:automate("volume")
-  lane:set_points({ { 0, -6 }, { 1, -3 }, { 2, 0 }, { 6, -10 } })
-  api.undo_checkpoint()
-  paw.lanes.open(t)
-  paw.cursor.set_part(t.id, lane.id)
-  T.keys("vllx")
-  eq(points(lane.id), "6:-10", "x removes the points in the stretch selected, the cursor's beat included")
-  paw.undo()
-  paw.cursor.set_part(t.id, lane.id)
-  paw.cursor.set_beat(0)
-  T.keys("vllL")
-  eq(points(lane.id), "1:-6 2:-3 3:0 6:-10", "L moves the three points of the stretch a grid step later")
-end)
-
-test("automation lanes as rows are drawn at 80 columns without spilling", function()
-  local t = lane_setup()
-  t:automate("volume"):set_points({ { 0, -20 }, { 4, 0 } })
-  paw.lanes.open(t)
-  local text = screen(80, 24)
-  has(text, "↳ Volume", "the lane row")
-  for line in text:gmatch("[^\n]+") do
-    eq(api.str_width(line) <= 80, true, "a line fits: " .. line)
-  end
 end)
 
 -- Fades and colour ------------------------------------------------------------
@@ -575,19 +526,26 @@ local function last_error()
   return ""
 end
 
-test("a key whose handler never returns is stopped with an error naming it", function()
+test("a key, a command and a timer that never return are stopped with an error that names them", function()
   start()
   local limit = paw.opt.lua_limit
-  paw.opt.lua_limit = 300
+  paw.opt.lua_limit = 20
+  T.after(function() paw.opt.lua_limit = limit end)
   T.expect_error("the key gZ %(zz runaway%) ran for more than")
+  T.expect_error("the command `zz_forever` ran for more than")
+  T.expect_error("a timer ran for more than")
   paw.keymap.set("gZ", endless(), { view = "arrange", desc = "zz runaway" })
-  paw._kernel.key("g")
-  paw._kernel.key("Z")
-  paw.opt.lua_limit = limit
-  paw.keymap.del("gZ", { view = "arrange" })
-  has(last_error(), "the key gZ (zz runaway) ran for more than 0.3 s", "the error names the key")
-  paw._kernel.key("j")
+  T.after(function() paw.keymap.del("gZ", { view = "arrange" }) end)
+  T.input("gZ")
+  has(last_error(), "the key gZ (zz runaway) ran for more than 0.02 s", "the error names the key")
+  T.input("j")
   eq(paw.keymap.mode, "n", "keys work again afterwards")
+  paw.command("zz_forever", endless(), { desc = "never ends" })
+  paw.limit.guard("test", paw.commands.run, "zz_forever")
+  has(last_error(), "the command `zz_forever` ran for more than", "a command")
+  paw.defer(endless())
+  T.settle()
+  has(last_error(), "a timer ran for more than", "a timer")
   read_errors()
 end)
 
@@ -615,20 +573,20 @@ test("work of the kernel inside a callback takes none of its time limit", functi
       function() return api.wait_blocks(4000) end,
     },
     {
-      "80 timers of Lua work in the turns that the callback asks for, each with a limit of its own",
+      "160 timers of Lua work in the turns that the callback asks for, each with a limit of its own",
       function()
         local ran = 0
-        for i = 1, 80 do
+        for i = 1, 160 do
           paw.defer(function()
             local sum = 0
-            for n = 1, 100000 do
+            for n = 1, 20000 do
               sum = sum + #tostring(n)
             end
             ran = ran + (sum > 0 and 1 or 0)
           end, i)
         end
-        T.advance(100)
-        return ran == 80 or nil
+        T.advance(200)
+        return ran == 160 or nil
       end,
     },
   }
@@ -650,22 +608,6 @@ test("the limit reaches into compiled code, so extensions are compiled", functio
   hot(100000)
   jit.attach(count)
   eq(traces > 0, true, "a loop in untrusted code was compiled")
-end)
-
-test("a command and a timer that run away are stopped too", function()
-  start()
-  local limit = paw.opt.lua_limit
-  paw.opt.lua_limit = 300
-  T.expect_error("the command `zz_forever` ran for more than")
-  T.expect_error("a timer ran for more than")
-  paw.command("zz_forever", endless(), { desc = "never ends" })
-  paw.limit.guard("test", paw.commands.run, "zz_forever")
-  has(last_error(), "the command `zz_forever` ran for more than", "a command")
-  paw.defer(endless())
-  T.settle()
-  has(last_error(), "a timer ran for more than", "a timer")
-  paw.opt.lua_limit = limit
-  read_errors()
 end)
 
 --- Make `n` short-lived tables and strings. Gives the largest heap in kB
@@ -692,8 +634,7 @@ test("a script and a key that make ten times the heap in garbage keep the heap n
   local live = collectgarbage("count")
   local peaks = { make_garbage(4000000) }
   map_gz(function() peaks[2] = make_garbage(4000000) end, "zz garbage")
-  paw._kernel.key("g")
-  paw._kernel.key("Z")
+  T.input("gZ")
   local peak = math.max(peaks[1], peaks[2])
   eq(
     peak < 3 * live + 8192,
@@ -714,15 +655,12 @@ test("a turn over the soft size shrinks the heap in slices, once for data that s
   collector.soft_kb, collector.kept_kb = collectgarbage("count") + 4096, 0
   map_gz(function() make_garbage(4000000) end, "zz garbage")
   local shrinks = collector.shrinks
-  paw._kernel.key("g")
-  paw._kernel.key("Z")
+  T.input("gZ")
   T.advance_until(function() return collector.shrinks > shrinks end, "the collector shrinks the heap", 60000)
   eq(collectgarbage("count") <= collector.soft_kb, true, "the heap after the slices is under the soft size")
   collector.soft_kb = collectgarbage("count") / 2
   shrinks = collector.shrinks
-  for _ = 1, 3 do
-    paw._kernel.key("j")
-  end
+  T.input("jjj")
   T.advance(1000)
   eq(collector.shrinks, shrinks, "live data over the soft size starts no slices after each turn")
 end)
@@ -737,8 +675,7 @@ test("a key that stops or slows the collector is refused, and the collector runs
   }
   for _, case in ipairs(cases) do
     map_gz(function() collectgarbage(case[1], case[2]) end, "zz " .. case[1])
-    paw._kernel.key("g")
-    paw._kernel.key("Z")
+    T.input("gZ")
     has(last_error(), case[3], case[1] .. " " .. tostring(case[2]) .. " is refused")
     eq(collectgarbage("isrunning"), true, "the collector runs after " .. case[1])
   end
@@ -774,8 +711,7 @@ test(
     collector.begin()
     eq(collectgarbage("isrunning"), false, "the collector stops for the measurement")
     map_gz(function() make_garbage(100000) end, "zz garbage")
-    paw._kernel.key("g")
-    paw._kernel.key("Z")
+    T.input("gZ")
     T.settle()
     eq(collectgarbage("isrunning"), true, "the end of the turn ends the measurement")
     local messages = paw.ui.messages

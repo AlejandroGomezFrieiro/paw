@@ -233,36 +233,36 @@ end
 
 local MAP = { default = { out = "ks=C1" }, arts = { ["11.0"] = { out = "ks=D1" }, ["11.A"] = { out = "ks=E1" } } }
 
-test("an attribute map sends a keyswitch ahead of its note, only when it changes", function()
-  local t = keyswitched(MAP)
-  eq(t.attr_map.arts["11.0"].out, "ks=D1", "the map reads back")
-  local info = render({ tail = 0, bits = 16, ["end"] = 6 })
-  -- Each note plays what its keyswitch chose, so the keyswitch came first,
-  -- on the note's own frame.
-  for i, key in ipairs({ 24, 26, 26, 26, 28 }) do
-    local l = channel_peaks(info, (i - 1) * 0.5 + 0.05, (i - 1) * 0.5 + 0.4)
-    near(l, key / 100, 2e-3, "note " .. i .. " plays keyswitch " .. key)
+test(
+  "an attribute map sends a keyswitch ahead of its note when it changes, and again where playback starts after it",
+  function()
+    local t = keyswitched(MAP)
+    eq(t.attr_map.arts["11.0"].out, "ks=D1", "the map reads back")
+    local info = render({ tail = 0, bits = 16, ["end"] = 6 })
+    -- Each note plays what its keyswitch chose, so the keyswitch came first,
+    -- on the note's own frame.
+    for i, key in ipairs({ 24, 26, 26, 26, 28 }) do
+      local l = channel_peaks(info, (i - 1) * 0.5 + 0.05, (i - 1) * 0.5 + 0.4)
+      near(l, key / 100, 2e-3, "note " .. i .. " plays keyswitch " .. key)
+    end
+    local _, r = channel_peaks(info, 2.6, 2.9)
+    near(r, 3 / 100, 2e-3, "three keyswitches for three changes")
+    t.attr_map = paw.util.merge(MAP, { send = "every" })
+    _, r = channel_peaks(render({ tail = 0, bits = 16, ["end"] = 6 }), 2.6, 2.9)
+    near(r, 5 / 100, 2e-3, "with send = every, one before every note")
+    t.attr_map = nil
+    eq(t.attr_map, nil, "a map taken away")
+    _, r = channel_peaks(render({ tail = 0, bits = 16, ["end"] = 6 }), 2.6, 2.9)
+    near(r, 0, 1e-4, "and nothing is sent")
+    keyswitched(MAP)
+    -- From the middle of the third note: its keyswitch was sent a note
+    -- before, at beat 1, and the note itself started at beat 2.
+    local info = render({ tail = 0, bits = 16, start = 2.4, ["end"] = 4 })
+    local l, r = channel_peaks(info, 0.01, 0.2)
+    near(l, 26 / 100, 2e-3, "the note sounding plays staccato")
+    near(r, 1 / 100, 2e-3, "told once, where it starts")
   end
-  local _, r = channel_peaks(info, 2.6, 2.9)
-  near(r, 3 / 100, 2e-3, "three keyswitches for three changes")
-  t.attr_map = paw.util.merge(MAP, { send = "every" })
-  _, r = channel_peaks(render({ tail = 0, bits = 16, ["end"] = 6 }), 2.6, 2.9)
-  near(r, 5 / 100, 2e-3, "with send = every, one before every note")
-  t.attr_map = nil
-  eq(t.attr_map, nil, "a map taken away")
-  _, r = channel_peaks(render({ tail = 0, bits = 16, ["end"] = 6 }), 2.6, 2.9)
-  near(r, 0, 1e-4, "and nothing is sent")
-end)
-
-test("an attribute map's keyswitch is sent again where playback starts after it", function()
-  keyswitched(MAP)
-  -- From the middle of the third note: its keyswitch was sent a note
-  -- before, at beat 1, and the note itself started at beat 2.
-  local info = render({ tail = 0, bits = 16, start = 2.4, ["end"] = 4 })
-  local l, r = channel_peaks(info, 0.01, 0.2)
-  near(l, 26 / 100, 2e-3, "the note sounding plays staccato")
-  near(r, 1 / 100, 2e-3, "told once, where it starts")
-end)
+)
 
 test(
   "the map the articulations extension writes plays: a default named by its code, variations, milliseconds",
@@ -351,71 +351,68 @@ local function delayed()
   return t
 end
 
-test("a delay in an attribute map plays its notes that much earlier, and the rest where they are", function()
-  local t = delayed()
-  eq(paw.attr.delay_of(t, paw.attr.m2("11.0")), -100, "the staccato's delay, in milliseconds")
-  eq(paw.attr.delay_of(t, paw.attr.m2("11.4")), -100, "and what falls back to it")
-  eq(paw.attr.delay_of(t, nil), 0, "a note with none is not moved")
-  local info = render({ tail = 0, bits = 16, ["end"] = 4 })
-  near(onset(info, 0), 0, 1e-3, "the plain note on its beat")
-  near(onset(info, 0.5), 0.9, 2e-3, "the staccato a tenth of a second before its beat (1 s)")
-  near(channel_peaks(info, 0.92, 0.98), 0.26, 2e-3, "with its keyswitch before it")
-  -- At another tempo it is still a tenth of a second.
-  paw.project.tempo = 60
-  near(onset(render({ tail = 0, bits = 16, ["end"] = 4 }), 1), 1.9, 2e-3, "a tenth before 2 s at 60 bpm")
-  paw.project.tempo = 120
-  t.attr_map = paw.util.merge(LATE, { delay = 50 })
-  near(onset(render({ tail = 0, bits = 16, ["end"] = 4 }), 0), 0.05, 2e-3, "the map's own delay for the rest")
-  fails(function() t.attr_map = paw.util.merge(LATE, { delay = 5000 }) end, "delay", "milliseconds are checked")
-end)
-
-test("a note moved before where playback starts is started there", function()
-  local t = delayed()
-  -- From between where the staccato is played (0.9 s, beat 1.8) and its beat (2).
-  local info = render({ tail = 0, bits = 16, start = 1.9, ["end"] = 4 })
-  near(onset(info, 0), 0, 1e-3, "sounding from the start of the render")
-  near(channel_peaks(info, 0.01, 0.04), 0.26, 2e-3, "as staccato")
-  -- At the very start of the song.
-  t:clips()[1]:set_note(1, { attr = paw.attr.m2("11.0") })
-  info = render({ tail = 0, bits = 16, ["end"] = 4 })
-  near(onset(info, 0), 0, 1e-3, "a note on the first beat cannot be earlier: it starts at once")
-  near(channel_peaks(info, 0.01, 0.04), 0.26, 2e-3, "with its keyswitch")
-end)
-
-test("a delayed note plays as early live as it renders", function()
-  local t = delayed()
-  paw.flush()
-  paw.transport.seek(0)
-  paw.transport.play()
-  -- The staccato's beat is 2; it should be heard from 1.8 on.
-  -- The playhead is read after the level, so it is at the onset or past it.
-  local heard = T.until_(function()
-    local on = T.level(t) > 0.2
-    local pos = paw.transport.position
-    return pos > 1.2 and on and pos
-  end, "the staccato to be heard")
-  T.stop()
-  eq(heard >= 1.75 and heard < 1.97, true, "heard before its beat, from about 1.8: " .. tostring(heard))
-  -- Going round a loop, every time.
-  paw.transport.loop_start, paw.transport.loop_end = 1, 3
-  paw.transport.loop_enabled = true
-  T.after(function() paw.transport.loop_enabled = false end)
-  paw.transport.seek(1)
-  paw.transport.play()
-  local onsets, was = {}, false
-  T.until_(function()
-    local on = T.level(t) > 0.2
-    local pos = paw.transport.position
-    -- (What the meter still shows from before is passed over.)
-    if on and not was and pos > 1.5 then onsets[#onsets + 1] = pos end
-    was = on
-    return #onsets >= 3
-  end, "the staccato to be heard three times round")
-  T.stop()
-  for i, pos in ipairs(onsets) do
-    eq(pos >= 1.75 and pos < 1.97, true, "round " .. i .. " before its beat: " .. tostring(pos))
+test(
+  "a delay in an attribute map plays its notes earlier, live as in a render, and a note moved before the start of playback starts there",
+  function()
+    local t = delayed()
+    eq(paw.attr.delay_of(t, paw.attr.m2("11.0")), -100, "the staccato's delay, in milliseconds")
+    eq(paw.attr.delay_of(t, paw.attr.m2("11.4")), -100, "and what falls back to it")
+    eq(paw.attr.delay_of(t, nil), 0, "a note with none is not moved")
+    local info = render({ tail = 0, bits = 16, ["end"] = 4 })
+    near(onset(info, 0), 0, 1e-3, "the plain note on its beat")
+    near(onset(info, 0.5), 0.9, 2e-3, "the staccato a tenth of a second before its beat (1 s)")
+    near(channel_peaks(info, 0.92, 0.98), 0.26, 2e-3, "with its keyswitch before it")
+    -- At another tempo it is still a tenth of a second.
+    paw.project.tempo = 60
+    near(onset(render({ tail = 0, bits = 16, ["end"] = 4 }), 1), 1.9, 2e-3, "a tenth before 2 s at 60 bpm")
+    paw.project.tempo = 120
+    t.attr_map = paw.util.merge(LATE, { delay = 50 })
+    near(onset(render({ tail = 0, bits = 16, ["end"] = 4 }), 0), 0.05, 2e-3, "the map's own delay for the rest")
+    fails(function() t.attr_map = paw.util.merge(LATE, { delay = 5000 }) end, "delay", "milliseconds are checked")
+    local t = delayed()
+    -- From between where the staccato is played (0.9 s, beat 1.8) and its beat (2).
+    local info = render({ tail = 0, bits = 16, start = 1.9, ["end"] = 4 })
+    near(onset(info, 0), 0, 1e-3, "sounding from the start of the render")
+    near(channel_peaks(info, 0.01, 0.04), 0.26, 2e-3, "as staccato")
+    -- At the very start of the song.
+    t:clips()[1]:set_note(1, { attr = paw.attr.m2("11.0") })
+    info = render({ tail = 0, bits = 16, ["end"] = 4 })
+    near(onset(info, 0), 0, 1e-3, "a note on the first beat cannot be earlier: it starts at once")
+    near(channel_peaks(info, 0.01, 0.04), 0.26, 2e-3, "with its keyswitch")
+    local t = delayed()
+    paw.flush()
+    paw.transport.seek(0)
+    paw.transport.play()
+    -- The staccato's beat is 2; it should be heard from 1.8 on.
+    -- The playhead is read after the level, so it is at the onset or past it.
+    local heard = T.until_(function()
+      local on = T.level(t) > 0.2
+      local pos = paw.transport.position
+      return pos > 1.2 and on and pos
+    end, "the staccato to be heard")
+    T.stop()
+    eq(heard >= 1.75 and heard < 1.97, true, "heard before its beat, from about 1.8: " .. tostring(heard))
+    -- Going round a loop, every time.
+    paw.transport.loop_start, paw.transport.loop_end = 1, 3
+    paw.transport.loop_enabled = true
+    T.after(function() paw.transport.loop_enabled = false end)
+    paw.transport.seek(1)
+    paw.transport.play()
+    local onsets, was = {}, false
+    T.until_(function()
+      local on = T.level(t) > 0.2
+      local pos = paw.transport.position
+      -- (What the meter still shows from before is passed over.)
+      if on and not was and pos > 1.5 then onsets[#onsets + 1] = pos end
+      was = on
+      return #onsets >= 3
+    end, "the staccato to be heard three times round")
+    T.stop()
+    for i, pos in ipairs(onsets) do
+      eq(pos >= 1.75 and pos < 1.97, true, "round " .. i .. " before its beat: " .. tostring(pos))
+    end
   end
-end)
+)
 
 test("a note played live with an attribute is preceded by what the map sends", function()
   local t = keyswitched(MAP)
@@ -492,7 +489,7 @@ test("a plugin an extension ships is found once its directory is added, plays at
   eq(said[4], "  the instrument calls this key Staccato", "K says so too")
 end)
 
-test("the piano roll writes a note's articulation on it, and K names it", function()
+test("the piano roll writes a note's articulation and K names it, and Ex matches and sets it by its code", function()
   fresh()
   local t = paw.add_part({ name = "Strings" })
   local clip = t:add_clip({ start = 0, length = 4, notes = { { pitch = "C4", start = 0, length = 2, attr = PIZZ } } })
@@ -514,9 +511,6 @@ test("the piano roll writes a note's articulation on it, and K names it", functi
     if n.role == "note" and n.props.label == "pz" then named = n end
   end
   eq(named ~= nil, true, "the window's note says it too")
-end)
-
-test("Ex matches and sets a note's articulation by its code", function()
   fresh()
   local t = paw.add_part({ name = "Strings" })
   local clip = t:add_clip({

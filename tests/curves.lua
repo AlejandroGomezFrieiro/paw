@@ -109,69 +109,66 @@ test("curves in cells are connected sextants, and steep jumps have no gaps", fun
   eq(ok, true, "and lines")
 end)
 
-test("every kind of curve reads and writes through its address", function()
-  start()
-  local t = paw.add_part({ name = "Lead" })
-  local lane = t:automate("pan")
-  local c = curves.target(paw.address.lane(lane.id))
-  c.write({ { beat = 0, value = -1 }, { beat = 4, value = 1, shape = "hold" } })
-  eq(beats(c.points()), "0 4", "a lane's points")
-  eq(c.points()[2].shape, "hold", "and the shape of the stretch that leaves a point")
+test(
+  "every kind of curve reads and writes through its address, plays as drawn, and writes a shape it lacks as steps",
+  function()
+    start()
+    local t = paw.add_part({ name = "Lead" })
+    local lane = t:automate("pan")
+    local c = curves.target(paw.address.lane(lane.id))
+    c.write({ { beat = 0, value = -1 }, { beat = 4, value = 1, shape = "hold" } })
+    eq(beats(c.points()), "0 4", "a lane's points")
+    eq(c.points()[2].shape, "hold", "and the shape of the stretch that leaves a point")
 
-  local d = t:add_device("synth")
-  local p = curves.target(paw.address.param(d.id, "cutoff"))
-  eq(#p.points(), 0, "a parameter with no lane is flat")
-  eq(d:lane("cutoff"), nil, "and has no lane until it is written")
-  p.write({ { beat = 2, value = p.min } })
-  eq(d:lane("cutoff") ~= nil, true, "its first point makes the lane")
+    local d = t:add_device("synth")
+    local p = curves.target(paw.address.param(d.id, "cutoff"))
+    eq(#p.points(), 0, "a parameter with no lane is flat")
+    eq(d:lane("cutoff"), nil, "and has no lane until it is written")
+    p.write({ { beat = 2, value = p.min } })
+    eq(d:lane("cutoff") ~= nil, true, "its first point makes the lane")
 
-  local clip = t:add_clip({ start = 8, length = 8, notes = { { pitch = 60, start = 0, length = 4 } } })
-  local cc = curves.target(paw.address.clip(clip.id) .. "/control/cc/74")
-  cc.write({ { beat = 8, value = 0 }, { beat = 10, value = 1 } })
-  local moves = api.clip_controls(clip.id)
-  eq(#moves, 2, "a controller's moves")
-  eq(moves[2].start, 2, "kept from the clip's start, read in the project's beats")
-  eq(cc.format(1), "127", "and shown from 0 to 127")
-  local own = curves.target(paw.address.clip(clip.id) .. "/control/pressure#key=60")
-  own.write({ { beat = 8, value = 0.5 } })
-  eq(#own.points(), 1, "a note's own pressure")
-  eq(#curves.target(paw.address.clip(clip.id) .. "/control/pressure").points(), 0, "is not the channel's")
+    local clip = t:add_clip({ start = 8, length = 8, notes = { { pitch = 60, start = 0, length = 4 } } })
+    local cc = curves.target(paw.address.clip(clip.id) .. "/control/cc/74")
+    cc.write({ { beat = 8, value = 0 }, { beat = 10, value = 1 } })
+    local moves = api.clip_controls(clip.id)
+    eq(#moves, 2, "a controller's moves")
+    eq(moves[2].start, 2, "kept from the clip's start, read in the project's beats")
+    eq(cc.format(1), "127", "and shown from 0 to 127")
+    local own = curves.target(paw.address.clip(clip.id) .. "/control/pressure#key=60")
+    own.write({ { beat = 8, value = 0.5 } })
+    eq(#own.points(), 1, "a note's own pressure")
+    eq(#curves.target(paw.address.clip(clip.id) .. "/control/pressure").points(), 0, "is not the channel's")
 
-  local tempo = curves.target("paw://tempo")
-  tempo.write({ { beat = 0, value = 100, shape = "linear" }, { beat = 8, value = 140, shape = "hold" } })
-  local mid = paw.tempo.at(4)
-  eq(mid > 110 and mid < 130, true, "the tempo ramps where its stretch is straight")
-  eq(paw.tempo.at(12), 140, "and holds after")
-  eq(curves.target("paw://part/1/send/2"), nil, "a send is not a curve yet")
-end)
-
-test("a lane's held and smooth stretches are played as drawn", function()
-  start()
-  local t = paw.add_part({ name = "Pad" })
-  local lane = t:automate("volume")
-  local c = curves.target(paw.address.lane(lane.id))
-  c.write({
-    { beat = 0, value = -24, shape = "hold" },
-    { beat = 4, value = 0, shape = "smooth" },
-    { beat = 8, value = -12 },
-  })
-  near(api.lane_value_at(lane.id, 3.9), -24, 1e-9, "a held value jumps at the next point")
-  near(api.lane_value_at(lane.id, 6), -6, 1e-6, "a smooth stretch is half way at its middle")
-  near(curves.value_at(c.points(), 5), api.lane_value_at(lane.id, 5), 1e-3, "and the editor draws what plays")
-  lane:set_points({ { 0, -24 }, { 2, -12 }, { 8, -12 } })
-  local shapes = api.lane_shapes(lane.id)
-  eq(#shapes .. " " .. shapes[1].shape, "1 hold", "a shape goes with the point it leaves from")
-end)
-
-test("a shape a curve lacks is written as the steps it plays as", function()
-  start()
-  local t = paw.add_part({ name = "Lead" })
-  local clip = t:add_clip({ start = 0, length = 4, notes = {} })
-  local cc = curves.target(paw.address.clip(clip.id) .. "/control/cc/1")
-  cc.write(curves.fit(cc, { { beat = 0, value = 0, shape = "linear" }, { beat = 1, value = 1 } }))
-  eq(#cc.points(), 17, "a ramp of a controller is a move every sixteenth of a beat")
-  near(cc.points()[9].value, 0.5, 1e-9, "on the line")
-end)
+    local tempo = curves.target("paw://tempo")
+    tempo.write({ { beat = 0, value = 100, shape = "linear" }, { beat = 8, value = 140, shape = "hold" } })
+    local mid = paw.tempo.at(4)
+    eq(mid > 110 and mid < 130, true, "the tempo ramps where its stretch is straight")
+    eq(paw.tempo.at(12), 140, "and holds after")
+    eq(curves.target("paw://part/1/send/2"), nil, "a send is not a curve yet")
+    start()
+    local t = paw.add_part({ name = "Pad" })
+    local lane = t:automate("volume")
+    local c = curves.target(paw.address.lane(lane.id))
+    c.write({
+      { beat = 0, value = -24, shape = "hold" },
+      { beat = 4, value = 0, shape = "smooth" },
+      { beat = 8, value = -12 },
+    })
+    near(api.lane_value_at(lane.id, 3.9), -24, 1e-9, "a held value jumps at the next point")
+    near(api.lane_value_at(lane.id, 6), -6, 1e-6, "a smooth stretch is half way at its middle")
+    near(curves.value_at(c.points(), 5), api.lane_value_at(lane.id, 5), 1e-3, "and the editor draws what plays")
+    lane:set_points({ { 0, -24 }, { 2, -12 }, { 8, -12 } })
+    local shapes = api.lane_shapes(lane.id)
+    eq(#shapes .. " " .. shapes[1].shape, "1 hold", "a shape goes with the point it leaves from")
+    start()
+    local t = paw.add_part({ name = "Lead" })
+    local clip = t:add_clip({ start = 0, length = 4, notes = {} })
+    local cc = curves.target(paw.address.clip(clip.id) .. "/control/cc/1")
+    cc.write(curves.fit(cc, { { beat = 0, value = 0, shape = "linear" }, { beat = 1, value = 1 } }))
+    eq(#cc.points(), 17, "a ramp of a controller is a move every sixteenth of a beat")
+    near(cc.points()[9].value, 0.5, 1e-9, "on the line")
+  end
+)
 
 -- The buffer -------------------------------------------------------------------------
 
@@ -265,7 +262,7 @@ end)
 
 -- Keys -------------------------------------------------------------------------------
 
-test("points are words: w b move between them, x removes, + raises, o adds at the cursor", function()
+test("points are words that w b x + o act on, ~ gives a stretch its shape, and ] [ bend a smooth one", function()
   start()
   local _, lane = lane_with({ { 0, -12 }, { 2, -6 }, { 4, 0 } })
   keys("w")
@@ -285,9 +282,6 @@ test("points are words: w b move between them, x removes, + raises, o adds at th
   near(points[2][2], -10, 1e-9, "at its value, two steps up")
   keys("u")
   eq(#lane:points(), 2, "one undo step")
-end)
-
-test("~ gives a stretch its shape, and ] [ bend a smooth one", function()
   start()
   local _, lane = lane_with({ { 0, -12 }, { 4, 0 } })
   keys("~")
@@ -330,73 +324,73 @@ test("insert mode draws the value as the cursor moves and writes it on Esc as on
   eq(#lane:points(), 2, "undone whole")
 end)
 
-test("a selection's points are deleted, moved, raised, smoothed and quantized", function()
-  start()
-  local _, lane = lane_with({ { 0, 0 }, { 1, -6 }, { 2, 0 }, { 3, -6 }, { 4, 0 } })
-  keys("vllllllll+")
-  near(lane:points()[2][2], -5, 1e-9, "+ raises the points selected")
-  keys("<Esc>0vllllllllgs")
-  near(lane:points()[2][2], -2, 1e-9, "gs smooths them")
-  near(lane:points()[4][2], -6, 1e-9, "and not the rest")
-  keys("<Esc>0wvllL")
-  eq(lane:points()[2][1], 1.25, "L moves them a grid step later")
-  keys("<Esc>0v$gq")
-  eq(lane:points()[2][1], 1.25, "on the grid already")
-  editor.current().state.grid = 1
-  keys("<Esc>0v$gq")
-  eq(beats(curves.target(paw.address.lane(lane.id)).points()), "0 1 2 3 4", "gq quantizes to the window's grid")
-  keys("<Esc>0wvd")
-  eq(#lane:points(), 4, "d deletes")
-  keys("$lp")
-  eq(beats(curves.target(paw.address.lane(lane.id)).points()), "0 2 3 4 5", "p puts them at the cursor")
-end)
-
-test("gS thins a curve drawn finely and keeps its shape", function()
-  start()
-  local points = {}
-  for i = 0, 32 do
-    points[#points + 1] = { i / 8, i <= 16 and -24 + i or -8 }
+test(
+  "a selection's points are deleted, moved, raised, smoothed and quantized, and gS thins a curve and keeps its shape",
+  function()
+    start()
+    local _, lane = lane_with({ { 0, 0 }, { 1, -6 }, { 2, 0 }, { 3, -6 }, { 4, 0 } })
+    keys("vllllllll+")
+    near(lane:points()[2][2], -5, 1e-9, "+ raises the points selected")
+    keys("<Esc>0vllllllllgs")
+    near(lane:points()[2][2], -2, 1e-9, "gs smooths them")
+    near(lane:points()[4][2], -6, 1e-9, "and not the rest")
+    keys("<Esc>0wvllL")
+    eq(lane:points()[2][1], 1.25, "L moves them a grid step later")
+    keys("<Esc>0v$gq")
+    eq(lane:points()[2][1], 1.25, "on the grid already")
+    editor.current().state.grid = 1
+    keys("<Esc>0v$gq")
+    eq(beats(curves.target(paw.address.lane(lane.id)).points()), "0 1 2 3 4", "gq quantizes to the window's grid")
+    keys("<Esc>0wvd")
+    eq(#lane:points(), 4, "d deletes")
+    keys("$lp")
+    eq(beats(curves.target(paw.address.lane(lane.id)).points()), "0 2 3 4 5", "p puts them at the cursor")
+    start()
+    local points = {}
+    for i = 0, 32 do
+      points[#points + 1] = { i / 8, i <= 16 and -24 + i or -8 }
+    end
+    local _, lane = lane_with(points)
+    keys("gSS")
+    eq(#lane:points(), 3, "a ramp and a level are three points")
+    near(api.lane_value_at(lane.id, 1), -16, 1e-6, "the same curve")
   end
-  local _, lane = lane_with(points)
-  keys("gSS")
-  eq(#lane:points(), 3, "a ramp and a level are three points")
-  near(api.lane_value_at(lane.id, 1), -16, 1e-6, "the same curve")
-end)
+)
 
-test("g~ draws a wave whose choices step within one undo step", function()
-  start()
-  local _, lane = lane_with({ { 0, -30 } })
-  local before = api.undo_current()
-  paw.keymap.feed("v" .. string.rep("l", 16) .. "g~")
-  eq(require("paw.menu").is_open(), true, "a menu of waves")
-  keys("<CR>")
-  local sine = #lane:points()
-  eq(sine > 4, true, "a sine over the selection")
-  eq(screen():find("[sine]", 1, true) ~= nil, true, "its choices on the bottom line")
-  eq(#api.lane_shapes(lane.id) > 0, true, "smooth stretches on a lane")
-  keys("<C-n>")
-  eq(#api.lane_shapes(lane.id), 0, "the next wave, a triangle, is straight")
-  eq(screen():find("[triangle]", 1, true) ~= nil, true, "and named")
-  keys("<Tab><C-n>")
-  eq(screen():find("[1/8]", 1, true) ~= nil, true, "Tab goes on to the rate")
-  keys("<C-y>")
-  eq(screen():find("[1/8]", 1, true), nil, "Ctrl-y keeps it")
-  keys("u")
-  eq(api.undo_current(), before, "the wave and its choices are one undo step")
-end)
-
-test(":curve.generate makes a wave by name, rate and depth", function()
-  start()
-  local _, lane = lane_with({ { 0, -24 } })
-  paw.keymap.feed("v" .. string.rep("l", 8))
-  paw.commands.exec("curve.generate square rate=1 depth=0.5")
-  keys("<Esc>")
-  local c = curves.target(paw.address.lane(lane.id))
-  eq(c.points()[1].shape, "hold", "a square holds")
-  local hi, lo = c.points()[1].value, c.points()[2].value
-  eq(hi > lo, true, "high, then low")
-  near(c.frac(hi) - c.frac(lo), 0.5, 1e-6, "half the height apart")
-end)
+test(
+  "g~ draws a wave whose choices step within one undo step, and :curve.generate makes one by name, rate and depth",
+  function()
+    start()
+    local _, lane = lane_with({ { 0, -30 } })
+    local before = api.undo_current()
+    paw.keymap.feed("v" .. string.rep("l", 16) .. "g~")
+    eq(require("paw.menu").is_open(), true, "a menu of waves")
+    keys("<CR>")
+    local sine = #lane:points()
+    eq(sine > 4, true, "a sine over the selection")
+    eq(screen():find("[sine]", 1, true) ~= nil, true, "its choices on the bottom line")
+    eq(#api.lane_shapes(lane.id) > 0, true, "smooth stretches on a lane")
+    keys("<C-n>")
+    eq(#api.lane_shapes(lane.id), 0, "the next wave, a triangle, is straight")
+    eq(screen():find("[triangle]", 1, true) ~= nil, true, "and named")
+    keys("<Tab><C-n>")
+    eq(screen():find("[1/8]", 1, true) ~= nil, true, "Tab goes on to the rate")
+    keys("<C-y>")
+    eq(screen():find("[1/8]", 1, true), nil, "Ctrl-y keeps it")
+    keys("u")
+    eq(api.undo_current(), before, "the wave and its choices are one undo step")
+    start()
+    local _, lane = lane_with({ { 0, -24 } })
+    paw.keymap.feed("v" .. string.rep("l", 8))
+    paw.commands.exec("curve.generate square rate=1 depth=0.5")
+    keys("<Esc>")
+    local c = curves.target(paw.address.lane(lane.id))
+    eq(c.points()[1].shape, "hold", "a square holds")
+    local hi, lo = c.points()[1].value, c.points()[2].value
+    eq(hi > lo, true, "high, then low")
+    near(c.frac(hi) - c.frac(lo), 0.5, 1e-6, "half the height apart")
+  end
+)
 
 -- The mouse -----------------------------------------------------------------------
 
@@ -472,55 +466,59 @@ end)
 
 -- Windows -----------------------------------------------------------------------
 
-test("a curve opens in a window of its own and draws there", function()
-  start()
-  lane_with({ { 0, -12 }, { 4, 0 } })
-  paw.commands.exec("curve.window")
-  eq(paw.canvas.open_views.curve ~= nil, true, "a window of its own")
-  local lines = {}
-  for _, row in ipairs(api.ui_view_snapshot("curve", 80, 20).rows) do
-    local parts = {}
-    for _, run in ipairs(row) do
-      parts[#parts + 1] = run.text
-    end
-    lines[#lines + 1] = table.concat(parts)
-  end
-  eq(table.concat(lines, "\n"):find("2 points", 1, true) ~= nil, true, "drawn in cells")
-end)
-
-test("in a window of its own the plot is drawn in pixels between the cells' backgrounds and their text", function()
-  start()
-  lane_with({ { 0, -12 }, { 4, 0 } })
-  paw.commands.exec("curve.window")
-  T.after(function() paw.canvas.close("curve") end)
-  local function drawing()
-    local d = paw.canvas.paint("curve", 800, 400, { fresh = true })
-    local kinds, sextants, first_poly, last_back, first_text = {}, 0, nil, 0, nil
-    for i, op in ipairs(d.ops) do
-      kinds[op[1]] = (kinds[op[1]] or 0) + 1
-      if op[1] == "p" and not first_poly then first_poly = i end
-      if op[1] == "m" then
-        if op[8] == "" and not first_text and first_poly then first_text = i end
+test(
+  "a curve opens in a window of its own, where the plot is drawn in pixels between the backgrounds and the text of the cells",
+  function()
+    start()
+    lane_with({ { 0, -12 }, { 4, 0 } })
+    paw.commands.exec("curve.window")
+    eq(paw.canvas.open_views.curve ~= nil, true, "a window of its own")
+    local lines = {}
+    for _, row in ipairs(api.ui_view_snapshot("curve", 80, 20).rows) do
+      local parts = {}
+      for _, run in ipairs(row) do
+        parts[#parts + 1] = run.text
       end
-      -- The window draws the cells' sextants and dots as rectangles smaller than a cell.
-      if op[1] == "r" and op[4] < paw.canvas.cell.w - 0.01 and op[5] < paw.canvas.cell.h - 0.01 then
-        sextants = sextants + 1
-      end
-      if op[1] == "r" and i > 1 and not first_poly then last_back = i end
+      lines[#lines + 1] = table.concat(parts)
     end
-    return kinds, sextants, first_poly, last_back, first_text
+    eq(table.concat(lines, "\n"):find("2 points", 1, true) ~= nil, true, "drawn in cells")
+    start()
+    lane_with({ { 0, -12 }, { 4, 0 } })
+    paw.commands.exec("curve.window")
+    T.after(function() paw.canvas.close("curve") end)
+    local function drawing()
+      local d = paw.canvas.paint("curve", 800, 400, { fresh = true })
+      local kinds, sextants, first_poly, last_back, first_text = {}, 0, nil, 0, nil
+      for i, op in ipairs(d.ops) do
+        kinds[op[1]] = (kinds[op[1]] or 0) + 1
+        if op[1] == "p" and not first_poly then first_poly = i end
+        if op[1] == "m" then
+          if op[8] == "" and not first_text and first_poly then first_text = i end
+        end
+        -- The window draws the cells' sextants and dots as rectangles smaller than a cell.
+        if op[1] == "r" and op[4] < paw.canvas.cell.w - 0.01 and op[5] < paw.canvas.cell.h - 0.01 then
+          sextants = sextants + 1
+        end
+        if op[1] == "r" and i > 1 and not first_poly then last_back = i end
+      end
+      return kinds, sextants, first_poly, last_back, first_text
+    end
+    local kinds, sextants, first_poly, last_back, first_text = drawing()
+    eq((kinds.p or 0) >= 2, true, "the line and the area under it, in pixels")
+    local dots = sextants
+    eq(first_poly > last_back, true, "over the cells' backgrounds")
+    eq(first_text ~= nil and first_text > first_poly, true, "and under their text")
+    paw.opt.graphics = false
+    T.after(function() paw.opt.graphics = true end)
+    kinds, sextants = drawing()
+    eq(kinds.p, nil, "graphics off: cells")
+    eq(
+      sextants > dots + 20,
+      true,
+      string.format("the line in cells there and not with pictures: %d, %d", sextants, dots)
+    )
   end
-  local kinds, sextants, first_poly, last_back, first_text = drawing()
-  eq((kinds.p or 0) >= 2, true, "the line and the area under it, in pixels")
-  local dots = sextants
-  eq(first_poly > last_back, true, "over the cells' backgrounds")
-  eq(first_text ~= nil and first_text > first_poly, true, "and under their text")
-  paw.opt.graphics = false
-  T.after(function() paw.opt.graphics = true end)
-  kinds, sextants = drawing()
-  eq(kinds.p, nil, "graphics off: cells")
-  eq(sextants > dots + 20, true, string.format("the line in cells there and not with pictures: %d, %d", sextants, dots))
-end)
+)
 
 -- Pictures ------------------------------------------------------------------------
 

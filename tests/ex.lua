@@ -53,61 +53,61 @@ local function pitches(clip)
   return table.concat(out, " ")
 end
 
-test("ex: ranges name bars, beats, the cursor, the end, marks and offsets", function()
-  song()
-  local r = ex.range("5,8d")
-  eq(
-    r.from .. "-" .. r.to,
-    paw.time.bar_start(5) .. "-" .. paw.time.bar_start(9),
-    "5,8 is bars 5 to 8, the end of 8 included"
-  )
-  r = ex.range("2.3,2.4y")
-  eq(r.from .. "-" .. r.to, "6-8", "2.3,2.4 is beats 3 and 4 of bar 2")
-  paw.cursor.set_beat(5)
-  r = ex.range(".,.+1d")
-  eq(r.from .. "-" .. r.to, "4-12", "`.` is the cursor's bar, `.+1` the next")
-  r = ex.range("%d")
-  eq(r.from .. "-" .. r.to, "0-12", "% is the whole song, to the end of its last bar")
-  r = ex.range("$d")
-  eq(r.from, 8, "$ is the last bar")
-  paw.cursor.set_beat(2)
-  keys("ma")
-  paw.cursor.set_beat(9)
-  keys("mb")
-  r = ex.range("'a,'bd")
-  eq(r.from .. "-" .. r.to, "2-9", "from mark a up to mark b, exactly")
-  r = ex.range("'ad")
-  eq(r.from .. "-" .. r.to, "0-4", "a mark alone stands for its bar, as for a line in Vim")
-  local _, rest, err = ex.range("'qd")
-  eq(rest, nil, "an unset mark names nothing")
-  eq(err:find("mark q is not set", 1, true) ~= nil, true, "and says which: " .. err)
-  _, _, err = ex.range("8,5d")
-  eq(err:find("`8,5`", 1, true) ~= nil, true, "a backwards range names itself: " .. err)
-  _, _, err = ex.range("3.9d")
-  eq(err:find("no beat 9", 1, true) ~= nil, true, "a beat a bar does not have: " .. err)
-  eq(ex.range("part.mute"), nil, "a command's name is no range")
-  eq(select(2, ex.range("tempo 120")), "tempo 120", "nor is a name that starts with t")
-end)
-
-test("ex: ranges of parts by number, name, all of them and the cursor's, and with time", function()
-  local t, drums = song()
-  local r = ex.range("t2 mute")
-  eq(#r.parts == 1 and r.parts[1], drums.id, "t2 is the second part")
-  r = ex.range("t1,t2 mute")
-  eq(#r.parts, 2, "t1,t2 both")
-  eq(#ex.range("t1,2 mute").parts, 2, "and so is t1,2")
-  eq(#ex.range("t* mute").parts, 2, "t* every part")
-  r = ex.range("t/dru/ solo")
-  eq(r.parts[1], drums.id, "t/dru/ the parts whose names hold it")
-  r = ex.range("t. mute")
-  eq(r.parts[1], t.id, "t. the cursor's part")
-  r = ex.range("t2 1,2d")
-  eq(r.parts[1] .. " " .. r.from .. "-" .. r.to, drums.id .. " 0-8", "parts then time: that time on those parts")
-  local _, _, err = ex.range("t5 mute")
-  eq(err:find("`t5`: there are 2 parts", 1, true) ~= nil, true, err)
-  _, _, err = ex.range("t/Bass/ mute")
-  eq(err:find("no part's name holds `Bass`", 1, true) ~= nil, true, err)
-end)
+test(
+  "ex: ranges name bars, beats, the cursor, the end, marks, offsets and parts by number, name, all and the cursor's",
+  function()
+    song()
+    local r = ex.range("5,8d")
+    eq(
+      r.from .. "-" .. r.to,
+      paw.time.bar_start(5) .. "-" .. paw.time.bar_start(9),
+      "5,8 is bars 5 to 8, the end of 8 included"
+    )
+    r = ex.range("2.3,2.4y")
+    eq(r.from .. "-" .. r.to, "6-8", "2.3,2.4 is beats 3 and 4 of bar 2")
+    paw.cursor.set_beat(5)
+    r = ex.range(".,.+1d")
+    eq(r.from .. "-" .. r.to, "4-12", "`.` is the cursor's bar, `.+1` the next")
+    r = ex.range("%d")
+    eq(r.from .. "-" .. r.to, "0-12", "% is the whole song, to the end of its last bar")
+    r = ex.range("$d")
+    eq(r.from, 8, "$ is the last bar")
+    paw.cursor.set_beat(2)
+    keys("ma")
+    paw.cursor.set_beat(9)
+    keys("mb")
+    r = ex.range("'a,'bd")
+    eq(r.from .. "-" .. r.to, "2-9", "from mark a up to mark b, exactly")
+    r = ex.range("'ad")
+    eq(r.from .. "-" .. r.to, "0-4", "a mark alone stands for its bar, as for a line in Vim")
+    local _, rest, err = ex.range("'qd")
+    eq(rest, nil, "an unset mark names nothing")
+    eq(err:find("mark q is not set", 1, true) ~= nil, true, "and says which: " .. err)
+    _, _, err = ex.range("8,5d")
+    eq(err:find("`8,5`", 1, true) ~= nil, true, "a backwards range names itself: " .. err)
+    _, _, err = ex.range("3.9d")
+    eq(err:find("no beat 9", 1, true) ~= nil, true, "a beat a bar does not have: " .. err)
+    eq(ex.range("part.mute"), nil, "a command's name is no range")
+    eq(select(2, ex.range("tempo 120")), "tempo 120", "nor is a name that starts with t")
+    local t, drums = song()
+    r = ex.range("t2 mute")
+    eq(#r.parts == 1 and r.parts[1], drums.id, "t2 is the second part")
+    r = ex.range("t1,t2 mute")
+    eq(#r.parts, 2, "t1,t2 both")
+    eq(#ex.range("t1,2 mute").parts, 2, "and so is t1,2")
+    eq(#ex.range("t* mute").parts, 2, "t* every part")
+    r = ex.range("t/dru/ solo")
+    eq(r.parts[1], drums.id, "t/dru/ the parts whose names hold it")
+    r = ex.range("t. mute")
+    eq(r.parts[1], t.id, "t. the cursor's part")
+    r = ex.range("t2 1,2d")
+    eq(r.parts[1] .. " " .. r.from .. "-" .. r.to, drums.id .. " 0-8", "parts then time: that time on those parts")
+    _, _, err = ex.range("t5 mute")
+    eq(err:find("`t5`: there are 2 parts", 1, true) ~= nil, true, err)
+    _, _, err = ex.range("t/Bass/ mute")
+    eq(err:find("no part's name holds `Bass`", 1, true) ~= nil, true, err)
+  end
+)
 
 test("ex: d empties a range, d! takes the time out, and each line is one undo step named after it", function()
   local t, drums = song()
@@ -146,67 +146,62 @@ test("ex: co copies and m moves a range of bars, over what is there or making ro
   fails(function() paw.commands.exec("1co") end, "needs a place")
 end)
 
-test("ex: :s changes notes that match, the first of each bar, or all with g", function()
-  local t = song()
-  local a = t:clips()[1]
-  run("%s/c4/d4/")
-  eq(pitches(a), "62 61 62 63", "C4 becomes D4")
-  eq(step_name(), ":%s/c4/d4/", "named after the line")
-  paw.undo()
-  a:add_note({ pitch = 60, start = 2.5, length = 0.5 })
-  api.undo_checkpoint()
-  run("1s/c4/d4/")
-  eq(pitches(a):gsub(" ", ","), "62,61,62,60,63", "without g only the first in the bar")
-  paw.undo()
-  run("1s/c4/d4/g")
-  eq(pitches(a):gsub(" ", ","), "62,61,62,62,63", "with g every one")
-  paw.undo()
-  paw.opt.gdefault = true
-  run("1s/c4/d4/")
-  eq(pitches(a):gsub(" ", ","), "62,61,62,62,63", "gdefault turns g round")
-  paw.undo()
-  paw.opt.gdefault = false
-  run("%s/c/e/g")
-  eq(pitches(a):gsub(" ", ","), "64,61,62,64,63", "a pitch without an octave keeps the note's")
-  paw.undo()
-  run("%s/c4|d4/+12/g")
-  eq(pitches(a):gsub(" ", ","), "72,61,74,72,63", "either of two, an octave up")
-end)
-
-test("ex: :s sets velocity and length by field, and an empty replacement removes", function()
-  local _, drums = song()
-  local d = drums:clips()[1]
-  run("%s/vel>100/vel=90/g")
-  local vels = {}
-  for _, n in ipairs(d:notes()) do
-    vels[#vels + 1] = n.velocity
+--- The notes of a clip as "pitch/velocity/length", in their order.
+local function fields(clip)
+  local out = {}
+  for _, n in ipairs(clip:notes()) do
+    out[#out + 1] = n.pitch .. "/" .. n.velocity .. "/" .. n.length
   end
-  eq(vels[3], 90, "vel>100 set to 90")
-  paw.undo()
-  run("%s/vel<40/vel+20 len*2/g")
-  local n = d:notes()[2]
-  eq(n.velocity .. " " .. n.length, "50 2", "a step and a scale")
-  paw.undo()
-  run("%s/vel<40//g")
-  eq(#d:notes(), 3, "nothing after the pattern removes what matched")
-  paw.undo()
-  run("%s#len>=1 vel<40#len=1/8#g")
-  eq(d:notes()[2].length, 0.5, "any delimiter, so that `/` can be in the pattern")
-  paw.undo()
-  fails(function() paw.commands.exec("%s/vel>>3/vel=1/") end, "vel>>3")
-  fails(function() paw.commands.exec("%s/velo>3/vel=1/") end, "velo>3")
-  fails(function() paw.commands.exec("%s/c4/name:x/") end, "sets clips, but the pattern matches notes")
-end)
+  return table.concat(out, " ")
+end
 
-test("ex: :s renames clips by the part of the name that matched", function()
-  local t = song()
-  t:clips()[2].name = "Verse 2"
-  api.undo_checkpoint()
-  run("%s/name:verse/name:Chorus/g")
-  eq(t:clips()[2].name, "Chorus 2", "the matched part is replaced")
-  paw.undo()
-  run("%s/name:verse/name=Bridge/g")
-  eq(t:clips()[2].name, "Bridge", "= sets the whole name")
+--- Rows of `:s`: the line, what to read (`a` the pitches of clip a, `d`
+--- the notes of the drums, `name` the name of the second clip), and what
+--- it reads after the line. `extra` adds a second C4 to bar 1, `gdefault`
+--- sets the option. Each line is one undo step, named after the line.
+local SUBSTITUTE = {
+  { "%s/c4/d4/", "a", "62 61 62 63" },
+  { "1s/c4/d4/", "a", "62 61 62 60 63", extra = true },
+  { "1s/c4/d4/g", "a", "62 61 62 62 63", extra = true },
+  { "1s/c4/d4/", "a", "62 61 62 62 63", extra = true, gdefault = true },
+  { "%s/c/e/g", "a", "64 61 62 64 63", extra = true },
+  { "%s/c4|d4/+12/g", "a", "72 61 74 72 63", extra = true },
+  { "%s/vel>100/vel=90/g", "d", "36/100/1 38/30/1 36/90/1 38/100/1" },
+  { "%s/vel<40/vel+20 len*2/g", "d", "36/100/1 38/50/2 36/120/1 38/100/1" },
+  { "%s/vel<40//g", "d", "36/100/1 36/120/1 38/100/1" },
+  { "%s#len>=1 vel<40#len=1/8#g", "d", "36/100/1 38/30/0.5 36/120/1 38/100/1" },
+  { "%s/name:verse/name:Chorus/g", "name", "Chorus 2" },
+  { "%s/name:verse/name=Bridge/g", "name", "Bridge" },
+}
+
+test("ex: :s changes the notes or the clips that match, as its fields and flags say, one undo step each", function()
+  for _, row in ipairs(SUBSTITUTE) do
+    local t, drums = song()
+    local a = t:clips()[1]
+    t:clips()[2].name = "Verse 2"
+    if row.extra then a:add_note({ pitch = 60, start = 2.5, length = 0.5 }) end
+    api.undo_checkpoint()
+    paw.opt.gdefault = row.gdefault or false
+    local readers = {
+      a = function() return pitches(a) end,
+      d = function() return fields(drums:clips()[1]) end,
+      name = function() return t:clips()[2].name end,
+    }
+    local read = readers[row[2]]
+    local was = read()
+    run(row[1])
+    eq(read(), row[3], row[1])
+    eq(step_name(), ":" .. row[1], row[1] .. " is an undo step named after the line")
+    paw.undo()
+    eq(read(), was, row[1] .. ", then undo")
+  end
+  for _, case in ipairs({
+    { "%s/vel>>3/vel=1/", "vel>>3" },
+    { "%s/velo>3/vel=1/", "velo>3" },
+    { "%s/c4/name:x/", "sets clips, but the pattern matches notes" },
+  }) do
+    fails(function() paw.commands.exec(case[1]) end, case[2], case[1])
+  end
 end)
 
 test("ex: :g runs a command on every match, :v on the others, and with none fills the quickfix list", function()
@@ -277,42 +272,42 @@ test("ex: transpose, quantize, > and j work on ranges", function()
   eq(#t:clips(), 1, ":1,3j joins them")
 end)
 
-test("ex: :quantize moves the notes that play in its bars, and says so when they are on the grid", function()
-  local t = song()
-  local a, c = t:clips()[1], t:clips()[3]
-  -- Clip a plays bar 1 only: a trim of it hides a note at a time of bar 3.
-  a:add_note({ pitch = 72, start = 8.3, length = 0.5 })
-  api.undo_checkpoint()
-  local function hidden() return a:notes()[#a:notes()].start end
-  local steps = #api.undo_tree().states
+test(
+  "ex: :quantize moves the notes that play in its bars of one or several clips, as one undo step, and says so when they are on the grid",
+  function()
+    local t = song()
+    local a, c = t:clips()[1], t:clips()[3]
+    -- Clip a plays bar 1 only: a trim of it hides a note at a time of bar 3.
+    a:add_note({ pitch = 72, start = 8.3, length = 0.5 })
+    api.undo_checkpoint()
+    local function hidden() return a:notes()[#a:notes()].start end
+    local steps = #api.undo_tree().states
 
-  keys(":3quantize 1/4<CR>")
-  local said = paw.ui.messages[#paw.ui.messages].text
-  eq(said, "4 notes on the grid of 1 beat already", "nothing moves")
-  eq(#api.undo_tree().states, steps, "and nothing is an undo step")
+    keys(":3quantize 1/4<CR>")
+    local said = paw.ui.messages[#paw.ui.messages].text
+    eq(said, "4 notes on the grid of 1 beat already", "nothing moves")
+    eq(#api.undo_tree().states, steps, "and nothing is an undo step")
 
-  c:set_note(2, { start = 1.3 })
-  api.undo_checkpoint()
-  keys(":3quantize 1/4<CR>")
-  eq(c:notes()[2].start, 1, "the note of bar 3 off the grid is on it")
-  eq(hidden(), 8.3, "the note that clip a hides is not in bar 3")
-  keys("u")
-  eq(c:notes()[2].start, 1.3, "u gives it back")
-end)
-
-test("ex: :%quantize moves the notes of several clips, and one u gives them all back", function()
-  local t = song()
-  local a, b = t:clips()[1], t:clips()[2]
-  a:set_note(2, { start = 1.1 })
-  b:set_note(4, { start = 3.2 })
-  api.undo_checkpoint()
-  keys(":%quantize 1/16<CR>")
-  eq(a:notes()[2].start, 1, "the note of clip a is on the grid")
-  eq(b:notes()[4].start, 3.25, "and the note of clip b")
-  keys("u")
-  eq(a:notes()[2].start, 1.1, "u gives back the note of clip a")
-  eq(b:notes()[4].start, 3.2, "and the note of clip b")
-end)
+    c:set_note(2, { start = 1.3 })
+    api.undo_checkpoint()
+    keys(":3quantize 1/4<CR>")
+    eq(c:notes()[2].start, 1, "the note of bar 3 off the grid is on it")
+    eq(hidden(), 8.3, "the note that clip a hides is not in bar 3")
+    keys("u")
+    eq(c:notes()[2].start, 1.3, "u gives it back")
+    local t = song()
+    local a, b = t:clips()[1], t:clips()[2]
+    a:set_note(2, { start = 1.1 })
+    b:set_note(4, { start = 3.2 })
+    api.undo_checkpoint()
+    keys(":%quantize 1/16<CR>")
+    eq(a:notes()[2].start, 1, "the note of clip a is on the grid")
+    eq(b:notes()[4].start, 3.25, "and the note of clip b")
+    keys("u")
+    eq(a:notes()[2].start, 1.1, "u gives back the note of clip a")
+    eq(b:notes()[4].start, 3.2, "and the note of clip b")
+  end
+)
 
 test("ex: the notes of a range come in the order of the song: by time, then pitch, then part", function()
   local _, drums = song()
