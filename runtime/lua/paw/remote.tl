@@ -149,7 +149,7 @@ local function sync_relays()
         function(payload: events.Payload, name: string)
           for client, patterns in pairs(subs) do
             if first_match(patterns, name) == pattern then
-              local ok, sent = pcall(api.rpc_push, client, name, payload)
+              local ok, sent = pcall(api.rpc_push, client, name, events.plain(payload))
               if ok and not sent then
                 subs[client] = nil
               end

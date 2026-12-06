@@ -8,6 +8,7 @@ local cursor, transport = paw.cursor, paw.transport
 local keymap, edit = paw.keymap, paw.edit
 local common = require("paw.defaults.common")
 local changes = require("paw.changes")
+local consts = require("paw.types.consts")
 local need_clip = common.need_clip
 
 -- Where play and record start. `paw.opt.play_from = "cursor"` (the
@@ -213,7 +214,7 @@ paw.on("changes", function(list)
   end
   for i = 1, changes.count(list) do
     local part = list.part[i]
-    if list.name[i] == "clip.added" and (part == 0 or armed(part)) then
+    if list.name[i] == "clip.added" and (part == consts.NO_ITEM or armed(part)) then
       local e = changes.payload(list, i)
       sound_take(e, armed)
       midi_take(e, armed)

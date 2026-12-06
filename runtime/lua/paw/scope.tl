@@ -40,6 +40,7 @@
 --
 -- Written in Teal (paw/lang.tl): the build compiles it to Lua.
 local api = require("paw.api")
+local consts = require("paw.types.consts")
 local util = require("paw.util")
 local songmaster = require("paw.songmaster")
 local events = require("paw.events")
@@ -1831,7 +1832,7 @@ events.on(
   function(list: kernel.Changes)
     for i = 1, #list.name do
       if TOUCHES[list.name[i]] then
-        local id = list.part[i] ~= 0 and list.part[i] or list.id[i]
+        local id = list.part[i] ~= consts.NO_ITEM and list.part[i] or list.id[i]
         gens[id] = (gens[id] or 0) + 1
       end
     end

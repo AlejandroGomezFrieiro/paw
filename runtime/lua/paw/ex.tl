@@ -28,6 +28,7 @@
 --
 -- Written in Teal (paw/lang.tl): the build compiles it to Lua.
 local api = require("paw.api")
+local consts = require("paw.types.consts")
 local registry = require("paw.registry")
 local util = require("paw.util")
 local commands = require("paw.commands")
@@ -50,7 +51,7 @@ local type GroupsModule = require("paw.groups")
 local type UiModule = require("paw.ui")
 local editor = require("paw.editor")
 
-local EPS = 1e-9
+local EPS = consts.RANGE_EPS
 local NEAR = 1e-6 -- how near a bar line a beat may be and still count as on it
 
 local type Range = contracts.CommandRange
@@ -1898,11 +1899,12 @@ local function shift(ctx: Context, dir: integer)
   )
 end
 
---- The notes a note command works on: the matches, or those in the range.
+--- Fail with the message for a range that holds no note.
 local function no_notes(r: Range)
   fail("no notes in %s", M.describe(r) ~= "" and M.describe(r) or "the range")
 end
 
+--- The notes a note command works on: the matches, or those in the range.
 local function notes_in(ctx: Context): {Item}
   local r = range_of(ctx, ".")
   local items = M.items(r, "note")

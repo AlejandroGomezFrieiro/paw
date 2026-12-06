@@ -5,7 +5,7 @@ use std::rc::Rc;
 use mlua::{Function, Lua, LuaString, Table, Value as LuaValue};
 use serde_json::Value;
 
-use crate::events::{KernelEvent, ModelEvent};
+use crate::events::{KernelEvent, ModelEvent, NO_ITEM};
 use crate::session::Delivery;
 
 use super::{LuaResult, Shared, from_lua, options, to_lua};
@@ -150,9 +150,9 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
 }
 
 /// The events of a delivery as the columns of `kernel.Changes`. An event
-/// of a clip, a lane or a device puts its `id`, `part` and `stamp` (0 for
-/// none) in the columns and has no payload. Each other event has its
-/// payload in `payload[i]`, and 0 in the columns.
+/// of a clip, a lane or a device puts its `id`, `part` and `stamp`
+/// (`NO_ITEM` for none) in the columns and has no payload. Each other event
+/// has its payload in `payload[i]`, and `NO_ITEM` in the columns.
 fn change_list(lua: &Lua, events: Vec<ModelEvent>) -> mlua::Result<Table> {
     let n = events.len();
     let column = || lua.create_table_with_capacity(n, 0);
@@ -162,10 +162,11 @@ fn change_list(lua: &Lua, events: Vec<ModelEvent>) -> mlua::Result<Table> {
         let i = index + 1;
         restored.raw_set(i, back)?;
         if let Some((name, item)) = event.item() {
+            let column = |value: Option<u64>| value.map_or(Ok(LuaValue::Integer(NO_ITEM)), |v| to_lua(lua, &v));
             names.raw_set(i, name)?;
-            ids.raw_set(i, to_lua(lua, &item.id)?)?;
-            parts.raw_set(i, to_lua(lua, &item.part.unwrap_or(0))?)?;
-            stamps.raw_set(i, to_lua(lua, &item.stamp.unwrap_or(0))?)?;
+            ids.raw_set(i, column(Some(item.id))?)?;
+            parts.raw_set(i, column(item.part)?)?;
+            stamps.raw_set(i, column(item.stamp)?)?;
             continue;
         }
         let LuaValue::Table(tagged) = to_lua(lua, &event)? else {
@@ -177,8 +178,8 @@ fn change_list(lua: &Lua, events: Vec<ModelEvent>) -> mlua::Result<Table> {
             payload.set("restored", true)?;
         }
         payloads.raw_set(i, payload)?;
-        for zero in [&ids, &parts, &stamps] {
-            zero.raw_set(i, 0)?;
+        for none in [&ids, &parts, &stamps] {
+            none.raw_set(i, NO_ITEM)?;
         }
     }
     let list = lua.create_table_with_capacity(0, 6)?;

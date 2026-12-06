@@ -469,6 +469,11 @@ pub(crate) enum KernelEvent {
     ScopeChanged(ScopeChanged),
 }
 
+/// The value of a column of the change list (`paw.api.events_take`) that
+/// has no id, part or stamp. It is not 0, because 0 is the id of the
+/// master: a device of the master has part 0.
+pub(crate) const NO_ITEM: i64 = -1;
+
 impl KernelEvent {
     /// The event that says a view should draw again.
     pub(crate) fn changed() -> KernelEvent {
@@ -478,7 +483,8 @@ impl KernelEvent {
     /// The name and the item of an event of a clip, a lane or a device.
     /// The change list gives these in its columns, with no payload: an edit
     /// of many clips makes no table for each clip. The names are the serde
-    /// names of the variants.
+    /// names of the variants. The match names each variant, so that a new
+    /// variant is a compile error here until it says if it is an item.
     pub(crate) fn item(&self) -> Option<(&'static str, &Item)> {
         use KernelEvent as E;
         Some(match self {
@@ -491,7 +497,15 @@ impl KernelEvent {
             E::DeviceAdded(item) => ("device.added", item),
             E::DeviceChanged(item) => ("device.changed", item),
             E::DeviceRemoved(item) => ("device.removed", item),
-            _ => return None,
+            E::Changed(_) | E::ProjectChanged(_) | E::ProjectLoaded(_) | E::ProjectSaved(_) | E::PartAdded(_) |
+            E::PartChanged(_) | E::PartRemoved(_) | E::PartMoved(_) | E::PartCopied(_) | E::ChainCopied(_) |
+            E::ClipCopied(_) | E::NestCopied(_) | E::CueChanged(_) | E::DeviceReady(_) | E::DeviceStopped(_) |
+            E::DeviceInvalid(_) | E::DeviceStateApplied(_) | E::ParamTouched(_) | E::TransportChanged(_) |
+            E::TransportPlay(_) | E::TransportStop(_) | E::TransportSeek(_) | E::TransportRecord(_) |
+            E::TransportRecorded(_) | E::MidiIn(_) | E::MidiLost(_) | E::MidiReturned(_) | E::EngineStarted(_) |
+            E::AudioLost(_) | E::AudioRestored(_) | E::RenderProgress(_) | E::RenderDone(_) | E::RenderFailed(_) |
+            E::RenderCancelled(_) | E::BakeProgress(_) | E::BakeRendered(_) | E::ClipJobEnded(_) | E::MediaMissing(_) |
+            E::ProcOutput(_) | E::FilesChanged(_) | E::CursorMoved(_) | E::ViewScrolled(_) | E::ScopeChanged(_) => return None,
         })
     }
 }

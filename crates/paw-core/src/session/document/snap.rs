@@ -12,8 +12,8 @@ use crate::model::modifiers::{Placed, QuantizeOptions, quantize};
 use crate::model::{Clip, ClipContent, Id, Project};
 
 /// How near the start of a range a note may start and still be in it, in
-/// beats: the same margin as the Ex line in Lua.
-const EPS: f64 = 1e-9;
+/// beats. The Ex line in Lua reads it as `consts.RANGE_EPS`.
+pub(crate) const RANGE_EPS: f64 = 1e-9;
 
 /// The notes that a range of the Ex line holds: the MIDI clips of `clips`,
 /// or else of `parts` that play in the time of the range, only those of
@@ -61,14 +61,14 @@ struct Selected {
 impl NoteSelection {
     fn meets(&self, clip: &Clip) -> bool {
         match (self.from, self.to) {
-            (Some(from), Some(to)) => clip.start < to && clip.start + clip.length > from - EPS,
+            (Some(from), Some(to)) => clip.start < to && clip.start + clip.length > from - RANGE_EPS,
             _ => true,
         }
     }
 
     fn holds(&self, at: f64, pitch: u8) -> bool {
         let inside = match (self.from, self.to) {
-            (Some(from), Some(to)) => at >= from - EPS && at < to - EPS,
+            (Some(from), Some(to)) => at >= from - RANGE_EPS && at < to - RANGE_EPS,
             _ => true,
         };
         inside && pitch >= self.low.unwrap_or(0) && pitch <= self.high.unwrap_or(u8::MAX)

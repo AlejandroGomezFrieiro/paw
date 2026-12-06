@@ -354,7 +354,29 @@ end
 function M.emit_named<P>(event: M.Event<P>, payload: P)
   sent = sent + 1
   local name = name_of(event)
+  local outer, outer_reason = refused, reason
+  refused, reason = nil, nil
   run(handlers[name], name, payload as Payload)
+  refused, reason = outer, outer_reason
+end
+
+--- The fields of payloads that a metatable makes when a handler first
+--- reads them (`edit.after` makes `changes` so). Weak keys: a payload goes
+--- when no handler holds it.
+local lazy_fields: {Payload: {string}} = setmetatable({}, {__mode = "k"})
+
+--- Mark `fields` of `payload` as made when read: `M.plain` reads them.
+function M.lazy(payload: Payload, fields: {string})
+  lazy_fields[payload] = fields
+end
+
+--- `payload` with each field that `M.lazy` marks made, so that a reader
+--- of the raw table (`paw.api.rpc_push`, serde) sees it.
+function M.plain(payload: Payload): Payload
+  for _, field in ipairs(lazy_fields[payload] or {}) do
+    local _ = (payload as {string: Payload})[field]
+  end
+  return payload
 end
 
 --- Call each handler for `event` (a name, or a descriptor). paw reports a handler that fails, and goes

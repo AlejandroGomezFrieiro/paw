@@ -5,6 +5,7 @@
 --
 -- Written in Teal (paw/lang.tl): the build compiles it to Lua.
 local kernel = require("paw.events.kernel")
+local consts = require("paw.types.consts")
 
 local record M
 end
@@ -23,10 +24,10 @@ function M.payload(list: kernel.Changes, i: integer): kernel.Payload
     return payload
   end
   local item: kernel.Item = {id = list.id[i]}
-  if list.part[i] ~= 0 then
+  if list.part[i] ~= consts.NO_ITEM then
     item.part = list.part[i]
   end
-  if list.stamp[i] ~= 0 then
+  if list.stamp[i] ~= consts.NO_ITEM then
     item.stamp = list.stamp[i]
   end
   if list.restored[i] then

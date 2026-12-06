@@ -53,36 +53,108 @@ test("edit.before and edit.after hear what a turn changed, once, as one undo ste
   eq(paw.part("Heard"), nil, "the edit was one step")
 end)
 
-test(
-  "an edit of many clips comes as one change list, and paw makes the payload of an event only for a listener of its name",
-  function()
-    T.fresh()
-    local t = paw.add_part({ name = "Many" })
-    for c = 0, 499 do
-      t:add_clip({ start = c, length = 1, notes = { { 60, 0.1, 0.5 } } })
-    end
-    turn()
-    local changes = require("paw.changes")
-    local made = 0
-    local payload = changes.payload
-    changes.payload = function(...)
-      made = made + 1
-      return payload(...)
-    end
-    T.after(function() changes.payload = payload end)
-    local lists = hear("changes")
-    paw.commands.exec("%quantize 1/16")
-    paw.flush()
-    eq(#lists, 1, "one change list")
-    eq(#lists[1].name >= 500, true, "with each clip that changed: " .. #lists[1].name)
-    eq(made < 10, true, "no payload for an event that no one hears by name: " .. made)
-    local heard = hear("clip.changed")
-    paw.undo()
-    paw.flush()
-    eq(#heard, 500, "a listener of clip.changed hears each clip")
-    eq(heard[1].part, t.id, "with its part")
+--- Part Many with 500 clips of one note off the grid, made in a turn of
+--- their own.
+local function many_clips()
+  T.fresh()
+  local t = paw.add_part({ name = "Many" })
+  for c = 0, 499 do
+    t:add_clip({ start = c, length = 1, notes = { { 60, 0.1, 0.5 } } })
   end
-)
+  turn()
+  return t
+end
+
+test("an edit of many clips comes to a handler of changes as one list, with a row for each clip", function()
+  many_clips()
+  local lists = hear("changes")
+  paw.commands.exec("%quantize 1/16")
+  paw.flush()
+  eq(#lists, 1, "one change list")
+  local clips = 0
+  for _, name in ipairs(lists[1].name) do
+    if name == "clip.changed" then clips = clips + 1 end
+  end
+  eq(clips, 500, "a row for each clip that changed")
+end)
+
+-- The payload of a clip, lane or device event is made from the columns
+-- (`paw.changes.payload` with no `payload[i]`); the other events come with
+-- theirs. With no handler of clip.changed, its family or `*`, none is made.
+test("paw makes no payload of a clip event that no handler hears by name", function()
+  many_clips()
+  local changes = require("paw.changes")
+  local made = 0
+  local payload = changes.payload
+  changes.payload = function(list, i)
+    if list.payload[i] == nil then made = made + 1 end
+    return payload(list, i)
+  end
+  T.after(function() changes.payload = payload end)
+  paw.commands.exec("%quantize 1/16")
+  paw.flush()
+  eq(made, 0, "no payload made for the 500 clip events")
+end)
+
+test("a handler of a change event by name gets its id and its part, the master's too", function()
+  T.fresh()
+  local t = paw.add_part({ name = "One" })
+  local clip = t:add_clip({ start = 0, length = 1 })
+  local d = paw.master:add_device("gain")
+  turn()
+  local clips, devices = hear("clip.changed"), hear("device.removed")
+  clip.start = 1
+  api.device_remove(d.id)
+  turn()
+  eq(
+    { clips[1].id, clips[1].part, devices[1].id, devices[1].part },
+    { clip.id, t.id, d.id, paw.master.id },
+    "the clip of part One, and the device of the master"
+  )
+end)
+
+test("the change list has the columns of kernel.Changes", function()
+  local record = T.read_file("runtime/lua/paw/events/kernel.tl"):match("\n   record Changes\n(.-)\n   end")
+  local fields = {}
+  for name in record:gmatch("\n?%s+([%w_]+):") do
+    fields[#fields + 1] = name
+  end
+  table.sort(fields)
+  T.fresh()
+  local lists = hear("changes")
+  paw.add_part({ name = "Columns" })
+  turn()
+  local columns = {}
+  for name in pairs(lists[1]) do
+    columns[#columns + 1] = name
+  end
+  table.sort(columns)
+  eq(columns, fields, "the columns that events_take gives")
+end)
+
+test("a connection that subscribes to edit.after gets its changes", function()
+  T.fresh()
+  turn()
+  local pushed = {}
+  local push = api.rpc_push
+  api.rpc_push = function(client, name, payload)
+    if name == "edit.after" then
+      pushed[#pushed + 1] = { client = client, changes = rawget(payload, "changes"), state = rawget(payload, "state") }
+    end
+    return true
+  end
+  T.after(function()
+    api.rpc_push = push
+    paw.remote.methods.unsubscribe(99)
+  end)
+  paw.remote.methods.subscribe(99, "edit.after")
+  paw.add_part({ name = "Pushed" })
+  turn()
+  eq(#pushed, 1, "one push")
+  local said = names(pushed[1].changes or {})
+  eq(said:find("part.added", 1, true) ~= nil, true, "with the changes as raw fields, as serde reads them: " .. said)
+  eq(pushed[1].state, api.undo_current(), "and the undo state")
+end)
 
 -- What paw.groups, paw.scope and the kept windows of the screen keep their
 -- reads by: they read the project again after an edit in the same turn.

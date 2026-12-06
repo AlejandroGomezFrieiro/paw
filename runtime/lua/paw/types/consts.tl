@@ -30,6 +30,12 @@ local record consts
   --- The names of the twelve pitch classes, from C, with sharps.
   PITCH_NAMES: {string}
 
+  --- The value of a column of the change list that has no id, part or stamp.
+  NO_ITEM: integer
+
+  --- How near the start of a range of the Ex line a note may start and still be in it, in beats.
+  RANGE_EPS: number
+
   --- The stream kinds that the core defines when paw starts, in order.
   STREAMS: {CoreStream}
 end
@@ -50,6 +56,10 @@ consts.PITCH_NAMES = {
   "A#",
   "B",
 }
+
+consts.NO_ITEM = -1
+
+consts.RANGE_EPS = 1e-09
 
 consts.STREAMS = {
   {

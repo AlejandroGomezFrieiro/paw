@@ -125,6 +125,18 @@ pub(crate) fn constants() -> serde_json::Result<Constants> {
             serde_json::to_value(paw_types::pitch::NAMES)?,
         ),
         constant(
+            "NO_ITEM",
+            "The value of a column of the change list that has no id, part or stamp.",
+            generator.subschema_for::<i64>(),
+            serde_json::to_value(crate::events::NO_ITEM)?,
+        ),
+        constant(
+            "RANGE_EPS",
+            "How near the start of a range of the Ex line a note may start and still be in it, in beats.",
+            generator.subschema_for::<f64>(),
+            serde_json::to_value(crate::session::snap::RANGE_EPS)?,
+        ),
+        constant(
             "STREAMS",
             "The stream kinds that the core defines when paw starts, in order.",
             generator.subschema_for::<Vec<crate::session::CoreStream>>(),

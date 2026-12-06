@@ -1,4 +1,5 @@
 local api = require("paw.api")
+local consts = require("paw.types.consts")
 local command = require("paw.command")
 local events = require("paw.events")
 local kernel = require("paw.events.kernel")
@@ -376,7 +377,7 @@ events.on(
       local name = list.name[i]
       local how = ITEM_EDITS[name]
       local part = list.part[i]
-      if how and part ~= 0 and not settled[part] and not list.restored[i] then
+      if how and part ~= consts.NO_ITEM and not settled[part] and not list.restored[i] then
         settled[part] = edited(list.id[i], part, how)
       elseif name == kernel.part_changed.name then
         local id = (list.payload[i] as kernel.PartChange).id

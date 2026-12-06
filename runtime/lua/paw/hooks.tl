@@ -155,7 +155,9 @@ local function done(turn: {kernel.Changes}, state: integer): Done
       return list
     end,
   }
-  return setmetatable({state = state} as Done, made)
+  local payload = setmetatable({state = state} as Done, made)
+  events.lazy(payload as events.Payload, {"changes"})
+  return payload
 end
 
 -- Edits ------------------------------------------------------------------------------

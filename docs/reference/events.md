@@ -30,7 +30,7 @@ Every event of paw is listed below, with the payload that its handler gets.
 | Event | Payload | When |
 | --- | --- | --- |
 | `changed` | `{}` | something in the project changed in this turn. paw draws the screen again |
-| `changes` | `{ name, id, part, stamp, restored, payload }` | the change events of one delivery, as columns: entry `i` of each list is about event `i`. A clip, lane or device event has its `id`, `part` and `stamp` (0 for none) and no `payload[i]`. Another event has its payload in `payload[i]` and 0 in the other lists. paw sends it before the events by name, and it makes the payload of an event only for a handler that listens to that name or its family, so an edit of thousands of clips costs a handler of `changes` one call. Only a handler of its own name gets it, not one of `*` |
+| `changes` | `{ name, id, part, stamp, restored, payload }` | the change events of one delivery, as columns: entry `i` of each list is about event `i`. A clip, lane or device event has its `id`, `part` and `stamp` (-1 for none, because 0 is the master) and no `payload[i]`. Another event has its payload in `payload[i]` and -1 in the other lists. paw sends it before the events by name, and it makes the payload of an event only for a handler that listens to that name or its family, so an edit of thousands of clips costs a handler of `changes` one call. Only a handler of its own name gets it, not one of `*` |
 | `project.changed` | `{}` | a field of the project changed: tempo, signature, name, meta, marks, regions, key changes |
 | `project.loaded` | `{ path }` | a project opened, or a new project started |
 | `project.saving` | `{ path }` | paw will write a project. A handler can refuse |

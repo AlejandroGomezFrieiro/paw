@@ -34,6 +34,8 @@ local record M
   next_handle: function(): integer
   emit_since: function(from: integer, pattern: string, name: string, payload: Payload)
   emit_named: function<P>(event: M.Event<P>, payload: P)
+  lazy: function(payload: Payload, fields: {string})
+  plain: function(payload: Payload): Payload
   emit: function<P>(event: string | M.Event<P>, payload?: P): boolean, string
   emitted: function(): integer
   stamp: function(): integer

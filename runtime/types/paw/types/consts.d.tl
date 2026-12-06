@@ -19,6 +19,10 @@ local record consts
 
   PITCH_NAMES: {string}
 
+  NO_ITEM: integer
+
+  RANGE_EPS: number
+
   STREAMS: {CoreStream}
 end
 
