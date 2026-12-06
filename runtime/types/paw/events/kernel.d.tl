@@ -191,6 +191,15 @@ local record kernel
       top: integer
    end
 
+   record SelectionChanged is Payload
+      seat: integer
+      window: integer
+      clip: integer
+      view: string
+      family: string
+      count: integer
+   end
+
    record KernelEvent
       name: string
       payload: Payload
@@ -247,6 +256,7 @@ local record kernel
    files_changed: events.Event<FilesChanged>
    cursor_moved: events.Event<CursorMoved>
    view_scrolled: events.Event<ViewScrolled>
+   selection_changed: events.Event<SelectionChanged>
 end
 
 return kernel

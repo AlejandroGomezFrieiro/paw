@@ -160,6 +160,39 @@
       }
     ]
   },
+  "AutoMark": {
+    "description": "An automatic mark of a timeline: the subproject (none for the song),\nthe name and the place.",
+    "properties": {
+      "beat": {
+        "format": "double",
+        "type": "number"
+      },
+      "name": {
+        "$ref": "#/$defs/AutoName"
+      },
+      "nest": {
+        "format": "uint64",
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "part": {
+        "format": "uint64",
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      }
+    },
+    "required": [
+      "name",
+      "beat"
+    ],
+    "type": "object"
+  },
   "AutoMode": {
     "description": "How a part treats its automation.",
     "oneOf": [
@@ -189,6 +222,62 @@
         "type": "string"
       }
     ]
+  },
+  "AutoName": {
+    "description": "The name of an automatic mark.",
+    "oneOf": [
+      {
+        "const": "[",
+        "description": "The start of the last change.",
+        "type": "string"
+      },
+      {
+        "const": "]",
+        "description": "The end of the last change.",
+        "type": "string"
+      },
+      {
+        "const": "<",
+        "description": "The start of the last selection.",
+        "type": "string"
+      },
+      {
+        "const": ">",
+        "description": "The end of the last selection.",
+        "type": "string"
+      },
+      {
+        "const": "^",
+        "description": "Where insert mode ended last.",
+        "type": "string"
+      },
+      {
+        "const": "\"",
+        "description": "Where the cursor was when the project closed.",
+        "type": "string"
+      }
+    ]
+  },
+  "AutoPlace": {
+    "description": "Where an automatic mark is: a beat, and the part of the cursor when it\nwas set.",
+    "properties": {
+      "beat": {
+        "format": "double",
+        "type": "number"
+      },
+      "part": {
+        "format": "uint64",
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      }
+    },
+    "required": [
+      "beat"
+    ],
+    "type": "object"
   },
   "Bake": {
     "description": "One bake, as `paw.api.bakes_list` gives it.",
@@ -2984,6 +3073,75 @@
     ],
     "type": "object"
   },
+  "GridRegion": {
+    "description": "An area of the grid of a view: rows `r0` to `r1`, columns `c0` to `c1`\n(`c1` not included). A view that places a thing on rows only gives no\ncolumns.",
+    "properties": {
+      "c0": {
+        "format": "double",
+        "type": [
+          "number",
+          "null"
+        ]
+      },
+      "c1": {
+        "format": "double",
+        "type": [
+          "number",
+          "null"
+        ]
+      },
+      "kind": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/MemberShape"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "made": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/RegionMade"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "r0": {
+        "format": "double",
+        "type": [
+          "number",
+          "null"
+        ]
+      },
+      "r1": {
+        "format": "double",
+        "type": [
+          "number",
+          "null"
+        ]
+      },
+      "view": {
+        "type": [
+          "string",
+          "null"
+        ]
+      }
+    },
+    "type": "object"
+  },
+  "GrowShape": {
+    "description": "The shape of the range that grows: `v` a stretch of time, `V` whole\nrows, `b` a rectangle.",
+    "enum": [
+      "v",
+      "V",
+      "b"
+    ],
+    "type": "string"
+  },
   "HarmonyChord": {
     "description": "A chord that sounds: pitch classes 0 to 11.",
     "properties": {
@@ -4532,6 +4690,15 @@
     ],
     "type": "object"
   },
+  "MemberShape": {
+    "description": "The shape of a range: `char` a stretch of time on rows, `line` whole\nrows, `block` a rectangle.",
+    "enum": [
+      "char",
+      "line",
+      "block"
+    ],
+    "type": "string"
+  },
   "Midi2Clip": {
     "description": "A clip as a file holds it. Lua gives it to `paw.api.midi2_write`\nwithout `skipped`.",
     "properties": {
@@ -5536,6 +5703,30 @@
         "type": "array"
       }
     },
+    "type": "object"
+  },
+  "ObjectRef": {
+    "description": "A thing that a set of objects holds: its kind, its id, and the id of\nwhat owns it (the clip of a note).",
+    "properties": {
+      "id": {
+        "format": "int64",
+        "type": "integer"
+      },
+      "kind": {
+        "type": "string"
+      },
+      "owner": {
+        "format": "int64",
+        "type": [
+          "integer",
+          "null"
+        ]
+      }
+    },
+    "required": [
+      "kind",
+      "id"
+    ],
     "type": "object"
   },
   "OpenOptions": {
@@ -7378,6 +7569,14 @@
     ],
     "type": "object"
   },
+  "RegionMade": {
+    "description": "What made a region: visual mode, or a text object.",
+    "enum": [
+      "selection",
+      "object"
+    ],
+    "type": "string"
+  },
   "RenderBake": {
     "additionalProperties": false,
     "description": "What `paw.api.bake_render` takes: a part, or a block of a subproject\nwith the blocks that place it in the song, and the seconds after the\nend.",
@@ -7812,6 +8011,218 @@
     },
     "required": [
       "root"
+    ],
+    "type": "object"
+  },
+  "SelectionFamily": {
+    "description": "What a set holds: stretches of time and rows, or things of one kind.",
+    "enum": [
+      "ranges",
+      "objects"
+    ],
+    "type": "string"
+  },
+  "SelectionGrow": {
+    "description": "The range that grows with the cursor: its shape and its fixed end.",
+    "properties": {
+      "col": {
+        "format": "double",
+        "type": "number"
+      },
+      "row": {
+        "format": "double",
+        "type": "number"
+      },
+      "shape": {
+        "$ref": "#/$defs/GrowShape"
+      }
+    },
+    "required": [
+      "shape",
+      "row",
+      "col"
+    ],
+    "type": "object"
+  },
+  "SelectionMade": {
+    "description": "The text object that made the range that grows: the mapping (`key`),\nits count, where it was asked from (`row`, `col`), where it left the\ncursor (`at_row`, `at_col`) and where the thing ends (`finish`).",
+    "properties": {
+      "at_col": {
+        "format": "double",
+        "type": "number"
+      },
+      "at_row": {
+        "format": "double",
+        "type": "number"
+      },
+      "col": {
+        "format": "double",
+        "type": "number"
+      },
+      "count": {
+        "format": "int64",
+        "type": "integer"
+      },
+      "finish": {
+        "format": "double",
+        "type": "number"
+      },
+      "key": {
+        "type": "string"
+      },
+      "row": {
+        "format": "double",
+        "type": "number"
+      }
+    },
+    "required": [
+      "key",
+      "count",
+      "row",
+      "col",
+      "at_row",
+      "at_col",
+      "finish"
+    ],
+    "type": "object"
+  },
+  "SelectionMember": {
+    "description": "A member of a set: the region that it covers and, in a set of objects,\nthe thing.",
+    "properties": {
+      "ref": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/ObjectRef"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "region": {
+        "$ref": "#/$defs/GridRegion"
+      }
+    },
+    "required": [
+      "region"
+    ],
+    "type": "object"
+  },
+  "SelectionPlace": {
+    "description": "The place that holds a set: a window, the clip of an editor while\n`paw.opt.editor_follow` is on (each window of an editor of that clip\nshows the set), or a view with no window (a float).",
+    "oneOf": [
+      {
+        "additionalProperties": false,
+        "properties": {
+          "window": {
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "window"
+        ],
+        "type": "object"
+      },
+      {
+        "additionalProperties": false,
+        "properties": {
+          "clip": {
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "clip"
+        ],
+        "type": "object"
+      },
+      {
+        "additionalProperties": false,
+        "properties": {
+          "view": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "view"
+        ],
+        "type": "object"
+      }
+    ]
+  },
+  "SelectionSet": {
+    "description": "A set as a place keeps it: the members that stay, in the order of the\nview, the primary one (a place in `members`, from 1; none when the\nrange that grows is the primary member), the range that grows, and the\ntext object that made it. `row` and `col` are the cursor of the view:\nwhere it was when the set closed, and while a range grows, where the\nkeys left it.",
+    "properties": {
+      "col": {
+        "format": "double",
+        "type": [
+          "number",
+          "null"
+        ]
+      },
+      "family": {
+        "$ref": "#/$defs/SelectionFamily"
+      },
+      "grow": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/SelectionGrow"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "kind": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "made": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/SelectionMade"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "members": {
+        "default": [],
+        "items": {
+          "$ref": "#/$defs/SelectionMember"
+        },
+        "type": "array"
+      },
+      "primary": {
+        "format": "uint32",
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "row": {
+        "format": "double",
+        "type": [
+          "number",
+          "null"
+        ]
+      },
+      "view": {
+        "type": [
+          "string",
+          "null"
+        ]
+      }
+    },
+    "required": [
+      "family"
     ],
     "type": "object"
   },

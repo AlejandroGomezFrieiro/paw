@@ -342,6 +342,24 @@ pub(crate) struct ViewScrolled {
     pub top: i64,
 }
 
+/// The open set of the selection of a seat changed, or closed: the
+/// window or the clip of an editor that holds it, its view, its family
+/// (`ranges` or `objects`, none when it closed) and its number of members
+/// (0 when it closed). `paw.selection.get()` gives the members.
+#[derive(Debug, Clone, Serialize)]
+pub(crate) struct SelectionChanged {
+    pub seat: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub window: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub clip: Option<Id>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub view: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub family: Option<String>,
+    pub count: u32,
+}
+
 /// Each event of the kernel, by its name, with its payload.
 #[derive(Debug, Clone, Serialize)]
 #[serde(tag = "name", content = "payload")]
@@ -452,6 +470,8 @@ pub(crate) enum KernelEvent {
     CursorMoved(CursorMoved),
     #[serde(rename = "view.scrolled")]
     ViewScrolled(ViewScrolled),
+    #[serde(rename = "selection.changed")]
+    SelectionChanged(SelectionChanged),
 }
 
 impl KernelEvent {

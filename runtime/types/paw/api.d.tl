@@ -261,6 +261,10 @@ local record api
    lua_devices_add: function(dir: string, rank?: integer): types.LuaDeviceScan
    lua_devices_remove: function(dir: string): {string}
    lua_devices_rescan: function(): types.LuaDeviceScan
+   mark_auto: function(nest?: integer, name: types.AutoName): types.AutoPlace
+   mark_auto_set: function(nest?: integer, name: types.AutoName, beat: number, part?: integer)
+   marks_auto: function(): {types.AutoMark}
+   marks_auto_replace: function(marks: {types.AutoMark})
    measure: function(opts?: types.MeasureOptions): types.Measurement
    measure_cancel: function(id: integer)
    measure_poll: function(id: integer): types.MeasureStatus
@@ -431,6 +435,13 @@ local record api
    section_get: function(path: string): string
    section_list: function(folder: string): {string}
    section_set: function(path: string, bytes?: string)
+   selection_close: function(view?: string, row?: number, col?: number): number, integer
+   selection_follow: function(row: number, col: number): integer
+   selection_last: function(place: types.SelectionPlace): types.SelectionSet
+   selection_last_put: function(place: types.SelectionPlace, set?: types.SelectionSet): integer
+   selection_open: function(place: types.SelectionPlace): types.SelectionSet
+   selection_put: function(place: types.SelectionPlace, set?: types.SelectionSet): integer
+   selection_revision: function(): integer
    settle: function(): types.Pending
    signature_remove: function(beat: number)
    signature_set: function(beat: number, num: integer, den: integer)

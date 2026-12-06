@@ -1,12 +1,16 @@
 //! The state of the views of each seat that the kernel keeps: the edit
-//! cursor of the seat, and the scroll of each window. `paw.cursor` and the
-//! views read and write it through `paw.api`. It is view state: no undo
-//! step, and the project does not save it. A reload of the Lua state keeps
-//! it.
+//! cursor of the seat, the scroll of each window, the selection and the
+//! automatic marks. `paw.cursor`, `paw.selection`, the keymap and the views
+//! read and write it through `paw.api`. It is view state: no undo step, and
+//! the project does not save it. A reload of the Lua state keeps it.
 //!
-//! A change reaches Lua as an event (`cursor.moved`, `view.scrolled`) at
-//! the end of the turn, one for each seat and window, and only when a Lua
-//! listener of the event exists. With no listener, a move calls no Lua.
+//! A change reaches Lua as an event (`cursor.moved`, `view.scrolled`,
+//! `selection.changed`) at the end of the turn, one for each seat and
+//! window, and only when a Lua listener of the event exists. With no
+//! listener, a move calls no Lua.
+
+mod marks;
+mod selection;
 
 use std::collections::{BTreeMap, HashMap};
 
@@ -16,6 +20,9 @@ use serde::{Deserialize, Serialize};
 use crate::clipfile::TPQ;
 use crate::events::{CursorMoved, KernelEvent, ViewScrolled};
 use crate::model::Id;
+
+pub(crate) use marks::{AutoMark, AutoMarks, AutoName, AutoPlace};
+pub(crate) use selection::{SelectionPlace, SelectionSet, Selections, ViewCursor};
 
 /// A seat: 0 for the instance, else the connection that took it.
 pub(crate) type SeatId = u64;
@@ -114,11 +121,13 @@ struct ScrolledView {
 struct Seat {
     cursor: Told<Cursor>,
     scrolls: HashMap<ScrollKey, Told<Scroll>>,
+    selections: Selections,
+    marks: AutoMarks,
 }
 
 impl Seat {
     fn starting_at(cursor: Cursor) -> Self {
-        Self { cursor: Told::new(cursor), scrolls: HashMap::new() }
+        Self { cursor: Told::new(cursor), scrolls: HashMap::new(), selections: Selections::default(), marks: AutoMarks::default() }
     }
 }
 
@@ -156,6 +165,9 @@ pub(crate) struct ViewStates {
     revision: u64,
     /// The engine plays MIDI input on the part of the cursor of the instance.
     follows: bool,
+    /// Goes up at each change of a set of a selection and at each change of
+    /// seat: `paw.selection` keeps what it read until it changes.
+    selection_revision: u64,
 }
 
 impl Default for ViewStates {
@@ -169,18 +181,24 @@ impl Default for ViewStates {
             closed: None,
             revision: 0,
             follows: false,
+            selection_revision: 0,
         }
     }
 }
 
-/// The event names of [`KernelEvent::CursorMoved`] and [`KernelEvent::ViewScrolled`].
+/// The event names of [`KernelEvent::CursorMoved`], [`KernelEvent::ViewScrolled`]
+/// and [`KernelEvent::SelectionChanged`].
 const CURSOR_MOVED: &str = "cursor.moved";
 const VIEW_SCROLLED: &str = "view.scrolled";
+const SELECTION_CHANGED: &str = "selection.changed";
 
 impl ViewStates {
     /// Make it the turn of `seat`. A new seat starts with the cursor of
     /// the instance.
     pub(crate) fn enter(&mut self, seat: SeatId) {
+        if self.seat != seat {
+            self.selection_revision += 1;
+        }
         self.seat = seat;
         self.seat_mut();
     }
@@ -192,6 +210,7 @@ impl ViewStates {
         }
         if self.seat == seat {
             self.seat = 0;
+            self.selection_revision += 1;
         }
     }
 
@@ -222,14 +241,19 @@ impl ViewStates {
         true
     }
 
-    /// Another project opened: the cursor of each seat goes to its start.
-    /// The instance keeps where its cursor was, for `closed`.
+    /// Another project opened: the cursor of each seat goes to its start,
+    /// and each set of a selection goes, because its things are gone. The
+    /// instance keeps where its cursor was, for `closed`. The automatic
+    /// marks stay until the `shada` module writes them for the project that
+    /// closed and puts in the marks of the new project.
     pub(crate) fn project_loaded(&mut self) {
         self.closed = self.seats.get(&0).map(|instance| instance.cursor.now);
         for seat in self.seats.values_mut() {
             seat.cursor.now = Cursor::default();
+            seat.selections.forget();
         }
         self.revision += 1;
+        self.selection_revision += 1;
     }
 
     /// The cursor of the instance before the last project opened.
@@ -305,6 +329,36 @@ impl ViewStates {
         self.seat_mut().scrolls.remove(&ScrollKey { window, view });
     }
 
+    /// The sets of the selection of the seat whose turn it is.
+    pub(crate) fn selections(&self) -> Option<&Selections> {
+        self.seats.get(&self.seat).map(|seat| &seat.selections)
+    }
+
+    /// Change the sets of the selection of the seat whose turn it is with
+    /// `change`. Gives what `change` gives, and the revision of the sets
+    /// after it.
+    pub(crate) fn change_selections<R>(&mut self, change: impl FnOnce(&mut Selections) -> R) -> (R, u64) {
+        let result = change(&mut self.seat_mut().selections);
+        self.selection_revision += 1;
+        (result, self.selection_revision)
+    }
+
+    /// A number that goes up at each change of the sets of a selection, and
+    /// at each change of seat.
+    pub(crate) fn selection_revision(&self) -> u64 {
+        self.selection_revision
+    }
+
+    /// The automatic marks of the seat whose turn it is.
+    pub(crate) fn marks(&self) -> Option<&AutoMarks> {
+        self.seats.get(&self.seat).map(|seat| &seat.marks)
+    }
+
+    /// The automatic marks of the seat whose turn it is, to change.
+    pub(crate) fn marks_mut(&mut self) -> &mut AutoMarks {
+        &mut self.seat_mut().marks
+    }
+
     /// A Lua listener of the event or pattern `pattern` came (`on`), or the
     /// last one went.
     pub(crate) fn listen(&mut self, pattern: &str, on: bool) {
@@ -324,7 +378,9 @@ impl ViewStates {
         self.seats.retain(|&id, _| id == 0);
         for seat in self.seats.values_mut() {
             seat.scrolls.clear();
+            seat.selections.forget_windows();
         }
+        self.selection_revision += 1;
     }
 
     /// The events of the changes since the last call, for the events that
@@ -334,8 +390,14 @@ impl ViewStates {
     pub(crate) fn take_events(&mut self) -> Vec<KernelEvent> {
         let moves = self.listened.hears(CURSOR_MOVED);
         let scrolls = self.listened.hears(VIEW_SCROLLED);
+        let selections = self.listened.hears(SELECTION_CHANGED);
         let mut events = Vec::new();
         for (&id, seat) in &mut self.seats {
+            if let Some(changed) = seat.selections.tell(id)
+                && selections
+            {
+                events.push(KernelEvent::SelectionChanged(changed));
+            }
             if let Some(cursor) = seat.cursor.tell()
                 && moves
             {

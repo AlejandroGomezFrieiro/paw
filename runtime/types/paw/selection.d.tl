@@ -33,23 +33,14 @@ local record Open
   row: number
   col: number
 end
-local record Changed
-  window: integer
-  view: string
-  family: contracts.SelectionFamily
-  count: integer
-  selection: Selection
-end
 local record Declared
   name: string
   view: string
 end
 local record M
-  type Changed = Changed
   type Declared = Declared
   type Made = Made
   type Saved = Open
-  changed: events.Event<Changed>
   kinds: {string: SelectionKind}
   declared: events.Event<Declared>
   within: function(): boolean
@@ -100,7 +91,7 @@ local record M
   chip: function(sel: Selection): string
   describe: function(sel: Selection): {string}
   stamp: function(win?: Window): string
-  after_turn: function()
+  follow: function()
 end
 
 return M

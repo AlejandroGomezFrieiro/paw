@@ -5,9 +5,13 @@
 ---
 --- A set lives on the subject of an editor while `paw.opt.editor_follow`
 --- is on (each window of an editor of that clip shows it), else on the
---- window. The last set, for `gv`, lives in the same place. Each seat keeps
---- its own sets. The project does not save a set, and a change of the set
---- is no undo step.
+--- window. The last set, for `gv`, lives in the same place. The kernel
+--- keeps the sets, for each seat (`paw.api.selection_open` and the other
+--- `selection_` functions): this module reads them there and keeps a copy
+--- until they change. The project does not save a set, and a change of the
+--- set is no undo step. The kernel tells a change of the open set to the
+--- listeners of `selection.changed` at the end of the turn, and calls no
+--- Lua when there is no listener.
 ---
 --- This module owns the region of visual mode: the range that grows with
 --- the cursor, from its fixed end to the cell of the cursor. The keymap
@@ -20,7 +24,7 @@ local marks = require("paw.keymap.marks")
 local timegrid = require("paw.timegrid")
 local type contracts = require("paw.contracts")
 local type partial = require("paw.partial")
-local type SeatsModule = require("paw.seats")
+local type types = require("paw.types")
 local type UtilModule = require("paw.util")
 
 local type Region = contracts.Region
@@ -48,7 +52,6 @@ local record Paw is partial.Paw
   layout: Layout
   editor: Editor
   keymap: Keymap
-  seats: SeatsModule
   util: UtilModule
 end
 local paw = (_G as {string: Paw}).paw
@@ -92,23 +95,11 @@ local record Open
   col: number
 end
 
---- What a seat keeps: the open set and its place, and the last set of
---- each place (`gv`).
-local record Kept
-  open: Open
-  at: string
-  last: {string: Open}
-end
-
---- The event `selection.changed`: the set of a window changed (`window`
---- its id, `view`, `family`, `count` its members and `selection` the set;
---- `count` 0 and no `selection` when the set closed).
-local record Changed
-  window: integer
-  view: string
-  family: contracts.SelectionFamily
-  count: integer
-  selection: Selection
+--- The place that holds a set, as the kernel names it (`place`), and as
+--- a key of the copies of this module (`key`).
+local record Where
+  place: types.SelectionPlace
+  key: string
 end
 
 --- The event `selection.kind`: a kind of object was declared.
@@ -118,12 +109,9 @@ local record Declared
 end
 
 local record M
-  type Changed = Changed
   type Declared = Declared
   type Made = Made
   type Saved = Open
-  --- The event `selection.changed`: the set of a window changed. Sent at the end of a turn.
-  changed: events.Event<Changed>
   --- The kinds of objects, by name (`kind`).
   kinds: {string: SelectionKind}
   --- The event `selection.kind`: a kind of object was declared (`name`, and `view` its view).
@@ -134,7 +122,6 @@ local record M
   clear: function(win?: Window)
 end
 
-M.changed = events.event("selection.changed")
 M.declared = events.event("selection.kind")
 M.kinds = {}
 
@@ -144,14 +131,6 @@ local mains: {string: string} = {}
 local by_view: {string: {string}} = {}
 --- The extension that declared each kind; nil for the core's.
 local owners: {string: string} = {}
-
-local state: Kept = {last = {}}
-paw.seats.keep(
-  "selection",
-  function(): Kept return state end,
-  function(k: Kept) state = k end,
-  function(): Kept return {last = {}} end
-)
 
 --- The set that `with` names while its function runs.
 local ranged: Selection
@@ -165,20 +144,111 @@ end
 --- The place of the set of `win` (the window with the keys when nil): the
 --- clip of an editor while `editor_follow` is on, else the window. A view
 --- with no window (a float) is a place of its own.
-local function place(win?: Window): string
+local function place(win?: Window): Where
   local view = focused()
   if not win then
     local cur = paw.layout and paw.layout.current()
     if not (cur and cur.view == view) then
-      return "view " .. tostring(view)
+      return {place = {view = tostring(view)}, key = "view " .. tostring(view)}
     end
     win = cur
   end
   local clip = options.opt.editor_follow and paw.editor and paw.editor.subject_of(win)
   if clip then
-    return "clip " .. clip
+    return {place = {clip = clip}, key = "clip " .. clip}
   end
-  return "win " .. tostring(win.id)
+  return {place = {window = win.id}, key = "win " .. tostring(win.id)}
+end
+
+--- A set as the kernel gives it, with its primary member as a member.
+local function decode(set: types.SelectionSet): Open
+  if not set then
+    return nil
+  end
+  local members = set.members as {Member}
+  return {
+    view = set.view,
+    family = set.family as contracts.SelectionFamily,
+    kind = set.kind,
+    members = members,
+    primary = set.primary and members[set.primary],
+    grow = set.grow as Grow,
+    made = set.made as Made,
+    row = set.row,
+    col = set.col,
+  }
+end
+
+--- A set for the kernel: its primary member as a place in `members`.
+local function encode(open: Open): types.SelectionSet
+  if not open then
+    return nil
+  end
+  local primary: integer
+  for i, m in ipairs(open.members) do
+    if m == open.primary then
+      primary = i
+    end
+  end
+  return {
+    view = open.view,
+    family = open.family as types.SelectionFamily,
+    kind = open.kind,
+    members = open.members as {types.SelectionMember},
+    primary = primary,
+    grow = open.grow as types.SelectionGrow,
+    made = open.made as types.SelectionMade,
+    row = open.row,
+    col = open.col,
+  }
+end
+
+--- What this module read of the sets of the kernel, by the key of the
+--- place, at the revision `revision` of the sets: the open set (`opens`,
+--- and `open_read` for a place without one) and the last sets.
+local revision = -1
+local opens: {string: Open} = {}
+local open_read: {string: boolean} = {}
+local lasts: {string: Open} = {}
+local last_read: {string: boolean} = {}
+
+--- Forget the copies when the sets changed in the kernel.
+local function fresh()
+  local now = api.selection_revision()
+  if now ~= revision then
+    revision, opens, open_read, lasts, last_read = now, {}, {}, {}, {}
+  end
+end
+
+--- The open set, when `at` holds it.
+local function open_at(at: Where): Open
+  fresh()
+  if not open_read[at.key] then
+    opens[at.key], open_read[at.key] = decode(api.selection_open(at.place)), true
+  end
+  return opens[at.key]
+end
+
+--- The last set of `at`.
+local function last_at(at: Where): Open
+  fresh()
+  if not last_read[at.key] then
+    lasts[at.key], last_read[at.key] = decode(api.selection_last(at.place)), true
+  end
+  return lasts[at.key]
+end
+
+--- Make `open` the open set, in `at`: a set open in another place closes.
+--- A nil `open` closes the set of `at`.
+local function put_open(at: Where, open: Open)
+  revision = api.selection_put(at.place, encode(open))
+  opens, open_read = {[at.key] = open}, {[at.key] = true}
+end
+
+--- Make `set` the last set of `at`, or forget it.
+local function put_last(at: Where, set: Open)
+  revision = api.selection_last_put(at.place, encode(set))
+  lasts[at.key], last_read[at.key] = set, true
 end
 
 --- The region from the corner `r`, `c` to the corner `r2`, `c2` in the
@@ -430,8 +500,8 @@ function M.get(win?: Window): Selection
   if ranged then
     return ranged
   end
-  local open = state.open
-  if not open or state.at ~= place(win) then
+  local open = open_at(place(win))
+  if not open then
     return nil
   end
   return build(open)
@@ -444,18 +514,23 @@ function M.last(win?: Window): Selection
   if open then
     return open
   end
-  local last = state.last[place(win)]
+  local last = last_at(place(win))
   if not last then
     return nil
   end
   return build(last, last.row, last.col)
 end
 
---- The open set as the keys change it, or nil.
-local function current(): Open
-  if state.open and state.at == place() then
-    return state.open
-  end
+--- The open set as the keys change it, or nil, and its place. A change
+--- of the set reaches the kernel with `store`.
+local function current(): Open, Where
+  local at = place()
+  return open_at(at), at
+end
+
+--- Give the kernel the open set of the window with the keys, after a change.
+local function store(open: Open)
+  put_open(place(), open)
 end
 
 --- Open a set of ranges at the cursor in the place of the window with the
@@ -468,17 +543,17 @@ function M.start(shape: string): boolean
     return false
   end
   local row, col = g.get()
-  local open = current()
+  local open, at = current()
   if open and open.family == "ranges" then
     if open.grow then
       open.grow.shape, open.made = shape, nil
     else
       open.grow = {shape = shape, row = row, col = col}
     end
+    put_open(at, open)
     return true
   end
-  state.open = {view = focused(), family = "ranges", members = {}, grow = {shape = shape, row = row, col = col}}
-  state.at = place()
+  put_open(at, {view = focused(), family = "ranges", members = {}, grow = {shape = shape, row = row, col = col}})
   return true
 end
 
@@ -511,6 +586,7 @@ function M.shift(by: number)
   for _, m in ipairs(open.members) do
     m.region.c0, m.region.c1 = math.max(0, m.region.c0 + by), math.max(0, m.region.c1 + by)
   end
+  store(open)
 end
 
 --- The shape of the range that grows, or nil.
@@ -523,29 +599,26 @@ end
 --- cursor at `row`, `col` (when the view has the keys). Gives the column of
 --- the fixed end of the range that grew, or nil.
 function M.close(row?: number, col?: number): number
-  local open, at = state.open, state.at
-  state.open, state.at = nil, nil
-  if not open then
-    return nil
+  local focused_view = focused()
+  local fixed: number
+  if row and focused_view then
+    fixed, revision = api.selection_close(focused_view, row, col)
+  else
+    fixed, revision = api.selection_close()
   end
-  if row and open.view == focused() then
-    open.row, open.col = row, col
-    state.last[at] = open
-    return open.grow and open.grow.col
-  elseif not open.grow then
-    state.last[at] = open
-  end
+  opens, open_read, lasts, last_read = {}, {}, {}, {}
+  return fixed
 end
 
 --- The last set of the place of the window with the keys, to put back
 --- with `put_last`.
 function M.saved(): Open
-  return state.last[place()]
+  return last_at(place())
 end
 
 --- Put back the last set that `saved` gave.
 function M.put_last(saved: Open)
-  state.last[place()] = saved
+  put_last(place(), saved)
 end
 
 --- Make `sel` the last set of the place of `win` (the window with the
@@ -553,16 +626,17 @@ end
 --- an editor's subject without visual mode (the event list) changes.
 function M.set_last(sel: Selection, win?: Window)
   if not sel then
-    state.last[place(win)] = nil
+    put_last(place(win), nil)
     return
   end
   local members: {Member} = {}
   for i, m in ipairs(sel.members) do
     members[i] = m
   end
-  state.last[place(win)] = {
-    view = sel.view, family = sel.family, kind = sel.kind, members = members, primary = members[sel.primary]
-  }
+  put_last(
+    place(win),
+    {view = sel.view, family = sel.family, kind = sel.kind, members = members, primary = members[sel.primary]}
+  )
   api.ui_redraw()
 end
 
@@ -570,7 +644,8 @@ end
 --- where it was. Gives the members of the set and how many of its things
 --- are gone, or nil when there is no last set.
 function M.restore(): Selection, integer
-  local last = state.last[place()]
+  local at = place()
+  local last = last_at(at)
   local g = marks.grid()
   if not (g and last and last.view == focused()) then
     return nil
@@ -584,7 +659,6 @@ function M.restore(): Selection, integer
     grow = last.grow and {shape = last.grow.shape, row = last.grow.row, col = last.grow.col},
     made = last.made,
   }
-  state.open, state.at = open, place()
   if last.row then
     g.set(last.row, last.col)
   end
@@ -592,7 +666,9 @@ function M.restore(): Selection, integer
   local gone = #last.members - (sel and #sel.members - (open.grow and 1 or 0) or 0)
   if open.family == "objects" and sel then
     open.members = sel.members
+    open.primary = sel.members[sel.primary]
   end
+  put_open(at, open)
   return sel, gone
 end
 
@@ -609,10 +685,11 @@ end
 --- place, before a key puts another set in its place: `gv` in visual mode
 --- gives it back.
 function M.remember()
-  local open = current()
+  local open, at = current()
   if open then
     keep_cursor(open)
-    state.last[state.at] = open
+    put_open(at, open)
+    put_last(at, open)
   end
 end
 
@@ -625,10 +702,10 @@ function M.exchange(): Selection, integer
     return nil
   end
   keep_cursor(open)
-  local at = state.at
+  local at = place()
   local sel, gone = M.restore()
   if sel then
-    state.last[at] = open
+    put_last(at, open)
   end
   return sel, gone
 end
@@ -642,6 +719,7 @@ function M.swap()
   local row, col = g.get()
   g.set(open.grow.row, open.grow.col)
   open.grow.row, open.grow.col = row, col
+  store(open)
 end
 
 --- The text object that made the range that grows, when the cursor is
@@ -664,6 +742,7 @@ function M.object_range(region: Region, made: Made)
   end
   local shape = region.kind == "line" and "V" or region.kind == "block" and "b" or "v"
   open.grow, open.made = {shape = shape, row = region.r0, col = region.c0}, made
+  store(open)
 end
 
 --- A text object named things (`refs`) in visual mode: the set becomes a
@@ -697,6 +776,7 @@ function M.object_things(kind: string, refs: {ObjectRef}, add?: boolean, made?: 
       open.primary = m
     end
   end
+  store(open)
 end
 
 --- The words of a count of members: `3 clips`, `1 range`.
@@ -738,6 +818,7 @@ function M.toggle(): string, string
     end
     local member = add_range(open.members, region)
     open.grow, open.primary = nil, member
+    store(open)
     return "kept the range: " .. M.count_words(build(open))
   end
   local spec = M.kinds[open.kind]
@@ -751,6 +832,7 @@ function M.toggle(): string, string
       if open.primary == m then
         open.primary = open.members[math.min(i, #open.members)]
       end
+      store(open)
       return "took out " .. spec.name(ref, m.region) .. ": " .. M.count_words(build(open), #open.members)
     end
   end
@@ -761,6 +843,7 @@ function M.toggle(): string, string
   open.members[#open.members + 1] = added
   table.sort(open.members, before)
   open.primary = added
+  store(open)
   return "added " .. spec.name(ref, added.region) .. ": " .. M.count_words(build(open))
 end
 
@@ -841,6 +924,7 @@ function M.drop(): string, boolean
   if next_member and open.grow then
     open.grow = nil
   end
+  store(open)
   local after = build(open)
   if after and next_member then
     M.go(next_member)
@@ -860,6 +944,7 @@ function M.keep_primary(): string
   else
     open.members = {}
   end
+  store(open)
   return "kept the primary: " .. M.member_name(member)
 end
 
@@ -905,6 +990,7 @@ function M.step(n: integer): string
       open.primary = m
     end
   end
+  store(open)
   M.go(member)
   return M.member_name(member) .. " " .. to .. "/" .. #sel.members
 end
@@ -1231,21 +1317,18 @@ function M.set(sel: Selection, win?: Window)
   for i, m in ipairs(sel.members) do
     members[i] = m
   end
-  state.open = {
-    view = sel.view,
-    family = sel.family,
-    kind = sel.kind,
-    members = members,
-    primary = members[sel.primary],
-  }
-  state.at = place(win)
+  put_open(
+    place(win),
+    {view = sel.view, family = sel.family, kind = sel.kind, members = members, primary = members[sel.primary]}
+  )
   api.ui_redraw()
 end
 
 --- Close the set of `win` without keeping it for `gv`.
 function M.clear(win?: Window)
-  if state.open and state.at == place(win) then
-    state.open, state.at = nil, nil
+  local at = place(win)
+  if open_at(at) then
+    put_open(at, nil)
     api.ui_redraw()
   end
 end
@@ -1295,8 +1378,6 @@ function M.describe(sel: Selection): {string}
   }
 end
 
-local last_sent = ""
-
 local function key_of(sel: Selection): string
   if not sel then
     return ""
@@ -1323,29 +1404,21 @@ function M.stamp(win?: Window): string
   return key_of(M.get(win))
 end
 
---- At the end of a turn: send `selection.changed` when the set of the
---- window with the keys is not what it was. Only while a handler listens.
-function M.after_turn()
-  if not events.listened("selection.changed") then
+--- After the keys of a command in visual mode: give the kernel where they
+--- left the cursor while a range grows, so that a listener of
+--- `selection.changed` hears that the range grew.
+function M.follow()
+  local open, at = current()
+  local g = marks.grid()
+  if not (open and open.grow and g and open.view == focused()) then
     return
   end
-  local sel = M.get()
-  local key = key_of(sel)
-  if key == last_sent then
-    return
+  local row, col = g.get()
+  if open.row ~= row or open.col ~= col then
+    revision = api.selection_follow(row, col)
+    open.row, open.col = row, col
+    opens, open_read = {[at.key] = open}, {[at.key] = true}
   end
-  last_sent = key
-  local cur = paw.layout and paw.layout.current()
-  events.emit(
-    M.changed,
-    {
-      window = cur and cur.id,
-      view = sel and sel.view or focused(),
-      family = sel and sel.family,
-      count = sel and #sel.members or 0,
-      selection = sel,
-    }
-  )
 end
 
 return M

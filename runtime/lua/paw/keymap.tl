@@ -2110,6 +2110,9 @@ function M.dispatch(key: string)
   if outer and paw.editor then
     paw.editor.follow()
   end
+  if outer and M.mode == "x" then
+    selection.follow()
+  end
   finish_command()
 end
 

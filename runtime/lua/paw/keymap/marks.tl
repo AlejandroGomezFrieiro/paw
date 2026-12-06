@@ -1,7 +1,8 @@
 -- The jump list, the change list and the automatic marks of the keymap
 -- (paw/keymap.tl gives their functions as `paw.keymap.goto_mark`,
 -- `push_jump`, `jump`, `change`, `set_auto` and the others). The marks of
--- the song are in paw/marks.tl.
+-- the song are in paw/marks.tl. The kernel keeps the automatic marks of
+-- each seat (`paw.api.mark_auto` and `mark_auto_set`).
 --
 -- A place is what the focused view's grid gives: `grid.mark()` when the
 -- view keeps places that move with what is there, else the row and the
@@ -14,6 +15,8 @@ local type registry = require("paw.registry")
 local type partial = require("paw.partial")
 local type SeatsModule = require("paw.seats")
 local type UtilModule = require("paw.util")
+local type types = require("paw.types")
+local api = require("paw.api")
 
 local type Place = contracts.GridMark
 
@@ -36,9 +39,8 @@ local interface ProjectPlaces
   changes: {string: {Place}}
 end
 
---- What each seat has its own of.
+--- What each seat has its own of, besides its automatic marks.
 local record Kept
-  auto: {string: Autos}
   jumps: {string: Places}
 end
 
@@ -74,17 +76,16 @@ local record M
   on_jump: function()
 end
 
-local auto: {string: Autos} = {} -- timeline -> name -> place
 local jumps: {string: Places} = {} -- view -> the places jumped from
 local changes: {string: Places} = {} -- view -> places where the project was edited, newest last
 
--- Each seat has automatic marks and jumps of its own; the places of the
--- edits are the project's, the same for every seat.
+-- Each seat has jumps of its own; the places of the edits are the
+-- project's, the same for every seat.
 paw.seats.keep(
   "keymap.marks",
-  function(): Kept return {auto = auto, jumps = jumps} end,
-  function(k: Kept) auto, jumps = k.auto, k.jumps end,
-  function(): Kept return {auto = {}, jumps = {}} end
+  function(): Kept return {jumps = jumps} end,
+  function(k: Kept) jumps = k.jumps end,
+  function(): Kept return {jumps = {}} end
 )
 
 --- The grid of the focused view: the cursor that keys move, if the view has one.
@@ -227,24 +228,21 @@ function M.changes(view?: string): Places
   return changes[view or paw.ui.focused] or {}
 end
 
---- The key of the timeline of the window in the automatic marks.
-local function timeline_key(): string
-  local nest = paw.marks and paw.marks.timeline()
-  return nest and tostring(nest) or "song"
+--- The subproject of the timeline of the window, or nil for the song.
+local function timeline(): integer
+  return paw.marks and paw.marks.timeline()
 end
 
 --- Set the automatic mark `name` (`[`, `]`, `<`, `>`, `^` or `"`) of the
 --- timeline of the window to `place`. The project does not keep it.
 function M.set_auto(name: string, place: Place)
-  local key = timeline_key()
-  auto[key] = auto[key] or {}
-  auto[key][name] = place
+  api.mark_auto_set(timeline(), name as types.AutoName, place.beat, place.part)
 end
 
 --- The place of the automatic mark `name` in the timeline of the window, or nil.
 function M.auto(name: string): Place
-  local set = auto[timeline_key()]
-  return set and set[name]
+  local place = api.mark_auto(timeline(), name as types.AutoName)
+  return place and {beat = place.beat, part = place.part} as Place
 end
 
 --- With `'` or a backtick as the name, return to the start of the last
@@ -277,7 +275,12 @@ end
 --- What belongs to a project, for `paw.shada`: the automatic marks, the
 --- jump lists (without where `<C-o>` is) and the places of the edits.
 function M.shada_project(): ProjectPlaces
-  local out: ProjectPlaces = {auto = auto, jumps = {}, changes = {}}
+  local out: ProjectPlaces = {auto = {}, jumps = {}, changes = {}}
+  for _, mark in ipairs(api.marks_auto()) do
+    local key = mark.nest and tostring(mark.nest) or "song"
+    out.auto[key] = out.auto[key] or {}
+    out.auto[key][mark.name as string] = {beat = mark.beat, part = mark.part} as Place
+  end
   for view, list in pairs(jumps) do
     out.jumps[view] = {table.unpack(list)}
   end
@@ -289,18 +292,21 @@ end
 
 --- Put back what `shada_project` gave, in place of the marks and places now.
 function M.shada_set_project(data: ProjectPlaces)
-  for key in pairs(auto) do
-    auto[key] = nil
-  end
   for view in pairs(jumps) do
     jumps[view] = nil
   end
   for view in pairs(changes) do
     changes[view] = nil
   end
+  local autos: {types.AutoMark} = {}
   for key, set in pairs(data.auto or {}) do
-    auto[key] = set
+    for name, place in pairs(set) do
+      autos[#autos + 1] = {
+        nest = tonumber(key) as integer, name = name as types.AutoName, beat = place.beat, part = place.part
+      }
+    end
   end
+  api.marks_auto_replace(autos)
   for view, list in pairs(data.jumps or {}) do
     jumps[view] = list as Places
   end
