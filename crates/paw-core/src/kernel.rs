@@ -2,8 +2,9 @@
 //! turns handling input, RPC calls and timers.
 //!
 //! Almost everything a user sees is Lua. The kernel only calls a handful of
-//! entry points in `paw._kernel` (`key`, `mouse`, `settle`, `render`, `rpc`, …)
-//! and exposes `paw.api` for Lua to call back into. One turn of its loop
+//! entry points in `paw._kernel` (`key`, `mouse`, `close_turn`, `render`,
+//! `rpc`, …, each an [`api::Entry`], counted) and exposes `paw.api` for Lua
+//! to call back into. One turn of its loop
 //! is [`reactor::Reactor::turn`].
 
 mod audio_watch;
