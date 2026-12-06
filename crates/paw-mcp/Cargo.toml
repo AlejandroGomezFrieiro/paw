@@ -28,6 +28,14 @@ arrayvec = "0.7"
 hound = "3.5"
 rustix = { version = "1", default-features = false, features = ["std", "net", "process"] }
 include_dir = "0.7"
+# The frontmatter of a skill's SKILL.md, given to clients as JSON. The same
+# crate as rmcp's own folder of skills.
+yaml_serde = "0.10"
+# A file of a skill that is not text, as resources/read sends it.
+base64.workspace = true
+# The files of an extension's skills, and their paths in a skill:// URI.
+walkdir.workspace = true
+percent-encoding.workspace = true
 serde.workspace = true
 # The command line.
 clap.workspace = true
@@ -38,6 +46,8 @@ tokio = { workspace = true, features = ["rt-multi-thread", "net", "io-util", "io
 
 [dev-dependencies]
 paw-test-support.workspace = true
+# The digest of a skill's file, computed apart from the server's own code.
+sha2 = "0.11"
 
 [lints]
 workspace = true

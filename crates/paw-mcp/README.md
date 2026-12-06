@@ -236,42 +236,93 @@ anywhere that the user can.
 ### Protocol
 
 The server speaks JSON-RPC 2.0 over stdio, with one message on each line,
-through `rmcp`.
+through `rmcp`. It speaks only the `2026-07-28` revision of MCP, which has
+no handshake:
 
-`initialize` answers with the revision asked for, when it is one of
-`2024-11-05`, `2025-03-26`, `2025-06-18` or `2025-11-25`, and otherwise it
-answers `2025-11-25`. The server also answers `notifications/initialized`,
-`ping`, `tools/list` and `tools/call`.
+- `server/discover` gives the supported revision, the capabilities, the
+  instructions and the name of the server.
+- Each request gives the revision in
+  `_meta["io.modelcontextprotocol/protocolVersion"]` and the capabilities of
+  the client in `_meta["io.modelcontextprotocol/clientCapabilities"]`. A
+  request without them gets an error that names the missing keys.
+- A request for another revision gets error `-32022` with the supported
+  list.
+- `initialize`, which the revisions before `2026-07-28` start with, gets
+  error `-32022` with a message that tells the client what to send
+  instead, and then the server stops.
 
-The `2026-07-28` revision has no handshake. The server answers requests
-with `_meta["io.modelcontextprotocol/protocolVersion"]` without state, with
-`resultType: "complete"`, and `server/discover` answers too. A revision
-that the server does not support gets error `-32022` with the supported
-list.
-
-Unknown methods get `-32601`, and requests without a tool name get
-`-32602`. The server passes over a line that is not JSON, and an unknown
-tool is a tool error.
+Results have `resultType: "complete"`. Unknown methods get `-32601`, and
+so does `ping`, which the revision dropped. Requests without a tool name get `-32602`. The server passes over a line
+that is not JSON, and an unknown tool is a tool error.
 
 Tool definitions have `title` and `annotations` (read-only, destructive,
 open-world), and results are a text block and `structuredContent`. The
 server answers `resources/list`, `resources/templates/list` and
-`resources/read`, and it has no prompts.
+`resources/read`, and it has no prompts. It also serves the skills
+extension, `io.modelcontextprotocol/skills`: `skills/list` and `skills/get`.
 
 | Resource | Contents |
 | --- | --- |
 | `paw://help/<page>` | a page of the manual, from the docs of the kernel |
 | `paw://reference/api` | each `paw.api` function, with the comment above it in `crates/paw-core/src/api/` |
 | `paw://reference/lua/<module>` | the documented functions of a module of `runtime/lua/paw`. `paw://reference/lua` lists them |
+| `skill://<owner>/<skill>/<file>` | a file of a skill. `resources/list` gives the `SKILL.md` of each skill |
 
 The references come from the source that the server was built from.
+
+### Skills
+
+A skill is a folder with a `SKILL.md`, which tells an agent how to do one
+kind of work in paw. The instructions of the server point at the skills,
+so an agent that connects can drive paw with no skill of its own.
+
+| Skill | What it tells |
+| --- | --- |
+| `skill://paw/paw-session/SKILL.md` | the ids, positions, pitches, results and undo of the tools, and how to check the sound without listening |
+| `skill://paw/paw-music/SKILL.md` | how to write and change parts, clips, notes and chords, move notes in the key, and arrange |
+| `skill://paw/paw-sound/SKILL.md` | how to choose and set devices, edit a chain as text, route, automate and mix to a loudness target |
+
+The skills of the core are the folders of `runtime/skills`, built into the
+server. An extension can ship a `skills` folder, and while the kernel has
+the extension loaded, its skills are `skill://<extension>/<skill>/SKILL.md`.
+The server reads them from the disk at each request, so an unload takes
+them away. An extension that waits for its first use isn't loaded yet, so
+its skills come when it loads. The server doesn't serve the skills of an
+extension named `paw`, because the core's skills have that name.
+
+`skills/list` gives every skill on one page, with the whole
+frontmatter of its `SKILL.md` as JSON, and each file with its size and its
+SHA-256 digest. `skills/get` gives one skill, and a URI of no skill gets
+error `-32602`. The server leaves out a skill that has more than 512 files
+or 16 MiB, a `SKILL.md` without a frontmatter with `name` and
+`description`, or a name that isn't the name of its folder, and its log
+says why. It doesn't serve `resources/directory/read`.
+
+A skill names the things of paw in code spans, and a test of the server
+checks that each one exists:
+
+- A code span of lowercase letters, digits and `_`, such as
+  `undo`, `add_clip` or `reverb`, is a tool, an argument of a tool, a
+  value from a list that a tool takes, or a kind of device. The test also
+  takes `master`, the parameters `fx_wet` and `fx_gain` of every device,
+  and `rev`, the field of the first line of a chain's text.
+- A command starts with a colon, such as `:ext.load`.
+- A key comes after the word "press", "key" or "keys", such as press
+  `gg`.
+- A resource starts with `paw://` or `skill://`, and it must read.
+
+Code in a fenced block is an example, and the test doesn't read it.
 
 ### Tests
 
 `tests/protocol.rs` speaks the protocol to the server, with a headless
 kernel on the null backend. It tests the following:
 
-- The handshake for each revision, and the tool schemas.
+- `server/discover`, the `_meta` of each request, the refusal of other
+  revisions and of `initialize`, and the tool schemas.
+- The skills: each entry of `skills/list` against `skills/get` and the
+  digest and size of each file, the skill of an extension from its load to
+  its unload, and each tool, command, key and resource that a skill names.
 - A song made with the typed tools only, read back, rendered and measured.
 - Undo, a call that rolls back, the argument errors and the escape hatches.
 - A kernel that stops and returns.
@@ -287,7 +338,8 @@ tells when to run it.
 
 ### Limits
 
-Calls run one at a time and to the end, so a long render holds `ping`.
+Calls run one at a time and to the end, so a long render holds the next
+request.
 The server ignores `notifications/cancelled`, and it sends no progress
 notifications.
 

@@ -27,21 +27,23 @@ VERSION=1.34.0
 # uv resolves mcpscore's dependencies as they were on this day.
 PINNED_DATE=2026-11-24
 # The gate, in points. mcpscore's own --fail-under compares a percent that it
-# rounds to a whole number, and 162 of 166 rounds to 98 % as 163 does. So the
+# rounds to a whole number, and 173 of 177 rounds to 98 % as 174 does. So the
 # script compares the points, and the loss of one point fails. Raise the
-# number when a change raises the score.
-MIN_SCORE=${PAW_MCPSCORE_MIN:-163}
+# number when a change raises the score. The 3 points that paw-mcp does not
+# get: serverInfo.icons, and listChanged of tools and of resources.
+MIN_SCORE=${PAW_MCPSCORE_MIN:-174}
 
 # The files that change what paw-mcp serves: the crates that it builds from
 # (cargo tree), the API sources and the Lua runtime that it embeds as its
-# references, and the versions of all the dependencies.
+# references, the skills of the runtime, and the versions of all the
+# dependencies.
 changed_inputs() {
   local base=$1 crates
   crates=$(cargo tree -p paw-mcp -e normal,build --prefix none --format "{p}" --offline |
     sed -n "s|.*($ROOT/\(crates/[^)]*\))\$|\1|p" | sort -u)
   # shellcheck disable=SC2086
   git diff --name-only "$base" -- Cargo.lock Cargo.toml crates/paw-mcp \
-    crates/paw-core/src/api runtime/lua $crates
+    crates/paw-core/src/api runtime/lua runtime/skills $crates
 }
 
 if [ "${1:-}" = "--changed-since" ]; then

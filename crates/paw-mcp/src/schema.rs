@@ -258,15 +258,13 @@ pub(crate) fn note_filter() -> Value {
     })
 }
 
-/// Instructions for the model, sent with `initialize`.
+/// Instructions for the model, sent with `server/discover`. They name the
+/// skills to read first; the skills hold the conventions.
 pub(crate) const INSTRUCTIONS: &str = "\
-This server drives a session of paw (a personal audio workstation). Conventions:
-- Ids: parts, devices, clips, notes, marks, regions and automation lanes have numeric ids; get_project lists most (get_clip lists note ids). Parts, marks and regions can also be named. The master part is id 0 or \"master\".
-- Results: every tool answers in text and in structuredContent (JSON); prefer the JSON when you read values back.
-- Time: a JSON number is beats (quarter notes) from the start, 0 being the start. A string counts bars and beats from 1, in any of \"5.1\", \"5:1\", \"bar 5 beat 1\" (bar 5, beat 1). Note starts are relative to their clip; in the compact note strings (\"C4 2.5 1/8 90\") a bare number is beats and bar:beat takes a colon (\"1:3\"). Lengths may be beats, \"2 bars\" or a note value \"1/8\" (a whole note is 4 beats).
-- Pitches: note names with octave, middle C = C4 = MIDI 60; sharps # and flats b; chords as \"C4+E4+G4\".
-- Volumes and send levels in dB, pan -1..1. Device parameters in each parameter's own range (get_device).
-- Sound: a MIDI part needs an instrument device (built-in `synth` or `drums`, or a plugin) to make sound. diagnose says what will not be heard.
-- Every typed write is one undo step named `mcp: ...` and is rolled back if it fails; use batch for several as one step. Results show the state afterwards, so there is no need to read again. undo says what it undid, and lists the history.
-- To check what you made, render it: the result measures loudness (LUFS), peaks, level per bar and spectrum.
-- The manual and an API reference are resources: paw://help/<page>, paw://reference/api, paw://reference/lua/<module>.";
+This server drives a session of paw, a personal audio workstation. Before the first tool call, \
+read the skill skill://paw/paw-session/SKILL.md: ids, positions in beats or bars, pitches, undo, \
+and how to check what you made without ears. To write or change music, read \
+skill://paw/paw-music/SKILL.md; for instruments, effects, chains and the mix, read \
+skill://paw/paw-sound/SKILL.md. skills/list gives every skill, those of the loaded extensions \
+too, and resources/read reads each file of a skill. get_project shows the project and the ids \
+that the other tools take.";

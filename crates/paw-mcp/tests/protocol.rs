@@ -6,6 +6,7 @@
 #![cfg_attr(test, expect(clippy::cast_possible_truncation, reason = "debt: pay down"))]
 #![cfg_attr(test, expect(clippy::cast_precision_loss, reason = "debt: pay down"))]
 
+use std::collections::BTreeSet;
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
@@ -45,6 +46,12 @@ fn scratch_in_target(name: &str) -> Scratch {
 }
 
 const KERNEL_ARGS: [&str; 4] = ["--audio", "null", "--no-plugins", "--clean"];
+
+/// The one revision that the server speaks, and the keys of `_meta` that
+/// carry it and the client's capabilities in each request.
+const VERSION: &str = "2026-07-28";
+const VERSION_KEY: &str = "io.modelcontextprotocol/protocolVersion";
+const CAPABILITIES_KEY: &str = "io.modelcontextprotocol/clientCapabilities";
 
 struct Client {
     child: Child,
@@ -102,7 +109,23 @@ impl Client {
         message
     }
 
-    fn request(&mut self, method: &str, params: Value) -> Value {
+    /// A request with the `_meta` that the 2026-07-28 revision asks of each
+    /// request: the revision and the client's capabilities.
+    fn request(&mut self, method: &str, mut params: Value) -> Value {
+        let meta = &mut params["_meta"];
+        if meta.is_null() {
+            *meta = json!({});
+        }
+        for (key, value) in [(VERSION_KEY, json!(VERSION)), (CAPABILITIES_KEY, json!({}))] {
+            if meta.get(key).is_none() {
+                meta[key] = value;
+            }
+        }
+        self.request_as_is(method, params)
+    }
+
+    /// A request with the parameters as they are given.
+    fn request_as_is(&mut self, method: &str, params: Value) -> Value {
         let id = self.next;
         self.next += 1;
         self.send(&json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": params }));
@@ -111,17 +134,9 @@ impl Client {
         reply
     }
 
-    fn initialize(&mut self, version: &str) -> Value {
-        let reply = self.request(
-            "initialize",
-            json!({
-                "protocolVersion": version,
-                "capabilities": {},
-                "clientInfo": { "name": "test", "version": "0" },
-            }),
-        );
-        self.send(&json!({ "jsonrpc": "2.0", "method": "notifications/initialized" }));
-        reply["result"].clone()
+    /// The answer to `server/discover`.
+    fn discover(&mut self) -> Value {
+        self.request("server/discover", json!({}))["result"].clone()
     }
 
     /// Call a tool; returns its text and whether it reported an error.
@@ -145,6 +160,14 @@ impl Client {
         let (text, error) = self.call(name, args.clone());
         assert!(error, "{name} {args} should have failed, but said: {text}");
         text
+    }
+
+    /// Wait for the server to close stdout by itself, and then for its exit.
+    fn closes(mut self) -> std::process::ExitStatus {
+        let mut line = String::new();
+        assert_eq!(self.stdout.read_line(&mut line).unwrap(), 0, "more on stdout: {line}");
+        drop(self.stdin);
+        self.child.wait().unwrap()
     }
 
     /// Close stdin and wait for the server to exit by itself.
@@ -270,19 +293,14 @@ fn handshake_and_tool_list() {
         ],
     );
 
-    // Each revision we speak is answered with itself; an unknown one with our newest.
-    for version in ["2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25"] {
-        let result = client.initialize(version);
-        assert_eq!(result["protocolVersion"], version);
-        assert!(result["capabilities"]["tools"].is_object());
-        assert_eq!(result["serverInfo"]["name"], "paw-mcp");
-        assert!(result["instructions"].as_str().unwrap().contains("beats"));
-    }
-    assert_eq!(
-        client.initialize("1999-01-01")["protocolVersion"],
-        "2025-11-25"
-    );
-    assert_eq!(client.request("ping", json!({}))["result"], json!({}));
+    let discover = client.discover();
+    assert_eq!(discover["supportedVersions"], json!([VERSION]), "{discover}");
+    assert!(discover["capabilities"]["tools"].is_object());
+    assert!(discover["capabilities"]["resources"].is_object());
+    assert!(discover["capabilities"]["extensions"]["io.modelcontextprotocol/skills"].is_object());
+    assert_eq!(discover["_meta"]["io.modelcontextprotocol/serverInfo"]["name"], "paw-mcp");
+    let instructions = discover["instructions"].as_str().unwrap();
+    assert!(instructions.contains("skill://paw/paw-session/SKILL.md"), "{instructions}");
 
     let tools = client.request("tools/list", json!({}))["result"]["tools"].clone();
     let tools = tools.as_array().unwrap();
@@ -343,26 +361,16 @@ fn handshake_and_tool_list() {
         check_schema(schema, name);
     }
 
-    // The 2026-07-28 revision: version and capabilities in `_meta`, no
-    // handshake needed.
-    let meta = json!({ "_meta": {
-        "io.modelcontextprotocol/protocolVersion": "2026-07-28",
-        "io.modelcontextprotocol/clientCapabilities": {},
-    } });
-    let modern = client.request("tools/list", meta.clone());
+    let modern = client.request("tools/list", json!({}));
     assert_eq!(modern["result"]["resultType"], "complete");
-    assert_eq!(
-        modern["result"]["tools"].as_array().unwrap().len(),
-        tools.len()
-    );
-    let discover = client.request("server/discover", meta);
-    let versions = discover["result"]["supportedVersions"].as_array().unwrap();
-    assert!(versions.contains(&json!("2026-07-28")), "{discover}");
-    let unsupported = client.request(
-        "tools/list",
-        json!({ "_meta": { "io.modelcontextprotocol/protocolVersion": "2099-01-01" } }),
-    );
-    assert_eq!(unsupported["error"]["code"], -32022);
+    assert_eq!(modern["result"]["tools"].as_array().unwrap().len(), tools.len());
+    for older in ["2099-01-01", "2025-11-25"] {
+        let refused = client.request("tools/list", json!({ "_meta": { VERSION_KEY: older } }));
+        assert_eq!(refused["error"]["code"], -32022, "{older}: {refused}");
+        assert_eq!(refused["error"]["data"]["supported"], json!([VERSION]), "{refused}");
+    }
+    let bare = client.request_as_is("tools/list", json!({ "_meta": { VERSION_KEY: VERSION } }));
+    assert!(bare["error"]["message"].as_str().unwrap().contains(CAPABILITIES_KEY), "{bare}");
 
     // Protocol errors.
     assert_eq!(
@@ -381,8 +389,32 @@ fn handshake_and_tool_list() {
     // A line that is not JSON has no id to answer: it is passed over.
     writeln!(client.stdin, "{{ this is not json").unwrap();
     client.stdin.flush().unwrap();
-    assert_eq!(client.request("ping", json!({}))["result"], json!({}));
     client.finish();
+}
+
+/// A client of a revision before 2026-07-28 starts with `initialize`. The
+/// server refuses it with the revision that it speaks and what to send
+/// instead, and stops, because that client cannot go on.
+#[test]
+fn an_initialize_is_refused_with_what_to_send_instead() {
+    let dir = scratch_in_target("initialize");
+    let socket = dir.path().join("nobody.sock");
+    let mut c = Client::start(&dir, &["--socket", socket.to_str().unwrap()]);
+    let reply = c.request_as_is(
+        "initialize",
+        json!({
+            "protocolVersion": "2025-11-25",
+            "capabilities": {},
+            "clientInfo": { "name": "old", "version": "0" },
+        }),
+    );
+    assert_eq!(reply["error"]["code"], -32022, "{reply}");
+    assert_eq!(reply["error"]["data"]["supported"], json!([VERSION]), "{reply}");
+    let message = reply["error"]["message"].as_str().unwrap();
+    for words in ["2026-07-28 only", "server/discover", VERSION_KEY, "asked for 2025-11-25"] {
+        assert!(message.contains(words), "{words}: {message}");
+    }
+    assert!(!c.closes().success(), "the server stops with a failure");
 }
 
 #[test]
@@ -392,7 +424,7 @@ fn build_render_undo() {
     let mut args = vec!["--spawn", "--"];
     args.extend(KERNEL_ARGS);
     let mut c = Client::start(&dir, &args);
-    c.initialize("2025-06-18");
+    c.discover();
 
     let text = c.ok(
         "set_project",
@@ -585,7 +617,7 @@ fn escape_hatches_with_allow_eval() {
     let mut args = vec!["--spawn", "--allow-eval", "--"];
     args.extend(KERNEL_ARGS);
     let mut c = Client::start(&dir, &args);
-    c.initialize("2025-03-26");
+    c.discover();
     let tools = c.request("tools/list", json!({}))["result"]["tools"].clone();
     assert!(
         tools
@@ -643,7 +675,7 @@ fn kernel_gone_and_back() {
         child
     };
     let mut c = Client::start(&dir, &["--socket", socket.to_str().unwrap()]);
-    c.initialize("2025-11-25");
+    c.discover();
     let text = c.fails("get_project", json!({}));
     assert!(text.contains("No paw kernel at"), "{text}");
 
@@ -714,7 +746,7 @@ fn an_agent_composes_with_json_ids_marks_and_one_step_batches() {
     let mut args = vec!["--spawn", "--"];
     args.extend(KERNEL_ARGS);
     let mut c = Client::start(&dir, &args);
-    c.initialize("2025-06-18");
+    c.discover();
 
     // Results are JSON as well as prose; empty lists are lists.
     let p = c.data("get_project", json!({}));
@@ -914,7 +946,7 @@ fn the_manual_and_the_api_are_resources() {
     let mut args = vec!["--spawn", "--"];
     args.extend(KERNEL_ARGS);
     let mut c = Client::start(&dir, &args);
-    let init = c.initialize("2025-06-18");
+    let init = c.discover();
     assert!(init["capabilities"]["resources"].is_object());
     let api = c.request("resources/read", json!({ "uri": "paw://reference/api" }));
     let text = api["result"]["contents"][0]["text"].as_str().unwrap();
@@ -950,9 +982,9 @@ fn lists_refuse_a_cursor_and_give_titles() {
     let dir = scratch_in_target("lists");
     let socket = dir.path().join("nobody.sock");
     let mut c = Client::start(&dir, &["--socket", socket.to_str().unwrap()]);
-    c.initialize("2025-11-25");
+    c.discover();
 
-    for method in ["tools/list", "resources/list", "resources/templates/list"] {
+    for method in ["tools/list", "resources/list", "resources/templates/list", "skills/list"] {
         let reply = c.request(method, json!({ "cursor": "not-ours" }));
         assert_eq!(reply["error"]["code"], -32602, "{method}: {reply}");
     }
@@ -962,7 +994,7 @@ fn lists_refuse_a_cursor_and_give_titles() {
         c.request("resources/templates/list", json!({}))["result"]["resourceTemplates"].clone();
     let entries: Vec<&Value> =
         resources.as_array().unwrap().iter().chain(templates.as_array().unwrap()).collect();
-    assert_eq!(entries.len(), 4, "the two references and the two templates");
+    assert_eq!(entries.len(), 7, "the two references, the core's three skills and the two templates");
     for entry in entries {
         for field in ["title", "description"] {
             let text = entry[field].as_str().unwrap_or("");
@@ -1011,7 +1043,7 @@ fn analyze_audio_and_mix_give_the_same_numbers() {
     let mut args = vec!["--spawn", "--allow-eval", "--"];
     args.extend(KERNEL_ARGS);
     let mut c = Client::start(&dir, &args);
-    c.initialize("2025-03-26");
+    c.discover();
 
     let text = c.ok("analyze_audio", json!({ "path": "tones.wav" }));
     let code = format!(
@@ -1062,7 +1094,7 @@ fn the_mark_tool_works_on_the_song_while_the_window_is_in_a_subproject() {
     let mut args = vec!["--spawn", "--allow-eval", "--"];
     args.extend(KERNEL_ARGS);
     let mut c = Client::start(&dir, &args);
-    c.initialize("2025-06-18");
+    c.discover();
     c.ok("set_project", json!({ "tempo": 120 }));
     c.ok(
         "lua",
@@ -1096,7 +1128,7 @@ fn an_agent_reads_checks_and_applies_a_chain_as_one_undo_step() {
     let mut args = vec!["--spawn", "--"];
     args.extend(KERNEL_ARGS);
     let mut c = Client::start(&dir, &args);
-    c.initialize("2025-11-25");
+    c.discover();
     c.ok("add_part", json!({ "name": "Vox", "devices": ["compressor"] }));
 
     let read = c.data("chain_read", json!({ "part": "Vox" }));
@@ -1121,3 +1153,309 @@ fn an_agent_reads_checks_and_applies_a_chain_as_one_undo_step() {
     c.finish();
 }
 
+
+/// Write an extension in `dir/name` with a skill `demo-skill` that names a
+/// command of the extension, a key of the core and a tool, and a second
+/// file that the skill links.
+fn write_skill_extension(dir: &Path, name: &str) -> PathBuf {
+    let ext = dir.join(name);
+    let skill = ext.join("skills/demo-skill");
+    std::fs::create_dir_all(skill.join("references")).unwrap();
+    std::fs::write(ext.join("init.lua"), "paw.command(\"demo.hello\", function() end)\n").unwrap();
+    std::fs::write(
+        skill.join("SKILL.md"),
+        "---\nname: demo-skill\ndescription: A skill of a test extension.\nmetadata:\n  level: 2\n---\n\n\
+         # Demo\n\nRun `:demo.hello`, then press `u`, then call `get_project`.\n\
+         Read [the reference](references/more.md).\n",
+    )
+    .unwrap();
+    std::fs::write(skill.join("references/more.md"), "# More\n\nMore of the demo.\n").unwrap();
+    ext
+}
+
+impl Client {
+    /// Every skill of `skills/list`, by the URI of its `SKILL.md`.
+    fn skills(&mut self) -> std::collections::BTreeMap<String, Value> {
+        let reply = self.request("skills/list", json!({}));
+        assert_eq!(reply["result"]["resultType"], "complete", "{reply}");
+        assert!(reply["result"]["nextCursor"].is_null(), "{reply}");
+        let cache = (&reply["result"]["ttlMs"], &reply["result"]["cacheScope"]);
+        assert_eq!(cache, (&json!(0), &json!("private")), "a load or unload changes the list at once");
+        let list = reply["result"]["skills"].as_array().unwrap();
+        list.iter().map(|s| (s["uri"].as_str().unwrap().to_owned(), s.clone())).collect()
+    }
+
+    /// The text of a resource, which must read.
+    fn read_text(&mut self, uri: &str) -> String {
+        let reply = self.request("resources/read", json!({ "uri": uri }));
+        let contents = &reply["result"]["contents"][0];
+        assert_eq!(contents["uri"], uri, "{reply}");
+        contents["text"].as_str().unwrap_or_else(|| panic!("{uri} is not text: {reply}")).to_owned()
+    }
+
+    /// Check a skill as a host does before it loads one: `skills/get` gives
+    /// the entry of the list, each file reads with the size and the digest
+    /// of the entry, and `SKILL.md` has the frontmatter of the entry.
+    fn check_skill(&mut self, entry: &Value) {
+        use sha2::Digest as _;
+        let uri = entry["uri"].as_str().unwrap();
+        let got = self.request("skills/get", json!({ "uri": uri }));
+        assert_eq!(got["result"]["skill"], *entry, "{got}");
+        assert_eq!(got["result"]["resultType"], "complete");
+        let files = entry["resources"].as_array().unwrap();
+        assert!(files.iter().any(|f| f["uri"] == uri), "{uri} lists its SKILL.md");
+        for file in files {
+            let at = file["uri"].as_str().unwrap();
+            let text = self.read_text(at);
+            let hex: String = sha2::Sha256::digest(text.as_bytes()).iter().map(|b| format!("{b:02x}")).collect();
+            assert_eq!(file["digest"], format!("sha256:{hex}"), "{at}");
+            assert_eq!(file["size"], text.len(), "{at}");
+        }
+        let text = self.read_text(uri);
+        let name = entry["frontmatter"]["name"].as_str().unwrap();
+        assert!(uri.ends_with(&format!("/{name}/SKILL.md")), "{uri} ends with its name {name}");
+        assert!(text.starts_with(&format!("---\nname: {name}\n")), "{text}");
+        let description = entry["frontmatter"]["description"].as_str().unwrap();
+        assert!(text.contains(&format!("description: {description}\n")), "{text}");
+    }
+}
+
+/// The skills, as the extension `io.modelcontextprotocol/skills` serves
+/// them: the core's for driving a session, writing music and the sound,
+/// and the skill of an extension from its load to its unload.
+#[test]
+fn skills_are_served_with_the_digests_of_their_files() {
+    let dir = scratch_in_target("skills");
+    let mut args = vec!["--spawn", "--allow-eval", "--"];
+    args.extend(KERNEL_ARGS);
+    let mut c = Client::start(&dir, &args);
+    let skills = c.skills();
+    for name in ["paw-session", "paw-music", "paw-sound"] {
+        assert!(skills.contains_key(&format!("skill://paw/{name}/SKILL.md")), "{name}: {skills:?}");
+    }
+    for entry in skills.values() {
+        c.check_skill(entry);
+    }
+    let instructions = c.discover()["instructions"].as_str().unwrap().to_owned();
+    for uri in instructions.split_whitespace().filter(|w| w.starts_with("skill://")) {
+        let uri = uri.trim_end_matches([',', ';', '.', ':']);
+        assert!(uri.ends_with("SKILL.md") && skills.contains_key(uri), "the instructions name {uri}");
+    }
+    let unknown = c.request("skills/get", json!({ "uri": "skill://paw/no-such-skill/SKILL.md" }));
+    assert_eq!(unknown["error"]["code"], -32602, "{unknown}");
+    assert!(unknown["error"]["message"].as_str().unwrap().starts_with("No skill is served at"), "{unknown}");
+    let no_file = c.request("resources/read", json!({ "uri": "skill://paw/paw-session/no-such-file.md" }));
+    assert_eq!(no_file["error"]["code"], -32602, "{no_file}");
+
+    let ext = write_skill_extension(dir.path(), "demo-ext");
+    let uri = "skill://demo-ext/demo-skill/SKILL.md";
+    c.ok("lua", json!({ "code": format!("return paw.ext.load({:?}).ok", ext.to_str().unwrap()) }));
+    let loaded = c.skills();
+    let entry = loaded.get(uri).unwrap_or_else(|| panic!("the extension's skill: {loaded:?}"));
+    assert_eq!(entry["frontmatter"]["metadata"], json!({ "level": 2 }), "the whole frontmatter as JSON");
+    let files: Vec<&str> = entry["resources"].as_array().unwrap().iter().map(|f| f["uri"].as_str().unwrap()).collect();
+    assert_eq!(files, [uri, "skill://demo-ext/demo-skill/references/more.md"]);
+    c.check_skill(&entry.clone());
+    let resources = c.request("resources/list", json!({}))["result"]["resources"].clone();
+    assert!(resources.as_array().unwrap().iter().any(|r| r["uri"] == uri), "{resources}");
+
+    c.ok("lua", json!({ "code": "return paw.ext.unload(\"demo-ext\")" }));
+    assert!(!c.skills().contains_key(uri), "the unload takes the skill away");
+    assert_eq!(c.request("skills/get", json!({ "uri": uri }))["error"]["code"], -32602);
+    c.finish();
+}
+
+/// What the text of a skill names, by the rules that a skill follows when
+/// it names a thing of paw in a code span (see the README of paw-mcp):
+///
+/// - A word: a span of lowercase letters, digits and `_`, such as `undo`
+///   or `add_clip`. It is a tool, an argument of a tool, a value that a
+///   tool takes from a list, a kind of device, or a word of [`VALUES`].
+/// - A command: a span that starts with `:`, such as `:ext.load demo`.
+/// - A key: a span after the word "press", "key" or "keys".
+/// - A resource: a span that starts with `paw://` or `skill://`, with no
+///   `<` in it.
+///
+/// A span can go over two lines. Fenced blocks of code are examples, and
+/// the check passes over them.
+#[derive(Debug, Default, PartialEq)]
+struct Named {
+    words: BTreeSet<String>,
+    commands: BTreeSet<String>,
+    keys: BTreeSet<String>,
+    uris: BTreeSet<String>,
+}
+
+/// The words that a skill can name in a code span and that no tool lists:
+/// the parameters that every device has, the name of the master part, and
+/// the field of the first line of a chain's text.
+const VALUES: [&str; 4] = ["fx_wet", "fx_gain", "master", "rev"];
+
+fn is_word(text: &str) -> bool {
+    text.starts_with(|c: char| c.is_ascii_lowercase())
+        && text.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
+}
+
+fn named(markdown: &str) -> Named {
+    let mut prose = String::new();
+    let mut in_fence = false;
+    for line in markdown.lines() {
+        if line.trim_start().starts_with("```") {
+            in_fence = !in_fence;
+        } else if !in_fence {
+            prose.push_str(line);
+            prose.push(' ');
+        }
+    }
+    let mut out = Named::default();
+    let mut pieces = prose.split('`');
+    let mut before = pieces.next().unwrap_or("");
+    while let (Some(span), Some(after)) = (pieces.next(), pieces.next()) {
+        let span = span.split_whitespace().collect::<Vec<_>>().join(" ");
+        let last_word = before.split_whitespace().last().unwrap_or("").to_ascii_lowercase();
+        if matches!(last_word.as_str(), "press" | "key" | "keys") {
+            out.keys.insert(span);
+        } else if let Some(command) = span.strip_prefix(':').filter(|c| c.starts_with(|ch: char| ch.is_ascii_alphabetic())) {
+            let name = command.split_whitespace().next().unwrap_or("").trim_end_matches('!');
+            out.commands.insert(name.to_owned());
+        } else if (span.starts_with("paw://") || span.starts_with("skill://")) && !span.contains('<') {
+            out.uris.insert(span);
+        } else if is_word(&span) {
+            out.words.insert(span);
+        }
+        before = after;
+    }
+    out
+}
+
+/// What paw has: the words of its tools and devices, the commands and the
+/// keys.
+struct Known {
+    words: BTreeSet<String>,
+    commands: BTreeSet<String>,
+    keys: BTreeSet<String>,
+}
+
+/// Each name of `named` that `known` does not have, with its kind.
+fn unknown(named: &Named, known: &Known) -> Vec<String> {
+    let mut out = Vec::new();
+    let missing = |kind: &str, names: &BTreeSet<String>, have: &BTreeSet<String>, out: &mut Vec<String>| {
+        out.extend(names.difference(have).map(|n| format!("{kind} {n}")));
+    };
+    missing("word", &named.words, &known.words, &mut out);
+    missing("command", &named.commands, &known.commands, &mut out);
+    missing("key", &named.keys, &known.keys, &mut out);
+    out
+}
+
+#[test]
+fn the_check_of_a_skill_finds_each_name_that_paw_does_not_have() {
+    let text = "Call `add_clip` with `remove_notes`, then `no_such_tool`, then `undo`,\n\
+                then `[[0, -40],\n[4, 0]]` and `rendr`, then `reverb`, `F#3` and `\"master\"`.\n\
+                Run `:ext.load demo` and `:nosuch!`. Press `gg`, then press `zq`.\n\
+                Read `paw://reference/api` and `paw://help/<page>`.\n\
+                ```json\n{\"in_a_fence\": `not_checked`}\n```\n";
+    let found = named(text);
+    let set = |items: &[&str]| items.iter().map(|s| (*s).to_owned()).collect::<BTreeSet<String>>();
+    assert_eq!(
+        found,
+        Named {
+            words: set(&["add_clip", "no_such_tool", "remove_notes", "rendr", "reverb", "undo"]),
+            commands: set(&["ext.load", "nosuch"]),
+            keys: set(&["gg", "zq"]),
+            uris: set(&["paw://reference/api"]),
+        }
+    );
+    let known = Known {
+        words: set(&["add_clip", "remove_notes", "undo", "reverb"]),
+        commands: set(&["ext.load"]),
+        keys: set(&["gg"]),
+    };
+    assert_eq!(unknown(&found, &known), ["word no_such_tool", "word rendr", "command nosuch", "key zq"]);
+}
+
+/// The property names of a JSON Schema and the strings of its lists of
+/// values, all the way down.
+fn property_names(schema: &Value, out: &mut BTreeSet<String>) {
+    match schema {
+        Value::Object(map) => {
+            if let Some(Value::Object(properties)) = map.get("properties") {
+                out.extend(properties.keys().cloned());
+            }
+            if let Some(Value::Array(values)) = map.get("enum") {
+                out.extend(values.iter().filter_map(Value::as_str).map(str::to_owned));
+            }
+            map.values().for_each(|v| property_names(v, out));
+        }
+        Value::Array(list) => list.iter().for_each(|v| property_names(v, out)),
+        _ => {}
+    }
+}
+
+/// A list of names that Lua code makes, through the `lua` tool, which
+/// gives a string back in the quotes of Lua's `%q`.
+fn lua_names(c: &mut Client, list: &str) -> BTreeSet<String> {
+    let text = c.ok("lua", json!({ "code": format!("{list} return paw.api.json_encode(t)") }));
+    let quoted = text.trim().strip_prefix('"').and_then(|t| t.strip_suffix('"')).unwrap_or_else(|| panic!("{text}"));
+    let mut json = String::with_capacity(quoted.len());
+    let mut chars = quoted.chars();
+    while let Some(ch) = chars.next() {
+        json.push(if ch == '\\' { chars.next().unwrap() } else { ch });
+    }
+    serde_json::from_str::<Vec<String>>(&json).unwrap_or_else(|err| panic!("{err}: {json}")).into_iter().collect()
+}
+
+/// Each skill that paw serves, the core's and those of the extensions that
+/// ship skills, names only tools, arguments, devices, commands, keys and
+/// resources that paw has.
+#[test]
+fn every_name_in_a_skill_is_a_thing_of_paw() {
+    let dir = scratch_in_target("skill-names");
+    let mut args = vec!["--spawn", "--allow-eval", "--"];
+    args.extend(KERNEL_ARGS);
+    let mut c = Client::start(&dir, &args);
+    let ext = write_skill_extension(dir.path(), "demo-ext");
+    let bundled = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../extensions");
+    let mut load = format!("paw.ext.load({:?})\n", ext.to_str().unwrap());
+    for entry in std::fs::read_dir(&bundled).unwrap().flatten() {
+        if entry.path().join("skills").is_dir() {
+            load.push_str(&format!("paw.ext.load({:?})\n", entry.path().canonicalize().unwrap().to_str().unwrap()));
+        }
+    }
+    c.ok("lua", json!({ "code": format!("{load}return true") }));
+
+    let mut words: BTreeSet<String> = VALUES.iter().map(|w| (*w).to_owned()).collect();
+    let tools = c.request("tools/list", json!({}))["result"]["tools"].clone();
+    for tool in tools.as_array().unwrap() {
+        words.insert(tool["name"].as_str().unwrap().to_owned());
+        property_names(&tool["inputSchema"], &mut words);
+    }
+    let devices = c.data("find_devices", json!({ "query": "", "limit": 200 }));
+    let kinds = devices["devices"].as_array().unwrap();
+    assert!(kinds.len() > 10, "the built-in devices: {devices}");
+    words.extend(kinds.iter().map(|d| d["kind"].as_str().unwrap().to_owned()));
+    let commands = lua_names(&mut c, "local t = {} for _, s in ipairs(paw.commands.list()) do t[#t + 1] = s.name end");
+    let keys = lua_names(&mut c, "local t = {} for _, m in ipairs(paw.keymap.every()) do t[#t + 1] = paw.keymap.human(m.lhs) end");
+    let known = Known { words, commands, keys };
+
+    let skills = c.skills();
+    assert!(skills.contains_key("skill://demo-ext/demo-skill/SKILL.md"));
+    let mut wrong = Vec::new();
+    for entry in skills.values() {
+        for file in entry["resources"].as_array().unwrap() {
+            let uri = file["uri"].as_str().unwrap();
+            if !uri.ends_with(".md") {
+                continue;
+            }
+            let found = named(&c.read_text(uri));
+            wrong.extend(unknown(&found, &known).into_iter().map(|n| format!("{uri}: {n}")));
+            for resource in &found.uris {
+                if c.request("resources/read", json!({ "uri": resource }))["error"].is_object() {
+                    wrong.push(format!("{uri}: resource {resource}"));
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "names that paw does not have:\n{}", wrong.join("\n"));
+    c.finish();
+}

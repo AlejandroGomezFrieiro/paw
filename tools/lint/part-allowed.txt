@@ -47,3 +47,4 @@ tests/midifile.lua 53 the tracks of a MIDI file
 tests/lint.lua 10 the tests of the rule write the word that it looks for
 tests/takes_keys.lua 1 the tracks of a MIDI file
 tests/tags.lua 9 the number of a track on an album (the TRACKNUMBER tag, the ID3 TRCK frame)
+runtime/skills/paw-session/SKILL.md 1 the word that other programs use for a part, so that an agent maps it

@@ -10,27 +10,26 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use anyhow::{Context, Result};
 use rmcp::model::{
-    CallToolRequestParams, CallToolResponse, CallToolResult, ContentBlock, Implementation,
-    InitializeRequestParams, InitializeResult, ListResourceTemplatesResult, ListResourcesResult,
+    CallToolRequestParams, CallToolResponse, CallToolResult, ContentBlock, ErrorCode,
+    GetSkillRequestParams, GetSkillResult, Implementation, InitializeRequestParams,
+    InitializeResult, ListResourceTemplatesResult, ListResourcesResult, ListSkillsResult,
     ListToolsResult, PaginatedRequestParams, ProtocolVersion, ReadResourceRequestParams,
     ReadResourceResponse, ReadResourceResult, ServerCapabilities,
 };
-use rmcp::service::{NotificationContext, RequestContext, RoleServer};
+use rmcp::service::{RequestContext, RoleServer};
 use rmcp::{ErrorData, ServerHandler, ServiceExt};
 use serde_json::{Value, json};
 
 use crate::schema;
 use crate::tools::{Reply, ToolError, Tools};
 
-/// Protocol revisions with an `initialize` handshake, newest first, and the
-/// one that carries the revision in each request's `_meta`.
-const VERSIONS: [ProtocolVersion; 5] = [
-    ProtocolVersion::V_2025_11_25,
-    ProtocolVersion::V_2025_06_18,
-    ProtocolVersion::V_2025_03_26,
-    ProtocolVersion::V_2024_11_05,
-    ProtocolVersion::V_2026_07_28,
-];
+/// The one protocol revision that the server speaks: no `initialize`
+/// handshake, `server/discover`, and the revision and the client's
+/// capabilities in the `_meta` of each request.
+const VERSIONS: [ProtocolVersion; 1] = [ProtocolVersion::V_2026_07_28];
+
+/// The scheme of the URIs of the skills' files.
+const SKILL_SCHEME: &str = "skill://";
 
 #[derive(Clone)]
 pub(crate) struct PawServer {
@@ -92,11 +91,13 @@ impl ServerHandler for PawServer {
     fn get_info(&self) -> InitializeResult {
         // listChanged stays false because the server sends no list_changed
         // notification. The tool list is fixed when the server starts
-        // (--allow-eval). The manual's pages change only when the kernel
-        // loads other extensions, and the server does not watch for that.
+        // (--allow-eval). The manual's pages and the skills change only when
+        // the kernel loads other extensions, and the server does not watch
+        // for that.
         let capabilities: ServerCapabilities = serde_json::from_value(json!({
             "tools": { "listChanged": false },
             "resources": { "subscribe": false, "listChanged": false },
+            "extensions": { rmcp::model::SKILLS_EXTENSION_ID: { "directoryRead": false } },
         }))
         .expect("the capabilities are valid");
         InitializeResult::new(capabilities)
@@ -113,23 +114,29 @@ impl ServerHandler for PawServer {
         std::borrow::Cow::Borrowed(&VERSIONS)
     }
 
+    /// Refuse the handshake of the revisions before 2026-07-28, with what
+    /// the client must do instead.
     async fn initialize(
         &self,
         request: InitializeRequestParams,
-        context: RequestContext<RoleServer>,
+        _context: RequestContext<RoleServer>,
     ) -> Result<InitializeResult, ErrorData> {
-        context.peer.set_peer_info(request.clone());
-        let result = self.negotiate_initialize(&request)?;
         let client = &request.client_info;
-        tracing::info!(
-            "{} {} asked for protocol {}; speaking {}",
-            client.name, client.version, request.protocol_version, result.protocol_version
+        let asked = &request.protocol_version;
+        tracing::error!(
+            "{} {} asked for protocol {asked} with initialize; paw-mcp speaks {} only",
+            client.name, client.version, VERSIONS[0]
         );
-        Ok(result)
-    }
-
-    async fn on_initialized(&self, _context: NotificationContext<RoleServer>) {
-        tracing::info!("client ready");
+        Err(ErrorData::new(
+            ErrorCode::UNSUPPORTED_PROTOCOL_VERSION,
+            format!(
+                "paw-mcp speaks MCP {0} only, which has no initialize: send server/discover, and give \
+                 _meta[\"io.modelcontextprotocol/protocolVersion\"] = \"{0}\" and the client's \
+                 capabilities in each request. The client asked for {asked}.",
+                VERSIONS[0]
+            ),
+            Some(json!({ "requested": asked, "supported": VERSIONS })),
+        ))
     }
 
     async fn list_tools(
@@ -179,8 +186,10 @@ impl ServerHandler for PawServer {
         _context: RequestContext<RoleServer>,
     ) -> Result<ListResourcesResult, ErrorData> {
         refuse_cursor(request.as_ref())?;
-        let list = self.with_tools(|tools| tools.resources_list()).await?;
-        Ok(ListResourcesResult::with_all_items(from_json(Value::Array(list))?))
+        let (pages, skills) = self.with_tools(|tools| (tools.resources_list(), tools.skills())).await?;
+        let mut list: Vec<rmcp::model::Resource> = from_json(Value::Array(pages))?;
+        list.extend(skills.resources());
+        Ok(ListResourcesResult::with_all_items(list))
     }
 
     async fn list_resource_templates(
@@ -199,9 +208,48 @@ impl ServerHandler for PawServer {
         _context: RequestContext<RoleServer>,
     ) -> Result<ReadResourceResponse, ErrorData> {
         let uri = request.uri.clone();
+        if uri.starts_with(SKILL_SCHEME) {
+            let skills = self.with_tools(Tools::skills).await?;
+            let contents = skills.read(&uri).ok_or_else(|| not_a_skill_file(&uri))?;
+            return Ok(ReadResourceResult::new(vec![contents]).into());
+        }
         let read = self.with_tools(move |tools| tools.resource_read(&uri)).await?;
         let value = read.map_err(|ToolError(msg)| ErrorData::resource_not_found(msg, None))?;
         let result: ReadResourceResult = from_json(value)?;
         Ok(result.into())
     }
+
+    async fn list_skills(
+        &self,
+        request: Option<PaginatedRequestParams>,
+        _context: RequestContext<RoleServer>,
+    ) -> Result<ListSkillsResult, ErrorData> {
+        refuse_cursor(request.as_ref())?;
+        let skills = self.with_tools(Tools::skills).await?;
+        Ok(ListSkillsResult::with_all_items(skills.skills()))
+    }
+
+    async fn get_skill(
+        &self,
+        request: GetSkillRequestParams,
+        _context: RequestContext<RoleServer>,
+    ) -> Result<GetSkillResult, ErrorData> {
+        let skills = self.with_tools(Tools::skills).await?;
+        let skill = skills.get(&request.uri).ok_or_else(|| {
+            ErrorData::invalid_params(
+                format!("No skill is served at {}; skills/list gives the skills there are", request.uri),
+                None,
+            )
+        })?;
+        Ok(GetSkillResult::new(skill.clone()))
+    }
+}
+
+/// The error of a read of a `skill://` URI that no skill has: the spec of
+/// the skills gives "Invalid params" for a file that is not served.
+fn not_a_skill_file(uri: &str) -> ErrorData {
+    ErrorData::invalid_params(
+        format!("No file of a skill is served at {uri}; skills/list gives each skill's files"),
+        None,
+    )
 }

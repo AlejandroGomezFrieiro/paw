@@ -1473,6 +1473,21 @@ function T.help_page(a)
   fail("no help page `" .. tostring(a.name) .. "`")
 end
 
+--- The `skills` folder of each extension that loaded without an error.
+function T.skill_folders()
+  local out = {}
+  for _, entry in ipairs(paw.ext.list()) do
+    if entry.ok ~= false then
+      for _, item in ipairs(paw.api.read_dir(entry.path)) do
+        if item.is_dir and item.name == "skills" then
+          out[#out + 1] = { owner = entry.name, dir = entry.path .. "/skills" }
+        end
+      end
+    end
+  end
+  return { folders = out }
+end
+
 -- Batches ----------------------------------------------------------------------
 
 --- Steps in one undo step: any that fails undoes them all.

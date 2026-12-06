@@ -40,9 +40,16 @@ tools. It has edits of single notes by id, marks and regions, render options,
 `diagnose`, and `batch` for several changes as one named undo step. The
 details are in [crates/paw-mcp](../../crates/paw-mcp/README.md).
 
+`paw-mcp` speaks the `2026-07-28` revision of the protocol, so the
+application must speak it too. The server also gives the agent skills,
+which tell it how to drive a session, write music and shape the sound, so
+the agent needs no instructions of its own. If the application doesn't
+load skills, tell the agent to read `skill://paw/paw-session/SKILL.md`
+first.
+
 ## Where the agent finds the reference
 
 - `:help`, and `paw.help` in Lua.
 - [The Lua API](../reference/api.md): the comment above each function.
-- The resources of `paw-mcp`: `paw://reference/api` and
-  `paw://reference/lua/<module>`.
+- The resources of `paw-mcp`: `paw://reference/api`,
+  `paw://reference/lua/<module>` and the skills, `skill://paw/<skill>/SKILL.md`.

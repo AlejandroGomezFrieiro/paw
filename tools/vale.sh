@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Run Vale on paw's documentation with the project's styles:
 #
-#   tools/vale.sh                      every page (docs/, READMEs, doc/, bench/)
+#   tools/vale.sh                      every page (docs/, READMEs, doc/, skills, bench/)
 #   tools/vale.sh docs/how-to/*.md     some pages
 #   tools/vale.sh --minAlertLevel=suggestion docs/README.md
 #
@@ -51,6 +51,7 @@ done
 [ -n "${given:-}" ] && [ ${#files[@]} -eq 0 ] && exit 0
 if [ ${#files[@]} -eq 0 ]; then
   # bench/RESULTS.md is not checked: it is a dated log of measurements.
-  files=(README.md AGENTS.md CODING_STANDARDS.md docs crates/*/README.md extensions/*/README.md extensions/*/doc web/*/README.md bench/README.md bench/DAWS.md)
+  files=(README.md AGENTS.md CODING_STANDARDS.md docs crates/*/README.md extensions/*/README.md extensions/*/doc runtime/skills web/*/README.md bench/README.md bench/DAWS.md)
+  for d in extensions/*/skills; do [ -d "$d" ] && files+=("$d"); done
 fi
 "$vale_bin" --config "$root/.vale.ini" "${opts[@]}" "${files[@]}"
