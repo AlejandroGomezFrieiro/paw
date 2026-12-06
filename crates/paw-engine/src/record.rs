@@ -299,6 +299,36 @@ impl TakeFile {
     }
 }
 
+/// A take file and when its header was last brought up to date.
+struct TakeWriter {
+    file: TakeFile,
+    bytes: Vec<u8>,
+    /// The frames of [`HEADER_EVERY`] at the rate of the take.
+    every_frames: u64,
+    /// The frames of the file at the last update of the header.
+    updated_frames: u64,
+}
+
+impl TakeWriter {
+    fn new(file: TakeFile, sample_rate: u32) -> Self {
+        let every_frames = u64::from(sample_rate) * HEADER_EVERY.as_secs();
+        Self { file, bytes: Vec::with_capacity(16384 * 4), every_frames, updated_frames: 0 }
+    }
+
+    /// Append `samples`, and bring the header up to date when `waited`
+    /// (the time since the last update) or the frames since then reach
+    /// [`HEADER_EVERY`]. True when the header was brought up to date.
+    fn write(&mut self, samples: &[f32], waited: Duration) -> std::io::Result<bool> {
+        self.file.write(samples, &mut self.bytes)?;
+        let due = waited >= HEADER_EVERY || self.file.frames() - self.updated_frames >= self.every_frames;
+        if due {
+            self.updated_frames = self.file.frames();
+            self.file.update()?;
+        }
+        Ok(due)
+    }
+}
+
 /// Create a 32-bit float WAV file and write whatever arrives in `ring` into it
 /// until the take is closed and the ring is empty. Every [`HEADER_EVERY`] the
 /// header is brought up to date and the file flushed to the disk. On a write
@@ -311,7 +341,7 @@ pub fn spawn_writer(
     mut ring: Consumer<f32>,
     shared: Arc<TakeShared>,
 ) -> Result<JoinHandle<Written>> {
-    let mut file = TakeFile::create(path, sample_rate, channels)?;
+    let mut writer = TakeWriter::new(TakeFile::create(path, sample_rate, channels)?, sample_rate);
     shared.writing.fetch_add(1, Ordering::AcqRel);
     /// Says that the writer finished, at the end of the thread's work
     /// however it ends: the count first, then the bell.
@@ -328,10 +358,7 @@ pub fn spawn_writer(
         .spawn(move || {
             let _finished = finished;
             let mut buf = vec![0f32; 16384];
-            let mut bytes = Vec::with_capacity(buf.len() * 4);
             let mut updated = Instant::now();
-            let every_frames = u64::from(sample_rate) * HEADER_EVERY.as_secs();
-            let mut updated_frames = 0;
             let mut error = None;
             loop {
                 // Read the flag first: whatever was captured before it was set
@@ -339,15 +366,10 @@ pub fn spawn_writer(
                 let closed = shared.closed();
                 let (got, _) = ring.pop_partial_slice(&mut buf);
                 let empty = got.is_empty();
-                let written = file.write(got, &mut bytes).and_then(|()| {
-                    if updated.elapsed() >= HEADER_EVERY
-                        || file.frames() - updated_frames >= every_frames
-                    {
+                let written = writer.write(got, updated.elapsed()).map(|header| {
+                    if header {
                         updated = Instant::now();
-                        updated_frames = file.frames();
-                        file.update()?;
                     }
-                    Ok(())
                 });
                 if let Err(err) = written {
                     error = Some(err.to_string());
@@ -361,6 +383,7 @@ pub fn spawn_writer(
                     std::thread::sleep(Duration::from_millis(5));
                 }
             }
+            let file = writer.file;
             let frames = file.frames();
             match file.finish() {
                 Ok(frames) => Written { frames, error },
@@ -488,33 +511,21 @@ mod tests {
 
     #[test]
     fn the_header_is_kept_up_to_date_while_recording() {
-        let dir = std::env::temp_dir().join(format!("paw-record-hdr-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let path = dir.join("take.wav");
-        let shared = Arc::new(TakeShared::default());
-        let (mut tx, rx) = rtrb::RingBuffer::new(48000 * 4);
-        let thread = spawn_writer(&path, 48000, 2, rx, shared.clone()).unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("take.wav");
+        let mut writer = TakeWriter::new(TakeFile::create(&path, 48000, 2).unwrap(), 48000);
         let block = vec![0.25f32; 9600];
-        let started = Instant::now();
-        while started.elapsed() < HEADER_EVERY + Duration::from_millis(600) {
-            if let Ok(chunk) = tx.write_chunk_uninit(block.len().min(tx.slots())) {
-                chunk.fill_from_iter(block.iter().copied());
-            }
-            std::thread::sleep(Duration::from_millis(50));
+        let mut updates = 0;
+        for _ in 0..25 {
+            updates += usize::from(writer.write(&block, Duration::ZERO).unwrap());
         }
-        // As a crash would leave it: read while the writer is still going.
+        assert_eq!(updates, 1, "2.5 s of frames bring the header up to date once");
+        // As a crash would leave it: read while the take is still open.
         let data = AudioData::load(&path).expect("readable mid-take");
-        assert!(
-            data.seconds() > 1.5,
-            "{} s are in the header",
-            data.seconds()
-        );
-        shared.close(0.0);
-        let written = thread.join().unwrap();
-        assert!(written.error.is_none());
-        assert_eq!(
-            AudioData::load(&path).unwrap().frames() as u64,
-            written.frames
-        );
+        assert_eq!(data.frames(), 96000, "the 2 s of the update are in the header");
+        assert!(writer.write(&block[..2], HEADER_EVERY).unwrap(), "the time since the update also brings it up to date");
+        let frames = writer.file.finish().unwrap();
+        assert_eq!(AudioData::load(&path).unwrap().frames() as u64, frames);
     }
+
 }

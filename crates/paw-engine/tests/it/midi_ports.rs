@@ -6,6 +6,12 @@
 //! tests send to it at the same time. So the inputs here open no port but
 //! the test's own: they start with none selected, and then select the
 //! sender of the test by its address, which is that client's alone.
+//!
+//! These tests need a sequencer of the machine, so they are ignored: run
+//! them with `--run-ignored all` on a machine that has one. Each wait polls
+//! the ports or the queue with no time limit, and the stall guard of nextest
+//! stops a test that waits for ever. The unit tests of `midi.rs` check the
+//! conversion of each event without a sequencer.
 #![cfg(feature = "midi")]
 #![cfg_attr(test, expect(clippy::cast_lossless, reason = "debt: pay down"))]
 #![cfg_attr(test, expect(clippy::cast_possible_truncation, reason = "debt: pay down"))]
@@ -14,7 +20,7 @@
 use std::ffi::c_int;
 use std::sync::mpsc::{Receiver, channel};
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use alsa_sys::*;
 use paw_engine::midi::{MidiInputs, MidiTarget};
@@ -132,37 +138,24 @@ fn listen() -> Option<(MidiInputs, Receiver<EventKind>)> {
 }
 
 /// Open the inputs to this port alone, and wait until they have.
-fn opened(inputs: &MidiInputs, address: &str) -> bool {
+fn open_only(inputs: &MidiInputs, address: &str) {
     inputs.select(Some(vec![address.to_string()]));
-    let deadline = Instant::now() + Duration::from_secs(3);
-    while Instant::now() < deadline {
-        if inputs.ports().iter().any(|p| p.id == address && p.open) {
-            return true;
-        }
-        std::thread::sleep(Duration::from_millis(20));
-    }
-    false
+    ports_settle(inputs, |ports| ports.iter().any(|p| p.id == address && p.open));
 }
 
 /// The next message that `wanted` takes; the sender sends others too.
 fn next(rx: &Receiver<EventKind>, wanted: impl Fn(&EventKind) -> bool) -> EventKind {
-    let deadline = Instant::now() + Duration::from_secs(3);
     loop {
-        let left = deadline.saturating_duration_since(Instant::now());
-        match rx.recv_timeout(left) {
-            Ok(kind) if wanted(&kind) => return kind,
-            Ok(_) => {}
-            Err(_) => panic!("the message did not arrive"),
+        let kind = rx.recv().expect("the inputs are open");
+        if wanted(&kind) {
+            return kind;
         }
     }
 }
 
 /// What a MIDI 2.0 client sends arrives with nothing lost.
 fn packets(inputs: &MidiInputs, rx: &Receiver<EventKind>, modern: &Sender) {
-    assert!(
-        opened(inputs, &modern.address()),
-        "the new port was not opened"
-    );
+    open_only(inputs, &modern.address());
 
     // A note on an unusual key, so that nothing else is mistaken for it.
     let note = EventKind::NoteOn {
@@ -228,11 +221,9 @@ fn packets(inputs: &MidiInputs, rx: &Receiver<EventKind>, modern: &Sender) {
 }
 
 #[test]
+#[ignore = "hardware: needs an ALSA sequencer; run with --run-ignored all"]
 fn midi_2_packets_arrive_whole_and_midi_1_events_as_the_same_events() {
-    let Some((inputs, rx)) = listen() else {
-        eprintln!("skipped: no ALSA sequencer here");
-        return;
-    };
+    let (inputs, rx) = listen().expect("an ALSA sequencer");
     // MIDI 2.0 needs a sequencer built for it (the kernel's SND_SEQ_UMP).
     // Without one, the ports are MIDI 1.0 and only that half can be tried.
     match Sender::open(c"paw-test-midi2", true) {
@@ -242,7 +233,7 @@ fn midi_2_packets_arrive_whole_and_midi_1_events_as_the_same_events() {
 
     // A MIDI 1.0 device: the same events, from seven and fourteen bits.
     let old = Sender::open(c"paw-test-midi1", false).expect("a second client");
-    assert!(opened(&inputs, &old.address()));
+    open_only(&inputs, &old.address());
     old.legacy(SND_SEQ_EVENT_NOTEON, |data| {
         data.note = snd_seq_ev_note {
             channel: 6,
@@ -319,19 +310,30 @@ fn midi_2_packets_arrive_whole_and_midi_1_events_as_the_same_events() {
     assert_eq!(got, EventKind::NoteOff { key: 114, ch: 6 });
 }
 
-/// Wait for something to be true of the inputs' ports.
-fn ports_settle(inputs: &MidiInputs, done: impl Fn(&[paw_engine::midi::PortInfo]) -> bool) -> bool {
-    let deadline = Instant::now() + Duration::from_secs(3);
-    while Instant::now() < deadline {
-        if done(&inputs.ports()) {
-            return true;
-        }
+/// Wait for something to be true of the inputs' ports. The inputs list
+/// the ports on their own thread, and say nothing when they have.
+fn ports_settle(inputs: &MidiInputs, done: impl Fn(&[paw_engine::midi::PortInfo]) -> bool) {
+    while !done(&inputs.ports()) {
         std::thread::sleep(Duration::from_millis(20));
     }
-    false
+}
+
+/// The first event from the queue that `wanted` takes.
+fn pop_until<T>(rx: &mut rtrb::Consumer<(u32, EventKind)>, wanted: impl Fn(u32, EventKind) -> Option<T>) -> T {
+    loop {
+        match rx.pop() {
+            Ok((from, kind)) => {
+                if let Some(found) = wanted(from, kind) {
+                    return found;
+                }
+            }
+            Err(_) => std::thread::sleep(Duration::from_millis(5)),
+        }
+    }
 }
 
 #[test]
+#[ignore = "hardware: needs an ALSA sequencer; run with --run-ignored all"]
 fn what_arrives_at_a_port_of_our_own_goes_by_that_ports_name() {
     let (tx, mut rx) = rtrb::RingBuffer::<(u32, EventKind)>::new(256);
     let sink = Arc::new(Mutex::new(MidiTarget {
@@ -339,19 +341,11 @@ fn what_arrives_at_a_port_of_our_own_goes_by_that_ports_name() {
         tap: None,
     }));
     // No port but our own: the note comes from our sender alone.
-    let Ok(inputs) = MidiInputs::start(sink, Some(Vec::new())) else {
-        eprintln!("skipped: no ALSA sequencer here");
-        return;
-    };
+    let inputs = MidiInputs::start(sink, Some(Vec::new())).expect("an ALSA sequencer");
     let name = format!("Guitar test {}", std::process::id());
     inputs.open_port(&name);
     inputs.open_port(&name);
-    assert!(
-        ports_settle(&inputs, |ports| ports
-            .iter()
-            .any(|p| p.own && p.open && p.name == name)),
-        "the port is listed among the inputs"
-    );
+    ports_settle(&inputs, |ports| ports.iter().any(|p| p.own && p.open && p.name == name));
     let ports = inputs.ports();
     assert_eq!(
         ports.iter().filter(|p| p.name == name).count(),
@@ -370,35 +364,14 @@ fn what_arrives_at_a_port_of_our_own_goes_by_that_ports_name() {
         data.note.velocity = 90;
     });
     let key = paw_engine::midi::port_key(&name);
-    let deadline = Instant::now() + Duration::from_secs(3);
-    let mut heard = None;
-    while heard.is_none() && Instant::now() < deadline {
-        match rx.pop() {
-            Ok((from, EventKind::NoteOn { key: 101, ch, .. })) => heard = Some((from, ch)),
-            Ok(_) => {}
-            Err(_) => std::thread::sleep(Duration::from_millis(5)),
-        }
-    }
-    assert_eq!(
-        heard,
-        Some((key, 2)),
-        "the note goes with the key of the port's name"
-    );
+    let heard = pop_until(&mut rx, |from, kind| match kind {
+        EventKind::NoteOn { key: 101, ch, .. } => Some((from, ch)),
+        _ => None,
+    });
+    assert_eq!(heard, (key, 2), "the note goes with the key of the port's name");
 
     // Closing the port releases the note still held on it.
     inputs.close_port(&name);
-    let deadline = Instant::now() + Duration::from_secs(3);
-    let mut released = false;
-    while !released && Instant::now() < deadline {
-        match rx.pop() {
-            Ok((from, EventKind::NoteOff { key: 101, ch: 2 })) => released = from == key,
-            Ok(_) => {}
-            Err(_) => std::thread::sleep(Duration::from_millis(5)),
-        }
-    }
-    assert!(released, "a note held on a closed port is released");
-    assert!(
-        ports_settle(&inputs, |ports| !ports.iter().any(|p| p.name == name)),
-        "and the port is gone"
-    );
+    pop_until(&mut rx, |from, kind| (from == key && kind == EventKind::NoteOff { key: 101, ch: 2 }).then_some(()));
+    ports_settle(&inputs, |ports| !ports.iter().any(|p| p.name == name));
 }

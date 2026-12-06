@@ -3389,6 +3389,7 @@ dependencies = [
  "serde_json",
  "strum",
  "symphonia",
+ "tempfile",
  "thiserror 2.0.21",
 ]
 
@@ -3513,6 +3514,7 @@ dependencies = [
  "clap-sys",
  "hex",
  "hound",
+ "insta",
  "libc",
  "libloading",
  "lilv-sys",
@@ -3600,6 +3602,7 @@ dependencies = [
  "paw-raster",
  "paw-scene",
  "paw-test-support",
+ "proptest",
  "rustix 1.1.6",
  "serde_json",
  "signal-hook",

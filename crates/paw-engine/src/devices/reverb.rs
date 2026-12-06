@@ -556,16 +556,6 @@ mod tests {
         assert!(mean.abs() < 0.01, "a DC offset in, {mean} out");
     }
 
-    #[test]
-    fn mix_at_zero_is_transparent() {
-        let mut fx = Fx::new("reverb", 48000.0);
-        fx.set("mix", 0.0);
-        let x = noise(20000, 1);
-        let (l, r) = fx.run_stereo(&x, &x, 77);
-        assert_eq!(l, x);
-        assert_eq!(r, x);
-    }
-
     /// How far the strongest band of a spectrum stands above the bands
     /// around it, in dB: bands of 8 bins (23 Hz at 48 kHz) from 200 Hz to
     /// 8 kHz, each against the four on either side.

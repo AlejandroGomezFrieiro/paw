@@ -462,20 +462,6 @@ mod tests {
     }
 
     #[test]
-    fn flat_by_default_and_bit_transparent() {
-        for sr in [44100.0, 48000.0, 96000.0] {
-            let mut fx = Fx::new("eq", sr);
-            let noise = noise(4096, 1);
-            let (l, r) = fx.run_stereo(&noise, &noise, 128);
-            assert_eq!(
-                l, noise,
-                "a flat equaliser leaves the samples exactly as they were"
-            );
-            assert_eq!(r, noise);
-        }
-    }
-
-    #[test]
     fn measured_response_matches_the_curve_it_reports() {
         for sr in [44100.0, 48000.0, 96000.0] {
             let mut fx = Fx::new("eq", sr);

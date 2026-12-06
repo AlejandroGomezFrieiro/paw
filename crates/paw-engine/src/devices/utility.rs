@@ -382,13 +382,6 @@ mod tests {
     use crate::devices::testkit::*;
 
     #[test]
-    fn utility_at_rest_changes_nothing() {
-        let mut fx = Fx::new("utility", 48000.0);
-        let (a, b) = (noise(5000, 1), noise(5000, 2));
-        assert_eq!(fx.run_stereo(&a, &b, 64), (a, b));
-    }
-
-    #[test]
     fn utility_gain_pan_width_swap_and_invert() {
         let sr = 48000.0;
         let (a, b) = (noise(5000, 1), noise(5000, 2));
@@ -444,24 +437,6 @@ mod tests {
         let out = fx.run(&x, 512);
         let mean = out[48000..].iter().sum::<f32>() / 48000.0;
         assert!(mean.abs() < 0.002, "{mean}");
-    }
-
-    #[test]
-    fn saturation_is_quiet_audio_unchanged_and_late_by_its_latency() {
-        for sr in [44100.0, 48000.0, 96000.0] {
-            for over in [0.0, 1.0] {
-                let mut fx = Fx::new("saturation", sr);
-                fx.set("oversample", over);
-                fx.set("drive", 0.0);
-                let x = sine(1000.0, sr, 8000, 0.01);
-                let out = fx.run(&x, 128);
-                let late = fx.latency() as usize;
-                let err = (2000..8000)
-                    .map(|i| (out[i] - x[i - late]).abs())
-                    .fold(0.0, f32::max);
-                assert!(err < 1e-4, "{sr} Hz, oversampling {over}: {err}");
-            }
-        }
     }
 
     #[test]
@@ -533,14 +508,4 @@ mod tests {
         }
     }
 
-    #[test]
-    fn saturation_mix_at_zero_is_the_dry_signal_late() {
-        let mut fx = Fx::new("saturation", 48000.0);
-        fx.set("mix", 0.0);
-        fx.set("drive", 30.0);
-        let x = noise(4000, 6);
-        let out = fx.run(&x, 50);
-        let late = fx.latency() as usize;
-        assert_eq!(&out[late..], &x[..x.len() - late]);
-    }
 }

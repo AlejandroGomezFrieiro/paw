@@ -1,0 +1,28 @@
+---
+source: crates/paw-plugins/src/dirs.rs
+expression: text
+---
+with nothing:
+  clap: /run/current-system/sw/lib/clap /usr/local/lib/clap /usr/lib/clap
+  lv2: /run/current-system/sw/lib/lv2 /usr/local/lib/lv2 /usr/lib/lv2
+  vst3: /run/current-system/sw/lib/vst3 /usr/local/lib/vst3 /usr/lib/vst3
+  vst3 presets: /usr/share/vst3/presets /usr/local/share/vst3/presets
+  libraries: /run/current-system/sw/share/nix-ld/lib /run/current-system/sw/lib /usr/lib/x86_64-linux-gnu /usr/lib64 /usr/lib /lib64
+with HOME=/h USER=u:
+  clap: /h/.clap /h/.nix-profile/lib/clap /etc/profiles/per-user/u/lib/clap /run/current-system/sw/lib/clap /usr/local/lib/clap /usr/lib/clap
+  lv2: /h/.lv2 /h/.nix-profile/lib/lv2 /etc/profiles/per-user/u/lib/lv2 /run/current-system/sw/lib/lv2 /usr/local/lib/lv2 /usr/lib/lv2
+  vst3: /h/.vst3 /h/.nix-profile/lib/vst3 /etc/profiles/per-user/u/lib/vst3 /run/current-system/sw/lib/vst3 /usr/local/lib/vst3 /usr/lib/vst3
+  vst3 presets: /h/.vst3/presets /usr/share/vst3/presets /usr/local/share/vst3/presets
+  libraries: /run/current-system/sw/share/nix-ld/lib /run/current-system/sw/lib /h/.nix-profile/lib /etc/profiles/per-user/u/lib /usr/lib/x86_64-linux-gnu /usr/lib64 /usr/lib /lib64
+with HOME=/h VST3_PATH=/a:/b:
+  clap: /h/.clap /h/.nix-profile/lib/clap /run/current-system/sw/lib/clap /usr/local/lib/clap /usr/lib/clap
+  lv2: /h/.lv2 /h/.nix-profile/lib/lv2 /run/current-system/sw/lib/lv2 /usr/local/lib/lv2 /usr/lib/lv2
+  vst3: /a /b
+  vst3 presets: /h/.vst3/presets /usr/share/vst3/presets /usr/local/share/vst3/presets
+  libraries: /run/current-system/sw/share/nix-ld/lib /run/current-system/sw/lib /h/.nix-profile/lib /usr/lib/x86_64-linux-gnu /usr/lib64 /usr/lib /lib64
+with PAW_PLUGIN_LIBS=/mine NIX_LD_LIBRARY_PATH=/nix-ld HOME=/h:
+  clap: /h/.clap /h/.nix-profile/lib/clap /run/current-system/sw/lib/clap /usr/local/lib/clap /usr/lib/clap
+  lv2: /h/.lv2 /h/.nix-profile/lib/lv2 /run/current-system/sw/lib/lv2 /usr/local/lib/lv2 /usr/lib/lv2
+  vst3: /h/.vst3 /h/.nix-profile/lib/vst3 /run/current-system/sw/lib/vst3 /usr/local/lib/vst3 /usr/lib/vst3
+  vst3 presets: /h/.vst3/presets /usr/share/vst3/presets /usr/local/share/vst3/presets
+  libraries: /mine /nix-ld /run/current-system/sw/share/nix-ld/lib /run/current-system/sw/lib /h/.nix-profile/lib /usr/lib/x86_64-linux-gnu /usr/lib64 /usr/lib /lib64

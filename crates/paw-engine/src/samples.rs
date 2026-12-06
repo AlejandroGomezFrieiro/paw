@@ -675,7 +675,13 @@ mod tests {
             let mut sink = Sink::new(Some((&store, name.into())));
             sink.push(&[0.25; 1000], Some(&[0.5; 1000])).unwrap();
             sink.finish(48_000).unwrap();
-            std::thread::sleep(std::time::Duration::from_millis(30));
+        }
+        let long_ago = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_000_000);
+        for entry in std::fs::read_dir(&store.dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.file_stem().is_some_and(|stem| stem == "old-src") {
+                std::fs::File::options().write(true).open(&path).unwrap().set_modified(long_ago).unwrap();
+            }
         }
         // Each is 8 kB and a few bytes: room for one.
         store.tidy(9_000);

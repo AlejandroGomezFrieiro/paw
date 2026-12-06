@@ -231,80 +231,46 @@ mod tests {
         list.iter().map(PathBuf::from).collect()
     }
 
-    #[test]
-    fn the_folders_of_the_user_come_before_the_folders_of_the_system() {
-        let dirs = PluginDirs::from_env(env(&[("HOME", "/h"), ("USER", "u")]));
-        assert_eq!(
-            dirs.clap,
-            paths(&[
-                "/h/.clap",
-                "/h/.nix-profile/lib/clap",
-                "/etc/profiles/per-user/u/lib/clap",
-                "/run/current-system/sw/lib/clap",
-                "/usr/local/lib/clap",
-                "/usr/lib/clap",
-            ])
-        );
-        assert_eq!(
-            dirs.lv2[0],
-            PathBuf::from("/h/.lv2"),
-            "each format has its own folders"
-        );
-        assert_eq!(
-            dirs.vst3_presets[..],
-            paths(&[
-                "/h/.vst3/presets",
-                "/usr/share/vst3/presets",
-                "/usr/local/share/vst3/presets"
-            ])
-        );
-    }
-
-    #[test]
-    fn a_format_variable_replaces_the_usual_folders_of_that_format_only() {
-        let dirs = PluginDirs::from_env(env(&[("HOME", "/h"), ("VST3_PATH", "/a:/b")]));
-        assert_eq!(dirs.vst3, paths(&["/a", "/b"]));
-        assert_eq!(dirs.clap[0], PathBuf::from("/h/.clap"));
-    }
-
-    #[test]
-    fn with_no_home_and_no_user_only_the_system_is_searched() {
-        let dirs = PluginDirs::from_env(env(&[]));
-        assert_eq!(
-            dirs.vst3,
-            paths(&[
-                "/run/current-system/sw/lib/vst3",
-                "/usr/local/lib/vst3",
-                "/usr/lib/vst3"
-            ])
-        );
-    }
-
-    #[test]
-    fn the_variables_of_the_libraries_come_first() {
-        let dirs = PluginDirs::from_env(env(&[
-            ("PAW_PLUGIN_LIBS", "/mine"),
-            ("NIX_LD_LIBRARY_PATH", "/nix-ld"),
-            ("HOME", "/h"),
-        ]));
-        assert_eq!(dirs.libraries[..2], paths(&["/mine", "/nix-ld"]));
-        assert!(
-            dirs.libraries
-                .contains(&PathBuf::from("/h/.nix-profile/lib"))
-        );
-        assert_eq!(dirs.libraries.last(), Some(&PathBuf::from("/lib64")));
-    }
-
-    #[test]
-    fn where_the_build_found_libraries_is_searched() {
-        let dirs = PluginDirs::from_env(env(&[]));
-        for dir in std::env::split_paths(BUILT_WITH.unwrap_or_default()) {
-            assert!(
-                dirs.libraries.contains(&dir),
-                "{} is searched",
-                dir.display()
-            );
+    /// The folders of each list, one list on a line. The folders where the
+    /// build found libraries change with the machine: they are left out,
+    /// after a check that each one is in the list.
+    fn lists(dirs: &PluginDirs) -> String {
+        let built: Vec<PathBuf> = std::env::split_paths(BUILT_WITH.unwrap_or_default()).collect();
+        for dir in &built {
+            assert!(dirs.libraries.contains(dir), "{} is searched", dir.display());
         }
+        let libraries: Vec<PathBuf> = dirs.libraries.iter().filter(|dir| !built.contains(dir)).cloned().collect();
+        let mut lists: Vec<(String, Vec<PathBuf>)> = dirs.by_format();
+        lists.push(("vst3 presets".into(), dirs.vst3_presets.to_vec()));
+        lists.push(("libraries".into(), libraries));
+        lists
+            .iter()
+            .map(|(name, list)| {
+                let folders: Vec<String> = list.iter().map(|dir| dir.display().to_string()).collect();
+                format!("  {name}: {}\n", folders.join(" "))
+            })
+            .collect()
+    }
+
+    /// The folders of the user come before the folders of the system. A
+    /// variable of a format replaces the usual folders of that format only,
+    /// and the variables of the libraries come first.
+    #[test]
+    fn the_folders_of_each_environment_are_those_of_the_golden_file() {
+        let environments: &[&[(&str, &str)]] = &[
+            &[],
+            &[("HOME", "/h"), ("USER", "u")],
+            &[("HOME", "/h"), ("VST3_PATH", "/a:/b")],
+            &[("PAW_PLUGIN_LIBS", "/mine"), ("NIX_LD_LIBRARY_PATH", "/nix-ld"), ("HOME", "/h")],
+        ];
+        let text: String = environments
+            .iter()
+            .map(|vars| {
+                let named: Vec<String> = vars.iter().map(|(key, value)| format!("{key}={value}")).collect();
+                format!("with {}:\n{}", if named.is_empty() { "nothing".into() } else { named.join(" ") }, lists(&PluginDirs::from_env(env(vars))))
+            })
+            .collect();
+        insta::assert_snapshot!(text);
     }
 
     #[test]

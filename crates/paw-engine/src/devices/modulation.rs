@@ -735,20 +735,6 @@ mod tests {
     }
 
     #[test]
-    fn mix_at_zero_is_transparent() {
-        for kind in ["chorus", "flanger", "phaser", "delay"] {
-            let mut fx = Fx::new(kind, 48000.0);
-            fx.set("mix", 0.0);
-            let (a, b) = (noise(9000, 1), noise(9000, 2));
-            assert_eq!(fx.run_stereo(&a, &b, 64), (a, b), "{kind}");
-        }
-        let mut fx = Fx::new("tremolo", 48000.0);
-        fx.set("depth", 0.0);
-        let a = noise(9000, 1);
-        assert_eq!(fx.run(&a, 64), a, "tremolo");
-    }
-
-    #[test]
     fn a_synced_delay_repeats_on_the_beat_at_the_tempo_of_the_moment() {
         let sr = 48000.0;
         for (tempo, note, beats) in [

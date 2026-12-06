@@ -295,17 +295,17 @@ impl Page {
 #[cfg(test)]
 mod tests {
     use std::net::TcpListener;
-    use std::sync::atomic::AtomicU64;
+    use std::sync::mpsc::{Receiver, channel};
 
     use super::*;
 
-    /// A page that plays at 48 kHz and counts the bytes of sound it gets,
-    /// answering the one way, then the other (chunked).
-    fn fake_page() -> ((String, u16), Arc<AtomicU64>) {
+    /// A page that plays at 48 kHz and sends the count of bytes of each
+    /// post of sound that it gets, answering the one way, then the other
+    /// (chunked).
+    fn fake_page() -> ((String, u16), Receiver<u64>) {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let port = listener.local_addr().unwrap().port();
-        let got = Arc::new(AtomicU64::new(0));
-        let counted = got.clone();
+        let (counted, got) = channel();
         std::thread::spawn(move || {
             for stream in listener.incoming().flatten() {
                 let counted = counted.clone();
@@ -336,7 +336,7 @@ mod tests {
                         let answer = if line.starts_with("GET /open") {
                             "HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\n48000".to_string()
                         } else {
-                            counted.fetch_add(length as u64, Relaxed);
+                            let _ = counted.send(length as u64);
                             n += 1;
                             if n % 2 == 0 {
                                 "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n2\r\nok\r\n0\r\n\r\n".to_string()
@@ -364,16 +364,17 @@ mod tests {
         let (engine, _handle) = Engine::new(48000.0).unwrap();
         let parked = Arc::new(Mutex::new(Some(engine)));
         let running = start(devices, parked.clone(), Arc::new(Lost::default())).unwrap();
-        std::thread::sleep(Duration::from_millis(300));
-        let sent = got.load(Relaxed);
+        let mut sent = 0;
+        while sent < 48000 / 10 * 8 {
+            let post = got.recv().expect("the page gets sound");
+            assert_eq!(post % 8, 0, "whole stereo f32 frames of 8 bytes");
+            sent += post;
+        }
         drop(running);
         assert!(
             parked.lock().unwrap().is_some(),
             "the engine comes back to free"
         );
-        // About 0.3 s of stereo f32 frames: 8 bytes each.
-        assert!(sent >= 48000 / 10 * 8, "only {sent} bytes reached the page");
-        assert_eq!(sent % 8, 0);
     }
 
     #[test]

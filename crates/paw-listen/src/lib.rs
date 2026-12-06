@@ -112,6 +112,9 @@ enum Output {
     /// A thread that takes the sound at the pace a device would and writes
     /// it to a file.
     File { stop: Arc<AtomicBool>, thread: Option<std::thread::JoinHandle<()>> },
+    /// A file that takes the sound only when [`Player::play`] says how
+    /// much time went by.
+    Stepped(Mutex<Wav>),
 }
 
 /// Plays what an instance sends.
@@ -177,15 +180,38 @@ impl Player {
             while !stopping.load(Ordering::Relaxed) {
                 std::thread::sleep(Duration::from_millis(10));
                 let due = (started.elapsed().as_secs_f64() * rate as f64) as u64;
-                block.resize((due - played) as usize * 2, 0.0);
-                playing.lock().expect("a thread panicked while it held the lock").pull(&mut block, 2);
-                played = due;
-                if wav.append(&block).is_err() {
+                if write(&playing, &mut wav, &mut block, (due - played) as usize).is_err() {
                     return;
                 }
+                played = due;
             }
         });
         Ok(Self { jitter, output: Output::File { stop, thread: Some(thread) } })
+    }
+
+    /// Write what would be played, at `rate`, to a WAV file, as
+    /// [`Player::play`] moves the time: what tests listen through.
+    ///
+    /// # Errors
+    ///
+    /// When the file cannot be made.
+    pub fn stepped_file(path: &Path, rate: u32) -> Result<Self> {
+        let wav = Wav::create(path, rate).with_context(|| format!("writing {}", path.display()))?;
+        Ok(Self { jitter: Arc::new(Mutex::new(Jitter::new(rate))), output: Output::Stepped(Mutex::new(wav)) })
+    }
+
+    /// Play `frames` frames at the rate of the file of a stepped player.
+    ///
+    /// # Errors
+    ///
+    /// When the player is not stepped, or the file cannot be written.
+    pub fn play(&self, frames: usize) -> Result<()> {
+        let Output::Stepped(wav) = &self.output else {
+            anyhow::bail!("only a stepped player plays when it is told");
+        };
+        let mut wav = wav.lock().expect("a thread panicked while it held the lock");
+        write(&self.jitter, &mut wav, &mut Vec::new(), frames)?;
+        Ok(())
     }
 
     /// Take an `audio.frame` event's payload.
@@ -197,6 +223,13 @@ impl Player {
     pub fn underruns(&self) -> u64 {
         self.jitter.lock().expect("a thread panicked while it held the lock").underruns
     }
+}
+
+/// Take `frames` frames of `jitter` into `block` and append them to `wav`.
+fn write(jitter: &Mutex<Jitter>, wav: &mut Wav, block: &mut Vec<f32>, frames: usize) -> hound::Result<()> {
+    block.resize(frames * 2, 0.0);
+    jitter.lock().expect("a thread panicked while it held the lock").pull(block, 2);
+    wav.append(block)
 }
 
 /// A 16-bit stereo WAV file written as it goes, its header kept right
@@ -257,23 +290,6 @@ mod tests {
     }
 
     #[test]
-    fn played_at_the_device_rate_it_keeps_its_pitch_and_level() {
-        let mut jitter = Jitter::new(44100);
-        for frame in frames(0.5, 441.0) {
-            jitter.push(&frame).unwrap();
-        }
-        let mut out = vec![0.0; 4410 * 2];
-        jitter.pull(&mut out, 2);
-        // Rising zero crossings on the left: 441 Hz is one each 100 frames.
-        let left: Vec<f32> = out.iter().step_by(2).copied().collect();
-        let rising = left.windows(2).filter(|w| w[0] < 0.0 && w[1] >= 0.0).count();
-        assert!((43..=45).contains(&rising), "{rising} crossings in a tenth of a second");
-        let peak = left.iter().fold(0f32, |m, v| m.max(v.abs()));
-        assert!((peak - 0.5).abs() < 0.02, "{peak}");
-        assert_eq!(jitter.underruns, 0);
-    }
-
-    #[test]
     fn running_dry_plays_silence_and_too_much_waiting_is_cut_back() {
         let mut jitter = Jitter::new(24000);
         let all = frames(2.0, 440.0);
@@ -291,14 +307,31 @@ mod tests {
     }
 
     #[test]
+    fn played_at_the_device_rate_it_keeps_its_pitch_and_level() {
+        let mut jitter = Jitter::new(44100);
+        for frame in frames(0.5, 441.0) {
+            jitter.push(&frame).unwrap();
+        }
+        let mut out = vec![0.0; 4410 * 2];
+        jitter.pull(&mut out, 2);
+        // Rising zero crossings on the left: 441 Hz is one each 100 frames.
+        let left: Vec<f32> = out.iter().step_by(2).copied().collect();
+        let rising = left.windows(2).filter(|w| w[0] < 0.0 && w[1] >= 0.0).count();
+        assert!((43..=45).contains(&rising), "{rising} crossings in a tenth of a second");
+        let peak = left.iter().fold(0f32, |m, v| m.max(v.abs()));
+        assert!((peak - 0.5).abs() < 0.02, "{peak}");
+        assert_eq!(jitter.underruns, 0);
+    }
+
+    #[test]
     fn the_file_holds_what_would_have_been_played() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("heard.wav");
-        let player = Player::file(&path, 48000).unwrap();
+        let player = Player::stepped_file(&path, 48000).unwrap();
         for frame in frames(0.5, 440.0) {
             player.push(&frame).unwrap();
         }
-        std::thread::sleep(Duration::from_millis(600));
+        player.play(48000 * 6 / 10).unwrap();
         drop(player);
         let data = std::fs::read(&path).unwrap();
         assert_eq!(&data[..4], b"RIFF");
