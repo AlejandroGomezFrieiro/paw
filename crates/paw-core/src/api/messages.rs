@@ -51,6 +51,13 @@ functions! {
         }
         Ok(cleared)
     }
+    /// Forget the messages that paw keeps, and take the one shown off the
+    /// command row.
+    fn messages_forget(_, sh) -> () {
+        sh.messages.borrow_mut().forget();
+        sh.screen.kernel_live.set(true);
+        Ok(())
+    }
     /// Count each error so far as read: the command row stops naming the
     /// last error.
     fn messages_read(_, sh) -> () {
@@ -63,9 +70,10 @@ functions! {
         Ok(sh.messages.borrow().unread_error(sh.clock.now()).cloned())
     }
     /// How long a message stays on the command row, in milliseconds
-    /// (`paw.opt.message_time`).
+    /// (`paw.opt.message_time`), a day at most.
     fn message_time(_, sh, ms: f64) -> () {
-        sh.messages.borrow_mut().show_for(Duration::from_secs_f64(ms.max(0.0) / 1000.0));
+        let ms = if ms.is_nan() { 0.0 } else { ms.clamp(0.0, 86_400_000.0) };
+        sh.messages.borrow_mut().show_for(Duration::from_secs_f64(ms / 1000.0));
         Ok(())
     }
 }

@@ -9,7 +9,7 @@ local need_part, plain_folder = common.need_part, common.plain_folder
 
 -- The status line: the subprojects with a frozen block that is stale. It
 -- looks again only after a change to the project.
-paw.statusline.component("frozen", {
+paw.status.component("frozen", {
   rank = 5,
   key = function() return api.project_get("edits") end,
   fn = function()

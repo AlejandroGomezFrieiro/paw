@@ -142,6 +142,13 @@ impl Messages {
         self.show_for = time;
     }
 
+    /// Forget the messages so far, and take the one shown off the command
+    /// row. The numbers of the messages that come go on from the last.
+    pub(crate) fn forget(&mut self) {
+        self.list.clear();
+        self.shown = None;
+    }
+
     /// Count each error so far as read: the command row stops naming it.
     pub(crate) fn read_errors(&mut self) {
         self.read = self.next - 1;

@@ -35,7 +35,7 @@ local function since(mark)
   local out, after = {}, mark == nil
   for _, m in ipairs(paw.ui.messages) do
     if after then out[#out + 1] = m end
-    if m == mark then after = true end
+    if mark and m.serial == mark.serial then after = true end
   end
   return out
 end

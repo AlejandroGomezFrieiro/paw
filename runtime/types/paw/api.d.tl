@@ -124,6 +124,7 @@ local record api
    clip_words: function(part: integer): {types.ClipWords}
    clips_hash: function(ids: {integer}): string
    clock: function(): string
+   cmdrow_set: function(row: types.CommandRow)
    control_owners: function(notes: {types.Note}, controls: {types.Control}): {integer}
    cpu_ms: function(): number
    crc32: function(data: string): integer
@@ -196,6 +197,7 @@ local record api
    grid_fill: function(x: number, y: number, w: number, h: number, fill?: string, style: integer | string | types.CellStyle, cx: number, cy: number, cw: number, ch: number)
    grid_image: function(key: string, x: number, y: number, w: number, h: number, cx: number, cy: number, cw: number, ch: number): boolean
    grid_keep: function(key: string, x: number, y: number, w: number, h: number, cx: number, cy: number, cw: number, ch: number)
+   grid_live_bar: function(index: integer)
    grid_live_begin: function(x: number, y: number, w: number, h: number, cx: number, cy: number, cw: number, ch: number): integer
    grid_live_end: function(index: integer)
    grid_live_keep: function(index: integer): integer
@@ -276,6 +278,14 @@ local record api
    media_relink: function(from: string, to: string, anyway?: boolean): types.MediaFound
    media_search: function(dir: string): types.MediaFound
    media_store: function(megabytes?: number, keep?: number): number, string
+   message_clear: function(serial?: integer): boolean
+   message_push: function(text: string, level?: types.Level): types.Message
+   message_shown: function(): types.Message
+   message_time: function(ms: number)
+   message_unread_error: function(): types.Message
+   messages: function(): {types.Message}
+   messages_forget: function()
+   messages_read: function()
    meter_watch_clear: function(prefix: string, keep?: {string})
    meter_watch_set: function(who: string, part?: integer)
    meter_watches: function(): {string: integer}
@@ -451,6 +461,10 @@ local record api
    startup_timed: function(): boolean
    state_get: function(key: string): any
    state_set: function(key: string, value: any)
+   status_answer: function(id: integer, pieces: {{string, string}})
+   status_format: function(bind: types.Bound, glyphs: types.StatusGlyphs, time?: types.StatusTime): {{string, string}}
+   status_line: function(row: types.StatusRowIn, width: integer): types.Line
+   status_set: function(row: types.StatusRowIn)
    step: function()
    str_width: function(text: string): integer
    stream_check: function(ty: types.StreamType)
@@ -488,6 +502,7 @@ local record api
    trial_active: function(): boolean
    trial_begin: function()
    trial_end: function(keep?: boolean): boolean
+   ui_active: function(): boolean
    ui_arrange: function(screen: types.ScreenLayout, width: integer, height: integer, fit: types.FitRows): types.Placement
    ui_attached: function(): boolean
    ui_caps: function(): types.Caps
@@ -496,11 +511,17 @@ local record api
    ui_compose: function(windows: {types.FrameWindow}, glyphs: types.FrameGlyphs, check: boolean, stamp_of: types.StampOf): types.Composed
    ui_cursor: function(x?: number, y?: number)
    ui_detach: function(client: integer)
+   ui_draw_bar: function(bar: types.Bar, x: integer, y: integer, w: integer)
+   ui_fps: function(fps: number)
+   ui_frame_ms: function(): number
    ui_frame_snapshot: function(width: integer, height: integer, live?: boolean): types.FrameSnapshot
    ui_frames: function(): types.FrameCounts
    ui_line_redraws: function(): integer
+   ui_listening: function(listening: boolean)
+   ui_live_lua: function(ask: boolean)
    ui_mouse: function(on: boolean)
    ui_place: function(root: types.LayoutNode, x: integer, y: integer, w: integer, h: integer, fit: types.FitRows): types.Placement
+   ui_poke: function(ms?: number)
    ui_redraw: function()
    ui_redraw_line: function()
    ui_redraw_live: function()
@@ -509,6 +530,7 @@ local record api
    ui_seat: function(seat: integer)
    ui_size: function(): integer, integer
    ui_snapshot: function(width: integer, height: integer): {string}
+   ui_ticks: function(count: integer): types.KernelCalls
    ui_view_snapshot: function(name: string, width: integer, height: integer): types.ViewSnapshot
    undo: function(): boolean
    undo_adjust: function(before?: integer, label?: string): types.UndoAdjust

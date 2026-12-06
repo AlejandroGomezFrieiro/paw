@@ -1,11 +1,12 @@
 -- The messages of the program: what `paw.notify` says, and what an error
--- that `paw.try` catches says. This module keeps every message and writes
--- it to the log. It is in a low layer (tools/lint/layers.txt), so that each
--- module can give a message. It does not draw: paw/ui.tl sets `show`, and
--- shows the message on the command line.
+-- that `paw.try` catches says. The kernel keeps every message, writes it
+-- to the log and shows it on the command row (`paw.api.message_push`).
+-- This module counts them and gives them to a sink. It is in a low layer
+-- (tools/lint/layers.txt), so that each module can give a message.
 --
 -- Written in Teal (paw/lang.tl): the build compiles it to Lua.
 local api = require("paw.api")
+local type types = require("paw.types")
 
 -- Lua 5.1's `unpack`, which Teal's library leaves out, and LuaJIT's
 -- `xpcall`, which passes on the arguments after the handler.
@@ -17,16 +18,8 @@ local lua51 = _G as Lua51
 local registry = require("paw.registry")
 
 local record M
-  --- A message: its text, its level ("info", "warn" or "error") and when
-  --- it came (`paw.api.now()`).
-  record Message
-    text: string
-    level: string
-    time: number
-  end
+  type Message = types.Message
 
-  --- Every message so far, oldest first: the last 500.
-  list: {Message}
   --- How many messages of each level ("warn", "error") came so far, also
   --- those that went to a sink. A caller reads it before and after some
   --- work to know whether the work warned.
@@ -34,8 +27,7 @@ local record M
   --- The text of the last message of each level, also of one that went
   --- to a sink.
   last_text: {string: string}
-  --- Shows a message that came. paw/ui.tl sets it. Nil until then, so a
-  --- message before the screen is only kept and logged.
+  --- Hears each message that the kernel keeps. paw/ui.tl sets it.
   show: function(message: Message)
   --- Take the messages: while the sink is the last one pushed, `notify`
   --- gives each message to `sink(text, level)` and does nothing else with
@@ -48,7 +40,6 @@ local record M
   --- the calling extension holds no sink.
   pop_sink: function()
 end
-M.list = {}
 M.counts = {}
 M.last_text = {}
 
@@ -80,13 +71,6 @@ function M.pop_sink()
   sinks:unload(registry.owner())
 end
 
--- The most messages that `M.list` keeps.
-local KEEP = 500
-
--- The levels of the log that a message can have: another level is "info"
--- in the log.
-local LOG_LEVELS: {string: boolean} = {error = true, warn = true, info = true, debug = true}
-
 --- Give a message. `level` is "info" (the default), "warn" or "error".
 function M.notify(text: string, level?: string)
   -- What the kernel refused, as it said it, without the prefix its errors
@@ -98,16 +82,7 @@ function M.notify(text: string, level?: string)
     current(text, level)
     return
   end
-  local message: M.Message = {text = text, level = level, time = api.now()}
-  M.list[#M.list + 1] = message
-  if #M.list > KEEP then
-    table.remove(M.list, 1)
-  end
-  api.log(text, LOG_LEVELS[level] and level or "info")
-  -- Without a terminal, the message also goes to stderr.
-  if not api.ui_attached() then
-    io.stderr:write(text, "\n")
-  end
+  local message = api.message_push(text, level as types.Level)
   if M.show then
     M.show(message)
   end

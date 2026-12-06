@@ -162,7 +162,6 @@ local record M
   render_screen: function(buf: Buf)
   focus: function(name: string)
   edit: function(name: string)
-  wake: function()
   close: function()
   draw_hints: function(buf: Buf)
   view: function<V is contracts.View>(name: string, def: V): V

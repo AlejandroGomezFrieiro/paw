@@ -99,6 +99,10 @@ local record LivePart
   draw: function(b: Buf)
   stamp: Stamp
   last: string
+  --- A row that the kernel draws (`view:bar`): the view that describes
+  --- it, and its width.
+  bar: View
+  width: integer
 end
 local record Live
   {LivePart}
@@ -280,9 +284,11 @@ local record M
   views: registry.Registry<View>
   --- The view of the window with the keyboard.
   focused: string
-  --- Every message so far, oldest first.
+  --- Every message that the kernel keeps, oldest first: the last 500
+  --- (`paw.api.messages`). Read through a metatable.
   messages: {Message}
-  --- The one on the command line now.
+  --- The message on the command row now (`paw.api.message_shown`). Read
+  --- through a metatable. Set to nil, it goes from the row.
   message: Message
   --- Give a message: the same as `paw.notify` (paw/messages.tl).
   notify: function(text: string, level?: string)
@@ -375,7 +381,6 @@ local record M
   render_screen: function(buf: Buf)
   focus: function(name: string)
   edit: function(name: string)
-  wake: function()
   close: function()
   draw_hints: function(buf: Buf)
 end
@@ -458,7 +463,6 @@ end
 M.stamp_misses = {}
 M.desktop_focus = events.event("ui.focus")
 M.view_focused = view_focused
-M.messages = messages.list
 M.rects = {}
 rawset(M as {string:Buf}, "Buf", Buf)
 
@@ -943,6 +947,10 @@ function M.titlebar(buf: contracts.Buf, opts: TitlebarOptions): contracts.Buf
   return buf:sub(0, 1, buf.width, buf.height - 1)
 end
 
+--- The live parts that the screen being drawn lists, or nil (see "Live
+--- parts" below).
+local recording: Live
+
 --- What is shown on a screen too small to draw on: the status line, the
 --- command line, and in the middle how big the screen is and needs to be.
 local function too_small(buf: Buf)
@@ -964,7 +972,13 @@ local function too_small(buf: Buf)
     if view and y >= 0 then
       M.rects[#M.rects + 1] = { name = name, x = 0, y = y, w = w, h = 1 }
       buf:fill(0, y, w, 1, " ", backgrounds[name])
-      draw(view, buf:sub(0, y, w, 1), { focused = false, x = 0, y = y })
+      local kind = view.bar and view:bar(w)
+      if kind and recording then
+        api.ui_draw_bar(kind, buf.x, buf.y + y, w)
+        recording[#recording + 1] = { buf = buf:sub(0, y, w, 1), bar = view, width = w }
+      else
+        draw(view, buf:sub(0, y, w, 1), { focused = false, x = 0, y = y })
+      end
     end
   end
 end
@@ -1057,7 +1071,6 @@ end
 -- (the roles of its marks bound to live values, as for a window), or that
 -- nothing in it moves on its own with `view.still`.
 local live: Live           -- the live parts of the seat's screen: `{ buf, draw }` each
-local recording: Live      -- the list that the screen being drawn fills, or nil
 local refreshing: Refreshing     -- the live values of now, while the parts are drawn again
 -- The one table of live values, and the meters read, a table each for as
 -- long as paw runs: a live frame makes no new ones.
@@ -1089,6 +1102,8 @@ local window_parts: {string:WindowParts} = {}
 --- with, and whether it drew in this frame.
 local record FrameDraw
   key: string
+  --- The window is a row that the kernel draws.
+  bar: boolean
   view: View
   area: Buf
   ctx: RenderContext
@@ -1249,6 +1264,7 @@ end
 --- back, with the values that they drew then.
 local function list_window_parts(kept: {boolean})
   for i, w in ipairs(frame_windows) do
+    if w.bar then recording[#recording + 1] = { buf = w.area, bar = w.view, width = w.area.width } end
     local mine = (kept[i] or w.drawn) and window_parts[w.key]
     for j, part in ipairs(mine and mine.parts or {}) do
       if kept[i] then part.last = mine.lasts[j] end
@@ -1361,6 +1377,20 @@ local function fits(name: string, win?: Node): boolean
   return true
 end
 
+--- True if no view on the screen draws what moves outside its live parts,
+--- and none must be asked whether it moves: a frame of the live parts can
+--- then run with no Lua when the kernel draws each live part.
+local function views_still(): boolean
+  local function still(name: string): boolean
+    local view = M.views:get(name)
+    return not view or ((view.live_roles or view.still or view.live_part) and not view.moving) as boolean
+  end
+  for _, r in ipairs(M.rects) do
+    if not still(r.name) then return false end
+  end
+  return not (M.float and not still(M.float.name))
+end
+
 local function only_live(): boolean
   rebound = false
   local result = true
@@ -1395,7 +1425,13 @@ local function redraw_live(parts: Live, into: Live)
   recording = into
   for i, part in ipairs(parts) do
     local now = live_stamps[i]
-    if now ~= nil and now == part.last and api.grid_live_keep(i) then
+    if part.bar then
+      -- Described again: the mode and the keys that wait move between
+      -- whole frames.
+      part.bar:bar(part.width)
+      api.grid_live_bar(i)
+      into[#into + 1] = part
+    elseif now ~= nil and now == part.last and api.grid_live_keep(i) then
       into[#into + 1] = part
     else
       -- The list of parts stays the one of the whole frame: it keeps what
@@ -1461,9 +1497,10 @@ function M.render(buf: Buf)
   M.screen, frame_transport, frame_live = false, nil, nil
   if not ok then
     live = nil
+    api.ui_live_lua(true)
     error(err, 0)
   end
-  M.wake()
+  api.ui_live_lua(not views_still())
 end
 
 -- Draws the float of `K` over the windows (with the hover, below).
@@ -1515,7 +1552,10 @@ function M.render_screen(buf: Buf)
         key = window_key(win, r.name), view = r.name, x = r.x, y = r.y, w = r.w, h = r.h, edge = edge,
         border = edge == "box" and (focused and "BorderFocus" or "Border") or nil, background = background,
       }
-      if win and (r.w < L.min_width or r.h < (focusable(r.name) and 2 or 1)) then
+      local kind = not win and view.bar and view:bar(r.w) or nil
+      if kind then
+        window.bar = kind
+      elseif win and (r.w < L.min_width or r.h < (focusable(r.name) and 2 or 1)) then
         window.small = util.fit("too small", r.w)
       elseif follower and not view.live_part then
         window.late_stamp = true
@@ -1525,7 +1565,7 @@ function M.render_screen(buf: Buf)
       plan[#plan + 1] = window
       frame_windows[#plan] = {
         key = window.key, view = view, area = area, ctx = ctx, background = background, lead = follower and lead or nil,
-        frame = frame,
+        frame = frame, bar = kind ~= nil,
       }
       if win then
         sizes[win.id] = r.w .. "x" .. r.h
@@ -1812,43 +1852,32 @@ function M.mouse(event: MouseEvent)
   L.settle()
 end
 
--- The timer that takes the message shown off the screen, while one is due:
--- one for any number of messages, so that a flood of them stays cheap.
-local clearing: integer
-
-local function clear_later(ms: number)
-  clearing = paw.defer(function()
-    clearing = nil
-    local message = M.message
-    if not message then return end
-    local left = message.time + opt.message_time - api.now()
-    if left > 0 then return clear_later(left) end
-    M.message = nil
-    api.ui_redraw()
-  end, ms)
-end
-
---- Take the message off the command line at the next key, when it is
---- still the one that the piano roll showed.
-local function clear_at_next_key(message: Message)
-  keymap().on_next_key(function()
-    if M.message == message then
-      M.message = nil
-      api.ui_redraw()
-    end
-  end)
-end
-
 --- @internal
---- A message that came (paw/messages.tl) goes on the command line, until
---- `paw.opt.message_time` passed. A graphical frontend shows `M.message`
---- as the command line does.
+--- A message that came (paw/messages.tl): in the piano roll, the next key
+--- takes it off the command row, when it is still the one shown.
 messages.show = function(message: Message)
-  M.message = message
-  if not clearing then clear_later(opt.message_time) end
-  if M.focused == "pianoroll" then clear_at_next_key(message) end
-  api.ui_redraw()
+  if M.focused == "pianoroll" then
+    keymap().on_next_key(function() api.message_clear(message.serial) end)
+  end
 end
+
+--- `paw.ui.messages` and `paw.ui.message` read the messages that the
+--- kernel keeps. The list is a value of its own, given as a field.
+local meta: metatable<M> = {
+  __index = function(_: M, key: string): Message
+    if key == "message" then return api.message_shown() end
+    if key == "messages" then return api.messages() as Message end
+    return nil
+  end,
+  __newindex = function(self: M, key: string, value: Message)
+    if key == "message" then
+      if value == nil then api.message_clear() end
+      return
+    end
+    rawset(self as {string: Message}, key, value)
+  end,
+}
+setmetatable(M, meta)
 M.notify = messages.notify
 
 -- Every group as it was defined, so that the colours can be made again for
@@ -2151,131 +2180,63 @@ function M.go(location: contracts.Location)
 end
 
 -- Meters and the playhead move without anything changing in the project.
--- While the song plays, and for a moment after any activity, the live
--- parts of the screen are drawn again at most `paw.opt.fps` times a second,
--- and the kernel sends only the cells that changed: no frame when nothing
--- did. No timer runs while nothing moves: the song starting, a note played
--- (`poke`) or any frame wakes it again.
-local active_until: number = 0
--- The timer of the next frame, while one waits.
-local ticker: integer
+-- While the song plays, and for a moment after any activity, the kernel
+-- draws the live parts of the screen again at most `paw.opt.fps` times a
+-- second, and sends only the cells that changed (the ticker of the
+-- kernel). No timer runs while nothing moves.
 
 --- How many milliseconds at least go between two frames while something
---- moves: 1000 / `paw.opt.fps`, as the option is now.
+--- moves: 1000 / `paw.opt.fps`.
 function M.frame_ms(): number
-  return 1000 / opt.fps
+  return api.ui_frame_ms()
 end
 
--- True while a part listens to its audio input (armed or monitored): its
--- meters, the master's and a tuner on it move with the input, also while
--- the song is stopped. Counted again when a part changes, not per frame.
-local listening = false
-
 -- `part_get` with a key reads one field, without the clips of the part.
-local field = api.part_get as function(integer, string): any
+local field = api.part_get as function(integer, string): string | boolean
 
-local function count_listening()
-  listening = false
+--- True while a part listens to its audio input (armed or monitored): its
+--- meters, the master's and a tuner on it move with the input, also while
+--- the song is stopped.
+local function listening(): boolean
   for _, id in ipairs(api.part_list({all = true})) do
-    local input = field(id, "input") as string
-    if input and input ~= "" and (field(id, "armed") as boolean or field(id, "monitor") as boolean) then
-      listening = true
-      return
+    local input = field(id, "input")
+    if input and input ~= "" and (field(id, "armed") or field(id, "monitor")) then
+      return true
     end
   end
+  return false
 end
 
 --- True if something moves on its own now: the song plays, a part listens
 --- to its input, or a moment after activity (`poke`), while meters fall.
 function M.active(): boolean
-  -- Asked on each frame: the playing flag alone, without the transport's table.
-  local playing = api.transport_playhead()
-  return playing or listening or api.now() < active_until
-end
-
-local function moving(): boolean
-  return api.ui_attached() and M.active()
-end
-
--- True if only a poke keeps the frames going: the song does not play or
--- count in, and no part listens to its input.
-local function only_poked(): boolean
-  local playing, _, counting = api.transport_playhead()
-  return not playing and (counting or 0) == 0 and not listening
-end
-
--- Frames in a row that changed no cell: the ticker slows down after `still_ticks`
--- of them (a listening part with a silent input), and a poke ends. A poke
--- and any changed frame start the count again.
-local still_ticks = 20
-local slow_ms = 125
-local still = 0
-local last_frames: types.FrameCounts = nil
-
--- True if frames were drawn since the last tick and none changed a cell.
-local function frames_unchanged(): boolean
-  local f = api.ui_frames()
-  local before = last_frames
-  last_frames = f
-  if not before then return false end
-  local drawn = f.live - before.live
-  return f.full == before.full and drawn > 0 and f.unchanged - before.unchanged == drawn
-end
-
-local function tick()
-  ticker = nil
-  -- A played note keeps the frames going until the meters it lit are at
-  -- rest, also past the time of its poke.
-  if api.now() + M.frame_ms() >= active_until and api.ui_attached() and only_poked() and paw.draw.meters_falling() then
-    active_until = api.now() + 2 * M.frame_ms()
-  end
-  if not moving() then return end
-  if frames_unchanged() then still = still + 1 else still = 0 end
-  if still >= still_ticks and only_poked() then
-    -- Only a poke keeps it live, and the meters are at rest.
-    active_until = 0
-    still = 0
-    return
-  end
-  api.ui_redraw_live()
-  local wait = M.frame_ms()
-  if still >= still_ticks then wait = math.max(wait, slow_ms) end
-  ticker = paw.defer(tick, wait)
-end
-
---- Start the frames of what moves, unless they run: nothing happens when
---- nothing moves.
-function M.wake()
-  if ticker or not moving() then return end
-  ticker = paw.defer(tick, M.frame_ms())
+  return api.ui_active()
 end
 
 --- Keep the screen animated for some time, for example after paw plays a note.
 function M.poke(ms?: number)
-  active_until = math.max(active_until, api.now() + (ms or 1500))
-  still = 0
-  M.wake()
+  api.ui_poke(ms)
   -- And what graphical frontends are sent.
   if paw.scene and paw.scene.wake then paw.scene.wake() end
   if paw.remote and paw.remote.wake then paw.remote.wake() end
 end
 
---- Draw what moves while the song plays: from when it starts.
+--- Tell the kernel what moves: the frame rate, the time a message shows,
+--- and whether a part listens to its input, counted again when a part
+--- changes.
 function M.start_ticker()
-  events.on(kernel.transport_play, function() M.wake() end)
-  -- The meters fall for a moment after the song stops.
-  events.on(kernel.transport_stop, function() M.poke(1500) end)
-  -- Arming or monitoring an input starts the frames; the last one off ends them.
-  local function recount()
-    count_listening()
-    M.poke()
-  end
+  local function recount() api.ui_listening(listening()) end
   events.on(kernel.part_changed, recount)
   events.on(kernel.part_added, recount)
   events.on(kernel.part_removed, recount)
   events.on(kernel.project_loaded, recount)
-  count_listening()
-  M.wake()
+  events.on(options.changed, function(event: options.Changed)
+    if event.name == "fps" then api.ui_fps(opt.fps) end
+    if event.name == "message_time" then api.message_time(opt.message_time) end
+  end)
+  api.ui_fps(opt.fps)
+  api.message_time(opt.message_time)
+  recount()
 end
 
 return M

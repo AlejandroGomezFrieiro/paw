@@ -818,6 +818,11 @@ local record contracts
     --- buffer `width` cells wide. The part is drawn again only when the
     --- text changes; nil draws it again on each frame of what moves.
     live_stamp: function(self: View, width: integer): string
+    --- A row along the bottom that the kernel draws on the terminal's
+    --- screen, as a live part: describe the row to the kernel for a screen
+    --- `width` cells wide (`paw.api.status_set`, `paw.api.cmdrow_set`) and
+    --- give its kind, or nil when the view draws itself now.
+    bar: function(self: View, width: integer): types.Bar
     live_values: function(): LiveValues
     moving: function(self: View): boolean
     redraw_every: number
@@ -1436,30 +1441,53 @@ local record contracts
   --- What a component gives: nothing, text, or pieces.
   type StatusText = string | {Piece}
 
-  --- A status line component (`paw.statusline.component`). `min` is the
-  --- narrowest screen it shows on, `rank` how late it goes when the line
-  --- is too long (0 never). With `key(ctx)`, it runs again only when that
-  --- changes. With `shrink`, its text is cut before any component goes.
-  --- Between whole frames, while only what moves is drawn again (the
-  --- meters, the playhead), the line is drawn again only when a component
-  --- may have changed: `still` says it changes only when the screen is
-  --- drawn whole (after a key, an edit or `paw.api.ui_redraw`), and
-  --- `moves(ctx)` gives a text of what it changes with by itself (the
-  --- playhead's position). Without either, its `key` is used, and with
-  --- none of the three the line is drawn again on each such frame.
+  --- A value of the status line that the kernel reads and formats on each
+  --- frame, with no call into Lua: the transport and the playhead's place,
+  --- the time in minutes and seconds, the tempo and the signature, the
+  --- load of the engine, the engine, and the take that records.
+  enum StatusBind
+    "transport"
+    "clock"
+    "tempo"
+    "cpu"
+    "engine"
+    "take"
+  end
+
+  --- When the kernel asks a component with `fn` for its text again:
+  --- "events" (the default) at each whole frame (after a key, an edit or
+  --- `paw.api.ui_redraw`), "stopped" the same, but never while the song
+  --- plays (it keeps the text it gave before).
+  enum StatusUpdate
+    "events"
+    "stopped"
+  end
+
+  --- A component with `fn` that the kernel asks again at most each
+  --- `every` milliseconds while something moves, between whole frames.
+  record StatusEvery
+    every: number
+  end
+
+  --- A status line component (`paw.status.component`). It is a value
+  --- that the kernel reads and formats itself (`bind`), or a function
+  --- `fn` with its `update` policy. `min` is the narrowest screen it shows
+  --- on, `rank` how late it goes when the line is too long (0 never).
+  --- With `key(ctx)`, `fn` runs again only when that changes. With
+  --- `shrink`, its text is cut before any component goes.
   record StatusComponent
     name: string
+    bind: StatusBind
     fn: function(ctx?: StatusContext): StatusText
+    update: StatusUpdate | StatusEvery
     min: integer
     rank: integer
     style: string
     key: function(ctx?: StatusContext): string | number
-    moves: function(ctx?: StatusContext): string | number
     cond: function(ctx?: StatusContext): boolean
     fmt: function(text: string): string
     pill: boolean
     shrink: boolean
-    still: boolean
   end
 
   -- The part column and the ruler's bar labels --------------------------------

@@ -235,6 +235,7 @@ function K.modifier_jobs(jobs, first) return paw.modifier_kinds.run_jobs(jobs, f
 function K.startup()
   paw.ui.theme(require("paw.theme").groups)
   paw.statusline = require("paw.statusline")
+  paw.status = paw.statusline.status
   for _, name in ipairs({
     "arrange",
     "status",
@@ -504,6 +505,10 @@ function K.render_live(width, height)
   local ok, done = paw.limit.guard("drawing what moves", paw.ui.render_live, paw.ui.Buf.root(width, height))
   return ok ~= false and done == true
 end
+
+--- The components of the status line that the kernel asks again at an
+--- interval, by their numbers (`paw.statusline.answer`).
+function K.status(ids) paw.limit.guard("the status line", paw.statusline.answer, ids) end
 
 --- One view drawn by itself: the window number `window` of the frame
 --- that the kernel composes (`paw.api.ui_compose`), or with no `window`

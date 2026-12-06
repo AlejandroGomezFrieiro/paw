@@ -18,7 +18,7 @@ local function said(from)
   local out, seen = {}, from == nil
   for _, m in ipairs(paw.ui.messages) do
     if seen then out[#out + 1] = m.text end
-    if m == from then seen = true end
+    if from and m.serial == from.serial then seen = true end
   end
   return table.concat(out, "\n")
 end

@@ -96,13 +96,13 @@ A component is one of the following:
 | `style` | The highlight group of the text. |
 | `cond` | A function. The component shows only when it gives `true`. |
 | `fmt` | A function that changes the text. |
-| `key` | A function. paw calls the component again only when the value of `key(ctx)` changes. The `project`, `engine` and `cpu` components use it. |
-| `still` | `true` when the component changes only after a key, an edit or another change that draws the whole screen again. |
-| `moves` | A function that gives a text of what the component changes with by itself, such as the position of the playhead. |
+| `key` | A function. paw calls the component again only when the value of `key(ctx)` changes. The `project` component uses it. |
+| `bind` | In place of a function, a value that paw reads and formats itself on each frame: `"transport"`, `"clock"`, `"tempo"`, `"cpu"`, `"engine"` or `"take"`. |
+| `update` | When paw calls the function again. `"events"`, the default, calls it each time the whole screen is drawn again, after a key, an edit or another change. `"stopped"` does the same, but never while the song plays: it keeps the text it gave before. `{ every = 250 }` also calls it at most every 250 milliseconds while something moves. |
 
-The options `key`, `still` and `moves` go on a component that `paw.statusline.component` adds. While the song plays, and for a moment after paw plays a note, the terminal draws the meters and the playhead again many times a second. It draws the status line again on those frames only when a component may have changed, which means that the `moves` text of a component changed, or else its `key`. A component with none of `still`, `moves` and `key` makes the terminal draw the status line again on each of those frames, which is correct and costs more time.
+The options `key`, `bind` and `update` go on a component that `paw.status.component` adds. While the song plays, and for a moment after paw plays a note, the terminal draws the meters, the playhead and the status line again many times a second. paw draws the status line itself on those frames, with the values of `bind` as they are then and the text each function gave last. A function runs on those frames only with `update = { every = ms }`.
 
-The `transport`, `clock`, `tempo`, `take`, `render`, `derived`, `pointer`, `engine` and `cpu` components have `moves`, and the `project` component has a `key`. The other built-in components are `still`.
+The `transport`, `clock`, `tempo`, `take`, `engine` and `cpu` components are values of `bind`. The `render` and `derived` components have `update = { every = 250 }`, and the `project` component has a `key`.
 
 `ctx` holds the fields below.
 
@@ -120,7 +120,7 @@ The `transport`, `clock`, `tempo`, `take`, `render`, `derived`, `pointer`, `engi
 | Function | Effect |
 | --- | --- |
 | `paw.statusline.setup(opts)` | Changes the line (above). |
-| `paw.statusline.component(name, spec)` | Adds a component that a configuration can name: `paw.statusline.component("pulse", { fn = function(ctx) return "♥" end, min = 90, rank = 6 })`. |
+| `paw.status.component(name, spec)` | Adds a component that a configuration can name: `paw.status.component("pulse", { fn = function(ctx) return "♥" end, min = 90, rank = 6 })`. `paw.status.components` holds them by name. |
 | `paw.statusline.reset()` | Gives back the default line. |
 | `paw.statusline.line(width)` | The line for a width. Its `errors` field lists the errors of components. An error does not show on the line. |
 

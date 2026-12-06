@@ -19,6 +19,8 @@ paw does its work in turns, and each turn runs the same steps in the same order.
 
 After a turn that changed the screen, paw draws it again on each terminal. paw lays out the windows and draws their edges. A view draws only a window that changed, and the other windows keep their cells (see [A stamp for each window](lua-views.md#a-stamp-for-each-window)).
 
+While the song plays, and for a moment after paw plays a note, paw also draws the parts of the screen that move, at most `paw.opt.fps` times a second. A message leaves the command line when `paw.opt.message_time` ends. paw times these frames itself, so they're not timers of Lua, and a timer of an extension doesn't run on them.
+
 ## What follows from the order
 
 - When a key and a timer are due in the same turn, the key runs first. MIDI that came in is heard before the timers too.

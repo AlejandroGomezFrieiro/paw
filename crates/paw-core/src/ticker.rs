@@ -78,9 +78,10 @@ impl Ticker {
         self.frame
     }
 
-    /// At most `fps` frames a second from now on.
+    /// At most `fps` frames a second from now on, from 1 to 1000.
     pub(crate) fn set_fps(&mut self, fps: f64) {
-        self.frame = Duration::from_secs_f64(1.0 / fps.max(1.0));
+        let fps = if fps.is_nan() { 60.0 } else { fps.clamp(1.0, 1000.0) };
+        self.frame = Duration::from_secs_f64(1.0 / fps);
     }
 
     /// Something moves now: the song plays, a part listens, or a poke.

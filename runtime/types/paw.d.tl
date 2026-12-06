@@ -274,6 +274,7 @@ global record paw
    slices: SlicesModule
    snippet: SnippetModule
    state: Untyped
+   status: StatuslineModule.Status
    statusline: StatuslineModule
    step: StepModule
    store: StoreModule

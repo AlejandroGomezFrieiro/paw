@@ -242,6 +242,118 @@
     ],
     "type": "object"
   },
+  "Bar": {
+    "description": "A row that the kernel draws.",
+    "enum": [
+      "status",
+      "command"
+    ],
+    "type": "string"
+  },
+  "Bound": {
+    "description": "A value that the kernel reads on each frame and formats itself.",
+    "oneOf": [
+      {
+        "additionalProperties": false,
+        "description": "The state of the transport and the place of the playhead, or the\nbeats of a count-in.",
+        "properties": {
+          "value": {
+            "const": "transport",
+            "type": "string"
+          }
+        },
+        "required": [
+          "value"
+        ],
+        "type": "object"
+      },
+      {
+        "additionalProperties": false,
+        "description": "The time of the playhead in minutes and seconds.",
+        "properties": {
+          "value": {
+            "const": "clock",
+            "type": "string"
+          }
+        },
+        "required": [
+          "value"
+        ],
+        "type": "object"
+      },
+      {
+        "additionalProperties": false,
+        "description": "The tempo and the signature at the playhead.",
+        "properties": {
+          "value": {
+            "const": "tempo",
+            "type": "string"
+          }
+        },
+        "required": [
+          "value"
+        ],
+        "type": "object"
+      },
+      {
+        "additionalProperties": false,
+        "description": "The load of the engine, and the dropouts since it started.",
+        "properties": {
+          "value": {
+            "const": "cpu",
+            "type": "string"
+          }
+        },
+        "required": [
+          "value"
+        ],
+        "type": "object"
+      },
+      {
+        "additionalProperties": false,
+        "description": "The backend of the engine, its rate and its block.",
+        "properties": {
+          "backend": {
+            "type": "string"
+          },
+          "buffer": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "rate": {
+            "format": "double",
+            "type": "number"
+          },
+          "value": {
+            "const": "engine",
+            "type": "string"
+          }
+        },
+        "required": [
+          "value",
+          "backend",
+          "rate",
+          "buffer"
+        ],
+        "type": "object"
+      },
+      {
+        "additionalProperties": false,
+        "description": "The take that records, while one does.",
+        "properties": {
+          "value": {
+            "const": "take",
+            "type": "string"
+          }
+        },
+        "required": [
+          "value"
+        ],
+        "type": "object"
+      }
+    ]
+  },
   "ChainApplied": {
     "description": "What `paw.api.chain_apply` did.",
     "properties": {
@@ -1502,6 +1614,70 @@
       }
     ]
   },
+  "CommandRow": {
+    "additionalProperties": false,
+    "description": "The command row as Lua describes it.",
+    "properties": {
+      "dot": {
+        "description": "The separator between two keys.",
+        "type": "string"
+      },
+      "ellipsis": {
+        "type": "string"
+      },
+      "help": {
+        "default": null,
+        "description": "The topic of `:help` of the view with the keys.",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "insert": {
+        "default": false,
+        "description": "Insert mode with the key bar on: a message goes to the right end,\nand the keys keep the rest.",
+        "type": "boolean"
+      },
+      "keybar": {
+        "default": false,
+        "description": "The key bar is on (`paw.opt.keybar`).",
+        "type": "boolean"
+      },
+      "keys": {
+        "default": [],
+        "description": "The keys worth knowing here. An entry with the key `?` goes last.",
+        "items": {
+          "maxItems": 2,
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "type": "array"
+        },
+        "type": "array"
+      },
+      "messages": {
+        "description": "How to see every message: `<key> or :messages`, or `:messages`.",
+        "type": "string"
+      },
+      "pending": {
+        "default": "",
+        "description": "The keys typed so far that wait for more, or the register chosen.",
+        "type": "string"
+      }
+    },
+    "required": [
+      "messages",
+      "dot",
+      "ellipsis"
+    ],
+    "type": "object"
+  },
   "Composed": {
     "description": "What a composition did.",
     "properties": {
@@ -2631,6 +2807,17 @@
           "null"
         ]
       },
+      "bar": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/Bar"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "description": "The kernel draws the window: a row along the bottom\n(`crate::bars`)."
+      },
       "border": {
         "default": null,
         "description": "The highlight group of the lines of a box.",
@@ -3515,6 +3702,12 @@
         "minimum": 0,
         "type": "integer"
       },
+      "status": {
+        "description": "The segments of the status row that Lua gives again at an interval, when they are due in a frame.",
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      },
       "timer": {
         "description": "A timer of Lua that fired.",
         "format": "uint64",
@@ -3539,6 +3732,7 @@
       "render",
       "render_live",
       "render_view",
+      "status",
       "rpc",
       "rpc_closed",
       "events"
@@ -4263,6 +4457,58 @@
     },
     "type": "object"
   },
+  "Level": {
+    "description": "How important a message is. A level that Lua gives and that is not one\nof these is `Info`.",
+    "enum": [
+      "debug",
+      "warn",
+      "error",
+      "info"
+    ],
+    "type": "string"
+  },
+  "Line": {
+    "description": "The two sides of a row of pieces, each with its separators.",
+    "properties": {
+      "left": {
+        "items": {
+          "maxItems": 2,
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "type": "array"
+        },
+        "type": "array"
+      },
+      "right": {
+        "items": {
+          "maxItems": 2,
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "type": "array"
+        },
+        "type": "array"
+      }
+    },
+    "required": [
+      "left",
+      "right"
+    ],
+    "type": "object"
+  },
   "LiveFrame": {
     "description": "The values of one frame of what moves (`paw.api.live_frame`).",
     "properties": {
@@ -4529,6 +4775,33 @@
     "required": [
       "found",
       "missing"
+    ],
+    "type": "object"
+  },
+  "Message": {
+    "description": "A message: its text, its level, when it came (`paw.api.now`, in\nmilliseconds) and its number, which counts from 1 and only goes up.",
+    "properties": {
+      "level": {
+        "$ref": "#/$defs/Level"
+      },
+      "serial": {
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "text": {
+        "type": "string"
+      },
+      "time": {
+        "format": "double",
+        "type": "number"
+      }
+    },
+    "required": [
+      "serial",
+      "text",
+      "level",
+      "time"
     ],
     "type": "object"
   },
@@ -7815,6 +8088,84 @@
     ],
     "type": "object"
   },
+  "SegmentIn": {
+    "additionalProperties": false,
+    "description": "A segment of the status row as Lua gives it.",
+    "properties": {
+      "bind": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/Bound"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "description": "The value that the kernel formats on each frame, in place of the\npieces."
+      },
+      "every": {
+        "default": null,
+        "description": "Lua gives the pieces again at most each `every` milliseconds\nbetween whole frames (`paw._kernel.status`), with the number `id`.",
+        "format": "double",
+        "type": [
+          "number",
+          "null"
+        ]
+      },
+      "id": {
+        "default": null,
+        "format": "uint32",
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "name": {
+        "default": false,
+        "description": "The segment whose last piece is cut before any segment goes.",
+        "type": "boolean"
+      },
+      "pieces": {
+        "default": [],
+        "description": "The text of the segment, or the last text that Lua gave for it.",
+        "items": {
+          "maxItems": 2,
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "type": "array"
+        },
+        "type": "array"
+      },
+      "pill": {
+        "default": false,
+        "description": "A coloured label: one space separates it from the next segment.",
+        "type": "boolean"
+      },
+      "rank": {
+        "default": 0,
+        "description": "How late the segment goes when the row is too long: higher goes\nfirst, 0 never.",
+        "format": "uint32",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "section": {
+        "description": "The letter of the section that the segment is in.",
+        "type": "string"
+      }
+    },
+    "required": [
+      "section"
+    ],
+    "type": "object"
+  },
   "Send": {
     "properties": {
       "level": {
@@ -7835,6 +8186,27 @@
     "required": [
       "target",
       "level"
+    ],
+    "type": "object"
+  },
+  "Separators": {
+    "additionalProperties": false,
+    "description": "The separators between segments: between two sections, between two\nsegments of one section, and the highlight group of both. An empty\nseparator is one space.",
+    "properties": {
+      "component": {
+        "type": "string"
+      },
+      "section": {
+        "type": "string"
+      },
+      "style": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "section",
+      "component",
+      "style"
     ],
     "type": "object"
   },
@@ -7869,6 +8241,122 @@
       "$ref": "#/$defs/Modifier"
     },
     "type": "array"
+  },
+  "StatusGlyphs": {
+    "additionalProperties": false,
+    "description": "The characters of the bound values and of a cut text.",
+    "properties": {
+      "eighths": {
+        "description": "A cell filled from the bottom, one eighth to eight.",
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "ellipsis": {
+        "type": "string"
+      },
+      "play": {
+        "type": "string"
+      },
+      "rec": {
+        "type": "string"
+      },
+      "stop": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "rec",
+      "play",
+      "stop",
+      "eighths",
+      "ellipsis"
+    ],
+    "type": "object"
+  },
+  "StatusRowIn": {
+    "additionalProperties": false,
+    "description": "The status row as Lua describes it.",
+    "properties": {
+      "glyphs": {
+        "$ref": "#/$defs/StatusGlyphs"
+      },
+      "left": {
+        "items": {
+          "$ref": "#/$defs/SegmentIn"
+        },
+        "type": "array"
+      },
+      "right": {
+        "items": {
+          "$ref": "#/$defs/SegmentIn"
+        },
+        "type": "array"
+      },
+      "separators": {
+        "$ref": "#/$defs/Separators"
+      },
+      "time": {
+        "$ref": "#/$defs/StatusTime"
+      }
+    },
+    "required": [
+      "left",
+      "right",
+      "separators",
+      "glyphs"
+    ],
+    "type": "object"
+  },
+  "StatusTime": {
+    "additionalProperties": false,
+    "description": "The time of the window with the keys, as `paw.time` and `paw.scope`\ncount it.",
+    "properties": {
+      "bar_offset": {
+        "default": 0,
+        "description": "The bars of the song before the first bar of the scope.",
+        "format": "int64",
+        "type": "integer"
+      },
+      "origin": {
+        "default": 0.0,
+        "description": "The song's beat of beat 0 of the window's time.",
+        "format": "double",
+        "type": "number"
+      },
+      "own": {
+        "default": null,
+        "description": "The block of the subproject with a time of its own that the window\ncounts in.",
+        "format": "uint64",
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "span": {
+        "default": null,
+        "description": "The beats of the scope with time, in the window's beats.",
+        "maxItems": 2,
+        "minItems": 2,
+        "prefixItems": [
+          {
+            "format": "double",
+            "type": "number"
+          },
+          {
+            "format": "double",
+            "type": "number"
+          }
+        ],
+        "type": [
+          "array",
+          "null"
+        ]
+      }
+    },
+    "type": "object"
   },
   "StretchMode": {
     "description": "How an audio clip is stretched.",

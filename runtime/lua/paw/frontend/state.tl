@@ -629,9 +629,17 @@ local function still_key(): string
     return nil
   end
   local keymap = paw.keymap
+  local message = api.message_shown()
   return table.concat(
-    {M.revision, api.ui_redraws(), paw.remote and paw.remote.touches or 0, seats.current, keymap.mode, keymap.pending()}
-      as {string | number},
+    {
+      M.revision,
+      api.ui_redraws(),
+      paw.remote and paw.remote.touches or 0,
+      seats.current,
+      keymap.mode,
+      keymap.pending(),
+      message and message.serial or 0,
+    } as {string | number},
     ":"
   )
 end

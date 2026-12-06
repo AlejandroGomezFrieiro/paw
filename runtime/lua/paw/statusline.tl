@@ -7,15 +7,19 @@
 --   })
 --
 -- Six sections, `a b c` from the left and `x y z` to the right edge. A
--- component is the name of one (`paw.statusline.components`), a function
+-- component is the name of one (`paw.status.components`), a function
 -- `fn(ctx)`, or a table `{ name_or_function, min = 90, rank = 6, style =
 -- "StatusDim", cond = fn, fmt = fn }`. What it returns is nothing (it has
 -- nothing to say), a string, or a list of `{ text, style }` pieces. `min`
 -- is the narrowest screen it is shown on and `rank` how late it is dropped
 -- when the line is too long (higher goes first; 0 never). A component with
 -- `key(ctx)` is called again only when that changes, so that a line with
--- many components costs what has changed. The window is told the same line
--- (`paw.frontend`), so that both show one status line.
+-- many components costs what has changed. A component with `bind` is a
+-- value that the kernel formats on each frame (the clock), and one with
+-- `update` says when the kernel asks its `fn` again. The kernel draws the
+-- line on the terminal's screen (`describe`), and fits it to the width.
+-- The window is told the same line (`paw.frontend`), so that both show one
+-- status line.
 --
 -- Other bars use the same sections: `winbar` (on the title bar of the
 -- window with the keys) and `inactive_winbar` (of the others), and
@@ -169,13 +173,16 @@ end
 
 --- A segment of the line: its pieces, its `rank`, `pill` for a coloured
 --- label, `name` for the segment cut before others go, and its section.
+--- A segment of a value that the kernel formats has `bind`, and its
+--- pieces of now. One that the kernel asks again has `every` and `id`.
 local record Segment is {Piece}
   rank: integer
   pill: boolean
   name: boolean
   section: string
-  --- The columns its pieces take, once they are measured.
-  width: integer
+  bind: types.Bound
+  every: number
+  id: integer
 end
 
 --- The segments of a line (`paw.statusline.segments`), and the errors of
@@ -200,7 +207,7 @@ local record Extra
 end
 
 --- What `paw.statusline.stats` counts: components called and taken from
---- their cache.
+--- their cache, or kept while the song plays (`update = "stopped"`).
 local record Stats
   calls: integer
   cached: integer
@@ -221,18 +228,23 @@ local record M
   type Line = Line
   type Extra = Extra
   type Stats = Stats
-  --- The components by name. `paw.statusline.component` puts one.
-  components: registry.Registry<Component>
   themes: {string: Theme}
   stats: Stats
   --- True after `setup`.
   set_up: boolean
   config: function(): Config
-  --- A component's spec, or its function.
-  component: function(name: string, spec: Component | ComponentFn): Component
+  --- `paw.status`: the components of the status line. `components`
+  --- holds them by name, and `component` puts one.
+  record Status
+    components: registry.Registry<Component>
+    component: function(name: string, spec: Component | ComponentFn): Component
+  end
+  status: Status
 end
 -- A change of a component draws the line again.
-M.components = registry.new("statusline", "status line components", {changed = function() api.ui_redraw() end})
+local components: registry.Registry<Component> = registry.new(
+  "statusline", "status line components", {changed = function() api.ui_redraw() end}
+)
 M.themes, M.stats = {}, {calls = 0, cached = 0}
 
 local LEFT, RIGHT = {"a", "b", "c"}, {"x", "y", "z"}
@@ -338,10 +350,12 @@ function M.config(): Config
   return config
 end
 
---- Add a component, as an extension does: `paw.statusline.component("pulse",
---- function(ctx) return "♥" end)`, or with the fields of a table (`fn`,
---- `min`, `rank`, `style`, `key`, `cond`).
-function M.component(name: string, spec: Component | ComponentFn): Component
+--- Add a component, as an extension does: `paw.status.component("pulse",
+--- function(ctx) return "♥" end)`, or with the fields of a table: `fn`
+--- with `update` ("events", "stopped" or `{ every = ms }`), or `bind` (a
+--- value that the kernel formats: "transport", "clock", "tempo", "cpu",
+--- "engine", "take"); and `min`, `rank`, `style`, `key`, `cond`.
+local function define(name: string, spec: Component | ComponentFn): Component
   local c: Component
   if spec is ComponentFn then
     c = {fn = spec}
@@ -349,13 +363,22 @@ function M.component(name: string, spec: Component | ComponentFn): Component
     c = spec
   end
   assert(
-    type(name) == "string" and type(c) == "table" and type(c.fn) == "function",
-    "usage: paw.statusline.component(name, function(ctx) ... end)"
+    type(name) == "string" and type(c) == "table" and (type(c.fn) == "function") ~= (c.bind ~= nil),
+    "usage: paw.status.component(name, function(ctx) ... end), or with { bind = value } in place of the function"
+  )
+  local update = c.update
+  assert(
+    update == nil
+      or update == "events"
+      or update == "stopped"
+      or (update is contracts.StatusEvery and type(update.every) == "number"),
+    "paw.status.component: update is \"events\", \"stopped\" or { every = ms }"
   )
   c.name = name
-  M.components:put(name, c)
+  components:put(name, c)
   return c
 end
+M.status = {components = components, component = define}
 
 -- Themes ----------------------------------------------------------------------------
 
@@ -411,23 +434,16 @@ function M.offset_text(ticks: integer): string
   return string.format("+%s.%02d", whole > 0 and tostring(whole) or "", hundredths % 100)
 end
 
---- The position of the playhead, read without the transport's table: what
---- the components that show it move with (`moves`).
-local function playhead(_: Context): number
-  return paw.ui.live_values().position
-end
-
 local function spec(name: string, def: Component)
   def.name = name
   def.rank = def.rank or 3
   def.min = def.min or 0
-  M.components:put(name, def)
+  components:put(name, def)
 end
 
 spec(
   "mode",
   {
-    still = true,
     rank = 0,
     pill = true,
     fn = function(ctx: Context): StatusText
@@ -447,7 +463,6 @@ spec(
 spec(
   "macro",
   {
-    still = true,
     rank = 1,
     fn = function(): StatusText
       local recording = paw.keymap.recording()
@@ -458,87 +473,24 @@ spec(
   }
 )
 
---- The playhead's place (`bar.beat.hundredths`), numbered as the ruler
---- numbers it. In a scope with time it is in the scope's bars while the
---- playhead is inside that time. Outside it, the scope has no bar there,
---- and the place is the song's with `@` before it, as a bar typed with `@`
---- is the song's (`@1.1.00`).
-local function playhead_place(position: number): string
-  local here = paw.time.local_beat(position)
-  local from: number
-  local to: number
-  if paw.scope then
-    from, to = paw.scope.span()
-  end
-  if not from then
-    return paw.time.format(here)
-  end
-  if here >= from - 1e-9 and here < to - 1e-9 then
-    return paw.scope.format(here)
-  end
-  local bar, beat, frac = api.tempo_bbt(position)
-  return string.format("@%d.%d.%02d", bar + 1, beat + 1, math.min(99, math.floor(frac * 100 + 0.5)))
-end
-
-spec(
-  "transport",
-  {
-    moves = function(_: Context): string
-      local now = paw.ui.live_values()
-      return table.concat(
-        {tostring(now.position), tostring(now.playing), tostring(now.take), tostring(now.counting)}, ":"
-      )
-    end,
-    rank = 2,
-    fn = function(ctx: Context): StatusText
-      local t, g = ctx.transport, ctx.g
-      local state: Piece = t.take and {g.rec, "StatusRec"}
-        or t.playing and {g.play, "StatusPlay"}
-        or {g.stop, "StatusStop"}
-      if (t.counting or 0) > 0 then
-        -- Counting in: the beats left before the take starts, in place of the time.
-        return {state, {" count " .. t.counting, "StatusRec"}}
-      end
-      return {state, {" " .. playhead_place(t.position), "StatusTime"}}
-    end,
-  }
-)
+-- The state of the transport and the playhead's place
+-- (`bar.beat.hundredths`), numbered as the ruler numbers it, or the beats
+-- of a count-in. In a scope with time it is in the scope's bars while the
+-- playhead is inside that time. Outside it, the place is the song's with
+-- `@` before it, as a bar typed with `@` is the song's (`@1.1.00`).
+spec("transport", {bind = "transport", rank = 2})
 
 -- The time in minutes and seconds.
-spec(
-  "clock",
-  {
-    moves = playhead,
-    min = 90,
-    rank = 8,
-    fn = function(ctx: Context): StatusText
-      return {{paw.time.clock(paw.time.local_beat(ctx.transport.position)), "StatusDim"}}
-    end,
-  }
-)
+spec("clock", {bind = "clock", min = 90, rank = 8})
 
 -- Tempo and time signature where the playhead is, in the window's time:
 -- inside a subproject with its own tempo or meter, its own.
-spec(
-  "tempo",
-  {
-    moves = playhead,
-    min = 70,
-    rank = 5,
-    fn = function(ctx: Context): StatusText
-      local position = paw.time.local_beat(ctx.transport.position)
-      local num, den = paw.time.signature_at(position)
-      local bpm = math.floor(paw.time.tempo_at(position) * 10 + 0.5) / 10
-      return {{string.format("%g bpm %d/%d", bpm, num, den), "StatusLine"}}
-    end,
-  }
-)
+spec("tempo", {bind = "tempo", min = 70, rank = 5})
 
 -- What is switched on, and only that.
 spec(
   "flags",
   {
-    still = true,
     rank = 4,
     fn = function(ctx: Context): StatusText
       local t, g = ctx.transport, ctx.g
@@ -592,20 +544,7 @@ spec(
 spec(
   "render",
   {
-    moves = function(_: Context): string
-      local job = api.render_status()
-      local batch = paw.render.batch
-      return job
-        and (
-          tostring(job.stage)
-          .. ":"
-          .. tostring(job.fraction)
-          .. ":"
-          .. tostring(job.path)
-          .. ":"
-          .. tostring(batch and batch.index)
-        ) or ""
-    end,
+    update = {every = 250},
     fn = function(ctx: Context): StatusText
       local job = api.render_status()
       if not job then
@@ -635,10 +574,7 @@ spec(
 spec(
   "derived",
   {
-    moves = function(_: Context): string
-      local p = derived.progress()
-      return p and (p.label .. ":" .. math.floor(p.fraction * 100)) or ""
-    end,
+    update = {every = 250},
     fn = function(): StatusText
       local p = derived.progress()
       if not p then
@@ -650,16 +586,15 @@ spec(
 )
 
 -- How many diagnostics of each kind, for the piano roll's clip or the project.
-spec("diagnostics", {still = true, fn = function(): StatusText return paw.diagnostic and paw.diagnostic.status() end})
+spec("diagnostics", {fn = function(): StatusText return paw.diagnostic and paw.diagnostic.status() end})
 
 -- The quickfix list, while it has entries.
-spec("qf", {still = true, fn = function(): StatusText return paw.qf and paw.qf.status() end})
+spec("qf", {fn = function(): StatusText return paw.qf and paw.qf.status() end})
 
 -- What is under the pointer, or what it would do there, in what room is left.
 spec(
   "pointer",
   {
-    moves = function(ctx: Context): string return tostring((paw.mouse.hint_text())) .. ":" .. ctx.width end,
     fn = function(ctx: Context): StatusText
       local pointer = paw.mouse.hint_text()
       local room = ctx.width - 70
@@ -684,7 +619,6 @@ end
 spec(
   "grid",
   {
-    still = true,
     min = 100,
     rank = 9,
     fn = function(): StatusText
@@ -727,7 +661,6 @@ end
 spec(
   "selection",
   {
-    still = true,
     rank = 1,
     fn = function(ctx: Context): StatusText
       local set = ctx.mode == "x" and paw.ui.focused == "arrange" and paw.selection.get()
@@ -754,7 +687,6 @@ spec(
 spec(
   "view",
   {
-    still = true,
     min = 90,
     rank = 5,
     fn = function(ctx: Context): StatusText
@@ -770,7 +702,6 @@ spec(
 spec(
   "keys",
   {
-    still = true,
     fn = function(): StatusText
       local pending = paw.keymap.pending()
       if pending ~= "" then
@@ -787,7 +718,6 @@ spec(
 spec(
   "scope",
   {
-    still = true,
     rank = 2,
     fn = function(ctx: Context): StatusText
       local scope = paw.scope and paw.scope.current()
@@ -843,67 +773,15 @@ spec(
 )
 
 -- The engine: backend, rate and block size.
-spec(
-  "engine",
-  {
-    min = 120,
-    rank = 7,
-    moves = function(_: Context): integer return paw.ui.live_values().block end,
-    key = function(ctx: Context): string
-      local e = ctx.engine
-      return table.concat(
-        {tostring(e.backend), tostring(e.sample_rate), tostring(e.block), tostring(e.buffer_size)}, ":"
-      )
-    end,
-    fn = function(ctx: Context): StatusText
-      local e = ctx.engine
-      local block = (e.block and e.block > 0) and e.block or e.buffer_size
-      return {
-        {
-          string.format("%s %gk%s", e.backend, e.sample_rate / 1000, block and block > 0 and (" " .. block) or ""),
-          "StatusDim",
-        },
-      }
-    end,
-  }
-)
+spec("engine", {bind = "engine", min = 120, rank = 7})
 
 -- How busy the engine is, and dropouts since it started.
-spec(
-  "cpu",
-  {
-    min = 90,
-    rank = 6,
-    moves = function(_: Context): string
-      local now = paw.ui.live_values()
-      return paw.audio.load(now.cpu) .. ":" .. now.xruns
-    end,
-    key = function(ctx: Context): string
-      local e = ctx.engine
-      return paw.audio.load(e.cpu) .. ":" .. (e.xruns or 0)
-    end,
-    fn = function(ctx: Context): StatusText
-      local e = ctx.engine
-      local busy = math.max(0, math.min(1, paw.audio.load(e.cpu)))
-      local out: {Piece} = {
-        {
-          "cpu " .. ctx.g.eighths[1 + math.floor(busy * 7.99)] .. string.format(" %d%%", math.floor(busy * 100 + 0.5)),
-          busy > 0.8 and "StatusError" or busy > 0.5 and "StatusWarn" or "StatusDim",
-        },
-      }
-      if (e.xruns or 0) > 0 then
-        out[#out + 1] = {" xrun " .. e.xruns, "StatusWarn"}
-      end
-      return out
-    end,
-  }
-)
+spec("cpu", {bind = "cpu", min = 90, rank = 6})
 
 -- The part the cursor is on and the clip under it.
 spec(
   "cursor",
   {
-    still = true,
     min = 100,
     rank = 6,
     fn = function(): StatusText
@@ -918,26 +796,13 @@ spec(
   }
 )
 
--- A take being recorded: its number, and the loop's passes.
-spec(
-  "take",
-  {
-    moves = function(_: Context): string return tostring(paw.ui.live_values().take) end,
-    rank = 2,
-    fn = function(ctx: Context): StatusText
-      local take = ctx.transport.take
-      if take then
-        return {{"take " .. take, "StatusRec"}}
-      end
-    end,
-  }
-)
+-- A take being recorded: its number.
+spec("take", {bind = "take", rank = 2})
 
 -- The text buffer with the keys, with its name.
 spec(
   "buffer",
   {
-    still = true,
     rank = 4,
     fn = function(ctx: Context): StatusText
       if paw.ui.focused ~= "textbuf" then
@@ -971,7 +836,6 @@ events.on(
 spec(
   "midi",
   {
-    still = true,
     min = 90,
     rank = 7,
     fn = function(ctx: Context): StatusText
@@ -1038,17 +902,14 @@ local function context(width: integer, which: string, extra: Extra): Context
   return ctx
 end
 
---- What a component gave last, by the key it gave (`key(ctx)`).
+--- What a component gave last, by the key it gave (`key(ctx)`), and its
+--- text while the song plays, for `update = "stopped"`.
 local record Kept
   mark: string
   pieces: StatusText
 end
 local cached: {Component: Kept} = setmetatable({}, {__mode = "k"})
-
--- The segment each entry of each section gave last, by the letter of the
--- section: an entry that gives the same text in the same style again gives
--- the same segment, with its width kept (`width_of`).
-local last_segs: {string: {SectionEntry: Segment}} = {}
+local kept_still: {Component: StatusText} = setmetatable({}, {__mode = "k"})
 
 -- The entry of a component given by its name or its function alone.
 local plain: Entry = {}
@@ -1061,48 +922,60 @@ local function text_of(def: Entry, piece: Piece): string
   return tostring(piece[1])
 end
 
--- True if `seg` holds the pieces of `list` as the entry `def` shows them,
--- in `style` where a piece has none.
-local function same(seg: Segment, list: {Piece}, def: Entry, style: string): boolean
-  if #seg ~= #list then
-    return false
-  end
-  for i, piece in ipairs(list) do
-    local had = seg[i]
-    if had[1] ~= text_of(def, piece) or had[2] ~= (piece[2] or style) then
-      return false
-    end
-  end
-  return true
+--- The characters of the bound values and of a cut text, for the kernel.
+local function glyphs(): types.StatusGlyphs
+  local g = paw.draw.g
+  return {rec = g.rec, play = g.play, stop = g.stop, eighths = g.eighths, ellipsis = g.ellipsis}
 end
 
---- The pieces a component entry gives now, with its `min`, `rank` and the
---- rest of what it is: nil when it has nothing to show.
-local function evaluate(entry: SectionEntry, ctx: Context, base: string, letter: string): Segment, string
+--- The time of the window with the keys, as the bound values count it.
+local function window_time(): types.StatusTime
+  local time = paw.time
+  local out: types.StatusTime = {origin = time.origin(), bar_offset = 0}
+  local scope = paw.scope
+  if not scope then
+    return out
+  end
+  local from, to = scope.span()
+  if from then
+    out.span = {from, to}
+    out.bar_offset = scope.bar_offset()
+  end
+  local own = time.own()
+  out.own = own and own.clip or nil
+  return out
+end
+
+--- The value `bind` as the kernel reads it: the engine with what it is now.
+local function bound(bind: contracts.StatusBind): types.Bound
+  if bind == "engine" then
+    local e = api.engine_get()
+    return {value = "engine", backend = e.backend, rate = e.sample_rate, buffer = e.buffer_size or 0}
+  end
+  return {value = bind} as types.Bound
+end
+
+--- The component of an entry, or an error.
+local function component_of(entry: SectionEntry): Component, Entry, string
   local def: Entry = entry is Entry and entry or plain
   local what = def[1] or def.fn
   if def == plain then
     what = entry as string | ComponentFn
   end
-  local component: Component
   if what is string then
-    component = M.components:get(what)
+    local component = components:get(what)
     if not component then
-      return nil, "no status line component `" .. what .. "`"
+      return nil, def, "no status line component `" .. what .. "`"
     end
+    return component, def
   elseif what is ComponentFn then
-    component = {fn = what, rank = 3, min = 0}
-  else
-    return nil, "a status line component is a name, a function or a table"
+    return {fn = what, rank = 3, min = 0}, def
   end
-  local min = def.min or component.min or 0
-  if ctx.width < min then
-    return nil
-  end
-  if def.cond and not def.cond(ctx) then
-    return nil
-  end
-  local pieces: StatusText
+  return nil, def, "a status line component is a name, a function or a table"
+end
+
+--- The pieces that the function of a component gives now, or an error.
+local function call(component: Component, ctx: Context): StatusText, string
   local key = component.key and component.key(ctx)
   local keep = key ~= nil and cached[component]
   -- The glyphs are part of what a component gives (`ctx.g`): plain ASCII
@@ -1113,18 +986,30 @@ local function evaluate(entry: SectionEntry, ctx: Context, base: string, letter:
     )
   if keep and keep.mark == mark then
     M.stats.cached = M.stats.cached + 1
-    pieces = keep.pieces
-  else
-    M.stats.calls = M.stats.calls + 1
-    local ok, out = pcall(component.fn, ctx)
-    if not ok then
-      return nil, tostring(out):match("^[^\n]*")
-    end
-    pieces = out as StatusText
-    if key ~= nil then
-      cached[component] = {mark = mark, pieces = pieces}
-    end
+    return keep.pieces
   end
+  if component.update == "stopped" and kept_still[component] ~= nil and api.transport_playhead() then
+    M.stats.cached = M.stats.cached + 1
+    return kept_still[component]
+  end
+  M.stats.calls = M.stats.calls + 1
+  local ok, out = pcall(component.fn, ctx)
+  if not ok then
+    return nil, tostring(out):match("^[^\n]*")
+  end
+  local pieces = out as StatusText
+  if key ~= nil then
+    cached[component] = {mark = mark, pieces = pieces}
+  end
+  if component.update == "stopped" then
+    kept_still[component] = pieces or false as StatusText
+  end
+  return pieces
+end
+
+--- `pieces` as a list, as the entry `def` shows them, in `style` where a
+--- piece has none: nil when there is nothing to show.
+local function listed(pieces: StatusText, def: Entry, style: string): {Piece}
   if pieces == nil or (pieces as boolean) == false or pieces == "" then
     return nil
   end
@@ -1137,29 +1022,80 @@ local function evaluate(entry: SectionEntry, ctx: Context, base: string, letter:
   if #list == 0 then
     return nil
   end
-  local style = def.style or component.style or base
-  local rank = def.rank or component.rank or 3
-  local by_entry = last_segs[letter]
-  if not by_entry then
-    by_entry = setmetatable({}, {__mode = "k"})
-    last_segs[letter] = by_entry
-  end
-  local last = by_entry[entry]
-  if
-    last
-    and last.rank == rank
-    and last.pill == component.pill
-    and last.name == component.shrink
-    and same(last, list, def, style)
-  then
-    return last
-  end
-  local seg: Segment = {rank = rank, pill = component.pill, name = component.shrink}
+  local out: {Piece} = {}
   for _, piece in ipairs(list) do
-    -- The line never changes a piece: `fit` copies one that it cuts.
-    seg[#seg + 1] = {text_of(def, piece), piece[2] or style}
+    out[#out + 1] = {text_of(def, piece), piece[2] or style}
   end
-  by_entry[entry] = seg
+  return out
+end
+
+--- The ids of the components that the kernel asks again at an interval
+--- (`update = { every = ms }`), and what each is asked with.
+local record Asked
+  component: Component
+  def: Entry
+  style: string
+end
+local asked_ids: {Component: integer} = setmetatable({}, {__mode = "k"})
+local asked: {integer: Asked} = {}
+-- The width of the line described last.
+local asked_width = 80
+local next_id = 0
+
+local function id_of(component: Component): integer
+  local id = asked_ids[component]
+  if not id then
+    next_id = next_id + 1
+    id = next_id
+    asked_ids[component] = id
+  end
+  return id
+end
+
+--- The segment a component entry gives now, with its `min`, `rank` and the
+--- rest of what it is: nil when it has nothing to show. A bound value gives
+--- its value, and its pieces only with `format`.
+local function evaluate(entry: SectionEntry, ctx: Context, base: string, format: boolean): Segment, string
+  local component, def, err = component_of(entry)
+  if not component then
+    return nil, err
+  end
+  local min = def.min or component.min or 0
+  if ctx.width < min then
+    return nil
+  end
+  if def.cond and not def.cond(ctx) then
+    return nil
+  end
+  local style = def.style or component.style or base
+  local seg: Segment = {rank = def.rank or component.rank or 3, pill = component.pill, name = component.shrink}
+  if component.bind then
+    seg.bind = bound(component.bind)
+    if format then
+      for i, piece in ipairs(api.status_format(seg.bind, glyphs(), window_time())) do
+        seg[i] = piece
+      end
+      if #seg == 0 then
+        return nil
+      end
+    end
+    return seg
+  end
+  local pieces, failed = call(component, ctx)
+  if failed then
+    return nil, failed
+  end
+  local list = listed(pieces, def, style)
+  local update = component.update
+  if update is contracts.StatusEvery then
+    seg.every, seg.id = update.every, id_of(component)
+    asked[seg.id] = {component = component, def = def, style = style}
+  elseif not list then
+    return nil
+  end
+  for i, piece in ipairs(list or {}) do
+    seg[i] = piece
+  end
   return seg
 end
 
@@ -1182,13 +1118,9 @@ local function sections_for(which: string, view: string, active: boolean): Secti
   return sections
 end
 
---- The segments for a screen `width` wide, as `{ left = {...}, right = {...} }`.
---- Each is a list of `{ text, style }` pieces with a `rank` (lower ranks go
---- last) and the `section` that it came from. `pill` is for a colored label.
---- `name` is for the segment that paw cuts before it removes segments.
----   which: "status" (default), "winbar", "inactive_winbar" or "tabline"
-function M.segments(width: integer, which?: string, extra?: Extra): Segments
-  which = which or "status"
+--- The segments of a line, with the pieces of the bound values when
+--- `format` is set.
+local function segments(width: integer, which: string, extra: Extra, format: boolean): Segments
   local c = M.config()
   local theme = theme_of(c.theme)
   local ctx = context(width, which, extra)
@@ -1202,7 +1134,7 @@ function M.segments(width: integer, which?: string, extra?: Extra): Segments
     local into = side == "left" and out.left or out.right
     for _, letter in ipairs(letters) do
       for _, entry in ipairs(sections[letter] or NONE) do
-        local seg, err = evaluate(entry, ctx, styles[letter] or "StatusLine", letter)
+        local seg, err = evaluate(entry, ctx, styles[letter] or "StatusLine", format)
         if seg then
           seg.section = letter
           into[#into + 1] = seg
@@ -1216,188 +1148,103 @@ function M.segments(width: integer, which?: string, extra?: Extra): Segments
   return out
 end
 
---- A text of what the line for `width` columns is drawn from, between two
---- whole frames: the mode, the keys typed so far, and `moves` (or else
---- `key`) of each component that is not `still`. A key that only waits for
---- the next key, such as `d`, draws no whole frame. Nil when a component shown has
---- none of them (it may change at any time). Between whole frames, the
---- screen draws the line again only when this text changes.
-function M.stamp(width: integer, which?: string, extra?: Extra): string
-  which = which or "status"
-  local ctx = context(width, which, extra)
-  local sections = sections_for(which, ctx.view, ctx.active)
-  local out: {string} = {ctx.mode as string, paw.keymap.pending()}
-  for _, letters in ipairs({LEFT, RIGHT}) do
-    for _, letter in ipairs(letters) do
-      for _, entry in ipairs(sections[letter] or {}) do
-        local def: Entry = entry is Entry and entry or {entry as string | ComponentFn}
-        local what = def[1] or def.fn
-        local component = what is string and M.components:get(what) or nil
-        if not component then
-          return nil
-        end
-        if ctx.width >= (def.min or component.min or 0) then
-          if def.cond then
-            local ok, shown = pcall(def.cond, ctx) as (boolean, boolean)
-            out[#out + 1] = (ok and shown) and "+" or "-"
-          end
-          if not component.still then
-            local by = component.moves or component.key
-            local key = by and by(ctx)
-            if key == nil then
-              return nil
-            end
-            out[#out + 1] = tostring(key)
-          end
-        end
-      end
-    end
-  end
-  return table.concat(out, "|")
+--- The segments for a screen `width` wide, as `{ left = {...}, right = {...} }`.
+--- Each is a list of `{ text, style }` pieces with a `rank` (lower ranks go
+--- last) and the `section` that it came from. `pill` is for a colored label.
+--- `name` is for the segment that paw cuts before it removes segments.
+--- `bind` is the value of a segment that the kernel formats.
+---   which: "status" (default), "winbar", "inactive_winbar" or "tabline"
+function M.segments(width: integer, which?: string, extra?: Extra): Segments
+  return segments(width, which or "status", extra, true)
 end
 
 -- Drawing ----------------------------------------------------------------------------------
 
-local function width_of(seg: Segment): integer
-  if seg.width then
-    return seg.width
-  end
-  local n = 0
-  for _, piece in ipairs(seg) do
-    n = n + api.str_width(piece[1])
-  end
-  seg.width = n
-  return n
-end
-
--- The columns of each separator, by its text: there are few.
-local sep_widths: {string: integer} = {}
-
-local function sep_width(text: string): integer
-  local n = sep_widths[text]
-  if not n then
-    n = api.str_width(text)
-    sep_widths[text] = n
-  end
-  return n
-end
-
---- The text between a segment and the one before it, and its style.
-local function between(prev: Segment, seg: Segment, theme: Theme): string, string
-  if prev.pill then
-    return " ", "StatusLine"
-  end
+--- The separators between segments, as the kernel takes them.
+local function separators(theme: Theme): types.Separators
   local c = M.config()
-  local glyph = prev.section ~= seg.section and c.separators.section or c.separators.component
-  if glyph == nil then
-    glyph = paw.draw.g.sep
-  end
-  if glyph == "" then
-    return " ", "StatusLine"
-  end
-  return " " .. glyph .. " ", theme.sep
+  local sep = paw.draw.g.sep
+  local section, component = c.separators.section, c.separators.component
+  return {
+    section = section == nil and sep or section, component = component == nil and sep or component, style = theme.sep
+  }
 end
 
-local function total(segs: {Segment}, theme: Theme): integer
-  local n = 0
+--- A side of a line as the kernel takes it.
+local function side_in(segs: {Segment}): {types.SegmentIn}
+  local out: {types.SegmentIn} = {}
   for i, seg in ipairs(segs) do
-    n = n + width_of(seg)
-    if i > 1 then
-      n = n + sep_width((between(segs[i - 1], seg, theme)))
-    end
-  end
-  return n
-end
-
---- Take segments from a line until both sides fit in `width`: the name
---- is cut to a few characters first, then the least needed go.
-local function need(s: Segments, theme: Theme): integer
-  return total(s.left, theme) + total(s.right, theme) + 2
-end
-
--- The segment of `list` that goes first, after `worst` (its rank) and its
--- place in `from`: the first of the highest rank that is not 0.
-local function worst_of(list: {Segment}, worst: integer, from: {Segment}, at: integer): integer, {Segment}, integer
-  for i, seg in ipairs(list) do
-    if seg.rank > worst and seg.rank > 0 and not seg.name then
-      worst, from, at = seg.rank, list, i
-    end
-  end
-  return worst, from, at
-end
-
-local function fit(s: Segments, width: integer, theme: Theme): Segments
-  local right = s.right
-  local named_at: integer
-  for i, seg in ipairs(right) do
-    if seg.name then
-      named_at = i
-    end
-  end
-  if need(s, theme) > width and named_at then
-    -- A copy of the segment is cut: a component's segment is kept as it gave it.
-    local named = right[named_at]
-    local piece = named[#named]
-    local over = need(s, theme) - width
-    local keep = math.max(8, api.str_width(piece[1]) - over)
-    if keep < api.str_width(piece[1]) then
-      local copy: Segment = {rank = named.rank, pill = named.pill, name = named.name, section = named.section}
-      for i = 1, #named - 1 do
-        copy[i] = named[i]
+    local pieces: {{string, string}} = {}
+    if not seg.bind then
+      for j, piece in ipairs(seg) do
+        pieces[j] = {piece[1], piece[2]}
       end
-      copy[#named] = {util.fit(piece[1], keep), piece[2]}
-      right[named_at] = copy
     end
-  end
-  while need(s, theme) > width do
-    local worst, worst_list, worst_i = worst_of(s.left, -1, nil, nil)
-    worst, worst_list, worst_i = worst_of(right, worst, worst_list, worst_i)
-    if not worst_list then
-      break
-    end
-    table.remove(worst_list, worst_i)
-  end
-  return s
-end
-
--- The piece of each separator, by its text and its style: there are few.
-local sep_pieces: {string: {string: Piece}} = {}
-
-local function sep_piece(text: string, style: string): Piece
-  local by_style = sep_pieces[text]
-  if not by_style then
-    by_style = {}
-    sep_pieces[text] = by_style
-  end
-  local piece = by_style[style]
-  if not piece then
-    piece = {text, style}
-    by_style[style] = piece
-  end
-  return piece
-end
-
--- The pieces of the segments `segs`, with the separators between them.
-local function pieces_of(segs: {Segment}, theme: Theme): {Piece}
-  local out: {Piece} = {}
-  for i, seg in ipairs(segs) do
-    if i > 1 then
-      out[#out + 1] = sep_piece(between(segs[i - 1], seg, theme))
-    end
-    for _, piece in ipairs(seg) do
-      out[#out + 1] = piece
-    end
+    out[i] = {
+      rank = seg.rank,
+      pill = seg.pill or false,
+      name = seg.name or false,
+      section = seg.section,
+      pieces = pieces,
+      bind = seg.bind,
+      every = seg.every,
+      id = seg.id,
+    }
   end
   return out
 end
 
+--- The line of `which` as the kernel takes it, and the errors of the
+--- components that failed.
+local function row_of(width: integer, which: string, extra: Extra): types.StatusRowIn, {string}
+  local theme = theme_of(M.config().theme)
+  local s = segments(width, which, extra, false)
+  return {
+    left = side_in(s.left),
+    right = side_in(s.right),
+    separators = separators(theme),
+    glyphs = glyphs(),
+    time = window_time(),
+  }, s.errors
+end
+
 --- The line for `width` columns, fitted: `{ left, right }` as `segments`
 --- gives them. `text` is for each side, as `{ text, style }` pieces with the
---- separators between them, ready to draw or to send to a window.
+--- separators between them, ready to draw or to send to a window. The
+--- kernel fits it: the name is cut to a few characters first, then the
+--- least needed segments go.
 function M.line(width: integer, which?: string, extra?: Extra): Line
-  local theme = theme_of(M.config().theme)
-  local s = fit(M.segments(width, which, extra), width, theme)
-  return {left = pieces_of(s.left, theme), right = pieces_of(s.right, theme), errors = s.errors}
+  local row, errors = row_of(width, which or "status", extra)
+  local line = api.status_line(row, width)
+  return {left = line.left, right = line.right, errors = errors}
+end
+
+--- Describe the status line for a screen `width` wide to the kernel,
+--- which draws it on the terminal's screen and draws its bound values
+--- again on each frame of what moves.
+function M.describe(width: integer)
+  asked_width = width
+  local row = row_of(width, "status", nil)
+  api.status_set(row)
+end
+
+--- The kernel asks the components with `update = { every = ms }` again:
+--- `ids` are their numbers (`paw._kernel.status`).
+function M.answer(ids: {integer})
+  local ctx = context(asked_width, "status", nil)
+  ctx.theme = theme_of(M.config().theme)
+  for _, id in ipairs(ids) do
+    local a = asked[id]
+    if a then
+      local pieces = call(a.component, ctx)
+      local list = listed(pieces, a.def, a.style) or {}
+      local given: {{string, string}} = {}
+      for i, piece in ipairs(list) do
+        given[i] = {piece[1], piece[2]}
+      end
+      api.status_answer(id, given)
+    end
+  end
 end
 
 local function pieces_width(list: {Piece}): integer

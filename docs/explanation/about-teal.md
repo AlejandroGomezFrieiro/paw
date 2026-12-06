@@ -276,7 +276,7 @@ In an extension, the contracts are `paw.contracts.View`,
 `paw.contracts.PickSource<T>` and the others. The functions that take a
 contract take it with its type. They are `paw.ui.view`, `paw.buftype`,
 `paw.textbuf.kind`, `paw.kinds.define`,
-`paw.roles.define`, `paw.statusline.component`, `paw.query.field`,
+`paw.roles.define`, `paw.status.component`, `paw.query.field`,
 `paw.grep.source`, `paw.health.register`, `paw.pick`, `paw.pick.sources`
 and `paw.ui.menu`. The checker therefore finds a field with a wrong name,
 e.g., `on_keys` for `on_key`. A picker is generic, so the type of its items

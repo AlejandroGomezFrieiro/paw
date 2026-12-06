@@ -550,6 +550,7 @@ local record contracts
     still: boolean
     live_part: boolean
     live_stamp: function(self: View, width: integer): string
+    bar: function(self: View, width: integer): types.Bar
     live_values: function(): LiveValues
     moving: function(self: View): boolean
     redraw_every: number
@@ -1001,19 +1002,37 @@ local record contracts
 
   type StatusText = string | {Piece}
 
+  enum StatusBind
+    "transport"
+    "clock"
+    "tempo"
+    "cpu"
+    "engine"
+    "take"
+  end
+
+  enum StatusUpdate
+    "events"
+    "stopped"
+  end
+
+  record StatusEvery
+    every: number
+  end
+
   record StatusComponent
     name: string
+    bind: StatusBind
     fn: function(ctx?: StatusContext): StatusText
+    update: StatusUpdate | StatusEvery
     min: integer
     rank: integer
     style: string
     key: function(ctx?: StatusContext): string | number
-    moves: function(ctx?: StatusContext): string | number
     cond: function(ctx?: StatusContext): boolean
     fmt: function(text: string): string
     pill: boolean
     shrink: boolean
-    still: boolean
   end
 
 

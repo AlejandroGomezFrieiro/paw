@@ -6,7 +6,7 @@
 use mlua::Lua;
 
 use crate::bars::command::CommandRow;
-use crate::bars::status::{Bound, Line, Moving, Piece, StatusRowIn};
+use crate::bars::status::{Bound, Line, Moving, Piece, Separators, StatusGlyphs, StatusRowIn, StatusTime};
 use crate::bars::{self, Bar, Now};
 use crate::grid::Rect;
 use crate::kernel::Reactor;
@@ -18,6 +18,12 @@ use super::{Entry, Shared, call_kernel};
 
 /// The meters lit below this level are at rest.
 const METER_FLOOR: f32 = 0.001;
+
+/// The longest time that a poke keeps the frames going.
+const LONGEST_POKE_MS: f64 = 60_000.0;
+
+/// The most frames that one call of `ui_ticks` draws.
+const MOST_TICKS: u32 = 100_000;
 
 impl Shared {
     /// What the ticker reads of the kernel now.
@@ -120,13 +126,22 @@ functions! {
         let now = Now { moving: sh.moving(), song: project.tempo_map(), project, now_ms: sh.clock.now().as_ms() };
         Ok(now.status_line(&mut status, width))
     }
-    /// The pieces of the value `bind` now, as the status row shows it,
-    /// counted in the time `time` of the row described last.
-    fn status_format(_, sh, bind: Data<Bound>) -> Vec<Piece> {
+    /// The pieces of the value `bind` now, as the status row shows it
+    /// with `glyphs`, counted in the time `time` of a window.
+    fn status_format(_, sh, bind: Data<Bound>, glyphs: Data<StatusGlyphs>, time: Option<Data<StatusTime>>) -> Vec<Piece> {
+        let mut row = crate::bars::status::StatusRow::default();
+        row.set(StatusRowIn {
+            left: Vec::new(),
+            right: Vec::new(),
+            separators: Separators::default(),
+            glyphs: glyphs.0,
+            time: time.map(|t| t.0).unwrap_or_default(),
+        })
+        .map_err(mlua::Error::external)?;
         let session = sh.session.borrow();
         let project = &session.doc.project;
         let now = Now { moving: sh.moving(), song: project.tempo_map(), project, now_ms: sh.clock.now().as_ms() };
-        Ok(now.format(&mut sh.screen.bars.status.borrow_mut(), &bind.0))
+        Ok(now.format(&mut row, &bind.0))
     }
     /// The new text of the segment `id` of the status row, which paw asked
     /// for (`paw._kernel.status`).
@@ -165,9 +180,11 @@ functions! {
         Ok(())
     }
     /// Keep the frames of what moves going for `ms` milliseconds (1500 when
-    /// not given), for example after paw plays a note.
+    /// not given, a minute at most), for example after paw plays a note.
     fn ui_poke(_, sh, ms: Option<f64>) -> () {
-        let time = std::time::Duration::from_secs_f64(ms.unwrap_or(1500.0).max(0.0) / 1000.0);
+        let ms = ms.unwrap_or(1500.0);
+        let ms = if ms.is_nan() { 0.0 } else { ms.clamp(0.0, LONGEST_POKE_MS) };
+        let time = std::time::Duration::from_secs_f64(ms / 1000.0);
         let moves = sh.moves();
         sh.screen.ticker.borrow_mut().poke(time, moves, sh.clock.now());
         Ok(())
@@ -198,23 +215,26 @@ functions! {
     /// gets them, for tests: first the frame that waits is drawn whole and
     /// not counted. Then the manual clock moves to each frame that the
     /// ticker asks for, with the turns of that time, and the frame is drawn
-    /// as the program draws it, also with no terminal. Gives the calls into
-    /// the runtime and the change events of those turns and frames. An
-    /// error when nothing moves. Not inside a turn.
+    /// as the program draws it, also with no terminal. The frames end early
+    /// when nothing moves any more (`paw.api.ui_frames` counts them). Gives
+    /// the calls into the runtime and the change events of those turns and
+    /// frames. An error for more than 100000 frames, and inside a turn.
     fn ui_ticks(lua, sh, count: u32) -> KernelCalls {
         if sh.turning.get() {
             return Err(mlua::Error::runtime("ui_ticks draws frames between turns, not inside a turn"));
+        }
+        if count > MOST_TICKS {
+            return Err(mlua::Error::runtime(format!("ui_ticks draws {MOST_TICKS} frames at most at a time, not {count}")));
         }
         if !sh.clock.is_manual() {
             return Err(mlua::Error::runtime("ui_ticks moves the manual clock: start paw with --clock manual"));
         }
         let reactor = Reactor::new(&sh, lua);
+        sh.screen.driven.set(true);
         reactor.whole_frame();
         let before = sh.calls.get();
-        sh.screen.driven.set(true);
-        let drawn = reactor.tick_frames(count);
+        reactor.tick_frames(count);
         sh.screen.driven.set(false);
-        drawn.map_err(mlua::Error::runtime)?;
         Ok(sh.calls.get().since(before))
     }
 }

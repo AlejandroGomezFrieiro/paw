@@ -1765,11 +1765,7 @@ local function run(t)
   -- (paw/messages.tl): once it is full, a test that counts the messages
   -- that came (`#paw.ui.messages` before and after) sees none. And the
   -- message on the command line would go off it while this test draws.
-  local messages = paw.ui.messages
-  for i = #messages, 1, -1 do
-    messages[i] = nil
-  end
-  paw.ui.message = nil
+  api.messages_forget()
   test_began = api.now()
   local wall_began = api.real_ms()
   local ok, err = xpcall(stamps_kept, debug.traceback, t.fn)

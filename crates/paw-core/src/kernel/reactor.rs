@@ -763,20 +763,17 @@ impl<'a> Reactor<'a> {
     /// `count` frames of the ticker as `paw.api.ui_ticks` draws them: the
     /// manual clock moves to each frame that the ticker asks for, with the
     /// turns of that time, and the frame is drawn also with no terminal.
-    /// An error when the ticker asks for no frame.
-    pub(crate) fn tick_frames(&self, count: u32) -> Result<(), String> {
-        for n in 0..count {
+    /// The frames end early when the ticker asks for no more.
+    pub(crate) fn tick_frames(&self, count: u32) {
+        for _ in 0..count {
             let now = self.shared.clock.now();
             let due = self.shared.screen.ticker.borrow().due();
-            let Some(due) = due else {
-                return Err(format!("nothing moves: the ticker asked for {n} frames of {count}"));
-            };
+            let Some(due) = due else { return };
             self.advance(due.max(now) - now);
             if self.frame_asked() {
                 self.render_on(self.showing_or_own());
             }
         }
-        Ok(())
     }
 
     /// [`Self::showing`], or the program's own terminal (connection 0)

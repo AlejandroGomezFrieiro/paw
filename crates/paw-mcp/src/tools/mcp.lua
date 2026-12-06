@@ -1528,12 +1528,13 @@ local name, args, label = ...
 local fn = T[name] or fail("no tool `" .. tostring(name) .. "` in the kernel side")
 args = args or {}
 
-local messages = paw.ui.messages
-local last = messages[#messages]
+local before = paw.ui.messages
+local last = before[#before]
 local function new_messages()
   local out = {}
+  local messages = paw.ui.messages
   for i = #messages, math.max(1, #messages - 20), -1 do
-    if messages[i] == last then break end
+    if last and messages[i].serial <= last.serial then break end
     table.insert(out, 1, { text = messages[i].text, level = messages[i].level })
   end
   return out
