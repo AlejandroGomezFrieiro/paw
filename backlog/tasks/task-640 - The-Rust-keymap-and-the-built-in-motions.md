@@ -1,9 +1,10 @@
 ---
 id: TASK-640
 title: The Rust keymap and the built-in motions
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-06T07:58:00Z'
+updated_date: '2026-12-06T18:53:00Z'
 labels:
   - agent:builder
 milestone: m-23

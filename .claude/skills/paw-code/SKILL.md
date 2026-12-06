@@ -96,8 +96,15 @@ language: the helpers, the commands, and the kinds of test to write.
 - Where a result depends on a combination (mode and selection and view,
   for example), write a small table of the cases that change the result,
   and test each row.
-- Use mutation as a lens: would a test fail if `>` became `>=`, if `and`
-  became `or`, if a negation went away, or if an error was lost?
+- Make each new test fail once. Break the rule in the code by hand (one
+  line: `>` to `>=`, `and` to `or`, a negation removed, an error lost),
+  see the test fail with a clear message, and put the line back. Name the
+  mutation in the report. A property or model test prints its seed and
+  the shrunk case.
+- Before you write a test, read the rules for it in `lua-testing` (part
+  13) or `rust-testing` (parts 1, 3, 6 and 15), and the rules for a cut in
+  `prune-tests`. A change of tests reports the count, the lines of test
+  code and the time, before and after.
 - **No test depends on time or load.** No sleep, no deadline as an
   assertion, no count of frames, no "done when idle". Wait for an event
   or a state, or step the clock. A time in milliseconds goes to
@@ -215,10 +222,17 @@ part runs in a paw of its own, in the environment of `tests/tools/env.sh`.
 
 `.config/nextest.toml` holds the limits: the profile `lua` runs four
 parts at a time, `lua-one` (for `only` and `repeat`) one, and the test
-group `lua` never more than four. A part that runs ten minutes fails
+group `lua` never more than four. A part that runs five minutes fails
 (`TIMEOUT`). A part that leaves a process fails (`LEAK-FAIL`). A paw of
 the suite has `PAW_TEST_IN_SUITE`, and the suite does not start when it
 is set: a test cannot start the suite again.
+
+The environment of a part is sealed: `tests/tools/env.sh` and the harness
+set `TERM`, `COLORTERM`, `LANG`, `LC_ALL` and `TZ`, remove `NO_COLOR` and
+the display, and give a scratch home. A test gets the same result in your
+terminal, on CI and in the Nix build. By default each part runs in a paw
+of its own. `PAW_TEST_GROUPS=1` (off by default) lets the small parts
+share a paw, and `tests/harness/alone.txt` lists the parts that run alone.
 
 The slots of the machine cap all the runs of the suite together. Before
 it starts paw, each part takes one slot: a lock file in
@@ -230,8 +244,9 @@ that cannot take a slot fails with "suite: cannot take a slot".
 | --- | --- | --- |
 | Edit loop | After each change, on one area | `cargo check -p <crate>`, `cargo clippy -p <crate> --tests`, `cargo nextest run -p <crate>` (one crate only), `tests/tools/suite.sh only "<words>"` |
 | Before a commit | The tests of the change, and the lints | `tests/tools/suite.sh only "<words>"` for each area that the change touches, `cargo nextest run -p <crate>` for each crate that it touches, `tools/render-gate.sh` (when the change can alter the sound), `tools/tlcheck.sh`, `luacheck .`, `tools/fmtcheck.sh`, `luajit tools/lint.lua`, `tools/vale.sh <pages>`, `paw --clean --no-plugins -l tools/apidoc.lua check` |
-| Before a push | All the tests | `tests/tools/suite.sh` (the full suite), `nix flake check`, `cargo nextest run --workspace --exclude paw-gui --profile gate` (the Rust tests: the profile leaves out the Lua suite), `tests/tools/quarantine.sh` (it runs and reports the quarantined Rust tests, and does not fail), `tools/mcpscore.sh --changed-since main` (see below) |
-| Extended tests | Nightly and on demand in GitHub Actions | The four Lua suite configurations below |
+| Before a push | All the tests, in the shape of CI | `PAW_SUITE_CPUS=0-3 tests/tools/suite.sh -j 2 --shuffle` (the full suite on 4 cores, shuffled; it prints the seed), `tests/tools/suite.sh` (the full suite), `nix flake check`, `cargo nextest run --workspace --exclude paw-gui --profile gate` (the Rust tests: the profile leaves out the Lua suite), `tests/tools/quarantine.sh` (it runs and reports the quarantined Rust tests, and does not fail), `tools/mcpscore.sh --changed-since main` (see below) |
+| Test tiers | Nightly and on demand in GitHub Actions; `--tier` on your machine | The tests that a tier holds (below) |
+| Extended tests | Nightly and on demand in GitHub Actions | The jobs of the workflow Extended tests (below) |
 | Other extended checks | Only when the owner asks | `tools/fuzz.sh` (each fuzz target), the property tests with `PROPTEST_CASES=10000` and a new `PROPTEST_RNG_SEED`, `bench/fuzz.lua` with the seeds 1 to 50 (`paw --clean --no-plugins -l bench/fuzz.lua <seed> 1000` through `tests/tools/run.sh`), `cargo mutants --in-diff <the diff of the day>`, a coverage report (information only), `tests/tools/e2e.sh --seeds 1-3` |
 | Release | Before a tagged version | `tests/tools/e2e.sh` (all the days), `tests/tools/suite.sh plugins`, the build and tests on each platform |
 
@@ -248,20 +263,36 @@ It uses the binaries of `target/debug`, or `PAW_MCP_BIN` and `PAW_BIN`.
 It exits 3 when the score is under `MIN_SCORE`, in points. When a change
 raises the score, write the new score in `MIN_SCORE` in the same commit.
 
-On GitHub, CI runs the flake checks and the full dev Lua suite. The
-Extended tests workflow runs the full suite in four ways:
+A test that is too costly for each commit gets a test tier and stays in
+the suite. The default run skips it, and it runs nightly and before a
+release:
 
-| Build | Suite |
+| Test tier | What goes in it | How to mark it |
+| --- | --- | --- |
+| `window` | A Lua test of a path that only the graphical window uses | `{ tier = "window" }` |
+| `release` | A test of real REAPER, of plugin packages that the dev shell lacks, or of full lessons of the tutor | `{ tier = "release" }` in Lua, `#[ignore = "release tier: <why>"]` in Rust |
+| hardware | A Rust test that needs an audio or MIDI device | `#[ignore = "hardware: <why>"]` |
+
+`tests/tools/suite.sh --tier window|release|all` runs the Lua tiers
+(`PAW_TEST_TIERS`), and `cargo nextest run --run-ignored all` runs the
+Rust ones. The end of a run names the count that each tier skipped.
+
+On GitHub, the workflow CI runs on each push. It runs `nix flake check`.
+It also runs the Lua suite on a dev build, on 4 cores, with the number of
+the run as the seed: `sh tools/ci-lua.sh dev -j 2 --shuffle <seed>`. The
+workflow Extended tests runs each night:
+
+| Job | What it runs |
 | --- | --- |
-| Release | `PAW_TEST_PROFILE=release tests/tools/suite.sh -j 1` |
-| Release | `PAW_TEST_PROFILE=release tests/tools/suite.sh -j 4 --shuffle` (a new seed each run, printed on the first line) |
-| Dev | `tests/tools/suite.sh -j 1` |
-| Dev | `tests/tools/suite.sh -j 4 --shuffle` |
+| `lua` | The suite on a release build with `--tier all`: one part at a time, 2 parts at a time shuffled, and with `PAW_TEST_GROUPS=1` (it does not fail the workflow) |
+| `properties` | The property tests with `PROPTEST_CASES=10000` and the number of the run as `PROPTEST_RNG_SEED` |
+| `rust-tiers` | Every Rust test, the ignored ones too (`--run-ignored all`), without the quarantined tests, `midi_ports::` and paw-gui |
+| `e2e` | `tests/tools/e2e.sh --short` |
 
 The workflows keep `target/nextest/lua/junit.xml` and
-`target/test-scratch/suite.out`. A shuffled run also keeps its seed. Run
-`sh tools/ci-lua.sh <dev|release> -j 4 --shuffle <seed>` in the dev shell
-to get the same order again.
+`target/test-scratch/suite.out`. A shuffled run also keeps its seed. To
+get the same run again, run `PAW_SUITE_CPUS=0-3 sh tools/ci-lua.sh
+<dev|release> [--tier all] -j 2 --shuffle <seed>` in the dev shell.
 
 The flake policy:
 

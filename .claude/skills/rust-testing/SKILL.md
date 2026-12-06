@@ -30,6 +30,14 @@ shows the behavior:
 | The terminal input (escape sequences) | The unit tests of `crates/paw-tui/src/keys.rs`, with `keys::Scripted` |
 | The window | Paused: do not write, build or run window tests (see part 9) |
 
+One rule has one level. Before you write a test, find where the rule has
+a guard (`rg` the tests of the module and the Lua tests). Do not guard
+one rule at two levels, unless each level can break alone. A rule of
+the model, of a file format or of an error text belongs here, at the
+deepest seam. The keys, the commands, the messages that the user sees
+and the Lua binding have one Lua test with real keys (`lua-testing`).
+A layout has a golden screen (part 5), not a search in the screen text.
+
 The engine tests are the model: they make an `Engine`, send messages
 through its `EngineHandle`, and run blocks. No real-time thread runs and
 no real time passes.
@@ -73,6 +81,11 @@ fn check(keys: &str, expected: &[Event]) {
 }
 ```
 
+- Three or more tests that differ only in data are one test with rows,
+  or a property test (part 6). A row is a few values, never a copy of
+  a body. `input_channels_round_trip_as_plain_strings` in
+  `crates/paw-core/src/model.rs` (line 2105) loops over the rows
+  `(text, first, count)`.
 - A table of cases is a loop over a `const` array or a `Vec` that
   calls `check`. paw does not use `rstest` or `test-context`: a function
   and a loop do the same with no macro.
@@ -180,7 +193,10 @@ Rules:
 
 - Put the properties of a module in `<module>/props.rs`, declared with
   `#[cfg(test)] mod props;` beside `mod tests`. Each property is one
-  `#[test]` in a `proptest!` block.
+  `#[test]` in a `proptest!` block, as `a_clip_on_ticks_comes_back_the_same`
+  in `crates/paw-core/src/clipfile/props.rs` (line 82). A property finds
+  what example tests miss, for example the painter after a resize. A
+  failure prints its seed and the shrunk case.
 - Start the block with `#![proptest_config(crate::props::config())]`.
   `config()` (`paw-core/src/props.rs`) gives the default count of cases
   and a fixed seed, so each run tries the same cases. `PROPTEST_CASES`
@@ -193,8 +209,8 @@ Rules:
 - A limit for a float has its reason in a comment, for example "a
   millionth of a beat, far under a tick".
 - Do not set `cases` in the code. The normal run uses the default
-  count (256). The nightly tier sets `PROPTEST_CASES=10000` and a new
-  `PROPTEST_RNG_SEED` (part 15).
+  count (256). The nightly job `properties` sets `PROPTEST_CASES=10000`
+  and `PROPTEST_RNG_SEED` to the number of the run (part 16).
 - A failure is shrunk to a small case, and `proptest` writes its seed to
   `crates/<crate>/proptest-regressions/<module path>.txt`. Commit that
   file. Each run tries its cases first.
@@ -361,7 +377,8 @@ sealed::seal(&mut paw, &dir).args(["--clean", "--audio", "null"]);
 - A worker that rings the loop (`paw_engine::Bell`) has a test that
   waits for its bit in a `doorbell::Waiter` with no timeout
   (`waiter.wait(None)`), and then finds its result. The ring is the
-  sync point, not a time.
+  sync point, not a time. `crates/paw-core/src/kernel/turn_tests.rs`
+  (line 200) releases a job, waits on the bell, and then reads the result.
 - A test does not sleep: no `std::thread::sleep`, no busy loop, no
   `recv_timeout` as the condition of a pass. Step the code: call
   `engine.process()`, call the `poll` of a scheduler with a time that
@@ -431,9 +448,8 @@ a run out of memory is a failure:
 - The seeds of each target are in `fuzz/seeds/<target>`. Keep them small
   (a few KB in all). Make them with paw in the test environment
   (`tests/tools/run.sh`). Do not copy a file of the machine.
-- Agents do not run a fuzzer. The fuzz runs are the nightly tier, which
-  waits for CI: `tools/fuzz.sh` (cargo-fuzz and nightly Rust). The dev shell has
-  neither.
+- Agents do not run a fuzzer. `tools/fuzz.sh` needs cargo-fuzz and
+  nightly Rust, which the dev shell does not bring, and no CI job runs it.
 - Each crash becomes a ticket and a plain regression test in the crate
   that crashed, with a comment that names the target. Do not change the
   target to hide the crash.
@@ -459,7 +475,22 @@ a run out of memory is a failure:
   test passes after its fix is merged, remove its ignore and its line.
 - Any other `#[ignore]` has a reason that tells why.
 
-## 15. Commands
+## 15. Tiers
+
+A test that is too costly for each commit keeps its test and gets a tier
+(the tiers and their runs are in `paw-code`, part 7). Do not delete it.
+
+- `#[ignore = "release tier: <why>"]` is for a test that compiles the
+  whole Teal runtime, loads real plugins or needs REAPER, as
+  `the_dev_runtime_compiles_teal_as_the_build_does` in
+  `crates/paw-core/src/kernel.rs` (line 550).
+- `#[ignore = "hardware: <why>"]` is for a test that needs a device, as
+  the tests of `crates/paw-engine/tests/it/midi_ports.rs` (line 224).
+  A test of the hardware tier skips itself when it finds no device.
+- The default run skips them. `cargo nextest run -p <crate> --run-ignored all`
+  runs them, and the nightly job `rust-tiers` runs them for the workspace.
+
+## 16. Commands
 
 Run them in the dev shell. When the machine's queue is on, cargo can
 wait in it, so give each command a long time limit. The skill `paw-code`, part 7, gives the
@@ -479,11 +510,11 @@ cargo insta review                            # read and accept snapshots
 PAW_BLESS=1 tests/tools/suite.sh only "<words>"  # accept the golden screens (Lua)
 cargo nextest run -p paw-core -p paw-engine -E 'test(/::props::/)'  # the property tests
 cargo check -p paw-fuzz                       # the fuzz targets compile (stable)
-tools/fuzz.sh                                 # nightly tier (waits for CI): run each target
+tools/fuzz.sh                                 # run each target (no CI job runs it)
 ```
 
-The nightly tier (it waits for CI) runs the property
-tests with more cases and a new seed each night:
+The nightly job `properties` runs the property tests with more cases.
+The seed is the number of the run. This is the same command:
 
 ```sh
 PROPTEST_CASES=10000 PROPTEST_RNG_SEED=$(date +%Y%m%d) \
@@ -493,7 +524,7 @@ PROPTEST_CASES=10000 PROPTEST_RNG_SEED=$(date +%Y%m%d) \
 A failure there writes its file in `proptest-regressions/`. Commit it
 with the fix (part 6).
 
-## 16. Before you commit
+## 17. Before you commit
 
 - Apply `prune-tests` to each test that you added or changed.
 - Each new test fails when its behavior breaks. Use mutation as a lens:
