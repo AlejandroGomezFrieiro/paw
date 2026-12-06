@@ -22,6 +22,16 @@ local function dir(name)
   return d
 end
 
+-- paw started in a folder, as the shell's PWD says.
+local ffi = require("ffi")
+pcall(ffi.cdef, "int setenv(const char *name, const char *value, int overwrite);")
+
+local function started_in(folder)
+  local old_pwd = os.getenv("PWD")
+  ffi.C.setenv("PWD", folder, 1)
+  T.after(function() ffi.C.setenv("PWD", old_pwd or "/", 1) end)
+end
+
 test("guide: save, back up and open projects", function()
   start()
   local d = dir("projects")
@@ -87,24 +97,12 @@ test("guide: save, back up and open projects", function()
   keys(":set autosave 30<CR>")
   eq(paw.opt.autosave, 30, ":set autosave 30 makes a safety copy every 30 seconds")
   paw.opt.autosave = 0
-end)
-
--- paw started in a folder, as the shell's PWD says.
-local ffi = require("ffi")
-pcall(ffi.cdef, "int setenv(const char *name, const char *value, int overwrite);")
-
-local function started_in(folder)
-  local old_pwd = os.getenv("PWD")
-  ffi.C.setenv("PWD", folder, 1)
-  T.after(function() ffi.C.setenv("PWD", old_pwd or "/", 1) end)
-end
-
-test("guide: a new project is saved in the folder paw started in, as in Neovim", function()
+  -- A new project is saved in the folder paw started in, as in Neovim.
   start()
+  paw.files.cd(false)
   local started, home = dir("started/here"), T.home(dir("started/home"))
   os.execute("mkdir -p '" .. home .. "/sub'")
   started_in(started)
-  T.after(function() paw.files.cd(false) end)
   -- A window asks for the state: a person uses paw.
   paw.frontend.state(-1)
   T.after(function() paw.frontend.polled = nil end)

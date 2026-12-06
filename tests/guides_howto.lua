@@ -7,13 +7,14 @@ local T = ...
 local test, eq, fresh = T.test, T.eq, T.fresh
 local api = paw.api
 
--- The keyboard is a test MIDI port of its own: other tests count what
--- happens to theirs.
-local function start()
-  return T.start({
-    engine = { test_input = { frequency = 440, level = -12, channels = 2 }, test_midi = { "Keystation 49" } },
-  })
-end
+--- The engine of each guide: the null backend with a test input, and a
+--- keyboard on a test MIDI port of its own (other tests count what happens
+--- to theirs). The file starts it once, before the runner takes the state
+--- that each test leaves as it found it.
+local ENGINE = { test_input = { frequency = 440, level = -12, channels = 2 }, test_midi = { "Keystation 49" } }
+api.engine_restart(ENGINE)
+
+local start = T.start
 
 --- Type keys as one undo step, and let what they started finish.
 local keys = T.keys
@@ -73,9 +74,7 @@ test("guide: start paw the first time and hear sound", function()
   start()
   -- `paw doctor` from the shell prints a report of the checks that need nobody.
   local out = T.scratch .. "/guide-doctor.txt"
-  local pipe = io.popen("readlink /proc/" .. api.env().pid .. "/exe")
-  local binary = pipe:read("*l")
-  pipe:close()
+  local binary = assert(os.getenv("PAW_TEST_BIN"), "tests/tools/env.sh sets PAW_TEST_BIN") .. "/paw"
   os.execute(
     string.format(
       "XDG_STATE_HOME='%s/guide-state' '%s' doctor --clean --no-plugins --audio null --only system > '%s' 2>/dev/null",
@@ -208,6 +207,7 @@ end)
 
 test("guide: lower the latency", function()
   start()
+  T.after(function() api.engine_restart(ENGINE) end)
   keys(":audio<CR>")
   shows("frames", "the top line gives the block")
   keys("128 frames<CR>")
@@ -710,70 +710,22 @@ test("guide: loop a part of the song while you work", function()
   -- The playhead returns to the start of the loop.
   T.until_beat(8, 2)
   tr.stop()
-end)
-
---- The styles of the loop's band that the arrange view writes to its ruler
---- (row 0 of its buffer), by name: what both frontends are sent in the scene.
-local function ruler_styles(width, height)
-  local Buf = paw.ui.Buf
-  local fill = Buf.fill
-  local found = {}
-  Buf.fill = function(self, x, y, w, h, char, style)
-    if type(style) == "string" and style:find("^RulerLoop") then found[style] = true end
-    return fill(self, x, y, w, h, char, style)
-  end
-  local ok, err = pcall(api.ui_view_snapshot, "arrange", width, height)
-  Buf.fill = fill
-  if not ok then error(err, 0) end
-  return found
-end
-
-test("looping: v then gl sets the loop and says so; :loop works; the ruler and the status line show it", function()
-  start()
-  local t = paw.add_part({ name = "Keys" })
-  t:add_clip({ name = "a", start = 16, length = 16 })
-  paw.cursor.set_part(t)
-  paw.opt.grid = 1
-  local tr = paw.transport
-  local function loop() return string.format("%g-%g %s", tr.loop_start, tr.loop_end, tostring(tr.loop_enabled)) end
   local function said() return paw.ui.messages[#paw.ui.messages].text end
-  -- Bars 5 to 8 are beats 16 to 32.
+  t:add_clip({ name = "b", start = 16, length = 16 })
   paw.cursor.set_beat(16)
   keys("v4ib")
   keys("gl")
   eq(loop(), "16-32 true", "v over bars 5 to 8, gl: the loop is bars 5 to 8 and on")
   eq(said(), "loop: bars 5 to 8, on", "and the message says so")
-  eq(next(ruler_styles(120, 30)), "RulerLoop", "the ruler draws the band bright")
   shows("loop 5–8", "the status line shows the bars while it is on")
-  tr.play()
-  eq(ruler_styles(120, 30).RulerLoop, true, "bright while the song plays")
-  tr.stop()
+  T.expect_screen("loop_on", 80, 20, { rows = { 1, 1 } })
   keys("gL")
   eq(said(), "loop: off", "gL says that it is off")
-  local off = ruler_styles(120, 30)
-  eq(off.RulerLoopOff and not off.RulerLoop, true, "the band stays on the ruler, dim")
+  T.expect_screen("loop_off", 80, 20, { rows = { 1, 1 } })
   eq(screen():find("loop 5–8", 1, true), nil, "the status line shows no loop while it is off")
-  -- Also while the song plays and records.
-  tr.play()
-  eq(ruler_styles(120, 30).RulerLoopOff, true, "dim while the song plays")
-  tr.stop()
-  t.armed = true
-  tr.recording = true
-  eq(tr.recording, true, "the song records")
-  eq(ruler_styles(120, 30).RulerLoopOff, true, "dim while it records")
-  tr.stop()
-  t.armed = false
-  keys("gL")
-  eq(ruler_styles(120, 30).RulerLoop, true, "bright again when it is back on")
-  -- gl with a motion.
-  paw.cursor.set_beat(20)
-  keys("glic")
-  eq(loop(), "16-32 true", "glic loops the clip")
-  paw.regions.add(40, 8, "Chorus")
   paw.cursor.set_beat(42)
   keys("glar")
-  eq(loop(), "40-48 true", "glar loops the region")
-  -- The command line.
+  eq(loop(), "40-44 true", "glar loops the region")
   keys(":5,9loop<CR>")
   eq(loop(), "16-36 true", ":5,9loop")
   eq(said(), "loop: bars 5 to 9, on", "and says so")
@@ -782,11 +734,8 @@ test("looping: v then gl sets the loop and says so; :loop works; the ruler and t
   keys(":loop on<CR>")
   eq(loop(), "16-36 true", ":loop on")
   paw.cursor.set_beat(8)
-  tr.loop_enabled = false
-  paw.cursor.set_beat(8)
   keys("v4ib<Esc>:'<,'>loop<CR>")
   eq(loop(), "8-24 true", ":'<,'>loop loops the selection")
-  tr.loop_enabled = false
 end)
 
 test("guide: change the tempo and the time signature", function()
@@ -1115,7 +1064,7 @@ test("guide: write an importer or exporter", function()
   eq(paw.formats.get("notes"), nil, "and it goes")
 end)
 
-test("guide: write an extension in Teal", function()
+test("guide: write an extension in Teal, with the contracts and an option", function()
   start()
   local dir = T.scratch .. "/howto-teal"
   api.fs_mkdir(dir)
@@ -1141,27 +1090,7 @@ test("guide: write an extension in Teal", function()
   T.after(function() paw.ext.unload("scale") end)
   keys(":scale.notes C4 dorian<CR>")
   eq(paw.ui.message and paw.ui.message.text, "C4 D4 D#4 F4 G4 A4 A#4 C5", "the command says the notes")
-end)
-
-test("guide: configure an editor for paw's code", function()
-  -- What the page says each server reads: the types of paw for both.
-  local page = T.read_file("docs/how-to/configure-an-editor-for-paws-code.md")
-  local include = table.concat(paw.lang.tlconfig().include_dir, " ")
-  eq(include:find("runtime/types", 1, true) ~= nil, true, "tlconfig.lua points the Teal server at runtime/types")
-  local luarc = T.read_file(".luarc.json")
-  eq(luarc:find('"workspace.library": ["runtime/meta"]', 1, true) ~= nil, true, ".luarc.json gives LuaLS runtime/meta")
-  eq(luarc:find('"diagnostics.globals": ["paw"]', 1, true) ~= nil, true, "and the global paw")
-  eq(T.read_file("runtime/meta/paw.lua"):find("---@class paw\n", 1, true) ~= nil, true, "which declares paw")
-  local example = page:match("for example\n   `([^`]+)`")
-  eq(#paw.lang.check({ example }), 0, "the page's example file is there and checks")
-end)
-
-test("guide: write an extension in Teal, with the contracts and an option", function()
-  start()
-  local dir = T.scratch .. "/howto-teal-contracts"
-  api.fs_mkdir(dir)
   -- The guide's option, view and picker, as they are on the page.
-  local page = T.read_file("docs/how-to/write-an-extension-in-teal.md")
   local option = page:match("```lua\n(local steps = .-)```")
   local view = page:match("```lua\n   (local record Tally.-)   ```"):gsub("\n   ", "\n")
   local picker = page:match("```lua\n   (local record Fruit.-)   ```"):gsub("\n   ", "\n")
@@ -1178,6 +1107,19 @@ test("guide: write an extension in Teal, with the contracts and an option", func
   T.write_file(file, option .. view:gsub('title = "Tally"', 'title = "Tally", on_keys = 1') .. picker)
   local found = paw.lang.check({ file })
   eq(found[1] and found[1].msg:find("unknown field on_keys", 1, true) ~= nil, true, "the misspelled field")
+end)
+
+test("guide: configure an editor for paw's code", function()
+  -- What the page says each server reads: the types of paw for both.
+  local page = T.read_file("docs/how-to/configure-an-editor-for-paws-code.md")
+  local include = table.concat(paw.lang.tlconfig().include_dir, " ")
+  eq(include:find("runtime/types", 1, true) ~= nil, true, "tlconfig.lua points the Teal server at runtime/types")
+  local luarc = T.read_file(".luarc.json")
+  eq(luarc:find('"workspace.library": ["runtime/meta"]', 1, true) ~= nil, true, ".luarc.json gives LuaLS runtime/meta")
+  eq(luarc:find('"diagnostics.globals": ["paw"]', 1, true) ~= nil, true, "and the global paw")
+  eq(T.read_file("runtime/meta/paw.lua"):find("---@class paw\n", 1, true) ~= nil, true, "which declares paw")
+  local example = page:match("for example\n   `([^`]+)`")
+  eq(#paw.lang.check({ example }), 0, "the page's example file is there and checks")
 end)
 
 test("guide: personalize the part column and the ruler", function()

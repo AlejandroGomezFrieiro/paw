@@ -28,7 +28,10 @@ test("guide: arrange your screen: windows, tabs and layouts", function()
     L.restore(initial)
     paw.ui.focus("arrange")
   end)
-  if not paw.ext.loaded.notation then paw.ext.load("extensions/notation") end
+  if not paw.ext.loaded.notation then
+    paw.ext.load("extensions/notation")
+    T.after(function() paw.ext.unload("notation", { force = true }) end)
+  end
   local t = paw.add_part({ name = "Piano" })
   local riff = t:add_clip({ start = 0, length = 4, name = "riff", notes = { { pitch = 60, start = 0, length = 1 } } })
   local hook = t:add_clip({ start = 4, length = 4, name = "hook", notes = { { pitch = 67, start = 0, length = 1 } } })
@@ -146,33 +149,28 @@ end
 --- The status line of the screen.
 local function status() return api.ui_snapshot(W, H)[H - 1] end
 
-test(
-  "guide: arrange your screen: Space wm goes to the mix workspace, and Space we back to edit as you left it",
-  function()
-    sized()
-    paw.add_part({ name = "Piano" })
-    keys("<Space>we")
-    eq(windows(), "arrange pianoroll", "Space we: the edit workspace")
-    eq(status():find(" edit ", 1, true) ~= nil, true, "the status line names it")
-    keys("4l")
-    local beat = paw.cursor.beat
-    keys(":tabnew mixer<CR>")
-    keys("gt")
-    keys("<C-w>j")
-    keys("<Space>wm")
-    eq(#paw.ui.tabs .. " " .. windows(), "1 mixer devices", "Space wm: the mix workspace")
-    eq(status():find(" mix ", 1, true) ~= nil, true, "the status line names it")
-    keys("<Space>we")
-    eq(
-      #paw.ui.tabs .. " " .. paw.ui.tab .. " " .. windows() .. " " .. paw.ui.focused,
-      "2 1 arrange pianoroll pianoroll",
-      "Space we: its two tabs, the first one, and the keys in the piano roll, as left"
-    )
-    eq(paw.cursor.beat, beat, "the cursor where it was")
-  end
-)
-
-test("guide: arrange your screen: Space wr puts the cursor on the first armed part, or says that none is", function()
+test("guide: arrange your screen: workspaces", function()
+  sized()
+  paw.add_part({ name = "Piano" })
+  keys("<Space>we")
+  eq(windows(), "arrange pianoroll", "Space we: the edit workspace")
+  eq(status():find(" edit ", 1, true) ~= nil, true, "the status line names it")
+  keys("4l")
+  local beat = paw.cursor.beat
+  keys(":tabnew mixer<CR>")
+  keys("gt")
+  keys("<C-w>j")
+  keys("<Space>wm")
+  eq(#paw.ui.tabs .. " " .. windows(), "1 mixer devices", "Space wm: the mix workspace")
+  eq(status():find(" mix ", 1, true) ~= nil, true, "the status line names it")
+  keys("<Space>we")
+  eq(
+    #paw.ui.tabs .. " " .. paw.ui.tab .. " " .. windows() .. " " .. paw.ui.focused,
+    "2 1 arrange pianoroll pianoroll",
+    "Space we: its two tabs, the first one, and the keys in the piano roll, as left"
+  )
+  eq(paw.cursor.beat, beat, "the cursor where it was")
+  -- Space wr: the first armed part.
   sized()
   local first = paw.add_part({ name = "Drums" })
   local vox = paw.add_part({ name = "Vox" })
@@ -188,9 +186,7 @@ test("guide: arrange your screen: Space wr puts the cursor on the first armed pa
   keys("k")
   keys("<Space>wr")
   eq(paw.cursor.part_id(), vox.id, "Space wr: the cursor on Vox, the armed part")
-end)
-
-test("guide: arrange your screen: Space ws saves the screen as a workspace, and Space ww lists it", function()
+  -- Space ws and Space ww.
   sized()
   local file = api.env().state_dir .. "/layouts/guide_desk.json"
   T.after(function() os.remove(file) end)
@@ -201,9 +197,7 @@ test("guide: arrange your screen: Space ws saves the screen as a workspace, and 
   keys("<Space>ww")
   T.after(function() paw.ui.close() end)
   eq(table.concat(paw.pick.state().matches, "\n"):find("guide_desk", 1, true) ~= nil, true, "the picker lists it")
-end)
-
-test("guide: arrange your screen: :workspace.save! keeps a workspace in the project, which opens in it", function()
+  -- :workspace.save!.
   sized()
   keys("<Space>wm")
   eq(api.project_get("modified"), false, "going to a workspace changes nothing in the project")

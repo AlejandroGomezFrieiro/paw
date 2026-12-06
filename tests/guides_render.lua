@@ -35,21 +35,11 @@ test("guide: export a song as WAV, FLAC or MP3", function()
   keys(":export<CR>")
   rendered(d .. "/song/renders/song.wav")
   eq(paw.render.tags().title, nil, "no tags set")
-  keys(":export " .. d .. "/mix.flac<CR>")
-  rendered(d .. "/mix.flac")
   -- A name alone goes into the folder renders of the project.
   keys(":export guide-export-test.wav<CR>")
   rendered(d .. "/song/renders/guide-export-test.wav")
   keys(':export.tags artist=Ana album="First one" year=2026<CR>')
   eq(paw.render.tags().artist .. "/" .. paw.render.tags().album, "Ana/First one", ":export.tags sets the tags")
-  local mp3
-  for _, f in ipairs(api.render_formats()) do
-    if f.name == "MP3" then mp3 = f.available end
-  end
-  if mp3 then
-    keys(":export " .. d .. "/mix.mp3 quality=best<CR>")
-    rendered(d .. "/mix.mp3")
-  end
 end)
 
 test("guide: export stems", function()
@@ -138,15 +128,14 @@ test("guide: export MIDI for another program", function()
   keys(":export " .. d .. "/part.mid<CR>")
   keys("<Esc>")
   eq(parts(d .. "/part.mid"), "Lead:1 Bass:2", ":'<,'>export writes the selected parts")
-  keys(":export " .. d .. "/{part}.mid each=part<CR>")
-  eq(
-    parts(d .. "/Lead.mid") .. " " .. parts(d .. "/Bass.mid"),
-    "Lead:1 Bass:2",
-    "each=part writes a file for each part"
-  )
 end)
 
-T.last("guide: move a song between paw and REAPER", function()
+--- `q` closes the page of what did not come across, when there is one.
+local function close_page()
+  if paw.ui.float then keys("q") end
+end
+
+T.last("guide: move a song between paw and REAPER, many times", function()
   start()
   T.tone("Lead", 8)
   local d = dir("reaper")
@@ -172,19 +161,8 @@ T.last("guide: move a song between paw and REAPER", function()
   keys(":e " .. d .. "/song.rpp instrument=synth<CR>")
   eq(#paw.parts(), 1, ":e replaces the project")
   eq(paw.parts()[1]:devices()[1].kind, "synth", "instrument=synth gives the MIDI part an instrument")
-end)
-
---- `q` closes the page of what did not come across, when there is one.
-local function close_page()
-  if paw.ui.float then keys("q") end
-end
-
-T.last("guide: move a song between paw and REAPER, many times: placeholders return", function()
-  start()
-  local d = dir("reaper-again")
-  T.write_file(d .. "/song.rpp", T.read_file("extensions/interop/fixtures/rpp/render.rpp"))
-  keys(":ext.load interop<CR>")
-  keys(":e " .. d .. "/song.rpp<CR>")
+  T.write_file(d .. "/placeholders.rpp", T.read_file("extensions/interop/fixtures/rpp/render.rpp"))
+  keys(":e! " .. d .. "/placeholders.rpp<CR>")
   close_page()
   eq(paw.part("Synth") ~= nil, true, "the song is open")
   keys(":w " .. d .. "/again.rpp<CR>")

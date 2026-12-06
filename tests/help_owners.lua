@@ -6,7 +6,7 @@ local T = ...
 local test, eq = T.test, T.eq
 
 test("help: every extension command and key finds where its own extension's pages describe it", function()
-  local bin = (os.getenv("PAW_TEST_BIN") or "target/release") .. "/paw"
+  local bin = assert(os.getenv("PAW_TEST_BIN"), "tests/tools/env.sh sets PAW_TEST_BIN") .. "/paw"
   local p =
     io.popen("'" .. bin .. "' --clean --no-plugins --no-listen --audio null -l tests/tools/help_walk.lua 2>/dev/null")
   local out = p:read("*a")

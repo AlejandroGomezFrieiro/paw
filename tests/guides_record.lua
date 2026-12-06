@@ -6,16 +6,16 @@ local test, eq, fresh = T.test, T.eq, T.fresh
 local api = paw.api
 local keys, until_, until_beat = T.keys, T.until_, T.until_beat
 
---- A fresh project in a saved file, with the test input of the null backend:
---- input channel 1 has a sine at 440 Hz, channel 2 at 880 Hz, and a MIDI
---- port `Keys A`.
+--- The engine of each guide has the test input of the null backend (input
+--- channel 1 has a sine at 440 Hz, channel 2 at 880 Hz) and a MIDI port
+--- `Keys A`. The file starts it once, before the runner takes the state
+--- that each test leaves as it found it.
+local ENGINE = { test_input = { frequency = 440, level = -12, channels = 2 }, test_midi = { "Keys A" } }
+api.engine_restart(ENGINE)
+
+--- A fresh project in a saved file.
 local function studio(name)
   fresh()
-  api.engine_restart({
-    test_input = { frequency = 440, level = -12, channels = 2 },
-    test_midi = { "Keys A" },
-  })
-  T.after(function() api.engine_restart({}) end)
   paw.keymap.feed("<Esc><Esc>")
   while paw.ui.float do
     paw.ui.close()
@@ -61,6 +61,7 @@ test("guide: record a guitar or a bass through an audio interface", function()
   end, "the tuner to hear the A")
   keys("<Space>dd")
   eq(paw.ui.focused, "arrange", "Space dd hides the device panel again")
+  T.after(function() api.engine_restart(ENGINE) end)
   keys(":audio.buffer 128<CR>")
   keys("R")
   until_(function() return paw.transport.recording and paw.transport.playing end, "the recording")
