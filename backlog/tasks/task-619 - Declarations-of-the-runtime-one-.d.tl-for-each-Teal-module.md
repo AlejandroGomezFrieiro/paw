@@ -1,10 +1,10 @@
 ---
 id: TASK-619
 title: 'Declarations of the runtime: one .d.tl for each Teal module'
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-02T19:09:00Z'
-updated_date: '2026-12-02T19:27:00Z'
+updated_date: '2026-12-06T07:27:00Z'
 labels:
   - agent:worker
 milestone: m-24
