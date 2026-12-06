@@ -367,9 +367,10 @@ T.check_keys(
 
 ## 11. Teal
 
-A test of a `.tl` module can be Lua. The module itself passes
-`tools/tlcheck.sh`, and the suite runs the same check. Use the skill
-`teal` for the module.
+A test of a `.tl` module can be Lua. `tools/tlcheck.sh` (the lint tier
+and the flake check `teal`) is the one strict check of the types of
+every Teal file. `tests/teal.lua` tests the checker and its cache only.
+Use the skill `teal` for the module.
 
 ## 12. Commands
 
@@ -408,14 +409,61 @@ cargo nextest run -p paw-core -p paw-engine -E 'test(/::props::/)'
 A Lua test checks the same format through the API only where the API
 adds behavior of its own, for example `paw.xml` with `opts.source`.
 
-The fuzz targets of `fuzz/` (`tools/fuzz.sh`, the nightly tier, which waits for CI)
-are Rust only. The readers in Teal (`midifile.tl`, the DAWproject and
+The fuzz targets of `fuzz/` (`tools/fuzz.sh`, which no CI job runs) are Rust only. The readers in Teal (`midifile.tl`, the DAWproject and
 RPP readers) have no fuzz target. A test of such a reader gives it bytes
 that are cut short or wrong, and checks the message. `tests/midifile.lua`
 and `tests/robust.lua` are examples. The skill `rust-testing`, part 13,
 lists the targets.
 
-## 13. Before you commit
+## 13. Rules for each new test
+
+Read this part before you write a test.
+
+- **One rule, one level.** First find where the rule has a guard
+  (`rg` the tests of the module and the Rust tests). A rule of the model,
+  of a file format or of an error text belongs in Rust (`rust-testing`,
+  part 1). A Lua test checks keys, commands, messages and the Lua
+  binding, with real keys.
+- **A family is data.** Three or more tests that differ only in their
+  data are one test with rows. A row is a few lines of data, never a
+  copy of a body.
+  - A table: the rows of `:set` on a list option in `tests/cmdline_rules.lua`
+    (line 109) give the keys, the value and the message of each case.
+  - A model key test: `tests/tools/model_keys.lua` types keys from a
+    seed, and checks that a motion keeps the state and that one `u` undoes
+    each change. A new editor adds one call with its keys, as
+    `tests/roll_ux.lua` (line 229) and `extensions/drums/tests.lua`
+    (line 246) do. A failure prints the seed and the keys.
+  - The editor contract: `tests/tools/editor_contract.lua` holds the
+    checks that each editor of notes, hits and points keeps. A new editor
+    gives rows to `contract.sets`, `contract.song_lines` and
+    `contract.open_in_place`, as `extensions/drums/tests.lua` (line 315)
+    does. Each check registers one test.
+- **Never old tests in sequence in one test.** The rule is in
+  `prune-tests`.
+- **Wait for an event, not for time.** `tests/adjust.lua` (line 159) moves
+  the clock to a timer with `T.advance_until`, then waits for the state
+  with `T.until_`. For an order or an expiry, give the code a clock
+  that the test controls, and do not read `os.time()`.
+- **A test runs in any order.** It passes alone and in a shuffled run on
+  4 cores: `PAW_SUITE_CPUS=0-3 tests/tools/suite.sh -j 2 --shuffle <seed>`.
+  A file that changes the start state of the paw as it loads (for
+  example an engine restart) puts it back, or is listed in
+  `tests/harness/alone.txt`.
+- **Setup is cheap.** Give `engine` to `T.start` only in a test that
+  plays or renders. Render a short window around the notes. Build an
+  expensive fixture once for the tests that only read it.
+- **A costly guard has a tier.** `{ tier = "window" }` is for a test that
+  cannot run without the graphical window, as `tests/popout.lua`
+  (line 56). The terminal mouse drives the same `paw.frontend.act.*`, so
+  its tests stay in the default run. `{ tier = "release" }` is for real
+  REAPER, plugin packages that the dev shell lacks and full lessons of
+  the tutor, as `tests/core.lua` (line 785). The default run skips a
+  tier, and `suite.sh --tier` runs it ([the tiers](../paw-code/SKILL.md),
+  part 7).
+- **The test can fail.** See the mutation rule in `paw-code`, part 3.
+
+## 14. Before you commit
 
 - Apply `prune-tests` to each test that you added or changed.
 - Each new test fails when its behavior breaks, and passes alone and

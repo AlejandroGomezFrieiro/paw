@@ -1,9 +1,10 @@
 ---
 id: TASK-623
 title: Help scans tags and renders a page when it shows it
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-02T19:09:00Z'
+updated_date: '2026-12-06T19:03:00Z'
 labels:
   - agent:builder
 milestone: m-23
