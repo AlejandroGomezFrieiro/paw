@@ -374,10 +374,11 @@ tests. Follow these rules when you write a test:
   index or the compiles of a clip. To measure a speed, write a script in
   `bench/`, for example `bench/heavy.lua`, which reports the processor
   time with the load of the machine and does not fail.
-- Don't rely on the time limit of Lua. The suite turns off
-  `paw.opt.lua_limit` on the clock of the tests, because a limit of
-  processor time fails a long test on a loaded machine. A test of the
-  limit sets it itself.
+- Don't rely on the time limit of Lua. On the clock of the tests, the
+  suite sets `paw.opt.lua_limit` to ten minutes, because a limit of 2
+  seconds of processor time fails a long test on a loaded machine. A test
+  of the limit sets it itself. A shorter limit inside a call, such as the
+  limit of a kind of clip's `compile`, still holds.
 - Wait for an event or a state, not for a time. `T.until_` waits for a
   condition, `T.next_block` for the audio blocks, and `T.until_beat` for
   the playhead. Don't call `api.sleep` or `paw.wait` to let time pass. In

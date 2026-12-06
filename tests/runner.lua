@@ -320,7 +320,7 @@ test("each run has the terminal, the language and the time zone of every machine
   end
 end)
 
-test("the tests on the clock of the tests run with no time limit on Lua", function()
+test("the tests on the clock of the tests have ten minutes of processor time for each call of Lua", function()
   if not T.manual then return "the live pass runs on the wall clock" end
-  eq(paw.opt.lua_limit, 0, "paw.opt.lua_limit")
+  eq(paw.opt.lua_limit, 600000, "paw.opt.lua_limit")
 end)
