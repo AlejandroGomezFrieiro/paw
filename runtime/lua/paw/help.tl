@@ -18,7 +18,7 @@
 --
 -- Tags are made at idle after paw starts (see `M.prepare`), or the first
 -- time help is asked for before that, from a scan of each page that keeps
--- only the tags (see Building). A page is made into lines only when it is
+-- only the tags. A page is made into lines only when it is
 -- shown. The tags come from the headings (the
 -- page's name for its title, the heading's words joined by `-` below it,
 -- after the extension's name or `course-N` in theirs), from `<!-- tags: a b
@@ -757,8 +757,6 @@ end
 function M.tags_of_code(text: string, first?: boolean): {string}
   local out: {string} = {}
   if #text > 48 then
-    -- A call or a command with many arguments still names its function
-    -- or command.
     out[1] = command_of(text)
     return #out > 0 and out or lua_names(text, out)
   end
@@ -817,11 +815,6 @@ end
 local tags_of_code = M.tags_of_code
 
 -- Building ------------------------------------------------------------------------
---
--- The index holds the tags of each page: its name, its page and the line of
--- the source. A scan of the blocks of a page (`md.anchors`) gives them, and
--- keeps no blocks and no lines. A page is made into lines only when it is
--- shown (`M.page`), and `M.place` finds the row of a tag in it then.
 
 local built: Index
 
@@ -1013,7 +1006,7 @@ end
 
 --- The tags that an anchor of a page names, each given to `put` with how
 --- good a place it is for the name (`prio`, lower first). The scan of the
---- index and `M.place` use it, so a tag is found at the anchor that made it.
+--- index and `paw.help.place` use it, so a tag is found at the anchor that made it.
 function M.tags_of_anchor(source: Source, a: md.Anchor, put: function(name: string, prio: integer))
   if a.kind == "heading" then
     local tag = source.heading_tags and source.heading_tags[a.line]
@@ -1165,9 +1158,6 @@ local function build_now(pause?: function()): Index
       scan(source, used, add, pause)
     end
   end
-  -- The contents are made from the pages' titles and sections, so they are
-  -- scanned last. They are the first page: their tags win where two pages
-  -- give a name the same `prio`.
   local index = sources[1]
   local contents = index_text(sources, pause)
   index.text = function(): string return contents end
@@ -1253,7 +1243,7 @@ local function let_go()
   end
 end
 
---- A page made into lines (`M.render`), kept while a window shows it.
+--- A page made into lines (`paw.help.render`), kept while a window shows it.
 function M.page(source: Source): md.Document
   local doc = pages[source.name]
   last_page = source.name
@@ -1292,7 +1282,7 @@ end
 --- The row and column where a tag is in its page: the anchor of its line
 --- that gives it, else the first anchor of its line, else the first row
 --- of its line or after it. The top of the page for a tag with no line.
---- The page is made into lines and kept (`M.page`).
+--- The page is made into lines and kept (`paw.help.page`).
 function M.place(tag: Tag): integer, integer
   if not tag.line then
     return 1, 0
@@ -1853,7 +1843,6 @@ function M.grep(given?: string): {QfModule.Item}
   local fold = not pattern:find("%u")
   local needle = fold and pattern:lower() or pattern
   local entries: {QfModule.Item} = {}
-  -- Each page is made into lines for the search, and not kept.
   for _, source in ipairs(build().sources) do
     for row, line in ipairs(M.render(source).lines) do
       local text = fold and line.text:lower() or line.text

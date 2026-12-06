@@ -332,7 +332,6 @@ end)
 test("the tags of the scan are the tags of each page made into lines, on the manual and each README", function()
   start()
   local index = H.index()
-  -- The tags as each page made into lines gives them, and where each is.
   local want = {}
   local function put(name, source, row, col, prio)
     if not name or name == "" or (want[name] and want[name].prio <= prio) then return end
@@ -503,7 +502,6 @@ test("the help picker previews the page from the line of the tag chosen, and Ent
   start()
   paw.pick("help", { query = "quickfix-list" })
   T.settle()
-  -- The preview's first line is on the row of the first item of the list.
   local first
   for _, row in ipairs(api.ui_snapshot(200, 40)) do
     first = first or (row:find("▶ quickfix-list", 1, true) and row)

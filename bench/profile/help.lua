@@ -31,7 +31,7 @@ end
 local collector = require("paw.collector")
 local job
 local function build()
-  H.dirty = true
+  H.forget()
   job = H.prepare()
   while H.preparing() do
     paw.wait(1)
