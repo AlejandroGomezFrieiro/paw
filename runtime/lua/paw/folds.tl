@@ -952,8 +952,4 @@ paw.cursor.over = M.over
 timegrid.spans = function(): {axis.Folded} return M.time_spans() end
 paw.cursor.stop = M.row_stop
 
--- Back from a scope, the cursor goes to the row of the fold it is in.
-local scope_changed: events.Event<events.Payload> = events.event("scope.changed")
-events.on(scope_changed, function() M.reveal() end)
-
 return M

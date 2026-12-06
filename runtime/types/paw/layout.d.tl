@@ -137,7 +137,7 @@ local record SpecNode is {string | SpecNode}
   current: integer
   tab: integer
   tabs: {SpecNode}
-  scope: {types.SavedScope}
+  scope: {types.ScopeLevel}
   folds: {types.SavedFold}
   foldlevel: integer
   vzoom: types.SavedVZoom
@@ -302,8 +302,6 @@ local record M
   tab_step: function(n: integer)
   tab_move: function(to: integer, i?: integer): boolean
   tab_title: function(t: Tab): string
-  scope_levels: function(s: contracts.Scope): {types.SavedScope}
-  scope_chain: function(levels: {types.SavedScope}): contracts.Scope
   capture: function(scopes?: boolean): types.SavedLayout
   restore: function(saved: SpecNode): boolean
   as_tabs: function(spec: Spec): SpecNode
