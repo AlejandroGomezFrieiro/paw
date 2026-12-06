@@ -528,6 +528,7 @@ local function model_text_has(view, text)
 end
 
 test("notation: :notation and the roll opened from the view take the clip under the cursor", function()
+  local start_options = paw.option.snapshot()
   do
     local _, clip = song({ N(67, 1, 1) })
     local roll = paw.ui.views:get("pianoroll")
@@ -545,6 +546,7 @@ test("notation: :notation and the roll opened from the view take the clip under 
     eq(paw.layout.find(paw.ui.layout, "pianoroll") ~= nil, true, "and it is in a window")
   end
   do
+    paw.option.restore(start_options)
     local view, clip, part = song({ N(67, 1, 1) })
     paw.ui.focus("arrange")
     view.clip_id = nil
@@ -674,6 +676,7 @@ local function played(clip)
 end
 
 test("score editing: a chord moved, a note put in, quantize and write again move the played notes", function()
+  local start_options = paw.option.snapshot()
   do
     local strum = {
       { pitch = 52, start = 1.01, length = 0.9, velocity = 90 },
@@ -705,6 +708,7 @@ test("score editing: a chord moved, a note put in, quantize and write again move
     eq(#clip:notes(), 4, "and back")
   end
   do
+    paw.option.restore(start_options)
     local view, clip = song({
       { pitch = 60, start = 0.03, length = 0.9, velocity = 50 },
       { pitch = 62, start = 1.02, length = 0.9, velocity = 54 },
@@ -725,6 +729,7 @@ test("score editing: a chord moved, a note put in, quantize and write again move
     )
   end
   do
+    paw.option.restore(start_options)
     local view, clip = song({
       { pitch = 60, start = 0.03, length = 0.4, velocity = 80 },
       { pitch = 62, start = 0.52, length = 0.45, velocity = 80 },
@@ -744,6 +749,7 @@ test("score editing: a chord moved, a note put in, quantize and write again move
 end)
 
 test("score editing: voices, triplets, grace notes, strums, beams and spelling by key", function()
+  local start_options = paw.option.snapshot()
   do
     local view = song({ N(64, 0, 2), N(67, 0, 0.5), N(69, 0.5, 0.5), N(71, 1, 0.5), N(72, 1.5, 0.5), N(74, 2, 2) })
     local _, model = load()
@@ -773,6 +779,7 @@ test("score editing: voices, triplets, grace notes, strums, beams and spelling b
     )
   end
   do
+    paw.option.restore(start_options)
     local view =
       song({ N(72, 0, 0.5), N(74, 0.5, 0.5), N(76, 1, 0.5), N(77, 1.5, 0.5), N(60, 2, 1), N(64, 2, 1), N(67, 2, 1) })
     local _, model = load()
@@ -894,6 +901,7 @@ test("score: the clip keeps its settings, and the view reads the song's bars", f
 end)
 
 test("marks: articulations, dynamics, hairpins and slurs are written and played", function()
+  local start_options = paw.option.snapshot()
   do
     local view, clip = song({ N(72, 0, 1), N(74, 1, 1), N(76, 2, 1), N(77, 3, 1) })
     view:set(42, 0)
@@ -915,6 +923,7 @@ test("marks: articulations, dynamics, hairpins and slurs are written and played"
     eq(view:layout().measures[1].staves[1][3].art.tenuto, true, "on a selection")
   end
   do
+    paw.option.restore(start_options)
     local notes = {}
     for i = 0, 7 do
       notes[#notes + 1] = { pitch = 72, start = i, length = 0.5, velocity = 60 + (i % 2) * 10 }
@@ -1095,6 +1104,7 @@ local function find_event(view, mi, pred)
 end
 
 test("notation terminal: staff lines unbroken, heads by value, heads in spaces, accidentals and ties", function()
+  local start_options = paw.option.snapshot()
   do
     local view = song({ N(67, 0, 1), N(69, 1, 1), N(71, 2, 1), N(72, 3, 1) }, 8)
     paw.ui.focus("notation")
@@ -1125,6 +1135,7 @@ test("notation terminal: staff lines unbroken, heads by value, heads in spaces, 
     eq(sys.row_of(1, 0) - sys.row_of(1, 8), 4, "five lines in five rows")
   end
   do
+    paw.option.restore(start_options)
     -- q G4, quarter rest, e G4, eighth rest, q G4 | whole rest | h D5 (stem down), half rest
     local view = song({ N(67, 0, 1), N(67, 2, 0.5), N(67, 3, 1), N(74, 8, 2) }, 12)
     paw.ui.focus("notation")
@@ -1165,6 +1176,7 @@ test("notation terminal: staff lines unbroken, heads by value, heads in spaces, 
     eq(ch(at(3, hr.start), 4), "▀", "a half rest sits on the middle line")
   end
   do
+    paw.option.restore(start_options)
     -- F#4 in the first space; G4 from beat four tied over the barline.
     local view = song({ N(66, 0, 1), N(67, 3, 2) }, 8)
     paw.ui.focus("notation")
@@ -1190,6 +1202,7 @@ test("notation terminal: staff lines unbroken, heads by value, heads in spaces, 
 end)
 
 test("notation terminal: the staff in eighteen rows, in common font characters, and in ASCII", function()
+  local start_options = paw.option.snapshot()
   do
     -- The view with the arrange view alone, whatever other tests left open.
     paw.cmd("view.only")
@@ -1222,6 +1235,7 @@ test("notation terminal: the staff in eighteen rows, in common font characters, 
     eq(view.dense(), true, "and back")
   end
   do
+    paw.option.restore(start_options)
     load()
     -- Checked against DejaVu Sans Mono, JetBrains Mono, Fira Code and Noto
     -- Sans Mono; the accidentals are the one exception (cells.lua says why).
@@ -1260,6 +1274,7 @@ test("notation terminal: the staff in eighteen rows, in common font characters, 
     eq(table.concat(seen, " "), "", "the ASCII set is ASCII")
   end
   do
+    paw.option.restore(start_options)
     local view = song({ N(67, 0, 0.5), N(69, 0.5, 0.5), N(71, 1, 1), N(66, 2, 2) }, 8)
     paw.ui.focus("notation")
     T.after(function() paw.opt.ascii = false end)
@@ -1307,6 +1322,7 @@ local function spot(view, beat, step)
 end
 
 test("notation terminal and window: a click chooses, a drag moves a note, a right click opens a menu", function()
+  local start_options = paw.option.snapshot()
   do
     local view, clip = terminal_song({ N(67, 1, 0.5) })
     local x, y = cell(view, 2, 39)
@@ -1333,6 +1349,7 @@ test("notation terminal and window: a click chooses, a drag moves a note, a righ
     eq(notes_of(clip), "", "its first entry deletes the note")
   end
   do
+    paw.option.restore(start_options)
     local view, clip = song({ N(67, 1, 0.5) }, 4)
     paw.ui.focus("notation")
     paint(view)
@@ -1360,6 +1377,7 @@ test("notation terminal and window: a click chooses, a drag moves a note, a righ
 end)
 
 test("notation terminal and window: Shift-click extends a selection, a drag on the paper selects a block", function()
+  local start_options = paw.option.snapshot()
   do
     local view = terminal_song({ N(60, 0, 1), N(62, 1, 1), N(64, 2, 1), N(65, 3, 1) })
     local x, y = cell(view, 0, 35)
@@ -1386,6 +1404,7 @@ test("notation terminal and window: Shift-click extends a selection, a drag on t
     keys("<Esc>")
   end
   do
+    paw.option.restore(start_options)
     local view = song({ N(60, 0, 1), N(62, 1, 1), N(64, 2, 1), N(65, 3, 1) }, 4)
     paw.ui.focus("notation")
     paint(view)
@@ -1464,6 +1483,7 @@ test(
 )
 
 test("notation window: engraving with the music font on whole pixels, and the toolbar", function()
+  local start_options = paw.option.snapshot()
   do
     local view = song({ N(72, 0, 0.5), N(74, 0.5, 0.5), N(76, 1, 1), N(67, 2, 2) })
     local drawing = paw.canvas.paint("notation", 1100, 560, { glyphs = true })
@@ -1491,6 +1511,7 @@ test("notation window: engraving with the music font on whole pixels, and the to
     eq(paths > 10, true, "the window is given each glyph as a path from the font's outline")
   end
   do
+    paw.option.restore(start_options)
     local view = song({ N(72, 0, 0.5), N(74, 0.5, 0.5), N(76, 1, 1), N(67, 2, 2), N(60, 4, 4), N(64, 8, 1) }, 16)
     local drawing = paw.canvas.paint(
       "notation",
@@ -1520,6 +1541,7 @@ test("notation window: engraving with the music font on whole pixels, and the to
     eq(eng.systems[1].height <= 6 * 27, true, "a single staff in no more than six rows")
   end
   do
+    paw.option.restore(start_options)
     local view, clip = song({ N(64, 0, 4) }, 4)
     paint(view)
     local function press(label)
@@ -1549,6 +1571,7 @@ test("notation window: engraving with the music font on whole pixels, and the to
     view.gui.rest, view.gui.accidental = false, nil
   end
   do
+    paw.option.restore(start_options)
     local view = song({ N(64, 0, 4) }, 4)
     for _, width in ipairs({ 1100, 520, 380 }) do
       local drawing = paw.canvas.paint("notation", width, 560)
@@ -1859,6 +1882,7 @@ local function ties(ops, sp)
 end
 
 test("notation page: accidentals keep clear, tuplet numbers and brackets, flat ties, beam spacing", function()
+  local start_options = paw.option.snapshot()
   do
     -- Sixteenths up and down the staff with sharps, then a bar that reminds
     -- of the naturals in parentheses, and a chord with a second.
@@ -1911,6 +1935,7 @@ test("notation page: accidentals keep clear, tuplet numbers and brackets, flat t
     eq(courtesy >= 2, true, "courtesy ones among them, in parentheses")
   end
   do
+    paw.option.restore(start_options)
     local t = 1 / 3
     local _, eng, measures = engraved({
       N(77, 0, t),
@@ -1962,6 +1987,7 @@ test("notation page: accidentals keep clear, tuplet numbers and brackets, flat t
     eq(numbers[3].x > x0 and numbers[3].x < x1, true, "with its number inside it")
   end
   do
+    paw.option.restore(start_options)
     local notes = {}
     -- Halves tied over every barline, for eight bars: they break onto systems.
     for k = 0, 6 do
@@ -2007,6 +2033,7 @@ test("notation page: accidentals keep clear, tuplet numbers and brackets, flat t
     end
   end
   do
+    paw.option.restore(start_options)
     local _, eng, measures = engraved(
       { N(72, 0, 0.25), N(72, 0.25, 0.25), N(72, 0.5, 0.5), N(60, 1, 0.25), N(60, 1.25, 0.25), N(60, 1.5, 0.5) },
       4
@@ -2037,6 +2064,7 @@ test("notation page: accidentals keep clear, tuplet numbers and brackets, flat t
 end)
 
 test("notation page: the last system never holds a bar alone, and a rest keeps clear of the other voice", function()
+  local start_options = paw.option.snapshot()
   do
     local notes = {}
     for i = 0, 55 do
@@ -2063,6 +2091,7 @@ test("notation page: the last system never holds a bar alone, and a rest keeps c
     eq(seen > 0, true, "and widths where a bar was taken over")
   end
   do
+    paw.option.restore(start_options)
     local v2 = { notation = { voice = 2 } }
     local view = song({
       { pitch = 64, start = 0, length = 1 },
@@ -2085,6 +2114,7 @@ end)
 -- Export -------------------------------------------------------------------------------------
 
 test("notation export: LilyPond, MusicXML and :notation.export write what is shown", function()
+  local start_options = paw.option.snapshot()
   do
     local _, model = load()
     local export = require("notation.export")
@@ -2100,6 +2130,7 @@ test("notation export: LilyPond, MusicXML and :notation.export write what is sho
     eq(ly:find("c4 r4 |", 1, true) ~= nil, true, "the bass staff's C")
   end
   do
+    paw.option.restore(start_options)
     local _, model = load()
     local export = require("notation.export")
     local layout = model.layout(
@@ -2123,6 +2154,7 @@ test("notation export: LilyPond, MusicXML and :notation.export write what is sho
     eq(select(2, xml:gsub("<measure ", "")), 2, "two measures")
   end
   do
+    paw.option.restore(start_options)
     local _, _, part = song({ N(72, 0, 1), N(74, 1, 1) })
     part:add_clip({ start = 8, length = 4, name = "more", notes = { N(76, 0, 4) } })
     local path = T.scratch .. "/notation-test.ly"
@@ -2148,6 +2180,7 @@ local function sorted_notes(clip)
 end
 
 test("notation entry: a bass note under a melody and a second voice under a first leave the other alone", function()
+  local start_options = paw.option.snapshot()
   do
     local view, clip = song({ N(67, 0, 1), N(69, 1, 1), N(71, 2, 1), N(74, 3, 1) })
     eq(#view:layout().staves, 1, "one staff before the bass")
@@ -2175,6 +2208,7 @@ test("notation entry: a bass note under a melody and a second voice under a firs
     )
   end
   do
+    paw.option.restore(start_options)
     local held = { voice = 2 }
     local view, clip = song({
       N(76, 0, 1),
@@ -2222,6 +2256,7 @@ test("notation: Esc stays in the view; ,n, ZZ and :q leave it", function()
 end)
 
 test("notation: a visual selection takes in the note under the cursor, and : from it runs a command over it", function()
+  local start_options = paw.option.snapshot()
   do
     local view, clip = song({ N(60, 0, 1), N(62, 1, 1), N(64, 2, 1), N(65, 3, 1) })
     view:set(35, 0)
@@ -2234,6 +2269,7 @@ test("notation: a visual selection takes in the note under the cursor, and : fro
     eq(notes_of(clip), "", "v3wd deletes the four notes")
   end
   do
+    paw.option.restore(start_options)
     local view, clip = song({ N(60, 0, 1), N(62, 1, 1), N(64, 2, 1), N(65, 3, 1), N(67, 4, 4), N(69, 8, 4) }, 12)
     view:set(35, 0)
     keys("vw:")

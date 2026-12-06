@@ -71,144 +71,147 @@ end
 
 -- The pieces ---------------------------------------------------------------------------
 
-test("dawproject: tempo points in seconds are placed in beats", function()
-  local d = load()
-  local path = scratch_dir() .. "/seconds.dawproject"
-  T.write_file(
-    path,
-    paw.zip.write({
-      {
-        name = "project.xml",
-        data = [[<?xml version="1.0"?>
-<Project version="1.0"><Transport><Tempo value="120"/></Transport><Arrangement>
-<TempoAutomation timeUnit="seconds"><RealPoint time="2" value="60" interpolation="hold"/></TempoAutomation>
-</Arrangement></Project>]],
-      },
-    })
-  )
-  d.import(path)
-  local points = paw.tempo.points()
-  eq(#points, 2, "a tempo change")
-  near(points[2].beat, 4, 1e-9, "2 s at 120 BPM is beat 4")
-end)
-
-test("dawproject: an import is an action of the user, so its bakes are not held", function()
-  local d = load()
-  local dir = scratch_dir()
-  T.write_file(dir .. "/studio.dawproject", T.read_file(FIXTURES .. "studio.dawproject"))
-  d.import(dir .. "/studio.dawproject")
-  T.until_(function() return #paw.bakes.list() > 0 end, "the stretched clips of the import ask for their bakes")
-  for _, bake in ipairs(paw.bakes.list()) do
-    eq(bake.state ~= "held", true, bake.what .. " is not held")
+test("dawproject: import part by part, tempo points in beats, and an import's bakes are not held", function()
+  local start_options = paw.option.snapshot()
+  do
+    local d = load()
+    local path = scratch_dir() .. "/seconds.dawproject"
+    T.write_file(
+      path,
+      paw.zip.write({
+        {
+          name = "project.xml",
+          data = [[<?xml version="1.0"?>
+  <Project version="1.0"><Transport><Tempo value="120"/></Transport><Arrangement>
+  <TempoAutomation timeUnit="seconds"><RealPoint time="2" value="60" interpolation="hold"/></TempoAutomation>
+  </Arrangement></Project>]],
+        },
+      })
+    )
+    d.import(path)
+    local points = paw.tempo.points()
+    eq(#points, 2, "a tempo change")
+    near(points[2].beat, 4, 1e-9, "2 s at 120 BPM is beat 4")
   end
-end)
-
-test("dawproject: import, part by part and clip by clip", function()
-  local d = load()
-  local dir = scratch_dir()
-  T.write_file(dir .. "/studio.dawproject", T.read_file(FIXTURES .. "studio.dawproject"))
-  local result = d.import(dir .. "/studio.dawproject")
-  local report = result.report
-  paw.flush()
-  local p = paw.project.get()
-  eq(p.name, "Studio Song", "the title of metadata.xml")
-  eq(p.tempo, 120, "tempo")
-  local points = paw.tempo.points()
-  eq(#points, 2, "a tempo change")
-  near(points[2].beat, 16, 1e-9, "at its beat")
-  eq(points[2].bpm, 90, "to 90")
-  eq(paw.tempo.bar_of(17), 5, "bar 5 starts the 3/4")
-  local num, den = paw.tempo.signature_at(17)
-  eq(num .. "/" .. den, "3/4", "the time signature changes")
-  near(paw.master.volume, -6.0206, 1e-3, "master volume")
-
-  local names = {}
-  for i, t in ipairs(paw.parts()) do
-    names[i] = t.name
+  do
+    paw.option.restore(start_options)
+    local d = load()
+    local dir = scratch_dir()
+    T.write_file(dir .. "/studio.dawproject", T.read_file(FIXTURES .. "studio.dawproject"))
+    d.import(dir .. "/studio.dawproject")
+    T.until_(function() return #paw.bakes.list() > 0 end, "the stretched clips of the import ask for their bakes")
+    for _, bake in ipairs(paw.bakes.list()) do
+      eq(bake.state ~= "held", true, bake.what .. " is not held")
+    end
   end
-  eq(table.concat(names, ","), "Group,Bass,Drumloop,Reverb", "parts in order, the nested one after its group")
-  local group, bass, drums, verb = paw.part("Group"), paw.part("Bass"), paw.part("Drumloop"), paw.part("Reverb")
-  eq(bass.output, group.id, "Bass goes into its group")
-  eq(group.output, nil, "the group to the master")
-  eq(group.color, "#334455", "colour")
-  near(bass.volume, 20 * math.log10(0.65914), 1e-3, "volume from a linear value")
-  near(bass.pan, -0.5, 1e-9, "pan from a normalized value")
-  eq(bass.solo, true, "solo")
-  eq(drums.mute, true, "mute")
-  eq(#bass.sends, 1, "a send")
-  eq(bass.sends[1].target, verb.id, "to the reverb")
-  near(bass.sends[1].level, -12.0412, 1e-3, "its level")
-  eq(bass.sends[1].pre, true, "before the fader")
+  do
+    paw.option.restore(start_options)
+    local d = load()
+    local dir = scratch_dir()
+    T.write_file(dir .. "/studio.dawproject", T.read_file(FIXTURES .. "studio.dawproject"))
+    local result = d.import(dir .. "/studio.dawproject")
+    local report = result.report
+    paw.flush()
+    local p = paw.project.get()
+    eq(p.name, "Studio Song", "the title of metadata.xml")
+    eq(p.tempo, 120, "tempo")
+    local points = paw.tempo.points()
+    eq(#points, 2, "a tempo change")
+    near(points[2].beat, 16, 1e-9, "at its beat")
+    eq(points[2].bpm, 90, "to 90")
+    eq(paw.tempo.bar_of(17), 5, "bar 5 starts the 3/4")
+    local num, den = paw.tempo.signature_at(17)
+    eq(num .. "/" .. den, "3/4", "the time signature changes")
+    near(paw.master.volume, -6.0206, 1e-3, "master volume")
 
-  -- Bass: notes, controllers, a looped clip.
-  local clips = bass:clips()
-  eq(#clips, 2, "two clips")
-  local a = clips[1]:get()
-  eq(a.name, "Bassline", "name")
-  near(a.length, 8, 1e-9, "length")
-  local notes = clips[1]:notes()
-  eq(#notes, 2, "notes")
-  eq(notes[1].velocity, 100, "velocity 0.787 is 100")
-  eq(notes[2].meta.channel, 2, "MIDI channel 1 (from 0) is channel 2")
-  near(notes[2].length, 0.5, 1e-9, "length")
-  local moves = clips[1]:controls()
-  eq(#moves, 3, "two controller points and a bend")
-  eq(moves[1].type .. moves[1].number, "cc74", "CC 74")
-  near(moves[1].value, 0.25, 1e-9, "its value")
-  eq(moves[3].type, "bend", "the pitch wheel")
-  near(moves[3].value, 0.5, 1e-9, "0.75 normalized is half up")
-  local b = clips[2]:get()
-  eq(b.muted, true, "a clip that is not enabled is muted")
-  eq(b["loop"], true, "loops")
-  near(b.loop_length, 2, 1e-9, "every 2 beats")
-  near(b.loop_start, 0, 1e-9, "from its start")
+    local names = {}
+    for i, t in ipairs(paw.parts()) do
+      names[i] = t.name
+    end
+    eq(table.concat(names, ","), "Group,Bass,Drumloop,Reverb", "parts in order, the nested one after its group")
+    local group, bass, drums, verb = paw.part("Group"), paw.part("Bass"), paw.part("Drumloop"), paw.part("Reverb")
+    eq(bass.output, group.id, "Bass goes into its group")
+    eq(group.output, nil, "the group to the master")
+    eq(group.color, "#334455", "colour")
+    near(bass.volume, 20 * math.log10(0.65914), 1e-3, "volume from a linear value")
+    near(bass.pan, -0.5, 1e-9, "pan from a normalized value")
+    eq(bass.solo, true, "solo")
+    eq(drums.mute, true, "mute")
+    eq(#bass.sends, 1, "a send")
+    eq(bass.sends[1].target, verb.id, "to the reverb")
+    near(bass.sends[1].level, -12.0412, 1e-3, "its level")
+    eq(bass.sends[1].pre, true, "before the fader")
 
-  -- Drumloop: audio in a clip of clips, stretched by its warps.
-  local dc = drums:clips()
-  eq(#dc, 2, "two audio clips")
-  local w = dc[1]:get()
-  eq(w.name, "Drumfunk", "the outer clip's name")
-  near(w.start, 4, 1e-9, "start")
-  near(w.length, 4, 1e-9, "length")
-  near(w.stretch, 2, 1e-9, "1 s of the file over 4 beats at 120 BPM: twice as long")
-  near(w.offset, 0, 1e-9, "from the file's start")
-  near(w.fade_in, 0.5, 1e-9, "the outer clip's fade in")
-  near(w.fade_out, 0.25, 1e-9, "and fade out")
-  eq(w.file:match("loop%.wav$") ~= nil, true, "the file taken out of the archive: " .. w.file)
-  eq(T.read_file(w.file), T.read_file(FIXTURES .. "studio/audio/loop.wav"), "with the same bytes")
-  local plain = dc[2]:get()
-  near(plain.offset, 0.25, 1e-9, "playStart in seconds is the offset")
-  near(plain.length, 2, 1e-9, "length")
+    -- Bass: notes, controllers, a looped clip.
+    local clips = bass:clips()
+    eq(#clips, 2, "two clips")
+    local a = clips[1]:get()
+    eq(a.name, "Bassline", "name")
+    near(a.length, 8, 1e-9, "length")
+    local notes = clips[1]:notes()
+    eq(#notes, 2, "notes")
+    eq(notes[1].velocity, 100, "velocity 0.787 is 100")
+    eq(notes[2].meta.channel, 2, "MIDI channel 1 (from 0) is channel 2")
+    near(notes[2].length, 0.5, 1e-9, "length")
+    local moves = clips[1]:controls()
+    eq(#moves, 3, "two controller points and a bend")
+    eq(moves[1].type .. moves[1].number, "cc74", "CC 74")
+    near(moves[1].value, 0.25, 1e-9, "its value")
+    eq(moves[3].type, "bend", "the pitch wheel")
+    near(moves[3].value, 0.5, 1e-9, "0.75 normalized is half up")
+    local b = clips[2]:get()
+    eq(b.muted, true, "a clip that is not enabled is muted")
+    eq(b["loop"], true, "loops")
+    near(b.loop_length, 2, 1e-9, "every 2 beats")
+    near(b.loop_start, 0, 1e-9, "from its start")
 
-  -- Automation: Bass volume, with a held stretch; the master's pan.
-  local vol = bass:lane("volume")
-  local pts = vol:points()
-  eq(#pts, 3, "volume points")
-  near(pts[2][2], -6.0206, 1e-3, "linear 0.5 is -6 dB")
-  local shapes = api.lane_shapes(vol.id)
-  eq(#shapes, 1, "the point without interpolation holds")
-  near(shapes[1].beat, 4, 1e-9, "at beat 4")
-  local mp = paw.master:lane("pan"):points()
-  near(mp[1][2], -1, 1e-9, "master pan from normalized 0")
+    -- Drumloop: audio in a clip of clips, stretched by its warps.
+    local dc = drums:clips()
+    eq(#dc, 2, "two audio clips")
+    local w = dc[1]:get()
+    eq(w.name, "Drumfunk", "the outer clip's name")
+    near(w.start, 4, 1e-9, "start")
+    near(w.length, 4, 1e-9, "length")
+    near(w.stretch, 2, 1e-9, "1 s of the file over 4 beats at 120 BPM: twice as long")
+    near(w.offset, 0, 1e-9, "from the file's start")
+    near(w.fade_in, 0.5, 1e-9, "the outer clip's fade in")
+    near(w.fade_out, 0.25, 1e-9, "and fade out")
+    eq(w.file:match("loop%.wav$") ~= nil, true, "the file taken out of the archive: " .. w.file)
+    eq(T.read_file(w.file), T.read_file(FIXTURES .. "studio/audio/loop.wav"), "with the same bytes")
+    local plain = dc[2]:get()
+    near(plain.offset, 0.25, 1e-9, "playStart in seconds is the offset")
+    near(plain.length, 2, 1e-9, "length")
 
-  -- Markers.
-  local marks = require("interop").markers()
-  eq(#marks, 2, "markers")
-  eq(marks[1].name, "Intro", "name")
-  eq(marks[1].color, "#ff0000", "colour")
-  near(marks[2].beat, 8, 1e-9, "beat")
+    -- Automation: Bass volume, with a held stretch; the master's pan.
+    local vol = bass:lane("volume")
+    local pts = vol:points()
+    eq(#pts, 3, "volume points")
+    near(pts[2][2], -6.0206, 1e-3, "linear 0.5 is -6 dB")
+    local shapes = api.lane_shapes(vol.id)
+    eq(#shapes, 1, "the point without interpolation holds")
+    near(shapes[1].beat, 4, 1e-9, "at beat 4")
+    local mp = paw.master:lane("pan"):points()
+    near(mp[1][2], -1, 1e-9, "master pan from normalized 0")
 
-  -- What did not come across.
-  eq(
-    has_item(report, "Plugins and devices left as placeholders", "Nowhere Synth (not installed here)"),
-    true,
-    "CLAP left behind"
-  )
-  eq(has_item(report, "Plugins and devices left as placeholders", "Nowhere Verb"), true, "VST3 left behind")
-  eq(has_item(report, "Note-off velocities", "Bass"), true, "a release velocity")
-  local holders = bass.meta.dawproject_placeholders
-  eq(holders[1].name, "Nowhere Synth", "the placeholder keeps the plugin")
-  eq(paw.bytes.unbase64(holders[1].state), "nowhere-state-bytes", "and its state")
+    -- Markers.
+    local marks = require("interop").markers()
+    eq(#marks, 2, "markers")
+    eq(marks[1].name, "Intro", "name")
+    eq(marks[1].color, "#ff0000", "colour")
+    near(marks[2].beat, 8, 1e-9, "beat")
+
+    -- What did not come across.
+    eq(
+      has_item(report, "Plugins and devices left as placeholders", "Nowhere Synth (not installed here)"),
+      true,
+      "CLAP left behind"
+    )
+    eq(has_item(report, "Plugins and devices left as placeholders", "Nowhere Verb"), true, "VST3 left behind")
+    eq(has_item(report, "Note-off velocities", "Bass"), true, "a release velocity")
+    local holders = bass.meta.dawproject_placeholders
+    eq(holders[1].name, "Nowhere Synth", "the placeholder keeps the plugin")
+    eq(paw.bytes.unbase64(holders[1].state), "nowhere-state-bytes", "and its state")
+  end
 end)
 
 -- Export -------------------------------------------------------------------------------

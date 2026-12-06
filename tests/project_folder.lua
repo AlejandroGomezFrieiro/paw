@@ -447,6 +447,7 @@ test(
       eq(api.part_get(bass).volume, 0, "paw's version")
       T.keys(":wa<CR>")
       eq(T.read_file(path), text, "written over")
+      paw.opt.on_external_change = "ask"
     end
     do
       local _, bass = song()
@@ -731,6 +732,7 @@ test("two armed parts of one name record a take each, into two files", function(
 end)
 
 test("files that paw writes, and a sound file no clip plays after a relink, are not changes from outside", function()
+  local start_options = paw.option.snapshot()
   do
     local dir, _, clip = stems_project()
     steady(dir .. "/bounces/kick.wav", 0.25)
@@ -746,6 +748,7 @@ test("files that paw writes, and a sound file no clip plays after a relink, are 
     eq(table.concat(api.project_changed_files(), ", "), "", "no change is seen")
   end
   do
+    paw.option.restore(start_options)
     song()
     local dir = folder("midi2")
     paw.project.save(dir)
@@ -755,6 +758,7 @@ test("files that paw writes, and a sound file no clip plays after a relink, are 
     eq(table.concat(api.project_changed_files(), ", "), "", "the clip file is paw's")
   end
   do
+    paw.option.restore(start_options)
     song()
     local dir = folder("export-into")
     paw.project.save(dir)
@@ -965,6 +969,7 @@ test(
 )
 
 test("a clip file and a chain file open alone on a part of their own, and :w writes them back", function()
+  local start_options = paw.option.snapshot()
   do
     local lib = folder("alone")
     os.execute("mkdir -p '" .. lib .. "'")
@@ -987,6 +992,7 @@ test("a clip file and a chain file open alone on a part of their own, and :w wri
     eq(api.midi2_text(path):match("^# 3 notes") ~= nil, true, "as text: " .. api.midi2_text(path))
   end
   do
+    paw.option.restore(start_options)
     local lib = library()
     local chain = lib .. "/chains/lead/devices.json"
     fresh()

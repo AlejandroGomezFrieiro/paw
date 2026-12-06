@@ -292,6 +292,7 @@ test(
 )
 
 test("the pages to check before export are read only, and :help finds the score's section and :score", function()
+  local start_options = paw.option.snapshot()
   do
     local view, clips = quartet()
     paw.commands.exec("score.check")
@@ -305,6 +306,7 @@ test("the pages to check before export are read only, and :help finds the score'
     eq(count(clips["Flute 1"]), 15, "zp back to editing")
   end
   do
+    paw.option.restore(start_options)
     load()
     local tag = paw.help.lookup("notation-scores")
     eq(

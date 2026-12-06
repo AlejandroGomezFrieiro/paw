@@ -420,6 +420,7 @@ test(
 )
 
 test("projdiff: the same thing changed two ways is a conflict that holds ours, settled one by one", function()
+  local start_options = paw.option.snapshot()
   do
     local base, ours, theirs = sides()
     part(ours, "Lead").devices[1].params.cutoff = 1500
@@ -458,6 +459,7 @@ test("projdiff: the same thing changed two ways is a conflict that holds ours, s
     eq(paw.api.project_get().meta.merge_conflicts ~= nil, true, "the open project holds them")
   end
   do
+    paw.option.restore(start_options)
     local base, ours, theirs = sides()
     part(ours, "Lead").devices[1].params.cutoff = 1500
     part(theirs, "Lead").devices[1].params.cutoff = 300
@@ -1081,6 +1083,7 @@ local function song_at(path, bridge)
 end
 
 test("projdiff: :Pmerge keeps two subprojects or two parts that both sides added with the same id", function()
+  local start_options = paw.option.snapshot()
   do
     start()
     T.after(function() paw.ui.close() end)
@@ -1113,6 +1116,7 @@ test("projdiff: :Pmerge keeps two subprojects or two parts that both sides added
     eq(T.channel_peaks(info, 4, 4.4) > 0, true, "Verse plays at beat 8")
   end
   do
+    paw.option.restore(start_options)
     start()
     T.after(function() paw.ui.close() end)
     if no_git() then return "no git" end

@@ -355,6 +355,7 @@ test("drums: the editor contract: a set of hits, and the cells on the lines of t
   local function off_line()
     local _, grid
     _, clip, grid = drum_part()
+    paw.opt.swing = 50
     clip.start = 1.6
     grid:edit(clip)
     return function() return grid.tick end

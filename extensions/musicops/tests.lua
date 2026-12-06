@@ -54,235 +54,50 @@ end
 
 local CHORD = { N(60, 0, 1), N(64, 0, 1), N(67, 0, 1) }
 
-test("musicops: time functions on known notes", function()
-  load()
-  -- Humanize: reproducible, within its bounds, and the same notes for the same seed.
-  local line = { N(60, 0, 1, 100), N(62, 1, 1, 100), N(64, 2, 1, 100), N(65, 3, 1, 100) }
-  local a = mo.humanize(line, { timing = 0.0625, velocity = 10, seed = 42 })
-  eq(
-    str(a, true),
-    str(mo.humanize(line, { timing = 0.0625, velocity = 10, seed = 42 }), true),
-    "the same seed, the same result"
-  )
-  eq(
-    str(a, true) ~= str(mo.humanize(line, { timing = 0.0625, velocity = 10, seed = 43 }), true),
-    true,
-    "another seed, another"
-  )
-  for i, n in ipairs(a) do
-    eq(math.abs(n.start - line[i].start) <= 0.0625, true, "start within the timing")
-    eq(math.abs(n.velocity - 100) <= 10 and n.velocity % 1 == 0, true, "whole velocity within the range")
-    eq(n.pitch, line[i].pitch, "pitch untouched")
+test("musicops: :key puts a key change in one undo step, and the key is saved and undone", function()
+  local start_options = paw.option.snapshot()
+  do
+    load()
+    T.fresh()
+    paw.keymap.feed("<Esc><Esc>")
+    paw.keymap.feed(":key D minor at 9<CR>")
+    api.undo_checkpoint()
+    local changes = paw.harmony.key_changes()
+    eq(#changes, 1, "one key change")
+    eq(changes[1].key .. "@" .. changes[1].beat, "D minor@" .. paw.time.bar_start(9), "a key change at bar 9")
+    eq(paw.harmony.key(paw.time.bar_start(10)).name, "D minor", "the harmony reads it")
+    eq(scale.project(), nil, "the project's key is not set")
+    paw.undo()
+    eq(#paw.harmony.key_changes(), 0, "one undo takes it back")
   end
-  eq(str(mo.humanize(line, { timing = 0, velocity = 0, seed = 3 }), true), str(line, true), "no amount, no change")
-  local r = mo.random(42)
-  local first = r()
-  eq(first, (42 + 1) * 16807 % 2147483647 / 2147483646 - 1 / 2147483646, "Park-Miller from the seed")
-  eq(
-    str(mo.humanize({ N(60, 1, 1, 100) }, { timing = 0.5, velocity = 20, seed = 42 }), true),
-    string.format("60@%g+1v%d", 1 + (first * 2 - 1) * 0.5, 100 + math.floor((r() * 2 - 1) * 20 + 0.5)),
-    "exactly the generator's numbers"
-  )
-  eq(line[1].start, 0, "the notes given are not changed")
-
-  -- Quantize: all the way, half way, with swing, lengths.
-  local loose = { N(60, 0.125 + 0.0625, 0.375), N(62, 0.5 + 0.0625, 0.5), N(64, 1.125 - 0.0625, 0.625) }
-  eq(str(mo.quantize(loose, { grid = 0.5 })), "60@0+0.375 62@0.5+0.5 64@1+0.625", "to the grid")
-  eq(
-    str(mo.quantize(loose, { grid = 0.5, strength = 0.5 })),
-    "60@0.09375+0.375 62@0.53125+0.5 64@1.03125+0.625",
-    "half way"
-  )
-  eq(
-    str(mo.quantize({ N(60, 0, 1), N(62, 0.5, 1), N(64, 1, 1), N(65, 1.5, 1) }, { grid = 0.5, swing = 0.5 })),
-    "60@0+1 62@0.75+1 64@1+1 65@1.75+1",
-    "swing delays every second grid line"
-  )
-  eq(str(mo.quantize(loose, { grid = 0.5, lengths = true })), "60@0+0.5 62@0.5+0.5 64@1+0.5", "and lengths")
-  T.fails(
-    function() mo.quantize(loose, { grid = 0 }) end,
-    "quantize: grid is a number from",
-    "a grid of 0 gives the kernel's message"
-  )
-
-  -- Legato, staccato, set_length.
-  local spaced = { N(60, 0, 0.25), N(64, 0, 0.5), N(62, 1, 0.5), N(65, 1.5, 1) }
-  eq(str(mo.legato(spaced)), "60@0+1 64@0+1 62@1+0.5 65@1.5+1", "each note held to the next; the last stays")
-  eq(str(mo.legato(spaced, { gap = 0.125 })), "60@0+0.875 64@0+0.875 62@1+0.375 65@1.5+1", "less a gap")
-  eq(str(mo.staccato(spaced)), "60@0+0.125 64@0+0.25 62@1+0.25 65@1.5+0.5", "half as long")
-  eq(str(mo.staccato(spaced, { factor = 0.25 })), "60@0+0.0625 64@0+0.125 62@1+0.125 65@1.5+0.25", "a quarter")
-  eq(str(mo.set_length(spaced, { length = 0.5 })), "60@0+0.5 64@0+0.5 62@1+0.5 65@1.5+0.5", "one length")
-
-  -- Reverse, double and half time.
-  local phrase = { N(60, 0, 1), N(62, 1, 0.5), N(64, 2, 2) }
-  eq(str(mo.reverse(phrase)), "64@0+2 62@2.5+0.5 60@3+1", "backwards within its span")
-  eq(str(mo.reverse(mo.reverse(phrase))), str(phrase), "twice is the original")
-  local late = { N(60, 1, 1), N(62, 2, 1), N(64, 3, 0.5) }
-  eq(str(mo.double_time(late)), "60@1+0.5 62@1.5+0.5 64@2+0.25", "double time from the first note")
-  eq(str(mo.half_time(late)), "60@1+2 62@3+2 64@5+1", "half time")
-  eq(str(mo.double_time(late, { anchor = 0 })), "60@0.5+0.5 62@1+0.5 64@1.5+0.25", "around another anchor")
-  eq(str(mo.stretch(late, { factor = 1.5 })), "60@1+1.5 62@2.5+1.5 64@4+0.75", "any factor")
-end)
-
-test("musicops: chord functions on known notes", function()
-  load()
-  eq(str(mo.strum(CHORD, { step = 0.125 })), "60@0+1 64@0.125+0.875 67@0.25+0.75", "strummed up, ends kept")
-  eq(str(mo.strum(CHORD, { step = 0.125, dir = "down" })), "67@0+1 64@0.125+0.875 60@0.25+0.75", "strummed down")
-  local two = { N(60, 0, 1), N(64, 0, 1), N(62, 2, 1), N(65, 2, 1) }
-  eq(str(mo.strum(two, { step = 0.25 })), "60@0+1 64@0.25+0.75 62@2+1 65@2.25+0.75", "each chord on its own")
-
-  eq(str(mo.arpeggiate(CHORD, { step = 0.25 })), "60@0+0.25 64@0.25+0.25 67@0.5+0.25 60@0.75+0.25", "up")
-  eq(
-    str(mo.arpeggiate(CHORD, { step = 0.25, mode = "down" })),
-    "67@0+0.25 64@0.25+0.25 60@0.5+0.25 67@0.75+0.25",
-    "down"
-  )
-  eq(
-    str(mo.arpeggiate({ N(60, 0, 2), N(64, 0, 2), N(67, 0, 2) }, { step = 0.25, mode = "updown" })),
-    "60@0+0.25 64@0.25+0.25 67@0.5+0.25 64@0.75+0.25 60@1+0.25 64@1.25+0.25 67@1.5+0.25 64@1.75+0.25",
-    "up and down"
-  )
-  local played = { N(67, 0, 1, 90), N(60, 0.03125, 0.96875, 80, { tag = "c" }), N(64, 0.0625, 0.9375, 70) }
-  local arp = mo.arpeggiate(played, { step = 0.25, mode = "played" })
-  eq(str(arp, true), "67@0+0.25v90 60@0.25+0.25v80 64@0.5+0.25v70 67@0.75+0.25v90", "in the order they were played")
-  eq(arp[2].meta.tag .. tostring(arp[2].meta ~= played[2].meta), "ctrue", "each new note copies its source's meta")
-  eq(
-    str(mo.arpeggiate(CHORD, { step = 0.25, gate = 0.5 })),
-    "60@0+0.125 64@0.25+0.125 67@0.5+0.125 60@0.75+0.125",
-    "gate"
-  )
-  eq(
-    str(mo.arpeggiate({ N(60, 0, 0.5), N(64, 0, 0.5), N(72, 1, 1) }, { step = 0.25 })),
-    "60@0+0.25 64@0.25+0.25 72@1+1",
-    "a lone note stays"
-  )
-
-  eq(str(mo.invert(CHORD)), "64@0+1 67@0+1 72@0+1", "first inversion")
-  eq(str(mo.invert(CHORD, { times = 2 })), "67@0+1 72@0+1 76@0+1", "second inversion")
-  eq(str(mo.invert(CHORD, { dir = -1 })), "55@0+1 60@0+1 64@0+1", "inverted down")
-  eq(str(mo.invert(two)), "64@0+1 72@0+1 65@2+1 74@2+1", "each chord")
-
-  eq(str(mo.add_octave({ N(60, 0, 1), N(120, 1, 1) })), "60@0+1 72@0+1 120@1+1", "doubled an octave up, within range")
-  eq(
-    str(mo.remove_overlaps({ N(60, 0, 2), N(60, 1, 1), N(60, 1, 0.5), N(62, 0, 4) })),
-    "60@0+1 62@0+4 60@1+1",
-    "overlapping notes of a pitch are cut, doubled ones go"
-  )
-
-  local groups = mo.chords({ N(60, 0, 1), N(64, 0.03125, 1), N(67, 0.5, 1) })
-  eq(#groups .. " " .. #groups[1] .. " " .. #groups[2], "2 2 1", "chords by how close they start")
-  local ph = mo.phrases({ N(60, 0, 1), N(62, 1.25, 0.5), N(64, 3, 1), N(65, 4.75, 1) }, 0.5)
-  eq(#ph, 3, "a rest longer than half a beat ends a phrase")
-  eq(ph[1].start .. "-" .. ph[1].finish .. " " .. ph[2].start .. "-" .. ph[2].finish, "0-1.75 3-4", "where they are")
-  eq(str(mo.sounding({ N(60, 0, 2), N(64, 1, 1), N(67, 2, 1) }, 1.5)), "60@0+2 64@1+1", "what sounds at a beat")
-end)
-
-test("musicops: pitch and velocity functions on known notes", function()
-  load()
-  local cmaj = { N(60, 0), N(64, 1), N(71, 2), N(61, 3) }
-  eq(
-    str(mo.transpose_scale(cmaj, 1, "C major")),
-    "62@0+1 65@1+1 72@2+1 63@3+1",
-    "a step up the scale; C# stays a sharp"
-  )
-  eq(str(mo.transpose_scale(cmaj, -1, "C major")), "59@0+1 62@1+1 69@2+1 60@3+1", "a step down")
-  eq(str(mo.transpose_scale(cmaj, 7, "C major")), "72@0+1 76@1+1 83@2+1 73@3+1", "seven steps is an octave")
-  eq(str(mo.transpose_scale({ N(62, 0), N(65, 1) }, 2, "D minor")), "65@0+1 69@1+1", "in D minor")
-  eq(str(mo.transpose(cmaj, -12)), "48@0+1 52@1+1 59@2+1 49@3+1", "semitones")
-  eq(
-    str(mo.snap_scale({ N(61, 0), N(63, 1), N(66, 2), N(60, 3) }, "C major")),
-    "62@0+1 64@1+1 67@2+1 60@3+1",
-    "to the nearest in the key, halfway goes up"
-  )
-  eq(str(mo.snap_scale({ N(61, 0), N(66, 1) }, "C major", { dir = "down" })), "60@0+1 65@1+1", "or down")
-  eq(str(mo.snap_scale({ N(61, 0), N(63, 1) }, "A minor_pentatonic")), "62@0+1 64@1+1", "any scale")
-  local melody = { N(60, 0), N(62, 1), N(64, 2), N(65, 3), N(67, 4) }
-  eq(
-    str(mo.mirror(melody, { axis = 64, key = "C major" })),
-    "67@0+1 65@1+1 64@2+1 62@3+1 60@4+1",
-    "mirrored in the key"
-  )
-  eq(str(mo.mirror(melody, { axis = 64 })), "68@0+1 66@1+1 64@2+1 63@3+1 61@4+1", "in semitones")
-  eq(str(mo.mirror(melody)), "60@0+1 58@1+1 56@2+1 55@3+1 53@4+1", "around the first note")
-
-  local even = { N(60, 0, 1, 64), N(62, 1, 1, 64), N(64, 2, 1, 64), N(65, 3, 1, 64) }
-  eq(str(mo.crescendo(even, { amount = 30 }), true), "60@0+1v64 62@1+1v74 64@2+1v84 65@3+1v94", "crescendo")
-  eq(str(mo.diminuendo(even, { amount = 30 }), true), "60@0+1v64 62@1+1v54 64@2+1v44 65@3+1v34", "diminuendo")
-  eq(str(mo.ramp(even, { from = 10, to = 100 }), true), "60@0+1v10 62@1+1v40 64@2+1v70 65@3+1v100", "a ramp")
-  eq(str(mo.crescendo(even, { amount = 100 }), true), "60@0+1v64 62@1+1v97 64@2+1v127 65@3+1v127", "never past 127")
-  local mixed = { N(60, 0, 1, 40), N(62, 1, 1, 80), N(64, 2, 1, 120) }
-  eq(str(mo.compress(mixed), true), "60@0+1v60 62@1+1v80 64@2+1v100", "compressed to half the spread")
-  eq(str(mo.compress(mixed, { ratio = 1.5 }), true), "60@0+1v20 62@1+1v80 64@2+1v127", "expanded")
-  eq(str(mo.set_velocity(mixed), true), "60@0+1v80 62@1+1v80 64@2+1v80", "levelled")
-  eq(str(mo.set_velocity(mixed, { velocity = 99 }), true), "60@0+1v99 62@1+1v99 64@2+1v99", "set")
-  eq(
-    str(mo.accent({ N(60, 0, 1, 80), N(62, 0.5, 1, 80), N(64, 1, 1, 80) }, { amount = 15 }), true),
-    "60@0+1v95 62@0.5+1v80 64@1+1v95",
-    "accents on the beat"
-  )
-
-  local kept = mo.staccato({ N(60, 0, 1, 100, { fret = 3 }) })
-  eq(kept[1].meta.fret, 3, "meta stays with the note")
-end)
-
-test("musicops: keys and scales", function()
-  load()
-  local d = scale.parse("D minor")
-  eq(d.root .. " " .. d.scale .. " " .. #d.steps, "2 minor 7", "parsed")
-  eq(scale.name("bb"), "Bb major", "major when no scale is named, spelled as the key is written")
-  eq(scale.name("F# Harmonic Minor"), "F# harmonic_minor", "names are forgiving")
-  eq(pcall(scale.parse, "H minor"), false, "a bad root is an error")
-  eq(pcall(scale.parse, "C nonsense"), false, "and an unknown scale")
-  eq(scale.contains("C major", 64) and not scale.contains("C major", 63), true, "contains")
-  eq(
-    scale.step("C major", 71, 1) .. " " .. scale.step("C major", 60, -1) .. " " .. scale.step("D minor", 62, 7),
-    "72 59 74",
-    "steps"
-  )
-  eq(scale.snap("E major", 0) >= 0 and scale.step("B major", 0, 1) > 0, true, "the bottom of the range does not break")
-end)
-
-test("musicops: :key D minor at 9 puts a key change at bar 9, in one undo step", function()
-  load()
-  T.fresh()
-  paw.keymap.feed("<Esc><Esc>")
-  paw.keymap.feed(":key D minor at 9<CR>")
-  api.undo_checkpoint()
-  local changes = paw.harmony.key_changes()
-  eq(#changes, 1, "one key change")
-  eq(changes[1].key .. "@" .. changes[1].beat, "D minor@" .. paw.time.bar_start(9), "a key change at bar 9")
-  eq(paw.harmony.key(paw.time.bar_start(10)).name, "D minor", "the harmony reads it")
-  eq(scale.project(), nil, "the project's key is not set")
-  paw.undo()
-  eq(#paw.harmony.key_changes(), 0, "one undo takes it back")
-end)
-
-test("musicops: the project's key is saved and undone", function()
-  load()
-  T.fresh()
-  eq(scale.project(), nil, "a new project has no key")
-  eq(scale.name(scale.current()), "C major", "and works in C major")
-  paw.cmd("key", { "D", "minor" })
-  api.undo_checkpoint()
-  eq(scale.name(scale.current()), "D minor", "set by the command")
-  eq(api.project_get().key, "D minor", "kept as the project's key")
-  paw.cmd("musicops.key", { "G", "dorian" })
-  api.undo_checkpoint()
-  paw.undo()
-  eq(scale.name(scale.current()), "D minor", "undone")
-  paw.undo()
-  eq(scale.project(), nil, "undone to none")
-  paw.redo()
-  eq(scale.name(scale.current()), "D minor", "redone")
-  local path = paw.project.save(T.scratch .. "/musicops-key.json")
-  T.fresh()
-  eq(scale.project(), nil, "a new project again")
-  paw.project.load(path)
-  eq(scale.name(scale.current()), "D minor", "loaded with the project")
-  paw.cmd("key", { "off" })
-  eq(scale.project(), nil, "cleared")
-  paw.cmd("key", { "X", "minor" })
-  eq(scale.project(), nil, "a bad key changes nothing")
+  do
+    paw.option.restore(start_options)
+    load()
+    T.fresh()
+    eq(scale.project(), nil, "a new project has no key")
+    eq(scale.name(scale.current()), "C major", "and works in C major")
+    paw.cmd("key", { "D", "minor" })
+    api.undo_checkpoint()
+    eq(scale.name(scale.current()), "D minor", "set by the command")
+    eq(api.project_get().key, "D minor", "kept as the project's key")
+    paw.cmd("musicops.key", { "G", "dorian" })
+    api.undo_checkpoint()
+    paw.undo()
+    eq(scale.name(scale.current()), "D minor", "undone")
+    paw.undo()
+    eq(scale.project(), nil, "undone to none")
+    paw.redo()
+    eq(scale.name(scale.current()), "D minor", "redone")
+    local path = paw.project.save(T.scratch .. "/musicops-key.json")
+    T.fresh()
+    eq(scale.project(), nil, "a new project again")
+    paw.project.load(path)
+    eq(scale.name(scale.current()), "D minor", "loaded with the project")
+    paw.cmd("key", { "off" })
+    eq(scale.project(), nil, "cleared")
+    paw.cmd("key", { "X", "minor" })
+    eq(scale.project(), nil, "a bad key changes nothing")
+  end
 end)
 
 --- A clip open in the piano roll.
@@ -309,243 +124,6 @@ local function done()
   paw.ui.focus("arrange")
   paw.opt.musicops_scale_lock = false
 end
-
-test("musicops: operators in the piano roll, with . and counts", function()
-  local clip, roll = roll_with({
-    N(60, 0, 1),
-    N(62, 1, 1),
-    N(64, 2, 1), -- a phrase
-    N(60, 4, 1),
-    N(64, 4, 1),
-    N(67, 4, 1), -- a chord
-    N(62, 6, 1),
-    N(65, 6, 1),
-    N(69, 6, 1), -- another
-  })
-  T.keys("gzkip")
-  eq(T.melody(clip):sub(1, 20), "62@0+1 64@1+1 65@2+1", "gzkip: the phrase a step up the scale")
-  T.keys(".")
-  eq(T.melody(clip):sub(1, 20), "64@0+1 65@1+1 67@2+1", ". does it again")
-  paw.undo()
-  paw.undo()
-  eq(T.melody(clip):sub(1, 20), "60@0+1 62@1+1 64@2+1", "each one undo step")
-  T.keys("vip2gzk")
-  eq(T.melody(clip):sub(1, 20), "64@0+1 65@1+1 67@2+1", "a count in visual mode is the amount: two steps")
-  paw.undo()
-  T.keys("gzj2w")
-  eq(T.melody(clip):sub(1, 20), "59@0+1 60@1+1 64@2+1", "with a motion: two notes a step down")
-  paw.undo()
-
-  roll:set(60, 4)
-  T.keys("gzsic")
-  eq(T.melody(clip):match("60@4.-67@%S+"), "60@4+1 64@4.125+0.875 67@4.25+0.75", "gzsic strums the chord at the cursor")
-  roll:set(62, 6)
-  T.keys(".")
-  eq(T.melody(clip):match("62@6.-$"), "62@6+1 65@6.125+0.875 69@6.25+0.75", ". strums the next one")
-  paw.undo()
-  paw.undo()
-  roll:set(60, 4)
-  T.keys("gzSic")
-  eq(T.melody(clip):match("67@4.-60@%S+"), "67@4+1 64@4.125+0.875 60@4.25+0.75", "gzS strums down")
-  paw.undo()
-  T.keys("gzpic")
-  eq(
-    T.melody(clip):match("60@4.-$"),
-    "60@4+0.25 64@4.25+0.25 67@4.5+0.25 60@4.75+0.25 62@6+1 65@6+1 69@6+1",
-    "gzp arpeggiates"
-  )
-  paw.undo()
-  T.keys("vac4gzP")
-  eq(
-    T.melody(clip):match("6%d@4.-$"),
-    "67@4+0.25 64@4.25+0.25 60@4.5+0.25 67@4.75+0.25 62@6+1 65@6+1 69@6+1",
-    "a count sets the steps per beat"
-  )
-  paw.undo()
-  T.keys("gzuic")
-  eq(T.melody(clip):match("64@4.-72@%S+"), "64@4+1 67@4+1 72@4+1", "gzu inverts the chord")
-  T.keys("vac2gzU")
-  eq(T.melody(clip):match("5%d@4.-64@%S+"), "55@4+1 60@4+1 64@4+1", "two inversions down from the first")
-  paw.undo()
-  paw.undo()
-
-  -- Velocity, time.
-  roll:set(60, 0)
-  T.keys("gz>ip")
-  local vel = {}
-  for _, n in ipairs(clip:notes()) do
-    if n.start < 4 then vel[#vel + 1] = n.velocity end
-  end
-  eq(table.concat(vel, " "), "100 115 127", "a crescendo over the phrase")
-  paw.undo()
-  T.keys("vip20gz<lt>")
-  vel = {}
-  for _, n in ipairs(clip:notes()) do
-    if n.start < 4 then vel[#vel + 1] = n.velocity end
-  end
-  eq(table.concat(vel, " "), "100 90 80", "a diminuendo of the count")
-  paw.undo()
-  T.keys("gzrip")
-  eq(T.melody(clip):sub(1, 20), "64@0+1 62@1+1 60@2+1", "gzr reverses the phrase")
-  paw.undo()
-  T.keys("gzdip")
-  eq(T.melody(clip):sub(1, 28), "60@0+0.5 62@0.5+0.5 64@1+0.5", "gzd doubles the time")
-  paw.undo()
-  T.keys("gzDip")
-  eq(
-    T.melody(clip):sub(1, 13) .. " " .. tostring(T.melody(clip):find("64@4+2", 1, true) ~= nil),
-    "60@0+2 62@2+2 true",
-    "gzD halves it"
-  )
-  eq(clip.length, 8, "the clip still holds it")
-  paw.undo()
-  T.keys("gztip")
-  eq(T.melody(clip):sub(1, 26), "60@0+0.5 62@1+0.5 64@2+0.5", "gzt staccato")
-  T.keys("gzlip")
-  eq(T.melody(clip):sub(1, 22), "60@0+1 62@1+1 64@2+0.5", "gzl legato")
-  paw.undo()
-  paw.undo()
-  T.keys("gzhh")
-  local moved = 0
-  for _, n in ipairs(clip:notes()) do
-    if n.pitch == 60 and n.start % 1 ~= 0 then moved = moved + 1 end
-  end
-  eq(moved > 0, true, "gzhh humanizes every note of the pitch")
-  paw.undo()
-  local s = clip:notes()
-  s[2].start = 1.0625
-  clip:set_notes(s)
-  api.undo_checkpoint()
-  T.keys("gzqip")
-  eq(T.melody(clip):sub(1, 20), "60@0+1 62@1+1 64@2+1", "gzq quantizes")
-  paw.undo()
-  T.keys("vip50gzq")
-  eq(T.melody(clip):sub(1, 26), "60@0+1 62@1.03125+1 64@2+1", "half way with a count of 50")
-  done()
-end)
-
-test("musicops: operators in the arrange view", function()
-  load()
-  T.fresh()
-  paw.keymap.feed("<Esc><Esc>")
-  paw.ui.focus("arrange")
-  local t = paw.add_part({ name = "A" })
-  local a = t:add_clip({ name = "a", start = 0, length = 4, notes = { N(60, 0, 1), N(62, 1, 1), N(64, 2, 1) } })
-  local b = t:add_clip({ name = "b", start = 4, length = 4, notes = { N(60, 0, 1), N(64, 0, 1), N(67, 0, 1) } })
-  local u = paw.add_part({ name = "U" })
-  local c = u:add_clip({ name = "c", start = 0, length = 4, notes = { N(67, 0, 1) } })
-  paw.cursor.set_part(t)
-  paw.cursor.set_beat(0)
-  paw.opt.grid = 1
-  api.undo_checkpoint()
-  T.keys("gzkic")
-  eq(
-    T.melody(a) .. " | " .. T.melody(b),
-    "62@0+1 64@1+1 65@2+1 | 60@0+1 64@0+1 67@0+1",
-    "gzkic: the clip's notes a step up"
-  )
-  paw.cursor.set_beat(4)
-  T.keys(".")
-  eq(T.melody(b), "62@0+1 65@0+1 69@0+1", ". on the next clip")
-  paw.undo()
-  paw.undo()
-  paw.cursor.set_beat(0)
-  T.keys("gzkk")
-  eq(T.melody(a) .. " | " .. T.melody(b), "62@0+1 64@1+1 65@2+1 | 62@0+1 65@0+1 69@0+1", "gzkk: every clip of the part")
-  eq(T.melody(c), "67@0+1", "not the next part")
-  paw.undo()
-  T.keys("2gzjj")
-  eq(T.melody(a) .. " | " .. T.melody(c), "59@0+1 60@1+1 62@2+1 | 65@0+1", "a count takes more parts")
-  paw.undo()
-  T.keys("gzs2W")
-  eq(T.melody(b), "60@0+1 64@0.125+0.875 67@0.25+0.75", "gzs over two bars strums the chord in the second clip")
-  paw.undo()
-  T.keys("gzd2l")
-  eq(T.melody(a), "60@0+0.5 62@0.5+0.5 64@2+1", "only the notes inside the region, here two beats")
-  paw.undo()
-  paw.cursor.set_beat(4)
-  T.keys("v3gzu")
-  eq(T.melody(b), "72@0+1 76@0+1 79@0+1", "in visual mode a count: three inversions")
-  paw.undo()
-  paw.cursor.set_beat(0)
-  paw.cmd("key", { "D", "major" })
-  api.undo_checkpoint()
-  T.keys("gznic")
-  eq(T.melody(a), "61@0+1 62@1+1 64@2+1", "gzn snaps to the project's key: C to C#")
-  paw.undo()
-  paw.undo()
-  eq(scale.project(), nil, "the key went with undo")
-  T.keys("gzhic")
-  eq(T.melody(a) ~= "60@0+1 62@1+1 64@2+1", true, "gzh humanizes")
-  local once = T.melody(a)
-  paw.undo()
-  T.keys("gzhic")
-  eq(T.melody(a), once, "the same seed gives the same result")
-  paw.undo()
-end)
-
-test("musicops: operators and text objects in the vocal editor", function()
-  load()
-  T.fresh()
-  paw.keymap.feed("<Esc><Esc>")
-  paw.ui.focus("arrange")
-  if not paw.ext.loaded.utau then paw.ext.load("extensions/utau") end
-  local editor = require("utau.editor").editor
-  local part = paw.add_part({ name = "Vocal" })
-  part:add_device(require("utau").DEVICE)
-  local clip = part:add_clip({
-    start = 0,
-    length = 8,
-    notes = {
-      { pitch = 60, start = 0, length = 1, velocity = 100, lyric = "ka" },
-      { pitch = 62, start = 1, length = 1, velocity = 100, lyric = "ki" },
-      { pitch = 64, start = 2, length = 1, velocity = 100, lyric = "ku" },
-      { pitch = 65, start = 4, length = 1, velocity = 100, lyric = "ke" },
-    },
-  })
-  paw.cursor.set_part(part)
-  paw.cursor.set_beat(0)
-  api.undo_checkpoint()
-  paw.keymap.feed("<CR>")
-  eq(paw.ui.focused, "utau", "the vocal editor is open")
-  local function lyrics()
-    local out = {}
-    for _, n in ipairs(clip:notes()) do
-      out[#out + 1] = n.lyric .. n.pitch
-    end
-    return table.concat(out, " ")
-  end
-  T.keys("gzkip")
-  eq(lyrics(), "ka62 ki64 ku65 ke65", "gzkip: the phrase up a step, lyrics kept")
-  T.keys(")")
-  eq(editor:beat(), 4, ") to the next phrase")
-  T.keys(".")
-  eq(lyrics(), "ka62 ki64 ku65 ke67", ". repeats it there")
-  paw.undo()
-  paw.undo()
-  editor.pitch = 60
-  editor:set_beat(0)
-  T.keys("gzrip")
-  eq(lyrics(), "ku64 ki62 ka60 ke65", "gzr: sung backwards")
-  paw.undo()
-  T.keys("vip2gzj")
-  eq(lyrics(), "ka57 ki59 ku60 ke65", "a visual count")
-  paw.undo()
-  T.keys("dan")
-  eq(lyrics(), "ki62 ku64 ke65", "dan: the note at the cursor")
-  paw.undo()
-  T.keys("vip<C-a>")
-  eq(lyrics(), "ka61 ki63 ku65 ke65", "unlocked, <C-a> on a selection is the editor's own: a semitone")
-  paw.undo()
-  paw.opt.musicops_scale_lock = true
-  T.keys("vip<C-a>")
-  eq(lyrics(), "ka62 ki64 ku65 ke65", "locked, a step of the scale")
-  paw.undo()
-  paw.opt.musicops_scale_lock = false
-  paw.keymap.feed("<Esc>")
-  paw.ui.hide("utau")
-  paw.ui.focus("arrange")
-end)
 
 test("musicops: the scale lock keeps entry and transposing in the key", function()
   local clip, roll = roll_with({ N(64, 0, 1), N(67, 1, 1) })
@@ -577,36 +155,493 @@ test("musicops: the scale lock keeps entry and transposing in the key", function
   done()
 end)
 
-test("musicops: apply a function by command", function()
-  local clip = roll_with({ N(60, 0, 1), N(64, 0, 1), N(67, 0, 1) })
-  paw.cmd("musicops.apply", { "arpeggiate", mode = "down", step = 0.5 })
-  eq(T.melody(clip), "67@0+0.5 64@0.5+0.5", "the clip in the piano roll")
-  paw.cmd("musicops.apply", { "transpose_scale", 1, key = "C major" })
-  eq(T.melody(clip), "69@0+0.5 65@0.5+0.5", "with a positional argument")
-  done()
-end)
+test(
+  "musicops: time, chord, pitch, velocity, key and scale functions on known notes, inverted at the range's edges",
+  function()
+    local start_options = paw.option.snapshot()
+    do
+      load()
+      -- Humanize: reproducible, within its bounds, and the same notes for the same seed.
+      local line = { N(60, 0, 1, 100), N(62, 1, 1, 100), N(64, 2, 1, 100), N(65, 3, 1, 100) }
+      local a = mo.humanize(line, { timing = 0.0625, velocity = 10, seed = 42 })
+      eq(
+        str(a, true),
+        str(mo.humanize(line, { timing = 0.0625, velocity = 10, seed = 42 }), true),
+        "the same seed, the same result"
+      )
+      eq(
+        str(a, true) ~= str(mo.humanize(line, { timing = 0.0625, velocity = 10, seed = 43 }), true),
+        true,
+        "another seed, another"
+      )
+      for i, n in ipairs(a) do
+        eq(math.abs(n.start - line[i].start) <= 0.0625, true, "start within the timing")
+        eq(math.abs(n.velocity - 100) <= 10 and n.velocity % 1 == 0, true, "whole velocity within the range")
+        eq(n.pitch, line[i].pitch, "pitch untouched")
+      end
+      eq(str(mo.humanize(line, { timing = 0, velocity = 0, seed = 3 }), true), str(line, true), "no amount, no change")
+      local r = mo.random(42)
+      local first = r()
+      eq(first, (42 + 1) * 16807 % 2147483647 / 2147483646 - 1 / 2147483646, "Park-Miller from the seed")
+      eq(
+        str(mo.humanize({ N(60, 1, 1, 100) }, { timing = 0.5, velocity = 20, seed = 42 }), true),
+        string.format("60@%g+1v%d", 1 + (first * 2 - 1) * 0.5, 100 + math.floor((r() * 2 - 1) * 20 + 0.5)),
+        "exactly the generator's numbers"
+      )
+      eq(line[1].start, 0, "the notes given are not changed")
 
-test("musicops: inverting a unison or a chord at the edge of the range ends and stays in 0..127", function()
-  load()
-  eq(str(mo.invert({ N(60, 0, 1), N(60, 0, 1) })), "60@0+1 72@0+1", "two equal notes: one goes up an octave")
-  eq(str(mo.invert({ N(60, 0, 1), N(60, 0, 1) }, { dir = -1 })), "48@0+1 60@0+1", "and down")
-  eq(str(mo.invert({ N(120, 0, 1), N(124, 0, 1) })), "120@0+1 124@0+1", "a note that would pass 127 stays")
-  eq(str(mo.invert({ N(3, 0, 1), N(7, 0, 1) }, { dir = -1 })), "3@0+1 7@0+1", "one that would pass 0 stays")
-  local clip = roll_with({ N(60, 0, 1), N(60, 0, 1) })
-  T.keys("gzuic")
-  eq(T.melody(clip), "60@0+1 72@0+1", "gzu on a unison, by keys")
-  done()
-end)
+      -- Quantize: all the way, half way, with swing, lengths.
+      local loose = { N(60, 0.125 + 0.0625, 0.375), N(62, 0.5 + 0.0625, 0.5), N(64, 1.125 - 0.0625, 0.625) }
+      eq(str(mo.quantize(loose, { grid = 0.5 })), "60@0+0.375 62@0.5+0.5 64@1+0.625", "to the grid")
+      eq(
+        str(mo.quantize(loose, { grid = 0.5, strength = 0.5 })),
+        "60@0.09375+0.375 62@0.53125+0.5 64@1.03125+0.625",
+        "half way"
+      )
+      eq(
+        str(mo.quantize({ N(60, 0, 1), N(62, 0.5, 1), N(64, 1, 1), N(65, 1.5, 1) }, { grid = 0.5, swing = 0.5 })),
+        "60@0+1 62@0.75+1 64@1+1 65@1.75+1",
+        "swing delays every second grid line"
+      )
+      eq(str(mo.quantize(loose, { grid = 0.5, lengths = true })), "60@0+0.5 62@0.5+0.5 64@1+0.5", "and lengths")
+      T.fails(
+        function() mo.quantize(loose, { grid = 0 }) end,
+        "quantize: grid is a number from",
+        "a grid of 0 gives the kernel's message"
+      )
 
-test("musicops: pitch operators leave drum parts alone and say so", function()
-  local clip, _, t = roll_with({ N(36, 0, 1), N(42, 1, 1) })
-  t.meta = { drums = { map = "custom", rows = { { note = 36, name = "Kick" }, { note = 42, name = "Hat" } } } }
-  T.keys("gzkip")
-  eq(T.melody(clip), "36@0+1 42@1+1", "gzk does not move the kit's sounds")
-  eq(paw.ui.message.text:find("drum parts alone", 1, true) ~= nil, true, "the message says why")
-  T.keys("gzoip")
-  eq(T.melody(clip), "36@0+1 42@1+1", "nor does gzo")
-  T.keys("gzhip")
-  eq(T.melody(clip) ~= "36@0+1 42@1+1", true, "humanize still acts on drums")
-  done()
-end)
+      -- Legato, staccato, set_length.
+      local spaced = { N(60, 0, 0.25), N(64, 0, 0.5), N(62, 1, 0.5), N(65, 1.5, 1) }
+      eq(str(mo.legato(spaced)), "60@0+1 64@0+1 62@1+0.5 65@1.5+1", "each note held to the next; the last stays")
+      eq(str(mo.legato(spaced, { gap = 0.125 })), "60@0+0.875 64@0+0.875 62@1+0.375 65@1.5+1", "less a gap")
+      eq(str(mo.staccato(spaced)), "60@0+0.125 64@0+0.25 62@1+0.25 65@1.5+0.5", "half as long")
+      eq(str(mo.staccato(spaced, { factor = 0.25 })), "60@0+0.0625 64@0+0.125 62@1+0.125 65@1.5+0.25", "a quarter")
+      eq(str(mo.set_length(spaced, { length = 0.5 })), "60@0+0.5 64@0+0.5 62@1+0.5 65@1.5+0.5", "one length")
+
+      -- Reverse, double and half time.
+      local phrase = { N(60, 0, 1), N(62, 1, 0.5), N(64, 2, 2) }
+      eq(str(mo.reverse(phrase)), "64@0+2 62@2.5+0.5 60@3+1", "backwards within its span")
+      eq(str(mo.reverse(mo.reverse(phrase))), str(phrase), "twice is the original")
+      local late = { N(60, 1, 1), N(62, 2, 1), N(64, 3, 0.5) }
+      eq(str(mo.double_time(late)), "60@1+0.5 62@1.5+0.5 64@2+0.25", "double time from the first note")
+      eq(str(mo.half_time(late)), "60@1+2 62@3+2 64@5+1", "half time")
+      eq(str(mo.double_time(late, { anchor = 0 })), "60@0.5+0.5 62@1+0.5 64@1.5+0.25", "around another anchor")
+      eq(str(mo.stretch(late, { factor = 1.5 })), "60@1+1.5 62@2.5+1.5 64@4+0.75", "any factor")
+    end
+    do
+      paw.option.restore(start_options)
+      load()
+      eq(str(mo.strum(CHORD, { step = 0.125 })), "60@0+1 64@0.125+0.875 67@0.25+0.75", "strummed up, ends kept")
+      eq(str(mo.strum(CHORD, { step = 0.125, dir = "down" })), "67@0+1 64@0.125+0.875 60@0.25+0.75", "strummed down")
+      local two = { N(60, 0, 1), N(64, 0, 1), N(62, 2, 1), N(65, 2, 1) }
+      eq(str(mo.strum(two, { step = 0.25 })), "60@0+1 64@0.25+0.75 62@2+1 65@2.25+0.75", "each chord on its own")
+
+      eq(str(mo.arpeggiate(CHORD, { step = 0.25 })), "60@0+0.25 64@0.25+0.25 67@0.5+0.25 60@0.75+0.25", "up")
+      eq(
+        str(mo.arpeggiate(CHORD, { step = 0.25, mode = "down" })),
+        "67@0+0.25 64@0.25+0.25 60@0.5+0.25 67@0.75+0.25",
+        "down"
+      )
+      eq(
+        str(mo.arpeggiate({ N(60, 0, 2), N(64, 0, 2), N(67, 0, 2) }, { step = 0.25, mode = "updown" })),
+        "60@0+0.25 64@0.25+0.25 67@0.5+0.25 64@0.75+0.25 60@1+0.25 64@1.25+0.25 67@1.5+0.25 64@1.75+0.25",
+        "up and down"
+      )
+      local played = { N(67, 0, 1, 90), N(60, 0.03125, 0.96875, 80, { tag = "c" }), N(64, 0.0625, 0.9375, 70) }
+      local arp = mo.arpeggiate(played, { step = 0.25, mode = "played" })
+      eq(str(arp, true), "67@0+0.25v90 60@0.25+0.25v80 64@0.5+0.25v70 67@0.75+0.25v90", "in the order they were played")
+      eq(arp[2].meta.tag .. tostring(arp[2].meta ~= played[2].meta), "ctrue", "each new note copies its source's meta")
+      eq(
+        str(mo.arpeggiate(CHORD, { step = 0.25, gate = 0.5 })),
+        "60@0+0.125 64@0.25+0.125 67@0.5+0.125 60@0.75+0.125",
+        "gate"
+      )
+      eq(
+        str(mo.arpeggiate({ N(60, 0, 0.5), N(64, 0, 0.5), N(72, 1, 1) }, { step = 0.25 })),
+        "60@0+0.25 64@0.25+0.25 72@1+1",
+        "a lone note stays"
+      )
+
+      eq(str(mo.invert(CHORD)), "64@0+1 67@0+1 72@0+1", "first inversion")
+      eq(str(mo.invert(CHORD, { times = 2 })), "67@0+1 72@0+1 76@0+1", "second inversion")
+      eq(str(mo.invert(CHORD, { dir = -1 })), "55@0+1 60@0+1 64@0+1", "inverted down")
+      eq(str(mo.invert(two)), "64@0+1 72@0+1 65@2+1 74@2+1", "each chord")
+
+      eq(
+        str(mo.add_octave({ N(60, 0, 1), N(120, 1, 1) })),
+        "60@0+1 72@0+1 120@1+1",
+        "doubled an octave up, within range"
+      )
+      eq(
+        str(mo.remove_overlaps({ N(60, 0, 2), N(60, 1, 1), N(60, 1, 0.5), N(62, 0, 4) })),
+        "60@0+1 62@0+4 60@1+1",
+        "overlapping notes of a pitch are cut, doubled ones go"
+      )
+
+      local groups = mo.chords({ N(60, 0, 1), N(64, 0.03125, 1), N(67, 0.5, 1) })
+      eq(#groups .. " " .. #groups[1] .. " " .. #groups[2], "2 2 1", "chords by how close they start")
+      local ph = mo.phrases({ N(60, 0, 1), N(62, 1.25, 0.5), N(64, 3, 1), N(65, 4.75, 1) }, 0.5)
+      eq(#ph, 3, "a rest longer than half a beat ends a phrase")
+      eq(
+        ph[1].start .. "-" .. ph[1].finish .. " " .. ph[2].start .. "-" .. ph[2].finish,
+        "0-1.75 3-4",
+        "where they are"
+      )
+      eq(str(mo.sounding({ N(60, 0, 2), N(64, 1, 1), N(67, 2, 1) }, 1.5)), "60@0+2 64@1+1", "what sounds at a beat")
+    end
+    do
+      paw.option.restore(start_options)
+      load()
+      local cmaj = { N(60, 0), N(64, 1), N(71, 2), N(61, 3) }
+      eq(
+        str(mo.transpose_scale(cmaj, 1, "C major")),
+        "62@0+1 65@1+1 72@2+1 63@3+1",
+        "a step up the scale; C# stays a sharp"
+      )
+      eq(str(mo.transpose_scale(cmaj, -1, "C major")), "59@0+1 62@1+1 69@2+1 60@3+1", "a step down")
+      eq(str(mo.transpose_scale(cmaj, 7, "C major")), "72@0+1 76@1+1 83@2+1 73@3+1", "seven steps is an octave")
+      eq(str(mo.transpose_scale({ N(62, 0), N(65, 1) }, 2, "D minor")), "65@0+1 69@1+1", "in D minor")
+      eq(str(mo.transpose(cmaj, -12)), "48@0+1 52@1+1 59@2+1 49@3+1", "semitones")
+      eq(
+        str(mo.snap_scale({ N(61, 0), N(63, 1), N(66, 2), N(60, 3) }, "C major")),
+        "62@0+1 64@1+1 67@2+1 60@3+1",
+        "to the nearest in the key, halfway goes up"
+      )
+      eq(str(mo.snap_scale({ N(61, 0), N(66, 1) }, "C major", { dir = "down" })), "60@0+1 65@1+1", "or down")
+      eq(str(mo.snap_scale({ N(61, 0), N(63, 1) }, "A minor_pentatonic")), "62@0+1 64@1+1", "any scale")
+      local melody = { N(60, 0), N(62, 1), N(64, 2), N(65, 3), N(67, 4) }
+      eq(
+        str(mo.mirror(melody, { axis = 64, key = "C major" })),
+        "67@0+1 65@1+1 64@2+1 62@3+1 60@4+1",
+        "mirrored in the key"
+      )
+      eq(str(mo.mirror(melody, { axis = 64 })), "68@0+1 66@1+1 64@2+1 63@3+1 61@4+1", "in semitones")
+      eq(str(mo.mirror(melody)), "60@0+1 58@1+1 56@2+1 55@3+1 53@4+1", "around the first note")
+
+      local even = { N(60, 0, 1, 64), N(62, 1, 1, 64), N(64, 2, 1, 64), N(65, 3, 1, 64) }
+      eq(str(mo.crescendo(even, { amount = 30 }), true), "60@0+1v64 62@1+1v74 64@2+1v84 65@3+1v94", "crescendo")
+      eq(str(mo.diminuendo(even, { amount = 30 }), true), "60@0+1v64 62@1+1v54 64@2+1v44 65@3+1v34", "diminuendo")
+      eq(str(mo.ramp(even, { from = 10, to = 100 }), true), "60@0+1v10 62@1+1v40 64@2+1v70 65@3+1v100", "a ramp")
+      eq(str(mo.crescendo(even, { amount = 100 }), true), "60@0+1v64 62@1+1v97 64@2+1v127 65@3+1v127", "never past 127")
+      local mixed = { N(60, 0, 1, 40), N(62, 1, 1, 80), N(64, 2, 1, 120) }
+      eq(str(mo.compress(mixed), true), "60@0+1v60 62@1+1v80 64@2+1v100", "compressed to half the spread")
+      eq(str(mo.compress(mixed, { ratio = 1.5 }), true), "60@0+1v20 62@1+1v80 64@2+1v127", "expanded")
+      eq(str(mo.set_velocity(mixed), true), "60@0+1v80 62@1+1v80 64@2+1v80", "levelled")
+      eq(str(mo.set_velocity(mixed, { velocity = 99 }), true), "60@0+1v99 62@1+1v99 64@2+1v99", "set")
+      eq(
+        str(mo.accent({ N(60, 0, 1, 80), N(62, 0.5, 1, 80), N(64, 1, 1, 80) }, { amount = 15 }), true),
+        "60@0+1v95 62@0.5+1v80 64@1+1v95",
+        "accents on the beat"
+      )
+
+      local kept = mo.staccato({ N(60, 0, 1, 100, { fret = 3 }) })
+      eq(kept[1].meta.fret, 3, "meta stays with the note")
+    end
+    do
+      paw.option.restore(start_options)
+      load()
+      local d = scale.parse("D minor")
+      eq(d.root .. " " .. d.scale .. " " .. #d.steps, "2 minor 7", "parsed")
+      eq(scale.name("bb"), "Bb major", "major when no scale is named, spelled as the key is written")
+      eq(scale.name("F# Harmonic Minor"), "F# harmonic_minor", "names are forgiving")
+      eq(pcall(scale.parse, "H minor"), false, "a bad root is an error")
+      eq(pcall(scale.parse, "C nonsense"), false, "and an unknown scale")
+      eq(scale.contains("C major", 64) and not scale.contains("C major", 63), true, "contains")
+      eq(
+        scale.step("C major", 71, 1) .. " " .. scale.step("C major", 60, -1) .. " " .. scale.step("D minor", 62, 7),
+        "72 59 74",
+        "steps"
+      )
+      eq(
+        scale.snap("E major", 0) >= 0 and scale.step("B major", 0, 1) > 0,
+        true,
+        "the bottom of the range does not break"
+      )
+    end
+    do
+      paw.option.restore(start_options)
+      load()
+      eq(str(mo.invert({ N(60, 0, 1), N(60, 0, 1) })), "60@0+1 72@0+1", "two equal notes: one goes up an octave")
+      eq(str(mo.invert({ N(60, 0, 1), N(60, 0, 1) }, { dir = -1 })), "48@0+1 60@0+1", "and down")
+      eq(str(mo.invert({ N(120, 0, 1), N(124, 0, 1) })), "120@0+1 124@0+1", "a note that would pass 127 stays")
+      eq(str(mo.invert({ N(3, 0, 1), N(7, 0, 1) }, { dir = -1 })), "3@0+1 7@0+1", "one that would pass 0 stays")
+      local clip = roll_with({ N(60, 0, 1), N(60, 0, 1) })
+      T.keys("gzuic")
+      eq(T.melody(clip), "60@0+1 72@0+1", "gzu on a unison, by keys")
+      done()
+    end
+  end
+)
+
+test(
+  "musicops: operators in the roll, the arrange view and the vocal editor, by command, and drum parts left alone",
+  function()
+    local start_options = paw.option.snapshot()
+    do
+      local clip, roll = roll_with({
+        N(60, 0, 1),
+        N(62, 1, 1),
+        N(64, 2, 1), -- a phrase
+        N(60, 4, 1),
+        N(64, 4, 1),
+        N(67, 4, 1), -- a chord
+        N(62, 6, 1),
+        N(65, 6, 1),
+        N(69, 6, 1), -- another
+      })
+      T.keys("gzkip")
+      eq(T.melody(clip):sub(1, 20), "62@0+1 64@1+1 65@2+1", "gzkip: the phrase a step up the scale")
+      T.keys(".")
+      eq(T.melody(clip):sub(1, 20), "64@0+1 65@1+1 67@2+1", ". does it again")
+      paw.undo()
+      paw.undo()
+      eq(T.melody(clip):sub(1, 20), "60@0+1 62@1+1 64@2+1", "each one undo step")
+      T.keys("vip2gzk")
+      eq(T.melody(clip):sub(1, 20), "64@0+1 65@1+1 67@2+1", "a count in visual mode is the amount: two steps")
+      paw.undo()
+      T.keys("gzj2w")
+      eq(T.melody(clip):sub(1, 20), "59@0+1 60@1+1 64@2+1", "with a motion: two notes a step down")
+      paw.undo()
+
+      roll:set(60, 4)
+      T.keys("gzsic")
+      eq(
+        T.melody(clip):match("60@4.-67@%S+"),
+        "60@4+1 64@4.125+0.875 67@4.25+0.75",
+        "gzsic strums the chord at the cursor"
+      )
+      roll:set(62, 6)
+      T.keys(".")
+      eq(T.melody(clip):match("62@6.-$"), "62@6+1 65@6.125+0.875 69@6.25+0.75", ". strums the next one")
+      paw.undo()
+      paw.undo()
+      roll:set(60, 4)
+      T.keys("gzSic")
+      eq(T.melody(clip):match("67@4.-60@%S+"), "67@4+1 64@4.125+0.875 60@4.25+0.75", "gzS strums down")
+      paw.undo()
+      T.keys("gzpic")
+      eq(
+        T.melody(clip):match("60@4.-$"),
+        "60@4+0.25 64@4.25+0.25 67@4.5+0.25 60@4.75+0.25 62@6+1 65@6+1 69@6+1",
+        "gzp arpeggiates"
+      )
+      paw.undo()
+      T.keys("vac4gzP")
+      eq(
+        T.melody(clip):match("6%d@4.-$"),
+        "67@4+0.25 64@4.25+0.25 60@4.5+0.25 67@4.75+0.25 62@6+1 65@6+1 69@6+1",
+        "a count sets the steps per beat"
+      )
+      paw.undo()
+      T.keys("gzuic")
+      eq(T.melody(clip):match("64@4.-72@%S+"), "64@4+1 67@4+1 72@4+1", "gzu inverts the chord")
+      T.keys("vac2gzU")
+      eq(T.melody(clip):match("5%d@4.-64@%S+"), "55@4+1 60@4+1 64@4+1", "two inversions down from the first")
+      paw.undo()
+      paw.undo()
+
+      -- Velocity, time.
+      roll:set(60, 0)
+      T.keys("gz>ip")
+      local vel = {}
+      for _, n in ipairs(clip:notes()) do
+        if n.start < 4 then vel[#vel + 1] = n.velocity end
+      end
+      eq(table.concat(vel, " "), "100 115 127", "a crescendo over the phrase")
+      paw.undo()
+      T.keys("vip20gz<lt>")
+      vel = {}
+      for _, n in ipairs(clip:notes()) do
+        if n.start < 4 then vel[#vel + 1] = n.velocity end
+      end
+      eq(table.concat(vel, " "), "100 90 80", "a diminuendo of the count")
+      paw.undo()
+      T.keys("gzrip")
+      eq(T.melody(clip):sub(1, 20), "64@0+1 62@1+1 60@2+1", "gzr reverses the phrase")
+      paw.undo()
+      T.keys("gzdip")
+      eq(T.melody(clip):sub(1, 28), "60@0+0.5 62@0.5+0.5 64@1+0.5", "gzd doubles the time")
+      paw.undo()
+      T.keys("gzDip")
+      eq(
+        T.melody(clip):sub(1, 13) .. " " .. tostring(T.melody(clip):find("64@4+2", 1, true) ~= nil),
+        "60@0+2 62@2+2 true",
+        "gzD halves it"
+      )
+      eq(clip.length, 8, "the clip still holds it")
+      paw.undo()
+      T.keys("gztip")
+      eq(T.melody(clip):sub(1, 26), "60@0+0.5 62@1+0.5 64@2+0.5", "gzt staccato")
+      T.keys("gzlip")
+      eq(T.melody(clip):sub(1, 22), "60@0+1 62@1+1 64@2+0.5", "gzl legato")
+      paw.undo()
+      paw.undo()
+      T.keys("gzhh")
+      local moved = 0
+      for _, n in ipairs(clip:notes()) do
+        if n.pitch == 60 and n.start % 1 ~= 0 then moved = moved + 1 end
+      end
+      eq(moved > 0, true, "gzhh humanizes every note of the pitch")
+      paw.undo()
+      local s = clip:notes()
+      s[2].start = 1.0625
+      clip:set_notes(s)
+      api.undo_checkpoint()
+      T.keys("gzqip")
+      eq(T.melody(clip):sub(1, 20), "60@0+1 62@1+1 64@2+1", "gzq quantizes")
+      paw.undo()
+      T.keys("vip50gzq")
+      eq(T.melody(clip):sub(1, 26), "60@0+1 62@1.03125+1 64@2+1", "half way with a count of 50")
+      done()
+    end
+    do
+      paw.option.restore(start_options)
+      load()
+      T.fresh()
+      paw.keymap.feed("<Esc><Esc>")
+      paw.ui.focus("arrange")
+      local t = paw.add_part({ name = "A" })
+      local a = t:add_clip({ name = "a", start = 0, length = 4, notes = { N(60, 0, 1), N(62, 1, 1), N(64, 2, 1) } })
+      local b = t:add_clip({ name = "b", start = 4, length = 4, notes = { N(60, 0, 1), N(64, 0, 1), N(67, 0, 1) } })
+      local u = paw.add_part({ name = "U" })
+      local c = u:add_clip({ name = "c", start = 0, length = 4, notes = { N(67, 0, 1) } })
+      paw.cursor.set_part(t)
+      paw.cursor.set_beat(0)
+      paw.opt.grid = 1
+      api.undo_checkpoint()
+      T.keys("gzkic")
+      eq(
+        T.melody(a) .. " | " .. T.melody(b),
+        "62@0+1 64@1+1 65@2+1 | 60@0+1 64@0+1 67@0+1",
+        "gzkic: the clip's notes a step up"
+      )
+      paw.cursor.set_beat(4)
+      T.keys(".")
+      eq(T.melody(b), "62@0+1 65@0+1 69@0+1", ". on the next clip")
+      paw.undo()
+      paw.undo()
+      paw.cursor.set_beat(0)
+      T.keys("gzkk")
+      eq(
+        T.melody(a) .. " | " .. T.melody(b),
+        "62@0+1 64@1+1 65@2+1 | 62@0+1 65@0+1 69@0+1",
+        "gzkk: every clip of the part"
+      )
+      eq(T.melody(c), "67@0+1", "not the next part")
+      paw.undo()
+      T.keys("2gzjj")
+      eq(T.melody(a) .. " | " .. T.melody(c), "59@0+1 60@1+1 62@2+1 | 65@0+1", "a count takes more parts")
+      paw.undo()
+      T.keys("gzs2W")
+      eq(T.melody(b), "60@0+1 64@0.125+0.875 67@0.25+0.75", "gzs over two bars strums the chord in the second clip")
+      paw.undo()
+      T.keys("gzd2l")
+      eq(T.melody(a), "60@0+0.5 62@0.5+0.5 64@2+1", "only the notes inside the region, here two beats")
+      paw.undo()
+      paw.cursor.set_beat(4)
+      T.keys("v3gzu")
+      eq(T.melody(b), "72@0+1 76@0+1 79@0+1", "in visual mode a count: three inversions")
+      paw.undo()
+      paw.cursor.set_beat(0)
+      paw.cmd("key", { "D", "major" })
+      api.undo_checkpoint()
+      T.keys("gznic")
+      eq(T.melody(a), "61@0+1 62@1+1 64@2+1", "gzn snaps to the project's key: C to C#")
+      paw.undo()
+      paw.undo()
+      eq(scale.project(), nil, "the key went with undo")
+      T.keys("gzhic")
+      eq(T.melody(a) ~= "60@0+1 62@1+1 64@2+1", true, "gzh humanizes")
+      local once = T.melody(a)
+      paw.undo()
+      T.keys("gzhic")
+      eq(T.melody(a), once, "the same seed gives the same result")
+      paw.undo()
+    end
+    do
+      paw.option.restore(start_options)
+      load()
+      T.fresh()
+      paw.keymap.feed("<Esc><Esc>")
+      paw.ui.focus("arrange")
+      if not paw.ext.loaded.utau then paw.ext.load("extensions/utau") end
+      local editor = require("utau.editor").editor
+      local part = paw.add_part({ name = "Vocal" })
+      part:add_device(require("utau").DEVICE)
+      local clip = part:add_clip({
+        start = 0,
+        length = 8,
+        notes = {
+          { pitch = 60, start = 0, length = 1, velocity = 100, lyric = "ka" },
+          { pitch = 62, start = 1, length = 1, velocity = 100, lyric = "ki" },
+          { pitch = 64, start = 2, length = 1, velocity = 100, lyric = "ku" },
+          { pitch = 65, start = 4, length = 1, velocity = 100, lyric = "ke" },
+        },
+      })
+      paw.cursor.set_part(part)
+      paw.cursor.set_beat(0)
+      api.undo_checkpoint()
+      paw.keymap.feed("<CR>")
+      eq(paw.ui.focused, "utau", "the vocal editor is open")
+      local function lyrics()
+        local out = {}
+        for _, n in ipairs(clip:notes()) do
+          out[#out + 1] = n.lyric .. n.pitch
+        end
+        return table.concat(out, " ")
+      end
+      T.keys("gzkip")
+      eq(lyrics(), "ka62 ki64 ku65 ke65", "gzkip: the phrase up a step, lyrics kept")
+      T.keys(")")
+      eq(editor:beat(), 4, ") to the next phrase")
+      T.keys(".")
+      eq(lyrics(), "ka62 ki64 ku65 ke67", ". repeats it there")
+      paw.undo()
+      paw.undo()
+      editor.pitch = 60
+      editor:set_beat(0)
+      T.keys("gzrip")
+      eq(lyrics(), "ku64 ki62 ka60 ke65", "gzr: sung backwards")
+      paw.undo()
+      T.keys("vip2gzj")
+      eq(lyrics(), "ka57 ki59 ku60 ke65", "a visual count")
+      paw.undo()
+      T.keys("dan")
+      eq(lyrics(), "ki62 ku64 ke65", "dan: the note at the cursor")
+      paw.undo()
+      T.keys("vip<C-a>")
+      eq(lyrics(), "ka61 ki63 ku65 ke65", "unlocked, <C-a> on a selection is the editor's own: a semitone")
+      paw.undo()
+      paw.opt.musicops_scale_lock = true
+      T.keys("vip<C-a>")
+      eq(lyrics(), "ka62 ki64 ku65 ke65", "locked, a step of the scale")
+      paw.undo()
+      paw.opt.musicops_scale_lock = false
+      paw.keymap.feed("<Esc>")
+      paw.ui.hide("utau")
+      paw.ui.focus("arrange")
+    end
+    do
+      paw.option.restore(start_options)
+      local clip = roll_with({ N(60, 0, 1), N(64, 0, 1), N(67, 0, 1) })
+      paw.cmd("musicops.apply", { "arpeggiate", mode = "down", step = 0.5 })
+      eq(T.melody(clip), "67@0+0.5 64@0.5+0.5", "the clip in the piano roll")
+      paw.cmd("musicops.apply", { "transpose_scale", 1, key = "C major" })
+      eq(T.melody(clip), "69@0+0.5 65@0.5+0.5", "with a positional argument")
+      done()
+    end
+    do
+      paw.option.restore(start_options)
+      local clip, _, t = roll_with({ N(36, 0, 1), N(42, 1, 1) })
+      t.meta = { drums = { map = "custom", rows = { { note = 36, name = "Kick" }, { note = 42, name = "Hat" } } } }
+      T.keys("gzkip")
+      eq(T.melody(clip), "36@0+1 42@1+1", "gzk does not move the kit's sounds")
+      eq(paw.ui.message.text:find("drum parts alone", 1, true) ~= nil, true, "the message says why")
+      T.keys("gzoip")
+      eq(T.melody(clip), "36@0+1 42@1+1", "nor does gzo")
+      T.keys("gzhip")
+      eq(T.melody(clip) ~= "36@0+1 42@1+1", true, "humanize still acts on drums")
+      done()
+    end
+  end
+)

@@ -92,6 +92,7 @@ test("grammar: ib empties the bar, ab takes it out and p puts it back", function
 end)
 
 test("grammar: il al g( iv is it take the slur, the voice, the staff and the tuplet", function()
+  local start_options = paw.option.snapshot()
   do
     local view = song("cdef")
     view:set(C4, 0)
@@ -105,6 +106,7 @@ test("grammar: il al g( iv is it take the slur, the voice, the staff and the tup
     eq(written(view), "hr qr q F4 | R", "dal: the notes and the slur")
   end
   do
+    paw.option.restore(start_options)
     local view = song("cdef")
     view.voice = 2
     view:set(30, 0)
@@ -119,6 +121,7 @@ test("grammar: il al g( iv is it take the slur, the voice, the staff and the tup
     eq(written(view, 1, 0), "R | R", "dis: every voice of the staff")
   end
   do
+    paw.option.restore(start_options)
     local view = song("4tcde")
     eq(written(view), "3{e C4 e D4 e E4} qr hr | R", "a triplet")
     view:set(D4, 1 / 3)
@@ -136,6 +139,7 @@ end)
 -- Operators ---------------------------------------------------------------------------------------
 
 test("grammar: gU gu g+ g- g~ g? and gq change the pitches and the spelling by the key", function()
+  local start_options = paw.option.snapshot()
   do
     local view = song("cdef")
     view:set(C4, 0)
@@ -147,6 +151,7 @@ test("grammar: gU gu g+ g- g~ g? and gq change the pitches and the spelling by t
     eq(written(view), "q D4 q E4 q F4 q G4 | R", "undo: one step back")
   end
   do
+    paw.option.restore(start_options)
     local view = song("cdef")
     view:set(C4, 0)
     keys("g+ic")
@@ -158,6 +163,7 @@ test("grammar: gU gu g+ g- g~ g? and gq change the pitches and the spelling by t
     eq(written(view), "q Db4 q Dn4 q D4 q F4 | R", "2g-: a whole tone down")
   end
   do
+    paw.option.restore(start_options)
     local view = song("6c4d3e3f")
     eq(written(view), "h C4 e D4 s E4 s F4 qr | R", "a rhythm")
     view:set(C4, 0)
@@ -168,6 +174,7 @@ test("grammar: gU gu g+ g- g~ g? and gq change the pitches and the spelling by t
     eq(written(view), "h C4 e B3 s A3 s G3 qr | R", "inverted about C")
   end
   do
+    paw.option.restore(start_options)
     local view = song("c~ef")
     eq(written(view), "h C4 q E4 q F4 | R", "a C held on by a tie is one note: a half, as the metre writes it")
     view:set(E4, 2)
@@ -245,6 +252,7 @@ end)
 -- Motions ------------------------------------------------------------------------------------------
 
 test("grammar: f F t T ; go by letter, ) ( by phrase, ]v by voice, Ctrl-j by staff", function()
+  local start_options = paw.option.snapshot()
   do
     local view = song("cdefcdef")
     view:set(C4, 0)
@@ -261,6 +269,7 @@ test("grammar: f F t T ; go by letter, ) ( by phrase, ]v by voice, Ctrl-j by sta
     eq(written(view), "hr qr q F4 | q C4 q D4 q E4 q F4", "dfe: the E too, as Vim's df")
   end
   do
+    paw.option.restore(start_options)
     local view = song("cdrefrg")
     view:set(C4, 0)
     keys(")")
@@ -289,6 +298,7 @@ end)
 -- Entry modes -----------------------------------------------------------------------------------------
 
 test("grammar: I pushes later music along, r and R re-pitch with the rhythm kept", function()
+  local start_options = paw.option.snapshot()
   do
     local view = song("cdef")
     view:set(D4, 1)
@@ -299,6 +309,7 @@ test("grammar: I pushes later music along, r and R re-pitch with the rhythm kept
     eq(written(view), "q A3 q G4 q D4 q E4 | q F4 qr hr", "Insert: written over again")
   end
   do
+    paw.option.restore(start_options)
     local view = song("6c4d3e3f")
     view:set(D4, 2)
     keys("ra")
@@ -313,6 +324,7 @@ test("grammar: I pushes later music along, r and R re-pitch with the rhythm kept
 end)
 
 test("grammar: in insert mode Ctrl-o, Ctrl-r, / and // and Ctrl-t", function()
+  local start_options = paw.option.snapshot()
   do
     local view = song("cd")
     view:set(C4, 0)
@@ -331,6 +343,7 @@ test("grammar: in insert mode Ctrl-o, Ctrl-r, / and // and Ctrl-t", function()
     keys("<Esc>")
   end
   do
+    paw.option.restore(start_options)
     local view = song()
     view:set(C4, 0)
     keys("i/dc<Esc>")

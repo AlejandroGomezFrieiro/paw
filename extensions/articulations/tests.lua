@@ -503,6 +503,7 @@ test("articulations: linked controllers are one lane, written through their curv
 end)
 
 test("articulations: K on a note says its articulation once, how it is sent, and its delays", function()
+  local start_options = paw.option.snapshot()
   do
     local _, _, roll = strings()
     paw.ui.focus("pianoroll")
@@ -529,6 +530,7 @@ test("articulations: K on a note says its articulation once, how it is sent, and
     )
   end
   do
+    paw.option.restore(start_options)
     local part, clip, roll = strings()
     local map = art.map_of(part.id)
     art.set({ { clip = clip.id, place = 1 } }, { attr = map.by_id.staccato.attr })
@@ -551,6 +553,7 @@ test("articulations: K on a note says its articulation once, how it is sent, and
     eq(#lines, 1, "and one without: " .. table.concat(lines, " | "))
   end
   do
+    paw.option.restore(start_options)
     local part, _, roll = strings()
     local am = art.attr_map(part.id)
     eq(

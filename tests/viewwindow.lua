@@ -62,80 +62,6 @@ local probe = {
 }
 paw.ui.view("viewwindow_probe", probe)
 
-test("a view drawn by itself has the text it shows in the terminal", function()
-  start()
-  -- In the terminal, floating: the box's inside is the view.
-  paw.ui.open("viewwindow_probe", { title = "Probe", width = 30, height = 6 })
-  local screen = api.ui_snapshot(80, 24)
-  local rect
-  for _, r in ipairs(paw.ui.rects) do
-    if r.name == "viewwindow_probe" then rect = r end
-  end
-  local snap = api.ui_view_snapshot("viewwindow_probe", rect.w, rect.h)
-  eq(snap.width .. "x" .. snap.height, rect.w .. "x" .. rect.h, "the size asked for")
-  for y = 0, rect.h - 1 do
-    local chars = {}
-    for ch in screen[rect.y + y + 1]:gmatch("[%z\1-\127\194-\244][\128-\191]*") do
-      chars[#chars + 1] = ch
-    end
-    local shown = table.concat(chars, "", rect.x + 1, math.min(#chars, rect.x + rect.w)):gsub("%s+$", "")
-    eq(row_text(snap.rows[y + 1]), shown, "row " .. y)
-  end
-  paw.ui.close()
-end)
-
-test("a view's runs have its groups' colours and attributes, whatever the terminal shows", function()
-  start()
-  local before = paw.opt.termcolors
-  paw.opt.termcolors = "256"
-  local ok, err = pcall(function()
-    local snap = api.ui_view_snapshot("viewwindow_probe", 20, 3)
-    local run = snap.rows[1][1]
-    eq(run.text, "probe ┌──┐", "the first run is the text in the group")
-    eq(run.fg .. " " .. run.bg .. " " .. run.attrs, "#123456 #fedcba 1", "in 24 bits, bold")
-    local normal = snap.rows[2][1]
-    eq(normal.fg .. " " .. normal.bg, snap.fg .. " " .. snap.bg, "plain text is in the Normal group's colours")
-    eq(#snap.rows[1], 2, "one run for the text and one for the rest of the row")
-  end)
-  paw.opt.termcolors = before
-  if not ok then error(err, 0) end
-end)
-
-test("a highlight group's number draws as its name does, and follows the group when it changes", function()
-  start()
-  local id = api.hl_id("ViewWindowNumbered")
-  eq(api.hl_id("ViewWindowNumbered"), id, "a name has one number")
-  paw.ui.view("viewwindow_numbered", {
-    render = function(_, buf)
-      buf:text(0, 0, "by name", "ViewWindowNumbered")
-      buf:text(0, 1, "by number", id)
-    end,
-  })
-  -- The number was given before the group had a style.
-  paw.ui.hl("ViewWindowNumbered", { fg = "#112233" })
-  local snap = api.ui_view_snapshot("viewwindow_numbered", 20, 2)
-  eq(snap.rows[2][1].fg, "#112233", "the number draws in the group's style")
-  eq(snap.rows[1][1].fg, snap.rows[2][1].fg, "as the name does")
-  paw.ui.hl("ViewWindowNumbered", { fg = "#445566" })
-  snap = api.ui_view_snapshot("viewwindow_numbered", 20, 2)
-  eq(snap.rows[2][1].fg, "#445566", "and follows the group when the theme changes it")
-end)
-
-test("drawing a view for a window leaves the terminal's screen as it was", function()
-  start()
-  local screen = api.ui_snapshot(80, 24)
-  local redraws = api.ui_redraws()
-  paw.canvas.open_view("viewwindow_probe")
-  eq(paw.ui.focused, "viewwindow_probe", "the view has the keyboard")
-  paw.ui.focus("arrange")
-  redraws = api.ui_redraws()
-  api.ui_view_snapshot("viewwindow_probe", 40, 10)
-  local painted = paw.canvas.paint("viewwindow_probe", 400, 200, { cell = { w = 10, h = 20 } })
-  eq(api.ui_redraws(), redraws, "no redraw is asked for by drawing it")
-  eq(table.concat(api.ui_snapshot(80, 24), "\n"), table.concat(screen, "\n"), "the terminal's screen is unchanged")
-  eq(painted_text(painted.ops, { w = 10, h = 20 })[1], "probe ┌──┐", "the window's first line")
-end)
-
 test("a view's window is drawn again only when it has changed", function()
   start()
   seen.keys = {}
@@ -159,46 +85,6 @@ test("a view's window is drawn again only when it has changed", function()
   )
 end)
 
-test("keys typed in a view's window reach it with it focused", function()
-  start()
-  seen.keys = {}
-  paw.canvas.open_view("viewwindow_probe")
-  paw.ui.focus("arrange")
-  paw.canvas.key("viewwindow_probe", "Z")
-  eq(paw.ui.focused, "viewwindow_probe", "the view has the keyboard again")
-  eq(seen.keys[#seen.keys], "Z", "and the key")
-  -- Keys from the main window go to the arrange view instead.
-  paw.frontend.act.keys("<Esc>")
-  eq(paw.ui.focused, "arrange", "the main window's keys are the arrange view's")
-end)
-
-test("the pointer in a view's window reaches its on_mouse in cells, as in the terminal", function()
-  start()
-  seen.mouse = {}
-  paw.canvas.open_view("viewwindow_probe")
-  paw.ui.focus("arrange")
-  paw.canvas.paint("viewwindow_probe", 400, 200, { cell = { w = 10, h = 20 } })
-  paw.canvas.pointer("viewwindow_probe", { kind = "down", x = 35, y = 45, button = "right", shift = true })
-  paw.canvas.pointer("viewwindow_probe", { kind = "move", x = 55, y = 45, button = "left" })
-  paw.canvas.pointer("viewwindow_probe", { kind = "up", x = 55, y = 45, button = "right" })
-  paw.canvas.pointer("viewwindow_probe", { kind = "double", x = 55, y = 45 })
-  paw.canvas.pointer("viewwindow_probe", { kind = "wheel", x = 5, y = 5, dx = 0, dy = -120 })
-  paw.canvas.pointer("viewwindow_probe", { kind = "wheel", x = 5, y = 5, dx = 0, dy = 120 })
-  local got = {}
-  for _, e in ipairs(seen.mouse) do
-    got[#got + 1] = string.format("%s %s %d,%d %s", e.kind, e.button, e.x, e.y, e.mods)
-  end
-  eq(
-    table.concat(got, "; "),
-    "down right 3,2 S; drag right 5,2 ; up right 5,2 ; scroll_down  0,0 ; scroll_up  0,0 ",
-    "down, drag with the button held, up, and the wheel; the double click comes as a second down and up"
-  )
-  eq(paw.ui.focused, "viewwindow_probe", "a click gives the view the keyboard")
-  seen.mouse = {}
-  paw.canvas.pointer("viewwindow_probe", { kind = "down", x = 5, y = 195, button = "left" })
-  eq(#seen.mouse, 0, "the line under the view is not the view's")
-end)
-
 test("a floating view moves into a window, and closing it closes the window", function()
   start()
   paw.ui.open("viewwindow_probe", { title = "The probe", width = 30, height = 6 })
@@ -212,58 +98,185 @@ test("a floating view moves into a window, and closing it closes the window", fu
   eq(paw.ui.focused, "arrange", "and the keyboard goes back")
 end)
 
-test("the views that can be opened in a window are those that take the keyboard", function()
-  start()
-  local names = {}
-  for _, v in ipairs(paw.canvas.openable()) do
-    names[v.name] = v.title
+test(
+  "keys and the pointer in a view's window reach it, a prompt answers on its last line, and only keyboard views open in a window",
+  function()
+    local start_options = paw.option.snapshot()
+    do
+      start()
+      seen.keys = {}
+      paw.canvas.open_view("viewwindow_probe")
+      paw.ui.focus("arrange")
+      paw.canvas.key("viewwindow_probe", "Z")
+      eq(paw.ui.focused, "viewwindow_probe", "the view has the keyboard again")
+      eq(seen.keys[#seen.keys], "Z", "and the key")
+      -- Keys from the main window go to the arrange view instead.
+      paw.frontend.act.keys("<Esc>")
+      eq(paw.ui.focused, "arrange", "the main window's keys are the arrange view's")
+    end
+    do
+      paw.option.restore(start_options)
+      start()
+      seen.mouse = {}
+      paw.canvas.open_view("viewwindow_probe")
+      paw.ui.focus("arrange")
+      paw.canvas.paint("viewwindow_probe", 400, 200, { cell = { w = 10, h = 20 } })
+      paw.canvas.pointer("viewwindow_probe", { kind = "down", x = 35, y = 45, button = "right", shift = true })
+      paw.canvas.pointer("viewwindow_probe", { kind = "move", x = 55, y = 45, button = "left" })
+      paw.canvas.pointer("viewwindow_probe", { kind = "up", x = 55, y = 45, button = "right" })
+      paw.canvas.pointer("viewwindow_probe", { kind = "double", x = 55, y = 45 })
+      paw.canvas.pointer("viewwindow_probe", { kind = "wheel", x = 5, y = 5, dx = 0, dy = -120 })
+      paw.canvas.pointer("viewwindow_probe", { kind = "wheel", x = 5, y = 5, dx = 0, dy = 120 })
+      local got = {}
+      for _, e in ipairs(seen.mouse) do
+        got[#got + 1] = string.format("%s %s %d,%d %s", e.kind, e.button, e.x, e.y, e.mods)
+      end
+      eq(
+        table.concat(got, "; "),
+        "down right 3,2 S; drag right 5,2 ; up right 5,2 ; scroll_down  0,0 ; scroll_up  0,0 ",
+        "down, drag with the button held, up, and the wheel; the double click comes as a second down and up"
+      )
+      eq(paw.ui.focused, "viewwindow_probe", "a click gives the view the keyboard")
+      seen.mouse = {}
+      paw.canvas.pointer("viewwindow_probe", { kind = "down", x = 5, y = 195, button = "left" })
+      eq(#seen.mouse, 0, "the line under the view is not the view's")
+    end
+    do
+      paw.option.restore(start_options)
+      start()
+      local answer
+      local asking = {
+        modal = true,
+        render = function(_, buf) buf:text(0, 0, "ask") end,
+        on_key = function(_, key)
+          if key == "n" then paw.ui.input({ prompt = "Name: " }, function(text) answer = text end) end
+        end,
+      }
+      paw.ui.view("viewwindow_asking", asking)
+      paw.canvas.open_view("viewwindow_asking")
+      local cell = { w = 10, h = 20 }
+      paw.canvas.key("viewwindow_asking", "n")
+      local lines =
+        painted_text(paw.canvas.paint("viewwindow_asking", 300, 100, { cell = cell, fresh = true }).ops, cell)
+      eq((lines[5] or ""):match("^Name:") ~= nil, true, "the prompt is on the last line: " .. tostring(lines[5]))
+      for _, key in ipairs({ "a", "b", "<CR>" }) do
+        paw.canvas.key("viewwindow_asking", key)
+      end
+      eq(answer, "ab", "typed in the window")
+      paw.canvas.close("viewwindow_asking")
+      paw.ui.views:remove("viewwindow_asking")
+    end
+    do
+      paw.option.restore(start_options)
+      start()
+      local names = {}
+      for _, v in ipairs(paw.canvas.openable()) do
+        names[v.name] = v.title
+      end
+      eq(names.viewwindow_probe, "Probe", "a view's own title")
+      eq(names.mixer, nil, "not the mixer, which the window has of its own")
+      eq(names.help, nil, "nor a page that needs something to show")
+      eq(names.status, nil, "nor the status line")
+      eq(names.cmdline, nil, "nor the command line")
+      local state = paw.frontend.state(-1)
+      eq(#state.modal.views > 0, true, "the frontend is told them")
+    end
   end
-  eq(names.viewwindow_probe, "Probe", "a view's own title")
-  eq(names.mixer, nil, "not the mixer, which the window has of its own")
-  eq(names.help, nil, "nor a page that needs something to show")
-  eq(names.status, nil, "nor the status line")
-  eq(names.cmdline, nil, "nor the command line")
-  local state = paw.frontend.state(-1)
-  eq(#state.modal.views > 0, true, "the frontend is told them")
-end)
+)
 
-test("a view in a window shows a prompt on its last line, and keys answer it", function()
-  start()
-  local answer
-  local asking = {
-    modal = true,
-    render = function(_, buf) buf:text(0, 0, "ask") end,
-    on_key = function(_, key)
-      if key == "n" then paw.ui.input({ prompt = "Name: " }, function(text) answer = text end) end
-    end,
-  }
-  paw.ui.view("viewwindow_asking", asking)
-  paw.canvas.open_view("viewwindow_asking")
-  local cell = { w = 10, h = 20 }
-  paw.canvas.key("viewwindow_asking", "n")
-  local lines = painted_text(paw.canvas.paint("viewwindow_asking", 300, 100, { cell = cell, fresh = true }).ops, cell)
-  eq((lines[5] or ""):match("^Name:") ~= nil, true, "the prompt is on the last line: " .. tostring(lines[5]))
-  for _, key in ipairs({ "a", "b", "<CR>" }) do
-    paw.canvas.key("viewwindow_asking", key)
+test(
+  "a view drawn by itself has its text and its groups' colours, a group's number draws as its name, and the terminal's screen stays",
+  function()
+    local start_options = paw.option.snapshot()
+    do
+      start()
+      -- In the terminal, floating: the box's inside is the view.
+      paw.ui.open("viewwindow_probe", { title = "Probe", width = 30, height = 6 })
+      local screen = api.ui_snapshot(80, 24)
+      local rect
+      for _, r in ipairs(paw.ui.rects) do
+        if r.name == "viewwindow_probe" then rect = r end
+      end
+      local snap = api.ui_view_snapshot("viewwindow_probe", rect.w, rect.h)
+      eq(snap.width .. "x" .. snap.height, rect.w .. "x" .. rect.h, "the size asked for")
+      for y = 0, rect.h - 1 do
+        local chars = {}
+        for ch in screen[rect.y + y + 1]:gmatch("[%z\1-\127\194-\244][\128-\191]*") do
+          chars[#chars + 1] = ch
+        end
+        local shown = table.concat(chars, "", rect.x + 1, math.min(#chars, rect.x + rect.w)):gsub("%s+$", "")
+        eq(row_text(snap.rows[y + 1]), shown, "row " .. y)
+      end
+      paw.ui.close()
+    end
+    do
+      paw.option.restore(start_options)
+      start()
+      local before = paw.opt.termcolors
+      paw.opt.termcolors = "256"
+      local ok, err = pcall(function()
+        local snap = api.ui_view_snapshot("viewwindow_probe", 20, 3)
+        local run = snap.rows[1][1]
+        eq(run.text, "probe ┌──┐", "the first run is the text in the group")
+        eq(run.fg .. " " .. run.bg .. " " .. run.attrs, "#123456 #fedcba 1", "in 24 bits, bold")
+        local normal = snap.rows[2][1]
+        eq(normal.fg .. " " .. normal.bg, snap.fg .. " " .. snap.bg, "plain text is in the Normal group's colours")
+        eq(#snap.rows[1], 2, "one run for the text and one for the rest of the row")
+      end)
+      paw.opt.termcolors = before
+      if not ok then error(err, 0) end
+    end
+    do
+      paw.option.restore(start_options)
+      start()
+      local id = api.hl_id("ViewWindowNumbered")
+      eq(api.hl_id("ViewWindowNumbered"), id, "a name has one number")
+      paw.ui.view("viewwindow_numbered", {
+        render = function(_, buf)
+          buf:text(0, 0, "by name", "ViewWindowNumbered")
+          buf:text(0, 1, "by number", id)
+        end,
+      })
+      -- The number was given before the group had a style.
+      paw.ui.hl("ViewWindowNumbered", { fg = "#112233" })
+      local snap = api.ui_view_snapshot("viewwindow_numbered", 20, 2)
+      eq(snap.rows[2][1].fg, "#112233", "the number draws in the group's style")
+      eq(snap.rows[1][1].fg, snap.rows[2][1].fg, "as the name does")
+      paw.ui.hl("ViewWindowNumbered", { fg = "#445566" })
+      snap = api.ui_view_snapshot("viewwindow_numbered", 20, 2)
+      eq(snap.rows[2][1].fg, "#445566", "and follows the group when the theme changes it")
+    end
+    do
+      paw.option.restore(start_options)
+      start()
+      local screen = api.ui_snapshot(80, 24)
+      local redraws = api.ui_redraws()
+      paw.canvas.open_view("viewwindow_probe")
+      eq(paw.ui.focused, "viewwindow_probe", "the view has the keyboard")
+      paw.ui.focus("arrange")
+      redraws = api.ui_redraws()
+      api.ui_view_snapshot("viewwindow_probe", 40, 10)
+      local painted = paw.canvas.paint("viewwindow_probe", 400, 200, { cell = { w = 10, h = 20 } })
+      eq(api.ui_redraws(), redraws, "no redraw is asked for by drawing it")
+      eq(table.concat(api.ui_snapshot(80, 24), "\n"), table.concat(screen, "\n"), "the terminal's screen is unchanged")
+      eq(painted_text(painted.ops, { w = 10, h = 20 })[1], "probe ┌──┐", "the window's first line")
+    end
+    do
+      paw.option.restore(start_options)
+      start()
+      local cell = paw.canvas.cell
+      paw.canvas.cell = { w = 10, h = 20 }
+      local ops = {}
+      local g = paw.canvas.Painter
+      local p = setmetatable({ ops = ops, x = 0, y = 0, width = 100, height = 100 }, g):sub(0, 0, 45, 100)
+      p:mono(-10, 0, "abcdef", { color = "#ffffff", background = "#000000", bold = true, underline = true })
+      paw.canvas.cell = cell
+      local op = ops[1]
+      eq(op[1] .. " " .. op[2] .. " " .. op[4] .. " " .. op[6], "m 0 40 bcde", "the cells inside, from the second")
+      eq(op[7] .. " " .. op[8] .. " " .. op[9], "#ffffff #000000 9", "colours and attributes")
+    end
   end
-  eq(answer, "ab", "typed in the window")
-  paw.canvas.close("viewwindow_asking")
-  paw.ui.views:remove("viewwindow_asking")
-end)
-
-test("g:mono draws a run of cells with a background, cut by whole cells", function()
-  start()
-  local cell = paw.canvas.cell
-  paw.canvas.cell = { w = 10, h = 20 }
-  local ops = {}
-  local g = paw.canvas.Painter
-  local p = setmetatable({ ops = ops, x = 0, y = 0, width = 100, height = 100 }, g):sub(0, 0, 45, 100)
-  p:mono(-10, 0, "abcdef", { color = "#ffffff", background = "#000000", bold = true, underline = true })
-  paw.canvas.cell = cell
-  local op = ops[1]
-  eq(op[1] .. " " .. op[2] .. " " .. op[4] .. " " .. op[6], "m 0 40 bcde", "the cells inside, from the second")
-  eq(op[7] .. " " .. op[8] .. " " .. op[9], "#ffffff #000000 9", "colours and attributes")
-end)
+)
 
 -- Bands ---------------------------------------------------------------------------
 

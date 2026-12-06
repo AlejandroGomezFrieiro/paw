@@ -21,103 +21,109 @@ end
 
 local function start() return T.start({ engine = true, hide = { "pianoroll", "mixer", "devices" } }) end
 
-test("the mixer's fader scale labels the rows its cap takes", function()
-  start()
-  paw.add_part({ name = "A" })
-  paw.ui.show("mixer")
-  local mixer = paw.ui.views:get("mixer")
-  api.undo_checkpoint()
-  shot(160, 60)
-  local rect
-  for _, r in ipairs(paw.ui.rects) do
-    if r.name == "mixer" then rect = r end
+test("the mixer's scale, the welcome page, the empty roll and leaving insert mode say the right things", function()
+  local start_options = paw.option.snapshot()
+  do
+    start()
+    paw.add_part({ name = "A" })
+    paw.ui.show("mixer")
+    local mixer = paw.ui.views:get("mixer")
+    api.undo_checkpoint()
+    shot(160, 60)
+    local rect
+    for _, r in ipairs(paw.ui.rects) do
+      if r.name == "mixer" then rect = r end
+    end
+    local s = mixer.geometry.strips[#mixer.geometry.strips]
+    local fx = s.x + math.floor(s.w / 2) + 1
+    for _, mark in ipairs({ 6, 0, -6, -12, -24, -48 }) do
+      paw.master.volume = mark
+      local y = rect.y + 1 + s.y + s.rows - 1 - mixer.fader_row(mark, s.rows)
+      eq(cell(rect.x + fx, y, 160, 60), paw.draw.g.fader, mark .. " dB: the cap is on its row")
+      local label = (mark > 0 and "+" or "") .. mark
+      eq(cell(rect.x + 3 - #label, y, 160, 60), label:sub(1, 1), mark .. " dB: and the scale names it there")
+    end
+    paw.master.volume = 0
   end
-  local s = mixer.geometry.strips[#mixer.geometry.strips]
-  local fx = s.x + math.floor(s.w / 2) + 1
-  for _, mark in ipairs({ 6, 0, -6, -12, -24, -48 }) do
-    paw.master.volume = mark
-    local y = rect.y + 1 + s.y + s.rows - 1 - mixer.fader_row(mark, s.rows)
-    eq(cell(rect.x + fx, y, 160, 60), paw.draw.g.fader, mark .. " dB: the cap is on its row")
-    local label = (mark > 0 and "+" or "") .. mark
-    eq(cell(rect.x + 3 - #label, y, 160, 60), label:sub(1, 1), mark .. " dB: and the scale names it there")
+  do
+    paw.option.restore(start_options)
+    start()
+    local lines = screen()
+    eq(
+      lines:find("i Enter%s+enter notes") ~= nil,
+      true,
+      "`i` `Enter` enters notes (`I` in the arrange view chooses the input)"
+    )
+    paw.ui.show("pianoroll")
+    local text = screen(140, 44)
+    local at = text:find("press Enter", 1, true)
+    eq(at ~= nil, true, "the roll asks for Enter after a space: " .. (text:match("press%S*") or "nothing"))
+    paw.ui.hide("pianoroll")
   end
-  paw.master.volume = 0
+  do
+    paw.option.restore(start_options)
+    start()
+    local t = paw.add_part({ name = "Keys" })
+    local clip = t:add_clip({ start = 0, length = 4 })
+    paw.cursor.set_part(t)
+    paw.cursor.set_beat(0)
+    api.undo_checkpoint()
+    paw.ui.views:get("pianoroll"):edit(clip)
+    paw.ui.focus("pianoroll")
+    paw.keymap.feed("i")
+    paw.keymap.feed("l")
+    paw.keymap.feed("<CR>")
+    paw.keymap.feed("l")
+    paw.keymap.feed("<Esc>")
+    eq(#clip:notes(), 2, "two notes were drawn")
+    eq(paw.ui.messages[#paw.ui.messages].text, "wrote 2 notes", "and Escape says so")
+    paw.keymap.feed("i")
+    paw.keymap.feed("<Esc>")
+    eq(paw.ui.messages[#paw.ui.messages].text, "wrote 2 notes", "an insert that wrote nothing says nothing")
+  end
 end)
 
-test("the welcome page and the empty roll name the right keys", function()
-  start()
-  local lines = screen()
-  eq(
-    lines:find("i Enter%s+enter notes") ~= nil,
-    true,
-    "`i` `Enter` enters notes (`I` in the arrange view chooses the input)"
-  )
-  paw.ui.show("pianoroll")
-  local text = screen(140, 44)
-  local at = text:find("press Enter", 1, true)
-  eq(at ~= nil, true, "the roll asks for Enter after a space: " .. (text:match("press%S*") or "nothing"))
-  paw.ui.hide("pianoroll")
-end)
-
-test("leaving insert mode says how many notes were written", function()
-  start()
-  local t = paw.add_part({ name = "Keys" })
-  local clip = t:add_clip({ start = 0, length = 4 })
-  paw.cursor.set_part(t)
-  paw.cursor.set_beat(0)
-  api.undo_checkpoint()
-  paw.ui.views:get("pianoroll"):edit(clip)
-  paw.ui.focus("pianoroll")
-  paw.keymap.feed("i")
-  paw.keymap.feed("l")
-  paw.keymap.feed("<CR>")
-  paw.keymap.feed("l")
-  paw.keymap.feed("<Esc>")
-  eq(#clip:notes(), 2, "two notes were drawn")
-  eq(paw.ui.messages[#paw.ui.messages].text, "wrote 2 notes", "and Escape says so")
-  paw.keymap.feed("i")
-  paw.keymap.feed("<Esc>")
-  eq(paw.ui.messages[#paw.ui.messages].text, "wrote 2 notes", "an insert that wrote nothing says nothing")
-end)
-
-test("the device picker lists instruments first on a part without one, effects on a part with one", function()
-  start()
-  local library = paw.fx.library()
-  local kept = { library.favourites, library.recent }
-  library.favourites, library.recent = {}, {}
-  local t = paw.add_part({ name = "Empty" })
-  paw.cursor.set_part(t)
-  local items = paw.pick.sources:get("devices").items()
-  eq(items[1].category, "instrument", "a part with nothing in it is offered instruments first")
-  eq(paw.fx.preferred(t.id), "instrument", "that is what `preferred` says")
-  t:add_device("synth")
-  items = paw.pick.sources:get("devices").items()
-  eq(items[1].category, "effect", "once it has one, effects come first")
-  eq(paw.fx.preferred(0), "effect", "and the master wants effects")
-  library.favourites, library.recent = kept[1], kept[2]
-end)
-
-test("the send picker lists returns before parts that play an instrument, and a new send starts at -12 dB", function()
-  start()
-  local source = paw.add_part({ name = "Source" })
-  local synth = paw.add_part({ name = "Synth" })
-  synth:add_device("synth")
-  local verb = paw.add_part({ name = "Verb" })
-  verb:add_device("reverb")
-  paw.cursor.set_part(source)
-  local seen
-  local pick = paw.pick
-  paw.pick = setmetatable({}, { __index = pick, __call = function(_, spec) seen = spec end })
-  paw.commands.run("send")
-  paw.pick = pick
-  eq(seen.items[1].name, "Verb", "the return is first")
-  eq(seen.items[2].name, "Synth", "the instrument after it")
-  paw.commands.run("send", { "Verb" })
-  eq(source:get().sends[1].level, -12, "a send starts at -12 dB")
-  paw.opt.send_level = -3
-  paw.commands.run("send", { "Synth" })
-  eq(source:get().sends[2].level, -3, "or at what `send_level` says")
-  paw.opt.send_level = -12
+test("the device and send pickers list what fits first, and a new send starts at -12 dB", function()
+  local start_options = paw.option.snapshot()
+  do
+    start()
+    local library = paw.fx.library()
+    local kept = { library.favourites, library.recent }
+    library.favourites, library.recent = {}, {}
+    local t = paw.add_part({ name = "Empty" })
+    paw.cursor.set_part(t)
+    local items = paw.pick.sources:get("devices").items()
+    eq(items[1].category, "instrument", "a part with nothing in it is offered instruments first")
+    eq(paw.fx.preferred(t.id), "instrument", "that is what `preferred` says")
+    t:add_device("synth")
+    items = paw.pick.sources:get("devices").items()
+    eq(items[1].category, "effect", "once it has one, effects come first")
+    eq(paw.fx.preferred(0), "effect", "and the master wants effects")
+    library.favourites, library.recent = kept[1], kept[2]
+  end
+  do
+    paw.option.restore(start_options)
+    start()
+    local source = paw.add_part({ name = "Source" })
+    local synth = paw.add_part({ name = "Synth" })
+    synth:add_device("synth")
+    local verb = paw.add_part({ name = "Verb" })
+    verb:add_device("reverb")
+    paw.cursor.set_part(source)
+    local seen
+    local pick = paw.pick
+    paw.pick = setmetatable({}, { __index = pick, __call = function(_, spec) seen = spec end })
+    paw.commands.run("send")
+    paw.pick = pick
+    eq(seen.items[1].name, "Verb", "the return is first")
+    eq(seen.items[2].name, "Synth", "the instrument after it")
+    paw.commands.run("send", { "Verb" })
+    eq(source:get().sends[1].level, -12, "a send starts at -12 dB")
+    paw.opt.send_level = -3
+    paw.commands.run("send", { "Synth" })
+    eq(source:get().sends[2].level, -3, "or at what `send_level` says")
+    paw.opt.send_level = -12
+  end
 end)
 
 test(":messages keeps every message and lists the newest last", function()

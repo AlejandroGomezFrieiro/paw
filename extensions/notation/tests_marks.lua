@@ -66,6 +66,7 @@ end
 -- Notation edits follow the marks --------------------------------------------------------------------
 
 test("marks follow: a note entered or moved takes the dynamic where it lands, and a roll edit is left alone", function()
+  local start_options = paw.option.snapshot()
   do
     local view, clip = dynamics()
     eq(vel(clip), "52 52 52 52", "bar 1 is p")
@@ -87,6 +88,7 @@ test("marks follow: a note entered or moved takes the dynamic where it lands, an
     )
   end
   do
+    paw.option.restore(start_options)
     local view, clip = dynamics()
     -- The roll gives the first note its own velocity; moving another note in notation leaves it be.
     clip:set_note(1, { velocity = 33 })
@@ -105,6 +107,7 @@ test("marks follow: a note entered or moved takes the dynamic where it lands, an
     eq(clip:notes()[2].velocity, 52, "a note moved within its p is still p")
   end
   do
+    paw.option.restore(start_options)
     local view, clip = dynamics()
     clip:set_note(2, { velocity = 33, length = 0.25 })
     clip:set_note(3, { pitch = 67 })

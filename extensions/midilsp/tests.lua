@@ -71,38 +71,45 @@ local function fifths()
   return upper
 end
 
-test("midilsp: the engine is found from the option, then the environment", function()
-  start()
-  local saved = paw.opt.midilsp_cmd
-  paw.opt.midilsp_cmd = "/opt/engine --rules /r"
-  eq(table.concat(midilsp.engine(), " "), "/opt/engine --rules /r", "the option, as words")
-  midilsp.configure()
-  eq(
-    table.concat(paw.lsp.configs:get("midi-lsp").cmd(), " "),
-    "/opt/engine --rules /r --stdio",
-    "the language role on stdio"
-  )
-  eq(
-    table.concat(paw.lsp.configs:get("midi-lsp-suggest").cmd(), " "),
-    "/opt/engine --rules /r --role suggest --stdio",
-    "and the suggestion role"
-  )
-  paw.opt.midilsp_cmd = saved
-  local text = {}
-  for _, line in ipairs(midilsp.info_lines()) do
-    text[#text + 1] = type(line) == "table" and line.text or line
+test("midilsp: the engine is found from the option, and settings are kept and sent as it takes them", function()
+  local start_options = paw.option.snapshot()
+  do
+    start()
+    local saved = paw.opt.midilsp_cmd
+    paw.opt.midilsp_cmd = "/opt/engine --rules /r"
+    eq(table.concat(midilsp.engine(), " "), "/opt/engine --rules /r", "the option, as words")
+    midilsp.configure()
+    eq(
+      table.concat(paw.lsp.configs:get("midi-lsp").cmd(), " "),
+      "/opt/engine --rules /r --stdio",
+      "the language role on stdio"
+    )
+    eq(
+      table.concat(paw.lsp.configs:get("midi-lsp-suggest").cmd(), " "),
+      "/opt/engine --rules /r --role suggest --stdio",
+      "and the suggestion role"
+    )
+    paw.opt.midilsp_cmd = saved
+    local text = {}
+    for _, line in ipairs(midilsp.info_lines()) do
+      text[#text + 1] = type(line) == "table" and line.text or line
+    end
+    eq(table.concat(text, "\n"):find("preset default", 1, true) ~= nil, true, ":midilsp shows the settings")
   end
-  eq(table.concat(text, "\n"):find("preset default", 1, true) ~= nil, true, ":midilsp shows the settings")
-end)
-
-test("midilsp: settings are kept with the project and sent as the engine takes them", function()
-  start()
-  midilsp.set_rule("parallel-perfect", false)
-  eq(api.project_get().meta.midilsp.rules["parallel-perfect"], false, "kept in the project")
-  local s = paw.lsp.configs:get("midi-lsp").settings
-  eq(s.preset .. " " .. tostring(s.rules["parallel-perfect"].enabled), "default false", "as the engine's configuration")
-  midilsp.set_preset("strict-counterpoint")
-  eq(midilsp.settings().preset, "strict-counterpoint", "a preset")
+  do
+    paw.option.restore(start_options)
+    start()
+    midilsp.set_rule("parallel-perfect", false)
+    eq(api.project_get().meta.midilsp.rules["parallel-perfect"], false, "kept in the project")
+    local s = paw.lsp.configs:get("midi-lsp").settings
+    eq(
+      s.preset .. " " .. tostring(s.rules["parallel-perfect"].enabled),
+      "default false",
+      "as the engine's configuration"
+    )
+    midilsp.set_preset("strict-counterpoint")
+    eq(midilsp.settings().preset, "strict-counterpoint", "a preset")
+  end
 end)
 
 test("midilsp: Problems lists every namespace's diagnostics with their fixes, and applies one", function()

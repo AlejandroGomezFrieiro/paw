@@ -458,6 +458,7 @@ test("musicxml: a lead sheet keeps its pickup, chord symbols, lyrics in verses, 
 end)
 
 test("musicxml: key, clef and time changes, repeats, endings and barlines are on their bars", function()
+  local start_options = paw.option.snapshot()
   do
     local mx = load()
     local text = describe(assert(mx.parse(CHANGES)).parts[1].score)
@@ -468,6 +469,7 @@ test("musicxml: key, clef and time changes, repeats, endings and barlines are on
     eq(text:find("m5 meter 8/8(3+3+2) clef 1=treble8", 1, true) ~= nil, true, "3+3+2/8 in the guitar's clef")
   end
   do
+    paw.option.restore(start_options)
     local mx = load()
     local text = describe(assert(mx.parse(REPEATS)).parts[1].score)
     eq(text:find("m1 meter 2/4 repeat_start true", 1, true) ~= nil, true, "the repeat starts:\n" .. text)
@@ -639,6 +641,7 @@ test("musicxml: grace notes play before the beat or on it, and a pickup's clip s
 end)
 
 test("musicxml: :notation.export writes the score clip back, all the parts, and LilyPond with its changes", function()
+  local start_options = paw.option.snapshot()
   do
     fresh()
     local mx = load()
@@ -663,6 +666,7 @@ test("musicxml: :notation.export writes the score clip back, all the parts, and 
     eq(describe(both.parts[2].score):find("s1v1: E2/1:1", 1, true) ~= nil, true, "the bass's whole note")
   end
   do
+    paw.option.restore(start_options)
     local mx = load()
     local ly = require("notation.lilypond")
     local function lily(text)

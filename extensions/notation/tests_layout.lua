@@ -251,6 +251,7 @@ test(
 )
 
 test("notation layout: systems break balanced, and a tie into a new system starts after the clef and key", function()
+  local start_options = paw.option.snapshot()
   do
     load()
     local breaks = require("notation.breaks")
@@ -286,6 +287,7 @@ test("notation layout: systems break balanced, and a tie into a new system start
     end
   end
   do
+    paw.option.restore(start_options)
     local view = score({ N(67, 0, 4), N(69, 4, 8), N(71, 12, 4) }, 16)
     paw.commands.exec("notation.bars-per-system 2")
     local eng = paint(view)

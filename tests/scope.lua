@@ -267,6 +267,7 @@ test("a part added in a scope goes into its group; one undo tree", function()
 end)
 
 test("in a scope Ex ranges, :g, :s and paw://parts see only its parts, and writing it leaves the rest alone", function()
+  local start_options = paw.option.snapshot()
   do
     start()
     local o = orchestra()
@@ -290,6 +291,7 @@ test("in a scope Ex ranges, :g, :s and paw://parts see only its parts, and writi
     reset()
   end
   do
+    paw.option.restore(start_options)
     start()
     local o = orchestra()
     -- A buffer an earlier test read is forgotten, so that this one reads afresh.
@@ -892,6 +894,7 @@ test(
 )
 
 test("freezing is one undo step saved with the project; :freeze, :unfreeze, and an edit asks to unfreeze", function()
+  local start_options = paw.option.snapshot()
   do
     start()
     local t = synth("Pad", 55)
@@ -930,6 +933,7 @@ test("freezing is one undo step saved with the project; :freeze, :unfreeze, and 
     reset()
   end
   do
+    paw.option.restore(start_options)
     start()
     local t = synth("Keys", 64)
     paw.cursor.set_part(t)

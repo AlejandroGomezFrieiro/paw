@@ -116,6 +116,7 @@ test(
 )
 
 test("popover: completion, its own history, the prompt at the caret, and in visual mode for the selection", function()
+  local start_options = paw.option.snapshot()
   do
     song(scale())
     keys("<localleader>dm")
@@ -133,6 +134,7 @@ test("popover: completion, its own history, the prompt at the caret, and in visu
     keys("<Esc>")
   end
   do
+    paw.option.restore(start_options)
     local view = song(scale())
     keys("<localleader>dmf<CR>")
     view:set(nil, 3)
@@ -151,6 +153,7 @@ test("popover: completion, its own history, the prompt at the caret, and in visu
     keys("<Esc>")
   end
   do
+    paw.option.restore(start_options)
     local view, clip = song(scale())
     view:set(nil, 0)
     keys("v3l<localleader>dmp<lt>f<CR>")
@@ -173,6 +176,7 @@ test("popover: completion, its own history, the prompt at the caret, and in visu
 end)
 
 test("popover: hairpins end where the last note ends and reach the next dynamic; sfz, fp and subito play", function()
+  local start_options = paw.option.snapshot()
   do
     local view, clip = song(scale())
     view:set(nil, 3)
@@ -188,6 +192,7 @@ test("popover: hairpins end where the last note ends and reach the next dynamic;
     eq(#marks_of(clip, "hairpin"), 1, "one hairpin between")
   end
   do
+    paw.option.restore(start_options)
     local view, clip = song(scale())
     view:set(nil, 6)
     keys("<localleader>df<CR>")
@@ -200,6 +205,7 @@ test("popover: hairpins end where the last note ends and reach the next dynamic;
     eq(midi.at_of(sc, D.frame(sc), pin.to) / D.Q, 6, "to the f on beat 7")
   end
   do
+    paw.option.restore(start_options)
     local view, clip = song(scale())
     keys("<localleader>dp<CR>")
     view:set(nil, 2)
@@ -248,6 +254,7 @@ test("score motions: e stands on the last cell of the note, ve ends there, and d
 end)
 
 test("popover: Ctrl-o in insert mode, a dot, @: and the leader dot repeat it, and Ex ranges say the same", function()
+  local start_options = paw.option.snapshot()
   do
     local _, clip = song(nil)
     keys("icd<C-o><localleader>dpp<CR>")
@@ -262,6 +269,7 @@ test("popover: Ctrl-o in insert mode, a dot, @: and the leader dot repeat it, an
     keys("<Esc>")
   end
   do
+    paw.option.restore(start_options)
     local view, clip = song(scale())
     keys("<localleader>dp<CR>")
     view:set(nil, 4)
@@ -277,6 +285,7 @@ test("popover: Ctrl-o in insert mode, a dot, @: and the leader dot repeat it, an
     eq(#marks_of(clip, "dynamic"), 4, "Enter writes it")
   end
   do
+    paw.option.restore(start_options)
     local _, clip = song(scale())
     keys(":2notation.dyn f<CR>")
     local sc = score_of(clip)
@@ -294,6 +303,7 @@ end)
 -- The popovers ------------------------------------------------------------------------------
 
 test("popover: tempo marks, time signatures, key changes and clef changes at a bar", function()
+  local start_options = paw.option.snapshot()
   do
     local view, clip = song(scale())
     keys("<localleader>tAllegro q=132<CR>")
@@ -317,6 +327,7 @@ test("popover: tempo marks, time signatures, key changes and clef changes at a b
     eq(paw.tempo.at(2), 132, "undone with the mark")
   end
   do
+    paw.option.restore(start_options)
     local view, clip = song(scale())
     local before = {}
     for i, n in ipairs(clip:notes()) do
@@ -345,6 +356,7 @@ test("popover: tempo marks, time signatures, key changes and clef changes at a b
     eq(score_of(clip).measures[1].meter[1] .. "/" .. score_of(clip).measures[1].meter[2], "4/4", "undone")
   end
   do
+    paw.option.restore(start_options)
     local view, clip = song(scale(), 12)
     view:set(nil, 4)
     keys("<localleader>kEb<CR>")
@@ -374,6 +386,7 @@ test("popover: tempo marks, time signatures, key changes and clef changes at a b
     eq(screen():find("♮", 1, true) ~= nil, true, "its naturals are drawn")
   end
   do
+    paw.option.restore(start_options)
     local view, clip = song(scale(), 8)
     view:set(nil, 4)
     keys("<localleader>Cbass<CR>")
@@ -390,6 +403,7 @@ test("popover: tempo marks, time signatures, key changes and clef changes at a b
 end)
 
 test("popover: barlines, repeats, endings, text, rehearsal marks, techniques, ornaments and fermatas", function()
+  local start_options = paw.option.snapshot()
   do
     local view, clip = song(scale(), 16)
     view:set(nil, 2)
@@ -409,6 +423,7 @@ test("popover: barlines, repeats, endings, text, rehearsal marks, techniques, or
     eq(score_of(clip).measures[4].volta, 2, "a second ending")
   end
   do
+    paw.option.restore(start_options)
     local view, clip = song(scale(), 16)
     keys("<localleader>Xdolce<CR>")
     eq(marks_of(clip, "text")[1].value, "dolce", "text")
@@ -427,6 +442,7 @@ test("popover: barlines, repeats, endings, text, rehearsal marks, techniques, or
     eq(marks_of(clip, "technique")[1].value, "pizz.", "a technique")
   end
   do
+    paw.option.restore(start_options)
     local view, clip = song(scale(), 8)
     keys("<localleader>otr<CR>")
     local D = require("notation.doc")
@@ -447,6 +463,7 @@ test("popover: barlines, repeats, endings, text, rehearsal marks, techniques, or
 end)
 
 test("popover: intervals, tuplets and a selection into another voice", function()
+  local start_options = paw.option.snapshot()
   do
     local view, clip = song({ N(60, 0, 1), N(62, 1, 1), N(64, 2, 1) }, 4)
     keys("v2l<localleader>i3<CR>")
@@ -467,6 +484,7 @@ test("popover: intervals, tuplets and a selection into another voice", function(
     eq(top, 72, "a perfect fifth above F4")
   end
   do
+    paw.option.restore(start_options)
     local view, clip = song(nil, 4)
     keys("i<C-o><localleader>35<CR>")
     eq(view.tuplet and view.tuplet[1], 5, "entering quintuplets")
@@ -484,6 +502,7 @@ test("popover: intervals, tuplets and a selection into another voice", function(
     eq(layout.measures[1].staves[1][1].tuplet ~= nil, true, "the beat as a triplet")
   end
   do
+    paw.option.restore(start_options)
     local view, clip = song({ N(67, 0, 1), N(69, 1, 1) }, 4)
     view:set(nil, 0)
     keys("vl<localleader>v2<CR>")
@@ -498,6 +517,7 @@ test("popover: intervals, tuplets and a selection into another voice", function(
 end)
 
 test("popover: lyrics and chord symbols go on with Space and Tab", function()
+  local start_options = paw.option.snapshot()
   do
     local view, clip = song(scale(), 8)
     keys("<localleader>lHal-le-lu<Space>jah<CR>")
@@ -520,6 +540,7 @@ test("popover: lyrics and chord symbols go on with Space and Tab", function()
     eq(shown:find("men", 1, true) ~= nil, true, "drawn:\n" .. shown)
   end
   do
+    paw.option.restore(start_options)
     local view, clip = song({ N(60, 0, 2), N(64, 0, 2), N(67, 0, 2) }, 4)
     keys("<localleader>qCmaj7<Space>G/B<CR>")
     local list = marks_of(clip, "chord")
@@ -538,6 +559,7 @@ test("popover: lyrics and chord symbols go on with Space and Tab", function()
 end)
 
 test("popover: the engraved page draws the popover at the caret and what the popovers wrote", function()
+  local start_options = paw.option.snapshot()
   do
     song(scale())
     keys("<localleader>dmp")
@@ -552,6 +574,7 @@ test("popover: the engraved page draws the popover at the caret and what the pop
     keys("<Esc>")
   end
   do
+    paw.option.restore(start_options)
     local view = song(scale(), 16)
     keys("<localleader>tAllegro q=132<CR>")
     keys("<localleader>r<CR>")

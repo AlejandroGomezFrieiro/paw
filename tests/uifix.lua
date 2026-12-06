@@ -102,58 +102,6 @@ test("a command of a bundled extension that is not loaded says how to load it, a
   eq(last_message():find("no bundled extension", 1, true) ~= nil, true, last_message())
 end)
 
-test(
-  "panels stacked under the arrange view leave it a third of the rows, and the notation view at most half",
-  function()
-    fresh()
-    if not paw.ext.loaded.notation then paw.ext.load("extensions/notation") end
-    local function heights()
-      local out = {}
-      for _, r in ipairs(paw.ui.arrange(160, 45)) do
-        if r.win then out[r.name] = r.h end
-      end
-      return out
-    end
-    -- The panels' places stacked under the arrange view, the whole width.
-    paw.layout.restore({
-      {
-        layout = {
-          dir = "v",
-          "arrange",
-          { view = "roll", hidden = true, weight = 2 },
-          { view = "notation", hidden = true, weight = 2 },
-          { view = "mixer", hidden = true, weight = 0.5, min = 14 },
-        },
-      },
-    })
-    paw.ui.show("pianoroll")
-    paw.ui.show("notation")
-    paw.ui.show("mixer")
-    local h = heights()
-    local total = h.arrange + h.pianoroll + h.notation + h.mixer
-    eq(h.arrange >= math.floor(total / 3), true, "the arrange view keeps a third: " .. h.arrange .. " of " .. total)
-    eq(h.notation <= math.floor(total / 2), true, "the notation view is at most half: " .. h.notation)
-    paw.ui.hide("pianoroll")
-    h = heights()
-    total = h.arrange + h.notation + h.mixer
-    eq(
-      h.arrange >= math.floor(total / 3) and h.notation <= math.floor(total / 2),
-      true,
-      "three views: arrange " .. h.arrange .. ", notation " .. h.notation .. ", mixer " .. h.mixer
-    )
-    paw.ui.hide("mixer")
-    h = heights()
-    eq(h.arrange < h.notation, true, "with only two, the notation view keeps the larger share it had")
-    paw.cmd("view.equal")
-    paw.ui.show("mixer")
-    h = heights()
-    total = h.arrange + h.notation + h.mixer
-    eq(h.arrange >= math.floor(total / 3) - 1, true, "after `Ctrl-w =` the arrange view still has its third")
-    paw.ui.hide("notation")
-    paw.ui.hide("mixer")
-  end
-)
-
 test("in insert mode a message goes beside the key line instead of hiding it", function()
   fresh()
   paw.keymap.feed("<Esc><Esc>")
@@ -171,57 +119,112 @@ test("in insert mode a message goes beside the key line instead of hiding it", f
   eq(rows[#rows]:find("a message long", 1, true), nil, "gone with the message")
 end)
 
-test("the arrange view draws a volume curve only on the part the cursor is on", function()
-  fresh()
-  local pad = paw.add_part({ name = "Pad" })
-  local lead = paw.add_part({ name = "Lead" })
-  lead:add_clip({ start = 0, length = 2, name = "tune", notes = { { pitch = 60, start = 0, length = 1 } } })
-  pad:automate("volume"):set_points({ { beat = 0, value = -12 }, { beat = 8, value = 0 } })
-  paw.cursor.set_part(lead)
-  paw.ui.focus("arrange")
-  local braille = "[\240][\159][\172-\175]"
-  eq(screen():find(braille) == nil, true, "no curve on a part the cursor is not on")
-  paw.cursor.set_part(pad)
-  eq(screen():find(braille) ~= nil, true, "the curve of the part the cursor is on")
-end)
-
-test("dd on a part names it in the removal of its devices, and the clips above draw their notes as they are", function()
-  fresh()
-  local lead = paw.add_part({ name = "Lead" })
-  local pad = paw.add_part({ name = "Pad" })
-  local tune =
-    lead:add_clip({ start = 0, length = 4, name = "tune", notes = { { pitch = 60, start = 0, length = 1 } } })
-  pad:add_device("synth")
-  paw.flush()
-  api.undo_checkpoint()
-  paw.cursor.set_part(lead)
-  paw.ui.focus("arrange")
-  -- The rows under the clip's name: its small piano roll.
-  local function roll()
-    local lines = api.ui_snapshot(160, 48)
-    for i, line in ipairs(lines) do
-      if line:find("tune", 1, true) then return table.concat(lines, "\n", i + 1, i + 2) end
+test(
+  "the arrange view draws the volume curve only on the cursor's part, panels leave it a third, and dd names the part",
+  function()
+    local start_options = paw.option.snapshot()
+    do
+      fresh()
+      if not paw.ext.loaded.notation then paw.ext.load("extensions/notation") end
+      local function heights()
+        local out = {}
+        for _, r in ipairs(paw.ui.arrange(160, 45)) do
+          if r.win then out[r.name] = r.h end
+        end
+        return out
+      end
+      -- The panels' places stacked under the arrange view, the whole width.
+      paw.layout.restore({
+        {
+          layout = {
+            dir = "v",
+            "arrange",
+            { view = "roll", hidden = true, weight = 2 },
+            { view = "notation", hidden = true, weight = 2 },
+            { view = "mixer", hidden = true, weight = 0.5, min = 14 },
+          },
+        },
+      })
+      paw.ui.show("pianoroll")
+      paw.ui.show("notation")
+      paw.ui.show("mixer")
+      local h = heights()
+      local total = h.arrange + h.pianoroll + h.notation + h.mixer
+      eq(h.arrange >= math.floor(total / 3), true, "the arrange view keeps a third: " .. h.arrange .. " of " .. total)
+      eq(h.notation <= math.floor(total / 2), true, "the notation view is at most half: " .. h.notation)
+      paw.ui.hide("pianoroll")
+      h = heights()
+      total = h.arrange + h.notation + h.mixer
+      eq(
+        h.arrange >= math.floor(total / 3) and h.notation <= math.floor(total / 2),
+        true,
+        "three views: arrange " .. h.arrange .. ", notation " .. h.notation .. ", mixer " .. h.mixer
+      )
+      paw.ui.hide("mixer")
+      h = heights()
+      eq(h.arrange < h.notation, true, "with only two, the notation view keeps the larger share it had")
+      paw.cmd("view.equal")
+      paw.ui.show("mixer")
+      h = heights()
+      total = h.arrange + h.notation + h.mixer
+      eq(h.arrange >= math.floor(total / 3) - 1, true, "after `Ctrl-w =` the arrange view still has its third")
+      paw.ui.hide("notation")
+      paw.ui.hide("mixer")
+    end
+    do
+      paw.option.restore(start_options)
+      fresh()
+      local pad = paw.add_part({ name = "Pad" })
+      local lead = paw.add_part({ name = "Lead" })
+      lead:add_clip({ start = 0, length = 2, name = "tune", notes = { { pitch = 60, start = 0, length = 1 } } })
+      pad:automate("volume"):set_points({ { beat = 0, value = -12 }, { beat = 8, value = 0 } })
+      paw.cursor.set_part(lead)
+      paw.ui.focus("arrange")
+      local braille = "[\240][\159][\172-\175]"
+      eq(screen():find(braille) == nil, true, "no curve on a part the cursor is not on")
+      paw.cursor.set_part(pad)
+      eq(screen():find(braille) ~= nil, true, "the curve of the part the cursor is on")
+    end
+    do
+      paw.option.restore(start_options)
+      fresh()
+      local lead = paw.add_part({ name = "Lead" })
+      local pad = paw.add_part({ name = "Pad" })
+      local tune =
+        lead:add_clip({ start = 0, length = 4, name = "tune", notes = { { pitch = 60, start = 0, length = 1 } } })
+      pad:add_device("synth")
+      paw.flush()
+      api.undo_checkpoint()
+      paw.cursor.set_part(lead)
+      paw.ui.focus("arrange")
+      -- The rows under the clip's name: its small piano roll.
+      local function roll()
+        local lines = api.ui_snapshot(160, 48)
+        for i, line in ipairs(lines) do
+          if line:find("tune", 1, true) then return table.concat(lines, "\n", i + 1, i + 2) end
+        end
+      end
+      local before = roll()
+      local parts = {}
+      local off = paw.on("device.removed", function(e) parts[#parts + 1] = e.part end)
+      paw.keymap.feed("<Esc>jdd")
+      paw.flush()
+      paw.off(off)
+      eq(#api.part_list(), 1, "the part the cursor was on is gone")
+      eq(table.concat(parts, " "), tostring(pad.id), "the device's part is named")
+      paw.keymap.feed("u")
+      paw.flush()
+      eq(roll(), before, "the part back: the roll as it was")
+      -- The clip's notes change: its small roll draws them, not what was kept.
+      api.clip_set_notes(tune.id, { { pitch = 60, start = 2, length = 1 } })
+      paw.flush()
+      eq(roll() ~= before, true, "the moved note is drawn where it is now")
+      paw.keymap.feed("u")
+      paw.flush()
+      eq(roll(), before, "and back")
     end
   end
-  local before = roll()
-  local parts = {}
-  local off = paw.on("device.removed", function(e) parts[#parts + 1] = e.part end)
-  paw.keymap.feed("<Esc>jdd")
-  paw.flush()
-  paw.off(off)
-  eq(#api.part_list(), 1, "the part the cursor was on is gone")
-  eq(table.concat(parts, " "), tostring(pad.id), "the device's part is named")
-  paw.keymap.feed("u")
-  paw.flush()
-  eq(roll(), before, "the part back: the roll as it was")
-  -- The clip's notes change: its small roll draws them, not what was kept.
-  api.clip_set_notes(tune.id, { { pitch = 60, start = 2, length = 1 } })
-  paw.flush()
-  eq(roll() ~= before, true, "the moved note is drawn where it is now")
-  paw.keymap.feed("u")
-  paw.flush()
-  eq(roll(), before, "and back")
-end)
+)
 
 test(
   "a picker's pane stops saying it is off the moment hearing is turned on, and marks what plays with a note",

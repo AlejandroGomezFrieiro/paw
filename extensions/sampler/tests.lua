@@ -66,30 +66,33 @@ end
 
 -- Without the plugin -------------------------------------------------------------
 
-test("sampler: instruments are found in the library folders, by name, format and folder", function()
-  local s = load()
-  local root = T.scratch .. "/sampler-library"
-  os.execute("mkdir -p '" .. root .. "/Strings/Violins' '" .. root .. "/.hidden'")
-  write(root .. "/Strings/Violins/Violins KS.sfz", "<region> sample=*sine\n")
-  write(root .. "/Strings/Cello.dspreset", "<DecentSampler/>\n")
-  write(root .. "/Strings/notes.txt", "")
-  write(root .. "/.hidden/Secret.sfz", "")
-  local found = s.instruments({ root })
-  eq(#found, 2, "two instruments")
-  eq(found[1].name .. "|" .. found[1].format .. "|" .. found[1].folder, "Cello|dspreset|Strings", "the first")
-  eq(found[2].name .. "|" .. found[2].folder, "Violins KS|Strings/Violins", "the second")
-end)
-
-test("sampler: an instrument is summed up by name, format and articulations", function()
-  local s = load()
-  eq(
-    s.summary({ name = "Violins", format = "sfz", articulations = { {}, {}, {} } }),
-    "Violins · SFZ · 3 articulations",
-    "with articulations"
-  )
-  eq(s.summary({ name = "Piano", format = "dspreset", articulations = {} }), "Piano · Decent Sampler", "without")
-  eq(s.summary({ name = "", path = "", articulations = {} }), "no instrument yet", "empty")
-  eq(s.summary({ path = "/x.sfz", error = "missing" }), "cannot read /x.sfz", "missing")
+test("sampler: instruments are found in the library and summed up by name, format and articulations", function()
+  local start_options = paw.option.snapshot()
+  do
+    local s = load()
+    local root = T.scratch .. "/sampler-library"
+    os.execute("mkdir -p '" .. root .. "/Strings/Violins' '" .. root .. "/.hidden'")
+    write(root .. "/Strings/Violins/Violins KS.sfz", "<region> sample=*sine\n")
+    write(root .. "/Strings/Cello.dspreset", "<DecentSampler/>\n")
+    write(root .. "/Strings/notes.txt", "")
+    write(root .. "/.hidden/Secret.sfz", "")
+    local found = s.instruments({ root })
+    eq(#found, 2, "two instruments")
+    eq(found[1].name .. "|" .. found[1].format .. "|" .. found[1].folder, "Cello|dspreset|Strings", "the first")
+    eq(found[2].name .. "|" .. found[2].folder, "Violins KS|Strings/Violins", "the second")
+  end
+  do
+    paw.option.restore(start_options)
+    local s = load()
+    eq(
+      s.summary({ name = "Violins", format = "sfz", articulations = { {}, {}, {} } }),
+      "Violins · SFZ · 3 articulations",
+      "with articulations"
+    )
+    eq(s.summary({ name = "Piano", format = "dspreset", articulations = {} }), "Piano · Decent Sampler", "without")
+    eq(s.summary({ name = "", path = "", articulations = {} }), "no instrument yet", "empty")
+    eq(s.summary({ path = "/x.sfz", error = "missing" }), "cannot read /x.sfz", "missing")
+  end
 end)
 
 test("sampler: the phrase a picker plays stays inside the instrument's range", function()

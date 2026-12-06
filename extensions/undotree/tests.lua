@@ -2,7 +2,7 @@
 local T = ...
 local paw = require("paw")
 local api = paw.api
-local test, eq, near = T.test, T.eq, T.near
+local test, eq = T.test, T.eq
 
 local function ext()
   if not paw.ext.loaded.undotree then paw.ext.load("extensions/undotree") end
@@ -59,11 +59,16 @@ test("undotree: undo then edit keeps the old branch reachable", function()
   eq(names(t), "new", "the new clip")
   eq(api.undo_goto(999999), false, "no such state")
   -- A state knows when it was made and what made it.
+  local before = os.time()
   paw.cmd("part.add", { "Cmd" })
   api.undo_checkpoint()
   local last = ext().tree().by_id[api.undo_current()]
   eq(last.label, "Add a part below the cursor", "the command's description is the label")
-  near(last.time, os.time(), 5, "made now")
+  eq(
+    math.floor(last.time) >= before and math.floor(last.time) <= os.time(),
+    true,
+    "made between the command and now: " .. last.time
+  )
   paw.ui.focus("arrange")
   paw._kernel.key("O")
   api.undo_checkpoint()

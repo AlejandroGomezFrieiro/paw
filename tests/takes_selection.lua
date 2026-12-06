@@ -64,95 +64,111 @@ for _, case in ipairs(selections) do
   )
 end
 
-T.test("]t and [t over a selection step the take of each clip with takes, as one undo step", function()
-  local a, b = parts_with_takes()
-  T.keys("Vjj]t")
-  eq(paw.keymap.mode, "n", "visual mode ends")
-  eq({ clip_of(a):notes()[1].pitch, clip_of(b):notes()[1].pitch }, { 60, 60 }, "both play take 1")
-  eq(message(), "played the next take of 2 clips", "the message counts the clips")
-  T.keys("u")
-  eq({ clip_of(a):notes()[1].pitch, clip_of(b):notes()[1].pitch }, { 72, 72 }, "one u undoes both")
-  paw.cursor.set_part(a)
-  T.keys("Vjj[t")
-  eq({ clip_of(a):notes()[1].pitch, clip_of(b):notes()[1].pitch }, { 60, 60 }, "[t steps back round")
-end)
-
-T.test(":take 1 over a selection plays take 1 in each clip, and counts the clips that lack it", function()
-  local a, b = parts_with_takes()
-  api.clip_take_new(clip_of(b).id, "b3", "b4")
-  T.keys("Vjj:take 3<CR>")
-  eq(message(), "1 clip has no take 3", "the clips without take 3 are counted")
-  eq(select(2, paw.takes.count(clip_of(b).id)), 3, "B plays its third take")
-  eq(select(2, paw.takes.count(clip_of(a).id)), 2, "A plays as it did")
-end)
-
-T.test(":take.remove over a selection throws away the playing take of each clip with takes", function()
-  local a, b = parts_with_takes()
-  T.keys("Vjj:take.remove<CR>")
-  eq({ takes_of(a), takes_of(b) }, { 1, 1 }, "one take is left in each")
-  eq(clip_of(a):notes()[1].pitch, 60, "the other take plays")
-  eq(message(), "threw away the playing take of 2 clips", "the message counts the clips")
-  T.keys("u")
-  eq({ takes_of(a), takes_of(b) }, { 2, 2 }, "one u brings both back")
-end)
-
-T.test(":take.list over a selection applies the chosen take number to each clip that has it", function()
-  local a, b = parts_with_takes()
-  T.keys("Vjj:take.list<CR>")
-  T.until_(function() return paw.ui.float ~= nil end, "the list of takes opens")
-  T.keys("<CR>")
-  eq(paw.keymap.mode, "n", "visual mode ends")
-  eq(
-    { clip_of(a):notes()[1].pitch, clip_of(b):notes()[1].pitch },
-    { 60, 60 },
-    "the first take of the list plays in both"
-  )
-  eq(message(), "take 1 plays in 2 clips", "the message counts the clips")
-end)
-
-T.test(":take 1 over a stretch that spans two parts comps take 1 on each, as one undo step", function()
-  local a, b = parts_with_takes()
-  paw.cursor.set_tick(2 * TPQ)
-  T.keys("vjl")
-  local sel = paw.selection.extent()
-  local from, to = sel.c0, sel.c1
-  T.keys(":take 1<CR>")
-  eq(paw.keymap.mode, "n", "visual mode ends")
-  for _, part in ipairs({ a, b }) do
-    local out = {}
-    for _, c in ipairs(part:clips()) do
-      out[#out + 1] = c.start .. ":" .. c:notes()[1].pitch
+T.test(
+  "]t [t, :take, :take.remove and :take.list over a selection act on each clip with takes as one undo step",
+  function()
+    local start_options = paw.option.snapshot()
+    do
+      local a, b = parts_with_takes()
+      T.keys("Vjj]t")
+      eq(paw.keymap.mode, "n", "visual mode ends")
+      eq({ clip_of(a):notes()[1].pitch, clip_of(b):notes()[1].pitch }, { 60, 60 }, "both play take 1")
+      eq(message(), "played the next take of 2 clips", "the message counts the clips")
+      T.keys("u")
+      eq({ clip_of(a):notes()[1].pitch, clip_of(b):notes()[1].pitch }, { 72, 72 }, "one u undoes both")
+      paw.cursor.set_part(a)
+      T.keys("Vjj[t")
+      eq({ clip_of(a):notes()[1].pitch, clip_of(b):notes()[1].pitch }, { 60, 60 }, "[t steps back round")
     end
-    eq(
-      table.concat(out, " "),
-      "0:72 " .. from .. ":60 " .. to .. ":72",
-      "take 1 plays over the stretch on " .. part.name
-    )
+    do
+      paw.option.restore(start_options)
+      local a, b = parts_with_takes()
+      api.clip_take_new(clip_of(b).id, "b3", "b4")
+      T.keys("Vjj:take 3<CR>")
+      eq(message(), "1 clip has no take 3", "the clips without take 3 are counted")
+      eq(select(2, paw.takes.count(clip_of(b).id)), 3, "B plays its third take")
+      eq(select(2, paw.takes.count(clip_of(a).id)), 2, "A plays as it did")
+    end
+    do
+      paw.option.restore(start_options)
+      local a, b = parts_with_takes()
+      T.keys("Vjj:take.remove<CR>")
+      eq({ takes_of(a), takes_of(b) }, { 1, 1 }, "one take is left in each")
+      eq(clip_of(a):notes()[1].pitch, 60, "the other take plays")
+      eq(message(), "threw away the playing take of 2 clips", "the message counts the clips")
+      T.keys("u")
+      eq({ takes_of(a), takes_of(b) }, { 2, 2 }, "one u brings both back")
+    end
+    do
+      paw.option.restore(start_options)
+      local a, b = parts_with_takes()
+      T.keys("Vjj:take.list<CR>")
+      T.until_(function() return paw.ui.float ~= nil end, "the list of takes opens")
+      T.keys("<CR>")
+      eq(paw.keymap.mode, "n", "visual mode ends")
+      eq(
+        { clip_of(a):notes()[1].pitch, clip_of(b):notes()[1].pitch },
+        { 60, 60 },
+        "the first take of the list plays in both"
+      )
+      eq(message(), "take 1 plays in 2 clips", "the message counts the clips")
+    end
   end
-  eq(
-    message(),
-    string.format("take 1 plays from %s to %s on 2 parts", paw.time.format(from), paw.time.format(to)),
-    "the message says where"
-  )
-  T.keys("u")
-  eq({ #a:clips(), #b:clips() }, { 1, 1 }, "one u undoes the comp on both parts")
-end)
+)
 
-T.test("a selection that starts on a take lane acts on every clip with takes it reaches", function()
-  local a, b = parts_with_takes()
-  T.keys("zaj")
-  eq(paw.cursor.take(), 1, "the cursor is on a take lane")
-  T.keys("vj:take.keep<CR>")
-  eq(message(), "kept the playing take of 2 clips", "both clips are kept")
-  eq({ takes_of(a), takes_of(b) }, { 1, 1 }, "the clips are clips again")
-  T.keys("u")
-  eq({ takes_of(a), takes_of(b) }, { 2, 2 }, "one u undoes it")
-end)
-
-T.test("a selection with no clip with takes says so and changes nothing", function()
-  local _, _, c = parts_with_takes()
-  paw.cursor.set_part(c)
-  T.keys("V:take.keep<CR>")
-  eq(paw.keymap.mode, "n", "visual mode ends")
-  eq(message(), "no clip in the selection has takes: record with the loop on, or `:take.new`", "the message says why")
-end)
+T.test(
+  "a selection over two parts or from a take lane reaches every clip with takes, and one with none says so",
+  function()
+    local start_options = paw.option.snapshot()
+    do
+      local a, b = parts_with_takes()
+      paw.cursor.set_tick(2 * TPQ)
+      T.keys("vjl")
+      local sel = paw.selection.extent()
+      local from, to = sel.c0, sel.c1
+      T.keys(":take 1<CR>")
+      eq(paw.keymap.mode, "n", "visual mode ends")
+      for _, part in ipairs({ a, b }) do
+        local out = {}
+        for _, c in ipairs(part:clips()) do
+          out[#out + 1] = c.start .. ":" .. c:notes()[1].pitch
+        end
+        eq(
+          table.concat(out, " "),
+          "0:72 " .. from .. ":60 " .. to .. ":72",
+          "take 1 plays over the stretch on " .. part.name
+        )
+      end
+      eq(
+        message(),
+        string.format("take 1 plays from %s to %s on 2 parts", paw.time.format(from), paw.time.format(to)),
+        "the message says where"
+      )
+      T.keys("u")
+      eq({ #a:clips(), #b:clips() }, { 1, 1 }, "one u undoes the comp on both parts")
+    end
+    do
+      paw.option.restore(start_options)
+      local a, b = parts_with_takes()
+      T.keys("zaj")
+      eq(paw.cursor.take(), 1, "the cursor is on a take lane")
+      T.keys("vj:take.keep<CR>")
+      eq(message(), "kept the playing take of 2 clips", "both clips are kept")
+      eq({ takes_of(a), takes_of(b) }, { 1, 1 }, "the clips are clips again")
+      T.keys("u")
+      eq({ takes_of(a), takes_of(b) }, { 2, 2 }, "one u undoes it")
+    end
+    do
+      paw.option.restore(start_options)
+      local _, _, c = parts_with_takes()
+      paw.cursor.set_part(c)
+      T.keys("V:take.keep<CR>")
+      eq(paw.keymap.mode, "n", "visual mode ends")
+      eq(
+        message(),
+        "no clip in the selection has takes: record with the loop on, or `:take.new`",
+        "the message says why"
+      )
+    end
+  end
+)

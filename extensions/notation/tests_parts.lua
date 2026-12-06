@@ -90,6 +90,7 @@ test("the full score orders instruments as an orchestra does, a bracket over eac
 end)
 
 test("a part in B flat is written a second up, rests are one multi-measure rest, and cues are small", function()
+  local start_options = paw.option.snapshot()
   do
     local _, P, parts = quartet()
     local iv = P.interval("Bb")
@@ -117,6 +118,7 @@ test("a part in B flat is written a second up, rests are one multi-measure rest,
     eq(pitches(P.part_layout(id).measures[1].staves[1]), "C4 D4 E4 F4", "off: as it sounds")
   end
   do
+    paw.option.restore(start_options)
     local _, P, parts = quartet()
     local layout = P.part_layout(parts["Violoncello"].id)
     eq(#layout.measures, 5, "bar 1, the rest, bars 6, 7 and 8")
@@ -137,6 +139,7 @@ test("a part in B flat is written a second up, rests are one multi-measure rest,
     eq(layout.measures[3].multirest, 2, "two after it")
   end
   do
+    paw.option.restore(start_options)
     local view, P, parts = quartet()
     view:edit(parts["Violoncello"]:clips()[1])
     paw.commands.exec("part Violoncello")
@@ -255,6 +258,7 @@ test("parts and the score export as PDF pages and MusicXML with parts", function
 end)
 
 test("the cell view draws the score's names and a part's multi-measure rest, and :help finds the parts", function()
+  local start_options = paw.option.snapshot()
   do
     local view, P, parts = quartet()
     view:edit(parts["Violoncello"]:clips()[1])
@@ -281,6 +285,7 @@ test("the cell view draws the score's names and a part's multi-measure rest, and
     eq(view.parts, nil, "\\Po: the clip alone again")
   end
   do
+    paw.option.restore(start_options)
     load()
     local tag = paw.help.lookup("notation-parts")
     eq(

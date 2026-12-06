@@ -112,51 +112,46 @@ test("paw.producers.define refuses a spec with a message that names the field", 
   eq(listed and listed.version, 1, "the kernel keeps the producer, version 1")
 end)
 
-test("a derive makes a derived take that plays, keeps its provenance in the kernel, and u takes it away", function()
-  define_sing()
-  local lyrics, melody = words_and_voice()
-  derive(melody, lyrics)
-  eq(pitches(melody), "72 74", "the derived take plays")
-  local made = paw.takes.provenance(melody)
-  eq(
-    { made.producer, made.version, made.seed, made.inputs, made.params.style },
-    { "test.sing", 1, 7, { lyrics.id }, "soft" },
-    "the producer, its version, the seed, the inputs and the params"
-  )
-  eq(made.source, api.clips_hash({ lyrics.id }), "the hash of the source when it was read")
-  eq(paw.takes.freshness(melody), "fresh", "fresh")
-  eq(paw.takes.freshness(melody, 1), nil, "the first take is a source take")
-  paw.ui.focus("arrange")
-  T.keys("u")
-  eq(pitches(melody) .. " " .. paw.takes.count(melody), "48 1", "one u takes the derive away")
-end)
-
-test("a derived take goes stale when its source is edited with real keys, and u makes it fresh again", function()
-  define_sing()
-  local lyrics, melody = words_and_voice()
-  derive(melody, lyrics)
-  paw.ui.focus("arrange")
-  paw.roll_clips.open({ lyrics.id })
-  T.settle()
-  roll:set(60, 0)
-  T.keys("+")
-  eq(pitches(lyrics), "61 62", "+ moves the note of the source up")
-  eq(paw.takes.freshness(melody), "stale", "stale")
-  eq(paw.takes.stale(melody), true, "paw.takes.stale says so")
-  T.keys("u")
-  eq(paw.takes.freshness(melody), "fresh", "u makes it fresh again")
-end)
-
-test("a derived take whose producer is not defined keeps what it holds and is absent", function()
-  define_sing()
-  local lyrics, melody = words_and_voice()
-  derive(melody, lyrics)
-  paw.producers.remove("test.sing")
-  eq(paw.takes.freshness(melody), "absent", "absent")
-  eq(pitches(melody), "72 74", "it plays what it keeps")
-  define_sing()
-  eq(paw.takes.freshness(melody), "fresh", "fresh again when the producer is back")
-end)
+test(
+  "a derived take plays and keeps its provenance, goes stale on an edit of its source, and u makes it fresh",
+  function()
+    local start_options = paw.option.snapshot()
+    do
+      define_sing()
+      local lyrics, melody = words_and_voice()
+      derive(melody, lyrics)
+      eq(pitches(melody), "72 74", "the derived take plays")
+      local made = paw.takes.provenance(melody)
+      eq(
+        { made.producer, made.version, made.seed, made.inputs, made.params.style },
+        { "test.sing", 1, 7, { lyrics.id }, "soft" },
+        "the producer, its version, the seed, the inputs and the params"
+      )
+      eq(made.source, api.clips_hash({ lyrics.id }), "the hash of the source when it was read")
+      eq(paw.takes.freshness(melody), "fresh", "fresh")
+      eq(paw.takes.freshness(melody, 1), nil, "the first take is a source take")
+      paw.ui.focus("arrange")
+      T.keys("u")
+      eq(pitches(melody) .. " " .. paw.takes.count(melody), "48 1", "one u takes the derive away")
+    end
+    do
+      paw.option.restore(start_options)
+      define_sing()
+      local lyrics, melody = words_and_voice()
+      derive(melody, lyrics)
+      paw.ui.focus("arrange")
+      paw.roll_clips.open({ lyrics.id })
+      T.settle()
+      roll:set(60, 0)
+      T.keys("+")
+      eq(pitches(lyrics), "61 62", "+ moves the note of the source up")
+      eq(paw.takes.freshness(melody), "stale", "stale")
+      eq(paw.takes.stale(melody), true, "paw.takes.stale says so")
+      T.keys("u")
+      eq(paw.takes.freshness(melody), "fresh", "u makes it fresh again")
+    end
+  end
+)
 
 test("the kernel refuses an edit of a derived take through paw.api and says what to do instead", function()
   define_sing()
@@ -171,34 +166,48 @@ test("the kernel refuses an edit of a derived take through paw.api and says what
   eq(api.clip_get(melody.id).start, 2, "a move is no edit of the take")
 end)
 
-test("opening a project with a stale derived take starts no job, and the take plays what it keeps", function()
-  define_sing()
-  local lyrics, melody = words_and_voice()
-  derive(melody, lyrics)
-  api.clip_set_notes(lyrics.id, { { pitch = 65, start = 0, length = 1 } })
-  eq(paw.takes.freshness(melody), "stale", "stale before the save")
-  local path = T.scratch .. "/stale-derived.paw"
-  api.project_save(path)
-  local before = runs
-  T.fresh()
-  api.project_load(path)
-  paw.flush()
-  T.settle()
-  local clip
-  for _, part in ipairs(paw.parts()) do
-    for _, c in ipairs(part:clips()) do
-      clip = c.name == "melody" and c or clip
-    end
+test("a derived take without its producer keeps what it holds, and a stale one opened starts no job", function()
+  local start_options = paw.option.snapshot()
+  do
+    define_sing()
+    local lyrics, melody = words_and_voice()
+    derive(melody, lyrics)
+    paw.producers.remove("test.sing")
+    eq(paw.takes.freshness(melody), "absent", "absent")
+    eq(pitches(melody), "72 74", "it plays what it keeps")
+    define_sing()
+    eq(paw.takes.freshness(melody), "fresh", "fresh again when the producer is back")
   end
-  eq(runs - before, 0, "no producer ran")
-  eq(#paw.producers.jobs(), 0, "no job waits")
-  eq(paw.takes.freshness(clip.id), "stale", "the take is stale")
-  eq(pitches(clip), "72 74", "and plays what it keeps")
+  do
+    paw.option.restore(start_options)
+    define_sing()
+    local lyrics, melody = words_and_voice()
+    derive(melody, lyrics)
+    api.clip_set_notes(lyrics.id, { { pitch = 65, start = 0, length = 1 } })
+    eq(paw.takes.freshness(melody), "stale", "stale before the save")
+    local path = T.scratch .. "/stale-derived.paw"
+    api.project_save(path)
+    local before = runs
+    T.fresh()
+    api.project_load(path)
+    paw.flush()
+    T.settle()
+    local clip
+    for _, part in ipairs(paw.parts()) do
+      for _, c in ipairs(part:clips()) do
+        clip = c.name == "melody" and c or clip
+      end
+    end
+    eq(runs - before, 0, "no producer ran")
+    eq(#paw.producers.jobs(), 0, "no job waits")
+    eq(paw.takes.freshness(clip.id), "stale", "the take is stale")
+    eq(pitches(clip), "72 74", "and plays what it keeps")
+  end
 end)
 
-test(
-  "the jobs of tier kernel share a budget of work steps in each turn, and the kernel goes on between turns",
-  function()
+test("the jobs of tier kernel share a budget of steps in each turn, and a step of no work counts one", function()
+  local start_options = paw.option.snapshot()
+  do
     local function steps(n)
       return function(run)
         for _ = 1, n do
@@ -227,25 +236,25 @@ test(
     eq(ready, { true, true, true, false }, "each turn returned with the rest of the work for the next turn")
     eq(paw.takes.count(melody), 3, "each job made a take")
   end
-)
-
-test("a step that says no work still counts one, so a job of such steps does not hold a turn", function()
-  paw.producers.define("test.idle", {
-    tier = "kernel",
-    run = function(run)
-      for _ = 1, 60 do
-        run:step(0)
-      end
-      return { notes = { { pitch = 50, start = 0, length = 1 } } }
-    end,
-  })
-  T.after(function() paw.producers.remove("test.idle") end)
-  local _, melody = words_and_voice()
-  local job = paw.takes.derive(melody, "test.idle")
-  local seen = {}
-  for turn = 1, 2 do
-    api.step()
-    seen[turn] = string.format("%d:%s", job.steps, tostring(job.done))
+  do
+    paw.option.restore(start_options)
+    paw.producers.define("test.idle", {
+      tier = "kernel",
+      run = function(run)
+        for _ = 1, 60 do
+          run:step(0)
+        end
+        return { notes = { { pitch = 50, start = 0, length = 1 } } }
+      end,
+    })
+    T.after(function() paw.producers.remove("test.idle") end)
+    local _, melody = words_and_voice()
+    local job = paw.takes.derive(melody, "test.idle")
+    local seen = {}
+    for turn = 1, 2 do
+      api.step()
+      seen[turn] = string.format("%d:%s", job.steps, tostring(job.done))
+    end
+    eq(seen, { "50:false", "60:true" }, "the steps of each turn")
   end
-  eq(seen, { "50:false", "60:true" }, "the steps of each turn")
 end)

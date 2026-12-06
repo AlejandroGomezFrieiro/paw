@@ -77,66 +77,72 @@ test("ruler-everything: inside a subproject, the bars of the scope over the song
   T.expect_screen("subproject", 100, 18, { rows = { 1, 13 } })
 end)
 
-test("paw.extmarks: del, clear and get keep the marks of a namespace in the order of their beats", function()
-  T.fresh()
-  local ns = paw.extmarks.namespace("test.todo", {})
-  T.after(function() paw.extmarks.namespaces:remove("test.todo") end)
-  paw.extmarks.set(ns, 32, { label = "late" })
-  local early = paw.extmarks.set(ns, 4, { label = "early" })
-  local middle = paw.extmarks.set("test.todo", 16, { label = "middle" })
-  local function labels()
-    local out = {}
-    for _, m in ipairs(paw.extmarks.get(ns)) do
-      out[#out + 1] = m.label
+test("paw.extmarks keep a namespace's marks in beat order, and paw.ruler.route refuses a bad route clearly", function()
+  local start_options = paw.option.snapshot()
+  do
+    T.fresh()
+    local ns = paw.extmarks.namespace("test.todo", {})
+    T.after(function() paw.extmarks.namespaces:remove("test.todo") end)
+    paw.extmarks.set(ns, 32, { label = "late" })
+    local early = paw.extmarks.set(ns, 4, { label = "early" })
+    local middle = paw.extmarks.set("test.todo", 16, { label = "middle" })
+    local function labels()
+      local out = {}
+      for _, m in ipairs(paw.extmarks.get(ns)) do
+        out[#out + 1] = m.label
+      end
+      return table.concat(out, ",")
     end
-    return table.concat(out, ",")
+    T.eq(labels(), "early,middle,late", "get: by beat")
+    paw.extmarks.set(ns, 40, { id = early, label = "early" })
+    T.eq(labels(), "middle,late,early", "set with an id moves the mark")
+    T.eq(paw.extmarks.del(ns, middle), true, "del: the mark was there")
+    T.eq(paw.extmarks.del(ns, middle), false, "del: it is gone")
+    T.eq(labels(), "late,early", "del")
+    paw.extmarks.clear(ns, 30, 40)
+    T.eq(labels(), "early", "clear from 30 up to 40 keeps beat 40")
+    paw.extmarks.set(ns, 8, { label = "again" })
+    paw.extmarks.clear(ns)
+    T.eq(labels(), "", "clear with no time")
   end
-  T.eq(labels(), "early,middle,late", "get: by beat")
-  paw.extmarks.set(ns, 40, { id = early, label = "early" })
-  T.eq(labels(), "middle,late,early", "set with an id moves the mark")
-  T.eq(paw.extmarks.del(ns, middle), true, "del: the mark was there")
-  T.eq(paw.extmarks.del(ns, middle), false, "del: it is gone")
-  T.eq(labels(), "late,early", "del")
-  paw.extmarks.clear(ns, 30, 40)
-  T.eq(labels(), "early", "clear from 30 up to 40 keeps beat 40")
-  paw.extmarks.set(ns, 8, { label = "again" })
-  paw.extmarks.clear(ns)
-  T.eq(labels(), "", "clear with no time")
+  do
+    paw.option.restore(start_options)
+    local ok, err = pcall(paw.ruler.route, "paw.marks", 5)
+    T.eq(ok, false, "refused")
+    T.eq(tostring(err):find('a route is "row:<row>" or "over:<row>", not 5', 1, true) ~= nil, true, tostring(err))
+  end
 end)
 
-test("paw.ruler.route: a route that is not row: or over: gives a clear message", function()
-  local ok, err = pcall(paw.ruler.route, "paw.marks", 5)
-  T.eq(ok, false, "refused")
-  T.eq(tostring(err):find('a route is "row:<row>" or "over:<row>", not 5', 1, true) ~= nil, true, tostring(err))
-end)
-
-test("ruler-everything: the playhead on bar 2 leaves the number of the bar on the ruler", function()
-  everything(T)
-  -- At zoom 2 a bar's number is one cell, the cell that the playhead's cap
-  -- takes when the playhead stands on the bar. Without the relative counts,
-  -- bar 2 shows "2" there.
-  paw.opt.relativebar = false
-  paw.opt.zoom = 2
-  T.keys("0Wgp")
-  T.eq(paw.cursor.beat, 4, "the cursor on bar 2")
-  T.settle()
-  T.expect_screen("playhead_on_bar", 120, 18, { rows = { 1, 2 }, styles = false })
-  -- Between two bars the column has no label, and the cap shows there.
-  T.keys("l")
-  T.eq(paw.cursor.beat, 5, "the cursor a grid step after bar 2")
-  T.keys("gp")
-  T.settle()
-  local cells, column = column_of(5)
-  T.eq(cells[column], "▼", "the cap in the playhead's column:\n" .. table.concat(cells))
-end)
-
-test("ruler-everything: the playhead on a tempo mark shows its cap and keeps the value", function()
-  everything(T)
-  paw.opt.zoom = 2
-  T.keys("0WWWgp")
-  T.eq(paw.cursor.beat, 12, "the cursor on the tempo change of beat 12")
-  T.settle()
-  local cells, column = column_of(12)
-  T.eq(cells[column], "▼", "the cap on the sign's column:\n" .. table.concat(cells))
-  T.eq(table.concat(cells, "", column + 1, column + 2), "90", "the value next to it")
+test("ruler-everything: the playhead on a bar or a tempo mark keeps the number and the value", function()
+  local start_options = paw.option.snapshot()
+  do
+    everything(T)
+    -- At zoom 2 a bar's number is one cell, the cell that the playhead's cap
+    -- takes when the playhead stands on the bar. Without the relative counts,
+    -- bar 2 shows "2" there.
+    paw.opt.relativebar = false
+    paw.opt.zoom = 2
+    T.keys("0Wgp")
+    T.eq(paw.cursor.beat, 4, "the cursor on bar 2")
+    T.settle()
+    T.expect_screen("playhead_on_bar", 120, 18, { rows = { 1, 2 }, styles = false })
+    -- Between two bars the column has no label, and the cap shows there.
+    T.keys("l")
+    T.eq(paw.cursor.beat, 5, "the cursor a grid step after bar 2")
+    T.keys("gp")
+    T.settle()
+    local cells, column = column_of(5)
+    T.eq(cells[column], "▼", "the cap in the playhead's column:\n" .. table.concat(cells))
+  end
+  do
+    paw.option.restore(start_options)
+    everything(T)
+    paw.opt.zoom = 2
+    T.keys("0WWWgp")
+    T.eq(paw.cursor.beat, 12, "the cursor on the tempo change of beat 12")
+    T.settle()
+    local cells, column = column_of(12)
+    T.eq(cells[column], "▼", "the cap on the sign's column:\n" .. table.concat(cells))
+    T.eq(table.concat(cells, "", column + 1, column + 2), "90", "the value next to it")
+  end
 end)

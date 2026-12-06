@@ -120,155 +120,168 @@ test("sections: stored in the project, through undo, save and load", function()
   paw.off(handle)
 end)
 
-test("sections: ]] and [[ move between starts, alone and after operators", function()
-  local S, a, b = song()
-  keys("]]")
-  eq(paw.cursor.beat, 8, "]] goes to the next section")
-  eq(paw.cursor.part().pan, 0, "and takes back the step of pan that `]` made at once")
-  keys("2]]")
-  eq(paw.cursor.beat, 24, "2]] goes two on")
-  keys("]]")
-  eq(paw.cursor.beat, 32, "past the last section, to the end of the project")
-  paw.cursor.set_beat(20)
-  keys("[[")
-  eq(paw.cursor.beat, 16, "[[ goes to the start of this section")
-  keys("[[")
-  eq(paw.cursor.beat, 8, "and again to the one before")
-  paw.cursor.set_beat(10)
-  keys("d]]")
-  eq(layout(a), "i@0+8 v@8+2 c@16+8 o@24+8", "d]] deletes up to the next section, on the cursor's part")
-  eq(layout(b), "pad@4+24", "and nowhere else")
-  paw.undo()
-  paw.cursor.set_beat(12)
-  keys("v[[d")
-  eq(layout(a), "i@0+8 v@13+3 c@16+8 o@24+8", "v[[ selects back to the section start, and the cursor's cell too")
-  eq(#S.list(), 4, "deleting time leaves the markers")
+test("sections: ]] [[ is and as move and select, alone, after operators and in visual mode", function()
+  local start_options = paw.option.snapshot()
+  do
+    local S, a, b = song()
+    keys("]]")
+    eq(paw.cursor.beat, 8, "]] goes to the next section")
+    eq(paw.cursor.part().pan, 0, "and takes back the step of pan that `]` made at once")
+    keys("2]]")
+    eq(paw.cursor.beat, 24, "2]] goes two on")
+    keys("]]")
+    eq(paw.cursor.beat, 32, "past the last section, to the end of the project")
+    paw.cursor.set_beat(20)
+    keys("[[")
+    eq(paw.cursor.beat, 16, "[[ goes to the start of this section")
+    keys("[[")
+    eq(paw.cursor.beat, 8, "and again to the one before")
+    paw.cursor.set_beat(10)
+    keys("d]]")
+    eq(layout(a), "i@0+8 v@8+2 c@16+8 o@24+8", "d]] deletes up to the next section, on the cursor's part")
+    eq(layout(b), "pad@4+24", "and nowhere else")
+    paw.undo()
+    paw.cursor.set_beat(12)
+    keys("v[[d")
+    eq(layout(a), "i@0+8 v@13+3 c@16+8 o@24+8", "v[[ selects back to the section start, and the cursor's cell too")
+    eq(#S.list(), 4, "deleting time leaves the markers")
+  end
+  do
+    paw.option.restore(start_options)
+    local S, a, b = song()
+    paw.cursor.set_beat(10)
+    keys("dis")
+    eq(layout(a), "i@0+8 c@16+8 o@24+8", "dis empties the section on part A")
+    eq(layout(b), "pad@4+4 pad@16+12", "and on part B, cutting the pad at its edges")
+    paw.undo()
+    paw.cursor.set_beat(10)
+    keys("yis")
+    local value = paw.keymap.getreg()
+    eq(value.kind .. " " .. value.length .. " " .. #value.rows, "range 8 2", "yis yanks the section on every part")
+    paw.cursor.set_beat(10)
+    keys("glis")
+    eq(paw.transport.loop_start .. "-" .. paw.transport.loop_end, "8-16", "glis loops the section")
+    eq(paw.transport.loop_enabled, true, "and turns looping on")
+    paw.cursor.set_beat(18)
+    paw.keymap.feed("vis")
+    local sel = paw.selection.extent()
+    eq(
+      string.format("%d-%d %g-%g", sel.r0, sel.r1, sel.c0, sel.c1),
+      "1-2 16-24",
+      "vis selects the section on every part"
+    )
+    paw.keymap.feed("<Esc>")
+    paw.cursor.set_beat(2)
+    keys("d2is")
+    eq(layout(a), "c@16+8 o@24+8", "d2is takes two sections")
+    paw.undo()
+    -- A pickup: a section starting half way through a bar.
+    S.set_start("Chorus", 14)
+    api.undo_checkpoint()
+    paw.cursor.set_beat(15)
+    keys("das")
+    eq(layout(a), "i@0+8 v@8+4 o@24+8", "das widens the section to whole bars")
+  end
 end)
 
-test("sections: is and as with operators and in visual mode", function()
-  local S, a, b = song()
-  paw.cursor.set_beat(10)
-  keys("dis")
-  eq(layout(a), "i@0+8 c@16+8 o@24+8", "dis empties the section on part A")
-  eq(layout(b), "pad@4+4 pad@16+12", "and on part B, cutting the pad at its edges")
-  paw.undo()
-  paw.cursor.set_beat(10)
-  keys("yis")
-  local value = paw.keymap.getreg()
-  eq(value.kind .. " " .. value.length .. " " .. #value.rows, "range 8 2", "yis yanks the section on every part")
-  paw.cursor.set_beat(10)
-  keys("glis")
-  eq(paw.transport.loop_start .. "-" .. paw.transport.loop_end, "8-16", "glis loops the section")
-  eq(paw.transport.loop_enabled, true, "and turns looping on")
-  paw.cursor.set_beat(18)
-  paw.keymap.feed("vis")
-  local sel = paw.selection.extent()
-  eq(string.format("%d-%d %g-%g", sel.r0, sel.r1, sel.c0, sel.c1), "1-2 16-24", "vis selects the section on every part")
-  paw.keymap.feed("<Esc>")
-  paw.cursor.set_beat(2)
-  keys("d2is")
-  eq(layout(a), "c@16+8 o@24+8", "d2is takes two sections")
-  paw.undo()
-  -- A pickup: a section starting half way through a bar.
-  S.set_start("Chorus", 14)
-  api.undo_checkpoint()
-  paw.cursor.set_beat(15)
-  keys("das")
-  eq(layout(a), "i@0+8 v@8+4 o@24+8", "das widens the section to whole bars")
-end)
+test(
+  "sections: moving, duplicating, deleting and inserting a section is one undo step on every part, and keeps comps whole",
+  function()
+    local start_options = paw.option.snapshot()
+    do
+      local S, a, b, lane = song()
+      local cutoff = b:add_device("synth"):automate("cutoff")
+      cutoff:set_points({ { 8, 300 }, { 16, 3000 } })
+      api.undo_checkpoint()
+      paw.cursor.set_beat(9)
+      keys("<localleader>SL")
+      eq(points(cutoff), "8:300 8:3000 16:3000 16:300 24:3000", "a device parameter's automation moves too")
+      eq(names(S), "Intro@0 Chorus@8 Verse@16 Outro@24", "the markers swap")
+      eq(layout(a), "i@0+8 c@8+8 v@16+8 o@24+8", "part A's clips swap")
+      eq(layout(b), "pad@4+4 pad@8+8 pad@16+8 pad@24+4", "part B's pad is cut at the edges and its pieces swap")
+      eq(first_note(b, 8), "72@0", "the chorus's notes moved with it")
+      eq(first_note(b, 16), "64@0", "and the verse's")
+      eq(points(lane), "0:-60 8:-30 8:0 16:-6 16:-30 24:0 24:-6", "the automation moves with its section")
+      near(api.lane_value_at(lane.id, 12), -3, 1e-9, "the chorus sounds as it did")
+      eq(paw.cursor.beat, 16, "the cursor goes with the section")
+      paw.undo()
+      eq(names(S), "Intro@0 Verse@8 Chorus@16 Outro@24", "one undo puts the markers back")
+      eq(layout(a) .. " | " .. layout(b), "i@0+8 v@8+8 c@16+8 o@24+8 | pad@4+24", "and every clip")
+      eq(points(lane), "0:-60 16:0 24:-6", "and the automation")
+      paw.cursor.set_beat(24)
+      keys("<localleader>SH")
+      eq(names(S), "Intro@0 Verse@8 Outro@16 Chorus@24", "\\SH moves it earlier")
+      eq(layout(a), "i@0+8 v@8+8 o@16+8 c@24+8", "with its clips")
+      paw.undo()
+      paw.cursor.set_beat(0)
+      keys("2<localleader>SL")
+      eq(names(S), "Verse@0 Chorus@8 Intro@16 Outro@24", "a count moves it further")
+      keys(".")
+      eq(names(S), "Verse@0 Chorus@8 Outro@16 Intro@24", ". does it again")
+    end
+    do
+      paw.option.restore(start_options)
+      local S, a, b, lane = song()
+      paw.cursor.set_beat(17)
+      keys("<localleader>S&")
+      eq(names(S), "Intro@0 Verse@8 Chorus@16 Chorus@24 Outro@32", "duplicated after itself")
+      eq(layout(a), "i@0+8 v@8+8 c@16+8 c@24+8 o@32+8", "on part A")
+      eq(layout(b), "pad@4+12 pad@16+8 pad@24+8 pad@32+4", "and part B")
+      eq(first_note(b, 24), "72@0", "the copy has the notes")
+      eq(points(lane), "0:-60 16:0 24:-6 24:0 32:-6", "and the automation")
+      paw.undo()
+      eq(layout(a) .. " | " .. layout(b), "i@0+8 v@8+8 c@16+8 o@24+8 | pad@4+24", "one undo")
 
-test("sections: moving a section past its neighbour, on every part, as one undo step", function()
-  local S, a, b, lane = song()
-  local cutoff = b:add_device("synth"):automate("cutoff")
-  cutoff:set_points({ { 8, 300 }, { 16, 3000 } })
-  api.undo_checkpoint()
-  paw.cursor.set_beat(9)
-  keys("<localleader>SL")
-  eq(points(cutoff), "8:300 8:3000 16:3000 16:300 24:3000", "a device parameter's automation moves too")
-  eq(names(S), "Intro@0 Chorus@8 Verse@16 Outro@24", "the markers swap")
-  eq(layout(a), "i@0+8 c@8+8 v@16+8 o@24+8", "part A's clips swap")
-  eq(layout(b), "pad@4+4 pad@8+8 pad@16+8 pad@24+4", "part B's pad is cut at the edges and its pieces swap")
-  eq(first_note(b, 8), "72@0", "the chorus's notes moved with it")
-  eq(first_note(b, 16), "64@0", "and the verse's")
-  eq(points(lane), "0:-60 8:-30 8:0 16:-6 16:-30 24:0 24:-6", "the automation moves with its section")
-  near(api.lane_value_at(lane.id, 12), -3, 1e-9, "the chorus sounds as it did")
-  eq(paw.cursor.beat, 16, "the cursor goes with the section")
-  paw.undo()
-  eq(names(S), "Intro@0 Verse@8 Chorus@16 Outro@24", "one undo puts the markers back")
-  eq(layout(a) .. " | " .. layout(b), "i@0+8 v@8+8 c@16+8 o@24+8 | pad@4+24", "and every clip")
-  eq(points(lane), "0:-60 16:0 24:-6", "and the automation")
-  paw.cursor.set_beat(24)
-  keys("<localleader>SH")
-  eq(names(S), "Intro@0 Verse@8 Outro@16 Chorus@24", "\\SH moves it earlier")
-  eq(layout(a), "i@0+8 v@8+8 o@16+8 c@24+8", "with its clips")
-  paw.undo()
-  paw.cursor.set_beat(0)
-  keys("2<localleader>SL")
-  eq(names(S), "Verse@0 Chorus@8 Intro@16 Outro@24", "a count moves it further")
-  keys(".")
-  eq(names(S), "Verse@0 Chorus@8 Outro@16 Intro@24", ". does it again")
-end)
+      paw.cursor.set_beat(9)
+      keys("<localleader>Sd")
+      eq(names(S), "Intro@0 Chorus@8 Outro@16", "delete closes the gap")
+      eq(layout(a), "i@0+8 c@8+8 o@16+8", "on part A")
+      eq(layout(b), "pad@4+4 pad@8+12", "and part B")
+      eq(points(lane), "0:-60 8:-30 8:0 16:-6", "the automation closes up too")
+      -- Put it back before the Outro: the register brings clips, automation and marker.
+      paw.cursor.set_beat(17)
+      keys("<localleader>SP")
+      eq(names(S), "Intro@0 Chorus@8 Verse@16 Outro@24", "\\SP inserts it before this section")
+      eq(layout(a), "i@0+8 c@8+8 v@16+8 o@24+8", "on part A")
+      eq(layout(b), "pad@4+4 pad@8+8 pad@16+8 pad@24+4", "and part B")
+      eq(first_note(b, 16), "64@0", "with the verse's notes")
+      paw.undo()
+      paw.undo()
+      eq(names(S), "Intro@0 Verse@8 Chorus@16 Outro@24", "both undone")
 
-test("sections: duplicate, delete closing the gap, insert elsewhere", function()
-  local S, a, b, lane = song()
-  paw.cursor.set_beat(17)
-  keys("<localleader>S&")
-  eq(names(S), "Intro@0 Verse@8 Chorus@16 Chorus@24 Outro@32", "duplicated after itself")
-  eq(layout(a), "i@0+8 v@8+8 c@16+8 c@24+8 o@32+8", "on part A")
-  eq(layout(b), "pad@4+12 pad@16+8 pad@24+8 pad@32+4", "and part B")
-  eq(first_note(b, 24), "72@0", "the copy has the notes")
-  eq(points(lane), "0:-60 16:0 24:-6 24:0 32:-6", "and the automation")
-  paw.undo()
-  eq(layout(a) .. " | " .. layout(b), "i@0+8 v@8+8 c@16+8 o@24+8 | pad@4+24", "one undo")
-
-  paw.cursor.set_beat(9)
-  keys("<localleader>Sd")
-  eq(names(S), "Intro@0 Chorus@8 Outro@16", "delete closes the gap")
-  eq(layout(a), "i@0+8 c@8+8 o@16+8", "on part A")
-  eq(layout(b), "pad@4+4 pad@8+12", "and part B")
-  eq(points(lane), "0:-60 8:-30 8:0 16:-6", "the automation closes up too")
-  -- Put it back before the Outro: the register brings clips, automation and marker.
-  paw.cursor.set_beat(17)
-  keys("<localleader>SP")
-  eq(names(S), "Intro@0 Chorus@8 Verse@16 Outro@24", "\\SP inserts it before this section")
-  eq(layout(a), "i@0+8 c@8+8 v@16+8 o@24+8", "on part A")
-  eq(layout(b), "pad@4+4 pad@8+8 pad@16+8 pad@24+4", "and part B")
-  eq(first_note(b, 16), "64@0", "with the verse's notes")
-  paw.undo()
-  paw.undo()
-  eq(names(S), "Intro@0 Verse@8 Chorus@16 Outro@24", "both undone")
-
-  -- A copy of the Intro after the Outro, chosen by name.
-  paw.cursor.set_beat(25)
-  keys(":section.copy Intro after=true<CR>")
-  eq(names(S), "Intro@0 Verse@8 Chorus@16 Outro@24 Intro@32", "a copy inserted after the outro")
-  eq(layout(a), "i@0+8 v@8+8 c@16+8 o@24+8 i@32+8", "with its clip")
-  eq(layout(b), "pad@4+24 pad@36+4", "the copy holds the part of the pad that was in the intro")
-end)
-
-test("sections: a copy of a section keeps a note whole across an inner edge of a comp", function()
-  local _, a = song()
-  local clip = a:clips()[1]
-  clip:set_notes({ { pitch = 60, start = 1, length = 2 } })
-  paw.takes.new(clip.id)
-  clip:set_notes({ { pitch = 72, start = 0, length = 8 } })
-  paw.takes.comp(a.id, 1, 0, 2)
-  api.undo_checkpoint()
-  paw.cursor.set_beat(1)
-  keys("<localleader>S&")
-  for _, start in ipairs({ 0, 8 }) do
-    for _, c in ipairs(a:clips()) do
-      if c.start == start then
-        local n = paw.notes.as_played(c:notes(), c:get())[1]
-        eq(
-          n.pitch .. "@" .. n.start .. "+" .. n.length,
-          "60@1+2",
-          "the note of take 1 plays whole in the piece at " .. start
-        )
+      -- A copy of the Intro after the Outro, chosen by name.
+      paw.cursor.set_beat(25)
+      keys(":section.copy Intro after=true<CR>")
+      eq(names(S), "Intro@0 Verse@8 Chorus@16 Outro@24 Intro@32", "a copy inserted after the outro")
+      eq(layout(a), "i@0+8 v@8+8 c@16+8 o@24+8 i@32+8", "with its clip")
+      eq(layout(b), "pad@4+24 pad@36+4", "the copy holds the part of the pad that was in the intro")
+    end
+    do
+      paw.option.restore(start_options)
+      local _, a = song()
+      local clip = a:clips()[1]
+      clip:set_notes({ { pitch = 60, start = 1, length = 2 } })
+      paw.takes.new(clip.id)
+      clip:set_notes({ { pitch = 72, start = 0, length = 8 } })
+      paw.takes.comp(a.id, 1, 0, 2)
+      api.undo_checkpoint()
+      paw.cursor.set_beat(1)
+      keys("<localleader>S&")
+      for _, start in ipairs({ 0, 8 }) do
+        for _, c in ipairs(a:clips()) do
+          if c.start == start then
+            local n = paw.notes.as_played(c:notes(), c:get())[1]
+            eq(
+              n.pitch .. "@" .. n.start .. "+" .. n.length,
+              "60@1+2",
+              "the note of take 1 plays whole in the piece at " .. start
+            )
+          end
+        end
       end
     end
   end
-end)
+)
 
 test("sections: commands and keys to add, rename, remove and go to", function()
   local S = song()
@@ -313,82 +326,88 @@ test("sections: commands and keys to add, rename, remove and go to", function()
   paw.pick = real_pick
 end)
 
-test("sections: drawn on the ruler", function()
-  local S = song()
-  -- The row of the sections under the bars (the runner puts the options back after each test).
-  paw.opt.rulerrows = { "bars", "sections", "beats", "regions", "tempo" }
-  local arrange = paw.ui.views:get("arrange")
-  local lines = api.ui_snapshot(100, 30)
-  -- The ruler's second row, under the bars.
-  local ruler = lines[2]
-  eq(lines[1]:find("Intro", 1, true), nil, "not on the row of bar numbers")
-  for _, name in ipairs({ "Intro", "Verse", "Chorus" }) do
-    eq(ruler:find("▍" .. name, 1, true) ~= nil, true, name .. " on the ruler: " .. ruler)
+test(
+  "sections: drawn on the ruler, a click goes to a start, and the list in a window goes to, renames and adds them",
+  function()
+    local start_options = paw.option.snapshot()
+    do
+      local S = song()
+      -- The row of the sections under the bars (the runner puts the options back after each test).
+      paw.opt.rulerrows = { "bars", "sections", "beats", "regions", "tempo" }
+      local arrange = paw.ui.views:get("arrange")
+      local lines = api.ui_snapshot(100, 30)
+      -- The ruler's second row, under the bars.
+      local ruler = lines[2]
+      eq(lines[1]:find("Intro", 1, true), nil, "not on the row of bar numbers")
+      for _, name in ipairs({ "Intro", "Verse", "Chorus" }) do
+        eq(ruler:find("▍" .. name, 1, true) ~= nil, true, name .. " on the ruler: " .. ruler)
+      end
+      -- Scrolled past the start of the Verse, its name stays at the left.
+      paw.cursor.set_beat(12)
+      api.ui_snapshot(100, 30)
+      arrange.scroll = 10
+      ruler = api.ui_snapshot(100, 30)[2]
+      eq(ruler:find("‹Verse", 1, true) ~= nil, true, "the section at the left edge keeps its name in view: " .. ruler)
+      S.rename("Verse", "Hook")
+      ruler = api.ui_snapshot(100, 30)[2]
+      eq(ruler:find("‹Hook", 1, true) ~= nil, true, "and follows a rename")
+    end
+    do
+      paw.option.restore(start_options)
+      local S = song()
+      -- The row of the sections under the bars (the runner puts the options back after each test).
+      paw.opt.rulerrows = { "bars", "sections", "beats", "regions", "tempo" }
+      local arrange = paw.ui.views:get("arrange")
+      api.ui_snapshot(100, 30)
+      arrange.scroll = 0
+      api.ui_snapshot(100, 30)
+      local rect
+      for _, r in ipairs(paw.ui.rects) do
+        if r.name == "arrange" then rect = r end
+      end
+      local g = arrange.geometry
+      -- Inside the Chorus, a beat after its start.
+      local x = rect.x + g.hw + math.floor(17 * g.zoom)
+      paw.ui.mouse({ kind = "down", x = x, y = rect.y + 1, button = "left", mods = "" })
+      paw.ui.mouse({ kind = "up", x = x, y = rect.y + 1, button = "left", mods = "" })
+      eq(paw.cursor.beat, 16, "a click goes to the Chorus's start")
+      eq(#paw.frontend.band_state().entries, 0, "and no band of the window's repeats the ruler's row")
+      S.set({})
+    end
+    do
+      paw.option.restore(start_options)
+      local S = song()
+      paw.canvas.open_view("sections")
+      local cell = { w = 10, h = 20 }
+      local painted = paw.canvas.paint("sections", 600, 200, { cell = cell, fresh = true })
+      local text = {}
+      for _, op in ipairs(painted.ops) do
+        if op[1] == "m" then text[#text + 1] = op[6] end
+      end
+      text = table.concat(text, " ")
+      eq(text:find("Verse", 1, true) ~= nil and text:find("Outro", 1, true) ~= nil, true, "it lists them: " .. text)
+      for _, key in ipairs({ "j", "<CR>" }) do
+        paw.canvas.key("sections", key)
+      end
+      eq(paw.cursor.beat, 8, "Enter goes to the Verse")
+      eq(paw.canvas.open_views.sections ~= nil, true, "and the window stays open")
+      -- A click on a row chooses it, a second goes there.
+      local click = { kind = "down", x = 15, y = 2 * cell.h + 5, button = "left" }
+      paw.canvas.pointer("sections", click)
+      eq(paw.cursor.beat, 8, "one click chooses the Chorus")
+      paw.canvas.pointer("sections", click)
+      eq(paw.cursor.beat, 16, "a second goes there")
+      for _, key in ipairs({ "r", "<C-u>", "H", "o", "o", "k", "<CR>" }) do
+        paw.canvas.key("sections", key)
+      end
+      eq(names(S), "Intro@0 Verse@8 Hook@16 Outro@24", "r renames the one chosen")
+      paw.cursor.set_beat(4)
+      for _, key in ipairs({ "a", "P", "i", "c", "k", "<CR>" }) do
+        paw.canvas.key("sections", key)
+      end
+      eq(names(S), "Intro@0 Pick@4 Verse@8 Hook@16 Outro@24", "a adds one at the cursor")
+      paw.canvas.key("sections", "q")
+      eq(paw.canvas.open_views.sections, nil, "q closes the window")
+    end
   end
-  -- Scrolled past the start of the Verse, its name stays at the left.
-  paw.cursor.set_beat(12)
-  api.ui_snapshot(100, 30)
-  arrange.scroll = 10
-  ruler = api.ui_snapshot(100, 30)[2]
-  eq(ruler:find("‹Verse", 1, true) ~= nil, true, "the section at the left edge keeps its name in view: " .. ruler)
-  S.rename("Verse", "Hook")
-  ruler = api.ui_snapshot(100, 30)[2]
-  eq(ruler:find("‹Hook", 1, true) ~= nil, true, "and follows a rename")
-end)
-
-test("sections: a click on a section in the ruler's row of sections goes to its start, from either frontend", function()
-  local S = song()
-  -- The row of the sections under the bars (the runner puts the options back after each test).
-  paw.opt.rulerrows = { "bars", "sections", "beats", "regions", "tempo" }
-  local arrange = paw.ui.views:get("arrange")
-  api.ui_snapshot(100, 30)
-  arrange.scroll = 0
-  api.ui_snapshot(100, 30)
-  local rect
-  for _, r in ipairs(paw.ui.rects) do
-    if r.name == "arrange" then rect = r end
-  end
-  local g = arrange.geometry
-  -- Inside the Chorus, a beat after its start.
-  local x = rect.x + g.hw + math.floor(17 * g.zoom)
-  paw.ui.mouse({ kind = "down", x = x, y = rect.y + 1, button = "left", mods = "" })
-  paw.ui.mouse({ kind = "up", x = x, y = rect.y + 1, button = "left", mods = "" })
-  eq(paw.cursor.beat, 16, "a click goes to the Chorus's start")
-  eq(#paw.frontend.band_state().entries, 0, "and no band of the window's repeats the ruler's row")
-  S.set({})
-end)
-
-test("sections: the list in a window of its own goes to, renames and adds sections", function()
-  local S = song()
-  paw.canvas.open_view("sections")
-  local cell = { w = 10, h = 20 }
-  local painted = paw.canvas.paint("sections", 600, 200, { cell = cell, fresh = true })
-  local text = {}
-  for _, op in ipairs(painted.ops) do
-    if op[1] == "m" then text[#text + 1] = op[6] end
-  end
-  text = table.concat(text, " ")
-  eq(text:find("Verse", 1, true) ~= nil and text:find("Outro", 1, true) ~= nil, true, "it lists them: " .. text)
-  for _, key in ipairs({ "j", "<CR>" }) do
-    paw.canvas.key("sections", key)
-  end
-  eq(paw.cursor.beat, 8, "Enter goes to the Verse")
-  eq(paw.canvas.open_views.sections ~= nil, true, "and the window stays open")
-  -- A click on a row chooses it, a second goes there.
-  local click = { kind = "down", x = 15, y = 2 * cell.h + 5, button = "left" }
-  paw.canvas.pointer("sections", click)
-  eq(paw.cursor.beat, 8, "one click chooses the Chorus")
-  paw.canvas.pointer("sections", click)
-  eq(paw.cursor.beat, 16, "a second goes there")
-  for _, key in ipairs({ "r", "<C-u>", "H", "o", "o", "k", "<CR>" }) do
-    paw.canvas.key("sections", key)
-  end
-  eq(names(S), "Intro@0 Verse@8 Hook@16 Outro@24", "r renames the one chosen")
-  paw.cursor.set_beat(4)
-  for _, key in ipairs({ "a", "P", "i", "c", "k", "<CR>" }) do
-    paw.canvas.key("sections", key)
-  end
-  eq(names(S), "Intro@0 Pick@4 Verse@8 Hook@16 Outro@24", "a adds one at the cursor")
-  paw.canvas.key("sections", "q")
-  eq(paw.canvas.open_views.sections, nil, "q closes the window")
-end)
+)
