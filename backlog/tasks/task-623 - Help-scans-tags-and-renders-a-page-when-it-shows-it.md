@@ -1,10 +1,10 @@
 ---
 id: TASK-623
 title: Help scans tags and renders a page when it shows it
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-02T19:09:00Z'
-updated_date: '2026-12-06T19:50:00Z'
+updated_date: '2026-12-06T20:57:00Z'
 labels:
   - agent:builder
 milestone: m-23
@@ -41,4 +41,6 @@ ADR 0126 (TASK-615). The help index keeps 68 MB live and runs 7.8 G instructions
 
 <!-- SECTION:NOTES:BEGIN -->
 Built on branch task-623-help-tags: tags {name, source, line, prio}; paw.help.place/page/render; 512 B a tag (8 831 B before). ADR 0126 point 1 deviation accepted: the scan parses one page at a time and drops the blocks. Opus review running.
+
+On main in merge b24838b2fb7f7 (2026-12-06), set Done by tools/board-sync.sh.
 <!-- SECTION:NOTES:END -->
