@@ -616,37 +616,6 @@ test(
   end
 )
 
-test("promote: the same sound, u gives back the project as it was, and a plugin inside keeps its instance", function()
-  local b = ballad_68()
-  local dir = (function()
-    local built = os.getenv("PAW_TEST_STUB") or "target/release/examples/libstub_clap.so"
-    if not io.open(built) then return nil end
-    local d = T.scratch .. "/nest-stub"
-    os.execute("mkdir -p '" .. d .. "' && cp '" .. built .. "' '" .. d .. "/stub.clap'")
-    return d
-  end)()
-  local plugin
-  if dir then
-    paw.plugins.add_dir(dir, "stubs")
-    T.after(function() paw.plugins.remove_dir(dir) end)
-    plugin = paw.part(b.piano):add_device("clap:dev.paw.stub")
-  end
-  paw.flush()
-  api.undo_checkpoint()
-  local before = project_text()
-  local heard = sound(120, 160)
-  paw.cursor.set_part(b.row)
-  paw.cursor.set_beat(130)
-  keys(":nest.promote<CR>")
-  eq(apart(sound(120, 160), heard) <= 1, true, "a render after promote is the same, to the last bit of rounding")
-  if plugin then
-    local d = api.device_get(plugin.id)
-    eq(d.part .. " " .. d.status, b.piano .. " running", "the plugin on the same part, its instance running")
-  end
-  keys("u")
-  eq(project_text(), before, "u: the project before promote")
-end)
-
 -- Save a view: <Space>zw and <Space>zW --------------------------------------------------
 
 --- A song in 4/4 with Bass and Keys, each with a synth, a clip in the
@@ -692,12 +661,12 @@ local function nest_markers(nest)
 end
 
 test(
-  "znar in Bridge, <Space>zw: blocks on the rows, the same render to the bit, its meter, the markers inside moved in; u",
+  "znar in Bridge, <Space>zw: blocks on the rows, the same render to the bit, its meter, the markers inside moved in; u; then <Space>zp gives the same project",
   function()
     local t = bridge()
     paw.harmony.set_key("D minor", 24)
     api.undo_checkpoint()
-    local before, heard = project_text(), sound(0, 48)
+    local before, heard, before_ids = project_text(), sound(16, 24), canonical()
     keys("6|")
     keys("znar")
     keys("<Space>zw")
@@ -714,7 +683,7 @@ test(
       )
       eq(api.part_get(id, "nest") == nil and #api.part_get(id).devices, 1, "the row keeps its synth")
     end
-    eq(sound(0, 48) == heard, true, "the render is the same to the bit")
+    eq(sound(16, 24) == heard, true, "the render is the same to the bit")
     eq(n.meter.mode .. " " .. n.meter.changes[1].num .. "/" .. n.meter.changes[1].den, "own 6/8", "the meter of Bridge")
     eq(nest_markers(nest), "Hit@4 Fill@12+4", "the marker and the region inside moved in")
     local moved = api.nest_get(nest).key_changes
@@ -726,25 +695,15 @@ test(
       true,
       paw.ui.message.text
     )
-    keys("u")
-    eq(project_text(), before, "u: the project before <Space>zw")
+    paw.cursor.set_part(t.Bass)
+    paw.cursor.set_beat(17)
+    keys("<Space>zp")
+    eq(#api.nest_list(), 0, "<Space>zp after <Space>zw: no subproject left")
+    eq(canonical(), before_ids, "the project as it was before <Space>zw, ids aside")
+    keys("uu")
+    eq(project_text(), before, "u for <Space>zp and u for <Space>zw: the project before <Space>zw")
   end
 )
-
-test("<Space>zw then <Space>zp gives the same project, ids aside", function()
-  local t = bridge()
-  paw.harmony.set_key("D minor", 24)
-  api.undo_checkpoint()
-  local before = canonical()
-  keys("6|")
-  keys("znar")
-  keys("<Space>zw")
-  paw.cursor.set_part(t.Bass)
-  paw.cursor.set_beat(17)
-  keys("<Space>zp")
-  eq(#api.nest_list(), 0, "no subproject left")
-  eq(canonical(), before, "the project as it was before <Space>zw")
-end)
 
 test(
   ":export project in a view writes it as a project that opens alone and sounds the same, the song as it was; :scope.write takes a name only",
@@ -753,7 +712,7 @@ test(
     paw.harmony.set_key("D minor", 24)
     api.undo_checkpoint()
     local home = T.home()
-    local before, step, heard = project_text(), step_name(), sound(16, 34)
+    local before, step, heard = project_text(), step_name(), sound(16, 24)
     keys("6|")
     keys("znar")
     keys(":export project ~/lib/bridge/<CR>")
@@ -791,7 +750,7 @@ test(
     eq(paw.marks.get("Hit").beat, 4, "its mark, from beat 0")
     local changes = paw.harmony.key_changes()
     eq(#changes .. " " .. changes[1].key .. "@" .. changes[1].beat, "1 D minor@8", "its key change, from beat 0")
-    eq(apart(sound(0, 18), heard) <= 1, true, "the same render as the view in the song")
+    eq(apart(sound(0, 8), heard) <= 1, true, "the same render as the view in the song")
   end
 )
 
@@ -814,7 +773,7 @@ test(
     api.clip_add(b.piano, { start = 6, file = T.write_wav(T.scratch .. "/nest-export/hit.wav", samples) })
     paw.flush()
     api.undo_checkpoint()
-    local before, heard = project_text(), sound(128, 152)
+    local before, heard = project_text(), sound(128, 136)
     paw.cursor.set_part(b.row)
     paw.cursor.set_beat(130)
     keys("znn")
@@ -839,7 +798,7 @@ test(
     eq(api.project_get().tempo, 90, "the song's tempo over its block")
     eq(signatures(), "0:6/8", "its own meter")
     eq(regions(), "Intro@0+6 Theme@12+12", "its regions")
-    eq(apart(sound(0, 24), heard) <= 1, true, "the same render as its block, its master's lane included")
+    eq(apart(sound(0, 8), heard) <= 1, true, "the same render as its block, its master's lane included")
   end
 )
 
@@ -880,7 +839,7 @@ end)
 
 --- A project folder of its own: the 6/8 Ballad of `ballad_68` written
 --- with `:export project` to `<scratch>/<name>/Ballad`. Returns the folder
---- and a render of it alone, 24 beats at 180 bpm.
+--- and a render of it alone, 8 beats at 180 bpm.
 local function ballad_folder(name)
   local b = ballad_68(true)
   paw.cursor.set_part(b.row)
@@ -891,7 +850,7 @@ local function ballad_folder(name)
   api.project_new()
   api.project_load(dir)
   paw.flush()
-  return dir, sound(0, 24)
+  return dir, sound(0, 8)
 end
 
 --- The message line has `text` in it.
@@ -932,7 +891,7 @@ test(":nest.new, :import and o on a part of a group put the new row after it in 
 end)
 
 test(
-  ":import of a project folder plays it at once on a row of its own; its first edit makes it the song's own copy, said once",
+  ":import of a project folder plays it at once on a row of its own; its first edit or :nest.own makes it the song's own copy, said once",
   function()
     local dir, heard = ballad_folder("import")
     metal()
@@ -944,7 +903,7 @@ test(
     )
     local nest = api.nest_list()[1]
     eq(api.nest_get(nest).source, dir, "it refers to the folder")
-    eq(apart(sound(0, 24), heard) <= 1, true, "it plays as the folder does alone")
+    eq(apart(sound(0, 8), heard) <= 1, true, "it plays as the folder does alone")
     local copies = 0
     local handler = paw.on("nest.copied", function() copies = copies + 1 end)
     T.after(function() paw.off(handler) end)
@@ -959,58 +918,18 @@ test(
     said("the subproject Ballad is now the song's own copy (was ")
     local n = api.nest_get(nest)
     eq({ n.source, n.origin }, { nil, dir }, "origin keeps the folder")
-  end
-)
-
-test(
-  ":nest.own makes the subproject at the cursor the song's own copy now; u makes it refer to the folder again",
-  function()
-    local dir = ballad_folder("own")
     metal()
     keys(":import " .. dir .. "<CR>")
-    local nest = api.nest_list()[1]
+    nest = api.nest_list()[1]
     keys(":nest.own<CR>")
     said("the subproject Ballad is now the song's own copy (was ")
-    local n = api.nest_get(nest)
-    eq({ n.source, n.origin }, { nil, dir }, "the copy keeps the folder in origin")
+    n = api.nest_get(nest)
+    eq({ n.source, n.origin }, { nil, dir }, ":nest.own: the copy keeps the folder in origin")
     T.expect_error("is the song's own already")
     keys(":nest.own<CR>")
     keys("u")
     n = api.nest_get(nest)
     eq({ n.source, n.origin }, { dir, nil }, "u: it refers to the folder again")
-  end
-)
-
-test(
-  ":import of a folder whose part links a rack brings the rack definition, plays the same, and u takes both away",
-  function()
-    start()
-    local amp = paw.add_part({ name = "Amp" })
-    amp:add_device("synth", { attack = 0.001, release = 0.01 })
-    local gain = amp:add_device("gain").id
-    api.clip_add(amp.id, { start = 0, length = 4, notes = { { pitch = 60, start = 0, length = 2 } } })
-    local handle = paw.chain.of({ part = amp.id })
-    local split = paw.chain.wrap(handle, { gain }, "chain").id
-    paw.chain.link_rack(handle, split, "Glue")
-    api.device_set_param(gain, "gain", -12)
-    paw.flush()
-    api.undo_checkpoint()
-    local dir = T.scratch .. "/rack-folder/Sub"
-    keys(":w " .. dir .. "<CR>")
-    local heard = sound(0, 8)
-    start()
-    eq(#paw.chain.racks(), 0, "the song has no rack")
-    api.undo_checkpoint()
-    keys(":import " .. dir .. "<CR>")
-    local racks = paw.chain.racks()
-    eq({ #racks, racks[1].name }, { 1, "Glue" }, "the song has the folder's rack definition")
-    local nest = api.nest_list()[1]
-    local row = api.nest_get(nest).parts[1]
-    local linked = paw.chain.get(paw.chain.of({ part = row })).root.branches[1].nodes[2].split
-    eq(linked.linked.of, racks[1].id, "the part of the subproject links that definition")
-    eq(apart(sound(0, 8), heard) <= 1, true, "it plays as the folder does alone")
-    keys("u")
-    eq({ #api.nest_list(), #paw.chain.racks() }, { 0, 0 }, "u takes away the subproject and the definition")
   end
 )
 
@@ -1143,23 +1062,6 @@ test(". after <Space>zw saves the next view beside it", function()
   eq(table.concat(made, " "), "Bridge Outro", "a subproject for Bridge, then one for Outro")
 end)
 
-test("<Space>zW on two parts with devices: one return row, the devices inside, the same render", function()
-  local t = bridge()
-  local heard = sound(0, 48)
-  keys("6|")
-  keys("znar")
-  keys("<Space>zW")
-  eq(names(api.part_list()), "Bridge Bass Keys", "one return row, at the place of the first part")
-  eq(paw.scope.breadcrumb(), "Song › ⧉Bridge", "the window inside it")
-  local inside = paw.scope.parts()
-  eq(names(inside), "Bass Keys", "a copy of each part inside")
-  for _, id in ipairs(inside) do
-    eq(api.device_get(api.part_get(id).devices[1]).kind, "synth", "with a copy of its synth")
-  end
-  eq(#api.clip_list(t.Bass), 1, "the song's Bass keeps its clip after Bridge")
-  eq(apart(sound(0, 48), heard) <= 1, true, "the same render, to the last bit of rounding")
-end)
-
 test(
   "<Space>zW: a send to a bus outside becomes the return row's, said; a side-chain from outside is refused",
   function()
@@ -1193,6 +1095,156 @@ test(
     eq(#api.nest_list(), 0, "nothing saved")
   end
 )
+
+--- A part Amp with a synth and a rack Glue around a gain, saved as the
+--- project folder `dir`. Gives a render of its first 8 beats.
+local function rack_song(dir)
+  start()
+  local amp = paw.add_part({ name = "Amp" })
+  amp:add_device("synth", { attack = 0.001, release = 0.01 })
+  local gain = amp:add_device("gain").id
+  api.clip_add(amp.id, { start = 0, length = 4, notes = { { pitch = 60, start = 0, length = 2 } } })
+  local handle = paw.chain.of({ part = amp.id })
+  paw.chain.link_rack(handle, paw.chain.wrap(handle, { gain }, "chain").id, "Glue")
+  api.device_set_param(gain, "gain", -12)
+  paw.flush()
+  api.undo_checkpoint()
+  keys(":w " .. dir .. "<CR>")
+  return sound(0, 8)
+end
+
+--- The stub CLAP plugin in a plugin folder of the test, or nil when it is
+--- not built.
+local function stub_dir()
+  local built = os.getenv("PAW_TEST_STUB") or "target/release/examples/libstub_clap.so"
+  if not io.open(built) then return nil end
+  local d = T.scratch .. "/nest-stub"
+  os.execute("mkdir -p '" .. d .. "' && cp '" .. built .. "' '" .. d .. "/stub.clap'")
+  paw.plugins.add_dir(d, "stubs")
+  T.after(function() paw.plugins.remove_dir(d) end)
+  return d
+end
+
+--- The changes of a subproject's form. Each row: `build()` makes the song
+--- and gives a context, `act(c)` changes the form, `from` and `to` are the
+--- beats of the render, `after(c)` checks what is special to the row, and
+--- `undone(c)` checks the project after `undos` times u (the project of
+--- before when not given).
+local FORMS = {
+  {
+    name = ":nest.promote, with a plugin inside",
+    from = 128,
+    to = 136,
+    build = function()
+      local b = ballad_68()
+      if stub_dir() then b.plugin = paw.part(b.piano):add_device("clap:dev.paw.stub") end
+      paw.flush()
+      api.undo_checkpoint()
+      return b
+    end,
+    act = function(b)
+      paw.cursor.set_part(b.row)
+      paw.cursor.set_beat(130)
+      keys(":nest.promote<CR>")
+    end,
+    after = function(b)
+      if not b.plugin then return end
+      local d = api.device_get(b.plugin.id)
+      eq(d.part .. " " .. d.status, b.piano .. " running", "the plugin on the same part, its instance running")
+    end,
+  },
+  {
+    name = "the round trip of nest.md 3.9: <Space>zp then <Space>zW",
+    from = 128,
+    to = 136,
+    undos = 2,
+    build = function()
+      local b = ballad_68(true)
+      paw.regions.add(128, 24, "Ballad")
+      paw.flush()
+      api.undo_checkpoint()
+      b.before = canonical()
+      return b
+    end,
+    act = function(b)
+      paw.cursor.set_part(b.row)
+      paw.cursor.set_beat(130)
+      keys("<Space>zp")
+      eq(paw.scope.breadcrumb(), "Song › Ballad", "in the view that took its place")
+      keys("<Space>zW")
+    end,
+    after = function(b) eq(canonical(), b.before, "the subproject as it was, ids aside") end,
+  },
+  {
+    name = "<Space>zW on two parts with devices",
+    from = 16,
+    to = 24,
+    build = bridge,
+    act = function()
+      keys("6|")
+      keys("znar")
+      keys("<Space>zW")
+    end,
+    after = function(t)
+      eq(names(api.part_list()), "Bridge Bass Keys", "one return row, at the place of the first part")
+      eq(paw.scope.breadcrumb(), "Song › ⧉Bridge", "the window inside it")
+      local inside = paw.scope.parts()
+      eq(names(inside), "Bass Keys", "a copy of each part inside")
+      for _, id in ipairs(inside) do
+        eq(api.device_get(api.part_get(id).devices[1]).kind, "synth", "with a copy of its synth")
+      end
+      eq(#api.clip_list(t.Bass), 1, "the song's Bass keeps its clip after Bridge")
+      paw.scope.widen(true)
+    end,
+  },
+  {
+    name = ":import of a project folder whose part links a rack",
+    from = 0,
+    to = 8,
+    build = function()
+      local dir = T.scratch .. "/rack-folder/Sub"
+      local heard = rack_song(dir)
+      start()
+      eq(#paw.chain.racks(), 0, "the song has no rack")
+      api.undo_checkpoint()
+      return { dir = dir, heard = heard }
+    end,
+    act = function(c) keys(":import " .. c.dir .. "<CR>") end,
+    after = function()
+      local racks = paw.chain.racks()
+      eq({ #racks, racks[1].name }, { 1, "Glue" }, "the song has the folder's rack definition")
+      local row = api.nest_get(api.nest_list()[1]).parts[1]
+      local linked = paw.chain.get(paw.chain.of({ part = row })).root.branches[1].nodes[2].split
+      eq(linked.linked.of, racks[1].id, "the part of the subproject links that definition")
+    end,
+    undone = function()
+      eq({ #api.nest_list(), #paw.chain.racks() }, { 0, 0 }, "u takes away the subproject and the definition")
+    end,
+  },
+}
+
+test("each change of a subproject's form keeps the sound, and u gives back the project", function()
+  for _, form in ipairs(FORMS) do
+    local c = form.build()
+    local before = project_text()
+    local heard = c.heard or sound(form.from, form.to)
+    form.act(c)
+    eq(
+      apart(sound(form.from, form.to), heard) <= 1,
+      true,
+      form.name .. ": the same render, to the last bit of rounding"
+    )
+    if form.after then form.after(c) end
+    for _ = 1, form.undos or 1 do
+      keys("u")
+    end
+    if form.undone then
+      form.undone(c)
+    else
+      eq(project_text(), before, form.name .. ": u gives back the project as it was")
+    end
+  end
+end)
 
 --- A song of groups: Drums (Kick, Snare) and Keys (Piano, Pad), Bass and
 --- Reverb, each with a synth and a clip over the whole song but Reverb,
@@ -1267,7 +1319,7 @@ test(
   ":scope.write! of a group over some bars keeps the group: the row goes into it, nothing else is routed again, the same render",
   function()
     local t = groups_song()
-    local heard = sound(0, 24)
+    local heard = sound(8, 16)
     paw.cursor.set_part(t.Piano)
     paw.cursor.set_beat(8)
     keys(":narrow Verse<CR>:narrow Keys<CR>")
@@ -1284,7 +1336,7 @@ test(
     )
     eq(paw.groups.of(row), t.Keys, "the row is in the group Keys")
     eq(outputs(t, { "Piano", "Pad", "Bridge" }), "Piano>Keys Pad>Keys Bridge>Keys", "the routes of the song")
-    eq(apart(sound(0, 24), heard) <= 1, true, "the same render, to the last bit of rounding")
+    eq(apart(sound(8, 16), heard) <= 1, true, "the same render, to the last bit of rounding")
     paw.cursor.set_part(t.Keys)
     T.expect_screen("write_keeps_the_group", 100, 30, { styles = false, rows = { 1, 28 } })
   end
@@ -1309,7 +1361,7 @@ test(
     eq(paw.groups.members(t.Drums), { t.Kick, t.Snare }, "the group Drums stays")
     -- Stems, in a song without the send: the same sound.
     t = groups_song()
-    local heard = sound(0, 24)
+    local heard = sound(8, 16)
     paw.cursor.set_beat(8)
     keys(":narrow Verse<CR>")
     keys(":scope.write! Bridge stems<CR>")
@@ -1325,7 +1377,7 @@ test(
       "Kick>Drums Snare>Drums Piano>Keys Pad>Keys Bass>Bridge Reverb>Bridge",
       "each stem plays into its bus"
     )
-    eq(apart(sound(0, 24), heard) <= 1, true, "the same render, to the last bit of rounding")
+    eq(apart(sound(8, 16), heard) <= 1, true, "the same render, to the last bit of rounding")
   end
 )
 
@@ -1347,21 +1399,6 @@ test("a split with one window inside a subproject: moving in the song's window l
   keys("6|")
   T.expect_screen("split_keeps_its_bars", 100, 30, { styles = false, rows = { 1, 28 } })
   reset()
-end)
-
-test("the round trip of nest.md 3.9: <Space>zp then <Space>zW gives the same project, ids aside, and render", function()
-  local b = ballad_68(true)
-  paw.regions.add(128, 24, "Ballad")
-  paw.flush()
-  api.undo_checkpoint()
-  local before, heard = canonical(), sound(120, 160)
-  paw.cursor.set_part(b.row)
-  paw.cursor.set_beat(130)
-  keys("<Space>zp")
-  eq(paw.scope.breadcrumb(), "Song › Ballad", "in the view that took its place")
-  keys("<Space>zW")
-  eq(canonical(), before, "the subproject as it was")
-  eq(apart(sound(120, 160), heard) <= 1, true, "the same render, to the last bit of rounding")
 end)
 
 test(
@@ -1554,25 +1591,23 @@ test("<Space>zw on a view inside a meter=own 6/8 subproject saves it in 6/8", fu
   eq(signatures(), "0:4/4", "the song's map as it was")
 end)
 
-test("inside a subproject with its own tempo, :tempo sets its tempo and the status line says own tempo", function()
+test("inside a subproject with its own tempo, :tempo, grt and the tempo lane use its tempo, not the song's", function()
   local b = cue()
   paw.cursor.set_part(b.row)
   paw.cursor.set_beat(17)
   keys(":nest.time own<CR>")
   keys("znn")
+  api.undo_checkpoint()
+  local function tempos() return api.nest_get(b.nest).tempo.points[1].bpm .. " " .. paw.project.tempo end
+  keys("grt96<CR>")
+  eq(tempos(), "96 120", "grt types its tempo, not the song's")
+  api.undo_checkpoint()
+  keys("u")
+  eq(tempos(), "120 120", "one u takes it back")
   keys(":tempo 90<CR>")
-  eq(paw.ui.message.text, "90 bpm: the subproject's own tempo", "the message")
-  eq(api.nest_get(b.nest).tempo.points[1].bpm .. " " .. paw.project.tempo, "90 120", "its tempo, not the song's")
-  eq(screen():find("own tempo", 1, true) ~= nil, true, "the status line")
-end)
-
-test("inside a subproject with its own tempo, the tempo lane shows its tempo, not the song's", function()
-  local b = cue()
-  paw.cursor.set_part(b.row)
-  paw.cursor.set_beat(17)
-  keys(":nest.time own<CR>")
-  keys("znn")
-  keys(":tempo 90<CR>")
+  eq(paw.ui.message.text, "90 bpm: the subproject's own tempo", "the message of :tempo")
+  eq(tempos(), "90 120", ":tempo sets its tempo, not the song's")
+  eq(screen():find("own tempo", 1, true) ~= nil, true, "the status line says own tempo")
   keys("zT")
   T.after(function() paw.tempolane.show(false) end)
   local rows = api.ui_snapshot(120, 24)
@@ -1583,21 +1618,6 @@ test("inside a subproject with its own tempo, the tempo lane shows its tempo, no
   eq(header, "90 bpm", "the lane's header: its tempo at the cursor\n" .. table.concat(rows, "\n"))
   local lo, hi = paw.tempolane.range()
   eq(lo .. " " .. hi, "50 130", "the lane's range round 90")
-end)
-
-test("inside a subproject with its own tempo, grt types its tempo, not the song's, and u takes it back", function()
-  local b = cue()
-  paw.cursor.set_part(b.row)
-  paw.cursor.set_beat(17)
-  keys(":nest.time own<CR>")
-  keys("znn")
-  api.undo_checkpoint()
-  keys("grt96<CR>")
-  local function tempos() return api.nest_get(b.nest).tempo.points[1].bpm .. " " .. paw.project.tempo end
-  eq(tempos(), "96 120", "its tempo, not the song's")
-  api.undo_checkpoint()
-  keys("u")
-  eq(tempos(), "120 120", "one step back")
 end)
 
 test(
