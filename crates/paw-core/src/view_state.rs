@@ -1,0 +1,366 @@
+//! The state of the views of each seat that the kernel keeps: the edit
+//! cursor of the seat, and the scroll of each window. `paw.cursor` and the
+//! views read and write it through `paw.api`. It is view state: no undo
+//! step, and the project does not save it. A reload of the Lua state keeps
+//! it.
+//!
+//! A change reaches Lua as an event (`cursor.moved`, `view.scrolled`) at
+//! the end of the turn, one for each seat and window, and only when a Lua
+//! listener of the event exists. With no listener, a move calls no Lua.
+
+use std::collections::{BTreeMap, HashMap};
+
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+
+use crate::clipfile::TPQ;
+use crate::events::{CursorMoved, KernelEvent, ViewScrolled};
+use crate::model::Id;
+
+/// A seat: 0 for the instance, else the connection that took it.
+pub(crate) type SeatId = u64;
+
+/// A window of the layout of a seat, by its id. 0 is the home state of a
+/// view: the state that it keeps while no window shows it.
+pub(crate) type WindowId = u64;
+
+/// A view whose windows have a scroll, by the number that
+/// [`ViewStates::view_id`] gave its name.
+pub(crate) type ViewId = u32;
+
+/// Where the edit cursor of a seat is: a part, a row of the part, and a
+/// position in ticks.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub(crate) struct Cursor {
+    /// The part, or none before the first move in a project.
+    pub part: Option<Id>,
+    /// The automation lane row of the part, if the cursor is on one.
+    pub lane: Option<Id>,
+    /// The take lane row of the part, from 1, if the cursor is on one.
+    pub take: Option<u32>,
+    /// The clip lane row of the part, by the id of the lane, if the cursor is on one.
+    pub source: Option<Id>,
+    /// The position in ticks.
+    pub tick: i64,
+    /// The tick that the last move of time asked for. A move by rows
+    /// keeps it when a bound took the cursor off it.
+    pub want: i64,
+}
+
+impl Cursor {
+    fn moved(&self, seat: SeatId) -> CursorMoved {
+        CursorMoved {
+            seat,
+            part: self.part,
+            beat: beat_of(self.tick),
+            lane: self.lane,
+            take: self.take,
+            source: self.source,
+        }
+    }
+}
+
+/// The beat of a tick.
+#[expect(clippy::cast_precision_loss, reason = "a tick of a project is far under 2^52")]
+fn beat_of(tick: i64) -> f64 {
+    tick as f64 / f64::from(TPQ)
+}
+
+/// How far a window of a view is scrolled: `left` along the columns (a
+/// beat, or a column of the view), `top` along the rows.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) struct Scroll {
+    pub left: f64,
+    pub top: i64,
+}
+
+/// A value and the value that Lua was last told of.
+#[derive(Clone, Copy, Debug)]
+struct Told<T> {
+    now: T,
+    told: T,
+}
+
+impl<T: Copy + PartialEq> Told<T> {
+    fn new(value: T) -> Self {
+        Self { now: value, told: value }
+    }
+
+    /// The value that changed since Lua was last told, and Lua is told now.
+    fn tell(&mut self) -> Option<T> {
+        let changed = self.now != self.told;
+        self.told = self.now;
+        changed.then_some(self.now)
+    }
+}
+
+/// The scroll of a window of a view.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+struct ScrollKey {
+    window: WindowId,
+    view: ViewId,
+}
+
+/// A view whose windows have a scroll: its name, for the events, and the
+/// scroll that a window starts with.
+#[derive(Debug)]
+struct ScrolledView {
+    name: String,
+    start: Scroll,
+}
+
+/// The state of the views of one seat.
+#[derive(Debug)]
+struct Seat {
+    cursor: Told<Cursor>,
+    scrolls: HashMap<ScrollKey, Told<Scroll>>,
+}
+
+impl Seat {
+    fn starting_at(cursor: Cursor) -> Self {
+        Self { cursor: Told::new(cursor), scrolls: HashMap::new() }
+    }
+}
+
+/// The names and the patterns of events (`cursor.moved`, `cursor.*`) that
+/// a Lua listener listens for now. A listener of every event (`*`) does
+/// not get the events of the state of the views, as it does not get
+/// `edit.before`: a move calls no Lua for it.
+#[derive(Debug, Default)]
+struct Listened(std::collections::HashSet<String>);
+
+impl Listened {
+    /// True if a listener of `name` or of its family exists.
+    fn hears(&self, name: &str) -> bool {
+        if self.0.is_empty() {
+            return false;
+        }
+        let family = name.rsplit_once('.').map(|(family, _)| format!("{family}.*"));
+        self.0.contains(name) || family.is_some_and(|family| self.0.contains(&family))
+    }
+}
+
+/// The view state of each seat, the seat whose turn it is, and what Lua
+/// listens for.
+#[derive(Debug)]
+pub(crate) struct ViewStates {
+    seat: SeatId,
+    seats: BTreeMap<SeatId, Seat>,
+    views: Vec<ScrolledView>,
+    view_ids: HashMap<String, ViewId>,
+    listened: Listened,
+    /// The cursor of the instance before the last project opened.
+    closed: Option<Cursor>,
+    /// Goes up at each change of a cursor: a frontend that keeps the
+    /// state of a seat asks again when it changed.
+    revision: u64,
+    /// The engine plays MIDI input on the part of the cursor of the instance.
+    follows: bool,
+}
+
+impl Default for ViewStates {
+    fn default() -> Self {
+        Self {
+            seat: 0,
+            seats: BTreeMap::from([(0, Seat::starting_at(Cursor::default()))]),
+            views: Vec::new(),
+            view_ids: HashMap::new(),
+            listened: Listened::default(),
+            closed: None,
+            revision: 0,
+            follows: false,
+        }
+    }
+}
+
+/// The event names of [`KernelEvent::CursorMoved`] and [`KernelEvent::ViewScrolled`].
+const CURSOR_MOVED: &str = "cursor.moved";
+const VIEW_SCROLLED: &str = "view.scrolled";
+
+impl ViewStates {
+    /// Make it the turn of `seat`. A new seat starts with the cursor of
+    /// the instance.
+    pub(crate) fn enter(&mut self, seat: SeatId) {
+        self.seat = seat;
+        self.seat_mut();
+    }
+
+    /// Forget the state of a seat that closed. The instance keeps its own.
+    pub(crate) fn close(&mut self, seat: SeatId) {
+        if seat != 0 {
+            self.seats.remove(&seat);
+        }
+        if self.seat == seat {
+            self.seat = 0;
+        }
+    }
+
+    fn seat_mut(&mut self) -> &mut Seat {
+        let start = self.seats.get(&0).map_or_else(Cursor::default, |instance| instance.cursor.now);
+        self.seats.entry(self.seat).or_insert_with(|| Seat::starting_at(start))
+    }
+
+    /// The seat whose turn it is.
+    pub(crate) fn seat(&self) -> SeatId {
+        self.seat
+    }
+
+    /// The cursor of the seat whose turn it is.
+    pub(crate) fn cursor(&self) -> Cursor {
+        self.seats.get(&self.seat).map_or_else(Cursor::default, |seat| seat.cursor.now)
+    }
+
+    /// Put the cursor of the seat whose turn it is at `cursor`. Gives
+    /// whether it moved.
+    pub(crate) fn set_cursor(&mut self, cursor: Cursor) -> bool {
+        let seat = self.seat_mut();
+        if seat.cursor.now == cursor {
+            return false;
+        }
+        seat.cursor.now = cursor;
+        self.revision += 1;
+        true
+    }
+
+    /// Another project opened: the cursor of each seat goes to its start.
+    /// The instance keeps where its cursor was, for `closed`.
+    pub(crate) fn project_loaded(&mut self) {
+        self.closed = self.seats.get(&0).map(|instance| instance.cursor.now);
+        for seat in self.seats.values_mut() {
+            seat.cursor.now = Cursor::default();
+        }
+        self.revision += 1;
+    }
+
+    /// The cursor of the instance before the last project opened.
+    pub(crate) fn closed(&self) -> Option<Cursor> {
+        self.closed
+    }
+
+    /// True while the engine plays MIDI input on the part of the cursor of
+    /// the instance.
+    pub(crate) fn follows(&self) -> bool {
+        self.follows
+    }
+
+    pub(crate) fn set_follows(&mut self, on: bool) {
+        self.follows = on;
+    }
+
+    /// A number that goes up at each change of a cursor.
+    pub(crate) fn revision(&self) -> u64 {
+        self.revision
+    }
+
+    /// The number of the view `name`, whose windows start at the scroll
+    /// `start`. The calls with a scroll take the number, so that a read of a
+    /// scroll makes no string.
+    pub(crate) fn view_id(&mut self, name: &str, start: Scroll) -> ViewId {
+        if let Some(&id) = self.view_ids.get(name) {
+            self.views[id as usize].start = start;
+            return id;
+        }
+        let id = ViewId::try_from(self.views.len()).expect("fewer views than u32::MAX");
+        self.views.push(ScrolledView { name: name.to_owned(), start });
+        self.view_ids.insert(name.to_owned(), id);
+        id
+    }
+
+    fn start_of(&self, view: ViewId) -> Scroll {
+        self.views.get(view as usize).map_or_else(Scroll::default, |view| view.start)
+    }
+
+    /// The scroll of the window `window` of the view `view`, in the seat
+    /// whose turn it is: the start of the view before the first scroll.
+    pub(crate) fn scroll(&self, window: WindowId, view: ViewId) -> Scroll {
+        let key = ScrollKey { window, view };
+        self.seats.get(&self.seat).and_then(|seat| seat.scrolls.get(&key)).map_or_else(|| self.start_of(view), |scroll| scroll.now)
+    }
+
+    /// Scroll the window `window` of the view `view` to `left` and `top`. A
+    /// side that is none keeps its value. The first scroll of a window is
+    /// not a change that Lua hears of.
+    pub(crate) fn set_scroll(&mut self, window: WindowId, view: ViewId, left: Option<f64>, top: Option<i64>) {
+        let key = ScrollKey { window, view };
+        let was = self.scroll(window, view);
+        let scroll = Scroll { left: left.unwrap_or(was.left), top: top.unwrap_or(was.top) };
+        self.seat_mut().scrolls.entry(key).and_modify(|kept| kept.now = scroll).or_insert_with(|| Told::new(scroll));
+    }
+
+    /// Give the window `to` of the view `view` the scroll of the window
+    /// `from`, or no scroll when `from` has none: a split starts where its
+    /// window is.
+    pub(crate) fn copy_scroll(&mut self, view: ViewId, from: WindowId, to: WindowId) {
+        let kept = self.seats.get(&self.seat).and_then(|seat| seat.scrolls.get(&ScrollKey { window: from, view })).map(|scroll| scroll.now);
+        match kept {
+            Some(scroll) => {
+                self.seat_mut().scrolls.insert(ScrollKey { window: to, view }, Told::new(scroll));
+            }
+            None => self.forget_scroll(to, view),
+        }
+    }
+
+    /// Forget the scroll of a window that closed.
+    pub(crate) fn forget_scroll(&mut self, window: WindowId, view: ViewId) {
+        self.seat_mut().scrolls.remove(&ScrollKey { window, view });
+    }
+
+    /// A Lua listener of the event or pattern `pattern` came (`on`), or the
+    /// last one went.
+    pub(crate) fn listen(&mut self, pattern: &str, on: bool) {
+        if on {
+            self.listened.0.insert(pattern.to_owned());
+        } else {
+            self.listened.0.remove(pattern);
+        }
+    }
+
+    /// A new Lua state has no listener, no window and no seat but the
+    /// instance: the layout and the seats of Lua start again, and the ids
+    /// of their windows too. The cursor of the instance stays.
+    pub(crate) fn lua_started(&mut self) {
+        self.listened = Listened::default();
+        self.seat = 0;
+        self.seats.retain(|&id, _| id == 0);
+        for seat in self.seats.values_mut() {
+            seat.scrolls.clear();
+        }
+    }
+
+    /// The events of the changes since the last call, for the events that
+    /// a Lua listener listens for: one for each seat whose cursor moved,
+    /// and one for each window that scrolled. Lua is told of each change
+    /// once, also of the changes that no listener hears.
+    pub(crate) fn take_events(&mut self) -> Vec<KernelEvent> {
+        let moves = self.listened.hears(CURSOR_MOVED);
+        let scrolls = self.listened.hears(VIEW_SCROLLED);
+        let mut events = Vec::new();
+        for (&id, seat) in &mut self.seats {
+            if let Some(cursor) = seat.cursor.tell()
+                && moves
+            {
+                events.push(KernelEvent::CursorMoved(cursor.moved(id)));
+            }
+            let mut scrolled: Vec<_> = seat
+                .scrolls
+                .iter_mut()
+                .filter_map(|(&key, scroll)| scroll.tell().map(|scroll| (key, scroll)))
+                .filter(|_| scrolls)
+                .collect();
+            scrolled.sort_by_key(|&(key, _)| key);
+            events.extend(scrolled.into_iter().map(|(key, scroll)| {
+                KernelEvent::ViewScrolled(ViewScrolled {
+                    seat: id,
+                    window: key.window,
+                    view: self.views.get(key.view as usize).map(|view| view.name.clone()).unwrap_or_default(),
+                    left: scroll.left,
+                    top: scroll.top,
+                })
+            }));
+        }
+        events
+    }
+}
+
+#[cfg(test)]
+mod tests;

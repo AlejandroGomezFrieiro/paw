@@ -15,7 +15,6 @@ local songmaster = require("paw.songmaster")
 local graph = require("paw.graph")
 local head_kind = require("paw.head_kind")
 local kernel = require("paw.events.kernel")
-local cursor = require("paw.cursor")
 local mixer = require("paw.views.mixer")
 local type strip = require("paw.views.mixer_strip")
 local type types = require("paw.types")
@@ -83,6 +82,27 @@ local function on_lane(): integer
   return nil
 end
 
+--- The handle of the listener of the moves of the cursor while a lane
+--- strip is chosen: a move to another part forgets the lane strip. With
+--- no lane strip, a move calls no Lua.
+local lane_listener: integer
+
+view.follow_lane = function()
+  if view.lane_strip and not lane_listener then
+    lane_listener = paw.on(
+      kernel.cursor_moved,
+      function(e: kernel.CursorMoved)
+        if e.seat == paw.seats.current and view.lane_strip and graph.part_of(view.lane_strip) ~= e.part then
+          view.lane_strip = nil
+        end
+      end
+    )
+  elseif not view.lane_strip and lane_listener then
+    paw.off(lane_listener)
+    lane_listener = nil
+  end
+end
+
 --- The column that the cursor is on: its lane strip, or its part.
 local function column(): integer
   return on_lane() or paw.cursor.part_id()
@@ -99,15 +119,6 @@ local function lanes_of(part: integer): {integer}
   end
   return out
 end
-
-paw.on(
-  cursor.changed,
-  function()
-    if view.lane_strip and graph.part_of(view.lane_strip) ~= paw.cursor.part_id() then
-      view.lane_strip = nil
-    end
-  end
-)
 
 --- The name of the lane strip `node` as the messages give it: its part
 --- and its lane, `Drums/Room`.

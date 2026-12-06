@@ -259,7 +259,7 @@ local record M
   default_tree: function(): Node
   windows: function(root?: Node, all?: boolean): {Node}
   instance_of: function(win: Node): Instance
-  instances: function<V>(name: string, def: V, keys: {string}, fresh?: {string})
+  instances: function<V>(name: string, def: V, keys: {string}, fresh?: {string}, scroll?: {string: Side})
   per_window: function(name: string): boolean
   one_window: function(name: string): boolean
   bind: function(win: Node)
@@ -317,5 +317,6 @@ local record M
   set_option: function(win: Node, name: string, value: string | number | boolean)
   setup: function()
 end
+local type Side = contracts.ScrollSide
 
 return M

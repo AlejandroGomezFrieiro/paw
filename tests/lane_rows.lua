@@ -481,6 +481,18 @@ test("l and h go onto the strip of a lane and back, and + - [ ] M s change it, e
   eq({ node().gain, part:get().volume }, { 0, 1 }, "+ on the part is the part's")
 end)
 
+test("a move of the cursor to another part forgets the strip of a lane, also when it comes back", function()
+  local part, strip = mixed()
+  local other = paw.add_part({ name = "Other" })
+  T.input("l")
+  eq(column(), strip, "l: the strip of Room")
+  paw.cursor.set_part(other)
+  paw.flush()
+  paw.cursor.set_part(part)
+  paw.flush()
+  eq(column(), part.id, "the column of Duo, not the strip of Room")
+end)
+
 test("K on the strip of a lane says whose lane it is and where it plays", function()
   mixed()
   keys("l")

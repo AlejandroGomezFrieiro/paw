@@ -21,6 +21,7 @@ local templates = require("paw.templates")
 local util = require("paw.util")
 local layout = require("paw.views.devices_layout")
 local events = require("paw.events")
+local kernel = require("paw.events.kernel")
 local type types = require("paw.types")
 local type contracts = require("paw.contracts")
 local selection = require("paw.selection")
@@ -169,15 +170,22 @@ paw.seats.keep(
   function(): boolean return false end
 )
 
+--- The part of the cursor of each seat at its last sync. A draw of the
+--- view syncs again when the cursor went to another part: a move of the
+--- cursor calls no Lua for the watches.
+local synced: {integer: integer} = {}
+
 --- Say to the kernel which part each window of this seat measures: the
 --- part that a window of the view in the current tab shows, and end the
 --- watches of the seat's other windows with one call. The loudness of a chain costs work on the audio
 --- thread, so only the parts that the windows show have it. It runs when
 --- a window shows the view, hides it, closes or shows another buffer, on
---- a pin, and when the cursor, the window, the tab or the parts change,
---- in a seat that opens, and in each seat when another project opens.
+--- a pin, when the window, the tab or the parts change, at a draw after
+--- the cursor went to another part, in a seat that opens, and in each
+--- seat when another project opens.
 local function sync_watches()
   local seat = paw.seats.current
+  synced[seat] = paw.cursor.part_id()
   if not paw.layout.find(paw.ui.layout, "devices") then
     if declared then
       api.meter_watch_clear(watchers_of(seat))
@@ -198,7 +206,7 @@ local function sync_watches()
   end
   api.meter_watch_clear(watchers_of(seat), keep)
 end
-for _, name in ipairs({"cursor.changed", "win.enter", "buf.enter", "tab.enter", "part.added", "part.removed"}) do
+for _, name in ipairs({"win.enter", "buf.enter", "tab.enter", "part.added", "part.removed"}) do
   local event: events.Event<events.Payload> = events.event(name)
   events.on(event, function() sync_watches() end)
 end
@@ -540,7 +548,7 @@ local function current_tree(self: Devices): Tree
   return kept[key]
 end
 
-paw.on(require("paw.events.kernel").project_loaded, function() view.row_part = nil; kept, kept_at = {}, {} end)
+paw.on(kernel.project_loaded, function() view.row_part = nil; kept, kept_at = {}, {} end)
 
 -- The cursor -------------------------------------------------------------------------
 
@@ -872,9 +880,8 @@ local function measure_cpu()
   end
 end
 
-local kernel_events = require("paw.events.kernel")
 paw.on(
-  kernel_events.transport_play,
+  kernel.transport_play,
   function()
     paw.cancel(cpu_timer)
     cpu_of, cpu_from = {}, {}
@@ -882,7 +889,7 @@ paw.on(
     cpu_timer = paw.every(1000, measure_cpu)
   end
 )
-paw.on(kernel_events.transport_stop, function() paw.cancel(cpu_timer); cpu_timer, cpu_of, cpu_from = nil, {}, {} end)
+paw.on(kernel.transport_stop, function() paw.cancel(cpu_timer); cpu_timer, cpu_of, cpu_from = nil, {}, {} end)
 
 --- The header: devices, containers, latency, the CPU while the song
 --- plays, and the parts that keys of the chain listen to.
@@ -1111,6 +1118,9 @@ function view:fit_rows(width: integer): integer
 end
 
 function view:render(buf: contracts.Buf, ctx: contracts.RenderContext)
+  if synced[paw.seats.current] ~= paw.cursor.part_id() then
+    sync_watches()
+  end
   local part = self:part()
   local tree = current_tree(self)
   local name, context = title(self, part, tree, ctx.focused)

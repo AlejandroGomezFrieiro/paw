@@ -274,13 +274,14 @@ end, {
   desc = "The metronome's sound: `click level=-6`, `click accent=off`, `click output=3` (outputs 3 and 4, for headphones), `click output=song`; alone, what it is",
 })
 -- The selected part plays the MIDI keyboard while no part is armed
--- (`paw.opt.midi_follows_selection`): the kernel is told which part.
+-- (`paw.opt.midi_follows_selection`): the kernel is told which part, and
+-- then follows each move of the cursor to another part by itself.
 local function send_follow()
   if paw.seats.current ~= 0 then return end
+  api.cursor_follow(paw.opt.midi_follows_selection == true)
   local id = paw.opt.midi_follows_selection and cursor.part_id() or nil
   api.engine_follow(id ~= songmaster.id() and id or nil)
 end
-paw.on("cursor.changed", send_follow)
 paw.on("project.loaded", send_follow)
 paw.on("option.changed", function(e)
   if e.name == "midi_follows_selection" then send_follow() end

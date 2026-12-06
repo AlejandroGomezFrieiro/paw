@@ -3,6 +3,7 @@
 -- on its one table `act`.
 --
 -- Written in Teal (paw/lang.tl): the build compiles it to Lua.
+local api = require("paw.api")
 local events = require("paw.events")
 local type registry = require("paw.registry")
 local type types = require("paw.types")
@@ -679,8 +680,12 @@ local record M
   type WindowLayout = WindowLayout
   type RenderRequest = RenderRequest
   type Dropped = Dropped
-  --- The state's revision: a frontend asks for what changed after it.
+  --- The state's revision: a frontend asks for what changed after it. It
+  --- goes up at each change of the project, the transport or the options,
+  --- at `bump`, and at each move of a cursor (`paw.api.cursor_revision`).
   revision: integer
+  --- Make the revision go up: the state changed in a way that no event tells.
+  bump: function()
   --- How many parameters a device's card shows.
   max_params: integer
   --- The points of a waveform when a frontend does not say.
@@ -744,16 +749,29 @@ local record M
   layout_path: string
 end
 
-M.revision, M.max_params, M.peak_points, M.preview_notes = 0, 16, 128, 2000
+M.max_params, M.peak_points, M.preview_notes = 16, 128, 2000
 
-local function bump()
-  M.revision = M.revision + 1
+local bumps = 0
+--- Make the revision go up: the state changed in a way that no event tells.
+function M.bump()
+  bumps = bumps + 1
 end
+
+setmetatable(
+  M,
+  {
+    __index = function(_: M, key: string): integer
+      if key == "revision" then
+        return bumps + api.cursor_revision()
+      end
+    end,
+  } as metatable<M>
+)
+
 for _, name in ipairs(
   {
     "changed",
     "transport.changed",
-    "cursor.changed",
     "project.loaded",
     "engine.started",
     "option.changed",
@@ -761,7 +779,7 @@ for _, name in ipairs(
   }
 ) do
   local event: events.Event<events.Payload> = events.event(name)
-  events.on(event, bump)
+  events.on(event, M.bump)
 end
 
 -- What a pointer does ---------------------------------------------------------

@@ -91,8 +91,18 @@ local record Arrange is contracts.ArrangeView
   rows_with_lanes: function(
     self: Arrange, parts: {integer}, th: integer, ruler_rows: integer, room: integer, cursor_index: integer
   ): {Row}, integer
-  draw_lane_row: function(self: Arrange, headers: Buf, timeline: Buf, row: Row, lines: {GridLine})
-  draw_source_row: function(self: Arrange, headers: Buf, timeline: Buf, row: Row, lines: {GridLine}): {Span}
+  draw_lane_row: function(
+    self: Arrange, headers: Buf, timeline: Buf, row: Row, lines: {GridLine}, cursor_lane: integer, beat: number
+  )
+  draw_source_row: function(
+    self: Arrange,
+    headers: Buf,
+    timeline: Buf,
+    row: Row,
+    lines: {GridLine},
+    cursor_part: integer,
+    cursor_source: integer
+  ): {Span}
   draw_column: function(
     self: Arrange, column: Buf, L: Layout, cursor_part: integer, cursor_lane: integer, cursor_take: integer
   )

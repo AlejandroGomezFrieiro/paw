@@ -49,6 +49,7 @@ A view has the same fields in both frontends, and the graphical window shows a v
 | `title_of(self)` | the title of its pane in the graphical window, for what the view shows now |
 | `window_state` | the names of the fields of the view that each window has for itself (see [A state for each window](#a-state-for-each-window)) |
 | `window_fresh` | the fields of `window_state` that a new window starts without, e.g., caches |
+| `window_scroll` | the fields of `window_state` that are the scroll of the window, by side: `{ scroll = "left", top = "top" }`. paw keeps them for each window and seat, and a change sends `view.scrolled`. A field here always has a number |
 | `open_target(self, target)` | opens a thing by name in the window, for `:e view://target`. It returns false and a message when it cannot |
 | `window_target(self)` | the name of what the window shows, for a saved layout. It gives nil when that thing is gone (undone or deleted) |
 | `share` | the part of the room that the view keeps: `column`, `least` and `most`, fractions (see [Windows, buffers and tabs](windows.md#sizes)) |

@@ -110,6 +110,57 @@ local function matches(pattern: string, name: string): boolean
   return family ~= nil and name:sub(1, #family + 1) == family .. "."
 end
 
+--- The first pattern of a connection that matches an event: the
+--- connection gets the event once, from the listener of that pattern.
+local function first_match(patterns: {string}, name: string): string
+  for _, pattern in ipairs(patterns) do
+    if matches(pattern, name) then
+      return pattern
+    end
+  end
+end
+
+--- The listener of each pattern that a connection asked for, by pattern.
+--- Only these patterns have a listener: an event that no connection asked
+--- for (a move of the cursor) does not come to Lua for them.
+local relays: {string: integer} = {}
+
+--- Give each pattern of a connection a listener, and take away the
+--- listeners of the patterns that no connection asks for now. What cannot
+--- be written as JSON (an extension's event carrying a function) is not
+--- sent.
+local function sync_relays()
+  local wanted: {string: boolean} = {}
+  for _, patterns in pairs(subs) do
+    for _, pattern in ipairs(patterns) do
+      wanted[pattern] = true
+    end
+  end
+  for pattern, handle in pairs(relays) do
+    if not wanted[pattern] then
+      events.off(handle)
+      relays[pattern] = nil
+    end
+  end
+  for pattern in pairs(wanted) do
+    if not relays[pattern] then
+      relays[pattern] = events.on(
+        events.pattern(pattern),
+        function(payload: events.Payload, name: string)
+          for client, patterns in pairs(subs) do
+            if first_match(patterns, name) == pattern then
+              local ok, sent = pcall(api.rpc_push, client, name, payload)
+              if ok and not sent then
+                subs[client] = nil
+              end
+            end
+          end
+        end
+      )
+    end
+  end
+end
+
 M.methods.subscribe = function(client: integer, ...: string): {string}
   local list = subs[client] or {}
   for _, pattern in ipairs({...}) do
@@ -118,6 +169,7 @@ M.methods.subscribe = function(client: integer, ...: string): {string}
     end
   end
   subs[client] = list
+  sync_relays()
   return list
 end as Method
 
@@ -125,6 +177,7 @@ M.methods.unsubscribe = function(client: integer, ...: string): {string}
   local drop = {...}
   if #drop == 0 then
     subs[client] = nil
+    sync_relays()
     return {}
   end
   local keep: {string} = {}
@@ -138,27 +191,9 @@ M.methods.unsubscribe = function(client: integer, ...: string): {string}
     end
   end
   subs[client] = #keep > 0 and keep or nil
+  sync_relays()
   return keep
 end as Method
-
--- Every event goes to the connections that asked for it. What cannot be
--- written as JSON (an extension's event carrying a function) is not sent.
-events.on(
-  events.pattern("*"),
-  function(payload: events.Payload, name: string)
-    for client, patterns in pairs(subs) do
-      for _, pattern in ipairs(patterns) do
-        if matches(pattern, name) then
-          local ok, sent = pcall(api.rpc_push, client, name, payload)
-          if ok and not sent then
-            subs[client] = nil
-          end
-          break
-        end
-      end
-    end
-  end
-)
 
 -- The parts of `paw.frontend.state` that only change with the project, each
 -- sent again only when it differs from what the connection last got. The
@@ -367,6 +402,7 @@ end as Method
 --- A connection closed: nothing more is sent to it.
 function M.closed(client: integer)
   subs[client] = nil
+  sync_relays()
   sequence[client] = nil
   if watchers[client] then
     watchers[client] = nil

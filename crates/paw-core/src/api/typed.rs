@@ -66,6 +66,7 @@ macro_rules! many {
 
 many!(A, B);
 many!(A, B, C, D);
+many!(A, B, C, D, E, F);
 
 /// The last value of a [`Many`] that Lua gets only when it is `Some`:
 /// `return a` in place of `return a, nil`, so `select("#", ...)` counts

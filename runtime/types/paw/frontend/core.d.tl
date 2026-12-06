@@ -595,6 +595,7 @@ local record M
   type RenderRequest = RenderRequest
   type Dropped = Dropped
   revision: integer
+  bump: function()
   max_params: integer
   peak_points: integer
   preview_notes: integer

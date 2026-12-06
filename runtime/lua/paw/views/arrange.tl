@@ -118,7 +118,8 @@ local type Span = take_lanes.Span
 local type Layer = function(view: contracts.ArrangeView, layer: contracts.ArrangeLayer)
 
 --- The arrange view. Each window of it scrolls on its own: the fields
---- of `window_state` are the window's (paw/ui.tl). The edit cursor
+--- of `window_state` are the window's (paw/ui.tl), and the kernel keeps
+--- its scroll (`scroll` and `top`, `window_scroll`). The edit cursor
 --- (paw/cursor.tl) is one for all of them.
 local record Arrange is contracts.ArrangeView
   type Row = Row
@@ -172,8 +173,18 @@ local record Arrange is contracts.ArrangeView
   rows_with_lanes: function(
     self: Arrange, parts: {integer}, th: integer, ruler_rows: integer, room: integer, cursor_index: integer
   ): {Row}, integer
-  draw_lane_row: function(self: Arrange, headers: Buf, timeline: Buf, row: Row, lines: {GridLine})
-  draw_source_row: function(self: Arrange, headers: Buf, timeline: Buf, row: Row, lines: {GridLine}): {Span}
+  draw_lane_row: function(
+    self: Arrange, headers: Buf, timeline: Buf, row: Row, lines: {GridLine}, cursor_lane: integer, beat: number
+  )
+  draw_source_row: function(
+    self: Arrange,
+    headers: Buf,
+    timeline: Buf,
+    row: Row,
+    lines: {GridLine},
+    cursor_part: integer,
+    cursor_source: integer
+  ): {Span}
   draw_column: function(
     self: Arrange, column: Buf, L: Layout, cursor_part: integer, cursor_lane: integer, cursor_take: integer
   )
@@ -208,6 +219,7 @@ view.window_state = {
   "fold_ground",
 }
 view.window_fresh = {"geometry", "head_hits"}
+view.window_scroll = {scroll = "left", top = "top"}
 
 -- An empty list, to walk where there is none.
 local NONE: {Span} = {}
@@ -1130,13 +1142,15 @@ local function draw_points(timeline: Buf, ax: Axis, lane: integer, y: integer, l
 end
 
 --- One automation lane row: its head (`curve`, paw/heads.tl) in the
---- header; the timeline has its curve and points.
-function view:draw_lane_row(headers: Buf, timeline: Buf, row: Row, lines: {GridLine})
+--- header; the timeline has its curve and points. `cursor_lane` and `beat`
+--- are the lane row and the beat of the cursor, read once for the frame.
+function view:draw_lane_row(
+  headers: Buf, timeline: Buf, row: Row, lines: {GridLine}, cursor_lane: integer, beat: number
+)
   local l, y, lh = row.lane, row.y, row.h
   local ax = self.axis
-  local beat = paw.cursor.beat
   local tw = timeline.width
-  local on = paw.cursor.lane_id() == l.id
+  local on = cursor_lane == l.id
   local part = api.part_get(row.id)
   local hue = draw.part_hue(part, row.index)
   heads.draw_lane_row(
@@ -1486,11 +1500,15 @@ end
 --- One clip lane of a part: its name, its input and the switches of its
 --- mute and arm in the header, and the clips of the take that plays in the
 --- timeline. Returns the columns its clips take, for the playhead.
-function view:draw_source_row(headers: Buf, timeline: Buf, row: Row, lines: {GridLine}): {Span}
+--- `cursor_part` and `cursor_source` are the cursor's, read once for the
+--- frame.
+function view:draw_source_row(
+  headers: Buf, timeline: Buf, row: Row, lines: {GridLine}, cursor_part: integer, cursor_source: integer
+): {Span}
   local lane, y, h = row.source, row.y, row.h
   local ax = self.axis
   local tw = timeline.width
-  local on = paw.cursor.source() == lane.id and paw.cursor.part_id() == row.id
+  local on = cursor_source == lane.id and cursor_part == row.id
   local part = api.part_get(row.id)
   local hue = draw.part_hue(part, row.index)
   local colour = draw.part_colour(part, row.index)
@@ -1693,6 +1711,8 @@ local record Frame
   cursor_lane: integer
   cursor_take: integer
   cursor_source: integer
+  --- The cursor's beat in the song, read once for the frame.
+  song_beat: number
   --- The cursor's beat in this window's time, or nil when the current
   --- window is elsewhere in the song (`paw.scope.cursor_beat`).
   cursor_beat: number
@@ -2096,10 +2116,10 @@ local function draw_rows(self: Arrange, F: Frame)
   F.covered, F.names_of = {}, {}
   for _, row in ipairs(L.rows) do
     if row.kind == "lane" then
-      self:draw_lane_row(F.headers, F.lanes, row, F.lines)
+      self:draw_lane_row(F.headers, F.lanes, row, F.lines, F.cursor_lane, F.song_beat)
     end
     if row.kind == "source" then
-      F.covered[row] = self:draw_source_row(F.headers, F.lanes, row, F.lines)
+      F.covered[row] = self:draw_source_row(F.headers, F.lanes, row, F.lines, F.cursor_part, F.cursor_source)
     end
     if row.kind == "take" then
       F.names_of[row], F.covered[row] = take_lanes.draw(
@@ -2117,7 +2137,7 @@ local function draw_rows(self: Arrange, F: Frame)
           beats = shows_beats(self.axis),
           pieces = take_pieces(self.axis, F.lanes.width),
           dragged = self.comp,
-          cursor_beat = row.id == F.cursor_part and paw.cursor.beat or nil,
+          cursor_beat = row.id == F.cursor_part and F.song_beat or nil,
         }
       )
       if row.id == F.cursor_part and row.take == F.cursor_take then
@@ -2614,6 +2634,7 @@ function view:render(buf: Buf, ctx: contracts.RenderContext)
     cursor_lane = paw.cursor.lane_id(),
     cursor_take = paw.cursor.take(),
     cursor_source = paw.cursor.source(),
+    song_beat = paw.cursor.beat,
     cursor_beat = paw.scope.cursor_beat(ctx.win),
   }
   follow(self, F, ctx.follower)

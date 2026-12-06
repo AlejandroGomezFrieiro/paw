@@ -221,6 +221,7 @@ impl Kernel {
             looked_on_a_tick: Cell::new(false),
             scenes: Default::default(),
             views: RefCell::default(),
+            view_state: RefCell::default(),
             control_reads: RefCell::default(),
             calls: Default::default(),
             env: Env {
@@ -268,6 +269,7 @@ impl Kernel {
     pub fn boot(&mut self) -> Result<()> {
         self.shared.timers.queue.borrow_mut().clear();
         *self.shared.views.borrow_mut() = crate::views::Views::default();
+        self.shared.view_state.borrow_mut().lua_started();
         // Extensions get the whole standard library, including `ffi` and `debug`.
         // SAFETY: the kernel's own Lua, as trusted as a user's extension; it is used only on
         // this thread, and the watchdog is detached from the old state before the new one

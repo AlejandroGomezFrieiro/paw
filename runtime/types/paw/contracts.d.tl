@@ -507,6 +507,11 @@ local record contracts
 
   type LiveValues = {string: {string: {string: number | string | boolean}}}
 
+  enum ScrollSide
+    "left"
+    "top"
+  end
+
   interface View
     name: string
     title: string
@@ -553,6 +558,7 @@ local record contracts
     titled: boolean
     window_state: {string}
     window_fresh: {string}
+    window_scroll: {string: ScrollSide}
     open_target: function(self: View, target: string): boolean, string
     window_target: function(self: View): string | integer
     share: Share

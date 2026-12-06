@@ -26,6 +26,7 @@ local record Mixer is contracts.View
   draws: function(): integer
   current: function(): Row, integer, integer
   describe_row: function(id: integer, row: Row): string, string
+  follow_lane: function()
   curve_uri: function(self: Mixer): string, string
 end
 

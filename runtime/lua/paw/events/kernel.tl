@@ -240,6 +240,28 @@ local record kernel
       paths: {string}
    end
 
+   --- The edit cursor of a seat moved: where it is now. A seat other than
+   --- the one of the turn moved its cursor in a turn of its own.
+   record CursorMoved is Payload
+      seat: integer
+      part: integer
+      beat: number
+      lane: integer
+      take: integer
+      source: integer
+   end
+
+   --- A window of a view of a seat scrolled: `left` along its columns (a
+   --- beat, or a column of the view) and `top` along its rows. `window` is 0
+   --- for a view that no window shows.
+   record ViewScrolled is Payload
+      seat: integer
+      window: integer
+      view: string
+      left: number
+      top: integer
+   end
+
    --- An event as `paw.api.events_take` gives it.
    record KernelEvent
       name: string
@@ -296,6 +318,8 @@ local record kernel
    media_missing: events.Event<MediaMissing>
    proc_output: events.Event<ProcOutput>
    files_changed: events.Event<FilesChanged>
+   cursor_moved: events.Event<CursorMoved>
+   view_scrolled: events.Event<ViewScrolled>
 end
 
 kernel.changed = events.event("changed")
@@ -347,5 +371,7 @@ kernel.clip_job = events.event("clip.job")
 kernel.media_missing = events.event("media.missing")
 kernel.proc_output = events.event("proc.output")
 kernel.files_changed = events.event("files.changed")
+kernel.cursor_moved = events.event("cursor.moved")
+kernel.view_scrolled = events.event("view.scrolled")
 
 return kernel

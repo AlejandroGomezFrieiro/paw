@@ -5,7 +5,7 @@ use std::rc::Rc;
 use mlua::{Function, Lua, LuaString, Table, Value as LuaValue};
 use serde_json::Value;
 
-use crate::events::ModelEvent;
+use crate::events::{KernelEvent, ModelEvent};
 use crate::session::Delivery;
 
 use super::{LuaResult, Shared, from_lua, options, to_lua};
@@ -79,8 +79,12 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
         fn rpc_version(_, _sh, () => ()) { Ok(crate::rpc::VERSION) }
         // @return integer
         fn ui_client(_, sh, () => ()) { Ok(sh.seats.input_from.get()) }
+        // Make `seat` the seat of the turn: the screen takes the size of its
+        // terminal, and the cursor and the scroll of `paw.api` are its own.
+        // `paw.seats` calls it.
         // @return nil
         fn ui_seat(_, sh, seat => u64) {
+            sh.view_state.borrow_mut().enter(seat);
             // The screen is the size of the terminal of the seat entered;
             // a seat without one (a window's) has the size there was at first.
             let (width, height) = sh.screen.sizes.borrow().get(&seat).copied().unwrap_or((80, 24));
@@ -123,7 +127,14 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
         // `events_deliver`; an extension calls `paw.flush`.
         // @return {kernel_events.KernelEvent}
         fn events_take(lua, sh, () => ()) {
-            let events = sh.session.borrow_mut().take_events();
+            let mut events = sh.session.borrow_mut().take_events();
+            {
+                let mut views = sh.view_state.borrow_mut();
+                if events.iter().any(|ModelEvent { event, .. }| matches!(event, KernelEvent::ProjectLoaded(_))) {
+                    views.project_loaded();
+                }
+                events.extend(views.take_events().into_iter().map(ModelEvent::from));
+            }
             sh.calls.events(events.len());
             let list = lua.create_table_with_capacity(events.len(), 0)?;
             for ModelEvent { event, restored } in events {

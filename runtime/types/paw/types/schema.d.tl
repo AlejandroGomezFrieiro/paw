@@ -602,6 +602,15 @@ local record schema
     points: {CuePoint}
   end
 
+  record Cursor
+    lane: integer
+    part: integer
+    source: integer
+    take: integer
+    tick: integer
+    want: integer
+  end
+
   record Device
     bypass: boolean
     editor: EditorState
@@ -1881,6 +1890,7 @@ local record schema
     type CuePoint = CuePoint
     type CueState = CueState
     type Cues = Cues
+    type Cursor = Cursor
     type Device = Device
     type DeviceCallData = DeviceCallData
     type DeviceChanges = DeviceChanges

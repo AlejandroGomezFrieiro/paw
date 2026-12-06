@@ -837,6 +837,24 @@ local record schema
     points: {CuePoint}
   end
 
+  --- Where the edit cursor of a seat is: a part, a row of the part, and a
+  --- position in ticks.
+  record Cursor
+    --- The automation lane row of the part, if the cursor is on one.
+    lane: integer
+    --- The part, or none before the first move in a project.
+    part: integer
+    --- The clip lane row of the part, by the id of the lane, if the cursor is on one.
+    source: integer
+    --- The take lane row of the part, from 1, if the cursor is on one.
+    take: integer
+    --- The position in ticks.
+    tick: integer
+    --- The tick that the last move of time asked for. A move by rows
+    --- keeps it when a bound took the cursor off it.
+    want: integer
+  end
+
   --- A device on a part.
   record Device
     bypass: boolean
@@ -2898,6 +2916,7 @@ local record schema
     type CuePoint = CuePoint
     type CueState = CueState
     type Cues = Cues
+    type Cursor = Cursor
     type Device = Device
     type DeviceCallData = DeviceCallData
     type DeviceChanges = DeviceChanges
