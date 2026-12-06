@@ -17,13 +17,15 @@
 -- `Ctrl-o` and `Ctrl-t` to go back.
 --
 -- Tags are made at idle after paw starts (see `M.prepare`), or the first
--- time help is asked for before that, from the headings (the
--- page's name for its title, the heading's words joined by `-` below it,
--- after the extension's name or `course-N` in theirs), from `<!-- tags: a b
--- -->` comments, and from every key, command (`:s`), option (`'timebind'`),
--- Lua name (`paw.qf.feed`) and address (`paw://parts`) written as code:
--- each at the first place it is described (a table's first column, the
--- start of a list item), else where it is first named.
+-- time help is asked for before that, from a scan of each page that keeps
+-- only the tags. A page is made into lines only when it is shown. The tags
+-- come from the headings (the page's name for its title, the heading's
+-- words joined by `-` below it, after the extension's name or `course-N` in
+-- theirs), from `<!-- tags: a b -->` comments, and from every key, command
+-- (`:s`), option (`'timebind'`), Lua name (`paw.qf.feed`) and address
+-- (`paw://parts`) written as code: each at the first place it is described
+-- (a table's first column, the start of a list item), else where it is
+-- first named.
 --
 -- Written in Teal (paw/lang.tl): the build compiles it to Lua.
 local api = require("paw.api")
@@ -55,14 +57,22 @@ local record Kind
   title: string
 end
 
---- A page of help: its file (`path`) or its text (`text()`), its name
---- (`help://name`), its tags (`aliases`, the first is its title's), the
---- start of the tags of its headings (`prefix`), and its `group` (a kind
---- of the manual, `extensions` or `added`). A page of an extension has its
---- name (`ext`) and folder (`dir`). Once read: its blocks, headings, lines
---- (`doc`) and anchors.
+--- A section of a page in the contents: its heading's words and tag.
+local record Section
+  text: string
+  tag: string
+end
+
+--- A page of help: its file (`path`, written at `mtime`) or its text
+--- (`text()`), its name (`help://name`), its tags (`aliases`, the first is
+--- its title's), the start of the tags of its headings (`prefix`), and its
+--- `group` (a kind of the manual, `extensions` or `added`). A page of an
+--- extension has its name (`ext`) and folder (`dir`). Once scanned: its
+--- title, the tag of each heading by its line, and its sections. Its lines
+--- are not kept here (`M.page`).
 local record Source
   path: string
+  mtime: number
   text: function(): string
   name: string
   aliases: {string}
@@ -78,28 +88,25 @@ local record Source
   index: boolean
   readme: string
   title: string
-  blocks: {md.Block}
-  headings: {md.Block}
+  heading_tags: {integer: string}
+  sections: {Section}
   loaded: boolean
   order: integer
-  doc: md.Document
-  anchors: {string: integer}
 end
 
---- A tag: a name for a place in a page (its row and column), and how good
---- a place it is for the name (`prio`, lower first).
+--- A tag: a name for a place in a page (the line of the source, nil for
+--- the top of the page), and how good a place it is for the name (`prio`,
+--- lower first). `M.place` gives its row in the page.
 local record Tag
   name: string
   source: Source
-  row: integer
-  col: integer
+  line: integer
   prio: integer
-  order: integer
 end
 
 --- What help knows: the pages, the tags by name and in a list, the pages
---- by name and by path, each extension's own tags, and when the files were
---- looked at.
+--- by name and by path, each extension's own tags, when the files were
+--- looked at, and the places found by `mention` (and the names not found).
 local record Index
   checked: number
   loaded: string
@@ -110,6 +117,8 @@ local record Index
   by_name: {string: Source}
   by_path: {string: Source}
   ext_tags: {string: {string: Tag}}
+  mentions: {string: Tag}
+  unmentioned: {string: boolean}
 end
 
 --- What `paw.help.add` takes.
@@ -160,7 +169,14 @@ local record SplitOptions
 end
 
 --- The layout (paw/layout.tl): what this module calls of it.
+--- A window and its tab, as `paw.layout.all_windows` gives them.
+local record TabWindow
+  win: contracts.Window
+  tab: integer
+end
+
 local record Layout
+  all_windows: function(): {TabWindow}
   buf_create: function(type: string, target: string): contracts.LayoutBuffer
   buf_of: function(win: contracts.Window): contracts.LayoutBuffer
   current: function(): contracts.Window
@@ -205,6 +221,7 @@ local ext = paw.ext as Ext
 
 local record M
   type Kind = Kind
+  type Section = Section
   type Source = Source
   type Tag = Tag
   type Index = Index
@@ -340,8 +357,14 @@ local function readme_order(docs: string): {string: string}, {string: integer}
   return kind_of, rank
 end
 
---- Every Markdown file under `dir`, as paths relative to it; `images` is skipped.
-local function markdown_files(dir: string, rel?: string, out?: {string}): {string}
+--- A Markdown file: its path relative to a folder, and when it was written.
+local record MarkdownFile
+  rel: string
+  mtime: number
+end
+
+--- Every Markdown file under `dir`; `images` is skipped.
+local function markdown_files(dir: string, rel?: string, out?: {MarkdownFile}): {MarkdownFile}
   out = out or {}
   for _, item in ipairs(list_dir(dir .. (rel and "/" .. rel or ""))) do
     local path = rel and rel .. "/" .. item.name or item.name
@@ -350,10 +373,21 @@ local function markdown_files(dir: string, rel?: string, out?: {string}): {strin
         markdown_files(dir, path, out)
       end
     elseif item.name:match("%.md$") then
-      out[#out + 1] = path
+      out[#out + 1] = {rel = path, mtime = item.mtime}
     end
   end
   return out
+end
+
+--- When the file at `path` was written, or nil when it is not there.
+local function mtime_of(path: string): number
+  local name = path:match("[^/]+$")
+  for _, item in ipairs(list_dir(dir_of(path))) do
+    if item.name == name then
+      return item.mtime
+    end
+  end
+  return nil
 end
 
 --- A file name as it sorts in its folder: the folder's README first, numbered
@@ -378,6 +412,7 @@ end
 --- A page of the manual before it has its names.
 local record Page
   path: string
+  mtime: number
   kind: string
   inner: string
   rank: integer
@@ -401,7 +436,8 @@ function M.manual_sources(docs: string): {Source}
   end
   local pages: {Page} = {}
   local bases: {string: integer} = {}
-  for _, rel in ipairs(markdown_files(docs)) do
+  for _, file in ipairs(markdown_files(docs)) do
+    local rel = file.rel
     if rel ~= "README.md" then
       local path = docs .. "/" .. rel
       local top, rest = rel:match("^([^/]+)/(.+)$")
@@ -413,7 +449,11 @@ function M.manual_sources(docs: string): {Source}
         kind = kind_of[path] or (top and kind_of[docs .. "/" .. top .. "/README.md"]) or "reference"
       end
       local page: Page = {
-        path = path, kind = kind, inner = inner, rank = rank[path] or (top and rank[docs .. "/" .. top .. "/README.md"])
+        path = path,
+        mtime = file.mtime,
+        kind = kind,
+        inner = inner,
+        rank = rank[path] or (top and rank[docs .. "/" .. top .. "/README.md"]),
       }
       pages[#pages + 1] = page
       if not inner:find("/") then
@@ -459,6 +499,7 @@ function M.manual_sources(docs: string): {Source}
     end
     out[#out + 1] = {
       path = page.path,
+      mtime = page.mtime,
       name = name,
       aliases = aliases,
       prefix = prefix,
@@ -546,9 +587,11 @@ function M.sources(): {Source}
   table.sort(order)
   for _, name in ipairs(order) do
     local dir = exts[name]
-    if exists(dir .. "/README.md") then
+    local readme = mtime_of(dir .. "/README.md")
+    if readme then
       out[#out + 1] = {
         path = dir .. "/README.md",
+        mtime = readme,
         name = name .. "/README.md",
         aliases = {name},
         prefix = name,
@@ -557,28 +600,26 @@ function M.sources(): {Source}
         group = "extensions",
       }
     end
-    local files: {string} = {}
     for _, item in ipairs(list_dir(dir .. "/doc")) do
-      if item.name:match("%.md$") then
-        files[#files + 1] = item.name
+      local file = item.name
+      if file:match("%.md$") then
+        local base = file:gsub("%.md$", "")
+        local tag = (base == name or base == "README") and name or name .. "-" .. base
+        out[#out + 1] = {
+          path = dir .. "/doc/" .. file,
+          mtime = item.mtime,
+          name = name .. "/doc/" .. file,
+          aliases = {tag},
+          prefix = tag,
+          ext = name,
+          dir = dir,
+          group = "extensions",
+        }
       end
-    end
-    table.sort(files)
-    for _, file in ipairs(files) do
-      local base = file:gsub("%.md$", "")
-      local tag = (base == name or base == "README") and name or name .. "-" .. base
-      out[#out + 1] = {
-        path = dir .. "/doc/" .. file,
-        name = name .. "/doc/" .. file,
-        aliases = {tag},
-        prefix = tag,
-        ext = name,
-        dir = dir,
-        group = "extensions",
-      }
     end
   end
   for _, extra in ipairs(M.extra) do
+    extra.mtime = mtime_of(extra.path)
     out[#out + 1] = extra
   end
   -- The formats registered now (paw/formats.tl), a page made from them.
@@ -634,9 +675,10 @@ function M.slug(text: string): string
 end
 local slug = M.slug
 
---- A heading as GitHub makes its anchor, for links written `page.md#anchor`.
-local function anchor(text: string): string
-  return (md.plain(text):lower():gsub("[^%w%s%-_]", ""):gsub("%s", "-"))
+--- The words of a heading as GitHub makes its anchor, for links written
+--- `page.md#anchor`.
+local function anchor(words: string): string
+  return (words:lower():gsub("[^%w%s%-_]", ""):gsub("%s", "-"))
 end
 
 --- The command an Ex line runs: `:%s/a/b/g` runs `s`, `:5,8co 17` `co`.
@@ -677,6 +719,36 @@ local function option_known(name: string): boolean
   return known_options[name] == true
 end
 
+--- The command that a piece of code names by its dotted name, alone or
+--- with its arguments (`drums.part [name]`), as `:name`, or nil.
+local function command_of(text: string): string
+  local word = text:match("^([%a][%w%._%-]*!?)")
+  local cmd = word and word:find("%.") and commands.get((word:gsub("!$", "")))
+  if cmd and (word == text or text:sub(#word + 1, #word + 1) == " ") then
+    return ":" .. word:gsub("!$", "")
+  end
+  return nil
+end
+
+--- The Lua name that a piece of code starts with, and its modules, after
+--- the names in `out`.
+local function lua_names(text: string, out: {string}): {string}
+  local lua = text:match("^(paw[%.:][%w_%.:]*[%w_])")
+  if not lua then
+    return out
+  end
+  out[#out + 1] = lua
+  local parent = lua
+  while true do
+    parent = parent:match("^(.+)[%.:][^%.:]+$")
+    if not parent or parent == "paw" then
+      break
+    end
+    out[#out + 1] = parent
+  end
+  return out
+end
+
 --- The tags that a piece of code names. A command line names its command,
 --- and `:set x` also names the option. A Lua name names itself and its
 --- modules. An address, an option, the name of a command and a key name
@@ -685,7 +757,8 @@ end
 function M.tags_of_code(text: string, first?: boolean): {string}
   local out: {string} = {}
   if #text > 48 then
-    return out
+    out[1] = command_of(text)
+    return #out > 0 and out or lua_names(text, out)
   end
   if text:match("^:") then
     local cmd = ex_name(text)
@@ -706,18 +779,8 @@ function M.tags_of_code(text: string, first?: boolean): {string}
     out[#out + 1] = "'" .. opt .. "'"
     return out
   end
-  local lua = text:match("^(paw[%.:][%w_%.:]*[%w_])")
-  if lua then
-    out[#out + 1] = lua
-    local parent = lua
-    while true do
-      parent = parent:match("^(.+)[%.:][^%.:]+$")
-      if not parent or parent == "paw" then
-        break
-      end
-      out[#out + 1] = parent
-    end
-    return out
+  if text:match("^paw[%.:][%w_%.:]*[%w_]") then
+    return lua_names(text, out)
   end
   if text:match("^paw://") then
     out[#out + 1] = text:match("^(paw://[%w_/%.%*]+)")
@@ -730,12 +793,7 @@ function M.tags_of_code(text: string, first?: boolean): {string}
   if text:match("^[%w_]+$") and option_known(text) and text:find("_") then
     out[#out + 1] = "'" .. text .. "'"
   end
-  -- A command's dotted name, alone or with its arguments (`drums.part [name]`).
-  local word = text:match("^([%a][%w%._%-]*!?)")
-  local cmd = word and word:find("%.") and commands.get((word:gsub("!$", "")))
-  if cmd and (word == text or text:sub(#word + 1, #word + 1) == " ") then
-    out[#out + 1] = ":" .. word:gsub("!$", "")
-  end
+  out[#out + 1] = command_of(text)
   -- Keys after the leader are named as they are typed (`<leader>SL` is `Space SL`).
   if text:match("^<leader>") or text:match("^<localleader>") then
     text = keymap.human(text)
@@ -759,12 +817,20 @@ local tags_of_code = M.tags_of_code
 -- Building ------------------------------------------------------------------------
 
 local built: Index
---- The text of a page and its blocks, by path.
-local record Parsed
-  text: string
-  blocks: {md.Block}
+
+--- The pages made into lines, by name: each page that a window shows, and
+--- the last page looked at (`last_page`). A page goes when no window
+--- shows it.
+local pages: {string: md.Document} = {}
+local last_page: string
+
+--- The text of a page: made (`text()`), or its file.
+local function page_text(source: Source): string
+  if source.text then
+    return source.text()
+  end
+  return fs.read(source.path) or ""
 end
-local parsed: {string: Parsed} = {}
 
 --- The contents page, as Markdown. `pause()` as `build_now` says.
 local function index_text(sources: {Source}, pause: function()): string
@@ -817,10 +883,8 @@ local function index_text(sources: {Source}, pause: function()): string
           note = " (not loaded)"
         end
         out[#out + 1] = "- [" .. title:gsub("[%[%]]", "") .. "](help:" .. source.aliases[1] .. ")" .. note
-        for _, heading in ipairs(source.headings or {}) do
-          if heading.level == 2 then
-            out[#out + 1] = "    - [" .. md.plain(heading.text):gsub("[%[%]]", "") .. "](help:" .. heading.tag .. ")"
-          end
+        for _, section in ipairs(source.sections or {}) do
+          out[#out + 1] = "    - [" .. section.text:gsub("[%[%]]", "") .. "](help:" .. section.tag .. ")"
         end
       end
     end
@@ -902,8 +966,11 @@ local function sort_by_name(list: {Tag}, pause: function())
   end
 end
 
-local function heading_tags(sources: {Source}, pause: function())
-  local used: {string: boolean | Source} = {}
+--- Give each heading of a page its tag: the page's own name for its title,
+--- else the words of the heading after the page's `prefix`, made unique
+--- with the names in `used`. Keep the tags by the line of the heading,
+--- and the second level for the contents.
+local function name_headings(source: Source, blocks: {md.Block}, used: {string: boolean | Source})
   local function take(name: string): string
     if used[name] then
       return nil
@@ -911,42 +978,117 @@ local function heading_tags(sources: {Source}, pause: function())
     used[name] = true
     return name
   end
-  for _, source in ipairs(sources) do
-    for _, alias in ipairs(source.aliases) do
-      if not used[alias] then
-        used[alias] = source
-      end
-    end
-  end
-  for _, source in ipairs(sources) do
-    source.headings = {}
-    for _, block in ipairs(source.blocks) do
-      pause()
-      if block.type == "heading" then
+  source.title = nil
+  source.heading_tags, source.sections = {}, {}
+  for _, block in ipairs(blocks) do
+    if block.type == "heading" then
+      local tag: string
+      if block.level == 1 and not source.title then
+        source.title = md.plain(block.text)
+        tag = source.aliases[1]
+      else
         local base = slug(block.text)
-        if block.level == 1 and not source.title then
-          source.title = md.plain(block.text)
-          block.tag = source.aliases[1]
-        else
-          local name = source.prefix ~= "" and source.prefix .. "-" .. base or base
-          block.tag = take(name) or take(source.aliases[1] .. "-" .. base)
-          local n = 2
-          while not block.tag do
-            block.tag = take(name .. "-" .. n)
-            n = n + 1
-          end
+        local name = source.prefix ~= "" and source.prefix .. "-" .. base or base
+        tag = take(name) or take(source.aliases[1] .. "-" .. base)
+        local n = 2
+        while not tag do
+          tag = take(name .. "-" .. n)
+          n = n + 1
         end
-        source.headings[#source.headings + 1] = block
+      end
+      source.heading_tags[block.line] = tag
+      if block.level == 2 then
+        source.sections[#source.sections + 1] = {text = md.plain(block.text), tag = tag}
       end
     end
   end
 end
 
---- Read every page, give its headings their tags, make it into lines and
---- gather the tags. Done again when a page changed, an extension was loaded
---- or a page was added. `pause()`, if given, is called between pieces of
---- the work, at most a few hundred microseconds apart, where a build made
---- at idle stops for a while.
+--- The tags that an anchor of a page names, each given to `put` with how
+--- good a place it is for the name (`prio`, lower first). The scan of the
+--- index and `paw.help.place` use it, so a tag is found at the anchor that made it.
+function M.tags_of_anchor(source: Source, a: md.Anchor, put: function(name: string, prio: integer))
+  if a.kind == "heading" then
+    local tag = source.heading_tags and source.heading_tags[a.line]
+    if tag then
+      put(tag, 1)
+    end
+  elseif a.kind == "tags" then
+    for _, name in ipairs(a.names) do
+      put(name, 1)
+    end
+  elseif a.kind == "lead" then
+    local base = slug(a.text)
+    put(source.prefix ~= "" and source.prefix .. "-" .. base or base, 3)
+  elseif a.kind == "code" then
+    -- Where the manual describes or uses a thing comes before where a
+    -- tutorial or an extension's page does.
+    local after = source.manual and source.group ~= "tutorials" and 0 or 3
+    -- A row of the key table is a one-line entry for its keys: it beats
+    -- every mention in prose, and a key's own heading.
+    local prio = (a.first and 2 or 4) + after
+    if a.first and source.keytable then
+      prio = 1
+    end
+    -- The generated reference (docs/reference/api.md) lists every Lua
+    -- name: it is where a name goes that the manual does not mention.
+    if source.name == "api.md" then
+      prio = 5
+    end
+    for _, name in ipairs(tags_of_code(a.text, a.first)) do
+      put(name, prio)
+    end
+  end
+end
+local tags_of_anchor = M.tags_of_anchor
+
+--- What the scan of a page gives each tag: its name, its page, the line
+--- of the source and its `prio`.
+local type AddTag = function(name: string, source: Source, line: integer, prio: integer)
+
+--- Scan a page for its tags: name its headings, and give `add` its names
+--- and the tags of its anchors. No line of the page is kept.
+local function scan(source: Source, used: {string: boolean | Source}, add: AddTag, pause: function())
+  local blocks = md.parse(page_text(source), pause)
+  name_headings(source, blocks, used)
+  for _, alias in ipairs(source.aliases) do
+    add(alias, source, nil, 0)
+  end
+  for _, a in ipairs(md.anchors(blocks, {width = M.width, pause = pause})) do
+    pause()
+    tags_of_anchor(source, a, function(name: string, prio: integer) add(name, source, a.line, prio) end)
+  end
+end
+
+--- What tells that the pages changed: the name, the file, when the file
+--- was written (or the made text) and whether the extension is loaded,
+--- of each page.
+local function signature_of(sources: {Source}, pause: function()): string
+  local parts: {string} = {}
+  for _, source in ipairs(sources) do
+    pause()
+    if not source.index then
+      source.loaded = not source.ext or ext_loaded(source.ext)
+      local waits = source.ext and ext_waits(source.ext)
+      parts[#parts + 1] = table.concat(
+        {
+          source.name,
+          source.path or "",
+          source.text and source.text() or tostring(source.mtime),
+          tostring(source.loaded),
+          tostring(waits ~= nil),
+        },
+        "\0"
+      )
+    end
+  end
+  return table.concat(parts, "\n")
+end
+
+--- Scan every page for its tags. Done again when a page changed, an
+--- extension was loaded or a page was added. `pause()`, if given, is
+--- called between pieces of the work, at most a few hundred microseconds
+--- apart, where a build made at idle stops for a while.
 local function build_now(pause?: function()): Index
   pause = pause or function() end
   -- The files are looked at again at most every two seconds.
@@ -959,55 +1101,24 @@ local function build_now(pause?: function()): Index
     return built
   end
   local sources = M.sources()
-  local parts: {string} = {}
-  for _, source in ipairs(sources) do
-    pause()
-    -- docs/README.md orders the contents.
-    if source.readme then
-      parts[#parts + 1] = fs.read(source.readme) or ""
-    end
-    if not source.index then
-      local text = source.text and source.text() or fs.read(source.path) or ""
-      local cached = parsed[source.path]
-      if not (cached and cached.text == text) then
-        cached = {text = text, blocks = md.parse(text, pause)}
-        parsed[source.path] = cached
-      end
-      source.blocks = cached.blocks
-      source.loaded = not source.ext or ext_loaded(source.ext)
-      local waits = source.ext and ext_waits(source.ext)
-      parts[#parts + 1] = source.path
-        .. "\0"
-        .. tostring(cached)
-        .. "\0"
-        .. tostring(source.loaded)
-        .. "\0"
-        .. tostring(waits ~= nil)
-    end
-  end
-  local signature = table.concat(parts, "\n")
+  local signature = signature_of(sources, pause)
   if built and built.signature == signature and not M.dirty then
     built.checked, built.loaded = api.now(), loaded
     return built
   end
   M.dirty = false
   known_keys, known_options = nil, nil
-  -- The contents are made from the pages' titles and headings.
-  sources[1].blocks = {}
-  heading_tags(sources, pause)
-  sources[1].blocks = md.parse(index_text(sources, pause), pause)
-  sources[1].title = nil
-  heading_tags({sources[1]}, pause)
+  pages, last_page = {}, nil
   local tags: {string: Tag} = {}
   -- Each extension's pages' own tags too, for what the extension owns
   -- (`ext_tags[name][tag]`): its commands and keys are found there even
   -- where the manual names them first.
   local ext_tags: {string: {string: Tag}} = {}
-  local function add(name: string, source: Source, row: integer, col: integer, prio: integer)
+  local function put(name: string, source: Source, line: integer, prio: integer, wins_ties: boolean)
     if not name or name == "" then
       return
     end
-    local tag: Tag = {name = name, source = source, row = row, col = col or 0, prio = prio, order = source.order}
+    local tag: Tag = {name = name, source = source, line = line, prio = prio}
     if source.ext then
       local own = ext_tags[source.ext] or {}
       ext_tags[source.ext] = own
@@ -1016,10 +1127,21 @@ local function build_now(pause?: function()): Index
       end
     end
     local old = tags[name]
-    if old and old.prio <= prio then
+    if old and (old.prio < prio or (old.prio == prio and not wins_ties)) then
       return
     end
     tags[name] = tag
+  end
+  local function add(name: string, source: Source, line: integer, prio: integer)
+    put(name, source, line, prio, false)
+  end
+  local used: {string: boolean | Source} = {}
+  for _, source in ipairs(sources) do
+    for _, alias in ipairs(source.aliases) do
+      if not used[alias] then
+        used[alias] = source
+      end
+    end
   end
   local by_name: {string: Source} = {}
   local by_path: {string: Source} = {}
@@ -1032,65 +1154,23 @@ local function build_now(pause?: function()): Index
     if source.readme then
       by_path[source.readme] = source
     end
-    local blocks = source.blocks
-    if source.ext and not source.loaded and source.dir then
-      blocks = util.merge({}, blocks as {integer: md.Block}) as {md.Block}
-      local note = md.parse(unloaded_note(source))
-      local at = 1
-      while blocks[at] and blocks[at].type ~= "heading" do
-        at = at + 1
-      end
-      table.insert(blocks, at + 1, {type = "blank"})
-      for j, block in ipairs(note) do
-        table.insert(blocks, at + 1 + j, block)
-      end
-      table.insert(blocks, at + 2 + #note, {type = "blank"})
-    end
-    source.doc = md.render(
-      blocks, {width = M.width, heading_tag = function(block: md.Block): string return block.tag end, pause = pause}
-    )
-    source.anchors = {}
-    for _, alias in ipairs(source.aliases) do
-      add(alias, source, 1, 0, 0)
-    end
-    local heading_at = 0
-    for _, a in ipairs(source.doc.anchors) do
-      pause()
-      if a.kind == "heading" then
-        heading_at = heading_at + 1
-        local block = source.headings[heading_at]
-        if block then
-          add(block.tag, source, a.row, 0, 1)
-          source.anchors[anchor(block.text)] = a.row
-        end
-      elseif a.kind == "tags" then
-        for _, name in ipairs(a.names) do
-          add(name, source, a.row, 0, 1)
-        end
-      elseif a.kind == "lead" then
-        local base = slug(a.text)
-        add(source.prefix ~= "" and source.prefix .. "-" .. base or base, source, a.row, 0, 3)
-      elseif a.kind == "code" then
-        -- Where the manual describes or uses a thing comes before where a
-        -- tutorial or an extension's page does.
-        local after = source.manual and source.group ~= "tutorials" and 0 or 3
-        -- A row of the key table is a one-line entry for its keys: it beats
-        -- every mention in prose, and a key's own heading.
-        local prio = (a.first and 2 or 4) + after
-        if a.first and source.keytable then
-          prio = 1
-        end
-        -- The generated reference (docs/reference/api.md) lists every Lua
-        -- name: it is where a name goes that the manual does not mention.
-        if source.name == "api.md" then
-          prio = 5
-        end
-        for _, name in ipairs(tags_of_code(a.text, a.first)) do
-          add(name, source, a.row, a.col, prio)
-        end
-      end
+    if not source.index then
+      scan(source, used, add, pause)
     end
   end
+  local index = sources[1]
+  local contents = index_text(sources, pause)
+  index.text = function(): string return contents end
+  local index_used: {string: boolean | Source} = {}
+  for _, alias in ipairs(index.aliases) do
+    index_used[alias] = index
+  end
+  scan(
+    index,
+    index_used,
+    function(name: string, source: Source, line: integer, prio: integer) put(name, source, line, prio, true) end,
+    pause
+  )
   local list: {Tag} = {}
   for _, tag in pairs(tags) do
     list[#list + 1] = tag
@@ -1106,21 +1186,139 @@ local function build_now(pause?: function()): Index
     by_name = by_name,
     by_path = by_path,
     ext_tags = ext_tags,
+    mentions = {},
+    unmentioned = {},
   }
   return built
 end
 
+-- Pages ---------------------------------------------------------------------------
+
+--- A page made into lines `M.width` wide, and not kept: its blocks, with
+--- the note of an extension that is not loaded after its title. The lines
+--- and the anchors carry the line of the source.
+function M.render(source: Source): md.Document
+  local blocks = md.parse(page_text(source))
+  if source.ext and not source.loaded and source.dir then
+    local note = md.parse(unloaded_note(source))
+    for _, block in ipairs(note) do
+      block.line, block.row_lines = nil, nil
+    end
+    local at = 1
+    while blocks[at] and blocks[at].type ~= "heading" do
+      at = at + 1
+    end
+    table.insert(blocks, at + 1, {type = "blank"})
+    for j, block in ipairs(note) do
+      table.insert(blocks, at + 1 + j, block)
+    end
+    table.insert(blocks, at + 2 + #note, {type = "blank"})
+  end
+  local heading_tags = source.heading_tags or {}
+  return md.render(
+    blocks, {width = M.width, heading_tag = function(block: md.Block): string return heading_tags[block.line] end}
+  )
+end
+
+--- The names of the pages that a window of this seat shows.
+local function shown_pages(): {string: boolean}
+  local out: {string: boolean} = {}
+  for _, at in ipairs(layout.all_windows()) do
+    local buf = layout.buf_of(at.win)
+    local name = buf and buf.name and buf.name:match("^help://(.+)$")
+    if name then
+      out[name] = true
+    end
+  end
+  return out
+end
+
+--- Let go each page that no window shows, but the last page looked at.
+local function let_go()
+  local shown = shown_pages()
+  for name in pairs(pages) do
+    if not shown[name] and name ~= last_page then
+      pages[name] = nil
+    end
+  end
+end
+
+--- A page made into lines (`paw.help.render`), kept while a window shows it.
+function M.page(source: Source): md.Document
+  local doc = pages[source.name]
+  last_page = source.name
+  if not doc then
+    doc = M.render(source)
+    pages[source.name] = doc
+    let_go()
+  end
+  return doc
+end
+
+local record WinClosed
+  win: integer
+end
+local win_closed: events.Event<WinClosed> = events.event("win.closed")
+events.on(win_closed, function() last_page = nil; let_go() end)
+
+--- True when code `code` names `text`: it is `text`, or `text` and its arguments.
+local function names_code(code: string, text: string): boolean
+  return code == text or code:sub(1, #text + 1) == text .. " "
+end
+
+--- True when anchor `a` gives `tag`: the anchor names it with the tag's
+--- `prio`, or, for a tag with no `prio` (a mention), it is the code.
+local function gives(tag: Tag, a: md.Anchor): boolean
+  if not tag.prio then
+    return a.kind == "code" and names_code(a.text, tag.name)
+  end
+  local found = false
+  tags_of_anchor(
+    tag.source, a, function(name: string, prio: integer) found = found or (name == tag.name and prio == tag.prio) end
+  )
+  return found
+end
+
+--- The row and column where a tag is in its page: the anchor of its line
+--- that gives it, else the first anchor of its line, else the first row
+--- of its line or after it. The top of the page for a tag with no line.
+--- The page is made into lines and kept (`paw.help.page`).
+function M.place(tag: Tag): integer, integer
+  if not tag.line then
+    return 1, 0
+  end
+  local doc = M.page(tag.source)
+  local first: md.Anchor
+  for _, a in ipairs(doc.anchors) do
+    if a.line == tag.line then
+      if gives(tag, a) then
+        return a.row, a.col or 0
+      end
+      first = first or a
+    end
+  end
+  if first then
+    return first.row, first.col or 0
+  end
+  for row, line in ipairs(doc.lines) do
+    if line.line and line.line >= tag.line then
+      return row, 0
+    end
+  end
+  return 1, 0
+end
+
 -- Made at idle --------------------------------------------------------------------
 --
--- To read and render every page takes more than a second of processor time.
--- An interactive session does it after it starts, in slices of a few
+-- To read and scan every page takes some hundred milliseconds of processor
+-- time. An interactive session does it after it starts, in slices of a few
 -- milliseconds between keys (the job `help` of `paw.slices`), so that the
 -- first `:help` finds it done. A call that needs the index before then
 -- finishes it at once.
 --
 -- The build is a coroutine: `build_now(pause)` yields in `pause()` when
--- the slice is over, deep inside a parse or a render, and the next slice
--- resumes it there.
+-- the slice is over, deep inside a scan, and the next slice resumes it
+-- there.
 
 --- The name of the job in `paw.slices`.
 local JOB = "help"
@@ -1185,6 +1383,16 @@ function M.preparing(): boolean
   return preparing ~= nil
 end
 
+--- Let go of the index of help and of the pages kept: the next look at
+--- help scans the pages again.
+function M.forget()
+  if preparing then
+    slices.stop(JOB)
+    preparing = nil
+  end
+  built, pages, last_page = nil, {}, nil
+end
+
 -- A second after paw starts, and after an extension is loaded or unloaded
 -- (its pages change the index): not in a run of a script (`-l`), which
 -- asks for help, if at all, when it needs it.
@@ -1199,7 +1407,8 @@ events.on(events.startup, prepare_soon)
 events.on(ext_loaded_event, prepare_soon)
 events.on(ext_unloaded, prepare_soon)
 
---- What help knows: `{ sources, tags = name -> { name, source, row, col }, list }`.
+--- What help knows: `{ sources, tags = name -> { name, source, line, prio }, list }`.
+--- `paw.help.place(tag)` gives the row and column of a tag in its page.
 function M.index(): Index
   return build()
 end
@@ -1274,8 +1483,8 @@ function M.find(given?: string, limit?: integer): {Tag}
       if a.tag.prio ~= b.tag.prio then
         return a.tag.prio < b.tag.prio
       end
-      if a.tag.order ~= b.tag.order then
-        return a.tag.order < b.tag.order
+      if a.tag.source.order ~= b.tag.source.order then
+        return a.tag.source.order < b.tag.source.order
       end
       return a.tag.name < b.tag.name
     end
@@ -1443,7 +1652,8 @@ function M.jump(tag: Tag): contracts.Window
   elseif source.ext and not source.loaded then
     paw.notify(source.ext .. " is not loaded: the page says how to load it", "warn")
   end
-  return M.show(source, tag.row, tag.col)
+  local row, col = M.place(tag)
+  return M.show(source, row, col)
 end
 
 --- `:help topic`: go to the best tag for it, or say there is none.
@@ -1496,8 +1706,14 @@ local function link_target(source: Source, target: string): Tag, string
       return nil, path
     end
   end
-  local row = frag ~= "" and dest.anchors[frag] or 1
-  return {name = frag, source = dest, row = row, col = 0}
+  if frag ~= "" then
+    for _, a in ipairs(M.page(dest).anchors) do
+      if a.kind == "heading" and anchor(a.text) == frag then
+        return {name = frag, source = dest, line = a.line}
+      end
+    end
+  end
+  return {name = frag, source = dest}
 end
 
 --- The word under the cursor as help reads it: the run of characters that
@@ -1552,7 +1768,7 @@ local function under_cursor(): Here
     return nil
   end
   local source = source_of(buf)
-  local line = source and source.doc.lines[s.row]
+  local line = source and M.page(source).lines[s.row]
   if line then
     for _, link in ipairs(line.links) do
       if s.col >= link[1] and s.col < link[2] then
@@ -1629,7 +1845,7 @@ function M.grep(given?: string): {QfModule.Item}
   local needle = fold and pattern:lower() or pattern
   local entries: {QfModule.Item} = {}
   for _, source in ipairs(build().sources) do
-    for row, line in ipairs(source.doc.lines) do
+    for row, line in ipairs(M.render(source).lines) do
       local text = fold and line.text:lower() or line.text
       local at = text:find(needle, 1, true)
       if at then
@@ -1666,7 +1882,7 @@ paw.textbuf.kind(
         return nil, "no page of help " .. tostring(ctx.args[1])
       end
       local items: {HelpLine} = {}
-      for i, line in ipairs(source.doc.lines) do
+      for i, line in ipairs(M.page(source).lines) do
         items[i] = {id = i, text = line.text}
       end
       return items
@@ -1694,7 +1910,7 @@ paw.textbuf.kind(
       end
       canvas:text(x, y, table.concat(chars, "", 1, math.min(#chars, maxw)), "Normal")
       local source = source_of(buf)
-      local line = source and source.doc.lines[row]
+      local line = source and M.page(source).lines[row]
       if not (line and line.text == text) then
         return
       end
@@ -1712,7 +1928,14 @@ paw.textbuf.kind(
 
 -- The page of help a location names, or nil.
 local function page_of(uri: string): Source
-  return build().by_name[uri:match("^paw://help/(.+)$") or ""]
+  return build().by_name[uri:match("^paw://help/([^#]+)") or ""]
+end
+
+--- The address of a tag: its page and its name, `paw://help/keys.md#gU`.
+--- The row is found when a frontend goes there, so no page is made into
+--- lines for the address.
+function M.location(tag: Tag): contracts.Location
+  return {uri = "paw://help/" .. tag.source.name .. "#" .. tag.name}
 end
 
 A.scheme(
@@ -1721,12 +1944,20 @@ A.scheme(
     resolve = function(uri: string): A.Thing return page_of(uri) as A.Thing end,
     where = function(loc: contracts.Location): string
       local name = loc.uri:match("^paw://help/(.+)$") or "?"
+      if name:find("#", 1, true) then
+        return name
+      end
       return name .. ":" .. tostring(loc.selector and loc.selector.line or 1)
     end,
     go = function(loc: contracts.Location): boolean
       local source = page_of(loc.uri)
       if not source then
         return false
+      end
+      local tag = build().tags[loc.uri:match("#(.*)$") or ""]
+      if tag and tag.source == source then
+        M.show(source, M.place(tag))
+        return true
       end
       local sel = loc.selector or {}
       M.show(source, sel.line or 1, sel.col or 0)
@@ -1763,33 +1994,85 @@ keymap.set(
   }
 )
 
---- The first line of help that names `text` as code, the manual's first.
-local function mention(text: string): Tag
-  for _, source in ipairs(build().sources) do
-    for row, line in ipairs(source.doc.lines) do
-      for _, code in ipairs(line.codes) do
-        if code[3] == text or code[3]:sub(1, #text + 1) == text .. " " then
-          return {name = text, source = source, row = row, col = code[1]}
-        end
-      end
+--- True when Markdown `body` may hold a code that starts with the word
+--- `word`: the word after a backtick and before a backtick or a blank, or
+--- after two backticks for a word that holds one.
+local function holds_code(body: string, word: string): boolean
+  if word:find("`", 1, true) then
+    return body:find("`` " .. word, 1, true) ~= nil
+  end
+  for _, after in ipairs({"`", " ", "\n"}) do
+    if body:find("`" .. word .. after, 1, true) then
+      return true
+    end
+  end
+  return false
+end
+
+--- The first place in help that names `text` as code, in the page `source`
+--- (with the text `body`), or nil.
+local function mention_in(source: Source, body: string, text: string): Tag
+  if not holds_code(body, text:match("^%S+") or text) then
+    return nil
+  end
+  for _, a in ipairs(md.anchors(md.parse(body), {width = M.width})) do
+    if a.kind == "code" and names_code(a.text, text) then
+      return {name = text, source = source, line = a.line}
     end
   end
   return nil
 end
 
+--- Find the first place in help that names each of `names` as code, the
+--- manual's first, in one read of the pages. Only a page whose text holds
+--- a code that starts with the first word of a name is scanned (a code can
+--- go on over a line break), and no page is made into lines. The index
+--- keeps what it finds. The search stops at the first name that is found,
+--- as the names after it are not needed.
+local function find_mentions(index: Index, names: {string})
+  local open: {string} = {}
+  for _, text in ipairs(names) do
+    if index.mentions[text] then
+      break
+    end
+    if not index.unmentioned[text] then
+      open[#open + 1] = text
+    end
+  end
+  if #open == 0 then
+    return
+  end
+  for _, source in ipairs(index.sources) do
+    local body = page_text(source)
+    for _, text in ipairs(open) do
+      if not index.mentions[text] then
+        index.mentions[text] = mention_in(source, body, text)
+      end
+    end
+    if index.mentions[open[1]] then
+      return
+    end
+  end
+  for _, text in ipairs(open) do
+    if not index.mentions[text] then
+      index.unmentioned[text] = true
+    end
+  end
+end
+
 --- Where the help of the first of `names` is: a tag, else where it is
 --- named. Nil when there is none.
 local function place_for(names: {string}): Tag
-  local tags = build().tags
+  local index = build()
   for _, name in ipairs(names) do
-    if tags[name] then
-      return tags[name]
+    if index.tags[name] then
+      return index.tags[name]
     end
   end
+  find_mentions(index, names)
   for _, name in ipairs(names) do
-    local at = mention(name)
-    if at then
-      return at
+    if index.mentions[name] then
+      return index.mentions[name]
     end
   end
   return nil
@@ -1832,9 +2115,10 @@ function M.excerpt_for_map(map: Map, width: integer, rows: integer): {contracts.
     return nil
   end
   local out: {contracts.PageLine} = {{text = at.source.title or at.source.name, style = "HelpSection"}, {text = ""}}
+  local lines = M.page(at.source).lines
   local blank = 0
-  for row = at.row, #at.source.doc.lines do
-    local text = at.source.doc.lines[row].text
+  for row = (M.place(at)), #lines do
+    local text = lines[row].text
     blank = text:match("%S") and 0 or blank + 1
     if blank == 2 then
       break
