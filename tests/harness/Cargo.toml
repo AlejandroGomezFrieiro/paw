@@ -16,6 +16,8 @@ harness = false
 [dependencies]
 # getrusage: the peak memory of the paws that a part ran.
 libc = "0.2"
+# The terminal, the language and the time zone of each paw it starts.
+paw-test-support.workspace = true
 
 [dev-dependencies]
 libtest-mimic = "0.8"

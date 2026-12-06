@@ -287,6 +287,7 @@ impl Suite {
             .as_fd()
             .try_clone_to_owned()
             .map_err(|error| format!("cannot copy the error output: {error}"))?;
+        paw_test_support::sealed::seal_terminal(&mut command);
         command
             .env_remove("PAW_TEST_LIST")
             .env("PAW_TEST_SCRATCH", scratch)
@@ -598,6 +599,53 @@ mod tests {
         assert_eq!(
             group_folder_name("tests/zip.lua extensions/drums/ tests/cues.lua"),
             "tests-zip-lua-and-2-more"
+        );
+    }
+
+    #[test]
+    fn each_paw_has_the_terminal_language_and_time_zone_of_every_machine_whatever_the_caller_has() {
+        let dir = tempfile::tempdir().expect("a scratch folder");
+        let suite = Suite {
+            root: dir.path().to_path_buf(),
+            scratch: dir.path().to_path_buf(),
+            words: None,
+            groups: false,
+            with_plugins: false,
+            memory_kb: Ok(4_000_000),
+            slots: Slots::from_env(),
+        };
+        let out = dir.path().join("suite.out");
+        let command = suite
+            .paw(dir.path(), &out, Pass::Manual, Some("tests/a.lua"))
+            .expect("a paw command");
+        let mut envs: Vec<(String, Option<String>)> = command
+            .get_envs()
+            .filter(|(name, _)| {
+                ["TERM", "COLORTERM", "LANG", "LC_ALL", "TZ", "NO_COLOR", "DISPLAY"]
+                    .iter()
+                    .any(|wanted| name == wanted)
+            })
+            .map(|(name, value)| {
+                (
+                    name.to_string_lossy().into_owned(),
+                    value.map(|value| value.to_string_lossy().into_owned()),
+                )
+            })
+            .collect();
+        envs.sort();
+        let given = |value: &str| Some(value.to_owned());
+        assert_eq!(
+            envs,
+            [
+                ("COLORTERM".to_owned(), given("truecolor")),
+                ("DISPLAY".to_owned(), None),
+                ("LANG".to_owned(), given("C.UTF-8")),
+                ("LC_ALL".to_owned(), given("C.UTF-8")),
+                ("NO_COLOR".to_owned(), None),
+                ("TERM".to_owned(), given("xterm-256color")),
+                ("TZ".to_owned(), given("UTC")),
+            ],
+            "the variables that the paw gets, set or removed, not those of the caller"
         );
     }
 

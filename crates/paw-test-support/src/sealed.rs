@@ -35,24 +35,14 @@ pub fn seal<'a>(command: &'a mut Command, dir: &Path) -> &'a mut Command {
         ("DSSI_PATH", empty.clone()),
         ("VST3_PRESET_PATH", empty),
     ];
-    let values: [(&str, &OsStr); 10] = [
+    let values: [(&str, &OsStr); 5] = [
         ("USER", OsStr::new("paw-test")),
         ("LOGNAME", OsStr::new("paw-test")),
         ("DBUS_SESSION_BUS_ADDRESS", OsStr::new("unix:path=/nonexistent/bus")),
         ("GIT_CONFIG_NOSYSTEM", OsStr::new("1")),
         ("PAW_TEST_ENV", OsStr::new("1")),
-        ("TERM", OsStr::new("xterm-256color")),
-        ("COLORTERM", OsStr::new("truecolor")),
-        ("LANG", OsStr::new("C.UTF-8")),
-        ("LC_ALL", OsStr::new("C.UTF-8")),
-        ("TZ", OsStr::new("UTC")),
     ];
-    let removed = ["NO_COLOR", "DISPLAY", "WAYLAND_DISPLAY", "XAUTHORITY"];
-    let given: Vec<_> = command
-        .get_envs()
-        .map(|(name, _)| name.to_os_string())
-        .collect();
-    let unset = |name: &str| !given.iter().any(|set| set == name);
+    let unset = unset_on(command);
     for (name, folder) in folders {
         if unset(name) {
             std::fs::create_dir_all(&folder).expect("a scratch folder of the test");
@@ -64,12 +54,44 @@ pub fn seal<'a>(command: &'a mut Command, dir: &Path) -> &'a mut Command {
             command.env(name, value);
         }
     }
+    seal_terminal(command)
+}
+
+/// Give `command` the terminal, the language, the time zone and the display
+/// of every machine: `TERM`, `COLORTERM`, `LANG`, `LC_ALL` and `TZ` of
+/// tests/tools/env.sh, and no `NO_COLOR` or display. The values of the
+/// shell that started the test do not reach the command. A variable that
+/// the caller set on `command` before this call stays as the caller set it.
+pub fn seal_terminal(command: &mut Command) -> &mut Command {
+    let values = [
+        ("TERM", "xterm-256color"),
+        ("COLORTERM", "truecolor"),
+        ("LANG", "C.UTF-8"),
+        ("LC_ALL", "C.UTF-8"),
+        ("TZ", "UTC"),
+    ];
+    let removed = ["NO_COLOR", "DISPLAY", "WAYLAND_DISPLAY", "XAUTHORITY"];
+    let unset = unset_on(command);
+    for (name, value) in values {
+        if unset(name) {
+            command.env(name, value);
+        }
+    }
     for name in removed {
         if unset(name) {
             command.env_remove(name);
         }
     }
     command
+}
+
+/// Whether the caller left a variable unset on `command`.
+fn unset_on(command: &Command) -> impl Fn(&str) -> bool + use<> {
+    let given: Vec<_> = command
+        .get_envs()
+        .map(|(name, _)| name.to_os_string())
+        .collect();
+    move |name: &str| !given.iter().any(|set| set == name)
 }
 
 #[cfg(test)]
