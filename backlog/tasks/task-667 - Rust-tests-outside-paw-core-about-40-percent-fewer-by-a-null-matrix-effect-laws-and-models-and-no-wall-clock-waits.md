@@ -3,10 +3,10 @@ id: TASK-667
 title: >-
   Rust tests outside paw-core: about 40 percent fewer, by a null matrix, effect
   laws and models, and no wall-clock waits
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-06T15:04:00Z'
-updated_date: '2026-12-06T15:06:00Z'
+updated_date: '2026-12-06T18:52:00Z'
 labels:
   - agent:builder
 milestone: m-24
@@ -39,3 +39,9 @@ Brief: .orchestrator/briefs/TESTCUT-C.md
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Merged on main 2026-12-06. Remaining work: TASK-674 (paw-core) and TASK-675 (other crates); order-dependent files TASK-677; guidance TASK-673.
+<!-- SECTION:NOTES:END -->
