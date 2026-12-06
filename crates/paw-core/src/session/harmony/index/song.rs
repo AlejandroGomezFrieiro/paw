@@ -208,6 +208,12 @@ impl SongReading {
         self.bars = bars;
     }
 
+    /// How many windows the reading has room for.
+    #[cfg(test)]
+    pub(super) fn room(&self) -> usize {
+        self.windows.capacity()
+    }
+
     /// The chords and the keys of the song.
     pub(super) fn reading(&self) -> Reading {
         let chords = read::path_of(&self.windows, self.bar);
@@ -235,6 +241,9 @@ impl SongReading {
             }
         }
         self.windows.truncate(dirty.len());
+        if self.windows.len() < self.windows.capacity() / 4 {
+            self.windows.shrink_to_fit();
+        }
         dirty
     }
 

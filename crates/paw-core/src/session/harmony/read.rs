@@ -226,13 +226,18 @@ struct Portion {
     pieces: Vec<(f64, f64, u8)>,
 }
 
-/// One window of the chord reading: where it is, how much sounds in it,
-/// and its bass. A window where nothing sounds has no bass.
+/// One window of the chord reading: where it is, and how much sounds in it.
 #[derive(Clone, Copy, Debug)]
 struct Window {
     at: f64,
     length: f64,
     total: f64,
+}
+
+/// What sounds in a window, and its bass: none when nothing sounds.
+#[derive(Clone, Debug)]
+struct Sound {
+    portion: Portion,
     bass: Option<Bass>,
 }
 
@@ -532,8 +537,9 @@ pub(crate) struct Span {
 pub(crate) struct Evidence {
     window: Window,
     heard: Heard,
-    /// What sounds in the window itself.
-    portion: Portion,
+    /// What sounds in the window itself: none for a silent window, so that
+    /// a silent window keeps few bytes.
+    sound: Option<Box<Sound>>,
     /// The scores come from the notes of the whole beat of the window.
     beat: bool,
 }
@@ -553,15 +559,17 @@ pub(crate) enum Delta {
 impl Evidence {
     /// The evidence of a window that is not read yet: silence.
     pub(crate) fn unread(span: &Span) -> Self {
-        let window = Window { at: span.at, length: span.length, total: 0.0, bass: None };
-        Self { window, heard: Heard::Silent, portion: Portion::default(), beat: false }
+        let window = Window { at: span.at, length: span.length, total: 0.0 };
+        Self { window, heard: Heard::Silent, sound: None, beat: false }
     }
 
     /// The evidence of `span` from what sounds in it, with its scores when
     /// they do not need the notes of the whole beat.
     fn of(span: &Span, portion: Portion, step: f64) -> Self {
         let mut evidence = Self::unread(span);
-        evidence.portion = portion;
+        if !portion.pieces.is_empty() {
+            evidence.sound = Some(Box::new(Sound { portion, bass: None }));
+        }
         evidence.settle(step);
         evidence
     }
@@ -570,8 +578,12 @@ impl Evidence {
     /// two pitch classes sound in a window under a beat, the scores wait
     /// for the notes of the whole beat: `beat` is then true.
     pub(crate) fn settle(&mut self, step: f64) {
-        let (w, bass, total, low) = weights_of(&self.portion, self.window.length);
-        (self.window.total, self.window.bass) = (total, low);
+        let Some(sound) = self.sound.as_mut() else {
+            (self.window.total, self.beat, self.heard) = (0.0, false, Heard::Silent);
+            return;
+        };
+        let (w, bass, total, low) = weights_of(&sound.portion, self.window.length);
+        (self.window.total, sound.bass) = (total, low);
         self.beat = reads_beat(&w, total, step);
         self.heard = if self.beat { Heard::Thin } else { Heard::of(&w, bass, total, self.window.length) };
     }
@@ -588,13 +600,14 @@ impl Evidence {
         if b <= a {
             return Delta::Untouched;
         }
-        if !self.portion.keeps_lowest(tone.pitch, a, b, weight > 0.0) {
+        let Some(sound) = self.sound.as_mut() else { return Delta::ReadAgain };
+        if !sound.portion.keeps_lowest(tone.pitch, a, b, weight > 0.0) {
             return Delta::ReadAgain;
         }
         let amount = weight * (b - a) * share(tone);
-        self.portion.weights[usize::from(tone.pitch % 12)] += amount;
-        self.portion.total += amount;
-        let (w, _, total, _) = weights_of(&self.portion, self.window.length);
+        sound.portion.weights[usize::from(tone.pitch % 12)] += amount;
+        sound.portion.total += amount;
+        let (w, _, total, _) = weights_of(&sound.portion, self.window.length);
         if reads_beat(&w, total, step) { Delta::ReadAgain } else { Delta::Weighed }
     }
 
@@ -813,7 +826,7 @@ fn runs(evidence: &[Evidence], path: &[usize]) -> Vec<Chord> {
 /// The bass over the windows of `evidence`, `span` beats: none when nothing sounds.
 fn bass_over(evidence: &[Evidence], span: f64) -> Option<u8> {
     let mut sum: Option<Bass> = None;
-    for b in evidence.iter().filter_map(|e| e.window.bass) {
+    for b in evidence.iter().filter_map(|e| e.sound.as_ref().and_then(|s| s.bass)) {
         match &mut sum {
             None => sum = Some(b),
             Some(s) => {

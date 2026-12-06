@@ -95,10 +95,10 @@ fn with_clip(parts: &[Arc<Part>], at: usize, id: Id, edit: impl FnOnce(&mut Clip
 #[test]
 fn a_note_added_changes_only_the_window_that_it_sounds_in() {
     let table = [
-        ("a note above the bass: the window takes it into its weights", 74, (0, 1)),
-        ("a note under the bass: the window is read again", 40, (1, 0)),
+        ("a note above the bass: the window takes it into its weights", 74, (0, 0, 1)),
+        ("a note under the bass: the window is read again from the 4 notes there", 40, (1, 4, 0)),
     ];
-    for (case, pitch, (read, weighed)) in table {
+    for (case, pitch, (read, notes_read, weighed)) in table {
         let mut f = Fixture::new();
         let parts = song_parts();
         f.update(&parts);
@@ -112,8 +112,20 @@ fn a_note_added_changes_only_the_window_that_it_sounds_in() {
         let reading = f.update(&parts);
         assert_eq!(*reading, whole(&parts), "{case}");
         let after = f.index.counts();
-        assert_eq!((after.windows - before.windows, after.weighed - before.weighed), (read, weighed), "{case}");
+        let work = (after.windows - before.windows, after.notes - before.notes, after.weighed - before.weighed);
+        assert_eq!(work, (read, notes_read, weighed), "{case}");
     }
+}
+
+#[test]
+fn a_clip_moved_far_and_back_gives_back_the_room_of_its_windows() {
+    let mut f = Fixture::new();
+    let parts = song_parts();
+    f.update(&parts);
+    f.update(&with_clip(&parts, 1, 23, |c| c.start = 40_000.0));
+    f.update(&parts);
+    let room = f.index.song.as_ref().expect("a reading of the song").room();
+    assert!(room <= 128, "room for {room} windows, for a song of 64 windows");
 }
 
 #[test]
