@@ -162,6 +162,38 @@ pub struct Live {
     kept: bool,
 }
 
+/// The rows of a grid that a frame wrote since a frontend took the frame
+/// ([`Grid::clear_written`]). Two grids are equal whatever rows they mark:
+/// the marks are not part of what a grid shows.
+#[derive(Clone, Default)]
+struct Rows(Vec<bool>);
+
+impl PartialEq for Rows {
+    fn eq(&self, _: &Self) -> bool {
+        true
+    }
+}
+
+impl Rows {
+    fn all(height: u16) -> Self {
+        Self(vec![true; height as usize])
+    }
+
+    fn mark(&mut self, y: i32) {
+        if let Some(row) = usize::try_from(y).ok().and_then(|y| self.0.get_mut(y)) {
+            *row = true;
+        }
+    }
+
+    fn mark_span(&mut self, y: i32, height: i32) {
+        let start = usize::try_from(y.max(0)).unwrap_or_default().min(self.0.len());
+        let end = usize::try_from(y.saturating_add(height).max(0)).unwrap_or_default().min(self.0.len());
+        if start < end {
+            self.0[start..end].fill(true);
+        }
+    }
+}
+
 #[derive(Clone, Default, PartialEq)]
 pub struct Grid {
     pub width: u16,
@@ -171,6 +203,11 @@ pub struct Grid {
     /// reporting it (`paw.opt.mouse` off); set by the runtime as it draws.
     pub mouse_off: bool,
     pub surfaces: Vec<Surface>,
+    /// The rows that were written since the last [`Grid::clear_written`].
+    written: Rows,
+    /// The area of the live part that is drawn now. Its rows are marked
+    /// when it ends, and only when its cells changed.
+    drawing: Option<Rect>,
     /// The live parts of the frame, in the order they were drawn.
     pub live: Vec<Live>,
     /// While the live parts are drawn again: the ones of the frame before,
@@ -237,10 +274,36 @@ impl Grid {
             cells: vec![Cell::default(); width as usize * height as usize],
             mouse_off: false,
             surfaces: Vec::new(),
+            written: Rows::all(height),
+            drawing: None,
             live: Vec::new(),
             live_before: Vec::new(),
             live_changed: false,
             spare: Spare::default(),
+        }
+    }
+
+    /// The rows that a frame wrote since the last [`Grid::clear_written`],
+    /// one flag for each row. A grid that no frame wrote to has no flags:
+    /// a reader takes all its rows as written then. A cell outside these
+    /// rows is as it was when the frontend took the frame.
+    pub fn written_rows(&self) -> &[bool] {
+        &self.written.0
+    }
+
+    /// A frontend took the frame: no row is written since.
+    pub fn clear_written(&mut self) {
+        self.written.0.fill(false);
+    }
+
+    /// Copy the cells of the rows that `rows` marks into `into`, which has
+    /// the size of this grid.
+    pub fn copy_rows(&self, rows: &[bool], into: &mut Grid) {
+        debug_assert_eq!(self.cells.len(), into.cells.len());
+        let width = (self.width as usize).max(1);
+        let pairs = self.cells.chunks(width).zip(into.cells.chunks_mut(width));
+        for ((from, to), _) in pairs.zip(rows).filter(|(_, written)| **written) {
+            to.copy_from_slice(from);
         }
     }
 
@@ -250,6 +313,8 @@ impl Grid {
 
     pub fn clear(&mut self) {
         self.cells.fill(Cell::default());
+        self.written = Rows::all(self.height);
+        self.drawing = None;
         self.surfaces.clear();
         self.live.clear();
         self.live_before.clear();
@@ -276,6 +341,24 @@ impl Grid {
                     surfaces: self.surfaces.clone(),
                     ..Grid::default()
                 });
+            }
+        }
+    }
+
+    /// [`Grid::copy_shown`], but only the rows that `rows` marks when `into`
+    /// has the size of this grid and `rows` has a flag for each row, else
+    /// the whole grid. Returns whether only those rows were copied.
+    pub fn copy_shown_rows(&self, rows: &[bool], into: &mut Option<Grid>) -> bool {
+        match into {
+            Some(shown) if (shown.width, shown.height) == (self.width, self.height) && rows.len() == self.height as usize => {
+                self.copy_rows(rows, shown);
+                shown.mouse_off = self.mouse_off;
+                shown.surfaces.clone_from(&self.surfaces);
+                true
+            }
+            _ => {
+                self.copy_shown(into);
+                false
             }
         }
     }
@@ -317,6 +400,7 @@ impl Grid {
             let at = (rect.y as usize + row) * width + rect.x as usize;
             self.cells[at..at + w].copy_from_slice(cells);
         }
+        self.written.mark_span(rect.y, rect.h);
         true
     }
 
@@ -332,6 +416,7 @@ impl Grid {
         self.cells_into(rect, &mut under);
         let (drawn, over) = (self.spare.take_cells(), self.spare.over.pop().unwrap_or_default());
         self.live.push(Live { rect, under, drawn, over, kept: false });
+        self.drawing = Some(rect);
         Some(self.live.len() - 1)
     }
 
@@ -341,16 +426,24 @@ impl Grid {
         let Some(rect) = self.live.get(index).map(|l| l.rect) else { return };
         let mut drawn = std::mem::take(&mut self.live[index].drawn);
         self.cells_into(rect, &mut drawn);
+        self.drawing = None;
         match self.live_before.get(index) {
             Some(before) if before.rect == rect => {
-                if before.drawn != drawn {
-                    self.live_changed = true;
+                let width = rect.w as usize;
+                for (row, (now, was)) in drawn.chunks(width).zip(before.drawn.chunks(width)).enumerate() {
+                    if now != was {
+                        self.live_changed = true;
+                        self.written.mark(rect.y + row as i32);
+                    }
                 }
                 for &(at, cell) in &before.over {
                     self.cells[at] = cell;
                 }
             }
-            _ => self.live_changed = true,
+            _ => {
+                self.live_changed = true;
+                self.written.mark_span(rect.y, rect.h);
+            }
         }
         self.live[index].drawn = drawn;
     }
@@ -547,15 +640,27 @@ impl Grid {
         }
     }
 
+    /// Mark the rows `y..y + height` as written, except those inside the
+    /// live part that is drawn now: [`Grid::live_end`] marks its rows that
+    /// changed.
+    fn mark_drawn(&mut self, y: i32, height: i32) {
+        match self.drawing {
+            Some(rect) if y >= rect.y && y + height <= rect.y + rect.h => {}
+            _ => self.written.mark_span(y, height),
+        }
+    }
+
     /// Draw text starting at `(x, y)`, keeping inside `clip`. Returns how many
     /// columns the text takes, whether or not all of it was visible.
     pub fn text(&mut self, clip: Rect, x: i32, y: i32, text: &str, style: Style) -> i32 {
+        self.mark_drawn(y, 1);
         let surfaces = &mut self.surfaces;
         paw_scene::cells::write_text(&mut self.cells, self.width, clip, x, y, text, style, |x, y| cover(surfaces, x, y))
     }
 
     /// Restyle an area and, when `ch` is given, overwrite its characters.
     pub fn fill(&mut self, clip: Rect, area: Rect, ch: Option<char>, style: Style) {
+        self.mark_drawn(area.y, area.h);
         let surfaces = &mut self.surfaces;
         paw_scene::cells::write_fill(&mut self.cells, self.width, clip, area, ch, style, |x, y| cover(surfaces, x, y))
     }
@@ -704,6 +809,58 @@ mod tests {
         assert_eq!((runs[0][2].x, runs[0][2].w, runs[0][2].fg.as_str()), (5, 3, "#c8c8c8"));
         // Indexed 196 is xterm's red, dimmed halfway to the background.
         assert_eq!((runs[1][0].fg.as_str(), runs[1][0].attrs), ("#7f0000", BOLD));
+    }
+
+    fn changed_rows(before: &Grid, after: &Grid) -> Vec<bool> {
+        let width = before.width as usize;
+        before.cells.chunks(width).zip(after.cells.chunks(width)).map(|(a, b)| a != b).collect()
+    }
+
+    #[test]
+    fn a_live_pass_marks_the_rows_that_it_changed_and_no_other() {
+        let mut grid = Grid::new(10, 4);
+        let clip = grid.rect();
+        let plain = Style::default();
+        let area = Rect { x: 0, y: 1, w: 10, h: 2 };
+        let draw = |grid: &mut Grid, row: i32| {
+            let part = grid.live_begin(area).unwrap();
+            grid.text(clip, 3, 1, "=", plain);
+            grid.text(clip, 3, row, "|", plain);
+            grid.live_end(part);
+            grid.live_seal();
+        };
+        grid.text(clip, 0, 0, "title", plain);
+        draw(&mut grid, 1);
+        assert!(grid.written_rows().iter().all(|row| *row), "a new grid has each row written");
+        grid.clear_written();
+
+        for row in [1, 2, 2, 1] {
+            let before = grid.clone();
+            grid.live_restore();
+            draw(&mut grid, row);
+            let changed = changed_rows(&before, &grid);
+            assert_eq!(grid.written_rows(), changed, "the live part drawn at row {row}");
+            grid.clear_written();
+        }
+        let before = grid.clone();
+        grid.live_restore();
+        draw(&mut grid, 1);
+        assert_eq!(grid.written_rows(), [false; 4], "no row for a part drawn as before");
+        assert_eq!(changed_rows(&before, &grid), [false; 4]);
+    }
+
+    #[test]
+    fn text_and_fill_mark_the_rows_that_they_write() {
+        let mut grid = Grid::new(10, 5);
+        let clip = grid.rect();
+        grid.clear_written();
+        grid.text(clip, 0, 3, "x", Style::default());
+        assert_eq!(grid.written_rows(), [false, false, false, true, false]);
+        grid.fill(clip, Rect { x: 0, y: 0, w: 3, h: 2 }, Some('.'), Style::default());
+        assert_eq!(grid.written_rows(), [true, true, false, true, false]);
+        grid.clear_written();
+        grid.clear();
+        assert_eq!(grid.written_rows(), [true; 5], "a clear writes each row");
     }
 
     #[test]

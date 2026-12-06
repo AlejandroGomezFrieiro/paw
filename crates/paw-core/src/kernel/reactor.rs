@@ -832,6 +832,9 @@ impl<'a> Reactor<'a> {
                         gone.push(client);
                     }
                 }
+                drop(desk);
+                drop(grid);
+                self.shared.screen.grid.borrow_mut().clear_written();
             }
             kept.cursor = self.shared.screen.cursor.get();
             std::mem::swap(&mut *self.shared.screen.grid.borrow_mut(), &mut kept.grid);
