@@ -98,6 +98,8 @@ pub(crate) struct Shared {
     /// What Lua last read of the moves of each clip, for
     /// `paw.api.clip_control_changes`.
     pub(crate) control_reads: RefCell<crate::session::controls::reads::Reads>,
+    /// How many times the kernel called each entry point of `paw._kernel`.
+    pub(crate) calls: calls::CallCounts,
     pub env: Env,
 }
 
@@ -722,7 +724,8 @@ pub(crate) use functions;
 /// The typed functions of `paw.api` (`functions!`), as tools/apidoc.lua
 /// reads them, with each type that they name in `generator`.
 pub(crate) fn signatures(generator: &mut schemars::SchemaGenerator) -> Vec<typed::Signature> {
-    let areas: [fn(&mut schemars::SchemaGenerator) -> Vec<typed::Signature>; 12] = [
+    let areas: [fn(&mut schemars::SchemaGenerator) -> Vec<typed::Signature>; 13] = [
+        calls::signatures,
         clips::signatures,
         harmony::signatures,
         live::signatures,
@@ -765,6 +768,7 @@ mod timers;
 mod live;
 mod processes;
 mod formats;
+mod calls;
 mod chain;
 mod kinds;
 mod system;
@@ -775,6 +779,7 @@ pub(crate) use screen::draw_view;
 pub(crate) use timers::{Timers, due_timers};
 pub(crate) use screen::Screen;
 pub(crate) use typed::Signature;
+pub(crate) use calls::{Entry, call_kernel};
 
 /// Build the `paw.api` table and make it available as `require("paw.api")`.
 pub(crate) fn install(lua: &Lua, shared: &Rc<Shared>) -> mlua::Result<()> {
@@ -802,6 +807,7 @@ pub(crate) fn install(lua: &Lua, shared: &Rc<Shared>) -> mlua::Result<()> {
     formats::install(lua, &api, shared)?;
     kinds::install(lua, &api, shared)?;
     system::install(lua, &api, shared)?;
+    calls::install(lua, &api, shared)?;
 
     crate::measure::install(lua, &api, shared)?;
     crate::tempo_api::install(lua, &api, shared)?;

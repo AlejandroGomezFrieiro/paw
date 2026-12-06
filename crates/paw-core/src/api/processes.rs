@@ -124,6 +124,7 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
         // @return {kernel_events.KernelEvent}
         fn events_take(lua, sh, () => ()) {
             let events = sh.session.borrow_mut().take_events();
+            sh.calls.events(events.len());
             let list = lua.create_table_with_capacity(events.len(), 0)?;
             for ModelEvent { event, restored } in events {
                 // `{ name, payload }`, as `KernelEvent` is tagged.

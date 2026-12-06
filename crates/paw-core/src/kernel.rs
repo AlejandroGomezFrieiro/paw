@@ -2,8 +2,9 @@
 //! turns handling input, RPC calls and timers.
 //!
 //! Almost everything a user sees is Lua. The kernel only calls a handful of
-//! entry points in `paw._kernel` (`key`, `mouse`, `settle`, `render`, `rpc`, …)
-//! and exposes `paw.api` for Lua to call back into. One turn of its loop
+//! entry points in `paw._kernel` (`key`, `mouse`, `close_turn`, `render`,
+//! `rpc`, …, each an [`api::Entry`], counted) and exposes `paw.api` for Lua
+//! to call back into. One turn of its loop
 //! is [`reactor::Reactor::turn`].
 
 mod audio_watch;
@@ -31,7 +32,7 @@ use include_dir::{Dir, include_dir};
 use mlua::{Function, Lua, Table, Value as LuaValue};
 use serde_json::Value;
 
-use crate::api::{self, Env, Inbox, Screen, Seats, Shared, Timers};
+use crate::api::{self, Entry, Env, Inbox, Screen, Seats, Shared, Timers};
 use crate::clock::{Agenda, Clock, ScheduleTime};
 use crate::doorbell::{Waiter, Woken};
 use crate::grid::{Caps, Grid};
@@ -220,6 +221,7 @@ impl Kernel {
             looked_on_a_tick: Cell::new(false),
             scenes: Default::default(),
             control_reads: RefCell::default(),
+            calls: Default::default(),
             env: Env {
                 config_dir: opts.config_dir,
                 runtime_dir: opts.runtime_dir,
@@ -302,13 +304,13 @@ impl Kernel {
             .set_name("=boot")
             .exec()
             .map_err(lua_error)?;
-        self.reactor().call::<()>("startup", ()).map_err(lua_error)?;
+        self.reactor().call::<()>(Entry::Startup, ()).map_err(lua_error)?;
         startuptime::event("startup: views, extensions, configuration");
         // A reload keeps the terminals attached, each in a seat of its own.
         let clients: Vec<ClientId> = self.shared.desk.borrow().frontends.iter().map(|(id, _)| *id).collect();
         for client in clients {
             if client != 0 {
-                self.reactor().call::<()>("seat_open", (client, "terminal")).map_err(lua_error)?;
+                self.reactor().call::<()>(Entry::SeatOpen, (client, "terminal")).map_err(lua_error)?;
             }
         }
         self.close_turn();
@@ -413,14 +415,12 @@ impl Kernel {
             }
             if let Some(code) = self.shared.quit.get() {
                 // Scripts get to tidy up: an `exit` event.
-                if let Err(err) = self.reactor().call::<()>("exit", ()) {
+                if let Err(err) = self.reactor().call::<()>(Entry::Exit, ()) {
                     self.reactor().report("exit", err);
                 }
                 return Ok(code);
             }
-            if self.shared.screen.dirty.get() || self.shared.screen.live_dirty.get() {
-                self.reactor().render();
-            }
+            self.reactor().frame();
         }
     }
 

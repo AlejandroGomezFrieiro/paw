@@ -33,12 +33,12 @@ impl Frontend for Recording {
 }
 
 /// The kernel's hooks in Lua, each of which notes that it ran. A key asks
-/// for a frame, as the runtime's does.
+/// for a frame, as the runtime's does, except `<Nop>`, which asks for none.
 const HOOKS: &str = r#"
 paw = { api = require("paw.api") }
 paw._kernel = {
   seat = function() end,
-  key = function(key) note("key " .. key); paw.api.ui_redraw() end,
+  key = function(key) note("key " .. key); if key ~= "<Nop>" then paw.api.ui_redraw() end end,
   timer = function(fn) note("timer"); fn() end,
   close_turn = function() note("close the turn") end,
   render = function() note("draw") end,
@@ -259,4 +259,24 @@ fn the_end_of_a_job_found_a_turn_before_its_ring_is_no_missed_wake_even_when_the
     reactor.note_missed_wakes(woken, Woken::empty());
     assert_eq!(counted(&kernel), 0);
     assert!(kernel.shared.missed.get().is_empty());
+}
+
+#[test]
+fn keys_typed_with_no_terminal_count_only_the_frames_that_they_ask_for() {
+    let home = tempfile::tempdir().unwrap();
+    let log = Log::default();
+    let kernel = kernel(&home, &log);
+    kernel.shared.desk.borrow_mut().frontends.clear();
+    kernel.shared.screen.dirty.set(true);
+    let (keys, frames): (u64, u64) = kernel
+        .lua
+        .load(r#"local calls = paw.api.input_keys({ "a", "<Nop>" }); return calls.key, calls.render"#)
+        .eval()
+        .unwrap();
+    assert_eq!(
+        log.take(),
+        ["draw", "key a", "close the turn", "draw", "key <Nop>", "close the turn"],
+        "the frame that waits, then a turn for each key and the frame that each asks for, with no terminal to show it"
+    );
+    assert_eq!((keys, frames), (2, 1), "the frame that waited is not the frame of a key");
 }

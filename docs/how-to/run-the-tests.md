@@ -441,6 +441,36 @@ of `HOME`, `USER` or `LOGNAME`, a read of `/etc/passwd`, or a path that
 starts with `/home/`. The check has no allow-list for such a read. A Lua test of `~`
 uses `T.home()`, which gives the test a home folder of its own.
 
+## Count the Lua that a key runs
+
+A test that guards the cost of a key counts the calls of the kernel into
+the Lua runtime, and never a time. `T.keys` types keys straight into the
+keymap of the runtime, so the kernel makes no call for them. Type the keys
+with `T.input` instead:
+
+```lua
+local calls = T.input("j")
+T.eq(calls.key, 1, "the kernel gave the key to Lua")
+T.eq(calls.render, 1, "and Lua drew the frame that the key asked for")
+```
+
+`T.input` first draws the whole frame that waits, as paw draws it after
+the turn before a key, and doesn't count it. So the frame that the setup
+of the test asked for isn't counted as the frame of the key. Then
+`T.input` sends each key to the input of the kernel, as the terminal
+sends it, and takes one turn of the kernel for each key. After each turn,
+the kernel draws the frame that the turn asked for, also when no terminal
+shows the screen. `T.input` returns when the turns end, and the clock
+doesn't move. A reload or a quit that a key asks for isn't done.
+
+`T.input` gives a table with the count of each call that the kernel made
+in the turns of the keys, by the name of its entry point in
+`paw._kernel`, for example `key`, `render`, `render_live`, `close_turn`
+and `timer`. The field `events` counts the change events that Lua took.
+Each field is a number, and 0 when no such call was made.
+`paw.api.kernel_calls()` gives the counts since paw started, in the same
+shape.
+
 ## Run the Rust tests
 
 1. To test one crate, run `cargo nextest run -p <crate>`.

@@ -9,7 +9,7 @@ use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::Arc;
 
-use mlua::{Function, Lua, LuaSerdeExt, LuaString, Table, Value as LuaValue};
+use mlua::{Lua, LuaSerdeExt, LuaString, Table, Value as LuaValue};
 use paw_scene::color::Rgba;
 use serde_json::{Value, json};
 
@@ -166,9 +166,7 @@ pub(crate) fn render(lua: &Lua, shared: &Shared) -> mlua::Result<()> {
         let grid = shared.screen.grid.borrow();
         (grid.width, grid.height)
     };
-    let paw: Table = lua.globals().get("paw")?;
-    let kernel: Table = paw.get("_kernel")?;
-    kernel.get::<Function>("render")?.call((width, height))
+    super::call_kernel(lua, shared, super::Entry::Render, (width, height))
 }
 
 /// Draw only the live parts of the frame drawn last again (see
@@ -179,9 +177,7 @@ pub(crate) fn render_live(lua: &Lua, shared: &Shared) -> mlua::Result<bool> {
         let grid = shared.screen.grid.borrow();
         (grid.width, grid.height)
     };
-    let paw: Table = lua.globals().get("paw")?;
-    let kernel: Table = paw.get("_kernel")?;
-    kernel.get::<Function>("render_live")?.call((width, height))
+    super::call_kernel(lua, shared, super::Entry::RenderLive, (width, height))
 }
 
 /// One view drawn by itself, as a window shows it: its grid, where it put
@@ -195,11 +191,7 @@ pub(crate) fn draw_view(lua: &Lua, sh: &Shared, name: &str, width: u16, height: 
     let screen = sh.screen.grid.replace(Grid::new(width, height));
     let (cursor, dirty, redraws) = (sh.screen.cursor.replace(None), sh.screen.dirty.get(), sh.screen.redraws.get());
     sh.screen.highlights.borrow_mut().full_colour = true;
-    let drawn = (|| {
-        let paw: Table = lua.globals().get("paw")?;
-        let kernel: Table = paw.get("_kernel")?;
-        kernel.get::<Function>("render_view")?.call::<()>((name, width, height))
-    })();
+    let drawn = super::call_kernel::<()>(lua, sh, super::Entry::RenderView, (name, width, height));
     let normal = sh.screen.highlights.borrow().get("Normal");
     sh.screen.highlights.borrow_mut().full_colour = false;
     let grid = sh.screen.grid.replace(screen);

@@ -1123,6 +1123,49 @@ local record schema
     midi: integer
   end
 
+  --- How many times the kernel called each entry point of
+  --- `paw._kernel`, and how many change events it gave to Lua.
+  record KernelCalls
+    --- The end of a turn: the events, the hooks and the scenes.
+    close_turn: integer
+    --- The change events that Lua took (`events_take`).
+    events: integer
+    --- The end of the program.
+    exit: integer
+    --- A terminal that got or lost the focus of the desktop.
+    focus: integer
+    --- A key that a terminal sent.
+    key: integer
+    --- The modifiers of extensions that a turn ran.
+    modifier_jobs: integer
+    --- A click, a drag or a scroll of the mouse.
+    mouse: integer
+    --- Text pasted into a terminal.
+    paste: integer
+    --- A whole frame of the screen.
+    render: integer
+    --- A frame of only the live parts of the screen.
+    render_live: integer
+    --- One view drawn by itself.
+    render_view: integer
+    --- A new size of a terminal.
+    resize: integer
+    --- A request of a connection.
+    rpc: integer
+    --- A connection that closed.
+    rpc_closed: integer
+    --- A change of the seat whose turn it is.
+    seat: integer
+    --- A terminal or a connection that leaves its seat.
+    seat_close: integer
+    --- A terminal or a connection that gets a seat.
+    seat_open: integer
+    --- The start of the runtime, after it loaded.
+    startup: integer
+    --- A timer of Lua that fired.
+    timer: integer
+  end
+
   --- The key of a timeline from `beat` on, to the next key change.
   record KeyChange
     beat: number
@@ -2490,6 +2533,7 @@ local record schema
     type HarmonyReading = HarmonyReading
     type HarmonySongNote = HarmonySongNote
     type HeardLanes = HeardLanes
+    type KernelCalls = KernelCalls
     type KeyChange = KeyChange
     type KindInfo = KindInfo
     type Lane = Lane

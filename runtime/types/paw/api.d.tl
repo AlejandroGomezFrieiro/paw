@@ -213,10 +213,12 @@ local record api
    hl_id: function(name: string): integer
    hl_set: function(name: string, def: string | types.CellStyle, full?: string | types.CellStyle)
    inflate: function(data: string, format: string): string, integer | string
+   input_keys: function(keys: {string}): types.KernelCalls
    input_levels: function(): {number}
    json_array: function<T>(t?: {T}): {T}
    json_decode: function(text: string): any, string
    json_encode: function(value: any, pretty?: boolean): string
+   kernel_calls: function(): types.KernelCalls
    kinds_list: function(family?: string): {types.KindInfo}
    kinds_put: function(family: string, name: string, spec: types.KindSpec, owner?: string)
    lane_add: function(part: integer, opts: types.LaneOptions): integer

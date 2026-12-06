@@ -3171,6 +3171,147 @@
     },
     "type": "object"
   },
+  "KernelCalls": {
+    "description": "How many times the kernel called each entry point of\n`paw._kernel`, and how many change events it gave to Lua.",
+    "properties": {
+      "close_turn": {
+        "description": "The end of a turn: the events, the hooks and the scenes.",
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "events": {
+        "description": "The change events that Lua took (`events_take`).",
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "exit": {
+        "description": "The end of the program.",
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "focus": {
+        "description": "A terminal that got or lost the focus of the desktop.",
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "key": {
+        "description": "A key that a terminal sent.",
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "modifier_jobs": {
+        "description": "The modifiers of extensions that a turn ran.",
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "mouse": {
+        "description": "A click, a drag or a scroll of the mouse.",
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "paste": {
+        "description": "Text pasted into a terminal.",
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "render": {
+        "description": "A whole frame of the screen.",
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "render_live": {
+        "description": "A frame of only the live parts of the screen.",
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "render_view": {
+        "description": "One view drawn by itself.",
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "resize": {
+        "description": "A new size of a terminal.",
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "rpc": {
+        "description": "A request of a connection.",
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "rpc_closed": {
+        "description": "A connection that closed.",
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "seat": {
+        "description": "A change of the seat whose turn it is.",
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "seat_close": {
+        "description": "A terminal or a connection that leaves its seat.",
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "seat_open": {
+        "description": "A terminal or a connection that gets a seat.",
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "startup": {
+        "description": "The start of the runtime, after it loaded.",
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "timer": {
+        "description": "A timer of Lua that fired.",
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      }
+    },
+    "required": [
+      "startup",
+      "exit",
+      "seat",
+      "seat_open",
+      "seat_close",
+      "key",
+      "paste",
+      "mouse",
+      "resize",
+      "focus",
+      "timer",
+      "close_turn",
+      "modifier_jobs",
+      "render",
+      "render_live",
+      "render_view",
+      "rpc",
+      "rpc_closed",
+      "events"
+    ],
+    "type": "object"
+  },
   "KeyChange": {
     "additionalProperties": false,
     "description": "The key of a timeline from `beat` on, to the next key change.",
