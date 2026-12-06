@@ -942,27 +942,35 @@ function M.poke()
   end
 end
 
-events.on(
-  kernel.clip_changed,
-  function(e: kernel.Item)
-    local r = roll()
-    if shown and shown.clip == e.id and stamp_of(e.id) ~= shown.stamp then
-      M.dismiss()
-    end
-    if request and request.ctx.clip == e.id and stamp_of(e.id) ~= request.stamp then
-      M.cancel()
-    end
-    if r and r.clip_id == e.id then
-      M.poke()
-    end
+local function clip_changed(id: integer, r: NoteEditor)
+  if shown and shown.clip == id and stamp_of(id) ~= shown.stamp then
+    M.dismiss()
   end
-)
+  if request and request.ctx.clip == id and stamp_of(id) ~= request.stamp then
+    M.cancel()
+  end
+  if r and r.clip_id == id then
+    M.poke()
+  end
+end
+
+local function clip_removed(id: integer)
+  if (shown and shown.clip == id) or (request and request.ctx.clip == id) then
+    M.dismiss()
+  end
+end
 
 events.on(
-  kernel.clip_removed,
-  function(e: kernel.Item)
-    if (shown and shown.clip == e.id) or (request and request.ctx.clip == e.id) then
-      M.dismiss()
+  kernel.changes,
+  function(list: kernel.Changes)
+    local r = roll()
+    for i = 1, #list.name do
+      local name = list.name[i]
+      if name == kernel.clip_changed.name then
+        clip_changed(list.id[i], r)
+      elseif name == kernel.clip_removed.name then
+        clip_removed(list.id[i])
+      end
     end
   end
 )

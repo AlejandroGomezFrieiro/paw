@@ -274,6 +274,35 @@ function M.listened(name: string): boolean
     or false
 end
 
+--- The pattern of the family of each name that `heard` was asked of
+--- (`clip.*` for `clip.changed`), or false for a name with no family.
+local family_patterns: {string: string | boolean} = {}
+
+--- True if a handler listens for `name` by its name, its family or `*`:
+--- an emit of `name` calls a handler. The delivery of the kernel's events
+--- makes a payload only for an event that is heard.
+function M.heard(name: string): boolean
+  local list = handlers[name]
+  if list and #list > 0 then
+    return true
+  end
+  local any = handlers["*"]
+  if any and #any > 0 then
+    return true
+  end
+  local pattern = family_patterns[name]
+  if pattern == nil then
+    local family = family_of(name)
+    pattern = family and family .. ".*" or false
+    family_patterns[name] = pattern
+  end
+  if not pattern then
+    return false
+  end
+  local of_family = handlers[pattern as string]
+  return of_family ~= nil and #of_family > 0
+end
+
 -- The first refusal: a handler that returned false, and why.
 local refused: boolean
 local reason: string
@@ -317,6 +346,15 @@ function M.emit_since(from: integer, pattern: string, name: string, payload: Pay
     end
   end
   run(list, name, payload)
+end
+
+--- Call the handlers of `event` by its name only, not those of its family
+--- or of `*`: the change list of a delivery (`kernel.changes`) goes only to
+--- a handler that asks for it, as each of its changes goes to `*` too.
+function M.emit_named<P>(event: M.Event<P>, payload: P)
+  sent = sent + 1
+  local name = name_of(event)
+  run(handlers[name], name, payload as Payload)
 end
 
 --- Call each handler for `event` (a name, or a descriptor). paw reports a handler that fails, and goes

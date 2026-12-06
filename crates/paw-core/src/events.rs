@@ -459,4 +459,51 @@ impl KernelEvent {
     pub(crate) fn changed() -> KernelEvent {
         KernelEvent::Changed(Nothing {})
     }
+
+    /// The name and the item of an event of a clip, a lane or a device.
+    /// The change list gives these in its columns, with no payload: an edit
+    /// of many clips makes no table for each clip. The names are the serde
+    /// names of the variants.
+    pub(crate) fn item(&self) -> Option<(&'static str, &Item)> {
+        use KernelEvent as E;
+        Some(match self {
+            E::ClipAdded(item) => ("clip.added", item),
+            E::ClipChanged(item) => ("clip.changed", item),
+            E::ClipRemoved(item) => ("clip.removed", item),
+            E::LaneAdded(item) => ("lane.added", item),
+            E::LaneChanged(item) => ("lane.changed", item),
+            E::LaneRemoved(item) => ("lane.removed", item),
+            E::DeviceAdded(item) => ("device.added", item),
+            E::DeviceChanged(item) => ("device.changed", item),
+            E::DeviceRemoved(item) => ("device.removed", item),
+            _ => return None,
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_name_of_an_item_event_is_its_serde_name() {
+        let item = || Item { id: 7, part: Some(3), stamp: Some(11) };
+        let events = [
+            KernelEvent::ClipAdded(item()),
+            KernelEvent::ClipChanged(item()),
+            KernelEvent::ClipRemoved(item()),
+            KernelEvent::LaneAdded(item()),
+            KernelEvent::LaneChanged(item()),
+            KernelEvent::LaneRemoved(item()),
+            KernelEvent::DeviceAdded(item()),
+            KernelEvent::DeviceChanged(item()),
+            KernelEvent::DeviceRemoved(item()),
+        ];
+        for event in events {
+            let serde = serde_json::to_value(&event).expect("an event serializes");
+            let (name, _) = event.item().expect("an item event");
+            assert_eq!(serde["name"], name);
+        }
+        assert!(KernelEvent::changed().item().is_none());
+    }
 }

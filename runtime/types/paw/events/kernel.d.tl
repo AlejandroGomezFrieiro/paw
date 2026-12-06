@@ -191,9 +191,13 @@ local record kernel
       top: integer
    end
 
-   record KernelEvent
-      name: string
-      payload: Payload
+   record Changes
+      name: {string}
+      id: {integer}
+      part: {integer}
+      stamp: {integer}
+      restored: {boolean}
+      payload: {integer: Payload}
    end
 
    changed: events.Event<Nothing>
@@ -247,6 +251,7 @@ local record kernel
    files_changed: events.Event<FilesChanged>
    cursor_moved: events.Event<CursorMoved>
    view_scrolled: events.Event<ViewScrolled>
+   changes: events.Event<Changes>
 end
 
 return kernel

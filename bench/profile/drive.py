@@ -543,6 +543,9 @@ KEYS = [
     ("picker <leader>fg", b" fg", None), ("picker Esc", ESC, None),
     (":help CR", b":help\r", None), ("C-d in help", b"\x04", None), ("help :q", b":q\r", None),
     ("search /c17", b"/c17\r", None), ("n next match", b"n", None),
+    # Last, so that the keys above measure the same project as before:
+    # the notes are on sixteenths, so quarters move most of the 50 000.
+    (":%quantize 1/4", b":%quantize 1/4\r", None), ("u", b"u", None),
 ]
 
 
@@ -997,6 +1000,7 @@ LAYER_KEYS = [
     ("x", b"x", False), ("u", b"u", False), ("dd", b"dd", False), ("u", b"u", False),
     ("open piano roll (CR)", b"\r", False), ("j in roll", b"j", True),
     ("close (Esc, :q)", [ESC, b":q\r"], False),
+    (":%quantize 1/4", b":%quantize 1/4\r", False), ("u", b"u", False),
 ]
 
 

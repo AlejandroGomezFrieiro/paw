@@ -18,6 +18,7 @@ use crate::session::cues::{CueOpts, CueState};
 use crate::session::file_marks::{Cues, read_cues};
 use crate::session::media::{MediaCollected, MediaFile, MediaFound};
 use crate::session::notes::{NoteChange, NoteColumns, NoteRange, NotesEdit};
+use crate::session::snap::{NoteSelection, NoteSpan, Snap};
 use crate::session::search::{ClipWords, FieldTest, NameHit};
 use crate::session::{FoundNotes, ClipEdits, ClipJobApplied, ClipJobAsked, ClipOpts, ClipView, CustomSet, Played, Rendered, Session, TakeData, TakesData, Trace};
 use crate::model::provenance::Freshness;
@@ -656,6 +657,17 @@ functions! {
     /// its place before the call. A list left out of `start`, `length`,
     /// `pitch` and `velocity` keeps that value of each note.
     fn notes_set(_, sh, columns: Columns) -> () { sh.session.borrow_mut().doc.notes_set(&columns.0).lua() }
+    /// How many notes a range holds, and the first and the last beat of
+    /// the song that one of them starts on: `{ parts = { 2, 3 }, from = 0,
+    /// to = 16 }`, or `clips` in place of `parts`, with `only` (clip ids),
+    /// `low` and `high` (pitches). A note is in it when it starts from
+    /// `from` to before `to`.
+    fn note_span(_, sh, selection: Data<NoteSelection>) -> NoteSpan = sh.session.borrow().doc.note_span(&selection.0).lua();
+    /// Snap the starts of the notes of a range (as `note_span` takes it) to
+    /// `lines`, beats of the song in order, `strength` of the way (0 to 1),
+    /// as one edit. Gives how many notes moved.
+    fn notes_snap(_, sh, selection: Data<NoteSelection>, snap: Data<Snap>) -> usize =
+        sh.session.borrow_mut().doc.notes_snap(&selection.0, snap.0).lua();
     /// Put `notes` in place of the notes of a MIDI clip, as one edit.
     fn clip_set_notes(_, sh, id: Id, notes: NoteList) -> () {
         sh.session.borrow_mut().doc.clip_set_notes(id, notes.0, false).lua()

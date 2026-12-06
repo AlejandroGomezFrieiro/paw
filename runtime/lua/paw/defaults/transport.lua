@@ -7,6 +7,7 @@ local command = paw.command
 local cursor, transport = paw.cursor, paw.transport
 local keymap, edit = paw.keymap, paw.edit
 local common = require("paw.defaults.common")
+local changes = require("paw.changes")
 local need_clip = common.need_clip
 
 -- Where play and record start. `paw.opt.play_from = "cursor"` (the
@@ -156,15 +157,8 @@ command("transport.record", function()
   end
 end, { desc = "Record armed parts from the cursor (or, while the song plays, from the playhead), or stop recording" })
 -- The clip of event `e` when it is a take (its kind, a name that matches)
--- on an armed part, or nil. The part comes first, by one field: the clips
--- that an undo or a paste adds to a part that is not armed cost no read of
--- the whole clip (its notes).
-local function armed(part)
-  local ok, on = pcall(api.part_get, part, "armed")
-  return ok and on == true
-end
-local function take_on_armed(e, kind, name)
-  if e.part and not armed(e.part) then return end
+-- on an armed part, or nil.
+local function take_on(e, kind, name, armed)
   local ok, c = pcall(api.clip_get, e.id)
   if not ok or c.kind ~= kind or not tostring(c.name):match(name) then return end
   if not e.part and not armed(c.part) then return end
@@ -173,17 +167,17 @@ end
 -- Sound recorded over sound clips becomes their newest take, in the step
 -- that recorded it: the clips under it keep what they played as a take
 -- (paw.takes.record_over), and only the new take plays.
-paw.on("clip.added", function(e)
-  if not take_on_armed(e, "audio", "^take %d+") then return end
+local function sound_take(e, armed)
+  if not take_on(e, "audio", "^take %d+", armed) then return end
   local step = api.undo_current()
   if paw.takes.record_over(e.id) > 0 then api.undo_join(step) end
-end)
+end
 -- MIDI overdub (`paw.opt.midi_record = "merge"`): a MIDI take that lands
 -- over clips joins its notes into them, in the step that recorded it. A
 -- take round a loop stays a clip of takes, for comping.
-paw.on("clip.added", function(e)
+local function midi_take(e, armed)
   if paw.opt.midi_record ~= "merge" then return end
-  local c = take_on_armed(e, "midi", "^take %d+$")
+  local c = take_on(e, "midi", "^take %d+$", armed)
   if not c then return end
   local part = e.part or c.part
   if paw.takes.count(e.id) > 1 then return end
@@ -204,6 +198,27 @@ paw.on("clip.added", function(e)
   local step = api.undo_current()
   edit.arrange.join(part, from, to, over)
   api.undo_join(step)
+end
+-- The clips added to an armed part are the takes. The part comes first,
+-- by one field, once for each part of the list: the clips that an undo or
+-- a paste adds to a part that is not armed cost no read of the whole clip.
+paw.on("changes", function(list)
+  local armed_parts = {}
+  local function armed(part)
+    if armed_parts[part] == nil then
+      local ok, on = pcall(api.part_get, part, "armed")
+      armed_parts[part] = ok and on == true
+    end
+    return armed_parts[part]
+  end
+  for i = 1, changes.count(list) do
+    local part = list.part[i]
+    if list.name[i] == "clip.added" and (part == 0 or armed(part)) then
+      local e = changes.payload(list, i)
+      sound_take(e, armed)
+      midi_take(e, armed)
+    end
+  end
 end)
 command(
   "transport.metronome",

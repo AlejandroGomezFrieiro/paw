@@ -1445,19 +1445,31 @@ end
 -- A scope follows its group's or part's name. A part added in a scope of
 -- a group goes into the group, so that it stays in sight (undo and opening
 -- a project put parts back where they were).
-events.on(
-  kernel.part_changed,
-  function(event: kernel.PartChange)
-    if not exists(event.id) then
-      return
+local function renamed(id: integer)
+  if not exists(id) then
+    return
+  end
+  for _, tw in ipairs(L().all_windows()) do
+    local s = tw.win.scope
+    while s do
+      if (s.kind == "group" or s.kind == "part") and s.id == id then
+        s.name = name_of(id)
+      end
+      s = s.parent
     end
-    for _, tw in ipairs(L().all_windows()) do
-      local s = tw.win.scope
-      while s do
-        if (s.kind == "group" or s.kind == "part") and s.id == event.id then
-          s.name = name_of(event.id)
+  end
+end
+events.on(
+  kernel.changes,
+  function(list: kernel.Changes)
+    for i = 1, #list.name do
+      if list.name[i] == kernel.part_changed.name then
+        local change = list.payload[i] as kernel.PartChange
+        for _, field in ipairs(change.fields) do
+          if field == "name" then
+            renamed(change.id)
+          end
         end
-        s = s.parent
       end
     end
   end
@@ -1672,13 +1684,7 @@ for _, ev in ipairs({kernel.render_failed, kernel.render_cancelled}) do
 end
 
 -- An edit to a part makes what was rendered of it out of date.
-local function touched(event: kernel.Item)
-  local id = event.part or event.id
-  if not id then
-    return
-  end
-  gens[id] = (gens[id] or 0) + 1
-end
+local TOUCHES: {string: boolean} = {}
 for _, ev in ipairs(
   {
     kernel.clip_added,
@@ -1692,8 +1698,19 @@ for _, ev in ipairs(
     kernel.lane_removed,
   }
 ) do
-  events.on(ev, touched)
+  TOUCHES[ev.name] = true
 end
+events.on(
+  kernel.changes,
+  function(list: kernel.Changes)
+    for i = 1, #list.name do
+      if TOUCHES[list.name[i]] then
+        local id = list.part[i] ~= 0 and list.part[i] or list.id[i]
+        gens[id] = (gens[id] or 0) + 1
+      end
+    end
+  end
+)
 
 --- Lists edited as text read what the window in front sees: read them again
 --- (one with changes not written is marked as behind instead).
@@ -1759,11 +1776,23 @@ local function again()
     M.apply(applied.scope)
   end
 end
-events.on(kernel.part_added, again)
-events.on(kernel.part_removed, again)
-events.on(kernel.part_moved, again)
-events.on(kernel.clip_added, again)
-events.on(kernel.clip_removed, again)
+local MOVES_THE_REST: {string: boolean} = {
+  [kernel.part_added.name] = true,
+  [kernel.part_removed.name] = true,
+  [kernel.part_moved.name] = true,
+  [kernel.clip_added.name] = true,
+  [kernel.clip_removed.name] = true,
+}
+events.on(
+  kernel.changes,
+  function(list: kernel.Changes)
+    for i = 1, #list.name do
+      if MOVES_THE_REST[list.name[i]] then
+        return again()
+      end
+    end
+  end
+)
 -- Another project: nothing of the last one is held, and its named scopes
 -- come back (paw/layout.tl gives the windows theirs).
 events.on(

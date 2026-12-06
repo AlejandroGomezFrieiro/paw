@@ -5,6 +5,28 @@ local model = require("apidoc.model")
 local names = require("apidoc.names")
 local teal_type = require("apidoc.teal_type")
 
+--- The record of the change list (`paw.api.events_take`). The kernel builds
+--- its columns by hand (`change_list` in crates/paw-core/src/api/processes.rs),
+--- so no struct of events.rs gives it.
+local CHANGES: {string} = {
+  "",
+  "   --- The events of one delivery as columns (`paw.api.events_take`):",
+  "   --- entry `i` is the event `name[i]`, and `#name` is the count. An event",
+  "   --- of a clip, a lane or a device has its `id`, `part` and `stamp` in the",
+  "   --- columns (0 for none) and no payload: `paw.changes.payload` makes one.",
+  "   --- Each other event has 0 there and its payload in `payload[i]`.",
+  "   --- `restored[i]` is true for a change that undo or redo put back.",
+  "   record Changes",
+  "      name: {string}",
+  "      id: {integer}",
+  "      part: {integer}",
+  "      stamp: {integer}",
+  "      restored: {boolean}",
+  "      payload: {integer: Payload}",
+  "   end",
+  "",
+}
+
 local function text(m: model.Model): string
   local file = m.events_rs
   local out: {string} = {
@@ -36,13 +58,9 @@ local function text(m: model.Model): string
     teal_type.fields(out, r, "      ", file)
     out[#out + 1] = "   end"
   end
-  out[#out + 1] = ""
-  out[#out + 1] = "   --- An event as `paw.api.events_take` gives it."
-  out[#out + 1] = "   record KernelEvent"
-  out[#out + 1] = "      name: string"
-  out[#out + 1] = "      payload: Payload"
-  out[#out + 1] = "   end"
-  out[#out + 1] = ""
+  for _, line in ipairs(CHANGES) do
+    out[#out + 1] = line
+  end
   local records: {string: boolean} = {}
   for _, r in ipairs(file.records) do
     records[r.name] = true
@@ -60,8 +78,11 @@ local function text(m: model.Model): string
     out[#out + 1] = "   " .. key .. ": events.Event<" .. t .. ">"
     values[#values + 1] = "kernel." .. key .. ' = events.event("' .. v.serde .. '")'
   end
+  out[#out + 1] = "   --- The change list of one delivery, once, before the events by name."
+  out[#out + 1] = "   changes: events.Event<Changes>"
   out[#out + 1] = "end"
   out[#out + 1] = ""
+  values[#values + 1] = 'kernel.changes = events.event("changes")'
   for _, line in ipairs(values) do
     out[#out + 1] = line
   end

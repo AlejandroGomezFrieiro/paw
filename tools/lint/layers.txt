@@ -48,6 +48,7 @@ paw.regex
 paw.markdown
 paw.events
 paw.events.*
+paw.changes
 paw.options
 paw.limit
 paw.seats

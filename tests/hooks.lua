@@ -53,6 +53,37 @@ test("edit.before and edit.after hear what a turn changed, once, as one undo ste
   eq(paw.part("Heard"), nil, "the edit was one step")
 end)
 
+test(
+  "an edit of many clips comes as one change list, and paw makes the payload of an event only for a listener of its name",
+  function()
+    T.fresh()
+    local t = paw.add_part({ name = "Many" })
+    for c = 0, 499 do
+      t:add_clip({ start = c, length = 1, notes = { { 60, 0.1, 0.5 } } })
+    end
+    turn()
+    local changes = require("paw.changes")
+    local made = 0
+    local payload = changes.payload
+    changes.payload = function(...)
+      made = made + 1
+      return payload(...)
+    end
+    T.after(function() changes.payload = payload end)
+    local lists = hear("changes")
+    paw.commands.exec("%quantize 1/16")
+    paw.flush()
+    eq(#lists, 1, "one change list")
+    eq(#lists[1].name >= 500, true, "with each clip that changed: " .. #lists[1].name)
+    eq(made < 10, true, "no payload for an event that no one hears by name: " .. made)
+    local heard = hear("clip.changed")
+    paw.undo()
+    paw.flush()
+    eq(#heard, 500, "a listener of clip.changed hears each clip")
+    eq(heard[1].part, t.id, "with its part")
+  end
+)
+
 -- What paw.groups, paw.scope and the kept windows of the screen keep their
 -- reads by: they read the project again after an edit in the same turn.
 test("paw.events.stamp changes with an edit at once and with each event, and not otherwise", function()

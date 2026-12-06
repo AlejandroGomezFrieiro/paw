@@ -30,8 +30,10 @@ local record M
   once: function<P>(event: M.Event<P>, fn: function(P, string)): integer
   off: function(id: integer)
   listened: function(name: string): boolean
+  heard: function(name: string): boolean
   next_handle: function(): integer
   emit_since: function(from: integer, pattern: string, name: string, payload: Payload)
+  emit_named: function<P>(event: M.Event<P>, payload: P)
   emit: function<P>(event: string | M.Event<P>, payload?: P): boolean, string
   emitted: function(): integer
   stamp: function(): integer

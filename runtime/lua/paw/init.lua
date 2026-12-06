@@ -26,6 +26,8 @@ paw.messages = messages
 paw.cmdline = require("paw.cmdline")
 
 local events = require("paw.events")
+local kernel_events = require("paw.events.kernel")
+local changes = require("paw.changes")
 paw.on, paw.once, paw.off, paw.emit = events.on, events.once, events.off, events.emit
 paw.events = events
 -- The descriptors of the kernel's events declare their names.
@@ -450,20 +452,23 @@ local function deliver_rounds()
   -- edits of the handlers are pushed before each round after it.
   for round = 1, 64 do
     if round > 1 then api.flush() end
-    local events = api.events_take()
-    if #events == 0 then return end
-    derived.taken(events)
-    for _, event in ipairs(events) do
-      if event.name == "changed" then
+    local list = api.events_take()
+    local count = changes.count(list)
+    if count == 0 then return end
+    derived.taken(list)
+    paw.hooks.note(list)
+    events.emit_named(kernel_events.changes, list)
+    for i = 1, count do
+      local name = list.name[i]
+      if name == "changed" then
         warn()
         api.ui_redraw()
-      elseif event.name == "transport.record" or event.name == "transport.recorded" then
+      elseif name == "transport.record" or name == "transport.recorded" then
         -- What starting a take has to say (a punch range already passed),
         -- and what making its clips had to say (the disk fell behind).
         warn()
       end
-      paw.hooks.note(event.name, event.payload)
-      paw.emit(event.name, event.payload)
+      if events.heard(name) then paw.emit(name, changes.payload(list, i)) end
     end
   end
   paw.notify("event handlers keep triggering each other; stopped delivering events for this turn", "error")

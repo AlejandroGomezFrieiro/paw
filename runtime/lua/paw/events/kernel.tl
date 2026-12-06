@@ -262,10 +262,19 @@ local record kernel
       top: integer
    end
 
-   --- An event as `paw.api.events_take` gives it.
-   record KernelEvent
-      name: string
-      payload: Payload
+   --- The events of one delivery as columns (`paw.api.events_take`):
+   --- entry `i` is the event `name[i]`, and `#name` is the count. An event
+   --- of a clip, a lane or a device has its `id`, `part` and `stamp` in the
+   --- columns (0 for none) and no payload: `paw.changes.payload` makes one.
+   --- Each other event has 0 there and its payload in `payload[i]`.
+   --- `restored[i]` is true for a change that undo or redo put back.
+   record Changes
+      name: {string}
+      id: {integer}
+      part: {integer}
+      stamp: {integer}
+      restored: {boolean}
+      payload: {integer: Payload}
    end
 
    --- Anything that a view shows changed: draw again.
@@ -320,6 +329,8 @@ local record kernel
    files_changed: events.Event<FilesChanged>
    cursor_moved: events.Event<CursorMoved>
    view_scrolled: events.Event<ViewScrolled>
+   --- The change list of one delivery, once, before the events by name.
+   changes: events.Event<Changes>
 end
 
 kernel.changed = events.event("changed")
@@ -373,5 +384,6 @@ kernel.proc_output = events.event("proc.output")
 kernel.files_changed = events.event("files.changed")
 kernel.cursor_moved = events.event("cursor.moved")
 kernel.view_scrolled = events.event("view.scrolled")
+kernel.changes = events.event("changes")
 
 return kernel

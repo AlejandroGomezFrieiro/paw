@@ -12,7 +12,7 @@ paw does its work in turns, and each turn runs the same steps in the same order.
 4. **Timers.** paw runs the timers that are due at the time of the turn, in the order of their due times.
 5. **The end of the turn.**
     1. paw sends the edits of the turn to the engine. Automation that a control holds is written, and the media files are read ahead of the playhead.
-    2. paw sends the change events of the edits to their handlers. A handler can edit the project too, and paw then sends the events of those edits, for up to 64 rounds.
+    2. paw sends the change events of the edits to their handlers: first the whole list as one `changes` event, then each event by its name. A handler can edit the project too, and paw then sends the events of those edits, for up to 64 rounds.
     3. paw sends `edit.before`, `edit.after`, `selection.changed`, `view.opened` and `view.closed`. Then it sends the scenes and the state to the connections.
     4. paw closes the undo step. The edits of the turn are one step.
 6. **Wait.** paw waits until a message comes, work in the background ends, or the next timer is due. Each background job wakes paw when it ends. While a plugin window is open or a plugin asks for a call, paw also takes a turn about 60 times a second. When nothing is due and nothing runs, paw sleeps until something happens.

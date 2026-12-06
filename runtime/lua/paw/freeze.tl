@@ -325,12 +325,6 @@ local function gone(part: integer): boolean
   return true
 end
 
-local record Edited
-  id: integer
-  part: integer
-  restored: boolean
-end
-
 --- True when clip `id` of frozen part `part` is the clip of its file: the
 --- freeze put it there, and it is not an edit of what the file plays.
 local function file_clip(id: integer, part: integer): boolean
@@ -342,34 +336,54 @@ local function file_clip(id: integer, part: integer): boolean
   return state ~= nil and state.file == c.file
 end
 
-local function edited(event: Edited, removed: boolean, clip: boolean)
-  if event.restored or not event.part then
-    return
+--- What an edit of a clip or a device is, for the question of a frozen part.
+local record ItemEdit
+  removed: boolean
+  clip: boolean
+end
+local ITEM_EDITS: {string: ItemEdit} = {
+  [kernel.clip_added.name] = {removed = false, clip = true},
+  [kernel.clip_changed.name] = {removed = false, clip = true},
+  [kernel.clip_removed.name] = {removed = true, clip = true},
+  [kernel.device_added.name] = {removed = false, clip = false},
+  [kernel.device_changed.name] = {removed = false, clip = false},
+  [kernel.device_removed.name] = {removed = true, clip = false},
+}
+
+--- Ask about the frozen part of item `id` of part `part` that an edit
+--- changed. True when no other edit of that part in the list can change
+--- the answer: the part is gone, has no freeze, or was asked about.
+local function edited(id: integer, part: integer, how: ItemEdit): boolean
+  if how.removed and gone(part) then
+    return true
   end
-  if removed and gone(event.part) then
-    return
+  if not M.state(part) then
+    return true
   end
-  if not M.state(event.part) then
-    return
+  if how.clip and not how.removed and M.frozen(part) and file_clip(id, part) then
+    return false
   end
-  if clip and not removed and M.frozen(event.part) and file_clip(event.id, event.part) then
-    return
-  end
-  ask(event.part)
+  ask(part)
+  return true
 end
 
 events.on(kernel.project_loaded, function() baking = {} end)
-events.on(kernel.clip_added, function(e: kernel.Item) edited(e as Edited, false, true) end)
-events.on(kernel.clip_changed, function(e: kernel.Item) edited(e as Edited, false, true) end)
-events.on(kernel.clip_removed, function(e: kernel.Item) edited(e as Edited, true, true) end)
-events.on(kernel.device_added, function(e: kernel.Item) edited(e as Edited, false, false) end)
-events.on(kernel.device_changed, function(e: kernel.Item) edited(e as Edited, false, false) end)
-events.on(kernel.device_removed, function(e: kernel.Item) edited(e as Edited, true, false) end)
 events.on(
-  kernel.part_changed,
-  function(e: kernel.PartChange)
-    if e.id and not M.frozen(e.id) then
-      asked[e.id] = nil
+  kernel.changes,
+  function(list: kernel.Changes)
+    local settled: {integer: boolean} = {}
+    for i = 1, #list.name do
+      local name = list.name[i]
+      local how = ITEM_EDITS[name]
+      local part = list.part[i]
+      if how and part ~= 0 and not settled[part] and not list.restored[i] then
+        settled[part] = edited(list.id[i], part, how)
+      elseif name == kernel.part_changed.name then
+        local id = (list.payload[i] as kernel.PartChange).id
+        if asked[id] and not M.frozen(id) then
+          asked[id] = nil
+        end
+      end
     end
   end
 )

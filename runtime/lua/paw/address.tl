@@ -861,6 +861,12 @@ local function changed(uris: {string})
     scheduled = paw.defer(tell, 0)
   end
 end
+--- The address of the item of each event of a clip or a lane, by name.
+local FAMILIES: {string: function(integer): string} = {}
+for _, name in ipairs({"added", "changed", "removed"}) do
+  FAMILIES["clip." .. name] = function(id: integer): string return M.clip(id) end
+  FAMILIES["lane." .. name] = function(id: integer): string return M.lane(id) end
+end
 local function family(name: string): events.Event<WithId>
   return events.event(name)
 end
@@ -869,14 +875,6 @@ events.on(
   function(e: WithId)
     if e.id then
       changed({M.part(e.id)})
-    end
-  end
-)
-events.on(
-  family("clip.*"),
-  function(e: WithId)
-    if e.id then
-      changed({M.clip(e.id)})
     end
   end
 )
@@ -897,10 +895,17 @@ events.on(
   end
 )
 events.on(
-  family("lane.*"),
-  function(e: WithId)
-    if e.id then
-      changed({M.lane(e.id)})
+  kernel.changes,
+  function(list: kernel.Changes)
+    local uris: {string} = {}
+    for i = 1, #list.name do
+      local address_of = FAMILIES[list.name[i]]
+      if address_of then
+        uris[#uris + 1] = address_of(list.id[i])
+      end
+    end
+    if #uris > 0 then
+      changed(uris)
     end
   end
 )

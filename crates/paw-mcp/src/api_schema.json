@@ -5509,6 +5509,113 @@
     },
     "type": "object"
   },
+  "NoteSelection": {
+    "additionalProperties": false,
+    "description": "The notes that a range of the Ex line holds: the MIDI clips of `clips`,\nor else of `parts` that play in the time of the range, only those of\n`only` when it is given, and in them the notes that start from `from`\nto before `to` (beats of the song) with a pitch from `low` to `high`.",
+    "properties": {
+      "clips": {
+        "default": null,
+        "items": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "type": [
+          "array",
+          "null"
+        ]
+      },
+      "from": {
+        "default": null,
+        "format": "double",
+        "type": [
+          "number",
+          "null"
+        ]
+      },
+      "high": {
+        "default": null,
+        "format": "uint8",
+        "maximum": 255,
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "low": {
+        "default": null,
+        "format": "uint8",
+        "maximum": 255,
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "only": {
+        "default": null,
+        "items": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "type": [
+          "array",
+          "null"
+        ]
+      },
+      "parts": {
+        "default": null,
+        "items": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "type": [
+          "array",
+          "null"
+        ]
+      },
+      "to": {
+        "default": null,
+        "format": "double",
+        "type": [
+          "number",
+          "null"
+        ]
+      }
+    },
+    "type": "object"
+  },
+  "NoteSpan": {
+    "description": "What a range holds: the count of its notes, and the first and the last\nbeat of the song that one of them starts on.",
+    "properties": {
+      "count": {
+        "format": "uint",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "first": {
+        "format": "double",
+        "type": [
+          "number",
+          "null"
+        ]
+      },
+      "last": {
+        "format": "double",
+        "type": [
+          "number",
+          "null"
+        ]
+      }
+    },
+    "required": [
+      "count"
+    ],
+    "type": "object"
+  },
   "NotesEdit": {
     "additionalProperties": false,
     "description": "Several changes to one clip's notes, made together. Every index is a\nnote's place before any of them is made.",
@@ -7860,6 +7967,28 @@
       "beat",
       "num",
       "den"
+    ],
+    "type": "object"
+  },
+  "Snap": {
+    "additionalProperties": false,
+    "description": "How `notes_snap` moves the notes: to the nearest of `lines` (beats of\nthe song, in order), `strength` of the way (0 to 1).",
+    "properties": {
+      "lines": {
+        "items": {
+          "format": "double",
+          "type": "number"
+        },
+        "type": "array"
+      },
+      "strength": {
+        "format": "double",
+        "type": "number"
+      }
+    },
+    "required": [
+      "lines",
+      "strength"
     ],
     "type": "object"
   },

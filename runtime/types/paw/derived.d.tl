@@ -84,7 +84,7 @@ local record M
   frame_start: function()
   frame_end: function()
   health: function(h: contracts.Health)
-  taken: function(list: {kernel.KernelEvent})
+  taken: function(list: kernel.Changes)
   source_changed: function(name: string)
 end
 

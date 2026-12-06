@@ -123,9 +123,9 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
             super::lua_code(|| func.call::<()>(()))
         }
         // The change events of the edits pushed until now (`flush`), taken
-        // out of the queue. Only the runtime calls it, inside
-        // `events_deliver`; an extension calls `paw.flush`.
-        // @return {kernel_events.KernelEvent}
+        // out of the queue, as a change list. Only the runtime calls it,
+        // inside `events_deliver`; an extension calls `paw.flush`.
+        // @return kernel_events.Changes
         fn events_take(lua, sh, () => ()) {
             let mut events = sh.session.borrow_mut().take_events();
             {
@@ -136,20 +136,50 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
                 events.extend(views.take_events().into_iter().map(ModelEvent::from));
             }
             sh.calls.events(events.len());
-            let list = lua.create_table_with_capacity(events.len(), 0)?;
-            for ModelEvent { event, restored } in events {
-                // `{ name, payload }`, as `KernelEvent` is tagged.
-                let event = to_lua(lua, &event)?;
-                if restored
-                    && let LuaValue::Table(event) = &event
-                    && let LuaValue::Table(payload) = event.get("payload")?
-                {
-                    payload.set("restored", true)?;
-                }
-                list.push(event)?;
-            }
-            Ok(list)
+            change_list(lua, events)
         }
     }
     Ok(())
+}
+
+/// The events of a delivery as the columns of `kernel.Changes`. An event
+/// of a clip, a lane or a device puts its `id`, `part` and `stamp` (0 for
+/// none) in the columns and has no payload. Each other event has its
+/// payload in `payload[i]`, and 0 in the columns.
+fn change_list(lua: &Lua, events: Vec<ModelEvent>) -> mlua::Result<Table> {
+    let n = events.len();
+    let column = || lua.create_table_with_capacity(n, 0);
+    let (names, ids, parts, stamps, restored) = (column()?, column()?, column()?, column()?, column()?);
+    let payloads = lua.create_table()?;
+    for (index, ModelEvent { event, restored: back }) in events.into_iter().enumerate() {
+        let i = index + 1;
+        restored.raw_set(i, back)?;
+        if let Some((name, item)) = event.item() {
+            names.raw_set(i, name)?;
+            ids.raw_set(i, to_lua(lua, &item.id)?)?;
+            parts.raw_set(i, to_lua(lua, &item.part.unwrap_or(0))?)?;
+            stamps.raw_set(i, to_lua(lua, &item.stamp.unwrap_or(0))?)?;
+            continue;
+        }
+        let LuaValue::Table(tagged) = to_lua(lua, &event)? else {
+            return Err(mlua::Error::runtime("an event is not a table"));
+        };
+        names.raw_set(i, tagged.get::<LuaValue>("name")?)?;
+        let payload: LuaValue = tagged.get("payload")?;
+        if back && let LuaValue::Table(payload) = &payload {
+            payload.set("restored", true)?;
+        }
+        payloads.raw_set(i, payload)?;
+        for zero in [&ids, &parts, &stamps] {
+            zero.raw_set(i, 0)?;
+        }
+    }
+    let list = lua.create_table_with_capacity(0, 6)?;
+    list.set("name", names)?;
+    list.set("id", ids)?;
+    list.set("part", parts)?;
+    list.set("stamp", stamps)?;
+    list.set("restored", restored)?;
+    list.set("payload", payloads)?;
+    Ok(list)
 }

@@ -332,14 +332,10 @@ local record Span
   bar: integer
 end
 
+--- Where the song's last clip ends: the Ex line asks for it as each key
+--- of a range is typed.
 local function song_end(): number
-  local finish = 0.0
-  for _, id in ipairs(api.part_list()) do
-    for _, c in ipairs(api.clip_list(id)) do
-      finish = math.max(finish, c.start + c.length)
-    end
-  end
-  return finish
+  return (api.project_get as function(string): number)("length")
 end
 
 --- The last bar: of the scope's time in a scope with time (`paw.scope`),
@@ -1903,13 +1899,44 @@ local function shift(ctx: Context, dir: integer)
 end
 
 --- The notes a note command works on: the matches, or those in the range.
+local function no_notes(r: Range)
+  fail("no notes in %s", M.describe(r) ~= "" and M.describe(r) or "the range")
+end
+
 local function notes_in(ctx: Context): {Item}
   local r = range_of(ctx, ".")
   local items = M.items(r, "note")
   if #items == 0 then
-    fail("no notes in %s", M.describe(r) ~= "" and M.describe(r) or "the range")
+    no_notes(r)
   end
   return items
+end
+
+--- The notes of a range as the kernel finds them (`paw.api.note_span`):
+--- the parts or the clips that `M.items` reads, its time and its pitches.
+local function note_selection(r: Range): types.NoteSelection
+  local chosen: types.NoteSelection = {from = r.from, to = r.to}
+  if r.parts then
+    chosen.parts = r.parts
+  else
+    local ids = view_clips(r)
+    if ids then
+      chosen.clips = ids
+    else
+      chosen.parts = scoped()
+    end
+  end
+  if r.clip_ids then
+    local only: {integer} = {}
+    for id in pairs(r.clip_ids) do
+      only[#only + 1] = id
+    end
+    chosen.only = only
+  end
+  if r.pitches then
+    chosen.low, chosen.high = r.pitches[1], r.pitches[2]
+  end
+  return chosen
 end
 
 --- The parts a part command works on: those named, or those of the matches.
@@ -2460,6 +2487,63 @@ ex(
   end,
   {items = true, desc = "Pan parts, -1 left to 1 right: `:t2 pan -0.5`, `+=0.1` a step right", label = "Pan"}
 )
+--- The lines of grid `g` from the line at or before beat `first` to the
+--- second line after beat `final`: each line that a note from `first` to
+--- `final` can snap to.
+local function lines_between(g: timegrid.Grid, first: number, final: number): {number}
+  local lines: {number} = {}
+  local t = g:floor(timegrid.tick(math.max(0, first)))
+  local stop = g:next(g:next(g:floor(timegrid.tick(math.max(0, final)))))
+  while true do
+    lines[#lines + 1] = timegrid.beat(t)
+    local after = g:next(t)
+    if t >= stop or after <= t then
+      return lines
+    end
+    t = after
+  end
+end
+
+--- Snap the notes of range `r` to the lines of grid `g`, `strength` of the
+--- way (0 to 1), as one edit. On the song's grid, so that clips that start
+--- off it still line up. Gives the count of the notes and of those that
+--- moved. A range of matches has its notes in Lua already; any other range
+--- has them found and moved in the kernel, with no table for each note:
+--- there can be thousands.
+local function snap_notes(r: Range, g: timegrid.Grid, strength: number): integer, integer
+  if r.items then
+    local items = M.items(r, "note")
+    if #items == 0 then
+      no_notes(r)
+    end
+    commands.about(plural(#items, "note"))
+    local starts, offsets: {number}, {number} = {}, {}
+    for i, item in ipairs(items) do
+      starts[i], offsets[i] = item.note.start, item.at - item.note.start
+    end
+    local snapped = transform.snap_all(starts, offsets, {time_grid = g, strength = strength})
+    local moved: types.NoteColumns = {clip = {}, place = {}, start = {}}
+    for i, item in ipairs(items) do
+      if snapped[i] ~= item.note.start then
+        local n = #moved.clip + 1
+        moved.clip[n], moved.place[n], moved.start[n] = item.clip.id, item.place, snapped[i]
+      end
+    end
+    if #moved.clip > 0 then
+      api.notes_set(moved)
+    end
+    return #items, #moved.clip
+  end
+  local chosen = note_selection(r)
+  local span = api.note_span(chosen)
+  if span.count == 0 then
+    no_notes(r)
+  end
+  commands.about(plural(span.count, "note"))
+  local lines = lines_between(g, span.first, span.last)
+  return span.count, api.notes_snap(chosen, {lines = lines, strength = strength})
+end
+
 ex(
   {"quantize"},
   function(ctx: Context): Result
@@ -2475,38 +2559,15 @@ ex(
     if strength < 0 or strength > 100 then
       fail("`strength` is from 0 to 100, not `%g`", strength)
     end
-    local items = notes_in(ctx)
-    commands.about(plural(#items, "note"))
-    -- On the song's grid, so that clips that start off it still line up:
-    -- the offset is the start of each note's clip. A strength under 100
-    -- moves each note that part of the way. A note on the grid already is
-    -- not sent. `snap_all` makes no copy of a note, and the new starts go to
-    -- the kernel as columns: there can be thousands of notes.
-    local starts, offsets: {number}, {number} = {}, {}
-    for i, item in ipairs(items) do
-      starts[i], offsets[i] = item.note.start, item.at - item.note.start
-    end
     local time_grid = timegrid.window({note = true, bare = true, setting = grid})
-    local snapped = transform.snap_all(starts, offsets, {time_grid = time_grid, strength = strength / 100})
-    local moved: types.NoteColumns = {clip = {}, place = {}, start = {}}
-    local n = 0
-    for i, item in ipairs(items) do
-      local start = snapped[i]
-      if start ~= item.note.start then
-        n = n + 1
-        moved.clip[n], moved.place[n], moved.start[n] = item.clip.id, item.place, start
-      end
+    local count, moved = snap_notes(range_of(ctx, "."), time_grid, strength / 100)
+    if moved == 0 then
+      return paw.notify(string.format("%s on the grid of %s already", plural(count, "note"), util.amount(grid, "beat")))
     end
-    if n == 0 then
-      return paw.notify(
-        string.format("%s on the grid of %s already", plural(#items, "note"), util.amount(grid, "beat"))
-      )
-    end
-    api.notes_set(moved)
     paw.notify(
       string.format(
         "snapped %s to %s%s",
-        plural(#items, "note"),
+        plural(count, "note"),
         util.amount(grid, "beat"),
         strength < 100 and string.format(" at %g%%", strength) or ""
       )

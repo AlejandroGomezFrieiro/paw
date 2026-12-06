@@ -1213,6 +1213,22 @@ local record schema
     to: number
   end
 
+  record NoteSelection
+    clips: {integer}
+    from: number
+    high: integer
+    low: integer
+    only: {integer}
+    parts: {integer}
+    to: number
+  end
+
+  record NoteSpan
+    count: integer
+    first: number
+    last: number
+  end
+
   record NotesEdit
     add: {Note}
     remove: {integer}
@@ -1603,6 +1619,11 @@ local record schema
     num: integer
   end
 
+  record Snap
+    lines: {number}
+    strength: number
+  end
+
   record Surface
     boxes: {SurfaceBox}
     nodes: {SceneNode}
@@ -1963,6 +1984,8 @@ local record schema
     type NoteChange = NoteChange
     type NoteColumns = NoteColumns
     type NoteRange = NoteRange
+    type NoteSelection = NoteSelection
+    type NoteSpan = NoteSpan
     type NotesEdit = NotesEdit
     type OpenOptions = OpenOptions
     type ParamInfo = ParamInfo
@@ -2003,6 +2026,7 @@ local record schema
     type ScreenLayout = ScreenLayout
     type Send = Send
     type SigChange = SigChange
+    type Snap = Snap
     type Surface = Surface
     type SurfaceBox = SurfaceBox
     type Take = Take
