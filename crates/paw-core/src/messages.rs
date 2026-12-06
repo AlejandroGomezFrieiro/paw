@@ -1,0 +1,218 @@
+//! The messages of the program: what `paw.notify` and the actions of the
+//! kernel say. The kernel keeps the last [`KEEP`] of them (`:messages`
+//! reads them through `paw.api.messages`), and the command row shows the
+//! last one until its time passes. A message of the kernel needs no Lua:
+//! the kernel draws the command row itself (`crate::bars`).
+
+use std::collections::VecDeque;
+use std::time::Duration;
+
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+
+use crate::clock::ScheduleTime;
+
+/// The most messages that the kernel keeps.
+pub(crate) const KEEP: usize = 500;
+
+/// How long an error stays named on the command row while it is not read.
+const ERROR_NAMED: Duration = Duration::from_secs(60);
+
+/// How important a message is. A level that Lua gives and that is not one
+/// of these is `Info`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum Level {
+    Debug,
+    Warn,
+    Error,
+    #[default]
+    #[serde(other)]
+    Info,
+}
+
+impl Level {
+    /// The highlight group of a message of this level on the command row.
+    pub(crate) const fn style(self) -> &'static str {
+        match self {
+            Self::Debug | Self::Info => "Info",
+            Self::Warn => "Warn",
+            Self::Error => "Error",
+        }
+    }
+
+    /// The level of the log that keeps a message of this level.
+    pub(crate) const fn log_level(self) -> tracing::Level {
+        match self {
+            Self::Debug => tracing::Level::DEBUG,
+            Self::Info => tracing::Level::INFO,
+            Self::Warn => tracing::Level::WARN,
+            Self::Error => tracing::Level::ERROR,
+        }
+    }
+}
+
+/// A message: its text, its level, when it came (`paw.api.now`, in
+/// milliseconds) and its number, which counts from 1 and only goes up.
+#[derive(Clone, Debug, PartialEq, Serialize, JsonSchema)]
+pub(crate) struct Message {
+    pub serial: u64,
+    pub text: String,
+    pub level: Level,
+    pub time: f64,
+}
+
+/// The message on the command row, and when it goes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Shown {
+    serial: u64,
+    until: ScheduleTime,
+}
+
+/// The messages so far, the one shown, and the errors that were read.
+#[derive(Debug)]
+pub(crate) struct Messages {
+    list: VecDeque<Message>,
+    next: u64,
+    shown: Option<Shown>,
+    /// The number of the last message when the messages were last read
+    /// (`:messages`): an error at or before it is read.
+    read: u64,
+    /// How long a message stays on the command row (`paw.opt.message_time`).
+    show_for: Duration,
+}
+
+impl Default for Messages {
+    fn default() -> Self {
+        Self { list: VecDeque::new(), next: 1, shown: None, read: 0, show_for: Duration::from_secs(4) }
+    }
+}
+
+impl Messages {
+    /// Keep a message that came at `now`, and show it. Gives the message.
+    pub(crate) fn push(&mut self, text: String, level: Level, now: ScheduleTime) -> &Message {
+        if self.list.len() >= KEEP {
+            self.list.pop_front();
+        }
+        let serial = self.next;
+        self.next += 1;
+        self.shown = Some(Shown { serial, until: now + self.show_for });
+        self.list.push_back(Message { serial, text, level, time: now.as_ms() });
+        self.list.back().expect("a message was pushed")
+    }
+
+    /// The messages that the kernel keeps, oldest first.
+    pub(crate) fn list(&self) -> impl ExactSizeIterator<Item = &Message> {
+        self.list.iter()
+    }
+
+    /// The message on the command row.
+    pub(crate) fn shown(&self) -> Option<&Message> {
+        let serial = self.shown?.serial;
+        self.list.iter().rev().find(|m| m.serial == serial)
+    }
+
+    /// Take the message off the command row. With `serial`, only when it
+    /// is that message. True when one went.
+    pub(crate) fn clear(&mut self, serial: Option<u64>) -> bool {
+        let goes = self.shown.is_some_and(|shown| serial.is_none_or(|serial| shown.serial == serial));
+        if goes {
+            self.shown = None;
+        }
+        goes
+    }
+
+    /// Take the message off the command row when its time passed at `now`.
+    /// True when one went.
+    pub(crate) fn expire(&mut self, now: ScheduleTime) -> bool {
+        let due = self.shown.is_some_and(|shown| shown.until <= now);
+        if due {
+            self.shown = None;
+        }
+        due
+    }
+
+    /// When the message on the command row goes.
+    pub(crate) fn due(&self) -> Option<ScheduleTime> {
+        self.shown.map(|shown| shown.until)
+    }
+
+    /// How long a message stays on the command row from now on.
+    pub(crate) fn show_for(&mut self, time: Duration) {
+        self.show_for = time;
+    }
+
+    /// Count each error so far as read: the command row stops naming it.
+    pub(crate) fn read_errors(&mut self) {
+        self.read = self.next - 1;
+    }
+
+    /// The last error, when it is not read and came less than a minute
+    /// before `now`. Only the last 50 messages count.
+    pub(crate) fn unread_error(&self, now: ScheduleTime) -> Option<&Message> {
+        let last = self.list.iter().rev().take(50).find(|m| m.level == Level::Error)?;
+        let recent = now.as_ms() - last.time < ERROR_NAMED.as_secs_f64() * 1000.0;
+        (last.serial > self.read && recent).then_some(last)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn at(ms: u64) -> ScheduleTime {
+        ScheduleTime::from_start(Duration::from_millis(ms))
+    }
+
+    #[test]
+    fn a_message_shows_until_its_time_passes_and_stays_in_the_list() {
+        let mut messages = Messages::default();
+        messages.show_for(Duration::from_millis(100));
+        messages.push("saved".into(), Level::Info, at(0));
+        assert_eq!(messages.due(), Some(at(100)));
+        assert!(!messages.expire(at(99)), "still shown before its time");
+        assert!(messages.expire(at(100)), "gone at its time");
+        assert!(messages.shown().is_none());
+        assert_eq!(messages.list().map(|m| m.text.as_str()).collect::<Vec<_>>(), ["saved"]);
+    }
+
+    #[test]
+    fn the_list_keeps_the_last_messages_and_their_numbers_go_on() {
+        let mut messages = Messages::default();
+        for i in 0..=KEEP {
+            messages.push(format!("m{i}"), Level::Info, at(0));
+        }
+        assert_eq!(messages.list().len(), KEEP);
+        assert_eq!(messages.list().next().map(|m| m.serial), Some(2), "the first went");
+        assert_eq!(messages.shown().map(|m| m.text.as_str()), Some("m500"));
+    }
+
+    #[test]
+    fn a_clear_of_one_message_leaves_a_later_one() {
+        let mut messages = Messages::default();
+        let first = messages.push("one".into(), Level::Info, at(0)).serial;
+        messages.push("two".into(), Level::Info, at(0));
+        assert!(!messages.clear(Some(first)), "the first is no longer shown");
+        assert_eq!(messages.shown().map(|m| m.text.as_str()), Some("two"));
+        assert!(messages.clear(None));
+    }
+
+    #[test]
+    fn an_error_is_named_until_it_is_read_or_a_minute_passes() {
+        let mut messages = Messages::default();
+        messages.push("failed".into(), Level::Error, at(0));
+        messages.push("later".into(), Level::Info, at(10));
+        assert_eq!(messages.unread_error(at(20)).map(|m| m.text.as_str()), Some("failed"));
+        assert!(messages.unread_error(at(60_000)).is_none(), "a minute later");
+        messages.read_errors();
+        assert!(messages.unread_error(at(20)).is_none(), "read");
+        messages.push("again".into(), Level::Error, at(30));
+        assert_eq!(messages.unread_error(at(40)).map(|m| m.text.as_str()), Some("again"));
+    }
+
+    #[test]
+    fn a_level_that_is_not_known_is_info() {
+        let level: Level = serde_json::from_str("\"notice\"").unwrap();
+        assert_eq!(level, Level::Info);
+    }
+}

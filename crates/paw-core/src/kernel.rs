@@ -224,6 +224,7 @@ impl Kernel {
             view_state: RefCell::default(),
             control_reads: RefCell::default(),
             calls: Default::default(),
+            messages: Default::default(),
             env: Env {
                 config_dir: opts.config_dir,
                 runtime_dir: opts.runtime_dir,

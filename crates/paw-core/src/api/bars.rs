@@ -1,0 +1,220 @@
+//! `paw.api`: the rows that the kernel draws along the bottom of the
+//! screen (`crate::bars`), and the frames of what moves (`crate::ticker`).
+//! A frame of the live parts runs Lua only for the live parts that Lua
+//! draws, for a view that Lua must ask, and for a frame that Lua asked for.
+
+use mlua::Lua;
+
+use crate::bars::command::CommandRow;
+use crate::bars::status::{Bound, Line, Moving, Piece, StatusRowIn};
+use crate::bars::{self, Bar, Now};
+use crate::grid::Rect;
+use crate::kernel::Reactor;
+use crate::ticker::Moves;
+
+use super::calls::KernelCalls;
+use super::typed::Data;
+use super::{Entry, Shared, call_kernel};
+
+/// The meters lit below this level are at rest.
+const METER_FLOOR: f32 = 0.001;
+
+impl Shared {
+    /// What the ticker reads of the kernel now.
+    pub(crate) fn moves(&self) -> Moves {
+        let (playing, _, counting, _) = self.session.borrow().playhead();
+        Moves { shown: self.screen.attached.get() || self.screen.driven.get(), playing, counting: counting > 0 }
+    }
+
+    /// Whether the meter of a part is still lit.
+    pub(crate) fn meters_up(&self) -> bool {
+        let session = self.session.borrow();
+        session.doc.part_ids(&Default::default()).into_iter().any(|id| {
+            let (left, right) = session.meter(id);
+            left.max(right) >= METER_FLOOR
+        })
+    }
+
+    /// What moves by itself now.
+    fn moving(&self) -> Moving {
+        let session = self.session.borrow();
+        let (playing, position, counting, take) = session.playhead();
+        let (cpu, xruns, block) = session.engine_load();
+        Moving { playing, position, counting, take, cpu, xruns, block }
+    }
+
+    /// The status row as described, fitted to `width` with the values of now.
+    fn status_now(&self, width: i32) -> Line {
+        let session = self.session.borrow();
+        let project = &session.doc.project;
+        let now = Now { moving: self.moving(), song: project.tempo_map(), project, now_ms: self.clock.now().as_ms() };
+        now.status_line(&mut self.screen.bars.status.borrow_mut(), width)
+    }
+
+    /// Draw the row `bar` along `area` as a live part of the screen.
+    pub(crate) fn draw_bar(&self, bar: Bar, area: Rect) {
+        let line = (bar == Bar::Status).then(|| self.status_now(area.w));
+        let mut grid = self.screen.grid.borrow_mut();
+        let Some(index) = grid.live_begin_bar(area, bar) else { return };
+        let highlights = self.screen.highlights.borrow();
+        match line {
+            Some(line) => bars::paint_status(&mut grid, &highlights, area, &line),
+            None => {
+                let command = self.screen.bars.command.borrow();
+                bars::paint_command(&mut grid, &highlights, area, &command, &self.messages.borrow(), self.clock.now());
+            }
+        }
+        grid.live_end(index);
+    }
+}
+
+/// Ask Lua for the segments of the status row that it gives again at an
+/// interval and that are due now (`paw._kernel.status`).
+fn ask_status(lua: &Lua, shared: &Shared) -> mlua::Result<()> {
+    let due = shared.screen.bars.status.borrow().due(shared.clock.now());
+    if due.is_empty() {
+        return Ok(());
+    }
+    call_kernel(lua, shared, Entry::Status, due)
+}
+
+/// Draw the live parts of the frame drawn last again. The kernel draws
+/// them alone when it draws each of them, no view must be asked, and Lua
+/// did not ask for the frame (`lua_asked`). Else Lua draws the frame
+/// (`paw._kernel.render_live`). False when the frame must be drawn whole.
+pub(crate) fn live_frame(lua: &Lua, shared: &Shared, lua_asked: bool) -> mlua::Result<bool> {
+    ask_status(lua, shared)?;
+    let by_kernel = !lua_asked && !shared.screen.live_lua.get() && shared.screen.grid.borrow().live_all_bars();
+    if !by_kernel {
+        return super::render_live(lua, shared);
+    }
+    let parts = {
+        let mut grid = shared.screen.grid.borrow_mut();
+        grid.live_restore();
+        grid.live_bars_before().unwrap_or_default()
+    };
+    for (bar, area) in parts {
+        shared.draw_bar(bar, area);
+    }
+    shared.screen.grid.borrow_mut().live_seal();
+    Ok(true)
+}
+
+functions! {
+    /// Describe the status row that paw draws along the bottom: the
+    /// segments of each side, as `paw.statusline` makes them. A segment
+    /// with `bind` is a value that paw reads and formats in each frame. A
+    /// segment with `every` and `id` is text that Lua gives again at that
+    /// interval (`paw._kernel.status`, `paw.api.status_answer`).
+    fn status_set(_, sh, row: Data<StatusRowIn>) -> () {
+        sh.screen.bars.status.borrow_mut().set(row.0).map_err(mlua::Error::external)
+    }
+    /// A row described as for `status_set`, fitted to `width` with the
+    /// values of now: each side as pieces, with the separators between
+    /// them. The row that paw draws does not change.
+    fn status_line(_, sh, row: Data<StatusRowIn>, width: i32) -> Line {
+        let mut status = crate::bars::status::StatusRow::default();
+        status.set(row.0).map_err(mlua::Error::external)?;
+        let session = sh.session.borrow();
+        let project = &session.doc.project;
+        let now = Now { moving: sh.moving(), song: project.tempo_map(), project, now_ms: sh.clock.now().as_ms() };
+        Ok(now.status_line(&mut status, width))
+    }
+    /// The pieces of the value `bind` now, as the status row shows it,
+    /// counted in the time `time` of the row described last.
+    fn status_format(_, sh, bind: Data<Bound>) -> Vec<Piece> {
+        let session = sh.session.borrow();
+        let project = &session.doc.project;
+        let now = Now { moving: sh.moving(), song: project.tempo_map(), project, now_ms: sh.clock.now().as_ms() };
+        Ok(now.format(&mut sh.screen.bars.status.borrow_mut(), &bind.0))
+    }
+    /// The new text of the segment `id` of the status row, which paw asked
+    /// for (`paw._kernel.status`).
+    fn status_answer(_, sh, id: u32, pieces: Data<Vec<Piece>>) -> () {
+        sh.screen.bars.status.borrow_mut().answer(id, pieces.0, sh.clock.now());
+        Ok(())
+    }
+    /// Describe the command row while no prompt is on it: the keys that
+    /// wait, the key bar, the topic of help and how to see the messages.
+    /// paw draws it with the message of now.
+    fn cmdrow_set(_, sh, row: Data<CommandRow>) -> () {
+        *sh.screen.bars.command.borrow_mut() = row.0;
+        Ok(())
+    }
+    /// Draw the row `bar` along a row of the screen as a live part, as a
+    /// window of `paw.api.ui_compose` with `bar` is drawn.
+    fn ui_draw_bar(_, sh, bar: Data<Bar>, x: i32, y: i32, w: i32) -> () {
+        sh.draw_bar(bar.0, Rect { x, y, w, h: 1 });
+        Ok(())
+    }
+    /// While the live parts are drawn again: draw the row of the live part
+    /// `index` again, a row that paw draws itself.
+    fn grid_live_bar(_, sh, index: usize) -> () {
+        let part = sh.screen.grid.borrow().live_bar_before(index.wrapping_sub(1));
+        if let Some((bar, area)) = part {
+            sh.draw_bar(bar, area);
+        }
+        Ok(())
+    }
+    /// Whether each frame of the live parts must ask Lua: a view on the
+    /// screen draws what moves outside its live parts, or must be asked
+    /// whether it moves. paw draws a frame of the live parts with no Lua
+    /// only when this is false.
+    fn ui_live_lua(_, sh, ask: bool) -> () {
+        sh.screen.live_lua.set(ask);
+        Ok(())
+    }
+    /// Keep the frames of what moves going for `ms` milliseconds (1500 when
+    /// not given), for example after paw plays a note.
+    fn ui_poke(_, sh, ms: Option<f64>) -> () {
+        let time = std::time::Duration::from_secs_f64(ms.unwrap_or(1500.0).max(0.0) / 1000.0);
+        let moves = sh.moves();
+        sh.screen.ticker.borrow_mut().poke(time, moves, sh.clock.now());
+        Ok(())
+    }
+    /// A part listens to its audio input (armed or monitored), or the last
+    /// one stopped: the frames of what moves go on while one does.
+    fn ui_listening(_, sh, listening: bool) -> () {
+        let moves = sh.moves();
+        sh.screen.ticker.borrow_mut().listen(listening, moves, sh.clock.now());
+        Ok(())
+    }
+    /// True while something moves by itself: the song plays, a part listens
+    /// to its input, or a moment after activity.
+    fn ui_active(_, sh) -> bool {
+        let moves = sh.moves();
+        Ok(sh.screen.ticker.borrow().active(moves, sh.clock.now()))
+    }
+    /// At most `fps` frames a second of what moves (`paw.opt.fps`).
+    fn ui_fps(_, sh, fps: f64) -> () {
+        sh.screen.ticker.borrow_mut().set_fps(fps);
+        Ok(())
+    }
+    /// The milliseconds at least between two frames of what moves.
+    fn ui_frame_ms(_, sh) -> f64 {
+        Ok(sh.screen.ticker.borrow().frame().as_secs_f64() * 1000.0)
+    }
+    /// Draw `count` frames of what moves as a terminal that shows the screen
+    /// gets them, for tests: first the frame that waits is drawn whole and
+    /// not counted. Then the manual clock moves to each frame that the
+    /// ticker asks for, with the turns of that time, and the frame is drawn
+    /// as the program draws it, also with no terminal. Gives the calls into
+    /// the runtime and the change events of those turns and frames. An
+    /// error when nothing moves. Not inside a turn.
+    fn ui_ticks(lua, sh, count: u32) -> KernelCalls {
+        if sh.turning.get() {
+            return Err(mlua::Error::runtime("ui_ticks draws frames between turns, not inside a turn"));
+        }
+        if !sh.clock.is_manual() {
+            return Err(mlua::Error::runtime("ui_ticks moves the manual clock: start paw with --clock manual"));
+        }
+        let reactor = Reactor::new(&sh, lua);
+        reactor.whole_frame();
+        let before = sh.calls.get();
+        sh.screen.driven.set(true);
+        let drawn = reactor.tick_frames(count);
+        sh.screen.driven.set(false);
+        drawn.map_err(mlua::Error::runtime)?;
+        Ok(sh.calls.get().since(before))
+    }
+}

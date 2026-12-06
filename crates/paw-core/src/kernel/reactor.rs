@@ -146,12 +146,29 @@ impl<'a> Reactor<'a> {
         self.fire_timers(now);
         self.close_turn();
         self.watch_audio(now);
+        self.tick(now);
         // What is played goes to the connections that listen.
         let mut session = self.shared.session.borrow_mut();
         self.shared.desk.borrow_mut().monitor.keep_fed(&mut session);
         drop(session);
         self.shared.turning.set(nested);
         self.agenda(now)
+    }
+
+    /// The frames that the kernel asks for by itself: the ticker
+    /// (`crate::ticker`) while something moves, and the command row when
+    /// its message goes.
+    fn tick(&self, now: ScheduleTime) {
+        let screen = &self.shared.screen;
+        if self.shared.messages.borrow_mut().expire(now) {
+            screen.kernel_live.set(true);
+        }
+        let moves = self.shared.moves();
+        let mut ticker = screen.ticker.borrow_mut();
+        ticker.look(moves, now);
+        if ticker.tick(moves, now, screen.frames.get(), || self.shared.meters_up()) {
+            screen.kernel_live.set(true);
+        }
     }
 
     /// The jobs that wait for this turn on the manual clock run to their
@@ -305,6 +322,14 @@ impl<'a> Reactor<'a> {
             ready: !self.shared.inbox.waiting.borrow().is_empty(),
             ..Agenda::default()
         };
+        let frames = Agenda {
+            next_due: [self.shared.screen.ticker.borrow().due(), self.shared.messages.borrow().due()]
+                .into_iter()
+                .flatten()
+                .map(|due| due.max(now))
+                .min(),
+            ..Agenda::default()
+        };
         let measures = Agenda {
             in_flight: u32::try_from(self.shared.measures.count()).unwrap_or(u32::MAX),
             ..Agenda::default()
@@ -319,7 +344,7 @@ impl<'a> Reactor<'a> {
             next_due: session.next_due.filter(|&due| due > now),
             ..session
         };
-        timers | messages | measures | jobs | session
+        timers | messages | frames | measures | jobs | session
     }
 
     /// The longest the loop may sleep at `now` before its next turn: until
@@ -695,7 +720,8 @@ impl<'a> Reactor<'a> {
 
     /// A turn asked for a frame: whole, or of its live parts.
     fn frame_asked(&self) -> bool {
-        self.shared.screen.dirty.get() || self.shared.screen.live_dirty.get()
+        let screen = &self.shared.screen;
+        screen.dirty.get() || screen.live_dirty.get() || screen.kernel_live.get()
     }
 
     /// The frame that a turn asked for, as the loop of the program draws
@@ -734,6 +760,25 @@ impl<'a> Reactor<'a> {
         Err(format!("still ready after {TURNS_AT_ONE_INSTANT} turns"))
     }
 
+    /// `count` frames of the ticker as `paw.api.ui_ticks` draws them: the
+    /// manual clock moves to each frame that the ticker asks for, with the
+    /// turns of that time, and the frame is drawn also with no terminal.
+    /// An error when the ticker asks for no frame.
+    pub(crate) fn tick_frames(&self, count: u32) -> Result<(), String> {
+        for n in 0..count {
+            let now = self.shared.clock.now();
+            let due = self.shared.screen.ticker.borrow().due();
+            let Some(due) = due else {
+                return Err(format!("nothing moves: the ticker asked for {n} frames of {count}"));
+            };
+            self.advance(due.max(now) - now);
+            if self.frame_asked() {
+                self.render_on(self.showing_or_own());
+            }
+        }
+        Ok(())
+    }
+
     /// [`Self::showing`], or the program's own terminal (connection 0)
     /// when no terminal shows the screen.
     fn showing_or_own(&self) -> Vec<ClientId> {
@@ -754,6 +799,7 @@ impl<'a> Reactor<'a> {
         if clients.is_empty() {
             self.shared.screen.dirty.set(false);
             self.shared.screen.live_dirty.set(false);
+            self.shared.screen.kernel_live.set(false);
             return;
         }
         self.render_on(clients);
@@ -763,8 +809,10 @@ impl<'a> Reactor<'a> {
     /// on its terminal when one shows the screen.
     fn render_on(&self, clients: Vec<ClientId>) {
         let live_only = !self.shared.screen.dirty.get();
+        let lua_asked = self.shared.screen.live_dirty.get();
         self.shared.screen.dirty.set(false);
         self.shared.screen.live_dirty.set(false);
+        self.shared.screen.kernel_live.set(false);
         let mut gone = Vec::new();
         for client in clients {
             // Each terminal keeps the frame it was shown last, and is drawn
@@ -779,7 +827,9 @@ impl<'a> Reactor<'a> {
                 kept.grid.resize(width, height);
             }
             std::mem::swap(&mut *self.shared.screen.grid.borrow_mut(), &mut kept.grid);
-            self.enter(client);
+            if self.shared.screen.seat.get() != client || !live_only {
+                self.enter(client);
+            }
             let mut changed = true;
             let mut drawn_live = false;
             let can_live = {
@@ -788,7 +838,7 @@ impl<'a> Reactor<'a> {
             };
             if can_live {
                 self.shared.screen.cursor.set(kept.cursor);
-                match api::render_live(self.lua, self.shared) {
+                match api::live_frame(self.lua, self.shared, lua_asked) {
                     Ok(done) => drawn_live = done,
                     Err(err) => self.report("render_live", err),
                 }
@@ -840,7 +890,11 @@ impl<'a> Reactor<'a> {
             std::mem::swap(&mut *self.shared.screen.grid.borrow_mut(), &mut kept.grid);
             self.shared.desk.borrow_mut().kept.insert(client, kept);
         }
-        self.enter(0);
+        if self.shared.screen.seat.get() != 0 {
+            self.enter(0);
+        }
+        let moves = self.shared.moves();
+        self.shared.screen.ticker.borrow_mut().wake(moves, self.shared.clock.now());
         for client in gone {
             self.detach(client);
         }

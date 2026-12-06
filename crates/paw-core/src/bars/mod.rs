@@ -1,0 +1,165 @@
+//! The rows that the kernel draws along the bottom of the screen: the
+//! status row ([`status`]) and the command row while no prompt is on it
+//! ([`command`]). Lua describes them at a whole frame (`paw.api.status_set`,
+//! `paw.api.cmdrow_set`). The kernel draws each as a live part of the
+//! screen, so a frame of what moves draws them again with the values of
+//! now and no call into Lua.
+
+pub(crate) mod command;
+pub(crate) mod status;
+
+use std::cell::RefCell;
+
+use paw_types::TempoMap;
+use schemars::JsonSchema;
+use serde::Deserialize;
+
+use crate::grid::{Grid, Highlights, Rect};
+use crate::messages::Messages;
+use crate::tempo_api::NestTime;
+use paw_scene::cells::text_width;
+
+use command::{CommandRow, Row};
+use status::{Bound, Line, Moving, Piece, StatusRow, Values, WindowTime};
+
+/// A row that the kernel draws.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum Bar {
+    Status,
+    Command,
+}
+
+/// The rows as Lua described them last.
+#[derive(Default)]
+pub(crate) struct Bars {
+    pub status: RefCell<StatusRow>,
+    pub command: RefCell<CommandRow>,
+}
+
+/// The song's map, from the window's beat 0 at `origin`.
+struct SongTime<'a> {
+    map: &'a TempoMap,
+    origin: f64,
+}
+
+impl WindowTime for SongTime<'_> {
+    fn local_beat(&self, song: f64) -> f64 {
+        song - self.origin
+    }
+    fn bbt(&self, local: f64) -> (i64, u32, f64) {
+        self.map.bbt(local + self.origin)
+    }
+    fn song_bbt(&self, song: f64) -> (i64, u32, f64) {
+        self.map.bbt(song)
+    }
+    fn song_seconds(&self, song: f64) -> f64 {
+        self.map.seconds(song)
+    }
+    fn tempo(&self, local: f64) -> f64 {
+        self.map.tempo(local + self.origin)
+    }
+    fn signature(&self, local: f64) -> (u32, u32) {
+        self.map.signature(local + self.origin)
+    }
+}
+
+/// The own map of a subproject, in the song's map.
+struct OwnTime<'a> {
+    song: &'a TempoMap,
+    nest: &'a NestTime,
+}
+
+impl WindowTime for OwnTime<'_> {
+    fn local_beat(&self, song: f64) -> f64 {
+        self.nest.timing.nest_beat(song)
+    }
+    fn bbt(&self, local: f64) -> (i64, u32, f64) {
+        self.nest.map.bbt(local)
+    }
+    fn song_bbt(&self, song: f64) -> (i64, u32, f64) {
+        self.song.bbt(song)
+    }
+    fn song_seconds(&self, song: f64) -> f64 {
+        self.song.seconds(song)
+    }
+    fn tempo(&self, local: f64) -> f64 {
+        self.nest.map.tempo(local)
+    }
+    fn signature(&self, local: f64) -> (u32, u32) {
+        self.nest.map.signature(local)
+    }
+}
+
+/// The values that a frame reads: what moves, and the maps of the time.
+pub(crate) struct Now<'a> {
+    pub moving: Moving,
+    pub song: &'a TempoMap,
+    pub project: &'a crate::model::Project,
+    pub now_ms: f64,
+}
+
+impl Now<'_> {
+    /// Give `with` the values of now in the time of `row`.
+    fn values<R>(&self, row: &mut StatusRow, with: impl FnOnce(&StatusRow, &Values<'_>) -> R) -> R {
+        let load = row.load(f64::from(self.moving.cpu), self.now_ms);
+        let own = row.time().own.and_then(|clip| NestTime::of(self.project, clip));
+        let song = SongTime { map: self.song, origin: row.time().origin };
+        let own_time = own.as_deref().map(|nest| OwnTime { song: self.song, nest });
+        let time: &dyn WindowTime = match &own_time {
+            Some(own) => own,
+            None => &song,
+        };
+        let values = Values { moving: self.moving, time, frame: row.time(), glyphs: row.glyphs(), load };
+        with(row, &values)
+    }
+
+    /// The line of `row` in `width` columns with the values of now.
+    pub(crate) fn status_line(&self, row: &mut StatusRow, width: i32) -> Line {
+        self.values(row, |row, values| row.line(width, values))
+    }
+
+    /// The pieces of `bound` now, in the time of `row`.
+    pub(crate) fn format(&self, row: &mut StatusRow, bound: &Bound) -> Vec<Piece> {
+        self.values(row, |_, values| values.format(bound))
+    }
+}
+
+/// A row of the grid, clipped to an area of one row.
+struct GridRow<'a> {
+    grid: &'a mut Grid,
+    highlights: &'a Highlights,
+    area: Rect,
+}
+
+impl Row for GridRow<'_> {
+    fn width(&self) -> i32 {
+        self.area.w
+    }
+
+    fn text(&mut self, x: i32, text: &str, style: &str) -> i32 {
+        self.grid.text(self.area, self.area.x + x, self.area.y, text, self.highlights.get(style))
+    }
+}
+
+/// Draw the status row `line` along `area`: the left side from its start,
+/// the right side to one column before its end.
+pub(crate) fn paint_status(grid: &mut Grid, highlights: &Highlights, area: Rect, line: &Line) {
+    grid.fill(area, area, Some(' '), highlights.get("StatusLine"));
+    let mut row = GridRow { grid, highlights, area };
+    let mut x = 0;
+    for (text, style) in &line.left {
+        x += row.text(x, text, style);
+    }
+    let right: i32 = line.right.iter().map(|(text, _)| text_width(text)).sum();
+    let mut x = (x + 1).max(area.w - right - 1);
+    for (text, style) in &line.right {
+        x += row.text(x, text, style);
+    }
+}
+
+/// Draw the command row `row` along `area`, with the messages of now.
+pub(crate) fn paint_command(grid: &mut Grid, highlights: &Highlights, area: Rect, row: &CommandRow, messages: &Messages, now: crate::clock::ScheduleTime) {
+    let unread = messages.unread_error(now).is_some();
+    row.draw(&mut GridRow { grid, highlights, area }, messages.shown(), unread);
+}

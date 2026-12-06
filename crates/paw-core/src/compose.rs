@@ -12,6 +12,7 @@ use std::collections::HashMap;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
+use crate::bars::Bar;
 use crate::grid::{BOLD, DIM, Grid, Highlights, ITALIC, KeptCells, REVERSE, Rect, STRIKE, Style, UNDERLINE};
 use paw_scene::layout::Edge;
 
@@ -51,6 +52,10 @@ pub(crate) struct FrameWindow {
     /// The window is too small for its view: this text shows in its place.
     #[serde(default)]
     pub small: Option<String>,
+    /// The kernel draws the window: a row along the bottom
+    /// (`crate::bars`).
+    #[serde(default)]
+    pub bar: Option<Bar>,
 }
 
 /// A window of a frame that is not possible.
@@ -62,6 +67,8 @@ pub(crate) enum WindowError {
     SmallWithStamp(String),
     #[error("the window {0} has a stamp and a late stamp")]
     TwoStamps(String),
+    #[error("the window {0} is a row that the kernel draws, and has a stamp or a text")]
+    BarWithView(String),
 }
 
 /// What goes along the edge of a window, out of its area.
@@ -93,6 +100,8 @@ pub(crate) enum Content {
     Small(String),
     /// The view draws the window, or the kernel puts its kept cells back.
     View(Stamp),
+    /// The kernel draws the row in each frame, as a live part.
+    Bar(Bar),
 }
 
 /// A window of a frame, where its view draws, in the order of the screen.
@@ -113,20 +122,24 @@ impl TryFrom<FrameWindow> for Window {
     type Error = WindowError;
 
     fn try_from(window: FrameWindow) -> Result<Self, WindowError> {
-        let FrameWindow { key, view, x, y, w, h, edge, border, background, stamp, late_stamp, small } = window;
+        let FrameWindow { key, view, x, y, w, h, edge, border, background, stamp, late_stamp, small, bar } = window;
         let edge = match (edge, border) {
             (None, None) => WindowEdge::None,
             (Some(Edge::Rule), None) => WindowEdge::Rule,
             (Some(Edge::Box), border) => WindowEdge::Box { border: border.unwrap_or_else(|| "Border".into()) },
             (_, Some(_)) => return Err(WindowError::BorderWithoutBox(view)),
         };
-        let content = match (small, stamp, late_stamp) {
+        let content = match (bar, small, stamp, late_stamp) {
+            (Some(bar), None, None, false) => Content::Bar(bar),
+            (Some(_), ..) => return Err(WindowError::BarWithView(view)),
+            (None, small, stamp, late_stamp) => match (small, stamp, late_stamp) {
             (Some(text), None, false) => Content::Small(text),
             (Some(_), _, _) => return Err(WindowError::SmallWithStamp(view)),
             (None, Some(_), true) => return Err(WindowError::TwoStamps(view)),
             (None, Some(stamp), false) => Content::View(Stamp::Known(stamp)),
             (None, None, true) => Content::View(Stamp::Late),
             (None, None, false) => Content::View(Stamp::None),
+            },
         };
         Ok(Self { key, view, area: Rect { x, y, w, h }, edge, background, content })
     }
@@ -143,6 +156,9 @@ pub(crate) trait FrameViews {
     /// The stamp of the window number `index` with a [`Stamp::Late`],
     /// after the windows before it are composed.
     fn stamp(&mut self, index: usize) -> Result<Option<String>, Self::Error>;
+
+    /// Draw the row `bar` in the window number `index`, as a live part.
+    fn bar(&mut self, index: usize, bar: Bar);
 }
 
 /// The characters of the edges of windows.
@@ -218,6 +234,11 @@ impl Frame<'_> {
                     self.background(window);
                     let style = self.style("TooSmall");
                     self.grid.borrow_mut().text(window.area, window.area.x, window.area.y, text, style);
+                    false
+                }
+                Content::Bar(bar) => {
+                    self.background(window);
+                    views.bar(index, *bar);
                     false
                 }
                 Content::View(stamp) => {
@@ -372,6 +393,10 @@ mod tests {
         fn stamp(&mut self, _: usize) -> Result<Option<String>, ()> {
             Ok(self.late.map(str::to_string))
         }
+
+        fn bar(&mut self, index: usize, _: Bar) {
+            self.drew.push(index);
+        }
     }
 
     struct Screen {
@@ -489,12 +514,14 @@ mod tests {
             stamp: stamp.map(str::to_string),
             late_stamp,
             small: small.map(str::to_string),
+            bar: None,
         };
         let cases = [
             (lua(Some(Edge::Rule), Some("Border"), None, false, None), WindowError::BorderWithoutBox("v".into())),
             (lua(None, None, Some("a"), false, Some("small")), WindowError::SmallWithStamp("v".into())),
             (lua(None, None, None, true, Some("small")), WindowError::SmallWithStamp("v".into())),
             (lua(None, None, Some("a"), true, None), WindowError::TwoStamps("v".into())),
+            (FrameWindow { bar: Some(Bar::Status), ..lua(None, None, Some("a"), false, None) }, WindowError::BarWithView("v".into())),
         ];
         for (window, error) in cases {
             assert_eq!(Window::try_from(window), Err(error.clone()), "{error}");
