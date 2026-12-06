@@ -341,6 +341,79 @@ test(
   end
 )
 
+test(
+  "midi: a clip kept as a score the old way reads as its notes and marks, and the first edit keeps them as notation data",
+  function()
+    local view = load()
+    local D = require("notation.doc")
+    fresh()
+    local part = paw.add_part({ name = "Old" })
+    -- Notes as the old rendering left them: 90% of their values, each naming its written note.
+    local notes = {}
+    for i, p in ipairs({ 60, 62, 65, 65 }) do
+      notes[i] =
+        { pitch = p, start = i - 1, length = 0.9, velocity = 52, meta = { score = { e = "e" .. i, n = "n" .. i } } }
+    end
+    local clip = part:add_clip({ start = 0, length = 4, name = "old", notes = notes })
+    -- Its score: the third note E sharp, voice 2 for the last, a p, a staccato on the D.
+    local sc = D.new({ { start = 0, num = 4, den = 4 } }, { "treble" })
+    local m = sc.measures[1]
+    local function chord(id, step, alter, art)
+      return {
+        id = "e" .. id,
+        kind = "chord",
+        dur = { 1, 4 },
+        dots = 0,
+        art = art,
+        notes = { { id = "n" .. id, step = step, alter = alter, octave = 4 } },
+      }
+    end
+    m.voices = {
+      {
+        staff = "s1",
+        voice = 1,
+        events = {
+          chord(1, 0, 0),
+          chord(2, 1, 0, { staccato = true }),
+          chord(3, 2, 1),
+          { id = "r1", kind = "rest", dur = { 1, 4 }, dots = 0 },
+        },
+      },
+      { staff = "s1", voice = 2, events = { { id = "r2", kind = "rest", dur = { 3, 4 }, dots = 0 }, chord(4, 3, 0) } },
+    }
+    sc.marks = { { id = "k1", kind = "dynamic", value = "p", from = { measure = m.id, at = { 0, 1 } } } }
+    local stored = {
+      version = 1,
+      rev = "old",
+      origin = { 0, 1 },
+      staves = sc.staves,
+      marks = sc.marks,
+      next = 9,
+      measures = { api.json_encode(m) },
+    }
+    clip.meta = { score = stored }
+    paw.flush()
+    paw.keymap.set_mode("n")
+    view:edit(clip)
+    api.undo_checkpoint()
+    eq(written(view, 1, 1), "q C4 q D4' q E#4 qr", "read as the score said: E sharp, a staccato")
+    eq(written(view, 1, 2), "hr qr q F4", "the second voice")
+    eq(view:layout().measures[1].marks[1].value, "p", "the dynamic")
+    eq(clip:get().meta.score ~= nil, true, "reading it writes nothing")
+    view:set(35, 0)
+    keys("<C-a>")
+    eq(clip:get().meta.score, nil, "the first edit keeps it the new way")
+    eq(clip:notes()[1].pitch, 61, "and is made")
+    eq(written(view, 1, 1), "q C#4 q D4' q E#4 qr", "the rest written as it was")
+    eq(written(view, 1, 2), "hr qr q F4", "voices too")
+    eq(clip:notes()[3].meta.notation.letter, 2, "the spelling is on the note")
+    eq(clip:notes()[2].meta.score, nil, "and the notes name no written note")
+    eq(clip:get().meta.notation.marks[1].kind, "dynamic", "the dynamic is the clip's")
+    keys("u")
+    eq(clip:get().meta.score ~= nil, true, "one undo step takes the edit and the keeping back")
+  end
+)
+
 -- Scores kept the old way -------------------------------------------------------------------------
 
 -- The piano roll beside -------------------------------------------------------------------------------

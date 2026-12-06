@@ -145,72 +145,6 @@ test("Tab completes what a command takes, after its name", function()
   eq(t.color, nil, "after the command's own name was completed")
 end)
 
-local function status_line(w, h)
-  for _, line in ipairs(api.ui_snapshot(w, h)) do
-    if line:find("bpm", 1, true) or line:find("NOR", 1, true) then return line end
-  end
-  return ""
-end
-
---- A song of `n` parts of one clip each, the first two a group, with
---- the arrange view alone on the screen.
-local function parts_song(n)
-  fresh()
-  paw.cmd("view.only")
-  paw.ui.views:get("arrange").scroll = 0
-  local made = {}
-  for i = 1, n - 1 do
-    made[i] = paw.add_part({ name = "Part " .. i })
-    made[i]:add_clip({ start = 0, length = 16, notes = { { pitch = 60, start = 0, length = 2 } } })
-  end
-  paw.groups.make({ made[1], made[2] }, "Group")
-  paw.cursor.set_part(made[1])
-  paw.flush()
-  -- The meters are on the screen: the sound of an earlier test falls first.
-  T.until_meters_at_rest()
-end
-
-test("parts fit their height to the screen, and the headers their width", function()
-  fresh()
-  paw.cmd("view.only")
-  local arrange = paw.ui.views:get("arrange")
-  for i = 1, 2 do
-    paw.add_part({ name = "t" .. i })
-  end
-  paw.flush()
-  eq(arrange:layout(120, 34).th, 3, "two parts on a tall screen get three rows each, the most")
-  for i = 3, 12 do
-    paw.add_part({ name = "t" .. i })
-  end
-  paw.flush()
-  eq(arrange:layout(120, 34).th, 2, "twelve get two, so that all of them fit")
-  for i = 13, 40 do
-    paw.add_part({ name = "t" .. i })
-  end
-  paw.flush()
-  local many = arrange:layout(120, 34)
-  eq(many.th .. " " .. many.rows[1].h, "1 1", "forty get one, the least")
-  eq(#many.rows < 40, true, "and scroll")
-  paw.opt.part_height = 2
-  eq(arrange:layout(120, 34).th, 2, "a number in the option wins")
-  paw.opt.part_height = "auto"
-  eq(arrange.header_width(150), 26, "26 columns of header from 120 wide")
-  eq(arrange.header_width(110), 22, "22 from 100")
-  eq(arrange.header_width(85), 18, "18 from 80")
-  eq(arrange.header_width(70), 12, "12 below")
-end)
-
-test("with part_height auto, every part of a song of 7 fits on 100 by 30, three rows each", function()
-  parts_song(7)
-  eq(paw.opt.part_height, "auto", "the option of a new start")
-  expect_screen("seven_parts", 100, 30, { rows = { 1, 28 }, styles = false })
-end)
-
-test("with part_height auto, a song of 11 parts gets two rows a part and fits on 100 by 30", function()
-  parts_song(11)
-  expect_screen("eleven_parts", 100, 30, { rows = { 1, 28 }, styles = false })
-end)
-
 test("a part's header shows its input, the level arriving there, and a monitor switch", function()
   api.engine_restart({ test_input = { frequency = 440, level = -12, channels = 2 } })
   local ok, err = pcall(function()
@@ -253,66 +187,11 @@ test("I opens a list of the part's inputs to choose from", function()
   assert(ok, err)
 end)
 
-test("the selected part's chips read M S R I, lit when on", function()
-  fresh()
-  paw.cmd("view.only")
-  local t = paw.add_part({ name = "Gtr" })
-  t.mute = true
-  paw.flush()
-  expect_screen("chips", 150, 36, { rows = { 2, 4 }, cols = { 1, 28 } })
-end)
-
-test("colours fall back to the nearest of the 256 when the terminal has no 24-bit colour", function()
-  local draw = paw.draw
-  eq(draw.nearest256("#ff0000"), 196, "pure red is in the cube")
-  eq(draw.nearest256("#5fafd7"), 74, "a colour of the cube is itself")
-  eq(draw.nearest256("#8a91a3"), 246, "a cool grey stays grey, not lilac")
-  local def = draw.term_def({ fg = "#ff0000", bg = "#101216", bold = true }, false)
-  eq(def.fg .. " " .. def.bg .. " " .. tostring(def.bold), "196 233 true", "a group's colours become numbers")
-  eq(draw.term_def({ fg = "#ff0000" }, true).fg, "#ff0000", "and stay as they are with 24-bit colour")
-  paw.opt.termcolors = "256"
-  eq(draw.truecolor(), false, "the option forces 256")
-  paw.opt.termcolors = "true"
-  eq(draw.truecolor(), true, "or 24-bit")
-  paw.opt.termcolors = "auto"
-end)
-
-test("a highlight group that paw refused does not fail again when termcolors changes", function()
-  eq(pcall(paw.ui.hl, {}, {}), false, "a table is not a group's name")
-  -- The runner fails the test if the change of colours reports an error.
-  paw.opt.termcolors = "256"
-  paw.opt.termcolors = "auto"
-end)
-
-test("with paw.opt.ascii the screen is drawn in plain ASCII", function()
-  fresh()
-  -- The master's meter is on the screen: the sound of an earlier test falls first.
-  T.until_meters_at_rest()
-  paw.cmd("view.only")
-  local t = paw.add_part({ name = "t" })
-  t:add_clip({ start = 0, length = 4, name = "c", notes = { { pitch = 60, start = 0, length = 1 } } })
-  paw.flush()
-  paw.ui.message = nil -- a message is text someone wrote, not drawing
-  -- A screen drawn first in box drawing: what the status line keeps of it
-  -- does not come back when the option changes.
-  api.ui_snapshot(120, 30)
-  paw.opt.ascii = true
-  local text = table.concat(api.ui_snapshot(120, 30), "\n")
-  expect_screen("ascii", 60, 16, { styles = false })
-  paw.opt.ascii = false
-  eq(text:find("[\128-\255]"), nil, "no character outside ASCII:\n" .. text)
-  eq(table.concat(api.ui_snapshot(120, 30), "\n"):find("│", 1, true) ~= nil, true, "and back to box drawing after")
-end)
-
---- A wave of `seconds` at 48 kHz in the test's folder, whose level in each
---- half second is the next of `levels`, round and round.
-local function stepped_wave(name, seconds, levels)
-  local samples = {}
-  for i = 1, math.floor(48000 * seconds) do
-    local level = levels[math.floor(i / 24000) % #levels + 1]
-    samples[i] = level * math.sin(i / 20)
+local function status_line(w, h)
+  for _, line in ipairs(api.ui_snapshot(w, h)) do
+    if line:find("bpm", 1, true) or line:find("NOR", 1, true) then return line end
   end
-  return T.write_wav(T.scratch .. "/" .. name .. ".wav", samples)
+  return ""
 end
 
 test("the status line keeps its segments by width and never drops the project's name", function()
@@ -342,30 +221,128 @@ test("the status line keeps its segments by width and never drops the project's 
   paw.transport.loop_enabled = false
 end)
 
-test("the status line says how much a selection holds, the same in each visual mode", function()
-  fresh()
-  paw.cmd("view.only")
-  paw.opt.zoom, paw.opt.grid = 1, 4
-  for _, name in ipairs({ "a", "b", "c" }) do
-    paw.add_part({ name = name })
-  end
-  -- Each from bar 3 of the first part: bars 3 and 4 of it, the first two
-  -- parts, then bars 3 and 4 of all three.
-  local status = { rows = { 11, 11 }, cols = { 1, 64 } }
-  T.keys("gg0llvl")
-  expect_screen("selection_time", 80, 12, status)
-  T.keys("<Esc>gg0llVj")
-  expect_screen("selection_parts", 80, 12, status)
-  T.keys("<Esc>gg0ll<C-v>2jl")
-  expect_screen("selection_block", 80, 12, status)
-  T.keys("<Esc>")
-end)
-
 test("a screen too small to draw on says so, with the status line", function()
   fresh()
   paw.ui.message = nil
   expect_screen("too_small", 52, 14)
   eq(table.concat(api.ui_snapshot(60, 16), "\n"):find("too small", 1, true), nil, "60 by 16 is enough")
+end)
+
+test("colours fall back to the nearest of the 256 when the terminal has no 24-bit colour", function()
+  local draw = paw.draw
+  eq(draw.nearest256("#ff0000"), 196, "pure red is in the cube")
+  eq(draw.nearest256("#5fafd7"), 74, "a colour of the cube is itself")
+  eq(draw.nearest256("#101216"), 233, "a near-black grey is a grey")
+  eq(draw.nearest256("#8a91a3"), 246, "a cool grey stays grey, not lilac")
+  local _, shade = draw.nearest256("#647133")
+  eq(
+    not (shade:sub(2, 3) == shade:sub(4, 5) and shade:sub(4, 5) == shade:sub(6, 7)),
+    true,
+    "a dull olive keeps a hue: " .. shade
+  )
+  local def = draw.term_def({ fg = "#ff0000", bg = "#101216", bold = true }, false)
+  eq(def.fg .. " " .. def.bg .. " " .. tostring(def.bold), "196 233 true", "a group's colours become numbers")
+  eq(draw.term_def({ fg = "#ff0000" }, true).fg, "#ff0000", "and stay as they are with 24-bit colour")
+  paw.opt.termcolors = "256"
+  eq(draw.truecolor(), false, "the option forces 256")
+  paw.opt.termcolors = "true"
+  eq(draw.truecolor(), true, "or 24-bit")
+  paw.opt.termcolors = "auto"
+end)
+
+test("a highlight group that paw refused does not fail again when termcolors changes", function()
+  eq(pcall(paw.ui.hl, {}, {}), false, "a table is not a group's name")
+  -- The runner fails the test if the change of colours reports an error.
+  paw.opt.termcolors = "256"
+  paw.opt.termcolors = "auto"
+end)
+
+test("parts fit their height to the screen, and the headers their width", function()
+  fresh()
+  paw.cmd("view.only")
+  local arrange = paw.ui.views:get("arrange")
+  for i = 1, 2 do
+    paw.add_part({ name = "t" .. i })
+  end
+  paw.flush()
+  eq(arrange:layout(120, 34).th, 3, "two parts on a tall screen get three rows each, the most")
+  for i = 3, 12 do
+    paw.add_part({ name = "t" .. i })
+  end
+  paw.flush()
+  eq(arrange:layout(120, 34).th, 2, "twelve get two, so that all of them fit")
+  for i = 13, 40 do
+    paw.add_part({ name = "t" .. i })
+  end
+  paw.flush()
+  local many = arrange:layout(120, 34)
+  eq(many.th .. " " .. many.rows[1].h, "1 1", "forty get one, the least")
+  eq(#many.rows < 40, true, "and scroll")
+  paw.opt.part_height = 2
+  eq(arrange:layout(120, 34).th, 2, "a number in the option wins")
+  paw.opt.part_height = "auto"
+  eq(arrange.header_width(150), 26, "26 columns of header from 120 wide")
+  eq(arrange.header_width(110), 22, "22 from 100")
+  eq(arrange.header_width(85), 18, "18 from 80")
+  eq(arrange.header_width(70), 12, "12 below")
+end)
+
+--- A song of `n` parts of one clip each, the first two a group, with
+--- the arrange view alone on the screen.
+local function parts_song(n)
+  fresh()
+  paw.cmd("view.only")
+  paw.ui.views:get("arrange").scroll = 0
+  local made = {}
+  for i = 1, n - 1 do
+    made[i] = paw.add_part({ name = "Part " .. i })
+    made[i]:add_clip({ start = 0, length = 16, notes = { { pitch = 60, start = 0, length = 2 } } })
+  end
+  paw.groups.make({ made[1], made[2] }, "Group")
+  paw.cursor.set_part(made[1])
+  paw.flush()
+  -- The meters are on the screen: the sound of an earlier test falls first.
+  T.until_meters_at_rest()
+end
+
+test("with part_height auto, every part of a song of 7 fits on 100 by 30, three rows each", function()
+  parts_song(7)
+  eq(paw.opt.part_height, "auto", "the option of a new start")
+  expect_screen("seven_parts", 100, 30, { rows = { 1, 28 }, styles = false })
+end)
+
+test("with part_height auto, a song of 11 parts gets two rows a part and fits on 100 by 30", function()
+  parts_song(11)
+  expect_screen("eleven_parts", 100, 30, { rows = { 1, 28 }, styles = false })
+end)
+
+test("the selected part's chips read M S R I, lit when on", function()
+  fresh()
+  paw.cmd("view.only")
+  local t = paw.add_part({ name = "Gtr" })
+  t.mute = true
+  paw.flush()
+  expect_screen("chips", 150, 36, { rows = { 2, 4 }, cols = { 1, 28 } })
+end)
+
+test("with paw.opt.ascii the screen is drawn in plain ASCII", function()
+  fresh()
+  -- The master's meter is on the screen: the sound of an earlier test falls first.
+  T.until_meters_at_rest()
+  paw.cmd("view.only")
+  local t = paw.add_part({ name = "t" })
+  t:add_clip({ start = 0, length = 4, name = "c", notes = { { pitch = 60, start = 0, length = 1 } } })
+  paw.flush()
+  paw.ui.message = nil -- a message is text someone wrote, not drawing
+  -- A screen drawn first in box drawing: what the status line keeps of it
+  -- does not come back when the option changes.
+  api.ui_snapshot(120, 30)
+  paw.opt.ascii = true
+  local text = table.concat(api.ui_snapshot(120, 30), "\n")
+  expect_screen("ascii", 60, 16, { styles = false })
+  paw.opt.ascii = false
+  eq(text:find("[\128-\255]"), nil, "no character outside ASCII:\n" .. text)
+  eq(table.concat(api.ui_snapshot(120, 30), "\n"):find("│", 1, true) ~= nil, true, "and back to box drawing after")
 end)
 
 test("each cell of a clip shows its own time: the first note and the first sound fill the first cell", function()
@@ -384,12 +361,7 @@ test("each cell of a clip shows its own time: the first note and the first sound
     samples[i] = 0.5 * math.sin(i / 20)
   end
   local voice = paw.add_part({ name = "voice" })
-  voice:add_clip({
-    name = "vox",
-    file = T.write_wav(T.scratch .. "/first-cell.wav", samples),
-    start = 1,
-    length = 4,
-  })
+  voice:add_clip({ name = "vox", file = T.write_wav(T.scratch .. "/first-cell.wav", samples), start = 1, length = 4 })
   paw.flush()
   paw.ui.message = nil
   -- The parts' rows of the timeline, from the rule before it (column 15).
@@ -399,6 +371,17 @@ test("each cell of a clip shows its own time: the first note and the first sound
   eq(paw.opt.zoom, 4, "two zi zoom to 4 columns a beat")
   expect_screen("first_cell_zoom4", 60, 16, { rows = { 2, 9 }, cols = { 15, 47 } })
 end)
+
+--- A wave of `seconds` at 48 kHz in the test's folder, whose level in each
+--- half second is the next of `levels`, round and round.
+local function stepped_wave(name, seconds, levels)
+  local samples = {}
+  for i = 1, math.floor(48000 * seconds) do
+    local level = levels[math.floor(i / 24000) % #levels + 1]
+    samples[i] = level * math.sin(i / 20)
+  end
+  return T.write_wav(T.scratch .. "/" .. name .. ".wav", samples)
+end
 
 test("each take lane shows its take's notes or sound under its time", function()
   fresh()
@@ -425,6 +408,25 @@ test("each take lane shows its take's notes or sound under its time", function()
   T.keys("Gzt")
   paw.ui.message = nil
   expect_screen("take_lanes", 60, 24, { rows = { 2, 15 }, cols = { 1, 27 } })
+end)
+
+test("the status line says how much a selection holds, the same in each visual mode", function()
+  fresh()
+  paw.cmd("view.only")
+  paw.opt.zoom, paw.opt.grid = 1, 4
+  for _, name in ipairs({ "a", "b", "c" }) do
+    paw.add_part({ name = name })
+  end
+  -- Each from bar 3 of the first part: bars 3 and 4 of it, the first two
+  -- parts, then bars 3 and 4 of all three.
+  local status = { rows = { 11, 11 }, cols = { 1, 64 } }
+  T.keys("gg0llvl")
+  expect_screen("selection_time", 80, 12, status)
+  T.keys("<Esc>gg0llVj")
+  expect_screen("selection_parts", 80, 12, status)
+  T.keys("<Esc>gg0ll<C-v>2jl")
+  expect_screen("selection_block", 80, 12, status)
+  T.keys("<Esc>")
 end)
 
 test("a clip's controller moves show as a curve on its name row, and a group with linked faders has a mark", function()
