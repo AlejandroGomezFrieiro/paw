@@ -52,6 +52,7 @@ extensions/euclid/lua/          on the require path
 extensions/euclid/devices/      devices written in Lua
 extensions/euclid/README.md     its page of :help
 extensions/euclid/doc/*.md      more pages of :help
+extensions/euclid/skills/       skills that paw-mcp gives an agent
 extensions/clock.lua            an extension in one file
 extensions/scale.tl             an extension in one file, in Teal
 ```
@@ -66,6 +67,8 @@ Each Lua file can also be a file of Teal (`init.tl`, `lua/euclid/rhythm.tl`, `sc
 | `paw.lang.problems` | the type errors of each file in Teal that paw loaded, by its path |
 
 Files in `~/.config/paw/lua/` replace the built-in modules with the same name, so you can replace any part of the runtime.
+
+The `skills` folder holds one folder for each skill, with a `SKILL.md` in it. While the extension is loaded, `paw-mcp` gives each of these skills to an agent, as it gives the skills of the core, and the unload takes them away. [The skills of paw-mcp](../../crates/paw-mcp/README.md#skills) tells how to write one.
 
 ## Load and unload
 

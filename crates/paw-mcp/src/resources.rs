@@ -1,11 +1,15 @@
 //! MCP resources: the manual's pages (`paw://help/<page>`, read from the
-//! kernel, which knows where its docs are) and the API reference made from the
-//! source (`paw://reference/...`), so that an agent reads the docs itself.
+//! kernel, which knows where its docs are), the API reference made from the
+//! source (`paw://reference/...`), so that an agent reads the docs itself,
+//! and the files of the skills (`skill://...`, see [`crate::skills`]).
+
+use std::path::PathBuf;
 
 use serde_json::{Value, json};
 
 use crate::format::items;
 use crate::reference;
+use crate::skills::{Catalog, Folder};
 use crate::tools::{ToolError, Tools};
 
 const HELP: &str = "paw://help/";
@@ -54,6 +58,27 @@ impl Tools {
             }
         }
         out
+    }
+
+    /// The skills that the server serves now: the core's, and those of the
+    /// extensions that the kernel loaded. Without a kernel, the core's only.
+    pub(crate) fn skills(&mut self) -> Catalog {
+        let folders = match self.lua("skill_folders", json!({})) {
+            Ok(r) => items(&r["folders"])
+                .iter()
+                .filter_map(|f| {
+                    Some(Folder {
+                        owner: f["owner"].as_str()?.to_string(),
+                        dir: PathBuf::from(f["dir"].as_str()?),
+                    })
+                })
+                .collect(),
+            Err(err) => {
+                tracing::debug!("the skills of the extensions are not served: {}", err.0);
+                Vec::new()
+            }
+        };
+        Catalog::build(&folders)
     }
 
     pub(crate) fn resource_templates(&self) -> Vec<Value> {

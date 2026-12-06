@@ -14,6 +14,7 @@ mod reference;
 mod resources;
 mod schema;
 mod server;
+mod skills;
 mod tools;
 
 use std::io::Write as _;
