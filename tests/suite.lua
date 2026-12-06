@@ -11,6 +11,7 @@ if os.getenv("PAW_TEST_ENV") ~= "1" then
   os.exit(1)
 end
 local api = paw.api
+io.stdout:setvbuf("line")
 
 -- The settings of the run --------------------------------------------------
 --
@@ -18,8 +19,13 @@ local api = paw.api
 -- them in the environment:
 --
 --   PAW_TEST_PART     run only this part (see "A part" below): a file of
---                     tests/, or `extensions/<name>/`. The harness runs
---                     each part in a paw of its own. Not set: every part.
+--                     tests/, or `extensions/<name>/`, or several parts
+--                     with a space between them. The harness runs each
+--                     part, or each group of small parts, in a paw of its
+--                     own. Not set: every part.
+--   PAW_TEST_TIERS    the tiers of tests that run besides the default
+--                     tests: `window`, `release`, several with a space
+--                     between them, or `all`. Not set: no tier runs.
 --   PAW_TEST_LIST     print one line `part<tab><part>` for each part that
 --                     has a test of the words, and run no test.
 --   PAW_TEST_REPEAT   run the tests N times, and stop after the first run
@@ -32,8 +38,28 @@ local api = paw.api
 --                     tests/runner.lua): its `*.lua` files, its own
 --                     `quarantine.txt`, and `declarations.txt` in place of
 --                     runtime/types/paw/api.d.tl.
-local only_part = os.getenv("PAW_TEST_PART")
+local only_parts
+if os.getenv("PAW_TEST_PART") then
+  only_parts = {}
+  for part in os.getenv("PAW_TEST_PART"):gmatch("%S+") do
+    only_parts[#only_parts + 1] = part
+    only_parts[part] = true
+  end
+end
 local list_parts = os.getenv("PAW_TEST_LIST") == "1"
+local TIERS = { "window", "release" }
+local tiers_on = {}
+for tier in (os.getenv("PAW_TEST_TIERS") or ""):gmatch("[^%s,]+") do
+  if tier == "all" then
+    for _, name in ipairs(TIERS) do
+      tiers_on[name] = true
+    end
+  elseif tier == "window" or tier == "release" then
+    tiers_on[tier] = true
+  else
+    error("PAW_TEST_TIERS names the tier " .. tier .. ": the tiers are window, release and all", 0)
+  end
+end
 local rounds = tonumber(os.getenv("PAW_TEST_REPEAT") or "") or 1
 local shuffle_seed = tonumber(os.getenv("PAW_TEST_SHUFFLE") or "")
 local fixture = os.getenv("PAW_TEST_FIXTURE")
@@ -125,7 +151,7 @@ local tmp = os.getenv("TMPDIR") or "/tmp"
 -- folder of the run. The name of the part keeps apart the folders of
 -- parts that start at once.
 local scratch_id = os.time() .. "-" .. math.floor(api.real_ms() * 1000)
-local scratch = tmp .. "/paw-test-" .. (only_part and (only_part:gsub("%W", "-") .. "-") or "") .. scratch_id
+local scratch = tmp .. "/paw-test-" .. (only_parts and (only_parts[1]:gsub("%W", "-") .. "-") or "") .. scratch_id
 os.execute("mkdir -p '" .. scratch .. "'")
 
 -- Every file of the checkout outside `target/` and `.git`: at the end,
@@ -154,15 +180,32 @@ local tests, failed = {}, 0
 -- leaves state behind.
 local loading, loading_file
 -- `opts.live` marks a test that needs real time, and says why: it runs in a
--- second paw on the wall clock (see "Time in the tests").
+-- second paw on the wall clock (see "Time in the tests"). `opts.tier` puts
+-- a test in a tier that the default run skips: "window" or "release"
+-- (PAW_TEST_TIERS above).
+local function tier_of(name, opts)
+  local tier = opts and opts.tier
+  if tier ~= nil and tier ~= "window" and tier ~= "release" then
+    error('the test "' .. name .. '" has the tier ' .. tostring(tier) .. ": the tiers are window and release", 3)
+  end
+  return tier
+end
 local function test(name, fn, opts)
-  tests[#tests + 1] = { name = name, fn = fn, part = loading, file = loading_file, live = opts and opts.live }
+  tests[#tests + 1] =
+    { name = name, fn = fn, part = loading, file = loading_file, live = opts and opts.live, tier = tier_of(name, opts) }
 end
 -- Tests that run after all the others: those that load every extension.
 local lasts = {}
 local function last(name, fn, opts)
-  lasts[#lasts + 1] =
-    { name = name, fn = fn, part = loading, file = loading_file, live = opts and opts.live, last = true }
+  lasts[#lasts + 1] = {
+    name = name,
+    fn = fn,
+    part = loading,
+    file = loading_file,
+    live = opts and opts.live,
+    tier = tier_of(name, opts),
+    last = true,
+  }
 end
 -- What a test asks to have undone when it ends, passed or failed, so that
 -- a failure does not leave a setting behind for the tests after it.
@@ -1161,19 +1204,21 @@ function T.parts()
   end
   return out
 end
-local part_found = false
+local parts_found = {}
 for _, path in ipairs(files) do
   local part = part_of(path)
-  if not only_part or part == only_part then
-    part_found = true
+  if not only_parts or only_parts[part] then
+    parts_found[part] = true
     loading, loading_file = part, path
     assert(loadfile(path))(T)
   end
 end
 loading, loading_file = nil, nil
-if only_part and not part_found then
-  refuse("the part has test files", "PAW_TEST_PART is " .. only_part .. ", and no test file is in that part")
-  return
+for _, part in ipairs(only_parts or {}) do
+  if not parts_found[part] then
+    refuse("the part has test files", "PAW_TEST_PART names " .. part .. ", and no test file is in that part")
+    return
+  end
 end
 for _, t in ipairs(lasts) do
   tests[#tests + 1] = t
@@ -1503,14 +1548,17 @@ if live_pass and MANUAL then
   error("PAW_TEST_LIVE=1 runs the live tests on the wall clock: start paw without --clock manual")
 end
 local function in_pass(t)
+  if t.tier and not tiers_on[t.tier] then return false end
   if live_pass then return t.live ~= nil end
   return not (MANUAL and t.live)
 end
-local selected, whole, live_left = {}, {}, 0
+local selected, whole, live_left, tier_left = {}, {}, 0, {}
 for _, t in ipairs(tests) do
   if in_pass(t) and wanted(t.name) then
     selected[#selected + 1] = t
     whole[t.part] = (whole[t.part] or 0) + 1
+  elseif t.tier and not tiers_on[t.tier] and wanted(t.name) then
+    if not live_pass then tier_left[t.tier] = (tier_left[t.tier] or 0) + 1 end
   elseif t.live and wanted(t.name) then
     live_left = live_left + 1
   end
@@ -1518,6 +1566,13 @@ end
 -- The pass on the manual clock says how many live tests it left to the
 -- live pass: the harness starts the live pass only when there are some.
 if MANUAL then print("live tests: " .. live_left) end
+for _, tier in ipairs(TIERS) do
+  if tier_left[tier] then
+    print(string.format("tier %s: %d tests skipped (tests/tools/suite.sh --tier %s)", tier, tier_left[tier], tier))
+  elseif tiers_on[tier] then
+    print("tier " .. tier .. ": runs")
+  end
+end
 
 -- The order of a shuffled run. The parts move as wholes, so that the leak
 -- check after each part stays true, and the tests of each part move inside
@@ -1587,6 +1642,7 @@ paw.opt.check_stamps = true
 paw.timegrid.strict = true
 paw.opt.termpalette = false
 if not live_pass then paw.opt.stall_ms = 0 end
+if MANUAL then paw.opt.lua_limit = 30000 end
 local start_options = paw.option.snapshot()
 local base = fingerprint()
 local leaked = {}
@@ -1609,18 +1665,25 @@ end
 -- Each result is a line of the output, which the harness (tests/harness) and
 -- tests/tools/suite.sh read: "ok", "skip", "FAIL" or "quarantined", then the
 -- name of the test, and the error on the lines after it.
-local function report(status, name, detail)
+local function report(status, name, detail, ms)
   local indented = detail and ("\n      " .. tostring(detail):gsub("\n", "\n      ")) or ""
+  local took = ms and string.format(" [%d ms]", ms) or ""
   if status == "ok" then
-    print("ok    " .. name .. (detail and (" (" .. detail .. ")") or ""))
+    print("ok    " .. name .. (detail and (" (" .. detail .. ")") or "") .. took)
   elseif status == "skip" then
-    print("skip  " .. name .. " (" .. detail .. ")")
+    print("skip  " .. name .. " (" .. detail .. ")" .. took)
   elseif status == "quarantined" then
-    print("quarantined  " .. name .. " (waits for: " .. quarantined[name] .. ")" .. indented)
+    print("quarantined  " .. name .. " (waits for: " .. quarantined[name] .. ")" .. took .. indented)
   else
     failed = failed + 1
-    print("FAIL  " .. name .. indented)
+    print("FAIL  " .. name .. took .. indented)
   end
+end
+
+--- In a group of parts in one paw, the next part starts with the meters
+--- at rest and no held peak, as in a paw of its own.
+local function meters_of_a_new_paw()
+  if MANUAL and stepped() then pcall(until_meters_at_rest) end
 end
 
 local function check(part)
@@ -1708,6 +1771,7 @@ local function run(t)
   end
   paw.ui.message = nil
   test_began = api.now()
+  local wall_began = api.real_ms()
   local ok, err = xpcall(stamps_kept, debug.traceback, t.fn)
   test_began = nil
   require("paw.collector").settle()
@@ -1732,21 +1796,22 @@ local function run(t)
     missed_wakes = missed
   end
   errors = table.concat(errors, "\n")
+  local ms = math.floor(api.real_ms() - wall_began + 0.5)
   if ok and type(err) ~= "string" and errors ~= "" then
     ok, err = false, errors
   elseif not ok and errors ~= "" then
     err = tostring(err) .. "\n" .. errors
   end
   if ok and type(err) == "string" then
-    report("skip", t.name, err)
+    report("skip", t.name, err, ms)
   elseif ok and quarantined[t.name] then
-    report("ok", t.name, "quarantined, and it passed: its line can go when the fix is merged")
+    report("ok", t.name, "quarantined, and it passed: its line can go when the fix is merged", ms)
   elseif ok then
-    report("ok", t.name)
+    report("ok", t.name, nil, ms)
   elseif quarantined[t.name] then
-    report("quarantined", t.name, err)
+    report("quarantined", t.name, err, ms)
   else
-    report("FAIL", t.name, err)
+    report("FAIL", t.name, err, ms)
   end
 end
 
@@ -1792,6 +1857,7 @@ for round = 1, rounds do
     run(t)
     local next_test = selected[i + 1]
     if not next_test or next_test.part ~= t.part then check(t.part) end
+    if next_test and next_test.part ~= t.part then meters_of_a_new_paw() end
   end
   if rounds > 1 and failed > failed_before then
     print(string.format("\nrepeat: run %d of %d failed", round, rounds))

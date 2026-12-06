@@ -1,0 +1,106 @@
+# The parts that run in a paw of their own when tests/tools/suite.sh runs
+# every test (PAW_TEST_GROUPS=1). Each took 3 s or more in a run of the
+# suite. The other parts run in groups that share one paw: the start of a
+# paw costs about 1.6 s. A part also runs alone when it changes the start
+# state of the paw as its file loads (tests/guides_record.lua starts the
+# engine with a test input), or when it leaves a state that the leak check
+# does not see (tests/roll_scene.lua leaves the row of tools of the roll
+# shown, and tests/kernel_calls.lua counts the frames that a key draws,
+# which depend on the frame before). tests/harness/src/lib.rs reads this
+# file.
+extensions/articulations/
+extensions/chainlsp/
+extensions/columnplus/
+extensions/comments/
+extensions/doctor/
+extensions/drums/
+extensions/interop/
+extensions/launcher/
+extensions/mixdiag/
+extensions/musicops/
+extensions/notation/
+extensions/plugstate/
+extensions/projdiff/
+extensions/rulerplus/
+extensions/tutor/
+extensions/utau/
+tests/api_boundary.lua
+tests/api_internal.lua
+tests/apidoc.lua
+tests/arrange_scene.lua
+tests/audition.lua
+tests/bakes.lua
+tests/chain.lua
+tests/chain_text.lua
+tests/clip_overrides.lua
+tests/cmdline_rules.lua
+tests/core.lua
+tests/derived.lua
+tests/derived_lanes.lua
+tests/device_graph_keys.lua
+tests/export.lua
+tests/export_sound.lua
+tests/extensions_lazy.lua
+tests/file_marks.lua
+tests/files.lua
+tests/flow.lua
+tests/folds.lua
+tests/fx.lua
+tests/graph_text.lua
+tests/guides.lua
+tests/guides_howto.lua
+tests/guides_projects.lua
+tests/guides_record.lua
+tests/guides_render.lua
+tests/guides_screen.lua
+tests/guides_trouble.lua
+tests/help.lua
+tests/help_owners.lua
+tests/kernel_calls.lua
+tests/keys_constitution.lua
+tests/lane_rows.lua
+tests/leader_hints.lua
+tests/linked_clips.lua
+tests/lint.lua
+tests/live_limits.lua
+tests/luadev.lua
+tests/media.lua
+tests/midi2.lua
+tests/midi_out.lua
+tests/midifile.lua
+tests/mix_graph.lua
+tests/model.lua
+tests/modifier_kinds.lua
+tests/nest.lua
+tests/nest_kinds.lua
+tests/nohome.lua
+tests/offline.lua
+tests/plugin_state.lua
+tests/plugins.lua
+tests/project_folder.lua
+tests/record_mix.lua
+tests/robust.lua
+tests/roll_scene.lua
+tests/roll_takes.lua
+tests/roll_ux.lua
+tests/roughedges.lua
+tests/routing.lua
+tests/ruler.lua
+tests/runner.lua
+tests/safety.lua
+tests/scene_parity.lua
+tests/scope.lua
+tests/search.lua
+tests/seats.lua
+tests/stack_readers.lua
+tests/startuptime.lua
+tests/stretch.lua
+tests/teal.lua
+tests/time_axis.lua
+tests/uifix.lua
+tests/undofile.lua
+tests/unsaved.lua
+tests/vca.lua
+tests/vzoom.lua
+tests/warp.lua
+tests/window_state.lua

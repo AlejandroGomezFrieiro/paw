@@ -1,8 +1,12 @@
 # Sourced by the scripts beside it, and by bench/. Everything a test run
 # writes goes under the checkout's own `target/test-scratch` (or
 # $PAW_TEST_SCRATCH), never into the home directory, and the window is only
-# ever shown on a private display. A script outside tests/tools sets ROOT to
-# the checkout first.
+# ever shown on a private display. The language, the time zone and the
+# display are the same on each machine (LANG, LC_ALL, TZ, and no DISPLAY),
+# and so is the terminal of a test (TERM, COLORTERM, no NO_COLOR): the values
+# of the terminal of the person do not reach a test. tests/tools/run.sh sets
+# PAW_ENV_BY_HAND, and a paw that a person runs keeps their terminal.
+# crates/paw-test-support/src/sealed.rs gives the Rust tests the same. A script outside tests/tools sets ROOT to the checkout first.
 ROOT=${ROOT:-$(cd "$(dirname "$0")/../.." && pwd)}
 SCRATCH=${PAW_TEST_SCRATCH:-$ROOT/target/test-scratch}
 mkdir -p "$SCRATCH/xdg" "$SCRATCH/shots"
@@ -29,6 +33,12 @@ export WINEPREFIX=$SCRATCH/wine
 # The user name is not the owner's, so that no test finds the owner's
 # /etc/profiles/per-user folder. git reads no configuration of the system.
 export USER=paw-test LOGNAME=paw-test GIT_CONFIG_NOSYSTEM=1
+export LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC
+unset DISPLAY WAYLAND_DISPLAY XAUTHORITY
+if [ -z "${PAW_ENV_BY_HAND:-}" ]; then
+  export TERM=xterm-256color COLORTERM=truecolor
+  unset NO_COLOR
+fi
 # A paw that is not told where to listen opens its control socket in the
 # runtime folder, where the owner's paw listens: the tests get their own.
 # It is short, for a socket path must fit in 108 bytes. Each run makes a new

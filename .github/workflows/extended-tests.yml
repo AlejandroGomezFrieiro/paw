@@ -15,42 +15,144 @@ env:
     cores = 2
 
 jobs:
+  # The release build: one part at a time, and 2 parts at a time in a new
+  # order, with the tests of every tier (window and release). CI runs the
+  # dev build on each push (ci.yml), with no tier. The pass `grouped` puts
+  # the small parts in groups that share a paw (PAW_TEST_GROUPS=1): it
+  # reports the parts that depend on the part before, and does not fail the
+  # workflow.
   lua:
-    name: Lua suite (${{ matrix.profile }}, ${{ matrix.order }})
+    name: Lua suite (release, ${{ matrix.order }})
     runs-on: ubuntu-24.04
     timeout-minutes: 90
+    continue-on-error: ${{ matrix.order == 'grouped' }}
     strategy:
       fail-fast: false
       matrix:
-        profile: [dev, release]
-        order: [serial, shuffle]
+        order: [serial, shuffle, grouped]
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
       # install-nix-action v31
       - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
+      # cache v5.1.0
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25
+        with:
+          path: ~/.cache/sccache
+          key: sccache-release-${{ hashFiles('Cargo.lock') }}-${{ github.sha }}
+          restore-keys: |
+            sccache-release-${{ hashFiles('Cargo.lock') }}-
+            sccache-release-
       - name: Run the Lua suite
         shell: bash
         env:
-          PROFILE: ${{ matrix.profile }}
           ORDER: ${{ matrix.order }}
+          SEED: ${{ github.run_number }}
         run: |
-          args=(-j 1)
-          if [[ "$ORDER" == shuffle ]]; then
-            seed=$(( $(date +%s) % 100000 ))
-            printf '%s\n' "$seed" > shuffle-seed.txt
-            args=(-j 4 --shuffle "$seed")
+          args=(--tier all -j 1)
+          if [[ "$ORDER" != serial ]]; then
+            printf '%s\n' "$SEED" > shuffle-seed.txt
+            args=(--tier all -j 2 --shuffle "$SEED")
           fi
-          nix develop -c sh tools/ci-lua.sh "$PROFILE" "${args[@]}"
+          if [[ "$ORDER" == grouped ]]; then
+            export PAW_TEST_GROUPS=1
+          fi
+          nix develop -c sh tools/ci-lua.sh release "${args[@]}"
       # upload-artifact v6
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
-        if: ${{ !cancelled() }}
+        if: always()
         with:
-          name: lua-${{ matrix.profile }}-${{ matrix.order }}
+          name: lua-release-${{ matrix.order }}
           path: |
             target/nextest/lua/junit.xml
             target/test-scratch/suite.out
             shuffle-seed.txt
+          if-no-files-found: ignore
+          retention-days: 14
+
+  # The property tests with 10000 cases each and a new seed each night. A
+  # failure prints the seed and the shrunk case; the file of
+  # proptest-regressions/ that it writes is kept with the logs.
+  properties:
+    name: Property tests (10000 cases)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      # install-nix-action v31
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
+      - name: Run the property tests
+        env:
+          PROPTEST_CASES: '10000'
+          PROPTEST_RNG_SEED: ${{ github.run_number }}
+        run: |
+          echo "proptest seed $PROPTEST_RNG_SEED"
+          nix develop -c cargo nextest run --locked -p paw-core -p paw-scene -p paw-types -p chain-syntax -E 'test(/(^|::)props::/)'
+      # upload-artifact v6
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: failure()
+        with:
+          name: proptest-regressions
+          path: crates/*/proptest-regressions
+          if-no-files-found: ignore
+          retention-days: 14
+
+  # The Rust tests with the ignored ones: the release tier
+  # (#[ignore = "release tier: ..."]) and the hardware tests that skip
+  # themselves on a runner with no device. The MIDI port tests
+  # (midi_ports::) need the ALSA sequencer, which a runner does not have,
+  # and paw-gui is paused: both stay out, as do the quarantined tests of
+  # tests/quarantine.txt.
+  rust-tiers:
+    name: Rust tests (every tier)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      # install-nix-action v31
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
+      # cache v5.1.0
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25
+        with:
+          path: ~/.cache/sccache
+          key: sccache-dev-${{ hashFiles('Cargo.lock') }}-${{ github.sha }}
+          restore-keys: |
+            sccache-dev-${{ hashFiles('Cargo.lock') }}-
+            sccache-dev-
+      - name: Run every Rust test, the ignored ones too
+        shell: bash
+        run: |
+          filter='all() - test(/midi_ports::/)'
+          while IFS=$'\t' read -r id _; do
+            name=${id##* }
+            filter="$filter - test(=$name)"
+          done < <(grep '^paw' tests/quarantine.txt || true)
+          echo "tiers that ran: default, release, hardware with no device (filter: $filter)"
+          nix develop -c cargo nextest run --locked --workspace --exclude paw-gui --run-ignored all --jobs 2 --test-threads 2 -E "$filter"
+
+  # The end-to-end scenarios in their short mode: the first days of each
+  # (tests/tools/e2e.sh, docs/explanation/about-the-e2e-tests.md).
+  e2e:
+    name: End-to-end scenarios (short)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      # install-nix-action v31
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
+      - run: nix develop -c tests/tools/e2e.sh --short
+      # upload-artifact v6
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: failure()
+        with:
+          name: e2e
+          path: target/e2e
           if-no-files-found: ignore
           retention-days: 14

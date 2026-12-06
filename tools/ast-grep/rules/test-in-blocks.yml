@@ -1,0 +1,31 @@
+id: test-in-blocks
+language: Rust
+severity: error
+message: A test holds several old tests in sequence; delete each body whose rule is guarded elsewhere, make it a table row, or keep it as its own test.
+note: A test is judged by its lines and its time with the same rules guarded, not by the count of tests. Three or more bare blocks `{ ... }` in a test are old tests put in sequence.
+files:
+  - crates/**/*.rs
+  - extensions/**/*.rs
+  - tests/harness/**/*.rs
+ignores:
+  - crates/paw-gui/**
+rule:
+  kind: expression_statement
+  has:
+    kind: block
+  nthChild:
+    position: 3
+    ofRule:
+      kind: expression_statement
+      has:
+        kind: block
+  inside:
+    kind: block
+    inside:
+      kind: function_item
+      follows:
+        kind: attribute_item
+        regex: '^#\[test\]$'
+        stopBy:
+          not:
+            kind: attribute_item

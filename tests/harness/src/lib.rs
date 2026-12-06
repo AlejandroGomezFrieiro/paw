@@ -12,6 +12,7 @@
 // waits for, as a test does.
 #![expect(clippy::print_stderr, reason = "test code: the harness of the suite prints to the terminal of the run")]
 
+use std::collections::HashSet;
 use std::env;
 use std::fs::{self, File, OpenOptions};
 use std::io::{ErrorKind, Write as _};
@@ -34,6 +35,24 @@ const HARNESS: &str = "PAW_TEST_HARNESS";
 /// The words of `tests/tools/suite.sh only`, one on each line. A test runs
 /// when its name holds one of them.
 const WORDS: &str = "PAW_TEST_WORDS";
+
+/// Set to 1 by the person who runs the suite, or by the nightly `grouped`
+/// job of `.github/workflows/extended-tests.yml`: the parts that are not in
+/// `ALONE` run in groups that share one paw. Not set: each part runs in a
+/// paw of its own.
+const GROUPS: &str = "PAW_TEST_GROUPS";
+
+/// The file in the folder of a group that names its parts, one on each
+/// line. `tests/tools/suite.sh` finds the groups by it.
+const GROUP_MARKER: &str = "group-parts";
+
+/// The parts that run in a paw of their own when the parts run in groups,
+/// one on each line (`#` starts a line of text).
+const ALONE: &str = include_str!("../alone.txt");
+
+/// The most parts of one group. A paw takes about 1.6 s to start, and the
+/// tests of a small part take less than 1 s.
+const GROUP_SIZE: usize = 8;
 
 /// The plugin folders of `tests/tools/suite.sh plugins`. When it is set,
 /// each paw scans the plugins that tests/tools/env.sh gives it.
@@ -76,6 +95,7 @@ pub struct Suite {
     root: PathBuf,
     scratch: PathBuf,
     words: Option<String>,
+    groups: bool,
     with_plugins: bool,
     memory_kb: Result<u64, String>,
     slots: Slots,
@@ -104,22 +124,26 @@ impl Suite {
             root,
             scratch,
             words,
+            groups: env::var_os(GROUPS).is_some_and(|value| value == "1"),
             with_plugins: env::var_os(WITH_PLUGINS).is_some_and(|folders| !folders.is_empty()),
             memory_kb: memory_from(env::var(MEMORY).ok().as_deref()),
             slots: Slots::from_env(),
         }
     }
 
-    /// The parts of the suite, in the order of tests/suite.lua. With words,
-    /// a paw loads the test files and gives only the parts that hold a
-    /// test whose name holds a word.
+    /// The tests of the run: the parts of the suite, in the order of
+    /// tests/suite.lua. With words, a paw loads the test files and gives
+    /// only the parts that hold a test whose name holds a word. With
+    /// `PAW_TEST_GROUPS=1` and no words, a test is a part of `ALONE`, or a
+    /// group of other parts that share a paw (`grouped`).
     ///
     /// # Errors
     ///
     /// The message of a paw that did not list the parts, for example a
     /// binary that is older than the runtime.
-    pub fn parts(&self) -> Result<Vec<String>, String> {
+    pub fn tests(&self) -> Result<Vec<String>, String> {
         match &self.words {
+            None if self.groups => Ok(grouped(parts_in(&self.root), ALONE)),
             None => Ok(parts_in(&self.root)),
             Some(words) => self.parts_with(words),
         }
@@ -159,8 +183,9 @@ impl Suite {
         }
     }
 
-    /// Run the tests of `part`: the pass on the manual clock, then the live
-    /// pass when the part has live tests. The output of both is in
+    /// Run the tests of `part`, a part or a group of parts with a space
+    /// between them: the pass on the manual clock, then the live pass when
+    /// the part has live tests. The output of both is in
     /// `<scratch>/parts/<part>/suite.out`.
     ///
     /// # Errors
@@ -170,7 +195,12 @@ impl Suite {
     pub fn run(&self, part: &str) -> Result<(), String> {
         // The slot holds for both passes: a part runs one paw at a time.
         let _slot = self.slots.take()?;
-        let scratch = self.fresh_folder(&format!("parts/{}", folder_name(part)))?;
+        let scratch = self.fresh_folder(&format!("parts/{}", group_folder_name(part)))?;
+        if part.contains(char::is_whitespace) {
+            let marker = scratch.join(GROUP_MARKER);
+            fs::write(&marker, part.split_whitespace().collect::<Vec<_>>().join("\n") + "\n")
+                .map_err(|error| format!("cannot write {}: {error}", marker.display()))?;
+        }
         let out = scratch.join("suite.out");
         let manual = self.pass(part, &scratch, &out, Pass::Manual)?;
         let printed = fs::read_to_string(&out).unwrap_or_default();
@@ -257,6 +287,7 @@ impl Suite {
             .as_fd()
             .try_clone_to_owned()
             .map_err(|error| format!("cannot copy the error output: {error}"))?;
+        paw_test_support::sealed::seal_terminal(&mut command);
         command
             .env_remove("PAW_TEST_LIST")
             .env("PAW_TEST_SCRATCH", scratch)
@@ -443,6 +474,34 @@ fn names(dir: &Path, folders: bool) -> Vec<String> {
     out
 }
 
+/// The tests of a run in groups: each part of the list `alone` (one part on
+/// each line), then the other parts in their order, in groups of up to
+/// `GROUP_SIZE` parts with a space between them. A part of the list that
+/// the checkout does not have makes no test.
+fn grouped(parts: Vec<String>, alone: &str) -> Vec<String> {
+    let alone: HashSet<&str> = alone
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty() && !line.starts_with('#'))
+        .collect();
+    let (mut tests, shared): (Vec<String>, Vec<String>) =
+        parts.into_iter().partition(|part| alone.contains(part.as_str()));
+    tests.extend(shared.chunks(GROUP_SIZE).map(|group| group.join(" ")));
+    tests
+}
+
+/// The name of the scratch folder of a part, or of a group: the folder of
+/// its first part, and the number of the other parts. A socket path under
+/// it must fit in 108 bytes.
+fn group_folder_name(test: &str) -> String {
+    let mut parts = test.split_whitespace();
+    let first = folder_name(parts.next().unwrap_or_default());
+    match parts.count() {
+        0 => first,
+        more => format!("{first}-and-{more}-more"),
+    }
+}
+
 /// The name of the scratch folder of a part: its path with each character
 /// that is not a letter or a digit as `-`.
 fn folder_name(part: &str) -> String {
@@ -516,6 +575,77 @@ mod tests {
                 "extensions/doctor/",
                 "extensions/utau/"
             ]
+        );
+    }
+
+    #[test]
+    fn the_parts_that_are_not_alone_share_a_paw_in_groups_of_eight_in_their_order() {
+        let parts: Vec<String> = (1..=11).map(|n| format!("tests/p{n:02}.lua")).collect();
+        let alone = "# a line of text\ntests/p03.lua\n\n extensions/gone/ \ntests/p10.lua\n";
+        assert_eq!(
+            grouped(parts, alone),
+            [
+                "tests/p03.lua",
+                "tests/p10.lua",
+                "tests/p01.lua tests/p02.lua tests/p04.lua tests/p05.lua tests/p06.lua tests/p07.lua tests/p08.lua tests/p09.lua",
+                "tests/p11.lua",
+            ]
+        );
+    }
+
+    #[test]
+    fn a_group_keeps_its_files_in_the_folder_of_its_first_part() {
+        assert_eq!(group_folder_name("tests/zip.lua"), "tests-zip-lua");
+        assert_eq!(
+            group_folder_name("tests/zip.lua extensions/drums/ tests/cues.lua"),
+            "tests-zip-lua-and-2-more"
+        );
+    }
+
+    #[test]
+    fn each_paw_has_the_terminal_language_and_time_zone_of_every_machine_whatever_the_caller_has() {
+        let dir = tempfile::tempdir().expect("a scratch folder");
+        let suite = Suite {
+            root: dir.path().to_path_buf(),
+            scratch: dir.path().to_path_buf(),
+            words: None,
+            groups: false,
+            with_plugins: false,
+            memory_kb: Ok(4_000_000),
+            slots: Slots::from_env(),
+        };
+        let out = dir.path().join("suite.out");
+        let command = suite
+            .paw(dir.path(), &out, Pass::Manual, Some("tests/a.lua"))
+            .expect("a paw command");
+        let mut envs: Vec<(String, Option<String>)> = command
+            .get_envs()
+            .filter(|(name, _)| {
+                ["TERM", "COLORTERM", "LANG", "LC_ALL", "TZ", "NO_COLOR", "DISPLAY"]
+                    .iter()
+                    .any(|wanted| name == wanted)
+            })
+            .map(|(name, value)| {
+                (
+                    name.to_string_lossy().into_owned(),
+                    value.map(|value| value.to_string_lossy().into_owned()),
+                )
+            })
+            .collect();
+        envs.sort();
+        let given = |value: &str| Some(value.to_owned());
+        assert_eq!(
+            envs,
+            [
+                ("COLORTERM".to_owned(), given("truecolor")),
+                ("DISPLAY".to_owned(), None),
+                ("LANG".to_owned(), given("C.UTF-8")),
+                ("LC_ALL".to_owned(), given("C.UTF-8")),
+                ("NO_COLOR".to_owned(), None),
+                ("TERM".to_owned(), given("xterm-256color")),
+                ("TZ".to_owned(), given("UTC")),
+            ],
+            "the variables that the paw gets, set or removed, not those of the caller"
         );
     }
 

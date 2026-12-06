@@ -11,6 +11,11 @@
 # of a built paw stale.
 #
 #   tools/stamp.sh [ROOT]
+#
+# The hash is the same in each locale: the list of files is sorted in the
+# C locale, so a run of tests/tools/env.sh (LC_ALL=C.UTF-8) and a build in
+# the shell of a person (tools/bin/cargo) give the same stamp.
+export LC_ALL=C
 root=${1:-$(cd "$(dirname "$0")/.." && pwd)}
 cd "$root" && git rev-parse --show-toplevel > /dev/null || exit 1
 hash_of() {

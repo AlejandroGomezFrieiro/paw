@@ -1,0 +1,34 @@
+id: test-in-blocks
+valid:
+  - |
+    #[test]
+    fn two_blocks_and_a_loop() {
+        { a(); }
+        { b(); }
+        if x { c(); } else { d(); }
+        for case in CASES { check(case); }
+        unsafe { e(); }
+    }
+  - |
+    fn a_helper_is_not_a_test() {
+        { a(); }
+        { b(); }
+        { c(); }
+    }
+invalid:
+  - |
+    #[test]
+    fn three_old_tests() {
+        let x = 1;
+        { assert_eq!(x, 1); }
+        { assert_eq!(x, 1); }
+        { assert_eq!(x, 1); }
+    }
+  - |
+    #[test]
+    #[ignore = "quarantine: the fix"]
+    fn three_old_tests_under_another_attribute() {
+        { a(); }
+        { b(); }
+        { c(); }
+    }

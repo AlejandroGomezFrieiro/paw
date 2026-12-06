@@ -32,7 +32,7 @@ local function run_fixture(files, env, words)
   end
   -- The child gets folders of its own, and none of the settings of this run.
   local vars = {
-    "env -u PAW_TEST_PART -u PAW_TEST_LIST -u PAW_TEST_LIVE -u PAW_TEST_REPEAT -u PAW_TEST_SHUFFLE -u PAW_BLESS",
+    "env -u PAW_TEST_PART -u PAW_TEST_LIST -u PAW_TEST_LIVE -u PAW_TEST_REPEAT -u PAW_TEST_SHUFFLE -u PAW_TEST_TIERS -u PAW_BLESS",
     "PAW_TEST_FIXTURE='" .. dir .. "'",
     "HOME='" .. dir .. "/home'",
   }
@@ -126,10 +126,64 @@ test("PAW_TEST_PART runs the tests of one part, and names the live tests it leav
   eq(printed:match("live tests: %d+"), "live tests: 1", "the live tests for the live pass")
 end)
 
+test("PAW_TEST_PART with several parts runs each of them in one paw, with the leak check of each", function()
+  local files = {
+    ["a.lua"] = TWO_PARTS["a.lua"],
+    ["b.lua"] = TWO_PARTS["b.lua"],
+    ["c.lua"] = 'local T = ...\nT.test("a test of part c", function() end)\n',
+  }
+  local printed, passed = run_fixture(files, { PAW_TEST_PART = "<dir>/a.lua <dir>/c.lua" })
+  eq(passed, true, printed)
+  for _, line in ipairs({ "ok    a test of part a", "ok    a test of part c" }) do
+    eq(printed:find(line, 1, true) ~= nil, true, line .. " in: " .. printed)
+  end
+  local checked = {}
+  for part in printed:gmatch("ok    [^\n]*/(%a)%.lua leaves no state behind") do
+    checked[#checked + 1] = part
+  end
+  eq(checked, { "a", "c" }, "the parts that the leak check names")
+  eq(printed:find("part b", 1, true), nil, "the test of the part that is not named: " .. printed)
+end)
+
+test("a test with a tier is skipped and counted by default, and runs when its tier is on", function()
+  local files = {
+    ["a.lua"] = 'local T = ...\nT.test("a default test", function() end)\n'
+      .. 'T.test("a test of the window", function() end, { tier = "window" })\n'
+      .. 'T.test("a test before a release", function() end, { tier = "release" })\n',
+  }
+  local printed, passed = run_fixture(files)
+  eq(passed, true, printed)
+  eq(printed:find("a test of the window", 1, true), nil, "the window test in the default run: " .. printed)
+  for _, line in ipairs({
+    "ok    a default test",
+    "tier window: 1 tests skipped (tests/tools/suite.sh --tier window)",
+    "tier release: 1 tests skipped (tests/tools/suite.sh --tier release)",
+  }) do
+    eq(printed:find(line, 1, true) ~= nil, true, line .. " in: " .. printed)
+  end
+  printed, passed = run_fixture(files, { PAW_TEST_TIERS = "window" })
+  eq(passed, true, printed)
+  eq(printed:find("ok    a test of the window", 1, true) ~= nil, true, "the window test with its tier on: " .. printed)
+  eq(printed:find("a test before a release", 1, true), nil, "the release test with only the window tier: " .. printed)
+  printed, passed = run_fixture(files, { PAW_TEST_TIERS = "all" })
+  eq(printed:find("ok    a test before a release", 1, true) ~= nil, true, "the release test with all: " .. printed)
+  printed, passed = run_fixture(files, { PAW_TEST_TIERS = "nightly" })
+  eq(passed, false, "an unknown tier")
+  eq(printed:find("PAW_TEST_TIERS names the tier nightly", 1, true) ~= nil, true, printed)
+  printed, passed = run_fixture({ ["a.lua"] = 'local T = ...\nT.test("x", function() end, { tier = "gui" })\n' })
+  eq(passed, false, "a test with an unknown tier")
+  eq(printed:find('the test "x" has the tier gui', 1, true) ~= nil, true, printed)
+end)
+
 test("a part with no test file fails the run, and names the part", function()
-  local printed, passed = run_fixture(TWO_PARTS, { PAW_TEST_PART = "<dir>/c.lua" })
+  local printed, passed = run_fixture(TWO_PARTS, { PAW_TEST_PART = "<dir>/a.lua <dir>/c.lua" })
   eq(passed, false, "the run fails")
   eq(printed:find("c.lua, and no test file is in that part", 1, true) ~= nil, true, printed)
+end)
+
+test("each test gives its wall time in milliseconds", function()
+  local printed = run_fixture(TWO_PARTS, { PAW_TEST_PART = "<dir>/b.lua" })
+  eq(printed:match("ok    a test of part b %[%d+ ms%]\n") ~= nil, true, printed)
 end)
 
 test("the list gives each part that has a test of the words, and runs no test", function()
@@ -245,12 +299,22 @@ end)
 test("the harness lists the parts of the runner", function()
   if not harness then return "the run did not start from the harness of nextest" end
   -- With no words, the list reads the folders and starts no paw.
-  local printed = run_harness("env -u PAW_TEST_IN_SUITE -u PAW_TEST_WORDS", "--list --format terse")
-  local listed = {}
-  for part in printed:gmatch("([^\n]+): test\n") do
-    listed[#listed + 1] = part
+  local function listed(groups)
+    local printed =
+      run_harness("env -u PAW_TEST_IN_SUITE -u PAW_TEST_WORDS PAW_TEST_GROUPS=" .. groups, "--list --format terse")
+    local parts = {}
+    for test in printed:gmatch("([^\n]+): test\n") do
+      for part in test:gmatch("%S+") do
+        parts[#parts + 1] = part
+      end
+    end
+    return parts
   end
-  eq(listed, T.parts(), "the parts of the harness and of tests/suite.lua")
+  eq(listed(0), T.parts(), "the parts of the harness and of tests/suite.lua")
+  local in_groups, parts = listed(1), T.parts()
+  table.sort(in_groups)
+  table.sort(parts)
+  eq(in_groups, parts, "each part once in the tests of a run in groups")
 end)
 
 test("tests/tools/run.sh refuses to start inside a paw that run.sh started", function()
@@ -262,13 +326,52 @@ test("tests/tools/run.sh refuses to start inside a paw that run.sh started", fun
 end)
 
 test("tests/tools/suite.sh refuses to start inside a run of the suite", function()
-  -- A paw of the suite has PAW_TEST_IN_SUITE: a test that starts the suite
-  -- again would start paw processes without end. The limit on processes
-  -- stops the machine from a flood if the guard goes. Linux counts the
-  -- threads of this user against it: the threads of now and 200 more.
-  local pipe = io.popen([[bash -c 'ulimit -u $(( $(ps -u "$(id -u)" -L --no-headers | wc -l) + 200 )) &&
+  local flood_limit = '$(( $(ps -u "$(id -u)" -L --no-headers | wc -l) + 1000 ))'
+  local pipe = io.popen([[bash -c 'ulimit -u ]] .. flood_limit .. [[ &&
       PAW_TEST_IN_SUITE=1 tests/tools/suite.sh only x' 2>&1; echo "exit $?" ]])
   local printed = pipe:read("*a")
   pipe:close()
   eq(printed, "suite.sh: the suite does not start inside a run of the suite\nexit 2\n", "what it printed")
 end)
+
+test("each run has the terminal, the language and the time zone of every machine, and no display", function()
+  local want = {
+    TERM = "xterm-256color",
+    COLORTERM = "truecolor",
+    LANG = "C.UTF-8",
+    LC_ALL = "C.UTF-8",
+    TZ = "UTC",
+  }
+  for name, value in pairs(want) do
+    eq(os.getenv(name), value, name)
+  end
+  for _, name in ipairs({ "NO_COLOR", "DISPLAY", "WAYLAND_DISPLAY", "XAUTHORITY" }) do
+    eq(os.getenv(name), nil, name)
+  end
+end)
+
+test(
+  "the tests on the clock of the tests have 30 s of processor time for each call of Lua, and a loop stops",
+  function()
+    if not T.manual then return "the live pass runs on the wall clock" end
+    eq(paw.opt.lua_limit, 30000, "paw.opt.lua_limit")
+    T.fresh()
+    local kind = {
+      serialize = function(data) return data end,
+      deserialize = function(stored) return stored end,
+      create = function() return { scenes = 1 } end,
+      compile = function()
+        return { sound = { kind = "midi", notes = { { start = 0, length = 1, pitch = 60 } } }, length = 1 }
+      end,
+    }
+    paw.kinds.define("clip", "runaway", kind)
+    T.after(function() paw.kinds.remove("clip", "runaway") end)
+    local clip = paw.clip_kinds.add(paw.add_part({ name = "Loop" }), "runaway", {})
+    kind.compile = function()
+      while true do
+      end
+    end
+    paw.kinds.define("clip", "runaway", kind)
+    T.fails(function() clip:set_data({ scenes = 2 }) end, "ran for more than 0.05 s", "a compile that does not return")
+  end
+)

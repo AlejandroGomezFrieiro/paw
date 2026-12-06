@@ -6,24 +6,88 @@ the page in the dev shell (`nix develop`).
 ## Read the checks on GitHub
 
 Open **Actions** to see the checks for a commit. The **CI** workflow runs
-`nix flake check` and the Lua suite on a dev build. Open a failed job to
-read its log. Download `lua-suite` from **Artifacts** to read the full
-suite output and the JUnit report.
+`nix flake check` and the Lua suite on a dev build. The runner has 4
+processor cores, so the suite runs 2 parts at a time, in the order of a
+seed, and the seed is the number of the run. Open a failed job to read its
+log. Download `lua-suite` from **Artifacts** to read the full suite
+output, the JUnit report and `shuffle-seed.txt`.
+
+To run the suite on your machine as CI runs it, give the seed and the
+cores of a runner. For example, for seed `12345`, run:
+
+```sh
+PAW_SUITE_CPUS=0-3 sh tools/ci-lua.sh dev -j 2 --shuffle 12345
+```
 
 Open **Cargo on Linux** to check that Cargo installs `paw` from Git on
 Ubuntu 24.04 x86-64 without Nix. The job checks the version and starts
 paw from outside the checkout. Cargo installs the executable, not the
 bundled extensions or the manual. GitHub release builds use Nix instead.
 
-To check dev and release builds in both orders, open **Extended tests**
-and choose **Run workflow**. GitHub also runs it every night. If a
-shuffled run fails, read `shuffle-seed.txt` in the artifact for that job.
-Check out the run's commit and use the same build and seed in the dev
-shell. For example, for seed `12345` on a release build, run:
+**Extended tests** runs every night, and you can start it with **Run
+workflow**. It runs these jobs:
+
+- The Lua suite on a release build, with the tests of every tier, one
+  part at a time, and 2 parts at a time in the order of a seed. If the
+  shuffled run fails, read `shuffle-seed.txt` in the artifact for that
+  job, check out the run's commit and run
+  `PAW_SUITE_CPUS=0-3 sh tools/ci-lua.sh release --tier all -j 2 --shuffle <seed>`.
+- The same suite with the small parts in groups (`PAW_TEST_GROUPS=1`). A
+  failure there names a test file that depends on the part before it, and
+  the workflow still passes.
+- Every Rust test except those of the paused window, with the ignored
+  tests of the release and hardware tiers
+  (`cargo nextest run --run-ignored all`). The quarantined tests and the
+  MIDI port tests stay out.
+- The property tests with 10000 cases each, and the number of the run as
+  the seed. The log prints the seed, and the job keeps the files of
+  `proptest-regressions/` that a failure writes.
+- The end-to-end scenarios in their short mode (see
+  [Run the end-to-end scenarios](#run-the-end-to-end-scenarios)).
+
+## Run the tests of a tier
+
+Some tests are too slow or need too much of the machine for each commit,
+so they belong to a tier. The default run of the suite, the merge check
+and CI on each push skip them, and **Extended tests** runs them each night
+and before a release. Paw has these tiers:
+
+| Tier | What goes in it |
+| --- | --- |
+| `window` | Lua tests of paths that only the graphical window uses, while work on the window is paused |
+| `release` | Lua and Rust tests that use real REAPER, real plugins or the full lessons of the tutor |
+| hardware | Rust tests that need an audio or MIDI device |
+
+A test file says its tier itself, so the tiers hold only the tests that
+their authors gave a tier. On GitHub, **Extended tests** runs the hardware
+tests that skip themselves when the runner has no device. It doesn't run
+the MIDI port tests (`midi_ports::`), because they need the ALSA
+sequencer, which the runner doesn't have. Run them on your machine with
+`cargo nextest run -p paw-engine --run-ignored all -E 'test(/midi_ports::/)'`.
+
+To put a Lua test in a tier, give it `tier` in its options:
+
+```lua
+T.test("the tutor's lessons run to their end", function()
+  -- ...
+end, { tier = "release" })
+```
+
+A Rust test of a tier has an ignore with the name of its tier, such as
+`#[ignore = "release tier: loads real plugins"]`.
+
+The end of the suite's output says how many tests each tier skipped. To
+run them too, give `--tier`:
 
 ```sh
-sh tools/ci-lua.sh release -j 4 --shuffle 12345
+tests/tools/suite.sh --tier window
+tests/tools/suite.sh --tier release
+tests/tools/suite.sh --tier all
 ```
+
+`--tier` sets `PAW_TEST_TIERS`, which a run of nextest also reads. A tier
+that paw doesn't know is an error. To run the ignored Rust tests of a
+crate, run `cargo nextest run -p <crate> --run-ignored all`.
 
 ## Run the Lua suite
 
@@ -49,6 +113,9 @@ needs no build.
 
 The suite writes its full output to `target/test-scratch/suite.out`, and
 the output of each part to `target/test-scratch/parts/<part>/suite.out`.
+Each line of a test ends with its wall time, for example
+`ok    a test [12 ms]`, and at the end the suite names the five slowest
+tests.
 A part is a test file of `tests/`, or all the test files of one extension.
 cargo-nextest runs the suite, and it writes
 `target/nextest/lua/junit.xml`, which lists each part with its result and
@@ -59,9 +126,15 @@ The tests never use your own files or plugins. Each test run gets a scratch
 home folder and empty plugin folders under `target/test-scratch`, so your
 plugins, your settings and your Wine prefix stay untouched. The run also
 gets its own folder for sockets and a user name that isn't yours, so a test
-can't reach a paw that you have open. To run paw by
+can't reach a paw that you have open. The terminal, the language and the
+time zone are the same on each machine (`TERM=xterm-256color`,
+`COLORTERM=truecolor`, `LANG` and `LC_ALL` `C.UTF-8`, `TZ=UTC`), and the
+run has no `NO_COLOR` and no display, so a test gives the same result in
+your terminal, on CI and in the Nix build. To run paw by
 hand in the same setup, use `tests/tools/run.sh` in place of `paw`, for
 example `tests/tools/run.sh --clean --no-plugins -l tools/apidoc.lua check`.
+A paw that you start with `run.sh` keeps your `TERM`, `COLORTERM` and
+`NO_COLOR`, so it draws as your terminal can.
 
 `tests/suite.lua` is the runner and the helpers (`T`). The tests of the
 core are in `tests/<area>.lua`, and the tests of an extension are beside
@@ -100,6 +173,22 @@ parts at a time, give `-j` and a number from 1 to 4 before the other
 words: `tests/tools/suite.sh -j 1` runs the parts one after the other.
 The `plugins` run works the same way. Each part also gets the plugin
 folders of the dev shell, and paw scans them when it starts.
+
+Each part runs in a paw of its own by default. To make a run of all the
+tests faster, set `PAW_TEST_GROUPS=1`, and the small parts share a paw,
+because the start of a paw takes about 1.6 seconds and the tests of a
+small part take less than a second. Groups are opt-in until the test files
+that depend on the part before them are fixed.
+
+In a run with groups, the parts in `tests/harness/alone.txt` run in a paw of
+their own, and the other parts run in groups of up to 8, in the order of
+their names. Between two parts of a group, the runner puts back what the
+tests changed and checks for leaks, as it does at the end of a part, and
+`--shuffle` changes the order of the parts and of their tests in the
+group. The name of a group in the report of nextest lists its parts. When
+a part of a group takes 3 seconds or more, the suite says
+`SLOW IN A GROUP` at the end: add that part to `tests/harness/alone.txt`.
+A run with `only` runs each part alone.
 
 The profiles `lua` and `lua-one` of `.config/nextest.toml` hold these
 numbers, and the test group `lua` lets no more than four parts run at a
@@ -152,7 +241,11 @@ It uses the binary of `PAW_TEST_BIN`, or `target/debug/paw`. Run it
 from `tests/tools/suite.sh` when you can, because only the suite checks
 the stamp and builds paw.
 
-On a machine that other people or programs use, give a smaller `-j`, so
+On a machine of 12 processor cores or more, the suite runs on a third of
+the cores, so that the builds keep the rest. On a smaller machine, it runs
+on all of them. To choose the cores, set `PAW_SUITE_CPUS` to a list that
+`taskset` takes, for example `PAW_SUITE_CPUS=0-3`. On a machine that other
+people or programs use, give a smaller `-j`, so
 that the suite leaves some processor cores free. The load doesn't change
 the result of a test, because the tests move the clock and the audio
 themselves. Only the few live tests run on the wall clock, and they check
@@ -285,6 +378,20 @@ below keep a test independent of the tests that ran before it:
 - Put back with `T.after` what the test changes outside the project, for
   example the MIDI test ports or the audio engine.
 
+## Make the suite smaller without hiding tests
+
+A smaller suite has fewer lines of test code and takes less time, and it
+still guards the same rules. The count of tests is not the measure. To make
+the suite smaller, follow these rules:
+
+- Delete a test when another test already guards its rule.
+- Turn tests that differ only in their input into the rows of one table.
+- Don't put old tests in sequence inside one test. The rule `testlint` of
+  `tools/lint.lua` refuses a Lua test with three or more `do ... end`
+  blocks at the top of its body, or with a call of `option.restore`, and
+  `tools/rustlint.sh` refuses a Rust `#[test]` with three or more bare
+  blocks `{ ... }`. The message says what to do instead.
+
 ## Check the screen with golden files
 
 A golden file holds the screen as a person read and accepted it. A test
@@ -339,6 +446,12 @@ tests. Follow these rules when you write a test:
   index or the compiles of a clip. To measure a speed, write a script in
   `bench/`, for example `bench/heavy.lua`, which reports the processor
   time with the load of the machine and does not fail.
+- Don't rely on the time limit of Lua. On the clock of the tests, the
+  suite sets `paw.opt.lua_limit` to 30 seconds of processor time, because
+  one call of a long test can use more than the 2 seconds that paw gives by
+  default. A loop that never ends still fails with a clear error. A test
+  of the limit sets it itself. A shorter limit inside a call, such as the
+  limit of a kind of clip's `compile`, still holds.
 - Wait for an event or a state, not for a time. `T.until_` waits for a
   condition, `T.next_block` for the audio blocks, and `T.until_beat` for
   the playhead. Don't call `api.sleep` or `paw.wait` to let time pass. In
@@ -556,7 +669,8 @@ with no change, the hashes don't fit your machine, so don't run
 ## Run the end-to-end scenarios
 
 The end-to-end scenarios act as a person who works on a song for many
-days. Run them only for the release check before a tag, and run
+days. The **Extended tests** workflow runs the short mode every night. Run
+them yourself only for the release check before a tag, and run
 the Lua suite to test a change. The suite and the default
 `nix flake check` do not run the scenarios. Their design is in
 [About the end-to-end scenarios](../explanation/about-the-e2e-tests.md).
@@ -642,7 +756,11 @@ Run `nix flake check`, which builds paw and runs the following checks:
 
 - The Rust tests that need no display, audio device or Lua suite, with
   cargo-nextest. They must pass, and a test fails when its output is not
-  the same as the saved file in a `snapshots/` folder.
+  the same as the saved file in a `snapshots/` folder. The tests of
+  `crates/paw-tui/tests/remote.rs` and `safety.rs` don't run there. They
+  start paw processes and wait for them on the wall clock, for example 3.5
+  seconds before a kill, so in the build, with 2 cores, their result would
+  depend on the load. The `gate` profile runs them.
 - Clippy with `--deny warnings`, which fails on a finding of the lints in
   `Cargo.toml`. A module that still has findings says so with
   `#![expect(clippy::<lint>, reason = "debt: pay down")]`. When you fix the

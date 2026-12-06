@@ -55,6 +55,8 @@ local REASON_TREE = {
   ["tools/lint/zoom-allowed.txt"] = "# a comment\nextensions/ext/lua/old.lua 1\n",
   ["extensions/ext/lua/old.lua"] = "local x = b * gui.zoom\n",
 }
+local BUNDLE = "a test holds several old tests in sequence; delete each body whose rule is guarded elsewhere,"
+  .. " make it a table row, or keep it as its own test"
 local RULE_CASES = {
   { "a rule that is not named is not run", "write", "reason", REASON_TREE, "" },
   {
@@ -296,6 +298,22 @@ local RULE_CASES = {
         .. " (its binary id and name, a tab, the fix)",
       "tests/quarantine.txt: the Rust test model::a_test_with_no_ignore has no "
         .. '#[ignore = "quarantine: <the fix>"]: give it one, or remove its line',
+    }, "\n"),
+  },
+  {
+    "testlint: a test that holds old tests in do blocks or between restores of the options fails",
+    "testlint",
+    "testlint-bundle",
+    {
+      ["tools/lint/testlint-allowed.txt"] = "",
+      ["tests/blocks.lua"] = "local T = ...\nT.test('three', function()\n  do a() end\n  do b() end\n  do c() end\nend)\n"
+        .. "T.test('loops', function()\n  for i = 1, 2 do a() end\n  while b() do end\n  do c() end\n  do d() end\nend)\n"
+        .. "T.test('by name', body)\nlocal function helper()\n  do a() end\n  do b() end\n  do c() end\nend\n",
+      ["tests/restore.lua"] = "local T = ...\nT.test('two', function()\n  a()\n  paw.option.restore(start)\n  b()\nend)\n",
+    },
+    table.concat({
+      "tests/blocks.lua: 1 of `do blocks in a test`, 0 allowed: " .. BUNDLE,
+      "tests/restore.lua: 1 of `option.restore in a test`, 0 allowed: " .. BUNDLE,
     }, "\n"),
   },
 }
