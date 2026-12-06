@@ -17,7 +17,7 @@ paw does its work in turns, and each turn runs the same steps in the same order.
     4. paw closes the undo step. The edits of the turn are one step.
 6. **Wait.** paw waits until a message comes, work in the background ends, or the next timer is due. Each background job wakes paw when it ends. While a plugin window is open or a plugin asks for a call, paw also takes a turn about 60 times a second. When nothing is due and nothing runs, paw sleeps until something happens.
 
-After a turn that changed the screen, paw draws it again on each terminal.
+After a turn that changed the screen, paw draws it again on each terminal. paw lays out the windows and draws their edges. A view draws only a window that changed, and the other windows keep their cells (see [A stamp for each window](lua-views.md#a-stamp-for-each-window)).
 
 ## What follows from the order
 

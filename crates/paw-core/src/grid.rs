@@ -144,6 +144,28 @@ pub struct KeptCells {
     cells: Vec<Cell>,
 }
 
+impl KeptCells {
+    /// Where the cells were kept from.
+    pub fn rect(&self) -> Rect {
+        self.rect
+    }
+
+    /// The first cell, row by row, where `self` and `other` differ, out of
+    /// the rectangles `skip`: its column and row on the screen, and the
+    /// cell of each. None when they are the same there, or when they are
+    /// kept from two rectangles.
+    pub fn first_difference(&self, other: &KeptCells, skip: &[Rect]) -> Option<((i32, i32), Cell, Cell)> {
+        if self.rect != other.rect {
+            return None;
+        }
+        let width = self.rect.w.max(1);
+        self.cells.iter().zip(&other.cells).zip(0..).find_map(|((mine, theirs), i): ((&Cell, &Cell), i32)| {
+            let (x, y) = (self.rect.x + i % width, self.rect.y + i / width);
+            (mine != theirs && !skip.iter().any(|r| r.contains(x, y))).then_some(((x, y), *mine, *theirs))
+        })
+    }
+}
+
 /// A part of the screen that moves on its own while the song plays (the
 /// playhead, a meter, the status line), drawn again by itself between whole
 /// frames ([`Grid::live_restore`]). It keeps what its cells held before it
@@ -406,6 +428,16 @@ impl Grid {
         }
         self.written.mark_span(rect.y, rect.h);
         true
+    }
+
+    /// The live part `index` of this frame as two kept areas: the cells
+    /// under it before it was drawn, and the cells that it drew. A window
+    /// that the kernel keeps puts its live parts back from them
+    /// (`crate::compose`).
+    pub fn live_part(&self, index: usize) -> Option<(KeptCells, KeptCells)> {
+        let part = self.live.get(index)?;
+        let kept = |cells: &[Cell]| KeptCells { rect: part.rect, cells: cells.to_vec() };
+        Some((kept(&part.under), kept(&part.drawn)))
     }
 
     /// A live part is about to be drawn over `area`: keep what is under it.

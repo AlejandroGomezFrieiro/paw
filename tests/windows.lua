@@ -170,6 +170,21 @@ test(
   end
 )
 
+test("a size that is a fraction and a share with a field of a view's own still lay the screen out", function()
+  start()
+  if not paw.ui.views:get("shares") then
+    paw.ui.view("shares", {
+      render = function(_, buf) buf:text(0, 0, "shares") end,
+      share = { most = 0.9, mine = "a field that the layout does not read" },
+    })
+  end
+  sized(function() keys(":vs shares<CR>") end)
+  L.find(paw.ui.layout, "shares").size = 12.5
+  eq(rects().shares.w, 12, "the size is floored")
+  eq(T.screen(W, H):find("shares", 1, true) ~= nil, true, "the frame draws")
+  reset()
+end)
+
 test("splits, empty windows, closing, only, and :q closing a window before it quits", function()
   start()
   local quits = 0

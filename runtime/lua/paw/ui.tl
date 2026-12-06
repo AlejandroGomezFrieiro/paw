@@ -680,216 +680,75 @@ function M.focus_next(step?: integer)
   if win then L.enter(win) end
 end
 
--- Sizes along a node: a child with a `size` gets that many cells, the rest
--- share what is left by weight, a child below its `min` given that much and
--- the rest shared again among the others. With no child left to share, the
--- last one takes what is left.
-local function shares(children: {Node}, total: integer): {integer}
-  local flexible: boolean
-  for _, child in ipairs(children) do
-    if not child.size then flexible = true end
-  end
-  local grow = not flexible and children[#children]
-  local function size_of(child: Node): integer return child ~= grow and child.size or nil end
-  local fixed = 0
-  for _, child in ipairs(children) do fixed = fixed + (size_of(child) or 0) end
-  local spare = math.max(0, total - fixed)
-  local sizes: {integer} = {}
-  for _ = 1, #children do
-    local weights: number = 0
-    local left = spare
-    for i, child in ipairs(children) do
-      if size_of(child) then sizes[i] = size_of(child) elseif sizes[i] then left = left - sizes[i] else weights = weights + (child.weight or 1) end
-    end
-    local grew = false
-    local weight_seen: number = 0
-    for i, child in ipairs(children) do
-      if not size_of(child) and not sizes[i] then
-        -- Round cumulatively, so the flexible children add up to exactly what is left.
-        local before = math.floor(left * weight_seen / weights)
-        weight_seen = weight_seen + (child.weight or 1)
-        local size = math.floor(left * weight_seen / weights) - before
-        if child.min and size < child.min then
-          sizes[i], grew = math.min(child.min, spare), true
-          break
-        end
-      end
-    end
-    if not grew then
-      weight_seen = 0
-      for i, child in ipairs(children) do
-        if not size_of(child) and not sizes[i] then
-          local before = math.floor(left * weight_seen / weights)
-          weight_seen = weight_seen + (child.weight or 1)
-          sizes[i] = math.floor(left * weight_seen / weights) - before
-        end
-      end
-      break
-    end
-  end
-  return sizes
+--- A number of cells as the layout of the kernel takes it: a whole
+--- number. A size that a user or an extension gave as a fraction is
+--- floored, as the layout in Lua did.
+local function whole(n: number): integer
+  return n and math.floor(n) as integer
 end
 
---- The share of the room that the views in a node ask for (`view.share`):
---- the largest `least` or `column` of its windows, the smallest `most`.
-local function share(node: Node, key: string): number
-  local out: number
-  for _, win in ipairs(node.view and { node } or L.windows(node)) do
-    local view = M.views:get(win.view)
-    local v = view and view.share and (view.share as {string:number})[key]
-    if v then out = out and (key == "most" and math.min(out, v) or math.max(out, v)) or v end
+--- The `share` of a view as the layout of the kernel takes it: only the
+--- fields that it reads, so that a view can keep other fields there.
+local function share_of(share: types.LayoutShare): types.LayoutShare
+  return share and { column = share.column, least = share.least, most = share.most }
+end
+
+--- The tree under `node` as the kernel lays it out, with each view's
+--- `share`, `hide_below` and `fit_rows`. `nodes` gets the nodes in the
+--- order of their numbers.
+local function describe(node: Node, nodes: {Node}): types.LayoutNode
+  nodes[#nodes + 1] = node
+  local out: types.LayoutNode = {
+    view = node.view, win = node.id, dir = node.dir as types.LayoutDir, size = whole(node.size),
+    weight = node.weight, min = whole(node.min), float_below = whole(node.float_below), hidden = node.hidden == true,
+  }
+  local view = node.view and M.views:get(node.view)
+  if view then
+    out.share = share_of(view.share as types.LayoutShare)
+    out.hide_below = whole(view.hide_below)
+    out.fits = view.fit_rows ~= nil
+  elseif not node.view then
+    local children: {types.LayoutNode} = {}
+    for i, child in ipairs(node) do children[i] = describe(child, nodes) end
+    out.children = children
   end
   return out
 end
 
--- Move `amount` cells between the children at `others`: a positive amount
--- goes to them in proportion to their sizes, a negative one is taken from
--- them in proportion to what each can spare (down to its `min`, else one).
--- Returns how many cells moved.
-local function spread(children: {Node}, sizes: {integer}, others: {integer}, amount: integer): integer
-  local room: {integer:integer} = {}
-  local sum = 0
-  for _, j in ipairs(others) do
-    room[j] = amount > 0 and sizes[j] or math.max(0, sizes[j] - (children[j].min or 1))
-    sum = sum + room[j]
-  end
-  local moved = amount > 0 and amount or math.min(-amount, sum)
-  if sum == 0 or moved == 0 then return 0 end
-  local seen, given = 0, 0
-  for _, j in ipairs(others) do
-    seen = seen + room[j]
-    local upto = math.floor(moved * seen / sum)
-    sizes[j] = sizes[j] + (amount > 0 and 1 or -1) * (upto - given)
-    given = upto
-  end
-  return moved
-end
-
--- Where views share a node, the weights and the sizes of the panels beside
--- a view can leave it a sliver. A view says what it needs in `share`:
--- `column`, the part of a column's height it keeps (taken first from the
--- panels that share by weight and then from those with a size of their
--- own, down to their `min`, else one row); `least`, the part it keeps
--- where three or more share the room; `most`, the part it takes at most
--- there. The arrange view keeps two fifths of a column and a third of the
--- room, as `Ctrl-w =` gives it, and the notation view takes at most half.
-local function limit_shares(children: {Node}, sizes: {integer}, total: integer, vertical: boolean, width: integer)
-  local flexible: {integer} = {}
-  for i, child in ipairs(children) do
-    if not child.size then flexible[#flexible + 1] = i end
-  end
-  local function others_of(i: integer, list: {integer}): {integer}
-    local out: {integer} = {}
-    for _, j in ipairs(list) do
-      if j ~= i then out[#out + 1] = j end
-    end
-    return out
-  end
-  if #flexible >= 3 then
-    for _, i in ipairs(flexible) do
-      local most = share(children[i], "most")
-      local cap = most and math.floor(total * most + 1e-9)
-      if cap and sizes[i] > cap then
-        sizes[i] = sizes[i] - spread(children, sizes, others_of(i, flexible), sizes[i] - cap)
-      end
-    end
-    for _, i in ipairs(flexible) do
-      local least = share(children[i], "least")
-      local want = least and math.floor(total * least + 1e-9)
-      if want and sizes[i] < want then
-        sizes[i] = sizes[i] + spread(children, sizes, others_of(i, flexible), sizes[i] - want)
-      end
-    end
-  end
-  if not vertical or #children < 2 then return end
-  for i, child in ipairs(children) do
-    local view = child.view and M.views:get(child.view)
-    if view and view.fit_rows then
-      local want = view:fit_rows(width)
-      local others = others_of(i, flexible)
-      if want < sizes[i] then
-        sizes[i] = sizes[i] - spread(children, sizes, others, sizes[i] - want)
-      elseif want > sizes[i] then
-        local every: {integer} = {}
-        for j in ipairs(children) do
-          if j ~= i then every[#every + 1] = j end
-        end
-        sizes[i] = sizes[i] + spread(children, sizes, every, sizes[i] - want)
-      end
-    end
-  end
-  for i, child in ipairs(children) do
-    local column = share(child, "column")
-    local want = column and math.floor(total * column + 1e-9)
-    if want and sizes[i] < want then
-      local fixed: {integer} = {}
-      for j in ipairs(children) do
-        if j ~= i and children[j].size then fixed[#fixed + 1] = j end
-      end
-      local need = want - sizes[i]
-      need = need - spread(children, sizes, others_of(i, flexible), -need)
-      if need > 0 then need = need - spread(children, sizes, fixed, -need) end
-      sizes[i] = want - need
-    end
+--- The rows that the view of the node number `n` of `nodes` needs at
+--- `width`, as the kernel asks them.
+local function fit(nodes: {Node}): function(n: integer, width: integer): integer
+  return function(n: integer, width: integer): integer
+    local view = M.views:get(nodes[n + 1].view)
+    return view and view.fit_rows and whole(view:fit_rows(width))
   end
 end
 
---- Whether the window `child` of the stack `stack` gives its rows to the
---- other windows: its view has a `hide_below` over the `rows` of the
---- screen, and another window of the stack shows.
-local function too_short(child: Node, rows: number, stack: Node): boolean
-  local view = child.view and M.views:get(child.view)
-  if not (view and view.hide_below and rows < view.hide_below) then return false end
-  for _, other in ipairs(stack) do
-    if other ~= child and L.shown(other) then return true end
+--- The arrangement of `placed`, a layout of the kernel over `nodes`.
+local function arrangement(placed: types.Placement, nodes: {Node}): Arrangement
+  local out: Arrangement = { nodes = {}, borders = {} }
+  for i, w in ipairs(placed.windows) do
+    out[i] = { name = w.view, win = w.win, x = w.x, y = w.y, w = w.w, h = w.h, after = w.edge as string }
   end
-  return false
-end
-
-local function place(node: Node, x: integer, y: integer, w: integer, h: integer, out: Arrangement, screen_w: number, screen_h: number, after?: string)
-  out.nodes[node] = { x = x, y = y, w = w, h = h }
-  if node.view then
-    out[#out + 1] = { name = node.view, win = node.id, x = x, y = y, w = w, h = h, after = after }
-    return
+  for _, n in ipairs(placed.nodes) do
+    out.nodes[nodes[n.node + 1]] = { x = n.x, y = n.y, w = n.w, h = n.h }
   end
-  local vertical = node.dir ~= "h"
-  local total = vertical and h or w
-  local children: {Node} = {}
-  for _, child in ipairs(node) do
-    if L.shown(child) and not (vertical and too_short(child, screen_h, node)) then
-      if child.float_below and screen_w < child.float_below then
-        -- Too narrow to stand beside the others: drawn over them instead.
-        out.floating[#out.floating + 1] = child
-      else
-        children[#children + 1] = child
-      end
-    end
+  for i, b in ipairs(placed.borders) do
+    local across = b.dir == "v"
+    out.borders[i] = {
+      node = nodes[b.node + 1], a = nodes[b.a + 1], b = nodes[b.b + 1], dir = b.dir as L.Dir, x = b.x, y = b.y,
+      w = across and b.length or nil, h = not across and b.length or nil,
+    }
   end
-  local sizes = shares(children, total)
-  limit_shares(children, sizes, total, vertical, w)
-  local pos = 0
-  for i, child in ipairs(children) do
-    local size = math.max(0, math.min(sizes[i] or 0, total - pos))
-    if vertical then
-      if i > 1 then out.borders[#out.borders + 1] = { node = node, a = children[i - 1], b = child, dir = "v", x = x, y = y + pos, w = w } end
-      -- A rule on this node's left edge is on each of its rows' too.
-      place(child, x, y + pos, w, size, out, screen_w, screen_h, after)
-    else
-      if i > 1 then out.borders[#out.borders + 1] = { node = node, a = children[i - 1], b = child, dir = "h", x = x + pos, y = y, h = h } end
-      -- A view beside another has a rule along its left edge.
-      place(child, x + pos, y, size, h, out, screen_w, screen_h, (i > 1 or after ~= nil) and "rule" or nil)
-    end
-    pos = pos + size
-  end
+  return out
 end
 
 --- Lay a tree of windows out over a rectangle, as `arrange` lays out a
 --- tab's: in whatever unit its sizes are in (a graphical frontend's pixels).
 function M.place(root: Node, x: integer, y: integer, w: integer, h: integer): Arrangement
-  local out: Arrangement = { nodes = {}, borders = {}, floating = {} }
-  place(root, x, y, w, h, out, math.huge, math.huge)
-  out.floating = nil
-  return out
+  local nodes: {Node} = {}
+  local tree = describe(root, nodes)
+  return arrangement(api.ui_place(tree, x, y, w, h, fit(nodes)), nodes)
 end
 
 --- The size of the screen in cells. This is the size of the terminal. For
@@ -908,38 +767,15 @@ end
 --- windows, and `.nodes` the position of each node of the tree, to resize them.
 function M.arrange(width?: integer, height?: integer): Arrangement
   if not width then width, height = M.size() end
-  local out: Arrangement = { nodes = {}, borders = {}, floating = {} }
-  local top = (#M.tabs > 1 or paw.statusline.tabline_always()) and 1 or 0
-  local below = 0
-  for _, node in ipairs(M.bars) do
-    if not node.hidden then below = below + node.size end
-  end
-  local area = math.max(0, height - top - below)
-  place(M.layout, 0, top, width, area, out, width, height)
-  local y = top + area
-  for _, node in ipairs(M.bars) do
-    if not node.hidden then
-      local h = math.max(0, math.min(node.size, height - y))
-      out[#out + 1] = { name = node.view, x = 0, y = y, w = width, h = h }
-      y = y + h
-    end
-  end
-  -- Panels that float on a narrow screen sit along the right edge, over the
-  -- top part of the screen.
-  for _, node in ipairs(out.floating) do
-    local w = math.min(node.size or 40, width - 4)
-    local h = math.max(1, height - top - 2)
-    if node.view then
-      out[#out + 1] = { name = node.view, win = node.id, x = width - w, y = top, w = w, h = h, after = "box" }
-    else
-      -- A split that floats: its windows in their places, each in a box.
-      local first = #out + 1
-      place(node, width - w, top, w, h, out, math.huge, math.huge)
-      for i = first, #out do out[i].after = "box" end
-    end
-  end
-  out.floating = nil
-  out.tabline = top > 0 and { y = 0, w = width } or nil
+  local bars: {types.LayoutBar} = {}
+  for i, node in ipairs(M.bars) do bars[i] = { view = node.view, size = whole(node.size) or 1, hidden = node.hidden == true } end
+  local nodes: {Node} = {}
+  local screen: types.ScreenLayout = {
+    root = describe(M.layout, nodes), bars = bars, tabline = #M.tabs > 1 or paw.statusline.tabline_always(),
+  }
+  local placed = api.ui_arrange(screen, width, height, fit(nodes))
+  local out = arrangement(placed, nodes)
+  out.tabline = placed.tabline and { y = 0, w = width } or nil
   return out
 end
 
@@ -1232,41 +1068,39 @@ local frame_transport: types.Transport
 --- What moves, as `paw.api.live_frame` gave it for the frame being drawn.
 local frame_live: types.LiveFrame
 
--- Windows kept whole. A view with `stamp(self, ctx)` gives a text of all
--- that its drawing reads. The screen keeps the cells of each window of
--- the view under that text. On a later whole frame, a window that does
--- not have the keyboard and has the same text gets its cells back, and
--- the view does not draw it (the design architecture-review-lua.md, L2).
--- The kernel forgets kept cells when a highlight group changes.
---
--- The live parts that the window drew (the playhead, the meters) come
--- back too: for each, the cells under it and the cells that it drew are
--- kept, so that a live frame can draw it again over the right cells.
-
---- A live part that a kept window drew: the part, the stamp of the values
---- that it drew, and the key that its cells are kept under.
-local record KeptPart
-  part: LivePart
-  last: string
-  key: string
+--- The live parts that a window drew, and the stamp of the values that
+--- each drew, for when the kernel puts the window back. A view with
+--- `stamp(self, ctx)` gives a text of all that its drawing reads, and the
+--- kernel keeps the cells of each window of the view under that text
+--- (`paw.api.ui_compose`). On a later whole frame, a window with the same
+--- text gets its cells back, and the view does not draw it. The kernel
+--- forgets kept cells when a highlight group changes. The live parts that
+--- the window drew (the playhead, the meters) come back too: the kernel
+--- puts them back on the grid, and the screen lists them again from here.
+local record WindowParts
+  parts: Live
+  lasts: {string}
 end
 
---- A window as the screen kept it: its key, the text of its stamp, its
---- live parts, and with `paw.opt.check_stamps` what its drawing wrote.
-local record KeptWindow
+--- The live parts of each window, by its key (`window_key`).
+local window_parts: {string:WindowParts} = {}
+
+--- A window of the frame that the kernel composes: what its view draws
+--- with, and whether it drew in this frame.
+local record FrameDraw
   key: string
-  stamp: string
-  parts: {KeptPart}
-  calls: {string}
+  view: View
+  area: Buf
+  ctx: RenderContext
+  background: string
+  lead: Node
+  frame: string
+  followed: boolean
+  drawn: boolean
 end
 
--- The kept windows, by their key (`window_key`).
-local kept_windows: {string:KeptWindow} = {}
--- The window being drawn to keep, while it is drawn, else nil.
-local keeping: KeptWindow
--- With `paw.opt.check_stamps`, while a kept window is drawn: what its
--- drawing writes, a text for each call (`checked_text`). Nil else.
-local check_calls: {string}
+--- The windows of the frame that the kernel composes now, in order.
+local frame_windows: {FrameDraw} = {}
 seats.keep("ui.live", function(): Live return live end, function(l: Live) live = l end, function(): Live return nil end)
 
 --- True if a live part drawn now is one of the terminal's screen.
@@ -1295,26 +1129,14 @@ end
 -- Draw a live part: `part`, kept from the frame before, or a new one
 -- with its `stamp` and the text `last` that it gave.
 local function live_part(part: LivePart, buf: Buf, draw_part: function(b: Buf), stamp?: Stamp, last?: string)
-  -- A window that is kept keeps the cells under each of its live parts.
-  local kept_as: string = nil
-  if keeping then
-    kept_as = keeping.key .. ":" .. (#keeping.parts + 1)
-    api.grid_keep(kept_as .. ":under", buf.x, buf.y, buf.width, buf.height, buf.cx, buf.cy, buf.cw, buf.ch)
-  end
   local index = api.grid_live_begin(buf.x, buf.y, buf.width, buf.height, buf.cx, buf.cy, buf.cw, buf.ch)
-  local was, was_calls = recording, check_calls
-  recording, check_calls = nil, nil  -- what it draws inside is part of it, and moves
+  local was = recording
+  recording = nil  -- what it draws inside is part of it, and moves
   local ok, result = pcall(draw_part, buf) as (boolean, string)
-  recording, check_calls = was, was_calls
+  recording = was
   if index then
     api.grid_live_end(index)
-    local drawn = part or { buf = buf, draw = draw_part, stamp = stamp, last = last }
-    recording[#recording + 1] = drawn
-    if kept_as then
-      -- And the cells that it drew.
-      api.grid_keep(kept_as .. ":drawn", buf.x, buf.y, buf.width, buf.height, buf.cx, buf.cy, buf.cw, buf.ch)
-      keeping.parts[#keeping.parts + 1] = { part = drawn, last = drawn.last, key = kept_as }
-    end
+    recording[#recording + 1] = part or { buf = buf, draw = draw_part, stamp = stamp, last = last }
   end
   if not ok then error(result, 0) end
 end
@@ -1380,126 +1202,64 @@ local function window_key(win: Node, name: string): string
   return "window:" .. seats.current .. ":" .. (win and tostring(win.id) or name)
 end
 
---- Put back the cells of the kept window `kept` and its live parts, in
---- `area`. False when the kernel no longer has them, and nothing changed.
-local function put_window(kept: KeptWindow, area: Buf): boolean
-  if not area:put_kept(kept.key, 0, 0, area.width, area.height) then return false end
-  for _, k in ipairs(kept.parts) do
-    -- The kernel takes the part again as it took it when it was drawn:
-    -- what was under it, then what it drew.
-    local b = k.part.buf
-    api.grid_put(k.key .. ":under", b.x, b.y, b.width, b.height, b.cx, b.cy, b.cw, b.ch)
-    local index = api.grid_live_begin(b.x, b.y, b.width, b.height, b.cx, b.cy, b.cw, b.ch)
-    api.grid_put(k.key .. ":drawn", b.x, b.y, b.width, b.height, b.cx, b.cy, b.cw, b.ch)
-    if index then
-      api.grid_live_end(index)
-      -- A live frame since then drew it with other values.
-      k.part.last = k.last
-      recording[#recording + 1] = k.part
-    end
-  end
-  -- What the window drew over its live parts.
-  area:put_kept(kept.key, 0, 0, area.width, area.height)
-  return true
-end
-
--- Kept windows: the check ---------------------------------------------------
-
--- The functions of a buffer that write cells, as paw/buf.tl has them.
-local buf_text, buf_fill, buf_put_kept = Buf.text, Buf.fill, Buf.put_kept
-
---- A style as a text, for `check_calls`.
-local function style_text(style: Style): string
-  if not style is types.CellStyle then return tostring(style) end
-  local fields: {string} = {}
-  for k, v in pairs(style as {string:string | number | boolean}) do fields[#fields + 1] = k .. "=" .. tostring(v) end
-  table.sort(fields)
-  return table.concat(fields, ",")
-end
-
---- The functions of a buffer while a kept window is drawn and checked:
---- they list what they write in `check_calls`, and no kept cells come back.
-local function checked_text(self: Buf, x: number, y: number, text: string, style?: Style): integer
-  local calls = check_calls
-  if calls then
-    calls[#calls + 1] = table.concat({"text", self.x + x, self.y + y, self.cx, self.cy, self.cw, self.ch, text, style_text(style)}, " ")
-  end
-  return buf_text(self, x, y, text, style)
-end
-local function checked_fill(self: Buf, x: number, y: number, w: number, h: number, char?: string, style?: Style)
-  local calls = check_calls
-  if calls then
-    calls[#calls + 1] = table.concat({"fill", self.x + x, self.y + y, w, h, self.cx, self.cy, self.cw, self.ch, char or "", style_text(style)}, " ")
-  end
-  buf_fill(self, x, y, w, h, char, style)
-end
-local function checked_put_kept(self: Buf, key: string, x: number, y: number, w: number, h: number): boolean
-  if check_calls then return false end
-  return buf_put_kept(self, key, x, y, w, h)
-end
-
---- With `paw.opt.check_stamps`, around the drawing of a kept window:
---- from `check_begin` to `check_end`, what the buffers write is listed.
-local function check_begin()
-  check_calls = {}
-  Buf.text, Buf.fill, Buf.put_kept = checked_text, checked_fill, checked_put_kept
-end
-
---- The list of what the buffers wrote since `check_begin`.
-local function check_end(): {string}
-  Buf.text, Buf.fill, Buf.put_kept = buf_text, buf_fill, buf_put_kept
-  local calls = check_calls
-  check_calls = nil
-  return calls
-end
-
---- With `paw.opt.check_stamps`: note when the window of `name` wrote
---- `now` with the stamp that it wrote `before` with. Its stamp misses
---- something that its drawing reads.
-local function check_same(name: string, before: {string}, now: {string})
-  for i = 1, math.max(#before, #now) do
-    if before[i] ~= now[i] then
-      local miss = string.format(
-        "paw.opt.check_stamps: the view %s drew other cells with the same stamp: %s, before %s",
-        name, now[i] or "nothing", before[i] or "nothing"
-      )
-      M.stamp_misses[#M.stamp_misses + 1] = miss
-      api.log(miss)
-      return
-    end
-  end
-end
-
 -- Kept windows: the drawing -------------------------------------------------
 
---- Draw a window of the layout: `view` in `area`, on `background`. A
---- window with a stamp (`window_stamp`) is kept, and put back when its
---- stamp is the same as when it was kept. `frame` is the `frame_stamp`.
-local function draw_window(view: View, area: Buf, ctx: RenderContext, background: string, frame: string)
-  local stamp = window_stamp(view, area, ctx, background, frame)
-  local key = stamp and window_key(ctx.win as Node, view.name)
-  local was = key and kept_windows[key]
-  local same = was and was.stamp == stamp
-  local check = opt.check_stamps == true
-  if same and not check and put_window(was, area) then return end
-  if background then area:fill(0, 0, area.width, area.height, " ", background) end
-  if not stamp then return draw(view, area, ctx) end
-  local surfaces = M.rects.surfaces and #M.rects.surfaces or 0
-  local now: KeptWindow = {key = key, stamp = stamp, parts = {}}
-  keeping = now
-  if check then check_begin() end
-  local ok, err = pcall(draw, view, area, ctx) as (boolean, string)
-  if check then now.calls = check_end() end
-  keeping = nil
+--- Draw the window `index` of the frame that the kernel composes
+--- (`paw._kernel.render_view`). Its live parts are its own list, which
+--- the screen lists again after the kernel puts the window back.
+function M.render_window(index: integer)
+  local w = frame_windows[index]
+  local view, ctx, background = w.view, w.ctx, w.background
+  local parts: Live = {}
+  local was = recording
+  recording = parts
+  local ok, err = pcall(function()
+    if w.lead and not w.followed then L.time_follow(w.lead, ctx.win as Node) end
+    if view.live_part then
+      -- All of it moves (the status line's clock): a live part.
+      M.live(w.area, function(b: Buf)
+        if background then b:fill(0, 0, b.width, b.height, " ", background) end
+        draw(view, b, ctx)
+      end, view.live_stamp and function(): string return view:live_stamp(w.area.width) end)
+    else
+      draw(view, w.area, ctx)
+    end
+  end) as (boolean, string)
+  recording = was
+  w.drawn = true
+  local lasts: {string} = {}
+  for i, part in ipairs(parts) do lasts[i] = part.last end
+  window_parts[w.key] = { parts = parts, lasts = lasts }
   if not ok then error(err, 0) end
-  -- Pixels are drawn after the cells: a window with some is drawn again.
-  if (M.rects.surfaces and #M.rects.surfaces or 0) > surfaces then
-    kept_windows[key] = nil
-    return
+end
+
+--- The stamp of the window `index` of the frame that takes its time from
+--- the window with the keyboard: the kernel asks it after that window is
+--- drawn, so the window takes the time first.
+local function late_stamp(index: integer): string
+  local w = frame_windows[index]
+  L.time_follow(w.lead, w.ctx.win as Node)
+  w.followed = true
+  return window_stamp(w.view, w.area, w.ctx, w.background, w.frame)
+end
+
+--- List the live parts of each window of the frame, in order: the parts
+--- that a window drew now, or the parts of a window that the kernel put
+--- back, with the values that they drew then.
+local function list_window_parts(kept: {boolean})
+  for i, w in ipairs(frame_windows) do
+    local mine = (kept[i] or w.drawn) and window_parts[w.key]
+    for j, part in ipairs(mine and mine.parts or {}) do
+      if kept[i] then part.last = mine.lasts[j] end
+      recording[#recording + 1] = part
+    end
   end
-  area:keep(key, 0, 0, area.width, area.height)
-  kept_windows[key] = now
-  if same and was.calls and now.calls then check_same(view.name, was.calls, now.calls) end
+end
+
+--- The characters of the edges of windows, for the kernel.
+local function frame_glyphs(): types.FrameGlyphs
+  local g = paw.draw.g
+  return { rule = g.rule, tl = g.tl, tr = g.tr, bl = g.bl, br = g.br, h = g.h, v = g.v }
 end
 
 local function meter_of(values: Refreshing, id: integer): Meter
@@ -1732,42 +1492,52 @@ function M.render_screen(buf: Buf)
   local sizes: {integer:string} = {}
   local resized: {integer} = {}
   local frame = frame_stamp()
+  local plan: {types.FrameWindow} = {}
+  frame_windows = {}
   for _, r in ipairs(order) do
     local view = M.views:get(r.name)
     if view and r.w > 0 and r.h > 0 then
       local win = r.win and L.find_id(M.layout, r.win)
       local focused = M.focused == r.name and (not win or win == current)
-      local area = buf:sub(r.x, r.y, r.w, r.h)
+      local edge: types.WindowEdge = nil
       if r.after == "rule" and r.w > 1 then
         -- A rule between this view and the one on its left.
-        area:fill(0, 0, 1, r.h, g.rule, "Rule")
-        r.x, r.w = r.x + 1, r.w - 1
-        area = buf:sub(r.x, r.y, r.w, r.h)
+        edge, r.x, r.w = "rule", r.x + 1, r.w - 1
       elseif r.after == "box" and r.w > 2 and r.h > 2 then
-        area = M.box(area, nil, focused and "BorderFocus" or "Border") as Buf
-        r.x, r.y, r.w, r.h = r.x + 1, r.y + 1, r.w - 2, r.h - 2
+        edge, r.x, r.y, r.w, r.h = "box", r.x + 1, r.y + 1, r.w - 2, r.h - 2
       end
+      local area = buf:sub(r.x, r.y, r.w, r.h)
       local follower = win and followers and followers[win.id]
-      if follower then L.time_follow(lead, win) end
       local ctx: RenderContext = { focused = focused, x = r.x, y = r.y, win = win, follower = follower or nil }
       local background = backgrounds[r.name]
+      local window: types.FrameWindow = {
+        key = window_key(win, r.name), view = r.name, x = r.x, y = r.y, w = r.w, h = r.h, edge = edge,
+        border = edge == "box" and (focused and "BorderFocus" or "Border") or nil, background = background,
+      }
       if win and (r.w < L.min_width or r.h < (focusable(r.name) and 2 or 1)) then
-        if background then area:fill(0, 0, r.w, r.h, " ", background) end
-        area:text(0, 0, util.fit("too small", r.w), "TooSmall")
-      elseif view.live_part then
-        -- All of it moves (the status line's clock): a live part.
-        M.live(area, function(b: Buf)
-          if background then b:fill(0, 0, b.width, b.height, " ", background) end
-          draw(view, b, ctx)
-        end, view.live_stamp and function(): string return view:live_stamp(area.width) end)
-      else
-        draw_window(view, area, ctx, background, frame)
+        window.small = util.fit("too small", r.w)
+      elseif follower and not view.live_part then
+        window.late_stamp = true
+      elseif not view.live_part then
+        window.stamp = window_stamp(view, area, ctx, background, frame)
       end
+      plan[#plan + 1] = window
+      frame_windows[#plan] = {
+        key = window.key, view = view, area = area, ctx = ctx, background = background, lead = follower and lead or nil,
+        frame = frame,
+      }
       if win then
         sizes[win.id] = r.w .. "x" .. r.h
         if sizes_before[win.id] and sizes_before[win.id] ~= sizes[win.id] then resized[#resized + 1] = win.id end
       end
     end
+  end
+  local composed = api.ui_compose(plan, frame_glyphs(), opt.check_stamps == true, late_stamp)
+  list_window_parts(composed.kept)
+  frame_windows = {}
+  for _, miss in ipairs(composed.misses) do
+    M.stamp_misses[#M.stamp_misses + 1] = miss
+    api.log(miss)
   end
   M.rects.sizes = sizes
   L.settle()

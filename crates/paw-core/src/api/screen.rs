@@ -13,6 +13,7 @@ use mlua::{Lua, LuaSerdeExt, LuaString, Table, Value as LuaValue};
 use paw_scene::color::Rgba;
 use serde_json::{Value, json};
 
+use crate::compose::KeptWindows;
 use crate::grid::{self, Caps, Color, Grid, Highlight, Highlights, KeptCells, Rect, Style, StyleId};
 
 use super::{LuaText, Shared, cell, from_lua, to_lua};
@@ -43,6 +44,9 @@ pub(crate) struct Screen {
     /// Areas of frames kept by name to be put back on later ones
     /// (`grid_keep`, `grid_put`). A change of a highlight forgets them.
     pub kept_cells: RefCell<HashMap<String, KeptCells>>,
+    /// The windows of the screen that the kernel keeps
+    /// (`crate::compose`). A change of a highlight forgets them.
+    pub kept_windows: KeptWindows,
     /// How many times a redraw has been asked for: a window showing one
     /// view draws it again only when this has moved.
     pub redraws: Cell<u64>,
@@ -66,6 +70,7 @@ impl Default for Screen {
             frames: Cell::new([0; 3]),
             snapshot: RefCell::new(None),
             kept_cells: RefCell::default(),
+            kept_windows: RefCell::default(),
             redraws: Cell::new(0),
             line_redraws: Cell::new(0),
             attached: Cell::new(false),
@@ -490,6 +495,7 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
             let highlight = parse(&def)?;
             // Kept cells have their colours: they are drawn again.
             sh.screen.kept_cells.borrow_mut().clear();
+            sh.screen.kept_windows.borrow_mut().clear();
             let mut highlights = sh.screen.highlights.borrow_mut();
             highlights.set(&name, highlight);
             if !full.is_nil() {

@@ -181,6 +181,7 @@ local record M
   transport: function(): types.Transport
   live_values: function(): types.LiveFrame
   live: function(buf: Buf, draw_part: function(b: Buf), stamp?: Stamp)
+  render_window: function(index: integer)
   live_stamp: function(bind: string): string
   live_value: function(bind: string, props: contracts.MarkProps)
   render_live: function(buf: Buf): boolean

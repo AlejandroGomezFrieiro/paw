@@ -505,8 +505,11 @@ function K.render_live(width, height)
   return ok ~= false and done == true
 end
 
---- One view drawn by itself, for a window: see `paw.api.ui_view_snapshot`.
-function K.render_view(name, width, height)
+--- One view drawn by itself: the window number `window` of the frame
+--- that the kernel composes (`paw.api.ui_compose`), or with no `window`
+--- a window of a graphical frontend (`paw.api.ui_view_snapshot`).
+function K.render_view(name, width, height, window)
+  if window then return paw.ui.render_window(window) end
   paw.limit.guard("drawing the view " .. name, paw.ui.render_view, name, paw.ui.Buf.root(width, height))
 end
 

@@ -54,6 +54,10 @@ local record base
 
   type PictureOps = {{string | number}}
 
+  type FitRows = function(node: integer, width: integer): integer
+
+  type StampOf = function(window: integer): string
+
   interface Types
     type Meta = Meta
     type ClipKind = ClipKind
@@ -67,6 +71,8 @@ local record base
     type Hit = Hit
     type SceneProps = SceneProps
     type PictureOps = PictureOps
+    type FitRows = FitRows
+    type StampOf = StampOf
   end
 end
 

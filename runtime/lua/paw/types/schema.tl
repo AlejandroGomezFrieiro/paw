@@ -150,6 +150,12 @@ local record schema
     "send"
   end
 
+  --- Which way a split stacks its children: `v` in rows, `h` in columns.
+  enum LayoutDir
+    "v"
+    "h"
+  end
+
   --- Where a mark sits in the cells of what it is on.
   enum MarkPlace
     "start"
@@ -308,6 +314,13 @@ local record schema
   --- What the rows of a view are.
   enum ViewRows
     "parts"
+  end
+
+  --- What a window has along its edge: a rule along its left edge, or a box
+  --- around it (a window that floats over the others).
+  enum WindowEdge
+    "rule"
+    "box"
   end
 
   --- What a wire carries.
@@ -711,6 +724,16 @@ local record schema
     start: number
   end
 
+  --- What a composition did.
+  record Composed
+    --- For each window, in order: true when the kernel put its kept cells
+    --- back and its view did not draw.
+    kept: {boolean}
+    --- When the windows are checked: each window that drew other cells
+    --- with the same stamp, as a message.
+    misses: {string}
+  end
+
   --- A controller moving to a value at a point in a MIDI clip: a control
   --- change, the pitch wheel, pressure, a registered or assignable controller,
   --- or a program change. With `key` it belongs to the note on that key
@@ -959,6 +982,47 @@ local record schema
     places: {integer}
   end
 
+  --- The characters of the edges of windows.
+  record FrameGlyphs
+    bl: string
+    br: string
+    h: string
+    rule: string
+    tl: string
+    tr: string
+    v: string
+  end
+
+  --- A window of a frame as Lua gives it ([`Window`] is the window that the
+  --- kernel composes).
+  record FrameWindow
+    --- The highlight group that fills the window before its view draws.
+    background: string
+    --- The highlight group of the lines of a box.
+    border: string
+    --- What goes along the edge of the window, out of where its view
+    --- draws: a rule in the column on its left, or a box around it.
+    edge: WindowEdge
+    h: integer
+    --- The key that the kernel keeps the cells of the window under: one
+    --- for each seat and window.
+    key: string
+    --- The stamp of the window comes from Lua when the windows before it
+    --- are composed (`stamp_of`): the window takes its time from one of
+    --- them.
+    late_stamp: boolean
+    --- The window is too small for its view: this text shows in its place.
+    small: string
+    --- A text of all that the drawing of the window reads. A window
+    --- without one is drawn in each frame.
+    stamp: string
+    --- The view of the window.
+    view: string
+    w: integer
+    x: integer
+    y: integer
+  end
+
   --- What a freeze was made from: a stamp of 16 hexadecimal digits for each
   --- group.
   record FreezeKey
@@ -1181,7 +1245,7 @@ local record schema
     render: integer
     --- A frame of only the live parts of the screen.
     render_live: integer
-    --- One view drawn by itself.
+    --- One view drawn by itself: a window of the screen that changed, or a window of a graphical frontend.
     render_view: integer
     --- A new size of a terminal.
     resize: integer
@@ -1367,6 +1431,63 @@ local record schema
   record LaneStripView
     lane: integer
     strip: integer
+  end
+
+  --- A row along the bottom of each tab: the status line or the command line.
+  record LayoutBar
+    --- The row takes no room.
+    hidden: boolean
+    --- Its height.
+    size: integer
+    --- The view of the row.
+    view: string
+  end
+
+  --- A node of the tree of windows: a window (with `view`) or a split (with
+  --- `children`).
+  record LayoutNode
+    --- The children of a split, in order.
+    children: {LayoutNode}
+    --- How a split stacks its children.
+    dir: LayoutDir
+    --- The view of the window tells the rows that it needs at a width.
+    fits: boolean
+    --- On a screen narrower than this, the node goes over the others along
+    --- the right edge.
+    float_below: integer
+    --- The node takes no room.
+    hidden: boolean
+    --- On a screen with fewer rows than this, the window gives its rows to
+    --- the other windows of its column.
+    hide_below: integer
+    --- The units that the node gets at least, while the room permits.
+    min: integer
+    --- The part of the room that the view of a window asks for.
+    share: LayoutShare
+    --- The units that the node takes along its split.
+    size: integer
+    --- The view of a window. A split has none.
+    view: string
+    --- The share of the units that are left, against the other children.
+    weight: number
+    --- The id of a window.
+    win: integer
+  end
+
+  --- The part of the room of a split that the view of a window asks for.
+  --- For a split, the largest `column` and `least` of its shown windows and
+  --- the smallest `most`.
+  record LayoutShare
+    --- The part of the height of a column that the window keeps. It takes
+    --- the rows first from the windows that share by weight, then from the
+    --- windows with a size, down to their `min`.
+    column: number
+    --- The part of the room that the window keeps where three or more
+    --- windows share it.
+    least: number
+    --- The part of the room that the window takes at most where three or
+    --- more windows share it.
+    most: number
   end
 
   --- The values of one frame of what moves (`paw.api.live_frame`).
@@ -1966,6 +2087,62 @@ local record schema
     volume: number
   end
 
+  --- A border between two children `a` and `b` of the split `node`: `h` a
+  --- rule between windows side by side, which goes down from `(x, y)`, or `v`
+  --- the top row of a window under another, which goes right from `(x, y)`.
+  record PlacedBorder
+    a: integer
+    b: integer
+    dir: LayoutDir
+    length: integer
+    node: integer
+    x: integer
+    y: integer
+  end
+
+  --- Where a node of the tree is, by its number (see [`PlacedWindow::node`]).
+  record PlacedNode
+    h: integer
+    node: integer
+    w: integer
+    x: integer
+    y: integer
+  end
+
+  --- A window, or a row along the bottom, where it is on the screen.
+  record PlacedWindow
+    --- What it has along its edge, in its own area: a rule in its left
+    --- column, or a box around it.
+    edge: WindowEdge
+    --- Its height.
+    h: integer
+    --- The number of its node in a walk of the tree from the root (the root
+    --- is 0, then each child before the next sibling). None for a row
+    --- along the bottom.
+    node: integer
+    --- The view of the window.
+    view: string
+    --- Its width.
+    w: integer
+    --- The id of the window. None for a row along the bottom.
+    win: integer
+    --- The column of its left edge.
+    x: integer
+    --- The row of its top edge.
+    y: integer
+  end
+
+  --- Where each window, node and border is.
+  record Placement
+    borders: {PlacedBorder}
+    nodes: {PlacedNode}
+    --- The screen has a tab line in its top row.
+    tabline: boolean
+    --- The windows in the order of the screen: the tree, then the rows
+    --- along the bottom, then the windows that float.
+    windows: {PlacedWindow}
+  end
+
   --- What a clip plays in a range, beside its ink.
   record Played
     --- True when an entry of the stacks is on, so the clip plays a result,
@@ -2284,6 +2461,15 @@ local record schema
     --- The parts of the view, in their order: of one place.
     parts: {integer}
     to: number
+  end
+
+  --- What a screen shows: the tree of windows of the current tab, the rows
+  --- along the bottom, and the tab line along the top.
+  record ScreenLayout
+    bars: {LayoutBar}
+    root: LayoutNode
+    --- The screen has a tab line along the top.
+    tabline: boolean
   end
 
   record Send
@@ -2660,6 +2846,7 @@ local record schema
     type LaneBase = LaneBase
     type LaneShape = LaneShape
     type LaneTarget = LaneTarget
+    type LayoutDir = LayoutDir
     type MarkPlace = MarkPlace
     type MidiOutForm = MidiOutForm
     type NestMeterMode = NestMeterMode
@@ -2678,6 +2865,7 @@ local record schema
     type Timebase = Timebase
     type Unit = Unit
     type ViewRows = ViewRows
+    type WindowEdge = WindowEdge
     type WireKind = WireKind
     type ArrangeRow = ArrangeRow
     type AudioEdit = AudioEdit
@@ -2702,6 +2890,7 @@ local record schema
     type ClipLaneChanges = ClipLaneChanges
     type ClipTakes = ClipTakes
     type ClipWords = ClipWords
+    type Composed = Composed
     type Control = Control
     type ControlChanges = ControlChanges
     type ControlRange = ControlRange
@@ -2721,6 +2910,8 @@ local record schema
     type DiffCount = DiffCount
     type FieldTest = FieldTest
     type FoundNotes = FoundNotes
+    type FrameGlyphs = FrameGlyphs
+    type FrameWindow = FrameWindow
     type FreezeKey = FreezeKey
     type FreezeState = FreezeState
     type GraphApplied = GraphApplied
@@ -2749,6 +2940,9 @@ local record schema
     type LaneSegment = LaneSegment
     type LaneState = LaneState
     type LaneStripView = LaneStripView
+    type LayoutBar = LayoutBar
+    type LayoutNode = LayoutNode
+    type LayoutShare = LayoutShare
     type LiveFrame = LiveFrame
     type Mark = Mark
     type MarkLayer = MarkLayer
@@ -2786,6 +2980,10 @@ local record schema
     type PartLane = PartLane
     type PartListOptions = PartListOptions
     type PartOptions = PartOptions
+    type PlacedBorder = PlacedBorder
+    type PlacedNode = PlacedNode
+    type PlacedWindow = PlacedWindow
+    type Placement = Placement
     type Played = Played
     type PlayedStep = PlayedStep
     type PlayedTrace = PlayedTrace
@@ -2809,6 +3007,7 @@ local record schema
     type ScenePlane = ScenePlane
     type SceneStyle = SceneStyle
     type ScopeExportOptions = ScopeExportOptions
+    type ScreenLayout = ScreenLayout
     type Send = Send
     type SigChange = SigChange
     type Surface = Surface

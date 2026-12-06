@@ -40,6 +40,7 @@
 pub mod cells;
 pub mod color;
 pub mod description;
+pub mod layout;
 pub mod marks;
 pub mod props;
 pub mod surface;
