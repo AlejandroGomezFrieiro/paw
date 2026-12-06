@@ -286,7 +286,9 @@ The skills of the core are the folders of `runtime/skills`, built into the
 server. An extension can ship a `skills` folder, and while the kernel has
 the extension loaded, its skills are `skill://<extension>/<skill>/SKILL.md`.
 The server reads them from the disk at each request, so an unload takes
-them away.
+them away. An extension that waits for its first use isn't loaded yet, so
+its skills come when it loads. The server doesn't serve the skills of an
+extension named `paw`, because the core's skills have that name.
 
 `skills/list` gives every skill on one page, with the whole
 frontmatter of its `SKILL.md` as JSON, and each file with its size and its
@@ -299,8 +301,11 @@ says why. It doesn't serve `resources/directory/read`.
 A skill names the things of paw in code spans, and a test of the server
 checks that each one exists:
 
-- A tool is one word in snake case, such as `add_clip`, and an argument
-  of a tool is written the same way, such as `remove_notes`.
+- A code span of lowercase letters, digits and `_`, such as
+  `undo`, `add_clip` or `reverb`, is a tool, an argument of a tool, a
+  value from a list that a tool takes, or a kind of device. The test also
+  takes `master`, the parameters `fx_wet` and `fx_gain` of every device,
+  and `rev`, the field of the first line of a chain's text.
 - A command starts with a colon, such as `:ext.load`.
 - A key comes after the word "press", "key" or "keys", such as press
   `gg`.

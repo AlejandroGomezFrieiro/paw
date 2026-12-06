@@ -48,7 +48,7 @@ number of beats, a text such as `"2 bars"`, or a note value such as
 ## Pitches
 
 A pitch is a note name with its octave, or a MIDI number. Middle C is C4,
-which is MIDI 60. Sharps take `#` and flats take `b`, as in `F#3` and
+which is MIDI 60. Sharps take `#` and flats take a lowercase b, as in `F#3` and
 `Bb2`. A chord joins its notes with `+`, as in `"C4+E4+G4"`.
 
 ## Volumes and values

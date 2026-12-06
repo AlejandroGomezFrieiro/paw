@@ -80,7 +80,7 @@ pub(super) fn tools() -> Vec<Tool> {
             name: "edit_clip",
             title: "Change a clip or its notes",
             description: format!(
-                "Change a clip: move it (start, or another part), resize, rename, mute; and edit its notes. Notes are named by the ids get_clip shows: remove some (`remove_notes`, by ids and/or pitch and/or time range, or all), change single notes (`edit_notes`: new pitch, start, length or velocity by id), transpose (semitones, or `degrees` along the project's key so that a third up stays in key), scale velocities (`velocity` multiplies) or set them (`set_velocity`: an absolute value, over all notes or a pitch/time range), replace all notes (`notes`) or add more (`add_notes`). Applied in that order. Note positions are relative to the clip's start. Returns the clip with its notes. {UNDO}"
+                "Change a clip: move it (start, or another part), resize, rename, mute; and edit its notes. Notes are named by the ids get_clip shows: remove some (`remove_notes`, by ids and/or pitch and/or time range, or all), change single notes (`edit_notes`: new pitch, start, length or velocity by id), transpose (semitones, or `degrees` along the key at each note, or `key`, so that a third up stays in key), scale velocities (`velocity` multiplies) or set them (`set_velocity`: an absolute value, over all notes or a pitch/time range), replace all notes (`notes`) or add more (`add_notes`). Applied in that order. Note positions are relative to the clip's start. Returns the clip with its notes. {UNDO}"
             ),
             schema: obj(
                 json!({
@@ -129,7 +129,7 @@ pub(super) fn tools() -> Vec<Tool> {
                                 "properties": {
                                     "semitones": {"type": "integer", "description": "Semitones to move every remaining note by"},
                                     "degrees": {"type": "integer", "description": "Scale degrees to move by, in the key: 2 is a third up, -4 a fifth down; notes outside the key keep their distance from the scale note below them"},
-                                    "key": {"type": "string", "description": "The key for `degrees`, such as \"D minor\" (default the project's key, else the key paw reads from the music at each note)"}
+                                    "key": {"type": "string", "description": "The key for `degrees`, such as \"D minor\" (default the key at each note: a key change, a region's key, the project's key, else the key paw reads from the music)"}
                                 },
                                 "additionalProperties": false
                             }

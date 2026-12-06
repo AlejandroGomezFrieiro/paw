@@ -52,5 +52,6 @@ done
 if [ ${#files[@]} -eq 0 ]; then
   # bench/RESULTS.md is not checked: it is a dated log of measurements.
   files=(README.md AGENTS.md CODING_STANDARDS.md docs crates/*/README.md extensions/*/README.md extensions/*/doc runtime/skills web/*/README.md bench/README.md bench/DAWS.md)
+  for d in extensions/*/skills; do [ -d "$d" ] && files+=("$d"); done
 fi
 "$vale_bin" --config "$root/.vale.ini" "${opts[@]}" "${files[@]}"

@@ -138,6 +138,11 @@ blake3 = { version = "1", default-features = false, features = ["std", "mmap", "
 # A walk of a folder tree (the plugin folders). Already in Cargo.lock
 # through other crates.
 walkdir = "2"
+# Bytes as base64 text: images, clipboard data, files that are not text.
+base64 = "0.22"
+# The escapes of a path in a URI (`%20`): file URIs, skill:// URIs,
+# .trashinfo records.
+percent-encoding = "2.3"
 # TLS for network connections, pure Rust with ring: no OpenSSL.
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 # TLS on tokio's sockets (the network server, paw-core's rpc/server.rs), over the

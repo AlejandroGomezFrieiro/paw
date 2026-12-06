@@ -53,7 +53,7 @@ pub(super) fn tools() -> Vec<Tool> {
         Tool {
             name: "find_devices",
             title: "Search addable devices",
-            description: "Search the devices and plugins (CLAP, LV2, VST3) that can be added to a part: every word must appear in the kind, name, vendor, category or format. Built-in devices come first: synth (subtractive synth), drums (General MIDI drum kit: 36 kick, 38 snare, 39 clap, 40 snare 2, 42 closed hat, 44 pedal hat, 46 open hat), gain, delay. Use it before add_device when you want a particular plugin. Reads only.".into(),
+            description: "Search the devices and plugins (CLAP, LV2, VST3) that can be added to a part: every word must appear in the kind, name, vendor, category or format. Built-in devices come first: instruments synth (subtractive synth), drums (General MIDI drum kit: 36 kick, 37 rim, 38 and 40 snare, 39 clap, 42 closed hat, 44 pedal hat, 46 open hat, toms 41-50, cymbals 49-59) and sampler; effects eq, compressor, limiter, gate, saturation, gain, utility, delay, reverb, chorus, flanger, phaser, tremolo; tools meter, tuner, mono, stereo. Use it before add_device when you want a particular plugin. Reads only.".into(),
             schema: obj(json!({
                 "query": {"type": "string", "description": "Words to look for, such as \"reverb\", \"eq\", \"surge\". Empty lists everything"},
                 "format": {"type": "string", "enum": ["builtin", "clap", "lv2", "vst3"], "description": "Only this format"},

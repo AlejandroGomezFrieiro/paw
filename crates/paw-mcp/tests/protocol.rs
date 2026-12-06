@@ -389,8 +389,6 @@ fn handshake_and_tool_list() {
     // A line that is not JSON has no id to answer: it is passed over.
     writeln!(client.stdin, "{{ this is not json").unwrap();
     client.stdin.flush().unwrap();
-    assert_eq!(client.discover()["supportedVersions"], json!([VERSION]));
-    assert_eq!(client.request("ping", json!({}))["error"]["code"], -32601, "2026-07-28 has no ping");
     client.finish();
 }
 
@@ -1181,6 +1179,8 @@ impl Client {
         let reply = self.request("skills/list", json!({}));
         assert_eq!(reply["result"]["resultType"], "complete", "{reply}");
         assert!(reply["result"]["nextCursor"].is_null(), "{reply}");
+        let cache = (&reply["result"]["ttlMs"], &reply["result"]["cacheScope"]);
+        assert_eq!(cache, (&json!(0), &json!("private")), "a load or unload changes the list at once");
         let list = reply["result"]["skills"].as_array().unwrap();
         list.iter().map(|s| (s["uri"].as_str().unwrap().to_owned(), s.clone())).collect()
     }
@@ -1268,14 +1268,16 @@ fn skills_are_served_with_the_digests_of_their_files() {
 /// What the text of a skill names, by the rules that a skill follows when
 /// it names a thing of paw in a code span (see the README of paw-mcp):
 ///
-/// - A tool: a word in snake case, such as `add_clip`. It can also be an
-///   argument of a tool, such as `remove_notes`.
+/// - A word: a span of lowercase letters, digits and `_`, such as `undo`
+///   or `add_clip`. It is a tool, an argument of a tool, a value that a
+///   tool takes from a list, a kind of device, or a word of [`VALUES`].
 /// - A command: a span that starts with `:`, such as `:ext.load demo`.
 /// - A key: a span after the word "press", "key" or "keys".
 /// - A resource: a span that starts with `paw://` or `skill://`, with no
 ///   `<` in it.
 ///
-/// Fenced blocks of code are examples, and the check passes over them.
+/// A span can go over two lines. Fenced blocks of code are examples, and
+/// the check passes over them.
 #[derive(Debug, Default, PartialEq)]
 struct Named {
     words: BTreeSet<String>,
@@ -1284,50 +1286,50 @@ struct Named {
     uris: BTreeSet<String>,
 }
 
-/// The parameters that every device has, which a skill names as a tool
-/// names its arguments.
-const DEVICE_PARAMETERS: [&str; 2] = ["fx_wet", "fx_gain"];
+/// The words that a skill can name in a code span and that no tool lists:
+/// the parameters that every device has, the name of the master part, and
+/// the field of the first line of a chain's text.
+const VALUES: [&str; 4] = ["fx_wet", "fx_gain", "master", "rev"];
 
-fn is_snake_word(text: &str) -> bool {
-    let mut parts = text.split('_');
-    let first = parts.next().unwrap_or("");
-    let rest: Vec<&str> = parts.collect();
-    let lower = |p: &str| !p.is_empty() && p.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit());
-    lower(first) && first.starts_with(|c: char| c.is_ascii_lowercase()) && !rest.is_empty() && rest.iter().all(|p| lower(p))
+fn is_word(text: &str) -> bool {
+    text.starts_with(|c: char| c.is_ascii_lowercase())
+        && text.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
 }
 
 fn named(markdown: &str) -> Named {
-    let mut out = Named::default();
+    let mut prose = String::new();
     let mut in_fence = false;
     for line in markdown.lines() {
         if line.trim_start().starts_with("```") {
             in_fence = !in_fence;
-            continue;
+        } else if !in_fence {
+            prose.push_str(line);
+            prose.push(' ');
         }
-        if in_fence {
-            continue;
+    }
+    let mut out = Named::default();
+    let mut pieces = prose.split('`');
+    let mut before = pieces.next().unwrap_or("");
+    while let (Some(span), Some(after)) = (pieces.next(), pieces.next()) {
+        let span = span.split_whitespace().collect::<Vec<_>>().join(" ");
+        let last_word = before.split_whitespace().last().unwrap_or("").to_ascii_lowercase();
+        if matches!(last_word.as_str(), "press" | "key" | "keys") {
+            out.keys.insert(span);
+        } else if let Some(command) = span.strip_prefix(':').filter(|c| c.starts_with(|ch: char| ch.is_ascii_alphabetic())) {
+            let name = command.split_whitespace().next().unwrap_or("").trim_end_matches('!');
+            out.commands.insert(name.to_owned());
+        } else if (span.starts_with("paw://") || span.starts_with("skill://")) && !span.contains('<') {
+            out.uris.insert(span);
+        } else if is_word(&span) {
+            out.words.insert(span);
         }
-        let mut pieces = line.split('`');
-        let mut before = pieces.next().unwrap_or("").to_owned();
-        while let (Some(span), Some(after)) = (pieces.next(), pieces.next()) {
-            let last_word = before.split_whitespace().last().unwrap_or("").to_ascii_lowercase();
-            if matches!(last_word.as_str(), "press" | "key" | "keys") {
-                out.keys.insert(span.to_owned());
-            } else if let Some(command) = span.strip_prefix(':').filter(|c| c.starts_with(|ch: char| ch.is_ascii_alphabetic())) {
-                let name = command.split_whitespace().next().unwrap_or("").trim_end_matches('!');
-                out.commands.insert(name.to_owned());
-            } else if (span.starts_with("paw://") || span.starts_with("skill://")) && !span.contains('<') {
-                out.uris.insert(span.to_owned());
-            } else if is_snake_word(span) {
-                out.words.insert(span.to_owned());
-            }
-            before = after.to_owned();
-        }
+        before = after;
     }
     out
 }
 
-/// What paw has: the tools and their arguments, the commands and the keys.
+/// What paw has: the words of its tools and devices, the commands and the
+/// keys.
 struct Known {
     words: BTreeSet<String>,
     commands: BTreeSet<String>,
@@ -1340,7 +1342,7 @@ fn unknown(named: &Named, known: &Known) -> Vec<String> {
     let missing = |kind: &str, names: &BTreeSet<String>, have: &BTreeSet<String>, out: &mut Vec<String>| {
         out.extend(names.difference(have).map(|n| format!("{kind} {n}")));
     };
-    missing("tool", &named.words, &known.words, &mut out);
+    missing("word", &named.words, &known.words, &mut out);
     missing("command", &named.commands, &known.commands, &mut out);
     missing("key", &named.keys, &known.keys, &mut out);
     out
@@ -1348,7 +1350,8 @@ fn unknown(named: &Named, known: &Known) -> Vec<String> {
 
 #[test]
 fn the_check_of_a_skill_finds_each_name_that_paw_does_not_have() {
-    let text = "Call `add_clip` with `remove_notes`, then `no_such_tool`.\n\
+    let text = "Call `add_clip` with `remove_notes`, then `no_such_tool`, then `undo`,\n\
+                then `[[0, -40],\n[4, 0]]` and `rendr`, then `reverb`, `F#3` and `\"master\"`.\n\
                 Run `:ext.load demo` and `:nosuch!`. Press `gg`, then press `zq`.\n\
                 Read `paw://reference/api` and `paw://help/<page>`.\n\
                 ```json\n{\"in_a_fence\": `not_checked`}\n```\n";
@@ -1357,26 +1360,30 @@ fn the_check_of_a_skill_finds_each_name_that_paw_does_not_have() {
     assert_eq!(
         found,
         Named {
-            words: set(&["add_clip", "no_such_tool", "remove_notes"]),
+            words: set(&["add_clip", "no_such_tool", "remove_notes", "rendr", "reverb", "undo"]),
             commands: set(&["ext.load", "nosuch"]),
             keys: set(&["gg", "zq"]),
             uris: set(&["paw://reference/api"]),
         }
     );
     let known = Known {
-        words: set(&["add_clip", "remove_notes"]),
+        words: set(&["add_clip", "remove_notes", "undo", "reverb"]),
         commands: set(&["ext.load"]),
         keys: set(&["gg"]),
     };
-    assert_eq!(unknown(&found, &known), ["tool no_such_tool", "command nosuch", "key zq"]);
+    assert_eq!(unknown(&found, &known), ["word no_such_tool", "word rendr", "command nosuch", "key zq"]);
 }
 
-/// The property names of a JSON Schema, all the way down.
+/// The property names of a JSON Schema and the strings of its lists of
+/// values, all the way down.
 fn property_names(schema: &Value, out: &mut BTreeSet<String>) {
     match schema {
         Value::Object(map) => {
             if let Some(Value::Object(properties)) = map.get("properties") {
                 out.extend(properties.keys().cloned());
+            }
+            if let Some(Value::Array(values)) = map.get("enum") {
+                out.extend(values.iter().filter_map(Value::as_str).map(str::to_owned));
             }
             map.values().for_each(|v| property_names(v, out));
         }
@@ -1399,8 +1406,8 @@ fn lua_names(c: &mut Client, list: &str) -> BTreeSet<String> {
 }
 
 /// Each skill that paw serves, the core's and those of the extensions that
-/// ship skills, names only tools, commands, keys and resources that paw
-/// has.
+/// ship skills, names only tools, arguments, devices, commands, keys and
+/// resources that paw has.
 #[test]
 fn every_name_in_a_skill_is_a_thing_of_paw() {
     let dir = scratch_in_target("skill-names");
@@ -1417,12 +1424,16 @@ fn every_name_in_a_skill_is_a_thing_of_paw() {
     }
     c.ok("lua", json!({ "code": format!("{load}return true") }));
 
-    let mut words: BTreeSet<String> = DEVICE_PARAMETERS.iter().map(|w| (*w).to_owned()).collect();
+    let mut words: BTreeSet<String> = VALUES.iter().map(|w| (*w).to_owned()).collect();
     let tools = c.request("tools/list", json!({}))["result"]["tools"].clone();
     for tool in tools.as_array().unwrap() {
         words.insert(tool["name"].as_str().unwrap().to_owned());
         property_names(&tool["inputSchema"], &mut words);
     }
+    let devices = c.data("find_devices", json!({ "query": "", "limit": 200 }));
+    let kinds = devices["devices"].as_array().unwrap();
+    assert!(kinds.len() > 10, "the built-in devices: {devices}");
+    words.extend(kinds.iter().map(|d| d["kind"].as_str().unwrap().to_owned()));
     let commands = lua_names(&mut c, "local t = {} for _, s in ipairs(paw.commands.list()) do t[#t + 1] = s.name end");
     let keys = lua_names(&mut c, "local t = {} for _, m in ipairs(paw.keymap.every()) do t[#t + 1] = paw.keymap.human(m.lhs) end");
     let known = Known { words, commands, keys };

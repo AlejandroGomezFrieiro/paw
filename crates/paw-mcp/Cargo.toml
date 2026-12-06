@@ -32,10 +32,10 @@ include_dir = "0.7"
 # crate as rmcp's own folder of skills.
 yaml_serde = "0.10"
 # A file of a skill that is not text, as resources/read sends it.
-base64 = "0.22"
+base64.workspace = true
 # The files of an extension's skills, and their paths in a skill:// URI.
 walkdir.workspace = true
-percent-encoding = "2"
+percent-encoding.workspace = true
 serde.workspace = true
 # The command line.
 clap.workspace = true

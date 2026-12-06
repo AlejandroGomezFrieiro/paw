@@ -21,7 +21,7 @@ rustls = { workspace = true, optional = true }
 # The connection's I/O, on one runtime thread for the process.
 tokio = { workspace = true, features = ["rt", "net", "io-util", "time"], optional = true }
 tokio-rustls = { workspace = true, optional = true }
-base64 = "0.22"
+base64.workspace = true
 hex = { workspace = true, optional = true }
 # SHA-256 for proofs and fingerprints, at the version rustls links.
 ring = { version = "0.17", optional = true }

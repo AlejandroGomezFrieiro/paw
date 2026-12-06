@@ -34,7 +34,7 @@ serde_json = "1"
 # The errors of the binary.
 anyhow = "1"
 # The escapes of a file URI (`%20`), for the files of linked splits.
-percent-encoding = "2.3"
+percent-encoding.workspace = true
 # The command line.
 clap = { version = "4", features = ["derive"] }
 

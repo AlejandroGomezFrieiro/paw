@@ -13,8 +13,16 @@ tools name parts and devices, and how to check what you made.
 A device is an instrument or an effect on a part, and a plugin is a device
 that another program made. `find_devices` searches the built-in devices
 and the installed CLAP, LV2 and VST3 plugins by words, such as `"reverb"`
-or `"eq"`. paw has four built-in devices, which are `synth`, a subtractive
-synth, `drums`, a General MIDI drum kit, `gain` and `delay`.
+or `"eq"`, and it lists the built-in devices first. The built-in devices are
+always there, with no plugin:
+
+- Instruments: `synth`, a subtractive synth, `drums`, a General MIDI drum
+  kit, and `sampler`, a kit of samples.
+- Effects for tone and dynamics: `eq`, `compressor`, `limiter`, `gate`,
+  `saturation`, `gain` and `utility`.
+- Effects for time and space: `delay`, `reverb`, `chorus`, `flanger`,
+  `phaser` and `tremolo`.
+- Tools: `meter`, `tuner`, `mono` and `stereo`.
 
 `add_device` puts a device at the end of a part's chain, or at `index`. Its
 `kind` is an exact kind or words to search for, and its `params` set

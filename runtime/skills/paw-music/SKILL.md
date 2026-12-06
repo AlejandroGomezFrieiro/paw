@@ -51,9 +51,11 @@ is as long as the whole bars that cover its notes, unless you give
 `length`. A clip can also play an audio file: give `file` in place of
 `notes`.
 
-The drum kit of `drums` follows General MIDI, so 36 is the kick, 38 the
-snare, 42 the closed hi-hat and 46 the open hi-hat. `find_devices` lists
-the rest.
+The drum kit of `drums` follows General MIDI. 36 is the kick, 37 the
+rim, 38 and 40 the snares, 39 the clap, 42 the closed hi-hat, 44 the
+pedal hi-hat and 46 the open hi-hat. The toms are 41, 43, 45, 47, 48 and
+50, from low to high. 49 and 57 are crashes, 51 and 59 rides, 53 the ride
+bell, 52 a china, 55 a splash, 54 a tambourine and 56 a cowbell.
 
 ## Change notes
 
@@ -71,8 +73,10 @@ and its notes in one call, and it applies its changes in this order:
    one value.
 5. `notes` replaces all the notes, and `add_notes` adds more.
 
-The key of `degrees` is the project's key. When the project has no key,
-paw reads the key from the music around each note.
+Give `key`, such as `"D minor"`, to choose the key of `degrees`. Without
+it, each note moves in the key at its beat: the last key change before
+the note, or the key of a region over it, else the project's key, else
+the key that paw reads from the music there.
 
 `edit_clip` also moves a clip with `start` or `part`, and it can change
 the length, the name and the mute of a clip.

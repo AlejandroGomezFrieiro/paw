@@ -82,6 +82,10 @@ impl Catalog {
             add(CORE_OWNER, name, Ok(files));
         }
         for folder in folders {
+            if folder.owner == CORE_OWNER {
+                tracing::warn!("the skills of the extension {CORE_OWNER} are not served: the core owns skill://{CORE_OWNER}/");
+                continue;
+            }
             for (name, files) in folder_skills(&folder.dir) {
                 add(&folder.owner, name, files);
             }
@@ -317,5 +321,15 @@ mod tests {
         assert_eq!((text.as_str(), mime_type.as_deref()), ("Two.", Some("text/markdown")));
         assert!(catalog.read("skill://ext/demo/.notes.md").is_none());
         assert!(catalog.get("skill://ext/.draft/SKILL.md").is_none());
+    }
+
+    #[test]
+    fn an_extension_named_paw_cannot_serve_skills_as_the_core() {
+        let dir = paw_test_support::scratch("skills");
+        std::fs::create_dir_all(dir.path().join("demo")).unwrap();
+        std::fs::write(dir.path().join("demo/SKILL.md"), DEMO).unwrap();
+        let catalog = Catalog::build(&[Folder { owner: CORE_OWNER.into(), dir: dir.path().to_owned() }]);
+        assert!(catalog.get("skill://paw/demo/SKILL.md").is_none());
+        assert!(catalog.get("skill://paw/paw-session/SKILL.md").is_some(), "the core's skills stay");
     }
 }
