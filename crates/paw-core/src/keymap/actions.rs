@@ -26,6 +26,10 @@ pub(crate) enum Action {
     /// `cursor.prev_clip`: the start of the clip under the cursor, or of
     /// the one before, or the start of the song.
     PrevClip,
+    /// `jump.back`: the place on the jump list before, or N places back.
+    JumpBack,
+    /// `jump.forward`: the place on the jump list after, or N places on.
+    JumpForward,
 }
 
 /// Where an action put the cursor.
@@ -44,13 +48,28 @@ impl Action {
             "cursor.last_part" => Self::LastPart,
             "cursor.next_clip" => Self::NextClip,
             "cursor.prev_clip" => Self::PrevClip,
+            "jump.back" => Self::JumpBack,
+            "jump.forward" => Self::JumpForward,
             _ => return None,
         })
     }
 
-    /// Run the action `count` times (once with no count) from `cursor`,
+    /// The places that a walk of the jump list goes `count` times (once
+    /// with no count): back when positive, forward when negative. None for
+    /// an action that is no walk of the jump list.
+    pub(crate) fn jump_steps(self, count: Option<u32>) -> Option<i64> {
+        let n = i64::from(count.unwrap_or(1));
+        match self {
+            Self::JumpBack => Some(n),
+            Self::JumpForward => Some(-n),
+            _ => None,
+        }
+    }
+
+    /// Run the motion `count` times (once with no count) from `cursor`,
     /// in the view that `native` describes. None when the action cannot
-    /// run in the kernel: Lua then runs its command.
+    /// run in the kernel: Lua then runs its command. A walk of the jump
+    /// list is no motion of the cursor alone ([`Action::jump_steps`]).
     pub(crate) fn run(self, count: Option<u32>, cursor: Cursor, native: &Native, project: &Project) -> Option<Moved> {
         let mut at = Cursor { part: Some(part_of(cursor, project)?), ..cursor };
         let n = i64::from(count.unwrap_or(1));
@@ -73,6 +92,7 @@ impl Action {
                     set_tick(&mut at, to);
                 }
             }
+            Self::JumpBack | Self::JumpForward => return None,
         }
         Some(Moved { cursor: at })
     }
@@ -91,7 +111,7 @@ pub(crate) fn set_part(at: &mut Cursor, part: Id) {
 
 /// Put the cursor at the tick `to`, and ask for it (`paw.cursor.set_tick`
 /// with no bound and no fold).
-fn set_tick(at: &mut Cursor, to: i64) {
+pub(crate) fn set_tick(at: &mut Cursor, to: i64) {
     at.tick = to.max(0);
     at.want = to;
 }

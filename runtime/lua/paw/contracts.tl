@@ -621,13 +621,13 @@ local record contracts
   --- A place that a view's `grid.mark` keeps and `grid.jump` goes back
   --- to: the row and the column, and what else the view needs to find it
   --- again (a text buffer's name), or the arrange view's `part` and `beat`.
-  --- A place on the jump list also has the scope of the window (`scope`,
-  --- and `scoped` true; nil `scope` is the song).
+  --- A place on the jump list also has the levels of the scope of the
+  --- window (`levels`, empty for the song). A place with no `levels`
+  --- keeps the scope that the window shows.
   record GridMark is {number | string}
     part: integer
     beat: number
-    scoped: boolean
-    scope: Scope
+    levels: {types.ScopeLevel}
   end
 
   --- A place of a search in a grid.

@@ -32,7 +32,7 @@ use std::rc::Rc;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-pub(crate) use actions::{Action, part_of, set_part};
+pub(crate) use actions::{Action, part_of, set_part, set_tick};
 pub(crate) use operators::{CursorPlace, Done, Filled, Level, Operator, Region, RegionKind, Said, Target, parts_words, settle};
 pub(crate) use seats::{Fed, Native, Seats, Typing};
 

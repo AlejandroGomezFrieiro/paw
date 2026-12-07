@@ -1,18 +1,20 @@
 //! The state of the views of each seat that the kernel keeps: the edit
 //! cursor of the seat, the scroll, the scope and the vertical zoom of
-//! each window, the selection and the automatic marks. `paw.cursor`,
-//! `paw.selection`, `paw.vzoom`, the keymap and the views read and write
-//! it through `paw.api`. It is view state: no undo step. The project
-//! does not save it, but the project's screen saves the zoom of each
-//! window through Lua. A reload of the Lua state keeps the cursor, the
-//! selection and the marks, and forgets the scroll, the scope and the
-//! zoom of each window, as the layout of Lua starts again.
+//! each window, the selection, the automatic marks and the jump list of
+//! each view. `paw.cursor`, `paw.selection`, `paw.vzoom`, the keymap and
+//! the views read and write it through `paw.api`. It is view state: no
+//! undo step. The project does not save it, but the project's screen
+//! saves the zoom of each window through Lua. A reload of the Lua state
+//! keeps the cursor, the selection, the marks and the jump lists, and
+//! forgets the scroll, the scope and the zoom of each window, as the
+//! layout of Lua starts again.
 //!
 //! A change reaches Lua as an event (`cursor.moved`, `view.scrolled`,
 //! `scope.changed`, `selection.changed`) at the end of the turn, one for
 //! each seat and window, and only when a Lua listener of the event exists.
 //! With no listener, a move calls no Lua.
 
+mod jumps;
 mod marks;
 mod scope;
 mod selection;
@@ -27,6 +29,8 @@ use crate::clipfile::TPQ;
 use crate::events::{CursorMoved, KernelEvent, ViewScrolled};
 use crate::model::Id;
 
+pub(crate) use jumps::{JumpList, JumpPlace};
+use jumps::Jumps;
 pub(crate) use marks::{AutoMark, AutoMarks, AutoName, AutoPlace};
 pub(crate) use scope::{Levels, ScopeLevel};
 use scope::Scopes;
@@ -141,12 +145,13 @@ struct Seat {
     marks: AutoMarks,
     scopes: Scopes,
     zooms: Zooms,
+    jumps: Jumps,
 }
 
 impl Seat {
     /// A new seat: the cursor of `instance`, its scopes as told and its
     /// zooms, because the windows of the seat are copies of its windows.
-    /// The selection and the marks start empty.
+    /// The selection, the marks and the jump lists start empty.
     fn starting_at(instance: Option<&Seat>) -> Self {
         Self {
             cursor: Told::new(instance.map_or_else(Cursor::default, |instance| instance.cursor.now)),
@@ -155,6 +160,7 @@ impl Seat {
             marks: AutoMarks::default(),
             scopes: instance.map(|instance| Scopes::started_from(&instance.scopes)).unwrap_or_default(),
             zooms: instance.map(|instance| instance.zooms.clone()).unwrap_or_default(),
+            jumps: Jumps::default(),
         }
     }
 }
@@ -204,6 +210,9 @@ pub(crate) struct ViewStates {
     /// seat of the turn, another project and a new Lua state. Lua keeps
     /// the values that it read until it changes.
     view_revision: u64,
+    /// Goes up at each place that goes on a jump list: a view scrolls to
+    /// the place of a jump, and steps to the place of a step.
+    jump_serial: u64,
 }
 
 impl Default for ViewStates {
@@ -220,6 +229,7 @@ impl Default for ViewStates {
             selection_revision: 0,
             scope_revision: 0,
             view_revision: 0,
+            jump_serial: 0,
         }
     }
 }
@@ -432,6 +442,39 @@ impl ViewStates {
     /// The automatic marks of the seat whose turn it is, to change.
     pub(crate) fn marks_mut(&mut self) -> &mut AutoMarks {
         &mut self.seat_mut().marks
+    }
+
+    /// The jump list of the view `view` of the seat whose turn it is.
+    pub(crate) fn jumps(&self, view: &str) -> Option<&JumpList> {
+        self.seats.get(&self.seat).and_then(|seat| seat.jumps.get(view))
+    }
+
+    /// The jump list of the view `view` of the seat whose turn it is, to
+    /// walk.
+    pub(crate) fn jumps_mut(&mut self, view: &str) -> &mut JumpList {
+        self.seat_mut().jumps.get_mut(view)
+    }
+
+    /// The cursor of the seat whose turn it is jumps from `place` in the
+    /// view `view`: the place goes on the jump list of the view.
+    pub(crate) fn push_jump(&mut self, view: &str, place: JumpPlace) {
+        self.jumps_mut(view).push(place);
+        self.jump_serial += 1;
+    }
+
+    /// A number that goes up at each place that goes on a jump list.
+    pub(crate) fn jump_serial(&self) -> u64 {
+        self.jump_serial
+    }
+
+    /// The places of each jump list of the seat whose turn it is, by view.
+    pub(crate) fn all_jumps(&self) -> HashMap<String, Vec<JumpPlace>> {
+        self.seats.get(&self.seat).map(|seat| seat.jumps.all()).unwrap_or_default()
+    }
+
+    /// Put `lists` in place of each jump list of the seat whose turn it is.
+    pub(crate) fn replace_jumps(&mut self, lists: HashMap<String, Vec<JumpPlace>>) {
+        self.seat_mut().jumps.replace(lists);
     }
 
     /// The scope stack of the window `window` in the seat whose turn it is,

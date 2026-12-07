@@ -352,9 +352,10 @@ local record M
   --- True in insert mode, and in a prompt that opened from insert mode:
   --- what is done there joins the one undo step of the insert.
   inserting: function(): boolean
-  --- Counts the jumps (what goes into the jump list), so that a view can tell
-  --- a jump of the cursor from a step: the view scrolls to the target of a jump.
-  jump_serial: integer
+  --- A number that goes up at each jump (what goes into a jump list of any
+  --- seat), so that a view can tell a jump of the cursor from a step: the
+  --- view scrolls to the target of a jump.
+  jump_serial: function(): integer
   --- The operator that a motion runs for, while it runs (`paw.cursor`
   --- then keeps to the parts).
   motion_for: Map
@@ -386,7 +387,7 @@ local record M
   jump: function(n: integer)
   change: function(n: integer)
   changes: function(view?: string): marks.Places
-  jumps: function(view?: string): marks.Places
+  jumps: function(view?: string): {marks.Place}
   goto_mark: function(name: string)
   --- The grid of the focused view, or nil when it has none.
   grid: function(): contracts.Grid
@@ -400,11 +401,8 @@ local record M
 end
 
 M.mode = "n"
-M.jump_serial = 0
 M.mode_changed = events.event("mode.changed")
 M.registers = registers.registers
-
-marks.on_jump = function() M.jump_serial = M.jump_serial + 1 end
 
 -- The registers and macros (paw/keymap/registers.tl).
 M.setreg, M.getreg = registers.setreg, registers.getreg
@@ -414,6 +412,7 @@ M.macro = registers.macro
 -- The marks and the lists of places (paw/keymap/marks.tl).
 M.push_jump, M.jump, M.change, M.changes = marks.push_jump, marks.jump, marks.change, marks.changes
 M.jumps, M.grid = marks.jumps, marks.grid
+M.jump_serial = api.jump_serial
 M.goto_mark, M.set_auto, M.auto = marks.goto_mark, marks.set_auto, marks.auto
 M.shada_project, M.shada_set_project = marks.shada_project, marks.shada_set_project
 

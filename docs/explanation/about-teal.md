@@ -975,8 +975,8 @@ The contracts of a view missed some fields that the keymap reads:
 - `view:subscope()` can give a list of scopes, as the piano roll does.
 - `view.insert_hints` says that insert mode is a choice of keys that the key
   line lists.
-- A place on the jump list keeps the scope of the window (`scoped` and
-  `scope` in `paw.contracts.GridMark`).
+- A place on the jump list keeps the levels of the scope of the window
+  (`levels` in `paw.contracts.GridMark`).
 - `ctx.op_count` is the count of an operator made with `count = "operator"`.
 
 A register holds a table that the code that yanked it makes, so its type is

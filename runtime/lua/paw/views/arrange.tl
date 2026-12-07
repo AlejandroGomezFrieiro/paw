@@ -1676,7 +1676,7 @@ function view:stamp(ctx: contracts.RenderContext): string
       tostring(self.scroll),
       tostring(self.top),
       tostring(self.rec_start),
-      tostring(self.seen_jump == paw.keymap.jump_serial),
+      tostring(self.seen_jump == paw.keymap.jump_serial()),
       tostring(ctx.follower),
       selected,
     },
@@ -1750,7 +1750,7 @@ local function follow(self: Arrange, F: Frame, led: boolean)
     beat = nil
   elseif beat and beat ~= self.seen_beat and not led then
     -- A jump aligns the cursor in the view's beats, through the folds.
-    local jumped = paw.keymap.jump_serial ~= self.seen_jump
+    local jumped = paw.keymap.jump_serial() ~= self.seen_jump
     local target = draw.jump_scroll(ax, ax:view(beat), span, jumped)
     if target then
       self.scroll = math.max(0, ax:unview(target))
@@ -1762,7 +1762,7 @@ local function follow(self: Arrange, F: Frame, led: boolean)
       self.scroll = math.max(0, math.ceil(back / bar + 1) * bar)
     end
   end
-  self.seen_beat, self.seen_jump = beat, paw.keymap.jump_serial
+  self.seen_beat, self.seen_jump = beat, paw.keymap.jump_serial()
 end
 
 --- A path of scopes cut at its left to `room` columns: the outer levels
