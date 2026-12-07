@@ -977,6 +977,7 @@ local record contracts
     "cpu"
     "engine"
     "take"
+    "cursor"
   end
 
   enum StatusUpdate
@@ -1095,6 +1096,7 @@ local record contracts
     focused: boolean
     g: Glyphs
     mark_at: integer
+    map: types.RowMap
     piece: function(self: HeadContext, name: string, x: integer, y: integer, w: integer): integer
     line: function(self: HeadContext, y: integer, left: {string}, right: {string})
     text: function(self: HeadContext, x: integer, y: integer, w: integer, words: string, style: string)

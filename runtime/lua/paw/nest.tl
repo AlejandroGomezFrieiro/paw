@@ -1043,13 +1043,6 @@ local function block_on(row: integer, nest: integer): types.Clip
   end
 end
 
---- Whether the window shows the place of a row: the song, or the
---- subproject the row is in.
-local function shows_place_of(row: integer): boolean
-  local here = paw.scope.nest()
-  return (here and here.id or nil) == nest_of(row)
-end
-
 --- The map that `under_of` and `blocks_of` index, and the index: the
 --- return row and the blocks of each part shown in place.
 local indexed: types.RowMap
@@ -1094,12 +1087,12 @@ function M.windows(part: integer, map?: types.RowMap): {Window}
 end
 
 --- The subproject that a row returns, when the window shows the row's
---- place: what `za` shows under it. Nil for any other row.
-function M.returns(row: integer): integer
-  if not shows_place_of(row) then
-    return nil
-  end
-  return api.nest_returned(row)
+--- place: what `za` shows under it. Nil for any other row. `map` is the
+--- row map of the window, which a frame reads once and gives to each row;
+--- by default the map of the window that a view shows.
+function M.returns(row: integer, map?: types.RowMap): integer
+  local shown = map or paw.groups.row_map()
+  return api.row_returns(row, shown and shown.nest)
 end
 
 --- What `za` on a return row says: the parts shown, and that an edit

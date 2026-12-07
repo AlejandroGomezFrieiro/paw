@@ -1,10 +1,10 @@
 ---
 id: TASK-650
 title: The piano roll in Rust (absorbs the roll half of TASK-591)
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-06T07:58:00Z'
-updated_date: '2026-12-07T19:33:00Z'
+updated_date: '2026-12-07T22:30:00Z'
 labels:
   - agent:builder
 milestone: m-23
@@ -46,4 +46,6 @@ D7 of the plan of TASK-617 (ADR 0127, Rust draws and Lua describes). Size L. Rea
 From TASK-637: the scroll of the piano roll moves to ViewStates with its painter here (its top is nil before the first draw).
 
 12-07 bundle: absorbs TASK-686 (the kernel keeps the operator in the piano roll). Plan reviewed before the build; uses the row map and overlays of TASK-702 as the template.
+
+12-08: plan phase (with the cause of the 2x roll moves) while TASK-702 builds the overlays.
 <!-- SECTION:NOTES:END -->

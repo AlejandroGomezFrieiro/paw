@@ -63,7 +63,7 @@ local record Cursor
 end
 --- paw/nest.tl, the part of it that this module reads.
 local record Nest
-  returns: function(row: integer): integer
+  returns: function(row: integer, map?: types.RowMap): integer
 end
 --- paw/scope.tl, the part of it that this module reads.
 local record Scope
@@ -118,6 +118,8 @@ local record Row
   selected: boolean
   hue: DrawModule.Hue
   x: integer
+  --- The row map of the window, read once for the frame.
+  map: types.RowMap
 end
 
 --- The part of a row as `part_get` gives it, read once for the row.
@@ -175,11 +177,11 @@ local record M
   remove: function(name: string)
   piece: function(name: string, spec: Piece): Piece
   compose: function(lines: {contracts.HeadLine | string}): function(ctx: contracts.HeadContext)
-  subject: function(part: integer): Subject
+  subject: function(part: integer, map?: types.RowMap): Subject
   of: function(s: Subject): Head
   class_of: function(width: integer): HeadWidth
   begin_layout: function(width: integer)
-  wish: function(part: integer): integer
+  wish: function(part: integer, map?: types.RowMap): integer
   draw: function(row: Row): {Hit}
   draw_lane_row: function(row: LaneRow)
   scope: function(part: integer): string
@@ -356,8 +358,9 @@ local function wanted(part: integer): string, string
 end
 
 --- Whether the row of `part` is the return row of a subproject: a row
---- that stands for a fold is not.
-local function is_return(part: integer): boolean
+--- that stands for a fold is not. `map` is the row map of the window, as
+--- for `paw.nest.returns`.
+local function is_return(part: integer, map?: types.RowMap): boolean
   local here = paw.scope.nest()
   local nest = here and here.id or 0
   if returns_folds ~= folds.generation or returns_nest ~= nest then
@@ -365,20 +368,21 @@ local function is_return(part: integer): boolean
   end
   local known = returns[part]
   if known == nil then
-    known = not folds.row(part) and paw.nest.returns(part) ~= nil
+    known = not folds.row(part, nil, map) and paw.nest.returns(part, map) ~= nil
     returns[part] = known
   end
   return known
 end
 
 --- What the row of a part shows. Until parts have lanes of their own, the
---- row of a part shows the part and its lane in one head.
-function M.subject(part: integer): Subject
+--- row of a part shows the part and its lane in one head. `map` is the
+--- row map of the window, which a frame reads once.
+function M.subject(part: integer, map?: types.RowMap): Subject
   local _, kind = wanted(part)
   if songmaster.is(part) then
     return {row = "master", part = part, kind = "master"}
   end
-  return {row = "merged", part = part, kind = kind or (is_return(part) and "nest") or "default"}
+  return {row = "merged", part = part, kind = kind or (is_return(part, map) and "nest") or "default"}
 end
 
 --- The names of the heads that a row asks for, the first choice first.
@@ -438,9 +442,9 @@ function M.begin_layout(width: integer)
 end
 
 --- The rows that the head of a part asks for, from 1 to 6, or nil when the
---- head doesn't ask.
-function M.wish(part: integer): integer
-  local s = M.subject(part)
+--- head doesn't ask. `map` as for `subject`.
+function M.wish(part: integer, map?: types.RowMap): integer
+  local s = M.subject(part, map)
   local head = M.of(s)
   if not (head and head.rows) then
     return nil
@@ -483,7 +487,7 @@ local function new_ctx(buf: Buf, width: integer, height: integer, from?: Ctx): C
   )
   if from then
     ctx.class, ctx.subject, ctx.part, ctx.lane = from.class, from.subject, from.part, from.lane
-    ctx.clip_lane = from.clip_lane
+    ctx.clip_lane, ctx.map = from.clip_lane, from.map
     ctx.selected, ctx.focused, ctx.g = from.selected, from.focused, from.g
     ctx.root = from.root
   else
@@ -731,7 +735,7 @@ function M.draw(row: Row): {Hit}
   buf:mark("parthead", 0, row.y, buf.width, row.h, frame)
   local w = buf.width - 1
   local hb = buf:sub(1, row.y, w, row.h)
-  local subject = M.subject(row.id)
+  local subject = M.subject(row.id, row.map)
   local focused = paw.ui.focused == "arrange"
   local head = M.of(subject)
   local place = "head:" .. (hb as {string: integer}).x .. ":" .. (hb as {string: integer}).y
@@ -749,6 +753,7 @@ function M.draw(row: Row): {Hit}
     ctx.focused = focused
     ctx.g = g
     ctx.part = part_of(row)
+    ctx.map = row.map
     local err = run(head, ctx)
     if err then
       -- A head that fails is out: the default head draws over its row,

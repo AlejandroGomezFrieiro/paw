@@ -105,15 +105,15 @@ end
 --- column's `fold` shows the groups as a tree; without it, a member
 --- stands a step in under its group, and a group has a mark that says
 --- whether it is open.
-local function name_text(t: Part): string
+local function name_text(t: Part, map: types.RowMap): string
   local name = t.name
   if t.master then
     return name
   end
   local g, groups = draw.g, paw.groups
   -- The first row of a fold of parts stands for all of it, by its name.
-  local fold = paw.folds.row(t.id)
-  local returned = not fold and paw.nest.returns(t.id)
+  local fold = paw.folds.row(t.id, nil, map)
+  local returned = not fold and paw.nest.returns(t.id, map)
   if fold then
     name = paw.folds.name(fold) .. " +" .. paw.folds.count(fold)
   elseif groups.is_group(t.id) and groups.folded(t.id) then
@@ -172,7 +172,7 @@ heads.piece(
         return w
       end
       local t = ctx.part
-      local name = name_text(t)
+      local name = name_text(t, ctx.map)
       if api.str_width(name) > w then
         name = util.fit(name, w)
       end
@@ -264,7 +264,7 @@ local CHIP_LOOK: {string: {string, string}} = {
 local function chips(ctx: Ctx): {Chip}
   local fields = ctx.part as {string: boolean}
   local all: {Chip} = {}
-  for _, flag in ipairs(head_kind.flags(ctx.part.id)) do
+  for _, flag in ipairs(head_kind.flags(ctx.part.id, ctx.map)) do
     local look = CHIP_LOOK[flag as string]
     local on, some = head_kind.chip(ctx.part.id, flag, fields[flag as string])
     local letter = some and look[1]:lower() or look[1]
@@ -466,7 +466,7 @@ heads.piece(
     keep = 20,
     edge = true,
     width = function(): integer return 2 end,
-    has = function(ctx: Ctx): boolean return ctx.class ~= "narrow" and head_kind.records(ctx.part.id) end,
+    has = function(ctx: Ctx): boolean return ctx.class ~= "narrow" and head_kind.records(ctx.part.id, ctx.map) end,
     draw = function(ctx: Ctx, x: integer, y: integer, _: integer): integer
       local input: contracts.ButtonMark = {
         text = "in",

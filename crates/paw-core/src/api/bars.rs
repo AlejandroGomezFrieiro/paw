@@ -3,12 +3,17 @@
 //! A frame of the live parts runs Lua only for the live parts that Lua
 //! draws, for a view that Lua must ask, and for a frame that Lua asked for.
 
+use std::rc::Rc;
+
 use mlua::Lua;
 
 use crate::bars::command::CommandRow;
 use crate::bars::tabs::TabRowIn;
 use crate::bars::status::{Bound, Line, Moving, Piece, Separators, StatusGlyphs, StatusRowIn, StatusTime};
-use crate::bars::{self, Bar, Now};
+use crate::bars::{self, Bar, CursorShown, Now};
+use crate::model::Project;
+use crate::session::clip_shown;
+use crate::view_state::beat_of;
 use crate::grid::Rect;
 use crate::kernel::Reactor;
 use crate::ticker::Moves;
@@ -50,11 +55,38 @@ impl Shared {
         Moving { playing, position, counting, take, cpu, xruns, block }
     }
 
+    /// What the cursor of the seat whose turn it is is on: its part, and
+    /// the clip that the arrange window of the seat shows under it
+    /// (`paw.cursor.clip`), also while a float is open. On a part open in
+    /// place, only a block of its return row shows a clip.
+    fn cursor_shown(&self, project: &Project) -> CursorShown {
+        let cursor = self.view_state.borrow().cursor();
+        let Some(part) = crate::keymap::part_of(cursor, project) else { return CursorShown::default() };
+        let beat = beat_of(cursor.tick);
+        let map = if self.view_state.borrow().open_rows().in_place.is_empty() {
+            Rc::default()
+        } else {
+            let seat = self.view_state.borrow().seat();
+            let window = self.keymap.borrow().seats.window(seat).unwrap_or_default();
+            super::rows::row_map(self, window)
+        };
+        let clip = clip_shown(project, &map, part, beat).map(|(clip, _)| clip);
+        CursorShown {
+            part: project.part(part).map(|part| part.name.clone()),
+            clip: clip.map(|clip| clip.name.clone()).filter(|name| !name.is_empty()),
+        }
+    }
+
+    /// The values of now that the rows along the bottom read.
+    fn now<'a>(&self, project: &'a Project) -> Now<'a> {
+        Now { moving: self.moving(), song: project.tempo_map(), project, now_ms: self.clock.now().as_ms(), cursor: self.cursor_shown(project) }
+    }
+
     /// The status row as described, fitted to `width` with the values of now.
     fn status_now(&self, width: i32) -> Line {
         let session = self.session.borrow();
         let project = &session.doc.project;
-        let now = Now { moving: self.moving(), song: project.tempo_map(), project, now_ms: self.clock.now().as_ms() };
+        let now = self.now(project);
         now.status_line(&mut self.screen.bars.status.borrow_mut(), width)
     }
 
@@ -65,7 +97,7 @@ impl Shared {
         let right = tabs.right_mut()?;
         let session = self.session.borrow();
         let project = &session.doc.project;
-        let now = Now { moving: self.moving(), song: project.tempo_map(), project, now_ms: self.clock.now().as_ms() };
+        let now = self.now(project);
         Some(now.status_line(right, width))
     }
 
@@ -153,7 +185,7 @@ functions! {
         status.set(row.0).map_err(mlua::Error::external)?;
         let session = sh.session.borrow();
         let project = &session.doc.project;
-        let now = Now { moving: sh.moving(), song: project.tempo_map(), project, now_ms: sh.clock.now().as_ms() };
+        let now = sh.now(project);
         Ok(now.status_line(&mut status, width))
     }
     /// The pieces of the value `bind` now, as the status row shows it
@@ -170,7 +202,7 @@ functions! {
         .map_err(mlua::Error::external)?;
         let session = sh.session.borrow();
         let project = &session.doc.project;
-        let now = Now { moving: sh.moving(), song: project.tempo_map(), project, now_ms: sh.clock.now().as_ms() };
+        let now = sh.now(project);
         Ok(now.format(&mut row, &bind.0))
     }
     /// The new text of the segment `id` of the status row, which paw asked

@@ -19,13 +19,16 @@ use serde::Serialize;
 use crate::model::graph::Role;
 use crate::model::{Clip, ClipContent, Id, Nest, NestId, NestPlay, Part, Project};
 use crate::tempo_api::NestTime;
+use paw_types::TempoMap;
 use crate::view_state::{Fold, OpenRows, ScopeKind, ScopeLevel, SeatId, WindowFolds, WindowId, group_of, parts_of};
 use crate::view_state::GROUP_DEPTH;
 
+mod folds;
 mod lens;
 #[cfg(test)]
 mod tests;
 
+pub(crate) use folds::{BlockFold, TimeFold};
 pub(crate) use lens::{InPlace, Lens, WindowTime, lens, no_block, skipped_words};
 
 /// What a row of the arrange view shows of its part.
@@ -113,9 +116,25 @@ pub(crate) struct RowMap {
     /// The blocks of the return rows open in place, in order of time for
     /// each part: the window shows the part `shift` beats later in each.
     pub places: Vec<InPlace>,
-    /// A closed fold of time or a closed block fold bounds the cursor:
-    /// then Lua moves it (`paw.cursor.over`, `paw.cursor.stop`).
-    pub bounds_cursor: bool,
+    /// The closed folds of time, in order of time: the axis of the window
+    /// draws each in a few columns, and a motion takes each as one step.
+    pub time_folds: Vec<TimeFold>,
+    /// The closed block folds: a motion takes each as one step on its
+    /// parts, and as one row.
+    pub blocks: Vec<BlockFold>,
+    /// The places (from 1) of the folds of parts and the blocks that hold
+    /// the whole scope of the window: they are open there.
+    pub whole: Vec<u32>,
+    /// The part whose row stands for each closed fold of parts, and the
+    /// place of the fold (from 1).
+    pub fold_rows: Vec<FoldRow>,
+}
+
+/// The row of a part that stands for a closed fold of parts.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, JsonSchema)]
+pub(crate) struct FoldRow {
+    pub part: Id,
+    pub fold: u32,
 }
 
 impl RowMap {
@@ -136,6 +155,28 @@ impl RowMap {
     pub(crate) fn lens(&self, project: &Project, part: Id, beat: f64) -> Option<Lens> {
         lens(project, &self.places, part, beat, self.time)
     }
+
+    /// Whether the window has a closed fold of time or a closed block.
+    pub(crate) fn folds_time(&self) -> bool {
+        !self.time_folds.is_empty() || !self.blocks.is_empty()
+    }
+
+    /// Where the cursor on `part` goes when it moves from beat `old` to
+    /// beat `new`: over a closed fold of time or a closed block of the
+    /// part as one step (`paw.cursor.over`).
+    pub(crate) fn over(&self, part: Option<Id>, old: f64, new: f64) -> f64 {
+        folds::over(&self.time_folds, &self.blocks, part, old, new)
+    }
+
+    /// The part whose row stands for `part` at the beat `beat` in a move
+    /// by rows: the first row of the closed block there. None when no
+    /// closed block holds the part there, and for the master.
+    pub(crate) fn stop(&self, part: Id, beat: f64) -> Option<Id> {
+        if self.master == Some(part) {
+            return None;
+        }
+        folds::stop(&self.blocks, &self.parts, part, beat)
+    }
 }
 
 /// What a row map is made from.
@@ -149,7 +190,7 @@ pub(crate) struct Inputs<'a> {
 }
 
 impl Inputs<'_> {
-    fn folds(&self) -> &[Fold] {
+    pub(super) fn folds(&self) -> &[Fold] {
         self.folds.map_or(&[], |folds| &folds.folds)
     }
 
@@ -192,27 +233,11 @@ impl Inputs<'_> {
         false
     }
 
-    /// Whether a fold of parts holds every part of the scope of the
-    /// window: then the window shows its inside, and the fold is open
-    /// there.
-    fn holds_whole_scope(&self, fold: &Fold) -> bool {
-        let Some(parts) = &fold.parts else { return false };
-        !self.levels.is_empty()
-            && self.levels.iter().any(ScopeLevel::limits)
-            && parts_of(self.levels, self.project).iter().all(|part| parts.contains(part))
-    }
-
     /// The return row `row` shows the parts of `nest` under it when the
     /// window shows the place of the row and the row plays the subproject
     /// whole in a block.
     fn shows_in_place(&self, row: &Part, nest: Id) -> bool {
-        row.nest.map(|nest| nest.0) == self.nest() && blocks_of(row, nest).next().is_some()
-    }
-
-    /// Whether a closed fold of time or a closed block fold can bound the
-    /// cursor: a region closed by the fold level counts at any level.
-    fn bounds_cursor(&self) -> bool {
-        self.folds.is_some_and(|folds| folds.level.is_some()) || self.folds().iter().any(|fold| fold.closed == Some(true) && matches!(fold.kind, ScopeKind::Region | ScopeKind::Range))
+        shows_place(self.nest(), row) && blocks_of(row, nest).next().is_some()
     }
 
     /// Whether the window folds time away: a scroll by bars then runs in
@@ -247,6 +272,12 @@ impl Inputs<'_> {
     }
 }
 
+/// Whether a window that shows the subproject `nest` (none: the song)
+/// shows the place of `part`: the part is in that subproject.
+pub(crate) fn shows_place(nest: Option<Id>, part: &Part) -> bool {
+    part.nest.map(|nest| nest.0) == nest
+}
+
 /// The blocks on the return row `row` that play the whole of the
 /// subproject `nest` (not a stem of one part).
 fn blocks_of(row: &Part, nest: Id) -> impl Iterator<Item = &Arc<Clip>> {
@@ -274,7 +305,7 @@ fn places_of(row: &Part, nest: Id, part: Id) -> impl Iterator<Item = InPlace> {
 /// each return row open in place with the parts of its subproject under
 /// it, the VCAs after the parts that they move, and each closed fold of
 /// parts as its first row.
-fn parts_drawn(inputs: &Inputs) -> (Vec<Id>, Vec<InPlace>) {
+fn parts_drawn(inputs: &Inputs) -> (Vec<Id>, Vec<InPlace>, Vec<FoldRow>) {
     let project = inputs.project;
     let top = inputs.scope_group();
     let mut out = Vec::new();
@@ -300,29 +331,39 @@ fn parts_drawn(inputs: &Inputs) -> (Vec<Id>, Vec<InPlace>) {
         }
     }
     out.append(&mut vcas);
-    (collapse(inputs, out), places)
+    let (parts, fold_rows) = collapse(inputs, out);
+    (parts, places, fold_rows)
 }
 
 /// The parts drawn without the parts that a closed fold of parts hides:
-/// the first part of each stands for all of it.
-fn collapse(inputs: &Inputs, parts: Vec<Id>) -> Vec<Id> {
-    let closed: Vec<&[Id]> = inputs
+/// the first part of each stands for all of it. Also the row that
+/// stands for each closed fold.
+fn collapse(inputs: &Inputs, parts: Vec<Id>) -> (Vec<Id>, Vec<FoldRow>) {
+    let closed: Vec<(u32, &[Id])> = inputs
         .folds()
         .iter()
-        .filter(|fold| fold.kind == ScopeKind::Parts && fold.closed == Some(true) && !inputs.holds_whole_scope(fold))
-        .filter_map(|fold| fold.parts.as_deref())
+        .zip(1..)
+        .filter(|(fold, _)| fold.kind == ScopeKind::Parts && fold.closed == Some(true) && !inputs.holds_whole_scope(fold))
+        .filter_map(|(fold, place)| Some((place, fold.parts.as_deref()?)))
         .collect();
     if closed.is_empty() {
-        return parts;
+        return (parts, Vec::new());
     }
+    let mut rows = Vec::new();
     let mut seen = vec![false; closed.len()];
-    parts
+    let parts = parts
         .into_iter()
-        .filter(|part| match closed.iter().position(|held| held.contains(part)) {
-            Some(fold) => !std::mem::replace(&mut seen[fold], true),
+        .filter(|&part| match closed.iter().position(|(_, held)| held.contains(&part)) {
+            Some(fold) if seen[fold] => false,
+            Some(fold) => {
+                seen[fold] = true;
+                rows.push(FoldRow { part, fold: closed[fold].0 });
+                true
+            }
             None => true,
         })
-        .collect()
+        .collect();
+    (parts, rows)
 }
 
 /// The rows of `part` under its own row: its clip lanes while its lanes
@@ -346,7 +387,8 @@ fn lane_rows(open: &OpenRows, part: &Part, rows: &mut Vec<Row>) {
 /// Build the row map of a window from its inputs.
 pub(crate) fn build(inputs: &Inputs) -> RowMap {
     let project = inputs.project;
-    let (parts, places) = parts_drawn(inputs);
+    let (parts, places, fold_rows) = parts_drawn(inputs);
+    let time = inputs.time();
     let mut rows = Vec::with_capacity(parts.len());
     for &id in &parts {
         rows.push(Row::of(id, RowKind::Part));
@@ -360,9 +402,12 @@ pub(crate) fn build(inputs: &Inputs) -> RowMap {
         scope_parts: parts_of(inputs.levels, project),
         master: Some(project.master.id()),
         nest: inputs.nest(),
-        time: inputs.time(),
+        time,
         places,
-        bounds_cursor: inputs.bounds_cursor(),
+        time_folds: inputs.time_folds(time),
+        blocks: inputs.blocks(),
+        whole: inputs.whole(),
+        fold_rows,
     }
 }
 
@@ -374,6 +419,7 @@ enum Watched {
     Part(Arc<Part>),
     Clip(Arc<Clip>),
     Nest(Arc<Nest>),
+    Tempo(Arc<TempoMap>),
 }
 
 /// A borrowed [`Watched`].
@@ -382,6 +428,7 @@ enum Seen<'a> {
     Part(&'a Arc<Part>),
     Clip(&'a Arc<Clip>),
     Nest(&'a Arc<Nest>),
+    Tempo(&'a Arc<TempoMap>),
 }
 
 impl Seen<'_> {
@@ -390,6 +437,7 @@ impl Seen<'_> {
             (Seen::Part(now), Watched::Part(was)) => Arc::ptr_eq(now, was),
             (Seen::Clip(now), Watched::Clip(was)) => Arc::ptr_eq(now, was),
             (Seen::Nest(now), Watched::Nest(was)) => Arc::ptr_eq(now, was),
+            (Seen::Tempo(now), Watched::Tempo(was)) => Arc::ptr_eq(now, was),
             _ => false,
         }
     }
@@ -399,14 +447,16 @@ impl Seen<'_> {
             Seen::Part(part) => Watched::Part(Arc::clone(part)),
             Seen::Clip(clip) => Watched::Clip(Arc::clone(clip)),
             Seen::Nest(nest) => Watched::Nest(Arc::clone(nest)),
+            Seen::Tempo(map) => Watched::Tempo(Arc::clone(map)),
         }
     }
 }
 
 /// The values of the model whose content gives rows or time to the map:
 /// the return rows open in place, the parts with open lanes or take lanes,
-/// the subprojects shown in place (their master is not a row), and for
-/// each subproject level of the scope its clip and its subproject.
+/// the subprojects shown in place (their master is not a row), for each
+/// subproject level of the scope its clip and its subproject, and the
+/// tempo map while the window has folds (the bars of a time fold).
 fn watched<'a>(inputs: &Inputs<'a>) -> impl Iterator<Item = Seen<'a>> {
     let project = inputs.project;
     let open = inputs.open;
@@ -417,14 +467,17 @@ fn watched<'a>(inputs: &Inputs<'a>) -> impl Iterator<Item = Seen<'a>> {
         let nest = level.id.and_then(|nest| project.nest(NestId(nest))).map(Seen::Nest);
         clip.into_iter().chain(nest)
     });
-    parts.chain(shown).chain(levels)
+    let tempo = inputs.folds.map(|_| Seen::Tempo(project.tempo_map()));
+    parts.chain(shown).chain(levels).chain(tempo)
 }
 
 /// A hash of the parts of the project as the rows read them: their order,
-/// their groups, their subprojects and their roles, and the master.
+/// their groups, their subprojects and their roles, the master, and the
+/// regions of the song (the folds of time).
 fn structure(project: &Project) -> u64 {
     let mut hash = FxHasher::default();
     project.master.id().hash(&mut hash);
+    folds::hash_regions(project, &mut hash);
     for part in &project.parts {
         (part.id(), part.parent, part.nest.map(|nest| nest.0), part.role().map(|role| std::mem::discriminant(&role))).hash(&mut hash);
     }

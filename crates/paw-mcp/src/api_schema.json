@@ -442,6 +442,39 @@
     ],
     "type": "object"
   },
+  "BlockFold": {
+    "description": "A closed block fold of a window: the parts `parts` from beat `from` to\nbeat `to` in one frame. `fold` is its place among the folds of the\nwindow, from 1.",
+    "properties": {
+      "fold": {
+        "format": "uint32",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "from": {
+        "format": "double",
+        "type": "number"
+      },
+      "parts": {
+        "items": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "type": "array"
+      },
+      "to": {
+        "format": "double",
+        "type": "number"
+      }
+    },
+    "required": [
+      "fold",
+      "parts",
+      "from",
+      "to"
+    ],
+    "type": "object"
+  },
   "Bound": {
     "description": "A value that the kernel reads on each frame and formats itself.",
     "oneOf": [
@@ -536,6 +569,20 @@
         "properties": {
           "value": {
             "const": "take",
+            "type": "string"
+          }
+        },
+        "required": [
+          "value"
+        ],
+        "type": "object"
+      },
+      {
+        "additionalProperties": false,
+        "description": "The part that the cursor is on, and the name of the clip under it.",
+        "properties": {
+          "value": {
+            "const": "cursor",
             "type": "string"
           }
         },
@@ -3227,6 +3274,26 @@
     ],
     "type": "object"
   },
+  "FoldRow": {
+    "description": "The row of a part that stands for a closed fold of parts.",
+    "properties": {
+      "fold": {
+        "format": "uint32",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "part": {
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      }
+    },
+    "required": [
+      "part",
+      "fold"
+    ],
+    "type": "object"
+  },
   "FoundNotes": {
     "description": "A MIDI clip with the notes of it that a query found, and the place of\neach note in the clip, from 1 (`paw.api.note_find`).",
     "properties": {
@@ -4450,6 +4517,12 @@
         "minimum": 0,
         "type": "integer"
       },
+      "rows_read": {
+        "description": "The reads of a row map, built or kept: each checks the\nstamp of the map against the project.",
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      },
       "rpc": {
         "description": "A request of a connection.",
         "format": "uint64",
@@ -4542,7 +4615,8 @@
       "cursor_reads",
       "scroll_reads",
       "zoom_reads",
-      "rows_built"
+      "rows_built",
+      "rows_read"
     ],
     "type": "object"
   },
@@ -9848,9 +9922,19 @@
   "RowMap": {
     "description": "What the arrange view shows in one window of one seat.",
     "properties": {
-      "bounds_cursor": {
-        "description": "A closed fold of time or a closed block fold bounds the cursor:\nthen Lua moves it (`paw.cursor.over`, `paw.cursor.stop`).",
-        "type": "boolean"
+      "blocks": {
+        "description": "The closed block folds: a motion takes each as one step on its\nparts, and as one row.",
+        "items": {
+          "$ref": "#/$defs/BlockFold"
+        },
+        "type": "array"
+      },
+      "fold_rows": {
+        "description": "The part whose row stands for each closed fold of parts, and the\nplace of the fold (from 1).",
+        "items": {
+          "$ref": "#/$defs/FoldRow"
+        },
+        "type": "array"
       },
       "master": {
         "description": "The part on the row after the last row (the master).",
@@ -9905,6 +9989,22 @@
       "time": {
         "$ref": "#/$defs/WindowTime",
         "description": "How the window counts time (`paw.time.window`)."
+      },
+      "time_folds": {
+        "description": "The closed folds of time, in order of time: the axis of the window\ndraws each in a few columns, and a motion takes each as one step.",
+        "items": {
+          "$ref": "#/$defs/TimeFold"
+        },
+        "type": "array"
+      },
+      "whole": {
+        "description": "The places (from 1) of the folds of parts and the blocks that hold\nthe whole scope of the window: they are open there.",
+        "items": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "type": "array"
       }
     },
     "required": [
@@ -9913,7 +10013,10 @@
       "scope_parts",
       "time",
       "places",
-      "bounds_cursor"
+      "time_folds",
+      "blocks",
+      "whole",
+      "fold_rows"
     ],
     "type": "object"
   },
@@ -11571,6 +11674,50 @@
         ]
       }
     },
+    "type": "object"
+  },
+  "TimeFold": {
+    "description": "A closed fold of time of a window: the beats `from` to `to`, drawn in\n`cells` columns with `label` (`Bridge ▸ 8`). `fold` is its place\namong the folds of the window, from 1; none for a region that the\nfold level closes, which has no entry. `region` is its region.",
+    "properties": {
+      "cells": {
+        "format": "uint32",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "fold": {
+        "format": "uint32",
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "from": {
+        "format": "double",
+        "type": "number"
+      },
+      "label": {
+        "type": "string"
+      },
+      "region": {
+        "format": "uint64",
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "to": {
+        "format": "double",
+        "type": "number"
+      }
+    },
+    "required": [
+      "from",
+      "to",
+      "cells",
+      "label"
+    ],
     "type": "object"
   },
   "Timebase": {

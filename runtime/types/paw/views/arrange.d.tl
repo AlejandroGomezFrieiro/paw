@@ -74,7 +74,7 @@ local record Arrange is contracts.ArrangeView
   meter: function(buf: Buf, x: integer, y: integer, width: integer, peak: number, hold?: number)
   header_width: function(w: integer): integer
   part_height: function(count: integer, room: integer): integer
-  row_height: function(id: integer, th: number): integer
+  row_height: function(id: integer, th: number, map?: types.RowMap): integer
   level_glyph: function(level: number): string
   clip_props: function(
     clip: types.Clip,
