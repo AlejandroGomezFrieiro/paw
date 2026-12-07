@@ -12262,7 +12262,7 @@
   },
   "WindowTime": {
     "additionalProperties": false,
-    "description": "How the window counts time, as `paw.time` does: the own map of the\nsubproject that the block `clip` places, when it has one; else the\nsong's map from `origin`, the song's beat of beat 0 of the window. The\nsound of a piece of an audio clip starts where the seconds of this map\nsay. `folds` is true when the window folds time away.",
+    "description": "How the window counts time, as `paw.time` does: the own map of the\nsubproject that the block `clip` places, when it has one; else the\nsong's map. `origin` is the beat of that map at beat 0 of the window. The\nsound of a piece of an audio clip starts where the seconds of this map\nsay. `folds` is true when the window folds time away.",
     "properties": {
       "clip": {
         "default": null,

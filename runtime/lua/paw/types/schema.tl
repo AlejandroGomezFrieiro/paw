@@ -3772,7 +3772,7 @@ local record schema
 
   --- How the window counts time, as `paw.time` does: the own map of the
   --- subproject that the block `clip` places, when it has one; else the
-  --- song's map from `origin`, the song's beat of beat 0 of the window. The
+  --- song's map. `origin` is the beat of that map at beat 0 of the window. The
   --- sound of a piece of an audio clip starts where the seconds of this map
   --- say. `folds` is true when the window folds time away.
   record WindowTime
