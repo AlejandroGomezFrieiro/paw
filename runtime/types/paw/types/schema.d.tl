@@ -688,6 +688,12 @@ local record schema
     strip: boolean
   end
 
+  record ClipMoved
+    loop_start: number
+    offset: number
+    shift: number
+  end
+
   record ClipTakes
     active: integer
     list: {TakeEntry}
@@ -888,7 +894,13 @@ local record schema
 
   record Done
     edited: AutoPlace
+    insert: integer
     message: Said
+  end
+
+  record EditNotice
+    text: string
+    warn: boolean
   end
 
   record FieldTest
@@ -1345,12 +1357,15 @@ local record schema
   end
 
   record Native
+    clip_length: number
     hint_delay: number
     master: integer
     nest: integer
     parts: {integer}
+    ripple: boolean
     rows: {integer}
     scopes: {string}
+    time: WindowTime
     view: string
     wait_draws_all: boolean
     window: integer
@@ -1673,6 +1688,22 @@ local record schema
   record PartRows
     part: integer
     rows: integer
+  end
+
+  record PasteSpot
+    beat: number
+    nest: integer
+    on_master: boolean
+    part: integer
+    ripple: boolean
+    rows: {integer}
+    time: WindowTime
+  end
+
+  record Pasted
+    beat: number
+    part: integer
+    said: {EditNotice}
   end
 
   record PickArea
@@ -2347,6 +2378,11 @@ local record schema
     target: number
   end
 
+  record WindowTime
+    clip: integer
+    origin: number
+  end
+
   record WireEnd
     device: integer
     lane: integer
@@ -2440,6 +2476,7 @@ local record schema
     type ClipJobAsked = ClipJobAsked
     type ClipLane = ClipLane
     type ClipLaneChanges = ClipLaneChanges
+    type ClipMoved = ClipMoved
     type ClipTakes = ClipTakes
     type ClipWords = ClipWords
     type CommandRow = CommandRow
@@ -2464,6 +2501,7 @@ local record schema
     type DeviceType = DeviceType
     type DiffCount = DiffCount
     type Done = Done
+    type EditNotice = EditNotice
     type FieldTest = FieldTest
     type FoundNotes = FoundNotes
     type FrameGlyphs = FrameGlyphs
@@ -2552,6 +2590,8 @@ local record schema
     type PartListOptions = PartListOptions
     type PartOptions = PartOptions
     type PartRows = PartRows
+    type PasteSpot = PasteSpot
+    type Pasted = Pasted
     type PickArea = PickArea
     type PickFound = PickFound
     type PickLine = PickLine
@@ -2631,6 +2671,7 @@ local record schema
     type ViewMark = ViewMark
     type Waiting = Waiting
     type WarpMarker = WarpMarker
+    type WindowTime = WindowTime
     type WireEnd = WireEnd
   end
 end

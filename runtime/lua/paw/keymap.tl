@@ -98,8 +98,9 @@ local record MapOptions
   operator: Operator
   object: TextObject
   --- The built-in action that does what the function of the mapping does
-  --- (`operator.delete`, `macro.record`, `macro.play`, `change.repeat`): the
-  --- kernel runs it in place of the function when it can. A mapping with
+  --- (`operator.delete`, `operator.change`, `object.clip`, `edit.paste`,
+  --- `macro.record`, `macro.play`, `change.repeat`): the kernel runs it in
+  --- place of the function when it can. A mapping with
   --- `macro.record`, typed while a macro records, ends the macro.
   action: string
 end
@@ -304,12 +305,18 @@ local record Commands
   exec: function(line: string, ctx?: contracts.CommandContext)
   owner: function(): string
 end
+--- A clip as `paw.clip` gives it, which this module only passes on.
+local record ClipObject
+end
 --- What a key reads of `paw.editor`: the cursor of the other windows of
---- the subject follows the window with the keys.
+--- the subject follows the window with the keys, and `c` opens the clip
+--- that it made in the editor of its kind.
 local record Editor
   follow: function()
+  open: function(clip: ClipObject): boolean, string
 end
 local record Paw is partial.Paw
+  clip: function(id: integer): ClipObject
   ui: Ui
   editor: Editor
   statusline: Statusline
@@ -2182,7 +2189,8 @@ local function adopt_typing()
 end
 
 --- Take what the commands that the kernel ran left here: the places of
---- the change list and their messages (`paw.api.keymap_done_take`).
+--- the change list, their messages, and the clip that `c` made to fill in
+--- the editor of its kind in insert mode (`paw.api.keymap_done_take`).
 function M.take_done()
   for _, done in ipairs(api.keymap_done_take()) do
     if done.edited then
@@ -2190,6 +2198,14 @@ function M.take_done()
     end
     if done.message then
       paw.notify(done.message.text, done.message.level)
+    end
+    if done.insert then
+      local opened, why = paw.editor.open(paw.clip(done.insert))
+      if opened then
+        M.set_mode("i")
+      else
+        paw.notify(why, "warn")
+      end
     end
   end
 end

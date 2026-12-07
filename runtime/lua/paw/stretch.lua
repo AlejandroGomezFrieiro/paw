@@ -21,78 +21,47 @@
 -- `clip.loop_length` beats, again and again to its end. Trimming its start
 -- turns the loop round rather than running out of it; a cut gives both
 -- pieces the same loop, each from where it begins.
+--
+-- The rules of where a clip plays its file from are the kernel's
+-- (crates/paw-core/src/session/clip_time.rs), in the time of the window.
 local api = paw.api
 local M = {}
 
 local EPS = 1e-9
 
---- A clip's warp markers as a map from its file's seconds to its seconds
---- before its stretch: through each marker, at the file's own speed past
---- the first and the last. With `back`, the other way.
-local function unstretched(warp, x, back)
-  local from, to = "source", "target"
-  if back then
-    from, to = to, from
-  end
-  local n = #warp
-  if x <= warp[1][from] then return warp[1][to] + x - warp[1][from] end
-  for i = 2, n do
-    local a, b = warp[i - 1], warp[i]
-    if x <= b[from] then return a[to] + (x - a[from]) * (b[to] - a[to]) / (b[from] - a[from]) end
-  end
-  return warp[n][to] + x - warp[n][from]
-end
+--- The fields of how a clip plays that `M.carry` gives a piece.
+local CARRIED = {
+  "timebase",
+  "stretch",
+  "pitch",
+  "stretch_mode",
+  "source_tempo",
+  "warp",
+  "formants",
+  "loop",
+  "loop_length",
+  "loop_start",
+}
 
 --- The time in the file of an audio clip that plays `by` beats after its
 --- start. It obeys the stretch, the warp markers and the bend of the clip
 --- along the tempo (`clip.bent`, when it follows a tempo that changes in it).
-function M.file_at(c, by)
-  local warp = c.warp or {}
-  if #warp == 0 and not c.bent then return c.offset + paw.time.seconds(by, c.start) / (c.stretch or 1) end
-  local played = c.bent and by * 60 / c.source_tempo or paw.time.seconds(by, c.start) / (c.stretch or 1)
-  if #warp == 0 then return c.offset + played end
-  return unstretched(warp, unstretched(warp, c.offset) + played, true)
-end
+function M.file_at(c, by) return api.clip_file_at(c, by, paw.time.window()) end
 
 --- Seconds of an audio clip's file that `beats` beats of it from beat `at`
 --- (its start when left out) play.
-function M.file_seconds(c, beats, at)
-  if #(c.warp or {}) == 0 and not c.bent then return paw.time.seconds(beats, at or c.start) / (c.stretch or 1) end
-  local from = (at or c.start) - c.start
-  return M.file_at(c, from + beats) - M.file_at(c, from)
-end
+function M.file_seconds(c, beats, at) return api.clip_file_seconds(c, beats, at, paw.time.window()) end
 
 --- The seconds of its file that an audio clip would play before its start,
 --- if it were longer at the start. This is the part of the first `offset`
 --- seconds of the file that plays.
-function M.lead(c)
-  local warp = c.warp or {}
-  local u = #warp > 0 and unstretched(warp, c.offset) - unstretched(warp, 0) or c.offset
-  if c.bent then
-    local beats = u * c.source_tempo / 60
-    return paw.time.seconds(beats, c.start - beats)
-  end
-  return u * (c.stretch or 1)
-end
+function M.lead(c) return api.clip_lead(c, paw.time.window()) end
 
 --- The play position of a clip after its start moves `by` beats later
 --- (earlier below 0), while its sound stays at the same time. For sound,
 --- it is `offset`. For a looped clip, it is also `loop_start`, kept in one
 --- repeat. `shift` is how far its notes move (counted from the new start).
-function M.moved(c, by)
-  local out = { shift = -by }
-  local turns = 0
-  if c.loop and c.loop_length then
-    local ls = (c.loop_start or 0) - by
-    turns = math.floor(-ls / c.loop_length + EPS)
-    out.loop_start = ls + turns * c.loop_length
-    out.shift = out.shift + turns * c.loop_length
-  end
-  if c.kind == "audio" then
-    out.offset = math.max(0, c.offset + M.file_seconds(c, by - turns * (c.loop_length or 0)))
-  end
-  return out
-end
+function M.moved(c, by) return api.clip_moved(c, by, paw.time.window()) end
 
 --- Move what a looped clip plays as `M.moved` says, in the project: its
 --- offset or notes (and other takes' notes), and where its loop begins.
@@ -124,14 +93,13 @@ end
 --- stretch, shift and timebase, and its loop from the start of the piece.
 --- Returns `M.moved(c, by)`.
 function M.carry(c, snap, by)
-  local m = M.moved(c, by)
-  if c.kind == "audio" then
-    snap.timebase, snap.stretch, snap.pitch = c.timebase, c.stretch, c.pitch
-    snap.stretch_mode, snap.source_tempo = c.stretch_mode, c.source_tempo
-    snap.warp, snap.formants = M.markers(c), c.formants or nil
+  for _, key in ipairs(CARRIED) do
+    snap[key] = nil
   end
-  snap.loop, snap.loop_length = c.loop or nil, c.loop_length
-  snap.loop_start = m.loop_start or c.loop_start
+  local carried, m = api.clip_carry(c, by, paw.time.window())
+  for key, value in pairs(carried) do
+    snap[key] = value
+  end
   return m
 end
 

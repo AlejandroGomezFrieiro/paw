@@ -1,0 +1,458 @@
+//! `paw.api`: the edits of the arrange view on a stretch of time
+//! (`session/cut.rs`): the cut of the clips of a part, the copy of what it
+//! holds, the paste of a register, and parts, clips and devices made again
+//! from their snapshots (`session/restore.rs`). `paw.edit.arrange`,
+//! `paw.restore_part`, `paw.restore_clip`, `paw.restore_device` and
+//! `paw.stretch` call them. The kernel runs `x`, `p`, `P` and the operators
+//! `d`, `y` and `c` on a stretch of time with them, with no call into Lua.
+
+use std::collections::HashSet;
+
+use mlua::{Lua, LuaSerdeExt, Value as LuaValue};
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+
+use crate::keymap::{Binding, Change, Done, Edit, Level, Native, Object, Operator, Region, RegionKind, Repeat, Said, Typing, part_of, set_part};
+use crate::model::{Id, NestId, Project};
+use crate::session::{ClipTime, Fields, Moved, Notice, PasteMove, PastePlace, Pasted, Session, WindowTime, amount, clip_under};
+use crate::view_state::{AutoName, AutoPlace, Cursor, beat_of, tick_of};
+
+use super::typed::{Data, Many, Raw};
+use super::{LuaResult, Shared, to_lua};
+
+/// Two beats closer than this are one place.
+const EPS: f64 = 1e-9;
+
+/// Where `paw.edit.arrange.paste` puts a register: the view and the
+/// cursor as Lua reads them.
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+#[schemars(rename = "PasteSpot")]
+struct PasteSpot {
+    /// The parts on the rows of the view, from the top (`paw.groups.rows`).
+    rows: Vec<Id>,
+    /// The part of the cursor, if any.
+    #[serde(default)]
+    part: Option<Id>,
+    /// The cursor is on the master.
+    #[serde(default)]
+    on_master: bool,
+    /// The beat of the cursor.
+    beat: f64,
+    /// The subproject where new parts go; the song when absent.
+    #[serde(default)]
+    nest: Option<u64>,
+    /// `paw.opt.ripple`.
+    #[serde(default)]
+    ripple: bool,
+    #[serde(default)]
+    time: WindowTime,
+}
+
+/// A message of an edit, and whether it is a warning.
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "EditNotice")]
+struct NoticeOut {
+    text: String,
+    warn: bool,
+}
+
+/// What a paste did: its messages in order, and the part or the beat that
+/// the cursor goes to.
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "Pasted")]
+struct PastedOut {
+    said: Vec<NoticeOut>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    part: Option<Id>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    beat: Option<f64>,
+}
+
+impl From<Notice> for NoticeOut {
+    fn from(notice: Notice) -> Self {
+        Self { text: notice.text, warn: notice.warn }
+    }
+}
+
+/// A snapshot or a clip that Lua gives, as a table of fields.
+fn fields(lua: &Lua, value: LuaValue) -> mlua::Result<Fields> {
+    lua.from_value(value)
+}
+
+/// The seconds of the window that `time` describes, for the rules of
+/// [`ClipTime`].
+fn seconds_in(session: &Session, time: WindowTime) -> impl Fn(f64, f64) -> f64 + '_ {
+    move |beats, at| session.window_seconds(time, beats, at)
+}
+
+functions! {
+    /// What part `part` holds from beat `from` to beat `to`: a snapshot of
+    /// each piece of its clips, with its takes, its start counted from
+    /// `from`. `time` is the time of the window (`paw.time`): `{ clip }` in
+    /// a subproject with its own time, else `{ origin }`.
+    /// @type function(part: integer, from: number, to: number, time?: types.WindowTime): {types.Meta}
+    fn arrange_copy(lua, sh, part: Id, from: f64, to: f64, time: Option<Data<WindowTime>>) -> Raw {
+        let copy = sh.session.borrow().arrange_copy(part, (from, to), time.map(|t| t.0).unwrap_or_default()).lua()?;
+        to_lua(lua, &copy).map(Raw)
+    }
+    /// The piece of clip `id` from beat `from` to beat `to` of the window as
+    /// a snapshot, at its place in the window; nil when the clip has nothing
+    /// there. With `takes`, the snapshot holds the takes of the piece.
+    /// @type function(id: integer, from: number, to: number, takes?: boolean, time?: types.WindowTime): types.Meta
+    fn clip_piece(lua, sh, id: Id, from: f64, to: f64, takes: Option<bool>, time: Option<Data<WindowTime>>) -> Raw {
+        let piece = sh.session.borrow().clip_piece(id, (from, to), takes.unwrap_or(false), time.map(|t| t.0).unwrap_or_default()).lua()?;
+        to_lua(lua, &piece).map(Raw)
+    }
+    /// Empty part `part` from beat `from` to beat `to`, and cut the clips
+    /// that reach across either end: each clip stays as what is left of
+    /// it. With `from` equal to `to`, only cut there. With `only`, a list
+    /// of clip ids, the other clips stay as they are.
+    fn arrange_clear(_, sh, part: Id, from: f64, to: f64, only: Option<Vec<Id>>, time: Option<Data<WindowTime>>) -> () {
+        let only: Option<HashSet<Id>> = only.map(|ids| ids.into_iter().collect());
+        sh.session.borrow_mut().arrange_clear(part, (from, to), only.as_ref(), time.map(|t| t.0).unwrap_or_default()).lua()
+    }
+    /// Move each clip of part `part` that starts at or after beat `from` by
+    /// `by` beats, not before the start of the song.
+    fn arrange_ripple(_, sh, part: Id, from: f64, by: f64) -> () {
+        sh.session.borrow_mut().arrange_ripple(part, from, by).lua()
+    }
+    /// Put the register value `value` at the cursor that `spot` gives,
+    /// `count` times one after another (`paw.edit.arrange.paste`). Parts go
+    /// below the part of the cursor, or above it with `before`. A stretch
+    /// of time goes after the clip under the cursor, at the cursor with
+    /// `before`, or after the last paste of the seat when nothing changed
+    /// since. Gives its messages and where the cursor goes.
+    /// @type function(value: types.Meta, before: boolean, count: integer, spot: types.PasteSpot): types.Pasted
+    fn arrange_paste(lua, sh, value: Raw, before: Option<bool>, count: Option<u32>, spot: Data<PasteSpot>) -> PastedOut {
+        let value: Option<Value> = lua.from_value(value.0)?;
+        let spot = spot.0;
+        let seat = sh.view_state.borrow().seat();
+        let last = sh.keymap.borrow().seats.last_paste(seat);
+        let place = PastePlace {
+            rows: &spot.rows,
+            part: spot.part,
+            on_master: spot.on_master,
+            beat: spot.beat,
+            nest: spot.nest.map(NestId),
+            ripple: spot.ripple,
+            time: spot.time,
+            last,
+        };
+        let pasted = sh.session.borrow_mut().arrange_paste(value.as_ref().filter(|value| !value.is_null()), before.unwrap_or(false), count.unwrap_or(1), &place).lua()?;
+        if pasted.last.is_some() {
+            sh.keymap.borrow_mut().seats.pasted(seat, pasted.last);
+        }
+        let (part, beat) = match pasted.moved {
+            Some(PasteMove::Part(part)) => (Some(part), None),
+            Some(PasteMove::Beat(beat)) => (None, Some(beat)),
+            None => (None, None),
+        };
+        Ok(PastedOut { said: pasted.said.into_iter().map(NoticeOut::from).collect(), part, beat })
+    }
+    /// The beats from the start of the first piece of a register of pieces
+    /// to the end of its last piece: the stretch that a paste of it fills.
+    /// @type function(value: types.Meta): number
+    fn pieces_span(lua, _sh, value: Raw) -> f64 {
+        let value: Value = lua.from_value(value.0)?;
+        Ok(crate::session::pieces_span(value.get("pieces").and_then(Value::as_array).map(Vec::as_slice).unwrap_or_default()))
+    }
+    /// What a paste of `total` pieces over `span` beats says, when only
+    /// `landed` of them fit (`paw.edit.say_pieces`).
+    fn pieces_said(_, _sh, landed: usize, total: usize, span: f64) -> NoticeOut {
+        Ok(crate::session::say_pieces(landed, total, span).into())
+    }
+    /// Make a part from its snapshot (`Part:snapshot`) at place `index`
+    /// (from 1) among the parts of its place, in the subproject `nest` or
+    /// the song. Gives the part and what it says of the routes that it
+    /// could not keep.
+    /// @type function(snap: types.Meta, index?: integer, nest?: integer): integer, {string}
+    fn part_restore(lua, sh, snap: Raw, index: Option<usize>, nest: Option<u64>) -> Many<(Id, Vec<String>)> {
+        let snap = fields(lua, snap.0)?;
+        let restored = sh.session.borrow_mut().part_restore(&snap, index, nest.map(NestId)).lua()?;
+        Ok(Many((restored.id, restored.warnings)))
+    }
+    /// Add a clip to part `part` from its snapshot (`Clip:snapshot`).
+    /// @type function(snap: types.Meta, part: integer): integer
+    fn clip_restore(lua, sh, snap: Raw, part: Id) -> Id {
+        let snap = fields(lua, snap.0)?;
+        sh.session.borrow_mut().clip_restore(&snap, part).lua()
+    }
+    /// Add a device to part `part` from its snapshot (`Device:snapshot`),
+    /// at the end of the chain or at `index` (from 1). Gives the device and
+    /// what it says of the routes that it could not keep.
+    /// @type function(snap: types.Meta, part: integer, index?: integer): integer, {string}
+    fn device_restore(lua, sh, snap: Raw, part: Id, index: Option<usize>) -> Many<(Id, Vec<String>)> {
+        let snap = fields(lua, snap.0)?;
+        let restored = sh.session.borrow_mut().device_restore(&snap, part, index).lua()?;
+        Ok(Many((restored.id, restored.warnings)))
+    }
+    /// Where a clip (a table as `clip_get` gives it) plays from when its
+    /// start moves `by` beats later, its sound at the same time
+    /// (`paw.stretch.moved`): `shift`, `offset` and `loop_start`.
+    /// @type function(clip: types.Clip, by: number, time?: types.WindowTime): types.ClipMoved
+    fn clip_moved(lua, sh, clip: Raw, by: f64, time: Option<Data<WindowTime>>) -> Moved {
+        let clip: ClipTime = lua.from_value(clip.0)?;
+        let session = sh.session.borrow();
+        Ok(clip.moved(&seconds_in(&session, time.map(|t| t.0).unwrap_or_default()), by))
+    }
+    /// The fields of how a clip plays that a piece of it from `by` beats
+    /// into it holds, and where it plays from (`paw.stretch.carry`).
+    /// @type function(clip: types.Clip, by: number, time?: types.WindowTime): types.Meta, types.ClipMoved
+    fn clip_carry(lua, sh, clip: Raw, by: f64, time: Option<Data<WindowTime>>) -> Many<(Raw, Moved)> {
+        let clip: ClipTime = lua.from_value(clip.0)?;
+        let session = sh.session.borrow();
+        let (carried, moved) = clip.carry(&seconds_in(&session, time.map(|t| t.0).unwrap_or_default()), by);
+        Ok(Many((Raw(to_lua(lua, &carried)?), moved)))
+    }
+    /// The time of the file of an audio clip that plays `by` beats after
+    /// its start (`paw.stretch.file_at`).
+    /// @type function(clip: types.Clip, by: number, time?: types.WindowTime): number
+    fn clip_file_at(lua, sh, clip: Raw, by: f64, time: Option<Data<WindowTime>>) -> f64 {
+        let clip: ClipTime = lua.from_value(clip.0)?;
+        let session = sh.session.borrow();
+        Ok(clip.file_at(&seconds_in(&session, time.map(|t| t.0).unwrap_or_default()), by))
+    }
+    /// The seconds of the file of an audio clip that `beats` beats from
+    /// beat `at` (its start when nil) play (`paw.stretch.file_seconds`).
+    /// @type function(clip: types.Clip, beats: number, at?: number, time?: types.WindowTime): number
+    fn clip_file_seconds(lua, sh, clip: Raw, beats: f64, at: Option<f64>, time: Option<Data<WindowTime>>) -> f64 {
+        let clip: ClipTime = lua.from_value(clip.0)?;
+        let session = sh.session.borrow();
+        Ok(clip.file_seconds(&seconds_in(&session, time.map(|t| t.0).unwrap_or_default()), beats, at))
+    }
+    /// The seconds of its file that an audio clip would play before its
+    /// start if it were longer at the start (`paw.stretch.lead`).
+    /// @type function(clip: types.Clip, time?: types.WindowTime): number
+    fn clip_lead(lua, sh, clip: Raw, time: Option<Data<WindowTime>>) -> f64 {
+        let clip: ClipTime = lua.from_value(clip.0)?;
+        let session = sh.session.borrow();
+        Ok(clip.lead(&seconds_in(&session, time.map(|t| t.0).unwrap_or_default())))
+    }
+}
+
+/// A built-in operator as it acts: its binding, the register that `"`
+/// named and the keys of the command.
+pub(super) struct Acting<'a> {
+    pub builtin: Operator,
+    pub binding: &'a Binding,
+    pub register: Option<&'a str>,
+    pub keys: Vec<String>,
+}
+
+/// The region of the built-in text object `object` at `cursor`, on the row
+/// `row` of the view: the clip under the cursor. None when there is none.
+pub(super) fn object_region(object: Object, cursor: Cursor, row: u32, project: &Project) -> Option<Region> {
+    match object {
+        Object::Clip => {
+            let clip = clip_under(project, part_of(cursor, project)?, beat_of(cursor.tick))?;
+            Some(Region { kind: RegionKind::Char, r0: row, r1: row, c0: clip.start, c1: clip.start + clip.length })
+        }
+    }
+}
+
+/// The stretch of time that the operator `builtin` acts on in `region`:
+/// its beats; for `c` on whole parts, from the start of the song to the
+/// end of their last clip; for `c` on no time, a new clip of
+/// `clip_length` beats at `beat`.
+fn span_of(builtin: Operator, region: Region, parts: &[Id], beat: f64, native: &Native, project: &Project) -> (f64, f64) {
+    let (c0, c1) = if region.kind == RegionKind::Line {
+        let clips = parts.iter().filter_map(|&part| project.part(part)).flat_map(|part| part.clips.iter());
+        (0.0, clips.fold(0.0, |end: f64, clip| end.max(clip.start + clip.length)))
+    } else {
+        (region.c0, region.c1)
+    };
+    if builtin == Operator::Change && c1 - c0 < EPS {
+        return (beat, beat + native.clip_length);
+    }
+    (c0, c1)
+}
+
+/// What a delete or a yank of a stretch of time took: the register value
+/// and the name of its first clip.
+struct Taken {
+    value: Value,
+    first: Option<String>,
+}
+
+/// Copy the stretch `span` of each part of `parts` into a register value,
+/// and with `removes` take it out: what follows moves up with `ripple`.
+fn take_time(session: &mut Session, parts: &[Id], span: (f64, f64), removes: bool, native: &Native) -> anyhow::Result<Taken> {
+    let mut rows = Vec::with_capacity(parts.len());
+    for &part in parts {
+        rows.push(session.arrange_copy(part, span, native.time)?);
+    }
+    let first = rows.first().and_then(|row| row.first()).and_then(|clip| clip.get("name")).and_then(Value::as_str).map(str::to_owned);
+    if removes {
+        for &part in parts {
+            session.arrange_clear(part, span, None, native.time)?;
+            if native.ripple {
+                session.arrange_ripple(part, span.1, span.0 - span.1)?;
+            }
+        }
+    }
+    Ok(Taken { value: json!({ "kind": "range", "length": span.1 - span.0, "rows": rows }), first })
+}
+
+/// A message of a command of the kernel.
+fn said(text: String, level: Level) -> Done {
+    Done { message: Some(Said { text, level }), ..Done::default() }
+}
+
+/// Delete, yank or change the stretch of time of `region` on its parts,
+/// as `paw.edit.arrange.delete` and `yank` do: it goes to the register,
+/// the cursor goes to its start, and after `c` a new MIDI clip in its
+/// place waits for notes in insert mode. A delete or a change becomes the
+/// change that `.` does again.
+pub(super) fn on_time(sh: &Shared, acting: &Acting, region: Region, native: &Native, cursor: Cursor) -> Done {
+    let Acting { builtin, binding, register, .. } = *acting;
+    let parts = region.parts(&native.rows).to_vec();
+    let mut at = cursor;
+    if region.kind == RegionKind::Line {
+        if let Some(&first) = parts.first()
+            && cursor.part != Some(first)
+        {
+            set_part(&mut at, first);
+        }
+    } else {
+        crate::keymap::set_tick(&mut at, tick_of(region.c0));
+    }
+    super::view_state::put_cursor(sh, at);
+    {
+        let mut states = sh.view_state.borrow_mut();
+        let marks = states.marks_mut();
+        marks.set(native.nest, AutoName::ChangeStart, AutoPlace { beat: region.c0, part: at.part });
+        marks.set(native.nest, AutoName::ChangeEnd, AutoPlace { beat: region.c1, part: at.part });
+    }
+    let taken = {
+        let mut session = sh.session.borrow_mut();
+        let span = span_of(builtin, region, &parts, beat_of(at.tick), native, &session.doc.project);
+        if builtin.removes() {
+            session.doc.undo_label(None);
+            session.doc.undo_label(binding.desc.clone());
+        }
+        take_time(&mut session, &parts, span, builtin.removes(), native).map(|taken| (taken, span))
+    };
+    let (taken, span) = match taken {
+        Ok(taken) => taken,
+        Err(err) => return said(format!("{err:#}"), Level::Warn),
+    };
+    let seat = sh.view_state.borrow().seat();
+    {
+        let mut keymap = sh.keymap.borrow_mut();
+        keymap.seats.registers(seat).set(taken.value, register, builtin == Operator::Yank);
+        if builtin.removes() && binding.joins.repeats == Repeat::Atom {
+            keymap.seats.registers(seat).set_change(Change::Keys { keys: acting.keys.clone() });
+        }
+    }
+    let message = Some(Said { text: format!("{} {}", builtin.verb(), amount(span.1 - span.0, "beat")), level: Level::Info });
+    match builtin {
+        Operator::Yank => Done { message, ..Done::default() },
+        Operator::Delete => Done { edited: Some(AutoPlace { beat: beat_of(at.tick), part: at.part }), message, ..Done::default() },
+        Operator::Change => change_to_clip(sh, at, span, taken.first),
+    }
+}
+
+/// The end of `c`: a new MIDI clip on the stretch `span` of the part of
+/// the cursor, with the name of the first clip that went, and the cursor
+/// at its start. The piano roll opens it in insert mode.
+fn change_to_clip(sh: &Shared, mut at: Cursor, span: (f64, f64), name: Option<String>) -> Done {
+    let Some(part) = at.part else { return Done::default() };
+    crate::keymap::set_tick(&mut at, tick_of(span.0));
+    super::view_state::put_cursor(sh, at);
+    let opts = json!({ "start": span.0, "length": span.1 - span.0, "name": name });
+    let made = serde_json::from_value(opts).map_err(anyhow::Error::from).and_then(|opts| sh.session.borrow_mut().clip_add(part, opts));
+    let edited = Some(AutoPlace { beat: span.0, part: Some(part) });
+    match made {
+        Ok(clip) => Done { edited, insert: Some(clip), ..Done::default() },
+        Err(err) => Done { edited, ..said(format!("{err:#}"), Level::Warn) },
+    }
+}
+
+/// Run the built-in edit `edit` of the binding `binding`, after the keys of
+/// `typing` and the last key `key` of the seat whose turn it is: what it
+/// leaves to Lua, oldest first. None when the kernel cannot run it: Lua
+/// has no shape for the seat, or the cursor is on the master or on no row
+/// (Lua says why there).
+pub(crate) fn edit(sh: &Shared, edit: Edit, binding: &Binding, typing: &Typing, key: &str) -> Option<Vec<Done>> {
+    let seat = sh.view_state.borrow().seat();
+    let cursor = sh.view_state.borrow().cursor();
+    let native = sh.keymap.borrow().seats.native(seat).cloned()?;
+    let row = {
+        let session = sh.session.borrow();
+        let part = part_of(cursor, &session.doc.project)?;
+        let index = native.rows.iter().position(|&row| row == part)?;
+        u32::try_from(index + 1).ok()?
+    };
+    let keys = typing.keys_typed(key);
+    match edit {
+        Edit::DeleteClip => {
+            let region = object_region(Object::Clip, cursor, row, &sh.session.borrow().doc.project);
+            let acting = Acting { builtin: Operator::Delete, binding, register: typing.register.as_deref(), keys };
+            Some(region.map(|region| on_time(sh, &acting, region, &native, cursor)).into_iter().collect())
+        }
+        Edit::Paste | Edit::PasteBefore => Some(paste(sh, edit == Edit::PasteBefore, binding, typing, keys, &native, cursor)),
+    }
+}
+
+/// `p` and `P` in the kernel: the paste of the register that `"` named,
+/// as many times as the count. One undo step that the description of
+/// `binding` names, and the change that `.` does again.
+fn paste(sh: &Shared, before: bool, binding: &Binding, typing: &Typing, keys: Vec<String>, native: &Native, cursor: Cursor) -> Vec<Done> {
+    let seat = sh.view_state.borrow().seat();
+    let (value, last) = {
+        let mut keymap = sh.keymap.borrow_mut();
+        let last = keymap.seats.last_paste(seat);
+        (keymap.seats.registers(seat).get(typing.register.as_deref()).cloned(), last)
+    };
+    let pasted = {
+        let mut session = sh.session.borrow_mut();
+        let place = PastePlace {
+            rows: &native.rows,
+            part: part_of(cursor, &session.doc.project),
+            on_master: false,
+            beat: beat_of(cursor.tick),
+            nest: native.nest.map(NestId),
+            ripple: native.ripple,
+            time: native.time,
+            last,
+        };
+        session.doc.undo_label(None);
+        session.doc.undo_label(binding.desc.clone());
+        session.arrange_paste(value.as_ref(), before, typing.count.unwrap_or(1), &place)
+    };
+    let Pasted { said: notices, moved, last } = match pasted {
+        Ok(pasted) => pasted,
+        Err(err) => return vec![said(format!("{err:#}"), Level::Warn)],
+    };
+    let mut at = cursor;
+    match moved {
+        Some(PasteMove::Part(part)) => set_part(&mut at, part),
+        Some(PasteMove::Beat(beat)) => crate::keymap::set_tick(&mut at, tick_of(beat)),
+        None => {}
+    }
+    super::view_state::put_cursor(sh, at);
+    {
+        let mut keymap = sh.keymap.borrow_mut();
+        if last.is_some() {
+            keymap.seats.pasted(seat, last);
+        }
+        if moved.is_some() && binding.joins.repeats == Repeat::Atom {
+            keymap.seats.registers(seat).set_change(Change::Keys { keys });
+        }
+        if matches!(moved, Some(PasteMove::Part(_))) {
+            keymap.seats.give_to_lua(seat);
+        }
+    }
+    let mut out: Vec<Done> = notices
+        .into_iter()
+        .map(|notice| said(notice.text, if notice.warn { Level::Warn } else { Level::Info }))
+        .collect();
+    if moved.is_some()
+        && let Some(done) = out.last_mut()
+    {
+        done.edited = Some(AutoPlace { beat: beat_of(at.tick), part: at.part });
+    }
+    out
+}

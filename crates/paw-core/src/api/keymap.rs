@@ -17,6 +17,7 @@ use crate::model::Id;
 use crate::view_state::{AutoName, AutoPlace, Cursor, beat_of};
 
 use super::Shared;
+use super::arrange::{Acting, on_time};
 use super::typed::{Data, Many};
 
 /// Where the built-in action `action`, run `count` times in the view that
@@ -117,13 +118,15 @@ fn region_of(target: &Target, typing: &Typing, cursor: Cursor, native: &Native, 
             let row = row_of(moved.cursor, native, project).ok_or(())?;
             Ok(Region::between(at, CursorPlace { row, beat: beat_of(moved.cursor.tick) }, binding.linewise))
         }
+        Target::Object(object, _) => Ok(super::arrange::object_region(*object, cursor, row, project)),
         Target::Motion(..) | Target::Lua(_) => Err(()),
     }
 }
 
 /// Run the operator `operator` on the region that `target` gives, after
 /// the keys of `typing` and the last key `key` of the seat whose turn it
-/// is: a built-in operator on whole parts in the kernel, else in Lua.
+/// is: a built-in operator on whole parts or on a stretch of time in the
+/// kernel, else in Lua.
 pub(crate) fn operate(sh: &Shared, operator: &Binding, target: &Target, typing: &Typing, key: &str) -> Operation {
     let seat = sh.view_state.borrow().seat();
     let cursor = sh.view_state.borrow().cursor();
@@ -140,9 +143,10 @@ pub(crate) fn operate(sh: &Shared, operator: &Binding, target: &Target, typing: 
     let len = u32::try_from(native.rows.len()).unwrap_or(u32::MAX);
     let on_master = native.master.is_some() && native.master == cursor.part;
     match operator.operator() {
-        Some(builtin) if region.kind == RegionKind::Line && region.r0 <= len && !on_master => {
+        Some(builtin) if region.r0 <= len && !on_master => {
             let acting = Acting { builtin, binding: operator, register: typing.register.as_deref(), keys: typing.keys_typed(key) };
-            Operation::Done(on_parts(sh, &acting, region, &native, cursor))
+            let on_parts_whole = region.kind == RegionKind::Line && builtin != Operator::Change;
+            Operation::Done(if on_parts_whole { on_parts(sh, &acting, region, &native, cursor) } else { on_time(sh, &acting, region, &native, cursor) })
         }
         _ => Operation::Lua(Operate {
             operator: operator.id,
@@ -153,15 +157,6 @@ pub(crate) fn operate(sh: &Shared, operator: &Binding, target: &Target, typing: 
             region,
         }),
     }
-}
-
-/// A built-in operator as it acts: its binding, the register that `"`
-/// named and the keys of the command.
-struct Acting<'a> {
-    builtin: Operator,
-    binding: &'a Binding,
-    register: Option<&'a str>,
-    keys: Vec<String>,
 }
 
 /// Delete or yank the whole parts of `region`: the parts go to the
@@ -206,7 +201,7 @@ fn on_parts(sh: &Shared, acting: &Acting, region: Region, native: &Native, curso
         set_part(&mut at, part);
         super::view_state::put_cursor(sh, at);
     }
-    Done { edited: Some(AutoPlace { beat: beat_of(at.tick), part: at.part }), message }
+    Done { edited: Some(AutoPlace { beat: beat_of(at.tick), part: at.part }), message, ..Done::default() }
 }
 
 /// The snapshots and the names of `parts`, which a delete then takes

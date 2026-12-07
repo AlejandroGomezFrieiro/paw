@@ -477,6 +477,7 @@ local record M
     smpte_seconds: function(text: string): number, string
     origin: function(): number
     own: function(): types.NestTime
+    window: function(): types.WindowTime
     song_beat: function(beat: number): number
     local_beat: function(song_beat: number): number
   end

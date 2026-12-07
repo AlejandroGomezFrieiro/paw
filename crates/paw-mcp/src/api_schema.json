@@ -1763,6 +1763,33 @@
     },
     "type": "object"
   },
+  "ClipMoved": {
+    "description": "Where a piece that starts `by` beats into a clip plays from\n(`paw.stretch.moved`): how far its notes move (from the new start), the\noffset of its sound, and where its loop begins.",
+    "properties": {
+      "loop_start": {
+        "format": "double",
+        "type": [
+          "number",
+          "null"
+        ]
+      },
+      "offset": {
+        "format": "double",
+        "type": [
+          "number",
+          "null"
+        ]
+      },
+      "shift": {
+        "format": "double",
+        "type": "number"
+      }
+    },
+    "required": [
+      "shift"
+    ],
+    "type": "object"
+  },
   "ClipOptions": {
     "x-teal": "ClipOptions"
   },
@@ -2970,6 +2997,15 @@
         ],
         "description": "Where the command changed the project: the part and the beat."
       },
+      "insert": {
+        "description": "A new MIDI clip that the piano roll opens in insert mode, after the\noperator `c`.",
+        "format": "uint64",
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
       "message": {
         "anyOf": [
           {
@@ -2981,6 +3017,22 @@
         ]
       }
     },
+    "type": "object"
+  },
+  "EditNotice": {
+    "description": "A message of an edit, and whether it is a warning.",
+    "properties": {
+      "text": {
+        "type": "string"
+      },
+      "warn": {
+        "type": "boolean"
+      }
+    },
+    "required": [
+      "text",
+      "warn"
+    ],
     "type": "object"
   },
   "EditorState": {
@@ -5636,6 +5688,12 @@
   "Native": {
     "description": "What Lua says of the focused view of a seat, when the kernel can take\nits keys.",
     "properties": {
+      "clip_length": {
+        "default": 0.0,
+        "description": "`paw.opt.clip_length`: the length of the clip that `c` makes on a\nregion with no length, in beats.",
+        "format": "double",
+        "type": "number"
+      },
       "hint_delay": {
         "description": "The time after the first key of a binding that waits when the keys\nthat can follow show (`paw.opt.hint_delay`), in milliseconds.",
         "format": "double",
@@ -5670,6 +5728,11 @@
         },
         "type": "array"
       },
+      "ripple": {
+        "default": false,
+        "description": "`paw.opt.ripple`: a stretch of time that goes or comes pushes what\nfollows along.",
+        "type": "boolean"
+      },
       "rows": {
         "description": "The parts on the rows of the view, from the top: what `j` and `k`\nmove over.",
         "items": {
@@ -5685,6 +5748,10 @@
           "type": "string"
         },
         "type": "array"
+      },
+      "time": {
+        "$ref": "#/$defs/WindowTime",
+        "description": "How the timeline of the view counts time (`paw.time`)."
       },
       "view": {
         "description": "The name of the view: its jump list takes the jumps of the\nbuilt-in actions.",
@@ -7711,6 +7778,94 @@
     "required": [
       "part",
       "rows"
+    ],
+    "type": "object"
+  },
+  "PasteSpot": {
+    "additionalProperties": false,
+    "description": "Where `paw.edit.arrange.paste` puts a register: the view and the\ncursor as Lua reads them.",
+    "properties": {
+      "beat": {
+        "description": "The beat of the cursor.",
+        "format": "double",
+        "type": "number"
+      },
+      "nest": {
+        "default": null,
+        "description": "The subproject where new parts go; the song when absent.",
+        "format": "uint64",
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "on_master": {
+        "default": false,
+        "description": "The cursor is on the master.",
+        "type": "boolean"
+      },
+      "part": {
+        "default": null,
+        "description": "The part of the cursor, if any.",
+        "format": "uint64",
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "ripple": {
+        "default": false,
+        "description": "`paw.opt.ripple`.",
+        "type": "boolean"
+      },
+      "rows": {
+        "description": "The parts on the rows of the view, from the top (`paw.groups.rows`).",
+        "items": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "type": "array"
+      },
+      "time": {
+        "$ref": "#/$defs/WindowTime"
+      }
+    },
+    "required": [
+      "rows",
+      "beat"
+    ],
+    "type": "object"
+  },
+  "Pasted": {
+    "description": "What a paste did: its messages in order, and the part or the beat that\nthe cursor goes to.",
+    "properties": {
+      "beat": {
+        "format": "double",
+        "type": [
+          "number",
+          "null"
+        ]
+      },
+      "part": {
+        "format": "uint64",
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "said": {
+        "items": {
+          "$ref": "#/$defs/EditNotice"
+        },
+        "type": "array"
+      }
+    },
+    "required": [
+      "said"
     ],
     "type": "object"
   },
@@ -11852,6 +12007,27 @@
       "box"
     ],
     "type": "string"
+  },
+  "WindowTime": {
+    "additionalProperties": false,
+    "description": "How the window counts time, as `paw.time` does: the own map of the\nsubproject that the block `clip` places, when it has one; else the\nsong's map from `origin`, the song's beat of beat 0 of the window. The\nsound of a piece of an audio clip starts where the seconds of this map\nsay.",
+    "properties": {
+      "clip": {
+        "default": null,
+        "format": "uint64",
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "origin": {
+        "default": 0.0,
+        "format": "double",
+        "type": "number"
+      }
+    },
+    "type": "object"
   },
   "WireEnd": {
     "additionalProperties": false,

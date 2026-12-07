@@ -532,7 +532,9 @@ amap("zl", function(ctx) paw.ui.views:get("arrange"):scroll_by(ctx.count or 1) e
 amap("zh", function(ctx) paw.ui.views:get("arrange"):scroll_by(-(ctx.count or 1)) end, "Scroll a bar earlier")
 
 -- Arrange: text objects.
-local function aobject(lhs, fn, desc) keymap.textobject(lhs, fn, { view = "arrange", desc = desc }) end
+local function aobject(lhs, fn, desc, opts)
+  keymap.textobject(lhs, fn, util.merge({ view = "arrange", desc = desc }, opts or {}))
+end
 local function on_row(c0, c1)
   local row = cursor.index() or 1
   return { view = "arrange", kind = "char", r0 = row, r1 = row, c0 = c0, c1 = c1 }
@@ -540,7 +542,7 @@ end
 aobject("ic", function()
   local clip = cursor.clip()
   if clip then return on_row(clip.start, clip.start + clip.length) end
-end, "The clip under the cursor")
+end, "The clip under the cursor", { action = "object.clip" })
 aobject("ac", function()
   local clip = cursor.clip()
   if not clip then return end
@@ -694,7 +696,7 @@ aop_register("c", function(region, ctx, only)
   roll:edit(part:add_clip({ start = c0, length = c1 - c0, name = first and first.name or nil }))
   keymap.set_mode("i")
   return removed
-end, "Change: empty it and enter notes")
+end, "Change: empty it and enter notes", { action = "operator.change" })
 --- Move a region's clips by grid steps, each keeping its offset from the
 --- grid, and the cursor with them so that `.` finds them again.
 local function shift(region, steps, only, ctx)
@@ -721,19 +723,21 @@ keymap.operator("gl", function(sel)
 end, { view = "arrange", desc = "Set the playback loop to this and turn looping on" })
 
 -- Arrange: what is done so often that it has a key of its own.
-amap("x", function() keymap.normal("dic") end, "Delete the clip")
+amap("x", function() keymap.normal("dic") end, "Delete the clip", { action = "edit.delete_clip" })
 amap("D", function() keymap.normal("d$") end, "Delete to the end of the part")
 amap("C", function() keymap.normal("c$") end, "Change to the end of the part")
 amap("Y", function() keymap.normal("y$") end, "Yank to the end of the part")
 amap(
   "p",
   function(ctx) edit.arrange.paste(keymap.getreg(ctx.register), false, ctx.count) end,
-  "Paste after the clip, or parts below"
+  "Paste after the clip, or parts below",
+  { action = "edit.paste" }
 )
 amap(
   "P",
   function(ctx) edit.arrange.paste(keymap.getreg(ctx.register), true, ctx.count) end,
-  "Paste at the cursor, or parts above"
+  "Paste at the cursor, or parts above",
+  { action = "edit.paste_before" }
 )
 amap("&", "clip.duplicate", "Repeat the clip after itself")
 amap("<leader>cl", "clip.link", "Put a linked copy after the clip: an edit of one changes all")

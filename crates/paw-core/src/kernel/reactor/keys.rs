@@ -11,7 +11,7 @@ use mlua::{Function, Table};
 
 use super::Reactor;
 use crate::api::{self, Entry, Operation};
-use crate::keymap::{Binding, Done, Fed, Grammar, Level, RegisterCommand, Said, Target, Typing, Undo};
+use crate::keymap::{Binding, Done, Edit, Fed, Grammar, Level, RegisterCommand, Said, Target, Typing, Undo};
 use crate::view_state::SeatId;
 
 /// A key that a listener of `key.pre` must hear goes to Lua.
@@ -90,6 +90,30 @@ impl Reactor<'_> {
             }
             Fed::Operates { operator, target } => self.operate(seat, &operator, &target, key, source),
             Fed::Register { command, binding, name } => self.register_command(seat, command, &binding, name.as_deref(), key, source),
+            Fed::Edits { edit, binding } => self.edit(seat, edit, &binding, key, source),
+        }
+    }
+
+    /// Run the built-in edit `edit` of `binding` (`x`, `p`, `P`) in the
+    /// kernel, or give the key to Lua when the kernel cannot run it.
+    fn edit(&self, seat: SeatId, edit: Edit, binding: &Rc<Binding>, key: &str, source: Source) -> mlua::Result<Taken> {
+        let typing = self.shared.keymap.borrow().seats.typing(seat).cloned().unwrap_or_default();
+        let Some(done) = api::edit(self.shared, edit, binding, &typing, key) else { return Ok(Taken::Lua) };
+        let typed = self.shared.keymap.borrow_mut().seats.ran(seat);
+        self.ran(binding, &typed, key, source);
+        self.left(seat, done);
+        Ok(Taken::Kernel)
+    }
+
+    /// Keep what the commands of the kernel left to Lua. A command that
+    /// opens insert mode changes what the next keys mean: Lua takes them.
+    fn left(&self, seat: SeatId, done: Vec<Done>) {
+        let reshapes = done.iter().any(|done| done.insert.is_some());
+        for done in done {
+            self.shared.keymap.borrow_mut().seats.done(seat, done);
+        }
+        if reshapes {
+            self.give_to_lua(seat);
         }
     }
 
@@ -106,7 +130,7 @@ impl Reactor<'_> {
         match operation {
             Operation::Done(done) => {
                 self.ran(operator, &typed, key, source);
-                self.shared.keymap.borrow_mut().seats.done(seat, done);
+                self.left(seat, vec![done]);
             }
             Operation::Lua(operate) => {
                 self.give_to_lua(seat);
