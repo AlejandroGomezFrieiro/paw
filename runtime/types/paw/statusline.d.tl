@@ -105,6 +105,7 @@ local record M
   offset_text: function(ticks: integer): string
   segments: function(width: integer, which?: string, extra?: Extra): Segments
   line: function(width: integer, which?: string, extra?: Extra): Line
+  stamp: function(width: integer, which?: string): string
   describe: function(width: integer)
   answer: function(ids: {integer})
   draw: function(buf: contracts.Buf, which?: string, y?: integer, extra?: Extra): Line

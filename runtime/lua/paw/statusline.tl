@@ -1246,6 +1246,17 @@ function M.line(width: integer, which?: string, extra?: Extra): Line
   return {left = line.left, right = line.right, errors = errors}
 end
 
+--- A text of what the line of `which` ("status" if not given) shows that
+--- moves between whole frames: the mode and the keys that wait. The
+--- functions of the components run only at a whole frame, so a frame of
+--- what moves describes the line again only when this text changes
+--- (paw/ui.tl).
+function M.stamp(width: integer, which?: string): string
+  return table.concat(
+    {which or "status", tostring(width), paw.keymap.shown_mode() as string, paw.keymap.pending()}, "\0"
+  )
+end
+
 --- Describe the status line for a screen `width` wide to the kernel,
 --- which draws it on the terminal's screen and draws its bound values
 --- again on each frame of what moves.

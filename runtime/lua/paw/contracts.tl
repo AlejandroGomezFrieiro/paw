@@ -816,7 +816,9 @@ local record contracts
     live_part: boolean
     --- For a `live_part` view: a text of what it is drawn from now, for a
     --- buffer `width` cells wide. The part is drawn again only when the
-    --- text changes; nil draws it again on each frame of what moves.
+    --- text changes; nil draws it again on each frame of what moves. For
+    --- a `bar` view: a text of what it is described from, so that a frame
+    --- of what moves describes the row again only when the text changes.
     live_stamp: function(self: View, width: integer): string
     --- A row along the bottom that the kernel draws on the terminal's
     --- screen, as a live part: describe the row to the kernel for a screen

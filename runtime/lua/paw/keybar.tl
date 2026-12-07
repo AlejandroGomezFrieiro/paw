@@ -130,11 +130,14 @@ local function entries_of(line: Line): {Entry}
   return line
 end
 
---- The entries for what has the keyboard now, as `{ shown key, text }`.
-function M.entries(): {Shown}
+--- The line for what has the keyboard now, and the name of the line:
+--- the view, or the part of the view whose keys come first, and the mode.
+--- Nil for a view that takes every key itself and has no line of its own.
+local function line_now(): Line, string
   local view = paw.ui.focused
   local mode = paw.keymap.mode as string
   local lines = M.lines[view]
+  local name = view
   -- A part of the view whose keys come first (a suggestion showing) has
   -- its own line, when it sets one.
   local v = paw.ui.views:get(view)
@@ -147,12 +150,12 @@ function M.entries(): {Shown}
       first = sub as string
     end
     if first and M.lines[first] and M.lines[first][mode] then
-      lines = M.lines[first]
+      lines, name = M.lines[first], first
     end
   end
   -- A view that takes every key itself has none of the usual ones.
   if v and v.modal and not lines then
-    return {}
+    return nil, name .. " " .. mode
   end
   -- A view with a line of its own shows nothing in a mode it gives none
   -- for; any other view shows the default line in normal mode.
@@ -162,11 +165,32 @@ function M.entries(): {Shown}
   elseif mode == "n" then
     line = M.lines.default.n
   end
+  return line, name .. " " .. mode
+end
+
+--- The entries for what has the keyboard now, as `{ shown key, text }`.
+function M.entries(): {Shown}
+  local line = line_now()
   local out: {Shown} = {}
   for i, entry in ipairs(line and entries_of(line) or {}) do
     out[i] = {entry[3] or M.show(entry[1]), entry[2]}
   end
   return out
+end
+
+--- A text that changes when `entries` changes: the line in effect and its
+--- mode, and the entries of a line that is a function, because they change
+--- as you type.
+function M.stamp(): string
+  local line, name = line_now()
+  if not (line is EntriesFn) then
+    return name
+  end
+  local out: {string} = {name}
+  for _, entry in ipairs((line as EntriesFn)()) do
+    out[#out + 1] = table.concat(entry, "\1")
+  end
+  return table.concat(out, "\0")
 end
 
 --- The keys shown that nothing is mapped to, as `view mode key` strings:

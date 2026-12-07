@@ -630,6 +630,11 @@ paw.ui.view("cmdline", {
     describe_rest()
     return "command"
   end,
+  --- What the line is described from between whole frames: the keys that
+  --- wait and the line of keys. The message of now is the kernel's.
+  live_stamp = function()
+    return table.concat({ paw.keymap.pending(), paw.ui.keybar.stamp(), tostring(paw.opt.keybar) }, "\0")
+  end,
   render = function(_, buf, ctx)
     if active and not anchored(active) then
       -- A live part: a key in the prompt draws only it and the list.

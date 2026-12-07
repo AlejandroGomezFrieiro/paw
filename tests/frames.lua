@@ -198,6 +198,61 @@ test("frames: while the song plays, the frames of a screen that the kernel draws
   )
 end)
 
+test(
+  "frames: while the song plays, a view that Lua draws each frame describes no bar again until its stamp changes",
+  function()
+    still_screen()
+    paw.statusline.setup({
+      sections = { a = { "mode" }, c = { "transport", "clock" }, x = {} },
+      tabline = { always = true },
+    })
+    paw.ui.view("frames_moving", {
+      live_roles = {},
+      moving = function() return false end,
+      render = function(_, buf)
+        paw.ui.live(buf, function(part) part:text(0, 0, tostring(paw.transport.position)) end)
+      end,
+    })
+    local L = require("paw.layout")
+    T.after(function() paw.ui.views:remove("frames_moving") end)
+    L.restore({ { layout = "frames_moving" } })
+    local described = { status = 0, command = 0, tabs = 0 }
+    local pending
+    local wrapped = { status = "status_set", command = "cmdrow_set", tabs = "tabrow_set" }
+    for bar, name in pairs(wrapped) do
+      local real = api[name]
+      api[name] = function(row, ...)
+        described[bar] = described[bar] + 1
+        if bar == "command" then pending = row.pending end
+        return real(row, ...)
+      end
+      T.after(function() api[name] = real end)
+    end
+    play_settled()
+    --- The bars described in `n` frames of what moves, less those of the
+    --- whole frames among them.
+    local function ticks(n)
+      local full = api.ui_frames().full
+      described = { status = 0, command = 0, tabs = 0 }
+      local calls = api.ui_ticks(n)
+      local whole = api.ui_frames().full - full
+      for bar in pairs(described) do
+        described[bar] = described[bar] - whole
+      end
+      return calls
+    end
+    local calls = ticks(30)
+    eq(calls.render_live, 30, "each frame of what moves asks Lua")
+    eq(described, { status = 0, command = 0, tabs = 0 }, "no bar is described again on a frame of what moves")
+    T.keys("g")
+    ticks(30)
+    eq(pending, "g", "the command row is described with the key that waits")
+    ticks(30)
+    eq(described, { status = 0, command = 0, tabs = 0 }, "and then not again")
+    T.keys("<Esc>")
+  end
+)
+
 test("frames: a component of the status line or the tab line runs as its update says while the song plays", function()
   local calls = { events = 0, stopped = 0, every = 0 }
   local updates = { events = "events", stopped = "stopped", every = { every = 100 } }

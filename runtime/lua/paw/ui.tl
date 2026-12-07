@@ -249,6 +249,7 @@ local record Statusline
   winbar: function(view: string, focused: boolean): string
   tabline_row: function(width: integer): types.StatusRowIn
   tabline_always: function(): boolean
+  stamp: function(width: integer, which?: string): string
 end
 local record Waker
   wake: function()
@@ -978,6 +979,14 @@ end
 --- parts" below).
 local recording: Live
 
+--- A row that the kernel draws, as a live part: the view that describes
+--- it, and the stamp it was described with now. A live frame describes it
+--- again only when its stamp changes, or when the view gives none.
+local function bar_part(buf: Buf, view: View, width: integer): LivePart
+  local stamp: Stamp = view.live_stamp and function(): string return view:live_stamp(width) end or nil
+  return { buf = buf, bar = view, width = width, stamp = stamp, last = stamp and stamp() or nil }
+end
+
 --- What is shown on a screen too small to draw on: the status line, the
 --- command line, and in the middle how big the screen is and needs to be.
 local function too_small(buf: Buf)
@@ -1002,7 +1011,7 @@ local function too_small(buf: Buf)
       local kind = view.bar and view:bar(w)
       if kind and recording then
         api.ui_draw_bar(kind, buf.x, buf.y + y, w)
-        recording[#recording + 1] = { buf = buf:sub(0, y, w, 1), bar = view, width = w }
+        recording[#recording + 1] = bar_part(buf:sub(0, y, w, 1), view, w)
       else
         draw(view, buf:sub(0, y, w, 1), { focused = false, x = 0, y = y })
       end
@@ -1301,7 +1310,7 @@ end
 --- back, with the values that they drew then.
 local function list_window_parts(kept: {boolean})
   for i, w in ipairs(frame_windows) do
-    if w.bar then recording[#recording + 1] = { buf = w.area, bar = w.view, width = w.area.width } end
+    if w.bar then recording[#recording + 1] = bar_part(w.area, w.view, w.area.width) end
     local mine = (kept[i] or w.drawn) and window_parts[w.key]
     for j, part in ipairs(mine and mine.parts or {}) do
       if kept[i] then part.last = mine.lasts[j] end
@@ -1463,9 +1472,12 @@ local function redraw_live(parts: Live, into: Live)
   for i, part in ipairs(parts) do
     local now = live_stamps[i]
     if part.bar then
-      -- Described again: the mode and the keys that wait move between
-      -- whole frames.
-      part.bar:bar(part.width)
+      -- The kernel draws a bar on each frame, as the values it binds move.
+      -- It is described again only when what Lua gives it changes.
+      if now == nil or now ~= part.last then
+        part.last = now
+        part.bar:bar(part.width)
+      end
       api.grid_live_bar(i)
       into[#into + 1] = part
     elseif now ~= nil and now == part.last and api.grid_live_keep(i) then
@@ -1502,7 +1514,7 @@ function M.render_live(buf: Buf): boolean
       now = fine and got or nil
     end
     live_stamps[i] = now
-    changed = changed or now == nil or now ~= part.last
+    changed = changed or part.bar ~= nil or now == nil or now ~= part.last
   end
   if not changed then
     refreshing, M.screen, frame_transport, frame_live = nil, false, nil, nil
@@ -1561,6 +1573,11 @@ local tabline_view: View = {
     if M.rects.tabline then M.rects.tabline.spans = spans end
     api.tabrow_set({ tabs = titles, current = M.tab, mark = mark, right = paw.statusline.tabline_row(width) })
     return "tabs"
+  end,
+  live_stamp = function(_: View, width: integer): string
+    local out: {string} = { tostring(M.tab), paw.statusline.stamp(width, "tabline") }
+    for _, t in ipairs(M.tabs) do out[#out + 1] = L.tab_title(t) end
+    return table.concat(out, "\0")
   end,
 }
 
