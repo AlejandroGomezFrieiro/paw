@@ -356,6 +356,11 @@ impl ViewStates {
         id
     }
 
+    /// The number of the view `name`, when a window of it has a scroll.
+    pub(crate) fn view_named(&self, name: &str) -> Option<ViewId> {
+        self.view_ids.get(name).copied()
+    }
+
     fn start_of(&self, view: ViewId) -> Scroll {
         self.views.get(view as usize).map_or_else(Scroll::default, |view| view.start)
     }

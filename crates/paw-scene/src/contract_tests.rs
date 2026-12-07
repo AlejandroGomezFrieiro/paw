@@ -7,7 +7,7 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
-use crate::description::{Align, Column, ColumnInsert, Content, ContractError, Place, Rows, Size, ViewDescription, ViewExtension};
+use crate::description::{Align, Column, ColumnInsert, Content, ContractError, Place, Rows, Size, ViewDescription, ViewExtension, WaveScale};
 use crate::marks::{Mark, MarkLayer, MarkPlace, Target};
 use crate::surface::{Surface, SurfaceBox};
 use crate::{Axis, Kind, Node, Picture, Plane};
@@ -43,6 +43,8 @@ fn arrange() -> ViewDescription {
         status: vec!["mode".into(), "position".into()],
         glyphs: BTreeMap::new(),
         hues: Vec::new(),
+        ascii: false,
+        wave_scale: WaveScale::Linear,
     }
 }
 
