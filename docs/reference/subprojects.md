@@ -214,6 +214,17 @@ changes the subproject. The window still shows the song:
 are not part of the project, and `u` does not
 close them.
 
+An edit of time on those parts, for example `x`, `dw`, `yic`, `cw`, `p`
+or `P`, works in the block under the cursor:
+
+- Between two blocks, or after the last block, it changes nothing, and
+  the message says `no block of Bridge here`.
+- When the stretch that it works on goes past an edge of the block, it
+  stops at that edge, and the message ends with `as far as the block
+  goes`.
+- A part of the rows that has no block under the cursor gets nothing,
+  and the message names it.
+
 With stems, the return row is a group, and each stem row holds a block
 that plays one part of the subproject. Each part plays through its own
 devices into its stem row, and the stem rows play into the return row, so

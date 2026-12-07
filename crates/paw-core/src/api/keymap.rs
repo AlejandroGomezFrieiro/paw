@@ -155,13 +155,14 @@ pub(crate) fn operate(sh: &Shared, operator: &Binding, target: &Target, typing: 
     let seat = sh.view_state.borrow().seat();
     let cursor = sh.view_state.borrow().cursor();
     let Some(native) = sh.keymap.borrow().seats.native(seat).cloned() else { return Operation::Key };
-    let region = {
+    let (region, off) = {
         let session = sh.session.borrow();
-        region_of(target, typing, cursor, &native, &session.doc.project)
+        let project = &session.doc.project;
+        (region_of(target, typing, cursor, &native, project), super::arrange::off_block(project, &native, cursor))
     };
     let region = match region {
         Ok(Some(region)) => region,
-        Ok(None) => return Operation::Nothing,
+        Ok(None) => return off.filter(|_| operator.operator().is_some()).map_or(Operation::Nothing, |text| Operation::Done(super::arrange::said(text, Level::Warn))),
         Err(()) => return Operation::Key,
     };
     let len = u32::try_from(native.rows.len()).unwrap_or(u32::MAX);

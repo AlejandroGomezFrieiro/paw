@@ -258,8 +258,12 @@ local function clips_at(id)
 end
 
 -- Rows with `second` have a second block of the subproject, at beat 96
--- with the length `second`; `beat` is the beat of the cursor before
--- `keys`, `more` a second clip of the piano.
+-- with the length `second`; `block` takes the place of the block at beat
+-- 32, and
+-- `add` adds a clip to the piano. The cursor goes to beat `at` after
+-- `za j`, and to `beat` after `before`. A row with `warn` expects that
+-- message, no edit, the cursor still at its beat, and the register of
+-- `before`; `register` is the length of the register after the keys.
 for _, case in ipairs({
   { keys = "x", clips = "", said = "deleted 4 beats", what = "x deletes the clip that the block shows" },
   {
@@ -288,13 +292,50 @@ for _, case in ipairs({
   },
   {
     second = 32,
-    more = true,
+    add = { start = 8, length = 4 },
     ripple = true,
     before = "yic",
     keys = "p",
     clips = "0+4 4+4 12+4",
     said = "pasted 4 beats",
     what = "p with ripple in the second block pushes the clips that follow",
+  },
+  {
+    block = { start = 32, length = 30, offset = 2 },
+    at = 33,
+    keys = "x",
+    clips = "0+2",
+    said = "deleted 2 beats, as far as the block goes",
+    register = 2,
+    what = "x on a clip that starts before a block with an offset deletes what the block shows",
+  },
+  {
+    block = { start = 32, length = 30, offset = 2 },
+    at = 33,
+    keys = "yic",
+    clips = "0+4",
+    said = "yanked 2 beats, as far as the block goes",
+    register = 2,
+    what = "yic on a clip that starts before a block with an offset yanks what the block shows",
+  },
+  {
+    add = { start = 28, length = 8 },
+    at = 60,
+    keys = "dic",
+    clips = "0+4 32+4",
+    said = "deleted 4 beats, as far as the block goes",
+    register = 4,
+    what = "dic on a clip past the end of the block deletes up to the end",
+  },
+  { at = 70, keys = "x", warn = "no block of Ballad here", what = "x after the block edits nothing" },
+  { at = 70, keys = "cw", warn = "no block of Ballad here", what = "cw after the block edits nothing" },
+  {
+    before = "yic",
+    beat = 70,
+    keys = "P",
+    warn = "no block of Ballad here",
+    register = 4,
+    what = "P after the block puts nothing",
   },
 }) do
   test(
@@ -303,20 +344,39 @@ for _, case in ipairs({
       start()
       local b = ballad()
       if case.second then api.clip_add(b.row, { nest = b.nest, start = 96, length = case.second }) end
-      if case.more then api.clip_add(b.piano, { start = 8, length = 4 }) end
+      if case.block then
+        api.clip_remove(b.clip)
+        api.clip_add(
+          b.row,
+          { nest = b.nest, start = case.block.start, length = case.block.length, offset = case.block.offset }
+        )
+      end
+      if case.add then api.clip_add(b.piano, case.add) end
       paw.flush()
       api.undo_checkpoint()
+      paw.keymap.registers['"'] = nil
       paw.opt.ripple = case.ripple or false
       paw.cursor.set_part(b.row)
       paw.cursor.set_beat(case.second and 96 or 32)
       keys("za")
       keys("j")
+      if case.at then paw.cursor.set_beat(case.at) end
       if case.before then T.input(case.before) end
       if case.beat then paw.cursor.set_beat(case.beat) end
+      local beat = paw.cursor.beat
+      paw.messages.last_text.info, paw.messages.last_text.warn = nil, nil
       local calls = T.input(case.keys)
       paw.opt.ripple = false
-      eq({ calls.key, clips_at(b.piano) }, { 0, case.clips }, case.what)
-      eq(paw.messages.last_text.info, case.said, case.what .. ": the message")
+      local register = paw.keymap.registers['"']
+      eq({ calls.key, clips_at(b.piano) }, { 0, case.clips or "0+4" }, case.what)
+      if case.register or case.warn then
+        eq(register and register.length or false, case.register or false, case.what .. ": the register")
+      end
+      if case.warn then
+        eq({ paw.messages.last_text.warn, paw.cursor.beat }, { case.warn, beat }, case.what .. ": the message")
+      else
+        eq(paw.messages.last_text.info, case.said, case.what .. ": the message")
+      end
     end
   )
 end

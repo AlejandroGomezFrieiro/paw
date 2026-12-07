@@ -2,13 +2,15 @@
 //! parts below or above the part of the cursor, and a stretch of time or
 //! pieces after the clip under the cursor, on the parts of the rows.
 
+use std::collections::BTreeSet;
+
 use anyhow::{Context, Result};
 use serde_json::{Value, json};
 
 use super::Session;
 use super::clip_time::EPS;
 use super::cut::number;
-use super::window_time::{InPlace, Lens, WindowTime, lens};
+use super::window_time::{InPlace, Lens, WindowTime, lens, no_block, skipped_words};
 use super::words::{Notice, amount, say_pieces};
 use crate::model::{Clip, Id, NestId, Project};
 
@@ -146,6 +148,9 @@ impl Session {
             let text = if place.on_master { "the master part has no clips: paste on a part" } else { "no part to paste on" };
             return Ok(Pasted::said(Notice::warn(text)));
         };
+        if place.lens(&self.doc.project, part).is_none() {
+            return Ok(Pasted::said(Notice::warn(no_block(&self.doc.project, part))));
+        }
         let mut at = place.beat;
         if !before {
             match place.last {
@@ -154,7 +159,7 @@ impl Session {
             }
         }
         let length = pieces.map_or_else(|| value.get("length").and_then(Value::as_f64).unwrap_or(0.0), pieces_span);
-        let (mut start, mut landed) = (at, 0);
+        let (mut start, mut landed, mut skipped) = (at, 0, BTreeSet::new());
         for _ in 0..count {
             start = at;
             match pieces {
@@ -162,13 +167,15 @@ impl Session {
                     for piece in pieces {
                         let rows = piece.get("row").and_then(Value::as_i64).unwrap_or(0);
                         let beat = piece.get("beat").and_then(Value::as_f64).unwrap_or(0.0);
-                        if self.put_range(&piece["value"], place, row + rows, at + beat)? {
+                        if self.put_range(&piece["value"], place, row + rows, at + beat, &mut skipped)? {
                             landed += 1;
                         }
                     }
                 }
                 None => {
-                    self.put_range(value, place, row, at)?;
+                    if self.put_range(value, place, row, at, &mut skipped)? {
+                        landed += 1;
+                    }
                 }
             }
             at += length;
@@ -176,10 +183,13 @@ impl Session {
         let total = usize::try_from(count).unwrap_or(usize::MAX);
         let said = match pieces {
             Some(pieces) => say_pieces(landed, pieces.len().saturating_mul(total), length),
+            None if landed == 0 => return Ok(Pasted::said(Notice::warn("the register does not fit here: too few parts below, or a time before the song"))),
             None => Notice::info(format!("pasted {}", amount(length * f64::from(count), "beat"))),
         };
+        let mut said = vec![said];
+        said.extend(skipped.into_iter().map(|part| Notice::warn(skipped_words(&self.doc.project, part))));
         let last = LastPaste { row, beat: start, finish: at, edits: self.doc.changes() };
-        Ok(Pasted { said: vec![said], moved: Some(PasteMove::Beat(start)), last: Some(last) })
+        Ok(Pasted { said, moved: Some(PasteMove::Beat(start)), last: Some(last) })
     }
 
     /// Put the parts `parts` `count` times below the part of the cursor, or
@@ -209,21 +219,25 @@ impl Session {
     /// Put the stretch of time `value` at the beat `at` of the window on
     /// the part of row `row` of `place` and the parts below it: it replaces
     /// what is there, or with `ripple` pushes it along. A part open in place
-    /// takes it at its own beat, by the block under the cursor. Gives false,
-    /// and puts nothing, when it does not fit: a row with no part, a time
-    /// before the song, or a first part open in place with no block under
-    /// the cursor.
-    fn put_range(&mut self, value: &Value, place: &PastePlace, row: i64, at: f64) -> Result<bool> {
+    /// takes it at its own beat, by the block under the cursor; one with no
+    /// block there takes nothing and goes into `skipped`. Gives false, and
+    /// puts nothing, when it does not fit: a row with no part, or a time
+    /// before the song.
+    fn put_range(&mut self, value: &Value, place: &PastePlace, row: i64, at: f64, skipped: &mut BTreeSet<Id>) -> Result<bool> {
         let rows = list(value, "rows");
         let part_at = |index: i64| usize::try_from(index - 1).ok().and_then(|index| place.rows.get(index)).copied();
         let count = i64::try_from(rows.len()).unwrap_or(i64::MAX);
         let first = part_at(row).and_then(|part| place.lens(&self.doc.project, part));
-        if row < 1 || part_at(row + count - 1).is_none() || first.is_none_or(|lens| at - lens.shift < 0.0) {
+        if row < 1 || part_at(row + count - 1).is_none() || first.is_some_and(|lens| at - lens.shift < 0.0) {
             return Ok(false);
         }
         let length = value.get("length").and_then(Value::as_f64).unwrap_or(0.0);
         for (i, clips) in (0..).zip(rows) {
-            let Some((part, lens)) = part_at(row + i).and_then(|part| Some((part, place.lens(&self.doc.project, part)?))) else { continue };
+            let Some(part) = part_at(row + i) else { continue };
+            let Some(lens) = place.lens(&self.doc.project, part) else {
+                skipped.insert(part);
+                continue;
+            };
             let at = at - lens.shift;
             if place.ripple {
                 self.arrange_clear(part, (at, at), None, lens.time)?;
