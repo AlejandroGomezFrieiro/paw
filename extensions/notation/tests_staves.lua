@@ -142,7 +142,7 @@ test("every edit in a score goes to the staff under the cursor, as an ordinary M
   keys("u")
   eq(names(clips["Clarinet"]), before["Clarinet"], "one undo puts it back")
   -- Entering notes by letter on the cello's staff.
-  keys("]]]]")
+  keys("))))")
   eq(active(view), "Violoncello", "on the cello, past the piano")
   view:set(nil, 12)
   keys("icdef<Esc>")
@@ -189,7 +189,7 @@ test(
     -- V over staves takes them whole.
     keys("gg")
     view:set(nil, 0)
-    keys("V2]]d")
+    keys("V2))d")
     eq(
       count(clips["Flute 1"]) + count(clips["Flute 2"]) + count(clips["Clarinet"]),
       0,

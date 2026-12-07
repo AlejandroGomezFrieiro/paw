@@ -127,7 +127,7 @@ keymap.classic("gC", next_curve(-1), { view = "utau", desc = "Show the previous 
 -- Phonemes ---------------------------------------------------------------------------
 
 -- `)p` `(p` go through the phonemes, as they go through presets in the device
--- panel: `(` `)` stay the phrase motions of musicops.
+-- panel: `)f` `(f` are the phrase motions of musicops.
 emap(")p", function(ctx)
   for _ = 1, ctx.count or 1 do
     editor:step_phoneme(1)

@@ -139,7 +139,7 @@ test("plugstate: an amp model is chosen with keys, undone, kept in snapshots and
   eq(render().samples, second.samples, "the sound of B again")
 
   -- An undo and a redo at once, before the plugin took the model on: the
-  -- redo asks the plugin again, and the step of ]m keeps the model.
+  -- redo asks the plugin again, and the step of )m keeps the model.
   keys(")m")
   local third = plugstate.slot(amp.id).value
   keys("u")
@@ -148,7 +148,7 @@ test("plugstate: an amp model is chosen with keys, undone, kept in snapshots and
   local fast = render()
   eq(fast.samples ~= second.samples, true, "a fast u and <C-r> keep the model of )m")
   -- A second edit closes its step before the plugin took the model on:
-  -- its undo gives the step of ]m, with the model.
+  -- its undo gives the step of )m, with the model.
   keys("u")
   settle(amp.id, models .. "/BossLSTM-1x24.nam")
   keys(")m")

@@ -30,7 +30,7 @@ The keys of the devices view work as the keys of Vim work on text. A node is a d
 | `^` `$` | Go to the first and the last node of the branch. |
 | `0` `e` | Go to the split at the start of the branch, and to the last device of the branch. |
 | `%` | Goes from a split to its last node, and back. |
-| `[(` `])` | Go to the split or rack around the cursor, and to its last node. |
+| `({` `)}` | Go to the split or rack around the cursor, and to its last node. |
 | `za` `zo` `zc` | Fold or open the split or the rack under the cursor, or around it. |
 | `zR` `zM` | Open or fold all the splits and racks. |
 | `zn{motion}` `znn` | Enters the split or the rack, so that the window shows only its inside. |

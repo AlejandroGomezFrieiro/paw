@@ -110,8 +110,6 @@ api.undo_checkpoint()
 
 --- A set of 1 000 notes in visual mode, which the pointer or `m` makes: a
 --- motion, `)m` to the next member, and a change of each member and back.
---- `]` runs at once in the roll (louder, on each member), and `)m` takes it
---- back: its budget is that of a pair of edits.
 --- `places` is how many times the keys and the frame of one turn place the
 --- notes of the set (`paw.selection.kind` `regions`): a count that does
 --- not change with the load of the machine.

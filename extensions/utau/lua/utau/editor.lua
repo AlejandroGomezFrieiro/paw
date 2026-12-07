@@ -563,7 +563,7 @@ function view:phonemes_of(index)
 end
 
 --- The phoneme the keys work on, with its note's place and its own (from 1):
---- the one chosen with `(` and `)` while its note is under the cursor, else
+--- the one chosen with `)p` and `(p` while its note is under the cursor, else
 --- the first of the note under the cursor.
 function view:phoneme()
   local _, index = self:note()

@@ -138,7 +138,7 @@ In the vocal editor, musicops adds the following:
 | --- | --- |
 | `ip` | the phrase at the cursor: notes with no rest longer than `paw.opt.phrase_rest` beats (half a beat) between them. From a rest, the next phrase. `2ip` two phrases |
 | `ap` | the phrase and the rest after it, to the next phrase |
-| `)` `(` | motions: the start of the next phrase. The start of this phrase, or of the previous phrase. With a count, that many |
+| `)f` `(f` | motions: the start of the next phrase. The start of this phrase, or of the previous phrase. With a count, that many |
 
 ### Key and scale
 

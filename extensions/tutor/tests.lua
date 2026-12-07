@@ -594,7 +594,15 @@ test("tutor: every key in docs/reference/keys.md is a key paw has", function()
     local first = line:gsub("\\|", "\1"):match("^| ([^|]*) |")
     if first and first:find("`") then
       first = first:gsub("\1", "|")
+      local tokens = {}
+      first = first:gsub("`` (.-) ``", function(token)
+        tokens[#tokens + 1] = token
+        return ""
+      end)
       for token in first:gmatch("`([^`]+)`") do
+        tokens[#tokens + 1] = token
+      end
+      for _, token in ipairs(tokens) do
         checked = checked + 1
         if not ok(token) then error("keys.md: `" .. token .. "` is not a key of paw", 0) end
       end

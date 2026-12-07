@@ -200,7 +200,7 @@ function view:on_key(key)
     self.pending = ""
     local action = pairs_of_keys[combo]
     if action then action() end
-  elseif key == "z" or key == "]" or key == "[" or key == "g" then
+  elseif key == "z" or key == ")" or key == "(" or key == "g" then
     self.pending = key
   elseif keys[key] then
     keys[key]()
