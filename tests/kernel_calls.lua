@@ -272,3 +272,12 @@ test("an operator of an extension runs one time with the region that the kernel 
   local span = paw.selection.span(regions[1])
   eq({ span.kind, span.r0, span.r1 }, { "line", 1, 2 }, "j gave the rows of A and B")
 end)
+
+test("an operator that waits in the kernel shows as pending", function()
+  song()
+  T.input("2d")
+  eq({ paw.keymap.shown_mode(), paw.keymap.pending() }, { "o", "2d" }, "the mode and the keys that wait")
+  eq(T.screen():find("PENDING", 1, true) ~= nil, true, "the status line says PENDING")
+  T.input("<Esc>")
+  eq({ paw.keymap.shown_mode(), #paw.parts() }, { "n", 3 }, "Esc dropped the operator")
+end)
