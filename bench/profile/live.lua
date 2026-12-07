@@ -10,7 +10,7 @@
 --- per frame, the instructions and the calls of the groups and the 25
 --- `paw.api` functions that cost the most. The first frames after the start
 --- draw the screen whole, so give the run 30 s or more.
-local now = dofile((debug.getinfo(1, "S").source:match("^@(.*/)") or "") .. "counter.lua")
+local now = dofile("bench/profile/counter.lua")
 
 local acc, cnt = {}, {}
 local function add(key, since)

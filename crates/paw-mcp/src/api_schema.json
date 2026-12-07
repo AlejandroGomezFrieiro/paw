@@ -6656,6 +6656,11 @@
   "PaintRow": {
     "description": "The row of a part, in the lines of the screen.",
     "properties": {
+      "fold": {
+        "default": false,
+        "description": "The row stands for a closed fold of parts.",
+        "type": "boolean"
+      },
       "h": {
         "format": "uint16",
         "maximum": 65535,

@@ -573,6 +573,7 @@ local record api
    ui_line_redraws: function(): integer
    ui_listening: function(listening: boolean)
    ui_live_lua: function(ask: boolean)
+   ui_meter_held: function(part: integer, held: boolean)
    ui_mouse: function(on: boolean)
    ui_painted_snapshot: function(heads: types.PaintHeads): types.PaintedSnapshot
    ui_place: function(root: types.LayoutNode, x: integer, y: integer, w: integer, h: integer, fit: types.FitRows): types.Placement

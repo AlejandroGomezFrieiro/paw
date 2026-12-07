@@ -11,7 +11,7 @@
 --- `ticks: <frames> frames, <instructions> instructions a frame`. On the
 --- manual clock each block of the engine is a turn of its own, so the
 --- count holds about three turns a frame at 60 frames a second.
-local now = dofile((debug.getinfo(1, "S").source:match("^@(.*/)") or "") .. "counter.lua")
+local now = dofile("bench/profile/counter.lua")
 
 local api = paw.api
 local kernel = paw._kernel

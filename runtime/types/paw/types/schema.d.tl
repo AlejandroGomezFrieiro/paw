@@ -1503,6 +1503,7 @@ local record schema
   end
 
   record PaintRow
+    fold: boolean
     h: integer
     part: integer
     selected: boolean

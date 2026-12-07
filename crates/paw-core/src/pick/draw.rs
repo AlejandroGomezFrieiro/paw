@@ -1,6 +1,7 @@
 //! The drawing of a picker: the query line, the list and the line of keys,
 //! as operations on cells. Lua draws the preview pane beside the list.
 
+use paw_scene::cells::fit;
 use schemars::JsonSchema;
 use serde::Deserialize;
 
@@ -77,28 +78,6 @@ fn count_of(n: i32) -> usize {
 fn char_width(ch: char) -> i32 {
     let mut buf = [0; 4];
     width_of(ch.encode_utf8(&mut buf))
-}
-
-/// `text` cut or filled with spaces to `width` columns. A text that is too
-/// wide ends in `ellipsis`.
-pub(crate) fn fit(text: &str, width: i32, ellipsis: &str) -> String {
-    let have = width_of(text);
-    if have <= width {
-        return format!("{text}{}", " ".repeat(count_of(width - have)));
-    }
-    let mut out = String::new();
-    let mut used = 0;
-    for ch in text.chars() {
-        let w = char_width(ch);
-        if used + w > width - 1 {
-            break;
-        }
-        out.push(ch);
-        used += w;
-    }
-    out.push_str(ellipsis);
-    out.push_str(&" ".repeat(count_of(width - used - 1)));
-    out
 }
 
 /// The last bytes of `text` that fit `room - 1` bytes, after `…`: the end

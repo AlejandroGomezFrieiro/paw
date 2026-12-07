@@ -677,6 +677,10 @@ end
 local clipped: {integer: boolean} = {}
 events.on(kernel.transport_play, function() clipped = {} end)
 
+--- The parts whose meter holds a peak that `meter` marks, as the kernel
+--- was told last (`paw.api.ui_meter_held`).
+local marked: {integer: boolean} = {}
+
 --- The meter of a part as the mixer shows it, in a terminal and in a
 --- window (`scene.live`). It gives the two sides and the loudest recent
 --- peak. It also tells if the part reached full scale after the last
@@ -687,7 +691,13 @@ function M.part_peak(id: integer): number, number, number, boolean
   if loudest >= 0.9999 then
     clipped[id] = true
   end
-  return left, right, M.hold("mix" .. id, loudest), clipped[id] == true
+  local hold = M.hold("mix" .. id, loudest)
+  local holds = hold > 1e-5
+  if holds ~= (marked[id] == true) then
+    marked[id] = holds or nil
+    api.ui_meter_held(id, holds)
+  end
+  return left, right, hold, clipped[id] == true
 end
 
 -- The meters' floor: a level below -60 dB lights no part of a meter.

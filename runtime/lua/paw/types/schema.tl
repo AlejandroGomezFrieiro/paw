@@ -2277,6 +2277,8 @@ local record schema
 
   --- The row of a part, in the lines of the screen.
   record PaintRow
+    --- The row stands for a closed fold of parts.
+    fold: boolean
     h: integer
     part: integer
     --- The cursor is on the row of the part.

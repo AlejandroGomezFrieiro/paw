@@ -4,7 +4,7 @@
 //! the layout of its line keep the order of writes of the Lua code, so
 //! that the cells are the same.
 
-use paw_scene::cells::{Cells, Rect, Style, text_width};
+use paw_scene::cells::{Cells, Rect, Style, fit, text_width};
 
 use crate::model::AutoMode;
 
@@ -162,32 +162,8 @@ impl Canvas<'_> {
     }
 }
 
-/// `text` in `width` columns, as `paw.util.fit` makes it: filled with
-/// spaces, or cut with the ellipsis in its last column.
-pub(crate) fn fit(text: &str, width: i32, ellipsis: &str) -> String {
-    let have = text_width(text);
-    if have <= width {
-        return format!("{text}{}", spaces(width - have));
-    }
-    let mut out = String::new();
-    let mut used = 0;
-    for ch in text.chars() {
-        let w = text_width(ch.encode_utf8(&mut [0; 4]));
-        if used + w > width - 1 {
-            break;
-        }
-        out.push(ch);
-        used += w;
-    }
-    format!("{out}{ellipsis}{}", spaces(width - used - 1))
-}
-
-fn spaces(count: i32) -> String {
-    " ".repeat(usize::try_from(count).unwrap_or(0))
-}
-
 /// A volume in dB as few cells as it can: `-4.0`, `-inf`, `+2.5`.
-pub(crate) fn db_text(db: f64) -> String {
+fn db_text(db: f64) -> String {
     if db <= -100.0 {
         "-inf".to_string()
     } else if db > 0.05 {
@@ -198,7 +174,7 @@ pub(crate) fn db_text(db: f64) -> String {
 }
 
 /// Where a pan from -1 to 1 points, in a few cells: `L30`, `C`, `R100`.
-pub(crate) fn pan_text(pan: f64) -> String {
+fn pan_text(pan: f64) -> String {
     let amount = (pan.abs() * 100.0 + 0.5).floor();
     if amount == 0.0 {
         return "C".to_string();

@@ -7,7 +7,7 @@
 ---   tests/tools/run.sh --clean --no-plugins -l bench/profile/check.lua [file]
 --- Prints one JSON line.
 local paw = require("paw")
-local instructions = dofile((debug.getinfo(1, "S").source:match("^@(.*/)") or "") .. "counter.lua")
+local instructions = dofile("bench/profile/counter.lua")
 
 local file = ... or "extensions/comments/init.tl"
 local function measure()

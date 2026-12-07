@@ -34,6 +34,9 @@ pub(crate) struct PaintRow {
     h: u16,
     /// The cursor is on the row of the part.
     selected: bool,
+    /// The row stands for a closed fold of parts.
+    #[serde(default)]
+    fold: bool,
 }
 
 /// The frame of `ui_frame_snapshot` with the heads that the painter drew,
@@ -69,12 +72,13 @@ fn painted_snapshot(sh: &Shared, heads: PaintHeads) -> Option<PaintedSnapshot> {
     let clip = Rect { x: heads.x, y: heads.top, w: i32::from(heads.width), h: heads.bottom - heads.top };
     let mut declined = Vec::new();
     for row in &heads.rows {
-        let head = HeadRow { part: row.part, height: row.h, selected: row.selected };
+        let head = HeadRow { part: row.part, height: row.h, selected: row.selected, fold: row.fold };
         let painted = look.as_ref().map_err(|decline| *decline).and_then(|look| {
             let sources = Sources {
                 session: &session,
                 look,
                 look_revision,
+                full_colour: highlights.full_colour,
                 styles: &|name| highlights.get(name),
                 known: &|name| highlights.is_set(name),
             };
@@ -89,6 +93,13 @@ fn painted_snapshot(sh: &Shared, heads: PaintHeads) -> Option<PaintedSnapshot> {
 }
 
 functions! {
+    /// Whether the meter of the part `part` holds a peak that the heads
+    /// draw: the painter of the kernel does not draw the row of such a
+    /// part. `paw.draw.part_peak` tells it when the hold comes and goes.
+    fn ui_meter_held(_, sh, part: Id, held: bool) -> () {
+        sh.screen.painter.borrow_mut().hold(part, held);
+        Ok(())
+    }
     /// For tests: the frame that `ui_frame_snapshot` drew last, with the
     /// heads of `heads.rows` drawn over it by the painter of the kernel
     /// from the description of the arrange view and the model. Nil before

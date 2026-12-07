@@ -11,7 +11,8 @@ mod head;
 #[cfg(test)]
 mod tests;
 
-use std::collections::HashMap;
+use std::collections::hash_map::Entry;
+use std::collections::{HashMap, HashSet};
 
 use paw_scene::cells::{Cells, Style};
 use paw_scene::description::ViewDescription;
@@ -44,6 +45,10 @@ pub(crate) enum Decline {
     Return,
     #[error("a part that sounds")]
     Sounds,
+    #[error("a meter that holds a peak")]
+    HeldPeak,
+    #[error("the first row of a closed fold")]
+    Fold,
     #[error("a head that names its input")]
     InputLine,
     #[error("a color whose highlight group is not set")]
@@ -107,21 +112,25 @@ fn hue_fg(colour: &str) -> String {
     format!("Hue_fg_{}", &colour[1..])
 }
 
-/// A row of a part that a window shows: the part, where its lines are,
-/// and whether the cursor is on it.
+/// A row of a part that a window shows: the part, its lines, whether the
+/// cursor is on it, and whether it stands for a closed fold of parts.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct HeadRow {
     pub part: Id,
     pub height: u16,
     pub selected: bool,
+    pub fold: bool,
 }
 
 /// What the painter reads besides the row: the model, the look and its
-/// revision, and the styles of the highlight groups by name.
+/// revision, the color mode, and the styles of the highlight groups by
+/// name.
 pub(crate) struct Sources<'a> {
     pub session: &'a Session,
     pub look: &'a Look,
     pub look_revision: u64,
+    /// The colors of the theme in 24 bits, whatever the terminal shows.
+    pub full_colour: bool,
     pub styles: &'a dyn Fn(&str) -> Style,
     /// Whether a highlight group is set.
     pub known: &'a dyn Fn(&str) -> bool,
@@ -144,6 +153,7 @@ struct Stamp {
     song: u64,
     index: usize,
     look: u64,
+    full_colour: bool,
 }
 
 /// The rows that the painter keeps before it forgets them all: more than
@@ -155,6 +165,8 @@ const KEEP: usize = 1024;
 #[derive(Default)]
 pub(crate) struct RowPainter {
     kept: HashMap<Place, (Stamp, Cells)>,
+    /// The parts whose meter holds a peak that Lua draws.
+    held: HashSet<Id>,
     /// How many rows it drew, and did not take from the kept rows.
     pub drawn: u64,
 }
@@ -163,6 +175,16 @@ impl RowPainter {
     /// Forget each kept row: a highlight group changed.
     pub(crate) fn forget(&mut self) {
         self.kept.clear();
+    }
+
+    /// Whether the meter of `part` holds a peak, which Lua keeps and
+    /// draws: the painter does not draw the row of such a part.
+    pub(crate) fn hold(&mut self, part: Id, held: bool) {
+        if held {
+            self.held.insert(part);
+        } else {
+            self.held.remove(&part);
+        }
     }
 
     /// The cells of the head of `row`, `width` columns wide: the kept
@@ -179,21 +201,35 @@ impl RowPainter {
         if left.max(right) > 1e-5 {
             return Err(Decline::Sounds);
         }
+        if self.held.contains(&row.part) {
+            return Err(Decline::HeldPeak);
+        }
+        if row.fold {
+            return Err(Decline::Fold);
+        }
         let index = project.parts.iter().position(|p| p.id() == row.part).map_or(0, |i| i + 1);
         let revisions = &session.doc.revisions;
-        let stamp = Stamp { part: revisions.of(row.part), song: revisions.song(), index, look: sources.look_revision };
+        let stamp = Stamp {
+            part: revisions.of(row.part),
+            song: revisions.song(),
+            index,
+            look: sources.look_revision,
+            full_colour: sources.full_colour,
+        };
         let place = Place { part: row.part, width, height: row.height, selected: row.selected };
-        if self.kept.get(&place).is_some_and(|(kept, _)| *kept == stamp) {
-            return Ok(&self.kept[&place].1);
-        }
-        let facts = facts(session, part, index, sources)?;
-        let paint = HeadPaint { facts: &facts, look: sources.look, width, height: row.height, selected: row.selected };
-        let cells = paint.cells(sources.styles)?;
-        self.drawn += 1;
-        if self.kept.len() >= KEEP {
+        if self.kept.len() >= KEEP && !self.kept.contains_key(&place) {
             self.kept.clear();
         }
-        Ok(&self.kept.entry(place).insert_entry((stamp, cells)).into_mut().1)
+        match self.kept.entry(place) {
+            Entry::Occupied(kept) if kept.get().0 == stamp => Ok(&kept.into_mut().1),
+            entry => {
+                let facts = facts(session, part, index, sources)?;
+                let paint = HeadPaint { facts: &facts, look: sources.look, width, height: row.height, selected: row.selected };
+                let cells = paint.cells(sources.styles)?;
+                self.drawn += 1;
+                Ok(&entry.insert_entry((stamp, cells)).into_mut().1)
+            }
+        }
     }
 }
 

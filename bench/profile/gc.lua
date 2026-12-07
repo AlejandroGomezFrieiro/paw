@@ -14,7 +14,7 @@
 --- run. Prints one JSON line.
 local paw = require("paw")
 local api = paw.api
-local instructions = dofile((debug.getinfo(1, "S").source:match("^@(.*/)") or "") .. "counter.lua")
+local instructions = dofile("bench/profile/counter.lua")
 
 local dir, rounds, pause = ...
 assert(dir, "usage: gc.lua <project> [rounds] [pause]")

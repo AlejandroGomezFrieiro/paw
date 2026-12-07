@@ -8,9 +8,8 @@ use crate::model::Id;
 use crate::sync::ModelEvent;
 
 /// The fields of a part whose change can change the row of another part:
-/// a send or an output to the part shows its name, and a solo dims the
-/// other parts.
-const SEEN_BY_OTHER_ROWS: [&str; 2] = ["name", "solo"];
+/// a send or an output to the part shows its name.
+const SEEN_BY_OTHER_ROWS: [&str; 1] = ["name"];
 
 /// The revision of each part that the syncs of the engine saw change, and
 /// the revision of the song.
@@ -22,12 +21,13 @@ pub(crate) struct PartRevisions {
 }
 
 impl PartRevisions {
-    /// Raise the revision of each part that `events` add or change, and
-    /// forget the parts that they remove. Raise the revision of the song
-    /// for each event that can change the row of a part that it does not
-    /// name: a part that comes, goes or moves renumbers the rows after
-    /// it, and a device that comes, goes or loads changes the names in a
-    /// route.
+    /// Raise the revision of each part that `events` add or change, or
+    /// whose devices they add, change, remove or load: the route of a row
+    /// names the devices of its own part. Forget the parts that they
+    /// remove. Raise the revision of the song for each event that can
+    /// change the row of a part that it does not name: a part that comes,
+    /// goes or moves renumbers the rows after it, and a new name shows in
+    /// the sends and outputs of the other parts.
     pub(crate) fn note(&mut self, events: &[ModelEvent]) {
         for ModelEvent { event, .. } in events {
             match event {
@@ -45,7 +45,17 @@ impl PartRevisions {
                     self.of.remove(&part.id);
                     self.raise_song();
                 }
-                E::PartMoved(_) | E::DeviceAdded(_) | E::DeviceChanged(_) | E::DeviceRemoved(_) | E::DeviceReady(_) | E::ProjectLoaded(_) => {
+                E::DeviceAdded(device) | E::DeviceChanged(device) | E::DeviceRemoved(device) => {
+                    if let Some(part) = device.part {
+                        self.raise(part);
+                    }
+                }
+                E::DeviceReady(ready) => {
+                    if let Some(part) = ready.part {
+                        self.raise(part);
+                    }
+                }
+                E::PartMoved(_) | E::ProjectLoaded(_) => {
                     self.raise_song();
                 }
                 _ => {}
