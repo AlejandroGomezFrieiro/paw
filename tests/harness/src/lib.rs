@@ -17,9 +17,9 @@ use std::env;
 use std::fs::{self, File, OpenOptions};
 use std::io::{ErrorKind, Write as _};
 use std::os::fd::{AsFd as _, AsRawFd as _, OwnedFd};
-use std::os::unix::process::CommandExt as _;
+use std::os::unix::process::{CommandExt as _, ExitStatusExt as _};
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, ExitStatus};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -93,6 +93,43 @@ const FAIL_CONTEXT: usize = 8;
 enum Pass {
     Manual,
     Live,
+}
+
+impl Pass {
+    fn name(self) -> &'static str {
+        match self {
+            Self::Manual => "the pass on the manual clock",
+            Self::Live => "the live pass",
+        }
+    }
+}
+
+/// How the paw of one pass ended.
+struct End {
+    pass: Pass,
+    pid: u32,
+    status: ExitStatus,
+}
+
+impl End {
+    fn passed(&self) -> bool {
+        self.status.success()
+    }
+
+    /// The line of a failed part that tells how its paw ended: the exit
+    /// status, or the signal that stopped it and the place of a core dump.
+    /// A paw can print that all its tests passed and still end badly.
+    fn describe(&self) -> String {
+        let core = if self.status.core_dumped() {
+            format!(
+                ": `coredumpctl info {}` shows the core dump, or /proc/sys/kernel/core_pattern names its place",
+                self.pid
+            )
+        } else {
+            String::new()
+        };
+        format!("paw (pid {}) of {} ended with {}{core}", self.pid, self.pass.name(), self.status)
+    }
 }
 
 /// One run of the suite: the checkout, the folder of its files, the slots
@@ -225,9 +262,8 @@ impl Suite {
         let manual = self.pass(part, &scratch, &out, Pass::Manual, budget);
         let printed = fs::read_to_string(&out).unwrap_or_default();
         let live = match &manual {
-            Ok(_) if live_tests(&printed) > 0 => self.pass(part, &scratch, &out, Pass::Live, budget),
-            Ok(_) => Ok(true),
-            Err(_) => Ok(false),
+            Ok(_) if live_tests(&printed) > 0 => self.pass(part, &scratch, &out, Pass::Live, budget).map(Some),
+            _ => Ok(None),
         };
         let _ = fs::write(scratch.join(PEAK_FILE), peak_memory_kb().to_string());
         let _ = fs::write(
@@ -239,13 +275,14 @@ impl Suite {
                 children_cpu_ms()
             ),
         );
-        let (manual, live) = match (manual, live) {
-            (Ok(manual), Ok(live)) => (manual, live),
+        let ends = match (manual, live) {
+            (Ok(manual), Ok(live)) => [Some(manual), live],
             (Err(message), _) | (_, Err(message)) => {
                 return Err(format!("{message}\nthe whole output: {}", out.display()));
             }
         };
-        if manual && live {
+        let bad: Vec<String> = ends.iter().flatten().filter(|end| !end.passed()).map(End::describe).collect();
+        if bad.is_empty() {
             return Ok(());
         }
         let printed = fs::read_to_string(&out).unwrap_or_default();
@@ -254,13 +291,16 @@ impl Suite {
             _ => String::new(),
         };
         Err(format!(
-            "{limit}{}\nthe whole output: {}",
+            "{limit}{}\n{}\nthe whole output: {}",
             failures(&printed),
+            bad.join("\n"),
             out.display()
         ))
     }
 
-    /// Run one pass of `part`. Gives whether it passed.
+    /// Run one pass of `part`. Gives how its paw ended. When it ended
+    /// badly, the end is also the last line of the errors of the part, so
+    /// that the folder of the part keeps it.
     fn pass(
         &self,
         part: &str,
@@ -268,12 +308,21 @@ impl Suite {
         out: &Path,
         pass: Pass,
         budget: &Budget,
-    ) -> Result<bool, String> {
+    ) -> Result<End, String> {
         let shown = fs::metadata(error_path(out)).map_or(0, |meta| meta.len());
         let result = match self.paw(scratch, out, pass, Some(part))?.process_group(0).spawn() {
-            Ok(mut child) => budget.wait(&mut child).map(|status| status.success()),
+            Ok(mut child) => {
+                let pid = child.id();
+                budget.wait(&mut child).map(|status| End { pass, pid, status })
+            }
             Err(error) => Err(format!("cannot start paw for {part}: {error}")),
         };
+        if let Ok(end) = &result
+            && !end.passed()
+            && let Ok(mut errors) = OpenOptions::new().append(true).open(error_path(out))
+        {
+            let _ = writeln!(errors, "suite: {}", end.describe());
+        }
         show_errors(out, shown);
         result
     }
@@ -659,20 +708,54 @@ mod tests {
         );
     }
 
-    #[test]
-    fn each_paw_has_the_terminal_language_and_time_zone_of_every_machine_whatever_the_caller_has() {
-        let dir = tempfile::tempdir().expect("a scratch folder");
-        let suite = Suite {
-            root: dir.path().to_path_buf(),
-            scratch: dir.path().to_path_buf(),
+    /// A suite of the checkout `root`, with its scratch and one slot in it.
+    fn suite_at(root: &Path) -> Suite {
+        Suite {
+            root: root.to_path_buf(),
+            scratch: root.to_path_buf(),
             words: None,
             groups: false,
             with_plugins: false,
             memory_kb: Ok(4_000_000),
-            slots: Slots::from_env(),
+            slots: Slots::new(&root.join("locks"), 1),
             limit: Ok(Duration::from_secs(300)),
             clock: Arc::new(SystemClock::new()),
-        };
+        }
+    }
+
+    #[test]
+    fn a_paw_that_ends_badly_after_all_its_tests_passed_fails_the_part_with_its_signal() {
+        let root = tempfile::tempdir().expect("a scratch folder");
+        let run = root.path().join("tests/tools/run.sh");
+        fs::create_dir_all(run.parent().expect("a folder")).expect("make the folder");
+        fs::write(&run, "echo 'ok    a test'\necho\necho 'all passed'\nkill -KILL $$\n").expect("write the stand-in for paw");
+        let message = suite_at(root.path()).run("tests/a.lua").expect_err("the paw was killed");
+        assert!(message.contains("all passed"), "{message}");
+        assert!(message.contains("of the pass on the manual clock ended with signal: 9 (SIGKILL)"), "{message}");
+        let errors = fs::read_to_string(root.path().join("parts/tests-a-lua/suite.err")).expect("the errors of the part");
+        assert!(errors.contains("ended with signal: 9 (SIGKILL)"), "{errors}");
+    }
+
+    #[test]
+    fn the_line_of_a_bad_end_names_the_exit_status_or_the_place_of_the_core_dump() {
+        let rows = [
+            (3 << 8, "paw (pid 42) of the live pass ended with exit status: 3"),
+            (
+                libc::SIGSEGV | 0x80,
+                "paw (pid 42) of the live pass ended with signal: 11 (SIGSEGV) (core dumped): \
+                 `coredumpctl info 42` shows the core dump, or /proc/sys/kernel/core_pattern names its place",
+            ),
+        ];
+        for (raw, want) in rows {
+            let end = End { pass: Pass::Live, pid: 42, status: ExitStatus::from_raw(raw) };
+            assert_eq!(end.describe(), want, "the wait status {raw}");
+        }
+    }
+
+    #[test]
+    fn each_paw_has_the_terminal_language_and_time_zone_of_every_machine_whatever_the_caller_has() {
+        let dir = tempfile::tempdir().expect("a scratch folder");
+        let suite = suite_at(dir.path());
         let out = dir.path().join("suite.out");
         let command = suite
             .paw(dir.path(), &out, Pass::Manual, Some("tests/a.lua"))
