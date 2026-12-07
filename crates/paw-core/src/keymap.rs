@@ -453,6 +453,16 @@ impl Bindings {
         found
     }
 
+    /// True when a scope of `scopes` more specific than the view maps `key`
+    /// in `mode`. `scopes` is the list that the lookup reads: the part of
+    /// the view first, then the view, then `global`. A key that holds keys
+    /// for a while (a suggestion that shows) takes the key before visual or
+    /// insert mode stops.
+    pub(crate) fn held<S: AsRef<str>>(&self, mode: Mode, scopes: &[S], key: &str) -> bool {
+        let inner = scopes.len().saturating_sub(2);
+        self.lookup(mode, &scopes[..inner], key).exact.is_some()
+    }
+
     /// The binding that wins in one scope for the typed keys `keys`.
     pub(crate) fn get(&self, mode: Mode, scope: &str, keys: &str) -> Option<&Rc<Binding>> {
         self.binding(self.table(mode, scope)?.winner(keys)?)

@@ -363,6 +363,13 @@ functions! {
         let found = keymap.bindings.lookup(mode.0, &scopes, &keys);
         Ok(Many((found.exact.map(|binding| binding.id), found.longer)))
     }
+    /// Whether a scope of `scopes` inside the view (before its last two,
+    /// the view and `global`) maps `key` in the mode `mode`: what a key
+    /// that holds keys for a while, as a suggestion that shows, takes
+    /// before Escape leaves visual or insert mode.
+    fn keymap_held(_, sh, mode: Data<Mode>, scopes: Vec<String>, key: String) -> bool {
+        Ok(sh.keymap.borrow().bindings.held(mode.0, &scopes, &key))
+    }
     /// The binding of the typed keys `keys` (joined) in one scope.
     fn keymap_get(_, sh, mode: Data<Mode>, scope: String, keys: String) -> Option<BindingId> {
         Ok(sh.keymap.borrow().bindings.get(mode.0, &scope, &keys).map(|binding| binding.id))
