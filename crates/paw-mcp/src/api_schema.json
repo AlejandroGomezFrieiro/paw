@@ -3098,6 +3098,50 @@
     ],
     "type": "string"
   },
+  "EventInput": {
+    "description": "An event that `input_keys` types, as the terminal sends it: an event\nof the mouse, or text pasted (`kind` \"paste\").",
+    "properties": {
+      "button": {
+        "default": "",
+        "description": "\"left\", \"middle\" or \"right\", or \"\" for a move or a scroll.",
+        "type": "string"
+      },
+      "kind": {
+        "description": "\"down\", \"up\", \"drag\", \"move\", \"scroll_up\", \"scroll_down\",\n\"scroll_left\", \"scroll_right\", or \"paste\".",
+        "type": "string"
+      },
+      "mods": {
+        "default": "",
+        "description": "The modifiers held: \"C\", \"A\" and \"S\", in that order.",
+        "type": "string"
+      },
+      "text": {
+        "default": "",
+        "description": "The text of a paste.",
+        "type": "string"
+      },
+      "x": {
+        "default": 0,
+        "description": "The column of the cell.",
+        "format": "uint16",
+        "maximum": 65535,
+        "minimum": 0,
+        "type": "integer"
+      },
+      "y": {
+        "default": 0,
+        "description": "The line of the cell.",
+        "format": "uint16",
+        "maximum": 65535,
+        "minimum": 0,
+        "type": "integer"
+      }
+    },
+    "required": [
+      "kind"
+    ],
+    "type": "object"
+  },
   "FieldTest": {
     "additionalProperties": false,
     "description": "A test of one field: `pitch>=c5`, `name*=pizz`, `muted`. The query\ngives a test of text (`^=`, `$=`, `*=`) only on a field of text or of\ntrue and false, and a test of a number field only with values that are\nnumbers, pitches or true and false. Other tests stay in Lua.",
@@ -4278,10 +4322,22 @@
     "x-teal": "JumpPlace"
   },
   "KernelCalls": {
-    "description": "How many times the kernel called each entry point of\n`paw._kernel`, and how many change events it gave to Lua.",
+    "description": "How many times the kernel called each entry point of\n`paw._kernel`, how many calls the cap of the Lua heap refused,\nand how many change events it gave to Lua.",
     "properties": {
       "close_turn": {
         "description": "The end of a turn: the events, the hooks and the scenes.",
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "cmdline_key": {
+        "description": "A key of a seat whose keys go to the command line, or `:`, while the Lua heap is over its cap.",
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "cmdline_paste": {
+        "description": "Text pasted into the command line while the Lua heap is over its cap.",
         "format": "uint64",
         "minimum": 0,
         "type": "integer"
@@ -4306,6 +4362,12 @@
       },
       "focus": {
         "description": "A terminal that got or lost the focus of the desktop.",
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "heap_full": {
+        "description": "The Lua heap got full: Lua describes the command row, which the kernel draws from then on.",
         "format": "uint64",
         "minimum": 0,
         "type": "integer"
@@ -4342,6 +4404,12 @@
       },
       "pick_moved": {
         "description": "The selection of a picker that hears its moves went to another line, on a key that the kernel read.",
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "refused": {
+        "description": "The calls that the cap of the Lua heap did not let start: no\nLua ran for them.",
         "format": "uint64",
         "minimum": 0,
         "type": "integer"
@@ -4450,10 +4518,12 @@
       "seat_open",
       "seat_close",
       "key",
+      "cmdline_key",
       "operator",
       "replay",
       "pick_moved",
       "paste",
+      "cmdline_paste",
       "mouse",
       "resize",
       "focus",
@@ -4464,13 +4534,33 @@
       "render_live",
       "render_view",
       "status",
+      "heap_full",
       "rpc",
       "rpc_closed",
+      "refused",
       "events",
       "cursor_reads",
       "scroll_reads",
       "zoom_reads",
       "rows_built"
+    ],
+    "type": "object"
+  },
+  "KernelEntry": {
+    "description": "An entry point of `paw._kernel` and its kind (`kernel_entries`).",
+    "properties": {
+      "kind": {
+        "description": "\"input\", \"reserved\", \"guarded\", \"request\" or \"free\".",
+        "type": "string"
+      },
+      "name": {
+        "description": "The name of the function in `paw._kernel`.",
+        "type": "string"
+      }
+    },
+    "required": [
+      "name",
+      "kind"
     ],
     "type": "object"
   },
@@ -5844,45 +5934,6 @@
     "required": [
       "from",
       "to"
-    ],
-    "type": "object"
-  },
-  "MouseInput": {
-    "description": "An event of the mouse that `input_keys` types, as the terminal sends it.",
-    "properties": {
-      "button": {
-        "default": "",
-        "description": "\"left\", \"middle\" or \"right\", or \"\" for a move or a scroll.",
-        "type": "string"
-      },
-      "kind": {
-        "description": "\"down\", \"up\", \"drag\", \"move\", \"scroll_up\", \"scroll_down\",\n\"scroll_left\" or \"scroll_right\".",
-        "type": "string"
-      },
-      "mods": {
-        "default": "",
-        "description": "The modifiers held: \"C\", \"A\" and \"S\", in that order.",
-        "type": "string"
-      },
-      "x": {
-        "description": "The column of the cell.",
-        "format": "uint16",
-        "maximum": 65535,
-        "minimum": 0,
-        "type": "integer"
-      },
-      "y": {
-        "description": "The line of the cell.",
-        "format": "uint16",
-        "maximum": 65535,
-        "minimum": 0,
-        "type": "integer"
-      }
-    },
-    "required": [
-      "kind",
-      "x",
-      "y"
     ],
     "type": "object"
   },
@@ -11790,12 +11841,12 @@
         "type": "string"
       },
       {
-        "$ref": "#/$defs/MouseInput",
-        "description": "An event of the mouse, in cells of the screen."
+        "$ref": "#/$defs/EventInput",
+        "description": "An event of the mouse, in cells of the screen, or a paste."
       }
     ],
-    "description": "One input that `input_keys` types: a key, or an event of the mouse.",
-    "x-teal": "string | MouseInput"
+    "description": "One input that `input_keys` types: a key, or an event of the mouse or\na paste.",
+    "x-teal": "string | EventInput"
   },
   "Typing": {
     "description": "The keys that a seat typed and that wait in the kernel: a register, a\ncount, then the keys of a binding that waits for more keys.",

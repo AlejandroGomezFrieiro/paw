@@ -275,3 +275,19 @@ test("a prompt that holds the insert of one seat keeps it while another seat cha
   paw.keymap.del("<F2>", { mode = "i", view = "arrange" })
   if not ok then error(err, 0) end
 end)
+
+test("only a seat whose prompt is open sends its keys to the command line of a full heap", function()
+  start()
+  local seat = 23
+  T.after(function()
+    if paw.seats.has(seat) then K.seat_close(seat, "terminal") end
+  end)
+  K.seat_open(seat, "terminal")
+  keys(seat, ":")
+  eq(api.cmdline_seats(), { seat }, "the prompt is open")
+  paw.seats.within(seat, function() paw.ui.grabber("<Esc>") end)
+  eq(api.cmdline_seats(), {}, "a prompt that closed in the turn of another seat")
+  keys(seat, ":")
+  K.seat_close(seat, "terminal")
+  eq(api.cmdline_seats(), {}, "a seat that closed")
+end)

@@ -447,7 +447,7 @@ The checker found no error that changed what the code does, and the tests
 pass with no change. It found the following limits and problems.
 
 Teal has no generic list of arguments of different types. The functions
-that call another function with its arguments (`paw.limit.guard`,
+that call another function with its arguments (`paw.limit.named`,
 `paw.seats.within`, `paw.seats.keep`) therefore take arguments of one type,
 and code in Teal that has more gives a closure or a record.
 

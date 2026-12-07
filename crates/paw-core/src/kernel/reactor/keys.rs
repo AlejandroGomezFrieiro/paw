@@ -256,7 +256,7 @@ impl Reactor<'_> {
     /// kernel until the turn closes.
     fn to_lua(&self, seat: SeatId, key: String) -> mlua::Result<()> {
         self.give_to_lua(seat);
-        self.call::<()>(Entry::Key, key)
+        self.call::<()>(api::cmdline_entry(self.lua, self.shared, seat, Some(&key)), key)
     }
 
     /// An input of `seat` goes to Lua. Lua can change what the next input

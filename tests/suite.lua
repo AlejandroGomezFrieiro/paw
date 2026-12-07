@@ -930,7 +930,8 @@ end
 
 --- Type keys through the input of the kernel, as the terminal sends them
 --- (`api.input_keys`). `text` is keys, or a list of keys and events of the
---- mouse (`{ kind = "down", button = "right", x = 3, y = 4 }`). First the
+--- mouse (`{ kind = "down", button = "right", x = 3, y = 4 }`) or pastes
+--- (`{ kind = "paste", text = "a b" }`). First the
 --- turn of the test ends: its edits, its events and the shape of the view
 --- that the kernel takes keys in. Then the frame that waits is drawn, then
 --- one turn for each input and the frame that the turn asks for. With

@@ -228,7 +228,10 @@ local function warn()
   if #list > 5 then paw.notify(string.format("and %d more warnings, in the log", #list - 5), "warn") end
 end
 
--- Entry points the kernel calls. Not part of the scripting interface.
+-- Entry points the kernel calls. Not part of the scripting interface. Each
+-- has one row in the table of the kernel (`paw.api.kernel_entries`): the
+-- kernel decides by its kind whether the call may start while the Lua heap
+-- is over its cap, and runs it with the time limit (`paw.limit.run`).
 local K = {}
 paw._kernel = K
 
@@ -415,12 +418,25 @@ end
 --- The program is about to end.
 function K.exit() paw.emit(events.exit, {}) end
 
---- The keys of the command line, and `:` that opens it, run while the Lua
---- heap is full (`paw.limit.reserve`): `:w` and `:q` stay. Lua draws no
---- frame then, so the kernel draws the prompt on the command row. While
---- the heap is full, `:` opens the command line over another grabber (a
---- menu, `:step.learn`): it gets `<Esc>` first, so that its owner ends it.
+--- The command line, which runs while the Lua heap is full: `:w` and
+--- `:q` stay. While the heap is over its cap, the kernel gives `:` and
+--- the keys of a seat whose keys go to the command line
+--- (`paw.api.keys_to_cmdline`) to `K.cmdline_key`. Lua draws no frame
+--- then, so the kernel draws the prompt on the command row.
 local function cmdline() return require("paw.views.cmdline") end
+
+--- Tell the kernel whether the keys of the seat go to the command line,
+--- and while the heap is full, describe the command row that it draws.
+local function tell_cmdline()
+  api.keys_to_cmdline(cmdline().grabbing())
+  if paw.limit.full() then cmdline().describe_for_kernel() end
+end
+
+--- Tell the kernel whether the keys of the seat that is left go to the
+--- command line: a prompt that closed in it in the turn of another seat
+--- does not leave its keys in the reserve of a full heap.
+local function leave_seat() api.keys_to_cmdline(cmdline().grabbing()) end
+paw.seats.on_leave(leave_seat)
 
 --- Give `<Esc>` to each grabber that is not the command line's, while
 --- that ends it, then drop one that stays.
@@ -434,63 +450,68 @@ local function end_grabbers()
   if paw.ui.grabber and not cmdline().grabbing() then paw.ui.grabber = nil end
 end
 
-local typed_in_reserve = paw.limit.reserve(function(key)
-  if key == ":" then end_grabbers() end
+--- A key in the reserve of a full heap: `:` opens the command line also
+--- over another grabber (a menu, `:step.learn`), which gets `<Esc>` first,
+--- so that its owner ends it.
+local function typed_in_reserve(key)
+  if key == ":" and paw.limit.full() then end_grabbers() end
   paw.keymap.dispatch(key)
-  if paw.limit.full() then cmdline().describe_for_kernel() end
-end)
+end
 
---- A paste into the command line runs while the Lua heap is full, as its
---- keys do: a path can go into `:w `.
-local pasted_in_reserve = paw.limit.reserve(function(text, pasted)
-  paw.ui.grabber(text, pasted)
-  if paw.limit.full() then cmdline().describe_for_kernel() end
-end)
---- When the Lua heap gets full, the kernel draws the command row: an open
---- prompt shows at once.
-paw.limit.when_full = function() cmdline().describe_for_kernel() end
-
-function K.key(key)
+--- A key of the user, with `dispatch` for it.
+local function typed(key, dispatch)
   if paw.remote and paw.remote.touch then paw.remote.touch() end
   paw.keymap.screen_kept = false
   if paw.hooks.key(key) then
     -- The keys of a finished command (`dd`, `3>ic`) label the undo step it makes.
     -- Keys typed into a prompt are text, not commands.
-    local typed = not paw.ui.grabber and paw.keymap.pending() .. key
+    local keys = not paw.ui.grabber and paw.keymap.pending() .. key
     -- A key acts in the window with the keyboard, with its state.
     paw.layout.settle()
-    local prompt = cmdline().grabbing() or key == ":" and (not paw.ui.grabber or paw.limit.full())
-    paw.limit.typed("the key " .. key, prompt and typed_in_reserve or paw.keymap.dispatch, key)
-    if typed and paw.keymap.pending() == "" then api.undo_keys(typed) end
+    paw.try(paw.limit.named, "the key " .. key, dispatch, key)
+    if keys and paw.keymap.pending() == "" then api.undo_keys(keys) end
   end
+  tell_cmdline()
   -- The kernel draws no frame for a key by itself: the whole screen,
   -- unless the keymap drew only the lines (the key of a prompt, a key
   -- that only waits for the next one).
   if not paw.keymap.screen_kept then api.ui_redraw() end
 end
 
+function K.key(key) typed(key, paw.keymap.dispatch) end
+
+function K.cmdline_key(key) typed(key, typed_in_reserve) end
+
+--- The Lua heap got full: the kernel draws the command row from now on.
+function K.heap_full() tell_cmdline() end
+
 --- An operator on the region that the kernel found after it.
 function K.operator(spec)
-  paw.limit.typed("the operator", paw.keymap.operate, spec)
+  paw.try(paw.keymap.operate, spec)
   api.ui_redraw()
 end
 
 --- The keys of a macro or of `.` from the first one that the kernel could
 --- not take.
 function K.replay(keys)
-  paw.limit.typed("the keys of a macro", paw.keymap.replay_kernel, keys)
+  paw.try(paw.keymap.replay_kernel, keys)
   api.ui_redraw()
 end
 
 function K.paste(text)
-  if paw.ui.grabber then
-    paw.limit.typed("pasting", cmdline().grabbing() and pasted_in_reserve or paw.ui.grabber, text, true)
-  end
+  if paw.ui.grabber then paw.ui.grabber(text, true) end
+end
+
+--- A paste into the command line runs while the Lua heap is full, as its
+--- keys do: a path can go into `:w `.
+function K.cmdline_paste(text)
+  K.paste(text)
+  tell_cmdline()
 end
 
 function K.mouse(event)
   if paw.remote and paw.remote.touch then paw.remote.touch() end
-  paw.limit.typed("the mouse", paw.ui.mouse, event)
+  paw.ui.mouse(event)
 end
 
 --- The terminal or the window got the focus of the desktop, or lost it.
@@ -544,52 +565,73 @@ function paw.flush()
   deliver()
 end
 
+--- The steps of the end of a turn, each with its name for the time limit.
+--- Hooks come before the scenes: `edit.before` may take the turn back, and
+--- the scenes sent after it must show what stayed. A step that fails does
+--- not stop the steps after it.
+local turn_steps = {
+  { "the commands of the kernel", function() paw.keymap.take_done() end },
+  { "an event handler", deliver },
+  { "the end of a turn", function() paw.hooks.turn() end },
+  {
+    "sending scenes",
+    function()
+      if paw.scene then paw.scene.turn() end
+    end,
+  },
+  {
+    "sending the state",
+    function()
+      if paw.remote and paw.remote.turn then paw.remote.turn() end
+    end,
+  },
+  {
+    "the keys for the kernel",
+    function()
+      if keys_native then keys_native.turn() end
+    end,
+  },
+  { "the collector", function() collector.turn() end },
+  {
+    "the reader of the keys",
+    function()
+      api.keys_reader_set(paw.keymap.reader())
+      api.keys_to_cmdline(cmdline().grabbing())
+    end,
+  },
+}
+
 --- The kernel's own call at the end of a turn, after it pushed the edits to
---- the engine (docs/reference/the-order-of-a-turn.md): with the time limit
---- on the handlers it runs.
+--- the engine (docs/reference/the-order-of-a-turn.md).
 function K.close_turn()
-  paw.limit.guard("the commands of the kernel", paw.keymap.take_done)
-  paw.limit.guard("an event handler", deliver)
-  -- Hooks first: `edit.before` may take the turn back, and the scenes
-  -- sent after it must show what stayed.
-  paw.limit.guard("the end of a turn", paw.hooks.turn)
-  if paw.scene then paw.limit.guard("sending scenes", paw.scene.turn) end
-  if paw.remote and paw.remote.turn then paw.limit.guard("sending the state", paw.remote.turn) end
-  if keys_native then paw.limit.guard("the keys for the kernel", keys_native.turn) end
-  collector.turn()
-  api.keys_reader_set(paw.keymap.reader())
+  for _, step in ipairs(turn_steps) do
+    paw.try(paw.limit.named, step[1], step[2])
+  end
 end
 
 --- The kernel read a key of a picker that hears the item under its
 --- selection, and the selection went to another item.
-function K.pick_moved() paw.limit.guard("the picker", paw.pick.moved) end
+function K.pick_moved() paw.pick.moved() end
 
---- A timer fired. True when the cap of the Lua heap did not let it start:
---- the kernel keeps it until the heap is under its cap.
-function K.timer(fn)
-  local ok, why = paw.limit.guard("a timer", fn)
-  return ok == false and why == paw.limit.REFUSED
-end
+--- A timer fired.
+function K.timer(fn) fn() end
 
-function K.render(width, height) paw.limit.guard("drawing the screen", paw.ui.render, paw.ui.Buf.root(width, height)) end
+function K.render(width, height) paw.ui.render(paw.ui.Buf.root(width, height)) end
 
 --- Only the live parts of the screen drawn again (`paw.api.ui_redraw_live`):
 --- false when it must be drawn whole.
-function K.render_live(width, height)
-  local ok, done = paw.limit.guard("drawing what moves", paw.ui.render_live, paw.ui.Buf.root(width, height))
-  return ok ~= false and done == true
-end
+function K.render_live(width, height) return paw.ui.render_live(paw.ui.Buf.root(width, height)) == true end
 
 --- The components of the status line that the kernel asks again at an
 --- interval, by their numbers (`paw.statusline.answer`).
-function K.status(ids) paw.limit.guard("the status line", paw.statusline.answer, ids) end
+function K.status(ids) paw.statusline.answer(ids) end
 
 --- One view drawn by itself: the window number `window` of the frame
 --- that the kernel composes (`paw.api.ui_compose`), or with no `window`
 --- a window of a graphical frontend (`paw.api.ui_view_snapshot`).
 function K.render_view(name, width, height, window)
   if window then return paw.ui.render_window(window) end
-  paw.limit.guard("drawing the view " .. name, paw.ui.render_view, name, paw.ui.Buf.root(width, height))
+  paw.ui.render_view(name, paw.ui.Buf.root(width, height))
 end
 
 --- Calls from the control socket: `eval`, `cmd`, `keys`, what `paw.remote`
@@ -625,11 +667,15 @@ local function rpc(method, params, client)
   error("no method `" .. tostring(method) .. "`", 0)
 end
 
-function K.rpc(method, params, client)
+--- A request of the connection `client`, named by its method for the time
+--- limit. Its error goes to the connection.
+local function request(method, params, client)
   if type(params) ~= "table" then params = { params } end
   if paw.remote and paw.remote.touch then paw.remote.touch() end
-  return paw.limit.call("the request `" .. tostring(method) .. "`", rpc, method, params, client)
+  return paw.limit.named("the request `" .. tostring(method) .. "`", rpc, method, params, client)
 end
+
+function K.rpc(method, params, client) return request(method, params, client) end
 
 --- A connection on the control socket closed.
 function K.rpc_closed(client)
@@ -644,7 +690,7 @@ function K.seat(client) paw.seats.enter(client) end
 --- A connection's terminal attached, or went away.
 function K.seat_open(client, why) paw.seats.open(client, why) end
 
-function K.seat_close(client, why) paw.limit.guard("leaving a seat", paw.seats.close, client, why) end
+function K.seat_close(client, why) paw.seats.close(client, why) end
 
 -- With a screen attached, stdout belongs to the terminal UI.
 local raw_print = print
