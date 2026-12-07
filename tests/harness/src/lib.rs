@@ -20,8 +20,12 @@ use std::os::fd::{AsFd as _, AsRawFd as _, OwnedFd};
 use std::os::unix::process::CommandExt as _;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::Arc;
+use std::time::Duration;
 
+mod limit;
 mod slot;
+use limit::{Budget, Clock as _, SystemClock, Timing};
 use slot::Slots;
 
 /// Set in the environment of each paw of a run. A command that runs the
@@ -74,6 +78,10 @@ const DEFAULT_MEMORY_KB: u64 = 4_000_000;
 /// The file in the folder of a part that holds its peak memory in kB.
 pub const PEAK_FILE: &str = "peak-kb";
 
+/// The file in the folder of a part with three numbers in ms: the wait for
+/// its slot, the time that its paws ran, and the CPU time of its paws.
+pub const TIMES_FILE: &str = "times-ms";
+
 /// The lines that the message of a failed part keeps after each line that
 /// starts with `FAIL`: the reason of the failure.
 const FAIL_CONTEXT: usize = 8;
@@ -99,6 +107,8 @@ pub struct Suite {
     with_plugins: bool,
     memory_kb: Result<u64, String>,
     slots: Slots,
+    limit: Result<Duration, String>,
+    clock: Arc<SystemClock>,
 }
 
 impl Suite {
@@ -128,6 +138,8 @@ impl Suite {
             with_plugins: env::var_os(WITH_PLUGINS).is_some_and(|folders| !folders.is_empty()),
             memory_kb: memory_from(env::var(MEMORY).ok().as_deref()),
             slots: Slots::from_env(),
+            limit: limit::limit_env(),
+            clock: Arc::new(SystemClock::new()),
         }
     }
 
@@ -193,8 +205,15 @@ impl Suite {
     /// The tests that failed, with their reasons, and the path of the
     /// whole output.
     pub fn run(&self, part: &str) -> Result<(), String> {
+        let limit = self.limit.clone()?;
         // The slot holds for both passes: a part runs one paw at a time.
-        let _slot = self.slots.take()?;
+        // The limit counts from the moment it is taken.
+        limit::with_slot(&self.slots, self.clock.as_ref(), limit, |budget, timing| {
+            self.run_with_slot(part, budget, timing)
+        })?
+    }
+
+    fn run_with_slot(&self, part: &str, budget: &Budget, timing: &Timing) -> Result<(), String> {
         let scratch = self.fresh_folder(&format!("parts/{}", group_folder_name(part)))?;
         if part.contains(char::is_whitespace) {
             let marker = scratch.join(GROUP_MARKER);
@@ -202,14 +221,30 @@ impl Suite {
                 .map_err(|error| format!("cannot write {}: {error}", marker.display()))?;
         }
         let out = scratch.join("suite.out");
-        let manual = self.pass(part, &scratch, &out, Pass::Manual)?;
+        let started = self.clock.now();
+        let manual = self.pass(part, &scratch, &out, Pass::Manual, budget);
         let printed = fs::read_to_string(&out).unwrap_or_default();
-        let live = if live_tests(&printed) > 0 {
-            self.pass(part, &scratch, &out, Pass::Live)?
-        } else {
-            true
+        let live = match &manual {
+            Ok(_) if live_tests(&printed) > 0 => self.pass(part, &scratch, &out, Pass::Live, budget),
+            Ok(_) => Ok(true),
+            Err(_) => Ok(false),
         };
         let _ = fs::write(scratch.join(PEAK_FILE), peak_memory_kb().to_string());
+        let _ = fs::write(
+            scratch.join(TIMES_FILE),
+            format!(
+                "{} {} {}\n",
+                timing.waited.as_millis(),
+                self.clock.now().saturating_sub(started).as_millis(),
+                children_cpu_ms()
+            ),
+        );
+        let (manual, live) = match (manual, live) {
+            (Ok(manual), Ok(live)) => (manual, live),
+            (Err(message), _) | (_, Err(message)) => {
+                return Err(format!("{message}\nthe whole output: {}", out.display()));
+            }
+        };
         if manual && live {
             return Ok(());
         }
@@ -226,13 +261,19 @@ impl Suite {
     }
 
     /// Run one pass of `part`. Gives whether it passed.
-    fn pass(&self, part: &str, scratch: &Path, out: &Path, pass: Pass) -> Result<bool, String> {
+    fn pass(
+        &self,
+        part: &str,
+        scratch: &Path,
+        out: &Path,
+        pass: Pass,
+        budget: &Budget,
+    ) -> Result<bool, String> {
         let shown = fs::metadata(error_path(out)).map_or(0, |meta| meta.len());
-        let result = self
-            .paw(scratch, out, pass, Some(part))?
-            .status()
-            .map(|status| status.success())
-            .map_err(|error| format!("cannot start paw for {part}: {error}"));
+        let result = match self.paw(scratch, out, pass, Some(part))?.process_group(0).spawn() {
+            Ok(mut child) => budget.wait(&mut child).map(|status| status.success()),
+            Err(error) => Err(format!("cannot start paw for {part}: {error}")),
+        };
         show_errors(out, shown);
         result
     }
@@ -288,6 +329,7 @@ impl Suite {
             .try_clone_to_owned()
             .map_err(|error| format!("cannot copy the error output: {error}"))?;
         paw_test_support::sealed::seal_terminal(&mut command);
+        limit::die_with_parent(&mut command);
         command
             .env_remove("PAW_TEST_LIST")
             .env("PAW_TEST_SCRATCH", scratch)
@@ -342,16 +384,31 @@ fn limited_command(memory_kb: u64) -> Command {
 /// waited for used (`ru_maxrss`). A part runs in a process of its own
 /// (nextest), so this is the peak of its paw.
 fn peak_memory_kb() -> u64 {
+    u64::try_from(children_usage().ru_maxrss).unwrap_or(0)
+}
+
+/// The CPU time in ms (user and system) of the paws that this process
+/// waited for.
+fn children_cpu_ms() -> u64 {
+    let usage = children_usage();
+    let ms = |time: libc::timeval| {
+        u64::try_from(time.tv_sec).unwrap_or(0) * 1000 + u64::try_from(time.tv_usec).unwrap_or(0) / 1000
+    };
+    ms(usage.ru_utime) + ms(usage.ru_stime)
+}
+
+/// What the children that this process waited for used (zeros when the
+/// call fails).
+fn children_usage() -> libc::rusage {
     // SAFETY: `getrusage` writes one `rusage` through the pointer, which is a
     // zeroed value of the right type that lives for the whole call.
-    let usage = unsafe {
+    unsafe {
         let mut usage: libc::rusage = std::mem::zeroed();
         if libc::getrusage(libc::RUSAGE_CHILDREN, &raw mut usage) != 0 {
-            return 0;
+            return std::mem::zeroed();
         }
         usage
-    };
-    u64::try_from(usage.ru_maxrss).unwrap_or(0)
+    }
 }
 
 /// Whether the output tells that paw could not get memory: the allocator
@@ -613,6 +670,8 @@ mod tests {
             with_plugins: false,
             memory_kb: Ok(4_000_000),
             slots: Slots::from_env(),
+            limit: Ok(Duration::from_secs(300)),
+            clock: Arc::new(SystemClock::new()),
         };
         let out = dir.path().join("suite.out");
         let command = suite
