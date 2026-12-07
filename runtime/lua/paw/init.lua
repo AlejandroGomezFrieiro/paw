@@ -417,11 +417,16 @@ function K.exit() paw.emit(events.exit, {}) end
 
 --- The keys of the command line, and `:` that opens it, run while the Lua
 --- heap is full (`paw.limit.reserve`): `:w` and `:q` stay. Lua draws no
---- frame then, so the kernel draws the prompt on the command row.
+--- frame then, so the kernel draws the prompt on the command row. While
+--- the heap is full, `:` opens the command line over another grabber (a
+--- menu, `:step.learn`), which ends.
+local function cmdline() return require("paw.views.cmdline") end
 local typed_in_reserve = paw.limit.reserve(function(key)
+  if key == ":" and paw.ui.grabber and not cmdline().grabbing() then paw.ui.grabber = nil end
   paw.keymap.dispatch(key)
-  if paw.limit.full() then require("paw.views.cmdline").describe_for_kernel() end
+  if paw.limit.full() then cmdline().describe_for_kernel() end
 end)
+paw.limit.when_full = function() cmdline().describe_for_kernel() end
 
 function K.key(key)
   if paw.remote and paw.remote.touch then paw.remote.touch() end
@@ -432,8 +437,8 @@ function K.key(key)
     local typed = not paw.ui.grabber and paw.keymap.pending() .. key
     -- A key acts in the window with the keyboard, with its state.
     paw.layout.settle()
-    local dispatch = (paw.ui.grabber or key == ":") and typed_in_reserve or paw.keymap.dispatch
-    paw.limit.guard("the key " .. key, dispatch, key)
+    local prompt = cmdline().grabbing() or key == ":" and (not paw.ui.grabber or paw.limit.full())
+    paw.limit.typed("the key " .. key, prompt and typed_in_reserve or paw.keymap.dispatch, key)
     if typed and paw.keymap.pending() == "" then api.undo_keys(typed) end
   end
   -- The kernel draws no frame for a key by itself: the whole screen,
@@ -444,24 +449,24 @@ end
 
 --- An operator on the region that the kernel found after it.
 function K.operator(spec)
-  paw.limit.guard("the operator", paw.keymap.operate, spec)
+  paw.limit.typed("the operator", paw.keymap.operate, spec)
   api.ui_redraw()
 end
 
 --- The keys of a macro or of `.` from the first one that the kernel could
 --- not take.
 function K.replay(keys)
-  paw.limit.guard("the keys of a macro", paw.keymap.replay_kernel, keys)
+  paw.limit.typed("the keys of a macro", paw.keymap.replay_kernel, keys)
   api.ui_redraw()
 end
 
 function K.paste(text)
-  if paw.ui.grabber then paw.limit.guard("pasting", paw.ui.grabber, text, true) end
+  if paw.ui.grabber then paw.limit.typed("pasting", paw.ui.grabber, text, true) end
 end
 
 function K.mouse(event)
   if paw.remote and paw.remote.touch then paw.remote.touch() end
-  paw.limit.guard("the mouse", paw.ui.mouse, event)
+  paw.limit.typed("the mouse", paw.ui.mouse, event)
 end
 
 --- The terminal or the window got the focus of the desktop, or lost it.

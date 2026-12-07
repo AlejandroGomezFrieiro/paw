@@ -10,12 +10,15 @@ local record M
   wrapped: boolean
   STOPPED: string
   REFUSED: string
+  when_full: function()
+  cycles: integer
   slow: {Slow}
   reserve: function<F>(fn: F): F
   full: function(): boolean
-  refused: function(fn: function): string
+  refused: function(fn: function, typed?: boolean): string
   timed: function<A, R>(name: string, fn: function(A...): (R...), ...: A): R...
   guard: function<A, R>(name: string, fn: function(A...): (R...), ...: A): boolean, R...
+  typed: function<A>(name: string, fn: function(A...), ...: A)
   call: function<A, R>(name: string, fn: function(A...): (R...), ...: A): R...
   named: function<A, R>(name: string, fn: function(A...): (R...), ...: A): R...
   within: function<A, R>(ms: number, name: string, fn: function(A...): (R...), ...: A): R...

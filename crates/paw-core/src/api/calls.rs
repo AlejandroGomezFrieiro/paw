@@ -232,14 +232,18 @@ functions! {
     /// The Lua heap stayed over its cap after the collector ran: it is
     /// full. Only `paw.limit.reserve` runs, and the kernel draws the screen
     /// with no Lua. The message row shows that the heap is full the first
-    /// time, and again for each callback that is `refused`.
-    fn lua_heap_full(lua, sh, refused: bool) -> () {
+    /// time, and again for each callback that is `refused`. True the
+    /// first time.
+    fn lua_heap_full(lua, sh, refused: bool) -> bool {
         let (cap, first) = heap_of(lua)?.set_full();
         if first || refused {
             sh.show_again(full_text(cap), crate::messages::Level::Warn);
         }
-        Ok(())
+        Ok(first)
     }
+    /// Whether the Lua heap is full (`lua_heap_full`) and still over its
+    /// cap. Lua draws no frame then.
+    fn lua_heap_is_full(lua, _) -> bool { Ok(heap_of(lua)?.still_full()) }
     /// The hook stops the callback that runs, when an allocation took the
     /// Lua heap past its limit and the heap is still over its cap. The heap
     /// gets its reserve, and the message row names the callback and the

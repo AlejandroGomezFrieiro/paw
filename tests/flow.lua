@@ -842,8 +842,10 @@ test("a full Lua heap: the screen runs no Lua, :w saves, and each other key says
   eq(select(2, said_full()), true, "the command row says again that the heap is full")
   eq(said_full(), 1, "one message in the list")
   local path = T.scratch .. "/heap-full"
+  local cycles = paw.limit.cycles
   T.input(":w " .. path .. "<CR>")
   eq(api.project_get().path, path .. "/project.toml", ":w saves")
+  eq(paw.limit.cycles - cycles, #(":w " .. path) + 1, "one full cycle of the collector for each key")
   local calls = api.kernel_calls()
   eq(
     { calls.render - before.render, calls.render_live - before.render_live, calls.status - before.status },
@@ -854,6 +856,37 @@ test("a full Lua heap: the screen runs no Lua, :w saves, and each other key says
   collectgarbage("collect")
   T.input("j")
   eq(paw.cursor.index(), 2, "with the data gone, j moves")
+end)
+
+test("a full Lua heap: the timers of a view do not show the message again, and :w keeps its message", function()
+  start()
+  uncap_heap_after()
+  T.input(":files " .. T.scratch .. "<CR>")
+  T.after(function() paw.ui.close() end)
+  fill_heap()
+  T.input(":w " .. T.scratch .. "/heap-files<CR>")
+  local said = said_full()
+  T.advance(1000)
+  has(api.message_shown().text, "saved", "the message of :w stays while the timers of the view tick")
+  eq(said_full(), said, "and no message of a full heap comes")
+end)
+
+test("a full Lua heap: a key that :step.learn waits for is refused with the message, and :w saves", function()
+  start()
+  uncap_heap_after()
+  paw.step.learn(paw.step.actions()[1])
+  T.after(function() paw.step.learn_cancel() end)
+  fill_heap()
+  api.message_clear()
+  T.input("x")
+  eq(
+    paw.step.learning ~= nil and select(2, said_full()),
+    true,
+    "the key is refused, and the row says that the heap is full"
+  )
+  local path = T.scratch .. "/heap-learn"
+  T.input(":w " .. path .. "<CR>")
+  eq(api.project_get().path, path .. "/project.toml", ":w saves")
 end)
 
 --- The keys of `paw.timers.waiting` that wait for a tick of the scene.
@@ -878,7 +911,7 @@ test("a timer that a full Lua heap refuses waits, and the scene ticks again unde
   eq(scene_ticks(), first, "the tick waits while the heap is full")
   held.data = nil
   collectgarbage("collect")
-  T.advance(3000)
+  T.settle()
   local next = scene_ticks()
-  eq(#next == 1 and next[1] ~= first[1], true, "the scene ticked, and waits for its next tick")
+  eq(#next == 1 and next[1] ~= first[1], true, "the scene ticks at once, and waits for its next tick")
 end)

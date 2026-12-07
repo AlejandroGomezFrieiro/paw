@@ -114,6 +114,10 @@ local record M
   --- message row, so `paw.try` reports neither.
   STOPPED: string
   REFUSED: string
+  --- Runs when the Lua heap gets full, before the frame that the kernel
+  --- draws with no Lua: paw/init.lua describes the command row there.
+  when_full: function()
+  cycles: integer
   --- Each callback that went over the budget, once for each name, in the
   --- order of the first time (`paw.opt.budget_ms`).
   slow: {Slow}
@@ -204,8 +208,8 @@ local reserved: {function: boolean} = setmetatable({}, {__mode = "k"})
 --- A start ran full cycles of the collector, and the heap stayed over its
 --- cap: the next starts do not run them again, until a stop in a callback.
 local swept = false
---- The Lua heap is full: it stayed over its cap after the collector ran.
-local full = false
+--- The start that comes now is of a key (`typed`).
+local by_key = false
 --- The most full cycles of the collector that a start runs. LuaJIT keeps
 --- the buffer of a large call of C (`string.rep`), and each cycle gives
 --- back only half of it.
@@ -233,40 +237,55 @@ function M.reserve<F>(fn: F): F
 end
 
 --- Whether the Lua heap is full: it stayed over its cap after the
---- collector ran. Lua draws no frame then.
+--- collector ran. Lua draws no frame then. The kernel keeps the state.
 function M.full(): boolean
-  return full
+  return api.lua_heap_is_full()
+end
+
+--- How many full cycles of the collector the start check ran since paw
+--- started.
+M.cycles = 0
+
+--- One full cycle of the collector, counted in `cycles`.
+local function cycle()
+  M.cycles = M.cycles + 1
+  collectgarbage("collect")
 end
 
 --- The start check of the cap of the Lua heap, for `fn`: nil when `fn`
 --- may run, or `REFUSED`. While the heap is over its cap, the first start
 --- runs full cycles of the collector, at most `SWEEPS`. When the heap stays
---- over the cap, it is full: only a function of `reserve` runs, after a
---- full cycle of the collector that takes the garbage of the reserved
---- callbacks before it, and the message row says that the heap is
---- full again at each refused start.
-function M.refused(fn: function): string
+--- over the cap, it is full: only a function of `reserve` runs. A start
+--- that no other callback holds runs one full cycle first, which takes
+--- the garbage of the reserved callbacks before it. The message row says
+--- that the heap is full again at each refused start of a key (`typed`).
+function M.refused(fn: function, typed?: boolean): string
+  local key = typed or by_key
+  by_key = false
   if not api.lua_heap_over() then
-    swept, full = false, false
+    swept = false
     return nil
   end
   if not swept then
     swept = true
     for _ = 1, SWEEPS do
-      collectgarbage("collect")
+      cycle()
       if not api.lua_heap_over() then
         swept = false
         return nil
       end
     end
   end
-  full = true
   local refuse = not reserved[fn]
-  api.lua_heap_full(refuse)
+  if api.lua_heap_full(refuse and key) and M.when_full then
+    M.when_full()
+  end
   if refuse then
     return M.REFUSED
   end
-  collectgarbage("collect")
+  if not current() then
+    cycle()
+  end
   return nil
 end
 
@@ -341,6 +360,15 @@ function M.guard<A, R>(name: string, fn: function(A...): (R...), ...: A): boolea
   local t0, p0 = api.real_ms(), paused
   return (finish as function(string, function, boolean, number, number, boolean, R...): (boolean, R...))(
     name, fn as function, saved, t0, p0, guarded(name, fn, ...))
+end
+
+--- Call `fn(...)` as `guard` does, for a key or other input of the user:
+--- when the Lua heap is full and `fn` is not in the reserve, the message
+--- row says so again.
+function M.typed<A>(name: string, fn: function(A...), ...: A)
+  by_key = true
+  M.guard(name, fn, ...)
+  by_key = false
 end
 
 --- Call `fn(...)` with the time limit as `guard` does, but give its error

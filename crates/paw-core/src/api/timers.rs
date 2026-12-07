@@ -92,10 +92,16 @@ pub(crate) fn hold_timer(shared: &Shared, timer: Timer) {
     }
 }
 
+/// Whether held timers wait for a Lua heap that is no longer full
+/// ([`release_held_timers`]).
+pub(crate) fn held_timers_ready(shared: &Shared, lua: &mlua::Lua) -> bool {
+    !shared.timers.held.borrow().is_empty() && !crate::lua_heap::of(lua).is_some_and(|heap| heap.still_full())
+}
+
 /// The held timers are due at `now` again, when the Lua heap of `lua` is
-/// under its cap.
+/// no longer full.
 pub(crate) fn release_held_timers(shared: &Shared, lua: &mlua::Lua, now: ScheduleTime) {
-    if shared.timers.held.borrow().is_empty() || crate::lua_heap::of(lua).is_some_and(|heap| heap.over_or_release()) {
+    if !held_timers_ready(shared, lua) {
         return;
     }
     let held = std::mem::take(&mut *shared.timers.held.borrow_mut());

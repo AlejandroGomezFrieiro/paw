@@ -325,7 +325,8 @@ impl<'a> Reactor<'a> {
                 .iter()
                 .filter_map(|t| if t.idle { Some(t.due.max(now)) } else { (t.due > now).then_some(t.due) })
                 .min();
-            Agenda { ready: timers.iter().any(|t| !t.idle && t.due <= now), next_due, ..Agenda::default() }
+            let ready = timers.iter().any(|t| !t.idle && t.due <= now) || api::held_timers_ready(self.shared, self.lua);
+            Agenda { ready, next_due, ..Agenda::default() }
         };
         let messages = Agenda {
             ready: !self.shared.inbox.waiting.borrow().is_empty(),

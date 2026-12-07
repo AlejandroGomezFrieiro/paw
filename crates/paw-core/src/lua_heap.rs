@@ -136,6 +136,12 @@ impl LuaHeap {
         self.full.load(Ordering::Relaxed)
     }
 
+    /// Whether the heap is full and still over its cap. Changes nothing:
+    /// the kernel reads it between turns.
+    pub(crate) fn still_full(&self) -> bool {
+        self.is_full() && self.in_use() > self.cap.load(Ordering::Relaxed)
+    }
+
     /// An allocation took the heap past its limit, and no stop took the
     /// reserve yet.
     pub(crate) fn passed_limit(&self) -> bool {

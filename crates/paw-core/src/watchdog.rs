@@ -187,11 +187,11 @@ struct Inner {
     /// How many callbacks started: a new one starts a new watch of a stall.
     callbacks: AtomicU64,
     /// The name of the running callback, for the stall report.
-    name: Mutex<String>,
+    name: Mutex<Arc<str>>,
     /// The name of the callback whose deadline kernel work holds back: a
     /// callback inside the work gives it back to [`Inner::name`] when it
     /// returns.
-    held_name: Mutex<String>,
+    held_name: Mutex<Arc<str>>,
     /// The function of `paw.api` that runs (null: none), from
     /// [`kernel_call`]. Each pointer is to a `'static` name.
     place: AtomicPtr<&'static str>,
@@ -248,12 +248,12 @@ impl Link {
     }
 
     /// The name of the running callback, which the stall report gives.
-    fn name(&self) -> std::sync::MutexGuard<'_, String> {
+    fn name(&self) -> std::sync::MutexGuard<'_, Arc<str>> {
         self.inner.name.lock().expect("a thread panicked while it held the lock")
     }
 
     /// The name of the callback that kernel work holds ([`Inner::held_name`]).
-    fn held_name(&self) -> std::sync::MutexGuard<'_, String> {
+    fn held_name(&self) -> std::sync::MutexGuard<'_, Arc<str>> {
         self.inner.held_name.lock().expect("a thread panicked while it held the lock")
     }
 
@@ -336,7 +336,7 @@ struct Held {
     was_held: bool,
     /// The name of the callback that held work around this one held, put
     /// back at the end.
-    outer: String,
+    outer: Arc<str>,
 }
 
 /// Set the hook on the state that this thread runs, now: the heap passed
@@ -413,7 +413,7 @@ impl Drop for Outside {
 pub(crate) struct CallScope {
     link: Link,
     deadline: u64,
-    name: String,
+    name: Arc<str>,
 }
 
 impl Drop for CallScope {
@@ -421,7 +421,7 @@ impl Drop for CallScope {
         if self.link.inner.deadline.load(Ordering::SeqCst) == GONE {
             return;
         }
-        *self.link.name() = std::mem::take(&mut self.name);
+        *self.link.name() = self.name.clone();
         self.link.set_deadline(self.deadline);
         if self.deadline == 0 && !self.link.inner.held.load(Ordering::SeqCst) {
             self.link.watched().clear_hook();
@@ -464,8 +464,8 @@ impl Watchdog {
             napping: AtomicU64::new(0),
             held: AtomicBool::new(false),
             callbacks: AtomicU64::new(0),
-            name: Mutex::new(String::new()),
-            held_name: Mutex::new(String::new()),
+            name: Mutex::new(Arc::from("")),
+            held_name: Mutex::new(Arc::from("")),
             place: AtomicPtr::new(std::ptr::null_mut()),
             stall: AtomicU64::new(micros_of(STALL)),
             report: Mutex::new(None),
@@ -521,7 +521,7 @@ impl Watchdog {
     pub(crate) fn first_stop(&self) -> (String, bool) {
         let callback = self.link.inner.callbacks.load(Ordering::SeqCst);
         let first = self.link.inner.stopped.swap(callback, Ordering::SeqCst) != callback;
-        (self.link.name().clone(), first)
+        (self.link.name().to_string(), first)
     }
 
     /// The running callback must return by `ms` (on the clock of
@@ -530,10 +530,7 @@ impl Watchdog {
     /// inside kernel work returns, the name of the held callback comes back.
     pub(crate) fn watch(&self, ms: Option<f64>, name: Option<&str>) {
         if let Some(name) = name {
-            let mut kept = self.link.name();
-            kept.clear();
-            kept.push_str(name);
-            drop(kept);
+            *self.link.name() = Arc::from(name);
             self.link.inner.callbacks.fetch_add(1, Ordering::SeqCst);
         } else if ms.is_none() && self.link.inner.held.load(Ordering::SeqCst) {
             let held = self.link.held_name().clone();
@@ -682,7 +679,7 @@ fn active(inner: &Inner, deadline: u64) -> bool {
 /// message line when the callback returns.
 fn report_stall(inner: &Inner, waited: Duration) {
     let name = inner.name.lock().expect("a thread panicked while it held the lock").clone();
-    let name = if name.is_empty() { "a callback" } else { name.as_str() };
+    let name = if name.is_empty() { "a callback" } else { &*name };
     let place = inner.place.load(Ordering::Relaxed);
     let place = if place.is_null() {
         "the kernel"
