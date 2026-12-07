@@ -74,14 +74,29 @@ test("G, <C-o> and <C-i> walk the jump list in the kernel with no call of the ke
   eq(paw.cursor.part().name, "C", "<C-i> went forward to where G went")
 end)
 
+test("<C-o> through the kernel goes where the <C-o> of Lua goes", function()
+  for _, case in ipairs({
+    { { "jVjzn", "G", "zw", "<C-o>" }, "C", 2, "<C-o> after zw goes back into the scope of B and C" },
+    { { "j", "G", "k", "dd", "<C-o>" }, "C", 2, "<C-o> to a part that is gone stays on the part" },
+  }) do
+    song()
+    for _, keys in ipairs(case[1]) do
+      T.input(keys)
+    end
+    eq({ paw.cursor.part().name, #paw.scope.parts() }, { case[2], case[3] }, case[4])
+  end
+end)
+
 test("a second seat has a jump list of its own", function()
   song()
   T.input("G")
+  local before = #paw.keymap.jumps()
   paw.seats.open(31, "window")
   T.after(function() paw.seats.close(31, "window") end)
   eq(#paw.seats.within(31, paw.keymap.jumps), 0, "the new seat starts with no jump")
   paw.seats.within(31, paw.keymap.push_jump)
-  eq(#paw.keymap.jumps(), 1, "a jump of the other seat leaves the list of the instance")
+  eq(#paw.seats.within(31, paw.keymap.jumps), 1, "the jump went on the list of the new seat")
+  eq(#paw.keymap.jumps(), before, "and left the list of the instance")
 end)
 
 test("a key that waits in the kernel draws the keys that can follow it when the hint is due", function()

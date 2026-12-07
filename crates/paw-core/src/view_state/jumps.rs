@@ -44,6 +44,13 @@ pub(crate) struct JumpPlace {
     pub levels: Levels,
 }
 
+impl JumpPlace {
+    /// True when a view can go to the place: it has a beat or a cell.
+    pub(crate) fn is_somewhere(&self) -> bool {
+        self.beat.is_some() || !self.cells.is_empty()
+    }
+}
+
 /// A step of `<C-o>` or `<C-i>` before it is done: the place that it goes
 /// to, and whether the place of the cursor goes on the list first.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -24,6 +24,16 @@ enum KeptPlace {
     Wrong(#[schemars(with = "serde_json::Value")] serde::de::IgnoredAny),
 }
 
+/// The places of `kept` that a view can go to, in order.
+fn good_places(kept: Vec<KeptPlace>) -> Vec<JumpPlace> {
+    kept.into_iter()
+        .filter_map(|kept| match kept {
+            KeptPlace::Place(place) => place.is_somewhere().then_some(place),
+            KeptPlace::Wrong(_) => None,
+        })
+        .collect()
+}
+
 /// The place of `cursor` in the arrange view that `native` describes, as
 /// its grid gives it: the part, the beat and the scope of the window.
 fn arrange_place(sh: &Shared, native: &Native, cursor: Cursor) -> JumpPlace {
@@ -109,18 +119,11 @@ functions! {
         Ok(sh.view_state.borrow().all_jumps())
     }
     /// Put `lists` (places by view, oldest first) in place of each jump list
-    /// of the seat. A place that is wrong is left out.
+    /// of the seat. A place that is wrong, or that has no beat and no cell,
+    /// is left out. A table with no list part gives an empty list.
     fn jumps_replace(_, sh, lists: Data<HashMap<String, Vec<KeptPlace>>>) -> () {
-        let good = |places: Vec<KeptPlace>| {
-            places
-                .into_iter()
-                .filter_map(|kept| match kept {
-                    KeptPlace::Place(place) => Some(place),
-                    KeptPlace::Wrong(_) => None,
-                })
-                .collect()
-        };
-        sh.view_state.borrow_mut().replace_jumps(lists.0.into_iter().map(|(view, places)| (view, good(places))).collect());
+        let lists = lists.0.into_iter().map(|(view, kept)| (view, good_places(kept))).collect();
+        sh.view_state.borrow_mut().replace_jumps(lists);
         Ok(())
     }
 }

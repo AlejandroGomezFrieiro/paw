@@ -139,15 +139,20 @@ test("shada: a bad place of a jump list in the file is left out and the others c
   T.fresh()
   paw.keymap.shada_set_project({
     jumps = {
-      arrange = { { beat = "x" }, { beat = 4, part = 1.5 }, { levels = { { kind = "nothing" } } }, { beat = 2 } },
+      arrange = { { beat = "x" }, { beat = 4, part = 1.5 }, { levels = { { kind = "nothing" } } }, {}, { beat = 2 } },
       mixer = 5,
+      pianoroll = { a = { beat = 1 } },
     },
   })
   local beats = {}
   for _, place in ipairs(paw.keymap.jumps("arrange")) do
-    beats[#beats + 1] = place.beat
+    beats[#beats + 1] = tostring(place.beat)
   end
-  eq({ beats, #paw.keymap.jumps("mixer") }, { { 2 }, 0 }, "only the place with a good beat")
+  eq(
+    { beats, #paw.keymap.jumps("mixer"), #paw.keymap.jumps("pianoroll") },
+    { { "2" }, 0, 0 },
+    "only the place with a good beat, and no list that is no list"
+  )
 end)
 
 test("shada: a project gets its cursor back after moves in time only", function()
