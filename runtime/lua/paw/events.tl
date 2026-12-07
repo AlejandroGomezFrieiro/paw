@@ -2,7 +2,10 @@
 -- can emit and listen for events of their own.
 --
 -- A handler name is an exact event (`part.added`), a family (`part.*`), or
--- `*` for everything. Handlers receive `(payload, event_name)`.
+-- `*` for everything. Handlers receive `(payload, event_name)`. A handler
+-- can also name the payloads that it hears by their field `name`:
+-- `paw.on("option.changed", fn, { names = { "ascii" } })` runs only when
+-- `ascii` changes, so a change of another option costs it nothing.
 --
 -- In Teal, an event is a descriptor: its name and the type of its payload.
 -- paw.events.kernel has one for each event of the kernel; a module makes
@@ -32,17 +35,28 @@ end
 --- A handler as it is kept: it may answer `false, reason` to refuse.
 local type Listener = function(Payload, string): boolean, string
 
---- A handler of `paw.on`, by its handle.
+--- A handler of `paw.on`, by its handle. `names` is nil for a handler of
+--- every payload.
 local record Handler
   id: integer
   fn: function(Payload, string)
   once: boolean
   pattern: string
+  names: {string}
 end
 
---- What `paw.on` takes besides the event and the function.
+--- What `paw.on` takes besides the event and the function. `names`: the
+--- handler runs only for a payload whose field `name` is one of these. A
+--- name can hold one `*`, which stands for any text (`*_width`). An empty
+--- list hears nothing until `paw.events.hear` adds a name.
 local record OnOptions
   once: boolean
+  names: {string}
+end
+
+--- A payload as a handler with names reads it.
+local record NamedPayload
+  name: string
 end
 
 local record M
@@ -79,6 +93,7 @@ local record Api
   log: function(string)
   project_get: function(string): integer
   events_listen: function(string, boolean)
+  events_listen_name: function(string, string, boolean)
 end
 local record Paw
   try: Try
@@ -89,9 +104,80 @@ local paw = (_G as {string: Paw}).paw
 
 -- The handlers of `M.hooks` by pattern, in the order they came: what
 -- `M.emit` reads. The kernel is told when a pattern gets its first
--- handler and when it loses its last one: it gives the events of the
--- state of the views (`cursor.moved`) only to a pattern with handlers.
+-- handler of every payload and when it loses its last one, and the same
+-- for each name of a handler with names: it gives the events of the state
+-- of the views (`cursor.moved`) only to a pattern with handlers, and
+-- `option.changed` of a zoom only to a handler that hears `zoom`.
 local handlers: {string: {Handler}} = {}
+-- The handlers of every payload by pattern, and the handlers with names
+-- by pattern and name: what the kernel is told.
+local every: {string: integer} = {}
+local naming: {string: {string: integer}} = {}
+-- The text before and after the first `*` of a name: a name that starts
+-- with `head` and ends with `tail`, with no overlap, matches. A second `*`
+-- is a plain character, as in the kernel (`name_matches`).
+local record Starred
+  head: string
+  tail: string
+end
+-- The names of each handler with names, as a set and as the names with a
+-- `*` (`exact`, `starred`): what `run` reads.
+local record Filter
+  exact: {string: boolean}
+  starred: {Starred}
+end
+local filters: {Handler: Filter} = setmetatable({}, {__mode = "k"})
+
+-- Count a handler of `pattern` that hears the payloads named `name` in or
+-- out, and tell the kernel when the first comes or the last goes.
+local function count_name(pattern: string, name: string, by: integer)
+  local names = naming[pattern] or {}
+  naming[pattern] = names
+  local count = (names[name] or 0) + by
+  names[name] = count > 0 and count or nil
+  if count == 1 and by > 0 or count == 0 then
+    paw.api.events_listen_name(pattern, name, by > 0)
+  end
+end
+
+-- Add `name` to the filter of `h`, a handler with names: false when it
+-- has it already.
+local function add_name(h: Handler, filter: Filter, name: string): boolean
+  if filter.exact[name] then
+    return false
+  end
+  filter.exact[name] = true
+  local star = name:find("*", 1, true)
+  if star then
+    filter.starred[#filter.starred + 1] = {head = name:sub(1, star - 1), tail = name:sub(star + 1)}
+  end
+  count_name(h.pattern, name, 1)
+  return true
+end
+
+-- Count `h` in (`by` 1) or out (-1) of what the kernel is told.
+local function count_handler(h: Handler, by: integer)
+  if not h.names then
+    local count = (every[h.pattern] or 0) + by
+    every[h.pattern] = count
+    if count == 1 and by > 0 or count == 0 then
+      paw.api.events_listen(h.pattern, by > 0)
+    end
+    return
+  end
+  if by > 0 then
+    local filter: Filter = {exact = {}, starred = {}}
+    filters[h] = filter
+    for _, name in ipairs(h.names) do
+      add_name(h, filter, name)
+    end
+    return
+  end
+  for name in pairs(filters[h].exact) do
+    count_name(h.pattern, name, -1)
+  end
+end
+
 M.hooks = registry.new(
   "hooks",
   "hooks",
@@ -105,16 +191,12 @@ M.hooks = registry.new(
             table.remove(list, i)
           end
         end
-        if #list == 0 then
-          paw.api.events_listen(old.pattern, false)
-        end
+        count_handler(old, -1)
       end
       if h then
         handlers[h.pattern] = handlers[h.pattern] or {}
         table.insert(handlers[h.pattern], h)
-        if #handlers[h.pattern] == 1 then
-          paw.api.events_listen(h.pattern, true)
-        end
+        count_handler(h, 1)
       end
     end,
   }
@@ -246,11 +328,30 @@ function M.on<P>(event: M.Event<P>, fn: function(P, string), opts?: OnOptions): 
     end
   end
   next_id = next_id + 1
+  local names = opts and opts.names
   M.hooks:put(
     tostring(next_id),
-    {id = next_id, fn = fn as function(Payload, string), once = opts and opts.once, pattern = pattern}
+    {
+      id = next_id,
+      fn = fn as function(Payload, string),
+      once = opts and opts.once,
+      pattern = pattern,
+      names = names and {table.unpack(names)},
+    }
   )
   return next_id
+end
+
+--- Let the handler `id`, which `paw.on` gave with `names`, hear the
+--- payloads named `name` too. A cache that learns what it reads as it
+--- runs adds each name so (paw/options.tl, `watch`).
+function M.hear(id: integer, name: string)
+  local h = M.hooks:get(tostring(id))
+  local filter = h and filters[h]
+  assert(filter, "usage: paw.events.hear(id, name): the handler of `id` was given names")
+  if add_name(h, filter, name) then
+    h.names[#h.names + 1] = name
+  end
 end
 
 --- Listen for an event once: the handler is removed after its first call.
@@ -307,6 +408,30 @@ end
 local refused: boolean
 local reason: string
 
+-- Whether the handler `h` hears `payload`: it hears every payload, or it
+-- names the payload's `name`. A handler with names hears no payload
+-- without a name.
+local function hears(h: Handler, payload: Payload): boolean
+  local filter = filters[h]
+  if not filter then
+    return true
+  end
+  local named = payload and (payload as NamedPayload).name
+  if type(named) ~= "string" then
+    return false
+  end
+  if filter.exact[named] then
+    return true
+  end
+  for _, starred in ipairs(filter.starred) do
+    local head, tail = starred.head, starred.tail
+    if #named >= #head + #tail and named:sub(1, #head) == head and named:sub(#named - #tail + 1) == tail then
+      return true
+    end
+  end
+  return false
+end
+
 local function run(list: {Handler}, name: string, payload: Payload)
   if not list then
     return
@@ -314,7 +439,9 @@ local function run(list: {Handler}, name: string, payload: Payload)
   -- Copy, so handlers may add or remove handlers while running.
   local copy: {Handler} = {}
   for i = 1, #list do
-    copy[i] = list[i]
+    if hears(list[i], payload) then
+      copy[#copy + 1] = list[i]
+    end
   end
   for _, h in ipairs(copy) do
     if h.once then

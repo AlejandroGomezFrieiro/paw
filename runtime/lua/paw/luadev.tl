@@ -193,7 +193,8 @@ events.on(
     if e.name == "lua_devices_watch" then
       M.watch()
     end
-  end
+  end,
+  {names = {"lua_devices_watch"}}
 )
 
 paw.command(

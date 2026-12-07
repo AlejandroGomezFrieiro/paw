@@ -111,7 +111,8 @@ paw.on(
     if e.name == "rulerplus_signed" then
       apply()
     end
-  end
+  end,
+  {names = {"rulerplus_signed"}}
 )
 
 -- Commands and keys ---------------------------------------------------------------

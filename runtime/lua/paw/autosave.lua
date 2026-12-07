@@ -173,7 +173,7 @@ end
 
 paw.on("option.changed", function(e)
   if e.name == "autosave" then restart() end
-end)
+end, { names = { "autosave" } })
 -- What is saved needs no copy; neither does a project that was replaced by
 -- another, whether its changes were saved or thrown away on purpose.
 local current = nil

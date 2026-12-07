@@ -102,7 +102,8 @@ events.on(
     if e.name == "ab_match" then
       watch_all_pending()
     end
-  end
+  end,
+  {names = {"ab_match"}}
 )
 
 --- Keep `s` in the part's `meta`, or take it away when it holds nothing.

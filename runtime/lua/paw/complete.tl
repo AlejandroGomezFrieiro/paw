@@ -985,7 +985,8 @@ events.on(
         M.dismiss()
       end
     end
-  end
+  end,
+  {names = {"complete_auto"}}
 )
 
 events.on(kernel.project_loaded, function() M.dismiss() end)

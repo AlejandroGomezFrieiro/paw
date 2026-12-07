@@ -4,7 +4,7 @@ title: Visual mode motions in Rust follow the selection
 status: In Progress
 assignee: []
 created_date: '2026-12-07T01:11:00Z'
-updated_date: '2026-12-07T12:54:00Z'
+updated_date: '2026-12-07T14:32:00Z'
 labels:
   - agent:builder
 milestone: m-23
@@ -37,3 +37,11 @@ From the merges of the Rust keymap and the Rust selection: the kernel takes keys
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+12-07: built (a26718e; ADR 0150 proposed: the kernel keeps the mode); under review.
+
+12-07 review: merge, no hard findings; short round (a third run through Lua in the table, an enum for insert, __newindex on keymap.mode, ADR text).
+<!-- SECTION:NOTES:END -->

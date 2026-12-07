@@ -154,7 +154,8 @@ events.on(
     elseif e.name == "stall_ms" then
       api.limit_stall((opt.stall_ms as number) or 0)
     end
-  end
+  end,
+  {names = {"budget_ms", "stall_ms"}}
 )
 
 --- Name a callback that went over the budget, once, and count it each

@@ -1,10 +1,10 @@
 ---
 id: TASK-698
 title: Each listener of option.changed names the options it hears
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-07T10:09:00Z'
-updated_date: '2026-12-07T13:16:00Z'
+updated_date: '2026-12-07T15:22:00Z'
 labels:
   - agent:builder
 milestone: m-23
@@ -45,4 +45,6 @@ From the merge of the kernel zoom (scroll and zoom keys in Rust): about 20 runti
 12-07 review: short round (threads not heard by the frontend state; ADR wording on zoom; off test; nil payload; star match).
 
 12-07: round 2 done (bd94aa5): threads watched with a test; ADR zoom text fixed; paw.off test; star match aligned; nil payload; watch:start/finish 400 instr. Ready to merge.
+
+On main in merge 1895f4cc65c39 (2026-12-07), set Done by tools/board-sync.sh.
 <!-- SECTION:NOTES:END -->

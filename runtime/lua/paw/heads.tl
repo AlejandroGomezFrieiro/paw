@@ -661,7 +661,9 @@ events.on(kernel.changed, changed)
 events.on(kernel.device_changed, changed)
 events.on(kernel.device_ready, changed)
 events.on(kernel.project_loaded, changed)
-events.on(options.changed, changed)
+--- The options that a head reads: the glyphs and colors of every head,
+--- and each option that a render read.
+local option_reads = options.watch({"ascii", "termcolors", "termpalette"}, changed)
 
 --- All that the head of a row reads, as text: when it is the same, the
 --- kept cells are the same. The levels of the meter and of the input
@@ -697,13 +699,16 @@ end
 --- first line of its error.
 local function run(head: Head, ctx: Ctx): string
   M.draws = M.draws + 1
+  local outer = option_reads:start()
   -- The heads of the core are not timed: only the ones that the user or an
   -- extension gives.
   if core[head] then
     head.render(ctx)
+    option_reads:finish(outer)
     return nil
   end
   local ok, err = pcall(limit.within, limit_ms:get(), "the head " .. head.name, head.render, ctx) as (boolean, string)
+  option_reads:finish(outer)
   if ok then
     return nil
   end

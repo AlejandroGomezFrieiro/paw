@@ -132,6 +132,16 @@ functions! {
         sh.view_state.borrow_mut().listen(&pattern, on);
         Ok(())
     }
+    /// A Lua listener of the event or pattern `pattern` that hears only
+    /// the payloads whose `name` is `name` came (`on`), or the last one
+    /// went. `name` can hold one `*`, which stands for any text. The kernel
+    /// gives `option.changed` of a zoom of a key only to a listener that
+    /// hears `zoom`. `paw.on` with `names`, `paw.events.hear` and `paw.off`
+    /// call it.
+    fn events_listen_name(_, sh, pattern: String, name: String, on: bool) -> () {
+        sh.view_state.borrow_mut().listen_name(&pattern, &name, on);
+        Ok(())
+    }
     /// The open set of the selection of the seat, when `place` holds it.
     fn selection_open(_, sh, place: Data<SelectionPlace>) -> Option<SelectionSet> {
         let Data(place) = place;

@@ -4,7 +4,7 @@ title: 'Seam: engine, timers, processes and system return typed values'
 status: To Do
 assignee: []
 created_date: '2026-12-02T07:44:00Z'
-updated_date: '2026-12-02T12:13:00Z'
+updated_date: '2026-12-07T13:49:00Z'
 labels:
   - agent:builder
   - architecture
@@ -35,4 +35,6 @@ The pattern of TASK-561 and TASK-562 (ADR 0118): each function of the area in a 
 
 <!-- SECTION:NOTES:BEGIN -->
 Parked 12-02 until after the first release (m-24 Robust tests and the v0.1 scope come first). Unfinished work: .orchestrator/parked/TASK-594.patch on base 1d3d307 (the pre-commit hook refused a WIP commit); worktree task-594 kept.
+
+12-07: the worktree went; its uncommitted work is a WIP commit on its branch (not reviewed).
 <!-- SECTION:NOTES:END -->

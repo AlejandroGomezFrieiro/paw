@@ -35,7 +35,7 @@ paw.on("option.changed", function(e)
   if not node or in_row ~= (what == "width") then return end
   local value = tonumber(e.value) or 0
   node.size = value > 0 and math.floor(value) or nil
-end)
+end, { names = { "*_width", "*_height" } })
 
 --- How many columns or rows a view has on screen now.
 local function drawn_size(name, what)

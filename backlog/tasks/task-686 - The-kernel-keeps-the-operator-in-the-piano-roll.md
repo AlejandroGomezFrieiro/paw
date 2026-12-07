@@ -1,9 +1,10 @@
 ---
 id: TASK-686
 title: The kernel keeps the operator in the piano roll
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-12-07T04:08:00Z'
+updated_date: '2026-12-07T13:51:00Z'
 labels:
   - agent:builder
 milestone: m-23
@@ -35,3 +36,9 @@ From the Rust operators (ADR 0139): the kernel keeps the operator state in the a
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+12-07: absorbed by TASK-650 (the piano roll in Rust).
+<!-- SECTION:NOTES:END -->

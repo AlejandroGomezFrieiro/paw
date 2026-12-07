@@ -6,7 +6,7 @@ An option is a value in `paw.opt` that changes how paw works. You set it in `ini
 
 An option takes values of the type of its default, and a number must be in the range of the option. paw refuses a value that is not correct, shows an error that says what the option takes, and keeps the old value. A change emits the event `option.changed`, and `<Space>fo` chooses an option from a list.
 
-An extension adds options of its own with `paw.option.define(name, default, spec)`, and `paw.option.list()` gives every option with its default.
+An extension adds options of its own with `paw.option.define(name, default, spec)`, and `paw.option.list()` gives every option with its default. To run code when one of its options changes, it names the options: `paw.on("option.changed", fn, { names = { "myext_size" } })` (see [Events](events.md)).
 
 ## Keys
 

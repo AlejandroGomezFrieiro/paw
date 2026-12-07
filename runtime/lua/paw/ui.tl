@@ -2027,7 +2027,7 @@ events.on(options.changed, function(event: options.Changed)
   if event.name == "termcolors" then M.recolour() end
   if event.name == "termpalette" then use_palette() end
   if event.name == "ascii" then paw.draw.use_glyphs() end
-end)
+end, {names = {"termcolors", "termpalette", "ascii"}})
 
 --- Ask for a line of text on the command line.
 ---   paw.ui.input({ prompt = "Name: ", text = "Bass" }, function(text) ... end)
@@ -2347,7 +2347,7 @@ function M.start_ticker()
   events.on(options.changed, function(event: options.Changed)
     if event.name == "fps" then api.ui_fps(opt.fps) end
     if event.name == "message_time" then api.message_time(opt.message_time) end
-  end)
+  end, {names = {"fps", "message_time"}})
   api.ui_fps(opt.fps)
   api.message_time(opt.message_time)
   recount()
