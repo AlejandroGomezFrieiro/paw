@@ -65,9 +65,10 @@ window attached to a kernel that runs already also finds the file.
 | `width`, `height` | The size of the window. |
 | `x`, `y` | The position of the window on the screen, on X11 only. |
 
-The zoom in time is the kernel's option (`paw.opt.zoom`), and the
-height of the rows is the vertical zoom of each of the kernel's windows,
-the same as in the terminal.
+The kernel keeps the zoom in time of the window as it keeps the zoom of
+each frontend (`paw.opt.zoom`), and the height of the rows is the
+vertical zoom of each of the kernel's windows, the same as in the
+terminal.
 What the panes show is the kernel's layout, which the project keeps (see
 [Layouts](windows.md#layouts)) and not `window.json`.
 

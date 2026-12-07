@@ -81,10 +81,10 @@ functions! {
         Ok(sh.view_state.borrow().revision())
     }
     /// A number that goes up at each change of what `cursor_get`,
-    /// `view_scroll` or `view_zoom` gives: a change of a cursor, a scroll or
-    /// a vertical zoom of any seat, a change of the seat of the turn,
-    /// another project and a new Lua state. Lua keeps what it read until
-    /// it changes.
+    /// `view_scroll`, `view_zoom` or `beat_columns` gives: a change of a
+    /// cursor, a scroll, a vertical zoom or a horizontal zoom of any seat,
+    /// a change of the seat of the turn, another project and a new Lua
+    /// state. Lua keeps what it read until it changes.
     fn view_revision(_, sh) -> u64 {
         Ok(sh.view_state.borrow().view_revision())
     }
