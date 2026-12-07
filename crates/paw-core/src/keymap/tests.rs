@@ -78,7 +78,17 @@ fn a_new_leader_moves_each_binding_on_it() {
 }
 
 fn native(rows: &[Id], master: Option<Id>) -> Native {
-    Native { scopes: vec!["global".into()], rows: rows.to_vec(), parts: rows.to_vec(), master, hint_delay: 500.0, wait_draws_all: false, nest: None }
+    Native {
+        scopes: vec!["global".into()],
+        rows: rows.to_vec(),
+        parts: rows.to_vec(),
+        master,
+        hint_delay: 500.0,
+        wait_draws_all: false,
+        nest: None,
+        view: "arrange".into(),
+        window: 1,
+    }
 }
 
 /// A keymap with `j` and `gg` on built-in actions, `x` on a command of Lua,

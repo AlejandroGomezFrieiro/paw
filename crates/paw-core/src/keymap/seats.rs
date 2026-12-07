@@ -20,7 +20,7 @@ use serde::{Deserialize, Serialize};
 
 use super::{Action, Binding, BindingId, Bindings, Done, Grammar, Mode, Target};
 use crate::model::Id;
-use crate::view_state::{Cursor, SeatId};
+use crate::view_state::{SeatId, WindowId};
 
 /// What Lua says of the focused view of a seat, when the kernel can take
 /// its keys.
@@ -48,6 +48,12 @@ pub(crate) struct Native {
     /// automatic marks of an operator go on it.
     #[serde(default)]
     pub nest: Option<Id>,
+    /// The name of the view: its jump list takes the jumps of the
+    /// built-in actions.
+    pub view: String,
+    /// The window whose scope the view shows: the places of its jump list
+    /// keep the scope.
+    pub window: WindowId,
 }
 
 /// An operator that waits for its motion or text object: the mode `o`.
@@ -150,12 +156,11 @@ fn count_digit(key: &str, counting: bool) -> Option<u32> {
 }
 
 /// The per-seat state of the keymap: the shape that Lua gave, the keys
-/// that wait, and the jumps that Lua has not put on its list.
+/// that wait, and what the commands of the kernel left to Lua.
 #[derive(Debug, Default)]
 pub(crate) struct Seats {
     native: HashMap<SeatId, Native>,
     typing: HashMap<SeatId, Typing>,
-    jumps: HashMap<SeatId, Vec<Cursor>>,
     done: HashMap<SeatId, Vec<Done>>,
 }
 
@@ -221,17 +226,6 @@ impl Seats {
         self.typing.remove(&seat).filter(|typing| !typing.is_empty())
     }
 
-    /// A built-in action of `seat` jumps from `from`: the place goes on the
-    /// jump list of Lua at the end of the turn.
-    pub(crate) fn jumped(&mut self, seat: SeatId, from: Cursor) {
-        self.jumps.entry(seat).or_default().push(from);
-    }
-
-    /// Take the places that the built-in actions of `seat` jumped from, oldest first.
-    pub(crate) fn take_jumps(&mut self, seat: SeatId) -> Vec<Cursor> {
-        self.jumps.remove(&seat).unwrap_or_default()
-    }
-
     /// A command of `seat` that the kernel ran leaves `done` to Lua.
     pub(crate) fn done(&mut self, seat: SeatId, done: Done) {
         self.done.entry(seat).or_default().push(done);
@@ -246,7 +240,6 @@ impl Seats {
     pub(crate) fn close(&mut self, seat: SeatId) {
         self.native.remove(&seat);
         self.typing.remove(&seat);
-        self.jumps.remove(&seat);
         self.done.remove(&seat);
     }
 }

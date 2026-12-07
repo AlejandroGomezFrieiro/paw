@@ -9,7 +9,7 @@ local record Places is {Place}
 end
 local interface ProjectPlaces
   auto: {string: Autos}
-  jumps: {string: {Place}}
+  jumps: {string: {types.JumpPlace}}
   changes: {string: {Place}}
 end
 local record M
@@ -17,13 +17,12 @@ local record M
   type Places = Places
   type ProjectPlaces = ProjectPlaces
   type Autos = Autos
-  on_jump: function()
   grid: function(): contracts.Grid
   push_jump: function(from?: Place)
   jump: function(n: integer)
   push_change: function(at?: types.AutoPlace)
   change: function(n: integer)
-  jumps: function(view?: string): Places
+  jumps: function(view?: string): {Place}
   changes: function(view?: string): Places
   set_auto: function(name: string, place: Place)
   auto: function(name: string): Place

@@ -229,13 +229,19 @@ local record api
    json_array: function<T>(t?: {T}): {T}
    json_decode: function(text: string): any, string
    json_encode: function(value: any, pretty?: boolean): string
+   jump_list: function(view: string): {types.JumpPlace}
+   jump_push: function(view: string, place: types.JumpPlace)
+   jump_serial: function(): integer
+   jump_swap: function(view: string, here: types.JumpPlace): types.JumpPlace
+   jump_walk: function(view: string, steps: integer, here: types.JumpPlace): types.JumpPlace
+   jumps_all: function(): {string: {types.JumpPlace}}
+   jumps_replace: function(lists: {string: {types.JumpPlace}})
    kernel_calls: function(): types.KernelCalls
    keymap_done_take: function(): {types.Done}
    keymap_get: function(mode: types.Mode, scope: string, keys: string): integer
    keymap_group: function(scope: string, keys: {string}, name?: string)
    keymap_groups: function(): {string: {string: string}}
    keymap_ids: function(mode?: types.Mode, scope?: string): {integer}
-   keymap_jumps_take: function(): {types.Cursor}
    keymap_leaders: function(leader: {string}, local_: {string})
    keymap_lookup: function(mode: types.Mode, scopes: {string}, keys: string): integer, boolean
    keymap_native: function(native?: types.Native)

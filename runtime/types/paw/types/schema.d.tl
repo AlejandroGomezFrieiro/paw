@@ -1057,6 +1057,13 @@ local record schema
     undo: Undo
   end
 
+  record JumpPlace
+    beat: number
+    cells: {number | string}
+    levels: {ScopeLevel}
+    part: integer
+  end
+
   record KernelCalls
     close_turn: integer
     cursor_reads: integer
@@ -1329,7 +1336,9 @@ local record schema
     parts: {integer}
     rows: {integer}
     scopes: {string}
+    view: string
     wait_draws_all: boolean
+    window: integer
   end
 
   record NestExported
@@ -2432,6 +2441,7 @@ local record schema
     type HarmonySongNote = HarmonySongNote
     type HeardLanes = HeardLanes
     type Joins = Joins
+    type JumpPlace = JumpPlace
     type KernelCalls = KernelCalls
     type KeyChange = KeyChange
     type KindInfo = KindInfo

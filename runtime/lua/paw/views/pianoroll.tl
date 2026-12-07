@@ -1406,8 +1406,8 @@ local function keep_cursor(self: PianoRoll, f: Frame, ctx: contracts.RenderConte
   local span, zoom, map = g.span, g.zoom, g.map
   self.pitch = map:open(self.pitch)
   self.top = map:top()
-  local jumped = paw.keymap.jump_serial ~= self.seen_jump
-  self.seen_jump = paw.keymap.jump_serial
+  local jumped = paw.keymap.jump_serial() ~= self.seen_jump
+  self.seen_jump = paw.keymap.jump_serial()
   if not ctx.follower then
     local beat = timegrid.beat(self.tick - f.origin)
     local _, cell_end = motion.cell(self.tick, f.time)
@@ -1906,7 +1906,7 @@ function view:stamp(ctx: contracts.RenderContext): string
       tostring(self.length),
       tostring(self.fit_next),
       tostring(roll_window.zoom()),
-      tostring(self.seen_jump == paw.keymap.jump_serial),
+      tostring(self.seen_jump == paw.keymap.jump_serial()),
       tostring(ctx.follower),
     } as {string | number},
     " "
