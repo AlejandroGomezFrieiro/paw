@@ -4,7 +4,7 @@ title: The piano roll in Rust (absorbs the roll half of TASK-591)
 status: To Do
 assignee: []
 created_date: '2026-12-06T07:58:00Z'
-updated_date: '2026-12-07T13:51:00Z'
+updated_date: '2026-12-07T19:33:00Z'
 labels:
   - agent:builder
 milestone: m-23
@@ -25,6 +25,7 @@ D7 of the plan of TASK-617 (ADR 0127, Rust draws and Lua describes). Size L. Rea
 <!-- AC:BEGIN -->
 - [ ] #1 Rust draws notes, lanes, strip, takes and stack from the description. Roll golden screens and key tests unchanged.
 - [ ] #2 Guard: Enter on a clip: 0 `clip_played`, 0 `clip_list`, 0 `render`; `j` `l`: 0 `key`, 0 `render`; bench: Enter under 20 M (167 M today)
+- [ ] #3 j and l in the roll cost at most the 12-02 count (29 M and 26 M instructions, bench keys --counters); on 12-07 main they cost 60 M and 54 M, twice 12-02
 <!-- AC:END -->
 
 ## Definition of Done
