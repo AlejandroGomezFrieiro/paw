@@ -3,6 +3,7 @@ use std::sync::Arc;
 use serde_json::json;
 
 use super::*;
+use crate::model::Region;
 use crate::model::graph::{PartGraph, Role};
 use crate::model::nest::tests::{add_nest, nest_clip};
 
@@ -143,6 +144,88 @@ fn a_window_inside_a_block_counts_from_the_song_beat_where_the_block_starts() {
     assert_eq!((time.clip, time.origin, time.folds), (None, 32.0, false));
 }
 
+/// A closed range of time from beat `from` to beat `to`, a block when it
+/// has parts.
+fn range(name: Option<&str>, parts: Option<&[Id]>, from: f64, to: f64) -> Fold {
+    Fold { from: Some(from), to: Some(to), name: name.map(str::to_owned), ..fold(ScopeKind::Range, None, parts) }
+}
+
+/// The song with the regions Verse (1, beats 0 to 32) and Hook (2, beats
+/// 8 to 16, inside Verse).
+fn song_with_regions() -> Project {
+    let mut project = song();
+    for (id, beat, length, name) in [(1, 0.0, 32.0, "Verse"), (2, 8.0, 8.0, "Hook")] {
+        project.markings.regions.push(Region { id, beat, length, name: Some(name.into()), color: None, key: None });
+    }
+    project
+}
+
+/// The scope of the parts 6 and 7 from beat 8 to beat 16.
+fn range_scope() -> ScopeLevel {
+    ScopeLevel { parts: Some(vec![6, 7]), from: Some(8.0), to: Some(16.0), ..level(ScopeKind::Range, 0) }
+}
+
+/// The time folds of a map as (from, to, label, cells), its blocks as
+/// (fold, from, to), the folds open as the whole scope, and the rows of
+/// the closed folds of parts as (part, fold).
+type Folded = (Vec<(f64, f64, String, u32)>, Vec<(u32, f64, f64)>, Vec<u32>, Vec<(Id, u32)>);
+
+fn folded(map: &RowMap) -> Folded {
+    (
+        map.time_folds.iter().map(|span| (span.from, span.to, span.label.clone(), span.cells)).collect(),
+        map.blocks.iter().map(|block| (block.fold, block.from, block.to)).collect(),
+        map.whole.clone(),
+        map.fold_rows.iter().map(|row| (row.part, row.fold)).collect(),
+    )
+}
+
+/// Each row is a view state of the window and the folds that its map
+/// gives.
+#[test]
+fn a_row_map_gives_the_closed_folds_of_time_and_the_blocks_of_its_window() {
+    type Case = (&'static str, fn() -> View, Folded);
+    let label = |text: &str| text.to_owned();
+    let cases: [Case; 8] = [
+        ("a closed region, with its bars", || View::folded(vec![fold(ScopeKind::Region, Some(2), None)]), (vec![(8.0, 16.0, label("Hook ▸ 2"), 10)], vec![], vec![], vec![])),
+        (
+            "the fold level closes the regions deeper than it",
+            || View { folds: Some(WindowFolds { folds: Vec::new(), level: Some(1) }), ..View::default() },
+            (vec![(8.0, 16.0, label("Hook ▸ 2"), 10)], vec![], vec![], vec![]),
+        ),
+        (
+            "a range that overlaps the fold before it joins it",
+            || View::folded(vec![range(Some("Intro"), None, 0.0, 8.0), range(None, None, 4.0, 12.0)]),
+            (vec![(0.0, 12.0, label("Intro ▸ 2"), 11)], vec![], vec![], vec![]),
+        ),
+        (
+            "a fold that holds all the time of the scope is open",
+            || View { levels: vec![level(ScopeKind::Region, 2)], ..View::folded(vec![fold(ScopeKind::Region, Some(2), None)]) },
+            (vec![], vec![], vec![], vec![]),
+        ),
+        ("a closed block", || View::folded(vec![range(None, Some(&[6, 7]), 8.0, 16.0)]), (vec![], vec![(1, 8.0, 16.0)], vec![], vec![])),
+        (
+            "a block that holds the parts and the time of the scope is open",
+            || View { levels: vec![range_scope()], ..View::folded(vec![range(None, Some(&[6, 7]), 8.0, 16.0)]) },
+            (vec![], vec![], vec![1], vec![]),
+        ),
+        (
+            "a block that holds the parts of the scope and less time is closed",
+            || View { levels: vec![range_scope()], ..View::folded(vec![range(None, Some(&[6, 7]), 8.0, 12.0)]) },
+            (vec![], vec![(1, 8.0, 12.0)], vec![], vec![]),
+        ),
+        (
+            "the first row drawn stands for a closed fold of parts",
+            || View::folded(vec![fold(ScopeKind::Group, Some(3), None), fold(ScopeKind::Parts, None, Some(&[7, 6]))]),
+            (vec![], vec![], vec![], vec![(6, 2)]),
+        ),
+    ];
+    let project = song_with_regions();
+    for (name, view, want) in cases {
+        let view = view();
+        assert_eq!(folded(&build(&view.inputs(&project))), want, "{name}");
+    }
+}
+
 /// A part of `project` changed by `change`, as an edit makes it: a new `Arc`.
 fn edit(project: &mut Project, id: Id, change: impl FnOnce(&mut Part)) {
     let at = project.parts.iter().position(|part| part.id() == id).expect("the part");
@@ -170,7 +253,7 @@ fn inside_the_block() -> View {
 fn the_map_is_built_again_only_when_its_inputs_change() {
     type Change = fn(&mut Project, &mut View, &mut u64);
     type Case = (&'static str, fn() -> View, Change, bool);
-    let cases: [Case; 13] = [
+    let cases: [Case; 15] = [
         ("nothing", open_rows, |_, _, _| {}, false),
         ("an edit of a clip of a plain part", open_rows, |p, _, _| edit(p, 2, |part| part.clips = vec![Arc::new(taken_clip(20))].into()), false),
         ("a new name of a part", open_rows, |p, _, _| edit(p, 4, |part| part.name = "Low".into()), false),
@@ -189,6 +272,8 @@ fn the_map_is_built_again_only_when_its_inputs_change() {
         }, true),
         ("an edit of the subproject of the window", inside_the_block, |p, _, _| edit_nest(p, |nest| nest.length = 16.0), true),
         ("the subproject of the window is deleted", inside_the_block, |p, _, _| drop(p.nests.remove(&NestId(10))), true),
+        ("a new region", open_rows, |p, _, _| p.markings.regions.push(Region { id: 3, beat: 0.0, length: 4.0, name: None, color: None, key: None }), true),
+        ("a new tempo while the window has folds", || View::folded(Vec::new()), |p, _, _| p.set_tempo_map(paw_types::TempoMap::default()), true),
     ];
     for (name, view, change, built) in cases {
         let mut project = song();

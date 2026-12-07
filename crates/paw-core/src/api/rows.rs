@@ -8,7 +8,8 @@ use std::rc::Rc;
 use schemars::JsonSchema;
 use serde::Serialize;
 
-use crate::rows::{Inputs, Read, RowMap};
+use crate::model::{Id, NestId};
+use crate::rows::{Inputs, Read, RowMap, shows_place};
 use crate::view_state::WindowId;
 
 use super::Shared;
@@ -45,11 +46,21 @@ functions! {
     /// `rows` (each part drawn, then its lane rows), `parts` (the parts
     /// drawn), `scope_parts`, `master`, `nest`, `time` (as
     /// `paw.time.window` gives it), `places` (the blocks of the parts open
-    /// in place) and `bounds_cursor`, with its `serial`. Nil when the
-    /// serial is `known`: the map is the one that Lua has.
+    /// in place), `time_folds`, `blocks`, `whole` (the folds open because
+    /// they hold the whole scope) and `fold_rows`, with its `serial`. Nil
+    /// when the serial is `known`: the map is the one that Lua has.
     fn row_map(_, sh, window: WindowId, known: Option<u64>) -> Option<RowMapRead> {
         let read = read(&sh, window);
         Ok((known != Some(read.serial)).then(|| RowMapRead { serial: read.serial, map: (*read.map).clone() }))
+    }
+    /// The subproject that the return row `part` plays whole in its first
+    /// block, when the window `window` of the seat shows the place of the
+    /// row: what `za` shows under it. Nil for any other part.
+    fn row_returns(_, sh, window: WindowId, part: Id) -> Option<NestId> {
+        let nest = read(&sh, window).map.nest;
+        let session = sh.session.borrow();
+        let shown = session.doc.project.part(part).is_some_and(|row| shows_place(nest, row));
+        Ok(if shown { session.nest_returned(part).ok().flatten() } else { None })
     }
     /// Forget the row maps of the window `window`, which closed.
     fn row_map_forget(_, sh, window: WindowId) -> () {

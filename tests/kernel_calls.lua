@@ -67,6 +67,22 @@ local shapes = {
     "jjjk",
   },
   { "the clip of a part open in place, at its block", in_place, "jjww" },
+  { "a closed fold of time", function() paw.folds.make({ kind = "range", from = 2, to = 10 }) end, "jkwbGgg" },
+  {
+    "a closed fold of time, crossed in one step",
+    function() paw.folds.make({ kind = "range", from = 2, to = 10 }) end,
+    "ww",
+  },
+  {
+    "a closed block",
+    function(parts) paw.folds.make({ kind = "range", parts = { parts[1].id, parts[2].id }, from = 0, to = 16 }) end,
+    "jkwbGgg",
+  },
+  {
+    "a closed block, as one row",
+    function(parts) paw.folds.make({ kind = "range", parts = { parts[1].id, parts[2].id }, from = 0, to = 16 }) end,
+    "j",
+  },
 }
 for _, case in ipairs(shapes) do
   test("a motion runs in the kernel and goes where Lua goes: " .. case[1], function()

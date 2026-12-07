@@ -32,16 +32,19 @@ pub(crate) struct Shape {
 
 impl Shape {
     /// The shape of the view that `native` describes, with the row map of
-    /// its window. None when a fold bounds the cursor there: Lua moves it.
+    /// its window. None outside normal mode while the window folds time or
+    /// has a closed block: visual mode there runs in Lua.
     fn of(sh: &Shared, native: Native) -> Option<Self> {
         let map = super::rows::row_map(sh, native.window);
-        (!map.bounds_cursor).then_some(Self { native, map })
+        let normal = sh.view_state.borrow().mode() == Mode::Normal;
+        (normal || !map.folds_time()).then_some(Self { native, map })
     }
 
     /// The rows that a motion moves over: the lane rows count for a move
-    /// of its own in normal mode.
-    fn over(&self, lanes: bool) -> Over<'_> {
-        Over { map: &self.map, lanes }
+    /// of its own in normal mode, and a closed block is one row for a
+    /// move of its own.
+    fn over(&self, lanes: bool, stops: bool) -> Over<'_> {
+        Over { map: &self.map, lanes, stops }
     }
 }
 
@@ -63,7 +66,7 @@ fn plan(sh: &Shared, action: Action, count: Option<u32>, shape: &Shape) -> Optio
     };
     let session = sh.session.borrow();
     let project = &session.doc.project;
-    let moved = action.run(count, before, shape.over(lanes), project)?;
+    let moved = action.run(count, before, shape.over(lanes, true), project)?;
     Some((Cursor { part: part_of(before, project), ..before }, moved.cursor))
 }
 
@@ -119,8 +122,13 @@ pub(crate) fn escape_visual(sh: &Shared) -> bool {
 /// view. In visual mode, the range that grows follows a motion. Gives
 /// false when the kernel cannot run it: the cursor is on no row of the
 /// view, a walk of the jump list goes to a place that needs Lua, or a
-/// scroll needs the time of Lua.
+/// scroll needs the time of Lua. While the window folds time or has a
+/// closed block, a walk of the jump list and visual mode run in Lua.
 fn act(sh: &Shared, action: Action, count: Option<u32>, shape: &Shape, jump: bool) -> bool {
+    let folds = shape.map.folds_time();
+    if folds && (action.jump_steps(count).is_some() || matches!(action, Action::Visual { .. })) {
+        return false;
+    }
     if let Some(steps) = action.jump_steps(count) {
         return super::jumps::walk(sh, &shape.native, steps);
     }
@@ -209,7 +217,7 @@ fn region_of(target: &Target, typing: &Typing, cursor: Cursor, shape: &Shape, pr
     match target {
         Target::Rows => Ok(Some(Region::rows(at, typing.times().unwrap_or(1)))),
         Target::Motion(action, binding) if !binding.inclusive => {
-            let moved = action.run(typing.times(), cursor, shape.over(false), project).ok_or(())?;
+            let moved = action.run(typing.times(), cursor, shape.over(false, false), project).ok_or(())?;
             let row = row_of(moved.cursor, map, project).ok_or(())?;
             Ok(Region::between(at, CursorPlace { row, beat: beat_of(moved.cursor.tick) }, binding.linewise))
         }
@@ -232,11 +240,12 @@ fn refused(text: String) -> Operation {
 /// is: a built-in operator on whole parts or on a stretch of time in the
 /// kernel, else in Lua. On a part open in place, Lua does not run it: the
 /// kernel refuses, and on whole parts it refuses where no block is under
-/// the cursor.
+/// the cursor. While the window folds time or has a closed block, Lua
+/// takes the key.
 pub(crate) fn operate(sh: &Shared, operator: &Binding, target: &Target, typing: &Typing, key: &str) -> Operation {
     let seat = sh.view_state.borrow().seat();
     let cursor = sh.view_state.borrow().cursor();
-    let Some(shape) = shape(sh, seat) else { return Operation::Key };
+    let Some(shape) = shape(sh, seat).filter(|shape| !shape.map.folds_time()) else { return Operation::Key };
     let map = &shape.map;
     let (region, off, on_in_place) = {
         let session = sh.session.borrow();
