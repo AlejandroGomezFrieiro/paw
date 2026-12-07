@@ -39,13 +39,14 @@
 -- callback and the cap. The kernel writes that message, and takes the
 -- deadline and the hook off when the call of the kernel into Lua ends, by
 -- an error or not. While the heap is over the cap, it has a reserve that
--- ends a little over the heap at the first stop. A callback that starts
--- then runs full cycles of the collector first, once: the garbage of a
--- stopped callback goes. When the heap stays over the cap, it is full:
--- the kernel draws the screen with no Lua, only the callbacks of
--- `reserve` run (the command line, `:w`, `:wa`, `:wq`, `:x`, `:q`, `:q!`),
--- and each refused start shows the message of a full heap again. A
--- refused timer waits until the heap is under its cap.
+-- ends a little over the heap at the first stop. The kernel decides before
+-- each of its calls into Lua whether the call may start, by the kind of
+-- the call (`paw.api.kernel_entries`). When the heap stays over the cap
+-- after the collector ran, it is full: the kernel draws the screen with no
+-- Lua, only the command line runs, with the commands of `reserve` (`:w`,
+-- `:wa`, `:wq`, `:x`, `:q`, `:q!`), and each refused key shows the message
+-- of a full heap again. A refused timer waits until the heap is under its
+-- cap.
 --
 -- The budget (`paw.opt.budget_ms`, 0: off) is a far shorter time that a
 -- callback should take: a key handler, an event handler, a timer, a
@@ -56,7 +57,7 @@
 -- (`unhurried`) does not count.
 --
 -- Written in Teal (paw/lang.tl): the build compiles it to Lua. The
--- functions that call another (`guard`, `call`, `named`, `unhurried`) pass
+-- functions that call another (`run`, `named`, `unhurried`) pass
 -- on arguments of one type: give a closure for more.
 local api = require("paw.api")
 local events = require("paw.events")
@@ -114,16 +115,21 @@ local record M
   --- message row, so `paw.try` reports neither.
   STOPPED: string
   REFUSED: string
-  --- Runs when the Lua heap gets full, before the frame that the kernel
-  --- draws with no Lua: paw/init.lua describes the command row there.
-  when_full: function()
+  --- How many full cycles of the collector the kernel ran before the
+  --- starts of callbacks since paw started (`paw.api.lua_heap_cycles`).
   cycles: integer
-  of_input: function(): boolean
   --- Each callback that went over the budget, once for each name, in the
   --- order of the first time (`paw.opt.budget_ms`).
   slow: {Slow}
 end
 M.slow = {}
+
+local fields: metatable<M> = {
+  __index = function(_: M, key: string): integer
+    if key == "cycles" then return api.lua_heap_cycles() end
+  end,
+}
+setmetatable(M, fields)
 
 
 local CHECK_EVERY = 100000  -- instructions between looks at the clock
@@ -205,19 +211,8 @@ local function current(): number
   return api.limit_deadline()
 end
 
---- The functions that run while the Lua heap is full (`reserve`).
+--- The commands that run while the Lua heap is full (`reserve`).
 local reserved: {function: boolean} = setmetatable({}, {__mode = "k"})
---- A start ran full cycles of the collector, and the heap stayed over its
---- cap: the next starts do not run them again, until a stop in a callback.
-local swept = false
---- The start that comes now is of a key (`typed`).
-local by_key = false
---- The outermost callback that runs is of user input (`typed`).
-local of_input = false
---- The most full cycles of the collector that a start runs. LuaJIT keeps
---- the buffer of a large call of C (`string.rep`), and each cycle gives
---- back only half of it.
-local SWEEPS = 3
 
 M.STOPPED = messages.STOPPED
 M.REFUSED = messages.REFUSED
@@ -228,12 +223,11 @@ M.REFUSED = messages.REFUSED
 --- nothing.
 local function stop_on_heap()
   if api.lua_heap_stop() then
-    swept = false
     error(M.STOPPED, 0)
   end
 end
 
---- Mark `fn` as a function that runs while the Lua heap is full, in its
+--- Mark `fn` as a command that runs while the Lua heap is full, in its
 --- reserve: the command line, a save, a quit. Returns `fn`.
 function M.reserve<F>(fn: F): F
   reserved[fn as function] = true
@@ -246,54 +240,16 @@ function M.full(): boolean
   return api.lua_heap_is_full()
 end
 
---- How many full cycles of the collector the start check ran since paw
---- started.
-M.cycles = 0
-
---- One full cycle of the collector, counted in `cycles`.
-local function cycle()
-  M.cycles = M.cycles + 1
-  collectgarbage("collect")
-end
-
---- The start check of the cap of the Lua heap, for `fn`: nil when `fn`
---- may run, or `REFUSED`. While the heap is over its cap, the first start
---- runs full cycles of the collector, at most `SWEEPS`. When the heap stays
---- over the cap, it is full: only a function of `reserve` runs. A start
---- that no other callback holds runs one full cycle first, which takes
---- the garbage of the reserved callbacks before it. The message row says
---- that the heap is full again at each refused start of a key (`typed`).
-function M.refused(fn: function, typed?: boolean): string
-  local key = typed or by_key
-  by_key = false
-  if not current() then
-    of_input = key == true
-  end
-  if not api.lua_heap_over() then
-    swept = false
+--- The check of a command that starts: nil when `fn` may run, or
+--- `REFUSED`. While the Lua heap is full, only a function of `reserve`
+--- runs, and the message row says again that the heap is full. The kernel
+--- decides for each call of its own into Lua (`paw.api.kernel_entries`).
+function M.refused(fn: function): string
+  if not api.lua_heap_is_full() or reserved[fn] then
     return nil
   end
-  if not swept then
-    swept = true
-    for _ = 1, SWEEPS do
-      cycle()
-      if not api.lua_heap_over() then
-        swept = false
-        return nil
-      end
-    end
-  end
-  local refuse = not reserved[fn]
-  if api.lua_heap_full(refuse and key) and M.when_full then
-    M.when_full()
-  end
-  if refuse then
-    return M.REFUSED
-  end
-  if not current() then
-    cycle()
-  end
-  return nil
+  api.lua_heap_refused()
+  return M.REFUSED
 end
 
 local function hook()
@@ -314,14 +270,10 @@ local function hook()
 end
 if async then api.limit_hook(hook) end
 
---- Call `fn(...)` as `paw.try` does (an error becomes a message), with the
---- time limit and the cap of the Lua heap. The kernel's ways into Lua go
---- through here. Inside a call that is limited already, it is `paw.try`.
---- With `paw.opt.lua_limit = 0`, the deadline is at no time, and the cap
---- still holds. `refused` is `REFUSED` when the call may not start
---- (`M.refused`): it gives false and `REFUSED`, and the kernel says why.
-local function limited<A>(name: string, refused: string, call: Call<A>, fn: Body<A>, ...: A): Results
-  if refused then return { false as Value, refused as Value } end
+--- Call `fn(...)` as `call` does (`paw.try` or `pcall`), with the time
+--- limit and the cap of the Lua heap. With `paw.opt.lua_limit = 0`, the
+--- deadline is at no time, and the cap still holds.
+local function limited<A>(name: string, call: Call<A>, fn: Body<A>, ...: A): Results
   local names, was = what, budget
   local ms = opt.lua_limit as number or 0
   set(ms > 0 and api.cpu_ms() + ms or math.huge, name or "a callback")
@@ -349,51 +301,37 @@ function M.timed<A, R>(name: string, fn: function(A...): (R...), ...: A): R...
   return finish(name, fn as function, saved, api.real_ms(), paused, fn(...))
 end
 
-local function guarded<A, R>(name: string, fn: function(A...): (R...), ...: A): boolean, R...
-  if current() then return (paw.try as function(function(A...): (R...), A...): (boolean, R...))(fn, ...) end
-  local refused = M.refused(fn as function)
-  return (lua51.unpack as function(Results): (boolean, R...))(limited(name, refused, paw.try as Call<A>, fn as Body<A>, ...))
+--- The results of a call that the kernel made: what `fn` gave after a
+--- success, nothing after an error that `paw.try` reported, or the error
+--- again for a caller that takes it (`raise`).
+local function answer(raise: boolean, result: Results): Value...
+  if result[1] then
+    return (lua51.unpack as function(Results, integer, integer): Value...)(result, 2, maxn(result))
+  end
+  if raise then error(result[2], 0) end
 end
 
---- Call `fn(...)` under the time limit for Lua (`paw.opt.lua_limit`). paw
---- stops a call that runs too long, and reports it as `name`. paw reports
---- errors and does not raise them. Returns the results of `fn`.
-function M.guard<A, R>(name: string, fn: function(A...): (R...), ...: A): boolean, R...
+--- The time limit of a call that the kernel made. Inside a callback, the
+--- deadline of the callback holds.
+local function run_limited(name: string, raise: boolean, fn: Fn, ...: Value): Value...
+  local call = raise and pcall as Call<Value> or paw.try as Call<Value>
+  if current() then return answer(raise, { call(fn as Body<Value>, ...) }) end
+  return answer(raise, limited(name, call, fn as Body<Value>, ...))
+end
+
+--- Run a handler of `paw._kernel` for the kernel, which decided before
+--- that it may start (`paw.api.kernel_entries`): with the time limit
+--- (`paw.opt.lua_limit`) and the budget (`paw.opt.budget_ms`), as `name`.
+--- An error goes to the message row, or to the caller with `raise`.
+function M.run(name: string, raise: boolean, fn: Fn, ...: Value): Value...
   if slow_ms <= 0 then
-    return guarded(name, fn, ...)
+    return run_limited(name, raise, fn, ...)
   end
   local saved = inner_slow
   inner_slow = false
-  local t0, p0 = api.real_ms(), paused
-  return (finish as function(string, function, boolean, number, number, boolean, R...): (boolean, R...))(
-    name, fn as function, saved, t0, p0, guarded(name, fn, ...))
+  return finish(name, fn as function, saved, api.real_ms(), paused, run_limited(name, raise, fn, ...))
 end
-
---- Whether the outermost callback that runs is of user input: a key, an
---- operator, a macro, a paste or a click (`typed`).
-function M.of_input(): boolean
-  return of_input
-end
-
---- Call `fn(...)` as `guard` does, for a key or other input of the user:
---- when the Lua heap is full and `fn` is not in the reserve, the message
---- row says so again.
-function M.typed<A>(name: string, fn: function(A...), ...: A)
-  by_key = true
-  M.guard(name, fn, ...)
-  by_key = false
-end
-
---- Call `fn(...)` with the time limit as `guard` does, but give its error
---- to the caller and do not report it. Use it for a call whose caller must
---- know the problem, for example a request on the control socket.
-function M.call<A, R>(name: string, fn: function(A...): (R...), ...: A): R...
-  if current() then return M.timed(name, fn, ...) end
-  local refused = M.refused(fn as function)
-  local result = limited(name, refused, pcall as Call<A>, M.timed as Body<A>, name as A, fn as A, ...)
-  if not result[1] then error(result[2], 0) end
-  return (lua51.unpack as function(Results, integer, integer): R...)(result, 2, maxn(result))
-end
+api.limit_runner(M.run as function(string, boolean, function))
 
 --- Name what runs inside the limited call, for the error should it run away
 --- and for a stall report: `paw.limit.named("command `x`", fn, ...)`.

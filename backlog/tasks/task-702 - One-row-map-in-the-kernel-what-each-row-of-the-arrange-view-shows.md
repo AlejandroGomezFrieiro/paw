@@ -6,7 +6,7 @@ title: >-
 status: In Progress
 assignee: []
 created_date: '2026-12-07T13:49:00Z'
-updated_date: '2026-12-07T19:40:00Z'
+updated_date: '2026-12-07T20:57:00Z'
 labels:
   - agent:builder
 milestone: m-23
@@ -57,4 +57,6 @@ On main in merge ab8b2cefdde46 (2026-12-07), set Done by tools/board-sync.sh.
 12-07: step 1 merged (ab8b2ce). Steps 2 to 5 remain; board-sync set Done by the merge subject, set back.
 
 12-07: step 2 at 853eee0; time folds, block folds and fold levels move to step 3. In review.
+
+12-07: step 2 merged (f9d314a). Step 3a building.
 <!-- SECTION:NOTES:END -->

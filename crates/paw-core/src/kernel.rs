@@ -232,6 +232,7 @@ impl Kernel {
             pickers: RefCell::default(),
             calls: Default::default(),
             rows: RefCell::default(),
+            cmdline_seats: Default::default(),
             messages: Default::default(),
             env: Env {
                 config_dir: opts.config_dir,

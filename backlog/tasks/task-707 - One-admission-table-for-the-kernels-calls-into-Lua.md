@@ -1,10 +1,10 @@
 ---
 id: TASK-707
 title: One admission table for the kernel's calls into Lua
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-07T19:19:00Z'
-updated_date: '2026-12-07T20:07:00Z'
+updated_date: '2026-12-07T21:35:00Z'
 labels:
   - agent:builder
 milestone: m-23
@@ -43,4 +43,6 @@ From the architecture review of 12-07. The 22 K.* entry points of runtime/lua/pa
 
 <!-- SECTION:NOTES:BEGIN -->
 12-07: built on task-707 (0fc1585, acb68e5). ADR 0152 proposed. Full suite 221/221, paw-core + paw-mcp 845/845. In review.
+
+On main in merge db78eccf957f3 (2026-12-07), set Done by tools/board-sync.sh.
 <!-- SECTION:NOTES:END -->

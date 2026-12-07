@@ -1297,6 +1297,24 @@ local record schema
     warn: boolean
   end
 
+  --- An event that `input_keys` types, as the terminal sends it: an event
+  --- of the mouse, or text pasted (`kind` "paste").
+  record EventInput
+    --- "left", "middle" or "right", or "" for a move or a scroll.
+    button: string
+    --- "down", "up", "drag", "move", "scroll_up", "scroll_down",
+    --- "scroll_left", "scroll_right", or "paste".
+    kind: string
+    --- The modifiers held: "C", "A" and "S", in that order.
+    mods: string
+    --- The text of a paste.
+    text: string
+    --- The column of the cell.
+    x: integer
+    --- The line of the cell.
+    y: integer
+  end
+
   --- A test of one field: `pitch>=c5`, `name*=pizz`, `muted`. The query
   --- gives a test of text (`^=`, `$=`, `*=`) only on a field of text or of
   --- true and false, and a test of a number field only with values that are
@@ -1640,10 +1658,15 @@ local record schema
   end
 
   --- How many times the kernel called each entry point of
-  --- `paw._kernel`, and how many change events it gave to Lua.
+  --- `paw._kernel`, how many calls the cap of the Lua heap refused,
+  --- and how many change events it gave to Lua.
   record KernelCalls
     --- The end of a turn: the events, the hooks and the scenes.
     close_turn: integer
+    --- A key of a seat whose keys go to the command line, or `:`, while the Lua heap is over its cap.
+    cmdline_key: integer
+    --- Text pasted into the command line while the Lua heap is over its cap.
+    cmdline_paste: integer
     --- The reads of the cursor that Lua made (`cursor_get`).
     cursor_reads: integer
     --- The change events that Lua took (`events_take`).
@@ -1652,6 +1675,8 @@ local record schema
     exit: integer
     --- A terminal that got or lost the focus of the desktop.
     focus: integer
+    --- The Lua heap got full: Lua describes the command row, which the kernel draws from then on.
+    heap_full: integer
     --- A key that a terminal sent.
     key: integer
     --- The modifiers of extensions that a turn ran.
@@ -1664,6 +1689,9 @@ local record schema
     paste: integer
     --- The selection of a picker that hears its moves went to another line, on a key that the kernel read.
     pick_moved: integer
+    --- The calls that the cap of the Lua heap did not let start: no
+    --- Lua ran for them.
+    refused: integer
     --- A whole frame of the screen.
     render: integer
     --- A frame of only the live parts of the screen.
@@ -1696,6 +1724,14 @@ local record schema
     timer: integer
     --- The reads of the vertical zoom of a window that Lua made (`view_zoom`).
     zoom_reads: integer
+  end
+
+  --- An entry point of `paw._kernel` and its kind (`kernel_entries`).
+  record KernelEntry
+    --- "input", "reserved", "guarded", "request" or "free".
+    kind: string
+    --- The name of the function in `paw._kernel`.
+    name: string
   end
 
   --- The key of a timeline from `beat` on, to the next key change.
@@ -2097,21 +2133,6 @@ local record schema
   record ModifierScope
     from: number
     to: number
-  end
-
-  --- An event of the mouse that `input_keys` types, as the terminal sends it.
-  record MouseInput
-    --- "left", "middle" or "right", or "" for a move or a scroll.
-    button: string
-    --- "down", "up", "drag", "move", "scroll_up", "scroll_down",
-    --- "scroll_left" or "scroll_right".
-    kind: string
-    --- The modifiers held: "C", "A" and "S", in that order.
-    mods: string
-    --- The column of the cell.
-    x: integer
-    --- The line of the cell.
-    y: integer
   end
 
   --- A row of a view that a name matches: a part's name (no `start`), or the
@@ -4038,6 +4059,7 @@ local record schema
     type DiffCount = DiffCount
     type Done = Done
     type EditNotice = EditNotice
+    type EventInput = EventInput
     type FieldTest = FieldTest
     type Fold = Fold
     type FoldRow = FoldRow
@@ -4066,6 +4088,7 @@ local record schema
     type Joins = Joins
     type JumpPlace = JumpPlace
     type KernelCalls = KernelCalls
+    type KernelEntry = KernelEntry
     type KeyChange = KeyChange
     type KindInfo = KindInfo
     type Lane = Lane
@@ -4096,7 +4119,6 @@ local record schema
     type MidiPort = MidiPort
     type Modifier = Modifier
     type ModifierScope = ModifierScope
-    type MouseInput = MouseInput
     type NameHit = NameHit
     type Native = Native
     type NestExported = NestExported

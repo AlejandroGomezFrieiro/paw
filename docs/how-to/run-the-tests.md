@@ -610,7 +610,10 @@ doesn't move. A reload or a quit that a key asks for isn't done.
 `T.input` gives a table with the count of each call that the kernel made
 in the turns of the keys, by the name of its entry point in
 `paw._kernel`, for example `key`, `render`, `render_live`, `close_turn`
-and `timer`. The field `events` counts the change events that Lua took.
+and `timer`. The field `refused` counts the calls that a full Lua heap
+didn't let start, and no Lua ran for them.
+
+The field `events` counts the change events that Lua took.
 The fields `cursor_reads`, `scroll_reads` and `zoom_reads` count the
 times that Lua read the cursor, the scroll of a window and a zoom from
 the kernel: the vertical zoom of a window, or the columns of a beat of

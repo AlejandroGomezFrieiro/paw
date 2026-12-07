@@ -79,6 +79,7 @@ end
 M.current = 0
 
 local keeps: {Keep} = {} -- { name, get, set, fresh }, in the order kept
+local leaving: {function()} = {}
 local seats: {integer: Seat} = {} -- seat -> { values = name -> packed state, why = { reason = true } }
 
 local function pack(...: Value): Packed
@@ -159,12 +160,22 @@ function M.enter(id: integer): integer
   if id == M.current then
     return id
   end
+  for _, fn in ipairs(leaving) do
+    fn()
+  end
   stow(M.current)
   restore(id)
   M.current = id
   -- The screen is as big as this seat's terminal.
   api.ui_seat(id)
   return id
+end
+
+--- Run `fn` in the current seat each time, just before another seat
+--- becomes the current one: it may tell the kernel the state of the seat
+--- that it leaves.
+function M.on_leave(fn: function())
+  leaving[#leaving + 1] = fn
 end
 
 --- Run `fn` in seat `id` (in the seat of the instance, if that seat closed),

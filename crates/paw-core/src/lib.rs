@@ -23,6 +23,7 @@ pub mod tls;
 
 pub use kernel::{Frontend, InputEvent, Kernel, KernelMsg, KernelOpts, KernelSender};
 
+mod admission;
 mod api_schema;
 mod attr_map;
 mod bake;

@@ -62,21 +62,14 @@ local function timed(event, where, fn, ...)
   if ms >= 0.3 then parts[#parts + 1] = string.format("%s %s %.1f", event, where, ms) end
   return unpack(results, 1, table.maxn(results))
 end
-local named = paw.limit.named
-paw.limit.named = function(name, fn, ...)
-  local event = name:match("^a handler of `(.*)`$")
-  if not event then return named(name, fn, ...) end
-  return named(name, function(...) return timed(event, place(fn), fn, ...) end, ...)
-end
 -- The ends of a turn over 4 ms: the keys, the time, the Lua heap before
 -- and after in KB (less after: the collector ran), and the parts.
 local slow_turns = {}
-local guard = paw.limit.guard
-paw.limit.guard = function(name, fn, ...)
-  if name ~= "an event handler" then return guard(name, fn, ...) end
+--- The delivery of the events of a turn, timed as one, with its slow parts.
+local function delivery(named, name, fn, ...)
   parts = {}
   local kb, t = collectgarbage("count"), api.real_ms()
-  local results = { timed("(settle)", "all of it", guard, name, fn, ...) }
+  local results = { timed("(settle)", "all of it", named, name, fn, ...) }
   local ms = api.real_ms() - t
   if ms > 4 and #slow_turns < 20 then
     slow_turns[#slow_turns + 1] = string.format(
@@ -89,6 +82,13 @@ paw.limit.guard = function(name, fn, ...)
     )
   end
   return unpack(results, 1, table.maxn(results))
+end
+local named = paw.limit.named
+paw.limit.named = function(name, fn, ...)
+  if name == "an event handler" then return delivery(named, name, fn, ...) end
+  local event = name:match("^a handler of `(.*)`$")
+  if not event then return named(name, fn, ...) end
+  return named(name, function(...) return timed(event, place(fn), fn, ...) end, ...)
 end
 local take = api.events_take
 api.events_take = function() return timed("(settle)", "paw.api.events_take", take) end

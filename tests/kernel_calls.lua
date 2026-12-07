@@ -814,3 +814,72 @@ for _, case in ipairs({
     end
   end)
 end
+
+-- The admission of the calls of the kernel into Lua -----------------------------
+
+test("each entry point of paw._kernel has one row in the table of the kernel, with its kind", function()
+  local want = {
+    startup = "free",
+    exit = "free",
+    seat = "free",
+    seat_open = "free",
+    seat_close = "guarded",
+    key = "input",
+    cmdline_key = "reserved",
+    operator = "input",
+    replay = "input",
+    pick_moved = "guarded",
+    paste = "input",
+    cmdline_paste = "reserved",
+    mouse = "input",
+    resize = "free",
+    focus = "free",
+    timer = "guarded",
+    close_turn = "guarded",
+    modifier_jobs = "free",
+    render = "guarded",
+    render_live = "guarded",
+    render_view = "guarded",
+    status = "guarded",
+    heap_full = "reserved",
+    rpc = "request",
+    rpc_closed = "free",
+  }
+  local rows, functions = {}, {}
+  for _, row in ipairs(api.kernel_entries()) do
+    rows[row.name] = row.kind
+  end
+  for name, fn in pairs(paw._kernel) do
+    if type(fn) == "function" then functions[name] = rows[name] or "no row" end
+  end
+  eq(rows, want, "the kind of each row")
+  eq(functions, want, "no function without a row, no row without a function")
+end)
+
+test("a key that a full Lua heap refuses runs no Lua", function()
+  two_parts()
+  local heard = 0
+  local handle = paw.on("key.pre", function() heard = heard + 1 end)
+  local cap = paw.opt.lua_memory
+  local held
+  T.after(function()
+    paw.off(handle)
+    held = nil
+    collectgarbage("collect")
+    paw.opt.lua_memory = cap
+  end)
+  collectgarbage("collect")
+  paw.opt.lua_memory = math.ceil(2 * collectgarbage("count") / 1024) + 12
+  held = string.rep("x", paw.opt.lua_memory * 1024 * 1024)
+  T.input("j")
+  local calls = T.input("j")
+  local ran = 0
+  for _, row in ipairs(api.kernel_entries()) do
+    if row.kind ~= "free" then ran = ran + calls[row.name] end
+  end
+  eq(
+    { ran = ran, heard = heard, refused = calls.refused > 0, held = #held > 0 },
+    { ran = 0, heard = 0, refused = true, held = true },
+    "no call into Lua but the free ones (the seat), and the key arrived"
+  )
+end)

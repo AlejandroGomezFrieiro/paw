@@ -6,6 +6,7 @@ local record M
   keep: function<T>(name: string, get: function(): (T...), set: function(...: T), fresh: function(...: T): (T...))
   fields: function<V>(name: string, tbl: {string: V}, keys: {string}, start?: {string: V})
   enter: function(id: integer): integer
+  on_leave: function(fn: function())
   within: function<A, R>(id: integer, fn: function(...: A): (R...), ...: A): R...
   has: function(id: integer): boolean
   list: function(): {integer}

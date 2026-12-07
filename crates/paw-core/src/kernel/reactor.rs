@@ -216,9 +216,9 @@ impl<'a> Reactor<'a> {
         api::release_held_timers(self.shared, self.lua, now);
         for timer in api::due_timers(self.shared, now) {
             let func = self.lua.registry_value::<Function>(&timer.func);
-            match func.and_then(|func| self.call::<bool>(Entry::Timer, func)) {
-                Ok(true) => api::hold_timer(self.shared, timer),
-                Ok(false) => {}
+            match func.and_then(|func| api::try_call_kernel::<()>(self.lua, self.shared, Entry::Timer, func)) {
+                Ok(None) => api::hold_timer(self.shared, timer),
+                Ok(Some(())) => {}
                 Err(err) => self.report("timer", err),
             }
         }
@@ -542,7 +542,10 @@ impl<'a> Reactor<'a> {
         let key = matches!(event, InputEvent::Key(_));
         let result = match event {
             InputEvent::Key(key) => self.key(key),
-            InputEvent::Paste(text) => self.call::<()>(Entry::Paste, text),
+            InputEvent::Paste(text) => {
+                let seat = self.shared.view_state.borrow().seat();
+                self.call::<()>(api::cmdline_entry(self.lua, self.shared, seat, None), text)
+            }
             InputEvent::Mouse {
                 kind,
                 button,
@@ -666,7 +669,8 @@ impl<'a> Reactor<'a> {
         self.shared.seats.input_from.set(client);
         let result = (|| {
             let params = api::to_lua(self.lua, params)?;
-            let value: LuaValue = self.call(Entry::Rpc, (method, params, client))?;
+            let value: Option<LuaValue> = api::try_call_kernel(self.lua, self.shared, Entry::Rpc, (method, params, client))?;
+            let value = value.ok_or_else(|| mlua::Error::runtime(api::REFUSED_REQUEST))?;
             self.lua.from_value::<Value>(value)
         })()
         .map_err(|err| anyhow!(told(&err)));

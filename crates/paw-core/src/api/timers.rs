@@ -398,6 +398,13 @@ fn install_limit(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Result<()
         // @param func function()
         // @return nil
         fn limit_hook(lua, _sh, func => Function) { Watchdog::set_hook(lua, func) }
+        // The function of `paw.limit` that runs each call of the kernel into
+        // Lua that is not free (`paw.api.kernel_entries`). It gets the name of
+        // the callback, true when the error goes to the caller, the handler
+        // of `paw._kernel`, and the arguments.
+        // @param func function(string, boolean, function)
+        // @return nil
+        fn limit_runner(lua, _sh, func => Function) { lua.set_named_registry_value(super::calls::RUNNER_KEY, func) }
         // A name starts a new callback, and a stall report gives that name
         // (`limit_stall`).
         // @param name? string
