@@ -1875,8 +1875,11 @@ local function finish_command()
   end
 end
 
---- Wait for the key that `map` takes as its `char` (`ma`, `@q`).
-local function await_char(map: Map)
+--- Run a mapping, or wait for the key it wants first (`ma`, `"ayy`, `@q`).
+local function take(map: Map)
+  if not map.char then
+    return run(map)
+  end
   waited()
   awaiting = function(key: string)
     if key == "<Esc>" or key == "<C-c>" then
@@ -1884,14 +1887,6 @@ local function await_char(map: Map)
     end
     run(map, key == "<Space>" and " " or key == "<lt>" and "<" or key)
   end
-end
-
---- Run a mapping, or wait for the key it wants first (`ma`, `"ayy`, `@q`).
-local function take(map: Map)
-  if not map.char then
-    return run(map)
-  end
-  await_char(map)
 end
 
 --- Wait for the key after `"` that names the register of the next command.
@@ -2170,10 +2165,6 @@ local function adopt_typing()
   if typed.naming_register then
     command.keys[1] = '"'
     await_register()
-  end
-  local naming = typed.naming and by_id[typed.naming.id]
-  if naming then
-    await_char(naming)
   end
   local waiting = typed.operator
   local map = waiting and by_id[waiting.id]

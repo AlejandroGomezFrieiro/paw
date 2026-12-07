@@ -20,6 +20,9 @@ const KEY_PRE: &str = "key.pre";
 /// How many macros and runs of `.` can run inside each other.
 const MAX_DEPTH: u32 = 40;
 
+/// How many keys one `@` with its count can type.
+const MAX_PLAYED: usize = 100_000;
+
 /// Where a key comes from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Source {
@@ -156,9 +159,13 @@ impl Reactor<'_> {
                 let Some((text, _)) = found else { return Ok(Taken::Lua) };
                 let typed = self.shared.keymap.borrow_mut().seats.ran(seat);
                 let keys = self.shared.keymap.borrow().bindings.parse(&text);
-                let times = usize::try_from(typed.count.unwrap_or(1)).unwrap_or(1);
-                let played: Vec<String> = std::iter::repeat_n(keys, times).flatten().collect();
-                self.replay(seat, played, source)?;
+                let times = usize::try_from(typed.count.unwrap_or(1)).unwrap_or(usize::MAX);
+                if keys.len().saturating_mul(times) > MAX_PLAYED {
+                    self.said(seat, format!("@{name} {times} times types more than {MAX_PLAYED} keys: give a smaller count"), Level::Error);
+                    api::ask_redraw(self.shared);
+                    return Ok(Taken::Kernel);
+                }
+                self.replay(seat, &keys, times, source)?;
                 self.ran(binding, &typed, key, source);
                 Ok(Taken::Kernel)
             }
@@ -168,7 +175,7 @@ impl Reactor<'_> {
                 let Some(keys) = keys else { return Ok(Taken::Lua) };
                 let typed = self.shared.keymap.borrow_mut().seats.ran(seat);
                 self.shared.keymap.borrow_mut().seats.registers(seat).repeating(true);
-                let replayed = self.replay(seat, keys, source);
+                let replayed = self.replay(seat, &keys, 1, source);
                 self.shared.keymap.borrow_mut().seats.registers(seat).repeating(false);
                 replayed?;
                 self.ran(binding, &typed, key, source);
@@ -178,9 +185,10 @@ impl Reactor<'_> {
         }
     }
 
-    /// Type `keys` again for `seat`, one run deeper than `source`. From the
-    /// first key that the kernel cannot take, Lua types the keys.
-    fn replay(&self, seat: SeatId, keys: Vec<String>, source: Source) -> mlua::Result<()> {
+    /// Type `keys` again `times` times for `seat`, one run deeper than
+    /// `source`. From the first key that the kernel cannot take, Lua types
+    /// the keys that are left.
+    fn replay(&self, seat: SeatId, keys: &[String], times: usize, source: Source) -> mlua::Result<()> {
         let depth = match source {
             Source::Typed => 1,
             Source::Replayed { depth } => depth + 1,
@@ -189,10 +197,14 @@ impl Reactor<'_> {
             self.said(seat, "a macro is running itself without end".to_owned(), Level::Error);
             return Ok(());
         }
-        for (index, key) in keys.iter().enumerate() {
-            if self.take(seat, key, Source::Replayed { depth })? == Taken::Lua {
-                self.give_to_lua(seat);
-                return self.call::<()>(Entry::Replay, keys[index..].to_vec());
+        for time in 0..times {
+            for (index, key) in keys.iter().enumerate() {
+                if self.take(seat, key, Source::Replayed { depth })? == Taken::Lua {
+                    self.give_to_lua(seat);
+                    let left = times - time - 1;
+                    let rest: Vec<String> = keys[index..].iter().chain(keys.iter().cycle().take(keys.len() * left)).cloned().collect();
+                    return self.call::<()>(Entry::Replay, rest);
+                }
             }
         }
         Ok(())

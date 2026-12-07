@@ -55,6 +55,8 @@ pub(crate) enum Change {
 struct Recording {
     name: String,
     keys: Vec<String>,
+    /// `qA`: the keys go after the macro that the register holds.
+    append: bool,
 }
 
 /// The registers of one seat, its macro that records, its last macro and
@@ -84,16 +86,50 @@ fn is_letter(name: &str) -> bool {
     chars.next().is_some_and(|c| c.is_ascii_alphabetic()) && chars.next().is_none()
 }
 
+/// True for a name that adds to its register (`"A`, `qA`): one letter in
+/// upper case.
+fn appends(name: &str) -> bool {
+    is_letter(name) && name.bytes().all(|byte| byte.is_ascii_uppercase())
+}
+
+/// `added` after `old`, as `"A` adds to `a`. Two values of one kind join
+/// field by field: lists and texts go one after the other, and another
+/// field takes the new value. A value of another kind takes the place of
+/// the old one.
+fn joined(old: Option<&Value>, added: Value) -> Value {
+    let (Some(Value::Object(old)), Value::Object(new)) = (old, &added) else { return added };
+    if old.get("kind") != new.get("kind") {
+        return added;
+    }
+    let mut out = old.clone();
+    for (field, value) in new {
+        let next = match (out.get(field), value) {
+            (Some(Value::Array(before)), Value::Array(after)) => Value::Array(before.iter().chain(after).cloned().collect()),
+            (Some(Value::String(before)), Value::String(after)) if field != "kind" => Value::String(format!("{before}{after}")),
+            _ => value.clone(),
+        };
+        out.insert(field.clone(), next);
+    }
+    Value::Object(out)
+}
+
 impl Registers {
     /// Put `value` in the unnamed register, and in `name` when it is given.
-    /// A yank with no name also fills `0`, which a delete never changes.
-    /// `_` discards the value.
+    /// A letter in upper case adds `value` to the register of the letter
+    /// in lower case, and the unnamed register gets the sum. A yank with
+    /// no name also fills `0`, which a delete never changes. `_` discards
+    /// the value.
     pub(crate) fn set(&mut self, value: Value, name: Option<&str>, yank: bool) {
         if name == Some(BLACK_HOLE) {
             return;
         }
+        let mut value = value;
         if let Some(name) = name.filter(|&name| name != UNNAMED) {
-            self.store(name.to_lowercase(), value.clone());
+            let lower = name.to_lowercase();
+            if appends(name) {
+                value = joined(self.values.get(&lower), value);
+            }
+            self.store(lower, value.clone());
         }
         if yank && name.is_none() {
             self.store(YANKED.to_owned(), value.clone());
@@ -125,13 +161,14 @@ impl Registers {
         &self.values
     }
 
-    /// Start to record the keys typed into the register `name`. False when
-    /// `name` is not one letter.
+    /// Start to record the keys typed into the register `name`. A letter
+    /// in upper case adds them to the macro of the letter in lower case.
+    /// False when `name` is not one letter.
     pub(crate) fn record(&mut self, name: &str) -> bool {
         if !is_letter(name) {
             return false;
         }
-        self.recording = Some(Recording { name: name.to_lowercase(), keys: Vec::new() });
+        self.recording = Some(Recording { name: name.to_lowercase(), keys: Vec::new(), append: appends(name) });
         true
     }
 
@@ -150,8 +187,10 @@ impl Registers {
     /// End the macro that records: its register holds the keys. Gives the
     /// name of the register, or none when no macro records.
     pub(crate) fn stop(&mut self) -> Option<String> {
-        let Recording { name, keys } = self.recording.take()?;
-        self.values.insert(name.clone(), json!({ "kind": MACRO, "keys": keys.concat() }));
+        let Recording { name, keys, append } = self.recording.take()?;
+        let value = json!({ "kind": MACRO, "keys": keys.concat() });
+        let value = if append { joined(self.values.get(&name), value) } else { value };
+        self.values.insert(name.clone(), value);
         Some(name)
     }
 

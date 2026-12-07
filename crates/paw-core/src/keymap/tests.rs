@@ -312,7 +312,7 @@ fn lua_goes_on_from_a_binding_that_waits_for_a_register() {
     let mut map = fed_keymap();
     assert_eq!(feed_all(&mut map, &["\"", "b", "@"]), ["wait", "wait", "wait"]);
     let typing = map.seats.take_typing(SEAT).expect("@ waits for Lua");
-    assert_eq!((typing.register, typing.naming.map(|naming| naming.id), typing.keys), (Some("b".to_owned()), Some(8), keys("@")));
+    assert_eq!((typing.register, typing.keys), (Some("b".to_owned()), keys("@")));
 }
 
 /// A case of a register: its name, the register named, a yank or not, and
@@ -326,7 +326,7 @@ fn a_register_holds_what_a_command_put_in_it_by_the_rules_of_vim() {
         ("a yank fills the unnamed register and 0", None, true, &[("\"", true), ("0", true), ("a", false)]),
         ("a delete leaves 0 as it was", None, false, &[("\"", true), ("0", false)]),
         ("a named yank fills its register and not 0", Some("a"), true, &[("\"", true), ("a", true), ("0", false)]),
-        ("a capital names the register of its small letter", Some("A"), false, &[("a", true), ("A", false)]),
+        ("a capital fills the register of its small letter", Some("A"), false, &[("a", true), ("A", false)]),
         ("_ discards", Some("_"), true, &[("\"", false), ("_", false)]),
     ];
     for (name, register, yank, holds) in cases {
@@ -351,6 +351,25 @@ fn a_macro_holds_the_keys_typed_while_it_recorded_and_at_at_plays_the_last_one()
     assert_eq!(registers.macro_keys("@"), None, "no macro played yet");
     assert_eq!(registers.macro_keys("q"), Some(("j<C-a>".to_owned(), "q".to_owned())));
     assert_eq!(registers.macro_keys("@"), Some(("j<C-a>".to_owned(), "q".to_owned())), "@@ plays q again");
+    registers.record("Q");
+    registers.typed("k");
+    registers.stop();
+    assert_eq!(registers.get(Some("q")), Some(&json!({ "kind": "keys", "keys": "j<C-a>k" })), "qQ adds to the macro");
+}
+
+#[test]
+fn a_capital_adds_to_the_register_of_its_small_letter() {
+    let cases = [
+        ("a list goes after the list", json!({ "kind": "parts", "parts": [1] }), json!({ "kind": "parts", "parts": [2] }), json!({ "kind": "parts", "parts": [1, 2] })),
+        ("a text goes after the text", json!({ "kind": "keys", "keys": "j" }), json!({ "kind": "keys", "keys": "k" }), json!({ "kind": "keys", "keys": "jk" })),
+        ("a value of another kind takes the place", json!({ "kind": "range", "rows": [1] }), json!({ "kind": "parts", "parts": [2] }), json!({ "kind": "parts", "parts": [2] })),
+    ];
+    for (name, first, added, want) in cases {
+        let mut registers = Registers::default();
+        registers.set(first, Some("a"), true);
+        registers.set(added, Some("A"), true);
+        assert_eq!((registers.get(Some("a")), registers.get(None)), (Some(&want), Some(&want)), "{name}");
+    }
 }
 
 #[test]

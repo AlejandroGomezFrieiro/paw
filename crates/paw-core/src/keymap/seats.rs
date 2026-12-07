@@ -65,16 +65,11 @@ pub(crate) struct Waiting {
 }
 
 /// A binding that waits for one more key, which it takes as a name (`q`
-/// and `@` take the name of a register).
-#[derive(Clone, Debug, PartialEq, Serialize, JsonSchema)]
+/// and `@` take the name of a register). Lua does not need it: the keys
+/// of the binding are in `Typing::keys`, and Lua goes on from them.
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Naming {
-    /// The number of the binding.
-    pub id: BindingId,
-    #[serde(skip)]
-    #[schemars(skip)]
     command: RegisterCommand,
-    #[serde(skip)]
-    #[schemars(skip)]
     binding: Rc<Binding>,
 }
 
@@ -93,7 +88,8 @@ pub(crate) struct Typing {
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub naming_register: bool,
     /// The binding of the keys waits for the key that names its register.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(skip)]
+    #[schemars(skip)]
     pub naming: Option<Naming>,
     /// When the keys that can follow show, on the schedule clock in
     /// milliseconds.
@@ -368,7 +364,7 @@ fn step(typing: &mut Typing, native: &Native, bindings: &Bindings, typed: Key) -
             }
             (None, Some(command)) if command.takes_name() => {
                 typing.keys.push(key.to_owned());
-                typing.naming = Some(Naming { id: binding.id, command, binding: Rc::clone(binding) });
+                typing.naming = Some(Naming { command, binding: Rc::clone(binding) });
                 typing.joined.clear();
                 return Fed::Waits { hint: start_hint(typing, now, native.hint_delay), draws_all };
             }

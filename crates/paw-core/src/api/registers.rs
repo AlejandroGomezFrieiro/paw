@@ -6,8 +6,7 @@
 use std::borrow::Cow;
 use std::collections::HashMap;
 
-use mlua::serde::DeserializeOptions;
-use mlua::{FromLua, Lua, LuaSerdeExt, Value as LuaValue};
+use mlua::{FromLua, Lua, LuaSerdeExt, Table as LuaTable, Value as LuaValue};
 use schemars::{JsonSchema, Schema, SchemaGenerator};
 use serde::Serialize;
 use serde_json::Value;
@@ -17,15 +16,62 @@ use crate::keymap::{Change, Registers};
 use super::Shared;
 use super::typed::{Data, Many};
 
-/// What a register holds: a table with a `kind`, as plain data. A function
-/// or a userdata in it from Lua is left out.
-#[derive(Serialize)]
+/// What a register holds: a table with a `kind`, as plain data. A value
+/// that JSON cannot keep (a function, a userdata, a table in itself, a
+/// table with numbers as keys that is not a list, a text that is not
+/// UTF-8) is an error, not a loss.
+#[derive(Debug, Serialize)]
 #[serde(transparent)]
 pub(crate) struct RegisterValue(Value);
 
 impl FromLua for RegisterValue {
     fn from_lua(value: LuaValue, lua: &Lua) -> mlua::Result<Self> {
-        lua.from_value_with(value, DeserializeOptions::new().deny_unsupported_types(false)).map(Self)
+        let refused = |why: String| {
+            mlua::Error::runtime(format!(
+                "a register holds only data that JSON can keep (tables, texts, numbers and booleans): {why}"
+            ))
+        };
+        lists_only(&value, &mut Vec::new()).map_err(refused)?;
+        lua.from_value(value).map(Self).map_err(|err| refused(err.to_string()))
+    }
+}
+
+/// An error for each table in `value` that JSON would not keep as it is:
+/// a table that holds itself, and a table with number keys that is not
+/// a list (JSON would drop the keys after a gap). `inside` holds the
+/// tables that hold `value`.
+fn lists_only(value: &LuaValue, inside: &mut Vec<LuaTable>) -> Result<(), String> {
+    let LuaValue::Table(table) = value else { return Ok(()) };
+    if inside.contains(table) {
+        return Err("a table holds itself".to_owned());
+    }
+    let (mut numbers, mut largest, mut others) = (0_i64, 0_i64, 0_usize);
+    inside.push(table.clone());
+    for pair in table.pairs::<LuaValue, LuaValue>() {
+        let (key, item) = pair.map_err(|err| err.to_string())?;
+        match whole(&key) {
+            Some(index) => {
+                numbers += 1;
+                largest = largest.max(index?);
+            }
+            None => others += 1,
+        }
+        lists_only(&item, inside)?;
+    }
+    inside.pop();
+    if numbers > 0 && (largest != numbers || others > 0) {
+        return Err("a table has number keys and is not a list from 1 with no gap".to_owned());
+    }
+    Ok(())
+}
+
+/// The whole number that `key` is, if it is one.
+fn whole(key: &LuaValue) -> Option<Result<i64, String>> {
+    match *key {
+        LuaValue::Integer(index) => Some(Ok(index)),
+        LuaValue::Number(number) if number.fract() == 0.0 && number.abs() < 2_f64.powi(53) => Some(Ok(number as i64)),
+        LuaValue::Number(_) => Some(Err("a table has a key that is not a whole number".to_owned())),
+        _ => None,
     }
 }
 
@@ -112,5 +158,32 @@ functions! {
     fn change_set(_, sh, change: Data<Change>) -> () {
         with_registers(&sh, |registers| registers.set_change(change.0));
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use mlua::{FromLua, Lua};
+
+    use super::RegisterValue;
+
+    fn from(lua: &Lua, code: &str) -> mlua::Result<RegisterValue> {
+        RegisterValue::from_lua(lua.load(code).eval()?, lua)
+    }
+
+    #[test]
+    fn a_value_that_json_cannot_keep_is_an_error_with_a_message() {
+        let lua = Lua::new();
+        let cases = [
+            ("a function", "return { kind = 'parts', f = function() end }"),
+            ("a table in itself", "local t = { kind = 'parts' } t.me = t return t"),
+            ("numbers as keys that are not a list", "return { kind = 'parts', rows = { [1] = 1, [5] = 5 } }"),
+            ("a text that is not UTF-8", "return { kind = 'keys', keys = '\\255' }"),
+        ];
+        for (name, code) in cases {
+            let err = from(&lua, code).expect_err(name).to_string();
+            assert!(err.contains("a register holds only data that JSON can keep"), "{name}: {err}");
+        }
+        assert!(from(&lua, "return { kind = 'parts', parts = { { name = 'A' } } }").is_ok(), "plain data");
     }
 }

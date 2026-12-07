@@ -5568,21 +5568,6 @@
     ],
     "type": "object"
   },
-  "Naming": {
-    "description": "A binding that waits for one more key, which it takes as a name (`q`\nand `@` take the name of a register).",
-    "properties": {
-      "id": {
-        "description": "The number of the binding.",
-        "format": "uint32",
-        "minimum": 0,
-        "type": "integer"
-      }
-    },
-    "required": [
-      "id"
-    ],
-    "type": "object"
-  },
   "Native": {
     "description": "What Lua says of the focused view of a seat, when the kernel can take\nits keys.",
     "properties": {
@@ -11029,17 +11014,6 @@
           "type": "string"
         },
         "type": "array"
-      },
-      "naming": {
-        "anyOf": [
-          {
-            "$ref": "#/$defs/Naming"
-          },
-          {
-            "type": "null"
-          }
-        ],
-        "description": "The binding of the keys waits for the key that names its register."
       },
       "naming_register": {
         "description": "`\"` waits for the name of a register.",

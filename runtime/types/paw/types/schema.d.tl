@@ -1332,10 +1332,6 @@ local record schema
     start: number
   end
 
-  record Naming
-    id: integer
-  end
-
   record Native
     hint_delay: number
     master: integer
@@ -2205,7 +2201,6 @@ local record schema
     count: integer
     hint_at: number
     keys: {string}
-    naming: Naming
     naming_register: boolean
     operator: Waiting
     register: string
@@ -2483,7 +2478,6 @@ local record schema
     type ModifierScope = ModifierScope
     type MouseInput = MouseInput
     type NameHit = NameHit
-    type Naming = Naming
     type Native = Native
     type NestExported = NestExported
     type NestHostRow = NestHostRow

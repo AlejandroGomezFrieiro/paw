@@ -1978,13 +1978,6 @@ local record schema
     start: number
   end
 
-  --- A binding that waits for one more key, which it takes as a name (`q`
-  --- and `@` take the name of a register).
-  record Naming
-    --- The number of the binding.
-    id: integer
-  end
-
   --- What Lua says of the focused view of a seat, when the kernel can take
   --- its keys.
   record Native
@@ -3400,8 +3393,6 @@ local record schema
     hint_at: number
     --- The keys of the binding so far.
     keys: {string}
-    --- The binding of the keys waits for the key that names its register.
-    naming: Naming
     --- `"` waits for the name of a register.
     naming_register: boolean
     --- The operator that waits for a motion or a text object.
@@ -3747,7 +3738,6 @@ local record schema
     type ModifierScope = ModifierScope
     type MouseInput = MouseInput
     type NameHit = NameHit
-    type Naming = Naming
     type Native = Native
     type NestExported = NestExported
     type NestHostRow = NestHostRow
