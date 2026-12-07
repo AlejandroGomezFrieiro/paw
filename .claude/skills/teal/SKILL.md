@@ -55,7 +55,7 @@ extension loader checks each file alone, without the types of the runtime, and
 gives no message: `:checkhealth teal` and `tools/tlcheck.sh` give the errors.
 An `is` on a type of another module makes the loader compile with the types:
 in an extension, test a type of the file or call a function of the other
-module (`juce.blob(v)`); `tools/tlcheck.sh` fails on it.
+module (`juce.blob(v)`). `tools/tlcheck.sh` fails on it.
 
 ## One set of rules for the check
 
