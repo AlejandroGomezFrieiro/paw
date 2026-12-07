@@ -29,7 +29,7 @@ local GLYPHS: {string} = {
 }
 
 --- The options whose change the description shows.
-local SHOWN: {string: boolean} = {ascii = true, wave_scale = true}
+local SHOWN: {string} = {"ascii", "wave_scale"}
 
 --- The arrange view as data: a row for each part, with its number, its
 --- color, its name, its states, its volume and its clips along time, and
@@ -64,14 +64,6 @@ end
 local description = describe()
 view.define("arrange", description)
 
-events.on(
-  options.changed,
-  function(event: options.Changed)
-    if SHOWN[event.name] then
-      view.define("arrange", describe())
-    end
-  end,
-  {names = {"ascii"}}
-)
+events.on(options.changed, function() view.define("arrange", describe()) end, {names = SHOWN})
 
 return description
