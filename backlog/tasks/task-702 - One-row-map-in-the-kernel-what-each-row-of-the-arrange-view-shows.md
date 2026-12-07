@@ -3,10 +3,10 @@ id: TASK-702
 title: >-
   Arrange in Rust to the end: one row map, kernel overlays, and the Lua arrange
   render goes
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-07T13:49:00Z'
-updated_date: '2026-12-07T13:51:00Z'
+updated_date: '2026-12-07T15:55:00Z'
 labels:
   - agent:builder
 milestone: m-23
@@ -45,4 +45,6 @@ The painter (painter/body.rs declines a row open in place) and the key fast path
 
 <!-- SECTION:NOTES:BEGIN -->
 12-07 bundle: absorbs TASK-690 (kernel overlays), TASK-647 (the Lua arrange render and clip layers go) and TASK-691 (a harder parity test: dropped, golden screen tests in Rust replace the parity with Lua once the Lua render goes). Order: plan reviewed first, then row map, overlays, then the Lua render goes. TASK-663 (Rust end of a turn) follows this bundle.
+
+12-07: plan approved (5 steps, 3 split in 3a and 3b; each step its own run and merge). Step 1 building. ADR 0151 proposed, accepted after 685 merges.
 <!-- SECTION:NOTES:END -->

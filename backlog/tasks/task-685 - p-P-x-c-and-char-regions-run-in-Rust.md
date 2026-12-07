@@ -4,7 +4,7 @@ title: p, P, x, c and char regions run in Rust
 status: In Progress
 assignee: []
 created_date: '2026-12-07T04:08:00Z'
-updated_date: '2026-12-07T14:41:00Z'
+updated_date: '2026-12-07T15:43:00Z'
 labels:
   - agent:builder
 milestone: m-23
@@ -51,4 +51,10 @@ From the Rust operators (ADR 0139): d and y on whole parts run in the kernel; p 
 12-07 round 3 (3eb0c20): lens replaces shift_of; InPlace carries the block clip; 4 new rows. Narrow re-review spawned.
 
 12-07 re-review: round 4 (one lens at the cursor for each edit; no lens = no edit + a message; clamp to the block). Last round on the in-place path; TASK-702 replaces it.
+
+12-07 round 4 (c1b20ee): one lens at the cursor; no block = no edit + a message; clamp. Narrow check spawned (hard = silent wrong edits only).
+
+12-07 narrow check: one hard (Lua motions and operators on a part open in place edit the wrong beats; old on main) -> refuse with a warning; round 5.
+
+12-07 round 5 (0cbedf8): Lua keys on a part in place refused with a warning. Ready to merge (after 703, 682).
 <!-- SECTION:NOTES:END -->

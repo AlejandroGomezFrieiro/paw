@@ -3,10 +3,10 @@ id: TASK-703
 title: >-
   The hand-kept counts of the api areas and the MCP reference come from the
   files
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-07T13:51:00Z'
-updated_date: '2026-12-07T14:11:00Z'
+updated_date: '2026-12-07T16:04:00Z'
 labels:
   - agent:worker
 milestone: m-23
@@ -41,4 +41,6 @@ crates/paw-core/src/api/mod.rs (areas) and crates/paw-mcp/src/reference.rs (API)
 
 <!-- SECTION:NOTES:BEGIN -->
 12-07: built (de5dd49), reviewed by the orchestrator (small); merge-b31 merge-check running.
+
+On main in merge 2f442029f96d2 (2026-12-07), set Done by tools/board-sync.sh.
 <!-- SECTION:NOTES:END -->
