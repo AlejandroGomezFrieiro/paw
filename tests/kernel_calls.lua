@@ -66,12 +66,37 @@ test("a listener of key.pre makes each key a call of the key", function()
   eq(heard, 2, "the listener heard each key")
 end)
 
-test("a jump that the kernel runs goes on the jump list", function()
+test("G, <C-o> and <C-i> walk the jump list in the kernel with no call of the key", function()
+  song()
+  local calls = T.input("G<C-o>", { one_turn = true })
+  eq({ calls.key, paw.cursor.part().name }, { 0, "A" }, "<C-o> went back to where G jumped from")
+  eq(T.input("<C-i>").key, 0, "<C-i> runs in the kernel too")
+  eq(paw.cursor.part().name, "C", "<C-i> went forward to where G went")
+end)
+
+test("<C-o> through the kernel goes where the <C-o> of Lua goes", function()
+  for _, case in ipairs({
+    { { "jVjzn", "G", "zw", "<C-o>" }, "C", 2, "<C-o> after zw goes back into the scope of B and C" },
+    { { "j", "G", "k", "dd", "<C-o>" }, "C", 2, "<C-o> to a part that is gone stays on the part" },
+  }) do
+    song()
+    for _, keys in ipairs(case[1]) do
+      T.input(keys)
+    end
+    eq({ paw.cursor.part().name, #paw.scope.parts() }, { case[2], case[3] }, case[4])
+  end
+end)
+
+test("a second seat has a jump list of its own", function()
   song()
   T.input("G")
-  eq(paw.cursor.part().name, "C", "G went to the last part")
-  T.input("<C-o>")
-  eq(paw.cursor.part().name, "A", "<C-o> went back to where G jumped from")
+  local before = #paw.keymap.jumps()
+  paw.seats.open(31, "window")
+  T.after(function() paw.seats.close(31, "window") end)
+  eq(#paw.seats.within(31, paw.keymap.jumps), 0, "the new seat starts with no jump")
+  paw.seats.within(31, paw.keymap.push_jump)
+  eq(#paw.seats.within(31, paw.keymap.jumps), 1, "the jump went on the list of the new seat")
+  eq(#paw.keymap.jumps(), before, "and left the list of the instance")
 end)
 
 test("a key that waits in the kernel draws the keys that can follow it when the hint is due", function()

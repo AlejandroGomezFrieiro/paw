@@ -1506,6 +1506,20 @@ local record schema
     undo: Undo
   end
 
+  --- A place on a jump list, as its view gives it (`grid.mark`), with the
+  --- scope of the window. Two places are the same when each field is.
+  record JumpPlace
+    --- The beat, for a view whose columns are beats.
+    beat: number
+    --- The parts of the place that only its view reads, in order.
+    cells: {number | string}
+    --- The scope of the window at the place, outermost first. Empty: the
+    --- song.
+    levels: {ScopeLevel}
+    --- The part, for a view whose rows are parts.
+    part: integer
+  end
+
   --- How many times the kernel called each entry point of
   --- `paw._kernel`, and how many change events it gave to Lua.
   record KernelCalls
@@ -1998,8 +2012,14 @@ local record schema
     rows: {integer}
     --- The scopes of the bindings, from the most specific (`paw.keymap.scopes`).
     scopes: {string}
+    --- The name of the view: its jump list takes the jumps of the
+    --- built-in actions.
+    view: string
     --- A key that only waits draws the whole screen, not only its lines.
     wait_draws_all: boolean
+    --- The window whose scope the view shows: the places of its jump list
+    --- keep the scope.
+    window: integer
   end
 
   --- What an export wrote, for the Lua side and its message.
@@ -3706,6 +3726,7 @@ local record schema
     type HarmonySongNote = HarmonySongNote
     type HeardLanes = HeardLanes
     type Joins = Joins
+    type JumpPlace = JumpPlace
     type KernelCalls = KernelCalls
     type KeyChange = KeyChange
     type KindInfo = KindInfo

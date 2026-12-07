@@ -3,9 +3,10 @@ id: TASK-688
 title: >-
   The arrange RowPainter draws the head of a part row in Rust, the same cells as
   Lua
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-07T05:27:00Z'
+updated_date: '2026-12-07T07:52:00Z'
 labels:
   - agent:builder
 milestone: m-23
@@ -31,3 +32,13 @@ Port heads.tl, heads/pieces.tl and the hue groups of a part row to a Rust RowPai
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Start from commit c249460 of branch task-646-arrange-painter (the part revision: session/document/revisions.rs, paw.api.part_revision, tests/model.lua); take its code and test, not its doc edits (they describe the hybrid looks that were not merged). The key of the row cache holds the row index and a song revision too (solo dims other parts; a delete renumbers rows). ADR 0140 (pending-arch) is the decided design.
+
+12-07: built (5fe7723, 604f985); report in; under review.
+
+12-07 review: sent back once (a held peak is drawn as MeterOff after a stop; a second copy of fit; the Lua parity test misses sends, automation, arm, narrow/wide, ascii, cut and wide names; device edits raise the song revision; a closed fold is not declined).
+<!-- SECTION:NOTES:END -->

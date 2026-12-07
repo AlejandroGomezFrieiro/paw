@@ -14,7 +14,7 @@ use crate::keymap::{
     Target, Typing, part_of, parts_words, set_part, settle,
 };
 use crate::model::Id;
-use crate::view_state::{AutoName, AutoPlace, Cursor, SeatId, beat_of};
+use crate::view_state::{AutoName, AutoPlace, Cursor, beat_of};
 
 use super::Shared;
 use super::typed::{Data, Many};
@@ -31,30 +31,36 @@ fn plan(sh: &Shared, action: Action, count: Option<u32>, native: &Native) -> Opt
     Some((Cursor { part: part_of(before, project), ..before }, moved.cursor))
 }
 
-/// Put the cursor of `seat` where a planned action goes. With `jump`, the
-/// place before it goes on the jump list.
-fn apply(sh: &Shared, seat: SeatId, (from, to): (Cursor, Cursor), jump: bool) {
+/// Run the built-in action `action` `count` times in the view that
+/// `native` describes. With `jump`, the place before a motion goes on the
+/// jump list of the view. Gives false when the kernel cannot run it: the
+/// cursor is on no row of the view, or a walk of the jump list goes to a
+/// place that needs Lua.
+fn act(sh: &Shared, action: Action, count: Option<u32>, native: &Native, jump: bool) -> bool {
+    if let Some(steps) = action.jump_steps(count) {
+        return super::jumps::walk(sh, native, steps);
+    }
+    let Some((from, to)) = plan(sh, action, count, native) else { return false };
     if jump {
-        sh.keymap.borrow_mut().seats.jumped(seat, from);
+        super::jumps::jumped(sh, native, from);
     }
     super::view_state::put_cursor(sh, to);
+    true
 }
 
 /// Run the built-in action `action` with the count that waits for the seat
 /// whose turn it is, with the shape of the view that Lua gave for the seat
 /// at the end of the last turn. With `jump`, the place before it goes on
 /// the jump list. Gives false when the kernel cannot run it: Lua has no
-/// shape for the seat, or the cursor is on no row of it.
+/// shape for the seat, or [`act`] cannot.
 pub(crate) fn run_action(sh: &Shared, action: Action, jump: bool) -> bool {
     let seat = sh.view_state.borrow().seat();
-    let planned = {
+    let (count, native) = {
         let keymap = sh.keymap.borrow();
         let count = keymap.seats.typing(seat).and_then(|typing| typing.count);
-        keymap.seats.native(seat).and_then(|native| plan(sh, action, count, native))
+        (count, keymap.seats.native(seat).cloned())
     };
-    let Some(planned) = planned else { return false };
-    apply(sh, seat, planned, jump);
-    true
+    native.is_some_and(|native| act(sh, action, count, &native, jump))
 }
 
 /// What an operator asks of Lua: the operator runs one time with the
@@ -305,23 +311,11 @@ functions! {
         let seat = sh.view_state.borrow().seat();
         Ok(sh.keymap.borrow_mut().seats.take_done(seat))
     }
-    /// Take the places that the built-in actions of the seat whose turn
-    /// it is jumped from, oldest first.
-    fn keymap_jumps_take(_, sh) -> Vec<Cursor> {
-        let seat = sh.view_state.borrow().seat();
-        Ok(sh.keymap.borrow_mut().seats.take_jumps(seat))
-    }
     /// Run the built-in action of the command `name` `count` times in the
     /// view that `native` describes, now. Gives false when the kernel has
     /// no such action, `native` is nil, or the cursor is on no row of the
     /// view: then the command runs it. The kernel does not keep `native`.
     fn action_run(_, sh, name: String, count: Option<u32>, native: Option<Data<Native>>) -> bool {
-        let planned = Action::named(&name).zip(native).and_then(|(action, native)| plan(&sh, action, count, &native.0));
-        let ran = planned.is_some();
-        if let Some(planned) = planned {
-            let seat = sh.view_state.borrow().seat();
-            apply(&sh, seat, planned, false);
-        }
-        Ok(ran)
+        Ok(Action::named(&name).zip(native).is_some_and(|(action, native)| act(&sh, action, count, &native.0, false)))
     }
 }

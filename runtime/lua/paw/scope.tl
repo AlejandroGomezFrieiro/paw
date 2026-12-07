@@ -437,6 +437,18 @@ function M.levels(win: Window): {types.ScopeLevel}
   return levels_of(shown(win))
 end
 
+--- The levels of the scope `s` as plain data, outermost first, and empty
+--- for the song: the form that the kernel keeps.
+function M.levels_of(s: Scope): {types.ScopeLevel}
+  return levels_of(s)
+end
+
+--- The scope that `levels` (as `levels_of` gives them) make, or nil for
+--- the song.
+function M.chain(levels: {types.ScopeLevel}): Scope
+  return chain_of(levels)
+end
+
 --- The scope a window shows, or nil for the song: the window given, else
 --- the window being drawn, else the current one. A level whose group,
 --- part or region is gone is left out.

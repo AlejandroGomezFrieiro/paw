@@ -127,7 +127,7 @@ local record M
   mode_changed: events.Event<ModeChanged>
   insert_once: function(?function(boolean))
   inserting: function(): boolean
-  jump_serial: integer
+  jump_serial: function(): integer
   motion_for: Map
   reach: Reach
   screen_kept: boolean
@@ -145,7 +145,7 @@ local record M
   jump: function(n: integer)
   change: function(n: integer)
   changes: function(view?: string): marks.Places
-  jumps: function(view?: string): marks.Places
+  jumps: function(view?: string): {marks.Place}
   goto_mark: function(name: string)
   grid: function(): contracts.Grid
   set_auto: function(name: string, place: marks.Place)

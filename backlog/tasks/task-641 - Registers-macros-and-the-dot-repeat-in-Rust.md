@@ -1,10 +1,10 @@
 ---
 id: TASK-641
 title: Registers, macros and the dot repeat in Rust
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-06T07:58:00Z'
-updated_date: '2026-12-06T09:15:00Z'
+updated_date: '2026-12-07T07:11:00Z'
 labels:
   - agent:builder
 milestone: m-23
@@ -42,4 +42,10 @@ D2b of the plan of TASK-617 (ADR 0127, Rust draws and Lua describes). Size M. Re
 
 <!-- SECTION:NOTES:BEGIN -->
 12-06 triage: take TASK-355 (each action declares how it joins dot repeat and undo) into this ticket.
+
+TASK-355 was done in TASK-642 (the Joins type on each binding); 641 reads Joins for . and macros. ADR 0139 says the Done record carries the register and the keys for .
+
+12-07: built (2 commits, +1293/-320); report in; under review.
+
+12-07 review: sent back once (no real-key test through the kernel into a Lua command such as "aP and @:; "A append; large counts; setreg error for values JSON cannot hold; one u after a macro; ADR 0143 notes).
 <!-- SECTION:NOTES:END -->

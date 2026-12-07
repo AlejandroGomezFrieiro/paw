@@ -114,6 +114,47 @@ test("shada: a bad automatic mark in the file is left out and the others come ba
   eq(table.concat(names, " "), "[@4", "only the mark with a good name and a beat")
 end)
 
+test("shada: the jump list comes with the project", function()
+  keeping(function()
+    T.three_clips()
+    paw.add_part({ name = "U" })
+    local path = dir .. "/jumps"
+    paw.project.save(path)
+    paw.project.load(path)
+    paw.flush()
+    paw.ui.focus("arrange")
+    keys("wG0")
+    paw.project.save(path)
+    paw.project.new()
+    paw.flush()
+    eq(#paw.keymap.jumps("arrange"), 0, "another project has no jump")
+    paw.project.load(path)
+    paw.flush()
+    keys("<C-o>")
+    eq(here(), "1@4", "<C-o> goes back to where G jumped from")
+  end)
+end)
+
+test("shada: a bad place of a jump list in the file is left out and the others come back", function()
+  T.fresh()
+  paw.keymap.shada_set_project({
+    jumps = {
+      arrange = { { beat = "x" }, { beat = 4, part = 1.5 }, { levels = { { kind = "nothing" } } }, {}, { beat = 2 } },
+      mixer = 5,
+      pianoroll = { a = { beat = 1 } },
+    },
+  })
+  local beats = {}
+  for _, place in ipairs(paw.keymap.jumps("arrange")) do
+    beats[#beats + 1] = tostring(place.beat)
+  end
+  eq(
+    { beats, #paw.keymap.jumps("mixer"), #paw.keymap.jumps("pianoroll") },
+    { { "2" }, 0, 0 },
+    "only the place with a good beat, and no list that is no list"
+  )
+end)
+
 test("shada: a project gets its cursor back after moves in time only", function()
   keeping(function()
     T.three_clips()

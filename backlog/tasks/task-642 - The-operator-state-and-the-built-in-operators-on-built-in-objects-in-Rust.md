@@ -1,10 +1,10 @@
 ---
 id: TASK-642
 title: The operator state and the built-in operators on built-in objects in Rust
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-06T07:58:00Z'
-updated_date: '2026-12-07T02:19:00Z'
+updated_date: '2026-12-07T06:13:00Z'
 labels:
   - agent:builder
 milestone: m-23
@@ -47,4 +47,6 @@ D2c of the plan of TASK-617 (ADR 0127, Rust draws and Lua describes). Size L. Re
 From the review of TASK-639 and TASK-640: in the arrange view `]z` runs the eager `]` (the pan, role second+) and the keymap takes it back with an undo when `z` comes (an edit and its undo for a key that only changes the view). Decided: `]` waits for the next key only when a longer binding exists in the current scope (Vim timeout). Guard: `]z` with no listener gives 0 change events. Also: a Rust operator that moves the things of a selection set updates their refs in the kernel's set.
 
 From the merge of the Rust selection (ADR 0132): a Rust operator that moves the things of a set must update their refs, as paw.selection.update does for the points of a lane.
+
+Merged as a part (12-07 batch): operator state in the kernel, d and y on parts in Rust, Joins. The rest moved: TASK-685 (p x c, char regions), TASK-686 (the roll), TASK-684 (the [ ] keys, owner question).
 <!-- SECTION:NOTES:END -->
