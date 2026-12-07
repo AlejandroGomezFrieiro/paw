@@ -278,7 +278,7 @@ fn a_zoom_belongs_to_one_window_of_one_seat() {
 }
 
 #[test]
-fn a_horizontal_zoom_belongs_to_one_seat_and_to_the_options_of_one_lua_state() {
+fn a_horizontal_zoom_belongs_to_one_seat_until_a_new_lua_state() {
     let mut states = ViewStates::default();
     states.set_columns(BeatColumns::new(8.0));
     states.enter(3);
