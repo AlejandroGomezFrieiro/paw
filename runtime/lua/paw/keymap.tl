@@ -619,6 +619,9 @@ local function plain_command(map: Map): string
   if not (rhs is string) or map.char or map.nowait or map.record or map.operator or map.object then
     return nil
   end
+  if map.role == "second+" or map.role == "second-" then
+    return nil
+  end
   return rhs
 end
 
@@ -846,9 +849,10 @@ end
 --- not repeat the mapping. `nowait = true` makes a key that also starts
 --- longer mappings run at once, without the wait for more keys.
 ---
---- A key that also starts longer mappings (`]` before `]g`) waits for the
---- next key. It runs when no longer mapping follows, or after
---- `paw.opt.timeoutlen`, as in Vim.
+--- Each key with `role` "second+" or "second-" (the `[` and `]` of a view)
+--- does so. The same key again is a second press. Another key soon after
+--- it that makes a longer mapping (`]g`, `]q`) takes back its change and runs
+--- that mapping. On a selection, the selection opens again for that mapping.
 function M.set(lhs: string, rhs: Rhs, opts?: MapOptions)
   opts = opts or {}
   local default: {Mode} = opts.motion and {"n", "x", "o"} or {"n"}
@@ -1957,8 +1961,8 @@ local function command_start(key: string): boolean
   return false
 end
 
--- A key that may also start longer mappings runs at once (`nowait`): the
--- wait is only for a key that makes a longer one.
+-- A key that may also start longer mappings runs at once (`nowait`, or the
+-- second value keys): the wait is only for a key that makes a longer one.
 -- Its change is a step of its own, so that one undo takes it back.
 local function run_eager(key: string, exact: Map)
   api.undo_checkpoint()
@@ -2080,7 +2084,8 @@ handle = function(key: string)
     -- Wait for the rest. Only when what was typed is a mapping already does
     -- the wait end by itself, in favour of that one; a bare prefix stays
     -- until it is finished or Escape drops it.
-    if exact and #pending == 1 and M.mode ~= "o" and not exact.char and exact.nowait then
+    local second = exact and (exact.role == "second+" or exact.role == "second-")
+    if exact and #pending == 1 and M.mode ~= "o" and not exact.char and (exact.nowait or second) then
       return run_eager(key, exact)
     end
     if exact then

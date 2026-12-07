@@ -497,6 +497,7 @@ end
 --- the engine (docs/reference/the-order-of-a-turn.md): with the time limit
 --- on the handlers it runs.
 function K.close_turn()
+  paw.limit.guard("the commands of the kernel", paw.keymap.take_done)
   paw.limit.guard("an event handler", deliver)
   -- Hooks first: `edit.before` may take the turn back, and the scenes
   -- sent after it must show what stayed.

@@ -437,7 +437,6 @@ test(
     eq(node().gain, -3, "Ctrl-x with a count")
     keys("u")
     keys("]")
-    T.advance(paw.opt.timeoutlen)
     eq({ node().pan, said() }, { 0.1, "Duo/Room: pan +0.10" }, "] pans it right")
     keys("u")
     eq(node().pan, 0, "u centres it")

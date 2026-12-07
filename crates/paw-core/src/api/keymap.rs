@@ -172,8 +172,10 @@ fn on_parts(sh: &Shared, builtin: Operator, binding: &Binding, region: Region, n
     if builtin == Operator::Yank {
         return Done { register, message, ..Done::default() };
     }
+    let seat = sh.view_state.borrow().seat();
+    sh.keymap.borrow_mut().seats.forget_parts(seat, &parts);
     let left: Vec<Id> = native.parts.iter().copied().filter(|part| !parts.contains(part)).collect();
-    if let Some(part) = settle(region.r0, &left) {
+    if let Some(part) = settle(region.r0, &left).or(native.master) {
         set_part(&mut at, part);
         super::view_state::put_cursor(sh, at);
     }

@@ -83,7 +83,6 @@ test("+ and ] change the main and the second value of an entry, each one undo st
   eq(recipe(clip):match("quantize[^\n]*"), "quantize strength=61% grid=1/16", "+ raises the strength")
   eq(said(), "riff: quantize strength 61%", "the message")
   keys("]")
-  T.advance(paw.opt.timeoutlen)
   eq(recipe(clip):match("quantize[^\n]*"), "quantize strength=61% grid=1/8", "] doubles the grid")
   keys("uu")
   eq(recipe(clip):match("quantize[^\n]*"), "quantize strength=60% grid=1/16", "two undo steps")

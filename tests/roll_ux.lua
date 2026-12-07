@@ -1336,7 +1336,6 @@ test("roll stack: \\m steps the looks, and the look played refuses each edit wit
   for _, key in ipairs({ "+", "]", "dd", "x", "i<Esc>", "<C-w>j+" }) do
     paw.ui.message.text = ""
     T.keys(key)
-    T.advance(paw.opt.timeoutlen)
     eq(stored(s.verse), before, key .. " changes no note")
     eq(paw.ui.message.text:find(refusal, 1, true) ~= nil, true, key .. " says why")
   end

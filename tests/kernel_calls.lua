@@ -217,11 +217,15 @@ test("a key that changes the scope gives Lua its event only when a listener of s
     return { T.input("]z").events, T.input("zw").events }
   end
   local quiet = next_then_up()
-  eq(quiet, { 0, 0 }, "]z and zw with no listener: ] waits for z, and pans nothing")
+  eq(quiet[2], 0, "zw with no listener")
   local heard = {}
   local handle = paw.on("scope.changed", function(scope) heard[#heard + 1] = scope end)
   T.after(function() paw.off(handle) end)
-  eq(next_then_up(), { 1, 1 }, "]z and zw with a listener: one event each")
+  eq(
+    next_then_up(),
+    { quiet[1] + 1, 1 },
+    "]z and zw with a listener: one event more each, over the pan of the eager ] that z takes back"
+  )
   eq(heard[2].levels[1].id, parts[2].id, "]z: the window shows the next part")
   eq(#heard[3].levels, 0, "zw: the window shows the song")
 end)
@@ -236,26 +240,38 @@ test("a move of the cursor is no undo step", function()
   eq(paw.cursor.beat, beat, "and the cursor stayed")
 end)
 
-test("dd on a part runs in the kernel, fills the register, and u puts the part back", function()
+test("dd on a part runs in the kernel with no call into Lua", function()
   local parts = song()
+  parts[1]:add_device("delay")
+  parts[1].sends = { { target = parts[2].id, level = -6 } }
+  api.undo_checkpoint()
   local calls = T.input("dd")
   eq({ calls.key, calls.operator or 0 }, { 0, 0 }, "dd made no call into Lua")
   eq({ #paw.parts(), paw.cursor.part().name }, { 2, "B" }, "A went, and the cursor is on the part after it")
   local reg = paw.keymap.getreg()
   eq({ reg.kind, #reg.parts, reg.parts[1].name, #reg.parts[1].clips }, { "parts", 1, "A", 2 }, "the register holds A")
-  eq(paw.messages.last_text.info, "deleted part A", "dd said what it took")
+  eq(paw.messages.last_text.info, "deleted part A", "dd says what it took")
   T.input("u")
-  eq({ #paw.parts(), paw.parts()[1].name, #parts[1]:clips() }, { 3, "A", 2 }, "one u put A back with its clips")
+  local back = paw.parts()[1]
+  eq(
+    { #paw.parts(), back.name, #back:clips(), #back:devices(), #back.sends },
+    { 3, "A", 2, 1, 1 },
+    "one u puts A back with its clips, its device and its send"
+  )
 end)
 
 test("a key after a command of the kernel in the same turn sees what the command did", function()
+  song()
   for _, case in ipairs({
-    { "dd.", 1, ". deleted the next part too" },
-    { "2yyP", 5, "2yy filled the register that P pasted" },
+    { "ggdd.", 1, "C", ". deleted the next part too" },
+    { "gg2yyP", 5, nil, "2yy filled the register that P pasted" },
+    { "ggddk", 2, "B", "k after dd stays on the first part that is left" },
+    { "ggjddkj", 2, "C", "k and j after dd move over the parts that are left" },
+    { "Gdddd", 1, "A", "the second dd deletes the part that the first left the cursor on" },
   }) do
-    song()
     T.input(case[1], { one_turn = true })
-    eq(#paw.parts(), case[2], case[3])
+    eq({ #paw.parts(), case[3] and paw.cursor.part().name }, { case[2], case[3] }, case[1] .. ": " .. case[4])
+    T.input("u")
   end
 end)
 

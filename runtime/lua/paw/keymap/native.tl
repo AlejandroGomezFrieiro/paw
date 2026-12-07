@@ -9,8 +9,7 @@
 --- the kernel (`paw.keymap.dispatch`).
 ---
 --- It also puts the places that the built-in actions jumped from on the
---- jump list, and takes what the commands of the kernel left to Lua
---- (`paw.keymap.take_done`).
+--- jump list.
 ---
 --- Written in Teal (paw/lang.tl): the build compiles it to Lua.
 local api = require("paw.api")
@@ -94,7 +93,6 @@ end
 --- can do with the next keys of the seat.
 function M.turn()
   take_jumps()
-  keymap.take_done()
   api.keymap_native(keymap.kernel_may_take() and M.shape() or nil)
 end
 

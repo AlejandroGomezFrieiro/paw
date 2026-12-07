@@ -84,7 +84,6 @@ fn described() -> (Map<String, Value>, Vec<crate::api::Signature>) {
     generator.subschema_for::<crate::session::RenderBaked>();
     generator.subschema_for::<crate::session::FreezeState>();
     generator.subschema_for::<paw_scene::surface::Surface>();
-    // What the kernel gives `paw.keymap.operate` (`K.operator`).
     generator.subschema_for::<crate::api::Operate>();
     (generator.take_definitions(true), functions)
 }

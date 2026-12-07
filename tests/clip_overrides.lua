@@ -149,7 +149,6 @@ test("in a transposed copy, a note the transpose takes above 127 leaves the plac
   api.undo_checkpoint()
   roll_on(copy, "G4", 2)
   keys("]")
-  T.advance(paw.opt.timeoutlen)
   local velocities = {}
   for i, n in ipairs(api.clip_notes(copy.id)) do
     velocities[i] = n.pitch .. "/" .. n.velocity

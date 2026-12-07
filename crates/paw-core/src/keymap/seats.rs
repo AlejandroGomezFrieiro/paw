@@ -64,7 +64,6 @@ pub(crate) struct Waiting {
     binding: Rc<Binding>,
 }
 
-
 /// The keys that a seat typed and that wait in the kernel: a count, then
 /// the keys of a binding that waits for more keys.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, JsonSchema)]
@@ -194,6 +193,16 @@ impl Seats {
             Some(native) => self.native.insert(seat, native),
             None => self.native.remove(&seat),
         };
+    }
+
+    /// Take the parts `gone` out of the rows of `seat`, in the order that
+    /// stays, so that the next key of the turn finds the rows of the view
+    /// after a command of the kernel removed them.
+    pub(crate) fn forget_parts(&mut self, seat: SeatId, gone: &[Id]) {
+        if let Some(native) = self.native.get_mut(&seat) {
+            native.rows.retain(|part| !gone.contains(part));
+            native.parts.retain(|part| !gone.contains(part));
+        }
     }
 
     /// What Lua said the kernel can do with the keys of `seat`.
