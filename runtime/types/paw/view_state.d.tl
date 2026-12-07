@@ -6,8 +6,14 @@ local enum ZoomRows
   "lane_rows"
   "key_rows"
 end
+local record OpenRows
+  lanes: {integer: boolean}
+  takes: {integer: boolean}
+  in_place: {integer: integer}
+end
 local record M
   type ZoomRows = ZoomRows
+  type OpenRows = OpenRows
   cursor: function(): integer, integer, integer, integer, integer, integer
   set_cursor: function(c: types.Cursor)
   scroll: function(window: integer, view: integer): number, integer
@@ -19,6 +25,11 @@ local record M
   set_zoom: function(window: integer, z: types.VZoom)
   columns: function(): number
   set_columns: function(per_beat: number)
+  folds: function(window: integer): types.WindowFolds
+  set_folds: function(window: integer, f: types.WindowFolds)
+  open_rows: function(): OpenRows
+  set_open: function(kind: types.OpenKind, part: integer, on: boolean)
+  set_in_place: function(row: integer, nest: integer)
 end
 
 return M

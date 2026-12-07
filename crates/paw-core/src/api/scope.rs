@@ -1,7 +1,8 @@
 //! `paw.api`: the scope of each window that the kernel keeps
 //! (`crate::view_state`). `paw.scope` reads and writes it.
 
-use crate::view_state::{ScopeLevel, WindowId};
+use crate::model::Id;
+use crate::view_state::{ScopeLevel, WindowId, parts_of};
 
 use super::typed::Data;
 
@@ -28,6 +29,13 @@ functions! {
         let mut states = sh.view_state.borrow_mut();
         states.start_scope(window, levels.0);
         Ok(states.scope_revision())
+    }
+    /// The parts that the scope `levels` (outermost first, empty for the
+    /// song) shows, in the order of the part list: the parts of its
+    /// innermost subproject, else of the song, that each level inside it
+    /// holds.
+    fn scope_parts(_, sh, levels: Data<Vec<ScopeLevel>>) -> Vec<Id> {
+        Ok(parts_of(&levels.0, &sh.session.borrow().doc.project))
     }
     /// A number that goes up at each change of the scope of a window of any
     /// seat, and when another project opens.

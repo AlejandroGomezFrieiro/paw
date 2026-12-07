@@ -262,6 +262,12 @@ local record schema
     "own"
   end
 
+  --- A kind of row that a part opens under it.
+  enum OpenKind
+    "lanes"
+    "takes"
+  end
+
   --- Who made a binding. A binding of a higher origin wins over a binding
   --- of a lower origin with the same keys, mode and scope.
   enum Origin
@@ -1261,6 +1267,24 @@ local record schema
     values: {TestValue}
   end
 
+  --- A fold of a window: a scope drawn in place, as one row (a group, some
+  --- parts) or one column (a region, a range of time). A range with parts
+  --- is a block: some parts for some bars, in one frame.
+  record Fold
+    --- Whether it is folded now. None for a region: the fold level of the
+    --- window decides.
+    closed: boolean
+    --- The beats of a range.
+    from: number
+    --- The group or the region.
+    id: integer
+    kind: ScopeKind
+    name: string
+    --- The parts of a fold of parts or of a block.
+    parts: {integer}
+    to: number
+  end
+
   --- A MIDI clip with the notes of it that a query found, and the place of
   --- each note in the clip, from 1 (`paw.api.note_find`).
   record FoundNotes
@@ -1525,6 +1549,13 @@ local record schema
     audio: integer
     --- The MIDI lane whose input the strip plays and records.
     midi: integer
+  end
+
+  --- A return row of the arrange view that shows its subproject in place
+  --- (`za`), and the subproject.
+  record InPlaceRow
+    nest: integer
+    row: integer
   end
 
   --- How a binding joins the dot repeat and the undo steps. Lua declares it
@@ -2300,6 +2331,15 @@ local record schema
     as_path: string
     offline: {integer}
     plugins_offline: boolean
+  end
+
+  --- The rows of the arrange view that the instance opens, for each seat
+  --- and window: the parts with their lanes open, the parts with their take
+  --- lanes open, and the return rows open in place.
+  record OpenRows
+    in_place: {InPlaceRow}
+    lanes: {integer}
+    takes: {integer}
   end
 
   --- What an operator asks of Lua: the operator runs one time with the
@@ -3703,6 +3743,13 @@ local record schema
     target: number
   end
 
+  --- The folds of a window, in the order that they were made, and how many
+  --- levels of regions stay open (none: all of them).
+  record WindowFolds
+    folds: {Fold}
+    level: integer
+  end
+
   --- One end of a wire: `{ node = id }`, `{ node = id, port = "pre" }`,
   --- `{ lane = id }`, `{ node = id, param = "gain" }` or `{ device = id,
   --- port = "key" }`.
@@ -3754,6 +3801,7 @@ local record schema
     type Mode = Mode
     type NestMeterMode = NestMeterMode
     type NestTempoMode = NestTempoMode
+    type OpenKind = OpenKind
     type Origin = Origin
     type ParamKind = ParamKind
     type ParamType = ParamType
@@ -3834,6 +3882,7 @@ local record schema
     type DiffCount = DiffCount
     type Done = Done
     type FieldTest = FieldTest
+    type Fold = Fold
     type FoundNotes = FoundNotes
     type FrameGlyphs = FrameGlyphs
     type FrameWindow = FrameWindow
@@ -3854,6 +3903,7 @@ local record schema
     type HarmonyReading = HarmonyReading
     type HarmonySongNote = HarmonySongNote
     type HeardLanes = HeardLanes
+    type InPlaceRow = InPlaceRow
     type Joins = Joins
     type JumpPlace = JumpPlace
     type KernelCalls = KernelCalls
@@ -3908,6 +3958,7 @@ local record schema
     type NotesEdit = NotesEdit
     type ObjectRef = ObjectRef
     type OpenOptions = OpenOptions
+    type OpenRows = OpenRows
     type Operate = Operate
     type PaintHeads = PaintHeads
     type PaintRow = PaintRow
@@ -4002,6 +4053,7 @@ local record schema
     type ViewMark = ViewMark
     type Waiting = Waiting
     type WarpMarker = WarpMarker
+    type WindowFolds = WindowFolds
     type WireEnd = WireEnd
   end
 end

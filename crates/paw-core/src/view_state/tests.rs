@@ -1,4 +1,6 @@
 use super::*;
+use super::folds::Fold;
+use super::scope::ScopeKind;
 
 const BEAT: i64 = TPQ as i64;
 
@@ -244,13 +246,45 @@ fn a_new_lua_state_forgets_the_windows_and_the_seats_and_keeps_the_cursor() {
     assert_eq!(states.seats.keys().copied().collect::<Vec<_>>(), [0], "the seat of the old Lua state");
 }
 
+/// Window 1 with the group 3 folded into its row, and two levels of
+/// regions open.
+fn kit_folded() -> WindowFolds {
+    let kit = Fold { kind: ScopeKind::Group, id: Some(3), parts: None, from: None, to: None, name: None, closed: Some(true) };
+    WindowFolds { folds: vec![kit], level: Some(2) }
+}
+
+/// Each row is an event, and whether the folds of window 1, the open lanes
+/// of part 3 and the row 4 open in place stay after it.
+#[test]
+fn the_folds_stay_with_the_windows_and_the_open_rows_with_the_instance() {
+    type Event = fn(&mut ViewStates);
+    let rows: [(&str, Event, [bool; 3]); 3] = [
+        ("a new seat, with copies of the windows", |s| s.enter(5), [true, true, true]),
+        ("another project", ViewStates::project_loaded, [false, true, true]),
+        ("a new Lua state", ViewStates::lua_started, [false, true, false]),
+    ];
+    for (what, event, want) in rows {
+        let mut states = ViewStates::default();
+        states.set_folds(1, kit_folded());
+        states.set_open(OpenKind::Lanes, 3, true);
+        states.set_in_place(4, Some(10));
+        event(&mut states);
+        let kept = [
+            states.folds(1) == Some(&kit_folded()),
+            states.open_rows().lanes.contains(&3),
+            states.open_rows().in_place.get(&4) == Some(&10),
+        ];
+        assert_eq!(kept, want, "{what}");
+    }
+}
+
 /// Each row changes the state once after a first read, and says whether
 /// Lua must read the state again: the copy of Lua is good while
 /// `view_revision` stays.
 #[test]
 fn the_view_revision_goes_up_at_each_change_that_a_read_sees() {
     type Change = fn(&mut ViewStates, ViewId);
-    let rows: [(&str, Change, bool); 15] = [
+    let rows: [(&str, Change, bool); 21] = [
         ("a move of the cursor", |s, _| _ = s.set_cursor(at(2, 0)), true),
         ("the cursor where it is", |s, _| _ = s.set_cursor(at(1, 0)), false),
         ("a scroll", |s, view| s.set_scroll(1, view, Some(4.0), None), true),
@@ -262,6 +296,12 @@ fn the_view_revision_goes_up_at_each_change_that_a_read_sees() {
         ("the zoom that the window has", |s, _| s.set_zoom(1, VZoom { key_rows: Some(2), ..VZoom::default() }), false),
         ("a horizontal zoom", |s, _| s.set_columns(BeatColumns::new(4.0)), true),
         ("the horizontal zoom that the seat has", |s, _| s.set_columns(BeatColumns::default()), false),
+        ("a fold", |s, _| s.set_folds(1, WindowFolds::default()), true),
+        ("the folds that the window has", |s, _| s.set_folds(1, kit_folded()), false),
+        ("lanes that open", |s, _| s.set_open(OpenKind::Takes, 3, true), true),
+        ("lanes that are open", |s, _| s.set_open(OpenKind::Lanes, 3, true), false),
+        ("a row that closes in place", |s, _| s.set_in_place(4, None), true),
+        ("a row open in place", |s, _| s.set_in_place(4, Some(10)), false),
         ("another seat", |s, _| s.enter(7), true),
         ("the seat of the turn again", |s, _| s.enter(0), false),
         ("another project", |s, _| s.project_loaded(), true),
@@ -273,6 +313,9 @@ fn the_view_revision_goes_up_at_each_change_that_a_read_sees() {
         states.set_cursor(at(1, 0));
         states.set_scroll(1, view, Some(2.0), None);
         states.set_zoom(1, VZoom { key_rows: Some(2), ..VZoom::default() });
+        states.set_folds(1, kit_folded());
+        states.set_open(OpenKind::Lanes, 3, true);
+        states.set_in_place(4, Some(10));
         let before = states.view_revision();
         change(&mut states, view);
         assert_eq!(states.view_revision() != before, seen, "{what}");

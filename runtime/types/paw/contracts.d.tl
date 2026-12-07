@@ -687,15 +687,7 @@ local record contracts
     parent: Scope
   end
 
-  record Fold
-    kind: ScopeKind
-    id: integer
-    parts: {integer}
-    from: number
-    to: number
-    name: string
-    closed: boolean
-  end
+  type Fold = types.Fold
 
   record PitchFolds
     mode: string
@@ -723,8 +715,6 @@ local record contracts
     hidden: boolean
     opts: {string: string | number | boolean}
     state: {string: string | number | boolean}
-    folds: {Fold}
-    foldlevel: integer
     pitch_folds: PitchFolds
     note_zoom: number
     lanes: EditorLanes

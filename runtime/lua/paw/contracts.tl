@@ -1030,16 +1030,8 @@ local record contracts
   --- A fold of a window (paw/folds.tl): a scope drawn in place, as one
   --- row ("group", "parts") or one column ("region", "range"). `closed`
   --- says whether it is folded now; nil for a region means that the
-  --- window's `foldlevel` decides. View state: never in the project.
-  record Fold
-    kind: ScopeKind
-    id: integer
-    parts: {integer}
-    from: number
-    to: number
-    name: string
-    closed: boolean
-  end
+  --- window's fold level decides. View state: never in the project.
+  type Fold = types.Fold
 
   --- The folds of a window of the piano roll (paw/roll_rows.tl): the
   --- pitches it hides (`hidden`) and how they were chosen (`mode`: "fit",
@@ -1078,10 +1070,9 @@ local record contracts
   --- type it shows, its buffer, its options and its own state. An
   --- interface: a window of the layout is a node of a tab's tree too
   --- (`paw.layout.Node`). `scope` is the part of the song it shows, the
-  --- innermost level of its stack (nil: the whole song). `folds` are its
-  --- folds (paw/folds.tl), and `foldlevel` how many levels of regions
-  --- stay open (nil: all of them). The kernel keeps how tall its rows
-  --- are (paw/vzoom.tl). `pitch_folds` are the folds
+  --- innermost level of its stack (nil: the whole song). The kernel keeps
+  --- its folds (paw/folds.tl) and how tall its rows are (paw/vzoom.tl).
+  --- `pitch_folds` are the folds
   --- of the piano roll's rows (nil: all rows open), and `note_zoom` its
   --- columns per beat (nil: as `paw.opt.note_zoom` says). `lanes` are the
   --- lanes of an editor under its rows (paw/editor/lanes.tl).
@@ -1092,8 +1083,6 @@ local record contracts
     hidden: boolean
     opts: {string: string | number | boolean}
     state: {string: string | number | boolean}
-    folds: {Fold}
-    foldlevel: integer
     pitch_folds: PitchFolds
     note_zoom: number
     lanes: EditorLanes

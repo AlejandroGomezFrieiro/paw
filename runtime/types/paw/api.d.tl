@@ -185,6 +185,8 @@ local record api
    events_listen_name: function(pattern: string, name: string, on: boolean)
    events_take: function(): kernel_events.Changes
    flush: function()
+   folds_get: function(window: integer): types.WindowFolds
+   folds_set: function(window: integer, folds: types.WindowFolds): integer, integer
    free_pages: function()
    freeze_apply: function(key: string): string
    freeze_played: function(id: integer): string
@@ -230,6 +232,7 @@ local record api
    harmony_revision: function(step: number): integer
    hl_id: function(name: string): integer
    hl_set: function(name: string, def: string | types.CellStyle, full?: string | types.CellStyle)
+   in_place_set: function(row: integer, nest?: integer): integer, integer
    inflate: function(data: string, format: string): string, integer | string
    input_keys: function(keys: {string | types.MouseInput}, one_turn?: boolean): types.KernelCalls
    input_levels: function(): {number}
@@ -387,6 +390,8 @@ local record api
    notes_set: function(columns: types.NoteColumns)
    notes_snap: function(selection: types.NoteSelection, snap: types.Snap): integer
    now: function(): number
+   open_rows: function(): types.OpenRows
+   open_rows_set: function(kind: types.OpenKind, part: integer, on: boolean): integer, integer
    part_add: function(opts?: types.PartOptions): integer
    part_attr_delay: function(id: integer, attr?: types.NoteAttr): number
    part_chain_file: function(part: integer, file: string, refer?: boolean): integer
@@ -501,6 +506,7 @@ local record api
    scene_roles: function(client: integer, roles: {string})
    scope_export: function(opts: types.ScopeExportOptions, dir: string): types.NestExported
    scope_get: function(window: integer): {types.ScopeLevel}
+   scope_parts: function(levels: {types.ScopeLevel}): {integer}
    scope_revision: function(): integer
    scope_set: function(window: integer, levels: {types.ScopeLevel}): integer
    scope_start: function(window: integer, levels: {types.ScopeLevel}): integer

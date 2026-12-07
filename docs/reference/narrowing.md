@@ -356,13 +356,13 @@ level as a table, and `paw.scope.levels(win)` gives the list.
 | `paw.scope.breadcrumb()` | The path, for example `Song › Bridge › Strings`. |
 | `paw.scope.song_bar(n)` | The bar of the song for bar `n` of the scope. |
 
-A fold is a table like a scope, with `closed`. A window keeps its folds
-in `win.folds`, and its level of regions in `win.foldlevel` (nil when
-every level is open). `paw.folds` has the functions of the keys:
+A fold is a table like a scope, with `closed`. The kernel keeps the
+folds of each window and its level of regions, which is nil when every
+level is open. `paw.folds` has the functions of the keys:
 `paw.folds.make(scope)` (`zf`), `toggle()` (`za`), `close()` (`zc`),
 `open()`, `delete()` (`zd`), `clear()` (`zE`), `all(true)` (`zM`) or
 `all(false)` (`zR`), and `level(-1)` (`zm`) or `level(1)` (`zr`).
-`paw.folds.list(win)` gives the folds of a window, and
+`paw.folds.list(win)` gives a copy of the folds of a window, and
 `paw.folds.at(part)` the fold at a part. `paw.folds.time_spans()` gives
 the closed time folds of a window, with the columns that each one takes.
 `paw.axis.new(scroll, zoom, paw.folds.time_spans())` gives the time axis of

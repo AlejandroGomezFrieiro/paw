@@ -3062,6 +3062,67 @@
     ],
     "type": "object"
   },
+  "Fold": {
+    "description": "A fold of a window: a scope drawn in place, as one row (a group, some\nparts) or one column (a region, a range of time). A range with parts\nis a block: some parts for some bars, in one frame.",
+    "properties": {
+      "closed": {
+        "description": "Whether it is folded now. None for a region: the fold level of the\nwindow decides.",
+        "type": [
+          "boolean",
+          "null"
+        ]
+      },
+      "from": {
+        "description": "The beats of a range.",
+        "format": "double",
+        "type": [
+          "number",
+          "null"
+        ]
+      },
+      "id": {
+        "description": "The group or the region.",
+        "format": "uint64",
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "kind": {
+        "$ref": "#/$defs/ScopeKind"
+      },
+      "name": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "parts": {
+        "description": "The parts of a fold of parts or of a block.",
+        "items": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "type": [
+          "array",
+          "null"
+        ]
+      },
+      "to": {
+        "format": "double",
+        "type": [
+          "number",
+          "null"
+        ]
+      }
+    },
+    "required": [
+      "kind"
+    ],
+    "type": "object"
+  },
   "FoundNotes": {
     "description": "A MIDI clip with the notes of it that a query found, and the place of\neach note in the clip, from 1 (`paw.api.note_find`).",
     "properties": {
@@ -4022,6 +4083,26 @@
         "description": "The MIDI lane whose input the strip plays and records."
       }
     },
+    "type": "object"
+  },
+  "InPlaceRow": {
+    "description": "A return row of the arrange view that shows its subproject in place\n(`za`), and the subproject.",
+    "properties": {
+      "nest": {
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "row": {
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      }
+    },
+    "required": [
+      "row",
+      "nest"
+    ],
     "type": "object"
   },
   "Joins": {
@@ -6680,6 +6761,21 @@
     ],
     "type": "object"
   },
+  "OpenKind": {
+    "description": "A kind of row that a part opens under it.",
+    "oneOf": [
+      {
+        "const": "lanes",
+        "description": "Its automation lanes, and its clip lanes when it has two or more.",
+        "type": "string"
+      },
+      {
+        "const": "takes",
+        "description": "The lanes of the takes of its clips.",
+        "type": "string"
+      }
+    ]
+  },
   "OpenOptions": {
     "additionalProperties": false,
     "description": "How the next project opened is to be opened: with every plugin (CLAP,\nLV2, VST3, and devices written in Lua) offline, or some devices (by id).\nTaken by the next open.",
@@ -6706,6 +6802,41 @@
         "type": "boolean"
       }
     },
+    "type": "object"
+  },
+  "OpenRows": {
+    "description": "The rows of the arrange view that the instance opens, for each seat\nand window: the parts with their lanes open, the parts with their take\nlanes open, and the return rows open in place.",
+    "properties": {
+      "in_place": {
+        "items": {
+          "$ref": "#/$defs/InPlaceRow"
+        },
+        "type": "array"
+      },
+      "lanes": {
+        "items": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "type": "array",
+        "uniqueItems": true
+      },
+      "takes": {
+        "items": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "type": "array",
+        "uniqueItems": true
+      }
+    },
+    "required": [
+      "lanes",
+      "takes",
+      "in_place"
+    ],
     "type": "object"
   },
   "Operate": {
@@ -12063,6 +12194,27 @@
       "box"
     ],
     "type": "string"
+  },
+  "WindowFolds": {
+    "description": "The folds of a window, in the order that they were made, and how many\nlevels of regions stay open (none: all of them).",
+    "properties": {
+      "folds": {
+        "default": [],
+        "items": {
+          "$ref": "#/$defs/Fold"
+        },
+        "type": "array"
+      },
+      "level": {
+        "format": "uint32",
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      }
+    },
+    "type": "object"
   },
   "WireEnd": {
     "additionalProperties": false,

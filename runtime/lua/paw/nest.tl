@@ -23,6 +23,7 @@ local kernel = require("paw.events.kernel")
 local util = require("paw.util")
 local songmaster = require("paw.songmaster")
 local registry = require("paw.registry")
+local view_state = require("paw.view_state")
 local type types = require("paw.types")
 local type contracts = require("paw.contracts")
 local type partial = require("paw.partial")
@@ -1030,9 +1031,11 @@ end
 
 -- In place: `za` on a return row -------------------------------------------------------
 
---- The return rows open in place, and the subproject each shows. View
---- state: no undo step, not saved.
-local open: {integer: integer} = {}
+--- The return rows open in place, and the subproject each shows, as the
+--- kernel keeps them. View state: no undo step, not saved.
+local function open(): {integer: integer}
+  return view_state.open_rows().in_place
+end
 
 --- The first block on a row that plays the whole of subproject `nest`,
 --- or nil.
@@ -1054,7 +1057,7 @@ end
 --- The parts to draw under a row that is open in place, or nil
 --- (`paw.groups.rows` asks for each row).
 function M.under(row: integer): {integer}
-  local n = open[row]
+  local n = open()[row]
   if not n then
     return nil
   end
@@ -1067,14 +1070,14 @@ end
 --- The return row that a part of a subproject is shown under, in place
 --- (`za`), or nil for any other part.
 function M.shown_under(part: integer): integer
-  if next(open) == nil then
+  if next(open()) == nil then
     return nil
   end
   local n = nest_of(part)
   if not n then
     return nil
   end
-  for row, shown in pairs(open) do
+  for row, shown in pairs(open()) do
     if shown == n and shows_place_of(row) and block_on(row, n) then
       return row
     end
@@ -1093,7 +1096,7 @@ function M.windows(part: integer): {Window}
   end
   local out: {Window} = {}
   for _, c in ipairs(clip_list(row)) do
-    if c.nest == open[row] and not stem_of(c) then
+    if c.nest == open()[row] and not stem_of(c) then
       out[#out + 1] = {from = c.start, to = c.start + c.length, shift = c.start - (c.offset or 0)}
     end
   end
@@ -1168,9 +1171,9 @@ end
 --- song's time, or close them. On a part shown in place: close its row.
 --- False when the part is neither.
 function M.toggle(part: integer): boolean
-  for row, n in pairs(open) do
+  for row, n in pairs(open()) do
     if nest_of(part) == n and row ~= part then
-      open[row] = nil
+      view_state.set_in_place(row, nil)
       paw.notify(closed_words(n))
       paw.cursor.set_part(row)
       api.ui_redraw()
@@ -1181,11 +1184,11 @@ function M.toggle(part: integer): boolean
   if not n then
     return false
   end
-  if open[part] then
-    open[part] = nil
+  if open()[part] then
+    view_state.set_in_place(part, nil)
     paw.notify(closed_words(n))
   else
-    open[part] = n
+    view_state.set_in_place(part, n)
     paw.notify(shown_words(n))
   end
   api.ui_redraw()
@@ -1194,7 +1197,7 @@ end
 
 --- Whether a row is open in place.
 function M.is_open(row: integer): boolean
-  return open[row] ~= nil
+  return open()[row] ~= nil
 end
 
 -- The list: `:nest.list` ---------------------------------------------------------------
