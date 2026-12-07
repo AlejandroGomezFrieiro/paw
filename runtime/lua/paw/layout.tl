@@ -2174,9 +2174,9 @@ function M.split(opts: SplitOptions): Node, string
   if cur and paw.scope then
     paw.scope.start(win, paw.scope.levels(cur))
   end
-  win.folds = cur and copy_folds(cur.folds)
-  win.foldlevel = cur and cur.foldlevel
   if cur then
+    local folds = view_state.folds(cur.id)
+    view_state.set_folds(win.id, folds and {folds = copy_folds(folds.folds), level = folds.level})
     view_state.set_zoom(win.id, view_state.zoom(cur.id))
   end
   win.pitch_folds = cur and copy(cur.pitch_folds)
@@ -2794,11 +2794,12 @@ local function export(node: Node, scopes?: boolean): SpecNode
     if levels and #levels > 0 then
       out.scope = levels
     end
-    if scopes and node.folds and #node.folds > 0 then
-      out.folds = copy_folds(node.folds) as {types.SavedFold}
+    local folds = scopes and view_state.folds(node.id)
+    if folds and #folds.folds > 0 then
+      out.folds = copy_folds(folds.folds) as {types.SavedFold}
     end
     if scopes then
-      out.foldlevel = node.foldlevel
+      out.foldlevel = folds and folds.level
       out.vzoom = view_state.zoom(node.id)
       out.pitch_folds = copy(node.pitch_folds) as types.SavedPitchFolds
       out.note_zoom = node.note_zoom
@@ -2884,8 +2885,9 @@ local function import(spec: Spec): Node
     if node_spec.scope and paw.scope then
       paw.scope.start(win, node_spec.scope)
     end
-    win.folds = copy_folds(node_spec.folds as {contracts.Fold})
-    win.foldlevel = node_spec.foldlevel
+    view_state.set_folds(
+      win.id, {folds = copy_folds(node_spec.folds as {contracts.Fold}) or {}, level = node_spec.foldlevel}
+    )
     if node_spec.vzoom then
       view_state.set_zoom(win.id, node_spec.vzoom)
     end
@@ -3820,11 +3822,10 @@ function M.setup()
   events.on(
     kernel.project_loaded,
     function()
-      -- The scopes, folds and heights were the last project's: its
-      -- parts and regions.
+      -- The folds of the piano roll and the lanes of an editor were the
+      -- last project's: its notes and lanes.
       local function wide()
         for _, tw in ipairs(M.all_windows()) do
-          tw.win.folds, tw.win.foldlevel = nil, nil
           tw.win.pitch_folds, tw.win.note_zoom, tw.win.lanes = nil, nil, nil
         end
       end

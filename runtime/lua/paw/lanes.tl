@@ -14,6 +14,7 @@
 --
 -- Which parts have their lanes open is kept for the session (it survives
 -- `:reload`), not in the project: opening lanes is not an edit to undo.
+-- The kernel keeps it (paw/view_state.tl).
 -- `paw.groups.rows({ lanes = true })` is `lines()`; the cursor is on a lane
 -- when `paw.cursor.lane_id()` says so.
 --
@@ -25,6 +26,7 @@ local kernel = require("paw.events.kernel")
 local type types = require("paw.types")
 local type contracts = require("paw.contracts")
 local type partial = require("paw.partial")
+local view_state = require("paw.view_state")
 
 --- A part: its id, or the part itself (`paw.part`).
 local type PartRef = integer | contracts.PartHandle
@@ -92,28 +94,14 @@ M.generation = 0
 
 M.changed = events.event("lanes.changed")
 
-local open: {integer: boolean} = {}
-do
-  local saved = api.state_get("lanes_open")
-  if type(saved) == "table" then
-    for key, on in pairs(saved as {string: boolean}) do
-      local id = tonumber(key)
-      if on and id then
-        open[id as integer] = true
-      end
-    end
-  end
+--- The parts with their lanes open, as the kernel keeps them.
+local function open(): {integer: boolean}
+  return view_state.open_rows().lanes
 end
 
-local function save()
+--- The lanes shown changed: the views draw again.
+local function changed()
   M.generation = M.generation + 1
-  local out: {string: boolean} = {}
-  for id, on in pairs(open) do
-    if on then
-      out[tostring(id)] = true
-    end
-  end
-  api.state_set("lanes_open", out)
   api.ui_redraw()
   -- A graphical frontend draws them too.
   events.emit(M.changed, {})
@@ -136,14 +124,14 @@ end
 
 --- True if the lanes of a part show as rows.
 function M.is_open(part: PartRef): boolean
-  return open[id_of(part)] == true
+  return open()[id_of(part)] == true
 end
 
 --- Show a part's lanes as rows, or hide them (`on` false).
 function M.open(part: PartRef, on?: boolean)
   local id = id_of(part)
-  open[id] = on ~= false or nil
-  save()
+  view_state.set_open("lanes", id, on ~= false)
+  changed()
 end
 
 --- Show the automation lanes of a part, or hide them. Returns true if they show.
@@ -155,13 +143,13 @@ end
 --- True if a part shows rows under it: its automation lanes or its take
 --- lanes.
 function M.any_open(): boolean
-  return next(open) ~= nil or (paw.takes ~= nil and paw.takes.any_lanes_shown())
+  return next(open()) ~= nil or (paw.takes ~= nil and paw.takes.any_lanes_shown())
 end
 
 --- The lanes shown under a part: none when they are closed.
 function M.shown(part: PartRef): {types.Lane}
   local id = id_of(part)
-  if not open[id] then
+  if not open()[id] then
     return {}
   end
   local ok, list = pcall(api.lane_list, id)
@@ -193,7 +181,7 @@ end
 --- are open and it has two or more, else none.
 function M.sources(part: PartRef): {types.ClipLane}
   local id = id_of(part)
-  if not open[id] then
+  if not open()[id] then
     return {}
   end
   local list = M.clip_lanes(id)
@@ -438,9 +426,9 @@ end
 events.on(
   kernel.part_removed,
   function(event: kernel.PartId)
-    if open[event.id] then
-      open[event.id] = nil
-      save()
+    if open()[event.id] then
+      view_state.set_open("lanes", event.id, false)
+      changed()
     end
   end
 )

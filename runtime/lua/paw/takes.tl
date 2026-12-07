@@ -77,6 +77,7 @@ local type CursorModule = require("paw.cursor")
 local type EditModule = require("paw.edit")
 local producers = require("paw.producers")
 local util = require("paw.util")
+local view_state = require("paw.view_state")
 
 --- How a producer made a derived take: the producer, its version and
 --- params, the clips that it read (`inputs`), the hash of their content
@@ -1024,27 +1025,12 @@ end
 
 -- Take lanes -----------------------------------------------------------------------
 
-local lanes_open: {integer: boolean} = {}
-do
-  local saved = api.state_get("take_lanes_open")
-  if type(saved) == "table" then
-    for key, on in pairs(saved as {string: boolean}) do
-      local id = tonumber(key)
-      if on and id then
-        lanes_open[id as integer] = true
-      end
-    end
-  end
+--- The parts with their take lanes open, as the kernel keeps them.
+local function lanes_open(): {integer: boolean}
+  return view_state.open_rows().takes
 end
 
-local function save_lanes()
-  local out: {string: boolean} = {}
-  for id, on in pairs(lanes_open) do
-    if on then
-      out[tostring(id)] = true
-    end
-  end
-  api.state_set("take_lanes_open", out)
+local function lanes_changed()
   api.ui_redraw()
   -- A graphical frontend draws them too.
   events.emit(paw.lanes.changed, {})
@@ -1059,7 +1045,7 @@ end
 
 --- True if a part shows its take lanes.
 function M.lanes_shown(part: PartRef): boolean
-  return lanes_open[id_of(part)] == true
+  return lanes_open()[id_of(part)] == true
 end
 
 --- Show a part's take lanes, or hide them (`on` false). When they hide, a
@@ -1069,8 +1055,8 @@ function M.show_lanes(part: PartRef, on?: boolean)
   if on == false and paw.cursor.part_id() == id and paw.cursor.take() then
     paw.cursor.set_part(id)
   end
-  lanes_open[id] = on ~= false or nil
-  save_lanes()
+  view_state.set_open("takes", id, on ~= false)
+  lanes_changed()
 end
 
 --- Show the take lanes of a part, or hide them. Returns true if they show.
@@ -1083,7 +1069,7 @@ end
 --- of its clips. None while they are hidden or when no clip has takes.
 function M.lane_count(part: PartRef): integer
   local id = id_of(part)
-  if not lanes_open[id] then
+  if not lanes_open()[id] then
     return 0
   end
   local most = 0
@@ -1099,16 +1085,16 @@ end
 
 --- True if some part shows its take lanes.
 function M.any_lanes_shown(): boolean
-  return next(lanes_open) ~= nil
+  return next(lanes_open()) ~= nil
 end
 
 -- A part that goes away takes its take lanes with it.
 events.on(
   kernel.part_removed,
   function(event: kernel.PartId)
-    if lanes_open[event.id] then
-      lanes_open[event.id] = nil
-      save_lanes()
+    if lanes_open()[event.id] then
+      view_state.set_open("takes", event.id, false)
+      lanes_changed()
     end
   end
 )

@@ -1,12 +1,14 @@
 --- @internal
 --- The copy in Lua of the view state that the kernel keeps: the cursor of
---- the seat, the scroll of each window of a view, the vertical zoom of
---- each window, the columns of each beat of the arrange view (the
---- horizontal zoom of the seat, `paw.opt.zoom`) and the mode of the keymap
---- of the seat (`paw.keymap.mode`). One key reads the cursor
+--- the seat, the scroll of each window of a view, the vertical zoom and
+--- the folds of each window, the columns of each beat of the arrange view
+--- (the horizontal zoom of the seat, `paw.opt.zoom`), the mode of the
+--- keymap of the seat (`paw.keymap.mode`), and the rows of the arrange
+--- view that the instance opens. One key reads the cursor
 --- and the scroll many times, so a read asks the kernel only when
 --- `paw.api.view_revision` changed since the copy was made. The kernel makes the revision go up at each change
---- of a cursor, a scroll, a zoom or a mode, at a change of the seat of the turn,
+--- of a cursor, a scroll, a zoom, a mode, the folds or the open rows, at a
+--- change of the seat of the turn,
 --- when another project opens and when a new Lua state starts.
 ---
 --- Each write goes through this module. The kernel gives the revision
@@ -14,7 +16,10 @@
 --- stays current after it, with the value written.
 ---
 --- No reader gets a table of the copy: the cursor and the scroll are
---- values, and a zoom is read by its fields or as a new copy.
+--- values, and a zoom is read by its fields or as a new copy. The folds
+--- and the open rows are the exception: only `paw.folds`, `paw.lanes`,
+--- `paw.takes` and `paw.nest` read them, and they never change a table
+--- that they read.
 ---
 --- Written in Teal (paw/lang.tl): the build compiles it to Lua.
 local api = require("paw.api")
@@ -27,8 +32,18 @@ local enum ZoomRows
   "key_rows"
 end
 
+--- The rows of the arrange view that the instance opens, by part: the
+--- parts with their lanes open, the parts with their take lanes open, and
+--- the subproject that each return row shows in place.
+local record OpenRows
+  lanes: {integer: boolean}
+  takes: {integer: boolean}
+  in_place: {integer: integer}
+end
+
 local record M
   type ZoomRows = ZoomRows
+  type OpenRows = OpenRows
 end
 
 --- The cursor of the seat, as `paw.api.cursor_get` gives it.
@@ -53,11 +68,15 @@ local tops: {integer: {integer: integer}} = {}
 local zooms: {integer: types.VZoom | boolean} = {}
 --- The columns of each beat, or nil when they were not read at `revision`.
 local columns: number = nil
+--- The folds of each window that were read at `revision`: false for none.
+local folds: {integer: types.WindowFolds | boolean} = {}
+--- The open rows, or nil when they were not read at `revision`.
+local open_rows: OpenRows = nil
 --- The mode of the keymap, or nil when it was not read at `revision`.
 local mode: types.Mode = nil
 
 local function drop()
-  cursor, lefts, tops, zooms, columns, mode = nil, {}, {}, {}, nil, nil
+  cursor, lefts, tops, zooms, columns, folds, open_rows, mode = nil, {}, {}, {}, nil, {}, nil, nil
 end
 
 --- Drop the copy when the kernel changed since it was made.
@@ -206,6 +225,63 @@ function M.set_columns(per_beat: number)
   local now, before, after = api.beat_columns_set(per_beat)
   wrote(before, after)
   columns = now
+end
+
+--- The folds of the window `window` (`paw.api.folds_get`), or nil when
+--- it has none. The table is the copy's: the reader does not change it.
+function M.folds(window: integer): types.WindowFolds
+  check()
+  local kept = folds[window]
+  if kept == nil then
+    kept = api.folds_get(window) or false
+    folds[window] = kept
+  end
+  return kept is types.WindowFolds and kept or nil
+end
+
+--- Give the window `window` the folds `f` (`paw.api.folds_set`): nil, or
+--- no fold and no level, forgets them. The copy keeps the table `f`: the
+--- caller does not change it after.
+function M.set_folds(window: integer, f: types.WindowFolds)
+  local kept: types.WindowFolds = f or {folds = {}}
+  kept.folds = kept.folds or {}
+  wrote(api.folds_set(window, kept))
+  folds[window] = (#kept.folds > 0 or kept.level ~= nil) and kept or false
+end
+
+--- The rows of the arrange view that the instance opens
+--- (`paw.api.open_rows`). The table is the copy's: the reader does not
+--- change it.
+function M.open_rows(): OpenRows
+  check()
+  if not open_rows then
+    local read = api.open_rows()
+    open_rows = {lanes = {}, takes = {}, in_place = {}}
+    for _, id in ipairs(read.lanes) do
+      open_rows.lanes[id] = true
+    end
+    for _, id in ipairs(read.takes) do
+      open_rows.takes[id] = true
+    end
+    for _, shown in ipairs(read.in_place) do
+      open_rows.in_place[shown.row] = shown.nest
+    end
+  end
+  return open_rows
+end
+
+--- Open the rows of `kind` under the part `part`, or close them
+--- (`paw.api.open_rows_set`).
+function M.set_open(kind: types.OpenKind, part: integer, on: boolean)
+  wrote(api.open_rows_set(kind, part, on))
+  open_rows = nil
+end
+
+--- Show the subproject `nest` in place under the return row `row`, or
+--- close the row (`nest` nil; `paw.api.in_place_set`).
+function M.set_in_place(row: integer, nest: integer)
+  wrote(api.in_place_set(row, nest))
+  open_rows = nil
 end
 
 --- The mode of the keymap of the seat (`paw.api.mode_get`).

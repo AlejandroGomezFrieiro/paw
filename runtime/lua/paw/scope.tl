@@ -553,32 +553,9 @@ function M.limits_parts(s?: Scope | integer): boolean
   return false
 end
 
---- Whether a level below the innermost subproject (or below the song)
---- limits the parts: else the scope shows all of that place's parts.
-local function limits_inside(scope: Scope): boolean
-  while scope and scope.kind ~= "nest" do
-    if scope.kind ~= "region" and not (scope.kind == "range" and not scope.parts) then
-      return true
-    end
-    scope = scope.parent
-  end
-  return false
-end
-
---- The parts of a scope, worked out from the kernel's lists each time.
+--- The parts of a scope, as the kernel works them out from its lists.
 local function parts_of(scope: Scope): {integer}
-  local nest = M.nest(scope)
-  local list = nest and api.part_list({nest = nest.id}) or api.part_list()
-  if not (scope and limits_inside(scope)) then
-    return list
-  end
-  local out: {integer} = {}
-  for _, id in ipairs(list) do
-    if M.contains(id, scope) then
-      out[#out + 1] = id
-    end
-  end
-  return out
+  return api.scope_parts(levels_of(scope))
 end
 
 --- Whether a level of a scope is of a kind.

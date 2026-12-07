@@ -1,22 +1,27 @@
 //! The state of the views of each seat that the kernel keeps: the edit
-//! cursor of the seat, the scroll, the scope and the vertical zoom of
-//! each window, the horizontal zoom of the seat, the selection, the
-//! automatic marks and the jump list of each view. `paw.cursor`, `paw.selection`, `paw.vzoom`, the keymap and
-//! the views read and write it through `paw.api`. It is view state: no
-//! undo step. The project does not save it, but the project's screen
-//! saves the zoom of each window through Lua. A reload of the Lua state
-//! keeps the cursor, the selection, the marks and the jump lists, and
-//! forgets the scroll, the scope and the zoom of each window, as the
-//! layout of Lua starts again, and the horizontal zoom, as the options of
-//! Lua start again.
+//! cursor of the seat, the scroll, the scope, the vertical zoom and the
+//! folds of each window, the horizontal zoom of the seat, the selection,
+//! the automatic marks and the jump list of each view, and the rows of the
+//! arrange view that the instance opens. `paw.cursor`, `paw.selection`,
+//! `paw.vzoom`, `paw.folds`, `paw.lanes`, `paw.takes`, `paw.nest`, the
+//! keymap and the views read and write it through `paw.api`. It is view
+//! state: no undo step. The project does not save it, but the project's
+//! screen saves the zoom and the folds of each window through Lua. A
+//! reload of the Lua state keeps the cursor, the selection, the marks, the
+//! jump lists and the open lanes and take lanes, and forgets the scroll,
+//! the scope, the zoom and the folds of each window and the rows open in
+//! place, as the layout of Lua starts again, and the horizontal zoom, as
+//! the options of Lua start again.
 //!
 //! A change reaches Lua as an event (`cursor.moved`, `view.scrolled`,
 //! `scope.changed`, `selection.changed`) at the end of the turn, one for
 //! each seat and window, and only when a Lua listener of the event exists.
 //! With no listener, a move calls no Lua.
 
+mod folds;
 mod jumps;
 mod marks;
+mod open_rows;
 mod scope;
 mod selection;
 mod visual;
@@ -32,10 +37,13 @@ use crate::events::{CursorMoved, KernelEvent, ModeChanged, OptionChanged, ViewSc
 use crate::keymap::Mode;
 use crate::model::Id;
 
+use folds::Folds;
+pub(crate) use folds::WindowFolds;
 pub(crate) use jumps::{JumpList, JumpPlace};
 use jumps::Jumps;
 pub(crate) use marks::{AutoMark, AutoMarks, AutoName, AutoPlace};
-pub(crate) use scope::{Levels, ScopeLevel};
+pub(crate) use open_rows::{OpenKind, OpenRows};
+pub(crate) use scope::{Levels, ScopeLevel, parts_of};
 use scope::Scopes;
 pub(crate) use selection::{GrowShape, MemberSplice, SelectionGrow, SelectionFamily, SelectionHead, SelectionPlace, SelectionSet, Selections, ViewCursor};
 pub(crate) use visual::VisualAt;
@@ -156,6 +164,7 @@ struct Seat {
     marks: AutoMarks,
     scopes: Scopes,
     zooms: Zooms,
+    folds: Folds,
     columns: Told<BeatColumns>,
     jumps: Jumps,
     /// The mode of the keymap. A change that the kernel makes is told at
@@ -164,8 +173,8 @@ struct Seat {
 }
 
 impl Seat {
-    /// A new seat: the cursor of `instance`, its scopes as told and its
-    /// zooms, because the windows of the seat are copies of its windows.
+    /// A new seat: the cursor of `instance`, its scopes as told, its
+    /// zooms and its folds, because the windows of the seat are copies of its windows.
     /// The selection, the marks and the jump lists start empty.
     fn starting_at(instance: Option<&Seat>) -> Self {
         Self {
@@ -175,6 +184,7 @@ impl Seat {
             marks: AutoMarks::default(),
             scopes: instance.map(|instance| Scopes::started_from(&instance.scopes)).unwrap_or_default(),
             zooms: instance.map(|instance| instance.zooms.clone()).unwrap_or_default(),
+            folds: instance.map(|instance| instance.folds.clone()).unwrap_or_default(),
             columns: Told::new(instance.map(|instance| instance.columns.now).unwrap_or_default()),
             jumps: Jumps::default(),
             mode: Told::new(Mode::Normal),
@@ -257,6 +267,8 @@ fn name_matches(named: &str, name: &str) -> bool {
 pub(crate) struct ViewStates {
     seat: SeatId,
     seats: BTreeMap<SeatId, Seat>,
+    /// The rows of the arrange view that the instance opens.
+    open_rows: OpenRows,
     views: Vec<ScrolledView>,
     view_ids: HashMap<String, ViewId>,
     listened: Listened,
@@ -289,6 +301,7 @@ impl Default for ViewStates {
         Self {
             seat: 0,
             seats: BTreeMap::from([(0, Seat::starting_at(None))]),
+            open_rows: OpenRows::default(),
             views: Vec::new(),
             view_ids: HashMap::new(),
             listened: Listened::default(),
@@ -378,6 +391,7 @@ impl ViewStates {
             seat.selections.forget();
             seat.scopes.clear();
             seat.zooms.clear();
+            seat.folds.clear();
         }
         self.revision += 1;
         self.selection_revision += 1;
@@ -487,6 +501,39 @@ impl ViewStates {
     /// field forgets the window.
     pub(crate) fn set_zoom(&mut self, window: WindowId, zoom: VZoom) {
         if self.seat_mut().zooms.set(window, zoom) {
+            self.view_revision += 1;
+        }
+    }
+
+    /// The folds of the window `window` in the seat whose turn it is.
+    pub(crate) fn folds(&self, window: WindowId) -> Option<&WindowFolds> {
+        self.seats.get(&self.seat).and_then(|seat| seat.folds.get(window))
+    }
+
+    /// Give the window `window` the folds `folds`. Folds with no fold and
+    /// no level forget the window.
+    pub(crate) fn set_folds(&mut self, window: WindowId, folds: WindowFolds) {
+        if self.seat_mut().folds.set(window, folds) {
+            self.view_revision += 1;
+        }
+    }
+
+    /// The rows of the arrange view that the instance opens.
+    pub(crate) fn open_rows(&self) -> &OpenRows {
+        &self.open_rows
+    }
+
+    /// Open the rows of `kind` under the part `part`, or close them.
+    pub(crate) fn set_open(&mut self, kind: OpenKind, part: Id, on: bool) {
+        if self.open_rows.set(kind, part, on) {
+            self.view_revision += 1;
+        }
+    }
+
+    /// Show the subproject `nest` in place under the return row `row`, or
+    /// close the row (none).
+    pub(crate) fn set_in_place(&mut self, row: Id, nest: Option<Id>) {
+        if self.open_rows.set_in_place(row, nest) {
             self.view_revision += 1;
         }
     }
@@ -654,9 +701,11 @@ impl ViewStates {
             seat.selections.forget_windows();
             seat.scopes.clear();
             seat.zooms.clear();
+            seat.folds.clear();
             seat.columns = Told::new(BeatColumns::default());
             seat.mode = Told::new(Mode::Normal);
         }
+        self.open_rows.in_place.clear();
         self.selection_revision += 1;
         self.scope_revision += 1;
         self.view_revision += 1;

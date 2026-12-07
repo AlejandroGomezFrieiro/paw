@@ -235,6 +235,11 @@ local record schema
     "error"
   end
 
+  enum OpenKind
+    "lanes"
+    "takes"
+  end
+
   enum Origin
     "default"
     "extension"
@@ -934,6 +939,16 @@ local record schema
     values: {TestValue}
   end
 
+  record Fold
+    closed: boolean
+    from: number
+    id: integer
+    kind: ScopeKind
+    name: string
+    parts: {integer}
+    to: number
+  end
+
   record FoundNotes
     clip: Clip
     notes: {Note}
@@ -1109,6 +1124,11 @@ local record schema
     part: integer
     shift: number
     to: number
+  end
+
+  record InPlaceRow
+    nest: integer
+    row: integer
   end
 
   record Joins
@@ -1552,6 +1572,12 @@ local record schema
     as_path: string
     offline: {integer}
     plugins_offline: boolean
+  end
+
+  record OpenRows
+    in_place: {InPlaceRow}
+    lanes: {integer}
+    takes: {integer}
   end
 
   record Operate
@@ -2439,6 +2465,11 @@ local record schema
     target: number
   end
 
+  record WindowFolds
+    folds: {Fold}
+    level: integer
+  end
+
   record WindowTime
     clip: integer
     folds: boolean
@@ -2487,6 +2518,7 @@ local record schema
     type NestMeterMode = NestMeterMode
     type NestTempoMode = NestTempoMode
     type NotifyLevel = NotifyLevel
+    type OpenKind = OpenKind
     type Origin = Origin
     type ParamKind = ParamKind
     type ParamType = ParamType
@@ -2569,6 +2601,7 @@ local record schema
     type Done = Done
     type EditNotice = EditNotice
     type FieldTest = FieldTest
+    type Fold = Fold
     type FoundNotes = FoundNotes
     type FrameGlyphs = FrameGlyphs
     type FrameWindow = FrameWindow
@@ -2590,6 +2623,7 @@ local record schema
     type HarmonySongNote = HarmonySongNote
     type HeardLanes = HeardLanes
     type InPlace = InPlace
+    type InPlaceRow = InPlaceRow
     type Joins = Joins
     type JumpPlace = JumpPlace
     type KernelCalls = KernelCalls
@@ -2644,6 +2678,7 @@ local record schema
     type NotesEdit = NotesEdit
     type ObjectRef = ObjectRef
     type OpenOptions = OpenOptions
+    type OpenRows = OpenRows
     type Operate = Operate
     type OperatorRegion = OperatorRegion
     type PaintHeads = PaintHeads
@@ -2740,6 +2775,7 @@ local record schema
     type ViewMark = ViewMark
     type Waiting = Waiting
     type WarpMarker = WarpMarker
+    type WindowFolds = WindowFolds
     type WindowTime = WindowTime
     type WireEnd = WireEnd
   end

@@ -19,12 +19,12 @@
 -- `time_spans` gives a view the folded spans, which its axis (paw/axis.tl)
 -- draws as narrow columns.
 --
--- Folds are view state, as in Vim: each window keeps its own
--- (`win.folds`), a split starts with those of the window it comes from,
--- a fold is never an undo step, and the project's screen (`screen.json`)
--- keeps them. A view reads the folds of the window it draws, through
--- `paw.scope.window`: the mixer and the other views of a tab show those
--- of its arrange window.
+-- Folds are view state, as in Vim: each window keeps its own (the
+-- kernel keeps them, paw/view_state.tl), a split starts with those of
+-- the window it comes from, a fold is never an undo step, and the
+-- project's screen (`screen.json`) keeps them. A view reads the folds
+-- of the window it draws, through `paw.scope.window`: the mixer and the
+-- other views of a tab show those of its arrange window.
 --
 -- A fold that holds every part of the scope the window shows is open
 -- there: `znn` on a fold enters it, and `zw` comes back to it, closed as
@@ -38,6 +38,8 @@ local events = require("paw.events")
 local timegrid = require("paw.timegrid")
 local type axis = require("paw.axis")
 local type contracts = require("paw.contracts")
+local type types = require("paw.types")
+local view_state = require("paw.view_state")
 local type partial = require("paw.partial")
 local type CursorModule = require("paw.cursor")
 local type objects = require("paw.objects")
@@ -119,21 +121,87 @@ local function name_of(id: integer): string
   return (api.part_get as function(integer, string): string)(id, "name")
 end
 
---- The folds of a window that a view shows (the one being drawn, else the
---- current one). Empty when it has none.
-function M.list(win?: Window): {Fold}
-  local w = paw.scope.window(win)
-  return w and w.folds or {}
+--- The folds of a window as the kernel keeps them: a table that no one
+--- changes. Empty when it has none.
+local function folds_of(w: Window): {Fold}
+  local kept = w and view_state.folds(w.id)
+  return kept and kept.folds or {}
 end
 
---- The folds of the window that an action changes, made if it has none.
-local function own(win?: Window): {Fold}, Window
+--- How many levels of regions stay open in a window, or nil for all.
+local function level_of(w: Window): integer
+  local kept = w and view_state.folds(w.id)
+  return kept and kept.level
+end
+
+--- The folds of a window that a view shows (the one being drawn, else the
+--- current one).
+local function shown_folds(win?: Window): {Fold}
+  return folds_of(paw.scope.window(win))
+end
+
+local function copy_fold(f: Fold): Fold
+  local parts: {integer}
+  if f.parts then
+    parts = {}
+    for i, id in ipairs(f.parts) do
+      parts[i] = id
+    end
+  end
+  return {kind = f.kind, id = f.id, parts = parts, from = f.from, to = f.to, name = f.name, closed = f.closed}
+end
+
+--- A copy of the folds of a window that a view shows (the one being
+--- drawn, else the current one). Empty when it has none.
+function M.list(win?: Window): {Fold}
+  local out: {Fold} = {}
+  for i, f in ipairs(shown_folds(win)) do
+    out[i] = copy_fold(f)
+  end
+  return out
+end
+
+--- A copy of the folds and the level of a window.
+local function copy_of(w: Window): types.WindowFolds
+  local out: types.WindowFolds = {folds = M.list(w), level = level_of(w)}
+  return out
+end
+
+--- A copy of the folds of the window that an action changes, and the
+--- window. The action changes the copy and then writes it with `touched`.
+local function own(win?: Window): types.WindowFolds, Window
   local w = paw.scope.holder(win)
   if not w then
     error("no window to fold in", 0)
   end
-  w.folds = w.folds or {}
-  return w.folds, w
+  return copy_of(w), w
+end
+
+--- Whether two folds are the same fold: the same kind, id, beats and
+--- parts. A copy of a fold that an older read gave is the same fold.
+local function same(a: Fold, b: Fold): boolean
+  if a.kind ~= b.kind or a.id ~= b.id or a.from ~= b.from or a.to ~= b.to then
+    return false
+  end
+  local pa, pb = a.parts or {}, b.parts or {}
+  if #pa ~= #pb then
+    return false
+  end
+  for i, id in ipairs(pa) do
+    if pb[i] ~= id then
+      return false
+    end
+  end
+  return true
+end
+
+--- The place of the fold `f` in the folds `folds`, or nil.
+local function index_of(folds: {Fold}, f: Fold): integer
+  for i, other in ipairs(folds) do
+    if same(other, f) then
+      return i
+    end
+  end
 end
 
 local function touched()
@@ -179,11 +247,12 @@ end
 --- Whether a region is closed in a window: as its entry says, else by its
 --- level (`foldlevel`: the regions deeper than it are closed).
 local function region_closed(id: integer, depth: integer, w: Window): boolean
-  local entry = w and region_entry(w.folds or {}, id)
+  local entry = w and region_entry(folds_of(w), id)
   if entry then
     return entry.closed == true
   end
-  return w ~= nil and w.foldlevel ~= nil and depth > w.foldlevel
+  local level = level_of(w)
+  return level ~= nil and depth > level
 end
 
 --- The beats of a time fold, or nil when its region is gone.
@@ -207,7 +276,7 @@ end
 --- True if a group is folded into its row in a window (the one a view
 --- shows by default).
 function M.group_closed(group: integer, win?: Window): boolean
-  local f = group_entry(M.list(win), group)
+  local f = group_entry(shown_folds(win), group)
   return f ~= nil and f.closed == true
 end
 
@@ -275,7 +344,7 @@ end
 --- which stands for all of it.
 function M.collapse(rows: {integer}, win?: Window): {integer}
   local closed: {Fold} = {}
-  for _, f in ipairs(M.list(win)) do
+  for _, f in ipairs(shown_folds(win)) do
     if f.kind == "parts" and f.closed and not is_whole_scope(f, win) then
       closed[#closed + 1] = f
     end
@@ -305,7 +374,7 @@ end
 --- window (the one a view shows by default), or nil: the part is the
 --- first row of that fold.
 function M.row(id: integer, win?: Window): Fold
-  for _, f in ipairs(M.list(win)) do
+  for _, f in ipairs(shown_folds(win)) do
     if f.kind == "parts" and f.closed and holds(f, id) and not is_whole_scope(f, win) then
       -- Its first part drawn, in the order of the parts of the scope.
       for _, other in ipairs(paw.scope.parts(paw.scope.current(win))) do
@@ -368,16 +437,16 @@ function M.time_spans(win?: Window): {TimeSpan}
       list[#list + 1] = {from = from, to = to, cells = 3, fold = f, label = name .. " ▸ " .. bars(from, to)}
     end
   end
-  if w.foldlevel or w.folds then
+  if view_state.folds(w.id) then
     for _, node in ipairs(paw.regions and paw.regions.walk() or {}) do
       local r = node.region
       if region_closed(r.id, node.depth, w) then
-        local f = region_entry(w.folds or {}, r.id) or {kind = "region", id = r.id, closed = true}
+        local f = region_entry(folds_of(w), r.id) or {kind = "region", id = r.id, closed = true}
         add(f, r.beat, r.beat + r.length, f.name or r.name)
       end
     end
   end
-  for _, f in ipairs(w.folds or {}) do
+  for _, f in ipairs(folds_of(w)) do
     if f.kind == "range" and not is_block(f) and f.closed then
       add(f, f.from, f.to, f.name or "Fold")
     end
@@ -430,7 +499,7 @@ end
 --- the window shows is open there.
 function M.blocks(win?: Window): {Fold}
   local out: {Fold} = {}
-  for _, f in ipairs(M.list(win)) do
+  for _, f in ipairs(shown_folds(win)) do
     if is_block(f) and f.closed and not is_whole_scope(f, win) then
       out[#out + 1] = f
     end
@@ -442,7 +511,7 @@ end
 --- closed one first), or nil.
 local function block_at(id: integer, beat: number, win?: Window): Fold
   local found: Fold
-  for _, f in ipairs(M.list(win)) do
+  for _, f in ipairs(shown_folds(win)) do
     if is_block(f) and holds(f, id) and beat >= f.from - 1e-9 and beat < f.to - 1e-9 and not is_whole_scope(f, win) then
       if f.closed then
         return f
@@ -554,7 +623,7 @@ local function regions_around(beat: number, win?: Window): {Fold}
   for i = #path, 1, -1 do
     local r = path[i]
     if r.length then
-      local entry = w and region_entry(w.folds or {}, r.id)
+      local entry = w and region_entry(folds_of(w), r.id)
       out[#out + 1] = entry or {kind = "region", id = r.id, closed = region_closed(r.id, i, w)}
     end
   end
@@ -565,7 +634,7 @@ end
 --- folds of parts that hold it, the smallest first.
 local function around(id: integer, win?: Window): {Fold}
   local out: {Fold} = {}
-  local folds = M.list(win)
+  local folds = shown_folds(win)
   local at = paw.groups.is_group(id) and id or paw.groups.of(id)
   local steps = 0
   while at and steps < 32 do
@@ -656,8 +725,10 @@ end
 
 --- Close or open a fold of a window: `on` nil flips it. A group that is
 --- opened keeps no entry.
-local function set(f: Fold, on: boolean, win?: Window): boolean
-  local folds = own(win)
+local function set(f: Fold, on: boolean, win?: Window, made?: types.WindowFolds): boolean
+  local kept, w = own(win)
+  kept = made or kept
+  local folds = kept.folds
   if on == nil then
     on = not f.closed
   end
@@ -680,8 +751,13 @@ local function set(f: Fold, on: boolean, win?: Window): boolean
     end
     entry.closed = on
   else
-    f.closed = on
+    local i = index_of(folds, f)
+    if i then
+      folds[i].closed = on
+    end
   end
+  view_state.set_folds(w.id, kept)
+  f.closed = on
   -- The cursor goes to the start of a time fold that it is in, its column.
   local from, to = span_of(f)
   if on and is_time(f) and from and paw.cursor.beat > from and paw.cursor.beat < to then
@@ -798,13 +874,14 @@ function M.make(spec: contracts.Scope, win?: Window): Fold, string
   if not spec then
     return nil, "nothing to fold"
   end
-  local folds = own(win)
+  local kept, w = own(win)
+  local folds = kept.folds
   if spec.kind == "group" then
     if not paw.groups.is_group(spec.id) then
       return nil, "not a group"
     end
     M.set_group(spec.id, true, win)
-    return (group_entry(folds, spec.id))
+    return (group_entry(folds_of(w), spec.id))
   end
   if spec.kind == "part" then
     spec = {kind = "parts", parts = {spec.id}}
@@ -818,6 +895,7 @@ function M.make(spec: contracts.Scope, win?: Window): Fold, string
       f.parts[i] = id
     end
     folds[#folds + 1] = f
+    view_state.set_folds(w.id, kept)
     touched()
     M.reveal()
     return f
@@ -829,7 +907,7 @@ function M.make(spec: contracts.Scope, win?: Window): Fold, string
     end
     local f: Fold = {kind = "region", id = spec.id}
     set(f, true, win)
-    return (region_entry(folds, spec.id))
+    return (region_entry(folds_of(w), spec.id))
   end
   if spec.kind == "range" and spec.from and spec.to and spec.to > spec.from then
     -- Time on every part of the window: a time fold. On some parts only:
@@ -845,7 +923,7 @@ function M.make(spec: contracts.Scope, win?: Window): Fold, string
     -- A block is named by what it covers; a time fold `Fold 1`.
     f.name = f.name or (f.parts and block_name(folds, f.parts, f.from, f.to) or new_name(folds))
     folds[#folds + 1] = f
-    set(f, true, win)
+    set(f, true, win, kept)
     return f
   end
   return nil, "nothing to fold there: `zfar` a region, `zfag` a group, `Vjzf` parts"
@@ -856,13 +934,13 @@ end
 --- reason.
 function M.delete(id?: integer, win?: Window): Fold, string
   local f = M.at(id, win)
-  local folds = own(win)
-  for i, other in ipairs(folds) do
-    if other == f or (f and f.kind == "region" and other.kind == "region" and other.id == f.id) then
-      table.remove(folds, i)
-      touched()
-      return f
-    end
+  local kept, w = own(win)
+  local i = f and index_of(kept.folds, f)
+  if i then
+    table.remove(kept.folds, i)
+    view_state.set_folds(w.id, kept)
+    touched()
+    return f
   end
   if f and f.kind == "region" then
     return nil, "a region folds by its level: `zr` opens a level, `zR` all"
@@ -872,9 +950,12 @@ end
 
 --- Delete every fold of a window, as `zE`. Returns how many there were.
 function M.clear(win?: Window): integer
-  local folds, w = own(win)
-  local n = #folds
-  w.folds, w.foldlevel = {}, nil
+  local w = paw.scope.holder(win)
+  if not w then
+    error("no window to fold in", 0)
+  end
+  local n = #folds_of(w)
+  view_state.set_folds(w.id, nil)
   touched()
   return n
 end
@@ -882,14 +963,15 @@ end
 --- Close every fold of a window, every group too (`zM`), or open them
 --- all (`zR`).
 function M.all(on: boolean, win?: Window)
-  local folds, w = own(win)
+  local kept, w = own(win)
+  local folds = kept.folds
   -- The regions follow the level: all of them closed, or all open.
   for i = #folds, 1, -1 do
     if folds[i].kind == "region" then
       table.remove(folds, i)
     end
   end
-  w.foldlevel = on and 0 or nil
+  kept.level = on and 0 or nil
   if on then
     for _, id in ipairs(paw.scope.parts(paw.scope.current(w))) do
       if paw.groups.is_group(id) and #paw.groups.members(id) > 0 and not group_entry(folds, id) then
@@ -907,8 +989,9 @@ function M.all(on: boolean, win?: Window)
         keep[#keep + 1] = f
       end
     end
-    w.folds = keep
+    kept.folds = keep
   end
+  view_state.set_folds(w.id, kept)
   touched()
   M.reveal()
 end
@@ -927,16 +1010,18 @@ end
 --- option of Vim. The regions that `za` or `zf` opened or closed follow
 --- the level again. Returns the level: how many levels stay open.
 function M.level(delta: integer, win?: Window): integer
-  local folds, w = own(win)
+  local kept, w = own(win)
+  local folds = kept.folds
   local max = deepest()
-  local now = w.foldlevel or max
+  local now = kept.level or max
   local new = math.max(0, math.min(max, math.min(now, max) + delta))
   for i = #folds, 1, -1 do
     if folds[i].kind == "region" then
       table.remove(folds, i)
     end
   end
-  w.foldlevel = new < max and new or nil
+  kept.level = new < max and new or nil
+  view_state.set_folds(w.id, kept)
   local s = M.time_at(paw.cursor.beat, win)
   if s then
     paw.cursor.beat = s.from
