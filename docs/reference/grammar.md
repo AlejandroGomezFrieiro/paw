@@ -19,11 +19,11 @@ A motion moves the cursor. A count repeats it: `3W` moves three bars.
 | `W` `B` `E` | the next and the previous bar, the last cell of the bar | `W` `B` the same. `E` lists the notes in the piano roll, so it does not move there. |
 | `0` `^` `$` | the start of the project, the first clip of the part, the end of its last clip | the start of the clip, the first note, the end of the clip |
 | `gg` `G`, `5G` | the first and the last part, part 5 | the highest and the lowest note |
-| `)` `(` | | the next phrase, the start of this phrase or the one before |
-| `]c` `[c` | | the next chord, the chord before: where two or more notes start together |
+| `)f` `(f` | | the next phrase, the start of this phrase or the one before |
+| `)c` `(c` | | the next chord, the chord before: where two or more notes start together |
 | `9\|`, `:9` | bar 9; in a scope with time, its bar 9 | |
 | `@9\|`, `:@9` | bar 9 of the song, also in a scope with its own bars | |
-| `]z` `[z` | the next scope beside this window's scope, the one before ([Scopes](narrowing.md)) | |
+| `)z` `(z` | the next scope beside this window's scope, the one before ([Scopes](narrowing.md)) | |
 | `/name`, `n` `N`, `*` | finds a clip or part by name, the next match, the previous match, the next clip with the name of this clip | finds a note by its pitch name (`/c4`) |
 | `gP` | the playhead | |
 
@@ -58,9 +58,9 @@ To see the counts, `:set relativenumber` shows how many `j` or `k` go to each pa
 | `ma`, `m Enter` | Sets mark `a` at the cursor. Names the mark at the cursor, or puts a new named mark. The project saves the marks, and the ruler shows them. |
 | `'a`, `` `a ``, `''` | Goes to the beat of mark `a` on the same part. Goes to its beat and its part. Goes to the place before the last jump. |
 | `g'a`, `` g`a `` | Goes to mark `a`, and the jump list stays as it is. |
-| `]'` `['` | Goes to the next mark, or the one before. `` ]` `` `` [` `` also go to its part. |
+| `)'` `('` | Goes to the next mark, or the one before. `` )` `` `` (` `` also go to its part. |
 | `:delmarks a b c-e Solo`, `:delmarks!` | Removes marks, the same as in Vim (`:delm`). `Tab` completes the marks that are set. With `!`, removes every lowercase mark, and the uppercase marks stay. |
-| `Ctrl-o` `Ctrl-i` | Moves back and forward through the places of the jumps. To enter a scope, to leave it and `]z` are jumps, and a jump keeps the scope of the window. |
+| `Ctrl-o` `Ctrl-i` | Moves back and forward through the places of the jumps. To enter a scope, to leave it and `)z` are jumps, and a jump keeps the scope of the window. |
 | `g;` `g,` | Moves back and forward through the places of the edits (`3g;` three edits back). Each view keeps its own list. |
 | `` `. ``, `'.` | Goes to the place of the last edit. |
 | `:changes` | Lists the places of the edits. |
@@ -122,7 +122,7 @@ A note that sounds alone is in the top line and in the bass. Two notes can overl
 
 A voice, a pitch class or a chord can leave other notes between its notes. The object names its notes, and an operator does not touch the other notes. In visual mode, such a selection shows on its notes.
 
-`)` and `(` go to the next phrase and to the start of this phrase, in the same way as the sentence motions of Vim. Extensions add objects with `paw.keymap.textobject`, and the articulations extension adds `ia` (the notes with the same articulation).
+`)f` and `(f` go to the next phrase and to the start of this phrase. Extensions add objects with `paw.keymap.textobject`, and the articulations extension adds `ia` (the notes with the same articulation).
 
 ## Visual mode
 
@@ -155,7 +155,7 @@ A selection is a set of members. Each member is a range of `v`, `V` or `Ctrl-v`,
 | `m` | On a range that grows, keeps it, so that `v` starts another range. Right after `v`, on a clip or a note, makes a selection of that thing. In a selection of things, adds the thing under the cursor, or takes it out. |
 | `Backspace` | Takes out the primary member. |
 | `,` | Keeps only the primary member. |
-| `]m` `[m` | Go to the next member and to the member before, and make it the primary member. |
+| `)m` `(m` | Go to the next member and to the member before, and make it the primary member. |
 | `K` | Describes the selection and its primary member. |
 | `s` | Selects the things in the selection that a query finds: the notes in each range of the piano roll, the clips in each range of the arrange view, or the notes of each clip of a selection of clips. Press `Enter` with nothing typed to take all of them. The selection becomes a selection of things. In the mixer, `s` solos the parts of the set instead. |
 | `g/` | Keeps the members that a query finds. A range stays when a thing in it matches, and a clip stays when it or one of its notes matches. |

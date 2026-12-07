@@ -129,7 +129,7 @@ local function describe(lane: Lane): contracts.Description
   local kept = type(controls.data(s, note).phonemes) == "table"
   lines[#lines + 1] = kept and "  changed on this note: `x` gives back the producer's phoneme"
     or "  as the producer sings the lyric"
-  lines[#lines + 1] = "  `]p` `[p` choose a phoneme, `+` `-` move it 5 ms, `c` types it"
+  lines[#lines + 1] = "  `)p` `(p` choose a phoneme, `+` `-` move it 5 ms, `c` types it"
   return lines
 end
 
@@ -189,7 +189,7 @@ local function keep(h: Here, list: {Phoneme}, said: string)
   paw.notify(said)
 end
 
---- `]p` (`dir` 1) and `[p`: the next phoneme, after the last one of a note
+--- `)p` (`dir` 1) and `(p`: the next phoneme, after the last one of a note
 --- the first of the next note.
 local function by_phoneme(dir: integer): contracts.KeyFn
   return function(ctx: contracts.KeyContext)
@@ -284,8 +284,8 @@ local function pmap(lhs: string, rhs: contracts.KeyFn, desc: string, opts?: paw.
   o.view, o.desc = "pianoroll.lane.phonemes", desc
   map(lhs, rhs, o)
 end
-pmap("]p", by_phoneme(1), "The next phoneme", {motion = true})
-pmap("[p", by_phoneme(-1), "The phoneme before", {motion = true})
+pmap(")p", by_phoneme(1), "The next phoneme", {motion = true})
+pmap("(p", by_phoneme(-1), "The phoneme before", {motion = true})
 pmap("w", function(ctx: contracts.KeyContext) view:to_note(1, ctx.count) end, "The next note", {motion = true})
 pmap("b", function(ctx: contracts.KeyContext) view:to_note(-1, ctx.count) end, "The note before", {motion = true})
 pmap("+", shift(1), "The phoneme 5 ms later", {role = "main+"})
@@ -298,7 +298,7 @@ pmap("x", function() restore() end, "The phoneme as the producer sings it")
 paw.ui.keybar.set(
   "pianoroll.lane.phonemes",
   "n",
-  {{"]p", "phoneme"}, {"+", "later"}, {"-", "earlier"}, {"c", "type"}, {"x", "producer's"}, {"K", "phonemes"}}
+  {{")p", "phoneme"}, {"+", "later"}, {"-", "earlier"}, {"c", "type"}, {"x", "producer's"}, {"K", "phonemes"}}
 )
 
 --- The note with the id `id` in the clip of `portion`, and its place, or nil.

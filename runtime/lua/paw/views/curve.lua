@@ -1382,8 +1382,8 @@ cmap("a", function() M.insert_start(true) end, "Draw from the curve's value at t
 cmap("p", function(ctx) M.paste(ctx.register, ctx.count) end, "Paste points at the cursor")
 cmap("zi", function() M.zoom(2) end, "Zoom in")
 cmap("zo", function() M.zoom(0.5) end, "Zoom out")
-cmap("]g", function() M.grid(2) end, "Coarser grid")
-cmap("[g", function() M.grid(0.5) end, "Finer grid")
+cmap("z]", function() M.grid(2) end, "Coarser grid")
+cmap("z[", function() M.grid(0.5) end, "Finer grid")
 cmap("<C-w>f", "curve.window", "Show the curve in a window of its own")
 
 local function op(lhs, fn, desc) map(lhs, nil, { view = "curve", mode = nx, desc = desc, operator = fn, each = true }) end

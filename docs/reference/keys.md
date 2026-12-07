@@ -23,11 +23,11 @@ A command is a count, an operator, and a motion or a text object, e.g., `3>ic`, 
 | `5\|` | bar 5 (also `:5`); in a scope with time, its bar 5 | |
 | `@19\|` | bar 19 of the song, also in a scope with its own bars (also `:@19`) | |
 | `gP` | cursor to the playhead | |
-| `]'` `['` | next mark, the one before (marks only) | |
-| `` ]` `` `` [` `` | next mark, the one before, on the part of the mark | |
-| `]r` `[r` | next region at the same level, the one before | |
-| `]z` `[z` | the next scope beside this window's scope, the one before (a region, a group, a part; `3]z` three on): [Scopes](narrowing.md) | |
-| `)` `(` | | next phrase, start of this phrase or the one before |
+| `)'` `('` | next mark, the one before (marks only) | |
+| `` )` `` `` (` `` | next mark, the one before, on the part of the mark | |
+| `)r` `(r` | next region at the same level, the one before | |
+| `)z` `(z` | the next scope beside this window's scope, the one before (a region, a group, a part; `3)z` three on): [Scopes](narrowing.md) | |
+| `)f` `(f` | | next phrase, start of this phrase or the one before |
 | `zs` `zz` `ze` | put the cursor at the left, in the middle, at the right of the timeline | |
 | `zh` `zl` | scroll a bar | |
 
@@ -74,7 +74,7 @@ The motion keys only move, in every view. In **M**, `h` `l` are the columns (str
 | `A` | add a volume automation point | |
 | `<Space>at` `<Space>ax` | automation off and on, clear it | |
 | `<Space>am` | the part's automation mode: read, touch, latch, write, off in turn | |
-| `]t` `[t` | the clip's next take, the one before; in visual mode, of each selected clip with takes | |
+| `)t` `(t` | the clip's next take, the one before; in visual mode, of each selected clip with takes | |
 | `zt` `zT` | show or hide the part's take lanes, the tempo lane under the ruler | |
 | `]` `[`, `\c` on a take lane | the next take, the one before, plays the piece under the cursor; the take of the lane plays over the selection or the piece | |
 | `g'a` `` g`a `` | go to mark a, and the jump list stays as it is | |
@@ -137,7 +137,7 @@ In the **curve editor**:
 | `gc` | bypass |
 | `s` `M` `r` | solo, mute, arm the part |
 | `c` | a preset or a value |
-| `[p` `]p` | step presets |
+| `(p` `)p` | step presets |
 | `<Space>dw` | save a preset |
 | `yy` `dd` `p` | devices (`yy` on a parameter: its setting) |
 | `<A-j>` `<A-k>` | reorder |
@@ -189,7 +189,7 @@ In visual mode, the same text object again takes in one more, so `vic` and then 
 | `<CR>` | (A) edit the notes of the MIDI clips selected together in R |
 | `~` `J` | mute, join (A) |
 | `<C-a>` `<C-x>` `+` `-` | transpose the notes that start in the selection, and no others; a count first is how much: `vib12<C-a>` moves the notes of one bar up an octave. The message says how many notes moved, how far and in which clips (over whole parts, `V`: the volume) |
-| `m` `<BS>` `,` `]m` `[m` | add a member or keep the range, take out the primary member, keep only it, go from member to member |
+| `m` `<BS>` `,` `)m` `(m` | add a member or keep the range, take out the primary member, keep only it, go from member to member |
 | `s` | select the things in the selection that a query finds (`s` then `vel>100`, or nothing for all) |
 | `g/` `g!` | keep the members that a query finds, or does not |
 | `<A-s>` `<A-S>` | split the ranges at the bar lines (a count: bars), or by `2bar`, a note value or a pattern (`x.`) |
@@ -371,11 +371,11 @@ After the leader, the first key is a domain, and the next key is what to do in i
 | in a picker | Tab marks a line, Ctrl-q sends the marked (or all) to the quickfix list; Ctrl-v, Ctrl-x, Ctrl-t open it beside, below, in a tab; Ctrl-r steps fuzzy, exact, regex; Alt-d deletes; Ctrl-Up what was typed before |
 | `:vimgrep /pizz/` | every text in the project that matches, in the quickfix list |
 | `:select clip[name~=pizz] > note[pitch>=C5]` | choose what a query finds; `:query` lists it |
-| `]c` `[c` | next, previous clip of the same kind on the part (R: next, previous chord; `]n` `[n`, note of the same pitch) |
-| `]s` `[s` | next, previous part in the group (in a score, instrument in the group) |
-| `]]` `[[` | with the sections extension, the next and previous section in A (in a score, the next and previous instrument) |
-| `[{` `]}` | up to the group the part is in; its last part (in a score, the group's first and last instrument); `[u` is `[{` too |
-| `]u` | down into the group: its first part |
+| `)c` `(c` | next, previous clip of the same kind on the part (R: next, previous chord; `)n` `(n`, note of the same pitch) |
+| `)s` `(s` | next, previous part in the group (in a score, instrument in the group) |
+| `))` `((` | with the sections extension, the next and previous section in A (in a score, the next and previous instrument) |
+| `({` `)}` | up to the group the part is in; its last part (in a score, the group's first and last instrument); `(u` is `({` too |
+| `)u` | down into the group: its first part |
 | `ig` `ag` | the group's parts; with the group part |
 
 Stop half way through a sequence and the keys that can follow are listed.
@@ -407,7 +407,7 @@ Stop half way through a sequence and the keys that can follow are listed.
 | `<C-w>d` | in the graphical window: a view in a window of its own back into the main window, as a pane |
 | `gt` `gT` | next tab, previous tab (`:tabnew` makes one) |
 | `ge` | the part's plugin window |
-| `zi` `zo` `[g` `]g` | zoom in, out; finer, coarser grid |
+| `zi` `zo` `z[` `z]` | zoom in, out; finer, coarser grid |
 | `z+` `z-` `z=` | taller rows, shorter rows, rows as tall as the options say: parts in the arrange view (on a selection or with a count, those parts), the lane at the cursor, keys in the piano roll. `<C-=>` `<C-->` `<C-0>` do the same in the graphical window: herdr and ghostty keep them for their font zoom |
 | `<C-s>` `:w` | save |
 | `<C-l>` | draw the whole screen again, over text that another program wrote on the terminal |
@@ -449,7 +449,7 @@ A folder shows as lines to edit, and as a tree (`:Files`). The edits are those o
 
 | Keys | |
 | --- | --- |
-| `]d` `[d` | next, previous diagnostic this view shows (R, A, M, D): the cursor goes there |
+| `)d` `(d` | next, previous diagnostic this view shows (R, A, M, D): the cursor goes there |
 | `gK` | what the diagnostics and language servers say about what is under the cursor |
 | `<Space>la` | fixes and actions for what is under the cursor; Enter makes one, as one undo step |
 | `:diagnostics` | every diagnostic, grouped by what it is about; Enter goes there |
@@ -459,9 +459,9 @@ A folder shows as lines to edit, and as a tree (`:Files`). The edits are those o
 
 | Keys | |
 | --- | --- |
-| `]q` `[q` | next, previous entry of the quickfix list (Problems: what went wrong anywhere): the view that shows it gets the keyboard |
-| `]Q` `[Q` | last, first entry |
-| `]l` `[l` | next, previous entry of the window's location list |
+| `)q` `(q` | next, previous entry of the quickfix list (Problems: what went wrong anywhere): the view that shows it gets the keyboard |
+| `)Q` `(Q` | last, first entry |
+| `)l` `(l` | next, previous entry of the window's location list |
 | `:copen` `:cclose` | the list's window along the bottom; in it `j` `k` move, `Enter` goes, `<Space>la` fixes, `q` closes |
 | `:cdo` `:cfdo` `:cfix` | a command on every entry, on every part of them; make every fix (each one undo step) |
 | `:colder` `:cnewer` `:cdiag` | the list before, after; a list of the diagnostics |
@@ -471,8 +471,8 @@ A folder shows as lines to edit, and as a tree (`:Files`). The edits are those o
 In the piano roll, the notes of the other parts show behind, in their
 colors (as the visible parts of REAPER). `<Tab>` `<S-Tab>` make the next
 or the previous of them the edited part, round, and with
-`paw.opt.keys = "classic"`, `]t` `[t` do the same. With no part shown,
-`<Tab>` is the next view. In the piano roll, `]t` `[t` change the take
+`paw.opt.keys = "classic"`, `)t` `(t` do the same. With no part shown,
+`<Tab>` is the next view. In the piano roll, `)t` `(t` change the take
 (see [Takes and comps](piano-roll.md#takes-and-comps)). A click on a note behind makes its
 part the edited part.
 

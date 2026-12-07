@@ -3,10 +3,10 @@ id: TASK-684
 title: >-
   The second-value keys [ and ] wait or act at once when a longer binding such
   as ]g exists
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-07T03:42:00Z'
-updated_date: '2026-12-07T09:44:00Z'
+updated_date: '2026-12-07T11:11:00Z'
 labels:
   - agent:builder
 milestone: m-23
@@ -50,4 +50,6 @@ Correction to the decision note: ]g [g are the grid size (defaults/keys.lua:332,
 12-07: built (5 commits, ADR 0144 proposed; full suite 221/221); under review. GIFs to remake after merge: tui-pickers, tui-tour, utau tui-utau-editor, notation tui-score + gui-score pictures, projdiff tui-projdiff, sections tui-sections.
 
 12-07: review round done (79b5c87): stale hints fixed; new lint listkeys guards key text. Ready to merge.
+
+On main in merge dca7d4acd881d (2026-12-07), set Done by tools/board-sync.sh.
 <!-- SECTION:NOTES:END -->

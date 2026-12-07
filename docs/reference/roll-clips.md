@@ -56,7 +56,7 @@ Rules:
 | Make the clip of a context note active | `ga` on the note | click the note |
 | Edit the clip of a note too, or stop | `gE` on the note | Ctrl and a click, or the box in the side panel |
 | Make the next or previous edited clip active | `gn` `gN` | a click on its name in the side panel |
-| Edit the next or previous shown part (its clip at the cursor) | `Tab` `Shift-Tab`, round (`]t` `[t` with the classic keys) | click one of its notes |
+| Edit the next or previous shown part (its clip at the cursor) | `Tab` `Shift-Tab`, round (`)t` `(t` with the classic keys) | click one of its notes |
 | Open several clips | select them in the arrange view, `Enter` | select them, double click one |
 | Edit one clip again | `:roll.only`, or open a clip | open a clip |
 

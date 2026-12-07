@@ -5,7 +5,6 @@
 
 use std::collections::HashMap;
 
-use mlua::{Lua, Table};
 use serde::{Deserialize, Serialize};
 
 use crate::grid::{Grid, Rect};
@@ -140,11 +139,10 @@ pub(crate) struct DeclinedRow {
 
 /// The time axis of the window `window` of the arrange view: the beat at
 /// its left edge, which the kernel keeps, and the columns of a beat.
-fn time_axis(lua: &Lua, sh: &Shared, window: WindowId) -> mlua::Result<TimeAxis> {
+fn time_axis(sh: &Shared, window: WindowId) -> TimeAxis {
     let states = sh.view_state.borrow();
     let left = states.view_named("arrange").map_or(0.0, |view| states.scroll(window, view).left);
-    let zoom = lua.globals().get::<Table>("paw")?.get::<Table>("opt")?.get::<f64>("zoom")?;
-    Ok(TimeAxis { left, zoom })
+    TimeAxis { left, zoom: states.columns().per_beat() }
 }
 
 /// Why the painter draws no timeline of the window of `timeline`, if it
@@ -178,11 +176,9 @@ fn cells_of(grid: &Grid, area: Option<Area>) -> Vec<(usize, crate::grid::Cell)> 
 /// The frame of `ui_frame_snapshot` with the heads of `heads`, and their
 /// timelines when it gives them, drawn over it: none before the first
 /// frame.
-fn painted_snapshot(lua: &Lua, sh: &Shared, heads: PaintHeads) -> mlua::Result<Option<PaintedSnapshot>> {
-    let Some(mut grid) = sh.screen.snapshot.borrow().clone() else {
-        return Ok(None);
-    };
-    let axis = heads.timeline.as_ref().map(|timeline| time_axis(lua, sh, timeline.window)).transpose()?;
+fn painted_snapshot(sh: &Shared, heads: PaintHeads) -> Option<PaintedSnapshot> {
+    let mut grid = sh.screen.snapshot.borrow().clone()?;
+    let axis = heads.timeline.as_ref().map(|timeline| time_axis(sh, timeline.window));
     let views = sh.views.borrow();
     let (look, look_revision) = match views.get("arrange") {
         Some((description, revision)) => (Look::of(description), revision),
@@ -245,14 +241,14 @@ fn painted_snapshot(lua: &Lua, sh: &Shared, heads: PaintHeads) -> mlua::Result<O
         }
     }
     let (text, cells) = snapshot_rows(&grid);
-    Ok(Some(PaintedSnapshot {
+    Some(PaintedSnapshot {
         text,
         cells,
         drawn: painter.drawn - before,
         declined,
         bodies_drawn: painter.bodies_drawn - bodies_before,
         bodies_declined,
-    }))
+    })
 }
 
 functions! {
@@ -267,7 +263,7 @@ functions! {
     /// heads of `heads.rows`, and their timelines with `heads.timeline`,
     /// drawn over it by the painter of the kernel from the description of
     /// the arrange view and the model. Nil before the first frame.
-    fn ui_painted_snapshot(lua, sh, heads: Data<PaintHeads>) -> Option<PaintedSnapshot> {
-        painted_snapshot(lua, &sh, heads.0)
+    fn ui_painted_snapshot(_, sh, heads: Data<PaintHeads>) -> Option<PaintedSnapshot> {
+        Ok(painted_snapshot(&sh, heads.0))
     }
 }

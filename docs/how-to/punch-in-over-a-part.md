@@ -12,7 +12,7 @@ in [Recording](../reference/recording.md#punch-in-and-out).
    and the punch out.
 4. Stop the song. The new recording covers the range exactly. Over an
    audio clip, it becomes the take that plays in the range, and the old
-   recording stays there as a take. Press `[t` to hear the old take again.
+   recording stays there as a take. Press `(t` to hear the old take again.
 
 To give the range by bar numbers, type `:punch 5 8`.
 

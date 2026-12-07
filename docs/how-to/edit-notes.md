@@ -37,7 +37,7 @@ velocity.
 
 ## Quantize
 
-1. Choose the grid. Press `[g` for a finer grid or `]g` for a coarser
+1. Choose the grid. Press `z[` for a finer grid or `z]` for a coarser
    grid, and the status line shows the grid, for example `grid 1/16`.
 2. Type `:notes.quantize`. paw moves the start of each note to the grid
    and gives the number of notes that it moved.

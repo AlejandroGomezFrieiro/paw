@@ -440,7 +440,7 @@ days[5] = function(E)
   })
   E:act({
     name = "quantize the take to the beat",
-    keys = add(roll(E, keys_part, 5), "]g", "]g", "=ie", "<Esc>", "<C-w>p"),
+    keys = add(roll(E, keys_part, 5), "z]", "z]", "=ie", "<Esc>", "<C-w>p"),
     focus = "arrange",
     apply = function(m)
       local t = m.parts[keys_part]

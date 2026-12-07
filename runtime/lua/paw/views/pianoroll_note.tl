@@ -793,9 +793,9 @@ local function to_same_note(dir: integer): function(contracts.KeyContext)
   end
 end
 
-map("]n", to_same_note(1), {view = "pianoroll", desc = "The next note of the same pitch", motion = true, jump = true})
+map(")n", to_same_note(1), {view = "pianoroll", desc = "The next note of the same pitch", motion = true, jump = true})
 map(
-  "[n", to_same_note(-1), {view = "pianoroll", desc = "The note of the same pitch before", motion = true, jump = true}
+  "(n", to_same_note(-1), {view = "pianoroll", desc = "The note of the same pitch before", motion = true, jump = true}
 )
 
 return M

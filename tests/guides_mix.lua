@@ -10,18 +10,6 @@ local keys = T.keys
 
 local start = T.start
 
---- Keys that end in a prefix of a longer mapping (`]` and `]g`): they run
---- after the wait for the rest, as at the keyboard.
-local function timed(text)
-  local wait = paw.opt.timeoutlen
-  paw.opt.timeoutlen = 20
-  paw.keymap.feed(text)
-  -- Wait for the keys to time out, not for a time: a loaded machine is slow.
-  T.advance_until(function() return paw.keymap.pending() == "" end, "`" .. text .. "` to time out", 1000)
-  paw.opt.timeoutlen = wait
-  api.undo_checkpoint()
-end
-
 local function screen(w, h) return table.concat(api.ui_snapshot(w or 120, h or 30), "\n") end
 
 test("guide: set levels and pan, and keep the master out of the red", function()
@@ -39,7 +27,7 @@ test("guide: set levels and pan, and keep the master out of the red", function()
   eq(guitar.volume, -4, "grv types the level, -4 is -4 dB")
   keys("grv-=2<CR>")
   eq(guitar.volume, -6, "and -=2 steps from it")
-  timed("3]")
+  keys("3]")
   near(guitar.pan, 0.3, 1e-9, "] pans to the right")
   keys("grpL30<CR>")
   near(guitar.pan, -0.3, 1e-9, "grp types the pan")
@@ -77,7 +65,7 @@ test("guide: set levels and pan, and keep the master out of the red", function()
   local level = bass.volume
   keys("3-")
   eq(bass.volume, level - 3, "- in the arrange view lowers the part")
-  timed("2[")
+  keys("2[")
   near(bass.pan, -0.2, 1e-9, "[ pans to the left")
 end)
 
@@ -113,8 +101,8 @@ test("guide: add an effect and change its settings", function()
   eq(row(), "device compressor", "b goes to the row of the device")
   keys("cVocal<CR>")
   eq(comp.params.threshold .. " " .. comp.params.ratio, "-20 3", "c on the device chooses a preset")
-  keys("]p")
-  eq(comp.params.threshold, -18, "]p loads the next preset")
+  keys(")p")
+  eq(comp.params.threshold, -18, ")p loads the next preset")
   keys("gcc")
   eq(comp:get().bypass, true, "gcc bypasses the device")
   keys("gcc")
@@ -274,8 +262,8 @@ T.last("guide: check the mix", function()
   eq(rules.mono ~= nil, true, "a finding says the mix cancels in mono")
   eq(rules.phase ~= nil and rules.phase.beat ~= nil, true, "and a phase finding has its place")
   paw.cursor.set_beat(12)
-  timed("]d")
-  eq(paw.cursor.beat, rules.phase.beat, "]d goes to it")
+  keys(")d")
+  eq(paw.cursor.beat, rules.phase.beat, ")d goes to it")
   keys("<Space>ms")
   eq(mixdiag.summary():find("mono loss", 1, true) ~= nil, true, "Space ms gives the mono loss too")
   keys("<Space>mr")

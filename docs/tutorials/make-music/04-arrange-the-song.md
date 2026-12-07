@@ -74,8 +74,8 @@ In the graphical window, you can also drag a clip to move it.
    - A list of the marks opens.
 2. Type `last` and press Enter.
    - The cursor goes to the last chorus, at bar 13.
-3. Press `['`.
-   - `['` goes to the mark before, which is the second verse. `]'` goes
+3. Press `('`.
+   - `('` goes to the mark before, which is the second verse. `)'` goes
      to the next mark.
 4. Press `<Space>ft` (the space bar, f, t).
    - A list of the parts opens. `<Space>f` and a letter open a list of other

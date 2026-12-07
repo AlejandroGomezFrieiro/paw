@@ -23,13 +23,13 @@ extensions/plugstate/
 
 1. Add Neural Amp Modeler to a guitar part: `:device.add neural amp`.
 2. Put some `.nam` models in `~/.local/share/paw/models`.
-3. Open the devices view and put its row on the amp. Press `]m`, and paw loads
+3. Open the devices view and put its row on the amp. Press `)m`, and paw loads
    the first model of the folder and says its name and what the model
    file says about itself.
-4. Press `]m` again, and the next model plays. Press `u`, and paw loads the
+4. Press `)m` again, and the next model plays. Press `u`, and paw loads the
    model before again.
 5. Press `\s`, and paw keeps the state as snapshot A. Load another model and
-   press `\s` again for snapshot B. Now `[v` and `]v` switch between A and B.
+   press `\s` again for snapshot B. Now `(v` and `)v` switch between A and B.
 
 ## How to
 
@@ -49,8 +49,8 @@ file that the plugin holds now.
 
 ### How to change the preset of an amp plugin
 
-For TONE3000 and Soundshed Guitar, the first slot is the preset. `]m`
-and `[m` step through the presets, and `:plugstate.load bogner` finds one
+For TONE3000 and Soundshed Guitar, the first slot is the preset. `)m`
+and `(m` step through the presets, and `:plugstate.load bogner` finds one
 by its name. paw finds the factory presets that come with the plugin, and you can put
 your own presets (`.t3kpreset`, `.soundshed.presets` packs and `.json`
 presets) in a folder of `paw.opt.plugstate_folders`. For a guide, see
@@ -97,7 +97,7 @@ frame in a rendered file.
 ### How to switch sounds while you play
 
 Keep each sound as a snapshot (`:plugstate.snapshot crunch`), then use
-`]v` and `[v` or `:plugstate.recall crunch`. A snapshot holds the whole
+`)v` and `(v` or `:plugstate.recall crunch`. A snapshot holds the whole
 state of the plugin and its parameters, including the parts that no parameter
 shows.
 
@@ -154,12 +154,12 @@ The keys below work in the devices view, and they act on the device of the row.
 
 | Key | Effect |
 | --- | --- |
-| `]m` `[m` | loads the next or the previous file of the folder (a count skips more) |
+| `)m` `(m` | loads the next or the previous file of the folder (a count skips more) |
 | `\m` | opens the picker of the files that the plugin takes |
 | `\s` | keeps the state of the device as a snapshot (A, B, C and so on) |
 | `\v` | opens the picker of the snapshots |
 | `\t` | asks for words, and then searches TONE3000's library (`:plugstate.search_prompt`) |
-| `]v` `[v` | brings back the next or the previous snapshot |
+| `)v` `(v` | brings back the next or the previous snapshot |
 
 ### Commands
 

@@ -20,10 +20,10 @@ each start, see [How to load an extension](load-an-extension.md).
 
 1. Put the cursor on the guitar part, and press `<Space>dd`. The device
    panel opens.
-2. Press `]m`. The plugin loads the next preset, and the message line
+2. Press `)m`. The plugin loads the next preset, and the message line
    shows its name.
-3. Press `[m` to return to the preset before. A count skips more, as in
-   `3]m`.
+3. Press `(m` to return to the preset before. A count skips more, as in
+   `3)m`.
 4. If you do not like the change, press `u`, and the preset before plays
    again.
 
@@ -84,7 +84,7 @@ press `Enter`.
 1. Press `\s` in the devices view, and paw keeps the state of the plugin
    as snapshot A.
 2. Load another preset or model, and press `\s` again for snapshot B.
-3. Press `]v` and `[v` to switch between the snapshots.
+3. Press `)v` and `(v` to switch between the snapshots.
 
 The project keeps the snapshots. Each key and command is in
 [plugstate](../../extensions/plugstate/README.md#keys).

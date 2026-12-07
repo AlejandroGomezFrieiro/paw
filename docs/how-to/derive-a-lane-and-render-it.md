@@ -32,8 +32,8 @@ part named Keys, whose lane `Notes` holds a clip.
    `K` on the row says that a source changed. Nothing runs by itself, so
    Voicing still plays what the producer made before.
 6. Type `:lane.derive` again when you want the new result. Each clip of
-   Voicing gets a new derived take, and the old take stays, so `]t` and
-   `[t` go back to it. One `u` takes the new takes away.
+   Voicing gets a new derived take, and the old take stays, so `)t` and
+   `(t` go back to it. One `u` takes the new takes away.
 
 To edit what the producer made, put the cursor on a clip of Voicing and
 type `:lane.render`. The clip gets a source take, which is a copy that

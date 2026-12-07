@@ -130,7 +130,7 @@ graphical window) lists all the inputs of a part:
   play. paw cuts the clip where the recording starts and ends, so the
   takes line up. A recording round the loop over a clip adds all its takes
   to the clip. The part of the recording where no clip was stays a clip of
-  its own. Use `[t` and `]t`, or `zt`, to choose a take (see
+  its own. Use `(t` and `)t`, or `zt`, to choose a take (see
   [Takes](takes.md)). The recording and these changes are one undo step.
   MIDI recorded over a clip follows `paw.opt.midi_record` instead.
 

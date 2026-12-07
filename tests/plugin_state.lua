@@ -146,7 +146,7 @@ test("a plugin takes a snapshot back at rest, and the echo of its values is no e
 
     -- Back to A with the plugin at rest.
     rested(kind)
-    took(d, function() keys("[v") end)
+    took(d, function() keys("(v") end)
     told(d, 0, kind .. ": A is back in the plugin")
     T.near(pitch(), 220, 6, kind .. ": A plays A3")
     eq(api.undo_current(), step + 1, kind .. ": one step for the recall")

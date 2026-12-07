@@ -97,7 +97,7 @@ local function trees_made()
   end
 end
 
-test("regions nest by time: 2ar takes the region around, ]r and [r keep the level, the list is a tree", function()
+test("regions nest by time: 2ar takes the region around, )r and (r keep the level, the list is a tree", function()
   start()
   local r = song()
   eq(#paw.regions.tree(), 3, "three regions at the top")
@@ -114,13 +114,13 @@ test("regions nest by time: 2ar takes the region around, ]r and [r keep the leve
   keys("d2ar")
   eq(#bass:clips(), 0, "d2ar: the region around it, Chorus 2")
   keys("u")
-  keys("]r")
-  eq(paw.cursor.beat, 32, "]r from Verse A: Verse B, at the same level")
-  keys("[r")
-  eq(paw.cursor.beat, 16, "[r: Verse A again")
+  keys(")r")
+  eq(paw.cursor.beat, 32, ")r from Verse A: Verse B, at the same level")
+  keys("(r")
+  eq(paw.cursor.beat, 16, "(r: Verse A again")
   paw.cursor.set_beat(4)
-  keys("2]r")
-  eq(paw.cursor.beat, 48, "2]r from the Intro: the Outro, two regions on at the top level")
+  keys("2)r")
+  eq(paw.cursor.beat, 48, "2)r from the Intro: the Outro, two regions on at the top level")
   keys("<Space>fr")
   local lines = paw.pick.state().matches
   eq(

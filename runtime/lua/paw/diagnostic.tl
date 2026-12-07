@@ -899,11 +899,11 @@ local record GotoOptions
   count: integer
 end
 
---- Go to the next diagnostic, or `opts.count` on (`]d`).
+--- Go to the next diagnostic, or `opts.count` on (`)d`).
 function M.goto_next(opts?: GotoOptions): Diagnostic
   return M.jump(1, opts and opts.count)
 end
---- Go to the diagnostic before, or `opts.count` back (`[d`).
+--- Go to the diagnostic before, or `opts.count` back (`(d`).
 function M.goto_prev(opts?: GotoOptions): Diagnostic
   return M.jump(-1, opts and opts.count)
 end

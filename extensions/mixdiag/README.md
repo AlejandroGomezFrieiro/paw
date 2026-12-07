@@ -3,7 +3,7 @@
 Mix diagnostics. paw measures the mix and reports the problems as a list
 of findings, in the same way that a language server reports problems in
 code. Each finding has a severity, a message with the number that caused
-it, a fix, and a place (a part and a beat) that `]d` and `[d` go to.
+it, a fix, and a place (a part and a beat) that `)d` and `(d` go to.
 
 ```lua
 paw.ext.load("extensions/mixdiag")      -- or put it in ~/.config/paw/extensions
@@ -18,7 +18,7 @@ paw.ext.load("extensions/mixdiag")      -- or put it in ~/.config/paw/extensions
    end, a message gives the summary: LUFS, true peak, LRA.
 3. Look above the arrange view. A row has a letter (`E`, `W`, `I` or `H`)
    at the beat of each finding.
-4. Press `]d`. The cursor goes to the first finding, and the message gives
+4. Press `)d`. The cursor goes to the first finding, and the message gives
    it.
 5. Press `<Space>mx`. The list of the findings opens.
 
@@ -86,7 +86,7 @@ mixdiag.targets.album = { name = "my album", kind = "deliver", integrated = -16,
 | `<leader>mt` | `mix.target [name]` | the next delivery target, or the target with that name |
 | `<leader>mc` | `mix.clear` | removes the findings |
 | `<leader>mq` | `mix.cancel` | stops a measurement |
-| `]d` `[d` | | the next and the previous diagnostic, as in every view: the findings are diagnostics, with the other diagnostics of the project. A finding about the master leaves the cursor on its part |
+| `)d` `(d` | | the next and the previous diagnostic, as in every view: the findings are diagnostics, with the other diagnostics of the project. A finding about the master leaves the cursor on its part |
 | | `mix.next` `mix.prev` | the next and the previous finding only, with its message. A count goes further. They wrap. `<C-o>` returns |
 | | `mix.file path` | measures an audio file |
 

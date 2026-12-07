@@ -8,7 +8,7 @@ In this lesson, we load seven of the extensions that come with paw, and we try o
 
 Much of what paw can do comes from extensions. An extension is a folder of Lua in `extensions/` next to the program, and it uses the same `paw` module as your `init.lua`. `:tutor.try` loads an extension for this session only. To load an extension each time, link its folder into `~/.config/paw/extensions`.
 
-The README.md of each extension describes all that it does. Each extension has its keys under its own prefix, e.g., `]]` `[[` and `\S` for sections, `gz` for musicops and `\t` for pattern. Moreover, mixdiag uses `<Space>m`, undotree uses `<Space>p` `g-` `g+`, and utau uses `\V`.
+The README.md of each extension describes all that it does. Each extension has its keys under its own prefix, e.g., `))` `((` and `\S` for sections, `gz` for musicops and `\t` for pattern. Moreover, mixdiag uses `<Space>m`, undotree uses `<Space>p` `g-` `g+`, and utau uses `\V`.
 
 ## The idea
 
@@ -27,7 +27,7 @@ The tutor opens a practice project for the lesson, and it checks each step when 
 2. musicops adds musical operators under `gz`. Type `:tutor.try musicops` and `<CR>`, and press `j` to go to Keys. Then press `gzkic` to move each note of the clip one step up the scale.
    - ✓ The tune is now D E F A F E D, because it moved in C major. `gzh` humanizes, `gzs` strums, and `.` repeats them.
 3. sections gives names to the parts of a song. Type `:tutor.try sections` and `<CR>`, and then press `\Sa`, type `Verse` and press `<CR>` to mark a section at the cursor.
-   - ✓ Verse shows on the ruler, and `is` is now a text object. `yis` yanks the section on all parts, and `]]` goes to the next section.
+   - ✓ Verse shows on the ruler, and `is` is now a text object. `yis` yanks the section on all parts, and `))` goes to the next section.
 4. undotree shows each state of the project. Type `:tutor.try undotree` and `<CR>`, and press `<Space>pu` to open the undo tree. Look at the tree, and then press `q` to close it.
    - ✓ paw keeps each change that you undo, and `g-` and `g+` move through the states in order of time, across branches.
 5. mixdiag measures the mix and shows problems. Type `:tutor.try mixdiag` and `<CR>`, and then press `<Space>ma` to measure the song.

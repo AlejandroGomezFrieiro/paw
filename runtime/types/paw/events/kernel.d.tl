@@ -191,6 +191,12 @@ local record kernel
       top: integer
    end
 
+   record OptionChanged is Payload
+      name: string
+      value: number
+      old: number
+   end
+
    record SelectionChanged is Payload
       seat: integer
       window: integer
@@ -268,6 +274,7 @@ local record kernel
    cursor_moved: events.Event<CursorMoved>
    view_scrolled: events.Event<ViewScrolled>
    selection_changed: events.Event<SelectionChanged>
+   option_changed: events.Event<OptionChanged>
    scope_changed: events.Event<ScopeChanged>
    changes: events.Event<Changes>
 end

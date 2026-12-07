@@ -62,7 +62,7 @@ Without a range, most commands take the bar of the cursor (`.`), in the same way
 | `:5,8normal x`, `:t* normal gcc` | Types keys at the start of each bar of the range, on each of its parts. With a range of parts, at each part. With `'<,'>` on a selection of several members or of things, at each member, from the last to the first, in one undo step: a run that fails stops the rest, and the message names the member. |
 | `:%s/pattern/replacement/flags` | Changes what matches (below). |
 | `:&`, `:&&` | Does the last `:s` again on a range, without and with its flags. |
-| `:g/pattern/command` | Runs a command on every match: `:g/vel<20/d`, `:g/name:Verse/mute`, `:g/c4/normal x`. With no command, `:g/vel<20/` puts the matches in the quickfix list, for `]q` and `:cdo`. |
+| `:g/pattern/command` | Runs a command on every match: `:g/vel<20/d`, `:g/name:Verse/mute`, `:g/c4/normal x`. With no command, `:g/vel<20/` puts the matches in the quickfix list, for `)q` and `:cdo`. |
 | `:g!`, `:v` | Runs a command on everything that does not match. |
 | `:selection.keep query`, `:selection.keep! query` | Keeps the members of the selection that a [query](queries.md) finds, or that it does not. A test alone is a test of the things of the view (`vel<40`). This is `g/` and `g!` in visual mode. |
 | `:selection.split how` | Splits the ranges of the selection: `bar`, `2bar`, a note value (`1/8`), or a pattern of steps (`x.`). On a selection of things, a pattern keeps the members by their order. This is `Alt-S` in visual mode. |

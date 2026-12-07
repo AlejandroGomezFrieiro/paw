@@ -589,7 +589,7 @@ motion(
   "From a split to its last node, and back"
 )
 motion(
-  "[(",
+  "({",
   function(ctx: KeyContext)
     local cursor = view:cursor_id()
     local up = cursor and container_around(cursor, ctx.count or 1)
@@ -600,7 +600,7 @@ motion(
   "The split or rack around the cursor"
 )
 motion(
-  "])",
+  ")}",
   function(ctx: KeyContext)
     local cursor = view:cursor_id()
     local up = cursor and container_around(cursor, ctx.count or 1)

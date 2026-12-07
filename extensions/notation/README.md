@@ -84,7 +84,7 @@ tenuto set the lengths again.
 
 ### How to edit a score of several parts
 
-Type `:score`. Each staff is a part. `[[` and `]]` move between
+Type `:score`. Each staff is a part. `((` and `))` move between
 instruments. See [Scores](doc/reference.md#scores).
 
 ### How to print a part or the score

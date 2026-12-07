@@ -6,7 +6,7 @@ SETUP="dofile('extensions/notation/fixtures/quartet.lua') paw.opt.score_dim = tr
 rig_start $GUI_SIZE
 gui_start
 typ ":view.window notation"; key Return; pause 2
-key bracketleft bracketleft; pause 0.2; key bracketright bracketright; pause 1
+key parenleft parenleft; pause 0.2; key parenright parenright; pause 1
 shot x-gs-active.png
 keys 0.3 4 W; key ctrl+v; keys 0.4 ctrl+k ctrl+k W
 pause 1.5

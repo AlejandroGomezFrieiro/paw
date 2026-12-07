@@ -534,8 +534,8 @@ local READ = {
   zo = true,
   zg = true,
   zp = true,
-  ["]d"] = true,
-  ["[d"] = true,
+  [")d"] = true,
+  ["(d"] = true,
   gK = true,
   ["<Esc>"] = true,
   ["<localleader>n"] = true,
@@ -1049,7 +1049,7 @@ paw.ex.view("notation", {
 })
 
 -- Where the view shows things with an address, so that diagnostics, hover
--- and fixes (`]d` `[d`, `gK`, `<leader>la`) work on what is under its cursor.
+-- and fixes (`)d` `(d`, `gK`, `<leader>la`) work on what is under its cursor.
 if paw.ui.locator and paw.address then
   local A = paw.address
   paw.ui.locator("notation", {
@@ -1090,8 +1090,8 @@ if paw.ui.locator and paw.address then
       end
     end,
   })
-  nmap("]d", function(ctx) paw.diagnostic.jump(1, ctx.count) end, "Next diagnostic here", { jump = true })
-  nmap("[d", function(ctx) paw.diagnostic.jump(-1, ctx.count) end, "Previous diagnostic here", { jump = true })
+  nmap(")d", function(ctx) paw.diagnostic.jump(1, ctx.count) end, "Next diagnostic here", { jump = true })
+  nmap("(d", function(ctx) paw.diagnostic.jump(-1, ctx.count) end, "Previous diagnostic here", { jump = true })
   if paw.lsp then
     nmap("gK", function() paw.lsp.show_hover() end, "What the diagnostics and language servers say about the note")
     nmap("<leader>la", function() paw.lsp.code_actions() end, "Fixes and actions for the note")
@@ -1354,8 +1354,8 @@ do
       if it then view:set(near_step(it.ev, view.step), O.beat(sc, it.s)) end
     end
   end
-  nmap(")", phrase(1), "The next phrase: a note after a rest", motion)
-  nmap("(", phrase(-1), "The previous phrase", motion)
+  nmap(")f", phrase(1), "The next phrase: a note after a rest", motion)
+  nmap("(f", phrase(-1), "The previous phrase", motion)
   local MIDDLE = { treble = 41, bass = 29, treble8 = 34 }
   --- To a staff and voice: the cursor onto its note at the cursor's beat
   --- nearest the cursor's line, else the middle of its staff.
@@ -1386,8 +1386,8 @@ do
       if to then go_voice(sc, cur, to) end
     end
   end
-  nmap("]v", voices(1), "The next voice (then the next staff's)", motion)
-  nmap("[v", voices(-1), "The previous voice", motion)
+  nmap(")v", voices(1), "The next voice (then the next staff's)", motion)
+  nmap("(v", voices(-1), "The previous voice", motion)
   local function staves(dir)
     return function(ctx)
       local sc = O.score()

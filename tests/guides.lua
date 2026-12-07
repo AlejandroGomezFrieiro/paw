@@ -277,8 +277,8 @@ test("make music 4: the song is arranged into verse and chorus, with markers, a 
 
   step("<Space>f'", "last", "<CR>")
   eq(paw.cursor.beat, 48, "the cursor is at the last chorus")
-  step("['")
-  eq(paw.cursor.beat, 32, "[' goes to the mark before")
+  step("('")
+  eq(paw.cursor.beat, 32, "(' goes to the mark before")
   step("<Space>ft", "Bass", "<CR>")
   eq(paw.cursor.part().name, "Bass", "the part picker goes to the bass")
   step("gp")

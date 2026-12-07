@@ -1,6 +1,6 @@
 --- The keys of a selection in visual mode: `m` adds or takes out a member,
---- `Backspace` takes out the primary member, `,` keeps only it, `]m` and
---- `[m` go to the next and the previous member, `K` describes the set,
+--- `Backspace` takes out the primary member, `,` keeps only it, `)m` and
+--- `(m` go to the next and the previous member, `K` describes the set,
 --- `s` selects the things in it, `g/` and `g!` keep the members that a
 --- query finds or does not, `Alt-s` and `Alt-S` split its ranges, and
 --- `gv` in normal mode opens the last set again. A key of a set changes
@@ -506,8 +506,8 @@ local function key_view(view: string)
     set("m", add, "Add the thing under the cursor to the selection, or take it out; keep the range that grows")
     set("<BS>", drop, "Take the primary member out of the selection")
     set(",", keep_primary, "Keep only the primary member of the selection")
-    set("]m", step(1), "The next member of the selection")
-    set("[m", step(-1), "The member of the selection before")
+    set(")m", step(1), "The next member of the selection")
+    set("(m", step(-1), "The member of the selection before")
     set("K", describe, "Describe the selection and its primary member", "describe")
     set("g/", prompt("selection.keep "), "Keep the members of the selection that a query finds")
     set("g!", prompt("selection.keep! "), "Keep the members of the selection that a query does not find")
