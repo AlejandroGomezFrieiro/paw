@@ -3,7 +3,7 @@ id: TASK-702
 title: >-
   Arrange in Rust to the end: one row map, kernel overlays, and the Lua arrange
   render goes
-status: Done
+status: In Progress
 assignee: []
 created_date: '2026-12-07T13:49:00Z'
 updated_date: '2026-12-07T18:44:00Z'
@@ -53,4 +53,6 @@ The painter (painter/body.rs declines a row open in place) and the key fast path
 12-07: step 1 review: merge; short round (is_folder, gone-nest row, folds by key, docs, foldlevel save test).
 
 On main in merge ab8b2cefdde46 (2026-12-07), set Done by tools/board-sync.sh.
+
+12-07: step 1 merged (ab8b2ce). Steps 2 to 5 remain; board-sync set Done by the merge subject, set back.
 <!-- SECTION:NOTES:END -->
