@@ -147,6 +147,201 @@ test("the painter of the kernel draws the heads of a frame of Lua cell for cell"
   end
 end)
 
+--- A song for the timelines of the rows. Notes: a riff and its linked
+--- copy, a looped clip, a muted clip, a name too long, and the moves of a
+--- controller. Audio: a sound that starts loud after a silence and fades.
+--- Vox: a clip with takes and a warp marker, a clip whose file is gone,
+--- and a clip that follows the tempo. Then an empty part. The playhead is
+--- far after the view. Gives the parts by name.
+local function timeline_song()
+  fresh()
+  paw.cmd("view.only")
+  local parts = {}
+  for _, name in ipairs({ "Notes", "Audio", "Vox", "Empty" }) do
+    parts[name] = paw.add_part({ name = name })
+  end
+  local notes = parts.Notes
+  local chord = {}
+  for i, pitch in ipairs({ 60, 64, 67, 72, 62 }) do
+    chord[i] = { pitch = pitch, start = (i - 1) * 0.75, length = 1.25 }
+  end
+  local riff = notes:add_clip({ name = "riff", start = 0, length = 4, notes = chord })
+  paw.api.clip_link(riff.id)
+  notes:add_clip({
+    name = "ring",
+    start = 9,
+    length = 7,
+    loop = true,
+    loop_length = 2,
+    notes = { { pitch = 48, start = 0, length = 0.5 }, { pitch = 55, start = 1, length = 0.5 } },
+  })
+  local muted =
+    notes:add_clip({ name = "muted", start = 17, length = 2, notes = { { pitch = 70, start = 0, length = 1 } } })
+  muted.muted = true
+  notes:add_clip({ name = "a name much too long", start = 20, length = 1.5 })
+  notes:add_clip({
+    name = "moves",
+    start = 22,
+    length = 4,
+    notes = { { pitch = 40, start = 0, length = 4 } },
+    controls = {
+      { start = 0.5, type = "cc", number = 1, value = 0.2 },
+      { start = 1.5, type = "cc", number = 1, value = 0.9 },
+      { start = 2.5, type = "bend", value = -0.5 },
+      { start = 3, type = "cc", number = 1, value = 0.5 },
+    },
+  })
+  local samples = {}
+  for i = 1, 48000 * 2 do
+    samples[i] = i < 12000 and 0 or (0.7 - 0.6 * i / 96000) * math.sin(i / 9)
+  end
+  local wav = T.write_wav(T.scratch .. "/heads-wave.wav", samples)
+  parts.Audio:add_clip({ name = "take", file = wav, start = 2, length = 4 })
+  local vox = parts.Vox:add_clip({ name = "vox", file = wav, start = 0, length = 4 })
+  paw.api.clip_takes_set(vox.id, {
+    active = 2,
+    list = { { name = "vox.1", content = { kind = "audio", file = wav, offset = 0, gain = -6 } }, { name = "vox.2" } },
+  })
+  paw.stretch.warp_add(vox.id, 2)
+  local gone = T.write_wav(T.scratch .. "/heads-gone.wav", samples)
+  parts.Vox:add_clip({ name = "gone", file = gone, start = 6, length = 2 })
+  os.remove(gone)
+  local tempo = parts.Vox:add_clip({ name = "tempo", file = wav, start = 10, length = 4 })
+  tempo.timebase = "stretch"
+  paw.api.transport_seek(400)
+  T.after(function() paw.api.transport_seek(0) end)
+  paw.flush()
+  T.settle()
+  return parts
+end
+
+--- The timelines of the part rows of a frame of Lua, drawn again by the
+--- painter of the kernel: as `painted`, with what Lua knows of the frame
+--- and the cells of the cursor, which Lua draws over its row.
+local function painted_timelines(width)
+  local frame = paw.api.ui_frame_snapshot(width, 45)
+  local view = paw.ui.views:get("arrange")
+  local geometry = view.geometry
+  local column = geometry.layout.column.width
+  local rows, cursor_h = {}, 1
+  for _, row in ipairs(geometry.layout.rows) do
+    if row.kind == "part" then
+      local selected = row.id == paw.cursor.part_id()
+      if selected then cursor_h = row.h end
+      rows[#rows + 1] = { part = row.id, y = row.y, h = row.h, selected = selected }
+    end
+  end
+  local chosen = {}
+  local set = paw.selection.get()
+  if paw.ui.focused == "arrange" and set and set.kind == "clip" then
+    for i, m in ipairs(set.members) do
+      chosen[i] = { clip = m.ref.id, primary = #set.members > 1 and i == set.primary }
+    end
+  end
+  local from, to = paw.scope.span()
+  local clip = paw.cursor.clip()
+  local caret = view.caret
+  local timeline = {
+    x = geometry.hw,
+    width = width - geometry.hw,
+    window = paw.layout.current().id,
+    cursor_clip = clip and clip.id,
+    chosen = chosen,
+    scope = from and { from = from, to = to },
+    caret = caret and { x = caret.x, y = caret.y, w = caret.w, h = cursor_h },
+  }
+  local heads = { x = column, width = geometry.hw - 1 - column, top = 0, bottom = 45, rows = rows, timeline = timeline }
+  return frame, paw.api.ui_painted_snapshot(heads)
+end
+
+--- Put the state of `case` that the frame shows, each field to its
+--- value or its default, so that a case does not depend on the one before
+--- it: the size, the zoom, the scroll, the glyphs, the scale of a
+--- waveform, the loop, a change of meter and tempo, the scope, the
+--- cursor and the set of visual mode.
+local function timeline_case(case, parts)
+  paw.opt.part_height, paw.opt.zoom, paw.opt.ascii = case.height, case.zoom, case.ascii == true
+  paw.opt.wave_scale = case.db and "db" or "linear"
+  paw.transport.loop_enabled = case.loop ~= nil
+  if case.loop then
+    paw.transport.loop_start, paw.transport.loop_end = case.loop[1], case.loop[2]
+  end
+  if case.meter then
+    paw.tempo.set_signature(3, 3, 4)
+    paw.tempo.set(16, 90)
+  else
+    paw.tempo.set_points({ { beat = 0, bpm = 120 } }, { { beat = 0, num = 4, den = 4 } })
+  end
+  paw.scope.widen(true)
+  if case.scope then
+    paw.scope.enter({
+      kind = "range",
+      parts = paw.api.part_list(),
+      from = case.scope[1],
+      to = case.scope[2],
+      name = "Verse",
+    })
+  end
+  T.keys("<Esc><Esc>")
+  local cursor = case.cursor or { "Empty", 0 }
+  paw.cursor.set_part(parts[cursor[1]])
+  paw.cursor.set_beat(cursor[2])
+  if case.chosen then paw.commands.exec("select clip[name^=" .. case.chosen .. "]") end
+  paw.ui.views:get("arrange").scroll = case.scroll or 0
+  T.advance_until(function()
+    for _, clip in ipairs(paw.api.clip_list(parts.Vox.id)) do
+      if paw.api.clip_get(clip.id).stretching then return false end
+    end
+    return true
+  end, "the sounds that follow the tempo are made", 60000)
+  paw.flush()
+  T.settle()
+end
+
+test("the painter of the kernel draws the timelines of a frame of Lua cell for cell", function()
+  local parts = timeline_song()
+  T.after(function()
+    paw.scope.widen(true)
+    paw.transport.loop_enabled = false
+  end)
+  -- Each row names a change of the painter that fails it.
+  local cases = {
+    -- `cell` without its EDGE; the half blocks of `wave::cells` as full
+    -- blocks; no link mark, no `offline ·`, no mark of the takes, no warp
+    -- tick, no `♩` badge
+    { width = 120, height = 3, zoom = 2 },
+    -- `LaneLoop` drawn as `Lane`; `LaneBeat` from 2 columns a beat
+    { width = 120, height = 4, zoom = 4, loop = { 4, 9 } },
+    -- `ascii` of the description ignored in `wave::cells`
+    { width = 100, height = 2, zoom = 1.5, scroll = 3, ascii = true },
+    -- `along` without `max(1)`
+    { width = 60, height = 3, zoom = 0.75 },
+    -- the `_cur` hue of the cursor's clip
+    { width = 140, height = 5, zoom = 8, scroll = 20, cursor = { "Notes", 23 } },
+    -- `Member::Primary` as `Visual`
+    { width = 120, height = 3, zoom = 2, chosen = "ri" },
+    -- `cut_in` drawn at `cut_out`
+    { width = 120, height = 3, zoom = 3, scope = { 3, 14 } },
+    -- the title row drawn on a row of one line as two
+    { width = 120, height = 1, zoom = 2.5, scroll = 1 },
+    -- `+ 48.0` as `+ 60.0` in `wave::reach`
+    { width = 120, height = 4, zoom = 2, db = true },
+    -- a bar line on each fourth beat whatever the meter (`time::grid_lines`)
+    { width = 120, height = 3, zoom = 2, meter = true },
+  }
+  for _, case in ipairs(cases) do
+    local what = string.format("%d columns, %d rows, zoom %g", case.width, case.height, case.zoom)
+    for _, key in ipairs({ "scroll", "ascii", "loop", "cursor", "chosen", "scope", "db", "meter" }) do
+      if case[key] then what = what .. ", " .. key end
+    end
+    timeline_case(case, parts)
+    local frame, painted = painted_timelines(case.width)
+    eq(painted.text, frame.text, "the text at " .. what)
+    eq(painted.cells, frame.cells, "the cells at " .. what)
+    eq(painted.bodies_declined, {}, "the timelines that Lua draws at " .. what)
+  end
+end)
+
 --- Load the code `code` as the extension `name`, and unload it when the
 --- test ends.
 local function load_ext(name, code)

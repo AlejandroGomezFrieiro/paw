@@ -4,7 +4,7 @@ title: The Lua memory cap stops the callback, with a reserve
 status: In Progress
 assignee: []
 created_date: '2026-12-02T19:09:00Z'
-updated_date: '2026-12-07T11:11:00Z'
+updated_date: '2026-12-07T13:15:00Z'
 labels:
   - agent:builder
 milestone: m-24
@@ -37,3 +37,15 @@ ADR 0123 point 4 (TASK-615). paw.opt.lua_memory 1 GiB (owner 12-02), soft size h
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+12-07: built (abcf071, 28ccce8; ADR 0147 proposed); under review.
+
+12-07 review: sent back once (a stopped slices timer blocks its job; checking stays true; decided: reserve ceiling = cap + 64 MiB with save/quit allowed in it; cap independent of lua_limit).
+
+12-07 round 2 (637317d): ceiling = heap at first stop + 64 MiB (accepted: bounded, a C call can pass cap+64 before the hook); one start check paw.limit.refused; reserve of save/quit/screen. Re-review spawned.
+
+12-07 re-review: send back round 3 (a second stop escapes paw.try and leaves the deadline; reserve shared with the screen; silent refused keys; refused defers dropped). Design rules given: stop state cleared in Rust; screen runs no Lua while full (kernel rows); a message at each refused key; refused timers stay queued.
+<!-- SECTION:NOTES:END -->
