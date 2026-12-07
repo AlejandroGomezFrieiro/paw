@@ -3,10 +3,10 @@ id: TASK-702
 title: >-
   Arrange in Rust to the end: one row map, kernel overlays, and the Lua arrange
   render goes
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-07T13:49:00Z'
-updated_date: '2026-12-07T16:44:00Z'
+updated_date: '2026-12-07T18:44:00Z'
 labels:
   - agent:builder
 milestone: m-23
@@ -51,4 +51,6 @@ The painter (painter/body.rs declines a row open in place) and the key fast path
 12-07: step 1 built (b4bfdc8): folds per window per seat, open rows for the instance, parts_of in Rust, facades. Under review.
 
 12-07: step 1 review: merge; short round (is_folder, gone-nest row, folds by key, docs, foldlevel save test).
+
+On main in merge ab8b2cefdde46 (2026-12-07), set Done by tools/board-sync.sh.
 <!-- SECTION:NOTES:END -->
