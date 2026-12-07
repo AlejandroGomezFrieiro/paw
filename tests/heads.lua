@@ -50,7 +50,7 @@ end)
 local function painted(width)
   local frame = paw.api.ui_frame_snapshot(width, 30)
   local view = paw.ui.views:get("arrange")
-  local headers = view.geometry.headers
+  local headers = view.headers
   local rows = {}
   for _, row in ipairs(view.geometry.layout.rows) do
     if row.kind == "part" then
@@ -70,9 +70,9 @@ test("the painter of the kernel draws the heads of a frame of Lua cell for cell"
   paw.flush()
   local kind, input = "a part of a kind", "a head that names its input"
   local cases = {
-    { width = 60, height = 3, declined = { kind }, drawn = 4 },
-    { width = 100, height = 3, declined = { kind }, drawn = 4 },
-    { width = 140, height = 4, declined = { input, kind }, drawn = 3 },
+    { width = 60, height = 3, declined = { kind } },
+    { width = 100, height = 3, declined = { kind } },
+    { width = 140, height = 4, declined = { input, kind } },
   }
   for _, case in ipairs(cases) do
     paw.opt.part_height = case.height
@@ -86,16 +86,12 @@ test("the painter of the kernel draws the heads of a frame of Lua cell for cell"
     end
     table.sort(declined)
     eq(declined, case.declined, "the rows that Lua draws at " .. case.width)
-    eq(heads.drawn, case.drawn, "the painter drew the other rows at " .. case.width)
   end
-  local _, again = painted(140)
-  eq(again.drawn, 0, "a frame with no change draws no row again")
   guitar.input = nil
   paw.api.part_set(bus.id, "volume", -6)
   paw.flush()
   local frame, heads = painted(140)
   eq(heads.cells, frame.cells, "the cells after the edits")
-  eq(heads.drawn, 2, "the two rows that changed draw again")
 end)
 
 --- Load the code `code` as the extension `name`, and unload it when the

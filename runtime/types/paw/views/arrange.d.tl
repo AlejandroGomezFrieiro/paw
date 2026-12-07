@@ -42,7 +42,6 @@ end
 local record Geometry is contracts.ArrangeGeometry
   layout: Layout
   ruler: RulerModule.Composition
-  headers: Buf
 end
 local type Comp = take_lanes.Dragged
 local record Recording
@@ -59,6 +58,7 @@ local record Arrange is contracts.ArrangeView
   type Comp = Comp
   top: integer
   head_hits: {heads.Hit}
+  headers: Buf
   geometry: Geometry
   axis: Axis
   fold_ground: {{number}}

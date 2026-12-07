@@ -27,7 +27,7 @@
 --- `stop_gc`), `__layers_stop()` ends it and gives the buckets as text. Each
 --- probe costs a few hundred instructions: `__layers_cost()` gives the cost
 --- of one wrapped call, to take away `calls * cost` from a total.
-local now = dofile("bench/profile/counter.lua")
+local now = dofile((debug.getinfo(1, "S").source:match("^@(.*/)") or "") .. "counter.lua")
 local count = collectgarbage
 
 local on = false

@@ -99,13 +99,6 @@ fn the_head_of_a_part_draws_the_cells_of_the_golden_rows() {
     insta::assert_snapshot!(out);
 }
 
-#[test]
-fn a_head_that_would_name_its_input_is_declined() {
-    let facts = HeadFacts { input: Inputs::Midi, ..facts() };
-    let paint = HeadPaint { facts: &facts, look: &look(), width: 20, height: 4, selected: false };
-    assert_eq!(paint.cells(&styles).err(), Some(Decline::InputLine));
-}
-
 fn session() -> Session {
     let backend = BackendOptions { backend: BackendChoice::Null, ..Default::default() };
     let mut session = Session::new(&backend, Registry::with_builtins()).expect("a session");

@@ -91,13 +91,11 @@ local record Layout
   band_y: integer
 end
 
---- What the last draw gave the pointer and the keys: its layout, where
---- the ruler placed each of its marks (paw/ruler.tl), and the buffer of
---- the headers of the rows.
+--- What the last draw gave the pointer and the keys: its layout, and
+--- where the ruler placed each of its marks (paw/ruler.tl).
 local record Geometry is contracts.ArrangeGeometry
   layout: Layout
   ruler: RulerModule.Composition
-  headers: Buf
 end
 
 --- A take lane dragged across with the pointer (paw/views/arrange_takes.tl).
@@ -133,6 +131,8 @@ local record Arrange is contracts.ArrangeView
   --- What a press on the heads does, where the heads asked for it
   --- (paw/heads.tl), in the view's columns and lines: last drawn.
   head_hits: {heads.Hit}
+  --- The buffer of the heads of the rows that the last draw gave.
+  headers: Buf
   --- What the window drew last, and its time axis with its time folds:
   --- where every row, the ruler and the pointer place each beat.
   geometry: Geometry
@@ -2671,7 +2671,7 @@ function view:render(buf: Buf, ctx: contracts.RenderContext)
   local column = cw > 0 and buf:sub(0, 0, cw, h) or nil
   F.headers, F.lanes = buf:sub(cw, 0, hw - 1 - cw, h), buf:sub(hw, 0, tw, h)
   F.headers_x = cw
-  self.geometry.headers = F.headers
+  self.headers = F.headers
   buf:fill(0, 0, hw - 1, h, " ", "PartHeader")
   draw_ruler(self, F)
   draw_rows(self, F)
