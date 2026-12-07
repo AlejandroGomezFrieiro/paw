@@ -523,8 +523,8 @@ map("<leader>tb", "bounce", {
 })
 amap("zM", "fold.closeall", "Fold every group and fold of this window")
 amap("zR", "fold.openall", "Open every group and fold of this window")
-amap("zl", function(ctx) paw.ui.views:get("arrange"):scroll_by(ctx.count or 1) end, "Scroll a bar later")
-amap("zh", function(ctx) paw.ui.views:get("arrange"):scroll_by(-(ctx.count or 1)) end, "Scroll a bar earlier")
+amap("zl", "scroll by=1", "Scroll a bar later")
+amap("zh", "scroll by=-1", "Scroll a bar earlier")
 
 -- Arrange: text objects.
 local function aobject(lhs, fn, desc) keymap.textobject(lhs, fn, { view = "arrange", desc = desc }) end

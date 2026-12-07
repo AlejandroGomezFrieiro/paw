@@ -1,16 +1,17 @@
 //! The built-in actions that the kernel runs for a key with no call into
 //! Lua: the motions of the cursor over the rows of parts and over the
-//! clips of a part. Each does what its command in
-//! runtime/lua/paw/defaults/cursor.lua does, in the shape of the view that
-//! Lua gave ([`Native`]).
+//! clips of a part, the walks of the jump list, the scroll by bars and the
+//! zoom of the arrange view. Each does what its command in
+//! runtime/lua/paw/defaults does, in the shape of the view that Lua gave
+//! ([`Native`]).
 
 use crate::model::{Id, Project};
 use crate::view_state::{Cursor, tick_of};
 
 use super::Native;
 
-/// A built-in action, by the name of its command.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// A built-in action, by the line of its command.
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Action {
     /// `cursor.down`: the next row of parts, or the master after the last.
     Down,
@@ -30,6 +31,11 @@ pub(crate) enum Action {
     JumpBack,
     /// `jump.forward`: the place on the jump list after, or N places on.
     JumpForward,
+    /// `scroll by=B`: the arrange view `B` bars later (earlier when
+    /// negative), N times, with the cursor where it is.
+    Scroll { bars: f64 },
+    /// `zoom by=F`: `F` times the columns of each beat of the arrange view.
+    Zoom { by: f64 },
 }
 
 /// Where an action put the cursor.
@@ -39,8 +45,29 @@ pub(crate) struct Moved {
 }
 
 impl Action {
-    /// The action of the command `name`, if the kernel has it.
-    pub(crate) fn named(name: &str) -> Option<Self> {
+    /// The action of the command line `line`, if the kernel has it.
+    pub(crate) fn named(line: &str) -> Option<Self> {
+        let mut words = line.split_whitespace();
+        let name = words.next()?;
+        let by = words.next();
+        if words.next().is_some() {
+            return None;
+        }
+        let by = match by {
+            Some(arg) => Some(arg.strip_prefix("by=")?.parse::<f64>().ok().filter(|by| by.is_finite())?),
+            None => None,
+        };
+        Some(match (name, by) {
+            ("scroll", Some(bars)) => Self::Scroll { bars },
+            ("zoom", Some(by)) if by > 0.0 => Self::Zoom { by },
+            (_, Some(_)) => return None,
+            (name, None) => Self::plain(name)?,
+        })
+    }
+
+    /// The action of the command `name` with no argument, if the kernel
+    /// has it.
+    fn plain(name: &str) -> Option<Self> {
         Some(match name {
             "cursor.down" => Self::Down,
             "cursor.up" => Self::Up,
@@ -69,7 +96,8 @@ impl Action {
     /// Run the motion `count` times (once with no count) from `cursor`,
     /// in the view that `native` describes. None when the action cannot
     /// run in the kernel: Lua then runs its command. A walk of the jump
-    /// list is no motion of the cursor alone ([`Action::jump_steps`]).
+    /// list ([`Action::jump_steps`]), a scroll and a zoom are no motion of
+    /// the cursor.
     pub(crate) fn run(self, count: Option<u32>, cursor: Cursor, native: &Native, project: &Project) -> Option<Moved> {
         let mut at = Cursor { part: Some(part_of(cursor, project)?), ..cursor };
         let n = i64::from(count.unwrap_or(1));
@@ -92,7 +120,7 @@ impl Action {
                     set_tick(&mut at, to);
                 }
             }
-            Self::JumpBack | Self::JumpForward => return None,
+            Self::JumpBack | Self::JumpForward | Self::Scroll { .. } | Self::Zoom { .. } => return None,
         }
         Some(Moved { cursor: at })
     }

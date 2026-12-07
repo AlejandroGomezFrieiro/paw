@@ -1,13 +1,14 @@
 //! The state of the views of each seat that the kernel keeps: the edit
 //! cursor of the seat, the scroll, the scope and the vertical zoom of
-//! each window, the selection, the automatic marks and the jump list of
+//! each window, the horizontal zoom of the seat, the selection, the automatic marks and the jump list of
 //! each view. `paw.cursor`, `paw.selection`, `paw.vzoom`, the keymap and
 //! the views read and write it through `paw.api`. It is view state: no
 //! undo step. The project does not save it, but the project's screen
 //! saves the zoom of each window through Lua. A reload of the Lua state
 //! keeps the cursor, the selection, the marks and the jump lists, and
 //! forgets the scroll, the scope and the zoom of each window, as the
-//! layout of Lua starts again.
+//! layout of Lua starts again, and the horizontal zoom, as the options of
+//! Lua start again.
 //!
 //! A change reaches Lua as an event (`cursor.moved`, `view.scrolled`,
 //! `scope.changed`, `selection.changed`) at the end of the turn, one for
@@ -35,7 +36,7 @@ pub(crate) use marks::{AutoMark, AutoMarks, AutoName, AutoPlace};
 pub(crate) use scope::{Levels, ScopeLevel};
 use scope::Scopes;
 pub(crate) use selection::{MemberSplice, SelectionHead, SelectionPlace, SelectionSet, Selections, ViewCursor};
-pub(crate) use zoom::VZoom;
+pub(crate) use zoom::{BeatColumns, VZoom};
 use zoom::Zooms;
 
 /// A seat: 0 for the instance, else the connection that took it.
@@ -145,6 +146,7 @@ struct Seat {
     marks: AutoMarks,
     scopes: Scopes,
     zooms: Zooms,
+    columns: BeatColumns,
     jumps: Jumps,
 }
 
@@ -160,6 +162,7 @@ impl Seat {
             marks: AutoMarks::default(),
             scopes: instance.map(|instance| Scopes::started_from(&instance.scopes)).unwrap_or_default(),
             zooms: instance.map(|instance| instance.zooms.clone()).unwrap_or_default(),
+            columns: instance.map(|instance| instance.columns).unwrap_or_default(),
             jumps: Jumps::default(),
         }
     }
@@ -205,8 +208,8 @@ pub(crate) struct ViewStates {
     /// Goes up at each change of the scope of a window of any seat: Lua
     /// keeps the scopes that it read until it changes.
     scope_revision: u64,
-    /// Goes up at each change of what a read of a cursor, a scroll or a
-    /// vertical zoom gives: a change of their value in any seat, of the
+    /// Goes up at each change of what a read of a cursor, a scroll, a
+    /// vertical zoom or a horizontal zoom gives: a change of their value in any seat, of the
     /// seat of the turn, another project and a new Lua state. Lua keeps
     /// the values that it read until it changes.
     view_revision: u64,
@@ -334,7 +337,7 @@ impl ViewStates {
     }
 
     /// A number that goes up at each change of what a read of a cursor, a
-    /// scroll or a vertical zoom gives.
+    /// scroll, a vertical zoom or a horizontal zoom gives.
     pub(crate) fn view_revision(&self) -> u64 {
         self.view_revision
     }
@@ -354,6 +357,11 @@ impl ViewStates {
         self.views.push(ScrolledView { name: name.to_owned(), start });
         self.view_ids.insert(name.to_owned(), id);
         id
+    }
+
+    /// The number of the view `name`, if a window of it has a scroll.
+    pub(crate) fn view_named(&self, name: &str) -> Option<ViewId> {
+        self.view_ids.get(name).copied()
     }
 
     fn start_of(&self, view: ViewId) -> Scroll {
@@ -410,6 +418,20 @@ impl ViewStates {
     /// field forgets the window.
     pub(crate) fn set_zoom(&mut self, window: WindowId, zoom: VZoom) {
         if self.seat_mut().zooms.set(window, zoom) {
+            self.view_revision += 1;
+        }
+    }
+
+    /// The horizontal zoom of the seat whose turn it is.
+    pub(crate) fn columns(&self) -> BeatColumns {
+        self.seats.get(&self.seat).map_or_else(BeatColumns::default, |seat| seat.columns)
+    }
+
+    /// Give the seat whose turn it is the horizontal zoom `columns`.
+    pub(crate) fn set_columns(&mut self, columns: BeatColumns) {
+        let seat = self.seat_mut();
+        if seat.columns != columns {
+            seat.columns = columns;
             self.view_revision += 1;
         }
     }
@@ -520,7 +542,8 @@ impl ViewStates {
 
     /// A new Lua state has no listener, no window and no seat but the
     /// instance: the layout and the seats of Lua start again, and the ids
-    /// of their windows too. The cursor of the instance stays.
+    /// of their windows too, and the options with the horizontal zoom.
+    /// The cursor of the instance stays.
     pub(crate) fn lua_started(&mut self) {
         self.listened = Listened::default();
         self.seat = 0;
@@ -530,6 +553,7 @@ impl ViewStates {
             seat.selections.forget_windows();
             seat.scopes.clear();
             seat.zooms.clear();
+            seat.columns = BeatColumns::default();
         }
         self.selection_revision += 1;
         self.scope_revision += 1;

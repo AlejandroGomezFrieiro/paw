@@ -1,7 +1,8 @@
 --- @internal
 --- The copy in Lua of the view state that the kernel keeps: the cursor of
---- the seat, the scroll of each window of a view, and the vertical zoom of
---- each window. One key reads the cursor and the scroll many times, so a
+--- the seat, the scroll of each window of a view, the vertical zoom of
+--- each window, and the columns of each beat of the arrange view (the
+--- horizontal zoom of the seat, `paw.opt.zoom`). One key reads the cursor and the scroll many times, so a
 --- read asks the kernel only when `paw.api.view_revision` changed since
 --- the copy was made. The kernel makes the revision go up at each change
 --- of a cursor, a scroll or a zoom, at a change of the seat of the turn,
@@ -49,9 +50,11 @@ local lefts: {integer: {integer: number}} = {}
 local tops: {integer: {integer: integer}} = {}
 --- The zoom of each window that was read at `revision`: false for none.
 local zooms: {integer: types.VZoom | boolean} = {}
+--- The columns of each beat, or nil when they were not read at `revision`.
+local columns: number = nil
 
 local function drop()
-  cursor, lefts, tops, zooms = nil, {}, {}, {}
+  cursor, lefts, tops, zooms, columns = nil, {}, {}, {}, nil
 end
 
 --- Drop the copy when the kernel changed since it was made.
@@ -182,6 +185,24 @@ function M.set_zoom(window: integer, z: types.VZoom)
   wrote(api.view_zoom_set(window, kept))
   local zoomed = kept.part_rows or kept.lane_rows or kept.key_rows or (kept.parts and #kept.parts > 0)
   zooms[window] = zoomed and kept or false
+end
+
+--- The columns of each beat of the arrange view in the seat
+--- (`paw.api.beat_columns`).
+function M.columns(): number
+  check()
+  if not columns then
+    columns = api.beat_columns()
+  end
+  return columns
+end
+
+--- Give the arrange view of the seat `per_beat` columns of each beat
+--- (`paw.api.beat_columns_set`).
+function M.set_columns(per_beat: number)
+  local now, before, after = api.beat_columns_set(per_beat)
+  wrote(before, after)
+  columns = now
 end
 
 return M

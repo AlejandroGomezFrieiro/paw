@@ -1,7 +1,8 @@
-//! `paw.api`: the vertical zoom of each window that the kernel keeps
-//! (`crate::view_state`). `paw.vzoom` reads and writes it.
+//! `paw.api`: the vertical zoom of each window and the horizontal zoom of
+//! each seat that the kernel keeps (`crate::view_state`). `paw.vzoom` and
+//! `paw.opt.zoom` read and write them.
 
-use crate::view_state::{VZoom, WindowId};
+use crate::view_state::{BeatColumns, VZoom, WindowId};
 
 use super::calls::ViewRead;
 use super::typed::{Data, Many};
@@ -23,5 +24,26 @@ functions! {
         let before = states.view_revision();
         states.set_zoom(window, zoom.0);
         Ok(Many((before, states.view_revision())))
+    }
+    /// The columns of each beat of the arrange view in the seat: the
+    /// horizontal zoom (`paw.opt.zoom`).
+    fn beat_columns(_, sh) -> f64 {
+        sh.calls.read(ViewRead::Zoom);
+        Ok(sh.view_state.borrow().columns().per_beat())
+    }
+    /// Give the arrange view of the seat `per_beat` columns of each beat,
+    /// within the range that `beat_columns_limits` gives. It is no undo
+    /// step. Gives the columns after it, and `view_revision` before and
+    /// after it.
+    fn beat_columns_set(_, sh, per_beat: f64) -> Many<(f64, u64, u64)> {
+        let mut states = sh.view_state.borrow_mut();
+        let before = states.view_revision();
+        states.set_columns(BeatColumns::new(per_beat));
+        Ok(Many((states.columns().per_beat(), before, states.view_revision())))
+    }
+    /// The columns of each beat before a change, and the fewest and the
+    /// most that the horizontal zoom takes.
+    fn beat_columns_limits(_, _sh) -> Many<(f64, f64, f64)> {
+        Ok(Many((BeatColumns::DEFAULT, BeatColumns::MIN, BeatColumns::MAX)))
     }
 }

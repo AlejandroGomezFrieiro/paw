@@ -2,7 +2,7 @@
 
 <!-- tags: options paw.opt -->
 
-An option is a value in `paw.opt` that changes how paw works. You set it in `init.lua` (`paw.opt.zoom = 4`), or with `:set` (see [The command line](cmdline.md#options)). The options belong to the instance, so every frontend attached to it shares them.
+An option is a value in `paw.opt` that changes how paw works. You set it in `init.lua` (`paw.opt.zoom = 4`), or with `:set` (see [The command line](cmdline.md#options)). The options belong to the instance, so every frontend attached to it shares them. The one exception is `zoom`, which each frontend keeps for itself.
 
 An option takes values of the type of its default, and a number must be in the range of the option. paw refuses a value that is not correct, shows an error that says what the option takes, and keeps the old value. A change emits the event `option.changed`, and `<Space>fo` chooses an option from a list.
 
@@ -112,7 +112,7 @@ The log also has a flight recorder. paw keeps the last 2000 events of the `debug
 
 | Option | Default | Effect |
 | --- | --- | --- |
-| `paw.opt.zoom` | `2` | The columns for each beat in the arrange view. |
+| `paw.opt.zoom` | `2` | The columns for each beat in the arrange view, from 0.125 to 64. Each frontend has its own zoom, and a frontend that attaches starts with the zoom of the instance. `zi` and `zo` change it. |
 | `paw.opt.note_zoom` | `8` | The columns for each beat in a window of the piano roll that has not fitted a clip yet. A clip that opens, `zx` and the zoom keys change the columns of the window only, not this option. |
 | `paw.opt.roll_open` | `"replace"` | Where the editor of a clip opens: the piano roll, the drum grid or the vocal editor with `Enter` on a clip, and the notation view with `:notation` or `\n`. `"replace"` opens it in the same window, and `Ctrl-^` returns. `"split"` opens it in a window of its own beside the arrange view. |
 | `paw.opt.part_height` | `"auto"` | The rows for each part in the arrange view, 1 to 12. `"auto"` gives each part the most rows, from 1 to 3, that let every part fit on the screen. A song with more parts than fit at 1 row scrolls. When the parts have 2 rows or more, a part whose head asks for more rows gets them, up to 6. |

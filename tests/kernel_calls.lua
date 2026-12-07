@@ -50,11 +50,43 @@ end)
 
 test("a count that waits in the kernel goes to the key that Lua runs", function()
   song()
+  local calls = T.input("3l")
+  eq({ calls.key, paw.cursor.tick }, { 1, 3 * paw.timegrid.TPQ }, "3l moved three steps of the grid")
+end)
+
+test("zl, zh, zi and zo run in the kernel with no call of the key", function()
+  song()
   local heard = {}
   local handle = paw.on("view.scrolled", function(scroll) heard[#heard + 1] = scroll.left end)
   T.after(function() paw.off(handle) end)
-  local calls = T.input("3zl")
-  eq({ calls.key, heard[#heard] }, { 1, 12 }, "3zl scrolled three bars of four beats")
+  eq(paw.opt.zoom, 2, "Lua read the zoom before the keys")
+  local calls = T.input("3zlzhzizizo", { one_turn = true })
+  eq({ calls.key, heard[#heard], paw.opt.zoom }, { 0, 8, 4 }, "the view scrolled two bars and zoomed in once")
+end)
+
+test("the scroll and zoom keys through the kernel go where the keys of Lua go", function()
+  for _, case in ipairs({
+    { keys = "3zl", left = 12, zoom = 2 },
+    { keys = "zh", left = 0, zoom = 2 },
+    { keys = "zizi", left = 0, zoom = 8 },
+    { keys = "zozo", from = 0.25, left = 0, zoom = 0.125 },
+    { keys = "2zl", signature = "3/4", left = 6, zoom = 2 },
+  }) do
+    local got = {}
+    for _, feed in ipairs({ T.input, T.keys }) do
+      song()
+      if case.signature then T.keys(":timesig " .. case.signature .. "<CR>") end
+      paw.opt.zoom = case.from or 2
+      paw.ui.views:get("arrange").scroll = 0
+      feed(case.keys)
+      got[#got + 1] = { paw.ui.views:get("arrange").scroll, paw.opt.zoom }
+    end
+    eq(
+      got,
+      { { case.left, case.zoom }, { case.left, case.zoom } },
+      case.keys .. " through the kernel, then through Lua"
+    )
+  end
 end)
 
 test("a listener of key.pre makes each key a call of the key", function()

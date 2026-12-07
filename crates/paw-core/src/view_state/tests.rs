@@ -212,7 +212,7 @@ fn a_new_lua_state_forgets_the_windows_and_the_seats_and_keeps_the_cursor() {
 #[test]
 fn the_view_revision_goes_up_at_each_change_that_a_read_sees() {
     type Change = fn(&mut ViewStates, ViewId);
-    let rows: [(&str, Change, bool); 13] = [
+    let rows: [(&str, Change, bool); 15] = [
         ("a move of the cursor", |s, _| _ = s.set_cursor(at(2, 0)), true),
         ("the cursor where it is", |s, _| _ = s.set_cursor(at(1, 0)), false),
         ("a scroll", |s, view| s.set_scroll(1, view, Some(4.0), None), true),
@@ -222,6 +222,8 @@ fn the_view_revision_goes_up_at_each_change_that_a_read_sees() {
         ("a view that starts at another scroll", |s, _| _ = s.view_id("arrange", Scroll { left: 1.0, top: 0 }), true),
         ("a zoom", |s, _| s.set_zoom(1, VZoom { key_rows: Some(3), ..VZoom::default() }), true),
         ("the zoom that the window has", |s, _| s.set_zoom(1, VZoom { key_rows: Some(2), ..VZoom::default() }), false),
+        ("a horizontal zoom", |s, _| s.set_columns(BeatColumns::new(4.0)), true),
+        ("the horizontal zoom that the seat has", |s, _| s.set_columns(BeatColumns::default()), false),
         ("another seat", |s, _| s.enter(7), true),
         ("the seat of the turn again", |s, _| s.enter(0), false),
         ("another project", |s, _| s.project_loaded(), true),
@@ -273,6 +275,35 @@ fn a_zoom_belongs_to_one_window_of_one_seat() {
     assert_eq!(states.zoom(1), Some(&taller), "the zoom of seat 3 did not change the instance");
     states.project_loaded();
     assert_eq!(states.zoom(1), None, "another project");
+}
+
+#[test]
+fn a_horizontal_zoom_belongs_to_one_seat_and_to_the_options_of_one_lua_state() {
+    let mut states = ViewStates::default();
+    states.set_columns(BeatColumns::new(8.0));
+    states.enter(3);
+    assert_eq!(states.columns(), BeatColumns::new(8.0), "a new seat starts with the zoom of the instance");
+    states.set_columns(BeatColumns::new(1.0));
+    states.enter(0);
+    assert_eq!(states.columns(), BeatColumns::new(8.0), "the zoom of seat 3 did not change the instance");
+    states.project_loaded();
+    assert_eq!(states.columns(), BeatColumns::new(8.0), "another project keeps it, as an option");
+    states.lua_started();
+    assert_eq!(states.columns(), BeatColumns::default(), "a new Lua state starts its options again");
+}
+
+#[test]
+fn the_columns_of_a_beat_stay_in_their_range() {
+    let rows = [
+        ("in the range", BeatColumns::new(3.0), 3.0),
+        ("too narrow", BeatColumns::new(0.01), BeatColumns::MIN),
+        ("too wide", BeatColumns::new(1000.0), BeatColumns::MAX),
+        ("no number", BeatColumns::new(f64::NAN), BeatColumns::DEFAULT),
+        ("zi at the widest", BeatColumns::new(48.0).times(2.0), BeatColumns::MAX),
+    ];
+    for (what, columns, want) in rows {
+        assert_eq!(columns, BeatColumns::new(want), "{what}");
+    }
 }
 
 #[test]

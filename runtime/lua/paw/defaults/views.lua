@@ -81,6 +81,11 @@ command("zoom", function(ctx)
     arrange.scroll = 0
   end
 end, { desc = "Set columns per beat, or scale them, or show the whole song: `zoom 4`, `zoom by=2`, `zoom fit`" })
+command(
+  "scroll",
+  function(ctx) paw.ui.views:get("arrange"):scroll_by((tonumber(ctx.args.by) or 1) * (ctx.count or 1)) end,
+  { desc = "Scroll the arrange view by bars and leave the cursor where it is: `scroll by=-2`" }
+)
 command("grid", function(ctx)
   local note = paw.ui.focused == "pianoroll"
   local name = note and "note_grid" or "grid"

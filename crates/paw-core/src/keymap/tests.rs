@@ -88,6 +88,7 @@ fn native(rows: &[Id], master: Option<Id>) -> Native {
         nest: None,
         view: "arrange".into(),
         window: 1,
+        origin: Some(0.0),
     }
 }
 
@@ -238,6 +239,25 @@ fn each_built_in_action_moves_the_cursor_as_its_command() {
     for (name, action, count, from, want) in cases {
         let moved = action.run(count, from, &rows, &song).map(|moved| moved.cursor);
         assert_eq!(moved, want, "{name}");
+    }
+}
+
+#[test]
+fn the_kernel_runs_a_command_line_only_when_it_has_its_action() {
+    let rows = [
+        ("a motion", "cursor.down", Some(Action::Down)),
+        ("zi", "zoom by=2", Some(Action::Zoom { by: 2.0 })),
+        ("zo", "zoom by=0.5", Some(Action::Zoom { by: 0.5 })),
+        ("zh", "scroll by=-1", Some(Action::Scroll { bars: -1.0 })),
+        ("a zoom to a number of columns is for Lua", "zoom 4", None),
+        ("a zoom that fits the song is for Lua", "zoom fit", None),
+        ("a zoom by nothing is for Lua", "zoom by=0", None),
+        ("a scroll with no bars is for Lua", "scroll", None),
+        ("a motion with an argument is for Lua", "cursor.down by=2", None),
+        ("another command", "write", None),
+    ];
+    for (what, line, want) in rows {
+        assert_eq!(Action::named(line), want, "{what}: {line}");
     }
 }
 

@@ -28,6 +28,9 @@ local record api
    bakes_run: function(): integer
    base64_decode: function(text: string): string, string
    base64_encode: function(data: string, opts?: types.Base64Options): string
+   beat_columns: function(): number
+   beat_columns_limits: function(): number, number, number
+   beat_columns_set: function(per_beat: number): number, integer, integer
    block_beat: function(path: {integer}, beat: number): number
    block_path: function(clip: integer, through?: {integer}): {integer}
    block_song_beat: function(path: {integer}, beat: number): number
