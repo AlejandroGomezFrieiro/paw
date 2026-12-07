@@ -14,7 +14,11 @@ fn keys(text: &str) -> Vec<String> {
 }
 
 fn binding(id: BindingId, written: &str, command: Option<&str>) -> Binding {
-    Binding { id, keys: keys(written), command: command.map(str::to_owned), jump: false, desc: None, log: None }
+    Binding { id, keys: keys(written), command: command.map(str::to_owned), ..Binding::default() }
+}
+
+fn of_grammar(id: BindingId, written: &str, command: Option<&str>, grammar: Grammar) -> Binding {
+    Binding { grammar, linewise: true, ..binding(id, written, command) }
 }
 
 /// A binding of a test: its scope, its origin, its keys as written with a
@@ -74,16 +78,23 @@ fn a_new_leader_moves_each_binding_on_it() {
 }
 
 fn native(rows: &[Id], master: Option<Id>) -> Native {
-    Native { scopes: vec!["global".into()], rows: rows.to_vec(), parts: rows.to_vec(), master, hint_delay: 500.0, wait_draws_all: false }
+    Native { scopes: vec!["global".into()], rows: rows.to_vec(), parts: rows.to_vec(), master, hint_delay: 500.0, wait_draws_all: false, nest: None }
 }
 
 /// A keymap with `j` and `gg` on built-in actions, `x` on a command of Lua,
-/// and the kernel free to take the keys of the seat.
+/// `d` on the built-in delete, `gx` on an operator of Lua, `iw` on a text
+/// object of Lua, and the kernel free to take the keys of the seat.
 fn fed_keymap() -> Keymap {
     let mut map = Keymap::default();
     for (id, written, command) in [(1, "j", Some("cursor.down")), (2, "g g", Some("cursor.first_part")), (3, "x", None)] {
         map.bindings.put(Mode::Normal, "global", Origin::Default, binding(id, written, command));
     }
+    map.bindings.put(Mode::Normal, "global", Origin::Default, of_grammar(4, "d", Some("operator.delete"), Grammar::Operator));
+    map.bindings.put(Mode::Normal, "global", Origin::Default, of_grammar(5, "g x", None, Grammar::Operator));
+    for (id, written, command) in [(1, "j", Some("cursor.down")), (2, "g g", Some("cursor.first_part"))] {
+        map.bindings.put(Mode::Operator, "global", Origin::Default, of_grammar(id, written, command, Grammar::Motion));
+    }
+    map.bindings.put(Mode::Operator, "global", Origin::Default, of_grammar(6, "i w", None, Grammar::Object));
     map.seats.set_native(SEAT, Some(native(&[1, 2], None)));
     map
 }
@@ -101,6 +112,15 @@ fn feed_all(map: &mut Keymap, typed: &[&str]) -> Vec<String> {
             Fed::Waits { .. } => "wait".into(),
             Fed::Dropped { .. } => "drop".into(),
             Fed::Lua => "lua".into(),
+            Fed::Operates { operator, target } => {
+                let typed = map.seats.ran(SEAT);
+                let target = match target {
+                    Target::Rows => "rows".to_owned(),
+                    Target::Motion(action, _) => format!("{action:?}"),
+                    Target::Lua(binding) => format!("lua {}", binding.id),
+                };
+                format!("operator {} on {target} {:?} after {:?}", operator.id, typed.times(), typed.keys_typed(key))
+            }
         })
         .collect()
 }
@@ -218,4 +238,35 @@ fn a_move_by_rows_goes_back_to_the_tick_that_the_last_move_of_time_asked_for() {
     let moved = Action::Down.run(None, from, &rows, &project(&[])).map(|moved| moved.cursor);
     assert_eq!(moved, Some(Cursor { tick: 960, want: 960, ..at(2, 0) }));
     assert_eq!(Action::Down.run(None, at(3, 0), &rows, &project(&[])), None, "a part off the rows is for Lua");
+}
+
+#[test]
+fn an_operator_waits_in_the_kernel_for_its_region() {
+    let cases: [Typed; 6] = [
+        ("the key again gives whole rows", &["d", "d"], &["wait", "operator 4 on rows None after [\"d\", \"d\"]"], None),
+        (
+            "the counts before and after multiply",
+            &["2", "d", "3", "j"],
+            &["wait", "wait", "wait", "operator 4 on Down Some(6) after [\"2\", \"d\", \"3\", \"j\"]"],
+            None,
+        ),
+        ("a motion of more keys waits", &["d", "g", "g"], &["wait", "wait", "operator 4 on FirstPart None after [\"d\", \"g\", \"g\"]"], None),
+        ("a text object of Lua", &["d", "i", "w"], &["wait", "wait", "operator 4 on lua 6 None after [\"d\", \"i\", \"w\"]"], None),
+        ("an operator of Lua", &["g", "x", "j"], &["wait", "wait", "operator 5 on Down None after [\"g\", \"x\", \"j\"]"], None),
+        ("Esc drops the operator", &["d", "<Esc>"], &["wait", "drop"], None),
+    ];
+    for (name, typed, want, left_want) in cases {
+        let mut map = fed_keymap();
+        assert_eq!(feed_all(&mut map, typed), want, "{name}");
+        assert_eq!(left(&mut map), left_want, "{name}: what Lua goes on from");
+    }
+}
+
+#[test]
+fn lua_goes_on_from_the_operator_that_waits() {
+    let mut map = fed_keymap();
+    assert_eq!(feed_all(&mut map, &["2", "d", "x"]), ["wait", "wait", "lua"]);
+    let typing = map.seats.take_typing(SEAT).expect("the operator waits for Lua");
+    let waiting = typing.operator.expect("an operator");
+    assert_eq!((waiting.id, waiting.count, waiting.keys), (4, Some(2), keys("d")));
 }

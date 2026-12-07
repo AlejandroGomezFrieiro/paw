@@ -43,6 +43,14 @@ functions! {
     fn part_add(_, sh, opts: Option<Data<PartOpts>>) -> Id {
         sh.session.borrow_mut().doc.part_add(opts.map(|o| o.0).unwrap_or_default()).lua()
     }
+    /// The part as plain data, as `paw.restore_part` takes it: its
+    /// settings, its devices with the state of their plugins, its clips,
+    /// its cues and its automation (`Part:snapshot`).
+    /// @type function(id: integer): types.Meta
+    fn part_snapshot(lua, sh, id: Id) -> Raw {
+        let snapshot = sh.session.borrow_mut().part_snapshot(id).lua()?;
+        to_lua(lua, &snapshot).map(Raw)
+    }
     /// Take a part away.
     fn part_remove(_, sh, id: Id) -> () { sh.session.borrow_mut().doc.part_remove(id).lua() }
     /// Move a part to place `index` (from 1) among the parts of its place.

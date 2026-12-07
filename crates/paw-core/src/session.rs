@@ -69,6 +69,7 @@ pub(crate) use audition::PreviewView;
 mod engine;
 mod audition;
 mod clipops;
+mod snapshot;
 pub(crate) use clipops::ClipEdits;
 mod clip_jobs;
 pub(crate) use clip_jobs::{ClipJobApplied, ClipJobAsked, ClipJobKind};

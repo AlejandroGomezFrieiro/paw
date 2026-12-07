@@ -190,8 +190,9 @@ function M.jump(n: integer)
   go(g, list[list.at])
 end
 
---- Remember where the cursor is after a command that edited the project.
-function M.push_change()
+--- Remember where the cursor is after a command that edited the project,
+--- or the place `at` where a command of the kernel left it.
+function M.push_change(at?: types.AutoPlace)
   local g = M.grid()
   if not g then
     return
@@ -199,7 +200,7 @@ function M.push_change()
   local list = changes[paw.ui.focused] or {}
   changes[paw.ui.focused] = list
   list.at = nil
-  append(list, position(g))
+  append(list, at and {beat = at.beat, part = at.part} as Place or position(g))
 end
 
 --- Go to where an earlier edit happened (`n` back, a negative `n` forward

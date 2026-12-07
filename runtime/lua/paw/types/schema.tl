@@ -114,6 +114,14 @@ local record schema
     "closed"
   end
 
+  --- What a binding is in the grammar of keys.
+  enum Grammar
+    "key"
+    "motion"
+    "operator"
+    "object"
+  end
+
   --- The shape of the range that grows: `v` a stretch of time, `V` whole
   --- rows, `b` a rectangle.
   enum GrowShape
@@ -197,6 +205,12 @@ local record schema
     "warn"
     "error"
     "info"
+  end
+
+  --- The level of a message, as `paw.notify` takes it.
+  enum Level2
+    "info"
+    "warn"
   end
 
   --- Where a mark sits in the cells of what it is on.
@@ -316,10 +330,22 @@ local record schema
     "beat"
   end
 
+  --- The shape of a region.
+  enum RegionKind
+    "char"
+    "line"
+  end
+
   --- What made a region: visual mode, or a text object.
   enum RegionMade
     "selection"
     "object"
+  end
+
+  --- How a command joins the dot repeat. The kernel and `.` read it.
+  enum Repeat
+    "atom"
+    "ignore"
   end
 
   --- The role of a head node: what its part is for in the mix.
@@ -408,6 +434,12 @@ local record schema
     "time"
     "beats"
     "stretch"
+  end
+
+  --- How a command joins the undo steps.
+  enum Undo
+    "own"
+    "inherit"
   end
 
   --- A unit that a number can have in the text.
@@ -510,19 +542,27 @@ local record schema
   --- What the kernel keeps of a binding.
   record Binding
     --- The command line that the binding runs, when it is a plain command
-    --- with no key to wait for: the kernel runs it when it is a built-in
-    --- action.
+    --- with no key to wait for, or the name of the built-in action of an
+    --- operator: the kernel runs it when it is a built-in action.
     command: string
     --- The name of the undo step that the binding makes.
     desc: string
+    --- What the binding is in the grammar of keys.
+    grammar: Grammar
     --- The number of the mapping in Lua.
     id: integer
+    --- A motion that lands on the last cell of what it names.
+    inclusive: boolean
+    --- How the binding joins the dot repeat and the undo steps.
+    joins: Joins
     --- The cursor goes on the jump list before the binding runs.
     jump: boolean
     --- The keys as written: a key each, or `<leader>` or `<localleader>`.
     keys: {string}
-    --- The line of the log for the key. A binding with no line (one that
-    --- `.` does not repeat) leaves the name of the undo step as it is.
+    --- A motion over whole rows: after an operator, its region is the rows.
+    linewise: boolean
+    --- The line of the log for the key, or none for a key that runs other
+    --- keys (`Undo::Inherit`).
     log: string
   end
 
@@ -1154,6 +1194,20 @@ local record schema
     removed: integer
   end
 
+  --- What a command that the kernel ran leaves to Lua at the end of the
+  --- turn, or before the next key that Lua takes: the register that it
+  --- filled, the keys that `.` types again, the place of the change list
+  --- and its message.
+  record Done
+    --- The keys of the command, when it changed the project and its
+    --- binding is a [`super::Repeat::Atom`].
+    change: {string}
+    --- Where the command changed the project: the part and the beat.
+    edited: AutoPlace
+    message: Said
+    register: Filled
+  end
+
   --- A test of one field: `pitch>=c5`, `name*=pizz`, `muted`. The query
   --- gives a test of text (`^=`, `$=`, `*=`) only on a field of text or of
   --- true and false, and a test of a number field only with values that are
@@ -1163,6 +1217,14 @@ local record schema
     op: TestOp
     --- Any one of them can match, and with `ne` each must.
     values: {TestValue}
+  end
+
+  --- A value that a built-in operator put in a register.
+  record Filled
+    --- What the register holds, as `paw.keymap.getreg` gives it.
+    value: base.Meta
+    --- A yank: the value also goes to the register `0`.
+    yank: boolean
   end
 
   --- A MIDI clip with the notes of it that a query found, and the place of
@@ -1431,6 +1493,13 @@ local record schema
     midi: integer
   end
 
+  --- How a binding joins the dot repeat and the undo steps. Lua declares it
+  --- for each binding; the kernel and a test read it from the binding.
+  record Joins
+    repeats: Repeat
+    undo: Undo
+  end
+
   --- How many times the kernel called each entry point of
   --- `paw._kernel`, and how many change events it gave to Lua.
   record KernelCalls
@@ -1450,6 +1519,8 @@ local record schema
     modifier_jobs: integer
     --- A click, a drag or a scroll of the mouse.
     mouse: integer
+    --- An operator of Lua, or one that the kernel cannot run, on the region that the kernel found.
+    operator: integer
     --- Text pasted into a terminal.
     paste: integer
     --- The selection of a picker that hears its moves went to another line, on a key that the kernel read.
@@ -1908,6 +1979,9 @@ local record schema
     --- The part on the row after the last row (the master), if `j` can
     --- reach it.
     master: integer
+    --- The subproject of the timeline of the view, none for the song: the
+    --- automatic marks of an operator go on it.
+    nest: integer
     --- The parts of the scope of the window, in order: what `gg` and `G`
     --- count.
     parts: {integer}
@@ -2144,6 +2218,20 @@ local record schema
     as_path: string
     offline: {integer}
     plugins_offline: boolean
+  end
+
+  --- What an operator asks of Lua: the operator runs one time with the
+  --- region (`paw.keymap.operate`).
+  record Operate
+    --- The count typed before the operator.
+    count: integer
+    --- Each key of the command, as `.` types them again.
+    keys: {string}
+    --- The count typed after the operator.
+    motion_count: integer
+    --- The number of the binding of the operator.
+    operator: integer
+    region: Region2
   end
 
   --- A parameter of a device, as `param_info` lists it.
@@ -2762,6 +2850,16 @@ local record schema
     name: string
   end
 
+  --- A region of the arrange view, as `paw.keymap` gives it to an operator:
+  --- rows `r0` to `r1` (from 1), beats `c0` up to `c1`.
+  record Region2
+    c0: number
+    c1: number
+    kind: RegionKind
+    r0: integer
+    r1: integer
+  end
+
   --- What `paw.api.bake_render` takes: a part, or a block of a subproject
   --- with the blocks that place it in the song, and the seconds after the
   --- end.
@@ -2793,6 +2891,12 @@ local record schema
     modifiers: integer
     --- The notes of the clip after it.
     notes: integer
+  end
+
+  --- A message of a built-in command, with its level.
+  record Said
+    level: Level2
+    text: string
   end
 
   --- How a plane's domain maps to units along one way: `per` units for each
@@ -3243,13 +3347,15 @@ local record schema
   --- The keys that a seat typed and that wait in the kernel: a count, then
   --- the keys of a binding that waits for more keys.
   record Typing
-    --- The count typed first.
+    --- The count typed first, or after the operator.
     count: integer
     --- When the keys that can follow show, on the schedule clock in
     --- milliseconds.
     hint_at: number
     --- The keys of the binding so far.
     keys: {string}
+    --- The operator that waits for a motion or a text object.
+    operator: Waiting
   end
 
   --- What [`Session::undo_adjust`] found: `label` names the current step.
@@ -3391,6 +3497,16 @@ local record schema
     to: number
   end
 
+  --- An operator that waits for its motion or text object: the mode `o`.
+  record Waiting
+    --- The count typed before the operator.
+    count: integer
+    --- The number of the binding of the operator.
+    id: integer
+    --- The keys of the operator.
+    keys: {string}
+  end
+
   --- A warp marker of an audio clip: moments of its file in seconds; in a
   --- clip's view, with the `beat` it plays on.
   record WarpMarker
@@ -3432,6 +3548,7 @@ local record schema
     type ControlType = ControlType
     type DeviceStatus = DeviceStatus
     type EditorState = EditorState
+    type Grammar = Grammar
     type GrowShape = GrowShape
     type HarmonyChordKind = HarmonyChordKind
     type HarmonyMode = HarmonyMode
@@ -3441,6 +3558,7 @@ local record schema
     type LaneTarget = LaneTarget
     type LayoutDir = LayoutDir
     type Level = Level
+    type Level2 = Level2
     type MarkPlace = MarkPlace
     type MemberShape = MemberShape
     type MidiOutForm = MidiOutForm
@@ -3456,7 +3574,9 @@ local record schema
     type PreviewState = PreviewState
     type ProducerTier = ProducerTier
     type Quantize = Quantize
+    type RegionKind = RegionKind
     type RegionMade = RegionMade
+    type Repeat = Repeat
     type Role = Role
     type SceneNodeT = SceneNodeT
     type ScopeKind = ScopeKind
@@ -3466,6 +3586,7 @@ local record schema
     type TestField = TestField
     type TestOp = TestOp
     type Timebase = Timebase
+    type Undo = Undo
     type Unit = Unit
     type ViewRows = ViewRows
     type WindowEdge = WindowEdge
@@ -3517,7 +3638,9 @@ local record schema
     type DeviceRefusal = DeviceRefusal
     type DeviceType = DeviceType
     type DiffCount = DiffCount
+    type Done = Done
     type FieldTest = FieldTest
+    type Filled = Filled
     type FoundNotes = FoundNotes
     type FrameGlyphs = FrameGlyphs
     type FrameWindow = FrameWindow
@@ -3538,6 +3661,7 @@ local record schema
     type HarmonyReading = HarmonyReading
     type HarmonySongNote = HarmonySongNote
     type HeardLanes = HeardLanes
+    type Joins = Joins
     type KernelCalls = KernelCalls
     type KeyChange = KeyChange
     type KindInfo = KindInfo
@@ -3588,6 +3712,7 @@ local record schema
     type NotesEdit = NotesEdit
     type ObjectRef = ObjectRef
     type OpenOptions = OpenOptions
+    type Operate = Operate
     type ParamInfo = ParamInfo
     type ParamSchema = ParamSchema
     type Part = Part
@@ -3622,9 +3747,11 @@ local record schema
     type RecipeError = RecipeError
     type RecipeRead = RecipeRead
     type Region = Region
+    type Region2 = Region2
     type RenderBake = RenderBake
     type RenderBaked = RenderBaked
     type Rendered = Rendered
+    type Said = Said
     type SceneAxis = SceneAxis
     type SceneNode = SceneNode
     type ScenePicture = ScenePicture
@@ -3671,6 +3798,7 @@ local record schema
     type ViewDescription = ViewDescription
     type ViewExtension = ViewExtension
     type ViewMark = ViewMark
+    type Waiting = Waiting
     type WarpMarker = WarpMarker
     type WireEnd = WireEnd
   end

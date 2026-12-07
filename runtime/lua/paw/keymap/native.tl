@@ -2,8 +2,9 @@
 --- Lua (crates/paw-core/src/keymap/seats.rs). At the end of each turn,
 --- this module gives the kernel the shape of the focused view when the
 --- kernel can take its keys: then a count, the keys of a mapping that
---- waits for more keys, and a mapping to a built-in action (`j`, `k`,
---- `gg`, `G`, `w`, `b` in the arrange view) run with no call into Lua.
+--- waits for more keys, a mapping to a built-in action (`j`, `k`, `gg`,
+--- `G`, `w`, `b` in the arrange view) and an operator with the motion
+--- after it (`dd`, `yj`) run with no call into Lua.
 --- Each other key goes to Lua, which goes on from the keys that wait in
 --- the kernel (`paw.keymap.dispatch`).
 ---
@@ -23,6 +24,7 @@ local type FoldsModule = require("paw.folds")
 local type GroupsModule = require("paw.groups")
 local type LanesModule = require("paw.lanes")
 local type LayoutModule = require("paw.layout")
+local type MarksModule = require("paw.marks")
 local type ScopeModule = require("paw.scope")
 local type StatuslineModule = require("paw.statusline")
 local type UiModule = require("paw.ui")
@@ -33,6 +35,7 @@ local record Paw is partial.Paw
   groups: GroupsModule
   lanes: LanesModule
   layout: LayoutModule
+  marks: MarksModule
   scope: ScopeModule
   statusline: StatuslineModule
   ui: UiModule
@@ -74,6 +77,7 @@ function M.shape(): types.Native
     parts = paw.scope.parts(),
     master = songmaster.id(),
     hint_delay = opt.hint_delay,
+    nest = paw.marks and paw.marks.timeline(),
     wait_draws_all = status and (status.winbar(focused, true) or status.winbar(focused, false)) and true or false,
   }
 end

@@ -40,6 +40,7 @@ local record MapOptions
   ext: string
   operator: Operator
   object: TextObject
+  action: string
 end
 local type Origin = types.Origin
 local record Map
@@ -69,6 +70,7 @@ local record Map
   ext: string
   operator: Operator
   object: TextObject
+  action: string
 end
 local type MapTest = function(map: Map): boolean
 local type EachMap = function(map: Map, mode: Mode, scope: string, keys: string)
@@ -184,6 +186,8 @@ local record M
   escape_hint: function(how?: string)
   changed: function()
   after_next: function(fn: function())
+  take_done: function()
+  operate: function(spec: types.Operate)
   on_next_key: function(fn: function())
   reader: function(): string
   dispatch: function(key: string)
@@ -196,6 +200,7 @@ local record M
   pending: function(): string
   group_name: function(keys: string): string
   hints: function(): {Hint}, string
+  shown_mode: function(): Mode
   kernel_may_take: function(): boolean
   defaults_done: function()
 end

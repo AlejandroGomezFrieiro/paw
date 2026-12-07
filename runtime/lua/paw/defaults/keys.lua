@@ -629,22 +629,39 @@ local function aop(lhs, fn, desc, opts)
     return on_set(sel, ctx, selection.ids, fn)
   end, util.merge({ view = "arrange", desc = desc }, opts or {}))
 end
+--- What a delete or a yank in the arrange view of `sel` took, in words:
+--- `verb` and the parts, the members or the beats of `value`.
+local function say_taken(verb, value, sel)
+  if not value then return end
+  if value.kind == "pieces" then
+    paw.notify(verb .. " " .. selection.count_words(sel))
+  elseif value.kind == "parts" then
+    paw.notify(verb .. (#value.parts == 1 and " part " .. value.parts[1].name or " " .. #value.parts .. " parts"))
+  else
+    paw.notify(verb .. " " .. util.amount(value.length, "beat"))
+  end
+end
 --- An operator of the arrange view that fills the register once for the
 --- whole selection: `take(region, ctx, only)` gives the value of a member.
-local function aop_register(lhs, take, desc, yank)
+--- `opts.verb` says what it took, and `opts.action` names the built-in
+--- operator that the kernel runs in its place when it can.
+local function aop_register(lhs, take, desc, opts)
+  opts = opts or {}
   keymap.operator(lhs, function(sel, ctx)
     local n = #paw.groups.rows()
     if cursor.on_master() or (n > 0 and selection.span(sel).r0 > n) then
       return paw.notify("the master part has no clips and stays: move to a part with `k`", "warn")
     end
-    return to_register(sel, ctx, selection.ids, take, yank)
-  end, { view = "arrange", desc = desc })
+    local value = to_register(sel, ctx, selection.ids, take)
+    if opts.verb then say_taken(opts.verb, value, sel) end
+    return value
+  end, { view = "arrange", desc = desc, action = opts.action })
 end
 aop_register("d", function(region, _, only)
   local value = edit.arrange.delete(region, only)
   if region.kind == "line" and not only then settle(region.r0) end
   return value
-end, "Delete")
+end, "Delete", { verb = "deleted", action = "operator.delete" })
 keymap.operator("y", function(sel, ctx)
   local value = to_register(
     sel,
@@ -653,15 +670,8 @@ keymap.operator("y", function(sel, ctx)
     function(region, _, only) return edit.arrange.yank(region, only) end,
     true
   )
-  if not value then return end
-  if value.kind == "pieces" then
-    paw.notify("yanked " .. selection.count_words(sel))
-  elseif value.kind == "parts" then
-    paw.notify(#value.parts == 1 and "yanked part " .. value.parts[1].name or "yanked " .. #value.parts .. " parts")
-  else
-    paw.notify("yanked " .. util.amount(value.length, "beat"))
-  end
-end, { view = "arrange", desc = "Yank" })
+  say_taken("yanked", value, sel)
+end, { view = "arrange", desc = "Yank", action = "operator.yank" })
 aop_register("c", function(region, ctx, only)
   local c0, c1 = edit.arrange.span(region)
   if c1 - c0 < 1e-9 then

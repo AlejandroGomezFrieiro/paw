@@ -272,3 +272,61 @@ test("Lua's copy of the view state sees a change that the kernel made without it
     eq(paw.vzoom.part_rows(), 5, row[1])
   end
 end)
+
+test("dd on a part runs in the kernel with no call into Lua", function()
+  local parts = song()
+  parts[1]:add_device("delay")
+  parts[1].sends = { { target = parts[2].id, level = -6 } }
+  api.undo_checkpoint()
+  local calls = T.input("dd")
+  eq({ calls.key, calls.operator or 0 }, { 0, 0 }, "dd made no call into Lua")
+  eq({ #paw.parts(), paw.cursor.part().name }, { 2, "B" }, "A went, and the cursor is on the part after it")
+  local reg = paw.keymap.getreg()
+  eq({ reg.kind, #reg.parts, reg.parts[1].name, #reg.parts[1].clips }, { "parts", 1, "A", 2 }, "the register holds A")
+  eq(paw.messages.last_text.info, "deleted part A", "dd says what it took")
+  T.input("u")
+  local back = paw.parts()[1]
+  eq(
+    { #paw.parts(), back.name, #back:clips(), #back:devices(), #back.sends },
+    { 3, "A", 2, 1, 1 },
+    "one u puts A back with its clips, its device and its send"
+  )
+end)
+
+test("a key after a command of the kernel in the same turn sees what the command did", function()
+  song()
+  for _, case in ipairs({
+    { "ggdd.", 1, "C", ". deleted the next part too" },
+    { "gg2yyP", 5, nil, "2yy filled the register that P pasted" },
+    { "ggddk", 2, "B", "k after dd stays on the first part that is left" },
+    { "ggjddkj", 2, "C", "k and j after dd move over the parts that are left" },
+    { "Gdddd", 1, "A", "the second dd deletes the part that the first left the cursor on" },
+  }) do
+    T.input(case[1], { one_turn = true })
+    eq({ #paw.parts(), case[3] and paw.cursor.part().name }, { case[2], case[3] }, case[1] .. ": " .. case[4])
+    T.input("u")
+  end
+end)
+
+test("an operator of an extension runs one time with the region that the kernel found", function()
+  song()
+  local regions = {}
+  paw.keymap.operator("gx", function(sel) regions[#regions + 1] = sel end, { view = "arrange" })
+  T.after(function()
+    paw.keymap.del("gx", { view = "arrange" })
+    paw.keymap.del("gx", { view = "arrange", mode = "x" })
+  end)
+  local calls = T.input("gxj")
+  eq({ calls.key, calls.operator, #regions }, { 0, 1, 1 }, "one call of the operator")
+  local span = paw.selection.span(regions[1])
+  eq({ span.kind, span.r0, span.r1 }, { "line", 1, 2 }, "j gave the rows of A and B")
+end)
+
+test("an operator that waits in the kernel shows as pending", function()
+  song()
+  T.input("2d")
+  eq({ paw.keymap.shown_mode(), paw.keymap.pending() }, { "o", "2d" }, "the mode and the keys that wait")
+  eq(T.screen():find("PENDING", 1, true) ~= nil, true, "the status line says PENDING")
+  T.input("<Esc>")
+  eq({ paw.keymap.shown_mode(), #paw.parts() }, { "n", 3 }, "Esc dropped the operator")
+end)

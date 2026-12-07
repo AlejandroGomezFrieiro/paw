@@ -898,56 +898,7 @@ end
 --- with their state), clips and automation. `paw.restore_part` makes a
 --- part from it again, in this project or after the original is gone.
 function Part:snapshot(): PartSnapshot
-  local t = self:get()
-  local snap: PartSnapshot = {
-    name = t.name,
-    volume = t.volume,
-    pan = t.pan,
-    output = not graph.is_folder(self.id) and t.output or nil,
-    color = t.color,
-    mute = t.mute,
-    sends = t.sends,
-    input = t.input,
-    monitor = t.monitor,
-    midi_input = t.midi_input,
-    height = t.height,
-    midi_output = t.midi_output,
-    -- How its notes' articulations reach its instrument.
-    attr_map = t.attr_map,
-    kind = t.kind,
-    parent = t.parent,
-    -- What extensions keep with the part: a drum map, the mark of a group.
-    meta = next(t.meta or {}) and t.meta or nil,
-    role = graph.is_folder(self.id) and "folder" or graph.role(self.id) as types.HeadRole,
-    vcas = graph.vca_heads(self.id),
-    devices = {},
-    clips = {},
-    lanes = {},
-  }
-  local position: {integer: integer} = {}
-  for i, device in ipairs(self:devices()) do
-    position[device.id] = i
-    snap.devices[i] = device:snapshot()
-  end
-  for i, clip in ipairs(self:clips()) do
-    snap.clips[i] = clip:snapshot()
-  end
-  -- Its clips off the timeline, for cues (`paw.api.cue`), with their meta.
-  for _, clip in ipairs(api.cue_list(self.id)) do
-    snap.clips[#snap.clips + 1] = wrap(clip_mt, clip.id):snapshot()
-  end
-  local sends = send_places(self.id)
-  for i, lane in ipairs(api.lane_list(self.id)) do
-    snap.lanes[i] = {
-      target = lane.target,
-      device = lane.device and position[lane.device],
-      send = lane.target == "send" and sends[lane.node] or nil,
-      param = lane.param,
-      enabled = lane.enabled,
-      points = api.lane_points(lane.id),
-    }
-  end
-  return snap
+  return api.part_snapshot(self.id) as PartSnapshot
 end
 
 --- Make a part from a snapshot, at a 1-based position in the part list.
@@ -1164,20 +1115,7 @@ end
 --- The device as plain data, for `paw.restore_device`. For a plugin, the
 --- data contains its state, which holds more than its parameters.
 function Device:snapshot(): DeviceSnapshot
-  local d = self:get()
-  local state = api.device_state(self.id)
-  -- What extensions keep with the device goes where the device goes.
-  local meta = type(d.meta) == "table" and next(d.meta) and d.meta or nil
-  return {
-    kind = d.kind,
-    bypass = d.bypass,
-    state = state,
-    params = not state and d.params or nil,
-    meta = meta,
-    sidechain = d.sidechain,
-    sidechain_pre = d.sidechain_pre or nil,
-    outputs = next(d.outputs or {}) and d.outputs or nil,
-  }
+  return api.device_snapshot(self.id) as DeviceSnapshot
 end
 
 --- Play the output pair `pair` of the device (2 and more: the first pair
@@ -1629,47 +1567,7 @@ end
 
 --- The clip as plain data, for `paw.restore_clip`.
 function Clip:snapshot(): ClipSnapshot
-  local c = self:get()
-  local snap: ClipSnapshot = {
-    name = c.name,
-    start = c.start,
-    length = c.length,
-    kind = c.kind,
-    muted = c.muted,
-    file = c.file,
-    offset = c.offset,
-    gain = c.gain,
-    fade_in = c.fade_in,
-    fade_out = c.fade_out,
-    -- How it plays: an audio clip's timebase, stretch and shift; looping.
-    timebase = c.timebase,
-    stretch = c.stretch,
-    pitch = c.pitch,
-    stretch_mode = c.stretch_mode,
-    source_tempo = c.source_tempo,
-    loop = c.loop or nil,
-    loop_length = c.loop_length,
-    loop_start = c.loop_start,
-    warp = paw.stretch.markers(c),
-    formants = c.formants or nil,
-    comp = c.comp,
-    takes = c.takes and api.clip_takes(self.id) or nil,
-    -- What extensions keep with the clip goes where the clip goes.
-    meta = next(c.meta) and c.meta or nil,
-    -- A clip off the timeline, played only when cued.
-    cue = c.cue or nil,
-    -- A MIDI clip's modifier stack: the copy plays as the clip does.
-    modifiers = c.modifiers and #c.modifiers > 0 and c.modifiers or nil,
-  }
-  if c.kind == "midi" then
-    -- The stored notes, also through a shifted handle: the copy has the
-    -- same modifiers.
-    snap.notes = api.clip_notes(self.id)
-    if c.control_count > 0 then
-      snap.controls = api.clip_controls(self.id)
-    end
-  end
-  return snap
+  return api.clip_snapshot(self.id) as ClipSnapshot
 end
 
 --- Copy the clip. By default the copy goes right after the original. A

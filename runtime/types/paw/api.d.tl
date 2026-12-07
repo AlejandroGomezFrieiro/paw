@@ -103,6 +103,7 @@ local record api
    clip_set_controls: function(id: integer, controls: {types.Control})
    clip_set_custom: function(id: integer, set: types.CustomSet)
    clip_set_notes: function(id: integer, notes: {types.Note})
+   clip_snapshot: function(id: integer): types.Meta
    clip_source_length: function(id: integer): number
    clip_take: function(id: integer, index: integer): types.TakeData
    clip_take_detach: function(id: integer, index: integer): string
@@ -157,6 +158,7 @@ local record api
    device_set: function(id: integer, patch: types.DeviceChanges)
    device_set: function(id: integer, key: string, value: nil)
    device_set_param: function(id: integer, name: string, value: number | string)
+   device_snapshot: function(id: integer): types.Meta
    device_state: function(id: integer): string
    device_types: function(): {types.DeviceType}
    engine_audible: function(parts?: {integer})
@@ -228,6 +230,7 @@ local record api
    json_decode: function(text: string): any, string
    json_encode: function(value: any, pretty?: boolean): string
    kernel_calls: function(): types.KernelCalls
+   keymap_done_take: function(): {types.Done}
    keymap_get: function(mode: types.Mode, scope: string, keys: string): integer
    keymap_group: function(scope: string, keys: {string}, name?: string)
    keymap_groups: function(): {string: {string: string}}
@@ -378,6 +381,7 @@ local record api
    part_remove: function(id: integer)
    part_set: function(id: integer, patch: types.PartChanges)
    part_set: function(id: integer, key: string, value: nil)
+   part_snapshot: function(id: integer): types.Meta
    pending: function(): types.Pending
    pick_add: function(lines: {types.PickLine})
    pick_close: function()

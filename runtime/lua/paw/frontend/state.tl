@@ -280,13 +280,12 @@ local function modal(): Modal
   local keymap, ui = paw.keymap, paw.ui
   local hint, pointer = paw.mouse.hint_text()
   local _, menu_count = ((require as function(string): Menu)("paw.menu")).shown()
+  local mode = keymap.shown_mode()
   local out: Modal = {
-    mode = keymap.mode,
+    mode = mode,
     pending = keymap.pending(),
     recording = keymap.recording() or "",
-    name = keymap.mode == "x" and (visual_names[selection.shape() or ""] or "VISUAL")
-      or mode_names[keymap.mode]
-      or keymap.mode:upper(),
+    name = mode == "x" and (visual_names[selection.shape() or ""] or "VISUAL") or mode_names[mode] or mode:upper(),
     focused = ui.focused,
     mixer = ui.visible("mixer"),
     float = ui.float and (ui.float.title or ui.float.name) or nil,

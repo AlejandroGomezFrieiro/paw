@@ -5,7 +5,8 @@
 //! of a seat ([`Native`]): the seat is in normal mode with nothing half
 //! typed in Lua, and the focused view has the shape that the built-in
 //! actions need. The kernel then takes a count, the keys of a binding that
-//! waits for more keys, and a binding that runs a built-in action. Each
+//! waits for more keys, a binding that runs a built-in action, and an
+//! operator with the motion or the text object after it. Each
 //! other key goes to Lua, which goes on from the keys that wait in the
 //! kernel ([`Seats::take_typing`]). After a key that goes to Lua, the
 //! shape is gone until Lua gives it again at the end of the turn: the key
@@ -17,7 +18,7 @@ use std::rc::Rc;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use super::{Action, Binding, Bindings, Mode};
+use super::{Action, Binding, BindingId, Bindings, Done, Grammar, Mode, Target};
 use crate::model::Id;
 use crate::view_state::{Cursor, SeatId};
 
@@ -43,6 +44,24 @@ pub(crate) struct Native {
     /// A key that only waits draws the whole screen, not only its lines.
     #[serde(default)]
     pub wait_draws_all: bool,
+    /// The subproject of the timeline of the view, none for the song: the
+    /// automatic marks of an operator go on it.
+    #[serde(default)]
+    pub nest: Option<Id>,
+}
+
+/// An operator that waits for its motion or text object: the mode `o`.
+#[derive(Clone, Debug, PartialEq, Serialize, JsonSchema)]
+pub(crate) struct Waiting {
+    /// The number of the binding of the operator.
+    pub id: BindingId,
+    /// The keys of the operator.
+    pub keys: Vec<String>,
+    /// The count typed before the operator.
+    pub count: Option<u32>,
+    #[serde(skip)]
+    #[schemars(skip)]
+    binding: Rc<Binding>,
 }
 
 /// The keys that a seat typed and that wait in the kernel: a count, then
@@ -51,11 +70,14 @@ pub(crate) struct Native {
 pub(crate) struct Typing {
     /// The keys of the binding so far.
     pub keys: Vec<String>,
-    /// The count typed first.
+    /// The count typed first, or after the operator.
     pub count: Option<u32>,
     /// When the keys that can follow show, on the schedule clock in
     /// milliseconds.
     pub hint_at: Option<f64>,
+    /// The operator that waits for a motion or a text object.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub operator: Option<Waiting>,
     /// The keys joined, and the key that the lookup tries after them.
     #[serde(skip)]
     #[schemars(skip)]
@@ -64,14 +86,37 @@ pub(crate) struct Typing {
 
 impl Typing {
     pub(crate) fn is_empty(&self) -> bool {
-        self.keys.is_empty() && self.count.is_none()
+        self.keys.is_empty() && self.count.is_none() && self.operator.is_none()
     }
 
-    /// The keys as the undo step names them: the count, the keys that
-    /// waited and the last key.
+    /// The keys as the undo step names them: the operator with its count,
+    /// the count, the keys that waited and the last key.
     pub(crate) fn typed(&self, last: &str) -> String {
-        let count = self.count.map(|n| n.to_string()).unwrap_or_default();
-        format!("{count}{}{last}", self.joined)
+        self.keys_typed(last).concat()
+    }
+
+    /// Each key of the command, `last` at the end, as `.` types them again.
+    pub(crate) fn keys_typed(&self, last: &str) -> Vec<String> {
+        let digits = |count: Option<u32>| count.map(|n| n.to_string().chars().map(String::from).collect::<Vec<_>>()).unwrap_or_default();
+        let mut keys = Vec::new();
+        if let Some(operator) = &self.operator {
+            keys.extend(digits(operator.count));
+            keys.extend(operator.keys.iter().cloned());
+        }
+        keys.extend(digits(self.count));
+        keys.extend(self.keys.iter().cloned());
+        keys.push(last.to_owned());
+        keys
+    }
+
+    /// The count of the operator times the count of its motion, or none
+    /// with neither.
+    pub(crate) fn times(&self) -> Option<u32> {
+        let operator = self.operator.as_ref().and_then(|operator| operator.count);
+        match (operator, self.count) {
+            (None, None) => None,
+            (a, b) => Some(a.unwrap_or(1).saturating_mul(b.unwrap_or(1))),
+        }
     }
 }
 
@@ -88,6 +133,9 @@ pub(crate) enum Fed {
     /// before it and the count still wait: [`Seats::ran`] takes them when
     /// the action runs, [`Seats::give_to_lua`] leaves them to Lua when it cannot.
     Runs { action: Action, binding: Rc<Binding> },
+    /// The keys finish an operator: `target` gives its region. The keys
+    /// still wait, as for [`Fed::Runs`].
+    Operates { operator: Rc<Binding>, target: Target },
     /// Lua takes the key, after the keys that wait in the kernel.
     Lua,
 }
@@ -108,6 +156,7 @@ pub(crate) struct Seats {
     native: HashMap<SeatId, Native>,
     typing: HashMap<SeatId, Typing>,
     jumps: HashMap<SeatId, Vec<Cursor>>,
+    done: HashMap<SeatId, Vec<Done>>,
 }
 
 impl Seats {
@@ -146,6 +195,16 @@ impl Seats {
         };
     }
 
+    /// Take the parts `gone` out of the rows of `seat`, in the order that
+    /// stays, so that the next key of the turn finds the rows of the view
+    /// after a command of the kernel removed them.
+    pub(crate) fn forget_parts(&mut self, seat: SeatId, gone: &[Id]) {
+        if let Some(native) = self.native.get_mut(&seat) {
+            native.rows.retain(|part| !gone.contains(part));
+            native.parts.retain(|part| !gone.contains(part));
+        }
+    }
+
     /// What Lua said the kernel can do with the keys of `seat`.
     pub(crate) fn native(&self, seat: SeatId) -> Option<&Native> {
         self.native.get(&seat)
@@ -173,11 +232,22 @@ impl Seats {
         self.jumps.remove(&seat).unwrap_or_default()
     }
 
+    /// A command of `seat` that the kernel ran leaves `done` to Lua.
+    pub(crate) fn done(&mut self, seat: SeatId, done: Done) {
+        self.done.entry(seat).or_default().push(done);
+    }
+
+    /// Take what the commands of `seat` left to Lua, oldest first.
+    pub(crate) fn take_done(&mut self, seat: SeatId) -> Vec<Done> {
+        self.done.remove(&seat).unwrap_or_default()
+    }
+
     /// Forget what a seat that closed typed and what Lua said of it.
     pub(crate) fn close(&mut self, seat: SeatId) {
         self.native.remove(&seat);
         self.typing.remove(&seat);
         self.jumps.remove(&seat);
+        self.done.remove(&seat);
     }
 }
 
@@ -200,11 +270,25 @@ fn step(typing: &mut Typing, native: &Native, bindings: &Bindings, key: &str, no
         if key == "\"" {
             return Fed::Lua;
         }
+        if let Some(operator) = typing.operator.as_ref().filter(|operator| operator.keys.last().is_some_and(|last| last == key)) {
+            return Fed::Operates { operator: Rc::clone(&operator.binding), target: Target::Rows };
+        }
     }
+    let mode = if typing.operator.is_some() { Mode::Operator } else { Mode::Normal };
     let before = typing.joined.len();
     typing.joined.push_str(key);
-    let found = bindings.lookup(Mode::Normal, &native.scopes, &typing.joined);
+    let found = bindings.lookup(mode, &native.scopes, &typing.joined);
     let fed = match (found.exact, found.longer) {
+        (Some(binding), false) if mode == Mode::Operator => {
+            typing.operator.as_ref().map_or(Fed::Lua, |operator| target(&operator.binding, binding))
+        }
+        (Some(binding), false) if binding.grammar == Grammar::Operator => {
+            let mut keys = std::mem::take(&mut typing.keys);
+            keys.push(key.to_owned());
+            typing.operator = Some(Waiting { id: binding.id, keys, count: typing.count.take(), binding: Rc::clone(binding) });
+            typing.joined.clear();
+            return Fed::Waits { hint: start_hint(typing, now, native.hint_delay), draws_all };
+        }
         (Some(binding), false) => match binding.action() {
             Some(action) => Fed::Runs { action, binding: Rc::clone(binding) },
             None => Fed::Lua,
@@ -217,6 +301,18 @@ fn step(typing: &mut Typing, native: &Native, bindings: &Bindings, key: &str, no
     };
     typing.joined.truncate(before);
     fed
+}
+
+/// What a binding of the mode `o` does after the operator that waits: a
+/// built-in motion gives the region in the kernel, any other motion or
+/// text object gives it in Lua, and another key is for Lua.
+fn target(operator: &Rc<Binding>, binding: &Rc<Binding>) -> Fed {
+    let operator = |target| Fed::Operates { operator: Rc::clone(operator), target };
+    match (binding.grammar, binding.action()) {
+        (Grammar::Motion, Some(action)) => operator(Target::Motion(action, Rc::clone(binding))),
+        (Grammar::Motion | Grammar::Object, _) => operator(Target::Lua(Rc::clone(binding))),
+        _ => Fed::Lua,
+    }
 }
 
 /// Start the time of the hint of `typing`, unless it runs: gives the wait
