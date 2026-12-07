@@ -8,16 +8,17 @@
 
 use std::collections::HashSet;
 
-use mlua::{Lua, LuaSerdeExt, Value as LuaValue};
+use mlua::{FromLua, Lua, LuaSerdeExt, Value as LuaValue};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::keymap::{Binding, Change, Done, Edit, Level, Native, Object, Operator, Region, RegionKind, Repeat, Said, Typing, part_of, set_part};
 use crate::model::{Id, NestId, Project};
-use crate::session::{ClipTime, Fields, Moved, Notice, PasteMove, PastePlace, Pasted, Session, WindowTime, amount, clip_under};
+use crate::session::{ClipOpts, ClipTime, Fields, TakesData, Moved, Notice, PasteMove, PastePlace, Pasted, Session, WindowTime, amount, clip_under};
 use crate::view_state::{AutoName, AutoPlace, Cursor, beat_of, tick_of};
 
+use super::kind_data::KindOptions;
 use super::typed::{Data, Many, Raw};
 use super::{LuaResult, Shared, to_lua};
 
@@ -176,8 +177,21 @@ functions! {
     /// Add a clip to part `part` from its snapshot (`Clip:snapshot`).
     /// @type function(snap: types.Meta, part: integer): integer
     fn clip_restore(lua, sh, snap: Raw, part: Id) -> Id {
-        let snap = fields(lua, snap.0)?;
-        sh.session.borrow_mut().clip_restore(&snap, part).lua()
+        let LuaValue::Table(snap) = snap.0 else {
+            return Err(mlua::Error::runtime("a clip snapshot is a table"));
+        };
+        let opts = lua.create_table()?;
+        for pair in snap.pairs::<LuaValue, LuaValue>() {
+            let (key, value) = pair?;
+            let skip = matches!(&key, LuaValue::String(name) if matches!(&*name.as_bytes(), b"muted" | b"takes"));
+            if !skip {
+                opts.raw_set(key, value)?;
+            }
+        }
+        let KindOptions(opts) = KindOptions::<ClipOpts>::from_lua(LuaValue::Table(opts), lua)?;
+        let muted = snap.get::<Option<bool>>("muted")?.unwrap_or(false);
+        let takes = snap.get::<Option<Data<TakesData>>>("takes")?.map(|takes| takes.0);
+        sh.session.borrow_mut().clip_put(part, opts, muted, takes).lua()
     }
     /// Add a device to part `part` from its snapshot (`Device:snapshot`),
     /// at the end of the chain or at `index` (from 1). Gives the device and

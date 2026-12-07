@@ -8,7 +8,7 @@ use anyhow::{Context, Result};
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value, json};
 
-use super::{ClipOpts, DeviceOpts, DevicePatch, LaneOpts, PartListOpts, PartOpts, PartPatch, Session, WireEnd};
+use super::{ClipOpts, DeviceOpts, TakesData, DevicePatch, LaneOpts, PartListOpts, PartOpts, PartPatch, Session, WireEnd};
 use crate::model::{Id, NestId};
 
 /// A snapshot as a table of fields.
@@ -21,6 +21,9 @@ pub(crate) struct Restored {
     pub id: Id,
     pub warnings: Vec<String>,
 }
+
+/// The fields of a clip snapshot that are lists.
+const CLIP_LISTS: [&str; 4] = ["notes", "controls", "warp", "media"];
 
 /// The value of the field `key` of `snap` as a `T`, or none when it is not
 /// there.
@@ -55,18 +58,32 @@ impl Session {
         id.is_some_and(|id| self.doc.part_view(id).is_ok())
     }
 
-    /// Add a clip to `part` from its snapshot (`paw.restore_clip`).
+    /// Add a clip to `part` from a snapshot as JSON (a piece, a register,
+    /// the clips of a part snapshot). An empty Lua table reads as `{}`, so
+    /// an empty object in place of a list is an empty list.
     pub(crate) fn clip_restore(&mut self, snap: &Fields, part: Id) -> Result<Id> {
         let mut opts = snap.clone();
+        for key in CLIP_LISTS {
+            if let Some(value) = opts.get_mut(key)
+                && value.as_object().is_some_and(Map::is_empty)
+            {
+                *value = json!([]);
+            }
+        }
         let muted = opts.remove("muted").and_then(|muted| muted.as_bool()) == Some(true);
-        let takes = opts.remove("takes").filter(|takes| !takes.is_null());
-        let opts: ClipOpts = serde_json::from_value(Value::Object(opts))?;
+        let takes = opts.remove("takes").filter(|takes| !takes.is_null()).map(serde_json::from_value).transpose()?;
+        self.clip_put(part, serde_json::from_value(Value::Object(opts))?, muted, takes)
+    }
+
+    /// Add a clip to `part` from its snapshot (`paw.restore_clip`): the
+    /// fields of `clip_add`, then `muted` and the takes.
+    pub(crate) fn clip_put(&mut self, part: Id, opts: ClipOpts, muted: bool, takes: Option<TakesData>) -> Result<Id> {
         let id = self.clip_add(part, opts)?;
         if muted {
             self.clip_patch(id, one("muted", &json!(true))?)?;
         }
-        if let Some(takes) = takes {
-            self.doc.clip_takes_set(id, Some(serde_json::from_value(takes)?))?;
+        if takes.is_some() {
+            self.doc.clip_takes_set(id, takes)?;
         }
         Ok(id)
     }
