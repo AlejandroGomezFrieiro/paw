@@ -3,10 +3,10 @@ id: TASK-620
 title: >-
   A Teal load compiles without the type environment, and the checker lets its
   environment go
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-02T19:09:00Z'
-updated_date: '2026-12-06T19:50:00Z'
+updated_date: '2026-12-07T06:13:00Z'
 labels:
   - agent:builder
 milestone: m-24
@@ -39,3 +39,9 @@ ADR 0125 step 0 (TASK-615). A load of a .tl file parses and generates Lua withou
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+On main in merge a15572b2c363d (2026-12-07), set Done by tools/board-sync.sh.
+<!-- SECTION:NOTES:END -->

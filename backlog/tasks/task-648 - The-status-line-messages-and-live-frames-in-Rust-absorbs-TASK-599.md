@@ -1,10 +1,10 @@
 ---
 id: TASK-648
 title: The status line, messages and live frames in Rust (absorbs TASK-599)
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-06T07:58:00Z'
-updated_date: '2026-12-06T19:54:00Z'
+updated_date: '2026-12-07T06:13:00Z'
 labels:
   - agent:builder
 milestone: m-23
@@ -44,4 +44,6 @@ D5 of the plan of TASK-617 (ADR 0127, Rust draws and Lua describes). Size M. Rea
 From TASK-644: the status row and the command row still give 2 render_view calls in each whole frame; tests/frames.lua subtracts them. When D5 lands, tighten the guard to render_view == 1.
 
 Left over from TASK-599, which this ticket absorbs and which is archived: (1) a test that checks live_changed, the flag that decides if the kernel sends a frame; (2) bench/profile/live.lua uses syscall 298, which exists on x86_64 only; (3) confirm the kernel-thread share while playing is 3 % or less with compare.py on a quiet machine (ADR 0120 guard). The status line cost and the real_ms calls of a frame are covered by the criteria above.
+
+On main in merge b2eeea521be16 (2026-12-07), set Done by tools/board-sync.sh.
 <!-- SECTION:NOTES:END -->

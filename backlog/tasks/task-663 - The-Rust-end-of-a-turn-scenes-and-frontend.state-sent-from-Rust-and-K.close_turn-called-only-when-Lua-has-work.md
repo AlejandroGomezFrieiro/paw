@@ -6,7 +6,7 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-12-06T14:01:00Z'
-updated_date: '2026-12-06T14:02:00Z'
+updated_date: '2026-12-07T05:57:00Z'
 labels:
   - agent:builder
 milestone: m-23
@@ -46,4 +46,6 @@ D3d of ADR 0127 (part 4, the end of a turn). The kernel sends the scenes of the 
 
 <!-- SECTION:NOTES:BEGIN -->
 From TASK-637 (ADR 0131): a stamp for each kept window of its own cursor and scroll; today a scroll made during a frame reaches the listener at the end of the next turn.
+
+From the kernel bars merge: K.close_turn runs in each turn even with no work (about 57 k instructions in a dev build, 3 turns a frame on the manual clock); ADR 0127 says the Lua part runs only when it has work.
 <!-- SECTION:NOTES:END -->

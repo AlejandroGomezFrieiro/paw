@@ -4,7 +4,7 @@ title: The arrange painter in Rust with a cache of rows (from b277f822)
 status: In Progress
 assignee: []
 created_date: '2026-12-06T07:58:00Z'
-updated_date: '2026-12-07T02:19:00Z'
+updated_date: '2026-12-07T05:27:00Z'
 labels:
   - agent:builder
 milestone: m-23
@@ -51,4 +51,6 @@ Base: the prototype commit b277f822 on branch task-617-rust-draws-lua-describes 
 From the TASK-645 review: add ViewRows variants for lanes, folds, groups and subprojects; keys and gestures name actions.
 
 From TASK-590: after the change list, dd on the large project costs about 124 M and 5.1 MB of Lua; the floor is the arrange frame (view:arrange, cells, the clip_list of the view). :%quantize on 50 000 notes: the command alone 386 kB of Lua, the whole key 5.5 MB with the frame. D4b should take both below its targets.
+
+12-07 round 1: the hybrid looks are not merged. Kept for a part merge: c249460 (part revision, paw.api.part_revision) and 0f353c6 (hl_set link targets redraw). The RowPainter is split into TASK-688 (head of a part row), TASK-689 (clip bodies, grid, loop), TASK-690 (kernel overlays, 0 Lua for a move), TASK-691 (harder parity test). Decision: exact parity with the approved Lua look. The cache key holds row index and a song revision too (solo dims, renumbering).
 <!-- SECTION:NOTES:END -->

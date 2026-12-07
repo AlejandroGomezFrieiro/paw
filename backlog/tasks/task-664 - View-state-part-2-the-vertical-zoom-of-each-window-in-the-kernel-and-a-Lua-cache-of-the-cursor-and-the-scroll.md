@@ -3,10 +3,10 @@ id: TASK-664
 title: >-
   View state part 2: the vertical zoom of each window in the kernel, and a Lua
   cache of the cursor and the scroll
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-06T14:01:00Z'
-updated_date: '2026-12-06T23:07:00Z'
+updated_date: '2026-12-07T06:13:00Z'
 labels:
   - agent:builder
 milestone: m-23
@@ -39,3 +39,9 @@ Follow-up of D1a (TASK-637, ADR 0131). The vertical zoom of each window (win.vzo
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+On main in merge c6b365429e732 (2026-12-07), set Done by tools/board-sync.sh.
+<!-- SECTION:NOTES:END -->
