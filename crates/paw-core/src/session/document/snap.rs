@@ -146,7 +146,7 @@ impl Document {
         let snapped = quantize(&placed, options)?;
         let mut columns = NoteColumns { start: Some(Vec::new()), ..NoteColumns::default() };
         for (note, start) in notes.iter().zip(snapped.start) {
-            if start != note.start {
+            if start.to_bits() != note.start.to_bits() {
                 columns.clip.push(note.clip);
                 columns.place.push(note.place);
                 columns.start.get_or_insert_default().push(start);
