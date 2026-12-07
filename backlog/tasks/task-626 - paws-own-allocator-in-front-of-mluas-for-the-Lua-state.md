@@ -4,7 +4,7 @@ title: paw's own allocator in front of mlua's for the Lua state
 status: In Progress
 assignee: []
 created_date: '2026-12-02T19:09:00Z'
-updated_date: '2026-12-07T08:52:00Z'
+updated_date: '2026-12-07T09:30:00Z'
 labels:
   - agent:builder
 milestone: m-24
@@ -43,4 +43,8 @@ ADR 0123 point 4 (TASK-615). Counts in atomics (in use, all allocated), the fast
 
 <!-- SECTION:NOTES:BEGIN -->
 12-07: built (7054bdd, 6a01e70); report in; under review. gc.lua whole +0.9 % (inside spread), api calls unchanged.
+
+12-07 review: merge verdict; short round (free_pages hook test, mi_collect slice cost, doc wording).
+
+12-07: review round done (88d9f17): free_pages kernel test; mi_collect slice 34-52 ms once after a heap over 512 MB, accepted (one block, under the key budget). Ready to merge.
 <!-- SECTION:NOTES:END -->

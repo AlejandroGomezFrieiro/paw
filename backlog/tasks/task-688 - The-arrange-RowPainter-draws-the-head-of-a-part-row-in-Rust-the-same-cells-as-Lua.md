@@ -3,10 +3,10 @@ id: TASK-688
 title: >-
   The arrange RowPainter draws the head of a part row in Rust, the same cells as
   Lua
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-07T05:27:00Z'
-updated_date: '2026-12-07T07:52:00Z'
+updated_date: '2026-12-07T09:57:00Z'
 labels:
   - agent:builder
 milestone: m-23
@@ -41,4 +41,6 @@ Start from commit c249460 of branch task-646-arrange-painter (the part revision:
 12-07: built (5fe7723, 604f985); report in; under review.
 
 12-07 review: sent back once (a held peak is drawn as MeterOff after a stop; a second copy of fit; the Lua parity test misses sends, automation, arm, narrow/wide, ascii, cut and wide names; device edits raise the song revision; a closed fold is not declined).
+
+On main in merge f0eea1e8854e1 (2026-12-07), set Done by tools/board-sync.sh.
 <!-- SECTION:NOTES:END -->

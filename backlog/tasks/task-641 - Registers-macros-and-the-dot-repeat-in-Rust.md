@@ -1,10 +1,10 @@
 ---
 id: TASK-641
 title: Registers, macros and the dot repeat in Rust
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-06T07:58:00Z'
-updated_date: '2026-12-07T07:11:00Z'
+updated_date: '2026-12-07T09:57:00Z'
 labels:
   - agent:builder
 milestone: m-23
@@ -48,4 +48,6 @@ TASK-355 was done in TASK-642 (the Joins type on each binding); 641 reads Joins 
 12-07: built (2 commits, +1293/-320); report in; under review.
 
 12-07 review: sent back once (no real-key test through the kernel into a Lua command such as "aP and @:; "A append; large counts; setreg error for values JSON cannot hold; one u after a macro; ADR 0143 notes).
+
+On main in merge ddf231224ca1f (2026-12-07), set Done by tools/board-sync.sh.
 <!-- SECTION:NOTES:END -->
