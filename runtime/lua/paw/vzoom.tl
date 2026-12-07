@@ -27,6 +27,7 @@ local api = require("paw.api")
 local commands = require("paw.commands")
 local type contracts = require("paw.contracts")
 local selection = require("paw.selection")
+local events = require("paw.events")
 local view_state = require("paw.view_state")
 local type partial = require("paw.partial")
 local type KeymapModule = require("paw.keymap")
@@ -342,6 +343,13 @@ M.define(
     end,
   }
 )
+
+local record WinEvent
+  win: integer
+end
+local win_closed: events.Event<WinEvent> = events.event("win.closed")
+--- The kernel forgets the zoom of a window that closed for good.
+events.on(win_closed, function(e: WinEvent) view_state.set_zoom(e.win, nil) end)
 
 -- Commands ---------------------------------------------------------------------------------
 

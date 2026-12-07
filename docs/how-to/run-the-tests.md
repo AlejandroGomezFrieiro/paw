@@ -588,7 +588,10 @@ doesn't move. A reload or a quit that a key asks for isn't done.
 in the turns of the keys, by the name of its entry point in
 `paw._kernel`, for example `key`, `render`, `render_live`, `close_turn`
 and `timer`. The field `events` counts the change events that Lua took.
-Each field is a number, and 0 when no such call was made.
+The fields `cursor_reads`, `scroll_reads` and `zoom_reads` count the
+times that Lua read the cursor, the scroll of a window and the vertical
+zoom of a window from the kernel. Each field is a number, and 0 when no
+such call was made.
 `paw.api.kernel_calls()` gives the counts since paw started, in the same
 shape.
 

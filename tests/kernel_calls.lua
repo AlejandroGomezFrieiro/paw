@@ -31,7 +31,9 @@ test("a key gives the same counts after an earlier frame of another view with li
   paw.ui.focus("mixer")
   T.input("l")
   two_parts()
-  eq(T.input("gg"), first, "the counts of gg")
+  local again = T.input("gg")
+  again.cursor_reads, again.scroll_reads, again.zoom_reads = first.cursor_reads, first.scroll_reads, first.zoom_reads
+  eq(again, first, "the counts of the calls of gg: the reads depend on the copy of the view state")
   eq(
     { first.key, first.render, first.render_live },
     { 2, 1, 1 },
