@@ -4273,10 +4273,22 @@
     "x-teal": "JumpPlace"
   },
   "KernelCalls": {
-    "description": "How many times the kernel called each entry point of\n`paw._kernel`, and how many change events it gave to Lua.",
+    "description": "How many times the kernel called each entry point of\n`paw._kernel`, how many calls the cap of the Lua heap refused,\nand how many change events it gave to Lua.",
     "properties": {
       "close_turn": {
         "description": "The end of a turn: the events, the hooks and the scenes.",
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "cmdline_key": {
+        "description": "A key of a seat whose keys go to the command line, or `:`, while the Lua heap is over its cap.",
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "cmdline_paste": {
+        "description": "Text pasted into the command line while the Lua heap is over its cap.",
         "format": "uint64",
         "minimum": 0,
         "type": "integer"
@@ -4301,6 +4313,12 @@
       },
       "focus": {
         "description": "A terminal that got or lost the focus of the desktop.",
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "heap_full": {
+        "description": "The Lua heap got full: Lua describes the command row, which the kernel draws from then on.",
         "format": "uint64",
         "minimum": 0,
         "type": "integer"
@@ -4337,6 +4355,12 @@
       },
       "pick_moved": {
         "description": "The selection of a picker that hears its moves went to another line, on a key that the kernel read.",
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "refused": {
+        "description": "The calls that the cap of the Lua heap did not let start: no\nLua ran for them.",
         "format": "uint64",
         "minimum": 0,
         "type": "integer"
@@ -4439,10 +4463,12 @@
       "seat_open",
       "seat_close",
       "key",
+      "cmdline_key",
       "operator",
       "replay",
       "pick_moved",
       "paste",
+      "cmdline_paste",
       "mouse",
       "resize",
       "focus",
@@ -4453,12 +4479,32 @@
       "render_live",
       "render_view",
       "status",
+      "heap_full",
       "rpc",
       "rpc_closed",
+      "refused",
       "events",
       "cursor_reads",
       "scroll_reads",
       "zoom_reads"
+    ],
+    "type": "object"
+  },
+  "KernelEntry": {
+    "description": "An entry point of `paw._kernel` and its kind (`kernel_entries`).",
+    "properties": {
+      "kind": {
+        "description": "\"input\", \"reserved\", \"guarded\", \"request\" or \"free\".",
+        "type": "string"
+      },
+      "name": {
+        "description": "The name of the function in `paw._kernel`.",
+        "type": "string"
+      }
+    },
+    "required": [
+      "name",
+      "kind"
     ],
     "type": "object"
   },

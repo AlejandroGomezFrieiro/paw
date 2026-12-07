@@ -27,7 +27,7 @@ test("time spent waiting in the kernel does not count against a callback", funct
   local limit = paw.opt.lua_limit
   paw.opt.lua_limit = 150
   local before, reached = #paw.ui.messages(), false
-  paw.limit.guard("test", function()
+  paw.defer(function()
     paw.api.wait(400)
     paw.api.sleep(400)
     -- Enough work afterwards for the clock to be looked at again.
@@ -45,6 +45,7 @@ test("time spent waiting in the kernel does not count against a callback", funct
     end
     reached = true
   end)
+  T.settle()
   paw.opt.lua_limit = limit
   eq(reached, true, "the callback ran to its end")
   for i = before + 1, #paw.ui.messages() do
@@ -67,8 +68,7 @@ test("a key that waits in the kernel past paw.opt.stall_ms is named once, until 
   T.after(function() paw.keymap.del("gS", { view = "arrange" }) end)
   paw.opt.stall_ms = 20
   local before = #paw.ui.messages()
-  paw._kernel.key("g")
-  paw._kernel.key("S")
+  T.input("gS")
   local stalls = stalls_since(before)
   eq(#stalls, 1, "one warning")
   eq(stalls[1].level, "warn", "a warning")
@@ -76,8 +76,7 @@ test("a key that waits in the kernel past paw.opt.stall_ms is named once, until 
   has(stalls[1].text, " s in paw.api.sleep and used no processor time", "it names the function of the kernel")
   paw.opt.stall_ms = 0
   before = #paw.ui.messages()
-  paw._kernel.key("g")
-  paw._kernel.key("S")
+  T.input("gS")
   eq(#stalls_since(before), 0, "paw.opt.stall_ms = 0 turns the report off")
   read_errors()
 end, { live = "a stall is a time on the wall" })
@@ -87,12 +86,15 @@ test(":lua asked for by hand gets far longer than a callback", function()
   local limit = paw.opt.lua_limit
   paw.opt.lua_limit = 100
   local before = #paw.ui.messages()
-  paw.limit.guard(
-    "test",
-    paw.commands.run,
-    "lua",
-    { "(function() local t = paw.api.now() + 300 while paw.api.now() < t do end return 'done' end)()" }
+  paw.defer(
+    function()
+      paw.commands.run(
+        "lua",
+        { "(function() local t = paw.api.now() + 300 while paw.api.now() < t do end return 'done' end)()" }
+      )
+    end
   )
+  T.settle()
   paw.opt.lua_limit = limit
   eq(paw.ui.messages()[#paw.ui.messages()].text, '"done"', "it ran to the end")
   for i = before + 1, #paw.ui.messages() do

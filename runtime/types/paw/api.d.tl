@@ -260,6 +260,7 @@ local record api
    jumps_all: function(): {string: {types.JumpPlace}}
    jumps_replace: function(lists: {string: {types.JumpPlace}})
    kernel_calls: function(): types.KernelCalls
+   kernel_entries: function(): {types.KernelEntry}
    keymap_done_take: function(): {types.Done}
    keymap_get: function(mode: types.Mode, scope: string, keys: string): integer
    keymap_group: function(scope: string, keys: {string}, name?: string)
@@ -273,6 +274,7 @@ local record api
    keymap_typing: function(): types.Typing
    keymap_typing_take: function(): types.Typing
    keys_reader_set: function(view?: string)
+   keys_to_cmdline: function(on: boolean)
    kinds_list: function(family?: string): {types.KindInfo}
    kinds_put: function(family: string, name: string, spec: types.KindSpec, owner?: string)
    lane_add: function(part: integer, opts: types.LaneOptions): integer
@@ -294,6 +296,7 @@ local record api
    lane_value_at: function(id: integer, beat: number): number
    limit_deadline: function(): number
    limit_hook: function(func: function())
+   limit_runner: function(func: function(string, boolean, function))
    limit_stall: function(ms: number)
    limit_stalled: function(): string
    limit_watch: function(deadline?: number, name?: string)
@@ -311,9 +314,9 @@ local record api
    lua_devices_rescan: function(): types.LuaDeviceScan
    lua_heap: function(): integer, integer
    lua_heap_cap: function(bytes: integer)
-   lua_heap_full: function(refused: boolean): boolean
+   lua_heap_cycles: function(): integer
    lua_heap_is_full: function(): boolean
-   lua_heap_over: function(): boolean
+   lua_heap_refused: function()
    lua_heap_stop: function(): boolean
    macro_keys: function(name: string): string, string
    macro_record: function(name: string): boolean

@@ -482,7 +482,8 @@ test("a key, a command and a timer that never return are stopped with an error t
   T.input("j")
   eq(paw.keymap.mode, "n", "keys work again afterwards")
   paw.command("zz_forever", endless(), { desc = "never ends" })
-  paw.limit.guard("test", paw.commands.run, "zz_forever")
+  paw.defer(function() paw.commands.run("zz_forever") end)
+  T.settle()
   has(last_error(), "the command `zz_forever` ran for more than", "a command")
   paw.defer(endless())
   T.settle()
@@ -533,9 +534,11 @@ test("work of the kernel inside a callback takes none of its time limit", functi
   }
   for _, case in ipairs(cases) do
     paw.opt.lua_limit = 50
-    local ok, done = paw.limit.guard("test", case[2])
+    local done
+    paw.defer(function() done = case[2]() end)
+    T.settle()
     paw.opt.lua_limit = limit
-    eq(ok and done ~= nil, true, case[1] .. " runs to its end under a limit of 50 ms")
+    eq(done ~= nil, true, case[1] .. " runs to its end under a limit of 50 ms")
   end
 end)
 
@@ -824,7 +827,8 @@ test("a heap that passed its cap outside a callback stops the next callback befo
   uncap_heap_after()
   fill_heap()
   local ran = false
-  paw.limit.guard("zz next", function() ran = #held.data > 0 end)
+  paw.defer(function() ran = true end)
+  T.settle()
   eq(ran, false, "the callback does not run")
   eq(said_full(), 1, "paw says that the heap is full")
 end)
@@ -930,7 +934,7 @@ test("a timer that a full Lua heap refuses waits, and the scene ticks again unde
   local first = scene_ticks()
   eq(#first, 1, "the scene waits for its tick")
   fill_heap()
-  paw.limit.guard("zz full", function() end)
+  T.settle()
   T.advance(3000)
   eq(scene_ticks(), first, "the tick waits while the heap is full")
   held.data = nil

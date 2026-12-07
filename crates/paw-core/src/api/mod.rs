@@ -113,6 +113,9 @@ pub(crate) struct Shared {
     pub(crate) pickers: RefCell<crate::pick::Pickers>,
     /// How many times the kernel called each entry point of `paw._kernel`.
     pub(crate) calls: calls::CallCounts,
+    /// The seats whose keys go to a prompt of the command line, for the
+    /// admission of a call while the Lua heap is over its cap.
+    pub(crate) cmdline_seats: crate::admission::CmdlineSeats,
     /// The messages of the program, and the one on the command row.
     pub(crate) messages: RefCell<crate::messages::Messages>,
     pub env: Env,
@@ -824,7 +827,7 @@ pub(crate) use keymap::{Operate, Operation, escape_visual, operate, run_action};
 pub(crate) use arrange::edit;
 pub(crate) use screen::Screen;
 pub(crate) use typed::Signature;
-pub(crate) use calls::{Entry, call_kernel};
+pub(crate) use calls::{Entry, REFUSED_REQUEST, call_kernel, cmdline_entry, try_call_kernel};
 pub(crate) use bars::{bars_frame, live_frame};
 
 /// Build the `paw.api` table and make it available as `require("paw.api")`.

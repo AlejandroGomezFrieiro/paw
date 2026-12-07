@@ -1145,16 +1145,20 @@ local record schema
 
   record KernelCalls
     close_turn: integer
+    cmdline_key: integer
+    cmdline_paste: integer
     cursor_reads: integer
     events: integer
     exit: integer
     focus: integer
+    heap_full: integer
     key: integer
     modifier_jobs: integer
     mouse: integer
     operator: integer
     paste: integer
     pick_moved: integer
+    refused: integer
     render: integer
     render_live: integer
     render_view: integer
@@ -1170,6 +1174,11 @@ local record schema
     status: integer
     timer: integer
     zoom_reads: integer
+  end
+
+  record KernelEntry
+    kind: string
+    name: string
   end
 
   record KeyChange
@@ -2627,6 +2636,7 @@ local record schema
     type Joins = Joins
     type JumpPlace = JumpPlace
     type KernelCalls = KernelCalls
+    type KernelEntry = KernelEntry
     type KeyChange = KeyChange
     type KindInfo = KindInfo
     type Lane = Lane

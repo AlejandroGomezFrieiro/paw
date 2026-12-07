@@ -6,11 +6,13 @@
 
 use std::cell::RefCell;
 
-use mlua::{FromLuaMulti, Function, IntoLuaMulti, Lua, Table};
+use mlua::{FromLuaMulti, Function, IntoLuaMulti, Lua, MultiValue, Table};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
+use crate::admission::{Kind, admit};
 use crate::kernel::{InputEvent, KernelMsg, Reactor};
+use crate::view_state::SeatId;
 
 use super::Shared;
 use super::typed::{Data, Many};
@@ -55,9 +57,11 @@ impl From<Typed> for InputEvent {
 
 /// The one table of the entry points of `paw._kernel`: for each, its
 /// variant of [`Entry`], its name in Lua (the field of [`KernelCalls`] that
-/// counts it) and what a call of it is.
+/// counts it), its kind for the admission of a call ([`Kind`]), the name
+/// of the callback that the time limit and its messages give, and what a
+/// call of it is.
 macro_rules! entries {
-    ($($variant:ident $name:ident $doc:literal;)*) => {
+    ($($variant:ident $name:ident $kind:ident $label:literal $doc:literal;)*) => {
         /// An entry point that the Lua runtime registers in `paw._kernel`.
         #[derive(Clone, Copy, Debug, PartialEq, Eq)]
         pub(crate) enum Entry {
@@ -65,19 +69,40 @@ macro_rules! entries {
         }
 
         impl Entry {
+            /// Each entry point, in the order of the table.
+            pub(crate) const ALL: &[Entry] = &[$(Self::$variant,)*];
+
             /// The name of the entry point in `paw._kernel`.
             pub(crate) const fn name(self) -> &'static str {
                 match self {
                     $(Self::$variant => stringify!($name),)*
                 }
             }
+
+            /// What the entry point is for the cap of the Lua heap.
+            pub(crate) const fn kind(self) -> Kind {
+                match self {
+                    $(Self::$variant => Kind::$kind,)*
+                }
+            }
+
+            /// The callback as the messages of the time limit name it.
+            const fn label(self) -> &'static str {
+                match self {
+                    $(Self::$variant => $label,)*
+                }
+            }
         }
 
         /// How many times the kernel called each entry point of
-        /// `paw._kernel`, and how many change events it gave to Lua.
+        /// `paw._kernel`, how many calls the cap of the Lua heap refused,
+        /// and how many change events it gave to Lua.
         #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, schemars::JsonSchema)]
         pub(crate) struct KernelCalls {
             $(#[doc = $doc] pub $name: u64,)*
+            /// The calls that the cap of the Lua heap did not let start: no
+            /// Lua ran for them.
+            pub refused: u64,
             /// The change events that Lua took (`events_take`).
             pub events: u64,
             /// The reads of the cursor that Lua made (`cursor_get`).
@@ -99,6 +124,7 @@ macro_rules! entries {
             pub(crate) fn since(self, before: Self) -> Self {
                 Self {
                     $($name: self.$name.saturating_sub(before.$name),)*
+                    refused: self.refused.saturating_sub(before.refused),
                     events: self.events.saturating_sub(before.events),
                     cursor_reads: self.cursor_reads.saturating_sub(before.cursor_reads),
                     scroll_reads: self.scroll_reads.saturating_sub(before.scroll_reads),
@@ -110,28 +136,31 @@ macro_rules! entries {
 }
 
 entries! {
-    Startup startup "The start of the runtime, after it loaded.";
-    Exit exit "The end of the program.";
-    Seat seat "A change of the seat whose turn it is.";
-    SeatOpen seat_open "A terminal or a connection that gets a seat.";
-    SeatClose seat_close "A terminal or a connection that leaves its seat.";
-    Key key "A key that a terminal sent.";
-    Operator operator "An operator of Lua, or one that the kernel cannot run, on the region that the kernel found.";
-    Replay replay "The keys of a macro or of `.` from the first one that the kernel cannot take.";
-    PickMoved pick_moved "The selection of a picker that hears its moves went to another line, on a key that the kernel read.";
-    Paste paste "Text pasted into a terminal.";
-    Mouse mouse "A click, a drag or a scroll of the mouse.";
-    Resize resize "A new size of a terminal.";
-    Focus focus "A terminal that got or lost the focus of the desktop.";
-    Timer timer "A timer of Lua that fired.";
-    CloseTurn close_turn "The end of a turn: the events, the hooks and the scenes.";
-    ModifierJobs modifier_jobs "The modifiers of extensions that a turn ran.";
-    Render render "A whole frame of the screen.";
-    RenderLive render_live "A frame of only the live parts of the screen.";
-    RenderView render_view "One view drawn by itself: a window of the screen that changed, or a window of a graphical frontend.";
-    Status status "The segments of the status row that Lua gives again at an interval, when they are due in a frame.";
-    Rpc rpc "A request of a connection.";
-    RpcClosed rpc_closed "A connection that closed.";
+    Startup startup Free "the start of the runtime" "The start of the runtime, after it loaded.";
+    Exit exit Free "the end of the program" "The end of the program.";
+    Seat seat Free "a change of the seat" "A change of the seat whose turn it is.";
+    SeatOpen seat_open Free "a new seat" "A terminal or a connection that gets a seat.";
+    SeatClose seat_close Guarded "leaving a seat" "A terminal or a connection that leaves its seat.";
+    Key key Input "a key" "A key that a terminal sent.";
+    CmdlineKey cmdline_key Reserved "a key of the command line" "A key of a seat whose keys go to the command line, or `:`, while the Lua heap is over its cap.";
+    Operator operator Input "the operator" "An operator of Lua, or one that the kernel cannot run, on the region that the kernel found.";
+    Replay replay Input "the keys of a macro" "The keys of a macro or of `.` from the first one that the kernel cannot take.";
+    PickMoved pick_moved Guarded "the picker" "The selection of a picker that hears its moves went to another line, on a key that the kernel read.";
+    Paste paste Input "pasting" "Text pasted into a terminal.";
+    CmdlinePaste cmdline_paste Reserved "pasting into the command line" "Text pasted into the command line while the Lua heap is over its cap.";
+    Mouse mouse Input "the mouse" "A click, a drag or a scroll of the mouse.";
+    Resize resize Free "a new size of the screen" "A new size of a terminal.";
+    Focus focus Free "the focus of the desktop" "A terminal that got or lost the focus of the desktop.";
+    Timer timer Guarded "a timer" "A timer of Lua that fired.";
+    CloseTurn close_turn Guarded "the end of a turn" "The end of a turn: the events, the hooks and the scenes.";
+    ModifierJobs modifier_jobs Free "the modifiers of extensions" "The modifiers of extensions that a turn ran.";
+    Render render Guarded "drawing the screen" "A whole frame of the screen.";
+    RenderLive render_live Guarded "drawing what moves" "A frame of only the live parts of the screen.";
+    RenderView render_view Guarded "drawing a view" "One view drawn by itself: a window of the screen that changed, or a window of a graphical frontend.";
+    Status status Guarded "the status line" "The segments of the status row that Lua gives again at an interval, when they are due in a frame.";
+    HeapFull heap_full Reserved "the command row of a full Lua heap" "The Lua heap got full: Lua describes the command row, which the kernel draws from then on.";
+    Rpc rpc Request "a request" "A request of a connection.";
+    RpcClosed rpc_closed Free "a connection that closed" "A connection that closed.";
 }
 
 /// A read of the state of a view that [`KernelCalls`] counts.
@@ -148,6 +177,11 @@ pub(crate) enum ViewRead {
 pub(crate) struct CallCounts(RefCell<KernelCalls>);
 
 impl CallCounts {
+    /// Count a call that the cap of the Lua heap refused.
+    fn refused(&self) {
+        self.0.borrow_mut().refused += 1;
+    }
+
     /// Count the change events that Lua took.
     pub(crate) fn events(&self, taken: usize) {
         self.0.borrow_mut().events += u64::try_from(taken).unwrap_or(u64::MAX);
@@ -175,14 +209,93 @@ fn heap_of(lua: &Lua) -> mlua::Result<std::sync::Arc<crate::lua_heap::LuaHeap>> 
     crate::lua_heap::of(lua).ok_or_else(|| mlua::Error::runtime("this Lua state has no counts"))
 }
 
-/// Call the entry point `entry` of `paw._kernel`, and count the call.
+/// The registry key of the function of `paw.limit` that runs each call
+/// of a kind other than [`Kind::Free`] (`paw.api.limit_runner`).
+pub(crate) const RUNNER_KEY: &str = "paw.limit.run";
+
+/// The error of a request that the cap of the Lua heap did not let start.
+pub(crate) const REFUSED_REQUEST: &str = "the Lua heap is full: the request did not start";
+
+/// Call the entry point `entry` of `paw._kernel`, and count the call. A
+/// call that the cap of the Lua heap refuses runs no Lua and gives nil.
 pub(crate) fn call_kernel<R: FromLuaMulti>(lua: &Lua, shared: &Shared, entry: Entry, args: impl IntoLuaMulti) -> mlua::Result<R> {
+    match try_call_kernel(lua, shared, entry, args)? {
+        Some(result) => Ok(result),
+        None => R::from_lua_multi(MultiValue::new(), lua),
+    }
+}
+
+/// Call the entry point `entry` of `paw._kernel` as [`call_kernel`] does.
+/// `None` when the cap of the Lua heap refused the call.
+pub(crate) fn try_call_kernel<R: FromLuaMulti>(lua: &Lua, shared: &Shared, entry: Entry, args: impl IntoLuaMulti) -> mlua::Result<Option<R>> {
+    if !admits(lua, shared, entry)? {
+        shared.calls.refused();
+        return Ok(None);
+    }
+    invoke(lua, shared, entry, args).map(Some)
+}
+
+/// The entry of a key or of a paste (`paste`) of `seat`. While the Lua
+/// heap is over its cap, `:` and the input of a seat whose keys go to the
+/// command line take the reserved entries.
+pub(crate) fn cmdline_entry(lua: &Lua, shared: &Shared, seat: SeatId, key: Option<&str>) -> Entry {
+    let over = crate::lua_heap::of(lua).is_some_and(|heap| heap.over_or_release());
+    let to_cmdline = over && (key == Some(":") || shared.cmdline_seats.has(seat));
+    match (key, to_cmdline) {
+        (Some(_), true) => Entry::CmdlineKey,
+        (Some(_), false) => Entry::Key,
+        (None, true) => Entry::CmdlinePaste,
+        (None, false) => Entry::Paste,
+    }
+}
+
+/// Whether an outermost call of `entry` may run Lua now (the table of
+/// [`Entry::kind`] and [`admit`]). A call inside a callback runs: its
+/// callback started. The first time the heap is full, Lua describes the
+/// command row (`paw._kernel.heap_full`) before the call.
+fn admits(lua: &Lua, shared: &Shared, entry: Entry) -> mlua::Result<bool> {
+    if shared.watchdog.deadline().is_some() {
+        return Ok(true);
+    }
+    let Some(heap) = crate::lua_heap::of(lua) else { return Ok(true) };
+    let verdict = admit(&heap, entry.kind(), || lua.gc_collect())?;
+    if verdict.says_full {
+        shared.show_again(full_text(heap.cap()), crate::messages::Level::Warn);
+    }
+    if verdict.first_full {
+        invoke::<()>(lua, shared, Entry::HeapFull, ())?;
+    }
+    Ok(verdict.runs)
+}
+
+/// Call the handler of `entry`. A call of a kind other than
+/// [`Kind::Free`] goes through `paw.limit` (`RUNNER_KEY`): the time limit,
+/// the budget, and the report of an error.
+fn invoke<R: FromLuaMulti>(lua: &Lua, shared: &Shared, entry: Entry, args: impl IntoLuaMulti) -> mlua::Result<R> {
     let paw: Table = lua.globals().get("paw")?;
     let kernel: Table = paw.get("_kernel")?;
-    let function = kernel.get::<Function>(entry.name())?;
+    let handler = kernel.get::<Function>(entry.name())?;
     *shared.calls.0.borrow_mut().slot(entry) += 1;
     let _scope = shared.watchdog.call_scope();
-    function.call(args)
+    let runner = match entry.kind() {
+        Kind::Free => None,
+        _ => lua.named_registry_value::<Option<Function>>(RUNNER_KEY)?,
+    };
+    let Some(runner) = runner else { return handler.call(args) };
+    let mut values = args.into_lua_multi(lua)?;
+    values.push_front(mlua::Value::Function(handler));
+    values.push_front(mlua::Value::Boolean(entry.kind() == Kind::Request));
+    values.push_front(mlua::Value::String(lua.create_string(entry.label())?));
+    runner.call(values)
+}
+
+/// An entry point of `paw._kernel` and its kind (`kernel_entries`).
+#[derive(Debug, Serialize, JsonSchema)]
+pub(crate) struct KernelEntry {
+    /// The name of the function in `paw._kernel`.
+    name: &'static str,
+    /// "input", "reserved", "guarded", "request" or "free".
+    kind: &'static str,
 }
 
 /// A size of the cap of the Lua heap as a message gives it: "1 GiB",
@@ -225,24 +338,30 @@ functions! {
         heap_of(lua)?.set_cap((bytes > 0).then_some(bytes));
         Ok(())
     }
-    /// Whether the Lua heap is over its cap. `paw.limit` reads it at the
-    /// start of each callback. A heap under its cap releases the reserve
-    /// and is not full.
-    fn lua_heap_over(lua, _) -> bool { Ok(heap_of(lua)?.over_or_release()) }
-    /// The Lua heap stayed over its cap after the collector ran: it is
-    /// full. Only `paw.limit.reserve` runs, and the kernel draws the screen
-    /// with no Lua. The message row shows that the heap is full the first
-    /// time, and again for each callback that is `refused`. True the
-    /// first time.
-    fn lua_heap_full(lua, sh, refused: bool) -> bool {
-        let (cap, first) = heap_of(lua)?.set_full();
-        if first || refused {
-            sh.show_again(full_text(cap), crate::messages::Level::Warn);
-        }
-        Ok(first)
+    /// Say again that the Lua heap is full: a command that the reserve
+    /// does not hold did not start (`paw.limit.refused`).
+    fn lua_heap_refused(lua, sh) -> () {
+        sh.show_again(full_text(heap_of(lua)?.cap()), crate::messages::Level::Warn);
+        Ok(())
     }
-    /// Whether the Lua heap is full (`lua_heap_full`) and still over its
-    /// cap. Lua draws no frame then.
+    /// The full cycles of the collector that the kernel ran before the
+    /// starts of callbacks while the Lua heap was over its cap
+    /// (`paw.limit.cycles`).
+    fn lua_heap_cycles(lua, _) -> u64 { Ok(heap_of(lua)?.cycles()) }
+    /// The entry points of `paw._kernel`, each with its kind for the cap of
+    /// the Lua heap: "input", "reserved", "guarded", "request" or "free".
+    fn kernel_entries(_, _) -> Vec<KernelEntry> {
+        Ok(Entry::ALL.iter().map(|entry| KernelEntry { name: entry.name(), kind: entry.kind().name() }).collect())
+    }
+    /// Whether the keys of the seat go to a prompt of the command line.
+    /// While the Lua heap is over its cap, the kernel gives them, and `:`,
+    /// to `paw._kernel.cmdline_key`, which the reserve of the heap runs.
+    fn keys_to_cmdline(_, sh, on: bool) -> () {
+        sh.cmdline_seats.set(sh.view_state.borrow().seat(), on);
+        Ok(())
+    }
+    /// Whether the Lua heap is full and still over its cap: only the
+    /// reserve runs, and Lua draws no frame.
     fn lua_heap_is_full(lua, _) -> bool { Ok(heap_of(lua)?.still_full()) }
     /// The hook stops the callback that runs, when an allocation took the
     /// Lua heap past its limit and the heap is still over its cap. The heap

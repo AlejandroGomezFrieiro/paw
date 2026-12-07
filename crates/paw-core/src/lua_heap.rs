@@ -74,6 +74,13 @@ pub(crate) struct LuaHeap {
     /// The heap stayed over its cap after the collector ran: only the
     /// reserve runs, and the screen is drawn with no Lua.
     full: AtomicBool,
+    /// A start of a callback ran the full cycles of the collector after
+    /// the last stop, and the heap stayed over its cap: the next starts do
+    /// not run them again. A stop and a heap under its cap clear it.
+    swept: AtomicBool,
+    /// The full cycles of the collector that the admission of the kernel
+    /// ran since the state started (`crate::admission`).
+    cycles: AtomicU64,
 }
 
 impl Default for LuaHeap {
@@ -85,6 +92,8 @@ impl Default for LuaHeap {
             limit: AtomicU64::new(u64::MAX),
             over: AtomicBool::new(false),
             full: AtomicBool::new(false),
+            swept: AtomicBool::new(false),
+            cycles: AtomicU64::new(0),
         }
     }
 }
@@ -96,6 +105,11 @@ impl LuaHeap {
 
     pub(crate) fn allocated(&self) -> u64 {
         self.allocated.load(Ordering::Relaxed)
+    }
+
+    /// The cap in bytes, or `u64::MAX` for no cap.
+    pub(crate) fn cap(&self) -> u64 {
+        self.cap.load(Ordering::Relaxed)
     }
 
     /// Set the cap in bytes (`None`: no cap). A reserve ends.
@@ -121,6 +135,25 @@ impl LuaHeap {
         self.limit.store(self.cap.load(Ordering::Relaxed), Ordering::Relaxed);
         self.over.store(false, Ordering::Relaxed);
         self.full.store(false, Ordering::Relaxed);
+        self.swept.store(false, Ordering::Relaxed);
+    }
+
+    /// Whether the full cycles of the collector are due: the first time
+    /// after a stop or after a time under the cap. Each later call gives
+    /// false until then.
+    pub(crate) fn sweep_due(&self) -> bool {
+        !self.swept.swap(true, Ordering::Relaxed)
+    }
+
+    /// Count one full cycle of the collector.
+    pub(crate) fn count_cycle(&self) {
+        self.cycles.fetch_add(1, Ordering::Relaxed);
+    }
+
+    /// The full cycles of the collector that [`LuaHeap::count_cycle`]
+    /// counted.
+    pub(crate) fn cycles(&self) -> u64 {
+        self.cycles.load(Ordering::Relaxed)
     }
 
     /// The heap stayed over its cap after the collector ran. The heap gets
@@ -155,6 +188,7 @@ impl LuaHeap {
         if !self.over.load(Ordering::Relaxed) || !self.over_or_release() {
             return None;
         }
+        self.swept.store(false, Ordering::Relaxed);
         Some(self.take_reserve())
     }
 
