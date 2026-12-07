@@ -120,50 +120,16 @@ impl End {
     /// status, or the signal that stopped it and the place of a core dump.
     /// A paw can print that all its tests passed and still end badly.
     fn describe(&self) -> String {
-        let how = match (self.status.code(), self.status.signal()) {
-            (Some(code), _) => format!("ended with the exit status {code}"),
-            (None, Some(signal)) => {
-                let name = signal_name(signal).map_or_else(String::new, |name| format!(" ({name})"));
-                let core = if self.status.core_dumped() {
-                    format!(
-                        ", and the kernel kept a core dump: `coredumpctl info {}` shows it, \
-                         or /proc/sys/kernel/core_pattern names its place",
-                        self.pid
-                    )
-                } else {
-                    String::new()
-                };
-                format!("was stopped by the signal {signal}{name}{core}")
-            }
-            (None, None) => format!("ended with the wait status {}", self.status.into_raw()),
+        let core = if self.status.core_dumped() {
+            format!(
+                ": `coredumpctl info {}` shows the core dump, or /proc/sys/kernel/core_pattern names its place",
+                self.pid
+            )
+        } else {
+            String::new()
         };
-        format!("paw (pid {}) of {} {how}", self.pid, self.pass.name())
+        format!("paw (pid {}) of {} ended with {}{core}", self.pid, self.pass.name(), self.status)
     }
-}
-
-/// The name of a signal that can end a paw.
-fn signal_name(signal: i32) -> Option<&'static str> {
-    Some(match signal {
-        libc::SIGHUP => "SIGHUP",
-        libc::SIGINT => "SIGINT",
-        libc::SIGQUIT => "SIGQUIT",
-        libc::SIGILL => "SIGILL",
-        libc::SIGTRAP => "SIGTRAP",
-        libc::SIGABRT => "SIGABRT",
-        libc::SIGBUS => "SIGBUS",
-        libc::SIGFPE => "SIGFPE",
-        libc::SIGKILL => "SIGKILL",
-        libc::SIGUSR1 => "SIGUSR1",
-        libc::SIGSEGV => "SIGSEGV",
-        libc::SIGUSR2 => "SIGUSR2",
-        libc::SIGPIPE => "SIGPIPE",
-        libc::SIGALRM => "SIGALRM",
-        libc::SIGTERM => "SIGTERM",
-        libc::SIGXCPU => "SIGXCPU",
-        libc::SIGXFSZ => "SIGXFSZ",
-        libc::SIGSYS => "SIGSYS",
-        _ => return None,
-    })
 }
 
 /// One run of the suite: the checkout, the folder of its files, the slots
@@ -765,21 +731,20 @@ mod tests {
         fs::write(&run, "echo 'ok    a test'\necho\necho 'all passed'\nkill -KILL $$\n").expect("write the stand-in for paw");
         let message = suite_at(root.path()).run("tests/a.lua").expect_err("the paw was killed");
         assert!(message.contains("all passed"), "{message}");
-        assert!(message.contains("of the pass on the manual clock was stopped by the signal 9 (SIGKILL)"), "{message}");
+        assert!(message.contains("of the pass on the manual clock ended with signal: 9 (SIGKILL)"), "{message}");
         let errors = fs::read_to_string(root.path().join("parts/tests-a-lua/suite.err")).expect("the errors of the part");
-        assert!(errors.contains("was stopped by the signal 9 (SIGKILL)"), "{errors}");
+        assert!(errors.contains("ended with signal: 9 (SIGKILL)"), "{errors}");
     }
 
     #[test]
-    fn the_end_of_a_paw_names_its_exit_status_or_its_signal_and_core_dump() {
+    fn the_line_of_a_bad_end_names_the_exit_status_or_the_place_of_the_core_dump() {
         let rows = [
-            (3 << 8, "paw (pid 42) of the live pass ended with the exit status 3"),
+            (3 << 8, "paw (pid 42) of the live pass ended with exit status: 3"),
             (
                 libc::SIGSEGV | 0x80,
-                "paw (pid 42) of the live pass was stopped by the signal 11 (SIGSEGV), and the kernel kept a core dump: \
-                 `coredumpctl info 42` shows it, or /proc/sys/kernel/core_pattern names its place",
+                "paw (pid 42) of the live pass ended with signal: 11 (SIGSEGV) (core dumped): \
+                 `coredumpctl info 42` shows the core dump, or /proc/sys/kernel/core_pattern names its place",
             ),
-            (40, "paw (pid 42) of the live pass was stopped by the signal 40"),
         ];
         for (raw, want) in rows {
             let end = End { pass: Pass::Live, pid: 42, status: ExitStatus::from_raw(raw) };
