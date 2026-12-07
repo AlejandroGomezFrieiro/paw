@@ -43,10 +43,13 @@ enum Taken {
 
 impl Reactor<'_> {
     /// Take the key `key` in the kernel, or give it to Lua. A key that the
-    /// kernel takes while a macro records goes into the macro.
+    /// kernel takes while a macro records goes into the macro. While the
+    /// Lua heap is full, each key goes to Lua, which runs the command line
+    /// and refuses the others with a message (paw/limit.tl).
     pub(super) fn key(&self, key: String) -> mlua::Result<()> {
         let seat = self.shared.view_state.borrow().seat();
-        if self.shared.view_state.borrow().listens(KEY_PRE) {
+        let full = crate::lua_heap::of(self.lua).is_some_and(|heap| heap.still_full());
+        if full || self.shared.view_state.borrow().listens(KEY_PRE) {
             return self.to_lua(seat, key);
         }
         if self.picker_reads(seat, &key)? {

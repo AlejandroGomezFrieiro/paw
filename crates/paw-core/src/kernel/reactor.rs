@@ -213,10 +213,13 @@ impl<'a> Reactor<'a> {
 
     /// Step 3: the Lua timers due at `now`.
     fn fire_timers(&self, now: ScheduleTime) {
-        for key in api::due_timers(self.shared, now) {
-            let func = self.lua.registry_value::<Function>(&key);
-            if let Err(err) = func.and_then(|func| self.call::<()>(Entry::Timer, func)) {
-                self.report("timer", err);
+        api::release_held_timers(self.shared, self.lua, now);
+        for timer in api::due_timers(self.shared, now) {
+            let func = self.lua.registry_value::<Function>(&timer.func);
+            match func.and_then(|func| self.call::<bool>(Entry::Timer, func)) {
+                Ok(true) => api::hold_timer(self.shared, timer),
+                Ok(false) => {}
+                Err(err) => self.report("timer", err),
             }
         }
     }
@@ -322,7 +325,8 @@ impl<'a> Reactor<'a> {
                 .iter()
                 .filter_map(|t| if t.idle { Some(t.due.max(now)) } else { (t.due > now).then_some(t.due) })
                 .min();
-            Agenda { ready: timers.iter().any(|t| !t.idle && t.due <= now), next_due, ..Agenda::default() }
+            let ready = timers.iter().any(|t| !t.idle && t.due <= now) || api::held_timers_ready(self.shared, self.lua);
+            Agenda { ready, next_due, ..Agenda::default() }
         };
         let messages = Agenda {
             ready: !self.shared.inbox.waiting.borrow().is_empty(),
@@ -812,6 +816,38 @@ impl<'a> Reactor<'a> {
         self.render_on(clients);
     }
 
+    /// Draw the whole screen through Lua (`paw._kernel.render`). When Lua
+    /// finds the Lua heap full, the frame drawn last stays, with the rows
+    /// that the kernel draws over it. When Lua fails, the kernel draws the
+    /// reason.
+    fn draw_whole(&self, kept_cursor: Option<(u16, u16)>) {
+        let over = crate::lua_heap::of(self.lua).is_some_and(|heap| heap.over_or_release());
+        let last = over.then(|| self.shared.screen.grid.borrow().clone());
+        self.shared.screen.grid.borrow_mut().clear();
+        self.shared.screen.cursor.set(None);
+        let result = api::render(self.lua, self.shared);
+        if let Some(last) = last
+            && crate::lua_heap::full(self.lua)
+        {
+            *self.shared.screen.grid.borrow_mut() = last;
+            self.shared.screen.cursor.set(kept_cursor);
+            api::bars_frame(self.shared);
+        }
+        if let Err(err) = result {
+            // The Lua UI is broken, so the kernel draws the reason itself.
+            let mut grid = self.shared.screen.grid.borrow_mut();
+            grid.live.clear();
+            let style = Style {
+                fg: Some(Color::Indexed(9)),
+                ..Style::default()
+            };
+            let clip = grid.rect();
+            for (row, line) in format!("render failed: {err}").lines().enumerate() {
+                grid.text(clip, 0, row as i32, line, style);
+            }
+        }
+    }
+
     /// Draw the screen of each of `clients` from its own seat, and show it
     /// on its terminal when one shows the screen.
     fn render_on(&self, clients: Vec<ClientId>) {
@@ -844,7 +880,12 @@ impl<'a> Reactor<'a> {
                 let grid = self.shared.screen.grid.borrow();
                 live_only && !grid.live.is_empty() && grid.surfaces.is_empty()
             };
-            if can_live {
+            if crate::lua_heap::full(self.lua) {
+                self.shared.screen.cursor.set(kept.cursor);
+                api::bars_frame(self.shared);
+                drawn_live = true;
+                changed = self.shared.screen.grid.borrow().live_changed();
+            } else if can_live {
                 self.shared.screen.cursor.set(kept.cursor);
                 match api::live_frame(self.lua, self.shared, lua_asked) {
                     Ok(done) => drawn_live = done,
@@ -859,22 +900,7 @@ impl<'a> Reactor<'a> {
                 frames[if changed { 1 } else { 2 }] += 1;
             } else {
                 frames[0] += 1;
-                self.shared.screen.grid.borrow_mut().clear();
-                self.shared.screen.cursor.set(None);
-                let result = api::render(self.lua, self.shared);
-                if let Err(err) = result {
-                    // The Lua UI is broken, so the kernel draws the reason itself.
-                    let mut grid = self.shared.screen.grid.borrow_mut();
-                    grid.live.clear();
-                    let style = Style {
-                        fg: Some(Color::Indexed(9)),
-                        ..Style::default()
-                    };
-                    let clip = grid.rect();
-                    for (row, line) in format!("render failed: {err}").lines().enumerate() {
-                        grid.text(clip, 0, row as i32, line, style);
-                    }
-                }
+                self.draw_whole(kept.cursor);
             }
             self.shared.screen.frames.set(frames);
             if changed {

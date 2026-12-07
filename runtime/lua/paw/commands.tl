@@ -244,6 +244,10 @@ function M.run<C is Context>(name: string, args?: Args, ctx?: C): Result
       before = api.undo_current()
     end
   end
+  local refused = paw.limit.refused(spec.run as function, paw.limit.of_input())
+  if refused then
+    error(refused, 0)
+  end
   events.emit(command_pre, {name = name, command = command, args = c.args})
   running = running + 1
   local ok, result = pcall(paw.limit.named, "the command `" .. name .. "`", spec.run, c) as (boolean, Result)

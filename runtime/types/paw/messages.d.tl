@@ -4,6 +4,11 @@ local type types = require("paw.types")
 local record M
   type Message = types.Message
 
+  STOPPED: string
+  REFUSED: string
+  capped: function(err: string): boolean
+  traceback: function(err: string): string
+
   counts: {string: integer}
   last_text: {string: string}
   show: function(message: Message)

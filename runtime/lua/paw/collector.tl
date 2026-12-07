@@ -24,6 +24,11 @@
 --- goes round it on purpose: Lua in the kernel has `debug` and `ffi`. The
 --- limit on the memory of Lua is in the kernel.
 ---
+--- The cap of the heap is `paw.opt.lua_memory` in MiB (1024, 0 for no
+--- cap, at most 1 TiB), and `soft_kb` is half of it. The allocator of the
+--- kernel stops a callback that takes the heap past the cap, and
+--- paw/limit.tl tells what runs while the heap is over it.
+---
 --- The allocator of the kernel counts each byte that Lua allocates
 --- (`allocated_kb`), so a benchmark counts what keys allocate with the
 --- collector on. `measure(fn)` stops the collector while `fn` runs, for a
@@ -33,6 +38,8 @@
 ---
 --- Written in Teal (paw/lang.tl): the build compiles it to Lua.
 local api = require("paw.api")
+local events = require("paw.events")
+local options = require("paw.options")
 local slices = require("paw.slices")
 
 local record M
@@ -52,11 +59,30 @@ local record M
   --- under half of it: the collector keeps the faster pace.
   fast: boolean
 end
-M.soft_kb = 512 * 1024
 M.kept_kb = 0
 M.hold_kb = 256 * 1024
 M.shrinks = 0
 M.fast = false
+
+--- The cap of the heap when `paw.opt.lua_memory` is 0, for `soft_kb`.
+local DEFAULT_CAP_MIB = 1024
+--- The largest cap: 1 TiB, far under what a count of bytes holds.
+local MAX_CAP_MIB = 1024 * 1024
+options.define("lua_memory", DEFAULT_CAP_MIB, {min = 0, max = MAX_CAP_MIB})
+local opt = options.opt
+
+--- Set the cap of the heap to `mib` MiB (0: no cap), and `soft_kb` to
+--- half of it.
+local function cap(mib: number)
+  api.lua_heap_cap(math.floor(mib * 1024 * 1024))
+  M.soft_kb = (mib > 0 and mib or DEFAULT_CAP_MIB) * 1024 / 2
+end
+cap(opt.lua_memory as number)
+events.on(
+  options.changed,
+  function(_: options.Changed) cap((opt.lua_memory as number) or DEFAULT_CAP_MIB) end,
+  {names = {"lua_memory"}}
+)
 
 --- The largest pause that the wrapper lets through.
 local MAX_PAUSE = 400

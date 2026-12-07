@@ -307,6 +307,11 @@ local record api
    lua_devices_remove: function(dir: string): {string}
    lua_devices_rescan: function(): types.LuaDeviceScan
    lua_heap: function(): integer, integer
+   lua_heap_cap: function(bytes: integer)
+   lua_heap_full: function(refused: boolean): boolean
+   lua_heap_is_full: function(): boolean
+   lua_heap_over: function(): boolean
+   lua_heap_stop: function(): boolean
    macro_keys: function(name: string): string, string
    macro_record: function(name: string): boolean
    macro_recording: function(): string

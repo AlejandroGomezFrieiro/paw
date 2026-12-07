@@ -1982,6 +1982,14 @@
         "default": "",
         "description": "The keys typed so far that wait for more, or the register chosen.",
         "type": "string"
+      },
+      "prompt": {
+        "default": null,
+        "description": "The prompt and the text typed in it, which the kernel draws in place\nof the rest while the Lua heap is full and Lua draws no frame.",
+        "type": [
+          "string",
+          "null"
+        ]
       }
     },
     "required": [
