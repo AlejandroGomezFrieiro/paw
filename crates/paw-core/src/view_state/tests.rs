@@ -6,6 +6,44 @@ fn at(part: Id, tick: i64) -> Cursor {
     Cursor { part: Some(part), tick, want: tick, ..Cursor::default() }
 }
 
+fn ranges(view: &str) -> SelectionSet {
+    SelectionSet {
+        view: Some(view.to_owned()),
+        family: selection::SelectionFamily::Ranges,
+        kind: None,
+        members: Vec::new(),
+        primary: None,
+        grow: Some(selection::SelectionGrow { shape: selection::GrowShape::Time, row: 0.0, col: 0.0 }),
+        made: None,
+        row: None,
+        col: None,
+    }
+}
+
+fn head_of(set: &SelectionSet) -> SelectionHead {
+    SelectionHead {
+        view: set.view.clone(),
+        family: set.family,
+        kind: set.kind.clone(),
+        primary: set.primary,
+        grow: set.grow,
+        made: set.made.clone(),
+        row: set.row,
+        col: set.col,
+    }
+}
+
+fn clip_member(id: i64) -> selection::SelectionMember {
+    selection::SelectionMember {
+        region: selection::GridRegion { view: None, kind: None, r0: None, r1: None, c0: None, c1: None, made: None },
+        thing: Some(selection::ObjectRef { kind: "clip".to_owned(), id, owner: None }),
+    }
+}
+
+fn open(states: &mut ViewStates, window: WindowId) {
+    states.change_selections(|sets| sets.open(SelectionPlace::Window(window), ranges("arrange")));
+}
+
 fn names(events: &[KernelEvent]) -> Vec<String> {
     events
         .iter()
@@ -14,6 +52,10 @@ fn names(events: &[KernelEvent]) -> Vec<String> {
             KernelEvent::ViewScrolled(scrolled) => {
                 format!("view.scrolled seat {} window {} {} top {}", scrolled.seat, scrolled.window, scrolled.view, scrolled.top)
             }
+            KernelEvent::SelectionChanged(changed) => format!(
+                "selection.changed seat {} window {:?} {:?} {:?} count {}",
+                changed.seat, changed.window, changed.view, changed.family, changed.count
+            ),
             other => format!("{other:?}"),
         })
         .collect()
@@ -24,7 +66,7 @@ fn names(events: &[KernelEvent]) -> Vec<String> {
 #[test]
 fn each_turn_of_moves_gives_the_events_its_listeners_hear() {
     type Turn = fn(&mut ViewStates);
-    let rows: [(&str, Turn, &[&str]); 8] = [
+    let rows: [(&str, Turn, &[&str]); 14] = [
         ("a move before the listener came is not told later", |s| {
             s.set_cursor(at(1, 0));
             s.take_events();
@@ -63,6 +105,38 @@ fn each_turn_of_moves_gives_the_events_its_listeners_hear() {
             s.lua_started();
             s.set_cursor(at(1, 0));
         }, &[]),
+        ("a set opened with no listener", |s| {
+            open(s, 1);
+        }, &[]),
+        ("a set opened: one event with the members and the range that grows", |s| {
+            s.listen("selection.changed", true);
+            open(s, 1);
+            s.change_selections(|sets| sets.follow(2.0, 4.0));
+        }, &["selection.changed seat 0 window Some(1) Some(\"arrange\") Some(\"ranges\") count 1"]),
+        ("a set opened and closed in one turn", |s| {
+            s.listen("selection.changed", true);
+            open(s, 1);
+            s.change_selections(|sets| sets.close(None));
+        }, &[]),
+        ("a set that closed after a turn", |s| {
+            s.listen("selection.changed", true);
+            open(s, 1);
+            s.take_events();
+            s.change_selections(|sets| sets.close(None));
+        }, &["selection.changed seat 0 window Some(1) Some(\"arrange\") None count 0"]),
+        ("the cursor moved while a range grows", |s| {
+            s.listen("selection.*", true);
+            open(s, 1);
+            s.take_events();
+            s.change_selections(|sets| sets.follow(1.0, 0.0));
+        }, &["selection.changed seat 0 window Some(1) Some(\"arrange\") Some(\"ranges\") count 1"]),
+        ("a change of all but the members after a turn", |s| {
+            s.listen("selection.changed", true);
+            open(s, 1);
+            s.take_events();
+            let head = SelectionHead { row: Some(3.0), ..head_of(&ranges("arrange")) };
+            s.change_selections(|sets| sets.change(&SelectionPlace::Window(1), head, None)).0.expect("the set is open");
+        }, &["selection.changed seat 0 window Some(1) Some(\"arrange\") Some(\"ranges\") count 1"]),
     ];
     for (what, turn, want) in rows {
         let mut states = ViewStates::default();
@@ -130,4 +204,87 @@ fn a_new_lua_state_forgets_the_windows_and_the_seats_and_keeps_the_cursor() {
     assert_eq!(states.cursor(), at(1, BEAT), "the cursor of the instance");
     assert_eq!(states.scroll(1, arrange), Scroll::default(), "window 1 of the old layout");
     assert_eq!(states.seats.keys().copied().collect::<Vec<_>>(), [0], "the seat of the old Lua state");
+}
+
+#[test]
+fn a_closed_set_is_kept_for_gv_only_in_its_view_or_with_no_range_that_grows() {
+    type Close = fn(&mut Selections) -> selection::Closed;
+    type KeptCursor = Option<(Option<f64>, Option<f64>)>;
+    let rows: [(&str, Close, Option<f64>, KeptCursor); 3] = [
+        ("in its view: kept with the cursor", |sets| sets.close(Some(ViewCursor { view: "arrange", row: 2.0, col: 8.0 })), Some(0.0), Some((Some(2.0), Some(8.0)))),
+        ("in another view: a range grows, so it goes", |sets| sets.close(Some(ViewCursor { view: "mixer", row: 2.0, col: 8.0 })), None, None),
+        ("with no cursor: the same", |sets| sets.close(None), None, None),
+    ];
+    for (what, close, fixed, last) in rows {
+        let mut states = ViewStates::default();
+        open(&mut states, 1);
+        let (got, _) = states.change_selections(close);
+        assert_eq!(got, selection::Closed { fixed, kept: last.is_some() }, "{what}: the fixed end, and whether it is kept");
+        let sets = states.selections().expect("the instance has sets");
+        assert!(sets.open_at(&SelectionPlace::Window(1)).is_none(), "{what}: the set closed");
+        assert_eq!(sets.last(&SelectionPlace::Window(1)).map(|set| (set.row, set.col)), last, "{what}: the last set");
+    }
+}
+
+#[test]
+fn a_splice_changes_the_members_of_the_open_set_or_nothing() {
+    use selection::ChangeError;
+    let splice = |at, remove, insert: &[i64]| Some(MemberSplice { at, remove, insert: insert.iter().copied().map(clip_member).collect() });
+    type Row = (&'static str, SelectionPlace, Option<MemberSplice>, Result<(), ChangeError>, [i64; 4]);
+    let rows: [Row; 6] = [
+        ("no splice keeps the members", SelectionPlace::Window(1), None, Ok(()), [1, 2, 3, 0]),
+        ("one goes", SelectionPlace::Window(1), splice(2, 1, &[]), Ok(()), [1, 3, 0, 0]),
+        ("one comes first", SelectionPlace::Window(1), splice(1, 0, &[9]), Ok(()), [9, 1, 2, 3]),
+        ("one comes last", SelectionPlace::Window(1), splice(4, 0, &[9]), Ok(()), [1, 2, 3, 9]),
+        ("past the end", SelectionPlace::Window(1), splice(3, 2, &[]), Err(ChangeError::OutOfSet { at: 3, end: 4, len: 3 }), [1, 2, 3, 0]),
+        ("another place", SelectionPlace::Window(2), splice(1, 1, &[]), Err(ChangeError::NotOpen), [1, 2, 3, 0]),
+    ];
+    for (what, place, splice, result, want) in rows {
+        let mut set = SelectionSet { members: [1, 2, 3].map(clip_member).to_vec(), grow: None, ..ranges("arrange") };
+        set.family = selection::SelectionFamily::Objects;
+        let mut sets = Selections::default();
+        sets.open(SelectionPlace::Window(1), set.clone());
+        let head = SelectionHead { primary: Some(1), ..head_of(&set) };
+        assert_eq!(sets.change(&place, head, splice), result, "{what}");
+        let open = sets.open_at(&SelectionPlace::Window(1)).expect("the set stays open");
+        let ids: Vec<i64> = open.members.iter().filter_map(|m| m.thing.as_ref().map(|thing| thing.id)).collect();
+        assert_eq!(ids, want.into_iter().filter(|&id| id != 0).collect::<Vec<_>>(), "{what}: the members");
+        assert_eq!(open.primary, result.is_ok().then_some(1), "{what}: the head only with the change");
+    }
+}
+
+/// A new Lua state numbers its windows again, and another project has
+/// none of the things of a set.
+#[test]
+fn a_set_goes_when_its_place_or_its_things_go() {
+    type Event = fn(&mut ViewStates);
+    let rows: [(&str, Event, SelectionPlace, bool); 3] = [
+        ("a new Lua state: the set of a window", ViewStates::lua_started, SelectionPlace::Window(1), false),
+        ("a new Lua state: the set of a clip", ViewStates::lua_started, SelectionPlace::Clip(7), true),
+        ("another project: the set of a clip", ViewStates::project_loaded, SelectionPlace::Clip(7), false),
+    ];
+    for (what, event, place, kept) in rows {
+        let mut states = ViewStates::default();
+        states.change_selections(|sets| sets.set_last(place.clone(), Some(ranges("arrange"))));
+        event(&mut states);
+        assert_eq!(states.selections().expect("the instance has sets").last(&place).is_some(), kept, "{what}");
+    }
+}
+
+#[test]
+fn the_view_state_of_a_seat_is_not_the_state_of_another() {
+    let mut states = ViewStates::default();
+    open(&mut states, 1);
+    states.marks_mut().set(None, AutoName::ChangeStart, AutoPlace { beat: 4.0, part: Some(2) });
+    let before = states.selection_revision();
+    states.enter(5);
+    assert_ne!(states.selection_revision(), before, "a change of seat is a change of the sets that Lua read");
+    assert!(states.selections().expect("seat 5").open_at(&SelectionPlace::Window(1)).is_none(), "seat 5 has no set open");
+    assert_eq!(states.marks().expect("seat 5").get(None, AutoName::ChangeStart), None, "seat 5 has no mark");
+    states.enter(0);
+    assert_eq!(
+        states.marks().expect("the instance").get(None, AutoName::ChangeStart),
+        Some(AutoPlace { beat: 4.0, part: Some(2) }),
+        "the mark of the instance"
+    );
 }

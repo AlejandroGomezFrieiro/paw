@@ -445,6 +445,7 @@ local function move_points(steps)
       for _, member in ipairs(by and sel.members or {}) do
         member.ref.id = member.ref.id + by
       end
+      if by then paw.selection.update(sel) end
       return
     end
     local chosen = {}

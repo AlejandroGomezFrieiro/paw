@@ -1,6 +1,6 @@
 --- @internal
--- The hooks the runtime gives around edits, undo, saving, keys, the
--- selection and the views on screen: events an extension listens for with
+-- The hooks the runtime gives around edits, undo, saving, keys and the
+-- views on screen: events an extension listens for with
 -- `paw.on` like any other (see docs/reference/events.md for every one).
 --
 -- Some events ask: a handler of `edit.before`, `project.saving` or
@@ -17,7 +17,6 @@ local api = require("paw.api")
 local events = require("paw.events")
 local type partial = require("paw.partial")
 local type KeymapModule = require("paw.keymap")
-local type SelectionModule = require("paw.selection")
 local type UiModule = require("paw.ui")
 
 --- The payload of a change event, as far as this module reads it.
@@ -53,7 +52,6 @@ local type KernelFn = function(...: Value): Value
 local type FrontendModule = require("paw.frontend")
 local record Paw is partial.Paw
   keymap: KeymapModule
-  selection: SelectionModule
   ui: UiModule
   frontend: FrontendModule
 end
@@ -206,7 +204,6 @@ function M.turn()
       break
     end
   end
-  paw.selection.after_turn()
   views_change()
 end
 

@@ -30,6 +30,16 @@ local record schema
     "off"
   end
 
+  --- The name of an automatic mark.
+  enum AutoName
+    "["
+    "]"
+    "<"
+    ">"
+    "^"
+    "\""
+  end
+
   --- How bad a diagnostic is: an error stops an apply.
   enum ChainSeverity
     "error"
@@ -86,6 +96,14 @@ local record schema
   enum EditorState
     "open"
     "closed"
+  end
+
+  --- The shape of the range that grows: `v` a stretch of time, `V` whole
+  --- rows, `b` a rectangle.
+  enum GrowShape
+    "v"
+    "V"
+    "b"
   end
 
   --- The kind of a chord, by the name that paw gives it.
@@ -161,6 +179,14 @@ local record schema
     "start"
     "end"
     "over"
+  end
+
+  --- The shape of a range: `char` a stretch of time on rows, `line` whole
+  --- rows, `block` a rectangle.
+  enum MemberShape
+    "char"
+    "line"
+    "block"
   end
 
   --- What a MIDI output sends where the port takes no MIDI 2.0 (see
@@ -245,6 +271,12 @@ local record schema
     "beat"
   end
 
+  --- What made a region: visual mode, or a text object.
+  enum RegionMade
+    "selection"
+    "object"
+  end
+
   --- The role of a head node: what its part is for in the mix.
   enum Role
     "master"
@@ -270,6 +302,12 @@ local record schema
     "region"
     "range"
     "nest"
+  end
+
+  --- What a set holds: stretches of time and rows, or things of one kind.
+  enum SelectionFamily
+    "ranges"
+    "objects"
   end
 
   --- How an audio clip is stretched.
@@ -388,6 +426,22 @@ local record schema
     kind: AudioEditKind
     to: number
     values: {number}
+  end
+
+  --- An automatic mark of a timeline: the subproject (none for the song),
+  --- the name and the place.
+  record AutoMark
+    beat: number
+    name: AutoName
+    nest: integer
+    part: integer
+  end
+
+  --- Where an automatic mark is: a beat, and the part of the cursor when it
+  --- was set.
+  record AutoPlace
+    beat: number
+    part: integer
   end
 
   --- One bake, as `paw.api.bakes_list` gives it.
@@ -1184,6 +1238,19 @@ local record schema
     to: WireEnd
   end
 
+  --- An area of the grid of a view: rows `r0` to `r1`, columns `c0` to `c1`
+  --- (`c1` not included). A view that places a thing on rows only gives no
+  --- columns.
+  record GridRegion
+    c0: number
+    c1: number
+    kind: MemberShape
+    made: RegionMade
+    r0: number
+    r1: number
+    view: string
+  end
+
   --- A chord that sounds: pitch classes 0 to 11.
   record HarmonyChord
     at: number
@@ -1629,6 +1696,14 @@ local record schema
     missing: {string}
   end
 
+  --- A change of the members of a set: from the member at `at` (from 1),
+  --- `remove` members go, and the members `insert` take their place.
+  record MemberSplice
+    at: integer
+    insert: {SelectionMember}
+    remove: integer
+  end
+
   --- A clip as a file holds it. Lua gives it to `paw.api.midi2_write`
   --- without `skipped`.
   record Midi2Clip
@@ -1947,6 +2022,14 @@ local record schema
     add: {Note}
     remove: {integer}
     set: {NoteChange}
+  end
+
+  --- A thing that a set of objects holds: its kind, its id, and the id of
+  --- what owns it (the clip of a note).
+  record ObjectRef
+    id: integer
+    kind: string
+    owner: integer
   end
 
   --- How the next project opened is to be opened: with every plugin (CLAP,
@@ -2592,6 +2675,73 @@ local record schema
     tabline: boolean
   end
 
+  --- The range that grows with the cursor: its shape and its fixed end.
+  record SelectionGrow
+    col: number
+    row: number
+    shape: GrowShape
+  end
+
+  --- All of a set but its members: what most keys of visual mode change.
+  --- The fields are those of [`SelectionSet`].
+  record SelectionHead
+    col: number
+    family: SelectionFamily
+    grow: SelectionGrow
+    kind: string
+    made: SelectionMade
+    primary: integer
+    row: number
+    view: string
+  end
+
+  --- The text object that made the range that grows: the mapping (`key`),
+  --- its count, where it was asked from (`row`, `col`), where it left the
+  --- cursor (`at_row`, `at_col`) and where the thing ends (`finish`).
+  record SelectionMade
+    at_col: number
+    at_row: number
+    col: number
+    count: integer
+    finish: number
+    key: string
+    row: number
+  end
+
+  --- A member of a set: the region that it covers and, in a set of objects,
+  --- the thing.
+  record SelectionMember
+    ref: ObjectRef
+    region: GridRegion
+  end
+
+  --- The place that holds a set: a window, the clip of an editor while
+  --- `paw.opt.editor_follow` is on (each window of an editor of that clip
+  --- shows the set), or a view with no window (a float).
+  record SelectionPlace
+    clip: integer
+    view: string
+    window: integer
+  end
+
+  --- A set as a place keeps it: the members that stay, in the order of the
+  --- view, the primary one (a place in `members`, from 1; none when the
+  --- range that grows is the primary member), the range that grows, and the
+  --- text object that made it. `row` and `col` are the cursor of the view:
+  --- where it was when the set closed, and while a range grows, where the
+  --- keys left it.
+  record SelectionSet
+    col: number
+    family: SelectionFamily
+    grow: SelectionGrow
+    kind: string
+    made: SelectionMade
+    members: {SelectionMember}
+    primary: integer
+    row: number
+    view: string
+  end
+
   record Send
     --- Send level in dB.
     level: number
@@ -2964,6 +3114,7 @@ local record schema
     type AdjustStatus = AdjustStatus
     type AudioEditKind = AudioEditKind
     type AutoMode = AutoMode
+    type AutoName = AutoName
     type ChainSeverity = ChainSeverity
     type ClipJobKind = ClipJobKind
     type ClipJobLanded = ClipJobLanded
@@ -2972,6 +3123,7 @@ local record schema
     type ControlType = ControlType
     type DeviceStatus = DeviceStatus
     type EditorState = EditorState
+    type GrowShape = GrowShape
     type HarmonyChordKind = HarmonyChordKind
     type HarmonyMode = HarmonyMode
     type HeadRole = HeadRole
@@ -2980,6 +3132,7 @@ local record schema
     type LaneTarget = LaneTarget
     type LayoutDir = LayoutDir
     type MarkPlace = MarkPlace
+    type MemberShape = MemberShape
     type MidiOutForm = MidiOutForm
     type Mode = Mode
     type NestMeterMode = NestMeterMode
@@ -2990,9 +3143,11 @@ local record schema
     type PreviewState = PreviewState
     type ProducerTier = ProducerTier
     type Quantize = Quantize
+    type RegionMade = RegionMade
     type Role = Role
     type SceneNodeT = SceneNodeT
     type ScopeKind = ScopeKind
+    type SelectionFamily = SelectionFamily
     type StretchMode = StretchMode
     type TakeFreshness = TakeFreshness
     type TestField = TestField
@@ -3004,6 +3159,8 @@ local record schema
     type WireKind = WireKind
     type ArrangeRow = ArrangeRow
     type AudioEdit = AudioEdit
+    type AutoMark = AutoMark
+    type AutoPlace = AutoPlace
     type Bake = Bake
     type Binding = Binding
     type ChainApplied = ChainApplied
@@ -3055,6 +3212,7 @@ local record schema
     type GraphApplyOptions = GraphApplyOptions
     type GraphNode = GraphNode
     type GraphWire = GraphWire
+    type GridRegion = GridRegion
     type HarmonyChord = HarmonyChord
     type HarmonyChordOptions = HarmonyChordOptions
     type HarmonyChordTime = HarmonyChordTime
@@ -3086,6 +3244,7 @@ local record schema
     type MediaCollected = MediaCollected
     type MediaFile = MediaFile
     type MediaFound = MediaFound
+    type MemberSplice = MemberSplice
     type Midi2Clip = Midi2Clip
     type MidiInput = MidiInput
     type MidiOutput = MidiOutput
@@ -3110,6 +3269,7 @@ local record schema
     type NoteColumns = NoteColumns
     type NoteRange = NoteRange
     type NotesEdit = NotesEdit
+    type ObjectRef = ObjectRef
     type OpenOptions = OpenOptions
     type ParamInfo = ParamInfo
     type ParamSchema = ParamSchema
@@ -3148,6 +3308,12 @@ local record schema
     type ScopeExportOptions = ScopeExportOptions
     type ScopeLevel = ScopeLevel
     type ScreenLayout = ScreenLayout
+    type SelectionGrow = SelectionGrow
+    type SelectionHead = SelectionHead
+    type SelectionMade = SelectionMade
+    type SelectionMember = SelectionMember
+    type SelectionPlace = SelectionPlace
+    type SelectionSet = SelectionSet
     type Send = Send
     type SigChange = SigChange
     type Surface = Surface

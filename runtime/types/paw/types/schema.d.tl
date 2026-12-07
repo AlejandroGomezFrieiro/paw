@@ -24,6 +24,15 @@ local record schema
     "off"
   end
 
+  enum AutoName
+    "["
+    "]"
+    "<"
+    ">"
+    "^"
+    "\""
+  end
+
   enum ChainSeverity
     "error"
     "warning"
@@ -73,6 +82,12 @@ local record schema
   enum EditorState
     "open"
     "closed"
+  end
+
+  enum GrowShape
+    "v"
+    "V"
+    "b"
   end
 
   enum HarmonyChordKind
@@ -140,6 +155,12 @@ local record schema
     "start"
     "end"
     "over"
+  end
+
+  enum MemberShape
+    "char"
+    "line"
+    "block"
   end
 
   enum MidiOutForm
@@ -213,6 +234,11 @@ local record schema
     "beat"
   end
 
+  enum RegionMade
+    "selection"
+    "object"
+  end
+
   enum Role
     "master"
     "vca"
@@ -236,6 +262,11 @@ local record schema
     "region"
     "range"
     "nest"
+  end
+
+  enum SelectionFamily
+    "ranges"
+    "objects"
   end
 
   enum StretchMode
@@ -330,6 +361,18 @@ local record schema
     kind: AudioEditKind
     to: number
     values: {number}
+  end
+
+  record AutoMark
+    beat: number
+    name: AutoName
+    nest: integer
+    part: integer
+  end
+
+  record AutoPlace
+    beat: number
+    part: integer
   end
 
   record Bake
@@ -824,6 +867,16 @@ local record schema
     to: WireEnd
   end
 
+  record GridRegion
+    c0: number
+    c1: number
+    kind: MemberShape
+    made: RegionMade
+    r0: number
+    r1: number
+    view: string
+  end
+
   record HarmonyChord
     at: number
     bass: integer
@@ -1086,6 +1139,12 @@ local record schema
     missing: {string}
   end
 
+  record MemberSplice
+    at: integer
+    insert: {SelectionMember}
+    remove: integer
+  end
+
   record Midi2Clip
     controls: {Control}
     length: number
@@ -1266,6 +1325,12 @@ local record schema
     add: {Note}
     remove: {integer}
     set: {NoteChange}
+  end
+
+  record ObjectRef
+    id: integer
+    kind: string
+    owner: integer
   end
 
   record OpenOptions
@@ -1650,6 +1715,56 @@ local record schema
     tabline: boolean
   end
 
+  record SelectionGrow
+    col: number
+    row: number
+    shape: GrowShape
+  end
+
+  record SelectionHead
+    col: number
+    family: SelectionFamily
+    grow: SelectionGrow
+    kind: string
+    made: SelectionMade
+    primary: integer
+    row: number
+    view: string
+  end
+
+  record SelectionMade
+    at_col: number
+    at_row: number
+    col: number
+    count: integer
+    finish: number
+    key: string
+    row: number
+  end
+
+  record SelectionMember
+    ref: ObjectRef
+    region: GridRegion
+  end
+
+  record SelectionPlace
+    clip: integer
+    view: string
+    window: integer
+  end
+
+  record SelectionSet
+    col: number
+    family: SelectionFamily
+    grow: SelectionGrow
+    kind: string
+    made: SelectionMade
+    members: {SelectionMember}
+    primary: integer
+    row: number
+    view: string
+  end
+
   record Send
     level: number
     pre: boolean
@@ -1889,6 +2004,7 @@ local record schema
     type AdjustStatus = AdjustStatus
     type AudioEditKind = AudioEditKind
     type AutoMode = AutoMode
+    type AutoName = AutoName
     type ChainSeverity = ChainSeverity
     type ClipJobKind = ClipJobKind
     type ClipJobLanded = ClipJobLanded
@@ -1897,6 +2013,7 @@ local record schema
     type ControlType = ControlType
     type DeviceStatus = DeviceStatus
     type EditorState = EditorState
+    type GrowShape = GrowShape
     type HarmonyChordKind = HarmonyChordKind
     type HarmonyMode = HarmonyMode
     type HeadRole = HeadRole
@@ -1905,6 +2022,7 @@ local record schema
     type LaneTarget = LaneTarget
     type LayoutDir = LayoutDir
     type MarkPlace = MarkPlace
+    type MemberShape = MemberShape
     type MidiOutForm = MidiOutForm
     type Mode = Mode
     type NestMeterMode = NestMeterMode
@@ -1915,9 +2033,11 @@ local record schema
     type PreviewState = PreviewState
     type ProducerTier = ProducerTier
     type Quantize = Quantize
+    type RegionMade = RegionMade
     type Role = Role
     type SceneNodeT = SceneNodeT
     type ScopeKind = ScopeKind
+    type SelectionFamily = SelectionFamily
     type StretchMode = StretchMode
     type TakeFreshness = TakeFreshness
     type TestField = TestField
@@ -1929,6 +2049,8 @@ local record schema
     type WireKind = WireKind
     type ArrangeRow = ArrangeRow
     type AudioEdit = AudioEdit
+    type AutoMark = AutoMark
+    type AutoPlace = AutoPlace
     type Bake = Bake
     type Binding = Binding
     type ChainApplied = ChainApplied
@@ -1980,6 +2102,7 @@ local record schema
     type GraphApplyOptions = GraphApplyOptions
     type GraphNode = GraphNode
     type GraphWire = GraphWire
+    type GridRegion = GridRegion
     type HarmonyChord = HarmonyChord
     type HarmonyChordOptions = HarmonyChordOptions
     type HarmonyChordTime = HarmonyChordTime
@@ -2011,6 +2134,7 @@ local record schema
     type MediaCollected = MediaCollected
     type MediaFile = MediaFile
     type MediaFound = MediaFound
+    type MemberSplice = MemberSplice
     type Midi2Clip = Midi2Clip
     type MidiInput = MidiInput
     type MidiOutput = MidiOutput
@@ -2035,6 +2159,7 @@ local record schema
     type NoteColumns = NoteColumns
     type NoteRange = NoteRange
     type NotesEdit = NotesEdit
+    type ObjectRef = ObjectRef
     type OpenOptions = OpenOptions
     type ParamInfo = ParamInfo
     type ParamSchema = ParamSchema
@@ -2073,6 +2198,12 @@ local record schema
     type ScopeExportOptions = ScopeExportOptions
     type ScopeLevel = ScopeLevel
     type ScreenLayout = ScreenLayout
+    type SelectionGrow = SelectionGrow
+    type SelectionHead = SelectionHead
+    type SelectionMade = SelectionMade
+    type SelectionMember = SelectionMember
+    type SelectionPlace = SelectionPlace
+    type SelectionSet = SelectionSet
     type Send = Send
     type SigChange = SigChange
     type Surface = Surface
