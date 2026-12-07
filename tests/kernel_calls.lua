@@ -308,7 +308,7 @@ test("a key after a command of the kernel in the same turn sees what the command
   end
 end)
 
-test("macros, registers and . run in the kernel with no call of the key", function()
+test("the commands of the registers run in the kernel with no call of the key", function()
   for _, case in ipairs({
     { "ggqajq@a", "C", 3, "qa j q @a: the macro moved down again" },
     { "ggdd.", "C", 1, "dd .: . deleted the next part" },
@@ -324,12 +324,19 @@ test("macros, registers and . run in the kernel with no call of the key", functi
     )
   end
   eq({ paw.keymap.getreg("a").kind, paw.keymap.getreg("a").parts[1].name }, { "parts", "A" }, '"add filled a')
+end)
+
+test("q says the register that holds the keys of the macro", function()
   song()
   T.input("ggqajq")
   eq({ paw.keymap.registers.a.keys, paw.messages.last_text.info }, { "j", "recorded @a" }, "q says where the keys went")
-  T.input("dd.")
+end)
+
+test("one u undoes the part that . of the kernel deleted", function()
+  song()
+  T.input("ggdd.")
   T.input("u")
-  eq(#paw.parts(), 2, "one u undoes the part that . deleted")
+  eq(#paw.parts(), 2, "u put back the part that . deleted")
 end)
 
 test("a macro gives Lua its keys from the first key that the kernel cannot take", function()
