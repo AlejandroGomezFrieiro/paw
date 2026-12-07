@@ -3,9 +3,9 @@
 //! kernel on the beats of a window read it here (`paw.time.window`).
 
 use schemars::JsonSchema;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
-use super::Session;
+use crate::session::Session;
 use crate::model::{Id, Project};
 use crate::tempo_api::NestTime;
 
@@ -14,7 +14,7 @@ use crate::tempo_api::NestTime;
 /// song's map. `origin` is the beat of that map at beat 0 of the window. The
 /// sound of a piece of an audio clip starts where the seconds of this map
 /// say. `folds` is true when the window folds time away.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Deserialize, JsonSchema)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
 pub(crate) struct WindowTime {
     pub clip: Option<Id>,
@@ -34,11 +34,11 @@ impl WindowTime {
 /// A block of a return row that is open in place (`za`): the window shows
 /// the clips of the part `part` of its subproject `shift` beats later,
 /// from beat `from` to beat `to` of the window. `clip` is the block, the
-/// clip of the return row that plays the subproject there.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
+/// clip of the return row `row` that plays the subproject there.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, JsonSchema)]
 pub(crate) struct InPlace {
     pub part: Id,
+    pub row: Id,
     pub from: f64,
     pub to: f64,
     pub shift: f64,
@@ -124,8 +124,8 @@ mod tests {
     #[test]
     fn a_part_open_in_place_shows_in_the_block_under_the_beat_and_nowhere_else() {
         let places = [
-            InPlace { part: 7, from: 96.0, to: 100.0, shift: 96.0, clip: 31 },
-            InPlace { part: 7, from: 32.0, to: 36.0, shift: 32.0, clip: 30 },
+            InPlace { part: 7, row: 3, from: 96.0, to: 100.0, shift: 96.0, clip: 31 },
+            InPlace { part: 7, row: 3, from: 32.0, to: 36.0, shift: 32.0, clip: 30 },
         ];
         let project = Project::default();
         let song = WindowTime { origin: 4.0, ..WindowTime::default() };

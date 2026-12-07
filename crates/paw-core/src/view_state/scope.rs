@@ -62,7 +62,7 @@ pub(crate) struct ScopeLevel {
 
 /// The levels a group-in-group walk gives up after: a loop of parents
 /// ends there.
-const GROUP_DEPTH: usize = 32;
+pub(crate) const GROUP_DEPTH: usize = 32;
 
 /// The parts that the scope `levels` (outermost first) shows, in the order
 /// of the part list. The innermost subproject of the scope gives the place:
@@ -85,7 +85,7 @@ pub(crate) fn parts_of(levels: &[ScopeLevel], project: &Project) -> Vec<Id> {
 impl ScopeLevel {
     /// Whether the level limits the parts: a region and a range with no
     /// parts keep each part.
-    fn limits(&self) -> bool {
+    pub(crate) fn limits(&self) -> bool {
         match self.kind {
             ScopeKind::Region => false,
             ScopeKind::Range => self.parts.is_some(),
@@ -94,7 +94,7 @@ impl ScopeLevel {
     }
 
     /// Whether the group, part or subproject of the level is still there.
-    fn valid(&self, project: &Project) -> bool {
+    pub(crate) fn valid(&self, project: &Project) -> bool {
         match (self.kind, self.id) {
             (ScopeKind::Group, Some(id)) => is_group(project, id),
             (ScopeKind::Part, Some(id)) => project.part(id).is_some(),
@@ -126,7 +126,7 @@ fn is_group(project: &Project, id: Id) -> bool {
 
 /// The group that the part `id` is a member of: its parent, while the
 /// parent is a group.
-fn group_of(project: &Project, id: Id) -> Option<Id> {
+pub(crate) fn group_of(project: &Project, id: Id) -> Option<Id> {
     project.part(id)?.parent.filter(|&parent| is_group(project, parent))
 }
 

@@ -614,7 +614,9 @@ and `timer`. The field `events` counts the change events that Lua took.
 The fields `cursor_reads`, `scroll_reads` and `zoom_reads` count the
 times that Lua read the cursor, the scroll of a window and a zoom from
 the kernel: the vertical zoom of a window, or the columns of a beat of
-the arrange view. Each field is a number, and 0 when no
+the arrange view. The field `rows_built` counts the times that the
+kernel built the rows of a window of the arrange view again, because a
+part, a fold, a scope or an open row changed. Each field is a number, and 0 when no
 such call was made.
 `paw.api.kernel_calls()` gives the counts since paw started, in the same
 shape.

@@ -5,6 +5,7 @@ use serde_json::json;
 use super::*;
 use crate::clipfile::TPQ;
 use crate::model::{Clip, Id, Part, Project};
+use crate::rows::{Row, RowKind, RowMap};
 use crate::view_state::{Cursor, SeatId};
 
 const SEAT: SeatId = 0;
@@ -77,19 +78,18 @@ fn a_new_leader_moves_each_binding_on_it() {
     assert_eq!(found(&map, &["global"], "<Space>"), (None, false));
 }
 
-fn native(rows: &[Id], master: Option<Id>) -> Native {
-    Native {
-        scopes: vec!["global".into()],
-        rows: rows.to_vec(),
-        parts: rows.to_vec(),
-        master,
-        hint_delay: 500.0,
-        wait_draws_all: false,
-        nest: None,
-        view: "arrange".into(),
-        window: 1,
-        ..Native::default()
-    }
+fn native() -> Native {
+    Native { scopes: vec!["global".into()], hint_delay: 500.0, wait_draws_all: false, view: "arrange".into(), window: 1, ..Native::default() }
+}
+
+/// A row map whose rows and scope are the parts `parts`.
+fn row_map(parts: &[Id], master: Option<Id>) -> RowMap {
+    let rows = parts.iter().map(|&part| Row { part, kind: RowKind::Part }).collect();
+    RowMap { rows, parts: parts.to_vec(), scope_parts: parts.to_vec(), master, ..RowMap::default() }
+}
+
+fn over(map: &RowMap) -> Over<'_> {
+    Over { map, lanes: true }
 }
 
 /// A keymap with `j` and `gg` on built-in actions, `x` on a command of Lua,
@@ -111,7 +111,7 @@ fn fed_keymap() -> Keymap {
     for (id, written, command) in [(7, "q", "macro.record"), (8, "@", "macro.play"), (9, ".", "change.repeat")] {
         map.bindings.put(Mode::Normal, "global", Origin::Default, binding(id, written, Some(command)));
     }
-    map.seats.set_native(SEAT, Some(native(&[1, 2], None)));
+    map.seats.set_native(SEAT, Some(native()));
     map
 }
 
@@ -232,7 +232,7 @@ fn each_key_in_visual_mode_goes_where_its_binding_says() {
 #[test]
 fn esc_in_visual_mode_goes_to_lua_when_a_scope_inside_the_view_maps_it() {
     let mut map = visual_keymap();
-    let shape = Native { scopes: vec!["hint".into(), "arrange".into(), "global".into()], ..native(&[1, 2], None) };
+    let shape = Native { scopes: vec!["hint".into(), "arrange".into(), "global".into()], ..native() };
     map.seats.set_native(SEAT, Some(shape));
     assert_eq!(feed_in(&mut map, Mode::Visual, &["<Esc>"]), ["lua"]);
 }
@@ -283,7 +283,7 @@ fn each_built_in_action_moves_the_cursor_as_its_command() {
     const T: i64 = TPQ as i64;
     let song = project(&[(4.0, 4.0), (12.0, 2.0)]);
     let master = song.master.id();
-    let rows = native(&[1, 2, 3], Some(master));
+    let rows = row_map(&[1, 2, 3], Some(master));
     let cases = [
         ("j goes down a row", Action::Down, None, at(1, 0), Some(at(2, 0))),
         ("a count of j stops on the master after the last row", Action::Down, Some(5), at(1, 0), Some(at(master, 0))),
@@ -297,7 +297,7 @@ fn each_built_in_action_moves_the_cursor_as_its_command() {
         ("b goes back over the starts of clips to the start of the song", Action::PrevClip, Some(3), at(1, 13 * T), Some(at(1, 0))),
     ];
     for (name, action, count, from, want) in cases {
-        let moved = action.run(count, from, &rows, &song).map(|moved| moved.cursor);
+        let moved = action.run(count, from, over(&rows), &song).map(|moved| moved.cursor);
         assert_eq!(moved, want, "{name}");
     }
 }
@@ -323,11 +323,11 @@ fn the_kernel_runs_a_command_line_only_when_it_has_its_action() {
 
 #[test]
 fn a_move_by_rows_goes_back_to_the_tick_that_the_last_move_of_time_asked_for() {
-    let rows = native(&[1, 2], None);
+    let rows = row_map(&[1, 2], None);
     let from = Cursor { tick: 0, want: 960, ..at(1, 0) };
-    let moved = Action::Down.run(None, from, &rows, &project(&[])).map(|moved| moved.cursor);
+    let moved = Action::Down.run(None, from, over(&rows), &project(&[])).map(|moved| moved.cursor);
     assert_eq!(moved, Some(Cursor { tick: 960, want: 960, ..at(2, 0) }));
-    assert_eq!(Action::Down.run(None, at(3, 0), &rows, &project(&[])), None, "a part off the rows is for Lua");
+    assert_eq!(Action::Down.run(None, at(3, 0), over(&rows), &project(&[])), None, "a part off the rows is for Lua");
 }
 
 #[test]

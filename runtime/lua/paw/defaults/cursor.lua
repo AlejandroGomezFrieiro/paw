@@ -34,11 +34,22 @@ command("cursor.prev_bar", function(ctx)
 end, { desc = "Start of the previous bar" })
 command("cursor.start", function() cursor.set_tick(0) end, { desc = "Start of the project" })
 
---- Where the clips on the cursor's part start or end, in ticks, in order.
+--- Where the clips on the cursor's part start or end, in ticks, in order,
+--- where the window shows them: for a part open in place, the pieces of
+--- its clips in each block of its return row, later by the shift of the block.
 local function clip_edges(which)
   local part, out = cursor.part(), {}
-  for _, c in ipairs(part and api.clip_list(part.id) or {}) do
-    out[#out + 1] = timegrid.tick(which == "end" and c.start + c.length or c.start)
+  if not part then return out end
+  local blocks = {}
+  for _, place in ipairs(paw.groups.row_map().places) do
+    if place.part == part.id then blocks[#blocks + 1] = place end
+  end
+  if #blocks == 0 then blocks[1] = { shift = 0, from = -math.huge, to = math.huge } end
+  for _, c in ipairs(api.clip_list(part.id)) do
+    for _, block in ipairs(blocks) do
+      local from, to = math.max(c.start + block.shift, block.from), math.min(c.start + c.length + block.shift, block.to)
+      if from < to then out[#out + 1] = timegrid.tick(which == "end" and to or from) end
+    end
   end
   table.sort(out)
   return out

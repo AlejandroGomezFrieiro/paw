@@ -28,12 +28,7 @@ local record Block
   clip: types.Clip
   row: integer
 end
-local record Window
-  from: number
-  to: number
-  shift: number
-  clip: integer
-end
+local type Window = types.InPlace
 local record Item
   nest: integer
   clip: integer
@@ -79,11 +74,8 @@ local record M
   notes: function(c: types.Clip, limit?: integer): {types.Note}
   content_key: function(c: types.Clip): string
   describe: function(c: types.Clip): {string}
-  under: function(row: integer): {integer}
-  shown_under: function(part: integer): integer
-  windows: function(part: integer): {Window}
-  shift: function(part: integer, beat: number): number
-  in_place: function(rows: {integer}): {types.InPlace}
+  shown_under: function(part: integer, map?: types.RowMap): integer
+  windows: function(part: integer, map?: types.RowMap): {Window}
   returns: function(row: integer): integer
   toggle: function(part: integer): boolean
   is_open: function(row: integer): boolean

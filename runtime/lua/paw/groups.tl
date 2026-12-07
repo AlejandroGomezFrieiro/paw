@@ -22,11 +22,11 @@ local events = require("paw.events")
 local graph = require("paw.graph")
 local kernel = require("paw.events.kernel")
 local util = require("paw.util")
+local view_state = require("paw.view_state")
 local type types = require("paw.types")
 local type contracts = require("paw.contracts")
 local type partial = require("paw.partial")
 local type LanesModule = require("paw.lanes")
-local type VcaModule = require("paw.vca")
 local type objects = require("paw.objects")
 local type FoldsModule = require("paw.folds")
 local type CursorModule = require("paw.cursor")
@@ -49,12 +49,14 @@ end
 -- paw/scope.tl names this module's types, so this one declares only the
 -- part of it that it reads.
 local record Scope
-  group: function(): integer
-  parts: function(): {integer}
+  window: function(): ScopeWindow
+end
+--- The window whose scope a view shows: only its id.
+local record ScopeWindow
+  id: integer
 end
 local record Paw is partial.Paw
   lanes: LanesModule
-  vca: VcaModule
   scope: Scope
   folds: FoldsModule
   cursor: CursorModule
@@ -77,9 +79,6 @@ local record M
   end
   rows: function(): {integer}
   gather: function(group: integer)
-  --- The parts to draw under a row besides its group's members, or nil:
-  --- paw/nest.tl sets it, for a return row whose subproject is open in place.
-  under: function(row: integer): {integer}
 end
 
 local volumes: {integer: number} = {}
@@ -248,35 +247,19 @@ function M.home(part: PartRef, above?: boolean): integer
   end
 end
 
---- True if a part is hidden: inside a folded group. Inside group `top`
---- (the group of a narrowed window), only the groups inside it count. `top`
---- itself is open there.
-function M.hidden(part: PartRef, top?: integer): boolean
-  if top and id_of(part) == top then
-    return false
-  end
-  local seen: {integer: boolean}
-  local at = M.of(part)
-  while at do
-    if at == top then
-      return false
-    end
-    if M.folded(at) then
-      return true
-    end
-    seen = seen or {}
-    if seen[at] then
-      return false
-    end
-    seen[at] = true
-    at = M.of(at)
-  end
-  return false
+--- The rows of the arrange view in the window whose scope and folds a
+--- view shows (`paw.scope.window`), as the kernel keeps them
+--- (`paw.api.row_map`). The caller does not change the table.
+function M.row_map(): types.RowMap
+  local win = paw.scope and paw.scope.window()
+  return view_state.row_map(win and win.id or 0)
 end
 
 --- The parts that are drawn, in order: all but those folded away in the
---- window (`paw.folds`), and in a scope only those of the scope (`paw.scope`). Rows of the
---- arrange view and of a graphical frontend are places in this list.
+--- window (`paw.folds`), and in a scope only those of the scope (`paw.scope`),
+--- with the VCAs after the other parts and the parts of a subproject open
+--- in place under its return row. Rows of the arrange view and of a
+--- graphical frontend are places in this list.
 --- With `{ lanes = true }`, every row: `{ part = id }` for a part and
 --- `{ part = id, lane = id }` for an automation lane shown under it
 --- (see `paw.lanes`).
@@ -284,25 +267,12 @@ local function rows(opts?: RowOptions): {integer}
   if opts and opts.lanes then
     return paw.lanes.lines() as {integer}
   end
-  local out, vcas: {integer}, {integer} = {}, {}
-  local scope = paw.scope and paw.scope.group()
-  for _, id in ipairs(paw.scope and paw.scope.parts() or api.part_list()) do
-    if not M.hidden(id, scope) then
-      -- VCAs come after the parts they move.
-      local list = paw.vca.is_vca(id) and vcas or out
-      list[#list + 1] = id
-      local extra = M.under and M.under(id)
-      if extra then
-        for _, inner in ipairs(extra) do
-          list[#list + 1] = inner
-        end
-      end
-    end
+  local parts = M.row_map().parts
+  local out: {integer} = {}
+  for i = 1, #parts do
+    out[i] = parts[i]
   end
-  for _, id in ipairs(vcas) do
-    out[#out + 1] = id
-  end
-  return paw.folds and paw.folds.collapse(out) or out
+  return out
 end
 -- Teal sees the form without options; it calls `paw.lanes.lines()` for the rows with lanes.
 M.rows = rows as function(): {integer}
@@ -610,5 +580,12 @@ events.on(
 
 -- A group that is removed lets its members go: the kernel puts them at the
 -- top level, and they sound on the master.
+
+local record WinEvent
+  win: integer
+end
+local win_closed: events.Event<WinEvent> = events.event("win.closed")
+--- The kernel forgets the row maps of a window that closed for good.
+events.on(win_closed, function(e: WinEvent) view_state.forget_row_map(e.win) end)
 
 return M

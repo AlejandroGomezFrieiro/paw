@@ -253,8 +253,13 @@ local record Paw
     origin: function(): number
     own_time: function(): types.NestTime
   end
+  --- paw/groups.tl: the row map of the window.
+  record Groups
+    row_map: function(): types.RowMap
+  end
   ui: Ui
   scope: Scope
+  groups: Groups
   stretch: Stretch
   routes: Routes
   command: Command
@@ -1953,13 +1958,15 @@ end
 
 --- How the window counts time, for the kernel's edits on its beats: the
 --- block of the subproject that the window is in, when the subproject has
---- its own time, else the song's beat of beat 0 of the window.
+--- its own time, else the song's beat of beat 0 of the window. The row
+--- map of the window gives it (`paw.groups.row_map`).
 function time.window(): types.WindowTime
-  local own = time.own()
-  if own then
-    return {clip = own.clip}
+  local groups = paw.groups
+  if not groups then
+    return {origin = 0}
   end
-  return {origin = time.origin()}
+  local t = groups.row_map().time
+  return {clip = t.clip, origin = t.origin, folds = t.folds}
 end
 
 --- The map the window counts in, and what to add to its beats for that map.

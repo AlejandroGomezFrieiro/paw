@@ -1122,6 +1122,7 @@ local record schema
     clip: integer
     from: number
     part: integer
+    row: integer
     shift: number
     to: number
   end
@@ -1160,6 +1161,7 @@ local record schema
     render_view: integer
     replay: integer
     resize: integer
+    rows_built: integer
     rpc: integer
     rpc_closed: integer
     scroll_reads: integer
@@ -1304,6 +1306,13 @@ local record schema
     xruns: integer
   end
 
+  record MapRow
+    lane: integer
+    part: integer
+    source: integer
+    take: integer
+  end
+
   record Mark
     beat: number
     color: string
@@ -1412,14 +1421,8 @@ local record schema
   record Native
     clip_length: number
     hint_delay: number
-    master: integer
-    nest: integer
-    parts: {integer}
-    places: {InPlace}
     ripple: boolean
-    rows: {integer}
     scopes: {string}
-    time: WindowTime
     view: string
     wait_draws_all: boolean
     window: integer
@@ -1779,13 +1782,10 @@ local record schema
 
   record PasteSpot
     beat: number
-    nest: integer
     on_master: boolean
     part: integer
-    places: {InPlace}
     ripple: boolean
-    rows: {integer}
-    time: WindowTime
+    window: integer
   end
 
   record Pasted
@@ -2041,6 +2041,22 @@ local record schema
     dropped: integer
     modifiers: integer
     notes: integer
+  end
+
+  record RowMap
+    bounds_cursor: boolean
+    master: integer
+    nest: integer
+    parts: {integer}
+    places: {InPlace}
+    rows: {MapRow}
+    scope_parts: {integer}
+    time: WindowTime
+  end
+
+  record RowMapRead
+    map: RowMap
+    serial: integer
   end
 
   record Said
@@ -2643,6 +2659,7 @@ local record schema
     type LayoutShare = LayoutShare
     type Line = Line
     type LiveFrame = LiveFrame
+    type MapRow = MapRow
     type Mark = Mark
     type MarkLayer = MarkLayer
     type MediaCollected = MediaCollected
@@ -2724,6 +2741,8 @@ local record schema
     type RenderBake = RenderBake
     type RenderBaked = RenderBaked
     type Rendered = Rendered
+    type RowMap = RowMap
+    type RowMapRead = RowMapRead
     type Said = Said
     type SceneAxis = SceneAxis
     type SceneNode = SceneNode

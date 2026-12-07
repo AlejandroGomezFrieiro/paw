@@ -4,40 +4,76 @@
 //! (`keymap_native`), and runs the built-in actions (`action_run`).
 
 use std::collections::HashMap;
+use std::rc::Rc;
 
 use schemars::JsonSchema;
 use serde::Serialize;
 use serde_json::json;
 
 use crate::keymap::{
-    Action, Binding, BindingId, Change, CursorPlace, Done, Level, Mode, Native, Operator, Origin, Region, RegionKind, Repeat, Said,
+    Action, Binding, BindingId, Change, CursorPlace, Done, Level, Mode, Native, Operator, Origin, Over, Region, RegionKind, Repeat, Said,
     Target, Typing, part_of, set_part, settle,
 };
 use crate::model::Id;
+use crate::rows::RowMap;
 use crate::view_state::{AutoName, AutoPlace, Cursor, GrowShape, SelectionPlace, ViewCursor, VisualAt, beat_of};
 
 use super::Shared;
 use super::arrange::{Acting, on_time};
 use super::typed::{Data, Many};
 
-/// Where the built-in action `action`, run `count` times in the view that
-/// `native` describes, puts the cursor of the seat whose turn it is: the
-/// place before it, on the part that the cursor shows, and the place
-/// after it. None when the cursor is on no row of the view.
-fn plan(sh: &Shared, action: Action, count: Option<u32>, native: &Native) -> Option<(Cursor, Cursor)> {
-    let before = sh.view_state.borrow().cursor();
+/// The arrange view of a seat as the keys of the kernel read it: what Lua
+/// alone knows of it, and the row map of its window.
+#[derive(Clone)]
+pub(crate) struct Shape {
+    pub native: Native,
+    pub map: Rc<RowMap>,
+}
+
+impl Shape {
+    /// The shape of the view that `native` describes, with the row map of
+    /// its window. None when a fold bounds the cursor there: Lua moves it.
+    fn of(sh: &Shared, native: Native) -> Option<Self> {
+        let map = super::rows::row_map(sh, native.window);
+        (!map.bounds_cursor).then_some(Self { native, map })
+    }
+
+    /// The rows that a motion moves over: the lane rows count for a move
+    /// of its own in normal mode.
+    fn over(&self, lanes: bool) -> Over<'_> {
+        Over { map: &self.map, lanes }
+    }
+}
+
+/// The shape of the arrange view of `seat`, when Lua said that the kernel
+/// can take its keys.
+pub(crate) fn shape(sh: &Shared, seat: crate::view_state::SeatId) -> Option<Shape> {
+    let native = sh.keymap.borrow().seats.native(seat).cloned()?;
+    Shape::of(sh, native)
+}
+
+/// Where the built-in action `action`, run `count` times in the view
+/// `shape`, puts the cursor of the seat whose turn it is: the place before
+/// it, on the part that the cursor shows, and the place after it. None
+/// when the cursor is on no row of the view.
+fn plan(sh: &Shared, action: Action, count: Option<u32>, shape: &Shape) -> Option<(Cursor, Cursor)> {
+    let (before, lanes) = {
+        let states = sh.view_state.borrow();
+        (states.cursor(), states.mode() == Mode::Normal)
+    };
     let session = sh.session.borrow();
     let project = &session.doc.project;
-    let moved = action.run(count, before, native, project)?;
+    let moved = action.run(count, before, shape.over(lanes), project)?;
     Some((Cursor { part: part_of(before, project), ..before }, moved.cursor))
 }
 
-/// Scroll the window of the view that `native` describes `bars` bars
-/// later, from the length of the bar at its left edge, and no earlier than
-/// beat 0 (`view:scroll_by` of the arrange view). Gives false when the
-/// window counts in a time of its own, or the view has no scroll.
-fn scroll(sh: &Shared, native: &Native, bars: f64) -> bool {
-    let Some(origin) = native.time.bars_origin() else { return false };
+/// Scroll the window of the view `shape` `bars` bars later, from the
+/// length of the bar at its left edge, and no earlier than beat 0
+/// (`view:scroll_by` of the arrange view). Gives false when the window
+/// counts in a time of its own, or the view has no scroll.
+fn scroll(sh: &Shared, shape: &Shape, bars: f64) -> bool {
+    let Some(origin) = shape.map.time.bars_origin() else { return false };
+    let native = &shape.native;
     let mut states = sh.view_state.borrow_mut();
     let Some(view) = states.view_named(&native.view) else { return false };
     let left = states.scroll(native.window, view).left;
@@ -46,88 +82,83 @@ fn scroll(sh: &Shared, native: &Native, bars: f64) -> bool {
     true
 }
 
-/// The arrange view that `native` describes, with the cursor `cursor`, as
-/// visual mode needs it: the cursor is at the row of its part (the first
-/// row when its part is on no row, as `grid.get` gives it) and at its beat.
-fn visual_at<'a>(sh: &Shared, native: &'a Native, cursor: Cursor) -> VisualAt<'a> {
+/// The arrange view `shape`, with the cursor `cursor`, as visual mode
+/// needs it: the cursor is at the row of its part (the first row when its
+/// part is on no row, as `grid.get` gives it) and at its beat.
+fn visual_at<'a>(sh: &Shared, shape: &'a Shape, cursor: Cursor) -> VisualAt<'a> {
     let session = sh.session.borrow();
     let project = &session.doc.project;
-    let row = row_of(cursor, native, project).unwrap_or(1);
+    let row = row_of(cursor, &shape.map, project).unwrap_or(1);
     VisualAt {
-        place: SelectionPlace::Window(native.window),
-        cursor: ViewCursor { view: &native.view, row: f64::from(row), col: beat_of(cursor.tick) },
-        nest: native.nest,
+        place: SelectionPlace::Window(shape.native.window),
+        cursor: ViewCursor { view: &shape.native.view, row: f64::from(row), col: beat_of(cursor.tick) },
+        nest: shape.map.nest,
         part: part_of(cursor, project),
     }
 }
 
-/// The key of visual mode in the shape `shape`, in the view that `native`
-/// describes: visual mode starts, its range takes the shape, or it stops.
-fn visual(sh: &Shared, native: &Native, shape: GrowShape) {
-    let at = visual_at(sh, native, sh.view_state.borrow().cursor());
-    sh.view_state.borrow_mut().visual_start(shape, &at);
+/// The key of visual mode in the shape `grow`, in the view `shape`:
+/// visual mode starts, its range takes the shape, or it stops.
+fn visual(sh: &Shared, shape: &Shape, grow: GrowShape) {
+    let at = visual_at(sh, shape, sh.view_state.borrow().cursor());
+    sh.view_state.borrow_mut().visual_start(grow, &at);
 }
 
 /// `Esc` in visual mode in the view that Lua gave for the seat whose turn
 /// it is: visual mode stops. Gives false when Lua has no shape for the seat.
 pub(crate) fn escape_visual(sh: &Shared) -> bool {
     let seat = sh.view_state.borrow().seat();
-    let keymap = sh.keymap.borrow();
-    let Some(native) = keymap.seats.native(seat) else { return false };
-    let at = visual_at(sh, native, sh.view_state.borrow().cursor());
+    let Some(shape) = shape(sh, seat) else { return false };
+    let at = visual_at(sh, &shape, sh.view_state.borrow().cursor());
     sh.view_state.borrow_mut().visual_stop(&at);
     true
 }
 
-/// Run the built-in action `action` `count` times in the view that
-/// `native` describes. With `jump`, the place before a motion goes on the
-/// jump list of the view. In visual mode, the range that grows follows a
-/// motion. Gives false when the kernel cannot run it: the
-/// cursor is on no row of the view, a walk of the jump list goes to a
-/// place that needs Lua, or a scroll needs the time of Lua.
-fn act(sh: &Shared, action: Action, count: Option<u32>, native: &Native, jump: bool) -> bool {
+/// Run the built-in action `action` `count` times in the view `shape`.
+/// With `jump`, the place before a motion goes on the jump list of the
+/// view. In visual mode, the range that grows follows a motion. Gives
+/// false when the kernel cannot run it: the cursor is on no row of the
+/// view, a walk of the jump list goes to a place that needs Lua, or a
+/// scroll needs the time of Lua.
+fn act(sh: &Shared, action: Action, count: Option<u32>, shape: &Shape, jump: bool) -> bool {
     if let Some(steps) = action.jump_steps(count) {
-        return super::jumps::walk(sh, native, steps);
+        return super::jumps::walk(sh, &shape.native, steps);
     }
     match action {
-        Action::Scroll { bars } => return scroll(sh, native, bars * f64::from(count.unwrap_or(1))),
+        Action::Scroll { bars } => return scroll(sh, shape, bars * f64::from(count.unwrap_or(1))),
         Action::Zoom { by } => {
             let mut states = sh.view_state.borrow_mut();
             let columns = states.columns().times(by);
             states.set_columns(columns);
             return true;
         }
-        Action::Visual { shape } => {
-            visual(sh, native, shape);
+        Action::Visual { shape: grow } => {
+            visual(sh, shape, grow);
             return true;
         }
         _ => {}
     }
-    let Some((from, to)) = plan(sh, action, count, native) else { return false };
+    let Some((from, to)) = plan(sh, action, count, shape) else { return false };
     if jump {
-        super::jumps::jumped(sh, native, from);
+        super::jumps::jumped(sh, &shape.native, from);
     }
     super::view_state::put_cursor(sh, to);
     if sh.view_state.borrow().mode() == Mode::Visual {
-        let at = visual_at(sh, native, to);
+        let at = visual_at(sh, shape, to);
         sh.view_state.borrow_mut().visual_follow(at.cursor);
     }
     true
 }
 
 /// Run the built-in action `action` with the count that waits for the seat
-/// whose turn it is, with the shape of the view that Lua gave for the seat
+/// whose turn it is, in the shape of the view that Lua gave for the seat
 /// at the end of the last turn. With `jump`, the place before it goes on
 /// the jump list. Gives false when the kernel cannot run it: Lua has no
 /// shape for the seat, or [`act`] cannot.
 pub(crate) fn run_action(sh: &Shared, action: Action, jump: bool) -> bool {
     let seat = sh.view_state.borrow().seat();
-    let (count, native) = {
-        let keymap = sh.keymap.borrow();
-        let count = keymap.seats.typing(seat).and_then(|typing| typing.count);
-        (count, keymap.seats.native(seat).cloned())
-    };
-    native.is_some_and(|native| act(sh, action, count, &native, jump))
+    let count = sh.keymap.borrow().seats.typing(seat).and_then(|typing| typing.count);
+    shape(sh, seat).is_some_and(|shape| act(sh, action, count, &shape, jump))
 }
 
 /// What an operator asks of Lua: the operator runs one time with the
@@ -164,27 +195,25 @@ pub(crate) enum Operation {
 
 /// The row of the view (from 1) of the part of `cursor`: the row after
 /// the last for the master. None when the part is on no row.
-fn row_of(cursor: Cursor, native: &Native, project: &crate::model::Project) -> Option<u32> {
-    let part = part_of(cursor, project)?;
-    let len = native.rows.len();
-    let index = if native.master == Some(part) { len } else { native.rows.iter().position(|&row| row == part)? };
-    u32::try_from(index + 1).ok()
+fn row_of(cursor: Cursor, map: &RowMap, project: &crate::model::Project) -> Option<u32> {
+    map.part_row(part_of(cursor, project)?)
 }
 
 /// The region that `target` gives after the keys of `typing`, from the
-/// cursor `cursor`, in the view that `native` describes. None for no
-/// region; the error when the kernel cannot find it.
-fn region_of(target: &Target, typing: &Typing, cursor: Cursor, native: &Native, project: &crate::model::Project) -> Result<Option<Region>, ()> {
-    let row = row_of(cursor, native, project).ok_or(())?;
+/// cursor `cursor`, in the view `shape`. None for no region; the error
+/// when the kernel cannot find it.
+fn region_of(target: &Target, typing: &Typing, cursor: Cursor, shape: &Shape, project: &crate::model::Project) -> Result<Option<Region>, ()> {
+    let map = &shape.map;
+    let row = row_of(cursor, map, project).ok_or(())?;
     let at = CursorPlace { row, beat: beat_of(cursor.tick) };
     match target {
         Target::Rows => Ok(Some(Region::rows(at, typing.times().unwrap_or(1)))),
         Target::Motion(action, binding) if !binding.inclusive => {
-            let moved = action.run(typing.times(), cursor, native, project).ok_or(())?;
-            let row = row_of(moved.cursor, native, project).ok_or(())?;
+            let moved = action.run(typing.times(), cursor, shape.over(false), project).ok_or(())?;
+            let row = row_of(moved.cursor, map, project).ok_or(())?;
             Ok(Region::between(at, CursorPlace { row, beat: beat_of(moved.cursor.tick) }, binding.linewise))
         }
-        Target::Object(object, _) => Ok(super::arrange::object_region(*object, cursor, row, project, &native.places)),
+        Target::Object(object, _) => Ok(super::arrange::object_region(*object, cursor, row, project, map)),
         Target::Motion(..) | Target::Lua(_) => Err(()),
     }
 }
@@ -207,13 +236,13 @@ fn refused(text: String) -> Operation {
 pub(crate) fn operate(sh: &Shared, operator: &Binding, target: &Target, typing: &Typing, key: &str) -> Operation {
     let seat = sh.view_state.borrow().seat();
     let cursor = sh.view_state.borrow().cursor();
-    let Some(native) = sh.keymap.borrow().seats.native(seat).cloned() else { return Operation::Key };
-    let in_place = |part: Id| native.places.iter().any(|place| place.part == part);
+    let Some(shape) = shape(sh, seat) else { return Operation::Key };
+    let map = &shape.map;
     let (region, off, on_in_place) = {
         let session = sh.session.borrow();
         let project = &session.doc.project;
-        let on_in_place = part_of(cursor, project).is_some_and(in_place);
-        (region_of(target, typing, cursor, &native, project), super::arrange::off_block(project, &native, cursor), on_in_place)
+        let on_in_place = part_of(cursor, project).is_some_and(|part| map.in_place(part));
+        (region_of(target, typing, cursor, &shape, project), super::arrange::off_block(project, map, cursor), on_in_place)
     };
     let region = match region {
         Ok(Some(region)) => region,
@@ -221,15 +250,15 @@ pub(crate) fn operate(sh: &Shared, operator: &Binding, target: &Target, typing: 
         Err(()) if on_in_place => return refused(NOT_IN_PLACE.to_owned()),
         Err(()) => return Operation::Key,
     };
-    let len = u32::try_from(native.rows.len()).unwrap_or(u32::MAX);
-    let on_master = native.master.is_some() && native.master == cursor.part;
-    let touches_in_place = on_in_place || region.parts(&native.rows).iter().any(|&part| in_place(part));
+    let len = u32::try_from(map.parts.len()).unwrap_or(u32::MAX);
+    let on_master = map.master.is_some() && map.master == cursor.part;
+    let touches_in_place = on_in_place || region.parts(&map.parts).iter().any(|&part| map.in_place(part));
     match operator.operator() {
         Some(_) if region.kind == RegionKind::Line && region.r0 <= len && !on_master && let Some(text) = off => refused(text),
         Some(builtin) if region.r0 <= len && !on_master => {
             let acting = Acting { builtin, binding: operator, register: typing.register.as_deref(), keys: typing.keys_typed(key) };
             let on_parts_whole = region.kind == RegionKind::Line && builtin != Operator::Change;
-            Operation::Done(if on_parts_whole { on_parts(sh, &acting, region, &native, cursor) } else { on_time(sh, &acting, region, &native, cursor) })
+            Operation::Done(if on_parts_whole { on_parts(sh, &acting, region, map, cursor) } else { on_time(sh, &acting, region, &shape, cursor) })
         }
         _ if touches_in_place => refused(NOT_IN_PLACE.to_owned()),
         _ => Operation::Lua(Operate {
@@ -247,9 +276,9 @@ pub(crate) fn operate(sh: &Shared, operator: &Binding, target: &Target, typing: 
 /// register as snapshots, the cursor goes to the first row of the region,
 /// and after a delete to the part that takes its place. A delete becomes
 /// the change that `.` does again.
-fn on_parts(sh: &Shared, acting: &Acting, region: Region, native: &Native, cursor: Cursor) -> Done {
+fn on_parts(sh: &Shared, acting: &Acting, region: Region, map: &RowMap, cursor: Cursor) -> Done {
     let Acting { builtin, binding, register, .. } = *acting;
-    let parts = region.parts(&native.rows).to_vec();
+    let parts = region.parts(&map.parts).to_vec();
     let mut at = cursor;
     if let Some(&first) = parts.first()
         && cursor.part != Some(first)
@@ -260,8 +289,8 @@ fn on_parts(sh: &Shared, acting: &Acting, region: Region, native: &Native, curso
     {
         let mut states = sh.view_state.borrow_mut();
         let marks = states.marks_mut();
-        marks.set(native.nest, AutoName::ChangeStart, AutoPlace { beat: region.c0, part: at.part });
-        marks.set(native.nest, AutoName::ChangeEnd, AutoPlace { beat: region.c1, part: at.part });
+        marks.set(map.nest, AutoName::ChangeStart, AutoPlace { beat: region.c0, part: at.part });
+        marks.set(map.nest, AutoName::ChangeEnd, AutoPlace { beat: region.c1, part: at.part });
     }
     let taken = take_parts(sh, builtin, binding, &parts);
     let snapshots = match taken {
@@ -276,13 +305,12 @@ fn on_parts(sh: &Shared, acting: &Acting, region: Region, native: &Native, curso
     if builtin == Operator::Yank {
         return Done { message, ..Done::default() };
     }
-    keymap.seats.forget_parts(seat, &parts);
     if binding.joins.repeats == Repeat::Atom {
         keymap.seats.registers(seat).set_change(Change::Keys { keys: acting.keys.clone() });
     }
     drop(keymap);
-    let left: Vec<Id> = native.parts.iter().copied().filter(|part| !parts.contains(part)).collect();
-    if let Some(part) = settle(region.r0, &left).or(native.master) {
+    let left: Vec<Id> = map.scope_parts.iter().copied().filter(|part| !parts.contains(part)).collect();
+    if let Some(part) = settle(region.r0, &left).or(map.master) {
         set_part(&mut at, part);
         super::view_state::put_cursor(sh, at);
     }
@@ -395,6 +423,7 @@ functions! {
     /// `visual` runs in Lua, which tells `mode.changed` at once.
     fn action_run(_, sh, name: String, count: Option<u32>, native: Option<Data<Native>>) -> bool {
         let action = Action::named(&name).filter(|action| !matches!(action, Action::Visual { .. }));
-        Ok(action.zip(native).is_some_and(|(action, native)| act(&sh, action, count, &native.0, false)))
+        let shape = native.and_then(|native| Shape::of(&sh, native.0));
+        Ok(action.zip(shape).is_some_and(|(action, shape)| act(&sh, action, count, &shape, false)))
     }
 }

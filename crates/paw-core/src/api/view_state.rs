@@ -45,6 +45,7 @@ functions! {
         sh.view_state.borrow_mut().close(seat);
         sh.pickers.borrow_mut().forget(seat);
         sh.keymap.borrow_mut().seats.close(seat);
+        sh.rows.borrow_mut().close(seat);
         Ok(())
     }
     /// The edit cursor of the seat: its part, its tick, the tick that the

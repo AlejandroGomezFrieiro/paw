@@ -38,12 +38,12 @@ use crate::keymap::Mode;
 use crate::model::Id;
 
 use folds::Folds;
-pub(crate) use folds::WindowFolds;
+pub(crate) use folds::{Fold, WindowFolds};
 pub(crate) use jumps::{JumpList, JumpPlace};
 use jumps::Jumps;
 pub(crate) use marks::{AutoMark, AutoMarks, AutoName, AutoPlace};
 pub(crate) use open_rows::{OpenKind, OpenRows};
-pub(crate) use scope::{Levels, ScopeLevel, parts_of};
+pub(crate) use scope::{GROUP_DEPTH, Levels, ScopeKind, ScopeLevel, group_of, parts_of};
 use scope::Scopes;
 pub(crate) use selection::{GrowShape, MemberSplice, SelectionGrow, SelectionFamily, SelectionHead, SelectionPlace, SelectionSet, Selections, ViewCursor};
 pub(crate) use visual::VisualAt;
@@ -294,6 +294,11 @@ pub(crate) struct ViewStates {
     /// Goes up at each place that goes on a jump list: a view scrolls to
     /// the place of a jump, and steps to the place of a step.
     jump_serial: u64,
+    /// Goes up at each change of what the rows of a window of the arrange
+    /// view are made from in the view state: a scope, the folds of a
+    /// window, the open lanes and take lanes, a row open in place, another
+    /// project and a new Lua state (`crate::rows`).
+    rows_revision: u64,
 }
 
 impl Default for ViewStates {
@@ -312,6 +317,7 @@ impl Default for ViewStates {
             scope_revision: 0,
             view_revision: 0,
             jump_serial: 0,
+            rows_revision: 0,
         }
     }
 }
@@ -397,6 +403,7 @@ impl ViewStates {
         self.selection_revision += 1;
         self.scope_revision += 1;
         self.view_revision += 1;
+        self.rows_revision += 1;
     }
 
     /// The cursor of the instance before the last project opened.
@@ -515,6 +522,7 @@ impl ViewStates {
     pub(crate) fn set_folds(&mut self, window: WindowId, folds: WindowFolds) {
         if self.seat_mut().folds.set(window, folds) {
             self.view_revision += 1;
+            self.rows_revision += 1;
         }
     }
 
@@ -527,6 +535,7 @@ impl ViewStates {
     pub(crate) fn set_open(&mut self, kind: OpenKind, part: Id, on: bool) {
         if self.open_rows.set(kind, part, on) {
             self.view_revision += 1;
+            self.rows_revision += 1;
         }
     }
 
@@ -535,6 +544,7 @@ impl ViewStates {
     pub(crate) fn set_in_place(&mut self, row: Id, nest: Option<Id>) {
         if self.open_rows.set_in_place(row, nest) {
             self.view_revision += 1;
+            self.rows_revision += 1;
         }
     }
 
@@ -656,6 +666,7 @@ impl ViewStates {
     pub(crate) fn set_scope(&mut self, window: WindowId, levels: Levels) {
         if self.seat_mut().scopes.set(window, levels) {
             self.scope_revision += 1;
+            self.rows_revision += 1;
         }
     }
 
@@ -664,11 +675,18 @@ impl ViewStates {
     pub(crate) fn start_scope(&mut self, window: WindowId, levels: Levels) {
         self.seat_mut().scopes.start(window, levels);
         self.scope_revision += 1;
+        self.rows_revision += 1;
     }
 
     /// A number that goes up at each change of the scope of a window.
     pub(crate) fn scope_revision(&self) -> u64 {
         self.scope_revision
+    }
+
+    /// A number that goes up at each change of the view state that the
+    /// rows of a window of the arrange view are made from.
+    pub(crate) fn rows_revision(&self) -> u64 {
+        self.rows_revision
     }
 
     /// A Lua listener of the event or pattern `pattern` came (`on`), or the
@@ -709,6 +727,7 @@ impl ViewStates {
         self.selection_revision += 1;
         self.scope_revision += 1;
         self.view_revision += 1;
+        self.rows_revision += 1;
     }
 
     /// The events of the changes since the last call, for the events that
