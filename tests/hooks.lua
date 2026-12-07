@@ -84,7 +84,8 @@ test("edit.before refuses an edit, and the project is as the turn found it", fun
   eq(paw.part("Keep") ~= nil, true, "the part is back")
   eq(api.undo_current(), state, "and no undo step was made")
   eq(#after, 0, "edit.after did not hear of it")
-  eq(paw.ui.messages[#paw.ui.messages].text, "not done: parts stay", "the reason is shown")
+  local messages = paw.ui.messages()
+  eq(messages[#messages].text, "not done: parts stay", "the reason is shown")
   paw.part("Keep").name = "Renamed"
   turn()
   eq(paw.part("Renamed") ~= nil, true, "other edits go on")
