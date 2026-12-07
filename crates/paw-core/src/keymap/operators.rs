@@ -152,12 +152,19 @@ pub(crate) struct Filled {
     pub yank: bool,
 }
 
+/// The level of a message, as `paw.notify` takes it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum Level {
+    Info,
+    Warn,
+}
+
 /// A message of a built-in command, with its level.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
 pub(crate) struct Said {
     pub text: String,
-    /// "info" or "warn".
-    pub level: &'static str,
+    pub level: Level,
 }
 
 /// What a command that the kernel ran leaves to Lua at the end of the

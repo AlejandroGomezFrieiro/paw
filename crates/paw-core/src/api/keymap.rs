@@ -10,7 +10,7 @@ use serde::Serialize;
 use serde_json::json;
 
 use crate::keymap::{
-    Action, Binding, BindingId, CursorPlace, Done, Filled, Mode, Native, Operator, Origin, Region, RegionKind, Said, Target,
+    Action, Binding, BindingId, CursorPlace, Done, Filled, Level, Mode, Native, Operator, Origin, Region, RegionKind, Said, Target,
     Typing, part_of, parts_words, set_part, settle,
 };
 use crate::model::Id;
@@ -165,9 +165,9 @@ fn on_parts(sh: &Shared, builtin: Operator, binding: &Binding, region: Region, n
     let taken = take_parts(sh, builtin, binding, &parts);
     let (snapshots, names) = match taken {
         Ok(taken) => taken,
-        Err(err) => return Done { message: Some(Said { text: format!("{err:#}"), level: "warn" }), ..Done::default() },
+        Err(err) => return Done { message: Some(Said { text: format!("{err:#}"), level: Level::Warn }), ..Done::default() },
     };
-    let message = Some(Said { text: format!("{} {}", builtin.verb(), parts_words(&names)), level: "info" });
+    let message = Some(Said { text: format!("{} {}", builtin.verb(), parts_words(&names)), level: Level::Info });
     let register = Some(Filled { value: json!({ "kind": "parts", "parts": snapshots }), yank: builtin == Operator::Yank });
     if builtin == Operator::Yank {
         return Done { register, message, ..Done::default() };

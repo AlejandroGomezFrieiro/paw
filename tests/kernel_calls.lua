@@ -248,13 +248,15 @@ test("dd on a part runs in the kernel, fills the register, and u puts the part b
   eq({ #paw.parts(), paw.parts()[1].name, #parts[1]:clips() }, { 3, "A", 2 }, "one u put A back with its clips")
 end)
 
-test("the keys after dd and yy in one turn see what they did", function()
-  song()
-  T.input("dd.", { one_turn = true })
-  eq(#paw.parts(), 1, ". deleted the next part too")
-  song()
-  T.input("2yyP", { one_turn = true })
-  eq(#paw.parts(), 5, "2yy filled the register that P pasted")
+test("a key after a command of the kernel in the same turn sees what the command did", function()
+  for _, case in ipairs({
+    { "dd.", 1, ". deleted the next part too" },
+    { "2yyP", 5, "2yy filled the register that P pasted" },
+  }) do
+    song()
+    T.input(case[1], { one_turn = true })
+    eq(#paw.parts(), case[2], case[3])
+  end
 end)
 
 test("an operator of an extension runs one time with the region that the kernel found", function()

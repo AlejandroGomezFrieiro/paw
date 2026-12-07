@@ -182,6 +182,12 @@ local record schema
     "h"
   end
 
+  --- The level of a message, as `paw.notify` takes it.
+  enum Level
+    "info"
+    "warn"
+  end
+
   --- Where a mark sits in the cells of what it is on.
   enum MarkPlace
     "start"
@@ -2671,8 +2677,7 @@ local record schema
 
   --- A message of a built-in command, with its level.
   record Said
-    --- "info" or "warn".
-    level: string
+    level: Level
     text: string
   end
 
@@ -3243,6 +3248,7 @@ local record schema
     type LaneShape = LaneShape
     type LaneTarget = LaneTarget
     type LayoutDir = LayoutDir
+    type Level = Level
     type MarkPlace = MarkPlace
     type MemberShape = MemberShape
     type MidiOutForm = MidiOutForm

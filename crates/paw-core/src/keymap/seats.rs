@@ -98,7 +98,7 @@ impl Typing {
 
     /// Each key of the command, `last` at the end, as `.` types them again.
     pub(crate) fn keys_typed(&self, last: &str) -> Vec<String> {
-        let digits = |count: Option<u32>| count.map(|n| n.to_string().chars().map(String::from).collect()).unwrap_or_else(Vec::new);
+        let digits = |count: Option<u32>| count.map(|n| n.to_string().chars().map(String::from).collect::<Vec<_>>()).unwrap_or_default();
         let mut keys = Vec::new();
         if let Some(operator) = &self.operator {
             keys.extend(digits(operator.count));

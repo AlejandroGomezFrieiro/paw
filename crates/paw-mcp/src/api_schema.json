@@ -4606,6 +4606,14 @@
     },
     "type": "object"
   },
+  "Level": {
+    "description": "The level of a message, as `paw.notify` takes it.",
+    "enum": [
+      "info",
+      "warn"
+    ],
+    "type": "string"
+  },
   "LiveFrame": {
     "description": "The values of one frame of what moves (`paw.api.live_frame`).",
     "properties": {
@@ -8159,8 +8167,7 @@
     "description": "A message of a built-in command, with its level.",
     "properties": {
       "level": {
-        "description": "\"info\" or \"warn\".",
-        "type": "string"
+        "$ref": "#/$defs/Level"
       },
       "text": {
         "type": "string"

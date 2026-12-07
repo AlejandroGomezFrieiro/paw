@@ -158,6 +158,11 @@ local record schema
     "h"
   end
 
+  enum Level
+    "info"
+    "warn"
+  end
+
   enum MarkPlace
     "start"
     "end"
@@ -1714,7 +1719,7 @@ local record schema
   end
 
   record Said
-    level: string
+    level: Level
     text: string
   end
 
@@ -2095,6 +2100,7 @@ local record schema
     type LaneShape = LaneShape
     type LaneTarget = LaneTarget
     type LayoutDir = LayoutDir
+    type Level = Level
     type MarkPlace = MarkPlace
     type MemberShape = MemberShape
     type MidiOutForm = MidiOutForm

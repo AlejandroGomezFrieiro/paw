@@ -33,7 +33,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 pub(crate) use actions::{Action, part_of, set_part};
-pub(crate) use operators::{CursorPlace, Done, Filled, Operator, Region, RegionKind, Said, Target, parts_words, settle};
+pub(crate) use operators::{CursorPlace, Done, Filled, Level, Operator, Region, RegionKind, Said, Target, parts_words, settle};
 pub(crate) use seats::{Fed, Native, Seats, Typing};
 
 /// The number that Lua gives a binding: the mapping that it runs.

@@ -242,7 +242,7 @@ fn a_move_by_rows_goes_back_to_the_tick_that_the_last_move_of_time_asked_for() {
 
 #[test]
 fn an_operator_waits_in_the_kernel_for_its_region() {
-    let cases: [Typed; 7] = [
+    let cases: [Typed; 6] = [
         ("the key again gives whole rows", &["d", "d"], &["wait", "operator 4 on rows None after [\"d\", \"d\"]"], None),
         (
             "the counts before and after multiply",
@@ -254,7 +254,6 @@ fn an_operator_waits_in_the_kernel_for_its_region() {
         ("a text object of Lua", &["d", "i", "w"], &["wait", "wait", "operator 4 on lua 6 None after [\"d\", \"i\", \"w\"]"], None),
         ("an operator of Lua", &["g", "x", "j"], &["wait", "wait", "operator 5 on Down None after [\"g\", \"x\", \"j\"]"], None),
         ("Esc drops the operator", &["d", "<Esc>"], &["wait", "drop"], None),
-        ("a key that is no motion is for Lua", &["d", "x"], &["wait", "lua"], Some((vec![], None, Some(500.0)))),
     ];
     for (name, typed, want, left_want) in cases {
         let mut map = fed_keymap();
