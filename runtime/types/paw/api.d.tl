@@ -434,7 +434,7 @@ local record api
    rack_set: function(rack: integer, key: string, value: number | boolean | types.Meta)
    rack_text: function(rack: integer): string
    rack_unlink: function(owner: types.ChainOwner, split: integer)
-   read_dir: function(path: string): {types.DirEntry}
+   read_dir: function(path: string, prefix?: string): {types.DirEntry}
    real_ms: function(): number
    redo: function(): boolean
    reload: function()

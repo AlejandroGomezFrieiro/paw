@@ -155,6 +155,30 @@ test(":example opens an example or a practice project that comes with paw, with 
   eq(message():find("which example?", 1, true) ~= nil, true, "alone, it lists them: " .. message())
 end)
 
+test("a file name completes from what is typed, case ignored, and a hidden file only after a dot", function()
+  start()
+  local dir = T.scratch .. "/complete-files"
+  os.execute("mkdir -p '" .. dir .. "/Songs'")
+  for _, name in ipairs({ "Song.wav", "solo.mid", "Take.wav", ".hidden.wav" }) do
+    T.write_file(dir .. "/" .. name, "")
+  end
+  local rows = {
+    { typed = "so", want = "Song.wav Songs/ solo.mid" },
+    { typed = "SO", want = "Song.wav Songs/ solo.mid" },
+    { typed = "", want = "Song.wav Songs/ Take.wav solo.mid" },
+    { typed = ".h", want = ".hidden.wav" },
+    { typed = "x", want = "" },
+  }
+  for _, row in ipairs(rows) do
+    local names = {}
+    for _, c in ipairs(paw.commands.complete("e " .. dir .. "/" .. row.typed)) do
+      names[#names + 1] = c.text:match("[^/]+/?$")
+    end
+    table.sort(names)
+    eq(table.concat(names, " "), row.want, "the files for " .. row.typed)
+  end
+end)
+
 test("a key typed in the : line asks for no whole frame, unless a range is on the views", function()
   start()
   paw.add_part({ name = "Lead" })

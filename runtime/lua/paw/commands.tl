@@ -679,14 +679,14 @@ local function files(word: string, extensions?: {string: boolean}): {Item}
   if dir:sub(1, 1) ~= "/" then
     dir = here .. "/" .. dir
   end
-  local ok, entries = pcall(api.read_dir, dir)
+  local ok, entries = pcall(api.read_dir, dir, stem)
   if not ok then
     return {}
   end
   local out: {Item} = {}
   for _, entry in ipairs(entries) do
     local name = entry.name
-    if (stem:sub(1, 1) == "." or name:sub(1, 1) ~= ".") and name:sub(1, #stem):lower() == stem:lower() then
+    if stem:sub(1, 1) == "." or name:sub(1, 1) ~= "." then
       if entry.is_dir then
         out[#out + 1] = item(typed_dir .. name .. "/", "directory")
       elseif not extensions or extensions[(name:match("%.([^.]+)$") or ""):lower()] then
