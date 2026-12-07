@@ -16,7 +16,7 @@ local function lines()
   return out
 end
 
-local function last_message() return paw.ui.messages[#paw.ui.messages].text end
+local function last_message() return paw.ui.messages()[#paw.ui.messages()].text end
 
 --- Bass with an EQ and a send of -9 dB into Reverb, and the bus Drums.
 local function mix()

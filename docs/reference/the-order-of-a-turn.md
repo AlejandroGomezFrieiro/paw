@@ -18,7 +18,9 @@ paw does its work in turns, and each turn runs the same steps in the same order.
     5. paw closes the undo step. The edits of the turn are one step.
 6. **Wait.** paw waits until a message comes, work in the background ends, or the next timer is due. Each background job wakes paw when it ends. While a plugin window is open or a plugin asks for a call, paw also takes a turn about 60 times a second. When nothing is due and nothing runs, paw sleeps until something happens.
 
-After a turn that changed the screen, paw draws it again on each terminal. paw lays out the windows and draws their edges. A view draws only a window that changed, and the other windows keep their cells (see [A stamp for each window](lua-views.md#a-stamp-for-each-window)).
+After a turn that changed the screen, paw draws it again on each terminal. paw lays out the windows and draws their edges. A view draws only a window that changed, and the other windows keep their cells (see [A stamp for each window](lua-views.md#a-stamp-for-each-window)). paw draws the tab line itself. Then it puts the boxes over the windows: the hover of `K`, a float, the list of keys that can follow, the list of the command line and each open menu. paw draws the edge and the title of each box, and a box whose content stays the same keeps its cells, so a key in a float draws only the float.
+
+While the song plays, and for a moment after paw plays a note, paw also draws the parts of the screen that move, at most `paw.opt.fps` times a second. A message leaves the command line when `paw.opt.message_time` ends. paw times these frames itself, so they're not timers of Lua, and a timer of an extension doesn't run on them.
 
 ## What follows from the order
 

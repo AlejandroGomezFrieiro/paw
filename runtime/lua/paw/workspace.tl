@@ -282,11 +282,10 @@ commands.define(
 
 -- The status line: the name of the workspace -------------------------------------------
 
-statusline.component(
+statusline.status.component(
   "workspace",
   {
     rank = 4,
-    still = true,
     key = function(): string return state.current or "" end,
     fn = function(): contracts.StatusText return state.current and {{state.current, "StatusOn"}} or nil end,
   }

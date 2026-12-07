@@ -55,6 +55,18 @@ pub(crate) struct Screen {
     /// A frontend is showing the grid.
     pub attached: Cell<bool>,
     pub cursor: Cell<Option<(u16, u16)>>,
+    /// The rows that the kernel draws along the bottom, as Lua described
+    /// them last for the seat that is drawn now.
+    pub bars: crate::bars::Bars,
+    /// The frames of what moves (`crate::ticker`).
+    pub ticker: RefCell<crate::ticker::Ticker>,
+    /// The kernel asks for a frame of the live parts: the ticker, or a
+    /// message that went. Lua runs in it only for the live parts that Lua
+    /// draws.
+    pub kernel_live: Cell<bool>,
+    /// The ticker runs as if a terminal showed the screen
+    /// (`paw.api.ui_ticks`).
+    pub driven: Cell<bool>,
 }
 
 impl Default for Screen {
@@ -75,6 +87,10 @@ impl Default for Screen {
             line_redraws: Cell::new(0),
             attached: Cell::new(false),
             cursor: Cell::new(None),
+            bars: crate::bars::Bars::default(),
+            ticker: RefCell::default(),
+            kernel_live: Cell::new(false),
+            driven: Cell::new(false),
         }
     }
 }

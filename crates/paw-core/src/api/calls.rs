@@ -96,7 +96,7 @@ macro_rules! entries {
             }
 
             /// The calls and events of the time after `before`.
-            fn since(self, before: Self) -> Self {
+            pub(crate) fn since(self, before: Self) -> Self {
                 Self {
                     $($name: self.$name.saturating_sub(before.$name),)*
                     events: self.events.saturating_sub(before.events),
@@ -127,6 +127,7 @@ entries! {
     Render render "A whole frame of the screen.";
     RenderLive render_live "A frame of only the live parts of the screen.";
     RenderView render_view "One view drawn by itself: a window of the screen that changed, or a window of a graphical frontend.";
+    Status status "The segments of the status row that Lua gives again at an interval, when they are due in a frame.";
     Rpc rpc "A request of a connection.";
     RpcClosed rpc_closed "A connection that closed.";
 }

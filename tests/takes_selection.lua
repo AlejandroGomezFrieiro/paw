@@ -37,7 +37,7 @@ end
 
 local function clip_of(part) return part:clips()[1] end
 local function takes_of(part) return (paw.takes.count(clip_of(part).id)) end
-local function message() return paw.ui.messages[#paw.ui.messages].text end
+local function message() return paw.ui.messages()[#paw.ui.messages()].text end
 
 --- The keys that select the clips of A, B and C by the kind of selection.
 local selections = {

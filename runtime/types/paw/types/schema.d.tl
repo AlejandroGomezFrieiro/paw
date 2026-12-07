@@ -33,6 +33,21 @@ local record schema
     "\""
   end
 
+  enum Bar
+    "status"
+    "command"
+    "tabs"
+  end
+
+  enum BoundValue
+    "transport"
+    "clock"
+    "tempo"
+    "cpu"
+    "engine"
+    "take"
+  end
+
   enum ChainSeverity
     "error"
     "warning"
@@ -149,6 +164,13 @@ local record schema
   enum LayoutDir
     "v"
     "h"
+  end
+
+  enum Level
+    "debug"
+    "warn"
+    "error"
+    "info"
   end
 
   enum MarkPlace
@@ -412,6 +434,13 @@ local record schema
     log: string
   end
 
+  record Bound
+    backend: string
+    buffer: integer
+    rate: number
+    value: BoundValue
+  end
+
   record ChainApplied
     applied: boolean
     changes: {string}
@@ -625,6 +654,17 @@ local record schema
     start: number
   end
 
+  record CommandRow
+    dot: string
+    ellipsis: string
+    help: string
+    insert: boolean
+    keybar: boolean
+    keys: {{string, string}}
+    messages: string
+    pending: string
+  end
+
   record Composed
     kept: {boolean}
     misses: {string}
@@ -818,6 +858,7 @@ local record schema
 
   record FrameWindow
     background: string
+    bar: Bar
     border: string
     edge: WindowEdge
     h: integer
@@ -825,6 +866,7 @@ local record schema
     late_stamp: boolean
     small: string
     stamp: string
+    title: string
     view: string
     w: integer
     x: integer
@@ -989,6 +1031,7 @@ local record schema
     seat_close: integer
     seat_open: integer
     startup: integer
+    status: integer
     timer: integer
     zoom_reads: integer
   end
@@ -1110,6 +1153,11 @@ local record schema
     most: number
   end
 
+  record Line
+    left: {{string, string}}
+    right: {{string, string}}
+  end
+
   record LiveFrame
     block: integer
     counting: integer
@@ -1164,6 +1212,13 @@ local record schema
     at: integer
     insert: {SelectionMember}
     remove: integer
+  end
+
+  record Message
+    level: Level
+    serial: integer
+    text: string
+    time: number
   end
 
   record Midi2Clip
@@ -1810,6 +1865,17 @@ local record schema
     tabline: boolean
   end
 
+  record SegmentIn
+    bind: Bound
+    every: number
+    id: integer
+    name: boolean
+    pieces: {{string, string}}
+    pill: boolean
+    rank: integer
+    section: string
+  end
+
   record SelectionGrow
     col: number
     row: number
@@ -1866,10 +1932,39 @@ local record schema
     target: integer
   end
 
+  record Separators
+    component: string
+    section: string
+    style: string
+  end
+
   record SigChange
     beat: number
     den: integer
     num: integer
+  end
+
+  record StatusGlyphs
+    eighths: {string}
+    ellipsis: string
+    play: string
+    rec: string
+    stop: string
+  end
+
+  record StatusRowIn
+    glyphs: StatusGlyphs
+    left: {SegmentIn}
+    right: {SegmentIn}
+    separators: Separators
+    time: StatusTime
+  end
+
+  record StatusTime
+    bar_offset: integer
+    origin: number
+    own: integer
+    span: {number, number}
   end
 
   record Surface
@@ -1886,6 +1981,13 @@ local record schema
     kind: string
     rect: {number}
     row: number
+  end
+
+  record TabRowIn
+    current: integer
+    mark: string
+    right: StatusRowIn
+    tabs: {string}
   end
 
   record Take
@@ -2107,6 +2209,8 @@ local record schema
     type AudioEditKind = AudioEditKind
     type AutoMode = AutoMode
     type AutoName = AutoName
+    type Bar = Bar
+    type BoundValue = BoundValue
     type ChainSeverity = ChainSeverity
     type ClipJobKind = ClipJobKind
     type ClipJobLanded = ClipJobLanded
@@ -2123,6 +2227,7 @@ local record schema
     type LaneShape = LaneShape
     type LaneTarget = LaneTarget
     type LayoutDir = LayoutDir
+    type Level = Level
     type MarkPlace = MarkPlace
     type MemberShape = MemberShape
     type MidiOutForm = MidiOutForm
@@ -2158,6 +2263,7 @@ local record schema
     type AutoPlace = AutoPlace
     type Bake = Bake
     type Binding = Binding
+    type Bound = Bound
     type ChainApplied = ChainApplied
     type ChainApplyOptions = ChainApplyOptions
     type ChainCheck = ChainCheck
@@ -2178,6 +2284,7 @@ local record schema
     type ClipLaneChanges = ClipLaneChanges
     type ClipTakes = ClipTakes
     type ClipWords = ClipWords
+    type CommandRow = CommandRow
     type Composed = Composed
     type Control = Control
     type ControlChanges = ControlChanges
@@ -2233,6 +2340,7 @@ local record schema
     type LayoutBar = LayoutBar
     type LayoutNode = LayoutNode
     type LayoutShare = LayoutShare
+    type Line = Line
     type LiveFrame = LiveFrame
     type Mark = Mark
     type MarkLayer = MarkLayer
@@ -2240,6 +2348,7 @@ local record schema
     type MediaFile = MediaFile
     type MediaFound = MediaFound
     type MemberSplice = MemberSplice
+    type Message = Message
     type Midi2Clip = Midi2Clip
     type MidiInput = MidiInput
     type MidiOutput = MidiOutput
@@ -2311,6 +2420,7 @@ local record schema
     type ScopeExportOptions = ScopeExportOptions
     type ScopeLevel = ScopeLevel
     type ScreenLayout = ScreenLayout
+    type SegmentIn = SegmentIn
     type SelectionGrow = SelectionGrow
     type SelectionHead = SelectionHead
     type SelectionMade = SelectionMade
@@ -2318,9 +2428,14 @@ local record schema
     type SelectionPlace = SelectionPlace
     type SelectionSet = SelectionSet
     type Send = Send
+    type Separators = Separators
     type SigChange = SigChange
+    type StatusGlyphs = StatusGlyphs
+    type StatusRowIn = StatusRowIn
+    type StatusTime = StatusTime
     type Surface = Surface
     type SurfaceBox = SurfaceBox
+    type TabRowIn = TabRowIn
     type Take = Take
     type TakeContent = TakeContent
     type TakeData = TakeData

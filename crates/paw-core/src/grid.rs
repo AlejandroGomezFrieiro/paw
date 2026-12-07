@@ -182,6 +182,9 @@ pub struct Live {
     over: Vec<(usize, Cell)>,
     /// Kept as it was ([`Grid::live_keep`]): what is over it is known.
     kept: bool,
+    /// The row along the bottom that the kernel draws in this part, or
+    /// none for a part that Lua draws.
+    pub(crate) bar: Option<crate::bars::Bar>,
 }
 
 /// The rows of a grid that a frame wrote since a frontend took the frame
@@ -451,9 +454,36 @@ impl Grid {
         let mut under = self.spare.take_cells();
         self.cells_into(rect, &mut under);
         let (drawn, over) = (self.spare.take_cells(), self.spare.over.pop().unwrap_or_default());
-        self.live.push(Live { rect, under, drawn, over, kept: false });
+        self.live.push(Live { rect, under, drawn, over, kept: false, bar: None });
         self.drawing = Some(rect);
         Some(self.live.len() - 1)
+    }
+
+    /// [`Grid::live_begin`] for a row that the kernel draws itself.
+    pub(crate) fn live_begin_bar(&mut self, area: Rect, bar: crate::bars::Bar) -> Option<usize> {
+        let index = self.live_begin(area)?;
+        self.live[index].bar = Some(bar);
+        Some(index)
+    }
+
+    /// Whether the kernel draws each live part of the frame itself: a live
+    /// frame then calls no Lua.
+    pub(crate) fn live_all_bars(&self) -> bool {
+        self.live.iter().all(|part| part.bar.is_some())
+    }
+
+    /// The row and the area of the live part `index` of the frame before,
+    /// while the live parts are drawn again, when the kernel draws it.
+    pub(crate) fn live_bar_before(&self, index: usize) -> Option<(crate::bars::Bar, Rect)> {
+        let part = self.live_before.get(index)?;
+        Some((part.bar?, part.rect))
+    }
+
+    /// The rows and the areas of the live parts of the frame before, while
+    /// the live parts are drawn again: all of them, when the kernel draws
+    /// each.
+    pub(crate) fn live_bars_before(&self) -> Option<Vec<(crate::bars::Bar, Rect)>> {
+        self.live_before.iter().map(|part| Some((part.bar?, part.rect))).collect()
     }
 
     /// The live part `index` is drawn. When it is drawn again by itself, what
@@ -508,6 +538,7 @@ impl Grid {
             drawn: std::mem::take(&mut before.drawn),
             over: std::mem::take(&mut before.over),
             kept: true,
+            bar: before.bar,
         };
         let (width, w) = (self.width as usize, rect.w as usize);
         for (row, cells) in part.drawn.chunks(w).enumerate() {

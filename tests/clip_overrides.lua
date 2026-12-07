@@ -74,7 +74,7 @@ test(
   ":clip.override refuses a value out of range; clear and u put the overrides back; :w and a reopen keep them",
   function()
     local t, _, copy = linked()
-    local function said() return paw.ui.messages[#paw.ui.messages].text end
+    local function said() return paw.ui.messages()[#paw.ui.messages()].text end
     T.expect_error("from %-127 to 127")
     T.expect_error("^usage: clip.override")
     keys(":clip.override transpose=200<CR>")
@@ -165,7 +165,7 @@ local function stack(clip)
   return table.concat(out, ", ")
 end
 
-local function said() return paw.ui.messages[#paw.ui.messages].text end
+local function said() return paw.ui.messages()[#paw.ui.messages()].text end
 
 test(":clip.stack add, off, move and rm change the stack, each in one undo step", function()
   local _, _, copy = linked()

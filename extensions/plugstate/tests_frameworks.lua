@@ -526,7 +526,7 @@ test(
     if not kind then return "skipped: the plugin is not in the plugin folders" end
     load()
     local plugstate = require("plugstate")
-    local function said() return paw.ui.messages[#paw.ui.messages].text end
+    local function said() return paw.ui.messages()[#paw.ui.messages()].text end
     T.fresh()
     local part = T.tone("in", 8, "A2")
     paw.cursor.set_part(part.id)

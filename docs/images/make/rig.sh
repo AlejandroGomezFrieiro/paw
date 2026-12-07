@@ -155,7 +155,7 @@ local function keep(message)
     file:close()
   end
 end
-for _, message in ipairs(messages.list) do keep(message) end
+for _, message in ipairs(paw.api.messages()) do keep(message) end
 local show = messages.show
 messages.show = function(message) keep(message) if show then show(message) end end
 if os.getenv('HOME') ~= [[$home]] then

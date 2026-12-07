@@ -7,13 +7,13 @@ local api = paw.api
 --- list keeps the last 500, so it is followed by the message, not counted.
 local function since(mark)
   local out, after = {}, mark == nil
-  for _, m in ipairs(paw.ui.messages) do
+  for _, m in ipairs(paw.ui.messages()) do
     if after then out[#out + 1] = m end
-    if m == mark then after = true end
+    if mark and m.serial == mark.serial then after = true end
   end
   return out
 end
-local function mark() return paw.ui.messages[#paw.ui.messages] end
+local function mark() return paw.ui.messages()[#paw.ui.messages()] end
 
 local projdiff
 

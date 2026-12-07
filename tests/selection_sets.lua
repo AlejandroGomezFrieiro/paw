@@ -3,7 +3,7 @@ local test, eq, keys = T.test, T.eq, T.keys
 local paw = require("paw")
 local api = paw.api
 
-local function said() return paw.ui.messages[#paw.ui.messages].text end
+local function said() return paw.ui.messages()[#paw.ui.messages()].text end
 
 local function members()
   local sel = paw.selection.get()

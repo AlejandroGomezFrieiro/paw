@@ -59,7 +59,7 @@ local clips = mic:clips()
 print("playing", tostring(paw.transport.playing))
 print("clips", #clips)
 print("beats", clips[1] and clips[1].length or 0)
-for _, m in ipairs(paw.ui.messages) do print("message", m.text) end
+for _, m in ipairs(paw.ui.messages()) do print("message", m.text) end
 "#
     );
     let mut command = paw(&dir, &script, &[Path::new("--clean")]);
@@ -129,7 +129,7 @@ fn bad_plugin(dir: &Path, name: &str, body: &str) -> PathBuf {
 
 const MESSAGES: &str = r#"
 paw.flush()
-for _, m in ipairs(paw.ui.messages) do print("message", m.text) end
+for _, m in ipairs(paw.ui.messages()) do print("message", m.text) end
 "#;
 
 #[test]
@@ -307,7 +307,7 @@ paw.wait(20000)
         r#"
 local dir = ...
 paw.flush()
-for _, m in ipairs(paw.ui.messages) do print("message", m.text) end
+for _, m in ipairs(paw.ui.messages()) do print("message", m.text) end
 print("orphans", #paw.autosave.orphan_takes())
 for i, c in ipairs(paw.autosave.choices()) do
   if not c.take and c.path == dir .. "/proj/song.json" then

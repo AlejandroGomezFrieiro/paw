@@ -1,0 +1,79 @@
+//! `paw.api`: the messages of the program (`crate::messages`). `paw.notify`
+//! gives a message here, and an action of the kernel gives one with
+//! [`Shared::notify`]. `:messages` reads the list.
+
+use std::io::Write;
+use std::time::Duration;
+
+use crate::messages::{Level, Message};
+
+use super::Shared;
+use super::typed::Data;
+
+impl Shared {
+    /// Give a message: keep it, write it to the log with the target `lua`,
+    /// and show it on the command row. Without a terminal it also goes to
+    /// stderr. A standard error that cannot be written cannot say so. A message of
+    /// the kernel needs no Lua: the kernel draws the command row.
+    pub(crate) fn notify(&self, text: String, level: Level) -> Message {
+        let message = self.messages.borrow_mut().push(text, level, self.clock.now()).clone();
+        crate::logging::lua(level.log_level(), &message.text);
+        if level.log_level() <= tracing::Level::INFO {
+            self.keep(message.text.clone());
+        }
+        if !self.screen.attached.get() {
+            let _ = writeln!(std::io::stderr().lock(), "{}", message.text);
+        }
+        self.screen.kernel_live.set(true);
+        message
+    }
+}
+
+functions! {
+    /// Give a message: paw keeps it in the list of `:messages`, writes it
+    /// to the log, and shows it on the command row until
+    /// `paw.opt.message_time` passes. `level` is "info" (the default),
+    /// "warn", "error" or "debug". Without a terminal the message also goes
+    /// to stderr. Gives the message as paw keeps it.
+    fn message_push(_, sh, text: String, level: Option<Data<Level>>) -> Message {
+        Ok(sh.notify(text, level.map(|l| l.0).unwrap_or_default()))
+    }
+    /// The messages that paw keeps, the oldest first: the last 500.
+    fn messages(_, sh) -> Vec<Message> { Ok(sh.messages.borrow().list().cloned().collect()) }
+    /// The message on the command row now, or nil.
+    fn message_shown(_, sh) -> Option<Message> { Ok(sh.messages.borrow().shown().cloned()) }
+    /// Take the message off the command row. With `serial`, only when the
+    /// message shown is that one. True when one went.
+    fn message_clear(_, sh, serial: Option<u64>) -> bool {
+        let cleared = sh.messages.borrow_mut().clear(serial);
+        if cleared {
+            sh.screen.kernel_live.set(true);
+        }
+        Ok(cleared)
+    }
+    /// Forget the messages that paw keeps, and take the one shown off the
+    /// command row. The test runner calls it before each test.
+    fn messages_forget(_, sh) -> () {
+        sh.messages.borrow_mut().forget();
+        sh.screen.kernel_live.set(true);
+        Ok(())
+    }
+    /// Count each error so far as read: the command row stops naming the
+    /// last error.
+    fn messages_read(_, sh) -> () {
+        sh.messages.borrow_mut().read_errors();
+        Ok(())
+    }
+    /// The last error, while the messages were not read since it came and
+    /// for a minute at most, or nil.
+    fn message_unread_error(_, sh) -> Option<Message> {
+        Ok(sh.messages.borrow().unread_error(sh.clock.now()).cloned())
+    }
+    /// How long a message stays on the command row, in milliseconds
+    /// (`paw.opt.message_time`), a day at most.
+    fn message_time(_, sh, ms: f64) -> () {
+        let ms = if ms.is_nan() { 0.0 } else { ms.clamp(0.0, 86_400_000.0) };
+        sh.messages.borrow_mut().show_for(Duration::from_secs_f64(ms / 1000.0));
+        Ok(())
+    }
+}

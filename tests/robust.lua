@@ -12,7 +12,7 @@ local api = paw.api
 local function test(name, fn)
   T.test(name, function()
     T.after(function()
-      local messages = paw.ui.messages
+      local messages = paw.ui.messages()
       for i = #messages, 1, -1 do
         messages[i] = nil
       end
@@ -23,8 +23,8 @@ end
 
 -- What the screen said last, at a level.
 local function said(level)
-  for i = #paw.ui.messages, 1, -1 do
-    local m = paw.ui.messages[i]
+  for i = #paw.ui.messages(), 1, -1 do
+    local m = paw.ui.messages()[i]
     if not level or m.level == level then return m.text end
   end
   return ""

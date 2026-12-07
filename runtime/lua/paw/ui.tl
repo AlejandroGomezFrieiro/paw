@@ -99,6 +99,10 @@ local record LivePart
   draw: function(b: Buf)
   stamp: Stamp
   last: string
+  --- A row that the kernel draws (`view:bar`): the view that describes
+  --- it, and its width.
+  bar: View
+  width: integer
 end
 local record Live
   {LivePart}
@@ -172,6 +176,28 @@ local record PageOptions
   near_cursor: boolean
 end
 
+--- A box over the windows: a float, the hover, the hints, the command
+--- line's list or a menu. The kernel composes the boxes after the windows
+--- (`paw.api.ui_compose`): it draws the edge and the title, and it puts
+--- the inside back with no call into Lua while `stamp` stays the same.
+local record Overlay
+  --- Its name in the frame of the seat.
+  key: string
+  --- The inside of the box, where `paint` draws.
+  x: integer
+  y: integer
+  w: integer
+  h: integer
+  --- A box goes around the inside, with its lines in `border` and
+  --- `title` on its top line.
+  box: boolean
+  border: string
+  title: string
+  --- A text of all that `paint` draws from. Nil: it draws in each frame.
+  stamp: string
+  paint: function(inside: Buf)
+end
+
 --- The state of each seat's screen.
 local record SeatState
   focused: string
@@ -221,7 +247,7 @@ local record Canvas
 end
 local record Statusline
   winbar: function(view: string, focused: boolean): string
-  tabline: function(width: integer): {contracts.Piece}
+  tabline_row: function(width: integer): types.StatusRowIn
   tabline_always: function(): boolean
 end
 local record Waker
@@ -274,15 +300,18 @@ local record M
   type PageOptions = PageOptions
   type Keybar = Keybar
   type Buf = Buf
+  type Overlay = Overlay
 
   --- The views by name, with the extension that made each one.
   --- `paw.ui.view` puts one.
   views: registry.Registry<View>
   --- The view of the window with the keyboard.
   focused: string
-  --- Every message so far, oldest first.
-  messages: {Message}
-  --- The one on the command line now.
+  --- Every message that the kernel keeps, oldest first: the last 500
+  --- (`paw.api.messages`). Each call gives a new list.
+  messages: function(): {Message}
+  --- The message on the command row now (`paw.api.message_shown`). Read
+  --- through a metatable. Set to nil, it goes from the row.
   message: Message
   --- Give a message: the same as `paw.notify` (paw/messages.tl).
   notify: function(text: string, level?: string)
@@ -359,11 +388,16 @@ local record M
   --- A role (`paw.roles.define`) and every role.
   role: function<P is contracts.MarkProps>(name: string, spec: contracts.Role<P>)
   roles: registry.Registry<contracts.Role<contracts.MarkProps>>
-  --- A menu at the pointer (paw/menu.tl), and what draws it.
+  --- A menu at the pointer (paw/menu.tl), and its boxes over a screen of
+  --- `width` by `height` cells: one for each menu open.
   menu: function(items: {contracts.MenuEntry}, opts?: contracts.MenuOptions)
-  draw_menu: function(buf: Buf)
-  --- The command line's list over the screen (paw/views/cmdline.lua).
-  draw_popup: function(buf: Buf)
+  menu_overlays: function(width: integer, height: integer): {Overlay}
+  --- True while a menu is open: it has the keys, and the window with the
+  --- keyboard gets none of them.
+  menu_open: function(): boolean
+  --- The command line's list over a screen of `width` by `height` cells
+  --- (paw/views/cmdline.lua): none while no list shows.
+  popup_overlays: function(width: integer, height: integer): {Overlay}
   --- Ask for a value on the command line (paw/views/cmdline.lua).
   ask_value: function(opts: AskOptions, set: function(value: number))
   --- Show lines of text in a float (paw/views/help.lua).
@@ -375,9 +409,7 @@ local record M
   render_screen: function(buf: Buf)
   focus: function(name: string)
   edit: function(name: string)
-  wake: function()
   close: function()
-  draw_hints: function(buf: Buf)
 end
 
 -- A change of a view draws the screen again. The view of a buffer type is
@@ -458,7 +490,6 @@ end
 M.stamp_misses = {}
 M.desktop_focus = events.event("ui.focus")
 M.view_focused = view_focused
-M.messages = messages.list
 M.rects = {}
 rawset(M as {string:Buf}, "Buf", Buf)
 
@@ -943,6 +974,10 @@ function M.titlebar(buf: contracts.Buf, opts: TitlebarOptions): contracts.Buf
   return buf:sub(0, 1, buf.width, buf.height - 1)
 end
 
+--- The live parts that the screen being drawn lists, or nil (see "Live
+--- parts" below).
+local recording: Live
+
 --- What is shown on a screen too small to draw on: the status line, the
 --- command line, and in the middle how big the screen is and needs to be.
 local function too_small(buf: Buf)
@@ -964,7 +999,13 @@ local function too_small(buf: Buf)
     if view and y >= 0 then
       M.rects[#M.rects + 1] = { name = name, x = 0, y = y, w = w, h = 1 }
       buf:fill(0, y, w, 1, " ", backgrounds[name])
-      draw(view, buf:sub(0, y, w, 1), { focused = false, x = 0, y = y })
+      local kind = view.bar and view:bar(w)
+      if kind and recording then
+        api.ui_draw_bar(kind, buf.x, buf.y + y, w)
+        recording[#recording + 1] = { buf = buf:sub(0, y, w, 1), bar = view, width = w }
+      else
+        draw(view, buf:sub(0, y, w, 1), { focused = false, x = 0, y = y })
+      end
     end
   end
 end
@@ -1057,7 +1098,6 @@ end
 -- (the roles of its marks bound to live values, as for a window), or that
 -- nothing in it moves on its own with `view.still`.
 local live: Live           -- the live parts of the seat's screen: `{ buf, draw }` each
-local recording: Live      -- the list that the screen being drawn fills, or nil
 local refreshing: Refreshing     -- the live values of now, while the parts are drawn again
 -- The one table of live values, and the meters read, a table each for as
 -- long as paw runs: a live frame makes no new ones.
@@ -1089,6 +1129,10 @@ local window_parts: {string:WindowParts} = {}
 --- with, and whether it drew in this frame.
 local record FrameDraw
   key: string
+  --- The window is a row that the kernel draws.
+  bar: boolean
+  --- What draws a box over the windows, in place of a view.
+  paint: function(inside: Buf)
   view: View
   area: Buf
   ctx: RenderContext
@@ -1181,20 +1225,27 @@ local function frame_stamp(): string
   }, " ")
 end
 
+--- True when the window of `ctx` gets the keys: it has the keyboard, and
+--- no menu takes the keys from it.
+local function gets_keys(ctx: RenderContext): boolean
+  return ctx.focused and not (M.menu_open and M.menu_open())
+end
+
 --- The stamp of a window: the view's own `stamp`, with what the screen
---- gives it (its place, its background, its winbar) and `frame` (the
+--- gives it (its place, its background, its winbar, whether it has the
+--- keyboard) and `frame` (the
 --- `frame_stamp`). Nil when the window is drawn whatever it shows: its view
---- has no stamp, the window has the keyboard, or the screen is not the
---- terminal's.
+--- has no stamp, the window has the keyboard and no menu takes the keys
+--- from it, or the screen is not the terminal's.
 local function window_stamp(view: View, area: Buf, ctx: RenderContext, background: string, frame: string): string
-  if not (view.stamp and recording) or ctx.focused then return nil end
+  if not (view.stamp and recording) or gets_keys(ctx) then return nil end
   if ctx.win then L.bind(ctx.win as Node) end
   -- A view with instances gives the stamp of the window's instance.
   local mine = ctx.win and L.instance_of(ctx.win as Node)
   local ok, own = pcall(view.stamp, mine and mine as View or view, ctx) as (boolean, string)
   if not ok or own == nil then return nil end
-  local winbar = paw.statusline and paw.statusline.winbar(view.name, false)
-  return table.concat({own, frame, area.x, area.y, area.width, area.height, background or "", winbar or ""}, "\n")
+  local winbar = paw.statusline and paw.statusline.winbar(view.name, ctx.focused == true)
+  return table.concat({own, frame, area.x, area.y, area.width, area.height, background or "", winbar or "", tostring(ctx.focused == true)}, "\n")
 end
 
 --- The key that the screen keeps a window under: by its seat and its
@@ -1215,6 +1266,7 @@ function M.render_window(index: integer)
   local was = recording
   recording = parts
   local ok, err = pcall(function()
+    if w.paint then return w.paint(w.area) end
     if w.lead and not w.followed then L.time_follow(w.lead, ctx.win as Node) end
     if view.live_part then
       -- All of it moves (the status line's clock): a live part.
@@ -1249,6 +1301,7 @@ end
 --- back, with the values that they drew then.
 local function list_window_parts(kept: {boolean})
   for i, w in ipairs(frame_windows) do
+    if w.bar then recording[#recording + 1] = { buf = w.area, bar = w.view, width = w.area.width } end
     local mine = (kept[i] or w.drawn) and window_parts[w.key]
     for j, part in ipairs(mine and mine.parts or {}) do
       if kept[i] then part.last = mine.lasts[j] end
@@ -1361,6 +1414,20 @@ local function fits(name: string, win?: Node): boolean
   return true
 end
 
+--- True if no view on the screen draws what moves outside its live parts,
+--- and none must be asked whether it moves: a frame of the live parts can
+--- then run with no Lua when the kernel draws each live part.
+local function views_still(): boolean
+  local function still(name: string): boolean
+    local view = M.views:get(name)
+    return not view or ((view.live_roles or view.still or view.live_part) and not view.moving) as boolean
+  end
+  for _, r in ipairs(M.rects) do
+    if not still(r.name) then return false end
+  end
+  return not (M.float and not still(M.float.name))
+end
+
 local function only_live(): boolean
   rebound = false
   local result = true
@@ -1395,7 +1462,13 @@ local function redraw_live(parts: Live, into: Live)
   recording = into
   for i, part in ipairs(parts) do
     local now = live_stamps[i]
-    if now ~= nil and now == part.last and api.grid_live_keep(i) then
+    if part.bar then
+      -- Described again: the mode and the keys that wait move between
+      -- whole frames.
+      part.bar:bar(part.width)
+      api.grid_live_bar(i)
+      into[#into + 1] = part
+    elseif now ~= nil and now == part.last and api.grid_live_keep(i) then
       into[#into + 1] = part
     else
       -- The list of parts stays the one of the whole frame: it keeps what
@@ -1461,13 +1534,135 @@ function M.render(buf: Buf)
   M.screen, frame_transport, frame_live = false, nil, nil
   if not ok then
     live = nil
+    api.ui_live_lua(true)
     error(err, 0)
   end
-  M.wake()
+  api.ui_live_lua(not views_still())
 end
 
--- Draws the float of `K` over the windows (with the hover, below).
-local draw_hover: function(buf: Buf)
+--- The box of `K` over the windows (with the hover, below).
+local hover_overlay: function(buf: Buf): Overlay
+
+--- The tab line, a row that the kernel draws (`paw.api.tabrow_set`). The
+--- labels of the tabs are where a click finds them.
+local tabline_view: View = {
+  name = "tabline",
+  bar = function(_: View, width: integer): types.Bar
+    local mark = paw.draw.g.mark
+    local titles: {string} = {}
+    local spans: {L.Span} = {}
+    local x = 0
+    for i, t in ipairs(M.tabs) do
+      titles[i] = L.tab_title(t)
+      local used = math.min(api.str_width((i == M.tab and mark or " ") .. i .. " " .. titles[i] .. " "), math.max(0, width - x))
+      spans[i] = { x = x, w = used }
+      x = x + used + 1
+    end
+    if M.rects.tabline then M.rects.tabline.spans = spans end
+    api.tabrow_set({ tabs = titles, current = M.tab, mark = mark, right = paw.statusline.tabline_row(width) })
+    return "tabs"
+  end,
+}
+
+--- Compose the windows of `plan` (`paw.api.ui_compose`), whose drawing
+--- is in `frame_windows`, and list their live parts.
+local function compose(plan: {types.FrameWindow})
+  local composed = api.ui_compose(plan, frame_glyphs(), opt.check_stamps == true, late_stamp)
+  list_window_parts(composed.kept)
+  frame_windows = {}
+  for _, miss in ipairs(composed.misses) do
+    M.stamp_misses[#M.stamp_misses + 1] = miss
+    api.log(miss)
+  end
+end
+
+--- The float that has the keys: its view inside a box, and its keys
+--- along the bottom line of the box, as on the key line.
+local function float_overlay(buf: Buf): Overlay
+  local r = float_rect(buf.width, buf.height)
+  if r.w <= 2 or r.h <= 2 then return nil end
+  local inside: ScreenRect = { name = r.name, x = r.x + 1, y = r.y + 1, w = r.w - 2, h = r.h - 2 }
+  M.rects[#M.rects + 1] = inside
+  local view = M.views:get(r.name)
+  return {
+    key = "float", x = inside.x, y = inside.y, w = inside.w, h = inside.h, box = true, border = "BorderFocus", title = M.float.title,
+    paint = function(b: Buf)
+      draw(view, b, { focused = true, x = inside.x, y = inside.y })
+      local entries: {KeyHint} = {}
+      if M.keybar and M.keybar.lines[r.name] then entries = M.keybar.entries() end
+      if #entries > 0 and inside.w > 12 then
+        local footer = buf:sub(r.x + 2, r.y + r.h - 1, inside.w - 2, 1)
+        local used = paw.draw.keys(footer, 1, 0, entries, inside.w - 4, "FloatFooter")
+        if used > 0 then
+          footer:text(0, 0, " ", "FloatFooter")
+          footer:text(used + 1, 0, " ", "FloatFooter")
+        end
+      end
+    end,
+  }
+end
+
+--- The keys that can follow a half-typed command, in a box along the
+--- bottom of the screen.
+local function hints_overlay(buf: Buf): Overlay
+  if not opt.hints then return nil end
+  local hints, title = keymap().hints()
+  if not hints then return nil end
+  local width = 0
+  for _, hint in ipairs(hints) do width = math.max(width, api.str_width(hint.key) + api.str_width(hint.desc) + 4) end
+  width = math.min(width, buf.width - 2)
+  local columns = math.max(1, math.floor((buf.width - 2) / width))
+  local rows = math.min(math.ceil(#hints / columns), buf.height - 6)
+  if rows < 1 then return nil end
+  local stamp: {string} = { title or "", tostring(width), paw.draw.g.ellipsis }
+  for i, hint in ipairs(hints) do stamp[i + 3] = hint.key .. "\t" .. hint.desc end
+  return {
+    key = "hints", x = 1, y = buf.height - 3 - rows, w = buf.width - 2, h = rows, box = true, border = "BorderFocus", title = title,
+    stamp = table.concat(stamp, "\n"),
+    paint = function(inner: Buf)
+      for i, hint in ipairs(hints) do
+        local col, row = math.floor((i - 1) / rows), (i - 1) % rows
+        if col < columns then
+          local x = col * width
+          local used = inner:text(x + 1, row, hint.key, "HintKey")
+          inner:text(x + 2 + used, row, util.fit(hint.desc, math.max(1, width - used - 3)), "Normal")
+        end
+      end
+    end,
+  }
+end
+
+--- The boxes over the windows of the screen `buf`, from the bottom one.
+local function overlays(buf: Buf): {Overlay}
+  local list: {Overlay} = {}
+  local function add(o: Overlay)
+    if o and o.w > 0 and o.h > 0 then list[#list + 1] = o end
+  end
+  if M.hovered then add(hover_overlay(buf)) end
+  if M.float and M.views:get(M.float.name) then add(float_overlay(buf)) end
+  add(hints_overlay(buf))
+  for _, o in ipairs(M.popup_overlays and M.popup_overlays(buf.width, buf.height) or {}) do add(o) end
+  for _, o in ipairs(M.menu_overlays and M.menu_overlays(buf.width, buf.height) or {}) do add(o) end
+  return list
+end
+
+--- Compose the boxes over the windows of the screen `buf`: the kernel
+--- draws the edge of each and puts back the inside of each one whose
+--- stamp stays. Call it after the windows are composed: a box next to
+--- the cursor reads where the view drew its cursor in this frame.
+local function compose_overlays(buf: Buf)
+  local plan: {types.FrameWindow} = {}
+  frame_windows = {}
+  for i, o in ipairs(overlays(buf)) do
+    plan[i] = {
+      key = "overlay:" .. seats.current .. ":" .. o.key, view = o.key, x = o.x, y = o.y, w = o.w, h = o.h,
+      edge = o.box and "box" or nil, border = o.box and (o.border or "Border") or nil, title = o.box and o.title or nil,
+      stamp = o.stamp,
+    }
+    frame_windows[i] = { key = plan[i].key, area = buf:sub(o.x, o.y, o.w, o.h), paint = o.paint, bar = false }
+  end
+  if #plan > 0 then compose(plan) end
+end
 
 --- Draw the whole screen into `buf`: the tab's windows, floats, the status
 --- and command lines.
@@ -1477,7 +1672,6 @@ function M.render_screen(buf: Buf)
   if buf.width < M.min_width or buf.height < M.min_height then return too_small(buf) end
   local sizes_before = M.rects.sizes or {}
   M.rects = M.arrange(buf.width, buf.height)
-  local g = paw.draw.g
   local current = L.current()
   -- A time bound window with the keyboard is drawn first, and the other
   -- time bound windows take its time before they are drawn.
@@ -1515,7 +1709,10 @@ function M.render_screen(buf: Buf)
         key = window_key(win, r.name), view = r.name, x = r.x, y = r.y, w = r.w, h = r.h, edge = edge,
         border = edge == "box" and (focused and "BorderFocus" or "Border") or nil, background = background,
       }
-      if win and (r.w < L.min_width or r.h < (focusable(r.name) and 2 or 1)) then
+      local kind = not win and view.bar and view:bar(r.w) or nil
+      if kind then
+        window.bar = kind
+      elseif win and (r.w < L.min_width or r.h < (focusable(r.name) and 2 or 1)) then
         window.small = util.fit("too small", r.w)
       elseif follower and not view.live_part then
         window.late_stamp = true
@@ -1525,7 +1722,7 @@ function M.render_screen(buf: Buf)
       plan[#plan + 1] = window
       frame_windows[#plan] = {
         key = window.key, view = view, area = area, ctx = ctx, background = background, lead = follower and lead or nil,
-        frame = frame,
+        frame = frame, bar = kind ~= nil,
       }
       if win then
         sizes[win.id] = r.w .. "x" .. r.h
@@ -1533,13 +1730,11 @@ function M.render_screen(buf: Buf)
       end
     end
   end
-  local composed = api.ui_compose(plan, frame_glyphs(), opt.check_stamps == true, late_stamp)
-  list_window_parts(composed.kept)
-  frame_windows = {}
-  for _, miss in ipairs(composed.misses) do
-    M.stamp_misses[#M.stamp_misses + 1] = miss
-    api.log(miss)
+  if M.rects.tabline then
+    plan[#plan + 1] = { key = window_key(nil, "tabline"), view = "tabline", x = 0, y = 0, w = buf.width, h = 1, bar = tabline_view:bar(buf.width) }
+    frame_windows[#plan] = { key = plan[#plan].key, view = tabline_view, area = buf:sub(0, 0, buf.width, 1), bar = true }
   end
+  compose(plan)
   M.rects.sizes = sizes
   L.settle()
   if #resized > 0 then
@@ -1547,54 +1742,7 @@ function M.render_screen(buf: Buf)
       for _, id in ipairs(resized) do events.emit(win_resized, { win = id }) end
     end)
   end
-  if M.rects.tabline then
-    -- The tabs along the top, the current one bright. Its sections may
-    -- show what moves, as the status line's do: a live part.
-    local tabline = M.rects.tabline
-    M.live(buf:sub(0, 0, buf.width, 1), function(line: Buf)
-      line:fill(0, 0, line.width, 1, " ", "TitleBar")
-      local x = 0
-      local spans: {L.Span} = {}
-      for i, t in ipairs(M.tabs) do
-        local mine = i == M.tab
-        local used = line:text(x, 0, (mine and g.mark or " ") .. i .. " " .. L.tab_title(t) .. " ", mine and "TitleBarNameFocus" or "TitleBarName")
-        spans[i] = { x = x, w = used }
-        x = x + used + 1
-      end
-      tabline.spans = spans
-      -- What the tab line's own sections hold goes at the right end.
-      local right = paw.statusline.tabline(line.width)
-      local used = 0
-      for _, piece in ipairs(right) do used = used + api.str_width(piece[1]) end
-      local at = line.width - used - 1
-      if used > 0 and at > x then
-        for _, piece in ipairs(right) do at = at + line:text(at, 0, piece[1], piece[2]) end
-      end
-    end)
-  end
-  if M.hovered then draw_hover(buf) end
-  if M.float and M.views:get(M.float.name) then
-    local r = float_rect(buf.width, buf.height)
-    local outer = buf:sub(r.x, r.y, r.w, r.h)
-    local inner = M.box(outer, M.float.title, "BorderFocus") as Buf
-    r.x, r.y, r.w, r.h = r.x + 1, r.y + 1, r.w - 2, r.h - 2
-    M.rects[#M.rects + 1] = r
-    draw(M.views:get(r.name), inner, { focused = true, x = r.x, y = r.y })
-    -- The float's keys along its bottom border, as on the key line.
-    local entries: {KeyHint} = {}
-    if M.keybar and M.keybar.lines[r.name] then entries = M.keybar.entries() end
-    if #entries > 0 and r.w > 12 then
-      local footer = outer:sub(2, r.h + 1, r.w - 2, 1)
-      local used = paw.draw.keys(footer, 1, 0, entries, r.w - 4, "FloatFooter")
-      if used > 0 then
-        footer:text(0, 0, " ", "FloatFooter")
-        footer:text(used + 1, 0, " ", "FloatFooter")
-      end
-    end
-  end
-  M.draw_hints(buf)
-  if M.draw_popup then M.draw_popup(buf) end
-  if M.draw_menu then M.draw_menu(buf) end
+  compose_overlays(buf)
   paint_surfaces()
 end
 
@@ -1667,29 +1815,6 @@ function M.render_scene(name: string, w: number, h: number, cell: types.Size, wi
       ops = paw.canvas.draw(p.draw, px), px = { px.w, px.h }, under = true,
       clip = { x = p.x, y = p.y, w = p.w, h = p.h },
     })
-  end
-end
-
---- List the keys that can follow a half-typed command, in a box along the
---- bottom of the screen.
-function M.draw_hints(buf: Buf)
-  if not opt.hints then return end
-  local hints, title = keymap().hints()
-  if not hints then return end
-  local width = 0
-  for _, hint in ipairs(hints) do width = math.max(width, api.str_width(hint.key) + api.str_width(hint.desc) + 4) end
-  width = math.min(width, buf.width - 2)
-  local columns = math.max(1, math.floor((buf.width - 2) / width))
-  local rows = math.min(math.ceil(#hints / columns), buf.height - 6)
-  if rows < 1 then return end
-  local inner = M.box(buf:sub(0, buf.height - 2 - rows - 2, buf.width, rows + 2), title, "BorderFocus")
-  for i, hint in ipairs(hints) do
-    local col, row = math.floor((i - 1) / rows), (i - 1) % rows
-    if col < columns then
-      local x = col * width
-      local used = inner:text(x + 1, row, hint.key, "HintKey")
-      inner:text(x + 2 + used, row, util.fit(hint.desc, math.max(1, width - used - 3)), "Normal")
-    end
   end
 end
 
@@ -1812,43 +1937,37 @@ function M.mouse(event: MouseEvent)
   L.settle()
 end
 
--- The timer that takes the message shown off the screen, while one is due:
--- one for any number of messages, so that a flood of them stays cheap.
-local clearing: integer
-
-local function clear_later(ms: number)
-  clearing = paw.defer(function()
-    clearing = nil
-    local message = M.message
-    if not message then return end
-    local left = message.time + opt.message_time - api.now()
-    if left > 0 then return clear_later(left) end
-    M.message = nil
-    api.ui_redraw()
-  end, ms)
-end
-
---- Take the message off the command line at the next key, when it is
---- still the one that the piano roll showed.
-local function clear_at_next_key(message: Message)
-  keymap().on_next_key(function()
-    if M.message == message then
-      M.message = nil
-      api.ui_redraw()
-    end
-  end)
-end
-
 --- @internal
---- A message that came (paw/messages.tl) goes on the command line, until
---- `paw.opt.message_time` passed. A graphical frontend shows `M.message`
---- as the command line does.
+--- A message that came (paw/messages.tl): in the piano roll, the next key
+--- takes it off the command row, when it is still the one shown.
 messages.show = function(message: Message)
-  M.message = message
-  if not clearing then clear_later(opt.message_time) end
-  if M.focused == "pianoroll" then clear_at_next_key(message) end
-  api.ui_redraw()
+  if M.focused == "pianoroll" then
+    keymap().on_next_key(function() api.message_clear(message.serial) end)
+  end
 end
+
+M.messages = api.messages
+
+--- `paw.ui.message` reads the message that the kernel shows now. Set to
+--- nil, the message goes from the command row. Any other value is an
+--- error: `paw.notify` gives a message.
+local meta: metatable<M> = {
+  __index = function(_: M, key: string): Message
+    if key == "message" then return api.message_shown() end
+    return nil
+  end,
+  __newindex = function(self: M, key: string, value: Message)
+    if key == "message" then
+      if value ~= nil then
+        error("paw.ui.message can only be set to nil, to take the message off the command row: paw.notify gives a message", 2)
+      end
+      api.message_clear()
+      return
+    end
+    rawset(self as {string: Message}, key, value)
+  end,
+}
+setmetatable(M, meta)
 M.notify = messages.notify
 
 -- Every group as it was defined, so that the colours can be made again for
@@ -2068,22 +2187,34 @@ local function hover_size(hover: contracts.Hover, width: integer): integer, {con
   return w, hover_rows(hover.lines, w - 4)
 end
 
---- Draw the hover next to the cursor, as high as its rows and at most
---- half the window. With more rows than fit, the last row says how to see
---- all of them.
-draw_hover = function(buf: Buf)
+--- The hover next to the cursor, as high as its rows and at most half the
+--- window. With more rows than fit, the last row says how to see all of
+--- them.
+hover_overlay = function(buf: Buf): Overlay
   local hover = M.hovered
   local w, rows = hover_size(hover, buf.width)
   local area = cursor_anchor(M.focused)
   local h = math.min(#rows + 2, math.max(3, area.h // 2), buf.height)
   local x, y = near_cursor(M.focused, w, h, buf.width, buf.height)
-  local inner = M.box(buf:sub(x, y, w, h), hover.title, "Border") as Buf
-  local more = #rows > inner.height
-  for row = 1, more and inner.height - 1 or inner.height do
+  local inside = h - 2
+  local more = #rows > inside
+  local shown = more and inside - 1 or inside
+  local stamp: {string} = { hover.title or "", tostring(more) }
+  for row = 1, shown do
     local line = rows[row]
-    if line then inner:text(1, row - 1, line.text, line.style or "Normal") end
+    if line then stamp[#stamp + 1] = (line.style or "") .. "\t" .. line.text end
   end
-  if more then inner:text(1, inner.height - 1, "K again: all of it", "Dim") end
+  return {
+    key = "hover", x = x + 1, y = y + 1, w = w - 2, h = inside, box = true, border = "Border", title = hover.title,
+    stamp = table.concat(stamp, "\n"),
+    paint = function(inner: Buf)
+      for row = 1, shown do
+        local line = rows[row]
+        if line then inner:text(1, row - 1, line.text, line.style or "Normal") end
+      end
+      if more then inner:text(1, inner.height - 1, "K again: all of it", "Dim") end
+    end,
+  }
 end
 
 --- Show lines next to the cursor of the focused window, in a small float
@@ -2151,131 +2282,63 @@ function M.go(location: contracts.Location)
 end
 
 -- Meters and the playhead move without anything changing in the project.
--- While the song plays, and for a moment after any activity, the live
--- parts of the screen are drawn again at most `paw.opt.fps` times a second,
--- and the kernel sends only the cells that changed: no frame when nothing
--- did. No timer runs while nothing moves: the song starting, a note played
--- (`poke`) or any frame wakes it again.
-local active_until: number = 0
--- The timer of the next frame, while one waits.
-local ticker: integer
+-- While the song plays, and for a moment after any activity, the kernel
+-- draws the live parts of the screen again at most `paw.opt.fps` times a
+-- second, and sends only the cells that changed (the ticker of the
+-- kernel). No timer runs while nothing moves.
 
 --- How many milliseconds at least go between two frames while something
---- moves: 1000 / `paw.opt.fps`, as the option is now.
+--- moves: 1000 / `paw.opt.fps`.
 function M.frame_ms(): number
-  return 1000 / opt.fps
+  return api.ui_frame_ms()
 end
 
--- True while a part listens to its audio input (armed or monitored): its
--- meters, the master's and a tuner on it move with the input, also while
--- the song is stopped. Counted again when a part changes, not per frame.
-local listening = false
-
 -- `part_get` with a key reads one field, without the clips of the part.
-local field = api.part_get as function(integer, string): any
+local field = api.part_get as function(integer, string): string | boolean
 
-local function count_listening()
-  listening = false
+--- True while a part listens to its audio input (armed or monitored): its
+--- meters, the master's and a tuner on it move with the input, also while
+--- the song is stopped.
+local function listening(): boolean
   for _, id in ipairs(api.part_list({all = true})) do
-    local input = field(id, "input") as string
-    if input and input ~= "" and (field(id, "armed") as boolean or field(id, "monitor") as boolean) then
-      listening = true
-      return
+    local input = field(id, "input")
+    if input and input ~= "" and (field(id, "armed") or field(id, "monitor")) then
+      return true
     end
   end
+  return false
 end
 
 --- True if something moves on its own now: the song plays, a part listens
 --- to its input, or a moment after activity (`poke`), while meters fall.
 function M.active(): boolean
-  -- Asked on each frame: the playing flag alone, without the transport's table.
-  local playing = api.transport_playhead()
-  return playing or listening or api.now() < active_until
-end
-
-local function moving(): boolean
-  return api.ui_attached() and M.active()
-end
-
--- True if only a poke keeps the frames going: the song does not play or
--- count in, and no part listens to its input.
-local function only_poked(): boolean
-  local playing, _, counting = api.transport_playhead()
-  return not playing and (counting or 0) == 0 and not listening
-end
-
--- Frames in a row that changed no cell: the ticker slows down after `still_ticks`
--- of them (a listening part with a silent input), and a poke ends. A poke
--- and any changed frame start the count again.
-local still_ticks = 20
-local slow_ms = 125
-local still = 0
-local last_frames: types.FrameCounts = nil
-
--- True if frames were drawn since the last tick and none changed a cell.
-local function frames_unchanged(): boolean
-  local f = api.ui_frames()
-  local before = last_frames
-  last_frames = f
-  if not before then return false end
-  local drawn = f.live - before.live
-  return f.full == before.full and drawn > 0 and f.unchanged - before.unchanged == drawn
-end
-
-local function tick()
-  ticker = nil
-  -- A played note keeps the frames going until the meters it lit are at
-  -- rest, also past the time of its poke.
-  if api.now() + M.frame_ms() >= active_until and api.ui_attached() and only_poked() and paw.draw.meters_falling() then
-    active_until = api.now() + 2 * M.frame_ms()
-  end
-  if not moving() then return end
-  if frames_unchanged() then still = still + 1 else still = 0 end
-  if still >= still_ticks and only_poked() then
-    -- Only a poke keeps it live, and the meters are at rest.
-    active_until = 0
-    still = 0
-    return
-  end
-  api.ui_redraw_live()
-  local wait = M.frame_ms()
-  if still >= still_ticks then wait = math.max(wait, slow_ms) end
-  ticker = paw.defer(tick, wait)
-end
-
---- Start the frames of what moves, unless they run: nothing happens when
---- nothing moves.
-function M.wake()
-  if ticker or not moving() then return end
-  ticker = paw.defer(tick, M.frame_ms())
+  return api.ui_active()
 end
 
 --- Keep the screen animated for some time, for example after paw plays a note.
 function M.poke(ms?: number)
-  active_until = math.max(active_until, api.now() + (ms or 1500))
-  still = 0
-  M.wake()
+  api.ui_poke(ms)
   -- And what graphical frontends are sent.
   if paw.scene and paw.scene.wake then paw.scene.wake() end
   if paw.remote and paw.remote.wake then paw.remote.wake() end
 end
 
---- Draw what moves while the song plays: from when it starts.
+--- Tell the kernel what moves: the frame rate, the time a message shows,
+--- and whether a part listens to its input, counted again when a part
+--- changes.
 function M.start_ticker()
-  events.on(kernel.transport_play, function() M.wake() end)
-  -- The meters fall for a moment after the song stops.
-  events.on(kernel.transport_stop, function() M.poke(1500) end)
-  -- Arming or monitoring an input starts the frames; the last one off ends them.
-  local function recount()
-    count_listening()
-    M.poke()
-  end
+  local function recount() api.ui_listening(listening()) end
   events.on(kernel.part_changed, recount)
   events.on(kernel.part_added, recount)
   events.on(kernel.part_removed, recount)
   events.on(kernel.project_loaded, recount)
-  count_listening()
-  M.wake()
+  events.on(options.changed, function(event: options.Changed)
+    if event.name == "fps" then api.ui_fps(opt.fps) end
+    if event.name == "message_time" then api.message_time(opt.message_time) end
+  end)
+  api.ui_fps(opt.fps)
+  api.message_time(opt.message_time)
+  recount()
 end
 
 return M

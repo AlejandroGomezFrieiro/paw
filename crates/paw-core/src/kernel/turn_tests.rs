@@ -267,3 +267,55 @@ fn each_series_of_turns_counts_its_missed_wakes() {
         assert_eq!(kernel.shared.missed.get(), missed, "{what}");
     }
 }
+
+/// A frontend that notes the text of the last row of each frame it is
+/// shown, as `<client>: <text>`.
+struct LastRow(crate::rpc::ClientId, Log);
+
+impl Frontend for LastRow {
+    fn present(&mut self, grid: &Grid, _: Option<(u16, u16)>) -> anyhow::Result<()> {
+        let width = usize::from(grid.width);
+        let last = grid.cells.chunks(width.max(1)).last().unwrap_or_default();
+        let text: String = last.iter().map(|cell| cell.ch).filter(|ch| *ch != '\0').collect();
+        self.1.borrow_mut().push(format!("{}: {}", self.0, text.trim()));
+        Ok(())
+    }
+}
+
+/// The hooks of a runtime whose whole frame is the command row: each seat
+/// describes it with its own key, and draws no view that must be asked.
+const SEAT_ROWS: &str = r#"
+paw = { api = require("paw.api") }
+local seat = 0
+paw._kernel = {
+  seat = function(s) seat = s end,
+  close_turn = function() end,
+  timer = function(fn) fn() end,
+  render = function()
+    paw.api.cmdrow_set({ keybar = true, keys = { { "k", "seat" .. seat } }, messages = ":messages", dot = ".", ellipsis = "~" })
+    paw.api.ui_draw_bar("command", 0, 23, 80)
+    paw.api.ui_live_lua(false)
+  end,
+  exit = function() end,
+}
+"#;
+
+#[test]
+fn a_frame_of_the_live_parts_draws_the_rows_of_each_terminal_from_its_own_seat() {
+    let home = tempfile::tempdir().unwrap();
+    let log = Log::default();
+    let mut kernel = Kernel::new(scratch_opts(&home)).unwrap();
+    let lua = Lua::new();
+    api::install(&lua, &kernel.shared).unwrap();
+    lua.load(SEAT_ROWS).exec().unwrap();
+    kernel.lua = lua;
+    kernel.attach(Box::new(LastRow(0, log.clone())), 80, 24);
+    kernel.shared.desk.borrow_mut().frontends.push((1, Box::new(LastRow(1, log.clone()))));
+    kernel.lua.load("paw.api.ui_poke(1000); paw.api.ui_ticks(1)").exec().unwrap();
+    assert_eq!(log.take(), ["0: k seat0", "1: k seat1"], "the whole frame of each terminal, with the keys of its seat");
+    assert_eq!(
+        kernel.shared.screen.frames.get(),
+        [2, 0, 2],
+        "then a frame of the live parts of each terminal, which changed no cell of its row"
+    );
+}

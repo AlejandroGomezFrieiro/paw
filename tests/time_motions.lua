@@ -189,7 +189,7 @@ test("time motions: a lane point is under the cursor in the cursor's cell", func
   T.keys("u")
   paw.cursor.set_beat(5.3125)
   T.keys("x")
-  eq(paw.ui.messages[#paw.ui.messages].text, "no point under the cursor", "x at 5.3125: the message")
+  eq(paw.ui.messages()[#paw.ui.messages()].text, "no point under the cursor", "x at 5.3125: the message")
   eq(#api.lane_points(lane.id), 2, "at 5.3125 the cell ends at 6: no point under it")
   T.keys("w")
   T.keys("vlL")

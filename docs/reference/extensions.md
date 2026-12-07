@@ -154,7 +154,7 @@ A registry holds entries by name and records which extension put each entry ther
 | `paw.meta.keys` | the keys of `meta` that a module declares |
 | `paw.ui.roles` | roles |
 | `paw.pick.sources` | picker sources |
-| `paw.statusline.components` | status line components |
+| `paw.status.components` | status line components |
 | `paw.query.fields` | query fields, by kind and name (`"note pitch"`) |
 | `paw.query.marks` | what gives the marks of a note, by a name: `function(note, clip)` gives `{ art = { "staccato" }, text = "pizz." }` or nil. Queries (`note[art=...]`), `:vimgrep` and the pickers find a note by its marks, and the score draws the marks of the other entries. The notation extension gives the marks written in the score, and the articulations extension gives those of each note's articulation |
 | `paw.ex.fields` | fields of `:s` and `:g` |

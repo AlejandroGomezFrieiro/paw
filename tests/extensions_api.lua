@@ -179,7 +179,7 @@ test("what an extension registers is its own, and unloading it takes all of it a
     paw.kinds.define("part", "ownedkind", { title = "Owned part" })
     paw.pick.sources:put("owned", { items = function() return {} end })
     paw.query.field("part", "ownedness", function() return 1 end)
-    paw.statusline.component("owned", function() return "O" end)
+    paw.status.component("owned", function() return "O" end)
     paw.grep.source("owned", function(add) end)
     paw.ex.field("owned", { level = "note", type = "number", get = function() return 1 end })
     paw.commands.completers:put("owned", function() return {} end)
@@ -563,9 +563,9 @@ paw.luadev.watch()
 local registries = {
   { reg = paw.pick.sources, core = "parts", put = "paw.pick.sources:put(%q, { desc = 'mine', items = {} })" },
   {
-    reg = paw.statusline.components,
+    reg = paw.status.components,
     core = "mode",
-    put = "paw.statusline.component(%q, function() return 'mine' end)",
+    put = "paw.status.component(%q, function() return 'mine' end)",
   },
   { reg = paw.commands.specs, core = "info", put = "paw.command(%q, function() end, { desc = 'Mine' })" },
   { reg = paw.ui.views, core = "pager", put = "paw.ui.view(%q, { render = function() end })" },
@@ -904,10 +904,10 @@ paw.command(me .. ".pop", function() paw.messages.pop_sink() end)
       else
         eq(paw.ui.grabber, nil, what .. ": the keymap has the keys")
       end
-      local kept = #paw.messages.list
+      local kept = #paw.ui.messages()
       paw.notify("heard")
       eq(_G.SINK_OWNER, m.sinks[#m.sinks], what .. ": the sink on top has the message")
-      eq(#paw.messages.list - kept, m.sinks[#m.sinks] and 0 or 1, what .. ": paw keeps it only with no sink")
+      eq(#paw.ui.messages() - kept, m.sinks[#m.sinks] and 0 or 1, what .. ": paw keeps it only with no sink")
     end
     for _, e in ipairs(OWNERS) do
       if m.loaded[e] then paw.ext.unload(e) end

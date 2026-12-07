@@ -12,7 +12,7 @@ local api = paw.api
 local H = T.t3k
 
 local auth, client
--- The messages of the test (paw.ui.messages keeps only the last 500).
+-- The messages of the test (paw.ui.messages() keeps only the last 500).
 local log = {}
 
 local function start()

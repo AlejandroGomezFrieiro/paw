@@ -82,6 +82,10 @@ impl FrameViews for ScreenViews<'_> {
     fn stamp(&mut self, index: usize) -> mlua::Result<Option<String>> {
         self.stamp_of.0.call(index + 1)
     }
+
+    fn bar(&mut self, index: usize, bar: crate::bars::Bar) {
+        self.shared.draw_bar(bar, self.windows[index].area);
+    }
 }
 
 /// A layout that asks `fit` for the rows of each window that fits its

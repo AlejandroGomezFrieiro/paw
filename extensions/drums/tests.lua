@@ -361,7 +361,7 @@ test("drums: the keys of a set stay after the extension unloads and loads again"
   clip:add_notes({ { pitch = 36, start = 0, length = 0.25 }, { pitch = 36, start = 2, length = 0.25 } })
   api.undo_checkpoint()
   keys("0vm8lm")
-  eq(paw.ui.messages[#paw.ui.messages].text, "added Kick at 1.3.00: 2 hits", "m makes a set of hits again")
+  eq(paw.ui.messages()[#paw.ui.messages()].text, "added Kick at 1.3.00: 2 hits", "m makes a set of hits again")
 end)
 
 local function off_line()

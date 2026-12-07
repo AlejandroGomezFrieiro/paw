@@ -38,7 +38,7 @@ local function pitches(part)
   return table.concat(out, " ")
 end
 
-local function message() return paw.ui.messages[#paw.ui.messages].text end
+local function message() return paw.ui.messages()[#paw.ui.messages()].text end
 
 T.test("] and [ on a take lane change the take that plays, each as one undo step", function()
   local lead = two_takes()

@@ -38,8 +38,9 @@ A view has the same fields in both frontends, and the graphical window shows a v
 | `help` | the topic of `:help` for the key line of the view |
 | `live_roles` | the roles that change while the song plays (see [Roles](#roles)) |
 | `still` | true when nothing in the view changes while the song plays (see [Roles](#roles)) |
-| `live_part` | true when all of the view changes while the song plays, as the status line does (see [Roles](#roles)) |
+| `live_part` | true when all of the view changes while the song plays (see [Roles](#roles)) |
 | `live_stamp(self, width)` | for a `live_part` view, a text of what it shows now, so that the terminal draws it again only when the text changes (see [Roles](#roles)) |
+| `bar(self, width)` | for a row along the bottom that paw draws itself, as the status line and the command line are: describes the row to paw and gives its kind, `"status"` or `"command"`, or nil to draw the view as any other (see [Roles](#roles)) |
 | `live_values()` | values of its own for the live messages, by name (see [Roles](#roles)) |
 | `moving(self)` | true while the view also shows something else that moves (see [Roles](#roles)) |
 | `redraw_every` | the milliseconds between two scenes of a view that moves while the song plays |
@@ -91,7 +92,7 @@ A command can act on a view from a different window, e.g., `Enter` on a clip in 
 
 ### A stamp for each window
 
-A view with `stamp(self, ctx)` gives a text of what its drawing reads, and paw keeps the cells of each of its windows under that text. On a later frame, a window that doesn't have the keyboard and has the same text gets its cells back, and paw doesn't call `render`. The playhead and the meters of the window still move. The window with the keyboard is always drawn.
+A view with `stamp(self, ctx)` gives a text of what its drawing reads, and paw keeps the cells of each of its windows under that text. On a later frame, a window that doesn't have the keyboard and has the same text gets its cells back, and paw doesn't call `render`. The playhead and the meters of the window still move. The window with the keyboard is always drawn, except while a menu is open and takes the keys from it.
 
 ```lua
 stamp = function(self, ctx)
@@ -175,8 +176,9 @@ The widget roles are in this table.
 - A gesture that returns false gives the event to `on_mouse`.
 - `paw.ui.roles` is the registry of the roles (`paw.ui.roles:get("fader")` gives one with its props), and the mixer (`runtime/lua/paw/views/mixer.tl`, a column each from `runtime/lua/paw/views/mixer_strip.tl`) is made of roles.
 - `view.live_roles` names the bound roles that change while the song plays, e.g., `{ "meter", "peak" }` in the mixer. If those are the only parts that change, and the graphical window paints them all, the window gets only the live values and no new scenes. The piano roll names `{ "playhead" }`, and the terminal also draws only these roles again while the song plays, not the whole view.
-- A view with `still = true` shows nothing that changes while the song plays, e.g., the command line. A view with `live_part = true` is drawn again whole, as one part, e.g., the status line. A view with none of `live_roles`, `still` and `live_part` makes the terminal draw the whole screen for each frame while the song plays.
-- The terminal draws a bound role again only when its value changes, so a playhead keeps its cells while the song is stopped. A role can also give `stamp(buf, props)`, a text of what its cells show for these props, and then the terminal draws it again only when the text changes. The meter of the arrange view uses it, because a falling level changes a cell only now and then, and so does the playhead, which changes a cell only when it moves to another column. A `live_part` view can give `live_stamp(self, width)` in the same way, and the status line gives it from its components.
+- A view with `still = true` shows nothing that changes while the song plays, e.g., the command line. A view with `live_part = true` is drawn again whole, as one part. paw draws the status line and the command line itself, with no Lua, from what their `bar` described at the last whole frame. A view with none of `live_roles`, `still` and `live_part` makes the terminal draw the whole screen for each frame while the song plays.
+- The terminal draws a bound role again only when its value changes, so a playhead keeps its cells while the song is stopped. A role can also give `stamp(buf, props)`, a text of what its cells show for these props, and then the terminal draws it again only when the text changes. The meter of the arrange view uses it, because a falling level changes a cell only now and then, and so does the playhead, which changes a cell only when it moves to another column. A `live_part` view can give `live_stamp(self, width)` in the same way.
+- While the song plays, paw draws a frame of what moves with no Lua at all when the live parts on the screen are the rows that paw draws (the status line and the command line), and each view on the screen is `still` or has `live_roles`, with no `moving`.
 - A view can add values of its own to the live messages, because `view.live_values()` returns a table and each of its fields goes into the message under its name. The devices view sends `params`, the parameters that lanes move, for its `param` roles bound to `param:<device>:<key>`.
 - `view:moving()` returns true while the view shows something else that moves, such as the gain reduction of a compressor, and the window then gets new scenes while the song plays. `view.redraw_every` is the time between the scenes, in milliseconds (30 by default, and 100 for the devices view).
 - `view:scene_key()` returns a string that says what the drawing of the view in a window shows, other than what the live values move. While the song plays, the window gets a new scene of the view only when the key changes. Notation gives the system of the playhead, and the session view gives the cells that the slots that play fill. `view.scene_roles` names the roles that the window must paint, e.g., `{ "playhead" }`.
@@ -366,7 +368,7 @@ The file manager is a kind of text buffer (`paw/views/files.lua`), with `paw.fil
 
 ## The status line
 
-`paw.statusline.setup` and `paw.statusline.component` change and add to the status line, a winbar and the tab line. See "The status line" in [The status line](status-line.md).
+`paw.statusline.setup` and `paw.status.component` change and add to the status line, a winbar and the tab line. See "The status line" in [The status line](status-line.md).
 
 ## The part column and the ruler
 

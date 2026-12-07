@@ -357,12 +357,12 @@ test("mixdiag: <leader>ma measures the mix without an error message", function()
   paw.ui.focus("arrange")
   synth("Pad", 0, 8, { volume = -6 })
   paw.flush()
-  local first = #paw.ui.messages + 1
+  local first = #paw.ui.messages() + 1
   T.keys("<leader>ma")
   settle()
   local errors = {}
-  for i = first, #paw.ui.messages do
-    if paw.ui.messages[i].level == "error" then errors[#errors + 1] = paw.ui.messages[i].text end
+  for i = first, #paw.ui.messages() do
+    if paw.ui.messages()[i].level == "error" then errors[#errors + 1] = paw.ui.messages()[i].text end
   end
   eq(table.concat(errors, "\n"), "", "no error message")
   mixdiag.clear()

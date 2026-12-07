@@ -8,7 +8,7 @@ local L = paw.layout
 
 local function screen(w, h) return table.concat(api.ui_snapshot(w or 160, h or 48), "\n") end
 local function last_message()
-  local m = paw.ui.messages[#paw.ui.messages]
+  local m = paw.ui.messages()[#paw.ui.messages()]
   return m and m.text or ""
 end
 

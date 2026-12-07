@@ -4,7 +4,7 @@ local api = paw.api
 
 --- The last message paw gave.
 local function said()
-  local m = paw.ui.messages[#paw.ui.messages]
+  local m = paw.ui.messages()[#paw.ui.messages()]
   return m and m.text or ""
 end
 
@@ -222,12 +222,12 @@ test("an armed audio lane with no input records nothing and says so", function()
   local part = duo()
   local room = paw.lanes.clip_lanes(part.id)[2]
   api.lane_set(room.id, { arm = { input = "none" } })
-  local messages = #paw.ui.messages
+  local messages = #paw.ui.messages()
   record_a_moment()
   eq(clips_by_lane(part), "Audio@0", "only the lane with an input records")
   local warned = false
-  for i = messages + 1, #paw.ui.messages do
-    warned = warned or paw.ui.messages[i].text == "Duo/Room has no input: I picks one"
+  for i = messages + 1, #paw.ui.messages() do
+    warned = warned or paw.ui.messages()[i].text == "Duo/Room has no input: I picks one"
   end
   eq(warned, true, "the message names the lane without an input")
 end)
@@ -263,12 +263,12 @@ test("a second armed MIDI lane says that it records nothing, at r and at R", fun
     "armed Keys/Keys 2 (MIDI from every port): it records nothing, Keys records MIDI into Keys/Notes, one lane at a time",
     "the second MIDI lane"
   )
-  local messages = #paw.ui.messages
+  local messages = #paw.ui.messages()
   record_a_moment()
   local warned = false
-  for i = messages + 1, #paw.ui.messages do
+  for i = messages + 1, #paw.ui.messages() do
     warned = warned
-      or paw.ui.messages[i].text
+      or paw.ui.messages()[i].text
         == "Keys/Keys 2 records nothing: Keys records MIDI into Keys/Notes, one lane at a time"
   end
   eq(warned, true, "R says which armed lane records nothing")
@@ -330,13 +330,13 @@ end)
 
 test("a project put in place with an audio input on a MIDI lane rests that arm and says so", function()
   T.start()
-  local messages = #paw.ui.messages
+  local messages = #paw.ui.messages()
   local part = add_lane(T.tone("Keys", 4).name, "midi", "Keys 2", { armed = true, input = "1" })
   eq(lanes(part), "Notes: Keys 2:", "the arm of the second MIDI lane is at rest")
   eq(part:get().heard.audio, nil, "the strip hears no audio")
   local warned = false
-  for i = messages + 1, #paw.ui.messages do
-    warned = warned or paw.ui.messages[i].text:find("Keys/Keys 2: lane Keys 2 records MIDI", 1, true) ~= nil
+  for i = messages + 1, #paw.ui.messages() do
+    warned = warned or paw.ui.messages()[i].text:find("Keys/Keys 2: lane Keys 2 records MIDI", 1, true) ~= nil
   end
   eq(warned, true, "a message names the lane whose arm is left out")
 end)

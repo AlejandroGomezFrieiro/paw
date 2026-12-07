@@ -32,7 +32,7 @@ local function be(s, at, n)
 end
 
 local function message()
-  local last = paw.ui.messages[#paw.ui.messages]
+  local last = paw.ui.messages()[#paw.ui.messages()]
   return last and last.text or ""
 end
 

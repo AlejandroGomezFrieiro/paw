@@ -7,7 +7,7 @@ local FILM = "Master needs audio with channels=6, and Surround gives channels=2,
 
 --- The last message paw gave.
 local function said()
-  local m = paw.ui.messages[#paw.ui.messages]
+  local m = paw.ui.messages()[#paw.ui.messages()]
   return m and m.text or ""
 end
 

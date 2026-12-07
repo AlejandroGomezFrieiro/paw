@@ -336,9 +336,9 @@ where
 
 /// The own time of the subproject of one block: its map, and where its
 /// beats are in the song.
-struct NestTime {
-    map: TempoMap,
-    timing: Timing,
+pub(crate) struct NestTime {
+    pub(crate) map: TempoMap,
+    pub(crate) timing: Timing,
     own_tempo: bool,
 }
 
@@ -366,7 +366,7 @@ thread_local! {
 
 impl NestTime {
     /// The own time of the subproject of block `clip`, or None.
-    fn of(p: &Project, clip: Id) -> Option<Rc<NestTime>> {
+    pub(crate) fn of(p: &Project, clip: Id) -> Option<Rc<NestTime>> {
         let c = p.clip(clip)?;
         let ClipContent::Nest { nest, offset, .. } = &c.content else {
             return None;

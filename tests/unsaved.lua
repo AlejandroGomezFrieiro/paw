@@ -4,7 +4,7 @@ local T = ...
 local test, eq, fresh = T.test, T.eq, T.fresh
 local api = paw.api
 
-local function said() return paw.ui.messages[#paw.ui.messages].text end
+local function said() return paw.ui.messages()[#paw.ui.messages()].text end
 
 --- A project that came from a MIDI file: it has notes, no file, and nothing
 --- in its undo history, so it is not "modified".
@@ -81,12 +81,12 @@ test(
     for _, way in ipairs(ways) do
       local path = imported()
       api.project_backup(copy, {})
-      local before = paw.ui.messages[#paw.ui.messages]
+      local before = paw.ui.messages()[#paw.ui.messages()]
       way.refuse(path)
       kept(way.name .. " leaves the work in place")
       if not way.quiet then
         eq(
-          paw.ui.messages[#paw.ui.messages] ~= before and said():find("unsaved work", 1, true) ~= nil,
+          paw.ui.messages()[#paw.ui.messages()] ~= before and said():find("unsaved work", 1, true) ~= nil,
           true,
           way.name .. " says why: " .. said()
         )

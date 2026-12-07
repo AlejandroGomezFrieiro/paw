@@ -40,6 +40,22 @@ local record schema
     "\""
   end
 
+  --- A row that the kernel draws.
+  enum Bar
+    "status"
+    "command"
+    "tabs"
+  end
+
+  enum BoundValue
+    "transport"
+    "clock"
+    "tempo"
+    "cpu"
+    "engine"
+    "take"
+  end
+
   --- How bad a diagnostic is: an error stops an apply.
   enum ChainSeverity
     "error"
@@ -172,6 +188,15 @@ local record schema
   enum LayoutDir
     "v"
     "h"
+  end
+
+  --- How important a message is. A level that Lua gives and that is not one
+  --- of these is `Info`.
+  enum Level
+    "debug"
+    "warn"
+    "error"
+    "info"
   end
 
   --- Where a mark sits in the cells of what it is on.
@@ -499,6 +524,14 @@ local record schema
     --- The line of the log for the key. A binding with no line (one that
     --- `.` does not repeat) leaves the name of the undo step as it is.
     log: string
+  end
+
+  --- A value that the kernel reads on each frame and formats itself.
+  record Bound
+    backend: string
+    buffer: integer
+    rate: number
+    value: BoundValue
   end
 
   --- What `paw.api.chain_apply` did.
@@ -844,6 +877,26 @@ local record schema
     start: number
   end
 
+  --- The command row as Lua describes it.
+  record CommandRow
+    --- The separator between two keys.
+    dot: string
+    ellipsis: string
+    --- The topic of `:help` of the view with the keys.
+    help: string
+    --- Insert mode with the key bar on: a message goes to the right end,
+    --- and the keys keep the rest.
+    insert: boolean
+    --- The key bar is on (`paw.opt.keybar`).
+    keybar: boolean
+    --- The keys worth knowing here. An entry with the key `?` goes last.
+    keys: {{string, string}}
+    --- How to see every message: `<key> or :messages`, or `:messages`.
+    messages: string
+    --- The keys typed so far that wait for more, or the register chosen.
+    pending: string
+  end
+
   --- What a composition did.
   record Composed
     --- For each window, in order: true when the kernel put its kept cells
@@ -1136,6 +1189,9 @@ local record schema
   record FrameWindow
     --- The highlight group that fills the window before its view draws.
     background: string
+    --- The kernel draws the window: a row along the bottom
+    --- (`crate::bars`).
+    bar: Bar
     --- The highlight group of the lines of a box.
     border: string
     --- What goes along the edge of the window, out of where its view
@@ -1154,6 +1210,8 @@ local record schema
     --- A text of all that the drawing of the window reads. A window
     --- without one is drawn in each frame.
     stamp: string
+    --- The title on the top line of a box.
+    title: string
     --- The view of the window.
     view: string
     w: integer
@@ -1418,6 +1476,8 @@ local record schema
     seat_open: integer
     --- The start of the runtime, after it loaded.
     startup: integer
+    --- The segments of the status row that Lua gives again at an interval, when they are due in a frame.
+    status: integer
     --- A timer of Lua that fired.
     timer: integer
     --- The reads of the vertical zoom of a window that Lua made (`view_zoom`).
@@ -1649,6 +1709,12 @@ local record schema
     most: number
   end
 
+  --- The two sides of a row of pieces, each with its separators.
+  record Line
+    left: {{string, string}}
+    right: {{string, string}}
+  end
+
   --- The values of one frame of what moves (`paw.api.live_frame`).
   record LiveFrame
     block: integer
@@ -1730,6 +1796,15 @@ local record schema
     at: integer
     insert: {SelectionMember}
     remove: integer
+  end
+
+  --- A message: its text, its level, when it came (`paw.api.now`, in
+  --- milliseconds) and its number, which counts from 1 and only goes up.
+  record Message
+    level: Level
+    serial: integer
+    text: string
+    time: number
   end
 
   --- A clip as a file holds it. Lua gives it to `paw.api.midi2_write`
@@ -2818,6 +2893,28 @@ local record schema
     tabline: boolean
   end
 
+  --- A segment of the status row as Lua gives it.
+  record SegmentIn
+    --- The value that the kernel formats on each frame, in place of the
+    --- pieces.
+    bind: Bound
+    --- Lua gives the pieces again at most each `every` milliseconds
+    --- between whole frames (`paw._kernel.status`), with the number `id`.
+    every: number
+    id: integer
+    --- The segment whose last piece is cut before any segment goes.
+    name: boolean
+    --- The text of the segment, or the last text that Lua gave for it.
+    pieces: {{string, string}}
+    --- A coloured label: one space separates it from the next segment.
+    pill: boolean
+    --- How late the segment goes when the row is too long: higher goes
+    --- first, 0 never.
+    rank: integer
+    --- The letter of the section that the segment is in.
+    section: string
+  end
+
   --- The range that grows with the cursor: its shape and its fixed end.
   record SelectionGrow
     col: number
@@ -2894,11 +2991,53 @@ local record schema
     target: integer
   end
 
+  --- The separators between segments: between two sections, between two
+  --- segments of one section, and the highlight group of both. An empty
+  --- separator is one space.
+  record Separators
+    component: string
+    section: string
+    style: string
+  end
+
   --- A time signature starting a bar at a beat.
   record SigChange
     beat: number
     den: integer
     num: integer
+  end
+
+  --- The characters of the bound values and of a cut text.
+  record StatusGlyphs
+    --- A cell filled from the bottom, one eighth to eight.
+    eighths: {string}
+    ellipsis: string
+    play: string
+    rec: string
+    stop: string
+  end
+
+  --- The status row as Lua describes it.
+  record StatusRowIn
+    glyphs: StatusGlyphs
+    left: {SegmentIn}
+    right: {SegmentIn}
+    separators: Separators
+    time: StatusTime
+  end
+
+  --- The time of the window with the keys, as `paw.time` and `paw.scope`
+  --- count it.
+  record StatusTime
+    --- The bars of the song before the first bar of the scope.
+    bar_offset: integer
+    --- The song's beat of beat 0 of the window's time.
+    origin: number
+    --- The block of the subproject with a time of its own that the window
+    --- counts in.
+    own: integer
+    --- The beats of the scope with time, in the window's beats.
+    span: {number, number}
   end
 
   --- The drawing of a surface and its boxes.
@@ -2931,6 +3070,18 @@ local record schema
     --- The row of the object (a line of a staff, a pitch), for the motions
     --- up and down.
     row: number
+  end
+
+  --- The tab line as Lua describes it.
+  record TabRowIn
+    --- The number of the current tab, from 1.
+    current: integer
+    --- What goes before the label of the current tab.
+    mark: string
+    --- The sections at the right end, as for the status row.
+    right: StatusRowIn
+    --- The label of each tab, in order.
+    tabs: {string}
   end
 
   --- One version of a lane's content: the clips that name it.
@@ -3271,6 +3422,8 @@ local record schema
     type AudioEditKind = AudioEditKind
     type AutoMode = AutoMode
     type AutoName = AutoName
+    type Bar = Bar
+    type BoundValue = BoundValue
     type ChainSeverity = ChainSeverity
     type ClipJobKind = ClipJobKind
     type ClipJobLanded = ClipJobLanded
@@ -3287,6 +3440,7 @@ local record schema
     type LaneShape = LaneShape
     type LaneTarget = LaneTarget
     type LayoutDir = LayoutDir
+    type Level = Level
     type MarkPlace = MarkPlace
     type MemberShape = MemberShape
     type MidiOutForm = MidiOutForm
@@ -3322,6 +3476,7 @@ local record schema
     type AutoPlace = AutoPlace
     type Bake = Bake
     type Binding = Binding
+    type Bound = Bound
     type ChainApplied = ChainApplied
     type ChainApplyOptions = ChainApplyOptions
     type ChainCheck = ChainCheck
@@ -3342,6 +3497,7 @@ local record schema
     type ClipLaneChanges = ClipLaneChanges
     type ClipTakes = ClipTakes
     type ClipWords = ClipWords
+    type CommandRow = CommandRow
     type Composed = Composed
     type Control = Control
     type ControlChanges = ControlChanges
@@ -3397,6 +3553,7 @@ local record schema
     type LayoutBar = LayoutBar
     type LayoutNode = LayoutNode
     type LayoutShare = LayoutShare
+    type Line = Line
     type LiveFrame = LiveFrame
     type Mark = Mark
     type MarkLayer = MarkLayer
@@ -3404,6 +3561,7 @@ local record schema
     type MediaFile = MediaFile
     type MediaFound = MediaFound
     type MemberSplice = MemberSplice
+    type Message = Message
     type Midi2Clip = Midi2Clip
     type MidiInput = MidiInput
     type MidiOutput = MidiOutput
@@ -3475,6 +3633,7 @@ local record schema
     type ScopeExportOptions = ScopeExportOptions
     type ScopeLevel = ScopeLevel
     type ScreenLayout = ScreenLayout
+    type SegmentIn = SegmentIn
     type SelectionGrow = SelectionGrow
     type SelectionHead = SelectionHead
     type SelectionMade = SelectionMade
@@ -3482,9 +3641,14 @@ local record schema
     type SelectionPlace = SelectionPlace
     type SelectionSet = SelectionSet
     type Send = Send
+    type Separators = Separators
     type SigChange = SigChange
+    type StatusGlyphs = StatusGlyphs
+    type StatusRowIn = StatusRowIn
+    type StatusTime = StatusTime
     type Surface = Surface
     type SurfaceBox = SurfaceBox
+    type TabRowIn = TabRowIn
     type Take = Take
     type TakeContent = TakeContent
     type TakeData = TakeData

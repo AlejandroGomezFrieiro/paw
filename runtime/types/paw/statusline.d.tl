@@ -2,6 +2,7 @@
 
 local type registry = require("paw.registry")
 local type contracts = require("paw.contracts")
+local type types = require("paw.types")
 local type Context = contracts.StatusContext
 local type Theme = contracts.StatusContext.Theme
 local type Component = contracts.StatusComponent
@@ -52,7 +53,9 @@ local record Segment is {Piece}
   pill: boolean
   name: boolean
   section: string
-  width: integer
+  bind: types.Bound
+  every: number
+  id: integer
 end
 local record Segments
   left: {Segment}
@@ -87,22 +90,26 @@ local record M
   type Line = Line
   type Extra = Extra
   type Stats = Stats
-  components: registry.Registry<Component>
   themes: {string: Theme}
   stats: Stats
   set_up: boolean
   config: function(): Config
-  component: function(name: string, spec: Component | ComponentFn): Component
+  record Status
+    components: registry.Registry<Component>
+    component: function(name: string, spec: Component | ComponentFn): Component
+  end
+  status: Status
   setup: function(opts?: Setup)
   reset: function()
   grid_text: function(grid: number): string
   offset_text: function(ticks: integer): string
   segments: function(width: integer, which?: string, extra?: Extra): Segments
-  stamp: function(width: integer, which?: string, extra?: Extra): string
   line: function(width: integer, which?: string, extra?: Extra): Line
+  describe: function(width: integer)
+  answer: function(ids: {integer})
   draw: function(buf: contracts.Buf, which?: string, y?: integer, extra?: Extra): Line
   winbar: function(view: string, focused: boolean): string
-  tabline: function(width: integer): {Piece}
+  tabline_row: function(width: integer): types.StatusRowIn
   tabline_always: function(): boolean
   customized: function(): boolean
   frontend: function(width?: integer): Line

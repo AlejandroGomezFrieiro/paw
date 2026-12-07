@@ -27,33 +27,7 @@
 --- `stop_gc`), `__layers_stop()` ends it and gives the buckets as text. Each
 --- probe costs a few hundred instructions: `__layers_cost()` gives the cost
 --- of one wrapped call, to take away `calls * cost` from a total.
-local ffi = require("ffi")
-local bit = require("bit")
-pcall(
-  ffi.cdef,
-  [[
-long syscall(long number, ...);
-long read(int fd, void *buf, unsigned long n);
-]]
-)
-
-local function open_counter()
-  local attr = ffi.new("uint8_t[128]")
-  ffi.cast("uint32_t*", attr)[1] = 128
-  ffi.cast("uint64_t*", attr)[1] = 1
-  ffi.cast("uint64_t*", attr)[5] = bit.lshift(1, 5) + bit.lshift(1, 6)
-  local no = ffi.new("long", -1)
-  local fd = tonumber(ffi.C.syscall(298, attr, ffi.new("long", 0), no, no, ffi.new("long", 0)))
-  assert(fd >= 0, "perf_event_open failed: kernel.perf_event_paranoid must be 2 or less")
-  return fd
-end
-
-local fd = open_counter()
-local buf = ffi.new("uint64_t[1]")
-local function now()
-  ffi.C.read(fd, buf, 8)
-  return tonumber(buf[0])
-end
+local now = dofile("bench/profile/counter.lua")
 local count = collectgarbage
 
 local on = false

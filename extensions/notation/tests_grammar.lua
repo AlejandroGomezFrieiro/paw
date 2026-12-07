@@ -217,7 +217,7 @@ test("grammar: ! in a build without processes says so, and its named filters sti
   keys("!ib<C-u>tac<CR>")
   eq(written(view), "h C4 e D4 s E4 s F4 qr | R", "nothing changes")
   eq(
-    paw.ui.messages[#paw.ui.messages].text:find("! with a shell command needs processes", 1, true) ~= nil,
+    paw.ui.messages()[#paw.ui.messages()].text:find("! with a shell command needs processes", 1, true) ~= nil,
     true,
     "and the message names ! and processes"
   )

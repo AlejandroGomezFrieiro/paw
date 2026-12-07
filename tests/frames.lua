@@ -151,39 +151,119 @@ test("frames: what is drawn over a live part stays over it", function()
   )
 end)
 
-test("frames: between whole frames the status line is drawn again only when a component may have moved", function()
+--- A screen of one view in which nothing moves, so that the kernel draws
+--- each live part itself: the status line and the command line. The work
+--- in slices that a new project starts is over. The status line holds only
+--- values that the kernel formats, and one component that runs at a whole
+--- frame.
+local function still_screen()
   T.fresh()
-  local W, H = 120, 40
-  local calls = { still = 0, plain = 0 }
-  paw.statusline.component("frames_still", {
-    still = true,
-    fn = function()
-      calls.still = calls.still + 1
-      return "S"
-    end,
-  })
+  paw.statusline.setup({ sections = { a = { "mode" }, c = { "transport", "clock", "tempo" }, x = {} } })
+  paw.ui.view("frames_still", { still = true, render = function(_, buf) buf:text(0, 0, "still") end })
+  local L = require("paw.layout")
+  T.after(function()
+    paw.transport.stop()
+    paw.statusline.reset()
+    L.restore({ { layout = L.default_tree() } })
+    paw.ui.views:remove("frames_still")
+  end)
+  L.restore({ { layout = "frames_still" } })
+  T.advance_until(function() return #paw.slices.running() == 0 end, "the work in slices of the new project", 1000)
+end
+
+--- Play the song, and draw the first frame of the new layout: the windows
+--- that it gave a new size hear so in a turn of their own.
+local function play_settled()
+  paw.transport.play()
+  api.ui_ticks(1)
+  T.settle()
+end
+
+test("frames: while the song plays, the frames of a screen that the kernel draws call no Lua", function()
+  still_screen()
+  play_settled()
+  local before = api.ui_frames()
+  local calls = api.ui_ticks(30)
+  local after = api.ui_frames()
+  eq(
+    { calls.render_live, calls.timer, calls.render, calls.status },
+    { 0, 0, 0, 0 },
+    "no frame of Lua, no timer and no status component asked again"
+  )
+  eq(after.live - before.live, 30, "30 frames of the live parts")
+  eq(
+    after.live - before.live - (after.unchanged - before.unchanged) > 0,
+    true,
+    "the playhead's place moves on the line"
+  )
+end)
+
+test("frames: a component of the status line or the tab line runs as its update says while the song plays", function()
+  local calls = { events = 0, stopped = 0, every = 0 }
+  local updates = { events = "events", stopped = "stopped", every = { every = 100 } }
+  for name, update in pairs(updates) do
+    paw.status.component("frames_" .. name, {
+      update = update,
+      fn = function()
+        calls[name] = calls[name] + 1
+        return name
+      end,
+    })
+  end
   T.after(function()
     paw.statusline.reset()
-    paw.statusline.components:remove("frames_still")
+    for name in pairs(updates) do
+      paw.status.components:remove("frames_" .. name)
+    end
   end)
-  paw.statusline.setup({ sections = { a = { "frames_still", "transport" } } })
-  api.ui_frame_snapshot(W, H)
-  local n = calls.still
-  eq(api.ui_frame_snapshot(W, H, true) ~= nil, true, "a frame of what moves")
-  eq(calls.still, n, "nothing moved: the line keeps its cells")
-  paw.transport.position = 3
-  api.ui_frame_snapshot(W, H, true)
-  eq(calls.still, n + 1, "the playhead moved: the line is drawn again")
-  -- A component that says nothing of when it changes runs on each frame.
-  local function plain()
-    calls.plain = calls.plain + 1
-    return "P"
+  local three = { "frames_events", "frames_stopped", "frames_every" }
+  local rows = {
+    { "the status line", { sections = { a = three } } },
+    { "the tab line", { sections = { a = {} }, tabline = { always = true, sections = { z = three } } } },
+  }
+  for _, row in ipairs(rows) do
+    local where, config = row[1], row[2]
+    still_screen()
+    paw.statusline.setup(config)
+    play_settled()
+    calls = { events = 0, stopped = 0, every = 0 }
+    api.ui_ticks(30)
+    eq(calls.events, 1, where .. ", events: the whole frame before the frames of what moves")
+    eq(calls.stopped, 0, where .. ", stopped: never while the song plays")
+    eq(
+      calls.every >= 4,
+      true,
+      where .. ", every 100 ms: asked again in the frames of half a second, " .. calls.every .. " times"
+    )
+    paw.transport.stop()
   end
-  paw.statusline.setup({ sections = { a = { "frames_still", plain } } })
-  api.ui_frame_snapshot(W, H)
-  local p = calls.plain
-  api.ui_frame_snapshot(W, H, true)
-  eq(calls.plain, p + 1, "drawn again with nothing moved")
+end)
+
+test("frames: a status line component with an update that is not possible is refused", function()
+  local rows = {
+    { "never", "update is" },
+    { { every = math.huge }, "every is a number of milliseconds from 1 to 86400000, not inf" },
+    { { every = 0 }, "not 0" },
+    { { every = -5 }, "not %-5" },
+    { { every = "often" }, "not often" },
+  }
+  for _, row in ipairs(rows) do
+    T.fails(function()
+      paw.status.component("frames_wrong", { update = row[1], fn = function() return "x" end })
+    end, row[2], "update " .. paw.inspect(row[1]))
+  end
+  eq(paw.status.components:get("frames_wrong"), nil, "none is added")
+end)
+
+test("frames: a status line component with an option that is gone says what to give in its place", function()
+  T.after(function() paw.status.components:remove("frames_old") end)
+  paw.status.component("frames_old", { still = true, fn = function() return "x" end })
+  eq(
+    paw.ui.message.text,
+    'paw.status.component("frames_old"): `still` is gone, give `update = "events"` (the default) in its place',
+    "the message"
+  )
+  eq(paw.ui.message.level, "warn", "a warning")
 end)
 
 test("frames: a meter is drawn again exactly when a cell of it changes", function()
@@ -214,32 +294,34 @@ test("frames: a meter is drawn again exactly when a cell of it changes", functio
   end
 end)
 
-test("frames: after an audition with the song stopped, the last frame shows the meter it lit at rest", function()
-  -- The terminal's ticker, as when a terminal is attached: each frame of
-  -- what moves is drawn as the terminal draws it.
+test("frames: after an audition with the song stopped, the frames go on until the meter it lit is at rest", function()
   T.fresh()
   local t = T.tone("Lead", 4)
+  local before = api.ui_frames().live
+  t:play_note("A3", 100, 180)
+  api.ui_ticks(600)
+  local ticks = api.ui_frames().live - before
+  eq(ticks > 0 and ticks < 600, true, "frames of what moves, then none: " .. ticks)
+  eq(paw.ui.active(), false, "nothing moves")
   local W, H = 120, 40
-  local was = paw.opt.fps
-  local attached, redraw = api.ui_attached, api.ui_redraw_live
-  local frames, last = 0, nil
-  T.after(function()
-    api.ui_attached, api.ui_redraw_live, paw.opt.fps = attached, redraw, was
-  end)
-  paw.opt.fps = 60
-  api.ui_frame_snapshot(W, H)
-  api.ui_attached = function() return true end
-  api.ui_redraw_live = function()
-    frames = frames + 1
-    last = api.ui_frame_snapshot(W, H, true) or last
+  local last = api.ui_frame_snapshot(W, H)
+  local lives = 0
+  local function live_frame()
+    local frame = api.ui_frame_snapshot(W, H, true)
+    if frame then
+      last, lives = frame, lives + 1
+    end
   end
   t:play_note("A3", 100, 180)
-  T.advance_until(function() return not paw.ui.active() end, "the frames of the audition to end", 5000)
-  eq(frames > 0, true, "frames of what moves")
-  api.ui_attached = attached
+  T.advance_until(function()
+    live_frame()
+    return not paw.ui.active()
+  end, "the meter that the second audition lit to fall to rest", 5000)
+  live_frame()
+  eq(lives > 1, true, "frames of the live parts while the meter falls")
   local whole = api.ui_frame_snapshot(W, H)
   for row = 1, H do
-    eq(last.cells[row], whole.cells[row], "row " .. row .. ": the last frame is the meter at rest")
+    eq(last.cells[row], whole.cells[row], "row " .. row .. ": the last frame of the live parts is the meter at rest")
   end
 end)
 
@@ -390,9 +472,9 @@ test(
     local calls = T.input("j")
     eq(calls.render, 1, "one frame")
     eq(
-      calls.render_view - 2,
+      calls.render_view,
       1,
-      "the piano roll draws, the arrange view and the mixer keep their cells (the status line and the command line have no stamp)"
+      "the piano roll draws, the arrange view and the mixer keep their cells, and the kernel draws the status line and the command line"
     )
     local L = require("paw.layout")
     for _, win in ipairs(L.windows(paw.ui.layout)) do
@@ -400,9 +482,57 @@ test(
     end
     T.input("j")
     calls = T.input("j")
-    eq(calls.render_view - 2, 1, "the piano roll draws, and the arrange view that follows its time keeps its cells")
+    eq(calls.render_view, 1, "the piano roll draws, and the arrange view that follows its time keeps its cells")
   end
 )
+
+test("frames: a key in a box over three windows draws only that box", function()
+  local rows = {
+    {
+      "a float",
+      function()
+        local lines = {}
+        for i = 1, 80 do
+          lines[i] = "line " .. i
+        end
+        paw.ui.page("Lines", lines, { width = 40, height = 12 })
+      end,
+      "j",
+    },
+    {
+      "a menu over a menu",
+      function()
+        local run = function() end
+        paw.ui.menu({
+          { label = "Colour", items = { { label = "Coral", run = run }, { label = "Teal", run = run } } },
+          { label = "Mute", run = run },
+        }, { x = 30, y = 10 })
+        T.input("l")
+      end,
+      "j",
+    },
+  }
+  --- The kernel calls of the second press of `key`. The first press draws
+  --- each window once with the box open and keeps its cells, so the second
+  --- shows what one key in the box costs.
+  local function second_press(key)
+    T.input(key)
+    return T.input(key)
+  end
+  T.after(function() T.keys("<Esc><Esc>") end)
+  for _, row in ipairs(rows) do
+    local what, open, key = row[1], row[2], row[3]
+    roll_between_others()
+    open()
+    local calls = second_press(key)
+    eq(
+      calls.render_view,
+      1,
+      what .. ": the box with the keys draws, and the kernel keeps the windows and boxes under it"
+    )
+    T.keys("<Esc><Esc>")
+  end
+end)
 
 test("frames: a kept window and its playhead show what a frame drawn whole shows", function()
   roll_between_others()

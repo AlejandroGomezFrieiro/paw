@@ -98,9 +98,10 @@ function M.saw(ctx, name) return (ctx.events[name] or 0) > 0 end
 --- Whether a message containing `text` was shown since the step began.
 function M.said(ctx, text)
   -- From the newest back to the last one there was when the step began.
-  for i = #paw.ui.messages, 1, -1 do
-    local message = paw.ui.messages[i]
-    if message == ctx.messages then return false end
+  local messages = paw.ui.messages()
+  for i = #messages, 1, -1 do
+    local message = messages[i]
+    if ctx.messages and message.serial <= ctx.messages.serial then return false end
     if message.text:find(text, 1, true) then return true end
   end
   return false

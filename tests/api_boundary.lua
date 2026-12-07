@@ -57,6 +57,10 @@ local SHAPES = {
   audio_test_device = { restore = function() api.audio_test_device({}) end },
   midi_test_ports = { restore = function() api.midi_test_ports({}) end },
   timer_start = { restore = function(id) api.timer_stop(id) end },
+  ui_fps = { restore = function() api.ui_fps(paw.opt.fps) end },
+  message_time = { restore = function() api.message_time(paw.opt.message_time) end },
+  ui_live_lua = { restore = function() api.ui_live_lua(true) end },
+  ui_listening = { restore = function() api.ui_listening(false) end },
   sock_listen = { restore = function(id) api.sock_close(id) end },
   measure_start = { restore = function(id) api.measure_cancel(id) end },
   engine_hold = { restore = function(_, args) api.engine_hold(args[1], nil) end },
@@ -307,12 +311,12 @@ end
 T.test("each paw.api function given wrong arguments gives an error that names it, and no crash", function()
   saved.caps, saved.apart = api.ui_caps(), api.load_apart(false)
   api.load_apart(saved.apart)
-  local said = #paw.ui.messages
+  local said = #paw.ui.messages()
   T.after(function()
     -- What the calls said: the list of messages keeps 500 at most, and
     -- tests after this one count what is added to it.
-    for i = #paw.ui.messages, said + 1, -1 do
-      paw.ui.messages[i] = nil
+    for i = #paw.ui.messages(), said + 1, -1 do
+      paw.ui.messages()[i] = nil
     end
     T.fresh()
   end)
