@@ -61,7 +61,7 @@ fn send_places(graph: &Value) -> HashMap<u64, usize> {
     let nodes = graph.get("nodes").and_then(Value::as_array).map(Vec::as_slice).unwrap_or_default();
     nodes
         .iter()
-        .filter(|node| node.get("level").is_some())
+        .filter(|node| node.get("level").is_some_and(|level| !level.is_null()))
         .filter_map(|node| node.get("id").and_then(Value::as_u64))
         .zip(1..)
         .collect()

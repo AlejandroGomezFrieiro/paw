@@ -909,6 +909,7 @@ test(":mod adds an LFO, gm links it, ] in the inspector deepens the link, and :m
   paw.ui.focus("inspector")
   keys("ggj")
   keys("]")
+  T.advance(paw.opt.timeoutlen)
   T.near(root_of(t).links[1].depth, 0.30, 1e-9, "] on the row of the parameter deepens its one link by 5 %")
   keys("u")
   T.near(root_of(t).links[1].depth, 0.25, 1e-9, "one u takes the depth back")
