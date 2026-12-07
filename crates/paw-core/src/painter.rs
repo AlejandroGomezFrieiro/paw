@@ -1,28 +1,35 @@
 //! The painter of the rows of the arrange view (ADR 0140): Rust draws the
-//! head of the row of a part from the description that Lua gives once
-//! (`paw.view.define`) and the model, and keeps the cells of each row
-//! that it drew while what the row shows stays the same.
+//! head and the timeline of the row of a part from the description that
+//! Lua gives once (`paw.view.define`) and the model, and keeps the cells
+//! of each row that it drew while what the row shows stays the same.
 //!
-//! The painter draws what the default head of the Lua runtime draws, cell
-//! for cell. It declines a row that shows something that it cannot draw
-//! yet: then Lua draws the row.
+//! The painter draws what the default head and the timeline of the Lua
+//! runtime draw, cell for cell. It declines a row that shows something
+//! that it cannot draw yet: then Lua draws the row.
 
+mod body;
+mod canvas;
+mod clip;
 mod head;
 #[cfg(test)]
 mod tests;
+mod time;
+mod wave;
 
 use std::collections::hash_map::Entry;
 use std::collections::{HashMap, HashSet};
 
 use paw_scene::cells::{Cells, Style};
-use paw_scene::description::ViewDescription;
+use paw_scene::description::{ViewDescription, WaveScale};
 use thiserror::Error;
 
 use crate::model::Id;
 use crate::model::graph::Role;
 use crate::session::Session;
 
+pub(crate) use body::{BodyRow, Member, Timeline};
 pub(crate) use head::{Curves, Flags, HeadFacts, HeadPaint, Inputs};
+pub(crate) use time::TimeAxis;
 
 /// Why the painter does not draw a row: Lua draws it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Error)]
@@ -53,6 +60,30 @@ pub(crate) enum Decline {
     InputLine,
     #[error("a color whose highlight group is not set")]
     NoHue,
+    #[error("a group of parts")]
+    Group,
+    #[error("a window with time folds or folded blocks")]
+    Folds,
+    #[error("a window of a subproject")]
+    Nested,
+    #[error("a layer of an extension over the clips")]
+    Layers,
+    #[error("a part that a subproject shows in place")]
+    InPlace,
+    #[error("a take being made")]
+    Recording,
+    #[error("the volume curve of the cursor's part")]
+    Curve,
+    #[error("a clip of a kind that the painter does not draw")]
+    ClipKind,
+    #[error("a clip with modifiers")]
+    Modifiers,
+    #[error("a clip that is stretched or shifted in pitch")]
+    Stretched,
+    #[error("a waveform in pixels")]
+    Pixels,
+    #[error("a clip whose sound is being made again")]
+    Stretching,
 }
 
 /// The glyphs and the colors of the description of the arrange view.
@@ -65,7 +96,23 @@ pub(crate) struct Look {
     pub out: String,
     pub send: String,
     pub ellipsis: String,
+    pub bar: String,
+    pub beat: String,
+    pub scope_end: String,
+    pub clip_start: String,
+    pub step: String,
+    pub tick: String,
+    pub muted: String,
+    pub link: String,
+    pub full: String,
+    pub upper: String,
+    pub lower: String,
+    pub peak: String,
+    /// The eight blocks from the lowest.
+    pub eighths: Vec<String>,
     pub hues: Vec<String>,
+    pub ascii: bool,
+    pub wave_scale: WaveScale,
 }
 
 impl Look {
@@ -87,8 +134,28 @@ impl Look {
             out: glyph("out")?,
             send: glyph("send")?,
             ellipsis: glyph("ellipsis")?,
+            bar: glyph("bar")?,
+            beat: glyph("beat")?,
+            scope_end: glyph("scope_end")?,
+            clip_start: glyph("clip_start")?,
+            step: glyph("step")?,
+            tick: glyph("tick")?,
+            muted: glyph("muted")?,
+            link: glyph("link")?,
+            full: glyph("full")?,
+            upper: glyph("upper")?,
+            lower: glyph("lower")?,
+            peak: glyph("peak")?,
+            eighths: eighths(&glyph("eighths")?)?,
             hues: description.hues.clone(),
+            ascii: description.ascii,
+            wave_scale: description.wave_scale,
         })
+    }
+
+    /// The block of `n` eighths of a cell, from 1 to 8.
+    fn eighth(&self, n: i32) -> &str {
+        usize::try_from(n - 1).ok().and_then(|i| self.eighths.get(i)).map_or(" ", String::as_str)
     }
 
     /// The color of a part with the color `own` at place `index` (from
@@ -101,15 +168,21 @@ impl Look {
     }
 }
 
+/// The eight blocks of `text`, one character each.
+fn eighths(text: &str) -> Result<Vec<String>, Decline> {
+    let blocks: Vec<String> = text.chars().map(String::from).collect();
+    if blocks.len() == 8 { Ok(blocks) } else { Err(Decline::NoLook) }
+}
+
 /// Whether `text` is a color as `#rrggbb`.
 fn is_colour(text: &str) -> bool {
     text.len() == 7 && text.starts_with('#') && text[1..].chars().all(|c| c.is_ascii_hexdigit())
 }
 
-/// The name of the highlight group of the color `colour` itself (`fg` of
-/// `paw.draw.hue`).
-fn hue_fg(colour: &str) -> String {
-    format!("Hue_fg_{}", &colour[1..])
+/// The name of the highlight group `name` of the shades of the color
+/// `colour` (`paw.draw.hue`): `fg` is the color itself.
+fn hue(name: &str, colour: &str) -> String {
+    format!("Hue_{name}_{}", &colour[1..])
 }
 
 /// A row of a part that a window shows: the part, its lines, whether the
@@ -122,11 +195,10 @@ pub(crate) struct HeadRow {
     pub fold: bool,
 }
 
-/// What the painter reads besides the row: the model, the look and its
+/// What the painter reads besides the row and the model: the look and its
 /// revision, the color mode, and the styles of the highlight groups by
 /// name.
 pub(crate) struct Sources<'a> {
-    pub session: &'a Session,
     pub look: &'a Look,
     pub look_revision: u64,
     /// The colors of the theme in 24 bits, whatever the terminal shows.
@@ -165,16 +237,21 @@ const KEEP: usize = 1024;
 #[derive(Default)]
 pub(crate) struct RowPainter {
     kept: HashMap<Place, (Stamp, Cells)>,
+    bodies: HashMap<Place, (body::Stamp, Cells)>,
     /// The parts whose meter holds a peak that Lua draws.
     held: HashSet<Id>,
-    /// How many rows it drew, and did not take from the kept rows.
+    /// How many heads it drew, and did not take from the kept rows.
     pub drawn: u64,
+    /// How many timelines of rows it drew, and did not take from the kept
+    /// rows.
+    pub bodies_drawn: u64,
 }
 
 impl RowPainter {
     /// Forget each kept row: a highlight group changed.
     pub(crate) fn forget(&mut self) {
         self.kept.clear();
+        self.bodies.clear();
     }
 
     /// Whether the meter of `part` holds a peak, which Lua keeps and
@@ -193,8 +270,7 @@ impl RowPainter {
     /// # Errors
     ///
     /// The row shows what the painter cannot draw.
-    pub(crate) fn head(&mut self, row: HeadRow, width: u16, sources: &Sources) -> Result<&Cells, Decline> {
-        let session = sources.session;
+    pub(crate) fn head(&mut self, row: HeadRow, width: u16, session: &Session, sources: &Sources) -> Result<&Cells, Decline> {
         let project = &session.doc.project;
         let part = project.part(row.part).ok_or(Decline::NoPart)?;
         let (left, right) = session.meter(row.part);
@@ -233,12 +309,13 @@ impl RowPainter {
     }
 }
 
-/// What the head of `part` shows, at place `index` of the part list.
+/// The color of `part` at place `index` of the part list, when the
+/// painter draws its row.
 ///
 /// # Errors
 ///
 /// The part is one that the painter cannot draw.
-fn facts(session: &Session, part: &crate::model::Part, index: usize, sources: &Sources) -> Result<HeadFacts, Decline> {
+fn colour_of<'a>(session: &Session, part: &'a crate::model::Part, index: usize, sources: &'a Sources) -> Result<&'a str, Decline> {
     let project = &session.doc.project;
     let id = part.id();
     if id == project.master.id() {
@@ -260,10 +337,21 @@ fn facts(session: &Session, part: &crate::model::Part, index: usize, sources: &S
         return Err(Decline::Return);
     }
     let colour = sources.look.colour(part.color.as_deref(), index);
-    let hue = hue_fg(colour);
-    if !(sources.known)(&hue) {
+    if !(sources.known)(&hue("fg", colour)) {
         return Err(Decline::NoHue);
     }
+    Ok(colour)
+}
+
+/// What the head of `part` shows, at place `index` of the part list.
+///
+/// # Errors
+///
+/// The part is one that the painter cannot draw.
+fn facts(session: &Session, part: &crate::model::Part, index: usize, sources: &Sources) -> Result<HeadFacts, Decline> {
+    let project = &session.doc.project;
+    let id = part.id();
+    let hue = hue("fg", colour_of(session, part, index, sources)?);
     let name_of = |to: Id| project.part(to).map(|t| t.name.clone());
     let lanes: Vec<_> = part.curve_lanes().collect();
     Ok(HeadFacts {
