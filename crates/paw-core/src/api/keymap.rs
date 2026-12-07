@@ -10,8 +10,8 @@ use serde::Serialize;
 use serde_json::json;
 
 use crate::keymap::{
-    Action, Binding, BindingId, CursorPlace, Done, Filled, Level, Mode, Native, Operator, Origin, Region, RegionKind, Said, Target,
-    Typing, part_of, parts_words, set_part, settle,
+    Action, Binding, BindingId, Change, CursorPlace, Done, Level, Mode, Native, Operator, Origin, Region, RegionKind, Repeat, Said,
+    Target, Typing, part_of, parts_words, set_part, settle,
 };
 use crate::model::Id;
 use crate::view_state::{AutoName, AutoPlace, Cursor, SeatId, beat_of};
@@ -67,6 +67,9 @@ pub(crate) struct Operate {
     pub count: Option<u32>,
     /// The count typed after the operator.
     pub motion_count: Option<u32>,
+    /// The register that `"` named before the operator.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub register: Option<String>,
     /// Each key of the command, as `.` types them again.
     pub keys: Vec<String>,
     pub region: Region,
@@ -132,22 +135,35 @@ pub(crate) fn operate(sh: &Shared, operator: &Binding, target: &Target, typing: 
     let on_master = native.master.is_some() && native.master == cursor.part;
     match operator.operator() {
         Some(builtin) if region.kind == RegionKind::Line && region.r0 <= len && !on_master => {
-            Operation::Done(on_parts(sh, builtin, operator, region, &native, cursor, typing.keys_typed(key)))
+            let acting = Acting { builtin, binding: operator, register: typing.register.as_deref(), keys: typing.keys_typed(key) };
+            Operation::Done(on_parts(sh, &acting, region, &native, cursor))
         }
         _ => Operation::Lua(Operate {
             operator: operator.id,
             count: typing.operator.as_ref().and_then(|waiting| waiting.count),
             motion_count: typing.count,
+            register: typing.register.clone(),
             keys: typing.keys_typed(key),
             region,
         }),
     }
 }
 
+/// A built-in operator as it acts: its binding, the register that `"`
+/// named and the keys of the command.
+struct Acting<'a> {
+    builtin: Operator,
+    binding: &'a Binding,
+    register: Option<&'a str>,
+    keys: Vec<String>,
+}
+
 /// Delete or yank the whole parts of `region`: the parts go to the
 /// register as snapshots, the cursor goes to the first row of the region,
-/// and after a delete to the part that takes its place.
-fn on_parts(sh: &Shared, builtin: Operator, binding: &Binding, region: Region, native: &Native, cursor: Cursor, keys: Vec<String>) -> Done {
+/// and after a delete to the part that takes its place. A delete becomes
+/// the change that `.` does again.
+fn on_parts(sh: &Shared, acting: &Acting, region: Region, native: &Native, cursor: Cursor) -> Done {
+    let Acting { builtin, binding, register, .. } = *acting;
     let parts = region.parts(&native.rows).to_vec();
     let mut at = cursor;
     if let Some(&first) = parts.first()
@@ -168,24 +184,23 @@ fn on_parts(sh: &Shared, builtin: Operator, binding: &Binding, region: Region, n
         Err(err) => return Done { message: Some(Said { text: format!("{err:#}"), level: Level::Warn }), ..Done::default() },
     };
     let message = Some(Said { text: format!("{} {}", builtin.verb(), parts_words(&names)), level: Level::Info });
-    let register = Some(Filled { value: json!({ "kind": "parts", "parts": snapshots }), yank: builtin == Operator::Yank });
-    if builtin == Operator::Yank {
-        return Done { register, message, ..Done::default() };
-    }
     let seat = sh.view_state.borrow().seat();
-    sh.keymap.borrow_mut().seats.forget_parts(seat, &parts);
+    let mut keymap = sh.keymap.borrow_mut();
+    keymap.seats.registers(seat).set(json!({ "kind": "parts", "parts": snapshots }), register, builtin == Operator::Yank);
+    if builtin == Operator::Yank {
+        return Done { message, ..Done::default() };
+    }
+    keymap.seats.forget_parts(seat, &parts);
+    if binding.joins.repeats == Repeat::Atom {
+        keymap.seats.registers(seat).set_change(Change::Keys { keys: acting.keys.clone() });
+    }
+    drop(keymap);
     let left: Vec<Id> = native.parts.iter().copied().filter(|part| !parts.contains(part)).collect();
     if let Some(part) = settle(region.r0, &left).or(native.master) {
         set_part(&mut at, part);
         super::view_state::put_cursor(sh, at);
     }
-    let repeats = binding.joins.repeats == crate::keymap::Repeat::Atom;
-    Done {
-        register,
-        change: repeats.then_some(keys),
-        edited: Some(AutoPlace { beat: beat_of(at.tick), part: at.part }),
-        message,
-    }
+    Done { edited: Some(AutoPlace { beat: beat_of(at.tick), part: at.part }), message }
 }
 
 /// The snapshots and the names of `parts`, which a delete then takes
@@ -284,8 +299,7 @@ functions! {
         Ok(sh.keymap.borrow_mut().seats.take_typing(seat))
     }
     /// Take what the commands that the kernel ran for the seat whose turn
-    /// it is left to Lua, oldest first: the registers that they filled,
-    /// the keys that `.` types again, the places of the change list and
+    /// it is left to Lua, oldest first: the places of the change list and
     /// their messages.
     fn keymap_done_take(_, sh) -> Vec<Done> {
         let seat = sh.view_state.borrow().seat();

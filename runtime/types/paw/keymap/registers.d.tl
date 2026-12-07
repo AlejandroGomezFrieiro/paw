@@ -6,10 +6,11 @@ end
 local record Macro is Register
   keys: string
 end
+local type Registers = {string: Register}
 local record M
   type Register = Register
   type Macro = Macro
-  registers: {string: Register}
+  registers: Registers
   replay: function(keys: string): boolean
   setreg: function(value: Register, name?: string, yank?: boolean)
   getreg: function(name?: string): Register

@@ -117,6 +117,7 @@ entries! {
     SeatClose seat_close "A terminal or a connection that leaves its seat.";
     Key key "A key that a terminal sent.";
     Operator operator "An operator of Lua, or one that the kernel cannot run, on the region that the kernel found.";
+    Replay replay "The keys of a macro or of `.` from the first one that the kernel cannot take.";
     PickMoved pick_moved "The selection of a picker that hears its moves went to another line, on a key that the kernel read.";
     Paste paste "Text pasted into a terminal.";
     Mouse mouse "A click, a drag or a scroll of the mouse.";

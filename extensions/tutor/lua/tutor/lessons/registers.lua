@@ -76,10 +76,10 @@ moves the old items later instead.]],
     {
       say = "The cursor is on the hook. Press `yic` to yank (copy) the clip.",
       keys = { "yic" },
-      start = function(ctx) ctx.before = paw.keymap.getreg() end,
-      check = function(ctx)
+      start = function(_, look) look.clear_register() end,
+      check = function(_, look)
         local r = paw.keymap.getreg()
-        return r ~= ctx.before and r and r.kind == "range" and paw.keymap.getreg("0") == r
+        return r and r.kind == "range" and look.same(paw.keymap.getreg("0"), r)
       end,
       done = "The hook is in the unnamed register, and also in register 0, which keeps the last yank.",
     },
@@ -98,10 +98,10 @@ moves the old items later instead.]],
     {
       say = 'Named registers keep more than one item. Press `j` to go to Bass and `0` to go to its start. Press `"ayic` to yank clip A into register a.',
       keys = { "j", "0", '"ayic' },
-      start = function(ctx) ctx.before = paw.keymap.getreg("a") end,
-      check = function(ctx)
+      start = function(_, look) look.clear_register("a") end,
+      check = function()
         local r = paw.keymap.getreg("a")
-        return r and r ~= ctx.before and r.kind == "range" and r.rows[1] and r.rows[1][1] and r.rows[1][1].name == "A"
+        return r and r.kind == "range" and r.rows[1] and r.rows[1][1] and r.rows[1][1].name == "A"
       end,
       done = "Register a contains A.",
       hint = '`"` is the double quote key. Press `"`, then `a`, then `yic`.',
@@ -109,10 +109,10 @@ moves the old items later instead.]],
     {
       say = 'Press `w` to go to B. Press `"byic` to yank it into register b.',
       keys = { "w", '"byic' },
-      start = function(ctx) ctx.before = paw.keymap.getreg("b") end,
-      check = function(ctx)
+      start = function(_, look) look.clear_register("b") end,
+      check = function()
         local r = paw.keymap.getreg("b")
-        return r and r ~= ctx.before and r.kind == "range" and r.rows[1] and r.rows[1][1] and r.rows[1][1].name == "B"
+        return r and r.kind == "range" and r.rows[1] and r.rows[1][1] and r.rows[1][1].name == "B"
       end,
       done = "Register b contains B.",
     },
@@ -145,10 +145,10 @@ moves the old items later instead.]],
     {
       say = "Type the change. `vic` selects the clip, and `12<C-a>` moves its notes up one octave. `w` goes to the next clip, and then `q` stops the recording.",
       keys = { "vic", "12<C-a>", "w", "q" },
-      start = function(ctx) ctx.before = paw.keymap.registers.q end,
-      check = function(ctx)
+      start = function(_, look) look.clear_register("q") end,
+      check = function()
         local r = paw.keymap.registers.q
-        return paw.keymap.recording() == nil and r ~= ctx.before and r and r.kind == "keys" and r.keys == "vic12<C-a>w"
+        return paw.keymap.recording() == nil and r and r.kind == "keys" and r.keys == "vic12<C-a>w"
       end,
       done = "The first hook went up one octave while you recorded, and register q contains `vic12<C-a>w`.",
       hint = "Without the selection, `<C-a>` on a part moves the fader. If the result is wrong, press `u` to undo the change, and `qq` to record again.",

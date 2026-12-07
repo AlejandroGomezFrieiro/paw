@@ -31,7 +31,6 @@ local record MapOptions
   nowait: boolean
   role: string
   char: boolean
-  record: boolean
   prompt: boolean
   hint: boolean
   order: number
@@ -61,7 +60,6 @@ local record Map
   nowait: boolean
   role: string
   char: boolean
-  record: boolean
   prompt: boolean
   hint: boolean
   order: number
@@ -191,6 +189,7 @@ local record M
   on_next_key: function(fn: function())
   reader: function(): string
   dispatch: function(key: string)
+  replay_kernel: function(keys: {string})
   feed: function(keys: string)
   normal: function(keys: string): boolean
   repeat_last: function(n?: integer)

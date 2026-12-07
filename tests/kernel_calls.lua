@@ -308,6 +308,41 @@ test("a key after a command of the kernel in the same turn sees what the command
   end
 end)
 
+test("macros, registers and . run in the kernel with no call of the key", function()
+  for _, case in ipairs({
+    { "ggqajq@a", "C", 3, "qa j q @a: the macro moved down again" },
+    { "ggdd.", "C", 1, "dd .: . deleted the next part" },
+    { "ggdd.", "C", 1, "dd . in one turn", true },
+    { 'gg"add', "B", 2, '"add: the register a holds A' },
+  }) do
+    song()
+    local calls = T.input(case[1], { one_turn = case[5] })
+    eq(
+      { calls.key, calls.operator or 0, calls.replay or 0, paw.cursor.part().name, #paw.parts() },
+      { 0, 0, 0, case[2], case[3] },
+      case[4]
+    )
+  end
+  eq({ paw.keymap.getreg("a").kind, paw.keymap.getreg("a").parts[1].name }, { "parts", "A" }, '"add filled a')
+  song()
+  T.input("ggqajq")
+  eq({ paw.keymap.registers.a.keys, paw.messages.last_text.info }, { "j", "recorded @a" }, "q says where the keys went")
+  T.input("dd.")
+  T.input("u")
+  eq(#paw.parts(), 2, "one u undoes the part that . deleted")
+end)
+
+test("a macro gives Lua its keys from the first key that the kernel cannot take", function()
+  song()
+  local ran = 0
+  paw.keymap.set("<F8>", function() ran = ran + 1 end, { view = "arrange" })
+  T.after(function() paw.keymap.del("<F8>", { view = "arrange" }) end)
+  T.input("ggqa<F8>jq")
+  eq(paw.keymap.registers.a.keys, "<F8>j", "the macro holds the key of Lua and the key of the kernel")
+  local calls = T.input("@a")
+  eq({ calls.key, calls.replay, ran, paw.cursor.part().name }, { 0, 1, 2, "C" }, "Lua typed <F8> and j of @a")
+end)
+
 test("an operator of an extension runs one time with the region that the kernel found", function()
   song()
   local regions = {}

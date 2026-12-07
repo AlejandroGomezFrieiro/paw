@@ -21,6 +21,7 @@
 
 mod actions;
 mod operators;
+mod registers;
 mod seats;
 
 #[cfg(test)]
@@ -33,7 +34,8 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 pub(crate) use actions::{Action, part_of, set_part};
-pub(crate) use operators::{CursorPlace, Done, Filled, Level, Operator, Region, RegionKind, Said, Target, parts_words, settle};
+pub(crate) use operators::{CursorPlace, Done, Level, Operator, Region, RegionKind, Said, Target, parts_words, settle};
+pub(crate) use registers::{Change, Registers};
 pub(crate) use seats::{Fed, Native, Seats, Typing};
 
 /// The number that Lua gives a binding: the mapping that it runs.
@@ -170,6 +172,76 @@ impl Binding {
         (self.grammar == Grammar::Operator).then_some(())?;
         self.command.as_deref().and_then(Operator::named)
     }
+
+    /// The command of the registers that the binding runs, if any.
+    pub(crate) fn register_command(&self) -> Option<RegisterCommand> {
+        self.command.as_deref().and_then(RegisterCommand::named)
+    }
+}
+
+/// A built-in command that records keys into a register or types keys
+/// again, by the name of its action.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum RegisterCommand {
+    /// `macro.record` (`q`): record the keys into the register that the
+    /// next key names, or end the recording.
+    Record,
+    /// `macro.play` (`@`): type the keys of the register that the next key
+    /// names.
+    Play,
+    /// `change.repeat` (`.`): type the keys of the last change again.
+    Repeat,
+}
+
+impl RegisterCommand {
+    /// The command of the action `name`, if the kernel has it.
+    pub(crate) fn named(name: &str) -> Option<Self> {
+        Some(match name {
+            "macro.record" => Self::Record,
+            "macro.play" => Self::Play,
+            "change.repeat" => Self::Repeat,
+            _ => return None,
+        })
+    }
+
+    /// The command waits for the key that names its register.
+    pub(crate) const fn takes_name(self) -> bool {
+        matches!(self, Self::Record | Self::Play)
+    }
+}
+
+/// The length of the key in angle brackets at the start of `text`, as
+/// `paw.keymap.parse` reads it: a name (`<Esc>`, `<C-x>`) or modifiers and
+/// a mark of punctuation (`<C-]>`).
+fn bracketed(text: &str) -> Option<usize> {
+    let inner = text.strip_prefix('<')?;
+    let body = &inner[..inner.find('>')?];
+    let bytes = body.as_bytes();
+    let named = !body.is_empty() && bytes.iter().all(|&b| b.is_ascii_alphanumeric() || b == b'-');
+    let punctuated = match bytes {
+        [head @ .., letter, b'-', mark] => {
+            letter.is_ascii_alphabetic()
+                && !mark.is_ascii_alphanumeric()
+                && !mark.is_ascii_whitespace()
+                && head.iter().all(|&b| b.is_ascii_alphabetic() || b == b'-')
+        }
+        _ => false,
+    };
+    (named || punctuated).then_some(body.len() + 2)
+}
+
+/// The keys of `text` in the notation of `paw.keymap.parse`: `jj<C-x>`
+/// gives `j`, `j` and `<C-x>`, and a space is `<Space>`.
+pub(crate) fn split_keys(text: &str) -> Vec<String> {
+    let mut keys = Vec::new();
+    let mut rest = text;
+    while let Some(first) = rest.chars().next() {
+        let len = bracketed(rest).unwrap_or_else(|| first.len_utf8());
+        let key = &rest[..len];
+        keys.push(if key == " " { "<Space>".to_owned() } else { key.to_owned() });
+        rest = &rest[len..];
+    }
+    keys
 }
 
 /// The place of a binding: its mode, its scope, its keys as written and
@@ -399,6 +471,13 @@ impl Bindings {
                 names.remove(&keys);
             }
         }
+    }
+
+    /// The keys of `text` as `paw.keymap.parse` gives them: each
+    /// `<leader>` and `<localleader>` is the keys of its option.
+    pub(crate) fn parse(&self, text: &str) -> Vec<String> {
+        let written = split_keys(text);
+        self.leaders.expand(&written).map(str::to_owned).collect()
     }
 
     /// The names of prefixes by scope, each by its keys joined as typed.

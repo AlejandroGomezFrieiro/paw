@@ -63,6 +63,11 @@ local record schema
     "hint"
   end
 
+  enum ChangeKind
+    "keys"
+    "set"
+  end
+
   --- What a job does with its clips.
   enum ClipJobKind
     "normalize"
@@ -211,6 +216,7 @@ local record schema
   enum Level2
     "info"
     "warn"
+    "error"
   end
 
   --- Where a mark sits in the cells of what it is on.
@@ -701,6 +707,19 @@ local record schema
     --- The version of the language that the header of the text gives: 1
     --- for the inserts of a strip, 2 for a part graph.
     version: integer
+  end
+
+  --- The change that `.` does again.
+  record Change
+    --- The number of the binding.
+    binding: integer
+    count: integer
+    keys: {string}
+    kind: ChangeKind
+    op_count: integer
+    register: string
+    --- The set that the key acted on, as `paw.selection` gives it.
+    set: base.Meta
   end
 
   --- A checkpoint on disk.
@@ -1195,17 +1214,12 @@ local record schema
   end
 
   --- What a command that the kernel ran leaves to Lua at the end of the
-  --- turn, or before the next key that Lua takes: the register that it
-  --- filled, the keys that `.` types again, the place of the change list
-  --- and its message.
+  --- turn, or before the next key that Lua takes: the place of the change
+  --- list and its message.
   record Done
-    --- The keys of the command, when it changed the project and its
-    --- binding is a [`super::Repeat::Atom`].
-    change: {string}
     --- Where the command changed the project: the part and the beat.
     edited: AutoPlace
     message: Said
-    register: Filled
   end
 
   --- A test of one field: `pitch>=c5`, `name*=pizz`, `muted`. The query
@@ -1217,14 +1231,6 @@ local record schema
     op: TestOp
     --- Any one of them can match, and with `ne` each must.
     values: {TestValue}
-  end
-
-  --- A value that a built-in operator put in a register.
-  record Filled
-    --- What the register holds, as `paw.keymap.getreg` gives it.
-    value: base.Meta
-    --- A yank: the value also goes to the register `0`.
-    yank: boolean
   end
 
   --- A MIDI clip with the notes of it that a query found, and the place of
@@ -1531,6 +1537,8 @@ local record schema
     render_live: integer
     --- One view drawn by itself: a window of the screen that changed, or a window of a graphical frontend.
     render_view: integer
+    --- The keys of a macro or of `.` from the first one that the kernel cannot take.
+    replay: integer
     --- A new size of a terminal.
     resize: integer
     --- A request of a connection.
@@ -1970,6 +1978,13 @@ local record schema
     start: number
   end
 
+  --- A binding that waits for one more key, which it takes as a name (`q`
+  --- and `@` take the name of a register).
+  record Naming
+    --- The number of the binding.
+    id: integer
+  end
+
   --- What Lua says of the focused view of a seat, when the kernel can take
   --- its keys.
   record Native
@@ -2254,6 +2269,8 @@ local record schema
     --- The number of the binding of the operator.
     operator: integer
     region: Region2
+    --- The register that `"` named before the operator.
+    register: string
   end
 
   --- A parameter of a device, as `param_info` lists it.
@@ -3373,8 +3390,8 @@ local record schema
     write: boolean
   end
 
-  --- The keys that a seat typed and that wait in the kernel: a count, then
-  --- the keys of a binding that waits for more keys.
+  --- The keys that a seat typed and that wait in the kernel: a register, a
+  --- count, then the keys of a binding that waits for more keys.
   record Typing
     --- The count typed first, or after the operator.
     count: integer
@@ -3383,8 +3400,14 @@ local record schema
     hint_at: number
     --- The keys of the binding so far.
     keys: {string}
+    --- The binding of the keys waits for the key that names its register.
+    naming: Naming
+    --- `"` waits for the name of a register.
+    naming_register: boolean
     --- The operator that waits for a motion or a text object.
     operator: Waiting
+    --- The register that `"` named for the command.
+    register: string
   end
 
   --- What [`Session::undo_adjust`] found: `label` names the current step.
@@ -3570,6 +3593,7 @@ local record schema
     type Bar = Bar
     type BoundValue = BoundValue
     type ChainSeverity = ChainSeverity
+    type ChangeKind = ChangeKind
     type ClipJobKind = ClipJobKind
     type ClipJobLanded = ClipJobLanded
     type ColumnAlign = ColumnAlign
@@ -3637,6 +3661,7 @@ local record schema
     type ChainLintNode = ChainLintNode
     type ChainLintOptions = ChainLintOptions
     type ChainLinted = ChainLinted
+    type Change = Change
     type Checkpoint = Checkpoint
     type Clip = Clip
     type ClipChanges = ClipChanges
@@ -3669,7 +3694,6 @@ local record schema
     type DiffCount = DiffCount
     type Done = Done
     type FieldTest = FieldTest
-    type Filled = Filled
     type FoundNotes = FoundNotes
     type FrameGlyphs = FrameGlyphs
     type FrameWindow = FrameWindow
@@ -3723,6 +3747,7 @@ local record schema
     type ModifierScope = ModifierScope
     type MouseInput = MouseInput
     type NameHit = NameHit
+    type Naming = Naming
     type Native = Native
     type NestExported = NestExported
     type NestHostRow = NestHostRow

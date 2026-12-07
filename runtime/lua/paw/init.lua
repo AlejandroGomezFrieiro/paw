@@ -439,6 +439,13 @@ function K.operator(spec)
   api.ui_redraw()
 end
 
+--- The keys of a macro or of `.` from the first one that the kernel could
+--- not take.
+function K.replay(keys)
+  paw.limit.guard("the keys of a macro", paw.keymap.replay_kernel, keys)
+  api.ui_redraw()
+end
+
 function K.paste(text)
   if paw.ui.grabber then paw.limit.guard("pasting", paw.ui.grabber, text, true) end
 end
