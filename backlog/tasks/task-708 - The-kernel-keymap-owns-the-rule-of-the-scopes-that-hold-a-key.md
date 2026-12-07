@@ -1,9 +1,10 @@
 ---
 id: TASK-708
 title: The kernel keymap owns the rule of the scopes that hold a key
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-12-07T19:19:00Z'
+updated_date: '2026-12-07T22:29:00Z'
 labels:
   - agent:worker
 milestone: m-23
@@ -35,3 +36,9 @@ From the architecture review of 12-07. The rule 'a scope inside the view holds t
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+On main in merge 0bf7a4a0a934b (2026-12-08), set Done by tools/board-sync.sh.
+<!-- SECTION:NOTES:END -->

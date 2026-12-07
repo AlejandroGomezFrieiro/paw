@@ -6,7 +6,7 @@ title: >-
 status: In Progress
 assignee: []
 created_date: '2026-12-07T13:49:00Z'
-updated_date: '2026-12-07T20:57:00Z'
+updated_date: '2026-12-07T22:02:00Z'
 labels:
   - agent:builder
 milestone: m-23
@@ -59,4 +59,6 @@ On main in merge ab8b2cefdde46 (2026-12-07), set Done by tools/board-sync.sh.
 12-07: step 2 at 853eee0; time folds, block folds and fold levels move to step 3. In review.
 
 12-07: step 2 merged (f9d314a). Step 3a building.
+
+12-08: 3a part 1 at 6f4b091 (folds in the row map, Lua fold copies gone). Left: 3a-2 the kernel paints the window; 3a-3 overlays; then 3b, 4, 5.
 <!-- SECTION:NOTES:END -->
