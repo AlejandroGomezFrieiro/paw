@@ -8,6 +8,7 @@ use mlua::{Function, Table};
 use super::Reactor;
 use crate::api::{self, Entry};
 use crate::keymap::{Binding, Fed, Typing};
+use crate::view_state::SeatId;
 
 /// A key that a listener of `key.pre` must hear goes to Lua.
 const KEY_PRE: &str = "key.pre";
@@ -17,13 +18,15 @@ impl Reactor<'_> {
     pub(super) fn key(&self, key: String) -> mlua::Result<()> {
         let seat = self.shared.view_state.borrow().seat();
         if self.shared.view_state.borrow().listens(KEY_PRE) {
-            self.shared.keymap.borrow_mut().seats.give_to_lua(seat);
-            return self.call::<()>(Entry::Key, key);
+            return self.to_lua(seat, key);
+        }
+        if self.picker_reads(seat, &key)? {
+            return Ok(());
         }
         let now = self.shared.clock.now().as_ms();
         let fed = self.shared.keymap.borrow_mut().feed(seat, &key, now);
         match fed {
-            Fed::Lua => self.call::<()>(Entry::Key, key),
+            Fed::Lua => self.to_lua(seat, key),
             Fed::Waits { hint, draws_all } => {
                 if let Some(delay) = hint {
                     self.redraw_after(delay + 1.0)?;
@@ -41,11 +44,27 @@ impl Reactor<'_> {
                     self.ran(&binding, &typed, &key);
                     Ok(())
                 } else {
-                    self.shared.keymap.borrow_mut().seats.give_to_lua(seat);
-                    self.call::<()>(Entry::Key, key)
+                    self.to_lua(seat, key)
                 }
             }
         }
+    }
+
+    /// Give `key` to Lua (`K.key`): the seat takes no more input in the
+    /// kernel until the turn closes.
+    fn to_lua(&self, seat: SeatId, key: String) -> mlua::Result<()> {
+        self.give_to_lua(seat);
+        self.call::<()>(Entry::Key, key)
+    }
+
+    /// An input of `seat` goes to Lua. Lua can change what the next input
+    /// means (close a picker, move the focus, start an operator), so the
+    /// kernel takes no key of the seat, in its keymap or in a picker,
+    /// until Lua says again at the close of the turn what the kernel can
+    /// do.
+    pub(super) fn give_to_lua(&self, seat: SeatId) {
+        self.shared.keymap.borrow_mut().seats.give_to_lua(seat);
+        self.shared.pickers.borrow_mut().give_to_lua(seat);
     }
 
     /// The undo step, the log and the frame of a binding that the kernel

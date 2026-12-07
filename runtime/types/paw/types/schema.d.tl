@@ -210,6 +210,23 @@ local record schema
     "source"
   end
 
+  enum PickChanged
+    "nothing"
+    "list"
+    "query"
+  end
+
+  enum PickMode
+    "fuzzy"
+    "exact"
+    "regex"
+  end
+
+  enum PickRanker
+    "kernel"
+    "lua"
+  end
+
   enum PreviewState
     "loading"
     "playing"
@@ -959,6 +976,7 @@ local record schema
     modifier_jobs: integer
     mouse: integer
     paste: integer
+    pick_moved: integer
     render: integer
     render_live: integer
     render_view: integer
@@ -1470,6 +1488,75 @@ local record schema
     output: integer
     pan: number
     volume: number
+  end
+
+  record PickArea
+    ch: integer
+    cw: integer
+    cx: integer
+    cy: integer
+    ellipsis: string
+    error: string
+    h: integer
+    heard: integer
+    list_width: integer
+    rule: string
+    w: integer
+    x: integer
+    y: integer
+  end
+
+  record PickFound
+    line: integer
+    score: number
+  end
+
+  record PickLine
+    boost: number
+    primary: string
+    search: string
+    text: string
+  end
+
+  record PickMatch
+    line: integer
+    score: number
+    span: {integer, integer}
+  end
+
+  record PickOpen
+    empty: string
+    follows: boolean
+    footer: string
+    lines: {PickLine}
+    lua_keys: {string}
+    marks_column: boolean
+    mode: PickMode
+    multi: boolean
+    note: string
+    prompt: string
+    query: string
+    ranker: PickRanker
+  end
+
+  record PickSet
+    line: integer
+    marked: {integer}
+    mode: PickMode
+    query: string
+    selected: integer
+  end
+
+  record PickState
+    current: integer
+    lines: integer
+    marked: {integer}
+    matched: integer
+    mode: PickMode
+    query: string
+    rows: integer
+    selected: integer
+    top: integer
   end
 
   record PlacedBorder
@@ -2030,6 +2117,9 @@ local record schema
     type Origin = Origin
     type ParamKind = ParamKind
     type ParamType = ParamType
+    type PickChanged = PickChanged
+    type PickMode = PickMode
+    type PickRanker = PickRanker
     type PreviewState = PreviewState
     type ProducerTier = ProducerTier
     type Quantize = Quantize
@@ -2169,6 +2259,13 @@ local record schema
     type PartLane = PartLane
     type PartListOptions = PartListOptions
     type PartOptions = PartOptions
+    type PickArea = PickArea
+    type PickFound = PickFound
+    type PickLine = PickLine
+    type PickMatch = PickMatch
+    type PickOpen = PickOpen
+    type PickSet = PickSet
+    type PickState = PickState
     type PlacedBorder = PlacedBorder
     type PlacedNode = PlacedNode
     type PlacedWindow = PlacedWindow

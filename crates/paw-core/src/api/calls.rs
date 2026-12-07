@@ -107,6 +107,7 @@ entries! {
     SeatOpen seat_open "A terminal or a connection that gets a seat.";
     SeatClose seat_close "A terminal or a connection that leaves its seat.";
     Key key "A key that a terminal sent.";
+    PickMoved pick_moved "The selection of a picker that hears its moves went to another line, on a key that the kernel read.";
     Paste paste "Text pasted into a terminal.";
     Mouse mouse "A click, a drag or a scroll of the mouse.";
     Resize resize "A new size of a terminal.";

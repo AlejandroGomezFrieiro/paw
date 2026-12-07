@@ -533,7 +533,7 @@ end
 --- the line. The whole name, or its start, counts for the most. Gives 0
 --- when the name doesn't match.
 function M.name_rank(name, typed)
-  local in_name = paw.pick.match(typed, name, false)
+  local in_name = paw.pick.match(typed, name)
   if not in_name then return 0 end
   local score = 1000 + in_name
   name, typed = name:lower(), typed:lower()
@@ -563,7 +563,7 @@ function M.rank(info, query, line, wanted)
   local rest = table.concat(words, " ")
   local score = 0
   if rest ~= "" then
-    score = paw.pick.match(rest, line or M.device_line(info), false)
+    score = paw.pick.match(rest, line or M.device_line(info))
     if not score then return nil end
     score = score + M.name_rank(info.name, rest)
   end

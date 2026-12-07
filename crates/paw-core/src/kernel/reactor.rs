@@ -28,6 +28,7 @@
 #![expect(clippy::cast_possible_wrap, reason = "debt: pay down")]
 
 mod keys;
+mod reader;
 
 use std::collections::HashMap;
 use std::time::Duration;
@@ -501,8 +502,7 @@ impl<'a> Reactor<'a> {
     fn input(&self, client: ClientId, event: InputEvent) {
         self.enter(client);
         if !matches!(event, InputEvent::Key(_) | InputEvent::CellSize(..)) {
-            let seat = self.shared.view_state.borrow().seat();
-            self.shared.keymap.borrow_mut().seats.give_to_lua(seat);
+            self.give_to_lua(self.shared.view_state.borrow().seat());
         }
         // A key asks for its own frame (`K.key` in paw/init.lua, or
         // `keys.rs`): the whole screen, or only the lines when it only

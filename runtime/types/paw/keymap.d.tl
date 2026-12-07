@@ -185,6 +185,7 @@ local record M
   changed: function()
   after_next: function(fn: function())
   on_next_key: function(fn: function())
+  reader: function(): string
   dispatch: function(key: string)
   feed: function(keys: string)
   normal: function(keys: string): boolean

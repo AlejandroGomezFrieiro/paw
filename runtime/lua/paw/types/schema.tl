@@ -243,6 +243,26 @@ local record schema
     "source"
   end
 
+  --- What a key changed in a picker.
+  enum PickChanged
+    "nothing"
+    "list"
+    "query"
+  end
+
+  --- How a query is read.
+  enum PickMode
+    "fuzzy"
+    "exact"
+    "regex"
+  end
+
+  --- Who ranks the lines of a picker.
+  enum PickRanker
+    "kernel"
+    "lua"
+  end
+
   --- What a preview does now.
   enum PreviewState
     "loading"
@@ -1372,6 +1392,8 @@ local record schema
     mouse: integer
     --- Text pasted into a terminal.
     paste: integer
+    --- The selection of a picker that hears its moves went to another line, on a key that the kernel read.
+    pick_moved: integer
     --- A whole frame of the screen.
     render: integer
     --- A frame of only the live parts of the screen.
@@ -2270,6 +2292,115 @@ local record schema
     volume: number
   end
 
+  --- Where a picker draws, as Lua gives it: the area of the float inside its
+  --- box and the part of the screen that it may draw on.
+  record PickArea
+    ch: integer
+    cw: integer
+    cx: integer
+    cy: integer
+    --- The character at the end of a line that is cut.
+    ellipsis: string
+    --- Why the regular expression typed does not read.
+    error: string
+    h: integer
+    --- The line heard now, from 1: its row shows `♪` in place of `▶`.
+    heard: integer
+    --- The columns of the list: the preview pane takes the rest.
+    list_width: integer
+    --- The character of the rule under the query line.
+    rule: string
+    w: integer
+    x: integer
+    y: integer
+  end
+
+  --- A line that matches a query (`pick_filter`): its number in the list,
+  --- from 1, and its score.
+  record PickFound
+    line: integer
+    score: number
+  end
+
+  --- A line of a picker as Lua gives it.
+  record PickLine
+    --- What the picker adds to the score of the line when it matches.
+    boost: number
+    --- The part of the line that counts first.
+    primary: string
+    --- The whole text that a query matches, when the line shows a part.
+    search: string
+    --- The text shown and matched.
+    text: string
+  end
+
+  --- A match that Lua found, when Lua filters (a regular expression, or a
+  --- picker that ranks its lines).
+  record PickMatch
+    --- The line, from 1.
+    line: integer
+    score: number
+    --- The first and the last byte of the line that matched, from 1.
+    span: {integer, integer}
+  end
+
+  --- A picker as Lua opens it.
+  record PickOpen
+    --- What the list says when the picker has no lines.
+    empty: string
+    --- Lua hears the moves of the selection (`paw._kernel.pick_moved`).
+    follows: boolean
+    --- The line of keys along the bottom.
+    footer: string
+    lines: {PickLine}
+    --- The keys that Lua takes: the actions of the picker and the keys
+    --- of every picker that apply to it. The kernel does not read them.
+    lua_keys: {string}
+    --- The column of marks shows when no line is marked too.
+    marks_column: boolean
+    mode: PickMode
+    --- Tab marks lines.
+    multi: boolean
+    --- A note before the count, such as how far a picker read.
+    note: string
+    prompt: string
+    --- What is typed already.
+    query: string
+    ranker: PickRanker
+  end
+
+  --- What Lua changes of an open picker. A field that is nil stays.
+  record PickSet
+    --- The line to select, from 1, when it matches: the list shows it
+    --- with three lines above it.
+    line: integer
+    --- The lines marked, from 1, in place of those marked before.
+    marked: {integer}
+    mode: PickMode
+    query: string
+    --- The match to select, from 1.
+    selected: integer
+  end
+
+  --- An open picker as Lua reads it.
+  record PickState
+    --- The line under the selection, from 1, or nil.
+    current: integer
+    lines: integer
+    --- The lines marked, from 1, in order.
+    marked: {integer}
+    --- How many lines match, of how many.
+    matched: integer
+    mode: PickMode
+    query: string
+    --- The rows of the list when it was drawn last.
+    rows: integer
+    --- The match selected, from 1 (1 when nothing matches).
+    selected: integer
+    --- The first match shown, from 1.
+    top: integer
+  end
+
   --- A border between two children `a` and `b` of the split `node`: `h` a
   --- rule between windows side by side, which goes down from `(x, y)`, or `v`
   --- the top row of a window under another, which goes right from `(x, y)`.
@@ -3140,6 +3271,9 @@ local record schema
     type Origin = Origin
     type ParamKind = ParamKind
     type ParamType = ParamType
+    type PickChanged = PickChanged
+    type PickMode = PickMode
+    type PickRanker = PickRanker
     type PreviewState = PreviewState
     type ProducerTier = ProducerTier
     type Quantize = Quantize
@@ -3279,6 +3413,13 @@ local record schema
     type PartLane = PartLane
     type PartListOptions = PartListOptions
     type PartOptions = PartOptions
+    type PickArea = PickArea
+    type PickFound = PickFound
+    type PickLine = PickLine
+    type PickMatch = PickMatch
+    type PickOpen = PickOpen
+    type PickSet = PickSet
+    type PickState = PickState
     type PlacedBorder = PlacedBorder
     type PlacedNode = PlacedNode
     type PlacedWindow = PlacedWindow
