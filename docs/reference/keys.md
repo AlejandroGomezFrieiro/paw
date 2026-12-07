@@ -285,8 +285,8 @@ See [Snippets](snippets.md) and [Completion](completion.md).
 | --- | --- |
 | `.` | repeat the last change (`3.` with a new count); in visual mode, on each member of the selection |
 | `<Space>.` | adjust the last change: a panel shows the parameters of the last command (`:quantize`, `:transpose`, `:clip.fade`), and the result changes while you change them (see [The adjust panel](#the-adjust-panel)) |
-| `"a` | the register for the next command; `"0` last yank, `"_` nowhere |
-| `qa` … `q` | record keys into register a |
+| `"a` | the register for the next command; `"A` adds to register a, `"0` last yank, `"_` nowhere |
+| `qa` … `q` | record keys into register a; `qA` adds them to the macro in a |
 | `q:` `q/` | edit the history of `:` or `/` in the [command-line window](cmdline.md#the-command-line-window), and `Enter` runs a line |
 | `@a` `@@` `@:` | play them, the last macro again, the last command line; `@a` in visual mode plays at each member of the selection |
 | `ma` `m<CR>` | set mark a at the cursor; name the mark at the cursor |
