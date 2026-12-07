@@ -1,10 +1,10 @@
 ---
 id: TASK-646
 title: The arrange painter in Rust with a cache of rows (from b277f822)
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-06T07:58:00Z'
-updated_date: '2026-12-06T22:10:00Z'
+updated_date: '2026-12-07T02:19:00Z'
 labels:
   - agent:builder
 milestone: m-23

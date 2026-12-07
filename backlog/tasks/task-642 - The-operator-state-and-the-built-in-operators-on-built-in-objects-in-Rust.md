@@ -1,10 +1,10 @@
 ---
 id: TASK-642
 title: The operator state and the built-in operators on built-in objects in Rust
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-06T07:58:00Z'
-updated_date: '2026-12-07T02:02:00Z'
+updated_date: '2026-12-07T02:19:00Z'
 labels:
   - agent:builder
 milestone: m-23
