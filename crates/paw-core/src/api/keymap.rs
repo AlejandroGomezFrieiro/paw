@@ -147,32 +147,49 @@ fn region_of(target: &Target, typing: &Typing, cursor: Cursor, native: &Native, 
     }
 }
 
+/// The words for a key that Lua runs on a part open in place: Lua edits
+/// the beats of the window as the beats of the part.
+const NOT_IN_PLACE: &str = "that key does not work on a part open in place yet";
+
+/// A warning of the kernel in place of the key.
+fn refused(text: String) -> Operation {
+    Operation::Done(super::arrange::said(text, Level::Warn))
+}
+
 /// Run the operator `operator` on the region that `target` gives, after
 /// the keys of `typing` and the last key `key` of the seat whose turn it
 /// is: a built-in operator on whole parts or on a stretch of time in the
-/// kernel, else in Lua.
+/// kernel, else in Lua. On a part open in place, Lua does not run it: the
+/// kernel refuses, and on whole parts it refuses where no block is under
+/// the cursor.
 pub(crate) fn operate(sh: &Shared, operator: &Binding, target: &Target, typing: &Typing, key: &str) -> Operation {
     let seat = sh.view_state.borrow().seat();
     let cursor = sh.view_state.borrow().cursor();
     let Some(native) = sh.keymap.borrow().seats.native(seat).cloned() else { return Operation::Key };
-    let (region, off) = {
+    let in_place = |part: Id| native.places.iter().any(|place| place.part == part);
+    let (region, off, on_in_place) = {
         let session = sh.session.borrow();
         let project = &session.doc.project;
-        (region_of(target, typing, cursor, &native, project), super::arrange::off_block(project, &native, cursor))
+        let on_in_place = part_of(cursor, project).is_some_and(in_place);
+        (region_of(target, typing, cursor, &native, project), super::arrange::off_block(project, &native, cursor), on_in_place)
     };
     let region = match region {
         Ok(Some(region)) => region,
-        Ok(None) => return off.filter(|_| operator.operator().is_some()).map_or(Operation::Nothing, |text| Operation::Done(super::arrange::said(text, Level::Warn))),
+        Ok(None) => return off.filter(|_| operator.operator().is_some()).map_or(Operation::Nothing, refused),
+        Err(()) if on_in_place => return refused(NOT_IN_PLACE.to_owned()),
         Err(()) => return Operation::Key,
     };
     let len = u32::try_from(native.rows.len()).unwrap_or(u32::MAX);
     let on_master = native.master.is_some() && native.master == cursor.part;
+    let touches_in_place = on_in_place || region.parts(&native.rows).iter().any(|&part| in_place(part));
     match operator.operator() {
+        Some(_) if region.kind == RegionKind::Line && region.r0 <= len && !on_master && let Some(text) = off => refused(text),
         Some(builtin) if region.r0 <= len && !on_master => {
             let acting = Acting { builtin, binding: operator, register: typing.register.as_deref(), keys: typing.keys_typed(key) };
             let on_parts_whole = region.kind == RegionKind::Line && builtin != Operator::Change;
             Operation::Done(if on_parts_whole { on_parts(sh, &acting, region, &native, cursor) } else { on_time(sh, &acting, region, &native, cursor) })
         }
+        _ if touches_in_place => refused(NOT_IN_PLACE.to_owned()),
         _ => Operation::Lua(Operate {
             operator: operator.id,
             count: typing.operator.as_ref().and_then(|waiting| waiting.count),

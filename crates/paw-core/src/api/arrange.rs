@@ -436,7 +436,8 @@ pub(super) fn on_time(sh: &Shared, acting: &Acting, region: Region, native: &Nat
     };
     let message = taken_words(builtin.verb(), &taken.value).map(|text| {
         let text = if plan.clamped { format!("{text}, as far as the block goes") } else { text };
-        Said { text: std::iter::once(text).chain(skipped).collect::<Vec<_>>().join("; "), level: Level::Info }
+        let level = if skipped.is_empty() { Level::Info } else { Level::Warn };
+        Said { text: std::iter::once(text).chain(skipped).collect::<Vec<_>>().join("; "), level }
     });
     let seat = sh.view_state.borrow().seat();
     {

@@ -259,9 +259,8 @@ end
 
 -- Rows with `second` have a second block of the subproject, at beat 96
 -- with the length `second`; `block` takes the place of the block at beat
--- 32, and
--- `add` adds a clip to the piano. The cursor goes to beat `at` after
--- `za j`, and to `beat` after `before`. A row with `warn` expects that
+-- 32, and `add` adds a clip to the piano. The cursor goes to beat `at`
+-- after `za j`, and to `beat` after `before`. A row with `warn` expects that
 -- message, no edit, the cursor still at its beat, and the register of
 -- `before`; `register` is the length of the register after the keys.
 for _, case in ipairs({
@@ -330,6 +329,25 @@ for _, case in ipairs({
   { at = 70, keys = "x", warn = "no block of Ballad here", what = "x after the block edits nothing" },
   { at = 70, keys = "cw", warn = "no block of Ballad here", what = "cw after the block edits nothing" },
   { at = 70, keys = "cb", warn = "no block of Ballad here", what = "cb after the block edits nothing" },
+  {
+    at = 40,
+    keys = "dl",
+    warn = "that key does not work on a part open in place yet",
+    what = "dl in the block is refused: Lua would edit the beats of the window",
+  },
+  {
+    at = 70,
+    keys = "cl",
+    warn = "that key does not work on a part open in place yet",
+    what = "cl after the block is refused",
+  },
+  { at = 70, keys = "cc", warn = "no block of Ballad here", what = "cc after the block edits nothing" },
+  {
+    at = 33,
+    keys = ">ic",
+    warn = "that key does not work on a part open in place yet",
+    what = ">ic in the block is refused: Lua would move the clip by the beats of the window",
+  },
   {
     before = "yic",
     beat = 70,
