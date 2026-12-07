@@ -9,6 +9,55 @@ against REAPER, Ardour and LMMS, is in [DAWS.md](DAWS.md).
 
 
 
+## 2026-12-06: the change list of a delivery, and :quantize in the kernel
+
+Base: main at eee7be4. New: the branch that gives Lua the events of a
+delivery as columns (the `changes` event), makes a payload by name only
+for a listener of that name, and finds and snaps the notes of `:quantize`
+in Rust. Release builds (`bench/build.sh`), on cores 16 to 23 of the
+shared machine, so the times move with the load: the counts are the
+measure.
+
+`bench/profile/run.sh keys --alloc --counters --reps 1`, three runs each
+(the large project: 64 parts, 2000 clips, 50 000 notes). Instructions of
+the kernel thread and kB of Lua, run 1 / run 2 / run 3:
+
+| Key | Base | New |
+| --- | --- | --- |
+| `x` | 50.6 / 55.1 / 51.6 M, 1831 / 1917 / 1897 kB | 52.0 / 55.2 / 56.0 M, 1882 / 1888 / 1899 kB |
+| `u` | 41.2 / 59.3 / 55.7 M, 2099 / 2169 / 2156 kB | 57.4 / 59.1 / 60.6 M, 2145 / 2134 / 2136 kB |
+| `dd` | 143.3 / 130.6 / 129.5 M, 6008 / 5360 / 5371 kB | 124.4 / 123.1 / 125.3 M, 5060 / 5064 / 5128 kB |
+| `u` after `dd` | 117.9 / 136.7 / 154.8 M, 4883 / 5636 / 6348 kB | 127.1 / 128.2 / 126.6 M, 5268 / 5269 / 5319 kB |
+| `:%quantize 1/4` | 2724 / 2672 / 2740 M, 72322 / 72448 / 72384 kB | 442 / 444 / 448 M, 5497 / 5446 / 5495 kB |
+| `u` after it | 445 / 443 / 442 M, 8368 / 8417 / 8406 kB | 310 / 310 / 312 M, 5120 / 5088 / 5135 kB |
+| `j` | 91.8 / 92.7 / 90.9 M, 2451 / 2469 / 2501 kB | 91.8 / 91.9 / 93.7 M, 2456 / 2470 / 2459 kB |
+
+`run.sh layers` (one run each), instructions by area of the slowest keys:
+
+| Key | Area | Base | New |
+| --- | --- | ---: | ---: |
+| `:%quantize 1/4` | total | 2990 M | 516 M |
+| | `api:clip_list` | 1003 M | 19 M |
+| | `action` | 877 M | 18 M |
+| | `api:notes_snap` | | 76 M |
+| | `api:harmony_revision` | 164 M | 164 M |
+| `u` after it | total | 677 M | 381 M |
+| | `action` | 134 M | 18 M |
+| | `api:events_take` | 18 M | 6 M |
+| `dd` | total | 175 M | 169 M |
+| | `api:part_get` | 11 M | 5 M |
+| | `view:arrange` + `cells` | 61 M | 60 M |
+
+`run.sh heap`, the Lua heap after the keys: 18361 kB (base) and
+16988 kB (new); 56958 and 52963 objects.
+
+What stays: `dd` and `x` cost the frame (`view:arrange`, `cells`, the
+`clip_list` of the view) and `api:harmony_revision`, not the delivery.
+Of the 5.5 MB of Lua of `:%quantize`, the command and the delivery of
+its 50 000 notes allocate 386 kB (`collector.measure` of
+`paw.commands.exec` and `paw.flush` in a paw with no screen). The rest
+is the frame of an edit that changes every row.
+
 ## 2026-12-02: memory and time of Lua, the collector and the clock of the limit
 
 The question: what makes the Lua heap of paw spike, and what makes the

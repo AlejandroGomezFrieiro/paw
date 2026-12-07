@@ -1355,23 +1355,24 @@ M.changed = events.event("derived.changed") as events.Event<Changed>
 
 -- What the kernel says changed: the sources ----------------------------------------------
 
--- The sources that an event of the kernel marks, by the name of the event.
-local function part_fields(p: kernel.Payload)
-  local e = p as kernel.PartChange
+-- The sources that an event of the kernel marks, by the name of the event:
+-- each gets the change list and the place of the event in it.
+local function part_fields(list: kernel.Changes, i: integer)
+  local e = list.payload[i] as kernel.PartChange
   for i_f = 1, #e.fields do
     mark("part:" .. e.id .. ":" .. e.fields[i_f])
   end
 end
-local function part_list(_: kernel.Payload)
+local function part_list(_: kernel.Changes, _: integer)
   mark("parts")
 end
-local function clip(p: kernel.Payload)
-  mark("clip:" .. (p as kernel.Item).id)
+local function clip(list: kernel.Changes, i: integer)
+  mark("clip:" .. list.id[i])
 end
-local function device(p: kernel.Payload)
-  mark("device:" .. (p as kernel.Item).id)
+local function device(list: kernel.Changes, i: integer)
+  mark("device:" .. list.id[i])
 end
-local function project(_: kernel.Payload)
+local function project(_: kernel.Changes, _: integer)
   mark("project")
   local stamp = project_int("tempo_stamp")
   if stamp ~= tempo_seen then
@@ -1379,7 +1380,7 @@ local function project(_: kernel.Payload)
     mark("tempo")
   end
 end
-local marks: {string: function(kernel.Payload)} = {
+local marks: {string: function(kernel.Changes, integer)} = {
   [kernel.part_changed.name] = part_fields,
   [kernel.part_added.name] = part_list,
   [kernel.part_removed.name] = part_list,
@@ -1399,11 +1400,11 @@ local marks: {string: function(kernel.Payload)} = {
 --- its lines again, for example) then gets it made from all of the edits,
 --- and the edits are not taken for edits whose events did not come yet,
 --- which makes every value again (`node:get` with `latest`).
-function M.taken(list: {kernel.KernelEvent})
-  for i_e = 1, #list do
-    local fn = marks[list[i_e].name]
+function M.taken(list: kernel.Changes)
+  for i = 1, #list.name do
+    local fn = marks[list.name[i]]
     if fn then
-      fn(list[i_e].payload)
+      fn(list, i)
     end
   end
   edits_seen = project_int("edits")

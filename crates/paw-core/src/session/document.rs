@@ -50,6 +50,7 @@ pub(crate) mod notes;
 pub(crate) mod search;
 mod project;
 mod sections;
+pub(crate) mod snap;
 mod stacks;
 pub(crate) use stacks::Rendered;
 pub(crate) use producers::Detached;

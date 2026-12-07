@@ -15,6 +15,8 @@
 -- Written in Teal (paw/lang.tl): the build compiles it to Lua.
 local api = require("paw.api")
 local events = require("paw.events")
+local changes = require("paw.changes")
+local type kernel = require("paw.events.kernel")
 local type partial = require("paw.partial")
 local type KeymapModule = require("paw.keymap")
 local type UiModule = require("paw.ui")
@@ -105,14 +107,55 @@ for _, name in ipairs(
   events.event(name)
 end
 
-local changes: {Edit} = {} -- what this turn has edited so far: { name, payload }
+--- The change lists of this turn that hold an edit, in order.
+local lists: {kernel.Changes} = {}
 
---- Count an event of this turn as a part of the edit of the turn. Undo,
---- redo and the open of a project are not edits (`restored`).
-function M.note(name: string, payload: Change)
-  if EDITS[name] and not payload.restored then
-    changes[#changes + 1] = {name = name, payload = payload}
+--- Keep a change list of this turn when it holds an edit. Undo, redo and
+--- the open of a project are not edits (`restored`).
+function M.note(list: kernel.Changes)
+  for i = 1, #list.name do
+    if EDITS[list.name[i]] and not list.restored[i] then
+      lists[#lists + 1] = list
+      return
+    end
   end
+end
+
+--- The edits of change lists as `edit.before` and `edit.after` give them.
+local function edits_of(from: {kernel.Changes}): {Edit}
+  local out: {Edit} = {}
+  for _, list in ipairs(from) do
+    for i = 1, #list.name do
+      local name = list.name[i]
+      if EDITS[name] and not list.restored[i] then
+        out[#out + 1] = {name = name, payload = changes.payload(list, i) as Change}
+      end
+    end
+  end
+  return out
+end
+
+--- The payload of `edit.after`. `changes` is made the first time a handler
+--- reads it: a handler that does not read it makes no table for each edit.
+local record Done
+  changes: {Edit}
+  state: integer
+end
+
+local function done(turn: {kernel.Changes}, state: integer): Done
+  local made: metatable<Done> = {
+    __index = function(self: Done, key: string): {Edit}
+      if key ~= "changes" then
+        return nil
+      end
+      local list = edits_of(turn)
+      rawset(self as {string: {Edit}}, key, list)
+      return list
+    end,
+  }
+  local payload = setmetatable({state = state} as Done, made)
+  events.lazy(payload as events.Payload, {"changes"})
+  return payload
 end
 
 -- Edits ------------------------------------------------------------------------------
@@ -122,33 +165,35 @@ end
 --- the project back as the turn found it; handlers that answer with edits
 --- of their own join the step. `edit.after` hears of the step made.
 local function finish_edit(): boolean
-  local list = changes
-  changes = {}
-  if #list == 0 or not (events.listened("edit.before") or events.listened("edit.after")) then
+  local turn = lists
+  lists = {}
+  if #turn == 0 or not (events.listened("edit.before") or events.listened("edit.after")) then
     return false
   end
   if not api.undo_pending() then
     return false
   end
-  local ok, why = events.emit("edit.before", {changes = list})
-  if ok == false then
-    api.undo_discard()
-    paw.flush()
-    changes = {}
-    paw.notify("not done: " .. tostring(why or "an extension refused the edit"), "warn")
-    return false
+  if events.listened("edit.before") then
+    local ok, why = events.emit("edit.before", {changes = edits_of(turn)})
+    if ok == false then
+      api.undo_discard()
+      paw.flush()
+      lists = {}
+      paw.notify("not done: " .. tostring(why or "an extension refused the edit"), "warn")
+      return false
+    end
   end
   -- What the handlers changed in answer is part of it.
   paw.flush()
-  for _, c in ipairs(changes) do
-    list[#list + 1] = c
+  for _, list in ipairs(lists) do
+    turn[#turn + 1] = list
   end
-  changes = {}
+  lists = {}
   api.undo_checkpoint()
-  events.emit("edit.after", {changes = list, state = api.undo_current()})
+  events.emit("edit.after", done(turn, api.undo_current()))
   -- Edits made in answer to it are an edit of their own.
   paw.flush()
-  return #changes > 0
+  return #lists > 0
 end
 
 -- The views on screen -------------------------------------------------------------------
@@ -251,11 +296,11 @@ local function moving(fn: KernelFn, how: string): KernelFn
   end
 end
 
-local kernel = api as {string: KernelFn}
+local calls = api as {string: KernelFn}
 for name, how in pairs(
   {undo = "undo", redo = "redo", undo_goto = "goto", undo_step = "step", undo_travel = "travel"}
 ) do
-  kernel[name] = moving(kernel[name], how)
+  calls[name] = moving(calls[name], how)
 end
 
 local save = api.project_save

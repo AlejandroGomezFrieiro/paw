@@ -362,7 +362,9 @@ local function look_all()
   look(songmaster.id())
 end
 paw.on("part.changed", function(e)
-  if e.id then look(e.id) end
+  for _, field in ipairs(e.fields or {}) do
+    if field == "volume" or field == "pan" then return look(e.id) end
+  end
 end)
 paw.on("part.added", function(e)
   if e.id then look(e.id) end

@@ -2193,6 +2193,28 @@ local record schema
     to: number
   end
 
+  --- The notes that a range of the Ex line holds: the MIDI clips of `clips`,
+  --- or else of `parts` that play in the time of the range, only those of
+  --- `only` when it is given, and in them the notes that start from `from`
+  --- to before `to` (beats of the song) with a pitch from `low` to `high`.
+  record NoteSelection
+    clips: {integer}
+    from: number
+    high: integer
+    low: integer
+    only: {integer}
+    parts: {integer}
+    to: number
+  end
+
+  --- What a range holds: the count of its notes, and the first and the last
+  --- beat of the song that one of them starts on.
+  record NoteSpan
+    count: integer
+    first: number
+    last: number
+  end
+
   --- Several changes to one clip's notes, made together. Every index is a
   --- note's place before any of them is made.
   record NotesEdit
@@ -3111,6 +3133,13 @@ local record schema
     num: integer
   end
 
+  --- How `notes_snap` moves the notes: to the nearest of `lines` (beats of
+  --- the song, in order), `strength` of the way (0 to 1).
+  record Snap
+    lines: {number}
+    strength: number
+  end
+
   --- The characters of the bound values and of a cut text.
   record StatusGlyphs
     --- A cell filled from the bottom, one eighth to eight.
@@ -3709,6 +3738,8 @@ local record schema
     type NoteChange = NoteChange
     type NoteColumns = NoteColumns
     type NoteRange = NoteRange
+    type NoteSelection = NoteSelection
+    type NoteSpan = NoteSpan
     type NotesEdit = NotesEdit
     type ObjectRef = ObjectRef
     type OpenOptions = OpenOptions
@@ -3770,6 +3801,7 @@ local record schema
     type Send = Send
     type Separators = Separators
     type SigChange = SigChange
+    type Snap = Snap
     type StatusGlyphs = StatusGlyphs
     type StatusRowIn = StatusRowIn
     type StatusTime = StatusTime

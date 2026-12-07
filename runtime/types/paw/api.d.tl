@@ -177,7 +177,7 @@ local record api
    env: function(): types.Env
    events_deliver: function(func: function())
    events_listen: function(pattern: string, on: boolean)
-   events_take: function(): {kernel_events.KernelEvent}
+   events_take: function(): kernel_events.Changes
    flush: function()
    freeze_apply: function(key: string): string
    freeze_played: function(id: integer): string
@@ -362,9 +362,11 @@ local record api
    note_find: function(part: integer, tests: {types.FieldTest}, only?: {integer}): {types.FoundNotes}
    note_off: function(part: integer, pitch?: integer)
    note_on: function(part: integer, pitch: integer, velocity?: number, attr?: types.NoteAttr)
+   note_span: function(selection: types.NoteSelection): types.NoteSpan
    notes_chords: function(starts: {number}, together: number): {{integer}}
    notes_quantize: function(columns: types.PlacedColumns, opts?: types.Meta): types.PlacedColumns
    notes_set: function(columns: types.NoteColumns)
+   notes_snap: function(selection: types.NoteSelection, snap: types.Snap): integer
    now: function(): number
    part_add: function(opts?: types.PartOptions): integer
    part_attr_delay: function(id: integer, attr?: types.NoteAttr): number

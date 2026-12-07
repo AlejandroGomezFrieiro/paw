@@ -1244,7 +1244,16 @@ M.source(
   end
 )
 events.on(kernel.project_loaded, function() M.changed("media") end)
-events.on(kernel.clip_added, function() M.changed("media") end)
+events.on(
+  kernel.changes,
+  function(list: kernel.Changes)
+    for i = 1, #list.name do
+      if list.name[i] == kernel.clip_added.name then
+        return M.changed("media")
+      end
+    end
+  end
+)
 events.on(
   kernel.changed,
   function()
@@ -1256,6 +1265,9 @@ events.on(
 
 -- Plugins ------------------------------------------------------------------------------------
 
+--- One field of a part: a read of the whole part copies its clips and lanes.
+local part_devices = api.part_get as function(integer, string): {integer}
+local part_name = api.part_get as function(integer, string): string
 local invalid: {integer: boolean} = {} -- devices that put out NaN or infinity, by id
 -- What each device is, kept until an event says it changed: a part deleted
 -- or put back asks about the devices of the others again.
@@ -1268,8 +1280,8 @@ M.source(
     local parts = api.part_list()
     parts[#parts + 1] = 0
     for _, part in ipairs(parts) do
-      local ok, t = pcall(api.part_get, part)
-      for _, id in ipairs(ok and t.devices or {}) do
+      local ok, devices = pcall(part_devices, part, "devices") as (boolean, {integer})
+      for _, id in ipairs(ok and devices or {}) do
         local okd, d = true, known[id]
         if not d then
           okd, d = pcall(api.device_get, id)
@@ -1282,7 +1294,9 @@ M.source(
           }
           if d.missing or d.status == "missing" then
             out[#out + 1] = {
-              address = uri, level = "error", text = d.name .. " on " .. t.name .. " is not installed or did not load"
+              address = uri,
+              level = "error",
+              text = d.name .. " on " .. part_name(part, "name") .. " is not installed or did not load",
             }
           elseif d.stopped or d.status == "stopped" then
             out[#out + 1] = {
@@ -1290,7 +1304,7 @@ M.source(
               level = "error",
               fix = restart,
               text = string.format(
-                "%s on %s stopped: %s", d.name, t.name, tostring(d.stopped or "it stopped answering")
+                "%s on %s stopped: %s", d.name, part_name(part, "name"), tostring(d.stopped or "it stopped answering")
               ),
             }
           elseif invalid[id] then
@@ -1299,7 +1313,7 @@ M.source(
               level = "warning",
               fix = restart,
               text = string.format(
-                "%s on %s put out invalid numbers (NaN or infinity) and is silenced", d.name, t.name
+                "%s on %s put out invalid numbers (NaN or infinity) and is silenced", d.name, part_name(part, "name")
               ),
             }
           end

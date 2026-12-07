@@ -1447,6 +1447,22 @@ local record schema
     to: number
   end
 
+  record NoteSelection
+    clips: {integer}
+    from: number
+    high: integer
+    low: integer
+    only: {integer}
+    parts: {integer}
+    to: number
+  end
+
+  record NoteSpan
+    count: integer
+    first: number
+    last: number
+  end
+
   record NotesEdit
     add: {Note}
     remove: {integer}
@@ -2015,6 +2031,11 @@ local record schema
     num: integer
   end
 
+  record Snap
+    lines: {number}
+    strength: number
+  end
+
   record StatusGlyphs
     eighths: {string}
     ellipsis: string
@@ -2458,6 +2479,8 @@ local record schema
     type NoteChange = NoteChange
     type NoteColumns = NoteColumns
     type NoteRange = NoteRange
+    type NoteSelection = NoteSelection
+    type NoteSpan = NoteSpan
     type NotesEdit = NotesEdit
     type ObjectRef = ObjectRef
     type OpenOptions = OpenOptions
@@ -2519,6 +2542,7 @@ local record schema
     type Send = Send
     type Separators = Separators
     type SigChange = SigChange
+    type Snap = Snap
     type StatusGlyphs = StatusGlyphs
     type StatusRowIn = StatusRowIn
     type StatusTime = StatusTime

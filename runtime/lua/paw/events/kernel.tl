@@ -285,10 +285,20 @@ local record kernel
       levels: {types.ScopeLevel}
    end
 
-   --- An event as `paw.api.events_take` gives it.
-   record KernelEvent
-      name: string
-      payload: Payload
+   --- The events of one delivery as columns (`paw.api.events_take`):
+   --- entry `i` is the event `name[i]`, and `#name` is the count. An event
+   --- of a clip, a lane or a device has its `id`, `part` and `stamp` in the
+   --- columns (`consts.NO_ITEM`, -1, for none: 0 is the master) and no
+   --- payload: `paw.changes.payload` makes one.
+   --- Each other event has `NO_ITEM` there and its payload in `payload[i]`.
+   --- `restored[i]` is true for a change that undo or redo put back.
+   record Changes
+      name: {string}
+      id: {integer}
+      part: {integer}
+      stamp: {integer}
+      restored: {boolean}
+      payload: {integer: Payload}
    end
 
    --- Anything that a view shows changed: draw again.
@@ -345,6 +355,8 @@ local record kernel
    view_scrolled: events.Event<ViewScrolled>
    selection_changed: events.Event<SelectionChanged>
    scope_changed: events.Event<ScopeChanged>
+   --- The change list of one delivery, once, before the events by name.
+   changes: events.Event<Changes>
 end
 
 kernel.changed = events.event("changed")
@@ -400,5 +412,6 @@ kernel.cursor_moved = events.event("cursor.moved")
 kernel.view_scrolled = events.event("view.scrolled")
 kernel.selection_changed = events.event("selection.changed")
 kernel.scope_changed = events.event("scope.changed")
+kernel.changes = events.event("changes")
 
 return kernel

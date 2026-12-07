@@ -207,9 +207,13 @@ local record kernel
       levels: {types.ScopeLevel}
    end
 
-   record KernelEvent
-      name: string
-      payload: Payload
+   record Changes
+      name: {string}
+      id: {integer}
+      part: {integer}
+      stamp: {integer}
+      restored: {boolean}
+      payload: {integer: Payload}
    end
 
    changed: events.Event<Nothing>
@@ -265,6 +269,7 @@ local record kernel
    view_scrolled: events.Event<ViewScrolled>
    selection_changed: events.Event<SelectionChanged>
    scope_changed: events.Event<ScopeChanged>
+   changes: events.Event<Changes>
 end
 
 return kernel

@@ -2328,9 +2328,21 @@ end
 --- changes.
 function M.start_ticker()
   local function recount() api.ui_listening(listening()) end
-  events.on(kernel.part_changed, recount)
-  events.on(kernel.part_added, recount)
-  events.on(kernel.part_removed, recount)
+  local counts: {string: boolean} = {
+    [kernel.part_changed.name] = true,
+    [kernel.part_added.name] = true,
+    [kernel.part_removed.name] = true,
+  }
+  events.on(
+    kernel.changes,
+    function(list: kernel.Changes)
+      for i = 1, #list.name do
+        if counts[list.name[i]] then
+          return recount()
+        end
+      end
+    end
+  )
   events.on(kernel.project_loaded, recount)
   events.on(options.changed, function(event: options.Changed)
     if event.name == "fps" then api.ui_fps(opt.fps) end

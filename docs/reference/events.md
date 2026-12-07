@@ -22,6 +22,7 @@ Every event of paw is listed below, with the payload that its handler gets.
 - Some events ask a question, namely `edit.before`, `project.saving` and `key.pre`. A handler that returns `false, "why"` refuses the action, and `paw.emit` then returns `false, "why"` to the code that sent the event.
 - paw calculates `edit.before`, `edit.after`, `view.opened` and `view.closed` at the end of each turn, and it sends `key.pre`, `undo` and `redo` when they occur.
 - paw sends those seven events only when a handler listens to them by name or by family, so `paw.on("*")` alone does not get them.
+- paw sends the change events of the kernel, such as `clip.changed`, to a handler of their name, of their family or of `*`. With no such handler, paw makes no payload for them. The `changes` event gives the same changes to one handler as one list.
 - `cursor.moved`, `view.scrolled`, `scope.changed` and `selection.changed` follow the same rule. paw keeps the cursor, the scroll, the scope and the selection of each seat and window itself. At the end of the turn, it sends one event for each seat whose cursor moved or whose selection changed, for each window that scrolled and for each window that shows another scope. With no handler, a move of the cursor or of the selection, or a key such as `]z`, runs no Lua for the event. A scroll that drawing the screen makes arrives at the end of the next turn.
 
 ## Every event
@@ -29,6 +30,7 @@ Every event of paw is listed below, with the payload that its handler gets.
 | Event | Payload | When |
 | --- | --- | --- |
 | `changed` | `{}` | something in the project changed in this turn. paw draws the screen again |
+| `changes` | `{ name, id, part, stamp, restored, payload }` | the change events of one delivery, as columns: entry `i` of each list is about event `i`. A clip, lane or device event has its `id`, `part` and `stamp` (-1 for none, because 0 is the master) and no `payload[i]`. Another event has its payload in `payload[i]` and -1 in the other lists. paw sends it before the events by name, and it makes the payload of an event only for a handler that listens to that name or its family, so an edit of thousands of clips costs a handler of `changes` one call. Only a handler of its own name gets it, not one of `*` |
 | `project.changed` | `{}` | a field of the project changed: tempo, signature, name, meta, marks, regions, key changes |
 | `project.loaded` | `{ path }` | a project opened, or a new project started |
 | `project.saving` | `{ path }` | paw will write a project. A handler can refuse |
