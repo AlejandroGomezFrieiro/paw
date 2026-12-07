@@ -5,8 +5,9 @@
 //! or its waveform. Each step keeps the order of writes of the Lua code,
 //! so that the cells are the same.
 
-use paw_scene::cells::{Cells, Rect, Style, fit, text_width};
+use paw_scene::cells::{Rect, fit, text_width};
 
+use super::canvas::{Area, Canvas};
 use super::time::cell;
 use super::{Look, wave};
 
@@ -83,80 +84,48 @@ fn title(label: &str, mark: Option<&str>, room: i32, ellipsis: &str) -> String {
     format!("{cut}{gap}{short}")
 }
 
-/// The cells of one row, with the clip that a sub-buffer of Lua has, and
-/// the place of the box in the row.
-struct Canvas<'a> {
-    cells: &'a mut Cells,
-    clip: Rect,
-    x: i32,
-    styles: &'a dyn Fn(&str) -> Style,
-}
-
-impl Canvas<'_> {
-    fn style(&self, group: Option<&str>) -> Style {
-        group.map_or_else(Style::default, |group| (self.styles)(group))
-    }
-
-    fn text(&mut self, x: i32, y: i32, text: &str, group: Option<&str>) {
-        let style = self.style(group);
-        self.cells.text(self.clip, self.x + x, y, text, style);
-    }
-
-    fn fill(&mut self, area: Rect, glyph: &str, group: &str) {
-        let style = (self.styles)(group);
-        let area = Rect { x: self.x + area.x, ..area };
-        self.cells.fill(self.clip, area, glyph.chars().next(), style);
-    }
-}
-
 impl ClipBox {
     /// The column of the place `at` beats into the clip.
     fn into(&self, at: f64) -> i32 {
         cell(self.phase + at * self.zoom)
     }
 
-    /// Draw the clip into `cells`, a row `height` lines tall, inside `row`.
-    pub(super) fn paint(&self, cells: &mut Cells, row: Rect, look: &Look, styles: &dyn Fn(&str) -> Style) {
-        let (w, h) = (self.w, row.h);
-        let mut clip = row.intersect(&Rect { x: self.x, y: row.y, w, h });
+    /// Draw the clip on `canvas`, in the area of its row.
+    pub(super) fn paint(&self, canvas: &mut Canvas, row: Area, look: &Look) {
+        let (w, h) = (self.w, row.clip.h);
+        let mut area = row.sub(self.x, 0, w, h);
         if self.cut_in.is_some() || self.cut_out.is_some() {
-            let a = self.cut_in.map_or(0, |at| self.into(at));
-            let b = self.cut_out.map_or(w, |at| self.into(at));
-            let (left, right) = (clip.x.max(self.x + a), (clip.x + clip.w).min(self.x + b));
-            clip = Rect { x: left, w: (right - left).max(0), ..clip };
+            area = area.cut(self.cut_in.map_or(0, |at| self.into(at)), self.cut_out.map_or(w, |at| self.into(at)));
         }
-        let mut canvas = Canvas { cells, clip, x: self.x, styles };
-        canvas.fill(Rect { x: 0, y: 0, w, h: 1 }, " ", &self.title_group);
+        canvas.fill(area, 0, 0, w, 1, &self.title_group);
         if h >= 2 {
-            canvas.fill(Rect { x: 0, y: 1, w, h: h - 1 }, " ", &self.body_group);
-            self.body(&mut canvas, look, h);
+            canvas.fill(area, 0, 1, w, h - 1, &self.body_group);
+            self.body(canvas, area, look, h);
         }
         let x0 = i32::from(w > 2);
         let text = title(&self.label, self.mark.as_deref(), w - x0, &look.ellipsis);
-        canvas.text(x0, 0, &text, None);
+        canvas.text(area, x0, 0, &text, None);
         let free = x0 + text_width(&text);
-        self.marks(&mut canvas, look, free);
-        canvas.fill(Rect { x: 0, y: 0, w: 1, h: 1 }, &look.clip_start, "ClipEdge");
-        self.cuts(&mut canvas, look);
+        self.marks(canvas, area, look, free);
+        canvas.paint(area, Rect { x: 0, y: 0, w: 1, h: 1 }, look.clip_start.chars().next(), "ClipEdge");
+        self.cuts(canvas, area, look);
     }
 
-    fn body(&self, canvas: &mut Canvas, look: &Look, h: i32) {
+    fn body(&self, canvas: &mut Canvas, area: Area, look: &Look, h: i32) {
         match &self.content {
             Content::Nothing => {}
             Content::Notes(rows) => {
                 for (y, text) in (1..).zip(rows) {
-                    canvas.text(0, y, text, None);
+                    canvas.text(area, 0, y, text, None);
                 }
             }
             Content::Wave(peaks) => {
-                let clip = canvas.clip;
-                canvas.clip = clip.intersect(&Rect { x: self.x, y: 1, w: self.w, h: h - 1 });
-                for (y, line) in (1..).zip(wave::cells(peaks, h - 1, look)) {
+                let body = area.sub(0, 1, self.w, h - 1);
+                for (y, line) in (0..).zip(wave::cells(peaks, h - 1, look)) {
                     for (x, (glyph, group)) in (0..).zip(line) {
-                        canvas.text(x, y, glyph, group);
+                        canvas.text(body, x, y, glyph, group);
                     }
                 }
-                canvas.clip = clip;
             }
         }
     }
@@ -164,45 +133,45 @@ impl ClipBox {
     /// The curve of the moves after the label, a notch at each repeat
     /// and a mark at each warp marker, on the name row.
     #[expect(clippy::cast_possible_truncation, reason = "an eighth from 1 to 8")]
-    fn marks(&self, canvas: &mut Canvas, look: &Look, free: i32) {
+    fn marks(&self, canvas: &mut Canvas, area: Area, look: &Look, free: i32) {
         for x in free + 1..self.w {
             if let Some(Some(height)) = usize::try_from(x).ok().and_then(|x| self.moves.get(x)) {
                 let eighth = (height * 8.0 + 0.5).clamp(1.0, 8.0).floor() as i32;
-                canvas.text(x, 0, look.eighth(eighth), None);
+                canvas.text(area, x, 0, look.eighth(eighth), None);
             }
         }
         for at in &self.repeats {
             let x = self.into(*at);
             if x >= free && x < self.w {
-                canvas.fill(Rect { x, y: 0, w: 1, h: 1 }, &look.step, "ClipEdge");
+                canvas.paint(area, Rect { x, y: 0, w: 1, h: 1 }, look.step.chars().next(), "ClipEdge");
             }
         }
         for at in &self.warps {
             let x = self.into(*at);
             if x > 0 && x < self.w {
-                canvas.fill(Rect { x, y: 0, w: 1, h: 1 }, &look.tick, "ClipWarp");
+                canvas.paint(area, Rect { x, y: 0, w: 1, h: 1 }, look.tick.chars().next(), "ClipWarp");
             }
         }
     }
 
     /// Where the scope cuts the clip: `‹` and its title after the cut at
     /// its start, `›` before the cut at its end.
-    fn cuts(&self, canvas: &mut Canvas, look: &Look) {
+    fn cuts(&self, canvas: &mut Canvas, area: Area, look: &Look) {
         if let Some(at) = self.cut_in {
             let x = self.into(at);
             if x >= 0 && x < self.w {
-                canvas.text(x, 0, "‹", Some("ClipEdge"));
+                canvas.text(area, x, 0, "‹", "ClipEdge");
                 let room = (self.w - x - 2).max(0);
                 if room > 0 {
                     let text = fit(&title(&self.label, self.mark.as_deref(), room, &look.ellipsis), room, &look.ellipsis);
-                    canvas.text(x + 1, 0, &text, Some(&self.title_group));
+                    canvas.text(area, x + 1, 0, &text, self.title_group.as_str());
                 }
             }
         }
         if let Some(at) = self.cut_out {
             let x = self.into(at) - 1;
             if x >= 0 && x < self.w {
-                canvas.text(x, 0, "›", Some("ClipEdge"));
+                canvas.text(area, x, 0, "›", "ClipEdge");
             }
         }
     }
@@ -222,7 +191,9 @@ pub(super) struct Repeat {
 }
 
 /// Where the repeats of a clip `length` beats long begin, from its start,
-/// past the first (`paw.stretch.repeats`).
+/// past the first (`paw.stretch.repeats`). A third copy of the rule, with
+/// the engine's and Lua's, kept to draw the cells that Lua draws: the
+/// copies merge when the Lua render goes.
 pub(super) fn repeats(repeat: Option<Repeat>, length: f64) -> Vec<f64> {
     let mut out = Vec::new();
     let Some(Repeat { start, length: period }) = repeat.filter(|r| r.length > EPS) else {
@@ -250,7 +221,7 @@ pub(super) struct Timed {
 
 /// `items` as the clip plays them, from its start (`paw.stretch.sounding`):
 /// a looped clip plays those of its repeated stretch again and again, each
-/// cut at the end of its repeat.
+/// cut at the end of its repeat. A third copy, as `repeats` is.
 pub(super) fn sounding(items: Vec<Timed>, repeat: Option<Repeat>, length: f64) -> Vec<Timed> {
     let Some(Repeat { start: from, length: period }) = repeat.filter(|r| r.length > EPS) else {
         return items;
@@ -292,6 +263,43 @@ pub(super) fn heights(moves: &[Timed], phase: f64, zoom: f64, length: f64) -> Ve
         .collect()
 }
 
+/// The levels that sound in each column of a small piano roll, a bit
+/// each.
+struct Lit {
+    bits: Vec<u64>,
+    /// The words of a column.
+    words: usize,
+    levels: i32,
+}
+
+impl Lit {
+    fn new(columns: usize, levels: i32) -> Self {
+        let words = usize::try_from(levels).unwrap_or(0).div_ceil(64);
+        Lit { bits: vec![0; columns * words], words, levels }
+    }
+
+    /// The word and the bit of `level` in the column `col`, none out of
+    /// the roll.
+    fn at(&self, col: i32, level: i32) -> Option<(usize, u64)> {
+        if !(0..self.levels).contains(&level) {
+            return None;
+        }
+        let (col, level) = (usize::try_from(col).ok()?, usize::try_from(level).ok()?);
+        let word = col * self.words + level / 64;
+        (word < self.bits.len()).then_some((word, 1 << (level % 64)))
+    }
+
+    fn set(&mut self, col: i32, level: i32) {
+        if let Some((word, bit)) = self.at(col, level) {
+            self.bits[word] |= bit;
+        }
+    }
+
+    fn get(&self, col: i32, level: i32) -> bool {
+        self.at(col, level).is_some_and(|(word, bit)| self.bits[word] & bit != 0)
+    }
+}
+
 /// Notes (`value` their pitch) as a small piano roll of `rows` rows of
 /// `width` columns, two pitches a row (`paw.draw.miniroll`).
 #[expect(clippy::cast_possible_truncation, reason = "a level of a few rows")]
@@ -308,23 +316,21 @@ pub(super) fn miniroll(notes: &[Timed], width: i32, rows: i32, phase: f64, zoom:
         span = 12.0;
     }
     let width_n = usize::try_from(width).unwrap_or(0);
-    let mut lit = vec![Vec::<i32>::new(); width_n];
+    let mut lit = Lit::new(width_n, levels);
     for note in notes {
         let first = cell(phase + note.start * zoom);
         let c0 = first.max(0);
         let c1 = (width - 1).min(first.max(cell(phase + (note.start + note.length) * zoom) - 1));
         let level = if lone { levels / 2 } else { ((note.value - low) / span * f64::from(levels)).floor() as i32 };
         for col in c0..=c0.max(c1) {
-            if let Some(column) = usize::try_from(col).ok().and_then(|col| lit.get_mut(col)) {
-                column.push(level);
-            }
+            lit.set(col, level);
         }
     }
     (0..rows)
         .map(|row| {
             let (upper, lower) = (levels - 1 - 2 * row, levels - 2 - 2 * row);
-            lit.iter()
-                .map(|column| match (column.contains(&upper), column.contains(&lower)) {
+            (0..width)
+                .map(|col| match (lit.get(col, upper), lit.get(col, lower)) {
                     (true, true) => look.full.as_str(),
                     (true, false) => look.upper.as_str(),
                     (false, true) => look.lower.as_str(),

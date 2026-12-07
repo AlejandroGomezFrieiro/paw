@@ -56,6 +56,9 @@ fn names(description: &ViewDescription) -> Vec<&str> {
 fn each_value_of_the_contract_comes_back_the_same_from_the_wire() {
     let wire = round_trip(&arrange(), "a description");
     assert_eq!(wire["columns"][0], json!({ "field": "index", "width": 3, "align": "right" }), "a column as Lua writes it");
+    assert_eq!((wire.get("ascii"), wire.get("wave_scale")), (None, None), "plain glyphs and a linear waveform are the default");
+    let wire = round_trip(&ViewDescription { ascii: true, wave_scale: WaveScale::Db, ..arrange() }, "a description in ASCII in dB");
+    assert_eq!((&wire["ascii"], &wire["wave_scale"]), (&json!(true), &json!("db")), "the glyphs and the scale as Lua writes them");
     let extension = ViewExtension {
         columns: vec![
             ColumnInsert { column: column(Content::Field { field: "meta.lyrics".into(), format: None }, Size::Width(8), Align::Left), place: Place::After("name".into()) },

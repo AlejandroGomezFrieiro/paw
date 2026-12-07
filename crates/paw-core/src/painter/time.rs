@@ -9,10 +9,13 @@ use paw_types::TempoMap;
 /// cell and still be on the edge (`EDGE` of `axis.tl`).
 const EDGE: f64 = 1e-6;
 
-/// The cell that a place `x` (in fractions of a cell) is in.
-#[expect(clippy::cast_possible_truncation, reason = "a column of a screen is far under 2^31")]
+/// The cell that a place `x` (in fractions of a cell) is in. NaN is 0,
+/// and the cell is at most a quarter of `i32::MAX` either way, so that a
+/// sum of two never overflows: a cell that far is off every screen.
+#[expect(clippy::cast_possible_truncation, reason = "clamped to a quarter of the range of i32")]
 pub(crate) fn cell(x: f64) -> i32 {
-    (x + EDGE).floor() as i32
+    const FAR: f64 = (i32::MAX / 4) as f64;
+    (x + EDGE).floor().clamp(-FAR, FAR) as i32
 }
 
 /// The time axis of a window: `left` the beat at its left edge, `zoom`

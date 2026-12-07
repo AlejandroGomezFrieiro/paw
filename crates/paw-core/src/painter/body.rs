@@ -8,9 +8,10 @@ use std::collections::hash_map::Entry;
 use std::hash::{Hash, Hasher};
 use std::sync::Arc;
 
-use paw_scene::cells::{Cells, Rect, Style};
+use paw_scene::cells::{Cells, Rect};
 use rustc_hash::FxHasher;
 
+use super::canvas::{Area, Canvas};
 use super::clip::{self, ClipBox, Content, EPS, Repeat, Timed};
 use super::time::TimeAxis;
 use super::{Decline, KEEP, Look, Place, RowPainter, Sources, colour_of, hue};
@@ -69,13 +70,21 @@ impl Timeline<'_> {
     }
 }
 
+/// What a row shows of a clip besides the clip itself. Its link is in the
+/// clip: a link keeps its notes while a clip names it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Marks {
+    /// The clip file of a MIDI clip is not there.
+    offline: bool,
+    chosen: Option<Member>,
+    cursor: bool,
+}
+
 /// A clip of a kept row, and how the row showed it.
 #[derive(Clone, Debug)]
 struct Shown {
     clip: Arc<Clip>,
-    linked: bool,
-    chosen: Option<Member>,
-    cursor: bool,
+    marks: Marks,
 }
 
 impl PartialEq for Shown {
@@ -83,7 +92,7 @@ impl PartialEq for Shown {
     /// new `Arc`, and the kept `Arc` keeps its address from being used
     /// again: the same `Arc` is the same clip.
     fn eq(&self, other: &Self) -> bool {
-        Arc::ptr_eq(&self.clip, &other.clip) && (self.linked, self.chosen, self.cursor) == (other.linked, other.chosen, other.cursor)
+        Arc::ptr_eq(&self.clip, &other.clip) && self.marks == other.marks
     }
 }
 
@@ -91,8 +100,9 @@ impl PartialEq for Shown {
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct Stamp {
     part: u64,
+    /// Goes up also when a part moves, which changes the number and the
+    /// color of each part after it.
     song: u64,
-    index: usize,
     look: u64,
     full_colour: bool,
     left: f64,
@@ -111,11 +121,10 @@ impl Stamp {
 }
 
 /// Whether the row shows of `clip` what a file holds or the tempo bends:
-/// a sound, the notes of a clip file, a warp marker.
+/// a sound, a warp marker.
 fn reads_file(clip: &Clip) -> bool {
-    !matches!(clip.content, ClipContent::Midi { .. }) || clip.source.is_some() || !clip.warp.is_empty()
+    !matches!(clip.content, ClipContent::Midi { .. }) || !clip.warp.is_empty()
 }
-
 /// Whether the painter can draw `clip`.
 ///
 /// # Errors
@@ -193,18 +202,21 @@ fn stamp(row: &BodyRow, timeline: &Timeline, session: &Session, sources: &Source
         if timeline.pixels && row.height >= 2 && matches!(clip.content, ClipContent::Audio { .. }) {
             return Err(Decline::Pixels);
         }
-        clips.push(Shown {
-            clip: Arc::clone(clip),
-            linked: project.link_name(clip).is_some(),
+        let shown = (reads_file(clip) || clip.source.is_some()).then(|| session.clip_shown(clip, row.part));
+        if shown.as_ref().is_some_and(|shown| shown.stretching) {
+            return Err(Decline::Stretching);
+        }
+        let marks = Marks {
+            offline: shown.is_some_and(|shown| shown.offline),
             chosen: timeline.chosen.get(&clip.id).copied(),
             cursor: timeline.cursor_clip == Some(clip.id),
-        });
+        };
+        clips.push(Shown { clip: Arc::clone(clip), marks });
     }
     let revisions = &session.doc.revisions;
     Ok(Stamp {
         part: revisions.of(row.part),
         song: revisions.song(),
-        index,
         look: sources.look_revision,
         full_colour: sources.full_colour,
         left: timeline.axis.left,
@@ -230,7 +242,6 @@ fn draw(row: &BodyRow, timeline: &Timeline, session: &mut Session, sources: &Sou
     let (width, height) = (i32::from(timeline.width), i32::from(row.height));
     let look = sources.look;
     let mut cells = Cells::new(timeline.width, row.height);
-    let area = cells.rect();
     let (mut boxes, colour) = {
         let session = &*session;
         let project = &session.doc.project;
@@ -251,64 +262,65 @@ fn draw(row: &BodyRow, timeline: &Timeline, session: &mut Session, sources: &Sou
             clip_box.content = Content::Wave(session.clip_peaks(*id, n, Some(from), Some(to)).unwrap_or_default());
         }
     }
-    let styles = sources.styles;
     let lane = if row.selected { hue("lane_sel", &colour) } else { "Lane".to_owned() };
-    ground(&mut cells, area, timeline, look, &styles(&lane), styles);
+    let area = Area::of(&cells);
+    let mut canvas = Canvas { cells: &mut cells, styles: sources.styles };
+    ground(&mut canvas, area, timeline, look, &lane);
     for (clip_box, _) in &boxes {
-        clip_box.paint(&mut cells, area, look, styles);
+        clip_box.paint(&mut canvas, area, look);
     }
-    scope_edges(&mut cells, area, timeline, look, styles);
+    scope_edges(&mut canvas, area, timeline, look);
     cells
 }
 
-/// The ground of a row (the role `beats`): the loop shaded, a line on each
-/// bar, and on each beat from four columns a beat.
-fn ground(cells: &mut Cells, area: Rect, timeline: &Timeline, look: &Look, style: &Style, styles: &dyn Fn(&str) -> Style) {
-    let axis = timeline.axis;
-    cells.fill(area, area, Some(' '), *style);
+/// The ground of a row (the role `beats`) in the style `lane`: the loop
+/// shaded, a line on each bar, and on each beat from four columns a beat.
+fn ground(canvas: &mut Canvas, area: Area, timeline: &Timeline, look: &Look, lane: &str) {
+    let (axis, h) = (timeline.axis, area.clip.h);
+    canvas.fill(area, 0, 0, area.w, h, lane);
     if let Some((from, to)) = timeline.looped {
         let (x0, x1) = (axis.x_of(from).max(0), axis.x_of(to).min(area.w));
         if x1 > x0 {
-            cells.fill(area, Rect { x: x0, w: x1 - x0, ..area }, None, styles("LaneLoop"));
+            canvas.paint(area, Rect { x: x0, y: 0, w: x1 - x0, h }, None, "LaneLoop");
         }
     }
     let beats = axis.zoom >= 4.0;
     for &(beat, bar) in timeline.lines {
-        let line = Rect { x: axis.x_of(beat), w: 1, ..area };
+        let line = Rect { x: axis.x_of(beat), y: 0, w: 1, h };
         if bar {
-            cells.fill(area, line, look.bar.chars().next(), styles("LaneBar"));
+            canvas.paint(area, line, look.bar.chars().next(), "LaneBar");
         } else if beats {
-            cells.fill(area, line, look.beat.chars().next(), styles("LaneBeat"));
+            canvas.paint(area, line, look.beat.chars().next(), "LaneBeat");
         }
     }
 }
 
 /// Outside the scope of the window: the cells before it shaded, those
 /// after it blank, and a line where it ends.
-fn scope_edges(cells: &mut Cells, area: Rect, timeline: &Timeline, look: &Look, styles: &dyn Fn(&str) -> Style) {
+fn scope_edges(canvas: &mut Canvas, area: Area, timeline: &Timeline, look: &Look) {
     let Some((from, to)) = timeline.scope else {
         return;
     };
-    let axis = timeline.axis;
+    let (axis, h) = (timeline.axis, area.clip.h);
     let a = axis.x_of(from).max(0);
     if a > 0 {
-        cells.fill(area, Rect { w: a, ..area }, None, styles("ScopeOutside"));
+        canvas.paint(area, Rect { x: 0, y: 0, w: a, h }, None, "ScopeOutside");
     }
     let b = axis.x_of(to);
     if b >= area.w {
         return;
     }
     let b = b.max(0);
-    cells.fill(area, Rect { x: b, w: area.w - b, ..area }, Some(' '), styles("ScopeOutside"));
-    cells.fill(area, Rect { x: b, w: 1, ..area }, look.scope_end.chars().next(), styles("ScopeEnd"));
+    canvas.fill(area, b, 0, area.w - b, h, "ScopeOutside");
+    canvas.paint(area, Rect { x: b, y: 0, w: 1, h }, look.scope_end.chars().next(), "ScopeEnd");
 }
 
-/// The text before the name of a clip that tells how it plays: made
-/// again after a change, following the tempo, looped (`paw.stretch.badge`).
-fn badge(clip: &Clip, stretching: bool, ascii: bool) -> Option<String> {
+/// The text before the name of a clip that tells how it plays: following
+/// the tempo, looped (`paw.stretch.badge`). A clip whose sound is being
+/// made again is declined.
+fn badge(clip: &Clip, ascii: bool) -> Option<String> {
     let audio = matches!(clip.content, ClipContent::Audio { .. });
     let parts: Vec<&str> = [
-        (stretching, if ascii { "stretching~" } else { "stretching…" }),
         (audio && clip.timebase == Some(Timebase::Stretch), if ascii { "bpm" } else { "♩" }),
         (clip.looped, if ascii { "loop" } else { "↻" }),
     ]
@@ -378,7 +390,7 @@ fn clip_box(session: &Session, part: Id, clip: &Clip, colour: &str, timeline: &T
     if shown.linked {
         label = format!("{label} {}", look.link);
     }
-    if let Some(badge) = badge(clip, shown.stretching, look.ascii) {
+    if let Some(badge) = badge(clip, look.ascii) {
         label = format!("{badge} {label}");
     }
     let kind = if clip.muted {

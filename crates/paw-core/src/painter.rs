@@ -8,6 +8,7 @@
 //! that it cannot draw yet: then Lua draws the row.
 
 mod body;
+mod canvas;
 mod clip;
 mod head;
 #[cfg(test)]
@@ -81,6 +82,8 @@ pub(crate) enum Decline {
     Stretched,
     #[error("a waveform in pixels")]
     Pixels,
+    #[error("a clip whose sound is being made again")]
+    Stretching,
 }
 
 /// The glyphs and the colors of the description of the arrange view.

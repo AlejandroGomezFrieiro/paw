@@ -1,8 +1,11 @@
+use std::time::Duration;
+
 use paw_engine::Registry;
 use paw_engine::backend::{BackendChoice, BackendOptions};
 use serde_json::json;
 
 use super::*;
+use crate::clock::ScheduleTime;
 use crate::session::{ClipOpts, ClipPatch, PartOpts, PartPatch};
 
 fn look() -> Look {
@@ -90,14 +93,31 @@ fn clip(session: &mut Session, part: Id, value: serde_json::Value) -> Id {
     clip
 }
 
-/// Paint the timelines of `parts` on `axis` and give how many the painter
-/// drew again.
-fn paint_bodies(painter: &mut RowPainter, session: &mut Session, parts: &[Id], axis: TimeAxis) -> u64 {
+/// What a frame shows on the timelines besides the clips.
+struct Frame {
+    axis: TimeAxis,
+    looped: Option<(f64, f64)>,
+    scope: Option<(f64, f64)>,
+    cursor_clip: Option<Id>,
+    chosen: HashMap<Id, Member>,
+}
+
+/// Paint the timelines of `parts` as `frame` shows them and give how many
+/// the painter drew again.
+fn paint_bodies(painter: &mut RowPainter, session: &mut Session, parts: &[Id], frame: &Frame) -> u64 {
     let look = look();
     let sources = Sources { look: &look, look_revision: 1, full_colour: false, styles: &|_| Style::default(), known: &|_| true };
-    let chosen = HashMap::new();
-    let timeline =
-        Timeline { axis, width: 40, lines: &[], looped: None, scope: None, cursor_clip: None, chosen: &chosen, recording: false, pixels: false };
+    let timeline = Timeline {
+        axis: frame.axis,
+        width: 40,
+        lines: &[],
+        looped: frame.looped,
+        scope: frame.scope,
+        cursor_clip: frame.cursor_clip,
+        chosen: &frame.chosen,
+        recording: false,
+        pixels: false,
+    };
     let before = painter.bodies_drawn;
     for part in parts {
         let row = BodyRow { part: *part, height: 3, selected: false, in_place: false };
@@ -106,30 +126,70 @@ fn paint_bodies(painter: &mut RowPainter, session: &mut Session, parts: &[Id], a
     painter.bodies_drawn - before
 }
 
+/// A change of one thing that a timeline shows.
+type Change = Box<dyn Fn(&mut Session, &mut Frame)>;
+
 #[test]
-fn a_timeline_is_drawn_again_only_when_its_clips_its_part_or_the_time_axis_change() {
+fn a_timeline_is_drawn_again_only_when_what_it_shows_changes() {
     let mut session = session();
     let (bass, keys) = (add(&mut session, "Bass"), add(&mut session, "Keys"));
     let riff = clip(&mut session, bass, json!({ "start": 0, "length": 4, "notes": [{ "pitch": 40, "start": 0, "length": 1 }] }));
-    clip(&mut session, keys, json!({ "start": 2, "length": 4, "notes": [{ "pitch": 60, "start": 0, "length": 2 }] }));
+    let pad = clip(&mut session, keys, json!({ "start": 8, "length": 4, "notes": [{ "pitch": 60, "start": 0, "length": 2 }] }));
+    let folder = tempfile::tempdir().expect("a folder");
+    let file = folder.path().join("riff.midi2");
+    session.doc.project.clip_mut(riff).expect("the clip").source = Some(file.clone());
+    session.flush();
     let mut painter = RowPainter::default();
     let all = [bass, keys];
-    let axis = TimeAxis { left: 0.0, zoom: 2.0 };
-    let rows = [
-        ("the first paint", axis, None, 2),
-        ("nothing changed", axis, None, 0),
-        ("a clip of one part", axis, Some(json!({ "name": "low" })), 1),
-        ("the left beat", TimeAxis { left: 1.0, ..axis }, None, 2),
-        ("the zoom", TimeAxis { left: 1.0, zoom: 3.0 }, None, 2),
+    let mut frame = Frame { axis: TimeAxis { left: 0.0, zoom: 2.0 }, looped: None, scope: None, cursor_clip: None, chosen: HashMap::new() };
+    let rows: Vec<(&str, Change, u64)> = vec![
+        ("the first paint", Box::new(|_, _| {}), 2),
+        ("nothing changed, with a clip file that is not there", Box::new(|_, _| {}), 0),
+        (
+            "a clip of one part",
+            Box::new(move |session, _| {
+                let patch: ClipPatch = serde_json::from_value(json!({ "name": "low" })).expect("a patch");
+                session.clip_patch(riff, patch).expect("the patch");
+                session.flush();
+            }),
+            1,
+        ),
+        ("the cursor on a clip", Box::new(move |_, frame| frame.cursor_clip = Some(pad)), 1),
+        ("the cursor off it", Box::new(|_, frame| frame.cursor_clip = None), 1),
+        ("a clip in the set of visual mode", Box::new(move |_, frame| _ = frame.chosen.insert(riff, Member::Member)), 1),
+        ("the clip the set started at", Box::new(move |_, frame| _ = frame.chosen.insert(riff, Member::Primary)), 1),
+        ("the loop", Box::new(|_, frame| frame.looped = Some((1.0, 3.0))), 2),
+        ("the scope", Box::new(|_, frame| frame.scope = Some((0.0, 6.0))), 2),
+        (
+            "a linked copy of a clip",
+            Box::new(move |session, _| {
+                session.doc.clip_link(pad).expect("a link");
+                session.flush();
+            }),
+            1,
+        ),
+        (
+            "the order of the parts",
+            Box::new(move |session, _| {
+                session.doc.part_move(keys, 0).expect("a move");
+                session.flush();
+            }),
+            2,
+        ),
+        (
+            "the clip file comes",
+            Box::new(move |session, _| {
+                std::fs::write(&file, b"").expect("the file");
+                session.set_now(ScheduleTime::from_start(Duration::from_secs(5)));
+            }),
+            1,
+        ),
+        ("the left beat", Box::new(|_, frame| frame.axis.left = 1.0), 2),
+        ("the zoom", Box::new(|_, frame| frame.axis.zoom = 3.0), 2),
+        ("a part", Box::new(move |session, _| patch(session, keys, json!({ "volume": -6 }))), 1),
     ];
-    for (what, axis, change, want) in rows {
-        if let Some(change) = change {
-            let patch: ClipPatch = serde_json::from_value(change).expect("a patch");
-            session.clip_patch(riff, patch).expect("the patch");
-            session.flush();
-        }
-        assert_eq!(paint_bodies(&mut painter, &mut session, &all, axis), want, "{what}");
+    for (what, change, want) in rows {
+        change(&mut session, &mut frame);
+        assert_eq!(paint_bodies(&mut painter, &mut session, &all, &frame), want, "{what}");
     }
-    patch(&mut session, keys, json!({ "volume": -6 }));
-    assert_eq!(paint_bodies(&mut painter, &mut session, &all, TimeAxis { left: 1.0, zoom: 3.0 }), 1, "a change of one part");
 }
