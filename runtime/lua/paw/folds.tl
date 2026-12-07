@@ -351,9 +351,11 @@ end
 
 --- The closed fold of parts that the row of a part stands for in a
 --- window (the one a view shows by default), or nil: the part is the
---- first row of that fold. The row map of the window tells it.
-function M.row(id: integer, win?: Window): Fold
-  local map, w = map_of(win)
+--- first row of that fold. The row map of the window tells it: `map`,
+--- which a frame reads once and gives to each row, or a map read now.
+function M.row(id: integer, win?: Window, map?: types.RowMap): Fold
+  local w = paw.scope.window(win)
+  map = map or (w and view_state.row_map(w.id))
   for _, row in ipairs(map and map.fold_rows or {}) do
     if row.part == id then
       return folds_of(w)[row.fold]

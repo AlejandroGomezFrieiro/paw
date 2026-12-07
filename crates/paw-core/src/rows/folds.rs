@@ -252,7 +252,10 @@ impl Inputs<'_> {
 
 /// The time folds `list` in order of time, without those that hold all of
 /// the scope `scope`, and with those that overlap as one, each with the
-/// columns of its label.
+/// columns of its label. A merged fold keeps the label, the place and the
+/// region of its first fold, and its bars count only that first fold:
+/// folds of 0 to 8 (`Intro`) and 4 to 12 give `Intro ▸ 2` for the beats 0
+/// to 12, as `paw.folds` did before the kernel made the folds.
 fn merged(mut list: Vec<TimeFold>, scope: Option<(f64, f64)>) -> Vec<TimeFold> {
     list.sort_by(|a, b| a.from.total_cmp(&b.from).then(b.to.total_cmp(&a.to)));
     let mut out: Vec<TimeFold> = Vec::with_capacity(list.len());

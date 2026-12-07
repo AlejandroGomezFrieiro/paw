@@ -31,6 +31,7 @@ local record Row
   selected: boolean
   hue: DrawModule.Hue
   x: integer
+  map: types.RowMap
 end
 local record Gestures
   flag: function(s: Subject, e: contracts.MouseEvent, flag: string)
@@ -64,11 +65,11 @@ local record M
   remove: function(name: string)
   piece: function(name: string, spec: Piece): Piece
   compose: function(lines: {contracts.HeadLine | string}): function(ctx: contracts.HeadContext)
-  subject: function(part: integer): Subject
+  subject: function(part: integer, map?: types.RowMap): Subject
   of: function(s: Subject): Head
   class_of: function(width: integer): HeadWidth
   begin_layout: function(width: integer)
-  wish: function(part: integer): integer
+  wish: function(part: integer, map?: types.RowMap): integer
   draw: function(row: Row): {Hit}
   draw_lane_row: function(row: LaneRow)
   scope: function(part: integer): string

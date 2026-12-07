@@ -1188,6 +1188,7 @@ local record schema
     replay: integer
     resize: integer
     rows_built: integer
+    rows_read: integer
     rpc: integer
     rpc_closed: integer
     scroll_reads: integer

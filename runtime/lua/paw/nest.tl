@@ -1087,10 +1087,12 @@ function M.windows(part: integer, map?: types.RowMap): {Window}
 end
 
 --- The subproject that a row returns, when the window shows the row's
---- place: what `za` shows under it. Nil for any other row.
-function M.returns(row: integer): integer
-  local win = paw.scope.window()
-  return api.row_returns(win and win.id or 0, row)
+--- place: what `za` shows under it. Nil for any other row. `map` is the
+--- row map of the window, which a frame reads once and gives to each row;
+--- by default the map of the window that a view shows.
+function M.returns(row: integer, map?: types.RowMap): integer
+  local shown = map or paw.groups.row_map()
+  return api.row_returns(row, shown and shown.nest)
 end
 
 --- What `za` on a return row says: the parts shown, and that an edit

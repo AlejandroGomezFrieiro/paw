@@ -226,6 +226,52 @@ fn a_row_map_gives_the_closed_folds_of_time_and_the_blocks_of_its_window() {
     }
 }
 
+/// A closed time fold from beat 4 to beat 8, and a closed block of the
+/// parts 6 and 7 from beat 12 to beat 16.
+fn folds_to_cross() -> (Vec<TimeFold>, Vec<BlockFold>) {
+    let time = TimeFold { from: 4.0, to: 8.0, cells: 3, label: "Fold ▸ 1".into(), fold: Some(1), region: None };
+    (vec![time], vec![BlockFold { fold: 2, parts: vec![6, 7], from: 12.0, to: 16.0 }])
+}
+
+/// Each row is a move of the cursor on a part from one beat to another,
+/// and where it stops.
+#[test]
+fn a_move_takes_a_closed_fold_as_one_step() {
+    let (time, blocks) = folds_to_cross();
+    let cases: [(&str, Option<Id>, f64, f64, f64); 9] = [
+        ("into a fold from before it: its start", Some(6), 2.0, 5.0, 4.0),
+        ("on from the start of a fold: its end", Some(6), 4.0, 5.0, 8.0),
+        ("back into a fold from after it: its start", Some(6), 10.0, 6.0, 4.0),
+        ("onto the start edge: there", Some(6), 2.0, 4.0, 4.0),
+        ("onto the end edge: there", Some(6), 2.0, 8.0, 8.0),
+        ("into a block of the part: its start", Some(6), 10.0, 13.0, 12.0),
+        ("on from the start of a block: its end", Some(7), 12.0, 13.0, 16.0),
+        ("into the time of a block of other parts: there", Some(5), 10.0, 13.0, 13.0),
+        ("into the time of a block with no part: there", None, 10.0, 13.0, 13.0),
+    ];
+    let got: Vec<(&str, f64)> = cases.iter().map(|&(name, part, old, new, _)| (name, folds::over(&time, &blocks, part, old, new))).collect();
+    let want: Vec<(&str, f64)> = cases.iter().map(|&(name, .., want)| (name, want)).collect();
+    assert_eq!(got, want);
+}
+
+/// Each row is a part at a beat in a move by rows, and the row that stands
+/// for it: the first part drawn of the closed block there.
+#[test]
+fn a_closed_block_is_one_row_from_its_start_up_to_its_end() {
+    let (_, blocks) = folds_to_cross();
+    let drawn = [5, 7, 6];
+    let cases: [(&str, Id, f64, Option<Id>); 5] = [
+        ("inside the block: the first part drawn of it", 6, 13.0, Some(7)),
+        ("on its start", 6, 12.0, Some(7)),
+        ("on its end: no block", 6, 16.0, None),
+        ("before it: no block", 7, 11.0, None),
+        ("a part that it does not hold", 5, 13.0, None),
+    ];
+    for (name, part, beat, want) in cases {
+        assert_eq!(folds::stop(&blocks, &drawn, part, beat), want, "{name}");
+    }
+}
+
 /// A part of `project` changed by `change`, as an edit makes it: a new `Arc`.
 fn edit(project: &mut Project, id: Id, change: impl FnOnce(&mut Part)) {
     let at = project.parts.iter().position(|part| part.id() == id).expect("the part");

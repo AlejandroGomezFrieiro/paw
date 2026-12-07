@@ -1704,6 +1704,9 @@ local record schema
     resize: integer
     --- The row maps of the arrange view that the kernel built (`crate::rows`).
     rows_built: integer
+    --- The reads of a row map, built or kept: each checks the
+    --- stamp of the map against the project.
+    rows_read: integer
     --- A request of a connection.
     rpc: integer
     --- A connection that closed.

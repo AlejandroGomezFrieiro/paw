@@ -56,8 +56,9 @@ impl Shared {
     }
 
     /// What the cursor of the seat whose turn it is is on: its part, and
-    /// the clip that the window shows under it (`paw.cursor.clip`). On a
-    /// part open in place, only a block of its return row shows a clip.
+    /// the clip that the arrange window of the seat shows under it
+    /// (`paw.cursor.clip`), also while a float is open. On a part open in
+    /// place, only a block of its return row shows a clip.
     fn cursor_shown(&self, project: &Project) -> CursorShown {
         let cursor = self.view_state.borrow().cursor();
         let Some(part) = crate::keymap::part_of(cursor, project) else { return CursorShown::default() };
@@ -66,7 +67,7 @@ impl Shared {
             Rc::default()
         } else {
             let seat = self.view_state.borrow().seat();
-            let window = self.keymap.borrow().seats.native(seat).map_or(0, |native| native.window);
+            let window = self.keymap.borrow().seats.window(seat).unwrap_or_default();
             super::rows::row_map(self, window)
         };
         let clip = clip_shown(project, &map, part, beat).map(|(clip, _)| clip);

@@ -21,6 +21,7 @@ fn read(sh: &Shared, window: WindowId) -> Read {
     let session = sh.session.borrow();
     let inputs = Inputs { project: &session.doc.project, levels: states.scope(window), folds: states.folds(window), open: states.open_rows() };
     let read = sh.rows.borrow_mut().read(states.seat(), window, states.rows_revision(), &inputs);
+    sh.calls.read_rows();
     if read.built {
         sh.calls.built_rows();
     }
@@ -54,10 +55,11 @@ functions! {
         Ok((known != Some(read.serial)).then(|| RowMapRead { serial: read.serial, map: (*read.map).clone() }))
     }
     /// The subproject that the return row `part` plays whole in its first
-    /// block, when the window `window` of the seat shows the place of the
-    /// row: what `za` shows under it. Nil for any other part.
-    fn row_returns(_, sh, window: WindowId, part: Id) -> Option<NestId> {
-        let nest = read(&sh, window).map.nest;
+    /// block, when a window that shows the subproject `nest` (nil: the
+    /// song, as the `nest` of a row map gives it) shows the place of the
+    /// row: what `za` shows under it. Nil for any other part. It reads no
+    /// row map: a frame gives the `nest` of the map that it read.
+    fn row_returns(_, sh, part: Id, nest: Option<Id>) -> Option<NestId> {
         let session = sh.session.borrow();
         let shown = session.doc.project.part(part).is_some_and(|row| shows_place(nest, row));
         Ok(if shown { session.nest_returned(part).ok().flatten() } else { None })

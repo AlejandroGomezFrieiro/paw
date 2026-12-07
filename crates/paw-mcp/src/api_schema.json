@@ -4517,6 +4517,12 @@
         "minimum": 0,
         "type": "integer"
       },
+      "rows_read": {
+        "description": "The reads of a row map, built or kept: each checks the\nstamp of the map against the project.",
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      },
       "rpc": {
         "description": "A request of a connection.",
         "format": "uint64",
@@ -4609,7 +4615,8 @@
       "cursor_reads",
       "scroll_reads",
       "zoom_reads",
-      "rows_built"
+      "rows_built",
+      "rows_read"
     ],
     "type": "object"
   },

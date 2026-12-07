@@ -197,6 +197,10 @@ fn count_digit(key: &str, counting: bool) -> Option<u32> {
 #[derive(Debug, Default)]
 pub(crate) struct Seats {
     native: HashMap<SeatId, Native>,
+    /// The window of the last view that gave each seat a shape. It stays
+    /// while Lua takes the keys of the seat, for example while a float
+    /// is open.
+    windows: HashMap<SeatId, WindowId>,
     typing: HashMap<SeatId, Typing>,
     done: HashMap<SeatId, Vec<Done>>,
     registers: HashMap<SeatId, Registers>,
@@ -236,9 +240,18 @@ impl Seats {
     /// next turn of Lua: take them in a view (`native`), or none.
     pub(crate) fn set_native(&mut self, seat: SeatId, native: Option<Native>) {
         match native {
-            Some(native) => self.native.insert(seat, native),
+            Some(native) => {
+                self.windows.insert(seat, native.window);
+                self.native.insert(seat, native)
+            }
             None => self.native.remove(&seat),
         };
+    }
+
+    /// The window of the last view that gave `seat` a shape: the window
+    /// of its arrange view, also while Lua takes its keys.
+    pub(crate) fn window(&self, seat: SeatId) -> Option<WindowId> {
+        self.windows.get(&seat).copied()
     }
 
     /// What Lua said the kernel can do with the keys of `seat`.
@@ -286,10 +299,11 @@ impl Seats {
     }
 
     /// Forget what a seat that closed typed, what Lua said of it, its
-    /// registers and its last paste.
+    /// window, its registers and its last paste.
     pub(crate) fn close(&mut self, seat: SeatId) {
         self.pasted.remove(&seat);
         self.native.remove(&seat);
+        self.windows.remove(&seat);
         self.typing.remove(&seat);
         self.done.remove(&seat);
         self.registers.remove(&seat);
