@@ -293,6 +293,13 @@ function M.row_map(window: integer): types.RowMap
   return maps[window]
 end
 
+--- Forget the row maps of the window `window`, which closed
+--- (`paw.api.row_map_forget`).
+function M.forget_row_map(window: integer)
+  api.row_map_forget(window)
+  maps[window], serials[window] = nil, nil
+end
+
 --- Show the subproject `nest` in place under the return row `row`, or
 --- close the row (`nest` nil; `paw.api.in_place_set`).
 function M.set_in_place(row: integer, nest: integer)

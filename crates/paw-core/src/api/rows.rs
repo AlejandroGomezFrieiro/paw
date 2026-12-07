@@ -51,4 +51,9 @@ functions! {
         let read = read(&sh, window);
         Ok((known != Some(read.serial)).then(|| RowMapRead { serial: read.serial, map: (*read.map).clone() }))
     }
+    /// Forget the row maps of the window `window`, which closed.
+    fn row_map_forget(_, sh, window: WindowId) -> () {
+        sh.rows.borrow_mut().forget(window);
+        Ok(())
+    }
 }

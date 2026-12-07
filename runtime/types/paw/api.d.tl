@@ -513,6 +513,7 @@ local record api
    render_start: function(path: string, opts?: types.RenderOptions)
    render_status: function(): types.RenderStatus
    row_map: function(window: integer, known?: integer): types.RowMapRead
+   row_map_forget: function(window: integer)
    rpc_clients: function(): {integer}
    rpc_push: function(client: integer, event: string, payload: any): boolean
    rpc_version: function(): integer

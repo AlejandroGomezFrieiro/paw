@@ -28,6 +28,7 @@ local registry = require("paw.registry")
 local options = require("paw.options")
 local type contracts = require("paw.contracts")
 local type partial = require("paw.partial")
+local type types = require("paw.types")
 local type GroupsModule = require("paw.groups")
 local type DrawModule = require("paw.draw")
 
@@ -60,7 +61,7 @@ end
 --- paw/nest.tl, the part of it that this module reads: the rows of a
 --- subproject shown under its return row (`za`).
 local record Nest
-  shown_under: function(part: integer): integer
+  shown_under: function(part: integer, map?: types.RowMap): integer
   returns: function(row: integer): integer
   is_open: function(row: integer): boolean
   toggle: function(part: integer): boolean
@@ -346,10 +347,11 @@ local function tree_of(rows: {integer}, key: string): Tree
     width = 0,
   }
   local songs = 0
+  local map = paw.groups.row_map()
   for i, id in ipairs(rows) do
     -- A part of a subproject shown in place: under the chain of its
     -- return row and the row itself, then its own groups.
-    local under = nest.shown_under(id)
+    local under = nest.shown_under(id, map)
     local chain: {integer}
     -- The groups of the chain that this row is a member of: the song's
     -- groups above a return row end at it.

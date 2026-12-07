@@ -248,6 +248,26 @@ test(
   end
 )
 
+test("in a gap between the blocks of a row open in place, ~ finds no clip and says so", function()
+  start()
+  local b = ballad()
+  -- A clip of the piano past the end of the subproject: past the block at beat 32.
+  local late = api.clip_add(b.piano, { start = 30, length = 4 })
+  api.clip_add(b.row, { nest = b.nest, start = 96 })
+  paw.flush()
+  api.undo_checkpoint()
+  paw.cursor.set_part(b.row)
+  keys("za")
+  keys("j")
+  paw.cursor.set_beat(65)
+  keys("~")
+  eq(
+    { paw.ui.message.text, api.clip_get(late).muted },
+    { "no clip under the cursor", false },
+    "beat 65 is after the block at beat 32 and before the block at beat 96"
+  )
+end)
+
 --- The clips of the part `id`, as `start+length` in time order.
 local function clips_at(id)
   local out = {}

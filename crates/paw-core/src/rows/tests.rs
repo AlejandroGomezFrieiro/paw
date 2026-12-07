@@ -149,28 +149,50 @@ fn edit(project: &mut Project, id: Id, change: impl FnOnce(&mut Part)) {
     change(Arc::make_mut(&mut project.parts[at]));
 }
 
-/// Each row is a change after a first read, and whether the next read
-/// builds the map again. Ballad (6) is open in place and Lead (7) shows
-/// its take lanes.
+/// The subproject 10 of `project`, changed by `change` as an edit makes it.
+fn edit_nest(project: &mut Project, change: impl FnOnce(&mut Nest)) {
+    change(Arc::make_mut(project.nests.get_mut(&NestId(10)).expect("the subproject")));
+}
+
+/// Ballad (6) open in place and Lead (7) with its take lanes shown.
+fn open_rows() -> View {
+    View { open: OpenRows { in_place: [(6, 10)].into(), takes: [7].into(), ..OpenRows::default() }, ..View::default() }
+}
+
+/// A window inside the subproject 10, through its block at beat 32 (60).
+fn inside_the_block() -> View {
+    View { levels: vec![ScopeLevel { clip: Some(60), ..level(ScopeKind::Nest, 10) }], ..View::default() }
+}
+
+/// Each row is a view, a change after a first read, and whether the next
+/// read builds the map again.
 #[test]
 fn the_map_is_built_again_only_when_its_inputs_change() {
     type Change = fn(&mut Project, &mut View, &mut u64);
-    let cases: [(&str, Change, bool); 8] = [
-        ("nothing", |_, _, _| {}, false),
-        ("an edit of a clip of a plain part", |p, _, _| edit(p, 2, |part| part.clips = vec![Arc::new(taken_clip(20))].into()), false),
-        ("a new name of a part", |p, _, _| edit(p, 4, |part| part.name = "Low".into()), false),
-        ("a closed fold", |_, v, revision| {
+    type Case = (&'static str, fn() -> View, Change, bool);
+    let cases: [Case; 13] = [
+        ("nothing", open_rows, |_, _, _| {}, false),
+        ("an edit of a clip of a plain part", open_rows, |p, _, _| edit(p, 2, |part| part.clips = vec![Arc::new(taken_clip(20))].into()), false),
+        ("a new name of a part", open_rows, |p, _, _| edit(p, 4, |part| part.name = "Low".into()), false),
+        ("a closed fold", open_rows, |_, v, revision| {
             v.folds = Some(WindowFolds { folds: vec![fold(ScopeKind::Group, Some(1), None)], level: None });
             *revision += 1;
         }, true),
-        ("a part that goes into another group", |p, _, _| edit(p, 2, |part| part.parent = Some(3)), true),
-        ("an edit of the return row open in place", |p, _, _| edit(p, 6, |part| part.clips = Vec::new().into()), true),
-        ("an edit of a part that shows its take lanes", |p, _, _| edit(p, 7, |part| part.name = "Solo".into()), true),
-        ("a new part", |p, _, _| p.parts.push(Arc::new(Part::new(8))), true),
+        ("a part that goes into another group", open_rows, |p, _, _| edit(p, 2, |part| part.parent = Some(3)), true),
+        ("a new role of a part", open_rows, |p, _, _| edit(p, 4, |part| { part.set_role(Role::Vca).expect("a VCA"); }), true),
+        ("an edit of the return row open in place", open_rows, |p, _, _| edit(p, 6, |part| part.clips = Vec::new().into()), true),
+        ("a new master of the subproject open in place", open_rows, |p, _, _| edit_nest(p, |nest| nest.master = 12), true),
+        ("an edit of a part that shows its take lanes", open_rows, |p, _, _| edit(p, 7, |part| part.name = "Solo".into()), true),
+        ("a new part", open_rows, |p, _, _| p.parts.push(Arc::new(Part::new(8))), true),
+        ("the block of the window moves", inside_the_block, |p, _, _| {
+            edit(p, 6, |part| part.clips = vec![nest_clip(61, 10, 96.0, json!("master")), nest_clip(60, 10, 40.0, json!("master"))].into());
+        }, true),
+        ("an edit of the subproject of the window", inside_the_block, |p, _, _| edit_nest(p, |nest| nest.length = 16.0), true),
+        ("the subproject of the window is deleted", inside_the_block, |p, _, _| drop(p.nests.remove(&NestId(10))), true),
     ];
-    for (name, change, built) in cases {
+    for (name, view, change, built) in cases {
         let mut project = song();
-        let mut view = View { open: OpenRows { in_place: [(6, 10)].into(), takes: [7].into(), ..OpenRows::default() }, ..View::default() };
+        let mut view = view();
         let mut revision = 1;
         let mut maps = RowMaps::default();
         assert!(maps.read(0, 1, revision, &view.inputs(&project)).built, "{name}: the first read builds");
@@ -189,4 +211,16 @@ fn each_seat_keeps_the_map_of_its_own_window() {
     assert_eq!(reads, [true, true, false, true, false], "a seat or a window that reads first builds; a read again keeps its map");
     maps.close(1);
     assert!(maps.read(1, 1, 1, &view.inputs(&project)).built, "a seat that closed forgets its maps");
+}
+
+#[test]
+fn a_window_that_closed_leaves_no_map() {
+    let project = song();
+    let view = View::default();
+    let mut maps = RowMaps::default();
+    for (seat, window) in [(0, 1), (1, 1), (0, 2)] {
+        maps.read(seat, window, 1, &view.inputs(&project));
+    }
+    maps.forget(1);
+    assert_eq!(maps.kept.keys().copied().collect::<Vec<_>>(), [(0, 2)], "only the map of the window that is open stays");
 }

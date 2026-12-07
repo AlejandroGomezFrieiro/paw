@@ -74,8 +74,8 @@ local record M
   notes: function(c: types.Clip, limit?: integer): {types.Note}
   content_key: function(c: types.Clip): string
   describe: function(c: types.Clip): {string}
-  shown_under: function(part: integer): integer
-  windows: function(part: integer): {Window}
+  shown_under: function(part: integer, map?: types.RowMap): integer
+  windows: function(part: integer, map?: types.RowMap): {Window}
   returns: function(row: integer): integer
   toggle: function(part: integer): boolean
   is_open: function(row: integer): boolean

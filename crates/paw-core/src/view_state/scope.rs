@@ -62,7 +62,7 @@ pub(crate) struct ScopeLevel {
 
 /// The levels a group-in-group walk gives up after: a loop of parents
 /// ends there.
-const GROUP_DEPTH: usize = 32;
+pub(crate) const GROUP_DEPTH: usize = 32;
 
 /// The parts that the scope `levels` (outermost first) shows, in the order
 /// of the part list. The innermost subproject of the scope gives the place:

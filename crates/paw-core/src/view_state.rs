@@ -43,7 +43,7 @@ pub(crate) use jumps::{JumpList, JumpPlace};
 use jumps::Jumps;
 pub(crate) use marks::{AutoMark, AutoMarks, AutoName, AutoPlace};
 pub(crate) use open_rows::{OpenKind, OpenRows};
-pub(crate) use scope::{Levels, ScopeKind, ScopeLevel, group_of, parts_of};
+pub(crate) use scope::{GROUP_DEPTH, Levels, ScopeKind, ScopeLevel, group_of, parts_of};
 use scope::Scopes;
 pub(crate) use selection::{GrowShape, MemberSplice, SelectionGrow, SelectionFamily, SelectionHead, SelectionPlace, SelectionSet, Selections, ViewCursor};
 pub(crate) use visual::VisualAt;

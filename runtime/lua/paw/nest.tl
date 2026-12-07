@@ -1050,37 +1050,47 @@ local function shows_place_of(row: integer): boolean
   return (here and here.id or nil) == nest_of(row)
 end
 
+--- The map that `under_of` and `blocks_of` index, and the index: the
+--- return row and the blocks of each part shown in place.
+local indexed: types.RowMap
+local under_of: {integer: integer} = {}
+local blocks_of: {integer: {Window}} = {}
+
+local function index(map: types.RowMap)
+  if map == indexed then
+    return
+  end
+  indexed, under_of, blocks_of = map, {}, {}
+  for _, place in ipairs(map.places) do
+    under_of[place.part] = place.row
+    local list = blocks_of[place.part] or {}
+    list[#list + 1] = place
+    blocks_of[place.part] = list
+  end
+end
+
 --- The return row that a part of a subproject is shown under, in place
---- (`za`), or nil for any other part. The row map of the window
---- (`paw.groups.row_map`) gives it.
-function M.shown_under(part: integer): integer
+--- (`za`), or nil for any other part. The row map of the window gives it:
+--- `map` when the caller read it once for a draw, else
+--- `paw.groups.row_map()`.
+function M.shown_under(part: integer, map?: types.RowMap): integer
   if next(open()) == nil then
     return nil
   end
-  for _, place in ipairs(paw.groups.row_map().places) do
-    if place.part == part then
-      return place.row
-    end
-  end
-  return nil
+  index(map or paw.groups.row_map())
+  return under_of[part]
 end
 
 --- For a part shown in place under its return row: each block of the
 --- row that plays the whole subproject, in order of time. The arrange view
 --- draws the part's clips in each of them, and nothing outside them.
---- Nil for any other part.
-function M.windows(part: integer): {Window}
+--- Nil for any other part. `map` as for `shown_under`.
+function M.windows(part: integer, map?: types.RowMap): {Window}
   if next(open()) == nil then
     return nil
   end
-  local out: {Window}
-  for _, place in ipairs(paw.groups.row_map().places) do
-    if place.part == part then
-      out = out or {}
-      out[#out + 1] = place
-    end
-  end
-  return out
+  index(map or paw.groups.row_map())
+  return blocks_of[part]
 end
 
 --- The subproject that a row returns, when the window shows the row's

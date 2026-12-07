@@ -58,7 +58,14 @@ local shapes = {
   { "a block open in place", in_place, "jkwbGgg" },
   { "the second of two windows", function() T.keys("<C-w>v") end, "jkwbGgg" },
   { "the master after the last row", function() end, "Gjk" },
-  { "the lane row of a part", function(parts) parts[2]:automate("volume") paw.lanes.open(parts[2], true) end, "jjjk" },
+  {
+    "the lane row of a part",
+    function(parts)
+      parts[2]:automate("volume")
+      paw.lanes.open(parts[2], true)
+    end,
+    "jjjk",
+  },
   { "the clip of a part open in place, at its block", in_place, "jjww" },
 }
 for _, case in ipairs(shapes) do

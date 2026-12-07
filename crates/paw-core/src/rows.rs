@@ -20,6 +20,7 @@ use crate::model::graph::Role;
 use crate::model::{Clip, ClipContent, Id, Nest, NestId, NestPlay, Part, Project};
 use crate::tempo_api::NestTime;
 use crate::view_state::{Fold, OpenRows, ScopeKind, ScopeLevel, SeatId, WindowFolds, WindowId, group_of, parts_of};
+use crate::view_state::GROUP_DEPTH;
 
 mod lens;
 #[cfg(test)]
@@ -246,10 +247,6 @@ impl Inputs<'_> {
     }
 }
 
-/// The levels a group-in-group walk gives up after: a loop of parents
-/// ends there.
-const GROUP_DEPTH: usize = 32;
-
 /// The blocks on the return row `row` that play the whole of the
 /// subproject `nest` (not a stem of one part).
 fn blocks_of(row: &Part, nest: Id) -> impl Iterator<Item = &Arc<Clip>> {
@@ -407,19 +404,20 @@ impl Seen<'_> {
 }
 
 /// The values of the model whose content gives rows or time to the map:
-/// the return rows open in place and the parts with open lanes or take
-/// lanes, and for each subproject level of the scope its clip and its
-/// subproject.
+/// the return rows open in place, the parts with open lanes or take lanes,
+/// the subprojects shown in place (their master is not a row), and for
+/// each subproject level of the scope its clip and its subproject.
 fn watched<'a>(inputs: &Inputs<'a>) -> impl Iterator<Item = Seen<'a>> {
     let project = inputs.project;
     let open = inputs.open;
     let parts = open.in_place.keys().chain(&open.lanes).chain(&open.takes).filter_map(move |&id| project.part(id)).map(Seen::Part);
+    let shown = open.in_place.values().filter_map(move |&nest| project.nest(NestId(nest))).map(Seen::Nest);
     let levels = inputs.levels.iter().filter(|level| level.kind == ScopeKind::Nest).flat_map(move |level| {
         let clip = level.clip.and_then(|clip| project.clip(clip)).map(Seen::Clip);
         let nest = level.id.and_then(|nest| project.nest(NestId(nest))).map(Seen::Nest);
         clip.into_iter().chain(nest)
     });
-    parts.chain(levels)
+    parts.chain(shown).chain(levels)
 }
 
 /// A hash of the parts of the project as the rows read them: their order,
@@ -494,6 +492,11 @@ impl RowMaps {
         let kept = Kept { stamp: Stamp::of(revision, inputs), serial: self.serial, map: Rc::clone(&map) };
         self.kept.insert((seat, window), kept);
         Read { map, serial: self.serial, built: true }
+    }
+
+    /// Forget the maps of the window `window`, which closed, in each seat.
+    pub(crate) fn forget(&mut self, window: WindowId) {
+        self.kept.retain(|&(_, of), _| of != window);
     }
 
     /// Forget the maps of a seat that closed.

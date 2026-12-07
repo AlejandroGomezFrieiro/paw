@@ -581,4 +581,11 @@ events.on(
 -- A group that is removed lets its members go: the kernel puts them at the
 -- top level, and they sound on the master.
 
+local record WinEvent
+  win: integer
+end
+local win_closed: events.Event<WinEvent> = events.event("win.closed")
+--- The kernel forgets the row maps of a window that closed for good.
+events.on(win_closed, function(e: WinEvent) view_state.forget_row_map(e.win) end)
+
 return M

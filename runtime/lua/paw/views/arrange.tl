@@ -289,10 +289,11 @@ end
 --- closing line goes under each.
 local function closing_lines(parts: {integer}): {integer: integer}
   local out: {integer: integer} = {}
+  local map = paw.groups.row_map()
   for i, id in ipairs(parts) do
-    local under = paw.nest.shown_under(id)
+    local under = paw.nest.shown_under(id, map)
     local next_id = parts[i + 1]
-    if under and not (next_id and paw.nest.shown_under(next_id) == under) then
+    if under and not (next_id and paw.nest.shown_under(next_id, map) == under) then
       out[id] = under
     end
   end
@@ -974,6 +975,8 @@ local record RowDraw
   selected: boolean
   colour: string
   cursor_clip: integer
+  --- The row map of the window, read once for the frame.
+  map: types.RowMap
   lanes: {types.Lane}
   hue: Hue
   marks: {BeatLine}
@@ -1001,7 +1004,7 @@ local function part_lane(self: Arrange, buf: Buf, row: Row, r: types.ArrangeRow,
   -- across a fold is drawn in pieces, each cut at the fold.
   local folds = #ax.spans > 0
   local last = ax:beat_of(w)
-  local windows = paw.nest.windows(r.part)
+  local windows = paw.nest.windows(r.part, o.map)
   --- What other modules mark on each clip of a kept row
   --- (`paw.ui.layer("arrange", "clip", ...)`), in its cells.
   local function paint_layers(pieces: {KeptPiece})
@@ -1720,6 +1723,8 @@ local record Frame
   --- each take lane's, for the playhead.
   covered: {Row: {Span}}
   names_of: {Row: {Span}}
+  --- The row map of the window, read once for the frame.
+  map: types.RowMap
 end
 
 --- Keep the playhead in view while playing, and the cursor whenever it
@@ -1945,7 +1950,7 @@ local function draw_closing_line(F: Frame, row: Row)
   end
   headers:text(1, row.y, words, "PartFold")
   lanes:fill(0, row.y, lanes.width, 1, " ", "Lane")
-  for _, win in ipairs(paw.nest.windows(F.L.parts[row.index]) or {}) do
+  for _, win in ipairs(paw.nest.windows(F.L.parts[row.index], F.map) or {}) do
     local x0, x1 = F.ax:x_of(win.from), F.ax:x_of(win.to) - 1
     if x1 > x0 then
       lanes:fill(x0, row.y, x1 - x0, 1, g.nest_close, "NestGuide")
@@ -2194,6 +2199,7 @@ local function draw_rows(self: Arrange, F: Frame)
           selected = selected,
           colour = colour,
           cursor_clip = cursor_clip and cursor_clip.id,
+          map = F.map,
           lanes = selected and not paw.lanes.is_open(row.id) and api.lane_list(row.id) or {},
           hue = hue,
           marks = marks,
@@ -2636,6 +2642,7 @@ function view:render(buf: Buf, ctx: contracts.RenderContext)
     cursor_source = paw.cursor.source(),
     song_beat = paw.cursor.beat,
     cursor_beat = paw.scope.cursor_beat(ctx.win),
+    map = paw.groups.row_map(),
   }
   follow(self, F, ctx.follower)
   -- In a scope with time, the view starts no earlier than the bar it starts in.
