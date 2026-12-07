@@ -65,11 +65,10 @@ Options (all optional):
                    user space (the instructions do not change with the
                    load of the machine); layers: `perf stat` the thread
                    of the terminal over each key; needs perf
-  --alloc          keys, scope and layers: a full cycle of the garbage
-                   collector before each key, and the collector stopped
-                   during the first time of the key: the kB of Lua that the
-                   key allocates (`lua_alloc_kb`, in layers the kB of each
-                   layer), a count that the load does not change
+  --alloc          keys and scope: the kB of Lua that the first time of
+                   each key allocates (`lua_alloc_kb`), from the count of
+                   the allocator of the kernel, with the collector on: a
+                   count that the load does not change
   --collect        scope: a full cycle of the garbage collector before each
                    key, outside the measurement, so that no key pays for
                    the garbage of the keys before it
@@ -334,6 +333,9 @@ class Paw:
 
     def lua_kb(self):
         return self.eval("return collectgarbage('count')")
+
+    def lua_allocated_kb(self):
+        return self.eval("return require('paw.collector').allocated_kb()")
 
     def key(self, data):
         os.write(self.fd, data)
@@ -824,10 +826,6 @@ class VmStates:
         return {part: round(cycles / 1e6, 2) for part, cycles in states.items()}
 
 
-ALLOC_START = "require('paw.collector').begin()"
-ALLOC_STOP = "require('paw.collector').finish()"
-
-
 def key_probed(opts, paw, name, data):
     """measure_key, with the garbage collector's full cycles, the traces
     of the JIT compiler and the Lua heap after the key; with --luaprof the
@@ -835,11 +833,10 @@ def key_probed(opts, paw, name, data):
     of the samples in each state of the VM (N compiled, I interpreted, C in
     C, G the garbage collector, J the trace compiler); with --vmstates the
     cycles in each part of LuaJIT (VmStates)."""
-    if opts.collect or opts.alloc:
+    if opts.collect:
         paw.eval("collectgarbage()")
     if opts.alloc:
-        paw.eval(ALLOC_START)
-        kb0 = paw.lua_kb()
+        kb0 = paw.lua_allocated_kb()
     gc0 = paw.eval("return __paw_gc_cycles()")
     jit0 = paw.eval("return {__paw_jit_traces()}")
     if opts.luaprof:
@@ -848,8 +845,7 @@ def key_probed(opts, paw, name, data):
     counters = Counters(opts, paw) if opts.counters else None
     rec = measure_key(paw, name, data)
     if opts.alloc:
-        rec["lua_alloc_kb"] = round(paw.lua_kb() - kb0)
-        paw.eval(ALLOC_STOP)
+        rec["lua_alloc_kb"] = round(paw.lua_allocated_kb() - kb0)
     if counters:
         rec["counters"] = counters.stop()
     if vm:
@@ -1058,7 +1054,7 @@ class WriterCounter:
 
 
 def layers_key(opts, paw, name, data, writer):
-    paw.eval("__layers_start(...)", bool(opts.alloc))
+    paw.eval("__layers_start()")
     counter = WriterCounter(opts, writer) if opts.counters else None
     rec = measure_key(paw, name, data)
     layers = parse_layers(paw.eval("return __layers_stop()"))
@@ -1070,9 +1066,8 @@ def layers_key(opts, paw, name, data, writer):
 
 def scenario_layers(opts, project):
     """The work of each key and of a playing frame by layer: the probe
-    layers.lua, which the scenario loads after --setup. With --alloc the
-    collector stops during each measured key, so the kB are what each
-    layer allocates. With --counters the thread of the terminal is
+    layers.lua, which the scenario loads after --setup. The kB are what
+    each layer allocates. With --counters the thread of the terminal is
     counted too (the diff and the write). A key of LAYER_KEYS marked
     repeated is a move: it is pressed once to compile its traces, then
     measured --reps times, and each bucket is the median."""
@@ -1097,7 +1092,7 @@ def scenario_layers(opts, project):
     paw.eval("paw.api.transport_set('loop_enabled', true); paw.api.transport_play()")
     time.sleep(2)
     frames0 = paw.eval("return paw.api.ui_frames()")
-    paw.eval("__layers_start(...)", bool(opts.alloc))
+    paw.eval("__layers_start()")
     counter = WriterCounter(opts, writer) if opts.counters else None
     time.sleep(opts.secs)
     layers = parse_layers(paw.eval("return __layers_stop()"))

@@ -606,6 +606,37 @@ test("a turn over the soft size shrinks the heap in slices, once for data that s
   eq(collector.shrinks, shrinks, "live data over the soft size starts no slices after each turn")
 end)
 
+--- The pause and the step multiplier of the collector now.
+local function pace()
+  local pause = collectgarbage("setpause", 200)
+  collectgarbage("setpause", pause)
+  local stepmul = collectgarbage("setstepmul", 200)
+  collectgarbage("setstepmul", stepmul)
+  return { pause, stepmul }
+end
+
+test("the collector takes a faster pace from a turn over the soft size to a turn under half of it", function()
+  start()
+  local collector = require("paw.collector")
+  local soft, kept = collector.soft_kb, collector.kept_kb
+  T.after(function()
+    collector.soft_kb, collector.kept_kb = soft, kept
+    collector.turn()
+  end)
+  collectgarbage("collect")
+  local heap = collectgarbage("count")
+  local rows = {
+    { 0.5, { 100, 400 }, "a heap over the soft size" },
+    { 1.5, { 100, 400 }, "a heap between half the soft size and the soft size" },
+    { 4, { 200, 200 }, "a heap under half the soft size" },
+  }
+  for _, row in ipairs(rows) do
+    collector.soft_kb, collector.kept_kb = heap * row[1], heap
+    T.input("j")
+    eq(pace(), row[2], row[3])
+  end
+end)
+
 test("a key that stops or slows the collector is refused, and the collector runs on", function()
   start()
   T.expect_error("paw keeps the")
@@ -625,37 +656,37 @@ test("a key that stops or slows the collector is refused, and the collector runs
   read_errors()
 end)
 
-test(
-  "a measurement of what Lua allocates ends on an error, is one at a time, and ends by itself when left open",
-  function()
-    start()
-    local collector = require("paw.collector")
-    local hold = collector.hold_kb
-    T.after(function()
-      collector.hold_kb = hold
-      collector.finish()
-    end)
-    T.fails(function()
-      collector.measure(function() error("the code fails") end)
-    end, "the code fails", "the error of the code")
-    eq(collectgarbage("isrunning"), true, "the collector runs after the error")
-    collector.begin()
-    T.fails(function() collector.begin() end, "a measurement of the Lua heap is open", "a second begin")
-    T.fails(function()
-      collector.measure(function() end)
-    end, "a measurement of the Lua heap is open", "a measure inside a begin")
-    eq(collectgarbage("isrunning"), false, "the open measurement goes on")
-    make_garbage(1000)
-    eq(collector.finish() > 0, true, "the open measurement counts from its own begin")
-    eq(collectgarbage("isrunning"), true, "the collector runs after the finish")
-    collector.hold_kb = 1024
-    collector.begin()
-    eq(collectgarbage("isrunning"), false, "the collector stops for the measurement")
-    map_gz(function() make_garbage(100000) end, "zz garbage")
-    T.input("gZ")
-    T.settle()
-    eq(collectgarbage("isrunning"), true, "the end of the turn ends the measurement")
-    local messages = paw.ui.messages()
-    has(messages[#messages].text, "a measurement of the Lua heap grew by 1 MB and ended", "the warning")
+test("a measurement of what Lua allocates that fails leaves the collector running", function()
+  start()
+  local collector = require("paw.collector")
+  local rows = {
+    { function() error("the code fails") end, "the code fails", "the error of the code" },
+    {
+      function()
+        collector.measure(function() end)
+      end,
+      "a measurement of the Lua heap is open",
+      "a measure inside a measure",
+    },
+  }
+  for _, row in ipairs(rows) do
+    T.fails(function() collector.measure(row[1]) end, row[2], row[3])
+    eq(collectgarbage("isrunning"), true, "the collector runs after " .. row[3])
   end
-)
+end)
+
+test("the end of a turn ends a measurement of what Lua allocates that grew past its hold", function()
+  start()
+  local collector = require("paw.collector")
+  local hold = collector.hold_kb
+  T.after(function() collector.hold_kb = hold end)
+  collector.hold_kb = 1024
+  local kb = collector.measure(function()
+    make_garbage(100000)
+    api.step()
+  end)
+  eq(kb, nil, "the end of the turn inside it ended the measurement")
+  eq(collectgarbage("isrunning"), true, "the collector runs after the turn")
+  local messages = paw.ui.messages()
+  has(messages[#messages].text, "a measurement of the Lua heap grew by 1 MB and ended", "the warning")
+end)

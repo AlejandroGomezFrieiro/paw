@@ -62,6 +62,9 @@ pub(crate) struct Shared {
     /// it and gives its time to the session; the timers and `paw.api.now`
     /// read it.
     pub clock: Clock,
+    /// Gives the free pages of the global allocator back to the system
+    /// (`KernelOpts::free_pages`).
+    pub free_pages: fn(),
     /// What came in for the kernel and is not handled yet.
     pub inbox: Inbox,
     /// A turn runs: a turn that starts now is nested in it (a handler that

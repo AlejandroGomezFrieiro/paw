@@ -309,7 +309,8 @@ The Lua garbage collector always runs, so that the memory of Lua stays near what
 | `collectgarbage("stop")` | an error |
 | `collectgarbage("setpause", n)` | an error when `n` is over 400 |
 | `collectgarbage("setstepmul", n)` | an error when `n` is under 100 |
-| `require("paw.collector").measure(fn)` | runs `fn` with the collector stopped, and gives the kB that it allocated |
+| `require("paw.collector").measure(fn)` | runs `fn` with the collector stopped, and gives the kB that the heap grew |
+| `require("paw.collector").allocated_kb()` | the kB that Lua allocated since the Lua state started, with what the collector freed. A reload of the Lua state starts the count again. The difference of two calls is what the code between them allocated, with the collector on |
 
 ## Views in the graphical window
 

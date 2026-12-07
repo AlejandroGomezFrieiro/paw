@@ -181,6 +181,7 @@ local record api
    events_listen: function(pattern: string, on: boolean)
    events_take: function(): kernel_events.Changes
    flush: function()
+   free_pages: function()
    freeze_apply: function(key: string): string
    freeze_played: function(id: integer): string
    freeze_remove: function(part?: integer, block?: integer): string
@@ -288,6 +289,7 @@ local record api
    lua_devices_add: function(dir: string, rank?: integer): types.LuaDeviceScan
    lua_devices_remove: function(dir: string): {string}
    lua_devices_rescan: function(): types.LuaDeviceScan
+   lua_heap: function(): integer, integer
    macro_keys: function(name: string): string, string
    macro_record: function(name: string): boolean
    macro_recording: function(): string

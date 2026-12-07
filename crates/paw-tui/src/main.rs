@@ -35,6 +35,27 @@ use serde_json::Value;
 #[global_allocator]
 static ALLOCATOR: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
+#[cfg(not(any(target_family = "wasm", target_vendor = "browserpod")))]
+unsafe extern "C" {
+    /// mimalloc's own collection: with `force`, it gives the free pages of
+    /// the thread's heap back to the system at once, not after its purge
+    /// delay. The crate `mimalloc` links it; only its feature `extended`
+    /// declares it.
+    safe fn mi_collect(force: bool);
+}
+
+/// Give the free pages of the global allocator back to the system, after
+/// the kernel shrank the Lua heap: mimalloc keeps them for its purge delay.
+#[cfg(not(any(target_family = "wasm", target_vendor = "browserpod")))]
+fn free_pages() {
+    mi_collect(true);
+}
+
+/// A BrowserPod pod and a WebAssembly build keep the system allocator:
+/// paw has no step for it.
+#[cfg(any(target_family = "wasm", target_vendor = "browserpod"))]
+fn free_pages() {}
+
 /// The user's home folder (`HOME`). The program reads it here only, and
 /// gives it to the parts that name files from it (`~/`).
 fn home_dir() -> Option<PathBuf> {
@@ -843,10 +864,7 @@ fn run() -> Result<i32> {
             test_input: None,
         },
         config_dir: args.config.clone().unwrap_or_else(config_dir),
-        runtime_dir: args
-            .runtime
-            .clone()
-            .or_else(|| std::env::var_os("PAW_RUNTIME").map(PathBuf::from)),
+        runtime_dir: args.runtime.clone().or_else(|| std::env::var_os("PAW_RUNTIME").map(PathBuf::from)),
         home: home_dir(),
         dirs: dirs().clone(),
         clean: args.clean,
@@ -856,6 +874,7 @@ fn run() -> Result<i32> {
             ClockChoice::Wall => Clock::wall(),
             ClockChoice::Manual => Clock::manual(),
         },
+        free_pages,
     })?;
 
     startuptime::event("kernel, engine, audio device");

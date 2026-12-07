@@ -12,10 +12,11 @@ cost makes the run slower, so it counts, it does not time. The wrapper
 also takes the place of each upvalue that holds an API function (a module
 that keeps `local clip_list = api.clip_list`).
 
-With --alloc, the garbage collector stops during the keys, and the result
-gives the kB of Lua that each API function allocates (the tables and
-strings of its result), and the kB of all Lua, per key. The load does not
-change these counts.
+With --alloc, the result gives the kB of Lua that each API function
+allocates (the tables and strings of its result), and the kB of all Lua,
+per key, from the count of the allocator of the kernel
+(`paw.api.lua_heap`), with the collector on. The load does not change
+these counts.
 """
 import os
 import sys
@@ -31,9 +32,13 @@ _G.__paw_calls = { n = {}, from = {} }
 local calls = _G.__paw_calls
 _G.__paw_api_saved = {}
 local wrapper_of = {}
-local count = collectgarbage
+local lua_heap = api.lua_heap
+local function count()
+  local _, allocated = lua_heap()
+  return allocated / 1024
+end
 local function settle(kb0, name, ...)
-  calls.kb[name] = (calls.kb[name] or 0) + count('count') - kb0
+  calls.kb[name] = (calls.kb[name] or 0) + count() - kb0
   return ...
 end
 calls.kb = {}
@@ -46,7 +51,7 @@ for name, fn in pairs(api) do
       local where = info and (info.short_src .. ':' .. (info.currentline or 0)) or '?'
       local key = name .. ' <- ' .. where
       calls.from[key] = (calls.from[key] or 0) + 1
-      return settle(count('count'), name, fn(...))
+      return settle(count(), name, fn(...))
     end
     wrapper_of[fn] = wrapper
     api[name] = wrapper
@@ -94,6 +99,11 @@ for k, v in pairs(_G.__paw_calls.kb) do out[#out + 1] = string.format('%.1f\t%s'
 return table.concat(out, '\n')
 """
 
+ALLOCATED = r"""
+local _, allocated = _G.__paw_api_saved.lua_heap()
+return allocated / 1024
+"""
+
 
 def main():
     argv = sys.argv[1:]
@@ -127,8 +137,7 @@ def main():
     paw.eval(WRAP)
     if alloc:
         paw.eval("paw.opt.lua_limit = 0")
-        paw.eval(drive.ALLOC_START)
-        kb0 = paw.lua_kb()
+        kb0 = paw.eval(ALLOCATED)
     if keys:
         seq = [k.encode().decode("unicode_escape").encode("latin-1") for k in keys.split(",")]
         for _ in range(times):
@@ -140,9 +149,8 @@ def main():
     else:
         time.sleep(secs)
     if alloc:
-        kb_all = paw.lua_kb() - kb0
+        kb_all = paw.eval(ALLOCATED) - kb0
         kb_api = paw.eval(ALLOC) or ""
-        paw.eval(drive.ALLOC_STOP)
     text = paw.eval(UNWRAP) or ""
     frames = paw.screen.count() - frames0
     paw.quit()
