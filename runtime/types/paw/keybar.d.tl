@@ -16,6 +16,7 @@ local record M
   set: function(view: string, mode: string, entries: Line)
   show: function(lhs: string): string
   entries: function(): {Shown}
+  stamp: function(): string
   check: function(): {string}
 end
 
