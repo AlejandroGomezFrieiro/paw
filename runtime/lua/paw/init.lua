@@ -567,16 +567,31 @@ local turn_steps = {
   { "the commands of the kernel", function() paw.keymap.take_done() end },
   { "an event handler", deliver },
   { "the end of a turn", function() paw.hooks.turn() end },
-  { "sending scenes", function() if paw.scene then paw.scene.turn() end end },
-  { "sending the state", function() if paw.remote and paw.remote.turn then paw.remote.turn() end end },
-  { "the keys for the kernel", function() if keys_native then keys_native.turn() end end },
+  {
+    "sending scenes",
+    function()
+      if paw.scene then paw.scene.turn() end
+    end,
+  },
+  {
+    "sending the state",
+    function()
+      if paw.remote and paw.remote.turn then paw.remote.turn() end
+    end,
+  },
+  {
+    "the keys for the kernel",
+    function()
+      if keys_native then keys_native.turn() end
+    end,
+  },
 }
 
 --- The kernel's own call at the end of a turn, after it pushed the edits to
 --- the engine (docs/reference/the-order-of-a-turn.md).
 function K.close_turn()
   for _, step in ipairs(turn_steps) do
-    if step[2] then paw.try(paw.limit.named, step[1], step[2]) end
+    paw.try(paw.limit.named, step[1], step[2])
   end
   collector.turn()
   api.keys_reader_set(paw.keymap.reader())

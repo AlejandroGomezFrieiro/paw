@@ -709,3 +709,58 @@ for _, case in ipairs({
     end
   end)
 end
+
+-- The admission of the calls of the kernel into Lua -----------------------------
+
+test("each entry point of paw._kernel has one row in the table of the kernel", function()
+  local kinds, missing, extra = {}, {}, {}
+  for _, row in ipairs(api.kernel_entries()) do
+    kinds[row.name] = row.kind
+  end
+  for name in pairs(paw._kernel) do
+    if not kinds[name] then missing[#missing + 1] = name end
+  end
+  for name in pairs(kinds) do
+    if type(paw._kernel[name]) ~= "function" then extra[#extra + 1] = name end
+  end
+  table.sort(missing)
+  table.sort(extra)
+  eq(
+    { missing = missing, extra = extra },
+    { missing = {}, extra = {} },
+    "no function without a row, no row without a function"
+  )
+  eq(
+    { kinds.key, kinds.cmdline_key, kinds.timer, kinds.rpc, kinds.startup },
+    { "input", "reserved", "guarded", "request", "free" },
+    "a row of each kind"
+  )
+end)
+
+test("a key that a full Lua heap refuses runs no Lua", function()
+  two_parts()
+  local heard = 0
+  local handle = paw.on("key.pre", function() heard = heard + 1 end)
+  local cap = paw.opt.lua_memory
+  local held
+  T.after(function()
+    paw.off(handle)
+    held = nil
+    collectgarbage("collect")
+    paw.opt.lua_memory = cap
+  end)
+  collectgarbage("collect")
+  paw.opt.lua_memory = math.ceil(2 * collectgarbage("count") / 1024) + 12
+  held = string.rep("x", paw.opt.lua_memory * 1024 * 1024)
+  T.input("j")
+  local calls = T.input("j")
+  local ran = 0
+  for _, row in ipairs(api.kernel_entries()) do
+    if row.kind ~= "free" then ran = ran + calls[row.name] end
+  end
+  eq(
+    { ran = ran, heard = heard, refused = calls.refused > 0, held = #held > 0 },
+    { ran = 0, heard = 0, refused = true, held = true },
+    "no call into Lua but the free ones (the seat), and the key arrived"
+  )
+end)

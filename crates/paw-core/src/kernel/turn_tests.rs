@@ -41,6 +41,7 @@ paw._kernel = {
   key = function(key) note("key " .. key); if key ~= "<Nop>" then paw.api.ui_redraw() end end,
   timer = function(fn) note("timer"); fn() end,
   close_turn = function() note("close the turn") end,
+  heap_full = function() note("the heap is full") end,
   render = function() note("draw") end,
   exit = function() end,
 }
@@ -163,22 +164,21 @@ fn an_idle_timer_that_is_due_is_not_work_that_settle_waits_for() {
 }
 
 #[test]
-fn a_timer_that_lua_held_back_is_work_for_the_next_turn_and_runs_in_it() {
+fn a_timer_that_a_full_lua_heap_held_back_is_work_for_the_turn_after_the_heap_is_under_its_cap_and_runs_in_it() {
     let home = tempfile::tempdir().unwrap();
     let log = Log::default();
     let kernel = kernel(&home, &log);
-    let held = r#"
-local first = true
-paw._kernel.timer = function(fn)
-  note("timer")
-  if first then first = false; return true end
-  fn()
-end
+    let heap = crate::lua_heap::install(&kernel.lua).unwrap();
+    heap.set_cap(Some(16 << 20));
+    let full = r#"
+keep = string.rep("x", 17 * 1024 * 1024)
 paw.api.timer_start(0, false, function() note("ran") end)
 paw.api.step()
 "#;
-    kernel.lua.load(held).exec().unwrap();
-    assert_eq!(log.take(), ["timer", "close the turn"], "Lua held the timer back");
+    kernel.lua.load(full).exec().unwrap();
+    assert_eq!(log.take(), ["the heap is full"], "the full heap held the timer and the end of the turn back");
+    assert!(!kernel.reactor().agenda(kernel.shared.clock.now()).ready, "the held timer waits while the heap is full");
+    kernel.lua.load("keep = nil collectgarbage()").exec().unwrap();
     assert!(kernel.reactor().agenda(kernel.shared.clock.now()).ready, "the held timer is work for the next turn");
     kernel.lua.load("paw.api.step()").exec().unwrap();
     assert_eq!(log.take(), ["timer", "ran", "close the turn"], "and runs in it");

@@ -313,16 +313,12 @@ local function answer(raise: boolean, result: Results): Value...
   if raise then error(result[2], 0) end
 end
 
---- The time limit of a call that the kernel made.
+--- The time limit of a call that the kernel made. Inside a callback, the
+--- deadline of the callback holds.
 local function run_limited(name: string, raise: boolean, fn: Fn, ...: Value): Value...
-  if current() then
-    if raise then return M.timed(name, fn, ...) end
-    return answer(false, { (paw.try as Call<Value>)(fn as Body<Value>, ...) })
-  end
-  if raise then
-    return answer(true, limited(name, pcall as Call<Value>, M.timed as Body<Value>, name as Value, fn as Value, ...))
-  end
-  return answer(false, limited(name, paw.try as Call<Value>, fn as Body<Value>, ...))
+  local call = raise and pcall as Call<Value> or paw.try as Call<Value>
+  if current() then return answer(raise, { call(fn as Body<Value>, ...) }) end
+  return answer(raise, limited(name, call, fn as Body<Value>, ...))
 end
 
 --- Run a handler of `paw._kernel` for the kernel, which decided before

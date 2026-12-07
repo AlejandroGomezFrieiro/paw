@@ -327,7 +327,7 @@ paw stops Lua code that takes the memory of Lua past `paw.opt.lua_memory` (1024 
   - Each other key, click or paste shows on the message row again that the heap is full. Other commands, event handlers and hooks do not run.
   - A timer of `paw.defer` waits, and runs when the heap is no longer full. So does the next slice of a job of `paw.slices`. A timer of `paw.every` skips its ticks until then.
 - Save the project and quit.
-- `paw.limit.reserve(fn)` marks a function of your own that runs while the Lua heap is full, for example a command that saves data. It gives `fn` back.
+- `paw.limit.reserve(fn)` marks the function of a command of your own, its `run`, so that the command runs while the Lua heap is full, for example a command that saves data. Only commands run in the reserve: a timer, an event handler and a view of your own do not. It gives `fn` back.
 
 ## Views in the graphical window
 
