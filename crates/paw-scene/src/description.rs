@@ -70,14 +70,42 @@ pub struct ViewDescription {
     #[serde(default)]
     pub status: Vec<String>,
     /// The glyphs that the painter draws the rows with, by name, as the
-    /// glyph set of `paw.opt.ascii` gives them: `stripe`, `stripe_sel`,
-    /// `meter_off`, `chain`, `out`, `send`, `ellipsis`.
+    /// glyph set of `paw.opt.ascii` gives them: the glyphs of a head
+    /// (`stripe`, `stripe_sel`, `meter_off`, `chain`, `out`, `send`,
+    /// `ellipsis`), of the ground of a row (`bar`, `beat`, `scope_end`) and
+    /// of a clip (`clip_start`, `step`, `tick`, `muted`, `link`, `full`,
+    /// `upper`, `lower`, `peak`, and `eighths`: the eight blocks from the
+    /// lowest, one after the other).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub glyphs: BTreeMap<String, String>,
     /// The colors (`#rrggbb`) that the rows with no color of their own
     /// take in turn, by the place of the row in the part list.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub hues: Vec<String>,
+    /// The glyphs are the ASCII set of `paw.opt.ascii`: a waveform then
+    /// draws with no half blocks and no cells in reverse.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub ascii: bool,
+    /// The scale of the height of a waveform (`paw.opt.wave_scale`).
+    #[serde(default, skip_serializing_if = "WaveScale::is_linear")]
+    pub wave_scale: WaveScale,
+}
+
+/// How tall a waveform draws a sample: `linear` in its size, `db` in
+/// decibels from -48, so that quiet sound shows.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
+#[serde(rename_all = "lowercase")]
+pub enum WaveScale {
+    #[default]
+    Linear,
+    Db,
+}
+
+impl WaveScale {
+    fn is_linear(&self) -> bool {
+        *self == WaveScale::Linear
+    }
 }
 
 /// What the rows of a view are.
