@@ -145,6 +145,13 @@ impl Session {
         (params, infos)
     }
 
+    /// The name of device `d` as the user sees it: the name of its plugin,
+    /// else the name that the project keeps, else its kind.
+    pub(crate) fn device_shown_name<'a>(&'a self, d: &'a DeviceInst) -> &'a str {
+        let info = self.host.registry.get(&d.kind).map(|f| f.info());
+        info.map(|i| i.name.as_str()).or(d.name.as_deref()).unwrap_or(&d.kind)
+    }
+
     pub(crate) fn device_view(&self, id: Id) -> Result<DeviceView<'_>> {
         let (part, index) = self
             .doc.project
@@ -182,7 +189,7 @@ impl Session {
                 params.insert(key.as_str(), *value);
             }
         }
-        let name = info.map(|i| &i.name).or(d.name.as_ref()).unwrap_or(&d.kind);
+        let name = self.device_shown_name(d);
         Ok(DeviceView {
             plugin: info.and_then(DevicePlugin::of),
             id: d.id,

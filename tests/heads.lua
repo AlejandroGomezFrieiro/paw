@@ -45,6 +45,108 @@ test("the default head draws the same cells at 60, 100 and 140 columns", functio
   end
 end)
 
+--- The frame of `width` by 45 that Lua draws, and the same frame with the
+--- heads of its part rows drawn again by the painter of the kernel. The
+--- arrange view is alone on the screen, from its top left corner.
+local function painted(width)
+  local frame = paw.api.ui_frame_snapshot(width, 45)
+  local geometry = paw.ui.views:get("arrange").geometry
+  local column = geometry.layout.column.width
+  local rows = {}
+  for _, row in ipairs(geometry.layout.rows) do
+    if row.kind == "part" then
+      local selected = row.id == paw.cursor.part_id()
+      rows[#rows + 1] =
+        { part = row.id, y = row.y, h = row.h, selected = selected, fold = paw.folds.row(row.id) ~= nil }
+    end
+  end
+  local heads = { x = column, width = geometry.hw - 1 - column, top = 0, bottom = 45, rows = rows }
+  return frame, paw.api.ui_painted_snapshot(heads)
+end
+
+--- A part for each state that a head shows, after the parts of
+--- `three_parts`: an output, sends, the modes of automation, an arm and a
+--- monitor, a name of wide characters, and a name and a route too long.
+local states = {
+  { name = "Bus" },
+  { name = "Keys", automation = "touch", sends = { { "Reverb", -9 }, { "Bus", -12.5 } } },
+  { name = "Drums", automation = "latch", armed = true, monitor = true },
+  { name = "合唱パート", automation = "write" },
+  { name = "A name much too long for a head", devices = { "synth", "delay", "compressor", "eq" } },
+}
+
+--- What a case does before its frame: a peak that a meter holds after a
+--- sound, and a closed fold of two parts.
+local befores = {
+  held = function()
+    local meter = paw.api.part_meter
+    paw.api.part_meter = function() return 0.5, 0.5 end
+    paw.draw.part_peak(paw.api.part_list()[6])
+    paw.api.part_meter = meter
+  end,
+  fold = function()
+    paw.cursor.set_part(paw.api.part_list()[7])
+    T.keys("<Esc>Vjzf")
+  end,
+}
+
+test("the painter of the kernel draws the heads of a frame of Lua cell for cell", function()
+  local guitar = three_parts()
+  local ids = {}
+  for _, part in ipairs(paw.api.part_list()) do
+    ids[paw.api.part_get(part, "name")] = part
+  end
+  for _, state in ipairs(states) do
+    local part = paw.add_part({ name = state.name })
+    ids[state.name] = part.id
+    for _, field in ipairs({ "automation", "armed", "monitor" }) do
+      if state[field] ~= nil then part[field] = state[field] end
+    end
+    for _, kind in ipairs(state.devices or {}) do
+      part:add_device(kind)
+    end
+  end
+  for _, state in ipairs(states) do
+    local sends = {}
+    for _, send in ipairs(state.sends or {}) do
+      sends[#sends + 1] = { target = ids[send[1]], level = send[2] }
+    end
+    if #sends > 0 then paw.api.part_set(ids[state.name], "sends", sends) end
+  end
+  paw.api.part_set(ids.Piano, "output", ids.Bus)
+  paw.cursor.set_part(guitar)
+  paw.flush()
+  local kind, input = "Vocal: a part of a kind", "Guitar: a head that names its input"
+  local cases = {
+    { width = 60, height = 3, declined = { kind } },
+    { width = 100, height = 3, declined = { kind } },
+    { width = 140, height = 4, declined = { input, kind } },
+    { width = 140, height = 4, ascii = true, declined = { input, kind } },
+    { width = 100, height = 2, ascii = true, declined = { kind } },
+    { width = 100, height = 3, before = "held", declined = { "Keys: a meter that holds a peak", kind } },
+    {
+      width = 100,
+      height = 3,
+      before = "fold",
+      declined = { "Drums: the first row of a closed fold", "Keys: a meter that holds a peak", kind },
+    },
+  }
+  for _, case in ipairs(cases) do
+    local what = case.width .. " columns, " .. case.height .. " rows, " .. (case.ascii and "ascii" or case.before or "")
+    paw.opt.part_height, paw.opt.ascii = case.height, case.ascii == true
+    if case.before then befores[case.before]() end
+    paw.flush()
+    local frame, heads = painted(case.width)
+    eq(heads.cells, frame.cells, "the cells at " .. what)
+    local declined = {}
+    for _, d in ipairs(heads.declined) do
+      declined[#declined + 1] = paw.api.part_get(d.part, "name") .. ": " .. d.reason
+    end
+    table.sort(declined)
+    eq(declined, case.declined, "the rows that Lua draws at " .. what)
+  end
+end)
+
 --- Load the code `code` as the extension `name`, and unload it when the
 --- test ends.
 local function load_ext(name, code)

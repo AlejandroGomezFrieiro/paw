@@ -31,6 +31,13 @@ functions! {
         }
         .map(Raw)
     }
+    /// The revision of the part `id`: a number that each edit of the part
+    /// raises once it reaches the engine (`paw.flush`). What a view drew of
+    /// a part stays true while its revision stays. 0 for a part that no
+    /// edit changed since paw started.
+    fn part_revision(_, sh, id: Id) -> u64 {
+        Ok(sh.session.borrow().doc.revisions.of(id))
+    }
     /// The rows of `parts` that the arrange view draws between the beats
     /// `from` and `to`, in the order of `parts`: for each part, the
     /// fields of its head and its color, and a `stamp` of its clips there

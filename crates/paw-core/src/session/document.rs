@@ -49,6 +49,7 @@ pub(crate) use nests::NestOpts;
 pub(crate) mod notes;
 pub(crate) mod search;
 mod project;
+pub(crate) mod revisions;
 mod sections;
 pub(crate) mod snap;
 mod stacks;
@@ -108,6 +109,8 @@ pub(crate) struct Document {
     pub(super) split_kinds: crate::model::chain::SplitKinds,
     /// Change notifications waiting to be delivered to Lua.
     pub events: Vec<ModelEvent>,
+    /// The revision of each part, raised by the syncs that change it.
+    pub(crate) revisions: revisions::PartRevisions,
     pub warnings: Vec<String>,
     /// The project graph of the last `graph_project`: the next one
     /// composes only the parts that changed (`project_graph.rs`).
@@ -142,6 +145,7 @@ impl Document {
             kinds: KindBook::default(),
             split_kinds: crate::model::chain::SplitKinds::builtin(),
             events: Vec::new(),
+            revisions: revisions::PartRevisions::default(),
             warnings: Vec::new(),
             composed: project_graph::Composed::default(),
             feed_passes: 0,

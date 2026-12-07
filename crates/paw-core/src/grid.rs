@@ -433,6 +433,23 @@ impl Grid {
         true
     }
 
+    /// Put `cells` with their first cell at `(x, y)`, only inside `clip`.
+    pub(crate) fn put_cells(&mut self, cells: &paw_scene::cells::Cells, x: i32, y: i32, clip: Rect) {
+        let placed = Rect { x, y, ..cells.rect() };
+        let area = placed.intersect(&clip).intersect(&self.rect());
+        for row in area.y..area.y + area.h {
+            let (Ok(at), Ok(source), Ok(w)) = (
+                usize::try_from(row * i32::from(self.width) + area.x),
+                usize::try_from((row - y) * i32::from(cells.width) + area.x - x),
+                usize::try_from(area.w),
+            ) else {
+                continue;
+            };
+            self.cells[at..at + w].copy_from_slice(&cells.cells[source..source + w]);
+        }
+        self.written.mark_span(area.y, area.h);
+    }
+
     /// The live part `index` of this frame as two kept areas: the cells
     /// under it before it was drawn, and the cells that it drew. A window
     /// that the kernel keeps puts its live parts back from them
@@ -821,6 +838,11 @@ impl Highlights {
             styles.clear();
             styles.extend(self.names.iter().map(|name| Self::lookup(&self.groups, &self.full, full == 1, name)));
         }
+    }
+
+    /// Whether the group `name` is set, in either form.
+    pub(crate) fn is_set(&self, name: &str) -> bool {
+        self.groups.contains_key(name) || self.full.contains_key(name)
     }
 
     /// The style of a group, following links. Unknown groups have no effect.

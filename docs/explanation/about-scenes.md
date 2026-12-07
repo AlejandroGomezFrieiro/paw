@@ -143,9 +143,14 @@ also keeps which extension gave each value, so when you unload an
 extension, its columns and its marks go with it.
 
 The arrange view has its description in
-`runtime/lua/paw/views/arrange_description.tl`. The kernel keeps it, but
-nothing draws from it yet, so the arrange view still comes from its Lua
-code. The types of these values are in the crate `paw-scene`, beside the
+`runtime/lua/paw/views/arrange_description.tl`. It also gives the glyphs
+and the colors that the rows are drawn with. The kernel can draw the head
+of a part's row from it and from the project, cell for cell as the Lua
+code draws it, and a test compares the two. The kernel keeps the head that
+it drew until an edit changes what the head shows. The screen still comes
+from the Lua code for now.
+
+The types of these values are in the crate `paw-scene`, beside the
 types of the scene, because a description, the marks of a layer and a
 surface that a view draws itself all end up as a scene. `paw-scene` also
 builds for WebAssembly, so an extension written for WebAssembly can make

@@ -211,6 +211,27 @@ pub fn text_width(text: &str) -> i32 {
     text.chars().map(|ch| visible(ch).width().unwrap_or(0) as i32).sum()
 }
 
+/// `text` in `width` columns, as `paw.util.fit` makes it: filled with
+/// spaces, or cut with `ellipsis` in its last column.
+pub fn fit(text: &str, width: i32, ellipsis: &str) -> String {
+    let spaces = |count: i32| " ".repeat(usize::try_from(count).unwrap_or(0));
+    let have = text_width(text);
+    if have <= width {
+        return format!("{text}{}", spaces(width - have));
+    }
+    let mut out = String::new();
+    let mut used = 0;
+    for ch in text.chars() {
+        let w = text_width(ch.encode_utf8(&mut [0; 4]));
+        if used + w > width - 1 {
+            break;
+        }
+        out.push(ch);
+        used += w;
+    }
+    format!("{out}{ellipsis}{}", spaces(width - used - 1))
+}
+
 /// Draw text into cells (row by row, `width` to a row) starting at `(x, y)`,
 /// keeping inside `clip`. `touched` hears of every cell written. Returns how
 /// many columns the text takes, whether or not all of it was visible.

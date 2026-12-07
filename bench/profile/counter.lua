@@ -1,8 +1,10 @@
 --- The counter of instructions in user space of the thread that reads it, from
 --- the kernel (perf_event_open), so that the load of the machine does not
---- change it. The other scripts of bench/profile load it:
+--- change it. The other scripts of bench/profile load it, from the top of
+--- the checkout:
 ---   local instructions = dofile("bench/profile/counter.lua")
---- and call `instructions()` for the count so far.
+--- and call `instructions()` for the count so far. layers.lua runs in the
+--- folder of the project (drive.py), so it loads it from its own folder.
 local ffi = require("ffi")
 local bit = require("bit")
 pcall(
