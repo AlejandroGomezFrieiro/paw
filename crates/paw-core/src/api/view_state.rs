@@ -41,6 +41,7 @@ functions! {
     /// Forget the state of the views of the seat `seat`, which closed.
     fn view_seat_close(_, sh, seat: SeatId) -> () {
         sh.view_state.borrow_mut().close(seat);
+        sh.pickers.borrow_mut().forget(seat);
         sh.keymap.borrow_mut().seats.close(seat);
         Ok(())
     }

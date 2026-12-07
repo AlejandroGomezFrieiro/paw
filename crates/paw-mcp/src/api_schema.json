@@ -3797,6 +3797,12 @@
         "minimum": 0,
         "type": "integer"
       },
+      "pick_moved": {
+        "description": "The selection of a picker that hears its moves went to another line, on a key that the kernel read.",
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      },
       "render": {
         "description": "A whole frame of the screen.",
         "format": "uint64",
@@ -3872,6 +3878,7 @@
       "seat_close",
       "key",
       "operator",
+      "pick_moved",
       "paste",
       "mouse",
       "resize",
@@ -7035,6 +7042,448 @@
         ]
       }
     },
+    "type": "object"
+  },
+  "PickArea": {
+    "additionalProperties": false,
+    "description": "Where a picker draws, as Lua gives it: the area of the float inside its\nbox and the part of the screen that it may draw on.",
+    "properties": {
+      "ch": {
+        "format": "int32",
+        "type": "integer"
+      },
+      "cw": {
+        "format": "int32",
+        "type": "integer"
+      },
+      "cx": {
+        "format": "int32",
+        "type": "integer"
+      },
+      "cy": {
+        "format": "int32",
+        "type": "integer"
+      },
+      "ellipsis": {
+        "description": "The character at the end of a line that is cut.",
+        "type": "string"
+      },
+      "error": {
+        "default": null,
+        "description": "Why the regular expression typed does not read.",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "h": {
+        "format": "int32",
+        "type": "integer"
+      },
+      "heard": {
+        "default": null,
+        "description": "The line heard now, from 1: its row shows `♪` in place of `▶`.",
+        "format": "uint",
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "list_width": {
+        "description": "The columns of the list: the preview pane takes the rest.",
+        "format": "int32",
+        "type": "integer"
+      },
+      "rule": {
+        "description": "The character of the rule under the query line.",
+        "type": "string"
+      },
+      "w": {
+        "format": "int32",
+        "type": "integer"
+      },
+      "x": {
+        "format": "int32",
+        "type": "integer"
+      },
+      "y": {
+        "format": "int32",
+        "type": "integer"
+      }
+    },
+    "required": [
+      "x",
+      "y",
+      "w",
+      "h",
+      "cx",
+      "cy",
+      "cw",
+      "ch",
+      "list_width",
+      "ellipsis",
+      "rule"
+    ],
+    "type": "object"
+  },
+  "PickChanged": {
+    "description": "What a key changed in a picker.",
+    "oneOf": [
+      {
+        "const": "nothing",
+        "description": "The key changed nothing (Backspace with nothing typed).",
+        "type": "string"
+      },
+      {
+        "const": "list",
+        "description": "The selection moved, or the marks changed.",
+        "type": "string"
+      },
+      {
+        "const": "query",
+        "description": "What is typed changed: when Lua filters, it filters again.",
+        "type": "string"
+      }
+    ]
+  },
+  "PickFound": {
+    "description": "A line that matches a query (`pick_filter`): its number in the list,\nfrom 1, and its score.",
+    "properties": {
+      "line": {
+        "format": "uint",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "score": {
+        "format": "double",
+        "type": "number"
+      }
+    },
+    "required": [
+      "line",
+      "score"
+    ],
+    "type": "object"
+  },
+  "PickLine": {
+    "additionalProperties": false,
+    "description": "A line of a picker as Lua gives it.",
+    "properties": {
+      "boost": {
+        "default": null,
+        "description": "What the picker adds to the score of the line when it matches.",
+        "format": "double",
+        "type": [
+          "number",
+          "null"
+        ]
+      },
+      "primary": {
+        "default": null,
+        "description": "The part of the line that counts first.",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "search": {
+        "default": null,
+        "description": "The whole text that a query matches, when the line shows a part.",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "text": {
+        "description": "The text shown and matched.",
+        "type": "string"
+      }
+    },
+    "required": [
+      "text"
+    ],
+    "type": "object"
+  },
+  "PickMatch": {
+    "additionalProperties": false,
+    "description": "A match that Lua found, when Lua filters (a regular expression, or a\npicker that ranks its lines).",
+    "properties": {
+      "line": {
+        "description": "The line, from 1.",
+        "format": "uint",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "score": {
+        "default": 0.0,
+        "format": "double",
+        "type": "number"
+      },
+      "span": {
+        "default": null,
+        "description": "The first and the last byte of the line that matched, from 1.",
+        "maxItems": 2,
+        "minItems": 2,
+        "prefixItems": [
+          {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          }
+        ],
+        "type": [
+          "array",
+          "null"
+        ]
+      }
+    },
+    "required": [
+      "line"
+    ],
+    "type": "object"
+  },
+  "PickMode": {
+    "description": "How a query is read.",
+    "oneOf": [
+      {
+        "const": "fuzzy",
+        "description": "The letters in order, with fzf's `'`, `^`, `$` and `!` on a word.",
+        "type": "string"
+      },
+      {
+        "const": "exact",
+        "description": "Each word as it is written, anywhere in the line.",
+        "type": "string"
+      },
+      {
+        "const": "regex",
+        "description": "The whole query as a regular expression of `paw.regex`, in Lua.",
+        "type": "string"
+      }
+    ]
+  },
+  "PickOpen": {
+    "additionalProperties": false,
+    "description": "A picker as Lua opens it.",
+    "properties": {
+      "empty": {
+        "default": null,
+        "description": "What the list says when the picker has no lines.",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "follows": {
+        "default": false,
+        "description": "Lua hears the moves of the selection (`paw._kernel.pick_moved`).",
+        "type": "boolean"
+      },
+      "footer": {
+        "default": null,
+        "description": "The line of keys along the bottom.",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "lines": {
+        "items": {
+          "$ref": "#/$defs/PickLine"
+        },
+        "type": "array"
+      },
+      "lua_keys": {
+        "default": [],
+        "description": "The keys that Lua takes: the actions of the picker and the keys\nof every picker that apply to it. The kernel does not read them.",
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "marks_column": {
+        "default": false,
+        "description": "The column of marks shows when no line is marked too.",
+        "type": "boolean"
+      },
+      "mode": {
+        "$ref": "#/$defs/PickMode",
+        "default": "fuzzy"
+      },
+      "multi": {
+        "default": false,
+        "description": "Tab marks lines.",
+        "type": "boolean"
+      },
+      "note": {
+        "default": null,
+        "description": "A note before the count, such as how far a picker read.",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "prompt": {
+        "type": "string"
+      },
+      "query": {
+        "default": "",
+        "description": "What is typed already.",
+        "type": "string"
+      },
+      "ranker": {
+        "$ref": "#/$defs/PickRanker"
+      }
+    },
+    "required": [
+      "prompt",
+      "lines"
+    ],
+    "type": "object"
+  },
+  "PickRanker": {
+    "description": "Who ranks the lines of a picker.",
+    "oneOf": [
+      {
+        "const": "kernel",
+        "description": "The matcher of the kernel, except for a regular expression.",
+        "type": "string"
+      },
+      {
+        "const": "lua",
+        "description": "The picker's own `rank` in Lua.",
+        "type": "string"
+      }
+    ]
+  },
+  "PickSet": {
+    "additionalProperties": false,
+    "description": "What Lua changes of an open picker. A field that is nil stays.",
+    "properties": {
+      "line": {
+        "description": "The line to select, from 1, when it matches: the list shows it\nwith three lines above it.",
+        "format": "uint",
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "marked": {
+        "description": "The lines marked, from 1, in place of those marked before.",
+        "items": {
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "type": [
+          "array",
+          "null"
+        ]
+      },
+      "mode": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/PickMode"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "query": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "selected": {
+        "description": "The match to select, from 1.",
+        "format": "uint",
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      }
+    },
+    "type": "object"
+  },
+  "PickState": {
+    "description": "An open picker as Lua reads it.",
+    "properties": {
+      "current": {
+        "description": "The line under the selection, from 1, or nil.",
+        "format": "uint",
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "lines": {
+        "format": "uint",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "marked": {
+        "description": "The lines marked, from 1, in order.",
+        "items": {
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "type": "array"
+      },
+      "matched": {
+        "description": "How many lines match, of how many.",
+        "format": "uint",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "mode": {
+        "$ref": "#/$defs/PickMode"
+      },
+      "query": {
+        "type": "string"
+      },
+      "rows": {
+        "description": "The rows of the list when it was drawn last.",
+        "format": "uint",
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "selected": {
+        "description": "The match selected, from 1 (1 when nothing matches).",
+        "format": "uint",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "top": {
+        "description": "The first match shown, from 1.",
+        "format": "uint",
+        "minimum": 0,
+        "type": "integer"
+      }
+    },
+    "required": [
+      "query",
+      "mode",
+      "selected",
+      "top",
+      "matched",
+      "lines",
+      "marked"
+    ],
     "type": "object"
   },
   "PlacedBorder": {

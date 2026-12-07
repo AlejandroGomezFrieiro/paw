@@ -57,6 +57,7 @@ mod measure;
 mod monitor;
 mod names;
 mod peaks;
+mod pick;
 #[cfg(test)]
 mod props;
 mod resample;

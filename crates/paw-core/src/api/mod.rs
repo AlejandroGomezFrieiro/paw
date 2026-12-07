@@ -105,6 +105,9 @@ pub(crate) struct Shared {
     /// What Lua last read of the moves of each clip, for
     /// `paw.api.clip_control_changes`.
     pub(crate) control_reads: RefCell<crate::session::controls::reads::Reads>,
+    /// The picker of each seat, and the view that has its keys
+    /// (`paw.pick`).
+    pub(crate) pickers: RefCell<crate::pick::Pickers>,
     /// How many times the kernel called each entry point of `paw._kernel`.
     pub(crate) calls: calls::CallCounts,
     pub env: Env,
@@ -731,7 +734,7 @@ pub(crate) use functions;
 /// The typed functions of `paw.api` (`functions!`), as tools/apidoc.lua
 /// reads them, with each type that they name in `generator`.
 pub(crate) fn signatures(generator: &mut schemars::SchemaGenerator) -> Vec<typed::Signature> {
-    let areas: [fn(&mut schemars::SchemaGenerator) -> Vec<typed::Signature>; 18] = [
+    let areas: [fn(&mut schemars::SchemaGenerator) -> Vec<typed::Signature>; 19] = [
         calls::signatures,
         frame::signatures,
         clips::signatures,
@@ -748,6 +751,7 @@ pub(crate) fn signatures(generator: &mut schemars::SchemaGenerator) -> Vec<typed
         undo::signatures,
         views::signatures,
         view_state::signatures,
+        pick::signatures,
         scope::signatures,
         keymap::signatures,
     ];
@@ -778,6 +782,7 @@ mod undo;
 mod views;
 mod frame;
 mod view_state;
+mod pick;
 mod scope;
 mod keymap;
 mod screen;
@@ -822,6 +827,7 @@ pub(crate) fn install(lua: &Lua, shared: &Rc<Shared>) -> mlua::Result<()> {
     views::install(lua, &api, shared)?;
     frame::install(lua, &api, shared)?;
     view_state::install(lua, &api, shared)?;
+    pick::install(lua, &api, shared)?;
     scope::install(lua, &api, shared)?;
     keymap::install(lua, &api, shared)?;
     screen::install(lua, &api, shared)?;

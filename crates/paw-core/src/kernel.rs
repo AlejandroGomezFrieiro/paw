@@ -224,6 +224,7 @@ impl Kernel {
             view_state: RefCell::default(),
             keymap: RefCell::default(),
             control_reads: RefCell::default(),
+            pickers: RefCell::default(),
             calls: Default::default(),
             env: Env {
                 config_dir: opts.config_dir,
@@ -271,6 +272,7 @@ impl Kernel {
         self.shared.timers.queue.borrow_mut().clear();
         *self.shared.views.borrow_mut() = crate::views::Views::default();
         self.shared.view_state.borrow_mut().lua_started();
+        *self.shared.pickers.borrow_mut() = crate::pick::Pickers::default();
         *self.shared.keymap.borrow_mut() = crate::keymap::Keymap::default();
         // Extensions get the whole standard library, including `ffi` and `debug`.
         // SAFETY: the kernel's own Lua, as trusted as a user's extension; it is used only on
