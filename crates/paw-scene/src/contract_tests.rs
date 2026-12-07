@@ -1,6 +1,8 @@
 //! The values of the view contract on the wire: the description of a view,
 //! the marks of a layer and a surface.
 
+use std::collections::BTreeMap;
+
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
@@ -39,6 +41,8 @@ fn arrange() -> ViewDescription {
         ],
         layers: vec!["grid".into(), "clips".into(), "cursor".into()],
         status: vec!["mode".into(), "position".into()],
+        glyphs: BTreeMap::new(),
+        hues: Vec::new(),
     }
 }
 

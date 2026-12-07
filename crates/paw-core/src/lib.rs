@@ -58,6 +58,7 @@ mod measure;
 mod messages;
 mod monitor;
 mod names;
+mod painter;
 mod peaks;
 mod pick;
 #[cfg(test)]

@@ -381,6 +381,7 @@ local record api
    part_meter: function(id: integer): number, number
    part_move: function(id: integer, index: integer)
    part_remove: function(id: integer)
+   part_revision: function(id: integer): integer
    part_set: function(id: integer, patch: types.PartChanges)
    part_set: function(id: integer, key: string, value: nil)
    part_snapshot: function(id: integer): types.Meta
@@ -573,6 +574,7 @@ local record api
    ui_listening: function(listening: boolean)
    ui_live_lua: function(ask: boolean)
    ui_mouse: function(on: boolean)
+   ui_painted_snapshot: function(heads: types.PaintHeads): types.PaintedSnapshot
    ui_place: function(root: types.LayoutNode, x: integer, y: integer, w: integer, h: integer, fit: types.FitRows): types.Placement
    ui_poke: function(ms?: number)
    ui_redraw: function()

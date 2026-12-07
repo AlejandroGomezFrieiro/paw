@@ -4,6 +4,7 @@
 //! (`paw.view.extend`). The kernel keeps the last value and its painter
 //! draws from it. A description holds data only, no function.
 
+use std::collections::BTreeMap;
 use std::iter::Peekable;
 use std::str::Chars;
 
@@ -68,6 +69,15 @@ pub struct ViewDescription {
     /// The components of the status line of the view, from left to right.
     #[serde(default)]
     pub status: Vec<String>,
+    /// The glyphs that the painter draws the rows with, by name, as the
+    /// glyph set of `paw.opt.ascii` gives them: `stripe`, `stripe_sel`,
+    /// `meter_off`, `chain`, `out`, `send`, `ellipsis`.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub glyphs: BTreeMap<String, String>,
+    /// The colors (`#rrggbb`) that the rows with no color of their own
+    /// take in turn, by the place of the row in the part list.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub hues: Vec<String>,
 }
 
 /// What the rows of a view are.

@@ -91,11 +91,13 @@ local record Layout
   band_y: integer
 end
 
---- What the last draw gave the pointer and the keys: its layout, and
---- where the ruler placed each of its marks (paw/ruler.tl).
+--- What the last draw gave the pointer and the keys: its layout, where
+--- the ruler placed each of its marks (paw/ruler.tl), and the buffer of
+--- the headers of the rows.
 local record Geometry is contracts.ArrangeGeometry
   layout: Layout
   ruler: RulerModule.Composition
+  headers: Buf
 end
 
 --- A take lane dragged across with the pointer (paw/views/arrange_takes.tl).
@@ -2669,6 +2671,7 @@ function view:render(buf: Buf, ctx: contracts.RenderContext)
   local column = cw > 0 and buf:sub(0, 0, cw, h) or nil
   F.headers, F.lanes = buf:sub(cw, 0, hw - 1 - cw, h), buf:sub(hw, 0, tw, h)
   F.headers_x = cw
+  self.geometry.headers = F.headers
   buf:fill(0, 0, hw - 1, h, " ", "PartHeader")
   draw_ruler(self, F)
   draw_rows(self, F)

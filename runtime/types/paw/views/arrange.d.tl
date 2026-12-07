@@ -42,6 +42,7 @@ end
 local record Geometry is contracts.ArrangeGeometry
   layout: Layout
   ruler: RulerModule.Composition
+  headers: Buf
 end
 local type Comp = take_lanes.Dragged
 local record Recording

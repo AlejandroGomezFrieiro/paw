@@ -1068,6 +1068,12 @@ local record schema
     want: integer
   end
 
+  --- A row that the painter did not draw, and why.
+  record DeclinedRow
+    part: integer
+    reason: string
+  end
+
   --- A device on a part.
   record Device
     bypass: boolean
@@ -2254,6 +2260,37 @@ local record schema
     --- The number of the binding of the operator.
     operator: integer
     region: Region2
+  end
+
+  --- The heads of the rows of a window of the arrange view, in the columns
+  --- and lines of the screen.
+  record PaintHeads
+    bottom: integer
+    rows: {PaintRow}
+    --- The first line and the line after the last that the headers show.
+    top: integer
+    --- The columns of the headers, without the rule.
+    width: integer
+    --- The first column of the headers: the stripe of each row.
+    x: integer
+  end
+
+  --- The row of a part, in the lines of the screen.
+  record PaintRow
+    h: integer
+    part: integer
+    --- The cursor is on the row of the part.
+    selected: boolean
+    y: integer
+  end
+
+  --- The frame of `ui_frame_snapshot` with the heads that the painter drew,
+  --- how many of them it drew again, and the rows that it declined.
+  record PaintedSnapshot
+    cells: {string}
+    declined: {DeclinedRow}
+    drawn: integer
+    text: {string}
   end
 
   --- A parameter of a device, as `param_info` lists it.
@@ -3492,6 +3529,13 @@ local record schema
   --- layers draw over the rows in order.
   record ViewDescription
     columns: {ViewColumn}
+    --- The glyphs that the painter draws the rows with, by name, as the
+    --- glyph set of `paw.opt.ascii` gives them: `stripe`, `stripe_sel`,
+    --- `meter_off`, `chain`, `out`, `send`, `ellipsis`.
+    glyphs: {string: string}
+    --- The colors (`#rrggbb`) that the rows with no color of their own
+    --- take in turn, by the place of the row in the part list.
+    hues: {string}
     --- The layers that draw over the rows, first to last: `grid`, `clips`,
     --- `selection`, `cursor`, `playhead`, `marks`. The layer `marks` is
     --- where the layers of `paw.view.set_marks` draw, in the order of
@@ -3657,6 +3701,7 @@ local record schema
     type CueState = CueState
     type Cues = Cues
     type Cursor = Cursor
+    type DeclinedRow = DeclinedRow
     type Device = Device
     type DeviceCallData = DeviceCallData
     type DeviceChanges = DeviceChanges
@@ -3744,6 +3789,9 @@ local record schema
     type ObjectRef = ObjectRef
     type OpenOptions = OpenOptions
     type Operate = Operate
+    type PaintHeads = PaintHeads
+    type PaintRow = PaintRow
+    type PaintedSnapshot = PaintedSnapshot
     type ParamInfo = ParamInfo
     type ParamSchema = ParamSchema
     type Part = Part

@@ -774,6 +774,11 @@ local record schema
     want: integer
   end
 
+  record DeclinedRow
+    part: integer
+    reason: string
+  end
+
   record Device
     bypass: boolean
     editor: EditorState
@@ -1487,6 +1492,28 @@ local record schema
     motion_count: integer
     operator: integer
     region: Region2
+  end
+
+  record PaintHeads
+    bottom: integer
+    rows: {PaintRow}
+    top: integer
+    width: integer
+    x: integer
+  end
+
+  record PaintRow
+    h: integer
+    part: integer
+    selected: boolean
+    y: integer
+  end
+
+  record PaintedSnapshot
+    cells: {string}
+    declined: {DeclinedRow}
+    drawn: integer
+    text: {string}
   end
 
   record ParamInfo
@@ -2264,6 +2291,8 @@ local record schema
 
   record ViewDescription
     columns: {ViewColumn}
+    glyphs: {string: string}
+    hues: {string}
     layers: {string}
     rows: ViewRows
     status: {string}
@@ -2398,6 +2427,7 @@ local record schema
     type CueState = CueState
     type Cues = Cues
     type Cursor = Cursor
+    type DeclinedRow = DeclinedRow
     type Device = Device
     type DeviceCallData = DeviceCallData
     type DeviceChanges = DeviceChanges
@@ -2485,6 +2515,9 @@ local record schema
     type ObjectRef = ObjectRef
     type OpenOptions = OpenOptions
     type Operate = Operate
+    type PaintHeads = PaintHeads
+    type PaintRow = PaintRow
+    type PaintedSnapshot = PaintedSnapshot
     type ParamInfo = ParamInfo
     type ParamSchema = ParamSchema
     type Part = Part

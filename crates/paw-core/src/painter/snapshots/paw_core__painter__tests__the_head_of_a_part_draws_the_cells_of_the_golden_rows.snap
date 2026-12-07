@@ -1,0 +1,24 @@
+---
+source: crates/paw-core/src/painter/tests.rs
+expression: out
+---
+# default, three rows, selected, muted, input
+{Hue_fg_e0605a:█}{PartHeaderSel: }{PartNameSel:Guitar      }{PartHeaderSel: }{Mute:M}{FlagOff:SRI}{PartHeaderSel: }
+{Hue_fg_e0605a:█}{Input:in}{PartHeaderSel: }{MeterOff:──────────}{PartHeaderSel: }{Bright:-3.5}{PartHeaderSel: }
+{Hue_fg_e0605a:█}{PartHeaderSel:   }{PartInfo:L30}{PartHeaderSel: }{PartRoute:Synth}{PartHeaderSel:       }
+# wide, one row, automation that plays
+{Hue_fg_e0605a:▌}{PartHeader: }{PartName:Guitar      }{PartHeader: }{PartInfo:-3.5}{PartHeader: }{Automation:A}{PartHeader: }{FlagOff:M}{PartHeader: }{FlagOff:S}{PartHeader: }{FlagOff:R}{PartHeader: }{FlagOff:I}{PartHeader: }
+# narrow, two rows, solo and armed
+{Hue_fg_e0605a:▌}{PartHeader: }{PartName:Guitar}{PartHeader: }{Solo:S}{Armed:R}{PartHeader: }
+{Hue_fg_e0605a:▌}{PartHeader: }{MeterOff:────}{PartHeader: }{PartInfo:-3.5}{PartHeader: }
+# too narrow for the chips: the lit flags
+{Hue_fg_e0605a:▌}{PartHeader: }{PartName:Gui}{Mute:M}{Solo:S}{PartHeader: }
+# four rows: an output, the devices and a send
+{Hue_fg_e0605a:▌}{PartHeader: }{PartName:Guitar       }{PartHeader: }{Armed:T}{PartHeader: }{FlagOff:M}{PartHeader: }{FlagOff:S}{PartHeader: }{FlagOff:R}{PartHeader: }{FlagOff:I}{PartHeader: }
+{Hue_fg_e0605a:▌}{PartIndex:in}{PartHeader: }{MeterOff:────────────────}{PartHeader: }{PartInfo:-3.5}{PartHeader: }
+{Hue_fg_e0605a:▌}{PartHeader:   }{PartInfo:L30}{PartHeader: }{PartRoute:Synth › De…}{PartHeader: }{PartInfo:→ Bus}{PartHeader: }
+{Hue_fg_e0605a:▌}{PartHeader:   }{PartInfo:↗ Reverb -9  ↗ Echo …}{PartHeader: }
+# a name too long, centred pan
+{Hue_fg_e0605a:▌}{PartHeader: }{PartName:A very …}{PartHeader: }{FlagOff:MSRI}{PartHeader: }
+{Hue_fg_e0605a:▌}{PartIndex:in}{PartHeader: }{MeterOff:──────}{PartHeader: }{PartInfo:-3.5}{PartHeader: }
+{Hue_fg_e0605a:▌}{PartHeader:   }{PartIndex:C  }{PartHeader: }{PartRoute:Synth}{PartHeader:   }

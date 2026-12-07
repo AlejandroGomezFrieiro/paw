@@ -2383,6 +2383,24 @@
   "CustomSet": {
     "x-teal": "CustomSet"
   },
+  "DeclinedRow": {
+    "description": "A row that the painter did not draw, and why.",
+    "properties": {
+      "part": {
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "reason": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "part",
+      "reason"
+    ],
+    "type": "object"
+  },
   "Device": {
     "description": "A device on a part.",
     "properties": {
@@ -6594,6 +6612,112 @@
         "type": "string"
       }
     ]
+  },
+  "PaintHeads": {
+    "description": "The heads of the rows of a window of the arrange view, in the columns\nand lines of the screen.",
+    "properties": {
+      "bottom": {
+        "format": "int32",
+        "type": "integer"
+      },
+      "rows": {
+        "items": {
+          "$ref": "#/$defs/PaintRow"
+        },
+        "type": "array"
+      },
+      "top": {
+        "description": "The first line and the line after the last that the headers show.",
+        "format": "int32",
+        "type": "integer"
+      },
+      "width": {
+        "description": "The columns of the headers, without the rule.",
+        "format": "uint16",
+        "maximum": 65535,
+        "minimum": 0,
+        "type": "integer"
+      },
+      "x": {
+        "description": "The first column of the headers: the stripe of each row.",
+        "format": "int32",
+        "type": "integer"
+      }
+    },
+    "required": [
+      "x",
+      "width",
+      "top",
+      "bottom",
+      "rows"
+    ],
+    "type": "object"
+  },
+  "PaintRow": {
+    "description": "The row of a part, in the lines of the screen.",
+    "properties": {
+      "h": {
+        "format": "uint16",
+        "maximum": 65535,
+        "minimum": 0,
+        "type": "integer"
+      },
+      "part": {
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "selected": {
+        "description": "The cursor is on the row of the part.",
+        "type": "boolean"
+      },
+      "y": {
+        "format": "int32",
+        "type": "integer"
+      }
+    },
+    "required": [
+      "part",
+      "y",
+      "h",
+      "selected"
+    ],
+    "type": "object"
+  },
+  "PaintedSnapshot": {
+    "description": "The frame of `ui_frame_snapshot` with the heads that the painter drew,\nhow many of them it drew again, and the rows that it declined.",
+    "properties": {
+      "cells": {
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "declined": {
+        "items": {
+          "$ref": "#/$defs/DeclinedRow"
+        },
+        "type": "array"
+      },
+      "drawn": {
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "text": {
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      }
+    },
+    "required": [
+      "text",
+      "cells",
+      "drawn",
+      "declined"
+    ],
+    "type": "object"
   },
   "ParamInfo": {
     "description": "A parameter of a device, as `param_info` lists it.",
@@ -11396,6 +11520,20 @@
         "default": [],
         "items": {
           "$ref": "#/$defs/ViewColumn"
+        },
+        "type": "array"
+      },
+      "glyphs": {
+        "additionalProperties": {
+          "type": "string"
+        },
+        "description": "The glyphs that the painter draws the rows with, by name, as the\nglyph set of `paw.opt.ascii` gives them: `stripe`, `stripe_sel`,\n`meter_off`, `chain`, `out`, `send`, `ellipsis`.",
+        "type": "object"
+      },
+      "hues": {
+        "description": "The colors (`#rrggbb`) that the rows with no color of their own\ntake in turn, by the place of the row in the part list.",
+        "items": {
+          "type": "string"
         },
         "type": "array"
       },

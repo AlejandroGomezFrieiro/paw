@@ -45,6 +45,59 @@ test("the default head draws the same cells at 60, 100 and 140 columns", functio
   end
 end)
 
+--- The frame of `width` by 30 that Lua draws, and the same frame with the
+--- heads of its part rows drawn again by the painter of the kernel.
+local function painted(width)
+  local frame = paw.api.ui_frame_snapshot(width, 30)
+  local view = paw.ui.views:get("arrange")
+  local headers = view.geometry.headers
+  local rows = {}
+  for _, row in ipairs(view.geometry.layout.rows) do
+    if row.kind == "part" then
+      local part = { part = row.id, y = headers.y + row.y, h = row.h, selected = row.id == paw.cursor.part_id() }
+      rows[#rows + 1] = part
+    end
+  end
+  local heads =
+    { x = headers.x, width = headers.width, top = headers.y, bottom = headers.y + headers.height, rows = rows }
+  return frame, paw.api.ui_painted_snapshot(heads)
+end
+
+test("the painter of the kernel draws the heads of a frame of Lua cell for cell", function()
+  local guitar = three_parts()
+  local bus = paw.add_part({ name = "Bus" })
+  paw.api.part_set(paw.api.part_list()[2], "output", bus.id)
+  paw.flush()
+  local kind, input = "a part of a kind", "a head that names its input"
+  local cases = {
+    { width = 60, height = 3, declined = { kind }, drawn = 4 },
+    { width = 100, height = 3, declined = { kind }, drawn = 4 },
+    { width = 140, height = 4, declined = { input, kind }, drawn = 3 },
+  }
+  for _, case in ipairs(cases) do
+    paw.opt.part_height = case.height
+    paw.flush()
+    local frame, heads = painted(case.width)
+    eq(heads.cells, frame.cells, "the cells at " .. case.width .. " columns")
+    eq(heads.text, frame.text, "the text at " .. case.width .. " columns")
+    local declined = {}
+    for _, d in ipairs(heads.declined) do
+      declined[#declined + 1] = d.reason
+    end
+    table.sort(declined)
+    eq(declined, case.declined, "the rows that Lua draws at " .. case.width)
+    eq(heads.drawn, case.drawn, "the painter drew the other rows at " .. case.width)
+  end
+  local _, again = painted(140)
+  eq(again.drawn, 0, "a frame with no change draws no row again")
+  guitar.input = nil
+  paw.api.part_set(bus.id, "volume", -6)
+  paw.flush()
+  local frame, heads = painted(140)
+  eq(heads.cells, frame.cells, "the cells after the edits")
+  eq(heads.drawn, 2, "the two rows that changed draw again")
+end)
+
 --- Load the code `code` as the extension `name`, and unload it when the
 --- test ends.
 local function load_ext(name, code)

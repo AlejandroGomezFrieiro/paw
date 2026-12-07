@@ -26,6 +26,7 @@ impl Session {
         self.doc.project.name_notes(self.engine.mirror.project());
         let before = self.doc.events.len();
         self.bring_engine(None);
+        self.doc.revisions.note(&self.doc.events[before..]);
         self.meter_watches_prune();
         self.remember_for_panic();
         self.note_deferred();

@@ -14,6 +14,7 @@ use paw_scene::color::Rgba;
 use serde_json::{Value, json};
 
 use crate::compose::KeptWindows;
+use crate::painter::RowPainter;
 use crate::grid::{self, Caps, Color, Grid, Highlight, Highlights, KeptCells, Rect, Style, StyleId};
 
 use super::{LuaText, Shared, cell, from_lua, to_lua};
@@ -47,6 +48,9 @@ pub(crate) struct Screen {
     /// The windows of the screen that the kernel keeps
     /// (`crate::compose`). A change of a highlight forgets them.
     pub kept_windows: KeptWindows,
+    /// The heads of the rows of the arrange view that the kernel drew
+    /// (`crate::painter`). A change of a highlight forgets them.
+    pub painter: RefCell<RowPainter>,
     /// How many times a redraw has been asked for: a window showing one
     /// view draws it again only when this has moved.
     pub redraws: Cell<u64>,
@@ -83,6 +87,7 @@ impl Default for Screen {
             snapshot: RefCell::new(None),
             kept_cells: RefCell::default(),
             kept_windows: RefCell::default(),
+            painter: RefCell::default(),
             redraws: Cell::new(0),
             line_redraws: Cell::new(0),
             attached: Cell::new(false),
@@ -168,6 +173,15 @@ fn style_of(shared: &Shared, value: &LuaValue) -> mlua::Result<Style> {
             "a style must be a highlight group's number or name, or a table",
         )),
     }
+}
+
+/// The rows of `grid` for a test: each as its text, and as its cells with
+/// their styles.
+pub(super) fn snapshot_rows(grid: &Grid) -> (Vec<String>, Vec<String>) {
+    let rows = grid.cells.chunks(usize::from(grid.width).max(1));
+    let text = rows.clone().map(|row| row.iter().filter(|c| c.ch != '\0').map(|c| c.ch).collect()).collect();
+    let cells = rows.map(|row| row.iter().map(|c| format!("{c:?}")).collect()).collect();
+    (text, cells)
 }
 
 /// Draw the UI by calling the Lua runtime's `render(width, height)`.
@@ -521,6 +535,7 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
             let highlight = parse(&def)?;
             // Kept cells have their colours: they are drawn again.
             sh.screen.kept_cells.borrow_mut().clear();
+            sh.screen.painter.borrow_mut().forget();
             sh.screen.kept_windows.borrow_mut().clear();
             let mut highlights = sh.screen.highlights.borrow_mut();
             highlights.set(&name, highlight);
@@ -590,9 +605,7 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
             if !drawn {
                 return Ok(LuaValue::Nil);
             }
-            let rows = grid.cells.chunks(width.max(1) as usize);
-            let text: Vec<String> = rows.clone().map(|row| row.iter().filter(|c| c.ch != '\0').map(|c| c.ch).collect()).collect();
-            let cells: Vec<String> = rows.map(|row| row.iter().map(|c| format!("{:?}", c)).collect()).collect();
+            let (text, cells) = snapshot_rows(&grid);
             let out = lua.create_table()?;
             out.set("text", text)?;
             out.set("cells", cells)?;
