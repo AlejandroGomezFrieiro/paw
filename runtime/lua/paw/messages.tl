@@ -129,10 +129,14 @@ end
 M.STOPPED = "the Lua heap is over its cap: the callback was stopped"
 M.REFUSED = "the Lua heap is full: the callback did not start"
 
+--- Whether `err` is a stop of the cap of the Lua heap, also with a
+--- traceback after it.
 function M.capped(err: string): boolean
   return type(err) == "string" and (err:find(M.STOPPED, 1, true) == 1 or err:find(M.REFUSED, 1, true) == 1)
 end
 
+--- The handler of `xpcall`: the error and its traceback, or a stop of the
+--- cap of the Lua heap as it is.
 function M.traceback(err: string): string
   if M.capped(err) then
     return err
