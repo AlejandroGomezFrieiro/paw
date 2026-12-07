@@ -24,7 +24,7 @@ the same (`d` `y` `c` `>` `<` `=` `gl`), and the motions are the same keys
 `in` (the note), `ib` (the bar), `ie` (the whole clip) and `ic` (the
 chord).
 
-Longer songs also have `ip` (the phrase) and `iv` (the voice), and `)` and
+Longer songs also have `ip` (the phrase) and `iv` (the voice), and `)f` and
 `)c` go to the next phrase and the next chord. A note is part of the range
 where it starts, so `dw` from the middle of a gap deletes nothing.]],
   vim = [[

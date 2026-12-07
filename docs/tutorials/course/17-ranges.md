@@ -40,7 +40,7 @@ The tutor opens a practice project for the lesson, and it checks each step when 
    - *Hint:* `<Esc>` leaves the line and changes nothing, so you can type `:` and the command again.
    - ✓ Each C4 is now a D4, because `%` was the whole song, and `g` was each match in each bar.
 7. `:g` runs a command on each match. To mute the Bass clips by their name, type `:g/name:b/mute`, and then press `<CR>`.
-   - ✓ The four Bass clips are muted. `:g/vel>100/` with no command puts the matches in the quickfix list, where `]q` goes to the next match.
+   - ✓ The four Bass clips are muted. `:g/vel>100/` with no command puts the matches in the quickfix list, where `)q` goes to the next match.
 
 ## What we did
 

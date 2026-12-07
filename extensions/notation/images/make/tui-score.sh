@@ -1,6 +1,6 @@
 #!/bin/sh
 # The quartet's score edited in the terminal: the cursor's staff is the
-# part the keys write, marked at its start, the others dimmed; ]] goes to
+# part the keys write, marked at its start, the others dimmed; )) goes to
 # the next instrument, notes are entered there by name, and a block over
 # three staves takes their bars.
 . "$MAKE/rig.sh"
@@ -11,8 +11,8 @@ key ctrl+w o; pause 1.2
 rec_start tui-score
 cap "The full score: the cursor's staff is the part the keys write"
 pause 1.2
-cap "]] goes to the next instrument; Ctrl-j Ctrl-k a staff down, up"
-key bracketleft bracketleft; pause 0.8; key bracketleft bracketleft; pause 0.8; key bracketright bracketright; pause 0.8; key bracketright bracketright
+cap ")) goes to the next instrument; Ctrl-j Ctrl-k a staff down, up"
+key parenleft parenleft; pause 0.8; key parenleft parenleft; pause 0.8; key parenright parenright; pause 0.8; key parenright parenright
 pause 0.6
 still tui-score-active.png
 cap "Ctrl-v and Ctrl-k: a block of bars over the staves"

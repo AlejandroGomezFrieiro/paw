@@ -994,8 +994,8 @@ local function to_chord(dir, count)
 end
 pmap(")c", function(ctx) to_chord(1, ctx.count) end, "Next chord", far)
 pmap("(c", function(ctx) to_chord(-1, ctx.count) end, "Previous chord", far)
-pmap(")", function(ctx) to_phrase(1, ctx.count) end, "Next phrase", far)
-pmap("(", function(ctx) to_phrase(-1, ctx.count) end, "Start of this phrase, or the one before", far)
+pmap(")f", function(ctx) to_phrase(1, ctx.count) end, "Next phrase", far)
+pmap("(f", function(ctx) to_phrase(-1, ctx.count) end, "Start of this phrase, or the one before", far)
 pmap("gp", "transport.to_cursor", "Playhead to the cursor")
 
 -- Piano roll: text objects. The musical objects of the notes

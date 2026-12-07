@@ -14,9 +14,9 @@ ctl "paw.parts()[2].volume = -8" >/dev/null; pause 0.5
 rec_start tui-projdiff
 cap ":Pdiff compares the project with its file as saved, by what is in it"
 pause 0.5; key colon; TYPE_DELAY=110 typ "Pdiff"; key Return; pause 2.0
-cap "]c goes from change to change; za folds one away and opens it, as in Vim"
-keys 0.7 bracketright c bracketright c; key z a; pause 1.0; key z a; pause 0.6
-keys 0.7 bracketright c bracketright c; pause 0.6
+cap ")c goes from change to change; za folds one away and opens it, as in Vim"
+keys 0.7 parenright c parenright c; key z a; pause 1.0; key z a; pause 0.6
+keys 0.7 parenright c parenright c; pause 0.6
 cap "Enter closes it and puts the cursor on the change"
 key Return; pause 2.0
 rec_stop

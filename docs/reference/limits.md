@@ -119,7 +119,6 @@ The limits page lists what paw does not do, and the known limits of what it does
   - The graphical frontend draws a text buffer as the terminal does, in the monospace font, not with its own widgets.
 - The key rule ([The key rule](key-rule.md)):
   - A selection across mixer strips with different devices or sends chooses rows by their kind (the fader, the second send). It skips a strip that does not have that row.
-  - `]` and `[` wait a moment for `)d`, `z]` and similar keys before they run. Vim does the same when a longer mapping starts with a key.
   - `paw.opt.keys = "classic"` gives the old keys. It will go after a release.
 - Pictures in the terminal:
   - paw sends pictures only by the kitty graphics protocol, as direct placements, and it does not use Sixel, the protocol of iTerm, or Unicode placeholders, so pictures do not go through tmux, which does not pass them on.

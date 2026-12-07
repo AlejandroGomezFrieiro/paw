@@ -19,7 +19,7 @@ A motion moves the cursor. A count repeats it: `3W` moves three bars.
 | `W` `B` `E` | the next and the previous bar, the last cell of the bar | `W` `B` the same. `E` lists the notes in the piano roll, so it does not move there. |
 | `0` `^` `$` | the start of the project, the first clip of the part, the end of its last clip | the start of the clip, the first note, the end of the clip |
 | `gg` `G`, `5G` | the first and the last part, part 5 | the highest and the lowest note |
-| `)` `(` | | the next phrase, the start of this phrase or the one before |
+| `)f` `(f` | | the next phrase, the start of this phrase or the one before |
 | `)c` `(c` | | the next chord, the chord before: where two or more notes start together |
 | `9\|`, `:9` | bar 9; in a scope with time, its bar 9 | |
 | `@9\|`, `:@9` | bar 9 of the song, also in a scope with its own bars | |
@@ -122,7 +122,7 @@ A note that sounds alone is in the top line and in the bass. Two notes can overl
 
 A voice, a pitch class or a chord can leave other notes between its notes. The object names its notes, and an operator does not touch the other notes. In visual mode, such a selection shows on its notes.
 
-`)` and `(` go to the next phrase and to the start of this phrase, in the same way as the sentence motions of Vim. Extensions add objects with `paw.keymap.textobject`, and the articulations extension adds `ia` (the notes with the same articulation).
+`)f` and `(f` go to the next phrase and to the start of this phrase. Extensions add objects with `paw.keymap.textobject`, and the articulations extension adds `ia` (the notes with the same articulation).
 
 ## Visual mode
 
