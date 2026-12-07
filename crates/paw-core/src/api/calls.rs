@@ -202,22 +202,24 @@ functions! {
     }
     /// Set the cap of the Lua heap in bytes (`paw.opt.lua_memory`), 0 for
     /// no cap. A callback that takes the heap past the cap is stopped at its
-    /// next instruction of Lua, and a callback that starts while the heap
-    /// is over the cap is stopped before it runs. A reserve of a stop ends.
+    /// next instruction of Lua (`lua_heap_stop`). A reserve ends.
     fn lua_heap_cap(lua, _, bytes: u64) -> () {
         heap_of(lua)?.set_cap((bytes > 0).then_some(bytes));
         Ok(())
     }
-    /// Stop the callback that runs, when the Lua heap is over its cap:
-    /// gives the cap in bytes, and from now on the heap can grow 64 MiB
-    /// past its size now, so that the error, the message line and a save
-    /// run. Gives nil when the heap is not over its cap. The hook of
-    /// `paw.limit` calls it.
+    /// Whether the Lua heap is over its cap. `paw.limit` reads it at the
+    /// start of each callback. A heap under its cap ends the reserve.
+    fn lua_heap_over(lua, _) -> bool { Ok(heap_of(lua)?.is_over()) }
+    /// A callback that may run while the Lua heap is over its cap (a save,
+    /// a quit, the screen) starts, or one is stopped before it runs: the
+    /// heap gets its reserve, which ends at the cap and 64 MiB. Gives the
+    /// cap in bytes, or nil when the heap is under its cap.
+    fn lua_heap_reserve(lua, _) -> Option<u64> { Ok(heap_of(lua)?.reserve()) }
+    /// The hook stops the callback that runs, when an allocation took the
+    /// Lua heap past its limit and the heap is still over its cap: the heap
+    /// gets its reserve as with `lua_heap_reserve`, and the cap in bytes
+    /// comes back for the error. Gives nil otherwise.
     fn lua_heap_stop(lua, _) -> Option<u64> { Ok(heap_of(lua)?.stop()) }
-    /// The end of a turn after a stop: a Lua heap under its cap gives the
-    /// reserve of the stop back. Gives true while the reserve stays,
-    /// because the heap is still over its cap.
-    fn lua_heap_release(lua, _) -> bool { Ok(heap_of(lua)?.release()) }
     /// Give the memory that the allocator keeps free back to the system.
     /// The job `collector` of `paw.collector` calls it when it has shrunk
     /// the Lua heap.

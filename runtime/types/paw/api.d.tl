@@ -276,7 +276,7 @@ local record api
    limit_hook: function(func: function())
    limit_stall: function(ms: number)
    limit_stalled: function(): string
-   limit_watch: function(deadline?: number, name?: string): boolean
+   limit_watch: function(deadline?: number, name?: string)
    live_frame: function(): types.LiveFrame
    load_apart: function(on: boolean): boolean
    log: function(line: string, level?: string)
@@ -291,7 +291,8 @@ local record api
    lua_devices_rescan: function(): types.LuaDeviceScan
    lua_heap: function(): integer, integer
    lua_heap_cap: function(bytes: integer)
-   lua_heap_release: function(): boolean
+   lua_heap_over: function(): boolean
+   lua_heap_reserve: function(): integer
    lua_heap_stop: function(): integer
    macro_keys: function(name: string): string, string
    macro_record: function(name: string): boolean

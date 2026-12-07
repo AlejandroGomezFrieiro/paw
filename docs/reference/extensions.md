@@ -319,9 +319,10 @@ The collector works faster when the memory of Lua is over half of `paw.opt.lua_m
 paw stops Lua code that takes the memory of Lua past `paw.opt.lua_memory` (1024 MiB). The cap applies to the same code as the time limit. The error names the code and the cap, for example `the key gZ (…) took the Lua heap past 1 GiB, and was stopped`, and the program continues.
 
 - paw stops the code at its next line of Lua. One call of C or of `paw.api` can allocate any size before that, for example `string.rep` with a large count.
-- When the memory passes the cap outside such code, for example in a script that runs with `-l`, paw stops the next key, command, event handler or timer before it runs.
-- After a stop, Lua can use 64 MiB more until the memory is under the cap again, so that the error, the message line and a save still work.
-- When the data that Lua keeps stays over the cap after the collector freed what it could, paw says once that the Lua heap is full and that you should save the project.
+- The cap works with `paw.opt.lua_limit = 0` too.
+- After the first stop, Lua can use 64 MiB more and no further until the memory is under the cap again, so that the error, the message line, a save and a quit still work. Later stops give no more.
+- When the memory passes the cap, the next key, command, event handler or timer first runs the collector. When the data that Lua keeps stays over the cap, paw says once that the Lua heap is full. Then only the screen, `:`, the command line, `:w`, `:wa`, `:wq`, `:x`, `:q` and `:q!` run. paw stops other keys, commands, event handlers and timers before they run, with no message of their own. A job of `paw.slices` ends. Save the project and quit.
+- `paw.limit.reserve(fn)` marks a function of your own that runs while the memory is over the cap, for example a command that saves data. It gives `fn` back.
 
 ## Views in the graphical window
 

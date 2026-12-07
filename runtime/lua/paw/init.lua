@@ -415,6 +415,10 @@ end
 --- The program is about to end.
 function K.exit() paw.emit(events.exit, {}) end
 
+--- The keys of the command line, and `:` that opens it, run while the Lua
+--- heap is over its cap (`paw.limit.reserve`): `:w` and `:q` stay.
+local typed_in_reserve = paw.limit.reserve(function(key) return paw.keymap.dispatch(key) end)
+
 function K.key(key)
   if paw.remote and paw.remote.touch then paw.remote.touch() end
   paw.keymap.screen_kept = false
@@ -424,7 +428,8 @@ function K.key(key)
     local typed = not paw.ui.grabber and paw.keymap.pending() .. key
     -- A key acts in the window with the keyboard, with its state.
     paw.layout.settle()
-    paw.limit.guard("the key " .. key, paw.keymap.dispatch, key)
+    local dispatch = (paw.ui.grabber or key == ":") and typed_in_reserve or paw.keymap.dispatch
+    paw.limit.guard("the key " .. key, dispatch, key)
     if typed and paw.keymap.pending() == "" then api.undo_keys(typed) end
   end
   -- The kernel draws no frame for a key by itself: the whole screen,
@@ -528,25 +533,30 @@ function K.pick_moved() paw.limit.guard("the picker", paw.pick.moved) end
 
 function K.timer(fn) paw.limit.guard("a timer", fn) end
 
-function K.render(width, height) paw.limit.guard("drawing the screen", paw.ui.render, paw.ui.Buf.root(width, height)) end
+--- The screen is drawn while the Lua heap is over its cap, in its reserve.
+local reserve = paw.limit.reserve
+
+function K.render(width, height)
+  paw.limit.guard("drawing the screen", reserve(paw.ui.render), paw.ui.Buf.root(width, height))
+end
 
 --- Only the live parts of the screen drawn again (`paw.api.ui_redraw_live`):
 --- false when it must be drawn whole.
 function K.render_live(width, height)
-  local ok, done = paw.limit.guard("drawing what moves", paw.ui.render_live, paw.ui.Buf.root(width, height))
+  local ok, done = paw.limit.guard("drawing what moves", reserve(paw.ui.render_live), paw.ui.Buf.root(width, height))
   return ok ~= false and done == true
 end
 
 --- The components of the status line that the kernel asks again at an
 --- interval, by their numbers (`paw.statusline.answer`).
-function K.status(ids) paw.limit.guard("the status line", paw.statusline.answer, ids) end
+function K.status(ids) paw.limit.guard("the status line", reserve(paw.statusline.answer), ids) end
 
 --- One view drawn by itself: the window number `window` of the frame
 --- that the kernel composes (`paw.api.ui_compose`), or with no `window`
 --- a window of a graphical frontend (`paw.api.ui_view_snapshot`).
 function K.render_view(name, width, height, window)
   if window then return paw.ui.render_window(window) end
-  paw.limit.guard("drawing the view " .. name, paw.ui.render_view, name, paw.ui.Buf.root(width, height))
+  paw.limit.guard("drawing the view " .. name, reserve(paw.ui.render_view), name, paw.ui.Buf.root(width, height))
 end
 
 --- Calls from the control socket: `eval`, `cmd`, `keys`, what `paw.remote`

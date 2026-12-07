@@ -6,7 +6,6 @@ local record M
   hold_kb: number
   shrinks: integer
   fast: boolean
-  full: boolean
   allocated_kb: function(): number
   measure: function(fn: function()): number
   settle: function()

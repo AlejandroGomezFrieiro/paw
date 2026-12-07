@@ -31,9 +31,9 @@
 //! The cap of the Lua heap (`crate::lua_heap`) uses the same hook. An
 //! allocation past the cap sets it at once ([`arm`]). The hook stops the
 //! callback only while one is watched. So the start of each callback reads
-//! the flag ([`Watchdog::heap_over`]), and the end of each scope of
-//! [`outside`] in a callback sets the hook again while the heap stays over
-//! the cap.
+//! the heap (`paw.api.lua_heap_over`), and the end of each scope of
+//! [`outside`] in a callback sets the hook again when an allocation in it
+//! passed the limit.
 #![expect(clippy::cast_possible_truncation, reason = "debt: pay down")]
 #![expect(clippy::cast_sign_loss, reason = "debt: pay down")]
 
@@ -151,9 +151,10 @@ impl Watched {
         }
     }
 
-    /// Set the hook when the heap is over its cap.
+    /// Set the hook when an allocation passed the limit of the heap and no
+    /// stop took the reserve yet.
     fn hook_when_over(&self) {
-        if self.heap.as_ref().is_some_and(|heap| heap.is_over()) {
+        if self.heap.as_ref().is_some_and(|heap| heap.passed_limit()) {
             self.set_hook();
         }
     }
@@ -245,7 +246,8 @@ impl Link {
         self.inner.held_name.lock().expect("a thread panicked while it held the lock")
     }
 
-    /// The state that the watchdog interrupts.
+    /// The state that the watchdog interrupts. Never allocate Lua memory
+    /// while you hold it: the allocator takes it too ([`arm`]).
     fn watched(&self) -> std::sync::MutexGuard<'_, Watched> {
         self.inner.watched.lock().expect("a thread panicked while it held the lock")
     }
@@ -330,12 +332,17 @@ struct Held {
 /// its cap (`crate::lua_heap`). The allocator calls it, inside an
 /// allocation of LuaJIT. The hook stops the callback at its next
 /// instruction of Lua, or does nothing when no callback is watched.
+///
+/// It runs inside an `extern "C"` function, where a panic aborts: it does
+/// not panic, also on a poisoned lock or after the thread-local is gone.
+/// The rule for the rest of this file: never allocate Lua memory while you
+/// hold [`Link::watched`], because this lock is not reentrant.
 pub(crate) fn arm() {
-    WATCHING.with(|watching| {
+    let _ = WATCHING.try_with(|watching| {
         if let Ok(link) = watching.try_borrow()
             && let Some(link) = link.as_ref()
         {
-            link.watched().set_hook();
+            link.inner.watched.lock().unwrap_or_else(std::sync::PoisonError::into_inner).set_hook();
         }
     });
 }
@@ -481,12 +488,6 @@ impl Watchdog {
             *self.link.name() = held;
         }
         self.link.set_deadline(deadline_micros(ms));
-    }
-
-    /// Whether the heap of the watched state is over its cap: a callback
-    /// that starts now must stop (`paw.limit` reads it at each start).
-    pub(crate) fn heap_over(&self) -> bool {
-        self.link.watched().heap.as_ref().is_some_and(|heap| heap.is_over())
     }
 
     /// Report a callback that uses no processor time for `stall` on the
@@ -798,6 +799,7 @@ mod tests {
         watchdog.detach();
     }
 
+    #[cfg(lua_checkhook)]
     /// A watched Lua state with paw's allocator, its collector stopped, and
     /// a cap 1 MiB over its heap. Its hook counts its calls in `hooked`.
     fn capped_and_watched() -> (Lua, Watchdog) {
@@ -813,13 +815,16 @@ mod tests {
         (lua, watchdog)
     }
 
+    #[cfg(lua_checkhook)]
     /// Keep a string of 2 MiB: past the cap of [`capped_and_watched`].
     const PAST_THE_CAP: &str = "keep = string.rep('x', 2 * 1024 * 1024)";
 
+    #[cfg(lua_checkhook)]
     fn hooked(lua: &Lua) -> i64 {
         lua.globals().get("hooked").unwrap()
     }
 
+    #[cfg(lua_checkhook)]
     #[test]
     fn an_allocation_past_the_cap_sets_the_hook_at_once() {
         let (lua, watchdog) = capped_and_watched();
@@ -828,6 +833,7 @@ mod tests {
         watchdog.detach();
     }
 
+    #[cfg(lua_checkhook)]
     #[test]
     fn the_end_of_kernel_work_in_a_callback_sets_the_hook_again_while_the_heap_is_over_its_cap() {
         let (lua, watchdog) = capped_and_watched();

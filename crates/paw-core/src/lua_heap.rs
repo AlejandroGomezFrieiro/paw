@@ -22,6 +22,12 @@
 //! ([`crate::watchdog::arm`]). The hook stops the callback that runs, in
 //! Lua code. So the cap bounds Lua code, not one call of C or Rust: one
 //! call can allocate any size before the hook comes.
+//!
+//! While the heap is over its cap, it has a reserve: the limit is the
+//! heap at the first stop and 64 MiB, and no later stop moves it higher.
+//! The heap at the first stop is over the cap only by the last allocation,
+//! which can be one large call of C. So the heap that Lua code makes stays
+//! under the cap, that call and the reserve.
 
 use std::alloc::{self, Layout};
 use std::os::raw::c_void;
@@ -30,8 +36,8 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use mlua::{Lua, ffi};
 
-/// The bytes over the heap at a stop that the stopped callback, the
-/// message line and a save can use (ADR 0123, point 4).
+/// The bytes over the heap at the first stop that the error of a stop, the
+/// message line, a save and a quit can use (ADR 0123, point 4).
 const RESERVE: u64 = 64 << 20;
 
 /// The counts and the cap of one Lua state. Only the thread that runs the
@@ -48,12 +54,12 @@ pub(crate) struct LuaHeap {
     /// The cap in bytes (`paw.opt.lua_memory`), or `u64::MAX` for no cap.
     cap: AtomicU64,
     /// An allocation that takes the heap over this count of bytes sets
-    /// `over`. It is the cap, or after a stop the heap at the stop and
-    /// [`RESERVE`], until the end of a turn with the heap under the cap.
+    /// `over`. It is the cap, or the heap at the first stop and
+    /// [`RESERVE`] while the heap is over the cap and has its reserve.
     limit: AtomicU64,
     /// The heap passed `limit`, and no stop took the reserve yet. The
     /// allocator sets it, and [`LuaHeap::is_over`] clears it when the heap
-    /// is under the limit again.
+    /// is under the cap again.
     over: AtomicBool,
 }
 
@@ -78,7 +84,7 @@ impl LuaHeap {
         self.allocated.load(Ordering::Relaxed)
     }
 
-    /// Set the cap in bytes (`None`: no cap). A reserve of a stop ends.
+    /// Set the cap in bytes (`None`: no cap). A reserve ends.
     pub(crate) fn set_cap(&self, cap: Option<u64>) {
         let cap = cap.unwrap_or(u64::MAX);
         self.cap.store(cap, Ordering::Relaxed);
@@ -86,45 +92,54 @@ impl LuaHeap {
         self.over.store(false, Ordering::Relaxed);
     }
 
-    /// Whether an allocation took the heap over its limit, and the heap
-    /// is still over it.
+    /// Whether the heap is over its cap. A heap under the cap ends a
+    /// reserve: the limit is the cap again, and the flag goes off.
     pub(crate) fn is_over(&self) -> bool {
-        if !self.over.load(Ordering::Relaxed) {
-            return false;
-        }
-        if self.in_use() > self.limit.load(Ordering::Relaxed) {
-            return true;
-        }
-        self.over.store(false, Ordering::Relaxed);
-        false
-    }
-
-    /// The hook stops a callback: when the heap is over its limit, the
-    /// limit rises to the heap now and [`RESERVE`], and the cap comes back
-    /// for the message. `None` when the heap is not over its limit.
-    pub(crate) fn stop(&self) -> Option<u64> {
-        if !self.is_over() {
-            return None;
-        }
         let cap = self.cap.load(Ordering::Relaxed);
-        self.limit.store(self.in_use().max(cap).saturating_add(RESERVE), Ordering::Relaxed);
-        self.over.store(false, Ordering::Relaxed);
-        Some(cap)
-    }
-
-    /// The end of a turn: a heap under its cap gives the reserve of a stop
-    /// back. Gives whether the reserve stays, because the heap is still
-    /// over the cap.
-    pub(crate) fn release(&self) -> bool {
-        let cap = self.cap.load(Ordering::Relaxed);
-        if self.limit.load(Ordering::Relaxed) == cap {
-            return false;
-        }
         if self.in_use() > cap {
             return true;
         }
         self.limit.store(cap, Ordering::Relaxed);
+        self.over.store(false, Ordering::Relaxed);
         false
+    }
+
+    /// An allocation took the heap past its limit, and no stop took the
+    /// reserve yet.
+    pub(crate) fn passed_limit(&self) -> bool {
+        self.over.load(Ordering::Relaxed)
+    }
+
+    /// A callback starts while the heap is over its cap: the heap gets the
+    /// reserve, and the cap comes back for the message. `None` when the
+    /// heap is under its cap.
+    pub(crate) fn reserve(&self) -> Option<u64> {
+        if !self.is_over() {
+            return None;
+        }
+        Some(self.take_reserve())
+    }
+
+    /// The hook stops a callback: when an allocation took the heap past its
+    /// limit and the heap is still over the cap, the heap gets the reserve
+    /// as in [`LuaHeap::reserve`]. `None` otherwise.
+    pub(crate) fn stop(&self) -> Option<u64> {
+        if !self.over.load(Ordering::Relaxed) || !self.is_over() {
+            return None;
+        }
+        Some(self.take_reserve())
+    }
+
+    /// The first stop of a time over the cap sets the limit to the heap
+    /// now and [`RESERVE`]; a later stop keeps it. The flag goes off.
+    /// Gives the cap.
+    fn take_reserve(&self) -> u64 {
+        let cap = self.cap.load(Ordering::Relaxed);
+        if self.limit.load(Ordering::Relaxed) == cap {
+            self.limit.store(self.in_use().max(cap).saturating_add(RESERVE), Ordering::Relaxed);
+        }
+        self.over.store(false, Ordering::Relaxed);
+        cap
     }
 
     /// Count a block that went from `old` to `new` bytes.
@@ -276,29 +291,28 @@ mod tests {
     }
 
     #[test]
-    fn a_stop_lets_the_heap_grow_by_the_reserve_past_the_heap_at_the_stop() {
+    fn the_reserve_ends_64_mib_over_the_heap_at_the_first_stop_whatever_the_later_stops() {
         let (lua, heap, cap) = capped_lua();
         keep(&lua, 2);
-        assert!(heap.is_over(), "a heap past its cap is over it");
         assert_eq!(heap.stop(), Some(cap), "the stop gives the cap for the message");
-        assert!(!heap.is_over(), "the stop takes the reserve");
-        lua.load("more = string.rep('y', 32 * 1024 * 1024)").exec().unwrap();
-        assert!(!heap.is_over(), "32 MiB more are in the reserve");
-        lua.load("more = more .. string.rep('z', 32 * 1024 * 1024)").exec().unwrap();
-        assert!(heap.is_over(), "64 MiB more are past the reserve");
+        lua.load("more = string.rep('y', 16 * 1024 * 1024)").exec().unwrap();
+        assert_eq!(heap.stop(), None, "16 MiB more are in the reserve");
+        lua.load("most = string.rep('z', 64 * 1024 * 1024)").exec().unwrap();
+        assert_eq!(heap.stop(), Some(cap), "past the reserve, the hook stops again");
+        lua.load("last = string.rep('w', 2 * 1024 * 1024)").exec().unwrap();
+        assert_eq!(heap.stop(), Some(cap), "a second stop gives no more room");
     }
 
     #[test]
-    fn the_reserve_of_a_stop_ends_at_the_end_of_a_turn_under_the_cap() {
+    fn a_heap_under_its_cap_ends_the_reserve() {
         let (lua, heap, _) = capped_lua();
         keep(&lua, 2);
-        assert!(heap.stop().is_some(), "the stop");
-        assert!(heap.release(), "the reserve stays while the heap is over the cap");
+        assert!(heap.reserve().is_some(), "a heap over its cap takes the reserve");
         lua.load("keep = nil").exec().unwrap();
         lua.gc_collect().unwrap();
-        assert!(!heap.release(), "a heap under the cap gives the reserve back");
+        assert!(!heap.is_over(), "the heap is under its cap again");
         keep(&lua, 2);
-        assert!(heap.is_over(), "the cap holds again");
+        assert!(heap.stop().is_some(), "2 MiB past the cap stop a callback again: the reserve is gone");
     }
 
     #[test]

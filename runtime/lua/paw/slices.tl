@@ -68,18 +68,38 @@ local named = limit.named as Named
 
 local slice: function(r: Running)
 
---- The timer of the next slice of `r`, in `ms` milliseconds. The timer of
---- idle work says so to the kernel.
-local function next_slice(r: Running, ms: number): integer
-  if r.idle then
-    return api.timer_start(ms, false, function() slice(r) end, true)
+--- Run the slice of `r` that its timer starts. An error in the code of
+--- this module (the hook of the cap of the Lua heap can stop it there)
+--- ends the job when no timer of its next slice is set.
+local function fire(r: Running)
+  local ok, err = pcall(slice, r) as (boolean, string)
+  if ok then
+    return
   end
-  return paw.defer(function() slice(r) end, ms)
+  if jobs[r.job.name] == r and not r.timer then
+    jobs[r.job.name] = nil
+  end
+  error(err, 0)
+end
+
+--- The timer of the next slice of `r`, in `ms` milliseconds. The timer of
+--- idle work says so to the kernel. The timer runs while the Lua heap is
+--- over its cap (`paw.limit.reserve`): the slice itself checks its step.
+local function next_slice(r: Running, ms: number): integer
+  local timer = limit.reserve(function() fire(r) end)
+  if r.idle then
+    return api.timer_start(ms, false, timer, true)
+  end
+  return paw.defer(timer, ms)
 end
 
 slice = function(r: Running)
   r.timer = nil
   local job = r.job
+  if limit.refused(r.step as function, "the job " .. job.name) then
+    jobs[job.name] = nil
+    return
+  end
   local t0 = api.real_ms()
   local ok, done = paw.try(named, "the job " .. job.name, r.step, r.ms)
   local took = api.real_ms() - t0
@@ -118,7 +138,9 @@ end
 --- wait run between two calls. `opts.after` is the time before the first
 --- call (0). With `opts.idle`, the job is idle work: a wait of a test does
 --- not wait for it. A job of the same name stops first. An error in the
---- step shows as a message and ends the job. Returns the job.
+--- step shows as a message and ends the job. While the Lua heap is over
+--- its cap, a job ends before its next slice, unless its step is in the
+--- reserve (`paw.limit.reserve`). Returns the job.
 function M.run(name: string, step: M.Step, opts?: M.Options): M.Job
   M.stop(name)
   opts = opts or {}

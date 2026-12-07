@@ -9,6 +9,9 @@ local record M
   end
   wrapped: boolean
   slow: {Slow}
+  reserve: function<F>(fn: F): F
+  reserved: function(fn: function): boolean
+  refused: function(fn: function, name?: string): string
   timed: function<A, R>(name: string, fn: function(A...): (R...), ...: A): R...
   guard: function<A, R>(name: string, fn: function(A...): (R...), ...: A): boolean, R...
   call: function<A, R>(name: string, fn: function(A...): (R...), ...: A): R...
