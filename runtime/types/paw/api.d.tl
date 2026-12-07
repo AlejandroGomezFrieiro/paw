@@ -9,9 +9,14 @@ local record api
    version: string
    limit_async: boolean
    action_run: function(name: string, count?: integer, native?: types.Native): boolean
+   amount: function(n: number, word: string): string
    api_consts: function(): string
    api_functions: function(): string
    api_schema: function(): string
+   arrange_clear: function(part: integer, from: number, to: number, only?: {integer}, time?: types.WindowTime)
+   arrange_copy: function(part: integer, from: number, to: number, time?: types.WindowTime): {types.Meta}
+   arrange_paste: function(value: types.Meta, before: boolean, count: integer, spot: types.PasteSpot): types.Pasted
+   arrange_ripple: function(part: integer, from: number, by: number)
    arrange_rows: function(parts: {integer}, from: number, to: number): {types.ArrangeRow}
    audio_devices: function(): types.AudioDevices
    audio_reconnect: function(): boolean
@@ -73,6 +78,7 @@ local record api
    checkpoint_write: function(name: string, id?: integer): types.Checkpoint
    clip_add: function(part: integer, opts?: types.ClipOptions): integer
    clip_add_notes: function(id: integer, notes: {types.Note})
+   clip_carry: function(clip: types.Clip, by: number, time?: types.WindowTime): types.Meta, types.ClipMoved
    clip_collect: function(): integer
    clip_control_changes: function(id: integer, token?: integer): types.ControlChanges
    clip_control_owners: function(id: integer): {integer}
@@ -81,13 +87,17 @@ local record api
    clip_edit_add: function(id: integer, edit: types.AudioEdit): integer
    clip_edits: function(id: integer): {types.AudioEdit}
    clip_edits_clear: function(id: integer): integer
+   clip_file_at: function(clip: types.Clip, by: number, time?: types.WindowTime): number
+   clip_file_seconds: function(clip: types.Clip, beats: number, at?: number, time?: types.WindowTime): number
    clip_find: function(part: integer, tests: {types.FieldTest}): {types.Clip}
    clip_get: function(id: integer): types.Clip
    clip_glue: function(ids: {integer}): types.ClipJobAsked
    clip_job_apply: function(job: integer): types.ClipJobApplied
    clip_job_cancel: function(job: integer): boolean
+   clip_lead: function(clip: types.Clip, time?: types.WindowTime): number
    clip_link: function(id: integer): integer
    clip_list: function(part: integer, from?: number, to?: number): {types.Clip}
+   clip_moved: function(clip: types.Clip, by: number, time?: types.WindowTime): types.ClipMoved
    clip_normalize: function(id: integer, level?: number): types.ClipJobAsked
    clip_note_add: function(id: integer, note: types.Note): integer
    clip_note_at: function(id: integer, pitch: integer, beat: number): types.Note, integer
@@ -97,11 +107,13 @@ local record api
    clip_notes_edit: function(id: integer, edit: types.NotesEdit)
    clip_notes_reach: function(id: integer): number
    clip_peaks: function(id: integer, n: integer, from?: number, to?: number): {types.Peak}
+   clip_piece: function(id: integer, from: number, to: number, takes?: boolean, time?: types.WindowTime): types.Meta
    clip_played: function(id: integer, range?: types.NoteRange, ink?: integer): types.Played
    clip_played_note: function(id: integer, note: integer, ink?: integer): types.PlayedTrace
    clip_remove: function(id: integer)
    clip_render: function(id: integer, count?: integer): types.Rendered
    clip_replace_controls: function(id: integer, range: types.ControlRange, controls: {types.Control})
+   clip_restore: function(snap: types.Meta, part: integer): integer
    clip_reverse: function(id: integer): types.ClipEdits
    clip_set: function(id: integer, patch: types.ClipChanges)
    clip_set: function(id: integer, key: string, value: nil)
@@ -160,6 +172,7 @@ local record api
    device_post: function(kind: string, topic: string, data?: string): {types.DeviceRefusal}
    device_remove: function(id: integer)
    device_restart: function(id: integer)
+   device_restore: function(snap: types.Meta, part: integer, index?: integer): integer, {string}
    device_set: function(id: integer, patch: types.DeviceChanges)
    device_set: function(id: integer, key: string, value: nil)
    device_set_param: function(id: integer, name: string, value: number | string)
@@ -402,6 +415,7 @@ local record api
    part_meter: function(id: integer): number, number
    part_move: function(id: integer, index: integer)
    part_remove: function(id: integer)
+   part_restore: function(snap: types.Meta, index?: integer, nest?: integer): integer, {string}
    part_revision: function(id: integer): integer
    part_set: function(id: integer, patch: types.PartChanges)
    part_set: function(id: integer, key: string, value: nil)
@@ -421,6 +435,8 @@ local record api
    pick_refilter: function()
    pick_set: function(set: types.PickSet)
    pick_state: function(): types.PickState
+   pieces_said: function(landed: integer, total: integer, span: number): types.EditNotice
+   pieces_span: function(value: types.Meta): number
    plugins_add_dir: function(dir: string): types.PluginDir
    plugins_attach: function(path: string): string
    plugins_dirs: function(): {string: {string}}
@@ -547,6 +563,7 @@ local record api
    str_width: function(text: string): integer
    stream_check: function(ty: types.StreamType)
    tabrow_set: function(row: types.TabRowIn)
+   taken_said: function(verb: string, value: types.Meta): string
    tempo_at: function(beat: number): number
    tempo_bar_length: function(beat: number): number
    tempo_bar_of: function(beat: number): integer

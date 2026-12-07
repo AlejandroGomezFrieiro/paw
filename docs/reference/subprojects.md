@@ -214,6 +214,23 @@ changes the subproject. The window still shows the song:
 are not part of the project, and `u` does not
 close them.
 
+The following keys work on those parts, in the block under the cursor:
+`x`, `p`, `P`, and `d`, `y` or `c` with `w`, `b` or `ic`. `dd`, `yy` and
+`cc` work on the whole part.
+
+- Between two blocks, or after the last block, they change nothing, and
+  the message says `no block of Bridge here`.
+- When `x`, `d`, `y` or `c` works on a stretch that goes past an edge
+  of the block, it stops at that edge, and the message ends with `as
+  far as the block goes`. A paste is not cut at the edge.
+- A part of the rows that has no block under the cursor gets nothing,
+  and the message names it.
+
+Other keys that change a stretch of time do not work on those parts
+yet: for example `dl`, `de`, `yl`, `cl`, `>`, `<`, `=` and `gc`. They
+change nothing, and the message says `that key does not work on a part
+open in place yet`.
+
 With stems, the return row is a group, and each stem row holds a block
 that plays one part of the subproject. Each part plays through its own
 devices into its stem row, and the stem rows play into the return row, so

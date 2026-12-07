@@ -4,8 +4,9 @@
 --- kernel can take its keys: then a count, the keys of a mapping that
 --- waits for more keys, a mapping to a built-in action (`j`, `k`, `gg`,
 --- `G`, `w`, `b`, `<C-o>`, `<C-i>`, `zl`, `zh`, `zi`, `zo` in the arrange
---- view) and an operator with the motion
---- after it (`dd`, `yj`) run with no call into Lua.
+--- view), an operator with the motion or the text object after it (`dd`,
+--- `yj`, `dw`, `cic`) and the edits `x`, `p` and `P` run with no call into
+--- Lua.
 --- Each other key goes to Lua, which goes on from the keys that wait in
 --- the kernel (`paw.keymap.dispatch`). The kernel puts the places that
 --- the built-in actions jump from on the jump list of the view.
@@ -64,10 +65,12 @@ local function plain_arrange(): boolean
   return not (paw.cursor.lens and paw.cursor.lens())
 end
 
---- True when the window counts in the time of the song and folds no time:
---- the kernel can scroll it by bars.
-local function plain_time(): boolean
-  return not paw.time.own() and #paw.folds.time_spans() == 0
+--- How the window counts time (`paw.time.window`), and whether it folds
+--- time: then a scroll by bars runs in Lua.
+local function window_time(): types.WindowTime
+  local time = paw.time.window()
+  time.folds = #paw.folds.time_spans() > 0
+  return time
 end
 
 --- The shape of the focused view for the built-in actions, or nil when
@@ -79,9 +82,10 @@ function M.shape(): types.Native
   end
   local status = paw.statusline
   local focused = paw.ui.focused
+  local rows = paw.groups.rows()
   return {
     scopes = keymap.scopes(),
-    rows = paw.groups.rows(),
+    rows = rows,
     parts = paw.scope.parts(),
     master = songmaster.id(),
     hint_delay = opt.hint_delay,
@@ -89,7 +93,10 @@ function M.shape(): types.Native
     wait_draws_all = status and (status.winbar(focused, true) or status.winbar(focused, false)) and true or false,
     view = focused,
     window = win.id,
-    origin = plain_time() and paw.time.origin() or nil,
+    ripple = opt.ripple,
+    clip_length = opt.clip_length,
+    time = window_time(),
+    places = paw.cursor.places and paw.cursor.places(rows) or {},
   }
 end
 

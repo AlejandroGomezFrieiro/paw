@@ -270,6 +270,26 @@ test("sections: a copy of a section keeps a note whole across an inner edge of a
   end
 end)
 
+test("sections: a move of a section cuts a stretched audio clip where its sound is", function()
+  local S, a = song()
+  local file = T.steady_wav(T.scratch .. "/sections-stretched.wav", 3, 0.25)
+  local c = paw.add_part({ name = "C" })
+  local clip = c:add_clip({ file = file, start = 4, length = 8, name = "s" })
+  clip.stretch = 2
+  api.undo_checkpoint()
+  paw.cursor.set_part(a)
+  paw.cursor.set_beat(9)
+  keys("<localleader>SL")
+  eq(names(S), "Intro@0 Chorus@8 Verse@16 Outro@24", "the verse moves after the chorus")
+  eq(layout(c), "s@4+4 s@16+4", "the clip is cut at the edge of the verse and its piece moves")
+  for _, piece in ipairs(c:clips()) do
+    if piece.start == 16 then
+      near(piece.offset, 1, 1e-9, "four beats at half speed: the piece plays from second 1 of its file")
+      eq(piece.stretch, 2, "and keeps its stretch")
+    end
+  end
+end)
+
 test("sections: commands and keys to add, rename, remove and go to", function()
   local S = song()
   paw.cursor.set_beat(28)

@@ -66,7 +66,7 @@ command("registers", function()
       local things = notes > 0 and paw.util.amount(notes, "note") or paw.util.amount(clips, "clip")
       what = string.format(
         "pieces  %s over %s, %s",
-        paw.edit.pieces_words(#value.pieces),
+        paw.util.amount(#value.pieces, "piece"),
         paw.util.amount(paw.edit.pieces_span(value), "beat"),
         things
       )

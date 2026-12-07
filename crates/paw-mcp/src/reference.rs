@@ -12,6 +12,7 @@ static RUNTIME: Dir = include_dir!("$CARGO_MANIFEST_DIR/../../runtime/lua");
 /// A file left out of this list loses its functions from the reference:
 /// the test `every_file_of_the_api_is_read` checks it.
 const API: &[(&str, &str)] = &[
+    ("arrange.rs", include_str!("../../paw-core/src/api/arrange.rs")),
     ("automation.rs", include_str!("../../paw-core/src/api/automation.rs")),
     ("bakes.rs", include_str!("../../paw-core/src/api/bakes.rs")),
     ("bars.rs", include_str!("../../paw-core/src/api/bars.rs")),

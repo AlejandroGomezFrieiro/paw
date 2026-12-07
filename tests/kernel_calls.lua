@@ -643,3 +643,69 @@ test("an operator that waits in the kernel shows as pending", function()
   T.input("<Esc>")
   eq({ paw.keymap.shown_mode(), #paw.parts() }, { "n", 3 }, "Esc dropped the operator")
 end)
+
+--- The clips of the part `name`, as `name@start+length` in time order;
+--- "-" when there is no such part.
+local function clips_of(name)
+  local part = paw.part(name)
+  if not part then return "-" end
+  local out = {}
+  for _, clip in ipairs(part:clips()) do
+    out[#out + 1] = clip.name .. "@" .. clip.start .. "+" .. clip.length
+  end
+  return table.concat(out, " ")
+end
+
+--- The names of the parts, in order.
+local function part_names()
+  local out = {}
+  for i, part in ipairs(paw.parts()) do
+    out[i] = part.name
+  end
+  return table.concat(out, " ")
+end
+
+for _, case in ipairs({
+  { before = "w", keys = "x", clips = "two@12+2", said = "deleted 4 beats" },
+  { before = "w", keys = "dw", clips = "two@12+2", said = "deleted 8 beats" },
+  { before = "w", keys = "x", clips = "two@8+2", ripple = true, what = "x with ripple pulls what follows" },
+  { before = "w", keys = "yw", clips = "one@4+4 two@12+2", said = "yanked 8 beats", no_step = true },
+  { before = "w", keys = "cw", clips = "one@4+8 two@12+2", mode = "i", what = "cw leaves a clip to fill" },
+  { before = "wcw<Esc><C-w>p", keys = ".", clips = "one@4+8 two@12+2", mode = "i", what = ". after cw changes again" },
+  { before = "ggdd", keys = "p", parts = "B A C", said = "pasted 1 part", what = "p after dd puts the part below" },
+  { before = "wx", keys = "p", clips = "one@4+4 two@12+2", said = "pasted 4 beats" },
+  { before = "wx", keys = "p", clips = "one@4+4 two@12+2", ripple = true, what = "p with ripple pushes what follows" },
+  { before = "wx", keys = "2p", clips = "one@4+4 one@8+4 two@12+2", said = "pasted 8 beats" },
+  { before = "wxp", keys = ".", clips = "one@4+4 one@8+4 two@12+2", what = ". after p goes on after it" },
+  { before = "wyw", keys = "P", clips = "one@4+4 two@12+2", said = "pasted 8 beats" },
+  { before = 'w"axyy', keys = '"ap', clips = "one@4+4 two@12+2", what = '"ap pastes a, not the parts of yy' },
+}) do
+  local what = case.what or case.keys
+  test("an edit of time in the arrange view runs in the kernel as one undo step: " .. what, function()
+    T.start({
+      opts = { ripple = case.ripple or false },
+      parts = {
+        { name = "A", clips = { { name = "one", start = 4, length = 4 }, { name = "two", start = 12, length = 2 } } },
+        { name = "B" },
+        { name = "C" },
+      },
+    })
+    paw.keymap.registers.a, paw.keymap.registers['"'] = nil, nil
+    T.input(case.before)
+    local before = { clips_of("A"), part_names() }
+    paw.messages.last_text.info = nil
+    local calls = T.input(case.keys)
+    eq(
+      { calls.key, calls.operator or 0, calls.replay or 0, paw.keymap.mode },
+      { 0, 0, 0, case.mode or "n" },
+      what .. ": no call into Lua"
+    )
+    eq(case.parts and part_names() or clips_of("A"), case.parts or case.clips, what)
+    if case.said then eq(paw.messages.last_text.info, case.said, what .. ": the message") end
+    if case.mode then T.input("<Esc>") end
+    if not case.no_step then
+      T.input("u")
+      eq({ clips_of("A"), part_names() }, before, what .. ": one u undoes it")
+    end
+  end)
+end

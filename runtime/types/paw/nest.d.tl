@@ -32,6 +32,7 @@ local record Window
   from: number
   to: number
   shift: number
+  clip: integer
 end
 local record Item
   nest: integer
@@ -82,6 +83,7 @@ local record M
   shown_under: function(part: integer): integer
   windows: function(part: integer): {Window}
   shift: function(part: integer, beat: number): number
+  in_place: function(rows: {integer}): {types.InPlace}
   returns: function(row: integer): integer
   toggle: function(part: integer): boolean
   is_open: function(row: integer): boolean

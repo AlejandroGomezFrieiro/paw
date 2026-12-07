@@ -740,6 +740,7 @@ pub(crate) use functions;
 /// reads them, with each type that they name in `generator`.
 pub(crate) fn signatures(generator: &mut schemars::SchemaGenerator) -> Vec<typed::Signature> {
     let areas: &[fn(&mut schemars::SchemaGenerator) -> Vec<typed::Signature>] = &[
+        arrange::signatures,
         automation::signatures,
         bakes::signatures,
         bars::signatures,
@@ -800,6 +801,7 @@ mod zoom;
 mod jumps;
 mod keymap;
 mod registers;
+mod arrange;
 mod screen;
 mod timers;
 mod live;
@@ -817,6 +819,7 @@ pub(crate) use screen::{ask_redraw, ask_redraw_line, render, render_live};
 pub(crate) use screen::draw_view;
 pub(crate) use timers::{Timers, due_timers, start_timer};
 pub(crate) use keymap::{Operate, Operation, escape_visual, operate, run_action};
+pub(crate) use arrange::edit;
 pub(crate) use screen::Screen;
 pub(crate) use typed::Signature;
 pub(crate) use calls::{Entry, call_kernel};
@@ -852,6 +855,7 @@ pub(crate) fn install(lua: &Lua, shared: &Rc<Shared>) -> mlua::Result<()> {
     jumps::install(lua, &api, shared)?;
     keymap::install(lua, &api, shared)?;
     registers::install(lua, &api, shared)?;
+    arrange::install(lua, &api, shared)?;
     screen::install(lua, &api, shared)?;
     timers::install(lua, &api, shared)?;
     processes::install(lua, &api, shared)?;

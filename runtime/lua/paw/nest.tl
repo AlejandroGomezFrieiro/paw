@@ -97,6 +97,7 @@ local record Window
   from: number
   to: number
   shift: number
+  clip: integer
 end
 
 --- An entry of `:nest.list`: a block, or a subproject that no block plays.
@@ -1094,7 +1095,7 @@ function M.windows(part: integer): {Window}
   local out: {Window} = {}
   for _, c in ipairs(clip_list(row)) do
     if c.nest == open[row] and not stem_of(c) then
-      out[#out + 1] = {from = c.start, to = c.start + c.length, shift = c.start - (c.offset or 0)}
+      out[#out + 1] = {from = c.start, to = c.start + c.length, shift = c.start - (c.offset or 0), clip = c.id}
     end
   end
   table.sort(out, function(a: Window, b: Window): boolean return a.from < b.from end)
@@ -1117,6 +1118,19 @@ function M.shift(part: integer, beat: number): number
     end
   end
   return windows[1].shift
+end
+
+--- The blocks of the return rows open in place under which the parts
+--- `rows` show: the window shows each part `shift` beats later from `from`
+--- to `to`, in the block `clip` (`paw.cursor.places`).
+function M.in_place(rows: {integer}): {types.InPlace}
+  local out: {types.InPlace} = {}
+  for _, part in ipairs(next(open) and rows or {}) do
+    for _, win in ipairs(M.windows(part) or {}) do
+      out[#out + 1] = {part = part, from = win.from, to = win.to, shift = win.shift, clip = win.clip}
+    end
+  end
+  return out
 end
 
 --- The subproject that a row returns, when the window shows the row's
@@ -2387,5 +2401,6 @@ end
 -- The rows in place: the arrange view and the cursor ask here.
 paw.groups.under = M.under
 paw.cursor.shift = M.shift
+paw.cursor.places = M.in_place
 
 return M
