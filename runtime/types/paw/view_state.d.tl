@@ -19,6 +19,8 @@ local record M
   set_zoom: function(window: integer, z: types.VZoom)
   columns: function(): number
   set_columns: function(per_beat: number)
+  mode: function(): types.Mode
+  set_mode: function(now: types.Mode)
 end
 
 return M

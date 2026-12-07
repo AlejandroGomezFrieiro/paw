@@ -2,11 +2,13 @@
 //! no call into Lua.
 //!
 //! At the end of each turn, Lua says whether the kernel can take the keys
-//! of a seat ([`Native`]): the seat is in normal mode with nothing half
-//! typed in Lua, and the focused view has the shape that the built-in
-//! actions need. The kernel then takes a count, the keys of a binding that
-//! waits for more keys, a binding that runs a built-in action, and an
-//! operator with the motion or the text object after it. Each
+//! of a seat ([`Native`]): the seat is in normal or visual mode with
+//! nothing half typed in Lua, and the focused view has the shape that the
+//! built-in actions need. The kernel then takes a count, the keys of a
+//! binding that waits for more keys, a binding that runs a built-in action,
+//! and in normal mode an operator with the motion or the text object after
+//! it. In visual mode, `Esc` stops visual mode, and an operator or a text
+//! object goes to Lua, which finds the selection. Each
 //! other key goes to Lua, which goes on from the keys that wait in the
 //! kernel ([`Seats::take_typing`]). After a key that goes to Lua, the
 //! shape is gone until Lua gives it again at the end of the turn: the key
@@ -162,6 +164,8 @@ pub(crate) enum Fed {
     Waits { hint: Option<f64>, draws_all: bool },
     /// The key dropped the keys that waited (`Esc`).
     Dropped { draws_all: bool },
+    /// `Esc` with no key that waits, in visual mode: visual mode stops.
+    Escapes,
     /// The keys make a binding that runs a built-in action. The keys
     /// before it and the count still wait: [`Seats::ran`] takes them when
     /// the action runs, [`Seats::give_to_lua`] leaves them to Lua when it cannot.
@@ -205,13 +209,14 @@ pub(crate) struct Seats {
 
 impl Seats {
     /// Take the key `key` of `seat` at `now` (milliseconds of the
-    /// schedule clock) with `bindings`, or give it to Lua.
-    pub(crate) fn feed(&mut self, bindings: &Bindings, seat: SeatId, key: &str, now: f64) -> Fed {
+    /// schedule clock) in the mode `mode` of the seat with `bindings`, or
+    /// give it to Lua.
+    pub(crate) fn feed(&mut self, bindings: &Bindings, seat: SeatId, typed: Typed<'_>) -> Fed {
         let fed = {
             let Some(native) = self.native.get(&seat) else { return Fed::Lua };
             let recording = self.registers.get(&seat).is_some_and(|registers| registers.recording().is_some());
             let typing = self.typing.entry(seat).or_default();
-            step(typing, native, bindings, Key { key, now, recording })
+            step(typing, native, bindings, Key { typed, recording })
         };
         if fed == Fed::Lua {
             self.give_to_lua(seat);
@@ -291,23 +296,40 @@ impl Seats {
     }
 }
 
-/// A key that a seat typed, when, and whether a macro records.
+/// A key that a seat typed, when, and the mode of the seat.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Typed<'a> {
+    pub key: &'a str,
+    /// Milliseconds of the schedule clock.
+    pub now: f64,
+    /// [`Mode::Normal`] or [`Mode::Visual`]: Lua gives no shape in another mode.
+    pub mode: Mode,
+}
+
+/// A key that a seat typed, and whether a macro records.
 #[derive(Clone, Copy, Debug)]
 struct Key<'a> {
-    key: &'a str,
-    /// Milliseconds of the schedule clock.
-    now: f64,
+    typed: Typed<'a>,
     recording: bool,
+}
+
+/// True when a scope of `native` more specific than the view maps `key`
+/// in `mode`: a key that holds keys for a while (a suggestion that shows)
+/// takes it before visual mode stops (`held` in paw/keymap.tl).
+fn held(native: &Native, bindings: &Bindings, mode: Mode, key: &str) -> bool {
+    let inner = native.scopes.len().saturating_sub(2);
+    bindings.lookup(mode, &native.scopes[..inner], key).exact.is_some()
 }
 
 /// What the kernel does with `key` after the keys of `typing`, in the view
 /// that `native` describes.
 fn step(typing: &mut Typing, native: &Native, bindings: &Bindings, typed: Key) -> Fed {
-    let Key { key, now, recording } = typed;
+    let Key { typed: Typed { key, now, mode: seat_mode }, recording } = typed;
     let draws_all = native.wait_draws_all || typing.hint_at.is_some_and(|at| now >= at);
     if ESCAPES.contains(&key) {
         if typing.is_empty() {
-            return Fed::Lua;
+            let escapes = seat_mode == Mode::Visual && !held(native, bindings, seat_mode, key);
+            return if escapes { Fed::Escapes } else { Fed::Lua };
         }
         *typing = Typing::default();
         return Fed::Dropped { draws_all };
@@ -340,13 +362,16 @@ fn step(typing: &mut Typing, native: &Native, bindings: &Bindings, typed: Key) -
             return Fed::Operates { operator: Rc::clone(&operator.binding), target: Target::Rows };
         }
     }
-    let mode = if typing.operator.is_some() { Mode::Operator } else { Mode::Normal };
+    let mode = if typing.operator.is_some() { Mode::Operator } else { seat_mode };
     let before = typing.joined.len();
     typing.joined.push_str(key);
     let found = bindings.lookup(mode, &native.scopes, &typing.joined);
     let fed = match (found.exact, found.longer) {
         (Some(binding), false) if mode == Mode::Operator => {
             typing.operator.as_ref().map_or(Fed::Lua, |operator| target(&operator.binding, binding))
+        }
+        (Some(binding), false) if mode == Mode::Visual => {
+            binding.action().map_or(Fed::Lua, |action| Fed::Runs { action, binding: Rc::clone(binding) })
         }
         (Some(binding), false) if binding.grammar == Grammar::Operator => {
             let mut keys = std::mem::take(&mut typing.keys);

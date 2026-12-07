@@ -816,7 +816,7 @@ mod typed;
 pub(crate) use screen::{ask_redraw, ask_redraw_line, render, render_live};
 pub(crate) use screen::draw_view;
 pub(crate) use timers::{Timers, due_timers, start_timer};
-pub(crate) use keymap::{Operate, Operation, operate, run_action};
+pub(crate) use keymap::{Operate, Operation, escape_visual, operate, run_action};
 pub(crate) use screen::Screen;
 pub(crate) use typed::Signature;
 pub(crate) use calls::{Entry, call_kernel};

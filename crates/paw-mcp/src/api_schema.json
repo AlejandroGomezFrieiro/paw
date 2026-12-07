@@ -4024,6 +4024,16 @@
     },
     "type": "object"
   },
+  "InsertEdge": {
+    "description": "What a change of the mode did to an insert: it began or ended, or a\nprompt that opened from insert mode held it, or closed and resumed it.",
+    "enum": [
+      "begin",
+      "end",
+      "hold",
+      "resume"
+    ],
+    "type": "string"
+  },
   "Joins": {
     "description": "How a binding joins the dot repeat and the undo steps. Lua declares it\nfor each binding; the kernel and a test read it from the binding.",
     "properties": {

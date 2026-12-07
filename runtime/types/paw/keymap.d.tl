@@ -4,6 +4,7 @@ local type registry = require("paw.registry")
 local type events = require("paw.events")
 local type registers = require("paw.keymap.registers")
 local type marks = require("paw.keymap.marks")
+local type kernel = require("paw.events.kernel")
 local type contracts = require("paw.contracts")
 local type types = require("paw.types")
 local type Region = contracts.Region
@@ -85,17 +86,8 @@ local record Reach
   at: number
   to: number
 end
-local enum InsertEdge
-  "begin"
-  "end"
-  "hold"
-  "resume"
-end
-local record ModeChanged
-  mode: Mode
-  old: Mode
-  insert: InsertEdge
-end
+local type InsertEdge = types.InsertEdge
+local type ModeChanged = kernel.ModeChanged
 local record UserState
   search: string
   registers: {string: registers.Register}
@@ -124,7 +116,7 @@ local record M
 
   mode: Mode
   search_text: string
-  mode_changed: events.Event<ModeChanged>
+  mode_changed: events.Event<kernel.ModeChanged>
   insert_once: function(?function(boolean))
   inserting: function(): boolean
   jump_serial: function(): integer

@@ -119,7 +119,7 @@ paw.on(options.changed, function(e: options.Changed) print(e.name) end)
 | `lsp.analysis` | `{ clip, client }` | the analysis of a clip arrived from a language server | `paw.lsp.analysed` |
 | `lsp.status` | `{ client, status, document }` | a language server started, failed or stopped | `paw.lsp.status_changed` |
 | `luadev.checked` | `{ added, changed, errors }` | paw checked the devices in Lua again | `paw.luadev.checked` |
-| `mode.changed` | `{ mode, old, insert }` | the mode of the keymap changed. `insert` is `begin` or `end` when an insert starts or stops, and `hold` or `resume` when a prompt opens from insert mode and closes back into it | `paw.keymap.mode_changed` |
+| `mode.changed` | `{ seat, mode, old, insert }` | the mode of the keymap of a seat changed. A key that paw's kernel takes in visual mode in the arrange view (`v`, `V`, `Ctrl-v`, `Esc`) gives it at the end of the key's turn. `insert` is `begin` or `end` when an insert starts or stops, and `hold` or `resume` when a prompt opens from insert mode and closes back into it | `paw.keymap.mode_changed` |
 | `nest.changed` | `{ nest, state }` | an edit changed the parts, clips, devices or lanes of a subproject. It comes once for each undo step | `paw.nest.changed` |
 | `nest.enter` | `{ nest, win, clip }` | a window went inside a subproject | `paw.nest.entered` |
 | `nest.leave` | `{ nest, win, clip }` | a window came out of a subproject | `paw.nest.left` |

@@ -297,13 +297,80 @@ end)
 
 test("selection.changed reaches Lua only when a listener hears it", function()
   two_parts()
-  eq(T.input("vjj<Esc>").events, 0, "v j j Esc with no listener")
+  eq(T.input("vjj<Esc>").events, 2, "v j j Esc with no listener of selection.changed: the two changes of the mode")
   local heard = {}
   local handle = paw.on("selection.changed", function(change) heard[#heard + 1] = change end)
   T.after(function() paw.off(handle) end)
-  eq(T.input("vk<Esc>").events, 3, "v, k and Esc with a listener")
+  eq(T.input("vk<Esc>").events, 5, "v, k and Esc with a listener: three changes of the set and two of the mode")
   eq({ heard[1].count, heard[1].family, heard[1].view }, { 1, "ranges", "arrange" }, "v opened a set of ranges")
   eq({ heard[3].count, heard[3].family }, { 0, nil }, "Esc closed it")
+end)
+
+--- What visual mode left after keys: the mode, the part of the cursor, the
+--- rows, the beats and the shape of the primary range, and the marks `<`
+--- and `>`.
+local function visual_left()
+  local sel = paw.selection.get()
+  local region = sel and sel.members[sel.primary].region
+  local first, last = paw.keymap.auto("<"), paw.keymap.auto(">")
+  return {
+    mode = paw.keymap.mode,
+    part = paw.cursor.part().name,
+    rows = region and { region.r0, region.r1, region.c0, region.kind },
+    marks = first and { first.beat, last.beat },
+  }
+end
+
+test("v j j in the arrange view selects the rows of the motion with no call of the key", function()
+  song()
+  local calls = T.input("vjj")
+  eq({ calls.key, visual_left() }, {
+    0,
+    { mode = "x", part = "C", rows = { 1, 3, 0, "char" } },
+  }, "the range covers the rows of A to C")
+end)
+
+test("the keys of visual mode select through the kernel what they select through Lua", function()
+  local rows = {
+    { "vjj", { mode = "x", part = "C", rows = { 1, 3, 0, "char" } } },
+    { "Vjjk", { mode = "x", part = "B", rows = { 1, 2, 0, "line" } } },
+    { "jv2k", { mode = "x", part = "A", rows = { 1, 2, 0, "char" } } },
+    { "vG", { mode = "x", part = "C", rows = { 1, 3, 0, "char" } } },
+    { "GvggjV", { mode = "x", part = "B", rows = { 2, 3, 0, "line" } } },
+    { "vjjo", { mode = "x", part = "A", rows = { 1, 3, 0, "char" } } },
+    { "vjj<Esc>", { mode = "n", part = "C", marks = { 0, 0 } } },
+    { "vjvk", { mode = "n", part = "A", marks = { 0, 0 } } },
+    { "vj<Esc>kgv", { mode = "x", part = "B", rows = { 1, 2, 0, "char" }, marks = { 0, 0 } } },
+    { "wvjw", { mode = "x", part = "B", rows = { 1, 2, 4, "char" } } },
+  }
+  local runs = {
+    { "through Lua", { lua = true } },
+    { "one key a turn", {} },
+    { "in one turn", { one_turn = true } },
+  }
+  for _, row in ipairs(rows) do
+    local keys, want = row[1], row[2]
+    for _, run in ipairs(runs) do
+      song()
+      local handle = run[2].lua and paw.on("key.pre", function() end)
+      local calls = T.input(keys, { one_turn = run[2].one_turn })
+      if handle then
+        paw.off(handle)
+        eq(calls.key, #paw.keymap.parse(keys), keys .. ": a listener of key.pre gives each key to Lua")
+      end
+      eq(visual_left(), want, keys .. " " .. run[1])
+      T.input("<Esc>")
+    end
+  end
+end)
+
+test("an assignment to paw.keymap.mode changes the mode that the kernel keeps", function()
+  song()
+  T.input("vj")
+  paw.keymap.mode = "n"
+  eq({ paw.keymap.mode, paw.selection.get() }, { "n" }, "normal mode, and the selection closed")
+  T.input("v")
+  eq(paw.keymap.mode, "x", "v in the kernel puts the seat in visual mode again")
 end)
 
 test("u after a selection undoes the last edit", function()

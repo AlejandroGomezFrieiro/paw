@@ -1,11 +1,12 @@
 --- @internal
 --- The copy in Lua of the view state that the kernel keeps: the cursor of
 --- the seat, the scroll of each window of a view, the vertical zoom of
---- each window, and the columns of each beat of the arrange view (the
---- horizontal zoom of the seat, `paw.opt.zoom`). One key reads the cursor
+--- each window, the columns of each beat of the arrange view (the
+--- horizontal zoom of the seat, `paw.opt.zoom`) and the mode of the keymap
+--- of the seat (`paw.keymap.mode`). One key reads the cursor
 --- and the scroll many times, so a read asks the kernel only when
 --- `paw.api.view_revision` changed since the copy was made. The kernel makes the revision go up at each change
---- of a cursor, a scroll or a zoom, at a change of the seat of the turn,
+--- of a cursor, a scroll, a zoom or a mode, at a change of the seat of the turn,
 --- when another project opens and when a new Lua state starts.
 ---
 --- Each write goes through this module. The kernel gives the revision
@@ -52,9 +53,11 @@ local tops: {integer: {integer: integer}} = {}
 local zooms: {integer: types.VZoom | boolean} = {}
 --- The columns of each beat, or nil when they were not read at `revision`.
 local columns: number = nil
+--- The mode of the keymap, or nil when it was not read at `revision`.
+local mode: types.Mode = nil
 
 local function drop()
-  cursor, lefts, tops, zooms, columns = nil, {}, {}, {}, nil
+  cursor, lefts, tops, zooms, columns, mode = nil, {}, {}, {}, nil, nil
 end
 
 --- Drop the copy when the kernel changed since it was made.
@@ -203,6 +206,22 @@ function M.set_columns(per_beat: number)
   local now, before, after = api.beat_columns_set(per_beat)
   wrote(before, after)
   columns = now
+end
+
+--- The mode of the keymap of the seat (`paw.api.mode_get`).
+function M.mode(): types.Mode
+  check()
+  if not mode then
+    mode = api.mode_get()
+  end
+  return mode
+end
+
+--- Put the seat in the mode `now` of the keymap (`paw.api.mode_set`).
+--- The caller sends `mode.changed`.
+function M.set_mode(now: types.Mode)
+  wrote(api.mode_set(now))
+  mode = now
 end
 
 return M

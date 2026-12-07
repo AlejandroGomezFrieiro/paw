@@ -175,6 +175,15 @@ local record schema
     "folder"
   end
 
+  --- What a change of the mode did to an insert: it began or ended, or a
+  --- prompt that opened from insert mode held it, or closed and resumed it.
+  enum InsertEdge
+    "begin"
+    "end"
+    "hold"
+    "resume"
+  end
+
   --- The base kind of the stream of a lane that moves a value.
   enum LaneBase
     "curve"
@@ -3742,6 +3751,7 @@ local record schema
     type HarmonyChordKind = HarmonyChordKind
     type HarmonyMode = HarmonyMode
     type HeadRole = HeadRole
+    type InsertEdge = InsertEdge
     type LaneBase = LaneBase
     type LaneShape = LaneShape
     type LaneTarget = LaneTarget
