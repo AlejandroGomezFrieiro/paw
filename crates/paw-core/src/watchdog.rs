@@ -27,6 +27,13 @@
 //! the function of `paw.api` in which it waits, the time on the wall) and
 //! keeps it for the message line ([`Watchdog::take_stall`]). It stops
 //! nothing.
+//!
+//! The cap of the Lua heap (`crate::lua_heap`) uses the same hook. An
+//! allocation past the cap sets it at once ([`arm`]). The hook stops the
+//! callback only while one is watched. So the start of each callback reads
+//! the flag ([`Watchdog::heap_over`]), and the end of each scope of
+//! [`outside`] in a callback sets the hook again while the heap stays over
+//! the cap.
 #![expect(clippy::cast_possible_truncation, reason = "debt: pay down")]
 #![expect(clippy::cast_sign_loss, reason = "debt: pay down")]
 
@@ -38,6 +45,8 @@ use std::thread::{self, Thread};
 use std::time::{Duration, Instant};
 
 use mlua::{Function, Lua, ffi};
+
+use crate::lua_heap::LuaHeap;
 
 /// LuaJIT was built to look for hooks in compiled code (`build.rs`).
 pub(crate) const ASYNC: bool = cfg!(lua_checkhook);
@@ -123,6 +132,31 @@ struct Watched {
     state: StatePtr,
     /// The clock of the thread that runs `state`, or `None` between states.
     clock: Option<LimitClock>,
+    /// The counts and the cap of the heap of `state`, or `None` between
+    /// states and for a state with the allocator of `mlua`.
+    heap: Option<Arc<LuaHeap>>,
+}
+
+impl Watched {
+    /// Set the hook on the state, which calls the Lua function of
+    /// [`Watchdog::set_hook`] at the next instruction of Lua. Only where
+    /// LuaJIT looks for a hook in compiled code: else the hook of `paw.limit`
+    /// is a count hook of Lua, which this hook would replace.
+    fn set_hook(&self) {
+        if ASYNC && !self.state.0.is_null() {
+            // SAFETY: the state is not null and the caller holds the lock, so `detach` cannot
+            // clear it and the state cannot go away before the call returns; `hook` has the
+            // signature that LuaJIT calls.
+            unsafe { ffi::lua_sethook(self.state.0, Some(hook), ffi::LUA_MASKCOUNT, 1 as c_int) };
+        }
+    }
+
+    /// Set the hook when the heap is over its cap.
+    fn hook_when_over(&self) {
+        if self.heap.as_ref().is_some_and(|heap| heap.is_over()) {
+            self.set_hook();
+        }
+    }
 }
 
 struct Inner {
@@ -210,6 +244,11 @@ impl Link {
     fn held_name(&self) -> std::sync::MutexGuard<'_, String> {
         self.inner.held_name.lock().expect("a thread panicked while it held the lock")
     }
+
+    /// The state that the watchdog interrupts.
+    fn watched(&self) -> std::sync::MutexGuard<'_, Watched> {
+        self.inner.watched.lock().expect("a thread panicked while it held the lock")
+    }
 }
 
 pub(crate) struct Watchdog {
@@ -287,6 +326,20 @@ struct Held {
     outer: String,
 }
 
+/// Set the hook on the state that this thread runs, now: the heap passed
+/// its cap (`crate::lua_heap`). The allocator calls it, inside an
+/// allocation of LuaJIT. The hook stops the callback at its next
+/// instruction of Lua, or does nothing when no callback is watched.
+pub(crate) fn arm() {
+    WATCHING.with(|watching| {
+        if let Ok(link) = watching.try_borrow()
+            && let Some(link) = link.as_ref()
+        {
+            link.watched().set_hook();
+        }
+    });
+}
+
 /// Start kernel work that is not Lua (see [`Outside`]). A stall in the work
 /// is a stall of the callback.
 pub(crate) fn outside() -> Outside {
@@ -330,6 +383,7 @@ impl Drop for Outside {
         if held.deadline != 0 {
             let used = held.link.micros().unwrap_or(held.start).saturating_sub(held.start);
             held.link.set_deadline(held.deadline.saturating_add(used).min(GONE - 1));
+            held.link.watched().hook_when_over();
         }
         held.link.set_held(held.was_held);
     }
@@ -363,7 +417,7 @@ impl Drop for KernelCall {
 impl Watchdog {
     pub(crate) fn new() -> Self {
         let inner = Arc::new(Inner {
-            watched: Mutex::new(Watched { state: StatePtr(std::ptr::null_mut()), clock: None }),
+            watched: Mutex::new(Watched { state: StatePtr(std::ptr::null_mut()), clock: None, heap: None }),
             deadline: AtomicU64::new(0),
             fired: AtomicU64::new(0),
             parked: AtomicBool::new(false),
@@ -392,8 +446,8 @@ impl Watchdog {
         unsafe { lua.exec_raw::<()>((), |state| main = state)? };
         self.link.set_deadline(0);
         self.link.set_held(false);
-        *self.link.inner.watched.lock().expect("a thread panicked while it held the lock") =
-            Watched { state: StatePtr(main), clock: Some(LimitClock::of_this_thread()) };
+        let clock = Some(LimitClock::of_this_thread());
+        *self.link.watched() = Watched { state: StatePtr(main), clock, heap: crate::lua_heap::of(lua) };
         WATCHING.with(|watching| *watching.borrow_mut() = Some(self.link.clone()));
         Ok(())
     }
@@ -402,8 +456,7 @@ impl Watchdog {
     pub(crate) fn detach(&self) {
         self.link.set_deadline(0);
         self.link.set_held(false);
-        *self.link.inner.watched.lock().expect("a thread panicked while it held the lock") =
-            Watched { state: StatePtr(std::ptr::null_mut()), clock: None };
+        *self.link.watched() = Watched { state: StatePtr(std::ptr::null_mut()), clock: None, heap: None };
         WATCHING.with(|watching| *watching.borrow_mut() = None);
     }
 
@@ -428,6 +481,12 @@ impl Watchdog {
             *self.link.name() = held;
         }
         self.link.set_deadline(deadline_micros(ms));
+    }
+
+    /// Whether the heap of the watched state is over its cap: a callback
+    /// that starts now must stop (`paw.limit` reads it at each start).
+    pub(crate) fn heap_over(&self) -> bool {
+        self.link.watched().heap.as_ref().is_some_and(|heap| heap.is_over())
     }
 
     /// Report a callback that uses no processor time for `stall` on the
@@ -638,14 +697,8 @@ fn watch(inner: &Inner) {
 /// The time of `deadline` is up: the hook once for it. The Lua side reads
 /// the deadline again, so a deadline that moved since is safe.
 fn fire(inner: &Inner, deadline: u64) {
-    if inner.fired.swap(deadline, Ordering::SeqCst) != deadline && ASYNC {
-        let watched = inner.watched.lock().expect("a thread panicked while it held the lock");
-        if !watched.state.0.is_null() {
-            // SAFETY: the state is not null and the lock is held, so `detach` cannot clear
-            // it and the state cannot go away before the call returns; `hook` has the
-            // signature that LuaJIT calls.
-            unsafe { ffi::lua_sethook(watched.state.0, Some(hook), ffi::LUA_MASKCOUNT, 1 as c_int) };
-        }
+    if inner.fired.swap(deadline, Ordering::SeqCst) != deadline {
+        inner.watched.lock().expect("a thread panicked while it held the lock").set_hook();
     }
 }
 
@@ -742,6 +795,49 @@ mod tests {
             Some("stall: the key j waited 12.0 s in the kernel and used no processor time"),
             "a stall after the timer names the key"
         );
+        watchdog.detach();
+    }
+
+    /// A watched Lua state with paw's allocator, its collector stopped, and
+    /// a cap 1 MiB over its heap. Its hook counts its calls in `hooked`.
+    fn capped_and_watched() -> (Lua, Watchdog) {
+        let lua = Lua::new();
+        let heap = crate::lua_heap::install(&lua).expect("the allocator goes on");
+        lua.gc_stop();
+        let watchdog = Watchdog::new();
+        watchdog.attach(&lua).expect("attach");
+        lua.load("hooked = 0").exec().unwrap();
+        let count: Function = lua.load("function() hooked = hooked + 1 end").eval().unwrap();
+        Watchdog::set_hook(&lua, count).unwrap();
+        heap.set_cap(Some(heap.in_use() + (1 << 20)));
+        (lua, watchdog)
+    }
+
+    /// Keep a string of 2 MiB: past the cap of [`capped_and_watched`].
+    const PAST_THE_CAP: &str = "keep = string.rep('x', 2 * 1024 * 1024)";
+
+    fn hooked(lua: &Lua) -> i64 {
+        lua.globals().get("hooked").unwrap()
+    }
+
+    #[test]
+    fn an_allocation_past_the_cap_sets_the_hook_at_once() {
+        let (lua, watchdog) = capped_and_watched();
+        lua.load(PAST_THE_CAP).exec().unwrap();
+        assert_eq!(hooked(&lua), 1, "the hook comes at the next instruction after the allocation");
+        watchdog.detach();
+    }
+
+    #[test]
+    fn the_end_of_kernel_work_in_a_callback_sets_the_hook_again_while_the_heap_is_over_its_cap() {
+        let (lua, watchdog) = capped_and_watched();
+        watchdog.watch(Some(1e9), Some("a key"));
+        {
+            let _outside = outside();
+            lua.load(PAST_THE_CAP).exec().unwrap();
+        }
+        lua.load("local again = 1").exec().unwrap();
+        assert_eq!(hooked(&lua), 2, "the hook comes in the work, and again in the callback after it");
         watchdog.detach();
     }
 

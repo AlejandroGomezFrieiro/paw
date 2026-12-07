@@ -33,6 +33,12 @@
 -- log, with the function of `paw.api` it waits in, and the message line
 -- shows it when the callback returns.
 --
+-- The cap of the Lua heap (`paw.opt.lua_memory`, paw/collector.tl) stops
+-- a callback in the same way. An allocation past the cap sets the hook at
+-- once, and a callback that starts while the heap is over the cap stops
+-- before it runs. The error names the callback and the cap. After a stop,
+-- the heap has a reserve for the error, the message line and a save.
+--
 -- The budget (`paw.opt.budget_ms`, 0: off) is a far shorter time that a
 -- callback should take: a key handler, an event handler, a timer, a
 -- command, drawing. A callback over it is named once in `:messages`
@@ -170,9 +176,10 @@ local function resume<R>(before: number, ...: R): R...
 end
 
 --- Set when the running call must have returned (nil: it has). A `name`
---- starts a new callback, for the stall report.
-local function set(to: number, name?: string)
-  api.limit_watch(to, name)
+--- starts a new callback, for the stall report. With a time, gives true
+--- when the Lua heap is over its cap: the callback must stop.
+local function set(to: number, name?: string): boolean
+  return api.limit_watch(to, name)
 end
 
 --- When the running call must have returned, or nil.
@@ -180,9 +187,36 @@ local function current(): number
   return api.limit_deadline()
 end
 
+--- A size of the cap in bytes as the error gives it: "1 GiB", "40 MiB".
+local function size(bytes: number): string
+  local mib = bytes / (1024 * 1024)
+  if mib >= 1024 and mib % 1024 == 0 then
+    return string.format("%g GiB", mib / 1024)
+  end
+  return string.format("%g MiB", mib)
+end
+
+--- The error of a callback that the cap of the Lua heap stops, when the
+--- heap is over its cap (`paw.opt.lua_memory`), or nil. The heap gets a
+--- reserve for the error and what runs after it.
+local function heap_stop(): string
+  local cap = api.lua_heap_stop()
+  if not cap then return nil end
+  return string.format("%s took the Lua heap past %s, and was stopped", what[#what] or "a callback", size(cap))
+end
+
+--- Stop the callback that runs, when the Lua heap is over its cap. The
+--- error gives the place of the function `level` up from the caller, or
+--- no place for 0.
+local function stop_on_heap(level: integer)
+  local why = heap_stop()
+  if why then error(why, level > 0 and level + 1 or 0) end
+end
+
 local function hook()
   local deadline = current()
   if not deadline then return end
+  stop_on_heap(2)
   if api.cpu_ms() > deadline then
     local name = what[#what] or "a callback"
     local ms = budget or opt.lua_limit or 2000
@@ -197,13 +231,26 @@ local function hook()
 end
 if async then api.limit_hook(hook) end
 
+--- The error of the callback that `stop` raises.
+local stopped: string
+
+--- The body of a callback that starts while the Lua heap is over its cap:
+--- it raises the error of the stop, inside the call that reports it.
+local function stop(): Value
+  error(stopped, 0)
+end
+
 --- Call `fn(...)` as `paw.try` does (an error becomes a message), with the
 --- time limit. The kernel's ways into Lua go through here. Inside a call
 --- that is limited already, it is `paw.try`.
 local function limited<A>(name: string, call: Call<A>, fn: Body<A>, ...: A): Results
   local names, was = what, budget
-  set(api.cpu_ms() + opt.lua_limit, name or "a callback")
+  local over = set(api.cpu_ms() + opt.lua_limit, name or "a callback")
   what, budget = { name }, nil
+  if over then
+    stopped = heap_stop()
+    if stopped then fn = stop as Body<A> end
+  end
   if not async then debug.sethook(hook, "", CHECK_EVERY) end
   local result = { call(fn, ...) }
   if not async then (debug.sethook as function())() end
@@ -263,7 +310,9 @@ function M.named<A, R>(name: string, fn: function(A...): (R...), ...: A): R...
   if not deadline then return M.timed(name, fn, ...) end
   local depth = #what
   what[depth + 1] = name
-  set(deadline, name)
+  if set(deadline, name) then
+    stop_on_heap(0)
+  end
   local result = { M.timed(name, fn, ...) }
   for i = #what, depth + 1, -1 do what[i] = nil end
   local after = current()
@@ -283,9 +332,14 @@ function M.within<A, R>(ms: number, name: string, fn: function(A...): (R...), ..
   if outer and outer <= mine then return M.named(name, fn, ...) end
   budget = ms
   what[depth + 1] = name
-  set(mine)
+  local why = set(mine) and heap_stop()
   if not outer and not async then debug.sethook(hook, "", CHECK_EVERY) end
-  local result = { (pcall as Call<A>)(fn as Body<A>, ...) }
+  local result: Results
+  if why then
+    result = { false as Value, why as Value }
+  else
+    result = { (pcall as Call<A>)(fn as Body<A>, ...) }
+  end
   if not outer and not async then (debug.sethook as function())() end
   for i = #what, depth + 1, -1 do what[i] = nil end
   budget = was
@@ -328,9 +382,10 @@ function M.unhurried<A, R>(fn: function(A...): (R...), ...: A): R...
   local result = { (pcall as Call<A>)(fn as Body<A>, ...) }
   what = names
   paused = paused + (api.real_ms() - before)
-  set(was + (api.cpu_ms() - used))
+  local over = set(was + (api.cpu_ms() - used))
   if not async then debug.sethook(hook, "", CHECK_EVERY) end
   if not result[1] then error(result[2], 0) end
+  if over then stop_on_heap(0) end
   return (lua51.unpack as function(Results, integer, integer): R...)(result, 2, maxn(result))
 end
 

@@ -20,6 +20,7 @@ local NOT_CALLED = {
   test_panic = "panics on purpose: the test below calls it",
   limit_hook = "replaces the hook of paw.limit, which the test cannot put back",
   limit_watch = "sets the deadline of the code that runs: a time that passed stops the test",
+  lua_heap_cap = "sets the cap of the Lua heap: a small cap stops the test",
   engine_restart = "opens the audio device that it is given, which can be one of the machine",
   audio_use = "opens an audio device of the machine",
   audio_reconnect = "opens an audio device of the machine again",

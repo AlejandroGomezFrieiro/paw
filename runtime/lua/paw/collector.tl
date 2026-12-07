@@ -24,6 +24,14 @@
 --- goes round it on purpose: Lua in the kernel has `debug` and `ffi`. The
 --- limit on the memory of Lua is in the kernel.
 ---
+--- The cap of the heap is `paw.opt.lua_memory` in MiB (1024, 0 for no
+--- cap), and `soft_kb` is half of it. The allocator of the kernel stops a
+--- callback that takes the heap past the cap (paw/limit.tl), and gives the
+--- heap a reserve until the end of a turn under the cap. When the reserve
+--- stays at the end of a turn, the job `collector` runs. When the heap
+--- stays over the cap after the job, paw says once that the Lua heap is
+--- full and that the project must be saved.
+---
 --- The allocator of the kernel counts each byte that Lua allocates
 --- (`allocated_kb`), so a benchmark counts what keys allocate with the
 --- collector on. `measure(fn)` stops the collector while `fn` runs, for a
@@ -33,6 +41,8 @@
 ---
 --- Written in Teal (paw/lang.tl): the build compiles it to Lua.
 local api = require("paw.api")
+local events = require("paw.events")
+local options = require("paw.options")
 local slices = require("paw.slices")
 
 local record M
@@ -51,12 +61,37 @@ local record M
   --- True from the end of a turn over `soft_kb` to the end of a turn
   --- under half of it: the collector keeps the faster pace.
   fast: boolean
+  --- True from the end of a job `collector` that left the heap over its
+  --- cap to the end of a turn under the cap: paw said that the Lua heap
+  --- is full, and the reserve starts no more jobs.
+  full: boolean
 end
-M.soft_kb = 512 * 1024
 M.kept_kb = 0
 M.hold_kb = 256 * 1024
 M.shrinks = 0
 M.fast = false
+M.full = false
+
+--- The cap of the heap when `paw.opt.lua_memory` is 0, for `soft_kb`.
+local DEFAULT_CAP_MIB = 1024
+options.define("lua_memory", DEFAULT_CAP_MIB, {min = 0})
+local opt = options.opt
+
+--- Set the cap of the heap to `mib` MiB (0: no cap), and `soft_kb` to
+--- half of it.
+local function cap(mib: number)
+  api.lua_heap_cap(math.floor(mib * 1024 * 1024))
+  M.soft_kb = (mib > 0 and mib or DEFAULT_CAP_MIB) * 1024 / 2
+end
+cap(opt.lua_memory as number)
+events.on(
+  options.changed,
+  function(e: options.Changed)
+    if e.name == "lua_memory" then
+      cap((opt.lua_memory as number) or DEFAULT_CAP_MIB)
+    end
+  end
+)
 
 --- The largest pause that the wrapper lets through.
 local MAX_PAUSE = 400
@@ -87,6 +122,10 @@ local builtin = globals.collectgarbage
 local measuring: number
 --- The cycles that the job under way ended.
 local ends = 0
+--- The job under way counts its two cycles from the first turn that ended
+--- with the reserve of a stop: at its end, a heap still over the cap is
+--- full.
+local checking = false
 
 --- Why paw refuses this call of `collectgarbage`, or nil.
 local function refused(what?: string, value?: number): string
@@ -165,6 +204,17 @@ local function shrink(_: number): boolean
         M.kept_kb = builtin("count")
         M.shrinks = M.shrinks + 1
         api.free_pages()
+        if checking and api.lua_heap_release() then
+          M.full = true
+          paw.notify(
+            string.format(
+              "the Lua heap is full, over the %g MiB of paw.opt.lua_memory: save the project now",
+              opt.lua_memory as number
+            ),
+            "warn"
+          )
+        end
+        checking = false
         return true
       end
     end
@@ -201,8 +251,11 @@ local function keep_pace(heap: number)
 end
 
 --- The end of a turn: end a measurement that grew past `hold_kb`, set the
---- pace, and start the job `collector` when the heap is over `soft_kb` and
---- over twice `kept_kb`.
+--- pace, give back the reserve of a stop when the heap is under its cap,
+--- and start the job `collector` when the heap is over `soft_kb` and over
+--- twice `kept_kb`. When the reserve stays and paw did not say yet that the
+--- heap is full, the job counts its two cycles from this turn, so that the
+--- garbage of the stopped callback is gone at its end.
 function M.turn()
   local heap = builtin("count")
   if measuring then
@@ -218,7 +271,16 @@ function M.turn()
     return
   end
   keep_pace(heap)
-  if heap > M.soft_kb and heap > 2 * M.kept_kb and not slices.job("collector") then
+  local reserved = api.lua_heap_release()
+  if not reserved then
+    M.full = false
+  end
+  local check = reserved and not M.full and not checking
+  if check then
+    checking, ends = true, 0
+  end
+  local due = heap > M.soft_kb and heap > 2 * M.kept_kb
+  if (check or due) and not slices.job("collector") then
     ends = 0
     slices.run("collector", shrink, {idle = true})
   end

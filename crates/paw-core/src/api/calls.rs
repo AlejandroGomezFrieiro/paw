@@ -170,6 +170,11 @@ impl CallCounts {
     }
 }
 
+/// The counts and the cap of the Lua heap of `lua`.
+fn heap_of(lua: &Lua) -> mlua::Result<std::sync::Arc<crate::lua_heap::LuaHeap>> {
+    crate::lua_heap::of(lua).ok_or_else(|| mlua::Error::runtime("this Lua state has no counts"))
+}
+
 /// Call the entry point `entry` of `paw._kernel`, and count the call.
 pub(crate) fn call_kernel<R: FromLuaMulti>(lua: &Lua, shared: &Shared, entry: Entry, args: impl IntoLuaMulti) -> mlua::Result<R> {
     let paw: Table = lua.globals().get("paw")?;
@@ -192,9 +197,27 @@ functions! {
     /// up: the difference is what the code between them allocated, with
     /// the collector on.
     fn lua_heap(lua, _) -> Many<(u64, u64)> {
-        let heap = crate::lua_heap::of(lua).ok_or_else(|| mlua::Error::runtime("this Lua state has no counts"))?;
+        let heap = heap_of(lua)?;
         Ok(Many((heap.in_use(), heap.allocated())))
     }
+    /// Set the cap of the Lua heap in bytes (`paw.opt.lua_memory`), 0 for
+    /// no cap. A callback that takes the heap past the cap is stopped at its
+    /// next instruction of Lua, and a callback that starts while the heap
+    /// is over the cap is stopped before it runs. A reserve of a stop ends.
+    fn lua_heap_cap(lua, _, bytes: u64) -> () {
+        heap_of(lua)?.set_cap((bytes > 0).then_some(bytes));
+        Ok(())
+    }
+    /// Stop the callback that runs, when the Lua heap is over its cap:
+    /// gives the cap in bytes, and from now on the heap can grow 64 MiB
+    /// past its size now, so that the error, the message line and a save
+    /// run. Gives nil when the heap is not over its cap. The hook of
+    /// `paw.limit` calls it.
+    fn lua_heap_stop(lua, _) -> Option<u64> { Ok(heap_of(lua)?.stop()) }
+    /// The end of a turn after a stop: a Lua heap under its cap gives the
+    /// reserve of the stop back. Gives true while the reserve stays,
+    /// because the heap is still over its cap.
+    fn lua_heap_release(lua, _) -> bool { Ok(heap_of(lua)?.release()) }
     /// Give the memory that the allocator keeps free back to the system.
     /// The job `collector` of `paw.collector` calls it when it has shrunk
     /// the Lua heap.

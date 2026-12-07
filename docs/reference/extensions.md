@@ -312,6 +312,17 @@ The Lua garbage collector always runs, so that the memory of Lua stays near what
 | `require("paw.collector").measure(fn)` | runs `fn` with the collector stopped, and gives the kB that the heap grew |
 | `require("paw.collector").allocated_kb()` | the kB that Lua allocated since the Lua state started, with what the collector freed. A reload of the Lua state starts the count again. The difference of two calls is what the code between them allocated, with the collector on |
 
+The collector works faster when the memory of Lua is over half of `paw.opt.lua_memory`, and after a key that left much garbage it frees the memory between keys.
+
+## The memory cap of Lua
+
+paw stops Lua code that takes the memory of Lua past `paw.opt.lua_memory` (1024 MiB). The cap applies to the same code as the time limit. The error names the code and the cap, for example `the key gZ (…) took the Lua heap past 1 GiB, and was stopped`, and the program continues.
+
+- paw stops the code at its next line of Lua. One call of C or of `paw.api` can allocate any size before that, for example `string.rep` with a large count.
+- When the memory passes the cap outside such code, for example in a script that runs with `-l`, paw stops the next key, command, event handler or timer before it runs.
+- After a stop, Lua can use 64 MiB more until the memory is under the cap again, so that the error, the message line and a save still work.
+- When the data that Lua keeps stays over the cap after the collector freed what it could, paw says once that the Lua heap is full and that you should save the project.
+
 ## Views in the graphical window
 
 A view that an extension registers with `paw.ui.view` and draws in cells works in the graphical window with no more code. The window offers it under More, and `:view.window name` opens it. The window draws it the way the terminal does, with its keys and its `on_mouse`. "Views in windows of their own" in [The graphical window](window.md#views-in-windows-of-their-own) describes this, and [Views that paint](window-lua.md#views-that-paint) describes `paint`.

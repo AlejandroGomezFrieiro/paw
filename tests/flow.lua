@@ -690,3 +690,96 @@ test("the end of a turn ends a measurement of what Lua allocates that grew past 
   local messages = paw.ui.messages()
   has(messages[#messages].text, "a measurement of the Lua heap grew by 1 MB and ended", "the warning")
 end)
+
+-- The cap of the Lua heap -------------------------------------------------------
+
+local MiB = 1024 * 1024
+--- Live data of a test, which its end lets go.
+local held = {}
+
+--- Cap the Lua heap at twice what is live now and 32 MiB, so that the
+--- garbage of a few keys stays under it. Gives the end of the error of a
+--- callback that the cap stops.
+local function cap_heap()
+  collectgarbage("collect")
+  paw.opt.lua_memory = math.ceil(2 * collectgarbage("count") / 1024) + 32
+  return string.format("took the Lua heap past %d MiB, and was stopped", paw.opt.lua_memory)
+end
+
+--- Give the cap of the Lua heap back when the test ends.
+local function uncap_heap_after()
+  local cap = paw.opt.lua_memory
+  T.after(function()
+    held.data = nil
+    paw.opt.lua_memory = cap
+    collectgarbage("collect")
+  end)
+end
+
+test("a key that takes the Lua heap past its cap is stopped, and then j moves and :w saves", function()
+  start({ parts = { { name = "A" }, { name = "B" } } })
+  uncap_heap_after()
+  T.expect_error("took the Lua heap past")
+  local rows = {
+    {
+      "a loop that keeps what it makes",
+      function()
+        local keep = {}
+        for i = 1, 65536 do
+          keep[i] = string.rep("x", 2048) .. i
+        end
+        return #keep
+      end,
+    },
+    { "one call of C that makes a string larger than the cap", function() return #string.rep("x", 96 * MiB) end },
+  }
+  for _, row in ipairs(rows) do
+    local stopped = cap_heap()
+    local made
+    map_gz(function() made = row[2]() end, "zz hungry")
+    paw.cursor.set_part(paw.parts()[1])
+    T.input("gZ")
+    eq(made, nil, row[1] .. ": the code after the allocation does not run")
+    has(last_error(), "the key gZ (zz hungry) " .. stopped, row[1] .. ": the error names the key and the cap")
+    T.input("j")
+    eq(paw.cursor.index(), 2, row[1] .. ": j moves")
+    local path = T.scratch .. "/heap-cap-" .. #row[1]
+    T.input(":w " .. path .. "<CR>")
+    eq(api.project_get().path, path .. "/project.toml", row[1] .. ": :w saves")
+  end
+  read_errors()
+end)
+
+test("a heap that passed its cap outside a callback stops the next callback before it runs", function()
+  start()
+  uncap_heap_after()
+  local stopped = cap_heap()
+  T.expect_error("took the Lua heap past")
+  held.data = string.rep("x", 96 * MiB)
+  local ran = false
+  paw.limit.guard("zz next", function() ran = true end)
+  eq(ran, false, "the callback does not run")
+  has(last_error(), "zz next " .. stopped, "the error names the callback")
+  read_errors()
+end)
+
+test("live data that stays over the cap of the Lua heap gives one message to save the project", function()
+  start()
+  uncap_heap_after()
+  cap_heap()
+  T.expect_error("took the Lua heap past")
+  local collector = require("paw.collector")
+  held.data = string.rep("x", 96 * MiB)
+  eq(#held.data > paw.opt.lua_memory * MiB, true, "the live data is larger than the cap")
+  paw.limit.guard("zz next", function() end)
+  for _ = 1, 2 do
+    T.input("j")
+    collector.settle()
+  end
+  local said = 0
+  for _, message in ipairs(paw.ui.messages()) do
+    if message.text:find("the Lua heap is full", 1, true) then said = said + 1 end
+  end
+  eq(said, 1, "one message after two turns")
+  read_errors()
+end)

@@ -371,15 +371,17 @@ fn install_limit(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Result<()
         // @return nil
         fn limit_hook(lua, _sh, func => Function) { Watchdog::set_hook(lua, func) }
         // A name starts a new callback, and a stall report gives that name
-        // (`limit_stall`).
+        // (`limit_stall`). With a deadline, gives true when the Lua heap is
+        // over its cap (`lua_heap_cap`): the callback must stop before it
+        // runs (`lua_heap_stop`).
         // @param name? string
-        // @return nil
+        // @return boolean
         fn limit_watch(_, sh, (deadline, name) => (Option<f64>, Option<mlua::LuaString>)) {
             match name {
                 Some(name) => sh.watchdog.watch(deadline, Some(&name.to_str()?)),
                 None => sh.watchdog.watch(deadline, None),
             }
-            Ok(())
+            Ok(deadline.is_some() && sh.watchdog.heap_over())
         }
         // Report a callback that waits in the kernel for `ms` milliseconds
         // on the wall and uses no processor time (`paw.opt.stall_ms`). 0
