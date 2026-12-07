@@ -576,6 +576,20 @@
           "value"
         ],
         "type": "object"
+      },
+      {
+        "additionalProperties": false,
+        "description": "The part that the cursor is on, and the name of the clip under it.",
+        "properties": {
+          "value": {
+            "const": "cursor",
+            "type": "string"
+          }
+        },
+        "required": [
+          "value"
+        ],
+        "type": "object"
       }
     ]
   },

@@ -806,23 +806,9 @@ spec("engine", {bind = "engine", min = 120, rank = 7})
 -- How busy the engine is, and dropouts since it started.
 spec("cpu", {bind = "cpu", min = 90, rank = 6})
 
--- The part the cursor is on and the clip under it.
-spec(
-  "cursor",
-  {
-    min = 100,
-    rank = 6,
-    fn = function(): StatusText
-      local part = paw.cursor.part()
-      if not part then
-        return nil
-      end
-      local clip = paw.cursor.clip()
-      local name = clip and clip.name ~= "" and clip.name or nil
-      return {{part.name, "StatusName"}, {name and ("  " .. name) or "", "StatusDim"}}
-    end,
-  }
-)
+-- The part the cursor is on and the clip under it: the kernel names them
+-- in each frame, also after a move that runs no Lua.
+spec("cursor", {bind = "cursor", min = 100, rank = 6})
 
 -- A take being recorded: its number.
 spec("take", {bind = "take", rank = 2})

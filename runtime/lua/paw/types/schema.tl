@@ -54,6 +54,7 @@ local record schema
     "cpu"
     "engine"
     "take"
+    "cursor"
   end
 
   --- How bad a diagnostic is: an error stops an apply.

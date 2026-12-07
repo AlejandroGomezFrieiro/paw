@@ -977,6 +977,7 @@ local record contracts
     "cpu"
     "engine"
     "take"
+    "cursor"
   end
 
   enum StatusUpdate

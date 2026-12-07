@@ -102,6 +102,17 @@ for _, case in ipairs(shapes) do
   end)
 end
 
+test("the status line names the part and the clip under the cursor after a move that the kernel takes", function()
+  paw.statusline.setup({ sections = { a = { "mode" }, c = { "cursor" }, x = {}, y = {}, z = {} } })
+  T.after(paw.statusline.reset)
+  for _, case in ipairs({ { "w", "A  one" }, { "ww", "A  two" }, { "jj", "C" } }) do
+    song()
+    eq(T.input(case[1]).key, 0, case[1] .. " ran in the kernel")
+    local status = T.screen():match("[^\n]*NORMAL[^\n]*"):gsub("%s+$", "")
+    eq(status:sub(-#case[2] - 2), "  " .. case[2], case[1] .. ": the status line ends with what the cursor is on")
+  end
+end)
+
 test("the row map is built again only when its inputs change", function()
   for _, case in ipairs({
     { "jjkGgg", 0 },

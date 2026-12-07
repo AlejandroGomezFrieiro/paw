@@ -46,6 +46,7 @@ local record schema
     "cpu"
     "engine"
     "take"
+    "cursor"
   end
 
   enum ChainSeverity
