@@ -1765,7 +1765,7 @@ end
 --- view, or a part of a view: see `paw.keymap.scopes`). So a buffer type
 --- or a kind of text buffer declares its keys where it is made:
 ---   keymaps     = { ["<localleader>r"] = fn or "command line" or { fn, desc = "...", mode = ... } }
----   motions     = { ["]p"] = fn }      -- also after operators and in visual mode
+---   motions     = { [")p"] = fn }      -- also after operators and in visual mode
 ---   textobjects = { ip = fn }          -- fn(ctx) returns a region
 ---   operators   = { gq = fn }          -- fn(region, ctx)
 --- `wrap(fn)`, if given, makes each function that the keymap calls. It can

@@ -252,7 +252,7 @@ paw.buftype("tally", {
              step = function() return 1 end }
   end,
   keymaps = { ["<localleader>m"] = { function(ctx) table.insert(ctx.buf.state.marks, ctx.win.state.col) end, desc = "Mark" } },
-  motions = { ["]t"] = function(ctx) ctx.win.state.col = (ctx.win.state.col or 0) + 4 end },
+  motions = { [")t"] = function(ctx) ctx.win.state.col = (ctx.win.state.col or 0) + 4 end },
   textobjects = { it = function(ctx) return { kind = "char", r0 = 0, r1 = 0, c0 = ctx.win.state.col, c1 = ctx.win.state.col + 2 } end },
   operators = { ["g!"] = function(region, ctx) end },
   describe = function(win) return { only = true, title = "Tally", "at " .. (win.state.col or 0) } end,  -- K
@@ -476,7 +476,7 @@ paw.editor.define("notelist", {
 
 An unknown field, a field of the wrong type and a field of another placement are errors, and the message names the field. An editor with the name of another one takes its place until its extension unloads. paw does not open an editor of placement tool or program yet, and `:editor` says so.
 
-A view of a note editor gives the fields and the functions of the `paw.contracts.NoteEditor` interface: `clip_id`, `pitch`, `tick`, `clip()`, `beat()`, `set(pitch, beat)` and `edit(clip)`, and `portions()` when it edits several clips at a time. `take_cursor(tick, pitch)` is optional: it puts the cursor where another window of the clip has it, and without it paw sets `tick` and `pitch`. `open_target(target)` opens a clip by its name or number, which `\v` uses. With them, the Ex ranges, the diagnostics, the quickfix list, snippets, completion and the language servers work in the editor, and paw adds its locator. A key that the editor wants, such as `]d`, it maps in its view.
+A view of a note editor gives the fields and the functions of the `paw.contracts.NoteEditor` interface: `clip_id`, `pitch`, `tick`, `clip()`, `beat()`, `set(pitch, beat)` and `edit(clip)`, and `portions()` when it edits several clips at a time. `take_cursor(tick, pitch)` is optional: it puts the cursor where another window of the clip has it, and without it paw sets `tick` and `pitch`. `open_target(target)` opens a clip by its name or number, which `\v` uses. With them, the Ex ranges, the diagnostics, the quickfix list, snippets, completion and the language servers work in the editor, and paw adds its locator. A key that the editor wants, such as `)d`, it maps in its view.
 
 | Function | Gives |
 | --- | --- |

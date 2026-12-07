@@ -127,7 +127,7 @@ mouse.
 
 ![The parts as text: one renamed and turned down, then written](docs/images/tui-textbuf.gif)
 
-![The clips picker shows the melody beside the list. Then the notes picker. Then :vimgrep puts four clips in the quickfix list, and ]q moves through them](docs/images/tui-pickers.gif)
+![The clips picker shows the melody beside the list. Then the notes picker. Then :vimgrep puts four clips in the quickfix list, and )q moves through them](docs/images/tui-pickers.gif)
 
 ![:e ~/music shows a folder of sounds as text. cw renames a file. A new name moves one into samples/, and dd deletes one. :w shows the plan, and y does it](docs/images/tui-files.gif)
 

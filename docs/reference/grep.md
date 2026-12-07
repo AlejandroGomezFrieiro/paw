@@ -22,7 +22,7 @@ The text that it searches is the following.
 | `:lvimgrep /…/` | Puts the places in the location list of the window. |
 | `:vimgrepadd /…/` | Adds the places to the current list. |
 
-You can then use the list like any quickfix list, with `]q` and `[q`, and `:copen`. `:cdo` and `:cfdo` run a command on every place, as one undo step. For example, `:vimgrep /^Viol/ part` and then `:cdo part.mute` mutes every part whose name starts with Viol. [The quickfix list](quickfix.md) has the details.
+You can then use the list like any quickfix list, with `)q` and `(q`, and `:copen`. `:cdo` and `:cfdo` run a command on every place, as one undo step. For example, `:vimgrep /^Viol/ part` and then `:cdo part.mute` mutes every part whose name starts with Viol. [The quickfix list](quickfix.md) has the details.
 
 `<Space>fg` shows the same text in a picker that filters while you type, and `Ctrl-q` sends the lines that match to the list. The picker reads the text in short steps after it opens, and the query line says `reading…` until it has all of it.
 

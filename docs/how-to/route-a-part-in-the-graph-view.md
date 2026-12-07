@@ -13,7 +13,7 @@ a wire in the graph view, with the keys of the view. The
    `Enter`. Press `+` or `-` on the label of the send to change its level.
 4. To make a device of another part listen to this part, press `\k`, move
    to that part, and press `Enter`. Its first device listens.
-5. To remove a wire, press `]w` until the wire is lit, and press `dd`.
+5. To remove a wire, press `)w` until the wire is lit, and press `dd`.
 
 A node that refuses the wire shows `×` in the wire mode, and the second
 row says why. If you press `Enter` there, nothing changes and the message

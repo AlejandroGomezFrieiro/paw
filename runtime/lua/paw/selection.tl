@@ -1146,7 +1146,7 @@ function M.go(member: Member)
   end
 end
 
---- `]m` `[m`: make the member `n` places later (`n` < 0: earlier) the
+--- `)m` `(m`: make the member `n` places later (`n` < 0: earlier) the
 --- primary member, and move the cursor to it. Gives the message.
 function M.step(n: integer): string
   local open = current()
@@ -1558,7 +1558,7 @@ function M.describe(sel: Selection): {string}
   return {
     M.count_words(sel) .. " in the " .. tostring(sel.view),
     "primary " .. sel.primary .. "/" .. #sel.members .. "  " .. M.member_name(member),
-    "m add · ]m next · [m previous · , primary · Backspace take out · Esc end",
+    "m add · )m next · (m previous · , primary · Backspace take out · Esc end",
   }
 end
 

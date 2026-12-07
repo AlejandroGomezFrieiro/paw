@@ -131,7 +131,7 @@ end
 
 local function to_quickfix()
   local n = projdiff.to_quickfix(view.tree, view.title_text)
-  paw.notify(n .. " changes are in the quickfix list (`:copen`, `]q`)")
+  paw.notify(n .. " changes are in the quickfix list (`:copen`, `)q`)")
 end
 
 local keys = {
@@ -155,7 +155,7 @@ local keys = {
   ["<Esc>"] = function() paw.ui.close() end,
 }
 
--- Two keys: `za` `zo` `zc` `zR` `zM`, `]c` `[c`, `gq`.
+-- Two keys: `za` `zo` `zc` `zR` `zM`, `)c` `(c`, `gq`.
 local pairs_of_keys = {
   za = function()
     local r = selected()
@@ -188,8 +188,8 @@ local pairs_of_keys = {
     set_all(true)
     view:refresh(r and r.node)
   end,
-  ["]c"] = function() step(1) end,
-  ["[c"] = function() step(-1) end,
+  [")c"] = function() step(1) end,
+  ["(c"] = function() step(-1) end,
   gg = function() view.sel = 1 end,
   gq = to_quickfix,
 }

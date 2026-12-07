@@ -19,8 +19,8 @@ model.
 | `:narrow Strings`, `:narrow Bridge` | Enter a group or a region by name. A named scope comes first, then a group, then a region of the same name. A name can be the start of the name. Of two regions with the same name, the region in the current scope comes first. A path of regions also finds one: `:narrow Chorus 2/Verse A`. Alone, `:narrow` is `znn`. |
 | `zw`, `:widen` | Go up one level. |
 | `zW`, `:widen!` | Go up to the whole song. |
-| `]z` `[z`, `:scope.next`, `:scope.prev` | Go to the next scope beside this one, or to the one before, in the same parent. A subproject: the next clip of a subproject in time, which is the next block of the same subproject or another subproject. A region: the next region of the same parent region. A group: the next group in the same group. A part: the next part of the parent scope. A block with time: the same parts, the next stretch of the same length. `3]z` goes three on. |
-| `<C-o>` `<C-i>` | Move backward and forward through the jump list. To enter, to leave and `]z` are jumps. A jump keeps the scope, so `<C-o>` returns into the scope and to the place. |
+| `)z` `(z`, `:scope.next`, `:scope.prev` | Go to the next scope beside this one, or to the one before, in the same parent. A subproject: the next clip of a subproject in time, which is the next block of the same subproject or another subproject. A region: the next region of the same parent region. A group: the next group in the same group. A part: the next part of the parent scope. A block with time: the same parts, the next stretch of the same length. `3)z` goes three on. |
+| `<C-o>` `<C-i>` | Move backward and forward through the jump list. To enter, to leave and `)z` are jumps. A jump keeps the scope, so `<C-o>` returns into the scope and to the place. |
 | `<Space>zz`, `<Space>fz`, `:scope.list` | Choose from a list: the levels of this window's scope (to go up to), the named scopes, the folds of this window (marked `fold`), the groups, the subprojects (marked `subproject` and `⧉` before the name) and the regions as a tree. The preview shows the path of the entry and what it holds. |
 | `K` | On a closed fold, describe the fold. In a scope, with no clip under the cursor, describe the scope. The description comes first in the float of `K`, before the part under the cursor (see below). |
 | `<Space>zs` `<Space>zv` `<Space>zt`, `:scope.split`, `:scope.vsplit`, `:scope.tab` | Show the scope at the cursor (or of the selection, or one by name) in a new split, vertical split or tab. The window that you were in stays as it was. |
@@ -46,7 +46,7 @@ Song › Bridge · bars 1-8 (song @17-24) · 6/8 · 12 parts · named
   `folded` or `open`, for example `Song › Strings · 3 parts · folded`.
 - A last line gives the keys for it. On a fold, these are `za` to open it,
   `znn` to enter it and `zd` to delete it. In a scope, these are `zw` to go
-  up one level, `zW` to go to the song and `]z` to go to the next scope.
+  up one level, `zW` to go to the song and `)z` to go to the next scope.
 
 The same words show in the message when you enter a scope.
 
@@ -180,7 +180,7 @@ scope, with `znn` or `<CR>` on its clip, or from `<Space>zz`.
   says.
 - The cursor keeps its place in the song when you enter or leave. The
   loop is the time of the clip in the song.
-- `]z` and `[z` go to the next clip of a subproject and to the one before.
+- `)z` and `(z` go to the next clip of a subproject and to the one before.
 - A part that you add in a subproject belongs to the subproject.
 - The subproject plays in the song through the part that holds its
   clip, its return row. Its parts play into its master part, and its

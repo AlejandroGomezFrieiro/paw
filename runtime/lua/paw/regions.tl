@@ -81,7 +81,7 @@ end
 --- edit is.
 ---
 ---   :region Verse           a region over the selection, or over the loop
----   ]r and [r               the next region at the same level, the one before
+---   )r and (r               the next region at the same level, the one before
 ---   :region.loop Verse      loop a region
 ---   :region.move Chorus +8  8 bars later, with the regions, marks and key changes inside
 ---
@@ -871,13 +871,13 @@ end
 command.define(
   "region.next",
   function(ctx: Context): Result step_region(ctx, 1) end,
-  {desc = "Go to the next region at the level of the one the cursor is in (`]r`)"}
+  {desc = "Go to the next region at the level of the one the cursor is in (`)r`)"}
 )
 
 command.define(
   "region.prev",
   function(ctx: Context): Result step_region(ctx, -1) end,
-  {desc = "Go to the region before, at the level of the one the cursor is in (`[r`)"}
+  {desc = "Go to the region before, at the level of the one the cursor is in (`(r`)"}
 )
 
 command.define(

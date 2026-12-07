@@ -42,7 +42,7 @@ put the cursor on it and press `<Space>mk`.
    quieter the mix is in mono.
 3. If the mix cancels in mono, the report has a `mono` finding, and a
    `phase` finding gives the place where the sides cancel. To go to that
-   place, press `]d` in the arrange view.
+   place, press `)d` in the arrange view.
 
 A stereo effect with one side upside down, or two microphones at
 different distances, can cancel in mono. To correct one part, put a

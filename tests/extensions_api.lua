@@ -732,7 +732,7 @@ test(
     eq(said and said.level, "warn", "checkhealth extensions warns of it")
     write(
       dir("rekey") .. "/init.lua",
-      'paw.keymap.set("]s", function() end, { view = "arrange", motion = true, desc = "Something else" })\n'
+      'paw.keymap.set(")s", function() end, { view = "arrange", motion = true, desc = "Something else" })\n'
         .. 'paw.keymap.set("<CR>", "clip.edit", { view = "arrange", desc = "Edit the clip\'s notes" })'
     )
     paw.ext.load(dir("rekey"))
@@ -742,7 +742,7 @@ test(
       if item.text:find("rekey replaces the key", 1, true) then said[#said + 1] = item.level .. " " .. item.text end
     end
     local text = table.concat(said, "; ")
-    eq(text:find("]s (n, arrange)", 1, true) ~= nil, true, "a warning about ]s: " .. text)
+    eq(text:find(")s (n, arrange)", 1, true) ~= nil, true, "a warning about )s: " .. text)
     eq(text:find("<CR>", 1, true), nil, "none about the wrap of Enter: " .. text)
   end
 )

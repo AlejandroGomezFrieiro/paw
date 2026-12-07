@@ -222,15 +222,15 @@ map("g`", function(ctx) mark_keys.goto_key(ctx.char, true, true) end, {
   char = true,
   desc = "Go to the beat and the part of a mark and leave the jump list as it is",
 })
-map("]'", function(ctx) mark_keys.step(1, ctx.count) end, util.merge(far, { desc = "The next mark" }))
-map("['", function(ctx) mark_keys.step(-1, ctx.count) end, util.merge(far, { desc = "The mark before" }))
+map(")'", function(ctx) mark_keys.step(1, ctx.count) end, util.merge(far, { desc = "The next mark" }))
+map("('", function(ctx) mark_keys.step(-1, ctx.count) end, util.merge(far, { desc = "The mark before" }))
 map(
-  "]`",
+  ")`",
   function(ctx) mark_keys.step(1, ctx.count, true) end,
   util.merge(far, { desc = "The next mark, on its part" })
 )
 map(
-  "[`",
+  "(`",
   function(ctx) mark_keys.step(-1, ctx.count, true) end,
   util.merge(far, { desc = "The mark before, on its part" })
 )
@@ -331,8 +331,8 @@ map("ZZ", "wq", { desc = "Save and quit" })
 map("ZQ", "quit!", { desc = "Quit without saving" })
 map("zi", "zoom by=2", { mode = nx, desc = "Zoom in" })
 map("zo", "zoom by=0.5", { mode = nx, desc = "Zoom out" })
-map("]g", "grid by=2", { mode = nx, desc = "Coarser grid" })
-map("[g", "grid by=0.5", { mode = nx, desc = "Finer grid" })
+map("z]", "grid by=2", { mode = nx, desc = "Coarser grid" })
+map("z[", "grid by=0.5", { mode = nx, desc = "Finer grid" })
 
 --- Whole parts from a row down, as a region.
 local function rows(first, n)
@@ -376,10 +376,6 @@ tmap("<C-a>", "part.volume by=1", "Volume up, a dB for each of the count", { rol
 tmap("<C-x>", "part.volume by=-1", "Volume down, a dB for each of the count", { role = "main-" })
 tmap("]", "part.pan by=0.1", "Pan right", { role = "second+" })
 tmap("[", "part.pan by=-0.1", "Pan left", { role = "second-" })
-keymap.classic(")", "part.pan by=0.1", { view = "arrange", desc = "Pan right" })
-keymap.classic("(", "part.pan by=-0.1", { view = "arrange", desc = "Pan left" })
-keymap.classic("]", false, { view = "arrange" })
-keymap.classic("[", false, { view = "arrange" })
 keymap.classic("<C-a>", "clip.transpose by=1", { view = "arrange", desc = "Transpose the clip up a semitone" })
 keymap.classic("<C-x>", "clip.transpose by=-1", { view = "arrange", desc = "Transpose the clip down a semitone" })
 require("paw.mixer_rows")
@@ -433,7 +429,7 @@ amap("zm", "fold.more", "Fold one more level of regions")
 amap("zr", "fold.less", "Open one more level of regions")
 -- Scopes (paw/scope.tl): `zn` enters what a motion covers in this window,
 -- `znn` the innermost scope at the cursor; `zw` goes up, `zW` to the song,
--- `]z` `[z` to the scopes beside. The `<leader>z` keys open and name them.
+-- `)z` `(z` to the scopes beside. The `<leader>z` keys open and name them.
 keymap.operator("zn", function(sel, ctx)
   local region = selection.span(sel)
   local spec
@@ -484,7 +480,7 @@ end, { mode = nx, desc = "Add a subproject with its own row and parts: type its 
 -- the next view beside it), `<leader>zW` with a row of its own.
 map("<leader>zw", function(ctx)
   paw.commands.run("scope.write")
-  keymap.repeat_as(keymap.parse("]z" .. ctx.keys))
+  keymap.repeat_as(keymap.parse(")z" .. ctx.keys))
 end, { desc = "Save this view as a subproject: the rows play its clips through their own devices" })
 map(
   "<leader>zW",
@@ -492,8 +488,8 @@ map(
   { desc = "Save this view as a subproject with its own row: its parts and devices go in" }
 )
 map("<leader>zz", "scope.list", { desc = "Enter a scope, or go up to a level, from a list" })
-amap("]z", "scope.next", "The next scope beside this one: region, group, part", { motion = true, mode = "n" })
-amap("[z", "scope.prev", "The scope before this one, beside it", { motion = true, mode = "n" })
+amap(")z", "scope.next", "The next scope beside this one: region, group, part", { motion = true, mode = "n" })
+amap("(z", "scope.prev", "The scope before this one, beside it", { motion = true, mode = "n" })
 -- VCAs, and the faders of a group moving together.
 map("<leader>tv", "vca.make", { view = "arrange", mode = nx, desc = "A new VCA over the selected parts" })
 map("<leader>ta", "vca.assign", { view = "arrange", mode = nx, desc = "Put the selected parts under a VCA" })
@@ -753,8 +749,8 @@ amap("A", "lane.add", "Add a volume automation point at the cursor")
 amap("<leader>at", "lane.toggle", "Turn volume automation off or on")
 amap("<leader>aw", "lane.write", "Write automation by moving things while playing, or stop")
 amap("<leader>am", "automation", "The part's automation mode: read, touch, latch, write, off in turn")
-amap("]t", "take next", "The clip's next take, or of each selected clip with takes", { mode = nx })
-amap("[t", "take prev", "The clip's take before, or of each selected clip with takes", { mode = nx })
+amap(")t", "take next", "The clip's next take, or of each selected clip with takes", { mode = nx })
+amap("(t", "take prev", "The clip's take before, or of each selected clip with takes", { mode = nx })
 amap("zT", "tempo.lane", "Show or hide the tempo curve under the ruler")
 amap("zt", "take.lanes", "Show the part's takes as lanes under its clips, or hide them")
 paw.takes.key_name = keymap.human
@@ -769,13 +765,13 @@ takemap(
   "This lane's take plays over the selection, or in the piece under the cursor",
   { mode = nx }
 )
-amap("]r", "region.next", "The next region at the level of the one the cursor is in", far)
-amap("[r", "region.prev", "The region before, at the level of the one the cursor is in", far)
+amap(")r", "region.next", "The next region at the level of the one the cursor is in", far)
+amap("(r", "region.prev", "The region before, at the level of the one the cursor is in", far)
 amap("gX", "region.remove", "Remove the region the cursor is in; its clips stay")
 amap("<leader>ax", "lane.clear", "Clear the volume automation")
 
 -- Arrange: on a selection.
--- `role` as in normal mode: `]` `[` run at once, as they do there, though `]g` waits for its `g`.
+-- `role` as in normal mode: `]` `[` run at once, as they do there, though `z]` waits for its `g`.
 local function ax(lhs, fn, desc, role)
   map(lhs, nil, {
     view = "arrange",
@@ -982,8 +978,8 @@ local function to_phrase(dir, count)
     roll:set(nil, dir > 0 and hi or lo)
   end
 end
--- The chords: `]c` the start of the next place where two or more notes
--- start together, `[c` of the one before (`ic` is the chord).
+-- The chords: `)c` the start of the next place where two or more notes
+-- start together, `(c` of the one before (`ic` is the chord).
 local function to_chord(dir, count)
   local notes = here()
   if not notes then return end
@@ -996,8 +992,8 @@ local function to_chord(dir, count)
   end
   to_start(starts, dir, count)
 end
-pmap("]c", function(ctx) to_chord(1, ctx.count) end, "Next chord", far)
-pmap("[c", function(ctx) to_chord(-1, ctx.count) end, "Previous chord", far)
+pmap(")c", function(ctx) to_chord(1, ctx.count) end, "Next chord", far)
+pmap("(c", function(ctx) to_chord(-1, ctx.count) end, "Previous chord", far)
 pmap(")", function(ctx) to_phrase(1, ctx.count) end, "Next phrase", far)
 pmap("(", function(ctx) to_phrase(-1, ctx.count) end, "Start of this phrase, or the one before", far)
 pmap("gp", "transport.to_cursor", "Playhead to the cursor")
@@ -1418,7 +1414,7 @@ pmap("gh", function() roll:audition() end, "Hear the pitch under the cursor")
 -- REAPER's editable and visible: `Tab` `Shift-Tab` make the next or
 -- previous one active (its notes the ones edited, the old ones behind),
 -- round; with no other part shown, `Tab` is the next view as everywhere.
--- `]t` `[t` are the takes (paw/views/pianoroll_takes.tl); the classic keys
+-- `)t` `(t` are the takes (paw/views/pianoroll_takes.tl); the classic keys
 -- keep them on the parts.
 --- Another part becomes the one edited: a move by rows, so the cursor
 --- keeps its time, or goes back to the time it asked for (rule 3). False
@@ -1428,11 +1424,11 @@ local function step_part(n, wrap)
   roll:to_pitch(roll.pitch)
   return true
 end
-keymap.classic("]t", function(ctx) step_part(ctx.count or 1) end, {
+keymap.classic(")t", function(ctx) step_part(ctx.count or 1) end, {
   view = "pianoroll",
   desc = "The next part shown becomes the one edited",
 })
-keymap.classic("[t", function(ctx) step_part(-(ctx.count or 1)) end, {
+keymap.classic("(t", function(ctx) step_part(-(ctx.count or 1)) end, {
   view = "pianoroll",
   desc = "The part shown before becomes the one edited",
 })
@@ -1498,12 +1494,12 @@ end, { view = "pianoroll", desc = "End a take; back to the window before" })
 -- what is known about it is `gK`.
 for _, v in ipairs({ "pianoroll", "arrange", "mixer", "devices", "inspector" }) do
   map(
-    "]d",
+    ")d",
     function(ctx) paw.diagnostic.jump(1, ctx.count) end,
     { view = v, desc = "Next diagnostic here", jump = true }
   )
   map(
-    "[d",
+    "(d",
     function(ctx) paw.diagnostic.jump(-1, ctx.count) end,
     { view = v, desc = "Previous diagnostic here", jump = true }
   )

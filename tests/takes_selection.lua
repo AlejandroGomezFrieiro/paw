@@ -64,17 +64,17 @@ for _, case in ipairs(selections) do
   )
 end
 
-T.test("]t and [t over a selection step the take of each clip with takes, as one undo step", function()
+T.test(")t and (t over a selection step the take of each clip with takes, as one undo step", function()
   local a, b = parts_with_takes()
-  T.keys("Vjj]t")
+  T.keys("Vjj)t")
   eq(paw.keymap.mode, "n", "visual mode ends")
   eq({ clip_of(a):notes()[1].pitch, clip_of(b):notes()[1].pitch }, { 60, 60 }, "both play take 1")
   eq(message(), "played the next take of 2 clips", "the message counts the clips")
   T.keys("u")
   eq({ clip_of(a):notes()[1].pitch, clip_of(b):notes()[1].pitch }, { 72, 72 }, "one u undoes both")
   paw.cursor.set_part(a)
-  T.keys("Vjj[t")
-  eq({ clip_of(a):notes()[1].pitch, clip_of(b):notes()[1].pitch }, { 60, 60 }, "[t steps back round")
+  T.keys("Vjj(t")
+  eq({ clip_of(a):notes()[1].pitch, clip_of(b):notes()[1].pitch }, { 60, 60 }, "(t steps back round")
 end)
 
 T.test(":take 1 over a selection plays take 1 in each clip, and counts the clips that lack it", function()

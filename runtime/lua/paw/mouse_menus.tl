@@ -163,8 +163,8 @@ function M.clip(id: integer, beat: number): {Entry}
     return item
   end
   local take_items: {Entry} = {
-    {label = "Next take", keys = "]t", enabled = many, run = run("take next")},
-    {label = "Take before", keys = "[t", enabled = many, run = run("take prev")},
+    {label = "Next take", keys = ")t", enabled = many, run = run("take next")},
+    {label = "Take before", keys = "(t", enabled = many, run = run("take prev")},
     {label = "Choose from a list…", enabled = many, run = run("take.list")},
     {label = "Show or hide the take lanes, to comp by swiping", keys = "zt", run = run("take.lanes")},
     "-",

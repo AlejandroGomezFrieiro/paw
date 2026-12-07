@@ -23,8 +23,9 @@ commands, and a configuration that can change everything.
    only the window has. See
    [About scenes](docs/explanation/about-scenes.md).
 3. **The key rule.** `h j k l w b e 0 ^ $ gg G` only move. `+ -` and
-   `Ctrl-a` `Ctrl-x` change the main value, `[ ]` the second value. `< >`
-   are time. `K` describes. `Esc` cancels. The keys of one view go on
+   `Ctrl-a` `Ctrl-x` change the main value, `[ ]` the second value, at
+   once: no key starts with `[` or `]`. `)x` `(x` go to the next and the
+   previous item of a list (`)q`, `(t`). `< >` are time. `K` describes. `Esc` cancels. The keys of one view go on
    `<localleader>`. See [The key rule](docs/reference/key-rule.md).
 4. **Lanes are the truth.** Source lanes hold the data. A derived lane
    is a recipe plus its kept result. A project opens and plays without

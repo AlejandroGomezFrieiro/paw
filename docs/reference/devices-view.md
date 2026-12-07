@@ -218,7 +218,7 @@ The row of the inspector and the cursor of the devices view go together. When th
 | `gM` | Makes the parameter a macro of the container of the device, linked in full. |
 | `c` | On the row of a device: chooses a preset. |
 | `ge` | Shows the window of the plugin. |
-| `[p` `]p` | Step through the presets. |
+| `(p` `)p` | Step through the presets. |
 | `<Space>dw` | Saves a preset. |
 | `<Space>dW` | Makes the preset the default of the device. |
 | `dd` | Cuts a device. On a parameter, sets it to its default. |

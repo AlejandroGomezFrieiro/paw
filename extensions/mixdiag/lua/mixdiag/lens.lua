@@ -2,7 +2,7 @@
 -- the `mix` subject, it publishes the last measurement's findings as
 -- diagnostics, each about the part it names (the master for the whole
 -- mix) at the beat it names, with a fix wherever a finding says by how much
--- to lower a fader. So `:diagnostics`, `]d`, the marks on strips and
+-- to lower a fader. So `:diagnostics`, `)d`, the marks on strips and
 -- headers, and `<leader>la` agree with the mix report.
 local mixdiag = require("mixdiag")
 local A = paw.address

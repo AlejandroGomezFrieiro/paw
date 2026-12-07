@@ -54,8 +54,8 @@ local function perform(step, lesson, from, to)
     if type(item) == "string" then
       type_keys(item)
     elseif item.advance then
-      -- The time passes: a key that waits for more (`]` before `]d`) runs
-      -- when its wait is over, as at the keyboard.
+      -- The time passes: a key that also starts a longer one runs when
+      -- its wait is over, as at the keyboard.
       T.advance(item.advance)
       paw.flush()
       tutor.poll()

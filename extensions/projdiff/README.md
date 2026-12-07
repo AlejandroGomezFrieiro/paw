@@ -9,7 +9,7 @@ the tempo map, marks and regions) and not lines of text.
 paw.ext.load("extensions/projdiff")   -- or put the directory in ~/.config/paw/extensions
 ```
 
-In the picture, `:Pdiff` lists the changes, `]c` and `za` go through them,
+In the picture, `:Pdiff` lists the changes, `)c` and `za` go through them,
 and `Enter` goes to one:
 
 ![The demo song saved. Then its melody moved, three notes changed, the lead renamed and the bass turned down. A list shows the six changes by part, clip and note](images/tui-projdiff.gif)
@@ -28,7 +28,7 @@ and `Enter` goes to one:
    ...
    ```
 
-4. Press `]c`, and the cursor goes to the next change.
+4. Press `)c`, and the cursor goes to the next change.
 5. Press Enter, and the window closes with the cursor on the changed note.
 
 ## How to
@@ -53,7 +53,7 @@ Type `:Pdiff`, or press `<Space>gd`.
 ### How to go through the changes as a list
 
 Type `:Pdiff.qf`, or press `Q` in the window of `:Pdiff`, and then use
-`:copen` and `]q`. When an entry is a change inside a subproject, `]q` puts
+`:copen` and `)q`. When an entry is a change inside a subproject, `)q` puts
 the window in that subproject, as `Enter` in the window of `:Pdiff` does.
 
 ### How to settle the conflicts of a git merge
@@ -105,7 +105,7 @@ come from the folder on the disk.
 | `j` `k` | move, and `Ctrl-d` `Ctrl-u` move by ten, and `gg` `G` go to the ends |
 | `za` `zo` `zc` | open and close a fold, and so do `Tab` and a click on its arrow |
 | `zR` `zM` | open and close all folds |
-| `]c` `[c` | the next and the previous change |
+| `)c` `(c` | the next and the previous change |
 | `Enter` | closes the window and puts the cursor on the change (the part, the clip, the note, the parameter, the lane, the mark or the tempo map), inside its subproject when the change is in one |
 | `Q`, `gq` | sends every change to the quickfix list |
 | `q` | closes |

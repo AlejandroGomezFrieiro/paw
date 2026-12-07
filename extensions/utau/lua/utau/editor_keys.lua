@@ -110,7 +110,7 @@ emap("<leader><Space>", function() editor:play_from_cursor() end, "Play from the
 
 -- Curves -----------------------------------------------------------------------------
 
--- `]e` `[e` go through the curves (the expressions), as `]t` `[t` go through takes: `gc` mutes
+-- `)e` `(e` go through the curves (the expressions), as `)t` `(t` go through takes: `gc` mutes
 -- and `gC` opens a curve in every other view.
 local function next_curve(dir)
   return function(ctx)
@@ -119,21 +119,21 @@ local function next_curve(dir)
     end
   end
 end
-emap("]e", next_curve(1), "Show the next curve under the notes")
-emap("[e", next_curve(-1), "Show the previous curve under the notes")
+emap(")e", next_curve(1), "Show the next curve under the notes")
+emap("(e", next_curve(-1), "Show the previous curve under the notes")
 keymap.classic("gc", next_curve(1), { view = "utau", desc = "Show the next curve under the notes" })
 keymap.classic("gC", next_curve(-1), { view = "utau", desc = "Show the previous curve under the notes" })
 
 -- Phonemes ---------------------------------------------------------------------------
 
--- `]p` `[p` go through the phonemes, as they go through presets in the device
+-- `)p` `(p` go through the phonemes, as they go through presets in the device
 -- panel: `(` `)` stay the phrase motions of musicops.
-emap("]p", function(ctx)
+emap(")p", function(ctx)
   for _ = 1, ctx.count or 1 do
     editor:step_phoneme(1)
   end
 end, "Next phoneme")
-emap("[p", function(ctx)
+emap("(p", function(ctx)
   for _ = 1, ctx.count or 1 do
     editor:step_phoneme(-1)
   end

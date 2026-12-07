@@ -19,7 +19,7 @@ local view = paw.ui.views:get("pianoroll") as PianoRoll
 --- Takes and comps in the piano roll. The roll edits every piece of the
 --- comp of the clip that it opens. The header names the take or the comp,
 --- a row under the ruler shows the take of each piece of a comp, `\t`
---- shows one take behind the notes as ghosts, `]t` `[t` change the take
+--- shows one take behind the notes as ghosts, `)t` `(t` change the take
 --- (of the piece under the cursor, in a comp), and `\c` comps the take of
 --- the ghosts into a selection or the bar at the cursor, as one undo step.
 --- The edges of the pieces are objects of `w` `b` `e`. A clip that plays a
@@ -263,7 +263,7 @@ local function said_take(id: integer)
   paw.notify(string.format("take %d of %d plays: %s", active, n, takes and take_name(takes, active) or ""))
 end
 
---- `]t` (`by` 1) and `[t`: the next take of the clip, or in a comp of the
+--- `)t` (`by` 1) and `(t`: the next take of the clip, or in a comp of the
 --- piece under the cursor, round and round.
 local function step_take(by: integer)
   local c, beat = here()
@@ -381,12 +381,12 @@ end
 local map = paw.keymap.set
 local nx = {"n", "x"}
 map(
-  "]t",
+  ")t",
   function(ctx: contracts.KeyContext) step_take(ctx.count or 1) end,
   {view = "pianoroll", desc = "The next take of the clip, or of the piece of the comp under the cursor"}
 )
 map(
-  "[t",
+  "(t",
   function(ctx: contracts.KeyContext) step_take(-(ctx.count or 1)) end,
   {view = "pianoroll", desc = "The take before, of the clip or of the piece of the comp under the cursor"}
 )
@@ -426,10 +426,10 @@ local normal_line = keybar.lines.pianoroll and keybar.lines.pianoroll.n
 local function normal_keys(): {KeybarModule.Entry}
   local first = view:clip() and paw.roll_clips.portions()[1]
   if first and first.locked then
-    return {{"<localleader>s", "source"}, {"]t", "takes"}, {":lane.render", "source take"}, {"K", "what made it"}}
+    return {{"<localleader>s", "source"}, {")t", "takes"}, {":lane.render", "source take"}, {"K", "what made it"}}
   end
   if view:clip() and (view.ghost_take or #M.pieces() > 1) then
-    return {{"]t", "take"}, {"<localleader>t", "ghost take"}, {"<localleader>c", "comp"}, {"K", "names the take"}}
+    return {{")t", "take"}, {"<localleader>t", "ghost take"}, {"<localleader>c", "comp"}, {"K", "names the take"}}
   end
   if normal_line is {KeybarModule.Entry} then
     return normal_line

@@ -1,4 +1,4 @@
---- Takes and comps in the piano roll, by real keys: `]t` `[t` change the
+--- Takes and comps in the piano roll, by real keys: `)t` `(t` change the
 --- take, `\t` shows a take as ghosts, `\c` comps it into a selection or a
 --- bar as one undo step, a note across an edge of the comp plays whole with
 --- its own bend, the edges are objects of `w` `b` `e`, and a derived take is
@@ -105,20 +105,20 @@ local function at(pitch, beat)
   roll:set_tick(math.floor(beat * TPQ + 0.5))
 end
 
-test("roll takes: ]t and [t change the take of the clip, each as one undo step, with a message", function()
+test("roll takes: )t and (t change the take of the clip, each as one undo step, with a message", function()
   local clip = verse()
   local two = melody(clip)
-  T.keys("]t")
-  eq(melody(clip), "72@0.5+0.5 76@1.5+0.5 79@2.5+1 74@6.5+2 72@12.5+1", "]t plays take 1")
+  T.keys(")t")
+  eq(melody(clip), "72@0.5+0.5 76@1.5+0.5 79@2.5+1 74@6.5+2 72@12.5+1", ")t plays take 1")
   eq(message(), "take 1 of 2 plays: verse 1", "and says which take plays")
   eq(header():find("take 1 of 2", 1, true) ~= nil, true, "the header names the take")
-  T.keys("[t")
-  eq(melody(clip), two, "[t gives the take before, round")
+  T.keys("(t")
+  eq(melody(clip), two, "(t gives the take before, round")
   T.keys("u")
   eq(melody(clip), "72@0.5+0.5 76@1.5+0.5 79@2.5+1 74@6.5+2 72@12.5+1", "one u undoes one step")
 end)
 
-test("roll takes: Tab steps the parts, and the classic keys keep ]t on the parts", function()
+test("roll takes: Tab steps the parts, and the classic keys keep )t on the parts", function()
   local clip = verse()
   T.keys("<Tab>")
   eq(api.part_get(roll:clip():get().part).name, "Bass", "Tab makes the next part shown the one edited")
@@ -128,8 +128,8 @@ test("roll takes: Tab steps the parts, and the classic keys keep ]t on the parts
   T.after(function() paw.opt.keys = keys_option end)
   paw.opt.keys = "classic"
   local two = melody(clip)
-  T.keys("]t")
-  eq(api.part_get(roll:clip():get().part).name, "Bass", "classic ]t: the next part")
+  T.keys(")t")
+  eq(api.part_get(roll:clip():get().part).name, "Bass", "classic )t: the next part")
   eq(melody(clip), two, "and the take stays")
 end)
 
@@ -174,7 +174,7 @@ test("roll takes: \\c in visual mode comps the take of the ghosts into the selec
 end)
 
 test(
-  "roll takes: \\c in normal mode comps the bar at the cursor, and ]t then changes the take of that piece",
+  "roll takes: \\c in normal mode comps the bar at the cursor, and )t then changes the take of that piece",
   function()
     verse()
     T.keys("1\\t")
@@ -182,8 +182,8 @@ test(
     T.keys("\\c")
     eq(pieces(), "0+4:2 4+4:1 8+8:2", "the bar at the cursor plays take 1")
     eq(message(), "comp: 2.1.00 to 3.1.00 from take 1", "and says so")
-    T.keys("]t")
-    eq(pieces(), "0+16:2", "]t in the piece: take 2 again, and the pieces that play it join")
+    T.keys(")t")
+    eq(pieces(), "0+16:2", ")t in the piece: take 2 again, and the pieces that play it join")
     eq(message(), "take 2 of 2 plays: verse 2", "and says so")
     eq(#paw.roll_clips.ids(), 1, "the roll edits the piece that is left")
   end

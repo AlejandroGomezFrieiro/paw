@@ -58,11 +58,11 @@ local function note_list()
     paw.ui.locators.notelist = nil
   end)
   paw.keymap.set(
-    "]d",
+    ")d",
     function(ctx) paw.diagnostic.jump(1, ctx.count) end,
     { view = "notelist", desc = "Next diagnostic" }
   )
-  T.after(function() paw.keymap.del("]d", { view = "notelist" }) end)
+  T.after(function() paw.keymap.del(")d", { view = "notelist" }) end)
   return view
 end
 
@@ -185,8 +185,8 @@ test("editor: a second note editor gets Ex ranges and diagnostics with real keys
   })
   paw.diagnostic.set("lint", other, { { notes = { 1 }, severity = "warning", rule = "range", message = "low" } })
   T.after(function() paw.diagnostic.reset("lint") end)
-  T.keys("]d")
-  eq(view.pitch .. " " .. view:beat(), "67 5", "]d goes to the note of the diagnostic")
+  T.keys(")d")
+  eq(view.pitch .. " " .. view:beat(), "67 5", ")d goes to the note of the diagnostic")
   local status = {}
   for _, piece in ipairs(paw.diagnostic.status() or {}) do
     status[#status + 1] = piece[1]

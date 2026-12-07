@@ -434,8 +434,8 @@ test(
         end,
         "a new take with other moves",
       },
-      { "[t", "a take step" },
-      { "]t", "a take step back" },
+      { "(t", "a take step" },
+      { ")t", "a take step back" },
       { "gXw+", "an edit of a move in the pitch lane of the note" },
     }
     for _, step in ipairs(steps) do

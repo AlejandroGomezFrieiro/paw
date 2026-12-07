@@ -299,7 +299,7 @@ musicops`), and the tests cover the following:
   two clips is reversed, stretched or ramped clip by clip, and notes of a
   clip that start before the region do not change, also when they sound in
   it.
-- The extension has no motions of the form `]p` and `[p`, so `]` and `[`
+- The extension has no motions of the form `)p` and `(p`, so `]` and `[`
   (velocity in the piano roll) do not wait for a second key.
 - Nobody tried the extension by hand in a terminal. The suite checked all
   of it through `paw.keymap.feed`.

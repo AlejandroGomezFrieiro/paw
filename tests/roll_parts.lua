@@ -1,6 +1,6 @@
 -- The piano roll over several parts, as REAPER's editable and visible
 -- parts: the other parts' notes behind in their colours, `Tab` (and the
--- classic `]t` `[t`) making another shown part the one edited, a click on a note
+-- classic `)t` `(t`) making another shown part the one edited, a click on a note
 -- behind doing the same, and edits going to the active part's clip.
 -- Loaded by tests/suite.lua with its helpers.
 local T = ...
@@ -33,7 +33,7 @@ end
 local function part_of(roll) return api.part_get(roll:clip():get().part).name end
 
 test(
-  "the piano roll: Tab and the classic ]t [t make the next shown part the one edited, its notes then edited",
+  "the piano roll: Tab and the classic )t (t make the next shown part the one edited, its notes then edited",
   function()
     local roll, clips = three()
     eq(part_of(roll), "Viola", "the clip opened is edited")
@@ -41,11 +41,11 @@ test(
     local keys_option = paw.opt.keys
     T.after(function() paw.opt.keys = keys_option end)
     paw.opt.keys = "classic"
-    keys("]t")
-    eq(part_of(roll), "Cello", "classic ]t: the next part")
+    keys(")t")
+    eq(part_of(roll), "Cello", "classic )t: the next part")
     eq(#paw.roll_clips.context(), 2, "the viola's notes behind now")
-    keys("2[t")
-    eq(part_of(roll), "Violin", "classic 2[t: two before")
+    keys("2(t")
+    eq(part_of(roll), "Violin", "classic 2(t: two before")
     paw.opt.keys = keys_option
     keys("<Tab>")
     eq(part_of(roll), "Viola", "Tab: the next")

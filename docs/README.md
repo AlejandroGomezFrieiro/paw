@@ -68,7 +68,7 @@ groups below link the main ones.
 
 - [How to move, copy, split and trim clips](how-to/move-copy-split-and-trim-clips.md)
 - [How to change the velocity, length and pitch of notes, and quantize them](how-to/edit-notes.md)
-- [How to select a chord, a phrase, a voice or a pitch in the piano roll](how-to/select-musical-objects-in-the-piano-roll.md): `ic`, `ip`, `iv`, `i=`, and `]c`, `)` to move
+- [How to select a chord, a phrase, a voice or a pitch in the piano roll](how-to/select-musical-objects-in-the-piano-roll.md): `ic`, `ip`, `iv`, `i=`, and `)c`, `)` to move
 - [How to insert clips, regions and marks with keys](how-to/insert-with-keys.md): `i` in the arrange view, then `m`, `r`, `'`
 - [How to humanize a phrase](../extensions/musicops/README.md#how-to-humanize-a-phrase): and strum, arpeggiate, keep notes in a key
 - [How to enter notes in a score](../extensions/notation/README.md#how-to-enter-notes): a clip as notation, also printed and as MusicXML

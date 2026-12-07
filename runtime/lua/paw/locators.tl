@@ -1,6 +1,6 @@
 -- Where each view shows things with an address (paw/address.tl), so that
 -- diagnostics, hover and fixes work on whatever is under the cursor in any
--- view, and `]d` `[d` go between what a view can show (see `paw.ui.locator`).
+-- view, and `)d` `(d` go between what a view can show (see `paw.ui.locator`).
 --
 -- Written in Teal (paw/lang.tl): the build compiles it to Lua.
 local api = require("paw.api")

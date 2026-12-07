@@ -39,7 +39,7 @@ in the time of the bridge. The status line then shows
 `Bridge › Strings`.
 
 - `zw` goes up one level, and `zW` goes up to the whole song.
-- `]z` goes to the next region, and `[z` to the region before.
+- `)z` goes to the next region, and `(z` to the region before.
 - If the group has no part in the section, paw does not narrow, and the
   message gives the reason.
 

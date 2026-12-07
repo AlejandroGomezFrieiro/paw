@@ -765,7 +765,7 @@ function M.jump(n: number, stack?: Stack): Entry
 end
 
 --- Go `count` entries forward (back, when negative) from the current entry.
---- The first `]q` goes to the first entry. It stops at the ends, as Neovim does.
+--- The first `)q` goes to the first entry. It stops at the ends, as Neovim does.
 function M.step(count: integer, stack?: Stack): Entry
   local list = M.current(stack)
   if not list or #list.entries == 0 then
@@ -1490,14 +1490,14 @@ local function count(ctx: Context): integer
   return (arg_number(ctx) or ctx.count or 1) as integer
 end
 
-both("next", function(s: Stack, ctx: Context) M.step(count(ctx), s) end, "Go to the next entry of %s (`]q`)")
-both("previous", function(s: Stack, ctx: Context) M.step(-count(ctx), s) end, "Go to the entry before in %s (`[q`)")
+both("next", function(s: Stack, ctx: Context) M.step(count(ctx), s) end, "Go to the next entry of %s (`)q`)")
+both("previous", function(s: Stack, ctx: Context) M.step(-count(ctx), s) end, "Go to the entry before in %s (`(q`)")
 both(
   "first",
   function(s: Stack, ctx: Context) M.jump(arg_number(ctx) or ctx.count or 1, s) end,
-  "Go to the first entry of %s (`[Q`)"
+  "Go to the first entry of %s (`(Q`)"
 )
-both("last", function(s: Stack) M.last(s) end, "Go to the last entry of %s (`]Q`)")
+both("last", function(s: Stack) M.last(s) end, "Go to the last entry of %s (`)Q`)")
 commands.alias("cn", "cnext")
 commands.alias("cprev", "cprevious")
 commands.alias("cp", "cprevious")
@@ -1628,15 +1628,15 @@ both(
   true
 )
 
-map("]q", function(ctx: KeyContext) M.step(ctx.count or 1) end, {desc = "Next entry of the quickfix list", jump = true})
+map(")q", function(ctx: KeyContext) M.step(ctx.count or 1) end, {desc = "Next entry of the quickfix list", jump = true})
 map(
-  "[q",
+  "(q",
   function(ctx: KeyContext) M.step(-(ctx.count or 1)) end,
   {desc = "Entry before in the quickfix list", jump = true}
 )
-map("]Q", function() M.last() end, {desc = "Last entry of the quickfix list", jump = true})
-map("[Q", function() M.first() end, {desc = "First entry of the quickfix list", jump = true})
-map("]l", "lnext", {desc = "Next entry of the window's location list", jump = true})
-map("[l", "lprevious", {desc = "Entry before in the window's location list", jump = true})
+map(")Q", function() M.last() end, {desc = "Last entry of the quickfix list", jump = true})
+map("(Q", function() M.first() end, {desc = "First entry of the quickfix list", jump = true})
+map(")l", "lnext", {desc = "Next entry of the window's location list", jump = true})
+map("(l", "lprevious", {desc = "Entry before in the window's location list", jump = true})
 
 return M

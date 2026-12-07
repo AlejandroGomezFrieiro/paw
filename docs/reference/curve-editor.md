@@ -51,7 +51,7 @@ The cursor is a beat and a value.
 | `gq` | Moves the points onto the grid. |
 | `g~` | Draws a wave over the part: sine, triangle, saw, square, random or a ramp, from a menu. |
 | `zi` `zo` | Zoom. |
-| `[g` `]g` | Change the grid of the window. |
+| `z[` `z]` | Change the grid of the window. |
 | `Ctrl-w f` | Shows the curve in a window of its own (graphical window). |
 
 While a new wave shows, these keys work.

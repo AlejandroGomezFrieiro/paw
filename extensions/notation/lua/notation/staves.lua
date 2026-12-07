@@ -819,27 +819,27 @@ local function smap(lhs, fn, desc, opts)
   keymap.set(lhs, fn, util.merge({ view = "notation", desc = desc }, opts or motion))
 end
 smap(
-  "]]",
+  "))",
   function(ctx) S.unit(1, ctx.count) end,
   "The next instrument's staff (a grand staff is one)",
   util.merge(motion, { jump = true })
 )
 smap(
-  "[[",
+  "((",
   function(ctx) S.unit(-1, ctx.count) end,
   "The previous instrument's staff",
   util.merge(motion, { jump = true })
 )
-smap("]s", function(ctx) S.sibling(1, ctx.count) end, "The next instrument in the same group")
-smap("[s", function(ctx) S.sibling(-1, ctx.count) end, "The previous instrument in the same group")
+smap(")s", function(ctx) S.sibling(1, ctx.count) end, "The next instrument in the same group")
+smap("(s", function(ctx) S.sibling(-1, ctx.count) end, "The previous instrument in the same group")
 smap(
-  "[{",
+  "({",
   function(ctx) S.edge(-1, ctx.count) end,
   "The first instrument of the group (again: of the group before)",
   util.merge(motion, { jump = true })
 )
 smap(
-  "]}",
+  ")}",
   function(ctx) S.edge(1, ctx.count) end,
   "The last instrument of the group (again: of the group after)",
   util.merge(motion, { jump = true })

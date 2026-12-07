@@ -101,7 +101,7 @@ The limits page lists what paw does not do, and the known limits of what it does
   - A picker over a hundred thousand notes takes most of a second to open.
   - The live grep of `<Space>fg` searches the text in the project, not the text that a plugin shows. It does not search the text of automation and of device parameters.
   - `:select` chooses notes and clips. The parts, devices, marks and points that it finds go only to the quickfix list.
-  - `]c` and `[c` stay on the part of the cursor.
+  - `)c` and `(c` stay on the part of the cursor.
   - In a picker, the keys that open a split open only the first marked line. A view shows in one window at a time.
 - Help (`:help`):
   - The pages are 78 columns wide, not the width of the window.
@@ -119,7 +119,7 @@ The limits page lists what paw does not do, and the known limits of what it does
   - The graphical frontend draws a text buffer as the terminal does, in the monospace font, not with its own widgets.
 - The key rule ([The key rule](key-rule.md)):
   - A selection across mixer strips with different devices or sends chooses rows by their kind (the fader, the second send). It skips a strip that does not have that row.
-  - `]` and `[` wait a moment for `]d`, `]g` and similar keys before they run. Vim does the same when a longer mapping starts with a key.
+  - `]` and `[` wait a moment for `)d`, `z]` and similar keys before they run. Vim does the same when a longer mapping starts with a key.
   - `paw.opt.keys = "classic"` gives the old keys. It will go after a release.
 - Pictures in the terminal:
   - paw sends pictures only by the kitty graphics protocol, as direct placements, and it does not use Sixel, the protocol of iTerm, or Unicode placeholders, so pictures do not go through tmux, which does not pass them on.
@@ -223,7 +223,7 @@ The limits page lists what paw does not do, and the known limits of what it does
     panel that lists the matches as you type. `Ctrl-f` in the picker makes
     a device a favorite.
   - The heading of a device has a menu of presets, but no buttons for the
-    next and the previous preset. `]p` and `[p` step through them.
+    next and the previous preset. `)p` and `(p` step through them.
   - A drag of a device onto the header of a part does not move it to that
     part. A drag in the panel moves it along the chain. `:device.move_to`
     and `:device.copy_to` move it to a different part, and `dd` and `p`

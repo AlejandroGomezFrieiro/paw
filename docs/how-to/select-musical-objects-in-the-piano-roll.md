@@ -22,7 +22,7 @@ broken chord.
    note of its phrase that starts while that chord holds.
 3. To take in the next chord too, press `vic`, and then `ic` again. Press
    an operator to act on both.
-4. To go to the next chord or the one before, press `]c` or `[c`.
+4. To go to the next chord or the one before, press `)c` or `(c`.
 
 ## Work on a phrase
 

@@ -199,7 +199,7 @@ To open several clips, select them in the arrange view (`v` over them, or the po
 | `ga` | Makes the clip of the note of a different part under the cursor the active clip, in place of the old one. |
 | `gE` | Edits the clip of that note too, or stops the edit of it. |
 | `gn` `gN` | Makes the next or the previous edited clip active. |
-| `Tab` `Shift-Tab` | Make the next or the previous part shown the edited part (its clip at the cursor), and go round. The notes of the old clip then show behind. With no part shown, `Tab` goes to the next view. With `paw.opt.keys = "classic"`, `]t` `[t` do the same. |
+| `Tab` `Shift-Tab` | Make the next or the previous part shown the edited part (its clip at the cursor), and go round. The notes of the old clip then show behind. With no part shown, `Tab` goes to the next view. With `paw.opt.keys = "classic"`, `)t` `(t` do the same. |
 | `:roll.only` | Edits one clip again. |
 
 A click on a note behind makes its clip the active clip. In `:roll.parts`, `Enter` on a clip adds it or removes it, and `Ctrl-a` makes it active.
@@ -218,7 +218,7 @@ The piano roll edits the takes of a clip (see [Takes](takes.md)). The title name
 
 | Keys | Effect |
 | --- | --- |
-| `]t` `[t` | Play the next or the previous take of the clip, round. In a comp, they change the take of the piece under the cursor, and pieces side by side that then play the same take join. Each is one undo step. |
+| `)t` `(t` | Play the next or the previous take of the clip, round. In a comp, they change the take of the piece under the cursor, and pieces side by side that then play the same take join. Each is one undo step. |
 | `\t` | Shows a take behind the notes as ghosts, `┄`, and the title adds `┄ take 1`. A count chooses the take, for example `1\t`, and with no count a list of the takes opens. The same take again hides the ghosts. |
 | `\c` | Plays the take of the ghosts over the selection, in visual mode, or over the bar at the cursor, in normal mode. paw cuts the clip at the ends and the message line says what plays, for example `comp: 2.1.00 to 3.1.00 from take 1`. One undo step. |
 | `\s` | On a derived take, opens the first clip that its producer read. |
@@ -254,7 +254,7 @@ In the phoneme row, each phoneme shows where it starts, and the phoneme under th
 
 | Keys | Effect |
 | --- | --- |
-| `]p` `[p` | The next phoneme, or the phoneme before. After the last phoneme of a note, the first phoneme of the next note. |
+| `)p` `(p` | The next phoneme, or the phoneme before. After the last phoneme of a note, the first phoneme of the next note. |
 | `+` `-`, `Ctrl-a` `Ctrl-x` | The phoneme 5 ms later or earlier, or by the count. |
 | `c` | Types the phoneme. Words with spaces between them become phonemes of their own. |
 | `x` | Gives back the phoneme that the producer sings for the lyric. |
@@ -350,7 +350,7 @@ The chord replaces the note, and all of its notes are the note that you draw, so
 
 ### Marks of the song
 
-The pencil's `m` and a kind puts a mark, a key change, a tempo or a region. In normal mode, `ma`, `'a` and `]'` work in the piano roll as in the arrange view: a mark is a beat of the song, so `'a` in the roll goes to the same beat as in the arrange view (see [Marks and regions](marks.md)).
+The pencil's `m` and a kind puts a mark, a key change, a tempo or a region. In normal mode, `ma`, `'a` and `)'` work in the piano roll as in the arrange view: a mark is a beat of the song, so `'a` in the roll goes to the same beat as in the arrange view (see [Marks and regions](marks.md)).
 
 `m` and a kind puts a mark of the song where the note starts, and paw asks for its value. The marks are in the undo step of the insert.
 

@@ -30,7 +30,7 @@ a part of its name.
 3. Type a part of the name and press `Enter`. To hear a preset before you
    choose it, press `Ctrl-Space`.
 
-To try the presets one after the other, press `]p` and `[p`. The name of
+To try the presets one after the other, press `)p` and `(p`. The name of
 the preset shows next to the name of the device.
 
 ## Keep your sound as a preset

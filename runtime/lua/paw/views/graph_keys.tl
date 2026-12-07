@@ -156,7 +156,7 @@ motion("$", function() view:go(master_stop()) end, "The master")
 motion("G", function() view:go(master_stop()) end, "The master")
 motion("gg", function() local stops = model().stops; view:go(stops and stops[1]) end, "The first node")
 motion(
-  "]w",
+  ")w",
   function()
     local lines = view:lines_of(here())
     if #lines > 0 then
@@ -166,7 +166,7 @@ motion(
   "The next wire of the node"
 )
 motion(
-  "[w",
+  "(w",
   function()
     local lines = view:lines_of(here())
     if #lines > 0 then

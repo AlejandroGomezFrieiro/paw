@@ -505,8 +505,8 @@ test("projdiff: :Pdiff compares with the saved file, an undo state and a snapsho
   eq(#view.rows < open, true, "zc folds the part")
   paw.keymap.feed("za")
   eq(#view.rows, open, "za opens it again")
-  -- `]c` goes to a change, and Enter to where it is.
-  paw.keymap.feed("]c")
+  -- `)c` goes to a change, and Enter to where it is.
+  paw.keymap.feed(")c")
   eq(view.rows[view.sel].node.change, true, "on a change")
   paw.keymap.feed("Q")
   eq(#paw.qf.current().entries, 2, "the quickfix list holds both")
@@ -703,7 +703,7 @@ test("projdiff: a quickfix entry of :Pdiff.qf goes inside the subproject of its 
   T.keys(":cnext<CR>")
   eq(scope_path(), "nest " .. ids.bridge, "the window shows Bridge")
   eq(paw.cursor.part_id(), ids.inner, "the cursor is on Inner")
-  T.keys("]q")
+  T.keys(")q")
   eq(scope_path(), ("nest %d > nest %d"):format(ids.bridge, ids.verse), "the window shows Verse inside Bridge")
   eq(paw.cursor.part_id(), ids.strings, "the cursor is on Strings")
 end)
