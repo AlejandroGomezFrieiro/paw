@@ -30,8 +30,9 @@ pub(crate) struct LuaHeap {
     /// The bytes that Lua has in use now: the count of LuaJIT's own
     /// `collectgarbage("count")`, in bytes.
     in_use: AtomicU64,
-    /// All bytes that Lua allocated since the state started: each new
-    /// block, and each growth of a block. It never goes down.
+    /// All bytes that Lua allocated since the Lua state started: each new
+    /// block, and each growth of a block. It never goes down. A reload
+    /// makes a new state, with new counts from zero.
     allocated: AtomicU64,
 }
 

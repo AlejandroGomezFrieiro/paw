@@ -33,8 +33,9 @@
 local now = dofile("bench/profile/counter.lua")
 local lua_heap = paw.api.lua_heap
 
---- The kB that Lua allocated since paw started. It reads `lua_heap` before
---- `wrap_table` wraps `paw.api`, so the probe is not a bucket.
+--- The kB that Lua allocated since the Lua state started. It reads
+--- `lua_heap` before `wrap_table` wraps `paw.api`, so the probe is not a
+--- bucket.
 local function allocated_kb()
   local _, allocated = lua_heap()
   return allocated / 1024

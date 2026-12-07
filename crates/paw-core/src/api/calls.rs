@@ -185,9 +185,11 @@ functions! {
     /// zoom Lua made. The counts only go up.
     fn kernel_calls(_, sh) -> KernelCalls { Ok(sh.calls.get()) }
     /// The bytes that Lua has in use now, and all the bytes that Lua
-    /// allocated since paw started, also those that the collector freed
-    /// later. The second count only goes up: the difference of two reads
-    /// is what the code between them allocated, with the collector on.
+    /// allocated since the Lua state started, also those that the
+    /// collector freed later. A reload of the Lua state starts both counts
+    /// again. Between two reads in one state, the second count only goes
+    /// up: the difference is what the code between them allocated, with
+    /// the collector on.
     fn lua_heap(lua, _) -> Many<(u64, u64)> {
         let heap = crate::lua_heap::of(lua).ok_or_else(|| mlua::Error::runtime("this Lua state has no counts"))?;
         Ok(Many((heap.in_use(), heap.allocated())))

@@ -108,9 +108,10 @@ globals.collectgarbage = function(what?: string, value?: number): number
   return builtin(what, value)
 end
 
---- The kB that Lua allocated since paw started, also what the collector
---- freed later. The difference of two reads is what the code between
---- them allocated, with the collector on.
+--- The kB that Lua allocated since the Lua state started, also what the
+--- collector freed later. A reload of the Lua state starts the count
+--- again. The difference of two reads is what the code between them
+--- allocated, with the collector on.
 function M.allocated_kb(): number
   local _, allocated = api.lua_heap()
   return allocated / 1024

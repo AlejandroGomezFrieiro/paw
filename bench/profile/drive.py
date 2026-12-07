@@ -826,8 +826,6 @@ class VmStates:
         return {part: round(cycles / 1e6, 2) for part, cycles in states.items()}
 
 
-
-
 def key_probed(opts, paw, name, data):
     """measure_key, with the garbage collector's full cycles, the traces
     of the JIT compiler and the Lua heap after the key; with --luaprof the
