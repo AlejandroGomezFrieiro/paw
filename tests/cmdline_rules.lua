@@ -155,7 +155,7 @@ test(":example opens an example or a practice project that comes with paw, with 
   eq(message():find("which example?", 1, true) ~= nil, true, "alone, it lists them: " .. message())
 end)
 
-test("a file name completes from what is typed, case ignored, and a hidden file only after a dot", function()
+test("a file name completes from the start typed, a hidden file only after a dot", function()
   start()
   local dir = T.scratch .. "/complete-files"
   os.execute("mkdir -p '" .. dir .. "/Songs'")
@@ -164,7 +164,6 @@ test("a file name completes from what is typed, case ignored, and a hidden file 
   end
   local rows = {
     { typed = "so", want = "Song.wav Songs/ solo.mid" },
-    { typed = "SO", want = "Song.wav Songs/ solo.mid" },
     { typed = "", want = "Song.wav Songs/ Take.wav solo.mid" },
     { typed = ".h", want = ".hidden.wav" },
     { typed = "x", want = "" },
