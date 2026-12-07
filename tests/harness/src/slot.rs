@@ -72,8 +72,8 @@ impl Slots {
         // Every slot is taken: wait on one of them, chosen by the process
         // id, so that the waiters spread over the slots. A waiter can wait
         // on a slot while another slot is free again: a lock cannot wait
-        // on several files. The wait counts toward the timeout of the part
-        // (slow-timeout in .config/nextest.toml).
+        // on several files. The limit of the part starts after this wait
+        // (limit.rs).
         let k = usize::try_from(std::process::id()).unwrap_or(0) % self.count + 1;
         let file = open(k)?;
         eprintln!(
