@@ -1,10 +1,10 @@
 ---
 id: TASK-685
 title: p, P, x, c and char regions run in Rust
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-07T04:08:00Z'
-updated_date: '2026-12-07T15:43:00Z'
+updated_date: '2026-12-07T17:30:00Z'
 labels:
   - agent:builder
 milestone: m-23
@@ -57,4 +57,6 @@ From the Rust operators (ADR 0139): d and y on whole parts run in the kernel; p 
 12-07 narrow check: one hard (Lua motions and operators on a part open in place edit the wrong beats; old on main) -> refuse with a warning; round 5.
 
 12-07 round 5 (0cbedf8): Lua keys on a part in place refused with a warning. Ready to merge (after 703, 682).
+
+On main in merge 0d60d15d68bba (2026-12-07), set Done by tools/board-sync.sh.
 <!-- SECTION:NOTES:END -->
