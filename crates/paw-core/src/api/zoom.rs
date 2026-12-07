@@ -38,7 +38,7 @@ functions! {
     fn beat_columns_set(_, sh, per_beat: f64) -> Many<(f64, u64, u64)> {
         let mut states = sh.view_state.borrow_mut();
         let before = states.view_revision();
-        states.set_columns(BeatColumns::new(per_beat));
+        states.set_columns_from_lua(BeatColumns::new(per_beat));
         Ok(Many((states.columns().per_beat(), before, states.view_revision())))
     }
     /// The columns of each beat before a change, and the fewest and the

@@ -2,9 +2,9 @@
 --- The copy in Lua of the view state that the kernel keeps: the cursor of
 --- the seat, the scroll of each window of a view, the vertical zoom of
 --- each window, and the columns of each beat of the arrange view (the
---- horizontal zoom of the seat, `paw.opt.zoom`). One key reads the cursor and the scroll many times, so a
---- read asks the kernel only when `paw.api.view_revision` changed since
---- the copy was made. The kernel makes the revision go up at each change
+--- horizontal zoom of the seat, `paw.opt.zoom`). One key reads the cursor
+--- and the scroll many times, so a read asks the kernel only when
+--- `paw.api.view_revision` changed since the copy was made. The kernel makes the revision go up at each change
 --- of a cursor, a scroll or a zoom, at a change of the seat of the turn,
 --- when another project opens and when a new Lua state starts.
 ---

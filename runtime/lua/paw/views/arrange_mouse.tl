@@ -1269,7 +1269,8 @@ local function wheel(self: Arrange, e: MouseEvent, h: Hit)
   local step, sideways = mouse.wheel(e)
   if mouse.has(e, "C") and not sideways and h.timeline then
     -- Zoom in time, keeping the beat under the pointer where it is.
-    local zoom = util.clamp(paw.opt.zoom * (step < 0 and math.sqrt(2) or 1 / math.sqrt(2)), 0.125, 64)
+    local _, least, most = api.beat_columns_limits()
+    local zoom = util.clamp(paw.opt.zoom * (step < 0 and math.sqrt(2) or 1 / math.sqrt(2)), least, most)
     local at = self:current_axis():beat_of(h.tx)
     paw.opt.zoom = zoom
     self.scroll = math.max(0, at - axis.new(0, zoom):beats(h.tx))

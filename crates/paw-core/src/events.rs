@@ -342,6 +342,24 @@ pub(crate) struct ViewScrolled {
     pub top: i64,
 }
 
+/// An option of Lua that the kernel keeps got a different value from a
+/// key that the kernel ran: the same payload as the `option.changed` that
+/// Lua sends. The horizontal zoom (`zoom`) is the only such option.
+#[derive(Debug, Clone, Serialize)]
+pub(crate) struct OptionChanged {
+    pub name: String,
+    pub value: f64,
+    pub old: f64,
+}
+
+impl OptionChanged {
+    /// The horizontal zoom of a seat went from `old` to `value` columns
+    /// of each beat.
+    pub(crate) fn zoom(value: f64, old: f64) -> Self {
+        Self { name: "zoom".to_owned(), value, old }
+    }
+}
+
 /// The open set of the selection of a seat changed, or closed: the
 /// window or the clip of an editor that holds it, its view, its family
 /// (`ranges` or `objects`, none when it closed) and its number of members
@@ -485,6 +503,8 @@ pub(crate) enum KernelEvent {
     ViewScrolled(ViewScrolled),
     #[serde(rename = "selection.changed")]
     SelectionChanged(SelectionChanged),
+    #[serde(rename = "option.changed")]
+    OptionChanged(OptionChanged),
     #[serde(rename = "scope.changed")]
     ScopeChanged(ScopeChanged),
 }
@@ -525,7 +545,8 @@ impl KernelEvent {
             E::TransportRecorded(_) | E::MidiIn(_) | E::MidiLost(_) | E::MidiReturned(_) | E::EngineStarted(_) |
             E::AudioLost(_) | E::AudioRestored(_) | E::RenderProgress(_) | E::RenderDone(_) | E::RenderFailed(_) |
             E::RenderCancelled(_) | E::BakeProgress(_) | E::BakeRendered(_) | E::ClipJobEnded(_) | E::MediaMissing(_) |
-            E::ProcOutput(_) | E::FilesChanged(_) | E::CursorMoved(_) | E::ViewScrolled(_) | E::ScopeChanged(_) | E::SelectionChanged(_) => return None,
+            E::ProcOutput(_) | E::FilesChanged(_) | E::CursorMoved(_) | E::ViewScrolled(_) | E::ScopeChanged(_) | E::SelectionChanged(_) |
+            E::OptionChanged(_) => return None,
         })
     }
 }

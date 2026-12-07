@@ -1,7 +1,7 @@
 //! The state of the views of each seat that the kernel keeps: the edit
 //! cursor of the seat, the scroll, the scope and the vertical zoom of
-//! each window, the horizontal zoom of the seat, the selection, the automatic marks and the jump list of
-//! each view. `paw.cursor`, `paw.selection`, `paw.vzoom`, the keymap and
+//! each window, the horizontal zoom of the seat, the selection, the
+//! automatic marks and the jump list of each view. `paw.cursor`, `paw.selection`, `paw.vzoom`, the keymap and
 //! the views read and write it through `paw.api`. It is view state: no
 //! undo step. The project does not save it, but the project's screen
 //! saves the zoom of each window through Lua. A reload of the Lua state
@@ -27,7 +27,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::clipfile::TPQ;
-use crate::events::{CursorMoved, KernelEvent, ViewScrolled};
+use crate::events::{CursorMoved, KernelEvent, OptionChanged, ViewScrolled};
 use crate::model::Id;
 
 pub(crate) use jumps::{JumpList, JumpPlace};
@@ -120,6 +120,13 @@ impl<T: Copy + PartialEq> Told<T> {
         self.told = self.now;
         changed.then_some(self.now)
     }
+
+    /// The value that Lua was told last and the value now, if they
+    /// differ. Lua is told now.
+    fn tell_change(&mut self) -> Option<(T, T)> {
+        let told = self.told;
+        self.tell().map(|now| (told, now))
+    }
 }
 
 /// The scroll of a window of a view.
@@ -146,7 +153,7 @@ struct Seat {
     marks: AutoMarks,
     scopes: Scopes,
     zooms: Zooms,
-    columns: BeatColumns,
+    columns: Told<BeatColumns>,
     jumps: Jumps,
 }
 
@@ -162,7 +169,7 @@ impl Seat {
             marks: AutoMarks::default(),
             scopes: instance.map(|instance| Scopes::started_from(&instance.scopes)).unwrap_or_default(),
             zooms: instance.map(|instance| instance.zooms.clone()).unwrap_or_default(),
-            columns: instance.map(|instance| instance.columns).unwrap_or_default(),
+            columns: Told::new(instance.map(|instance| instance.columns.now).unwrap_or_default()),
             jumps: Jumps::default(),
         }
     }
@@ -209,8 +216,9 @@ pub(crate) struct ViewStates {
     /// keeps the scopes that it read until it changes.
     scope_revision: u64,
     /// Goes up at each change of what a read of a cursor, a scroll, a
-    /// vertical zoom or a horizontal zoom gives: a change of their value in any seat, of the
-    /// seat of the turn, another project and a new Lua state. Lua keeps
+    /// vertical zoom or a horizontal zoom gives: a change of their value
+    /// in any seat, of the seat of the turn, another project and a new
+    /// Lua state. Lua keeps
     /// the values that it read until it changes.
     view_revision: u64,
     /// Goes up at each place that goes on a jump list: a view scrolls to
@@ -243,6 +251,7 @@ const CURSOR_MOVED: &str = "cursor.moved";
 const VIEW_SCROLLED: &str = "view.scrolled";
 const SCOPE_CHANGED: &str = "scope.changed";
 const SELECTION_CHANGED: &str = "selection.changed";
+const OPTION_CHANGED: &str = "option.changed";
 
 impl ViewStates {
     /// Make it the turn of `seat`. A new seat starts with the cursor and
@@ -424,16 +433,24 @@ impl ViewStates {
 
     /// The horizontal zoom of the seat whose turn it is.
     pub(crate) fn columns(&self) -> BeatColumns {
-        self.seats.get(&self.seat).map_or_else(BeatColumns::default, |seat| seat.columns)
+        self.seats.get(&self.seat).map_or_else(BeatColumns::default, |seat| seat.columns.now)
     }
 
-    /// Give the seat whose turn it is the horizontal zoom `columns`.
+    /// Give the seat whose turn it is the horizontal zoom `columns`. At
+    /// the end of the turn, a listener of `option.changed` hears it.
     pub(crate) fn set_columns(&mut self, columns: BeatColumns) {
         let seat = self.seat_mut();
-        if seat.columns != columns {
-            seat.columns = columns;
+        if seat.columns.now != columns {
+            seat.columns.now = columns;
             self.view_revision += 1;
         }
+    }
+
+    /// `set_columns` from Lua: Lua sends `option.changed` itself, so the
+    /// kernel does not send it again.
+    pub(crate) fn set_columns_from_lua(&mut self, columns: BeatColumns) {
+        self.set_columns(columns);
+        self.seat_mut().columns.tell();
     }
 
     /// The sets of the selection of the seat whose turn it is.
@@ -553,7 +570,7 @@ impl ViewStates {
             seat.selections.forget_windows();
             seat.scopes.clear();
             seat.zooms.clear();
-            seat.columns = BeatColumns::default();
+            seat.columns = Told::new(BeatColumns::default());
         }
         self.selection_revision += 1;
         self.scope_revision += 1;
@@ -571,12 +588,18 @@ impl ViewStates {
         let scrolls = self.listened.hears(VIEW_SCROLLED);
         let scopes = self.listened.hears(SCOPE_CHANGED);
         let selections = self.listened.hears(SELECTION_CHANGED);
+        let options = self.listened.hears(OPTION_CHANGED);
         let mut events = Vec::new();
         for (&id, seat) in &mut self.seats {
             if let Some(changed) = seat.selections.tell(id)
                 && selections
             {
                 events.push(KernelEvent::SelectionChanged(changed));
+            }
+            if let Some((old, now)) = seat.columns.tell_change()
+                && options
+            {
+                events.push(KernelEvent::OptionChanged(OptionChanged::zoom(now.per_beat(), old.per_beat())));
             }
             if let Some(cursor) = seat.cursor.tell()
                 && moves
