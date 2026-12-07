@@ -32,7 +32,7 @@ press `*`.
 
 ## Go to a mark
 
-- Press `]'` to go to the next mark, and `['` to go to the mark before.
+- Press `)'` to go to the next mark, and `('` to go to the mark before.
 - Type `:mark.goto Outro` to go to a mark by its name.
 
 To name a place, press `m` and then `Enter`, type its name, for example

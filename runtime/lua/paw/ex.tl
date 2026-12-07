@@ -2320,7 +2320,7 @@ local function global(ctx: Context, invert: boolean): Result
     paw.qf.set(entries, {title = title})
     paw.notify(
       string.format(
-        "%s in the quickfix list: ]q goes through them, :cdo runs a command on each", plural(#matches, pattern.level)
+        "%s in the quickfix list: )q goes through them, :cdo runs a command on each", plural(#matches, pattern.level)
       )
     )
     return

@@ -563,7 +563,7 @@ command.define(
       lines[2] = "No marks. `ma` sets mark a at the cursor, `'a` goes back to it."
     end
     lines[#lines + 1] = ""
-    lines[#lines + 1] = {text = " Enter go to the mark   'a  `a  ]'  :delmarks", style = "Dim"}
+    lines[#lines + 1] = {text = " Enter go to the mark   'a  `a  )'  :delmarks", style = "Dim"}
     paw.ui.page("Marks", lines)
   end,
   {desc = "List the marks of the timeline, the uppercase marks of the project and the automatic marks"}

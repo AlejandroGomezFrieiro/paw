@@ -378,7 +378,7 @@ gmap("p", paste(false), "Paste after the cursor")
 gmap("P", paste(true), "Paste at the cursor")
 -- How hard. A hit has no pitch to change, so its velocity is its main value
 -- (`+` `-`, `Ctrl-a` `Ctrl-x`) and, as in the piano roll, its second (`]`
--- `[`, which wait a moment for `]g` and `[g`).
+-- `[`).
 local roles =
   { ["+"] = "main+", ["<C-a>"] = "main+", ["]"] = "second+", ["-"] = "main-", ["<C-x>"] = "main-", ["["] = "second-" }
 for lhs, role in pairs(roles) do
@@ -390,9 +390,9 @@ for lhs, role in pairs(roles) do
     { role = role }
   )
 end
--- The step: finer and coarser, as `[g` and `]g` make the arrange view's grid.
-gmap("[g", function() grid:set_step(E.next_step(grid:step_size(), 1)) end, "Finer steps", { mode = { "n", "x" } })
-gmap("]g", function() grid:set_step(E.next_step(grid:step_size(), -1)) end, "Coarser steps", { mode = { "n", "x" } })
+-- The step: finer and coarser, as `z[` and `z]` make the arrange view's grid.
+gmap("z[", function() grid:set_step(E.next_step(grid:step_size(), 1)) end, "Finer steps", { mode = { "n", "x" } })
+gmap("z]", function() grid:set_step(E.next_step(grid:step_size(), -1)) end, "Coarser steps", { mode = { "n", "x" } })
 -- Triplets are `<localleader>3` here and in the score (its tuplet popover).
 gmap(
   "<localleader>3",
@@ -447,8 +447,8 @@ if paw.ui.keybar then
     { "<CR>", "hit" },
     { "+", "harder" },
     { "-", "softer" },
-    { "[g", "finer" },
-    { "]g", "coarser" },
+    { "z[", "finer" },
+    { "z]", "coarser" },
     { "<localleader>3", "triplets" },
     { "&", "repeat bar" },
     { "d", "clear row", "dd" },

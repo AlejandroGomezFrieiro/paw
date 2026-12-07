@@ -245,20 +245,36 @@ test("a key that changes the scope gives Lua its event only when a listener of s
   local parts = two_parts()
   local function next_then_up()
     T.input("ggznn")
-    return { T.input("]z").events, T.input("zw").events }
+    return { T.input(")z").events, T.input("zw").events }
   end
-  local quiet = next_then_up()
-  eq(quiet[2], 0, "zw with no listener")
+  eq(next_then_up(), { 0, 0 }, ")z and zw with no listener")
   local heard = {}
   local handle = paw.on("scope.changed", function(scope) heard[#heard + 1] = scope end)
   T.after(function() paw.off(handle) end)
-  eq(
-    next_then_up(),
-    { quiet[1] + 1, 1 },
-    "]z and zw with a listener: one event more each, over the pan of the eager ] that z takes back"
-  )
-  eq(heard[2].levels[1].id, parts[2].id, "]z: the window shows the next part")
+  eq(next_then_up(), { 1, 1 }, ")z and zw with a listener: one event each")
+  eq(heard[2].levels[1].id, parts[2].id, ")z: the window shows the next part")
   eq(#heard[3].levels, 0, "zw: the window shows the song")
+end)
+
+test("] pans at once and waits for no key, also when a key of the user starts with it", function()
+  local parts = two_parts()
+  paw.keymap.set("]x", function() end, { desc = "test: a longer key" })
+  T.after(function() paw.keymap.del("]x") end)
+  T.input("gg]")
+  T.near(parts[1].pan, 0.1, 1e-9, "one ] pans at once")
+  eq(paw.keymap.pending(), "", "and leaves nothing half typed")
+  T.input("]z")
+  T.near(parts[1].pan, 0.2, 1e-9, "]z pans again")
+  eq(paw.keymap.pending(), "z", "and z waits for the rest of its key")
+end)
+
+test("the scope key )z is no undo step", function()
+  local parts = two_parts()
+  T.input("gg]znn")
+  T.input(")z")
+  eq(paw.scope.breadcrumb(), "Song › B", ")z: the window shows the next part")
+  T.input("u")
+  T.near(parts[1].pan, 0, 1e-9, "one u undoes the pan before it")
 end)
 
 test("a move of the cursor is no undo step", function()

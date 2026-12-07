@@ -83,7 +83,7 @@ A preset is the settings of a device, saved with a name. You can load it into th
 | --- | --- | --- |
 | `:preset` | `c` on a device | Select a preset in a picker: your presets first, then the presets of the device. |
 | `:preset Warm` | | Load a preset by name, or by a part of the name. |
-| `:preset.next`, `:preset.prev` | `]p` `[p` | The next or previous preset. |
+| `:preset.next`, `:preset.prev` | `)p` `(p` | The next or previous preset. |
 | `:preset.save Warm` | `<Space>dw` | Save the device as a preset. |
 | `:preset.default` | `<Space>dW`, or `Ctrl-s` in the picker | New devices of this kind that you add by hand start from the loaded preset. `:preset.default none` stops this. |
 | `:preset.delete` | | Delete a preset. |

@@ -1,12 +1,11 @@
 -- One key rule in every view (docs/reference/key-rule.md): the
--- motion keys only move (the structural `]c` `]n` `]]` `[[` `]s` `[s` `[{` `]}` too), `<` `>` are the time operators, `+` `-` `Ctrl-a`
+-- motion keys only move (the structural `)c` `)n` `))` `((` `)s` `(s` `({` `)}` too), `<` `>` are the time operators, `+` `-` `Ctrl-a`
 -- `Ctrl-x` change the main value and `[` `]` the second, `K` describes,
 -- `ge` is the plugin window, `gc` mutes and `gC` opens a curve, and Escape
 -- cancels and stays. The first tests walk every view's mappings; the others
 -- drive the mixer, the device panel and the piano roll as grids. Loaded by
 -- tests/suite.lua with its helpers.
 local T = ...
-local advance = T.advance
 local test, eq, near = T.test, T.eq, T.near
 local api = paw.api
 local keymap = paw.keymap
@@ -14,17 +13,6 @@ local keymap = paw.keymap
 local function start() return T.start({ engine = true, hide = { "pianoroll", "mixer", "devices" } }) end
 
 local keys = T.keys
-
---- A key that also starts longer mappings (`]` and `]d`): it runs when the
---- wait for the rest is over, as it does at the keyboard.
-local function waited(text)
-  local before = paw.opt.timeoutlen
-  paw.opt.timeoutlen = 20
-  keymap.feed(text)
-  advance(150)
-  paw.opt.timeoutlen = before
-  api.undo_checkpoint()
-end
 
 local broken = paw.keyrule.broken
 
@@ -51,8 +39,8 @@ test(
   function()
     start()
     local found = {}
-    local structural = { ["]]"] = true, ["[["] = true, ["]c"] = true, ["]n"] = true }
-    for _, k in ipairs({ "[{", "]}", "]s", "[s" }) do
+    local structural = { ["))"] = true, ["(("] = true, [")c"] = true, [")n"] = true }
+    for _, k in ipairs({ "({", ")}", ")s", "(s" }) do
       structural[k] = true
     end
     for _, map in ipairs(keymap.every()) do
@@ -62,16 +50,18 @@ test(
     table.sort(found)
     local text = table.concat(found, ", ")
     eq(
-      text:find("arrange [{", 1, true) ~= nil and text:find("arrange ]}", 1, true) ~= nil,
+      text:find("arrange ({", 1, true) ~= nil and text:find("arrange )}", 1, true) ~= nil,
       true,
       "the arrange view's group keys: " .. text
     )
-    eq(text:find("pianoroll ]n", 1, true) ~= nil, true, "the roll's next note of a pitch")
+    eq(text:find("pianoroll )n", 1, true) ~= nil, true, "the roll's next note of a pitch")
     local cases = {
-      { "]}", "keyrule.test n ]}: a motion key that does not move" },
+      { ")}", "keyrule.test n )}: a motion key that does not move" },
       { "j", "keyrule.test n j: a motion key that does not move" },
       { "<leader>mm", "keyrule.test n <leader>mm: shadows a global leader key" },
       { "<localleader>m", nil },
+      { "]q", "keyrule.test n ]q: starts with a key of the second value, which then waits" },
+      { ")", "keyrule.test n ): `(` `)` start the keys of the lists" },
     }
     for _, case in ipairs(cases) do
       keymap.set(case[1], function() end, { view = "keyrule.test", desc = "test: breaks the rule" })
@@ -166,7 +156,7 @@ test("in the mixer h l go between strips and j k along a strip's rows, which + -
   near(a.volume, -6, 1e-6, "6 Ctrl-x is -6 dB on the fader")
   keys("j3+")
   near(a.pan, 0.3, 1e-6, "j is the pan, 3+ three tenths right")
-  waited("]")
+  keys("]")
   near(a.pan, 0.4, 1e-6, "] pans wherever the cursor is")
   keys("gg")
   eq(require("paw.mixer_rows").current().kind, "send", "gg is the strip's top row: its send")

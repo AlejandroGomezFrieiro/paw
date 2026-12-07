@@ -75,7 +75,7 @@ devices view, and the virtual inputs look for ports with `gR`.
 
 `s` is solo wherever there is a part, so the session view stops the clip
 of a part with `S` (`gS` every clip). The presets of the devices view are
-`c` on a device (choose), `]p` `[p` (step), `<Space>dw` (save, as `:w`
+`c` on a device (choose), `)p` `(p` (step), `<Space>dw` (save, as `:w`
 writes) and `<Space>dW` (the default).
 
 The session view makes a clip with `o`. It
@@ -107,9 +107,20 @@ default.
 
 ### Sections, windows and the local leader
 
-`]]` `[[` go between sections, and `]s` `[s` stay the parts of a group.
-`]p` `[p` go through the phonemes of the vocal editor, so `(` `)` stay the
-phrase motions.
+`))` `((` go between sections, and `)s` `(s` stay the parts of a group.
+`)p` `(p` go through the phonemes of the vocal editor, and `)f` `(f` go by
+phrase in a score.
+
+### Lists on `(` and `)`
+
+In Vim, `]q` and `[q` go through the quickfix list. paw kept that form for
+its lists at first, but `[` and `]` also change the second value, so each
+`]` had to wait a moment to see whether a letter came after it, or run and
+then take its change back. Neither is good for a key that you press three
+times in a row to pan a part. So every list moved to `)` and `(` with a
+letter (`)q`, `)t`, `)z`), and no key starts with `[` or `]`. They act at
+once in every view. The grid moved to `z]` and `z[`, beside the zoom keys
+`zi` and `zo`.
 
 A view in a window of its own is `Ctrl-w f`, for a curve and for a text
 buffer. The keys of an extension for one view are on the local leader

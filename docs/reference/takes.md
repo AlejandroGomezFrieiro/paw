@@ -15,7 +15,7 @@ A clip with takes shows a mark after its name, for example
 `take 1 ‹2/3›`. The first number is the take that plays, and the second
 number is how many takes the clip has. When the clip is too short for the
 name and the mark, the mark gives only the take that plays, after the first
-letters of the name, for example `tak…‹2›`, so `]t` and `[t` show a change
+letters of the name, for example `tak…‹2›`, so `)t` and `(t` show a change
 on the clip. When the clip has room for fewer than four letters of the name
 and that mark, it shows only the name. The graphical window shows the same
 text.
@@ -24,7 +24,7 @@ text.
 
 | Keys, command | Effect |
 | --- | --- |
-| `]t` `[t`, `:take next`, `:take prev` | Make the next take of the clip active, or the take before. |
+| `)t` `(t`, `:take next`, `:take prev` | Make the next take of the clip active, or the take before. |
 | `:take 2` | Play the second take. |
 | `:take.list` | Select a take from a list. |
 | `:take.new` | Keep what the clip plays as a take, and continue in a copy of it. |
@@ -38,12 +38,12 @@ text.
 
 ## Takes in a selection
 
-In visual mode, `]t` `[t`, `:take next`, `:take prev`, `:take 2`, `:take.list`, `:take.remove` and `:take.keep` act on each clip with takes that the selection reaches, and skip the clips without takes. The selection can be made with `v`, `V` or `Ctrl-v`, can span several parts, and can start on a take lane. Visual mode ends after the command, and one `u` undoes the whole action. The message counts the clips, for example `kept the playing take of 5 clips`.
+In visual mode, `)t` `(t`, `:take next`, `:take prev`, `:take 2`, `:take.list`, `:take.remove` and `:take.keep` act on each clip with takes that the selection reaches, and skip the clips without takes. The selection can be made with `v`, `V` or `Ctrl-v`, can span several parts, and can start on a take lane. Visual mode ends after the command, and one `u` undoes the whole action. The message counts the clips, for example `kept the playing take of 5 clips`.
 
 - `:take 2` and `:take.list` give the take number to each clip. A clip that has no such take keeps its take, and the message counts these clips.
 - With a selection from `v` or `Ctrl-v`, `:take 2` comps take 2 over the selected stretch on each part of the selection, as it does on one part.
 
-In the piano roll, `]t` `[t`, `\t` and `\c` change and comp the takes of the clip that it edits (see [Takes and comps](piano-roll.md#takes-and-comps)).
+In the piano roll, `)t` `(t`, `\t` and `\c` change and comp the takes of the clip that it edits (see [Takes and comps](piano-roll.md#takes-and-comps)).
 
 In the graphical window, the menu of a clip has a Takes entry with the actions in the table above.
 

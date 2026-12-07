@@ -38,7 +38,7 @@ VST3 or CLAP compressor, is in the same list.
 1. Go to the row of the device name with `b`.
 2. Press `c`, and a list of the presets of the device opens. Choose one and
    press `Enter`.
-3. To step through the presets, press `]p` and `[p`.
+3. To step through the presets, press `)p` and `(p`.
 
 To save your settings as a preset, press `<Space>dw`.
 

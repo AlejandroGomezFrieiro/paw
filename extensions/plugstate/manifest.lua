@@ -12,8 +12,8 @@ return {
     "plugstate.*",
   },
   keys = {
-    { "]m", view = "inspector", desc = "Load the next file of the folder (model, impulse response)" },
-    { "[m", view = "inspector", desc = "Load the previous file of the folder" },
+    { ")m", view = "inspector", desc = "Load the next file of the folder (model, impulse response)" },
+    { "(m", view = "inspector", desc = "Load the previous file of the folder" },
     {
       "<localleader>m",
       view = "inspector",
@@ -21,8 +21,8 @@ return {
     },
     { "<localleader>s", view = "inspector", desc = "Keep the plugin's whole state as a snapshot" },
     { "<localleader>v", view = "inspector", desc = "Bring back a snapshot, each heard" },
-    { "]v", view = "inspector", desc = "Bring back the next snapshot" },
-    { "[v", view = "inspector", desc = "Bring back the previous snapshot" },
+    { ")v", view = "inspector", desc = "Bring back the next snapshot" },
+    { "(v", view = "inspector", desc = "Bring back the previous snapshot" },
     { "<localleader>t", view = "inspector", desc = "Search TONE3000's library for a model or an impulse response" },
   },
 }

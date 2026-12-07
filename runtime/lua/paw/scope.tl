@@ -6,7 +6,7 @@
 --   paw.scope.narrow("Bridge")    -- a region: every part, in its time
 --   paw.scope.enter({ kind = "range", parts = { 3, 4 }, from = 64, to = 96 })
 --   paw.scope.widen()             -- up one level; `widen(true)` up to the song
---   paw.scope.next(1)             -- the next scope beside this one (`]z`)
+--   paw.scope.next(1)             -- the next scope beside this one (`)z`)
 --   paw.scope.current()           -- the scope shown, or nil for the song
 --   paw.scope.parts()            -- the parts it shows, in order
 --   paw.scope.span()              -- its time, `from, to` in beats, or nil for all of it
@@ -28,7 +28,7 @@
 -- The scope is view state: entering and leaving change nothing in the
 -- project and make no undo step. The kernel tells a listener of
 -- `scope.changed` at the end of the turn, and with no listener it calls no
--- Lua. Entering, leaving and `]z` are jumps: `<C-o>` comes back into the
+-- Lua. Entering, leaving and `)z` are jumps: `<C-o>` comes back into the
 -- scope and to the place (paw/keymap.tl).
 --
 -- In a scope with time, bars count from 1 at its start (`scopebars`); the
@@ -1508,7 +1508,7 @@ function M.sibling(n: integer): Scope, string
   return found
 end
 
---- Go to the scope `n` places beside the current one (`]z`, `3]z`, `[z`),
+--- Go to the scope `n` places beside the current one (`)z`, `3)z`, `(z`),
 --- in the same parent. A jump. Returns the scope.
 function M.next(n?: integer): Scope
   local s = M.current()
@@ -2041,7 +2041,7 @@ function M.under_cursor(): contracts.Description
     return {
       {text = "Scope  " .. s.name, style = "Title"},
       "  " .. M.describe(s),
-      {text = "  zw up one level · zW the song · ]z the next scope", style = "Dim"},
+      {text = "  zw up one level · zW the song · )z the next scope", style = "Dim"},
       "",
     }
   end

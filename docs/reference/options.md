@@ -27,7 +27,7 @@ An extension adds options of its own with `paw.option.define(name, default, spec
 | `paw.opt.grid` | `1` | The grid of the arrange view: where the cursor steps and what it snaps to. It is a number of beats, or text: a note value (`"1/8"`), a triplet (`"1/8t"`), `"bar"` for the bar lines, `"auto"` for the finest note value that is two columns wide or more at the zoom, `"frame"` for the frames of video, or a time (`"1s"`, `"500ms"`). The lines start again at each bar line. `:grid 1/8t` sets it. |
 | `paw.opt.note_grid` | `0.25` | The grid of the piano roll, with the same values as `grid`. With `"auto"`, the columns are those of the piano roll's window, so the keys, quantize and a new note use the grid that you see. |
 | `paw.opt.swing` | `50` | Swing in percent, from 50 to 75: every second line of the grid in a bar moves later. 50 is no swing, and 75 moves the line half a step. |
-| `paw.opt.phrase_rest` | `0.5` | A rest in the piano roll longer than this, in beats, ends a phrase, which sets the phrase that `ip`, `ap`, `(` and `)` use. |
+| `paw.opt.phrase_rest` | `0.5` | A rest in the piano roll longer than this, in beats, ends a phrase, which sets the phrase that `ip`, `ap`, `)f` and `(f` use. |
 | `paw.opt.snap` | `true` | The pointer puts things on the grid: a click goes to the grid line of its cell, a dragged clip moves by grid steps, and a dragged edge goes to the nearest line. Notes drawn in the piano roll go on its grid. Shift during a drag is off the grid. |
 | `paw.opt.ripple` | `false` | When `true`, deleting time closes the gap, and pasting moves the music after it. |
 | `paw.opt.clip_length` | `4` | The length of a new MIDI clip, in beats. |
@@ -78,7 +78,7 @@ The log also has a flight recorder. paw keeps the last 2000 events of the `debug
 | Option | Default | Effect |
 | --- | --- | --- |
 | `paw.opt.follow` | `true` | The view scrolls to keep the playhead in view. When playback stops with the cursor off screen, the view scrolls to show it. |
-| `paw.opt.jumpview` | `"left"` | Where a jump puts its target when the target is off screen or in the last quarter of the view. Jumps are `]'`, `]r`, `n`, `*`, `'` marks, `G`, `gg` and `@19\|`. `"left"` puts the target near the left edge, so what follows reads to its right. `"center"` puts it in the middle. A step with `h` `l` `w` `b` or `e` scrolls only as far as it needs. |
+| `paw.opt.jumpview` | `"left"` | Where a jump puts its target when the target is off screen or in the last quarter of the view. Jumps are `)'`, `)r`, `n`, `*`, `'` marks, `G`, `gg` and `@19\|`. `"left"` puts the target near the left edge, so what follows reads to its right. `"center"` puts it in the middle. A step with `h` `l` `w` `b` or `e` scrolls only as far as it needs. |
 | `paw.opt.jumpmargin` | `6` | The columns between the left edge and the target of a jump when `jumpview` is `"left"`. |
 | `paw.opt.count_in` | `0` | The bars that the metronome counts before a recording from a stop, 0 to 16. |
 | `paw.opt.pre_roll` | `0` | The bars that play before a punch in, when you record from a stop, 0 to 64. |

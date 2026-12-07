@@ -156,7 +156,7 @@ motion("$", function() view:go(master_stop()) end, "The master")
 motion("G", function() view:go(master_stop()) end, "The master")
 motion("gg", function() local stops = model().stops; view:go(stops and stops[1]) end, "The first node")
 motion(
-  "]w",
+  ")w",
   function()
     local lines = view:lines_of(here())
     if #lines > 0 then
@@ -166,7 +166,7 @@ motion(
   "The next wire of the node"
 )
 motion(
-  "[w",
+  "(w",
   function()
     local lines = view:lines_of(here())
     if #lines > 0 then
@@ -284,7 +284,7 @@ local function remove()
     if item and item.kind == "head" then
       return paw.notify(item.name .. " is the head of its part: delete the part in the arrange view", "warn")
     end
-    return paw.notify("no wire here: ]w puts the cursor on a wire", "warn")
+    return paw.notify("no wire here: )w puts the cursor on a wire", "warn")
   end
   local ok, message = graph.disconnect(line.from_end, line.to_end)
   if not ok and line.default then

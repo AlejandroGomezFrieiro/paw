@@ -131,7 +131,7 @@ with a dot in the step before.
 | `/snare` | goes to a piece by name |
 | `Enter` | adds a hit, or removes it. You hear a new hit |
 | `+` `-` (or `]` `[`) | harder and softer, by 16. A count multiplies |
-| `]g` `[g` | larger and smaller steps |
+| `z]` `z[` | larger and smaller steps |
 | `\3` | triplets, or straight again (as in the score) |
 | `&`, `3&` | repeats the bar of the cursor to the end of the clip, or three times |
 | `dd`, `x` | clears the row. Removes the hit |
@@ -149,7 +149,7 @@ with a dot in the step before.
 - Visual mode: `v` a time on every row, `Ctrl-v` a block, `V` full rows.
   Then `x`, `+` `-`, `gs`, `y`, `p`.
 - A set of hits: `v` then `m` on a hit makes a set of that hit, and `m` on
-  other hits adds them or takes them out. `Backspace`, `,`, `]m` and `[m`
+  other hits adds them or takes them out. `Backspace`, `,`, `)m` and `(m`
   change the set, and `x` and `+` `-` act on each hit in one undo step.
 - Registers, counts, `.` and macros work as in all views.
 

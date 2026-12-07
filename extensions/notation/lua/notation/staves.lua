@@ -7,9 +7,9 @@
 -- between staves is moving the cursor.
 --
 --   Ctrl-j Ctrl-k   a staff down, up (a grand staff's two, then the next instrument's)
---   ]] [[           the next, previous instrument (a grand staff is one)
---   ]s [s           the next, previous instrument in the same group
---   [{ ]}           the first, last instrument of the group (Strings, Woodwinds)
+--   )) ((           the next, previous instrument (a grand staff is one)
+--   )s (s           the next, previous instrument in the same group
+--   ({ )}           the first, last instrument of the group (Strings, Woodwinds)
 --
 -- A selection spans staves (`Ctrl-v` then `Ctrl-j`, `V` over staves
 -- takes them whole) and an operator acts on each staff's clip, one undo
@@ -819,27 +819,27 @@ local function smap(lhs, fn, desc, opts)
   keymap.set(lhs, fn, util.merge({ view = "notation", desc = desc }, opts or motion))
 end
 smap(
-  "]]",
+  "))",
   function(ctx) S.unit(1, ctx.count) end,
   "The next instrument's staff (a grand staff is one)",
   util.merge(motion, { jump = true })
 )
 smap(
-  "[[",
+  "((",
   function(ctx) S.unit(-1, ctx.count) end,
   "The previous instrument's staff",
   util.merge(motion, { jump = true })
 )
-smap("]s", function(ctx) S.sibling(1, ctx.count) end, "The next instrument in the same group")
-smap("[s", function(ctx) S.sibling(-1, ctx.count) end, "The previous instrument in the same group")
+smap(")s", function(ctx) S.sibling(1, ctx.count) end, "The next instrument in the same group")
+smap("(s", function(ctx) S.sibling(-1, ctx.count) end, "The previous instrument in the same group")
 smap(
-  "[{",
+  "({",
   function(ctx) S.edge(-1, ctx.count) end,
   "The first instrument of the group (again: of the group before)",
   util.merge(motion, { jump = true })
 )
 smap(
-  "]}",
+  ")}",
   function(ctx) S.edge(1, ctx.count) end,
   "The last instrument of the group (again: of the group after)",
   util.merge(motion, { jump = true })

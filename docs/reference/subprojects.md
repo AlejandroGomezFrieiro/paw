@@ -261,7 +261,7 @@ subproject. While a frozen block is stale, the status line says
 
 | Keys or command | Effect |
 | --- | --- |
-| `<Space>zw`, `:scope.write [name]` | Save the view of the window as a subproject, per part. One undo step. `.` then goes to the next view beside it, as `]z` does, and saves that one too. |
+| `<Space>zw`, `:scope.write [name]` | Save the view of the window as a subproject, per part. One undo step. `.` then goes to the next view beside it, as `)z` does, and saves that one too. |
 | `<Space>zW`, `:scope.write! [name]` | Save the view of the window as a subproject with its own row. One undo step. |
 | `:scope.write! [name] stems` | The same, with a stem row for each part when the parts played into more than one bus, so that each bus still gets its parts. |
 

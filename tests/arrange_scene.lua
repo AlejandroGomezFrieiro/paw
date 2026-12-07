@@ -401,17 +401,17 @@ test("a jump to a marker off screen puts it at the left margin, or in the middle
   paw.marks.add(200, { name = "far" })
   paw.marks.add(210, { name = "farther" })
   paw.opt.jumpview, paw.opt.jumpmargin = "left", 6
-  paw.keymap.feed("]'")
+  paw.keymap.feed(")'")
   redraw()
   near(view.scroll, 200 - 6 / 3, 0.01, "the marker 6 columns from the left edge")
-  paw.keymap.feed("]'")
+  paw.keymap.feed(")'")
   redraw()
   near(view.scroll, 200 - 2, 0.01, "a marker on screen does not scroll")
   paw.keymap.feed("0")
   redraw()
   eq(view.scroll, 0, "back at the start")
   paw.opt.jumpview = "center"
-  paw.keymap.feed("]'")
+  paw.keymap.feed(")'")
   redraw()
   near(view.scroll + view.geometry.span / 2, 200, 0.01, "in the middle")
   paw.keymap.feed("zs")
@@ -447,7 +447,7 @@ test("a jump just past the right edge aligns the target at the left margin; a st
   local span = view.geometry.span
   local edge = math.ceil(span - 1 / 3) + 2
   paw.marks.add(edge, { name = "just past" })
-  paw.keymap.feed("]'")
+  paw.keymap.feed(")'")
   redraw()
   near(view.scroll, edge - 2, 0.01, "2 beats past the edge: at the left margin")
   paw.keymap.feed("<Esc>0")

@@ -420,7 +420,7 @@ function M.phrase_motion(view, dir, count)
   v.grid.set(pitch, beat)
 end
 
--- The vocal editor's phrases; the piano roll has paw's own (`ip`, `(` `)`).
+-- The vocal editor's phrases; the piano roll has paw's own (`ip`, `)f` `(f`).
 for _, view in ipairs({ "utau" }) do
   local function object(lhs, fn, desc) keymap.textobject(lhs, fn, { view = view, desc = desc }) end
   object(
@@ -430,12 +430,12 @@ for _, view in ipairs({ "utau" }) do
   )
   object("ap", function(ctx) return M.phrase_region(view, ctx.count, true) end, "The phrase and the rest after it")
   keymap.set(
-    ")",
+    ")f",
     function(ctx) M.phrase_motion(view, 1, ctx.count) end,
     { view = view, motion = true, jump = true, desc = "Next phrase" }
   )
   keymap.set(
-    "(",
+    "(f",
     function(ctx) M.phrase_motion(view, -1, ctx.count) end,
     { view = view, motion = true, jump = true, desc = "Start of this phrase, or the previous one" }
   )

@@ -30,7 +30,7 @@ The keys of the devices view work as the keys of Vim work on text. A node is a d
 | `^` `$` | Go to the first and the last node of the branch. |
 | `0` `e` | Go to the split at the start of the branch, and to the last device of the branch. |
 | `%` | Goes from a split to its last node, and back. |
-| `[(` `])` | Go to the split or rack around the cursor, and to its last node. |
+| `({` `)}` | Go to the split or rack around the cursor, and to its last node. |
 | `za` `zo` `zc` | Fold or open the split or the rack under the cursor, or around it. |
 | `zR` `zM` | Open or fold all the splits and racks. |
 | `zn{motion}` `znn` | Enters the split or the rack, so that the window shows only its inside. |
@@ -218,7 +218,7 @@ The row of the inspector and the cursor of the devices view go together. When th
 | `gM` | Makes the parameter a macro of the container of the device, linked in full. |
 | `c` | On the row of a device: chooses a preset. |
 | `ge` | Shows the window of the plugin. |
-| `[p` `]p` | Step through the presets. |
+| `(p` `)p` | Step through the presets. |
 | `<Space>dw` | Saves a preset. |
 | `<Space>dW` | Makes the preset the default of the device. |
 | `dd` | Cuts a device. On a parameter, sets it to its default. |

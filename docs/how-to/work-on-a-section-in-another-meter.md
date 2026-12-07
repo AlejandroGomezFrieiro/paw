@@ -43,8 +43,8 @@ eight bars of 6/8 and not eight bars of 4/4.
    `3|` goes to bar 3 of the bridge, which is bar 19 of the song. To name
    a bar of the song, put `@` before it, for example `@19|`.
 3. Press `K` to see the path, the bars and the meter of the bridge again.
-4. Press `]z` to go to the next region of the song in the same window,
-   and `[z` to come back to the bridge.
+4. Press `)z` to go to the next region of the song in the same window,
+   and `(z` to come back to the bridge.
 5. Press `zw` to return to the whole song.
 
 The meter is part of the song, so the bridge plays in 6/8 in the song

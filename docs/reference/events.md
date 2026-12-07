@@ -23,7 +23,7 @@ Every event of paw is listed below, with the payload that its handler gets.
 - paw calculates `edit.before`, `edit.after`, `view.opened` and `view.closed` at the end of each turn, and it sends `key.pre`, `undo` and `redo` when they occur.
 - paw sends those seven events only when a handler listens to them by name or by family, so `paw.on("*")` alone does not get them.
 - paw sends the change events of the kernel, such as `clip.changed`, to a handler of their name, of their family or of `*`. With no such handler, paw makes no payload for them. The `changes` event gives the same changes to one handler as one list.
-- `cursor.moved`, `view.scrolled`, `scope.changed` and `selection.changed` follow the same rule. paw keeps the cursor, the scroll, the scope and the selection of each seat and window itself. At the end of the turn, it sends one event for each seat whose cursor moved or whose selection changed, for each window that scrolled and for each window that shows another scope. With no handler, a move of the cursor or of the selection, or a key such as `]z`, runs no Lua for the event. A scroll that drawing the screen makes arrives at the end of the next turn.
+- `cursor.moved`, `view.scrolled`, `scope.changed` and `selection.changed` follow the same rule. paw keeps the cursor, the scroll, the scope and the selection of each seat and window itself. At the end of the turn, it sends one event for each seat whose cursor moved or whose selection changed, for each window that scrolled and for each window that shows another scope. With no handler, a move of the cursor or of the selection, or a key such as `)z`, runs no Lua for the event. A scroll that drawing the screen makes arrives at the end of the next turn.
 
 ## Every event
 
