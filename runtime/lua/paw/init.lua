@@ -419,11 +419,31 @@ function K.exit() paw.emit(events.exit, {}) end
 --- heap is full (`paw.limit.reserve`): `:w` and `:q` stay. Lua draws no
 --- frame then, so the kernel draws the prompt on the command row. While
 --- the heap is full, `:` opens the command line over another grabber (a
---- menu, `:step.learn`), which ends.
+--- menu, `:step.learn`): it gets `<Esc>` first, so that its owner ends it.
 local function cmdline() return require("paw.views.cmdline") end
+
+--- Give `<Esc>` to each grabber that is not the command line's, while
+--- that ends it, then drop one that stays.
+local function end_grabbers()
+  for _ = 1, 8 do
+    local grabber = paw.ui.grabber
+    if not grabber or cmdline().grabbing() then return end
+    grabber("<Esc>")
+    if paw.ui.grabber == grabber then break end
+  end
+  if paw.ui.grabber and not cmdline().grabbing() then paw.ui.grabber = nil end
+end
+
 local typed_in_reserve = paw.limit.reserve(function(key)
-  if key == ":" and paw.ui.grabber and not cmdline().grabbing() then paw.ui.grabber = nil end
+  if key == ":" then end_grabbers() end
   paw.keymap.dispatch(key)
+  if paw.limit.full() then cmdline().describe_for_kernel() end
+end)
+
+--- A paste into the command line runs while the Lua heap is full, as its
+--- keys do: a path can go into `:w `.
+local pasted_in_reserve = paw.limit.reserve(function(text, pasted)
+  paw.ui.grabber(text, pasted)
   if paw.limit.full() then cmdline().describe_for_kernel() end
 end)
 --- When the Lua heap gets full, the kernel draws the command row: an open
@@ -463,7 +483,9 @@ function K.replay(keys)
 end
 
 function K.paste(text)
-  if paw.ui.grabber then paw.limit.typed("pasting", paw.ui.grabber, text, true) end
+  if paw.ui.grabber then
+    paw.limit.typed("pasting", cmdline().grabbing() and pasted_in_reserve or paw.ui.grabber, text, true)
+  end
 end
 
 function K.mouse(event)

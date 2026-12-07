@@ -244,7 +244,7 @@ function M.run<C is Context>(name: string, args?: Args, ctx?: C): Result
       before = api.undo_current()
     end
   end
-  local refused = paw.limit.refused(spec.run as function, true)
+  local refused = paw.limit.refused(spec.run as function, paw.limit.of_input())
   if refused then
     error(refused, 0)
   end

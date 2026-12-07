@@ -323,7 +323,7 @@ paw stops Lua code that takes the memory of Lua past `paw.opt.lua_memory` (1024 
 - After the first stop, Lua can use a little more memory and no further until the memory is under the cap again: 64 MiB, or a quarter of a cap under 256 MiB. Later stops give no more.
 - When the memory passes the cap, the next key, command, event handler or timer first runs the collector. When the data that Lua keeps stays over the cap, the Lua heap is full, and the message row says so:
   - paw keeps the screen as it was and draws only the status row and the message row. Views and status components do not run.
-  - Only `:`, the command line, `:w`, `:wa`, `:wq`, `:x`, `:q` and `:q!` run, with the event handlers and hooks that they start, for example those of a save. `:` opens the command line also over a menu or `:step.learn`, which then ends. The message row shows the prompt as you type it. The command line does not complete or preview as you type, but `<Tab>` still completes.
+  - Only `:`, the command line, `:w`, `:wa`, `:wq`, `:x`, `:q` and `:q!` run, with the event handlers and hooks that they start, for example those of a save. `:` opens the command line also over a menu or `:step.learn`: it gives them `Esc` first, so they end. A paste goes into the open command line. The message row shows the prompt as you type it. The command line does not complete or preview as you type, but `<Tab>` still completes.
   - Each other key, click or paste shows on the message row again that the heap is full. Other commands, event handlers and hooks do not run.
   - A timer of `paw.defer` waits, and runs when the heap is no longer full. So does the next slice of a job of `paw.slices`. A timer of `paw.every` skips its ticks until then.
 - Save the project and quit.

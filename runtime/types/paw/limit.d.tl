@@ -12,6 +12,7 @@ local record M
   REFUSED: string
   when_full: function()
   cycles: integer
+  of_input: function(): boolean
   slow: {Slow}
   reserve: function<F>(fn: F): F
   full: function(): boolean

@@ -118,6 +118,7 @@ local record M
   --- draws with no Lua: paw/init.lua describes the command row there.
   when_full: function()
   cycles: integer
+  of_input: function(): boolean
   --- Each callback that went over the budget, once for each name, in the
   --- order of the first time (`paw.opt.budget_ms`).
   slow: {Slow}
@@ -211,6 +212,8 @@ local reserved: {function: boolean} = setmetatable({}, {__mode = "k"})
 local swept = false
 --- The start that comes now is of a key (`typed`).
 local by_key = false
+--- The outermost callback that runs is of user input (`typed`).
+local of_input = false
 --- The most full cycles of the collector that a start runs. LuaJIT keeps
 --- the buffer of a large call of C (`string.rep`), and each cycle gives
 --- back only half of it.
@@ -263,6 +266,9 @@ end
 function M.refused(fn: function, typed?: boolean): string
   local key = typed or by_key
   by_key = false
+  if not current() then
+    of_input = key == true
+  end
   if not api.lua_heap_over() then
     swept = false
     return nil
@@ -361,6 +367,12 @@ function M.guard<A, R>(name: string, fn: function(A...): (R...), ...: A): boolea
   local t0, p0 = api.real_ms(), paused
   return (finish as function(string, function, boolean, number, number, boolean, R...): (boolean, R...))(
     name, fn as function, saved, t0, p0, guarded(name, fn, ...))
+end
+
+--- Whether the outermost callback that runs is of user input: a key, an
+--- operator, a macro, a paste or a click (`typed`).
+function M.of_input(): boolean
+  return of_input
 end
 
 --- Call `fn(...)` as `guard` does, for a key or other input of the user:

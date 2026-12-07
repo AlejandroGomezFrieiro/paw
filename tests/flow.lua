@@ -875,7 +875,6 @@ test("a full Lua heap: a key that :step.learn waits for is refused with the mess
   start()
   uncap_heap_after()
   paw.step.learn(paw.step.actions()[1])
-  T.after(function() paw.step.learn_cancel() end)
   fill_heap()
   api.message_clear()
   T.input("x")
@@ -884,9 +883,34 @@ test("a full Lua heap: a key that :step.learn waits for is refused with the mess
     true,
     "the key is refused, and the row says that the heap is full"
   )
+  T.input(":")
+  eq(paw.step.learning, nil, ":step.learn ends at :")
   local path = T.scratch .. "/heap-learn"
-  T.input(":w " .. path .. "<CR>")
+  T.input("w " .. path .. "<CR>")
   eq(api.project_get().path, path .. "/project.toml", ":w saves")
+end)
+
+test("a full Lua heap: : closes an open menu, and :w saves", function()
+  start()
+  uncap_heap_after()
+  require("paw.menu").open({ { label = "zz", run = function() end } })
+  fill_heap()
+  T.input(":")
+  eq(paw.ui.menu_open(), false, "the menu closes at :")
+  local path = T.scratch .. "/heap-menu"
+  T.input("w " .. path .. "<CR>")
+  eq(api.project_get().path, path .. "/project.toml", ":w saves")
+end)
+
+test("a full Lua heap: a paste goes into the command line", function()
+  start()
+  uncap_heap_after()
+  fill_heap()
+  local path = T.scratch .. "/heap-paste"
+  T.input(":w ")
+  paw._kernel.paste(path)
+  T.input("<CR>")
+  eq(api.project_get().path, path .. "/project.toml", ":w saves the pasted path")
 end)
 
 --- The keys of `paw.timers.waiting` that wait for a tick of the scene.

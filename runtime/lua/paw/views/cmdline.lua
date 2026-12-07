@@ -93,6 +93,8 @@ local function redraw()
   api.ui_redraw()
 end
 
+--- A key or a paste in the prompt. The list of completions follows what
+--- is typed, while the Lua heap is not full: `<Tab>` still completes then.
 local function on_key(key, pasted)
   local a = active
   -- Text a prompt came with is selected: the first key typed replaces it, a
@@ -207,8 +209,6 @@ local function on_key(key, pasted)
   end
   if not keep_matches then
     a.matches = nil
-    -- The list follows what is typed, once there is something typed, and
-    -- while the Lua heap is not full: <Tab> still completes then.
     if a.complete and #a.chars > 0 and key ~= "<Up>" and key ~= "<Down>" and not paw.limit.full() then refresh() end
   end
   preview(text())
