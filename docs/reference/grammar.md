@@ -201,7 +201,7 @@ A selection of `v` or `Ctrl-v` includes the cell under the cursor, in the same w
 | `p` | Pastes after the clip or note under the cursor. Parts go below. |
 | `P` | Pastes at the cursor. Parts go above. |
 | `3p` | Pastes three times, one after the other. A next `p` continues from the last one. |
-| `"a` | Names register `a` for the next command (`"ayy`, `"ap`). |
+| `"a` | Names register `a` for the next command (`"ayy`, `"ap`). `"A` adds to register `a`. |
 | `"_` | The register that keeps nothing. |
 | `"0` | The register of the last copy. |
 | `:registers` | Shows the registers. A register of a selection of several ranges shows its count of pieces, how many beats they span, and the clips or notes in them: `pieces  2 pieces over 12 beats, 2 clips`. |

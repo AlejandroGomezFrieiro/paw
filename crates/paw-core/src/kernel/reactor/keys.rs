@@ -1,5 +1,9 @@
 //! A key that a terminal sent: the kernel takes it when its keymap can
 //! (`crate::keymap`), else Lua takes it (`K.key` in paw/init.lua).
+//!
+//! A macro (`@a`) and `.` type their keys again through the same path. A
+//! key that the kernel cannot take gives it and the keys after it to Lua
+//! (`K.replay`), which types them inside the command that runs.
 
 use std::rc::Rc;
 
@@ -7,14 +11,39 @@ use mlua::{Function, Table};
 
 use super::Reactor;
 use crate::api::{self, Entry, Operation};
-use crate::keymap::{Binding, Fed, Target, Typing};
+use crate::keymap::{Binding, Done, Fed, Grammar, Level, RegisterCommand, Said, Target, Typing, Undo};
 use crate::view_state::SeatId;
 
 /// A key that a listener of `key.pre` must hear goes to Lua.
 const KEY_PRE: &str = "key.pre";
 
+/// How many macros and runs of `.` can run inside each other.
+const MAX_DEPTH: u32 = 40;
+
+/// How many keys one `@` with its count can type.
+const MAX_PLAYED: usize = 100_000;
+
+/// Where a key comes from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Source {
+    /// The seat typed it.
+    Typed,
+    /// A macro or `.` types it again, `depth` runs deep.
+    Replayed { depth: u32 },
+}
+
+/// Who takes a key.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Taken {
+    /// The kernel took it.
+    Kernel,
+    /// The kernel cannot take it: Lua does.
+    Lua,
+}
+
 impl Reactor<'_> {
-    /// Take the key `key` in the kernel, or give it to Lua.
+    /// Take the key `key` in the kernel, or give it to Lua. A key that the
+    /// kernel takes while a macro records goes into the macro.
     pub(super) fn key(&self, key: String) -> mlua::Result<()> {
         let seat = self.shared.view_state.borrow().seat();
         if self.shared.view_state.borrow().listens(KEY_PRE) {
@@ -23,62 +52,169 @@ impl Reactor<'_> {
         if self.picker_reads(seat, &key)? {
             return Ok(());
         }
+        let recording = self.shared.keymap.borrow_mut().seats.registers(seat).recording().is_some();
+        match self.take(seat, &key, Source::Typed)? {
+            Taken::Kernel if recording => {
+                self.shared.keymap.borrow_mut().seats.registers(seat).typed(&key);
+                Ok(())
+            }
+            Taken::Kernel => Ok(()),
+            Taken::Lua => self.to_lua(seat, key),
+        }
+    }
+
+    /// Take the key `key` of `seat` in the kernel, or say that Lua takes it.
+    fn take(&self, seat: SeatId, key: &str, source: Source) -> mlua::Result<Taken> {
         let now = self.shared.clock.now().as_ms();
-        let fed = self.shared.keymap.borrow_mut().feed(seat, &key, now);
+        let fed = self.shared.keymap.borrow_mut().feed(seat, key, now);
         match fed {
-            Fed::Lua => self.to_lua(seat, key),
+            Fed::Lua => Ok(Taken::Lua),
             Fed::Waits { hint, draws_all } => {
                 if let Some(delay) = hint {
                     self.redraw_after(delay + 1.0)?;
                 }
                 self.frame_of_wait(draws_all);
-                Ok(())
+                Ok(Taken::Kernel)
             }
             Fed::Dropped { draws_all } => {
                 self.frame_of_wait(draws_all);
-                Ok(())
+                Ok(Taken::Kernel)
             }
             Fed::Runs { action, binding } => {
-                if api::run_action(self.shared, action, binding.jump) {
-                    let typed = self.shared.keymap.borrow_mut().seats.ran(seat);
-                    self.ran(&binding, &typed, &key);
-                    Ok(())
-                } else {
-                    self.to_lua(seat, key)
+                if !api::run_action(self.shared, action, binding.jump) {
+                    return Ok(Taken::Lua);
                 }
+                let typed = self.shared.keymap.borrow_mut().seats.ran(seat);
+                self.ran(&binding, &typed, key, source);
+                Ok(Taken::Kernel)
             }
-            Fed::Operates { operator, target } => self.operate(seat, &operator, &target, key),
+            Fed::Operates { operator, target } => self.operate(seat, &operator, &target, key, source),
+            Fed::Register { command, binding, name } => self.register_command(seat, command, &binding, name.as_deref(), key, source),
         }
     }
 
     /// Run the operator `operator` on the region that `target` gives after
-    /// the keys that wait and the last key `key`: in the kernel, in Lua with
-    /// the region, or as a key of Lua when the kernel finds no region.
-    fn operate(&self, seat: SeatId, operator: &Rc<Binding>, target: &Target, key: String) -> mlua::Result<()> {
+    /// the keys that wait and the last key `key`: in the kernel, or in Lua
+    /// with the region. Lua takes the key when the kernel finds no region.
+    fn operate(&self, seat: SeatId, operator: &Rc<Binding>, target: &Target, key: &str, source: Source) -> mlua::Result<Taken> {
         let typing = self.shared.keymap.borrow().seats.typing(seat).cloned().unwrap_or_default();
-        let operation = api::operate(self.shared, operator, target, &typing, &key);
+        let operation = api::operate(self.shared, operator, target, &typing, key);
         if operation == Operation::Key {
-            return self.to_lua(seat, key);
+            return Ok(Taken::Lua);
         }
         let typed = self.shared.keymap.borrow_mut().seats.ran(seat);
         match operation {
             Operation::Done(done) => {
-                self.ran(operator, &typed, &key);
+                self.ran(operator, &typed, key, source);
                 self.shared.keymap.borrow_mut().seats.done(seat, done);
-                Ok(())
             }
             Operation::Lua(operate) => {
                 self.give_to_lua(seat);
                 let request = api::to_lua(self.lua, &operate)?;
                 self.call::<()>(Entry::Operator, request)?;
-                self.shared.session.borrow_mut().doc.undo_keys(typed.typed(&key));
-                Ok(())
+                if source == Source::Typed {
+                    self.shared.session.borrow_mut().doc.undo_keys(typed.typed(key));
+                }
             }
-            Operation::Nothing | Operation::Key => {
+            Operation::Nothing | Operation::Key => api::ask_redraw(self.shared),
+        }
+        Ok(Taken::Kernel)
+    }
+
+    /// Run a command of the registers: `q` with the register `name`
+    /// starts a recording and `q` alone ends it, `@` with `name` types the
+    /// keys of a macro again, and `.` types the keys of the last change
+    /// again. Lua takes the key when the kernel cannot run the command:
+    /// `q:`, `@:`, a register with no macro, a change of a set.
+    fn register_command(
+        &self,
+        seat: SeatId,
+        command: RegisterCommand,
+        binding: &Rc<Binding>,
+        name: Option<&str>,
+        key: &str,
+        source: Source,
+    ) -> mlua::Result<Taken> {
+        match (command, name) {
+            (RegisterCommand::Record, None) => {
+                let stopped = self.shared.keymap.borrow_mut().seats.registers(seat).stop();
+                self.shared.keymap.borrow_mut().seats.ran(seat);
+                if let Some(name) = stopped {
+                    self.said(seat, format!("recorded @{name}"), Level::Info);
+                }
                 api::ask_redraw(self.shared);
-                Ok(())
+                Ok(Taken::Kernel)
+            }
+            (RegisterCommand::Record, Some(name)) => {
+                if !self.shared.keymap.borrow_mut().seats.registers(seat).record(name) {
+                    return Ok(Taken::Lua);
+                }
+                let typed = self.shared.keymap.borrow_mut().seats.ran(seat);
+                self.ran(binding, &typed, key, source);
+                Ok(Taken::Kernel)
+            }
+            (RegisterCommand::Play, Some(name)) => {
+                let plays = name == "@" || name.bytes().all(|byte| byte.is_ascii_alphabetic());
+                let found = if plays { self.shared.keymap.borrow_mut().seats.registers(seat).macro_keys(name) } else { None };
+                let Some((text, _)) = found else { return Ok(Taken::Lua) };
+                let typed = self.shared.keymap.borrow_mut().seats.ran(seat);
+                let keys = self.shared.keymap.borrow().bindings.parse(&text);
+                let times = usize::try_from(typed.count.unwrap_or(1)).unwrap_or(usize::MAX);
+                if keys.len().saturating_mul(times) > MAX_PLAYED {
+                    self.said(seat, format!("@{name} {times} times types more than {MAX_PLAYED} keys: give a smaller count"), Level::Error);
+                    api::ask_redraw(self.shared);
+                    return Ok(Taken::Kernel);
+                }
+                self.replay(seat, &keys, times, source)?;
+                self.ran(binding, &typed, key, source);
+                Ok(Taken::Kernel)
+            }
+            (RegisterCommand::Repeat, _) => {
+                let count = self.shared.keymap.borrow().seats.typing(seat).and_then(|typing| typing.count);
+                let keys = self.shared.keymap.borrow_mut().seats.registers(seat).repeat_keys(count);
+                let Some(keys) = keys else { return Ok(Taken::Lua) };
+                let typed = self.shared.keymap.borrow_mut().seats.ran(seat);
+                self.shared.keymap.borrow_mut().seats.registers(seat).repeating(true);
+                let replayed = self.replay(seat, &keys, 1, source);
+                self.shared.keymap.borrow_mut().seats.registers(seat).repeating(false);
+                replayed?;
+                self.ran(binding, &typed, key, source);
+                Ok(Taken::Kernel)
+            }
+            (RegisterCommand::Play, None) => Ok(Taken::Lua),
+        }
+    }
+
+    /// Type `keys` again `times` times for `seat`, one run deeper than
+    /// `source`. From the first key that the kernel cannot take, Lua types
+    /// the keys that are left.
+    fn replay(&self, seat: SeatId, keys: &[String], times: usize, source: Source) -> mlua::Result<()> {
+        let depth = match source {
+            Source::Typed => 1,
+            Source::Replayed { depth } => depth + 1,
+        };
+        if depth > MAX_DEPTH {
+            self.said(seat, "a macro is running itself without end".to_owned(), Level::Error);
+            return Ok(());
+        }
+        for time in 0..times {
+            for (index, key) in keys.iter().enumerate() {
+                if self.take(seat, key, Source::Replayed { depth })? == Taken::Lua {
+                    self.give_to_lua(seat);
+                    let left = times - time - 1;
+                    let rest: Vec<String> = keys[index..].iter().chain(keys.iter().cycle().take(keys.len() * left)).cloned().collect();
+                    return self.call::<()>(Entry::Replay, rest);
+                }
             }
         }
+        Ok(())
+    }
+
+    /// A command of `seat` that the kernel ran says `text` at the end of
+    /// the turn.
+    fn said(&self, seat: SeatId, text: String, level: Level) {
+        let done = Done { message: Some(Said { text, level }), ..Done::default() };
+        self.shared.keymap.borrow_mut().seats.done(seat, done);
     }
 
     /// Give `key` to Lua (`K.key`): the seat takes no more input in the
@@ -100,15 +236,21 @@ impl Reactor<'_> {
 
     /// The undo step, the log and the frame of a binding that the kernel
     /// ran after the keys `typed`, as `paw.keymap` gives them to a key that
-    /// Lua runs.
-    fn ran(&self, binding: &Rc<Binding>, typed: &Typing, key: &str) {
+    /// Lua runs. A key that a macro or `.` types again names the step only
+    /// when no key before it in the run named it, and the step keeps the
+    /// keys that the seat typed.
+    fn ran(&self, binding: &Rc<Binding>, typed: &Typing, key: &str, source: Source) {
         {
             let mut session = self.shared.session.borrow_mut();
-            if binding.joins.undo == crate::keymap::Undo::Own && binding.grammar != crate::keymap::Grammar::Operator {
-                session.doc.undo_label(None);
+            if binding.joins.undo == Undo::Own && binding.grammar != Grammar::Operator {
+                if source == Source::Typed {
+                    session.doc.undo_label(None);
+                }
                 session.doc.undo_label(binding.desc.clone());
             }
-            session.doc.undo_keys(typed.typed(key));
+            if source == Source::Typed {
+                session.doc.undo_keys(typed.typed(key));
+            }
         }
         if let Some(line) = &binding.log {
             self.shared.log(tracing::Level::DEBUG, line.clone());

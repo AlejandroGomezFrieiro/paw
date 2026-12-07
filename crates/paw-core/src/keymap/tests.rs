@@ -105,6 +105,9 @@ fn fed_keymap() -> Keymap {
         map.bindings.put(Mode::Operator, "global", Origin::Default, of_grammar(id, written, command, Grammar::Motion));
     }
     map.bindings.put(Mode::Operator, "global", Origin::Default, of_grammar(6, "i w", None, Grammar::Object));
+    for (id, written, command) in [(7, "q", "macro.record"), (8, "@", "macro.play"), (9, ".", "change.repeat")] {
+        map.bindings.put(Mode::Normal, "global", Origin::Default, binding(id, written, Some(command)));
+    }
     map.seats.set_native(SEAT, Some(native(&[1, 2], None)));
     map
 }
@@ -130,6 +133,10 @@ fn feed_all(map: &mut Keymap, typed: &[&str]) -> Vec<String> {
                     Target::Lua(binding) => format!("lua {}", binding.id),
                 };
                 format!("operator {} on {target} {:?} after {:?}", operator.id, typed.times(), typed.keys_typed(key))
+            }
+            Fed::Register { command, name, .. } => {
+                let typed = map.seats.ran(SEAT);
+                format!("{command:?} {name:?} {:?}", typed.count)
             }
         })
         .collect()
@@ -161,7 +168,7 @@ fn a_key_goes_to_the_kernel_or_to_lua_by_the_keys_that_wait() {
             &["wait", "lua"],
             Some((vec![], Some(2), Some(500.0))),
         ),
-        ("a register is for Lua", &["\""], &["lua"], None),
+        ("a register name that is not one waits for nothing", &["\"", "!"], &["wait", "drop"], None),
         (
             "a key with no binding after a wait leaves the keys for Lua",
             &["g", "q"],
@@ -252,8 +259,14 @@ fn a_move_by_rows_goes_back_to_the_tick_that_the_last_move_of_time_asked_for() {
 
 #[test]
 fn an_operator_waits_in_the_kernel_for_its_region() {
-    let cases: [Typed; 6] = [
+    let cases: [Typed; 7] = [
         ("the key again gives whole rows", &["d", "d"], &["wait", "operator 4 on rows None after [\"d\", \"d\"]"], None),
+        (
+            "a register goes first in the keys of the command",
+            &["2", "\"", "a", "d", "d"],
+            &["wait", "wait", "wait", "wait", "operator 4 on rows Some(2) after [\"\\\"\", \"a\", \"2\", \"d\", \"d\"]"],
+            None,
+        ),
         (
             "the counts before and after multiply",
             &["2", "d", "3", "j"],
@@ -279,4 +292,134 @@ fn lua_goes_on_from_the_operator_that_waits() {
     let typing = map.seats.take_typing(SEAT).expect("the operator waits for Lua");
     let waiting = typing.operator.expect("an operator");
     assert_eq!((waiting.id, waiting.count, waiting.keys), (4, Some(2), keys("d")));
+}
+
+#[test]
+fn a_command_of_the_registers_waits_in_the_kernel_for_the_name_of_its_register() {
+    let cases: [Typed; 5] = [
+        ("q waits for the register to record into", &["q", "a"], &["wait", "Record Some(\"a\") None"], None),
+        ("@ takes its count and its register", &["3", "@", "a"], &["wait", "wait", "Play Some(\"a\") Some(3)"], None),
+        ("@@ names the last macro", &["@", "@"], &["wait", "Play Some(\"@\") None"], None),
+        (". runs at once", &["2", "."], &["wait", "Repeat None Some(2)"], None),
+        ("Esc drops the q that waits", &["q", "<Esc>"], &["wait", "drop"], None),
+    ];
+    for (name, typed, want, left_want) in cases {
+        let mut map = fed_keymap();
+        assert_eq!(feed_all(&mut map, typed), want, "{name}");
+        assert_eq!(left(&mut map), left_want, "{name}: what Lua goes on from");
+    }
+}
+
+#[test]
+fn q_ends_the_macro_that_records_with_no_name_after_it() {
+    let mut map = fed_keymap();
+    map.seats.registers(SEAT).record("a");
+    assert_eq!(feed_all(&mut map, &["q"]), ["Record None None"]);
+}
+
+#[test]
+fn lua_goes_on_from_a_binding_that_waits_for_a_register() {
+    let mut map = fed_keymap();
+    assert_eq!(feed_all(&mut map, &["\"", "b", "@"]), ["wait", "wait", "wait"]);
+    let typing = map.seats.take_typing(SEAT).expect("@ waits for Lua");
+    assert_eq!((typing.register, typing.keys), (Some("b".to_owned()), keys("@")));
+}
+
+/// A case of a register: its name, the register named, a yank or not, and
+/// whether each register holds the value after it.
+type Filled<'a> = (&'a str, Option<&'a str>, bool, &'a [(&'a str, bool)]);
+
+#[test]
+fn a_register_holds_what_a_command_put_in_it_by_the_rules_of_vim() {
+    let parts = json!({ "kind": "parts" });
+    let cases: [Filled; 5] = [
+        ("a yank fills the unnamed register and 0", None, true, &[("\"", true), ("0", true), ("a", false)]),
+        ("a delete leaves 0 as it was", None, false, &[("\"", true), ("0", false)]),
+        ("a named yank fills its register and not 0", Some("a"), true, &[("\"", true), ("a", true), ("0", false)]),
+        ("a capital fills the register of its small letter", Some("A"), false, &[("a", true), ("A", false)]),
+        ("_ discards", Some("_"), true, &[("\"", false), ("_", false)]),
+    ];
+    for (name, register, yank, holds) in cases {
+        let mut registers = Registers::default();
+        registers.set(parts.clone(), register, yank);
+        for &(which, filled) in holds {
+            assert_eq!(registers.all().contains_key(which), filled, "{name}: the register {which}");
+        }
+    }
+}
+
+#[test]
+fn a_macro_holds_the_keys_typed_while_it_recorded_and_at_at_plays_the_last_one() {
+    let mut registers = Registers::default();
+    assert!(!registers.record("1"), "a macro goes in a register named by a letter");
+    assert!(registers.record("Q"), "a capital records into its small letter");
+    for key in ["j", "<C-a>"] {
+        registers.typed(key);
+    }
+    assert_eq!(registers.stop(), Some("q".to_owned()));
+    assert_eq!(registers.get(Some("q")), Some(&json!({ "kind": "keys", "keys": "j<C-a>" })));
+    assert_eq!(registers.macro_keys("@"), None, "no macro played yet");
+    assert_eq!(registers.macro_keys("q"), Some(("j<C-a>".to_owned(), "q".to_owned())));
+    assert_eq!(registers.macro_keys("@"), Some(("j<C-a>".to_owned(), "q".to_owned())), "@@ plays q again");
+    registers.record("Q");
+    registers.typed("k");
+    registers.stop();
+    assert_eq!(registers.get(Some("q")), Some(&json!({ "kind": "keys", "keys": "j<C-a>k" })), "qQ adds to the macro");
+}
+
+#[test]
+fn a_capital_adds_to_the_register_of_its_small_letter() {
+    let cases = [
+        ("a list goes after the list", json!({ "kind": "parts", "parts": [1] }), json!({ "kind": "parts", "parts": [2] }), json!({ "kind": "parts", "parts": [1, 2] })),
+        ("a text goes after the text", json!({ "kind": "keys", "keys": "j" }), json!({ "kind": "keys", "keys": "k" }), json!({ "kind": "keys", "keys": "jk" })),
+        ("a value of another kind takes the place", json!({ "kind": "range", "rows": [1] }), json!({ "kind": "parts", "parts": [2] }), json!({ "kind": "parts", "parts": [2] })),
+    ];
+    for (name, first, added, want) in cases {
+        let mut registers = Registers::default();
+        registers.set(first, Some("a"), true);
+        registers.set(added, Some("A"), true);
+        assert_eq!((registers.get(Some("a")), registers.get(None)), (Some(&want), Some(&want)), "{name}");
+    }
+}
+
+#[test]
+fn dot_types_the_keys_of_the_change_with_the_count_given_to_it() {
+    let cases: [(&str, &str, Option<u32>, &str); 4] = [
+        ("no count keeps the keys", "d d", None, "d d"),
+        ("a count goes before the keys", "d d", Some(3), "3 d d"),
+        ("a count replaces the count typed first", "1 2 d j", Some(4), "4 d j"),
+        ("a count goes after the register", "\" a d d", Some(2), "\" a 2 d d"),
+    ];
+    for (name, typed, count, want) in cases {
+        let mut registers = Registers::default();
+        registers.set_change(Change::Keys { keys: keys(typed) });
+        assert_eq!(registers.repeat_keys(count), Some(keys(want)), "{name}");
+    }
+}
+
+#[test]
+fn a_change_that_a_run_of_dot_makes_does_not_replace_the_change_it_repeats() {
+    let mut registers = Registers::default();
+    registers.set_change(Change::Keys { keys: keys("d d") });
+    registers.repeating(true);
+    registers.set_change(Change::Keys { keys: keys("3 d d") });
+    registers.repeating(false);
+    assert_eq!(registers.repeat_keys(None), Some(keys("d d")));
+}
+
+#[test]
+fn the_keys_of_a_text_are_split_as_paw_keymap_parse_splits_them() {
+    let cases = [
+        ("jj", "j j"),
+        ("<C-a>x", "<C-a> x"),
+        ("<C-]>", "<C-]>"),
+        ("a b", "a <Space> b"),
+        ("<lt>", "<lt>"),
+        ("<x", "< x"),
+        ("é<Esc>", "é <Esc>"),
+    ];
+    for (text, want) in cases {
+        assert_eq!(split_keys(text), keys(want), "{text}");
+    }
+    assert_eq!(Bindings::default().parse("<leader>x"), keys("<Space> x"), "a leader is the keys of its option");
 }

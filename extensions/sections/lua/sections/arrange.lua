@@ -196,7 +196,8 @@ end
 
 --- A stretch of every part as a register value. It is an ordinary "range"
 --- that `p` and `P` can paste from the first part, with automation and the
---- sections in it added for `insert`.
+--- sections in it added for `insert`. `lanes` is a list from the master
+--- (row 0) at 1, so that a register keeps it.
 function M.yank_range(from, to)
   local value = { kind = "range", length = to - from, rows = {}, lanes = {}, sections = {} }
   for _, t in ipairs(all_parts()) do
@@ -205,7 +206,7 @@ function M.yank_range(from, to)
     for _, lane in ipairs(api.lane_list(t.id)) do
       if lane.point_count > 0 then lanes[lane_key(lane)] = segment(api.lane_points(lane.id), from, to) end
     end
-    value.lanes[t.row] = lanes
+    value.lanes[t.row + 1] = lanes
   end
   for _, s in ipairs(S.list()) do
     if s.start >= from - EPS and s.start < to - EPS then
@@ -281,7 +282,8 @@ function M.rebuild(plan)
       for _, p in ipairs(plan) do
         local part
         if p.value then
-          part = p.value.lanes and p.value.lanes[t.row] and p.value.lanes[t.row][key]
+          local lanes = p.value.lanes and p.value.lanes[t.row + 1]
+          part = lanes and lanes[key]
         elseif #points > 0 then
           part = segment(points, p.from, p.to)
         end

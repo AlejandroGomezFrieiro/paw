@@ -907,6 +907,81 @@
     ],
     "type": "string"
   },
+  "Change": {
+    "description": "The change that `.` does again.",
+    "oneOf": [
+      {
+        "description": "The keys that made it: `.` types them again.",
+        "properties": {
+          "keys": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "kind": {
+            "const": "keys",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "keys"
+        ],
+        "type": "object"
+      },
+      {
+        "description": "A key of visual mode on a set: `.` runs its binding again on the set\nthat the cursor gives, in Lua.",
+        "properties": {
+          "binding": {
+            "description": "The number of the binding.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "count": {
+            "default": null,
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "kind": {
+            "const": "set",
+            "type": "string"
+          },
+          "op_count": {
+            "default": null,
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "register": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "set": {
+            "description": "The set that the key acted on, as `paw.selection` gives it.",
+            "x-teal": "Meta"
+          }
+        },
+        "required": [
+          "kind",
+          "binding",
+          "set"
+        ],
+        "type": "object"
+      }
+    ]
+  },
   "Checkpoint": {
     "description": "A checkpoint on disk.",
     "properties": {
@@ -2864,18 +2939,8 @@
     "type": "object"
   },
   "Done": {
-    "description": "What a command that the kernel ran leaves to Lua at the end of the\nturn, or before the next key that Lua takes: the register that it\nfilled, the keys that `.` types again, the place of the change list\nand its message.",
+    "description": "What a command that the kernel ran leaves to Lua at the end of the\nturn, or before the next key that Lua takes: the place of the change\nlist and its message.",
     "properties": {
-      "change": {
-        "description": "The keys of the command, when it changed the project and its\nbinding is a [`super::Repeat::Atom`].",
-        "items": {
-          "type": "string"
-        },
-        "type": [
-          "array",
-          "null"
-        ]
-      },
       "edited": {
         "anyOf": [
           {
@@ -2891,16 +2956,6 @@
         "anyOf": [
           {
             "$ref": "#/$defs/Said"
-          },
-          {
-            "type": "null"
-          }
-        ]
-      },
-      "register": {
-        "anyOf": [
-          {
-            "$ref": "#/$defs/Filled"
           },
           {
             "type": "null"
@@ -2939,24 +2994,6 @@
     "required": [
       "field",
       "op"
-    ],
-    "type": "object"
-  },
-  "Filled": {
-    "description": "A value that a built-in operator put in a register.",
-    "properties": {
-      "value": {
-        "description": "What the register holds, as `paw.keymap.getreg` gives it.",
-        "x-teal": "Meta"
-      },
-      "yank": {
-        "description": "A yank: the value also goes to the register `0`.",
-        "type": "boolean"
-      }
-    },
-    "required": [
-      "value",
-      "yank"
     ],
     "type": "object"
   },
@@ -4070,6 +4107,12 @@
         "minimum": 0,
         "type": "integer"
       },
+      "replay": {
+        "description": "The keys of a macro or of `.` from the first one that the kernel cannot take.",
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      },
       "resize": {
         "description": "A new size of a terminal.",
         "format": "uint64",
@@ -4145,6 +4188,7 @@
       "seat_close",
       "key",
       "operator",
+      "replay",
       "pick_moved",
       "paste",
       "mouse",
@@ -4898,7 +4942,8 @@
     "description": "The level of a message, as `paw.notify` takes it.",
     "enum": [
       "info",
-      "warn"
+      "warn",
+      "error"
     ],
     "type": "string"
   },
@@ -6625,6 +6670,13 @@
       },
       "region": {
         "$ref": "#/$defs/Region2"
+      },
+      "register": {
+        "description": "The register that `\"` named before the operator.",
+        "type": [
+          "string",
+          "null"
+        ]
       }
     },
     "required": [
@@ -11009,7 +11061,7 @@
     "x-teal": "string | MouseInput"
   },
   "Typing": {
-    "description": "The keys that a seat typed and that wait in the kernel: a count, then\nthe keys of a binding that waits for more keys.",
+    "description": "The keys that a seat typed and that wait in the kernel: a register, a\ncount, then the keys of a binding that waits for more keys.",
     "properties": {
       "count": {
         "description": "The count typed first, or after the operator.",
@@ -11035,6 +11087,10 @@
         },
         "type": "array"
       },
+      "naming_register": {
+        "description": "`\"` waits for the name of a register.",
+        "type": "boolean"
+      },
       "operator": {
         "anyOf": [
           {
@@ -11045,10 +11101,18 @@
           }
         ],
         "description": "The operator that waits for a motion or a text object."
+      },
+      "register": {
+        "description": "The register that `\"` named for the command.",
+        "type": [
+          "string",
+          "null"
+        ]
       }
     },
     "required": [
-      "keys"
+      "keys",
+      "naming_register"
     ],
     "type": "object"
   },

@@ -142,22 +142,13 @@ pub(crate) fn parts_words(names: &[String]) -> String {
     }
 }
 
-/// A value that a built-in operator put in a register.
-#[derive(Clone, Debug, PartialEq, Serialize, JsonSchema)]
-pub(crate) struct Filled {
-    /// What the register holds, as `paw.keymap.getreg` gives it.
-    #[schemars(extend("x-teal" = "Meta"))]
-    pub value: serde_json::Value,
-    /// A yank: the value also goes to the register `0`.
-    pub yank: bool,
-}
-
 /// The level of a message, as `paw.notify` takes it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
 pub(crate) enum Level {
     Info,
     Warn,
+    Error,
 }
 
 /// A message of a built-in command, with its level.
@@ -168,17 +159,10 @@ pub(crate) struct Said {
 }
 
 /// What a command that the kernel ran leaves to Lua at the end of the
-/// turn, or before the next key that Lua takes: the register that it
-/// filled, the keys that `.` types again, the place of the change list
-/// and its message.
+/// turn, or before the next key that Lua takes: the place of the change
+/// list and its message.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, JsonSchema)]
 pub(crate) struct Done {
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub register: Option<Filled>,
-    /// The keys of the command, when it changed the project and its
-    /// binding is a [`super::Repeat::Atom`].
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub change: Option<Vec<String>>,
     /// Where the command changed the project: the part and the beat.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub edited: Option<crate::view_state::AutoPlace>,

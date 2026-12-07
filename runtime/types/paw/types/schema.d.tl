@@ -54,6 +54,11 @@ local record schema
     "hint"
   end
 
+  enum ChangeKind
+    "keys"
+    "set"
+  end
+
   enum ClipJobKind
     "normalize"
     "glue"
@@ -183,6 +188,7 @@ local record schema
   enum Level2
     "info"
     "warn"
+    "error"
   end
 
   enum MarkPlace
@@ -551,6 +557,16 @@ local record schema
     version: integer
   end
 
+  record Change
+    binding: integer
+    count: integer
+    keys: {string}
+    kind: ChangeKind
+    op_count: integer
+    register: string
+    set: base.Meta
+  end
+
   record Checkpoint
     file: string
     name: string
@@ -866,21 +882,14 @@ local record schema
   end
 
   record Done
-    change: {string}
     edited: AutoPlace
     message: Said
-    register: Filled
   end
 
   record FieldTest
     field: TestField
     op: TestOp
     values: {TestValue}
-  end
-
-  record Filled
-    value: base.Meta
-    yank: boolean
   end
 
   record FoundNotes
@@ -1079,6 +1088,7 @@ local record schema
     render: integer
     render_live: integer
     render_view: integer
+    replay: integer
     resize: integer
     rpc: integer
     rpc_closed: integer
@@ -1496,6 +1506,7 @@ local record schema
     motion_count: integer
     operator: integer
     region: Region2
+    register: string
   end
 
   record ParamInfo
@@ -2199,7 +2210,9 @@ local record schema
     count: integer
     hint_at: number
     keys: {string}
+    naming_register: boolean
     operator: Waiting
+    register: string
   end
 
   record UndoAdjust
@@ -2320,6 +2333,7 @@ local record schema
     type Bar = Bar
     type BoundValue = BoundValue
     type ChainSeverity = ChainSeverity
+    type ChangeKind = ChangeKind
     type ClipJobKind = ClipJobKind
     type ClipJobLanded = ClipJobLanded
     type ColumnAlign = ColumnAlign
@@ -2387,6 +2401,7 @@ local record schema
     type ChainLintNode = ChainLintNode
     type ChainLintOptions = ChainLintOptions
     type ChainLinted = ChainLinted
+    type Change = Change
     type Checkpoint = Checkpoint
     type Clip = Clip
     type ClipChanges = ClipChanges
@@ -2419,7 +2434,6 @@ local record schema
     type DiffCount = DiffCount
     type Done = Done
     type FieldTest = FieldTest
-    type Filled = Filled
     type FoundNotes = FoundNotes
     type FrameGlyphs = FrameGlyphs
     type FrameWindow = FrameWindow

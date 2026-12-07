@@ -150,7 +150,11 @@ map(":", "cmdline", { mode = nx, desc = "Type a command" })
 map("?", "pick.keys", { mode = nx, desc = "Show key mappings" })
 map("u", "undo", { desc = "Undo", repeatable = false })
 map("<C-r>", "redo", { desc = "Redo", repeatable = false })
-map(".", function(ctx) keymap.repeat_last(ctx.count) end, { desc = "Repeat the last change", repeatable = false })
+map(
+  ".",
+  function(ctx) keymap.repeat_last(ctx.count) end,
+  { desc = "Repeat the last change", repeatable = false, action = "change.repeat" }
+)
 map(
   ".",
   function(ctx) keymap.repeat_in_set(ctx.count) end,
@@ -163,7 +167,7 @@ map("q", function(ctx)
 end, {
   mode = nx,
   char = true,
-  record = true,
+  action = "macro.record",
   desc = "Record keys into a register; `q` again stops. `q:` and `q/` edit the history of `:` and `/`",
 })
 --- `@19|`: bar 19 of the song, whatever bar a scope (`paw.scope`) shows
@@ -195,6 +199,7 @@ end, {
   mode = nx,
   char = true,
   repeatable = false,
+  action = "macro.play",
   desc = "Play the keys in a register, in visual mode at each member; `@@` the last one, `@:` the last command; `@19|` bar 19 of the song",
 })
 local mark_keys = require("paw.marks.keys")

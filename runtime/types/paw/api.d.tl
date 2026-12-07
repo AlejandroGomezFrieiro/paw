@@ -61,6 +61,8 @@ local record api
    chain_unwrap: function(owner: types.ChainOwner, split: integer, keep?: integer): integer
    chain_wrap: function(owner: types.ChainOwner, nodes: {integer}, kind: string, opts?: types.ChainWrapOptions): integer
    chain_write: function(part: integer, file: string): {string}
+   change_get: function(): types.Change
+   change_set: function(change: types.Change)
    checkpoint_delete: function(file: string)
    checkpoint_dir: function(): string
    checkpoint_list: function(): {types.Checkpoint}
@@ -286,6 +288,11 @@ local record api
    lua_devices_add: function(dir: string, rank?: integer): types.LuaDeviceScan
    lua_devices_remove: function(dir: string): {string}
    lua_devices_rescan: function(): types.LuaDeviceScan
+   macro_keys: function(name: string): string, string
+   macro_record: function(name: string): boolean
+   macro_recording: function(): string
+   macro_stop: function(): string
+   macro_typed: function(key: string)
    mark_auto: function(nest?: integer, name: types.AutoName): types.AutoPlace
    mark_auto_set: function(nest?: integer, name: types.AutoName, beat: number, part?: integer)
    marks_auto: function(): {types.AutoMark}
@@ -459,6 +466,10 @@ local record api
    read_dir: function(path: string, prefix?: string): {types.DirEntry}
    real_ms: function(): number
    redo: function(): boolean
+   register_all: function(): {string: types.Meta}
+   register_get: function(name?: string): types.Meta
+   register_put: function(name: string, value: types.Meta)
+   register_set: function(value: types.Meta, name?: string, yank?: boolean)
    reload: function()
    render: function(path: string, opts?: types.RenderOptions): types.RenderResult
    render_cancel: function(): boolean

@@ -88,12 +88,10 @@ some parts, and `V` selects whole parts, as Vim selects whole lines.]],
     {
       say = "`V` selects whole parts. Press `V`, and press `j` to select Drums and Bass. Then press `y` to yank (copy) them.",
       keys = { "V", "j", "y" },
-      -- The register can hold two parts from before the lesson: only a
-      -- new yank does the step.
-      start = function(ctx) ctx.before = paw.keymap.getreg() end,
-      check = function(ctx)
+      start = function(_, look) look.clear_register() end,
+      check = function()
         local r = paw.keymap.getreg()
-        return r and r ~= ctx.before and r.kind == "parts" and #r.parts == 2 and paw.keymap.mode == "n"
+        return r and r.kind == "parts" and #r.parts == 2 and paw.keymap.mode == "n"
       end,
       done = "The register contains two parts.",
       hint = "If the selection is wrong, press `<Esc>` to leave visual mode, and then press `gg` and start again.",

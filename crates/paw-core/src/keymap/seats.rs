@@ -18,7 +18,7 @@ use std::rc::Rc;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use super::{Action, Binding, BindingId, Bindings, Done, Grammar, Mode, Target};
+use super::{Action, Binding, BindingId, Bindings, Done, Grammar, Mode, RegisterCommand, Registers, Target};
 use crate::model::Id;
 use crate::view_state::{SeatId, WindowId};
 
@@ -70,14 +70,33 @@ pub(crate) struct Waiting {
     binding: Rc<Binding>,
 }
 
-/// The keys that a seat typed and that wait in the kernel: a count, then
-/// the keys of a binding that waits for more keys.
+/// A binding that waits for one more key, which it takes as a name (`q`
+/// and `@` take the name of a register). Lua does not need it: the keys
+/// of the binding are in `Typing::keys`, and Lua goes on from them.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Naming {
+    command: RegisterCommand,
+    binding: Rc<Binding>,
+}
+
+/// The keys that a seat typed and that wait in the kernel: a register, a
+/// count, then the keys of a binding that waits for more keys.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, JsonSchema)]
 pub(crate) struct Typing {
     /// The keys of the binding so far.
     pub keys: Vec<String>,
     /// The count typed first, or after the operator.
     pub count: Option<u32>,
+    /// The register that `"` named for the command.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub register: Option<String>,
+    /// `"` waits for the name of a register.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub naming_register: bool,
+    /// The binding of the keys waits for the key that names its register.
+    #[serde(skip)]
+    #[schemars(skip)]
+    pub naming: Option<Naming>,
     /// When the keys that can follow show, on the schedule clock in
     /// milliseconds.
     pub hint_at: Option<f64>,
@@ -92,7 +111,7 @@ pub(crate) struct Typing {
 
 impl Typing {
     pub(crate) fn is_empty(&self) -> bool {
-        self.keys.is_empty() && self.count.is_none() && self.operator.is_none()
+        self.keys.is_empty() && self.count.is_none() && self.operator.is_none() && self.register.is_none() && !self.naming_register
     }
 
     /// The keys as the undo step names them: the operator with its count,
@@ -105,6 +124,9 @@ impl Typing {
     pub(crate) fn keys_typed(&self, last: &str) -> Vec<String> {
         let digits = |count: Option<u32>| count.map(|n| n.to_string().chars().map(String::from).collect::<Vec<_>>()).unwrap_or_default();
         let mut keys = Vec::new();
+        if let Some(register) = &self.register {
+            keys.extend(["\"".to_owned(), register.clone()]);
+        }
         if let Some(operator) = &self.operator {
             keys.extend(digits(operator.count));
             keys.extend(operator.keys.iter().cloned());
@@ -142,11 +164,21 @@ pub(crate) enum Fed {
     /// The keys finish an operator: `target` gives its region. The keys
     /// still wait, as for [`Fed::Runs`].
     Operates { operator: Rc<Binding>, target: Target },
+    /// The keys make a command of the registers: `q` or `@` with the key
+    /// `name` that names a register, `q` that ends a recording, or `.`.
+    /// The keys still wait, as for [`Fed::Runs`].
+    Register { command: RegisterCommand, binding: Rc<Binding>, name: Option<String> },
     /// Lua takes the key, after the keys that wait in the kernel.
     Lua,
 }
 
 const ESCAPES: [&str; 2] = ["<Esc>", "<C-c>"];
+
+/// True for a key that names a register after `"`: a letter, a digit,
+/// `_` or `"`.
+fn names_register(key: &str) -> bool {
+    key.len() == 1 && key.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'"')
+}
 
 /// A digit of a count: any digit after the first, and a first digit that
 /// is not `0` (`0` is a motion).
@@ -156,12 +188,14 @@ fn count_digit(key: &str, counting: bool) -> Option<u32> {
 }
 
 /// The per-seat state of the keymap: the shape that Lua gave, the keys
-/// that wait, and what the commands of the kernel left to Lua.
+/// that wait, what the commands of the kernel left to Lua, and the
+/// registers.
 #[derive(Debug, Default)]
 pub(crate) struct Seats {
     native: HashMap<SeatId, Native>,
     typing: HashMap<SeatId, Typing>,
     done: HashMap<SeatId, Vec<Done>>,
+    registers: HashMap<SeatId, Registers>,
 }
 
 impl Seats {
@@ -170,8 +204,9 @@ impl Seats {
     pub(crate) fn feed(&mut self, bindings: &Bindings, seat: SeatId, key: &str, now: f64) -> Fed {
         let fed = {
             let Some(native) = self.native.get(&seat) else { return Fed::Lua };
+            let recording = self.registers.get(&seat).is_some_and(|registers| registers.recording().is_some());
             let typing = self.typing.entry(seat).or_default();
-            step(typing, native, bindings, key, now)
+            step(typing, native, bindings, Key { key, now, recording })
         };
         if fed == Fed::Lua {
             self.give_to_lua(seat);
@@ -236,17 +271,34 @@ impl Seats {
         self.done.remove(&seat).unwrap_or_default()
     }
 
-    /// Forget what a seat that closed typed and what Lua said of it.
+    /// The registers of `seat`.
+    pub(crate) fn registers(&mut self, seat: SeatId) -> &mut Registers {
+        self.registers.entry(seat).or_default()
+    }
+
+    /// Forget what a seat that closed typed, what Lua said of it and its
+    /// registers.
     pub(crate) fn close(&mut self, seat: SeatId) {
         self.native.remove(&seat);
         self.typing.remove(&seat);
         self.done.remove(&seat);
+        self.registers.remove(&seat);
     }
+}
+
+/// A key that a seat typed, when, and whether a macro records.
+#[derive(Clone, Copy, Debug)]
+struct Key<'a> {
+    key: &'a str,
+    /// Milliseconds of the schedule clock.
+    now: f64,
+    recording: bool,
 }
 
 /// What the kernel does with `key` after the keys of `typing`, in the view
 /// that `native` describes.
-fn step(typing: &mut Typing, native: &Native, bindings: &Bindings, key: &str, now: f64) -> Fed {
+fn step(typing: &mut Typing, native: &Native, bindings: &Bindings, typed: Key) -> Fed {
+    let Key { key, now, recording } = typed;
     let draws_all = native.wait_draws_all || typing.hint_at.is_some_and(|at| now >= at);
     if ESCAPES.contains(&key) {
         if typing.is_empty() {
@@ -255,13 +307,29 @@ fn step(typing: &mut Typing, native: &Native, bindings: &Bindings, key: &str, no
         *typing = Typing::default();
         return Fed::Dropped { draws_all };
     }
+    if typing.naming_register {
+        typing.naming_register = false;
+        if !names_register(key) {
+            *typing = Typing::default();
+            return Fed::Dropped { draws_all };
+        }
+        typing.register = Some(key.to_owned());
+        return Fed::Waits { hint: start_hint(typing, now, native.hint_delay), draws_all };
+    }
+    if let Some(naming) = &typing.naming {
+        return Fed::Register { command: naming.command, binding: Rc::clone(&naming.binding), name: Some(key.to_owned()) };
+    }
     if typing.keys.is_empty() {
         if let Some(digit) = count_digit(key, typing.count.is_some()) {
             typing.count = Some(typing.count.unwrap_or(0).saturating_mul(10).saturating_add(digit));
             return Fed::Waits { hint: start_hint(typing, now, native.hint_delay), draws_all };
         }
         if key == "\"" {
-            return Fed::Lua;
+            if typing.operator.is_some() || typing.register.is_some() {
+                return Fed::Lua;
+            }
+            typing.naming_register = true;
+            return Fed::Waits { hint: start_hint(typing, now, native.hint_delay), draws_all };
         }
         if let Some(operator) = typing.operator.as_ref().filter(|operator| operator.keys.last().is_some_and(|last| last == key)) {
             return Fed::Operates { operator: Rc::clone(&operator.binding), target: Target::Rows };
@@ -282,9 +350,19 @@ fn step(typing: &mut Typing, native: &Native, bindings: &Bindings, key: &str, no
             typing.joined.clear();
             return Fed::Waits { hint: start_hint(typing, now, native.hint_delay), draws_all };
         }
-        (Some(binding), false) => match binding.action() {
-            Some(action) => Fed::Runs { action, binding: Rc::clone(binding) },
-            None => Fed::Lua,
+        (Some(binding), false) => match (binding.action(), binding.register_command()) {
+            (Some(action), _) => Fed::Runs { action, binding: Rc::clone(binding) },
+            (None, Some(RegisterCommand::Record)) if recording => {
+                Fed::Register { command: RegisterCommand::Record, binding: Rc::clone(binding), name: None }
+            }
+            (None, Some(command)) if command.takes_name() => {
+                typing.keys.push(key.to_owned());
+                typing.naming = Some(Naming { command, binding: Rc::clone(binding) });
+                typing.joined.clear();
+                return Fed::Waits { hint: start_hint(typing, now, native.hint_delay), draws_all };
+            }
+            (None, Some(command)) => Fed::Register { command, binding: Rc::clone(binding), name: None },
+            (None, None) => Fed::Lua,
         },
         (None, true) => {
             typing.keys.push(key.to_owned());

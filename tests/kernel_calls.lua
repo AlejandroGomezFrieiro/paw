@@ -333,6 +333,138 @@ test("a key after a command of the kernel in the same turn sees what the command
   end
 end)
 
+--- The kind of what the register `name` holds, or nil.
+local function kind_in(name)
+  local value = paw.keymap.getreg(name)
+  return value and value.kind
+end
+
+test("the commands of the registers run in the kernel with no call of the key", function()
+  for _, case in ipairs({
+    { keys = "ggqajq@a", part = "C", parts = 3, a = "keys", what = "qa j q @a: the macro moved down again" },
+    { keys = "ggdd.", part = "C", parts = 1, unnamed = "parts", what = "dd .: . deleted the next part" },
+    { keys = "ggdd.", part = "C", parts = 1, unnamed = "parts", what = "dd . in one turn", one_turn = true },
+    { keys = 'gg"add', part = "B", parts = 2, a = "parts", unnamed = "parts", what = '"add: the register a holds A' },
+    { keys = 'gg"<Esc>dd', part = "B", parts = 2, unnamed = "parts", what = '" Esc: dd fills no named register' },
+  }) do
+    song()
+    paw.keymap.registers.a, paw.keymap.registers['"'] = nil, nil
+    local calls = T.input(case.keys, { one_turn = case.one_turn })
+    eq({
+      calls.key,
+      calls.operator or 0,
+      calls.replay or 0,
+      paw.cursor.part().name,
+      #paw.parts(),
+      kind_in("a"),
+      kind_in(),
+    }, { 0, 0, 0, case.part, case.parts, case.a, case.unnamed }, case.what)
+  end
+end)
+
+test("a key of Lua goes on from a command of the registers that waits in the kernel", function()
+  local layout = paw.layout.capture()
+  local said = {}
+  paw.command("test.say", function() said[#said + 1] = true end, { desc = "test" })
+  T.after(function()
+    paw.commands.specs:remove("test.say")
+    for _, buf in ipairs(paw.layout.buffers_list()) do
+      if buf.type == "textbuf" then paw.layout.buf_delete(buf) end
+    end
+    paw.layout.restore(layout)
+  end)
+  local names = function()
+    local out = {}
+    for i, part in ipairs(paw.parts()) do
+      out[i] = part.name
+    end
+    return table.concat(out, " ")
+  end
+  for _, case in ipairs({
+    {
+      before = 'gg"ayyjyy',
+      keys = '"aP',
+      check = names,
+      want = "A A B C",
+      what = '"aP pastes a, not the unnamed register',
+    },
+    {
+      before = ":test.say<CR>",
+      keys = "@:",
+      check = function() return #said end,
+      want = 2,
+      what = "@: runs the last command again",
+    },
+    {
+      keys = "q:",
+      check = function() return paw.textbuf.buf() ~= nil end,
+      want = true,
+      what = "q: opens the command-line window",
+    },
+  }) do
+    song()
+    said = {}
+    if case.before then T.input(case.before) end
+    T.input(case.keys)
+    eq(case.check(), case.want, case.what)
+  end
+end)
+
+test("a register that Lua names after the kernel took the quote holds what the next command took", function()
+  song()
+  T.input("gg")
+  paw.keymap.registers.a = nil
+  T.input('"')
+  local listen = paw.on("key.pre", function() end)
+  T.after(function() paw.off(listen) end)
+  local calls = T.input("add")
+  eq({ calls.key, kind_in("a"), #paw.parts() }, { 3, "parts", 2 }, "Lua named a, and dd filled it")
+end)
+
+test("one u undoes what one key of the kernel changed", function()
+  for _, case in ipairs({
+    { before = "ggdd", key = ".", what = "." },
+    { before = "gg", key = "@a", macro = "dddd", what = "a macro of two changes" },
+  }) do
+    song()
+    if case.macro then paw.keymap.registers.a = { kind = "keys", keys = case.macro } end
+    T.input(case.before)
+    local parts = #paw.parts()
+    T.input(case.key)
+    eq(#paw.parts() < parts, true, case.what .. " deleted")
+    T.input("u")
+    eq(#paw.parts(), parts, "one u undoes " .. case.what)
+  end
+end)
+
+test("q says the register that holds the keys of the macro", function()
+  song()
+  T.input("ggqajq")
+  eq({ paw.keymap.registers.a.keys, paw.messages.last_text.info }, { "j", "recorded @a" }, "q says where the keys went")
+end)
+
+test("@ with a count that types too many keys says so and types none", function()
+  song()
+  paw.keymap.registers.a = { kind = "keys", keys = "j" }
+  T.input("gg999999@a")
+  eq(
+    { paw.cursor.part().name, paw.messages.last_text.error },
+    { "A", "@a 999999 times types more than 100000 keys: give a smaller count" },
+    "the cursor did not move"
+  )
+end)
+
+test("a macro gives Lua its keys from the first key that the kernel cannot take", function()
+  song()
+  local ran = 0
+  paw.keymap.set("<F8>", function() ran = ran + 1 end, { view = "arrange" })
+  T.after(function() paw.keymap.del("<F8>", { view = "arrange" }) end)
+  T.input("ggqa<F8>jq")
+  eq(paw.keymap.registers.a.keys, "<F8>j", "the macro holds the key of Lua and the key of the kernel")
+  local calls = T.input("@a")
+  eq({ calls.key, calls.replay, ran, paw.cursor.part().name }, { 0, 1, 2, "C" }, "Lua typed <F8> and j of @a")
+end)
+
 test("an operator of an extension runs one time with the region that the kernel found", function()
   song()
   local regions = {}

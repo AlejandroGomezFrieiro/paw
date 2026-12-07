@@ -162,7 +162,8 @@ end, { view = "arrange", desc = "Up to the playhead" })
 
 | Function | Effect |
 | --- | --- |
-| `paw.keymap.setreg(value, name)`, `paw.keymap.getreg(name)` | write and read a register |
+| `paw.keymap.setreg(value, name)`, `paw.keymap.getreg(name)` | write and read a register. A register holds data: each read gives a new table, so compare two values by what they hold, not with `==`. A value with a function, a table inside itself, number keys that are not a list from 1, or a text that is not UTF-8 is an error |
+| `paw.keymap.registers` | the registers by name. `paw.keymap.registers.a = nil` empties `a`, and `pairs(paw.keymap.registers)` lists each register that holds a value |
 | `paw.selection.get()` | the selection, a set of members, while a command runs |
 | `paw.selection.extent()` | the region that the selection spans |
 | `paw.selection.last()` | the selection that is open, or the last selection of visual mode (`'<,'>`) |

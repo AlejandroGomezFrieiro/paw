@@ -82,8 +82,6 @@ local record MapOptions
   role: string
   --- The mapping waits for one more key, which its function gets as `ctx.char`.
   char: boolean
-  --- The key that starts a macro: typed while one is recorded, it ends it.
-  record: boolean
   --- The key answers a question on the screen: the key rule leaves it out.
   prompt: boolean
   --- False to leave the key out of the insert mode list (`insert_hints`).
@@ -99,9 +97,10 @@ local record MapOptions
   ext: string
   operator: Operator
   object: TextObject
-  --- The built-in action that does what the function of an operator does
-  --- (`operator.delete`): the kernel runs it in place of the function when
-  --- it can.
+  --- The built-in action that does what the function of the mapping does
+  --- (`operator.delete`, `macro.record`, `macro.play`, `change.repeat`): the
+  --- kernel runs it in place of the function when it can. A mapping with
+  --- `macro.record`, typed while a macro records, ends the macro.
   action: string
 end
 
@@ -130,7 +129,6 @@ local record Map
   nowait: boolean
   role: string
   char: boolean
-  record: boolean
   prompt: boolean
   hint: boolean
   order: number
@@ -285,7 +283,6 @@ local record Kept
   timer: integer
   hint_at: number
   command: Command
-  last_change: Change
   mode: Mode
   search_text: string
 end
@@ -419,7 +416,8 @@ M.shada_project, M.shada_set_project = marks.shada_project, marks.shada_set_proj
 local opt = options.opt
 
 -- Each seat's own: two people can be half way through two commands, in
--- two modes. (The registers and the marks keep theirs in their modules.)
+-- two modes. (The kernel keeps the registers and the change that `.` does
+-- again, and the marks keep theirs in their module.)
 local pending: {string} = {} -- keys typed so far of an unfinished sequence
 local count: integer -- number typed before the sequence
 local register: string -- register named with `"x` for the next command
@@ -428,7 +426,6 @@ local awaiting: function(key: string) -- takes the next key, whatever it is
 local timer: integer
 local hint_at: number -- when to start listing the keys that can follow
 local command: Command = {} -- the command being typed
-local last_change: Change -- the last command that changed the project
 --- The undo state current when insert mode began. What is done from then
 --- until insert mode ends (the clip `i` made, the notes drawn into it) is
 --- one undo step, as an insert is in Vim: the steps after the first join it.
@@ -460,14 +457,13 @@ paw.seats.keep(
       timer = timer,
       hint_at = hint_at,
       command = command,
-      last_change = last_change,
       mode = M.mode,
       search_text = M.search_text,
     }
   end,
   function(k: Kept)
     pending, count, register, op, awaiting = k.pending, k.count, k.register, k.op, k.awaiting
-    timer, hint_at, command, last_change = k.timer, k.hint_at, k.command, k.last_change
+    timer, hint_at, command = k.timer, k.hint_at, k.command
     M.mode, M.search_text = k.mode, k.search_text
     insert_undo, insert_hint_at, left_insert = k.insert_undo, k.insert_hint_at, k.left_insert
     insert_held, insert_once = k.insert_held, k.insert_once
@@ -583,6 +579,43 @@ end
 --- the mapping of the user wins over the mapping of an extension, which
 --- wins over the default.
 local by_id: {integer: Map} = {}
+
+--- The change that `.` does again, which the kernel keeps for the seat.
+local function last_change(): Change
+  local kept = api.change_get()
+  if not kept then
+    return nil
+  elseif kept.kind == "keys" then
+    return {keys = kept.keys}
+  end
+  local map = by_id[kept.binding]
+  return map
+    and {
+      map = map,
+      count = kept.count,
+      op_count = kept.op_count,
+      register = kept.register,
+      set = kept.set as contracts.Selection,
+    }
+end
+
+--- Make `change` the change that `.` does again.
+local function keep_change(change: Change)
+  if change.map then
+    api.change_set(
+      {
+        kind = "set",
+        binding = change.map.id,
+        count = change.count,
+        op_count = change.op_count,
+        register = change.register,
+        set = change.set as types.Meta,
+      }
+    )
+  else
+    api.change_set({kind = "keys", keys = change.keys})
+  end
+end
 local last_id = 0
 --- Goes up at each change of the mappings or the leaders: the lists made
 --- from the kernel's (`maps_of`, `M.groups`) stay until it moves.
@@ -615,7 +648,7 @@ end
 --- any key.
 local function plain_command(map: Map): string
   local rhs = map.rhs
-  if not (rhs is string) or map.char or map.nowait or map.record or map.operator or map.object then
+  if not (rhs is string) or map.char or map.nowait or map.operator or map.object then
     return nil
   end
   if map.role == "second+" or map.role == "second-" then
@@ -667,7 +700,7 @@ local function sync(key: string)
         {
           id = map.id,
           keys = keys,
-          command = plain_command(map) or (map.operator and map.action),
+          command = plain_command(map) or map.action,
           jump = map.jump,
           desc = map.desc,
           log = log,
@@ -815,7 +848,6 @@ local function define(lhs: string, rhs: Rhs, opts: MapOptions, modes: {Mode}, op
         nowait = opts.nowait,
         role = opts.role,
         char = opts.char,
-        record = opts.record,
         prompt = opts.prompt,
         hint = opts.hint,
         order = opts.order,
@@ -1438,7 +1470,7 @@ end
 --- What belongs to the user, for `paw.shada`: the last search and the
 --- registers (as a table of registers by name).
 function M.shada_user(): UserState
-  return {search = M.search_text, registers = registers.registers}
+  return {search = M.search_text, registers = api.register_all() as {string: registers.Register}}
 end
 
 --- Put back what `shada_user` gave.
@@ -1447,8 +1479,8 @@ function M.shada_set_user(data: UserState)
     M.search_text = data.search
   end
   for name, value in pairs(data.registers or {}) do
-    if registers.registers[name] == nil then
-      registers.registers[name] = value
+    if api.register_get(name) == nil then
+      api.register_put(name, value as types.Meta)
     end
   end
 end
@@ -1827,7 +1859,7 @@ local function finish_command()
   end
   local changed = command.keys and (edited or text_changes ~= command.texts)
   if changed and not replaying and (command.change or not command.norepeat) then
-    last_change = command.change or {keys = command.keys}
+    keep_change(command.change or {keys = command.keys})
   end
   command = {}
   -- The command that asked is done now; the one after it is the one waited for.
@@ -1853,6 +1885,19 @@ local function take(map: Map)
       return reset()
     end
     run(map, key == "<Space>" and " " or key == "<lt>" and "<" or key)
+  end
+end
+
+--- Wait for the key after `"` that names the register of the next command.
+local function await_register()
+  waited()
+  awaiting = function(name: string)
+    if name:match('^[%w_"]$') then
+      register = name
+      waited()
+    else
+      reset()
+    end
   end
 end
 
@@ -1921,21 +1966,13 @@ local function command_start(key: string): boolean
     return true
   end
   if key == '"' then
-    waited()
-    awaiting = function(name: string)
-      if name:match('^[%w_"]$') then
-        register = name
-        waited()
-      else
-        reset()
-      end
-    end
+    await_register()
     return true
   end
   -- While a macro is being recorded, the key that started it ends it.
-  if registers.recording() and (M.mode == "n" or M.mode == "x") then
+  if (M.mode == "n" or M.mode == "x") and registers.recording() then
     local map = lookup(key)
-    if map and map.record then
+    if map and map.action == "macro.record" then
       registers.stop()
       return true
     end
@@ -2119,8 +2156,15 @@ local function adopt_typing()
   if not typed then
     return
   end
-  pending, count, hint_at = typed.keys, typed.count, typed.hint_at
+  pending, count, hint_at, register = typed.keys, typed.count, typed.hint_at, typed.register
   command.keys, command.edits, command.texts = {}, edits(), text_changes
+  if register then
+    command.keys[1], command.keys[2] = '"', register
+  end
+  if typed.naming_register then
+    command.keys[1] = '"'
+    await_register()
+  end
   local waiting = typed.operator
   local map = waiting and by_id[waiting.id]
   if map then
@@ -2137,19 +2181,12 @@ local function adopt_typing()
   end
 end
 
---- Take what the commands that the kernel ran left here: the registers
---- that they filled, the change that `.` does again, the places of the
---- change list and their messages (`paw.api.keymap_done_take`).
+--- Take what the commands that the kernel ran left here: the places of
+--- the change list and their messages (`paw.api.keymap_done_take`).
 function M.take_done()
   for _, done in ipairs(api.keymap_done_take()) do
-    if done.register then
-      registers.setreg(done.register.value as registers.Register, nil, done.register.yank)
-    end
     if done.edited then
       marks.push_change(done.edited)
-    end
-    if done.change then
-      last_change = {keys = done.change}
     end
     if done.message then
       paw.notify(done.message.text, done.message.level)
@@ -2168,7 +2205,7 @@ function M.operate(spec: types.Operate)
     return
   end
   command = {keys = spec.keys, edits = edits(), texts = text_changes}
-  local ctx: Context = {keys = table.concat(spec.keys), mode = "o"}
+  local ctx: Context = {keys = table.concat(spec.keys), mode = "o", register = spec.register}
   if map.count == "operator" then
     ctx.op_count, ctx.count = spec.count, spec.motion_count
   else
@@ -2246,9 +2283,7 @@ function M.dispatch(key: string)
   end
   key_serial = key_serial + 1
   M.screen_kept = false
-  if depth == 0 then
-    registers.typed(key)
-  end
+  local recording = outer and registers.recording() ~= nil
   -- A key of insert mode, or of a prompt that holds the insert: its edits
   -- join the step the insert made first.
   if M.inserting() and insert_undo and api.undo_current() ~= insert_undo then
@@ -2262,6 +2297,9 @@ function M.dispatch(key: string)
   -- it does; a key that puts the keys in it (`K` again) leaves it open.
   local hovered = outer and paw.ui.hovered
   local ok, err = xpcall(handle, debug.traceback as (function(string): string), key) as (boolean, string)
+  if recording then
+    registers.typed(key)
+  end
   if hovered and paw.ui.hovered == hovered then
     paw.ui.hover_close()
   end
@@ -2324,6 +2362,21 @@ local function replay(keys: {string}): boolean
   end
   command, depth = outer, depth - 1
   return ok
+end
+
+--- Type the keys of a macro or of `.` from the first one that the kernel
+--- could not take, inside the command that runs, after the keys that wait
+--- in the kernel (crates/paw-core/src/kernel/reactor/keys.rs).
+function M.replay_kernel(keys: {string})
+  M.take_done()
+  adopt_typing()
+  depth = depth + 1
+  for _, key in ipairs(keys) do
+    if not paw.try(M.dispatch, key) then
+      break
+    end
+  end
+  depth = depth - 1
 end
 
 --- Type keys as if from the keyboard: `paw.keymap.feed("jj<Space>")`.
@@ -2428,18 +2481,19 @@ end
 --- After a change of a set, on the set that the cursor gives
 --- (`set_at_cursor`).
 function M.repeat_last(n?: integer)
-  if not last_change then
+  local change = last_change()
+  if not change then
     return paw.notify("nothing to repeat yet")
   end
-  if last_change.map then
-    local sel = set_at_cursor(last_change)
+  if change.map then
+    local sel = set_at_cursor(change)
     if sel then
-      change_set(last_change, sel, n)
+      change_set(change, sel, n)
     end
     return
   end
   replaying = true
-  local ok, err = pcall(replay, keys_of(last_change, n))
+  local ok, err = pcall(replay, keys_of(change, n))
   replaying = false
   if not ok then
     error(err, 0)
@@ -2521,16 +2575,17 @@ function M.repeat_in_set(n?: integer)
   if not sel then
     return
   end
-  if not last_change then
+  local change = last_change()
+  if not change then
     M.set_mode("n")
     return paw.notify("nothing to repeat yet")
   end
   M.set_mode("n")
-  if last_change.map then
-    return change_set(last_change, sel, n)
+  if change.map then
+    return change_set(change, sel, n)
   end
   replaying = true
-  local ok, err = pcall(M.at_members, sel, keys_of(last_change, n), "repeated") as (boolean, string)
+  local ok, err = pcall(M.at_members, sel, keys_of(change, n), "repeated") as (boolean, string)
   replaying = false
   if not ok then
     error(err, 0)
@@ -2541,7 +2596,7 @@ end
 --- command that runs now. `:adjust` does it, so that `.` does the adjusted
 --- command again.
 function M.repeat_as(keys: {string})
-  last_change = {keys = keys}
+  keep_change({keys = keys})
   command.norepeat = true
 end
 
@@ -2552,8 +2607,9 @@ function M.pending(): string
   local waiting = kernel_typing()
   if waiting then
     local operator = waiting.operator
+    local named = (waiting.register and '"' .. waiting.register or "") .. (waiting.naming_register and '"' or "")
     local before = operator and (operator.count and tostring(operator.count) or "") .. table.concat(operator.keys) or ""
-    return before .. (waiting.count and tostring(waiting.count) or "") .. table.concat(waiting.keys)
+    return named .. before .. (waiting.count and tostring(waiting.count) or "") .. table.concat(waiting.keys)
   end
   local out = ""
   if op then
@@ -2706,18 +2762,11 @@ events.on(
 )
 
 --- True when the kernel can take the next key of the seat: normal mode,
---- nothing half typed or waited for here, no macro that records, no key
---- that ran at once and waits for a longer one, and nothing that runs
---- after the next key (paw/keymap/native.tl reads it).
+--- nothing half typed or waited for here, no key that ran at once and
+--- waits for a longer one, and nothing that runs after the next key
+--- (paw/keymap/native.tl reads it).
 function M.kernel_may_take(): boolean
-  return idle()
-    and depth == 0
-    and not eager
-    and not after
-    and #next_key == 0
-    and not registers.recording()
-    and not insert_held
-    and not insert_once
+  return idle() and depth == 0 and not eager and not after and #next_key == 0 and not insert_held and not insert_once
 end
 
 --- Paw has made its own keys: a key mapped from now on with no extension

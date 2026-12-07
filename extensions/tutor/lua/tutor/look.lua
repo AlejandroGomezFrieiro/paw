@@ -174,6 +174,13 @@ end
 --- The register's value, or nil.
 function M.register(name) return paw.keymap.getreg(name) end
 
+--- Empty the register `name` (the unnamed one for nil), so that a step
+--- sees the yank that the learner makes in it.
+function M.clear_register(name) paw.keymap.registers[name or '"'] = nil end
+
+--- True when two values of registers hold the same data.
+function M.same(a, b) return a ~= nil and b ~= nil and api.json_encode(a) == api.json_encode(b) end
+
 --- The value of a device parameter.
 function M.param(device, key) return device and api.device_get(device.id).params[key] end
 
