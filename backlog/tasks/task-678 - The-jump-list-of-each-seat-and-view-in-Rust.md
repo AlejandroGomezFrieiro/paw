@@ -1,10 +1,10 @@
 ---
 id: TASK-678
 title: The jump list of each seat and view in Rust
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-06T21:36:00Z'
-updated_date: '2026-12-07T07:46:00Z'
+updated_date: '2026-12-07T08:53:00Z'
 labels:
   - agent:builder
 milestone: m-23
@@ -45,4 +45,6 @@ D1a/D1c follow-up (ADR 0127, ADR 0131). The places of <C-o>/<C-i> (push_jump, ju
 12-07: built (19d01db); report in; under review.
 
 12-07: round 2 done (ec534c4): kernel hand-off into a scope tested with T.input, the seat test can fail, damaged shada places dropped. Ready to merge.
+
+On main in merge ba9bc0b701dbc (2026-12-07), set Done by tools/board-sync.sh.
 <!-- SECTION:NOTES:END -->
