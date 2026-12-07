@@ -4,7 +4,7 @@ title: p, P, x, c and char regions run in Rust
 status: In Progress
 assignee: []
 created_date: '2026-12-07T04:08:00Z'
-updated_date: '2026-12-07T11:07:00Z'
+updated_date: '2026-12-07T12:58:00Z'
 labels:
   - agent:builder
 milestone: m-23
@@ -36,3 +36,11 @@ From the Rust operators (ADR 0139): d and y on whole parts run in the kernel; p 
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+12-07: built (b1f16c6, 7e9cb41; ADR 0148 proposed); under review. Owner questions decided (orchestrator): c gives no message (the open editor is the feedback); "ax fills register a (Vim rule, kept); 3x count stays ignored (out of scope).
+
+12-07 review: sent back once (x/p lose the shift of a subproject open in place; sections keeps a second cut rule; Native.time/origin twice; messages twice; restore JSON {} gaps).
+<!-- SECTION:NOTES:END -->
