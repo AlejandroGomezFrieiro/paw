@@ -152,8 +152,6 @@ function M.broken(): {string}
       end
     end
   end
-  -- `[` `]` are the second value and run at once: no longer key starts
-  -- with them. The lists are `)x` `(x`, so `(` `)` alone are no key.
   for _, map in ipairs(keymap.every()) do
     local keys = map.keys
     if map.mode ~= "i" and not map.prompt and not M.text[map.scope] then

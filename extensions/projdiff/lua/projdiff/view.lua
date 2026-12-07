@@ -82,7 +82,7 @@ function view:render(buf)
       buf:text(x + 2, r + 1, paw.util.fit(text, math.max(1, buf.width - x - 3)), style)
     end
   end
-  buf:text(1, buf.height - 1, "j/k move  Enter go  za fold  zR zM all  ]c [c change  Q quickfix  q", "Dim")
+  buf:text(1, buf.height - 1, "j/k move  Enter go  za fold  zR zM all  )c (c change  Q quickfix  q", "Dim")
 end
 
 local function toggle(n, to)

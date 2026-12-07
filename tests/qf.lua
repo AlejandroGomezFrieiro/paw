@@ -443,4 +443,3 @@ test("qf: the status line counts the list's entries by level while it has some",
   qf.set({}, { title = "Mine" })
   eq(screen():find("qf ", 1, true), nil, "and nothing once it is empty")
 end)
-

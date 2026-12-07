@@ -7,9 +7,9 @@
 -- between staves is moving the cursor.
 --
 --   Ctrl-j Ctrl-k   a staff down, up (a grand staff's two, then the next instrument's)
---   ]] [[           the next, previous instrument (a grand staff is one)
---   ]s [s           the next, previous instrument in the same group
---   [{ ]}           the first, last instrument of the group (Strings, Woodwinds)
+--   )) ((           the next, previous instrument (a grand staff is one)
+--   )s (s           the next, previous instrument in the same group
+--   ({ )}           the first, last instrument of the group (Strings, Woodwinds)
 --
 -- A selection spans staves (`Ctrl-v` then `Ctrl-j`, `V` over staves
 -- takes them whole) and an operator acts on each staff's clip, one undo

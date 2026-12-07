@@ -1,10 +1,10 @@
 -- Motions and text objects that follow the project's tree (`paw.query`),
 -- as Tree-sitter's do in Neovim:
 --
---   ]]  [[    the next or previous clip of the same kind on the part
---   ]s  [s    the next or previous part beside this one in its group
---   [{  ]}    up to the group the part is in; to the group's last part
---   [u  ]u    up to the group (as `({`); down into the group: its first part
+--   )c  (c    the next or previous clip of the same kind on the part
+--   )s  (s    the next or previous part beside this one in its group
+--   ({  )}    up to the group the part is in; to the group's last part
+--   (u  )u    up to the group (as `({`); down into the group: its first part
 --   ig  ag    the parts of the group the cursor is in; with the group part
 --
 -- `:select` and `:query` run a query (docs/reference/queries.md).
@@ -254,7 +254,7 @@ amap(")s", to_sibling(1), "The next part in the same group", {motion = true, lin
 amap("(s", to_sibling(-1), "The part before in the same group", {motion = true, linewise = true})
 amap("({", to_parent, "Up to the group the part is in", {motion = true, linewise = true, jump = true})
 amap(")}", to_group_end, "The last part of the group", {motion = true, linewise = true, jump = true})
-amap("(u", to_parent, "Up to the group the part is in (as [{)", {motion = true, linewise = true, jump = true})
+amap("(u", to_parent, "Up to the group the part is in (as ({)", {motion = true, linewise = true, jump = true})
 amap(")u", to_child, "Down into the group: its first part", {motion = true, linewise = true})
 keymap.textobject("ig", group_object(false), {view = "arrange", desc = "The parts of the group"})
 keymap.textobject("ag", group_object(true), {view = "arrange", desc = "The group with its parts"})

@@ -378,7 +378,7 @@ gmap("p", paste(false), "Paste after the cursor")
 gmap("P", paste(true), "Paste at the cursor")
 -- How hard. A hit has no pitch to change, so its velocity is its main value
 -- (`+` `-`, `Ctrl-a` `Ctrl-x`) and, as in the piano roll, its second (`]`
--- `[`, which wait a moment for `z]` and `z[`).
+-- `[`).
 local roles =
   { ["+"] = "main+", ["<C-a>"] = "main+", ["]"] = "second+", ["-"] = "main-", ["<C-x>"] = "main-", ["["] = "second-" }
 for lhs, role in pairs(roles) do

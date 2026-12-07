@@ -836,7 +836,7 @@ end
 ---
 --- Each key with `role` "second+" or "second-" (the `[` and `]` of a view)
 --- does so, so `[` and `]` never wait, and `]]` is two steps. The lists go
---- on `)x` and `(x` (`)q`, `(t`), never on `)x`.
+--- on `)x` and `(x` (`)q`, `(t`), never on `]x`.
 function M.set(lhs: string, rhs: Rhs, opts?: MapOptions)
   opts = opts or {}
   local default: {Mode} = opts.motion and {"n", "x", "o"} or {"n"}

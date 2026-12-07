@@ -2041,7 +2041,7 @@ function M.under_cursor(): contracts.Description
     return {
       {text = "Scope  " .. s.name, style = "Title"},
       "  " .. M.describe(s),
-      {text = "  zw up one level · zW the song · ]z the next scope", style = "Dim"},
+      {text = "  zw up one level · zW the song · )z the next scope", style = "Dim"},
       "",
     }
   end

@@ -771,7 +771,7 @@ amap("gX", "region.remove", "Remove the region the cursor is in; its clips stay"
 amap("<leader>ax", "lane.clear", "Clear the volume automation")
 
 -- Arrange: on a selection.
--- `role` as in normal mode: `]` `[` run at once, as they do there, though `z]` waits for its `g`.
+-- `role` as in normal mode: `]` `[` run at once, as they do there.
 local function ax(lhs, fn, desc, role)
   map(lhs, nil, {
     view = "arrange",

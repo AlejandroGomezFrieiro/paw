@@ -284,7 +284,7 @@ local function remove()
     if item and item.kind == "head" then
       return paw.notify(item.name .. " is the head of its part: delete the part in the arrange view", "warn")
     end
-    return paw.notify("no wire here: ]w puts the cursor on a wire", "warn")
+    return paw.notify("no wire here: )w puts the cursor on a wire", "warn")
   end
   local ok, message = graph.disconnect(line.from_end, line.to_end)
   if not ok and line.default then

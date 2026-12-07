@@ -740,17 +740,6 @@ function M.close(row?: number, col?: number): number
   return fixed
 end
 
---- The last set of the place of the window with the keys, to put back
---- with `put_last`.
-function M.saved(): Open
-  return cloned(last_at(place()))
-end
-
---- Put back the last set that `saved` gave.
-function M.put_last(saved: Open)
-  put_last(place(), saved)
-end
-
 --- Make `sel` the last set of the place of `win` (the window with the
 --- keys when nil), for `gv` to open: what a window that shows the set of
 --- an editor's subject without visual mode (the event list) changes.
