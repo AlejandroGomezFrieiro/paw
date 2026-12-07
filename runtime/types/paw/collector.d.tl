@@ -5,8 +5,8 @@ local record M
   kept_kb: number
   hold_kb: number
   shrinks: integer
-  begin: function(): number
-  finish: function(): number
+  fast: boolean
+  allocated_kb: function(): number
   measure: function(fn: function()): number
   settle: function()
   turn: function()

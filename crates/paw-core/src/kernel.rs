@@ -154,6 +154,10 @@ pub struct KernelOpts {
     pub argv: Vec<String>,
     /// The schedule clock of the process (`paw --clock`).
     pub clock: Clock,
+    /// Give the free pages of the global allocator back to the system
+    /// (`mi_collect` for mimalloc). The kernel calls it when the job
+    /// `collector` has shrunk the Lua heap (ADR 0123, point 3).
+    pub free_pages: fn(),
 }
 
 pub struct Kernel {
@@ -207,6 +211,7 @@ impl Kernel {
             io: RefCell::new(Default::default()),
             started,
             clock: opts.clock,
+            free_pages: opts.free_pages,
             inbox: Inbox::new(rx),
             turning: Cell::new(false),
             desk: RefCell::new(reactor::Desk::new(clients.clone())),
@@ -280,6 +285,7 @@ impl Kernel {
         // this thread, and the watchdog is detached from the old state before the new one
         // takes over.
         let lua = unsafe { Lua::unsafe_new() };
+        crate::lua_heap::install(&lua).map_err(lua_error)?;
         // In a BrowserPod pod the Lua is PUC Lua 5.2: LuaJIT's globals first.
         #[cfg(target_vendor = "browserpod")]
         lua.load(include_str!("../../../runtime/lua/paw/portable.lua"))

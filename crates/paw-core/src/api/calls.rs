@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 use crate::kernel::{InputEvent, KernelMsg, Reactor};
 
 use super::Shared;
-use super::typed::Data;
+use super::typed::{Data, Many};
 
 /// One input that `input_keys` types: a key, or an event of the mouse.
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -184,6 +184,21 @@ functions! {
     /// Lua took, and how many reads of a cursor, a scroll and a vertical
     /// zoom Lua made. The counts only go up.
     fn kernel_calls(_, sh) -> KernelCalls { Ok(sh.calls.get()) }
+    /// The bytes that Lua has in use now, and all the bytes that Lua
+    /// allocated since paw started, also those that the collector freed
+    /// later. The second count only goes up: the difference of two reads
+    /// is what the code between them allocated, with the collector on.
+    fn lua_heap(lua, _) -> Many<(u64, u64)> {
+        let heap = crate::lua_heap::of(lua).ok_or_else(|| mlua::Error::runtime("this Lua state has no counts"))?;
+        Ok(Many((heap.in_use(), heap.allocated())))
+    }
+    /// Give the memory that the allocator keeps free back to the system.
+    /// The job `collector` of `paw.collector` calls it when it has shrunk
+    /// the Lua heap.
+    fn free_pages(_, sh) -> () {
+        (sh.free_pages)();
+        Ok(())
+    }
     /// Type `keys` as the terminal sends them, for tests (`T.input`): each
     /// a key, or an event of the mouse (`{ kind, button, x, y, mods }`).
     /// First the turn of the caller ends, and the frame that waits is drawn

@@ -8,11 +8,14 @@
 ---
 --- The pace keeps the heap near twice the live data of the last cycle. After
 --- a large tool runs (the Teal checker keeps hundreds of MB live while it
---- works), that is far more than paw needs: when a turn ends with a heap
---- over `soft_kb`, the job `collector` of `paw.slices` steps the collector
+--- works), that is far more than paw needs. When a turn ends with a heap
+--- over `soft_kb`, the collector takes a faster pace (pause 100, step
+--- multiplier 400) until a turn ends with the heap under half of
+--- `soft_kb`, and the job `collector` of `paw.slices` steps the collector
 --- at idle, a fixed count of steps in each slice, until two cycles end
 --- (`turn`). The work goes in slices, so no key waits for a whole cycle of
---- a large heap.
+--- a large heap. When the job ends, the allocator gives its free pages
+--- back to the system (`paw.api.free_pages`).
 ---
 --- The wrapper of `collectgarbage` keeps the pace in bounds: it refuses
 --- "stop", a pause over 400 (the heap grows to at most about five times
@@ -21,12 +24,15 @@
 --- goes round it on purpose: Lua in the kernel has `debug` and `ffi`. The
 --- limit on the memory of Lua is in the kernel.
 ---
---- To count what code allocates, `measure(fn)` stops the collector while
---- `fn` runs. A benchmark that sends keys from outside the kernel uses
---- `begin` and `finish`, and the end of a turn ends a measurement whose
---- heap grew by more than `hold_kb`.
+--- The allocator of the kernel counts each byte that Lua allocates
+--- (`allocated_kb`), so a benchmark counts what keys allocate with the
+--- collector on. `measure(fn)` stops the collector while `fn` runs, for a
+--- count of what stays on the heap, and the end of a turn ends a
+--- measurement that a wait inside `fn` left open, once its heap grew by
+--- more than `hold_kb`.
 ---
 --- Written in Teal (paw/lang.tl): the build compiles it to Lua.
+local api = require("paw.api")
 local slices = require("paw.slices")
 
 local record M
@@ -37,16 +43,20 @@ local record M
   --- only when the heap is twice as large, so data that stays live over
   --- `soft_kb` does not start a job after each turn.
   kept_kb: number
-  --- How far the heap may grow in kB while a measurement of `begin` is
-  --- open. The end of a turn past it ends the measurement.
+  --- How far the heap may grow in kB while a measurement of `measure` is
+  --- open across turns. The end of a turn past it ends the measurement.
   hold_kb: number
   --- The jobs `collector` that ended.
   shrinks: integer
+  --- True from the end of a turn over `soft_kb` to the end of a turn
+  --- under half of it: the collector keeps the faster pace.
+  fast: boolean
 end
 M.soft_kb = 512 * 1024
 M.kept_kb = 0
 M.hold_kb = 256 * 1024
 M.shrinks = 0
+M.fast = false
 
 --- The largest pause that the wrapper lets through.
 local MAX_PAUSE = 400
@@ -57,6 +67,15 @@ local MIN_STEPMUL = 100
 --- garbage). A count of work, so a slice does the same work at any load.
 --- The atomic step of a cycle is one step, and can take longer.
 local SLICE_STEPS = 256
+--- The pace of LuaJIT, and the faster pace over the soft size: the heap
+--- grows to twice what is live, or to the same size again, and the
+--- collector does more work for each byte that code allocates.
+local record Pace
+  pause: number
+  stepmul: number
+end
+local PACE: Pace = {pause = 200, stepmul = 200}
+local FAST_PACE: Pace = {pause = 100, stepmul = 400}
 
 local record Globals
   collectgarbage: function(?string, ?number): number
@@ -72,7 +91,7 @@ local ends = 0
 --- Why paw refuses this call of `collectgarbage`, or nil.
 local function refused(what?: string, value?: number): string
   if what == "stop" and not measuring then
-    return "paw keeps the Lua collector running: count what code allocates with require(\"paw.collector\").measure(fn)"
+    return "paw keeps the Lua collector running: count what code allocates with require(\"paw.collector\").allocated_kb()"
   elseif what == "setpause" and (value or 0) > MAX_PAUSE then
     return string.format("paw keeps the pause of the Lua collector at %d or less", MAX_PAUSE)
   elseif what == "setstepmul" and (value or 0) < MIN_STEPMUL then
@@ -89,23 +108,24 @@ globals.collectgarbage = function(what?: string, value?: number): number
   return builtin(what, value)
 end
 
---- Stop the collector after a full cycle, to count what keys that come
---- from outside the kernel allocate. Gives the size of the heap in kB.
---- `finish` ends the measurement. One measurement at a time: a second
---- `begin`, or a `measure`, while one is open is an error.
-function M.begin(): number
-  if measuring then
-    error("a measurement of the Lua heap is open: finish it first", 2)
-  end
+--- The kB that Lua allocated since paw started, also what the collector
+--- freed later. The difference of two reads is what the code between
+--- them allocated, with the collector on.
+function M.allocated_kb(): number
+  local _, allocated = api.lua_heap()
+  return allocated / 1024
+end
+
+--- Stop the collector after a full cycle, and keep the size of the heap.
+local function begin()
   builtin("collect")
   measuring = builtin("count")
   builtin("stop")
-  return measuring
 end
 
 --- The end of a measurement: the collector runs again. Gives the kB that
---- Lua allocated since `begin`, or nil when no measurement was open.
-function M.finish(): number
+--- the heap grew since `begin`, or nil when no measurement is open.
+local function finish(): number
   if not measuring then
     return nil
   end
@@ -116,15 +136,17 @@ function M.finish(): number
 end
 
 --- Run `fn` with the collector stopped, after a full cycle, and give the
---- kB that it allocated. An error of `fn` comes back after the collector
---- runs again.
+--- kB that the heap grew. An error of `fn` comes back after the collector
+--- runs again. One measurement at a time: a `measure` inside another is
+--- an error. When the end of a turn ended the measurement (`hold_kb`),
+--- gives nil.
 function M.measure(fn: function()): number
   if measuring then
-    error("a measurement of the Lua heap is open: finish it first", 2)
+    error("a measurement of the Lua heap is open: measure one thing at a time", 2)
   end
-  M.begin()
+  begin()
   local ok, err = pcall(fn) as (boolean, string)
-  local kb = M.finish()
+  local kb = finish()
   if not ok then
     error(err, 0)
   end
@@ -141,6 +163,7 @@ local function shrink(_: number): boolean
       if ends >= 2 then
         M.kept_kb = builtin("count")
         M.shrinks = M.shrinks + 1
+        api.free_pages()
         return true
       end
     end
@@ -159,14 +182,31 @@ function M.settle()
   end
 end
 
---- The end of a turn: end a measurement that grew past `hold_kb`, and
---- start the job `collector` when the heap is over `soft_kb` and over twice
---- `kept_kb`.
+--- Set the pace of the collector.
+local function pace(to: Pace)
+  builtin("setpause", to.pause)
+  builtin("setstepmul", to.stepmul)
+end
+
+--- The faster pace over `soft_kb`, LuaJIT's own pace under half of it.
+local function keep_pace(heap: number)
+  if not M.fast and heap > M.soft_kb then
+    M.fast = true
+    pace(FAST_PACE)
+  elseif M.fast and heap < M.soft_kb / 2 then
+    M.fast = false
+    pace(PACE)
+  end
+end
+
+--- The end of a turn: end a measurement that grew past `hold_kb`, set the
+--- pace, and start the job `collector` when the heap is over `soft_kb` and
+--- over twice `kept_kb`.
 function M.turn()
   local heap = builtin("count")
   if measuring then
     if heap - measuring > M.hold_kb then
-      M.finish()
+      finish()
       paw.notify(
         string.format(
           "a measurement of the Lua heap grew by %.0f MB and ended: the collector runs again", M.hold_kb / 1024
@@ -176,6 +216,7 @@ function M.turn()
     end
     return
   end
+  keep_pace(heap)
   if heap > M.soft_kb and heap > 2 * M.kept_kb and not slices.job("collector") then
     ends = 0
     slices.run("collector", shrink, {idle = true})
