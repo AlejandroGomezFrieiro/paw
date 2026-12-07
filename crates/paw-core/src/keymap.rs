@@ -36,7 +36,7 @@ use serde::{Deserialize, Serialize};
 pub(crate) use actions::{Action, part_of, set_part, set_tick};
 pub(crate) use operators::{CursorPlace, Done, Level, Operator, Region, RegionKind, Said, Target, parts_words, settle};
 pub(crate) use registers::{Change, Registers};
-pub(crate) use seats::{Fed, Native, Seats, Typing};
+pub(crate) use seats::{Fed, Native, Seats, Typed, Typing};
 
 /// The number that Lua gives a binding: the mapping that it runs.
 pub(crate) type BindingId = u32;
@@ -332,10 +332,9 @@ pub(crate) struct Keymap {
 }
 
 impl Keymap {
-    /// Take the key `key` of `seat` at `now` (milliseconds of the
-    /// schedule clock), or give it to Lua.
-    pub(crate) fn feed(&mut self, seat: crate::view_state::SeatId, key: &str, now: f64) -> Fed {
-        self.seats.feed(&self.bindings, seat, key, now)
+    /// Take the key `typed` of `seat`, or give it to Lua.
+    pub(crate) fn feed(&mut self, seat: crate::view_state::SeatId, typed: Typed<'_>) -> Fed {
+        self.seats.feed(&self.bindings, seat, typed)
     }
 }
 

@@ -14,7 +14,7 @@ use crate::keymap::{
     Target, Typing, part_of, parts_words, set_part, settle,
 };
 use crate::model::Id;
-use crate::view_state::{AutoName, AutoPlace, Cursor, beat_of};
+use crate::view_state::{AutoName, AutoPlace, Cursor, GrowShape, SelectionPlace, ViewCursor, VisualAt, beat_of};
 
 use super::Shared;
 use super::typed::{Data, Many};
@@ -45,9 +45,42 @@ fn scroll(sh: &Shared, native: &Native, bars: f64) -> bool {
     true
 }
 
+/// The arrange view that `native` describes, with the cursor `cursor`, as
+/// visual mode needs it: the cursor is at the row of its part (the first
+/// row when its part is on no row, as `grid.get` gives it) and at its beat.
+fn visual_at<'a>(sh: &Shared, native: &'a Native, cursor: Cursor) -> VisualAt<'a> {
+    let session = sh.session.borrow();
+    let project = &session.doc.project;
+    let row = row_of(cursor, native, project).unwrap_or(1);
+    VisualAt {
+        place: SelectionPlace::Window(native.window),
+        cursor: ViewCursor { view: &native.view, row: f64::from(row), col: beat_of(cursor.tick) },
+        nest: native.nest,
+        part: part_of(cursor, project),
+    }
+}
+
+/// The key of visual mode in the shape `shape`, in the view that `native`
+/// describes: visual mode starts, its range takes the shape, or it stops.
+fn visual(sh: &Shared, native: &Native, shape: GrowShape) {
+    let at = visual_at(sh, native, sh.view_state.borrow().cursor());
+    sh.view_state.borrow_mut().visual_start(shape, &at);
+}
+
+/// `Esc` in visual mode in the view that Lua gave for the seat whose turn
+/// it is: visual mode stops. Gives false when Lua has no shape for the seat.
+pub(crate) fn escape_visual(sh: &Shared) -> bool {
+    let seat = sh.view_state.borrow().seat();
+    let Some(native) = sh.keymap.borrow().seats.native(seat).cloned() else { return false };
+    let at = visual_at(sh, &native, sh.view_state.borrow().cursor());
+    sh.view_state.borrow_mut().visual_stop(&at);
+    true
+}
+
 /// Run the built-in action `action` `count` times in the view that
 /// `native` describes. With `jump`, the place before a motion goes on the
-/// jump list of the view. Gives false when the kernel cannot run it: the
+/// jump list of the view. In visual mode, the range that grows follows a
+/// motion. Gives false when the kernel cannot run it: the
 /// cursor is on no row of the view, a walk of the jump list goes to a
 /// place that needs Lua, or a scroll needs the time of Lua.
 fn act(sh: &Shared, action: Action, count: Option<u32>, native: &Native, jump: bool) -> bool {
@@ -62,6 +95,10 @@ fn act(sh: &Shared, action: Action, count: Option<u32>, native: &Native, jump: b
             states.set_columns(columns);
             return true;
         }
+        Action::Visual { shape } => {
+            visual(sh, native, shape);
+            return true;
+        }
         _ => {}
     }
     let Some((from, to)) = plan(sh, action, count, native) else { return false };
@@ -69,6 +106,10 @@ fn act(sh: &Shared, action: Action, count: Option<u32>, native: &Native, jump: b
         super::jumps::jumped(sh, native, from);
     }
     super::view_state::put_cursor(sh, to);
+    if sh.view_state.borrow().mode() == Mode::Visual {
+        let at = visual_at(sh, native, to);
+        sh.view_state.borrow_mut().visual_follow(at.cursor);
+    }
     true
 }
 
@@ -339,7 +380,9 @@ functions! {
     /// view that `native` describes, now. Gives false when the kernel has
     /// no such action, `native` is nil, or the cursor is on no row of the
     /// view: then the command runs it. The kernel does not keep `native`.
+    /// `visual` runs in Lua, which tells `mode.changed` at once.
     fn action_run(_, sh, name: String, count: Option<u32>, native: Option<Data<Native>>) -> bool {
-        Ok(Action::named(&name).zip(native).is_some_and(|(action, native)| act(&sh, action, count, &native.0, false)))
+        let action = Action::named(&name).filter(|action| !matches!(action, Action::Visual { .. }));
+        Ok(action.zip(native).is_some_and(|(action, native)| act(&sh, action, count, &native.0, false)))
     }
 }

@@ -11,7 +11,7 @@ use mlua::{Function, Table};
 
 use super::Reactor;
 use crate::api::{self, Entry, Operation};
-use crate::keymap::{Binding, Done, Fed, Grammar, Level, RegisterCommand, Said, Target, Typing, Undo};
+use crate::keymap::{Binding, Done, Fed, Grammar, Level, RegisterCommand, Said, Target, Typed, Typing, Undo};
 use crate::view_state::SeatId;
 
 /// A key that a listener of `key.pre` must hear goes to Lua.
@@ -66,9 +66,17 @@ impl Reactor<'_> {
     /// Take the key `key` of `seat` in the kernel, or say that Lua takes it.
     fn take(&self, seat: SeatId, key: &str, source: Source) -> mlua::Result<Taken> {
         let now = self.shared.clock.now().as_ms();
-        let fed = self.shared.keymap.borrow_mut().feed(seat, key, now);
+        let mode = self.shared.view_state.borrow().mode();
+        let fed = self.shared.keymap.borrow_mut().feed(seat, Typed { key, now, mode });
         match fed {
             Fed::Lua => Ok(Taken::Lua),
+            Fed::Escapes => {
+                if !api::escape_visual(self.shared) {
+                    return Ok(Taken::Lua);
+                }
+                api::ask_redraw(self.shared);
+                Ok(Taken::Kernel)
+            }
             Fed::Waits { hint, draws_all } => {
                 if let Some(delay) = hint {
                     self.redraw_after(delay + 1.0)?;

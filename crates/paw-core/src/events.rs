@@ -378,6 +378,23 @@ pub(crate) struct SelectionChanged {
     pub count: u32,
 }
 
+/// The mode of the keymap of a seat changed: the mode now and the mode
+/// before. The kernel gives the changes of the keys of visual mode that it
+/// takes in the arrange view, at the end of the turn; Lua sends its own
+/// changes at once (`paw.keymap.mode_changed`).
+#[derive(Debug, Clone, Serialize)]
+pub(crate) struct ModeChanged {
+    pub seat: u64,
+    /// @type types.Mode
+    pub mode: crate::keymap::Mode,
+    /// @type types.Mode
+    pub old: crate::keymap::Mode,
+    /// What the change did to an insert: "begin", "end", "hold" or
+    /// "resume". Only Lua changes an insert, so the kernel gives none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub insert: Option<String>,
+}
+
 /// A window of a seat shows another scope (`paw.scope`), or the whole
 /// song. `levels` is the scope stack of the window, outermost first, and
 /// empty for the song. `group` is the innermost level of kind group, if any.
@@ -507,6 +524,8 @@ pub(crate) enum KernelEvent {
     OptionChanged(OptionChanged),
     #[serde(rename = "scope.changed")]
     ScopeChanged(ScopeChanged),
+    #[serde(rename = "mode.changed")]
+    ModeChanged(ModeChanged),
 }
 
 /// The value of a column of the change list (`paw.api.events_take`) that
@@ -546,7 +565,7 @@ impl KernelEvent {
             E::AudioLost(_) | E::AudioRestored(_) | E::RenderProgress(_) | E::RenderDone(_) | E::RenderFailed(_) |
             E::RenderCancelled(_) | E::BakeProgress(_) | E::BakeRendered(_) | E::ClipJobEnded(_) | E::MediaMissing(_) |
             E::ProcOutput(_) | E::FilesChanged(_) | E::CursorMoved(_) | E::ViewScrolled(_) | E::ScopeChanged(_) | E::SelectionChanged(_) |
-            E::OptionChanged(_) => return None,
+            E::OptionChanged(_) | E::ModeChanged(_) => return None,
         })
     }
 }

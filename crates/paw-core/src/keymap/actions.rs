@@ -1,12 +1,12 @@
 //! The built-in actions that the kernel runs for a key with no call into
 //! Lua: the motions of the cursor over the rows of parts and over the
-//! clips of a part, the walks of the jump list, the scroll by bars and the
-//! zoom of the arrange view. Each does what its command in
+//! clips of a part, the walks of the jump list, the scroll by bars, the
+//! zoom of the arrange view and the start of visual mode. Each does what its command in
 //! runtime/lua/paw/defaults does, in the shape of the view that Lua gave
 //! ([`Native`]).
 
 use crate::model::{Id, Project};
-use crate::view_state::{Cursor, tick_of};
+use crate::view_state::{Cursor, GrowShape, tick_of};
 
 use super::Native;
 
@@ -36,6 +36,10 @@ pub(crate) enum Action {
     Scroll { bars: f64 },
     /// `zoom by=F`: `F` times the columns of each beat of the arrange view.
     Zoom { by: f64 },
+    /// `visual`, `visual line`, `visual block`: start visual mode with a
+    /// range of this shape at the cursor, or give the range that grows
+    /// this shape, or stop visual mode when the range has it already.
+    Visual { shape: GrowShape },
 }
 
 /// Where an action put the cursor.
@@ -49,17 +53,16 @@ impl Action {
     pub(crate) fn named(line: &str) -> Option<Self> {
         let mut words = line.split_whitespace();
         let name = words.next()?;
-        let by = words.next();
+        let arg = words.next();
         if words.next().is_some() {
             return None;
         }
-        let by = match by {
-            Some(arg) => Some(arg.strip_prefix("by=")?.parse::<f64>().ok().filter(|by| by.is_finite())?),
-            None => None,
-        };
-        Some(match (name, by) {
-            ("scroll", Some(bars)) => Self::Scroll { bars },
-            ("zoom", Some(by)) if by > 0.0 => Self::Zoom { by },
+        Some(match (name, arg) {
+            ("scroll", Some(arg)) => Self::Scroll { bars: by(arg)? },
+            ("zoom", Some(arg)) => Self::Zoom { by: by(arg).filter(|&by| by > 0.0)? },
+            ("visual", None) => Self::Visual { shape: GrowShape::Time },
+            ("visual", Some("line")) => Self::Visual { shape: GrowShape::Rows },
+            ("visual", Some("block")) => Self::Visual { shape: GrowShape::Rectangle },
             (_, Some(_)) => return None,
             (name, None) => Self::plain(name)?,
         })
@@ -96,8 +99,8 @@ impl Action {
     /// Run the motion `count` times (once with no count) from `cursor`,
     /// in the view that `native` describes. None when the action cannot
     /// run in the kernel: Lua then runs its command. A walk of the jump
-    /// list ([`Action::jump_steps`]), a scroll and a zoom are no motion of
-    /// the cursor.
+    /// list ([`Action::jump_steps`]), a scroll, a zoom and the start of
+    /// visual mode are no motion of the cursor.
     pub(crate) fn run(self, count: Option<u32>, cursor: Cursor, native: &Native, project: &Project) -> Option<Moved> {
         let mut at = Cursor { part: Some(part_of(cursor, project)?), ..cursor };
         let n = i64::from(count.unwrap_or(1));
@@ -120,10 +123,15 @@ impl Action {
                     set_tick(&mut at, to);
                 }
             }
-            Self::JumpBack | Self::JumpForward | Self::Scroll { .. } | Self::Zoom { .. } => return None,
+            Self::JumpBack | Self::JumpForward | Self::Scroll { .. } | Self::Zoom { .. } | Self::Visual { .. } => return None,
         }
         Some(Moved { cursor: at })
     }
+}
+
+/// The number of the argument `by=N`, when it is finite.
+fn by(arg: &str) -> Option<f64> {
+    arg.strip_prefix("by=")?.parse::<f64>().ok().filter(|by| by.is_finite())
 }
 
 /// The part that the cursor is on: its own part when it exists, else the

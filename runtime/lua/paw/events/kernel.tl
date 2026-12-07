@@ -284,6 +284,19 @@ local record kernel
       count: integer
    end
 
+   --- The mode of the keymap of a seat changed: the mode now and the mode
+   --- before. The kernel gives the changes of the keys of visual mode that it
+   --- takes in the arrange view, at the end of the turn; Lua sends its own
+   --- changes at once (`paw.keymap.mode_changed`).
+   record ModeChanged is Payload
+      seat: integer
+      mode: types.Mode
+      old: types.Mode
+      --- What the change did to an insert: "begin", "end", "hold" or
+      --- "resume". Only Lua changes an insert, so the kernel gives none.
+      insert: string
+   end
+
    --- A window of a seat shows another scope (`paw.scope`), or the whole
    --- song. `levels` is the scope stack of the window, outermost first, and
    --- empty for the song. `group` is the innermost level of kind group, if any.
@@ -365,6 +378,7 @@ local record kernel
    selection_changed: events.Event<SelectionChanged>
    option_changed: events.Event<OptionChanged>
    scope_changed: events.Event<ScopeChanged>
+   mode_changed: events.Event<ModeChanged>
    --- The change list of one delivery, once, before the events by name.
    changes: events.Event<Changes>
 end
@@ -423,6 +437,7 @@ kernel.view_scrolled = events.event("view.scrolled")
 kernel.selection_changed = events.event("selection.changed")
 kernel.option_changed = events.event("option.changed")
 kernel.scope_changed = events.event("scope.changed")
+kernel.mode_changed = events.event("mode.changed")
 kernel.changes = events.event("changes")
 
 return kernel

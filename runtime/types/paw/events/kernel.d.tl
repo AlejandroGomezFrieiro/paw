@@ -206,6 +206,13 @@ local record kernel
       count: integer
    end
 
+   record ModeChanged is Payload
+      seat: integer
+      mode: types.Mode
+      old: types.Mode
+      insert: string
+   end
+
    record ScopeChanged is Payload
       seat: integer
       window: integer
@@ -276,6 +283,7 @@ local record kernel
    selection_changed: events.Event<SelectionChanged>
    option_changed: events.Event<OptionChanged>
    scope_changed: events.Event<ScopeChanged>
+   mode_changed: events.Event<ModeChanged>
    changes: events.Event<Changes>
 end
 

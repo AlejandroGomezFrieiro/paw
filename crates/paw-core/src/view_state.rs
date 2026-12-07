@@ -19,6 +19,7 @@ mod jumps;
 mod marks;
 mod scope;
 mod selection;
+mod visual;
 mod zoom;
 
 use std::collections::{BTreeMap, HashMap};
@@ -27,7 +28,8 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::clipfile::TPQ;
-use crate::events::{CursorMoved, KernelEvent, OptionChanged, ViewScrolled};
+use crate::events::{CursorMoved, KernelEvent, ModeChanged, OptionChanged, ViewScrolled};
+use crate::keymap::Mode;
 use crate::model::Id;
 
 pub(crate) use jumps::{JumpList, JumpPlace};
@@ -35,7 +37,8 @@ use jumps::Jumps;
 pub(crate) use marks::{AutoMark, AutoMarks, AutoName, AutoPlace};
 pub(crate) use scope::{Levels, ScopeLevel};
 use scope::Scopes;
-pub(crate) use selection::{MemberSplice, SelectionHead, SelectionPlace, SelectionSet, Selections, ViewCursor};
+pub(crate) use selection::{GrowShape, MemberSplice, SelectionGrow, SelectionFamily, SelectionHead, SelectionPlace, SelectionSet, Selections, ViewCursor};
+pub(crate) use visual::VisualAt;
 pub(crate) use zoom::{BeatColumns, VZoom};
 use zoom::Zooms;
 
@@ -155,6 +158,9 @@ struct Seat {
     zooms: Zooms,
     columns: Told<BeatColumns>,
     jumps: Jumps,
+    /// The mode of the keymap. A change that the kernel makes is told at
+    /// the end of the turn; Lua tells its own changes itself.
+    mode: Told<Mode>,
 }
 
 impl Seat {
@@ -171,6 +177,7 @@ impl Seat {
             zooms: instance.map(|instance| instance.zooms.clone()).unwrap_or_default(),
             columns: Told::new(instance.map(|instance| instance.columns.now).unwrap_or_default()),
             jumps: Jumps::default(),
+            mode: Told::new(Mode::Normal),
         }
     }
 }
@@ -245,13 +252,15 @@ impl Default for ViewStates {
     }
 }
 
-/// The event names of [`KernelEvent::CursorMoved`], [`KernelEvent::ViewScrolled`]
-/// and [`KernelEvent::ScopeChanged`] and [`KernelEvent::SelectionChanged`].
+/// The event names of [`KernelEvent::CursorMoved`], [`KernelEvent::ViewScrolled`],
+/// [`KernelEvent::ScopeChanged`], [`KernelEvent::SelectionChanged`],
+/// [`KernelEvent::OptionChanged`] and [`KernelEvent::ModeChanged`].
 const CURSOR_MOVED: &str = "cursor.moved";
 const VIEW_SCROLLED: &str = "view.scrolled";
 const SCOPE_CHANGED: &str = "scope.changed";
 const SELECTION_CHANGED: &str = "selection.changed";
 const OPTION_CHANGED: &str = "option.changed";
+const MODE_CHANGED: &str = "mode.changed";
 
 impl ViewStates {
     /// Make it the turn of `seat`. A new seat starts with the cursor and
@@ -453,6 +462,28 @@ impl ViewStates {
         self.seat_mut().columns.tell();
     }
 
+    /// The mode of the keymap of the seat whose turn it is.
+    pub(crate) fn mode(&self) -> Mode {
+        self.seats.get(&self.seat).map_or(Mode::Normal, |seat| seat.mode.now)
+    }
+
+    /// Put the seat whose turn it is in `mode`. At the end of the turn, a
+    /// listener of `mode.changed` hears it.
+    pub(crate) fn set_mode(&mut self, mode: Mode) {
+        let seat = self.seat_mut();
+        if seat.mode.now != mode {
+            seat.mode.now = mode;
+            self.view_revision += 1;
+        }
+    }
+
+    /// `set_mode` from Lua: Lua sends `mode.changed` itself, so the kernel
+    /// does not send it again.
+    pub(crate) fn set_mode_from_lua(&mut self, mode: Mode) {
+        self.set_mode(mode);
+        self.seat_mut().mode.tell();
+    }
+
     /// The sets of the selection of the seat whose turn it is.
     pub(crate) fn selections(&self) -> Option<&Selections> {
         self.seats.get(&self.seat).map(|seat| &seat.selections)
@@ -571,6 +602,7 @@ impl ViewStates {
             seat.scopes.clear();
             seat.zooms.clear();
             seat.columns = Told::new(BeatColumns::default());
+            seat.mode = Told::new(Mode::Normal);
         }
         self.selection_revision += 1;
         self.scope_revision += 1;
@@ -580,8 +612,9 @@ impl ViewStates {
     /// The events of the changes since the last call, for the events that
     /// a Lua listener listens for: one for each seat whose cursor moved,
     /// one for each window that scrolled, one for each window that shows
-    /// another scope, and one for each seat whose open selection changed
-    /// (`selection.changed`). Lua is told of each change once, also of the
+    /// another scope, one for each seat whose open selection changed
+    /// (`selection.changed`), and one for each seat whose mode the kernel
+    /// changed (`mode.changed`). Lua is told of each change once, also of the
     /// changes that no listener hears.
     pub(crate) fn take_events(&mut self) -> Vec<KernelEvent> {
         let moves = self.listened.hears(CURSOR_MOVED);
@@ -589,8 +622,14 @@ impl ViewStates {
         let scopes = self.listened.hears(SCOPE_CHANGED);
         let selections = self.listened.hears(SELECTION_CHANGED);
         let options = self.listened.hears(OPTION_CHANGED);
+        let modes = self.listened.hears(MODE_CHANGED);
         let mut events = Vec::new();
         for (&id, seat) in &mut self.seats {
+            if let Some((old, mode)) = seat.mode.tell_change()
+                && modes
+            {
+                events.push(KernelEvent::ModeChanged(ModeChanged { seat: id, mode, old, insert: None }));
+            }
             if let Some(changed) = seat.selections.tell(id)
                 && selections
             {

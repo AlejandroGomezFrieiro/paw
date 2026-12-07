@@ -113,18 +113,24 @@ fn fed_keymap() -> Keymap {
     map
 }
 
-/// What the kernel did with each key, in short: `run <action> <count>`,
-/// `wait`, `drop`, `lua`.
+/// What the kernel did with each key in normal mode, in short: `run
+/// <action> <count>`, `wait`, `drop`, `lua`.
 fn feed_all(map: &mut Keymap, typed: &[&str]) -> Vec<String> {
+    feed_in(map, Mode::Normal, typed)
+}
+
+/// What the kernel did with each key in `mode`, as [`feed_all`] gives it.
+fn feed_in(map: &mut Keymap, mode: Mode, typed: &[&str]) -> Vec<String> {
     typed
         .iter()
-        .map(|key| match map.feed(SEAT, key, 0.0) {
+        .map(|key| match map.feed(SEAT, Typed { key, now: 0.0, mode }) {
             Fed::Runs { action, .. } => {
                 let typed = map.seats.ran(SEAT);
                 format!("run {action:?} {:?} after {:?}", typed.count, typed.keys)
             }
             Fed::Waits { .. } => "wait".into(),
             Fed::Dropped { .. } => "drop".into(),
+            Fed::Escapes => "escape".into(),
             Fed::Lua => "lua".into(),
             Fed::Operates { operator, target } => {
                 let typed = map.seats.ran(SEAT);
@@ -148,7 +154,7 @@ type Left = Option<(Vec<String>, Option<u32>, Option<f64>)>;
 
 /// A case of the keys of a seat: its name, the keys typed, what the kernel
 /// did with each key, and the keys that wait for Lua at the end.
-type Typed<'a> = (&'a str, &'a [&'a str], &'a [&'a str], Left);
+type Case<'a> = (&'a str, &'a [&'a str], &'a [&'a str], Left);
 
 fn left(map: &mut Keymap) -> Left {
     map.seats.take_typing(SEAT).map(|typing| (typing.keys, typing.count, typing.hint_at))
@@ -156,7 +162,7 @@ fn left(map: &mut Keymap) -> Left {
 
 #[test]
 fn a_key_goes_to_the_kernel_or_to_lua_by_the_keys_that_wait() {
-    let cases: [Typed; 9] = [
+    let cases: [Case; 9] = [
         ("a motion runs", &["j"], &["run Down None after []"], None),
         ("a count goes with the action", &["1", "2", "j"], &["wait", "wait", "run Down Some(12) after []"], None),
         ("a first 0 is a key, not a count", &["0"], &["lua"], None),
@@ -182,6 +188,44 @@ fn a_key_goes_to_the_kernel_or_to_lua_by_the_keys_that_wait() {
         assert_eq!(feed_all(&mut map, typed), want, "{name}");
         assert_eq!(left(&mut map), left_want, "{name}: what Lua goes on from");
     }
+}
+
+/// The keymap of [`fed_keymap`] with the keys of visual mode: `j` and `v`
+/// on built-in actions, `d` on the built-in delete, `iw` on a text object
+/// of Lua, and `<Esc>` in the scope `hint` that a suggestion opens.
+fn visual_keymap() -> Keymap {
+    let mut map = fed_keymap();
+    map.bindings.put(Mode::Visual, "global", Origin::Default, of_grammar(1, "j", Some("cursor.down"), Grammar::Motion));
+    map.bindings.put(Mode::Visual, "global", Origin::Default, binding(10, "v", Some("visual")));
+    map.bindings.put(Mode::Visual, "global", Origin::Default, of_grammar(4, "d", Some("operator.delete"), Grammar::Operator));
+    map.bindings.put(Mode::Visual, "global", Origin::Default, of_grammar(6, "i w", None, Grammar::Object));
+    map.bindings.put(Mode::Visual, "hint", Origin::Default, binding(11, "<Esc>", None));
+    map
+}
+
+#[test]
+fn in_visual_mode_the_kernel_takes_motions_and_esc_and_lua_takes_operators() {
+    let cases: [(&str, &[&str], &[&str]); 7] = [
+        ("a motion runs with its count", &["2", "j"], &["wait", "run Down Some(2) after []"]),
+        ("v runs", &["v"], &["run Visual { shape: Time } None after []"]),
+        ("Esc stops visual mode", &["<Esc>"], &["escape"]),
+        ("Esc after a count drops the count", &["2", "<Esc>"], &["wait", "drop"]),
+        ("an operator acts on the selection in Lua", &["d"], &["lua"]),
+        ("a text object is for Lua", &["i", "w"], &["wait", "lua"]),
+        ("a key of normal mode is not one of visual mode", &["q"], &["lua"]),
+    ];
+    for (name, typed, want) in cases {
+        let mut map = visual_keymap();
+        assert_eq!(feed_in(&mut map, Mode::Visual, typed), want, "{name}");
+    }
+}
+
+#[test]
+fn esc_in_visual_mode_goes_to_lua_when_a_scope_inside_the_view_maps_it() {
+    let mut map = visual_keymap();
+    let shape = Native { scopes: vec!["hint".into(), "arrange".into(), "global".into()], ..native(&[1, 2], None) };
+    map.seats.set_native(SEAT, Some(shape));
+    assert_eq!(feed_in(&mut map, Mode::Visual, &["<Esc>"]), ["lua"]);
 }
 
 #[test]
@@ -279,7 +323,7 @@ fn a_move_by_rows_goes_back_to_the_tick_that_the_last_move_of_time_asked_for() {
 
 #[test]
 fn an_operator_waits_in_the_kernel_for_its_region() {
-    let cases: [Typed; 7] = [
+    let cases: [Case; 7] = [
         ("the key again gives whole rows", &["d", "d"], &["wait", "operator 4 on rows None after [\"d\", \"d\"]"], None),
         (
             "a register goes first in the keys of the command",
@@ -316,7 +360,7 @@ fn lua_goes_on_from_the_operator_that_waits() {
 
 #[test]
 fn a_command_of_the_registers_waits_in_the_kernel_for_the_name_of_its_register() {
-    let cases: [Typed; 5] = [
+    let cases: [Case; 5] = [
         ("q waits for the register to record into", &["q", "a"], &["wait", "Record Some(\"a\") None"], None),
         ("@ takes its count and its register", &["3", "@", "a"], &["wait", "wait", "Play Some(\"a\") Some(3)"], None),
         ("@@ names the last macro", &["@", "@"], &["wait", "Play Some(\"@\") None"], None),

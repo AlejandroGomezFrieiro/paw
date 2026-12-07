@@ -3,6 +3,7 @@
 //! selection, the automatic marks, and the events of their changes that
 //! Lua listens for.
 
+use crate::keymap::Mode;
 use crate::model::Id;
 use crate::view_state::{
     AutoMark, AutoName, AutoPlace, Cursor, MemberSplice, SelectionHead, SelectionPlace, Scroll, SeatId, SelectionSet, ViewCursor, ViewId, WindowId,
@@ -84,9 +85,23 @@ functions! {
     /// `view_scroll`, `view_zoom` or `beat_columns` gives: a change of a
     /// cursor, a scroll, a vertical zoom or a horizontal zoom of any seat,
     /// a change of the seat of the turn, another project and a new Lua
-    /// state. Lua keeps what it read until it changes.
+    /// state, and a change of the mode of the keymap of any seat. Lua
+    /// keeps what it read until it changes.
     fn view_revision(_, sh) -> u64 {
         Ok(sh.view_state.borrow().view_revision())
+    }
+    /// The mode of the keymap of the seat: "n", "x", "o", "i" or "c".
+    fn mode_get(_, sh) -> Mode {
+        Ok(sh.view_state.borrow().mode())
+    }
+    /// Put the seat in the mode `mode` of the keymap. Lua sends
+    /// `mode.changed` for its own change: the kernel does not send it
+    /// again. Gives `view_revision` before and after the change.
+    fn mode_set(_, sh, mode: Data<Mode>) -> Many<(u64, u64)> {
+        let mut states = sh.view_state.borrow_mut();
+        let before = states.view_revision();
+        states.set_mode_from_lua(mode.0);
+        Ok(Many((before, states.view_revision())))
     }
     /// The number of the view `view`, whose windows have a scroll and
     /// start at `left` and `top`. The other calls of the scroll take it.

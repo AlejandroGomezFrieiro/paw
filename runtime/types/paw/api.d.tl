@@ -343,6 +343,8 @@ local record api
    midi_send: function(part: integer, event: types.MidiEvent)
    midi_test_ports: function(ports: {string})
    midi_ump: function(event: types.MidiEvent): {integer}
+   mode_get: function(): types.Mode
+   mode_set: function(mode: types.Mode): integer, integer
    modifier_jobs: function(): types.ModifierJobs
    modifier_recipe: function(entries: {types.Modifier}): string
    modifier_recipe_read: function(text: string): types.RecipeRead
