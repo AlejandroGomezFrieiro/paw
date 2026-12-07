@@ -66,6 +66,7 @@ local record Opts
    loudness_target: number
    lua_devices_watch: number
    lua_limit: number
+   lua_memory: number
    media_cache: number
    media_stream: number
    message_time: number

@@ -235,7 +235,8 @@ end
 function paw.try(fn, ...)
   local result = { paw_try(fn, ...) }
   if not result[1] then
-    -- The text as the message line shows it: paw.try has just said it.
+    -- The text as the message line shows it: paw.try has just said it, or
+    -- the kernel for a stop of the cap of the Lua heap.
     local said = paw.ui.messages()[#paw.ui.messages()]
     reported[#reported + 1] =
       { text = said and said.text or tostring(result[2]), from = origin(fn, ...), whole = tostring(result[2]) }

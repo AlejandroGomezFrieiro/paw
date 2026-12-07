@@ -23,34 +23,6 @@ local INF = math.huge
 
 -- Clips ------------------------------------------------------------------------------
 
---- The part of a clip between two beats as a snapshot for `paw.restore_clip`,
---- starting where it starts on the timeline; nil when there is none. Notes
---- belong to the part they start in and are shortened to fit it. A piece of
---- a comp keeps its notes whole and the comp: its pieces decide where a note
---- stops (`paw.notes.as_played`).
-local function piece(c, notes, from, to)
-  local a, b = math.max(c.start, from), math.min(c.start + c.length, to)
-  if b - a <= EPS then return nil end
-  local snap =
-    { name = c.name, start = a, length = b - a, kind = c.kind, muted = c.muted, meta = c.meta, comp = c.comp }
-  if c.kind == "midi" then
-    snap.notes = {}
-    for _, n in ipairs(notes) do
-      local start = c.start + n.start
-      if start >= a - EPS and start < b - EPS then
-        local length = c.comp and n.length or math.min(n.length, b - start)
-        snap.notes[#snap.notes + 1] = paw.util.merge(n, { start = start - a, length = length })
-      end
-    end
-  else
-    snap.file, snap.gain = c.file, c.gain
-    snap.offset = c.offset + paw.time.seconds(a - c.start, c.start)
-  end
-  return snap
-end
-
-local function notes_of(c) return c.kind == "midi" and api.clip_notes(c.id) or nil end
-
 --- Put a clip snapshot on a part, `meta` included.
 local function restore(snap, part)
   local meta = snap.meta
@@ -80,31 +52,14 @@ local function restore_copies(copies, part)
   end
 end
 
---- Cut the clips of a part that reach across a beat in two there.
-local function cut(part, at)
-  for _, c in ipairs(api.clip_list(part)) do
-    if c.start < at - EPS and c.start + c.length > at + EPS then
-      local notes = notes_of(c)
-      local left, right = piece(c, notes, c.start, at), piece(c, notes, at, c.start + c.length)
-      api.clip_set(c.id, "length", left.length)
-      if notes then api.clip_set_notes(c.id, left.notes) end
-      restore(right, part)
-    end
-  end
-end
+--- Cut the clips of a part that reach across a beat in two there, by the
+--- rules of the cut of the kernel (`paw.api.arrange_clear`): each piece plays
+--- as the clip did, and the left piece keeps the clip.
+local function cut(part, at) api.arrange_clear(part, at, at) end
 
---- What a part holds between two beats, counting from `from`.
-local function copy_clips(part, from, to)
-  local out = {}
-  for _, c in ipairs(api.clip_list(part)) do
-    local p = piece(c, notes_of(c), from, to)
-    if p then
-      p.start = p.start - from
-      out[#out + 1] = p
-    end
-  end
-  return out
-end
+--- What a part holds between two beats, counting from `from`, with the takes
+--- of each piece (`paw.api.arrange_copy`).
+local function copy_clips(part, from, to) return api.arrange_copy(part, from, to) end
 
 -- Automation ------------------------------------------------------------------------
 
@@ -257,7 +212,7 @@ function M.rebuild(plan)
               used = true
               api.clip_set(c.id, "start", start)
             else
-              local snap = piece(c, notes_of(c), c.start, c.start + c.length)
+              local snap = api.clip_piece(c.id, c.start, c.start + c.length, true)
               snap.start = start
               copies[#copies + 1] = { snap = snap, use = k }
             end

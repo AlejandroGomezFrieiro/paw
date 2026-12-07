@@ -37,6 +37,10 @@ pub(crate) struct CommandRow {
     pub help: Option<String>,
     /// How to see every message: `<key> or :messages`, or `:messages`.
     pub messages: String,
+    /// The prompt and the text typed in it, which the kernel draws in place
+    /// of the rest while the Lua heap is full and Lua draws no frame.
+    #[serde(default)]
+    pub prompt: Option<String>,
     /// The separator between two keys.
     pub dot: String,
     pub ellipsis: String,
@@ -88,6 +92,10 @@ impl CommandRow {
     /// error that the messages were not read for.
     pub(crate) fn draw(&self, row: &mut dyn Row, shown: Option<&Message>, unread: bool) {
         let w = row.width();
+        if let Some(prompt) = &self.prompt {
+            row.text(0, prompt, "Normal");
+            return;
+        }
         if !self.pending.is_empty() {
             row.text(w - text_width(&self.pending) - 2, &self.pending, "Accent");
         }
@@ -205,6 +213,13 @@ mod tests {
             row().draw(&mut text, shown.as_ref(), unread);
             assert_eq!(text.shown(), want, "{what}");
         }
+    }
+
+    #[test]
+    fn a_prompt_that_lua_cannot_draw_takes_the_row_in_place_of_the_message() {
+        let mut text = Text::new(30);
+        CommandRow { prompt: Some(":w song".into()), ..row() }.draw(&mut text, Some(&message("the Lua heap is full", Level::Warn)), true);
+        assert_eq!(text.shown(), ":w song");
     }
 
     #[test]

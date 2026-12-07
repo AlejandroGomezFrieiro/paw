@@ -276,6 +276,7 @@ impl Kernel {
     /// and their extensions in it. The session is untouched.
     pub fn boot(&mut self) -> Result<()> {
         self.shared.timers.queue.borrow_mut().clear();
+        self.shared.timers.held.borrow_mut().clear();
         *self.shared.views.borrow_mut() = crate::views::Views::default();
         self.shared.view_state.borrow_mut().lua_started();
         *self.shared.pickers.borrow_mut() = crate::pick::Pickers::default();

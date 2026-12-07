@@ -415,6 +415,41 @@ end
 --- The program is about to end.
 function K.exit() paw.emit(events.exit, {}) end
 
+--- The keys of the command line, and `:` that opens it, run while the Lua
+--- heap is full (`paw.limit.reserve`): `:w` and `:q` stay. Lua draws no
+--- frame then, so the kernel draws the prompt on the command row. While
+--- the heap is full, `:` opens the command line over another grabber (a
+--- menu, `:step.learn`): it gets `<Esc>` first, so that its owner ends it.
+local function cmdline() return require("paw.views.cmdline") end
+
+--- Give `<Esc>` to each grabber that is not the command line's, while
+--- that ends it, then drop one that stays.
+local function end_grabbers()
+  for _ = 1, 8 do
+    local grabber = paw.ui.grabber
+    if not grabber or cmdline().grabbing() then return end
+    grabber("<Esc>")
+    if paw.ui.grabber == grabber then break end
+  end
+  if paw.ui.grabber and not cmdline().grabbing() then paw.ui.grabber = nil end
+end
+
+local typed_in_reserve = paw.limit.reserve(function(key)
+  if key == ":" then end_grabbers() end
+  paw.keymap.dispatch(key)
+  if paw.limit.full() then cmdline().describe_for_kernel() end
+end)
+
+--- A paste into the command line runs while the Lua heap is full, as its
+--- keys do: a path can go into `:w `.
+local pasted_in_reserve = paw.limit.reserve(function(text, pasted)
+  paw.ui.grabber(text, pasted)
+  if paw.limit.full() then cmdline().describe_for_kernel() end
+end)
+--- When the Lua heap gets full, the kernel draws the command row: an open
+--- prompt shows at once.
+paw.limit.when_full = function() cmdline().describe_for_kernel() end
+
 function K.key(key)
   if paw.remote and paw.remote.touch then paw.remote.touch() end
   paw.keymap.screen_kept = false
@@ -424,7 +459,8 @@ function K.key(key)
     local typed = not paw.ui.grabber and paw.keymap.pending() .. key
     -- A key acts in the window with the keyboard, with its state.
     paw.layout.settle()
-    paw.limit.guard("the key " .. key, paw.keymap.dispatch, key)
+    local prompt = cmdline().grabbing() or key == ":" and (not paw.ui.grabber or paw.limit.full())
+    paw.limit.typed("the key " .. key, prompt and typed_in_reserve or paw.keymap.dispatch, key)
     if typed and paw.keymap.pending() == "" then api.undo_keys(typed) end
   end
   -- The kernel draws no frame for a key by itself: the whole screen,
@@ -435,24 +471,26 @@ end
 
 --- An operator on the region that the kernel found after it.
 function K.operator(spec)
-  paw.limit.guard("the operator", paw.keymap.operate, spec)
+  paw.limit.typed("the operator", paw.keymap.operate, spec)
   api.ui_redraw()
 end
 
 --- The keys of a macro or of `.` from the first one that the kernel could
 --- not take.
 function K.replay(keys)
-  paw.limit.guard("the keys of a macro", paw.keymap.replay_kernel, keys)
+  paw.limit.typed("the keys of a macro", paw.keymap.replay_kernel, keys)
   api.ui_redraw()
 end
 
 function K.paste(text)
-  if paw.ui.grabber then paw.limit.guard("pasting", paw.ui.grabber, text, true) end
+  if paw.ui.grabber then
+    paw.limit.typed("pasting", cmdline().grabbing() and pasted_in_reserve or paw.ui.grabber, text, true)
+  end
 end
 
 function K.mouse(event)
   if paw.remote and paw.remote.touch then paw.remote.touch() end
-  paw.limit.guard("the mouse", paw.ui.mouse, event)
+  paw.limit.typed("the mouse", paw.ui.mouse, event)
 end
 
 --- The terminal or the window got the focus of the desktop, or lost it.
@@ -526,7 +564,12 @@ end
 --- selection, and the selection went to another item.
 function K.pick_moved() paw.limit.guard("the picker", paw.pick.moved) end
 
-function K.timer(fn) paw.limit.guard("a timer", fn) end
+--- A timer fired. True when the cap of the Lua heap did not let it start:
+--- the kernel keeps it until the heap is under its cap.
+function K.timer(fn)
+  local ok, why = paw.limit.guard("a timer", fn)
+  return ok == false and why == paw.limit.REFUSED
+end
 
 function K.render(width, height) paw.limit.guard("drawing the screen", paw.ui.render, paw.ui.Buf.root(width, height)) end
 

@@ -77,9 +77,7 @@ local record M
   type Target = Target
   arrange: A
   roll: R
-  move_places: function(notes: {types.Note}, moves: {types.Control}, whole: boolean): {number}
   pieces_span: function(value: Pieces): number
-  pieces_words: function(n: integer): string
   say_pieces: function(landed: integer, total: integer, span: number)
 end
 local type Only = {integer: {integer: boolean}}

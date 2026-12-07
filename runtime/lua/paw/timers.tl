@@ -36,6 +36,7 @@ M.waiting = registry.new(
 )
 
 --- Run `fn` once, after `ms` milliseconds (or when the current turn ends).
+--- While the Lua heap is full, `fn` waits until the heap is under its cap.
 function M.defer(fn: function(), ms?: number): integer
   local handle: integer
   handle = api.timer_start(ms or 0, false, function() M.waiting:remove(tostring(handle)); limit.timed(nil, fn) end)

@@ -297,13 +297,80 @@ end)
 
 test("selection.changed reaches Lua only when a listener hears it", function()
   two_parts()
-  eq(T.input("vjj<Esc>").events, 0, "v j j Esc with no listener")
+  eq(T.input("vjj<Esc>").events, 2, "v j j Esc with no listener of selection.changed: the two changes of the mode")
   local heard = {}
   local handle = paw.on("selection.changed", function(change) heard[#heard + 1] = change end)
   T.after(function() paw.off(handle) end)
-  eq(T.input("vk<Esc>").events, 3, "v, k and Esc with a listener")
+  eq(T.input("vk<Esc>").events, 5, "v, k and Esc with a listener: three changes of the set and two of the mode")
   eq({ heard[1].count, heard[1].family, heard[1].view }, { 1, "ranges", "arrange" }, "v opened a set of ranges")
   eq({ heard[3].count, heard[3].family }, { 0, nil }, "Esc closed it")
+end)
+
+--- What visual mode left after keys: the mode, the part of the cursor, the
+--- rows, the beats and the shape of the primary range, and the marks `<`
+--- and `>`.
+local function visual_left()
+  local sel = paw.selection.get()
+  local region = sel and sel.members[sel.primary].region
+  local first, last = paw.keymap.auto("<"), paw.keymap.auto(">")
+  return {
+    mode = paw.keymap.mode,
+    part = paw.cursor.part().name,
+    rows = region and { region.r0, region.r1, region.c0, region.kind },
+    marks = first and { first.beat, last.beat },
+  }
+end
+
+test("v j j in the arrange view selects the rows of the motion with no call of the key", function()
+  song()
+  local calls = T.input("vjj")
+  eq({ calls.key, visual_left() }, {
+    0,
+    { mode = "x", part = "C", rows = { 1, 3, 0, "char" } },
+  }, "the range covers the rows of A to C")
+end)
+
+test("the keys of visual mode select through the kernel what they select through Lua", function()
+  local rows = {
+    { "vjj", { mode = "x", part = "C", rows = { 1, 3, 0, "char" } } },
+    { "Vjjk", { mode = "x", part = "B", rows = { 1, 2, 0, "line" } } },
+    { "jv2k", { mode = "x", part = "A", rows = { 1, 2, 0, "char" } } },
+    { "vG", { mode = "x", part = "C", rows = { 1, 3, 0, "char" } } },
+    { "GvggjV", { mode = "x", part = "B", rows = { 2, 3, 0, "line" } } },
+    { "vjjo", { mode = "x", part = "A", rows = { 1, 3, 0, "char" } } },
+    { "vjj<Esc>", { mode = "n", part = "C", marks = { 0, 0 } } },
+    { "vjvk", { mode = "n", part = "A", marks = { 0, 0 } } },
+    { "vj<Esc>kgv", { mode = "x", part = "B", rows = { 1, 2, 0, "char" }, marks = { 0, 0 } } },
+    { "wvjw", { mode = "x", part = "B", rows = { 1, 2, 4, "char" } } },
+  }
+  local runs = {
+    { "through Lua", { lua = true } },
+    { "one key a turn", {} },
+    { "in one turn", { one_turn = true } },
+  }
+  for _, row in ipairs(rows) do
+    local keys, want = row[1], row[2]
+    for _, run in ipairs(runs) do
+      song()
+      local handle = run[2].lua and paw.on("key.pre", function() end)
+      local calls = T.input(keys, { one_turn = run[2].one_turn })
+      if handle then
+        paw.off(handle)
+        eq(calls.key, #paw.keymap.parse(keys), keys .. ": a listener of key.pre gives each key to Lua")
+      end
+      eq(visual_left(), want, keys .. " " .. run[1])
+      T.input("<Esc>")
+    end
+  end
+end)
+
+test("an assignment to paw.keymap.mode changes the mode that the kernel keeps", function()
+  song()
+  T.input("vj")
+  paw.keymap.mode = "n"
+  eq({ paw.keymap.mode, paw.selection.get() }, { "n" }, "normal mode, and the selection closed")
+  T.input("v")
+  eq(paw.keymap.mode, "x", "v in the kernel puts the seat in visual mode again")
 end)
 
 test("u after a selection undoes the last edit", function()
@@ -576,3 +643,69 @@ test("an operator that waits in the kernel shows as pending", function()
   T.input("<Esc>")
   eq({ paw.keymap.shown_mode(), #paw.parts() }, { "n", 3 }, "Esc dropped the operator")
 end)
+
+--- The clips of the part `name`, as `name@start+length` in time order;
+--- "-" when there is no such part.
+local function clips_of(name)
+  local part = paw.part(name)
+  if not part then return "-" end
+  local out = {}
+  for _, clip in ipairs(part:clips()) do
+    out[#out + 1] = clip.name .. "@" .. clip.start .. "+" .. clip.length
+  end
+  return table.concat(out, " ")
+end
+
+--- The names of the parts, in order.
+local function part_names()
+  local out = {}
+  for i, part in ipairs(paw.parts()) do
+    out[i] = part.name
+  end
+  return table.concat(out, " ")
+end
+
+for _, case in ipairs({
+  { before = "w", keys = "x", clips = "two@12+2", said = "deleted 4 beats" },
+  { before = "w", keys = "dw", clips = "two@12+2", said = "deleted 8 beats" },
+  { before = "w", keys = "x", clips = "two@8+2", ripple = true, what = "x with ripple pulls what follows" },
+  { before = "w", keys = "yw", clips = "one@4+4 two@12+2", said = "yanked 8 beats", no_step = true },
+  { before = "w", keys = "cw", clips = "one@4+8 two@12+2", mode = "i", what = "cw leaves a clip to fill" },
+  { before = "wcw<Esc><C-w>p", keys = ".", clips = "one@4+8 two@12+2", mode = "i", what = ". after cw changes again" },
+  { before = "ggdd", keys = "p", parts = "B A C", said = "pasted 1 part", what = "p after dd puts the part below" },
+  { before = "wx", keys = "p", clips = "one@4+4 two@12+2", said = "pasted 4 beats" },
+  { before = "wx", keys = "p", clips = "one@4+4 two@12+2", ripple = true, what = "p with ripple pushes what follows" },
+  { before = "wx", keys = "2p", clips = "one@4+4 one@8+4 two@12+2", said = "pasted 8 beats" },
+  { before = "wxp", keys = ".", clips = "one@4+4 one@8+4 two@12+2", what = ". after p goes on after it" },
+  { before = "wyw", keys = "P", clips = "one@4+4 two@12+2", said = "pasted 8 beats" },
+  { before = 'w"axyy', keys = '"ap', clips = "one@4+4 two@12+2", what = '"ap pastes a, not the parts of yy' },
+}) do
+  local what = case.what or case.keys
+  test("an edit of time in the arrange view runs in the kernel as one undo step: " .. what, function()
+    T.start({
+      opts = { ripple = case.ripple or false },
+      parts = {
+        { name = "A", clips = { { name = "one", start = 4, length = 4 }, { name = "two", start = 12, length = 2 } } },
+        { name = "B" },
+        { name = "C" },
+      },
+    })
+    paw.keymap.registers.a, paw.keymap.registers['"'] = nil, nil
+    T.input(case.before)
+    local before = { clips_of("A"), part_names() }
+    paw.messages.last_text.info = nil
+    local calls = T.input(case.keys)
+    eq(
+      { calls.key, calls.operator or 0, calls.replay or 0, paw.keymap.mode },
+      { 0, 0, 0, case.mode or "n" },
+      what .. ": no call into Lua"
+    )
+    eq(case.parts and part_names() or clips_of("A"), case.parts or case.clips, what)
+    if case.said then eq(paw.messages.last_text.info, case.said, what .. ": the message") end
+    if case.mode then T.input("<Esc>") end
+    if not case.no_step then
+      T.input("u")
+      eq({ clips_of("A"), part_names() }, before, what .. ": one u undoes it")
+    end
+  end)
+end

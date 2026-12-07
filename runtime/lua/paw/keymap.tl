@@ -35,6 +35,8 @@ local registers = require("paw.keymap.registers")
 local marks = require("paw.keymap.marks")
 local selection = require("paw.selection")
 local messages = require("paw.messages")
+local view_state = require("paw.view_state")
+local kernel = require("paw.events.kernel")
 local type contracts = require("paw.contracts")
 local type types = require("paw.types")
 local type partial = require("paw.partial")
@@ -98,8 +100,9 @@ local record MapOptions
   operator: Operator
   object: TextObject
   --- The built-in action that does what the function of the mapping does
-  --- (`operator.delete`, `macro.record`, `macro.play`, `change.repeat`): the
-  --- kernel runs it in place of the function when it can. A mapping with
+  --- (`operator.delete`, `operator.change`, `object.clip`, `edit.paste`,
+  --- `macro.record`, `macro.play`, `change.repeat`): the kernel runs it in
+  --- place of the function when it can. A mapping with
   --- `macro.record`, typed while a macro records, ends the macro.
   action: string
 end
@@ -170,22 +173,13 @@ end
 --- starts. "end": the insert stops. "hold": a prompt opens from insert
 --- mode and keeps the insert. "resume": that prompt closes and insert
 --- mode goes on with the same insert.
-local enum InsertEdge
-  "begin"
-  "end"
-  "hold"
-  "resume"
-end
+local type InsertEdge = types.InsertEdge
 
 --- The payload of `mode.changed`: the mode, the one before, and what the
 --- change does to the insert (nil when the insert is not concerned). A
 --- view that ends its insert reads `insert == "end"`, not `old == "i"`:
 --- a prompt opened from insert mode keeps the insert.
-local record ModeChanged
-  mode: Mode
-  old: Mode
-  insert: InsertEdge
-end
+local type ModeChanged = kernel.ModeChanged
 
 --- What belongs to the user, for `paw.shada`: the last search and the registers.
 local record UserState
@@ -271,7 +265,6 @@ local record Kept
   timer: integer
   hint_at: number
   command: Command
-  mode: Mode
   search_text: string
 end
 
@@ -292,12 +285,18 @@ local record Commands
   exec: function(line: string, ctx?: contracts.CommandContext)
   owner: function(): string
 end
+--- A clip as `paw.clip` gives it, which this module only passes on.
+local record ClipObject
+end
 --- What a key reads of `paw.editor`: the cursor of the other windows of
---- the subject follows the window with the keys.
+--- the subject follows the window with the keys, and `c` opens the clip
+--- that it made in the editor of its kind.
 local record Editor
   follow: function()
+  open: function(clip: ClipObject): boolean, string
 end
 local record Paw is partial.Paw
+  clip: function(id: integer): ClipObject
   ui: Ui
   editor: Editor
   statusline: Statusline
@@ -326,12 +325,15 @@ local record M
   type Place = marks.Place
   type ProjectPlaces = marks.ProjectPlaces
 
-  --- The mode: "n", "i", "x" (visual), "o" (after an operator) or "c".
+  --- The mode of the seat: "n", "i", "x" (visual), "o" (after an operator)
+  --- or "c". The kernel keeps it, and changes it for the keys of visual
+  --- mode that it takes in the arrange view. A read asks `paw.view_state`,
+  --- and an assignment is `set_mode`.
   mode: Mode
   --- The text of the last search (`/`).
   search_text: string
-  --- The event `mode.changed`: the mode of the keymap changed. `insert` is `begin` or `end` when an insert starts or stops, and `hold` or `resume` when a prompt opens from insert mode and closes back into it.
-  mode_changed: events.Event<ModeChanged>
+  --- The event `mode.changed`: the mode of the keymap of a seat changed. A key that paw's kernel takes in visual mode in the arrange view (`v`, `V`, `Ctrl-v`, `Esc`) gives it at the end of the key's turn. `insert` is `begin` or `end` when an insert starts or stops, and `hold` or `resume` when a prompt opens from insert mode and closes back into it.
+  mode_changed: events.Event<kernel.ModeChanged>
   --- `Ctrl-o` in insert mode: run one command of normal mode, then go back to the same insert, which stays one undo step. `Esc` cancels the command. `done` runs when the command is over, and gets true when the insert goes on.
   insert_once: function(?function(boolean))
   --- True in insert mode, and in a prompt that opened from insert mode:
@@ -385,8 +387,7 @@ local record M
   metamethod __call: function(M, lhs: string, rhs: Rhs, opts?: MapOptions)
 end
 
-M.mode = "n"
-M.mode_changed = events.event("mode.changed")
+M.mode_changed = kernel.mode_changed
 M.registers = registers.registers
 
 -- The registers and macros (paw/keymap/registers.tl).
@@ -445,18 +446,17 @@ paw.seats.keep(
       timer = timer,
       hint_at = hint_at,
       command = command,
-      mode = M.mode,
       search_text = M.search_text,
     }
   end,
   function(k: Kept)
     pending, count, register, op, awaiting = k.pending, k.count, k.register, k.op, k.awaiting
     timer, hint_at, command = k.timer, k.hint_at, k.command
-    M.mode, M.search_text = k.mode, k.search_text
+    M.search_text = k.search_text
     insert_undo, insert_hint_at, left_insert = k.insert_undo, k.insert_hint_at, k.left_insert
     insert_held, insert_once = k.insert_held, k.insert_once
   end,
-  function(): Kept return {pending = {}, command = {}, mode = "n", insert_held = false} end
+  function(): Kept return {pending = {}, command = {}, insert_held = false} end
 )
 
 local replaying = false -- `.` is running: its keys are not a new change
@@ -1311,8 +1311,10 @@ local function change_mode(mode: Mode): boolean
       paw.defer(api.ui_redraw, opt.hint_delay + 1)
     end
   end
-  M.mode = mode
-  events.emit(M.mode_changed, {mode = mode, old = old, insert = edge})
+  view_state.set_mode(kernel_mode(mode))
+  events.emit(
+    M.mode_changed, {seat = paw.seats.current, mode = kernel_mode(mode), old = kernel_mode(old), insert = edge}
+  )
   if edge == "end" then
     local g = grid()
     if g then
@@ -1762,14 +1764,13 @@ end
 
 local kernel_typing: function(): types.Typing
 
+--- True when nothing that this module keeps waits for the next key.
+local function nothing_waits(): boolean
+  return #pending == 0 and not count and not register and not op and not awaiting and not paw.ui.grabber
+end
+
 local function idle(): boolean
-  return M.mode == "n"
-    and #pending == 0
-    and not count
-    and not register
-    and not op
-    and not awaiting
-    and not paw.ui.grabber
+  return M.mode == "n" and nothing_waits()
 end
 
 -- Changes made outside the project that `.` repeats too: a text buffer's.
@@ -1819,7 +1820,8 @@ function M.insert_once(done?: function(boolean))
       if insert_once == once then
         insert_once, insert_held = nil, false
         if not resume then
-          events.emit(M.mode_changed, {mode = M.mode, old = M.mode, insert = "end"})
+          local mode = kernel_mode(M.mode)
+          events.emit(M.mode_changed, {seat = paw.seats.current, mode = mode, old = mode, insert = "end"})
           left_insert = {undo = insert_undo, key = key_serial}
           insert_undo = nil
         end
@@ -2074,7 +2076,8 @@ local function adopt_typing()
 end
 
 --- Take what the commands that the kernel ran left here: the places of
---- the change list and their messages (`paw.api.keymap_done_take`).
+--- the change list, their messages, and the clip that `c` made to fill in
+--- the editor of its kind in insert mode (`paw.api.keymap_done_take`).
 function M.take_done()
   for _, done in ipairs(api.keymap_done_take()) do
     if done.edited then
@@ -2082,6 +2085,14 @@ function M.take_done()
     end
     if done.message then
       paw.notify(done.message.text, done.message.level)
+    end
+    if done.insert then
+      local opened, why = paw.editor.open(paw.clip(done.insert))
+      if opened then
+        M.set_mode("i")
+      else
+        paw.notify(why, "warn")
+      end
     end
   end
 end
@@ -2188,7 +2199,7 @@ function M.dispatch(key: string)
   -- The hover that `K` showed closes after the next key, which does what
   -- it does; a key that puts the keys in it (`K` again) leaves it open.
   local hovered = outer and paw.ui.hovered
-  local ok, err = xpcall(handle, debug.traceback as (function(string): string), key) as (boolean, string)
+  local ok, err = xpcall(handle, messages.traceback, key) as (boolean, string)
   if recording then
     registers.typed(key)
   end
@@ -2658,7 +2669,13 @@ events.on(
 --- nothing half typed or waited for here, and nothing that runs after
 --- the next key (paw/keymap/native.tl reads it).
 function M.kernel_may_take(): boolean
-  return idle() and depth == 0 and not after and #next_key == 0 and not insert_held and not insert_once
+  return (M.mode == "n" or M.mode == "x")
+    and nothing_waits()
+    and depth == 0
+    and not after
+    and #next_key == 0
+    and not insert_held
+    and not insert_once
 end
 
 --- Paw has made its own keys: a key mapped from now on with no extension
@@ -2680,4 +2697,22 @@ end
 -- A seat that closes leaves no key waiting to run in it.
 events.on(events.event("seat.closing") as events.Event<events.Payload>, function() reset() end)
 
-return setmetatable(M, {__call = function(_: M, lhs: string, rhs: Rhs, opts?: MapOptions) M.set(lhs, rhs, opts) end})
+return setmetatable(
+  M,
+  {
+    __call = function(_: M, lhs: string, rhs: Rhs, opts?: MapOptions) M.set(lhs, rhs, opts) end,
+    __index = function(_: M, key: string): Mode
+      if key == "mode" then
+        return view_state.mode() as Mode
+      end
+      return nil
+    end,
+    __newindex = function(self: M, key: string, value: any)
+      if key == "mode" then
+        M.set_mode(value as Mode)
+      else
+        rawset(self, key, value)
+      end
+    end,
+  } as metatable<M>
+)

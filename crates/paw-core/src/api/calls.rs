@@ -170,13 +170,36 @@ impl CallCounts {
     }
 }
 
+/// The counts and the cap of the Lua heap of `lua`.
+fn heap_of(lua: &Lua) -> mlua::Result<std::sync::Arc<crate::lua_heap::LuaHeap>> {
+    crate::lua_heap::of(lua).ok_or_else(|| mlua::Error::runtime("this Lua state has no counts"))
+}
+
 /// Call the entry point `entry` of `paw._kernel`, and count the call.
 pub(crate) fn call_kernel<R: FromLuaMulti>(lua: &Lua, shared: &Shared, entry: Entry, args: impl IntoLuaMulti) -> mlua::Result<R> {
     let paw: Table = lua.globals().get("paw")?;
     let kernel: Table = paw.get("_kernel")?;
     let function = kernel.get::<Function>(entry.name())?;
     *shared.calls.0.borrow_mut().slot(entry) += 1;
+    let _scope = shared.watchdog.call_scope();
     function.call(args)
+}
+
+/// A size of the cap of the Lua heap as a message gives it: "1 GiB",
+/// "40 MiB".
+fn size_text(bytes: u64) -> String {
+    if bytes >= 1 << 30 && bytes.is_multiple_of(1 << 30) {
+        format!("{} GiB", bytes >> 30)
+    } else if bytes.is_multiple_of(1 << 20) {
+        format!("{} MiB", bytes >> 20)
+    } else {
+        format!("{} KiB", bytes >> 10)
+    }
+}
+
+/// The message of a full Lua heap, with its cap.
+fn full_text(cap: u64) -> String {
+    format!("the Lua heap is full, over the {} of paw.opt.lua_memory: only :w and :q run, save the project and quit", size_text(cap))
 }
 
 functions! {
@@ -192,8 +215,51 @@ functions! {
     /// up: the difference is what the code between them allocated, with
     /// the collector on.
     fn lua_heap(lua, _) -> Many<(u64, u64)> {
-        let heap = crate::lua_heap::of(lua).ok_or_else(|| mlua::Error::runtime("this Lua state has no counts"))?;
+        let heap = heap_of(lua)?;
         Ok(Many((heap.in_use(), heap.allocated())))
+    }
+    /// Set the cap of the Lua heap in bytes (`paw.opt.lua_memory`), 0 for
+    /// no cap. A callback that takes the heap past the cap is stopped at its
+    /// next instruction of Lua (`lua_heap_stop`). A reserve ends.
+    fn lua_heap_cap(lua, _, bytes: u64) -> () {
+        heap_of(lua)?.set_cap((bytes > 0).then_some(bytes));
+        Ok(())
+    }
+    /// Whether the Lua heap is over its cap. `paw.limit` reads it at the
+    /// start of each callback. A heap under its cap releases the reserve
+    /// and is not full.
+    fn lua_heap_over(lua, _) -> bool { Ok(heap_of(lua)?.over_or_release()) }
+    /// The Lua heap stayed over its cap after the collector ran: it is
+    /// full. Only `paw.limit.reserve` runs, and the kernel draws the screen
+    /// with no Lua. The message row shows that the heap is full the first
+    /// time, and again for each callback that is `refused`. True the
+    /// first time.
+    fn lua_heap_full(lua, sh, refused: bool) -> bool {
+        let (cap, first) = heap_of(lua)?.set_full();
+        if first || refused {
+            sh.show_again(full_text(cap), crate::messages::Level::Warn);
+        }
+        Ok(first)
+    }
+    /// Whether the Lua heap is full (`lua_heap_full`) and still over its
+    /// cap. Lua draws no frame then.
+    fn lua_heap_is_full(lua, _) -> bool { Ok(heap_of(lua)?.still_full()) }
+    /// The hook stops the callback that runs, when an allocation took the
+    /// Lua heap past its limit and the heap is still over its cap. The heap
+    /// gets its reserve, and the message row names the callback and the
+    /// cap, once for each callback. Gives true when the callback must
+    /// stop.
+    fn lua_heap_stop(lua, sh) -> bool {
+        let cap = heap_of(lua)?.stop();
+        if let Some(cap) = cap {
+            let (name, first) = sh.watchdog.first_stop();
+            if first {
+                let name = if name.is_empty() { "a callback" } else { name.as_str() };
+                let text = format!("{name} took the Lua heap past {}, and was stopped", size_text(cap));
+                sh.notify(text, crate::messages::Level::Error);
+            }
+        }
+        Ok(cap.is_some())
     }
     /// Give the memory that the allocator keeps free back to the system.
     /// The job `collector` of `paw.collector` calls it when it has shrunk

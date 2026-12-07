@@ -312,6 +312,23 @@ The Lua garbage collector always runs, so that the memory of Lua stays near what
 | `require("paw.collector").measure(fn)` | runs `fn` with the collector stopped, and gives the kB that the heap grew |
 | `require("paw.collector").allocated_kb()` | the kB that Lua allocated since the Lua state started, with what the collector freed. A reload of the Lua state starts the count again. The difference of two calls is what the code between them allocated, with the collector on |
 
+The collector works faster when the memory of Lua is over half of `paw.opt.lua_memory`, and after a key that left much garbage it frees the memory between keys.
+
+## The memory cap of Lua
+
+paw stops Lua code that takes the memory of Lua past `paw.opt.lua_memory` (1024 MiB). The cap applies to the same code as the time limit. The error names the code and the cap, for example `the key gZ (…) took the Lua heap past 1 GiB, and was stopped`, and the program continues.
+
+- paw stops the code at its next line of Lua. One call of C or of `paw.api` can allocate any size before that, for example `string.rep` with a large count.
+- The cap works with `paw.opt.lua_limit = 0` too.
+- After the first stop, Lua can use a little more memory and no further until the memory is under the cap again: 64 MiB, or a quarter of a cap under 256 MiB. Later stops give no more.
+- When the memory passes the cap, the next key, command, event handler or timer first runs the collector. When the data that Lua keeps stays over the cap, the Lua heap is full, and the message row says so:
+  - paw keeps the screen as it was and draws only the status row and the message row. Views and status components do not run.
+  - Only `:`, the command line, `:w`, `:wa`, `:wq`, `:x`, `:q` and `:q!` run, with the event handlers and hooks that they start, for example those of a save. `:` opens the command line also over a menu or `:step.learn`: it gives them `Esc` first, so they end. A paste goes into the open command line. The message row shows the prompt as you type it. The command line does not complete or preview as you type, but `<Tab>` still completes.
+  - Each other key, click or paste shows on the message row again that the heap is full. Other commands, event handlers and hooks do not run.
+  - A timer of `paw.defer` waits, and runs when the heap is no longer full. So does the next slice of a job of `paw.slices`. A timer of `paw.every` skips its ticks until then.
+- Save the project and quit.
+- `paw.limit.reserve(fn)` marks a function of your own that runs while the Lua heap is full, for example a command that saves data. It gives `fn` back.
+
 ## Views in the graphical window
 
 A view that an extension registers with `paw.ui.view` and draws in cells works in the graphical window with no more code. The window offers it under More, and `:view.window name` opens it. The window draws it the way the terminal does, with its keys and its `on_mouse`. "Views in windows of their own" in [The graphical window](window.md#views-in-windows-of-their-own) describes this, and [Views that paint](window-lua.md#views-that-paint) describes `paint`.

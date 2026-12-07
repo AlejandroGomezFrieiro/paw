@@ -162,6 +162,28 @@ fn an_idle_timer_that_is_due_is_not_work_that_settle_waits_for() {
     assert_eq!(log.take(), ["timer", "close the turn"], "the turn of the settle fires it");
 }
 
+#[test]
+fn a_timer_that_lua_held_back_is_work_for_the_next_turn_and_runs_in_it() {
+    let home = tempfile::tempdir().unwrap();
+    let log = Log::default();
+    let kernel = kernel(&home, &log);
+    let held = r#"
+local first = true
+paw._kernel.timer = function(fn)
+  note("timer")
+  if first then first = false; return true end
+  fn()
+end
+paw.api.timer_start(0, false, function() note("ran") end)
+paw.api.step()
+"#;
+    kernel.lua.load(held).exec().unwrap();
+    assert_eq!(log.take(), ["timer", "close the turn"], "Lua held the timer back");
+    assert!(kernel.reactor().agenda(kernel.shared.clock.now()).ready, "the held timer is work for the next turn");
+    kernel.lua.load("paw.api.step()").exec().unwrap();
+    assert_eq!(log.take(), ["timer", "ran", "close the turn"], "and runs in it");
+}
+
 fn counted(kernel: &Kernel) -> u64 {
     kernel.lua.load("return paw.api.pending().missed_wakes").eval().unwrap()
 }

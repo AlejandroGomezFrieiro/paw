@@ -34,9 +34,9 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 pub(crate) use actions::{Action, part_of, set_part, set_tick};
-pub(crate) use operators::{CursorPlace, Done, Level, Operator, Region, RegionKind, Said, Target, parts_words, settle};
+pub(crate) use operators::{CursorPlace, Done, Edit, Level, Object, Operator, Region, RegionKind, Said, Target, settle};
 pub(crate) use registers::{Change, Registers};
-pub(crate) use seats::{Fed, Native, Seats, Typing};
+pub(crate) use seats::{Fed, Native, Seats, Typed, Typing};
 
 /// The number that Lua gives a binding: the mapping that it runs.
 pub(crate) type BindingId = u32;
@@ -171,6 +171,17 @@ impl Binding {
     pub(crate) fn operator(&self) -> Option<Operator> {
         (self.grammar == Grammar::Operator).then_some(())?;
         self.command.as_deref().and_then(Operator::named)
+    }
+
+    /// The built-in text object of an object binding, if the kernel has it.
+    pub(crate) fn object(&self) -> Option<Object> {
+        (self.grammar == Grammar::Object).then_some(())?;
+        self.command.as_deref().and_then(Object::named)
+    }
+
+    /// The built-in edit that the binding runs, if the kernel has it.
+    pub(crate) fn edit(&self) -> Option<Edit> {
+        self.command.as_deref().and_then(Edit::named)
     }
 
     /// The command of the registers that the binding runs, if any.
@@ -332,10 +343,9 @@ pub(crate) struct Keymap {
 }
 
 impl Keymap {
-    /// Take the key `key` of `seat` at `now` (milliseconds of the
-    /// schedule clock), or give it to Lua.
-    pub(crate) fn feed(&mut self, seat: crate::view_state::SeatId, key: &str, now: f64) -> Fed {
-        self.seats.feed(&self.bindings, seat, key, now)
+    /// Take the key `typed` of `seat`, or give it to Lua.
+    pub(crate) fn feed(&mut self, seat: crate::view_state::SeatId, typed: Typed<'_>) -> Fed {
+        self.seats.feed(&self.bindings, seat, typed)
     }
 }
 

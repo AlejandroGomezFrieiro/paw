@@ -27,6 +27,17 @@ impl Shared {
         self.screen.kernel_live.set(true);
         message
     }
+
+    /// Show `text` on the command row again when it is the last message,
+    /// with no new entry in the list; else give it as [`Shared::notify`]
+    /// does.
+    pub(crate) fn show_again(&self, text: String, level: Level) {
+        if self.messages.borrow_mut().show_again(&text, level, self.clock.now()) {
+            self.screen.kernel_live.set(true);
+        } else {
+            self.notify(text, level);
+        }
+    }
 }
 
 functions! {

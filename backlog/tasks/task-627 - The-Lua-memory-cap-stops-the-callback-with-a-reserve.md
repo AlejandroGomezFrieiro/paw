@@ -1,10 +1,10 @@
 ---
 id: TASK-627
 title: The Lua memory cap stops the callback, with a reserve
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-02T19:09:00Z'
-updated_date: '2026-12-07T15:47:00Z'
+updated_date: '2026-12-07T18:05:00Z'
 labels:
   - agent:builder
 milestone: m-24
@@ -58,4 +58,6 @@ ADR 0123 point 4 (TASK-615). paw.opt.lua_memory 1 GiB (owner 12-02), soft size h
 12-07 narrow check: round 5 (a grabber that : drops must get Esc first: step.learn and the menu stayed set).
 
 12-07 round 5 (84fdde9): Esc to dropped grabbers; of_input; paste reserved. Ready to merge.
+
+On main in merge 37c4f2b6d0823 (2026-12-07), set Done by tools/board-sync.sh.
 <!-- SECTION:NOTES:END -->

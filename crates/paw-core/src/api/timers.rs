@@ -35,6 +35,9 @@ pub(crate) struct Timer {
 pub(crate) struct Timers {
     pub queue: RefCell<Vec<Timer>>,
     pub next_id: Cell<u64>,
+    /// One-shot timers that the cap of the Lua heap refused: they wait,
+    /// with their ids, until the heap is under its cap ([`hold_timer`]).
+    pub held: RefCell<Vec<Timer>>,
 }
 
 /// Start a timer that runs `func` after `ms` milliseconds, and again each
@@ -59,16 +62,16 @@ pub(crate) fn start_timer(sh: &Shared, ms: f64, func: Rc<mlua::RegistryKey>) {
 /// mistake, which would keep the main loop busy for ever.
 const MOST_BLOCKS_TIME: Duration = Duration::from_secs(60);
 
-/// The functions of the timers due at `now`, with one-shot timers removed
-/// and repeating ones moved on.
-pub(crate) fn due_timers(shared: &Shared, now: ScheduleTime) -> Vec<Rc<mlua::RegistryKey>> {
+/// The timers due at `now`, with one-shot timers removed and repeating
+/// ones moved on.
+pub(crate) fn due_timers(shared: &Shared, now: ScheduleTime) -> Vec<Timer> {
     let mut timers = shared.timers.queue.borrow_mut();
     let mut due = Vec::new();
     timers.retain_mut(|timer| {
         if timer.due > now {
             return true;
         }
-        due.push(timer.func.clone());
+        due.push(Timer { func: timer.func.clone(), ..*timer });
         match timer.repeat {
             Some(period) => {
                 // Skip missed periods rather than firing in a burst.
@@ -79,6 +82,30 @@ pub(crate) fn due_timers(shared: &Shared, now: ScheduleTime) -> Vec<Rc<mlua::Reg
         }
     });
     due
+}
+
+/// A one-shot timer that the cap of the Lua heap refused waits, with its id,
+/// until [`release_held_timers`]. A repeating timer comes again anyway.
+pub(crate) fn hold_timer(shared: &Shared, timer: Timer) {
+    if timer.repeat.is_none() {
+        shared.timers.held.borrow_mut().push(timer);
+    }
+}
+
+/// Whether held timers wait for a Lua heap that is no longer full
+/// ([`release_held_timers`]).
+pub(crate) fn held_timers_ready(shared: &Shared, lua: &mlua::Lua) -> bool {
+    !shared.timers.held.borrow().is_empty() && !crate::lua_heap::of(lua).is_some_and(|heap| heap.still_full())
+}
+
+/// The held timers are due at `now` again, when the Lua heap of `lua` is
+/// no longer full.
+pub(crate) fn release_held_timers(shared: &Shared, lua: &mlua::Lua, now: ScheduleTime) {
+    if !held_timers_ready(shared, lua) {
+        return;
+    }
+    let held = std::mem::take(&mut *shared.timers.held.borrow_mut());
+    shared.timers.queue.borrow_mut().extend(held.into_iter().map(|timer| Timer { due: now, ..timer }));
 }
 
 /// The work that is not done yet (`paw.api.pending`): what the next turn
@@ -203,6 +230,7 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
         // @return nil
         fn timer_stop(_, sh, id => u64) {
             sh.timers.queue.borrow_mut().retain(|t| t.id != id);
+            sh.timers.held.borrow_mut().retain(|t| t.id != id);
             Ok(())
         }
         // The schedule time in milliseconds since paw started: the time

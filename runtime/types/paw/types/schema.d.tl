@@ -153,6 +153,13 @@ local record schema
     "folder"
   end
 
+  enum InsertEdge
+    "begin"
+    "end"
+    "hold"
+    "resume"
+  end
+
   enum LaneBase
     "curve"
     "state"
@@ -710,6 +717,12 @@ local record schema
     strip: boolean
   end
 
+  record ClipMoved
+    loop_start: number
+    offset: number
+    shift: number
+  end
+
   record ClipTakes
     active: integer
     list: {TakeEntry}
@@ -732,6 +745,7 @@ local record schema
     keys: {{string, string}}
     messages: string
     pending: string
+    prompt: string
   end
 
   record Composed
@@ -910,7 +924,13 @@ local record schema
 
   record Done
     edited: AutoPlace
+    insert: integer
     message: Said
+  end
+
+  record EditNotice
+    text: string
+    warn: boolean
   end
 
   record FieldTest
@@ -1096,6 +1116,14 @@ local record schema
   record HeardLanes
     audio: integer
     midi: integer
+  end
+
+  record InPlace
+    clip: integer
+    from: number
+    part: integer
+    shift: number
+    to: number
   end
 
   record InPlaceRow
@@ -1382,13 +1410,16 @@ local record schema
   end
 
   record Native
+    clip_length: number
     hint_delay: number
     master: integer
     nest: integer
-    origin: number
     parts: {integer}
+    places: {InPlace}
+    ripple: boolean
     rows: {integer}
     scopes: {string}
+    time: WindowTime
     view: string
     wait_draws_all: boolean
     window: integer
@@ -1744,6 +1775,23 @@ local record schema
   record PartRows
     part: integer
     rows: integer
+  end
+
+  record PasteSpot
+    beat: number
+    nest: integer
+    on_master: boolean
+    part: integer
+    places: {InPlace}
+    ripple: boolean
+    rows: {integer}
+    time: WindowTime
+  end
+
+  record Pasted
+    beat: number
+    part: integer
+    said: {EditNotice}
   end
 
   record PickArea
@@ -2422,6 +2470,12 @@ local record schema
     level: integer
   end
 
+  record WindowTime
+    clip: integer
+    folds: boolean
+    origin: number
+  end
+
   record WireEnd
     device: integer
     lane: integer
@@ -2451,6 +2505,7 @@ local record schema
     type HarmonyChordKind = HarmonyChordKind
     type HarmonyMode = HarmonyMode
     type HeadRole = HeadRole
+    type InsertEdge = InsertEdge
     type LaneBase = LaneBase
     type LaneShape = LaneShape
     type LaneTarget = LaneTarget
@@ -2519,6 +2574,7 @@ local record schema
     type ClipJobAsked = ClipJobAsked
     type ClipLane = ClipLane
     type ClipLaneChanges = ClipLaneChanges
+    type ClipMoved = ClipMoved
     type ClipTakes = ClipTakes
     type ClipWords = ClipWords
     type CommandRow = CommandRow
@@ -2543,6 +2599,7 @@ local record schema
     type DeviceType = DeviceType
     type DiffCount = DiffCount
     type Done = Done
+    type EditNotice = EditNotice
     type FieldTest = FieldTest
     type Fold = Fold
     type FoundNotes = FoundNotes
@@ -2565,6 +2622,7 @@ local record schema
     type HarmonyReading = HarmonyReading
     type HarmonySongNote = HarmonySongNote
     type HeardLanes = HeardLanes
+    type InPlace = InPlace
     type InPlaceRow = InPlaceRow
     type Joins = Joins
     type JumpPlace = JumpPlace
@@ -2636,6 +2694,8 @@ local record schema
     type PartListOptions = PartListOptions
     type PartOptions = PartOptions
     type PartRows = PartRows
+    type PasteSpot = PasteSpot
+    type Pasted = Pasted
     type PickArea = PickArea
     type PickFound = PickFound
     type PickLine = PickLine
@@ -2716,6 +2776,7 @@ local record schema
     type Waiting = Waiting
     type WarpMarker = WarpMarker
     type WindowFolds = WindowFolds
+    type WindowTime = WindowTime
     type WireEnd = WireEnd
   end
 end

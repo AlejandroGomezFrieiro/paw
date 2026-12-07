@@ -59,6 +59,7 @@ fn names(events: &[KernelEvent]) -> Vec<String> {
                 changed.seat, changed.window, changed.view, changed.family, changed.count
             ),
             KernelEvent::OptionChanged(changed) => format!("option.changed {} {} from {}", changed.name, changed.value, changed.old),
+            KernelEvent::ModeChanged(changed) => format!("mode.changed seat {} {:?} from {:?}", changed.seat, changed.mode, changed.old),
             other => format!("{other:?}"),
         })
         .collect()
@@ -151,6 +152,19 @@ fn each_turn_of_moves_gives_the_events_its_listeners_hear() {
             let head = SelectionHead { row: Some(3.0), ..head_of(&ranges("arrange")) };
             s.change_selections(|sets| sets.change(&SelectionPlace::Window(1), head, None)).0.expect("the set is open");
         }, &["selection.changed seat 0 window Some(1) Some(\"arrange\") Some(\"ranges\") count 1"]),
+        ("the kernel changed the mode", |s| {
+            s.listen("mode.changed", true);
+            s.set_mode(Mode::Visual);
+        }, &["mode.changed seat 0 Visual from Normal"]),
+        ("Lua changed the mode and told it itself", |s| {
+            s.listen("mode.changed", true);
+            s.set_mode_from_lua(Mode::Insert);
+        }, &[]),
+        ("the kernel changed the mode and back in one turn", |s| {
+            s.listen("mode.changed", true);
+            s.set_mode(Mode::Visual);
+            s.set_mode(Mode::Normal);
+        }, &[]),
     ]);
 }
 
@@ -448,4 +462,59 @@ fn the_view_state_of_a_seat_is_not_the_state_of_another() {
         Some(AutoPlace { beat: 4.0, part: Some(2) }),
         "the mark of the instance"
     );
+}
+
+/// The view with the keys at row `row` and beat `col` of the arrange view,
+/// in window 1, on part 7.
+fn arrange_at(row: f64, col: f64) -> VisualAt<'static> {
+    VisualAt { place: SelectionPlace::Window(1), cursor: ViewCursor { view: "arrange", row, col }, nest: None, part: Some(7) }
+}
+
+/// What visual mode left: the mode, the open set as its shape and its two
+/// ends, and the marks `<` and `>`.
+type Left = (Mode, Option<(selection::GrowShape, (f64, f64), (Option<f64>, Option<f64>))>, Option<(f64, f64)>);
+
+fn visual_left(states: &ViewStates) -> Left {
+    let open = states.selections().and_then(|sets| sets.open_at(&SelectionPlace::Window(1)));
+    let open = open.and_then(|set| set.grow.map(|grow| (grow.shape, (grow.row, grow.col), (set.row, set.col))));
+    let marks = states.marks().expect("the instance has marks");
+    let mark = |name| marks.get(None, name).map(|place: AutoPlace| place.beat);
+    let marks = mark(AutoName::SelectionStart).zip(mark(AutoName::SelectionEnd));
+    (states.mode(), open, marks)
+}
+
+#[test]
+fn the_keys_of_visual_mode_change_the_mode_and_the_set_together() {
+    use selection::GrowShape::{Rows, Time};
+    type Keys = fn(&mut ViewStates);
+    let rows: [(&str, Keys, Left); 6] = [
+        ("v starts a range at the cursor", |s| s.visual_start(Time, &arrange_at(2.0, 4.0)), (Mode::Visual, Some((Time, (2.0, 4.0), (None, None))), None)),
+        ("V after v gives the range whole rows", |s| {
+            s.visual_start(Time, &arrange_at(2.0, 4.0));
+            s.visual_start(Rows, &arrange_at(3.0, 1.0));
+        }, (Mode::Visual, Some((Rows, (2.0, 4.0), (None, None))), None)),
+        ("a motion moves the end that grows", |s| {
+            s.visual_start(Time, &arrange_at(2.0, 4.0));
+            s.visual_follow(arrange_at(4.0, 6.0).cursor);
+        }, (Mode::Visual, Some((Time, (2.0, 4.0), (Some(4.0), Some(6.0)))), None)),
+        ("Esc stops it and puts < and > at the two ends", |s| {
+            s.visual_start(Time, &arrange_at(2.0, 4.0));
+            s.visual_stop(&arrange_at(4.0, 1.0));
+        }, (Mode::Normal, None, Some((1.0, 4.0)))),
+        ("v again stops it", |s| {
+            s.visual_start(Time, &arrange_at(2.0, 4.0));
+            s.visual_start(Time, &arrange_at(2.0, 6.0));
+        }, (Mode::Normal, None, Some((4.0, 6.0)))),
+        ("v over a set of objects stops visual mode", |s| {
+            let clips = SelectionSet { family: selection::SelectionFamily::Objects, grow: None, members: vec![clip_member(3)], ..ranges("arrange") };
+            s.change_selections(|sets| sets.open(SelectionPlace::Window(1), clips));
+            s.set_mode(Mode::Visual);
+            s.visual_start(Time, &arrange_at(2.0, 4.0));
+        }, (Mode::Normal, None, None)),
+    ];
+    for (what, keys, want) in rows {
+        let mut states = ViewStates::default();
+        keys(&mut states);
+        assert_eq!(visual_left(&states), want, "{what}");
+    }
 }

@@ -11,12 +11,13 @@ use serde_json::json;
 
 use crate::keymap::{
     Action, Binding, BindingId, Change, CursorPlace, Done, Level, Mode, Native, Operator, Origin, Region, RegionKind, Repeat, Said,
-    Target, Typing, part_of, parts_words, set_part, settle,
+    Target, Typing, part_of, set_part, settle,
 };
 use crate::model::Id;
-use crate::view_state::{AutoName, AutoPlace, Cursor, beat_of};
+use crate::view_state::{AutoName, AutoPlace, Cursor, GrowShape, SelectionPlace, ViewCursor, VisualAt, beat_of};
 
 use super::Shared;
+use super::arrange::{Acting, on_time};
 use super::typed::{Data, Many};
 
 /// Where the built-in action `action`, run `count` times in the view that
@@ -36,7 +37,7 @@ fn plan(sh: &Shared, action: Action, count: Option<u32>, native: &Native) -> Opt
 /// beat 0 (`view:scroll_by` of the arrange view). Gives false when the
 /// window counts in a time of its own, or the view has no scroll.
 fn scroll(sh: &Shared, native: &Native, bars: f64) -> bool {
-    let Some(origin) = native.origin else { return false };
+    let Some(origin) = native.time.bars_origin() else { return false };
     let mut states = sh.view_state.borrow_mut();
     let Some(view) = states.view_named(&native.view) else { return false };
     let left = states.scroll(native.window, view).left;
@@ -45,9 +46,43 @@ fn scroll(sh: &Shared, native: &Native, bars: f64) -> bool {
     true
 }
 
+/// The arrange view that `native` describes, with the cursor `cursor`, as
+/// visual mode needs it: the cursor is at the row of its part (the first
+/// row when its part is on no row, as `grid.get` gives it) and at its beat.
+fn visual_at<'a>(sh: &Shared, native: &'a Native, cursor: Cursor) -> VisualAt<'a> {
+    let session = sh.session.borrow();
+    let project = &session.doc.project;
+    let row = row_of(cursor, native, project).unwrap_or(1);
+    VisualAt {
+        place: SelectionPlace::Window(native.window),
+        cursor: ViewCursor { view: &native.view, row: f64::from(row), col: beat_of(cursor.tick) },
+        nest: native.nest,
+        part: part_of(cursor, project),
+    }
+}
+
+/// The key of visual mode in the shape `shape`, in the view that `native`
+/// describes: visual mode starts, its range takes the shape, or it stops.
+fn visual(sh: &Shared, native: &Native, shape: GrowShape) {
+    let at = visual_at(sh, native, sh.view_state.borrow().cursor());
+    sh.view_state.borrow_mut().visual_start(shape, &at);
+}
+
+/// `Esc` in visual mode in the view that Lua gave for the seat whose turn
+/// it is: visual mode stops. Gives false when Lua has no shape for the seat.
+pub(crate) fn escape_visual(sh: &Shared) -> bool {
+    let seat = sh.view_state.borrow().seat();
+    let keymap = sh.keymap.borrow();
+    let Some(native) = keymap.seats.native(seat) else { return false };
+    let at = visual_at(sh, native, sh.view_state.borrow().cursor());
+    sh.view_state.borrow_mut().visual_stop(&at);
+    true
+}
+
 /// Run the built-in action `action` `count` times in the view that
 /// `native` describes. With `jump`, the place before a motion goes on the
-/// jump list of the view. Gives false when the kernel cannot run it: the
+/// jump list of the view. In visual mode, the range that grows follows a
+/// motion. Gives false when the kernel cannot run it: the
 /// cursor is on no row of the view, a walk of the jump list goes to a
 /// place that needs Lua, or a scroll needs the time of Lua.
 fn act(sh: &Shared, action: Action, count: Option<u32>, native: &Native, jump: bool) -> bool {
@@ -62,6 +97,10 @@ fn act(sh: &Shared, action: Action, count: Option<u32>, native: &Native, jump: b
             states.set_columns(columns);
             return true;
         }
+        Action::Visual { shape } => {
+            visual(sh, native, shape);
+            return true;
+        }
         _ => {}
     }
     let Some((from, to)) = plan(sh, action, count, native) else { return false };
@@ -69,6 +108,10 @@ fn act(sh: &Shared, action: Action, count: Option<u32>, native: &Native, jump: b
         super::jumps::jumped(sh, native, from);
     }
     super::view_state::put_cursor(sh, to);
+    if sh.view_state.borrow().mode() == Mode::Visual {
+        let at = visual_at(sh, native, to);
+        sh.view_state.borrow_mut().visual_follow(at.cursor);
+    }
     true
 }
 
@@ -141,33 +184,54 @@ fn region_of(target: &Target, typing: &Typing, cursor: Cursor, native: &Native, 
             let row = row_of(moved.cursor, native, project).ok_or(())?;
             Ok(Region::between(at, CursorPlace { row, beat: beat_of(moved.cursor.tick) }, binding.linewise))
         }
+        Target::Object(object, _) => Ok(super::arrange::object_region(*object, cursor, row, project, &native.places)),
         Target::Motion(..) | Target::Lua(_) => Err(()),
     }
 }
 
+/// The words for a key that Lua runs on a part open in place: Lua edits
+/// the beats of the window as the beats of the part.
+const NOT_IN_PLACE: &str = "that key does not work on a part open in place yet";
+
+/// A warning of the kernel in place of the key.
+fn refused(text: String) -> Operation {
+    Operation::Done(super::arrange::said(text, Level::Warn))
+}
+
 /// Run the operator `operator` on the region that `target` gives, after
 /// the keys of `typing` and the last key `key` of the seat whose turn it
-/// is: a built-in operator on whole parts in the kernel, else in Lua.
+/// is: a built-in operator on whole parts or on a stretch of time in the
+/// kernel, else in Lua. On a part open in place, Lua does not run it: the
+/// kernel refuses, and on whole parts it refuses where no block is under
+/// the cursor.
 pub(crate) fn operate(sh: &Shared, operator: &Binding, target: &Target, typing: &Typing, key: &str) -> Operation {
     let seat = sh.view_state.borrow().seat();
     let cursor = sh.view_state.borrow().cursor();
     let Some(native) = sh.keymap.borrow().seats.native(seat).cloned() else { return Operation::Key };
-    let region = {
+    let in_place = |part: Id| native.places.iter().any(|place| place.part == part);
+    let (region, off, on_in_place) = {
         let session = sh.session.borrow();
-        region_of(target, typing, cursor, &native, &session.doc.project)
+        let project = &session.doc.project;
+        let on_in_place = part_of(cursor, project).is_some_and(in_place);
+        (region_of(target, typing, cursor, &native, project), super::arrange::off_block(project, &native, cursor), on_in_place)
     };
     let region = match region {
         Ok(Some(region)) => region,
-        Ok(None) => return Operation::Nothing,
+        Ok(None) => return off.filter(|_| operator.operator().is_some()).map_or(Operation::Nothing, refused),
+        Err(()) if on_in_place => return refused(NOT_IN_PLACE.to_owned()),
         Err(()) => return Operation::Key,
     };
     let len = u32::try_from(native.rows.len()).unwrap_or(u32::MAX);
     let on_master = native.master.is_some() && native.master == cursor.part;
+    let touches_in_place = on_in_place || region.parts(&native.rows).iter().any(|&part| in_place(part));
     match operator.operator() {
-        Some(builtin) if region.kind == RegionKind::Line && region.r0 <= len && !on_master => {
+        Some(_) if region.kind == RegionKind::Line && region.r0 <= len && !on_master && let Some(text) = off => refused(text),
+        Some(builtin) if region.r0 <= len && !on_master => {
             let acting = Acting { builtin, binding: operator, register: typing.register.as_deref(), keys: typing.keys_typed(key) };
-            Operation::Done(on_parts(sh, &acting, region, &native, cursor))
+            let on_parts_whole = region.kind == RegionKind::Line && builtin != Operator::Change;
+            Operation::Done(if on_parts_whole { on_parts(sh, &acting, region, &native, cursor) } else { on_time(sh, &acting, region, &native, cursor) })
         }
+        _ if touches_in_place => refused(NOT_IN_PLACE.to_owned()),
         _ => Operation::Lua(Operate {
             operator: operator.id,
             count: typing.operator.as_ref().and_then(|waiting| waiting.count),
@@ -177,15 +241,6 @@ pub(crate) fn operate(sh: &Shared, operator: &Binding, target: &Target, typing: 
             region,
         }),
     }
-}
-
-/// A built-in operator as it acts: its binding, the register that `"`
-/// named and the keys of the command.
-struct Acting<'a> {
-    builtin: Operator,
-    binding: &'a Binding,
-    register: Option<&'a str>,
-    keys: Vec<String>,
 }
 
 /// Delete or yank the whole parts of `region`: the parts go to the
@@ -209,14 +264,15 @@ fn on_parts(sh: &Shared, acting: &Acting, region: Region, native: &Native, curso
         marks.set(native.nest, AutoName::ChangeEnd, AutoPlace { beat: region.c1, part: at.part });
     }
     let taken = take_parts(sh, builtin, binding, &parts);
-    let (snapshots, names) = match taken {
+    let snapshots = match taken {
         Ok(taken) => taken,
         Err(err) => return Done { message: Some(Said { text: format!("{err:#}"), level: Level::Warn }), ..Done::default() },
     };
-    let message = Some(Said { text: format!("{} {}", builtin.verb(), parts_words(&names)), level: Level::Info });
+    let value = json!({ "kind": "parts", "parts": snapshots });
+    let message = crate::session::taken(builtin.verb(), &value).map(|text| Said { text, level: Level::Info });
     let seat = sh.view_state.borrow().seat();
     let mut keymap = sh.keymap.borrow_mut();
-    keymap.seats.registers(seat).set(json!({ "kind": "parts", "parts": snapshots }), register, builtin == Operator::Yank);
+    keymap.seats.registers(seat).set(value, register, builtin == Operator::Yank);
     if builtin == Operator::Yank {
         return Done { message, ..Done::default() };
     }
@@ -230,19 +286,16 @@ fn on_parts(sh: &Shared, acting: &Acting, region: Region, native: &Native, curso
         set_part(&mut at, part);
         super::view_state::put_cursor(sh, at);
     }
-    Done { edited: Some(AutoPlace { beat: beat_of(at.tick), part: at.part }), message }
+    Done { edited: Some(AutoPlace { beat: beat_of(at.tick), part: at.part }), message, ..Done::default() }
 }
 
 /// The snapshots and the names of `parts`, which a delete then takes
 /// away in one undo step that the description of `binding` names.
-fn take_parts(sh: &Shared, builtin: Operator, binding: &Binding, parts: &[Id]) -> anyhow::Result<(Vec<serde_json::Value>, Vec<String>)> {
+fn take_parts(sh: &Shared, builtin: Operator, binding: &Binding, parts: &[Id]) -> anyhow::Result<Vec<serde_json::Value>> {
     let mut session = sh.session.borrow_mut();
     let mut snapshots = Vec::with_capacity(parts.len());
-    let mut names = Vec::with_capacity(parts.len());
     for &part in parts {
-        let snapshot = session.part_snapshot(part)?;
-        names.push(snapshot.get("name").and_then(serde_json::Value::as_str).unwrap_or_default().to_owned());
-        snapshots.push(serde_json::Value::Object(snapshot));
+        snapshots.push(serde_json::Value::Object(session.part_snapshot(part)?));
     }
     if builtin == Operator::Delete {
         session.doc.undo_label(None);
@@ -251,7 +304,7 @@ fn take_parts(sh: &Shared, builtin: Operator, binding: &Binding, parts: &[Id]) -
             session.doc.part_remove(part)?;
         }
     }
-    Ok((snapshots, names))
+    Ok(snapshots)
 }
 
 functions! {
@@ -339,7 +392,9 @@ functions! {
     /// view that `native` describes, now. Gives false when the kernel has
     /// no such action, `native` is nil, or the cursor is on no row of the
     /// view: then the command runs it. The kernel does not keep `native`.
+    /// `visual` runs in Lua, which tells `mode.changed` at once.
     fn action_run(_, sh, name: String, count: Option<u32>, native: Option<Data<Native>>) -> bool {
-        Ok(Action::named(&name).zip(native).is_some_and(|(action, native)| act(&sh, action, count, &native.0, false)))
+        let action = Action::named(&name).filter(|action| !matches!(action, Action::Visual { .. }));
+        Ok(action.zip(native).is_some_and(|(action, native)| act(&sh, action, count, &native.0, false)))
     }
 }

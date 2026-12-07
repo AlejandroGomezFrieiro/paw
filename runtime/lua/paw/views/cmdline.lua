@@ -19,10 +19,11 @@ local function set_text(value)
 end
 
 --- Tell the preview what the line is now (nil when the prompt closes),
---- and keep the few words it says back.
+--- and keep the few words it says back. While the Lua heap is full, only
+--- the close is told: a preview can need more memory than the reserve.
 local function preview(value)
   local a = active
-  if not (a and a.preview) then return end
+  if not (a and a.preview) or value and paw.limit.full() then return end
   local ok, note, level = pcall(a.preview, value)
   a.note, a.note_level = ok and note or nil, ok and level or nil
 end
@@ -92,6 +93,8 @@ local function redraw()
   api.ui_redraw()
 end
 
+--- A key or a paste in the prompt. The list of completions follows what
+--- is typed, while the Lua heap is not full: `<Tab>` still completes then.
 local function on_key(key, pasted)
   local a = active
   -- Text a prompt came with is selected: the first key typed replaces it, a
@@ -206,12 +209,14 @@ local function on_key(key, pasted)
   end
   if not keep_matches then
     a.matches = nil
-    -- The list follows what is typed, once there is something typed.
-    if a.complete and #a.chars > 0 and key ~= "<Up>" and key ~= "<Down>" then refresh() end
+    if a.complete and #a.chars > 0 and key ~= "<Up>" and key ~= "<Down>" and not paw.limit.full() then refresh() end
   end
   preview(text())
   redraw()
 end
+
+--- The grabber of the prompt that is open, or was open last.
+local own
 
 --- Start a prompt. `opts`: `prompt`, `text` (initial), `complete(text)` which
 --- returns what the text could become, and `history` (a name; prompts with
@@ -258,6 +263,7 @@ function M.open(opts, on_submit)
   set_text(opts.text or "")
   active.selected = #active.chars > 0 and opts.select ~= false and opts.prompt ~= ":"
   if #active.chars > 0 then preview(text()) end
+  own = on_key
   paw.ui.grabber = on_key
   paw.keymap.set_mode("c")
   api.ui_redraw()
@@ -269,7 +275,7 @@ end
 function M.ask_key(prompt, on_key)
   active = { prompt = prompt, chars = {}, pos = 0, history = {}, single = true }
   local back = paw.keymap.inserting() and "i" or "n"
-  paw.ui.grabber = function(key)
+  own = function(key)
     if active and active.single then
       active = nil
       paw.ui.grabber = nil
@@ -278,6 +284,7 @@ function M.ask_key(prompt, on_key)
     on_key(key)
     api.ui_redraw()
   end
+  paw.ui.grabber = own
   paw.keymap.set_mode("c")
   api.ui_redraw()
 end
@@ -587,10 +594,12 @@ end
 
 --- Describe the line when no prompt is on it, which the kernel draws:
 --- the keys that wait, the message of now, or the keys worth knowing here.
-local function describe_rest()
+--- With `prompt`, the kernel draws it in their place.
+local function describe_rest(prompt)
   local topic = paw.help and paw.help.topic_of(paw.ui.focused)
   local g = paw.draw.g
   api.cmdrow_set({
+    prompt = prompt,
     pending = paw.keymap.pending(),
     insert = paw.keymap.mode == "i",
     keybar = paw.opt.keybar and true or false,
@@ -601,6 +610,14 @@ local function describe_rest()
     ellipsis = g.ellipsis,
   })
 end
+
+--- Whether the keys go to a prompt of the command line, and not to
+--- another grabber (a menu, `:step.learn`).
+function M.grabbing() return own ~= nil and paw.ui.grabber == own end
+
+--- While the Lua heap is full, Lua draws no frame (paw/limit.tl): the
+--- kernel draws the command row, with the prompt and what is typed in it.
+function M.describe_for_kernel() describe_rest(active and not anchored(active) and active.prompt .. text() or nil) end
 
 paw.ui.view("cmdline", {
   focusable = false,

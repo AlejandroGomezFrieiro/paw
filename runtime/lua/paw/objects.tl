@@ -8,7 +8,6 @@
 -- `paw.Part`, `paw.Device`, `paw.Clip` and `paw.Lane` give the fields that
 -- an object reads from the kernel, and its methods.
 local api = require("paw.api")
-local graph = require("paw.graph")
 local type types = require("paw.types")
 local music = require("paw.music")
 local util = require("paw.util")
@@ -628,6 +627,7 @@ local record M
     smpte_seconds: function(text: string): number, string
     origin: function(): number
     own: function(): types.NestTime
+    window: function(): types.WindowTime
     song_beat: function(beat: number): number
     local_beat: function(song_beat: number): number
   end
@@ -881,19 +881,6 @@ function Part:send(target: integer | Part, level?: number, opts?: PreOptions)
   api.part_set(self.id, {sends = sends})
 end
 
---- The send nodes of part `id`, each with its place among them, from 1.
-local function send_places(id: integer): {integer: integer}
-  local places: {integer: integer} = {}
-  local count = 0
-  for _, node in ipairs(api.part_get(id).graph.nodes) do
-    if node.level then
-      count = count + 1
-      places[node.id] = count
-    end
-  end
-  return places
-end
-
 --- Everything about the part as plain data: its settings, devices (plugins
 --- with their state), clips and automation. `paw.restore_part` makes a
 --- part from it again, in this project or after the original is gone.
@@ -901,101 +888,21 @@ function Part:snapshot(): PartSnapshot
   return api.part_snapshot(self.id) as PartSnapshot
 end
 
+--- Say each route that a restore could not keep.
+local function say_lost(lost: {string})
+  for _, text in ipairs(lost) do
+    paw.notify(text, "warn")
+  end
+end
+
 --- Make a part from a snapshot, at a 1-based position in the part list.
+--- In a window inside a subproject, the part is made in that subproject.
+--- What it fed and its sends are kept while their parts exist.
 function M.restore_part(snap: PartSnapshot, index?: integer): Part
-  local exists = function(id: integer): boolean return id ~= nil and (pcall(part_field, id, "id")) end
-  local part = M.add_part(
-    {
-      name = snap.name,
-      volume = snap.volume,
-      pan = snap.pan,
-      color = snap.color,
-      index = index,
-      -- What it fed may be gone by now; then it goes to the master.
-      output = exists(snap.output) and snap.output or nil,
-    }
-  )
-  local sends: {types.Send} = {}
-  for _, send in ipairs(snap.sends or {}) do
-    if exists(send.target) then
-      sends[#sends + 1] = send
-    end
-  end
-  if snap.mute then
-    part.mute = true
-  end
-  if #sends > 0 then
-    part.sends = sends
-  end
-  if snap.input then
-    part.input = snap.input
-  end
-  if snap.monitor then
-    part.monitor = true
-  end
-  if snap.midi_input then
-    part.midi_input = snap.midi_input
-  end
-  if snap.midi_output then
-    part.midi_output = snap.midi_output
-  end
-  if snap.attr_map then
-    part.attr_map = snap.attr_map
-  end
-  if snap.height then
-    api.part_set(part.id, {height = snap.height})
-  end
-  if snap.meta then
-    api.part_set(part.id, {meta = snap.meta})
-  end
-  if snap.kind then
-    api.part_set(part.id, {kind = snap.kind})
-  end
-  local head = graph.head(part.id)
-  if snap.role == "bus" or snap.role == "vca" or snap.role == "folder" then
-    api.node_set(head, {role = snap.role})
-  end
-  for _, vca in ipairs(snap.vcas or {}) do
-    if graph.part_of(vca) and graph.role(graph.part_of(vca)) == "vca" then
-      api.wire_add({node = vca}, {node = head, param = "gain"})
-    end
-  end
-  -- In its group again, when the project still has the group.
-  if snap.parent then
-    for _, id in ipairs(api.part_list({all = true})) do
-      if id == snap.parent then
-        api.part_set(part.id, {parent = snap.parent})
-        break
-      end
-    end
-  end
-  local devices: {Device} = {}
-  for i, d in ipairs(snap.devices or {}) do
-    devices[i] = M.restore_device(d, part)
-  end
-  for _, clip in ipairs(snap.clips or {}) do
-    M.restore_clip(clip, part)
-  end
-  local send_nodes: {integer} = {}
-  for node, place in pairs(send_places(part.id)) do
-    send_nodes[place] = node
-  end
-  for _, lane in ipairs(snap.lanes or {}) do
-    if lane.target ~= "send" or send_nodes[lane.send] then
-      api.lane_add(
-        part.id,
-        {
-          target = lane.target,
-          device = lane.device and devices[lane.device].id,
-          node = lane.send and send_nodes[lane.send],
-          param = lane.param,
-          enabled = lane.enabled,
-          points = lane.points,
-        }
-      )
-    end
-  end
-  return part
+  local inside = paw.scope and paw.scope.nest()
+  local id, lost = api.part_restore(snap as types.Meta, index, inside and inside.id)
+  say_lost(lost)
+  return wrap(part_mt, id)
 end
 
 --- Copy the part with its devices, clips and automation, and put the copy after it.
@@ -1714,67 +1621,18 @@ end
 
 --- Add a clip from a snapshot to a part.
 function M.restore_clip(snap: ClipSnapshot, part: integer | Part): Clip
-  local opts = util.merge(snap as {string: Value}, {}) as ClipSnapshot
-  opts.muted, opts.takes = nil, nil
-  local clip = wrap(clip_mt, api.clip_add(id_of(part), opts as types.ClipOptions))
-  if snap.muted then
-    clip.muted = true
-  end
-  if snap.takes then
-    api.clip_takes_set(clip.id, snap.takes)
-  end
-  return clip
+  return wrap(clip_mt, api.clip_restore(snap as types.Meta, id_of(part)))
 end
 
 --- Add a device from a snapshot to a part, at the end of the chain or at
---- the 1-based `index`.
+--- the 1-based `index`. The part it listened to as its side-chain, and the
+--- parts its further output pairs played into, are kept while they exist
+--- and can still be reached from here; otherwise they are dropped, and
+--- said so.
 function M.restore_device(snap: DeviceSnapshot, part: integer | Part, index?: integer): Device
-  local device = wrap(
-    device_mt,
-    api.device_add(
-      id_of(part),
-      snap.kind,
-      {
-        params = snap.params,
-        state = snap.state,
-        index = index,
-      }
-    )
-  )
-  if snap.bypass then
-    device.bypass = true
-  end
-  if snap.meta then
-    api.device_set(device.id, {meta = snap.meta})
-  end
-  -- The part it listened to is kept while it exists and can still be
-  -- listened to from here; otherwise the side-chain is dropped, and said so.
-  if snap.sidechain then
-    local ok = pcall(device.set_sidechain, device, snap.sidechain, {pre = snap.sidechain_pre})
-    if not ok then
-      paw.notify(
-        string.format(
-          "%s no longer has its side-chain: part %s is gone or would make a loop", device.name, tostring(snap.sidechain)
-        ),
-        "warn"
-      )
-    end
-  end
-  -- So are the parts its further output pairs played into.
-  for pair, part_id in pairs(snap.outputs or {}) do
-    if not pcall(device.set_output, device, tonumber(pair) as integer, part_id) then
-      paw.notify(
-        string.format(
-          "%s output pair %s no longer plays anywhere: part %s is gone or would make a loop",
-          device.name,
-          tostring(pair),
-          tostring(part_id)
-        ),
-        "warn"
-      )
-    end
-  end
-  return device
+  local id, lost = api.device_restore(snap as types.Meta, id_of(part), index)
+  say_lost(lost)
+  return wrap(device_mt, id)
 end
 
 --- A new part, last unless `opts.index` says where: `opts` as `paw.api.part_add`
@@ -2091,6 +1949,17 @@ end
 function time.own(): types.NestTime
   local scope = paw.scope
   return scope and scope.own_time and scope.own_time() or nil
+end
+
+--- How the window counts time, for the kernel's edits on its beats: the
+--- block of the subproject that the window is in, when the subproject has
+--- its own time, else the song's beat of beat 0 of the window.
+function time.window(): types.WindowTime
+  local own = time.own()
+  if own then
+    return {clip = own.clip}
+  end
+  return {origin = time.origin()}
 end
 
 --- The map the window counts in, and what to add to its beats for that map.

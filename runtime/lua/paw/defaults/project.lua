@@ -661,3 +661,9 @@ command("cmdline", function(ctx)
     paw.commands.exec(line)
   end)
 end, { desc = "Type a command" })
+
+--- The command line, a save and a quit run while the Lua heap is over its
+--- cap, in its reserve (`paw.limit.reserve`).
+for _, name in ipairs({ "cmdline", "write", "wall", "quit", "quit!" }) do
+  paw.limit.reserve(paw.commands.get(name).run)
+end

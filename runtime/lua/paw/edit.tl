@@ -34,6 +34,7 @@ local type contracts = require("paw.contracts")
 local type registers = require("paw.keymap.registers")
 local type objects = require("paw.objects")
 local type CursorModule = require("paw.cursor")
+local type ScopeModule = require("paw.scope")
 
 local EPS = 1e-9
 
@@ -91,31 +92,22 @@ local record Target is {Portion}
   id: integer
 end
 
---- How a piece of a clip plays (`paw.stretch.moved`).
-local record Moved
-  shift: number
-  offset: number
-  loop_start: number
-end
-
 -- What this module reads of `paw`, which paw/init.lua makes.
 local record Groups
   rows: function(): {integer}
   sounding: function(ids: {integer}): {integer}
 end
 local record Stretch
-  carry: function(c: types.Clip, snap: ClipSnapshot, by: number): Moved
-  moved: function(c: types.Clip, by: number): Moved
   sounding: function(c: types.Clip, notes: {types.Note}, limit?: integer): {types.Note}
 end
 local record Paw
   cursor: CursorModule
   groups: Groups
+  scope: ScopeModule
   stretch: Stretch
+  time: objects.Time
   part: function(which: number | string): objects.Part
   clip: function(id: integer): objects.Clip
-  restore_part: function(snap: objects.PartSnapshot, index?: integer): objects.Part
-  restore_clip: function(snap: ClipSnapshot, part: integer | objects.Part): objects.Clip
   notify: function(text: string, level?: string)
 end
 local paw = (_G as {string: Paw}).paw
@@ -149,9 +141,7 @@ local record M
   type Target = Target
   arrange: A
   roll: R
-  move_places: function(notes: {types.Note}, moves: {types.Control}, whole: boolean): {number}
   pieces_span: function(value: Pieces): number
-  pieces_words: function(n: integer): string
   say_pieces: function(landed: integer, total: integer, span: number)
 end
 M.arrange, M.roll = A, R
@@ -159,28 +149,14 @@ M.arrange, M.roll = A, R
 --- The beats from the start of the first piece of `value` to the end of
 --- its last piece: the stretch that a paste of the pieces fills.
 function M.pieces_span(value: Pieces): number
-  local span = 0.0
-  for _, piece in ipairs(value.pieces) do
-    span = math.max(span, piece.beat + (piece.value.length or 0))
-  end
-  return span
-end
-
---- What a paste says of `n` pieces.
-function M.pieces_words(n: integer): string
-  return n == 1 and "1 piece" or n .. " pieces"
+  return api.pieces_span(value as types.Meta)
 end
 
 --- Say what a paste of `total` pieces over `span` beats did: a warning
 --- when only `landed` of them fit.
 function M.say_pieces(landed: integer, total: integer, span: number)
-  local over = " over " .. util.amount(span, "beat")
-  if landed < total then
-    return paw.notify(
-      string.format("pasted %d of %s%s: the others do not fit", landed, M.pieces_words(total), over), "warn"
-    )
-  end
-  paw.notify("pasted " .. M.pieces_words(total) .. over)
+  local said = api.pieces_said(landed, total, span)
+  paw.notify(said.text, said.warn and "warn" or nil)
 end
 
 -- Arrange ---------------------------------------------------------------------
@@ -201,168 +177,30 @@ local function with<T>(t: T, changes: {string: Value}): T
   return util.merge(t as {string: Value}, changes) as T
 end
 
---- Where each move of `moves` goes when its notes are cut into pieces, in
---- beats of the notes: the start of the note that owns it when the notes
---- stay `whole` past a cut (the kernel's rule, `paw.api.control_owners`),
---- so a note that plays across the edge of a comp keeps its own bend and
---- pressure; else, and for a move of the channel, its own start.
-function M.move_places(notes: {types.Note}, moves: {types.Control}, whole: boolean): {number}
-  local owner: {integer} = whole and #moves > 0 and api.control_owners(notes, moves) or {}
-  local out: {number} = {}
-  for i, move in ipairs(moves) do
-    local note = notes[owner[i] or 0]
-    out[i] = note and note.start or move.start
-  end
-  return out
-end
-
---- The part of a clip between two beats as a snapshot, or nil if there is none.
---- A piece of a clip with takes keeps each note whole past the cut, and
---- the comp of the clip: the pieces of a comp decide where a note stops
---- (`paw.notes.as_played`). With `with_takes`, the snapshot holds the takes
---- of the piece (`paw.api.clip_takes`); a cut gives the takes in the kernel
---- (`A.clear`).
-local function piece(c: types.Clip, notes: {types.Note}, from: number, to: number, with_takes?: boolean): ClipSnapshot
-  local a, b = math.max(c.start, from), math.min(c.start + c.length, to)
-  if b - a <= EPS then
-    return nil
-  end
-  local keeps_end = c.start + c.length - b < EPS
-  local snap: ClipSnapshot = {
-    name = c.name,
-    start = a,
-    length = b - a,
-    kind = c.kind,
-    muted = c.muted,
-    comp = c.comp,
-  }
-  -- It plays as the clip does: stretched, shifted, looped from where it begins.
-  local moved = paw.stretch.carry(c, snap, a - c.start)
-  -- Its takes: every piece keeps them, lined up.
-  if with_takes and c.takes then
-    snap.takes = api.clip_takes(c.id, a - c.start, b - c.start, c.loop and moved.shift or nil)
-  end
-  -- What extensions keep with a clip describes the whole of it, so it goes
-  -- with a whole copy and not with a part.
-  if a - c.start < EPS and keeps_end and c.meta and next(c.meta) then
-    snap.meta = c.meta
-  end
-  if c.kind == "midi" and c.loop then
-    -- A looped piece keeps everything it repeats, wherever it begins.
-    snap.notes = {}
-    for i, n in ipairs(notes) do
-      snap.notes[i] = with(n, {start = (n.start + moved.shift) as Value})
-    end
-    for _, move in ipairs(c.control_count > 0 and api.clip_controls(c.id) or {}) do
-      snap.controls = snap.controls or {}
-      snap.controls[#snap.controls + 1] = with(move, {start = (move.start + moved.shift) as Value})
-    end
-  elseif c.nest then
-    -- A block: a copy plays the same subproject (one subproject, two
-    -- blocks), from where the piece begins in it.
-    snap.nest, snap.play = c.nest, c.play
-    snap.offset = (c.offset or 0) + (a - c.start)
-  elseif c.kind == "midi" then
-    local whole = c.takes ~= nil or c.comp ~= nil
-    snap.notes = {}
-    for _, n in ipairs(notes) do
-      local start = c.start + n.start
-      if start >= a - EPS and start < b - EPS then
-        snap.notes[#snap.notes + 1] = with(
-          n,
-          {
-            start = (start - a) as Value,
-            length = (whole and n.length or math.min(n.length, b - start)) as Value,
-          }
-        )
-      end
-    end
-    local moves = c.control_count > 0 and api.clip_controls(c.id) or {}
-    for i, at in ipairs(M.move_places(notes, moves, whole)) do
-      local owner_start = c.start + at
-      if owner_start >= a - EPS and owner_start < b - EPS then
-        snap.controls = snap.controls or {}
-        snap.controls[#snap.controls + 1] = with(moves[i], {start = (c.start + moves[i].start - a) as Value})
-      end
-    end
-  else
-    snap.file, snap.gain = c.file, c.gain
-    snap.offset = moved.offset
-    -- A fade stays with the edge it belongs to; a new edge gets none.
-    snap.fade_in = a - c.start < EPS and math.min(c.fade_in, b - a) or 0
-    snap.fade_out = c.start + c.length - b < EPS and math.min(c.fade_out, b - a) or 0
-  end
-  return snap
-end
-
-local function notes_of(c: types.Clip): {types.Note}
-  return c.kind == "midi" and api.clip_notes(c.id) or nil
-end
-
 --- What a part holds between two beats: clip snapshots that start counting
---- from `from`.
+--- from `from`. The cut of a clip is the kernel's
+--- (crates/paw-core/src/session/cut.rs).
 function A.copy(part: integer, from: number, to: number): {ClipSnapshot}
-  local out: {ClipSnapshot} = {}
-  for _, c in ipairs(api.clip_list(part)) do
-    local p = piece(c, notes_of(c), from, to, true)
-    if p then
-      p.start = p.start - from
-      out[#out + 1] = p
-    end
-  end
-  return out
+  return api.arrange_copy(part, from, to, paw.time.window()) as {ClipSnapshot}
 end
 
 --- Empty a part between two beats, cutting the clips that reach across
 --- either end. With `from` equal to `to` it only cuts there. With `only`,
 --- a set of clip ids, the other clips are left alone.
 function A.clear(part: integer, from: number, to: number, only?: {integer: boolean})
-  for _, c in ipairs(api.clip_list(part)) do
-    local finish = c.start + c.length
-    if c.start < to - EPS and finish > from + EPS and (not only or only[c.id]) then
-      local notes = notes_of(c)
-      local left, right = piece(c, notes, c.start, from), piece(c, notes, to, finish)
-      -- The clip itself stays as what is left of it, so its id lives on.
-      local keep = left or right
-      if not keep then
-        api.clip_remove(c.id)
-      else
-        local function takes_of(into: integer, a: number, b: number)
-          if c.takes then
-            local shift = c.loop and paw.stretch.moved(c, a - c.start).shift or nil
-            api.clip_takes_piece(into, c.id, a - c.start, b - c.start, shift)
-          end
-        end
-        if left and right then
-          takes_of(paw.restore_clip(right, part).id, to, finish)
-        end
-        takes_of(c.id, keep.start, keep.start + keep.length)
-        api.clip_set(c.id, {start = keep.start, length = keep.length})
-        if keep.loop_start then
-          api.clip_set(c.id, {loop_start = keep.loop_start})
-        end
-        if notes then
-          api.clip_set_notes(c.id, keep.notes)
-          if c.control_count > 0 then
-            api.clip_set_controls(c.id, keep.controls or {})
-          end
-        else
-          api.clip_set(c.id, {offset = keep.offset})
-          api.clip_set(c.id, {fade_in = keep.fade_in})
-          api.clip_set(c.id, {fade_out = keep.fade_out})
-        end
-      end
+  local ids: {integer}
+  if only then
+    ids = {}
+    for id in pairs(only) do
+      ids[#ids + 1] = id
     end
   end
+  api.arrange_clear(part, from, to, ids, paw.time.window())
 end
 
 --- Move every clip of a part that starts at or after `from`.
 function A.ripple(part: integer, from: number, by: number)
-  for _, c in ipairs(api.clip_list(part)) do
-    if c.start >= from - EPS then
-      api.clip_set(c.id, {start = math.max(0, c.start + by)})
-    end
-  end
+  api.arrange_ripple(part, from, by)
 end
 
 --- The clips of a part that start inside a region, or all of them for
@@ -419,7 +257,7 @@ function A.yank(region: Region, only?: {integer: boolean}): Yanked
     for i, id in ipairs(A.parts(region)) do
       rows[i] = {}
       for _, c in ipairs(starting_in(id, region, only)) do
-        local p = piece(c, notes_of(c), c.start, c.start + c.length)
+        local p = api.clip_piece(c.id, c.start, c.start + c.length, false, paw.time.window()) as ClipSnapshot
         p.start = p.start - region.c0
         rows[i][#rows[i] + 1] = p
       end
@@ -462,140 +300,36 @@ function A.delete(region: Region, only?: {integer: boolean}): Yanked
   return value
 end
 
---- Where the last paste left the cursor, and where it ended.
-local record LastPaste
-  row: integer
-  beat: number
-  finish: number
-  edits: integer
-end
-local last_paste: LastPaste
-
--- The project's count of edits, read alone (`project_get(key)`, which Teal
--- does not see).
-local function edits(): integer
-  return (api.project_get as function(string): integer)("edits")
-end
-
---- Put the clips of one row of a register on a part from beat `at`. The
---- copies of the pieces of one comp are a comp of their own, so that a note
---- of the comp does not play on into a copy beside it.
-local function paste_clips(clips: {ClipSnapshot}, at: number, part: integer)
-  local comps: {integer: integer} = {}
-  for _, snap in ipairs(clips) do
-    local copy = with(snap, {start = (at + snap.start) as Value})
-    copy.comp = nil
-    local clip = paw.restore_clip(copy, part)
-    if snap.comp then
-      comps[snap.comp] = comps[snap.comp] or clip.id
-      api.clip_set(clip.id, {comp = comps[snap.comp]})
-    end
-  end
-end
-
---- Put the stretch of time `value` at `at` on the part of row `row` and
---- the parts below it: it replaces what is there, or with
---- `paw.opt.ripple` pushes it along. Gives false, and puts nothing, when
---- it does not fit: a row with no part, or a time before the song.
-local function put_range(value: Yanked, row: integer, at: number): boolean
-  local list = paw.groups.rows()
-  if at < 0 or row < 1 or not list[row + #value.rows - 1] then
-    return false
-  end
-  for i, clips in ipairs(value.rows) do
-    local part = list[row + i - 1]
-    if part then
-      if options.opt.ripple then
-        A.clear(part, at, at)
-        A.ripple(part, at, value.length)
-      else
-        A.clear(part, at, at + value.length)
-      end
-      paste_clips(clips, at, part)
-    end
-  end
-  return true
-end
-
 --- Put a register's value at the cursor, `count` times one after another.
 --- Parts go below the cursor's part, or above it with `before`. A stretch
 --- of time goes after the clip under the cursor, or right at the cursor with
 --- `before`; it replaces what is there, or with `paw.opt.ripple` pushes it
 --- along. The pieces of a yank of a set go each at its offset from the
---- first piece, so the gaps between them stay.
+--- first piece, so the gaps between them stay. Pasting again right after a
+--- paste carries on where that one ended.
 function A.paste(value: Yanked, before?: boolean, count?: integer)
   local cursor = paw.cursor
-  if not value then
-    return paw.notify("nothing to paste yet", "warn")
+  local inside = paw.scope and paw.scope.nest()
+  local rows = paw.groups.rows()
+  local spot: types.PasteSpot = {
+    rows = rows,
+    part = not cursor.on_master() and cursor.part_id() or nil,
+    on_master = cursor.on_master(),
+    beat = cursor.beat,
+    nest = inside and inside.id,
+    ripple = options.opt.ripple,
+    time = paw.time.window(),
+    places = cursor.places and cursor.places(rows) or {},
+  }
+  local pasted = api.arrange_paste(value as types.Meta, before or false, count or 1, spot)
+  if pasted.part then
+    cursor.set_part(pasted.part)
+  elseif pasted.beat then
+    cursor.set_beat(pasted.beat)
   end
-  if value.kind == "parts" then
-    -- On the master, the parts go after the last one.
-    local at = cursor.on_master() and #api.part_list() + 1 or (cursor.index() or 0) + (before and 0 or 1)
-    local first: objects.Part
-    for _ = 1, count or 1 do
-      for _, snap in ipairs(value.parts) do
-        local part = paw.restore_part(snap, at)
-        first, at = first or part, at + 1
-      end
-    end
-    if first then
-      cursor.set_part(first)
-    end
-    local n = #value.parts * (count or 1)
-    return paw.notify(n == 1 and "pasted 1 part" or "pasted " .. n .. " parts")
-  elseif value.kind ~= "range" and value.kind ~= "pieces" then
-    return paw.notify("that register holds " .. value.kind .. ", which does not go on the timeline", "warn")
+  for _, said in ipairs(pasted.said) do
+    paw.notify(said.text, said.warn and "warn" or nil)
   end
-  local pieces = value.kind == "pieces" and (value as Pieces).pieces
-  for _, member_piece in ipairs(pieces or {}) do
-    if member_piece.value.kind ~= "range" then
-      return paw.notify(
-        "the register holds pieces of whole parts: `p` in visual mode on as many members puts them", "warn"
-      )
-    end
-  end
-
-  local row, at = cursor.index(), cursor.beat
-  if not row then
-    return paw.notify(
-      cursor.on_master() and "the master part has no clips: paste on a part" or "no part to paste on", "warn"
-    )
-  end
-  if not before then
-    local made = edits()
-    if last_paste and last_paste.row == row and last_paste.beat == at and last_paste.edits == made then
-      -- Pasting again right after a paste carries on where that one ended.
-      at = last_paste.finish
-    else
-      local clip = cursor.clip()
-      if clip then
-        at = clip.start + clip.length
-      end
-    end
-  end
-  local length = pieces and M.pieces_span(value as Pieces) or value.length
-  local start, landed = at, 0
-  for _ = 1, count or 1 do
-    start = at
-    if pieces then
-      for _, member_piece in ipairs(pieces) do
-        if put_range(member_piece.value, row + math.floor(member_piece.row), at + member_piece.beat) then
-          landed = landed + 1
-        end
-      end
-    else
-      put_range(value, row, at)
-    end
-    at = at + length
-  end
-  cursor.set_beat(start)
-  last_paste = {row = row, beat = start, finish = at, edits = edits()}
-  -- Said, so that what the screen said of the yank before is not taken
-  -- for what the paste did.
-  if pieces then
-    return M.say_pieces(landed, #pieces * (count or 1), length)
-  end
-  paw.notify("pasted " .. util.amount(value.length * (count or 1), "beat"))
 end
 
 --- Move the clips that start in a region by `steps` lines of the grid,

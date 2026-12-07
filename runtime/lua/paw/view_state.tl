@@ -2,12 +2,13 @@
 --- The copy in Lua of the view state that the kernel keeps: the cursor of
 --- the seat, the scroll of each window of a view, the vertical zoom and
 --- the folds of each window, the columns of each beat of the arrange view
---- (the horizontal zoom of the seat, `paw.opt.zoom`), and the rows of the
---- arrange view that the instance opens. One key reads the cursor
+--- (the horizontal zoom of the seat, `paw.opt.zoom`), the mode of the
+--- keymap of the seat (`paw.keymap.mode`), and the rows of the arrange
+--- view that the instance opens. One key reads the cursor
 --- and the scroll many times, so a read asks the kernel only when
 --- `paw.api.view_revision` changed since the copy was made. The kernel makes the revision go up at each change
---- of a cursor, a scroll, a zoom, the folds or the open rows, at a change
---- of the seat of the turn,
+--- of a cursor, a scroll, a zoom, a mode, the folds or the open rows, at a
+--- change of the seat of the turn,
 --- when another project opens and when a new Lua state starts.
 ---
 --- Each write goes through this module. The kernel gives the revision
@@ -71,9 +72,11 @@ local columns: number = nil
 local folds: {integer: types.WindowFolds | boolean} = {}
 --- The open rows, or nil when they were not read at `revision`.
 local open_rows: OpenRows = nil
+--- The mode of the keymap, or nil when it was not read at `revision`.
+local mode: types.Mode = nil
 
 local function drop()
-  cursor, lefts, tops, zooms, columns, folds, open_rows = nil, {}, {}, {}, nil, {}, nil
+  cursor, lefts, tops, zooms, columns, folds, open_rows, mode = nil, {}, {}, {}, nil, {}, nil, nil
 end
 
 --- Drop the copy when the kernel changed since it was made.
@@ -279,6 +282,22 @@ end
 function M.set_in_place(row: integer, nest: integer)
   wrote(api.in_place_set(row, nest))
   open_rows = nil
+end
+
+--- The mode of the keymap of the seat (`paw.api.mode_get`).
+function M.mode(): types.Mode
+  check()
+  if not mode then
+    mode = api.mode_get()
+  end
+  return mode
+end
+
+--- Put the seat in the mode `now` of the keymap (`paw.api.mode_set`).
+--- The caller sends `mode.changed`.
+function M.set_mode(now: types.Mode)
+  wrote(api.mode_set(now))
+  mode = now
 end
 
 return M

@@ -11,7 +11,7 @@ use mlua::{Function, Table};
 
 use super::Reactor;
 use crate::api::{self, Entry, Operation};
-use crate::keymap::{Binding, Done, Fed, Grammar, Level, RegisterCommand, Said, Target, Typing, Undo};
+use crate::keymap::{Binding, Done, Edit, Fed, Grammar, Level, RegisterCommand, Said, Target, Typed, Typing, Undo};
 use crate::view_state::SeatId;
 
 /// A key that a listener of `key.pre` must hear goes to Lua.
@@ -43,10 +43,13 @@ enum Taken {
 
 impl Reactor<'_> {
     /// Take the key `key` in the kernel, or give it to Lua. A key that the
-    /// kernel takes while a macro records goes into the macro.
+    /// kernel takes while a macro records goes into the macro. While the
+    /// Lua heap is full, each key goes to Lua, which runs the command line
+    /// and refuses the others with a message (paw/limit.tl).
     pub(super) fn key(&self, key: String) -> mlua::Result<()> {
         let seat = self.shared.view_state.borrow().seat();
-        if self.shared.view_state.borrow().listens(KEY_PRE) {
+        let full = crate::lua_heap::of(self.lua).is_some_and(|heap| heap.still_full());
+        if full || self.shared.view_state.borrow().listens(KEY_PRE) {
             return self.to_lua(seat, key);
         }
         if self.picker_reads(seat, &key)? {
@@ -66,9 +69,17 @@ impl Reactor<'_> {
     /// Take the key `key` of `seat` in the kernel, or say that Lua takes it.
     fn take(&self, seat: SeatId, key: &str, source: Source) -> mlua::Result<Taken> {
         let now = self.shared.clock.now().as_ms();
-        let fed = self.shared.keymap.borrow_mut().feed(seat, key, now);
+        let mode = self.shared.view_state.borrow().mode();
+        let fed = self.shared.keymap.borrow_mut().feed(seat, Typed { key, now, mode });
         match fed {
             Fed::Lua => Ok(Taken::Lua),
+            Fed::Escapes => {
+                if !api::escape_visual(self.shared) {
+                    return Ok(Taken::Lua);
+                }
+                api::ask_redraw(self.shared);
+                Ok(Taken::Kernel)
+            }
             Fed::Waits { hint, draws_all } => {
                 if let Some(delay) = hint {
                     self.redraw_after(delay + 1.0)?;
@@ -90,6 +101,30 @@ impl Reactor<'_> {
             }
             Fed::Operates { operator, target } => self.operate(seat, &operator, &target, key, source),
             Fed::Register { command, binding, name } => self.register_command(seat, command, &binding, name.as_deref(), key, source),
+            Fed::Edits { edit, binding } => self.edit(seat, edit, &binding, key, source),
+        }
+    }
+
+    /// Run the built-in edit `edit` of `binding` (`x`, `p`, `P`) in the
+    /// kernel, or give the key to Lua when the kernel cannot run it.
+    fn edit(&self, seat: SeatId, edit: Edit, binding: &Rc<Binding>, key: &str, source: Source) -> mlua::Result<Taken> {
+        let typing = self.shared.keymap.borrow().seats.typing(seat).cloned().unwrap_or_default();
+        let Some(done) = api::edit(self.shared, edit, binding, &typing, key) else { return Ok(Taken::Lua) };
+        let typed = self.shared.keymap.borrow_mut().seats.ran(seat);
+        self.ran(binding, &typed, key, source);
+        self.left(seat, done);
+        Ok(Taken::Kernel)
+    }
+
+    /// Keep what the commands of the kernel left to Lua. A command that
+    /// opens insert mode changes what the next keys mean: Lua takes them.
+    fn left(&self, seat: SeatId, done: Vec<Done>) {
+        let reshapes = done.iter().any(|done| done.insert.is_some());
+        for done in done {
+            self.shared.keymap.borrow_mut().seats.done(seat, done);
+        }
+        if reshapes {
+            self.give_to_lua(seat);
         }
     }
 
@@ -106,7 +141,7 @@ impl Reactor<'_> {
         match operation {
             Operation::Done(done) => {
                 self.ran(operator, &typed, key, source);
-                self.shared.keymap.borrow_mut().seats.done(seat, done);
+                self.left(seat, vec![done]);
             }
             Operation::Lua(operate) => {
                 self.give_to_lua(seat);

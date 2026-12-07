@@ -2,11 +2,13 @@
 //! no call into Lua.
 //!
 //! At the end of each turn, Lua says whether the kernel can take the keys
-//! of a seat ([`Native`]): the seat is in normal mode with nothing half
-//! typed in Lua, and the focused view has the shape that the built-in
-//! actions need. The kernel then takes a count, the keys of a binding that
-//! waits for more keys, a binding that runs a built-in action, and an
-//! operator with the motion or the text object after it. Each
+//! of a seat ([`Native`]): the seat is in normal or visual mode with
+//! nothing half typed in Lua, and the focused view has the shape that the
+//! built-in actions need. The kernel then takes a count, the keys of a
+//! binding that waits for more keys, a binding that runs a built-in action,
+//! and in normal mode an operator with the motion or the text object after
+//! it. In visual mode, `Esc` stops visual mode, and an operator or a text
+//! object goes to Lua, which finds the selection. Each
 //! other key goes to Lua, which goes on from the keys that wait in the
 //! kernel ([`Seats::take_typing`]). After a key that goes to Lua, the
 //! shape is gone until Lua gives it again at the end of the turn: the key
@@ -18,8 +20,9 @@ use std::rc::Rc;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use super::{Action, Binding, BindingId, Bindings, Done, Grammar, Mode, RegisterCommand, Registers, Target};
+use super::{Action, Binding, BindingId, Bindings, Done, Edit, Grammar, Mode, RegisterCommand, Registers, Target};
 use crate::model::Id;
+use crate::session::{InPlace, LastPaste, WindowTime};
 use crate::view_state::{SeatId, WindowId};
 
 /// What Lua says of the focused view of a seat, when the kernel can take
@@ -54,11 +57,23 @@ pub(crate) struct Native {
     /// The window whose scope the view shows: the places of its jump list
     /// keep the scope, and a scroll by bars scrolls it.
     pub window: WindowId,
-    /// The beat of the song at beat 0 of the window. None when the window
-    /// counts in a time of its own or folds time: a scroll by bars then
-    /// runs in Lua.
+    /// `paw.opt.ripple`: a stretch of time that goes or comes pushes what
+    /// follows along.
     #[serde(default)]
-    pub origin: Option<f64>,
+    pub ripple: bool,
+    /// `paw.opt.clip_length`: the length of the clip that `c` makes on a
+    /// region with no length, in beats.
+    #[serde(default)]
+    pub clip_length: f64,
+    /// How the timeline of the view counts time (`paw.time.window`). A
+    /// scroll by bars runs in Lua when the window counts in a time of its
+    /// own or folds time.
+    #[serde(default)]
+    pub time: WindowTime,
+    /// The blocks of the return rows open in place (`za`): the view shows
+    /// the parts of their subprojects later than their beats.
+    #[serde(default)]
+    pub places: Vec<InPlace>,
 }
 
 /// An operator that waits for its motion or text object: the mode `o`.
@@ -162,6 +177,8 @@ pub(crate) enum Fed {
     Waits { hint: Option<f64>, draws_all: bool },
     /// The key dropped the keys that waited (`Esc`).
     Dropped { draws_all: bool },
+    /// `Esc` with no key that waits, in visual mode: visual mode stops.
+    Escapes,
     /// The keys make a binding that runs a built-in action. The keys
     /// before it and the count still wait: [`Seats::ran`] takes them when
     /// the action runs, [`Seats::give_to_lua`] leaves them to Lua when it cannot.
@@ -173,6 +190,9 @@ pub(crate) enum Fed {
     /// `name` that names a register, `q` that ends a recording, or `.`.
     /// The keys still wait, as for [`Fed::Runs`].
     Register { command: RegisterCommand, binding: Rc<Binding>, name: Option<String> },
+    /// The keys make a binding that runs a built-in edit of the arrange
+    /// view. The keys still wait, as for [`Fed::Runs`].
+    Edits { edit: Edit, binding: Rc<Binding> },
     /// Lua takes the key, after the keys that wait in the kernel.
     Lua,
 }
@@ -193,25 +213,27 @@ fn count_digit(key: &str, counting: bool) -> Option<u32> {
 }
 
 /// The per-seat state of the keymap: the shape that Lua gave, the keys
-/// that wait, what the commands of the kernel left to Lua, and the
-/// registers.
+/// that wait, what the commands of the kernel left to Lua, the registers,
+/// and where the last paste went.
 #[derive(Debug, Default)]
 pub(crate) struct Seats {
     native: HashMap<SeatId, Native>,
     typing: HashMap<SeatId, Typing>,
     done: HashMap<SeatId, Vec<Done>>,
     registers: HashMap<SeatId, Registers>,
+    pasted: HashMap<SeatId, LastPaste>,
 }
 
 impl Seats {
     /// Take the key `key` of `seat` at `now` (milliseconds of the
-    /// schedule clock) with `bindings`, or give it to Lua.
-    pub(crate) fn feed(&mut self, bindings: &Bindings, seat: SeatId, key: &str, now: f64) -> Fed {
+    /// schedule clock) in the mode `mode` of the seat with `bindings`, or
+    /// give it to Lua.
+    pub(crate) fn feed(&mut self, bindings: &Bindings, seat: SeatId, typed: Typed<'_>) -> Fed {
         let fed = {
             let Some(native) = self.native.get(&seat) else { return Fed::Lua };
             let recording = self.registers.get(&seat).is_some_and(|registers| registers.recording().is_some());
             let typing = self.typing.entry(seat).or_default();
-            step(typing, native, bindings, Key { key, now, recording })
+            step(typing, native, bindings, Key { typed, recording })
         };
         if fed == Fed::Lua {
             self.give_to_lua(seat);
@@ -281,9 +303,23 @@ impl Seats {
         self.registers.entry(seat).or_default()
     }
 
-    /// Forget what a seat that closed typed, what Lua said of it and its
-    /// registers.
+    /// Where the last paste of a stretch of time of `seat` went.
+    pub(crate) fn last_paste(&self, seat: SeatId) -> Option<LastPaste> {
+        self.pasted.get(&seat).copied()
+    }
+
+    /// Keep where the last paste of a stretch of time of `seat` went.
+    pub(crate) fn pasted(&mut self, seat: SeatId, last: Option<LastPaste>) {
+        match last {
+            Some(last) => self.pasted.insert(seat, last),
+            None => self.pasted.remove(&seat),
+        };
+    }
+
+    /// Forget what a seat that closed typed, what Lua said of it, its
+    /// registers and its last paste.
     pub(crate) fn close(&mut self, seat: SeatId) {
+        self.pasted.remove(&seat);
         self.native.remove(&seat);
         self.typing.remove(&seat);
         self.done.remove(&seat);
@@ -291,23 +327,40 @@ impl Seats {
     }
 }
 
-/// A key that a seat typed, when, and whether a macro records.
+/// A key that a seat typed, when, and the mode of the seat.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Typed<'a> {
+    pub key: &'a str,
+    /// Milliseconds of the schedule clock.
+    pub now: f64,
+    /// [`Mode::Normal`] or [`Mode::Visual`]: Lua gives no shape in another mode.
+    pub mode: Mode,
+}
+
+/// A key that a seat typed, and whether a macro records.
 #[derive(Clone, Copy, Debug)]
 struct Key<'a> {
-    key: &'a str,
-    /// Milliseconds of the schedule clock.
-    now: f64,
+    typed: Typed<'a>,
     recording: bool,
+}
+
+/// True when a scope of `native` more specific than the view maps `key`
+/// in `mode`: a key that holds keys for a while (a suggestion that shows)
+/// takes it before visual mode stops (`held` in paw/keymap.tl).
+fn held(native: &Native, bindings: &Bindings, mode: Mode, key: &str) -> bool {
+    let inner = native.scopes.len().saturating_sub(2);
+    bindings.lookup(mode, &native.scopes[..inner], key).exact.is_some()
 }
 
 /// What the kernel does with `key` after the keys of `typing`, in the view
 /// that `native` describes.
 fn step(typing: &mut Typing, native: &Native, bindings: &Bindings, typed: Key) -> Fed {
-    let Key { key, now, recording } = typed;
+    let Key { typed: Typed { key, now, mode: seat_mode }, recording } = typed;
     let draws_all = native.wait_draws_all || typing.hint_at.is_some_and(|at| now >= at);
     if ESCAPES.contains(&key) {
         if typing.is_empty() {
-            return Fed::Lua;
+            let escapes = seat_mode == Mode::Visual && !held(native, bindings, seat_mode, key);
+            return if escapes { Fed::Escapes } else { Fed::Lua };
         }
         *typing = Typing::default();
         return Fed::Dropped { draws_all };
@@ -340,13 +393,16 @@ fn step(typing: &mut Typing, native: &Native, bindings: &Bindings, typed: Key) -
             return Fed::Operates { operator: Rc::clone(&operator.binding), target: Target::Rows };
         }
     }
-    let mode = if typing.operator.is_some() { Mode::Operator } else { Mode::Normal };
+    let mode = if typing.operator.is_some() { Mode::Operator } else { seat_mode };
     let before = typing.joined.len();
     typing.joined.push_str(key);
     let found = bindings.lookup(mode, &native.scopes, &typing.joined);
     let fed = match (found.exact, found.longer) {
         (Some(binding), false) if mode == Mode::Operator => {
             typing.operator.as_ref().map_or(Fed::Lua, |operator| target(&operator.binding, binding))
+        }
+        (Some(binding), false) if mode == Mode::Visual => {
+            binding.action().map_or(Fed::Lua, |action| Fed::Runs { action, binding: Rc::clone(binding) })
         }
         (Some(binding), false) if binding.grammar == Grammar::Operator => {
             let mut keys = std::mem::take(&mut typing.keys);
@@ -356,6 +412,7 @@ fn step(typing: &mut Typing, native: &Native, bindings: &Bindings, typed: Key) -
             return Fed::Waits { hint: start_hint(typing, now, native.hint_delay), draws_all };
         }
         (Some(binding), false) => match (binding.action(), binding.register_command()) {
+            _ if let Some(edit) = binding.edit() => Fed::Edits { edit, binding: Rc::clone(binding) },
             (Some(action), _) => Fed::Runs { action, binding: Rc::clone(binding) },
             (None, Some(RegisterCommand::Record)) if recording => {
                 Fed::Register { command: RegisterCommand::Record, binding: Rc::clone(binding), name: None }
@@ -386,6 +443,7 @@ fn target(operator: &Rc<Binding>, binding: &Rc<Binding>) -> Fed {
     let operator = |target| Fed::Operates { operator: Rc::clone(operator), target };
     match (binding.grammar, binding.action()) {
         (Grammar::Motion, Some(action)) => operator(Target::Motion(action, Rc::clone(binding))),
+        (Grammar::Object, _) if let Some(object) = binding.object() => operator(Target::Object(object, Rc::clone(binding))),
         (Grammar::Motion | Grammar::Object, _) => operator(Target::Lua(Rc::clone(binding))),
         _ => Fed::Lua,
     }

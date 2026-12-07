@@ -175,6 +175,15 @@ local record schema
     "folder"
   end
 
+  --- What a change of the mode did to an insert: it began or ended, or a
+  --- prompt that opened from insert mode held it, or closed and resumed it.
+  enum InsertEdge
+    "begin"
+    "end"
+    "hold"
+    "resume"
+  end
+
   --- The base kind of the stream of a lane that moves a value.
   enum LaneBase
     "curve"
@@ -946,6 +955,15 @@ local record schema
     strip: boolean
   end
 
+  --- Where a piece that starts `by` beats into a clip plays from
+  --- (`paw.stretch.moved`): how far its notes move (from the new start), the
+  --- offset of its sound, and where its loop begins.
+  record ClipMoved
+    loop_start: number
+    offset: number
+    shift: number
+  end
+
   --- The takes of a clip as `paw.api.clip_get` gives them: the take that
   --- plays, from 1, and the list.
   record ClipTakes
@@ -982,6 +1000,9 @@ local record schema
     messages: string
     --- The keys typed so far that wait for more, or the register chosen.
     pending: string
+    --- The prompt and the text typed in it, which the kernel draws in place
+    --- of the rest while the Lua heap is full and Lua draws no frame.
+    prompt: string
   end
 
   --- What a composition did.
@@ -1253,7 +1274,16 @@ local record schema
   record Done
     --- Where the command changed the project: the part and the beat.
     edited: AutoPlace
+    --- A new MIDI clip that the operator `c` made: Lua opens it in the
+    --- editor of its kind (`paw.editor.open`) in insert mode.
+    insert: integer
     message: Said
+  end
+
+  --- A message of an edit, and whether it is a warning.
+  record EditNotice
+    text: string
+    warn: boolean
   end
 
   --- A test of one field: `pitch>=c5`, `name*=pizz`, `muted`. The query
@@ -1549,6 +1579,18 @@ local record schema
     audio: integer
     --- The MIDI lane whose input the strip plays and records.
     midi: integer
+  end
+
+  --- A block of a return row that is open in place (`za`): the window shows
+  --- the clips of the part `part` of its subproject `shift` beats later,
+  --- from beat `from` to beat `to` of the window. `clip` is the block, the
+  --- clip of the return row that plays the subproject there.
+  record InPlace
+    clip: integer
+    from: number
+    part: integer
+    shift: number
+    to: number
   end
 
   --- A return row of the arrange view that shows its subproject in place
@@ -2054,6 +2096,9 @@ local record schema
   --- What Lua says of the focused view of a seat, when the kernel can take
   --- its keys.
   record Native
+    --- `paw.opt.clip_length`: the length of the clip that `c` makes on a
+    --- region with no length, in beats.
+    clip_length: number
     --- The time after the first key of a binding that waits when the keys
     --- that can follow show (`paw.opt.hint_delay`), in milliseconds.
     hint_delay: number
@@ -2063,18 +2108,24 @@ local record schema
     --- The subproject of the timeline of the view, none for the song: the
     --- automatic marks of an operator go on it.
     nest: integer
-    --- The beat of the song at beat 0 of the window. None when the window
-    --- counts in a time of its own or folds time: a scroll by bars then
-    --- runs in Lua.
-    origin: number
     --- The parts of the scope of the window, in order: what `gg` and `G`
     --- count.
     parts: {integer}
+    --- The blocks of the return rows open in place (`za`): the view shows
+    --- the parts of their subprojects later than their beats.
+    places: {InPlace}
+    --- `paw.opt.ripple`: a stretch of time that goes or comes pushes what
+    --- follows along.
+    ripple: boolean
     --- The parts on the rows of the view, from the top: what `j` and `k`
     --- move over.
     rows: {integer}
     --- The scopes of the bindings, from the most specific (`paw.keymap.scopes`).
     scopes: {string}
+    --- How the timeline of the view counts time (`paw.time.window`). A
+    --- scroll by bars runs in Lua when the window counts in a time of its
+    --- own or folds time.
+    time: WindowTime
     --- The name of the view: its jump list takes the jumps of the
     --- built-in actions.
     view: string
@@ -2333,8 +2384,8 @@ local record schema
     plugins_offline: boolean
   end
 
-  --- The rows of the arrange view that the instance opens, for each seat
-  --- and window: the parts with their lanes open, the parts with their take
+  --- The rows of the arrange view that the instance opens, the same for
+  --- each seat and window: the parts with their lanes open, the parts with their take
   --- lanes open, and the return rows open in place.
   record OpenRows
     in_place: {InPlaceRow}
@@ -2670,6 +2721,34 @@ local record schema
   record PartRows
     part: integer
     rows: integer
+  end
+
+  --- Where `paw.edit.arrange.paste` puts a register: the view and the
+  --- cursor as Lua reads them.
+  record PasteSpot
+    --- The beat of the cursor.
+    beat: number
+    --- The subproject where new parts go; the song when absent.
+    nest: integer
+    --- The cursor is on the master.
+    on_master: boolean
+    --- The part of the cursor, if any.
+    part: integer
+    --- The blocks of the return rows open in place (`za`).
+    places: {InPlace}
+    --- `paw.opt.ripple`.
+    ripple: boolean
+    --- The parts on the rows of the view, from the top (`paw.groups.rows`).
+    rows: {integer}
+    time: WindowTime
+  end
+
+  --- What a paste did: its messages in order, and the part or the beat that
+  --- the cursor goes to.
+  record Pasted
+    beat: number
+    part: integer
+    said: {EditNotice}
   end
 
   --- Where a picker draws, as Lua gives it: the area of the float inside its
@@ -3750,6 +3829,17 @@ local record schema
     level: integer
   end
 
+  --- How the window counts time, as `paw.time` does: the own map of the
+  --- subproject that the block `clip` places, when it has one; else the
+  --- song's map. `origin` is the beat of that map at beat 0 of the window. The
+  --- sound of a piece of an audio clip starts where the seconds of this map
+  --- say. `folds` is true when the window folds time away.
+  record WindowTime
+    clip: integer
+    folds: boolean
+    origin: number
+  end
+
   --- One end of a wire: `{ node = id }`, `{ node = id, port = "pre" }`,
   --- `{ lane = id }`, `{ node = id, param = "gain" }` or `{ device = id,
   --- port = "key" }`.
@@ -3789,6 +3879,7 @@ local record schema
     type HarmonyChordKind = HarmonyChordKind
     type HarmonyMode = HarmonyMode
     type HeadRole = HeadRole
+    type InsertEdge = InsertEdge
     type LaneBase = LaneBase
     type LaneShape = LaneShape
     type LaneTarget = LaneTarget
@@ -3857,6 +3948,7 @@ local record schema
     type ClipJobAsked = ClipJobAsked
     type ClipLane = ClipLane
     type ClipLaneChanges = ClipLaneChanges
+    type ClipMoved = ClipMoved
     type ClipTakes = ClipTakes
     type ClipWords = ClipWords
     type CommandRow = CommandRow
@@ -3881,6 +3973,7 @@ local record schema
     type DeviceType = DeviceType
     type DiffCount = DiffCount
     type Done = Done
+    type EditNotice = EditNotice
     type FieldTest = FieldTest
     type Fold = Fold
     type FoundNotes = FoundNotes
@@ -3903,6 +3996,7 @@ local record schema
     type HarmonyReading = HarmonyReading
     type HarmonySongNote = HarmonySongNote
     type HeardLanes = HeardLanes
+    type InPlace = InPlace
     type InPlaceRow = InPlaceRow
     type Joins = Joins
     type JumpPlace = JumpPlace
@@ -3974,6 +4068,8 @@ local record schema
     type PartListOptions = PartListOptions
     type PartOptions = PartOptions
     type PartRows = PartRows
+    type PasteSpot = PasteSpot
+    type Pasted = Pasted
     type PickArea = PickArea
     type PickFound = PickFound
     type PickLine = PickLine
@@ -4054,6 +4150,7 @@ local record schema
     type Waiting = Waiting
     type WarpMarker = WarpMarker
     type WindowFolds = WindowFolds
+    type WindowTime = WindowTime
     type WireEnd = WireEnd
   end
 end

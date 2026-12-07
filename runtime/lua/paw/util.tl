@@ -179,7 +179,7 @@ end
 --- `paw.util.amount(1, "beat")` is "1 beat", `paw.util.amount(0.5, "beat")`
 --- is "0.5 beats".
 function M.amount(n: number, word: string): string
-  return string.format("%g %s%s", n, word, n == 1 and "" or "s")
+  return api.amount(n, word)
 end
 
 --- A deep copy of a value: tables are copied all the way down (their

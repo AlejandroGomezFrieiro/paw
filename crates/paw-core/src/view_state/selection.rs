@@ -272,6 +272,11 @@ struct Told {
 }
 
 impl Selections {
+    /// The open set, in any place.
+    pub(crate) fn open_set(&self) -> Option<&SelectionSet> {
+        self.open.as_ref().map(|(_, set)| set)
+    }
+
     /// The open set, when `place` holds it.
     pub(crate) fn open_at(&self, place: &SelectionPlace) -> Option<&SelectionSet> {
         self.open.as_ref().filter(|(at, _)| at == place).map(|(_, set)| set)
@@ -374,6 +379,26 @@ impl Selections {
                 self.last.remove(&place);
             }
         }
+    }
+
+    /// Give the open set of ranges of `place` a range that grows in the
+    /// shape `shape`: the range that grows takes the shape and forgets the
+    /// text object that made it, or a new range starts at the cursor
+    /// (`row`, `col`) when none grows. Gives false when `place` holds no
+    /// open set of ranges (`paw.selection.start`).
+    pub(crate) fn grow(&mut self, place: &SelectionPlace, shape: GrowShape, row: f64, col: f64) -> bool {
+        let Some((_, set)) = self.open.as_mut().filter(|(at, set)| at == place && set.family == SelectionFamily::Ranges) else {
+            return false;
+        };
+        match &mut set.grow {
+            Some(grow) => {
+                grow.shape = shape;
+                set.made = None;
+            }
+            None => set.grow = Some(SelectionGrow { shape, row, col }),
+        }
+        self.version += 1;
+        true
     }
 
     /// Keep where the keys left the cursor in the open set, while a range
