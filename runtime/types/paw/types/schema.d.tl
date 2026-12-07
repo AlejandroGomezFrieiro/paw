@@ -1079,6 +1079,7 @@ local record schema
   end
 
   record InPlace
+    clip: integer
     from: number
     part: integer
     shift: number

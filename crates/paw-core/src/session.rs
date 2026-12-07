@@ -78,7 +78,7 @@ mod paste;
 pub(crate) use paste::{LastPaste, PasteMove, PastePlace, Pasted, clip_shown, pieces_span};
 mod restore;
 mod window_time;
-pub(crate) use window_time::{InPlace, WindowTime, shift_of};
+pub(crate) use window_time::{InPlace, WindowTime, lens};
 mod words;
 pub(crate) use words::{Notice, amount, say_pieces, taken};
 pub(crate) use clipops::ClipEdits;

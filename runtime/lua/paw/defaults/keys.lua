@@ -638,11 +638,8 @@ end
 --- `verb` and the parts, the members or the beats of `value`.
 local function say_taken(verb, value, sel)
   if not value then return end
-  if value.kind == "pieces" then
-    paw.notify(verb .. " " .. selection.count_words(sel))
-  else
-    paw.notify(api.taken_said(verb, value))
-  end
+  local said = value.kind == "pieces" and verb .. " " .. selection.count_words(sel) or api.taken_said(verb, value)
+  if said then paw.notify(said) end
 end
 --- An operator of the arrange view that fills the register once for the
 --- whole selection: `take(region, ctx, only)` gives the value of a member.

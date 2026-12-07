@@ -257,6 +257,9 @@ local function clips_at(id)
   return table.concat(out, " ")
 end
 
+-- Rows with `second` have a second block of the subproject, at beat 96
+-- with the length `second`; `beat` is the beat of the cursor before
+-- `keys`, `more` a second clip of the piano.
 for _, case in ipairs({
   { keys = "x", clips = "", said = "deleted 4 beats", what = "x deletes the clip that the block shows" },
   {
@@ -266,23 +269,96 @@ for _, case in ipairs({
     said = "pasted 4 beats",
     what = "p puts the clip after the clip that the block shows",
   },
+  {
+    second = 4,
+    before = "yic",
+    keys = "p",
+    clips = "0+4 4+4",
+    said = "pasted 4 beats",
+    what = "p at the end of the second block puts the clip by that block, not the first",
+  },
+  {
+    second = 32,
+    before = "yic",
+    beat = 98,
+    keys = "P",
+    clips = "0+2 2+4",
+    said = "pasted 4 beats",
+    what = "P in the second block puts the clip at the cursor's beat in that block",
+  },
+  {
+    second = 32,
+    more = true,
+    ripple = true,
+    before = "yic",
+    keys = "p",
+    clips = "0+4 4+4 12+4",
+    said = "pasted 4 beats",
+    what = "p with ripple in the second block pushes the clips that follow",
+  },
 }) do
   test(
     "in a subproject open in place, the kernel edits the clips at their place in the block: " .. case.what,
     function()
       start()
       local b = ballad()
+      if case.second then api.clip_add(b.row, { nest = b.nest, start = 96, length = case.second }) end
+      if case.more then api.clip_add(b.piano, { start = 8, length = 4 }) end
+      paw.flush()
+      api.undo_checkpoint()
+      paw.opt.ripple = case.ripple or false
       paw.cursor.set_part(b.row)
-      paw.cursor.set_beat(32)
+      paw.cursor.set_beat(case.second and 96 or 32)
       keys("za")
       keys("j")
       if case.before then T.input(case.before) end
+      if case.beat then paw.cursor.set_beat(case.beat) end
       local calls = T.input(case.keys)
+      paw.opt.ripple = false
       eq({ calls.key, clips_at(b.piano) }, { 0, case.clips }, case.what)
       eq(paw.messages.last_text.info, case.said, case.what .. ": the message")
     end
   )
 end
+
+test(
+  "in a subproject with its own tempo open in place, P cuts an audio clip where its sound is in that tempo",
+  function()
+    start()
+    local file = T.steady_wav(T.scratch .. "/nest-own-tempo.wav", 10, 0.25)
+    local row = paw.add_part({ name = "Cue" })
+    local nest = api.nest_add({ name = "Cue", length = 8 })
+    local keys_part = api.part_add({ name = "Keys", nest = nest })
+    local audio = api.part_add({ name = "Audio", nest = nest })
+    api.clip_add(keys_part, { start = 0, length = 2, notes = { { pitch = 60, start = 0, length = 1 } } })
+    api.clip_add(audio, { file = file, start = 0, length = 8 })
+    api.clip_add(row.id, { nest = nest, start = 32 })
+    paw.flush()
+    api.undo_checkpoint()
+    paw.cursor.set_part(row.id)
+    paw.cursor.set_beat(32)
+    keys(":nest.time own 60<CR>")
+    eq(
+      api.nest_get(nest).tempo.points[1].bpm .. " " .. paw.project.tempo,
+      "60 120",
+      "the subproject at 60 bpm, the song at 120"
+    )
+    keys("za")
+    keys("j")
+    T.input("yic")
+    keys("j")
+    local calls = T.input("P")
+    local pieces = {}
+    for _, c in ipairs(api.clip_list(audio)) do
+      if c.file then pieces[#pieces + 1] = string.format("%g+%g@%g", c.start, c.length, c.offset or 0) end
+    end
+    eq(
+      { calls.key, table.concat(pieces, " ") },
+      { 0, "2+6@2" },
+      "two beats at 60 bpm: the piece plays from second 2 of its file"
+    )
+  end
+)
 
 test("j and k over a return row and its parts in place draw each row as before; a renamed clip shows", function()
   start()

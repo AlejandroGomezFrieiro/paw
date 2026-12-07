@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 use super::Session;
 use super::clip_time::EPS;
 use super::cut::number;
-use super::window_time::{InPlace, WindowTime, shift_of};
+use super::window_time::{InPlace, Lens, WindowTime, lens};
 use super::words::{Notice, amount, say_pieces};
 use crate::model::{Clip, Id, NestId, Project};
 
@@ -83,8 +83,16 @@ pub(crate) fn clip_under(project: &Project, part: Id, beat: f64) -> Option<&Clip
 /// the shift of the part there when a block of a return row open in place
 /// shows it (`paw.cursor.clip`).
 pub(crate) fn clip_shown<'a>(project: &'a Project, places: &[InPlace], part: Id, beat: f64) -> Option<(&'a Clip, f64)> {
-    let shift = shift_of(places, part, beat);
+    let shift = lens(project, places, part, beat, WindowTime::default())?.shift;
     clip_under(project, part, beat - shift).map(|clip| (clip, shift))
+}
+
+impl PastePlace<'_> {
+    /// How the window shows `part` at the cursor: a paste puts each count
+    /// and each piece on the part with it.
+    fn lens(&self, project: &Project, part: Id) -> Option<Lens> {
+        lens(project, self.places, part, self.beat, self.time)
+    }
 }
 
 /// The list at `key` of `value`, or an empty list.
@@ -201,25 +209,27 @@ impl Session {
     /// Put the stretch of time `value` at the beat `at` of the window on
     /// the part of row `row` of `place` and the parts below it: it replaces
     /// what is there, or with `ripple` pushes it along. A part open in place
-    /// takes it at its own beat. Gives false, and puts nothing, when it does
-    /// not fit: a row with no part, or a time before the song.
+    /// takes it at its own beat, by the block under the cursor. Gives false,
+    /// and puts nothing, when it does not fit: a row with no part, a time
+    /// before the song, or a first part open in place with no block under
+    /// the cursor.
     fn put_range(&mut self, value: &Value, place: &PastePlace, row: i64, at: f64) -> Result<bool> {
         let rows = list(value, "rows");
         let part_at = |index: i64| usize::try_from(index - 1).ok().and_then(|index| place.rows.get(index)).copied();
         let count = i64::try_from(rows.len()).unwrap_or(i64::MAX);
-        let first = part_at(row);
-        if row < 1 || part_at(row + count - 1).is_none() || first.is_some_and(|part| at - shift_of(place.places, part, at) < 0.0) {
+        let first = part_at(row).and_then(|part| place.lens(&self.doc.project, part));
+        if row < 1 || part_at(row + count - 1).is_none() || first.is_none_or(|lens| at - lens.shift < 0.0) {
             return Ok(false);
         }
         let length = value.get("length").and_then(Value::as_f64).unwrap_or(0.0);
         for (i, clips) in (0..).zip(rows) {
-            let Some(part) = part_at(row + i) else { continue };
-            let at = at - shift_of(place.places, part, at);
+            let Some((part, lens)) = part_at(row + i).and_then(|part| Some((part, place.lens(&self.doc.project, part)?))) else { continue };
+            let at = at - lens.shift;
             if place.ripple {
-                self.arrange_clear(part, (at, at), None, place.time)?;
+                self.arrange_clear(part, (at, at), None, lens.time)?;
                 self.arrange_ripple(part, at, length)?;
             } else {
-                self.arrange_clear(part, (at, at + length), None, place.time)?;
+                self.arrange_clear(part, (at, at + length), None, lens.time)?;
             }
             self.paste_clips(clips.as_array().map(Vec::as_slice).unwrap_or_default(), at, part)?;
         }

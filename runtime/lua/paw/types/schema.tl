@@ -1525,8 +1525,10 @@ local record schema
 
   --- A block of a return row that is open in place (`za`): the window shows
   --- the clips of the part `part` of its subproject `shift` beats later,
-  --- from beat `from` to beat `to` of the window.
+  --- from beat `from` to beat `to` of the window. `clip` is the block, the
+  --- clip of the return row that plays the subproject there.
   record InPlace
+    clip: integer
     from: number
     part: integer
     shift: number

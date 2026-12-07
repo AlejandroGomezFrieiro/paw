@@ -32,6 +32,7 @@ local record Window
   from: number
   to: number
   shift: number
+  clip: integer
 end
 local record Item
   nest: integer

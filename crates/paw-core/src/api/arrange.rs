@@ -16,7 +16,7 @@ use serde_json::{Value, json};
 
 use crate::keymap::{Binding, Change, Done, Edit, Level, Native, Object, Operator, Region, RegionKind, Repeat, Said, Typing, part_of, set_part};
 use crate::model::{Id, NestId, Project};
-use crate::session::{ClipOpts, ClipTime, EPS, Fields, InPlace, Moved, Notice, PasteMove, PastePlace, Pasted, Session, TakesData, WindowTime, clip_shown, shift_of, taken as taken_words};
+use crate::session::{ClipOpts, ClipTime, EPS, Fields, InPlace, Moved, Notice, PasteMove, PastePlace, Pasted, Session, TakesData, WindowTime, clip_shown, lens, taken as taken_words};
 use crate::view_state::{AutoName, AutoPlace, Cursor, beat_of, tick_of};
 
 use super::kind_data::KindOptions;
@@ -307,12 +307,16 @@ struct Taken {
     first: Option<String>,
 }
 
-/// The stretch `span` of the window on `part`, at the beats of the part:
-/// later by the shift of a part open in place, unless the stretch is whole
-/// parts (`whole`).
-fn on_part(span: (f64, f64), part: Id, whole: bool, native: &Native) -> (f64, f64) {
-    let shift = if whole { 0.0 } else { shift_of(&native.places, part, span.0) };
-    (span.0 - shift, span.1 - shift)
+/// The stretch `span` of the window on `part`, at the beats of the part,
+/// and the time that they count in: a part open in place has them by the
+/// block under the start of the stretch, unless the stretch is whole parts
+/// (`whole`). None for a part open in place with no block there.
+fn on_part(project: &Project, span: (f64, f64), part: Id, whole: bool, native: &Native) -> Option<((f64, f64), WindowTime)> {
+    if whole {
+        return Some((span, native.time));
+    }
+    let lens = lens(project, &native.places, part, span.0, native.time)?;
+    Some(((span.0 - lens.shift, span.1 - lens.shift), lens.time))
 }
 
 /// Copy the stretch `span` of each part of `parts` into a register value,
@@ -321,13 +325,16 @@ fn on_part(span: (f64, f64), part: Id, whole: bool, native: &Native) -> (f64, f6
 fn take_time(session: &mut Session, parts: &[Id], span: (f64, f64), whole: bool, removes: bool, native: &Native) -> anyhow::Result<Taken> {
     let mut rows = Vec::with_capacity(parts.len());
     for &part in parts {
-        rows.push(session.arrange_copy(part, on_part(span, part, whole, native), native.time)?);
+        rows.push(match on_part(&session.doc.project, span, part, whole, native) {
+            Some((span, time)) => session.arrange_copy(part, span, time)?,
+            None => Vec::new(),
+        });
     }
     let first = rows.first().and_then(|row| row.first()).and_then(|clip| clip.get("name")).and_then(Value::as_str).map(str::to_owned);
     if removes {
         for &part in parts {
-            let span = on_part(span, part, whole, native);
-            session.arrange_clear(part, span, None, native.time)?;
+            let Some((span, time)) = on_part(&session.doc.project, span, part, whole, native) else { continue };
+            session.arrange_clear(part, span, None, time)?;
             if native.ripple {
                 session.arrange_ripple(part, span.1, span.0 - span.1)?;
             }
@@ -397,12 +404,13 @@ pub(super) fn on_time(sh: &Shared, acting: &Acting, region: Region, native: &Nat
 
 /// The end of `c`: a new MIDI clip on the stretch `span` of the part of
 /// the cursor, with the name of the first clip that went, and the cursor
-/// at its start. The piano roll opens it in insert mode.
+/// at its start. Lua opens it in the editor of its kind, in insert mode
+/// (`paw.editor.open`).
 fn change_to_clip(sh: &Shared, mut at: Cursor, span: (f64, f64), name: Option<String>, native: &Native) -> Done {
     let Some(part) = at.part else { return Done::default() };
     crate::keymap::set_tick(&mut at, tick_of(span.0));
     super::view_state::put_cursor(sh, at);
-    let (start, end) = on_part(span, part, false, native);
+    let Some(((start, end), _)) = on_part(&sh.session.borrow().doc.project, span, part, false, native) else { return Done::default() };
     let opts = json!({ "start": start, "length": end - start, "name": name });
     let made = serde_json::from_value(opts).map_err(anyhow::Error::from).and_then(|opts| sh.session.borrow_mut().clip_add(part, opts));
     let edited = Some(AutoPlace { beat: span.0, part: Some(part) });
