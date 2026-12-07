@@ -1,9 +1,10 @@
 ---
 id: TASK-626
 title: paw's own allocator in front of mlua's for the Lua state
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-02T19:09:00Z'
+updated_date: '2026-12-07T07:52:00Z'
 labels:
   - agent:builder
 milestone: m-24

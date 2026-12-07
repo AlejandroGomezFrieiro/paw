@@ -195,6 +195,14 @@ numbers, and the test group `lua` lets no more than four parts run at a
 time, whatever the command asks. A part that leaves a process behind
 fails with `LEAK-FAIL`.
 
+A part also fails when its paw ends with an exit status other than 0, or
+when a signal stops it, even if its output ends with `all passed`. The
+message of the part then names the exit status or the signal, and the
+process id of the paw. The same line is at the end of the file
+`suite.err` in the folder of the part. When the kernel kept a core dump,
+the line says so, and on a system with systemd `coredumpctl info <pid>`
+shows it.
+
 A part has five minutes to run, and the five minutes start when the part
 has its slot (see below). The test runner stops the paw of a part that runs
 longer and the part fails with `TIMEOUT`. Set `PAW_SUITE_LIMIT` to a number
