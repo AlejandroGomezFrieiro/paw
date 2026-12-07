@@ -444,7 +444,8 @@ events.on(
     if changed.name == "roll_legend" then
       api.ui_redraw()
     end
-  end
+  end,
+  {names = {"roll_legend"}}
 )
 
 events.on(

@@ -1,9 +1,10 @@
 ---
 id: TASK-651
-title: The mixer in Rust (absorbs the mixer half of TASK-591)
+title: The mixer and the devices and graph views in Rust
 status: To Do
 assignee: []
 created_date: '2026-12-06T07:58:00Z'
+updated_date: '2026-12-07T13:51:00Z'
 labels:
   - agent:worker
 milestone: m-23
@@ -36,3 +37,9 @@ D8 of the plan of TASK-617 (ADR 0127, Rust draws and Lua describes). Size M. Rea
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+12-07 bundle: absorbs TASK-652 (devices view and graph view in Rust): both are list and grid views that follow the arrange template.
+<!-- SECTION:NOTES:END -->

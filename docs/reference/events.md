@@ -11,6 +11,8 @@ Every event of paw is listed below, with the payload that its handler gets.
 | `paw.on(name, fn)` | calls `fn(payload, name)` for the event |
 | `paw.on("family.*", fn)` | listens to a family of events, for example `clip.*` |
 | `paw.on("*", fn)` | listens to all events |
+| `paw.on(name, fn, { names = { ... } })` | calls `fn` only for a payload whose field `name` is in the list, for example `paw.on("option.changed", fn, { names = { "ascii" } })`. A name can hold one `*`, which stands for any text, as in `"*_width"` |
+| `paw.events.hear(handle, name)` | adds a name to the list of the handler that `paw.on` gave `handle` |
 | `paw.emit(name, payload)` | sends an event of your own |
 | `paw.flush()` | sends the edits to the engine and delivers their change events now |
 
@@ -24,6 +26,7 @@ Every event of paw is listed below, with the payload that its handler gets.
 - paw sends those seven events only when a handler listens to them by name or by family, so `paw.on("*")` alone does not get them.
 - paw sends the change events of the kernel, such as `clip.changed`, to a handler of their name, of their family or of `*`. With no such handler, paw makes no payload for them. The `changes` event gives the same changes to one handler as one list.
 - `cursor.moved`, `view.scrolled`, `scope.changed` and `selection.changed` follow the same rule. paw keeps the cursor, the scroll, the scope and the selection of each seat and window itself. At the end of the turn, it sends one event for each seat whose cursor moved or whose selection changed, for each window that scrolled and for each window that shows another scope. With no handler, a move of the cursor or of the selection, or a key such as `)z`, runs no Lua for the event. A scroll that drawing the screen makes arrives at the end of the next turn.
+- A handler of `option.changed` with no list of names runs for every option. A handler with a list runs only for the options that it names, so a change of another option costs it nothing. A key that zooms the arrange view, such as `zi`, runs no Lua when no handler hears `zoom`.
 
 ## Every event
 

@@ -998,6 +998,7 @@ LAYER_KEYS = [
     ("open piano roll (CR)", b"\r", False), ("j in roll", b"j", True),
     ("close (Esc, :q)", [ESC, b":q\r"], False),
     (":%quantize 1/4", b":%quantize 1/4\r", False), ("u", b"u", False),
+    (":set ascii", b":set ascii\r", False), (":set noascii", b":set noascii\r", False),
 ]
 
 

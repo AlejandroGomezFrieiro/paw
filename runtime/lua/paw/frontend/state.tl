@@ -643,10 +643,7 @@ local function still_key(): string
   )
 end
 
---- The data that paw sends to a graphical frontend: transport, parts,
---- clips, devices and the modal state, as plain data. `known` is a list of
---- the data that the frontend has already.
-function M.state(known: integer): State
+local function state_of(known: integer): State
   M.polled = api.now() -- someone is looking: see `paw.fx.interactive`
   local t, e = api.transport_get(), api.engine_get()
   local key = still_key()
@@ -901,6 +898,20 @@ function M.state(known: integer): State
       out.kinds[i] = info.kind
     end
   end
+  return out
+end
+
+--- The options that the state read: a change of one of them raises the
+--- revision. The state reads `threads` from the engine, which tells no
+--- change of it.
+local option_reads = options.watch({"threads"}, M.bump)
+
+--- The data that paw sends to a graphical frontend: transport, parts,
+--- clips, devices and the modal state, as plain data. `known` is a list of
+--- the data that the frontend has already.
+function M.state(known: integer): State
+  local out: State
+  option_reads:run(function() out = state_of(known) end)
   return out
 end
 

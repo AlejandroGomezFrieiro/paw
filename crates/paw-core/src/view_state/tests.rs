@@ -56,17 +56,29 @@ fn names(events: &[KernelEvent]) -> Vec<String> {
                 "selection.changed seat {} window {:?} {:?} {:?} count {}",
                 changed.seat, changed.window, changed.view, changed.family, changed.count
             ),
+            KernelEvent::OptionChanged(changed) => format!("option.changed {} {} from {}", changed.name, changed.value, changed.old),
             other => format!("{other:?}"),
         })
         .collect()
 }
 
+/// The work of one turn.
+type Turn = fn(&mut ViewStates);
+
 /// Each row is the work of one turn, and the events that the turn gives.
 /// A second take after a row gives nothing: an event is told once.
+fn check_turns(rows: &[(&str, Turn, &[&str])]) {
+    for &(what, turn, want) in rows {
+        let mut states = ViewStates::default();
+        turn(&mut states);
+        assert_eq!(names(&states.take_events()), want, "{what}");
+        assert!(states.take_events().is_empty(), "{what}: told once");
+    }
+}
+
 #[test]
 fn each_turn_of_moves_gives_the_events_its_listeners_hear() {
-    type Turn = fn(&mut ViewStates);
-    let rows: [(&str, Turn, &[&str]); 14] = [
+    check_turns(&[
         ("a move before the listener came is not told later", |s| {
             s.set_cursor(at(1, 0));
             s.take_events();
@@ -137,13 +149,39 @@ fn each_turn_of_moves_gives_the_events_its_listeners_hear() {
             let head = SelectionHead { row: Some(3.0), ..head_of(&ranges("arrange")) };
             s.change_selections(|sets| sets.change(&SelectionPlace::Window(1), head, None)).0.expect("the set is open");
         }, &["selection.changed seat 0 window Some(1) Some(\"arrange\") Some(\"ranges\") count 1"]),
-    ];
-    for (what, turn, want) in rows {
-        let mut states = ViewStates::default();
-        turn(&mut states);
-        assert_eq!(names(&states.take_events()), want, "{what}");
-        assert!(states.take_events().is_empty(), "{what}: told once");
-    }
+    ]);
+}
+
+#[test]
+fn a_zoom_of_the_kernel_goes_to_the_listeners_of_option_changed_that_hear_it() {
+    check_turns(&[
+        ("a zoom and a listener of every option", |s| {
+            s.listen("option.changed", true);
+            s.set_columns(BeatColumns::new(4.0));
+        }, &["option.changed zoom 4 from 2"]),
+        ("a zoom and a listener of other options", |s| {
+            s.listen_name("option.changed", "ascii", true);
+            s.listen_name("option.changed", "*_width", true);
+            s.set_columns(BeatColumns::new(4.0));
+        }, &[]),
+        ("a zoom and a listener that names it", |s| {
+            s.listen_name("option.changed", "zoom", true);
+            s.set_columns(BeatColumns::new(4.0));
+        }, &["option.changed zoom 4 from 2"]),
+        ("a zoom and a listener of the family with a name around a star", |s| {
+            s.listen_name("option.*", "z*m", true);
+            s.set_columns(BeatColumns::new(4.0));
+        }, &["option.changed zoom 4 from 2"]),
+        ("a zoom and a name whose second star is a plain character", |s| {
+            s.listen_name("option.changed", "z*o*", true);
+            s.set_columns(BeatColumns::new(4.0));
+        }, &[]),
+        ("a zoom after the last listener that named it went", |s| {
+            s.listen_name("option.changed", "zoom", true);
+            s.listen_name("option.changed", "zoom", false);
+            s.set_columns(BeatColumns::new(4.0));
+        }, &[]),
+    ]);
 }
 
 #[test]

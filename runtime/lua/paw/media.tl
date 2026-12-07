@@ -58,7 +58,8 @@ events.on(
     if e.name == "media_stream" then
       api.media_store(tonumber(e.value) or 0)
     end
-  end
+  end,
+  {names = {"media_stream"}}
 )
 
 local function name_of(path: string): string

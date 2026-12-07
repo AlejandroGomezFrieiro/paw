@@ -302,6 +302,63 @@ test("ext.loaded and ext.unloaded are heard", function()
   eq(unloaded[#unloaded].name, "heard", "unloaded")
 end)
 
+test("each listener of option.changed in the runtime names the options it hears", function()
+  local files = io.popen("find runtime/lua/paw -name '*.tl' -o -name '*.lua'")
+  for path in files:lines() do
+    local text = T.read_file(path)
+    if text:find("option%.changed") or text:find("options%.changed") or text:find("options%.watch") then
+      require((path:match("^runtime/lua/(.-)%.[tl][lu]a?$"):gsub("/", ".")))
+    end
+  end
+  files:close()
+  local every = {}
+  for key, handler in pairs(paw.events.hooks:entries()) do
+    if (handler.pattern == "option.changed" or handler.pattern == "option.*") and not handler.names then
+      every[#every + 1] = key .. " " .. tostring(debug.getinfo(handler.fn, "S").short_src)
+    end
+  end
+  eq(every, {}, "the listeners of every option")
+end)
+
+test("a listener with names hears only the options it names", function()
+  local heard = {}
+  local function listen(label, names)
+    local id = paw.on("option.changed", function(e) heard[#heard + 1] = label .. " " .. e.name end, { names = names })
+    T.after(function() paw.off(id) end)
+    return id
+  end
+  listen("every")
+  listen("ascii", { "ascii" })
+  listen("star", { "*ii" })
+  listen("two stars", { "a*i*" })
+  local later = listen("later", {})
+  paw.events.hear(later, "hints")
+  paw.opt.ascii = true
+  paw.opt.hints = false
+  eq(heard, { "every ascii", "ascii ascii", "star ascii", "every hints", "later hints" }, "who heard each change")
+end)
+
+test("a watch of the options hears each option that its function read", function()
+  local changes = 0
+  local watch = paw.option.watch({ "ascii" }, function() changes = changes + 1 end)
+  T.after(function() paw.off(watch.handle) end)
+  watch:run(function() return paw.opt.hints end)
+  paw.opt.keybar = false
+  eq(changes, 0, "an option that it did not read")
+  paw.opt.hints = false
+  paw.opt.ascii = true
+  eq(changes, 2, "an option that it read, and one that it named")
+end)
+
+test("a frontend that read the state reads the project again after :set threads", function()
+  local before = paw.frontend.revision
+  paw.frontend.state(before)
+  T.keys(":set threads=3<CR>")
+  T.next_block()
+  local again = paw.frontend.state(before)
+  eq(again.project and again.project.threads, paw.api.engine_get().threads, "the threads in use, in the new state")
+end)
+
 test("every event the runtime and the kernel emit is in the table of events", function()
   local doc = T.read_file("docs/reference/events.md")
   local section = doc:match("\n## Every event\n(.*)$")
