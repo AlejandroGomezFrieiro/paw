@@ -27,6 +27,8 @@ local record M
   holder: function(win?: Window): Window
   start: function(win: Window, levels: {types.ScopeLevel})
   levels: function(win: Window): {types.ScopeLevel}
+  levels_of: function(s: Scope): {types.ScopeLevel}
+  chain: function(levels: {types.ScopeLevel}): Scope
   current: function(win?: Window): Scope
   group: function(s?: Scope): integer
   contains: function(part: PartRef, s?: Scope | integer): boolean

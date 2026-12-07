@@ -435,8 +435,7 @@ local record contracts
   record GridMark is {number | string}
     part: integer
     beat: number
-    scoped: boolean
-    scope: Scope
+    levels: {types.ScopeLevel}
   end
 
   record GridHit

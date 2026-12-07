@@ -6,10 +6,8 @@
 --- `G`, `w`, `b` in the arrange view) and an operator with the motion
 --- after it (`dd`, `yj`) run with no call into Lua.
 --- Each other key goes to Lua, which goes on from the keys that wait in
---- the kernel (`paw.keymap.dispatch`).
----
---- It also puts the places that the built-in actions jumped from on the
---- jump list.
+--- the kernel (`paw.keymap.dispatch`). The kernel puts the places that
+--- the built-in actions jump from on the jump list of the view.
 ---
 --- Written in Teal (paw/lang.tl): the build compiles it to Lua.
 local api = require("paw.api")
@@ -66,7 +64,8 @@ end
 --- The shape of the focused view for the built-in actions, or nil when
 --- the kernel cannot run them there.
 function M.shape(): types.Native
-  if not plain_arrange() then
+  local win = plain_arrange() and paw.scope.window()
+  if not win then
     return nil
   end
   local status = paw.statusline
@@ -79,20 +78,14 @@ function M.shape(): types.Native
     hint_delay = opt.hint_delay,
     nest = paw.marks and paw.marks.timeline(),
     wait_draws_all = status and (status.winbar(focused, true) or status.winbar(focused, false)) and true or false,
+    view = focused,
+    window = win.id,
   }
 end
 
---- Put the places that the built-in actions jumped from on the jump list.
-local function take_jumps()
-  for _, from in ipairs(api.keymap_jumps_take()) do
-    keymap.push_jump({part = from.part, beat = timegrid.beat(from.tick)})
-  end
-end
-
---- The end of a turn of Lua: the jumps of the kernel, and what the kernel
---- can do with the next keys of the seat.
+--- The end of a turn of Lua: what the kernel can do with the next keys of
+--- the seat.
 function M.turn()
-  take_jumps()
   api.keymap_native(keymap.kernel_may_take() and M.shape() or nil)
 end
 

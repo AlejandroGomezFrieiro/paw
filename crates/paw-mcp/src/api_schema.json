@@ -3936,6 +3936,53 @@
     },
     "type": "object"
   },
+  "JumpPlace": {
+    "description": "A place on a jump list, as its view gives it (`grid.mark`), with the\nscope of the window. Two places are the same when each field is.",
+    "properties": {
+      "beat": {
+        "description": "The beat, for a view whose columns are beats.",
+        "format": "double",
+        "type": [
+          "number",
+          "null"
+        ]
+      },
+      "cells": {
+        "description": "The parts of the place that only its view reads, in order.",
+        "items": {
+          "$ref": "#/$defs/PlaceCell"
+        },
+        "type": "array"
+      },
+      "levels": {
+        "description": "The scope of the window at the place, outermost first. Empty: the\nsong.",
+        "items": {
+          "$ref": "#/$defs/ScopeLevel"
+        },
+        "type": "array"
+      },
+      "part": {
+        "description": "The part, for a view whose rows are parts.",
+        "format": "uint64",
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      }
+    },
+    "type": "object"
+  },
+  "KeptPlace": {
+    "anyOf": [
+      {
+        "$ref": "#/$defs/JumpPlace"
+      },
+      true
+    ],
+    "description": "A place of a jump list that the `shada` file holds. A place that is\nwrong is left out, and the others come back.",
+    "x-teal": "JumpPlace"
+  },
   "KernelCalls": {
     "description": "How many times the kernel called each entry point of\n`paw._kernel`, and how many change events it gave to Lua.",
     "properties": {
@@ -5576,17 +5623,29 @@
         },
         "type": "array"
       },
+      "view": {
+        "description": "The name of the view: its jump list takes the jumps of the\nbuilt-in actions.",
+        "type": "string"
+      },
       "wait_draws_all": {
         "default": false,
         "description": "A key that only waits draws the whole screen, not only its lines.",
         "type": "boolean"
+      },
+      "window": {
+        "description": "The window whose scope the view shows: the places of its jump list\nkeep the scope.",
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
       }
     },
     "required": [
       "scopes",
       "rows",
       "parts",
-      "hint_delay"
+      "hint_delay",
+      "view",
+      "window"
     ],
     "type": "object"
   },
@@ -7915,6 +7974,19 @@
       "marked"
     ],
     "type": "object"
+  },
+  "PlaceCell": {
+    "anyOf": [
+      {
+        "format": "double",
+        "type": "number"
+      },
+      {
+        "type": "string"
+      }
+    ],
+    "description": "One part of a place that only its view reads: a row, a column, the\nname of a buffer.",
+    "x-teal": "number | string"
   },
   "PlacedBorder": {
     "description": "A border between two children `a` and `b` of the split `node`: `h` a\nrule between windows side by side, which goes down from `(x, y)`, or `v`\nthe top row of a window under another, which goes right from `(x, y)`.",

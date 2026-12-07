@@ -1,20 +1,20 @@
 -- The jump list, the change list and the automatic marks of the keymap
 -- (paw/keymap.tl gives their functions as `paw.keymap.goto_mark`,
 -- `push_jump`, `jump`, `change`, `set_auto` and the others). The marks of
--- the song are in paw/marks.tl. The kernel keeps the automatic marks of
--- each seat (`paw.api.mark_auto` and `mark_auto_set`).
+-- the song are in paw/marks.tl. The kernel keeps the automatic marks and
+-- the jump list of each view of each seat (`paw.api.mark_auto`,
+-- `jump_push`, `jump_walk`): this module is a facade over them.
 --
 -- A place is what the focused view's grid gives: `grid.mark()` when the
 -- view keeps places that move with what is there, else the row and the
--- column of the cursor. A place on the jump list also keeps the scope of
--- the window (paw/scope.tl), so that `<C-o>` comes back into the scope.
+-- column of the cursor. A place on the jump list also keeps the levels of
+-- the scope of the window (paw/scope.tl), so that `<C-o>` comes back into
+-- the scope.
 --
 -- Written in Teal (paw/lang.tl): the build compiles it to Lua.
 local type contracts = require("paw.contracts")
 local type registry = require("paw.registry")
 local type partial = require("paw.partial")
-local type SeatsModule = require("paw.seats")
-local type UtilModule = require("paw.util")
 local type types = require("paw.types")
 local api = require("paw.api")
 
@@ -24,7 +24,7 @@ local type Place = contracts.GridMark
 --- place each, `{ beat, part }`.
 local type Autos = {string: Place}
 
---- The places of one view, oldest first. `at` is where `<C-o>` or `g;`
+--- The places of the edits in one view, oldest first. `at` is where `g;`
 --- stands while it walks the list (nil at the end).
 local record Places is {Place}
   at: integer
@@ -35,13 +35,8 @@ end
 --- by view (`paw.shada` keeps them).
 local interface ProjectPlaces
   auto: {string: Autos}
-  jumps: {string: {Place}}
+  jumps: {string: {types.JumpPlace}}
   changes: {string: {Place}}
-end
-
---- What each seat has its own of, besides its automatic marks.
-local record Kept
-  jumps: {string: Places}
 end
 
 -- paw/ui.tl and paw/scope.tl name the types of paw/keymap.tl, so this
@@ -53,7 +48,8 @@ end
 local record Scope
   current: function(): contracts.Scope
   restore: function(s: contracts.Scope)
-  same: function(a: contracts.Scope, b: contracts.Scope): boolean
+  levels_of: function(s: contracts.Scope): {types.ScopeLevel}
+  chain: function(levels: {types.ScopeLevel}): contracts.Scope
 end
 local record Marks
   timeline: function(): integer
@@ -61,8 +57,6 @@ end
 local record Paw is partial.Paw
   ui: Ui
   scope: Scope
-  seats: SeatsModule
-  util: UtilModule
   marks: Marks
 end
 local paw = (_G as {string: Paw}).paw
@@ -72,22 +66,9 @@ local record M
   type Places = Places
   type ProjectPlaces = ProjectPlaces
   type Autos = Autos
-  --- Called on each jump that goes into the jump list: paw/keymap.tl sets
-  --- it, to count the jumps (`paw.keymap.jump_serial`).
-  on_jump: function()
 end
 
-local jumps: {string: Places} = {} -- view -> the places jumped from
 local changes: {string: Places} = {} -- view -> places where the project was edited, newest last
-
--- Each seat has jumps of its own; the places of the edits are the
--- project's, the same for every seat.
-paw.seats.keep(
-  "keymap.marks",
-  function(): Kept return {jumps = jumps} end,
-  function(k: Kept) jumps = k.jumps end,
-  function(): Kept return {jumps = {}} end
-)
 
 --- The grid of the focused view: the cursor that keys move, if the view has one.
 function M.grid(): contracts.Grid
@@ -103,19 +84,29 @@ local function position(g: contracts.Grid): Place
   return {row, col}
 end
 
---- A place on the jump list: where the cursor is, with the scope of the
---- window, so that `<C-o>` comes back into the scope.
-local function spot(g: contracts.Grid): Place
-  local pos = position(g)
-  if paw.scope then
-    pos.scoped, pos.scope = true, paw.scope.current()
+--- `pos` with the levels of the scope of the window, as a place of the
+--- jump list in the kernel.
+local function scoped(pos: Place): types.JumpPlace
+  local cells: {number | string} = {}
+  for i = 1, #pos do
+    cells[i] = pos[i]
+  end
+  local levels = paw.scope and paw.scope.levels_of(paw.scope.current()) or {}
+  return {cells = cells, part = pos.part, beat = pos.beat, levels = levels}
+end
+
+--- A place of the jump list in the kernel, as the grid of its view takes it.
+local function place_of(jump: types.JumpPlace): Place
+  local pos: Place = {part = jump.part, beat = jump.beat, levels = jump.levels or {}}
+  for i, cell in ipairs(jump.cells or {}) do
+    pos[i] = cell
   end
   return pos
 end
 
 local function go(g: contracts.Grid, pos: Place)
-  if pos.scoped and paw.scope then
-    paw.scope.restore(pos.scope)
+  if pos.levels and paw.scope then
+    paw.scope.restore(paw.scope.chain(pos.levels))
   end
   if g.jump then
     return g.jump(pos)
@@ -123,19 +114,15 @@ local function go(g: contracts.Grid, pos: Place)
   g.set(pos[1] as number, pos[2] as number)
 end
 
--- Two places are the same when each of their parts is: the row, the
--- column and what else the view keeps (`grid.mark`), and the scope. A
--- place in the song is not the same place in a scope.
+--- Two places of edits are the same when each of their parts is: the
+--- row, the column and what else the view keeps (`grid.mark`).
 local function same(a: Place, b: Place): boolean
   for i = 1, math.max(#a, #b) do
     if a[i] ~= b[i] then
       return false
     end
   end
-  if a.part ~= b.part or a.beat ~= b.beat or a.scoped ~= b.scoped then
-    return false
-  end
-  return a.scope == b.scope or (paw.scope ~= nil and paw.scope.same(a.scope, b.scope))
+  return a.part == b.part and a.beat == b.beat
 end
 
 -- Add `here` at the end of a list of places, unless it is there already,
@@ -151,43 +138,25 @@ local function append(list: Places, here: Place)
 end
 
 --- Remember where the cursor is before it goes somewhere far away, or the
---- place `from` of the grid of the focused view (a jump that the kernel
---- made, crates/paw-core/src/keymap.rs).
+--- place `from` of the grid of the focused view.
 function M.push_jump(from?: Place)
   local g = M.grid()
   if not g then
     return
   end
-  M.on_jump()
-  local list = jumps[paw.ui.focused] or {}
-  jumps[paw.ui.focused] = list
-  if list.at then
-    for i = #list, list.at + 1, -1 do
-      list[i] = nil
-    end
-    list.at = nil
-  end
-  if from and paw.scope then
-    from.scoped, from.scope = true, paw.scope.current()
-  end
-  append(list, from or spot(g))
+  api.jump_push(paw.ui.focused, scoped(from or position(g)))
 end
 
 --- Return through the places of the jumps (with a negative `n`, go forward again).
 function M.jump(n: integer)
-  local g, list = M.grid(), jumps[paw.ui.focused]
-  if not (g and list) or #list == 0 then
+  local g = M.grid()
+  if not g then
     return
   end
-  if not list.at then
-    local here = spot(g)
-    if not same(list[#list], here) then
-      list[#list + 1] = here
-    end
-    list.at = #list
+  local to = api.jump_walk(paw.ui.focused, n, scoped(position(g)))
+  if to then
+    go(g, place_of(to))
   end
-  list.at = math.floor(paw.util.clamp(list.at - n, 1, #list))
-  go(g, list[list.at])
 end
 
 --- Remember where the cursor is after a command that edited the project,
@@ -229,8 +198,12 @@ function M.change(n: integer)
 end
 
 --- The places that the cursor jumped from in a view, oldest first.
-function M.jumps(view?: string): Places
-  return jumps[view or paw.ui.focused] or {}
+function M.jumps(view?: string): {Place}
+  local out: {Place} = {}
+  for i, jump in ipairs(api.jump_list(view or paw.ui.focused)) do
+    out[i] = place_of(jump)
+  end
+  return out
 end
 
 --- The places edits happened in a view, oldest first.
@@ -271,13 +244,10 @@ function M.goto_mark(name: string)
     return go(g, list[#list])
   end
   if name == "'" or name == "`" then
-    local list = jumps[paw.ui.focused]
-    if not list or #list == 0 then
-      return
+    local to = api.jump_swap(paw.ui.focused, scoped(position(g)))
+    if to then
+      go(g, place_of(to))
     end
-    local here = spot(g)
-    go(g, list[#list])
-    list[#list], list.at = here, nil
     return
   end
 end
@@ -291,9 +261,7 @@ function M.shada_project(): ProjectPlaces
     out.auto[key] = out.auto[key] or {}
     out.auto[key][mark.name as string] = {beat = mark.beat, part = mark.part} as Place
   end
-  for view, list in pairs(jumps) do
-    out.jumps[view] = {table.unpack(list)}
-  end
+  out.jumps = api.jumps_all()
   for view, list in pairs(changes) do
     out.changes[view] = {table.unpack(list)}
   end
@@ -322,9 +290,6 @@ end
 --- now. A mark that the file holds with a name or a place that is wrong
 --- is left out, and the rest comes back.
 function M.shada_set_project(data: ProjectPlaces)
-  for view in pairs(jumps) do
-    jumps[view] = nil
-  end
   for view in pairs(changes) do
     changes[view] = nil
   end
@@ -342,9 +307,13 @@ function M.shada_set_project(data: ProjectPlaces)
     end
   end
   api.marks_auto_replace(autos)
+  local lists: {string: {types.JumpPlace}} = {}
   for view, list in pairs(data.jumps or {}) do
-    jumps[view] = list as Places
+    if type(view) == "string" and type(list) == "table" then
+      lists[view] = list
+    end
   end
+  api.jumps_replace(lists)
   for view, list in pairs(data.changes or {}) do
     changes[view] = list as Places
   end
