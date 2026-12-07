@@ -5,6 +5,7 @@ local type events = require("paw.events")
 local type registers = require("paw.keymap.registers")
 local type marks = require("paw.keymap.marks")
 local type contracts = require("paw.contracts")
+local type types = require("paw.types")
 local type Region = contracts.Region
 local type Context = contracts.KeyContext
 local enum Mode
@@ -40,7 +41,10 @@ local record MapOptions
   operator: Operator
   object: TextObject
 end
+local type Origin = types.Origin
 local record Map
+  id: integer
+  origin: Origin
   lhs: string
   keys: {string}
   rhs: Rhs
@@ -137,7 +141,7 @@ local record M
   recording: function(): string
   play: function(name: string, n?: integer)
   macro: function(name: string): string, string
-  push_jump: function()
+  push_jump: function(from?: marks.Place)
   jump: function(n: integer)
   change: function(n: integer)
   changes: function(view?: string): marks.Places
@@ -181,6 +185,7 @@ local record M
   changed: function()
   after_next: function(fn: function())
   on_next_key: function(fn: function())
+  reader: function(): string
   dispatch: function(key: string)
   feed: function(keys: string)
   normal: function(keys: string): boolean
@@ -191,6 +196,8 @@ local record M
   pending: function(): string
   group_name: function(keys: string): string
   hints: function(): {Hint}, string
+  kernel_may_take: function(): boolean
+  defaults_done: function()
 end
 
 return M

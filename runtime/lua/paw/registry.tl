@@ -87,6 +87,11 @@ local record M
     remove: function(self: Registry<T>, key: string): T
     --- The entry at `key`, or nil.
     get: function(self: Registry<T>, key: string): T
+    --- The entries at `key`: the entry on top first, then the entries below it.
+    stack: function(self: Registry<T>, key: string): {T}
+    --- Remove the entry `value` at `key`, on top or below another. Gives
+    --- true when it was there.
+    remove_value: function(self: Registry<T>, key: string, value: T): boolean
     --- The extension that put the entry on top at `key`: nil for an entry
     --- of the core or the user, and for a key with no entry.
     owner: function(self: Registry<T>, key: string): string
@@ -225,6 +230,32 @@ function M.new<T>(kind: string, title: string, options?: M.Options<T>): M.Regist
       top = slots[key]
     end
     return top and top.value
+  end
+
+  function registry.stack(_: M.Registry<T>, key: string): {T}
+    local out: {T} = {}
+    local slot = slots[key]
+    while slot do
+      out[#out + 1] = slot.value
+      slot = slot.below
+    end
+    return out
+  end
+
+  function registry.remove_value(_: M.Registry<T>, key: string, value: T): boolean
+    local top = slots[key]
+    if top and top.value == value then
+      return registry:remove(key) ~= nil
+    end
+    local slot = top
+    while slot and slot.below do
+      if slot.below.value == value then
+        slot.below = slot.below.below
+        return true
+      end
+      slot = slot.below
+    end
+    return false
   end
 
   function registry.owner(_: M.Registry<T>, key: string): string

@@ -24,6 +24,15 @@ local record schema
     "off"
   end
 
+  enum AutoName
+    "["
+    "]"
+    "<"
+    ">"
+    "^"
+    "\""
+  end
+
   enum ChainSeverity
     "error"
     "warning"
@@ -73,6 +82,12 @@ local record schema
   enum EditorState
     "open"
     "closed"
+  end
+
+  enum GrowShape
+    "v"
+    "V"
+    "b"
   end
 
   enum HarmonyChordKind
@@ -142,11 +157,25 @@ local record schema
     "over"
   end
 
+  enum MemberShape
+    "char"
+    "line"
+    "block"
+  end
+
   enum MidiOutForm
     "auto"
     "plain"
     "mpe"
     "cc14"
+  end
+
+  enum Mode
+    "n"
+    "x"
+    "o"
+    "i"
+    "c"
   end
 
   enum NestMeterMode
@@ -157,6 +186,12 @@ local record schema
   enum NestTempoMode
     "follow"
     "own"
+  end
+
+  enum Origin
+    "default"
+    "extension"
+    "user"
   end
 
   enum ParamKind
@@ -173,6 +208,23 @@ local record schema
     "string"
     "array"
     "source"
+  end
+
+  enum PickChanged
+    "nothing"
+    "list"
+    "query"
+  end
+
+  enum PickMode
+    "fuzzy"
+    "exact"
+    "regex"
+  end
+
+  enum PickRanker
+    "kernel"
+    "lua"
   end
 
   enum PreviewState
@@ -199,6 +251,11 @@ local record schema
     "beat"
   end
 
+  enum RegionMade
+    "selection"
+    "object"
+  end
+
   enum Role
     "master"
     "vca"
@@ -222,6 +279,11 @@ local record schema
     "region"
     "range"
     "nest"
+  end
+
+  enum SelectionFamily
+    "ranges"
+    "objects"
   end
 
   enum StretchMode
@@ -318,6 +380,18 @@ local record schema
     values: {number}
   end
 
+  record AutoMark
+    beat: number
+    name: AutoName
+    nest: integer
+    part: integer
+  end
+
+  record AutoPlace
+    beat: number
+    part: integer
+  end
+
   record Bake
     error: string
     kept: boolean
@@ -327,6 +401,15 @@ local record schema
     state: base.BakeState
     what: string
     why: base.BakeWhy
+  end
+
+  record Binding
+    command: string
+    desc: string
+    id: integer
+    jump: boolean
+    keys: {string}
+    log: string
   end
 
   record ChainApplied
@@ -801,6 +884,16 @@ local record schema
     to: WireEnd
   end
 
+  record GridRegion
+    c0: number
+    c1: number
+    kind: MemberShape
+    made: RegionMade
+    r0: number
+    r1: number
+    view: string
+  end
+
   record HarmonyChord
     at: number
     bass: integer
@@ -884,6 +977,7 @@ local record schema
     modifier_jobs: integer
     mouse: integer
     paste: integer
+    pick_moved: integer
     render: integer
     render_live: integer
     render_view: integer
@@ -1066,6 +1160,12 @@ local record schema
     missing: {string}
   end
 
+  record MemberSplice
+    at: integer
+    insert: {SelectionMember}
+    remove: integer
+  end
+
   record Midi2Clip
     controls: {Control}
     length: number
@@ -1105,9 +1205,26 @@ local record schema
     to: number
   end
 
+  record MouseInput
+    button: string
+    kind: string
+    mods: string
+    x: integer
+    y: integer
+  end
+
   record NameHit
     row: integer
     start: number
+  end
+
+  record Native
+    hint_delay: number
+    master: integer
+    parts: {integer}
+    rows: {integer}
+    scopes: {string}
+    wait_draws_all: boolean
   end
 
   record NestExported
@@ -1229,6 +1346,12 @@ local record schema
     add: {Note}
     remove: {integer}
     set: {NoteChange}
+  end
+
+  record ObjectRef
+    id: integer
+    kind: string
+    owner: integer
   end
 
   record OpenOptions
@@ -1373,6 +1496,75 @@ local record schema
   record PartRows
     part: integer
     rows: integer
+  end
+
+  record PickArea
+    ch: integer
+    cw: integer
+    cx: integer
+    cy: integer
+    ellipsis: string
+    error: string
+    h: integer
+    heard: integer
+    list_width: integer
+    rule: string
+    w: integer
+    x: integer
+    y: integer
+  end
+
+  record PickFound
+    line: integer
+    score: number
+  end
+
+  record PickLine
+    boost: number
+    primary: string
+    search: string
+    text: string
+  end
+
+  record PickMatch
+    line: integer
+    score: number
+    span: {integer, integer}
+  end
+
+  record PickOpen
+    empty: string
+    follows: boolean
+    footer: string
+    lines: {PickLine}
+    lua_keys: {string}
+    marks_column: boolean
+    mode: PickMode
+    multi: boolean
+    note: string
+    prompt: string
+    query: string
+    ranker: PickRanker
+  end
+
+  record PickSet
+    line: integer
+    marked: {integer}
+    mode: PickMode
+    query: string
+    selected: integer
+  end
+
+  record PickState
+    current: integer
+    lines: integer
+    marked: {integer}
+    matched: integer
+    mode: PickMode
+    query: string
+    rows: integer
+    selected: integer
+    top: integer
   end
 
   record PlacedBorder
@@ -1618,6 +1810,56 @@ local record schema
     tabline: boolean
   end
 
+  record SelectionGrow
+    col: number
+    row: number
+    shape: GrowShape
+  end
+
+  record SelectionHead
+    col: number
+    family: SelectionFamily
+    grow: SelectionGrow
+    kind: string
+    made: SelectionMade
+    primary: integer
+    row: number
+    view: string
+  end
+
+  record SelectionMade
+    at_col: number
+    at_row: number
+    col: number
+    count: integer
+    finish: number
+    key: string
+    row: number
+  end
+
+  record SelectionMember
+    ref: ObjectRef
+    region: GridRegion
+  end
+
+  record SelectionPlace
+    clip: integer
+    view: string
+    window: integer
+  end
+
+  record SelectionSet
+    col: number
+    family: SelectionFamily
+    grow: SelectionGrow
+    kind: string
+    made: SelectionMade
+    members: {SelectionMember}
+    primary: integer
+    row: number
+    view: string
+  end
+
   record Send
     level: number
     pre: boolean
@@ -1750,6 +1992,12 @@ local record schema
     write: boolean
   end
 
+  record Typing
+    count: integer
+    hint_at: number
+    keys: {string}
+  end
+
   record UndoAdjust
     label: string
     status: AdjustStatus
@@ -1858,6 +2106,7 @@ local record schema
     type AdjustStatus = AdjustStatus
     type AudioEditKind = AudioEditKind
     type AutoMode = AutoMode
+    type AutoName = AutoName
     type ChainSeverity = ChainSeverity
     type ClipJobKind = ClipJobKind
     type ClipJobLanded = ClipJobLanded
@@ -1866,6 +2115,7 @@ local record schema
     type ControlType = ControlType
     type DeviceStatus = DeviceStatus
     type EditorState = EditorState
+    type GrowShape = GrowShape
     type HarmonyChordKind = HarmonyChordKind
     type HarmonyMode = HarmonyMode
     type HeadRole = HeadRole
@@ -1874,17 +2124,25 @@ local record schema
     type LaneTarget = LaneTarget
     type LayoutDir = LayoutDir
     type MarkPlace = MarkPlace
+    type MemberShape = MemberShape
     type MidiOutForm = MidiOutForm
+    type Mode = Mode
     type NestMeterMode = NestMeterMode
     type NestTempoMode = NestTempoMode
+    type Origin = Origin
     type ParamKind = ParamKind
     type ParamType = ParamType
+    type PickChanged = PickChanged
+    type PickMode = PickMode
+    type PickRanker = PickRanker
     type PreviewState = PreviewState
     type ProducerTier = ProducerTier
     type Quantize = Quantize
+    type RegionMade = RegionMade
     type Role = Role
     type SceneNodeT = SceneNodeT
     type ScopeKind = ScopeKind
+    type SelectionFamily = SelectionFamily
     type StretchMode = StretchMode
     type TakeFreshness = TakeFreshness
     type TestField = TestField
@@ -1896,7 +2154,10 @@ local record schema
     type WireKind = WireKind
     type ArrangeRow = ArrangeRow
     type AudioEdit = AudioEdit
+    type AutoMark = AutoMark
+    type AutoPlace = AutoPlace
     type Bake = Bake
+    type Binding = Binding
     type ChainApplied = ChainApplied
     type ChainApplyOptions = ChainApplyOptions
     type ChainCheck = ChainCheck
@@ -1946,6 +2207,7 @@ local record schema
     type GraphApplyOptions = GraphApplyOptions
     type GraphNode = GraphNode
     type GraphWire = GraphWire
+    type GridRegion = GridRegion
     type HarmonyChord = HarmonyChord
     type HarmonyChordOptions = HarmonyChordOptions
     type HarmonyChordTime = HarmonyChordTime
@@ -1977,13 +2239,16 @@ local record schema
     type MediaCollected = MediaCollected
     type MediaFile = MediaFile
     type MediaFound = MediaFound
+    type MemberSplice = MemberSplice
     type Midi2Clip = Midi2Clip
     type MidiInput = MidiInput
     type MidiOutput = MidiOutput
     type MidiPort = MidiPort
     type Modifier = Modifier
     type ModifierScope = ModifierScope
+    type MouseInput = MouseInput
     type NameHit = NameHit
+    type Native = Native
     type NestExported = NestExported
     type NestHostRow = NestHostRow
     type NestMeter = NestMeter
@@ -1999,6 +2264,7 @@ local record schema
     type NoteColumns = NoteColumns
     type NoteRange = NoteRange
     type NotesEdit = NotesEdit
+    type ObjectRef = ObjectRef
     type OpenOptions = OpenOptions
     type ParamInfo = ParamInfo
     type ParamSchema = ParamSchema
@@ -2009,6 +2275,13 @@ local record schema
     type PartListOptions = PartListOptions
     type PartOptions = PartOptions
     type PartRows = PartRows
+    type PickArea = PickArea
+    type PickFound = PickFound
+    type PickLine = PickLine
+    type PickMatch = PickMatch
+    type PickOpen = PickOpen
+    type PickSet = PickSet
+    type PickState = PickState
     type PlacedBorder = PlacedBorder
     type PlacedNode = PlacedNode
     type PlacedWindow = PlacedWindow
@@ -2038,6 +2311,12 @@ local record schema
     type ScopeExportOptions = ScopeExportOptions
     type ScopeLevel = ScopeLevel
     type ScreenLayout = ScreenLayout
+    type SelectionGrow = SelectionGrow
+    type SelectionHead = SelectionHead
+    type SelectionMade = SelectionMade
+    type SelectionMember = SelectionMember
+    type SelectionPlace = SelectionPlace
+    type SelectionSet = SelectionSet
     type Send = Send
     type SigChange = SigChange
     type Surface = Surface
@@ -2053,6 +2332,7 @@ local record schema
     type TestValue = TestValue
     type Transport = Transport
     type TransportChanges = TransportChanges
+    type Typing = Typing
     type UndoAdjust = UndoAdjust
     type UndoDiff = UndoDiff
     type UndoFileOpen = UndoFileOpen

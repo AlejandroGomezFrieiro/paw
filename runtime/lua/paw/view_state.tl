@@ -180,8 +180,8 @@ end
 function M.set_zoom(window: integer, z: types.VZoom)
   local kept = copied(z) or {}
   wrote(api.view_zoom_set(window, kept))
-  local any = kept.part_rows or kept.lane_rows or kept.key_rows or (kept.parts and #kept.parts > 0)
-  zooms[window] = any and kept or false
+  local zoomed = kept.part_rows or kept.lane_rows or kept.key_rows or (kept.parts and #kept.parts > 0)
+  zooms[window] = zoomed and kept or false
 end
 
 return M

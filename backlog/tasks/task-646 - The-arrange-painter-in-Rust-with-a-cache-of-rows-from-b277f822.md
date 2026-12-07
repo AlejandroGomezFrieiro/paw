@@ -1,10 +1,10 @@
 ---
 id: TASK-646
 title: The arrange painter in Rust with a cache of rows (from b277f822)
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-06T07:58:00Z'
-updated_date: '2026-12-06T10:45:00Z'
+updated_date: '2026-12-07T02:19:00Z'
 labels:
   - agent:builder
 milestone: m-23
@@ -49,4 +49,6 @@ D4b of the plan of TASK-617 (ADR 0127, Rust draws and Lua describes). Size L. Re
 Base: the prototype commit b277f822 on branch task-617-rust-draws-lua-describes (not merged to main). Port from it; do not merge it as is.
 
 From the TASK-645 review: add ViewRows variants for lanes, folds, groups and subprojects; keys and gestures name actions.
+
+From TASK-590: after the change list, dd on the large project costs about 124 M and 5.1 MB of Lua; the floor is the arrange frame (view:arrange, cells, the clip_list of the view). :%quantize on 50 000 notes: the command alone 386 kB of Lua, the whole key 5.5 MB with the frame. D4b should take both below its targets.
 <!-- SECTION:NOTES:END -->

@@ -19,4 +19,4 @@ PAW_ENV_BY_HAND=1
 . "$(dirname "$0")/env.sh"
 cd "$ROOT" || exit 1
 paw_ready || exit 1
-PAW_TEST_UNDER_RUN=1 "$BIN/paw" "$@"
+PAW_TEST_UNDER_RUN=1 exec "$BIN/paw" "$@"

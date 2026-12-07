@@ -222,8 +222,9 @@ part runs in a paw of its own, in the environment of `tests/tools/env.sh`.
 
 `.config/nextest.toml` holds the limits: the profile `lua` runs four
 parts at a time, `lua-one` (for `only` and `repeat`) one, and the test
-group `lua` never more than four. A part that runs five minutes fails
-(`TIMEOUT`). A part that leaves a process fails (`LEAK-FAIL`). A paw of
+group `lua` never more than four. The harness stops a part that runs
+five minutes after it has its slot (`PAW_SUITE_LIMIT`, `TIMEOUT`);
+nextest's timer is an outer bound of 30 minutes. A part that leaves a process fails (`LEAK-FAIL`). A paw of
 the suite has `PAW_TEST_IN_SUITE`, and the suite does not start when it
 is set: a test cannot start the suite again.
 

@@ -713,7 +713,7 @@ function M.rank(item: Extra, query: string, line: string): number
   if not query:match("%S") then
     return 0
   end
-  local score = paw.pick.match(query, line, false)
+  local score = paw.pick.match(query, line)
   if not score then
     return nil
   end

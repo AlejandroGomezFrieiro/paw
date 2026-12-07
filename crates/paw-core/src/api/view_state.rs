@@ -1,9 +1,12 @@
 //! `paw.api`: the state of the views of each seat that the kernel keeps
-//! (`crate::view_state`): the edit cursor, the scroll of each window, and
-//! the events of their changes that Lua listens for.
+//! (`crate::view_state`): the edit cursor, the scroll of each window, the
+//! selection, the automatic marks, and the events of their changes that
+//! Lua listens for.
 
 use crate::model::Id;
-use crate::view_state::{Cursor, Scroll, SeatId, ViewId, WindowId};
+use crate::view_state::{
+    AutoMark, AutoName, AutoPlace, Cursor, MemberSplice, SelectionHead, SelectionPlace, Scroll, SeatId, SelectionSet, ViewCursor, ViewId, WindowId,
+};
 
 use super::Shared;
 use super::calls::ViewRead;
@@ -19,10 +22,28 @@ fn follow_cursor(sh: &Shared, before: Option<Id>, now: Option<Id>) {
     }
 }
 
+/// Put the edit cursor of the seat whose turn it is at `cursor`, and give
+/// MIDI input to its part while the engine follows the cursor. Gives
+/// whether the cursor moved.
+pub(crate) fn put_cursor(sh: &Shared, cursor: Cursor) -> bool {
+    let (seat, before, moved) = {
+        let mut states = sh.view_state.borrow_mut();
+        let before = states.cursor().part;
+        let moved = states.set_cursor(cursor);
+        (states.seat(), before, moved)
+    };
+    if moved && seat == 0 && sh.view_state.borrow().follows() {
+        follow_cursor(sh, before, cursor.part);
+    }
+    moved
+}
+
 functions! {
     /// Forget the state of the views of the seat `seat`, which closed.
     fn view_seat_close(_, sh, seat: SeatId) -> () {
         sh.view_state.borrow_mut().close(seat);
+        sh.pickers.borrow_mut().forget(seat);
+        sh.keymap.borrow_mut().seats.close(seat);
         Ok(())
     }
     /// The edit cursor of the seat: its part, its tick, the tick that the
@@ -39,18 +60,9 @@ functions! {
     /// cursor of the instance to another part plays MIDI input on that
     /// part. Gives `view_revision` before and after the move.
     fn cursor_set(_, sh, cursor: Data<Cursor>) -> Many<(u64, u64)> {
-        let Data(cursor) = cursor;
-        let (seat, before, moved, revisions) = {
-            let mut states = sh.view_state.borrow_mut();
-            let before = states.cursor().part;
-            let revision = states.view_revision();
-            let moved = states.set_cursor(cursor);
-            (states.seat(), before, moved, (revision, states.view_revision()))
-        };
-        if moved && seat == 0 && sh.view_state.borrow().follows() {
-            follow_cursor(&sh, before, cursor.part);
-        }
-        Ok(Many(revisions))
+        let before = sh.view_state.borrow().view_revision();
+        put_cursor(&sh, cursor.0);
+        Ok(Many((before, sh.view_state.borrow().view_revision())))
     }
     /// While `on`, the engine plays MIDI input on the part of the cursor
     /// of the instance, when no part is armed
@@ -118,6 +130,118 @@ functions! {
     /// `paw.on` and `paw.off` call it.
     fn events_listen(_, sh, pattern: String, on: bool) -> () {
         sh.view_state.borrow_mut().listen(&pattern, on);
+        Ok(())
+    }
+    /// The open set of the selection of the seat, when `place` holds it.
+    fn selection_open(_, sh, place: Data<SelectionPlace>) -> Option<SelectionSet> {
+        let Data(place) = place;
+        Ok(sh.view_state.borrow().selections().and_then(|sets| sets.open_at(&place)).cloned())
+    }
+    /// Make `set` the open set of the selection of the seat, in `place`. A
+    /// nil `set` closes the open set without keeping it, when `place` holds
+    /// it. It is no undo step. The event `selection.changed` tells a
+    /// listener at the end of the turn. Gives the revision of the sets.
+    fn selection_put(_, sh, place: Data<SelectionPlace>, set: Option<Data<SelectionSet>>) -> u64 {
+        let Data(place) = place;
+        let (_, revision) = sh.view_state.borrow_mut().change_selections(|sets| match set {
+            Some(Data(set)) => sets.open(place, set),
+            None => {
+                sets.clear(&place);
+            }
+        });
+        Ok(revision)
+    }
+    /// Change the open set of the selection of the seat in `place`, without
+    /// sending all its members: first its members by `splice` (nil leaves
+    /// them), then all but its members to `head`. An error when `place`
+    /// holds no open set, or when the members of `splice` are not in it.
+    /// It is no undo step. Gives the revision of the sets.
+    fn selection_change(_, sh, place: Data<SelectionPlace>, head: Data<SelectionHead>, splice: Option<Data<MemberSplice>>) -> u64 {
+        let (Data(place), Data(head)) = (place, head);
+        let (changed, revision) =
+            sh.view_state.borrow_mut().change_selections(|sets| sets.change(&place, head, splice.map(|Data(splice)| splice)));
+        changed.map_err(|err| mlua::Error::runtime(err.to_string()))?;
+        Ok(revision)
+    }
+    /// Keep the open set of the selection of `place` in the seat as its
+    /// last set too, for `gv` after a key that puts another set in its
+    /// place. Gives the revision of the sets.
+    fn selection_keep(_, sh, place: Data<SelectionPlace>) -> u64 {
+        let Data(place) = place;
+        let (_, revision) = sh.view_state.borrow_mut().change_selections(|sets| sets.keep(&place));
+        Ok(revision)
+    }
+    /// Close the open set of the selection of the seat. When `view` is the
+    /// view of the set, the set becomes the last set of its place, for
+    /// `gv`, with the cursor of the view (`row`, `col`). Else it stays only
+    /// when no range grows. Gives the column of the fixed end of the range
+    /// that grew, whether the set became the last set of its place, and the
+    /// revision of the sets.
+    fn selection_close(_, sh, view: Option<String>, row: Option<f64>, col: Option<f64>) -> Many<(Option<f64>, bool, u64)> {
+        let cursor = view.as_deref().zip(row.zip(col)).map(|(view, (row, col))| ViewCursor { view, row, col });
+        let (closed, revision) = sh.view_state.borrow_mut().change_selections(|sets| sets.close(cursor));
+        Ok(Many((closed.fixed, closed.kept, revision)))
+    }
+    /// Open the last set of the selection of `place` in the seat again,
+    /// with all but its members from `head`, without sending its members.
+    /// With `swap`, the open set of `place` becomes its last set, as `gv`
+    /// in visual mode does. An error when `place` has no last set. Gives the
+    /// revision of the sets.
+    fn selection_restore(_, sh, place: Data<SelectionPlace>, head: Data<SelectionHead>, swap: bool) -> u64 {
+        let (Data(place), Data(head)) = (place, head);
+        let (restored, revision) = sh.view_state.borrow_mut().change_selections(|sets| sets.restore(&place, head, swap));
+        if !restored {
+            return Err(mlua::Error::runtime("no last set in this place"));
+        }
+        Ok(revision)
+    }
+    /// The last set of the selection of `place` in the seat, for `gv`.
+    fn selection_last(_, sh, place: Data<SelectionPlace>) -> Option<SelectionSet> {
+        let Data(place) = place;
+        Ok(sh.view_state.borrow().selections().and_then(|sets| sets.last(&place)).cloned())
+    }
+    /// Make `set` the last set of `place` in the seat, or forget it when
+    /// `set` is nil. Gives the revision of the sets.
+    fn selection_last_put(_, sh, place: Data<SelectionPlace>, set: Option<Data<SelectionSet>>) -> u64 {
+        let Data(place) = place;
+        let (_, revision) = sh.view_state.borrow_mut().change_selections(|sets| sets.set_last(place, set.map(|Data(set)| set)));
+        Ok(revision)
+    }
+    /// Keep where the keys left the cursor of the view (`row`, `col`) in
+    /// the open set, while a range of it grows: a listener of
+    /// `selection.changed` hears that the range grew. Gives the revision of
+    /// the sets.
+    fn selection_follow(_, sh, row: f64, col: f64) -> u64 {
+        let (_, revision) = sh.view_state.borrow_mut().change_selections(|sets| sets.follow(row, col));
+        Ok(revision)
+    }
+    /// A number that goes up at each change of the sets of a selection and
+    /// at each change of seat.
+    fn selection_revision(_, sh) -> u64 {
+        Ok(sh.view_state.borrow().selection_revision())
+    }
+    /// Put the automatic mark `name` of the timeline `nest` (nil for the
+    /// song) of the seat at `beat`, with the part `part`. It is no undo
+    /// step, and the project does not keep it.
+    fn mark_auto_set(_, sh, nest: Option<Id>, name: Data<AutoName>, beat: f64, part: Option<Id>) -> () {
+        let Data(name) = name;
+        sh.view_state.borrow_mut().marks_mut().set(nest, name, AutoPlace { beat, part });
+        Ok(())
+    }
+    /// The place of the automatic mark `name` of the timeline `nest` (nil
+    /// for the song) of the seat, or nil.
+    fn mark_auto(_, sh, nest: Option<Id>, name: Data<AutoName>) -> Option<AutoPlace> {
+        let Data(name) = name;
+        Ok(sh.view_state.borrow().marks().and_then(|marks| marks.get(nest, name)))
+    }
+    /// Each automatic mark of each timeline of the seat.
+    fn marks_auto(_, sh) -> Vec<AutoMark> {
+        Ok(sh.view_state.borrow().marks().map(|marks| marks.all()).unwrap_or_default())
+    }
+    /// Put `marks` in place of each automatic mark of the seat.
+    fn marks_auto_replace(_, sh, marks: Data<Vec<AutoMark>>) -> () {
+        let Data(marks) = marks;
+        sh.view_state.borrow_mut().marks_mut().replace(&marks);
         Ok(())
     }
 }

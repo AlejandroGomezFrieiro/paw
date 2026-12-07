@@ -171,6 +171,7 @@ paw.head_kind
 # the language server, and the extensions.
 paw.keymap
 paw.keymap.*
+paw.action
 # The selection of each window: a set of ranges or of objects.
 paw.selection
 # The editors of clips and the subject of the focused one.

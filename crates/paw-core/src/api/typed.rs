@@ -65,6 +65,7 @@ macro_rules! many {
 }
 
 many!(A, B);
+many!(A, B, C);
 many!(A, B, C, D);
 many!(A, B, C, D, E, F);
 

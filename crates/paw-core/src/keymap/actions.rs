@@ -1,0 +1,178 @@
+//! The built-in actions that the kernel runs for a key with no call into
+//! Lua: the motions of the cursor over the rows of parts and over the
+//! clips of a part. Each does what its command in
+//! runtime/lua/paw/defaults/cursor.lua does, in the shape of the view that
+//! Lua gave ([`Native`]).
+
+use crate::model::{Id, Project};
+use crate::view_state::{Cursor, tick_of};
+
+use super::Native;
+
+/// A built-in action, by the name of its command.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Action {
+    /// `cursor.down`: the next row of parts, or the master after the last.
+    Down,
+    /// `cursor.up`: the row before.
+    Up,
+    /// `cursor.first_part`: the first part of the scope, or part N.
+    FirstPart,
+    /// `cursor.last_part`: the last part of the scope, or part N.
+    LastPart,
+    /// `cursor.next_clip`: the start of the next clip of the part, or the
+    /// end of its last clip.
+    NextClip,
+    /// `cursor.prev_clip`: the start of the clip under the cursor, or of
+    /// the one before, or the start of the song.
+    PrevClip,
+}
+
+/// Where an action put the cursor.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Moved {
+    pub cursor: Cursor,
+}
+
+impl Action {
+    /// The action of the command `name`, if the kernel has it.
+    pub(crate) fn named(name: &str) -> Option<Self> {
+        Some(match name {
+            "cursor.down" => Self::Down,
+            "cursor.up" => Self::Up,
+            "cursor.first_part" => Self::FirstPart,
+            "cursor.last_part" => Self::LastPart,
+            "cursor.next_clip" => Self::NextClip,
+            "cursor.prev_clip" => Self::PrevClip,
+            _ => return None,
+        })
+    }
+
+    /// Run the action `count` times (once with no count) from `cursor`,
+    /// in the view that `native` describes. None when the action cannot
+    /// run in the kernel: Lua then runs its command.
+    pub(crate) fn run(self, count: Option<u32>, cursor: Cursor, native: &Native, project: &Project) -> Option<Moved> {
+        let mut at = Cursor { part: Some(part_of(cursor, project)?), ..cursor };
+        let n = i64::from(count.unwrap_or(1));
+        match self {
+            Self::Down => move_part(&mut at, n, native)?,
+            Self::Up => move_part(&mut at, -n, native)?,
+            Self::FirstPart => to_nth(&mut at, count.map_or(1, i64::from), &native.parts),
+            Self::LastPart => to_nth(&mut at, count.map_or(i64::MAX, i64::from), &native.parts),
+            Self::NextClip => {
+                let mut list = edges(project, at.part?, Edge::Start)?;
+                list.extend(edges(project, at.part?, Edge::End)?.last());
+                if let Some(to) = object(&list, Direction::Later, n, at.tick) {
+                    set_tick(&mut at, to);
+                }
+            }
+            Self::PrevClip => {
+                let mut list = edges(project, at.part?, Edge::Start)?;
+                list.push(0);
+                if let Some(to) = object(&list, Direction::Earlier, n, at.tick) {
+                    set_tick(&mut at, to);
+                }
+            }
+        }
+        Some(Moved { cursor: at })
+    }
+}
+
+/// The part that the cursor is on: its own part when it exists, else the
+/// first part of the song (`paw.cursor.part_id`). None with no part.
+pub(crate) fn part_of(cursor: Cursor, project: &Project) -> Option<Id> {
+    cursor.part.filter(|&id| project.part(id).is_some()).or_else(|| project.place_parts(None).next().map(|part| part.id()))
+}
+
+/// Put the cursor on `part`, on the row of the part itself.
+fn set_part(at: &mut Cursor, part: Id) {
+    *at = Cursor { part: Some(part), lane: None, take: None, source: None, ..*at };
+}
+
+/// Put the cursor at the tick `to`, and ask for it (`paw.cursor.set_tick`
+/// with no bound and no fold).
+fn set_tick(at: &mut Cursor, to: i64) {
+    at.tick = to.max(0);
+    at.want = to;
+}
+
+/// `paw.cursor.move_part` over rows that are parts only: `delta` rows
+/// down, onto the master after the last row. Then the tick that the last
+/// move of time asked for. None when the cursor is on no row.
+fn move_part(at: &mut Cursor, delta: i64, native: &Native) -> Option<()> {
+    let rows = &native.rows;
+    if rows.is_empty() {
+        return Some(());
+    }
+    let len = i64::try_from(rows.len()).ok()?;
+    let here = at.part?;
+    let row = if native.master == Some(here) {
+        len + 1
+    } else {
+        let index = rows.iter().position(|&part| part == here)?;
+        i64::try_from(index).ok()? + 1
+    };
+    let to = row.saturating_add(delta);
+    match native.master {
+        Some(master) if to > len => set_part(at, master),
+        _ => set_part(at, rows[usize::try_from(to.clamp(1, len) - 1).ok()?]),
+    }
+    if at.want != at.tick {
+        at.tick = at.want.max(0);
+    }
+    Some(())
+}
+
+/// The part number `n` of `parts`, from 1, within the list.
+fn to_nth(at: &mut Cursor, n: i64, parts: &[Id]) {
+    let Ok(len) = i64::try_from(parts.len()) else { return };
+    if len == 0 {
+        return;
+    }
+    let index = usize::try_from(n.clamp(1, len) - 1).unwrap_or(0);
+    set_part(at, parts[index]);
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Edge {
+    Start,
+    End,
+}
+
+/// Where the clips of `part` start or end, in ticks, in order.
+fn edges(project: &Project, part: Id, edge: Edge) -> Option<Vec<i64>> {
+    let part = project.part(part)?;
+    let mut ticks: Vec<i64> = part
+        .clips
+        .iter()
+        .map(|clip| tick_of(if edge == Edge::End { clip.start + clip.length } else { clip.start }))
+        .collect();
+    ticks.sort_unstable();
+    Some(ticks)
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Direction {
+    Later,
+    Earlier,
+}
+
+/// The place `count` places away from `from` among `list`, or as far as
+/// the list goes; None when no place is in that direction
+/// (`paw.motion.object`).
+fn object(list: &[i64], direction: Direction, count: i64, from: i64) -> Option<i64> {
+    let mut sorted = list.to_vec();
+    sorted.sort_unstable();
+    let mut at = from;
+    let mut found = None;
+    for _ in 0..count {
+        let next = match direction {
+            Direction::Later => sorted.iter().copied().find(|&tick| tick > at),
+            Direction::Earlier => sorted.iter().rev().copied().find(|&tick| tick < at),
+        };
+        let Some(tick) = next else { break };
+        at = tick;
+        found = Some(tick);
+    }
+    found
+}

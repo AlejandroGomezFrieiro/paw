@@ -93,6 +93,27 @@ test("shada: a project gets its cursor back, and its marks come with the project
   end)
 end)
 
+test("shada: a bad automatic mark in the file is left out and the others come back", function()
+  T.fresh()
+  paw.keymap.shada_set_project({
+    auto = {
+      song = {
+        ["["] = { beat = 4 },
+        ["?"] = { beat = 8 },
+        ["]"] = { part = 1 },
+        ["<"] = { beat = 2, part = 1.5 },
+      },
+      nest = { [">"] = { beat = 2 } },
+      ["2.5"] = { ["^"] = { beat = 3 } },
+    },
+  })
+  local names = {}
+  for _, mark in ipairs(api.marks_auto()) do
+    names[#names + 1] = mark.name .. "@" .. mark.beat
+  end
+  eq(table.concat(names, " "), "[@4", "only the mark with a good name and a beat")
+end)
+
 test("shada: a project gets its cursor back after moves in time only", function()
   keeping(function()
     T.three_clips()

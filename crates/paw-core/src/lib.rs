@@ -51,11 +51,13 @@ mod jobs;
 #[cfg(feature = "native")]
 mod io_runtime;
 mod kernel;
+mod keymap;
 mod luadev_api;
 mod measure;
 mod monitor;
 mod names;
 mod peaks;
+mod pick;
 #[cfg(test)]
 mod props;
 mod resample;
