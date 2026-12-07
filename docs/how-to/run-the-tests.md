@@ -192,15 +192,30 @@ A run with `only` runs each part alone.
 
 The profiles `lua` and `lua-one` of `.config/nextest.toml` hold these
 numbers, and the test group `lua` lets no more than four parts run at a
-time, whatever the command asks. A part that runs for five minutes is
-stopped and fails with `TIMEOUT`. A part that leaves a process behind
+time, whatever the command asks. A part that leaves a process behind
 fails with `LEAK-FAIL`.
+
+A part has five minutes to run, and the five minutes start when the part
+has its slot (see below). The test runner stops the paw of a part that runs
+longer and the part fails with `TIMEOUT`. Set `PAW_SUITE_LIMIT` to a number
+of seconds to change the limit. The wait for a slot does not count, so a
+busy machine does not make a part fail for waiting. The timer of nextest
+counts the wait, so `.config/nextest.toml` gives it an outer bound of 30
+minutes, which only a stuck run reaches.
 
 Each part also takes one of four slots of the machine before it starts
 paw, so two runs at the same time share the four slots, and a part waits
 for a free one. The slots are lock files in `/tmp/paw-suite-locks`. Set
 `PAW_SUITE_LOCKS` to use another folder, and `PAW_SUITE_SLOTS` to change
-the number. If a part can't take a slot, it fails and says why.
+the number. If a part can't take a slot, it fails and says why. A part that
+waited 1 second or more for a slot says how long on its error output, and
+the run names the total wait at the end.
+
+At the end of a run, the suite names each part that ran longer than 60
+seconds (`SLOW PART`), with its run time, the CPU time of its paws and its
+wait for a slot. The three numbers of each part are in the file `times-ms`
+of its folder in `target/test-scratch/parts`. Set `PAW_SUITE_SLOW` to change
+the 60 seconds. The report never makes a test fail.
 
 The suite also limits the memory of each paw. A paw of a part can use
 4 GB of data memory (4000000 kB). A paw that asks for more fails with a
