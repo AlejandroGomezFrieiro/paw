@@ -4,7 +4,7 @@ title: 'Key layer: each action declares how it joins dot repeat and undo'
 status: Done
 assignee: []
 created_date: '2026-11-24T11:10:00Z'
-updated_date: '2026-12-06T09:15:00Z'
+updated_date: '2026-12-07T04:08:00Z'
 labels:
   - agent:builder
   - ux
@@ -47,4 +47,6 @@ Idea from modalkit (2026-11-24): its ApplicationAction gives each action a Seque
 2026-11-30: AC#1 (DP7, one owner of the visual region) is built in SS1 (ADR 0097).
 
 12-06 triage: folded into TASK-641 and TASK-642 (D2b, D2c).
+
+Done through TASK-642: the Joins type (repeats atom|ignore, undo own|inherit) on each binding.
 <!-- SECTION:NOTES:END -->
