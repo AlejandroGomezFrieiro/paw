@@ -464,6 +464,13 @@ local record schema
     "parts"
   end
 
+  --- How tall a waveform draws a sample: `linear` in its size, `db` in
+  --- decibels from -48, so that quiet sound shows.
+  enum WaveScale
+    "linear"
+    "db"
+  end
+
   --- What a window has along its edge: a rule along its left edge, or a box
   --- around it (a window that floats over the others).
   enum WindowEdge
@@ -477,6 +484,14 @@ local record schema
     "notes"
     "control"
     "key"
+  end
+
+  --- A rectangle of cells of the screen.
+  record Area
+    h: integer
+    w: integer
+    x: integer
+    y: integer
   end
 
   --- A part's row of the arrange view between two beats: the fields of the
@@ -729,6 +744,13 @@ local record schema
     --- The state that it names: only from `checkpoint_write`.
     state: integer
     time: number
+  end
+
+  --- A clip of the set of visual mode.
+  record ChosenClip
+    clip: integer
+    --- The first of a set of more than one.
+    primary: boolean
   end
 
   --- `paw.api.clip_get(id)` and each entry of `clip_list`, without the notes.
@@ -2340,6 +2362,9 @@ local record schema
   record PaintHeads
     bottom: integer
     rows: {PaintRow}
+    --- The timeline of the rows, which the painter draws too when it is
+    --- given.
+    timeline: PaintTimeline
     --- The first line and the line after the last that the headers show.
     top: integer
     --- The columns of the headers, without the rule.
@@ -2350,18 +2375,53 @@ local record schema
 
   --- The row of a part, in the lines of the screen.
   record PaintRow
+    --- The cursor is on a row of a lane, a take or a source of the part:
+    --- its timeline is lit as on the part's own row.
+    cursor_below: boolean
     --- The row stands for a closed fold of parts.
     fold: boolean
     h: integer
+    --- A subproject shows the part in place, under its return row.
+    in_place: boolean
     part: integer
     --- The cursor is on the row of the part.
     selected: boolean
     y: integer
   end
 
-  --- The frame of `ui_frame_snapshot` with the heads that the painter drew,
-  --- how many of them it drew again, and the rows that it declined.
+  --- The timeline of the rows of a window of the arrange view, and what
+  --- Lua knows of the frame that the painter does not read yet.
+  record PaintTimeline
+    --- The cells of the cursor, which Lua draws over its row: the painter
+    --- leaves them.
+    caret: Area
+    --- The clips of the set of visual mode.
+    chosen: {ChosenClip}
+    --- The clip that the cursor is on.
+    cursor_clip: integer
+    --- The window has time folds or folded blocks.
+    folds: boolean
+    --- An extension paints a layer over the clips.
+    layers: boolean
+    --- The window shows the time of a subproject.
+    nested: boolean
+    --- A take is being made.
+    recording: boolean
+    --- The beats of the scope of the window.
+    scope: Span
+    width: integer
+    --- The window, whose scroll the kernel keeps.
+    window: integer
+    --- The first column of the timeline, and its columns.
+    x: integer
+  end
+
+  --- The frame of `ui_frame_snapshot` with the heads and the timelines that
+  --- the painter drew, how many of them it drew again, and the rows that it
+  --- declined.
   record PaintedSnapshot
+    bodies_declined: {DeclinedRow}
+    bodies_drawn: integer
     cells: {string}
     declined: {DeclinedRow}
     drawn: integer
@@ -3280,6 +3340,12 @@ local record schema
     strength: number
   end
 
+  --- A stretch of beats.
+  record Span
+    from: number
+    to: number
+  end
+
   --- The characters of the bound values and of a cut text.
   record StatusGlyphs
     --- A cell filled from the bottom, one eighth to eight.
@@ -3635,10 +3701,17 @@ local record schema
   --- A description of a view. Its columns show from left to right, and its
   --- layers draw over the rows in order.
   record ViewDescription
+    --- The glyphs are the ASCII set of `paw.opt.ascii`: a waveform then
+    --- draws with no half blocks and no cells in reverse.
+    ascii: boolean
     columns: {ViewColumn}
     --- The glyphs that the painter draws the rows with, by name, as the
-    --- glyph set of `paw.opt.ascii` gives them: `stripe`, `stripe_sel`,
-    --- `meter_off`, `chain`, `out`, `send`, `ellipsis`.
+    --- glyph set of `paw.opt.ascii` gives them: the glyphs of a head
+    --- (`stripe`, `stripe_sel`, `meter_off`, `chain`, `out`, `send`,
+    --- `ellipsis`), of the ground of a row (`bar`, `beat`, `scope_end`) and
+    --- of a clip (`clip_start`, `step`, `tick`, `muted`, `link`, `full`,
+    --- `upper`, `lower`, `peak`, and `eighths`: the eight blocks from the
+    --- lowest, one after the other).
     glyphs: {string: string}
     --- The colors (`#rrggbb`) that the rows with no color of their own
     --- take in turn, by the place of the row in the part list.
@@ -3651,6 +3724,8 @@ local record schema
     rows: ViewRows
     --- The components of the status line of the view, from left to right.
     status: {string}
+    --- The scale of the height of a waveform (`paw.opt.wave_scale`).
+    wave_scale: WaveScale
   end
 
   --- What `paw.view.extend` adds to a view.
@@ -3781,8 +3856,10 @@ local record schema
     type Undo = Undo
     type Unit = Unit
     type ViewRows = ViewRows
+    type WaveScale = WaveScale
     type WindowEdge = WindowEdge
     type WireKind = WireKind
+    type Area = Area
     type ArrangeRow = ArrangeRow
     type AudioEdit = AudioEdit
     type AutoMark = AutoMark
@@ -3802,6 +3879,7 @@ local record schema
     type ChainLinted = ChainLinted
     type Change = Change
     type Checkpoint = Checkpoint
+    type ChosenClip = ChosenClip
     type Clip = Clip
     type ClipChanges = ClipChanges
     type ClipEdits = ClipEdits
@@ -3914,6 +3992,7 @@ local record schema
     type Operate = Operate
     type PaintHeads = PaintHeads
     type PaintRow = PaintRow
+    type PaintTimeline = PaintTimeline
     type PaintedSnapshot = PaintedSnapshot
     type ParamInfo = ParamInfo
     type ParamSchema = ParamSchema
@@ -3975,6 +4054,7 @@ local record schema
     type Separators = Separators
     type SigChange = SigChange
     type Snap = Snap
+    type Span = Span
     type StatusGlyphs = StatusGlyphs
     type StatusRowIn = StatusRowIn
     type StatusTime = StatusTime

@@ -1,9 +1,10 @@
 ---
 id: TASK-682
 title: Visual mode motions in Rust follow the selection
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-07T01:11:00Z'
+updated_date: '2026-12-07T12:54:00Z'
 labels:
   - agent:builder
 milestone: m-23

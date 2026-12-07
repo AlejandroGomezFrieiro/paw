@@ -403,6 +403,11 @@ local record schema
     "parts"
   end
 
+  enum WaveScale
+    "linear"
+    "db"
+  end
+
   enum WindowEdge
     "rule"
     "box"
@@ -413,6 +418,13 @@ local record schema
     "notes"
     "control"
     "key"
+  end
+
+  record Area
+    h: integer
+    w: integer
+    x: integer
+    y: integer
   end
 
   record ArrangeRow
@@ -572,6 +584,11 @@ local record schema
     name: string
     state: integer
     time: number
+  end
+
+  record ChosenClip
+    clip: integer
+    primary: boolean
   end
 
   record Clip
@@ -1541,20 +1558,39 @@ local record schema
   record PaintHeads
     bottom: integer
     rows: {PaintRow}
+    timeline: PaintTimeline
     top: integer
     width: integer
     x: integer
   end
 
   record PaintRow
+    cursor_below: boolean
     fold: boolean
     h: integer
+    in_place: boolean
     part: integer
     selected: boolean
     y: integer
   end
 
+  record PaintTimeline
+    caret: Area
+    chosen: {ChosenClip}
+    cursor_clip: integer
+    folds: boolean
+    layers: boolean
+    nested: boolean
+    recording: boolean
+    scope: Span
+    width: integer
+    window: integer
+    x: integer
+  end
+
   record PaintedSnapshot
+    bodies_declined: {DeclinedRow}
+    bodies_drawn: integer
     cells: {string}
     declined: {DeclinedRow}
     drawn: integer
@@ -2125,6 +2161,11 @@ local record schema
     strength: number
   end
 
+  record Span
+    from: number
+    to: number
+  end
+
   record StatusGlyphs
     eighths: {string}
     ellipsis: string
@@ -2354,12 +2395,14 @@ local record schema
   end
 
   record ViewDescription
+    ascii: boolean
     columns: {ViewColumn}
     glyphs: {string: string}
     hues: {string}
     layers: {string}
     rows: ViewRows
     status: {string}
+    wave_scale: WaveScale
   end
 
   record ViewExtension
@@ -2459,8 +2502,10 @@ local record schema
     type Undo = Undo
     type Unit = Unit
     type ViewRows = ViewRows
+    type WaveScale = WaveScale
     type WindowEdge = WindowEdge
     type WireKind = WireKind
+    type Area = Area
     type ArrangeRow = ArrangeRow
     type AudioEdit = AudioEdit
     type AutoMark = AutoMark
@@ -2480,6 +2525,7 @@ local record schema
     type ChainLinted = ChainLinted
     type Change = Change
     type Checkpoint = Checkpoint
+    type ChosenClip = ChosenClip
     type Clip = Clip
     type ClipChanges = ClipChanges
     type ClipEdits = ClipEdits
@@ -2592,6 +2638,7 @@ local record schema
     type Operate = Operate
     type PaintHeads = PaintHeads
     type PaintRow = PaintRow
+    type PaintTimeline = PaintTimeline
     type PaintedSnapshot = PaintedSnapshot
     type ParamInfo = ParamInfo
     type ParamSchema = ParamSchema
@@ -2653,6 +2700,7 @@ local record schema
     type Separators = Separators
     type SigChange = SigChange
     type Snap = Snap
+    type Span = Span
     type StatusGlyphs = StatusGlyphs
     type StatusRowIn = StatusRowIn
     type StatusTime = StatusTime

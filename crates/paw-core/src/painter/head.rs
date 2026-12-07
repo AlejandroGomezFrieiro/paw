@@ -8,6 +8,7 @@ use paw_scene::cells::{Cells, Rect, Style, fit, text_width};
 
 use crate::model::AutoMode;
 
+use super::canvas::{Area, Canvas};
 use super::{Decline, Look};
 
 /// What the head of a part shows, read from the model.
@@ -118,47 +119,6 @@ impl Class {
             23.. => Class::Wide,
             _ => Class::Default,
         }
-    }
-}
-
-/// A rectangle of the cells of a row, as `buf:sub` makes it: where it
-/// starts, its size, and the cells that a write in it can change.
-#[derive(Clone, Copy)]
-struct Area {
-    x: i32,
-    y: i32,
-    w: i32,
-    clip: Rect,
-}
-
-impl Area {
-    fn sub(&self, x: i32, y: i32, w: i32, h: i32) -> Area {
-        let (x, y, w, h) = (self.x + x, self.y + y, w.max(0), h.max(0));
-        Area { x, y, w, clip: Rect { x, y, w, h }.intersect(&self.clip) }
-    }
-}
-
-/// The cells of one row and the styles of the highlight groups by name.
-struct Canvas<'a> {
-    cells: &'a mut Cells,
-    styles: &'a dyn Fn(&str) -> Style,
-}
-
-impl Canvas<'_> {
-    fn text(&mut self, area: Area, x: i32, y: i32, text: &str, style: &str) {
-        let style = (self.styles)(style);
-        self.cells.text(area.clip, area.x + x, area.y + y, text, style);
-    }
-
-    fn fill(&mut self, area: Area, x: i32, y: i32, w: i32, h: i32, style: &str) {
-        let style = (self.styles)(style);
-        self.cells.fill(area.clip, Rect { x: area.x + x, y: area.y + y, w, h }, Some(' '), style);
-    }
-
-    /// The role `label`: `text` cut or filled to the width of the area.
-    fn label(&mut self, area: Area, text: &str, style: &str, look: &Look) {
-        let text = fit(text, area.w, &look.ellipsis);
-        self.text(area, 0, 0, &text, style);
     }
 }
 
@@ -508,7 +468,7 @@ impl HeadPaint<'_> {
         canvas.fill(row, 0, 0, width, height, if self.selected { "PartHeaderSel" } else { "PartHeader" });
         let stripe = if self.selected { &self.look.stripe_sel } else { &self.look.stripe };
         for line in 0..height {
-            canvas.text(row, 0, line, stripe, &self.facts.hue);
+            canvas.text(row, 0, line, stripe, self.facts.hue.as_str());
         }
         let mut head = Head {
             facts: self.facts,
