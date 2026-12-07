@@ -1912,7 +1912,8 @@ events.on(
     elseif e.name == "scopeloop" then
       sync_loop(M.current(holder()))
     end
-  end
+  end,
+  {names = {"scope_rest", "scopeloop"}}
 )
 -- Parts that come, go or change places change what the rest is.
 local function again()

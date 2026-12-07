@@ -198,7 +198,8 @@ paw.on(
     if e.name == "columnplus_folds" or e.name == "columnplus_foldfirst" or e.name == "ascii" then
       apply()
     end
-  end
+  end,
+  {names = {"columnplus_folds", "columnplus_foldfirst", "ascii"}}
 )
 
 -- Commands and keys ---------------------------------------------------------------

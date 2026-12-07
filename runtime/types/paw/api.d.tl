@@ -182,6 +182,7 @@ local record api
    env: function(): types.Env
    events_deliver: function(func: function())
    events_listen: function(pattern: string, on: boolean)
+   events_listen_name: function(pattern: string, name: string, on: boolean)
    events_take: function(): kernel_events.Changes
    flush: function()
    free_pages: function()

@@ -681,8 +681,9 @@ local record M
   type RenderRequest = RenderRequest
   type Dropped = Dropped
   --- The state's revision: a frontend asks for what changed after it. It
-  --- goes up at each change of the project, the transport or the options,
-  --- at `bump`, and at each move of a cursor (`paw.api.cursor_revision`).
+  --- goes up at each change of the project, the transport or an option
+  --- that the state read, at `bump`, and at each move of a cursor
+  --- (`paw.api.cursor_revision`).
   revision: integer
   --- Raise the revision: the state changed in a way that no event tells.
   bump: function()
@@ -774,7 +775,6 @@ for _, name in ipairs(
     "transport.changed",
     "project.loaded",
     "engine.started",
-    "option.changed",
     "lanes.changed",
   }
 ) do

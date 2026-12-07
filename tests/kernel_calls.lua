@@ -254,18 +254,28 @@ test("a scroll gives Lua no event with no listener, and one event to a listener 
   eq({ heard[1].view, heard[1].left }, { "arrange", 8 }, "the arrange view scrolled two bars from the start")
 end)
 
-test("a zoom of the kernel gives Lua no event when no handler listens to option.changed", function()
+test("a zoom of the kernel gives Lua no event when no handler hears the zoom", function()
   two_parts()
-  local hooks = paw.events.hooks
-  local saved = hooks:save()
-  T.after(function() hooks:restore(saved) end)
-  for key, handler in pairs(hooks:entries()) do
-    if handler.pattern == "option.changed" or handler.pattern == "option.*" or handler.pattern == "*" then
-      hooks:remove(key)
-    end
-  end
   local calls = T.input("zi")
   eq({ calls.key, calls.events, paw.opt.zoom }, { 0, 0, 4 }, "zi zoomed in with no call into Lua")
+end)
+
+test("a listener that names the zoom hears a zoom of the kernel until it goes", function()
+  two_parts()
+  local heard = {}
+  local handles = {}
+  for _, names in ipairs({ { "ascii" }, { "zoom" } }) do
+    handles[names[1]] = paw.on(
+      "option.changed",
+      function(change) heard[#heard + 1] = names[1] .. " " .. change.name end,
+      { names = names }
+    )
+    T.after(function() paw.off(handles[names[1]]) end)
+  end
+  local calls = T.input("zi")
+  eq({ calls.key, calls.events, heard }, { 0, 1, { "zoom zoom" } }, "one event, to the listener of the zoom")
+  paw.off(handles.zoom)
+  eq(T.input("zo").events, 0, "no event after the last listener of the zoom went")
 end)
 
 test("a listener of option.changed hears a zoom of the kernel as it hears one of Lua", function()

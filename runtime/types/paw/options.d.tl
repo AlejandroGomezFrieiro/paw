@@ -23,6 +23,14 @@ local record Snapshot
   values: {string: Value}
 end
 local type Opt = require("paw.opts")
+local record Watch
+  handle: integer
+  heard: {string: boolean}
+  read: {string: boolean}
+  start: function(self: Watch): {string: boolean}
+  finish: function(self: Watch, outer: {string: boolean})
+  run: function(self: Watch, fn: function())
+end
 local record Changed
   name: string
   value: Value
@@ -41,6 +49,7 @@ local record M
   end
   type Snapshot = Snapshot
   type Changed = Changed
+  type Watch = Watch
   opt: Opt
   changed: events.Event<Changed>
   defined: registry.Registry<Definition>
@@ -55,6 +64,7 @@ local record M
   list: function(): {Info}
   snapshot: function(): Snapshot
   restore: function(snapshot: Snapshot): {string}
+  watch: function(names: {string}, fn: function(Changed)): Watch
 end
 
 return M
