@@ -426,6 +426,8 @@ local typed_in_reserve = paw.limit.reserve(function(key)
   paw.keymap.dispatch(key)
   if paw.limit.full() then cmdline().describe_for_kernel() end
 end)
+--- When the Lua heap gets full, the kernel draws the command row: an open
+--- prompt shows at once.
 paw.limit.when_full = function() cmdline().describe_for_kernel() end
 
 function K.key(key)

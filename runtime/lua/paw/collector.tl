@@ -80,11 +80,8 @@ end
 cap(opt.lua_memory as number)
 events.on(
   options.changed,
-  function(e: options.Changed)
-    if e.name == "lua_memory" then
-      cap((opt.lua_memory as number) or DEFAULT_CAP_MIB)
-    end
-  end
+  function(_: options.Changed) cap((opt.lua_memory as number) or DEFAULT_CAP_MIB) end,
+  {names = {"lua_memory"}}
 )
 
 --- The largest pause that the wrapper lets through.
