@@ -196,8 +196,8 @@ local paw = (_G as {string:Paw}).paw
 | `<` on two values of an `enum` type | cast each value to `string` first |
 | A record of another module that adds fields with `is` (`record ProjectFile is KeymapModule.ProjectPlaces`) | the base must be an `interface`, not a record |
 | A value that each caller fills with its own fields (a register) | an interface with the common field (`KeymapModule.Register`); each caller has `record X is KeymapModule.Register` and casts what it reads back |
-| A part split out of a module needs a function of the module that requires it (`registers.replay`, `marks.on_jump`) | a function field of the part, which the module sets after it requires the part |
-| Callers read and change a field of a module as a live table (`paw.keymap.registers`), and each seat has its own | keep one table; the `keep` of the seat copies the contents out and in |
+| A part split out of a module needs a function of the module that requires it (`registers.replay`) | a function field of the part, which the module sets after it requires the part |
+| Callers read and change a field of a module as a live table (`paw.keymap.registers`), and the kernel keeps the value | the field is a proxy with `__index`, `__newindex` and `__pairs` that calls `paw.api`; compat53 makes `pairs` obey `__pairs` |
 | A module keeps its own copy of a contract record (`paw.edit` had its own `Region`) | use the contract: two copies give "Region is not a Region" |
 | A view whose table is the module (`paw/views/arrange.tl`), and another module names its types | the view is the module record: `local record Arrange is contracts.ArrangeView ... end`, `local view = Arrange`, and `return Arrange`. `return view` gives a value, and `local type A = require(...)` then fails with "did not return a type" |
 | Modules that the view uses also name the type of the view (`paw.scope`, `paw.vzoom`): a cycle | put the part that they use in `contracts.tl` as an interface (`ArrangeView`); the record of the view extends it and makes its fields narrower (`geometry: Geometry` for `ArrangeGeometry`) |
