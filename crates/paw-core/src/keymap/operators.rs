@@ -186,13 +186,6 @@ pub(crate) fn settle(r0: u32, parts: &[Id]) -> Option<Id> {
     parts.get(index).copied()
 }
 
-/// The words of a count of parts: `part Bass` for one, `3 parts` for more.
-pub(crate) fn parts_words(names: &[String]) -> String {
-    match names {
-        [one] => format!("part {one}"),
-        many => format!("{} parts", many.len()),
-    }
-}
 
 /// The level of a message, as `paw.notify` takes it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, JsonSchema)]
@@ -220,8 +213,8 @@ pub(crate) struct Done {
     pub edited: Option<crate::view_state::AutoPlace>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub message: Option<Said>,
-    /// A new MIDI clip that the piano roll opens in insert mode, after the
-    /// operator `c`.
+    /// A new MIDI clip that the operator `c` made: Lua opens it in the
+    /// editor of its kind (`paw.editor.open`) in insert mode.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub insert: Option<Id>,
 }

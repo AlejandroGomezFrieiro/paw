@@ -142,7 +142,6 @@ local record M
   arrange: A
   roll: R
   pieces_span: function(value: Pieces): number
-  pieces_words: function(n: integer): string
   say_pieces: function(landed: integer, total: integer, span: number)
 end
 M.arrange, M.roll = A, R
@@ -151,11 +150,6 @@ M.arrange, M.roll = A, R
 --- its last piece: the stretch that a paste of the pieces fills.
 function M.pieces_span(value: Pieces): number
   return api.pieces_span(value as types.Meta)
-end
-
---- What a paste says of `n` pieces.
-function M.pieces_words(n: integer): string
-  return n == 1 and "1 piece" or n .. " pieces"
 end
 
 --- Say what a paste of `total` pieces over `span` beats did: a warning
@@ -316,14 +310,16 @@ end
 function A.paste(value: Yanked, before?: boolean, count?: integer)
   local cursor = paw.cursor
   local inside = paw.scope and paw.scope.nest()
+  local rows = paw.groups.rows()
   local spot: types.PasteSpot = {
-    rows = paw.groups.rows(),
+    rows = rows,
     part = not cursor.on_master() and cursor.part_id() or nil,
     on_master = cursor.on_master(),
     beat = cursor.beat,
     nest = inside and inside.id,
     ripple = options.opt.ripple,
     time = paw.time.window(),
+    places = cursor.places and cursor.places(rows) or {},
   }
   local pasted = api.arrange_paste(value as types.Meta, before or false, count or 1, spot)
   if pasted.part then

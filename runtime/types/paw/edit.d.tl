@@ -78,7 +78,6 @@ local record M
   arrange: A
   roll: R
   pieces_span: function(value: Pieces): number
-  pieces_words: function(n: integer): string
   say_pieces: function(landed: integer, total: integer, span: number)
 end
 local type Only = {integer: {integer: boolean}}

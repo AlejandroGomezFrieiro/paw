@@ -88,7 +88,6 @@ fn native(rows: &[Id], master: Option<Id>) -> Native {
         nest: None,
         view: "arrange".into(),
         window: 1,
-        origin: Some(0.0),
         ..Native::default()
     }
 }

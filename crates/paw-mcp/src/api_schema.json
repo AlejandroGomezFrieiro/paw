@@ -2998,7 +2998,7 @@
         "description": "Where the command changed the project: the part and the beat."
       },
       "insert": {
-        "description": "A new MIDI clip that the piano roll opens in insert mode, after the\noperator `c`.",
+        "description": "A new MIDI clip that the operator `c` made: Lua opens it in the\neditor of its kind (`paw.editor.open`) in insert mode.",
         "format": "uint64",
         "minimum": 0,
         "type": [
@@ -4027,6 +4027,36 @@
         "description": "The MIDI lane whose input the strip plays and records."
       }
     },
+    "type": "object"
+  },
+  "InPlace": {
+    "additionalProperties": false,
+    "description": "A block of a return row that is open in place (`za`): the window shows\nthe clips of the part `part` of its subproject `shift` beats later,\nfrom beat `from` to beat `to` of the window.",
+    "properties": {
+      "from": {
+        "format": "double",
+        "type": "number"
+      },
+      "part": {
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "shift": {
+        "format": "double",
+        "type": "number"
+      },
+      "to": {
+        "format": "double",
+        "type": "number"
+      }
+    },
+    "required": [
+      "part",
+      "from",
+      "to",
+      "shift"
+    ],
     "type": "object"
   },
   "Joins": {
@@ -5719,21 +5749,19 @@
           "null"
         ]
       },
-      "origin": {
-        "default": null,
-        "description": "The beat of the song at beat 0 of the window. None when the window\ncounts in a time of its own or folds time: a scroll by bars then\nruns in Lua.",
-        "format": "double",
-        "type": [
-          "number",
-          "null"
-        ]
-      },
       "parts": {
         "description": "The parts of the scope of the window, in order: what `gg` and `G`\ncount.",
         "items": {
           "format": "uint64",
           "minimum": 0,
           "type": "integer"
+        },
+        "type": "array"
+      },
+      "places": {
+        "description": "The blocks of the return rows open in place (`za`): the view shows\nthe parts of their subprojects later than their beats.",
+        "items": {
+          "$ref": "#/$defs/InPlace"
         },
         "type": "array"
       },
@@ -5760,7 +5788,7 @@
       },
       "time": {
         "$ref": "#/$defs/WindowTime",
-        "description": "How the timeline of the view counts time (`paw.time`)."
+        "description": "How the timeline of the view counts time (`paw.time.window`). A\nscroll by bars runs in Lua when the window counts in a time of its\nown or folds time."
       },
       "view": {
         "description": "The name of the view: its jump list takes the jumps of the\nbuilt-in actions.",
@@ -7823,6 +7851,13 @@
           "integer",
           "null"
         ]
+      },
+      "places": {
+        "description": "The blocks of the return rows open in place (`za`).",
+        "items": {
+          "$ref": "#/$defs/InPlace"
+        },
+        "type": "array"
       },
       "ripple": {
         "default": false,
@@ -12019,7 +12054,7 @@
   },
   "WindowTime": {
     "additionalProperties": false,
-    "description": "How the window counts time, as `paw.time` does: the own map of the\nsubproject that the block `clip` places, when it has one; else the\nsong's map from `origin`, the song's beat of beat 0 of the window. The\nsound of a piece of an audio clip starts where the seconds of this map\nsay.",
+    "description": "How the window counts time, as `paw.time` does: the own map of the\nsubproject that the block `clip` places, when it has one; else the\nsong's map from `origin`, the song's beat of beat 0 of the window. The\nsound of a piece of an audio clip starts where the seconds of this map\nsay. `folds` is true when the window folds time away.",
     "properties": {
       "clip": {
         "default": null,
@@ -12029,6 +12064,10 @@
           "integer",
           "null"
         ]
+      },
+      "folds": {
+        "default": false,
+        "type": "boolean"
       },
       "origin": {
         "default": 0.0,

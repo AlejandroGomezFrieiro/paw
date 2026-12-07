@@ -8,11 +8,9 @@ use anyhow::{Context, Result};
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value, json};
 
+use super::snapshot::Fields;
 use super::{ClipOpts, DeviceOpts, TakesData, DevicePatch, LaneOpts, PartListOpts, PartOpts, PartPatch, Session, WireEnd};
 use crate::model::{Id, NestId};
-
-/// A snapshot as a table of fields.
-type Fields = Map<String, Value>;
 
 /// What a restore made, and what it says of the routes that it could not
 /// keep.
@@ -24,6 +22,21 @@ pub(crate) struct Restored {
 
 /// The fields of a clip snapshot that are lists.
 const CLIP_LISTS: [&str; 4] = ["notes", "controls", "warp", "media"];
+
+/// The fields of a lane snapshot that are lists.
+const LANE_LISTS: [&str; 1] = ["points"];
+
+/// Make each field of `keys` in `fields` that is an empty table an empty
+/// list. Lua has one empty table, and it crosses to JSON as `{}`.
+fn as_lists(fields: &mut Fields, keys: &[&str]) {
+    for key in keys {
+        if let Some(value) = fields.get_mut(*key)
+            && value.as_object().is_some_and(Map::is_empty)
+        {
+            *value = json!([]);
+        }
+    }
+}
 
 /// The value of the field `key` of `snap` as a `T`, or none when it is not
 /// there.
@@ -59,17 +72,10 @@ impl Session {
     }
 
     /// Add a clip to `part` from a snapshot as JSON (a piece, a register,
-    /// the clips of a part snapshot). An empty Lua table reads as `{}`, so
-    /// an empty object in place of a list is an empty list.
+    /// the clips of a part snapshot).
     pub(crate) fn clip_restore(&mut self, snap: &Fields, part: Id) -> Result<Id> {
         let mut opts = snap.clone();
-        for key in CLIP_LISTS {
-            if let Some(value) = opts.get_mut(key)
-                && value.as_object().is_some_and(Map::is_empty)
-            {
-                *value = json!([]);
-            }
-        }
+        as_lists(&mut opts, &CLIP_LISTS);
         let muted = opts.remove("muted").and_then(|muted| muted.as_bool()) == Some(true);
         let takes = opts.remove("takes").filter(|takes| !takes.is_null()).map(serde_json::from_value).transpose()?;
         self.clip_put(part, serde_json::from_value(Value::Object(opts))?, muted, takes)
@@ -269,8 +275,33 @@ impl Session {
         if let Some(node) = send {
             opts.insert("node".into(), json!(node));
         }
+        as_lists(&mut opts, &LANE_LISTS);
         let opts: LaneOpts = serde_json::from_value(Value::Object(opts))?;
         self.lane_add(id, opts)?;
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use paw_engine::Registry;
+    use paw_engine::backend::{BackendChoice, BackendOptions};
+
+    use super::*;
+
+    fn session() -> Session {
+        let backend = BackendOptions { backend: BackendChoice::Null, ..Default::default() };
+        Session::new(&backend, Registry::with_builtins()).unwrap()
+    }
+
+    #[test]
+    fn an_empty_table_of_lua_restores_as_an_empty_list() {
+        let mut session = session();
+        let Value::Object(part) = json!({ "name": "P", "clips": [{ "name": "c", "length": 4.0, "notes": {}, "controls": {} }], "lanes": [{ "target": "volume", "points": {} }] }) else {
+            unreachable!()
+        };
+        let restored = session.part_restore(&part, None, None).unwrap();
+        let clips = session.doc.project.part(restored.id).unwrap().clips.len();
+        assert_eq!(clips, 1, "the clip with no notes and no moves is there");
     }
 }

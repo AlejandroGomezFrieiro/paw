@@ -640,10 +640,8 @@ local function say_taken(verb, value, sel)
   if not value then return end
   if value.kind == "pieces" then
     paw.notify(verb .. " " .. selection.count_words(sel))
-  elseif value.kind == "parts" then
-    paw.notify(verb .. (#value.parts == 1 and " part " .. value.parts[1].name or " " .. #value.parts .. " parts"))
   else
-    paw.notify(verb .. " " .. util.amount(value.length, "beat"))
+    paw.notify(api.taken_said(verb, value))
   end
 end
 --- An operator of the arrange view that fills the register once for the

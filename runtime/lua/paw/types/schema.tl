@@ -1234,8 +1234,8 @@ local record schema
   record Done
     --- Where the command changed the project: the part and the beat.
     edited: AutoPlace
-    --- A new MIDI clip that the piano roll opens in insert mode, after the
-    --- operator `c`.
+    --- A new MIDI clip that the operator `c` made: Lua opens it in the
+    --- editor of its kind (`paw.editor.open`) in insert mode.
     insert: integer
     message: Said
   end
@@ -1521,6 +1521,16 @@ local record schema
     audio: integer
     --- The MIDI lane whose input the strip plays and records.
     midi: integer
+  end
+
+  --- A block of a return row that is open in place (`za`): the window shows
+  --- the clips of the part `part` of its subproject `shift` beats later,
+  --- from beat `from` to beat `to` of the window.
+  record InPlace
+    from: number
+    part: integer
+    shift: number
+    to: number
   end
 
   --- How a binding joins the dot repeat and the undo steps. Lua declares it
@@ -2031,13 +2041,12 @@ local record schema
     --- The subproject of the timeline of the view, none for the song: the
     --- automatic marks of an operator go on it.
     nest: integer
-    --- The beat of the song at beat 0 of the window. None when the window
-    --- counts in a time of its own or folds time: a scroll by bars then
-    --- runs in Lua.
-    origin: number
     --- The parts of the scope of the window, in order: what `gg` and `G`
     --- count.
     parts: {integer}
+    --- The blocks of the return rows open in place (`za`): the view shows
+    --- the parts of their subprojects later than their beats.
+    places: {InPlace}
     --- `paw.opt.ripple`: a stretch of time that goes or comes pushes what
     --- follows along.
     ripple: boolean
@@ -2046,7 +2055,9 @@ local record schema
     rows: {integer}
     --- The scopes of the bindings, from the most specific (`paw.keymap.scopes`).
     scopes: {string}
-    --- How the timeline of the view counts time (`paw.time`).
+    --- How the timeline of the view counts time (`paw.time.window`). A
+    --- scroll by bars runs in Lua when the window counts in a time of its
+    --- own or folds time.
     time: WindowTime
     --- The name of the view: its jump list takes the jumps of the
     --- built-in actions.
@@ -2599,6 +2610,8 @@ local record schema
     on_master: boolean
     --- The part of the cursor, if any.
     part: integer
+    --- The blocks of the return rows open in place (`za`).
+    places: {InPlace}
     --- `paw.opt.ripple`.
     ripple: boolean
     --- The parts on the rows of the view, from the top (`paw.groups.rows`).
@@ -3684,9 +3697,10 @@ local record schema
   --- subproject that the block `clip` places, when it has one; else the
   --- song's map from `origin`, the song's beat of beat 0 of the window. The
   --- sound of a piece of an audio clip starts where the seconds of this map
-  --- say.
+  --- say. `folds` is true when the window folds time away.
   record WindowTime
     clip: integer
+    folds: boolean
     origin: number
   end
 
@@ -3840,6 +3854,7 @@ local record schema
     type HarmonyReading = HarmonyReading
     type HarmonySongNote = HarmonySongNote
     type HeardLanes = HeardLanes
+    type InPlace = InPlace
     type Joins = Joins
     type JumpPlace = JumpPlace
     type KernelCalls = KernelCalls

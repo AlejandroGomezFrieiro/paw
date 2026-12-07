@@ -1119,6 +1119,19 @@ function M.shift(part: integer, beat: number): number
   return windows[1].shift
 end
 
+--- The blocks of the return rows open in place under which the parts
+--- `rows` show: the window shows each part `shift` beats later from `from`
+--- to `to` (`paw.cursor.places`).
+function M.in_place(rows: {integer}): {types.InPlace}
+  local out: {types.InPlace} = {}
+  for _, part in ipairs(next(open) and rows or {}) do
+    for _, win in ipairs(M.windows(part) or {}) do
+      out[#out + 1] = {part = part, from = win.from, to = win.to, shift = win.shift}
+    end
+  end
+  return out
+end
+
 --- The subproject that a row returns, when the window shows the row's
 --- place: what `za` shows under it. Nil for any other row.
 function M.returns(row: integer): integer
@@ -2387,5 +2400,6 @@ end
 -- The rows in place: the arrange view and the cursor ask here.
 paw.groups.under = M.under
 paw.cursor.shift = M.shift
+paw.cursor.places = M.in_place
 
 return M

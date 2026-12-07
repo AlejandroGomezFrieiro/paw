@@ -248,6 +248,42 @@ test(
   end
 )
 
+--- The clips of the part `id`, as `start+length` in time order.
+local function clips_at(id)
+  local out = {}
+  for _, c in ipairs(api.clip_list(id)) do
+    out[#out + 1] = c.start .. "+" .. c.length
+  end
+  return table.concat(out, " ")
+end
+
+for _, case in ipairs({
+  { keys = "x", clips = "", said = "deleted 4 beats", what = "x deletes the clip that the block shows" },
+  {
+    before = "yic",
+    keys = "p",
+    clips = "0+4 4+4",
+    said = "pasted 4 beats",
+    what = "p puts the clip after the clip that the block shows",
+  },
+}) do
+  test(
+    "in a subproject open in place, the kernel edits the clips at their place in the block: " .. case.what,
+    function()
+      start()
+      local b = ballad()
+      paw.cursor.set_part(b.row)
+      paw.cursor.set_beat(32)
+      keys("za")
+      keys("j")
+      if case.before then T.input(case.before) end
+      local calls = T.input(case.keys)
+      eq({ calls.key, clips_at(b.piano) }, { 0, case.clips }, case.what)
+      eq(paw.messages.last_text.info, case.said, case.what .. ": the message")
+    end
+  )
+end
+
 test("j and k over a return row and its parts in place draw each row as before; a renamed clip shows", function()
   start()
   local b = ballad()

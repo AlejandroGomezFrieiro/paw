@@ -9,6 +9,7 @@ local record api
    version: string
    limit_async: boolean
    action_run: function(name: string, count?: integer, native?: types.Native): boolean
+   amount: function(n: number, word: string): string
    api_consts: function(): string
    api_functions: function(): string
    api_schema: function(): string
@@ -559,6 +560,7 @@ local record api
    str_width: function(text: string): integer
    stream_check: function(ty: types.StreamType)
    tabrow_set: function(row: types.TabRowIn)
+   taken_said: function(verb: string, value: types.Meta): string
    tempo_at: function(beat: number): number
    tempo_bar_length: function(beat: number): number
    tempo_bar_of: function(beat: number): integer

@@ -11,7 +11,7 @@ use serde_json::json;
 
 use crate::keymap::{
     Action, Binding, BindingId, Change, CursorPlace, Done, Level, Mode, Native, Operator, Origin, Region, RegionKind, Repeat, Said,
-    Target, Typing, part_of, parts_words, set_part, settle,
+    Target, Typing, part_of, set_part, settle,
 };
 use crate::model::Id;
 use crate::view_state::{AutoName, AutoPlace, Cursor, beat_of};
@@ -37,7 +37,7 @@ fn plan(sh: &Shared, action: Action, count: Option<u32>, native: &Native) -> Opt
 /// beat 0 (`view:scroll_by` of the arrange view). Gives false when the
 /// window counts in a time of its own, or the view has no scroll.
 fn scroll(sh: &Shared, native: &Native, bars: f64) -> bool {
-    let Some(origin) = native.origin else { return false };
+    let Some(origin) = native.time.bars_origin() else { return false };
     let mut states = sh.view_state.borrow_mut();
     let Some(view) = states.view_named(&native.view) else { return false };
     let left = states.scroll(native.window, view).left;
@@ -142,7 +142,7 @@ fn region_of(target: &Target, typing: &Typing, cursor: Cursor, native: &Native, 
             let row = row_of(moved.cursor, native, project).ok_or(())?;
             Ok(Region::between(at, CursorPlace { row, beat: beat_of(moved.cursor.tick) }, binding.linewise))
         }
-        Target::Object(object, _) => Ok(super::arrange::object_region(*object, cursor, row, project)),
+        Target::Object(object, _) => Ok(super::arrange::object_region(*object, cursor, row, project, &native.places)),
         Target::Motion(..) | Target::Lua(_) => Err(()),
     }
 }
@@ -204,14 +204,15 @@ fn on_parts(sh: &Shared, acting: &Acting, region: Region, native: &Native, curso
         marks.set(native.nest, AutoName::ChangeEnd, AutoPlace { beat: region.c1, part: at.part });
     }
     let taken = take_parts(sh, builtin, binding, &parts);
-    let (snapshots, names) = match taken {
+    let snapshots = match taken {
         Ok(taken) => taken,
         Err(err) => return Done { message: Some(Said { text: format!("{err:#}"), level: Level::Warn }), ..Done::default() },
     };
-    let message = Some(Said { text: format!("{} {}", builtin.verb(), parts_words(&names)), level: Level::Info });
+    let value = json!({ "kind": "parts", "parts": snapshots });
+    let message = crate::session::taken(builtin.verb(), &value).map(|text| Said { text, level: Level::Info });
     let seat = sh.view_state.borrow().seat();
     let mut keymap = sh.keymap.borrow_mut();
-    keymap.seats.registers(seat).set(json!({ "kind": "parts", "parts": snapshots }), register, builtin == Operator::Yank);
+    keymap.seats.registers(seat).set(value, register, builtin == Operator::Yank);
     if builtin == Operator::Yank {
         return Done { message, ..Done::default() };
     }
@@ -230,14 +231,11 @@ fn on_parts(sh: &Shared, acting: &Acting, region: Region, native: &Native, curso
 
 /// The snapshots and the names of `parts`, which a delete then takes
 /// away in one undo step that the description of `binding` names.
-fn take_parts(sh: &Shared, builtin: Operator, binding: &Binding, parts: &[Id]) -> anyhow::Result<(Vec<serde_json::Value>, Vec<String>)> {
+fn take_parts(sh: &Shared, builtin: Operator, binding: &Binding, parts: &[Id]) -> anyhow::Result<Vec<serde_json::Value>> {
     let mut session = sh.session.borrow_mut();
     let mut snapshots = Vec::with_capacity(parts.len());
-    let mut names = Vec::with_capacity(parts.len());
     for &part in parts {
-        let snapshot = session.part_snapshot(part)?;
-        names.push(snapshot.get("name").and_then(serde_json::Value::as_str).unwrap_or_default().to_owned());
-        snapshots.push(serde_json::Value::Object(snapshot));
+        snapshots.push(serde_json::Value::Object(session.part_snapshot(part)?));
     }
     if builtin == Operator::Delete {
         session.doc.undo_label(None);
@@ -246,7 +244,7 @@ fn take_parts(sh: &Shared, builtin: Operator, binding: &Binding, parts: &[Id]) -
             session.doc.part_remove(part)?;
         }
     }
-    Ok((snapshots, names))
+    Ok(snapshots)
 }
 
 functions! {

@@ -84,6 +84,7 @@ local record M
   over: function(old: number, new: number): number
   stop: function(part: integer, beat: number): integer
   shift: function(part: integer, beat: number): number
+  places: function(rows: {integer}): {types.InPlace}
   master_reachable: function(): boolean
 end
 
@@ -421,6 +422,11 @@ end
 --- paw/nest.tl sets it, for the parts of a subproject open in place under
 --- its return row (each block of the row draws them at its own place).
 M.shift = nil
+
+--- A function that gives the blocks of the return rows open in place
+--- under which the parts `rows` show, for the kernel's edits of the
+--- arrange view; or nil: paw/nest.tl sets it.
+M.places = nil
 
 --- The clip under the cursor, if any.
 function M.clip(): objects.Clip

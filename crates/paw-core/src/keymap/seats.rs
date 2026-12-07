@@ -20,7 +20,7 @@ use serde::{Deserialize, Serialize};
 
 use super::{Action, Binding, BindingId, Bindings, Done, Edit, Grammar, Mode, RegisterCommand, Registers, Target};
 use crate::model::Id;
-use crate::session::{LastPaste, WindowTime};
+use crate::session::{InPlace, LastPaste, WindowTime};
 use crate::view_state::{SeatId, WindowId};
 
 /// What Lua says of the focused view of a seat, when the kernel can take
@@ -63,14 +63,15 @@ pub(crate) struct Native {
     /// region with no length, in beats.
     #[serde(default)]
     pub clip_length: f64,
-    /// How the timeline of the view counts time (`paw.time`).
+    /// How the timeline of the view counts time (`paw.time.window`). A
+    /// scroll by bars runs in Lua when the window counts in a time of its
+    /// own or folds time.
     #[serde(default)]
     pub time: WindowTime,
-    /// The beat of the song at beat 0 of the window. None when the window
-    /// counts in a time of its own or folds time: a scroll by bars then
-    /// runs in Lua.
+    /// The blocks of the return rows open in place (`za`): the view shows
+    /// the parts of their subprojects later than their beats.
     #[serde(default)]
-    pub origin: Option<f64>,
+    pub places: Vec<InPlace>,
 }
 
 /// An operator that waits for its motion or text object: the mode `o`.

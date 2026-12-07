@@ -16,7 +16,7 @@ use super::Session;
 use crate::model::Id;
 
 /// A snapshot as a table of fields.
-type Fields = Map<String, Value>;
+pub(crate) type Fields = Map<String, Value>;
 
 /// The value of `view` as a table of fields.
 fn fields<T: serde::Serialize>(view: &T) -> Result<Fields> {

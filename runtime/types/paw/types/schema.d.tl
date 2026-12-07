@@ -1078,6 +1078,13 @@ local record schema
     midi: integer
   end
 
+  record InPlace
+    from: number
+    part: integer
+    shift: number
+    to: number
+  end
+
   record Joins
     repeats: Repeat
     undo: Undo
@@ -1361,8 +1368,8 @@ local record schema
     hint_delay: number
     master: integer
     nest: integer
-    origin: number
     parts: {integer}
+    places: {InPlace}
     ripple: boolean
     rows: {integer}
     scopes: {string}
@@ -1696,6 +1703,7 @@ local record schema
     nest: integer
     on_master: boolean
     part: integer
+    places: {InPlace}
     ripple: boolean
     rows: {integer}
     time: WindowTime
@@ -2381,6 +2389,7 @@ local record schema
 
   record WindowTime
     clip: integer
+    folds: boolean
     origin: number
   end
 
@@ -2524,6 +2533,7 @@ local record schema
     type HarmonyReading = HarmonyReading
     type HarmonySongNote = HarmonySongNote
     type HeardLanes = HeardLanes
+    type InPlace = InPlace
     type Joins = Joins
     type JumpPlace = JumpPlace
     type KernelCalls = KernelCalls

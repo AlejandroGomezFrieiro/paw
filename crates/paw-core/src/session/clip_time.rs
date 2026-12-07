@@ -8,7 +8,7 @@ use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
 /// Two beats closer than this are one place.
-const EPS: f64 = 1e-9;
+pub(crate) const EPS: f64 = 1e-9;
 
 /// The seconds of `beats` beats from the beat `at`, in the time of the
 /// window: `seconds(beats, at)`.
