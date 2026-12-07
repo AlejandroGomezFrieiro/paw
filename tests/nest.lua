@@ -329,6 +329,7 @@ for _, case in ipairs({
   },
   { at = 70, keys = "x", warn = "no block of Ballad here", what = "x after the block edits nothing" },
   { at = 70, keys = "cw", warn = "no block of Ballad here", what = "cw after the block edits nothing" },
+  { at = 70, keys = "cb", warn = "no block of Ballad here", what = "cb after the block edits nothing" },
   {
     before = "yic",
     beat = 70,
