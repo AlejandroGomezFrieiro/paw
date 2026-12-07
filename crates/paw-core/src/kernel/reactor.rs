@@ -27,6 +27,7 @@
 #![expect(clippy::cast_possible_truncation, reason = "debt: pay down")]
 #![expect(clippy::cast_possible_wrap, reason = "debt: pay down")]
 
+mod keys;
 mod reader;
 
 use std::collections::HashMap;
@@ -500,17 +501,15 @@ impl<'a> Reactor<'a> {
     /// A terminal's keys, pointer and size, in its own seat.
     fn input(&self, client: ClientId, event: InputEvent) {
         self.enter(client);
-        // A key asks for its own frame (`K.key` in paw/init.lua): the whole
-        // screen, or only the lines when it only waits for the next key.
-        let key = matches!(event, InputEvent::Key(_));
-        if !key {
-            self.give_to_lua();
+        if !matches!(event, InputEvent::Key(_) | InputEvent::CellSize(..)) {
+            self.give_to_lua(self.shared.view_state.borrow().seat());
         }
+        // A key asks for its own frame (`K.key` in paw/init.lua, or
+        // `keys.rs`): the whole screen, or only the lines when it only
+        // waits for the next key.
+        let key = matches!(event, InputEvent::Key(_));
         let result = match event {
-            InputEvent::Key(key) => match self.picker_reads(&key) {
-                Ok(false) => self.call::<()>(Entry::Key, key),
-                read => read.map(drop),
-            },
+            InputEvent::Key(key) => self.key(key),
             InputEvent::Paste(text) => self.call::<()>(Entry::Paste, text),
             InputEvent::Mouse {
                 kind,

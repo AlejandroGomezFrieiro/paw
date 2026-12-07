@@ -242,6 +242,58 @@
     ],
     "type": "object"
   },
+  "Binding": {
+    "description": "What the kernel keeps of a binding.",
+    "properties": {
+      "command": {
+        "default": null,
+        "description": "The command line that the binding runs, when it is a plain command\nwith no key to wait for: the kernel runs it when it is a built-in\naction.",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "desc": {
+        "default": null,
+        "description": "The name of the undo step that the binding makes.",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "id": {
+        "description": "The number of the mapping in Lua.",
+        "format": "uint32",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "jump": {
+        "default": false,
+        "description": "The cursor goes on the jump list before the binding runs.",
+        "type": "boolean"
+      },
+      "keys": {
+        "description": "The keys as written: a key each, or `<leader>` or `<localleader>`.",
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "log": {
+        "default": null,
+        "description": "The line of the log for the key. A binding with no line (one that\n`.` does not repeat) leaves the name of the undo step as it is.",
+        "type": [
+          "string",
+          "null"
+        ]
+      }
+    },
+    "required": [
+      "id",
+      "keys"
+    ],
+    "type": "object"
+  },
   "ChainApplied": {
     "description": "What `paw.api.chain_apply` did.",
     "properties": {
@@ -4683,6 +4735,36 @@
     ],
     "type": "object"
   },
+  "Mode": {
+    "description": "A mode of the keymap.",
+    "oneOf": [
+      {
+        "const": "n",
+        "description": "Normal mode.",
+        "type": "string"
+      },
+      {
+        "const": "x",
+        "description": "Visual mode: a selection is open.",
+        "type": "string"
+      },
+      {
+        "const": "o",
+        "description": "An operator waits for a motion.",
+        "type": "string"
+      },
+      {
+        "const": "i",
+        "description": "Insert mode.",
+        "type": "string"
+      },
+      {
+        "const": "c",
+        "description": "A prompt has the keyboard.",
+        "type": "string"
+      }
+    ]
+  },
   "Modifier": {
     "description": "One modifier of a clip's stack: its kind, its values, whether it is off,\nthe beats that it changes, and the version of its values.",
     "properties": {
@@ -4742,6 +4824,45 @@
     ],
     "type": "object"
   },
+  "MouseInput": {
+    "description": "An event of the mouse that `input_keys` types, as the terminal sends it.",
+    "properties": {
+      "button": {
+        "default": "",
+        "description": "\"left\", \"middle\" or \"right\", or \"\" for a move or a scroll.",
+        "type": "string"
+      },
+      "kind": {
+        "description": "\"down\", \"up\", \"drag\", \"move\", \"scroll_up\", \"scroll_down\",\n\"scroll_left\" or \"scroll_right\".",
+        "type": "string"
+      },
+      "mods": {
+        "default": "",
+        "description": "The modifiers held: \"C\", \"A\" and \"S\", in that order.",
+        "type": "string"
+      },
+      "x": {
+        "description": "The column of the cell.",
+        "format": "uint16",
+        "maximum": 65535,
+        "minimum": 0,
+        "type": "integer"
+      },
+      "y": {
+        "description": "The line of the cell.",
+        "format": "uint16",
+        "maximum": 65535,
+        "minimum": 0,
+        "type": "integer"
+      }
+    },
+    "required": [
+      "kind",
+      "x",
+      "y"
+    ],
+    "type": "object"
+  },
   "NameHit": {
     "description": "A row of a view that a name matches: a part's name (no `start`), or the\nname of a clip on it that starts at `start`.",
     "properties": {
@@ -4761,6 +4882,63 @@
     },
     "required": [
       "row"
+    ],
+    "type": "object"
+  },
+  "Native": {
+    "description": "What Lua says of the focused view of a seat, when the kernel can take\nits keys.",
+    "properties": {
+      "hint_delay": {
+        "description": "The time after the first key of a binding that waits when the keys\nthat can follow show (`paw.opt.hint_delay`), in milliseconds.",
+        "format": "double",
+        "type": "number"
+      },
+      "master": {
+        "default": null,
+        "description": "The part on the row after the last row (the master), if `j` can\nreach it.",
+        "format": "uint64",
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "parts": {
+        "description": "The parts of the scope of the window, in order: what `gg` and `G`\ncount.",
+        "items": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "type": "array"
+      },
+      "rows": {
+        "description": "The parts on the rows of the view, from the top: what `j` and `k`\nmove over.",
+        "items": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "type": "array"
+      },
+      "scopes": {
+        "description": "The scopes of the bindings, from the most specific (`paw.keymap.scopes`).",
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "wait_draws_all": {
+        "default": false,
+        "description": "A key that only waits draws the whole screen, not only its lines.",
+        "type": "boolean"
+      }
+    },
+    "required": [
+      "scopes",
+      "rows",
+      "parts",
+      "hint_delay"
     ],
     "type": "object"
   },
@@ -5572,6 +5750,26 @@
       }
     },
     "type": "object"
+  },
+  "Origin": {
+    "description": "Who made a binding. A binding of a higher origin wins over a binding\nof a lower origin with the same keys, mode and scope.",
+    "oneOf": [
+      {
+        "const": "default",
+        "description": "The built-in keys of paw.",
+        "type": "string"
+      },
+      {
+        "const": "extension",
+        "description": "A key of an extension.",
+        "type": "string"
+      },
+      {
+        "const": "user",
+        "description": "A key of the user: the configuration, a command, a script.",
+        "type": "string"
+      }
+    ]
   },
   "ParamInfo": {
     "description": "A parameter of a device, as `param_info` lists it.",
@@ -9235,6 +9433,53 @@
         ]
       }
     },
+    "type": "object"
+  },
+  "Typed": {
+    "anyOf": [
+      {
+        "description": "A key in Neovim notation.",
+        "type": "string"
+      },
+      {
+        "$ref": "#/$defs/MouseInput",
+        "description": "An event of the mouse, in cells of the screen."
+      }
+    ],
+    "description": "One input that `input_keys` types: a key, or an event of the mouse.",
+    "x-teal": "string | MouseInput"
+  },
+  "Typing": {
+    "description": "The keys that a seat typed and that wait in the kernel: a count, then\nthe keys of a binding that waits for more keys.",
+    "properties": {
+      "count": {
+        "description": "The count typed first.",
+        "format": "uint32",
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "hint_at": {
+        "description": "When the keys that can follow show, on the schedule clock in\nmilliseconds.",
+        "format": "double",
+        "type": [
+          "number",
+          "null"
+        ]
+      },
+      "keys": {
+        "description": "The keys of the binding so far.",
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      }
+    },
+    "required": [
+      "keys"
+    ],
     "type": "object"
   },
   "UndoAdjust": {

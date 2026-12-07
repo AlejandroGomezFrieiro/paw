@@ -41,7 +41,17 @@
 # would wait for each other. $PAW_SUITE_CPUS (a taskset list, for example
 # 0-3) gives the cores on any machine: `PAW_SUITE_CPUS=0-3
 # tests/tools/suite.sh -j 2` runs the suite as CI does. A part that runs
-# longer than $PAW_SUITE_SLOW seconds (60) is named at the end.
+# longer than $PAW_SUITE_SLOW seconds (60) is named at the end, with the
+# CPU time of its paws and the time that it waited for a slot.
+#
+# The limit of a part is $PAW_SUITE_LIMIT seconds (300), and it counts from
+# the moment the part has its slot: the harness stops the paw of a part that
+# runs past it, and fails the part with TIMEOUT. The wait for a slot does
+# not count, and a part that waited 1 s or more says so. The timer of
+# nextest counts the wait too, so .config/nextest.toml gives it a wide
+# outer bound (30 minutes) that only a stuck run reaches. The file
+# target/test-scratch/parts/<part>/times-ms has three numbers in ms: the
+# wait for the slot, the run time and the CPU time of the part.
 #
 # Each paw of a part has a limit of data memory (RLIMIT_DATA, `ulimit -d`) of
 # $PAW_TEST_MEMORY kB (4000000, 4 GB): a paw that allocates without end
@@ -124,15 +134,22 @@ out=$SCRATCH/suite.out
 # Print the quarantined tests of the output and the last line, and exit: 0
 # when the run passed, else 1. $1 is the code of the run.
 slowest() {
-  junit=$ROOT/target/nextest/${profile:-}/junit.xml
-  [ -n "${profile:-}" ] && [ -f "$junit" ] || return 0
-  python3 -I - "$junit" "${PAW_SUITE_SLOW:-60}" << 'PY'
-import sys, xml.etree.ElementTree as tree
-parts = sorted(((float(case.get("time")), case.get("name")) for case in tree.parse(sys.argv[1]).iter("testcase")), reverse=True)
-print("slowest parts: " + ", ".join("%s %.0fs" % (name, time) for time, name in parts[:5] if time >= 0.5))
-for time, name in parts:
-    if time > float(sys.argv[2]):
-        print("SLOW PART: %s took %.0fs; a part over %ss makes more work than its tests check" % (name, time, sys.argv[2]))
+  python3 -I - "$SCRATCH/parts" "${PAW_SUITE_SLOW:-60}" << 'PY'
+import os, sys
+parts = []
+for folder in sorted(os.listdir(sys.argv[1])):
+    path = os.path.join(sys.argv[1], folder, "times-ms")
+    if os.path.isfile(path):
+        waited, ran, cpu = (int(n) / 1000 for n in open(path).read().split())
+        parts.append((ran, cpu, waited, folder))
+parts.sort(reverse=True)
+print("slowest parts: " + ", ".join("%s %.0fs" % (name, ran) for ran, _, _, name in parts[:5] if ran >= 0.5))
+for ran, cpu, waited, name in parts:
+    if ran > float(sys.argv[2]):
+        print("SLOW PART: %s ran %.0fs with %.0fs of CPU, after a wait of %.0fs for a slot; a part over %ss makes more work than its tests check" % (name, ran, cpu, waited, sys.argv[2]))
+waits = [(waited, name) for _, _, waited, name in parts if waited >= 1]
+if waits:
+    print("waited for a slot: %d parts, %.0fs in all, the longest %s %.0fs; the limit of a part counts after its slot" % (len(waits), sum(w for w, _ in waits), max(waits)[1], max(waits)[0]))
 PY
   python3 -I - "$SCRATCH/parts" << 'PY'
 import os, re, sys

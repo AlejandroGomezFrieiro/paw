@@ -28,7 +28,7 @@ fn no_picker() -> mlua::Error {
 
 /// Run `change` on the picker of the seat whose turn it is.
 fn with_picker<R>(sh: &Shared, change: impl FnOnce(&mut Picker) -> R) -> mlua::Result<R> {
-    let seat = sh.screen.seat.get();
+    let seat = sh.view_state.borrow().seat();
     sh.pickers.borrow_mut().get_mut(seat).map(change).ok_or_else(no_picker)
 }
 
@@ -81,18 +81,18 @@ functions! {
     }
     /// Open the picker of the seat, in place of the one it had.
     fn pick_open(_, sh, open: Data<PickOpen>) -> () {
-        sh.pickers.borrow_mut().open(sh.screen.seat.get(), open.0);
+        sh.pickers.borrow_mut().open(sh.view_state.borrow().seat(), open.0);
         Ok(())
     }
     /// Close the picker of the seat.
     fn pick_close(_, sh) -> () {
-        sh.pickers.borrow_mut().close(sh.screen.seat.get());
+        sh.pickers.borrow_mut().close(sh.view_state.borrow().seat());
         Ok(())
     }
     /// The picker of the seat: what is typed, the selection, the counts and
     /// the lines marked. Nil when it has none.
     fn pick_state(_, sh) -> Option<PickState> {
-        Ok(sh.pickers.borrow().get(sh.screen.seat.get()).map(Picker::state))
+        Ok(sh.pickers.borrow().get(sh.view_state.borrow().seat()).map(Picker::state))
     }
     /// The lines of the picker of the seat that match, from 1, best first.
     fn pick_matches(_, sh) -> Vec<usize> {
@@ -143,7 +143,7 @@ functions! {
     /// prompt, a macro that records or a key that waits takes it first.
     /// The kernel reads the keys of a picker while this is its view.
     fn keys_reader_set(_, sh, view: Option<String>) -> () {
-        sh.pickers.borrow_mut().set_reader(sh.screen.seat.get(), view);
+        sh.pickers.borrow_mut().set_reader(sh.view_state.borrow().seat(), view);
         Ok(())
     }
 }

@@ -172,6 +172,15 @@ local record schema
     "cc14"
   end
 
+  --- A mode of the keymap.
+  enum Mode
+    "n"
+    "x"
+    "o"
+    "i"
+    "c"
+  end
+
   enum NestMeterMode
     "follow"
     "own"
@@ -180,6 +189,14 @@ local record schema
   enum NestTempoMode
     "follow"
     "own"
+  end
+
+  --- Who made a binding. A binding of a higher origin wins over a binding
+  --- of a lower origin with the same keys, mode and scope.
+  enum Origin
+    "default"
+    "extension"
+    "user"
   end
 
   --- What kind of value a parameter takes.
@@ -409,6 +426,25 @@ local record schema
     what: string
     --- `playing`, `visible`, `export` or `background`.
     why: base.BakeWhy
+  end
+
+  --- What the kernel keeps of a binding.
+  record Binding
+    --- The command line that the binding runs, when it is a plain command
+    --- with no key to wait for: the kernel runs it when it is a built-in
+    --- action.
+    command: string
+    --- The name of the undo step that the binding makes.
+    desc: string
+    --- The number of the mapping in Lua.
+    id: integer
+    --- The cursor goes on the jump list before the binding runs.
+    jump: boolean
+    --- The keys as written: a key each, or `<leader>` or `<localleader>`.
+    keys: {string}
+    --- The line of the log for the key. A binding with no line (one that
+    --- `.` does not repeat) leaves the name of the undo step as it is.
+    log: string
   end
 
   --- What `paw.api.chain_apply` did.
@@ -1684,12 +1720,48 @@ local record schema
     to: number
   end
 
+  --- An event of the mouse that `input_keys` types, as the terminal sends it.
+  record MouseInput
+    --- "left", "middle" or "right", or "" for a move or a scroll.
+    button: string
+    --- "down", "up", "drag", "move", "scroll_up", "scroll_down",
+    --- "scroll_left" or "scroll_right".
+    kind: string
+    --- The modifiers held: "C", "A" and "S", in that order.
+    mods: string
+    --- The column of the cell.
+    x: integer
+    --- The line of the cell.
+    y: integer
+  end
+
   --- A row of a view that a name matches: a part's name (no `start`), or the
   --- name of a clip on it that starts at `start`.
   record NameHit
     --- The place of the part in the list that was given, from 1.
     row: integer
     start: number
+  end
+
+  --- What Lua says of the focused view of a seat, when the kernel can take
+  --- its keys.
+  record Native
+    --- The time after the first key of a binding that waits when the keys
+    --- that can follow show (`paw.opt.hint_delay`), in milliseconds.
+    hint_delay: number
+    --- The part on the row after the last row (the master), if `j` can
+    --- reach it.
+    master: integer
+    --- The parts of the scope of the window, in order: what `gg` and `G`
+    --- count.
+    parts: {integer}
+    --- The parts on the rows of the view, from the top: what `j` and `k`
+    --- move over.
+    rows: {integer}
+    --- The scopes of the bindings, from the most specific (`paw.keymap.scopes`).
+    scopes: {string}
+    --- A key that only waits draws the whole screen, not only its lines.
+    wait_draws_all: boolean
   end
 
   --- What an export wrote, for the Lua side and its message.
@@ -2855,6 +2927,18 @@ local record schema
     write: boolean
   end
 
+  --- The keys that a seat typed and that wait in the kernel: a count, then
+  --- the keys of a binding that waits for more keys.
+  record Typing
+    --- The count typed first.
+    count: integer
+    --- When the keys that can follow show, on the schedule clock in
+    --- milliseconds.
+    hint_at: number
+    --- The keys of the binding so far.
+    keys: {string}
+  end
+
   --- What [`Session::undo_adjust`] found: `label` names the current step.
   record UndoAdjust
     label: string
@@ -3028,8 +3112,10 @@ local record schema
     type LayoutDir = LayoutDir
     type MarkPlace = MarkPlace
     type MidiOutForm = MidiOutForm
+    type Mode = Mode
     type NestMeterMode = NestMeterMode
     type NestTempoMode = NestTempoMode
+    type Origin = Origin
     type ParamKind = ParamKind
     type ParamType = ParamType
     type PickChanged = PickChanged
@@ -3053,6 +3139,7 @@ local record schema
     type ArrangeRow = ArrangeRow
     type AudioEdit = AudioEdit
     type Bake = Bake
+    type Binding = Binding
     type ChainApplied = ChainApplied
     type ChainApplyOptions = ChainApplyOptions
     type ChainCheck = ChainCheck
@@ -3139,7 +3226,9 @@ local record schema
     type MidiPort = MidiPort
     type Modifier = Modifier
     type ModifierScope = ModifierScope
+    type MouseInput = MouseInput
     type NameHit = NameHit
+    type Native = Native
     type NestExported = NestExported
     type NestHostRow = NestHostRow
     type NestMeter = NestMeter
@@ -3215,6 +3304,7 @@ local record schema
     type TestValue = TestValue
     type Transport = Transport
     type TransportChanges = TransportChanges
+    type Typing = Typing
     type UndoAdjust = UndoAdjust
     type UndoDiff = UndoDiff
     type UndoFileOpen = UndoFileOpen

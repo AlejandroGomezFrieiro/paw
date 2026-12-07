@@ -18,11 +18,28 @@ fn follow_cursor(sh: &Shared, before: Option<Id>, now: Option<Id>) {
     }
 }
 
+/// Put the edit cursor of the seat whose turn it is at `cursor`, and give
+/// MIDI input to its part while the engine follows the cursor. Gives
+/// whether the cursor moved.
+pub(crate) fn put_cursor(sh: &Shared, cursor: Cursor) -> bool {
+    let (seat, before, moved) = {
+        let mut states = sh.view_state.borrow_mut();
+        let before = states.cursor().part;
+        let moved = states.set_cursor(cursor);
+        (states.seat(), before, moved)
+    };
+    if moved && seat == 0 && sh.view_state.borrow().follows() {
+        follow_cursor(sh, before, cursor.part);
+    }
+    moved
+}
+
 functions! {
     /// Forget the state of the views of the seat `seat`, which closed.
     fn view_seat_close(_, sh, seat: SeatId) -> () {
         sh.view_state.borrow_mut().close(seat);
         sh.pickers.borrow_mut().forget(seat);
+        sh.keymap.borrow_mut().seats.close(seat);
         Ok(())
     }
     /// The edit cursor of the seat: its part, its tick, the tick that the
@@ -37,19 +54,7 @@ functions! {
     /// While the engine follows the cursor (`cursor_follow`), a move of the
     /// cursor of the instance to another part plays MIDI input on that
     /// part. Gives whether the cursor moved.
-    fn cursor_set(_, sh, cursor: Data<Cursor>) -> bool {
-        let Data(cursor) = cursor;
-        let (seat, before, moved) = {
-            let mut states = sh.view_state.borrow_mut();
-            let before = states.cursor().part;
-            let moved = states.set_cursor(cursor);
-            (states.seat(), before, moved)
-        };
-        if moved && seat == 0 && sh.view_state.borrow().follows() {
-            follow_cursor(&sh, before, cursor.part);
-        }
-        Ok(moved)
-    }
+    fn cursor_set(_, sh, cursor: Data<Cursor>) -> bool { Ok(put_cursor(&sh, cursor.0)) }
     /// While `on`, the engine plays MIDI input on the part of the cursor
     /// of the instance, when no part is armed
     /// (`paw.opt.midi_follows_selection`).

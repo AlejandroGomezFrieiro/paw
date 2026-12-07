@@ -149,6 +149,14 @@ local record schema
     "cc14"
   end
 
+  enum Mode
+    "n"
+    "x"
+    "o"
+    "i"
+    "c"
+  end
+
   enum NestMeterMode
     "follow"
     "own"
@@ -157,6 +165,12 @@ local record schema
   enum NestTempoMode
     "follow"
     "own"
+  end
+
+  enum Origin
+    "default"
+    "extension"
+    "user"
   end
 
   enum ParamKind
@@ -344,6 +358,15 @@ local record schema
     state: base.BakeState
     what: string
     why: base.BakeWhy
+  end
+
+  record Binding
+    command: string
+    desc: string
+    id: integer
+    jump: boolean
+    keys: {string}
+    log: string
   end
 
   record ChainApplied
@@ -1120,9 +1143,26 @@ local record schema
     to: number
   end
 
+  record MouseInput
+    button: string
+    kind: string
+    mods: string
+    x: integer
+    y: integer
+  end
+
   record NameHit
     row: integer
     start: number
+  end
+
+  record Native
+    hint_delay: number
+    master: integer
+    parts: {integer}
+    rows: {integer}
+    scopes: {string}
+    wait_draws_all: boolean
   end
 
   record NestExported
@@ -1829,6 +1869,12 @@ local record schema
     write: boolean
   end
 
+  record Typing
+    count: integer
+    hint_at: number
+    keys: {string}
+  end
+
   record UndoAdjust
     label: string
     status: AdjustStatus
@@ -1947,8 +1993,10 @@ local record schema
     type LayoutDir = LayoutDir
     type MarkPlace = MarkPlace
     type MidiOutForm = MidiOutForm
+    type Mode = Mode
     type NestMeterMode = NestMeterMode
     type NestTempoMode = NestTempoMode
+    type Origin = Origin
     type ParamKind = ParamKind
     type ParamType = ParamType
     type PickChanged = PickChanged
@@ -1972,6 +2020,7 @@ local record schema
     type ArrangeRow = ArrangeRow
     type AudioEdit = AudioEdit
     type Bake = Bake
+    type Binding = Binding
     type ChainApplied = ChainApplied
     type ChainApplyOptions = ChainApplyOptions
     type ChainCheck = ChainCheck
@@ -2058,7 +2107,9 @@ local record schema
     type MidiPort = MidiPort
     type Modifier = Modifier
     type ModifierScope = ModifierScope
+    type MouseInput = MouseInput
     type NameHit = NameHit
+    type Native = Native
     type NestExported = NestExported
     type NestHostRow = NestHostRow
     type NestMeter = NestMeter
@@ -2134,6 +2185,7 @@ local record schema
     type TestValue = TestValue
     type Transport = Transport
     type TransportChanges = TransportChanges
+    type Typing = Typing
     type UndoAdjust = UndoAdjust
     type UndoDiff = UndoDiff
     type UndoFileOpen = UndoFileOpen

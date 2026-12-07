@@ -7,11 +7,51 @@
 use std::cell::RefCell;
 
 use mlua::{FromLuaMulti, Function, IntoLuaMulti, Lua, Table};
-use serde::Serialize;
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
 
 use crate::kernel::{InputEvent, KernelMsg, Reactor};
 
 use super::Shared;
+use super::typed::Data;
+
+/// One input that `input_keys` types: a key, or an event of the mouse.
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(untagged)]
+#[schemars(extend("x-teal" = "string | MouseInput"))]
+pub(crate) enum Typed {
+    /// A key in Neovim notation.
+    Key(String),
+    /// An event of the mouse, in cells of the screen.
+    Mouse(MouseInput),
+}
+
+/// An event of the mouse that `input_keys` types, as the terminal sends it.
+#[derive(Debug, Deserialize, JsonSchema)]
+pub(crate) struct MouseInput {
+    /// "down", "up", "drag", "move", "scroll_up", "scroll_down",
+    /// "scroll_left" or "scroll_right".
+    pub kind: String,
+    /// "left", "middle" or "right", or "" for a move or a scroll.
+    #[serde(default)]
+    pub button: String,
+    /// The column of the cell.
+    pub x: u16,
+    /// The line of the cell.
+    pub y: u16,
+    /// The modifiers held: "C", "A" and "S", in that order.
+    #[serde(default)]
+    pub mods: String,
+}
+
+impl From<Typed> for InputEvent {
+    fn from(typed: Typed) -> Self {
+        match typed {
+            Typed::Key(key) => InputEvent::Key(key),
+            Typed::Mouse(MouseInput { kind, button, x, y, mods }) => InputEvent::Mouse { kind, button, x, y, mods, pixel: None },
+        }
+    }
+}
 
 /// The one table of the entry points of `paw._kernel`: for each, its
 /// variant of [`Entry`], its name in Lua (the field of [`KernelCalls`] that
@@ -113,25 +153,34 @@ functions! {
     /// runtime (`paw._kernel`) since paw started, and how many change
     /// events Lua took. The counts only go up.
     fn kernel_calls(_, sh) -> KernelCalls { Ok(sh.calls.get()) }
-    /// Type `keys` as the terminal sends them, for tests (`T.input`).
-    /// First the frame that waits is drawn whole, as the program draws it
-    /// after the turn before the key, and it is not counted. Then each key
-    /// goes into the input of the kernel, one key a turn. After each turn,
-    /// the turns that are ready at once run, and the screen is drawn as the
-    /// program draws it after a turn, also with no terminal. Gives the
-    /// calls into the runtime and the change events of those turns. A
-    /// reload or a quit that a key asks for is not done. Not inside a turn:
-    /// a key, a timer or an event handler cannot call it.
-    fn input_keys(lua, sh, keys: Vec<String>) -> KernelCalls {
+    /// Type `keys` as the terminal sends them, for tests (`T.input`): each
+    /// a key, or an event of the mouse (`{ kind, button, x, y, mods }`).
+    /// First the turn of the caller ends, and the frame that waits is drawn
+    /// whole, as the program draws it after the turn before the key. These
+    /// are not counted. Then each input goes into the input of the kernel,
+    /// one a turn, or with `one_turn` all in one turn, as inputs that come
+    /// at once. After each turn, the turns that are ready at once run, and
+    /// the screen is drawn as the program draws it after a turn, also with
+    /// no terminal. Gives the calls into the runtime and the change events
+    /// of those turns. A reload or a quit that a key asks for is not done.
+    /// Not inside a turn: a key, a timer or an event handler cannot call it.
+    fn input_keys(lua, sh, keys: Data<Vec<Typed>>, one_turn: Option<bool>) -> KernelCalls {
         if sh.turning.get() {
             return Err(mlua::Error::runtime("input_keys types keys between turns, not inside a turn"));
         }
         let reactor = Reactor::new(&sh, lua);
+        reactor.close_turn();
         reactor.whole_frame();
         let before = sh.calls.get();
-        for key in keys {
-            sh.inbox.waiting.borrow_mut().push_back(KernelMsg::Input(InputEvent::Key(key)));
+        let send = |typed: Typed| sh.inbox.waiting.borrow_mut().push_back(KernelMsg::Input(typed.into()));
+        if one_turn.unwrap_or(false) {
+            keys.0.into_iter().for_each(send);
             reactor.turns_of_input().map_err(mlua::Error::runtime)?;
+        } else {
+            for typed in keys.0 {
+                send(typed);
+                reactor.turns_of_input().map_err(mlua::Error::runtime)?;
+            }
         }
         Ok(sh.calls.get().since(before))
     }

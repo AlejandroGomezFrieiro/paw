@@ -100,6 +100,8 @@ pub(crate) struct Shared {
     pub(crate) views: RefCell<crate::views::Views>,
     /// The cursor and the scroll of the views of each seat (`paw.cursor`).
     pub(crate) view_state: RefCell<crate::view_state::ViewStates>,
+    /// The bindings of the keys, and the keys that wait in the kernel (`paw.keymap`).
+    pub(crate) keymap: RefCell<crate::keymap::Keymap>,
     /// What Lua last read of the moves of each clip, for
     /// `paw.api.clip_control_changes`.
     pub(crate) control_reads: RefCell<crate::session::controls::reads::Reads>,
@@ -732,7 +734,7 @@ pub(crate) use functions;
 /// The typed functions of `paw.api` (`functions!`), as tools/apidoc.lua
 /// reads them, with each type that they name in `generator`.
 pub(crate) fn signatures(generator: &mut schemars::SchemaGenerator) -> Vec<typed::Signature> {
-    let areas: [fn(&mut schemars::SchemaGenerator) -> Vec<typed::Signature>; 18] = [
+    let areas: [fn(&mut schemars::SchemaGenerator) -> Vec<typed::Signature>; 19] = [
         calls::signatures,
         frame::signatures,
         clips::signatures,
@@ -751,6 +753,7 @@ pub(crate) fn signatures(generator: &mut schemars::SchemaGenerator) -> Vec<typed
         view_state::signatures,
         pick::signatures,
         scope::signatures,
+        keymap::signatures,
     ];
     areas.iter().flat_map(|area| area(generator)).collect()
 }
@@ -781,6 +784,7 @@ mod frame;
 mod view_state;
 mod pick;
 mod scope;
+mod keymap;
 mod screen;
 mod timers;
 mod live;
@@ -792,9 +796,10 @@ mod kinds;
 mod system;
 mod typed;
 
-pub(crate) use screen::{render, render_live};
+pub(crate) use screen::{ask_redraw, ask_redraw_line, render, render_live};
 pub(crate) use screen::draw_view;
-pub(crate) use timers::{Timers, due_timers};
+pub(crate) use timers::{Timers, due_timers, start_timer};
+pub(crate) use keymap::run_action;
 pub(crate) use screen::Screen;
 pub(crate) use typed::Signature;
 pub(crate) use calls::{Entry, call_kernel};
@@ -824,6 +829,7 @@ pub(crate) fn install(lua: &Lua, shared: &Rc<Shared>) -> mlua::Result<()> {
     view_state::install(lua, &api, shared)?;
     pick::install(lua, &api, shared)?;
     scope::install(lua, &api, shared)?;
+    keymap::install(lua, &api, shared)?;
     screen::install(lua, &api, shared)?;
     timers::install(lua, &api, shared)?;
     processes::install(lua, &api, shared)?;

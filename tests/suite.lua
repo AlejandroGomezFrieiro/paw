@@ -928,11 +928,28 @@ local function keys(text)
 end
 
 --- Type keys through the input of the kernel, as the terminal sends them
---- (`api.input_keys`): first the frame that waits, then one turn for each
---- key and the frame that the turn asks for. Gives how many times the
---- kernel called each entry point of the runtime in the turns of the keys,
---- and how many change events Lua took: `T.input("j").key` is 1.
-local function input(text) return api.input_keys(paw.keymap.parse(text)) end
+--- (`api.input_keys`). `text` is keys, or a list of keys and events of the
+--- mouse (`{ kind = "down", button = "right", x = 3, y = 4 }`). First the
+--- turn of the test ends: its edits, its events and the shape of the view
+--- that the kernel takes keys in. Then the frame that waits is drawn, then
+--- one turn for each input and the frame that the turn asks for. With
+--- `opts.one_turn`, all inputs come in one turn, as inputs that come at
+--- once. Gives how many times the kernel called each entry point of the
+--- runtime in the turns of the inputs, and how many change events Lua
+--- took: `T.input("x").key` is 1.
+local function input(text, opts)
+  local inputs = {}
+  for _, item in ipairs(type(text) == "table" and text or { text }) do
+    if type(item) == "string" then
+      for _, key in ipairs(paw.keymap.parse(item)) do
+        inputs[#inputs + 1] = key
+      end
+    else
+      inputs[#inputs + 1] = item
+    end
+  end
+  return api.input_keys(inputs, opts and opts.one_turn or nil)
+end
 
 -- The home folder of a test. env.sh gives the run a scratch HOME, and a test
 -- reads no home folder of its own accord: a test of `~` takes a folder of its
