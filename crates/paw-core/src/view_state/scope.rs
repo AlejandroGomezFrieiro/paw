@@ -121,7 +121,7 @@ impl ScopeLevel {
 
 /// Whether the part `id` is a group: a bus or a folder.
 fn is_group(project: &Project, id: Id) -> bool {
-    project.part(id).is_some_and(|part| part.head().is_none() || part.role() == Some(Role::Bus))
+    project.part(id).is_some_and(|part| part.is_folder() || part.role() == Some(Role::Bus))
 }
 
 /// The group that the part `id` is a member of: its parent, while the

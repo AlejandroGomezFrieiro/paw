@@ -20,11 +20,11 @@
 -- draws as narrow columns.
 --
 -- Folds are view state, as in Vim: each window keeps its own (the
--- kernel keeps them, paw/view_state.tl), a split starts with those of the window it comes from,
--- a fold is never an undo step, and the project's screen (`screen.json`)
--- keeps them. A view reads the folds of the window it draws, through
--- `paw.scope.window`: the mixer and the other views of a tab show those
--- of its arrange window.
+-- kernel keeps them, paw/view_state.tl), a split starts with those of
+-- the window it comes from, a fold is never an undo step, and the
+-- project's screen (`screen.json`) keeps them. A view reads the folds
+-- of the window it draws, through `paw.scope.window`: the mixer and the
+-- other views of a tab show those of its arrange window.
 --
 -- A fold that holds every part of the scope the window shows is open
 -- there: `znn` on a fold enters it, and `zw` comes back to it, closed as
@@ -177,11 +177,28 @@ local function own(win?: Window): types.WindowFolds, Window
   return copy_of(w), w
 end
 
---- The place of the fold `f` in the folds of a window as the kernel keeps
---- them, or nil.
+--- Whether two folds are the same fold: the same kind, id, beats and
+--- parts. A copy of a fold that an older read gave is the same fold.
+local function same(a: Fold, b: Fold): boolean
+  if a.kind ~= b.kind or a.id ~= b.id or a.from ~= b.from or a.to ~= b.to then
+    return false
+  end
+  local pa, pb = a.parts or {}, b.parts or {}
+  if #pa ~= #pb then
+    return false
+  end
+  for i, id in ipairs(pa) do
+    if pb[i] ~= id then
+      return false
+    end
+  end
+  return true
+end
+
+--- The place of the fold `f` in the folds `folds`, or nil.
 local function index_of(folds: {Fold}, f: Fold): integer
   for i, other in ipairs(folds) do
-    if other == f then
+    if same(other, f) then
       return i
     end
   end
@@ -734,7 +751,7 @@ local function set(f: Fold, on: boolean, win?: Window, made?: types.WindowFolds)
     end
     entry.closed = on
   else
-    local i = index_of(made and folds or folds_of(w), f)
+    local i = index_of(folds, f)
     if i then
       folds[i].closed = on
     end
@@ -918,13 +935,12 @@ end
 function M.delete(id?: integer, win?: Window): Fold, string
   local f = M.at(id, win)
   local kept, w = own(win)
-  for i, other in ipairs(folds_of(w)) do
-    if other == f or (f and f.kind == "region" and other.kind == "region" and other.id == f.id) then
-      table.remove(kept.folds, i)
-      view_state.set_folds(w.id, kept)
-      touched()
-      return f
-    end
+  local i = f and index_of(kept.folds, f)
+  if i then
+    table.remove(kept.folds, i)
+    view_state.set_folds(w.id, kept)
+    touched()
+    return f
   end
   if f and f.kind == "region" then
     return nil, "a region folds by its level: `zr` opens a level, `zR` all"

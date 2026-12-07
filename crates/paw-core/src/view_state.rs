@@ -260,7 +260,7 @@ fn name_matches(named: &str, name: &str) -> bool {
 pub(crate) struct ViewStates {
     seat: SeatId,
     seats: BTreeMap<SeatId, Seat>,
-    /// The rows of the arrange view that each seat and window open.
+    /// The rows of the arrange view that the instance opens.
     open_rows: OpenRows,
     views: Vec<ScrolledView>,
     view_ids: HashMap<String, ViewId>,

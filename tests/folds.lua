@@ -225,6 +225,24 @@ test(
   end
 )
 
+test("the fold level of a window comes back with the project", function()
+  song()
+  keys("zm")
+  local function folded()
+    local out = {}
+    for _, s in ipairs(paw.folds.time_spans()) do
+      out[#out + 1] = s.label
+    end
+    return table.concat(out, ", ")
+  end
+  eq(folded(), "Bridge ▸ 8", "zm closes the one level of regions")
+  local path = T.scratch .. "/foldlevel-project"
+  keys(":w " .. path .. "<CR>")
+  L.restore(initial)
+  keys(":e " .. path .. "<CR>")
+  eq(folded(), "Bridge ▸ 8", "closed again when opened")
+end)
+
 test("zm closes the deepest level of regions first, a second zm the next; zr opens one again", function()
   song()
   paw.regions.remove(paw.regions.find("Bridge").id)

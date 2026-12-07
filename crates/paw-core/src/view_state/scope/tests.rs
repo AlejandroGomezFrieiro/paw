@@ -144,7 +144,7 @@ fn listed(kind: ScopeKind, parts: &[Id]) -> ScopeLevel {
 fn a_scope_shows_the_parts_of_its_place_that_each_level_inside_holds() {
     let all = [1, 2, 3, 4, 5, 6];
     let range = ScopeLevel { id: None, ..level(ScopeKind::Range, 0) };
-    let rows: [(&str, Levels, &[Id]); 15] = [
+    let rows: [(&str, Levels, &[Id]); 16] = [
         ("the song", vec![], &all),
         ("a folder and each depth of its groups", vec![level(ScopeKind::Group, 1)], &[1, 2, 3, 4]),
         ("a bus", vec![level(ScopeKind::Group, 3)], &[3, 4]),
@@ -160,6 +160,7 @@ fn a_scope_shows_the_parts_of_its_place_that_each_level_inside_holds() {
         ("a subproject under a group", vec![level(ScopeKind::Group, 1), level(ScopeKind::Nest, 10)], &[12]),
         ("a part of the song in a subproject", vec![level(ScopeKind::Nest, 10), level(ScopeKind::Part, 2)], &[]),
         ("a subproject that is gone", vec![level(ScopeKind::Nest, 99)], &all),
+        ("a group above a subproject that is gone", vec![level(ScopeKind::Group, 1), level(ScopeKind::Nest, 99)], &[1, 2, 3, 4]),
     ];
     let project = grouped_song();
     for (what, levels, want) in rows {

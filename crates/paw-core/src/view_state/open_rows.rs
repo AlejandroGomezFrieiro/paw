@@ -1,5 +1,5 @@
-//! The rows of the arrange view that the instance opens, for each seat
-//! and window: the lanes and the take lanes of a part, and the return rows
+//! The rows of the arrange view that the instance opens, the same for
+//! each seat and window: the lanes and the take lanes of a part, and the return rows
 //! that show their subprojects in place. `paw.lanes`, `paw.takes` and
 //! `paw.nest` read and write them, and keep their rules.
 
@@ -18,8 +18,8 @@ pub(crate) struct InPlaceRow {
     pub nest: Id,
 }
 
-/// The rows of the arrange view that the instance opens, for each seat
-/// and window: the parts with their lanes open, the parts with their take
+/// The rows of the arrange view that the instance opens, the same for
+/// each seat and window: the parts with their lanes open, the parts with their take
 /// lanes open, and the return rows open in place.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, JsonSchema)]
 pub(crate) struct OpenRows {
