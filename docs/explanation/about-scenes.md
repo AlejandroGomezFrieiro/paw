@@ -144,11 +144,15 @@ extension, its columns and its marks go with it.
 
 The arrange view has its description in
 `runtime/lua/paw/views/arrange_description.tl`. It also gives the glyphs
-and the colors that the rows are drawn with. The kernel can draw the head
-of a part's row from it and from the project, cell for cell as the Lua
-code draws it, and a test compares the two. The kernel keeps the head that
-it drew until an edit changes what the head shows. The screen still comes
-from the Lua code for now.
+and the colors that the rows are drawn with, and whether the glyphs are
+ASCII and how tall a waveform draws a sound. The kernel can draw the head
+of a part's row and its timeline from it and from the project, cell for
+cell as the Lua code draws them, and a test compares the two. The
+timeline is the ground with the loop and the lines of the bars, the MIDI
+and audio clips with their names, notes and waveforms, and the edges of
+the scope. The kernel keeps what it drew until an edit, a scroll or a
+zoom changes what the row shows. The screen still comes from the Lua code
+for now.
 
 The types of these values are in the crate `paw-scene`, beside the
 types of the scene, because a description, the marks of a layer and a

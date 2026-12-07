@@ -6,17 +6,42 @@ local events = require("paw.events")
 local type types = require("paw.types")
 
 --- The glyphs that the painter of the kernel draws the rows with.
-local GLYPHS: {string} = {"stripe", "stripe_sel", "meter_off", "chain", "out", "send", "ellipsis"}
+local GLYPHS: {string} = {
+  "stripe",
+  "stripe_sel",
+  "meter_off",
+  "chain",
+  "out",
+  "send",
+  "ellipsis",
+  "bar",
+  "beat",
+  "scope_end",
+  "clip_start",
+  "step",
+  "tick",
+  "muted",
+  "link",
+  "full",
+  "upper",
+  "lower",
+  "peak",
+}
+
+--- The options whose change the description shows.
+local SHOWN: {string: boolean} = {ascii = true, wave_scale = true}
 
 --- The arrange view as data: a row for each part, with its number, its
 --- color, its name, its states, its volume and its clips along time, and
 --- the glyphs and the colors of its rows.
 local function describe(): types.ViewDescription
-  local set = (options.opt.ascii and draw.glyphs.ascii or draw.glyphs.unicode) as {string: string}
+  local chosen = options.opt.ascii and draw.glyphs.ascii or draw.glyphs.unicode
+  local set = chosen as {string: string}
   local glyphs: {string: string} = {}
   for _, name in ipairs(GLYPHS) do
     glyphs[name] = set[name]
   end
+  glyphs.eighths = table.concat(chosen.eighths)
   return {
     rows = "parts",
     columns = {
@@ -31,6 +56,8 @@ local function describe(): types.ViewDescription
     status = {"mode", "position", "time", "tempo", "grid", "cpu"},
     glyphs = glyphs,
     hues = theme.hues,
+    ascii = options.opt.ascii == true,
+    wave_scale = options.opt.wave_scale as types.WaveScale,
   }
 end
 
@@ -40,7 +67,7 @@ view.define("arrange", description)
 events.on(
   options.changed,
   function(event: options.Changed)
-    if event.name == "ascii" then
+    if SHOWN[event.name] then
       view.define("arrange", describe())
     end
   end,

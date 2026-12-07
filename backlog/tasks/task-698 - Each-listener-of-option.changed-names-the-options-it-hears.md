@@ -1,9 +1,10 @@
 ---
 id: TASK-698
 title: Each listener of option.changed names the options it hears
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-07T10:09:00Z'
+updated_date: '2026-12-07T13:16:00Z'
 labels:
   - agent:builder
 milestone: m-23
@@ -35,3 +36,13 @@ From the merge of the kernel zoom (scroll and zoom keys in Rust): about 20 runti
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+12-07: built (8873136; ADR 0149 proposed); zi 224-240M -> 170-182M; under review.
+
+12-07 review: short round (threads not heard by the frontend state; ADR wording on zoom; off test; nil payload; star match).
+
+12-07: round 2 done (bd94aa5): threads watched with a test; ADR zoom text fixed; paw.off test; star match aligned; nil payload; watch:start/finish 400 instr. Ready to merge.
+<!-- SECTION:NOTES:END -->

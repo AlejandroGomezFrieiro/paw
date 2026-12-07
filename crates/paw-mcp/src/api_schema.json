@@ -24,6 +24,34 @@
       }
     ]
   },
+  "Area": {
+    "description": "A rectangle of cells of the screen.",
+    "properties": {
+      "h": {
+        "format": "int32",
+        "type": "integer"
+      },
+      "w": {
+        "format": "int32",
+        "type": "integer"
+      },
+      "x": {
+        "format": "int32",
+        "type": "integer"
+      },
+      "y": {
+        "format": "int32",
+        "type": "integer"
+      }
+    },
+    "required": [
+      "x",
+      "y",
+      "w",
+      "h"
+    ],
+    "type": "object"
+  },
   "ArrangeRow": {
     "description": "A part's row of the arrange view between two beats: the fields of the\npart that its head and its color need, and a stamp of its clips there.\nThe view keeps the cells of a row while its stamp is the same, and\nreads the clips of a row (`clip_list`) only to draw it.",
     "properties": {
@@ -1009,6 +1037,25 @@
       "file",
       "name",
       "time"
+    ],
+    "type": "object"
+  },
+  "ChosenClip": {
+    "description": "A clip of the set of visual mode.",
+    "properties": {
+      "clip": {
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "primary": {
+        "default": false,
+        "description": "The first of a set of more than one.",
+        "type": "boolean"
+      }
+    },
+    "required": [
+      "clip"
     ],
     "type": "object"
   },
@@ -6746,6 +6793,17 @@
         },
         "type": "array"
       },
+      "timeline": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/PaintTimeline"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "description": "The timeline of the rows, which the painter draws too when it is\ngiven."
+      },
       "top": {
         "description": "The first line and the line after the last that the headers show.",
         "format": "int32",
@@ -6776,6 +6834,11 @@
   "PaintRow": {
     "description": "The row of a part, in the lines of the screen.",
     "properties": {
+      "cursor_below": {
+        "default": false,
+        "description": "The cursor is on a row of a lane, a take or a source of the part:\nits timeline is lit as on the part's own row.",
+        "type": "boolean"
+      },
       "fold": {
         "default": false,
         "description": "The row stands for a closed fold of parts.",
@@ -6786,6 +6849,11 @@
         "maximum": 65535,
         "minimum": 0,
         "type": "integer"
+      },
+      "in_place": {
+        "default": false,
+        "description": "A subproject shows the part in place, under its return row.",
+        "type": "boolean"
       },
       "part": {
         "format": "uint64",
@@ -6809,9 +6877,107 @@
     ],
     "type": "object"
   },
-  "PaintedSnapshot": {
-    "description": "The frame of `ui_frame_snapshot` with the heads that the painter drew,\nhow many of them it drew again, and the rows that it declined.",
+  "PaintTimeline": {
+    "description": "The timeline of the rows of a window of the arrange view, and what\nLua knows of the frame that the painter does not read yet.",
     "properties": {
+      "caret": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/Area"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "description": "The cells of the cursor, which Lua draws over its row: the painter\nleaves them."
+      },
+      "chosen": {
+        "description": "The clips of the set of visual mode.",
+        "items": {
+          "$ref": "#/$defs/ChosenClip"
+        },
+        "type": "array"
+      },
+      "cursor_clip": {
+        "default": null,
+        "description": "The clip that the cursor is on.",
+        "format": "uint64",
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "folds": {
+        "default": false,
+        "description": "The window has time folds or folded blocks.",
+        "type": "boolean"
+      },
+      "layers": {
+        "default": false,
+        "description": "An extension paints a layer over the clips.",
+        "type": "boolean"
+      },
+      "nested": {
+        "default": false,
+        "description": "The window shows the time of a subproject.",
+        "type": "boolean"
+      },
+      "recording": {
+        "default": false,
+        "description": "A take is being made.",
+        "type": "boolean"
+      },
+      "scope": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/Span"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "description": "The beats of the scope of the window."
+      },
+      "width": {
+        "format": "uint16",
+        "maximum": 65535,
+        "minimum": 0,
+        "type": "integer"
+      },
+      "window": {
+        "description": "The window, whose scroll the kernel keeps.",
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "x": {
+        "description": "The first column of the timeline, and its columns.",
+        "format": "int32",
+        "type": "integer"
+      }
+    },
+    "required": [
+      "x",
+      "width",
+      "window"
+    ],
+    "type": "object"
+  },
+  "PaintedSnapshot": {
+    "description": "The frame of `ui_frame_snapshot` with the heads and the timelines that\nthe painter drew, how many of them it drew again, and the rows that it\ndeclined.",
+    "properties": {
+      "bodies_declined": {
+        "items": {
+          "$ref": "#/$defs/DeclinedRow"
+        },
+        "type": "array"
+      },
+      "bodies_drawn": {
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      },
       "cells": {
         "items": {
           "type": "string"
@@ -6840,7 +7006,9 @@
       "text",
       "cells",
       "drawn",
-      "declined"
+      "declined",
+      "bodies_drawn",
+      "bodies_declined"
     ],
     "type": "object"
   },
@@ -10203,6 +10371,24 @@
     ],
     "type": "object"
   },
+  "Span": {
+    "description": "A stretch of beats.",
+    "properties": {
+      "from": {
+        "format": "double",
+        "type": "number"
+      },
+      "to": {
+        "format": "double",
+        "type": "number"
+      }
+    },
+    "required": [
+      "from",
+      "to"
+    ],
+    "type": "object"
+  },
   "Stack": {
     "description": "The modifiers of a clip, top to bottom: the first entry changes the\nnotes first.",
     "items": {
@@ -11666,6 +11852,10 @@
     "additionalProperties": false,
     "description": "A description of a view. Its columns show from left to right, and its\nlayers draw over the rows in order.",
     "properties": {
+      "ascii": {
+        "description": "The glyphs are the ASCII set of `paw.opt.ascii`: a waveform then\ndraws with no half blocks and no cells in reverse.",
+        "type": "boolean"
+      },
       "columns": {
         "default": [],
         "items": {
@@ -11677,7 +11867,7 @@
         "additionalProperties": {
           "type": "string"
         },
-        "description": "The glyphs that the painter draws the rows with, by name, as the\nglyph set of `paw.opt.ascii` gives them: `stripe`, `stripe_sel`,\n`meter_off`, `chain`, `out`, `send`, `ellipsis`.",
+        "description": "The glyphs that the painter draws the rows with, by name, as the\nglyph set of `paw.opt.ascii` gives them: the glyphs of a head\n(`stripe`, `stripe_sel`, `meter_off`, `chain`, `out`, `send`,\n`ellipsis`), of the ground of a row (`bar`, `beat`, `scope_end`) and\nof a clip (`clip_start`, `step`, `tick`, `muted`, `link`, `full`,\n`upper`, `lower`, `peak`, and `eighths`: the eight blocks from the\nlowest, one after the other).",
         "type": "object"
       },
       "hues": {
@@ -11705,6 +11895,10 @@
           "type": "string"
         },
         "type": "array"
+      },
+      "wave_scale": {
+        "$ref": "#/$defs/WaveScale",
+        "description": "The scale of the height of a waveform (`paw.opt.wave_scale`)."
       }
     },
     "required": [
@@ -11853,6 +12047,14 @@
       "beat"
     ],
     "type": "object"
+  },
+  "WaveScale": {
+    "description": "How tall a waveform draws a sample: `linear` in its size, `db` in\ndecibels from -48, so that quiet sound shows.",
+    "enum": [
+      "linear",
+      "db"
+    ],
+    "type": "string"
   },
   "WindowEdge": {
     "description": "What a window has along its edge: a rule along its left edge, or a box\naround it (a window that floats over the others).",

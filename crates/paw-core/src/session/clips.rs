@@ -14,6 +14,19 @@ pub(crate) struct FoundNotes<'a> {
     pub places: Vec<usize>,
 }
 
+/// What the row of a part shows of a clip besides the clip's own fields.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct ClipShown {
+    /// Its file is not there.
+    pub offline: bool,
+    /// Its sound is still made after a change of its stretch.
+    pub stretching: bool,
+    /// It is an instance of a link.
+    pub linked: bool,
+    /// The beat of the song of each warp marker.
+    pub warps: Vec<f64>,
+}
+
 impl Session {
     pub(crate) fn clip_view(&self, id: Id) -> Result<ClipView<'_>> {
         if let Some((part, index)) = self.doc.project.find_cue_clip(id) {
@@ -71,7 +84,7 @@ impl Session {
 
     /// The clips of `part` that overlap `span` (all of them with `None`),
     /// in timeline order, as the project holds them.
-    pub(super) fn clips_in(part: &Part, span: Option<(f64, f64)>) -> Vec<&Arc<Clip>> {
+    pub(crate) fn clips_in(part: &Part, span: Option<(f64, f64)>) -> Vec<&Arc<Clip>> {
         let mut clips: Vec<&Arc<Clip>> = part
             .clips
             .iter()
@@ -79,6 +92,18 @@ impl Session {
             .collect();
         clips.sort_by(|a, b| a.start.total_cmp(&b.start));
         clips
+    }
+
+    /// What the row of `part` shows of the clip `c` besides its own
+    /// fields, read as `clip_list` reads it.
+    pub(crate) fn clip_shown(&self, c: &Clip, part: Id) -> ClipShown {
+        let view = self.listed_view(c, part);
+        ClipShown {
+            offline: view.offline == Some(true),
+            stretching: view.stretching == Some(true),
+            linked: view.link.is_some(),
+            warps: view.warp.iter().flatten().map(|warp| warp.beat).collect(),
+        }
     }
 
     /// A clip of the part `part` as `clip_list` gives it.
