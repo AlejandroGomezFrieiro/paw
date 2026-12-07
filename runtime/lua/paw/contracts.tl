@@ -1406,7 +1406,8 @@ local record contracts
   --- A value of the status line that the kernel reads and formats on each
   --- frame, with no call into Lua: the transport and the playhead's place,
   --- the time in minutes and seconds, the tempo and the signature, the
-  --- load of the engine, the engine, and the take that records.
+  --- load of the engine, the engine, the take that records, and the part
+  --- and the clip under the cursor.
   enum StatusBind
     "transport"
     "clock"
@@ -1414,6 +1415,7 @@ local record contracts
     "cpu"
     "engine"
     "take"
+    "cursor"
   end
 
   --- When the kernel asks a component with `fn` for its text again:
@@ -1612,6 +1614,9 @@ local record contracts
     --- The column before the name: the layers of other modules
     --- (`paw.ui.layer("arrange", "header", ...)`) mark there.
     mark_at: integer
+    --- The row map of the window of the head, which the frame read once
+    --- (`paw.groups.row_map`). Nil outside a frame of the arrange view.
+    map: types.RowMap
     --- Draw the piece `name` at `x`, `y` in at most `w` columns. Gives the
     --- columns that it used: 0 when it has nothing to show or does not fit.
     piece: function(self: HeadContext, name: string, x: integer, y: integer, w: integer): integer

@@ -7,7 +7,7 @@
 
 use crate::model::{Id, Project};
 use crate::rows::{Row, RowKind, RowMap};
-use crate::view_state::{Cursor, GrowShape, tick_of};
+use crate::view_state::{Cursor, GrowShape, beat_of, tick_of};
 
 /// A built-in action, by the line of its command.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -43,11 +43,13 @@ pub(crate) enum Action {
 
 /// The rows that a motion moves over: those of the row map of the
 /// window, with the lane rows (`lanes`, a move of its own in normal mode)
-/// or only the parts (after an operator, in visual mode).
+/// or only the parts (after an operator, in visual mode). With `stops`, a
+/// closed block is one row (not after an operator, which acts on parts).
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Over<'a> {
     pub map: &'a RowMap,
     pub lanes: bool,
+    pub stops: bool,
 }
 
 /// Where an action put the cursor.
@@ -122,14 +124,14 @@ impl Action {
                 let mut list = edges(project, map, at.part?, Edge::Start)?;
                 list.extend(edges(project, map, at.part?, Edge::End)?.last());
                 if let Some(to) = object(&list, Direction::Later, n, at.tick) {
-                    set_tick(&mut at, to);
+                    place_tick(&mut at, to, map);
                 }
             }
             Self::PrevClip => {
                 let mut list = edges(project, map, at.part?, Edge::Start)?;
                 list.push(0);
                 if let Some(to) = object(&list, Direction::Earlier, n, at.tick) {
-                    set_tick(&mut at, to);
+                    place_tick(&mut at, to, map);
                 }
             }
             Self::JumpBack | Self::JumpForward | Self::Scroll { .. } | Self::Zoom { .. } | Self::Visual { .. } => return None,
@@ -161,6 +163,26 @@ pub(crate) fn set_tick(at: &mut Cursor, to: i64) {
     at.want = to;
 }
 
+/// The tick where the cursor goes from its tick to the tick `to`, no
+/// earlier than 0: over a closed fold of time or a closed block of its
+/// part as one step.
+fn placed(at: &Cursor, to: i64, map: &RowMap) -> i64 {
+    let to = to.max(0);
+    if !map.folds_time() {
+        return to;
+    }
+    tick_of(map.over(at.part, beat_of(at.tick), beat_of(to)))
+}
+
+/// Put the cursor at the tick `to` as `paw.cursor.set_tick` does: over a
+/// fold as one step. The tick asked for is `to`, or where the cursor
+/// lands when a fold moved it.
+fn place_tick(at: &mut Cursor, to: i64, map: &RowMap) {
+    let tick = placed(at, to, map);
+    at.want = if tick == to.max(0) { to } else { tick };
+    at.tick = tick;
+}
+
 /// Whether the cursor is on the row `row`: its part, and the lane, the
 /// take lane or the clip lane of the row.
 fn on_row(at: &Cursor, row: &Row) -> bool {
@@ -184,34 +206,59 @@ fn set_row(at: &mut Cursor, row: Row) {
     }
 }
 
+/// The rows that a move by rows stops on: a row that a closed block
+/// stands for, once in place of the rows of its parts and their lanes.
+fn stops(lines: &[Row], stop: impl Fn(Id) -> Option<Id>) -> Vec<Row> {
+    let mut out: Vec<Row> = Vec::with_capacity(lines.len());
+    for &line in lines {
+        match stop(line.part) {
+            None => out.push(line),
+            Some(part) if out.last() != Some(&Row { part, kind: RowKind::Part }) => out.push(Row { part, kind: RowKind::Part }),
+            Some(_) => {}
+        }
+    }
+    out
+}
+
 /// `paw.cursor.move_part`: `delta` rows down, onto the master after the
 /// last row. The lane rows count when `rows` says so and the map has
-/// some. Then the tick that the last move of time asked for. None when the
-/// cursor is on no row.
+/// some. A closed block at the cursor's beat is one row. Then the tick
+/// that the last move of time asked for. None when the cursor is on no
+/// row.
 fn move_part(at: &mut Cursor, delta: i64, rows: Over<'_>) -> Option<()> {
     let map = rows.map;
     let lanes = rows.lanes && map.rows.len() > map.parts.len();
-    let len = if lanes { map.rows.len() } else { map.parts.len() };
-    if len == 0 {
+    let mut lines: Vec<Row> = if lanes { map.rows.clone() } else { map.parts.iter().map(|&part| Row { part, kind: RowKind::Part }).collect() };
+    let beat = beat_of(at.tick);
+    let stop = |part| if rows.stops { map.stop(part, beat) } else { None };
+    if rows.stops && !map.blocks.is_empty() {
+        lines = stops(&lines, stop);
+    }
+    if lines.is_empty() {
         return Some(());
     }
-    let count = i64::try_from(len).ok()?;
+    let count = i64::try_from(lines.len()).ok()?;
     let here = at.part?;
     let row = if map.master == Some(here) {
         count + 1
     } else {
-        let index = if lanes { map.rows.iter().position(|row| on_row(at, row)) } else { map.parts.iter().position(|&part| part == here) }?;
-        i64::try_from(index).ok()? + 1
+        let mut on = *at;
+        if !lanes {
+            set_part(&mut on, here);
+        }
+        if let Some(part) = stop(here) {
+            set_part(&mut on, part);
+        }
+        i64::try_from(lines.iter().position(|row| on_row(&on, row))?).ok()? + 1
     };
     let to = row.saturating_add(delta);
     let index = usize::try_from(to.clamp(1, count) - 1).ok()?;
     match map.master {
         Some(master) if to > count => set_part(at, master),
-        _ if lanes => set_row(at, map.rows[index]),
-        _ => set_part(at, map.parts[index]),
+        _ => set_row(at, lines[index]),
     }
     if at.want != at.tick {
-        at.tick = at.want.max(0);
+        at.tick = placed(at, at.want, map);
     }
     Some(())
 }

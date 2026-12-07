@@ -34,6 +34,16 @@ pub(crate) enum Bound {
     Engine { backend: String, rate: f64, buffer: u32 },
     /// The take that records, while one does.
     Take,
+    /// The part that the cursor is on, and the name of the clip under it.
+    Cursor,
+}
+
+/// What the cursor is on, as the status row names it: the name of its
+/// part, and the name of the clip under it when that clip has a name.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct CursorShown {
+    pub part: Option<String>,
+    pub clip: Option<String>,
 }
 
 /// A segment of the status row as Lua gives it.
@@ -266,6 +276,7 @@ pub(crate) struct Values<'a> {
     pub glyphs: &'a StatusGlyphs,
     /// The load of the engine as the row shows it now.
     pub load: f64,
+    pub cursor: &'a CursorShown,
 }
 
 /// `bar.beat.hundredths`, bars from `bar + 1 - offset`.
@@ -342,6 +353,13 @@ impl Values<'_> {
                 vec![piece(format!("{backend} {}k{block}", rate / 1000.0), "StatusDim")]
             }
             Bound::Take => m.take.map(|take| vec![piece(format!("take {take}"), "StatusRec")]).unwrap_or_default(),
+            Bound::Cursor => match &self.cursor.part {
+                Some(part) => {
+                    let clip = self.cursor.clip.as_ref().map_or(String::new(), |clip| format!("  {clip}"));
+                    vec![piece(part.clone(), "StatusName"), piece(clip, "StatusDim")]
+                }
+                None => Vec::new(),
+            },
         }
     }
 }
@@ -574,7 +592,8 @@ mod tests {
     }
 
     fn values<'a>(moving: Moving, frame: &'a StatusTime, glyphs: &'a StatusGlyphs) -> Values<'a> {
-        Values { moving, time: &Plain, frame, glyphs, load: 0.3 }
+        const NOWHERE: &CursorShown = &CursorShown { part: None, clip: None };
+        Values { moving, time: &Plain, frame, glyphs, load: 0.3, cursor: NOWHERE }
     }
 
     #[test]

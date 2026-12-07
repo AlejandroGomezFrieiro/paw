@@ -46,6 +46,7 @@ local record schema
     "cpu"
     "engine"
     "take"
+    "cursor"
   end
 
   enum ChainSeverity
@@ -493,6 +494,13 @@ local record schema
     keys: {string}
     linewise: boolean
     log: string
+  end
+
+  record BlockFold
+    fold: integer
+    from: number
+    parts: {integer}
+    to: number
   end
 
   record Bound
@@ -958,6 +966,11 @@ local record schema
     to: number
   end
 
+  record FoldRow
+    fold: integer
+    part: integer
+  end
+
   record FoundNotes
     clip: Clip
     notes: {Note}
@@ -1175,6 +1188,7 @@ local record schema
     replay: integer
     resize: integer
     rows_built: integer
+    rows_read: integer
     rpc: integer
     rpc_closed: integer
     scroll_reads: integer
@@ -2054,7 +2068,8 @@ local record schema
   end
 
   record RowMap
-    bounds_cursor: boolean
+    blocks: {BlockFold}
+    fold_rows: {FoldRow}
     master: integer
     nest: integer
     parts: {integer}
@@ -2062,6 +2077,8 @@ local record schema
     rows: {MapRow}
     scope_parts: {integer}
     time: WindowTime
+    time_folds: {TimeFold}
+    whole: {integer}
   end
 
   record RowMapRead
@@ -2332,6 +2349,15 @@ local record schema
     truth: boolean
   end
 
+  record TimeFold
+    cells: integer
+    fold: integer
+    from: number
+    label: string
+    region: integer
+    to: number
+  end
+
   record Transport
     click_accent: boolean
     click_level: number
@@ -2579,6 +2605,7 @@ local record schema
     type AutoPlace = AutoPlace
     type Bake = Bake
     type Binding = Binding
+    type BlockFold = BlockFold
     type Bound = Bound
     type ChainApplied = ChainApplied
     type ChainApplyOptions = ChainApplyOptions
@@ -2629,6 +2656,7 @@ local record schema
     type EventInput = EventInput
     type FieldTest = FieldTest
     type Fold = Fold
+    type FoldRow = FoldRow
     type FoundNotes = FoundNotes
     type FrameGlyphs = FrameGlyphs
     type FrameWindow = FrameWindow
@@ -2790,6 +2818,7 @@ local record schema
     type TapView = TapView
     type TempoChange = TempoChange
     type TestValue = TestValue
+    type TimeFold = TimeFold
     type Transport = Transport
     type TransportChanges = TransportChanges
     type Typing = Typing

@@ -35,9 +35,34 @@ local function in_place(parts)
   paw.cursor.set_part(parts[1].id)
 end
 
+--- Close the region from beat `from` to beat `to` with `za` on it, and put
+--- the cursor back at beat 0.
+local function closed_region(from, to)
+  paw.regions.add(from, to - from, "R")
+  paw.flush()
+  paw.cursor.set_beat(from)
+  T.keys("za")
+  paw.cursor.set_beat(0)
+end
+
+--- The regions Outer (beats 0 to 16), with In A (2 to 8) and In B (10 to
+--- 12) inside it, and the fold level that `keys` set.
+local function nested_regions(keys)
+  return function()
+    paw.regions.add(0, 16, "Outer")
+    paw.regions.add(2, 6, "In A")
+    paw.regions.add(10, 2, "In B")
+    paw.flush()
+    T.keys(keys)
+    paw.cursor.set_beat(0)
+  end
+end
+
 --- Each row is a view where a row of the arrange view is not one part of
 --- the scope, and the keys. The kernel moves the cursor there with no call
---- of the key, to where Lua moves it.
+--- of the key, to where Lua moves it. The rows of folds also guard the
+--- copies of the rules of folds that Lua keeps for the keys that it runs
+--- (`paw.cursor.over`, `paw.cursor.stop` and `paw.cursor.move_part`).
 local shapes = {
   {
     "a closed group fold",
@@ -67,6 +92,41 @@ local shapes = {
     "jjjk",
   },
   { "the clip of a part open in place, at its block", in_place, "jjww" },
+  { "a closed fold of time", function() paw.folds.make({ kind = "range", from = 2, to = 10 }) end, "jkwbGgg" },
+  {
+    "a closed fold of time, crossed in one step",
+    function() paw.folds.make({ kind = "range", from = 2, to = 10 }) end,
+    "ww",
+  },
+  {
+    "a closed block",
+    function(parts) paw.folds.make({ kind = "range", parts = { parts[1].id, parts[2].id }, from = 0, to = 16 }) end,
+    "jkwbGgg",
+  },
+  {
+    "a closed block, as one row",
+    function(parts) paw.folds.make({ kind = "range", parts = { parts[1].id, parts[2].id }, from = 0, to = 16 }) end,
+    "j",
+  },
+  {
+    "a closed block, then a row down from its end",
+    function(parts) paw.folds.make({ kind = "range", parts = { parts[1].id, parts[2].id }, from = 0, to = 16 }) end,
+    "wj",
+  },
+  {
+    "a closed block, from a part outside it",
+    function(parts) paw.folds.make({ kind = "range", parts = { parts[2].id, parts[3].id }, from = 0, to = 16 }) end,
+    "jkjwb",
+  },
+  {
+    "a closed fold of time, crossed and crossed back",
+    function() paw.folds.make({ kind = "range", from = 2, to = 10 }) end,
+    "wwb",
+  },
+  { "a closed region", function() closed_region(2, 10) end, "wwwbb" },
+  { "zm with nested regions", nested_regions("zm"), "wwwbbb" },
+  { "zm twice with nested regions", nested_regions("zmzm"), "wwb" },
+  { "zm twice and zr with nested regions", nested_regions("zmzmzr"), "wwwbbb" },
 }
 for _, case in ipairs(shapes) do
   test("a motion runs in the kernel and goes where Lua goes: " .. case[1], function()
@@ -86,6 +146,99 @@ for _, case in ipairs(shapes) do
   end)
 end
 
+--- Each row is regions and the keys that close some of them. The row map
+--- closes the regions that the tree of `paw.regions` closes at the fold
+--- level of the window, the outermost of them, with the bars that
+--- `paw.folds.bars` counts.
+test("the row map closes the regions that the region tree of Lua closes", function()
+  local regions = {
+    { 0, 32, "Chorus" },
+    { 0, 16, "Verse A" },
+    { 16, 16, "Verse B" },
+    { 4, 4, "Hook" },
+    { 4, 4, "Hook 2" },
+  }
+  for _, case in ipairs({
+    { keys = "zm" },
+    { keys = "zmzm" },
+    { keys = "zmzmzm" },
+    { keys = "zmzmzmzr" },
+    { keys = "zm", signature = "3/4" },
+  }) do
+    song()
+    if case.signature then T.keys(":timesig " .. case.signature .. "<CR>") end
+    for _, r in ipairs(regions) do
+      paw.regions.add(r[1], r[2], r[3])
+    end
+    paw.flush()
+    T.keys(case.keys)
+    local level = require("paw.view_state").folds(paw.layout.current().id).level
+    local want, got = {}, {}
+    for _, node in ipairs(paw.regions.walk()) do
+      if node.depth == level + 1 then
+        local fold = { kind = "region", id = node.region.id }
+        want[#want + 1] = {
+          node.region.beat,
+          node.region.beat + node.region.length,
+          node.region.name .. " ▸ " .. paw.folds.bars(fold),
+        }
+      end
+    end
+    table.sort(want, function(a, b) return a[1] < b[1] end)
+    for i, span in ipairs(paw.folds.time_spans()) do
+      got[i] = { span.from, span.to, span.label }
+    end
+    eq(got, want, case.keys .. (case.signature and (" in " .. case.signature) or ""))
+  end
+end)
+
+test("a fold of time that holds all the time of the scope is open, as paw.scope.span says", function()
+  for _, case in ipairs({ { 0, 16 }, { 0, 8 }, { 4, 20 }, { 0, 20 } }) do
+    song()
+    paw.scope.enter({ kind = "region", id = paw.regions.add(0, 16, "Verse").id })
+    paw.folds.make({ kind = "range", from = case[1], to = case[2] })
+    local from, to = paw.scope.span()
+    local whole = case[1] <= from and case[2] >= to
+    eq(#paw.folds.time_spans(), whole and 0 or 1, ("a fold of %d to %d"):format(case[1], case[2]))
+  end
+end)
+
+--- The status line shows what the cursor is on after a move that the
+--- kernel takes and after a move that Lua takes.
+test("the status line names the part and the clip under the cursor after a move", function()
+  paw.statusline.setup({ sections = { a = { "mode" }, c = { "cursor" }, x = {}, y = {}, z = {} } })
+  T.after(paw.statusline.reset)
+  for _, case in ipairs({
+    { "w", "A  one", key = 0 },
+    { "ww", "A  two", key = 0 },
+    { "jj", "C", key = 0 },
+    { "4l", "A  one", key = 1 },
+  }) do
+    song()
+    eq(T.input(case[1]).key, case.key, case[1] .. ": the calls of the key")
+    local status = T.screen():match("[^\n]*NORMAL[^\n]*"):gsub("%s+$", "")
+    eq(status:sub(-#case[2] - 2), "  " .. case[2], case[1] .. ": the status line ends with what the cursor is on")
+  end
+end)
+
+test("the cursor of the status line is the cursor of the seat whose turn it is", function()
+  local glyphs = { rec = "o", play = ">", stop = "x", eighths = { "_" }, ellipsis = "~" }
+  local function named()
+    local pieces = api.status_format({ value = "cursor" }, glyphs)
+    return pieces[1][1] .. (pieces[2] and pieces[2][1] or "")
+  end
+  local parts = song()
+  T.input("w")
+  paw.seats.open(31, "window")
+  T.after(function() paw.seats.close(31, "window") end)
+  local second = paw.seats.within(31, function()
+    paw.cursor.set_part(parts[1].id)
+    paw.cursor.set_beat(12)
+    return named()
+  end)
+  eq({ second, named() }, { "A  two", "A  one" }, "the second seat, then the first")
+end)
+
 test("the row map is built again only when its inputs change", function()
   for _, case in ipairs({
     { "jjkGgg", 0 },
@@ -98,6 +251,23 @@ test("the row map is built again only when its inputs change", function()
     if case.before then T.input(case.before) end
     eq(T.input(case[1]).rows_built, case[2], case.what or case[1])
   end
+end)
+
+test("a frame of the arrange view reads the row map as many times with 24 parts as with 4", function()
+  local reads = {}
+  for _, count in ipairs({ 4, 24 }) do
+    local parts = {}
+    for i = 1, count do
+      parts[i] = { name = "P" .. i, clips = { { start = 0, length = 4 } } }
+    end
+    T.start({ parts = parts })
+    in_place(paw.parts())
+    paw.groups.make({ paw.parts()[3], paw.parts()[4] }, "G")
+    local before = api.kernel_calls().rows_read
+    T.screen(160, 100)
+    reads[#reads + 1] = api.kernel_calls().rows_read - before
+  end
+  eq(reads[2], reads[1], "the reads of the frame with 24 parts, then with 4")
 end)
 
 test("a key that the kernel takes moves the cursor as its command does", function()

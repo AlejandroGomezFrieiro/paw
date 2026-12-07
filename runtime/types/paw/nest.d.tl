@@ -76,7 +76,7 @@ local record M
   describe: function(c: types.Clip): {string}
   shown_under: function(part: integer, map?: types.RowMap): integer
   windows: function(part: integer, map?: types.RowMap): {Window}
-  returns: function(row: integer): integer
+  returns: function(row: integer, map?: types.RowMap): integer
   toggle: function(part: integer): boolean
   is_open: function(row: integer): boolean
   outputs: function(nest: integer, row: integer, how: string): string

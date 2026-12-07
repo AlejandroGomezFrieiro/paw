@@ -121,6 +121,9 @@ macro_rules! entries {
             pub zoom_reads: u64,
             /// The row maps of the arrange view that the kernel built (`crate::rows`).
             pub rows_built: u64,
+            /// The reads of a row map, built or kept: each checks the
+            /// stamp of the map against the project.
+            pub rows_read: u64,
         }
 
         impl KernelCalls {
@@ -140,6 +143,7 @@ macro_rules! entries {
                     scroll_reads: self.scroll_reads.saturating_sub(before.scroll_reads),
                     zoom_reads: self.zoom_reads.saturating_sub(before.zoom_reads),
                     rows_built: self.rows_built.saturating_sub(before.rows_built),
+                    rows_read: self.rows_read.saturating_sub(before.rows_read),
                 }
             }
         }
@@ -212,6 +216,11 @@ impl CallCounts {
     /// Count a row map that the kernel built.
     pub(crate) fn built_rows(&self) {
         self.0.borrow_mut().rows_built += 1;
+    }
+
+    /// Count a read of a row map.
+    pub(crate) fn read_rows(&self) {
+        self.0.borrow_mut().rows_read += 1;
     }
 
     /// The counts now.

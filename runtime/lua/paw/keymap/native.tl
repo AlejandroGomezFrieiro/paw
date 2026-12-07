@@ -38,8 +38,9 @@ local M = {}
 --- True when the kernel can take the keys of the arrange view: it has
 --- the keyboard, with no float, no hover and no grab, no bound of time and
 --- no part that a pinned window gives in place of the cursor. The kernel
---- reads the rows of its window from the row map, and gives the keys to
---- Lua when a fold of time or of a block bounds the cursor there.
+--- reads the rows, the folds of time and the blocks of its window from the
+--- row map. While the window folds time or has a closed block, it moves
+--- the cursor and gives the operators, the edits and visual mode to Lua.
 local function plain_arrange(): boolean
   local ui = paw.ui
   if ui.focused ~= "arrange" or ui.float or ui.hovered or ui.grabber then

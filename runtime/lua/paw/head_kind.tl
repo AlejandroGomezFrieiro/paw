@@ -24,15 +24,17 @@ local NONE: {M.Flag} = {}
 
 --- True when the lanes of a part can record: its head is a strip, and
 --- the part is not the return row of a subproject, whose lane of blocks
---- does not record.
-function M.records(part: integer): boolean
-  return graph.role(part) == "strip" and not (paw.nest and paw.nest.returns(part))
+--- does not record. `map` is the row map of the window, as for
+--- `paw.nest.returns`.
+function M.records(part: integer, map?: types.RowMap): boolean
+  return graph.role(part) == "strip" and not (paw.nest and paw.nest.returns(part, map))
 end
 
 --- The switches of the head of a part, in the order of its chips: `M S
 --- R I` for a strip that records, `M S` for a bus, a VCA, a folder or a
---- return row of a subproject, none for the master.
-function M.flags(part: integer): {M.Flag}
+--- return row of a subproject, none for the master. `map` as for
+--- `records`.
+function M.flags(part: integer, map?: types.RowMap): {M.Flag}
   local role: types.Role = graph.role(part)
   if role == nil then
     return graph.is_folder(part) and MIX or NONE
@@ -40,7 +42,7 @@ function M.flags(part: integer): {M.Flag}
   if role == "master" then
     return NONE
   end
-  return M.records(part) and ALL or MIX
+  return M.records(part, map) and ALL or MIX
 end
 
 --- How a chip shows switch `flag` of a part whose field is `on`: lit

@@ -97,7 +97,7 @@ A component is one of the following:
 | `cond` | A function. The component shows only when it gives `true`. |
 | `fmt` | A function that changes the text. |
 | `key` | A function. paw calls the component again only when the value of `key(ctx)` changes. The `project` component uses it. |
-| `bind` | In place of a function, a value that paw reads and formats itself on each frame: `"transport"`, `"clock"`, `"tempo"`, `"cpu"`, `"engine"` or `"take"`. |
+| `bind` | In place of a function, a value that paw reads and formats itself on each frame: `"transport"`, `"clock"`, `"tempo"`, `"cpu"`, `"engine"`, `"take"` or `"cursor"`. |
 | `update` | When paw calls the function again. `"events"`, the default, calls it each time the whole screen is drawn again, after a key, an edit or another change. `"stopped"` does the same, but never while the song plays: it keeps the text it gave before. `{ every = 250 }` also calls it at most every 250 milliseconds while something moves. The interval is from 1 millisecond to a day, and another value is an error. |
 
 The options `key`, `bind` and `update` go on a component that `paw.status.component` adds. While the song plays, and for a moment after paw plays a note, the terminal draws the meters, the playhead and the status line again many times a second. paw draws the status line itself on those frames, with the values of `bind` as they are then and the text each function gave last. A function runs on those frames only with `update = { every = ms }`.

@@ -2,6 +2,7 @@
 
 local type axis = require("paw.axis")
 local type contracts = require("paw.contracts")
+local type types = require("paw.types")
 local type Fold = contracts.Fold
 local type Window = contracts.Window
 local record TimeSpan is axis.Folded
@@ -15,7 +16,7 @@ local record M
   generation: integer
   list: function(win?: Window): {Fold}
   group_closed: function(group: integer, win?: Window): boolean
-  row: function(id: integer, win?: Window): Fold
+  row: function(id: integer, win?: Window, map?: types.RowMap): Fold
   name: function(f: Fold): string
   describe: function(f: Fold): string
   count: function(f: Fold): integer

@@ -62,7 +62,7 @@ end
 --- subproject shown under its return row (`za`).
 local record Nest
   shown_under: function(part: integer, map?: types.RowMap): integer
-  returns: function(row: integer): integer
+  returns: function(row: integer, map?: types.RowMap): integer
   is_open: function(row: integer): boolean
   toggle: function(part: integer): boolean
 end
@@ -374,13 +374,13 @@ local function tree_of(rows: {integer}, key: string): Tree
     t.chain[id], t.depth[id] = chain, #chain
     if groups.is_group(id) and #groups.members(id) > 0 then
       t.group[id], t.folded[id] = true, groups.folded(id)
-    elseif not under and nest.returns(id) then
+    elseif not under and nest.returns(id, map) then
       t.group[id], t.folded[id], t.returns[id] = true, not nest.is_open(id), true
     elseif #paw.lanes.clip_lanes(id) > 1 then
       t.group[id], t.folded[id], t.lanes[id] = true, not paw.lanes.is_open(id), true
     end
     -- The first row of a fold of parts stands for all of it.
-    local fold = folds.row(id)
+    local fold = folds.row(id, nil, map)
     if fold then
       t.group[id], t.folded[id], t.fold[id] = true, true, fold
     end

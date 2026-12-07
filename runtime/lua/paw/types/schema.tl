@@ -54,6 +54,7 @@ local record schema
     "cpu"
     "engine"
     "take"
+    "cursor"
   end
 
   --- How bad a diagnostic is: an error stops an apply.
@@ -600,6 +601,16 @@ local record schema
     --- The line of the log for the key, or none for a key that runs other
     --- keys (`Undo::Inherit`).
     log: string
+  end
+
+  --- A closed block fold of a window: the parts `parts` from beat `from` to
+  --- beat `to` in one frame. `fold` is its place among the folds of the
+  --- window, from 1.
+  record BlockFold
+    fold: integer
+    from: number
+    parts: {integer}
+    to: number
   end
 
   --- A value that the kernel reads on each frame and formats itself.
@@ -1333,6 +1344,12 @@ local record schema
     to: number
   end
 
+  --- The row of a part that stands for a closed fold of parts.
+  record FoldRow
+    fold: integer
+    part: integer
+  end
+
   --- A MIDI clip with the notes of it that a query found, and the place of
   --- each note in the clip, from 1 (`paw.api.note_find`).
   record FoundNotes
@@ -1687,6 +1704,9 @@ local record schema
     resize: integer
     --- The row maps of the arrange view that the kernel built (`crate::rows`).
     rows_built: integer
+    --- The reads of a row map, built or kept: each checks the
+    --- stamp of the map against the project.
+    rows_read: integer
     --- A request of a connection.
     rpc: integer
     --- A connection that closed.
@@ -3181,9 +3201,12 @@ local record schema
 
   --- What the arrange view shows in one window of one seat.
   record RowMap
-    --- A closed fold of time or a closed block fold bounds the cursor:
-    --- then Lua moves it (`paw.cursor.over`, `paw.cursor.stop`).
-    bounds_cursor: boolean
+    --- The closed block folds: a motion takes each as one step on its
+    --- parts, and as one row.
+    blocks: {BlockFold}
+    --- The part whose row stands for each closed fold of parts, and the
+    --- place of the fold (from 1).
+    fold_rows: {FoldRow}
     --- The part on the row after the last row (the master).
     master: integer
     --- The subproject of the window, none for the song: the automatic
@@ -3203,6 +3226,12 @@ local record schema
     scope_parts: {integer}
     --- How the window counts time (`paw.time.window`).
     time: WindowTime
+    --- The closed folds of time, in order of time: the axis of the window
+    --- draws each in a few columns, and a motion takes each as one step.
+    time_folds: {TimeFold}
+    --- The places (from 1) of the folds of parts and the blocks that hold
+    --- the whole scope of the window: they are open there.
+    whole: {integer}
   end
 
   --- A row map as Lua reads it, with its serial.
@@ -3617,6 +3646,19 @@ local record schema
     truth: boolean
   end
 
+  --- A closed fold of time of a window: the beats `from` to `to`, drawn in
+  --- `cells` columns with `label` (`Bridge ▸ 8`). `fold` is its place
+  --- among the folds of the window, from 1; none for a region that the
+  --- fold level closes, which has no entry. `region` is its region.
+  record TimeFold
+    cells: integer
+    fold: integer
+    from: number
+    label: string
+    region: integer
+    to: number
+  end
+
   --- The transport as Lua reads it (`paw.api.transport_get`).
   record Transport
     click_accent: boolean
@@ -3972,6 +4014,7 @@ local record schema
     type AutoPlace = AutoPlace
     type Bake = Bake
     type Binding = Binding
+    type BlockFold = BlockFold
     type Bound = Bound
     type ChainApplied = ChainApplied
     type ChainApplyOptions = ChainApplyOptions
@@ -4022,6 +4065,7 @@ local record schema
     type EventInput = EventInput
     type FieldTest = FieldTest
     type Fold = Fold
+    type FoldRow = FoldRow
     type FoundNotes = FoundNotes
     type FrameGlyphs = FrameGlyphs
     type FrameWindow = FrameWindow
@@ -4183,6 +4227,7 @@ local record schema
     type TapView = TapView
     type TempoChange = TempoChange
     type TestValue = TestValue
+    type TimeFold = TimeFold
     type Transport = Transport
     type TransportChanges = TransportChanges
     type Typing = Typing

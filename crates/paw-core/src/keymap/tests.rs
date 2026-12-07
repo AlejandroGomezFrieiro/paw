@@ -89,7 +89,7 @@ fn row_map(parts: &[Id], master: Option<Id>) -> RowMap {
 }
 
 fn over(map: &RowMap) -> Over<'_> {
-    Over { map, lanes: true }
+    Over { map, lanes: true, stops: true }
 }
 
 /// A keymap with `j` and `gg` on built-in actions, `x` on a command of Lua,

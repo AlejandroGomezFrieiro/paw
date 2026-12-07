@@ -156,7 +156,7 @@ local record Arrange is contracts.ArrangeView
   meter: function(buf: Buf, x: integer, y: integer, width: integer, peak: number, hold?: number)
   header_width: function(w: integer): integer
   part_height: function(count: integer, room: integer): integer
-  row_height: function(id: integer, th: number): integer
+  row_height: function(id: integer, th: number, map?: types.RowMap): integer
   level_glyph: function(level: number): string
   clip_props: function(
     clip: types.Clip,
@@ -270,8 +270,9 @@ end
 --- (paw/vzoom.tl), its own share of `th` (`height`, which a drag of its
 --- header's bottom edge sets), or the height of all parts. Else one line
 --- on a crowded screen (`th` 1), else the larger of `th` and the rows
---- that its head wishes for (paw/heads.tl), at most 6.
-function view.row_height(id: integer, th: number): integer
+--- that its head wishes for (paw/heads.tl), at most 6. `map` is the row
+--- map of the window, which a layout reads once.
+function view.row_height(id: integer, th: number, map?: types.RowMap): integer
   local own = paw.vzoom.rows_of(id)
   if own then
     return own
@@ -280,16 +281,15 @@ function view.row_height(id: integer, th: number): integer
   if share ~= 1 or th <= 1 or user_height() then
     return math.max(1, math.floor(th * share + 0.5))
   end
-  local wish = heads.wish(id)
+  local wish = heads.wish(id, map)
   return math.floor(math.max(th, math.min(6, wish or 0)))
 end
 
 --- The parts of `parts` that end the parts of a subproject shown
 --- under its return row (paw/nest.tl), each with that return row: a
 --- closing line goes under each.
-local function closing_lines(parts: {integer}): {integer: integer}
+local function closing_lines(parts: {integer}, map: types.RowMap): {integer: integer}
   local out: {integer: integer} = {}
-  local map = paw.groups.row_map()
   for i, id in ipairs(parts) do
     local under = paw.nest.shown_under(id, map)
     local next_id = parts[i + 1]
@@ -322,7 +322,8 @@ function view:rows_with_lanes(
   local bottom = ruler_rows + room
   local lane_rows = paw.vzoom.lane_rows()
   local source_rows = clip_lane_rows()
-  local closing = closing_lines(parts)
+  local map = paw.groups.row_map()
+  local closing = closing_lines(parts, map)
   -- The rows from part `top` down, the line after them, and whether
   -- every row of the parts placed fits.
   local function place(top: integer): {Row}, integer, boolean
@@ -330,7 +331,7 @@ function view:rows_with_lanes(
     local y = ruler_rows
     for index = top, #parts do
       local id = parts[index]
-      local h = view.row_height(id, th)
+      local h = view.row_height(id, th, map)
       if #out > 0 and y + h > bottom then
         break
       end
@@ -408,6 +409,7 @@ end
 --- here, so that rows of other kinds can be added in one place.
 function view:layout(w: integer, h: integer): Layout
   local parts = paw.groups.rows()
+  local map = paw.groups.row_map()
   local header = view.header_width(w)
   -- The part column (paw/partcolumn.tl) at the left of the headers takes
   -- the columns of the parts that the options set (the numbers) from the
@@ -461,7 +463,7 @@ function view:layout(w: integer, h: integer): Layout
   -- row a height of its own.
   if th > 1 and not user_height() then
     for _, id in ipairs(parts) do
-      own = own or (heads.wish(id) or 0) > th
+      own = own or (heads.wish(id, map) or 0) > th
     end
   end
   local L: Layout = {
@@ -480,7 +482,7 @@ function view:layout(w: integer, h: integer): Layout
   local cursor_index = paw.cursor.row() or 1
   -- Parts of heights of their own are placed one by one, as lanes and
   -- the closing lines of subprojects shown in place are.
-  if lane_lines > 0 or own or next(closing_lines(parts)) then
+  if lane_lines > 0 or own or next(closing_lines(parts, map)) then
     L.rows, L.used = self:rows_with_lanes(parts, th, ruler_rows, room, cursor_index)
     return L
   end
@@ -1943,7 +1945,7 @@ local function draw_closing_line(F: Frame, row: Row)
   local g = draw.g
   local headers, lanes = F.headers, F.lanes
   headers:fill(0, row.y, headers.width, 1, g.nest_close, "NestGuide")
-  local nest = paw.nest.get(paw.nest.returns(row.id))
+  local nest = paw.nest.get(paw.nest.returns(row.id, F.map))
   local words = " end of ⧉" .. (nest and nest.name or "?") .. " "
   if api.str_width(words) > headers.width - 2 then
     words = util.fit(words, math.max(1, headers.width - 2))
@@ -2185,6 +2187,7 @@ local function draw_rows(self: Arrange, F: Frame)
             selected = on_part,
             hue = hue,
             x = F.headers_x,
+            map = F.map,
           }
         )
       )
@@ -2454,6 +2457,7 @@ local function draw_master(self: Arrange, F: Frame)
         selected = on_master,
         hue = draw.part_hue(master),
         x = F.headers_x,
+        map = F.map,
       }
     )
   )

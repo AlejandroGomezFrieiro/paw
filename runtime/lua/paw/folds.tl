@@ -319,41 +319,46 @@ local function size(f: Fold): integer
   return n
 end
 
+--- The row map of the window that a view shows (the one being drawn,
+--- else the current one): the kernel finds which folds are closed there.
+local function map_of(win?: Window): types.RowMap, Window
+  local w = paw.scope.window(win)
+  if not w then
+    return nil, nil
+  end
+  return view_state.row_map(w.id), w
+end
+
 --- Whether a fold of parts or a block holds every part of the scope a
 --- window shows, and a block all its time too: then it is open there, as
---- the window shows its inside.
+--- the window shows its inside. The row map of the window tells it.
 local function is_whole_scope(f: Fold, win?: Window): boolean
-  local s = paw.scope.current(win)
-  if not (s and (f.kind == "parts" or is_block(f)) and paw.scope.limits_parts(s)) then
+  if not (f.kind == "parts" or is_block(f)) then
     return false
   end
-  for _, id in ipairs(paw.scope.parts(s)) do
-    if not holds(f, id) then
-      return false
+  local map, w = map_of(win)
+  local at = map and index_of(folds_of(w), f)
+  if not at then
+    return false
+  end
+  for _, whole in ipairs(map.whole) do
+    if whole == at then
+      return true
     end
   end
-  if is_block(f) then
-    local from, to = paw.scope.span(s)
-    return from ~= nil and f.from <= from + 1e-9 and f.to >= to - 1e-9
-  end
-  return true
+  return false
 end
 
 --- The closed fold of parts that the row of a part stands for in a
 --- window (the one a view shows by default), or nil: the part is the
---- first row of that fold.
-function M.row(id: integer, win?: Window): Fold
-  for _, f in ipairs(shown_folds(win)) do
-    if f.kind == "parts" and f.closed and holds(f, id) and not is_whole_scope(f, win) then
-      -- Its first part drawn, in the order of the parts of the scope.
-      for _, other in ipairs(paw.scope.parts(paw.scope.current(win))) do
-        if holds(f, other) then
-          if other == id then
-            return f
-          end
-          break
-        end
-      end
+--- first row of that fold. The row map of the window tells it: `map`,
+--- which a frame reads once and gives to each row, or a map read now.
+function M.row(id: integer, win?: Window, map?: types.RowMap): Fold
+  local w = paw.scope.window(win)
+  map = map or (w and view_state.row_map(w.id))
+  for _, row in ipairs(map and map.fold_rows or {}) do
+    if row.part == id then
+      return folds_of(w)[row.fold]
     end
   end
 end
@@ -394,61 +399,15 @@ end
 --- The closed time folds of a window (the one a view shows by default),
 --- in order of time: the outermost of folds inside each other, and folds
 --- that overlap as one. A fold that holds all the time of the window's
---- scope is open there.
+--- scope is open there. The row map of the window gives them.
 function M.time_spans(win?: Window): {TimeSpan}
-  local w = paw.scope.window(win)
-  if not w then
-    return {}
-  end
+  local map, w = map_of(win)
   local list: {TimeSpan} = {}
-  local function add(f: Fold, from: number, to: number, name: string)
-    if from and to > from then
-      list[#list + 1] = {from = from, to = to, cells = 3, fold = f, label = name .. " ▸ " .. bars(from, to)}
-    end
+  for i, s in ipairs(map and map.time_folds or {}) do
+    local f: Fold = s.fold and folds_of(w)[s.fold] or {kind = "region", id = s.region, closed = true}
+    list[i] = {from = s.from, to = s.to, cells = s.cells, fold = f, label = s.label}
   end
-  if view_state.folds(w.id) then
-    for _, node in ipairs(paw.regions and paw.regions.walk() or {}) do
-      local r = node.region
-      if region_closed(r.id, node.depth, w) then
-        local f = region_entry(folds_of(w), r.id) or {kind = "region", id = r.id, closed = true}
-        add(f, r.beat, r.beat + r.length, f.name or r.name)
-      end
-    end
-  end
-  for _, f in ipairs(folds_of(w)) do
-    if f.kind == "range" and not is_block(f) and f.closed then
-      add(f, f.from, f.to, f.name or "Fold")
-    end
-  end
-  if #list == 0 then
-    return list
-  end
-  local s_from, s_to = paw.scope.span(paw.scope.current(w))
-  table.sort(
-    list,
-    function(a: TimeSpan, b: TimeSpan): boolean
-      if a.from ~= b.from then
-        return a.from < b.from
-      end
-      return a.to > b.to
-    end
-  )
-  local out: {TimeSpan} = {}
-  for _, s in ipairs(list) do
-    local whole = s_from and s.from <= s_from + 1e-9 and s.to >= s_to - 1e-9
-    local last = out[#out]
-    if whole then
-      -- The window shows its inside.
-    elseif last and s.from < last.to - 1e-9 then
-      last.to = math.max(last.to, s.to)
-    else
-      out[#out + 1] = s
-    end
-  end
-  for _, s in ipairs(out) do
-    s.cells = math.max(3, math.min(24, api.str_width(s.label) + 2))
-  end
-  return out
+  return list
 end
 
 --- The closed time fold that a beat is on (`from` up to `to`), in a window.
@@ -465,13 +424,12 @@ end
 --- The closed block folds that a window draws (the one a view shows by
 --- default), in the order they were made: each draws one frame over the
 --- rows of its parts and its time. A block that holds all of the scope
---- the window shows is open there.
+--- the window shows is open there. The row map of the window gives them.
 function M.blocks(win?: Window): {Fold}
+  local map, w = map_of(win)
   local out: {Fold} = {}
-  for _, f in ipairs(shown_folds(win)) do
-    if is_block(f) and f.closed and not is_whole_scope(f, win) then
-      out[#out + 1] = f
-    end
+  for i, b in ipairs(map and map.blocks or {}) do
+    out[i] = folds_of(w)[b.fold]
   end
   return out
 end

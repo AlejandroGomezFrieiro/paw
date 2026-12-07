@@ -22,6 +22,7 @@ use crate::tempo_api::NestTime;
 use paw_scene::cells::text_width;
 
 use command::{CommandRow, Row};
+pub(crate) use status::CursorShown;
 use status::{Bound, Line, Moving, Piece, StatusRow, Values, WindowTime};
 use tabs::TabRow;
 
@@ -124,6 +125,7 @@ pub(crate) struct Now<'a> {
     pub song: &'a TempoMap,
     pub project: &'a crate::model::Project,
     pub now_ms: f64,
+    pub cursor: CursorShown,
 }
 
 impl Now<'_> {
@@ -137,7 +139,7 @@ impl Now<'_> {
             Some(own) => own,
             None => &song,
         };
-        let values = Values { moving: self.moving, time, frame: row.time(), glyphs: row.glyphs(), load };
+        let values = Values { moving: self.moving, time, frame: row.time(), glyphs: row.glyphs(), load, cursor: &self.cursor };
         with(row, &values)
     }
 
