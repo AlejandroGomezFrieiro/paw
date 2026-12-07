@@ -68,19 +68,25 @@ command("zoom", function(ctx)
   local name = paw.ui.focused == "pianoroll" and "note_zoom" or "zoom"
   local arrange = paw.ui.views:get("arrange")
   local roll = paw.ui.views:get("pianoroll")
+  local zoom = paw.option.spec("zoom")
   if name == "note_zoom" and (ctx.args.by or tonumber(ctx.args[1])) then
     roll:set_note_zoom(ctx.args.by and roll:note_zoom() * ctx.args.by or tonumber(ctx.args[1]))
   elseif ctx.args.by then
-    paw.opt[name] = util.clamp(paw.opt[name] * ctx.args.by, 0.125, 64)
+    paw.opt[name] = util.clamp(paw.opt[name] * ctx.args.by, zoom.min, zoom.max)
   elseif tonumber(ctx.args[1]) then
     paw.opt[name] = tonumber(ctx.args[1])
   elseif ctx.args[1] == "fit" and name == "zoom" and arrange.geometry then
     -- The whole song and a bar after it across the timeline.
     local length = api.project_get().length or 0
-    paw.opt.zoom = util.clamp(arrange.geometry.layout.tw / (length + paw.time.bar()), 0.125, 64)
+    paw.opt.zoom = util.clamp(arrange.geometry.layout.tw / (length + paw.time.bar()), zoom.min, zoom.max)
     arrange.scroll = 0
   end
 end, { desc = "Set columns per beat, or scale them, or show the whole song: `zoom 4`, `zoom by=2`, `zoom fit`" })
+command(
+  "scroll",
+  function(ctx) paw.ui.views:get("arrange"):scroll_by((tonumber(ctx.args.by) or 1) * (ctx.count or 1)) end,
+  { desc = "Scroll the arrange view by bars and leave the cursor where it is: `scroll by=-2`" }
+)
 command("grid", function(ctx)
   local note = paw.ui.focused == "pianoroll"
   local name = note and "note_grid" or "grid"

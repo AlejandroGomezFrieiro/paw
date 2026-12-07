@@ -262,6 +262,15 @@ local record kernel
       top: integer
    end
 
+   --- An option of Lua that the kernel keeps got a different value from a
+   --- key that the kernel ran: the same payload as the `option.changed` that
+   --- Lua sends. The horizontal zoom (`zoom`) is the only such option.
+   record OptionChanged is Payload
+      name: string
+      value: number
+      old: number
+   end
+
    --- The open set of the selection of a seat changed, or closed: the
    --- window or the clip of an editor that holds it, its view, its family
    --- (`ranges` or `objects`, none when it closed) and its number of members
@@ -354,6 +363,7 @@ local record kernel
    cursor_moved: events.Event<CursorMoved>
    view_scrolled: events.Event<ViewScrolled>
    selection_changed: events.Event<SelectionChanged>
+   option_changed: events.Event<OptionChanged>
    scope_changed: events.Event<ScopeChanged>
    --- The change list of one delivery, once, before the events by name.
    changes: events.Event<Changes>
@@ -411,6 +421,7 @@ kernel.files_changed = events.event("files.changed")
 kernel.cursor_moved = events.event("cursor.moved")
 kernel.view_scrolled = events.event("view.scrolled")
 kernel.selection_changed = events.event("selection.changed")
+kernel.option_changed = events.event("option.changed")
 kernel.scope_changed = events.event("scope.changed")
 kernel.changes = events.event("changes")
 

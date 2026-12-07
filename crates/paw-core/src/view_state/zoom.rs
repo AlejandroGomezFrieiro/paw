@@ -68,3 +68,40 @@ impl Zooms {
         self.0.clear();
     }
 }
+
+/// The horizontal zoom of a seat: the columns of each beat of the arrange
+/// view (`paw.opt.zoom`). It is always in [`BeatColumns::MIN`] to
+/// [`BeatColumns::MAX`].
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct BeatColumns(f64);
+
+impl BeatColumns {
+    /// The columns of a beat before a change.
+    pub(crate) const DEFAULT: f64 = 2.0;
+    pub(crate) const MIN: f64 = 0.125;
+    pub(crate) const MAX: f64 = 64.0;
+
+    /// `per_beat` columns of a beat, within the range. A value that is no
+    /// number gives the default.
+    pub(crate) fn new(per_beat: f64) -> Self {
+        if per_beat.is_nan() {
+            return Self::default();
+        }
+        Self(per_beat.clamp(Self::MIN, Self::MAX))
+    }
+
+    pub(crate) fn per_beat(self) -> f64 {
+        self.0
+    }
+
+    /// The zoom `by` times wider, within the range (`zoom by=2`).
+    pub(crate) fn times(self, by: f64) -> Self {
+        Self::new(self.0 * by)
+    }
+}
+
+impl Default for BeatColumns {
+    fn default() -> Self {
+        Self(Self::DEFAULT)
+    }
+}

@@ -19,8 +19,8 @@ end
 --- Run a built-in action of paw by the name of its command, `count` times:
 ---   paw.keymap.set("<C-n>", function() paw.action.run("cursor.down", 2) end)
 --- The kernel has `cursor.down`, `cursor.up`, `cursor.first_part`,
---- `cursor.last_part`, `cursor.next_clip`, `cursor.prev_clip`, `jump.back`
---- and `jump.forward`. It runs
+--- `cursor.last_part`, `cursor.next_clip`, `cursor.prev_clip`, `jump.back`,
+--- `jump.forward`, `scroll by=N` and `zoom by=N`. It runs
 --- them when the arrange view is alone on the screen and has the keyboard,
 --- with no fold, no open lane and no bound of time. Any other command, or
 --- another view, runs as `:name` does.

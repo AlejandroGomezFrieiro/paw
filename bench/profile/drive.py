@@ -993,6 +993,7 @@ def scenario_idle(opts, project, armed=False):
 LAYER_KEYS = [
     ("j", b"j", True), ("k", b"k", True), ("w", b"w", True), ("b", b"b", True),
     ("G", b"G", False), ("gg", b"gg", False), ("G again", b"G", False), ("gg again", b"gg", False),
+    ("zl", b"zl", True), ("zh", b"zh", True), ("zi", b"zi", False), ("zo", b"zo", False),
     ("x", b"x", False), ("u", b"u", False), ("dd", b"dd", False), ("u", b"u", False),
     ("open piano roll (CR)", b"\r", False), ("j in roll", b"j", True),
     ("close (Esc, :q)", [ESC, b":q\r"], False),

@@ -1348,6 +1348,7 @@ local record schema
     hint_delay: number
     master: integer
     nest: integer
+    origin: number
     parts: {integer}
     rows: {integer}
     scopes: {string}
