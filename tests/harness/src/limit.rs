@@ -5,7 +5,8 @@
 
 use std::env;
 use std::process::{Child, Command, ExitStatus};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::os::unix::process::CommandExt as _;
+use std::sync::atomic::{AtomicI32, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -93,8 +94,16 @@ impl Budget<'_> {
                     self.limit.as_secs()
                 ));
             }
-            if STOPPED.load(Ordering::SeqCst) {
+            let signal = STOPPED_BY.swap(0, Ordering::SeqCst);
+            if signal != 0 {
                 stop_group(child);
+                // SAFETY: `signal` and `raise` take a signal number that the
+                // handler stored; the default action is restored first, so
+                // the run ends as the sender meant.
+                unsafe {
+                    libc::signal(signal, libc::SIG_DFL);
+                    libc::raise(signal);
+                }
                 return Err("the run was stopped by a signal; paw was stopped".to_owned());
             }
             self.clock.pause();
@@ -127,27 +136,59 @@ pub(crate) fn with_slot<T>(
 /// Kill the process group of `child` (its pid is the group id), then
 /// collect it.
 fn stop_group(child: &mut Child) {
-    let group = format!("-{}", child.id());
-    let _ = Command::new("kill").args(["-KILL", "--", &group]).status();
+    if let Ok(group) = i32::try_from(child.id()) {
+        // SAFETY: `killpg` takes a group id and a signal number, and reads no
+        // memory.
+        unsafe {
+            libc::killpg(group, libc::SIGKILL);
+        }
+    }
     let _ = child.kill();
     let _ = child.wait();
 }
 
-static STOPPED: AtomicBool = AtomicBool::new(false);
+/// The stop signal that this process got, or 0.
+static STOPPED_BY: AtomicI32 = AtomicI32::new(0);
 
-extern "C" fn note_stop(_signal: libc::c_int) {
-    STOPPED.store(true, Ordering::SeqCst);
+/// The signals that end a run: nextest sends TERM at its outer bound and
+/// forwards HUP, INT and QUIT, and a person can stop the run with Ctrl-Z.
+const STOP_SIGNALS: [libc::c_int; 5] = [
+    libc::SIGTERM,
+    libc::SIGINT,
+    libc::SIGHUP,
+    libc::SIGQUIT,
+    libc::SIGTSTP,
+];
+
+extern "C" fn note_stop(signal: libc::c_int) {
+    STOPPED_BY.store(signal, Ordering::SeqCst);
 }
 
-/// A paw has its own process group, so the stop signal of nextest does not
+/// A paw has its own process group, so a stop signal of the run does not
 /// reach it: this process sees the signal, and stops the paw.
 fn watch_stop_signals() {
-    for signal in [libc::SIGTERM, libc::SIGINT] {
+    for signal in STOP_SIGNALS {
         // SAFETY: `note_stop` only stores to an atomic, which is
         // async-signal-safe, and it has the type that `signal` takes.
         unsafe {
             libc::signal(signal, note_stop as extern "C" fn(libc::c_int) as libc::sighandler_t);
         }
+    }
+}
+
+/// Make the kernel kill the process that `command` starts when this
+/// process ends, whatever the way (a SIGKILL too). The paw is the process
+/// itself, for tests/tools/run.sh ends with `exec`.
+pub(crate) fn die_with_parent(command: &mut Command) {
+    // SAFETY: the closure runs in the child before `exec` and calls only
+    // `prctl`, which is async-signal-safe.
+    unsafe {
+        command.pre_exec(|| {
+            if libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL) == -1 {
+                return Err(std::io::Error::last_os_error());
+            }
+            Ok(())
+        });
     }
 }
 
@@ -159,27 +200,38 @@ pub(crate) fn limit_env() -> Result<Duration, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::os::unix::process::CommandExt as _;
-    use std::process::Stdio;
+    use std::io::{BufRead as _, BufReader, Read as _};
+    use std::process::{ChildStdin, Stdio};
     use std::sync::atomic::AtomicU64;
     use std::sync::{Arc, Mutex, mpsc};
 
-    /// A clock that the test moves: `pause` adds `step` to it.
+    /// A clock that the test moves: `pause` adds `step` to it, and lets go
+    /// of the stand-in's input, so that the stand-in ends.
     struct ManualClock {
         ms: AtomicU64,
         step: Duration,
         first_look: Mutex<Option<mpsc::Sender<()>>>,
+        input: Mutex<Option<ChildStdin>>,
     }
 
     impl ManualClock {
         fn new(step: Duration) -> Self {
-            Self { ms: AtomicU64::new(0), step, first_look: Mutex::new(None) }
+            Self {
+                ms: AtomicU64::new(0),
+                step,
+                first_look: Mutex::new(None),
+                input: Mutex::new(None),
+            }
         }
 
         fn tell_first_look(&self) -> mpsc::Receiver<()> {
             let (tell, told) = mpsc::channel();
             *self.first_look.lock().expect("the lock") = Some(tell);
             told
+        }
+
+        fn end_at_first_pause(&self, input: Option<ChildStdin>) {
+            *self.input.lock().expect("the lock") = input;
         }
 
         fn advance(&self, by: Duration) {
@@ -189,15 +241,17 @@ mod tests {
 
     impl Clock for ManualClock {
         fn now(&self) -> Duration {
+            let now = Duration::from_millis(self.ms.load(Ordering::SeqCst));
             if let Some(tell) = self.first_look.lock().expect("the lock").take() {
                 tell.send(()).expect("tell the test");
             }
-            Duration::from_millis(self.ms.load(Ordering::SeqCst))
+            now
         }
 
         fn pause(&self) {
             self.advance(self.step);
-            thread::sleep(Duration::from_millis(1));
+            self.input.lock().expect("the lock").take();
+            thread::yield_now();
         }
     }
 
@@ -205,6 +259,7 @@ mod tests {
         Command::new("sh")
             .args(["-c", script])
             .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
             .process_group(0)
             .spawn()
             .expect("start the stand-in for paw")
@@ -223,7 +278,8 @@ mod tests {
             let clock = Arc::clone(&clock);
             thread::spawn(move || {
                 with_slot(&slots, clock.as_ref(), LIMIT, |budget, timing| {
-                    let mut paw = paw_that("exit 0");
+                    let mut paw = paw_that("cat");
+                    clock.end_at_first_pause(paw.stdin.take());
                     (budget.wait(&mut paw), timing.waited)
                 })
             })
@@ -237,17 +293,22 @@ mod tests {
     }
 
     #[test]
-    fn a_part_that_runs_past_the_limit_after_its_slot_is_stopped() {
+    fn a_part_that_runs_past_the_limit_after_its_slot_is_stopped_with_all_its_processes() {
         let dir = tempfile::tempdir().expect("a scratch folder");
         let slots = Slots::new(dir.path(), 1);
         let clock = ManualClock::new(LIMIT + Duration::from_secs(1));
-        let result = with_slot(&slots, &clock, LIMIT, |budget, _| {
-            let mut paw = paw_that("cat");
-            budget.wait(&mut paw)
+        let (result, mut output) = with_slot(&slots, &clock, LIMIT, |budget, _| {
+            let mut paw = paw_that("sleep 1000 & echo started; wait");
+            let mut output = BufReader::new(paw.stdout.take().expect("the output of the stand-in"));
+            let mut line = String::new();
+            output.read_line(&mut line).expect("the stand-in has started its child");
+            (budget.wait(&mut paw), output)
         })
         .expect("a slot");
         let message = result.expect_err("the part ran past the limit");
         assert!(message.starts_with("TIMEOUT: the part ran 301 s after it had its slot"), "{message}");
+        let mut rest = String::new();
+        output.read_to_string(&mut rest).expect("the output ends when the last process of the group ends");
     }
 
     #[test]

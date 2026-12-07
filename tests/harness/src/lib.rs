@@ -270,7 +270,7 @@ impl Suite {
         budget: &Budget,
     ) -> Result<bool, String> {
         let shown = fs::metadata(error_path(out)).map_or(0, |meta| meta.len());
-        let result = match self.paw(scratch, out, pass, Some(part))?.spawn() {
+        let result = match self.paw(scratch, out, pass, Some(part))?.process_group(0).spawn() {
             Ok(mut child) => budget.wait(&mut child).map(|status| status.success()),
             Err(error) => Err(format!("cannot start paw for {part}: {error}")),
         };
@@ -329,7 +329,7 @@ impl Suite {
             .try_clone_to_owned()
             .map_err(|error| format!("cannot copy the error output: {error}"))?;
         paw_test_support::sealed::seal_terminal(&mut command);
-        command.process_group(0);
+        limit::die_with_parent(&mut command);
         command
             .env_remove("PAW_TEST_LIST")
             .env("PAW_TEST_SCRATCH", scratch)
@@ -384,34 +384,31 @@ fn limited_command(memory_kb: u64) -> Command {
 /// waited for used (`ru_maxrss`). A part runs in a process of its own
 /// (nextest), so this is the peak of its paw.
 fn peak_memory_kb() -> u64 {
-    // SAFETY: `getrusage` writes one `rusage` through the pointer, which is a
-    // zeroed value of the right type that lives for the whole call.
-    let usage = unsafe {
-        let mut usage: libc::rusage = std::mem::zeroed();
-        if libc::getrusage(libc::RUSAGE_CHILDREN, &raw mut usage) != 0 {
-            return 0;
-        }
-        usage
-    };
-    u64::try_from(usage.ru_maxrss).unwrap_or(0)
+    u64::try_from(children_usage().ru_maxrss).unwrap_or(0)
 }
 
 /// The CPU time in ms (user and system) of the paws that this process
 /// waited for.
 fn children_cpu_ms() -> u64 {
-    // SAFETY: `getrusage` writes one `rusage` through the pointer, which is a
-    // zeroed value of the right type that lives for the whole call.
-    let usage = unsafe {
-        let mut usage: libc::rusage = std::mem::zeroed();
-        if libc::getrusage(libc::RUSAGE_CHILDREN, &raw mut usage) != 0 {
-            return 0;
-        }
-        usage
-    };
+    let usage = children_usage();
     let ms = |time: libc::timeval| {
         u64::try_from(time.tv_sec).unwrap_or(0) * 1000 + u64::try_from(time.tv_usec).unwrap_or(0) / 1000
     };
     ms(usage.ru_utime) + ms(usage.ru_stime)
+}
+
+/// What the children that this process waited for used (zeros when the
+/// call fails).
+fn children_usage() -> libc::rusage {
+    // SAFETY: `getrusage` writes one `rusage` through the pointer, which is a
+    // zeroed value of the right type that lives for the whole call.
+    unsafe {
+        let mut usage: libc::rusage = std::mem::zeroed();
+        if libc::getrusage(libc::RUSAGE_CHILDREN, &raw mut usage) != 0 {
+            return std::mem::zeroed();
+        }
+        usage
+    }
 }
 
 /// Whether the output tells that paw could not get memory: the allocator
