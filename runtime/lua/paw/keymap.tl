@@ -36,6 +36,7 @@ local marks = require("paw.keymap.marks")
 local selection = require("paw.selection")
 local messages = require("paw.messages")
 local type contracts = require("paw.contracts")
+local type types = require("paw.types")
 local type partial = require("paw.partial")
 local type LimitModule = require("paw.limit")
 local type SeatsModule = require("paw.seats")
@@ -100,10 +101,16 @@ local record MapOptions
   object: TextObject
 end
 
+--- Who made a mapping: in a scope, the mapping of the user wins over the
+--- mapping of an extension, which wins over the default.
+local type Origin = types.Origin
+
 --- A mapping as `set` keeps it: the options, with the keys split
---- (`keys`), its one mode, its scope (a view, or "global") and `norepeat`
---- for `repeatable = false`.
+--- (`keys`), its one mode, its scope (a view, or "global"), `norepeat`
+--- for `repeatable = false`, its number in the kernel and its origin.
 local record Map
+  id: integer
+  origin: Origin
   lhs: string
   keys: {string}
   rhs: Rhs
@@ -181,16 +188,6 @@ end
 local record UserState
   search: string
   registers: {string: registers.Register}
-end
-
---- The mappings of one mode and one scope: by their joined keys, and the
---- prefixes of them, so that `lookup` needs no walk of the mappings.
-local record MapTable
-  by_keys: {string: Map}
-  --- A prefix of keys -> how many mappings are longer and start with it.
-  longer: {string: integer}
-  --- The joined keys of a mapping -> the prefixes counted for it in `longer`.
-  prefixes: {string: {string}}
 end
 
 --- An operator that waits for a motion or a text object.
@@ -380,7 +377,7 @@ local record M
   recording: function(): string
   play: function(name: string, n?: integer)
   macro: function(name: string): string, string
-  push_jump: function()
+  push_jump: function(from?: marks.Place)
   jump: function(n: integer)
   change: function(n: integer)
   changes: function(view?: string): marks.Places
@@ -416,10 +413,6 @@ M.goto_mark, M.set_auto, M.auto = marks.goto_mark, marks.set_auto, marks.auto
 M.shada_project, M.shada_set_project = marks.shada_project, marks.shada_set_project
 
 local opt = options.opt
-local maps: {Mode: {string: MapTable}} = {} -- mode -> scope -> the mappings
--- scope -> keys -> name of a prefix that only leads to more keys: what
--- the hints read, made from `M.group_registry`.
-local groups: {string: {string: string}} = {}
 
 -- Each seat's own: two people can be half way through two commands, in
 -- two modes. (The registers and the marks keep theirs in their modules.)
@@ -501,20 +494,24 @@ function M.expand(lhs: string): string
   )
 end
 
---- Split `gg<C-x>` into { "g", "g", "<C-x>" }, and expand `<leader>` and `<localleader>`.
-function M.parse(lhs: string): {string}
+--- Split `gg<C-x>` into { "g", "g", "<C-x>" }.
+local function split(text: string): {string}
   local keys: {string} = {}
-  local expanded = M.expand(lhs)
   local pos = 1
-  while pos <= #expanded do
+  while pos <= #text do
     -- A key with modifiers may be a punctuation mark: `<C-]>`.
-    local special = expanded:match("^<[%w%-]+>", pos) or expanded:match("^<[%a%-]-%a%-[^%w%s>]>", pos)
-    local key = special or expanded:match("^[%z\1-\127\194-\244][\128-\191]*", pos)
+    local special = text:match("^<[%w%-]+>", pos) or text:match("^<[%a%-]-%a%-[^%w%s>]>", pos)
+    local key = special or text:match("^[%z\1-\127\194-\244][\128-\191]*", pos)
     -- A space is the Space key, as the keyboard sends it: `paw.keymap.set(" z", ...)`.
     keys[#keys + 1] = key == " " and "<Space>" or key
     pos = pos + #key
   end
   return keys
+end
+
+--- Split `gg<C-x>` into { "g", "g", "<C-x>" }, and expand `<leader>` and `<localleader>`.
+function M.parse(lhs: string): {string}
+  return split(M.expand(lhs))
 end
 
 local key_names: {string: string} = {
@@ -576,63 +573,113 @@ end
 
 -- The mapping table -------------------------------------------------------------
 
---- The mappings of `mode` in `scope`, made when `make` is true.
-local function table_of(mode: Mode, scope: string, make?: boolean): MapTable
-  local by_scope = maps[mode]
-  if not by_scope then
-    if not make then
-      return nil
+--- The mappings that the kernel has, by their numbers. The kernel keeps
+--- the keys of each mapping, its mode, its scope and its origin, and finds
+--- the mapping of typed keys (crates/paw-core/src/keymap.rs): in a scope,
+--- the mapping of the user wins over the mapping of an extension, which
+--- wins over the default.
+local by_id: {integer: Map} = {}
+local last_id = 0
+--- Goes up at each change of the mappings or the leaders: the lists made
+--- from the kernel's (`maps_of`, `M.groups`) stay until it moves.
+local revision = 0
+local listed: {string: {Map}} = {}
+local listed_at = -1
+local groups_of: {string: {string: string}}
+local groups_at = -1
+
+--- The origin of a mapping with no extension: the defaults while the
+--- runtime starts (`defaults_done`), then the user's. `classic` makes
+--- defaults at any time.
+local origin_now: Origin = "default"
+local forced_origin: Origin
+
+--- `mode` as the kernel names it.
+local function kernel_mode(mode: string): types.Mode
+  return mode as types.Mode
+end
+
+--- The keys of `lhs` as written: a key each, with `<leader>` and
+--- `<localleader>` as they are, which the kernel writes as the keys that
+--- the options name.
+local function written(lhs: string): {string}
+  return split(lhs)
+end
+
+--- The command line that the kernel can run for `map` with no call into
+--- Lua: a command with no key to wait for, which `.` and a count treat as
+--- any key.
+local function plain_command(map: Map): string
+  local rhs = map.rhs
+  if not (rhs is string) or map.char or map.nowait or map.record or map.operator or map.object then
+    return nil
+  end
+  if map.role == "second+" or map.role == "second-" then
+    return nil
+  end
+  return rhs
+end
+
+--- Give the kernel the mapping of each origin at `key` of `M.mappings`:
+--- the one nearest the top of the entries of its origin.
+local function sync(key: string)
+  local mode, scope, lhs = key:match("^(%S+) (%S+) (.*)$")
+  local keys = written(lhs)
+  local given: {Origin: boolean} = {}
+  for _, map in ipairs(M.mappings:stack(key)) do
+    if not given[map.origin] then
+      given[map.origin] = true
+      by_id[map.id] = map
+      if map.lhs:lower():find("leader>", 1, true) then
+        map.keys = M.parse(map.lhs)
+      end
+      local log = not map.norepeat and "key " .. M.human(map.lhs) .. (map.desc and " (" .. map.desc .. ")" or "") or nil
+      api.keymap_put(
+        kernel_mode(mode),
+        scope,
+        map.origin,
+        {id = map.id, keys = keys, command = plain_command(map), jump = map.jump, desc = map.desc, log = log}
+      )
     end
-    by_scope = {}
-    maps[mode] = by_scope
   end
-  local t = by_scope[scope]
-  if not t and make then
-    t = {by_keys = {}, longer = {}, prefixes = {}}
-    by_scope[scope] = t
+  for _, origin in ipairs({"default", "extension", "user"} as {Origin}) do
+    if not given[origin] then
+      api.keymap_remove(kernel_mode(mode), scope, origin, keys)
+    end
   end
-  return t
+  revision = revision + 1
 end
 
 --- The mapping of `mode` in `scope` with the joined keys `keys`, if any.
 local function mapped(mode: Mode, scope: string, keys: string): Map
-  local t = table_of(mode, scope)
-  return t and t.by_keys[keys]
+  local id = api.keymap_get(kernel_mode(mode), scope, keys)
+  return id and by_id[id]
 end
 
---- Put `map` under the joined keys `keys` of `mode` in `scope`, or remove
---- what is there with nil. Each change of the mappings goes through here,
---- so that the prefixes of `lookup` stay true.
-local function store(mode: Mode, scope: string, keys: string, map: Map)
-  local t = table_of(mode, scope, true)
-  -- The prefixes of the mapping that goes away.
-  for _, prefix in ipairs(t.prefixes[keys] or {}) do
-    local n = t.longer[prefix] - 1
-    t.longer[prefix] = n > 0 and n or nil
+--- The mappings of `mode` in `scope` that win in their place, in no order.
+--- The list stays until the mappings change: do not change it.
+local function maps_of(mode: Mode, scope: string): {Map}
+  if listed_at ~= revision then
+    listed, listed_at = {}, revision
   end
-  t.prefixes[keys] = nil
-  t.by_keys[keys] = map
-  if not map then
-    return
+  local name = (mode as string) .. " " .. scope
+  local list = listed[name]
+  if not list then
+    list = {}
+    for _, id in ipairs(api.keymap_ids(kernel_mode(mode), scope)) do
+      list[#list + 1] = by_id[id]
+    end
+    listed[name] = list
   end
-  -- Each prefix of the new mapping's keys, at the boundaries of keys.
-  local list: {string} = {}
-  local prefix = ""
-  for i = 1, #map.keys - 1 do
-    prefix = prefix .. map.keys[i]
-    list[i] = prefix
-    t.longer[prefix] = (t.longer[prefix] or 0) + 1
-  end
-  t.prefixes[keys] = list
+  return list
 end
 
 --- Call `fn(map, mode, scope)` for each mapping, in no order.
 local function each_map(fn: EachMap)
-  for mode, by_scope in pairs(maps) do
-    for scope, t in pairs(by_scope) do
-      for keys, map in pairs(t.by_keys) do
-        fn(map, mode, scope, keys)
-      end
+  for _, id in ipairs(api.keymap_ids()) do
+    local map = by_id[id]
+    if map then
+      fn(map, map.mode, map.scope, table.concat(map.keys))
     end
   end
 end
@@ -642,9 +689,6 @@ local function key_of(map: Map): string
   return (map.mode as string) .. " " .. map.scope .. " " .. map.lhs
 end
 
--- A mapping on top in `M.mappings` is in the table of its mode and scope.
--- A mapping that goes takes its keys with it, and the one below it (if
--- any) comes back.
 M.mappings = registry.new(
   "keys",
   "keys",
@@ -652,40 +696,37 @@ M.mappings = registry.new(
     label = function(_: string, map: Map): string
       return map.lhs .. " (" .. (map.mode as string) .. (map.scope ~= "global" and ", " .. map.scope or "") .. ")"
     end,
-    changed = function(_: string, map: Map, old: Map)
+    changed = function(key: string, _: Map, old: Map)
       if old then
-        local keys = table.concat(old.keys)
-        if mapped(old.mode, old.scope, keys) == old then
-          store(old.mode, old.scope, keys, nil)
-        end
+        by_id[old.id] = nil
       end
-      if map then
-        -- A mapping that comes back from below another one kept the keys
-        -- of the leader of then.
-        if old and map.lhs:lower():find("leader>", 1, true) then
-          map.keys = M.parse(map.lhs)
-        end
-        store(map.mode, map.scope, table.concat(map.keys), map)
-      end
+      sync(key)
     end,
   }
 )
 
--- A name of a prefix on top in `M.group_registry` is in `groups`.
+--- Remove `map` from `M.mappings`, on top or below another mapping.
+local function drop(map: Map)
+  local key = key_of(map)
+  M.mappings:remove_value(key, map)
+  by_id[map.id] = nil
+  sync(key)
+end
+
 M.group_registry = registry.new(
   "key_groups",
   "key groups",
   {
     label = function(_: string, g: LeaderGroup): string return g.prefix end,
     changed = function(_: string, g: LeaderGroup, old: LeaderGroup)
-      if old and groups[old.scope] and groups[old.scope][old.keys] == old.name then
-        groups[old.scope][old.keys] = nil
+      if old then
+        api.keymap_group(old.scope, written(old.prefix), nil)
       end
       if g then
         g.keys = table.concat(M.parse(g.prefix))
-        groups[g.scope] = groups[g.scope] or {}
-        groups[g.scope][g.keys] = g.name
+        api.keymap_group(g.scope, written(g.prefix), g.name)
       end
+      revision = revision + 1
     end,
   }
 )
@@ -713,10 +754,15 @@ end
 local function define(lhs: string, rhs: Rhs, opts: MapOptions, modes: {Mode}, operator: Operator, object: TextObject)
   local scope = opts.view or "global"
   local keys = M.parse(lhs)
+  local ext = opts.ext or paw.commands.owner()
+  local origin: Origin = forced_origin or (ext and "extension") or origin_now
   for _, mode in ipairs(modes) do
+    last_id = last_id + 1
     M.mappings:put(
       (mode as string) .. " " .. scope .. " " .. lhs,
       {
+        id = last_id,
+        origin = origin,
         lhs = lhs,
         keys = keys,
         rhs = rhs,
@@ -738,7 +784,7 @@ local function define(lhs: string, rhs: Rhs, opts: MapOptions, modes: {Mode}, op
         order = opts.order,
         count = opts.count,
         each = opts.each,
-        ext = opts.ext or paw.commands.owner(),
+        ext = ext,
         operator = operator,
         object = object,
       }
@@ -809,7 +855,7 @@ function M.del(lhs: string, opts?: MapOptions)
   local mode = (opts.mode or "n") as Mode
   local map = mapped(mode, opts.view or "global", table.concat(M.parse(lhs)))
   if map then
-    M.mappings:remove(key_of(map))
+    drop(map)
   end
 end
 
@@ -830,7 +876,7 @@ function M.put(mode: Mode, scope: string, keys: string, map: Map)
   end
   local was = mapped(mode, scope, keys)
   if was then
-    M.mappings:remove(key_of(was))
+    drop(was)
   end
 end
 
@@ -851,7 +897,9 @@ local function apply(entry: Classic)
     end
   end
   if rhs ~= false then
+    forced_origin = "default"
     M.set(entry.lhs, rhs as Rhs, opts)
+    forced_origin = nil
   end
 end
 
@@ -900,7 +948,10 @@ events.on(
 
 --- The names given to prefixes with `group`: scope -> keys -> name.
 function M.groups(): {string: {string: string}}
-  return groups
+  if groups_at ~= revision then
+    groups_of, groups_at = api.keymap_groups(), revision
+  end
+  return groups_of
 end
 
 -- What `list` sorts each mapping by, made once for each: the status line
@@ -920,12 +971,11 @@ local function by_keys(a: Map, b: Map): boolean
 end
 
 --- The mappings of `mode` in a view, then the global ones.
-local function scope_tables(mode: Mode, view: string): {MapTable}
-  local out: {MapTable} = {}
+local function scope_lists(mode: Mode, view: string): {{Map}}
+  local out: {{Map}} = {}
   for _, scope in ipairs({view or false, "global"} as {string}) do
-    local t = scope and table_of(mode, scope)
-    if t then
-      out[#out + 1] = t
+    if scope then
+      out[#out + 1] = maps_of(mode, scope)
     end
   end
   return out
@@ -934,9 +984,9 @@ end
 --- The first mapping of `mode` (in `view`, then global) that `test(map)`
 --- is true for, in the order of `list`, with no list made and sorted.
 function M.first(mode: Mode, test: MapTest, view?: string): Map
-  for _, t in ipairs(scope_tables(mode, view)) do
+  for _, maps in ipairs(scope_lists(mode, view)) do
     local best: Map
-    for _, map in pairs(t.by_keys) do
+    for _, map in ipairs(maps) do
       if test(map) and (not best or by_keys(map, best)) then
         best = map
       end
@@ -950,9 +1000,9 @@ end
 --- Mappings that apply in `mode` for `view`, the view's own first.
 function M.list(mode: Mode, view?: string): {Map}
   local out: {Map} = {}
-  for _, t in ipairs(scope_tables(mode, view)) do
+  for _, maps in ipairs(scope_lists(mode, view)) do
     local list: {Map} = {}
-    for _, map in pairs(t.by_keys) do
+    for _, map in ipairs(maps) do
       list[#list + 1] = map
     end
     table.sort(list, by_keys)
@@ -1027,8 +1077,7 @@ function M.all(view: string): {KeyAll}
     for i = 1, #sub - 2 do
       for _, mode in ipairs({"n", "x", "i"} as {Mode}) do
         local list: {Map} = {}
-        local t = table_of(mode, sub[i])
-        for _, map in pairs(t and t.by_keys or {}) do
+        for _, map in ipairs(maps_of(mode, sub[i])) do
           list[#list + 1] = map
         end
         table.sort(list, function(a: Map, b: Map): boolean return a.lhs:lower() .. a.lhs < b.lhs:lower() .. b.lhs end)
@@ -1595,18 +1644,11 @@ local function run(map: Map, char?: string)
   exec(map, ctx)
 end
 
---- The mapping for exactly `seq`, and whether a longer mapping starts with it.
+--- The mapping for exactly `seq`, and whether a longer mapping starts with
+--- it: the kernel finds it in the scopes of `M.scopes`.
 local function lookup(seq: string): Map, boolean
-  local exact: Map
-  local longer = false
-  for _, scope in ipairs(M.scopes()) do
-    local t = table_of(M.mode, scope)
-    if t then
-      exact = exact or t.by_keys[seq]
-      longer = longer or t.longer[seq] ~= nil
-    end
-  end
-  return exact, longer
+  local id, longer = api.keymap_lookup(kernel_mode(M.mode), M.scopes(), seq)
+  return id and by_id[id], longer
 end
 
 -- Escape cancels and stays, in every view, as in Vim: a Vim hand presses it
@@ -1666,6 +1708,8 @@ local function held(key: string): boolean
   end
   return false
 end
+
+local kernel_typing: function(): types.Typing
 
 local function idle(): boolean
   return M.mode == "n"
@@ -2020,6 +2064,25 @@ end
 
 local next_key: {function()} = {}
 
+--- Go on from the keys that wait in the kernel: a count and the keys of a
+--- mapping that waits, which the kernel took (crates/paw-core/src/keymap/seats.rs).
+local function adopt_typing()
+  local typed = api.keymap_typing_take()
+  if not typed then
+    return
+  end
+  pending, count, hint_at = typed.keys, typed.count, typed.hint_at
+  command.keys, command.edits, command.texts = {}, edits(), text_changes
+  if count then
+    for digit in tostring(count):gmatch("%d") do
+      command.keys[#command.keys + 1] = digit
+    end
+  end
+  for _, typed_key in ipairs(pending) do
+    command.keys[#command.keys + 1] = typed_key
+  end
+end
+
 --- Run `fn` once, before the next key is handled: for what waits until the
 --- person is back at the keyboard (a file changed outside paw).
 function M.on_next_key(fn: function())
@@ -2031,11 +2094,27 @@ function M.on_next_key(fn: function())
   next_key[#next_key + 1] = fn
 end
 
+--- The modal view that takes the next key with nothing before it: no
+--- prompt, no function that waits for the next key, and no macro that
+--- records. Nil when something else takes the key first. The kernel reads
+--- the keys of a picker while it is the picker's view.
+function M.reader(): string
+  if paw.ui.grabber or #next_key > 0 or registers.recording() then
+    return nil
+  end
+  local name = paw.ui.focused
+  local view = paw.ui.views:get(name)
+  return view and view.modal and name or nil
+end
+
 --- Handle one key as if the user typed it. The kernel calls this. Scripts use `feed`.
 function M.dispatch(key: string)
+  local outer = depth == 0
+  if outer then
+    adopt_typing()
+  end
   -- What the frame after a key that only waits must draw: what the screen
   -- showed and was asked for before it (`lines_show_waiting`).
-  local outer = depth == 0
   local redraws, mode_before = api.ui_redraws(), M.mode
   local hint_up = hint_at ~= nil and api.now() >= hint_at
   if outer then
@@ -2109,6 +2188,9 @@ function M.dispatch(key: string)
   end
   if outer and paw.editor then
     paw.editor.follow()
+  end
+  if outer and M.mode == "x" then
+    selection.follow()
   end
   finish_command()
 end
@@ -2355,6 +2437,10 @@ end
 
 --- The keys typed for a command that is not complete, for display: `"a2d3`.
 function M.pending(): string
+  local waiting = kernel_typing()
+  if waiting then
+    return (waiting.count and tostring(waiting.count) or "") .. table.concat(waiting.keys)
+  end
   local out = ""
   if op then
     out = (op.register and '"' .. op.register or "") .. (op.count and tostring(op.count) or "") .. op.map.lhs
@@ -2364,6 +2450,7 @@ end
 
 --- The name given to a prefix with `group`, if any.
 function M.group_name(keys: string): string
+  local groups = M.groups()
   for _, scope in ipairs(M.scopes()) do
     local name = groups[scope] and groups[scope][keys]
     if name then
@@ -2380,8 +2467,7 @@ local function insert_hints(): {Hint}, string
     return nil
   end
   local shown: {Map} = {}
-  local t = table_of("i", paw.ui.focused)
-  for _, map in pairs(t and t.by_keys or {}) do
+  for _, map in ipairs(maps_of("i", paw.ui.focused)) do
     if map.hint ~= false then
       shown[#shown + 1] = map
     end
@@ -2411,19 +2497,24 @@ function M.hints(): {Hint}, string
   if M.mode == "i" and #pending == 0 and not op then
     return insert_hints()
   end
-  if not hint_at or api.now() < hint_at then
+  local keys, at = pending, hint_at
+  local waiting = kernel_typing()
+  if waiting then
+    keys, at = waiting.keys, waiting.hint_at
+  end
+  if not at or api.now() < at then
     return nil
   end
-  local seq = table.concat(pending)
+  local seq = table.concat(keys)
   local found: {string: Hint} = {}
   for _, scope in ipairs(M.scopes()) do
-    local t = table_of(M.mode, scope)
-    for lhs, map in pairs(t and t.by_keys or {}) do
+    for _, map in ipairs(maps_of(M.mode, scope)) do
+      local lhs = table.concat(map.keys)
       if #lhs > #seq and lhs:sub(1, #seq) == seq then
-        local key = map.keys[#pending + 1]
+        local key = map.keys[#keys + 1]
         local entry = found[key] or {key = key, more = 0}
         found[key] = entry
-        if #map.keys == #pending + 1 then
+        if #map.keys == #keys + 1 then
           local rhs = map.rhs
           entry.desc = entry.desc or map.desc or (rhs is string and rhs) or ""
         else
@@ -2461,6 +2552,12 @@ events.on(
   end
 )
 
+--- Give the kernel the keys of the leaders that the options name.
+local function send_leaders()
+  api.keymap_leaders(M.parse("<leader>"), M.parse("<localleader>"))
+end
+send_leaders()
+
 -- A leader set in init.lua or with `:set` moves every key on it, the
 -- keys mapped before too: `paw.opt.leader = ","` puts the mixer on `,m`.
 events.on(
@@ -2469,41 +2566,50 @@ events.on(
     if e.name ~= "leader" and e.name ~= "localleader" then
       return
     end
-    local record Moved
-      map: Map
-      keys: string
-    end
-    local moved: {Moved} = {}
-    each_map(
-      function(map: Map, _: Mode, _: string, keys: string)
-        if map.lhs:lower():find("leader>", 1, true) then
-          moved[#moved + 1] = {map = map, keys = keys}
-        end
+    send_leaders()
+    for _, map in pairs(by_id) do
+      if map.lhs:lower():find("leader>", 1, true) then
+        map.keys = M.parse(map.lhs)
       end
-    )
-    for _, m in ipairs(moved) do
-      store(m.map.mode, m.map.scope, m.keys, nil)
     end
-    for _, m in ipairs(moved) do
-      m.map.keys = M.parse(m.map.lhs)
-      store(m.map.mode, m.map.scope, table.concat(m.map.keys), m.map)
-    end
-    local leader_groups: {LeaderGroup} = {}
     for _, g in pairs(M.group_registry:entries()) do
-      if g.prefix:lower():find("leader>", 1, true) then
-        leader_groups[#leader_groups + 1] = g
-        if groups[g.scope][g.keys] == g.name then
-          groups[g.scope][g.keys] = nil
-        end
-      end
-    end
-    for _, g in ipairs(leader_groups) do
       g.keys = table.concat(M.parse(g.prefix))
-      groups[g.scope][g.keys] = g.name
     end
+    revision = revision + 1
     reset()
   end
 )
+
+--- True when the kernel can take the next key of the seat: normal mode,
+--- nothing half typed or waited for here, no macro that records, no key
+--- that ran at once and waits for a longer one, and nothing that runs
+--- after the next key (paw/keymap/native.tl reads it).
+function M.kernel_may_take(): boolean
+  return idle()
+    and depth == 0
+    and not eager
+    and not after
+    and #next_key == 0
+    and not registers.recording()
+    and not insert_held
+    and not insert_once
+end
+
+--- Paw has made its own keys: a key mapped from now on with no extension
+--- is the user's, and wins over an extension's and a default (paw/init.lua
+--- calls it before it loads the extensions and the configuration).
+function M.defaults_done()
+  origin_now = "user"
+end
+
+--- The keys that wait in the kernel, when nothing waits here
+--- (crates/paw-core/src/keymap/seats.rs).
+kernel_typing = function(): types.Typing
+  if #pending > 0 or count or register or op then
+    return nil
+  end
+  return api.keymap_typing()
+end
 
 -- A seat that closes leaves no key waiting to run in it.
 events.on(events.event("seat.closing") as events.Event<events.Payload>, function() reset() end)

@@ -18,7 +18,7 @@ local record M
   type Autos = Autos
   on_jump: function()
   grid: function(): contracts.Grid
-  push_jump: function()
+  push_jump: function(from?: Place)
   jump: function(n: integer)
   push_change: function()
   change: function(n: integer)

@@ -129,7 +129,7 @@ paw also records what the extension registers later, from a command, a handler o
 
 `:extensions` lists what an extension owns, and `paw.ext.unload` and `paw.ext.provides(name)` use the same record. A command or a key tells its owner (`spec.ext`, `map.ext`), and `:help` uses this.
 
-Two extensions can map the same key in the same view, or define the same command, and then the extension that loads last wins. `:checkhealth extensions` gives a warning for each such entry. To choose the other one, load the extensions in the other order, or map the key again in `init.lua`.
+Two extensions can map the same key in the same view, or define the same command, and then the extension that loads last wins. `:checkhealth extensions` gives a warning for each such entry. To choose the other one, load the extensions in the other order, or map the key again in `init.lua`: your own mapping wins over the mapping of any extension, also one that loads after `init.lua`.
 
 An extension can also map a key of the core again. When the new mapping has a different description, `:checkhealth extensions` gives a warning, because a key has the same meaning in every view. A mapping that keeps the description gives no warning, for example when it adds to the action of the core, such as Enter on a vocal part.
 

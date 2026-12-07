@@ -238,14 +238,26 @@ fn view_snapshot(lua: &Lua, sh: &Shared, name: &str, width: u16, height: u16) ->
     }))
 }
 
+/// Ask for a whole frame of the screen (`paw.api.ui_redraw`).
+pub(crate) fn ask_redraw(sh: &Shared) {
+    sh.screen.dirty.set(true);
+    sh.screen.redraws.set(sh.screen.redraws.get() + 1);
+}
+
+/// Ask for a frame of the live parts and the lines only (`paw.api.ui_redraw_line`).
+pub(crate) fn ask_redraw_line(sh: &Shared) {
+    sh.screen.live_dirty.set(true);
+    sh.screen.redraws.set(sh.screen.redraws.get() + 1);
+    sh.screen.line_redraws.set(sh.screen.line_redraws.get() + 1);
+}
+
 #[expect(clippy::too_many_lines, reason = "one registration for each Lua function of the table, in a list")]
 pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Result<()> {
     define! { lua, api, shared;
         // --- screen ---
         // @return nil
         fn ui_redraw(_, sh, () => ()) {
-            sh.screen.dirty.set(true);
-            sh.screen.redraws.set(sh.screen.redraws.get() + 1);
+            ask_redraw(&sh);
             Ok(())
         }
         // @return integer
@@ -280,9 +292,7 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
         // the views under it are not drawn again.
         // @return nil
         fn ui_redraw_line(_, sh, () => ()) {
-            sh.screen.live_dirty.set(true);
-            sh.screen.redraws.set(sh.screen.redraws.get() + 1);
-            sh.screen.line_redraws.set(sh.screen.line_redraws.get() + 1);
+            ask_redraw_line(&sh);
             Ok(())
         }
         // How many of the redraws (`ui_redraws`) were `ui_redraw_line`.

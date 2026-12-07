@@ -262,6 +262,19 @@ local record kernel
       top: integer
    end
 
+   --- The open set of the selection of a seat changed, or closed: the
+   --- window or the clip of an editor that holds it, its view, its family
+   --- (`ranges` or `objects`, none when it closed) and its number of members
+   --- (0 when it closed). `paw.selection.get()` gives the members.
+   record SelectionChanged is Payload
+      seat: integer
+      window: integer
+      clip: integer
+      view: string
+      family: string
+      count: integer
+   end
+
    --- A window of a seat shows another scope (`paw.scope`), or the whole
    --- song. `levels` is the scope stack of the window, outermost first, and
    --- empty for the song. `group` is the innermost level of kind group, if any.
@@ -330,6 +343,7 @@ local record kernel
    files_changed: events.Event<FilesChanged>
    cursor_moved: events.Event<CursorMoved>
    view_scrolled: events.Event<ViewScrolled>
+   selection_changed: events.Event<SelectionChanged>
    scope_changed: events.Event<ScopeChanged>
 end
 
@@ -384,6 +398,7 @@ kernel.proc_output = events.event("proc.output")
 kernel.files_changed = events.event("files.changed")
 kernel.cursor_moved = events.event("cursor.moved")
 kernel.view_scrolled = events.event("view.scrolled")
+kernel.selection_changed = events.event("selection.changed")
 kernel.scope_changed = events.event("scope.changed")
 
 return kernel

@@ -30,6 +30,16 @@ local record schema
     "off"
   end
 
+  --- The name of an automatic mark.
+  enum AutoName
+    "["
+    "]"
+    "<"
+    ">"
+    "^"
+    "\""
+  end
+
   --- A row that the kernel draws.
   enum Bar
     "status"
@@ -102,6 +112,14 @@ local record schema
   enum EditorState
     "open"
     "closed"
+  end
+
+  --- The shape of the range that grows: `v` a stretch of time, `V` whole
+  --- rows, `b` a rectangle.
+  enum GrowShape
+    "v"
+    "V"
+    "b"
   end
 
   --- The kind of a chord, by the name that paw gives it.
@@ -188,6 +206,14 @@ local record schema
     "over"
   end
 
+  --- The shape of a range: `char` a stretch of time on rows, `line` whole
+  --- rows, `block` a rectangle.
+  enum MemberShape
+    "char"
+    "line"
+    "block"
+  end
+
   --- What a MIDI output sends where the port takes no MIDI 2.0 (see
   --- `paw_types::midi_form`).
   enum MidiOutForm
@@ -195,6 +221,15 @@ local record schema
     "plain"
     "mpe"
     "cc14"
+  end
+
+  --- A mode of the keymap.
+  enum Mode
+    "n"
+    "x"
+    "o"
+    "i"
+    "c"
   end
 
   enum NestMeterMode
@@ -205,6 +240,14 @@ local record schema
   enum NestTempoMode
     "follow"
     "own"
+  end
+
+  --- Who made a binding. A binding of a higher origin wins over a binding
+  --- of a lower origin with the same keys, mode and scope.
+  enum Origin
+    "default"
+    "extension"
+    "user"
   end
 
   --- What kind of value a parameter takes.
@@ -223,6 +266,26 @@ local record schema
     "string"
     "array"
     "source"
+  end
+
+  --- What a key changed in a picker.
+  enum PickChanged
+    "nothing"
+    "list"
+    "query"
+  end
+
+  --- How a query is read.
+  enum PickMode
+    "fuzzy"
+    "exact"
+    "regex"
+  end
+
+  --- Who ranks the lines of a picker.
+  enum PickRanker
+    "kernel"
+    "lua"
   end
 
   --- What a preview does now.
@@ -253,6 +316,12 @@ local record schema
     "beat"
   end
 
+  --- What made a region: visual mode, or a text object.
+  enum RegionMade
+    "selection"
+    "object"
+  end
+
   --- The role of a head node: what its part is for in the mix.
   enum Role
     "master"
@@ -278,6 +347,12 @@ local record schema
     "region"
     "range"
     "nest"
+  end
+
+  --- What a set holds: stretches of time and rows, or things of one kind.
+  enum SelectionFamily
+    "ranges"
+    "objects"
   end
 
   --- How an audio clip is stretched.
@@ -398,6 +473,22 @@ local record schema
     values: {number}
   end
 
+  --- An automatic mark of a timeline: the subproject (none for the song),
+  --- the name and the place.
+  record AutoMark
+    beat: number
+    name: AutoName
+    nest: integer
+    part: integer
+  end
+
+  --- Where an automatic mark is: a beat, and the part of the cursor when it
+  --- was set.
+  record AutoPlace
+    beat: number
+    part: integer
+  end
+
   --- One bake, as `paw.api.bakes_list` gives it.
   record Bake
     error: string
@@ -414,6 +505,25 @@ local record schema
     what: string
     --- `playing`, `visible`, `export` or `background`.
     why: base.BakeWhy
+  end
+
+  --- What the kernel keeps of a binding.
+  record Binding
+    --- The command line that the binding runs, when it is a plain command
+    --- with no key to wait for: the kernel runs it when it is a built-in
+    --- action.
+    command: string
+    --- The name of the undo step that the binding makes.
+    desc: string
+    --- The number of the mapping in Lua.
+    id: integer
+    --- The cursor goes on the jump list before the binding runs.
+    jump: boolean
+    --- The keys as written: a key each, or `<leader>` or `<localleader>`.
+    keys: {string}
+    --- The line of the log for the key. A binding with no line (one that
+    --- `.` does not repeat) leaves the name of the undo step as it is.
+    log: string
   end
 
   --- A value that the kernel reads on each frame and formats itself.
@@ -1206,6 +1316,19 @@ local record schema
     to: WireEnd
   end
 
+  --- An area of the grid of a view: rows `r0` to `r1`, columns `c0` to `c1`
+  --- (`c1` not included). A view that places a thing on rows only gives no
+  --- columns.
+  record GridRegion
+    c0: number
+    c1: number
+    kind: MemberShape
+    made: RegionMade
+    r0: number
+    r1: number
+    view: string
+  end
+
   --- A chord that sounds: pitch classes 0 to 11.
   record HarmonyChord
     at: number
@@ -1327,6 +1450,8 @@ local record schema
     mouse: integer
     --- Text pasted into a terminal.
     paste: integer
+    --- The selection of a picker that hears its moves went to another line, on a key that the kernel read.
+    pick_moved: integer
     --- A whole frame of the screen.
     render: integer
     --- A frame of only the live parts of the screen.
@@ -1659,6 +1784,14 @@ local record schema
     missing: {string}
   end
 
+  --- A change of the members of a set: from the member at `at` (from 1),
+  --- `remove` members go, and the members `insert` take their place.
+  record MemberSplice
+    at: integer
+    insert: {SelectionMember}
+    remove: integer
+  end
+
   --- A message: its text, its level, when it came (`paw.api.now`, in
   --- milliseconds) and its number, which counts from 1 and only goes up.
   record Message
@@ -1737,12 +1870,48 @@ local record schema
     to: number
   end
 
+  --- An event of the mouse that `input_keys` types, as the terminal sends it.
+  record MouseInput
+    --- "left", "middle" or "right", or "" for a move or a scroll.
+    button: string
+    --- "down", "up", "drag", "move", "scroll_up", "scroll_down",
+    --- "scroll_left" or "scroll_right".
+    kind: string
+    --- The modifiers held: "C", "A" and "S", in that order.
+    mods: string
+    --- The column of the cell.
+    x: integer
+    --- The line of the cell.
+    y: integer
+  end
+
   --- A row of a view that a name matches: a part's name (no `start`), or the
   --- name of a clip on it that starts at `start`.
   record NameHit
     --- The place of the part in the list that was given, from 1.
     row: integer
     start: number
+  end
+
+  --- What Lua says of the focused view of a seat, when the kernel can take
+  --- its keys.
+  record Native
+    --- The time after the first key of a binding that waits when the keys
+    --- that can follow show (`paw.opt.hint_delay`), in milliseconds.
+    hint_delay: number
+    --- The part on the row after the last row (the master), if `j` can
+    --- reach it.
+    master: integer
+    --- The parts of the scope of the window, in order: what `gg` and `G`
+    --- count.
+    parts: {integer}
+    --- The parts on the rows of the view, from the top: what `j` and `k`
+    --- move over.
+    rows: {integer}
+    --- The scopes of the bindings, from the most specific (`paw.keymap.scopes`).
+    scopes: {string}
+    --- A key that only waits draws the whole screen, not only its lines.
+    wait_draws_all: boolean
   end
 
   --- What an export wrote, for the Lua side and its message.
@@ -1950,6 +2119,14 @@ local record schema
     add: {Note}
     remove: {integer}
     set: {NoteChange}
+  end
+
+  --- A thing that a set of objects holds: its kind, its id, and the id of
+  --- what owns it (the clip of a note).
+  record ObjectRef
+    id: integer
+    kind: string
+    owner: integer
   end
 
   --- How the next project opened is to be opened: with every plugin (CLAP,
@@ -2188,6 +2365,115 @@ local record schema
     output: integer
     pan: number
     volume: number
+  end
+
+  --- Where a picker draws, as Lua gives it: the area of the float inside its
+  --- box and the part of the screen that it may draw on.
+  record PickArea
+    ch: integer
+    cw: integer
+    cx: integer
+    cy: integer
+    --- The character at the end of a line that is cut.
+    ellipsis: string
+    --- Why the regular expression typed does not read.
+    error: string
+    h: integer
+    --- The line heard now, from 1: its row shows `♪` in place of `▶`.
+    heard: integer
+    --- The columns of the list: the preview pane takes the rest.
+    list_width: integer
+    --- The character of the rule under the query line.
+    rule: string
+    w: integer
+    x: integer
+    y: integer
+  end
+
+  --- A line that matches a query (`pick_filter`): its number in the list,
+  --- from 1, and its score.
+  record PickFound
+    line: integer
+    score: number
+  end
+
+  --- A line of a picker as Lua gives it.
+  record PickLine
+    --- What the picker adds to the score of the line when it matches.
+    boost: number
+    --- The part of the line that counts first.
+    primary: string
+    --- The whole text that a query matches, when the line shows a part.
+    search: string
+    --- The text shown and matched.
+    text: string
+  end
+
+  --- A match that Lua found, when Lua filters (a regular expression, or a
+  --- picker that ranks its lines).
+  record PickMatch
+    --- The line, from 1.
+    line: integer
+    score: number
+    --- The first and the last byte of the line that matched, from 1.
+    span: {integer, integer}
+  end
+
+  --- A picker as Lua opens it.
+  record PickOpen
+    --- What the list says when the picker has no lines.
+    empty: string
+    --- Lua hears the moves of the selection (`paw._kernel.pick_moved`).
+    follows: boolean
+    --- The line of keys along the bottom.
+    footer: string
+    lines: {PickLine}
+    --- The keys that Lua takes: the actions of the picker and the keys
+    --- of every picker that apply to it. The kernel does not read them.
+    lua_keys: {string}
+    --- The column of marks shows when no line is marked too.
+    marks_column: boolean
+    mode: PickMode
+    --- Tab marks lines.
+    multi: boolean
+    --- A note before the count, such as how far a picker read.
+    note: string
+    prompt: string
+    --- What is typed already.
+    query: string
+    ranker: PickRanker
+  end
+
+  --- What Lua changes of an open picker. A field that is nil stays.
+  record PickSet
+    --- The line to select, from 1, when it matches: the list shows it
+    --- with three lines above it.
+    line: integer
+    --- The lines marked, from 1, in place of those marked before.
+    marked: {integer}
+    mode: PickMode
+    query: string
+    --- The match to select, from 1.
+    selected: integer
+  end
+
+  --- An open picker as Lua reads it.
+  record PickState
+    --- The line under the selection, from 1, or nil.
+    current: integer
+    lines: integer
+    --- The lines marked, from 1, in order.
+    marked: {integer}
+    --- How many lines match, of how many.
+    matched: integer
+    mode: PickMode
+    query: string
+    --- The rows of the list when it was drawn last.
+    rows: integer
+    --- The match selected, from 1 (1 when nothing matches).
+    selected: integer
+    --- The first match shown, from 1.
+    top: integer
   end
 
   --- A border between two children `a` and `b` of the split `node`: `h` a
@@ -2617,6 +2903,73 @@ local record schema
     section: string
   end
 
+  --- The range that grows with the cursor: its shape and its fixed end.
+  record SelectionGrow
+    col: number
+    row: number
+    shape: GrowShape
+  end
+
+  --- All of a set but its members: what most keys of visual mode change.
+  --- The fields are those of [`SelectionSet`].
+  record SelectionHead
+    col: number
+    family: SelectionFamily
+    grow: SelectionGrow
+    kind: string
+    made: SelectionMade
+    primary: integer
+    row: number
+    view: string
+  end
+
+  --- The text object that made the range that grows: the mapping (`key`),
+  --- its count, where it was asked from (`row`, `col`), where it left the
+  --- cursor (`at_row`, `at_col`) and where the thing ends (`finish`).
+  record SelectionMade
+    at_col: number
+    at_row: number
+    col: number
+    count: integer
+    finish: number
+    key: string
+    row: number
+  end
+
+  --- A member of a set: the region that it covers and, in a set of objects,
+  --- the thing.
+  record SelectionMember
+    ref: ObjectRef
+    region: GridRegion
+  end
+
+  --- The place that holds a set: a window, the clip of an editor while
+  --- `paw.opt.editor_follow` is on (each window of an editor of that clip
+  --- shows the set), or a view with no window (a float).
+  record SelectionPlace
+    clip: integer
+    view: string
+    window: integer
+  end
+
+  --- A set as a place keeps it: the members that stay, in the order of the
+  --- view, the primary one (a place in `members`, from 1; none when the
+  --- range that grows is the primary member), the range that grows, and the
+  --- text object that made it. `row` and `col` are the cursor of the view:
+  --- where it was when the set closed, and while a range grows, where the
+  --- keys left it.
+  record SelectionSet
+    col: number
+    family: SelectionFamily
+    grow: SelectionGrow
+    kind: string
+    made: SelectionMade
+    members: {SelectionMember}
+    primary: integer
+    row: number
+    view: string
+  end
+
   record Send
     --- Send level in dB.
     level: number
@@ -2875,6 +3228,18 @@ local record schema
     write: boolean
   end
 
+  --- The keys that a seat typed and that wait in the kernel: a count, then
+  --- the keys of a binding that waits for more keys.
+  record Typing
+    --- The count typed first.
+    count: integer
+    --- When the keys that can follow show, on the schedule clock in
+    --- milliseconds.
+    hint_at: number
+    --- The keys of the binding so far.
+    keys: {string}
+  end
+
   --- What [`Session::undo_adjust`] found: `label` names the current step.
   record UndoAdjust
     label: string
@@ -3031,6 +3396,7 @@ local record schema
     type AdjustStatus = AdjustStatus
     type AudioEditKind = AudioEditKind
     type AutoMode = AutoMode
+    type AutoName = AutoName
     type Bar = Bar
     type BoundValue = BoundValue
     type ChainSeverity = ChainSeverity
@@ -3041,6 +3407,7 @@ local record schema
     type ControlType = ControlType
     type DeviceStatus = DeviceStatus
     type EditorState = EditorState
+    type GrowShape = GrowShape
     type HarmonyChordKind = HarmonyChordKind
     type HarmonyMode = HarmonyMode
     type HeadRole = HeadRole
@@ -3050,17 +3417,25 @@ local record schema
     type LayoutDir = LayoutDir
     type Level = Level
     type MarkPlace = MarkPlace
+    type MemberShape = MemberShape
     type MidiOutForm = MidiOutForm
+    type Mode = Mode
     type NestMeterMode = NestMeterMode
     type NestTempoMode = NestTempoMode
+    type Origin = Origin
     type ParamKind = ParamKind
     type ParamType = ParamType
+    type PickChanged = PickChanged
+    type PickMode = PickMode
+    type PickRanker = PickRanker
     type PreviewState = PreviewState
     type ProducerTier = ProducerTier
     type Quantize = Quantize
+    type RegionMade = RegionMade
     type Role = Role
     type SceneNodeT = SceneNodeT
     type ScopeKind = ScopeKind
+    type SelectionFamily = SelectionFamily
     type StretchMode = StretchMode
     type TakeFreshness = TakeFreshness
     type TestField = TestField
@@ -3072,7 +3447,10 @@ local record schema
     type WireKind = WireKind
     type ArrangeRow = ArrangeRow
     type AudioEdit = AudioEdit
+    type AutoMark = AutoMark
+    type AutoPlace = AutoPlace
     type Bake = Bake
+    type Binding = Binding
     type Bound = Bound
     type ChainApplied = ChainApplied
     type ChainApplyOptions = ChainApplyOptions
@@ -3124,6 +3502,7 @@ local record schema
     type GraphApplyOptions = GraphApplyOptions
     type GraphNode = GraphNode
     type GraphWire = GraphWire
+    type GridRegion = GridRegion
     type HarmonyChord = HarmonyChord
     type HarmonyChordOptions = HarmonyChordOptions
     type HarmonyChordTime = HarmonyChordTime
@@ -3156,6 +3535,7 @@ local record schema
     type MediaCollected = MediaCollected
     type MediaFile = MediaFile
     type MediaFound = MediaFound
+    type MemberSplice = MemberSplice
     type Message = Message
     type Midi2Clip = Midi2Clip
     type MidiInput = MidiInput
@@ -3163,7 +3543,9 @@ local record schema
     type MidiPort = MidiPort
     type Modifier = Modifier
     type ModifierScope = ModifierScope
+    type MouseInput = MouseInput
     type NameHit = NameHit
+    type Native = Native
     type NestExported = NestExported
     type NestHostRow = NestHostRow
     type NestMeter = NestMeter
@@ -3179,6 +3561,7 @@ local record schema
     type NoteColumns = NoteColumns
     type NoteRange = NoteRange
     type NotesEdit = NotesEdit
+    type ObjectRef = ObjectRef
     type OpenOptions = OpenOptions
     type ParamInfo = ParamInfo
     type ParamSchema = ParamSchema
@@ -3188,6 +3571,13 @@ local record schema
     type PartLane = PartLane
     type PartListOptions = PartListOptions
     type PartOptions = PartOptions
+    type PickArea = PickArea
+    type PickFound = PickFound
+    type PickLine = PickLine
+    type PickMatch = PickMatch
+    type PickOpen = PickOpen
+    type PickSet = PickSet
+    type PickState = PickState
     type PlacedBorder = PlacedBorder
     type PlacedNode = PlacedNode
     type PlacedWindow = PlacedWindow
@@ -3218,6 +3608,12 @@ local record schema
     type ScopeLevel = ScopeLevel
     type ScreenLayout = ScreenLayout
     type SegmentIn = SegmentIn
+    type SelectionGrow = SelectionGrow
+    type SelectionHead = SelectionHead
+    type SelectionMade = SelectionMade
+    type SelectionMember = SelectionMember
+    type SelectionPlace = SelectionPlace
+    type SelectionSet = SelectionSet
     type Send = Send
     type Separators = Separators
     type SigChange = SigChange
@@ -3238,6 +3634,7 @@ local record schema
     type TestValue = TestValue
     type Transport = Transport
     type TransportChanges = TransportChanges
+    type Typing = Typing
     type UndoAdjust = UndoAdjust
     type UndoDiff = UndoDiff
     type UndoFileOpen = UndoFileOpen

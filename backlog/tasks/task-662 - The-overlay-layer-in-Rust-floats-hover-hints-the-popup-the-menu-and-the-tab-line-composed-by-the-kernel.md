@@ -3,9 +3,10 @@ id: TASK-662
 title: >-
   The overlay layer in Rust: floats, hover, hints, the popup, the menu and the
   tab line composed by the kernel
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-06T14:01:00Z'
+updated_date: '2026-12-06T22:09:00Z'
 labels:
   - agent:builder
 milestone: m-23

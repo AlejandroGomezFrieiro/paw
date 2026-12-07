@@ -63,7 +63,7 @@ local function text(m: model.Model): string
     doc(out, enum.doc, "  ")
     out[#out + 1] = "  enum " .. enum.name
     for _, value in ipairs(enum.values) do
-      out[#out + 1] = '    "' .. value .. '"'
+      out[#out + 1] = "    " .. string.format("%q", value)
     end
     out[#out + 1] = "  end"
     aliases[#aliases + 1] = enum.name

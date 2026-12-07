@@ -3,9 +3,10 @@ id: TASK-664
 title: >-
   View state part 2: the vertical zoom of each window in the kernel, and a Lua
   cache of the cursor and the scroll
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-06T14:01:00Z'
+updated_date: '2026-12-06T23:07:00Z'
 labels:
   - agent:builder
 milestone: m-23

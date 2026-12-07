@@ -8,6 +8,7 @@ local type kernel_events = require("paw.events.kernel")
 local record api
    version: string
    limit_async: boolean
+   action_run: function(name: string, count?: integer, native?: types.Native): boolean
    api_consts: function(): string
    api_functions: function(): string
    api_schema: function(): string
@@ -221,12 +222,25 @@ local record api
    hl_id: function(name: string): integer
    hl_set: function(name: string, def: string | types.CellStyle, full?: string | types.CellStyle)
    inflate: function(data: string, format: string): string, integer | string
-   input_keys: function(keys: {string}): types.KernelCalls
+   input_keys: function(keys: {string | types.MouseInput}, one_turn?: boolean): types.KernelCalls
    input_levels: function(): {number}
    json_array: function<T>(t?: {T}): {T}
    json_decode: function(text: string): any, string
    json_encode: function(value: any, pretty?: boolean): string
    kernel_calls: function(): types.KernelCalls
+   keymap_get: function(mode: types.Mode, scope: string, keys: string): integer
+   keymap_group: function(scope: string, keys: {string}, name?: string)
+   keymap_groups: function(): {string: {string: string}}
+   keymap_ids: function(mode?: types.Mode, scope?: string): {integer}
+   keymap_jumps_take: function(): {types.Cursor}
+   keymap_leaders: function(leader: {string}, local_: {string})
+   keymap_lookup: function(mode: types.Mode, scopes: {string}, keys: string): integer, boolean
+   keymap_native: function(native?: types.Native)
+   keymap_put: function(mode: types.Mode, scope: string, origin: types.Origin, binding: types.Binding)
+   keymap_remove: function(mode: types.Mode, scope: string, origin: types.Origin, keys: {string})
+   keymap_typing: function(): types.Typing
+   keymap_typing_take: function(): types.Typing
+   keys_reader_set: function(view?: string)
    kinds_list: function(family?: string): {types.KindInfo}
    kinds_put: function(family: string, name: string, spec: types.KindSpec, owner?: string)
    lane_add: function(part: integer, opts: types.LaneOptions): integer
@@ -263,6 +277,10 @@ local record api
    lua_devices_add: function(dir: string, rank?: integer): types.LuaDeviceScan
    lua_devices_remove: function(dir: string): {string}
    lua_devices_rescan: function(): types.LuaDeviceScan
+   mark_auto: function(nest?: integer, name: types.AutoName): types.AutoPlace
+   mark_auto_set: function(nest?: integer, name: types.AutoName, beat: number, part?: integer)
+   marks_auto: function(): {types.AutoMark}
+   marks_auto_replace: function(marks: {types.AutoMark})
    measure: function(opts?: types.MeasureOptions): types.Measurement
    measure_cancel: function(id: integer)
    measure_poll: function(id: integer): types.MeasureStatus
@@ -361,6 +379,20 @@ local record api
    part_set: function(id: integer, patch: types.PartChanges)
    part_set: function(id: integer, key: string, value: nil)
    pending: function(): types.Pending
+   pick_add: function(lines: {types.PickLine})
+   pick_close: function()
+   pick_draw: function(area: types.PickArea)
+   pick_filter: function(query: string, lines: {types.PickLine}, mode?: types.PickMode): {types.PickFound}
+   pick_key: function(key: string): types.PickChanged
+   pick_line_set: function(line: integer, given: types.PickLine)
+   pick_match: function(query: string, text: string, mode?: types.PickMode): number, {integer}
+   pick_matches: function(): {integer}
+   pick_matches_set: function(found: {types.PickMatch}, sort: boolean)
+   pick_note: function(note?: string)
+   pick_open: function(open: types.PickOpen)
+   pick_refilter: function()
+   pick_set: function(set: types.PickSet)
+   pick_state: function(): types.PickState
    plugins_add_dir: function(dir: string): types.PluginDir
    plugins_attach: function(path: string): string
    plugins_dirs: function(): {string: {string}}
@@ -445,6 +477,16 @@ local record api
    section_get: function(path: string): string
    section_list: function(folder: string): {string}
    section_set: function(path: string, bytes?: string)
+   selection_change: function(place: types.SelectionPlace, head: types.SelectionHead, splice?: types.MemberSplice): integer
+   selection_close: function(view?: string, row?: number, col?: number): number, boolean, integer
+   selection_follow: function(row: number, col: number): integer
+   selection_keep: function(place: types.SelectionPlace): integer
+   selection_last: function(place: types.SelectionPlace): types.SelectionSet
+   selection_last_put: function(place: types.SelectionPlace, set?: types.SelectionSet): integer
+   selection_open: function(place: types.SelectionPlace): types.SelectionSet
+   selection_put: function(place: types.SelectionPlace, set?: types.SelectionSet): integer
+   selection_restore: function(place: types.SelectionPlace, head: types.SelectionHead, swap: boolean): integer
+   selection_revision: function(): integer
    settle: function(): types.Pending
    signature_remove: function(beat: number)
    signature_set: function(beat: number, num: integer, den: integer)

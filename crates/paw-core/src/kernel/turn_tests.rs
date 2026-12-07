@@ -219,8 +219,8 @@ fn keys_typed_with_no_terminal_count_only_the_frames_that_they_ask_for() {
         .unwrap();
     assert_eq!(
         log.take(),
-        ["draw", "key a", "close the turn", "draw", "key <Nop>", "close the turn"],
-        "the frame that waits, then a turn for each key and the frame that each asks for, with no terminal to show it"
+        ["close the turn", "draw", "key a", "close the turn", "draw", "key <Nop>", "close the turn"],
+        "the turn of the caller ends, then the frame that waits, then a turn for each key and the frame that each asks for, with no terminal to show it"
     );
     assert_eq!((keys, frames), (2, 1), "the frame that waited is not the frame of a key");
 }

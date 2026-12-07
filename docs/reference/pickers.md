@@ -103,7 +103,7 @@ The match is fuzzy, so the typed letters must be in the line in that order, but 
 
 A mode that is not fuzzy shows next to the count, and a picker keeps the mode that it had last. A regular expression that paw cannot read shows the reason in place of the list.
 
-The notes of a thousand parts open in less than a second, and each key takes tens of milliseconds, because each key filters the last matches and paw draws only the lines on the screen.
+The notes of a thousand parts open in less than a second, and each key takes tens of milliseconds, because each key filters the last matches and paw draws only the lines on the screen. The kernel of paw keeps what you type, the matches and the selection, so a letter or a move runs none of the Lua of the picker. Enter, Esc, the keys of the picker's own actions and the keys in `paw.pick.keys` go to Lua, also when an action uses a key that moves or marks, such as `Ctrl-a`. A key that you add to `paw.pick.keys` counts from the next picker that opens. A function that listens to `key.pre` gets every key, and then each key of the picker goes through Lua too.
 
 ## Audition
 
@@ -166,7 +166,7 @@ paw.pick({
 | --- | --- |
 | `paw.pick.sources` | The pickers by name, in a registry (see [Extensions](extensions.md#registries)). `paw.pick.sources:put(name, source)` adds one, `:get(name)` gives one and `:remove(name)` takes one away. A source has the fields above and a `desc`, or is a function that gives them. See [How to add a picker](../how-to/add-a-picker.md). |
 | `paw.pick.show(location, how)` | Opens a location next to, below or in a tab, as `Ctrl-v` does. |
-| `paw.pick.match(query, line, true, mode)` | Gives the score and the positions that match. |
+| `paw.pick.match(query, line, mode)` | Gives the score and the positions that match. |
 | `paw.pick.filter(query, items, format, primary, mode)` | Gives the items that match, best first. |
 | `paw.pick.state()` | Gives the query, mode, matches, marked items and selection of the open picker. |
 | `paw.pick.resume()` | Opens the last picker again, as it was. |

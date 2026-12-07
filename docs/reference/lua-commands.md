@@ -118,6 +118,23 @@ paw.keymap.group("<leader>m", "mix")                       -- the name of a pref
 
 The keys of one view use `<localleader>`, and `<leader>` keys are only for keys that apply in every view.
 
+When more than one mapping has the typed keys, paw picks one in this order:
+
+1. The mode decides which mappings count.
+2. The mapping of the most specific scope wins: a part of the view, then the view, then the global mappings.
+3. In one scope, your own mapping wins over the mapping of an extension, and the mapping of an extension wins over the mapping that paw has by default. A mapping from `init.lua`, a command or a script is your own, also when an extension that loads later maps the same keys. Of two mappings of the same kind, the one made last wins.
+4. When a longer mapping in any scope starts with the typed keys, paw waits for the next key.
+
+`paw.action.run(name, count)` runs a built-in action of paw by the name of its command, such as `cursor.down`. The built-in actions are `cursor.down`, `cursor.up`, `cursor.first_part`, `cursor.last_part`, `cursor.next_clip` and `cursor.prev_clip`.
+
+A key that you map to the name of one of these commands, as in `paw.keymap.set("<C-n>", "cursor.down")`, runs in the kernel with no Lua when all of these are true:
+
+- The arrange view is alone on the screen and has the keyboard.
+- No part is folded, no lane is open and no bound of time is set.
+- No other key waits in Lua.
+
+Else the key runs in Lua, as before. A key that you map to a function always runs in Lua, also when the function calls `paw.action.run`.
+
 ### Operators and text objects
 
 An operator gets the selection: a set of members, each with a region, and for a set of things such as clips or notes, a reference to its thing (`ref.kind`, `ref.id`, and `ref.owner`, the clip of a note). A motion or a text object after the operator gives a set of one member. With `each = true`, the operator gets the region of each member instead, from the last member to the first, and `ctx.member` is the member. A region has rows `r0` to `r1`, beats `c0` to `c1`, and a kind, which is `"char"`, `"line"` or `"block"`. Counts, text objects, visual mode, `.` and macros then work with the operator, and all that it changes is one undo step. If an `each` operator fails at a member, the members that it did before stay changed in that undo step, and `u` takes them back.
