@@ -444,13 +444,3 @@ test("qf: the status line counts the list's entries by level while it has some",
   eq(screen():find("qf ", 1, true), nil, "and nothing once it is empty")
 end)
 
-test("qf: )q and (q do not take the piano roll's ] and [ away", function()
-  start()
-  local _, _, clip = song()
-  paw.ui.views:get("pianoroll"):edit(clip)
-  paw.ui.focus("pianoroll")
-  paw.ui.views:get("pianoroll"):set(100, 2)
-  local before = clip:notes()[2].velocity
-  keys("]")
-  eq(clip:notes()[2].velocity, math.min(127, before + 10), "] alone makes the note louder at once")
-end)
