@@ -178,19 +178,6 @@ local record schema
     "h"
   end
 
-  enum Level
-    "debug"
-    "warn"
-    "error"
-    "info"
-  end
-
-  enum Level2
-    "info"
-    "warn"
-    "error"
-  end
-
   enum MarkPlace
     "start"
     "end"
@@ -201,6 +188,13 @@ local record schema
     "char"
     "line"
     "block"
+  end
+
+  enum MessageLevel
+    "debug"
+    "warn"
+    "error"
+    "info"
   end
 
   enum MidiOutForm
@@ -226,6 +220,12 @@ local record schema
   enum NestTempoMode
     "follow"
     "own"
+  end
+
+  enum NotifyLevel
+    "info"
+    "warn"
+    "error"
   end
 
   enum Origin
@@ -1303,7 +1303,7 @@ local record schema
   end
 
   record Message
-    level: Level
+    level: MessageLevel
     serial: integer
     text: string
     time: number
@@ -1528,8 +1528,16 @@ local record schema
     keys: {string}
     motion_count: integer
     operator: integer
-    region: Region2
+    region: OperatorRegion
     register: string
+  end
+
+  record OperatorRegion
+    c0: number
+    c1: number
+    kind: RegionKind
+    r0: integer
+    r1: integer
   end
 
   record PaintHeads
@@ -1943,14 +1951,6 @@ local record schema
     name: string
   end
 
-  record Region2
-    c0: number
-    c1: number
-    kind: RegionKind
-    r0: integer
-    r1: integer
-  end
-
   record RenderBake
     block: integer
     part: integer
@@ -1970,7 +1970,7 @@ local record schema
   end
 
   record Said
-    level: Level2
+    level: NotifyLevel
     text: string
   end
 
@@ -2424,14 +2424,14 @@ local record schema
     type LaneShape = LaneShape
     type LaneTarget = LaneTarget
     type LayoutDir = LayoutDir
-    type Level = Level
-    type Level2 = Level2
     type MarkPlace = MarkPlace
     type MemberShape = MemberShape
+    type MessageLevel = MessageLevel
     type MidiOutForm = MidiOutForm
     type Mode = Mode
     type NestMeterMode = NestMeterMode
     type NestTempoMode = NestTempoMode
+    type NotifyLevel = NotifyLevel
     type Origin = Origin
     type ParamKind = ParamKind
     type ParamType = ParamType
@@ -2587,6 +2587,7 @@ local record schema
     type ObjectRef = ObjectRef
     type OpenOptions = OpenOptions
     type Operate = Operate
+    type OperatorRegion = OperatorRegion
     type PaintHeads = PaintHeads
     type PaintRow = PaintRow
     type PaintTimeline = PaintTimeline
@@ -2625,7 +2626,6 @@ local record schema
     type RecipeError = RecipeError
     type RecipeRead = RecipeRead
     type Region = Region
-    type Region2 = Region2
     type RenderBake = RenderBake
     type RenderBaked = RenderBaked
     type Rendered = Rendered

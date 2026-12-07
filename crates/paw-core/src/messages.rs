@@ -22,6 +22,7 @@ const ERROR_NAMED: Duration = Duration::from_secs(60);
 /// of these is `Info`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
+#[schemars(rename = "MessageLevel")]
 pub(crate) enum Level {
     Debug,
     Warn,

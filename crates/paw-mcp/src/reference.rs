@@ -7,46 +7,47 @@
 use include_dir::{Dir, include_dir};
 
 static RUNTIME: Dir = include_dir!("$CARGO_MANIFEST_DIR/../../runtime/lua");
-/// The files of `crates/paw-core/src/api/`, in the order of the sections
-/// of the reference. A file left out of this list loses its functions from
-/// the reference: the test `every_file_of_the_api_is_read` checks it.
-const API: [(&str, &str); 36] = [
-    ("mod.rs", include_str!("../../paw-core/src/api/mod.rs")),
-    ("project.rs", include_str!("../../paw-core/src/api/project.rs")),
-    ("parts.rs", include_str!("../../paw-core/src/api/parts.rs")),
-    ("frame.rs", include_str!("../../paw-core/src/api/frame.rs")),
-    ("pick.rs", include_str!("../../paw-core/src/api/pick.rs")),
-    ("graph.rs", include_str!("../../paw-core/src/api/graph.rs")),
-    ("devices.rs", include_str!("../../paw-core/src/api/devices.rs")),
+/// The files of `crates/paw-core/src/api/`, sorted by name, one line for
+/// each, so that two branches that add a file do not touch the same line.
+/// A file left out of this list loses its functions from the reference:
+/// the test `every_file_of_the_api_is_read` checks it.
+const API: &[(&str, &str)] = &[
+    ("automation.rs", include_str!("../../paw-core/src/api/automation.rs")),
+    ("bakes.rs", include_str!("../../paw-core/src/api/bakes.rs")),
+    ("bars.rs", include_str!("../../paw-core/src/api/bars.rs")),
+    ("calls.rs", include_str!("../../paw-core/src/api/calls.rs")),
     ("chain.rs", include_str!("../../paw-core/src/api/chain.rs")),
     ("clips.rs", include_str!("../../paw-core/src/api/clips.rs")),
-    ("harmony.rs", include_str!("../../paw-core/src/api/harmony.rs")),
-    ("automation.rs", include_str!("../../paw-core/src/api/automation.rs")),
-    ("transport.rs", include_str!("../../paw-core/src/api/transport.rs")),
-    ("midi.rs", include_str!("../../paw-core/src/api/midi.rs")),
+    ("devices.rs", include_str!("../../paw-core/src/api/devices.rs")),
     ("engine.rs", include_str!("../../paw-core/src/api/engine.rs")),
-    ("live.rs", include_str!("../../paw-core/src/api/live.rs")),
-    ("undo.rs", include_str!("../../paw-core/src/api/undo.rs")),
-    ("views.rs", include_str!("../../paw-core/src/api/views.rs")),
-    ("painter.rs", include_str!("../../paw-core/src/api/painter.rs")),
-    ("view_state.rs", include_str!("../../paw-core/src/api/view_state.rs")),
-    ("scope.rs", include_str!("../../paw-core/src/api/scope.rs")),
-    ("zoom.rs", include_str!("../../paw-core/src/api/zoom.rs")),
+    ("formats.rs", include_str!("../../paw-core/src/api/formats.rs")),
+    ("frame.rs", include_str!("../../paw-core/src/api/frame.rs")),
+    ("graph.rs", include_str!("../../paw-core/src/api/graph.rs")),
+    ("harmony.rs", include_str!("../../paw-core/src/api/harmony.rs")),
     ("jumps.rs", include_str!("../../paw-core/src/api/jumps.rs")),
     ("keymap.rs", include_str!("../../paw-core/src/api/keymap.rs")),
-    ("registers.rs", include_str!("../../paw-core/src/api/registers.rs")),
-    ("screen.rs", include_str!("../../paw-core/src/api/screen.rs")),
-    ("bars.rs", include_str!("../../paw-core/src/api/bars.rs")),
-    ("messages.rs", include_str!("../../paw-core/src/api/messages.rs")),
-    ("timers.rs", include_str!("../../paw-core/src/api/timers.rs")),
-    ("calls.rs", include_str!("../../paw-core/src/api/calls.rs")),
-    ("processes.rs", include_str!("../../paw-core/src/api/processes.rs")),
-    ("formats.rs", include_str!("../../paw-core/src/api/formats.rs")),
-    ("system.rs", include_str!("../../paw-core/src/api/system.rs")),
     ("kind_data.rs", include_str!("../../paw-core/src/api/kind_data.rs")),
     ("kinds.rs", include_str!("../../paw-core/src/api/kinds.rs")),
-    ("bakes.rs", include_str!("../../paw-core/src/api/bakes.rs")),
+    ("live.rs", include_str!("../../paw-core/src/api/live.rs")),
+    ("messages.rs", include_str!("../../paw-core/src/api/messages.rs")),
+    ("midi.rs", include_str!("../../paw-core/src/api/midi.rs")),
+    ("mod.rs", include_str!("../../paw-core/src/api/mod.rs")),
+    ("painter.rs", include_str!("../../paw-core/src/api/painter.rs")),
+    ("parts.rs", include_str!("../../paw-core/src/api/parts.rs")),
+    ("pick.rs", include_str!("../../paw-core/src/api/pick.rs")),
+    ("processes.rs", include_str!("../../paw-core/src/api/processes.rs")),
+    ("project.rs", include_str!("../../paw-core/src/api/project.rs")),
+    ("registers.rs", include_str!("../../paw-core/src/api/registers.rs")),
+    ("scope.rs", include_str!("../../paw-core/src/api/scope.rs")),
+    ("screen.rs", include_str!("../../paw-core/src/api/screen.rs")),
+    ("system.rs", include_str!("../../paw-core/src/api/system.rs")),
+    ("timers.rs", include_str!("../../paw-core/src/api/timers.rs")),
+    ("transport.rs", include_str!("../../paw-core/src/api/transport.rs")),
     ("typed.rs", include_str!("../../paw-core/src/api/typed.rs")),
+    ("undo.rs", include_str!("../../paw-core/src/api/undo.rs")),
+    ("view_state.rs", include_str!("../../paw-core/src/api/view_state.rs")),
+    ("views.rs", include_str!("../../paw-core/src/api/views.rs")),
+    ("zoom.rs", include_str!("../../paw-core/src/api/zoom.rs")),
 ];
 
 /// The name and the arguments of a function of `paw.api`, as
@@ -283,9 +284,12 @@ mod tests {
             .filter(|name| name.ends_with(".rs"))
             .collect();
         files.sort();
-        let mut listed: Vec<String> = API.iter().map(|(name, _)| name.to_string()).collect();
-        listed.sort();
-        assert_eq!(listed, files);
+        let listed: Vec<&str> = API.iter().map(|(name, _)| *name).collect();
+        let missing: Vec<&String> = files.iter().filter(|f| !listed.contains(&f.as_str())).collect();
+        assert!(missing.is_empty(), "add to API in reference.rs: {missing:?}");
+        assert!(listed.is_sorted(), "keep API sorted by name: {listed:?}");
+        let extra: Vec<&&str> = listed.iter().filter(|n| !files.iter().any(|f| f == **n)).collect();
+        assert!(extra.is_empty(), "no such file in api/: {extra:?}");
     }
 
     #[test]
