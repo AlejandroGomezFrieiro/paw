@@ -699,23 +699,20 @@ end
 --- first line of its error.
 local function run(head: Head, ctx: Ctx): string
   M.draws = M.draws + 1
-  local failed: string
-  option_reads:run(
-    function()
-      -- The heads of the core are not timed: only the ones that the user or
-      -- an extension gives.
-      if core[head] then
-        head.render(ctx)
-        return
-      end
-      local ok, err = pcall(limit.within, limit_ms:get(), "the head " .. head.name, head.render, ctx)
-        as (boolean, string)
-      if not ok then
-        failed = tostring(err):match("^[^\n]*")
-      end
-    end
-  )
-  return failed
+  local outer = option_reads:start()
+  -- The heads of the core are not timed: only the ones that the user or an
+  -- extension gives.
+  if core[head] then
+    head.render(ctx)
+    option_reads:finish(outer)
+    return nil
+  end
+  local ok, err = pcall(limit.within, limit_ms:get(), "the head " .. head.name, head.render, ctx) as (boolean, string)
+  option_reads:finish(outer)
+  if ok then
+    return nil
+  end
+  return (tostring(err):match("^[^\n]*"))
 end
 
 --- Draw the head of a row with its frame, its kept cells or a new render,

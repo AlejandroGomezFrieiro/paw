@@ -113,11 +113,18 @@ local handlers: {string: {Handler}} = {}
 -- by pattern and name: what the kernel is told.
 local every: {string: integer} = {}
 local naming: {string: {string: integer}} = {}
+-- The text before and after the first `*` of a name: a name that starts
+-- with `head` and ends with `tail`, with no overlap, matches. A second `*`
+-- is a plain character, as in the kernel (`name_matches`).
+local record Starred
+  head: string
+  tail: string
+end
 -- The names of each handler with names, as a set and as the names with a
 -- `*` (`exact`, `starred`): what `run` reads.
 local record Filter
   exact: {string: boolean}
-  starred: {string}
+  starred: {Starred}
 end
 local filters: {Handler: Filter} = setmetatable({}, {__mode = "k"})
 
@@ -140,8 +147,9 @@ local function add_name(h: Handler, filter: Filter, name: string): boolean
     return false
   end
   filter.exact[name] = true
-  if name:find("*", 1, true) then
-    filter.starred[#filter.starred + 1] = "^" .. name:gsub("[%^%$%(%)%%%.%[%]%+%-%?]", "%%%0"):gsub("%*", ".*") .. "$"
+  local star = name:find("*", 1, true)
+  if star then
+    filter.starred[#filter.starred + 1] = {head = name:sub(1, star - 1), tail = name:sub(star + 1)}
   end
   count_name(h.pattern, name, 1)
   return true
@@ -401,21 +409,23 @@ local refused: boolean
 local reason: string
 
 -- Whether the handler `h` hears `payload`: it hears every payload, or it
--- names the payload's `name`.
+-- names the payload's `name`. A handler with names hears no payload
+-- without a name.
 local function hears(h: Handler, payload: Payload): boolean
   local filter = filters[h]
   if not filter then
     return true
   end
-  local named = (payload as NamedPayload).name
-  if named == nil then
+  local named = payload and (payload as NamedPayload).name
+  if type(named) ~= "string" then
     return false
   end
   if filter.exact[named] then
     return true
   end
   for _, starred in ipairs(filter.starred) do
-    if named:find(starred) then
+    local head, tail = starred.head, starred.tail
+    if #named >= #head + #tail and named:sub(1, #head) == head and named:sub(#named - #tail + 1) == tail then
       return true
     end
   end

@@ -66,6 +66,8 @@ local record Watch
   handle: integer
   --- The names that the listener hears.
   heard: {string: boolean}
+  --- The options read since `start`: empty outside a record.
+  read: {string: boolean}
 end
 
 --- The payload of `option.changed`: the name of the option, its value and
@@ -607,14 +609,24 @@ function M.restore(snapshot: Snapshot): {string}
   return changed
 end
 
---- Run `fn`, and hear each option that it reads.
-function Watch:run(fn: function())
+--- Start to record the options that a read gives. Gives the record that
+--- was on before, for `finish`. Call `finish` after the code, also after
+--- an error that the code catches.
+function Watch:start(): {string: boolean}
   local outer = reading
-  local read: {string: boolean} = {}
-  reading = read
-  local ok, err = xpcall(fn, debug.traceback) as (boolean, string)
+  if outer == self.read then
+    outer = nil
+  end
+  reading = self.read
+  return outer
+end
+
+--- Stop the record that `start` began: hear each option that was read,
+--- and put the record `outer` back on.
+function Watch:finish(outer: {string: boolean})
   reading = outer
-  for name in pairs(read) do
+  for name in pairs(self.read) do
+    self.read[name] = nil
     if outer then
       outer[name] = true
     end
@@ -623,6 +635,13 @@ function Watch:run(fn: function())
       events.hear(self.handle, name)
     end
   end
+end
+
+--- Run `fn`, and hear each option that it reads.
+function Watch:run(fn: function())
+  local outer = self:start()
+  local ok, err = xpcall(fn, debug.traceback) as (boolean, string)
+  self:finish(outer)
   if not ok then
     error(err, 0)
   end
@@ -641,7 +660,7 @@ function M.watch(names: {string}, fn: function(Changed)): Watch
     heard[name] = true
   end
   local handle = events.on(M.changed, fn, {names = names})
-  return setmetatable({handle = handle, heard = heard} as Watch, watch_meta)
+  return setmetatable({handle = handle, heard = heard, read = {}} as Watch, watch_meta)
 end
 
 M.opt = opt

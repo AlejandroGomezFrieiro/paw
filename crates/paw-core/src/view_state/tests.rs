@@ -172,6 +172,10 @@ fn a_zoom_of_the_kernel_goes_to_the_listeners_of_option_changed_that_hear_it() {
             s.listen_name("option.*", "z*m", true);
             s.set_columns(BeatColumns::new(4.0));
         }, &["option.changed zoom 4 from 2"]),
+        ("a zoom and a name whose second star is a plain character", |s| {
+            s.listen_name("option.changed", "z*o*", true);
+            s.set_columns(BeatColumns::new(4.0));
+        }, &[]),
         ("a zoom after the last listener that named it went", |s| {
             s.listen_name("option.changed", "zoom", true);
             s.listen_name("option.changed", "zoom", false);

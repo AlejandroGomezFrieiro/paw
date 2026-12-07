@@ -902,8 +902,9 @@ local function state_of(known: integer): State
 end
 
 --- The options that the state read: a change of one of them raises the
---- revision.
-local option_reads = options.watch({}, M.bump)
+--- revision. The state reads `threads` from the engine, which tells no
+--- change of it.
+local option_reads = options.watch({"threads"}, M.bump)
 
 --- The data that paw sends to a graphical frontend: transport, parts,
 --- clips, devices and the modal state, as plain data. `known` is a list of
