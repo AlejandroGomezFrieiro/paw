@@ -86,7 +86,7 @@ end
 local function count(clip) return #clip:notes() end
 
 test(
-  "a score's staves are lines: Ctrl-j Ctrl-k, ]] [[, ]s [s, [{ ]} move the cursor between them, with counts",
+  "a score's staves are lines: Ctrl-j Ctrl-k, )) ((, )s (s, ({ )} move the cursor between them, with counts",
   function()
     local view = quartet()
     local F = view:frame()
@@ -100,21 +100,21 @@ test(
     eq(active(view) .. " " .. view:cursor_staff(), "Piano 2", "a grand staff's two are two staves: its lower one")
     keys("<C-k><C-k>")
     eq(active(view), "Clarinet", "Ctrl-k up into the instrument above")
-    keys("]]")
+    keys("))")
     eq(active(view), "Piano", "]]: the next instrument")
-    keys("]]")
+    keys("))")
     eq(active(view), "Violoncello", "a grand staff is one instrument")
-    keys("3[[")
+    keys("3((")
     eq(active(view), "Flute 2", "[[ with a count")
-    keys("]s")
-    eq(active(view), "Clarinet", "]s: the next in the group")
-    keys("]s")
+    keys(")s")
+    eq(active(view), "Clarinet", ")s: the next in the group")
+    keys(")s")
     eq(active(view), "Clarinet", "and not out of it")
-    keys("[{")
-    eq(active(view), "Flute 1", "[{: the group's first")
-    keys("]}")
-    eq(active(view), "Clarinet", "]}: its last")
-    keys("]}")
+    keys("({")
+    eq(active(view), "Flute 1", "({: the group's first")
+    keys(")}")
+    eq(active(view), "Clarinet", ")}: its last")
+    keys(")}")
     eq(active(view), "Piano", "again: the last of the group after")
     local text = table.concat(api.ui_snapshot(140, 60), "\n")
     ok(
@@ -131,7 +131,7 @@ test("every edit in a score goes to the staff under the cursor, as an ordinary M
   for name, clip in pairs(clips) do
     before[name] = names(clip)
   end
-  keys("2]]")
+  keys("2))")
   eq(active(view), "Clarinet", "on the clarinet")
   view:set(nil, 0)
   keys("x")
@@ -142,7 +142,7 @@ test("every edit in a score goes to the staff under the cursor, as an ordinary M
   keys("u")
   eq(names(clips["Clarinet"]), before["Clarinet"], "one undo puts it back")
   -- Entering notes by letter on the cello's staff.
-  keys("]]]]")
+  keys("))))")
   eq(active(view), "Violoncello", "on the cello, past the piano")
   view:set(nil, 12)
   keys("icdef<Esc>")
@@ -153,7 +153,7 @@ test("every edit in a score goes to the staff under the cursor, as an ordinary M
   eq(table.concat(found, " "), "C3 D3 E3 F3", "the letters wrote the cello's MIDI, in its octave")
   eq(names(clips["Flute 1"]), before["Flute 1"], "the flute's clip is untouched")
   -- A popover on the active staff.
-  keys("[[")
+  keys("((")
   view:set(nil, 0)
   paw.commands.exec("notation.dyn f")
   api.undo_checkpoint()
@@ -189,7 +189,7 @@ test(
     -- V over staves takes them whole.
     keys("gg")
     view:set(nil, 0)
-    keys("V2]]d")
+    keys("V2))d")
     eq(
       count(clips["Flute 1"]) + count(clips["Flute 2"]) + count(clips["Clarinet"]),
       0,
@@ -211,7 +211,7 @@ test("a passage yanked from one staff pastes into another instrument's", functio
   local view, clips = quartet()
   view:set(nil, 4)
   keys("yib")
-  keys("4]]")
+  keys("4))")
   eq(active(view), "Violoncello", "on the cello")
   view:set(nil, 8)
   keys("P")
@@ -382,9 +382,9 @@ test(
     eq(#F.layout.staves, 5, "the flutes share a staff")
     eq(F.layout.units[1].condensed[4], "a2", "bar 4 is a2")
     eq(active(view), "Flute 1", "voice 1 is the first flute")
-    keys("]v")
-    eq(active(view), "Flute 2", "]v: voice 2, the second flute")
-    keys("[v")
+    keys(")v")
+    eq(active(view), "Flute 2", ")v: voice 2, the second flute")
+    keys("(v")
     eq(active(view), "Flute 1", "and back")
     view:set(42, 12)
     keys("x")

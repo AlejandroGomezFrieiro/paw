@@ -85,7 +85,7 @@ When the file of the device changes, paw loads it again
 ### How to shape the voice
 
 - To switch vibrato on a note, press `~`.
-- To choose the curve under the notes, press `]e` or `[e`, and to raise or
+- To choose the curve under the notes, press `)e` or `(e`, and to raise or
   lower it at the cursor, press `}` or `{`.
 - To apply a tuning preset, type `:utau.preset` and choose one.
 
@@ -159,10 +159,10 @@ The keys below work from every view, and they are in the domain `<Space>u` (utau
 | `+` `-` (`C-a` `C-x` with a count), `A-l` `A-h`, `H` `L` | move the selected notes (or the note under the cursor) up and down a semitone, make them longer and shorter, and move them |
 | `gA`, `ip` `ap` | select every note, and use the phrase as a text object (`yip`, `vap`) |
 | `<C-c>`, `d` `x` | copy the selected notes (or the note) and cut them, and `p` `P` paste them with their pitches |
-| `]e` `[e`, `:utau.curve <abbr>` | the curve under the notes: next, previous, by name |
+| `)e` `(e`, `:utau.curve <abbr>` | the curve under the notes: next, previous, by name |
 | `}` `{` | raise or lower that curve at the cursor (the pitch by 10 cents, the others by their own step, and a count multiplies) |
 | `=` | an operator that resets that curve to its default over what it covers, as in `=in` under the note, `==` in the full clip, and `=` on a selection |
-| `[p` `]p` | choose the previous or next phoneme (in the phoneme row and the bottom line) |
+| `(p` `)p` | choose the previous or next phoneme (in the phoneme row and the bottom line) |
 | `[` `]` | make that phoneme start 5 ticks earlier or later |
 | `grp`, `gR` | type the phoneme to sing in its place, or restore it from the voicebank |
 | `~`, `:utau.note key=value ...` | turn vibrato on or off, and set properties of the selected notes, such as `tuning`, `vibrato=on`, `length` `period` `depth` `in` `out` `shift` `drift` `vol_link`, `po` (phonemizer, `default` for the part's), `transition=default`, and any expression (`vel=120`) |
@@ -175,7 +175,7 @@ The keys below work from every view, and they are in the domain `<Space>u` (utau
   Each key above that says "selected" acts on the selection, or on the note under the
   cursor when nothing is selected.
 - In visual mode, `v` then `m` on a note makes a set of that note, and `m` on
-  other notes adds them or takes them out. `Backspace`, `,`, `]m` and `[m`
+  other notes adds them or takes them out. `Backspace`, `,`, `)m` and `(m`
   change the set, and `d` and the keys that say "selected" act on each note of
   the set in one undo step.
 - When the engine runs and the part has a singer, you hear notes when you
@@ -219,13 +219,13 @@ does the same:
 | --- | --- |
 | `c` and `Tab` to type lyrics | `\w`, with `Tab` and `Enter` |
 | `:utau.note key=value` | `:note.set key=value` |
-| `[p` `]p` | `[p` `]p` in the phoneme row |
+| `(p` `)p` | `(p` `)p` in the phoneme row |
 | `[` `]`, a phoneme 5 ticks earlier or later | `-` `+` in the phoneme row, 5 ms earlier or later |
 | `grp` | `c` in the phoneme row |
 | `gR`, the phoneme from the voicebank | `x` in the phoneme row |
 | `~` for the vibrato | `~` on the field of the vibrato in the note line |
 | `r`, render again | `gR`, the producer sings the clip again |
-| `]e` `[e` and `}` `{` on a curve | a lane of the note for each curve, with `+` `-` |
+| `)e` `(e` and `}` `{` on a curve | a lane of the note for each curve, with `+` `-` |
 
 The utau extension doesn't define its singer as a producer yet, so the
 vocal editor stays the editor of a vocal part. The extension decides when

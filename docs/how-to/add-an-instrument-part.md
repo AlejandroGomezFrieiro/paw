@@ -32,7 +32,7 @@ and press `Ctrl-Space`.
    presets opens.
 3. Type a part of the name, for example `pluck`, and press `Enter`.
 
-To try the presets one after the other, press `]p` and `[p`.
+To try the presets one after the other, press `)p` and `(p`.
 
 ## Add notes to hear it
 

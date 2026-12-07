@@ -58,6 +58,19 @@ local REASON_TREE = {
 local BUNDLE = "a test holds several old tests in sequence; delete each body whose rule is guarded elsewhere,"
   .. " make it a table row, or keep it as its own test"
 local RULE_CASES = {
+  {
+    "listkeys: a hint or a page that names a list key on `]` fails; an index, a pattern and a link do not",
+    "listkeys",
+    "listkeys",
+    {
+      ["extensions/ext/lua/view.lua"] = 'local a = t[k] .. s:match("%[x")\nbuf:text(1, 1, "j/k move  ]c [c change")\n',
+      ["extensions/ext/README.md"] = "See [A page](a.md). `)c` `(c` go to the next change.\n`]'` goes to the next mark.\n",
+    },
+    "extensions/ext/README.md:2: 1 use of a key that starts with `[` or `]`, 0 allowed."
+      .. " Write the key of a list as `)x` `(x`, and the grid as `z]` `z[`\n"
+      .. "extensions/ext/lua/view.lua:2: 1 use of a key that starts with `[` or `]`, 0 allowed."
+      .. " Write the key of a list as `)x` `(x`, and the grid as `z]` `z[`",
+  },
   { "a rule that is not named is not run", "write", "reason", REASON_TREE, "" },
   {
     "an allow-list line with no reason fails",

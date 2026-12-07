@@ -2,7 +2,7 @@
 
 <!-- tags: options paw.opt -->
 
-An option is a value in `paw.opt` that changes how paw works. You set it in `init.lua` (`paw.opt.zoom = 4`), or with `:set` (see [The command line](cmdline.md#options)). The options belong to the instance, so every frontend attached to it shares them.
+An option is a value in `paw.opt` that changes how paw works. You set it in `init.lua` (`paw.opt.zoom = 4`), or with `:set` (see [The command line](cmdline.md#options)). The options belong to the instance, so every frontend attached to it shares them. The one exception is `zoom`, which each frontend keeps for itself.
 
 An option takes values of the type of its default, and a number must be in the range of the option. paw refuses a value that is not correct, shows an error that says what the option takes, and keeps the old value. A change emits the event `option.changed`, and `<Space>fo` chooses an option from a list.
 
@@ -27,7 +27,7 @@ An extension adds options of its own with `paw.option.define(name, default, spec
 | `paw.opt.grid` | `1` | The grid of the arrange view: where the cursor steps and what it snaps to. It is a number of beats, or text: a note value (`"1/8"`), a triplet (`"1/8t"`), `"bar"` for the bar lines, `"auto"` for the finest note value that is two columns wide or more at the zoom, `"frame"` for the frames of video, or a time (`"1s"`, `"500ms"`). The lines start again at each bar line. `:grid 1/8t` sets it. |
 | `paw.opt.note_grid` | `0.25` | The grid of the piano roll, with the same values as `grid`. With `"auto"`, the columns are those of the piano roll's window, so the keys, quantize and a new note use the grid that you see. |
 | `paw.opt.swing` | `50` | Swing in percent, from 50 to 75: every second line of the grid in a bar moves later. 50 is no swing, and 75 moves the line half a step. |
-| `paw.opt.phrase_rest` | `0.5` | A rest in the piano roll longer than this, in beats, ends a phrase, which sets the phrase that `ip`, `ap`, `(` and `)` use. |
+| `paw.opt.phrase_rest` | `0.5` | A rest in the piano roll longer than this, in beats, ends a phrase, which sets the phrase that `ip`, `ap`, `)f` and `(f` use. |
 | `paw.opt.snap` | `true` | The pointer puts things on the grid: a click goes to the grid line of its cell, a dragged clip moves by grid steps, and a dragged edge goes to the nearest line. Notes drawn in the piano roll go on its grid. Shift during a drag is off the grid. |
 | `paw.opt.ripple` | `false` | When `true`, deleting time closes the gap, and pasting moves the music after it. |
 | `paw.opt.clip_length` | `4` | The length of a new MIDI clip, in beats. |
@@ -78,7 +78,7 @@ The log also has a flight recorder. paw keeps the last 2000 events of the `debug
 | Option | Default | Effect |
 | --- | --- | --- |
 | `paw.opt.follow` | `true` | The view scrolls to keep the playhead in view. When playback stops with the cursor off screen, the view scrolls to show it. |
-| `paw.opt.jumpview` | `"left"` | Where a jump puts its target when the target is off screen or in the last quarter of the view. Jumps are `]'`, `]r`, `n`, `*`, `'` marks, `G`, `gg` and `@19\|`. `"left"` puts the target near the left edge, so what follows reads to its right. `"center"` puts it in the middle. A step with `h` `l` `w` `b` or `e` scrolls only as far as it needs. |
+| `paw.opt.jumpview` | `"left"` | Where a jump puts its target when the target is off screen or in the last quarter of the view. Jumps are `)'`, `)r`, `n`, `*`, `'` marks, `G`, `gg` and `@19\|`. `"left"` puts the target near the left edge, so what follows reads to its right. `"center"` puts it in the middle. A step with `h` `l` `w` `b` or `e` scrolls only as far as it needs. |
 | `paw.opt.jumpmargin` | `6` | The columns between the left edge and the target of a jump when `jumpview` is `"left"`. |
 | `paw.opt.count_in` | `0` | The bars that the metronome counts before a recording from a stop, 0 to 16. |
 | `paw.opt.pre_roll` | `0` | The bars that play before a punch in, when you record from a stop, 0 to 64. |
@@ -112,7 +112,7 @@ The log also has a flight recorder. paw keeps the last 2000 events of the `debug
 
 | Option | Default | Effect |
 | --- | --- | --- |
-| `paw.opt.zoom` | `2` | The columns for each beat in the arrange view. |
+| `paw.opt.zoom` | `2` | The columns for each beat in the arrange view, from 0.125 to 64. Each frontend has its own zoom, and a frontend that attaches starts with the zoom of the instance. `zi` and `zo` change it. |
 | `paw.opt.note_zoom` | `8` | The columns for each beat in a window of the piano roll that has not fitted a clip yet. A clip that opens, `zx` and the zoom keys change the columns of the window only, not this option. |
 | `paw.opt.roll_open` | `"replace"` | Where the editor of a clip opens: the piano roll, the drum grid or the vocal editor with `Enter` on a clip, and the notation view with `:notation` or `\n`. `"replace"` opens it in the same window, and `Ctrl-^` returns. `"split"` opens it in a window of its own beside the arrange view. |
 | `paw.opt.part_height` | `"auto"` | The rows for each part in the arrange view, 1 to 12. `"auto"` gives each part the most rows, from 1 to 3, that let every part fit on the screen. A song with more parts than fit at 1 row scrolls. When the parts have 2 rows or more, a part whose head asks for more rows gets them, up to 6. |

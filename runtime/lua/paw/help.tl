@@ -847,7 +847,7 @@ local function index_text(sources: {Source}, pause: function()): string
     "`:help` with a topic shows that topic, and `Tab` completes the topic. A topic is a key "
       .. "(`:help gU`), a command (`:help :s`), an option (`:help 'timebind'`), a Lua module "
       .. "(`:help paw.qf`) or a section (`:help key-rule`). `:helpgrep` with words puts each "
-      .. "line of help that contains the words in the quickfix list. `]q` moves to the next line "
+      .. "line of help that contains the words in the quickfix list. `)q` moves to the next line "
       .. "of that list. `?` shows the keys of the current view. `:q` closes this window.",
   }
   local has_manual = false

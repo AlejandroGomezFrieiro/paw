@@ -256,7 +256,7 @@ local function time_of(location: Location): number
 end
 
 --- How a note editor places locations: the notes and stretches of its
---- clip, for diagnostics, the quickfix list and `]d` `[d`.
+--- clip, for diagnostics, the quickfix list and `)d` `(d`.
 local function note_locator(name: string): contracts.Locator
   local function v(): NoteEditor
     return paw.ui.views:get(name) as NoteEditor

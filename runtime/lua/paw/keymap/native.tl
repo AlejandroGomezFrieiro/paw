@@ -3,9 +3,10 @@
 --- this module gives the kernel the shape of the focused view when the
 --- kernel can take its keys: then a count, the keys of a mapping that
 --- waits for more keys, a mapping to a built-in action (`j`, `k`, `gg`,
---- `G`, `w`, `b` in the arrange view), an operator with the motion or the
---- text object after it (`dd`, `yj`, `dw`, `cic`) and the edits `x`, `p`
---- and `P` run with no call into Lua.
+--- `G`, `w`, `b`, `<C-o>`, `<C-i>`, `zl`, `zh`, `zi`, `zo` in the arrange
+--- view), an operator with the motion or the text object after it (`dd`,
+--- `yj`, `dw`, `cic`) and the edits `x`, `p` and `P` run with no call into
+--- Lua.
 --- Each other key goes to Lua, which goes on from the keys that wait in
 --- the kernel (`paw.keymap.dispatch`). The kernel puts the places that
 --- the built-in actions jump from on the jump list of the view.
@@ -24,9 +25,9 @@ local type GroupsModule = require("paw.groups")
 local type LanesModule = require("paw.lanes")
 local type LayoutModule = require("paw.layout")
 local type MarksModule = require("paw.marks")
+local type ObjectsModule = require("paw.objects")
 local type ScopeModule = require("paw.scope")
 local type StatuslineModule = require("paw.statusline")
-local type objects = require("paw.objects")
 local type UiModule = require("paw.ui")
 
 local record Paw is partial.Paw
@@ -36,9 +37,9 @@ local record Paw is partial.Paw
   lanes: LanesModule
   layout: LayoutModule
   marks: MarksModule
+  time: ObjectsModule.Time
   scope: ScopeModule
   statusline: StatuslineModule
-  time: objects.Time
   ui: UiModule
 end
 local paw = (_G as {string: Paw}).paw
@@ -64,6 +65,12 @@ local function plain_arrange(): boolean
   return not (paw.cursor.lens and paw.cursor.lens())
 end
 
+--- True when the window counts in the time of the song and folds no time:
+--- the kernel can scroll it by bars.
+local function plain_time(): boolean
+  return not paw.time.own() and #paw.folds.time_spans() == 0
+end
+
 --- The shape of the focused view for the built-in actions, or nil when
 --- the kernel cannot run them there.
 function M.shape(): types.Native
@@ -86,6 +93,7 @@ function M.shape(): types.Native
     ripple = opt.ripple,
     clip_length = opt.clip_length,
     time = paw.time.window(),
+    origin = plain_time() and paw.time.origin() or nil,
   }
 end
 

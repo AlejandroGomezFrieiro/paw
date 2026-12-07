@@ -12,7 +12,7 @@ To find a part by its name, see
 1. Type `:vimgrep /pizz/`. paw finds every text that holds `pizz`, such as
    the names of parts, clips, marks and devices, the notes of marks, lyrics, articulations
    and comments. The cursor goes to the first place.
-2. Press `]q` to go to the next place, and `[q` to go to the place
+2. Press `)q` to go to the next place, and `(q` to go to the place
    before.
 3. To see all the places, type `:copen`, and a list opens at the bottom.
    Press `Enter` on a line to go there, and `q` to close the list.
@@ -36,7 +36,7 @@ A query finds things by what they are and where they are:
 - `:select clip[name~=verse]` selects every clip with `verse` in its
   name, so that an operator, for example `d`, acts on all of them.
 
-Each query puts its results in the quickfix list, so `]q` and `[q` go
+Each query puts its results in the quickfix list, so `)q` and `(q` go
 through them.
 
 ## Change every place

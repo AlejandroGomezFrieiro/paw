@@ -51,7 +51,8 @@ remove what your extension adds. An extension's README follows
    `architecture`, where the container is a *part*. The API still says
    *part*; use the API names.
 2. **The key rule.** `h j k l w b e 0 ^ $ gg G` only move; `+ -` and
-   `Ctrl-a`/`Ctrl-x` change the main value, `[ ]` the second; `< >` are time;
+   `Ctrl-a`/`Ctrl-x` change the main value, `[ ]` the second (no key starts
+   with `[` or `]`; the lists are `)x` `(x`); `< >` are time;
    `K` describes; `Esc` cancels and stays. A view's own keys go on
    `<localleader>` (backslash), **never** `<leader>` for one view's keys.
    A key on `<leader>` that works from every view goes in a domain:
@@ -165,7 +166,7 @@ way. `paw.ext.use(path)` in `init.lua` or `:ext.load <name>` loads one.
 paw.command("euclid.fill", function(ctx) --[[ ctx.args, ctx.count, ctx.range ]] end,
   { desc = "Fill the clip with a Euclidean rhythm: `euclid.fill 5 8`", range = true })
 paw.keymap.set("<localleader>e", "euclid.fill 3 8", { view = "pianoroll", desc = "Euclid 3 in 8" })
-paw.keymap.set("]e", fn, { view = "pianoroll", motion = true, desc = "Next onset" })
+paw.keymap.set(")e", fn, { view = "pianoroll", motion = true, desc = "Next onset" })
 paw.ui.view("euclid", { render = function(self, buf, ctx) end, on_key = …, title = "Euclid" })
 paw.buftype("tally", { … })                    -- a buffer type with its own keys/motions/K/status
 paw.textbuf.kind("clips", { … })               -- a listing edited as text, :w shows a plan

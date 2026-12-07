@@ -36,7 +36,7 @@ head and a line in `K`, and it goes on playing what it kept. You decide
 when to run `:lane.derive`.
 
 A run adds a new derived take and keeps the old one. You can compare
-the two with `]t` and `[t`, and one `u` takes the run away, as with any
+the two with `)t` and `(t`, and one `u` takes the run away, as with any
 other action.
 
 ## Render turns a result into something you own

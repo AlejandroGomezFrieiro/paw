@@ -740,17 +740,6 @@ function M.close(row?: number, col?: number): number
   return fixed
 end
 
---- The last set of the place of the window with the keys, to put back
---- with `put_last`.
-function M.saved(): Open
-  return cloned(last_at(place()))
-end
-
---- Put back the last set that `saved` gave.
-function M.put_last(saved: Open)
-  put_last(place(), saved)
-end
-
 --- Make `sel` the last set of the place of `win` (the window with the
 --- keys when nil), for `gv` to open: what a window that shows the set of
 --- an editor's subject without visual mode (the event list) changes.
@@ -1146,7 +1135,7 @@ function M.go(member: Member)
   end
 end
 
---- `]m` `[m`: make the member `n` places later (`n` < 0: earlier) the
+--- `)m` `(m`: make the member `n` places later (`n` < 0: earlier) the
 --- primary member, and move the cursor to it. Gives the message.
 function M.step(n: integer): string
   local open = current()
@@ -1558,7 +1547,7 @@ function M.describe(sel: Selection): {string}
   return {
     M.count_words(sel) .. " in the " .. tostring(sel.view),
     "primary " .. sel.primary .. "/" .. #sel.members .. "  " .. M.member_name(member),
-    "m add · ]m next · [m previous · , primary · Backspace take out · Esc end",
+    "m add · )m next · (m previous · , primary · Backspace take out · Esc end",
   }
 end
 

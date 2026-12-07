@@ -1,10 +1,10 @@
 ---
 id: TASK-681
 title: Scroll and zoom as Rust actions
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-07T01:11:00Z'
-updated_date: '2026-12-07T09:44:00Z'
+updated_date: '2026-12-07T12:11:00Z'
 labels:
   - agent:builder
 milestone: m-23
@@ -41,4 +41,8 @@ From the merge of the Rust keymap: the kernel runs the motions j k gg G w b, but
 
 <!-- SECTION:NOTES:BEGIN -->
 12-07: built (ADR 0145 proposed: horizontal zoom per seat in the kernel); under review.
+
+12-07: review round done (d910b47): the kernel zoom gives option.changed to listeners. Ready to merge after the 626+684 batch.
+
+On main in merge 4a83ec5eaf0bd (2026-12-07), set Done by tools/board-sync.sh.
 <!-- SECTION:NOTES:END -->

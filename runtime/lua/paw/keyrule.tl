@@ -21,9 +21,9 @@ local record M
 end
 
 --- Keys that are Vim's motions, and only ever motions in every view: the
---- structural ones too, by Vim's and Tree-sitter's meanings (`]]` `[[`
---- the next or previous of the same kind, `]s` `[s` a sibling, `[{` `]}`
---- up to the enclosing group and its end), and the arrows, as `h` `j` `k` `l`.
+--- structural ones of the lists too (`))` `((` the next or previous of the
+--- same kind, `)s` `(s` a sibling, `({` `)}` up to the enclosing group and
+--- its end), and the arrows, as `h` `j` `k` `l`.
 M.motions = {
   "h",
   "j",
@@ -37,12 +37,12 @@ M.motions = {
   "$",
   "gg",
   "G",
-  "]]",
-  "[[",
-  "]s",
-  "[s",
-  "[{",
-  "]}",
+  "))",
+  "((",
+  ")s",
+  "(s",
+  "({",
+  ")}",
   "<Left>",
   "<Down>",
   "<Up>",
@@ -149,6 +149,16 @@ function M.broken(): {string}
         if #keys > #p and keys:sub(1, #p) == p then
           bad(map, "starts with the keys that play, which then wait")
         end
+      end
+    end
+  end
+  for _, map in ipairs(keymap.every()) do
+    local keys = map.keys
+    if map.mode ~= "i" and not map.prompt and not M.text[map.scope] then
+      if #keys > 1 and (keys[1] == "[" or keys[1] == "]") then
+        bad(map, "starts with a key of the second value, which then waits: a list goes on `)x` `(x`")
+      elseif #keys == 1 and (keys[1] == "(" or keys[1] == ")") then
+        bad(map, "`(` `)` start the keys of the lists: they are no key alone")
       end
     end
   end

@@ -1,9 +1,10 @@
 ---
 id: TASK-685
 title: p, P, x, c and char regions run in Rust
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-07T04:08:00Z'
+updated_date: '2026-12-07T11:07:00Z'
 labels:
   - agent:builder
 milestone: m-23

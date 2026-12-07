@@ -60,7 +60,7 @@ local function define_tally(heard)
       },
     },
     motions = {
-      ["]t"] = function(ctx) ctx.win.state.col = (ctx.win.state.col or 0) + 4 end,
+      [")t"] = function(ctx) ctx.win.state.col = (ctx.win.state.col or 0) + 4 end,
     },
     textobjects = {
       it = {
@@ -97,17 +97,17 @@ test("a buffer type has a cursor per window, keys, motions, text objects and ope
   sized(function() keys(":vs tally://a<CR>") end)
   eq(paw.ui.focused, "tally", "its window has the keys")
   local win = L.current()
-  keys("]t")
+  keys(")t")
   eq(win.state.col, 4, "its motion moves its cursor")
   keys("<localleader>m")
   eq(L.buf_of(win).state.marks[1], 4, "its key gets the window and the buffer")
-  keys("]t")
+  keys(")t")
   keys("g!it")
   eq(#heard, 1, "its operator ran")
   eq(heard[1].region.c0, 8, "on the region of its text object, from the cursor grid(win) gives")
   eq(heard[1].region.c1, 10, "to its end")
   eq(heard[1].buf, "a", "with the buffer")
-  keys("v]tg!")
+  keys("v)tg!")
   eq(#heard, 2, "visual mode works through its grid")
   eq(heard[2].region.c0, 8, "from where it started")
   eq(heard[2].region.c1, 13, "to the end of the cell where the motion went")
@@ -118,7 +118,7 @@ test("a buffer type has a cursor per window, keys, motions, text objects and ope
   eq(status_text():find("tally@8", 1, true) ~= nil, true, "the status line shows its part: " .. status_text())
   -- A second window on another buffer keeps a cursor of its own.
   sized(function() keys(":sp tally://b<CR>") end)
-  keys("]t")
+  keys(")t")
   eq(L.current().state.col, 4, "a new window has its own cursor")
   eq(win.state.col, 8, "the first window's stays")
   local found = false

@@ -53,7 +53,7 @@ pub(crate) struct Native {
     /// built-in actions.
     pub view: String,
     /// The window whose scope the view shows: the places of its jump list
-    /// keep the scope.
+    /// keep the scope, and a scroll by bars scrolls it.
     pub window: WindowId,
     /// `paw.opt.ripple`: a stretch of time that goes or comes pushes what
     /// follows along.
@@ -66,6 +66,11 @@ pub(crate) struct Native {
     /// How the timeline of the view counts time (`paw.time`).
     #[serde(default)]
     pub time: WindowTime,
+    /// The beat of the song at beat 0 of the window. None when the window
+    /// counts in a time of its own or folds time: a scroll by bars then
+    /// runs in Lua.
+    #[serde(default)]
+    pub origin: Option<f64>,
 }
 
 /// An operator that waits for its motion or text object: the mode `o`.

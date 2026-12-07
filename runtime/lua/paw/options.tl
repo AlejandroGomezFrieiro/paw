@@ -11,6 +11,7 @@ local api = require("paw.api")
 local events = require("paw.events")
 local registry = require("paw.registry")
 local util = require("paw.util")
+local view_state = require("paw.view_state")
 
 --- What an option holds: text, a number, true or false, or a list.
 local type Value = string | number | boolean | {string | number}
@@ -94,6 +95,10 @@ M.checks = {}
 
 M.changed = events.event("option.changed")
 
+--- The columns of a beat of the arrange view that the kernel gives: before
+--- a change, the fewest and the most.
+local columns_default, columns_min, columns_max = api.beat_columns_limits()
+
 local defaults: {string: Value} = {
   leader = " ", -- what `<leader>` means in key mappings: Space
   localleader = "\\", -- what `<localleader>` means: the leader of one view's own keys (the notation popovers)
@@ -126,7 +131,8 @@ local defaults: {string: Value} = {
   -- The grid of the time views and of the note editors: a number of
   -- beats, or text such as "1/8t", "bar" or "500ms" (paw/timegrid.tl).
   grid = 1,
-  zoom = 2, -- arrange columns per beat
+  -- Arrange columns per beat. The kernel keeps it for each seat (`kept`).
+  zoom = columns_default,
   part_height = "auto", -- arrange rows per part; "auto" fits the parts to the screen, 1 to 3
   header_width = "auto", -- arrange columns for the part headers; "auto" by the screen's width
   -- The part column at the left of the part headers, as Neovim's
@@ -218,7 +224,7 @@ local specs: {string: Spec} = {
   hint_delay = {min = 0, max = 10000},
   threads = {min = 0, max = 256, integer = true},
   grid = {type = {"number", "string"}, min = 1 / 128, max = 64},
-  zoom = {min = 0.125, max = 64},
+  zoom = {min = columns_min, max = columns_max},
   part_height = {type = {"number", "string"}, min = 1, max = 12, integer = true, values = {"auto"}},
   header_width = {type = {"number", "string"}, min = 8, max = 60, integer = true, values = {"auto"}},
   termcolors = {type = {"string", "number"}},
@@ -398,12 +404,49 @@ end
 
 local values: {string: Value} = {}
 
+--- An option whose value a module keeps in place of `values`.
+local record Keeper
+  get: function(): Value
+  set: function(value: Value)
+end
+
+--- The options that the kernel keeps for each seat: the kernel changes
+--- them with no call into Lua (a key of the kernel zooms the arrange view).
+local kept: {string: Keeper} = {
+  zoom = {
+    get = function(): Value return view_state.columns() end,
+    set = function(value: Value) view_state.set_columns(value as number) end,
+  },
+}
+
+--- The value that was set for option `name`, or nil for its default.
+local function stored(name: string): Value
+  local keeper = kept[name]
+  if not keeper then
+    return values[name]
+  end
+  local value = keeper.get()
+  if value ~= defaults[name] then
+    return value
+  end
+end
+
+--- Set option `name` to `value`, or to its default with nil.
+local function store(name: string, value: Value)
+  local keeper = kept[name]
+  if keeper then
+    keeper.set(value == nil and defaults[name] or value)
+  else
+    values[name] = value
+  end
+end
+
 local opt: Opt = setmetatable(
   {} as Opt,
   {
     __index = function(_: Opt, name: string): Value
       name = aliases[name] or name
-      local v = values[name]
+      local v = stored(name)
       if v == nil then
         return defaults[name]
       end
@@ -416,7 +459,7 @@ local opt: Opt = setmetatable(
         error(err, 2)
       end
       local old = self[name]
-      values[name] = value
+      store(name, value)
       if old ~= value then
         events.emit(M.changed, {name = name, value = value, old = old})
         api.ui_redraw()
@@ -504,6 +547,9 @@ function M.snapshot(): Snapshot
   for name, value in pairs(values) do
     out[name] = util.shallow_copy(value)
   end
+  for name in pairs(kept) do
+    out[name] = stored(name)
+  end
   return {values = out}
 end
 
@@ -513,21 +559,27 @@ end
 function M.restore(snapshot: Snapshot): {string}
   local names: {string} = {}
   local seen: {string: boolean} = {}
+  local function add(name: string)
+    if not seen[name] then
+      seen[name] = true
+      names[#names + 1] = name
+    end
+  end
   for _, list in ipairs({values, snapshot.values}) do
     for name in pairs(list) do
-      if not seen[name] then
-        seen[name] = true
-        names[#names + 1] = name
-      end
+      add(name)
     end
+  end
+  for name in pairs(kept) do
+    add(name)
   end
   table.sort(names)
   local changed: {string} = {}
   for _, name in ipairs(names) do
     local want = snapshot.values[name]
-    if not same(values[name], want) then
+    if not same(stored(name), want) then
       local old = opt[name]
-      values[name] = util.shallow_copy(want)
+      store(name, util.shallow_copy(want))
       changed[#changed + 1] = name
       if not same(old, opt[name]) then
         events.emit(M.changed, {name = name, value = opt[name], old = old})

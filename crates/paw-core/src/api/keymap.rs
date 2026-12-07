@@ -32,14 +32,38 @@ fn plan(sh: &Shared, action: Action, count: Option<u32>, native: &Native) -> Opt
     Some((Cursor { part: part_of(before, project), ..before }, moved.cursor))
 }
 
+/// Scroll the window of the view that `native` describes `bars` bars
+/// later, from the length of the bar at its left edge, and no earlier than
+/// beat 0 (`view:scroll_by` of the arrange view). Gives false when the
+/// window counts in a time of its own, or the view has no scroll.
+fn scroll(sh: &Shared, native: &Native, bars: f64) -> bool {
+    let Some(origin) = native.origin else { return false };
+    let mut states = sh.view_state.borrow_mut();
+    let Some(view) = states.view_named(&native.view) else { return false };
+    let left = states.scroll(native.window, view).left;
+    let bar = sh.session.borrow().doc.project.tempo_map().bar_length(left + origin);
+    states.set_scroll(native.window, view, Some((left + bars * bar).max(0.0)), None);
+    true
+}
+
 /// Run the built-in action `action` `count` times in the view that
 /// `native` describes. With `jump`, the place before a motion goes on the
 /// jump list of the view. Gives false when the kernel cannot run it: the
-/// cursor is on no row of the view, or a walk of the jump list goes to a
-/// place that needs Lua.
+/// cursor is on no row of the view, a walk of the jump list goes to a
+/// place that needs Lua, or a scroll needs the time of Lua.
 fn act(sh: &Shared, action: Action, count: Option<u32>, native: &Native, jump: bool) -> bool {
     if let Some(steps) = action.jump_steps(count) {
         return super::jumps::walk(sh, native, steps);
+    }
+    match action {
+        Action::Scroll { bars } => return scroll(sh, native, bars * f64::from(count.unwrap_or(1))),
+        Action::Zoom { by } => {
+            let mut states = sh.view_state.borrow_mut();
+            let columns = states.columns().times(by);
+            states.set_columns(columns);
+            return true;
+        }
+        _ => {}
     }
     let Some((from, to)) = plan(sh, action, count, native) else { return false };
     if jump {

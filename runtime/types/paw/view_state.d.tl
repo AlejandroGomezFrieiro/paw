@@ -17,6 +17,8 @@ local record M
   zoom_has_parts: function(window: integer): boolean
   zoom: function(window: integer): types.VZoom
   set_zoom: function(window: integer, z: types.VZoom)
+  columns: function(): number
+  set_columns: function(per_beat: number)
 end
 
 return M

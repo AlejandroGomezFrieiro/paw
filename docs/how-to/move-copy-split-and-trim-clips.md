@@ -44,7 +44,7 @@ the clip.
 - To remove the start of a clip, put the cursor at the new start and press
   `S`. Then press `h` to go onto the first part, and `x` to delete it.
 
-To make the steps finer or coarser, press `[g` or `]g`. The status line
+To make the steps finer or coarser, press `z[` or `z]`. The status line
 shows the grid.
 
 In the graphical window, drag a clip to move it, or drag it with `Ctrl` to

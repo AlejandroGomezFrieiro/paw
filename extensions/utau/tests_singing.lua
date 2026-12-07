@@ -537,8 +537,8 @@ test("the vocal editor draws and erases expression curves under the notes", func
   paw.ui.focus("utau")
   editor.curve, editor.pitch = "pitd", 64
   editor:set_beat(2)
-  paw.keymap.feed("]e]e")
-  eq(editor.curve, "tenc", "]e shows the next curve")
+  paw.keymap.feed(")e)e")
+  eq(editor.curve, "tenc", ")e shows the next curve")
   paw.keymap.feed("3}")
   eq(notes.curve_at(part.id, device, "tenc", clip.start + 2), 15, "} raises it at the cursor")
   local text = table.concat(api.ui_snapshot(120, 40), "\n")
@@ -660,14 +660,14 @@ test("the vocal editor moves and replaces phonemes, in the window and with keys"
   eq(clip:notes()[2].meta.utau.ph[1].phoneme, "xi", "which is then sung instead")
   win.press("down", 64 + box.x0 + 20, y, { button = "right" })
   eq(clip:notes()[2].meta, nil, "a right click puts it back")
-  -- The keys: ( and ) choose a phoneme, [ and ] move it, gr types it.
+  -- The keys: )p and (p choose a phoneme, [ and ] move it, gr types it.
   paw.ui.focus("utau")
   editor.pitch, editor.ph = 62, nil
   editor:set_beat(1)
-  paw.keymap.feed("]p")
-  paw.keymap.feed("]p")
-  eq(editor.ph.note .. ":" .. editor.ph.k, "2:2", "]p goes on to the next phoneme")
-  paw.keymap.feed("2]]p")
+  paw.keymap.feed(")p")
+  paw.keymap.feed(")p")
+  eq(editor.ph.note .. ":" .. editor.ph.k, "2:2", ")p goes on to the next phoneme")
+  paw.keymap.feed("2]")
   eq(clip:notes()[2].meta.utau.ph[1].offset, 10, "] starts it later")
   paw.keymap.feed("grpya<CR>")
   eq(clip:notes()[2].meta.utau.ph[1].phoneme, "ya", "grp types the phoneme to sing")
@@ -675,8 +675,8 @@ test("the vocal editor moves and replaces phonemes, in the window and with keys"
   eq(text:find("[a (!い)]", 1, true) ~= nil, true, "the chosen phoneme is marked in the terminal")
   paw.keymap.feed("gR")
   eq(clip:notes()[2].meta, nil, "gR puts it back")
-  paw.keymap.feed("[p")
-  eq(editor.ph.k, 1, "[p goes back")
+  paw.keymap.feed("(p")
+  eq(editor.ph.k, 1, "(p goes back")
   utau.phonemes[clip.id] = nil
   win.close()
 end)

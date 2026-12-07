@@ -61,7 +61,7 @@ The scratch folders of a run go to `$TMPDIR` (`/tmp` when it is not set).
 | `heap` | Starts paw with no project, then with the large project, and presses the keys of `keys`. | The Lua heap by owner ([profile/heap.lua](profile/heap.lua)) after each start and after the keys: each module, each node of `paw.derived`, the registry. Also the resident memory and the size of the undo history. |
 | `long` | Edits, keys and playback in turns for `--secs` seconds (600). | Resident memory and the Lua heap every five rounds; the heap after a full collection; the undo history. |
 | `repeat` | The keys of `--keys` (comma-separated, with Python escapes), `--times` times. | The processor time of the kernel for each round, and the time from each key to its first frame (median, smallest and largest value). Use it with the probes to profile one key. |
-| `scope` | Adds regions (Intro, Verse with Verse A and Verse B in it, Chorus, End) and a group Strings of the first 16 parts after the start. The project file does not change. Then the keys of a scope in order: `znar`, moves, `zfar`, `zm`, `zr`, `znn`, `zw`, `]z`, `:%quantize 1/4` and `u`, the piano roll, `zW`, `znag`, moves, `zw`. | As `keys`, with the path of the scope after each key. Also the time of a full frame (`paw.api.ui_snapshot`, 40 frames after `j` or `k`) in the song, in the region and in the group: the median, smallest and largest value. |
+| `scope` | Adds regions (Intro, Verse with Verse A and Verse B in it, Chorus, End) and a group Strings of the first 16 parts after the start. The project file does not change. Then the keys of a scope in order: `znar`, moves, `zfar`, `zm`, `zr`, `znn`, `zw`, `)z`, `:%quantize 1/4` and `u`, the piano roll, `zW`, `znag`, moves, `zw`. | As `keys`, with the path of the scope after each key. Also the time of a full frame (`paw.api.ui_snapshot`, 40 frames after `j` or `k`) in the song, in the region and in the group: the median, smallest and largest value. |
 | `scope-keys` | The regions and the group of `scope`, with the window in Verse B. Then the keys of `--keys` one after another, `--times` rounds. Give a key that changes the project with the key that takes the change back, for example `--keys ':%quantize 1/4\r,u'`. | For each key: the processor time of the kernel thread, the median, smallest and largest value. With `--budget`, the callbacks over it at the end. |
 | `layers` | Loads the probe [profile/layers.lua](profile/layers.lua) after `--setup`. Each key of a list in the large project: moves, `G` and `gg`, an edit and its undo, the piano roll. Then the project plays for `--secs` seconds. | For each key and for the playback: the instructions in user space, the kB of Lua and the calls of each layer of the kernel thread (the probe names the layers). A move is measured `--reps` times, and each layer is the median. The first line gives the cost of one probe (`probe_cost`): take away one cost for each call of a layer. The load of the machine does not change these counts. |
 
@@ -100,13 +100,12 @@ These options add a probe to `idle`, `idle-armed`, `play`, `record` and
   (`writer_instructions`): the diff of the grid and the bytes that it
   writes. The load of the machine does not change the instructions.
   Use the profile shell, which has `perf`.
-- `--alloc` (`keys`, `scope` and `layers`): a full cycle of the
-  collector before each key, then the collector stops for the first
-  time of the key (`begin` and `finish` of the module `paw.collector`,
-  the one stop of the collector that paw allows; the end of a turn ends
-  it when the heap grew by 256 MB). The key gets the kB of Lua that it
-  allocated (`lua_alloc_kb`, and in `layers` the kB of each layer). The
-  load does not change this count.
+- `--alloc` (`keys` and `scope`): the key gets the kB of Lua that its
+  first time allocated (`lua_alloc_kb`). The count comes from the
+  allocator of the kernel (`allocated_kb` of the module `paw.collector`),
+  and the collector runs as in normal use. The load does not change
+  this count. `layers` always gives the kB of each layer from the same
+  count.
 - `--vmstates` (`keys` and `scope`): `perf record` of the kernel thread for the
   first time of each key. The key gets the millions of cycles in each
   part of LuaJIT (`vm_states`): `J` the trace compiler, `I` the
@@ -161,7 +160,7 @@ Two tools in paw itself give the same view without `drive.py`:
 | Script | What it does |
 | --- | --- |
 | [profile/top.py](profile/top.py) `<file.folded> [n] [--thread NAME] [--under FRAME]` | The functions with the most samples in a folded stack file: their own share and the share with what they call. |
-| [profile/calls.py](profile/calls.py) | Counts the calls of each `paw.api` function, and the line that calls it, per frame while paw plays (or with `--press j,k`, per key). With `--alloc`, the collector stops during the keys, and the result gives the kB of Lua that each function gives, and the kB of all Lua. |
+| [profile/calls.py](profile/calls.py) | Counts the calls of each `paw.api` function, and the line that calls it, per frame while paw plays (or with `--press j,k`, per key). With `--alloc`, the result gives the kB of Lua that each function gives, and the kB of all Lua, from the count of the allocator of the kernel, with the collector on. |
 | [profile/compare.py](profile/compare.py) `<paw A> <paw B> <pairs> <scenario> [options]` | Two builds in turns, A B A B, and the median, smallest and largest value of each measure. |
 | [profile/counter.lua](profile/counter.lua) | The counter of instructions in user space of the thread that reads it, from the kernel (`perf_event_open`), for the other Lua scripts here: `local instructions = dofile("bench/profile/counter.lua")` from the top of the checkout. `layers.lua` runs in the folder of the project, so it loads the counter from its own folder. It picks the number of the system call for x86_64 or aarch64. |
 | [profile/live.lua](profile/live.lua) | Run it with `run.sh play --setup "dofile('bench/profile/live.lua')"`. It counts the instructions in user space that the kernel thread runs in `render_live`, in the timers and at the end of the turn, and in each call of `paw.api` there. The counter is read on the thread itself, so the load of the machine does not change the counts. It writes the counts for each frame every 300 frames to `$TMPDIR/live.txt`, or to the file in the global `PAW_LIVE_OUT` that `--setup` sets first. The first frames draw the screen whole, so run it 30 s or more. |
@@ -171,7 +170,7 @@ Two tools in paw itself give the same view without `drive.py`:
 | [profile/allocator.sh](profile/allocator.sh) `<paw glibc> <paw mimalloc> [pairs]` | Two binaries that differ in the allocator, in turns, under the lock and on the cores of `run.sh`: `help.lua` with no project, then `compare.py` with `repeat --keys j --times 20 --budget 5` on the large project. It checks that only the second binary has mimalloc, and gives the load at the start and at the end. |
 | [profile/icount.py](profile/icount.py) `[--out=FILE] <command>` | The instructions in user space of a command and of all its threads, from the counter of the kernel. The load does not change the count, so it compares two builds on a shared machine. Without `perf`. Give it to `drive.py` as `--wrap "python3 bench/profile/icount.py --out=FILE"`: each run adds a line to `FILE`. For the start with no project, give it the start in the environment of the tests: `PAW_TEST_STAMP=off PAW_TEST_BIN=<folder of paw> python3 bench/profile/icount.py tests/tools/run.sh --clean --no-plugins --audio null -l <a script with paw.api.quit(0)>`. |
 | [profile/gc.lua](profile/gc.lua) `<project> [rounds] [pause]` | The cost of the Lua collector on a project: the instructions of one whole cycle and of its largest step, after the garbage of 5 and of 40 moves; then, for each key of a list (`rounds` times), the instructions of the kernel thread for the key, its turn and a whole frame, and the largest Lua heap. `pause` sets the pause of the collector (200, LuaJIT's own). The counts come from the counter of the thread (`perf_event_open`), so the load does not change them. Run it with `tests/tools/run.sh --clean --no-plugins -l`. |
-| [profile/help.lua](profile/help.lua) `[project] [alloc]` | The slices of the help index that paw makes at idle (the job `help`): their number, the slices over 5 ms (the slow-key warnings), the longest slice, the mean slice and the time of the build. With `alloc`, the collector is stopped (`measure(fn)` of the module `paw.collector`), and it also gives the MB that one build allocates. Each run makes the index once, as at the start: run it a few times for the spread. Run it with [profile/headless.py](profile/headless.py). |
+| [profile/help.lua](profile/help.lua) `[project] [alloc]` | The slices of the help index that paw makes at idle (the job `help`): their number, the slices over 5 ms (the slow-key warnings), the longest slice, the mean slice and the time of the build. With `alloc`, it also gives the MB that one build allocates (`allocated_kb` of the module `paw.collector`, with the collector on). Each run makes the index once, as at the start: run it a few times for the spread. Run it with [profile/headless.py](profile/headless.py). |
 
 ## Numbers on a shared machine
 

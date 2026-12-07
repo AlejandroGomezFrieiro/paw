@@ -384,7 +384,7 @@ test("qf: any extension feeds Problems, and the window shows the list in a windo
   eq(paw.cursor.part_id(), a.id, "Enter in it goes to the entry")
 end)
 
-test("qf: ]q [q ]Q [Q go through a list from Lua, to each entry's place, stopping at the ends", function()
+test("qf: )q (q )Q (Q go through a list from Lua, to each entry's place, stopping at the ends", function()
   start()
   local a, b, clip = song()
   local notes = clip:notes()
@@ -394,28 +394,28 @@ test("qf: ]q [q ]Q [Q go through a list from Lua, to each entry's place, stoppin
     { address = A.part(b.id), text = "nothing plays" },
   }, { title = "Mine" })
   eq(qf.current().title, "Mine", "the list is current")
-  keys("]q")
+  keys(")q")
   eq(
     paw.ui.focused .. " " .. paw.cursor.part_id() .. " " .. paw.cursor.beat,
     "arrange " .. a.id .. " 12",
-    "the first ]q goes to the first entry"
+    "the first )q goes to the first entry"
   )
-  keys("]q")
+  keys(")q")
   local roll = paw.ui.views:get("pianoroll")
   eq(
     paw.ui.focused .. " " .. tostring(roll.clip_id) .. " " .. roll:beat() .. " " .. roll.pitch,
     "pianoroll " .. clip.id .. " 2 100",
     "a note's entry opens its clip in the piano roll, the cursor on it"
   )
-  keys("]q")
+  keys(")q")
   eq(paw.cursor.part_id(), b.id, "a part's")
-  keys("]q")
-  eq(qf.current().idx, 3, "]q stops at the last")
-  keys("[Q")
-  eq(qf.current().idx, 1, "[Q goes to the first")
-  keys("]Q")
-  eq(qf.current().idx, 3, "]Q to the last")
-  keys("2[q")
+  keys(")q")
+  eq(qf.current().idx, 3, ")q stops at the last")
+  keys("(Q")
+  eq(qf.current().idx, 1, "(Q goes to the first")
+  keys(")Q")
+  eq(qf.current().idx, 3, ")Q to the last")
+  keys("2(q")
   eq(qf.current().idx, 1, "a count steps further")
   ex("cc 2")
   eq(qf.current().idx, 2, ":cc 2")
@@ -442,16 +442,4 @@ test("qf: the status line counts the list's entries by level while it has some",
   eq(screen():find("qf 2/3 E1 W2", 1, true) ~= nil, true, "with the position once one has been gone to")
   qf.set({}, { title = "Mine" })
   eq(screen():find("qf ", 1, true), nil, "and nothing once it is empty")
-end)
-
-test("qf: ]q and [q do not take the piano roll's ] and [ away", function()
-  start()
-  local _, _, clip = song()
-  paw.ui.views:get("pianoroll"):edit(clip)
-  paw.ui.focus("pianoroll")
-  paw.ui.views:get("pianoroll"):set(100, 2)
-  local before = clip:notes()[2].velocity
-  keys("]")
-  advance(paw.opt.timeoutlen + 300)
-  eq(clip:notes()[2].velocity, math.min(127, before + 10), "] alone still makes the note louder, after the wait")
 end)

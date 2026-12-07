@@ -54,8 +54,8 @@ local function perform(step, lesson, from, to)
     if type(item) == "string" then
       type_keys(item)
     elseif item.advance then
-      -- The time passes: a key that waits for more (`]` before `]d`) runs
-      -- when its wait is over, as at the keyboard.
+      -- The time passes: a key that also starts a longer one runs when
+      -- its wait is over, as at the keyboard.
       T.advance(item.advance)
       paw.flush()
       tutor.poll()
@@ -594,7 +594,15 @@ test("tutor: every key in docs/reference/keys.md is a key paw has", function()
     local first = line:gsub("\\|", "\1"):match("^| ([^|]*) |")
     if first and first:find("`") then
       first = first:gsub("\1", "|")
+      local tokens = {}
+      first = first:gsub("`` (.-) ``", function(token)
+        tokens[#tokens + 1] = token
+        return ""
+      end)
       for token in first:gmatch("`([^`]+)`") do
+        tokens[#tokens + 1] = token
+      end
+      for _, token in ipairs(tokens) do
         checked = checked + 1
         if not ok(token) then error("keys.md: `" .. token .. "` is not a key of paw", 0) end
       end

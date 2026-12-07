@@ -581,7 +581,7 @@ Each key that you used is a usual mapping, and each command is a usual Lua funct
 
 1. First, set an option. Type `:lua paw.opt.grid = 0.5` and `<CR>`, and then press `l`, and the cursor now moves half a beat. <span data-paw-keys='[":lua paw.opt.grid = 0.5",400,"&lt;CR&gt;",400,"l"]' data-paw-state='{"lesson":15,"keys":"&lt;Esc&gt;"}' data-paw-label='Type it'></span>
    - *Hint:* Type the text exactly, with the spaces. On the command line, `<Up>` shows the text that you typed before.
-   - ✓ The grid is half a beat, and the status line shows `grid 0.5`. `]g` and `[g` also change the grid.
+   - ✓ The grid is half a beat, and the status line shows `grid 0.5`. `z]` and `z[` also change the grid.
 2. Now map a key of your own. Type `:lua paw.keymap.set("<leader>k", "transport.metronome", { desc = "Click" })` and `<CR>`, and then press `<Space>k`. <span data-paw-keys='[":lua paw.keymap.set(\"&lt;leader&gt;k\", \"transport.metronome\", { desc = \"Click\" })",400,"&lt;CR&gt;",400,"&lt;leader&gt;k"]' data-paw-state='{"lesson":15,"keys":"&lt;Esc&gt;"}' data-paw-label='Type it'></span>
    - ✓ `<Space>k` enables and disables the click, and `?` shows your mapping with its description.
 3. Now make a command of your own. Type `:lua paw.command("hello", function() paw.notify("hello from my command") end)` and `<CR>`, and then type `:hello` and `<CR>`. <span data-paw-keys='[":lua paw.command(\"hello\", function() paw.notify(\"hello from my command\") end)",400,"&lt;CR&gt;",400,":hello",400,"&lt;CR&gt;"]' data-paw-state='{"lesson":15,"keys":"&lt;Esc&gt;"}' data-paw-label='Type it'></span>
@@ -602,7 +602,7 @@ In this lesson, we load seven of the extensions that come with paw, and we try o
 
 Much of what paw can do comes from extensions. An extension is a folder of Lua in `extensions/` next to the program, and it uses the same `paw` module as your `init.lua`. `:tutor.try` loads an extension for this session only. To load an extension each time, link its folder into `~/.config/paw/extensions`.
 
-The README.md of each extension describes all that it does. Each extension has its keys under its own prefix, e.g., `]]` `[[` and `\S` for sections, `gz` for musicops and `\t` for pattern. Moreover, mixdiag uses `<Space>m`, undotree uses `<Space>p` `g-` `g+`, and utau uses `\V`.
+The README.md of each extension describes all that it does. Each extension has its keys under its own prefix, e.g., `))` `((` and `\S` for sections, `gz` for musicops and `\t` for pattern. Moreover, mixdiag uses `<Space>m`, undotree uses `<Space>p` `g-` `g+`, and utau uses `\V`.
 
 <span data-paw-open='{"lesson":16,"keys":"&lt;Esc&gt;"}' data-paw-label='Open lesson 16 in paw'></span>
 
@@ -611,7 +611,7 @@ The README.md of each extension describes all that it does. Each extension has i
 2. musicops adds musical operators under `gz`. Type `:tutor.try musicops` and `<CR>`, and press `j` to go to Keys. Then press `gzkic` to move each note of the clip one step up the scale. <span data-paw-keys='[":tutor.try musicops",400,"&lt;CR&gt;",400,"j",400,"gzkic"]' data-paw-state='{"lesson":16,"keys":"&lt;Esc&gt;"}' data-paw-label='Type it'></span>
    - ✓ The tune is now D E F A F E D, because it moved in C major. `gzh` humanizes, `gzs` strums, and `.` repeats them.
 3. sections gives names to the parts of a song. Type `:tutor.try sections` and `<CR>`, and then press `\Sa`, type `Verse` and press `<CR>` to mark a section at the cursor. <span data-paw-keys='[":tutor.try sections",400,"&lt;CR&gt;",400,"\\Sa",400,"Verse",400,"&lt;CR&gt;"]' data-paw-state='{"lesson":16,"keys":"&lt;Esc&gt;"}' data-paw-label='Type it'></span>
-   - ✓ Verse shows on the ruler, and `is` is now a text object. `yis` yanks the section on all parts, and `]]` goes to the next section.
+   - ✓ Verse shows on the ruler, and `is` is now a text object. `yis` yanks the section on all parts, and `))` goes to the next section.
 4. undotree shows each state of the project. Type `:tutor.try undotree` and `<CR>`, and press `<Space>pu` to open the undo tree. Look at the tree, and then press `q` to close it. <span data-paw-keys='[":tutor.try undotree",400,"&lt;CR&gt;",400,"&lt;leader&gt;pu",400,"q"]' data-paw-state='{"lesson":16,"keys":"&lt;Esc&gt;"}' data-paw-label='Type it'></span>
    - ✓ paw keeps each change that you undo, and `g-` and `g+` move through the states in order of time, across branches.
 5. mixdiag measures the mix and shows problems. Type `:tutor.try mixdiag` and `<CR>`, and then press `<Space>ma` to measure the song. <span data-paw-keys='[":tutor.try mixdiag",400,"&lt;CR&gt;",400,"&lt;leader&gt;ma"]' data-paw-state='{"lesson":16,"keys":"&lt;Esc&gt;"}' data-paw-label='Type it'></span>
@@ -651,7 +651,7 @@ In the practice project, each of the three parts has four clips of one bar. Whil
    - *Hint:* `<Esc>` leaves the line and changes nothing, so you can type `:` and the command again.
    - ✓ Each C4 is now a D4, because `%` was the whole song, and `g` was each match in each bar.
 7. `:g` runs a command on each match. To mute the Bass clips by their name, type `:g/name:b/mute`, and then press `<CR>`. <span data-paw-keys='[":g/name:b/mute",400,"&lt;CR&gt;"]' data-paw-state='{"lesson":17,"keys":"&lt;Esc&gt;"}' data-paw-label='Type it'></span>
-   - ✓ The four Bass clips are muted. `:g/vel>100/` with no command puts the matches in the quickfix list, where `]q` goes to the next match.
+   - ✓ The four Bass clips are muted. `:g/vel>100/` with no command puts the matches in the quickfix list, where `)q` goes to the next match.
 
 We used `:2,3d`, `:t2 4d`, `:t* volume -=3`, `:%s/c4/d4/g` and `:g/name:b/mute`, which are each a range followed by a command, with one undo step for each.
 

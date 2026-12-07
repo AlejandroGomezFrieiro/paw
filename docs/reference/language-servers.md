@@ -33,7 +33,7 @@ The severity colors are red (error), amber (warning), blue (information) and gra
 
 | Keys, command | Effect |
 | --- | --- |
-| `]d` `[d` | Go to the next or previous diagnostic in the focused view (piano roll, arrange view, mixer, devices view). |
+| `)d` `(d` | Go to the next or previous diagnostic in the focused view (piano roll, arrange view, mixer, devices view). |
 | `gK` | Show what is known about the thing under the cursor: diagnostics, labels, and the hover of each server. |
 | `<Space>la` | Show the fixes and actions for the thing under the cursor. `Enter` applies one, as one undo step. |
 | `:diagnostics` | List every diagnostic, grouped by subject, and `Enter` goes to one. `:diagnostics clip` lists only the clip in the piano roll. |

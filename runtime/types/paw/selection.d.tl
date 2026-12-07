@@ -56,8 +56,6 @@ local record M
   shift: function(by: number)
   growing: function(): string
   close: function(row?: number, col?: number): number
-  saved: function(): Open
-  put_last: function(saved: Open)
   set_last: function(sel: Selection, win?: Window)
   restore: function(): Selection, integer
   remember: function()

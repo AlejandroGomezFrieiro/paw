@@ -15,7 +15,7 @@ To load an extension each time, link its folder into
 `~/.config/paw/extensions`.
 
 The README.md of each extension describes all that it does. Each extension
-has its keys under its own prefix, e.g., `]]` `[[` and `\S` for sections,
+has its keys under its own prefix, e.g., `))` `((` and `\S` for sections,
 `gz` for musicops and `\t` for pattern. Moreover, mixdiag uses
 `<leader>m`, undotree uses `<leader>p` `g-` `g+`, and utau uses `\V`.]=],
   idea = [[
@@ -72,7 +72,7 @@ the loaded extensions.]],
           if s.name == "Verse" then return true end
         end
       end,
-      done = "Verse shows on the ruler, and `is` is now a text object. `yis` yanks the section on all parts, and `]]` goes to the next section.",
+      done = "Verse shows on the ruler, and `is` is now a text object. `yis` yanks the section on all parts, and `))` goes to the next section.",
     },
     {
       say = "undotree shows each state of the project. Type `:tutor.try undotree` and `<CR>`, and press `<leader>pu` to open the undo tree. Look at the tree, and then press `q` to close it.",

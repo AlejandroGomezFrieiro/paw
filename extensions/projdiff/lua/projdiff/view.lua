@@ -82,7 +82,7 @@ function view:render(buf)
       buf:text(x + 2, r + 1, paw.util.fit(text, math.max(1, buf.width - x - 3)), style)
     end
   end
-  buf:text(1, buf.height - 1, "j/k move  Enter go  za fold  zR zM all  ]c [c change  Q quickfix  q", "Dim")
+  buf:text(1, buf.height - 1, "j/k move  Enter go  za fold  zR zM all  )c (c change  Q quickfix  q", "Dim")
 end
 
 local function toggle(n, to)
@@ -131,7 +131,7 @@ end
 
 local function to_quickfix()
   local n = projdiff.to_quickfix(view.tree, view.title_text)
-  paw.notify(n .. " changes are in the quickfix list (`:copen`, `]q`)")
+  paw.notify(n .. " changes are in the quickfix list (`:copen`, `)q`)")
 end
 
 local keys = {
@@ -155,7 +155,7 @@ local keys = {
   ["<Esc>"] = function() paw.ui.close() end,
 }
 
--- Two keys: `za` `zo` `zc` `zR` `zM`, `]c` `[c`, `gq`.
+-- Two keys: `za` `zo` `zc` `zR` `zM`, `)c` `(c`, `gq`.
 local pairs_of_keys = {
   za = function()
     local r = selected()
@@ -188,8 +188,8 @@ local pairs_of_keys = {
     set_all(true)
     view:refresh(r and r.node)
   end,
-  ["]c"] = function() step(1) end,
-  ["[c"] = function() step(-1) end,
+  [")c"] = function() step(1) end,
+  ["(c"] = function() step(-1) end,
   gg = function() view.sel = 1 end,
   gq = to_quickfix,
 }
@@ -200,7 +200,7 @@ function view:on_key(key)
     self.pending = ""
     local action = pairs_of_keys[combo]
     if action then action() end
-  elseif key == "z" or key == "]" or key == "[" or key == "g" then
+  elseif key == "z" or key == ")" or key == "(" or key == "g" then
     self.pending = key
   elseif keys[key] then
     keys[key]()

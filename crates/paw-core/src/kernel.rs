@@ -154,6 +154,10 @@ pub struct KernelOpts {
     pub argv: Vec<String>,
     /// The schedule clock of the process (`paw --clock`).
     pub clock: Clock,
+    /// Give the free pages of the global allocator back to the system
+    /// (`mi_collect` for mimalloc). The kernel calls it when the job
+    /// `collector` has shrunk the Lua heap (ADR 0123, point 3).
+    pub free_pages: fn(),
 }
 
 pub struct Kernel {
@@ -207,6 +211,7 @@ impl Kernel {
             io: RefCell::new(Default::default()),
             started,
             clock: opts.clock,
+            free_pages: opts.free_pages,
             inbox: Inbox::new(rx),
             turning: Cell::new(false),
             desk: RefCell::new(reactor::Desk::new(clients.clone())),
@@ -280,6 +285,7 @@ impl Kernel {
         // this thread, and the watchdog is detached from the old state before the new one
         // takes over.
         let lua = unsafe { Lua::unsafe_new() };
+        crate::lua_heap::install(&lua).map_err(lua_error)?;
         // In a BrowserPod pod the Lua is PUC Lua 5.2: LuaJIT's globals first.
         #[cfg(target_vendor = "browserpod")]
         lua.load(include_str!("../../../runtime/lua/paw/portable.lua"))
@@ -547,7 +553,33 @@ fn told(err: &mlua::Error) -> String {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::atomic::{AtomicU32, Ordering};
+
     use super::*;
+
+    /// The calls of [`count_free_pages`].
+    static FREE_PAGES: AtomicU32 = AtomicU32::new(0);
+
+    fn count_free_pages() {
+        FREE_PAGES.fetch_add(1, Ordering::Relaxed);
+    }
+
+    /// The end of the job `collector` gives the free pages of the global
+    /// allocator back to the system, once for each job.
+    #[test]
+    fn the_end_of_the_job_collector_gives_the_free_pages_back() {
+        let home = tempfile::tempdir().unwrap();
+        let opts = KernelOpts { free_pages: count_free_pages, ..turn_tests::scratch_opts(&home) };
+        let mut kernel = Kernel::new(opts).unwrap();
+        kernel.boot().unwrap();
+        let before = FREE_PAGES.load(Ordering::Relaxed);
+        let job = "local collector = require('paw.collector')
+            collector.soft_kb, collector.kept_kb = 0, 0
+            collector.turn()
+            collector.settle()";
+        kernel.eval(job, &[]).unwrap();
+        assert_eq!(FREE_PAGES.load(Ordering::Relaxed) - before, 1);
+    }
 
     /// The Lua that tools/dev-runtime.lua makes of each Teal module is the Lua
     /// that build.rs put in the program, so a dev runtime and a build agree.

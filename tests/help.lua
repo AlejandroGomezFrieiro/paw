@@ -445,7 +445,7 @@ test(":helpgrep puts every line that holds the words in the quickfix list and go
   eq(line and line:lower():find("timebind", 1, true) ~= nil, true, "the cursor on the first")
   paw.cmd("cnext")
   local _, second = here()
-  eq(second:lower():find("timebind", 1, true) ~= nil, true, "]q goes on to the next")
+  eq(second:lower():find("timebind", 1, true) ~= nil, true, ")q goes on to the next")
 end)
 
 test("the page of an extension that is not loaded says how to load it", function()

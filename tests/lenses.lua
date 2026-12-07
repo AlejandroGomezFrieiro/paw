@@ -68,11 +68,11 @@ test("lenses: a server for the mix marks a hot fader in every view, says what it
   text = screen()
   has(text, "+3.0 dB", "the mixer shows the server's label on the strip")
 
-  -- In the mixer, ]d goes to the strip.
+  -- In the mixer, )d goes to the strip.
   paw.ui.focus("mixer")
   paw.cursor.set_part(pad.id)
-  paw.keymap.feed("]d")
-  eq(paw.cursor.part_id(), bass.id, "]d goes to the hot part")
+  paw.keymap.feed(")d")
+  eq(paw.cursor.part_id(), bass.id, ")d goes to the hot part")
 
   -- In the arrange view, gK says what is known about the part under the cursor.
   paw.ui.focus("arrange")
@@ -254,22 +254,22 @@ test("lenses: diagnostics on devices, parameters and stretches of time are drawn
     end
   end
   has(ruler or "", paw.draw.g.mark, "the ruler marks the stretch of time")
-  -- ]d in the device panel goes to the parameter.
+  -- )d in the device panel goes to the parameter.
   paw.ui.focus("inspector")
-  paw.keymap.feed("]d")
+  paw.keymap.feed(")d")
   local row = paw.ui.views:get("inspector"):rows()[paw.ui.views:get("inspector").row]
-  eq(row.param and row.param.key, "cutoff", "]d goes to the parameter")
+  eq(row.param and row.param.key, "cutoff", ")d goes to the parameter")
   api.undo_checkpoint()
   paw.keymap.feed("<leader>la")
   has(paw.pick.state().matches[1], "Open the cutoff", "its fix is offered there")
   paw.keymap.feed("<CR>")
   eq(api.device_get(synth.id).params.cutoff, 4000, "and made")
-  -- In the arrange view, ]d goes to the stretch.
+  -- In the arrange view, )d goes to the stretch.
   paw.ui.focus("arrange")
   paw.cursor.set_beat(2)
   local found
   for _ = 1, 3 do
-    paw.keymap.feed("]d")
+    paw.keymap.feed(")d")
     if paw.cursor.beat == 8 then
       found = true
       break

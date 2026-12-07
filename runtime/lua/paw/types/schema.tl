@@ -2031,6 +2031,10 @@ local record schema
     --- The subproject of the timeline of the view, none for the song: the
     --- automatic marks of an operator go on it.
     nest: integer
+    --- The beat of the song at beat 0 of the window. None when the window
+    --- counts in a time of its own or folds time: a scroll by bars then
+    --- runs in Lua.
+    origin: number
     --- The parts of the scope of the window, in order: what `gg` and `G`
     --- count.
     parts: {integer}
@@ -2050,7 +2054,7 @@ local record schema
     --- A key that only waits draws the whole screen, not only its lines.
     wait_draws_all: boolean
     --- The window whose scope the view shows: the places of its jump list
-    --- keep the scope.
+    --- keep the scope, and a scroll by bars scrolls it.
     window: integer
   end
 

@@ -226,18 +226,6 @@ local record Command
   change: Change
 end
 
---- A key that ran at once though longer mappings start with it (`nowait`),
---- until the next key or the wait ends: the edits before and after it, and
---- the count, the register and the mode it was typed with.
-local record Eager
-  key: string
-  before: integer
-  after: integer
-  count: integer
-  register: string
-  visual: boolean
-end
-
 --- A mapping that `classic` made, with what it covered in each mode (to put back).
 local record Classic
   lhs: string
@@ -655,10 +643,7 @@ end
 --- any key.
 local function plain_command(map: Map): string
   local rhs = map.rhs
-  if not (rhs is string) or map.char or map.nowait or map.operator or map.object then
-    return nil
-  end
-  if map.role == "second+" or map.role == "second-" then
+  if not (rhs is string) or map.char or map.operator or map.object then
     return nil
   end
   return rhs
@@ -885,12 +870,12 @@ end
 --- with `paw.keymap.reach = { at = beat, to = beat }`. `jump = true` keeps the
 --- position of the cursor for `<C-o>`. With `repeatable = false`, `.` does
 --- not repeat the mapping. `nowait = true` makes a key that also starts
---- longer mappings run at once, without the wait for more keys.
+--- longer mappings run at once, without the wait for more keys: the longer
+--- mappings cannot be typed where it is mapped, as with Vim's `<nowait>`.
 ---
 --- Each key with `role` "second+" or "second-" (the `[` and `]` of a view)
---- does so. The same key again is a second press. Another key soon after
---- it that makes a longer mapping (`]g`, `]q`) takes back its change and runs
---- that mapping. On a selection, the selection opens again for that mapping.
+--- does so, so `[` and `]` never wait, and `]]` is two steps. The lists go
+--- on `)x` and `(x` (`)q`, `(t`). A key `]x` cannot be typed.
 function M.set(lhs: string, rhs: Rhs, opts?: MapOptions)
   opts = opts or {}
   local default: {Mode} = opts.motion and {"n", "x", "o"} or {"n"}
@@ -1353,13 +1338,8 @@ function M.set_mode(mode: Mode)
   end
 end
 
--- A key that ran at once though longer mappings start with it (`nowait`),
--- until the next key or the wait ends.
-local eager: Eager
-
 -- Drop what waits for the next key, and leave the mode of an operator.
 local function clear()
-  eager = nil
   pending, count, register, awaiting, hint_at = {}, nil, nil, nil, nil
   stop_timer()
   if op then
@@ -1910,59 +1890,6 @@ end
 
 local handle: function(key: string)
 
--- After a key that ran at once (`nowait`), this key either makes a longer
--- mapping with it, which takes back what that key changed, or starts afresh.
-local function after_eager(key: string)
-  local first = eager
-  eager = nil
-  stop_timer()
-  -- A key that ran on a selection closed it: the longer mapping is looked
-  -- for, and runs, on the selection open again (`v]n` after `]`).
-  local reopened = false
-  local saved = selection.saved()
-  local g = grid()
-  local cursor_row, cursor_col: number, number
-  if first.visual and M.mode ~= "x" then
-    if g then
-      cursor_row, cursor_col = g.get()
-    end
-    M.visual_restore()
-    reopened = M.mode == "x"
-  end
-  -- The same key again is a second step (`]]` pans twice), unless the
-  -- view maps the pair itself (`]]` to the next section).
-  local exact, longer = lookup(first.key .. key)
-  if key == first.key and not exact then
-    exact, longer = nil, false
-  end
-  if reopened and not (exact or longer) then
-    -- Closed again as the key left it.
-    M.set_mode("n")
-    selection.put_last(saved)
-    g = grid()
-    if g and cursor_row then
-      g.set(cursor_row, cursor_col)
-    end
-  end
-  if exact or longer then
-    if first.after ~= first.before and edits() == first.after then
-      paw.undo()
-    end
-    if command.keys then
-      command.edits = edits()
-    end
-    -- The count typed first is the longer mapping's: `2[t`.
-    count, register = first.count, first.register
-  else
-    pending = {}
-    if command.keys then
-      command.keys[#command.keys] = nil
-    end
-    finish_command()
-    command.keys, command.edits, command.texts = {key}, edits(), text_changes
-  end
-end
-
 -- The keys that a command starts with, before any mapping: a count, a
 -- register, the key that ends the recording of a macro, and an operator's
 -- own key again. True when the key was one of them.
@@ -2002,37 +1929,6 @@ local function command_start(key: string): boolean
     return true
   end
   return false
-end
-
--- A key that may also start longer mappings runs at once (`nowait`, or the
--- second value keys): the wait is only for a key that makes a longer one.
--- Its change is a step of its own, so that one undo takes it back.
-local function run_eager(key: string, exact: Map)
-  api.undo_checkpoint()
-  local before, typed_count, typed_register, visual = edits(), count, register, M.mode == "x"
-  take(exact)
-  pending = {key}
-  eager = {
-    key = key,
-    before = before,
-    after = edits(),
-    count = typed_count,
-    register = typed_register,
-    visual = visual,
-  }
-  timer = api.timer_start(
-    opt.timeoutlen,
-    false,
-    function()
-      timer = nil
-      if not eager then
-        return
-      end
-      eager, pending = nil, {}
-      finish_command()
-      api.ui_redraw()
-    end
-  )
 end
 
 -- The keys led nowhere. Run the longest mapping they began with, if there
@@ -2098,11 +1994,6 @@ handle = function(key: string)
     awaiting = nil
     return fn(key)
   end
-  if eager then
-    acted()
-    after_eager(key)
-  end
-
   local escape = key == "<Esc>" or key == "<C-c>"
   if escape and (#pending > 0 or count or register or op) then
     clear()
@@ -2129,7 +2020,7 @@ handle = function(key: string)
     -- until it is finished or Escape drops it.
     local second = exact and (exact.role == "second+" or exact.role == "second-")
     if exact and #pending == 1 and M.mode ~= "o" and not exact.char and (exact.nowait or second) then
-      return run_eager(key, exact)
+      return take(exact)
     end
     if exact then
       timer = api.timer_start(
@@ -2778,11 +2669,10 @@ events.on(
 )
 
 --- True when the kernel can take the next key of the seat: normal mode,
---- nothing half typed or waited for here, no key that ran at once and
---- waits for a longer one, and nothing that runs after the next key
---- (paw/keymap/native.tl reads it).
+--- nothing half typed or waited for here, and nothing that runs after
+--- the next key (paw/keymap/native.tl reads it).
 function M.kernel_may_take(): boolean
-  return idle() and depth == 0 and not eager and not after and #next_key == 0 and not insert_held and not insert_once
+  return idle() and depth == 0 and not after and #next_key == 0 and not insert_held and not insert_once
 end
 
 --- Paw has made its own keys: a key mapped from now on with no extension

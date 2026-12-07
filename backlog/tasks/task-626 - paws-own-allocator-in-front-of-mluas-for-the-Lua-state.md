@@ -1,10 +1,10 @@
 ---
 id: TASK-626
 title: paw's own allocator in front of mlua's for the Lua state
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-02T19:09:00Z'
-updated_date: '2026-12-07T09:30:00Z'
+updated_date: '2026-12-07T11:11:00Z'
 labels:
   - agent:builder
 milestone: m-24
@@ -47,4 +47,6 @@ ADR 0123 point 4 (TASK-615). Counts in atomics (in use, all allocated), the fast
 12-07 review: merge verdict; short round (free_pages hook test, mi_collect slice cost, doc wording).
 
 12-07: review round done (88d9f17): free_pages kernel test; mi_collect slice 34-52 ms once after a heap over 512 MB, accepted (one block, under the key budget). Ready to merge.
+
+On main in merge d5e64d379f00c (2026-12-07), set Done by tools/board-sync.sh.
 <!-- SECTION:NOTES:END -->

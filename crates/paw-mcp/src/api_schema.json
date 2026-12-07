@@ -5719,6 +5719,15 @@
           "null"
         ]
       },
+      "origin": {
+        "default": null,
+        "description": "The beat of the song at beat 0 of the window. None when the window\ncounts in a time of its own or folds time: a scroll by bars then\nruns in Lua.",
+        "format": "double",
+        "type": [
+          "number",
+          "null"
+        ]
+      },
       "parts": {
         "description": "The parts of the scope of the window, in order: what `gg` and `G`\ncount.",
         "items": {
@@ -5763,7 +5772,7 @@
         "type": "boolean"
       },
       "window": {
-        "description": "The window whose scope the view shows: the places of its jump list\nkeep the scope.",
+        "description": "The window whose scope the view shows: the places of its jump list\nkeep the scope, and a scroll by bars scrolls it.",
         "format": "uint64",
         "minimum": 0,
         "type": "integer"

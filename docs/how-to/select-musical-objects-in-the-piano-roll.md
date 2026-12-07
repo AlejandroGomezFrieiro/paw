@@ -22,15 +22,15 @@ broken chord.
    note of its phrase that starts while that chord holds.
 3. To take in the next chord too, press `vic`, and then `ic` again. Press
    an operator to act on both.
-4. To go to the next chord or the one before, press `]c` or `[c`.
+4. To go to the next chord or the one before, press `)c` or `(c`.
 
 ## Work on a phrase
 
 1. Put the cursor on a note of the phrase. Press `yip` to copy it, or
    `>ip` to move it one step later.
 2. To include the rest after the phrase, press `yap`.
-3. To go to the next phrase, press `)`. To go to the start of the current
-   phrase, press `(`.
+3. To go to the next phrase, press `)f`. To go to the start of the current
+   phrase, press `(f`.
 
 A rest longer than half a beat ends a phrase. To change the length, type
 `:set phrase_rest=1.5`.

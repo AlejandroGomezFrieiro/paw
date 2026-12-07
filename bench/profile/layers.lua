@@ -23,12 +23,23 @@
 ---   kernel    the thread outside each Lua callback: the turn in Rust and
 ---             the copy of the grid for the terminal
 ---
---- `__layers_start(stop_gc)` starts a count (with the collector stopped when
---- `stop_gc`), `__layers_stop()` ends it and gives the buckets as text. Each
+--- The kB of a bucket are the bytes that the allocator of the kernel counts
+--- (`paw.api.lua_heap`), with the collector on.
+---
+--- `__layers_start()` starts a count, `__layers_stop()` ends it and gives
+--- the buckets as text. Each
 --- probe costs a few hundred instructions: `__layers_cost()` gives the cost
 --- of one wrapped call, to take away `calls * cost` from a total.
 local now = dofile((debug.getinfo(1, "S").source:match("^@(.*/)") or "") .. "counter.lua")
-local count = collectgarbage
+local lua_heap = paw.api.lua_heap
+
+--- The kB that Lua allocated since the Lua state started. It reads
+--- `lua_heap` before `wrap_table` wraps `paw.api`, so the probe is not a
+--- bucket.
+local function allocated_kb()
+  local _, allocated = lua_heap()
+  return allocated / 1024
+end
 
 local on = false
 local names, depth = {}, 0
@@ -36,7 +47,7 @@ local instr, kb, calls = {}, {}, {}
 local last_i, last_k = 0, 0
 
 local function charge(name)
-  local i, k = now(), count("count")
+  local i, k = now(), allocated_kb()
   instr[name] = (instr[name] or 0) + i - last_i
   kb[name] = (kb[name] or 0) + k - last_k
   last_i, last_k = i, k
@@ -117,18 +128,11 @@ for name, view in pairs(paw.ui.views:entries()) do
   if type(view.render) == "function" then view.render = wrap(view.render, "view:" .. name) end
 end
 
-local stopped = false
-
---- Start a count. With `stop_gc`, the collector stops until `__layers_stop`,
---- so that the kB are what the buckets allocate.
-function __layers_start(stop_gc) -- luacheck: ignore 111
+--- Start a count.
+function __layers_start() -- luacheck: ignore 111
   instr, kb, calls = {}, {}, {}
-  if stop_gc then
-    require("paw.collector").begin()
-    stopped = true
-  end
   depth = 0
-  last_i, last_k = now(), count("count")
+  last_i, last_k = now(), allocated_kb()
   on = true
 end
 
@@ -137,10 +141,6 @@ end
 function __layers_stop() -- luacheck: ignore 111
   charge(depth > 0 and names[depth] or "kernel")
   on = false
-  if stopped then
-    require("paw.collector").finish()
-    stopped = false
-  end
   local list = {}
   local total_i, total_k = 0, 0
   for name, i in pairs(instr) do
@@ -162,7 +162,7 @@ function __layers_cost() -- luacheck: ignore 111
   instr, kb, calls = {}, {}, {}
   depth = 0
   on = true
-  last_i, last_k = now(), count("count")
+  last_i, last_k = now(), allocated_kb()
   local n = 2000
   local t0 = now()
   for _ = 1, n do

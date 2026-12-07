@@ -46,7 +46,7 @@ module.]],
       say = "First, set an option. Type `:lua paw.opt.grid = 0.5` and `<CR>`, and then press `l`, and the cursor now moves half a beat.",
       keys = { ":lua paw.opt.grid = 0.5", "<CR>", "l" },
       check = function() return paw.opt.grid == 0.5 and paw.cursor.beat == 0.5 end,
-      done = "The grid is half a beat, and the status line shows `grid 0.5`. `]g` and `[g` also change the grid.",
+      done = "The grid is half a beat, and the status line shows `grid 0.5`. `z]` and `z[` also change the grid.",
       hint = "Type the text exactly, with the spaces. On the command line, `<Up>` shows the text that you typed before.",
     },
     {

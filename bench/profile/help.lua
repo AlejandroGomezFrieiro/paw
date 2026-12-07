@@ -6,8 +6,8 @@
 -- is read and scanned for its tags. Run it a few times for the spread. Prints
 -- one JSON line: the slices, the slices over 5 ms (`paw.opt.budget_ms`,
 -- the slow-key warnings), the longest slice, the mean slice and the time
--- of the build in ms. With `alloc`, the collector is stopped, and the
--- line also gives the MB that the build allocates.
+-- of the build in ms. With `alloc`, the line also gives the MB that the
+-- build allocates, from the count of the allocator, with the collector on.
 local paw = require("paw")
 local api = paw.api
 local dir, alloc = ...
@@ -39,7 +39,9 @@ local function build()
 end
 local allocated = 0
 if alloc == "alloc" then
-  allocated = collector.measure(build) / 1024
+  local before = collector.allocated_kb()
+  build()
+  allocated = (collector.allocated_kb() - before) / 1024
 else
   build()
 end

@@ -51,7 +51,7 @@ The motions only move.
 | `0` `^` `$` | Go to the first column, to the start of the path to the cursor, and to the master. |
 | `gg` `G` | Go to the first node and to the master. |
 | `Ctrl-d` `Ctrl-u` | Go four nodes down and up the column. |
-| `]w` `[w` | Put the cursor on the next wire of the node, and on the wire before. |
+| `)w` `(w` | Put the cursor on the next wire of the node, and on the wire before. |
 | `za` `zo` `zc` | Fold the group of the node, or open it. The fold is the fold of the arrange view and of the mixer. |
 | `zR` `zM` | Open every group, and fold every group. |
 

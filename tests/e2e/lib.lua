@@ -162,7 +162,7 @@ function E:type(list)
     paw.keymap.feed(text)
     paw.flush()
     slowest = math.max(slowest, bench.cpu_ms() - t0)
-    -- A key that begins a longer one (`]` and `]g`) waits for the next key
+    -- A key that begins a longer one (`z` and `zi`) waits for the next key
     -- up to `timeoutlen`, as the person does.
     local deadline = api.now() + paw.opt.timeoutlen + 5000
     while paw.keymap.pending() ~= "" and api.now() < deadline do
