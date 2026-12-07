@@ -430,6 +430,12 @@ function K.key(key)
   if not paw.keymap.screen_kept then api.ui_redraw() end
 end
 
+--- An operator on the region that the kernel found after it.
+function K.operator(spec)
+  paw.limit.guard("the operator", paw.keymap.operate, spec)
+  api.ui_redraw()
+end
+
 function K.paste(text)
   if paw.ui.grabber then paw.limit.guard("pasting", paw.ui.grabber, text, true) end
 end

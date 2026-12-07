@@ -336,7 +336,7 @@
     "properties": {
       "command": {
         "default": null,
-        "description": "The command line that the binding runs, when it is a plain command\nwith no key to wait for: the kernel runs it when it is a built-in\naction.",
+        "description": "The command line that the binding runs, when it is a plain command\nwith no key to wait for, or the name of the built-in action of an\noperator: the kernel runs it when it is a built-in action.",
         "type": [
           "string",
           "null"
@@ -350,11 +350,28 @@
           "null"
         ]
       },
+      "grammar": {
+        "$ref": "#/$defs/Grammar",
+        "description": "What the binding is in the grammar of keys."
+      },
       "id": {
         "description": "The number of the mapping in Lua.",
         "format": "uint32",
         "minimum": 0,
         "type": "integer"
+      },
+      "inclusive": {
+        "default": false,
+        "description": "A motion that lands on the last cell of what it names.",
+        "type": "boolean"
+      },
+      "joins": {
+        "$ref": "#/$defs/Joins",
+        "default": {
+          "repeats": "atom",
+          "undo": "own"
+        },
+        "description": "How the binding joins the dot repeat and the undo steps."
       },
       "jump": {
         "default": false,
@@ -368,9 +385,14 @@
         },
         "type": "array"
       },
+      "linewise": {
+        "default": false,
+        "description": "A motion over whole rows: after an operator, its region is the rows.",
+        "type": "boolean"
+      },
       "log": {
         "default": null,
-        "description": "The line of the log for the key. A binding with no line (one that\n`.` does not repeat) leaves the name of the undo step as it is.",
+        "description": "The line of the log for the key, or none for a key that runs other\nkeys (`Undo::Inherit`).",
         "type": [
           "string",
           "null"
@@ -2664,6 +2686,53 @@
     ],
     "type": "object"
   },
+  "Done": {
+    "description": "What a command that the kernel ran leaves to Lua at the end of the\nturn, or before the next key that Lua takes: the register that it\nfilled, the keys that `.` types again, the place of the change list\nand its message.",
+    "properties": {
+      "change": {
+        "description": "The keys of the command, when it changed the project and its\nbinding is a [`super::Repeat::Atom`].",
+        "items": {
+          "type": "string"
+        },
+        "type": [
+          "array",
+          "null"
+        ]
+      },
+      "edited": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/AutoPlace"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "description": "Where the command changed the project: the part and the beat."
+      },
+      "message": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/Said"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "register": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/Filled"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      }
+    },
+    "type": "object"
+  },
   "EditorState": {
     "description": "Whether a device's own window shows.",
     "enum": [
@@ -2693,6 +2762,24 @@
     "required": [
       "field",
       "op"
+    ],
+    "type": "object"
+  },
+  "Filled": {
+    "description": "A value that a built-in operator put in a register.",
+    "properties": {
+      "value": {
+        "description": "What the register holds, as `paw.keymap.getreg` gives it.",
+        "x-teal": "Meta"
+      },
+      "yank": {
+        "description": "A yank: the value also goes to the register `0`.",
+        "type": "boolean"
+      }
+    },
+    "required": [
+      "value",
+      "yank"
     ],
     "type": "object"
   },
@@ -2933,6 +3020,31 @@
       "changed"
     ],
     "type": "object"
+  },
+  "Grammar": {
+    "description": "What a binding is in the grammar of keys.",
+    "oneOf": [
+      {
+        "const": "key",
+        "description": "A key that runs at once.",
+        "type": "string"
+      },
+      {
+        "const": "motion",
+        "description": "A motion: alone it moves the cursor, after an operator it gives the\nregion from the cursor to where it moves.",
+        "type": "string"
+      },
+      {
+        "const": "operator",
+        "description": "An operator: it waits for a motion or a text object, then acts on\nthe region.",
+        "type": "string"
+      },
+      {
+        "const": "object",
+        "description": "A text object: it names a region.",
+        "type": "string"
+      }
+    ]
   },
   "GraphApplied": {
     "description": "What `paw.api.part_graph_apply` did.",
@@ -3614,6 +3726,20 @@
     },
     "type": "object"
   },
+  "Joins": {
+    "description": "How a binding joins the dot repeat and the undo steps. Lua declares it\nfor each binding; the kernel and a test read it from the binding.",
+    "properties": {
+      "repeats": {
+        "$ref": "#/$defs/Repeat",
+        "default": "atom"
+      },
+      "undo": {
+        "$ref": "#/$defs/Undo",
+        "default": "own"
+      }
+    },
+    "type": "object"
+  },
   "KernelCalls": {
     "description": "How many times the kernel called each entry point of\n`paw._kernel`, and how many change events it gave to Lua.",
     "properties": {
@@ -3655,6 +3781,12 @@
       },
       "mouse": {
         "description": "A click, a drag or a scroll of the mouse.",
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "operator": {
+        "description": "An operator of Lua, or one that the kernel cannot run, on the region that the kernel found.",
         "format": "uint64",
         "minimum": 0,
         "type": "integer"
@@ -3739,6 +3871,7 @@
       "seat_open",
       "seat_close",
       "key",
+      "operator",
       "paste",
       "mouse",
       "resize",
@@ -5090,6 +5223,16 @@
           "null"
         ]
       },
+      "nest": {
+        "default": null,
+        "description": "The subproject of the timeline of the view, none for the song: the\nautomatic marks of an operator go on it.",
+        "format": "uint64",
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
       "parts": {
         "description": "The parts of the scope of the window, in order: what `gg` and `G`\ncount.",
         "items": {
@@ -5960,6 +6103,51 @@
         "type": "boolean"
       }
     },
+    "type": "object"
+  },
+  "Operate": {
+    "description": "What an operator asks of Lua: the operator runs one time with the\nregion (`paw.keymap.operate`).",
+    "properties": {
+      "count": {
+        "description": "The count typed before the operator.",
+        "format": "uint32",
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "keys": {
+        "description": "Each key of the command, as `.` types them again.",
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "motion_count": {
+        "description": "The count typed after the operator.",
+        "format": "uint32",
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "operator": {
+        "description": "The number of the binding of the operator.",
+        "format": "uint32",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "region": {
+        "$ref": "#/$defs/Region2"
+      }
+    },
+    "required": [
+      "operator",
+      "keys",
+      "region"
+    ],
     "type": "object"
   },
   "Origin": {
@@ -7794,6 +7982,55 @@
     ],
     "type": "object"
   },
+  "Region2": {
+    "description": "A region of the arrange view, as `paw.keymap` gives it to an operator:\nrows `r0` to `r1` (from 1), beats `c0` up to `c1`.",
+    "properties": {
+      "c0": {
+        "format": "double",
+        "type": "number"
+      },
+      "c1": {
+        "format": "double",
+        "type": "number"
+      },
+      "kind": {
+        "$ref": "#/$defs/RegionKind"
+      },
+      "r0": {
+        "format": "uint32",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "r1": {
+        "format": "uint32",
+        "minimum": 0,
+        "type": "integer"
+      }
+    },
+    "required": [
+      "kind",
+      "r0",
+      "r1",
+      "c0",
+      "c1"
+    ],
+    "type": "object"
+  },
+  "RegionKind": {
+    "description": "The shape of a region.",
+    "oneOf": [
+      {
+        "const": "char",
+        "description": "A stretch of time on the rows.",
+        "type": "string"
+      },
+      {
+        "const": "line",
+        "description": "Whole rows.",
+        "type": "string"
+      }
+    ]
+  },
   "RegionMade": {
     "description": "What made a region: visual mode, or a text object.",
     "enum": [
@@ -7893,6 +8130,21 @@
     ],
     "type": "object"
   },
+  "Repeat": {
+    "description": "How a command joins the dot repeat. The kernel and `.` read it.",
+    "oneOf": [
+      {
+        "const": "atom",
+        "description": "A command that changes the project becomes the change that `.`\ndoes again.",
+        "type": "string"
+      },
+      {
+        "const": "ignore",
+        "description": "`.` keeps the change before the command (`.` itself, `@a`, `u`).",
+        "type": "string"
+      }
+    ]
+  },
   "Role": {
     "description": "The role of a head node: what its part is for in the mix.",
     "enum": [
@@ -7902,6 +8154,23 @@
       "strip"
     ],
     "type": "string"
+  },
+  "Said": {
+    "description": "A message of a built-in command, with its level.",
+    "properties": {
+      "level": {
+        "description": "\"info\" or \"warn\".",
+        "type": "string"
+      },
+      "text": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "text",
+      "level"
+    ],
+    "type": "object"
   },
   "SceneAxis": {
     "description": "How a plane's domain maps to units along one way: `per` units for each\nunit of the domain (negative to run up or left), `from` at its edge.",
@@ -9508,7 +9777,7 @@
     "description": "The keys that a seat typed and that wait in the kernel: a count, then\nthe keys of a binding that waits for more keys.",
     "properties": {
       "count": {
-        "description": "The count typed first.",
+        "description": "The count typed first, or after the operator.",
         "format": "uint32",
         "minimum": 0,
         "type": [
@@ -9530,12 +9799,38 @@
           "type": "string"
         },
         "type": "array"
+      },
+      "operator": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/Waiting"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "description": "The operator that waits for a motion or a text object."
       }
     },
     "required": [
       "keys"
     ],
     "type": "object"
+  },
+  "Undo": {
+    "description": "How a command joins the undo steps.",
+    "oneOf": [
+      {
+        "const": "own",
+        "description": "The command names the undo step that it makes with its description.",
+        "type": "string"
+      },
+      {
+        "const": "inherit",
+        "description": "The step takes the names of the keys that the command runs (`.`,\n`@a`).",
+        "type": "string"
+      }
+    ]
   },
   "UndoAdjust": {
     "description": "What [`Session::undo_adjust`] found: `label` names the current step.",
@@ -10009,6 +10304,38 @@
         "type": "string"
       }
     ]
+  },
+  "Waiting": {
+    "description": "An operator that waits for its motion or text object: the mode `o`.",
+    "properties": {
+      "count": {
+        "description": "The count typed before the operator.",
+        "format": "uint32",
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "id": {
+        "description": "The number of the binding of the operator.",
+        "format": "uint32",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "keys": {
+        "description": "The keys of the operator.",
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      }
+    },
+    "required": [
+      "id",
+      "keys"
+    ],
+    "type": "object"
   },
   "WarpMarker": {
     "description": "A warp marker of an audio clip: moments of its file in seconds; in a\nclip's view, with the `beat` it plays on.",

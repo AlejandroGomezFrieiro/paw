@@ -1028,7 +1028,7 @@ local function context(width: integer, which: string, extra: Extra): Context
     end
   end
   local ctx = fields as Context
-  ctx.width, ctx.which, ctx.mode, ctx.view = width, which, paw.keymap.mode, paw.ui.focused
+  ctx.width, ctx.which, ctx.mode, ctx.view = width, which, paw.keymap.shown_mode(), paw.ui.focused
   ctx.g, ctx.active = paw.draw.g, not paw.ui.float
   if extra then
     for k, v in pairs(extra as {string: Value}) do

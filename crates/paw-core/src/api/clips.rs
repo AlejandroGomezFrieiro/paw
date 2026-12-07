@@ -24,7 +24,7 @@ use crate::model::provenance::Freshness;
 
 use super::kind_data::KindOptions;
 use super::typed::{Data, Last, Many, Raw};
-use super::{LuaResult, from_lua, patch};
+use super::{LuaResult, from_lua, patch, to_lua};
 
 /// A size that a script gives in `unit` bytes, in whole bytes. It is refused
 /// when it is not a number, is below 0, or is more than a disk holds.
@@ -505,6 +505,14 @@ functions! {
     /// over 1 MB. Binary or big data goes in a media file.
     fn clip_set_custom(_, sh, id: Id, set: KindOptions<CustomSet>) -> () {
         sh.session.borrow_mut().doc.clip_set_custom(id, set.0).lua()
+    }
+    /// The clip as plain data, as `paw.restore_clip` takes it: what
+    /// `clip_add` takes, whether it is muted, its takes, and the notes and
+    /// moves of a MIDI clip (`Clip:snapshot`).
+    /// @type function(id: integer): types.Meta
+    fn clip_snapshot(lua, sh, id: Id) -> Raw {
+        let snapshot = sh.session.borrow().clip_snapshot(id).lua()?;
+        to_lua(lua, &snapshot).map(Raw)
     }
     /// Take a clip away.
     fn clip_remove(_, sh, id: Id) -> () { sh.session.borrow_mut().doc.clip_remove(id).lua() }

@@ -84,6 +84,13 @@ local record schema
     "closed"
   end
 
+  enum Grammar
+    "key"
+    "motion"
+    "operator"
+    "object"
+  end
+
   enum GrowShape
     "v"
     "V"
@@ -234,9 +241,19 @@ local record schema
     "beat"
   end
 
+  enum RegionKind
+    "char"
+    "line"
+  end
+
   enum RegionMade
     "selection"
     "object"
+  end
+
+  enum Repeat
+    "atom"
+    "ignore"
   end
 
   enum Role
@@ -317,6 +334,11 @@ local record schema
     "stretch"
   end
 
+  enum Undo
+    "own"
+    "inherit"
+  end
+
   enum Unit
     "dB"
     "Hz"
@@ -389,9 +411,13 @@ local record schema
   record Binding
     command: string
     desc: string
+    grammar: Grammar
     id: integer
+    inclusive: boolean
+    joins: Joins
     jump: boolean
     keys: {string}
+    linewise: boolean
     log: string
   end
 
@@ -777,10 +803,22 @@ local record schema
     removed: integer
   end
 
+  record Done
+    change: {string}
+    edited: AutoPlace
+    message: Said
+    register: Filled
+  end
+
   record FieldTest
     field: TestField
     op: TestOp
     values: {TestValue}
+  end
+
+  record Filled
+    value: base.Meta
+    yank: boolean
   end
 
   record FoundNotes
@@ -950,6 +988,11 @@ local record schema
     midi: integer
   end
 
+  record Joins
+    repeats: Repeat
+    undo: Undo
+  end
+
   record KernelCalls
     close_turn: integer
     events: integer
@@ -958,6 +1001,7 @@ local record schema
     key: integer
     modifier_jobs: integer
     mouse: integer
+    operator: integer
     paste: integer
     render: integer
     render_live: integer
@@ -1200,6 +1244,7 @@ local record schema
   record Native
     hint_delay: number
     master: integer
+    nest: integer
     parts: {integer}
     rows: {integer}
     scopes: {string}
@@ -1337,6 +1382,14 @@ local record schema
     as_path: string
     offline: {integer}
     plugins_offline: boolean
+  end
+
+  record Operate
+    count: integer
+    keys: {string}
+    motion_count: integer
+    operator: integer
+    region: Region2
   end
 
   record ParamInfo
@@ -1634,6 +1687,14 @@ local record schema
     name: string
   end
 
+  record Region2
+    c0: number
+    c1: number
+    kind: RegionKind
+    r0: integer
+    r1: integer
+  end
+
   record RenderBake
     block: integer
     part: integer
@@ -1650,6 +1711,11 @@ local record schema
     dropped: integer
     modifiers: integer
     notes: integer
+  end
+
+  record Said
+    level: string
+    text: string
   end
 
   record SceneAxis
@@ -1901,6 +1967,7 @@ local record schema
     count: integer
     hint_at: number
     keys: {string}
+    operator: Waiting
   end
 
   record UndoAdjust
@@ -1986,6 +2053,12 @@ local record schema
     to: number
   end
 
+  record Waiting
+    count: integer
+    id: integer
+    keys: {string}
+  end
+
   record WarpMarker
     beat: number
     source: number
@@ -2013,6 +2086,7 @@ local record schema
     type ControlType = ControlType
     type DeviceStatus = DeviceStatus
     type EditorState = EditorState
+    type Grammar = Grammar
     type GrowShape = GrowShape
     type HarmonyChordKind = HarmonyChordKind
     type HarmonyMode = HarmonyMode
@@ -2033,7 +2107,9 @@ local record schema
     type PreviewState = PreviewState
     type ProducerTier = ProducerTier
     type Quantize = Quantize
+    type RegionKind = RegionKind
     type RegionMade = RegionMade
+    type Repeat = Repeat
     type Role = Role
     type SceneNodeT = SceneNodeT
     type ScopeKind = ScopeKind
@@ -2043,6 +2119,7 @@ local record schema
     type TestField = TestField
     type TestOp = TestOp
     type Timebase = Timebase
+    type Undo = Undo
     type Unit = Unit
     type ViewRows = ViewRows
     type WindowEdge = WindowEdge
@@ -2092,7 +2169,9 @@ local record schema
     type DeviceRefusal = DeviceRefusal
     type DeviceType = DeviceType
     type DiffCount = DiffCount
+    type Done = Done
     type FieldTest = FieldTest
+    type Filled = Filled
     type FoundNotes = FoundNotes
     type FrameGlyphs = FrameGlyphs
     type FrameWindow = FrameWindow
@@ -2113,6 +2192,7 @@ local record schema
     type HarmonyReading = HarmonyReading
     type HarmonySongNote = HarmonySongNote
     type HeardLanes = HeardLanes
+    type Joins = Joins
     type KernelCalls = KernelCalls
     type KeyChange = KeyChange
     type KindInfo = KindInfo
@@ -2161,6 +2241,7 @@ local record schema
     type NotesEdit = NotesEdit
     type ObjectRef = ObjectRef
     type OpenOptions = OpenOptions
+    type Operate = Operate
     type ParamInfo = ParamInfo
     type ParamSchema = ParamSchema
     type Part = Part
@@ -2187,9 +2268,11 @@ local record schema
     type RecipeError = RecipeError
     type RecipeRead = RecipeRead
     type Region = Region
+    type Region2 = Region2
     type RenderBake = RenderBake
     type RenderBaked = RenderBaked
     type Rendered = Rendered
+    type Said = Said
     type SceneAxis = SceneAxis
     type SceneNode = SceneNode
     type ScenePicture = ScenePicture
@@ -2229,6 +2312,7 @@ local record schema
     type ViewDescription = ViewDescription
     type ViewExtension = ViewExtension
     type ViewMark = ViewMark
+    type Waiting = Waiting
     type WarpMarker = WarpMarker
     type WireEnd = WireEnd
   end

@@ -6,8 +6,9 @@ use std::rc::Rc;
 use mlua::{Function, Table};
 
 use super::Reactor;
-use crate::api::{self, Entry};
-use crate::keymap::{Binding, Fed, Typing};
+use crate::api::{self, Entry, Operation};
+use crate::keymap::{Binding, Fed, Target, Typing};
+use crate::view_state::SeatId;
 
 /// A key that a listener of `key.pre` must hear goes to Lua.
 const KEY_PRE: &str = "key.pre";
@@ -45,6 +46,38 @@ impl Reactor<'_> {
                     self.call::<()>(Entry::Key, key)
                 }
             }
+            Fed::Operates { operator, target } => self.operate(seat, &operator, &target, key),
+        }
+    }
+
+    /// Run the operator `operator` on the region that `target` gives after
+    /// the keys that wait and the last key `key`: in the kernel, in Lua with
+    /// the region, or as a key of Lua when the kernel finds no region.
+    fn operate(&self, seat: SeatId, operator: &Rc<Binding>, target: &Target, key: String) -> mlua::Result<()> {
+        let typing = self.shared.keymap.borrow().seats.typing(seat).cloned().unwrap_or_default();
+        let operation = api::operate(self.shared, operator, target, &typing, &key);
+        if operation == Operation::Key {
+            self.shared.keymap.borrow_mut().seats.give_to_lua(seat);
+            return self.call::<()>(Entry::Key, key);
+        }
+        let typed = self.shared.keymap.borrow_mut().seats.ran(seat);
+        match operation {
+            Operation::Done(done) => {
+                self.ran(operator, &typed, &key);
+                self.shared.keymap.borrow_mut().seats.done(seat, done);
+                Ok(())
+            }
+            Operation::Lua(operate) => {
+                self.shared.keymap.borrow_mut().seats.give_to_lua(seat);
+                let request = api::to_lua(self.lua, &operate)?;
+                self.call::<()>(Entry::Operator, request)?;
+                self.shared.session.borrow_mut().doc.undo_keys(typed.typed(&key));
+                Ok(())
+            }
+            Operation::Nothing | Operation::Key => {
+                api::ask_redraw(self.shared);
+                Ok(())
+            }
         }
     }
 
@@ -54,7 +87,7 @@ impl Reactor<'_> {
     fn ran(&self, binding: &Rc<Binding>, typed: &Typing, key: &str) {
         {
             let mut session = self.shared.session.borrow_mut();
-            if binding.log.is_some() {
+            if binding.joins.undo == crate::keymap::Undo::Own && binding.grammar != crate::keymap::Grammar::Operator {
                 session.doc.undo_label(None);
                 session.doc.undo_label(binding.desc.clone());
             }

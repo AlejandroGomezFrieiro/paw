@@ -5,8 +5,16 @@
 
 use std::collections::HashMap;
 
-use crate::keymap::{Action, Binding, BindingId, Mode, Native, Origin, Typing, part_of};
-use crate::view_state::{Cursor, SeatId};
+use schemars::JsonSchema;
+use serde::Serialize;
+use serde_json::json;
+
+use crate::keymap::{
+    Action, Binding, BindingId, CursorPlace, Done, Filled, Mode, Native, Operator, Origin, Region, RegionKind, Said, Target,
+    Typing, part_of, parts_words, set_part, settle,
+};
+use crate::model::Id;
+use crate::view_state::{AutoName, AutoPlace, Cursor, SeatId, beat_of};
 
 use super::Shared;
 use super::typed::{Data, Many};
@@ -47,6 +55,156 @@ pub(crate) fn run_action(sh: &Shared, action: Action, jump: bool) -> bool {
     let Some(planned) = planned else { return false };
     apply(sh, seat, planned, jump);
     true
+}
+
+/// What an operator asks of Lua: the operator runs one time with the
+/// region (`paw.keymap.operate`).
+#[derive(Clone, Debug, PartialEq, Serialize, JsonSchema)]
+pub(crate) struct Operate {
+    /// The number of the binding of the operator.
+    pub operator: BindingId,
+    /// The count typed before the operator.
+    pub count: Option<u32>,
+    /// The count typed after the operator.
+    pub motion_count: Option<u32>,
+    /// Each key of the command, as `.` types them again.
+    pub keys: Vec<String>,
+    pub region: Region,
+}
+
+/// How the kernel goes on with an operator and the keys after it.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum Operation {
+    /// A built-in operator acted: what it leaves to Lua.
+    Done(Done),
+    /// The motion did not move: the operator acts on nothing.
+    Nothing,
+    /// The operator runs in Lua with the region.
+    Lua(Operate),
+    /// The kernel cannot find the region: Lua takes the last key, after
+    /// the keys that wait.
+    Key,
+}
+
+/// The row of the view (from 1) of the part of `cursor`: the row after
+/// the last for the master. None when the part is on no row.
+fn row_of(cursor: Cursor, native: &Native, project: &crate::model::Project) -> Option<u32> {
+    let part = part_of(cursor, project)?;
+    let len = native.rows.len();
+    let index = if native.master == Some(part) { len } else { native.rows.iter().position(|&row| row == part)? };
+    u32::try_from(index + 1).ok()
+}
+
+/// The region that `target` gives after the keys of `typing`, from the
+/// cursor `cursor`, in the view that `native` describes. None for no
+/// region; the error when the kernel cannot find it.
+fn region_of(target: &Target, typing: &Typing, cursor: Cursor, native: &Native, project: &crate::model::Project) -> Result<Option<Region>, ()> {
+    let row = row_of(cursor, native, project).ok_or(())?;
+    let at = CursorPlace { row, beat: beat_of(cursor.tick) };
+    match target {
+        Target::Rows => Ok(Some(Region::rows(at, typing.times().unwrap_or(1)))),
+        Target::Motion(action, binding) if !binding.inclusive => {
+            let moved = action.run(typing.times(), cursor, native, project).ok_or(())?;
+            let row = row_of(moved.cursor, native, project).ok_or(())?;
+            Ok(Region::between(at, CursorPlace { row, beat: beat_of(moved.cursor.tick) }, binding.linewise))
+        }
+        Target::Motion(..) | Target::Lua(_) => Err(()),
+    }
+}
+
+/// Run the operator `operator` on the region that `target` gives, after
+/// the keys of `typing` and the last key `key` of the seat whose turn it
+/// is: a built-in operator on whole parts in the kernel, else in Lua.
+pub(crate) fn operate(sh: &Shared, operator: &Binding, target: &Target, typing: &Typing, key: &str) -> Operation {
+    let seat = sh.view_state.borrow().seat();
+    let cursor = sh.view_state.borrow().cursor();
+    let Some(native) = sh.keymap.borrow().seats.native(seat).cloned() else { return Operation::Key };
+    let region = {
+        let session = sh.session.borrow();
+        region_of(target, typing, cursor, &native, &session.doc.project)
+    };
+    let region = match region {
+        Ok(Some(region)) => region,
+        Ok(None) => return Operation::Nothing,
+        Err(()) => return Operation::Key,
+    };
+    let len = u32::try_from(native.rows.len()).unwrap_or(u32::MAX);
+    let on_master = native.master.is_some() && native.master == cursor.part;
+    match operator.operator() {
+        Some(builtin) if region.kind == RegionKind::Line && region.r0 <= len && !on_master => {
+            Operation::Done(on_parts(sh, builtin, operator, region, &native, cursor, typing.keys_typed(key)))
+        }
+        _ => Operation::Lua(Operate {
+            operator: operator.id,
+            count: typing.operator.as_ref().and_then(|waiting| waiting.count),
+            motion_count: typing.count,
+            keys: typing.keys_typed(key),
+            region,
+        }),
+    }
+}
+
+/// Delete or yank the whole parts of `region`: the parts go to the
+/// register as snapshots, the cursor goes to the first row of the region,
+/// and after a delete to the part that takes its place.
+fn on_parts(sh: &Shared, builtin: Operator, binding: &Binding, region: Region, native: &Native, cursor: Cursor, keys: Vec<String>) -> Done {
+    let parts = region.parts(&native.rows).to_vec();
+    let mut at = cursor;
+    if let Some(&first) = parts.first()
+        && cursor.part != Some(first)
+    {
+        set_part(&mut at, first);
+    }
+    super::view_state::put_cursor(sh, at);
+    {
+        let mut states = sh.view_state.borrow_mut();
+        let marks = states.marks_mut();
+        marks.set(native.nest, AutoName::ChangeStart, AutoPlace { beat: region.c0, part: at.part });
+        marks.set(native.nest, AutoName::ChangeEnd, AutoPlace { beat: region.c1, part: at.part });
+    }
+    let taken = take_parts(sh, builtin, binding, &parts);
+    let (snapshots, names) = match taken {
+        Ok(taken) => taken,
+        Err(err) => return Done { message: Some(Said { text: format!("{err:#}"), level: "warn" }), ..Done::default() },
+    };
+    let message = Some(Said { text: format!("{} {}", builtin.verb(), parts_words(&names)), level: "info" });
+    let register = Some(Filled { value: json!({ "kind": "parts", "parts": snapshots }), yank: builtin == Operator::Yank });
+    if builtin == Operator::Yank {
+        return Done { register, message, ..Done::default() };
+    }
+    let left: Vec<Id> = native.parts.iter().copied().filter(|part| !parts.contains(part)).collect();
+    if let Some(part) = settle(region.r0, &left) {
+        set_part(&mut at, part);
+        super::view_state::put_cursor(sh, at);
+    }
+    let repeats = binding.joins.repeats == crate::keymap::Repeat::Atom;
+    Done {
+        register,
+        change: repeats.then_some(keys),
+        edited: Some(AutoPlace { beat: beat_of(at.tick), part: at.part }),
+        message,
+    }
+}
+
+/// The snapshots and the names of `parts`, which a delete then takes
+/// away in one undo step that the description of `binding` names.
+fn take_parts(sh: &Shared, builtin: Operator, binding: &Binding, parts: &[Id]) -> anyhow::Result<(Vec<serde_json::Value>, Vec<String>)> {
+    let mut session = sh.session.borrow_mut();
+    let mut snapshots = Vec::with_capacity(parts.len());
+    let mut names = Vec::with_capacity(parts.len());
+    for &part in parts {
+        let snapshot = session.part_snapshot(part)?;
+        names.push(snapshot.get("name").and_then(serde_json::Value::as_str).unwrap_or_default().to_owned());
+        snapshots.push(serde_json::Value::Object(snapshot));
+    }
+    if builtin == Operator::Delete {
+        session.doc.undo_label(None);
+        session.doc.undo_label(binding.desc.clone());
+        for &part in parts {
+            session.doc.part_remove(part)?;
+        }
+    }
+    Ok((snapshots, names))
 }
 
 functions! {
@@ -122,6 +280,14 @@ functions! {
     fn keymap_typing_take(_, sh) -> Option<Typing> {
         let seat = sh.view_state.borrow().seat();
         Ok(sh.keymap.borrow_mut().seats.take_typing(seat))
+    }
+    /// Take what the commands that the kernel ran for the seat whose turn
+    /// it is left to Lua, oldest first: the registers that they filled,
+    /// the keys that `.` types again, the places of the change list and
+    /// their messages.
+    fn keymap_done_take(_, sh) -> Vec<Done> {
+        let seat = sh.view_state.borrow().seat();
+        Ok(sh.keymap.borrow_mut().seats.take_done(seat))
     }
     /// Take the places that the built-in actions of the seat whose turn
     /// it is jumped from, oldest first.

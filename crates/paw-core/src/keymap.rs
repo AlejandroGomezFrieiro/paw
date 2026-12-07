@@ -20,6 +20,7 @@
 //! option moves every binding on it.
 
 mod actions;
+mod operators;
 mod seats;
 
 #[cfg(test)]
@@ -31,7 +32,8 @@ use std::rc::Rc;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-pub(crate) use actions::{Action, part_of};
+pub(crate) use actions::{Action, part_of, set_part};
+pub(crate) use operators::{CursorPlace, Done, Filled, Operator, Region, RegionKind, Said, Target, parts_words, settle};
 pub(crate) use seats::{Fed, Native, Seats, Typing};
 
 /// The number that Lua gives a binding: the mapping that it runs.
@@ -70,26 +72,89 @@ pub(crate) enum Origin {
     User,
 }
 
+/// What a binding is in the grammar of keys.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum Grammar {
+    /// A key that runs at once.
+    #[default]
+    Key,
+    /// A motion: alone it moves the cursor, after an operator it gives the
+    /// region from the cursor to where it moves.
+    Motion,
+    /// An operator: it waits for a motion or a text object, then acts on
+    /// the region.
+    Operator,
+    /// A text object: it names a region.
+    Object,
+}
+
+/// How a command joins the dot repeat. The kernel and `.` read it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum Repeat {
+    /// A command that changes the project becomes the change that `.`
+    /// does again.
+    #[default]
+    Atom,
+    /// `.` keeps the change before the command (`.` itself, `@a`, `u`).
+    Ignore,
+}
+
+/// How a command joins the undo steps.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum Undo {
+    /// The command names the undo step that it makes with its description.
+    #[default]
+    Own,
+    /// The step takes the names of the keys that the command runs (`.`,
+    /// `@a`).
+    Inherit,
+}
+
+/// How a binding joins the dot repeat and the undo steps. Lua declares it
+/// for each binding; the kernel and a test read it from the binding.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub(crate) struct Joins {
+    #[serde(default)]
+    pub repeats: Repeat,
+    #[serde(default)]
+    pub undo: Undo,
+}
+
 /// What the kernel keeps of a binding.
-#[derive(Clone, Debug, PartialEq, Eq, Deserialize, JsonSchema)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize, JsonSchema)]
 pub(crate) struct Binding {
     /// The number of the mapping in Lua.
     pub id: BindingId,
     /// The keys as written: a key each, or `<leader>` or `<localleader>`.
     pub keys: Vec<String>,
     /// The command line that the binding runs, when it is a plain command
-    /// with no key to wait for: the kernel runs it when it is a built-in
-    /// action.
+    /// with no key to wait for, or the name of the built-in action of an
+    /// operator: the kernel runs it when it is a built-in action.
     #[serde(default)]
     pub command: Option<String>,
+    /// What the binding is in the grammar of keys.
+    #[serde(default)]
+    pub grammar: Grammar,
+    /// A motion over whole rows: after an operator, its region is the rows.
+    #[serde(default)]
+    pub linewise: bool,
+    /// A motion that lands on the last cell of what it names.
+    #[serde(default)]
+    pub inclusive: bool,
+    /// How the binding joins the dot repeat and the undo steps.
+    #[serde(default)]
+    pub joins: Joins,
     /// The cursor goes on the jump list before the binding runs.
     #[serde(default)]
     pub jump: bool,
     /// The name of the undo step that the binding makes.
     #[serde(default)]
     pub desc: Option<String>,
-    /// The line of the log for the key. A binding with no line (one that
-    /// `.` does not repeat) leaves the name of the undo step as it is.
+    /// The line of the log for the key, or none for a key that runs other
+    /// keys (`Undo::Inherit`).
     #[serde(default)]
     pub log: Option<String>,
 }
@@ -98,6 +163,12 @@ impl Binding {
     /// The built-in action that the binding runs, if any.
     pub(crate) fn action(&self) -> Option<Action> {
         self.command.as_deref().and_then(Action::named)
+    }
+
+    /// The built-in operator of an operator binding, if the kernel has it.
+    pub(crate) fn operator(&self) -> Option<Operator> {
+        (self.grammar == Grammar::Operator).then_some(())?;
+        self.command.as_deref().and_then(Operator::named)
     }
 }
 

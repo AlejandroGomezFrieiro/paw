@@ -85,7 +85,7 @@ pub(crate) fn part_of(cursor: Cursor, project: &Project) -> Option<Id> {
 }
 
 /// Put the cursor on `part`, on the row of the part itself.
-fn set_part(at: &mut Cursor, part: Id) {
+pub(crate) fn set_part(at: &mut Cursor, part: Id) {
     *at = Cursor { part: Some(part), lane: None, take: None, source: None, ..*at };
 }
 

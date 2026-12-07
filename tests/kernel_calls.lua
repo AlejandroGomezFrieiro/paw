@@ -217,15 +217,11 @@ test("a key that changes the scope gives Lua its event only when a listener of s
     return { T.input("]z").events, T.input("zw").events }
   end
   local quiet = next_then_up()
-  eq(quiet[2], 0, "zw with no listener")
+  eq(quiet, { 0, 0 }, "]z and zw with no listener: ] waits for z, and pans nothing")
   local heard = {}
   local handle = paw.on("scope.changed", function(scope) heard[#heard + 1] = scope end)
   T.after(function() paw.off(handle) end)
-  eq(
-    next_then_up(),
-    { quiet[1] + 1, 1 },
-    "]z and zw with a listener: one event more each, over the pan of the eager ] that z takes back"
-  )
+  eq(next_then_up(), { 1, 1 }, "]z and zw with a listener: one event each")
   eq(heard[2].levels[1].id, parts[2].id, "]z: the window shows the next part")
   eq(#heard[3].levels, 0, "zw: the window shows the song")
 end)
@@ -238,4 +234,39 @@ test("a move of the cursor is no undo step", function()
   T.input("u")
   eq(#part:clips(), 3, "u undid the delete, not the move")
   eq(paw.cursor.beat, beat, "and the cursor stayed")
+end)
+
+test("dd on a part runs in the kernel, fills the register, and u puts the part back", function()
+  local parts = song()
+  local calls = T.input("dd")
+  eq({ calls.key, calls.operator or 0 }, { 0, 0 }, "dd made no call into Lua")
+  eq({ #paw.parts(), paw.cursor.part().name }, { 2, "B" }, "A went, and the cursor is on the part after it")
+  local reg = paw.keymap.getreg()
+  eq({ reg.kind, #reg.parts, reg.parts[1].name, #reg.parts[1].clips }, { "parts", 1, "A", 2 }, "the register holds A")
+  eq(paw.messages.last_text.info, "deleted part A", "dd said what it took")
+  T.input("u")
+  eq({ #paw.parts(), paw.parts()[1].name, #parts[1]:clips() }, { 3, "A", 2 }, "one u put A back with its clips")
+end)
+
+test("the keys after dd and yy in one turn see what they did", function()
+  song()
+  T.input("dd.", { one_turn = true })
+  eq(#paw.parts(), 1, ". deleted the next part too")
+  song()
+  T.input("2yyP", { one_turn = true })
+  eq(#paw.parts(), 5, "2yy filled the register that P pasted")
+end)
+
+test("an operator of an extension runs one time with the region that the kernel found", function()
+  song()
+  local regions = {}
+  paw.keymap.operator("gx", function(sel) regions[#regions + 1] = sel end, { view = "arrange" })
+  T.after(function()
+    paw.keymap.del("gx", { view = "arrange" })
+    paw.keymap.del("gx", { view = "arrange", mode = "x" })
+  end)
+  local calls = T.input("gxj")
+  eq({ calls.key, calls.operator, #regions }, { 0, 1, 1 }, "one call of the operator")
+  local span = paw.selection.span(regions[1])
+  eq({ span.kind, span.r0, span.r1 }, { "line", 1, 2 }, "j gave the rows of A and B")
 end)

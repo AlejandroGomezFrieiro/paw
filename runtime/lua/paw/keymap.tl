@@ -99,6 +99,10 @@ local record MapOptions
   ext: string
   operator: Operator
   object: TextObject
+  --- The built-in action that does what the function of an operator does
+  --- (`operator.delete`): the kernel runs it in place of the function when
+  --- it can.
+  action: string
 end
 
 --- Who made a mapping: in a scope, the mapping of the user wins over the
@@ -135,6 +139,7 @@ local record Map
   ext: string
   operator: Operator
   object: TextObject
+  action: string
 end
 
 --- A test of a mapping (`first`).
@@ -614,10 +619,29 @@ local function plain_command(map: Map): string
   if not (rhs is string) or map.char or map.nowait or map.record or map.operator or map.object then
     return nil
   end
-  if map.role == "second+" or map.role == "second-" then
-    return nil
-  end
   return rhs
+end
+
+--- What `map` is in the grammar of keys, for the kernel: an operator
+--- waits there for its motion or text object.
+local function grammar_of(map: Map): types.Grammar
+  if map.operator and not map.char then
+    return "operator"
+  elseif map.object then
+    return "object"
+  elseif map.motion then
+    return "motion"
+  end
+  return "key"
+end
+
+--- How `map` joins the dot repeat and the undo steps: a key that `.`
+--- does not repeat (`.`, `@a`) leaves the step to the keys that it runs.
+local function joins_of(map: Map): types.Joins
+  if map.norepeat then
+    return {repeats = "ignore", undo = "inherit"}
+  end
+  return {repeats = "atom", undo = "own"}
 end
 
 --- Give the kernel the mapping of each origin at `key` of `M.mappings`:
@@ -638,7 +662,18 @@ local function sync(key: string)
         kernel_mode(mode),
         scope,
         map.origin,
-        {id = map.id, keys = keys, command = plain_command(map), jump = map.jump, desc = map.desc, log = log}
+        {
+          id = map.id,
+          keys = keys,
+          command = plain_command(map) or (map.operator and map.action),
+          jump = map.jump,
+          desc = map.desc,
+          log = log,
+          grammar = grammar_of(map),
+          linewise = map.linewise,
+          inclusive = map.inclusive,
+          joins = joins_of(map),
+        }
       )
     end
   end
@@ -787,6 +822,7 @@ local function define(lhs: string, rhs: Rhs, opts: MapOptions, modes: {Mode}, op
         ext = ext,
         operator = operator,
         object = object,
+        action = opts.action,
       }
     )
   end
@@ -810,10 +846,9 @@ end
 --- not repeat the mapping. `nowait = true` makes a key that also starts
 --- longer mappings run at once, without the wait for more keys.
 ---
---- Each key with `role` "second+" or "second-" (the `[` and `]` of a view)
---- does so. The same key again is a second press. Another key soon after
---- it that makes a longer mapping (`]g`, `]q`) takes back its change and runs
---- that mapping. On a selection, the selection opens again for that mapping.
+--- A key that also starts longer mappings (`]` before `]g`) waits for the
+--- next key. It runs when no longer mapping follows, or after
+--- `paw.opt.timeoutlen`, as in Vim.
 function M.set(lhs: string, rhs: Rhs, opts?: MapOptions)
   opts = opts or {}
   local default: {Mode} = opts.motion and {"n", "x", "o"} or {"n"}
@@ -1922,8 +1957,8 @@ local function command_start(key: string): boolean
   return false
 end
 
--- A key that may also start longer mappings runs at once (`nowait`, or the
--- second value keys): the wait is only for a key that makes a longer one.
+-- A key that may also start longer mappings runs at once (`nowait`): the
+-- wait is only for a key that makes a longer one.
 -- Its change is a step of its own, so that one undo takes it back.
 local function run_eager(key: string, exact: Map)
   api.undo_checkpoint()
@@ -2045,8 +2080,7 @@ handle = function(key: string)
     -- Wait for the rest. Only when what was typed is a mapping already does
     -- the wait end by itself, in favour of that one; a bare prefix stays
     -- until it is finished or Escape drops it.
-    local second = exact and (exact.role == "second+" or exact.role == "second-")
-    if exact and #pending == 1 and M.mode ~= "o" and not exact.char and (exact.nowait or second) then
+    if exact and #pending == 1 and M.mode ~= "o" and not exact.char and exact.nowait then
       return run_eager(key, exact)
     end
     if exact then
@@ -2064,8 +2098,18 @@ end
 
 local next_key: {function()} = {}
 
---- Go on from the keys that wait in the kernel: a count and the keys of a
---- mapping that waits, which the kernel took (crates/paw-core/src/keymap/seats.rs).
+--- Add the digits of `n`, if any, to `keys`.
+local function add_digits(keys: {string}, n: integer)
+  if n then
+    for digit in tostring(n):gmatch("%d") do
+      keys[#keys + 1] = digit
+    end
+  end
+end
+
+--- Go on from the keys that wait in the kernel: an operator with its
+--- count, a count and the keys of a mapping that waits, which the kernel
+--- took (crates/paw-core/src/keymap/seats.rs).
 local function adopt_typing()
   local typed = api.keymap_typing_take()
   if not typed then
@@ -2073,13 +2117,76 @@ local function adopt_typing()
   end
   pending, count, hint_at = typed.keys, typed.count, typed.hint_at
   command.keys, command.edits, command.texts = {}, edits(), text_changes
-  if count then
-    for digit in tostring(count):gmatch("%d") do
-      command.keys[#command.keys + 1] = digit
+  local waiting = typed.operator
+  local map = waiting and by_id[waiting.id]
+  if map then
+    op = {map = map, count = waiting.count, key = map.keys[#map.keys]}
+    add_digits(command.keys, waiting.count)
+    for _, typed_key in ipairs(waiting.keys) do
+      command.keys[#command.keys + 1] = typed_key
     end
+    change_mode("o")
   end
+  add_digits(command.keys, count)
   for _, typed_key in ipairs(pending) do
     command.keys[#command.keys + 1] = typed_key
+  end
+end
+
+--- Take what the commands that the kernel ran left here: the registers
+--- that they filled, the change that `.` does again, the places of the
+--- change list and their messages (`paw.api.keymap_done_take`).
+function M.take_done()
+  for _, done in ipairs(api.keymap_done_take()) do
+    if done.register then
+      registers.setreg(done.register.value as registers.Register, nil, done.register.yank)
+    end
+    if done.edited then
+      marks.push_change(done.edited)
+    end
+    if done.change then
+      last_change = {keys = done.change}
+    end
+    if done.message then
+      paw.notify(done.message.text, done.message.level)
+    end
+  end
+end
+
+--- Run an operator on the region that the kernel found after it, as the
+--- keys `spec.keys` do (crates/paw-core/src/api/keymap.rs): the kernel
+--- calls it for an operator of Lua and for a region that a built-in
+--- operator does not take. One undo step, and `.` does it again.
+function M.operate(spec: types.Operate)
+  M.take_done()
+  local map, g = by_id[spec.operator], grid()
+  if not (map and map.operator and g) then
+    return
+  end
+  command = {keys = spec.keys, edits = edits(), texts = text_changes}
+  local ctx: Context = {keys = table.concat(spec.keys), mode = "o"}
+  if map.count == "operator" then
+    ctx.op_count, ctx.count = spec.count, spec.motion_count
+  else
+    ctx.count, ctx.op_count = times(spec.count, spec.motion_count), spec.count
+  end
+  local given = spec.region
+  local reg: Region = {
+    view = paw.ui.focused, kind = given.kind, r0 = given.r0, r1 = given.r1, c0 = given.c0, c1 = given.c1
+  }
+  local sel = selection.ranges({reg})
+  local r, c = g.get()
+  if reg.kind == "line" then
+    g.set(first_row(g, reg), c)
+  else
+    g.set(r, reg.c0)
+  end
+  remember("[", "]", reg.c0, reg.c1)
+  label(step_name(map, sel))
+  local ok, err = pcall(apply_operator, map, sel, ctx) as (boolean, string)
+  finish_command()
+  if not ok then
+    error(err, 0)
   end
 end
 
@@ -2098,6 +2205,7 @@ end
 function M.dispatch(key: string)
   local outer = depth == 0
   if outer then
+    M.take_done()
     adopt_typing()
   end
   -- What the frame after a key that only waits must draw: what the screen
@@ -2426,7 +2534,9 @@ end
 function M.pending(): string
   local waiting = kernel_typing()
   if waiting then
-    return (waiting.count and tostring(waiting.count) or "") .. table.concat(waiting.keys)
+    local operator = waiting.operator
+    local before = operator and (operator.count and tostring(operator.count) or "") .. table.concat(operator.keys) or ""
+    return before .. (waiting.count and tostring(waiting.count) or "") .. table.concat(waiting.keys)
   end
   local out = ""
   if op then
@@ -2484,10 +2594,14 @@ function M.hints(): {Hint}, string
   if M.mode == "i" and #pending == 0 and not op then
     return insert_hints()
   end
-  local keys, at = pending, hint_at
+  local keys, at, mode, o = pending, hint_at, M.mode, op
   local waiting = kernel_typing()
   if waiting then
     keys, at = waiting.keys, waiting.hint_at
+    local map = waiting.operator and by_id[waiting.operator.id]
+    if map then
+      mode, o = "o", {map = map, count = waiting.operator.count, key = map.keys[#map.keys]}
+    end
   end
   if not at or api.now() < at then
     return nil
@@ -2495,7 +2609,7 @@ function M.hints(): {Hint}, string
   local seq = table.concat(keys)
   local found: {string: Hint} = {}
   for _, scope in ipairs(M.scopes()) do
-    for _, map in ipairs(maps_of(M.mode, scope)) do
+    for _, map in ipairs(maps_of(mode, scope)) do
       local lhs = table.concat(map.keys)
       if #lhs > #seq and lhs:sub(1, #seq) == seq then
         local key = map.keys[#keys + 1]
@@ -2510,8 +2624,8 @@ function M.hints(): {Hint}, string
       end
     end
   end
-  if op and #pending == 0 then
-    found[op.key] = found[op.key] or {key = op.key, desc = "the whole row, or as many as the count", more = 0}
+  if o and #keys == 0 then
+    found[o.key] = found[o.key] or {key = o.key, desc = "the whole row, or as many as the count", more = 0}
   end
   local out: {Hint} = {}
   for _, entry in pairs(found) do
@@ -2525,7 +2639,14 @@ function M.hints(): {Hint}, string
     return nil
   end
   table.sort(out, function(a: Hint, b: Hint): boolean return a.key:lower() .. a.key < b.key:lower() .. b.key end)
-  return out, op and (op.map.desc or op.map.lhs) .. " …" or M.pending() .. " …"
+  return out, o and (o.map.desc or o.map.lhs) .. " …" or M.pending() .. " …"
+end
+
+--- The mode to show: "o" while an operator waits in the kernel for its
+--- motion, else `paw.keymap.mode`.
+function M.shown_mode(): Mode
+  local waiting = kernel_typing()
+  return waiting and waiting.operator and "o" or M.mode
 end
 
 -- Changing view ends whatever was half done in the old one.
