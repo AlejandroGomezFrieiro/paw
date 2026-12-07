@@ -1751,15 +1751,9 @@ function M.escape_hint(how?: string)
 end
 
 --- Whether a part of the focused view (not the view itself, nor the global
---- mappings) maps `key` in this mode.
+--- mappings) maps `key` in this mode. The kernel owns the rule.
 local function held(key: string): boolean
-  local list = M.scopes()
-  for i = 1, #list - 2 do
-    if mapped(M.mode, list[i], key) then
-      return true
-    end
-  end
-  return false
+  return api.keymap_held(kernel_mode(M.mode), M.scopes(), key)
 end
 
 local kernel_typing: function(): types.Typing

@@ -313,14 +313,6 @@ struct Key<'a> {
     recording: bool,
 }
 
-/// True when a scope of `native` more specific than the view maps `key`
-/// in `mode`: a key that holds keys for a while (a suggestion that shows)
-/// takes it before visual mode stops (`held` in paw/keymap.tl).
-fn held(native: &Native, bindings: &Bindings, mode: Mode, key: &str) -> bool {
-    let inner = native.scopes.len().saturating_sub(2);
-    bindings.lookup(mode, &native.scopes[..inner], key).exact.is_some()
-}
-
 /// What the kernel does with `key` after the keys of `typing`, in the view
 /// that `native` describes.
 fn step(typing: &mut Typing, native: &Native, bindings: &Bindings, typed: Key) -> Fed {
@@ -328,7 +320,7 @@ fn step(typing: &mut Typing, native: &Native, bindings: &Bindings, typed: Key) -
     let draws_all = native.wait_draws_all || typing.hint_at.is_some_and(|at| now >= at);
     if ESCAPES.contains(&key) {
         if typing.is_empty() {
-            let escapes = seat_mode == Mode::Visual && !held(native, bindings, seat_mode, key);
+            let escapes = seat_mode == Mode::Visual && !bindings.held(seat_mode, &native.scopes, key);
             return if escapes { Fed::Escapes } else { Fed::Lua };
         }
         *typing = Typing::default();
