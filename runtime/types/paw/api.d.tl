@@ -266,6 +266,7 @@ local record api
    keymap_get: function(mode: types.Mode, scope: string, keys: string): integer
    keymap_group: function(scope: string, keys: {string}, name?: string)
    keymap_groups: function(): {string: {string: string}}
+   keymap_held: function(mode: types.Mode, scopes: {string}, key: string): boolean
    keymap_ids: function(mode?: types.Mode, scope?: string): {integer}
    keymap_leaders: function(leader: {string}, local_: {string})
    keymap_lookup: function(mode: types.Mode, scopes: {string}, keys: string): integer, boolean

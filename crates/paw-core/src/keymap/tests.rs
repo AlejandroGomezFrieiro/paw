@@ -238,6 +238,35 @@ fn esc_in_visual_mode_goes_to_lua_when_a_scope_inside_the_view_maps_it() {
 }
 
 #[test]
+fn only_a_scope_inside_the_view_holds_a_key() {
+    let mut map = Keymap::default();
+    for (mode, scope, id) in [
+        (Mode::Visual, "hint", 1),
+        (Mode::Visual, "arrange", 2),
+        (Mode::Visual, "global", 3),
+        (Mode::Insert, "suggest", 4),
+        (Mode::Visual, "arrange.lane", 5),
+    ] {
+        map.bindings.put(mode, scope, Origin::Default, binding(id, "<Esc>", None));
+    }
+    map.bindings.put(Mode::Visual, "arrange", Origin::Default, binding(6, "q", None));
+    let cases: &[(&str, Mode, &[&str], &str, bool)] = &[
+        ("the view and global map it, no inner scope", Mode::Visual, &["arrange", "global"], "<Esc>", false),
+        ("a hint scope over the arrange view maps it", Mode::Visual, &["hint", "arrange", "global"], "<Esc>", true),
+        ("a hint scope that does not map the key", Mode::Visual, &["hint", "arrange", "global"], "q", false),
+        ("a part scope that maps it", Mode::Visual, &["arrange.lane", "arrange", "global"], "<Esc>", true),
+        ("a part scope that does not map it", Mode::Visual, &["arrange.clip", "arrange", "global"], "<Esc>", false),
+        ("an insert scope maps it in insert mode", Mode::Insert, &["suggest", "arrange", "global"], "<Esc>", true),
+        ("an insert scope in another mode", Mode::Normal, &["suggest", "arrange", "global"], "<Esc>", false),
+        ("a view with no focus: only global", Mode::Visual, &["global"], "<Esc>", false),
+        ("no scopes", Mode::Visual, &[], "<Esc>", false),
+    ];
+    for (name, mode, scopes, key, want) in cases {
+        assert_eq!(map.bindings.held(*mode, scopes, key), *want, "{name}");
+    }
+}
+
+#[test]
 fn with_no_shape_from_lua_each_key_is_for_lua() {
     let mut map = fed_keymap();
     map.seats.set_native(SEAT, None);
