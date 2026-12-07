@@ -51,8 +51,11 @@ nix develop -c tools/tlcheck.sh
 ```
 
 The build type-checks every runtime `.tl` and stops on a type error. The
-extension loader checks too: an extension with type errors still loads, warns
-once, and lists the errors under `:checkhealth teal`.
+extension loader checks each file alone, without the types of the runtime, and
+gives no message: `:checkhealth teal` and `tools/tlcheck.sh` give the errors.
+An `is` on a type of another module makes the loader compile with the types:
+in an extension, test a type of the file or call a function of the other
+module (`juce.blob(v)`); `tools/tlcheck.sh` fails on it.
 
 ## One set of rules for the check
 
@@ -160,6 +163,7 @@ local paw = (_G as {string:Paw}).paw
 | `ipairs(proxy)` where `proxy` has the items in `__index` | `ipairs` is LuaJIT's own, so it sees only raw items: use a `for i = 1, n` loop |
 | `ipairs(f())` where `f` returns two values | store the list first: `local list = f()` |
 | A contract method must take every parameter of the contract | declare unused ones; contracts make context parameters optional |
+| `x is other.Type` in an extension or the configuration | a load checks the file alone and cannot know the type: test the table or string member, or call a predicate of the module that owns the type |
 | `paw.lang.check` reports unused locals as errors (`tl check` does not) | remove or use them |
 | Shadowed locals are warnings the strict check counts | rename |
 | Teal's library lacks LuaJIT's `unpack`, `table.maxn`, `loadstring`, `bit`, `ffi`, `jit` | prefer `table.unpack` and `load`; else cast `_G` once at the top of the file |

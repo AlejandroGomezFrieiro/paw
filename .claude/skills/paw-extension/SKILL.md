@@ -107,9 +107,8 @@ with the Lua cached in `~/.cache/paw/lang`. No build step. Read
   each `meta` entry of yours (`note.meta.fingering as Fingering`).
 - Check: `nix develop -c tools/tlcheck.sh`, or `paw.lang.check(files)` in
   paw; `tools/tlcheck.sh` and the flake check `teal` run it over every `.tl` file.
-  The loader checks too, as it compiles (the Lua of `x is F` depends on the
-  types): a file with type errors still loads, with a warning, and
-  `:checkhealth teal` lists the errors.
+  The loader checks each file alone, without the types of paw: a file with
+  type errors loads with no message, and `:checkhealth teal` lists the errors.
 - `manifest.lua` stays Lua. Devices in `devices/*.lua` stay Lua (FFI, the
   audio thread).
 - Another language: `paw.lang.add("fnl", { command = "fennel --compile %s" })`.
@@ -178,7 +177,7 @@ paw.meta.define("euclid", { title = "The rhythm of a part", version = 1 })  -- d
 paw.nest.define_kind("drums.pattern", { … })   -- a kind of subproject: create(region), enter(nest), describe(nest)
 paw.chain.define_kind("drums.transient", { min = 2, max = 2, first = 2 })  -- a kind of split in a chain; edit a chain with paw.chain.of({ part = id })
 paw.on("edit.after", function(payload) end)    -- hooks: see docs/reference/events.md
-paw.statusline.component("euclid", { fn = function(ctx) return { { "E", "StatusOn" } } end })
+paw.status.component("euclid", { fn = function(ctx) return { { "E", "StatusOn" } } end })
 paw.partcolumn.add("euclid", { order = 25, width = 1, render = function(part, ctx) end })  -- a component of the part column
 paw.partcolumn.sign("euclid", { priority = 10, render = function(part, ctx) end })      -- a sign in its `signs` component
 paw.partcolumn.set("fold", { order = 5, glyphs = { open = "-" }, styles = { fold = "Dim" } })  -- change a built-in component
