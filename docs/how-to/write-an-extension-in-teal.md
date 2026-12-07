@@ -35,16 +35,13 @@ Teal.
 
 ## Check the types
 
-paw checks the types of the file when it compiles it, and a file with
-type errors still loads. When paw compiles the file, the message line
-shows the number of errors and the first error. To see all of the
-errors, type `:checkhealth teal`.
+paw doesn't check the types when it loads the file, so a file with type
+errors still loads, and paw shows no message about them. To see the
+errors of the files in Teal that paw loaded, type `:checkhealth teal`.
+A check takes about half a second, because paw reads the types of its own
+modules.
 
-The first check after you change a file or update paw takes about half a
-second, because paw reads the types of its own modules. paw keeps the
-result, so the next start takes no time for the file.
-
-To check the types before you load the file, do one of the following:
+To check the types of a file that paw didn't load, do one of the following:
 
 - In paw, type `:lua print(#paw.lang.check({ "/path/to/scale.tl" }))`.
   The function returns a list of errors, with the file, the line and the

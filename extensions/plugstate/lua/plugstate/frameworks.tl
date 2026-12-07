@@ -137,8 +137,9 @@ end
 
 -- The bytes of a binary var, or the value as text.
 local function binary_of(v: Value): string
-  if v is juce.Blob then
-    return v.binary
+  local blob = juce.blob(v)
+  if blob then
+    return blob.binary
   end
   return tostring(v)
 end
@@ -539,8 +540,9 @@ local function pack_lsp_value(t: string, v: Value, o: Origin): string
     local data = binary_of(v)
     return paw.bytes.le32(#data) .. pack_lsp_string(o and o.extra and o.extra.ctype or "") .. data
   end
-  if v is juce.Blob and v.binary then
-    return v.binary
+  local blob = juce.blob(v)
+  if blob and blob.binary then
+    return blob.binary
   end
   error("LSP: cannot write a value of type " .. t, 0)
 end
@@ -569,7 +571,8 @@ local function lsp_close(data: string, head: integer, records: {LspRecord}, tail
       rec.prop,
       function(v: Value, o: Origin): string
         if rec.kind == "settings" then
-          local b = v is juce.Blob and v.binary or ""
+          local blob = juce.blob(v)
+          local b = blob and blob.binary or ""
           return pack_varint(#b) .. b
         end
         return rec.type .. pack_lsp_value(rec.type, v, o)
@@ -1376,7 +1379,8 @@ end
 -- The bytes with each float of `Floats` that changed written in its place.
 local function binary_close(r: Tree, data: string): string
   local d = juce.get(r, "data")
-  local out = d is juce.Blob and d.binary or data
+  local blob = juce.blob(d)
+  local out = blob and blob.binary or data
   local fl = juce.child(r, "Floats")
   if not fl then
     return out

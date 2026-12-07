@@ -2156,10 +2156,10 @@ keybar.set(
         {"?", "keys"},
       }
     end
-    if text_keys is KeyRowsFn then
-      return text_keys()
+    if text_keys is KeyRows then
+      return text_keys
     end
-    return text_keys or {}
+    return text_keys and (text_keys as KeyRowsFn)() or {}
   end
 )
 

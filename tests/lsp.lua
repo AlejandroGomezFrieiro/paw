@@ -344,6 +344,15 @@ test("lsp: a server that dies is restarted as its config allows, and its diagnos
   paw.lsp.stop()
 end)
 
+test("lsp: a server whose command is neither words nor a function is dead with no command", function()
+  start()
+  paw.lsp.config("odd", { cmd = true })
+  paw.lsp.enable("odd")
+  eq(status("odd"), "dead", "dead")
+  eq(paw.lsp.clients()[1].error, "no command to start it with", "the reason")
+  paw.lsp.stop()
+end)
+
 test("lsp: a server that cannot be started is said to be dead, with the reason", function()
   start()
   paw.lsp.config("nothing", { cmd = { "/nonexistent/server" } })

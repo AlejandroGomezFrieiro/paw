@@ -49,17 +49,28 @@ it loads the file. paw keeps the Lua in `~/.cache/paw/lang`, by the
 contents of the file, so a file compiles one time, and paw loads the
 compiler only when a file is not in the cache.
 
-### The build and the loader check the types
+### The build checks the types, and the loader checks a file alone
+
+The build compiles the runtime as `tl gen` does, after a check, and it
+stops at a type error in the runtime.
+
+The loader checks a file of an extension or of the configuration alone,
+without the types of the runtime. A check with the types of the runtime
+reads the declarations of all of its modules, and the loader doesn't keep them in memory.
+A file with type errors loads all the same, and `:checkhealth teal`
+checks the files in Teal that paw loaded and lists their errors.
 
 In some places, the Lua that Teal makes depends on the types. For example,
 `value is Fn`, where `Fn` is a name of a function type, is a test for a
-function. The build and the loader therefore compile as `tl gen` does,
-after a check. The build stops at a type error in the runtime.
-
-A file of an extension or of the configuration with type errors loads all
-the same. paw
-shows the errors one time, when it compiles the file, and
-`:checkhealth teal` lists them.
+function, but `value is Item`, where `Item` is a record, is a test for a
+table. A file checked alone knows only its own types. So when an `is` in
+the file names a type of another module, the loader compiles that file
+with the types of the runtime, and lets them go after the compile. The
+extensions of paw avoid it: they test a type of the file itself, or they
+call a function of the other module, such as `juce.blob(value)` in the
+`plugstate` extension. `tools/tlcheck.sh` fails when a file outside the
+runtime needs the types, or when the Lua that the loader makes differs
+from the Lua with the types.
 
 ### What a check reads
 
@@ -97,10 +108,10 @@ errors remain. The next build and `tools/apidoc.lua check` have no such
 leniency. A kept declaration that is out of date fails them, and a build
 with type errors keeps running its build script until the errors are gone.
 
-The first check in a run reads the types of all of them, and that time is
-not part of the time limit on Lua. The cache key of a file includes a hash
-of the types, so a file compiles again when the types of paw change. A file
-in the cache costs no check.
+A check reads the declarations each time, and that time is not part of
+the time limit on Lua. The memory of the check goes when the check ends.
+The cache key of a file includes a hash of the types, so a file compiles
+again when the types of paw change.
 
 ### The functions in Rust
 

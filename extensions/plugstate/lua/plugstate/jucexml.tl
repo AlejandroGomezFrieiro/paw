@@ -68,10 +68,10 @@ function M.text_of(raw: string): string
     end
     return string.format("%d", math.floor(v))
   end
-  if v is juce.Blob then
-    return v.binary and juce.encode64(v.binary) or ""
+  if v is string then
+    return v
   end
-  return v
+  return v.binary and juce.encode64(v.binary) or ""
 end
 
 -- --- reading and writing: the core's XML (`paw.xml`) ----------------------------------

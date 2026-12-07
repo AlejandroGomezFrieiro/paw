@@ -388,6 +388,16 @@ function M.get(node: Tree, name: string): Value
   end
 end
 
+--- The binary block or the array of `v`, or nil when `v` is a number, a
+--- boolean or text. A module that tests for it calls this function, because
+--- a load of a Teal file without its types can only test a type that the
+--- file declares itself.
+function M.blob(v: Value): Blob
+  if v is Blob then
+    return v
+  end
+end
+
 --- A property's stored var.
 function M.get_raw(node: Tree, name: string): string
   for _, p in ipairs(node.props) do

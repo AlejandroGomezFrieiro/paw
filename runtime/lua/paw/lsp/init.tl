@@ -919,9 +919,14 @@ end
 
 -- One-shot servers --------------------------------------------------------------
 
+--- A function that gives the command of a server. The type is of this
+--- file, so that a check of the file alone compiles `is` to a test for a
+--- function.
+local type CommandFn = function(): {string} | string
+
 local function command_of(config: Config): {string}
-  local cmd = config.cmd
-  if cmd is standard.CommandFn then
+  local cmd = config.cmd as {string} | string | CommandFn
+  if cmd is CommandFn then
     cmd = cmd()
   end
   if cmd is string then

@@ -4,12 +4,13 @@ local type registry = require("paw.registry")
 local record Spec
   name: string
   version: string
-  compile: function(string, string): string, string, {string}
+  compile: function(string, string): string, string
   command: string
 end
 local record Stats
   compiled: integer
   cached: integer
+  typed: integer
 end
 local record Problem
   file: string
@@ -21,6 +22,8 @@ end
 local record CheckOptions
   root: string
   include: {string}
+  loader: boolean
+  compare: boolean
 end
 local record Config
   include_dir: {string}
@@ -35,7 +38,7 @@ local record M
 
   compilers: registry.Registry<Spec>
   stats: Stats
-  problems: {string: {string}}
+  loaded: {string: boolean}
   add: function(ext: string, spec: Spec)
   of: function(path: string): string
   extensions: function(): {string}
