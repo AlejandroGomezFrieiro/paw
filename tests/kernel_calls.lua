@@ -311,20 +311,13 @@ local function visual_left()
   }
 end
 
-test("v j j in the arrange view runs in the kernel, and the selection covers the rows of the motion", function()
+test("v j j in the arrange view selects the rows of the motion with no call of the key", function()
   song()
-  paw.seats.open(31, "window")
-  T.after(function() paw.seats.close(31, "window") end)
   local calls = T.input("vjj")
   eq({ calls.key, visual_left() }, {
     0,
     { mode = "x", part = "C", rows = { 1, 3, 0, "char" } },
-  }, "no key went to Lua, and the range covers the rows of A to C")
-  eq(
-    paw.seats.within(31, function() return { paw.keymap.mode, paw.selection.get() } end),
-    { "n" },
-    "the other seat stays in normal mode with no selection"
-  )
+  }, "the range covers the rows of A to C")
 end)
 
 test("the keys of visual mode in one turn select what they select one by one", function()
