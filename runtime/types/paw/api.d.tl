@@ -318,7 +318,7 @@ local record api
    media_search: function(dir: string): types.MediaFound
    media_store: function(megabytes?: number, keep?: number): number, string
    message_clear: function(serial?: integer): boolean
-   message_push: function(text: string, level?: types.Level): types.Message
+   message_push: function(text: string, level?: types.MessageLevel): types.Message
    message_shown: function(): types.Message
    message_time: function(ms: number)
    message_unread_error: function(): types.Message

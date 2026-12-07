@@ -177,4 +177,17 @@ mod tests {
         let opened = UndoFileOpen { states: Some(4), stale: true };
         assert_eq!(schema_fields::<UndoFileOpen>(), value_fields(opened), "an undo file read");
     }
+
+    #[test]
+    fn no_two_types_of_the_api_take_the_same_name() {
+        let names: Vec<String> = definitions().keys().cloned().collect();
+        let clashes: Vec<&String> = names
+            .iter()
+            .filter(|name| {
+                let base = name.trim_end_matches(|c: char| c.is_ascii_digit());
+                base.len() < name.len() && names.iter().any(|other| other == base)
+            })
+            .collect();
+        assert!(clashes.is_empty(), "two types share a name, so the generator numbers one by the order of the areas: give each a #[schemars(rename = \"...\")]: {clashes:?}");
+    }
 }
