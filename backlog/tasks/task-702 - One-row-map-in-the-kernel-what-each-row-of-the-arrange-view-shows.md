@@ -1,0 +1,48 @@
+---
+id: TASK-702
+title: >-
+  Arrange in Rust to the end: one row map, kernel overlays, and the Lua arrange
+  render goes
+status: To Do
+assignee: []
+created_date: '2026-12-07T13:49:00Z'
+updated_date: '2026-12-07T13:51:00Z'
+labels:
+  - agent:builder
+milestone: m-23
+dependencies: []
+priority: high
+ordinal: 970000
+---
+
+## Description
+
+<!-- SECTION:DESCRIPTION:BEGIN -->
+The painter (painter/body.rs declines a row open in place) and the key fast path (keymap/seats.rs Native: rows, parts, master, WindowTime, places from the hook paw.cursor.places) each keep their own idea of what a row shows. Lua sends the second one again each turn. Each operator moved to the kernel found one more rule that only Lua knew (the work on p x c: three review rounds for the block shift, the block edge, the time map of a subproject). Make one kernel-owned row map, built from the model and the view state (ViewRows of ADR 0140): for each row its part, its kind, the block and shift of a subproject open in place, its time map (song, own time of a subproject, folds), and its scope. The painter, the motions, the operators, the selection and the visual mode read it. The Lua hook paw.cursor.places and the copied fields of Native go. Design first: a proposed ADR, then the build.
+<!-- SECTION:DESCRIPTION:END -->
+
+## Acceptance Criteria
+<!-- AC:BEGIN -->
+- [ ] #1 A proposed ADR names the row map, its owner, its inputs and its readers; it amends 0140 and the decision on the native keys
+- [ ] #2 Native keeps only what Lua alone can know (scopes, hint delay); rows, parts, master, time and places come from the row map
+- [ ] #3 The painter draws a row of a subproject open in place (no Decline::InPlace); real keys x p P in two blocks with an own tempo give the same clips as the Lua path
+- [ ] #4 bench: j and x no slower than main; a turn builds the row map only when the model, the scope or the folds changed
+<!-- AC:END -->
+
+## Definition of Done
+<!-- DOD:BEGIN -->
+- [ ] #1 Each acceptance criterion is met, and the notes give its evidence
+- [ ] #2 Tests: each change of behavior has a test (real keys for a UX change); tests are sealed and do not depend on time; prune-tests is applied
+- [ ] #3 Checks pass: clippy 0 warnings, tlcheck, luacheck, fmtcheck, testlint, layers, apidoc check, Vale 0 alerts on changed Markdown
+- [ ] #4 Docs: each page the change made untrue is fixed; the notes give the stale-docs search; generated files are generated, not edited
+- [ ] #5 Architecture: a contract change is in the architecture documentation; a design change has a proposed ADR
+- [ ] #6 Report: it starts with Changes for the orchestrator (file, place, exact edit), then commits, evidence, tests to run after the build, before and after screens for a UX change, owner questions
+- [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
+- [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
+<!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+12-07 bundle: absorbs TASK-690 (kernel overlays), TASK-647 (the Lua arrange render and clip layers go) and TASK-691 (a harder parity test: dropped, golden screen tests in Rust replace the parity with Lua once the Lua render goes). Order: plan reviewed first, then row map, overlays, then the Lua render goes. TASK-663 (Rust end of a turn) follows this bundle.
+<!-- SECTION:NOTES:END -->

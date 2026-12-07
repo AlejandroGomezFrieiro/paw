@@ -4,7 +4,7 @@ title: p, P, x, c and char regions run in Rust
 status: In Progress
 assignee: []
 created_date: '2026-12-07T04:08:00Z'
-updated_date: '2026-12-07T12:58:00Z'
+updated_date: '2026-12-07T14:41:00Z'
 labels:
   - agent:builder
 milestone: m-23
@@ -43,4 +43,12 @@ From the Rust operators (ADR 0139): d and y on whole parts run in the kernel; p 
 12-07: built (b1f16c6, 7e9cb41; ADR 0148 proposed); under review. Owner questions decided (orchestrator): c gives no message (the open editor is the feedback); "ax fills register a (Vim rule, kept); 3x count stays ignored (out of scope).
 
 12-07 review: sent back once (x/p lose the shift of a subproject open in place; sections keeps a second cut rule; Native.time/origin twice; messages twice; restore JSON {} gaps).
+
+12-07 round 2 (fc30979): za shift by Native.places, sections uses clip_piece, one WindowTime, words.rs; x 20->14 ms, p 19->9 ms. Re-review spawned.
+
+12-07 re-review: round 3 (paste shift at a block's end; time map of a part open in place).
+
+12-07 round 3 (3eb0c20): lens replaces shift_of; InPlace carries the block clip; 4 new rows. Narrow re-review spawned.
+
+12-07 re-review: round 4 (one lens at the cursor for each edit; no lens = no edit + a message; clamp to the block). Last round on the in-place path; TASK-702 replaces it.
 <!-- SECTION:NOTES:END -->

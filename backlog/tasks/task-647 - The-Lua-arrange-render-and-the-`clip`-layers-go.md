@@ -1,9 +1,10 @@
 ---
 id: TASK-647
 title: The Lua arrange render and the `clip` layers go
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-12-06T07:58:00Z'
+updated_date: '2026-12-07T13:51:00Z'
 labels:
   - agent:builder
 milestone: m-23
@@ -36,3 +37,9 @@ D4c of the plan of TASK-617 (ADR 0127, Rust draws and Lua describes). Size M. Re
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+12-07: absorbed by TASK-702 (one bundle: arrange in Rust to the end).
+<!-- SECTION:NOTES:END -->
