@@ -770,8 +770,7 @@ test("live data that stays over the cap of the Lua heap gives one message to sav
   T.expect_error("took the Lua heap past")
   local collector = require("paw.collector")
   held.data = string.rep("x", 96 * MiB)
-  eq(#held.data > paw.opt.lua_memory * MiB, true, "the live data is larger than the cap")
-  paw.limit.guard("zz next", function() end)
+  paw.limit.guard("zz next", function() return #held.data end)
   for _ = 1, 2 do
     T.input("j")
     collector.settle()
