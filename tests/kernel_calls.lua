@@ -256,8 +256,10 @@ test("a key that changes the scope gives Lua its event only when a listener of s
   eq(#heard[3].levels, 0, "zw: the window shows the song")
 end)
 
-test("] pans at once and waits for no key, so ]z is the pan and then the z keys", function()
+test("] pans at once and waits for no key, also when a key of the user starts with it", function()
   local parts = two_parts()
+  paw.keymap.set("]x", function() end, { desc = "test: a longer key" })
+  T.after(function() paw.keymap.del("]x") end)
   T.input("gg]")
   T.near(parts[1].pan, 0.1, 1e-9, "one ] pans at once")
   eq(paw.keymap.pending(), "", "and leaves nothing half typed")
