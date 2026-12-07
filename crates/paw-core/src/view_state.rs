@@ -1,9 +1,12 @@
 //! The state of the views of each seat that the kernel keeps: the edit
-//! cursor of the seat, the scroll and the scope of each window, the
-//! selection and the automatic marks. `paw.cursor`, `paw.selection`, the
-//! keymap and the views read and write it through `paw.api`. It is view
-//! state: no undo step, and the project does not save it. A reload of the
-//! Lua state keeps it.
+//! cursor of the seat, the scroll, the scope and the vertical zoom of
+//! each window, the selection and the automatic marks. `paw.cursor`,
+//! `paw.selection`, `paw.vzoom`, the keymap and the views read and write
+//! it through `paw.api`. It is view state: no undo step. The project
+//! does not save it, but the project's screen saves the zoom of each
+//! window through Lua. A reload of the Lua state keeps the cursor, the
+//! selection and the marks, and forgets the scroll, the scope and the
+//! zoom of each window, as the layout of Lua starts again.
 //!
 //! A change reaches Lua as an event (`cursor.moved`, `view.scrolled`,
 //! `scope.changed`, `selection.changed`) at the end of the turn, one for
@@ -13,6 +16,7 @@
 mod marks;
 mod scope;
 mod selection;
+mod zoom;
 
 use std::collections::{BTreeMap, HashMap};
 
@@ -27,6 +31,8 @@ pub(crate) use marks::{AutoMark, AutoMarks, AutoName, AutoPlace};
 pub(crate) use scope::{Levels, ScopeLevel};
 use scope::Scopes;
 pub(crate) use selection::{MemberSplice, SelectionHead, SelectionPlace, SelectionSet, Selections, ViewCursor};
+pub(crate) use zoom::VZoom;
+use zoom::Zooms;
 
 /// A seat: 0 for the instance, else the connection that took it.
 pub(crate) type SeatId = u64;
@@ -134,18 +140,21 @@ struct Seat {
     selections: Selections,
     marks: AutoMarks,
     scopes: Scopes,
+    zooms: Zooms,
 }
 
 impl Seat {
-    /// A new seat: the cursor `cursor`, and the scopes of `instance` as
-    /// told, because its windows are copies of those of the instance.
-    fn starting_at(cursor: Cursor, instance: Option<&Scopes>) -> Self {
+    /// A new seat: the cursor of `instance`, its scopes as told and its
+    /// zooms, because the windows of the seat are copies of its windows.
+    /// The selection and the marks start empty.
+    fn starting_at(instance: Option<&Seat>) -> Self {
         Self {
-            cursor: Told::new(cursor),
+            cursor: Told::new(instance.map_or_else(Cursor::default, |instance| instance.cursor.now)),
             scrolls: HashMap::new(),
             selections: Selections::default(),
             marks: AutoMarks::default(),
-            scopes: instance.map(Scopes::started_from).unwrap_or_default(),
+            scopes: instance.map(|instance| Scopes::started_from(&instance.scopes)).unwrap_or_default(),
+            zooms: instance.map(|instance| instance.zooms.clone()).unwrap_or_default(),
         }
     }
 }
@@ -190,13 +199,18 @@ pub(crate) struct ViewStates {
     /// Goes up at each change of the scope of a window of any seat: Lua
     /// keeps the scopes that it read until it changes.
     scope_revision: u64,
+    /// Goes up at each change of what a read of a cursor, a scroll or a
+    /// vertical zoom gives: a change of their value in any seat, of the
+    /// seat of the turn, another project and a new Lua state. Lua keeps
+    /// the values that it read until it changes.
+    view_revision: u64,
 }
 
 impl Default for ViewStates {
     fn default() -> Self {
         Self {
             seat: 0,
-            seats: BTreeMap::from([(0, Seat::starting_at(Cursor::default(), None))]),
+            seats: BTreeMap::from([(0, Seat::starting_at(None))]),
             views: Vec::new(),
             view_ids: HashMap::new(),
             listened: Listened::default(),
@@ -205,6 +219,7 @@ impl Default for ViewStates {
             follows: false,
             selection_revision: 0,
             scope_revision: 0,
+            view_revision: 0,
         }
     }
 }
@@ -221,6 +236,7 @@ impl ViewStates {
     /// the scopes of the instance, with no event.
     pub(crate) fn enter(&mut self, seat: SeatId) {
         if self.seat != seat {
+            self.view_revision += 1;
             self.selection_revision += 1;
         }
         self.seat = seat;
@@ -233,15 +249,13 @@ impl ViewStates {
             self.seats.remove(&seat);
         }
         if self.seat == seat {
-            self.seat = 0;
-            self.selection_revision += 1;
+            self.enter(0);
         }
     }
 
     fn seat_mut(&mut self) -> &mut Seat {
         if !self.seats.contains_key(&self.seat) {
-            let instance = self.seats.get(&0);
-            let seat = Seat::starting_at(instance.map_or_else(Cursor::default, |instance| instance.cursor.now), instance.map(|instance| &instance.scopes));
+            let seat = Seat::starting_at(self.seats.get(&0));
             self.seats.insert(self.seat, seat);
         }
         self.seats.get_mut(&self.seat).expect("the seat of the turn was made above")
@@ -266,6 +280,7 @@ impl ViewStates {
         }
         seat.cursor.now = cursor;
         self.revision += 1;
+        self.view_revision += 1;
         true
     }
 
@@ -280,10 +295,12 @@ impl ViewStates {
             seat.cursor.now = Cursor::default();
             seat.selections.forget();
             seat.scopes.clear();
+            seat.zooms.clear();
         }
         self.revision += 1;
         self.selection_revision += 1;
         self.scope_revision += 1;
+        self.view_revision += 1;
     }
 
     /// The cursor of the instance before the last project opened.
@@ -306,12 +323,21 @@ impl ViewStates {
         self.revision
     }
 
+    /// A number that goes up at each change of what a read of a cursor, a
+    /// scroll or a vertical zoom gives.
+    pub(crate) fn view_revision(&self) -> u64 {
+        self.view_revision
+    }
+
     /// The number of the view `name`, whose windows start at the scroll
     /// `start`. The calls with a scroll take the number, so that a read of a
     /// scroll makes no string.
     pub(crate) fn view_id(&mut self, name: &str, start: Scroll) -> ViewId {
         if let Some(&id) = self.view_ids.get(name) {
-            self.views[id as usize].start = start;
+            if self.views[id as usize].start != start {
+                self.views[id as usize].start = start;
+                self.view_revision += 1;
+            }
             return id;
         }
         let id = ViewId::try_from(self.views.len()).expect("fewer views than u32::MAX");
@@ -339,6 +365,9 @@ impl ViewStates {
         let was = self.scroll(window, view);
         let scroll = Scroll { left: left.unwrap_or(was.left), top: top.unwrap_or(was.top) };
         self.seat_mut().scrolls.entry(key).and_modify(|kept| kept.now = scroll).or_insert_with(|| Told::new(scroll));
+        if scroll != was {
+            self.view_revision += 1;
+        }
     }
 
     /// Give the window `to` of the view `view` the scroll of the window
@@ -349,6 +378,7 @@ impl ViewStates {
         match kept {
             Some(scroll) => {
                 self.seat_mut().scrolls.insert(ScrollKey { window: to, view }, Told::new(scroll));
+                self.view_revision += 1;
             }
             None => self.forget_scroll(to, view),
         }
@@ -357,6 +387,21 @@ impl ViewStates {
     /// Forget the scroll of a window that closed.
     pub(crate) fn forget_scroll(&mut self, window: WindowId, view: ViewId) {
         self.seat_mut().scrolls.remove(&ScrollKey { window, view });
+        self.view_revision += 1;
+    }
+
+    /// The vertical zoom of the window `window` in the seat whose turn it
+    /// is, or none when its rows are as the options say.
+    pub(crate) fn zoom(&self, window: WindowId) -> Option<&VZoom> {
+        self.seats.get(&self.seat).and_then(|seat| seat.zooms.get(window))
+    }
+
+    /// Give the window `window` the vertical zoom `zoom`. A zoom with no
+    /// field forgets the window.
+    pub(crate) fn set_zoom(&mut self, window: WindowId, zoom: VZoom) {
+        if self.seat_mut().zooms.set(window, zoom) {
+            self.view_revision += 1;
+        }
     }
 
     /// The sets of the selection of the seat whose turn it is.
@@ -441,9 +486,11 @@ impl ViewStates {
             seat.scrolls.clear();
             seat.selections.forget_windows();
             seat.scopes.clear();
+            seat.zooms.clear();
         }
         self.selection_revision += 1;
         self.scope_revision += 1;
+        self.view_revision += 1;
     }
 
     /// The events of the changes since the last call, for the events that

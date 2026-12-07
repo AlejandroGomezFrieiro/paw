@@ -140,7 +140,7 @@ local record SpecNode is {string | SpecNode}
   scope: {types.ScopeLevel}
   folds: {types.SavedFold}
   foldlevel: integer
-  vzoom: types.SavedVZoom
+  vzoom: types.VZoom
   pitch_folds: types.SavedPitchFolds
   note_zoom: number
   lanes: types.SavedEditorLanes

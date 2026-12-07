@@ -184,8 +184,7 @@ end
 --- The lines of a row of pitch in `win` (its vertical zoom, paw/vzoom.tl),
 --- the window that acts (`window`) when not given.
 function M.per(win?: Window): integer
-  win = win or M.window()
-  return win and win.vzoom and win.vzoom.key_rows or 1
+  return paw.vzoom.key_rows(win)
 end
 
 --- The rows of pitch of `win` with its folds, the pitches with a note in

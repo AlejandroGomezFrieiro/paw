@@ -1378,6 +1378,8 @@ local record schema
   record KernelCalls
     --- The end of a turn: the events, the hooks and the scenes.
     close_turn: integer
+    --- The reads of the cursor that Lua made (`cursor_get`).
+    cursor_reads: integer
     --- The change events that Lua took (`events_take`).
     events: integer
     --- The end of the program.
@@ -1406,6 +1408,8 @@ local record schema
     rpc: integer
     --- A connection that closed.
     rpc_closed: integer
+    --- The reads of the scroll of a window that Lua made (`view_scroll`).
+    scroll_reads: integer
     --- A change of the seat whose turn it is.
     seat: integer
     --- A terminal or a connection that leaves its seat.
@@ -1416,6 +1420,8 @@ local record schema
     startup: integer
     --- A timer of Lua that fired.
     timer: integer
+    --- The reads of the vertical zoom of a window that Lua made (`view_zoom`).
+    zoom_reads: integer
   end
 
   --- The key of a timeline from `beat` on, to the next key change.
@@ -2292,6 +2298,12 @@ local record schema
     volume: number
   end
 
+  --- The rows of one part in the vertical zoom of a window.
+  record PartRows
+    part: integer
+    rows: integer
+  end
+
   --- Where a picker draws, as Lua gives it: the area of the float inside its
   --- box and the part of the screen that it may draw on.
   record PickArea
@@ -3149,6 +3161,19 @@ local record schema
     states: {UndoState}
   end
 
+  --- The vertical zoom of a window. A field that is none is as the options
+  --- say.
+  record VZoom
+    --- The rows of each key in the piano roll.
+    key_rows: integer
+    --- The rows of each automation lane in the arrange view.
+    lane_rows: integer
+    --- The rows of each part in the arrange view.
+    part_rows: integer
+    --- The parts with rows of their own in the arrange view.
+    parts: {PartRows}
+  end
+
   --- A column as Lua writes it: a `field` or a `widget`, and the keys that
   --- each takes.
   record ViewColumn
@@ -3413,6 +3438,7 @@ local record schema
     type PartLane = PartLane
     type PartListOptions = PartListOptions
     type PartOptions = PartOptions
+    type PartRows = PartRows
     type PickArea = PickArea
     type PickFound = PickFound
     type PickLine = PickLine
@@ -3476,6 +3502,7 @@ local record schema
     type UndoFileOpen = UndoFileOpen
     type UndoState = UndoState
     type UndoTree = UndoTree
+    type VZoom = VZoom
     type ViewColumn = ViewColumn
     type ViewDescription = ViewDescription
     type ViewExtension = ViewExtension

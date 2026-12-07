@@ -1,0 +1,187 @@
+--- @internal
+--- The copy in Lua of the view state that the kernel keeps: the cursor of
+--- the seat, the scroll of each window of a view, and the vertical zoom of
+--- each window. One key reads the cursor and the scroll many times, so a
+--- read asks the kernel only when `paw.api.view_revision` changed since
+--- the copy was made. The kernel makes the revision go up at each change
+--- of a cursor, a scroll or a zoom, at a change of the seat of the turn,
+--- when another project opens and when a new Lua state starts.
+---
+--- Each write goes through this module. The kernel gives the revision
+--- before and after the write: when the copy was current before it, it
+--- stays current after it, with the value written.
+---
+--- No reader gets a table of the copy: the cursor and the scroll are
+--- values, and a zoom is read by its fields or as a new copy.
+---
+--- Written in Teal (paw/lang.tl): the build compiles it to Lua.
+local api = require("paw.api")
+local type types = require("paw.types")
+
+--- A field of a vertical zoom with a number of rows.
+local enum ZoomRows
+  "part_rows"
+  "lane_rows"
+  "key_rows"
+end
+
+local record M
+  type ZoomRows = ZoomRows
+end
+
+--- The cursor of the seat, as `paw.api.cursor_get` gives it.
+local record Cursor
+  part: integer
+  tick: integer
+  want: integer
+  lane: integer
+  take: integer
+  source: integer
+end
+
+--- The revision of the kernel that the copy is of: -1 before the first
+--- read.
+local revision = -1
+--- The cursor, or nil when it was not read at `revision`.
+local cursor: Cursor = nil
+--- The scroll of each view and window that was read at `revision`.
+local lefts: {integer: {integer: number}} = {}
+local tops: {integer: {integer: integer}} = {}
+--- The zoom of each window that was read at `revision`: false for none.
+local zooms: {integer: types.VZoom | boolean} = {}
+
+local function drop()
+  cursor, lefts, tops, zooms = nil, {}, {}, {}
+end
+
+--- Drop the copy when the kernel changed since it was made.
+local function check()
+  local now = api.view_revision()
+  if now ~= revision then
+    revision = now
+    drop()
+  end
+end
+
+--- After a write: the copy stays only when it was current before.
+local function wrote(before: integer, after: integer)
+  if before ~= revision then
+    drop()
+  end
+  revision = after
+end
+
+--- The cursor of the seat: its part, its tick, the tick that the last
+--- move of time asked for, and the automation lane, the take lane and the
+--- clip lane rows it is on.
+function M.cursor(): integer, integer, integer, integer, integer, integer
+  check()
+  local c = cursor
+  if not c then
+    local part, tick, want, lane, take, source = api.cursor_get()
+    c = {part = part, tick = tick, want = want, lane = lane, take = take, source = source}
+    cursor = c
+  end
+  return c.part, c.tick, c.want, c.lane, c.take, c.source
+end
+
+--- Put the cursor of the seat at `c` (`paw.api.cursor_set`).
+function M.set_cursor(c: types.Cursor)
+  wrote(api.cursor_set(c))
+  cursor = {part = c.part, tick = c.tick, want = c.want, lane = c.lane, take = c.take, source = c.source}
+end
+
+--- Keep the scroll of the window `window` of the view `view`.
+local function keep_scroll(window: integer, view: integer, left: number, top: integer)
+  lefts[view] = lefts[view] or {}
+  tops[view] = tops[view] or {}
+  lefts[view][window], tops[view][window] = left, top
+end
+
+--- The scroll of the window `window` of the view `view` (`paw.api.view_scroll`):
+--- its `left` and its `top`.
+function M.scroll(window: integer, view: integer): number, integer
+  check()
+  local left = lefts[view] and lefts[view][window]
+  if left then
+    return left, tops[view][window]
+  end
+  local top: integer
+  left, top = api.view_scroll(window, view)
+  keep_scroll(window, view, left, top)
+  return left, top
+end
+
+--- Scroll the window `window` of the view `view` (`paw.api.view_scroll_set`).
+--- A side that is nil keeps its value.
+function M.set_scroll(window: integer, view: integer, left: number, top: integer)
+  local now_left, now_top, before, after = api.view_scroll_set(window, view, left, top)
+  wrote(before, after)
+  keep_scroll(window, view, now_left, now_top)
+end
+
+--- The zoom of the window `window` as the copy keeps it, or nil.
+local function zoom_of(window: integer): types.VZoom
+  check()
+  local kept = zooms[window]
+  if kept == nil then
+    kept = api.view_zoom(window) or false
+    zooms[window] = kept
+  end
+  return kept is types.VZoom and kept or nil
+end
+
+--- A copy of a zoom: no table of it is shared.
+local function copied(z: types.VZoom): types.VZoom
+  if not z then
+    return nil
+  end
+  local parts: {types.PartRows}
+  for i, own in ipairs(z.parts or {}) do
+    parts = parts or {}
+    parts[i] = {part = own.part, rows = own.rows}
+  end
+  return {part_rows = z.part_rows, lane_rows = z.lane_rows, key_rows = z.key_rows, parts = parts}
+end
+
+--- The rows that the field `field` of the zoom of the window `window`
+--- gives, or nil when the rows are as the options say.
+function M.zoom_rows(window: integer, field: ZoomRows): integer
+  local z = zoom_of(window)
+  return z and (z as {string: integer})[field]
+end
+
+--- The rows of the part `part` of its own in the zoom of the window
+--- `window`, or nil.
+function M.zoom_part(window: integer, part: integer): integer
+  local z = zoom_of(window)
+  for _, own in ipairs(z and z.parts or {}) do
+    if own.part == part then
+      return own.rows
+    end
+  end
+end
+
+--- True if some parts have rows of their own in the zoom of the window
+--- `window`.
+function M.zoom_has_parts(window: integer): boolean
+  local z = zoom_of(window)
+  return z ~= nil and z.parts ~= nil and #z.parts > 0
+end
+
+--- A copy of the zoom of the window `window`, or nil when its rows are as
+--- the options say.
+function M.zoom(window: integer): types.VZoom
+  return copied(zoom_of(window))
+end
+
+--- Give the window `window` the zoom `z` (`paw.api.view_zoom_set`): nil
+--- gives it the rows that the options say. The copy keeps its own table.
+function M.set_zoom(window: integer, z: types.VZoom)
+  local kept = copied(z) or {}
+  wrote(api.view_zoom_set(window, kept))
+  local zoomed = kept.part_rows or kept.lane_rows or kept.key_rows or (kept.parts and #kept.parts > 0)
+  zooms[window] = zoomed and kept or false
+end
+
+return M

@@ -1283,7 +1283,7 @@ local record types is base.Types, schema.Types
     foldlevel: integer
     --- The window's vertical zoom (paw/vzoom.tl): only in the screen a
     --- project keeps.
-    vzoom: SavedVZoom
+    vzoom: types.VZoom
     --- The folds of the piano roll's rows (paw/roll_rows.tl): only in the
     --- screen a project keeps.
     pitch_folds: SavedPitchFolds
@@ -1315,22 +1315,6 @@ local record types is base.Types, schema.Types
   record SavedPitchFolds
     mode: string
     hidden: {integer}
-  end
-
-  --- A window's vertical zoom as the project's screen keeps it: rows
-  --- per part, `parts` (`{ part, rows }` each), rows per automation
-  --- lane and rows per key of the piano roll.
-  record SavedVZoom
-    part_rows: integer
-    parts: {SavedPartRows}
-    lane_rows: integer
-    key_rows: integer
-  end
-
-  --- The rows of one part in a saved vertical zoom.
-  record SavedPartRows
-    part: integer
-    rows: integer
   end
 
   --- A fold of a window as the project's screen keeps it.

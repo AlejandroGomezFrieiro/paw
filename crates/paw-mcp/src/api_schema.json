@@ -3623,6 +3623,12 @@
         "minimum": 0,
         "type": "integer"
       },
+      "cursor_reads": {
+        "description": "The reads of the cursor that Lua made (`cursor_get`).",
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      },
       "events": {
         "description": "The change events that Lua took (`events_take`).",
         "format": "uint64",
@@ -3707,6 +3713,12 @@
         "minimum": 0,
         "type": "integer"
       },
+      "scroll_reads": {
+        "description": "The reads of the scroll of a window that Lua made (`view_scroll`).",
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      },
       "seat": {
         "description": "A change of the seat whose turn it is.",
         "format": "uint64",
@@ -3736,6 +3748,12 @@
         "format": "uint64",
         "minimum": 0,
         "type": "integer"
+      },
+      "zoom_reads": {
+        "description": "The reads of the vertical zoom of a window that Lua made (`view_zoom`).",
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
       }
     },
     "required": [
@@ -3758,7 +3776,10 @@
       "render_view",
       "rpc",
       "rpc_closed",
-      "events"
+      "events",
+      "cursor_reads",
+      "scroll_reads",
+      "zoom_reads"
     ],
     "type": "object"
   },
@@ -6846,6 +6867,26 @@
         ]
       }
     },
+    "type": "object"
+  },
+  "PartRows": {
+    "description": "The rows of one part in the vertical zoom of a window.",
+    "properties": {
+      "part": {
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "rows": {
+        "format": "uint32",
+        "minimum": 0,
+        "type": "integer"
+      }
+    },
+    "required": [
+      "part",
+      "rows"
+    ],
     "type": "object"
   },
   "PickArea": {
@@ -10228,6 +10269,49 @@
       "st"
     ],
     "type": "string"
+  },
+  "VZoom": {
+    "description": "The vertical zoom of a window. A field that is none is as the options\nsay.",
+    "properties": {
+      "key_rows": {
+        "description": "The rows of each key in the piano roll.",
+        "format": "uint32",
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "lane_rows": {
+        "description": "The rows of each automation lane in the arrange view.",
+        "format": "uint32",
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "part_rows": {
+        "description": "The rows of each part in the arrange view.",
+        "format": "uint32",
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "parts": {
+        "description": "The parts with rows of their own in the arrange view.",
+        "items": {
+          "$ref": "#/$defs/PartRows"
+        },
+        "type": [
+          "array",
+          "null"
+        ]
+      }
+    },
+    "type": "object"
   },
   "Velocity": {
     "description": "The velocity of a note, 1 to 127, and 100 by default. The files write\nit as a plain number. The check of a project (`check_notes`) refuses a\nvelocity above 127.",
