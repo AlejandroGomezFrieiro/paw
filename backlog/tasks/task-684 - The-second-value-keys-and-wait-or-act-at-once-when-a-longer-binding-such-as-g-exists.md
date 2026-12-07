@@ -6,6 +6,7 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-12-07T03:42:00Z'
+updated_date: '2026-12-07T07:04:00Z'
 labels:
   - agent:builder
 milestone: m-23
@@ -36,3 +37,11 @@ From the review of the Rust operators: in the arrange view ]z ran the eager ] (p
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Owner delegated the choice 12-07; decision (orchestrator): option (c). The key rule owns [ and ]: in every view they act at once and never wait, and there is no take-back undo. The global jumps ]g [g ]q [q ]l [l move under the leader by noun (leader-keys rule: <leader>g git, <leader>q quickfix, <leader>l lsp/location), next/previous as the verb; the builder picks the exact keys, checks for clashes in defaults/keys.lua and the extensions, and updates key-rule.md and every page and lesson that names the old keys. A view may still bind [x/]x where [ ] has no value in that view, but no global binding may start with [ or ]. Why: (b) makes every value nudge wait and breaks fast keys and repeats like ]]]]; (a) and (d) keep an edit or a preview for a key that may only move the view, and add state; (c) is the simplest rule a user can learn. The builder writes the ADR (proposed) and a real-key test: ] alone changes the second value at once, the new jump keys work, ]z gives 0 change events and no undo step.
+
+Correction to the decision note: ]g [g are the grid size (defaults/keys.lua:332, and the drums extension), not git; ]q is the quickfix list (projdiff, the tutor lesson ranges), ]l the location list. The rule stays: no global binding starts with [ or ]. The grid size gets a key that is not [ ] (for example under <leader>, or a :grid command with counts); the builder chooses, keeps it one keystroke-cheap, and updates drums, projdiff, the tutor lessons your_own and ranges, and their READMEs.
+<!-- SECTION:NOTES:END -->
