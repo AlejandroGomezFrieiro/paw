@@ -31,6 +31,9 @@ names what a review looks for first.
 - No `any` where a value has a shape.
 - A module reads only the layers below it. A view does not read the
   private type of another view.
+- A module of `runtime/lua/paw` that listens to model changes reads
+  `kernel.changes`, not `clip.*` or `lane.*` by name. Extensions keep
+  `paw.on(name)`.
 
 ## Tests (skills `lua-testing`, `rust-testing`, `prune-tests`)
 
