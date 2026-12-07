@@ -243,7 +243,9 @@ paw.on(kernel.project_loaded, devices_changed)
 --- The glyphs and colors of a column follow the options: the generation of
 --- the options that the kept cells read.
 local options_seen = 0
-paw.on(options.changed, function() options_seen = options_seen + 1 end)
+local option_reads = options.watch(
+  {"ascii", "termcolors", "termpalette"}, function() options_seen = options_seen + 1 end
+)
 
 --- All that a column reads, as text: when it is the same, the kept cells
 --- are the same.
@@ -586,7 +588,8 @@ function M.draw(buf: Buf, x: integer, c: Column): Placed
     end
     placed = was.placed
   else
-    local drawn = fresh(buf, x, c)
+    local drawn: Drawn
+    option_reads:run(function() drawn = fresh(buf, x, c) end)
     if key then
       body:keep(place, x, 0, c.width - 1, height)
       kept[place] = {key = key, placed = drawn.placed, hits = drawn.hits}

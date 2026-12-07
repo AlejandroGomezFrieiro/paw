@@ -1057,7 +1057,8 @@ events.on(
     if e.name == "qf_diagnostics" then
       M.changed("diagnostic")
     end
-  end
+  end,
+  {names = {"qf_diagnostics"}}
 )
 -- A diagnostic goes with what it is about.
 events.on(

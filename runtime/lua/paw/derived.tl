@@ -859,8 +859,14 @@ function ctx:tempo(): integer
   return project_int("tempo_stamp")
 end
 
+--- The listener of the options that an entry read with `ctx:option`.
+local options_read = events.on(
+  options.changed, function(e: options.Changed) mark("option:" .. e.name) end, {names = {}}
+)
+
 function ctx:option(name: string)
   self:source("option:" .. name)
+  events.hear(options_read, name)
 end
 
 function ctx:pause()
@@ -1417,7 +1423,6 @@ function M.source_changed(name: string)
   mark(name)
 end
 
-events.on(options.changed, function(e: options.Changed) mark("option:" .. e.name) end)
 events.on(kernel.project_loaded, function() M.reset() end)
 
 return M

@@ -792,7 +792,8 @@ events.on(
     if e.name == "insertkeys" then
       sync()
     end
-  end
+  end,
+  {names = {"insertkeys"}}
 )
 
 if paw.ui.views:get("arrange") then

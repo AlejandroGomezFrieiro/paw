@@ -173,7 +173,8 @@ events.on(
         "PAW_LOG sets the levels of the log for this run (" .. kept .. "): loglevel applies at the next start", "warn"
       )
     end
-  end
+  end,
+  {names = {"loglevel"}}
 )
 
 --- The part of the start header that the runtime knows: the sound, the

@@ -59,6 +59,15 @@ local record Option<T>
   set: function(self: Option<T>, value: T)
 end
 
+--- A listener of `option.changed` for a cache that learns the options that
+--- it reads (`paw.option.watch`).
+local record Watch
+  --- The handle of the listener (`paw.events.hear`).
+  handle: integer
+  --- The names that the listener hears.
+  heard: {string: boolean}
+end
+
 --- The payload of `option.changed`: the name of the option, its value and
 --- the value before. `value` is nil when an extension that defined the
 --- option unloaded.
@@ -77,6 +86,7 @@ local record M
   type Option<T> = Option<T>
   type Snapshot = Snapshot
   type Changed = Changed
+  type Watch = Watch
   opt: Opt
   --- The event `option.changed`: an option got a different value.
   changed: events.Event<Changed>
@@ -441,11 +451,18 @@ local function store(name: string, value: Value)
   end
 end
 
+--- The names of the options that the function of a `Watch:run` read, or
+--- nil when none runs.
+local reading: {string: boolean}
+
 local opt: Opt = setmetatable(
   {} as Opt,
   {
     __index = function(_: Opt, name: string): Value
       name = aliases[name] or name
+      if reading then
+        reading[name] = true
+      end
       local v = stored(name)
       if v == nil then
         return defaults[name]
@@ -588,6 +605,43 @@ function M.restore(snapshot: Snapshot): {string}
     end
   end
   return changed
+end
+
+--- Run `fn`, and hear each option that it reads.
+function Watch:run(fn: function())
+  local outer = reading
+  local read: {string: boolean} = {}
+  reading = read
+  local ok, err = xpcall(fn, debug.traceback) as (boolean, string)
+  reading = outer
+  for name in pairs(read) do
+    if outer then
+      outer[name] = true
+    end
+    if not self.heard[name] then
+      self.heard[name] = true
+      events.hear(self.handle, name)
+    end
+  end
+  if not ok then
+    error(err, 0)
+  end
+end
+
+local watch_meta: metatable<Watch> = {__index = Watch}
+
+--- Listen for a change of the options `names`, and of each option that a
+--- function given to `run` reads: a cache of what a function draws stays
+--- right with no list of the options that the function reads.
+---   local seen = paw.option.watch({ "ascii" }, function() kept = {} end)
+---   seen:run(function() draw(row) end)
+function M.watch(names: {string}, fn: function(Changed)): Watch
+  local heard: {string: boolean} = {}
+  for _, name in ipairs(names) do
+    heard[name] = true
+  end
+  local handle = events.on(M.changed, fn, {names = names})
+  return setmetatable({handle = handle, heard = heard} as Watch, watch_meta)
 end
 
 M.opt = opt

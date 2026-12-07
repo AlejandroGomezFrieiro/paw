@@ -501,7 +501,8 @@ events.on(
     if e.name == "audition_level" then
       pcall(api.preview_level, tonumber(e.value) or -12)
     end
-  end
+  end,
+  {names = {"audition_level"}}
 )
 
 -- Stopping ---------------------------------------------------------------------

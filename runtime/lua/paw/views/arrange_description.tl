@@ -43,7 +43,8 @@ events.on(
     if event.name == "ascii" then
       view.define("arrange", describe())
     end
-  end
+  end,
+  {names = {"ascii"}}
 )
 
 return description

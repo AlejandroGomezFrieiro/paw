@@ -233,20 +233,19 @@ local function count_in_bars(value) return util.clamp(math.floor(tonumber(value)
 api.transport_set("count_in", count_in_bars(paw.opt.count_in))
 paw.on("option.changed", function(e)
   if e.name == "count_in" then api.transport_set("count_in", count_in_bars(e.value)) end
-end)
+end, { names = { "count_in" } })
 -- The metronome's level, accent and output are options the kernel is told
 -- of: `paw.opt.click_level` (dB), `click_accent`, `click_output` (the first
 -- output channel of a pair, 0 for with the song).
+local click_options = { "click_level", "click_accent", "click_output" }
 local function send_click()
-  for _, name in ipairs({ "click_level", "click_accent", "click_output" }) do
+  for _, name in ipairs(click_options) do
     local ok, err = pcall(api.transport_set, name, paw.opt[name])
     if not ok then paw.notify(tostring(err):gsub("^[^:]*:%d+: ", ""), "warn") end
   end
 end
 send_click()
-paw.on("option.changed", function(e)
-  if e.name:match("^click_") then send_click() end
-end)
+paw.on("option.changed", send_click, { names = click_options })
 local function click_said()
   local o = paw.opt
   return string.format(
@@ -301,14 +300,14 @@ end
 paw.on("project.loaded", send_follow)
 paw.on("option.changed", function(e)
   if e.name == "midi_follows_selection" then send_follow() end
-end)
+end, { names = { "midi_follows_selection" } })
 send_follow()
 -- The undo history's limits are options the kernel is told of.
 local function send_undo_limits() api.undo_limits(paw.opt.undo_steps, math.floor(paw.opt.undo_memory * 1024 * 1024)) end
 send_undo_limits()
 paw.on("option.changed", function(e)
   if e.name == "undo_steps" or e.name == "undo_memory" then send_undo_limits() end
-end)
+end, { names = { "undo_steps", "undo_memory" } })
 -- Esc with nothing else to cancel ends what records, as leaving insert mode
 -- in Vim keeps the text. During the count-in it calls the take off. While a
 -- take records, it stops the song, which ends record mode as `R` does: the
@@ -357,7 +356,7 @@ end
 send_pre_roll()
 paw.on("option.changed", function(e)
   if e.name == "pre_roll" or e.name == "pre_roll_seconds" then send_pre_roll() end
-end)
+end, { names = { "pre_roll", "pre_roll_seconds" } })
 local last_pre_roll = 2
 command("preroll", function(ctx)
   local word = ctx.args[1]

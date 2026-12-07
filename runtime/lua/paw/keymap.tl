@@ -998,7 +998,8 @@ events.on(
         revert(classic[i])
       end
     end
-  end
+  end,
+  {names = {"keys"}}
 )
 
 --- The names given to prefixes with `group`: scope -> keys -> name.
@@ -2649,7 +2650,8 @@ events.on(
     end
     revision = revision + 1
     reset()
-  end
+  end,
+  {names = {"leader", "localleader"}}
 )
 
 --- True when the kernel can take the next key of the seat: normal mode,

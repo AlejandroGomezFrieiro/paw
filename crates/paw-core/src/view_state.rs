@@ -21,7 +21,7 @@ mod scope;
 mod selection;
 mod zoom;
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -180,16 +180,67 @@ impl Seat {
 /// not get the events of the state of the views, as it does not get
 /// `edit.before`: a move calls no Lua for it.
 #[derive(Debug, Default)]
-struct Listened(std::collections::HashSet<String>);
+struct Listened {
+    patterns: HashSet<String>,
+    /// For a name or a pattern of events, the payload names that a listener
+    /// with a list of names hears (`zoom` of `option.changed`). A payload
+    /// name can hold one `*`, which stands for any text (`*_width`).
+    named: HashMap<String, HashSet<String>>,
+}
 
 impl Listened {
-    /// True if a listener of `name` or of its family exists.
+    /// The pattern of the family of `name` (`cursor.*` for `cursor.moved`).
+    fn family(name: &str) -> Option<String> {
+        name.rsplit_once('.').map(|(family, _)| format!("{family}.*"))
+    }
+
+    /// True if a listener of `name` or of its family hears every payload.
     fn hears(&self, name: &str) -> bool {
-        if self.0.is_empty() {
+        if self.patterns.is_empty() {
             return false;
         }
-        let family = name.rsplit_once('.').map(|(family, _)| format!("{family}.*"));
-        self.0.contains(name) || family.is_some_and(|family| self.0.contains(&family))
+        self.patterns.contains(name) || Self::family(name).is_some_and(|family| self.patterns.contains(&family))
+    }
+
+    /// True if a listener of `event` or of its family hears the payload
+    /// whose `name` is `name`: a listener of every payload, or one that
+    /// names it.
+    fn hears_name(&self, event: &str, name: &str) -> bool {
+        if self.hears(event) {
+            return true;
+        }
+        let names_it = |pattern: &str| {
+            self.named.get(pattern).is_some_and(|names| names.iter().any(|named| name_matches(named, name)))
+        };
+        !self.named.is_empty() && (names_it(event) || Self::family(event).is_some_and(|family| names_it(&family)))
+    }
+
+    fn listen(&mut self, pattern: &str, on: bool) {
+        if on {
+            self.patterns.insert(pattern.to_owned());
+        } else {
+            self.patterns.remove(pattern);
+        }
+    }
+
+    fn listen_name(&mut self, pattern: &str, name: &str, on: bool) {
+        if on {
+            self.named.entry(pattern.to_owned()).or_default().insert(name.to_owned());
+        } else if let Some(names) = self.named.get_mut(pattern) {
+            names.remove(name);
+            if names.is_empty() {
+                self.named.remove(pattern);
+            }
+        }
+    }
+}
+
+/// True if the name `named` that a listener gave stands for the payload
+/// name `name`: the same text, or the same text around its one `*`.
+fn name_matches(named: &str, name: &str) -> bool {
+    match named.split_once('*') {
+        Some((head, tail)) => name.len() >= head.len() + tail.len() && name.starts_with(head) && name.ends_with(tail),
+        None => named == name,
     }
 }
 
@@ -545,11 +596,13 @@ impl ViewStates {
     /// A Lua listener of the event or pattern `pattern` came (`on`), or the
     /// last one went.
     pub(crate) fn listen(&mut self, pattern: &str, on: bool) {
-        if on {
-            self.listened.0.insert(pattern.to_owned());
-        } else {
-            self.listened.0.remove(pattern);
-        }
+        self.listened.listen(pattern, on);
+    }
+
+    /// A Lua listener of `pattern` that hears only the payloads whose
+    /// `name` is `name` came (`on`), or the last one went.
+    pub(crate) fn listen_name(&mut self, pattern: &str, name: &str, on: bool) {
+        self.listened.listen_name(pattern, name, on);
     }
 
     /// True if a Lua listener of the event `name` or of its family exists.
@@ -588,7 +641,7 @@ impl ViewStates {
         let scrolls = self.listened.hears(VIEW_SCROLLED);
         let scopes = self.listened.hears(SCOPE_CHANGED);
         let selections = self.listened.hears(SELECTION_CHANGED);
-        let options = self.listened.hears(OPTION_CHANGED);
+        let zooms = self.listened.hears_name(OPTION_CHANGED, OptionChanged::ZOOM);
         let mut events = Vec::new();
         for (&id, seat) in &mut self.seats {
             if let Some(changed) = seat.selections.tell(id)
@@ -597,7 +650,7 @@ impl ViewStates {
                 events.push(KernelEvent::SelectionChanged(changed));
             }
             if let Some((old, now)) = seat.columns.tell_change()
-                && options
+                && zooms
             {
                 events.push(KernelEvent::OptionChanged(OptionChanged::zoom(now.per_beat(), old.per_beat())));
             }

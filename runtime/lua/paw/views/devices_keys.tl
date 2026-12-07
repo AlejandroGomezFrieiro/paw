@@ -2336,7 +2336,8 @@ events.on(
     if e.name == "graph_insertkeys" then
       sync()
     end
-  end
+  end,
+  {names = {"graph_insertkeys"}}
 )
 
 for _, entry in ipairs(

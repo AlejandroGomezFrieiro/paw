@@ -35,7 +35,8 @@ events.on(
     if e.name == "audio_reconnect" then
       apply()
     end
-  end
+  end,
+  {names = {"audio_reconnect"}}
 )
 
 events.on(

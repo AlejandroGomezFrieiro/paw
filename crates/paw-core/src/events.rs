@@ -353,10 +353,13 @@ pub(crate) struct OptionChanged {
 }
 
 impl OptionChanged {
+    /// The name of the option of the horizontal zoom.
+    pub(crate) const ZOOM: &'static str = "zoom";
+
     /// The horizontal zoom of a seat went from `old` to `value` columns
     /// of each beat.
     pub(crate) fn zoom(value: f64, old: f64) -> Self {
-        Self { name: "zoom".to_owned(), value, old }
+        Self { name: Self::ZOOM.to_owned(), value, old }
     }
 }
 
