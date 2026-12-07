@@ -587,10 +587,12 @@ end
 
 --- Describe the line when no prompt is on it, which the kernel draws:
 --- the keys that wait, the message of now, or the keys worth knowing here.
-local function describe_rest()
+--- With `prompt`, the kernel draws it in their place.
+local function describe_rest(prompt)
   local topic = paw.help and paw.help.topic_of(paw.ui.focused)
   local g = paw.draw.g
   api.cmdrow_set({
+    prompt = prompt,
     pending = paw.keymap.pending(),
     insert = paw.keymap.mode == "i",
     keybar = paw.opt.keybar and true or false,
@@ -601,6 +603,10 @@ local function describe_rest()
     ellipsis = g.ellipsis,
   })
 end
+
+--- While the Lua heap is full, Lua draws no frame (paw/limit.tl): the
+--- kernel draws the command row, with the prompt and what is typed in it.
+function M.describe_for_kernel() describe_rest(active and not anchored(active) and active.prompt .. text() or nil) end
 
 paw.ui.view("cmdline", {
   focusable = false,

@@ -710,6 +710,7 @@ local record schema
     keys: {{string, string}}
     messages: string
     pending: string
+    prompt: string
   end
 
   record Composed

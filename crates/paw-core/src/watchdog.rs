@@ -151,6 +151,14 @@ impl Watched {
         }
     }
 
+    /// Take the hook off the state.
+    fn clear_hook(&self) {
+        if !self.state.0.is_null() {
+            // SAFETY: as in `set_hook`: the state is alive while the lock is held.
+            unsafe { ffi::lua_sethook(self.state.0, None, 0, 0) };
+        }
+    }
+
     /// Set the hook when an allocation passed the limit of the heap and no
     /// stop took the reserve yet.
     fn hook_when_over(&self) {
@@ -191,6 +199,9 @@ struct Inner {
     stall: AtomicU64,
     /// The stall report that the message line did not show yet.
     report: Mutex<Option<String>>,
+    /// The count of [`Inner::callbacks`] at the last stop at the cap of
+    /// the Lua heap: a callback gets one report of a stop.
+    stopped: AtomicU64,
 }
 
 /// The state of a watchdog and its thread, which the thread that runs Lua
@@ -396,6 +407,28 @@ impl Drop for Outside {
     }
 }
 
+/// A call of the kernel into Lua ([`Watchdog::call_scope`]): its end puts
+/// back the deadline and the name of the callback around it, and the end
+/// of the outermost call takes the hook off.
+pub(crate) struct CallScope {
+    link: Link,
+    deadline: u64,
+    name: String,
+}
+
+impl Drop for CallScope {
+    fn drop(&mut self) {
+        if self.link.inner.deadline.load(Ordering::SeqCst) == GONE {
+            return;
+        }
+        *self.link.name() = std::mem::take(&mut self.name);
+        self.link.set_deadline(self.deadline);
+        if self.deadline == 0 && !self.link.inner.held.load(Ordering::SeqCst) {
+            self.link.watched().clear_hook();
+        }
+    }
+}
+
 /// A function of `paw.api` that runs: while the guard lives, a stall report
 /// names it. The guard puts back the function that ran before.
 pub(crate) struct KernelCall {
@@ -436,6 +469,7 @@ impl Watchdog {
             place: AtomicPtr::new(std::ptr::null_mut()),
             stall: AtomicU64::new(micros_of(STALL)),
             report: Mutex::new(None),
+            stopped: AtomicU64::new(u64::MAX),
         });
         let theirs = inner.clone();
         let handle = thread::Builder::new()
@@ -470,6 +504,24 @@ impl Watchdog {
     /// The Lua function to call when a callback has overrun.
     pub(crate) fn set_hook(lua: &Lua, func: Function) -> mlua::Result<()> {
         lua.set_named_registry_value(HOOK_KEY.to_str().expect("the key is UTF-8"), func)
+    }
+
+    /// A call of the kernel into Lua starts (`api::call_kernel`). Its end,
+    /// by an error or not, puts back the deadline and the name of the
+    /// callback around it, and the end of the outermost call takes the
+    /// hook off. So a stop that leaves `paw.limit` before its end leaves no
+    /// deadline and no hook behind.
+    pub(crate) fn call_scope(&self) -> CallScope {
+        let deadline = self.link.inner.deadline.load(Ordering::SeqCst);
+        CallScope { link: self.link.clone(), deadline, name: self.link.name().clone() }
+    }
+
+    /// The name of the running callback, and whether this is the first stop
+    /// at the cap of the Lua heap in it: a callback gets one report.
+    pub(crate) fn first_stop(&self) -> (String, bool) {
+        let callback = self.link.inner.callbacks.load(Ordering::SeqCst);
+        let first = self.link.inner.stopped.swap(callback, Ordering::SeqCst) != callback;
+        (self.link.name().clone(), first)
     }
 
     /// The running callback must return by `ms` (on the clock of
@@ -844,6 +896,39 @@ mod tests {
         }
         lua.load("local again = 1").exec().unwrap();
         assert_eq!(hooked(&lua), 2, "the hook comes in the work, and again in the callback after it");
+        watchdog.detach();
+    }
+
+    #[test]
+    fn the_end_of_a_call_into_lua_puts_back_the_deadline_from_before_it() {
+        let lua = Lua::new();
+        let watchdog = Watchdog::new();
+        watchdog.attach(&lua).expect("attach");
+        {
+            let _call = watchdog.call_scope();
+            watchdog.watch(Some(1e9), Some("a key"));
+        }
+        assert_eq!(watchdog.deadline(), None, "a callback that did not take its deadline off leaves none");
+        watchdog.watch(Some(1e9), Some("a key"));
+        let outer = watchdog.deadline();
+        {
+            let _call = watchdog.call_scope();
+            watchdog.watch(Some(2e9), Some("a timer"));
+        }
+        assert_eq!(watchdog.deadline(), outer, "a call inside a callback gives the deadline of the callback back");
+        watchdog.detach();
+    }
+
+    #[cfg(lua_checkhook)]
+    #[test]
+    fn the_end_of_the_outermost_call_into_lua_takes_the_hook_off() {
+        let (lua, watchdog) = capped_and_watched();
+        {
+            let _call = watchdog.call_scope();
+            watchdog.link.watched().set_hook();
+        }
+        lua.load("local after = 1").exec().unwrap();
+        assert_eq!(hooked(&lua), 0, "a hook set in the call does not fire after it");
         watchdog.detach();
     }
 

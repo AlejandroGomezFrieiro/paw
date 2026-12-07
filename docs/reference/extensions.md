@@ -320,9 +320,14 @@ paw stops Lua code that takes the memory of Lua past `paw.opt.lua_memory` (1024 
 
 - paw stops the code at its next line of Lua. One call of C or of `paw.api` can allocate any size before that, for example `string.rep` with a large count.
 - The cap works with `paw.opt.lua_limit = 0` too.
-- After the first stop, Lua can use 64 MiB more and no further until the memory is under the cap again, so that the error, the message line, a save and a quit still work. Later stops give no more.
-- When the memory passes the cap, the next key, command, event handler or timer first runs the collector. When the data that Lua keeps stays over the cap, paw says once that the Lua heap is full. Then only the screen, `:`, the command line, `:w`, `:wa`, `:wq`, `:x`, `:q` and `:q!` run. paw stops other keys, commands, event handlers and timers before they run, with no message of their own. A job of `paw.slices` ends. Save the project and quit.
-- `paw.limit.reserve(fn)` marks a function of your own that runs while the memory is over the cap, for example a command that saves data. It gives `fn` back.
+- After the first stop, Lua can use a little more memory and no further until the memory is under the cap again: 64 MiB, or a quarter of a cap under 256 MiB. Later stops give no more.
+- When the memory passes the cap, the next key, command, event handler or timer first runs the collector. When the data that Lua keeps stays over the cap, the Lua heap is full, and the message row says so:
+  - paw keeps the screen as it was and draws only the status row and the message row. Views and status components do not run.
+  - Only `:`, the command line, `:w`, `:wa`, `:wq`, `:x`, `:q` and `:q!` run. The message row shows the prompt as you type it.
+  - Each other key shows on the message row again that the heap is full. Commands, event handlers and hooks do not run.
+  - A timer waits, and runs when the memory is under the cap again. So does the next slice of a job of `paw.slices`.
+- Save the project and quit.
+- `paw.limit.reserve(fn)` marks a function of your own that runs while the Lua heap is full, for example a command that saves data. It gives `fn` back.
 
 ## Views in the graphical window
 

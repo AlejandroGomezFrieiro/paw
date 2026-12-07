@@ -83,23 +83,17 @@ local function fire(r: Running)
 end
 
 --- The timer of the next slice of `r`, in `ms` milliseconds. The timer of
---- idle work says so to the kernel. The timer runs while the Lua heap is
---- over its cap (`paw.limit.reserve`): the slice itself checks its step.
+--- idle work says so to the kernel.
 local function next_slice(r: Running, ms: number): integer
-  local timer = limit.reserve(function() fire(r) end)
   if r.idle then
-    return api.timer_start(ms, false, timer, true)
+    return api.timer_start(ms, false, function() fire(r) end, true)
   end
-  return paw.defer(timer, ms)
+  return paw.defer(function() fire(r) end, ms)
 end
 
 slice = function(r: Running)
   r.timer = nil
   local job = r.job
-  if limit.refused(r.step as function, "the job " .. job.name) then
-    jobs[job.name] = nil
-    return
-  end
   local t0 = api.real_ms()
   local ok, done = paw.try(named, "the job " .. job.name, r.step, r.ms)
   local took = api.real_ms() - t0
@@ -138,9 +132,8 @@ end
 --- wait run between two calls. `opts.after` is the time before the first
 --- call (0). With `opts.idle`, the job is idle work: a wait of a test does
 --- not wait for it. A job of the same name stops first. An error in the
---- step shows as a message and ends the job. While the Lua heap is over
---- its cap, a job ends before its next slice, unless its step is in the
---- reserve (`paw.limit.reserve`). Returns the job.
+--- step shows as a message and ends the job. While the Lua heap is full,
+--- the next slice waits until the heap is under its cap. Returns the job.
 function M.run(name: string, step: M.Step, opts?: M.Options): M.Job
   M.stop(name)
   opts = opts or {}

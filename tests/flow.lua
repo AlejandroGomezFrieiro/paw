@@ -697,39 +697,54 @@ local MiB = 1024 * 1024
 --- Live data of a test, which its end lets go.
 local held = {}
 
---- Cap the Lua heap at twice what is live now and 32 MiB, so that the
---- garbage of a few keys stays under it. Gives the end of the error of a
---- callback that the cap stops.
+--- Cap the Lua heap at twice what is live now and 12 MiB (about 34 MiB),
+--- so that the garbage of a few keys and a save stays under it. Gives the
+--- cap in MiB.
 local function cap_heap()
   collectgarbage("collect")
-  paw.opt.lua_memory = math.ceil(2 * collectgarbage("count") / 1024) + 32
-  return string.format("took the Lua heap past %d MiB, and was stopped", paw.opt.lua_memory)
+  paw.opt.lua_memory = math.ceil(2 * collectgarbage("count") / 1024) + 12
+  return paw.opt.lua_memory
 end
 
---- Give the cap of the Lua heap back when the test ends.
+--- Give the cap of the Lua heap and the time limit back when the test
+--- ends.
 local function uncap_heap_after()
-  local cap = paw.opt.lua_memory
+  local cap, limit = paw.opt.lua_memory, paw.opt.lua_limit
   T.after(function()
     held.data = nil
-    paw.opt.lua_memory = cap
     collectgarbage("collect")
+    paw.opt.lua_memory, paw.opt.lua_limit = cap, limit
   end)
 end
 
---- How many messages say that the Lua heap is full.
+--- Fill the Lua heap with live data as large as the cap: it is full.
+local function fill_heap() held.data = string.rep("x", cap_heap() * MiB) end
+
+--- The message of a full Lua heap.
+local FULL = "the Lua heap is full"
+
+--- Whether a message of the list has `text`.
+local function said(text)
+  for _, message in ipairs(paw.ui.messages()) do
+    if message.text:find(text, 1, true) then return true end
+  end
+  return false
+end
+
+--- How many messages say that the Lua heap is full, and whether the
+--- command row shows one now.
 local function said_full()
   local said = 0
   for _, message in ipairs(paw.ui.messages()) do
-    if message.text:find("the Lua heap is full", 1, true) then said = said + 1 end
+    if message.text:find(FULL, 1, true) then said = said + 1 end
   end
-  return said
+  local shown = api.message_shown()
+  return said, shown ~= nil and shown.text:find(FULL, 1, true) ~= nil
 end
 
 test("a key that takes the Lua heap past its cap is stopped, and then j moves and :w saves", function()
   start({ parts = { { name = "A" }, { name = "B" } } })
   uncap_heap_after()
-  local lua_limit = paw.opt.lua_limit
-  T.after(function() paw.opt.lua_limit = lua_limit end)
   T.expect_error("took the Lua heap past")
   local rows = {
     {
@@ -742,79 +757,128 @@ test("a key that takes the Lua heap past its cap is stopped, and then j moves an
         return #keep
       end,
     },
-    { "one call of C that makes a string larger than the cap", function() return #string.rep("x", 96 * MiB) end },
+    {
+      "one call of C that makes a string as large as the cap",
+      function() return #string.rep("x", paw.opt.lua_memory * MiB) end,
+    },
   }
-  for _, limit in ipairs({ lua_limit, 0 }) do
+  for _, limit in ipairs({ paw.opt.lua_limit, 0 }) do
     paw.opt.lua_limit = limit
     for _, row in ipairs(rows) do
       local name = row[1] .. ", lua_limit " .. limit
-      local stopped = cap_heap()
+      local cap = cap_heap()
       local made
       map_gz(function() made = row[2]() end, "zz hungry")
       paw.cursor.set_part(paw.parts()[1])
       T.input("gZ")
       eq(made, nil, name .. ": the code after the allocation does not run")
-      has(last_error(), "the key gZ (zz hungry) " .. stopped, name .. ": the error names the key and the cap")
+      has(
+        last_error(),
+        "the key gZ (zz hungry) took the Lua heap past " .. cap .. " MiB, and was stopped",
+        name .. ": the error names the key and the cap"
+      )
+      eq(api.limit_deadline(), nil, name .. ": no deadline stays")
       T.input("j")
       eq(paw.cursor.index(), 2, name .. ": j moves")
-      local path = T.scratch .. "/heap-cap-" .. #row[1] .. "-" .. limit
-      T.input(":w " .. path .. "<CR>")
-      eq(api.project_get().path, path .. "/project.toml", name .. ": :w saves")
     end
+    local path = T.scratch .. "/heap-cap-" .. limit
+    T.input(":w " .. path .. "<CR>")
+    eq(api.project_get().path, path .. "/project.toml", "lua_limit " .. limit .. ": then :w saves")
   end
   eq(said_full(), 0, "garbage is not live data: the heap is not full")
   read_errors()
 end)
 
+test("two stops at the cap in one key leave no deadline, and the next key says the heap is full", function()
+  start({ parts = { { name = "A" }, { name = "B" } } })
+  uncap_heap_after()
+  map_gz(function()
+    held.data = {}
+    for _ = 1, 2 do
+      pcall(function()
+        while true do
+          held.data[#held.data + 1] = string.rep("x", MiB) .. #held.data
+        end
+      end)
+    end
+  end, "zz greedy")
+  for _, limit in ipairs({ 2000, 0 }) do
+    paw.opt.lua_limit = limit
+    local name = "lua_limit " .. limit
+    cap_heap()
+    paw.cursor.set_part(paw.parts()[1])
+    T.input("gZ")
+    eq(said("the key gZ (zz greedy) took the Lua heap past"), true, name .. ": the first stop names the key")
+    eq(api.limit_deadline(), nil, name .. ": no deadline stays")
+    api.message_clear()
+    T.input("j")
+    eq(paw.cursor.index(), 1, name .. ": j does not run")
+    eq(select(2, said_full()), true, name .. ": the command row says that the heap is full")
+    held.data = nil
+    collectgarbage("collect")
+  end
+end)
+
 test("a heap that passed its cap outside a callback stops the next callback before it runs", function()
   start()
   uncap_heap_after()
-  cap_heap()
-  held.data = string.rep("x", 96 * MiB)
+  fill_heap()
   local ran = false
   paw.limit.guard("zz next", function() ran = #held.data > 0 end)
   eq(ran, false, "the callback does not run")
   eq(said_full(), 1, "paw says that the heap is full")
 end)
 
-test("live data over the cap of the Lua heap: one message, :w saves, and other keys wait", function()
+test("a full Lua heap: the screen runs no Lua, :w saves, and each other key says so again", function()
   start({ parts = { { name = "A" }, { name = "B" } } })
   uncap_heap_after()
-  cap_heap()
   paw.cursor.set_part(paw.parts()[1])
-  held.data = string.rep("x", 96 * MiB)
+  fill_heap()
+  local before = api.kernel_calls()
   T.input("j")
   eq(paw.cursor.index(), 1, "j does not run")
+  api.message_clear()
+  T.input("j")
+  eq(select(2, said_full()), true, "the command row says again that the heap is full")
+  eq(said_full(), 1, "one message in the list")
   local path = T.scratch .. "/heap-full"
   T.input(":w " .. path .. "<CR>")
   eq(api.project_get().path, path .. "/project.toml", ":w saves")
-  T.input("j")
-  eq(paw.cursor.index(), 1, "j still does not run")
-  eq(said_full(), 1, "one message")
+  local calls = api.kernel_calls()
+  eq(
+    { calls.render - before.render, calls.render_live - before.render_live, calls.status - before.status },
+    { 0, 0, 0 },
+    "no frame and no status component runs Lua"
+  )
   held.data = nil
   collectgarbage("collect")
   T.input("j")
   eq(paw.cursor.index(), 2, "with the data gone, j moves")
 end)
 
-test("a job of paw.slices that the cap of the Lua heap stops ends, and runs again later", function()
+--- The keys of `paw.timers.waiting` that wait for a tick of the scene.
+local function scene_ticks()
+  local keys = {}
+  for key, fn in pairs(paw.timers.waiting:entries()) do
+    if debug.getinfo(fn, "S").source:find("paw/scene", 1, true) then keys[#keys + 1] = key end
+  end
+  return keys
+end
+
+test("a timer that a full Lua heap refuses waits, and the scene ticks again under the cap", function()
   start()
   uncap_heap_after()
-  cap_heap()
-  local steps = 0
-  local function step()
-    steps = steps + 1
-    return true
-  end
-  held.data = string.rep("x", 96 * MiB)
-  local job = paw.slices("zz job", step)
-  T.settle()
-  eq(steps, 0, "the step does not run over the cap")
-  eq(paw.slices.job("zz job"), nil, "the job ends")
+  paw.remote.methods["scene.watch"](77, { cell = { 8, 16 } })
+  T.after(function() paw.remote.methods["scene.unwatch"](77) end)
+  local first = scene_ticks()
+  eq(#first, 1, "the scene waits for its tick")
+  fill_heap()
+  paw.limit.guard("zz full", function() end)
+  T.advance(3000)
+  eq(scene_ticks(), first, "the tick waits while the heap is full")
   held.data = nil
   collectgarbage("collect")
-  eq(paw.slices("zz job", step) ~= job, true, "a new job")
-  T.settle()
-  eq(steps, 1, "the job runs under the cap")
-  eq(paw.slices.job("zz job"), nil, "and ends")
+  T.advance(3000)
+  local next = scene_ticks()
+  eq(#next == 1 and next[1] ~= first[1], true, "the scene ticked, and waits for its next tick")
 end)

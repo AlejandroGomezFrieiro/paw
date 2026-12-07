@@ -116,6 +116,15 @@ pub(crate) fn live_frame(lua: &Lua, shared: &Shared, lua_asked: bool) -> mlua::R
     if !by_kernel {
         return super::render_live(lua, shared);
     }
+    bars_frame(shared);
+    Ok(true)
+}
+
+/// Draw the rows that the kernel draws (the status row, the command row)
+/// again over the frame drawn last, with no call into Lua: the other live
+/// parts stay as that frame left them. The frame while the Lua heap is
+/// full ([`crate::lua_heap::LuaHeap::set_full`]) is drawn so.
+pub(crate) fn bars_frame(shared: &Shared) {
     let parts = {
         let mut grid = shared.screen.grid.borrow_mut();
         grid.live_restore();
@@ -125,7 +134,6 @@ pub(crate) fn live_frame(lua: &Lua, shared: &Shared, lua_asked: bool) -> mlua::R
         shared.draw_bar(bar, area);
     }
     shared.screen.grid.borrow_mut().live_seal();
-    Ok(true)
 }
 
 functions! {

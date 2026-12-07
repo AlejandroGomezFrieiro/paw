@@ -294,9 +294,9 @@ local record api
    lua_devices_rescan: function(): types.LuaDeviceScan
    lua_heap: function(): integer, integer
    lua_heap_cap: function(bytes: integer)
+   lua_heap_full: function(refused: boolean)
    lua_heap_over: function(): boolean
-   lua_heap_reserve: function(): integer
-   lua_heap_stop: function(): integer
+   lua_heap_stop: function(): boolean
    macro_keys: function(name: string): string, string
    macro_record: function(name: string): boolean
    macro_recording: function(): string

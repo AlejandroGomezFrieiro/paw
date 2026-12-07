@@ -27,8 +27,7 @@
 --- The cap of the heap is `paw.opt.lua_memory` in MiB (1024, 0 for no
 --- cap, at most 1 TiB), and `soft_kb` is half of it. The allocator of the
 --- kernel stops a callback that takes the heap past the cap, and
---- paw/limit.tl tells what runs while the heap is over it. The job
---- `collector` runs then too.
+--- paw/limit.tl tells what runs while the heap is over it.
 ---
 --- The allocator of the kernel counts each byte that Lua allocates
 --- (`allocated_kb`), so a benchmark counts what keys allocate with the
@@ -40,7 +39,6 @@
 --- Written in Teal (paw/lang.tl): the build compiles it to Lua.
 local api = require("paw.api")
 local events = require("paw.events")
-local limit = require("paw.limit")
 local options = require("paw.options")
 local slices = require("paw.slices")
 
@@ -188,22 +186,20 @@ end
 --- One slice of the job `collector`: `SLICE_STEPS` steps of the
 --- collector, and true when the second cycle since the job started ends.
 --- The first can be a cycle that began before the garbage was made.
-local shrink = limit.reserve(
-  function(_: number): boolean
-    for _ = 1, SLICE_STEPS do
-      if builtin("step", 0) as boolean then
-        ends = ends + 1
-        if ends >= 2 then
-          M.kept_kb = builtin("count")
-          M.shrinks = M.shrinks + 1
-          api.free_pages()
-          return true
-        end
+local function shrink(_: number): boolean
+  for _ = 1, SLICE_STEPS do
+    if builtin("step", 0) as boolean then
+      ends = ends + 1
+      if ends >= 2 then
+        M.kept_kb = builtin("count")
+        M.shrinks = M.shrinks + 1
+        api.free_pages()
+        return true
       end
     end
-    return false
   end
-)
+  return false
+end
 
 --- End the job `collector` now, when it runs: its steps until its two
 --- cycles end. The runner of the tests calls it after each test, so that

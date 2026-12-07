@@ -20,6 +20,20 @@ local registry = require("paw.registry")
 local record M
   type Message = types.Message
 
+  --- The error of a callback that the cap of the Lua heap stopped
+  --- (paw/limit.tl). The kernel names the callback on the message row,
+  --- so `try` does not report it.
+  STOPPED: string
+  --- The error of a callback that the cap of the Lua heap did not let
+  --- start. The kernel says why on the message row.
+  REFUSED: string
+  --- Whether `err` is a stop of the cap of the Lua heap (`STOPPED`,
+  --- `REFUSED`), also with a traceback after it. Allocates nothing.
+  capped: function(err: string): boolean
+  --- The handler of `xpcall` that paw uses: the error and its traceback,
+  --- or a stop of the cap of the Lua heap as it is, with no allocation.
+  traceback: function(err: string): string
+
   --- How many messages of each level ("warn", "error") came so far, also
   --- those that went to a sink. A caller reads it before and after some
   --- work to know whether the work warned.
@@ -112,14 +126,28 @@ function M.failure(err: string): string
   return short
 end
 
+M.STOPPED = "the Lua heap is over its cap: the callback was stopped"
+M.REFUSED = "the Lua heap is full: the callback did not start"
+
+function M.capped(err: string): boolean
+  return type(err) == "string" and (err:find(M.STOPPED, 1, true) == 1 or err:find(M.REFUSED, 1, true) == 1)
+end
+
+function M.traceback(err: string): string
+  if M.capped(err) then
+    return err
+  end
+  return debug.traceback(err)
+end
+
 --- Call a function. If it fails, show the error as a message and do not
 --- raise it. Returns true and the results of the function, or false and the error.
 --- The message is the first lines of the error (`paw.failure`). The log
 --- keeps the list of calls.
 function M.try<A, R>(fn: function(...: A): (R...), ...: A): boolean, R...
-  local result = {lua51.xpcall(fn, debug.traceback, ...)}
-  if not result[1] then
-    local err = tostring(result[2])
+  local result = {lua51.xpcall(fn, M.traceback, ...)}
+  local err = not result[1] and tostring(result[2])
+  if err and not M.capped(err) then
     local short = M.failure(err)
     if short ~= err then
       api.log(err, "error")

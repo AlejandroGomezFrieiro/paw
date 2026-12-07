@@ -2187,7 +2187,7 @@ function M.dispatch(key: string)
   -- The hover that `K` showed closes after the next key, which does what
   -- it does; a key that puts the keys in it (`K` again) leaves it open.
   local hovered = outer and paw.ui.hovered
-  local ok, err = xpcall(handle, debug.traceback as (function(string): string), key) as (boolean, string)
+  local ok, err = xpcall(handle, messages.traceback, key) as (boolean, string)
   if recording then
     registers.typed(key)
   end

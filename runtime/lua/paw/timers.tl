@@ -36,22 +36,10 @@ M.waiting = registry.new(
 )
 
 --- Run `fn` once, after `ms` milliseconds (or when the current turn ends).
---- While the Lua heap is over its cap, `fn` does not run, unless it is in
---- the reserve (`paw.limit.reserve`).
+--- While the Lua heap is full, `fn` waits until the heap is under its cap.
 function M.defer(fn: function(), ms?: number): integer
   local handle: integer
-  handle = api.timer_start(
-    ms or 0,
-    false,
-    limit.reserve(
-      function()
-        M.waiting:remove(tostring(handle))
-        if not limit.refused(fn) then
-          limit.timed(nil, fn)
-        end
-      end
-    )
-  )
+  handle = api.timer_start(ms or 0, false, function() M.waiting:remove(tostring(handle)); limit.timed(nil, fn) end)
   M.waiting:put(tostring(handle), fn)
   return handle
 end

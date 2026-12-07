@@ -101,6 +101,14 @@ impl Messages {
         self.list.back().expect("a message was pushed")
     }
 
+    /// Show the last message on the command row again when it has `text`
+    /// and `level`. True when it did.
+    pub(crate) fn show_again(&mut self, text: &str, level: Level, now: ScheduleTime) -> bool {
+        let Some(last) = self.list.back().filter(|m| m.text == text && m.level == level) else { return false };
+        self.shown = Some(Shown { serial: last.serial, until: now + self.show_for });
+        true
+    }
+
     /// The messages that the kernel keeps, oldest first.
     pub(crate) fn list(&self) -> impl ExactSizeIterator<Item = &Message> {
         self.list.iter()

@@ -954,6 +954,9 @@ local record schema
     messages: string
     --- The keys typed so far that wait for more, or the register chosen.
     pending: string
+    --- The prompt and the text typed in it, which the kernel draws in place
+    --- of the rest while the Lua heap is full and Lua draws no frame.
+    prompt: string
   end
 
   --- What a composition did.

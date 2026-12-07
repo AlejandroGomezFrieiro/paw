@@ -36,13 +36,16 @@
 -- The cap of the Lua heap (`paw.opt.lua_memory`, paw/collector.tl) stops
 -- a callback in the same way, also with `paw.opt.lua_limit = 0`. An
 -- allocation past the cap sets the hook at once, and the error names the
--- callback and the cap. While the heap is over the cap, it has a reserve
--- that ends 64 MiB over the heap at the first stop. A callback that starts
+-- callback and the cap. The kernel writes that message, and takes the
+-- deadline and the hook off when the call of the kernel into Lua ends, by
+-- an error or not. While the heap is over the cap, it has a reserve that
+-- ends a little over the heap at the first stop. A callback that starts
 -- then runs full cycles of the collector first, once: the garbage of a
--- stopped callback goes. When the heap stays over the cap, paw says once that the heap is
--- full, and only the callbacks of `reserve` run: the screen, the command
--- line, `:w`, `:wq`, `:q`. The others are stopped before they run, with no
--- message of their own.
+-- stopped callback goes. When the heap stays over the cap, it is full:
+-- the kernel draws the screen with no Lua, only the callbacks of
+-- `reserve` run (the command line, `:w`, `:wa`, `:wq`, `:x`, `:q`, `:q!`),
+-- and each refused start shows the message of a full heap again. A
+-- refused timer waits until the heap is under its cap.
 --
 -- The budget (`paw.opt.budget_ms`, 0: off) is a far shorter time that a
 -- callback should take: a key handler, an event handler, a timer, a
@@ -106,6 +109,11 @@ local record M
     times: integer
   end
   wrapped: boolean
+  --- The error of a callback that the cap of the Lua heap stopped, and of
+  --- one that it did not let start. The kernel says what happened on the
+  --- message row, so `paw.try` reports neither.
+  STOPPED: string
+  REFUSED: string
   --- Each callback that went over the budget, once for each name, in the
   --- order of the first time (`paw.opt.budget_ms`).
   slow: {Slow}
@@ -191,58 +199,53 @@ local function current(): number
   return api.limit_deadline()
 end
 
---- A size of the cap in bytes as the error gives it: "1 GiB", "40 MiB".
-local function size(bytes: number): string
-  local mib = bytes / (1024 * 1024)
-  if mib >= 1024 and mib % 1024 == 0 then
-    return string.format("%g GiB", mib / 1024)
-  end
-  return string.format("%g MiB", mib)
-end
-
---- The functions that run while the Lua heap is over its cap (`reserve`).
+--- The functions that run while the Lua heap is full (`reserve`).
 local reserved: {function: boolean} = setmetatable({}, {__mode = "k"})
---- A start ran a full cycle of the collector, and the heap stayed over its
---- cap: the next starts do not run one again, until a stop in a callback.
+--- A start ran full cycles of the collector, and the heap stayed over its
+--- cap: the next starts do not run them again, until a stop in a callback.
 local swept = false
---- paw said that the Lua heap is full, and the heap is still over its cap.
+--- The Lua heap is full: it stayed over its cap after the collector ran.
 local full = false
 --- The most full cycles of the collector that a start runs. LuaJIT keeps
 --- the buffer of a large call of C (`string.rep`), and each cycle gives
 --- back only half of it.
 local SWEEPS = 3
 
+M.STOPPED = messages.STOPPED
+M.REFUSED = messages.REFUSED
+
 --- Stop the callback that runs, when an allocation took the Lua heap past
---- its cap (`paw.opt.lua_memory`). The heap gets its reserve for the error
---- and what runs after it. The error gives the place of the function
---- `level` up from the caller, or no place for 0.
-local function stop_on_heap(level: integer)
-  local cap = api.lua_heap_stop()
-  if not cap then return end
-  swept = false
-  local why = string.format("%s took the Lua heap past %s, and was stopped", what[#what] or "a callback", size(cap))
-  error(why, level > 0 and level + 1 or 0)
+--- its cap (`paw.opt.lua_memory`). The kernel names the callback on the
+--- message row, and the heap gets its reserve. The error allocates
+--- nothing.
+local function stop_on_heap()
+  if api.lua_heap_stop() then
+    swept = false
+    error(M.STOPPED, 0)
+  end
 end
 
---- Mark `fn` as a function that runs while the Lua heap is over its cap,
---- in its reserve: the screen, the command line, a save, a quit. The
---- reserve ends at the cap and 64 MiB. Returns `fn`.
+--- Mark `fn` as a function that runs while the Lua heap is full, in its
+--- reserve: the command line, a save, a quit. Returns `fn`.
 function M.reserve<F>(fn: F): F
   reserved[fn as function] = true
   return fn
 end
 
---- Whether `fn` runs while the Lua heap is over its cap (`reserve`).
-function M.reserved(fn: function): boolean
-  return reserved[fn] == true
+--- Whether the Lua heap is full: it stayed over its cap after the
+--- collector ran. Lua draws no frame then.
+function M.full(): boolean
+  return full
 end
 
 --- The start check of the cap of the Lua heap, for `fn`: nil when `fn`
---- may run, or why it may not. While the heap is over the cap, the first
---- start runs full cycles of the collector, at most `SWEEPS`. When the heap stays over the
---- cap, paw says once that the heap is full, and only a function of
---- `reserve` runs.
-function M.refused(fn: function, name?: string): string
+--- may run, or `REFUSED`. While the heap is over its cap, the first start
+--- runs full cycles of the collector, at most `SWEEPS`. When the heap stays
+--- over the cap, it is full: only a function of `reserve` runs, after a
+--- full cycle of the collector that takes the garbage of the reserved
+--- callbacks before it, and the message row says that the heap is
+--- full again at each refused start.
+function M.refused(fn: function): string
   if not api.lua_heap_over() then
     swept, full = false, false
     return nil
@@ -257,22 +260,20 @@ function M.refused(fn: function, name?: string): string
       end
     end
   end
-  local cap = size(api.lua_heap_reserve())
-  if not full then
-    full = true
-    messages.notify(
-      string.format("the Lua heap is full, over the %s of paw.opt.lua_memory: save the project with :w, then quit", cap),
-      "warn"
-    )
+  full = true
+  local refuse = not reserved[fn]
+  api.lua_heap_full(refuse)
+  if refuse then
+    return M.REFUSED
   end
-  if reserved[fn] then return nil end
-  return string.format("%s did not run: the Lua heap is over its cap of %s", name or "a callback", cap)
+  collectgarbage("collect")
+  return nil
 end
 
 local function hook()
   local deadline = current()
   if not deadline then return end
-  stop_on_heap(2)
+  stop_on_heap()
   if api.cpu_ms() > deadline then
     local name = what[#what] or "a callback"
     local ms = budget or opt.lua_limit or 2000
@@ -291,8 +292,8 @@ if async then api.limit_hook(hook) end
 --- time limit and the cap of the Lua heap. The kernel's ways into Lua go
 --- through here. Inside a call that is limited already, it is `paw.try`.
 --- With `paw.opt.lua_limit = 0`, the deadline is at no time, and the cap
---- still holds. `refused` is why the call may not start (`M.refused`): it
---- gives false and why, with no message.
+--- still holds. `refused` is `REFUSED` when the call may not start
+--- (`M.refused`): it gives false and `REFUSED`, and the kernel says why.
 local function limited<A>(name: string, refused: string, call: Call<A>, fn: Body<A>, ...: A): Results
   if refused then return { false as Value, refused as Value } end
   local names, was = what, budget
@@ -324,7 +325,7 @@ end
 
 local function guarded<A, R>(name: string, fn: function(A...): (R...), ...: A): boolean, R...
   if current() then return (paw.try as function(function(A...): (R...), A...): (boolean, R...))(fn, ...) end
-  local refused = M.refused(fn as function, name)
+  local refused = M.refused(fn as function)
   return (lua51.unpack as function(Results): (boolean, R...))(limited(name, refused, paw.try as Call<A>, fn as Body<A>, ...))
 end
 
@@ -347,7 +348,7 @@ end
 --- know the problem, for example a request on the control socket.
 function M.call<A, R>(name: string, fn: function(A...): (R...), ...: A): R...
   if current() then return M.timed(name, fn, ...) end
-  local refused = M.refused(fn as function, name)
+  local refused = M.refused(fn as function)
   local result = limited(name, refused, pcall as Call<A>, M.timed as Body<A>, name as A, fn as A, ...)
   if not result[1] then error(result[2], 0) end
   return (lua51.unpack as function(Results, integer, integer): R...)(result, 2, maxn(result))
@@ -428,7 +429,7 @@ function M.unhurried<A, R>(fn: function(A...): (R...), ...: A): R...
   set(was + (api.cpu_ms() - used))
   if not async then debug.sethook(hook, "", CHECK_EVERY) end
   if not result[1] then error(result[2], 0) end
-  stop_on_heap(0)
+  stop_on_heap()
   return (lua51.unpack as function(Results, integer, integer): R...)(result, 2, maxn(result))
 end
 

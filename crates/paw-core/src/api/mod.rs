@@ -815,12 +815,12 @@ mod typed;
 
 pub(crate) use screen::{ask_redraw, ask_redraw_line, render, render_live};
 pub(crate) use screen::draw_view;
-pub(crate) use timers::{Timers, due_timers, start_timer};
+pub(crate) use timers::{Timers, due_timers, hold_timer, release_held_timers, start_timer};
 pub(crate) use keymap::{Operate, Operation, operate, run_action};
 pub(crate) use screen::Screen;
 pub(crate) use typed::Signature;
 pub(crate) use calls::{Entry, call_kernel};
-pub(crate) use bars::live_frame;
+pub(crate) use bars::{bars_frame, live_frame};
 
 /// Build the `paw.api` table and make it available as `require("paw.api")`.
 pub(crate) fn install(lua: &Lua, shared: &Rc<Shared>) -> mlua::Result<()> {
