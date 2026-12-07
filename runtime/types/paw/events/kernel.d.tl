@@ -210,7 +210,7 @@ local record kernel
       seat: integer
       mode: types.Mode
       old: types.Mode
-      insert: string
+      insert: types.InsertEdge
    end
 
    record ScopeChanged is Payload

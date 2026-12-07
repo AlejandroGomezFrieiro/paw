@@ -172,12 +172,7 @@ end
 --- starts. "end": the insert stops. "hold": a prompt opens from insert
 --- mode and keeps the insert. "resume": that prompt closes and insert
 --- mode goes on with the same insert.
-local enum InsertEdge
-  "begin"
-  "end"
-  "hold"
-  "resume"
-end
+local type InsertEdge = types.InsertEdge
 
 --- The payload of `mode.changed`: the mode, the one before, and what the
 --- change does to the insert (nil when the insert is not concerned). A
@@ -325,7 +320,8 @@ local record M
 
   --- The mode of the seat: "n", "i", "x" (visual), "o" (after an operator)
   --- or "c". The kernel keeps it, and changes it for the keys of visual
-  --- mode that it takes in the arrange view. A read asks `paw.view_state`.
+  --- mode that it takes in the arrange view. A read asks `paw.view_state`,
+  --- and an assignment is `set_mode`.
   mode: Mode
   --- The text of the last search (`/`).
   search_text: string
@@ -2692,6 +2688,13 @@ return setmetatable(
         return view_state.mode() as Mode
       end
       return nil
+    end,
+    __newindex = function(self: M, key: string, value: any)
+      if key == "mode" then
+        M.set_mode(value as Mode)
+      else
+        rawset(self, key, value)
+      end
     end,
   } as metatable<M>
 )

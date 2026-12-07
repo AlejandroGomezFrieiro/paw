@@ -85,6 +85,7 @@ fn described() -> (Map<String, Value>, Vec<crate::api::Signature>) {
     generator.subschema_for::<crate::session::FreezeState>();
     generator.subschema_for::<paw_scene::surface::Surface>();
     generator.subschema_for::<crate::api::Operate>();
+    generator.subschema_for::<crate::events::InsertEdge>();
     (generator.take_definitions(true), functions)
 }
 

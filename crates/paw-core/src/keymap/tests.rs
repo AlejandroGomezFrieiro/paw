@@ -204,7 +204,7 @@ fn visual_keymap() -> Keymap {
 }
 
 #[test]
-fn in_visual_mode_the_kernel_takes_motions_and_esc_and_lua_takes_operators() {
+fn each_key_in_visual_mode_goes_where_its_binding_says() {
     let cases: [(&str, &[&str], &[&str]); 7] = [
         ("a motion runs with its count", &["2", "j"], &["wait", "run Down Some(2) after []"]),
         ("v runs", &["v"], &["run Visual { shape: Time } None after []"]),

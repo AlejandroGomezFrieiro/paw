@@ -71,8 +71,9 @@ fn visual(sh: &Shared, native: &Native, shape: GrowShape) {
 /// it is: visual mode stops. Gives false when Lua has no shape for the seat.
 pub(crate) fn escape_visual(sh: &Shared) -> bool {
     let seat = sh.view_state.borrow().seat();
-    let Some(native) = sh.keymap.borrow().seats.native(seat).cloned() else { return false };
-    let at = visual_at(sh, &native, sh.view_state.borrow().cursor());
+    let keymap = sh.keymap.borrow();
+    let Some(native) = keymap.seats.native(seat) else { return false };
+    let at = visual_at(sh, native, sh.view_state.borrow().cursor());
     sh.view_state.borrow_mut().visual_stop(&at);
     true
 }

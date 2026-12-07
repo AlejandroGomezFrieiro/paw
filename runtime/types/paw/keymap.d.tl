@@ -86,12 +86,7 @@ local record Reach
   at: number
   to: number
 end
-local enum InsertEdge
-  "begin"
-  "end"
-  "hold"
-  "resume"
-end
+local type InsertEdge = types.InsertEdge
 local type ModeChanged = kernel.ModeChanged
 local record UserState
   search: string

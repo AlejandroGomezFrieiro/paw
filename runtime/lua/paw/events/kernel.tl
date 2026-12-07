@@ -292,9 +292,9 @@ local record kernel
       seat: integer
       mode: types.Mode
       old: types.Mode
-      --- What the change did to an insert: "begin", "end", "hold" or
-      --- "resume". Only Lua changes an insert, so the kernel gives none.
-      insert: string
+      --- What the change did to an insert. Only Lua changes an insert, so
+      --- the kernel gives none.
+      insert: types.InsertEdge
    end
 
    --- A window of a seat shows another scope (`paw.scope`), or the whole

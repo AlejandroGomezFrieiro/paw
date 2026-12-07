@@ -320,7 +320,7 @@ test("v j j in the arrange view selects the rows of the motion with no call of t
   }, "the range covers the rows of A to C")
 end)
 
-test("the keys of visual mode in one turn select what they select one by one", function()
+test("the keys of visual mode select through the kernel what they select through Lua", function()
   local rows = {
     { "vjj", { mode = "x", part = "C", rows = { 1, 3, 0, "char" } } },
     { "Vjjk", { mode = "x", part = "B", rows = { 1, 2, 0, "line" } } },
@@ -333,15 +333,34 @@ test("the keys of visual mode in one turn select what they select one by one", f
     { "vj<Esc>kgv", { mode = "x", part = "B", rows = { 1, 2, 0, "char" }, marks = { 0, 0 } } },
     { "wvjw", { mode = "x", part = "B", rows = { 1, 2, 4, "char" } } },
   }
+  local runs = {
+    { "through Lua", { lua = true } },
+    { "one key a turn", {} },
+    { "in one turn", { one_turn = true } },
+  }
   for _, row in ipairs(rows) do
     local keys, want = row[1], row[2]
-    for _, one_turn in ipairs({ false, true }) do
+    for _, run in ipairs(runs) do
       song()
-      T.input(keys, { one_turn = one_turn })
-      eq(visual_left(), want, keys .. (one_turn and " in one turn" or " one key a turn"))
+      local handle = run[2].lua and paw.on("key.pre", function() end)
+      local calls = T.input(keys, { one_turn = run[2].one_turn })
+      if handle then
+        paw.off(handle)
+        eq(calls.key, #paw.keymap.parse(keys), keys .. ": a listener of key.pre gives each key to Lua")
+      end
+      eq(visual_left(), want, keys .. " " .. run[1])
       T.input("<Esc>")
     end
   end
+end)
+
+test("an assignment to paw.keymap.mode changes the mode that the kernel keeps", function()
+  song()
+  T.input("vj")
+  paw.keymap.mode = "n"
+  eq({ paw.keymap.mode, paw.selection.get() }, { "n" }, "normal mode, and the selection closed")
+  T.input("v")
+  eq(paw.keymap.mode, "x", "v in the kernel puts the seat in visual mode again")
 end)
 
 test("u after a selection undoes the last edit", function()

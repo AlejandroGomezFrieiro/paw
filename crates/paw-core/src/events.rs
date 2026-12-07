@@ -389,10 +389,23 @@ pub(crate) struct ModeChanged {
     pub mode: crate::keymap::Mode,
     /// @type types.Mode
     pub old: crate::keymap::Mode,
-    /// What the change did to an insert: "begin", "end", "hold" or
-    /// "resume". Only Lua changes an insert, so the kernel gives none.
+    /// What the change did to an insert. Only Lua changes an insert, so
+    /// the kernel gives none.
+    /// @type types.InsertEdge
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub insert: Option<String>,
+    pub insert: Option<InsertEdge>,
+}
+
+/// What a change of the mode did to an insert: it began or ended, or a
+/// prompt that opened from insert mode held it, or closed and resumed it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[serde(rename_all = "lowercase")]
+#[expect(dead_code, reason = "only Lua sends an edge; the kernel names them for the schema of the payload")]
+pub(crate) enum InsertEdge {
+    Begin,
+    End,
+    Hold,
+    Resume,
 }
 
 /// A window of a seat shows another scope (`paw.scope`), or the whole

@@ -153,6 +153,13 @@ local record schema
     "folder"
   end
 
+  enum InsertEdge
+    "begin"
+    "end"
+    "hold"
+    "resume"
+  end
+
   enum LaneBase
     "curve"
     "state"
@@ -2420,6 +2427,7 @@ local record schema
     type HarmonyChordKind = HarmonyChordKind
     type HarmonyMode = HarmonyMode
     type HeadRole = HeadRole
+    type InsertEdge = InsertEdge
     type LaneBase = LaneBase
     type LaneShape = LaneShape
     type LaneTarget = LaneTarget
