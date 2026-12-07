@@ -2656,12 +2656,7 @@ events.on(
 --- nothing half typed or waited for here, and nothing that runs after
 --- the next key (paw/keymap/native.tl reads it).
 function M.kernel_may_take(): boolean
-  return idle()
-    and depth == 0
-    and not after
-    and #next_key == 0
-    and not insert_held
-    and not insert_once
+  return idle() and depth == 0 and not after and #next_key == 0 and not insert_held and not insert_once
 end
 
 --- Paw has made its own keys: a key mapped from now on with no extension
