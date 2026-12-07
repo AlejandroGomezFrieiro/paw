@@ -17,40 +17,48 @@ use crate::view_state::SeatId;
 use super::Shared;
 use super::typed::{Data, Many};
 
-/// One input that `input_keys` types: a key, or an event of the mouse.
+/// One input that `input_keys` types: a key, or an event of the mouse or
+/// a paste.
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(untagged)]
-#[schemars(extend("x-teal" = "string | MouseInput"))]
+#[schemars(extend("x-teal" = "string | EventInput"))]
 pub(crate) enum Typed {
     /// A key in Neovim notation.
     Key(String),
-    /// An event of the mouse, in cells of the screen.
-    Mouse(MouseInput),
+    /// An event of the mouse, in cells of the screen, or a paste.
+    Event(EventInput),
 }
 
-/// An event of the mouse that `input_keys` types, as the terminal sends it.
+/// An event that `input_keys` types, as the terminal sends it: an event
+/// of the mouse, or text pasted (`kind` "paste").
 #[derive(Debug, Deserialize, JsonSchema)]
-pub(crate) struct MouseInput {
+pub(crate) struct EventInput {
     /// "down", "up", "drag", "move", "scroll_up", "scroll_down",
-    /// "scroll_left" or "scroll_right".
+    /// "scroll_left", "scroll_right", or "paste".
     pub kind: String,
     /// "left", "middle" or "right", or "" for a move or a scroll.
     #[serde(default)]
     pub button: String,
     /// The column of the cell.
+    #[serde(default)]
     pub x: u16,
     /// The line of the cell.
+    #[serde(default)]
     pub y: u16,
     /// The modifiers held: "C", "A" and "S", in that order.
     #[serde(default)]
     pub mods: String,
+    /// The text of a paste.
+    #[serde(default)]
+    pub text: String,
 }
 
 impl From<Typed> for InputEvent {
     fn from(typed: Typed) -> Self {
         match typed {
             Typed::Key(key) => InputEvent::Key(key),
-            Typed::Mouse(MouseInput { kind, button, x, y, mods }) => InputEvent::Mouse { kind, button, x, y, mods, pixel: None },
+            Typed::Event(EventInput { kind, text, .. }) if kind == "paste" => InputEvent::Paste(text),
+            Typed::Event(EventInput { kind, button, x, y, mods, .. }) => InputEvent::Mouse { kind, button, x, y, mods, pixel: None },
         }
     }
 }
@@ -360,6 +368,9 @@ functions! {
         sh.cmdline_seats.set(sh.view_state.borrow().seat(), on);
         Ok(())
     }
+    /// The seats whose keys go to a prompt of the command line
+    /// (`keys_to_cmdline`), in order.
+    fn cmdline_seats(_, sh) -> Vec<SeatId> { Ok(sh.cmdline_seats.list()) }
     /// Whether the Lua heap is full and still over its cap: only the
     /// reserve runs, and Lua draws no frame.
     fn lua_heap_is_full(lua, _) -> bool { Ok(heap_of(lua)?.still_full()) }

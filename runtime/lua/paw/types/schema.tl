@@ -1286,6 +1286,24 @@ local record schema
     warn: boolean
   end
 
+  --- An event that `input_keys` types, as the terminal sends it: an event
+  --- of the mouse, or text pasted (`kind` "paste").
+  record EventInput
+    --- "left", "middle" or "right", or "" for a move or a scroll.
+    button: string
+    --- "down", "up", "drag", "move", "scroll_up", "scroll_down",
+    --- "scroll_left", "scroll_right", or "paste".
+    kind: string
+    --- The modifiers held: "C", "A" and "S", in that order.
+    mods: string
+    --- The text of a paste.
+    text: string
+    --- The column of the cell.
+    x: integer
+    --- The line of the cell.
+    y: integer
+  end
+
   --- A test of one field: `pitch>=c5`, `name*=pizz`, `muted`. The query
   --- gives a test of text (`^=`, `$=`, `*=`) only on a field of text or of
   --- true and false, and a test of a number field only with values that are
@@ -2086,21 +2104,6 @@ local record schema
   record ModifierScope
     from: number
     to: number
-  end
-
-  --- An event of the mouse that `input_keys` types, as the terminal sends it.
-  record MouseInput
-    --- "left", "middle" or "right", or "" for a move or a scroll.
-    button: string
-    --- "down", "up", "drag", "move", "scroll_up", "scroll_down",
-    --- "scroll_left" or "scroll_right".
-    kind: string
-    --- The modifiers held: "C", "A" and "S", in that order.
-    mods: string
-    --- The column of the cell.
-    x: integer
-    --- The line of the cell.
-    y: integer
   end
 
   --- A row of a view that a name matches: a part's name (no `start`), or the
@@ -3992,6 +3995,7 @@ local record schema
     type DiffCount = DiffCount
     type Done = Done
     type EditNotice = EditNotice
+    type EventInput = EventInput
     type FieldTest = FieldTest
     type Fold = Fold
     type FoundNotes = FoundNotes
@@ -4049,7 +4053,6 @@ local record schema
     type MidiPort = MidiPort
     type Modifier = Modifier
     type ModifierScope = ModifierScope
-    type MouseInput = MouseInput
     type NameHit = NameHit
     type Native = Native
     type NestExported = NestExported

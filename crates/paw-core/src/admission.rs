@@ -111,6 +111,13 @@ impl CmdlineSeats {
         self.0.borrow().contains(&seat)
     }
 
+    /// The seats whose keys go to a prompt of the command line, in order.
+    pub(crate) fn list(&self) -> Vec<SeatId> {
+        let mut seats: Vec<SeatId> = self.0.borrow().iter().copied().collect();
+        seats.sort_unstable();
+        seats
+    }
+
     /// Set whether the keys of `seat` go to a prompt of the command line.
     pub(crate) fn set(&self, seat: SeatId, on: bool) {
         let mut seats = self.0.borrow_mut();

@@ -115,8 +115,6 @@ local record M
   --- message row, so `paw.try` reports neither.
   STOPPED: string
   REFUSED: string
-  --- Runs when the Lua heap gets full, before the frame that the kernel
-  --- draws with no Lua: paw/init.lua describes the command row there.
   --- How many full cycles of the collector the kernel ran before the
   --- starts of callbacks since paw started (`paw.api.lua_heap_cycles`).
   cycles: integer

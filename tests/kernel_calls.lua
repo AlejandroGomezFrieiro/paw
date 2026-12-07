@@ -712,29 +712,43 @@ end
 
 -- The admission of the calls of the kernel into Lua -----------------------------
 
-test("each entry point of paw._kernel has one row in the table of the kernel", function()
-  local kinds, missing, extra = {}, {}, {}
+test("each entry point of paw._kernel has one row in the table of the kernel, with its kind", function()
+  local want = {
+    startup = "free",
+    exit = "free",
+    seat = "free",
+    seat_open = "free",
+    seat_close = "guarded",
+    key = "input",
+    cmdline_key = "reserved",
+    operator = "input",
+    replay = "input",
+    pick_moved = "guarded",
+    paste = "input",
+    cmdline_paste = "reserved",
+    mouse = "input",
+    resize = "free",
+    focus = "free",
+    timer = "guarded",
+    close_turn = "guarded",
+    modifier_jobs = "free",
+    render = "guarded",
+    render_live = "guarded",
+    render_view = "guarded",
+    status = "guarded",
+    heap_full = "reserved",
+    rpc = "request",
+    rpc_closed = "free",
+  }
+  local rows, functions = {}, {}
   for _, row in ipairs(api.kernel_entries()) do
-    kinds[row.name] = row.kind
+    rows[row.name] = row.kind
   end
-  for name in pairs(paw._kernel) do
-    if not kinds[name] then missing[#missing + 1] = name end
+  for name, fn in pairs(paw._kernel) do
+    if type(fn) == "function" then functions[name] = rows[name] or "no row" end
   end
-  for name in pairs(kinds) do
-    if type(paw._kernel[name]) ~= "function" then extra[#extra + 1] = name end
-  end
-  table.sort(missing)
-  table.sort(extra)
-  eq(
-    { missing = missing, extra = extra },
-    { missing = {}, extra = {} },
-    "no function without a row, no row without a function"
-  )
-  eq(
-    { kinds.key, kinds.cmdline_key, kinds.timer, kinds.rpc, kinds.startup },
-    { "input", "reserved", "guarded", "request", "free" },
-    "a row of each kind"
-  )
+  eq(rows, want, "the kind of each row")
+  eq(functions, want, "no function without a row, no row without a function")
 end)
 
 test("a key that a full Lua heap refuses runs no Lua", function()

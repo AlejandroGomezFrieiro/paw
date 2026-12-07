@@ -933,6 +933,15 @@ local record schema
     warn: boolean
   end
 
+  record EventInput
+    button: string
+    kind: string
+    mods: string
+    text: string
+    x: integer
+    y: integer
+  end
+
   record FieldTest
     field: TestField
     op: TestOp
@@ -1403,14 +1412,6 @@ local record schema
   record ModifierScope
     from: number
     to: number
-  end
-
-  record MouseInput
-    button: string
-    kind: string
-    mods: string
-    x: integer
-    y: integer
   end
 
   record NameHit
@@ -2609,6 +2610,7 @@ local record schema
     type DiffCount = DiffCount
     type Done = Done
     type EditNotice = EditNotice
+    type EventInput = EventInput
     type FieldTest = FieldTest
     type Fold = Fold
     type FoundNotes = FoundNotes
@@ -2666,7 +2668,6 @@ local record schema
     type MidiPort = MidiPort
     type Modifier = Modifier
     type ModifierScope = ModifierScope
-    type MouseInput = MouseInput
     type NameHit = NameHit
     type Native = Native
     type NestExported = NestExported

@@ -432,6 +432,12 @@ local function tell_cmdline()
   if paw.limit.full() then cmdline().describe_for_kernel() end
 end
 
+--- Tell the kernel whether the keys of the seat that is left go to the
+--- command line: a prompt that closed in it in the turn of another seat
+--- does not leave its keys in the reserve of a full heap.
+local function leave_seat() api.keys_to_cmdline(cmdline().grabbing()) end
+paw.seats.on_leave(leave_seat)
+
 --- Give `<Esc>` to each grabber that is not the command line's, while
 --- that ends it, then drop one that stays.
 local function end_grabbers()
@@ -585,6 +591,14 @@ local turn_steps = {
       if keys_native then keys_native.turn() end
     end,
   },
+  { "the collector", function() collector.turn() end },
+  {
+    "the reader of the keys",
+    function()
+      api.keys_reader_set(paw.keymap.reader())
+      api.keys_to_cmdline(cmdline().grabbing())
+    end,
+  },
 }
 
 --- The kernel's own call at the end of a turn, after it pushed the edits to
@@ -593,9 +607,6 @@ function K.close_turn()
   for _, step in ipairs(turn_steps) do
     paw.try(paw.limit.named, step[1], step[2])
   end
-  collector.turn()
-  api.keys_reader_set(paw.keymap.reader())
-  api.keys_to_cmdline(cmdline().grabbing())
 end
 
 --- The kernel read a key of a picker that hears the item under its
