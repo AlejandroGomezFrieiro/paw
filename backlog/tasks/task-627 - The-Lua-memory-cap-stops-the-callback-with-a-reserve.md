@@ -4,7 +4,7 @@ title: The Lua memory cap stops the callback, with a reserve
 status: In Progress
 assignee: []
 created_date: '2026-12-02T19:09:00Z'
-updated_date: '2026-12-07T14:46:00Z'
+updated_date: '2026-12-07T15:47:00Z'
 labels:
   - agent:builder
 milestone: m-24
@@ -52,4 +52,10 @@ ADR 0123 point 4 (TASK-615). paw.opt.lua_memory 1 GiB (owner 12-02), soft size h
 12-07 round 3 (8b752d0): CallScope clears in Rust; kernel frame while full; message at each refused key; held timers; reserve min(64 MiB, cap/4). Re-review spawned.
 
 12-07 re-review: round 4 (message again only at keys; reserve only for the command line grabber; one collect per key).
+
+12-07 round 4 (571f4f4): message again only for typed input; reserve only for the command line; one collect per key; full in Rust. Narrow check spawned.
+
+12-07 narrow check: round 5 (a grabber that : drops must get Esc first: step.learn and the menu stayed set).
+
+12-07 round 5 (84fdde9): Esc to dropped grabbers; of_input; paste reserved. Ready to merge.
 <!-- SECTION:NOTES:END -->

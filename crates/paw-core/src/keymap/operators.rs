@@ -70,6 +70,7 @@ pub(crate) enum RegionKind {
 /// A region of the arrange view, as `paw.keymap` gives it to an operator:
 /// rows `r0` to `r1` (from 1), beats `c0` up to `c1`.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, JsonSchema)]
+#[schemars(rename = "OperatorRegion")]
 pub(crate) struct Region {
     pub kind: RegionKind,
     pub r0: u32,
@@ -145,6 +146,7 @@ pub(crate) fn parts_words(names: &[String]) -> String {
 /// The level of a message, as `paw.notify` takes it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
+#[schemars(rename = "NotifyLevel")]
 pub(crate) enum Level {
     Info,
     Warn,

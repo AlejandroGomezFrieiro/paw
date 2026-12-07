@@ -5074,25 +5074,6 @@
     },
     "type": "object"
   },
-  "Level": {
-    "description": "How important a message is. A level that Lua gives and that is not one\nof these is `Info`.",
-    "enum": [
-      "debug",
-      "warn",
-      "error",
-      "info"
-    ],
-    "type": "string"
-  },
-  "Level2": {
-    "description": "The level of a message, as `paw.notify` takes it.",
-    "enum": [
-      "info",
-      "warn",
-      "error"
-    ],
-    "type": "string"
-  },
   "Line": {
     "description": "The two sides of a row of pieces, each with its separators.",
     "properties": {
@@ -5444,7 +5425,7 @@
     "description": "A message: its text, its level, when it came (`paw.api.now`, in\nmilliseconds) and its number, which counts from 1 and only goes up.",
     "properties": {
       "level": {
-        "$ref": "#/$defs/Level"
+        "$ref": "#/$defs/MessageLevel"
       },
       "serial": {
         "format": "uint64",
@@ -5466,6 +5447,16 @@
       "time"
     ],
     "type": "object"
+  },
+  "MessageLevel": {
+    "description": "How important a message is. A level that Lua gives and that is not one\nof these is `Info`.",
+    "enum": [
+      "debug",
+      "warn",
+      "error",
+      "info"
+    ],
+    "type": "string"
   },
   "Midi2Clip": {
     "description": "A clip as a file holds it. Lua gives it to `paw.api.midi2_write`\nwithout `skipped`.",
@@ -6737,6 +6728,15 @@
     },
     "type": "object"
   },
+  "NotifyLevel": {
+    "description": "The level of a message, as `paw.notify` takes it.",
+    "enum": [
+      "info",
+      "warn",
+      "error"
+    ],
+    "type": "string"
+  },
   "ObjectRef": {
     "description": "A thing that a set of objects holds: its kind, its id, and the id of\nwhat owns it (the clip of a note).",
     "properties": {
@@ -6874,7 +6874,7 @@
         "type": "integer"
       },
       "region": {
-        "$ref": "#/$defs/Region2"
+        "$ref": "#/$defs/OperatorRegion"
       },
       "register": {
         "description": "The register that `\"` named before the operator.",
@@ -6888,6 +6888,40 @@
       "operator",
       "keys",
       "region"
+    ],
+    "type": "object"
+  },
+  "OperatorRegion": {
+    "description": "A region of the arrange view, as `paw.keymap` gives it to an operator:\nrows `r0` to `r1` (from 1), beats `c0` up to `c1`.",
+    "properties": {
+      "c0": {
+        "format": "double",
+        "type": "number"
+      },
+      "c1": {
+        "format": "double",
+        "type": "number"
+      },
+      "kind": {
+        "$ref": "#/$defs/RegionKind"
+      },
+      "r0": {
+        "format": "uint32",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "r1": {
+        "format": "uint32",
+        "minimum": 0,
+        "type": "integer"
+      }
+    },
+    "required": [
+      "kind",
+      "r0",
+      "r1",
+      "c0",
+      "c1"
     ],
     "type": "object"
   },
@@ -9430,40 +9464,6 @@
     ],
     "type": "object"
   },
-  "Region2": {
-    "description": "A region of the arrange view, as `paw.keymap` gives it to an operator:\nrows `r0` to `r1` (from 1), beats `c0` up to `c1`.",
-    "properties": {
-      "c0": {
-        "format": "double",
-        "type": "number"
-      },
-      "c1": {
-        "format": "double",
-        "type": "number"
-      },
-      "kind": {
-        "$ref": "#/$defs/RegionKind"
-      },
-      "r0": {
-        "format": "uint32",
-        "minimum": 0,
-        "type": "integer"
-      },
-      "r1": {
-        "format": "uint32",
-        "minimum": 0,
-        "type": "integer"
-      }
-    },
-    "required": [
-      "kind",
-      "r0",
-      "r1",
-      "c0",
-      "c1"
-    ],
-    "type": "object"
-  },
   "RegionKind": {
     "description": "The shape of a region.",
     "oneOf": [
@@ -9607,7 +9607,7 @@
     "description": "A message of a built-in command, with its level.",
     "properties": {
       "level": {
-        "$ref": "#/$defs/Level2"
+        "$ref": "#/$defs/NotifyLevel"
       },
       "text": {
         "type": "string"

@@ -82,7 +82,7 @@ function M.notify(text: string, level?: string)
     current(text, level)
     return
   end
-  local message = api.message_push(text, level as types.Level)
+  local message = api.message_push(text, level as types.MessageLevel)
   if M.show then
     M.show(message)
   end

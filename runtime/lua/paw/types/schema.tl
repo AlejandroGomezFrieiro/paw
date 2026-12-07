@@ -203,22 +203,6 @@ local record schema
     "h"
   end
 
-  --- How important a message is. A level that Lua gives and that is not one
-  --- of these is `Info`.
-  enum Level
-    "debug"
-    "warn"
-    "error"
-    "info"
-  end
-
-  --- The level of a message, as `paw.notify` takes it.
-  enum Level2
-    "info"
-    "warn"
-    "error"
-  end
-
   --- Where a mark sits in the cells of what it is on.
   enum MarkPlace
     "start"
@@ -232,6 +216,15 @@ local record schema
     "char"
     "line"
     "block"
+  end
+
+  --- How important a message is. A level that Lua gives and that is not one
+  --- of these is `Info`.
+  enum MessageLevel
+    "debug"
+    "warn"
+    "error"
+    "info"
   end
 
   --- What a MIDI output sends where the port takes no MIDI 2.0 (see
@@ -260,6 +253,13 @@ local record schema
   enum NestTempoMode
     "follow"
     "own"
+  end
+
+  --- The level of a message, as `paw.notify` takes it.
+  enum NotifyLevel
+    "info"
+    "warn"
+    "error"
   end
 
   --- A kind of row that a part opens under it.
@@ -1953,7 +1953,7 @@ local record schema
   --- A message: its text, its level, when it came (`paw.api.now`, in
   --- milliseconds) and its number, which counts from 1 and only goes up.
   record Message
-    level: Level
+    level: MessageLevel
     serial: integer
     text: string
     time: number
@@ -2353,9 +2353,19 @@ local record schema
     motion_count: integer
     --- The number of the binding of the operator.
     operator: integer
-    region: Region2
+    region: OperatorRegion
     --- The register that `"` named before the operator.
     register: string
+  end
+
+  --- A region of the arrange view, as `paw.keymap` gives it to an operator:
+  --- rows `r0` to `r1` (from 1), beats `c0` up to `c1`.
+  record OperatorRegion
+    c0: number
+    c1: number
+    kind: RegionKind
+    r0: integer
+    r1: integer
   end
 
   --- The heads of the rows of a window of the arrange view, in the columns
@@ -3045,16 +3055,6 @@ local record schema
     name: string
   end
 
-  --- A region of the arrange view, as `paw.keymap` gives it to an operator:
-  --- rows `r0` to `r1` (from 1), beats `c0` up to `c1`.
-  record Region2
-    c0: number
-    c1: number
-    kind: RegionKind
-    r0: integer
-    r1: integer
-  end
-
   --- What `paw.api.bake_render` takes: a part, or a block of a subproject
   --- with the blocks that place it in the song, and the seconds after the
   --- end.
@@ -3090,7 +3090,7 @@ local record schema
 
   --- A message of a built-in command, with its level.
   record Said
-    level: Level2
+    level: NotifyLevel
     text: string
   end
 
@@ -3793,14 +3793,14 @@ local record schema
     type LaneShape = LaneShape
     type LaneTarget = LaneTarget
     type LayoutDir = LayoutDir
-    type Level = Level
-    type Level2 = Level2
     type MarkPlace = MarkPlace
     type MemberShape = MemberShape
+    type MessageLevel = MessageLevel
     type MidiOutForm = MidiOutForm
     type Mode = Mode
     type NestMeterMode = NestMeterMode
     type NestTempoMode = NestTempoMode
+    type NotifyLevel = NotifyLevel
     type OpenKind = OpenKind
     type Origin = Origin
     type ParamKind = ParamKind
@@ -3960,6 +3960,7 @@ local record schema
     type OpenOptions = OpenOptions
     type OpenRows = OpenRows
     type Operate = Operate
+    type OperatorRegion = OperatorRegion
     type PaintHeads = PaintHeads
     type PaintRow = PaintRow
     type PaintTimeline = PaintTimeline
@@ -3998,7 +3999,6 @@ local record schema
     type RecipeError = RecipeError
     type RecipeRead = RecipeRead
     type Region = Region
-    type Region2 = Region2
     type RenderBake = RenderBake
     type RenderBaked = RenderBaked
     type Rendered = Rendered
