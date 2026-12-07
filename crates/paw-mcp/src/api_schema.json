@@ -4146,8 +4146,7 @@
     "type": "object"
   },
   "InPlace": {
-    "additionalProperties": false,
-    "description": "A block of a return row that is open in place (`za`): the window shows\nthe clips of the part `part` of its subproject `shift` beats later,\nfrom beat `from` to beat `to` of the window. `clip` is the block, the\nclip of the return row that plays the subproject there.",
+    "description": "A block of a return row that is open in place (`za`): the window shows\nthe clips of the part `part` of its subproject `shift` beats later,\nfrom beat `from` to beat `to` of the window. `clip` is the block, the\nclip of the return row `row` that plays the subproject there.",
     "properties": {
       "clip": {
         "format": "uint64",
@@ -4163,6 +4162,11 @@
         "minimum": 0,
         "type": "integer"
       },
+      "row": {
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      },
       "shift": {
         "format": "double",
         "type": "number"
@@ -4174,6 +4178,7 @@
     },
     "required": [
       "part",
+      "row",
       "from",
       "to",
       "shift",
@@ -4371,6 +4376,12 @@
         "minimum": 0,
         "type": "integer"
       },
+      "rows_built": {
+        "description": "The row maps of the arrange view that the kernel built (`crate::rows`).",
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      },
       "rpc": {
         "description": "A request of a connection.",
         "format": "uint64",
@@ -4458,7 +4469,8 @@
       "events",
       "cursor_reads",
       "scroll_reads",
-      "zoom_reads"
+      "zoom_reads",
+      "rows_built"
     ],
     "type": "object"
   },
@@ -5270,6 +5282,44 @@
     ],
     "type": "object"
   },
+  "MapRow": {
+    "description": "A row as Lua reads it (`paw.lanes.lines`): `{ part }`, `{ part, source }`,\n`{ part, take }` or `{ part, lane }`.",
+    "properties": {
+      "lane": {
+        "format": "uint64",
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "part": {
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "source": {
+        "format": "uint64",
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "take": {
+        "format": "uint32",
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      }
+    },
+    "required": [
+      "part"
+    ],
+    "type": "object"
+  },
   "Mark": {
     "additionalProperties": false,
     "description": "A place in a timeline. Each field after `beat` is optional.",
@@ -5859,7 +5909,8 @@
     "type": "object"
   },
   "Native": {
-    "description": "What Lua says of the focused view of a seat, when the kernel can take\nits keys.",
+    "additionalProperties": false,
+    "description": "What Lua alone knows of the focused view of a seat, when the kernel\ncan take its keys. The rows, the parts, the master, the subproject and\nthe time of the window are in its row map (`crate::rows`).",
     "properties": {
       "clip_length": {
         "default": 0.0,
@@ -5872,55 +5923,10 @@
         "format": "double",
         "type": "number"
       },
-      "master": {
-        "default": null,
-        "description": "The part on the row after the last row (the master), if `j` can\nreach it.",
-        "format": "uint64",
-        "minimum": 0,
-        "type": [
-          "integer",
-          "null"
-        ]
-      },
-      "nest": {
-        "default": null,
-        "description": "The subproject of the timeline of the view, none for the song: the\nautomatic marks of an operator go on it.",
-        "format": "uint64",
-        "minimum": 0,
-        "type": [
-          "integer",
-          "null"
-        ]
-      },
-      "parts": {
-        "description": "The parts of the scope of the window, in order: what `gg` and `G`\ncount.",
-        "items": {
-          "format": "uint64",
-          "minimum": 0,
-          "type": "integer"
-        },
-        "type": "array"
-      },
-      "places": {
-        "description": "The blocks of the return rows open in place (`za`): the view shows\nthe parts of their subprojects later than their beats.",
-        "items": {
-          "$ref": "#/$defs/InPlace"
-        },
-        "type": "array"
-      },
       "ripple": {
         "default": false,
         "description": "`paw.opt.ripple`: a stretch of time that goes or comes pushes what\nfollows along.",
         "type": "boolean"
-      },
-      "rows": {
-        "description": "The parts on the rows of the view, from the top: what `j` and `k`\nmove over.",
-        "items": {
-          "format": "uint64",
-          "minimum": 0,
-          "type": "integer"
-        },
-        "type": "array"
       },
       "scopes": {
         "description": "The scopes of the bindings, from the most specific (`paw.keymap.scopes`).",
@@ -5928,10 +5934,6 @@
           "type": "string"
         },
         "type": "array"
-      },
-      "time": {
-        "$ref": "#/$defs/WindowTime",
-        "description": "How the timeline of the view counts time (`paw.time.window`). A\nscroll by bars runs in Lua when the window counts in a time of its\nown or folds time."
       },
       "view": {
         "description": "The name of the view: its jump list takes the jumps of the\nbuilt-in actions.",
@@ -5951,8 +5953,6 @@
     },
     "required": [
       "scopes",
-      "rows",
-      "parts",
       "hint_delay",
       "view",
       "window"
@@ -8184,16 +8184,6 @@
         "format": "double",
         "type": "number"
       },
-      "nest": {
-        "default": null,
-        "description": "The subproject where new parts go; the song when absent.",
-        "format": "uint64",
-        "minimum": 0,
-        "type": [
-          "integer",
-          "null"
-        ]
-      },
       "on_master": {
         "default": false,
         "description": "The cursor is on the master.",
@@ -8209,33 +8199,20 @@
           "null"
         ]
       },
-      "places": {
-        "description": "The blocks of the return rows open in place (`za`).",
-        "items": {
-          "$ref": "#/$defs/InPlace"
-        },
-        "type": "array"
-      },
       "ripple": {
         "default": false,
         "description": "`paw.opt.ripple`.",
         "type": "boolean"
       },
-      "rows": {
-        "description": "The parts on the rows of the view, from the top (`paw.groups.rows`).",
-        "items": {
-          "format": "uint64",
-          "minimum": 0,
-          "type": "integer"
-        },
-        "type": "array"
-      },
-      "time": {
-        "$ref": "#/$defs/WindowTime"
+      "window": {
+        "description": "The window of the arrange view: its row map gives the rows, the\nsubproject where new parts go, the time and the blocks of the parts\nopen in place.",
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
       }
     },
     "required": [
-      "rows",
+      "window",
       "beat"
     ],
     "type": "object"
@@ -9816,6 +9793,97 @@
       "strip"
     ],
     "type": "string"
+  },
+  "RowMap": {
+    "description": "What the arrange view shows in one window of one seat.",
+    "properties": {
+      "bounds_cursor": {
+        "description": "A closed fold of time or a closed block fold bounds the cursor:\nthen Lua moves it (`paw.cursor.over`, `paw.cursor.stop`).",
+        "type": "boolean"
+      },
+      "master": {
+        "description": "The part on the row after the last row (the master).",
+        "format": "uint64",
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "nest": {
+        "description": "The subproject of the window, none for the song: the automatic\nmarks of an operator go on it.",
+        "format": "uint64",
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "parts": {
+        "description": "The parts drawn, in order: what `j` and `k` move over when no lane\ncounts (`paw.groups.rows`).",
+        "items": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "type": "array"
+      },
+      "places": {
+        "description": "The blocks of the return rows open in place, in order of time for\neach part: the window shows the part `shift` beats later in each.",
+        "items": {
+          "$ref": "#/$defs/InPlace"
+        },
+        "type": "array"
+      },
+      "rows": {
+        "description": "Every row in order: each part drawn, then its clip lanes, its take\nlanes and its curve lanes (`paw.lanes.lines`).",
+        "items": {
+          "$ref": "#/$defs/MapRow"
+        },
+        "type": "array"
+      },
+      "scope_parts": {
+        "description": "The parts of the scope of the window, in order: what `gg` and `G`\ncount.",
+        "items": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "type": "array"
+      },
+      "time": {
+        "$ref": "#/$defs/WindowTime",
+        "description": "How the window counts time (`paw.time.window`)."
+      }
+    },
+    "required": [
+      "rows",
+      "parts",
+      "scope_parts",
+      "time",
+      "places",
+      "bounds_cursor"
+    ],
+    "type": "object"
+  },
+  "RowMapRead": {
+    "description": "A row map as Lua reads it, with its serial.",
+    "properties": {
+      "map": {
+        "$ref": "#/$defs/RowMap"
+      },
+      "serial": {
+        "description": "Another serial is another map.",
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      }
+    },
+    "required": [
+      "serial",
+      "map"
+    ],
+    "type": "object"
   },
   "Said": {
     "description": "A message of a built-in command, with its level.",

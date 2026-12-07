@@ -339,37 +339,6 @@ local function is_whole_scope(f: Fold, win?: Window): boolean
   return true
 end
 
---- The rows that a window draws, from the rows of its parts without
---- its folds of parts: each closed fold of parts keeps its first row,
---- which stands for all of it.
-function M.collapse(rows: {integer}, win?: Window): {integer}
-  local closed: {Fold} = {}
-  for _, f in ipairs(shown_folds(win)) do
-    if f.kind == "parts" and f.closed and not is_whole_scope(f, win) then
-      closed[#closed + 1] = f
-    end
-  end
-  if #closed == 0 then
-    return rows
-  end
-  local seen: {Fold: boolean} = {}
-  local out: {integer} = {}
-  for _, id in ipairs(rows) do
-    local keep = true
-    for _, f in ipairs(closed) do
-      if holds(f, id) then
-        keep = not seen[f]
-        seen[f] = true
-        break
-      end
-    end
-    if keep then
-      out[#out + 1] = id
-    end
-  end
-  return out
-end
-
 --- The closed fold of parts that the row of a part stands for in a
 --- window (the one a view shows by default), or nil: the part is the
 --- first row of that fold.

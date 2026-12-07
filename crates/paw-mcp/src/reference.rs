@@ -40,6 +40,7 @@ const API: &[(&str, &str)] = &[
     ("processes.rs", include_str!("../../paw-core/src/api/processes.rs")),
     ("project.rs", include_str!("../../paw-core/src/api/project.rs")),
     ("registers.rs", include_str!("../../paw-core/src/api/registers.rs")),
+    ("rows.rs", include_str!("../../paw-core/src/api/rows.rs")),
     ("scope.rs", include_str!("../../paw-core/src/api/scope.rs")),
     ("screen.rs", include_str!("../../paw-core/src/api/screen.rs")),
     ("system.rs", include_str!("../../paw-core/src/api/system.rs")),

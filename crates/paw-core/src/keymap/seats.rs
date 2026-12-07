@@ -3,8 +3,9 @@
 //!
 //! At the end of each turn, Lua says whether the kernel can take the keys
 //! of a seat ([`Native`]): the seat is in normal or visual mode with
-//! nothing half typed in Lua, and the focused view has the shape that the
-//! built-in actions need. The kernel then takes a count, the keys of a
+//! nothing half typed in Lua, and the focused view is the arrange view,
+//! whose rows the kernel reads in the row map of its window
+//! (`crate::rows`). The kernel then takes a count, the keys of a
 //! binding that waits for more keys, a binding that runs a built-in action,
 //! and in normal mode an operator with the motion or the text object after
 //! it. In visual mode, `Esc` stops visual mode, and an operator or a text
@@ -21,36 +22,23 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::{Action, Binding, BindingId, Bindings, Done, Edit, Grammar, Mode, RegisterCommand, Registers, Target};
-use crate::model::Id;
-use crate::session::{InPlace, LastPaste, WindowTime};
+use crate::session::LastPaste;
 use crate::view_state::{SeatId, WindowId};
 
-/// What Lua says of the focused view of a seat, when the kernel can take
-/// its keys.
+/// What Lua alone knows of the focused view of a seat, when the kernel
+/// can take its keys. The rows, the parts, the master, the subproject and
+/// the time of the window are in its row map (`crate::rows`).
 #[derive(Clone, Debug, Default, PartialEq, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub(crate) struct Native {
     /// The scopes of the bindings, from the most specific (`paw.keymap.scopes`).
     pub scopes: Vec<String>,
-    /// The parts on the rows of the view, from the top: what `j` and `k`
-    /// move over.
-    pub rows: Vec<Id>,
-    /// The parts of the scope of the window, in order: what `gg` and `G`
-    /// count.
-    pub parts: Vec<Id>,
-    /// The part on the row after the last row (the master), if `j` can
-    /// reach it.
-    #[serde(default)]
-    pub master: Option<Id>,
     /// The time after the first key of a binding that waits when the keys
     /// that can follow show (`paw.opt.hint_delay`), in milliseconds.
     pub hint_delay: f64,
     /// A key that only waits draws the whole screen, not only its lines.
     #[serde(default)]
     pub wait_draws_all: bool,
-    /// The subproject of the timeline of the view, none for the song: the
-    /// automatic marks of an operator go on it.
-    #[serde(default)]
-    pub nest: Option<Id>,
     /// The name of the view: its jump list takes the jumps of the
     /// built-in actions.
     pub view: String,
@@ -65,15 +53,6 @@ pub(crate) struct Native {
     /// region with no length, in beats.
     #[serde(default)]
     pub clip_length: f64,
-    /// How the timeline of the view counts time (`paw.time.window`). A
-    /// scroll by bars runs in Lua when the window counts in a time of its
-    /// own or folds time.
-    #[serde(default)]
-    pub time: WindowTime,
-    /// The blocks of the return rows open in place (`za`): the view shows
-    /// the parts of their subprojects later than their beats.
-    #[serde(default)]
-    pub places: Vec<InPlace>,
 }
 
 /// An operator that waits for its motion or text object: the mode `o`.
@@ -260,16 +239,6 @@ impl Seats {
             Some(native) => self.native.insert(seat, native),
             None => self.native.remove(&seat),
         };
-    }
-
-    /// Take the parts `gone` out of the rows of `seat`, in the order that
-    /// stays, so that the next key of the turn finds the rows of the view
-    /// after a command of the kernel removed them.
-    pub(crate) fn forget_parts(&mut self, seat: SeatId, gone: &[Id]) {
-        if let Some(native) = self.native.get_mut(&seat) {
-            native.rows.retain(|part| !gone.contains(part));
-            native.parts.retain(|part| !gone.contains(part));
-        }
     }
 
     /// What Lua said the kernel can do with the keys of `seat`.

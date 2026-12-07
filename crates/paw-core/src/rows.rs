@@ -1,0 +1,503 @@
+//! The row map of each window of the arrange view of each seat: what each
+//! row shows, made from the facts of the kernel (ADR 0151). The motions,
+//! the operators, the edits of time, the selection and visual mode read
+//! it, and Lua reads it through `paw.api.row_map`.
+//!
+//! A read compares the stamp of the inputs of a map and builds the map
+//! again only when it changed: a move, a scroll, a zoom and an edit of a
+//! plain part do not change it.
+
+use std::collections::HashMap;
+use std::hash::{Hash, Hasher};
+use std::rc::Rc;
+use std::sync::Arc;
+
+use rustc_hash::FxHasher;
+use schemars::JsonSchema;
+use serde::Serialize;
+
+use crate::model::graph::Role;
+use crate::model::{Clip, ClipContent, Id, Nest, NestId, NestPlay, Part, Project};
+use crate::tempo_api::NestTime;
+use crate::view_state::{Fold, OpenRows, ScopeKind, ScopeLevel, SeatId, WindowFolds, WindowId, group_of, parts_of};
+
+mod lens;
+#[cfg(test)]
+mod tests;
+
+pub(crate) use lens::{InPlace, Lens, WindowTime, lens, no_block, skipped_words};
+
+/// What a row of the arrange view shows of its part.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum RowKind {
+    /// The part itself.
+    Part,
+    /// A clip lane of the part, while its lanes are open and it has two or more.
+    Source { lane: Id },
+    /// A take lane of the part, from 1, while its take lanes show.
+    Take { n: u32 },
+    /// A curve or state lane of the part, while its lanes are open.
+    Lane { lane: Id },
+}
+
+/// A row of the arrange view: a part, or a lane under it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Row {
+    pub part: Id,
+    pub kind: RowKind,
+}
+
+impl Row {
+    fn of(part: Id, kind: RowKind) -> Self {
+        Self { part, kind }
+    }
+}
+
+/// A row as Lua reads it (`paw.lanes.lines`): `{ part }`, `{ part, source }`,
+/// `{ part, take }` or `{ part, lane }`.
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "MapRow")]
+struct RowOut {
+    part: Id,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    source: Option<Id>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    take: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    lane: Option<Id>,
+}
+
+impl Serialize for Row {
+    fn serialize<S: serde::Serializer>(&self, out: S) -> Result<S::Ok, S::Error> {
+        let mut row = RowOut { part: self.part, source: None, take: None, lane: None };
+        match self.kind {
+            RowKind::Part => {}
+            RowKind::Source { lane } => row.source = Some(lane),
+            RowKind::Take { n } => row.take = Some(n),
+            RowKind::Lane { lane } => row.lane = Some(lane),
+        }
+        row.serialize(out)
+    }
+}
+
+impl JsonSchema for Row {
+    fn schema_name() -> std::borrow::Cow<'static, str> {
+        RowOut::schema_name()
+    }
+
+    fn json_schema(generator: &mut schemars::SchemaGenerator) -> schemars::Schema {
+        RowOut::json_schema(generator)
+    }
+}
+
+/// What the arrange view shows in one window of one seat.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, JsonSchema)]
+pub(crate) struct RowMap {
+    /// Every row in order: each part drawn, then its clip lanes, its take
+    /// lanes and its curve lanes (`paw.lanes.lines`).
+    pub rows: Vec<Row>,
+    /// The parts drawn, in order: what `j` and `k` move over when no lane
+    /// counts (`paw.groups.rows`).
+    pub parts: Vec<Id>,
+    /// The parts of the scope of the window, in order: what `gg` and `G`
+    /// count.
+    pub scope_parts: Vec<Id>,
+    /// The part on the row after the last row (the master).
+    pub master: Option<Id>,
+    /// The subproject of the window, none for the song: the automatic
+    /// marks of an operator go on it.
+    pub nest: Option<Id>,
+    /// How the window counts time (`paw.time.window`).
+    pub time: WindowTime,
+    /// The blocks of the return rows open in place, in order of time for
+    /// each part: the window shows the part `shift` beats later in each.
+    pub places: Vec<InPlace>,
+    /// A closed fold of time or a closed block fold bounds the cursor:
+    /// then Lua moves it (`paw.cursor.over`, `paw.cursor.stop`).
+    pub bounds_cursor: bool,
+}
+
+impl RowMap {
+    /// The row (from 1) of `part` among the parts drawn: the row after the
+    /// last for the master. None when the part is on no row.
+    pub(crate) fn part_row(&self, part: Id) -> Option<u32> {
+        let index = if self.master == Some(part) { self.parts.len() } else { self.parts.iter().position(|&row| row == part)? };
+        u32::try_from(index + 1).ok()
+    }
+
+    /// Whether the window shows `part` in the blocks of a return row open
+    /// in place.
+    pub(crate) fn in_place(&self, part: Id) -> bool {
+        self.places.iter().any(|place| place.part == part)
+    }
+
+    /// How the window shows `part` at the beat `beat` (`rows::lens`).
+    pub(crate) fn lens(&self, project: &Project, part: Id, beat: f64) -> Option<Lens> {
+        lens(project, &self.places, part, beat, self.time)
+    }
+}
+
+/// What a row map is made from.
+#[derive(Clone, Copy)]
+pub(crate) struct Inputs<'a> {
+    pub project: &'a Project,
+    /// The scope stack of the window, outermost first.
+    pub levels: &'a [ScopeLevel],
+    pub folds: Option<&'a WindowFolds>,
+    pub open: &'a OpenRows,
+}
+
+impl Inputs<'_> {
+    fn folds(&self) -> &[Fold] {
+        self.folds.map_or(&[], |folds| &folds.folds)
+    }
+
+    /// The innermost subproject of the scope that is still there, and its
+    /// place in the levels.
+    fn nest_level(&self, below: usize) -> Option<(usize, &ScopeLevel)> {
+        let at = self.levels[..below].iter().rposition(|level| level.kind == ScopeKind::Nest && level.valid(self.project))?;
+        Some((at, &self.levels[at]))
+    }
+
+    /// The subproject that the window shows.
+    fn nest(&self) -> Option<Id> {
+        self.nest_level(self.levels.len()).and_then(|(_, level)| level.id)
+    }
+
+    /// The innermost group of the scope that is still a group: its parts
+    /// show inside it, whatever folds the groups above it.
+    fn scope_group(&self) -> Option<Id> {
+        self.levels.iter().rev().filter(|level| level.kind == ScopeKind::Group && level.valid(self.project)).find_map(|level| level.id)
+    }
+
+    fn group_closed(&self, group: Id) -> bool {
+        self.folds().iter().any(|fold| fold.kind == ScopeKind::Group && fold.id == Some(group) && fold.closed == Some(true))
+    }
+
+    /// Whether a folded group above `part` hides it. Inside the group
+    /// `top` of the scope, only the groups inside it count.
+    fn hidden(&self, part: Id, top: Option<Id>) -> bool {
+        if top == Some(part) {
+            return false;
+        }
+        for at in std::iter::successors(group_of(self.project, part), |&at| group_of(self.project, at)).take(GROUP_DEPTH) {
+            if Some(at) == top {
+                return false;
+            }
+            if self.group_closed(at) {
+                return true;
+            }
+        }
+        false
+    }
+
+    /// Whether a fold of parts holds every part of the scope of the
+    /// window: then the window shows its inside, and the fold is open
+    /// there.
+    fn holds_whole_scope(&self, fold: &Fold) -> bool {
+        let Some(parts) = &fold.parts else { return false };
+        !self.levels.is_empty()
+            && self.levels.iter().any(ScopeLevel::limits)
+            && parts_of(self.levels, self.project).iter().all(|part| parts.contains(part))
+    }
+
+    /// The return row `row` shows the parts of `nest` under it when the
+    /// window shows the place of the row and the row plays the subproject
+    /// whole in a block.
+    fn shows_in_place(&self, row: &Part, nest: Id) -> bool {
+        row.nest.map(|nest| nest.0) == self.nest() && blocks_of(row, nest).next().is_some()
+    }
+
+    /// Whether a closed fold of time or a closed block fold can bound the
+    /// cursor: a region closed by the fold level counts at any level.
+    fn bounds_cursor(&self) -> bool {
+        self.folds.is_some_and(|folds| folds.level.is_some()) || self.folds().iter().any(|fold| fold.closed == Some(true) && matches!(fold.kind, ScopeKind::Region | ScopeKind::Range))
+    }
+
+    /// Whether the window folds time away: a scroll by bars then runs in
+    /// Lua.
+    fn folds_time(&self) -> bool {
+        self.folds.is_some_and(|folds| folds.level.is_some())
+            || self.folds().iter().any(|fold| fold.closed == Some(true) && (fold.kind == ScopeKind::Region || (fold.kind == ScopeKind::Range && fold.parts.is_none())))
+    }
+
+    /// The song's beat of beat 0 of the subproject level under `below`,
+    /// through the clips that the levels entered by: 0 when a clip is gone
+    /// or plays another subproject.
+    fn song_offset(&self, below: usize) -> f64 {
+        let Some((at, level)) = self.nest_level(below) else { return 0.0 };
+        let clip = level.clip.and_then(|clip| self.project.clip(clip));
+        match clip.map(|clip| (clip.start, &clip.content)) {
+            Some((start, ClipContent::Nest { nest, offset, .. })) if Some(nest.0) == level.id => self.song_offset(at) + start - offset,
+            _ => 0.0,
+        }
+    }
+
+    /// How the window counts time: in the own time of the subproject that
+    /// it entered by a block, when the subproject has one; else from the
+    /// song's beat where the subproject starts.
+    fn time(&self) -> WindowTime {
+        let folds = self.folds_time();
+        let own = self.nest_level(self.levels.len()).and_then(|(_, level)| level.clip).filter(|&clip| NestTime::of(self.project, clip).is_some());
+        match own {
+            Some(clip) => WindowTime { clip: Some(clip), origin: 0.0, folds },
+            None => WindowTime { clip: None, origin: self.song_offset(self.levels.len()), folds },
+        }
+    }
+}
+
+/// The levels a group-in-group walk gives up after: a loop of parents
+/// ends there.
+const GROUP_DEPTH: usize = 32;
+
+/// The blocks on the return row `row` that play the whole of the
+/// subproject `nest` (not a stem of one part).
+fn blocks_of(row: &Part, nest: Id) -> impl Iterator<Item = &Arc<Clip>> {
+    row.clips.iter().filter(move |clip| matches!(clip.content, ClipContent::Nest { nest: of, play: NestPlay::Master, .. } if of.0 == nest))
+}
+
+/// The blocks of the return row `row` in which the window shows the part
+/// `part` of the subproject `nest`, in order of time.
+fn places_of(row: &Part, nest: Id, part: Id) -> impl Iterator<Item = InPlace> {
+    let mut places: Vec<InPlace> = blocks_of(row, nest)
+        .map(|clip| {
+            let offset = match clip.content {
+                ClipContent::Nest { offset, .. } => offset,
+                _ => 0.0,
+            };
+            InPlace { part, row: row.id(), from: clip.start, to: clip.start + clip.length, shift: clip.start - offset, clip: clip.id }
+        })
+        .collect();
+    places.sort_by(|a, b| a.from.total_cmp(&b.from));
+    places.into_iter()
+}
+
+/// The parts drawn in the window, in order, and the blocks of the parts
+/// that show in place: the parts of the scope that no folded group hides,
+/// each return row open in place with the parts of its subproject under
+/// it, the VCAs after the parts that they move, and each closed fold of
+/// parts as its first row.
+fn parts_drawn(inputs: &Inputs) -> (Vec<Id>, Vec<InPlace>) {
+    let project = inputs.project;
+    let top = inputs.scope_group();
+    let mut out = Vec::new();
+    let mut vcas = Vec::new();
+    let mut places = Vec::new();
+    for id in parts_of(inputs.levels, project) {
+        if inputs.hidden(id, top) {
+            continue;
+        }
+        let Some(part) = project.part(id) else { continue };
+        let list = if part.role() == Some(Role::Vca) { &mut vcas } else { &mut out };
+        list.push(id);
+        let Some(&nest) = inputs.open.in_place.get(&id) else { continue };
+        if !inputs.shows_in_place(part, nest) {
+            continue;
+        }
+        for inner in project.place_parts(Some(NestId(nest))) {
+            let inner = inner.id();
+            list.push(inner);
+            if !places.iter().any(|place: &InPlace| place.part == inner) {
+                places.extend(places_of(part, nest, inner));
+            }
+        }
+    }
+    out.append(&mut vcas);
+    (collapse(inputs, out), places)
+}
+
+/// The parts drawn without the parts that a closed fold of parts hides:
+/// the first part of each stands for all of it.
+fn collapse(inputs: &Inputs, parts: Vec<Id>) -> Vec<Id> {
+    let closed: Vec<&[Id]> = inputs
+        .folds()
+        .iter()
+        .filter(|fold| fold.kind == ScopeKind::Parts && fold.closed == Some(true) && !inputs.holds_whole_scope(fold))
+        .filter_map(|fold| fold.parts.as_deref())
+        .collect();
+    if closed.is_empty() {
+        return parts;
+    }
+    let mut seen = vec![false; closed.len()];
+    parts
+        .into_iter()
+        .filter(|part| match closed.iter().position(|held| held.contains(part)) {
+            Some(fold) => !std::mem::replace(&mut seen[fold], true),
+            None => true,
+        })
+        .collect()
+}
+
+/// The rows of `part` under its own row: its clip lanes while its lanes
+/// are open and it has two or more, its take lanes while they show, and
+/// its curve lanes while its lanes are open.
+fn lane_rows(open: &OpenRows, part: &Part, rows: &mut Vec<Row>) {
+    let id = part.id();
+    let lanes_open = open.lanes.contains(&id);
+    if lanes_open && part.clip_lanes().nth(1).is_some() {
+        rows.extend(part.clip_lanes().map(|lane| Row::of(id, RowKind::Source { lane: lane.id.get() })));
+    }
+    if open.takes.contains(&id) {
+        let most = part.clips.iter().filter_map(|clip| clip.takes.as_ref()).map(|takes| takes.list.len()).filter(|&count| count > 1).max();
+        rows.extend((1..=u32::try_from(most.unwrap_or(0)).unwrap_or(u32::MAX)).map(|n| Row::of(id, RowKind::Take { n })));
+    }
+    if lanes_open {
+        rows.extend(part.curve_lanes().map(|lane| Row::of(id, RowKind::Lane { lane: lane.id })));
+    }
+}
+
+/// Build the row map of a window from its inputs.
+pub(crate) fn build(inputs: &Inputs) -> RowMap {
+    let project = inputs.project;
+    let (parts, places) = parts_drawn(inputs);
+    let mut rows = Vec::with_capacity(parts.len());
+    for &id in &parts {
+        rows.push(Row::of(id, RowKind::Part));
+        if let Some(part) = project.part(id) {
+            lane_rows(inputs.open, part, &mut rows);
+        }
+    }
+    RowMap {
+        rows,
+        parts,
+        scope_parts: parts_of(inputs.levels, project),
+        master: Some(project.master.id()),
+        nest: inputs.nest(),
+        time: inputs.time(),
+        places,
+        bounds_cursor: inputs.bounds_cursor(),
+    }
+}
+
+/// A value of the model whose change can change the map, kept to compare
+/// by its address: the parts with rows of their content, the clips that
+/// the scope entered by, the subprojects of the scope.
+#[derive(Clone)]
+enum Watched {
+    Part(Arc<Part>),
+    Clip(Arc<Clip>),
+    Nest(Arc<Nest>),
+}
+
+/// A borrowed [`Watched`].
+#[derive(Clone, Copy)]
+enum Seen<'a> {
+    Part(&'a Arc<Part>),
+    Clip(&'a Arc<Clip>),
+    Nest(&'a Arc<Nest>),
+}
+
+impl Seen<'_> {
+    fn same(self, kept: &Watched) -> bool {
+        match (self, kept) {
+            (Seen::Part(now), Watched::Part(was)) => Arc::ptr_eq(now, was),
+            (Seen::Clip(now), Watched::Clip(was)) => Arc::ptr_eq(now, was),
+            (Seen::Nest(now), Watched::Nest(was)) => Arc::ptr_eq(now, was),
+            _ => false,
+        }
+    }
+
+    fn kept(self) -> Watched {
+        match self {
+            Seen::Part(part) => Watched::Part(Arc::clone(part)),
+            Seen::Clip(clip) => Watched::Clip(Arc::clone(clip)),
+            Seen::Nest(nest) => Watched::Nest(Arc::clone(nest)),
+        }
+    }
+}
+
+/// The values of the model whose content gives rows or time to the map:
+/// the return rows open in place and the parts with open lanes or take
+/// lanes, and for each subproject level of the scope its clip and its
+/// subproject.
+fn watched<'a>(inputs: &Inputs<'a>) -> impl Iterator<Item = Seen<'a>> {
+    let project = inputs.project;
+    let open = inputs.open;
+    let parts = open.in_place.keys().chain(&open.lanes).chain(&open.takes).filter_map(move |&id| project.part(id)).map(Seen::Part);
+    let levels = inputs.levels.iter().filter(|level| level.kind == ScopeKind::Nest).flat_map(move |level| {
+        let clip = level.clip.and_then(|clip| project.clip(clip)).map(Seen::Clip);
+        let nest = level.id.and_then(|nest| project.nest(NestId(nest))).map(Seen::Nest);
+        clip.into_iter().chain(nest)
+    });
+    parts.chain(levels)
+}
+
+/// A hash of the parts of the project as the rows read them: their order,
+/// their groups, their subprojects and their roles, and the master.
+fn structure(project: &Project) -> u64 {
+    let mut hash = FxHasher::default();
+    project.master.id().hash(&mut hash);
+    for part in &project.parts {
+        (part.id(), part.parent, part.nest.map(|nest| nest.0), part.role().map(|role| std::mem::discriminant(&role))).hash(&mut hash);
+    }
+    hash.finish()
+}
+
+/// What a kept map was built from.
+struct Stamp {
+    revision: u64,
+    structure: u64,
+    watched: Vec<Watched>,
+}
+
+impl Stamp {
+    fn of(revision: u64, inputs: &Inputs) -> Self {
+        Self { revision, structure: structure(inputs.project), watched: watched(inputs).map(Seen::kept).collect() }
+    }
+
+    /// Whether the inputs are the ones the map was built from. It makes no
+    /// allocation.
+    fn holds(&self, revision: u64, inputs: &Inputs) -> bool {
+        if self.revision != revision || self.structure != structure(inputs.project) {
+            return false;
+        }
+        let mut now = watched(inputs);
+        let same = self.watched.iter().all(|kept| now.next().is_some_and(|seen| seen.same(kept)));
+        same && now.next().is_none()
+    }
+}
+
+/// A kept map, its stamp and its serial.
+struct Kept {
+    stamp: Stamp,
+    serial: u64,
+    map: Rc<RowMap>,
+}
+
+/// The row maps of the windows of each seat.
+#[derive(Default)]
+pub(crate) struct RowMaps {
+    kept: HashMap<(SeatId, WindowId), Kept>,
+    serial: u64,
+}
+
+/// A row map, its serial (another serial means another map), and whether
+/// the read built it.
+pub(crate) struct Read {
+    pub map: Rc<RowMap>,
+    pub serial: u64,
+    pub built: bool,
+}
+
+impl RowMaps {
+    /// The map of the window `window` of the seat `seat`, whose view state
+    /// is at `revision` (`ViewStates::rows_revision`): the kept map while
+    /// its inputs stay the same, else a map built now.
+    pub(crate) fn read(&mut self, seat: SeatId, window: WindowId, revision: u64, inputs: &Inputs) -> Read {
+        if let Some(kept) = self.kept.get(&(seat, window))
+            && kept.stamp.holds(revision, inputs)
+        {
+            return Read { map: Rc::clone(&kept.map), serial: kept.serial, built: false };
+        }
+        self.serial += 1;
+        let map = Rc::new(build(inputs));
+        let kept = Kept { stamp: Stamp::of(revision, inputs), serial: self.serial, map: Rc::clone(&map) };
+        self.kept.insert((seat, window), kept);
+        Read { map, serial: self.serial, built: true }
+    }
+
+    /// Forget the maps of a seat that closed.
+    pub(crate) fn close(&mut self, seat: SeatId) {
+        self.kept.retain(|&(of, _), _| of != seat);
+    }
+}

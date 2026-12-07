@@ -94,12 +94,7 @@ end
 --- A stretch of the window where a block of a return row plays its
 --- subproject: from `from` up to `to`, beats of the window, and `shift`,
 --- the beat of the window where the subproject's beat 0 is for it.
-local record Window
-  from: number
-  to: number
-  shift: number
-  clip: integer
-end
+local type Window = types.InPlace
 
 --- An entry of `:nest.list`: a block, or a subproject that no block plays.
 local record Item
@@ -1055,32 +1050,16 @@ local function shows_place_of(row: integer): boolean
   return (here and here.id or nil) == nest_of(row)
 end
 
---- The parts to draw under a row that is open in place, or nil
---- (`paw.groups.rows` asks for each row).
-function M.under(row: integer): {integer}
-  local n = open()[row]
-  if not n then
-    return nil
-  end
-  if not (shows_place_of(row) and block_on(row, n)) then
-    return nil
-  end
-  return api.part_list({nest = n})
-end
-
 --- The return row that a part of a subproject is shown under, in place
---- (`za`), or nil for any other part.
+--- (`za`), or nil for any other part. The row map of the window
+--- (`paw.groups.row_map`) gives it.
 function M.shown_under(part: integer): integer
   if next(open()) == nil then
     return nil
   end
-  local n = nest_of(part)
-  if not n then
-    return nil
-  end
-  for row, shown in pairs(open()) do
-    if shown == n and shows_place_of(row) and block_on(row, n) then
-      return row
+  for _, place in ipairs(paw.groups.row_map().places) do
+    if place.part == part then
+      return place.row
     end
   end
   return nil
@@ -1091,46 +1070,14 @@ end
 --- draws the part's clips in each of them, and nothing outside them.
 --- Nil for any other part.
 function M.windows(part: integer): {Window}
-  local row = M.shown_under(part)
-  if not row then
+  if next(open()) == nil then
     return nil
   end
-  local out: {Window} = {}
-  for _, c in ipairs(clip_list(row)) do
-    if c.nest == open()[row] and not stem_of(c) then
-      out[#out + 1] = {from = c.start, to = c.start + c.length, shift = c.start - (c.offset or 0), clip = c.id}
-    end
-  end
-  table.sort(out, function(a: Window, b: Window): boolean return a.from < b.from end)
-  return out
-end
-
---- For a part of a subproject shown in place under its return row: the
---- beat of the window where the subproject's beat 0 is, for the block of
---- the row at `beat` (the first block when none is there). Nil for any
---- other part. The arrange view draws its clips that much later, and
---- the cursor finds them there.
-function M.shift(part: integer, beat: number): number
-  local windows = M.windows(part)
-  if not windows or #windows == 0 then
-    return nil
-  end
-  for _, win in ipairs(windows) do
-    if beat >= win.from and beat < win.to then
-      return win.shift
-    end
-  end
-  return windows[1].shift
-end
-
---- The blocks of the return rows open in place under which the parts
---- `rows` show: the window shows each part `shift` beats later from `from`
---- to `to`, in the block `clip` (`paw.cursor.places`).
-function M.in_place(rows: {integer}): {types.InPlace}
-  local out: {types.InPlace} = {}
-  for _, part in ipairs(next(open()) and rows or {}) do
-    for _, win in ipairs(M.windows(part) or {}) do
-      out[#out + 1] = {part = part, from = win.from, to = win.to, shift = win.shift, clip = win.clip}
+  local out: {Window}
+  for _, place in ipairs(paw.groups.row_map().places) do
+    if place.part == part then
+      out = out or {}
+      out[#out + 1] = place
     end
   end
   return out
@@ -2400,10 +2347,5 @@ function M.open(path: string, opts?: LoadingModule.OpenOptions): string
   paw.scope.enter({kind = "nest", id = id, clip = first and first.clip.id or nil})
   return string.format("opened %s inside the subproject %s: `zw` goes up to the song", tilde(song), n.name)
 end
-
--- The rows in place: the arrange view and the cursor ask here.
-paw.groups.under = M.under
-paw.cursor.shift = M.shift
-paw.cursor.places = M.in_place
 
 return M

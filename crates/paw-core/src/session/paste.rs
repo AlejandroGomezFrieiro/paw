@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 use super::Session;
 use super::clip_time::EPS;
 use super::cut::number;
-use super::window_time::{InPlace, Lens, WindowTime, lens, no_block, skipped_words};
+use crate::rows::{Lens, RowMap, WindowTime, lens, no_block, skipped_words};
 use super::words::{Notice, amount, say_pieces};
 use crate::model::{Clip, Id, NestId, Project};
 
@@ -18,22 +18,17 @@ use crate::model::{Clip, Id, NestId, Project};
 /// as `paw.edit.arrange.paste` reads them.
 #[derive(Clone, Debug)]
 pub(crate) struct PastePlace<'a> {
-    /// The parts on the rows of the view, from the top (`paw.groups.rows`).
-    pub rows: &'a [Id],
+    /// The row map of the window: its parts drawn, its subproject where
+    /// new parts go, its time and the blocks of its parts open in place.
+    pub map: &'a RowMap,
     /// The part of the cursor, or none.
     pub part: Option<Id>,
     /// The cursor is on the master.
     pub on_master: bool,
     /// The beat of the cursor.
     pub beat: f64,
-    /// The subproject that the window shows, where parts go.
-    pub nest: Option<NestId>,
     /// `paw.opt.ripple`: a stretch of time pushes what follows along.
     pub ripple: bool,
-    pub time: WindowTime,
-    /// The blocks of the return rows open in place: the window shows their
-    /// parts later than their beats.
-    pub places: &'a [InPlace],
     /// Where the last paste of the seat ended.
     pub last: Option<LastPaste>,
 }
@@ -84,8 +79,8 @@ pub(crate) fn clip_under(project: &Project, part: Id, beat: f64) -> Option<&Clip
 /// The clip of `part` that the window shows under its beat `beat`, with
 /// the shift of the part there when a block of a return row open in place
 /// shows it (`paw.cursor.clip`).
-pub(crate) fn clip_shown<'a>(project: &'a Project, places: &[InPlace], part: Id, beat: f64) -> Option<(&'a Clip, f64)> {
-    let shift = lens(project, places, part, beat, WindowTime::default())?.shift;
+pub(crate) fn clip_shown<'a>(project: &'a Project, map: &RowMap, part: Id, beat: f64) -> Option<(&'a Clip, f64)> {
+    let shift = lens(project, &map.places, part, beat, WindowTime::default())?.shift;
     clip_under(project, part, beat - shift).map(|clip| (clip, shift))
 }
 
@@ -93,7 +88,7 @@ impl PastePlace<'_> {
     /// How the window shows `part` at the cursor: a paste puts each count
     /// and each piece on the part with it.
     fn lens(&self, project: &Project, part: Id) -> Option<Lens> {
-        lens(project, self.places, part, self.beat, self.time)
+        self.map.lens(project, part, self.beat)
     }
 }
 
@@ -143,7 +138,7 @@ impl Session {
                 "the register holds pieces of whole parts: `p` in visual mode on as many members puts them",
             )));
         }
-        let row_of = |part: Id| place.rows.iter().position(|&row| row == part).and_then(|index| i64::try_from(index + 1).ok());
+        let row_of = |part: Id| place.map.parts.iter().position(|&row| row == part).and_then(|index| i64::try_from(index + 1).ok());
         let Some((part, row)) = place.part.and_then(|part| Some((part, row_of(part)?))) else {
             let text = if place.on_master { "the master part has no clips: paste on a part" } else { "no part to paste on" };
             return Ok(Pasted::said(Notice::warn(text)));
@@ -155,7 +150,7 @@ impl Session {
         if !before {
             match place.last {
                 Some(last) if last.row == row && (last.beat - at).abs() < EPS && last.edits == self.doc.changes() => at = last.finish,
-                _ => at = clip_shown(&self.doc.project, place.places, part, at).map_or(at, |(clip, shift)| clip.start + clip.length + shift),
+                _ => at = clip_shown(&self.doc.project, place.map, part, at).map_or(at, |(clip, shift)| clip.start + clip.length + shift),
             }
         }
         let length = pieces.map_or_else(|| value.get("length").and_then(Value::as_f64).unwrap_or(0.0), pieces_span);
@@ -204,7 +199,7 @@ impl Session {
         let mut first = None;
         for _ in 0..count {
             for snap in parts {
-                let restored = self.part_restore(snap.as_object().context("a part snapshot is a table")?, Some(at), place.nest)?;
+                let restored = self.part_restore(snap.as_object().context("a part snapshot is a table")?, Some(at), place.map.nest.map(NestId))?;
                 pasted.said.extend(restored.warnings.into_iter().map(Notice::warn));
                 first = first.or(Some(restored.id));
                 at += 1;
@@ -225,7 +220,7 @@ impl Session {
     /// before the song.
     fn put_range(&mut self, value: &Value, place: &PastePlace, row: i64, at: f64, skipped: &mut BTreeSet<Id>) -> Result<bool> {
         let rows = list(value, "rows");
-        let part_at = |index: i64| usize::try_from(index - 1).ok().and_then(|index| place.rows.get(index)).copied();
+        let part_at = |index: i64| usize::try_from(index - 1).ok().and_then(|index| place.map.parts.get(index)).copied();
         let count = i64::try_from(rows.len()).unwrap_or(i64::MAX);
         let first = part_at(row).and_then(|part| place.lens(&self.doc.project, part));
         if row < 1 || part_at(row + count - 1).is_none() || first.is_some_and(|lens| at - lens.shift < 0.0) {

@@ -2,13 +2,12 @@
 //! Lua: the motions of the cursor over the rows of parts and over the
 //! clips of a part, the walks of the jump list, the scroll by bars, the
 //! zoom of the arrange view and the start of visual mode. Each does what its command in
-//! runtime/lua/paw/defaults does, in the shape of the view that Lua gave
-//! ([`Native`]).
+//! runtime/lua/paw/defaults does, over the rows of the row map of the
+//! window ([`RowMap`]).
 
 use crate::model::{Id, Project};
+use crate::rows::{Row, RowKind, RowMap};
 use crate::view_state::{Cursor, GrowShape, tick_of};
-
-use super::Native;
 
 /// A built-in action, by the line of its command.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -40,6 +39,15 @@ pub(crate) enum Action {
     /// range of this shape at the cursor, or give the range that grows
     /// this shape, or stop visual mode when the range has it already.
     Visual { shape: GrowShape },
+}
+
+/// The rows that a motion moves over: those of the row map of the
+/// window, with the lane rows (`lanes`, a move of its own in normal mode)
+/// or only the parts (after an operator, in visual mode).
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Over<'a> {
+    pub map: &'a RowMap,
+    pub lanes: bool,
 }
 
 /// Where an action put the cursor.
@@ -97,27 +105,28 @@ impl Action {
     }
 
     /// Run the motion `count` times (once with no count) from `cursor`,
-    /// in the view that `native` describes. None when the action cannot
-    /// run in the kernel: Lua then runs its command. A walk of the jump
-    /// list ([`Action::jump_steps`]), a scroll, a zoom and the start of
-    /// visual mode are no motion of the cursor.
-    pub(crate) fn run(self, count: Option<u32>, cursor: Cursor, native: &Native, project: &Project) -> Option<Moved> {
+    /// over the rows of `rows`. None when the action cannot run in the
+    /// kernel: Lua then runs its command. A walk of the jump list
+    /// ([`Action::jump_steps`]), a scroll, a zoom and the start of visual
+    /// mode are no motion of the cursor.
+    pub(crate) fn run(self, count: Option<u32>, cursor: Cursor, rows: Over<'_>, project: &Project) -> Option<Moved> {
         let mut at = Cursor { part: Some(part_of(cursor, project)?), ..cursor };
         let n = i64::from(count.unwrap_or(1));
+        let map = rows.map;
         match self {
-            Self::Down => move_part(&mut at, n, native)?,
-            Self::Up => move_part(&mut at, -n, native)?,
-            Self::FirstPart => to_nth(&mut at, count.map_or(1, i64::from), &native.parts),
-            Self::LastPart => to_nth(&mut at, count.map_or(i64::MAX, i64::from), &native.parts),
+            Self::Down => move_part(&mut at, n, rows)?,
+            Self::Up => move_part(&mut at, -n, rows)?,
+            Self::FirstPart => to_nth(&mut at, count.map_or(1, i64::from), &map.scope_parts),
+            Self::LastPart => to_nth(&mut at, count.map_or(i64::MAX, i64::from), &map.scope_parts),
             Self::NextClip => {
-                let mut list = edges(project, at.part?, Edge::Start)?;
-                list.extend(edges(project, at.part?, Edge::End)?.last());
+                let mut list = edges(project, map, at.part?, Edge::Start)?;
+                list.extend(edges(project, map, at.part?, Edge::End)?.last());
                 if let Some(to) = object(&list, Direction::Later, n, at.tick) {
                     set_tick(&mut at, to);
                 }
             }
             Self::PrevClip => {
-                let mut list = edges(project, at.part?, Edge::Start)?;
+                let mut list = edges(project, map, at.part?, Edge::Start)?;
                 list.push(0);
                 if let Some(to) = object(&list, Direction::Earlier, n, at.tick) {
                     set_tick(&mut at, to);
@@ -152,26 +161,54 @@ pub(crate) fn set_tick(at: &mut Cursor, to: i64) {
     at.want = to;
 }
 
-/// `paw.cursor.move_part` over rows that are parts only: `delta` rows
-/// down, onto the master after the last row. Then the tick that the last
-/// move of time asked for. None when the cursor is on no row.
-fn move_part(at: &mut Cursor, delta: i64, native: &Native) -> Option<()> {
-    let rows = &native.rows;
-    if rows.is_empty() {
+/// Whether the cursor is on the row `row`: its part, and the lane, the
+/// take lane or the clip lane of the row.
+fn on_row(at: &Cursor, row: &Row) -> bool {
+    let kind = match (at.lane, at.take, at.source) {
+        (Some(lane), _, _) => RowKind::Lane { lane },
+        (None, Some(n), _) => RowKind::Take { n },
+        (None, None, Some(lane)) => RowKind::Source { lane },
+        (None, None, None) => RowKind::Part,
+    };
+    at.part == Some(row.part) && kind == row.kind
+}
+
+/// Put the cursor on the row `row`.
+fn set_row(at: &mut Cursor, row: Row) {
+    set_part(at, row.part);
+    match row.kind {
+        RowKind::Part => {}
+        RowKind::Source { lane } => at.source = Some(lane),
+        RowKind::Take { n } => at.take = Some(n),
+        RowKind::Lane { lane } => at.lane = Some(lane),
+    }
+}
+
+/// `paw.cursor.move_part`: `delta` rows down, onto the master after the
+/// last row. The lane rows count when `rows` says so and the map has
+/// some. Then the tick that the last move of time asked for. None when the
+/// cursor is on no row.
+fn move_part(at: &mut Cursor, delta: i64, rows: Over<'_>) -> Option<()> {
+    let map = rows.map;
+    let lanes = rows.lanes && map.rows.len() > map.parts.len();
+    let len = if lanes { map.rows.len() } else { map.parts.len() };
+    if len == 0 {
         return Some(());
     }
-    let len = i64::try_from(rows.len()).ok()?;
+    let count = i64::try_from(len).ok()?;
     let here = at.part?;
-    let row = if native.master == Some(here) {
-        len + 1
+    let row = if map.master == Some(here) {
+        count + 1
     } else {
-        let index = rows.iter().position(|&part| part == here)?;
+        let index = if lanes { map.rows.iter().position(|row| on_row(at, row)) } else { map.parts.iter().position(|&part| part == here) }?;
         i64::try_from(index).ok()? + 1
     };
     let to = row.saturating_add(delta);
-    match native.master {
-        Some(master) if to > len => set_part(at, master),
-        _ => set_part(at, rows[usize::try_from(to.clamp(1, len) - 1).ok()?]),
+    let index = usize::try_from(to.clamp(1, count) - 1).ok()?;
+    match map.master {
+        Some(master) if to > count => set_part(at, master),
+        _ if lanes => set_row(at, map.rows[index]),
+        _ => set_part(at, map.parts[index]),
     }
     if at.want != at.tick {
         at.tick = at.want.max(0);
@@ -195,14 +232,23 @@ enum Edge {
     End,
 }
 
-/// Where the clips of `part` start or end, in ticks, in order.
-fn edges(project: &Project, part: Id, edge: Edge) -> Option<Vec<i64>> {
-    let part = project.part(part)?;
-    let mut ticks: Vec<i64> = part
-        .clips
-        .iter()
-        .map(|clip| tick_of(if edge == Edge::End { clip.start + clip.length } else { clip.start }))
-        .collect();
+/// Where the clips of `part` start or end, in ticks, in order, where
+/// the window shows them: for a part open in place, the pieces of its
+/// clips in each block, later by the shift of the block.
+fn edges(project: &Project, map: &RowMap, part: Id, edge: Edge) -> Option<Vec<i64>> {
+    let clips = &project.part(part)?.clips;
+    let spans = clips.iter().map(|clip| (clip.start, clip.start + clip.length));
+    let blocks: Vec<_> = map.places.iter().filter(|place| place.part == part).collect();
+    let shown: Vec<(f64, f64)> = if blocks.is_empty() {
+        spans.collect()
+    } else {
+        blocks
+            .iter()
+            .flat_map(|block| spans.clone().map(|(start, end)| ((start + block.shift).max(block.from), (end + block.shift).min(block.to))))
+            .filter(|(start, end)| start < end)
+            .collect()
+    };
+    let mut ticks: Vec<i64> = shown.into_iter().map(|(start, end)| tick_of(if edge == Edge::End { end } else { start })).collect();
     ticks.sort_unstable();
     Some(ticks)
 }

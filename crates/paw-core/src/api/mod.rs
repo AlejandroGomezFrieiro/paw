@@ -113,6 +113,8 @@ pub(crate) struct Shared {
     pub(crate) pickers: RefCell<crate::pick::Pickers>,
     /// How many times the kernel called each entry point of `paw._kernel`.
     pub(crate) calls: calls::CallCounts,
+    /// The row map of each window of the arrange view of each seat.
+    pub(crate) rows: RefCell<crate::rows::RowMaps>,
     /// The messages of the program, and the one on the command row.
     pub(crate) messages: RefCell<crate::messages::Messages>,
     pub env: Env,
@@ -761,6 +763,7 @@ pub(crate) fn signatures(generator: &mut schemars::SchemaGenerator) -> Vec<typed
         pick::signatures,
         project::signatures,
         registers::signatures,
+        rows::signatures,
         scope::signatures,
         transport::signatures,
         undo::signatures,
@@ -803,6 +806,7 @@ mod folds;
 mod jumps;
 mod keymap;
 mod registers;
+mod rows;
 mod arrange;
 mod screen;
 mod timers;
@@ -858,6 +862,7 @@ pub(crate) fn install(lua: &Lua, shared: &Rc<Shared>) -> mlua::Result<()> {
     jumps::install(lua, &api, shared)?;
     keymap::install(lua, &api, shared)?;
     registers::install(lua, &api, shared)?;
+    rows::install(lua, &api, shared)?;
     arrange::install(lua, &api, shared)?;
     screen::install(lua, &api, shared)?;
     timers::install(lua, &api, shared)?;

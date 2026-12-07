@@ -4,7 +4,7 @@
 --- the folds of each window, the columns of each beat of the arrange view
 --- (the horizontal zoom of the seat, `paw.opt.zoom`), the mode of the
 --- keymap of the seat (`paw.keymap.mode`), and the rows of the arrange
---- view that the instance opens. One key reads the cursor
+--- view that the instance opens, and the row map of each window. One key reads the cursor
 --- and the scroll many times, so a read asks the kernel only when
 --- `paw.api.view_revision` changed since the copy was made. The kernel makes the revision go up at each change
 --- of a cursor, a scroll, a zoom, a mode, the folds or the open rows, at a
@@ -275,6 +275,22 @@ end
 function M.set_open(kind: types.OpenKind, part: integer, on: boolean)
   wrote(api.open_rows_set(kind, part, on))
   open_rows = nil
+end
+
+--- The row map of each window that a read gave, and its serial.
+local maps: {integer: types.RowMap} = {}
+local serials: {integer: integer} = {}
+
+--- The row map of the window `window` (`paw.api.row_map`). The kernel
+--- gives it again only when its serial changed since the last read, so a
+--- read of a map that did not change makes no table. The table is the
+--- copy's: the reader does not change it.
+function M.row_map(window: integer): types.RowMap
+  local read = api.row_map(window, serials[window])
+  if read then
+    maps[window], serials[window] = read.map, read.serial
+  end
+  return maps[window]
 end
 
 --- Show the subproject `nest` in place under the return row `row`, or

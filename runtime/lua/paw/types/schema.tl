@@ -1584,11 +1584,12 @@ local record schema
   --- A block of a return row that is open in place (`za`): the window shows
   --- the clips of the part `part` of its subproject `shift` beats later,
   --- from beat `from` to beat `to` of the window. `clip` is the block, the
-  --- clip of the return row that plays the subproject there.
+  --- clip of the return row `row` that plays the subproject there.
   record InPlace
     clip: integer
     from: number
     part: integer
+    row: integer
     shift: number
     to: number
   end
@@ -1656,6 +1657,8 @@ local record schema
     replay: integer
     --- A new size of a terminal.
     resize: integer
+    --- The row maps of the arrange view that the kernel built (`crate::rows`).
+    rows_built: integer
     --- A request of a connection.
     rpc: integer
     --- A connection that closed.
@@ -1920,6 +1923,15 @@ local record schema
     xruns: integer
   end
 
+  --- A row as Lua reads it (`paw.lanes.lines`): `{ part }`, `{ part, source }`,
+  --- `{ part, take }` or `{ part, lane }`.
+  record MapRow
+    lane: integer
+    part: integer
+    source: integer
+    take: integer
+  end
+
   --- A place in a timeline. Each field after `beat` is optional.
   record Mark
     --- Its place, in beats of its timeline.
@@ -2093,8 +2105,9 @@ local record schema
     start: number
   end
 
-  --- What Lua says of the focused view of a seat, when the kernel can take
-  --- its keys.
+  --- What Lua alone knows of the focused view of a seat, when the kernel
+  --- can take its keys. The rows, the parts, the master, the subproject and
+  --- the time of the window are in its row map (`crate::rows`).
   record Native
     --- `paw.opt.clip_length`: the length of the clip that `c` makes on a
     --- region with no length, in beats.
@@ -2102,30 +2115,11 @@ local record schema
     --- The time after the first key of a binding that waits when the keys
     --- that can follow show (`paw.opt.hint_delay`), in milliseconds.
     hint_delay: number
-    --- The part on the row after the last row (the master), if `j` can
-    --- reach it.
-    master: integer
-    --- The subproject of the timeline of the view, none for the song: the
-    --- automatic marks of an operator go on it.
-    nest: integer
-    --- The parts of the scope of the window, in order: what `gg` and `G`
-    --- count.
-    parts: {integer}
-    --- The blocks of the return rows open in place (`za`): the view shows
-    --- the parts of their subprojects later than their beats.
-    places: {InPlace}
     --- `paw.opt.ripple`: a stretch of time that goes or comes pushes what
     --- follows along.
     ripple: boolean
-    --- The parts on the rows of the view, from the top: what `j` and `k`
-    --- move over.
-    rows: {integer}
     --- The scopes of the bindings, from the most specific (`paw.keymap.scopes`).
     scopes: {string}
-    --- How the timeline of the view counts time (`paw.time.window`). A
-    --- scroll by bars runs in Lua when the window counts in a time of its
-    --- own or folds time.
-    time: WindowTime
     --- The name of the view: its jump list takes the jumps of the
     --- built-in actions.
     view: string
@@ -2728,19 +2722,16 @@ local record schema
   record PasteSpot
     --- The beat of the cursor.
     beat: number
-    --- The subproject where new parts go; the song when absent.
-    nest: integer
     --- The cursor is on the master.
     on_master: boolean
     --- The part of the cursor, if any.
     part: integer
-    --- The blocks of the return rows open in place (`za`).
-    places: {InPlace}
     --- `paw.opt.ripple`.
     ripple: boolean
-    --- The parts on the rows of the view, from the top (`paw.groups.rows`).
-    rows: {integer}
-    time: WindowTime
+    --- The window of the arrange view: its row map gives the rows, the
+    --- subproject where new parts go, the time and the blocks of the parts
+    --- open in place.
+    window: integer
   end
 
   --- What a paste did: its messages in order, and the part or the beat that
@@ -3165,6 +3156,39 @@ local record schema
     modifiers: integer
     --- The notes of the clip after it.
     notes: integer
+  end
+
+  --- What the arrange view shows in one window of one seat.
+  record RowMap
+    --- A closed fold of time or a closed block fold bounds the cursor:
+    --- then Lua moves it (`paw.cursor.over`, `paw.cursor.stop`).
+    bounds_cursor: boolean
+    --- The part on the row after the last row (the master).
+    master: integer
+    --- The subproject of the window, none for the song: the automatic
+    --- marks of an operator go on it.
+    nest: integer
+    --- The parts drawn, in order: what `j` and `k` move over when no lane
+    --- counts (`paw.groups.rows`).
+    parts: {integer}
+    --- The blocks of the return rows open in place, in order of time for
+    --- each part: the window shows the part `shift` beats later in each.
+    places: {InPlace}
+    --- Every row in order: each part drawn, then its clip lanes, its take
+    --- lanes and its curve lanes (`paw.lanes.lines`).
+    rows: {MapRow}
+    --- The parts of the scope of the window, in order: what `gg` and `G`
+    --- count.
+    scope_parts: {integer}
+    --- How the window counts time (`paw.time.window`).
+    time: WindowTime
+  end
+
+  --- A row map as Lua reads it, with its serial.
+  record RowMapRead
+    map: RowMap
+    --- Another serial is another map.
+    serial: integer
   end
 
   --- A message of a built-in command, with its level.
@@ -4017,6 +4041,7 @@ local record schema
     type LayoutShare = LayoutShare
     type Line = Line
     type LiveFrame = LiveFrame
+    type MapRow = MapRow
     type Mark = Mark
     type MarkLayer = MarkLayer
     type MediaCollected = MediaCollected
@@ -4098,6 +4123,8 @@ local record schema
     type RenderBake = RenderBake
     type RenderBaked = RenderBaked
     type Rendered = Rendered
+    type RowMap = RowMap
+    type RowMapRead = RowMapRead
     type Said = Said
     type SceneAxis = SceneAxis
     type SceneNode = SceneNode

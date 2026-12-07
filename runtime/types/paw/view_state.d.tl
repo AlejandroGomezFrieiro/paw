@@ -29,6 +29,7 @@ local record M
   set_folds: function(window: integer, f: types.WindowFolds)
   open_rows: function(): OpenRows
   set_open: function(kind: types.OpenKind, part: integer, on: boolean)
+  row_map: function(window: integer): types.RowMap
   set_in_place: function(row: integer, nest: integer)
   mode: function(): types.Mode
   set_mode: function(now: types.Mode)

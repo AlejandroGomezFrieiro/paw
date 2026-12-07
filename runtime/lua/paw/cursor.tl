@@ -43,6 +43,7 @@ end
 local record Groups
   rows: function(): {integer}
   rows: function(opts: RowsOptions): {Row}
+  row_map: function(): types.RowMap
 end
 local record Lanes
   any_open: function(): boolean
@@ -83,8 +84,6 @@ local record M
   lens: function(): integer
   over: function(old: number, new: number): number
   stop: function(part: integer, beat: number): integer
-  shift: function(part: integer, beat: number): number
-  places: function(rows: {integer}): {types.InPlace}
   master_reachable: function(): boolean
 end
 
@@ -417,25 +416,35 @@ function M.snap(beat: number): number
   return timegrid.beat(g:nearest(timegrid.tick(beat)))
 end
 
---- A function that gives, for a part whose clips the window draws later
---- than their beats, how much later at a beat of the window; or nil:
---- paw/nest.tl sets it, for the parts of a subproject open in place under
---- its return row (each block of the row draws them at its own place).
-M.shift = nil
+--- How many beats later than its own beats the window shows the part
+--- `part` at the beat of the cursor: the shift of the block under the
+--- cursor for a part of a subproject open in place under its return row
+--- (the row map of the window), else 0. Nil in a gap between its blocks.
+local function shift_at(part: integer): number
+  if next(view_state.open_rows().in_place) == nil then
+    return 0
+  end
+  local shown = false
+  for _, block in ipairs(paw.groups.row_map().places) do
+    if block.part == part then
+      shown = true
+      if M.beat >= block.from and M.beat < block.to then
+        return block.shift
+      end
+    end
+  end
+  return not shown and 0 or nil
+end
 
---- A function that gives the blocks of the return rows open in place
---- under which the parts `rows` show, for the kernel's edits of the
---- arrange view; or nil: paw/nest.tl sets it.
-M.places = nil
-
---- The clip under the cursor, if any.
+--- The clip under the cursor, if any. On a part open in place, only in a
+--- block of its return row.
 function M.clip(): objects.Clip
   local part = M.part()
   if not part then
     return nil
   end
-  local shift = M.shift and M.shift(part.id, M.beat) or 0
-  return part:clip_at(M.beat - shift)
+  local shift = shift_at(part.id)
+  return shift and part:clip_at(M.beat - shift) or nil
 end
 
 return M

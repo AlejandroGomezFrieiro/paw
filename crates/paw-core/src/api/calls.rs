@@ -86,6 +86,8 @@ macro_rules! entries {
             pub scroll_reads: u64,
             /// The reads of the vertical zoom of a window that Lua made (`view_zoom`).
             pub zoom_reads: u64,
+            /// The row maps of the arrange view that the kernel built (`crate::rows`).
+            pub rows_built: u64,
         }
 
         impl KernelCalls {
@@ -103,6 +105,7 @@ macro_rules! entries {
                     cursor_reads: self.cursor_reads.saturating_sub(before.cursor_reads),
                     scroll_reads: self.scroll_reads.saturating_sub(before.scroll_reads),
                     zoom_reads: self.zoom_reads.saturating_sub(before.zoom_reads),
+                    rows_built: self.rows_built.saturating_sub(before.rows_built),
                 }
             }
         }
@@ -162,6 +165,11 @@ impl CallCounts {
             ViewRead::Zoom => &mut calls.zoom_reads,
         };
         *count += 1;
+    }
+
+    /// Count a row map that the kernel built.
+    pub(crate) fn built_rows(&self) {
+        self.0.borrow_mut().rows_built += 1;
     }
 
     /// The counts now.

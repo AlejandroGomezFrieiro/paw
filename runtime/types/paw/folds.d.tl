@@ -15,7 +15,6 @@ local record M
   generation: integer
   list: function(win?: Window): {Fold}
   group_closed: function(group: integer, win?: Window): boolean
-  collapse: function(rows: {integer}, win?: Window): {integer}
   row: function(id: integer, win?: Window): Fold
   name: function(f: Fold): string
   describe: function(f: Fold): string

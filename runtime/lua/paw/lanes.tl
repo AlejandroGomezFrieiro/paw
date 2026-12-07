@@ -37,12 +37,7 @@ local type LaneRef = integer | types.Lane
 --- A row of the arrange view: a part, one of its clip lanes (`source`,
 --- the id of the lane), one of its take lanes (`take`, the number of the
 --- take), or an automation lane shown under it (`lane`).
-local record Row
-  part: integer
-  source: integer
-  take: integer
-  lane: integer
-end
+local type Row = types.MapRow
 
 --- The payload of `lanes.changed`: nothing but that the shown lanes changed.
 local record Changed
@@ -54,6 +49,7 @@ local record Draw
 end
 local record Groups
   rows: function(): {integer}
+  row_map: function(): types.RowMap
 end
 --- paw/frontend.tl, as far as this module calls it: the frontend names
 --- the types of this module, and two modules cannot name each other's types.
@@ -269,18 +265,10 @@ end
 --- lanes, its take lanes when they show, then its automation lanes when
 --- they are open.
 function M.lines(): {Row}
+  local rows = paw.groups.row_map().rows
   local out: {Row} = {}
-  for _, id in ipairs(paw.groups.rows()) do
-    out[#out + 1] = {part = id}
-    for _, lane in ipairs(M.sources(id)) do
-      out[#out + 1] = {part = id, source = lane.id}
-    end
-    for k = 1, paw.takes and paw.takes.lane_count(id) or 0 do
-      out[#out + 1] = {part = id, take = k}
-    end
-    for _, lane in ipairs(M.shown(id)) do
-      out[#out + 1] = {part = id, lane = lane.id}
-    end
+  for i = 1, #rows do
+    out[i] = rows[i]
   end
   return out
 end

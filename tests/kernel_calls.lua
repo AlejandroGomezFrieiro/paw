@@ -22,6 +22,77 @@ test("the motions of the arrange view run in the kernel with no call of the key"
   eq(paw.cursor.part().name, "A", "gg went back to the first part")
 end)
 
+--- Show a subproject of one part (Piano, a clip at 0+4) in place under the
+--- part B, which plays it in a block at beat 8. The cursor stays on A.
+local function in_place(parts)
+  local nest = api.nest_add({ name = "Ballad", length = 32 })
+  local piano = api.part_add({ name = "Piano", nest = nest })
+  api.clip_add(piano, { start = 0, length = 4 })
+  api.clip_add(parts[2].id, { nest = nest, start = 8 })
+  paw.flush()
+  paw.cursor.set_part(parts[2].id)
+  T.keys("za")
+  paw.cursor.set_part(parts[1].id)
+end
+
+--- Each row is a view where a row of the arrange view is not one part of
+--- the scope, and the keys. The kernel moves the cursor there with no call
+--- of the key, to where Lua moves it.
+local shapes = {
+  {
+    "a closed group fold",
+    function(parts)
+      paw.groups.fold(paw.groups.make({ parts[2], parts[3] }, "G"), true)
+      paw.flush()
+    end,
+    "jkwbGgg",
+  },
+  {
+    "open lanes",
+    function(parts)
+      parts[1]:automate("volume")
+      paw.lanes.open(parts[1], true)
+    end,
+    "jkwbGgg",
+  },
+  { "a block open in place", in_place, "jkwbGgg" },
+  { "the second of two windows", function() T.keys("<C-w>v") end, "jkwbGgg" },
+  { "the master after the last row", function() end, "Gjk" },
+  { "the lane row of a part", function(parts) parts[2]:automate("volume") paw.lanes.open(parts[2], true) end, "jjjk" },
+  { "the clip of a part open in place, at its block", in_place, "jjww" },
+}
+for _, case in ipairs(shapes) do
+  test("a motion runs in the kernel and goes where Lua goes: " .. case[1], function()
+    local got = {}
+    for _, feed in ipairs({ T.input, T.keys }) do
+      local parts = song()
+      case[2](parts)
+      local calls = feed(case[3])
+      got[#got + 1] = {
+        paw.cursor.part_id() and api.part_get(paw.cursor.part_id(), "name"),
+        paw.cursor.tick,
+        paw.cursor.lane_id() and "on a lane row" or "on the part",
+        feed == T.input and calls.key or 0,
+      }
+    end
+    eq(got[1], got[2], case[3] .. " through the kernel, then through Lua")
+  end)
+end
+
+test("the row map is built again only when its inputs change", function()
+  for _, case in ipairs({
+    { "jjkGgg", 0 },
+    { "x", 0, before = "w", what = "x on a plain part" },
+    { "za", 1, before = "j", setup = in_place, what = "za on a return row" },
+    { "x", 1, before = "j8|", setup = in_place, what = "x on a return row open in place" },
+  }) do
+    local parts = song()
+    if case.setup then case.setup(parts) end
+    if case.before then T.input(case.before) end
+    eq(T.input(case[1]).rows_built, case[2], case.what or case[1])
+  end
+end)
+
 test("a key that the kernel takes moves the cursor as its command does", function()
   local TPQ = paw.timegrid.TPQ
   for _, case in ipairs({

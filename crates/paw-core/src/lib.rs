@@ -65,6 +65,7 @@ mod pick;
 #[cfg(test)]
 mod props;
 mod resample;
+mod rows;
 mod safe;
 mod scene;
 mod stretched;

@@ -14,13 +14,16 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use crate::keymap::{Binding, Change, Done, Edit, Level, Native, Object, Operator, Region, RegionKind, Repeat, Said, Typing, part_of, set_part};
+use crate::keymap::{Binding, Change, Done, Edit, Level, Object, Operator, Region, RegionKind, Repeat, Said, Typing, part_of, set_part};
 use crate::model::{Id, NestId, Project};
-use crate::session::{ClipOpts, ClipTime, EPS, Fields, InPlace, Moved, Notice, PasteMove, PastePlace, Pasted, Session, TakesData, Lens, WindowTime, clip_shown, lens, no_block, skipped_words, taken as taken_words};
+use crate::rows::{Lens, RowMap, WindowTime, no_block, skipped_words};
+use crate::session::{ClipOpts, ClipTime, EPS, Fields, Moved, Notice, PasteMove, PastePlace, Pasted, Session, TakesData, clip_shown, taken as taken_words};
+use crate::view_state::WindowId;
 use crate::view_state::{AutoName, AutoPlace, Cursor, beat_of, tick_of};
 
 use super::kind_data::KindOptions;
 use super::typed::{Data, Many, Raw};
+use super::keymap::Shape;
 use super::{LuaResult, Shared, to_lua};
 
 /// Where `paw.edit.arrange.paste` puts a register: the view and the
@@ -29,8 +32,10 @@ use super::{LuaResult, Shared, to_lua};
 #[serde(deny_unknown_fields)]
 #[schemars(rename = "PasteSpot")]
 struct PasteSpot {
-    /// The parts on the rows of the view, from the top (`paw.groups.rows`).
-    rows: Vec<Id>,
+    /// The window of the arrange view: its row map gives the rows, the
+    /// subproject where new parts go, the time and the blocks of the parts
+    /// open in place.
+    window: WindowId,
     /// The part of the cursor, if any.
     #[serde(default)]
     part: Option<Id>,
@@ -39,17 +44,9 @@ struct PasteSpot {
     on_master: bool,
     /// The beat of the cursor.
     beat: f64,
-    /// The subproject where new parts go; the song when absent.
-    #[serde(default)]
-    nest: Option<u64>,
     /// `paw.opt.ripple`.
     #[serde(default)]
     ripple: bool,
-    #[serde(default)]
-    time: WindowTime,
-    /// The blocks of the return rows open in place (`za`).
-    #[serde(default)]
-    places: Vec<InPlace>,
 }
 
 /// A message of an edit, and whether it is a warning.
@@ -132,17 +129,8 @@ functions! {
         let spot = spot.0;
         let seat = sh.view_state.borrow().seat();
         let last = sh.keymap.borrow().seats.last_paste(seat);
-        let place = PastePlace {
-            rows: &spot.rows,
-            part: spot.part,
-            on_master: spot.on_master,
-            beat: spot.beat,
-            nest: spot.nest.map(NestId),
-            ripple: spot.ripple,
-            time: spot.time,
-            places: &spot.places,
-            last,
-        };
+        let map = super::rows::row_map(&sh, spot.window);
+        let place = PastePlace { map: &map, part: spot.part, on_master: spot.on_master, beat: spot.beat, ripple: spot.ripple, last };
         let pasted = sh.session.borrow_mut().arrange_paste(value.as_ref().filter(|value| !value.is_null()), before.unwrap_or(false), count.unwrap_or(1), &place).lua()?;
         if pasted.last.is_some() {
             sh.keymap.borrow_mut().seats.pasted(seat, pasted.last);
@@ -273,10 +261,10 @@ pub(super) struct Acting<'a> {
 /// The region of the built-in text object `object` at `cursor`, on the row
 /// `row` of the view: the clip under the cursor, at the beats where the
 /// window shows it. None when there is none.
-pub(super) fn object_region(object: Object, cursor: Cursor, row: u32, project: &Project, places: &[InPlace]) -> Option<Region> {
+pub(super) fn object_region(object: Object, cursor: Cursor, row: u32, project: &Project, map: &RowMap) -> Option<Region> {
     match object {
         Object::Clip => {
-            let (clip, shift) = clip_shown(project, places, part_of(cursor, project)?, beat_of(cursor.tick))?;
+            let (clip, shift) = clip_shown(project, map, part_of(cursor, project)?, beat_of(cursor.tick))?;
             let c0 = clip.start + shift;
             Some(Region { kind: RegionKind::Char, r0: row, r1: row, c0, c1: c0 + clip.length })
         }
@@ -287,7 +275,7 @@ pub(super) fn object_region(object: Object, cursor: Cursor, row: u32, project: &
 /// its beats; for `c` on whole parts, from the start of the song to the
 /// end of their last clip; for `c` on no time, a new clip of
 /// `clip_length` beats at `beat`.
-fn span_of(builtin: Operator, region: Region, parts: &[Id], beat: f64, native: &Native, project: &Project) -> (f64, f64) {
+fn span_of(builtin: Operator, region: Region, parts: &[Id], beat: f64, clip_length: f64, project: &Project) -> (f64, f64) {
     let (c0, c1) = if region.kind == RegionKind::Line {
         let clips = parts.iter().filter_map(|&part| project.part(part)).flat_map(|part| part.clips.iter());
         (0.0, clips.fold(0.0, |end: f64, clip| end.max(clip.start + clip.length)))
@@ -295,7 +283,7 @@ fn span_of(builtin: Operator, region: Region, parts: &[Id], beat: f64, native: &
         (region.c0, region.c1)
     };
     if builtin == Operator::Change && c1 - c0 < EPS {
-        return (beat, beat + native.clip_length);
+        return (beat, beat + clip_length);
     }
     (c0, c1)
 }
@@ -326,11 +314,11 @@ impl Plan {
     /// Else each part takes its lens once, at the beat `beat` of the cursor
     /// on the part `on`, and the stretch stays in the blocks under it. The
     /// words of the refusal when `on` is open in place with no block there.
-    fn of(project: &Project, parts: &[Id], span: (f64, f64), whole: bool, (on, beat): (Option<Id>, f64), native: &Native) -> Result<Self, String> {
+    fn of(project: &Project, parts: &[Id], span: (f64, f64), whole: bool, (on, beat): (Option<Id>, f64), map: &RowMap) -> Result<Self, String> {
         if whole {
-            return Ok(Self { span, parts: parts.iter().map(|&part| (part, Some((span, native.time)))).collect(), clamped: false });
+            return Ok(Self { span, parts: parts.iter().map(|&part| (part, Some((span, map.time)))).collect(), clamped: false });
         }
-        let lenses: Vec<(Id, Option<Lens>)> = parts.iter().map(|&part| (part, lens(project, &native.places, part, beat, native.time))).collect();
+        let lenses: Vec<(Id, Option<Lens>)> = parts.iter().map(|&part| (part, map.lens(project, part, beat))).collect();
         let on = on.filter(|on| parts.contains(on)).or_else(|| parts.first().copied());
         if let Some(on) = on
             && lenses.iter().any(|&(part, lens)| part == on && lens.is_none())
@@ -375,9 +363,9 @@ fn take_time(session: &mut Session, plan: &Plan, removes: bool, ripple: bool) ->
 
 /// The words when the cursor is on a part open in place with no block
 /// under it: an edit there acts on nothing.
-pub(super) fn off_block(project: &Project, native: &Native, cursor: Cursor) -> Option<String> {
+pub(super) fn off_block(project: &Project, map: &RowMap, cursor: Cursor) -> Option<String> {
     let part = part_of(cursor, project)?;
-    lens(project, &native.places, part, beat_of(cursor.tick), native.time).is_none().then(|| no_block(project, part))
+    map.lens(project, part, beat_of(cursor.tick)).is_none().then(|| no_block(project, part))
 }
 
 /// A message of a command of the kernel.
@@ -390,15 +378,17 @@ pub(super) fn said(text: String, level: Level) -> Done {
 /// the cursor goes to its start, and after `c` a new MIDI clip in its
 /// place waits for notes in insert mode. A delete or a change becomes the
 /// change that `.` does again.
-pub(super) fn on_time(sh: &Shared, acting: &Acting, region: Region, native: &Native, cursor: Cursor) -> Done {
+pub(super) fn on_time(sh: &Shared, acting: &Acting, region: Region, shape: &Shape, cursor: Cursor) -> Done {
     let Acting { builtin, binding, register, .. } = *acting;
-    let parts = region.parts(&native.rows).to_vec();
+    let map = &shape.map;
+    let parts = region.parts(&map.parts).to_vec();
     let whole = region.kind == RegionKind::Line;
     let plan = {
         let session = sh.session.borrow();
         let project = &session.doc.project;
-        let span = span_of(builtin, region, &parts, if whole { beat_of(cursor.tick) } else { region.c0 }, native, project);
-        Plan::of(project, &parts, span, whole, (part_of(cursor, project), beat_of(cursor.tick)), native)
+        let beat = if whole { beat_of(cursor.tick) } else { region.c0 };
+        let span = span_of(builtin, region, &parts, beat, shape.native.clip_length, project);
+        Plan::of(project, &parts, span, whole, (part_of(cursor, project), beat_of(cursor.tick)), map)
     };
     let plan = match plan {
         Ok(plan) => plan,
@@ -419,8 +409,8 @@ pub(super) fn on_time(sh: &Shared, acting: &Acting, region: Region, native: &Nat
     {
         let mut states = sh.view_state.borrow_mut();
         let marks = states.marks_mut();
-        marks.set(native.nest, AutoName::ChangeStart, AutoPlace { beat: c0, part: at.part });
-        marks.set(native.nest, AutoName::ChangeEnd, AutoPlace { beat: c1, part: at.part });
+        marks.set(map.nest, AutoName::ChangeStart, AutoPlace { beat: c0, part: at.part });
+        marks.set(map.nest, AutoName::ChangeEnd, AutoPlace { beat: c1, part: at.part });
     }
     let taken = {
         let mut session = sh.session.borrow_mut();
@@ -428,7 +418,7 @@ pub(super) fn on_time(sh: &Shared, acting: &Acting, region: Region, native: &Nat
             session.doc.undo_label(None);
             session.doc.undo_label(binding.desc.clone());
         }
-        take_time(&mut session, &plan, builtin.removes(), native.ripple).map(|taken| (taken, plan.skipped(&session.doc.project).collect::<Vec<_>>()))
+        take_time(&mut session, &plan, builtin.removes(), shape.native.ripple).map(|taken| (taken, plan.skipped(&session.doc.project).collect::<Vec<_>>()))
     };
     let (taken, skipped) = match taken {
         Ok(taken) => taken,
@@ -480,11 +470,12 @@ fn change_to_clip(sh: &Shared, mut at: Cursor, plan: &Plan, name: Option<String>
 pub(crate) fn edit(sh: &Shared, edit: Edit, binding: &Binding, typing: &Typing, key: &str) -> Option<Vec<Done>> {
     let seat = sh.view_state.borrow().seat();
     let cursor = sh.view_state.borrow().cursor();
-    let native = sh.keymap.borrow().seats.native(seat).cloned()?;
+    let shape = super::keymap::shape(sh, seat)?;
+    let map = &shape.map;
     let row = {
         let session = sh.session.borrow();
         let part = part_of(cursor, &session.doc.project)?;
-        let index = native.rows.iter().position(|&row| row == part)?;
+        let index = map.parts.iter().position(|&row| row == part)?;
         u32::try_from(index + 1).ok()?
     };
     let keys = typing.keys_typed(key);
@@ -493,22 +484,22 @@ pub(crate) fn edit(sh: &Shared, edit: Edit, binding: &Binding, typing: &Typing, 
             let (region, off) = {
                 let session = sh.session.borrow();
                 let project = &session.doc.project;
-                (object_region(Object::Clip, cursor, row, project, &native.places), off_block(project, &native, cursor))
+                (object_region(Object::Clip, cursor, row, project, map), off_block(project, map, cursor))
             };
             let acting = Acting { builtin: Operator::Delete, binding, register: typing.register.as_deref(), keys };
             match (region, off) {
-                (Some(region), _) => Some(vec![on_time(sh, &acting, region, &native, cursor)]),
+                (Some(region), _) => Some(vec![on_time(sh, &acting, region, &shape, cursor)]),
                 (None, off) => Some(off.map(|text| said(text, Level::Warn)).into_iter().collect()),
             }
         }
-        Edit::Paste | Edit::PasteBefore => Some(paste(sh, edit == Edit::PasteBefore, binding, typing, keys, &native, cursor)),
+        Edit::Paste | Edit::PasteBefore => Some(paste(sh, edit == Edit::PasteBefore, binding, typing, keys, &shape, cursor)),
     }
 }
 
 /// `p` and `P` in the kernel: the paste of the register that `"` named,
 /// as many times as the count. One undo step that the description of
 /// `binding` names, and the change that `.` does again.
-fn paste(sh: &Shared, before: bool, binding: &Binding, typing: &Typing, keys: Vec<String>, native: &Native, cursor: Cursor) -> Vec<Done> {
+fn paste(sh: &Shared, before: bool, binding: &Binding, typing: &Typing, keys: Vec<String>, shape: &Shape, cursor: Cursor) -> Vec<Done> {
     let seat = sh.view_state.borrow().seat();
     let (value, last) = {
         let mut keymap = sh.keymap.borrow_mut();
@@ -518,14 +509,11 @@ fn paste(sh: &Shared, before: bool, binding: &Binding, typing: &Typing, keys: Ve
     let pasted = {
         let mut session = sh.session.borrow_mut();
         let place = PastePlace {
-            rows: &native.rows,
+            map: &shape.map,
             part: part_of(cursor, &session.doc.project),
             on_master: false,
             beat: beat_of(cursor.tick),
-            nest: native.nest.map(NestId),
-            ripple: native.ripple,
-            time: native.time,
-            places: &native.places,
+            ripple: shape.native.ripple,
             last,
         };
         session.doc.undo_label(None);
@@ -550,9 +538,6 @@ fn paste(sh: &Shared, before: bool, binding: &Binding, typing: &Typing, keys: Ve
         }
         if moved.is_some() && binding.joins.repeats == Repeat::Atom {
             keymap.seats.registers(seat).set_change(Change::Keys { keys });
-        }
-        if matches!(moved, Some(PasteMove::Part(_))) {
-            keymap.seats.give_to_lua(seat);
         }
     }
     let mut out: Vec<Done> = notices

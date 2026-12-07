@@ -309,17 +309,13 @@ end
 --- paste carries on where that one ended.
 function A.paste(value: Yanked, before?: boolean, count?: integer)
   local cursor = paw.cursor
-  local inside = paw.scope and paw.scope.nest()
-  local rows = paw.groups.rows()
+  local win = paw.scope and paw.scope.window()
   local spot: types.PasteSpot = {
-    rows = rows,
+    window = win and win.id or 0,
     part = not cursor.on_master() and cursor.part_id() or nil,
     on_master = cursor.on_master(),
     beat = cursor.beat,
-    nest = inside and inside.id,
     ripple = options.opt.ripple,
-    time = paw.time.window(),
-    places = cursor.places and cursor.places(rows) or {},
   }
   local pasted = api.arrange_paste(value as types.Meta, before or false, count or 1, spot)
   if pasted.part then

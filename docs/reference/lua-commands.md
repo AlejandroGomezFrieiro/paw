@@ -129,8 +129,8 @@ When more than one mapping has the typed keys, paw picks one in this order:
 
 A key that you map to the name of one of these commands, as in `paw.keymap.set("<C-n>", "cursor.down")`, runs in the kernel with no Lua when all of these are true:
 
-- The arrange view is alone on the screen and has the keyboard.
-- No part is folded, no lane is open and no bound of time is set.
+- The arrange view has the keyboard, in any window.
+- No closed fold of time or of a block is in the window, and no bound of time is set. Closed groups, closed folds of parts, open lanes and parts open in place under their return row are fine.
 - No other key waits in Lua.
 
 Else the key runs in Lua, as before. A key that you map to a function always runs in Lua, also when the function calls `paw.action.run`.

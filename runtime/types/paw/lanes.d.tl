@@ -5,12 +5,7 @@ local type types = require("paw.types")
 local type contracts = require("paw.contracts")
 local type PartRef = integer | contracts.PartHandle
 local type LaneRef = integer | types.Lane
-local record Row
-  part: integer
-  source: integer
-  take: integer
-  lane: integer
-end
+local type Row = types.MapRow
 local record Changed
 end
 local record M

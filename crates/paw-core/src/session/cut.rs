@@ -18,7 +18,7 @@ use super::Session;
 use super::clip_time::{ClipTime, EPS, Moved};
 use super::document::controls::owner_places;
 use super::snapshot::Fields;
-use super::window_time::WindowTime;
+use crate::rows::WindowTime;
 use crate::model::{Clip, ClipContent, Control, Id, Note};
 
 /// A clip as a cut reads it: the clip, its view as `clip_get` gives it,
