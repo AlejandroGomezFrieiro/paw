@@ -81,6 +81,8 @@ local record M
   --- sets it to where the cursor lands.
   want: integer
   set_tick: function(at: integer)
+  --- `set_tick` for a motion that only moves the cursor: the frame draws
+  --- the move alone, not the whole screen.
   move_tick: function(at: integer)
   lens: function(): integer
   over: function(old: number, new: number): number

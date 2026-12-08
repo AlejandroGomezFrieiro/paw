@@ -12,6 +12,8 @@ pub(crate) use audio_watch::{AudioWatch, COUNTERS as AUDIO_COUNTERS};
 mod reactor;
 #[cfg(test)]
 mod turn_tests;
+#[cfg(test)]
+mod window_tests;
 #[cfg(all(test, not(feature = "native")))]
 mod not_native_tests;
 

@@ -15,12 +15,27 @@ local function song()
 end
 
 test("a move of the cursor alone draws its frame with no whole frame of Lua", function()
-  for _, keys in ipairs({ "j", "k", "w", "b", "G", "gg", "l", "h", "3l", "e", "0", "$", "^" }) do
+  local rows = { "j", "k", "w", "b", "G", "gg", "l", "h", "3l", "e", "0", "$", "^" }
+  rows[#rows + 1] = { "dd", "j" }
+  rows[#rows + 1] = { "ddku", "j" }
+  rows[#rows + 1] = { "play", "j" }
+  rows[#rows + 1] = { "play", "l" }
+  for _, row in ipairs(rows) do
+    local first, keys = "", row
+    if type(row) == "table" then
+      first, keys = row[1], row[2]
+    end
     song()
-    T.input({})
+    if first == "play" then
+      paw.transport.play()
+      T.after(paw.transport.stop)
+    else
+      T.input(first)
+    end
     local before = api.ui_frames().moved
     local calls = T.input(keys)
-    eq({ calls.render, api.ui_frames().moved - before }, { 0, 1 }, keys .. ": no whole frame, one frame of the move")
+    local what = first .. keys .. ": no whole frame, one frame of the move"
+    eq({ calls.render, api.ui_frames().moved - before }, { 0, 1 }, what)
   end
 end)
 

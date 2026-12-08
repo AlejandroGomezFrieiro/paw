@@ -1935,9 +1935,8 @@ local function draw_ruler(self: Arrange, F: Frame)
     end
     return false
   end
-  local comp = paw.ruler.compose(L.places, ctx, tw)
-  self.geometry.ruler = comp
-  paint_ruler(F, comp)
+  self.geometry.ruler = paw.ruler.compose(L.places, ctx, tw)
+  paint_ruler(F, self.geometry.ruler)
   draw_bands(F)
 end
 
@@ -2824,6 +2823,21 @@ function view:operator_shown(): boolean
   return paw.lanes.any_open()
 end
 
+--- Whether the window of `F` can draw a move of the cursor alone on its
+--- cells: the kernel paints its rows, its layout has no lanes or own
+--- heights, no scope, fold or layer changes what a row shows, the mode is
+--- normal, and the cursor is on a part row.
+local function moves_alone(self: Arrange, F: Frame): boolean
+  return F.kernel_band
+    and F.L.simple
+    and not paw.scope.span()
+    and #paw.folds.time_spans() == 0
+    and #paw.folds.blocks() == 0
+    and not layered(self)
+    and paw.keymap.mode == "n"
+    and not (paw.cursor.lane_id() or paw.cursor.take() or paw.cursor.source())
+end
+
 function view:render(buf: Buf, ctx: contracts.RenderContext)
   local w, h = buf.width, buf.height
   local zoom = paw.opt.zoom
@@ -2906,8 +2920,7 @@ function view:render(buf: Buf, ctx: contracts.RenderContext)
   else
     draw_playhead(self, F)
   end
-  local plain = L.simple and not scope_from and #spans == 0 and #paw.folds.blocks() == 0 and not layered(self)
-  self.moves = F.kernel_band and plain and not paw.opt.relativebar and F or nil
+  self.moves = moves_alone(self, F) and F or nil
 end
 
 --- Draw a move of the cursor alone on the frame drawn last
@@ -2920,10 +2933,7 @@ function view:moved(buf: Buf, ctx: contracts.RenderContext): boolean
   local F = self.moves
   self.moves = nil
   local win = ctx.win and ctx.win.id
-  if not F or F.buf ~= buf or F.window ~= win or paw.keymap.mode ~= "n" then
-    return false
-  end
-  if paw.cursor.lane_id() or paw.cursor.take() or paw.cursor.source() then
+  if not F or F.buf ~= buf or F.window ~= win or not moves_alone(self, F) then
     return false
   end
   local L = F.L
@@ -2941,6 +2951,8 @@ function view:moved(buf: Buf, ctx: contracts.RenderContext): boolean
     return false
   end
   self.seen_index = index
+  L.time.cursor = F.cursor_beat
+  self.geometry.ruler = paw.ruler.compose(L.places, L.time, L.tw)
   paint_ruler(F, self.geometry.ruler)
   local cw = L.column.width
   if cw > 0 then

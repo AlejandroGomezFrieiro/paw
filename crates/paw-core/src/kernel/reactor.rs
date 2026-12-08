@@ -103,6 +103,11 @@ impl Desk {
         }
     }
 
+    /// The frame that the terminal of `client` was shown last.
+    pub(crate) fn shown(&self, client: ClientId) -> Option<&Grid> {
+        self.kept.get(&client).map(|kept| &kept.grid)
+    }
+
     /// The next frame of the terminal of `client` writes each cell again.
     pub(crate) fn repaint(&mut self, client: ClientId) {
         if let Some((_, frontend)) = self.frontends.iter_mut().find(|(id, _)| *id == client) {

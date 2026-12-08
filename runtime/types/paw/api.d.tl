@@ -664,6 +664,7 @@ local record api
    ui_redraw_live: function()
    ui_redraws: function(): integer
    ui_repaint: function()
+   ui_screen_snapshot: function(): types.FrameSnapshot
    ui_seat: function(seat: integer)
    ui_size: function(): integer, integer
    ui_snapshot: function(width: integer, height: integer): {string}

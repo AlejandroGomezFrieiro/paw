@@ -1078,6 +1078,31 @@
     ],
     "type": "object"
   },
+  "ChosenNotes": {
+    "additionalProperties": false,
+    "description": "The notes of a selection of notes, by the id of their clip.",
+    "properties": {
+      "clip": {
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "notes": {
+        "description": "The ids of the notes.",
+        "items": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "type": "array"
+      }
+    },
+    "required": [
+      "clip",
+      "notes"
+    ],
+    "type": "object"
+  },
   "Clip": {
     "description": "`paw.api.clip_get(id)` and each entry of `clip_list`, without the notes.\nMIDI clips have `note_count`, `control_count` and the stamps, which\nchange when the notes or controls do; audio clips have `file` and how\nthey play it, and `edits`, the number of edits. What does not apply to\nits kind is left out.",
     "properties": {
@@ -7070,6 +7095,48 @@
     },
     "type": "object"
   },
+  "NoteRegion": {
+    "description": "A region of the roll, as `paw.keymap` gives it: pitches `r0` to `r1`\nand beats `c0` up to `c1` from the start of the first clip.",
+    "properties": {
+      "c0": {
+        "description": "The first beat.",
+        "format": "double",
+        "type": "number"
+      },
+      "c1": {
+        "description": "The beat after the last.",
+        "format": "double",
+        "type": "number"
+      },
+      "kind": {
+        "$ref": "#/$defs/NoteShape"
+      },
+      "r0": {
+        "default": null,
+        "description": "The lowest pitch, 0 when not given.",
+        "format": "double",
+        "type": [
+          "number",
+          "null"
+        ]
+      },
+      "r1": {
+        "default": null,
+        "description": "The highest pitch, 127 when not given: the top of a register.",
+        "format": "double",
+        "type": [
+          "number",
+          "null"
+        ]
+      }
+    },
+    "required": [
+      "kind",
+      "c0",
+      "c1"
+    ],
+    "type": "object"
+  },
   "NoteSelection": {
     "additionalProperties": false,
     "description": "The notes that a range of the Ex line holds: the MIDI clips of `clips`,\nor else of `parts` that play in the time of the range, only those of\n`only` when it is given, and in them the notes that start from `from`\nto before `to` (beats of the song) with a pitch from `low` to `high`.",
@@ -7148,6 +7215,26 @@
       }
     },
     "type": "object"
+  },
+  "NoteShape": {
+    "description": "The shape of a region of the roll.",
+    "oneOf": [
+      {
+        "const": "char",
+        "description": "A stretch of time at every pitch.",
+        "type": "string"
+      },
+      {
+        "const": "line",
+        "description": "Whole pitches.",
+        "type": "string"
+      },
+      {
+        "const": "block",
+        "description": "A stretch of time between two pitches.",
+        "type": "string"
+      }
+    ]
   },
   "NoteSpan": {
     "description": "What a range holds: the count of its notes, and the first and the last\nbeat of the song that one of them starts on.",
@@ -10280,6 +10367,42 @@
     ],
     "type": "string"
   },
+  "RollClip": {
+    "additionalProperties": false,
+    "description": "A clip that an edit of the roll reaches.",
+    "properties": {
+      "clip": {
+        "description": "The id of the clip.",
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "offset": {
+        "default": 0.0,
+        "description": "Beats from the start of the first clip of the edit to the start of\nthis one.",
+        "format": "double",
+        "type": "number"
+      },
+      "refusal": {
+        "default": null,
+        "description": "Why the clip refuses a change of its notes, if it does\n(`Clip:locked`).",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "shift": {
+        "default": 0,
+        "description": "The semitones above its stored pitches at which the roll shows and\nedits its notes (`Clip:shifted`).",
+        "format": "int32",
+        "type": "integer"
+      }
+    },
+    "required": [
+      "clip"
+    ],
+    "type": "object"
+  },
   "RollContext": {
     "description": "The context of a window of the roll.",
     "properties": {
@@ -10604,6 +10727,106 @@
     },
     "required": [
       "velocity"
+    ],
+    "type": "object"
+  },
+  "RollPasteSpot": {
+    "additionalProperties": false,
+    "description": "The cursor of a window of the roll and the clips that it edits, where\n`p` and `P` paste.",
+    "properties": {
+      "beat": {
+        "description": "The beat of the cursor, from the start of the active clip.",
+        "format": "double",
+        "type": "number"
+      },
+      "clips": {
+        "description": "The clips that the roll edits, the active clip first\n(`paw.roll_clips.portions`).",
+        "items": {
+          "$ref": "#/$defs/RollClip"
+        },
+        "type": "array"
+      },
+      "pitch": {
+        "description": "The pitch of the cursor.",
+        "format": "int32",
+        "type": "integer"
+      },
+      "step": {
+        "description": "The step of the note grid in beats: a clip grows by whole steps.",
+        "format": "double",
+        "type": "number"
+      }
+    },
+    "required": [
+      "clips",
+      "beat",
+      "pitch",
+      "step"
+    ],
+    "type": "object"
+  },
+  "RollPasted": {
+    "description": "What `p` or `P` in the roll did: its messages in order and the beat\nthat the cursor goes to; or `refused`, why a clip refused it.",
+    "properties": {
+      "beat": {
+        "format": "double",
+        "type": [
+          "number",
+          "null"
+        ]
+      },
+      "refused": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "said": {
+        "items": {
+          "$ref": "#/$defs/EditNotice"
+        },
+        "type": "array"
+      }
+    },
+    "required": [
+      "said"
+    ],
+    "type": "object"
+  },
+  "RollPut": {
+    "description": "What a paste of notes did: the beat where the pasted stretch ends (nil\nwhen nothing was pasted), the count of notes pasted and what it says;\nor `refused`, why a clip refused it.",
+    "properties": {
+      "finish": {
+        "format": "double",
+        "type": [
+          "number",
+          "null"
+        ]
+      },
+      "pasted": {
+        "format": "uint",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "refused": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "said": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/EditNotice"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      }
+    },
+    "required": [
+      "pasted"
     ],
     "type": "object"
   },

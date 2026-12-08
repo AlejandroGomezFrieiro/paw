@@ -100,6 +100,49 @@ test("frames: the frame of a move of the cursor alone is the frame drawn whole, 
   end
 end)
 
+--- A ruler row with a mark on the beat of the cursor, as an extension
+--- can give it.
+local function cursor_row()
+  paw.ruler.row("frames_cursor", {
+    after = "bars",
+    marks = function(ctx) return { { beat = ctx.cursor, label = "v" } } end,
+  })
+  T.after(function() paw.ruler.remove("frames_cursor") end)
+end
+
+test("frames: a move of the cursor on the frame on the screen is the frame drawn whole", function()
+  local cases = {
+    { "an edit", "ddj", 1 },
+    { "an undo", "ddkuj", 2 },
+    {
+      "the song plays",
+      "jl",
+      2,
+      function()
+        paw.transport.play()
+        T.after(paw.transport.stop)
+        T.advance(1500)
+      end,
+    },
+    { "a ruler row of the cursor", "lw", 2, cursor_row },
+  }
+  for _, case in ipairs(cases) do
+    local what, keys, moves, setup = case[1], case[2], case[3], case[4]
+    T.start({
+      parts = { { name = "A", clips = { { name = "a", start = 1, length = 3 } } }, { name = "B" }, { name = "C" } },
+    })
+    if setup then setup() end
+    local before = api.ui_frames().moved
+    T.input(keys)
+    eq(api.ui_frames().moved - before, moves, what .. ": the motions drew moves")
+    local screen = api.ui_screen_snapshot()
+    local w, h = api.ui_size()
+    local whole = api.ui_frame_snapshot(w, h)
+    eq(screen.live, whole.live, what .. ": the live parts of the frame")
+    rows_same(screen, whole, h, what .. " " .. keys)
+  end
+end)
+
 --- Count the draws of the playhead while a test runs: the part is drawn
 --- again only when it is not kept.
 local function count_playhead_draws()

@@ -338,13 +338,19 @@ fn snapshot(lua: &Lua, sh: &Shared, width: u16, height: u16, again: Again) -> ml
     if !drawn {
         return Ok(LuaValue::Nil);
     }
-    let (text, cells) = snapshot_rows(&grid);
+    let out = snapshot_table(lua, &grid)?;
+    sh.screen.snapshot.replace(Some(grid));
+    Ok(LuaValue::Table(out))
+}
+
+/// The rows of `grid` as a `types.FrameSnapshot`.
+fn snapshot_table(lua: &Lua, grid: &Grid) -> mlua::Result<Table> {
+    let (text, cells) = snapshot_rows(grid);
     let out = lua.create_table()?;
     out.set("text", text)?;
     out.set("cells", cells)?;
     out.set("live", grid.live.len())?;
-    sh.screen.snapshot.replace(Some(grid));
-    Ok(LuaValue::Table(out))
+    Ok(out)
 }
 
 #[expect(clippy::too_many_lines, reason = "one registration for each Lua function of the table, in a list")]
@@ -677,6 +683,14 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
         // @return types.FrameSnapshot
         fn ui_frame_snapshot(lua, sh, (width, height, live) => (u16, u16, Option<bool>)) {
             snapshot(lua, &sh, width, height, if live.unwrap_or(false) { Again::Live } else { Again::Whole })
+        }
+        // The frame that the terminal of the seat with the keys was shown
+        // last, as the loop drew it, for tests: as `ui_frame_snapshot`
+        // gives a frame drawn off screen. Nil before the first frame.
+        // @return types.FrameSnapshot
+        fn ui_screen_snapshot(lua, sh, () => ()) {
+            let desk = sh.desk.borrow();
+            desk.shown(sh.screen.seat.get()).map(|grid| snapshot_table(lua, grid)).transpose()
         }
         // The frame of a move of the cursor alone, drawn off screen on the
         // frame that `ui_frame_snapshot` drew last, for tests: as

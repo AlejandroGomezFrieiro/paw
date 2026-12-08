@@ -2241,7 +2241,6 @@ function M.dispatch(key: string)
     M.screen_kept = true
     api.ui_redraw_line()
   elseif M.screen_moved and not api.ui_whole_asked() then
-    -- A key that only moved the cursor: the move alone.
     api.ui_moved()
   elseif not M.screen_kept then
     -- Unless a prompt drew only its line (`paw.views.cmdline`), all of it.
