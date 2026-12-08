@@ -2181,18 +2181,24 @@ local function kernel_rows(self: Arrange, F: Frame, cursor_clip: integer, chosen
   if not (self.kernel_paints and F.window) or paw.ui.scene_drawing then
     return false
   end
-  if F.cursor_lane or F.cursor_take or F.cursor_source then
-    self.kernel_declined = "the cursor on a lane, a take or a source"
+  local ranges = visual_ranges()
+  if (F.cursor_take or F.cursor_source) or (F.cursor_lane and #ranges > 0) then
+    self.kernel_declined = "the cursor on a take or a source, or a range of time on a lane"
+    return false
+  end
+  local chosen_set = selections.get()
+  if chosen_set and chosen_set.kind == "point" then
+    self.kernel_declined = "points of a lane chosen"
     return false
   end
   local L = F.L
   local rows: {types.WindowRow} = {}
   for i, row in ipairs(L.rows) do
-    if row.kind ~= "part" then
-      self.kernel_declined = "a row of a lane, a take or a closing line"
+    if row.kind ~= "part" and row.kind ~= "lane" then
+      self.kernel_declined = "a row of a take, a clip lane or a closing line"
       return false
     end
-    rows[i] = {part = row.id, index = row.index, y = row.y, h = row.h}
+    rows[i] = {part = row.id, index = row.index, y = row.y, h = row.h, lane = row.lane and row.lane.id}
   end
   local master_id = songmaster.id()
   local set: {types.ChosenClip} = {}
@@ -2227,7 +2233,10 @@ local function kernel_rows(self: Arrange, F: Frame, cursor_clip: integer, chosen
       layers = layered(self),
       master_colour = paw.theme.palette.dim,
       cursor = cursor,
-      ranges = visual_ranges(),
+      ranges = ranges,
+      cursor_lane = F.cursor_lane,
+      cursor_beat = F.song_beat,
+      curve = draw.curve_glyphs() as types.CurveGlyphs,
     },
     paw.ui.live_drawing()
   )
@@ -2824,18 +2833,34 @@ function view:operator_shown(): boolean
 end
 
 --- Whether the window of `F` can draw a move of the cursor alone on its
---- cells: the kernel paints its rows, its layout has no lanes or own
---- heights, no scope, fold or layer changes what a row shows, the mode is
---- normal, and the cursor is on a part row.
+--- cells: the kernel paints its rows, no scope, fold or layer changes what
+--- a row shows, and the mode is normal.
 local function moves_alone(self: Arrange, F: Frame): boolean
   return F.kernel_band
-    and F.L.simple
     and not paw.scope.span()
     and #paw.folds.time_spans() == 0
     and #paw.folds.blocks() == 0
     and not layered(self)
     and paw.keymap.mode == "n"
-    and not (paw.cursor.lane_id() or paw.cursor.take() or paw.cursor.source())
+end
+
+--- Whether the rows of the window stay where the last whole frame put
+--- them with the cursor where it is now: the row of the cursor is in view
+--- and the window does not scroll down or up.
+local function rows_stay(self: Arrange, F: Frame): boolean
+  local L = F.L
+  if L.simple then
+    local index = paw.cursor.row() or 1
+    local fit = math.max(1, math.max(1, L.master.y - L.ruler_rows) // L.th)
+    if index < self.top or index >= self.top + fit then
+      return false
+    end
+    self.seen_index = index
+    return true
+  end
+  local top = self.top
+  local rows = self:rows_with_lanes(L.parts, L.th, L.ruler_rows, L.master.y - L.ruler_rows, paw.cursor.row() or 1)
+  return self.top == top and #rows == #L.rows
 end
 
 function view:render(buf: Buf, ctx: contracts.RenderContext)
@@ -2937,20 +2962,18 @@ function view:moved(buf: Buf, ctx: contracts.RenderContext): boolean
     return false
   end
   local L = F.L
-  local index = paw.cursor.row() or 1
-  local fit = math.max(1, math.max(1, L.master.y - L.ruler_rows) // L.th)
-  if index < self.top or index >= self.top + fit then
+  if not rows_stay(self, F) then
     return false
   end
   F.t = paw.ui.transport()
   F.cursor_part, F.song_beat = paw.cursor.part_id(), paw.cursor.beat
+  F.cursor_lane, F.cursor_take, F.cursor_source = paw.cursor.lane_id(), paw.cursor.take(), paw.cursor.source()
   F.cursor_beat = paw.scope.cursor_beat(ctx.win)
   local scroll = self.scroll
   follow(self, F, ctx.follower)
   if self.scroll ~= scroll then
     return false
   end
-  self.seen_index = index
   L.time.cursor = F.cursor_beat
   self.geometry.ruler = paw.ruler.compose(L.places, L.time, L.tw)
   paint_ruler(F, self.geometry.ruler)
@@ -2960,7 +2983,7 @@ function view:moved(buf: Buf, ctx: contracts.RenderContext): boolean
     for _, row in ipairs(L.rows) do
       blank(column, 0, row.y, cw, row.h, "PartHeader")
     end
-    self:draw_column(column, L, F.cursor_part, nil, nil)
+    self:draw_column(column, L, F.cursor_part, F.cursor_lane, F.cursor_take)
   end
   local cursor: types.CursorCell
   if F.cursor_beat then
@@ -2969,7 +2992,16 @@ function view:moved(buf: Buf, ctx: contracts.RenderContext): boolean
   end
   local clip = paw.cursor.clip()
   local painted = api.arrange_moved(
-    F.window, {cursor = cursor, cursor_part = F.cursor_part, cursor_clip = clip and clip.id}
+    F.window,
+    {
+      cursor = cursor,
+      cursor_part = F.cursor_part,
+      cursor_clip = clip and clip.id,
+      cursor_lane = F.cursor_lane,
+      cursor_take = F.cursor_take,
+      cursor_source = F.cursor_source,
+      cursor_beat = F.song_beat,
+    }
   )
   if painted.declined then
     return false

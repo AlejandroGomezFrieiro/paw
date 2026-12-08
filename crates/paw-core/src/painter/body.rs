@@ -14,6 +14,7 @@ use rustc_hash::FxHasher;
 
 use super::canvas::{Area, Canvas};
 use super::clip::{self, ClipBox, Content, EPS, Repeat, Timed};
+use super::rows::CurveGlyphs;
 use super::time::TimeAxis;
 use super::{Decline, KEEP, Look, Place, RowPainter, Sources, colour_of, hue};
 use crate::model::{Clip, ClipContent, ControlKind, Id, Part, Target, Timebase};
@@ -38,6 +39,8 @@ pub(crate) struct BodyRow {
     pub height: u16,
     pub selected: bool,
     pub in_place: bool,
+    /// The curve lanes of the part are rows of the window.
+    pub lanes_open: bool,
 }
 
 /// What the rows of one window share: the time axis and the columns of
@@ -55,6 +58,8 @@ pub(crate) struct Timeline<'a> {
     pub chosen: &'a HashMap<Id, Member>,
     pub recording: bool,
     pub pixels: bool,
+    /// How the curves of the window are drawn.
+    pub curve: CurveGlyphs,
 }
 
 impl Timeline<'_> {
@@ -148,9 +153,9 @@ fn check(clip: &Clip) -> Result<(), Decline> {
 
 /// Whether the timeline of `part` draws its volume curve: on the row of
 /// the cursor's part, two lines tall at least, with a lane of the volume
-/// with points.
+/// with points, when its lanes are not rows of the window.
 fn draws_curve(part: &Part, row: &BodyRow) -> bool {
-    row.selected && row.height >= 2 && part.curve_lanes().any(|lane| !lane.points.is_empty() && part.lane_target(lane.id) == Some(Target::Volume))
+    row.selected && !row.lanes_open && row.height >= 2 && part.curve_lanes().any(|lane| !lane.points.is_empty() && part.lane_target(lane.id) == Some(Target::Volume))
 }
 
 /// The cells of the timeline of a row, and the columns from and up to
@@ -277,7 +282,7 @@ fn draw(row: &BodyRow, timeline: &Timeline, session: &mut Session, sources: &Sou
     let lane = if row.selected { hue("lane_sel", &colour) } else { "Lane".to_owned() };
     let area = Area::of(&cells);
     let mut canvas = Canvas { cells: &mut cells, styles: sources.styles };
-    ground(&mut canvas, area, timeline, look, &lane);
+    ground(&mut canvas, area, timeline, timeline.looped, look, &lane);
     for (clip_box, _) in &boxes {
         clip_box.paint(&mut canvas, area, look);
     }
@@ -287,11 +292,11 @@ fn draw(row: &BodyRow, timeline: &Timeline, session: &mut Session, sources: &Sou
 }
 
 /// The ground of a row (the role `beats`) in the style `lane`: the loop
-/// shaded, a line on each bar, and on each beat from four columns a beat.
-fn ground(canvas: &mut Canvas, area: Area, timeline: &Timeline, look: &Look, lane: &str) {
+/// `looped` shaded, a line on each bar, and on each beat from four columns a beat.
+pub(super) fn ground(canvas: &mut Canvas, area: Area, timeline: &Timeline, looped: Option<(f64, f64)>, look: &Look, lane: &str) {
     let (axis, h) = (timeline.axis, area.clip.h);
     canvas.fill(area, 0, 0, area.w, h, lane);
-    if let Some((from, to)) = timeline.looped {
+    if let Some((from, to)) = looped {
         let (x0, x1) = (axis.x_of(from).max(0), axis.x_of(to).min(area.w));
         if x1 > x0 {
             canvas.paint(area, Rect { x: x0, y: 0, w: x1 - x0, h }, None, "LaneLoop");
@@ -310,7 +315,7 @@ fn ground(canvas: &mut Canvas, area: Area, timeline: &Timeline, look: &Look, lan
 
 /// Outside the scope of the window: the cells before it shaded, those
 /// after it blank, and a line where it ends.
-fn scope_edges(canvas: &mut Canvas, area: Area, timeline: &Timeline, look: &Look) {
+pub(super) fn scope_edges(canvas: &mut Canvas, area: Area, timeline: &Timeline, look: &Look) {
     let Some((from, to)) = timeline.scope else {
         return;
     };

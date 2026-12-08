@@ -126,10 +126,11 @@ fn paint_bodies(painter: &mut RowPainter, session: &mut Session, window: WindowI
         chosen: &frame.chosen,
         recording: false,
         pixels: false,
+        curve: CurveGlyphs::Sextant,
     };
     let before = painter.bodies_drawn;
     for part in parts {
-        let row = BodyRow { window, part: *part, height: 3, selected: false, in_place: false };
+        let row = BodyRow { window, part: *part, height: 3, selected: false, in_place: false, lanes_open: false };
         painter.body(row, &timeline, session, &sources).expect("a row that the painter draws");
     }
     painter.bodies_drawn - before
@@ -251,10 +252,11 @@ fn declined(session: &mut Session, shown: &Shown) -> Option<Decline> {
         chosen: &chosen,
         recording: false,
         pixels: false,
+        curve: CurveGlyphs::Sextant,
     };
-    let rows: Vec<PlacedRow> = shown.map.parts.iter().zip(0..).map(|(&part, i)| PlacedRow { part, y: i * 3, h: 3 }).collect();
-    let master = shown.map.master.map(|part| PlacedRow { part, y: 6, h: 3 });
-    let paint = WindowPaint { window: 1, rows: &rows, master, head_width: 20, cursor_part: None };
+    let rows: Vec<PlacedRow> = shown.map.parts.iter().zip(0..).map(|(&part, i)| PlacedRow { part, kind: RowKind::Part, y: i * 3, h: 3 }).collect();
+    let master = shown.map.master.map(|part| PlacedRow { part, kind: RowKind::Part, y: 6, h: 3 });
+    let paint = WindowPaint { window: 1, rows: &rows, master, head_width: 20, cursor_part: None, cursor_row: RowKind::Part, cursor_beat: 0.0, open_lanes: &[] };
     RowPainter::default().window(&paint, &timeline, session, &sources).err()
 }
 
@@ -266,7 +268,7 @@ fn the_painter_declines_a_window_by_the_first_row_that_it_cannot_draw() {
     let cases: [(&str, Shows, Decline); 11] = [
         ("a head of an extension", |_, shown| shown.facts.other_heads = true, Decline::Head),
         ("a layer of an extension", |_, shown| shown.facts.layers = true, Decline::Layers),
-        ("a lane row", |_, shown| shown.map.rows.push(Row { part: shown.bass, kind: RowKind::Lane { lane: 1 } }), Decline::LaneRow),
+        ("a clip lane row", |_, shown| shown.map.rows.push(Row { part: shown.bass, kind: RowKind::Source { lane: 1 } }), Decline::LaneRow),
         ("a subproject", |_, shown| shown.map.nest = Some(1), Decline::Nested),
         ("a row open in place", |_, shown| shown.map.places.push(InPlace::default()), Decline::InPlace),
         (

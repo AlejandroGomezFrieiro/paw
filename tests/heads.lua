@@ -204,15 +204,22 @@ end)
 --- copy, a looped clip, a muted clip, a name too long, and the moves of a
 --- controller. Audio: a sound that starts loud after a silence and fades.
 --- Vox: a clip with takes and a warp marker, a clip whose file is gone,
---- and a clip that follows the tempo. Then an empty part. The playhead is
---- far after the view. Gives the parts by name.
+--- and a clip that follows the tempo. Then an empty part, and a part with
+--- a curve of its volume and a lane of its pan that is off. The playhead
+--- is far after the view. Gives the parts and the two lanes by name.
 local function timeline_song()
   fresh()
   paw.cmd("view.only")
   local parts = {}
-  for _, name in ipairs({ "Notes", "Audio", "Vox", "Empty" }) do
+  for _, name in ipairs({ "Notes", "Audio", "Vox", "Empty", "Auto" }) do
     parts[name] = paw.add_part({ name = name })
   end
+  parts.volume = paw.api.lane_add(parts.Auto.id, {
+    target = "volume",
+    points = { { 0, -6 }, { 4, 0 }, { 8, -40 }, { 12, 3 }, { 30, -12 } },
+  })
+  parts.pan = paw.api.lane_add(parts.Auto.id, { target = "pan" })
+  paw.api.lane_set(parts.pan, { enabled = false })
   local notes = parts.Notes
   local chord = {}
   for i, pitch in ipairs({ 60, 64, 67, 72, 62 }) do
@@ -277,6 +284,8 @@ end
 local function timeline_case(case, parts)
   paw.opt.part_height, paw.opt.zoom, paw.opt.ascii = case.height, case.zoom, case.ascii == true
   paw.opt.wave_scale = case.db and "db" or "linear"
+  paw.opt.curve_glyphs = case.curve or "sextant"
+  paw.lanes.open(parts.Auto, case.lanes == true)
   paw.transport.loop_enabled = case.loop ~= nil
   if case.loop then
     paw.transport.loop_start, paw.transport.loop_end = case.loop[1], case.loop[2]
@@ -299,7 +308,7 @@ local function timeline_case(case, parts)
   end
   T.keys("<Esc><Esc>")
   local cursor = case.cursor or { "Empty", 0 }
-  paw.cursor.set_part(parts[cursor[1]])
+  paw.cursor.set_part(parts[cursor[1]], cursor.lane and parts[cursor.lane])
   paw.cursor.set_beat(cursor[2])
   if case.chosen then paw.commands.exec("select clip[name^=" .. case.chosen .. "]") end
   if case.visual then T.keys(case.visual) end
@@ -320,6 +329,7 @@ test("the painter of the kernel draws the timelines of a window as the view draw
   T.after(function()
     paw.scope.widen(true)
     paw.transport.loop_enabled = false
+    paw.lanes.open(parts.Auto, false)
     paw.ui.views:get("arrange").kernel_paints = true
   end)
   -- Each row names a change of the painter that fails it.
@@ -356,11 +366,35 @@ test("the painter of the kernel draws the timelines of a window as the view draw
     -- off, the edges of the scope under a range
     { width = 120, height = 3, zoom = 2, cursor = { "Notes", 2 }, visual = "Vj" },
     { width = 120, height = 3, zoom = 3, scope = { 3, 14 }, cursor = { "Audio", 12 }, visual = "vllllj" },
+    -- the rows of curve lanes: a row of each in a wrong place, the curve
+    -- one step off (`steps_of`), a point at the wrong end, the value of a
+    -- lane with no points not the pan of its part, `bypass` as `read`
+    { width = 120, height = 3, zoom = 2, lanes = true },
+    -- the bits of the dots of braille, the three steps of a row of lines
+    { width = 120, height = 3, zoom = 3, lanes = true, curve = "braille" },
+    { width = 100, height = 2, zoom = 1.5, lanes = true, ascii = true },
+    -- the cursor on a lane, its value at the cursor, the scope over it
+    { width = 120, height = 3, zoom = 2, lanes = true, cursor = { "Auto", 4, lane = "volume" }, scope = { 3, 14 } },
+    -- no curve on the row of the part when its lanes are rows; the
+    -- playhead over a lane not shaded on each of its lines
+    { width = 120, height = 3, zoom = 2, lanes = true, cursor = { "Auto", 6 }, playhead = 5 },
   }
   for _, case in ipairs(cases) do
     local what = string.format("%d columns, %d rows, zoom %g", case.width, case.height, case.zoom)
     if case.playhead then what = what .. ", the playhead at " .. case.playhead end
-    for _, key in ipairs({ "scroll", "ascii", "loop", "cursor", "chosen", "scope", "db", "meter", "visual" }) do
+    for _, key in ipairs({
+      "scroll",
+      "ascii",
+      "loop",
+      "cursor",
+      "chosen",
+      "scope",
+      "db",
+      "meter",
+      "visual",
+      "lanes",
+      "curve",
+    }) do
       if case[key] then what = what .. ", " .. key end
     end
     timeline_case(case, parts)

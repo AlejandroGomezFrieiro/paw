@@ -105,6 +105,13 @@ local record schema
     "program"
   end
 
+  --- How a curve is drawn in cells (`paw.draw.curve_glyphs`).
+  enum CurveGlyphs
+    "sextant"
+    "braille"
+    "line"
+  end
+
   --- Whether a device runs, and why not.
   enum DeviceStatus
     "running"
@@ -2239,12 +2246,16 @@ local record schema
   end
 
   --- Where the cursor is after a move of the cursor alone
-  --- (`paw.api.arrange_moved`): its cell, its part and its clip, as the
-  --- fields of the same names of [`PaintWindow`].
+  --- (`paw.api.arrange_moved`): its cell, its part, its clip, its lane and
+  --- its beat, as the fields of the same names of [`PaintWindow`].
   record MovedCursor
     cursor: CursorCell
+    cursor_beat: number
     cursor_clip: integer
+    cursor_lane: integer
     cursor_part: integer
+    cursor_source: integer
+    cursor_take: integer
   end
 
   --- A row of a view that a name matches: a part's name (no `start`), or the
@@ -2601,10 +2612,20 @@ local record schema
     column: integer
     --- The cell of the cursor, on the row of the part of the cursor.
     cursor: CursorCell
+    --- The beat of the cursor in the song, where the head of a curve lane
+    --- reads its value.
+    cursor_beat: number
     --- The clip that the cursor is on.
     cursor_clip: integer
+    --- The curve lane, the clip lane or the take lane (from 1) of the
+    --- part of the cursor that the cursor is on, if any.
+    cursor_lane: integer
     --- The part that the cursor is on.
     cursor_part: integer
+    cursor_source: integer
+    cursor_take: integer
+    --- How the curves of the window are drawn (`paw.draw.curve_glyphs`).
+    curve: CurveGlyphs
     --- The columns of the heads, from the stripe up to the rule.
     heads: integer
     --- An extension draws a layer over the window.
@@ -4253,12 +4274,17 @@ local record schema
     level: integer
   end
 
-  --- A row of a window: its part, its number in the scope, its first line
-  --- and its lines.
+  --- A row of a window: its part, its number in the scope, its first line,
+  --- its lines, and the lane of the part that it shows.
   record WindowRow
     h: integer
     index: integer
+    --- The curve lane, the clip lane or the take lane (from 1) of the part
+    --- that the row shows: none for the row of the part itself.
+    lane: integer
     part: integer
+    source: integer
+    take: integer
     y: integer
   end
 
@@ -4305,6 +4331,7 @@ local record schema
     type ColumnAlign = ColumnAlign
     type ColumnWidget = ColumnWidget
     type ControlType = ControlType
+    type CurveGlyphs = CurveGlyphs
     type DeviceStatus = DeviceStatus
     type EditorState = EditorState
     type Gesture = Gesture

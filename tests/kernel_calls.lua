@@ -20,15 +20,24 @@ test("a move of the cursor alone draws its frame with no whole frame of Lua", fu
   rows[#rows + 1] = { "ddku", "j" }
   rows[#rows + 1] = { "play", "j" }
   rows[#rows + 1] = { "play", "l" }
+  rows[#rows + 1] = { "lanes", "j" }
+  rows[#rows + 1] = { "lanes j", "j" }
+  rows[#rows + 1] = { "lanes jj", "k" }
+  rows[#rows + 1] = { "lanes j", "w" }
   for _, row in ipairs(rows) do
     local first, keys = "", row
     if type(row) == "table" then
       first, keys = row[1], row[2]
     end
-    song()
+    local parts = song()
     if first == "play" then
       paw.transport.play()
       T.after(paw.transport.stop)
+    elseif first:find("^lanes") then
+      api.lane_add(parts[1].id, { target = "volume", points = { { 0, -6 }, { 8, 0 } } })
+      api.lane_add(parts[1].id, { target = "pan" })
+      paw.lanes.open(parts[1].id, true)
+      T.input(first:match("^lanes (.*)") or "<Esc>")
     else
       T.input(first)
     end

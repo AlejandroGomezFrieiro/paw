@@ -10,7 +10,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::grid::{KernelPart, Rect, Style};
 use crate::model::Id;
-use crate::painter::{Crossed, Decline, Fill, Gesture, HuePalette, Look, hue_groups, LiveOverlay, Meter, MeterGlyphs, Playhead, Member, PaintedRow, PlacedRow, Sources, TimeAxis, Timeline, WindowFacts, WindowPaint, row_colours, window_decline};
+use crate::painter::{CurveGlyphs, Crossed, Decline, Fill, Gesture, HuePalette, Look, hue_groups, LiveOverlay, Meter, MeterGlyphs, Playhead, Member, PaintedRow, PlacedRow, Sources, TimeAxis, Timeline, WindowFacts, WindowPaint, row_colours, window_decline};
+use crate::rows::RowKind;
 use crate::view_state::WindowId;
 
 use super::Shared;
@@ -66,11 +67,38 @@ pub(crate) struct PaintWindow {
     /// The ranges of visual mode.
     #[serde(default)]
     ranges: Vec<Range>,
+    /// The curve lane, the clip lane or the take lane (from 1) of the
+    /// part of the cursor that the cursor is on, if any.
+    #[serde(default)]
+    cursor_lane: Option<Id>,
+    #[serde(default)]
+    cursor_source: Option<Id>,
+    #[serde(default)]
+    cursor_take: Option<u32>,
+    /// The beat of the cursor in the song, where the head of a curve lane
+    /// reads its value.
+    #[serde(default)]
+    cursor_beat: f64,
+    /// How the curves of the window are drawn (`paw.draw.curve_glyphs`).
+    #[serde(default)]
+    curve: CurveGlyphs,
+}
+
+impl PaintWindow {
+    /// What the row of the cursor shows of the part of the cursor.
+    fn cursor_row(&self) -> RowKind {
+        match (self.cursor_lane, self.cursor_source, self.cursor_take) {
+            (Some(lane), _, _) => RowKind::Lane { lane },
+            (_, Some(lane), _) => RowKind::Source { lane },
+            (_, _, Some(n)) => RowKind::Take { n },
+            _ => RowKind::Part,
+        }
+    }
 }
 
 /// Where the cursor is after a move of the cursor alone
-/// (`paw.api.arrange_moved`): its cell, its part and its clip, as the
-/// fields of the same names of [`PaintWindow`].
+/// (`paw.api.arrange_moved`): its cell, its part, its clip, its lane and
+/// its beat, as the fields of the same names of [`PaintWindow`].
 #[derive(Deserialize, JsonSchema)]
 pub(crate) struct MovedCursor {
     #[serde(default)]
@@ -79,6 +107,14 @@ pub(crate) struct MovedCursor {
     cursor_part: Option<Id>,
     #[serde(default)]
     cursor_clip: Option<Id>,
+    #[serde(default)]
+    cursor_lane: Option<Id>,
+    #[serde(default)]
+    cursor_source: Option<Id>,
+    #[serde(default)]
+    cursor_take: Option<u32>,
+    #[serde(default)]
+    cursor_beat: f64,
 }
 
 /// What a paint does with the meters and the playhead, the overlays of
@@ -119,8 +155,8 @@ pub(crate) struct Range {
     primary: bool,
 }
 
-/// A row of a window: its part, its number in the scope, its first line
-/// and its lines.
+/// A row of a window: its part, its number in the scope, its first line,
+/// its lines, and the lane of the part that it shows.
 #[derive(Clone, Copy, Deserialize, JsonSchema)]
 pub(crate) struct WindowRow {
     part: Id,
@@ -128,6 +164,14 @@ pub(crate) struct WindowRow {
     index: u32,
     y: i32,
     h: u16,
+    /// The curve lane, the clip lane or the take lane (from 1) of the part
+    /// that the row shows: none for the row of the part itself.
+    #[serde(default)]
+    lane: Option<Id>,
+    #[serde(default)]
+    source: Option<Id>,
+    #[serde(default)]
+    take: Option<u32>,
 }
 
 /// A clip of the set of visual mode.
@@ -220,8 +264,17 @@ fn time_axis(sh: &Shared, window: WindowId) -> TimeAxis {
 }
 
 impl WindowRow {
+    fn kind(self) -> RowKind {
+        match (self.lane, self.source, self.take) {
+            (Some(lane), _, _) => RowKind::Lane { lane },
+            (_, Some(lane), _) => RowKind::Source { lane },
+            (_, _, Some(n)) => RowKind::Take { n },
+            _ => RowKind::Part,
+        }
+    }
+
     fn placed(self) -> PlacedRow {
-        PlacedRow { part: self.part, y: self.y, h: self.h }
+        PlacedRow { part: self.part, kind: self.kind(), y: self.y, h: self.h }
     }
 
     fn lines(self) -> (i32, i32) {
@@ -275,14 +328,19 @@ fn paint_window(sh: &Shared, paint: &PaintWindow, overlays: Overlays) -> Painted
         chosen: &chosen,
         recording: paint.recording,
         pixels,
+        curve: paint.curve,
     };
     let rows: Vec<PlacedRow> = paint.rows.iter().map(|row| row.placed()).collect();
+    let open_lanes: Vec<Id> = map.rows.iter().filter(|row| matches!(row.kind, RowKind::Lane { .. })).map(|row| row.part).collect();
     let window = WindowPaint {
         window: paint.window,
         rows: &rows,
         master: paint.master.map(WindowRow::placed),
         head_width: paint.heads,
         cursor_part: paint.cursor_part,
+        cursor_row: paint.cursor_row(),
+        cursor_beat: paint.cursor_beat,
+        open_lanes: &open_lanes,
     };
     let painted = sh.screen.painter.borrow_mut().window(&window, &timeline, &mut session, &sources);
     let painted = match painted {
@@ -304,22 +362,17 @@ fn paint_window(sh: &Shared, paint: &PaintWindow, overlays: Overlays) -> Painted
     let place = Place { x, y, lanes_x, timeline_width: i32::from(paint.timeline_width), heads_width: paint.timeline_x - 1, axis, scope_end: first(&look.scope_end) };
     let (caret, heads_over) = draw_fills(&mut grid, paint, place, clip, &styles);
     let glyphs = MeterGlyphs { full: look.meter_full, half: look.meter_half, off: first(&look.meter_off), upper: first(&look.upper), ascii: look.ascii };
-    let meters: Vec<Meter> = painted
-        .iter()
-        .filter_map(|row| {
-            let meter = row.head.meter?;
-            let rect = Rect { x: heads_x + 1 + meter.x, y: y + row.row.y + meter.y, w: meter.w, h: meter.h };
-            let stereo = paint.master.is_some_and(|master| master.part == row.row.part);
-            Some(Meter { rect, clip, part: row.row.part, stereo, glyphs: glyphs.clone() })
-        })
-        .collect();
+    let meters = meters_of(&painted, paint, (heads_x, y), clip, &glyphs);
     drop(grid);
     drop(highlights);
     drop(session);
     let live = show_meters(sh, meters, overlays);
     let crossed = painted
         .iter()
-        .filter_map(|row| Some(Crossed { y: row.row.y, h: i32::from(row.row.h), covered: row.body.as_ref()?.covered.clone() }))
+        .filter_map(|row| {
+            let covered = row.body.as_ref()?.covered.clone();
+            Some(Crossed { y: row.row.y, h: i32::from(row.row.h), covered, curve: matches!(row.row.kind, RowKind::Lane { .. }) })
+        })
         .collect();
     let timeline = Rect { x: lanes_x, y, w: i32::from(paint.timeline_width), h: paint.master.map_or(paint.buffer.h, |master| master.y) };
     let playhead = PlayheadBase { area: timeline, clip, from: axis.left, per: axis.zoom, rows: crossed, glyph: look.playhead, cap: look.cap };
@@ -366,20 +419,23 @@ fn draw_fills(grid: &mut crate::grid::Grid, paint: &PaintWindow, place: Place, c
     let lane = |x: i32, row: (i32, i32), w: i32| Rect { x: place.lanes_x + x, y: place.y + row.0, w, h: row.1 }.intersect(&lanes);
     let mut caret = None;
     if let Some(cursor) = &paint.cursor {
-        let on_part = paint.rows.iter().find(|row| Some(row.part) == paint.cursor_part);
-        if let Some(row) = on_part {
+        let cursor_row = paint.cursor_row();
+        let on_row = paint.rows.iter().find(|row| Some(row.part) == paint.cursor_part && row.kind() == cursor_row);
+        if let Some(row) = on_row {
             let (y, h) = row.lines();
             fills.push(Fill { rect: lane(cursor.x, (y, 1), cursor.w), glyph: None, style: cursor.style.clone() });
             if h > 1 {
                 fills.push(Fill { rect: lane(cursor.x, (y + 1, h - 1), cursor.w), glyph: None, style: "CursorTail".into() });
             }
             boxes.push(Rect { x: cursor.x, y, w: cursor.w, h });
-            caret = Some(PaintRect { x: place.lanes_x + cursor.x.max(0), y: place.y + y, w: cursor.w, h: 1 });
+            if !matches!(cursor_row, RowKind::Lane { .. }) {
+                caret = Some(PaintRect { x: place.lanes_x + cursor.x.max(0), y: place.y + y, w: cursor.w, h: 1 });
+            }
         }
     }
     for range in &paint.ranges {
         let style = if range.primary { "VisualPrimary" } else { "Visual" };
-        for row in paint.rows.iter().filter(|row| row.index >= range.r0 && row.index <= range.r1) {
+        for row in paint.rows.iter().filter(|row| row.kind() == RowKind::Part && row.index >= range.r0 && row.index <= range.r1) {
             let (y, h) = row.lines();
             if range.line {
                 heads.push(Fill { rect: Rect { x: place.x, y: place.y + y, w: place.heads_width, h }, glyph: None, style: style.into() });
@@ -406,6 +462,21 @@ fn draw_fills(grid: &mut crate::grid::Grid, paint: &PaintWindow, place: Place, c
         Fill { rect: lane(cursor.x, (master.y, 1), cursor.w), glyph: None, style: cursor.style.clone() }.draw(grid, clip, styles);
     }
     (caret, heads)
+}
+
+/// The meters of the heads of `painted`, with the heads from the column
+/// and the line `at` of the screen.
+fn meters_of(painted: &[PaintedRow], paint: &PaintWindow, at: (i32, i32), clip: Rect, glyphs: &MeterGlyphs) -> Vec<Meter> {
+    let (heads_x, y) = at;
+    painted
+        .iter()
+        .filter_map(|row| {
+            let meter = row.head.meter?;
+            let rect = Rect { x: heads_x + 1 + meter.x, y: y + row.row.y + meter.y, w: meter.w, h: meter.h };
+            let stereo = paint.master.is_some_and(|master| master.part == row.row.part);
+            Some(Meter { rect, clip, part: row.row.part, stereo, glyphs: glyphs.clone() })
+        })
+        .collect()
 }
 
 /// The time out of the scope `scope` over the cells of `boxes` (in the
@@ -509,8 +580,9 @@ fn paint_moved(sh: &Shared, window: WindowId, moved: MovedCursor) -> PaintedWind
     let Some(mut paint) = sh.screen.kept_paint.borrow_mut().remove(&window) else {
         return PaintedWindow::declined("the last whole frame did not paint the window".to_owned());
     };
-    let MovedCursor { cursor, cursor_part, cursor_clip } = moved;
+    let MovedCursor { cursor, cursor_part, cursor_clip, cursor_lane, cursor_source, cursor_take, cursor_beat } = moved;
     (paint.cursor, paint.cursor_part, paint.cursor_clip) = (cursor, cursor_part, cursor_clip);
+    (paint.cursor_lane, paint.cursor_source, paint.cursor_take, paint.cursor_beat) = (cursor_lane, cursor_source, cursor_take, cursor_beat);
     let painted = paint_window(sh, &paint, Overlays::Kept);
     if painted.declined.is_none() {
         sh.screen.kept_paint.borrow_mut().insert(window, paint);

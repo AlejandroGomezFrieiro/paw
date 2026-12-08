@@ -13,6 +13,7 @@ mod clip;
 mod head;
 mod hue;
 mod overlay;
+mod rows;
 #[cfg(test)]
 mod tests;
 mod time;
@@ -36,6 +37,7 @@ pub(crate) use body::{BodyCells, BodyRow, Member, Timeline};
 pub(crate) use hue::{HuePalette, Hues, groups as hue_groups};
 pub(crate) use overlay::{Crossed, Fill, Levels, LiveOverlay, Meter, MeterGlyphs, MeterHolds, Playhead, stereo_group};
 pub(crate) use head::{Curves, Flags, Gesture, HeadCells, HeadFacts, HeadKind, HeadPaint, Inputs};
+pub(crate) use rows::CurveGlyphs;
 pub(crate) use time::TimeAxis;
 pub(crate) use window::{PaintedRow, PlacedRow, WindowFacts, WindowPaint, window_decline};
 
@@ -94,6 +96,8 @@ pub(crate) enum Decline {
     Head,
     #[error("the volume curve of the master")]
     MasterCurve,
+    #[error("a lane of a parameter, a macro, states or the mute of a send")]
+    LaneTarget,
 }
 
 /// The glyphs and the colors of the description of the arrange view.

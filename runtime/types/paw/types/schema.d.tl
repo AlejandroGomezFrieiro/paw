@@ -92,6 +92,12 @@ local record schema
     "program"
   end
 
+  enum CurveGlyphs
+    "sextant"
+    "braille"
+    "line"
+  end
+
   enum DeviceStatus
     "running"
     "stopped"
@@ -1507,8 +1513,12 @@ local record schema
 
   record MovedCursor
     cursor: CursorCell
+    cursor_beat: number
     cursor_clip: integer
+    cursor_lane: integer
     cursor_part: integer
+    cursor_source: integer
+    cursor_take: integer
   end
 
   record NameHit
@@ -1720,8 +1730,13 @@ local record schema
     clip: PaintRect
     column: integer
     cursor: CursorCell
+    cursor_beat: number
     cursor_clip: integer
+    cursor_lane: integer
     cursor_part: integer
+    cursor_source: integer
+    cursor_take: integer
+    curve: CurveGlyphs
     heads: integer
     layers: boolean
     master: WindowRow
@@ -2735,7 +2750,10 @@ local record schema
   record WindowRow
     h: integer
     index: integer
+    lane: integer
     part: integer
+    source: integer
+    take: integer
     y: integer
   end
 
@@ -2767,6 +2785,7 @@ local record schema
     type ColumnAlign = ColumnAlign
     type ColumnWidget = ColumnWidget
     type ControlType = ControlType
+    type CurveGlyphs = CurveGlyphs
     type DeviceStatus = DeviceStatus
     type EditorState = EditorState
     type Gesture = Gesture
