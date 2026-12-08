@@ -120,6 +120,8 @@ pub(crate) struct Shared {
     pub(crate) cmdline_seats: crate::admission::CmdlineSeats,
     /// The messages of the program, and the one on the command row.
     pub(crate) messages: RefCell<crate::messages::Messages>,
+    /// When the end of a turn calls its part in Lua.
+    pub(crate) turn_end: crate::kernel::TurnEnd,
     pub env: Env,
 }
 
@@ -831,7 +833,7 @@ mod typed;
 pub(crate) use screen::{ask_move, ask_redraw, ask_redraw_line, render, render_live};
 pub(crate) use screen::draw_view;
 pub(crate) use timers::{Fire, Timers, due_timers, held_timers_ready, hold_timer, release_held_timers, start_timer};
-pub(crate) use keymap::{Operate, Operation, edit, escape_visual, operate, run_action};
+pub(crate) use keymap::{Operate, Operation, edit, escape_visual, operate, row_at, run_action};
 pub(crate) use screen::Screen;
 pub(crate) use typed::Signature;
 pub(crate) use calls::{Entry, REFUSED_REQUEST, call_kernel, cmdline_entry, try_call_kernel};

@@ -1704,6 +1704,12 @@ local record schema
     y: integer
   end
 
+  --- The scope of the keys of the head that draws the row of one part.
+  record HeadScope
+    part: integer
+    scope: string
+  end
+
   --- The clip lanes whose inputs the strip of a part plays.
   record HeardLanes
     --- The audio lane whose input the strip hears.
@@ -2295,7 +2301,10 @@ local record schema
     --- objects, and `x`, `p` and `P`. It gives each other key of a binding
     --- to Lua.
     roll: RollNative
-    --- The scopes of the bindings, from the most specific (`paw.keymap.scopes`).
+    --- The scopes of the bindings, from the most specific
+    --- (`paw.keymap.scopes`). In the arrange view (no `roll`) the scope of
+    --- the cursor's row is not in it: the kernel puts it first at each key
+    --- (`RowAt`), so a move that the kernel takes changes it.
     scopes: {string}
     --- The name of the view: its jump list takes the jumps of the
     --- built-in actions.
@@ -4537,6 +4546,7 @@ local record schema
     type HarmonyReading = HarmonyReading
     type HarmonySongNote = HarmonySongNote
     type HeadHit = HeadHit
+    type HeadScope = HeadScope
     type HeardLanes = HeardLanes
     type HuePalette = HuePalette
     type InPlace = InPlace

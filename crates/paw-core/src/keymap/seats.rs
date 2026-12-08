@@ -22,7 +22,7 @@ use std::rc::Rc;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use super::{Action, Binding, BindingId, Bindings, Done, Edit, Grammar, Mode, Operator, RegisterCommand, Registers, Target};
+use super::{Action, Binding, HeadScopes, RowAt, BindingId, Bindings, Done, Edit, Grammar, Mode, Operator, RegisterCommand, Registers, Target};
 use crate::session::LastPaste;
 use crate::view_state::{SeatId, WindowId};
 
@@ -32,7 +32,10 @@ use crate::view_state::{SeatId, WindowId};
 #[derive(Clone, Debug, Default, PartialEq, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Native {
-    /// The scopes of the bindings, from the most specific (`paw.keymap.scopes`).
+    /// The scopes of the bindings, from the most specific
+    /// (`paw.keymap.scopes`). In the arrange view (no `roll`) the scope of
+    /// the cursor's row is not in it: the kernel puts it first at each key
+    /// (`RowAt`), so a move that the kernel takes changes it.
     pub scopes: Vec<String>,
     /// The time after the first key of a binding that waits when the keys
     /// that can follow show (`paw.opt.hint_delay`), in milliseconds.
@@ -217,13 +220,16 @@ pub(crate) struct Seats {
 impl Seats {
     /// Take the key `key` of `seat` at `now` (milliseconds of the
     /// schedule clock) in the mode `mode` of the seat with `bindings`, or
-    /// give it to Lua.
-    pub(crate) fn feed(&mut self, bindings: &Bindings, seat: SeatId, typed: Typed<'_>) -> Fed {
+    /// give it to Lua. In the arrange view the scope of the cursor's row
+    /// `row` comes before the scopes that Lua gave.
+    pub(crate) fn feed(&mut self, bindings: &Bindings, heads: &HeadScopes, seat: SeatId, typed: Typed<'_>, row: Option<RowAt>) -> Fed {
         let fed = {
             let Some(native) = self.native.get(&seat) else { return Fed::Lua };
             let recording = self.registers.get(&seat).is_some_and(|registers| registers.recording().is_some());
             let typing = self.typing.entry(seat).or_default();
-            step(typing, native, bindings, Key { typed, recording })
+            let row = row.and_then(|row| row.scope(heads, native.window));
+            let scopes: Vec<&str> = row.into_iter().chain(native.scopes.iter().map(String::as_str)).collect();
+            step(typing, native, bindings, Key { typed, recording, scopes: &scopes })
         };
         if fed == Fed::Lua {
             self.give_to_lua(seat);
@@ -287,6 +293,11 @@ impl Seats {
         self.done.remove(&seat).unwrap_or_default()
     }
 
+    /// True when the commands of `seat` left something to Lua.
+    pub(crate) fn has_done(&self, seat: SeatId) -> bool {
+        self.done.get(&seat).is_some_and(|done| !done.is_empty())
+    }
+
     /// The registers of `seat`.
     pub(crate) fn registers(&mut self, seat: SeatId) -> &mut Registers {
         self.registers.entry(seat).or_default()
@@ -327,21 +338,23 @@ pub(crate) struct Typed<'a> {
     pub mode: Mode,
 }
 
-/// A key that a seat typed, and whether a macro records.
+/// A key that a seat typed, whether a macro records, and the scopes of
+/// the lookup, from the most specific.
 #[derive(Clone, Copy, Debug)]
 struct Key<'a> {
     typed: Typed<'a>,
     recording: bool,
+    scopes: &'a [&'a str],
 }
 
 /// What the kernel does with `key` after the keys of `typing`, in the view
 /// that `native` describes.
 fn step(typing: &mut Typing, native: &Native, bindings: &Bindings, typed: Key) -> Fed {
-    let Key { typed: Typed { key, now, mode: seat_mode }, recording } = typed;
+    let Key { typed: Typed { key, now, mode: seat_mode }, recording, scopes } = typed;
     let draws_all = native.wait_draws_all || typing.hint_at.is_some_and(|at| now >= at);
     if ESCAPES.contains(&key) {
         if typing.is_empty() {
-            let escapes = seat_mode == Mode::Visual && !bindings.held(seat_mode, &native.scopes, key);
+            let escapes = seat_mode == Mode::Visual && !bindings.held(seat_mode, scopes, key);
             return if escapes { Fed::Escapes } else { Fed::Lua };
         }
         *typing = Typing::default();
@@ -378,7 +391,7 @@ fn step(typing: &mut Typing, native: &Native, bindings: &Bindings, typed: Key) -
     let mode = if typing.operator.is_some() { Mode::Operator } else { seat_mode };
     let before = typing.joined.len();
     typing.joined.push_str(key);
-    let found = bindings.lookup(mode, &native.scopes, &typing.joined);
+    let found = bindings.lookup(mode, scopes, &typing.joined);
     let roll = native.roll.is_some();
     let fed = match (found.exact, found.longer) {
         (Some(binding), false) if mode == Mode::Operator => {

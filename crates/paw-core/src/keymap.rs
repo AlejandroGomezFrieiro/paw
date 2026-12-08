@@ -23,6 +23,7 @@ mod actions;
 mod operators;
 mod registers;
 mod roll;
+mod row_scope;
 mod seats;
 
 #[cfg(test)]
@@ -38,6 +39,7 @@ pub(crate) use actions::{Action, Over, part_of, set_part, set_tick};
 pub(crate) use operators::{CursorPlace, Done, Edit, Level, Object, Operator, Region, RegionKind, Said, Target, settle};
 pub(crate) use registers::{Change, Registers};
 pub(crate) use roll::{Aimed, RollMotion, RollNative, RollTarget, aim, roll_cursor_at};
+pub(crate) use row_scope::{HeadScope, HeadScopes, RowAt};
 pub(crate) use seats::{Fed, Native, Seats, Typed, Typing};
 
 /// The number that Lua gives a binding: the mapping that it runs.
@@ -342,12 +344,15 @@ impl Leaders {
 pub(crate) struct Keymap {
     pub(crate) bindings: Bindings,
     pub(crate) seats: Seats,
+    /// The scopes of the keys of the heads of the arrange view.
+    pub(crate) heads: HeadScopes,
 }
 
 impl Keymap {
-    /// Take the key `typed` of `seat`, or give it to Lua.
-    pub(crate) fn feed(&mut self, seat: crate::view_state::SeatId, typed: Typed<'_>) -> Fed {
-        self.seats.feed(&self.bindings, seat, typed)
+    /// Take the key `typed` of `seat`, or give it to Lua. In the arrange
+    /// view the scope of the cursor's row `row` comes first.
+    pub(crate) fn feed(&mut self, seat: crate::view_state::SeatId, typed: Typed<'_>, row: Option<RowAt>) -> Fed {
+        self.seats.feed(&self.bindings, &self.heads, seat, typed, row)
     }
 }
 

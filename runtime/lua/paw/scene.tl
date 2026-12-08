@@ -489,6 +489,7 @@ methods["scene.watch"] = function(client: integer, given: WatchOptions): Watchin
   watchers[client] = {
     cell = cell, areas = {}, live = opts.live == true, held = {}, roles = opts.live == true and known or {}
   }
+  api.turn_on_redraw("scene", true)
   retime()
   return {theme = paw.canvas.palette, roles_version = paw.roles.version}
 end as Method
@@ -590,6 +591,7 @@ function M.closed(client: integer)
   end
   watchers[client] = nil
   api.scene_forget(client)
+  api.turn_on_redraw("scene", next(watchers) ~= nil)
   retime()
 end
 

@@ -79,6 +79,7 @@ local record M
   kernel_hits: function(part: integer, map: types.RowMap, hits: {types.HeadHit}, out: {Hit})
   of_lane: function(part: integer, lane: types.ClipLane): Head
   draw_lane: function( buf: Buf, x: integer, y: integer, w: integer, part: types.Part, lane: types.ClipLane, selected: boolean )
+  tell_scopes: function(window: integer)
 end
 
 return M

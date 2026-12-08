@@ -320,6 +320,12 @@ function M.row_map(window: integer): types.RowMap
   return maps[window]
 end
 
+--- The serial of the row map of `window` that the last read gave: another
+--- serial means another map. nil before a read.
+function M.row_serial(window: integer): integer
+  return serials[window]
+end
+
 --- Forget the row maps of the window `window`, which closed
 --- (`paw.api.row_map_forget`).
 function M.forget_row_map(window: integer)

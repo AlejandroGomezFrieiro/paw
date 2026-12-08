@@ -193,7 +193,7 @@ fn place_tick(at: &mut Cursor, to: i64, map: &RowMap) {
 
 /// Whether the cursor is on the row `row`: its part, and the lane, the
 /// take lane or the clip lane of the row.
-fn on_row(at: &Cursor, row: &Row) -> bool {
+pub(super) fn on_row(at: &Cursor, row: &Row) -> bool {
     let kind = match (at.lane, at.take, at.source) {
         (Some(lane), _, _) => RowKind::Lane { lane },
         (None, Some(n), _) => RowKind::Take { n },

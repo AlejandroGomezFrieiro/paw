@@ -226,6 +226,22 @@ local function keep_pace(heap: number)
   end
 end
 
+--- Tell the kernel the sizes of the heap at which the end of a turn has
+--- work here: under half of `soft_kb` at the faster pace, and over what
+--- `turn` looks at. While a measurement is open, its limit.
+local function tell_bounds()
+  local low: number
+  local high: number
+  if measuring then
+    low, high = 0, measuring + M.hold_kb
+  elseif M.fast then
+    low, high = M.soft_kb / 2, math.max(M.soft_kb, 2 * M.kept_kb)
+  else
+    low, high = 0, M.soft_kb
+  end
+  api.turn_heap(math.floor(low * 1024), math.floor(high * 1024))
+end
+
 --- The end of a turn: end a measurement that grew past `hold_kb`, set the
 --- pace, and start the job `collector` when the heap is over `soft_kb` and
 --- over twice `kept_kb`.
@@ -241,6 +257,7 @@ function M.turn()
         "warn"
       )
     end
+    tell_bounds()
     return
   end
   keep_pace(heap)
@@ -248,6 +265,7 @@ function M.turn()
     ends = 0
     slices.run("collector", shrink, {idle = true})
   end
+  tell_bounds()
 end
 
 return M
