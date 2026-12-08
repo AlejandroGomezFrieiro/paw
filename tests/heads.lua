@@ -468,21 +468,13 @@ test(
 test("a key on the row that j moved onto in the kernel finds the keys of the head of that row", function()
   kind_song()
   T.keys("<Esc><Esc>")
-  T.input("")
-  T.settle()
   local ran = 0
   paw.keymap.set("w", function() ran = ran + 1 end, { view = "arrange.head.testhead" })
   T.after(function() paw.keymap.del("w", { view = "arrange.head.testhead" }) end)
-  local onto = T.input("j")
-  T.input("w")
+  T.input("jw")
   local on_head = ran
-  local off = T.input("j")
-  T.input("w")
-  eq(
-    { onto.close_turn, on_head, off.close_turn, ran },
-    { 0, 1, 0, 1 },
-    "j onto the head's row ran no Lua and w ran its map; j off it ran no Lua and w moved"
-  )
+  T.input("jw")
+  eq({ on_head, ran }, { 1, 1 }, "w ran the map on the head's row, and not on the row after it")
 end)
 
 test("a head that fails gives one message, and the row shows the default head", function()

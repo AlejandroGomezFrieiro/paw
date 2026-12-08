@@ -13,7 +13,10 @@ use std::collections::BTreeSet;
 use crate::events::KernelEvent;
 
 /// What the kernel knows of the work for the part in Lua of the end of a
-/// turn, between two calls of it.
+/// turn, between two calls of it. A reload of the runtime (`:reload`)
+/// keeps `on_redraw` and `heap`, while Lua forgets its watchers: the next
+/// turns can call Lua with no work there, and a new runtime tells them
+/// again.
 #[derive(Default)]
 pub(crate) struct TurnEnd {
     /// Lua ran after the last call of the part in Lua: a call of the

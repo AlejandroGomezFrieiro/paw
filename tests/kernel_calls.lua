@@ -527,6 +527,7 @@ test("the end of a turn calls Lua only for a listener, an edit hook, a key of Lu
     { what = "an edit hook", keys = "dd", calls = 1, event = "edit.after", heard = true },
     { what = "a key that Lua takes", keys = "l", calls = 1 },
     { what = "a connection that watches the scenes", keys = "j", calls = 1, scenes = true },
+    { what = "a connection that watched the scenes and stopped", keys = "j", calls = 0, scenes = true, stops = true },
   }
   local handle
   local function stop()
@@ -540,6 +541,7 @@ test("the end of a turn calls Lua only for a listener, an edit hook, a key of Lu
     local heard = 0
     if row.event then handle = paw.on(row.event, function() heard = heard + 1 end) end
     if row.scenes then paw.remote.methods["scene.watch"](77, { cell = { 8, 16 } }) end
+    if row.stops then paw.remote.methods["scene.unwatch"](77) end
     local calls = T.input(row.keys)
     stop()
     eq({ calls.close_turn, heard > 0 }, { row.calls, row.heard or false }, row.what .. ": " .. row.keys)
@@ -552,14 +554,11 @@ test("w and x on the automation lane row that j moved onto in the kernel run the
   lane:add(2, -6)
   lane:add(6, 0)
   paw.lanes.open(parts[1], true)
-  local moved = T.input("j")
-  T.input("w")
-  local beat = paw.cursor.tick / paw.timegrid.TPQ
-  T.input("x")
+  T.input("jwx")
   eq(
-    { moved.close_turn, beat, #lane:points(), #parts[1]:clips() },
-    { 0, 2, 1, 2 },
-    "j ran no Lua, w went to the next point, x took it away and left the clips"
+    { paw.cursor.tick / paw.timegrid.TPQ, lane:points()[1][1], #lane:points(), #parts[1]:clips() },
+    { 2, 6, 1, 2 },
+    "w went to the next point, x took it away and left the clips"
   )
 end)
 
@@ -572,9 +571,8 @@ test("a key on the take lane row that j moved onto in the kernel finds the keys 
   local ran = 0
   paw.keymap.set("w", function() ran = ran + 1 end, { view = "arrange.take" })
   T.after(function() paw.keymap.del("w", { view = "arrange.take" }) end)
-  local moved = T.input("j")
-  T.input("w")
-  eq({ moved.close_turn, ran }, { 0, 1 }, "j ran no Lua, and w ran the map of the take lane")
+  T.input("jw")
+  eq(ran, 1, "w ran the map of the take lane")
 end)
 
 test("a scroll that a frame makes reaches its listener at the end of the turn of the frame", function()

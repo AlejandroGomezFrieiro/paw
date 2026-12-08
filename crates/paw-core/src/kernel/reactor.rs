@@ -282,7 +282,7 @@ impl<'a> Reactor<'a> {
     /// The end of a frame: a frame that scrolled a window, or made
     /// another event that a listener hears, ends the turn again, so that
     /// the listener hears it at the end of the turn of the frame.
-    pub(crate) fn end_frame(&self) {
+    fn end_frame(&self) {
         let heard = self.shared.view_state.borrow_mut().take_heard();
         let more = !heard.events.is_empty() || heard.reshaped;
         self.shared.turn_end.keep(heard);
@@ -813,7 +813,6 @@ impl<'a> Reactor<'a> {
     pub(crate) fn frame(&self) {
         if self.frame_asked() {
             self.render();
-            self.end_frame();
         }
     }
 
@@ -837,7 +836,6 @@ impl<'a> Reactor<'a> {
             let agenda = self.turn(self.shared.clock.now());
             if self.frame_asked() {
                 self.render_on(self.showing_or_own());
-                self.end_frame();
             }
             if !agenda.ready {
                 return Ok(());
@@ -858,7 +856,6 @@ impl<'a> Reactor<'a> {
             self.advance(due.max(now) - now);
             if self.frame_asked() {
                 self.render_on(self.showing_or_own());
-                self.end_frame();
             }
         }
     }
@@ -923,7 +920,8 @@ impl<'a> Reactor<'a> {
     }
 
     /// Draw the screen of each of `clients` from its own seat, and show it
-    /// on its terminal when one shows the screen.
+    /// on its terminal when one shows the screen. Each frame passes here,
+    /// so the end of the frame (`end_frame`) is here too.
     fn render_on(&self, clients: Vec<ClientId>) {
         let dirty = self.shared.screen.dirty.get();
         let moved = self.shared.screen.moved.take().filter(|_| !dirty);
@@ -1023,5 +1021,6 @@ impl<'a> Reactor<'a> {
         for client in gone {
             self.detach(client);
         }
+        self.end_frame();
     }
 }

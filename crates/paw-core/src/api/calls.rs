@@ -397,17 +397,21 @@ functions! {
         sh.cmdline_seats.set(sh.view_state.borrow().seat(), on);
         Ok(())
     }
-    /// Whether the module `name` of the runtime sends the screen to a
-    /// connection (`frontend.watch`, `scene.watch`). While one does, the
-    /// end of a turn in which a redraw was asked calls
-    /// `paw._kernel.close_turn`.
+    /// Tell whether the module `name` of the runtime sends the screen to a
+    /// connection (`frontend.watch`, `scene.watch`). While one does, paw
+    /// runs the Lua part of the end of each turn that drew the screen
+    /// again, so the connection gets the new screen. Only the runtime
+    /// calls it; an extension that calls it can stop what a connection is
+    /// sent.
     fn turn_on_redraw(_, sh, name: String, on: bool) -> () {
         sh.turn_end.on_redraw(&name, on);
         Ok(())
     }
-    /// The bytes of the Lua heap under `low` and over `high` at which the
-    /// collector of `paw.collector` has work at the end of a turn. Until
-    /// the first call, each end of a turn calls `paw._kernel.close_turn`.
+    /// Tell the size of the Lua heap, in bytes, under `low` or over
+    /// `high`, at which `paw.collector` has work at the end of a turn.
+    /// Until the first call, paw runs the Lua part of the end of each
+    /// turn. Only the runtime calls it (paw/collector.tl); an extension
+    /// that calls it can stop the collector.
     fn turn_heap(_, sh, low: u64, high: u64) -> () {
         sh.turn_end.heap_bounds(low, high);
         Ok(())
