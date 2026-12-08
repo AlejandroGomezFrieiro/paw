@@ -156,6 +156,8 @@ pub(crate) struct Counts {
     pub clips: usize,
     /// Readings of the chords and the keys of the song.
     pub readings: usize,
+    /// Readings of the whole song, not made from changes.
+    pub wholes: usize,
     /// Windows of the song whose notes were read again.
     pub windows: usize,
     /// Windows that took a changed note out of their weights or added it.
@@ -335,13 +337,16 @@ impl Harmony {
         self.clips.retain(|id, _| used.contains(id));
         let made = made_of(song);
         match &mut self.song {
-            Some(reading) if self.made == Some(made) => {
+            Some(reading) if self.made == Some(made) && !changes.outweighs(&self.parts) => {
                 if changes.is_empty() {
                     return;
                 }
                 reading.update(&self.parts, &changes, song.map, &mut self.counts);
             }
-            _ => self.song = Some(SongReading::whole(&self.parts, song.step, song.map, &mut self.counts)),
+            _ => {
+                self.counts.wholes += 1;
+                self.song = Some(SongReading::whole(&self.parts, song.step, song.map, &mut self.counts));
+            }
         }
         self.made = Some(made);
         self.publish();
