@@ -2031,7 +2031,8 @@ end
 --- @internal
 --- A message that came (paw/messages.tl): in the piano roll, the next key
 --- takes it off the command row, when it is still the one shown. The
---- kernel does it, so that the next key can run with no Lua.
+--- kernel does it, so that the next key can run with no Lua. In the other
+--- views the message stays until its time ends.
 messages.show = function(message: Message)
   if M.focused == "pianoroll" then
     api.message_clear_at_key(message.serial)
