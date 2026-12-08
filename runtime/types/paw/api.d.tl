@@ -202,6 +202,7 @@ local record api
    events_listen: function(pattern: string, on: boolean)
    events_listen_name: function(pattern: string, name: string, on: boolean)
    events_take: function(): kernel_events.Changes
+   files_hash: function(paths: {string}): {string: string}
    flush: function()
    folds_get: function(window: integer): types.WindowFolds
    folds_set: function(window: integer, folds: types.WindowFolds): integer, integer
@@ -625,6 +626,8 @@ local record api
    tempo_signature: function(beat: number): integer, integer
    test_devices: function()
    test_panic: function(why: string, inside?: boolean)
+   text_find: function(places: {types.TextPlace}, query: types.TextQuery): {types.TextFound}
+   text_hash: function(text: string): string
    timer_start: function(ms: number, repeat_: boolean, func: function(), idle?: boolean): integer
    timer_stop: function(id: integer)
    toml_decode: function(text: string): any, string

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Two builds of paw that differ in the allocator, in turns: the slices of
+# Two builds of paw that differ in the allocator, in turns: the first build of
 # the help index (help.lua) and the slow-key warnings of `j` on the large
 # project (drive.py's `repeat`, --budget 5).
 #

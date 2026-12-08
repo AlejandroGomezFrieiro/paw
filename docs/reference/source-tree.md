@@ -18,6 +18,7 @@ give the rules for a change.
 | `runtime/lua/tl.lua` | The compiler of Teal, version 0.24.8 (MIT license, `tl.LICENSE`). |
 | `runtime/types/` | `paw.d.tl` and `paw/api.d.tl`, the declarations of `paw` and `paw.api` for Teal. `paw/<module>.d.tl`, the declaration of each module of the runtime in Teal. `paw/untyped.d.tl`, the type that a module of the runtime in Teal gives to the parts of `paw` that are still Lua. `any-allowed.txt`, each `any` that they can have, with the reason. `tools/apidoc.lua` makes them. |
 | `runtime/meta/` | `paw.lua`, the type definitions of the `paw` module for LuaLS. `tools/apidoc.lua` makes it, and git does not keep it. |
+| `runtime/help-index.json` | The outline of each page of help that paw ships, the manual and the bundled extensions, kept by the hash of the page. The first `:help` of a session reads it and scans only the pages that changed or that paw doesn't ship. `tools/help-index.lua` makes it, and git does not keep it. |
 | `tlconfig.lua` | The configuration of Teal for `tools/tlcheck.sh`, `tl check` and the language server of Teal. |
 | `.luacheckrc` | The configuration of `luacheck`, which checks the Lua files: LuaJIT, the global `paw`, the warnings that paw does not use. |
 | `stylua.toml`, `.styluaignore` | The settings of StyLua, the formatter of Lua. `tools/fmtcheck.sh` checks that each Lua file is formatted with it. |
@@ -71,6 +72,7 @@ Do not edit the files below by hand. Generate them again from their source.
 | --- | --- | --- |
 | `docs/reference/api.md`, `runtime/meta/paw.lua` (git does not keep them) | the doc comments of the `paw` modules, of the files of `crates/paw-core/src/api/` and of the other files that add to `paw.api` | `tools/apidoc.sh`, which the tests and the dev shell run |
 | `runtime/types/paw.d.tl`, `runtime/types/paw/*.d.tl`, `runtime/lua/paw/events/kernel.tl`, `runtime/lua/paw/types/schema.tl`, `runtime/lua/paw/types/consts.tl`, `crates/paw-mcp/src/api_schema.json` | the signatures of the `paw` modules and of `paw.api`, the Rust types of the kernel's data and events, and the constants of the Rust source that Teal reads | `tests/tools/run.sh --clean --no-plugins -l tools/apidoc.lua` |
+| `runtime/help-index.json` (git does not keep it) | the Markdown of the manual and of the bundled extensions | `paw --clean --no-plugins -l tools/help-index.lua runtime/help-index.json`, which the tests, the dev shell and the package run |
 | `docs/tutorials/course/*.md` | the tutor's lessons in `extensions/tutor/lua/tutor/lessons/` | `paw --clean --no-plugins -l extensions/tutor/make-docs.lua` |
 | `docs/images/*.gif`, `docs/images/*.png` | a recording of paw | `nix run .#gifs` (`docs/images/make/make.sh`) |
 

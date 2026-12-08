@@ -3995,6 +3995,35 @@ local record schema
     truth: boolean
   end
 
+  --- A line that holds the words.
+  record TextFound
+    --- The byte of the line where the words start, from 0.
+    col: integer
+    --- The line, from 1.
+    line: integer
+    --- The place, from 1, in the order that the caller gave them.
+    place: integer
+    --- The text of the line.
+    text: string
+  end
+
+  --- A text that `text_find` searches: the file at `path`, else `text`.
+  record TextPlace
+    path: string
+    text: string
+  end
+
+  --- What `text_find` looks for, and how it compares.
+  record TextQuery
+    --- Upper and lower case ASCII letters are the same.
+    fold: boolean
+    --- The characters of a line that the search steps over, as if they
+    --- were not there: `` "`*" `` for the marks of Markdown.
+    skip: string
+    --- The words to find, as they are written.
+    words: string
+  end
+
   --- A closed fold of time of a window: the beats `from` to `to`, drawn in
   --- `cells` columns with `label` (`Bridge ▸ 8`). `fold` is its place
   --- among the folds of the window, from 1; none for a region that the
@@ -4622,6 +4651,9 @@ local record schema
     type TapView = TapView
     type TempoChange = TempoChange
     type TestValue = TestValue
+    type TextFound = TextFound
+    type TextPlace = TextPlace
+    type TextQuery = TextQuery
     type TimeFold = TimeFold
     type Transport = Transport
     type TransportChanges = TransportChanges

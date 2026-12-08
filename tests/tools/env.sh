@@ -119,6 +119,30 @@ paw_ready() {
     export PAW_RUNTIME=$runtime
   fi
   api_products "$want" || return 1
+  help_index "$want" || return 1
+}
+
+# The outlines of the help pages that the dev build ships, which git does not
+# keep: runtime/help-index.json (tools/help-index.lua). paw makes the file
+# again when the stamp of the sources ($1) or a Markdown page changes. A page
+# that changed since the file was made is scanned when help is first asked
+# for, so an old file makes help slower, not wrong.
+help_index() {
+  pages=$(cd "$ROOT" && git ls-files -co --exclude-standard -- docs extensions | grep '\.md$' |
+    while read -r page; do [ -f "$page" ] && echo "$page"; done | git hash-object --stdin-paths | sha256sum | cut -c1-16)
+  stamp=$ROOT/target/help-index.stamp
+  key=$(printf '%s\npages %s\n' "$1" "$pages")
+  if [ "$(cat "$stamp" 2> /dev/null)" = "$key" ] && [ -f "$ROOT/runtime/help-index.json" ]; then
+    return 0
+  fi
+  rm -f "$stamp" "$ROOT/runtime/help-index.json"
+  mkdir -p "$ROOT/target"
+  if ! (cd "$ROOT" && "$BIN/paw" --clean --no-plugins -l tools/help-index.lua runtime/help-index.json > "$ROOT/target/help-index.out" 2>&1); then
+    cat "$ROOT/target/help-index.out" >&2
+    echo "env.sh: tools/help-index.lua failed" >&2
+    return 1
+  fi
+  echo "$key" > "$stamp"
 }
 
 # BIN is the folder of a paw built from the Rust sources whose hash is $1:

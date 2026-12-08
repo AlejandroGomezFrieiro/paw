@@ -2,7 +2,6 @@
 
 local type md = require("paw.markdown")
 local type commands = require("paw.commands")
-local type slices = require("paw.slices")
 local type contracts = require("paw.contracts")
 local type KeymapModule = require("paw.keymap")
 local type QfModule = require("paw.qf")
@@ -90,6 +89,7 @@ local record M
   width: integer
   extra: {Source}
   dirty: boolean
+  scanned: {string}
   kinds: {Kind}
   view_topics: {string: string}
   owned: function(index: Index, topic: string, exact: Tag): Tag
@@ -103,11 +103,10 @@ local record M
   ex_name: function(line: string): string
   tags_of_code: function(text: string, first?: boolean): {string}
   tags_of_anchor: function(source: Source, a: md.Anchor, put: function(name: string, prio: integer))
+  write_shipped: function(path: string, root: string): integer, string
   render: function(source: Source): md.Document
   page: function(source: Source): md.Document
   place: function(tag: Tag): integer, integer
-  prepare: function(): slices.Job
-  preparing: function(): boolean
   forget: function()
   index: function(): Index
   find: function(given?: string, limit?: integer): {Tag}

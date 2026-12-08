@@ -2562,6 +2562,24 @@ local record schema
     truth: boolean
   end
 
+  record TextFound
+    col: integer
+    line: integer
+    place: integer
+    text: string
+  end
+
+  record TextPlace
+    path: string
+    text: string
+  end
+
+  record TextQuery
+    fold: boolean
+    skip: string
+    words: string
+  end
+
   record TimeFold
     cells: integer
     fold: integer
@@ -3073,6 +3091,9 @@ local record schema
     type TapView = TapView
     type TempoChange = TempoChange
     type TestValue = TestValue
+    type TextFound = TextFound
+    type TextPlace = TextPlace
+    type TextQuery = TextQuery
     type TimeFold = TimeFold
     type Transport = Transport
     type TransportChanges = TransportChanges

@@ -769,6 +769,7 @@ pub(crate) fn signatures(generator: &mut schemars::SchemaGenerator) -> Vec<typed
         roll::signatures,
         rows::signatures,
         scope::signatures,
+        text::signatures,
         transport::signatures,
         undo::signatures,
         view_state::signatures,
@@ -824,6 +825,7 @@ mod messages;
 mod chain;
 mod kinds;
 mod system;
+mod text;
 mod typed;
 
 pub(crate) use screen::{ask_move, ask_redraw, ask_redraw_line, render, render_live};
@@ -875,6 +877,7 @@ pub(crate) fn install(lua: &Lua, shared: &Rc<Shared>) -> mlua::Result<()> {
     formats::install(lua, &api, shared)?;
     kinds::install(lua, &api, shared)?;
     system::install(lua, &api, shared)?;
+    text::install(lua, &api, shared)?;
     calls::install(lua, &api, shared)?;
     bars::install(lua, &api, shared)?;
     messages::install(lua, &api, shared)?;

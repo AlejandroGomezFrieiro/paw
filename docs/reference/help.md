@@ -45,7 +45,7 @@ A page of help is a text buffer that you cannot change. It moves, searches, sele
 | `Ctrl-t`, `Ctrl-o` | Return to where you followed the link. `Ctrl-o` returns through every jump, across pages. |
 | `K` | Finds the word under the cursor (in any text buffer). |
 | `-` | Shows the contents. |
-| `:helpgrep stretch` | Puts every line of help that holds the words in the quickfix list, and goes to the first. `)q` `(q` go through them. Case counts only when a word has a capital. |
+| `:helpgrep stretch` | Puts every line of help that holds the words in the quickfix list, and goes to the first. `)q` `(q` go through them. Case counts only when a word has a capital. The search reads the Markdown of each page, so each entry names the page and the line of its file, and the backticks and stars of the Markdown don't count unless the words have one. |
 
 ## Help from other places
 

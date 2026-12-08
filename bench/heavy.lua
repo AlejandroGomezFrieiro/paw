@@ -13,7 +13,7 @@
 --   search          100 parts of 100 notes: a query, a grep of lyrics, the notes picker
 --   legato          musicops' legato on 10 000 notes
 --   pattern_errors  the pattern text that asks for too many notes, refused
---   help            the help index made at idle: the longest slice, then the first :help
+--   help            the first :help of a session: the index of tags, then one page
 --   utau_block      400 blocks of 512 frames of the vocal device where four phrases sound
 --   grid_moves      500 bars with 50 meter changes on a 1/16 grid with swing: 20 `l`, `999l` and `999h`, each drawn at 150x45
 --
@@ -221,21 +221,9 @@ end)
 
 -- Help -------------------------------------------------------------------------------
 
---- The help index made at idle in slices: the longest slice, which a key
---- waits for. Reported apart from the measure of the case.
-local help_slice = {}
-case("help", function()
-  local H = paw.help
-  H.dirty = true
-  H.prepare()
-  local longest = 0
-  while H.preparing() do
-    local t0 = B.cpu_ms()
-    paw.wait(1)
-    longest = math.max(longest, B.cpu_ms() - t0)
-  end
-  help_slice[#help_slice + 1] = longest
-end, function()
+--- The first `:help` of a session: it makes the index of tags from the
+--- outlines of the build, then shows one page.
+case("help", function() paw.help.forget() end, function()
   paw.keymap.feed(":help gU<CR>")
   paw.keymap.feed(":q<CR>")
 end)
@@ -266,10 +254,7 @@ for _, name in ipairs(order) do
     for i = 1, reps do
       times[i] = timed(c.setup, c.measure)
     end
-    if name == "help" then
-      local s = B.stats(help_slice)
-      emit(name, times, { longest_slice_ms_median = s.p50, longest_slice_ms_max = s.max })
-    elseif name == "utau_block" then
+    if name == "utau_block" then
       local each = B.stats(times).p50 / UTAU_BLOCKS * 1000
       emit(name, times, { us_per_block_median = each, block_lasts_us = 512 / 48000 * 1e6 })
     else

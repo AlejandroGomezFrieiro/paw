@@ -309,14 +309,85 @@ local function count_work()
   return work
 end
 
-test("the index made at idle reads the pages and makes none into lines", function()
+--- The hashes of the pages that the build of paw scanned
+--- (runtime/help-index.json, which tests/tools/env.sh makes).
+local function shipped_hashes()
+  local file = assert(paw.fs.read_json("runtime/help-index.json"))
+  return file.pages
+end
+
+test("the first look at help takes the outlines of the build and scans no page that paw ships", function()
   start()
   H.forget()
   local work = count_work()
-  H.prepare()
-  T.until_(function() return not H.preparing() end, "help to be made at idle")
+  local index = H.index()
+  local shipped, paths = shipped_hashes(), {}
+  for _, source in ipairs(index.sources) do
+    paths[#paths + 1] = source.path
+  end
+  local hashes = api.files_hash(paths)
+  local scanned, from_build = {}, 0
+  for _, name in ipairs(H.scanned) do
+    scanned[name] = true
+  end
+  for _, source in ipairs(index.sources) do
+    if source.path and shipped[hashes[source.path] or ""] then
+      from_build = from_build + 1
+      eq(scanned[source.name], nil, source.name .. " is shipped and not scanned")
+    end
+  end
+  eq(from_build > 100, true, "the pages from the build: " .. from_build)
+  eq(#H.scanned < 10, true, "the pages scanned: " .. table.concat(H.scanned, " "))
   eq(work.rendered, 0, "no page made into lines")
-  eq(#work.reads > 100, true, "the pages read: " .. #work.reads)
+end)
+
+test("help scans the page of an extension that paw does not ship, or that changed after the build", function()
+  start()
+  local bundled
+  for _, source in ipairs(H.index().sources) do
+    if source.ext and not paw.ext.loaded[source.ext] and source.name == source.ext .. "/README.md" then
+      bundled = bundled or source
+    end
+  end
+  local text = paw.fs.read(bundled.path)
+  local extensions = api.env().config_dir .. "/extensions/"
+  local rows = {
+    { what = "a copy of a shipped page", ext = bundled.ext, text = text, scanned = false, topic = bundled.ext },
+    {
+      what = "a shipped page changed",
+      ext = bundled.ext,
+      text = text .. "\n## Lately added\n\nNew words.\n",
+      scanned = true,
+      topic = bundled.ext .. "-lately-added",
+    },
+    {
+      what = "a page that paw does not ship",
+      ext = "helpmine",
+      text = "# helpmine\n\n## Its keys\n\nNone yet.\n",
+      scanned = true,
+      topic = "helpmine-its-keys",
+    },
+  }
+  for _, row in ipairs(rows) do
+    local dir = extensions .. row.ext
+    os.execute("mkdir -p '" .. dir .. "'")
+    T.write_file(dir .. "/README.md", row.text)
+    T.after(function()
+      os.remove(dir .. "/README.md")
+      os.remove(dir)
+      H.forget()
+    end)
+    H.forget()
+    T.keys(":help " .. row.topic .. "<CR>")
+    eq((here()), "help://" .. row.ext .. "/README.md", row.what .. ": the page of " .. row.topic)
+    local scanned = false
+    for _, name in ipairs(H.scanned) do
+      scanned = scanned or name == row.ext .. "/README.md"
+    end
+    eq(scanned, row.scanned, row.what .. ": scanned")
+    os.remove(dir .. "/README.md")
+    os.remove(dir)
+  end
 end)
 
 test(":help reads and makes into lines only the page it shows", function()
@@ -429,7 +500,7 @@ end)
 
 test(":helpgrep puts every line that holds the words in the quickfix list and goes to the first", function()
   start()
-  paw.cmd("helpgrep", { "timebind" })
+  T.keys(":helpgrep timebind<CR>")
   local list = paw.qf.current()
   eq(list.title, "helpgrep timebind", "the list")
   eq(#list.entries > 1, true, "with entries")
@@ -446,6 +517,72 @@ test(":helpgrep puts every line that holds the words in the quickfix list and go
   paw.cmd("cnext")
   local _, second = here()
   eq(second:lower():find("timebind", 1, true) ~= nil, true, ")q goes on to the next")
+end)
+
+test(":helpgrep makes no page into lines until a result opens", function()
+  start()
+  H.index()
+  local work = count_work()
+  T.keys(":helpgrep timebind<CR>")
+  local entries = paw.qf.current().entries
+  local pages = {}
+  for _, e in ipairs(entries) do
+    pages[e.location.uri] = true
+  end
+  eq(next(pages, next(pages)) ~= nil, true, "results in more than one page")
+  eq(work.rendered, 1, "only the page of the first result, which it opens")
+  eq((here()), "help://" .. entries[1].location.uri:match("^paw://help/(.+)$"), "the first result is open")
+end)
+
+test("a :helpgrep result opens its page on the row and column of the words", function()
+  start()
+  local dir = T.scratch .. "/helpgrepdemo"
+  os.execute("mkdir -p '" .. dir .. "'")
+  T.write_file(
+    dir .. "/demo.md",
+    table.concat({
+      "# Grep demo",
+      "",
+      "A zebrafish starts this paragraph, which goes on and on with more words",
+      "so that it fills the row, and then the word zebrafish comes again on",
+      "its second line.",
+      "",
+      "| Key | What |",
+      "| --- | --- |",
+      "| `zq` | the `zebrafish` key |",
+      "",
+      "- an item with **zebrafish** in bold",
+      "",
+    }, "\n")
+  )
+  H.add(dir .. "/demo.md", { tag = "helpgrepdemo" })
+  T.after(function()
+    table.remove(H.extra)
+    H.dirty = true
+  end)
+  T.keys(":helpgrep zebrafish<CR>")
+  local entries = paw.qf.current().entries
+  local got, rows = {}, {}
+  for i = 1, #entries do
+    local name, line, s = here()
+    local at = line:find("zebrafish", 1, true)
+    local on = at and md.width(line:sub(1, at - 1)) == s.col and "zebrafish" or line
+    got[#got + 1] = name .. ":" .. paw.qf.where(entries[i]):match(":(%d+)$") .. ": " .. on
+    rows[s.row] = true
+    T.keys(")q")
+  end
+  eq(got, {
+    "help://helpgrepdemo.md:3: zebrafish",
+    "help://helpgrepdemo.md:4: zebrafish",
+    "help://helpgrepdemo.md:9: zebrafish",
+    "help://helpgrepdemo.md:11: zebrafish",
+  }, "each result at its words, named by the line of the source")
+  local count = 0
+  for _ in pairs(rows) do
+    count = count + 1
+  end
+  eq(count, 4, "four rows")
+  eq(entries[3].text, "zq  the zebrafish key", "a row of a table as the list shows it")
 end)
 
 test("the page of an extension that is not loaded says how to load it", function()
@@ -599,20 +736,4 @@ test("in the graphical frontend help opens as a docked pane, and pops out on req
   T.keys("<C-w>f")
   eq(paw.canvas.open_views.textbuf ~= nil, true, "Ctrl-w f pops it out to a window of its own")
   paw.canvas.close("textbuf")
-end)
-
-test("help made at idle is the job help of paw.slices, and its tags come sorted by name", function()
-  start()
-  H.dirty = true -- every page made again, as at the start of a session
-  local job = H.prepare()
-  eq(paw.slices.job("help"), job, "the job help runs")
-  eq(H.prepare(), job, "a second prepare joins the job that runs")
-  T.until_(function() return not H.preparing() end, "help to be made at idle")
-  eq(paw.slices.job("help"), nil, "and ends")
-  eq(job.slices > 1, true, "in more than one slice")
-  -- The tags are sorted in pieces (a merge sort that pauses).
-  local list = H.index().list
-  for i = 2, #list do
-    if list[i - 1].name >= list[i].name then eq(list[i].name, "after " .. list[i - 1].name, "the tags in order") end
-  end
 end)

@@ -12716,6 +12716,83 @@
     },
     "type": "object"
   },
+  "TextFound": {
+    "description": "A line that holds the words.",
+    "properties": {
+      "col": {
+        "description": "The byte of the line where the words start, from 0.",
+        "format": "uint",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "line": {
+        "description": "The line, from 1.",
+        "format": "uint",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "place": {
+        "description": "The place, from 1, in the order that the caller gave them.",
+        "format": "uint",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "text": {
+        "description": "The text of the line.",
+        "type": "string"
+      }
+    },
+    "required": [
+      "place",
+      "line",
+      "col",
+      "text"
+    ],
+    "type": "object"
+  },
+  "TextPlace": {
+    "additionalProperties": false,
+    "description": "A text that `text_find` searches: the file at `path`, else `text`.",
+    "properties": {
+      "path": {
+        "default": null,
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "text": {
+        "default": null,
+        "type": [
+          "string",
+          "null"
+        ]
+      }
+    },
+    "type": "object"
+  },
+  "TextQuery": {
+    "additionalProperties": false,
+    "description": "What `text_find` looks for, and how it compares.",
+    "properties": {
+      "fold": {
+        "default": false,
+        "description": "Upper and lower case ASCII letters are the same.",
+        "type": "boolean"
+      },
+      "skip": {
+        "default": "",
+        "description": "The characters of a line that the search steps over, as if they\nwere not there: `` \"`*\" `` for the marks of Markdown.",
+        "type": "string"
+      },
+      "words": {
+        "default": "",
+        "description": "The words to find, as they are written.",
+        "type": "string"
+      }
+    },
+    "type": "object"
+  },
   "TimeFold": {
     "description": "A closed fold of time of a window: the beats `from` to `to`, drawn in\n`cells` columns with `label` (`Bridge ▸ 8`). `fold` is its place\namong the folds of the window, from 1; none for a region that the\nfold level closes, which has no entry. `region` is its region.",
     "properties": {
