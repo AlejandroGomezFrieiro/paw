@@ -1073,9 +1073,10 @@ struct Candidate {
     scale: &'static [bool; 12],
 }
 
-/// The keys of `notes` bar by bar, and of the chords: the root and the bass of each chord count too, because the
-/// harmony tells more of the tonic than a melody. `bars` holds the starts
-/// of the bars, then the end of the last bar.
+/// The keys of `notes` bar by bar, and of the chords: the root and the
+/// bass of each chord count too, because the harmony tells more of the
+/// tonic than a melody. `bars` holds the starts of the bars, then the end
+/// of the last bar.
 pub(crate) fn keys(notes: &[Tone], bars: &[f64], chords: &[ChordTime]) -> Vec<Key> {
     key_path(&bar_weights(notes, bars), bars, chords)
 }

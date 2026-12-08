@@ -378,7 +378,7 @@ fn the_sweep_reads_each_song_as_the_reading_of_each_window_alone_to_the_last_bit
         assert_eq!(windows.len(), alone.len(), "{name}: windows");
         let first = windows.iter().zip(&alone).position(|(swept, alone)| swept != alone);
         assert_eq!(first, None, "{name}: the first window that the sweep reads otherwise");
-        assert!(hist == reference::bar_weights(&notes, bars), "{name}: the weights of the bars");
+        assert_eq!(hist, reference::bar_weights(&notes, bars), "{name}: the weights of the bars");
         assert!(!index.reading().expect("a reading").chords.is_empty(), "{name}: the song has chords");
     }
 }

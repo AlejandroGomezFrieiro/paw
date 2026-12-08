@@ -31,7 +31,7 @@ a table of songs compare it with the old reader). Release builds
 | `dd` | 13.93 / 13.93 / 13.93 M | 9.51 / 9.51 / 9.50 M |
 | `x` | 2.82 / 2.83 / 2.82 M | 2.62 / 2.61 / 2.61 M |
 
-Load (1 minute) 17.2 to 26.7 for the base and 35.6 to 38.7 for the new
+Load (1 minute) 15.8 to 23.5 for the base and 35.0 to 38.6 for the new
 runs, on 24 cores. The counts are instructions, so the load does not
 change them (spread under 0.6 %).
 
