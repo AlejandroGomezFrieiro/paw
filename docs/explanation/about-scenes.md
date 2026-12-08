@@ -154,7 +154,9 @@ and audio clips with their names, notes and waveforms, and the edges of
 the scope. The kernel also draws the row of a group, with a line over
 the time where its parts have clips and, when the group is folded, a line
 for each of its parts, and the row that stands for a closed fold of
-parts. The kernel keeps what it drew until an edit, a scroll or a
+parts. It draws a subproject in place too: the return row with its
+blocks, the rows of the parts inside the subproject under it, and the
+line that closes them. The kernel keeps what it drew until an edit, a scroll or a
 zoom changes what the row shows. The screen still comes from the Lua code
 for now.
 
