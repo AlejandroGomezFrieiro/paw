@@ -1442,3 +1442,27 @@ test("roll stack: the legend shows the first three times, after \\m, and never w
   paw.opt.roll_legend = "never"
   eq(legend(), false, "roll_legend never hides it")
 end)
+
+test("paw.edit.roll.inside answers from the kernel for each shape of region and selection of notes", function()
+  local c4 = { id = 7, pitch = 60, start = 1 }
+  local e4 = { id = 9, pitch = 64, start = 2 }
+  local function region(kind, r0, r1, c0, c1) return { kind = kind, r0 = r0, r1 = r1, c0 = c0, c1 = c1 } end
+  local rows = {
+    { "char holds the notes that start in its time", c4, region("char", 0, 0, 1, 2), nil, nil, true },
+    { "char leaves out a note at its end beat", e4, region("char", 0, 0, 1, 2), nil, nil, false },
+    { "char ignores the pitches", c4, region("char", 70, 71, 0, 4), nil, nil, true },
+    { "line holds the pitches at any time", e4, region("line", 64, 64, 0, 0), nil, nil, true },
+    { "line leaves out another pitch", c4, region("line", 64, 64, 0, 0), nil, nil, false },
+    { "block needs the time and the pitch", c4, region("block", 60, 64, 1, 2), nil, nil, true },
+    { "block leaves out a pitch outside", c4, region("block", 61, 64, 1, 2), nil, nil, false },
+    { "block leaves out a time outside", e4, region("block", 60, 64, 0, 2), nil, nil, false },
+    { "a chosen note of the clip", c4, region("char", 0, 0, 0, 4), 3, { [3] = { [7] = true } }, true },
+    { "a note that is not chosen", e4, region("char", 0, 0, 0, 4), 3, { [3] = { [7] = true } }, false },
+    { "a chosen id of another clip", c4, region("char", 0, 0, 0, 4), 3, { [4] = { [7] = true } }, false },
+    { "without a clip, the id of any clip", c4, region("char", 0, 0, 0, 4), nil, { [4] = { [7] = true } }, true },
+    { "an empty selection chooses nothing", c4, region("char", 0, 0, 0, 4), 3, {}, false },
+  }
+  for _, row in ipairs(rows) do
+    eq(paw.edit.roll.inside(row[2], row[3], row[4], row[5]), row[6], row[1])
+  end
+end)

@@ -423,6 +423,14 @@ functions! {
         let shown = sh.session.borrow().roll_notes(&clip.0, region.0, chosen(only).as_ref()).lua()?;
         Ok(Many(shown.into_iter().map(|shown| (shown.note, shown.place + 1)).unzip()))
     }
+    /// Whether a note belongs to the region `region`: the note with id
+    /// `id`, at pitch `pitch`, starting at beat `start` of its clip. With
+    /// `only`, the note must also be one of those notes: of the clip `clip`,
+    /// or, without it, of any clip. A note belongs to the region it starts
+    /// in.
+    fn roll_inside(_, _sh, region: Data<NoteRegion>, id: u64, pitch: u8, start: f64, clip: Option<crate::model::Id>, only: Option<Data<Vec<ChosenNotes>>>) -> bool {
+        Ok(region.0.picks(chosen(only).as_ref(), clip, id, pitch, start))
+    }
     /// The notes of the region `region` of the clips `clips` as a register
     /// value: `{ kind = "notes", shape, top, length, notes }`. Each note
     /// keeps its own controller moves (`controls`, each from the note's

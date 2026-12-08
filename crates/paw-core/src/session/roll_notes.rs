@@ -21,7 +21,7 @@ use serde_json::{Map, Value, json};
 use super::Session;
 use super::document::ClipChange;
 use super::document::notes::NotesEdit;
-use super::paste::{LastPaste, PastedOn};
+use super::paste::{LastPaste, PastedOn, pieces_span};
 use super::words::{NOTHING_TO_PASTE, Notice, not_notes, notes_pasted, say_pieces};
 use crate::model::{Control, Id, Note, NoteAttr, Velocity, de_attr};
 use crate::view_state::tick_of;
@@ -104,6 +104,16 @@ impl NoteRegion {
     }
 }
 
+impl NoteRegion {
+    /// A note belongs to the region and to the notes `chosen` when they
+    /// are given. Without `clip`, a note of any clip with the id of the
+    /// note is chosen.
+    pub(crate) fn picks(&self, chosen: Option<&Chosen>, clip: Option<Id>, note: u64, pitch: u8, start: f64) -> bool {
+        let named = chosen.is_none_or(|chosen| clip.map_or_else(|| chosen.names_in_any(note), |clip| chosen.names(clip, note)));
+        named && self.holds(pitch, start)
+    }
+}
+
 /// The notes of a selection of notes, by the id of their clip.
 #[derive(Clone, Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -124,6 +134,10 @@ impl Chosen {
 
     fn names(&self, clip: Id, note: u64) -> bool {
         self.0.get(&clip).is_some_and(|ids| ids.contains(&note))
+    }
+
+    fn names_in_any(&self, note: u64) -> bool {
+        self.0.values().any(|ids| ids.contains(&note))
     }
 }
 
@@ -146,7 +160,7 @@ pub(crate) enum Edited<T> {
 pub(crate) enum Held {
     Nothing,
     Notes(HeldNotes),
-    Pieces(Vec<HeldPiece>),
+    Pieces(HeldPieces),
     /// A value of another kind.
     Other(String),
 }
@@ -164,7 +178,8 @@ impl Held {
                     let beat = piece.get("beat").and_then(Value::as_f64).unwrap_or(0.0);
                     Ok(HeldPiece { beat, value: Self::of(piece.get("value"))? })
                 };
-                Ok(Self::Pieces(pieces.iter().map(piece).collect::<Result<_>>()?))
+                let held = pieces.iter().map(piece).collect::<Result<_>>()?;
+                Ok(Self::Pieces(HeldPieces { pieces: held, span: pieces_span(pieces) }))
             }
             other => Ok(Self::Other(other.to_owned())),
         }
@@ -183,13 +198,14 @@ impl Held {
             _ => 0,
         }
     }
+}
 
-    fn length(&self) -> f64 {
-        match self {
-            Self::Notes(notes) => notes.length,
-            _ => 0.0,
-        }
-    }
+/// A register of pieces: its pieces, and the beats from the start of the
+/// first to the end of the last (`paw.edit.pieces_span`).
+#[derive(Debug)]
+pub(crate) struct HeldPieces {
+    pieces: Vec<HeldPiece>,
+    span: f64,
 }
 
 /// A register of notes: the shape of the region that it came from, its
@@ -389,8 +405,7 @@ impl Session {
             .enumerate()
             .filter_map(|(place, note)| {
                 let pitch = shown_pitch(note.pitch, clip.shift)?;
-                let named = chosen.is_none_or(|chosen| chosen.names(clip.clip, note.id));
-                (named && region.holds(pitch, note.start)).then(|| Shown { place, note: Note { pitch, ..note.clone() } })
+                region.picks(chosen, Some(clip.clip), note.id, pitch, note.start).then(|| Shown { place, note: Note { pitch, ..note.clone() } })
             })
             .collect())
     }
@@ -610,7 +625,7 @@ impl Session {
         for _ in 0..count.max(1) {
             start = at;
             match held {
-                Held::Pieces(pieces) => {
+                Held::Pieces(HeldPieces { pieces, span }) => {
                     let top = whole_pitch(pieces.first().and_then(|piece| piece.value.top()).unwrap_or(0.0));
                     for piece in pieces {
                         let pitch = spot.pitch + piece.value.top().map_or(top, whole_pitch) - top;
@@ -624,7 +639,7 @@ impl Session {
                         plans.push(plan);
                     }
                     total += pieces.len();
-                    at += span(pieces);
+                    at += span;
                 }
                 _ => {
                     let into = self.clip_at(&spot.clips, at, &lengths)?;
@@ -651,7 +666,7 @@ impl Session {
             return Ok(Edited::Done(RollPasted { said, ..RollPasted::default() }));
         }
         if let Held::Pieces(pieces) = held {
-            said.push(say_pieces(landed, total, span(pieces)));
+            said.push(say_pieces(landed, total, pieces.span));
         }
         let last = LastPaste { on: PastedOn::Clip(active.clip), beat: start, finish: at, edits: self.doc.changes() };
         Ok(Edited::Done(RollPasted { said, beat: Some(start), last: Some(last) }))
@@ -688,12 +703,6 @@ impl Session {
         let holds = |(_, offset, length): &&(Id, f64, f64)| beat >= offset - EPS && beat < offset + length - EPS;
         Ok(Some(spans.iter().find(holds).map_or(active, |(id, _, _)| *id)))
     }
-}
-
-/// The beats from the start of the first piece to the end of the last
-/// (`paw.edit.pieces_span`).
-fn span(pieces: &[HeldPiece]) -> f64 {
-    pieces.iter().map(|piece| piece.beat + piece.value.length()).fold(0.0, f64::max)
 }
 
 

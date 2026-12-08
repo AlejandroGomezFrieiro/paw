@@ -337,3 +337,31 @@ fn a_register_of_pieces_puts_each_piece_where_it_was_from_the_first() {
     assert_eq!(song.notes(song.b), "62@0+1 70@0+1 68@2+1", "the second piece two beats on and two pitches down");
     assert_eq!(done.said.last().map(|said| said.text.as_str()), Some("pasted 2 pieces over 3 beats"));
 }
+
+#[test]
+fn a_register_of_pieces_has_one_span_for_every_kind_of_piece() {
+    let piece = |beat: f64, value: Value| json!({ "beat": beat, "value": value });
+    let notes = json!({ "kind": "notes", "shape": "char", "length": 1.0, "notes": [] });
+    let clip = json!({ "kind": "clip", "length": 2.5 });
+    let pieces = [piece(0.0, notes.clone()), piece(3.0, clip), piece(1.0, notes)];
+    let Held::Pieces(held) = held(json!({ "kind": "pieces", "pieces": pieces })) else { panic!("pieces") };
+    assert_eq!(held.span, 5.5, "the end of the last piece, whatever its kind");
+    assert_eq!(held.span, crate::session::pieces_span(&pieces), "the span of the value is the span that the paste reads");
+}
+
+#[test]
+fn a_note_is_picked_by_its_region_and_its_selection() {
+    use NoteShape::{Block, Char, Line};
+    let chosen = Chosen::of(&[ChosenNotes { clip: 3, notes: vec![7] }]);
+    let rows: [(&str, NoteRegion, Option<Id>, bool, bool); 6] = [
+        ("a note of the clip in the selection", region(Char, (0.0, 0.0), (0.0, 4.0)), Some(3), true, true),
+        ("a note of another clip", region(Char, (0.0, 0.0), (0.0, 4.0)), Some(4), true, false),
+        ("without a clip, a note of any clip", region(Char, (0.0, 0.0), (0.0, 4.0)), None, true, true),
+        ("a note outside the region", region(Block, (61.0, 70.0), (0.0, 4.0)), Some(3), true, false),
+        ("the pitches of a line", region(Line, (60.0, 60.0), (9.0, 9.0)), Some(3), true, true),
+        ("no selection", region(Char, (0.0, 0.0), (0.0, 4.0)), Some(4), false, true),
+    ];
+    for (what, region, clip, selected, want) in rows {
+        assert_eq!(region.picks(selected.then_some(&chosen), clip, 7, 60, 1.0), want, "{what}");
+    }
+}
