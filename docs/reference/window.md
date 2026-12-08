@@ -746,7 +746,8 @@ shows the following.
 While you type a command, a list above the status line shows what the
 command can become, with a description of each, and `Tab` and `Shift-Tab` move
 through it. `Up` and `Down` move through the history. A message stays until
-the next key, a change of mode, or the end of `paw.opt.message_time`.
+the end of `paw.opt.message_time`. In the piano roll, the next key also takes
+it away.
 
 The window shows the selection, the two cursors, the list of the keys that
 can come next, and help and other pages over the window, and a page such as
