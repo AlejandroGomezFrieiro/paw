@@ -281,8 +281,11 @@ fn a_terminal_that_does_not_say_its_colours_shows_its_own_background_and_termpal
 
     let before = screen.text.len();
     screen.type_until(":set termpalette!\r", "termpalette = true");
-    let after = &screen.text[before..];
-    assert!(sets(after, "49") && !after.contains(OWN_BACKGROUND), "the terminal's background again (SGR 49):\n{after:?}");
+    let after: String = screen.text[before..]
+        .split_inclusive(FRAME_END)
+        .skip_while(|frame| !visible(frame).contains("termpalette = true"))
+        .collect();
+    assert!(sets(&after, "49") && !after.contains(OWN_BACKGROUND), "the terminal's background again (SGR 49):\n{after:?}");
 }
 
 #[test]
