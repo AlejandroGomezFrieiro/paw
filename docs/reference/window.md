@@ -389,7 +389,9 @@ the part down its left, and it shows the following, line by line.
 - the sends, and the input with the level that arrives there.
 
 A shorter row shows less, and the shortest row shows only the first line. The
-master is the last header, with its level on both sides.
+master is the last header, with its level on both sides. In a window that is
+too short, the master shrinks to one row, and then goes away, so that the
+ruler and at least one part stay in view.
 
 The level is green to −18 dB, then yellow-green, yellow,
 orange, and red from 0 dB, and a thin line holds the peak for a short time.
