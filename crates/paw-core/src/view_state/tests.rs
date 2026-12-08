@@ -260,6 +260,34 @@ fn a_new_lua_state_forgets_the_windows_and_the_seats_and_keeps_the_cursor() {
     assert_eq!(states.seats.keys().copied().collect::<Vec<_>>(), [0], "the seat of the old Lua state");
 }
 
+/// A window of the roll on the clip `clip`, with the cursor on `pitch`
+/// and its rows folded by `zM` when `folded`.
+fn roll_on(clip: Id, pitch: i64, folded: bool) -> RollWindow {
+    let folds = folded.then(|| roll::PitchFolds { mode: roll::FoldMode::Bare, hidden: vec![61, 59] });
+    RollWindow { clip: Some(clip), pitch, folds, ..RollWindow::default() }
+}
+
+#[test]
+fn each_window_of_the_roll_in_each_seat_keeps_its_own_state() {
+    let mut states = ViewStates::default();
+    states.set_roll(1, roll_on(7, 64, true));
+    states.set_roll(2, roll_on(8, 50, false));
+    states.enter(3);
+    assert_eq!(*states.roll(1), RollWindow::default(), "window 1 of another seat starts at the start");
+    states.set_roll(1, roll_on(9, 40, false));
+    states.enter(0);
+    assert_eq!(states.roll(1).pitch, 64, "the instance keeps its own cursor");
+    states.copy_roll(1, 2);
+    assert_eq!(*states.roll(2), roll_on(7, 64, false), "the split takes the clip and the cursor, and keeps its own folds");
+    states.forget_roll(1);
+    assert_eq!(*states.roll(1), RollWindow::default(), "a window that closed");
+    states.close(3);
+    states.enter(3);
+    assert_eq!(*states.roll(1), RollWindow::default(), "a seat that closed");
+    states.lua_started();
+    assert_eq!(*states.roll(2), RollWindow::default(), "a new Lua state");
+}
+
 /// Window 1 with the group 3 folded into its row, and two levels of
 /// regions open.
 fn kit_folded() -> WindowFolds {

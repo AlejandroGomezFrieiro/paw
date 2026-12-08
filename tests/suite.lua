@@ -711,7 +711,8 @@ local function fresh()
   -- A window narrowed to a group or a region shows the whole song again.
   for _, w in ipairs(L.windows(paw.ui.layout)) do
     if w.scope and paw.scope then paw.scope.restore(nil, w) end
-    w.pitch_folds, w.note_zoom, w.alt, w.lanes = nil, nil, nil, nil
+    require("paw.view_state").set_roll_folds(w.id, nil)
+    w.note_zoom, w.alt, w.lanes = nil, nil, nil
   end
   -- The views that an earlier test popped out into windows of their own
   -- (a tuner, a meter) go back: the start layout has no such window.

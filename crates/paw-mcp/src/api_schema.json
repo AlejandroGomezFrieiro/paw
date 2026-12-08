@@ -5446,6 +5446,26 @@
     ],
     "type": "object"
   },
+  "Look": {
+    "description": "What a window of the roll shows of the modifier stack of its clips\n(`\\m`).",
+    "oneOf": [
+      {
+        "const": "notes",
+        "description": "The notes alone.",
+        "type": "string"
+      },
+      {
+        "const": "notes+played",
+        "description": "The notes, and what plays behind them as ghosts.",
+        "type": "string"
+      },
+      {
+        "const": "played",
+        "description": "Only what plays, which the roll does not edit.",
+        "type": "string"
+      }
+    ]
+  },
   "MapRow": {
     "description": "A row as Lua reads it (`paw.lanes.lines`): `{ part }`, `{ part, source }`,\n`{ part, take }` or `{ part, lane }`.",
     "properties": {
@@ -8814,6 +8834,15 @@
     ],
     "type": "object"
   },
+  "PitchFoldMode": {
+    "description": "How the folds of the rows of pitch were made: `fit` (`zx` and the fit\nwhen a clip opens), `zM` (every empty row hidden, with no gap row) or\n`zK` (the rows of the scale of the key).",
+    "enum": [
+      "fit",
+      "zM",
+      "zK"
+    ],
+    "type": "string"
+  },
   "PlaceCell": {
     "anyOf": [
       {
@@ -9918,6 +9947,114 @@
       "strip"
     ],
     "type": "string"
+  },
+  "RollFolds": {
+    "description": "The folds of the rows of pitch of a window: the pitches that they hide.\nA pitch with a note always shows.",
+    "properties": {
+      "hidden": {
+        "description": "The hidden pitches, from the highest down.",
+        "items": {
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "type": "array"
+      },
+      "mode": {
+        "$ref": "#/$defs/PitchFoldMode"
+      }
+    },
+    "required": [
+      "mode",
+      "hidden"
+    ],
+    "type": "object"
+  },
+  "RollWindow": {
+    "description": "The view state of one window of the piano roll. It is no undo step.",
+    "properties": {
+      "clip": {
+        "default": null,
+        "description": "The active clip: new notes go into it, and the beats of the roll\ncount from its start. None before a clip opens.",
+        "format": "uint64",
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "edited": {
+        "default": [],
+        "description": "The clips edited with the active clip, in the order they were added.",
+        "items": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "type": "array"
+      },
+      "folds": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/RollFolds"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "The folds of the rows of pitch, or none with each row open."
+      },
+      "look": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/Look"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "What the window shows of the stack, or none for what the active\nclip asks for."
+      },
+      "pitch": {
+        "description": "The pitch of the row of the cursor.",
+        "format": "int64",
+        "type": "integer"
+      },
+      "scroll": {
+        "description": "The beat at the left edge, from the start of the active clip.",
+        "format": "double",
+        "type": "number"
+      },
+      "tick": {
+        "description": "The tick of the song of the cursor.",
+        "format": "int64",
+        "type": "integer"
+      },
+      "top": {
+        "default": null,
+        "description": "The pitch of the top row, or none until the next draw places it.",
+        "format": "int64",
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "want": {
+        "description": "The tick that the last move of time asked for.",
+        "format": "int64",
+        "type": "integer"
+      }
+    },
+    "required": [
+      "pitch",
+      "tick",
+      "want",
+      "scroll"
+    ],
+    "type": "object"
   },
   "RowMap": {
     "description": "What the arrange view shows in one window of one seat.",

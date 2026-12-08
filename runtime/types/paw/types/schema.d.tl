@@ -186,6 +186,12 @@ local record schema
     "h"
   end
 
+  enum Look
+    "notes"
+    "notes+played"
+    "played"
+  end
+
   enum MarkPlace
     "start"
     "end"
@@ -278,6 +284,12 @@ local record schema
   enum PickRanker
     "kernel"
     "lua"
+  end
+
+  enum PitchFoldMode
+    "fit"
+    "zM"
+    "zK"
   end
 
   enum PreviewState
@@ -2067,6 +2079,23 @@ local record schema
     notes: integer
   end
 
+  record RollFolds
+    hidden: {integer}
+    mode: PitchFoldMode
+  end
+
+  record RollWindow
+    clip: integer
+    edited: {integer}
+    folds: RollFolds
+    look: Look
+    pitch: integer
+    scroll: number
+    tick: integer
+    top: integer
+    want: integer
+  end
+
   record RowMap
     blocks: {BlockFold}
     fold_rows: {FoldRow}
@@ -2562,6 +2591,7 @@ local record schema
     type LaneShape = LaneShape
     type LaneTarget = LaneTarget
     type LayoutDir = LayoutDir
+    type Look = Look
     type MarkPlace = MarkPlace
     type MemberShape = MemberShape
     type MessageLevel = MessageLevel
@@ -2577,6 +2607,7 @@ local record schema
     type PickChanged = PickChanged
     type PickMode = PickMode
     type PickRanker = PickRanker
+    type PitchFoldMode = PitchFoldMode
     type PreviewState = PreviewState
     type ProducerTier = ProducerTier
     type Quantize = Quantize
@@ -2780,6 +2811,8 @@ local record schema
     type RenderBake = RenderBake
     type RenderBaked = RenderBaked
     type Rendered = Rendered
+    type RollFolds = RollFolds
+    type RollWindow = RollWindow
     type RowMap = RowMap
     type RowMapRead = RowMapRead
     type Said = Said

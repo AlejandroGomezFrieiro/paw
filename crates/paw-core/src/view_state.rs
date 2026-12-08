@@ -1,6 +1,7 @@
 //! The state of the views of each seat that the kernel keeps: the edit
 //! cursor of the seat, the scroll, the scope, the vertical zoom and the
-//! folds of each window, the horizontal zoom of the seat, the selection,
+//! folds of each window, the view state of each window of the piano roll,
+//! the horizontal zoom of the seat, the selection,
 //! the automatic marks and the jump list of each view, and the rows of the
 //! arrange view that the instance opens. `paw.cursor`, `paw.selection`,
 //! `paw.vzoom`, `paw.folds`, `paw.lanes`, `paw.takes`, `paw.nest`, the
@@ -22,6 +23,7 @@ mod folds;
 mod jumps;
 mod marks;
 mod open_rows;
+mod roll;
 mod scope;
 mod selection;
 mod visual;
@@ -43,6 +45,8 @@ pub(crate) use jumps::{JumpList, JumpPlace};
 use jumps::Jumps;
 pub(crate) use marks::{AutoMark, AutoMarks, AutoName, AutoPlace};
 pub(crate) use open_rows::{OpenKind, OpenRows};
+pub(crate) use roll::RollWindow;
+use roll::RollWindows;
 pub(crate) use scope::{GROUP_DEPTH, Levels, ScopeKind, ScopeLevel, group_of, parts_of};
 use scope::Scopes;
 pub(crate) use selection::{GrowShape, MemberSplice, SelectionGrow, SelectionFamily, SelectionHead, SelectionPlace, SelectionSet, Selections, ViewCursor};
@@ -167,6 +171,7 @@ struct Seat {
     folds: Folds,
     columns: Told<BeatColumns>,
     jumps: Jumps,
+    rolls: RollWindows,
     /// The mode of the keymap. A change that the kernel makes is told at
     /// the end of the turn; Lua tells its own changes itself.
     mode: Told<Mode>,
@@ -187,6 +192,7 @@ impl Seat {
             folds: instance.map(|instance| instance.folds.clone()).unwrap_or_default(),
             columns: Told::new(instance.map(|instance| instance.columns.now).unwrap_or_default()),
             jumps: Jumps::default(),
+            rolls: RollWindows::default(),
             mode: Told::new(Mode::Normal),
         }
     }
@@ -498,6 +504,34 @@ impl ViewStates {
         self.view_revision += 1;
     }
 
+    /// The view state of the window `window` of the piano roll in the seat
+    /// whose turn it is.
+    pub(crate) fn roll(&self, window: WindowId) -> &RollWindow {
+        self.seats.get(&self.seat).map_or(&roll::START, |seat| seat.rolls.get(window))
+    }
+
+    /// Give the window `window` of the piano roll the state `roll`.
+    pub(crate) fn set_roll(&mut self, window: WindowId, roll: RollWindow) {
+        if self.seat_mut().rolls.set(window, roll) {
+            self.view_revision += 1;
+        }
+    }
+
+    /// Give the window `to` of the piano roll the state of the window
+    /// `from`: a split starts where its window is.
+    pub(crate) fn copy_roll(&mut self, from: WindowId, to: WindowId) {
+        if self.seat_mut().rolls.copy(from, to) {
+            self.view_revision += 1;
+        }
+    }
+
+    /// Forget the state of a window of the piano roll that closed.
+    pub(crate) fn forget_roll(&mut self, window: WindowId) {
+        if self.seat_mut().rolls.forget(window) {
+            self.view_revision += 1;
+        }
+    }
+
     /// The vertical zoom of the window `window` in the seat whose turn it
     /// is, or none when its rows are as the options say.
     pub(crate) fn zoom(&self, window: WindowId) -> Option<&VZoom> {
@@ -716,6 +750,7 @@ impl ViewStates {
         self.seats.retain(|&id, _| id == 0);
         for seat in self.seats.values_mut() {
             seat.scrolls.clear();
+            seat.rolls.clear();
             seat.selections.forget_windows();
             seat.scopes.clear();
             seat.zooms.clear();

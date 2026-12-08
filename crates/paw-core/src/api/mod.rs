@@ -766,6 +766,7 @@ pub(crate) fn signatures(generator: &mut schemars::SchemaGenerator) -> Vec<typed
         pick::signatures,
         project::signatures,
         registers::signatures,
+        roll::signatures,
         rows::signatures,
         scope::signatures,
         transport::signatures,
@@ -809,6 +810,7 @@ mod folds;
 mod jumps;
 mod keymap;
 mod registers;
+mod roll;
 mod rows;
 mod arrange;
 mod screen;
@@ -865,6 +867,7 @@ pub(crate) fn install(lua: &Lua, shared: &Rc<Shared>) -> mlua::Result<()> {
     jumps::install(lua, &api, shared)?;
     keymap::install(lua, &api, shared)?;
     registers::install(lua, &api, shared)?;
+    roll::install(lua, &api, shared)?;
     rows::install(lua, &api, shared)?;
     arrange::install(lua, &api, shared)?;
     screen::install(lua, &api, shared)?;

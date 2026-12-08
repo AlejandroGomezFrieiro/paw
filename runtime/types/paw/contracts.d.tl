@@ -511,6 +511,17 @@ local record contracts
     "top"
   end
 
+  record KeptValue
+  end
+
+  record WindowKept
+    fields: {string}
+    get: function(window: integer, field: string): KeptValue
+    set: function(window: integer, field: string, value: KeptValue)
+    copy: function(from: integer, to: integer)
+    forget: function(window: integer)
+  end
+
   interface View
     name: string
     title: string
@@ -559,6 +570,7 @@ local record contracts
     window_state: {string}
     window_fresh: {string}
     window_scroll: {string: ScrollSide}
+    window_kept: WindowKept
     open_target: function(self: View, target: string): boolean, string
     window_target: function(self: View): string | integer
     share: Share
@@ -689,10 +701,7 @@ local record contracts
 
   type Fold = types.Fold
 
-  record PitchFolds
-    mode: string
-    hidden: {integer}
-  end
+  type PitchFolds = types.RollFolds
 
   record EditorLane
     kind: string
@@ -715,7 +724,6 @@ local record contracts
     hidden: boolean
     opts: {string: string | number | boolean}
     state: {string: string | number | boolean}
-    pitch_folds: PitchFolds
     note_zoom: number
     lanes: EditorLanes
   end

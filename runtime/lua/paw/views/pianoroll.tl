@@ -485,7 +485,8 @@ local view: PianoRoll = {
   scroll = 0, -- beat at the left edge
   -- Each window of the roll has its own clip, cursor and scroll: two
   -- windows show two clips, or one clip twice. Each window has an instance
-  -- that holds them (paw/layout.tl), and each seat its own instances.
+  -- (paw/layout.tl), and each seat its own instances. The kernel keeps the
+  -- fields of `window_kept` (paw/roll_window.tl) for each window and seat.
   -- `edited` and `context_shown` are the state of paw/roll_clips.tl: the
   -- clips edited with the active one, and the toggles of the parts shown
   -- behind them.
@@ -509,6 +510,7 @@ local view: PianoRoll = {
     "look",
   },
   window_fresh = {"geometry", "frame"},
+  window_kept = roll_window.kept,
 }
 
 -- The clip -------------------------------------------------------------------------
@@ -1382,7 +1384,7 @@ local function fit(self: PianoRoll, f: Frame)
   local folds, top = roll_window.fit(used_pitches(), g.rows)
   local win = roll_window.window()
   if win then
-    win.pitch_folds = folds
+    roll_window.set_folds(win, folds)
     roll_window.set_zoom(win, g.zoom)
   end
   self.top = top or self.top
@@ -1514,7 +1516,7 @@ local function draw_title(
         .. (portions > 1 and not takes and string.format(" +%d", portions - 1) or "")
         .. (takes and " · " .. takes or "")
         .. (self.singer_label and self:singer_label(c) and " · " .. self:singer_label(c) or ""),
-      context = roll_rows.label(win and win.pitch_folds, f.geometry.map.rows),
+      context = roll_rows.label(roll_window.folds(win), f.geometry.map.rows),
       right = right ~= "" and right or nil,
       reserve = reserve,
     }
@@ -2047,20 +2049,23 @@ function view:fold(how: string)
       paw.notify("zM hides the empty rows, and this clip has no notes", "warn")
       return
     end
-    win.pitch_folds, said = roll_rows.close_all(used), "hid every empty row"
+    roll_window.set_folds(win, roll_rows.close_all(used))
+    said = "hid every empty row"
   elseif how == "open" then
-    win.pitch_folds, said = nil, "opened every row"
+    roll_window.set_folds(win, nil)
+    said = "opened every row"
   elseif how == "scale" then
     local key = paw.harmony.key(timegrid.beat(self.tick), true)
-    win.pitch_folds = roll_rows.scale(used, key.root, key.steps)
+    roll_window.set_folds(win, roll_rows.scale(used, key.root, key.steps))
     said = "the rows of " .. key.name .. " and the rows with notes"
   else
-    local folds, what = roll_rows.toggle(win.pitch_folds, used, self.pitch)
+    local folds, what = roll_rows.toggle(roll_window.folds(win), used, self.pitch)
     if not folds then
       paw.notify(what, "warn")
       return
     end
-    win.pitch_folds, said = folds, what
+    roll_window.set_folds(win, folds)
+    said = what
   end
   api.ui_redraw()
   paw.notify(said)

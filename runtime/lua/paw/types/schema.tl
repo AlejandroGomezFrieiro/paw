@@ -213,6 +213,14 @@ local record schema
     "h"
   end
 
+  --- What a window of the roll shows of the modifier stack of its clips
+  --- (`\m`).
+  enum Look
+    "notes"
+    "notes+played"
+    "played"
+  end
+
   --- Where a mark sits in the cells of what it is on.
   enum MarkPlace
     "start"
@@ -322,6 +330,15 @@ local record schema
   enum PickRanker
     "kernel"
     "lua"
+  end
+
+  --- How the folds of the rows of pitch were made: `fit` (`zx` and the fit
+  --- when a clip opens), `zM` (every empty row hidden, with no gap row) or
+  --- `zK` (the rows of the scale of the key).
+  enum PitchFoldMode
+    "fit"
+    "zM"
+    "zK"
   end
 
   --- What a preview does now.
@@ -3199,6 +3216,38 @@ local record schema
     notes: integer
   end
 
+  --- The folds of the rows of pitch of a window: the pitches that they hide.
+  --- A pitch with a note always shows.
+  record RollFolds
+    --- The hidden pitches, from the highest down.
+    hidden: {integer}
+    mode: PitchFoldMode
+  end
+
+  --- The view state of one window of the piano roll. It is no undo step.
+  record RollWindow
+    --- The active clip: new notes go into it, and the beats of the roll
+    --- count from its start. None before a clip opens.
+    clip: integer
+    --- The clips edited with the active clip, in the order they were added.
+    edited: {integer}
+    --- The folds of the rows of pitch, or none with each row open.
+    folds: RollFolds
+    --- What the window shows of the stack, or none for what the active
+    --- clip asks for.
+    look: Look
+    --- The pitch of the row of the cursor.
+    pitch: integer
+    --- The beat at the left edge, from the start of the active clip.
+    scroll: number
+    --- The tick of the song of the cursor.
+    tick: integer
+    --- The pitch of the top row, or none until the next draw places it.
+    top: integer
+    --- The tick that the last move of time asked for.
+    want: integer
+  end
+
   --- What the arrange view shows in one window of one seat.
   record RowMap
     --- The closed block folds: a motion takes each as one step on its
@@ -3971,6 +4020,7 @@ local record schema
     type LaneShape = LaneShape
     type LaneTarget = LaneTarget
     type LayoutDir = LayoutDir
+    type Look = Look
     type MarkPlace = MarkPlace
     type MemberShape = MemberShape
     type MessageLevel = MessageLevel
@@ -3986,6 +4036,7 @@ local record schema
     type PickChanged = PickChanged
     type PickMode = PickMode
     type PickRanker = PickRanker
+    type PitchFoldMode = PitchFoldMode
     type PreviewState = PreviewState
     type ProducerTier = ProducerTier
     type Quantize = Quantize
@@ -4189,6 +4240,8 @@ local record schema
     type RenderBake = RenderBake
     type RenderBaked = RenderBaked
     type Rendered = Rendered
+    type RollFolds = RollFolds
+    type RollWindow = RollWindow
     type RowMap = RowMap
     type RowMapRead = RowMapRead
     type Said = Said

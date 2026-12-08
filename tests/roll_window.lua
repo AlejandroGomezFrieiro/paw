@@ -25,7 +25,7 @@ end
 local function unread() error("a window without folds reads no notes") end
 
 test("roll map: without folds each row is one pitch, counted from the top row on screen", function()
-  local map = RW.map({}, unread, 12, 72)
+  local map = RW.map({ id = 9002 }, unread, 12, 72)
   eq(map:top(), 72, "the top row")
   eq(map:low(), 61, "twelve rows down")
   eq(map:line(72), 0, "the top row's line")
@@ -48,11 +48,11 @@ test("roll map: with two lines a row a line gives the pitch of its row", functio
 end)
 
 test("roll map: the top row stops where the last rows fill the screen, and the cursor comes on screen", function()
-  local map = RW.map({}, unread, 12, 127)
+  local map = RW.map({ id = 9002 }, unread, 12, 127)
   eq(map:scrolled(-5):top(), 127, "nothing above the highest pitch")
   eq(map:scrolled(500):top(), 11, "the lowest rows fill the screen")
   eq(map:scrolled(500):low(), 0, "down to pitch 0")
-  local cursor = RW.map({}, unread, 12, 72, 40)
+  local cursor = RW.map({ id = 9002 }, unread, 12, 72, 40)
   eq(cursor:visible(40), true, "a cursor under the screen comes on it")
   eq(cursor:low(), 40, "as the lowest row")
   local first, shown, total = cursor:bar()
@@ -61,7 +61,9 @@ end)
 
 test("roll map: folds turn runs of empty pitches into gap rows, and rows move by rows", function()
   local notes = used({ 90, 40 })
-  local win = { pitch_folds = roll_rows.fit(notes(), 4) }
+  local win = { id = 9001 }
+  T.after(function() RW.set_folds(win, nil) end)
+  RW.set_folds(win, roll_rows.fit(notes(), 4))
   local map = RW.map(win, notes, 3, 90)
   eq(select(3, map:bar()), 5, "a gap row, 90, a gap row, 40, a gap row")
   eq(map:folded(), true, "rows are hidden")
@@ -139,7 +141,7 @@ test("roll window: the draw of the roll changes none of its window's state", fun
       pitch = roll.pitch,
       tick = roll.tick,
       zoom = left.note_zoom,
-      folds = left.pitch_folds and table.concat(left.pitch_folds.hidden, " "),
+      folds = RW.folds(left) and table.concat(RW.folds(left).hidden, " "),
       note_zoom = paw.opt.note_zoom,
     }
   end
@@ -167,7 +169,7 @@ test("roll window: the wheel over folded rows keeps the cursor on its row while 
   local roll = paw.ui.views:get("pianoroll")
   roll:clip():add_note({ pitch = 90, start = 2, length = 1 })
   roll:clip():add_note({ pitch = 40, start = 3, length = 1 })
-  left.pitch_folds = roll_rows.close_all({ [90] = true, [60] = true, [40] = true })
+  RW.set_folds(left, roll_rows.close_all({ [90] = true, [60] = true, [40] = true }))
   roll:set(40, 3)
   screen()
   local r = rect_of(left)

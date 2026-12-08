@@ -363,7 +363,8 @@ test(
 --- The mode of the folds of the roll's window, nil when every row shows.
 local function folds()
   local win = paw.vzoom.window("pianoroll")
-  return win and win.pitch_folds and win.pitch_folds.mode
+  local f = win and require("paw.roll_window").folds(win)
+  return f and f.mode
 end
 
 test(

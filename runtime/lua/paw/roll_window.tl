@@ -2,7 +2,9 @@ local options = require("paw.options")
 local roll_rows = require("paw.roll_rows")
 local timegrid = require("paw.timegrid")
 local util = require("paw.util")
+local view_state = require("paw.view_state")
 local type contracts = require("paw.contracts")
+local type types = require("paw.types")
 local type partial = require("paw.partial")
 local type VzoomModule = require("paw.vzoom")
 
@@ -171,7 +173,53 @@ end
 ---   paw.roll_window.grid(win)  -- the note grid of the window
 local record M
   type Map = Map
+  --- The fields of the state of a window of the roll that the kernel
+  --- keeps (`window_kept` of the view).
+  kept: contracts.WindowKept
 end
+
+--- The name in the kernel of each field of the roll's window that it
+--- keeps.
+local KEPT: {string: string} = {
+  clip_id = "clip",
+  edited = "edited",
+  pitch = "pitch",
+  tick = "tick",
+  want = "want",
+  top = "top",
+  scroll = "scroll",
+  look = "look",
+}
+
+local type Fields = {string: contracts.KeptValue}
+
+local function kept_get(window: integer, field: string): contracts.KeptValue
+  return (view_state.roll(window) as Fields)[KEPT[field]]
+end
+
+--- A write of a field: the kernel gets a new table, so a reader of the
+--- old one sees no change.
+local function kept_set(window: integer, field: string, value: contracts.KeptValue)
+  local now = view_state.roll(window) as Fields
+  local key = KEPT[field]
+  if now[key] == value then
+    return
+  end
+  local state: Fields = {}
+  for k, v in pairs(now) do
+    state[k] = v
+  end
+  state[key] = value
+  view_state.set_roll(window, state as types.RollWindow)
+end
+
+M.kept = {
+  fields = {"clip_id", "edited", "pitch", "tick", "want", "top", "scroll", "look"},
+  get = kept_get,
+  set = kept_set,
+  copy = view_state.copy_roll,
+  forget = view_state.forget_roll,
+}
 
 --- The window of the roll that a draw, a key or a gesture acts in: the
 --- one that draws, else the one whose state the view's table holds
@@ -187,12 +235,22 @@ function M.per(win?: Window): integer
   return paw.vzoom.key_rows(win)
 end
 
+--- The folds of the rows of pitch of `win`, or nil with each row open.
+function M.folds(win: Window): contracts.PitchFolds
+  return win and view_state.roll_folds(win.id)
+end
+
+--- Give `win` the folds `folds` of its rows of pitch (nil: each row open).
+function M.set_folds(win: Window, folds: contracts.PitchFolds)
+  view_state.set_roll_folds(win.id, folds)
+end
+
 --- The rows of pitch of `win` with its folds, the pitches with a note in
 --- `used` (read only when the window has folds), `shown` rows of them on
 --- screen, the row of `top` at the top where it can be, and the row of
 --- `cursor` (if given) on screen.
 function M.map(win: Window, used: function(): {integer: boolean}, shown: integer, top?: integer, cursor?: integer): Map
-  local folds = win and win.pitch_folds
+  local folds = M.folds(win)
   local rows = roll_rows.rows(folds, folds and used() or {})
   local map: Map = setmetatable({rows = rows, first = 1, shown = math.max(1, shown), per = M.per(win)}, MapMeta)
   local at = cursor and map:near(cursor)

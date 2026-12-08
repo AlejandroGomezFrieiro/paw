@@ -4,7 +4,8 @@
 --- the folds of each window, the columns of each beat of the arrange view
 --- (the horizontal zoom of the seat, `paw.opt.zoom`), the mode of the
 --- keymap of the seat (`paw.keymap.mode`), and the rows of the arrange
---- view that the instance opens, and the row map of each window. One key reads the cursor
+--- view that the instance opens, the row map of each window, and the
+--- view state of each window of the piano roll. One key reads the cursor
 --- and the scroll many times, so a read asks the kernel only when
 --- `paw.api.view_revision` changed since the copy was made. The kernel makes the revision go up at each change
 --- of a cursor, a scroll, a zoom, a mode, the folds or the open rows, at a
@@ -74,9 +75,12 @@ local folds: {integer: types.WindowFolds | boolean} = {}
 local open_rows: OpenRows = nil
 --- The mode of the keymap, or nil when it was not read at `revision`.
 local mode: types.Mode = nil
+--- The view state of each window of the piano roll that was read at
+--- `revision`.
+local rolls: {integer: types.RollWindow} = {}
 
 local function drop()
-  cursor, lefts, tops, zooms, columns, folds, open_rows, mode = nil, {}, {}, {}, nil, {}, nil, nil
+  cursor, lefts, tops, zooms, columns, folds, open_rows, mode, rolls = nil, {}, {}, {}, nil, {}, nil, nil, {}
 end
 
 --- Drop the copy when the kernel changed since it was made.
@@ -305,6 +309,62 @@ end
 function M.set_in_place(row: integer, nest: integer)
   wrote(api.in_place_set(row, nest))
   open_rows = nil
+end
+
+--- The view state of the window `window` of the piano roll
+--- (`paw.api.roll_window`). The table is the copy's: the reader does not
+--- change it, nor its lists.
+function M.roll(window: integer): types.RollWindow
+  check()
+  local kept = rolls[window]
+  if not kept then
+    kept = api.roll_window(window)
+    rolls[window] = kept
+  end
+  return kept
+end
+
+--- Give the window `window` of the piano roll the view state `state`
+--- (`paw.api.roll_window_set`). The copy keeps the table `state`: the
+--- caller does not change it after.
+function M.set_roll(window: integer, state: types.RollWindow)
+  wrote(api.roll_window_set(window, state))
+  rolls[window] = state
+end
+
+--- The folds of the rows of pitch of the window `window` of the piano
+--- roll, or nil with each row open. The table is the copy's.
+function M.roll_folds(window: integer): types.RollFolds
+  return M.roll(window).folds
+end
+
+--- Give the window `window` of the piano roll the folds `hidden` of its
+--- rows of pitch (nil: each row open). The copy keeps the table `hidden`.
+function M.set_roll_folds(window: integer, hidden: types.RollFolds)
+  local now = M.roll(window)
+  if now.folds == hidden then
+    return
+  end
+  local state: types.RollWindow = {}
+  for k, v in pairs(now as {string: types.RollFolds}) do
+    (state as {string: types.RollFolds})[k] = v
+  end
+  state.folds = hidden
+  M.set_roll(window, state)
+end
+
+--- Give the window `to` of the piano roll the view state of the window
+--- `from` (`paw.api.roll_window_copy`).
+function M.copy_roll(from: integer, to: integer)
+  api.roll_window_copy(from, to)
+  rolls[to] = nil
+end
+
+--- Forget the view state of the window `window` of the piano roll
+--- (`paw.api.roll_window_forget`).
+function M.forget_roll(window: integer)
+  api.roll_window_forget(window)
+  rolls[window] = nil
 end
 
 --- The mode of the keymap of the seat (`paw.api.mode_get`).

@@ -670,6 +670,10 @@ local record Instanced
   scroll: {string: Side}
   --- The number of the view for the calls of the scroll in the kernel.
   scroll_id: integer
+  --- The keys that the kernel keeps for each window and seat, and the
+  --- calls that read and write them (`window_kept` of the view).
+  kept: contracts.WindowKept
+  kept_keys: {string: boolean}
 end
 local instanced: {string: Instanced} = {}
 
@@ -698,18 +702,31 @@ local function scroll_set(entry: Instanced, id: integer, k: string, v: Kept)
   end
 end
 
---- Give the instance `to` the scroll of the instance `from` (the home
---- state when nil): the kernel keeps the scroll of each window.
+--- The value of the key `k` that the kernel keeps for a view in the
+--- window `id`.
+local function kept_get(entry: Instanced, id: integer, k: string): Kept
+  return entry.kept.get(id, k) as Kept
+end
+
+--- Give the window `id` the scroll and the kept keys of the instance
+--- `from` (the home state when nil): the kernel keeps them for each window.
 local function copy_scroll(entry: Instanced, from: Instance, to: integer)
+  local id = from and window_of[from] or 0
   if entry.scroll_id then
-    api.view_scroll_copy(entry.scroll_id, from and window_of[from] or 0, to)
+    api.view_scroll_copy(entry.scroll_id, id, to)
+  end
+  if entry.kept then
+    entry.kept.copy(id, to)
   end
 end
 
---- Forget the scroll of the window `id` of a view.
+--- Forget the scroll and the kept keys of the window `id` of a view.
 local function forget_scroll(entry: Instanced, id: integer)
   if entry.scroll_id then
     api.view_scroll_forget(id, entry.scroll_id)
+  end
+  if entry.kept then
+    entry.kept.forget(id)
   end
 end
 
@@ -724,7 +741,7 @@ local function copy_state(entry: Instanced, from: Instance, split: boolean, meta
   local out: Instance = setmetatable({}, meta)
   for _, k in ipairs(entry.order) do
     local v = rawget(from, k)
-    if entry.scroll[k] then
+    if entry.scroll[k] or entry.kept_keys[k] then
       v = nil
     elseif split and entry.fresh[k] then
       v = nil
@@ -814,13 +831,20 @@ end
 --- view loaded again gives its table again: it keeps its state. A new
 --- table under the same name is a new view: its windows start from its
 --- home state.
-function M.instances<V>(name: string, def: V, keys: {string}, fresh?: {string}, scroll?: {string: Side})
+function M.instances<V>(
+  name: string, def: V, keys: {string}, fresh?: {string}, scroll?: {string: Side}, kept?: contracts.WindowKept
+)
   local base = def as {string: Kept}
   local had = instanced[name]
   if had and had.base == base then
     return
   end
-  local entry: Instanced = {base = base, keys = {}, order = keys, fresh = {}, home = {}, scroll = {}}
+  local entry: Instanced = {
+    base = base, keys = {}, order = keys, fresh = {}, home = {}, scroll = {}, kept = kept, kept_keys = {}
+  }
+  for _, k in ipairs(kept and kept.fields or {}) do
+    entry.kept_keys[k] = true
+  end
   for k, side in pairs(scroll or {}) do
     entry.scroll[k] = side
   end
@@ -839,6 +863,9 @@ function M.instances<V>(name: string, def: V, keys: {string}, fresh?: {string}, 
     starts[side] = entry.start[k] as number
     entry.home[k] = nil
   end
+  for k in pairs(entry.kept_keys) do
+    entry.home[k] = nil
+  end
   if next(entry.scroll) then
     entry.scroll_id = api.view_scroll_id(name, starts.left or 0, math.floor(starts.top or 0))
   end
@@ -847,6 +874,8 @@ function M.instances<V>(name: string, def: V, keys: {string}, fresh?: {string}, 
     __index = function(own: Instance, k: string): Kept
       if entry.scroll[k] then
         return scroll_get(entry, window_of[own] or 0, k)
+      elseif entry.kept_keys[k] then
+        return kept_get(entry, window_of[own] or 0, k)
       elseif entry.keys[k] then
         return nil
       end
@@ -855,6 +884,8 @@ function M.instances<V>(name: string, def: V, keys: {string}, fresh?: {string}, 
     __newindex = function(own: Instance, k: string, v: Kept)
       if entry.scroll[k] then
         scroll_set(entry, window_of[own] or 0, k, v)
+      elseif entry.kept_keys[k] then
+        entry.kept.set(window_of[own] or 0, k, v as contracts.KeptValue)
       elseif entry.keys[k] then
         rawset(own, k, v)
       else
@@ -886,6 +917,8 @@ function M.instances<V>(name: string, def: V, keys: {string}, fresh?: {string}, 
       __index = function(_: {string: Kept}, k: string): Kept
         if entry.scroll[k] then
           return scroll_get(entry, window_of[current_state(name, entry)] or 0, k)
+        elseif entry.kept_keys[k] then
+          return kept_get(entry, window_of[current_state(name, entry)] or 0, k)
         elseif entry.keys[k] then
           return current_state(name, entry)[k]
         end
@@ -894,6 +927,8 @@ function M.instances<V>(name: string, def: V, keys: {string}, fresh?: {string}, 
       __newindex = function(_: {string: Kept}, k: string, v: Kept)
         if entry.scroll[k] then
           scroll_set(entry, window_of[current_state(name, entry)] or 0, k, v)
+        elseif entry.kept_keys[k] then
+          entry.kept.set(window_of[current_state(name, entry)] or 0, k, v as contracts.KeptValue)
         elseif entry.keys[k] then
           current_state(name, entry)[k] = v
         else
@@ -2179,7 +2214,7 @@ function M.split(opts: SplitOptions): Node, string
     view_state.set_folds(win.id, folds and {folds = copy_folds(folds.folds), level = folds.level})
     view_state.set_zoom(win.id, view_state.zoom(cur.id))
   end
-  win.pitch_folds = cur and copy(cur.pitch_folds)
+  view_state.set_roll_folds(win.id, cur and copy(view_state.roll_folds(cur.id)))
   win.note_zoom = cur and cur.note_zoom
   win.lanes = cur and copy_lanes(cur.lanes)
   local root = t.layout
@@ -2801,7 +2836,7 @@ local function export(node: Node, scopes?: boolean): SpecNode
     if scopes then
       out.foldlevel = folds and folds.level
       out.vzoom = view_state.zoom(node.id)
-      out.pitch_folds = copy(node.pitch_folds) as types.SavedPitchFolds
+      out.pitch_folds = copy(view_state.roll_folds(node.id)) as types.SavedPitchFolds
       out.note_zoom = node.note_zoom
       out.lanes = saved_lanes(node.lanes)
     end
@@ -2891,7 +2926,7 @@ local function import(spec: Spec): Node
     if node_spec.vzoom then
       view_state.set_zoom(win.id, node_spec.vzoom)
     end
-    win.pitch_folds = copy(node_spec.pitch_folds as contracts.PitchFolds)
+    view_state.set_roll_folds(win.id, copy(node_spec.pitch_folds as types.RollFolds))
     win.note_zoom = node_spec.note_zoom
     win.lanes = loaded_lanes(node_spec.lanes)
     if M.types:get(name) then
@@ -3826,7 +3861,8 @@ function M.setup()
       -- last project's: its notes and lanes.
       local function wide()
         for _, tw in ipairs(M.all_windows()) do
-          tw.win.pitch_folds, tw.win.note_zoom, tw.win.lanes = nil, nil, nil
+          view_state.set_roll_folds(tw.win.id, nil)
+          tw.win.note_zoom, tw.win.lanes = nil, nil
         end
       end
       for _, id in ipairs(seats.list()) do
