@@ -1211,6 +1211,14 @@ for _, row in ipairs({
   { '"add', register = "a" },
   { "ddj.", undo = false },
   { "dd.", undo = false },
+  { "dd", what = "on a row with no note", pitch = 70, undo = false },
+  { "yy", what = "on a row with no note", pitch = 70, undo = false },
+  { "dj", what = "at the lowest pitch", pitch = 0, undo = false },
+  { "yy", what = 'yy fills "0', register = "0", undo = false },
+  { "qaddq@a", undo = false, calls = { 2, 0, 0 } },
+  { '"adw', register = "a", calls = { 1, 0, 0 } },
+  { '"ayw', register = "a", undo = false, calls = { 1, 0, 0 } },
+  { '"ayw"ap', register = "a", undo = false, calls = { 4, 0, 0 } },
 }) do
   local keys = row[1]
   local what = row.what or keys
@@ -1221,7 +1229,7 @@ for _, row in ipairs({
       roll.pitch = row.pitch or 60
       roll.tick = (4 + (row.beat or 0)) * TPQ
       roll.want = roll.tick
-      paw.keymap.registers.a, paw.keymap.registers['"'] = nil, nil
+      paw.keymap.registers.a, paw.keymap.registers['"'], paw.keymap.registers["0"] = nil, nil, nil
       api.change_set({ kind = "keys", keys = { "h" } })
       paw.messages.last_text.info = nil
       return roll
@@ -1229,15 +1237,28 @@ for _, row in ipairs({
     local roll = ready()
     T.keys(keys)
     local lua = roll_after(roll, row.register)
+    local lua_undo
+    if row.undo ~= false and keys:find("d") then
+      T.keys("u")
+      lua_undo = paw.messages.last_text.info
+    end
     roll = ready()
     local before = roll_after(roll).notes
     roll = ready()
     local calls = T.input(keys)
-    eq({ calls.key, calls.operator or 0, calls.replay or 0 }, { 0, 0, 0 }, what .. ": no call into Lua")
+    eq(
+      { calls.key, calls.operator or 0, calls.replay or 0 },
+      row.calls or { 0, 0, 0 },
+      what .. ": the calls of key, operator and replay into Lua"
+    )
     eq(roll_after(roll, row.register), lua, what .. ": the kernel does what Lua does")
     if row.undo ~= false and keys:find("d") then
       T.input("u")
-      eq(roll_after(roll).notes, before, what .. ": one u puts the notes back")
+      eq(
+        { roll_after(roll).notes, paw.messages.last_text.info },
+        { before, lua_undo },
+        what .. ": one u puts the notes back"
+      )
     end
   end)
 end
@@ -1247,6 +1268,18 @@ test("a delete in the piano roll that a clip refuses goes to Lua, which says why
   roll.look = "played"
   T.after(function() roll.look = nil end)
   T.expect_error("the roll shows what plays")
+  local calls = T.input("dd")
+  eq(calls.key, 1, "the one key that Lua takes")
+  eq(#paw.parts()[1]:clips()[1]:notes(), #ROLL_NOTES, "no note went")
+end)
+
+test("a delete in the piano roll that an extension refuses goes to Lua, which says why", function()
+  roll_on_riff(false, ROLL_NOTES)
+  local clips, own = paw.roll_clips, paw.roll_clips.refusal
+  clips.refusal = function() return "the score locks riff" end
+  T.after(function() clips.refusal = own end)
+  T.settle()
+  T.expect_error("the score locks riff")
   local calls = T.input("dd")
   eq(calls.key, 1, "the one key that Lua takes")
   eq(#paw.parts()[1]:clips()[1]:notes(), #ROLL_NOTES, "no note went")

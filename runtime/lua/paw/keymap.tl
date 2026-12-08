@@ -2056,7 +2056,7 @@ local function adopt_typing()
   local waiting = typed.operator
   local map = waiting and by_id[waiting.id]
   if map then
-    op = {map = map, count = waiting.count, key = map.keys[#map.keys]}
+    op = {map = map, count = waiting.count, register = typed.register, key = map.keys[#map.keys]}
     add_digits(command.keys, waiting.count)
     for _, typed_key in ipairs(waiting.keys) do
       command.keys[#command.keys + 1] = typed_key

@@ -3467,6 +3467,9 @@ local record schema
   --- What the kernel needs of a window of the piano roll for its motions,
   --- beside its pitch map: what only Lua knows.
   record RollNative
+    --- An extension gives the refusal of a clip (`paw.roll_clips.refusal`):
+    --- the kernel gives each delete to Lua, which asks it.
+    custom_refusal: boolean
     --- The note grid of the window, or none when the kernel cannot walk
     --- it (a grid of frames or of seconds): then `h` and `l` go to Lua.
     grid: RollGrid

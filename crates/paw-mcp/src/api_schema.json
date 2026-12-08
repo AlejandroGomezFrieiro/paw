@@ -10685,6 +10685,11 @@
   "RollNative": {
     "description": "What the kernel needs of a window of the piano roll for its motions,\nbeside its pitch map: what only Lua knows.",
     "properties": {
+      "custom_refusal": {
+        "default": false,
+        "description": "An extension gives the refusal of a clip (`paw.roll_clips.refusal`):\nthe kernel gives each delete to Lua, which asks it.",
+        "type": "boolean"
+      },
       "grid": {
         "anyOf": [
           {

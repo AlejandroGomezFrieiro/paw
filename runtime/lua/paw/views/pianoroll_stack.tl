@@ -335,7 +335,10 @@ view.stack_host = {
 
 --- Why the roll does not edit a clip now for a reason of the roll, or
 --- nil: in the look `played`, it shows what plays and not the notes.
-paw.roll_clips.refusal = function(_: types.Clip): string return view.look == "played" and played_refusal() or nil end
+paw.roll_clips.own_refusal = function(_: types.Clip): string
+  return view.look == "played" and played_refusal() or nil
+end
+paw.roll_clips.refusal = paw.roll_clips.own_refusal
 
 --- `K` on a note of the ink adds what it plays, where the stacks change it.
 view.describer(

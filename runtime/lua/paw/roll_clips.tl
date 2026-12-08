@@ -140,6 +140,10 @@ local record M
   --- roll, or nil. The look `played` of the modifier stack sets it
   --- (paw/views/pianoroll_stack.tl).
   refusal: function(c: types.Clip): string
+  --- The refusal that paw/views/pianoroll_stack.tl gives `refusal`. The
+  --- kernel knows its rule, and asks Lua before a delete only when
+  --- `refusal` is another function.
+  own_refusal: function(c: types.Clip): string
 end
 M.changed = events.event("roll_clips.changed")
 
@@ -260,6 +264,12 @@ end
 --- shows what it plays. Nil when the roll edits it.
 local function refused(c: types.Clip): string
   return derived_reason(c) or (M.refusal and M.refusal(c))
+end
+
+--- True when `refusal` is a function of an extension, whose rule the
+--- kernel does not know.
+function M.custom_refusal(): boolean
+  return M.refusal ~= nil and M.refusal ~= M.own_refusal
 end
 
 --- Why the roll does not edit clip `id`, or nil.

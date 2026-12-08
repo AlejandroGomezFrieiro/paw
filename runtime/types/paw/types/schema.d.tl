@@ -2235,6 +2235,7 @@ local record schema
   end
 
   record RollNative
+    custom_refusal: boolean
     grid: RollGrid
     velocity: number
   end

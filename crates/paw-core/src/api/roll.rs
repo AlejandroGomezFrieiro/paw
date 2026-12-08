@@ -13,7 +13,7 @@ use schemars::JsonSchema;
 use serde::Serialize;
 use serde_json::Value;
 
-use crate::keymap::{Action, Aimed, Binding, Change, Done, Level, Mode, Native, Operator, Repeat, RollMotion, RollTarget, Said, Target, Typing};
+use crate::keymap::{Action, Aimed, Binding, Change, Done, Level, Mode, Native, Operator, Repeat, RollMotion, RollNative, RollTarget, Said, Target, Typing};
 use crate::rows::pitch::{PitchInputs, PitchMap, PitchRead};
 use crate::session::notes::NoteRange;
 use crate::model::Note;
@@ -78,12 +78,13 @@ pub(crate) fn run(sh: &Shared, motion: RollMotion, count: Option<u32>, native: &
 }
 
 /// True when Lua must say why a clip edited in the window refuses a
-/// delete: the window shows what plays, or a clip plays a derived take.
+/// delete: an extension gives the refusals, the window shows what plays,
+/// or a clip plays a derived take.
 /// `paw.roll_clips` gives the words of the refusal.
-fn refuses_edits(sh: &Shared, roll: &RollWindow, map: &PitchMap) -> bool {
+fn refuses_edits(sh: &Shared, roll: &RollWindow, map: &PitchMap, native: &RollNative) -> bool {
     let project = &sh.session.borrow().doc.project;
     let derived = |id| project.clip(id).is_some_and(|clip| crate::model::provenance::playing(clip).is_some());
-    roll.look == Some(Look::Played) || map.clips.iter().any(|clip| derived(clip.id))
+    native.custom_refusal || roll.look == Some(Look::Played) || map.clips.iter().any(|clip| derived(clip.id))
 }
 
 /// Copy the notes of `region` of the clips of `map` for `y`, or take them
@@ -122,7 +123,7 @@ pub(crate) fn operate(sh: &Shared, native: &Native, operator: &Binding, target: 
     }
     let map: Rc<PitchMap> = read(sh, native.window).map;
     let roll = sh.view_state.borrow().roll(native.window).clone();
-    if builtin == Operator::Delete && refuses_edits(sh, &roll, &map) {
+    if builtin == Operator::Delete && refuses_edits(sh, &roll, &map, roll_native) {
         return Operation::Key;
     }
     let aim = match crate::keymap::aim(target, typing.times(), &roll, &map, roll_native) {

@@ -539,7 +539,6 @@ KEYS = [
     ("x", b"x", None), ("u", b"u", None),
     ("dd", b"dd", None), ("u", b"u", None),
     ("open piano roll (CR)", b"\r", None), ("j in roll", b"j", None), ("l in roll", b"l", None),
-    # The first `dd` takes the notes of the pitch, and the others find none.
     ("dd in roll", b"dd", None), ("u", b"u", None), ("dd u in roll", b"ddu", None),
     # Two writes: in one, paw joins the Esc to the `:` after it and reads the
     # `q` that is left as the start of a macro.

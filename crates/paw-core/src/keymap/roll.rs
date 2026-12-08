@@ -26,6 +26,10 @@ pub(crate) struct RollNative {
     pub grid: Option<NoteGrid>,
     /// The velocity of a pitch that sounds (`paw.opt.velocity`).
     pub velocity: f64,
+    /// An extension gives the refusal of a clip (`paw.roll_clips.refusal`):
+    /// the kernel gives each delete to Lua, which asks it.
+    #[serde(default)]
+    pub custom_refusal: bool,
 }
 
 /// A motion of the roll, by the line of its command.
