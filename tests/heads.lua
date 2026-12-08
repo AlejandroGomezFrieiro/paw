@@ -205,8 +205,9 @@ end)
 --- controller. Audio: a sound that starts loud after a silence and fades.
 --- Vox: a clip with takes and a warp marker, a clip whose file is gone,
 --- and a clip that follows the tempo. Then an empty part, and a part with
---- a curve of its volume and a lane of its pan that is off. The playhead
---- is far after the view. Gives the parts and the two lanes by name.
+--- a curve of its volume, a lane of its pan that is off and a lane of the
+--- level of its send. The playhead is far after the view. Gives the parts
+--- and the lanes of the volume and the pan by name.
 local function timeline_song()
   fresh()
   paw.cmd("view.only")
@@ -220,6 +221,12 @@ local function timeline_song()
   })
   parts.pan = paw.api.lane_add(parts.Auto.id, { target = "pan" })
   paw.api.lane_set(parts.pan, { enabled = false })
+  parts.Auto.sends = { { target = parts.Empty.id, level = -9 } }
+  for _, node in ipairs(paw.api.part_get(parts.Auto.id).graph.nodes) do
+    if node.level then
+      paw.api.lane_add(parts.Auto.id, { target = "send", node = node.id, points = { { 0, -100 }, { 6, 20 } } })
+    end
+  end
   local notes = parts.Notes
   local chord = {}
   for i, pitch in ipairs({ 60, 64, 67, 72, 62 }) do
@@ -311,6 +318,13 @@ local function timeline_case(case, parts)
   paw.cursor.set_part(parts[cursor[1]], cursor.lane and parts[cursor.lane])
   paw.cursor.set_beat(cursor[2])
   if case.chosen then paw.commands.exec("select clip[name^=" .. case.chosen .. "]") end
+  if case.curve_head then
+    paw.heads.define("curve", {
+      title = "A curve head of the user",
+      render = function(ctx) ctx:text(1, 0, ctx.width - 2, "mine", "PartInfo") end,
+    })
+    T.after(function() paw.heads.remove("curve") end)
+  end
   if case.visual then T.keys(case.visual) end
   paw.ui.views:get("arrange").scroll = case.scroll or 0
   paw.api.transport_seek(case.playhead or 400)
@@ -318,8 +332,8 @@ local function timeline_case(case, parts)
     for _, clip in ipairs(paw.api.clip_list(parts.Vox.id)) do
       if paw.api.clip_get(clip.id).stretching then return false end
     end
-    return true
-  end, "the sounds that follow the tempo are made", 60000)
+    return not require("paw.derived").busy()
+  end, "the sounds that follow the tempo and the derived lanes are made", 60000)
   paw.flush()
   T.settle()
 end
@@ -366,18 +380,37 @@ test("the painter of the kernel draws the timelines of a window as the view draw
     -- off, the edges of the scope under a range
     { width = 120, height = 3, zoom = 2, cursor = { "Notes", 2 }, visual = "Vj" },
     { width = 120, height = 3, zoom = 3, scope = { 3, 14 }, cursor = { "Audio", 12 }, visual = "vllllj" },
-    -- the rows of curve lanes: a row of each in a wrong place, the curve
-    -- one step off (`steps_of`), a point at the wrong end, the value of a
-    -- lane with no points not the pan of its part, `bypass` as `read`
     { width = 120, height = 3, zoom = 2, lanes = true },
-    -- the bits of the dots of braille, the three steps of a row of lines
     { width = 120, height = 3, zoom = 3, lanes = true, curve = "braille" },
     { width = 100, height = 2, zoom = 1.5, lanes = true, ascii = true },
-    -- the cursor on a lane, its value at the cursor, the scope over it
     { width = 120, height = 3, zoom = 2, lanes = true, cursor = { "Auto", 4, lane = "volume" }, scope = { 3, 14 } },
-    -- no curve on the row of the part when its lanes are rows; the
-    -- playhead over a lane not shaded on each of its lines
     { width = 120, height = 3, zoom = 2, lanes = true, cursor = { "Auto", 6 }, playhead = 5 },
+    {
+      width = 120,
+      height = 3,
+      zoom = 2,
+      lanes = true,
+      cursor = { "Auto", 4, lane = "volume" },
+      visual = "vll",
+      declined = "the cursor on a take or a source, or a range of time on a lane",
+    },
+    {
+      width = 120,
+      height = 3,
+      zoom = 2,
+      lanes = true,
+      cursor = { "Auto", 4, lane = "volume" },
+      visual = "vm",
+      declined = "points of a lane chosen",
+    },
+    {
+      width = 120,
+      height = 3,
+      zoom = 2,
+      lanes = true,
+      curve_head = true,
+      declined = "a head of an extension or of the user",
+    },
   }
   for _, case in ipairs(cases) do
     local what = string.format("%d columns, %d rows, zoom %g", case.width, case.height, case.zoom)
@@ -394,12 +427,13 @@ test("the painter of the kernel draws the timelines of a window as the view draw
       "visual",
       "lanes",
       "curve",
+      "curve_head",
     }) do
       if case[key] then what = what .. ", " .. key end
     end
     timeline_case(case, parts)
     local lua, kernel, declined = frames(case.width)
-    eq(declined, nil, "what the painter declines at " .. what)
+    eq(declined, case.declined, "what the painter declines at " .. what)
     eq(kernel.text, lua.text, "the text at " .. what)
     eq(kernel.cells, lua.cells, "the cells at " .. what)
   end

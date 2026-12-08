@@ -87,12 +87,18 @@ pub(crate) struct PaintWindow {
 impl PaintWindow {
     /// What the row of the cursor shows of the part of the cursor.
     fn cursor_row(&self) -> RowKind {
-        match (self.cursor_lane, self.cursor_source, self.cursor_take) {
-            (Some(lane), _, _) => RowKind::Lane { lane },
-            (_, Some(lane), _) => RowKind::Source { lane },
-            (_, _, Some(n)) => RowKind::Take { n },
-            _ => RowKind::Part,
-        }
+        row_kind(self.cursor_lane, self.cursor_source, self.cursor_take)
+    }
+}
+
+/// What a row shows of its part: the curve lane `lane`, the clip lane
+/// `source`, the take lane `take`, or with none the part itself.
+fn row_kind(lane: Option<Id>, source: Option<Id>, take: Option<u32>) -> RowKind {
+    match (lane, source, take) {
+        (Some(lane), _, _) => RowKind::Lane { lane },
+        (_, Some(lane), _) => RowKind::Source { lane },
+        (_, _, Some(n)) => RowKind::Take { n },
+        _ => RowKind::Part,
     }
 }
 
@@ -265,12 +271,7 @@ fn time_axis(sh: &Shared, window: WindowId) -> TimeAxis {
 
 impl WindowRow {
     fn kind(self) -> RowKind {
-        match (self.lane, self.source, self.take) {
-            (Some(lane), _, _) => RowKind::Lane { lane },
-            (_, Some(lane), _) => RowKind::Source { lane },
-            (_, _, Some(n)) => RowKind::Take { n },
-            _ => RowKind::Part,
-        }
+        row_kind(self.lane, self.source, self.take)
     }
 
     fn placed(self) -> PlacedRow {

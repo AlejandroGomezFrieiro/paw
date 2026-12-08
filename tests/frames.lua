@@ -74,8 +74,6 @@ local function rows_same(moved, whole, h, what)
 end
 
 test("frames: the frame of a move of the cursor alone is the frame drawn whole, at two sizes", function()
-  -- The second size has the curve lanes of the first part open: `j` goes
-  -- onto them, `w` and `b` go to their points.
   for _, size in ipairs({ { 120, 40 }, { 90, 20, lanes = true } }) do
     local w, h = size[1], size[2]
     local parts = {}

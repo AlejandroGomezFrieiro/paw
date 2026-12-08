@@ -14,6 +14,20 @@ local function song()
   })
 end
 
+--- What a row of the moves does first, by its word: open the curve lanes
+--- of the first part, or play the song.
+local setups = {
+  lanes = function(parts)
+    api.lane_add(parts[1].id, { target = "volume", points = { { 0, -6 }, { 8, 0 } } })
+    api.lane_add(parts[1].id, { target = "pan" })
+    paw.lanes.open(parts[1].id, true)
+  end,
+  play = function()
+    paw.transport.play()
+    T.after(paw.transport.stop)
+  end,
+}
+
 test("a move of the cursor alone draws its frame with no whole frame of Lua", function()
   local rows = { "j", "k", "w", "b", "G", "gg", "l", "h", "3l", "e", "0", "$", "^" }
   rows[#rows + 1] = { "dd", "j" }
@@ -24,26 +38,23 @@ test("a move of the cursor alone draws its frame with no whole frame of Lua", fu
   rows[#rows + 1] = { "lanes j", "j" }
   rows[#rows + 1] = { "lanes jj", "k" }
   rows[#rows + 1] = { "lanes j", "w" }
+  rows[#rows + 1] = { "lanes play j", "j" }
   for _, row in ipairs(rows) do
     local first, keys = "", row
     if type(row) == "table" then
       first, keys = row[1], row[2]
     end
     local parts = song()
-    if first == "play" then
-      paw.transport.play()
-      T.after(paw.transport.stop)
-    elseif first:find("^lanes") then
-      api.lane_add(parts[1].id, { target = "volume", points = { { 0, -6 }, { 8, 0 } } })
-      api.lane_add(parts[1].id, { target = "pan" })
-      paw.lanes.open(parts[1].id, true)
-      T.input(first:match("^lanes (.*)") or "<Esc>")
-    else
-      T.input(first)
+    for word in first:gmatch("%S+") do
+      if setups[word] then
+        setups[word](parts)
+      else
+        T.input(word)
+      end
     end
     local before = api.ui_frames().moved
     local calls = T.input(keys)
-    local what = first .. keys .. ": no whole frame, one frame of the move"
+    local what = first .. " " .. keys .. ": no whole frame, one frame of the move"
     eq({ calls.render, api.ui_frames().moved - before }, { 0, 1 }, what)
   end
 end)

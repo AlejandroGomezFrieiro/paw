@@ -42,13 +42,14 @@ pub(crate) struct LaneRow {
 }
 
 /// What the row of a curve lane shows of its target.
-struct LaneFacts {
+#[derive(Debug, PartialEq)]
+pub(super) struct LaneFacts {
     /// What the lane moves, as its head names it.
-    name: String,
+    pub name: String,
     /// The value of the lane at the cursor, as its target shows it.
-    value: String,
+    pub value: String,
     /// The values at the bottom and the top of the row.
-    range: (f64, f64),
+    pub range: (f64, f64),
 }
 
 /// What the row of the lane `lane` of `part` shows.
@@ -57,7 +58,7 @@ struct LaneFacts {
 ///
 /// The lane moves a target whose name or value only Lua knows: a
 /// parameter or the states of a device, a macro, or the mute of a send.
-fn lane_facts(part: &Part, lane: &Lane, beat: f64) -> Result<LaneFacts, Decline> {
+pub(super) fn lane_facts(part: &Part, lane: &Lane, beat: f64) -> Result<LaneFacts, Decline> {
     if lane.base == LaneBase::State {
         return Err(Decline::LaneTarget);
     }

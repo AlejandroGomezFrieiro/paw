@@ -312,3 +312,34 @@ fn the_painter_declines_a_window_by_the_first_row_that_it_cannot_draw() {
         assert_eq!(declined(&mut session, &shown), want, "{what}, and each row after it");
     }
 }
+
+/// The options of a lane of `part`, from its send node `send` and its
+/// device `gain`.
+type LaneOf = fn(send: Id, gain: Id) -> serde_json::Value;
+
+#[test]
+fn a_curve_lane_shows_the_name_the_value_and_the_range_of_its_target_or_declines_a_target_that_only_lua_names() {
+    let shows = |name: &str, value: &str, range: (f64, f64)| Ok(rows::LaneFacts { name: name.into(), value: value.into(), range });
+    let cases: [(&str, LaneOf, Result<rows::LaneFacts, Decline>); 7] = [
+        ("a volume lane with no points", |_, _| json!({ "target": "volume" }), shows("Volume", "-4.5 dB", (-60.0, 6.0))),
+        ("a pan lane with no points", |_, _| json!({ "target": "pan" }), shows("Pan", "L25", (-1.0, 1.0))),
+        ("a send level lane with no points", |send, _| json!({ "target": "send", "node": send, "name": "To FX" }), shows("To FX", "-9.0 dB", (-120.0, 24.0))),
+        ("a send level lane with a point", |send, _| json!({ "target": "send", "node": send, "name": "To FX", "points": [[0, -30]] }), shows("To FX", "-30.0 dB", (-120.0, 24.0))),
+        ("the mute of a send", |send, _| json!({ "to": { "node": send, "param": "mute" } }), Err(Decline::LaneTarget)),
+        ("a parameter", |_, gain| json!({ "target": "param", "device": gain, "param": "gain" }), Err(Decline::LaneTarget)),
+        ("the states of a device", |_, gain| json!({ "target": "state", "device": gain }), Err(Decline::LaneTarget)),
+    ];
+    for (what, options, want) in cases {
+        let mut session = session();
+        let (part, fx) = (add(&mut session, "Keys"), add(&mut session, "FX"));
+        patch(&mut session, part, json!({ "volume": -4.5, "pan": -0.25, "sends": [{ "target": fx, "level": -9 }] }));
+        let gain = session.device_add(part, "gain", crate::session::DeviceOpts::default()).expect("a gain");
+        let send = session.doc.project.part(part).and_then(|p| p.send_nodes().next()).map(|(id, _)| id.get()).expect("a send node");
+        let opts: LaneOpts = serde_json::from_value(options(send, gain)).expect("lane options");
+        let lane = session.lane_add(part, opts).expect("a lane");
+        session.flush();
+        let keys = session.doc.project.part(part).expect("Keys");
+        let curve = keys.curve_lane(lane).expect("the lane");
+        assert_eq!(rows::lane_facts(keys, curve, 2.0), want, "{what}");
+    }
+}
