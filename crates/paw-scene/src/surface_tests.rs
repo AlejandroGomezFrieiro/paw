@@ -52,12 +52,17 @@ fn a_motion_goes_to_the_stop_that_its_table_row_names() {
     let any = Only::default();
     let cards = Only { kind: Some("card"), link: None };
     let audio = Only { kind: None, link: Some("audio") };
+    let labels = Only { kind: Some("label"), link: None };
     let rows: &[MotionRow] = &[
         (Some(1), Motion::Next, None, any, Some(2), "the next stop of the page"),
         (Some(1), Motion::Next, Some(3), any, Some(4), "three stops on"),
         (Some(6), Motion::Next, None, any, None, "the echo of 2 is no stop: 6 is the last"),
         (Some(5), Motion::Next, None, cards, None, "the label is not a card"),
+        (Some(6), Motion::Next, None, cards, None, "from a label after the last card: no card on"),
+        (Some(4), Motion::Next, None, labels, Some(6), "from a card: the next label"),
         (Some(4), Motion::Prev, Some(9), any, Some(1), "back as far as the page goes"),
+        (Some(6), Motion::Prev, None, cards, Some(5), "from a label: the card before it"),
+        (Some(1), Motion::Prev, None, labels, None, "from a card before each label: no label back"),
         (Some(1), Motion::Prev, None, any, None, "no stop before the first"),
         (Some(1), Motion::Down, None, any, Some(4), "the stop below, in line"),
         (Some(2), Motion::Down, None, any, Some(5), "the stop below 2"),
@@ -99,20 +104,63 @@ fn a_motion_goes_to_the_stop_that_its_table_row_names() {
 #[test]
 fn a_motion_by_rows_and_to_a_beat_reads_the_rows_and_beats_of_the_boxes() {
     let note = |id: u64, beat: f64, row: f64| SurfaceBox { beat: Some(beat), row: Some(row), ..card(id, "note", [beat as f32 * 4.0, 0.0, 1.0, 1.0]) };
-    let surface = Surface { size: [40.0, 4.0], boxes: vec![note(1, 0.0, 2.0), note(2, 1.0, 2.0), note(3, 2.0, 2.0), note(4, 1.0, 5.0)], ..Surface::default() };
+    let boxes = vec![note(1, 0.0, 2.0), note(2, 1.0, 2.0), note(3, 2.0, 2.0), note(4, 1.0, 5.0), note(5, 1.0, 2.0)];
+    let surface = Surface { size: [40.0, 4.0], boxes, ..Surface::default() };
     let index = BoxIndex::new(&surface);
     let any = Only::default();
     let rows: &[(u64, Motion, Option<u64>, &str)] = &[
-        (1, Motion::Down, Some(4), "the next row down, though the rectangles share a line"),
-        (4, Motion::Up, Some(2), "up: the nearest in x of the row"),
-        (2, Motion::Up, None, "no row above"),
+        (1, Motion::Up, Some(4), "a larger row is up, though the rectangles share a line"),
+        (4, Motion::Down, Some(2), "down: the nearest in x of the smaller row"),
+        (2, Motion::Down, None, "no row below"),
         (3, Motion::LineStart, Some(1), "the row is the row number"),
-        (1, Motion::At(1.5), Some(2), "the last box at or before the beat"),
+        (1, Motion::At(1.5), Some(2), "the last box at or before the beat; of a chord, the first of the page"),
+        (3, Motion::At(1.0), Some(2), "a beat on a box: that box"),
         (3, Motion::At(-1.0), Some(1), "before every box: the first of the row"),
         (1, Motion::At(9.0), Some(3), "after every box: the last"),
     ];
     for (from, motion, want, what) in rows {
         assert_eq!(index.motion(&surface, Some(*from), *motion, None, any), *want, "{what}");
+    }
+}
+
+#[test]
+fn a_geometric_motion_reads_touching_boxes_ties_and_boxes_with_no_row() {
+    let row = |id: u64, row: f64, rect: [f32; 4]| SurfaceBox { row: Some(row), ..card(id, "x", rect) };
+    let boxes = vec![
+        card(1, "x", [0.0, 0.0, 2.0, 1.0]),
+        card(2, "x", [2.0, 0.0, 2.0, 1.0]),
+        card(3, "x", [0.0, 2.0, 1.0, 1.0]),
+        card(4, "x", [1.0, 2.0, 1.0, 1.0]),
+        row(5, 1.0, [10.0, 0.0, 1.0, 1.0]),
+        card(6, "x", [10.0, 3.0, 1.0, 1.0]),
+        row(7, -5.0, [10.0, 6.0, 1.0, 1.0]),
+    ];
+    let surface = Surface { size: [20.0, 8.0], boxes, ..Surface::default() };
+    let index = BoxIndex::new(&surface);
+    let rows: &[(u64, Motion, Option<u64>, &str)] = &[
+        (1, Motion::Right, Some(2), "a box that touches on the right"),
+        (2, Motion::Left, Some(1), "a box that touches on the left"),
+        (1, Motion::Down, Some(3), "two boxes at one distance: the first of the page"),
+        (5, Motion::Down, Some(7), "from a box with a row: only boxes with a row, though 6 is nearer"),
+        (6, Motion::Down, Some(7), "from a box with no row: the rectangles"),
+    ];
+    for (from, motion, want, what) in rows {
+        assert_eq!(index.motion(&surface, Some(*from), *motion, None, Only::default()), *want, "{what}");
+    }
+}
+
+#[test]
+fn a_count_round_a_cycle_of_links_goes_by_arithmetic() {
+    let boxes = (1..=3).map(|id| card(id, "x", [id as f32 * 4.0, 0.0, 2.0, 1.0])).collect();
+    let surface = Surface { size: [20.0, 2.0], boxes, links: vec![link(1, 2, "a"), link(2, 3, "a"), link(3, 1, "a")], ..Surface::default() };
+    let index = BoxIndex::new(&surface);
+    let rows: &[(Motion, u32, Option<u64>, &str)] = &[
+        (Motion::Follow, 4_000_000_000, Some(2), "four thousand million steps round three stops"),
+        (Motion::Follow, 3, None, "once round: back where it started"),
+        (Motion::Back, 4, Some(3), "back four steps"),
+    ];
+    for (motion, count, want, what) in rows {
+        assert_eq!(index.motion(&surface, Some(1), *motion, Some(*count), Only::default()), *want, "{what}");
     }
 }
 
@@ -184,6 +232,28 @@ fn a_surface_that_the_kernel_cannot_keep_is_refused_with_the_first_fault() {
         (
             {
                 let mut s = graph();
+                s.links.push(link(78, 4, "audio"));
+                s
+            },
+            SurfaceError::LinkWithoutBox { from: 78, to: 4, missing: 78 },
+        ),
+        (
+            Surface { nodes: vec![run("a", 0.0, 0.0, "x"), run("a", 0.0, 1.0, "y")], ..Surface::default() },
+            SurfaceError::SameKey("a".into()),
+        ),
+        (Surface { root: vec!["gone".into()], ..Surface::default() }, SurfaceError::RootWithoutNode("gone".into())),
+        (
+            Surface { nodes: vec![group("g", &["gone"])], ..Surface::default() },
+            SurfaceError::KidWithoutNode { node: "g".into(), kid: "gone".into() },
+        ),
+        (
+            Surface { root: vec!["g".into(), "h".into()], nodes: vec![group("g", &["k"]), group("h", &["k"]), run("k", 0.0, 0.0, "x")], ..Surface::default() },
+            SurfaceError::SharedNode("k".into()),
+        ),
+        (Surface { links: vec![link(1, 1, "a"); crate::surface::MAX_LINKS + 1], ..Surface::default() }, SurfaceError::TooManyLinks(262_145)),
+        (
+            {
+                let mut s = graph();
                 s.nodes = vec![Node::new("n", Kind::Group, [0.0, 0.0, 1.0, f32::NAN])];
                 s
             },
@@ -199,6 +269,12 @@ fn a_surface_that_the_kernel_cannot_keep_is_refused_with_the_first_fault() {
         SurfaceError::LinkWithoutBox { from: 4, to: 77, missing: 77 }.to_string(),
         "a link goes from box 4 to box 77, and no box has the id 77"
     );
+}
+
+fn group(key: &str, kids: &[&str]) -> Node {
+    let mut node = Node::new(key, Kind::Group, [0.0, 0.0, 1.0, 1.0]);
+    node.kids = kids.iter().map(|kid| (*kid).to_owned()).collect();
+    node
 }
 
 fn run(key: &str, x: f32, y: f32, text: &str) -> Node {

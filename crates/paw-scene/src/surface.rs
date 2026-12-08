@@ -11,6 +11,7 @@
 //! of the boxes ([`BoxIndex`]) with its motions and its hit test, and the
 //! change of a surface into cells ([`Lowered`]).
 
+use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 
 use serde::{Deserialize, Serialize};
@@ -23,6 +24,9 @@ pub const MAX_BOXES: usize = 65_536;
 
 /// The most nodes that a surface can have.
 pub const MAX_NODES: usize = 262_144;
+
+/// The most links that a surface can have.
+pub const MAX_LINKS: usize = 262_144;
 
 /// The drawing of a surface and its boxes.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -82,7 +86,9 @@ pub struct SurfaceBox {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub beat: Option<f64>,
     /// The row of the object (a line of a staff, a pitch), for the motions
-    /// up and down.
+    /// up and down. A larger row is higher on the page, as a pitch is: a
+    /// motion down goes to a smaller row. Two boxes with a row are on one
+    /// row when their rows are equal.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub row: Option<f64>,
     /// More rectangles of the same box, in the space of the surface (a
@@ -132,6 +138,16 @@ pub enum SurfaceError {
     TooManyBoxes(usize),
     #[error("the surface has {0} nodes, more than {MAX_NODES}")]
     TooManyNodes(usize),
+    #[error("the surface has {0} links, more than {MAX_LINKS}")]
+    TooManyLinks(usize),
+    #[error("two nodes have the key {0}")]
+    SameKey(String),
+    #[error("the root names {0}, and no node has that key")]
+    RootWithoutNode(String),
+    #[error("the node {node} has the kid {kid}, and no node has that key")]
+    KidWithoutNode { node: String, kid: String },
+    #[error("the node {0} is in two places of the drawing")]
+    SharedNode(String),
 }
 
 fn rect_ok(rect: &Units, what: &dyn Fn() -> String) -> Result<(), SurfaceError> {
@@ -158,6 +174,9 @@ impl Surface {
         }
         if self.nodes.len() > MAX_NODES {
             return Err(SurfaceError::TooManyNodes(self.nodes.len()));
+        }
+        if self.links.len() > MAX_LINKS {
+            return Err(SurfaceError::TooManyLinks(self.links.len()));
         }
         rect_ok(&[0.0, 0.0, self.size[0], self.size[1]], &|| "the size".into())?;
         if let Some(plane) = &self.plane {
@@ -187,10 +206,38 @@ impl Surface {
                 return Err(SurfaceError::NotFinite(what()));
             }
         }
+        self.check_tree()?;
         let ids: HashSet<u64> = self.boxes.iter().map(|b| b.id).collect();
         for link in &self.links {
             if let Some(&missing) = [link.from, link.to].iter().find(|id| !ids.contains(id)) {
                 return Err(SurfaceError::LinkWithoutBox { from: link.from, to: link.to, missing });
+            }
+        }
+        Ok(())
+    }
+
+    /// Each node has its own key, each kid is a node, and each node is in
+    /// one place of the drawing at most: so a drawing costs one visit of
+    /// each node.
+    fn check_tree(&self) -> Result<(), SurfaceError> {
+        let mut keys = HashSet::with_capacity(self.nodes.len());
+        for node in &self.nodes {
+            if !keys.insert(node.key.as_str()) {
+                return Err(SurfaceError::SameKey(node.key.clone()));
+            }
+        }
+        let mut placed = HashSet::with_capacity(self.nodes.len());
+        let kids = self.nodes.iter().flat_map(|node| node.kids.iter().map(move |kid| (Some(node), kid)));
+        let roots = self.root.iter().chain(&self.pinned).map(|key| (None, key));
+        for (parent, key) in roots.chain(kids) {
+            if !keys.contains(key.as_str()) {
+                return Err(match parent {
+                    Some(node) => SurfaceError::KidWithoutNode { node: node.key.clone(), kid: key.clone() },
+                    None => SurfaceError::RootWithoutNode(key.clone()),
+                });
+            }
+            if !placed.insert(key.as_str()) {
+                return Err(SurfaceError::SharedNode(key.clone()));
             }
         }
         Ok(())
@@ -268,6 +315,10 @@ pub struct BoxIndex {
     stop_of: HashMap<u64, usize>,
     /// Each box, by its index in `boxes`, as rectangles in cell units.
     rects: Vec<Vec<[f64; 4]>>,
+    /// The links from each id, by their index in `links`, in order.
+    links_from: HashMap<u64, Vec<usize>>,
+    /// The links to each id, by their index in `links`, in order.
+    links_to: HashMap<u64, Vec<usize>>,
 }
 
 /// A distance smaller than a thousandth of a cell is no distance.
@@ -284,6 +335,10 @@ impl BoxIndex {
                 index.stop_of.insert(b.id, index.stops.len());
                 index.stops.push(i);
             }
+        }
+        for (i, link) in surface.links.iter().enumerate() {
+            index.links_from.entry(link.from).or_default().push(i);
+            index.links_to.entry(link.to).or_default().push(i);
         }
         index
     }
@@ -335,7 +390,10 @@ impl BoxIndex {
     /// a motion goes to the first stop (the last for [`Motion::Last`]).
     /// None when it has no stop to go to: the cursor stays.
     pub fn motion(&self, surface: &Surface, from: Option<u64>, motion: Motion, count: Option<u32>, only: Only<'_>) -> Option<u64> {
-        let stops: Vec<usize> = self.stops.iter().copied().filter(|&i| only.kind.is_none_or(|kind| surface.boxes[i].kind == kind)).collect();
+        let stops: Cow<'_, [usize]> = match only.kind {
+            None => Cow::Borrowed(&self.stops),
+            Some(kind) => Cow::Owned(self.stops.iter().copied().filter(|&i| surface.boxes[i].kind == kind).collect()),
+        };
         let walk = Walk { surface, index: self, stops: &stops, only };
         let to = match from.and_then(|id| self.stop_of.get(&id)).map(|&stop| self.stops[stop]) {
             None if motion == Motion::Last => stops.last().copied(),
@@ -375,13 +433,18 @@ impl Walk<'_> {
             Motion::Next => {
                 let to = match self.stops.binary_search(&at) {
                     Ok(p) => p.saturating_add(n),
+                    Err(p) if p > last => return None,
                     Err(p) => p.saturating_add(n - 1),
                 };
                 Some(self.stops[to.min(last)])
             }
             Motion::Prev => {
-                let (Ok(p) | Err(p)) = self.stops.binary_search(&at);
-                Some(self.stops[p.saturating_sub(n)])
+                let to = match self.stops.binary_search(&at) {
+                    Ok(p) => p.saturating_sub(n),
+                    Err(0) => return None,
+                    Err(p) => p.saturating_sub(n),
+                };
+                Some(self.stops[to])
             }
             Motion::First => Some(self.stops[count.map_or(0, nth)]),
             Motion::Last => Some(self.stops[count.map_or(last, nth)]),
@@ -413,15 +476,23 @@ impl Walk<'_> {
     }
 
     /// A motion `n` times: each from where the one before went, up to
-    /// the last that found a stop.
+    /// the last that found a stop. A walk that comes back to a stop goes
+    /// round its cycle by arithmetic, so a large count costs no more steps
+    /// than there are stops.
     fn repeat(&self, at: usize, n: usize, step: impl Fn(usize) -> Option<usize>) -> Option<usize> {
-        let mut here = at;
-        for _ in 0..n {
-            match step(here) {
-                Some(to) if to != here => here = to,
-                _ => break,
+        let mut seen: HashMap<usize, usize> = HashMap::from([(at, 0)]);
+        let mut path = vec![at];
+        while path.len() <= n {
+            let here = path[path.len() - 1];
+            let Some(to) = step(here).filter(|&to| to != here) else { break };
+            if let Some(&start) = seen.get(&to) {
+                let end = path[start + (n - start) % (path.len() - start)];
+                return (end != at).then_some(end);
             }
+            seen.insert(to, path.len());
+            path.push(to);
         }
+        let here = path[path.len() - 1];
         (here != at).then_some(here)
     }
 
@@ -444,23 +515,26 @@ impl Walk<'_> {
 
     /// The nearest stop from `at` in the way `way`: the least distance in
     /// that way, then the most overlap across it, then the least distance
-    /// across it, then the first in the order of the page. A stop on the
-    /// same row is not up or down of it.
+    /// across it, then the first in the order of the page. From a box with
+    /// a row, up and down go only to boxes with a row, and a stop on the
+    /// same row is not up or down of it. From a box with no row, up and
+    /// down read the rectangles.
     fn nearest(&self, at: usize, way: Way) -> Option<usize> {
         let from = self.rect(at);
         let row = self.surface.boxes[at].row;
         let score = |i: usize| -> Option<[f64; 3]> {
             let to = self.rect(i);
+            let vertical = matches!(way, Way::Down | Way::Up);
             let along = match (way, row, self.surface.boxes[i].row) {
-                (Way::Down, Some(a), Some(b)) => b - a,
-                (Way::Up, Some(a), Some(b)) => a - b,
-                (Way::Down, ..) => to[1] - from[3],
-                (Way::Up, ..) => from[1] - to[3],
+                (Way::Down, Some(a), Some(b)) => a - b,
+                (Way::Up, Some(a), Some(b)) => b - a,
+                (Way::Down | Way::Up, Some(_), None) => return None,
+                (Way::Down, None, _) => to[1] - from[3],
+                (Way::Up, None, _) => from[1] - to[3],
                 (Way::Right, ..) => to[0] - from[2],
                 (Way::Left, ..) => from[0] - to[2],
             };
-            let by_rows = matches!(way, Way::Down | Way::Up) && row.is_some() && self.surface.boxes[i].row.is_some();
-            let least = if by_rows { EPSILON } else { -EPSILON };
+            let least = if vertical && row.is_some() { EPSILON } else { -EPSILON };
             if along < least {
                 return None;
             }
@@ -484,15 +558,13 @@ impl Walk<'_> {
         let id = self.surface.boxes[at].id;
         let y = |i: usize| self.surface.boxes[i].row.unwrap_or_else(|| (self.rect(i)[1] + self.rect(i)[3]) / 2.0);
         let here = y(at);
-        let ends = self.surface.links.iter().enumerate().filter_map(|(order, link)| {
+        let by_end = if forward { &self.index.links_from } else { &self.index.links_to };
+        let ends = by_end.get(&id).into_iter().flatten().filter_map(|&order| {
+            let link = &self.surface.links[order];
             if self.only.link.is_some_and(|kind| link.kind.as_deref() != Some(kind)) {
                 return None;
             }
-            let other = match forward {
-                true if link.from == id => link.to,
-                false if link.to == id => link.from,
-                _ => return None,
-            };
+            let other = if forward { link.to } else { link.from };
             let i = self.index.stops[*self.index.stop_of.get(&other)?];
             self.stops.binary_search(&i).is_ok().then_some((order, i))
         });

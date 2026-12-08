@@ -114,7 +114,7 @@ impl Strip {
     }
 
     /// Covered cells as runs along rows: `[col, row, cols]` each, from the
-    /// surface's corner.
+    /// strip's corner.
     pub fn covered_runs(&self) -> Vec<[u16; 3]> {
         let w = self.rect.w.max(0) as usize;
         let mut out = Vec::new();
@@ -685,7 +685,7 @@ impl Grid {
     /// the text (`under` false) its cells are made blank, in the terminal's
     /// own colours, so that nothing in them breaks the image; under the
     /// text they are left to the view, which goes on drawing them until it
-    /// is done ([`Grid::seal_strips`]). Returns the strip.s index, or
+    /// is done ([`Grid::seal_strips`]). Returns the index of the strip, or
     /// nothing when the rectangle is off the screen.
     pub fn strip(&mut self, key: &str, area: Rect, cell: (u16, u16), under: bool) -> Option<usize> {
         let area = area.intersect(&self.rect());
@@ -725,8 +725,8 @@ impl Grid {
     /// The view that kept the open strips is done: what is written over
     /// them from now on (a menu, a floating view) covers them.
     pub fn seal_strips(&mut self) {
-        for surface in &mut self.strips {
-            surface.open = false;
+        for strip in &mut self.strips {
+            strip.open = false;
         }
     }
 
@@ -775,10 +775,10 @@ impl Grid {
 
 /// Mark the cell at `(x, y)` covered in any strip it is in.
 fn cover(strips: &mut [Strip], x: i32, y: i32) {
-    for surface in strips {
-        let r = surface.rect;
-        if !surface.open && r.contains(x, y) {
-            surface.covered[((y - r.y) * r.w + (x - r.x)) as usize] = true;
+    for strip in strips {
+        let r = strip.rect;
+        if !strip.open && r.contains(x, y) {
+            strip.covered[((y - r.y) * r.w + (x - r.x)) as usize] = true;
         }
     }
 }
