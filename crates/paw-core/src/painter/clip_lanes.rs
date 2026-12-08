@@ -38,8 +38,7 @@ pub(crate) type RowCells = (Rc<HeadCells>, Rc<BodyCells>);
 fn part_of<'a>(row: ClipRow, session: &'a Session, sources: &'a Sources) -> Result<(&'a Part, &'a str), Decline> {
     let project = &session.doc.project;
     let part = project.part(row.part).ok_or(Decline::NoPart)?;
-    let index = project.parts.iter().position(|p| p.id() == row.part).map_or(0, |i| i + 1);
-    Ok((part, sources.look.colour(part.color.as_deref(), index)))
+    Ok((part, sources.look.colour(project, part)))
 }
 
 /// The ground of the head of a lane of a part, in the style `style`, with

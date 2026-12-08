@@ -7612,6 +7612,11 @@
   "PaintWindow": {
     "description": "A window of the arrange view, as the view lays it out: where its\nbuffer is on the screen, its columns, and its rows.",
     "properties": {
+      "bare_names": {
+        "default": false,
+        "description": "The part column leaves out its folds (`paw.partcolumn`).",
+        "type": "boolean"
+      },
       "buffer": {
         "$ref": "#/$defs/PaintRect",
         "description": "The buffer of the window on the screen, and the cells that it may\ndraw on."

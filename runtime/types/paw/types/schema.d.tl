@@ -1726,6 +1726,7 @@ local record schema
   end
 
   record PaintWindow
+    bare_names: boolean
     buffer: PaintRect
     chosen: {ChosenClip}
     clip: PaintRect

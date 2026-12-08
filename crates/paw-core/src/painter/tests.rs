@@ -35,6 +35,8 @@ pub(super) fn look() -> Look {
         wave: glyph("∿"),
         silent: glyph("∅"),
         play: glyph("▶"),
+        overview: glyph("━"),
+        send_in: glyph("←"),
         meter_full: '=',
         meter_half: '-',
         playhead: '|',
@@ -76,7 +78,7 @@ fn paint(painter: &mut RowPainter, session: &Session, parts: &[Id]) -> u64 {
     let sources = sources(&look);
     let before = painter.drawn;
     for part in parts {
-        let row = HeadRow { window: 1, part: *part, height: 3, selected: false, fold: false };
+        let row = HeadRow { window: 1, part: *part, height: 3, selected: false, name: None };
         painter.head(row, 20, session, &sources).expect("a row that the painter draws");
     }
     painter.drawn - before
@@ -134,7 +136,7 @@ fn paint_bodies(painter: &mut RowPainter, session: &mut Session, window: WindowI
     };
     let before = painter.bodies_drawn;
     for part in parts {
-        let row = BodyRow { window, part: *part, height: 3, selected: false, in_place: false, lanes_open: false };
+        let row = BodyRow { window, part: *part, height: 3, selected: false, lanes_open: false, folded: false };
         painter.body(row, &timeline, session, &sources).expect("a row that the painter draws");
     }
     painter.bodies_drawn - before
@@ -234,7 +236,6 @@ struct Shown {
     facts: WindowFacts,
     known: bool,
     bass: Id,
-    keys: Id,
 }
 
 /// Why the painter declines the window `shown`, if it does.
@@ -260,7 +261,7 @@ fn declined(session: &mut Session, shown: &Shown) -> Option<Decline> {
     };
     let rows: Vec<PlacedRow> = shown.map.parts.iter().zip(0..).map(|(&part, i)| PlacedRow { part, kind: RowKind::Part, y: i * 3, h: 3 }).collect();
     let master = shown.map.master.map(|part| PlacedRow { part, kind: RowKind::Part, y: 6, h: 3 });
-    let paint = WindowPaint { window: 1, rows: &rows, master, head_width: 20, cursor_part: None, cursor_row: RowKind::Part, cursor_beat: 0.0, open_lanes: &[] };
+    let paint = WindowPaint { window: 1, rows: &rows, master, head_width: 20, cursor_part: None, cursor_row: RowKind::Part, cursor_beat: 0.0, open_lanes: &[], names: &HashMap::new(), folded: &[] };
     RowPainter::default().window(&paint, &timeline, session, &sources).err()
 }
 
@@ -269,7 +270,7 @@ type Shows = fn(&mut Session, &mut Shown);
 
 #[test]
 fn the_painter_declines_a_window_by_the_first_row_that_it_cannot_draw() {
-    let cases: [(&str, Shows, Decline); 10] = [
+    let cases: [(&str, Shows, Decline); 9] = [
         ("a head of an extension", |_, shown| shown.facts.other_heads = true, Decline::Head),
         ("a layer of an extension", |_, shown| shown.facts.layers = true, Decline::Layers),
         ("a subproject", |_, shown| shown.map.nest = Some(1), Decline::Nested),
@@ -280,11 +281,13 @@ fn the_painter_declines_a_window_by_the_first_row_that_it_cannot_draw() {
             Decline::Folds,
         ),
         ("a closed block fold", |_, shown| shown.map.blocks.push(BlockFold { fold: 1, parts: vec![shown.bass], from: 0.0, to: 4.0 }), Decline::Folds),
-        ("a closed fold of parts", |_, shown| shown.map.fold_rows.push(FoldRow { part: shown.bass, fold: 1 }), Decline::Fold),
         (
-            "a group",
-            |session, shown| session.doc.project.part_mut(shown.keys).expect("Keys").parent = Some(shown.bass),
-            Decline::Group,
+            "a closed fold of parts in a part column without its folds",
+            |_, shown| {
+                shown.map.fold_rows.push(FoldRow { part: shown.bass, fold: 1 });
+                shown.facts.bare_names = true;
+            },
+            Decline::BareNames,
         ),
         ("a color with no highlight group", |_, shown| shown.known = false, Decline::NoHue),
         (
@@ -307,7 +310,7 @@ fn the_painter_declines_a_window_by_the_first_row_that_it_cannot_draw() {
             master: Some(session.doc.project.master.id()),
             ..RowMap::default()
         };
-        let mut shown = Shown { map, facts: WindowFacts::default(), known: true, bass, keys };
+        let mut shown = Shown { map, facts: WindowFacts::default(), known: true, bass };
         for (_, shows, _) in &cases[first..] {
             shows(&mut session, &mut shown);
         }

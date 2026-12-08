@@ -2607,6 +2607,8 @@ local record schema
   --- A window of the arrange view, as the view lays it out: where its
   --- buffer is on the screen, its columns, and its rows.
   record PaintWindow
+    --- The part column leaves out its folds (`paw.partcolumn`).
+    bare_names: boolean
     --- The buffer of the window on the screen, and the cells that it may
     --- draw on.
     buffer: PaintRect

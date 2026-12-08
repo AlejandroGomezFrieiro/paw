@@ -9,9 +9,9 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::grid::{KernelPart, Rect, Style};
-use crate::model::Id;
-use crate::painter::{CurveGlyphs, Crossed, Decline, Fill, Gesture, HuePalette, Look, hue_groups, LiveOverlay, Meter, MeterGlyphs, Playhead, Member, PaintedRow, PlacedRow, Sources, TimeAxis, Timeline, WindowFacts, WindowPaint, row_colours, window_decline};
-use crate::rows::RowKind;
+use crate::model::{Id, Project};
+use crate::painter::{CurveGlyphs, Crossed, Decline, Fill, Gesture, HuePalette, Look, hue_groups, LiveOverlay, Meter, MeterGlyphs, Playhead, Member, PaintedRow, PlacedRow, Sources, TimeAxis, Timeline, WindowFacts, WindowPaint, group_folded, row_colours, shown_names, window_decline};
+use crate::rows::{RowKind, RowMap};
 use crate::view_state::WindowId;
 
 use super::Shared;
@@ -53,12 +53,8 @@ pub(crate) struct PaintWindow {
     /// A take is being made.
     #[serde(default)]
     recording: bool,
-    /// A head of an extension or of the user draws a row of the window.
-    #[serde(default)]
-    other_heads: bool,
-    /// An extension draws a layer over the window.
-    #[serde(default)]
-    layers: bool,
+    #[serde(flatten)]
+    facts: WindowFacts,
     /// The color of the master in the theme (`#rrggbb`).
     master_colour: String,
     /// The cell of the cursor, on the row of the part of the cursor.
@@ -283,13 +279,23 @@ impl WindowRow {
     }
 }
 
+/// What the folds of the window `window` change on its rows: the names
+/// that heads show in place of the names of their parts, and the groups
+/// that are folded into their rows.
+fn folds_shown(sh: &Shared, window: WindowId, map: &RowMap, project: &Project, link: &str) -> (HashMap<Id, String>, Vec<Id>) {
+    let states = sh.view_state.borrow();
+    let folds = states.folds(window);
+    let list = folds.map_or(&[][..], |folds| &folds.folds[..]);
+    let folded = map.parts.iter().copied().filter(|&part| group_folded(list, part)).collect();
+    (shown_names(map, folds, project, link), folded)
+}
+
 /// Draw the rows of `paint` on the grid, or nothing when the painter
 /// declines the window.
 fn paint_window(sh: &Shared, paint: &PaintWindow, overlays: Overlays) -> PaintedWindow {
     let declined = |decline: Decline| PaintedWindow::declined(decline.to_string());
     let map = super::rows::row_map(sh, paint.window);
-    let facts = WindowFacts { other_heads: paint.other_heads, layers: paint.layers };
-    if let Some(decline) = window_decline(&map, &sh.session.borrow().doc.project, facts) {
+    if let Some(decline) = window_decline(&map, &sh.session.borrow().doc.project, paint.facts) {
         return declined(decline);
     }
     let axis = time_axis(sh, paint.window);
@@ -302,7 +308,9 @@ fn paint_window(sh: &Shared, paint: &PaintWindow, overlays: Overlays) -> Painted
         Err(decline) => return declined(decline),
     };
     let mut session = sh.session.borrow_mut();
-    let parts: Vec<Id> = paint.rows.iter().map(|row| row.part).collect();
+    let (names, folded) = folds_shown(sh, paint.window, &map, &session.doc.project, &look.link);
+    let members = session.doc.project.parts.iter().filter(|part| part.parent.is_some_and(|group| folded.contains(&group))).map(|part| part.id());
+    let parts: Vec<Id> = paint.rows.iter().map(|row| row.part).chain(members).collect();
     {
         let (mut hues, mut highlights) = (sh.screen.hues.borrow_mut(), sh.screen.highlights.borrow_mut());
         for colour in row_colours(&session, &look, &parts, &paint.master_colour) {
@@ -342,6 +350,8 @@ fn paint_window(sh: &Shared, paint: &PaintWindow, overlays: Overlays) -> Painted
         cursor_row: paint.cursor_row(),
         cursor_beat: paint.cursor_beat,
         open_lanes: &open_lanes,
+        names: &names,
+        folded: &folded,
     };
     let painted = sh.screen.painter.borrow_mut().window(&window, &timeline, &mut session, &sources);
     let painted = match painted {

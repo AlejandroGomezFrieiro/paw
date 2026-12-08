@@ -2,7 +2,11 @@
 //! of its rows, and the cells of each row. The view draws a window that
 //! the painter declines whole, so a window never shows rows of both.
 
+use std::collections::HashMap;
 use std::rc::Rc;
+
+use schemars::JsonSchema;
+use serde::Deserialize;
 
 use super::clip_lanes::{self, ClipRow};
 use super::rows::LaneRow;
@@ -13,18 +17,25 @@ use crate::session::Session;
 use crate::view_state::WindowId;
 
 /// What only the view knows of a window: whether a head of an extension
-/// or of the user draws a row, and whether an extension draws a layer.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+/// or of the user draws a row, whether an extension draws a layer, and
+/// whether the part column leaves out its folds (then a head marks the
+/// groups and the folds before their names).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, JsonSchema)]
+#[serde(default)]
 pub(crate) struct WindowFacts {
+    /// A head of an extension or of the user draws a row of the window.
     pub other_heads: bool,
+    /// An extension draws a layer over the window.
     pub layers: bool,
+    /// The part column leaves out its folds (`paw.partcolumn`).
+    pub bare_names: bool,
 }
 
 /// Why the painter does not draw the window that `map` tells, if it
 /// does not: it shows a row of a kind that the painter does not draw
 /// yet. The rows themselves can still decline (`RowPainter::window`).
 pub(crate) fn window_decline(map: &RowMap, project: &Project, facts: WindowFacts) -> Option<Decline> {
-    let grouped = |part: &Id| project.part(*part).is_some_and(|p| p.parent.is_some()) || project.parts.iter().any(|p| p.parent == Some(*part));
+    let grouped = |part: &Id| project.part(*part).is_some_and(|p| p.parent.is_some() || super::is_group(p));
     if facts.other_heads {
         Some(Decline::Head)
     } else if facts.layers {
@@ -35,10 +46,8 @@ pub(crate) fn window_decline(map: &RowMap, project: &Project, facts: WindowFacts
         Some(Decline::InPlace)
     } else if map.folds_time() {
         Some(Decline::Folds)
-    } else if !map.fold_rows.is_empty() {
-        Some(Decline::Fold)
-    } else if map.parts.iter().any(grouped) {
-        Some(Decline::Group)
+    } else if facts.bare_names && (!map.fold_rows.is_empty() || map.parts.iter().any(grouped)) {
+        Some(Decline::BareNames)
     } else {
         None
     }
@@ -56,8 +65,9 @@ pub(crate) struct PlacedRow {
 
 /// The rows of a window to draw: the window, its rows, the row of the
 /// master, the columns of the heads, the row of the cursor (its part and
-/// what it shows of the part), the beat of the cursor, and the parts whose
-/// curve lanes are rows.
+/// what it shows of the part), the beat of the cursor, the parts whose
+/// curve lanes are rows, the names that heads show in place of the names
+/// of their parts, and the groups that the window folds.
 pub(crate) struct WindowPaint<'a> {
     pub window: WindowId,
     pub rows: &'a [PlacedRow],
@@ -67,6 +77,8 @@ pub(crate) struct WindowPaint<'a> {
     pub cursor_row: RowKind,
     pub cursor_beat: f64,
     pub open_lanes: &'a [Id],
+    pub names: &'a HashMap<Id, String>,
+    pub folded: &'a [Id],
 }
 
 /// The cells of a row of a window: its head, and its timeline (none on the
@@ -99,10 +111,13 @@ impl RowPainter {
             let on_part = paint.cursor_part == Some(row.part);
             let (head, body) = match row.kind {
                 RowKind::Part => {
-                    let head_row = HeadRow { window: paint.window, part: row.part, height: row.h, selected: on_part && paint.cursor_row == RowKind::Part, fold: false };
+                    let selected = on_part && paint.cursor_row == RowKind::Part;
+                    let name = paint.names.get(&row.part).map(String::as_str);
+                    let head_row = HeadRow { window: paint.window, part: row.part, height: row.h, selected, name };
                     let head = self.head(head_row, paint.head_width, session, sources)?;
                     let lanes_open = paint.open_lanes.contains(&row.part);
-                    let body_row = BodyRow { window: paint.window, part: row.part, height: row.h, selected: on_part, in_place: false, lanes_open };
+                    let folded = paint.folded.contains(&row.part);
+                    let body_row = BodyRow { window: paint.window, part: row.part, height: row.h, selected: on_part, lanes_open, folded };
                     (head, self.body(body_row, timeline, session, sources)?)
                 }
                 RowKind::Lane { lane } => {
@@ -126,7 +141,7 @@ impl RowPainter {
                 return Err(Decline::MasterCurve);
             }
             let selected = paint.cursor_part == Some(row.part);
-            let head = self.head(HeadRow { window: paint.window, part: row.part, height: row.h, selected, fold: false }, paint.head_width, session, sources)?;
+            let head = self.head(HeadRow { window: paint.window, part: row.part, height: row.h, selected, name: None }, paint.head_width, session, sources)?;
             painted.push(PaintedRow { row, head, body: None });
         }
         Ok(painted)

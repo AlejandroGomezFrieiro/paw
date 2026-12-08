@@ -11,8 +11,10 @@ mod body;
 mod canvas;
 mod clip;
 mod clip_lanes;
+mod group;
 mod head;
 mod hue;
+mod names;
 mod overlay;
 mod rows;
 #[cfg(test)]
@@ -23,13 +25,15 @@ mod window;
 
 use std::collections::HashMap;
 use std::collections::hash_map::Entry;
+use std::hash::{Hash, Hasher};
 use std::rc::Rc;
 
 use paw_scene::cells::Style;
 use paw_scene::description::{ViewDescription, WaveScale};
+use rustc_hash::FxHasher;
 use thiserror::Error;
 
-use crate::model::Id;
+use crate::model::{Id, Part, Project};
 use crate::model::graph::Role;
 use crate::session::Session;
 use crate::view_state::WindowId;
@@ -37,7 +41,8 @@ use crate::view_state::WindowId;
 pub(crate) use body::{BodyCells, BodyRow, Member, Timeline};
 pub(crate) use hue::{HuePalette, Hues, groups as hue_groups};
 pub(crate) use overlay::{Crossed, Fill, Levels, LiveOverlay, Meter, MeterGlyphs, MeterHolds, Playhead, stereo_group};
-pub(crate) use head::{Curves, Flags, Gesture, HeadCells, HeadFacts, HeadKind, HeadPaint, Inputs};
+pub(crate) use names::{group_folded, shown_names};
+pub(crate) use head::{Curves, Flags, HeadRole, Share, Gesture, HeadCells, HeadFacts, HeadKind, HeadPaint, Inputs};
 pub(crate) use rows::CurveGlyphs;
 pub(crate) use time::TimeAxis;
 pub(crate) use window::{PaintedRow, PlacedRow, WindowFacts, WindowPaint, window_decline};
@@ -53,22 +58,20 @@ pub(crate) enum Decline {
     Master,
     #[error("a part that is not a strip")]
     NotStrip,
-    #[error("a part in a group")]
-    InGroup,
     #[error("a part of a kind")]
     Kind,
     #[error("a frozen part")]
     Frozen,
     #[error("the return row of a subproject")]
     Return,
-    #[error("the first row of a closed fold")]
-    Fold,
     #[error("a head that names its input")]
     InputLine,
     #[error("a color whose highlight group is not set")]
     NoHue,
-    #[error("a group of parts")]
-    Group,
+    #[error("a sound in a folded group")]
+    GroupSound,
+    #[error("a part column without its folds")]
+    BareNames,
     #[error("a window with time folds or folded blocks")]
     Folds,
     #[error("a window of a subproject")]
@@ -131,6 +134,10 @@ pub(crate) struct Look {
     pub wave: String,
     pub silent: String,
     pub play: String,
+    /// The line of an overview of clips, and the mark of the sends that a
+    /// bus takes.
+    pub overview: String,
+    pub send_in: String,
     pub meter_full: char,
     pub meter_half: char,
     pub playhead: char,
@@ -177,6 +184,8 @@ impl Look {
             wave: glyph("wave")?,
             silent: glyph("silent")?,
             play: glyph("play")?,
+            overview: glyph("overview")?,
+            send_in: glyph("send_in")?,
             meter_full: one(&glyph("meter_full")?)?,
             meter_half: one(&glyph("meter_half")?)?,
             playhead: one(&glyph("playhead")?)?,
@@ -188,10 +197,21 @@ impl Look {
         })
     }
 
-    /// The color of a part in no group with the color `own` at place
-    /// `index` (from 1) of the part list.
-    fn colour<'a>(&'a self, own: Option<&'a str>, index: usize) -> &'a str {
-        colour_by_place(own, index, &self.hues).expect("a look has hues: `Look::of` refuses a view without them")
+    /// The color of `part` (`paw.draw.colour_of`): its own color, else
+    /// the color of its group, else a color by its place in the part list.
+    fn colour<'a>(&'a self, project: &'a Project, part: &'a Part) -> &'a str {
+        let mut at = part;
+        for _ in 0..GROUP_DEPTH {
+            if at.color.as_deref().is_some_and(is_colour) {
+                break;
+            }
+            match at.parent.and_then(|group| project.part(group)) {
+                Some(group) => at = group,
+                None => break,
+            }
+        }
+        let index = project.parts.iter().position(|p| p.id() == at.id()).map_or(0, |i| i + 1);
+        colour_by_place(at.color.as_deref(), index, &self.hues).expect("a look has hues: `Look::of` refuses a view without them")
     }
 
     /// The block of `n` eighths of a cell, from 1 to 8.
@@ -223,6 +243,19 @@ pub(crate) fn colour_by_place<'a>(own: Option<&'a str>, index: usize, hues: &'a 
     own.filter(|colour| is_colour(colour)).or_else(|| hues.get(index.saturating_sub(1) % hues.len().max(1)).map(String::as_str))
 }
 
+/// How deep groups go inside groups at most, as the row map reads them.
+const GROUP_DEPTH: usize = 64;
+
+/// Whether `part` is a folder: a group with no strip of its own.
+fn is_folder(part: &Part) -> bool {
+    part.graph.head.is_none()
+}
+
+/// Whether `part` is a group (`paw.groups.is_group`): a bus, or a folder.
+fn is_group(part: &Part) -> bool {
+    part.role() == Some(Role::Bus) || is_folder(part)
+}
+
 /// Whether `text` is a color as `#rrggbb`.
 pub(crate) fn is_colour(text: &str) -> bool {
     text.len() == 7 && text.starts_with('#') && text[1..].chars().all(|c| c.is_ascii_hexdigit())
@@ -235,15 +268,15 @@ fn hue(name: &str, colour: &str) -> String {
 }
 
 /// A row of a part that a window shows: the window, the part, its lines,
-/// whether the cursor is on it, and whether it stands for a closed fold of
-/// parts.
+/// whether the cursor is on it, and the name that its head shows in place
+/// of the name of the part (`painter::shown_names`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct HeadRow {
+pub(crate) struct HeadRow<'a> {
     pub window: WindowId,
     pub part: Id,
     pub height: u16,
     pub selected: bool,
-    pub fold: bool,
+    pub name: Option<&'a str>,
 }
 
 /// What the painter reads besides the row and the model: the look and its
@@ -281,6 +314,9 @@ struct Stamp {
     index: usize,
     look: u64,
     full_colour: bool,
+    /// A hash of the name, the color and the role that the head shows,
+    /// which a fold, a group or its members change.
+    shown: u64,
 }
 
 /// The rows that the painter keeps before it forgets them all: more than
@@ -316,9 +352,14 @@ impl RowPainter {
     pub(crate) fn head(&mut self, row: HeadRow, width: u16, session: &Session, sources: &Sources) -> Result<Rc<HeadCells>, Decline> {
         let project = &session.doc.project;
         let part = project.part(row.part).ok_or(Decline::NoPart)?;
-        if row.fold {
-            return Err(Decline::Fold);
-        }
+        let master = row.part == project.master.id();
+        let colour = if master { master_colour(part, sources)? } else { colour_of(session, part, sources)? };
+        let role = head_role(project, part);
+        let shown = {
+            let mut hash = FxHasher::default();
+            (row.name, colour, role).hash(&mut hash);
+            hash.finish()
+        };
         let index = project.parts.iter().position(|p| p.id() == row.part).map_or(0, |i| i + 1);
         let revisions = &session.doc.revisions;
         let stamp = Stamp {
@@ -327,6 +368,7 @@ impl RowPainter {
             index,
             look: sources.look_revision,
             full_colour: sources.full_colour,
+            shown,
         };
         let place = Place { window: row.window, part: row.part, width, height: row.height, selected: row.selected };
         if self.kept.len() >= KEEP && !self.kept.contains_key(&place) {
@@ -335,11 +377,8 @@ impl RowPainter {
         match self.kept.entry(place) {
             Entry::Occupied(kept) if kept.get().0 == stamp => Ok(Rc::clone(&kept.get().1)),
             entry => {
-                let (facts, kind) = if row.part == project.master.id() {
-                    (master_facts(session, part, sources)?, HeadKind::Master)
-                } else {
-                    (facts(session, part, index, sources)?, HeadKind::Part)
-                };
+                let kind = if master { HeadKind::Master } else { HeadKind::Part };
+                let facts = head_facts(session, part, hue("fg", colour), row.name, role);
                 let paint = HeadPaint { facts: &facts, look: sources.look, kind, width, height: row.height, selected: row.selected };
                 let cells = Rc::new(paint.cells(sources.styles)?);
                 self.drawn += 1;
@@ -350,23 +389,19 @@ impl RowPainter {
     }
 }
 
-/// The color of `part` at place `index` of the part list, when the
-/// painter draws its row.
+/// The color of `part`, when the painter draws its row.
 ///
 /// # Errors
 ///
 /// The part is one that the painter cannot draw.
-fn colour_of<'a>(session: &Session, part: &'a crate::model::Part, index: usize, sources: &'a Sources) -> Result<&'a str, Decline> {
+fn colour_of<'a>(session: &'a Session, part: &'a Part, sources: &'a Sources) -> Result<&'a str, Decline> {
     let project = &session.doc.project;
     let id = part.id();
     if id == project.master.id() {
         return Err(Decline::Master);
     }
-    if part.role() != Some(Role::Strip) {
+    if !matches!(part.role(), Some(Role::Strip | Role::Bus)) && !is_folder(part) {
         return Err(Decline::NotStrip);
-    }
-    if part.parent.is_some() {
-        return Err(Decline::InGroup);
     }
     if part.kind.is_some() {
         return Err(Decline::Kind);
@@ -377,7 +412,7 @@ fn colour_of<'a>(session: &Session, part: &'a crate::model::Part, index: usize, 
     if session.nest_returned(id).ok().flatten().is_some() {
         return Err(Decline::Return);
     }
-    let colour = sources.look.colour(part.color.as_deref(), index);
+    let colour = sources.look.colour(project, part);
     if !(sources.known)(&hue("fg", colour)) {
         return Err(Decline::NoHue);
     }
@@ -392,45 +427,73 @@ pub(crate) fn row_colours<'a>(session: &'a Session, look: &'a Look, parts: &'a [
     let master = project.master.color.as_deref().filter(|colour| is_colour(colour)).unwrap_or(master_colour);
     parts
         .iter()
-        .filter_map(move |id| {
-            let index = project.parts.iter().position(|p| p.id() == *id)?;
-            Some(look.colour(project.parts[index].color.as_deref(), index + 1))
-        })
+        .filter_map(move |id| Some(look.colour(project, project.part(*id)?)))
         .chain(std::iter::once(master))
 }
 
-/// What the head of the master shows.
+/// The color of the master.
 ///
 /// # Errors
 ///
 /// The color of the master has no highlight group yet.
-fn master_facts(session: &Session, master: &crate::model::Part, sources: &Sources) -> Result<HeadFacts, Decline> {
+fn master_colour<'a>(master: &'a Part, sources: &'a Sources) -> Result<&'a str, Decline> {
     let colour = master.color.as_deref().filter(|colour| is_colour(colour)).unwrap_or(sources.master_colour);
     if !is_colour(colour) || !(sources.known)(&hue("fg", colour)) {
         return Err(Decline::NoHue);
     }
-    head_facts(session, master, hue("fg", colour))
+    Ok(colour)
 }
 
-/// What the head of `part` shows, at place `index` of the part list.
-///
-/// # Errors
-///
-/// The part is one that the painter cannot draw.
-fn facts(session: &Session, part: &crate::model::Part, index: usize, sources: &Sources) -> Result<HeadFacts, Decline> {
-    let hue = hue("fg", colour_of(session, part, index, sources)?);
-    head_facts(session, part, hue)
+/// How many of the parts that a folder holds, at any depth, have the
+/// switch that `on` reads on (`paw.groups.share`).
+fn share(project: &Project, folder: Id, on: fn(&Part) -> bool) -> Share {
+    let mut parts = Vec::new();
+    folder_parts(project, folder, &mut parts, GROUP_DEPTH);
+    match parts.iter().filter(|part| on(part)).count() {
+        0 => Share::None,
+        n if n == parts.len() => Share::All,
+        _ => Share::Some,
+    }
 }
 
-/// What the head of `part`, in the color of the highlight group `hue`,
-/// shows.
-fn head_facts(session: &Session, part: &crate::model::Part, hue: String) -> Result<HeadFacts, Decline> {
+/// The parts of the folder `folder`, each folder in it replaced by its
+/// parts (`paw.groups.folder_parts`).
+fn folder_parts<'a>(project: &'a Project, folder: Id, out: &mut Vec<&'a Part>, depth: usize) {
+    for member in project.parts.iter().filter(|part| part.parent == Some(folder)) {
+        if is_folder(member) && depth > 0 {
+            folder_parts(project, member.id(), out, depth - 1);
+        } else if !is_folder(member) {
+            out.push(member);
+        }
+    }
+}
+
+/// What `part` is to its head (`paw.head_kind`): a strip, a bus with the
+/// count of the sends that feed it, or a folder with how many of its parts
+/// are muted and soloed.
+fn head_role(project: &Project, part: &Part) -> HeadRole {
+    if is_folder(part) {
+        let id = part.id();
+        return HeadRole::Folder { mute: share(project, id, Part::is_muted), solo: share(project, id, Part::solo) };
+    }
+    if part.role() == Some(Role::Bus) {
+        let id = part.id();
+        let fed = project.parts.iter().map(|from| project.sends(from.id()).iter().filter(|send| send.target == id).count()).sum();
+        return HeadRole::Bus { fed };
+    }
+    HeadRole::Strip
+}
+
+/// What the head of `part` shows, in the color of the highlight group
+/// `hue`, with the name `name` in place of the name of the part.
+fn head_facts(session: &Session, part: &Part, hue: String, name: Option<&str>, role: HeadRole) -> HeadFacts {
     let project = &session.doc.project;
     let id = part.id();
     let name_of = |to: Id| project.part(to).map(|t| t.name.clone());
     let lanes: Vec<_> = part.curve_lanes().collect();
-    Ok(HeadFacts {
-        name: part.name.clone(),
+    HeadFacts {
+        name: name.map_or_else(|| part.name.clone(), str::to_owned),
+        role,
         volume: part.volume(),
         pan: part.pan(),
         flags: Flags { mute: part.is_muted(), solo: part.solo(), armed: part.armed(), monitor: part.monitor() },
@@ -451,5 +514,5 @@ fn head_facts(session: &Session, part: &crate::model::Part, hue: String) -> Resu
         sends: project.sends(id).iter().filter_map(|send| Some((name_of(send.target)?, send.level))).collect(),
         devices: part.devices().iter().map(|device| session.device_shown_name(device).to_string()).collect(),
         hue,
-    })
+    }
 }

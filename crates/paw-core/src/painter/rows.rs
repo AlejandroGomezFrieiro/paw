@@ -102,8 +102,7 @@ pub(crate) fn lane_row(row: LaneRow, head_width: u16, timeline: &Timeline, sessi
     let part = project.part(row.part).ok_or(Decline::NoPart)?;
     let lane = part.curve_lane(row.lane).ok_or(Decline::NoPart)?;
     let facts = lane_facts(part, lane, row.beat)?;
-    let index = project.parts.iter().position(|p| p.id() == row.part).map_or(0, |i| i + 1);
-    let colour = sources.look.colour(part.color.as_deref(), index);
+    let colour = sources.look.colour(project, part);
     let head = lane_head(&facts, lane.enabled, row, head_width, &hue("fg", colour), sources);
     let body = lane_body(&facts, lane, row, timeline, colour, sources);
     Ok((Rc::new(head), Rc::new(body)))

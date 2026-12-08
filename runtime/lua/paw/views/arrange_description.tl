@@ -30,6 +30,8 @@ local GLYPHS: {string} = {
   "wave",
   "silent",
   "play",
+  "overview",
+  "send_in",
   "meter_full",
   "meter_half",
   "playhead",

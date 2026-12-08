@@ -16,7 +16,7 @@ use super::canvas::{Area, Canvas};
 use super::clip::{self, ClipBox, Content, EPS, Repeat, Timed};
 use super::rows::CurveGlyphs;
 use super::time::TimeAxis;
-use super::{Decline, KEEP, Look, Place, RowPainter, Sources, colour_of, hue};
+use super::{Decline, KEEP, Look, Place, RowPainter, Sources, colour_of, group, hue};
 use crate::model::{Clip, ClipContent, ControlKind, Id, Part, Target, Timebase};
 use crate::session::Session;
 use crate::view_state::WindowId;
@@ -38,9 +38,10 @@ pub(crate) struct BodyRow {
     pub part: Id,
     pub height: u16,
     pub selected: bool,
-    pub in_place: bool,
     /// The curve lanes of the part are rows of the window.
     pub lanes_open: bool,
+    /// The part is a group that the window folds into its row.
+    pub folded: bool,
 }
 
 /// What the rows of one window share: the time axis and the columns of
@@ -120,6 +121,9 @@ pub(super) struct Stamp {
     /// No clip reads a file: what the row shows of each clip is in the
     /// clip. A row with a sound reads the sound each time.
     keeps: bool,
+    /// What the row of a group shows of the parts inside it
+    /// (`group::stamp`), and whether it is folded.
+    group: Option<(u64, bool)>,
 }
 
 impl Stamp {
@@ -202,13 +206,10 @@ impl RowPainter {
 fn stamp(row: &BodyRow, timeline: &Timeline, session: &Session, sources: &Sources) -> Result<Stamp, Decline> {
     let project = &session.doc.project;
     let part = project.part(row.part).ok_or(Decline::NoPart)?;
-    let index = project.parts.iter().position(|p| p.id() == row.part).ok_or(Decline::NoPart)? + 1;
-    colour_of(session, part, index, sources)?;
-    if project.parts.iter().any(|p| p.parent == Some(row.part)) {
-        return Err(Decline::Group);
-    }
-    if row.in_place {
-        return Err(Decline::InPlace);
+    colour_of(session, part, sources)?;
+    let grouped = super::is_group(part);
+    if grouped && row.folded {
+        group::check(project, row.part, timeline, sources.look)?;
     }
     if timeline.recording && part.armed() {
         return Err(Decline::Recording);
@@ -244,6 +245,7 @@ fn stamp(row: &BodyRow, timeline: &Timeline, session: &Session, sources: &Source
         ground: timeline.ground(),
         keeps: !clips.iter().any(|shown| reads_file(&shown.clip)),
         clips,
+        group: grouped.then(|| (group::stamp(session, row.part), row.folded)),
     })
 }
 
@@ -266,8 +268,7 @@ fn draw(row: &BodyRow, timeline: &Timeline, session: &mut Session, sources: &Sou
         let session = &*session;
         let project = &session.doc.project;
         let part = project.part(row.part).expect("a part that `stamp` found");
-        let index = project.parts.iter().position(|p| p.id() == row.part).map_or(0, |i| i + 1);
-        let colour = look.colour(part.color.as_deref(), index).to_owned();
+        let colour = look.colour(project, part).to_owned();
         let boxes: Vec<(ClipBox, Option<Id>)> = in_view(part, timeline)
             .into_iter()
             .filter_map(|clip| clip_box(session, part.id(), clip, &colour, timeline, look, height))
@@ -290,6 +291,10 @@ fn draw(row: &BodyRow, timeline: &Timeline, session: &mut Session, sources: &Sou
         clip_box.paint(&mut canvas, area, look);
     }
     scope_edges(&mut canvas, area, timeline, look);
+    let project = &session.doc.project;
+    if project.part(row.part).is_some_and(|part| super::is_group(part)) {
+        group::paint(&mut canvas, area, project, row.part, row.folded, timeline, look);
+    }
     let covered = boxes.iter().map(|(clip_box, _)| (clip_box.x, clip_box.x + clip_box.w)).collect();
     BodyCells { cells, covered, names: Vec::new() }
 }

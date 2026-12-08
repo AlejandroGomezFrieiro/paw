@@ -104,8 +104,25 @@ local states = {
   { name = "A name much too long for a head", devices = { "synth", "delay", "compressor", "eq" } },
 }
 
+--- Load the code `code` as the extension `name`, and unload it when the
+--- test ends.
+local function load_ext(name, code)
+  local dir = T.scratch .. "/heads/" .. name
+  os.execute("mkdir -p '" .. dir .. "'")
+  T.write_file(dir .. "/manifest.lua", 'return { version = "1.0.0" }')
+  T.write_file(dir .. "/init.lua", code)
+  local entry = paw.ext.load(dir)
+  eq(entry.ok, true, "the extension loads: " .. tostring(entry.error))
+  T.after(function()
+    if paw.ext.loaded[name] then paw.ext.unload(name) end
+  end)
+end
+
 --- What a case does before its frame: a peak that a meter holds after a
---- sound, a closed fold of two parts, and the cursor on the master.
+--- sound, a closed fold of two parts, the cursor on the master, a bus
+--- group that is folded then linked, a folder, a part column without its
+--- folds, and a default head of an extension. Each stays for the cases
+--- after it.
 local befores = {
   held = function()
     local meter = paw.api.part_meter
@@ -118,6 +135,27 @@ local befores = {
     T.keys("<Esc>Vjzf")
   end,
   master = function() paw.cursor.set_part(require("paw.songmaster").id()) end,
+  bus = function()
+    local list = paw.api.part_list()
+    paw.groups.make({ list[3], list[4] }, "Strings")
+    paw.cursor.set_part(list[3])
+  end,
+  folded = function() paw.groups.fold(paw.api.part_list()[3], true) end,
+  linked = function() paw.groups.link(paw.api.part_list()[3], true) end,
+  folder = function()
+    local list = paw.api.part_list()
+    paw.api.part_set(list[1], "mute", true)
+    paw.groups.make({ list[1], list[2] }, "Rhythm", true)
+  end,
+  bare = function()
+    local column = paw.opt.partcolumn
+    paw.opt.partcolumn = { "number", "signs" }
+    T.after(function() paw.opt.partcolumn = column end)
+  end,
+  own = function()
+    paw.opt.partcolumn = { "number", "signs", "fold" }
+    load_ext("ownhead", [[paw.heads.define("default", { render = function(ctx) ctx:line(0, { "name" }, {}) end })]])
+  end,
   two = function()
     T.keys("<C-w>v")
     paw.ui.instance_of(paw.layout.current()).scroll = 3
@@ -176,7 +214,17 @@ test("the painter of the kernel draws the heads of a window as the view draws th
     { width = 100, height = 3, before = "held" },
     { width = 100, height = 3, before = "master" },
     { width = 140, height = 3, before = "two" },
-    { width = 100, height = 3, before = "fold", declined = "the first row of a closed fold" },
+    { width = 100, height = 3, before = "fold" },
+    -- a bus with the word `bus`, open, then folded `Strings +2`, then
+    -- linked `Strings +2 ≡`
+    { width = 140, height = 3, before = "bus" },
+    { width = 100, height = 3, before = "folded" },
+    { width = 100, height = 3, before = "linked" },
+    -- a folder `sum`, with `m` lower case: one of its parts is muted
+    { width = 140, height = 3, before = "folder" },
+    { width = 60, height = 3 },
+    { width = 100, height = 3, before = "bare", declined = "a part column without its folds" },
+    { width = 100, height = 3, before = "own", declined = "a head of an extension or of the user" },
   }
   for _, case in ipairs(cases) do
     local what = case.width .. " columns, " .. case.height .. " rows, " .. (case.ascii and "ascii" or case.before or "")
@@ -307,26 +355,13 @@ local function timeline_song()
   return parts
 end
 
---- Load the code `code` as the extension `name`, and unload it when the
---- test ends.
-local function load_ext(name, code)
-  local dir = T.scratch .. "/heads/" .. name
-  os.execute("mkdir -p '" .. dir .. "'")
-  T.write_file(dir .. "/manifest.lua", 'return { version = "1.0.0" }')
-  T.write_file(dir .. "/init.lua", code)
-  local entry = paw.ext.load(dir)
-  eq(entry.ok, true, "the extension loads: " .. tostring(entry.error))
-  T.after(function()
-    if paw.ext.loaded[name] then paw.ext.unload(name) end
-  end)
-end
-
 --- Put the state of `case` that the frame shows, each field to its
 --- value or its default, so that a case does not depend on the one before
 --- it: the size, the zoom, the scroll, the glyphs, the scale of a
 --- waveform, the loop, a change of meter and tempo, the scope, the
---- cursor, the set of visual mode, the keys of visual mode and the
---- playhead.
+--- cursor, the set of visual mode, the keys of visual mode, the
+--- playhead, and which group is folded. The groups stay from the first
+--- case that names one, so those cases come last.
 local function timeline_case(case, parts)
   paw.opt.part_height, paw.opt.zoom, paw.opt.ascii = case.height, case.zoom, case.ascii == true
   paw.opt.wave_scale = case.db and "db" or "linear"
@@ -338,6 +373,14 @@ local function timeline_case(case, parts)
   paw.api.lane_set(audio_lane.id, { arm = case.arm or parts.arm })
   for _, name in ipairs({ "Takes", "Vox" }) do
     paw.takes.show_lanes(parts[name].id, case.takes == name)
+  end
+  if case.group and not parts.Band then
+    parts.Band = paw.groups.make({ parts.Notes, parts.Empty }, "Band")
+    parts.Sound = paw.groups.make({ parts.Audio }, "Sound", true)
+  end
+  if parts.Band then
+    paw.groups.fold(parts.Band, case.group == "folded")
+    paw.groups.fold(parts.Sound, case.group == "sound")
   end
   paw.transport.loop_enabled = case.loop ~= nil
   if case.loop then
@@ -364,6 +407,7 @@ local function timeline_case(case, parts)
   paw.cursor.set_part(parts[cursor[1]], cursor.lane and parts[cursor.lane])
   paw.cursor.set_beat(cursor[2])
   if case.chosen then paw.commands.exec("select clip[name^=" .. case.chosen .. "]") end
+  if not case.curve_head and paw.ext.loaded.curvehead then paw.ext.unload("curvehead") end
   if case.curve_head then
     load_ext(
       "curvehead",
@@ -479,6 +523,19 @@ test("the painter of the kernel draws the timelines of a window as the view draw
       curve_head = true,
       declined = "a head of an extension or of the user",
     },
+    -- the overview `━` of a group, its folded members one a line, and
+    -- `+1 more`; a folded member with a sound declines
+    { width = 120, height = 3, zoom = 2, group = "open", cursor = { "Vox", 0 } },
+    { width = 120, height = 3, zoom = 2, group = "folded", cursor = { "Vox", 0 } },
+    { width = 120, height = 2, zoom = 3, group = "folded", cursor = { "Vox", 0 }, ascii = true },
+    {
+      width = 120,
+      height = 3,
+      zoom = 2,
+      group = "sound",
+      cursor = { "Vox", 0 },
+      declined = "a sound in a folded group",
+    },
   }
   for _, case in ipairs(cases) do
     local what = string.format("%d columns, %d rows, zoom %g", case.width, case.height, case.zoom)
@@ -498,6 +555,7 @@ test("the painter of the kernel draws the timelines of a window as the view draw
       "curve_head",
       "takes",
       "arm",
+      "group",
     }) do
       if case[key] then what = what .. ", " .. key end
     end

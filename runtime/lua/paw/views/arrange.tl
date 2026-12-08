@@ -2247,6 +2247,7 @@ local function kernel_rows(self: Arrange, F: Frame, cursor_clip: integer, chosen
       recording = self.rec ~= nil,
       other_heads = not heads.core_only(),
       layers = layered(self),
+      bare_names = not paw.partcolumn.shows("fold"),
       master_colour = paw.theme.palette.dim,
       cursor = cursor,
       ranges = ranges,
