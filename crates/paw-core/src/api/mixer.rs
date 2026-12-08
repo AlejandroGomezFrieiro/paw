@@ -56,9 +56,13 @@ pub(crate) struct MixerRect {
     h: i32,
 }
 
-impl From<MixerRect> for Rect {
-    fn from(r: MixerRect) -> Self {
-        Rect { x: r.x, y: r.y, w: r.w, h: r.h }
+impl MixerRect {
+    /// The part of the rectangle on a screen of `width` by `height` cells.
+    fn on_screen(self, width: i32, height: i32) -> Rect {
+        let (x, y) = (self.x.clamp(0, width), self.y.clamp(0, height));
+        let right = self.x.saturating_add(self.w.max(0)).clamp(x, width);
+        let bottom = self.y.saturating_add(self.h.max(0)).clamp(y, height);
+        Rect { x, y, w: right - x, h: bottom - y }
     }
 }
 
@@ -223,7 +227,11 @@ fn paint_window(sh: &Shared, window: &MixerWindow, overlays: Overlays) -> Painte
         scroll: window.scroll,
         facts: &fact_of,
     };
-    let (body, clip) = (Rect::from(window.body), Rect::from(window.clip));
+    let (width, height) = {
+        let grid = sh.screen.grid.borrow();
+        (i32::from(grid.width), i32::from(grid.height))
+    };
+    let (body, clip) = (window.body.on_screen(width, height), window.clip.on_screen(width, height));
     let highlights = sh.screen.highlights.borrow();
     let styles = |name: &str| highlights.get(name);
     let painted = {
@@ -320,8 +328,12 @@ functions! {
         Ok(sh.view_state.borrow().mixer_row(window).to_owned())
     }
     /// Put the cursor of the window `window` of the mixer on the row of
-    /// `key` of each strip. It is no undo step.
+    /// `key` of each strip. It is no undo step. A key is a word of lower
+    /// case letters and then a place, as `volume`, `insert2` or `send1`.
     fn mixer_row_set(_, sh, window: WindowId, key: String) -> () {
+        if !rows::is_key(&key) {
+            return Err(mlua::Error::runtime(format!("mixer_row_set: {key:.40?} is not the key of a row of a strip")));
+        }
         sh.view_state.borrow_mut().set_mixer_row(window, key);
         Ok(())
     }

@@ -80,6 +80,13 @@ pub(crate) fn rows(project: &Project, routes: &Routes, part: Id, returns: bool) 
     out
 }
 
+/// Whether `key` has the shape of the key of a row: a word of lower case
+/// letters and then the digits of a place, at most 16 characters.
+pub(crate) fn is_key(key: &str) -> bool {
+    let word = key.trim_end_matches(|c: char| c.is_ascii_digit());
+    !word.is_empty() && key.len() <= 16 && word.chars().all(|c| c.is_ascii_lowercase())
+}
+
 /// The place (from 0) of the row of `key` in `rows`: the row of that key,
 /// else the last of its kind whose place is not after it, else the fader,
 /// else the first.

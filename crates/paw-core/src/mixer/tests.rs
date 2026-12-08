@@ -1,4 +1,4 @@
-use super::rows::{Here, RowKind, StripRow, index_on, moved};
+use super::rows::{Here, RowKind, StripRow, index_on, is_key, moved};
 
 /// The rows of a strip with two inserts, one send, the fader, the pan and
 /// two switches.
@@ -44,4 +44,12 @@ fn a_move_along_a_strip_stops_at_its_ends() {
         assert_eq!(moved(&rows, key, steps).as_deref(), want, "{what}");
     }
     assert_eq!(moved(&[], "volume", 1), None, "a strip with no rows");
+}
+
+#[test]
+fn a_row_key_is_a_lower_case_word_and_a_place() {
+    let cases = [("volume", true), ("insert12", true), ("", false), ("12", false), ("Volume", false), ("/tmp/boundary", false), ("a\0b", false), ("insertinsertinsert1", false)];
+    for (key, want) in cases {
+        assert_eq!(is_key(key), want, "{key:?}");
+    }
 }
