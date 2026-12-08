@@ -14,10 +14,10 @@ fn note() -> impl Strategy<Value = Tone> {
     (pitch, start, length).prop_map(|(pitch, start, length)| Tone { pitch, start, length })
 }
 
-/// A time of a sort: any number, or one of a few quarters of a beat, so
-/// that many items have one time.
-fn time() -> impl Strategy<Value = f64> {
-    prop_oneof![any::<f64>(), (-8..64i32).prop_map(|quarters| f64::from(quarters) / 4.0), Just(-0.0)]
+/// A key of a sort: any number, or one of a few keys far apart, so that
+/// many items have one key and the keys share their low bits.
+fn key() -> impl Strategy<Value = u64> {
+    prop_oneof![any::<u64>(), (0..64u64).prop_map(|step| step << 18 | 1 << 63)]
 }
 
 proptest! {
@@ -25,11 +25,10 @@ proptest! {
 
     #[test]
     fn the_sweep_gives_the_reading_of_each_window_alone_to_the_last_bit(
-        mut notes in proptest::collection::vec(note(), 0..80),
+        notes in proptest::collection::vec(note(), 0..80),
         step in prop_oneof![Just(0.25), Just(1.0 / 3.0), Just(0.5), Just(1.0), Just(2.0)],
         bar in prop_oneof![Just(3.0), Just(4.0)],
     ) {
-        notes.sort_by(|a, b| a.start.total_cmp(&b.start));
         let mut by_tone = notes.clone();
         by_tone.sort_by(|a, b| a.start.total_cmp(&b.start).then(a.pitch.cmp(&b.pitch)).then(a.length.total_cmp(&b.length)));
         let last = song_end(&notes);
@@ -51,12 +50,11 @@ proptest! {
     }
 
     #[test]
-    fn a_sort_by_time_keeps_the_order_of_the_items_of_one_time(times in proptest::collection::vec(time(), 0..300)) {
-        let mut items: Vec<(f64, usize)> = times.into_iter().zip(0..).collect();
+    fn a_sort_by_key_keeps_the_order_of_the_items_of_one_key(keys in proptest::collection::vec(key(), 0..300)) {
+        let mut items: Vec<(u64, usize)> = keys.into_iter().zip(0..).collect();
         let mut stable = items.clone();
-        stable.sort_by(|a, b| a.0.total_cmp(&b.0));
-        sort_by_time(&mut items, |item| item.0);
-        let bits = |items: &[(f64, usize)]| items.iter().map(|&(time, k)| (time.to_bits(), k)).collect::<Vec<_>>();
-        prop_assert_eq!(bits(&items), bits(&stable));
+        stable.sort_by_key(|item| item.0);
+        sort_by_key(&mut items, |item| item.0);
+        prop_assert_eq!(items, stable);
     }
 }

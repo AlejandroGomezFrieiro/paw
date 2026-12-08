@@ -274,37 +274,46 @@ impl GridTone {
 
 /// What a beat of `n` weighs: a short note off the beat weighs half.
 fn share(n: &Tone) -> f64 {
-    let off_beat = (n.start - round(n.start)).abs() > 1e-6;
-    if off_beat && n.length < 0.5 { 0.5 } else { 1.0 }
+    let off_beat = || (n.start - round(n.start)).abs() > 1e-6;
+    if n.length < 0.5 && off_beat() { 0.5 } else { 1.0 }
 }
 
-/// The order of `x` as an integer: the order of [`f64::total_cmp`].
-fn order_of(x: f64) -> u64 {
-    let bits = x.to_bits();
-    if bits >> 63 == 1 { !bits } else { bits | 1 << 63 }
+/// The step of the grid at `x`, a time on the grid, as a key of the order
+/// of the times: the times of a song differ in few bits of it. The order
+/// holds while a time stays under 2^43 beats.
+fn step_of(x: f64) -> u64 {
+    #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "the cast saturates, so the order holds")]
+    let step = (x * GRID) as i64 as u64;
+    step ^ 1 << 63
 }
 
-/// Sort `items` by `time` in the order of [`f64::total_cmp`], and keep the
-/// order of the items of one time: a radix sort, with one pass for each byte
-/// of the times that differs between them. Times on the grid of a song differ
-/// in few bytes.
-pub(super) fn sort_by_time<T: Copy>(items: &mut Vec<T>, time: impl Fn(&T) -> f64) {
-    let Some(first) = items.first().map(|item| order_of(time(item))) else { return };
-    let differ = items.iter().fold(0, |differ, item| differ | (order_of(time(item)) ^ first)).to_le_bytes();
+/// Sort `items` by `key`, and keep the order of the items of one key: a
+/// radix sort with digits of 11 bits, from the lowest bit that differs
+/// between the keys to the highest.
+fn sort_by_key<T: Copy>(items: &mut Vec<T>, key: impl Fn(&T) -> u64) {
+    const DIGIT: usize = 11;
+    let Some(first) = items.first().map(&key) else { return };
+    let differ = items.iter().fold(0, |differ, item| differ | (key(item) ^ first));
+    if differ == 0 {
+        return;
+    }
+    let digit = |item: &T, shift: usize| ((key(item) >> shift) & ((1 << DIGIT) - 1)) as usize;
+    let (low, high) = (differ.trailing_zeros(), u64::BITS - differ.leading_zeros());
     let mut sorted = items.clone();
-    for place in (0..8).filter(|&place| differ[place] != 0) {
-        let mut next = [0usize; 256];
+    let mut next = vec![0usize; 1 << DIGIT];
+    for shift in (low as usize..high as usize).step_by(DIGIT) {
+        next.fill(0);
         for item in items.iter() {
-            next[usize::from(order_of(time(item)).to_le_bytes()[place])] += 1;
+            next[digit(item, shift)] += 1;
         }
         let mut sum = 0;
         for at in &mut next {
             (*at, sum) = (sum, sum + *at);
         }
         for item in items.iter() {
-            let byte = usize::from(order_of(time(item)).to_le_bytes()[place]);
-            sorted[next[byte]] = *item;
-            next[byte] += 1;
+            let at = &mut next[digit(item, shift)];
+            sorted[*at] = *item;
+            *at += 1;
         }
         std::mem::swap(items, &mut sorted);
     }
@@ -372,7 +381,7 @@ impl Lowest {
     /// starts and their ends.
     fn of(tones: &[GridTone]) -> Self {
         let mut ends: Vec<(f64, u8)> = tones.iter().map(|n| (n.to, n.pitch)).collect();
-        sort_by_time(&mut ends, |end| end.0);
+        sort_by_key(&mut ends, |end| step_of(end.0));
         let mut pitches = Pitches::new();
         let mut runs: Vec<(f64, f64, u8)> = Vec::new();
         let (mut started, mut ended) = (0, 0);
@@ -689,12 +698,13 @@ pub(crate) struct WindowReader {
 }
 
 impl WindowReader {
-    /// A reader of windows of `step` beats over `notes`, which start in
-    /// order and hold each note that sounds in the windows to read and in
-    /// their beats.
+    /// A reader of windows of `step` beats over `notes`, in any order,
+    /// which hold each note that sounds in the windows to read and in their
+    /// beats.
     pub(crate) fn new(notes: &[Tone], step: f64) -> Self {
         let mut tones = Vec::with_capacity(notes.len());
         tones.extend(notes.iter().filter_map(GridTone::of));
+        sort_by_key(&mut tones, |n| step_of(n.from));
         let lowest = Lowest::of(&tones);
         Self { tones, lowest, sweep: Sweep::default(), beats: Sweep::default(), step }
     }
@@ -972,11 +982,11 @@ fn on_grid(beat: f64) -> f64 {
 /// call into the C library: the reading rounds each note three times.
 fn round(x: f64) -> f64 {
     const WHOLE: f64 = 4_503_599_627_370_496.0;
-    if x.is_nan() || x.abs() >= WHOLE {
-        return x;
-    }
     #[expect(clippy::cast_possible_truncation, clippy::cast_precision_loss, reason = "under 2^52 the cast is exact")]
     let whole = x as i64 as f64;
+    if whole.partial_cmp(&x) == Some(Ordering::Equal) || x.is_nan() || x.abs() >= WHOLE {
+        return x;
+    }
     let fraction = x - whole;
     let rounded = if fraction >= 0.5 {
         whole + 1.0
@@ -1011,7 +1021,7 @@ pub(crate) fn add(hist: &mut [Weights], bars: &[f64], pc: u8, s: f64, e: f64, we
 /// as [`add`] puts it, so the notes can come in any order.
 pub(crate) fn bar_weights(notes: &[Tone], bars: &[f64]) -> Vec<Weights> {
     let mut tones: Vec<GridTone> = notes.iter().filter_map(GridTone::of).collect();
-    sort_by_time(&mut tones, |n| n.from);
+    sort_by_key(&mut tones, |n| step_of(n.from));
     weigh_bars(&tones, bars)
 }
 
@@ -1025,16 +1035,15 @@ fn weigh_bars(tones: &[GridTone], bars: &[f64]) -> Vec<Weights> {
         while edges.get(first + 1).is_some_and(|&end| end <= n.from) {
             first += 1;
         }
-        let mut bar = first;
-        while let (Some(weights), Some(&[from, to])) = (hist.get_mut(bar), edges.get(bar..bar + 2)) {
-            if from >= n.to {
+        let pc = usize::from(n.pitch % 12);
+        for (weights, bar) in hist[first..].iter_mut().zip(edges[first..].windows(2)) {
+            if bar[0] >= n.to {
                 break;
             }
-            let amount = n.to.min(to) - n.from.max(from);
+            let amount = n.to.min(bar[1]) - n.from.max(bar[0]);
             if amount > 0.0 {
-                weights[usize::from(n.pitch % 12)] += amount;
+                weights[pc] += amount;
             }
-            bar += 1;
         }
     }
     hist

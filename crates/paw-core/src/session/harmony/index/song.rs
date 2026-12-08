@@ -315,8 +315,7 @@ fn song_last(parts: &[Kept]) -> f64 {
 }
 
 /// Each note of `parts` that sounds somewhere from `from` to `to`, in
-/// beats of the song, in the order of their start: the reading of a window
-/// is the same for any order of the notes that start together.
+/// beats of the song, part by part: the reader puts them in order.
 fn gather(parts: &[Kept], from: f64, to: f64) -> Vec<Tone> {
     let clips: Vec<&[Placed]> = parts
         .iter()
@@ -330,7 +329,6 @@ fn gather(parts: &[Kept], from: f64, to: f64) -> Vec<Tone> {
     for placed in clips.into_iter().flatten() {
         gather_clip(placed, from, to, &mut notes);
     }
-    read::sort_by_time(&mut notes, |n| n.start);
     notes
 }
 
