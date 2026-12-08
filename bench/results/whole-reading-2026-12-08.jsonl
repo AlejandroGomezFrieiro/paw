@@ -1,0 +1,54 @@
+{"label": "base1", "load1": 23.54, "key": "x", "api:harmony_revision": [2821127, 0.0, 1]}
+{"label": "base1", "load1": 23.54, "key": "u", "api:harmony_revision": [2832362, 0.0, 1]}
+{"label": "base1", "load1": 23.54, "key": "dd", "api:harmony_revision": [13933517, 0.0, 1]}
+{"label": "base1", "load1": 22.93, "key": "u", "api:harmony_revision": [14272563, 0.0, 1]}
+{"label": "base1", "load1": 22.93, "key": "open piano roll (CR)", "api:harmony_revision": [26303, 0.0, 3]}
+{"label": "base1", "load1": 22.93, "key": "j in roll", "api:harmony_revision": [26293, 0.0, 3]}
+{"label": "base1", "load1": 22.93, "key": "close (Esc, :q)", "api:harmony_revision": [26288, 0.0, 3]}
+{"label": "base1", "load1": 22.93, "key": ":%quantize 1/4", "api:harmony_revision": [92336505, 0.0, 1]}
+{"label": "base1", "load1": 22.93, "key": "u", "api:harmony_revision": [109012796, 0.0, 1]}
+{"label": "base2", "load1": 19.61, "key": "x", "api:harmony_revision": [2825746, 0.0, 1]}
+{"label": "base2", "load1": 19.61, "key": "u", "api:harmony_revision": [2831111, 0.0, 1]}
+{"label": "base2", "load1": 18.52, "key": "dd", "api:harmony_revision": [13928990, 0.0, 1]}
+{"label": "base2", "load1": 18.52, "key": "u", "api:harmony_revision": [14351558, 0.0, 1]}
+{"label": "base2", "load1": 18.52, "key": "open piano roll (CR)", "api:harmony_revision": [24616, 0.0, 3]}
+{"label": "base2", "load1": 18.52, "key": "j in roll", "api:harmony_revision": [26278, 0.0, 3]}
+{"label": "base2", "load1": 18.52, "key": "close (Esc, :q)", "api:harmony_revision": [26283, 0.0, 3]}
+{"label": "base2", "load1": 18.52, "key": ":%quantize 1/4", "api:harmony_revision": [92312456, 0.0, 1]}
+{"label": "base2", "load1": 18.52, "key": "u", "api:harmony_revision": [109115703, 0.0, 1]}
+{"label": "base3", "load1": 16.37, "key": "x", "api:harmony_revision": [2819471, 0.0, 1]}
+{"label": "base3", "load1": 16.37, "key": "u", "api:harmony_revision": [2830174, 0.0, 1]}
+{"label": "base3", "load1": 16.37, "key": "dd", "api:harmony_revision": [13931744, 0.0, 1]}
+{"label": "base3", "load1": 16.37, "key": "u", "api:harmony_revision": [14269944, 0.0, 1]}
+{"label": "base3", "load1": 16.37, "key": "open piano roll (CR)", "api:harmony_revision": [24581, 0.0, 3]}
+{"label": "base3", "load1": 16.37, "key": "j in roll", "api:harmony_revision": [26258, 0.0, 3]}
+{"label": "base3", "load1": 15.78, "key": "close (Esc, :q)", "api:harmony_revision": [26258, 0.0, 3]}
+{"label": "base3", "load1": 15.78, "key": ":%quantize 1/4", "api:harmony_revision": [92261886, 0.0, 1]}
+{"label": "base3", "load1": 15.78, "key": "u", "api:harmony_revision": [108979401, 0.0, 1]}
+{"label": "new1", "load1": 35.04, "key": "x", "api:harmony_revision": [2615923, 0.0, 1]}
+{"label": "new1", "load1": 35.04, "key": "u", "api:harmony_revision": [2620759, 0.0, 1]}
+{"label": "new1", "load1": 35.04, "key": "dd", "api:harmony_revision": [9512298, 0.0, 1]}
+{"label": "new1", "load1": 35.04, "key": "u", "api:harmony_revision": [9740828, 0.0, 1]}
+{"label": "new1", "load1": 35.04, "key": "open piano roll (CR)", "api:harmony_revision": [24637, 0.0, 3]}
+{"label": "new1", "load1": 36.8, "key": "j in roll", "api:harmony_revision": [24439, 0.0, 3]}
+{"label": "new1", "load1": 36.8, "key": "close (Esc, :q)", "api:harmony_revision": [24205, 0.0, 3]}
+{"label": "new1", "load1": 36.8, "key": ":%quantize 1/4", "api:harmony_revision": [45114189, 0.0, 1]}
+{"label": "new1", "load1": 36.8, "key": "u", "api:harmony_revision": [48005460, 0.0, 1]}
+{"label": "new2", "load1": 38.61, "key": "x", "api:harmony_revision": [2613819, 0.0, 1]}
+{"label": "new2", "load1": 38.61, "key": "u", "api:harmony_revision": [2618643, 0.0, 1]}
+{"label": "new2", "load1": 38.61, "key": "dd", "api:harmony_revision": [9509520, 0.0, 1]}
+{"label": "new2", "load1": 36.48, "key": "u", "api:harmony_revision": [9731718, 0.0, 1]}
+{"label": "new2", "load1": 36.48, "key": "open piano roll (CR)", "api:harmony_revision": [24534, 0.0, 3]}
+{"label": "new2", "load1": 36.48, "key": "j in roll", "api:harmony_revision": [26216, 0.0, 3]}
+{"label": "new2", "load1": 36.48, "key": "close (Esc, :q)", "api:harmony_revision": [24554, 0.0, 3]}
+{"label": "new2", "load1": 36.48, "key": ":%quantize 1/4", "api:harmony_revision": [45022681, 0.0, 1]}
+{"label": "new2", "load1": 36.48, "key": "u", "api:harmony_revision": [47748245, 0.0, 1]}
+{"label": "new3", "load1": 35.1, "key": "x", "api:harmony_revision": [2608341, 0.0, 1]}
+{"label": "new3", "load1": 35.1, "key": "u", "api:harmony_revision": [2614922, 0.0, 1]}
+{"label": "new3", "load1": 35.1, "key": "dd", "api:harmony_revision": [9500531, 0.0, 1]}
+{"label": "new3", "load1": 35.1, "key": "u", "api:harmony_revision": [9733297, 0.0, 1]}
+{"label": "new3", "load1": 35.1, "key": "open piano roll (CR)", "api:harmony_revision": [24575, 0.0, 3]}
+{"label": "new3", "load1": 35.25, "key": "j in roll", "api:harmony_revision": [26277, 0.0, 3]}
+{"label": "new3", "load1": 35.25, "key": "close (Esc, :q)", "api:harmony_revision": [24149, 0.0, 3]}
+{"label": "new3", "load1": 35.25, "key": ":%quantize 1/4", "api:harmony_revision": [45063185, 0.0, 1]}
+{"label": "new3", "load1": 35.25, "key": "u", "api:harmony_revision": [47813473, 0.0, 1]}
