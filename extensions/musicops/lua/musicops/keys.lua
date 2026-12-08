@@ -28,13 +28,15 @@ function M.view_clip(name)
   if ok and c.kind == "midi" then return paw.clip(v.clip_id), v end
 end
 
---- Replace the notes of a clip that `pick(note)` chooses with what
+--- Replace the notes of a clip that `pick(notes)` chooses with what
 --- `fn(notes)` makes of them. The clip grows to hold notes that now reach
 --- past its end. Returns how many notes were picked.
 function M.apply_to_clip(clip, pick, fn)
   local inside, keep = {}, {}
-  for _, n in ipairs(clip:notes()) do
-    if pick(n) then
+  local all = clip:notes()
+  local picked = pick(all)
+  for i, n in ipairs(all) do
+    if picked[i] then
       inside[#inside + 1] = n
     else
       keep[#keep + 1] = n
@@ -92,9 +94,13 @@ function M.apply_arrange(region, fn, skip, only)
         index = index + 1
         local i = index
         count = count
-          + M.apply_to_clip(paw.clip(c.id), function(n)
-            local at = c.start + n.start
-            return whole or (at >= region.c0 - EPS and at < region.c1 - EPS)
+          + M.apply_to_clip(paw.clip(c.id), function(list)
+            local picked = {}
+            for i, n in ipairs(list) do
+              local at = c.start + n.start
+              picked[i] = whole or (at >= region.c0 - EPS and at < region.c1 - EPS)
+            end
+            return picked
           end, function(notes) return fn(notes, i, c.start) end)
       end
     end
@@ -119,7 +125,7 @@ function M.apply(view, region, fn, skip, only)
         count = count
           + M.apply_to_clip(
             portion.clip,
-            function(n) return edit.roll.inside(n, mine, portion.clip.id, only) end,
+            function(list) return edit.roll.inside_each(list, mine, portion.clip.id, only) end,
             function(notes) return fn(notes, i, portion.start) end
           )
       end
@@ -130,7 +136,7 @@ function M.apply(view, region, fn, skip, only)
   if not clip or (skip and skip(clip)) then return 0 end
   return M.apply_to_clip(
     clip,
-    function(n) return edit.roll.inside(n, region, clip.id, only) end,
+    function(list) return edit.roll.inside_each(list, region, clip.id, only) end,
     function(notes) return fn(notes, 1, clip:get().start) end
   )
 end
@@ -552,7 +558,13 @@ paw.command("musicops.apply", function(ctx)
     clip = at and at.kind == "midi" and at or nil
   end
   if not clip then return paw.notify("no MIDI clip to change", "warn") end
-  M.apply_to_clip(clip, function() return true end, function(notes)
+  M.apply_to_clip(clip, function(list)
+    local all = {}
+    for i = 1, #list do
+      all[i] = true
+    end
+    return all
+  end, function(notes)
     if name == "transpose" then return mo.transpose(notes, ctx.args[2] or opts.by) end
     if name == "transpose_scale" then return mo.transpose_scale(notes, ctx.args[2] or opts.by, opts.key) end
     if name == "snap_scale" then return mo.snap_scale(notes, opts.key, opts) end

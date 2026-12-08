@@ -97,13 +97,14 @@ function view:selected(list)
   local out = {}
   local regions = self:visual_regions()
   if regions then
-    for i, n in ipairs(list) do
-      for _, region in ipairs(regions) do
-        if paw.edit.roll.inside(n, region) then
-          out[#out + 1] = i
-          break
-        end
+    local held = {}
+    for _, region in ipairs(regions) do
+      for i, inside in ipairs(paw.edit.roll.inside_each(list, region)) do
+        if inside then held[i] = true end
       end
+    end
+    for i = 1, #list do
+      if held[i] then out[#out + 1] = i end
     end
   elseif next(self.sel) then
     for i, n in ipairs(list) do

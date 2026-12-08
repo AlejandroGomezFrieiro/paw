@@ -17,7 +17,7 @@ use crate::keymap::{Action, Aimed, Binding, Change, Done, Edit, Level, Mode, Nat
 use crate::rows::pitch::{PitchInputs, PitchMap, PitchRead};
 use crate::session::notes::NoteRange;
 use crate::model::Note;
-use crate::session::{Chosen, ChosenNotes, ContextAsk, Edited, Held, NoteRegion, NoteSpot, RollClip, RollContext, RollPasteSpot, VoiceNote};
+use crate::session::{Chosen, ChosenNotes, ContextAsk, Edited, Held, NoteAt, NoteRegion, NoteSpot, RollClip, RollContext, RollPasteSpot, VoiceNote};
 use crate::view_state::{AutoName, AutoPlace, Look, RollCursor, RollWindow, WindowId, beat_of, tick_of};
 
 use super::Shared;
@@ -422,6 +422,15 @@ functions! {
     fn roll_notes(_, sh, clip: Data<RollClip>, region: Data<NoteRegion>, only: Option<Data<Vec<ChosenNotes>>>) -> Many<(Vec<Note>, Vec<usize>)> {
         let shown = sh.session.borrow().roll_notes(&clip.0, region.0, chosen(only).as_ref()).lua()?;
         Ok(Many(shown.into_iter().map(|shown| (shown.note, shown.place + 1)).unzip()))
+    }
+    /// For each note of `notes`, whether it belongs to the region `region`,
+    /// in the order of `notes`. A note has its id `id`, its pitch `pitch` and
+    /// its start `start` in beats of its clip. With `only`, a note must also
+    /// be one of those notes: of the clip `clip`, or, without it, of any
+    /// clip. A note belongs to the region it starts in.
+    fn roll_inside_each(_, _sh, region: Data<NoteRegion>, notes: Data<Vec<NoteAt>>, clip: Option<crate::model::Id>, only: Option<Data<Vec<ChosenNotes>>>) -> Vec<bool> {
+        let chosen = chosen(only);
+        Ok(notes.0.iter().map(|note| region.0.picks(chosen.as_ref(), clip, note.id, note.pitch, note.start)).collect())
     }
     /// The notes of the region `region` of the clips `clips` as a register
     /// value: `{ kind = "notes", shape, top, length, notes }`. Each note

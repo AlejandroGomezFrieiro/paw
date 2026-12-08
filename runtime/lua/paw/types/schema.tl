@@ -2447,6 +2447,14 @@ local record schema
     velocity: integer
   end
 
+  --- What the region rule reads of a note: its id, its pitch and its start.
+  record NoteAt
+    --- The id of the note, 0 when it has none.
+    id: integer
+    pitch: integer
+    start: number
+  end
+
   --- A note's MIDI 2.0 attribute: `{ "type": 17, "data": 40960 }`. Type 0
   --- means none, and a note never keeps it.
   record NoteAttr
@@ -4539,6 +4547,7 @@ local record schema
     type NestTempo = NestTempo
     type NodeChanges = NodeChanges
     type Note = Note
+    type NoteAt = NoteAt
     type NoteAttr = NoteAttr
     type NoteChange = NoteChange
     type NoteColumns = NoteColumns

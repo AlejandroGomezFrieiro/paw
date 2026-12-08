@@ -1,9 +1,10 @@
 ---
 id: TASK-624
 title: The help index of shipped pages is made at build time
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-02T19:09:00Z'
+updated_date: '2026-12-08T16:18:00Z'
 labels:
   - agent:worker
 milestone: m-23
