@@ -6,7 +6,8 @@ use serde_json::json;
 
 use super::*;
 use crate::clock::ScheduleTime;
-use crate::session::{ClipOpts, ClipPatch, PartOpts, PartPatch};
+use crate::rows::{BlockFold, FoldRow, InPlace, Row, RowKind, RowMap, TimeFold};
+use crate::session::{ClipOpts, ClipPatch, LaneOpts, PartOpts, PartPatch};
 
 fn look() -> Look {
     let glyph = |text: &str| text.to_string();
@@ -37,6 +38,10 @@ fn look() -> Look {
     }
 }
 
+fn sources(look: &Look) -> Sources<'_> {
+    Sources { look, look_revision: 1, master_colour: "#808080", full_colour: false, styles: &|_| Style::default(), known: &|_| true }
+}
+
 fn session() -> Session {
     let backend = BackendOptions { backend: BackendChoice::Null, ..Default::default() };
     let mut session = Session::new(&backend, Registry::with_builtins()).expect("a session");
@@ -60,10 +65,10 @@ fn patch(session: &mut Session, part: Id, value: serde_json::Value) {
 /// Paint the rows of `parts` and give how many the painter drew again.
 fn paint(painter: &mut RowPainter, session: &Session, parts: &[Id]) -> u64 {
     let look = look();
-    let sources = Sources { look: &look, look_revision: 1, full_colour: false, styles: &|_| Style::default(), known: &|_| true };
+    let sources = sources(&look);
     let before = painter.drawn;
     for part in parts {
-        let row = HeadRow { part: *part, height: 3, selected: false, fold: false };
+        let row = HeadRow { window: 1, part: *part, height: 3, selected: false, fold: false };
         painter.head(row, 20, session, &sources).expect("a row that the painter draws");
     }
     painter.drawn - before
@@ -102,11 +107,11 @@ struct Frame {
     chosen: HashMap<Id, Member>,
 }
 
-/// Paint the timelines of `parts` as `frame` shows them and give how many
-/// the painter drew again.
-fn paint_bodies(painter: &mut RowPainter, session: &mut Session, parts: &[Id], frame: &Frame) -> u64 {
+/// Paint the timelines of `parts` in the window `window` as `frame` shows
+/// them and give how many the painter drew again.
+fn paint_bodies(painter: &mut RowPainter, session: &mut Session, window: WindowId, parts: &[Id], frame: &Frame) -> u64 {
     let look = look();
-    let sources = Sources { look: &look, look_revision: 1, full_colour: false, styles: &|_| Style::default(), known: &|_| true };
+    let sources = sources(&look);
     let timeline = Timeline {
         axis: frame.axis,
         width: 40,
@@ -120,7 +125,7 @@ fn paint_bodies(painter: &mut RowPainter, session: &mut Session, parts: &[Id], f
     };
     let before = painter.bodies_drawn;
     for part in parts {
-        let row = BodyRow { part: *part, height: 3, selected: false, in_place: false };
+        let row = BodyRow { window, part: *part, height: 3, selected: false, in_place: false };
         painter.body(row, &timeline, session, &sources).expect("a row that the painter draws");
     }
     painter.bodies_drawn - before
@@ -190,6 +195,114 @@ fn a_timeline_is_drawn_again_only_when_what_it_shows_changes() {
     ];
     for (what, change, want) in rows {
         change(&mut session, &mut frame);
-        assert_eq!(paint_bodies(&mut painter, &mut session, &all, &frame), want, "{what}");
+        assert_eq!(paint_bodies(&mut painter, &mut session, 1, &all, &frame), want, "{what}");
+    }
+}
+
+#[test]
+fn each_window_keeps_its_own_rows() {
+    let mut session = session();
+    let bass = add(&mut session, "Bass");
+    clip(&mut session, bass, json!({ "start": 0, "length": 4, "notes": [{ "pitch": 40, "start": 0, "length": 1 }] }));
+    let mut painter = RowPainter::default();
+    let frame = |left| Frame { axis: TimeAxis { left, zoom: 2.0 }, looped: None, scope: None, cursor_clip: None, chosen: HashMap::new() };
+    let (a, b) = (frame(0.0), frame(8.0));
+    let draws = [
+        (1, &a, 1, "window A, the first time"),
+        (2, &b, 1, "window B at other beats, the first time"),
+        (1, &a, 0, "window A again"),
+        (2, &b, 0, "window B again"),
+    ];
+    for (window, frame, want, what) in draws {
+        assert_eq!(paint_bodies(&mut painter, &mut session, window, &[bass], frame), want, "{what}");
+    }
+}
+
+/// A window of the parts `Bass` and `Keys` and the master, and what only
+/// the view knows of it.
+struct Shown {
+    map: RowMap,
+    facts: WindowFacts,
+    known: bool,
+    bass: Id,
+    keys: Id,
+}
+
+/// Why the painter declines the window `shown`, if it does.
+fn declined(session: &mut Session, shown: &Shown) -> Option<Decline> {
+    if let Some(decline) = window_decline(&shown.map, &session.doc.project, shown.facts) {
+        return Some(decline);
+    }
+    let look = look();
+    let known = |_: &str| shown.known;
+    let sources = Sources { known: &known, ..sources(&look) };
+    let chosen = HashMap::new();
+    let timeline = Timeline {
+        axis: TimeAxis { left: 0.0, zoom: 2.0 },
+        width: 40,
+        lines: &[],
+        looped: None,
+        scope: None,
+        cursor_clip: None,
+        chosen: &chosen,
+        recording: false,
+        pixels: false,
+    };
+    let rows: Vec<PlacedRow> = shown.map.parts.iter().zip(0..).map(|(&part, i)| PlacedRow { part, y: i * 3, h: 3 }).collect();
+    let master = shown.map.master.map(|part| PlacedRow { part, y: 6, h: 3 });
+    let paint = WindowPaint { window: 1, rows: &rows, master, head_width: 20, cursor_part: None };
+    RowPainter::default().window(&paint, &timeline, session, &sources).err()
+}
+
+/// A change of the window that makes the painter decline it.
+type Shows = fn(&mut Session, &mut Shown);
+
+#[test]
+fn the_painter_declines_a_window_by_the_first_row_that_it_cannot_draw() {
+    let cases: [(&str, Shows, Decline); 11] = [
+        ("a head of an extension", |_, shown| shown.facts.other_heads = true, Decline::Head),
+        ("a layer of an extension", |_, shown| shown.facts.layers = true, Decline::Layers),
+        ("a lane row", |_, shown| shown.map.rows.push(Row { part: shown.bass, kind: RowKind::Lane { lane: 1 } }), Decline::LaneRow),
+        ("a subproject", |_, shown| shown.map.nest = Some(1), Decline::Nested),
+        ("a row open in place", |_, shown| shown.map.places.push(InPlace::default()), Decline::InPlace),
+        (
+            "a closed fold of time",
+            |_, shown| shown.map.time_folds.push(TimeFold { from: 0.0, to: 4.0, cells: 1, label: String::new(), fold: None, region: None }),
+            Decline::Folds,
+        ),
+        ("a closed block fold", |_, shown| shown.map.blocks.push(BlockFold { fold: 1, parts: vec![shown.bass], from: 0.0, to: 4.0 }), Decline::Folds),
+        ("a closed fold of parts", |_, shown| shown.map.fold_rows.push(FoldRow { part: shown.bass, fold: 1 }), Decline::Fold),
+        (
+            "a group",
+            |session, shown| session.doc.project.part_mut(shown.keys).expect("Keys").parent = Some(shown.bass),
+            Decline::Group,
+        ),
+        ("a color with no highlight group", |_, shown| shown.known = false, Decline::NoHue),
+        (
+            "a volume curve on the master",
+            |session, shown| {
+                let master = shown.map.master.expect("the master");
+                let opts: LaneOpts = serde_json::from_value(json!({ "target": "volume", "points": [[0, -6]] })).expect("lane options");
+                session.lane_add(master, opts).expect("a lane");
+                session.flush();
+            },
+            Decline::MasterCurve,
+        ),
+    ];
+    for first in 0..=cases.len() {
+        let mut session = session();
+        let (bass, keys) = (add(&mut session, "Bass"), add(&mut session, "Keys"));
+        let map = RowMap {
+            rows: vec![Row { part: bass, kind: RowKind::Part }, Row { part: keys, kind: RowKind::Part }],
+            parts: vec![bass, keys],
+            master: Some(session.doc.project.master.id()),
+            ..RowMap::default()
+        };
+        let mut shown = Shown { map, facts: WindowFacts::default(), known: true, bass, keys };
+        for (_, shows, _) in &cases[first..] {
+            shows(&mut session, &mut shown);
+        }
+        let (what, want) = cases.get(first).map_or(("nothing that the painter does not draw", None), |(what, _, want)| (*what, Some(*want)));
+        assert_eq!(declined(&mut session, &shown), want, "{what}, and each row after it");
     }
 }

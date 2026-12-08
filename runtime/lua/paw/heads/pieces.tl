@@ -20,6 +20,7 @@ local type contracts = require("paw.contracts")
 local type roles = require("paw.roles.arrange")
 local type Ctx = contracts.HeadContext
 local type Part = types.Part
+local type Buf = contracts.Buf
 
 local draw = paw.draw
 local util = paw.util
@@ -31,6 +32,7 @@ local gestures = heads.gestures
 
 local record M
   level_glyph: function(level: number): string
+  meter: function(buf: Buf, part: integer, master: boolean, volume: number, x: integer, y: integer, w: integer)
 end
 
 -- What is kept between frames -------------------------------------------------------
@@ -502,6 +504,22 @@ heads.piece(
   }
 )
 
+--- The meter of the part `part` (the master's with both sides) on `w`
+--- cells from `x`, `y` of `buf`, with the fader's place at `volume`: a
+--- live part that moves with the levels.
+function M.meter(buf: Buf, part: integer, master: boolean, volume: number, x: integer, y: integer, w: integer)
+  local left, right, hold, clipped = draw.part_peak(part)
+  local meter: roles.HmeterProps = {
+    levels = {left, right},
+    hold = hold,
+    clipped = clipped,
+    stereo = master or nil,
+    at = fader_at(volume),
+    bind = "meter:" .. part,
+  }
+  buf:mark("hmeter", x, y, w, 1, meter)
+end
+
 -- The meter with the fader's place, which a window moves with the live
 -- values, the volume at its end, and the clip light (both sides on the
 -- master's). A drag along it moves the volume; a press on the volume puts
@@ -514,19 +532,10 @@ heads.piece(
     has = function(ctx: Ctx): boolean return ctx.part.master or graph.role(ctx.part.id) ~= nil end,
     draw = function(ctx: Ctx, x: integer, y: integer, w: integer): integer
       local t = ctx.part
-      local left, right, hold, clipped = draw.part_peak(t.id)
       local vol = draw.db_text(t.volume)
       local vol_at = x + w - #vol
       if vol_at - 1 > x then
-        local meter: roles.HmeterProps = {
-          levels = {left, right},
-          hold = hold,
-          clipped = clipped,
-          stereo = t.master or nil,
-          at = fader_at(t.volume),
-          bind = "meter:" .. t.id,
-        }
-        ctx.buf:mark("hmeter", x, y, vol_at - 1 - x, 1, meter)
+        M.meter(ctx.buf, t.id, t.master, t.volume, x, y, vol_at - 1 - x)
         ctx:hit(
           x,
           y,

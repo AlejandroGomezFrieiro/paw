@@ -65,6 +65,8 @@ local record Arrange is contracts.ArrangeView
   comp: Comp
   rec: Recording
   rec_start: number
+  kernel_paints: boolean
+  kernel_declined: string
   seen_index: integer
   seen_fit: integer
   seen_lane: integer

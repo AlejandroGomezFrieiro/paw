@@ -1,49 +1,44 @@
 //! `paw.api`: the painter of the rows of the arrange view
-//! (`crate::painter`). Lua still draws each frame: the tests compare the
-//! heads and the timelines that the painter draws with those of a whole
-//! frame of Lua.
+//! (`crate::painter`). The arrange view asks it for the rows of a whole
+//! window, and draws the window itself when the painter declines it.
 
 use std::collections::HashMap;
 
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::grid::{Grid, Rect};
+use crate::grid::Rect;
 use crate::model::Id;
-use crate::painter::{BodyRow, Decline, HeadRow, Look, Member, Sources, TimeAxis, Timeline};
+use crate::painter::{Decline, Gesture, Look, Member, PaintedRow, PlacedRow, Sources, TimeAxis, Timeline, WindowFacts, WindowPaint, window_decline};
 use crate::view_state::WindowId;
 
 use super::Shared;
-use super::screen::snapshot_rows;
 use super::typed::Data;
 
-/// The heads of the rows of a window of the arrange view, in the columns
-/// and lines of the screen.
-#[derive(Deserialize, schemars::JsonSchema)]
-pub(crate) struct PaintHeads {
-    /// The first column of the headers: the stripe of each row.
-    x: i32,
-    /// The columns of the headers, without the rule.
-    width: u16,
-    /// The first line and the line after the last that the headers show.
-    top: i32,
-    bottom: i32,
-    rows: Vec<PaintRow>,
-    /// The timeline of the rows, which the painter draws too when it is
-    /// given.
-    #[serde(default)]
-    timeline: Option<PaintTimeline>,
-}
-
-/// The timeline of the rows of a window of the arrange view, and what
-/// Lua knows of the frame that the painter does not read yet.
-#[derive(Deserialize, schemars::JsonSchema)]
-#[expect(clippy::struct_excessive_bools, reason = "what Lua knows of the frame, as plain flags of the call")]
-pub(crate) struct PaintTimeline {
-    /// The first column of the timeline, and its columns.
-    x: i32,
-    width: u16,
-    /// The window, whose scroll the kernel keeps.
+/// A window of the arrange view, as the view lays it out: where its
+/// buffer is on the screen, its columns, and its rows.
+#[derive(Deserialize, JsonSchema)]
+pub(crate) struct PaintWindow {
     window: WindowId,
+    /// The buffer of the window on the screen, and the cells that it may
+    /// draw on.
+    buffer: PaintRect,
+    clip: PaintRect,
+    /// The columns of the part column, at the left of the heads.
+    column: i32,
+    /// The columns of the heads, from the stripe up to the rule.
+    heads: u16,
+    /// The first column of the timeline, and its columns.
+    timeline_x: i32,
+    timeline_width: u16,
+    /// The rows of the parts in order, in the lines of the window.
+    rows: Vec<WindowRow>,
+    /// The row of the master.
+    #[serde(default)]
+    master: Option<WindowRow>,
+    /// The part that the cursor is on.
+    #[serde(default)]
+    cursor_part: Option<Id>,
     /// The clip that the cursor is on.
     #[serde(default)]
     cursor_clip: Option<Id>,
@@ -56,23 +51,26 @@ pub(crate) struct PaintTimeline {
     /// A take is being made.
     #[serde(default)]
     recording: bool,
-    /// The window has time folds or folded blocks.
+    /// A head of an extension or of the user draws a row of the window.
     #[serde(default)]
-    folds: bool,
-    /// The window shows the time of a subproject.
-    #[serde(default)]
-    nested: bool,
-    /// An extension paints a layer over the clips.
+    other_heads: bool,
+    /// An extension draws a layer over the window.
     #[serde(default)]
     layers: bool,
-    /// The cells of the cursor, which Lua draws over its row: the painter
-    /// leaves them.
-    #[serde(default)]
-    caret: Option<Area>,
+    /// The color of the master in the theme (`#rrggbb`).
+    master_colour: String,
+}
+
+/// A row of a window: its part, its first line and its lines.
+#[derive(Clone, Copy, Deserialize, JsonSchema)]
+pub(crate) struct WindowRow {
+    part: Id,
+    y: i32,
+    h: u16,
 }
 
 /// A clip of the set of visual mode.
-#[derive(Deserialize, schemars::JsonSchema)]
+#[derive(Deserialize, JsonSchema)]
 pub(crate) struct ChosenClip {
     clip: Id,
     /// The first of a set of more than one.
@@ -81,60 +79,70 @@ pub(crate) struct ChosenClip {
 }
 
 /// A stretch of beats.
-#[derive(Clone, Copy, Deserialize, schemars::JsonSchema)]
+#[derive(Clone, Copy, Deserialize, JsonSchema)]
 pub(crate) struct Span {
     from: f64,
     to: f64,
 }
 
-/// A rectangle of cells of the screen.
-#[derive(Clone, Copy, Deserialize, schemars::JsonSchema)]
-pub(crate) struct Area {
+/// A rectangle of cells.
+#[derive(Clone, Copy, Serialize, Deserialize, JsonSchema)]
+pub(crate) struct PaintRect {
     x: i32,
     y: i32,
     w: i32,
     h: i32,
 }
 
-/// The row of a part, in the lines of the screen.
-#[derive(Deserialize, schemars::JsonSchema)]
-#[expect(clippy::struct_excessive_bools, reason = "the states of a row, as plain flags of the call")]
-pub(crate) struct PaintRow {
-    part: Id,
+impl From<PaintRect> for Rect {
+    fn from(area: PaintRect) -> Self {
+        Rect { x: area.x, y: area.y, w: area.w, h: area.h }
+    }
+}
+
+/// The rows of a window that the painter drew, or why it drew none.
+#[derive(Serialize, JsonSchema)]
+pub(crate) struct PaintedWindow {
+    /// Why the painter did not draw the window: the view draws it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    declined: Option<String>,
+    /// The rows in the order of the call, the master last.
+    rows: Vec<PaintedRowOut>,
+}
+
+/// What a row drawn by the painter gives the view, in the lines and the
+/// columns of the window: the cells of its head that a press reaches, the
+/// place of its meter, and the columns of the timeline that its clips
+/// take.
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "PaintedRow")]
+pub(crate) struct PaintedRowOut {
+    hits: Vec<HitOut>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    meter: Option<PaintRect>,
+    covered: Vec<[i32; 2]>,
+}
+
+/// The cells of a head that a press reaches, and what the press does.
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "HeadHit")]
+pub(crate) struct HitOut {
+    x: i32,
     y: i32,
-    h: u16,
-    /// The cursor is on the row of the part.
-    selected: bool,
-    /// The row stands for a closed fold of parts.
-    #[serde(default)]
-    fold: bool,
-    /// The cursor is on a row of a lane, a take or a source of the part:
-    /// its timeline is lit as on the part's own row.
-    #[serde(default)]
-    cursor_below: bool,
-    /// A subproject shows the part in place, under its return row.
-    #[serde(default)]
-    in_place: bool,
+    w: i32,
+    h: i32,
+    gesture: Gesture,
 }
 
-/// The frame of `ui_frame_snapshot` with the heads and the timelines that
-/// the painter drew, how many of them it drew again, and the rows that it
-/// declined.
-#[derive(Serialize, schemars::JsonSchema)]
-pub(crate) struct PaintedSnapshot {
-    text: Vec<String>,
-    cells: Vec<String>,
-    drawn: u64,
-    declined: Vec<DeclinedRow>,
-    bodies_drawn: u64,
-    bodies_declined: Vec<DeclinedRow>,
-}
-
-/// A row that the painter did not draw, and why.
-#[derive(Serialize, schemars::JsonSchema)]
-pub(crate) struct DeclinedRow {
-    part: Id,
-    reason: String,
+impl PaintedRowOut {
+    /// What `row` gives the view, with the heads from the column `heads_x`.
+    fn of(row: &PaintedRow, heads_x: i32) -> Self {
+        let (x, y) = (heads_x + 1, row.row.y);
+        let hits = row.head.hits.iter().map(|hit| HitOut { x: x + hit.rect.x, y: y + hit.rect.y, w: hit.rect.w, h: hit.rect.h, gesture: hit.gesture }).collect();
+        let meter = row.head.meter.map(|meter| PaintRect { x: x + meter.x, y: y + meter.y, w: meter.w, h: meter.h });
+        let covered = row.body.as_ref().map_or_else(Vec::new, |body| body.covered.iter().map(|&(a, b)| [a, b]).collect());
+        PaintedRowOut { hits, meter, covered }
+    }
 }
 
 /// The time axis of the window `window` of the arrange view: the beat at
@@ -145,125 +153,89 @@ fn time_axis(sh: &Shared, window: WindowId) -> TimeAxis {
     TimeAxis { left, zoom: states.columns().per_beat() }
 }
 
-/// Why the painter draws no timeline of the window of `timeline`, if it
-/// does not.
-fn window_decline(timeline: &PaintTimeline) -> Option<Decline> {
-    if timeline.folds {
-        Some(Decline::Folds)
-    } else if timeline.nested {
-        Some(Decline::Nested)
-    } else if timeline.layers {
-        Some(Decline::Layers)
-    } else {
-        None
+impl WindowRow {
+    fn placed(self) -> PlacedRow {
+        PlacedRow { part: self.part, y: self.y, h: self.h }
     }
 }
 
-/// The cells of `area` of `grid`, to put back after a draw under them.
-fn cells_of(grid: &Grid, area: Option<Area>) -> Vec<(usize, crate::grid::Cell)> {
-    let Some(area) = area else {
-        return Vec::new();
-    };
-    let width = i32::from(grid.width);
-    (area.y..area.y + area.h)
-        .flat_map(|y| (area.x..area.x + area.w).map(move |x| (x, y)))
-        .filter(|&(x, y)| x >= 0 && x < width && y >= 0 && y < i32::from(grid.height))
-        .filter_map(|(x, y)| usize::try_from(y * width + x).ok())
-        .map(|at| (at, grid.cells[at]))
-        .collect()
-}
-
-/// The frame of `ui_frame_snapshot` with the heads of `heads`, and their
-/// timelines when it gives them, drawn over it: none before the first
-/// frame.
-fn painted_snapshot(sh: &Shared, heads: PaintHeads) -> Option<PaintedSnapshot> {
-    let mut grid = sh.screen.snapshot.borrow().clone()?;
-    let axis = heads.timeline.as_ref().map(|timeline| time_axis(sh, timeline.window));
+/// Draw the rows of `paint` on the grid, or nothing when the painter
+/// declines the window.
+fn paint_window(sh: &Shared, paint: &PaintWindow) -> PaintedWindow {
+    let declined = |decline: Decline| PaintedWindow { declined: Some(decline.to_string()), rows: Vec::new() };
+    let map = super::rows::row_map(sh, paint.window);
+    let facts = WindowFacts { other_heads: paint.other_heads, layers: paint.layers };
+    if let Some(decline) = window_decline(&map, &sh.session.borrow().doc.project, facts) {
+        return declined(decline);
+    }
+    let axis = time_axis(sh, paint.window);
     let views = sh.views.borrow();
-    let (look, look_revision) = match views.get("arrange") {
-        Some((description, revision)) => (Look::of(description), revision),
-        None => (Err(Decline::NoLook), 0),
+    let Some((description, look_revision)) = views.get("arrange") else {
+        return declined(Decline::NoLook);
+    };
+    let look = match Look::of(description) {
+        Ok(look) => look,
+        Err(decline) => return declined(decline),
     };
     let mut session = sh.session.borrow_mut();
     let highlights = sh.screen.highlights.borrow();
     let pixels = sh.screen.caps.borrow().get(&sh.screen.seat.get()).copied().unwrap_or_default().pixels();
-    let mut painter = sh.screen.painter.borrow_mut();
-    let (before, bodies_before) = (painter.drawn, painter.bodies_drawn);
-    let clip = Rect { x: heads.x, y: heads.top, w: i32::from(heads.width), h: heads.bottom - heads.top };
-    let mut declined = Vec::new();
-    let mut bodies_declined = Vec::new();
     let styles = |name: &str| highlights.get(name);
     let known = |name: &str| highlights.is_set(name);
-    let sources = look.as_ref().map_err(|decline| *decline).map(|look| Sources { look, look_revision, full_colour: highlights.full_colour, styles: &styles, known: &known });
-    for row in &heads.rows {
-        let head = HeadRow { part: row.part, height: row.h, selected: row.selected, fold: row.fold };
-        let painted = sources.as_ref().map_err(|decline| *decline).and_then(|sources| {
-            painter.head(head, heads.width, &session, sources).map(|cells| grid.put_cells(cells, heads.x, row.y, clip))
-        });
-        if let Err(decline) = painted {
-            declined.push(DeclinedRow { part: row.part, reason: decline.to_string() });
+    let sources =
+        Sources { look: &look, look_revision, master_colour: &paint.master_colour, full_colour: highlights.full_colour, styles: &styles, known: &known };
+    let lines = axis.grid_lines(session.doc.project.tempo_map(), i32::from(paint.timeline_width));
+    let transport = &session.transport;
+    let looped = (transport.loop_enabled && transport.loop_end > transport.loop_start).then_some((transport.loop_start, transport.loop_end));
+    let chosen: HashMap<Id, Member> = paint.chosen.iter().map(|c| (c.clip, if c.primary { Member::Primary } else { Member::Member })).collect();
+    let timeline = Timeline {
+        axis,
+        width: paint.timeline_width,
+        lines: &lines,
+        looped,
+        scope: paint.scope.map(|span| (span.from, span.to)),
+        cursor_clip: paint.cursor_clip,
+        chosen: &chosen,
+        recording: paint.recording,
+        pixels,
+    };
+    let rows: Vec<PlacedRow> = paint.rows.iter().map(|row| row.placed()).collect();
+    let window = WindowPaint {
+        window: paint.window,
+        rows: &rows,
+        master: paint.master.map(WindowRow::placed),
+        head_width: paint.heads,
+        cursor_part: paint.cursor_part,
+    };
+    let painted = sh.screen.painter.borrow_mut().window(&window, &timeline, &mut session, &sources);
+    let painted = match painted {
+        Ok(painted) => painted,
+        Err(decline) => return declined(decline),
+    };
+    let (x, y, clip) = (paint.buffer.x, paint.buffer.y, Rect::from(paint.clip));
+    let heads_x = x + paint.column;
+    let heads = clip.intersect(&Rect { x: heads_x, y, w: i32::from(paint.heads), h: paint.buffer.h });
+    let lanes_x = x + paint.timeline_x;
+    let lanes = clip.intersect(&Rect { x: lanes_x, y, w: i32::from(paint.timeline_width), h: paint.buffer.h });
+    let mut grid = sh.screen.grid.borrow_mut();
+    for row in &painted {
+        grid.put_cells(&row.head.cells, heads_x, y + row.row.y, heads);
+        if let Some(body) = &row.body {
+            grid.put_cells(&body.cells, lanes_x, y + row.row.y, lanes);
         }
     }
-    if let (Some(timeline), Some(axis)) = (&heads.timeline, axis) {
-        let kept = cells_of(&grid, timeline.caret);
-        let map = session.doc.project.tempo_map().clone();
-        let lines = axis.grid_lines(&map, i32::from(timeline.width));
-        let transport = &session.transport;
-        let looped = (transport.loop_enabled && transport.loop_end > transport.loop_start).then_some((transport.loop_start, transport.loop_end));
-        let chosen: HashMap<Id, Member> =
-            timeline.chosen.iter().map(|c| (c.clip, if c.primary { Member::Primary } else { Member::Member })).collect();
-        let shared = Timeline {
-            axis,
-            width: timeline.width,
-            lines: &lines,
-            looped,
-            scope: timeline.scope.map(|span| (span.from, span.to)),
-            cursor_clip: timeline.cursor_clip,
-            chosen: &chosen,
-            recording: timeline.recording,
-            pixels,
-        };
-        let area = Rect { x: timeline.x, y: heads.top, w: i32::from(timeline.width), h: heads.bottom - heads.top };
-        for row in &heads.rows {
-            let body = BodyRow { part: row.part, height: row.h, selected: row.selected || row.cursor_below, in_place: row.in_place };
-            let painted = match (window_decline(timeline), &sources) {
-                (Some(decline), _) => Err(decline),
-                (None, Err(decline)) => Err(*decline),
-                (None, Ok(_)) if row.fold => Err(Decline::Fold),
-                (None, Ok(sources)) => painter.body(body, &shared, &mut session, sources).map(|cells| grid.put_cells(cells, timeline.x, row.y, area)),
-            };
-            if let Err(decline) = painted {
-                bodies_declined.push(DeclinedRow { part: row.part, reason: decline.to_string() });
-            }
-        }
-        for (at, cell) in kept {
-            grid.cells[at] = cell;
-        }
-    }
-    let (text, cells) = snapshot_rows(&grid);
-    Some(PaintedSnapshot {
-        text,
-        cells,
-        drawn: painter.drawn - before,
-        declined,
-        bodies_drawn: painter.bodies_drawn - bodies_before,
-        bodies_declined,
-    })
+    PaintedWindow { declined: None, rows: painted.iter().map(|row| PaintedRowOut::of(row, paint.column)).collect() }
 }
 
 functions! {
-    /// Whether the meter of the part `part` holds a peak that the heads
-    /// draw: the painter of the kernel does not draw the row of such a
-    /// part. `paw.draw.part_peak` tells it when the hold comes and goes.
-    fn ui_meter_held(_, sh, part: Id, held: bool) -> () {
-        sh.screen.painter.borrow_mut().hold(part, held);
-        Ok(())
-    }
-    /// For tests: the frame that `ui_frame_snapshot` drew last, with the
-    /// heads of `heads.rows`, and their timelines with `heads.timeline`,
-    /// drawn over it by the painter of the kernel from the description of
-    /// the arrange view and the model. Nil before the first frame.
-    fn ui_painted_snapshot(_, sh, heads: Data<PaintHeads>) -> Option<PaintedSnapshot> {
-        Ok(painted_snapshot(&sh, heads.0))
+    /// Draw the heads and the timelines of the rows of a window of the
+    /// arrange view, and the head of the master, from the row map of the
+    /// window, its description and the model. Gives what each row gives
+    /// the view: the cells of its head that a press reaches, the place of
+    /// its meter and the columns of its clips. When the window shows a row
+    /// that the painter does not draw, it draws nothing and says why
+    /// (`declined`): then the view draws the whole window.
+    fn arrange_paint(_, sh, window: Data<PaintWindow>) -> PaintedWindow {
+        Ok(paint_window(&sh, &window.0))
     }
 }
