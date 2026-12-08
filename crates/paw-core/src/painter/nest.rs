@@ -35,10 +35,10 @@ impl Places {
     /// block), as `paw.nest.places` counts them.
     pub(crate) fn of(&self, project: &Project, nest: NestId) -> usize {
         let counts = self.counts.get_or_init(|| {
-            let mut seen: HashSet<(NestId, u64, u64)> = HashSet::new();
+            let mut seen: HashSet<(NestId, String, String)> = HashSet::new();
             for clip in project.parts.iter().flat_map(|part| &part.clips) {
                 if let ClipContent::Nest { nest, offset, .. } = clip.content {
-                    seen.insert((nest, clip.start.to_bits(), offset.to_bits()));
+                    seen.insert((nest, place_digit(clip.start), place_digit(offset)));
                 }
             }
             let mut counts = HashMap::new();
@@ -58,6 +58,12 @@ impl Places {
             _ => String::new(),
         }
     }
+}
+
+/// A beat as `paw.nest.places` tells two places apart: to nine significant
+/// digits, as `%.9g` rounds it.
+fn place_digit(beat: f64) -> String {
+    format!("{beat:.8e}")
 }
 
 /// The name that the head of the return row `part` shows: `⧉ Bridge ×2`,
@@ -165,7 +171,7 @@ pub(super) fn ground(canvas: &mut Canvas, area: Area, timeline: &Timeline, block
 /// The dotted edges of each block of `blocks` down a row of a part in
 /// place: in the first and the last column of the block.
 pub(super) fn edges(canvas: &mut Canvas, area: Area, timeline: &Timeline, blocks: &[InPlace], look: &Look) {
-    let glyph = look.nest_guide.chars().next();
+    let glyph = Some(look.nest_guide);
     for block in blocks {
         let (x0, w) = timeline.axis.along(block.from, block.to - block.from);
         for x in [x0, x0 + w - 1] {
@@ -181,7 +187,7 @@ pub(super) fn edges(canvas: &mut Canvas, area: Area, timeline: &Timeline, blocks
 /// under each block of the row a dotted line between its edges.
 pub(super) fn closing_line(project: &Project, row: Id, blocks: &[InPlace], width: u16, timeline: &Timeline, sources: &Sources) -> (HeadCells, BodyCells) {
     let look = sources.look;
-    let close = look.nest_close.chars().next();
+    let close = Some(look.nest_close);
     let mut head = Cells::new(width, 1);
     {
         let area = Area::of(&head);

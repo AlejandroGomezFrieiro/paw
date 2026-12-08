@@ -221,7 +221,7 @@ fn stamp(row: &BodyRow<'_>, timeline: &Timeline, session: &Session, sources: &So
     let part = project.part(row.part).ok_or(Decline::NoPart)?;
     let colour = colour_of(session, part, sources)?.to_owned();
     let grouped = super::is_group(part);
-    let group_sound = grouped && row.folded && group::check(project, row.part, timeline, sources.look)?;
+    let group_sound = grouped && row.folded && group::check(project, row.part, timeline, sources.look, row.height)?;
     if timeline.recording && part.armed() {
         return Err(Decline::Recording);
     }
@@ -326,7 +326,7 @@ fn draw(row: &BodyRow<'_>, timeline: &Timeline, session: &mut Session, sources: 
             .collect();
         (boxes, colour)
     };
-    let sounds = row.folded.then(|| group::sounds(session, row.part, timeline, look));
+    let sounds = row.folded.then(|| group::sounds(session, row.part, timeline, look, row.height));
     for (clip_box, sound) in &mut boxes {
         if let Some(id) = sound {
             let columns = f64::from(clip_box.w);

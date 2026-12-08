@@ -108,23 +108,34 @@ fn notes_line(clip: &crate::model::Clip, width: i32, timeline: &Timeline, look: 
     }
 }
 
-/// The clips in view of the members of the folded group `group` that
-/// are not groups.
-fn member_clips<'a>(project: &'a Project, group: Id, timeline: &Timeline) -> impl Iterator<Item = &'a crate::model::Clip> {
+/// The members of the folded group `group` that a row `height` lines tall
+/// draws: one line each under the overview, and when they do not fit the
+/// last line holds `+2 more` in place of the last one that would fit.
+fn drawn(project: &Project, group: Id, height: u16) -> Vec<&Part> {
+    let list: Vec<&Part> = members(project, group).collect();
+    let lines = i32::from(height) - 1;
+    let count = i32::try_from(list.len()).unwrap_or(i32::MAX);
+    let shown = if count > lines { lines - 1 } else { count };
+    list.into_iter().take(usize::try_from(shown).unwrap_or(0)).collect()
+}
+
+/// The clips in view of the members of the folded group `group` that a
+/// row `height` lines tall draws, and that are not groups.
+fn member_clips<'a>(project: &'a Project, group: Id, timeline: &Timeline, height: u16) -> impl Iterator<Item = &'a crate::model::Clip> {
     let view = (timeline.axis.left, timeline.axis.beat_of(f64::from(timeline.width)));
-    members(project, group).filter(|member| !is_group(member)).flat_map(move |member| Session::clips_in(member, Some(view))).map(AsRef::as_ref)
+    drawn(project, group, height).into_iter().filter(|member| !is_group(member)).flat_map(move |member| Session::clips_in(member, Some(view))).map(AsRef::as_ref)
 }
 
 /// Whether the painter can draw the lines of the members of the folded
-/// group `group`, and whether a line shows a sound, whose file the row
-/// reads each time that it is drawn.
+/// group `group` in a row `height` lines tall, and whether a line shows a
+/// sound, whose file the row reads each time that it is drawn.
 ///
 /// # Errors
 ///
 /// A member has a clip in view of a kind of an extension.
-pub(super) fn check(project: &Project, group: Id, timeline: &Timeline, look: &Look) -> Result<bool, Decline> {
+pub(super) fn check(project: &Project, group: Id, timeline: &Timeline, look: &Look, height: u16) -> Result<bool, Decline> {
     let mut sound = false;
-    for clip in member_clips(project, group, timeline) {
+    for clip in member_clips(project, group, timeline, height) {
         notes_line(clip, 1, timeline, look, &Sounds::new())?;
         sound |= matches!(clip.content, ClipContent::Audio { .. });
     }
@@ -134,9 +145,9 @@ pub(super) fn check(project: &Project, group: Id, timeline: &Timeline, look: &Lo
 /// The waveform of each sound in view of the members of the folded group
 /// `group`, in one line from the peaks of its file, as `notes_line` of
 /// `runtime/lua/paw/views/arrange_part.tl` gives it.
-pub(super) fn sounds(session: &mut Session, group: Id, timeline: &Timeline, look: &Look) -> Sounds {
+pub(super) fn sounds(session: &mut Session, group: Id, timeline: &Timeline, look: &Look, height: u16) -> Sounds {
     let axis = timeline.axis;
-    let clips: Vec<(Id, f64, f64)> = member_clips(&session.doc.project, group, timeline)
+    let clips: Vec<(Id, f64, f64)> = member_clips(&session.doc.project, group, timeline, height)
         .filter(|clip| matches!(clip.content, ClipContent::Audio { .. }))
         .map(|clip| (clip.id, clip.start, clip.length))
         .collect();
@@ -203,10 +214,11 @@ pub(super) fn paint(canvas: &mut Canvas, area: Area, project: &Project, group: I
     let lines_of = Lines { project, timeline, look, sounds };
     let lines = area.clip.h - 1;
     let count = i32::try_from(list.len()).unwrap_or(i32::MAX);
-    let shown = if count > lines { lines - 1 } else { count };
-    for (y, member) in (1..=shown).zip(&list) {
+    let drawn = drawn(project, group, u16::try_from(area.clip.h).unwrap_or(0));
+    for (y, member) in (1..).zip(&drawn) {
         lines_of.member(canvas, area, y, member);
     }
+    let shown = i32::try_from(drawn.len()).unwrap_or(0);
     if shown < count && lines > 0 {
         canvas.text(area, 1, lines, &format!("+{} more", count - shown), "Faint");
     }

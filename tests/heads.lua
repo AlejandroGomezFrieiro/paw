@@ -384,6 +384,7 @@ local function timeline_case(case, parts)
   if case.group and not parts.Band then
     parts.Band = paw.groups.make({ parts.Notes, parts.Empty }, "Band")
     parts.Sound = paw.groups.make({ parts.Audio }, "Sound", true)
+    parts.Voices = paw.groups.make({ parts.Vox }, "Voices", true)
   end
   if (case.group == "nested" or case.group == "outer") and not parts.Outer then
     parts.Outer = paw.groups.make({ parts.Band }, "Outer")
@@ -391,6 +392,7 @@ local function timeline_case(case, parts)
   if parts.Band then
     paw.groups.fold(parts.Band, case.group == "folded")
     paw.groups.fold(parts.Sound, case.group == "sound")
+    paw.groups.fold(parts.Voices, case.group == "voices")
   end
   if parts.Outer then paw.groups.fold(parts.Outer, case.group == "outer") end
   for _, name in ipairs({ "Band", "Outer" }) do
@@ -544,6 +546,8 @@ test("the painter of the kernel draws the timelines of a window as the view draw
     { width = 120, height = 3, zoom = 3, group = "folded", cursor = { "Vox", 4 }, scope = { 3, 14 } },
     { width = 120, height = 3, zoom = 2, group = "sound", cursor = { "Vox", 0 } },
     { width = 120, height = 2, zoom = 3, group = "sound", cursor = { "Vox", 2 }, ascii = true },
+    { width = 120, height = 3, zoom = 2, group = "voices", cursor = { "Notes", 0 } },
+    { width = 120, height = 1, zoom = 2, group = "sound", cursor = { "Notes", 0 } },
     { width = 120, height = 3, zoom = 2, group = "nested", cursor = { "Vox", 0 }, colours = { Outer = "#c05030" } },
     { width = 120, height = 3, zoom = 2, group = "outer", cursor = { "Vox", 0 }, colours = { Outer = "#c05030" } },
     { width = 120, height = 3, zoom = 2, group = "nested", cursor = { "Notes", 0 }, visual = "Vjzf" },
@@ -583,7 +587,7 @@ end)
 --- A song with a subproject: Lead, then Row, which plays the subproject
 --- Bridge in two blocks (the second from beat 2 of Bridge), then After.
 --- Bridge holds Piano and Bass, each with notes. Gives the parts by name.
-local function nest_song()
+local function nest_song(blocks)
   fresh()
   paw.cmd("view.only")
   local api = paw.api
@@ -598,16 +602,23 @@ local function nest_song()
   parts.Bass = api.part_add({ name = "Bass", nest = parts.nest })
   api.clip_add(parts.Piano, { name = "keys", start = 0, length = 4, notes = notes })
   api.clip_add(parts.Bass, { name = "low", start = 2, length = 6, notes = { { pitch = 36, start = 1, length = 3 } } })
-  api.clip_add(parts.Row, { name = "Bridge", nest = parts.nest, start = 4, length = 8 })
-  api.clip_add(parts.Row, { name = "Bridge", nest = parts.nest, start = 16, length = 6, offset = 2 })
+  for _, block in ipairs(blocks or { { start = 4, length = 8 }, { start = 16, length = 6, offset = 2 } }) do
+    api.clip_add(parts.Row, { name = "Bridge", nest = parts.nest, start = block.start, length = block.length, offset = block.offset })
+  end
   paw.flush()
   return parts
 end
 
 test("the painter of the kernel draws a subproject in place as the view draws it, cell for cell", function()
   local parts = nest_song()
+  local unicode = paw.draw.glyphs.unicode
+  local nest_guide = unicode.nest_guide
   T.after(function()
     paw.scope.widen(true)
+    unicode.nest_guide = nest_guide
+    paw.opt.ascii = not paw.opt.ascii
+    paw.opt.ascii = false
+    paw.draw.use_glyphs()
     paw.ui.views:get("arrange").kernel_paints = true
   end)
   local cases = {
@@ -620,6 +631,12 @@ test("the painter of the kernel draws a subproject in place as the view draws it
     { width = 100, height = 2, zoom = 1.5, open = true, ascii = true },
     { width = 120, height = 3, zoom = 2, open = true, scope = { 2, 14 } },
     { width = 120, height = 3, zoom = 2, open = true, letter = true },
+    { width = 120, height = 3, zoom = 2, open = true, blocks = { { start = 4, length = 0.5 } } },
+    { width = 120, height = 3, zoom = 2, open = true, blocks = { { start = 4, length = 1 } } },
+    { width = 120, height = 3, zoom = 2, open = true, blocks = { { start = 4, length = 4 }, { start = 8, length = 4 } } },
+    { width = 120, height = 3, zoom = 2, open = true, blocks = { { start = 4, length = 2 } } },
+    { width = 20, height = 3, zoom = 2, open = true, scroll = 6, blocks = { { start = 2, length = 16 } } },
+    { width = 120, height = 3, zoom = 2, open = true, wide_glyph = true, declined = "the view gives no glyphs and no hues" },
     {
       width = 120,
       height = 3,
@@ -631,10 +648,16 @@ test("the painter of the kernel draws a subproject in place as the view draws it
   }
   for _, case in ipairs(cases) do
     local what = string.format("%d columns, %d rows, zoom %g", case.width, case.height, case.zoom)
-    for _, key in ipairs({ "open", "ascii", "cursor", "scroll", "scope", "letter", "nest_head" }) do
+    for _, key in ipairs({ "open", "ascii", "cursor", "scroll", "scope", "letter", "nest_head", "blocks", "wide_glyph" }) do
       if case[key] then what = what .. ", " .. key end
     end
+    if case.blocks then parts = nest_song(case.blocks) end
     paw.opt.part_height, paw.opt.zoom, paw.opt.ascii = case.height, case.zoom, case.ascii == true
+    if unicode.nest_guide ~= (case.wide_glyph and "┆┆" or nest_guide) then
+      unicode.nest_guide = case.wide_glyph and "┆┆" or nest_guide
+      paw.opt.ascii = not paw.opt.ascii
+      paw.opt.ascii = case.ascii == true
+    end
     paw.scope.widen(true)
     if case.letter then
       load_ext("nestkind", [[paw.nest.define_kind("pattern", { letter = "P" })]])

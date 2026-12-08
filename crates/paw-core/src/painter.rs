@@ -139,8 +139,8 @@ pub(crate) struct Look {
     /// the frame of a block.
     pub nest: String,
     pub places: String,
-    pub nest_guide: String,
-    pub nest_close: String,
+    pub nest_guide: char,
+    pub nest_close: char,
     pub frame: FrameGlyphs,
     pub meter_full: char,
     pub meter_half: char,
@@ -192,8 +192,8 @@ impl Look {
             send_in: glyph("send_in")?,
             nest: glyph("nest")?,
             places: glyph("places")?,
-            nest_guide: glyph("nest_guide")?,
-            nest_close: glyph("nest_close")?,
+            nest_guide: one(&glyph("nest_guide")?)?,
+            nest_close: one(&glyph("nest_close")?)?,
             frame: FrameGlyphs {
                 top_left: glyph("tl")?,
                 top_right: glyph("tr")?,

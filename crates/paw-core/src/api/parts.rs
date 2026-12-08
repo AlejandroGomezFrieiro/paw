@@ -4,6 +4,8 @@ use std::path::Path;
 
 use serde_json::Value;
 
+use anyhow::Context;
+
 use crate::model::{Id, NestId};
 use crate::session::{ArrangeRow, ExportOpts, Exported, NestOpts, PartListOpts, PartOpts, PartPatch, Promoted, SaveOpts, Saved};
 
@@ -89,7 +91,10 @@ functions! {
     /// The subproject that the first block on a part plays whole (the
     /// mix of the subproject, not one of its parts), in timeline order,
     /// or nil.
-    fn nest_returned(_, sh, part: Id) -> Option<NestId> { sh.session.borrow().nest_returned(part).lua() }
+    fn nest_returned(_, sh, part: Id) -> Option<NestId> {
+        let session = sh.session.borrow();
+        session.doc.project.part(part).with_context(|| format!("no part {part}")).map(|part| part.returned_nest()).lua()
+    }
     /// The ids of the subprojects, in the order they were made.
     fn nest_list(_, sh) -> Vec<NestId> { Ok(sh.session.borrow().doc.nest_list()) }
     /// A subproject as a table: its fields, `parts` (its parts in order,
