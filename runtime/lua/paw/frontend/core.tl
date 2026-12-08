@@ -687,6 +687,9 @@ local record M
   revision: integer
   --- Raise the revision: the state changed in a way that no event tells.
   bump: function()
+  --- Stop to hear the options that `state` read. Nothing reads the state
+  --- when the last connection stops to watch it.
+  forget_reads: function()
   --- How many parameters a device's card shows.
   max_params: integer
   --- The points of a waveform when a frontend does not say.
