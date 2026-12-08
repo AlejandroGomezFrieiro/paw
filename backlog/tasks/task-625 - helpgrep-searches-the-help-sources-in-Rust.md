@@ -1,9 +1,10 @@
 ---
 id: TASK-625
 title: ':helpgrep searches the help sources in Rust'
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-02T19:09:00Z'
+updated_date: '2026-12-08T16:18:00Z'
 labels:
   - agent:builder
 milestone: m-23
