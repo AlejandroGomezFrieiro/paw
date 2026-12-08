@@ -65,12 +65,21 @@ impl Operator {
 pub(crate) enum Object {
     /// `object.clip` (`ic`): the clip under the cursor.
     Clip,
+    /// `object.note` (`in`) and `object.note_around` (`an`) of the piano
+    /// roll: the note under the cursor and the next notes of its voice,
+    /// with `around` up to where the next note of the voice starts.
+    Note { around: bool },
 }
 
 impl Object {
     /// The text object of the action `name`, if the kernel has it.
     pub(crate) fn named(name: &str) -> Option<Self> {
-        (name == "object.clip").then_some(Self::Clip)
+        Some(match name {
+            "object.clip" => Self::Clip,
+            "object.note" => Self::Note { around: false },
+            "object.note_around" => Self::Note { around: true },
+            _ => return None,
+        })
     }
 }
 
@@ -87,6 +96,9 @@ pub(crate) enum Edit {
     /// `edit.paste_before` (`P`): put the register at the cursor, or its
     /// parts above the part of the cursor.
     PasteBefore,
+    /// `edit.delete_note` (`x` of the piano roll): the operator `d` on the
+    /// note under the cursor.
+    DeleteNote,
 }
 
 impl Edit {
@@ -96,6 +108,7 @@ impl Edit {
             "edit.delete_clip" => Self::DeleteClip,
             "edit.paste" => Self::Paste,
             "edit.paste_before" => Self::PasteBefore,
+            "edit.delete_note" => Self::DeleteNote,
             _ => return None,
         })
     }

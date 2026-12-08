@@ -26,6 +26,9 @@ pub(crate) struct RollNative {
     pub grid: Option<NoteGrid>,
     /// The velocity of a pitch that sounds (`paw.opt.velocity`).
     pub velocity: f64,
+    /// The step of the note grid in beats (`view:grid_step`): a paste
+    /// grows a clip by whole steps.
+    pub step: f64,
     /// An extension gives the refusal of a clip (`paw.roll_clips.refusal`):
     /// the kernel gives each delete to Lua, which asks it.
     #[serde(default)]
@@ -170,9 +173,23 @@ pub(crate) fn aim(target: RollTarget, count: Option<u32>, roll: &RollWindow, map
     let (c0, c1) = (col.min(c2), col.max(c2));
     let kind = if linewise { NoteShape::Line } else { NoteShape::Char };
     let (row, beat) = if linewise { (r1, col) } else { (roll.pitch, c0) };
-    let at = origin + tick_of(beat);
-    let cursor = RollCursor { pitch: row.clamp(0, 127), tick: at.clamp(lo, hi), want: at };
+    let cursor = place(origin, (lo, hi), row, beat);
     Aimed::At(RollAim { region: pitches(r0, r1, (c0, c1), kind), cursor: Some(cursor) })
+}
+
+/// The cursor on `pitch` at `beat` from the tick `origin`, kept in the
+/// ticks `lo` to `hi`. It wants the tick of the beat.
+fn place(origin: i64, (lo, hi): (i64, i64), pitch: i64, beat: f64) -> RollCursor {
+    let at = origin + tick_of(beat);
+    RollCursor { pitch: pitch.clamp(0, 127), tick: at.clamp(lo, hi), want: at }
+}
+
+/// The cursor on `pitch` at `beat` of the first clip of `map`, kept in
+/// the clips edited, as `view:set` of the roll puts it. None with no clip
+/// open.
+pub(crate) fn roll_cursor_at(map: &PitchMap, pitch: i64, beat: f64) -> Option<RollCursor> {
+    let origin = tick_of(map.clips.first()?.start);
+    Some(place(origin, bounds(map)?, pitch, beat))
 }
 
 /// The region of the shape `kind` from pitch `r0` up to pitch `r1`, over

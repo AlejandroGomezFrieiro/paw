@@ -11,7 +11,7 @@ use serde::Serialize;
 use serde_json::json;
 
 use crate::keymap::{
-    Action, Binding, BindingId, Change, CursorPlace, Done, Level, Mode, Native, Operator, Origin, Over, Region, RegionKind, Repeat, Said,
+    Action, Binding, BindingId, Change, CursorPlace, Done, Edit, Level, Mode, Native, Operator, Origin, Over, Region, RegionKind, Repeat, Said,
     Target, Typing, part_of, set_part, settle,
 };
 use crate::model::Id;
@@ -289,6 +289,20 @@ pub(crate) fn operate(sh: &Shared, operator: &Binding, target: &Target, typing: 
             keys: typing.keys_typed(key),
             region,
         }),
+    }
+}
+
+/// Run the built-in edit `edit` of the binding `binding`, after the keys of
+/// `typing` and the last key `key` of the seat whose turn it is: what it
+/// leaves to Lua, oldest first. None when the kernel cannot run it. In the
+/// piano roll, [`super::roll::edit`] runs it, else
+/// [`super::arrange::edit`].
+pub(crate) fn edit(sh: &Shared, edit: Edit, binding: &Binding, typing: &Typing, key: &str) -> Option<Vec<Done>> {
+    let seat = sh.view_state.borrow().seat();
+    let roll = sh.keymap.borrow().seats.native(seat).filter(|native| native.roll.is_some()).cloned();
+    match roll {
+        Some(native) => super::roll::edit(sh, &native, edit, binding, typing, key),
+        None => super::arrange::edit(sh, edit, binding, typing, key),
     }
 }
 

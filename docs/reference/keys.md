@@ -44,7 +44,7 @@ The motion keys only move, in every view. In **M**, `h` `l` are the columns (str
 | `=` | snap clips and notes to the grid | snap notes |
 | `gc` | mute or unmute clips (`gcc` the part) | |
 | `gl` | set the playback loop to it, and turn looping on | the same |
-| `x` | delete the clip | delete the note |
+| `x` | delete the clip | delete the note (`3x`: and the next two of its voice) |
 | `D` `C` `Y` | delete, change, yank to the end of the part | to the end of the clip |
 | `p` `P` | paste after the clip (parts below), at the cursor (parts above) | after the note, at the cursor |
 | `&` `S` `J` `~` | repeat, split, join, mute the clip | |
