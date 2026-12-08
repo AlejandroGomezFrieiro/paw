@@ -16,6 +16,4 @@
 # A line with no fix fails the run. tests/tools/quarantine.sh runs and
 # reports the Rust tests. The list only gets shorter: when the fix is
 # merged, remove the line.
-frames: the kernel moves the playhead and the meters of a window of the arrange view with no call of Lua	the cause of a Lua call in a live arrange frame under load
-frames: while the song plays, the frames of a screen that the kernel draws call no Lua	the cause of a Lua call in a live arrange frame under load
-a key that waits in the kernel past paw.opt.stall_ms is named once, until stall_ms is 0	the cause of a second stall warning from a live frame under load
+a key that waits in the kernel past paw.opt.stall_ms is named once, until stall_ms is 0	the cause of a stall of the key that gives no warning under load

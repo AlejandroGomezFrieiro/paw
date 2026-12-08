@@ -161,14 +161,8 @@ impl Shared {
 /// Ask Lua for the segments of the status row and of the tab line that it
 /// gives again at an interval and that are due now (`paw._kernel.status`).
 fn ask_status(lua: &Lua, shared: &Shared) -> mlua::Result<()> {
-    let now = shared.clock.now();
-    let bars = &shared.screen.bars;
-    let mut due = bars.status.borrow().due(now);
-    if let Some(right) = bars.tabs.borrow_mut().right_mut() {
-        due.extend(right.due(now));
-    }
-    due.sort_unstable();
-    due.dedup();
+    let tabs_shown = shared.screen.grid.borrow().live_kernel_parts().any(|part| *part == KernelPart::Bar(Bar::Tabs));
+    let due = shared.screen.bars.due(shared.clock.now(), tabs_shown);
     if due.is_empty() {
         return Ok(());
     }

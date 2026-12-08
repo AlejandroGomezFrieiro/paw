@@ -53,6 +53,11 @@ impl TabRow {
         Ok(())
     }
 
+    /// The sections at the right end, as Lua described them.
+    pub(crate) fn right(&self) -> Option<&StatusRow> {
+        self.right.as_ref()
+    }
+
     /// The sections at the right end, to fit with the values of now.
     pub(crate) fn right_mut(&mut self) -> Option<&mut StatusRow> {
         self.right.as_mut()

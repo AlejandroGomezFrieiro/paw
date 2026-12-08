@@ -181,7 +181,7 @@ impl SongReading {
         counts.windows += windows.len();
         counts.notes += notes.len();
         let bars = bar_starts(map, last);
-        let hist = read::bar_weights(&notes, &bars);
+        let hist = reader.bar_weights(&bars);
         Self { step, bar: map.bar_length(0.0), windows, bars, hist }
     }
 
@@ -221,6 +221,13 @@ impl SongReading {
     #[cfg(test)]
     pub(super) fn room(&self) -> usize {
         self.windows.capacity()
+    }
+
+    /// The evidence of each window, the starts of the bars and the weights
+    /// of each bar.
+    #[cfg(test)]
+    pub(super) fn evidence(&self) -> (&[Evidence], &[f64], &[Weights]) {
+        (&self.windows, &self.bars, &self.hist)
     }
 
     /// The chords and the keys of the song.
@@ -308,17 +315,20 @@ fn song_last(parts: &[Kept]) -> f64 {
 }
 
 /// Each note of `parts` that sounds somewhere from `from` to `to`, in
-/// beats of the song, in the order of [`by_tone`].
+/// beats of the song, part by part: the reader puts them in order.
 fn gather(parts: &[Kept], from: f64, to: f64) -> Vec<Tone> {
-    let mut notes = Vec::new();
-    for kept in parts {
-        let first = kept.placed.partition_point(|p| p.start + kept.reach + MARGIN <= from);
-        let end = kept.placed.partition_point(|p| p.start < to);
-        for placed in kept.placed.get(first..end).unwrap_or_default() {
-            gather_clip(placed, from, to, &mut notes);
-        }
+    let clips: Vec<&[Placed]> = parts
+        .iter()
+        .map(|kept| {
+            let first = kept.placed.partition_point(|p| p.start + kept.reach + MARGIN <= from);
+            let end = kept.placed.partition_point(|p| p.start < to);
+            kept.placed.get(first..end).unwrap_or_default()
+        })
+        .collect();
+    let mut notes = Vec::with_capacity(clips.iter().copied().flatten().map(|placed| placed.notes.len()).sum());
+    for placed in clips.into_iter().flatten() {
+        gather_clip(placed, from, to, &mut notes);
     }
-    notes.sort_by(by_tone);
     notes
 }
 
