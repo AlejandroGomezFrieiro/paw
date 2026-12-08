@@ -368,13 +368,7 @@ fn paint_window(sh: &Shared, paint: &PaintWindow, overlays: Overlays) -> Painted
     drop(highlights);
     drop(session);
     let live = show_meters(sh, meters, overlays);
-    let crossed = painted
-        .iter()
-        .filter_map(|row| {
-            let covered = row.body.as_ref()?.covered.clone();
-            Some(Crossed { y: row.row.y, h: i32::from(row.row.h), covered, curve: matches!(row.row.kind, RowKind::Lane { .. }) })
-        })
-        .collect();
+    let crossed = crossed(&painted);
     let timeline = Rect { x: lanes_x, y, w: i32::from(paint.timeline_width), h: paint.master.map_or(paint.buffer.h, |master| master.y) };
     let playhead = PlayheadBase { area: timeline, clip, from: axis.left, per: axis.zoom, rows: crossed, glyph: look.playhead, cap: look.cap };
     if overlays != Overlays::Kept {
@@ -386,6 +380,19 @@ fn paint_window(sh: &Shared, paint: &PaintWindow, overlays: Overlays) -> Painted
         caret,
         live: u32::try_from(live).unwrap_or(u32::MAX),
     }
+}
+
+/// What the playhead crosses on each row of `painted` that has a
+/// timeline.
+fn crossed(painted: &[PaintedRow]) -> Vec<Crossed> {
+    painted
+        .iter()
+        .filter_map(|row| {
+            let body = row.body.as_ref()?;
+            let (covered, names) = (body.covered.clone(), body.names.clone());
+            Some(Crossed { y: row.row.y, h: i32::from(row.row.h), covered, names, curve: matches!(row.row.kind, RowKind::Lane { .. }) })
+        })
+        .collect()
 }
 
 /// Where a window is on the screen: its buffer, the first column of its
@@ -409,7 +416,8 @@ fn first(glyph: &str) -> char {
 
 /// Draw the cursor and the ranges of visual mode of `paint` over its
 /// timelines, then the time out of the scope again over them, then the
-/// cursor on the master. Gives the cell of the cursor on a row of a part,
+/// cursor on the master. The row of a clip lane shows no cursor, as in
+/// Lua. Gives the cell of the cursor on a row of a part,
 /// on the screen, and the ranges of whole rows over the heads, which go
 /// over what the view draws on the heads after.
 fn draw_fills(grid: &mut crate::grid::Grid, paint: &PaintWindow, place: Place, clip: Rect, styles: &dyn Fn(&str) -> Style) -> (Option<PaintRect>, Vec<Fill>) {
@@ -421,7 +429,8 @@ fn draw_fills(grid: &mut crate::grid::Grid, paint: &PaintWindow, place: Place, c
     let mut caret = None;
     if let Some(cursor) = &paint.cursor {
         let cursor_row = paint.cursor_row();
-        let on_row = paint.rows.iter().find(|row| Some(row.part) == paint.cursor_part && row.kind() == cursor_row);
+        let shows_cursor = !matches!(cursor_row, RowKind::Source { .. });
+        let on_row = paint.rows.iter().find(|row| shows_cursor && Some(row.part) == paint.cursor_part && row.kind() == cursor_row);
         if let Some(row) = on_row {
             let (y, h) = row.lines();
             fills.push(Fill { rect: lane(cursor.x, (y, 1), cursor.w), glyph: None, style: cursor.style.clone() });

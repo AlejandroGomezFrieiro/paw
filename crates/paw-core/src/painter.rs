@@ -10,6 +10,7 @@
 mod body;
 mod canvas;
 mod clip;
+mod clip_lanes;
 mod head;
 mod hue;
 mod overlay;
@@ -90,8 +91,10 @@ pub(crate) enum Decline {
     Pixels,
     #[error("a clip whose sound is being made again")]
     Stretching,
-    #[error("a row of a lane, a take or a clip lane")]
-    LaneRow,
+    #[error("a clip lane that a producer writes")]
+    Derived,
+    #[error("a take of sound on a take lane")]
+    TakeSound,
     #[error("a head of an extension or of the user")]
     Head,
     #[error("the volume curve of the master")]
@@ -122,6 +125,12 @@ pub(crate) struct Look {
     pub upper: String,
     pub lower: String,
     pub peak: String,
+    /// The marks of a clip lane of notes and of sound, of a lane that
+    /// feeds no strip, and of the take that plays.
+    pub notes: String,
+    pub wave: String,
+    pub silent: String,
+    pub play: String,
     pub meter_full: char,
     pub meter_half: char,
     pub playhead: char,
@@ -164,6 +173,10 @@ impl Look {
             upper: glyph("upper")?,
             lower: glyph("lower")?,
             peak: glyph("peak")?,
+            notes: glyph("notes")?,
+            wave: glyph("wave")?,
+            silent: glyph("silent")?,
+            play: glyph("play")?,
             meter_full: one(&glyph("meter_full")?)?,
             meter_half: one(&glyph("meter_half")?)?,
             playhead: one(&glyph("playhead")?)?,

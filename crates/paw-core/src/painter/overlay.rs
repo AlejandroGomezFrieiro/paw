@@ -53,6 +53,9 @@ pub(crate) struct Crossed {
     pub y: i32,
     pub h: i32,
     pub covered: Vec<(i32, i32)>,
+    /// The columns of the names of the takes on a take lane: the playhead
+    /// keeps their letters on the name line.
+    pub names: Vec<(i32, i32)>,
     pub curve: bool,
 }
 
@@ -97,7 +100,9 @@ impl Playhead {
         let on_label = self.labels.iter().any(|&(from, to)| x >= from && x < to);
         let cap = Piece { y: 0, h: 1, style: "RulerPlayhead", glyph: !on_label };
         std::iter::once(cap).chain(self.rows.iter().map(move |row| {
-            if row.curve {
+            if row.names.iter().any(|&(from, to)| x >= from && x < to) {
+                Piece { y: row.y, h: 1, style: "PlayheadClip", glyph: false }
+            } else if row.curve {
                 Piece { y: row.y, h: row.h, style: "PlayheadShade", glyph: false }
             } else if row.covered.iter().any(|&(from, to)| x >= from && x < to) {
                 let skip = i32::from(row.h > 1);
@@ -307,7 +312,7 @@ mod tests {
 
     fn playhead() -> Playhead {
         let area = Rect { x: 10, y: 0, w: 20, h: 8 };
-        let rows = vec![Crossed { y: 2, h: 3, covered: vec![(4, 8)], curve: false }, Crossed { y: 5, h: 1, covered: vec![(4, 8)], curve: false }];
+        let rows = vec![Crossed { y: 2, h: 3, covered: vec![(4, 8)], names: Vec::new(), curve: false }, Crossed { y: 5, h: 1, covered: vec![(4, 8)], names: Vec::new(), curve: false }];
         Playhead { area, clip: area, from: 0.0, per: 2.0, rows, labels: vec![(6, 9)], glyph: '|', cap: 'v', follow: true }
     }
 

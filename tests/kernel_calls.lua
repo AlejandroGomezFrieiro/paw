@@ -26,6 +26,17 @@ local setups = {
     paw.transport.play()
     T.after(paw.transport.stop)
   end,
+  takes = function(parts)
+    local clip = api.clip_list(parts[1].id)[1]
+    paw.takes.new(clip.id)
+    paw.takes.new(clip.id)
+    paw.takes.show_lanes(parts[1].id, true)
+  end,
+  sources = function(parts)
+    local wav = T.write_wav(T.scratch .. "/kernel-calls-hum.wav", { 0, 0.5, -0.5, 0 })
+    parts[1]:add_clip({ name = "hum", file = wav, start = 0, length = 2 })
+    paw.lanes.open(parts[1].id, true)
+  end,
 }
 
 test("a move of the cursor alone draws its frame with no whole frame of Lua", function()
@@ -39,6 +50,14 @@ test("a move of the cursor alone draws its frame with no whole frame of Lua", fu
   rows[#rows + 1] = { "lanes jj", "k" }
   rows[#rows + 1] = { "lanes j", "w" }
   rows[#rows + 1] = { "lanes play j", "j" }
+  rows[#rows + 1] = { "takes", "j" }
+  rows[#rows + 1] = { "takes j", "j" }
+  rows[#rows + 1] = { "takes jjj", "k" }
+  rows[#rows + 1] = { "takes j", "w" }
+  rows[#rows + 1] = { "takes j", "b" }
+  rows[#rows + 1] = { "sources", "j" }
+  rows[#rows + 1] = { "sources j", "j" }
+  rows[#rows + 1] = { "sources jj", "k" }
   for _, row in ipairs(rows) do
     local first, keys = "", row
     if type(row) == "table" then

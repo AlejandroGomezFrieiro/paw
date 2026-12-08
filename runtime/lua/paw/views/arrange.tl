@@ -2182,23 +2182,39 @@ local function kernel_rows(self: Arrange, F: Frame, cursor_clip: integer, chosen
     return false
   end
   local ranges = visual_ranges()
-  if (F.cursor_take or F.cursor_source) or (F.cursor_lane and #ranges > 0) then
-    self.kernel_declined = "the cursor on a take or a source, or a range of time on a lane"
+  local chosen_set = selections.get()
+  if (F.cursor_lane or F.cursor_take or F.cursor_source) and #ranges > 0 then
+    self.kernel_declined = "a range of time with the cursor on a lane"
     return false
   end
-  local chosen_set = selections.get()
   if chosen_set and chosen_set.kind == "point" then
     self.kernel_declined = "points of a lane chosen"
+    return false
+  end
+  if F.cursor_take and chosen_set then
+    self.kernel_declined = "a selection with the cursor on a take"
+    return false
+  end
+  if self.comp then
+    self.kernel_declined = "a take lane dragged across"
     return false
   end
   local L = F.L
   local rows: {types.WindowRow} = {}
   for i, row in ipairs(L.rows) do
-    if row.kind ~= "part" and row.kind ~= "lane" then
-      self.kernel_declined = "a row of a take, a clip lane or a closing line"
+    if row.kind == "end" then
+      self.kernel_declined = "a closing line"
       return false
     end
-    rows[i] = {part = row.id, index = row.index, y = row.y, h = row.h, lane = row.lane and row.lane.id}
+    rows[i] = {
+      part = row.id,
+      index = row.index,
+      y = row.y,
+      h = row.h,
+      lane = row.lane and row.lane.id,
+      source = row.source and row.source.id,
+      take = row.take,
+    }
   end
   local master_id = songmaster.id()
   local set: {types.ChosenClip} = {}
@@ -2235,6 +2251,8 @@ local function kernel_rows(self: Arrange, F: Frame, cursor_clip: integer, chosen
       cursor = cursor,
       ranges = ranges,
       cursor_lane = F.cursor_lane,
+      cursor_source = F.cursor_source,
+      cursor_take = F.cursor_take,
       cursor_beat = F.song_beat,
       curve = draw.curve_glyphs() as types.CurveGlyphs,
     },
@@ -2968,6 +2986,9 @@ function view:moved(buf: Buf, ctx: contracts.RenderContext): boolean
   F.t = paw.ui.transport()
   F.cursor_part, F.song_beat = paw.cursor.part_id(), paw.cursor.beat
   F.cursor_lane, F.cursor_take, F.cursor_source = paw.cursor.lane_id(), paw.cursor.take(), paw.cursor.source()
+  if F.cursor_take and selections.get() then
+    return false
+  end
   F.cursor_beat = paw.scope.cursor_beat(ctx.win)
   local scroll = self.scroll
   follow(self, F, ctx.follower)

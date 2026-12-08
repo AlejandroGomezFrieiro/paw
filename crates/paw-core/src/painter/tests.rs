@@ -9,7 +9,7 @@ use crate::clock::ScheduleTime;
 use crate::rows::{BlockFold, FoldRow, InPlace, Row, RowKind, RowMap, TimeFold};
 use crate::session::{ClipOpts, ClipPatch, LaneOpts, PartOpts, PartPatch};
 
-fn look() -> Look {
+pub(super) fn look() -> Look {
     let glyph = |text: &str| text.to_string();
     Look {
         stripe: glyph("▌"),
@@ -31,6 +31,10 @@ fn look() -> Look {
         upper: glyph("▀"),
         lower: glyph("▄"),
         peak: glyph("-"),
+        notes: glyph("♩"),
+        wave: glyph("∿"),
+        silent: glyph("∅"),
+        play: glyph("▶"),
         meter_full: '=',
         meter_half: '-',
         playhead: '|',
@@ -265,10 +269,9 @@ type Shows = fn(&mut Session, &mut Shown);
 
 #[test]
 fn the_painter_declines_a_window_by_the_first_row_that_it_cannot_draw() {
-    let cases: [(&str, Shows, Decline); 11] = [
+    let cases: [(&str, Shows, Decline); 10] = [
         ("a head of an extension", |_, shown| shown.facts.other_heads = true, Decline::Head),
         ("a layer of an extension", |_, shown| shown.facts.layers = true, Decline::Layers),
-        ("a clip lane row", |_, shown| shown.map.rows.push(Row { part: shown.bass, kind: RowKind::Source { lane: 1 } }), Decline::LaneRow),
         ("a subproject", |_, shown| shown.map.nest = Some(1), Decline::Nested),
         ("a row open in place", |_, shown| shown.map.places.push(InPlace::default()), Decline::InPlace),
         (

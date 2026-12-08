@@ -74,7 +74,7 @@ local function rows_same(moved, whole, h, what)
 end
 
 test("frames: the frame of a move of the cursor alone is the frame drawn whole, at two sizes", function()
-  for _, size in ipairs({ { 120, 40 }, { 90, 20, lanes = true } }) do
+  for _, size in ipairs({ { 120, 40 }, { 90, 20, lanes = true }, { 100, 24, takes = true } }) do
     local w, h = size[1], size[2]
     local parts = {}
     for i = 1, 40 do
@@ -87,11 +87,17 @@ test("frames: the frame of a move of the cursor alone is the frame drawn whole, 
       api.lane_add(made[1].id, { target = "pan" })
       paw.lanes.open(made[1].id, true)
     end
+    if size.takes then
+      local clip = api.clip_list(made[2].id)[1]
+      paw.takes.new(clip.id)
+      paw.takes.new(clip.id)
+      paw.takes.show_lanes(made[2].id, true)
+    end
     for _, keys in ipairs({ "j", "l", "w", "e", "3h", "k", "b", "^", "0", "3j" }) do
       api.ui_frame_snapshot(w, h)
       T.keys(keys)
       local moved = api.ui_move_snapshot(w, h)
-      local what = w .. "x" .. h .. (size.lanes and " lanes " or " ") .. keys
+      local what = w .. "x" .. h .. (size.lanes and " lanes " or size.takes and " takes " or " ") .. keys
       eq(moved ~= nil, true, what .. ": drawn as a move")
       rows_same(moved, api.ui_frame_snapshot(w, h), h, what)
     end

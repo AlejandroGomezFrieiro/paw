@@ -206,15 +206,38 @@ end)
 --- Vox: a clip with takes and a warp marker, a clip whose file is gone,
 --- and a clip that follows the tempo. Then an empty part, and a part with
 --- a curve of its volume, a lane of its pan that is off and a lane of the
---- level of its send. The playhead is far after the view. Gives the parts
---- and the lanes of the volume and the pan by name.
+--- level of its send. Lanes: a muted MIDI lane with two clips and an
+--- audio lane with a sound. Takes: a clip of two takes and a looped clip
+--- of three. The playhead is far after the view. Gives the parts and the
+--- lanes of the volume and the pan by name.
 local function timeline_song()
   fresh()
   paw.cmd("view.only")
   local parts = {}
-  for _, name in ipairs({ "Notes", "Audio", "Vox", "Empty", "Auto" }) do
+  for _, name in ipairs({ "Notes", "Audio", "Vox", "Empty", "Auto", "Lanes", "Takes" }) do
     parts[name] = paw.add_part({ name = name })
   end
+  local one = { { pitch = 60, start = 0, length = 1 }, { pitch = 67, start = 1.5, length = 0.5 } }
+  parts.Lanes:add_clip({ name = "left", start = 1, length = 3, notes = one })
+  parts.Lanes:add_clip({ name = "right", start = 8, length = 2 })
+  local first = parts.Takes:add_clip({ name = "first", start = 0, length = 4, notes = one })
+  paw.api.clip_takes_set(first.id, {
+    active = 2,
+    list = {
+      { name = "early", content = { kind = "midi", notes = { { pitch = 48, start = 2, length = 2 } } } },
+      { name = "late" },
+    },
+  })
+  local again =
+    parts.Takes:add_clip({ name = "again", start = 6, length = 6, loop = true, loop_length = 2, notes = one })
+  paw.api.clip_takes_set(again.id, {
+    active = 1,
+    list = {
+      { name = "one" },
+      { name = "two", content = { kind = "midi", notes = { { pitch = 72, start = 0, length = 1 } } } },
+      { name = "three", content = { kind = "midi", notes = { { pitch = 50, start = 1, length = 3 } } } },
+    },
+  })
   parts.volume = paw.api.lane_add(parts.Auto.id, {
     target = "volume",
     points = { { 0, -6 }, { 4, 0 }, { 8, -40 }, { 12, 3 }, { 30, -12 } },
@@ -264,6 +287,8 @@ local function timeline_song()
   end
   local wav = T.write_wav(T.scratch .. "/heads-wave.wav", samples)
   parts.Audio:add_clip({ name = "take", file = wav, start = 2, length = 4 })
+  parts.Lanes:add_clip({ name = "hum", file = wav, start = 4, length = 2 })
+  paw.api.lane_set(paw.lanes.clip_lanes(parts.Lanes.id)[1].id, { mute = true })
   local vox = parts.Vox:add_clip({ name = "vox", file = wav, start = 0, length = 4 })
   paw.api.clip_takes_set(vox.id, {
     active = 2,
@@ -293,6 +318,10 @@ local function timeline_case(case, parts)
   paw.opt.wave_scale = case.db and "db" or "linear"
   paw.opt.curve_glyphs = case.curve or "sextant"
   paw.lanes.open(parts.Auto, case.lanes == true)
+  paw.lanes.open(parts.Lanes, case.lanes == true)
+  for _, name in ipairs({ "Takes", "Vox" }) do
+    paw.takes.show_lanes(parts[name].id, case.takes == name)
+  end
   paw.transport.loop_enabled = case.loop ~= nil
   if case.loop then
     paw.transport.loop_start, paw.transport.loop_end = case.loop[1], case.loop[2]
@@ -344,6 +373,9 @@ test("the painter of the kernel draws the timelines of a window as the view draw
     paw.scope.widen(true)
     paw.transport.loop_enabled = false
     paw.lanes.open(parts.Auto, false)
+    paw.lanes.open(parts.Lanes, false)
+    paw.takes.show_lanes(parts.Takes.id, false)
+    paw.takes.show_lanes(parts.Vox.id, false)
     paw.ui.views:get("arrange").kernel_paints = true
   end)
   -- Each row names a change of the painter that fails it.
@@ -385,6 +417,24 @@ test("the painter of the kernel draws the timelines of a window as the view draw
     { width = 100, height = 2, zoom = 1.5, lanes = true, ascii = true },
     { width = 120, height = 3, zoom = 2, lanes = true, cursor = { "Auto", 4, lane = "volume" }, scope = { 3, 14 } },
     { width = 120, height = 3, zoom = 2, lanes = true, cursor = { "Auto", 6 }, playhead = 5 },
+    { width = 120, height = 3, zoom = 2, takes = "Takes" },
+    { width = 120, height = 2, zoom = 3, takes = "Takes", ascii = true, scope = { 1, 9 } },
+    { width = 120, height = 1, zoom = 2, takes = "Takes", lanes = true },
+    { width = 120, height = 3, zoom = 2, takes = "Takes", cursor = { "Takes", 2 }, visual = "j" },
+    { width = 120, height = 3, zoom = 2, takes = "Takes", cursor = { "Takes", 7 }, visual = "jj", playhead = 6.5 },
+    { width = 140, height = 3, zoom = 4, lanes = true, cursor = { "Lanes", 2 }, visual = "j" },
+    { width = 60, height = 3, zoom = 2, lanes = true, cursor = { "Lanes", 2 }, visual = "jj", playhead = 1.5 },
+    { width = 120, height = 3, zoom = 2, takes = "Takes", cursor = { "Takes", 2 }, visual = "Vj" },
+    { width = 120, height = 3, zoom = 2, takes = "Vox", declined = "a take of sound on a take lane" },
+    {
+      width = 120,
+      height = 3,
+      zoom = 2,
+      takes = "Takes",
+      cursor = { "Takes", 2 },
+      visual = "jvl",
+      declined = "a range of time with the cursor on a lane",
+    },
     {
       width = 120,
       height = 3,
@@ -392,7 +442,7 @@ test("the painter of the kernel draws the timelines of a window as the view draw
       lanes = true,
       cursor = { "Auto", 4, lane = "volume" },
       visual = "vll",
-      declined = "the cursor on a take or a source, or a range of time on a lane",
+      declined = "a range of time with the cursor on a lane",
     },
     {
       width = 120,
@@ -428,6 +478,7 @@ test("the painter of the kernel draws the timelines of a window as the view draw
       "lanes",
       "curve",
       "curve_head",
+      "takes",
     }) do
       if case[key] then what = what .. ", " .. key end
     end

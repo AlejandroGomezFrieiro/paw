@@ -158,12 +158,15 @@ fn draws_curve(part: &Part, row: &BodyRow) -> bool {
     row.selected && !row.lanes_open && row.height >= 2 && part.curve_lanes().any(|lane| !lane.points.is_empty() && part.lane_target(lane.id) == Some(Target::Volume))
 }
 
-/// The cells of the timeline of a row, and the columns from and up to
-/// which each clip in view is (the playhead shades its column there).
+/// The cells of the timeline of a row, the columns from and up to which
+/// each clip in view is (the playhead shades its column there), and the
+/// columns of the names of the takes of a take lane (the playhead keeps
+/// their letters).
 #[derive(Debug)]
 pub(crate) struct BodyCells {
     pub cells: Cells,
     pub covered: Vec<(i32, i32)>,
+    pub names: Vec<(i32, i32)>,
 }
 
 impl RowPainter {
@@ -246,7 +249,7 @@ fn stamp(row: &BodyRow, timeline: &Timeline, session: &Session, sources: &Source
 
 /// The clips of `part` that the timeline shows, and a column more each
 /// side, in the order of their starts (`clip_list`).
-fn in_view<'a>(part: &'a Part, timeline: &Timeline) -> Vec<&'a Arc<Clip>> {
+pub(super) fn in_view<'a>(part: &'a Part, timeline: &Timeline) -> Vec<&'a Arc<Clip>> {
     let axis = timeline.axis;
     let cell = axis.beats(1.0);
     let span = (axis.left - cell, axis.beat_of(f64::from(timeline.width)) + cell);
@@ -256,7 +259,7 @@ fn in_view<'a>(part: &'a Part, timeline: &Timeline) -> Vec<&'a Arc<Clip>> {
 /// The cells of the timeline of `row`, which `stamp` found that the
 /// painter can draw.
 fn draw(row: &BodyRow, timeline: &Timeline, session: &mut Session, sources: &Sources) -> BodyCells {
-    let (width, height) = (i32::from(timeline.width), i32::from(row.height));
+    let height = i32::from(row.height);
     let look = sources.look;
     let mut cells = Cells::new(timeline.width, row.height);
     let (mut boxes, colour) = {
@@ -267,7 +270,7 @@ fn draw(row: &BodyRow, timeline: &Timeline, session: &mut Session, sources: &Sou
         let colour = look.colour(part.color.as_deref(), index).to_owned();
         let boxes: Vec<(ClipBox, Option<Id>)> = in_view(part, timeline)
             .into_iter()
-            .filter_map(|clip| clip_box(session, part.id(), clip, &colour, timeline, look, (width, height)))
+            .filter_map(|clip| clip_box(session, part.id(), clip, &colour, timeline, look, height))
             .collect();
         (boxes, colour)
     };
@@ -288,7 +291,23 @@ fn draw(row: &BodyRow, timeline: &Timeline, session: &mut Session, sources: &Sou
     }
     scope_edges(&mut canvas, area, timeline, look);
     let covered = boxes.iter().map(|(clip_box, _)| (clip_box.x, clip_box.x + clip_box.w)).collect();
-    BodyCells { cells, covered }
+    BodyCells { cells, covered, names: Vec::new() }
+}
+
+/// The first column of `clip` on the timeline and its columns: none for a
+/// clip out of view.
+pub(super) fn columns(timeline: &Timeline, clip: &Clip) -> Option<(i32, i32)> {
+    let axis = timeline.axis;
+    let (x, w) = axis.along(clip.start, clip.length);
+    let end = (x + 1).max(axis.x_of(clip.start + clip.length));
+    (x < i32::from(timeline.width) && end > 0).then_some((x, w))
+}
+
+/// Where the scope of the window cuts `clip`, in beats from its start:
+/// at its start and at its end, none where it does not cut.
+pub(super) fn scope_cuts(clip: &Clip, timeline: &Timeline) -> (Option<f64>, Option<f64>) {
+    let cut = |at: f64| (clip.start < at - EPS && clip.start + clip.length > at + EPS).then_some(at - clip.start);
+    timeline.scope.map_or((None, None), |(from, to)| (cut(from), cut(to)))
 }
 
 /// The ground of a row (the role `beats`) in the style `lane`: the loop
@@ -388,17 +407,11 @@ fn busiest(clip: &Clip) -> Option<Vec<Timed>> {
     Some(most.and_then(|most| by.remove(&most)).unwrap_or_default())
 }
 
-/// The box of `clip` on the row of `part`, `size` the columns and the
-/// lines of the row, with the clip whose sound fills its body: none for a
-/// clip out of view.
-fn clip_box(session: &Session, part: Id, clip: &Clip, colour: &str, timeline: &Timeline, look: &Look, size: (i32, i32)) -> Option<(ClipBox, Option<Id>)> {
-    let (width, height) = size;
+/// The box of `clip` on the row of `part`, `height` lines tall, with the
+/// clip whose sound fills its body: none for a clip out of view.
+fn clip_box(session: &Session, part: Id, clip: &Clip, colour: &str, timeline: &Timeline, look: &Look, height: i32) -> Option<(ClipBox, Option<Id>)> {
     let axis = timeline.axis;
-    let (x, w) = axis.along(clip.start, clip.length);
-    let end = (x + 1).max(axis.x_of(clip.start + clip.length));
-    if x >= width || end <= 0 {
-        return None;
-    }
+    let (x, w) = columns(timeline, clip)?;
     let phase = axis.phase_at(clip.start);
     let shown = session.clip_shown(clip, part);
     let mut label = if shown.offline { format!("offline · {}", clip.name) } else { clip.name.clone() };
@@ -424,8 +437,7 @@ fn clip_box(session: &Session, part: Id, clip: &Clip, colour: &str, timeline: &T
         None => hue(&format!("title{kind}"), colour),
     };
     let repeat = clip.loop_length.map(|length| Repeat { start: clip.loop_start, length }).filter(|_| clip.looped);
-    let cut = |at: f64| (clip.start < at - EPS && clip.start + clip.length > at + EPS).then_some(at - clip.start);
-    let (cut_in, cut_out) = timeline.scope.map_or((None, None), |(from, to)| (cut(from), cut(to)));
+    let (cut_in, cut_out) = scope_cuts(clip, timeline);
     let moves = busiest(clip).map(|list| {
         let mut list = clip::sounding(list, repeat, clip.length);
         list.sort_by(|a, b| a.start.total_cmp(&b.start));

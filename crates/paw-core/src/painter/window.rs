@@ -4,6 +4,7 @@
 
 use std::rc::Rc;
 
+use super::clip_lanes::{self, ClipRow};
 use super::rows::LaneRow;
 use super::{BodyCells, BodyRow, Decline, HeadCells, HeadRow, RowPainter, Sources, Timeline};
 use crate::model::{Id, Project, Target};
@@ -28,8 +29,6 @@ pub(crate) fn window_decline(map: &RowMap, project: &Project, facts: WindowFacts
         Some(Decline::Head)
     } else if facts.layers {
         Some(Decline::Layers)
-    } else if map.rows.iter().any(|row| matches!(row.kind, RowKind::Source { .. } | RowKind::Take { .. })) {
-        Some(Decline::LaneRow)
     } else if map.nest.is_some() {
         Some(Decline::Nested)
     } else if !map.places.is_empty() {
@@ -110,7 +109,15 @@ impl RowPainter {
                     let lane_row = LaneRow { part: row.part, lane, height: row.h, on: on_part && paint.cursor_row == row.kind, beat: paint.cursor_beat };
                     super::rows::lane_row(lane_row, paint.head_width, timeline, session, sources)?
                 }
-                RowKind::Source { .. } | RowKind::Take { .. } => return Err(Decline::LaneRow),
+                RowKind::Source { lane } => {
+                    let clip_row = ClipRow { part: row.part, height: row.h, on: on_part && paint.cursor_row == row.kind };
+                    clip_lanes::source_row(clip_row, lane, paint.head_width, timeline, session, sources)?
+                }
+                RowKind::Take { n } => {
+                    let clip_row = ClipRow { part: row.part, height: row.h, on: on_part && paint.cursor_row == row.kind };
+                    let beat = on_part.then_some(paint.cursor_beat);
+                    clip_lanes::take_row(clip_row, n, beat, paint.head_width, timeline, session, sources)?
+                }
             };
             painted.push(PaintedRow { row, head, body: Some(body) });
         }
