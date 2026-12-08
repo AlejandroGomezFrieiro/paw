@@ -452,6 +452,7 @@ local record api
    pick_state: function(): types.PickState
    pieces_said: function(landed: integer, total: integer, span: number): types.EditNotice
    pieces_span: function(value: types.Meta): number
+   pitch_map: function(window: integer, known?: integer): types.PitchMapRead
    plugins_add_dir: function(dir: string): types.PluginDir
    plugins_attach: function(path: string): string
    plugins_dirs: function(): {string: {string}}

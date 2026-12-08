@@ -1,10 +1,45 @@
 //! `paw.api`: the piano roll in the kernel. The view state of each of
 //! its windows (`crate::view_state::RollWindow`), which
-//! `paw.views.pianoroll` reads and writes through `paw.view_state`.
+//! `paw.views.pianoroll` reads and writes through `paw.view_state`, and
+//! the pitch map of each window (`crate::rows::pitch`), which
+//! `paw.roll_window` and the motions of the roll read.
 
+use schemars::JsonSchema;
+use serde::Serialize;
+
+use crate::rows::pitch::{PitchInputs, PitchMap, PitchRead};
+use crate::session::notes::NoteRange;
 use crate::view_state::{RollWindow, WindowId};
 
+use super::Shared;
 use super::typed::{Data, Many};
+
+/// The pitch map of the window `window` of the roll in the seat whose turn
+/// it is, built again when its inputs changed since the last read.
+fn read(sh: &Shared, window: WindowId) -> PitchRead {
+    let states = sh.view_state.borrow();
+    let session = sh.session.borrow();
+    let played = |id, ink| {
+        let played = session.clip_played(id, &NoteRange::default(), ink);
+        played.map(|played| played.notes.iter().map(|note| note.pitch).collect()).unwrap_or_default()
+    };
+    let inputs = PitchInputs { project: &session.doc.project, roll: states.roll(window), levels: states.scope(window), played: &played };
+    let read = sh.rows.borrow_mut().pitch.read(states.seat(), window, &inputs);
+    sh.calls.read_rows();
+    if read.built {
+        sh.calls.built_rows();
+    }
+    read
+}
+
+/// A pitch map as Lua reads it, with its serial.
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "PitchMapRead")]
+pub(crate) struct PitchMapRead {
+    /// Another serial is another map.
+    serial: u64,
+    map: PitchMap,
+}
 
 functions! {
     /// The view state of the window `window` of the piano roll in the
@@ -35,5 +70,15 @@ functions! {
     fn roll_window_forget(_, sh, window: WindowId) -> () {
         sh.view_state.borrow_mut().forget_roll(window);
         Ok(())
+    }
+    /// The rows of pitch of the window `window` of the piano roll in the
+    /// seat, with its `serial`: `rows` from pitch 127 down (`{ pitch,
+    /// count }`, a gap row of `count` hidden pitches from `pitch` down),
+    /// `gaps`, `used` (the pitches with a note) and `clips` (the clips
+    /// edited, the active clip first: `{ id, offset, length, shift }`).
+    /// Nil when the serial is `known`: the map is the one that Lua has.
+    fn pitch_map(_, sh, window: WindowId, known: Option<u64>) -> Option<PitchMapRead> {
+        let read = read(&sh, window);
+        Ok((known != Some(read.serial)).then(|| PitchMapRead { serial: read.serial, map: (*read.map).clone() }))
     }
 }

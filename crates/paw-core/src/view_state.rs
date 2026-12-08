@@ -45,7 +45,7 @@ pub(crate) use jumps::{JumpList, JumpPlace};
 use jumps::Jumps;
 pub(crate) use marks::{AutoMark, AutoMarks, AutoName, AutoPlace};
 pub(crate) use open_rows::{OpenKind, OpenRows};
-pub(crate) use roll::RollWindow;
+pub(crate) use roll::{FoldMode, Look, PitchFolds, RollWindow};
 use roll::RollWindows;
 pub(crate) use scope::{GROUP_DEPTH, Levels, ScopeKind, ScopeLevel, group_of, parts_of};
 use scope::Scopes;

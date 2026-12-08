@@ -204,8 +204,8 @@ end
 --- clip (nil with no stack). `dropped` gives the ids of the notes of a
 --- portion that the stacks drop, and `velocities` the notes that a portion
 --- plays where the stacks move them, make them or change their velocity
---- (nil when the look shows no result). `pitches` gives the pitches of what plays, for
---- the folds. `describe` gives what `K` says of a note that plays at the
+--- (nil when the look shows no result). The kernel's pitch map gives the
+--- pitches of what plays, for the folds. `describe` gives what `K` says of a note that plays at the
 --- cursor, nil when it says nothing. `legend` is true while the line
 --- under the lanes shows, and `draw_legend` draws that line in `buf`.
 local record StackHost
@@ -213,7 +213,6 @@ local record StackHost
   label: function(view: PianoRoll, c: types.Clip): string
   dropped: function(view: PianoRoll, portion: Portion): {integer: boolean}
   velocities: function(view: PianoRoll, portion: Portion): {types.Note}
-  pitches: function(view: PianoRoll): {integer: boolean}
   describe: function(view: PianoRoll, beat: number): contracts.Description
   legend: function(view: PianoRoll): boolean
   draw_legend: function(view: PianoRoll, buf: Buf)
@@ -1344,20 +1343,16 @@ local function too_small(f: Frame): boolean
 end
 
 --- The pitches with a note in the clips edited, and with a note of what
---- they play when the look shows it.
+--- they play when the look shows it (the kernel's pitch map).
 local function used_pitches(): {integer: boolean}
-  local out: {integer: boolean} = view.stack_host and view.stack_host.pitches(view) or {}
-  for _, n in ipairs(clips.notes()) do
-    out[n.pitch] = true
-  end
-  return out
+  return roll_window.used(roll_window.window())
 end
 
 --- The map of the pitches of the window to its rows (paw/roll_window.tl):
 --- `shown` rows on screen, the row of `top` at the top where it can be,
 --- and the row of `cursor` on screen.
 local function map_of(shown: integer, top?: integer, cursor?: integer): roll_window.Map
-  return roll_window.map(roll_window.window(), used_pitches, shown, top, cursor)
+  return roll_window.map(roll_window.window(), shown, top, cursor)
 end
 
 --- The cells for each beat that fit `beats` in `width` columns: the

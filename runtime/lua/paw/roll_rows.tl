@@ -21,9 +21,11 @@ end
 --- each window that hide the empty ones. A run of three hidden pitches or
 --- more shows as one gap row (`┄3`), but in a fold of `zM`. A pitch that
 --- has a note always shows. The folds are view state, as the vertical zoom
---- (paw/vzoom.tl): the kernel keeps them for each window (`paw.view_state.roll_folds`), a split
---- starts with those of its window, a change is never an undo step, and the
---- project's screen (`screen.json`) keeps them.
+--- (paw/vzoom.tl): the kernel keeps them for each window
+--- (`paw.view_state.roll_folds`), a change is never an undo step, and the
+--- project's screen (`screen.json`) keeps them. The kernel makes the rows
+--- of each window by the same rules (crates/paw-core/src/rows/pitch.rs),
+--- and `paw.roll_window.map` reads them; `rows` here serves the fit.
 ---   paw.roll_rows.rows(folds, used)   -- the rows that show, from pitch 127 down
 ---   paw.roll_rows.fit(used, 20)       -- the folds that fit the notes in 20 rows
 local record M

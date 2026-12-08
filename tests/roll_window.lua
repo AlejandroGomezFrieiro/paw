@@ -12,20 +12,8 @@ local roll_rows = require("paw.roll_rows")
 
 local W, H = 160, 40
 
---- A function that gives the pitches of `list` as a set, as the roll
---- gives the pitches with a note.
-local function used(list)
-  local set = {}
-  for _, p in ipairs(list) do
-    set[p] = true
-  end
-  return function() return set end
-end
-
-local function unread() error("a window without folds reads no notes") end
-
 test("roll map: without folds each row is one pitch, counted from the top row on screen", function()
-  local map = RW.map({ id = 9002 }, unread, 12, 72)
+  local map = RW.map({ id = 9002 }, 12, 72)
   eq(map:top(), 72, "the top row")
   eq(map:low(), 61, "twelve rows down")
   eq(map:line(72), 0, "the top row's line")
@@ -41,18 +29,18 @@ test("roll map: with two lines a row a line gives the pitch of its row", functio
   local view_state = require("paw.view_state")
   view_state.set_zoom(win.id, { key_rows = 2 })
   T.after(function() view_state.set_zoom(win.id, nil) end)
-  local map = RW.map(win, unread, 12, 72)
+  local map = RW.map(win, 12, 72)
   eq(map:line(70), 4, "two rows down is four lines down")
   eq(map:pitch_at(5), 70, "the second line of a row")
   eq(map:cursor_line(70), 4, "the cursor's line")
 end)
 
 test("roll map: the top row stops where the last rows fill the screen, and the cursor comes on screen", function()
-  local map = RW.map({ id = 9002 }, unread, 12, 127)
+  local map = RW.map({ id = 9002 }, 12, 127)
   eq(map:scrolled(-5):top(), 127, "nothing above the highest pitch")
   eq(map:scrolled(500):top(), 11, "the lowest rows fill the screen")
   eq(map:scrolled(500):low(), 0, "down to pitch 0")
-  local cursor = RW.map({ id = 9002 }, unread, 12, 72, 40)
+  local cursor = RW.map({ id = 9002 }, 12, 72, 40)
   eq(cursor:visible(40), true, "a cursor under the screen comes on it")
   eq(cursor:low(), 40, "as the lowest row")
   local first, shown, total = cursor:bar()
@@ -60,11 +48,18 @@ test("roll map: the top row stops where the last rows fill the screen, and the c
 end)
 
 test("roll map: folds turn runs of empty pitches into gap rows, and rows move by rows", function()
-  local notes = used({ 90, 40 })
+  T.start()
+  local t = paw.add_part({ name = "Keys" })
+  local c = t:add_clip({
+    start = 0,
+    length = 4,
+    notes = { { pitch = 90, start = 0, length = 1 }, { pitch = 40, start = 1, length = 1 } },
+  })
   local win = { id = 9001 }
-  T.after(function() RW.set_folds(win, nil) end)
-  RW.set_folds(win, roll_rows.fit(notes(), 4))
-  local map = RW.map(win, notes, 3, 90)
+  T.after(function() require("paw.view_state").forget_roll(win.id) end)
+  require("paw.view_state").set_roll(win.id, { clip = c.id, pitch = 60, tick = 0, want = 0, scroll = 0 })
+  RW.set_folds(win, roll_rows.fit({ [90] = true, [40] = true }, 4))
+  local map = RW.map(win, 3, 90)
   eq(select(3, map:bar()), 5, "a gap row, 90, a gap row, 40, a gap row")
   eq(map:folded(), true, "rows are hidden")
   eq({ map:top(), map:low() }, { 90, 40 }, "the notes' rows on screen")

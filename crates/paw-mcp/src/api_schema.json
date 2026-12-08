@@ -3137,6 +3137,46 @@
     ],
     "type": "object"
   },
+  "EditedClip": {
+    "description": "A clip that the window edits, on the part `part`: its start in the\nsong, its offset in beats from the start of the active clip, its\nlength, and the semitones that the top of its stack moves its notes\n(a `transpose`).",
+    "properties": {
+      "id": {
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "length": {
+        "format": "double",
+        "type": "number"
+      },
+      "offset": {
+        "format": "double",
+        "type": "number"
+      },
+      "part": {
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "shift": {
+        "format": "int64",
+        "type": "integer"
+      },
+      "start": {
+        "format": "double",
+        "type": "number"
+      }
+    },
+    "required": [
+      "id",
+      "part",
+      "start",
+      "offset",
+      "length",
+      "shift"
+    ],
+    "type": "object"
+  },
   "EditorState": {
     "description": "Whether a device's own window shows.",
     "enum": [
@@ -8842,6 +8882,89 @@
       "zK"
     ],
     "type": "string"
+  },
+  "PitchMap": {
+    "description": "What a window of the roll shows in its rows.",
+    "properties": {
+      "clips": {
+        "description": "The clips edited, the active clip first. Empty with no clip open.",
+        "items": {
+          "$ref": "#/$defs/EditedClip"
+        },
+        "type": "array"
+      },
+      "gaps": {
+        "description": "The gap rows between two rows that show.",
+        "format": "uint32",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "rows": {
+        "description": "The rows from pitch 127 down. Always one row at least.",
+        "items": {
+          "$ref": "#/$defs/PitchRow"
+        },
+        "type": "array"
+      },
+      "used": {
+        "description": "The pitches with a note in the clips edited, and with a note of\nwhat they play when the look shows it, from the highest down.",
+        "items": {
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "type": "array"
+      }
+    },
+    "required": [
+      "rows",
+      "gaps",
+      "used",
+      "clips"
+    ],
+    "type": "object"
+  },
+  "PitchMapRead": {
+    "description": "A pitch map as Lua reads it, with its serial.",
+    "properties": {
+      "map": {
+        "$ref": "#/$defs/PitchMap"
+      },
+      "serial": {
+        "description": "Another serial is another map.",
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      }
+    },
+    "required": [
+      "serial",
+      "map"
+    ],
+    "type": "object"
+  },
+  "PitchRow": {
+    "description": "A row of the roll: the pitch `pitch` (`count` 1), or a gap row of\n`count` hidden pitches from `pitch` down.",
+    "properties": {
+      "count": {
+        "format": "uint8",
+        "maximum": 255,
+        "minimum": 0,
+        "type": "integer"
+      },
+      "pitch": {
+        "format": "uint8",
+        "maximum": 255,
+        "minimum": 0,
+        "type": "integer"
+      }
+    },
+    "required": [
+      "pitch",
+      "count"
+    ],
+    "type": "object"
   },
   "PlaceCell": {
     "anyOf": [

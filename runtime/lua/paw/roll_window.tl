@@ -1,3 +1,4 @@
+local api = require("paw.api")
 local options = require("paw.options")
 local roll_rows = require("paw.roll_rows")
 local timegrid = require("paw.timegrid")
@@ -166,7 +167,7 @@ end
 --- into a row, asks a map of this module: the draw, the keys, the click,
 --- the drag, the scroll bar and the ghost of a gesture. Every key, gesture
 --- and draw of the roll takes the zoom and the note grid of its window here.
----   local map = paw.roll_window.map(win, used, shown, top, cursor)
+---   local map = paw.roll_window.map(win, shown, top, cursor)
 ---   map:line(pitch)            -- the first line of the open row of a pitch on screen, or nil
 ---   map:pitch_at(line)         -- the pitch of a line of the grid
 ---   map:moved(pitch, n)        -- the pitch n rows under a pitch (over it when n < 0)
@@ -245,13 +246,50 @@ function M.set_folds(win: Window, folds: contracts.PitchFolds)
   view_state.set_roll_folds(win.id, folds)
 end
 
---- The rows of pitch of `win` with its folds, the pitches with a note in
---- `used` (read only when the window has folds), `shown` rows of them on
---- screen, the row of `top` at the top where it can be, and the row of
---- `cursor` (if given) on screen.
-function M.map(win: Window, used: function(): {integer: boolean}, shown: integer, top?: integer, cursor?: integer): Map
-  local folds = M.folds(win)
-  local rows = roll_rows.rows(folds, folds and used() or {})
+--- The pitch map of a window as the kernel last gave it: its serial,
+--- its rows with the row of each pitch, and the pitches with a note.
+local record Read
+  serial: integer
+  rows: roll_rows.Rows
+  used: {integer: boolean}
+end
+local reads: {integer: Read} = {}
+
+--- The pitch map of the window `id` (`paw.api.pitch_map`), read again only
+--- when the kernel built another one.
+local function read(id: integer): Read
+  local known = reads[id]
+  local fresh = api.pitch_map(id, known and known.serial)
+  if not fresh then
+    return known
+  end
+  local rows: roll_rows.Rows = {list = {}, index = {}, gaps = fresh.map.gaps}
+  for i, row in ipairs(fresh.map.rows) do
+    rows.list[i] = {pitch = row.pitch, count = row.count}
+    for pitch = row.pitch - row.count + 1, row.pitch do
+      rows.index[pitch] = i
+    end
+  end
+  local used: {integer: boolean} = {}
+  for _, pitch in ipairs(fresh.map.used) do
+    used[pitch] = true
+  end
+  local out: Read = {serial = fresh.serial, rows = rows, used = used}
+  reads[id] = out
+  return out
+end
+
+--- The pitches with a note in the clips that `win` edits, and with a note
+--- of what they play when its look shows it.
+function M.used(win: Window): {integer: boolean}
+  return read(win and win.id or 0).used
+end
+
+--- The rows of pitch of `win` with its folds (the kernel's pitch map),
+--- `shown` rows of them on screen, the row of `top` at the top where it
+--- can be, and the row of `cursor` (if given) on screen.
+function M.map(win: Window, shown: integer, top?: integer, cursor?: integer): Map
+  local rows = read(win and win.id or 0).rows
   local map: Map = setmetatable({rows = rows, first = 1, shown = math.max(1, shown), per = M.per(win)}, MapMeta)
   local at = cursor and map:near(cursor)
   local first = top and map:near(top) or (at and at - map.shown // 2) or 1

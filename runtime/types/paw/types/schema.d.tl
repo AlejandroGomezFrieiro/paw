@@ -953,6 +953,15 @@ local record schema
     warn: boolean
   end
 
+  record EditedClip
+    id: integer
+    length: number
+    offset: number
+    part: integer
+    shift: integer
+    start: number
+  end
+
   record EventInput
     button: string
     kind: string
@@ -1899,6 +1908,23 @@ local record schema
     top: integer
   end
 
+  record PitchMap
+    clips: {EditedClip}
+    gaps: integer
+    rows: {PitchRow}
+    used: {integer}
+  end
+
+  record PitchMapRead
+    map: PitchMap
+    serial: integer
+  end
+
+  record PitchRow
+    count: integer
+    pitch: integer
+  end
+
   record PlacedBorder
     a: integer
     b: integer
@@ -2684,6 +2710,7 @@ local record schema
     type DiffCount = DiffCount
     type Done = Done
     type EditNotice = EditNotice
+    type EditedClip = EditedClip
     type EventInput = EventInput
     type FieldTest = FieldTest
     type Fold = Fold
@@ -2790,6 +2817,9 @@ local record schema
     type PickOpen = PickOpen
     type PickSet = PickSet
     type PickState = PickState
+    type PitchMap = PitchMap
+    type PitchMapRead = PitchMapRead
+    type PitchRow = PitchRow
     type PlacedBorder = PlacedBorder
     type PlacedNode = PlacedNode
     type PlacedWindow = PlacedWindow

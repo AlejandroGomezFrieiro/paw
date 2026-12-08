@@ -35,7 +35,7 @@ local record M
   roll: function(window: integer): types.RollWindow
   set_roll: function(window: integer, state: types.RollWindow)
   roll_folds: function(window: integer): types.RollFolds
-  set_roll_folds: function(window: integer, folds: types.RollFolds)
+  set_roll_folds: function(window: integer, hidden: types.RollFolds)
   copy_roll: function(from: integer, to: integer)
   forget_roll: function(window: integer)
   mode: function(): types.Mode

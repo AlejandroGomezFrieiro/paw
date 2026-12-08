@@ -1314,6 +1314,19 @@ local record schema
     warn: boolean
   end
 
+  --- A clip that the window edits, on the part `part`: its start in the
+  --- song, its offset in beats from the start of the active clip, its
+  --- length, and the semitones that the top of its stack moves its notes
+  --- (a `transpose`).
+  record EditedClip
+    id: integer
+    length: number
+    offset: number
+    part: integer
+    shift: integer
+    start: number
+  end
+
   --- An event that `input_keys` types, as the terminal sends it: an event
   --- of the mouse, or text pasted (`kind` "paste").
   record EventInput
@@ -2909,6 +2922,33 @@ local record schema
     top: integer
   end
 
+  --- What a window of the roll shows in its rows.
+  record PitchMap
+    --- The clips edited, the active clip first. Empty with no clip open.
+    clips: {EditedClip}
+    --- The gap rows between two rows that show.
+    gaps: integer
+    --- The rows from pitch 127 down. Always one row at least.
+    rows: {PitchRow}
+    --- The pitches with a note in the clips edited, and with a note of
+    --- what they play when the look shows it, from the highest down.
+    used: {integer}
+  end
+
+  --- A pitch map as Lua reads it, with its serial.
+  record PitchMapRead
+    map: PitchMap
+    --- Another serial is another map.
+    serial: integer
+  end
+
+  --- A row of the roll: the pitch `pitch` (`count` 1), or a gap row of
+  --- `count` hidden pitches from `pitch` down.
+  record PitchRow
+    count: integer
+    pitch: integer
+  end
+
   --- A border between two children `a` and `b` of the split `node`: `h` a
   --- rule between windows side by side, which goes down from `(x, y)`, or `v`
   --- the top row of a window under another, which goes right from `(x, y)`.
@@ -4113,6 +4153,7 @@ local record schema
     type DiffCount = DiffCount
     type Done = Done
     type EditNotice = EditNotice
+    type EditedClip = EditedClip
     type EventInput = EventInput
     type FieldTest = FieldTest
     type Fold = Fold
@@ -4219,6 +4260,9 @@ local record schema
     type PickOpen = PickOpen
     type PickSet = PickSet
     type PickState = PickState
+    type PitchMap = PitchMap
+    type PitchMapRead = PitchMapRead
+    type PitchRow = PitchRow
     type PlacedBorder = PlacedBorder
     type PlacedNode = PlacedNode
     type PlacedWindow = PlacedWindow
