@@ -1,6 +1,7 @@
-//! The words of the messages of the edits of the arrange view: an amount
-//! with its unit (`paw.util.amount`), what a delete or a yank took, and
-//! what a paste of pieces did. The kernel and Lua both say them from here.
+//! The words of the messages of the edits of the arrange view and the
+//! piano roll: an amount with its unit (`paw.util.amount`), what a delete
+//! or a yank took, and what a paste of pieces or of notes did. The kernel
+//! and Lua both say them from here.
 
 use serde_json::Value;
 
@@ -62,9 +63,15 @@ pub(crate) fn parts_words(names: &[&str]) -> String {
     }
 }
 
+/// A count of notes: "1 note", "3 notes".
+pub(crate) fn notes_words(count: usize) -> String {
+    if count == 1 { "1 note".to_owned() } else { format!("{count} notes") }
+}
+
 /// What a delete or a yank that took the register value `value` says,
-/// with its verb: "deleted 4 beats", "yanked part Bass". None for a value
-/// of another kind: a selection of pieces names its members in Lua.
+/// with its verb: "deleted 4 beats", "yanked part Bass", "yanked 3 notes".
+/// None for a value of another kind: a selection of pieces names its
+/// members in Lua.
 pub(crate) fn taken(verb: &str, value: &Value) -> Option<String> {
     match value.get("kind").and_then(Value::as_str)? {
         "range" => Some(format!("{verb} {}", amount(value.get("length").and_then(Value::as_f64).unwrap_or(0.0), "beat"))),
@@ -73,6 +80,7 @@ pub(crate) fn taken(verb: &str, value: &Value) -> Option<String> {
             let names: Vec<&str> = parts.iter().map(|part| part.get("name").and_then(Value::as_str).unwrap_or_default()).collect();
             Some(format!("{verb} {}", parts_words(&names)))
         }
+        "notes" => Some(format!("{verb} {}", notes_words(value.get("notes").and_then(Value::as_array).map_or(0, Vec::len)))),
         _ => None,
     }
 }

@@ -2,22 +2,28 @@
 //! its windows (`crate::view_state::RollWindow`), which
 //! `paw.views.pianoroll` reads and writes through `paw.view_state`, and
 //! the pitch map of each window (`crate::rows::pitch`), which
-//! `paw.roll_window` and the motions of the roll read.
+//! `paw.roll_window` and the motions of the roll read, and the cut and the
+//! paste of notes (`crate::session::roll_notes`), which `paw.edit.roll`
+//! calls.
 
 use std::rc::Rc;
 
+use mlua::{Lua, LuaSerdeExt};
 use schemars::JsonSchema;
 use serde::Serialize;
+use serde_json::Value;
 
 use crate::keymap::{Done, Mode, Native, RollMotion};
 use crate::rows::pitch::{PitchInputs, PitchMap, PitchRead};
 use crate::session::notes::NoteRange;
-use crate::session::{ContextAsk, RollContext};
+use crate::model::Note;
+use crate::session::{Chosen, ChosenNotes, ContextAsk, Edited, Held, NoteRegion, NoteSpot, RollClip, RollContext, RollPasteSpot};
 use crate::view_state::{RollWindow, WindowId, beat_of};
 
 use super::Shared;
-use super::LuaResult;
-use super::typed::{Data, Many};
+use super::{LuaResult, to_lua};
+use super::arrange::NoticeOut;
+use super::typed::{Data, Many, Raw};
 
 /// The pitch map of the window `window` of the roll in the seat whose turn
 /// it is, built again when its inputs changed since the last read.
@@ -89,7 +95,107 @@ pub(crate) struct PitchMapRead {
     map: PitchMap,
 }
 
+/// What a paste of notes did: the beat where the pasted stretch ends (nil
+/// when nothing was pasted), the count of notes pasted and what it says;
+/// or `refused`, why a clip refused it.
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "RollPut")]
+struct PutOut {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    finish: Option<f64>,
+    pasted: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    said: Option<NoticeOut>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    refused: Option<String>,
+}
+
+/// What `p` or `P` in the roll did: its messages in order and the beat
+/// that the cursor goes to; or `refused`, why a clip refused it.
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "RollPasted")]
+struct PastedOut {
+    said: Vec<NoticeOut>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    beat: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    refused: Option<String>,
+}
+
+/// A register value that Lua gives, as a paste of notes reads it.
+fn held(lua: &Lua, value: Raw) -> mlua::Result<Held> {
+    let value: Option<Value> = lua.from_value(value.0)?;
+    Held::of(value.as_ref()).lua()
+}
+
+/// The chosen notes that Lua gives, if any.
+fn chosen(list: Option<Data<Vec<ChosenNotes>>>) -> Option<Chosen> {
+    list.map(|list| Chosen::of(&list.0))
+}
+
 functions! {
+    /// The notes of the clip `clip` that the region `region` of the roll
+    /// holds, at the pitches that the roll shows, and the place of each
+    /// among the notes of the clip (from 1). With `only`, only those
+    /// notes. A note belongs to the region it starts in.
+    fn roll_notes(_, sh, clip: Data<RollClip>, region: Data<NoteRegion>, only: Option<Data<Vec<ChosenNotes>>>) -> Many<(Vec<Note>, Vec<usize>)> {
+        let shown = sh.session.borrow().roll_notes(&clip.0, region.0, chosen(only).as_ref()).lua()?;
+        Ok(Many(shown.into_iter().map(|shown| (shown.note, shown.place + 1)).unzip()))
+    }
+    /// The notes of the region `region` of the clips `clips` as a register
+    /// value: `{ kind = "notes", shape, top, length, notes }`. Each note
+    /// keeps its own controller moves (`controls`, each from the note's
+    /// start), and names its clip (`clip`) when there are several clips.
+    /// With `only`, only those notes.
+    /// @type function(clips: {types.RollClip}, region: types.NoteRegion, only?: {types.ChosenNotes}): types.Meta
+    fn roll_yank(lua, sh, clips: Data<Vec<RollClip>>, region: Data<NoteRegion>, only: Option<Data<Vec<ChosenNotes>>>) -> Raw {
+        let value = sh.session.borrow().roll_yank(&clips.0, region.0, chosen(only).as_ref()).lua()?;
+        to_lua(lua, &value).map(Raw)
+    }
+    /// Take the notes of the region `region` out of the clips `clips`, and
+    /// give them as a register value, as `roll_yank` does. Nothing changes
+    /// when a clip that holds some of them refuses an edit: then it gives
+    /// nil and the reason.
+    /// @type function(clips: {types.RollClip}, region: types.NoteRegion, only?: {types.ChosenNotes}): types.Meta, string
+    fn roll_delete(lua, sh, clips: Data<Vec<RollClip>>, region: Data<NoteRegion>, only: Option<Data<Vec<ChosenNotes>>>) -> Many<(Raw, Option<String>)> {
+        match sh.session.borrow_mut().roll_delete(&clips.0, region.0, chosen(only).as_ref()).lua()? {
+            Edited::Done(value) => Ok(Many((Raw(to_lua(lua, &value)?), None))),
+            Edited::Refused(refusal) => Ok(Many((Raw(mlua::Value::Nil), Some(refusal)))),
+        }
+    }
+    /// Put the register value `value` into the clips `clips` at pitch
+    /// `pitch` and beat `beat` of the first clip. Notes yanked from one of
+    /// the clips go back into it, the others into the clip `into`. A clip
+    /// grows in whole steps of `step` beats.
+    /// @type function(clips: {types.RollClip}, value: types.Meta, pitch: integer, beat: number, into?: integer, step: number): types.RollPut
+    fn roll_put(lua, sh, clips: Data<Vec<RollClip>>, value: Raw, pitch: i32, beat: f64, into: Option<crate::model::Id>, step: f64) -> PutOut {
+        let held = held(lua, value)?;
+        let put = sh.session.borrow_mut().roll_put(&clips.0, &held, NoteSpot { pitch, beat }, into, step).lua()?;
+        Ok(match put {
+            Edited::Done(put) => PutOut { finish: put.finish, pasted: put.pasted, said: Some(put.said.into()), refused: None },
+            Edited::Refused(refusal) => PutOut { finish: None, pasted: 0, said: None, refused: Some(refusal) },
+        })
+    }
+    /// Paste the register value `value` `count` times in the roll whose
+    /// cursor and clips `spot` gives: after the note under the cursor, at
+    /// the cursor with `before`, or after the last paste of the seat when
+    /// nothing changed since (`p` and `P`).
+    /// @type function(value: types.Meta, before: boolean, count: integer, spot: types.RollPasteSpot): types.RollPasted
+    fn roll_paste(lua, sh, value: Raw, before: Option<bool>, count: Option<u32>, spot: Data<RollPasteSpot>) -> PastedOut {
+        let held = held(lua, value)?;
+        let seat = sh.view_state.borrow().seat();
+        let last = sh.keymap.borrow().seats.last_paste(seat);
+        let pasted = sh.session.borrow_mut().roll_paste(&held, before.unwrap_or(false), count.unwrap_or(1), &spot.0, last).lua()?;
+        Ok(match pasted {
+            Edited::Done(pasted) => {
+                if pasted.last.is_some() {
+                    sh.keymap.borrow_mut().seats.pasted(seat, pasted.last);
+                }
+                PastedOut { said: pasted.said.into_iter().map(NoticeOut::from).collect(), beat: pasted.beat, refused: None }
+            }
+            Edited::Refused(refusal) => PastedOut { said: Vec::new(), beat: None, refused: Some(refusal) },
+        })
+    }
     /// The view state of the window `window` of the piano roll in the
     /// seat: `clip` (the active clip), `edited` (the clips edited with
     /// it), `pitch`, `tick` and `want` of the cursor, `scroll` (the beat
