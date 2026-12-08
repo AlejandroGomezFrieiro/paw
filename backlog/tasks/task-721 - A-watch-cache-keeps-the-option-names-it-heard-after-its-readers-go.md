@@ -1,9 +1,10 @@
 ---
 id: TASK-721
 title: A watch cache keeps the option names it heard after its readers go
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-08T17:47:00Z'
+updated_date: '2026-12-08T21:25:00Z'
 labels:
   - agent:worker
 milestone: m-23

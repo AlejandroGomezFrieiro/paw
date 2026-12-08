@@ -324,6 +324,11 @@ end
 
 M.touches = 0
 
+local function push_pending()
+  pending = nil
+  push_all()
+end
+
 --- After each turn of the kernel: push now what its input or its edits
 --- changed, at most once in 8 ms.
 function M.turn()
@@ -339,7 +344,7 @@ function M.turn()
   if wait <= 0 then
     return push_all()
   end
-  pending = paw.defer(function() pending = nil; push_all() end, wait)
+  pending = paw.defer(push_pending, wait)
 end
 
 M.methods["frontend.watch"] = function(client: integer, opts: WatchOptions): boolean

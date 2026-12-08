@@ -1,9 +1,10 @@
 ---
 id: TASK-715
 title: The cursor on a lane row of the arrange view shows no caret
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-08T11:05:00Z'
+updated_date: '2026-12-08T21:59:00Z'
 labels:
   - agent:worker
 milestone: m-23

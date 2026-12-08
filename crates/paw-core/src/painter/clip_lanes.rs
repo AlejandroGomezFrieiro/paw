@@ -91,6 +91,7 @@ fn lane_box(clip: &Clip, timeline: &Timeline, label: String, groups: (String, St
         cut_in,
         cut_out,
         content,
+        frame: false,
     })
 }
 
