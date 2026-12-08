@@ -3,10 +3,10 @@ id: TASK-663
 title: >-
   The Rust end of a turn: scenes and frontend.state sent from Rust, and
   K.close_turn called only when Lua has work
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-06T14:01:00Z'
-updated_date: '2026-12-07T05:57:00Z'
+updated_date: '2026-12-08T14:34:00Z'
 labels:
   - agent:builder
 milestone: m-23
