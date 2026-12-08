@@ -35,6 +35,9 @@ impl Shape {
     /// its window. None outside normal mode while the window folds time or
     /// has a closed block: visual mode there runs in Lua.
     fn of(sh: &Shared, native: Native) -> Option<Self> {
+        if native.roll.is_some() {
+            return None;
+        }
         let map = super::rows::row_map(sh, native.window);
         let normal = sh.view_state.borrow().mode() == Mode::Normal;
         (normal || !map.folds_time()).then_some(Self { native, map })
@@ -166,6 +169,10 @@ fn act(sh: &Shared, action: Action, count: Option<u32>, shape: &Shape, jump: boo
 pub(crate) fn run_action(sh: &Shared, action: Action, jump: bool) -> bool {
     let seat = sh.view_state.borrow().seat();
     let count = sh.keymap.borrow().seats.typing(seat).and_then(|typing| typing.count);
+    if let Action::Roll(motion) = action {
+        let native = sh.keymap.borrow().seats.native(seat).cloned();
+        return native.is_some_and(|native| super::roll::run(sh, motion, count, &native));
+    }
     shape(sh, seat).is_some_and(|shape| act(sh, action, count, &shape, jump))
 }
 
@@ -439,7 +446,10 @@ functions! {
     /// `visual` runs in Lua, which tells `mode.changed` at once.
     fn action_run(_, sh, name: String, count: Option<u32>, native: Option<Data<Native>>) -> bool {
         let action = Action::named(&name).filter(|action| !matches!(action, Action::Visual { .. }));
-        let shape = native.and_then(|native| Shape::of(&sh, native.0));
-        Ok(action.zip(shape).is_some_and(|(action, shape)| act(&sh, action, count, &shape, false)))
+        Ok(match (action, native) {
+            (Some(Action::Roll(motion)), Some(native)) => super::roll::run(&sh, motion, count, &native.0),
+            (Some(action), Some(native)) => Shape::of(&sh, native.0).is_some_and(|shape| act(&sh, action, count, &shape, false)),
+            _ => false,
+        })
     }
 }

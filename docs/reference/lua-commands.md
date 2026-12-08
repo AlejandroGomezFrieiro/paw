@@ -127,13 +127,15 @@ When more than one mapping has the typed keys, paw picks one in this order:
 
 `paw.action.run(name, count)` runs a built-in action of paw by the name of its command, such as `cursor.down`. The built-in actions are `cursor.down`, `cursor.up`, `cursor.first_part`, `cursor.last_part`, `cursor.next_clip`, `cursor.prev_clip`, `jump.back`, `jump.forward`, `scroll by=N` and `zoom by=N`. `jump.back` and `jump.forward` are the commands of `<C-o>` and `<C-i>`, and they run in Lua when the place that they go to is in another scope or another view. `scroll by=N` scrolls the arrange view N bars later, or earlier when N is negative, and it is the command of `zl` and `zh`. `zoom by=N` multiplies the columns of a beat by N, and it is the command of `zi` and `zo`.
 
+In the piano roll, the built-in actions are `roll.down` and `roll.up` (`j` and `k`, a row down or up, where a gap row of folded rows is one row), `roll.left` and `roll.right` (`h` and `l`, a line of the note grid), and `roll.octave_down` and `roll.octave_up` (`J` and `K`, or `Ctrl-d` and `Ctrl-u`). A move to a new pitch plays it.
+
 A key that you map to the name of one of these commands, as in `paw.keymap.set("<C-n>", "cursor.down")`, runs in the kernel with no Lua when all of these are true:
 
-- The arrange view has the keyboard, in any window.
+- The arrange view has the keyboard, in any window. Or the piano roll has it, in normal mode, with a clip open and no scope in its window.
 - No bound of time is set. Closed groups, closed folds of parts, closed folds of time, closed blocks, open lanes and parts open in place under their return row are fine. While a fold of time or a block is closed in the window, the moves still run in the kernel, but `jump.back`, `jump.forward` and `scroll by=N` run in Lua.
 - No other key waits in Lua.
 
-Else the key runs in Lua, as before. A key that you map to a function always runs in Lua, also when the function calls `paw.action.run`.
+In the piano roll, only its own built-in actions run in the kernel, and a count of `h` or `l` that goes past 32 lines of the grid runs in Lua. Else the key runs in Lua, as before. A key that you map to a function always runs in Lua, also when the function calls `paw.action.run`.
 
 ### Operators and text objects
 

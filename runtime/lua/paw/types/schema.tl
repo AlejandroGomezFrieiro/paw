@@ -2189,6 +2189,9 @@ local record schema
     --- `paw.opt.ripple`: a stretch of time that goes or comes pushes what
     --- follows along.
     ripple: boolean
+    --- The view is the piano roll: the kernel runs only its motions, and
+    --- gives each other key of a binding to Lua.
+    roll: RollNative
     --- The scopes of the bindings, from the most specific (`paw.keymap.scopes`).
     scopes: {string}
     --- The name of the view: its jump list takes the jumps of the
@@ -3264,6 +3267,20 @@ local record schema
     mode: PitchFoldMode
   end
 
+  --- What the kernel needs of a window of the piano roll for its motions,
+  --- beside its pitch map: what only Lua knows.
+  record RollNative
+    --- No line of the grid comes before the first of `lines`.
+    first: boolean
+    --- No line of the grid comes after the last of `lines`.
+    last: boolean
+    --- The lines of the note grid of the window near its cursor, in ticks
+    --- of the song, in order.
+    lines: {integer}
+    --- The velocity of a pitch that sounds (`paw.opt.velocity`).
+    velocity: number
+  end
+
   --- The view state of one window of the piano roll. It is no undo step.
   record RollWindow
     --- The active clip: new notes go into it, and the beats of the roll
@@ -4285,6 +4302,7 @@ local record schema
     type RenderBaked = RenderBaked
     type Rendered = Rendered
     type RollFolds = RollFolds
+    type RollNative = RollNative
     type RollWindow = RollWindow
     type RowMap = RowMap
     type RowMapRead = RowMapRead

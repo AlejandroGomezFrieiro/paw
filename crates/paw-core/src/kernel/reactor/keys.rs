@@ -311,7 +311,7 @@ impl Reactor<'_> {
         let loaded: Table = self.lua.globals().get::<Table>("package")?.get("loaded")?;
         let redraw: Function = loaded.get::<Table>("paw.api")?.get("ui_redraw")?;
         let func = Rc::new(self.lua.create_registry_value(redraw)?);
-        api::start_timer(self.shared, ms, func);
+        api::start_timer(self.shared, ms, api::Fire::Lua(func));
         Ok(())
     }
 }

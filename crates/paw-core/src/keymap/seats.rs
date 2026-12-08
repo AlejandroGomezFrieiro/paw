@@ -53,6 +53,10 @@ pub(crate) struct Native {
     /// region with no length, in beats.
     #[serde(default)]
     pub clip_length: f64,
+    /// The view is the piano roll: the kernel runs only its motions, and
+    /// gives each other key of a binding to Lua.
+    #[serde(default)]
+    pub roll: Option<super::RollNative>,
 }
 
 /// An operator that waits for its motion or text object: the mode `o`.
@@ -358,7 +362,7 @@ fn step(typing: &mut Typing, native: &Native, bindings: &Bindings, typed: Key) -
             return Fed::Waits { hint: start_hint(typing, now, native.hint_delay), draws_all };
         }
         if key == "\"" {
-            if typing.operator.is_some() || typing.register.is_some() {
+            if typing.operator.is_some() || typing.register.is_some() || native.roll.is_some() {
                 return Fed::Lua;
             }
             typing.naming_register = true;
@@ -373,6 +377,10 @@ fn step(typing: &mut Typing, native: &Native, bindings: &Bindings, typed: Key) -
     typing.joined.push_str(key);
     let found = bindings.lookup(mode, &native.scopes, &typing.joined);
     let fed = match (found.exact, found.longer) {
+        (Some(binding), false) if native.roll.is_some() => match binding.action() {
+            Some(action @ Action::Roll(_)) if mode != Mode::Operator => Fed::Runs { action, binding: Rc::clone(binding) },
+            _ => Fed::Lua,
+        },
         (Some(binding), false) if mode == Mode::Operator => {
             typing.operator.as_ref().map_or(Fed::Lua, |operator| target(&operator.binding, binding))
         }

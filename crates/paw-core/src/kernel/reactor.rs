@@ -215,7 +215,15 @@ impl<'a> Reactor<'a> {
     fn fire_timers(&self, now: ScheduleTime) {
         api::release_held_timers(self.shared, self.lua, now);
         for timer in api::due_timers(self.shared, now) {
-            let func = self.lua.registry_value::<Function>(&timer.func);
+            let func = match &timer.fire {
+                api::Fire::Lua(func) => self.lua.registry_value::<Function>(func),
+                &api::Fire::NoteOff { part, pitch } => {
+                    if let Err(err) = self.shared.session.borrow_mut().live_note_off(part, pitch) {
+                        tracing::debug!("the note off of an audition: {err:#}");
+                    }
+                    continue;
+                }
+            };
             match func.and_then(|func| api::try_call_kernel::<()>(self.lua, self.shared, Entry::Timer, func)) {
                 Ok(None) => api::hold_timer(self.shared, timer),
                 Ok(Some(())) => {}

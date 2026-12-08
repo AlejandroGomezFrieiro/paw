@@ -607,7 +607,7 @@ test("the keys of visual mode select through the kernel what they select through
         eq(calls.key, #paw.keymap.parse(keys), keys .. ": a listener of key.pre gives each key to Lua")
       end
       eq(visual_left(), want, keys .. " " .. run[1])
-      T.input("<Esc>")
+      T.input("<Esc><Esc>")
     end
   end
 end)
@@ -888,7 +888,7 @@ test("an operator that waits in the kernel shows as pending", function()
   T.input("2d")
   eq({ paw.keymap.shown_mode(), paw.keymap.pending() }, { "o", "2d" }, "the mode and the keys that wait")
   eq(T.screen():find("PENDING", 1, true) ~= nil, true, "the status line says PENDING")
-  T.input("<Esc>")
+  T.input("<Esc><Esc>")
   eq({ paw.keymap.shown_mode(), #paw.parts() }, { "n", 3 }, "Esc dropped the operator")
 end)
 
@@ -1024,5 +1024,68 @@ test("a key that a full Lua heap refuses runs no Lua", function()
     { ran = ran, heard = heard, refused = calls.refused > 0, held = #held > 0 },
     { ran = 0, heard = 0, refused = true, held = true },
     "no call into Lua but the free ones (the seat), and the key arrived"
+  )
+end)
+
+--- A song with the clip `riff` (C5 at 0, C3 at 1, four beats from beat
+--- 4) open in the piano roll with each row open, after its first frame.
+--- Gives the roll.
+local function roll_on_riff()
+  T.start({
+    parts = {
+      {
+        name = "Keys",
+        clips = {
+          {
+            name = "riff",
+            start = 4,
+            length = 4,
+            notes = { { pitch = 72, start = 0, length = 1 }, { pitch = 48, start = 1, length = 1 } },
+          },
+        },
+      },
+    },
+  })
+  paw.opt.note_grid = "1/4"
+  T.keys(":e roll://riff<CR>")
+  T.input("<Esc><Esc>")
+  local RW = require("paw.roll_window")
+  RW.set_folds(RW.window(), nil)
+  local roll = paw.ui.views:get("pianoroll")
+  local start = 4 * paw.timegrid.TPQ
+  roll.pitch, roll.tick, roll.want = 60, start, start
+  return roll
+end
+
+test("the motions of the piano roll run in the kernel with no call of the key", function()
+  local TPQ = paw.timegrid.TPQ
+  for _, case in ipairs({
+    { "j", 59, 4, 0 },
+    { "3k", 63, 4, 0 },
+    { "ll", 60, 6, 0 },
+    { "llh", 60, 5, 0 },
+    { "9l", 60, 8, 0, what = "it stops at the end of the clips" },
+    { "<C-d>", 48, 4, 0 },
+    { "j", 48, 4, 0, folded = 72, what = "over the folds, to the next row that shows" },
+    { "vj", 59, 4, 2, what = "visual mode is Lua's" },
+  }) do
+    local roll = roll_on_riff()
+    if case.folded then
+      local RW = require("paw.roll_window")
+      RW.set_folds(RW.window(), require("paw.roll_rows").close_all({ [72] = true, [48] = true }))
+      roll.pitch = case.folded
+    end
+    local calls = T.input(case[1])
+    eq({ roll.pitch, roll.tick / TPQ, calls.key }, { case[2], case[3], case[4] }, case.what or case[1])
+  end
+end)
+
+test("a burst of motions in one turn of the piano roll moves as each key does", function()
+  local roll = roll_on_riff()
+  local calls = T.input("jjjl", { one_turn = true })
+  eq(
+    { roll.pitch, roll.tick / paw.timegrid.TPQ, calls.key, calls.rows_built },
+    { 57, 5, 0, 0 },
+    "three rows and a line"
   )
 end)

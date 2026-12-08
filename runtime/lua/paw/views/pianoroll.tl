@@ -25,6 +25,7 @@ local lanes = require("paw.editor.lanes")
 local editor = require("paw.editor")
 local timegrid = require("paw.timegrid")
 local motion = require("paw.motion")
+local native = require("paw.keymap.native")
 local note_data = require("paw.note_data")
 local type clip_moves = require("paw.clip_moves")
 local type types = require("paw.types")
@@ -40,6 +41,7 @@ local type KeymapModule = require("paw.keymap")
 local type LayoutModule = require("paw.layout")
 local type MouseModule = require("paw.mouse")
 local type RulerModule = require("paw.ruler")
+local type ScopeModule = require("paw.scope")
 local ruler = require("paw.ruler")
 local marks = require("paw.extmarks")
 local type PluginsModule = require("paw.plugins")
@@ -458,6 +460,7 @@ local record RollDraw
 end
 local record Paw is partial.Paw
   ruler: RulerModule
+  scope: ScopeModule
   ui: UiModule
   cursor: CursorModule
   draw: DrawModule
@@ -2024,6 +2027,51 @@ function view:move_row(drow: integer)
     self:audition()
   end
 end
+
+--- The lines of the note grid that the kernel gets on each side of the
+--- cursor: `h` and `l` with a larger count go to Lua.
+local NATIVE_LINES = 32
+
+--- What the kernel needs of the focused window of the roll to run its
+--- motions (paw/keymap/native.tl): nil while a float, a hover or a grab
+--- is on, out of normal mode, with no clip open, or in a window with a
+--- scope, whose clips and time Lua alone knows.
+local function native_roll(): types.RollNative
+  local ui = paw.ui
+  if ui.focused ~= "pianoroll" or ui.float or ui.hovered or ui.grabber or paw.keymap.mode ~= "n" then
+    return nil
+  end
+  local win = roll_window.window()
+  if not (win and view.clip_id) or #paw.scope.levels(win) > 0 then
+    return nil
+  end
+  local g = view:time_grid()
+  local lines: {integer} = {}
+  local first, last = false, false
+  local t = view.tick
+  for _ = 1, NATIVE_LINES do
+    local to = g:prev(t)
+    if to == t then
+      first = true
+      break
+    end
+    table.insert(lines, 1, to)
+    t = to
+  end
+  t = view.tick
+  for _ = 1, NATIVE_LINES do
+    local to = g:next(t)
+    if to == t then
+      last = true
+      break
+    end
+    lines[#lines + 1] = to
+    t = to
+  end
+  return {lines = lines, first = first, last = last, velocity = opt.velocity}
+end
+native.roll = native_roll
+native.roll_window = function(): integer return roll_window.window().id end
 
 --- Fold the rows of pitch of the window (paw/roll_rows.tl), or fit them
 --- and the time to the notes: `how` is "fit" (`zx`, with the time),

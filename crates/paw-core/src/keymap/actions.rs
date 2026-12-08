@@ -5,6 +5,7 @@
 //! runtime/lua/paw/defaults does, over the rows of the row map of the
 //! window ([`RowMap`]).
 
+use super::roll::RollMotion;
 use crate::model::{Id, Project};
 use crate::rows::{Row, RowKind, RowMap};
 use crate::view_state::{Cursor, GrowShape, beat_of, tick_of};
@@ -39,6 +40,8 @@ pub(crate) enum Action {
     /// range of this shape at the cursor, or give the range that grows
     /// this shape, or stop visual mode when the range has it already.
     Visual { shape: GrowShape },
+    /// A motion of the piano roll (`super::roll`).
+    Roll(RollMotion),
 }
 
 /// The rows that a motion moves over: those of the row map of the
@@ -90,7 +93,7 @@ impl Action {
             "cursor.prev_clip" => Self::PrevClip,
             "jump.back" => Self::JumpBack,
             "jump.forward" => Self::JumpForward,
-            _ => return None,
+            _ => return RollMotion::plain(name).map(Self::Roll),
         })
     }
 
@@ -134,7 +137,7 @@ impl Action {
                     place_tick(&mut at, to, map);
                 }
             }
-            Self::JumpBack | Self::JumpForward | Self::Scroll { .. } | Self::Zoom { .. } | Self::Visual { .. } => return None,
+            Self::JumpBack | Self::JumpForward | Self::Scroll { .. } | Self::Zoom { .. } | Self::Visual { .. } | Self::Roll(_) => return None,
         }
         Some(Moved { cursor: at })
     }

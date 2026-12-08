@@ -65,7 +65,6 @@ pub(crate) struct PitchMap {
     index: Vec<Option<u16>>,
 }
 
-#[cfg_attr(not(test), expect(dead_code, reason = "the motions of the roll in the kernel read it"))]
 impl PitchMap {
     /// The place in `rows` of the row that shows `pitch`: its own row, the
     /// gap row that holds it, else the row of the nearest pitch that shows.

@@ -1467,6 +1467,7 @@ local record schema
     clip_length: number
     hint_delay: number
     ripple: boolean
+    roll: RollNative
     scopes: {string}
     view: string
     wait_draws_all: boolean
@@ -2108,6 +2109,13 @@ local record schema
   record RollFolds
     hidden: {integer}
     mode: PitchFoldMode
+  end
+
+  record RollNative
+    first: boolean
+    last: boolean
+    lines: {integer}
+    velocity: number
   end
 
   record RollWindow
@@ -2842,6 +2850,7 @@ local record schema
     type RenderBaked = RenderBaked
     type Rendered = Rendered
     type RollFolds = RollFolds
+    type RollNative = RollNative
     type RollWindow = RollWindow
     type RowMap = RowMap
     type RowMapRead = RowMapRead

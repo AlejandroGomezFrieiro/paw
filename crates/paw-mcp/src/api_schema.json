@@ -6113,6 +6113,18 @@
         "description": "`paw.opt.ripple`: a stretch of time that goes or comes pushes what\nfollows along.",
         "type": "boolean"
       },
+      "roll": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/RollNative"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "The view is the piano roll: the kernel runs only its motions, and\ngives each other key of a binding to Lua."
+      },
       "scopes": {
         "description": "The scopes of the bindings, from the most specific (`paw.keymap.scopes`).",
         "items": {
@@ -10091,6 +10103,39 @@
     "required": [
       "mode",
       "hidden"
+    ],
+    "type": "object"
+  },
+  "RollNative": {
+    "description": "What the kernel needs of a window of the piano roll for its motions,\nbeside its pitch map: what only Lua knows.",
+    "properties": {
+      "first": {
+        "description": "No line of the grid comes before the first of `lines`.",
+        "type": "boolean"
+      },
+      "last": {
+        "description": "No line of the grid comes after the last of `lines`.",
+        "type": "boolean"
+      },
+      "lines": {
+        "description": "The lines of the note grid of the window near its cursor, in ticks\nof the song, in order.",
+        "items": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "type": "array"
+      },
+      "velocity": {
+        "description": "The velocity of a pitch that sounds (`paw.opt.velocity`).",
+        "format": "double",
+        "type": "number"
+      }
+    },
+    "required": [
+      "lines",
+      "first",
+      "last",
+      "velocity"
     ],
     "type": "object"
   },
