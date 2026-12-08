@@ -293,7 +293,10 @@ local function to_point(dir, n)
   local id = cursor.lane_id()
   if not id then return end
   local to = motions.object(point_ticks(id), dir, n or 1)
-  if to then cursor.set_tick(to) end
+  if to then
+    cursor.move_tick(to)
+    paw.keymap.screen_moved = true
+  end
 end
 
 command("lane.state", function(ctx)

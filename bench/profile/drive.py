@@ -68,7 +68,8 @@ Options (all optional):
                    user space (the instructions do not change with the
                    load of the machine), and for a key that repeats the
                    median of the times after the first (`counters_warm`);
-                   layers: `perf stat` the thread
+                   scope-keys: the median of each key over the rounds
+                   after the first (`counters_warm`); layers: `perf stat` the thread
                    of the terminal over each key; needs perf
   --alloc          keys and scope: the kB of Lua that the first time of
                    each key allocates (`lua_alloc_kb`), from the count of
@@ -85,6 +86,8 @@ Options (all optional):
                    repeat also gives the time from each key to its first
                    frame (median, min, max)
   --setup LUA      Lua run in the kernel after the start, before measuring
+  --after LUA      scope-keys: Lua run in the kernel in the scope, before
+                   the keys (the parts are in their places by then)
   --budget MS      paw.opt.budget_ms (default 5, 0 is off): each callback
                    that takes longer is named once; keys lists them with
                    the key that ran them ("slow": name, times, last ms),
@@ -984,6 +987,16 @@ def scenario_scope(opts, project):
     paw.quit()
 
 
+# Why the painter of the kernel declined the arrange window at the last
+# frame, or nil when it drew its rows.
+KERNEL_DECLINED = r"""
+for _, win in ipairs(paw.layout.windows(paw.ui.layout)) do
+  local declined = win.view == "arrange" and paw.ui.instance_of(win).kernel_declined
+  if declined then return declined end
+end
+"""
+
+
 def scenario_scope_keys(opts, project):
     """The keys of --keys (as `repeat` takes them), --times rounds, in the
     scope Song › Verse B of `scope`: each key on its own, measured as
@@ -991,20 +1004,30 @@ def scenario_scope_keys(opts, project):
     that takes the change back after it (`:%quantize 1/4\\r,u`)."""
     paw, first = start(opts, project)
     paw.eval(SCOPE_SETUP + '\npaw.keymap.feed("znar")\npaw.keymap.feed(")z")')
+    if opts.after:
+        paw.eval(opts.after)
     paw.screen.wait_quiet(500, 30)
     names = opts.keys.split(",")
     keys = [k.encode().decode("unicode_escape").encode("latin-1") for k in names]
     recs = {name: [] for name in names}
+    warm = {name: [] for name in names}
     named = slow_counts(paw)
-    for _ in range(opts.times):
+    for round_ in range(opts.times):
         for name, k in zip(names, keys):
+            counters = Counters(opts, paw) if opts.counters and round_ > 0 else None
             recs[name].append(measure_key(paw, name, k))
+            if counters:
+                warm[name].append(counters.stop())
     for name in names:
         rec = {"scenario": "scope-keys", "key": name, "times": opts.times,
-               "scope": paw.eval("return paw.scope.breadcrumb()")}
+               "scope": paw.eval("return paw.scope.breadcrumb()"),
+               "kernel_declined": paw.eval(KERNEL_DECLINED)}
         vals = sorted(r["kernel_cpu_ms"] for r in recs[name])
         rec["kernel_cpu_ms"], rec["kernel_cpu_ms_min"], rec["kernel_cpu_ms_max"] = (
             vals[len(vals) // 2], vals[0], vals[-1])
+        if warm[name]:
+            rec["counters_warm"] = {event: sorted(c.get(event, 0) for c in warm[name])[len(warm[name]) // 2]
+                                    for event in warm[name][0]}
         emit(opts, rec)
     if opts.budget:
         emit(opts, {"scenario": "scope-keys", "slow": slow_since(paw, named)})
@@ -1417,6 +1440,7 @@ def parse(argv):
     o.keys = "j,k"
     o.times = 20
     o.setup = None
+    o.after = None
     o.budget = 5
     i = 1
     while i < len(argv):
@@ -1441,6 +1465,7 @@ def parse(argv):
         elif a == "--keys": o.keys = v; i += 1
         elif a == "--times": o.times = int(v); i += 1
         elif a == "--setup": o.setup = v; i += 1
+        elif a == "--after": o.after = v; i += 1
         elif a == "--budget": o.budget = float(v); i += 1
         else:
             sys.exit(f"unknown option {a}\n{__doc__}")

@@ -20,7 +20,7 @@ use crate::model::graph::Role;
 use crate::model::{Clip, ClipContent, Id, Nest, NestId, NestPlay, Part, Project};
 use crate::tempo_api::NestTime;
 use paw_types::TempoMap;
-use crate::view_state::{Fold, OpenRows, ScopeKind, ScopeLevel, SeatId, WindowFolds, WindowId, group_of, parts_of};
+use crate::view_state::{Fold, OpenRows, ScopeKind, ScopeLevel, SeatId, WindowFolds, WindowId, group_folded, group_of, parts_of};
 use crate::view_state::GROUP_DEPTH;
 
 mod folds;
@@ -214,7 +214,7 @@ impl Inputs<'_> {
     }
 
     fn group_closed(&self, group: Id) -> bool {
-        self.folds().iter().any(|fold| fold.kind == ScopeKind::Group && fold.id == Some(group) && fold.closed == Some(true))
+        group_folded(self.folds(), group)
     }
 
     /// Whether a folded group above `part` hides it. Inside the group
