@@ -69,7 +69,6 @@ local record M
   record RenderOptions
     width: integer
     heading_tag: function(block: Block): string
-    pause: function()
   end
 
   width: function(s: string): integer
@@ -79,9 +78,15 @@ local record M
     lines: {Line}
     anchors: {Anchor}
   end
+
+  record Outline
+    headings: {Block}
+    anchors: {Anchor}
+  end
   plain: function(s: string): string
-  parse: function(text: string, pause?: function()): {Block}
+  parse: function(text: string): {Block}
   anchors: function(blocks: {Block}, opts?: M.RenderOptions): {Anchor}
+  outline: function(text: string, opts?: M.RenderOptions): M.Outline
   render: function(blocks: {Block}, opts?: M.RenderOptions): M.Document
 end
 

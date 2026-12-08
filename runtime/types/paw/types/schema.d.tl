@@ -426,6 +426,12 @@ local record schema
     "contains"
   end
 
+  enum TextReading
+    "lines"
+    "joined"
+    "markdown"
+  end
+
   enum Timebase
     "time"
     "beats"
@@ -2584,6 +2590,25 @@ local record schema
     truth: boolean
   end
 
+  record TextFound
+    col: integer
+    line: integer
+    place: integer
+    text: string
+  end
+
+  record TextPlace
+    path: string
+    text: string
+  end
+
+  record TextQuery
+    each: boolean
+    fold: boolean
+    read: TextReading
+    words: string
+  end
+
   record TimeFold
     cells: integer
     fold: integer
@@ -2847,6 +2872,7 @@ local record schema
     type TakeFreshness = TakeFreshness
     type TestField = TestField
     type TestOp = TestOp
+    type TextReading = TextReading
     type Timebase = Timebase
     type Undo = Undo
     type Unit = Unit
@@ -3100,6 +3126,9 @@ local record schema
     type TapView = TapView
     type TempoChange = TempoChange
     type TestValue = TestValue
+    type TextFound = TextFound
+    type TextPlace = TextPlace
+    type TextQuery = TextQuery
     type TimeFold = TimeFold
     type Transport = Transport
     type TransportChanges = TransportChanges

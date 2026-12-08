@@ -1449,6 +1449,7 @@ local record contracts
     seconds: {number}
     line: integer
     col: integer
+    text: string
   end
 
   record Location

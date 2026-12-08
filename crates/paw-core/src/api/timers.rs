@@ -228,7 +228,7 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
 
         // Start a timer: `func` runs after `ms` milliseconds, and again
         // each `ms` when `repeat` is true. An `idle` timer is idle work (the
-        // index of help): when it is due, a wait of a test
+        // collector): when it is due, a wait of a test
         // (`settle`) does not wait for it, and `pending().quiet` holds.
         // @return integer
         // @param func function()

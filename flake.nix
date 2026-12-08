@@ -280,6 +280,10 @@
           cp -r extensions examples config runtime tlconfig.lua $out/share/paw/
           mkdir -p $out/share/paw/runtime/meta
           cp ${apidocProducts pkgs}/paw.lua $out/share/paw/runtime/meta/
+          # The outlines of the help pages that the package ships
+          # (tools/help-index.lua), so that the first `:help` scans none.
+          ${pawScratch}
+          (cd $out/share/paw && PAW_HOME=$out/share/paw ${programs}/bin/paw --clean --no-plugins -l ${./tools/help-index.lua} runtime/help-index.json)
           # `PAW_HOME` is where `paw doctor` finds its script. ffmpeg is
           # there for MP3, Ogg and Opus export (no codec is linked into the
           # program); it goes last on the PATH, so that the user's own wins.
