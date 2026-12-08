@@ -960,6 +960,7 @@ local record schema
 
   record Done
     edited: AutoPlace
+    edited_cell: {number, number}
     insert: integer
     message: Said
     moved: boolean
@@ -2241,6 +2242,7 @@ local record schema
   end
 
   record RollNative
+    custom_refusal: boolean
     grid: RollGrid
     velocity: number
   end

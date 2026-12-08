@@ -160,8 +160,9 @@ function M.jump(n: integer)
 end
 
 --- Remember where the cursor is after a command that edited the project,
---- or the place `at` where a command of the kernel left it.
-function M.push_change(at?: types.AutoPlace)
+--- or the place where a command of the kernel left it: `at` in a view of
+--- parts, `cell` (`{ row, col }`) in a view whose grid gives cells.
+function M.push_change(at?: types.AutoPlace, cell?: {number})
   local g = M.grid()
   if not g then
     return
@@ -169,7 +170,15 @@ function M.push_change(at?: types.AutoPlace)
   local list = changes[paw.ui.focused] or {}
   changes[paw.ui.focused] = list
   list.at = nil
-  append(list, at and {beat = at.beat, part = at.part} as Place or position(g))
+  local here: Place
+  if at then
+    here = {beat = at.beat, part = at.part}
+  elseif cell then
+    here = {cell[1], cell[2]}
+  else
+    here = position(g)
+  end
+  append(list, here)
 end
 
 --- Go to where an earlier edit happened (`n` back, a negative `n` forward

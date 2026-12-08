@@ -3100,6 +3100,25 @@
         ],
         "description": "Where the command changed the project: the part and the beat."
       },
+      "edited_cell": {
+        "description": "Where the command changed the notes of a piano roll: the pitch and\nthe beat from the start of its active clip, as its grid gives a\nplace (`{ row, col }`).",
+        "maxItems": 2,
+        "minItems": 2,
+        "prefixItems": [
+          {
+            "format": "double",
+            "type": "number"
+          },
+          {
+            "format": "double",
+            "type": "number"
+          }
+        ],
+        "type": [
+          "array",
+          "null"
+        ]
+      },
       "insert": {
         "description": "A new MIDI clip that the operator `c` made: Lua opens it in the\neditor of its kind (`paw.editor.open`) in insert mode.",
         "format": "uint64",
@@ -6310,7 +6329,7 @@
           }
         ],
         "default": null,
-        "description": "The view is the piano roll: the kernel runs only its motions, and\ngives each other key of a binding to Lua."
+        "description": "The view is the piano roll: the kernel runs its motions and the\noperators `d` and `y` with the motions of the roll, and gives each\nother key of a binding to Lua."
       },
       "scopes": {
         "description": "The scopes of the bindings, from the most specific (`paw.keymap.scopes`).",
@@ -10707,6 +10726,11 @@
   "RollNative": {
     "description": "What the kernel needs of a window of the piano roll for its motions,\nbeside its pitch map: what only Lua knows.",
     "properties": {
+      "custom_refusal": {
+        "default": false,
+        "description": "An extension gives the refusal of a clip (`paw.roll_clips.refusal`):\nthe kernel gives each delete to Lua, which asks it.",
+        "type": "boolean"
+      },
       "grid": {
         "anyOf": [
           {
