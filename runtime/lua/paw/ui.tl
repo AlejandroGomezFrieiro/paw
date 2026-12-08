@@ -2024,6 +2024,7 @@ end
 function M.recolour()
   truecolor = paw.draw.truecolor()
   for name, def in pairs(defined) do set(name, def) end
+  paw.draw.send_palette()
   api.ui_redraw()
 end
 

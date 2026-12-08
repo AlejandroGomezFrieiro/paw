@@ -51,6 +51,9 @@ pub(crate) struct Screen {
     /// The heads of the rows of the arrange view that the kernel drew
     /// (`crate::painter`). A change of a highlight forgets them.
     pub painter: RefCell<RowPainter>,
+    /// The shades of the colors of the parts that the kernel made
+    /// (`crate::painter::hue`).
+    pub hues: RefCell<crate::painter::Hues>,
     /// How many times a redraw has been asked for: a window showing one
     /// view draws it again only when this has moved.
     pub redraws: Cell<u64>,
@@ -88,6 +91,7 @@ impl Default for Screen {
             kept_cells: RefCell::default(),
             kept_windows: RefCell::default(),
             painter: RefCell::default(),
+            hues: RefCell::default(),
             redraws: Cell::new(0),
             line_redraws: Cell::new(0),
             attached: Cell::new(false),

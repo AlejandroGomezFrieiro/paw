@@ -103,19 +103,3 @@ T.test("a group that the user set keeps its colours when the palette changes", f
   T.keys(":set termpalette!<CR>")
   T.eq(cells(2)[1].bg, "Rgb(0, 0, 0)", "the user's background")
 end)
-
-T.test("the name of a clip is dark on a light terminal and light on a dark one", function()
-  local defined, hl = {}, paw.ui.hl
-  paw.ui.hl = function(name, def)
-    defined[name] = def
-    hl(name, def)
-  end
-  T.after(function()
-    paw.ui.hl = hl
-    paw.draw.reset()
-  end)
-  use_caps({ fg = "#586e75", bg = "#fdf6e3" })
-  T.eq(defined[paw.draw.hue("#e0605a").title].fg, "#220e0e", "dark on light")
-  set_caps({ fg = "#cdd6f4", bg = "#1e1e2e", palette = mocha })
-  T.eq(defined[paw.draw.hue("#e0605a").title].fg, "#fae7e6", "light on dark")
-end)

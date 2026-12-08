@@ -622,12 +622,16 @@ local record M
   own: Palette
   use: function(terminal: boolean, caps?: types.Caps)
   terminal_form: function(def: types.CellStyle): types.CellStyle
+  --- The colors of the palette that the terminal shows as its own: as a
+  --- foreground, and as a background.
+  shown: function(): {string: types.Colour}, {string: types.Colour}
   --- Whether a color (`#rrggbb`) is dark: light text reads on it.
   is_dark: function(colour: string): boolean
 end
 
 M.palette, M.hues, M.hue_names, M.build, M.own = c, hues, hue_names, build, own
 M.terminal_form, M.is_dark = terminal_form, is_dark
+M.shown = function(): {string: types.Colour}, {string: types.Colour} return shown_fg, shown_bg end
 
 --- Use the terminal's colors or paw's own, as `paw.opt.termpalette`
 --- says, and make the groups again: what paw does when the option

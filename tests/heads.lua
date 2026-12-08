@@ -192,6 +192,14 @@ test("the painter of the kernel draws the heads of a window as the view draws th
   eq(#head_hits(), 2, "two windows drew their heads")
 end)
 
+test("the painter of the kernel draws the first frame of a part of a color that nothing drew yet", function()
+  fresh()
+  paw.add_part({ name = "Teal" }).color = "#1b7a6e"
+  paw.flush()
+  paw.api.ui_frame_snapshot(100, 30)
+  eq(declined_now(), nil, "the kernel made the shades of the color")
+end)
+
 --- A song for the timelines of the rows. Notes: a riff and its linked
 --- copy, a looped clip, a muted clip, a name too long, and the moves of a
 --- controller. Audio: a sound that starts loud after a silence and fades.

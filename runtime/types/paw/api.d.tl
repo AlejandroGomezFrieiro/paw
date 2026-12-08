@@ -247,6 +247,8 @@ local record api
    harmony_revision: function(step: number): integer
    hl_id: function(name: string): integer
    hl_set: function(name: string, def: string | types.CellStyle, full?: string | types.CellStyle)
+   hue_make: function(colour: string): boolean
+   hue_palette: function(palette: types.HuePalette)
    in_place_set: function(row: integer, nest?: integer): integer, integer
    inflate: function(data: string, format: string): string, integer | string
    input_keys: function(keys: {string | types.EventInput}, one_turn?: boolean): types.KernelCalls

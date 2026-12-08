@@ -63,6 +63,7 @@ local record M
   own: Palette
   use: function(terminal: boolean, caps?: types.Caps)
   terminal_form: function(def: types.CellStyle): types.CellStyle
+  shown: function(): {string: types.Colour}, {string: types.Colour}
   is_dark: function(colour: string): boolean
 end
 

@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::grid::Rect;
 use crate::model::Id;
-use crate::painter::{Decline, Gesture, Look, Member, PaintedRow, PlacedRow, Sources, TimeAxis, Timeline, WindowFacts, WindowPaint, window_decline};
+use crate::painter::{Decline, Gesture, HuePalette, Look, Member, PaintedRow, PlacedRow, Sources, TimeAxis, Timeline, WindowFacts, WindowPaint, row_colours, window_decline};
 use crate::view_state::WindowId;
 
 use super::Shared;
@@ -178,6 +178,13 @@ fn paint_window(sh: &Shared, paint: &PaintWindow) -> PaintedWindow {
         Err(decline) => return declined(decline),
     };
     let mut session = sh.session.borrow_mut();
+    let parts: Vec<Id> = paint.rows.iter().map(|row| row.part).collect();
+    {
+        let (mut hues, mut highlights) = (sh.screen.hues.borrow_mut(), sh.screen.highlights.borrow_mut());
+        for colour in row_colours(&session, &look, &parts, &paint.master_colour) {
+            hues.make(colour, &mut highlights);
+        }
+    }
     let highlights = sh.screen.highlights.borrow();
     let pixels = sh.screen.caps.borrow().get(&sh.screen.seat.get()).copied().unwrap_or_default().pixels();
     let styles = |name: &str| highlights.get(name);
@@ -237,5 +244,24 @@ functions! {
     /// (`declined`): then the view draws the whole window.
     fn arrange_paint(_, sh, window: Data<PaintWindow>) -> PaintedWindow {
         Ok(paint_window(&sh, &window.0))
+    }
+    /// Take the colors of the palette that the shades of the colors of
+    /// the parts read, and how the terminal shows a color. The shades made
+    /// before are made again with them.
+    fn hue_palette(_, sh, palette: Data<HuePalette>) -> () {
+        let changed = sh.screen.hues.borrow_mut().set_palette(palette.0, &mut sh.screen.highlights.borrow_mut());
+        if changed {
+            sh.screen.kept_cells.borrow_mut().clear();
+            sh.screen.painter.borrow_mut().forget();
+            sh.screen.kept_windows.borrow_mut().clear();
+            super::ask_redraw(&sh);
+        }
+        Ok(())
+    }
+    /// Make the highlight groups of the shades of `colour` (`#rrggbb`),
+    /// `Hue_<shade>_<rrggbb>`, when they are not made yet. False when the
+    /// palette is not given yet or `colour` is not a color.
+    fn hue_make(_, sh, colour: String) -> bool {
+        Ok(sh.screen.hues.borrow_mut().make(&colour, &mut sh.screen.highlights.borrow_mut()))
     }
 }

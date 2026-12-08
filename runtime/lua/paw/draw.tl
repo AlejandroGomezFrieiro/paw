@@ -438,10 +438,38 @@ end
 -- Shades of a colour ----------------------------------------------------------
 
 local hues: {string: Hue} = {}
+--- The shades of a color, which the kernel makes (`paw.api.hue_make`).
+local shade_names: {string} = {
+  "fg",
+  "title",
+  "body",
+  "title_cur",
+  "body_cur",
+  "title_off",
+  "body_off",
+  "lane_sel",
+  "note",
+  "note_soft",
+  "note_faint",
+  "pill",
+  "plate",
+}
 local stereo_groups: {string: boolean} = {}
 
---- Highlight groups in the shades of one color (`#rrggbb`), made the first
---- time that a caller asks for the color:
+--- Give the kernel the colors of the palette that the shades read, and
+--- how the terminal shows a color (`paw.api.hue_palette`). The kernel
+--- makes the shades it made before again with them.
+function M.send_palette()
+  local c = theme.palette
+  local fg, bg = theme.shown()
+  api.hue_palette(
+    {bg = c.bg, dim = c.dim, line_hi = c.line_hi, truecolor = M.truecolor(), shown_fg = fg, shown_bg = bg}
+  )
+end
+
+--- The highlight groups in the shades of one color (`#rrggbb`). The
+--- kernel makes them the first time that a caller or a frame of the
+--- painter asks for the color:
 ---   fg                  the colour itself, on whatever is behind it
 ---   title, body         a clip's name row and the rows under it
 ---   title_cur, body_cur the same for the clip under the cursor (or chosen)
@@ -458,39 +486,23 @@ function M.hue(colour: string): Hue
   if not (type(colour) == "string" and colour:match("^#%x%x%x%x%x%x$")) then
     return M.hue(theme.hues[1])
   end
-  local c, mix = theme.palette, M.mix
+  api.hue_make(colour)
   local key = colour:sub(2)
-  local dark = mix(colour, "#000000", 0.78)
-  local ink = theme.is_dark(c.bg) and "#ffffff" or "#000000"
-  local defs: {string: types.CellStyle} = {
-    fg = {fg = colour},
-    title = {fg = mix(colour, ink, 0.85), bg = mix(c.bg, colour, 0.55), bold = true},
-    body = {fg = mix(c.bg, colour, 0.75), bg = mix(c.bg, colour, 0.20)},
-    title_cur = {fg = dark, bg = colour, bold = true},
-    body_cur = {fg = mix(colour, ink, 0.25), bg = mix(c.bg, colour, 0.34)},
-    title_off = {fg = c.dim, bg = mix(c.bg, colour, 0.10), italic = true},
-    body_off = {fg = mix(c.bg, colour, 0.30), bg = mix(c.bg, colour, 0.06)},
-    lane_sel = {fg = c.line_hi, bg = mix(c.bg, colour, 0.06)},
-    note = {fg = dark, bg = colour},
-    note_soft = {fg = dark, bg = mix(c.bg, colour, 0.82)},
-    note_faint = {fg = dark, bg = mix(c.bg, colour, 0.6)},
-    pill = {fg = dark, bg = colour, bold = true},
-    plate = {fg = mix(colour, ink, 0.85), bg = mix(c.bg, colour, 0.55), bold = true},
-  }
   local names: {string: string} = {}
-  for name, def in pairs(defs) do
+  for _, name in ipairs(shade_names) do
     names[name] = "Hue_" .. name .. "_" .. key
-    paw.ui.hl(names[name], def)
   end
   local hue = names as Hue
   hues[colour] = hue
   return hue
 end
 
---- Forget the shades made until now. Call it after the palette changes.
+--- Forget the shades made until now, and make them again with the
+--- palette of now. Call it after the palette changes.
 function M.reset()
   hues = {}
   stereo_groups = {}
+  M.send_palette()
 end
 
 --- The color of the part `id` from its fields: its own `color`, whether it
@@ -1239,5 +1251,6 @@ function M.keys(buf: Buf, x: integer, y: integer, entries: {KeyHint}, width: int
 end
 
 M.use_glyphs()
+M.send_palette()
 
 return M

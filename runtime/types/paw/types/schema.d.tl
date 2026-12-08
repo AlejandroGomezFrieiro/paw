@@ -1147,6 +1147,15 @@ local record schema
     midi: integer
   end
 
+  record HuePalette
+    bg: string
+    dim: string
+    line_hi: string
+    shown_bg: {string: integer | string}
+    shown_fg: {string: integer | string}
+    truecolor: boolean
+  end
+
   record InPlace
     clip: integer
     from: number
@@ -2686,6 +2695,7 @@ local record schema
     type HarmonySongNote = HarmonySongNote
     type HeadHit = HeadHit
     type HeardLanes = HeardLanes
+    type HuePalette = HuePalette
     type InPlace = InPlace
     type InPlaceRow = InPlaceRow
     type Joins = Joins

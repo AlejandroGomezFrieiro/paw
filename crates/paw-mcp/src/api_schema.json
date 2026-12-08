@@ -4256,6 +4256,47 @@
     },
     "type": "object"
   },
+  "HuePalette": {
+    "description": "What the shades read besides the color: the colors of the palette, and\nhow the terminal shows a color.",
+    "properties": {
+      "bg": {
+        "description": "The background of the screen (`#rrggbb`).",
+        "type": "string"
+      },
+      "dim": {
+        "description": "The text that is dimmed.",
+        "type": "string"
+      },
+      "line_hi": {
+        "description": "The lines that are lit.",
+        "type": "string"
+      },
+      "shown_bg": {
+        "additionalProperties": {
+          "$ref": "#/$defs/Shown"
+        },
+        "type": "object"
+      },
+      "shown_fg": {
+        "additionalProperties": {
+          "$ref": "#/$defs/Shown"
+        },
+        "description": "The colors of the palette that the terminal shows as its own, as a\nforeground and as a background (`paw.opt.termpalette`).",
+        "type": "object"
+      },
+      "truecolor": {
+        "description": "The terminal shows 24-bit color: else each `#rrggbb` shows as the\nnearest of the 256 colors.",
+        "type": "boolean"
+      }
+    },
+    "required": [
+      "bg",
+      "dim",
+      "line_hi",
+      "truecolor"
+    ],
+    "type": "object"
+  },
   "InPlace": {
     "description": "A block of a return row that is open in place (`za`): the window shows\nthe clips of the part `part` of its subproject `shift` beats later,\nfrom beat `from` to beat `to` of the window. `clip` is the block, the\nclip of the return row `row` that plays the subproject there.",
     "properties": {
@@ -10874,6 +10915,20 @@
       "style"
     ],
     "type": "object"
+  },
+  "Shown": {
+    "anyOf": [
+      {
+        "format": "uint8",
+        "maximum": 255,
+        "minimum": 0,
+        "type": "integer"
+      },
+      {
+        "type": "string"
+      }
+    ],
+    "description": "A color that the terminal is shown in place of a color of the palette:\none of its 256 colors, or its own (`default`)."
   },
   "SigChange": {
     "description": "A time signature starting a bar at a beat.",

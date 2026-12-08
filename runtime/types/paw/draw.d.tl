@@ -68,6 +68,7 @@ local record M
   term_def: function(def: Def, truecolor: boolean): Def
   use_glyphs: function()
   playhead_cap: function(): (string, string)
+  send_palette: function()
   hue: function(colour: string): Hue
   reset: function()
   colour_of: function(id: integer, color: string, master: boolean, index: integer): string

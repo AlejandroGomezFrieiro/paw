@@ -11,6 +11,7 @@ mod body;
 mod canvas;
 mod clip;
 mod head;
+mod hue;
 #[cfg(test)]
 mod tests;
 mod time;
@@ -31,6 +32,7 @@ use crate::session::Session;
 use crate::view_state::WindowId;
 
 pub(crate) use body::{BodyCells, BodyRow, Member, Timeline};
+pub(crate) use hue::{HuePalette, Hues};
 pub(crate) use head::{Curves, Flags, Gesture, HeadCells, HeadFacts, HeadKind, HeadPaint, Inputs};
 pub(crate) use time::TimeAxis;
 pub(crate) use window::{PaintedRow, PlacedRow, WindowFacts, WindowPaint, window_decline};
@@ -339,6 +341,21 @@ fn colour_of<'a>(session: &Session, part: &'a crate::model::Part, index: usize, 
         return Err(Decline::NoHue);
     }
     Ok(colour)
+}
+
+/// The colors that the rows of `parts` and the head of the master draw
+/// with, in the order of `parts`, the master's last: each a color that
+/// needs the groups of its shades.
+pub(crate) fn row_colours<'a>(session: &'a Session, look: &'a Look, parts: &'a [Id], master_colour: &'a str) -> impl Iterator<Item = &'a str> {
+    let project = &session.doc.project;
+    let master = project.master.color.as_deref().filter(|colour| is_colour(colour)).unwrap_or(master_colour);
+    parts
+        .iter()
+        .filter_map(move |id| {
+            let index = project.parts.iter().position(|p| p.id() == *id)?;
+            Some(look.colour(project.parts[index].color.as_deref(), index + 1))
+        })
+        .chain(std::iter::once(master))
 }
 
 /// What the head of the master shows.

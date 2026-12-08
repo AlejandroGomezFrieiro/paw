@@ -1625,6 +1625,24 @@ local record schema
     midi: integer
   end
 
+  --- What the shades read besides the color: the colors of the palette, and
+  --- how the terminal shows a color.
+  record HuePalette
+    --- The background of the screen (`#rrggbb`).
+    bg: string
+    --- The text that is dimmed.
+    dim: string
+    --- The lines that are lit.
+    line_hi: string
+    shown_bg: {string: integer | string}
+    --- The colors of the palette that the terminal shows as its own, as a
+    --- foreground and as a background (`paw.opt.termpalette`).
+    shown_fg: {string: integer | string}
+    --- The terminal shows 24-bit color: else each `#rrggbb` shows as the
+    --- nearest of the 256 colors.
+    truecolor: boolean
+  end
+
   --- A block of a return row that is open in place (`za`): the window shows
   --- the clips of the part `part` of its subproject `shift` beats later,
   --- from beat `from` to beat `to` of the window. `clip` is the block, the
@@ -4094,6 +4112,7 @@ local record schema
     type HarmonySongNote = HarmonySongNote
     type HeadHit = HeadHit
     type HeardLanes = HeardLanes
+    type HuePalette = HuePalette
     type InPlace = InPlace
     type InPlaceRow = InPlaceRow
     type Joins = Joins
