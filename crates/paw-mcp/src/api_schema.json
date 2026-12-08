@@ -12865,6 +12865,107 @@
     },
     "type": "object"
   },
+  "TextFound": {
+    "description": "A line that holds the words.",
+    "properties": {
+      "col": {
+        "description": "The byte of the line where the words start, from 0.",
+        "format": "uint",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "line": {
+        "description": "The line, from 1, where the words start.",
+        "format": "uint",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "place": {
+        "description": "The place, from 1, in the order that the caller gave them.",
+        "format": "uint",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "text": {
+        "description": "The text of the line.",
+        "type": "string"
+      }
+    },
+    "required": [
+      "place",
+      "line",
+      "col",
+      "text"
+    ],
+    "type": "object"
+  },
+  "TextPlace": {
+    "additionalProperties": false,
+    "description": "A text that `text_find` searches: the file at `path`, else `text`.",
+    "properties": {
+      "path": {
+        "default": null,
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "text": {
+        "default": null,
+        "type": [
+          "string",
+          "null"
+        ]
+      }
+    },
+    "type": "object"
+  },
+  "TextQuery": {
+    "additionalProperties": false,
+    "description": "What `text_find` looks for, and how it reads the text.",
+    "properties": {
+      "each": {
+        "default": false,
+        "description": "Give each place where the words are, not only the first of a line.",
+        "type": "boolean"
+      },
+      "fold": {
+        "default": false,
+        "description": "Upper and lower case ASCII letters are the same.",
+        "type": "boolean"
+      },
+      "read": {
+        "$ref": "#/$defs/TextReading",
+        "description": "How the text is read: as it is written, line by line (`lines`, the\ndefault), with each line going on into the next (`joined`), or as\nits page shows the Markdown (`markdown`)."
+      },
+      "words": {
+        "default": "",
+        "description": "The words to find. A run of spaces in them matches any run of\nspaces in the text.",
+        "type": "string"
+      }
+    },
+    "type": "object"
+  },
+  "TextReading": {
+    "description": "How `text_find` reads a text.",
+    "oneOf": [
+      {
+        "const": "lines",
+        "description": "As it is written: no words match across the end of a line.",
+        "type": "string"
+      },
+      {
+        "const": "joined",
+        "description": "Each line goes on into the next, as the rows of one paragraph do.",
+        "type": "string"
+      },
+      {
+        "const": "markdown",
+        "description": "As its page shows the Markdown: the marks of code, bold and italic,\nthe targets of links, the backslash of an escape, HTML comments and\nthe fences of code blocks are not there, and the lines of one\nparagraph go on into each other.",
+        "type": "string"
+      }
+    ]
+  },
   "TimeFold": {
     "description": "A closed fold of time of a window: the beats `from` to `to`, drawn in\n`cells` columns with `label` (`Bridge ▸ 8`). `fold` is its place\namong the folds of the window, from 1; none for a region that the\nfold level closes, which has no entry. `region` is its region.",
     "properties": {
