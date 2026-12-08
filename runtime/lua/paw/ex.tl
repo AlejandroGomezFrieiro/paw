@@ -68,10 +68,12 @@ local type ClipSnapshot = objects.ClipSnapshot
 
 --- What an Ex command gets besides what any command gets: the address
 --- that `:g` or `:cdo` runs it at (`target`), how many `>` were typed
---- (`steps`), and for `&&`, to keep the flags of the last `:s`.
+--- (`steps`), the register that the line names (`register`), and for
+--- `&&`, to keep the flags of the last `:s`.
 local record Context is contracts.CommandContext
   target: string
   steps: integer
+  register: string
   keep_flags: boolean
 end
 
@@ -212,6 +214,8 @@ local record M
   fields: registry.Registry<Field>
   selection_range: function(): Range
   split: function(rest: string): string, string, integer
+  command: function(rest: string): types.ExCommand
+  own_addresses: function(): boolean
   mark: function(state: Shown, item: Item, change: Change | boolean)
 end
 
@@ -400,80 +404,54 @@ local function mark_beat(name: string): number
   return m.beat
 end
 
---- One address at `i`: a span of time (a bar, a beat) or a point (a mark),
---- and where it ends; nil when there is none there.
-local function address(s: string, i: integer): Span, integer
-  local span: Span
-  local j: integer
-  -- `@19`, `@19.3`: a bar of the song, whatever bar the scope shows there.
-  local offset = 0
-  if s:sub(i, i) == "@" then
-    if not s:match("^@%d", i) then
-      fail("`@` names a bar of the song: `@19`")
-    end
-    i, offset = i + 1, paw.scope.bar_offset()
-  end
-  local bar, beat, e = s:match("^(%d+)%.(%d+)()", i)
-  if bar then
-    span, j =
-      beat_span(math.tointeger(tonumber(bar)) - offset, math.tointeger(tonumber(beat)), s:sub(i, (e as integer) - 1)),
-      e as integer
-  else
-    bar, e = s:match("^(%d+)()", i)
-    if bar then
-      if tonumber(bar) < 1 then
-        fail("`%s`: bars count from 1", bar)
-      end
-      span, j = bar_span(math.tointeger(tonumber(bar)) - offset), e as integer
-    elseif s:sub(i, i) == "." then
-      span, j = bar_span(typed_bar(cursor_beat())), i + 1
-    elseif s:sub(i, i) == "$" then
-      span, j = bar_span(typed_bar(paw.time.bar_start(last_bar()))), i + 1
-    elseif s:sub(i, i) == "'" and s:sub(i + 1, i + 1):match("[%a<>]") then
-      local name = s:sub(i + 1, i + 1)
-      if name == "<" or name == ">" then
-        local r = M.selection_range()
-        local at = name == "<" and r.from or r.to
-        if not at then
-          fail("`'%s`: the selection is of whole parts, with no time", name)
-        end
-        span = {from = at, to = at, unit = "point"}
-      else
-        local at = mark_beat(name)
-        span = {from = at, to = at, unit = "point"}
-      end
-      j = i + 2
-    elseif s:sub(i, i):match("[%+%-]") then
-      span, j = bar_span(typed_bar(cursor_beat())), i
-    else
-      return nil, i
-    end
-  end
-  -- Offsets: bars, or beats after a beat.
-  while true do
-    local sign, digits, e2 = s:match("^([%+%-])(%d*)()", j)
-    if not sign then
-      break
-    end
-    local n = math.tointeger((digits == "" and 1 or tonumber(digits)) * (sign == "-" and -1 or 1))
+--- An address moved by its offsets: by bars, or by beats after a beat.
+local function offset_by(span: Span, offsets: {types.ExOffset}): Span
+  for _, offset in ipairs(offsets) do
+    local n = math.tointeger(offset.by)
     if span.unit == "bar" then
       if span.bar + n < 1 then
-        fail("`%s`: before the first bar", s:sub(i, (e2 as integer) - 1))
+        fail("`%s`: before the first bar", offset.text)
       end
       span = bar_span(span.bar + n)
     elseif span.unit == "beat" then
       local len = span.to - span.from
       span = {from = span.from + n * len, to = span.to + n * len, unit = "beat"}
       if span.from < -EPS then
-        fail("`%s`: before the start of the song", s:sub(i, (e2 as integer) - 1))
+        fail("`%s`: before the start of the song", offset.text)
       end
     else
       local at = math.max(0, span.from + n * paw.time.bar(span.from))
       span = {from = at, to = at, unit = "point"}
     end
-    j = e2 as integer
   end
-  return span, j
+  return span
+end
+
+--- The span of time that an address names (crates/paw-core/src/ex.rs
+--- reads its syntax): a bar, a beat, or a point (a mark).
+local function address(a: types.ExAddress): Span
+  local offset = a.song and paw.scope.bar_offset() or 0
+  local span: Span
+  if a.kind == "beat" then
+    span = beat_span(math.tointeger(a.bar) - offset, math.tointeger(a.beat), a.text)
+  elseif a.kind == "bar" then
+    span = bar_span(math.tointeger(a.bar) - offset)
+  elseif a.kind == "cursor" then
+    span = bar_span(typed_bar(cursor_beat()))
+  elseif a.kind == "last" then
+    span = bar_span(typed_bar(paw.time.bar_start(last_bar())))
+  elseif a.name == "<" or a.name == ">" then
+    local r = M.selection_range()
+    local at = a.name == "<" and r.from or r.to
+    if not at then
+      fail("`'%s`: the selection is of whole parts, with no time", a.name)
+    end
+    span = {from = at, to = at, unit = "point"}
+  else
+    local at = mark_beat(a.name)
+    span = {from = at, to = at, unit = "point"}
+  end
+  return offset_by(span, a.offsets)
 end
 
 -- Ranges ---------------------------------------------------------------------------
@@ -533,13 +511,13 @@ function M.selection_range(): Range
   return finish_range(r)
 end
 
-local function part_index(s: string, i: integer): integer, integer
+--- The place of a part in the parts of the scope, from 1.
+local function part_index(p: types.ExPart): integer
   local list = scoped()
-  local n, j: integer, integer
-  local num, e = s:match("^(%d+)()", i)
-  if num then
-    n, j = math.tointeger(tonumber(num)), e as integer
-  elseif s:sub(i, i) == "." then
+  local n: integer
+  if p.kind == "number" then
+    n = math.tointeger(p.number)
+  elseif p.kind == "cursor" then
     local id = cursor_part()
     for k, other in ipairs(list) do
       if other == id then
@@ -549,51 +527,34 @@ local function part_index(s: string, i: integer): integer, integer
     if not n then
       fail("`t.`: the cursor is on no part")
     end
-    j = i + 1
-  elseif s:sub(i, i) == "$" then
-    n, j = #list, i + 1
   else
-    return nil, i
+    n = #list
   end
-  while true do
-    local sign, by, e2 = s:match("^([%+%-])(%d*)()", j)
-    if not sign then
-      break
-    end
-    n = n + math.tointeger((by == "" and 1 or tonumber(by)) * (sign == "-" and -1 or 1))
-    j = e2 as integer
-  end
+  n = n + math.tointeger(p.by)
   if n < 1 or n > #list then
-    fail("`t%s`: there %s %s", s:sub(i, j - 1), #list == 1 and "is" or "are", plural(#list, "part"))
+    fail("`t%s`: there %s %s", p.text, #list == 1 and "is" or "are", plural(#list, "part"))
   end
-  return n, j
+  return n
 end
 
---- A range of parts at `i` (`t2`, `t2,t4`, `t*`, `t/Drums/`, `t'<,'>`):
---- the ids, and where it ends; nil when there is none.
-local function part_range(s: string, i: integer): {integer}, integer
-  if s:sub(i, i) ~= "t" then
-    return nil, i
+--- The ids of the parts that a range of parts names.
+local function part_range(p: types.ExParts): {integer}
+  if p.kind == "all" then
+    return scoped()
   end
-  local c, j = s:sub(i + 1, i + 1), i + 1
-  if c == "*" then
-    return scoped(), j + 1
-  end
-  if c == "/" then
-    local close = s:find("/", j + 1, true)
-    local text = s:sub(j + 1, (close or #s + 1) - 1)
-    local out, wanted: {integer}, string = {}, text:lower()
+  if p.kind == "named" then
+    local out, wanted: {integer}, string = {}, p.name:lower()
     for _, id in ipairs(scoped()) do
       if api.part_get(id).name:lower():find(wanted, 1, true) then
         out[#out + 1] = id
       end
     end
     if #out == 0 then
-      fail("`t/%s/`: no part's name holds `%s`", text, text)
+      fail("`t/%s/`: no part's name holds `%s`", p.name, p.name)
     end
-    return out, close and close + 1 or #s + 1
+    return out
   end
-  if s:match("^'<%s*,%s*'>", j) then
+  if p.kind == "selection" then
     local r = M.selection_range()
     local out = r.parts
     if not out then
@@ -607,66 +568,60 @@ local function part_range(s: string, i: integer): {integer}, integer
         end
       end
     end
-    local _, last = s:find("^'<%s*,%s*'>", j)
-    return out, last + 1
+    return out
   end
-  if not c:match("[%d%.%$]") then
-    return nil, i
-  end
-  local a, k = part_index(s, j)
-  local b = a
-  local more = s:match("^,t?()", k)
-  if more then
-    b, k = part_index(s, more as integer)
-    if not b then
-      fail("`%s`: a range of parts needs a second part: `t2,t4`", s:sub(i, (more as integer) - 1))
-    end
-  end
+  local a = part_index(p.first)
+  local b = p.last and part_index(p.last) or a
   if b < a then
-    fail("`%s`: a range of parts goes from the first to the last", s:sub(i, k - 1))
+    fail("`%s`: a range of parts goes from the first to the last", p.text)
   end
   local list, out: {integer}, {integer} = scoped(), {}
   for n = a, b do
     out[#out + 1] = list[n]
   end
-  return out, k
+  return out
 end
 
-local function time_range(s: string, i: integer): Range, integer
-  if s:sub(i, i) == "%" then
-    return whole_range(), i + 1
+--- The time that a range of time names.
+local function time_range(t: types.ExTime, count: integer): Range
+  if t.kind == "whole" then
+    return whole_range()
   end
-  local sel = s:match("^'<%s*,%s*'>()", i)
-  if sel then
-    return M.selection_range(), sel as integer
+  if t.kind == "selection" then
+    return M.selection_range()
   end
-  local a, j = address(s, i)
-  if not a then
-    return nil, i
-  end
-  local b = a
-  local second = s:match("^[,;]()", j)
-  if second then
-    b, j = address(s, second as integer)
-    if not b then
-      fail("`%s`: a range needs a second place: `5,8`", s:sub(i, (second as integer) - 1))
-    end
-  end
+  local a = address(t.first)
+  local b = t.second and address(t.second) or a
   local from = a.from
   local to = b.unit == "point" and b.from or b.to
-  if not second and a.unit == "point" then
+  if not t.second and a.unit == "point" then
     -- A mark alone stands for the bar it is in, as a line in Vim.
     local bar = bar_span(typed_bar(a.from))
     from, to = bar.from, bar.to
   end
   if to < from - EPS or b.from < a.from - EPS then
-    fail("`%s`: a range goes from the first to the last", s:sub(i, j - 1))
+    fail("`%s`: a range goes from the first to the last", t.text)
   end
   if to - from < EPS then
-    fail("`%s`: that range is empty", s:sub(i, j - 1))
+    fail("`%s`: that range is empty", t.text)
   end
-  local single = not second and s:sub(i, j - 1):match("^%d+$") ~= nil
-  return {from = from, to = to, single = single}, j
+  return {from = from, to = to, single = count ~= nil}
+end
+
+--- The syntax of the range at `at` of a line (paw.api.ex_range), with
+--- `parts` false after a view's own addresses.
+local function range_syntax(line: string, at: integer, parts: boolean): types.ExRange
+  local syntax, err = api.ex_range(line, at, parts)
+  if err then
+    error(err, 0)
+  end
+  return syntax
+end
+
+--- The focused view reads addresses of its own in a range (`clips_at`):
+--- Lua completes a command line there.
+function M.own_addresses(): boolean
+  return adapter().clips_at ~= nil
 end
 
 --- The range at the start of a line and the rest of the line.
@@ -680,12 +635,10 @@ local function read_range(line: string): Range, string
   if own then
     clips, j = own(line, i)
   end
-  local parts: {integer}
-  if not clips then
-    parts, j = part_range(line, i)
-  end
-  local k = line:match("^%s*()", j) as integer
-  local time, e = time_range(line, k)
+  local syntax = range_syntax(line, j, not clips)
+  local parts = syntax and syntax.parts and part_range(syntax.parts)
+  local time = syntax and syntax.time and time_range(syntax.time, syntax.count)
+  local e = syntax and syntax.stop as integer or j
   if time and not parts and not clips and own then
     local after = line:match("^%s*()", e) as integer
     local found, e2 = own(line, after)
@@ -704,7 +657,7 @@ local function read_range(line: string): Range, string
   if clips then
     r.clips, r.parts, r.single = clips, nil, nil
   end
-  local finish = time and e or j
+  local finish = time and e or parts and syntax.parts_stop as integer or j
   r.text = line:sub(i, finish - 1):match("^(.-)%s*$")
   return finish_range(r), line:sub(finish)
 end
@@ -1613,6 +1566,9 @@ local function arg_text(ctx: Context): string
 end
 
 local function register_of(ctx: Context): string
+  if ctx.register then
+    return ctx.register
+  end
   local name = arg_text(ctx)
   if name == "" then
     return nil
@@ -1729,11 +1685,12 @@ local function destination(text: string, name: string): number
   if text == "" then
     fail("`%s` needs a place to go to: `:5,8%s 17`", name, name)
   end
-  local span, j = address(text, 1)
-  if not span or text:sub(j):match("%S") then
+  local syntax = api.ex_range(text, 1, false)
+  local t = syntax and syntax.time
+  if not t or t.kind ~= "span" or t.second or text:sub(syntax.stop as integer):match("%S") then
     fail("`%s`: not a place in the song (a bar, `5.3`, `'a`, `$`)", text)
   end
-  return span.from
+  return address(t.first).from
 end
 
 --- The notes of one clip that `co` or `m` takes: their new places, or new
@@ -2649,32 +2606,24 @@ ex(
 -- Running a line -------------------------------------------------------------------
 
 --- Split what follows a range into the command's name, the text after it,
---- and how many times a `>` or `<` was typed.
+--- and how many times a `>` or `<` was typed (paw.api.ex_command).
 function M.split(rest: string): string, string, integer
-  local sym, after = rest:match("^%s*([<>]+)(.*)$")
-  if sym then
-    if sym:find("<") and sym:find(">") then
-      fail("`%s`: `>` or `<`, not both", sym)
-    end
-    return sym:sub(1, 1), after, #sym
+  local command = M.command(rest)
+  if command then
+    return command.name, command.args, command.steps and math.tointeger(command.steps)
   end
-  local amp = rest:match("^%s*(&&?)")
-  if amp then
-    return amp, rest:match("^%s*&&?(.*)$")
+end
+
+--- The command at the start of what follows a range: its name, its `!`,
+--- the steps of `>` or `<`, its text and the register that the text names.
+--- Nil when no name starts there.
+function M.command(rest: string): types.ExCommand
+  commands.sync_names()
+  local command, err = api.ex_command(rest)
+  if err then
+    error(err, 0)
   end
-  local name, args = rest:match("^%s*([%a_][%w_%.%-]*!?)(.*)$")
-  if not name then
-    return nil
-  end
-  if commands.get(name) then
-    return name, args
-  end
-  -- `co16`, `s/a/b/`, `g!/x/`: the letters are the name.
-  local word, bang_, more = rest:match("^%s*(%a+)(!?)(.*)$")
-  if word and commands.get(word .. bang_) then
-    return word .. bang_, more
-  end
-  return name, args
+  return command
 end
 
 --- Move to where a range starts, as `:5` does in Vim.
@@ -2714,10 +2663,11 @@ function M.exec(line: string, ctx?: Context): Result
     end
     return
   end
-  local name, args, steps = M.split(rest)
-  if not name then
+  local command = M.command(rest)
+  if not command then
     error("`" .. rest:match("^%s*(.-)%s*$") .. "`: not a command", 0)
   end
+  local name = command.name
   local spec = commands.get(name)
   if not spec then
     spec = commands.main(name)
@@ -2729,7 +2679,10 @@ function M.exec(line: string, ctx?: Context): Result
   local text = line:match("^%s*:?(.-)%s*$")
   if spec.ex and (range or name ~= "normal") then
     api.undo_label(":" .. text)
-    return commands.run(name, {args}, with(ctx, {range = range, steps = steps, line = ":" .. text}))
+    local steps = command.steps and math.tointeger(command.steps)
+    return commands.run(
+      name, {command.args}, with(ctx, {range = range, steps = steps, line = ":" .. text, register = command.register})
+    )
   end
   local _, parsed = commands.parse(rest)
   if not range then

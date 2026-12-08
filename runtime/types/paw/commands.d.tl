@@ -37,6 +37,7 @@ local record M
   define: function<C is Context>(name: string, run: function(C): (Result), opts?: Options)
   alias: function(alias: string, target: string)
   get: function(name: string): Spec
+  sync_names: function()
   list: function(): {Spec}
   owner: function(): string
   line_handlers: {function(string, Context): boolean}

@@ -57,6 +57,7 @@ local record M
   define: function<C is Context>(name: string, run: function(C): (Result), opts?: Options)
   alias: function(alias: string, target: string)
   get: function(name: string): Spec
+  sync_names: function()
   list: function(): {Spec}
   owner: function(): string
   line_handlers: {function(string, Context): boolean}
@@ -151,6 +152,7 @@ end
 
 M.alias = command_registry.alias
 M.get = command_registry.get
+M.sync_names = command_registry.sync_names
 
 --- Count a use of a command selected by name (typed, or selected in a
 --- picker). Pickers then show the commands used most first. paw keeps the
@@ -279,41 +281,6 @@ local function convert(text: string): Arg
   return tonumber(text) or text
 end
 
---- A word of a command line: its text without quotes, whether it had
---- them, and what came before the first quote.
-local record Token
-  text: string
-  quoted: boolean
-  head: string
-end
-
---- Split on spaces, keeping quoted stretches together and dropping the quotes.
-local function tokens(text: string): {Token}
-  local out: {Token} = {}
-  local pos = 1
-  while true do
-    pos = text:find("%S", pos)
-    if not pos then
-      break
-    end
-    local parts, quoted, head: {string}, boolean, string = {}, false, nil
-    while pos <= #text and not text:sub(pos, pos):match("%s") do
-      local ch = text:sub(pos, pos)
-      if ch == '"' or ch == "'" then
-        local close = text:find(ch, pos + 1, true) or #text + 1
-        parts[#parts + 1], pos, quoted = text:sub(pos + 1, close - 1), close + 1, true
-        head = head or ""
-      else
-        local s, e = text:find("^[^%s\"']+", pos)
-        parts[#parts + 1], pos = text:sub(s, e), e + 1
-        head = head or parts[#parts]
-      end
-    end
-    out[#out + 1] = {text = table.concat(parts), quoted = quoted, head = head or ""}
-  end
-  return out
-end
-
 --- Split a command line into a name and arguments:
 ---   `part.add Bass volume=-6` -> "part.add", { "Bass", volume = -6 }
 --- Quotes keep spaces together: `part.add "Lead Guitar"`, `name="Lead Guitar"`.
@@ -327,14 +294,13 @@ function M.parse(line: string): string, Args
     return name, {rest}
   end
   local args: Args = {}
-  for _, token in ipairs(tokens(rest)) do
-    local key = token.head:match("^([%a_][%w_]*)=")
-    local value: Arg = key and token.text:sub(#key + 2) or token.text
-    if not token.quoted then
-      value = convert(value as string)
+  for _, word in ipairs(api.ex_words(rest)) do
+    local value: Arg = word.value
+    if not word.quoted then
+      value = convert(word.value)
     end
-    if key then
-      args[key] = value
+    if word.key then
+      args[word.key] = value
     else
       args[#args + 1] = value
     end

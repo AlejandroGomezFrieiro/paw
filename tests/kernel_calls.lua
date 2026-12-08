@@ -503,6 +503,54 @@ test("a key after a key of Lua in the same turn goes to Lua", function()
   eq({ #api.part_list(), paw.cursor.part().name, paw.keymap.pending() }, { 1, "C", "" }, "dj deleted A and B")
 end)
 
+test("the kernel reads a command line until Enter, then Lua runs its command once", function()
+  local t = T.three_clips()
+  local b = t:clips()[2]
+  b:set_note(2, { start = 1.3 })
+  api.undo_checkpoint()
+  local runs = 0
+  local handle = paw.on("command.pre", function(e)
+    if e.command == "quantize" then runs = runs + 1 end
+  end)
+  T.after(function()
+    paw.off(handle)
+    paw.keymap.feed("<Esc><Esc>")
+    paw.ui.views:get("pianoroll").clip_id = nil
+    paw.ui.hide("pianoroll")
+    paw.ui.focus("arrange")
+  end)
+  paw.cursor.set_part(t)
+  paw.cursor.set_beat(4)
+  T.keys("<CR>")
+  local before = #api.undo_tree().states
+  T.input(":")
+  local typed = T.input("quantize 1/4", { one_turn = true })
+  eq({ typed.key, typed.cmdline_changed, runs }, { 0, 0, 0 }, "the kernel read each key of the line")
+  eq(require("paw.views.cmdline").state().before, "quantize 1/4", "the line holds what was typed")
+  local enter = T.input("<CR>")
+  eq({ enter.key, enter.cmdline_enter, runs }, { 0, 1, 1 }, "Enter ran the command once")
+  local starts = {}
+  for _, n in ipairs(b:notes()) do
+    starts[#starts + 1] = n.start
+  end
+  table.sort(starts)
+  eq(starts[2], 1, "the note at 1.3 is on the beat")
+  eq(#api.undo_tree().states, before + 1, "the line is one undo step")
+end)
+
+test("a key of the command line that the kernel cannot read goes to Lua", function()
+  song()
+  T.input(":")
+  local calls = T.input("5,8", { one_turn = true })
+  eq(
+    { calls.key, calls.cmdline_changed },
+    { 2, 1 },
+    "the range went to the preview, then Lua read the keys of the turn"
+  )
+  local escaped = T.input("<Esc>")
+  eq({ escaped.key, require("paw.views.cmdline").state() }, { 1, nil }, "Escape went to Lua and closed the line")
+end)
+
 test("a key of the user wins over the key of an extension that loads after it", function()
   local dir = T.scratch .. "/keyorigin"
   os.execute("mkdir -p '" .. dir .. "'")
@@ -1144,6 +1192,8 @@ test("each entry point of paw._kernel has one row in the table of the kernel, wi
     operator = "input",
     replay = "input",
     pick_moved = "guarded",
+    cmdline_changed = "input",
+    cmdline_enter = "input",
     paste = "input",
     cmdline_paste = "reserved",
     mouse = "input",
