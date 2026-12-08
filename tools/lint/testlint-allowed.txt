@@ -9,6 +9,6 @@ crates/paw-engine/src/pool.rs#thread::sleep 1 a Rust test or its helper that wai
 crates/paw-engine/src/record.rs#thread::sleep 1 a Rust test or its helper that waits on real time
 crates/paw-engine/tests/it/midi_ports.rs#thread::sleep 2 a Rust test or its helper that waits on real time
 tests/startuptime.lua#api.now() 2 a live test, which runs on the wall clock
-tests/live_limits.lua#api.now() 8 a live test, which runs on the wall clock
+tests/live_limits.lua#api.now() 6 a live test, which runs on the wall clock
 tests/live_limits.lua#api.sleep( 2 live tests of the time limit and the stall report: a callback that blocks the kernel thread uses no processor time
 tests/live_limits.lua#api.wait( 1 a live test, which runs on the wall clock

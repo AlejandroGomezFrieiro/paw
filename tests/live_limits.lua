@@ -173,24 +173,21 @@ test("a long job runs in slices of at most its time, and a key comes in between"
   start()
   local spent, slices, given = 0, 0, {}
   local seen
-  paw.keymap.set("gV", function() seen = paw.slices.job("zz job") end, { view = "arrange", desc = "zz look" })
+  paw.keymap.set("gV", function() seen = paw.slices.job("zz job").slices end, { view = "arrange", desc = "zz look" })
   T.after(function() paw.keymap.del("gV", { view = "arrange" }) end)
   paw.slices("zz job", function(ms)
     given[#given + 1] = ms
-    local t0 = api.now()
-    busy(math.min(ms, 50 - spent))
-    spent, slices = spent + (api.now() - t0), slices + 1
+    spent, slices = spent + ms, slices + 1
+    if slices == 2 then paw.defer(function() paw.keymap.feed("gV") end, 0) end
     return spent >= 50
   end)
-  -- A key, as the kernel takes it between two timers.
-  paw.defer(function() paw.keymap.feed("gV") end, 10)
-  T.until_(function() return paw.slices.job("zz job") == nil end, "the job to end")
+  T.advance_until(function() return paw.slices.job("zz job") == nil end, "the job to end", 1000)
   for _, ms in ipairs(given) do
     eq(ms, 4, "each slice gets 4 ms")
   end
-  eq(slices >= 10, true, "in slices: " .. slices)
-  eq(seen ~= nil and seen.slices >= 1, true, "the key ran while the job ran, after a slice")
+  eq(slices, 13, "50 ms of work in slices of 4 ms")
+  eq(seen, 2, "the key ran between the second slice and the third")
   for _, job in ipairs(paw.slices.running()) do
     eq(job.name ~= "zz job", true, "the job is gone when it is over")
   end
-end, { live = "it spins in Lua to pass a limit of time" })
+end)
