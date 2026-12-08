@@ -19,5 +19,9 @@ end
 
 function view:render(buf) paw.statusline.draw(buf) end
 
+--- What the line is described from between whole frames: the kernel
+--- describes it again only when this changes (`paw.statusline.stamp`).
+function view:live_stamp(width) return paw.statusline.stamp(width) end
+
 paw.ui.view("status", view)
 return view

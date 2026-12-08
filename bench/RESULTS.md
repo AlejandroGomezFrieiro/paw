@@ -9,6 +9,35 @@ against REAPER, Ardour and LMMS, is in [DAWS.md](DAWS.md).
 
 
 
+## 2026-12-08: a bar is described again only when its stamp changes
+
+Base: main at 7b991a3. New: the branch where a live frame describes the
+status row, the command row and the tab row again only when the stamp of
+the row changes (the mode, the keys that wait, the line of keys). The
+kernel still draws each bar on each live frame, so the values that it
+binds (the clock, the transport) move. Release builds
+(`bench/build.sh`); the new Lua runs from `PAW_RUNTIME`
+(`tools/dev-runtime.sh`) on the same binary. Raw numbers:
+`results/bar-stamps-2026-12-08.jsonl` (labels `main-gcon` and `fix3`).
+
+`bench/profile/run.sh keys --counters --alloc --reps 5`, instructions of
+the kernel thread, median. The good row is `446b6bf`, before the merge
+that moved the bars to the kernel (`b2eeea5`), with `--reps 1` and the
+collector stopped before the key (main the same way: 58.4 M, 54.1 M):
+
+| Key | Before `b2eeea5` | Base | New |
+| --- | --- | --- | --- |
+| `j` in the roll | 29.5 M | 61.5 M | 38.3 M |
+| `l` in the roll | 26.3 M | 55.2 M | 33.9 M |
+| open the roll (Enter) | 182 M | 237 M | 186 M |
+| `l` | | 29.5 M | 20.1 M |
+| `x` | | 71.6 M | 49.3 M |
+
+`layers --alloc`, 60 s of play: base 3414 calls of `status_set` and of
+`statusline.describe` (1.6 G instructions with the probes); new 0. The
+rest of `j` in the roll: the render of the roll (15 M with the probes)
+and about 15 live frames after the audition, each of which asks Lua.
+
 ## 2026-12-06: the change list of a delivery, and :quantize in the kernel
 
 Base: main at eee7be4. New: the branch that gives Lua the events of a

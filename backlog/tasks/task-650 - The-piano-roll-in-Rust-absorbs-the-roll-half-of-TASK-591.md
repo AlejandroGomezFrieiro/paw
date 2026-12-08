@@ -4,7 +4,7 @@ title: The piano roll in Rust (absorbs the roll half of TASK-591)
 status: In Progress
 assignee: []
 created_date: '2026-12-06T07:58:00Z'
-updated_date: '2026-12-07T22:30:00Z'
+updated_date: '2026-12-07T23:42:00Z'
 labels:
   - agent:builder
 milestone: m-23
@@ -48,4 +48,6 @@ From TASK-637: the scroll of the piano roll moves to ViewStates with its painter
 12-07 bundle: absorbs TASK-686 (the kernel keeps the operator in the piano roll). Plan reviewed before the build; uses the row map and overlays of TASK-702 as the template.
 
 12-08: plan phase (with the cause of the 2x roll moves) while TASK-702 builds the overlays.
+
+12-08: plan at .orchestrator reports (TASK-650-plan.md); ADR 0153 accepted. Cause of the 2x roll moves: the bars were described on each live frame since the bars moved to the kernel; step 0 (bar stamps) fixes most: j 61.5 -> 38.3 M, l 55.2 -> 33.9 M, Enter 237 -> 186 M. Next: steps 1, 2, 3, 5; then 4; 6 and 7 wait for the overlays of TASK-702.
 <!-- SECTION:NOTES:END -->
