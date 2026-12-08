@@ -61,6 +61,15 @@ impl Changes {
         self.0.is_empty()
     }
 
+    /// True when the changes take away and add at least as many notes as
+    /// `parts` sound: one reading of the whole song then costs less than
+    /// the same number of changes one by one.
+    pub(super) fn outweighs(&self, parts: &[Kept]) -> bool {
+        let sounding: usize = parts.iter().flat_map(|k| &k.placed).map(|p| p.notes.len()).sum();
+        let changed: usize = self.0.iter().map(|c| c.picked.as_ref().map_or(c.notes.len(), Vec::len)).sum();
+        changed >= sounding
+    }
+
     /// The changes from the clips `old` of a part to the clips `new`. A
     /// clip at the same place gives the notes that differ, and a clip that
     /// moved gives all its old notes and all its new ones.

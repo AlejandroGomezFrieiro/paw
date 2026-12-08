@@ -148,3 +148,97 @@ impl Session {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod revision {
+    use paw_engine::Registry;
+    use paw_engine::backend::{BackendChoice, BackendOptions};
+    use serde_json::json;
+
+    use super::*;
+    use crate::model::Note;
+    use crate::session::document::PartOpts;
+    use crate::session::{ClipOpts, PartChange};
+
+    const STEP: f64 = 1.0;
+
+    fn note(start: f64, pitch: u8) -> Note {
+        serde_json::from_value(json!({ "start": start, "length": 1.0, "pitch": pitch, "velocity": 100 })).unwrap()
+    }
+
+    struct Song {
+        session: Session,
+        bass: (Id, Id),
+        lead: (Id, Id),
+    }
+
+    fn part_with(session: &mut Session, notes: &[Note]) -> (Id, Id) {
+        let part = session.doc.part_add(PartOpts::default()).unwrap();
+        let opts: ClipOpts = serde_json::from_value(json!({ "name": "riff", "length": 4.0, "notes": notes })).unwrap();
+        (part, session.doc.clip_add(part, opts, None, |_| Ok(0.0)).unwrap())
+    }
+
+    fn song() -> Song {
+        let backend = BackendOptions { backend: BackendChoice::Null, ..Default::default() };
+        let mut session = Session::new(&backend, Registry::with_builtins()).unwrap();
+        let bass = part_with(&mut session, &[note(0.0, 36), note(2.0, 43)]);
+        let lead = part_with(&mut session, &[note(0.0, 60), note(1.0, 64), note(2.0, 67), note(3.0, 71)]);
+        session.flush();
+        session.checkpoint();
+        Song { session, bass, lead }
+    }
+
+    type Edit = fn(&mut Song) -> f64;
+
+    fn set_notes(song: &mut Song, clip: Id, notes: &[Note]) {
+        song.session.doc.clip_set_notes(clip, notes.to_vec(), false).unwrap();
+    }
+
+    fn mute(song: &mut Song, part: Id, on: bool) {
+        song.session.doc.part_set(part, PartChange::Mute(on)).unwrap();
+    }
+
+    const EDITS: [(&str, Edit, bool); 8] = [
+        ("a note moves in one part", |s| { set_notes(s, s.lead.1, &[note(0.0, 61), note(1.0, 64), note(2.0, 67), note(3.0, 71)]); STEP }, true),
+        ("a note is added to another part", |s| { set_notes(s, s.bass.1, &[note(0.0, 36), note(2.0, 43), note(3.0, 30)]); STEP }, true),
+        ("a part is muted", |s| { mute(s, s.bass.0, true); STEP }, true),
+        ("the step changes", |_| 4.0, true),
+        ("the same notes are set again", |s| { set_notes(s, s.lead.1, &[note(0.0, 60), note(1.0, 64), note(2.0, 67), note(3.0, 71)]); STEP }, false),
+        ("a part is renamed", |s| { s.session.doc.part_set(s.lead.0, PartChange::Name("lead".into())).unwrap(); STEP }, false),
+        ("a part is muted and unmuted in one step", |s| { mute(s, s.lead.0, true); mute(s, s.lead.0, false); STEP }, false),
+        ("nothing changes", |_| STEP, false),
+    ];
+
+    #[test]
+    fn the_revision_changes_with_the_chord_reading_and_only_then() {
+        for (name, edit, changes) in EDITS {
+            let mut song = song();
+            let before = song.session.harmony_revision(STEP);
+            assert_eq!(song.session.harmony_revision(STEP), before, "{name}: asking twice");
+            let step = edit(&mut song);
+            song.session.flush();
+            let after = song.session.harmony_revision(step);
+            assert_eq!(after != before, changes, "{name}: revision {before} then {after}");
+            assert_eq!(song.session.harmony_revision(step), after, "{name}: asking again");
+        }
+    }
+
+    #[test]
+    fn an_undo_and_a_redo_change_the_revision_like_the_edit() {
+        let mut song = song();
+        let first = song.session.harmony_revision(STEP);
+        let bass = song.bass.0;
+        mute(&mut song, bass, true);
+        song.session.flush();
+        song.session.checkpoint();
+        let edited = song.session.harmony_revision(STEP);
+        assert_ne!(edited, first);
+        assert!(song.session.undo());
+        song.session.flush();
+        let undone = song.session.harmony_revision(STEP);
+        assert_ne!(undone, edited, "the notes of the part sound again");
+        assert!(song.session.redo());
+        song.session.flush();
+        assert_ne!(song.session.harmony_revision(STEP), undone, "the part is silent again");
+    }
+}
