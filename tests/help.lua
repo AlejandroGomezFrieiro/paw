@@ -345,56 +345,51 @@ test(
   "help scans each page again when the file of the build is of another reader, width or form, or not JSON",
   function()
     start()
-    local real = paw.fs.read("runtime/help-index.json")
-    local keys_md
-    for hash, page in pairs(shipped_hashes()) do
-      if page.path == "docs/reference/keys.md" then keys_md = hash end
-    end
-    local function changed(change)
-      local file = api.json_decode(real)
-      change(file)
-      return api.json_encode(file)
-    end
-    local rows = {
-      { what = "the same file", text = real, all = false },
-      { what = "another reader", text = changed(function(f) f.reader = "other" end), all = true },
-      { what = "another width", text = changed(function(f) f.width = f.width - 1 end), all = true },
-      { what = "another form", text = changed(function(f) f.form = f.form + 1 end), all = true },
-      { what = "not JSON", text = "{ not json", all = true },
-      {
-        what = "a page of the wrong shape",
-        text = changed(function(f) f.pages[keys_md].headings = { { level = 1 } } end),
-        all = false,
-        page = "keys.md",
-      },
-    }
+    local root = T.scratch .. "/build"
+    os.execute("mkdir -p '" .. root .. "/docs/reference' '" .. root .. "/runtime'")
+    T.write_file(root .. "/docs/README.md", "# Manual\n")
+    T.write_file(root .. "/docs/reference/one.md", "# One\n\n## First part\n\n- `zq` a key\n")
+    T.write_file(root .. "/docs/reference/two.md", "# Two\n\n## Second part\n")
     local roots = H.roots
+    H.roots = function() return { root } end
     T.after(function()
       H.roots = roots
       H.forget()
     end)
-    for i, row in ipairs(rows) do
-      local root = T.scratch .. "/build-" .. i
-      os.execute("mkdir -p '" .. root .. "/runtime'")
-      T.write_file(root .. "/runtime/help-index.json", row.text)
-      H.roots = function()
-        local out = { root }
-        for _, dir in ipairs(roots()) do
-          out[#out + 1] = dir
-        end
-        return out
-      end
+    local file = root .. "/runtime/help-index.json"
+    H.write_shipped(file, root)
+    local real = paw.fs.read(file)
+    local one
+    for hash, page in pairs(api.json_decode(real).pages) do
+      if page.path == "docs/reference/one.md" then one = hash end
+    end
+    local function changed(change)
+      local data = api.json_decode(real)
+      change(data)
+      return api.json_encode(data)
+    end
+    local rows = {
+      { what = "the same file", text = real, scanned = "" },
+      { what = "another reader", text = changed(function(f) f.reader = "other" end), scanned = "one.md two.md" },
+      { what = "another width", text = changed(function(f) f.width = f.width - 1 end), scanned = "one.md two.md" },
+      { what = "another form", text = changed(function(f) f.form = f.form + 1 end), scanned = "one.md two.md" },
+      { what = "not JSON", text = "{ not json", scanned = "one.md two.md" },
+      {
+        what = "a page of the wrong shape",
+        text = changed(function(f) f.pages[one].headings = { { level = 1 } } end),
+        scanned = "one.md",
+      },
+    }
+    for _, row in ipairs(rows) do
+      T.write_file(file, row.text)
       H.forget()
-      T.keys(":help gU<CR>")
-      eq(#H.scanned > 100, row.all, row.what .. ": each page scanned (" .. #H.scanned .. ")")
-      if row.page then
-        eq(
-          table.concat(H.scanned, " "):find(row.page, 1, true) ~= nil,
-          true,
-          row.what .. ": " .. row.page .. " scanned"
-        )
+      H.index()
+      local pages = {}
+      for _, name in ipairs(H.scanned) do
+        if name:match("^%a+%.md$") and name ~= "formats.md" then pages[#pages + 1] = name end
       end
-      T.keys(":q<CR>")
+      table.sort(pages)
+      eq(table.concat(pages, " "), row.scanned, row.what .. ": the pages scanned")
     end
   end
 )
