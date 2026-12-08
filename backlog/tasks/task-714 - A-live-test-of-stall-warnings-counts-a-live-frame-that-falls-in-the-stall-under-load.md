@@ -3,9 +3,10 @@ id: TASK-714
 title: >-
   A live test of stall warnings counts a live frame that falls in the stall
   under load
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-08T09:05:00Z'
+updated_date: '2026-12-08T09:42:00Z'
 labels:
   - agent:worker
 milestone: m-24
@@ -37,3 +38,9 @@ Seen 12-08 in the merge check of the arrange move frames, under load. tests/live
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+12-08: bundled with TASK-712 (one worker, worktree task-712).
+<!-- SECTION:NOTES:END -->

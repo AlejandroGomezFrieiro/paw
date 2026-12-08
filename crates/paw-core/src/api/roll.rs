@@ -13,16 +13,17 @@ use schemars::JsonSchema;
 use serde::Serialize;
 use serde_json::Value;
 
-use crate::keymap::{Done, Mode, Native, RollMotion};
+use crate::keymap::{Action, Aimed, Binding, Change, Done, Level, Mode, Native, Operator, Repeat, RollMotion, RollNative, RollTarget, Said, Target, Typing};
 use crate::rows::pitch::{PitchInputs, PitchMap, PitchRead};
 use crate::session::notes::NoteRange;
 use crate::model::Note;
 use crate::session::{Chosen, ChosenNotes, ContextAsk, Edited, Held, NoteRegion, NoteSpot, RollClip, RollContext, RollPasteSpot};
-use crate::view_state::{RollWindow, WindowId, beat_of};
+use crate::view_state::{AutoName, AutoPlace, Look, RollCursor, RollWindow, WindowId, beat_of, tick_of};
 
 use super::Shared;
 use super::{LuaResult, to_lua};
-use super::arrange::NoticeOut;
+use super::arrange::{NoticeOut, said};
+use super::keymap::Operation;
 use super::typed::{Data, Many, Raw};
 
 /// The pitch map of the window `window` of the roll in the seat whose turn
@@ -74,6 +75,97 @@ pub(crate) fn run(sh: &Shared, motion: RollMotion, count: Option<u32>, native: &
     sh.keymap.borrow_mut().seats.done(seat, Done { moved: true, ..Done::default() });
     super::ask_redraw(sh);
     true
+}
+
+/// True when Lua must say why a clip edited in the window refuses a
+/// delete: an extension gives the refusals, the window shows what plays,
+/// or a clip plays a derived take.
+/// `paw.roll_clips` gives the words of the refusal.
+fn refuses_edits(sh: &Shared, roll: &RollWindow, map: &PitchMap, native: &RollNative) -> bool {
+    let project = &sh.session.borrow().doc.project;
+    let derived = |id| project.clip(id).is_some_and(|clip| crate::model::provenance::playing(clip).is_some());
+    native.custom_refusal || roll.look == Some(Look::Played) || map.clips.iter().any(|clip| derived(clip.id))
+}
+
+/// Copy the notes of `region` of the clips of `map` for `y`, or take them
+/// out for `d` in one undo step that the description of `operator` names.
+fn take_notes(sh: &Shared, builtin: Operator, operator: &Binding, map: &PitchMap, region: NoteRegion) -> anyhow::Result<Value> {
+    let clips: Vec<RollClip> = map.clips.iter().map(|clip| RollClip { clip: clip.id, offset: clip.offset, shift: i32::try_from(clip.shift).unwrap_or(0), refusal: None }).collect();
+    let mut session = sh.session.borrow_mut();
+    if builtin != Operator::Delete {
+        return session.roll_yank(&clips, region, None);
+    }
+    session.doc.undo_label(None);
+    session.doc.undo_label(operator.desc.clone());
+    match session.roll_delete(&clips, region, None)? {
+        Edited::Done(value) => Ok(value),
+        Edited::Refused(refusal) => Err(anyhow::anyhow!(refusal)),
+    }
+}
+
+/// Run the built-in operator `operator` (`d` or `y`) on the notes that
+/// `target` gives after the keys of `typing` and the last key `key`, in
+/// the window of the roll that `native` describes, as the operators of
+/// runtime/lua/paw/defaults/keys.lua do: the notes go to the register, and
+/// a delete is one undo step and the change that `.` does again. Lua
+/// takes the key when the kernel cannot find the region, and for a delete
+/// that a clip refuses, because Lua gives the words of the refusal.
+pub(crate) fn operate(sh: &Shared, native: &Native, operator: &Binding, target: &Target, typing: &Typing, key: &str) -> Operation {
+    let Some(roll_native) = native.roll.as_ref() else { return Operation::Key };
+    let Some(builtin) = operator.operator().filter(|builtin| builtin.edits_notes()) else { return Operation::Key };
+    let target = match target {
+        Target::Rows => RollTarget::Rows,
+        Target::Motion(Action::Roll(motion), binding) if !binding.inclusive => RollTarget::Motion { motion: *motion, linewise: binding.linewise },
+        _ => return Operation::Key,
+    };
+    if sh.view_state.borrow().mode() != Mode::Normal {
+        return Operation::Key;
+    }
+    let map: Rc<PitchMap> = read(sh, native.window).map;
+    let roll = sh.view_state.borrow().roll(native.window).clone();
+    if builtin == Operator::Delete && refuses_edits(sh, &roll, &map, roll_native) {
+        return Operation::Key;
+    }
+    let aim = match crate::keymap::aim(target, typing.times(), &roll, &map, roll_native) {
+        Aimed::Lua => return Operation::Key,
+        Aimed::Nothing(cursor) => {
+            sh.view_state.borrow_mut().set_roll_cursor(native.window, cursor);
+            return Operation::Nothing;
+        }
+        Aimed::At(aim) => aim,
+    };
+    let Some(active) = map.clips.first() else { return Operation::Key };
+    let cursor = aim.cursor.unwrap_or(RollCursor { pitch: roll.pitch, tick: roll.tick, want: roll.want });
+    let seat = {
+        let mut states = sh.view_state.borrow_mut();
+        states.set_roll_cursor(native.window, cursor);
+        let origin = beat_of(tick_of(active.start));
+        let (c0, c1) = (aim.region.c0, aim.region.c1);
+        let marks = states.marks_mut();
+        marks.set(None, AutoName::ChangeStart, AutoPlace { beat: origin + c0, part: Some(active.part) });
+        marks.set(None, AutoName::ChangeEnd, AutoPlace { beat: origin + c1, part: Some(active.part) });
+        states.seat()
+    };
+    let taken = take_notes(sh, builtin, operator, &map, aim.region);
+    let value = match taken {
+        Ok(value) => value,
+        Err(err) => return Operation::Done(said(format!("{err:#}"), Level::Warn)),
+    };
+    let notes = value.get("notes").and_then(Value::as_array).map_or(0, Vec::len);
+    let message = (builtin == Operator::Yank).then(|| crate::session::taken(builtin.verb(), &value)).flatten();
+    let mut keymap = sh.keymap.borrow_mut();
+    let registers = keymap.seats.registers(seat);
+    registers.set(value, typing.register.as_deref(), builtin == Operator::Yank);
+    let edited = builtin == Operator::Delete && notes > 0;
+    if edited && operator.joins.repeats == Repeat::Atom {
+        registers.set_change(Change::Keys { keys: typing.keys_typed(key) });
+    }
+    Operation::Done(Done {
+        edited_cell: edited.then(|| (f64::from(u8::try_from(cursor.pitch).unwrap_or_default()), beat_of(cursor.tick - tick_of(active.start)))),
+        message: message.map(|text| Said { text, level: Level::Info }),
+        moved: aim.cursor.is_some(),
+        ..Done::default()
+    })
 }
 
 /// Sound `pitch` on the part `part` for [`AUDITION_MS`], and keep the

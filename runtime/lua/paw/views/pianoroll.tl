@@ -2052,7 +2052,7 @@ local function native_roll(): types.RollNative
   if not (win and view.clip_id) or #paw.scope.levels(win) > 0 then
     return nil
   end
-  return {grid = native_grid(), velocity = opt.velocity}
+  return {grid = native_grid(), velocity = opt.velocity, custom_refusal = clips.custom_refusal()}
 end
 native.roll = native_roll
 native.roll_window = function(): integer return roll_window.window().id end

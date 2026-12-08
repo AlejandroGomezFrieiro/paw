@@ -5,7 +5,8 @@
 //! of a seat ([`Native`]): the seat is in normal or visual mode with
 //! nothing half typed in Lua, and the focused view is the arrange view,
 //! whose rows the kernel reads in the row map of its window
-//! (`crate::rows`). The kernel then takes a count, the keys of a
+//! (`crate::rows`), or the piano roll, whose rows of pitch it reads in the
+//! pitch map of its window. The kernel then takes a count, the keys of a
 //! binding that waits for more keys, a binding that runs a built-in action,
 //! and in normal mode an operator with the motion or the text object after
 //! it. In visual mode, `Esc` stops visual mode, and an operator or a text
@@ -21,7 +22,7 @@ use std::rc::Rc;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use super::{Action, Binding, BindingId, Bindings, Done, Edit, Grammar, Mode, RegisterCommand, Registers, Target};
+use super::{Action, Binding, BindingId, Bindings, Done, Edit, Grammar, Mode, Operator, RegisterCommand, Registers, Target};
 use crate::session::LastPaste;
 use crate::view_state::{SeatId, WindowId};
 
@@ -53,8 +54,9 @@ pub(crate) struct Native {
     /// region with no length, in beats.
     #[serde(default)]
     pub clip_length: f64,
-    /// The view is the piano roll: the kernel runs only its motions, and
-    /// gives each other key of a binding to Lua.
+    /// The view is the piano roll: the kernel runs its motions and the
+    /// operators `d` and `y` with the motions of the roll, and gives each
+    /// other key of a binding to Lua.
     #[serde(default)]
     pub roll: Option<super::RollNative>,
 }
@@ -362,7 +364,7 @@ fn step(typing: &mut Typing, native: &Native, bindings: &Bindings, typed: Key) -
             return Fed::Waits { hint: start_hint(typing, now, native.hint_delay), draws_all };
         }
         if key == "\"" {
-            if typing.operator.is_some() || typing.register.is_some() || native.roll.is_some() {
+            if typing.operator.is_some() || typing.register.is_some() {
                 return Fed::Lua;
             }
             typing.naming_register = true;
@@ -376,13 +378,16 @@ fn step(typing: &mut Typing, native: &Native, bindings: &Bindings, typed: Key) -
     let before = typing.joined.len();
     typing.joined.push_str(key);
     let found = bindings.lookup(mode, &native.scopes, &typing.joined);
+    let roll = native.roll.is_some();
     let fed = match (found.exact, found.longer) {
-        (Some(binding), false) if native.roll.is_some() => match binding.action() {
-            Some(action @ Action::Roll(_)) if mode != Mode::Operator => Fed::Runs { action, binding: Rc::clone(binding) },
-            _ => Fed::Lua,
-        },
         (Some(binding), false) if mode == Mode::Operator => {
             typing.operator.as_ref().map_or(Fed::Lua, |operator| target(&operator.binding, binding))
+        }
+        (Some(binding), false) if roll && !takes_in_roll(binding, mode) => {
+            match binding.action() {
+                Some(action @ Action::Roll(_)) => Fed::Runs { action, binding: Rc::clone(binding) },
+                _ => Fed::Lua,
+            }
         }
         (Some(binding), false) if mode == Mode::Visual => {
             binding.action().map_or(Fed::Lua, |action| Fed::Runs { action, binding: Rc::clone(binding) })
@@ -417,6 +422,14 @@ fn step(typing: &mut Typing, native: &Native, bindings: &Bindings, typed: Key) -
     };
     typing.joined.truncate(before);
     fed
+}
+
+/// True when the kernel takes `binding` in the piano roll in the mode
+/// `mode` as it does in the arrange view: an operator on notes in normal
+/// mode, and a command of the registers (`q`, `@`, `.`).
+fn takes_in_roll(binding: &Binding, mode: Mode) -> bool {
+    let operator = mode == Mode::Normal && binding.operator().is_some_and(Operator::edits_notes);
+    operator || binding.register_command().is_some()
 }
 
 /// What a binding of the mode `o` does after the operator that waits: a

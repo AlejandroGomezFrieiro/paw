@@ -52,6 +52,12 @@ impl Operator {
     pub(crate) const fn removes(self) -> bool {
         matches!(self, Self::Delete | Self::Change)
     }
+
+    /// True when the kernel runs the operator on the notes of the piano
+    /// roll: `c` there opens insert mode in Lua.
+    pub(crate) const fn edits_notes(self) -> bool {
+        matches!(self, Self::Delete | Self::Yank)
+    }
 }
 
 /// A built-in text object, by the name of its action.
@@ -213,6 +219,11 @@ pub(crate) struct Done {
     /// Where the command changed the project: the part and the beat.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub edited: Option<crate::view_state::AutoPlace>,
+    /// Where the command changed the notes of a piano roll: the pitch and
+    /// the beat from the start of its active clip, as its grid gives a
+    /// place (`{ row, col }`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub edited_cell: Option<(f64, f64)>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub message: Option<Said>,
     /// A new MIDI clip that the operator `c` made: Lua opens it in the
