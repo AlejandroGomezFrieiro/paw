@@ -119,10 +119,11 @@ impl Shared {
     }
 
     /// Draw `part` along `area` as a live part of the screen, with the
-    /// values of now.
-    pub(crate) fn draw_kernel_part(&self, part: KernelPart, area: Rect) {
+    /// values of now. False when `area` has no cell on the screen: then the
+    /// screen lists no live part for it.
+    pub(crate) fn draw_kernel_part(&self, part: KernelPart, area: Rect) -> bool {
         let mut grid = self.screen.grid.borrow_mut();
-        let Some(index) = grid.live_begin_kernel(area, part.clone()) else { return };
+        let Some(index) = grid.live_begin_kernel(area, part.clone()) else { return false };
         let highlights = self.screen.highlights.borrow();
         match part {
             KernelPart::Bar(Bar::Status) => bars::paint_status(&mut grid, &highlights, area, &self.status_now(area.w)),
@@ -137,6 +138,7 @@ impl Shared {
             KernelPart::Overlay(overlay) => self.draw_overlay(&mut grid, &highlights, &overlay),
         }
         grid.live_end(index);
+        true
     }
 
     /// Draw `overlay` with the playhead and the meters of now.

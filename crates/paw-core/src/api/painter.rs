@@ -407,8 +407,7 @@ fn scope_fills(scope: Span, boxes: &[Rect], place: Place) -> Vec<Fill> {
 fn show_live(sh: &Shared, overlay: LiveOverlay, live: bool) -> bool {
     let area = overlay.area();
     if live {
-        sh.draw_kernel_part(KernelPart::Overlay(Arc::new(overlay)), area);
-        return true;
+        return sh.draw_kernel_part(KernelPart::Overlay(Arc::new(overlay)), area);
     }
     let mut grid = sh.screen.grid.borrow_mut();
     let highlights = sh.screen.highlights.borrow();

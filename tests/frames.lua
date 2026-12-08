@@ -200,14 +200,20 @@ test("frames: while the song plays, the frames of a screen that the kernel draws
   )
 end)
 
+--- The screen of `still_screen` with the arrange view in place of the
+--- still view, over a part of 64 beats.
+local function arrange_screen()
+  still_screen()
+  T.tone("Lead", 64)
+  require("paw.layout").restore({ { layout = "arrange" } })
+  paw.flush()
+  T.advance_until(function() return #paw.slices.running() == 0 end, "the work in slices of the new part", 1000)
+end
+
 test(
   "frames: the kernel moves the playhead and the meters of a window of the arrange view with no call of Lua",
   function()
-    still_screen()
-    T.tone("Lead", 64)
-    require("paw.layout").restore({ { layout = "arrange" } })
-    paw.flush()
-    T.advance_until(function() return #paw.slices.running() == 0 end, "the work in slices of the new part", 1000)
+    arrange_screen()
     local cases = {
       { "the playhead", play_settled },
       {
@@ -229,6 +235,30 @@ test(
     end
   end
 )
+
+for _, case in ipairs({
+  { from = "nofollow", to = "follow", scrolls = true },
+  { from = "follow", to = "nofollow", scrolls = false },
+}) do
+  local what = ":set " .. case.to .. " while the song plays"
+  test("frames: " .. what .. " takes effect in the next frames of the arrange view", function()
+    arrange_screen()
+    T.keys(":set " .. case.from .. "<CR>")
+    play_settled()
+    local view = paw.ui.views:get("arrange")
+    local edge = view.scroll + view.geometry.span
+    paw.transport.position = edge - 1
+    api.ui_ticks(1)
+    T.keys(":set " .. case.to .. "<CR>")
+    api.ui_ticks(120)
+    eq(paw.transport.position > edge + 1, true, what .. ": the playhead passed the edge of the window")
+    eq(view.scroll > 0, case.scrolls, what .. ": the window scrolled")
+    local before = api.ui_frames()
+    local calls = api.ui_ticks(30)
+    local after = api.ui_frames()
+    eq({ after.live - before.live, calls.render }, { 30, 0 }, what .. ": then 30 frames of the live parts only")
+  end)
+end
 
 test(
   "frames: while the song plays, a view that Lua draws each frame describes no bar again until its stamp changes",
@@ -494,6 +524,30 @@ local function roll_between_others()
   T.until_meters_at_rest()
   T.advance_until(function() return not paw.ui.active() end, "nothing that moves", 5000)
 end
+
+test("frames: a live frame of an arrange window too small for the meter of its part shows what a whole frame shows", function()
+  T.fresh()
+  T.tone("Lead", 8)
+  paw.ui.toggle("mixer")
+  T.after(function()
+    local L = require("paw.layout")
+    L.restore({ { layout = L.default_tree() } })
+  end)
+  paw.flush()
+  T.until_meters_at_rest()
+  -- 18 rows give the arrange view two: the line of the part's meter is
+  -- under its bottom, and the meters of the mixer are live parts after it.
+  local W, H = 120, 18
+  paw.transport.position = 1
+  api.ui_frame_snapshot(W, H)
+  paw.transport.position = 3
+  local moved = api.ui_frame_snapshot(W, H, true)
+  local whole = api.ui_frame_snapshot(W, H)
+  eq(moved ~= nil, true, "drawn by its live parts only")
+  for row = 1, H do
+    eq(moved.cells[row], whole.cells[row], "row " .. row .. ":\n" .. moved.text[row] .. "\n" .. whole.text[row])
+  end
+end)
 
 test("frames: a key that only waits for the next draws the status and command lines, not the views", function()
   T.start()
