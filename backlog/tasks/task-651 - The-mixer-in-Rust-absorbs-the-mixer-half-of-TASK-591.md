@@ -1,10 +1,10 @@
 ---
 id: TASK-651
 title: The mixer and the devices and graph views in Rust
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-06T07:58:00Z'
-updated_date: '2026-12-07T13:51:00Z'
+updated_date: '2026-12-08T20:07:00Z'
 labels:
   - agent:worker
 milestone: m-23

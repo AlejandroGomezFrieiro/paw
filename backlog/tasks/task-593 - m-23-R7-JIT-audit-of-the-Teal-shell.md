@@ -1,10 +1,10 @@
 ---
 id: TASK-593
 title: 'm-23 R7: JIT audit of the Teal shell'
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-02T07:04:00Z'
-updated_date: '2026-12-08T18:34:00Z'
+updated_date: '2026-12-08T20:11:00Z'
 labels:
   - agent:worker
   - perf
@@ -42,4 +42,6 @@ After R1 to R4. The interpreter share (25-45 % now) and the aborted traces per k
 12-06: after TASK-642 and TASK-648, audit only the Lua that stays (actions, listeners, hooks). Measure: interpreter <= 20 % in that Lua.
 
 12-08: audit done. The target of 20 percent is not reachable by local fixes: the median share over 25 hot keys stays 44 to 51 percent, because each Lua key runs its handler and a whole Lua frame of more than 100 functions. Fixed: 45 trace stops (UCLO and FNEW in roles.cells, extmarks.within, timegrid.new). Decision: the target is replaced by the root fix, the keys that still call Lua move to the kernel (TASK-723). Two more closure fixes in TASK-724.
+
+On main in merge 29db6ef7d55fd (2026-12-08), set Done by tools/board-sync.sh.
 <!-- SECTION:NOTES:END -->

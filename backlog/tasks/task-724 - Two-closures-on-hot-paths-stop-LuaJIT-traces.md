@@ -1,9 +1,10 @@
 ---
 id: TASK-724
 title: Two closures on hot paths stop LuaJIT traces
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-08T18:34:00Z'
+updated_date: '2026-12-08T20:07:00Z'
 labels:
   - agent:worker
 milestone: m-23
