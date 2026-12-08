@@ -1,4 +1,5 @@
 local type contracts = require("paw.contracts")
+local type types = require("paw.types")
 
 local type PitchFolds = contracts.PitchFolds
 
@@ -20,9 +21,11 @@ end
 --- each window that hide the empty ones. A run of three hidden pitches or
 --- more shows as one gap row (`┄3`), but in a fold of `zM`. A pitch that
 --- has a note always shows. The folds are view state, as the vertical zoom
---- (paw/vzoom.tl): each window keeps its own (`win.pitch_folds`), a split
---- starts with those of its window, a change is never an undo step, and the
---- project's screen (`screen.json`) keeps them.
+--- (paw/vzoom.tl): the kernel keeps them for each window
+--- (`paw.view_state.roll_folds`), a change is never an undo step, and the
+--- project's screen (`screen.json`) keeps them. The kernel makes the rows
+--- of each window by the same rules (crates/paw-core/src/rows/pitch.rs),
+--- and `paw.roll_window.map` reads them; `rows` here serves the fit.
 ---   paw.roll_rows.rows(folds, used)   -- the rows that show, from pitch 127 down
 ---   paw.roll_rows.fit(used, 20)       -- the folds that fit the notes in 20 rows
 local record M
@@ -117,7 +120,7 @@ local function runs(used: {integer: boolean}, lo: integer, hi: integer): {Row}
 end
 
 --- Every pitch without a note hidden, in a fold of `mode`.
-local function hide_empty(used: {integer: boolean}, mode: string): PitchFolds
+local function hide_empty(used: {integer: boolean}, mode: types.PitchFoldMode): PitchFolds
   local hidden: {integer: boolean} = {}
   for p = 0, 127 do
     hidden[p] = not used[p] or nil
@@ -177,7 +180,7 @@ end
 --- folds into a gap row, when the run is long enough for one. Gives the new folds and what changed, or nil and why not.
 function M.toggle(folds: PitchFolds, used: {integer: boolean}, pitch: integer): PitchFolds, string
   local hidden = set_of(folds and folds.hidden)
-  local mode = folds and folds.mode or "fit"
+  local mode: types.PitchFoldMode = folds and folds.mode or "fit"
   local rows = M.rows(folds, used)
   local row = rows.list[rows.index[pitch] or 0]
   if row and row.count > 1 then

@@ -197,6 +197,12 @@ local record schema
     "h"
   end
 
+  enum Look
+    "notes"
+    "notes+played"
+    "played"
+  end
+
   enum MarkPlace
     "start"
     "end"
@@ -289,6 +295,12 @@ local record schema
   enum PickRanker
     "kernel"
     "lua"
+  end
+
+  enum PitchFoldMode
+    "fit"
+    "zM"
+    "zK"
   end
 
   enum PreviewState
@@ -933,11 +945,21 @@ local record schema
     edited: AutoPlace
     insert: integer
     message: Said
+    moved: boolean
   end
 
   record EditNotice
     text: string
     warn: boolean
+  end
+
+  record EditedClip
+    id: integer
+    length: number
+    offset: number
+    part: integer
+    shift: integer
+    start: number
   end
 
   record EventInput
@@ -1056,6 +1078,12 @@ local record schema
     to: WireEnd
   end
 
+  record GridMeter
+    den: integer
+    num: integer
+    tick: integer
+  end
+
   record GridRegion
     c0: number
     c1: number
@@ -1064,6 +1092,11 @@ local record schema
     r0: number
     r1: number
     view: string
+  end
+
+  record GridStep
+    den: integer
+    num: integer
   end
 
   record HarmonyChord
@@ -1453,6 +1486,7 @@ local record schema
     clip_length: number
     hint_delay: number
     ripple: boolean
+    roll: RollNative
     scopes: {string}
     view: string
     wait_draws_all: boolean
@@ -1890,6 +1924,23 @@ local record schema
     top: integer
   end
 
+  record PitchMap
+    clips: {EditedClip}
+    gaps: integer
+    rows: {PitchRow}
+    used: {integer}
+  end
+
+  record PitchMapRead
+    map: PitchMap
+    serial: integer
+  end
+
+  record PitchRow
+    count: integer
+    pitch: integer
+  end
+
   record PlacedBorder
     a: integer
     b: integer
@@ -2068,6 +2119,34 @@ local record schema
     dropped: integer
     modifiers: integer
     notes: integer
+  end
+
+  record RollFolds
+    hidden: {integer}
+    mode: PitchFoldMode
+  end
+
+  record RollGrid
+    meter: {GridMeter}
+    step: GridStep
+    swing: integer
+  end
+
+  record RollNative
+    grid: RollGrid
+    velocity: number
+  end
+
+  record RollWindow
+    clip: integer
+    edited: {integer}
+    folds: RollFolds
+    look: Look
+    pitch: integer
+    scroll: number
+    tick: integer
+    top: integer
+    want: integer
   end
 
   record RowMap
@@ -2572,6 +2651,7 @@ local record schema
     type LaneShape = LaneShape
     type LaneTarget = LaneTarget
     type LayoutDir = LayoutDir
+    type Look = Look
     type MarkPlace = MarkPlace
     type MemberShape = MemberShape
     type MessageLevel = MessageLevel
@@ -2587,6 +2667,7 @@ local record schema
     type PickChanged = PickChanged
     type PickMode = PickMode
     type PickRanker = PickRanker
+    type PitchFoldMode = PitchFoldMode
     type PreviewState = PreviewState
     type ProducerTier = ProducerTier
     type Quantize = Quantize
@@ -2661,6 +2742,7 @@ local record schema
     type DiffCount = DiffCount
     type Done = Done
     type EditNotice = EditNotice
+    type EditedClip = EditedClip
     type EventInput = EventInput
     type FieldTest = FieldTest
     type Fold = Fold
@@ -2674,7 +2756,9 @@ local record schema
     type GraphApplyOptions = GraphApplyOptions
     type GraphNode = GraphNode
     type GraphWire = GraphWire
+    type GridMeter = GridMeter
     type GridRegion = GridRegion
+    type GridStep = GridStep
     type HarmonyChord = HarmonyChord
     type HarmonyChordOptions = HarmonyChordOptions
     type HarmonyChordTime = HarmonyChordTime
@@ -2768,6 +2852,9 @@ local record schema
     type PickOpen = PickOpen
     type PickSet = PickSet
     type PickState = PickState
+    type PitchMap = PitchMap
+    type PitchMapRead = PitchMapRead
+    type PitchRow = PitchRow
     type PlacedBorder = PlacedBorder
     type PlacedNode = PlacedNode
     type PlacedWindow = PlacedWindow
@@ -2789,6 +2876,10 @@ local record schema
     type RenderBake = RenderBake
     type RenderBaked = RenderBaked
     type Rendered = Rendered
+    type RollFolds = RollFolds
+    type RollGrid = RollGrid
+    type RollNative = RollNative
+    type RollWindow = RollWindow
     type RowMap = RowMap
     type RowMapRead = RowMapRead
     type Said = Said

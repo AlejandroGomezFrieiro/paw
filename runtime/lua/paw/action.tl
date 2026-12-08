@@ -22,8 +22,11 @@ end
 --- `cursor.last_part`, `cursor.next_clip`, `cursor.prev_clip`, `jump.back`,
 --- `jump.forward`, `scroll by=N` and `zoom by=N`. It runs
 --- them when the arrange view is alone on the screen and has the keyboard,
---- with no fold, no open lane and no bound of time. Any other command, or
---- another view, runs as `:name` does.
+--- with no fold, no open lane and no bound of time. In the piano roll it
+--- has `roll.down`, `roll.up`, `roll.left`, `roll.right`,
+--- `roll.octave_down` and `roll.octave_up`, the commands of `j`, `k`,
+--- `h`, `l`, `J` and `K`. Any other command, or another view, runs as
+--- `:name` does.
 ---
 --- A key mapped to a function always calls Lua, as above. A key mapped to
 --- the name of the command, as `paw.keymap.set("<C-n>", "cursor.down")`,

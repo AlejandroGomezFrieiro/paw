@@ -262,47 +262,6 @@ local function velocities(self: PianoRoll, portion: Portion): {types.Note}
   return out
 end
 
---- The pitches that a clip plays, by the key of what it plays: each fold
---- asks, and a read of all that a long clip plays is slow.
-local record Pitches
-  key: string
-  set: {integer: boolean}
-end
-local played_pitches: {integer: Pitches} = {}
-
---- The pitches that the clip `c` plays.
-local function pitches_of(c: types.Clip): {integer: boolean}
-  local key = modifiers.played_key(c.id)
-  local hit = played_pitches[c.id]
-  if not (hit and hit.key == key) then
-    local set: {integer: boolean} = {}
-    for _, n in ipairs(modifiers.played(c).notes) do
-      set[n.pitch] = true
-    end
-    hit = {key = key, set = set}
-    played_pitches[c.id] = hit
-  end
-  return hit.set
-end
-
---- The pitches of what the clips edited play, for the folds, in the looks
---- that show it, in a new table.
-local function pitches(self: PianoRoll): {integer: boolean}
-  local out: {integer: boolean} = {}
-  if M.look(self) == "notes" then
-    return out
-  end
-  for _, portion in ipairs(paw.roll_clips.editable_portions(self:portions())) do
-    local c = clip_info(portion.id)
-    if c and has_stack(c) then
-      for pitch in pairs(pitches_of(c)) do
-        out[pitch] = true
-      end
-    end
-  end
-  return out
-end
-
 --- What the header says after the name of the clip: its stack and the
 --- stack of its lane after `≡`, then the look. Nil with no stack.
 local function label(self: PianoRoll, c: types.Clip): string
@@ -369,7 +328,6 @@ view.stack_host = {
   label = label,
   dropped = dropped,
   velocities = velocities,
-  pitches = pitches,
   describe = describe,
   legend = legend,
   draw_legend = draw_legend,
@@ -448,9 +406,6 @@ events.on(
   {names = {"roll_legend"}}
 )
 
-events.on(
-  kernel.project_loaded,
-  function() opens_with_ghosts, legend_on = 0, false; known, cache, played_pitches = {}, {}, {} end
-)
+events.on(kernel.project_loaded, function() opens_with_ghosts, legend_on = 0, false; known, cache = {}, {} end)
 
 return M

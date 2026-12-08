@@ -25,6 +25,7 @@ local lanes = require("paw.editor.lanes")
 local editor = require("paw.editor")
 local timegrid = require("paw.timegrid")
 local motion = require("paw.motion")
+local native = require("paw.keymap.native")
 local note_data = require("paw.note_data")
 local type clip_moves = require("paw.clip_moves")
 local type types = require("paw.types")
@@ -40,6 +41,7 @@ local type KeymapModule = require("paw.keymap")
 local type LayoutModule = require("paw.layout")
 local type MouseModule = require("paw.mouse")
 local type RulerModule = require("paw.ruler")
+local type ScopeModule = require("paw.scope")
 local ruler = require("paw.ruler")
 local marks = require("paw.extmarks")
 local type PluginsModule = require("paw.plugins")
@@ -204,8 +206,8 @@ end
 --- clip (nil with no stack). `dropped` gives the ids of the notes of a
 --- portion that the stacks drop, and `velocities` the notes that a portion
 --- plays where the stacks move them, make them or change their velocity
---- (nil when the look shows no result). `pitches` gives the pitches of what plays, for
---- the folds. `describe` gives what `K` says of a note that plays at the
+--- (nil when the look shows no result). The kernel's pitch map gives the
+--- pitches of what plays, for the folds. `describe` gives what `K` says of a note that plays at the
 --- cursor, nil when it says nothing. `legend` is true while the line
 --- under the lanes shows, and `draw_legend` draws that line in `buf`.
 local record StackHost
@@ -213,7 +215,6 @@ local record StackHost
   label: function(view: PianoRoll, c: types.Clip): string
   dropped: function(view: PianoRoll, portion: Portion): {integer: boolean}
   velocities: function(view: PianoRoll, portion: Portion): {types.Note}
-  pitches: function(view: PianoRoll): {integer: boolean}
   describe: function(view: PianoRoll, beat: number): contracts.Description
   legend: function(view: PianoRoll): boolean
   draw_legend: function(view: PianoRoll, buf: Buf)
@@ -459,6 +460,7 @@ local record RollDraw
 end
 local record Paw is partial.Paw
   ruler: RulerModule
+  scope: ScopeModule
   ui: UiModule
   cursor: CursorModule
   draw: DrawModule
@@ -485,7 +487,8 @@ local view: PianoRoll = {
   scroll = 0, -- beat at the left edge
   -- Each window of the roll has its own clip, cursor and scroll: two
   -- windows show two clips, or one clip twice. Each window has an instance
-  -- that holds them (paw/layout.tl), and each seat its own instances.
+  -- (paw/layout.tl), and each seat its own instances. The kernel keeps the
+  -- fields of `window_kept` (paw/roll_window.tl) for each window and seat.
   -- `edited` and `context_shown` are the state of paw/roll_clips.tl: the
   -- clips edited with the active one, and the toggles of the parts shown
   -- behind them.
@@ -509,6 +512,7 @@ local view: PianoRoll = {
     "look",
   },
   window_fresh = {"geometry", "frame"},
+  window_kept = roll_window.kept,
 }
 
 -- The clip -------------------------------------------------------------------------
@@ -1342,20 +1346,16 @@ local function too_small(f: Frame): boolean
 end
 
 --- The pitches with a note in the clips edited, and with a note of what
---- they play when the look shows it.
+--- they play when the look shows it (the kernel's pitch map).
 local function used_pitches(): {integer: boolean}
-  local out: {integer: boolean} = view.stack_host and view.stack_host.pitches(view) or {}
-  for _, n in ipairs(clips.notes()) do
-    out[n.pitch] = true
-  end
-  return out
+  return roll_window.used(roll_window.window())
 end
 
 --- The map of the pitches of the window to its rows (paw/roll_window.tl):
 --- `shown` rows on screen, the row of `top` at the top where it can be,
 --- and the row of `cursor` on screen.
 local function map_of(shown: integer, top?: integer, cursor?: integer): roll_window.Map
-  return roll_window.map(roll_window.window(), used_pitches, shown, top, cursor)
+  return roll_window.map(roll_window.window(), shown, top, cursor)
 end
 
 --- The cells for each beat that fit `beats` in `width` columns: the
@@ -1382,7 +1382,7 @@ local function fit(self: PianoRoll, f: Frame)
   local folds, top = roll_window.fit(used_pitches(), g.rows)
   local win = roll_window.window()
   if win then
-    win.pitch_folds = folds
+    roll_window.set_folds(win, folds)
     roll_window.set_zoom(win, g.zoom)
   end
   self.top = top or self.top
@@ -1514,7 +1514,7 @@ local function draw_title(
         .. (portions > 1 and not takes and string.format(" +%d", portions - 1) or "")
         .. (takes and " · " .. takes or "")
         .. (self.singer_label and self:singer_label(c) and " · " .. self:singer_label(c) or ""),
-      context = roll_rows.label(win and win.pitch_folds, f.geometry.map.rows),
+      context = roll_rows.label(roll_window.folds(win), f.geometry.map.rows),
       right = right ~= "" and right or nil,
       reserve = reserve,
     }
@@ -2028,6 +2028,36 @@ function view:move_row(drow: integer)
   end
 end
 
+--- The note grid of the window for the kernel: nil for a grid of frames
+--- or of seconds, which Lua walks.
+local function native_grid(): types.RollGrid
+  local g = view:time_grid()
+  local s = g.setting
+  if s.kind == "note" then
+    return {step = {num = s.num, den = s.den}, swing = g.swing, meter = g.meter as {types.GridMeter}}
+  elseif s.kind == "bar" then
+    return {meter = g.meter as {types.GridMeter}}
+  end
+end
+
+--- What the kernel needs of the focused window of the roll to run its
+--- motions (paw/keymap/native.tl): nil while a float, a hover or a grab
+--- is on, out of normal mode, with no clip open, or in a window with a
+--- scope, whose clips and time Lua alone knows.
+local function native_roll(): types.RollNative
+  local ui = paw.ui
+  if ui.focused ~= "pianoroll" or ui.float or ui.hovered or ui.grabber or paw.keymap.mode ~= "n" then
+    return nil
+  end
+  local win = roll_window.window()
+  if not (win and view.clip_id) or #paw.scope.levels(win) > 0 then
+    return nil
+  end
+  return {grid = native_grid(), velocity = opt.velocity}
+end
+native.roll = native_roll
+native.roll_window = function(): integer return roll_window.window().id end
+
 --- Fold the rows of pitch of the window (paw/roll_rows.tl), or fit them
 --- and the time to the notes: `how` is "fit" (`zx`, with the time),
 --- "close" (`zM`), "open" (`zR`), "toggle" (`za`) or "scale" (`zK`). A
@@ -2047,20 +2077,23 @@ function view:fold(how: string)
       paw.notify("zM hides the empty rows, and this clip has no notes", "warn")
       return
     end
-    win.pitch_folds, said = roll_rows.close_all(used), "hid every empty row"
+    roll_window.set_folds(win, roll_rows.close_all(used))
+    said = "hid every empty row"
   elseif how == "open" then
-    win.pitch_folds, said = nil, "opened every row"
+    roll_window.set_folds(win, nil)
+    said = "opened every row"
   elseif how == "scale" then
     local key = paw.harmony.key(timegrid.beat(self.tick), true)
-    win.pitch_folds = roll_rows.scale(used, key.root, key.steps)
+    roll_window.set_folds(win, roll_rows.scale(used, key.root, key.steps))
     said = "the rows of " .. key.name .. " and the rows with notes"
   else
-    local folds, what = roll_rows.toggle(win.pitch_folds, used, self.pitch)
+    local folds, what = roll_rows.toggle(roll_window.folds(win), used, self.pitch)
     if not folds then
       paw.notify(what, "warn")
       return
     end
-    win.pitch_folds, said = folds, what
+    roll_window.set_folds(win, folds)
+    said = what
   end
   api.ui_redraw()
   paw.notify(said)

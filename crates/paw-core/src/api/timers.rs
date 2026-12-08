@@ -24,10 +24,19 @@ pub(crate) struct Timer {
     /// help): when it is due, it is not work that a wait of a test
     /// waits for (`paw.api.settle`, `paw.api.pending().quiet`).
     pub idle: bool,
-    /// In the registry, not held as a `Function`: each Lua value that Rust
-    /// holds takes a slot of a stack that has room for about 8000, and a
-    /// script that never lets the timers fire can start more than that.
-    pub func: Rc<mlua::RegistryKey>,
+    pub fire: Fire,
+}
+
+/// What a timer does when it fires.
+#[derive(Clone)]
+pub(crate) enum Fire {
+    /// Run a Lua function. In the registry, not held as a `Function`: each
+    /// Lua value that Rust holds takes a slot of a stack that has room for
+    /// about 8000, and a script that never lets the timers fire can start
+    /// more than that.
+    Lua(Rc<mlua::RegistryKey>),
+    /// Stop the note `pitch` that the kernel played on the part `part`.
+    NoteOff { part: crate::model::Id, pitch: u8 },
 }
 
 /// The timers that Lua started, and the id of the next one.
@@ -42,20 +51,20 @@ pub(crate) struct Timers {
 
 /// Start a timer that runs `func` after `ms` milliseconds, and again each
 /// `ms` with `repeat`. Gives its id.
-fn push_timer(sh: &Shared, ms: f64, repeat: bool, idle: bool, func: Rc<mlua::RegistryKey>) -> u64 {
+fn push_timer(sh: &Shared, ms: f64, repeat: bool, idle: bool, fire: Fire) -> u64 {
     let id = sh.timers.next_id.get() + 1;
     sh.timers.next_id.set(id);
     let period = super::millis(ms);
     // A repeating timer with no period would starve everything else.
     let repeat = repeat.then(|| period.max(Duration::from_millis(1)));
-    sh.timers.queue.borrow_mut().push(Timer { id, due: sh.clock.now() + period, repeat, idle, func });
+    sh.timers.queue.borrow_mut().push(Timer { id, due: sh.clock.now() + period, repeat, idle, fire });
     id
 }
 
-/// Start a timer of the kernel that runs the Lua function `func` once
-/// after `ms` milliseconds.
-pub(crate) fn start_timer(sh: &Shared, ms: f64, func: Rc<mlua::RegistryKey>) {
-    push_timer(sh, ms, false, false, func);
+/// Start a timer of the kernel that does `fire` once after `ms`
+/// milliseconds.
+pub(crate) fn start_timer(sh: &Shared, ms: f64, fire: Fire) {
+    push_timer(sh, ms, false, false, fire);
 }
 
 /// The most sound that one `wait_blocks` plays: a count past it is a
@@ -71,7 +80,7 @@ pub(crate) fn due_timers(shared: &Shared, now: ScheduleTime) -> Vec<Timer> {
         if timer.due > now {
             return true;
         }
-        due.push(Timer { func: timer.func.clone(), ..*timer });
+        due.push(Timer { fire: timer.fire.clone(), ..*timer });
         match timer.repeat {
             Some(period) => {
                 // Skip missed periods rather than firing in a burst.
@@ -225,7 +234,7 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
         // @param func function()
         fn timer_start(lua, sh, (ms, repeat, func, idle) => (f64, bool, Function, Option<bool>)) {
             let func = Rc::new(lua.create_registry_value(func)?);
-            Ok(push_timer(&sh, ms, repeat, idle.unwrap_or(false), func))
+            Ok(push_timer(&sh, ms, repeat, idle.unwrap_or(false), Fire::Lua(func)))
         }
         // @return nil
         fn timer_stop(_, sh, id => u64) {

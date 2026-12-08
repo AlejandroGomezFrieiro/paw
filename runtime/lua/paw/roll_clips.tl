@@ -147,20 +147,15 @@ local function roll(): Window
   return paw.ui.views:get("pianoroll") as Window
 end
 
--- Each window of the roll edits clips of its own: the state is in the
--- roll's instance of the window (`window_state` in paw/views/pianoroll.tl),
--- and each terminal has its own windows. A new window edits the same clips.
+-- Each window of the roll edits clips of its own: the kernel keeps them for
+-- the window (`window_kept` in paw/views/pianoroll.tl), and each terminal
+-- has its own windows. A new window edits the same clips.
 -- The notes around them are `paw.roll_context`'s, for all windows.
 
---- The ids of the clips edited with the active one, in order.
+--- The ids of the clips edited with the active one, in order. The kernel
+--- keeps the list: a change writes a new list (`view.edited = list`).
 local function others(): {integer}
-  local view = roll()
-  local list = view.edited
-  if not list then
-    list = {}
-    view.edited = list
-  end
-  return list
+  return roll().edited or {}
 end
 
 --- Part id -> true or false: a toggle over `roll_context`.
@@ -462,8 +457,12 @@ function M.toggle(id: integer): boolean
   end
   local ids = M.ids()
   if not M.editable(id) then
-    local list = others()
+    local list: {integer} = {}
+    for i, other in ipairs(others()) do
+      list[i] = other
+    end
     list[#list + 1] = id
+    roll().edited = list
     changed()
     return true
   end

@@ -2070,10 +2070,14 @@ local function adopt_typing()
 end
 
 --- Take what the commands that the kernel ran left here: the places of
---- the change list, their messages, and the clip that `c` made to fill in
---- the editor of its kind in insert mode (`paw.api.keymap_done_take`).
+--- the change list, their messages, the clip that `c` made to fill in
+--- the editor of its kind in insert mode (`paw.api.keymap_done_take`),
+--- and a move of the cursor of an editor, which the other windows on its
+--- clip follow (`paw.editor.follow`).
 function M.take_done()
+  local moved = false
   for _, done in ipairs(api.keymap_done_take()) do
+    moved = moved or done.moved
     if done.edited then
       marks.push_change(done.edited)
     end
@@ -2088,6 +2092,9 @@ function M.take_done()
         paw.notify(why, "warn")
       end
     end
+  end
+  if moved and paw.editor then
+    paw.editor.follow()
   end
 end
 

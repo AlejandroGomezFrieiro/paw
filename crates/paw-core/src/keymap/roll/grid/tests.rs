@@ -1,0 +1,26 @@
+use super::*;
+
+const BEAT: i64 = TPQ as i64;
+
+fn notes(num: i64, den: i64, swing: i64, meter: &[Meter]) -> NoteGrid {
+    NoteGrid { step: Some(Step { num, den }), swing, meter: meter.to_vec() }
+}
+
+#[test]
+fn the_lines_of_a_note_grid_are_the_lines_of_paw_timegrid() {
+    let seven_eight = [Meter { tick: 0, num: 7, den: 8 }, Meter { tick: 7 * BEAT, num: 4, den: 4 }];
+    let bars = NoteGrid { step: None, swing: 0, meter: Vec::new() };
+    let rows: [(&str, NoteGrid, i64, (i64, i64)); 8] = [
+        ("1/16 from a line", notes(BEAT / 4, 1, 0, &[]), BEAT / 4, (0, BEAT / 2)),
+        ("1/16 from off the grid", notes(BEAT / 4, 1, 0, &[]), BEAT / 4 + 10, (BEAT / 4, BEAT / 2)),
+        ("nothing before 0", notes(BEAT / 4, 1, 0, &[]), 0, (0, BEAT / 4)),
+        ("1/7 of a beat rounds each line from the bar", notes(BEAT, 7, 0, &[]), 0, (0, 8777)),
+        ("a swing of 75 % moves the second line of each pair", notes(BEAT / 2, 1, BEAT / 4, &[]), BEAT / 2 + BEAT / 4, (0, BEAT)),
+        ("the bar lines alone", bars, 1, (0, 4 * BEAT)),
+        ("a bar of 7/8 has a short last cell", notes(BEAT, 1, 0, &seven_eight), 3 * BEAT, (2 * BEAT, 7 * BEAT / 2)),
+        ("each bar after a meter change starts again", notes(BEAT, 1, 0, &seven_eight), 7 * BEAT, (13 * BEAT / 2, 8 * BEAT)),
+    ];
+    for (what, grid, from, want) in rows {
+        assert_eq!((grid.prev(from), grid.next(from)), want, "{what}");
+    }
+}

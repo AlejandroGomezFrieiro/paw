@@ -743,6 +743,22 @@ local record contracts
     "top"
   end
 
+  --- A value of a field of the state of a window that the kernel keeps.
+  --- The view that names the field knows its type.
+  record KeptValue
+  end
+
+  --- The fields of the state of each window of a view that the kernel
+  --- keeps (`window_kept`): their names, and the calls that read, write,
+  --- copy and forget them. Window 0 is the view while no window shows it.
+  record WindowKept
+    fields: {string}
+    get: function(window: integer, field: string): KeptValue
+    set: function(window: integer, field: string, value: KeptValue)
+    copy: function(from: integer, to: integer)
+    forget: function(window: integer)
+  end
+
   --- A view (`paw.ui.view`): a table with a `render` that draws in cells,
   --- or a `paint` that draws in pixels, or both. `docs/reference/lua-views.md`
   --- tells each field. A view of an extension in Teal is a record of its
@@ -842,6 +858,10 @@ local record contracts
     --- each window and seat, and tells a change to the listeners of
     --- `view.scrolled`.
     window_scroll: {string: ScrollSide}
+    --- The fields of `window_state` that the kernel keeps for each window
+    --- and seat, and the calls that read and write them: a read or a write
+    --- of the field goes to the kernel, and no table of the window holds it.
+    window_kept: WindowKept
     open_target: function(self: View, target: string): boolean, string
     window_target: function(self: View): string | integer
     share: Share
@@ -1039,11 +1059,9 @@ local record contracts
   --- pitches it hides (`hidden`) and how they were chosen (`mode`: "fit",
   --- "zM" or "zK"). A run of three hidden pitches or more shows as one gap
   --- row, but with "zM". A pitch that has a note always shows. View state:
-  --- never in the project, never an undo step.
-  record PitchFolds
-    mode: string
-    hidden: {integer}
-  end
+  --- never in the project, never an undo step. The kernel keeps them
+  --- (`paw.view_state.roll_folds`).
+  type PitchFolds = types.RollFolds
 
   --- A lane of an editor (paw/editor/lanes.tl): its kind ("velocity",
   --- "cc", "bend"), the number of a controller, its rows (nil: as the
@@ -1073,9 +1091,9 @@ local record contracts
   --- interface: a window of the layout is a node of a tab's tree too
   --- (`paw.layout.Node`). `scope` is the part of the song it shows, the
   --- innermost level of its stack (nil: the whole song). The kernel keeps
-  --- its folds (paw/folds.tl) and how tall its rows are (paw/vzoom.tl).
-  --- `pitch_folds` are the folds
-  --- of the piano roll's rows (nil: all rows open), and `note_zoom` its
+  --- its folds (paw/folds.tl), how tall its rows are (paw/vzoom.tl) and
+  --- the folds of the rows of pitch of the piano roll
+  --- (`paw.view_state.roll_folds`). `note_zoom` is the piano roll's
   --- columns per beat (nil: as `paw.opt.note_zoom` says). `lanes` are the
   --- lanes of an editor under its rows (paw/editor/lanes.tl).
   interface Window
@@ -1085,7 +1103,6 @@ local record contracts
     hidden: boolean
     opts: {string: string | number | boolean}
     state: {string: string | number | boolean}
-    pitch_folds: PitchFolds
     note_zoom: number
     lanes: EditorLanes
   end

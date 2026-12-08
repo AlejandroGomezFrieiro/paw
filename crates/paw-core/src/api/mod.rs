@@ -766,6 +766,7 @@ pub(crate) fn signatures(generator: &mut schemars::SchemaGenerator) -> Vec<typed
         pick::signatures,
         project::signatures,
         registers::signatures,
+        roll::signatures,
         rows::signatures,
         scope::signatures,
         transport::signatures,
@@ -809,6 +810,7 @@ mod folds;
 mod jumps;
 mod keymap;
 mod registers;
+mod roll;
 mod rows;
 mod arrange;
 mod screen;
@@ -826,7 +828,7 @@ mod typed;
 
 pub(crate) use screen::{ask_redraw, ask_redraw_line, render, render_live};
 pub(crate) use screen::draw_view;
-pub(crate) use timers::{Timers, due_timers, held_timers_ready, hold_timer, release_held_timers, start_timer};
+pub(crate) use timers::{Fire, Timers, due_timers, held_timers_ready, hold_timer, release_held_timers, start_timer};
 pub(crate) use keymap::{Operate, Operation, escape_visual, operate, run_action};
 pub(crate) use arrange::edit;
 pub(crate) use screen::Screen;
@@ -865,6 +867,7 @@ pub(crate) fn install(lua: &Lua, shared: &Rc<Shared>) -> mlua::Result<()> {
     jumps::install(lua, &api, shared)?;
     keymap::install(lua, &api, shared)?;
     registers::install(lua, &api, shared)?;
+    roll::install(lua, &api, shared)?;
     rows::install(lua, &api, shared)?;
     arrange::install(lua, &api, shared)?;
     screen::install(lua, &api, shared)?;

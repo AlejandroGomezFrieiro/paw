@@ -279,6 +279,16 @@ test("editor: no column of the event list cuts a value, and a narrow window leav
   T.expect_screen("eventlist-wide-120", 120, 24, { rows = { 1, 6 }, cols = { 61, 120 } })
 end)
 
+test("editor: a move of the roll that the kernel runs moves the list on its clip", function()
+  start()
+  riff()
+  T.keys("<CR><C-w>v<localleader>veventlist<CR><C-w>w")
+  T.input("<Esc><Esc>")
+  eq(T.input("ll").key, 0, "the kernel runs l")
+  local list = shown("eventlist")
+  eq(list.row .. " " .. list.pitch, "2 64", "the list follows the roll")
+end)
+
 test("editor: a key that does not move the cursor moves no other window of the clip", function()
   start()
   riff()

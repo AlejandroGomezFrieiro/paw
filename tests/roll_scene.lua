@@ -118,7 +118,8 @@ local function folded(notes, room)
   for _, n in ipairs(notes) do
     used[n.pitch] = true
   end
-  paw.vzoom.window("pianoroll").pitch_folds = require("paw.roll_rows").fit(used, room or 4)
+  local RW = require("paw.roll_window")
+  RW.set_folds(paw.vzoom.window("pianoroll"), require("paw.roll_rows").fit(used, room or 4))
   redraw()
   local g = roll.geometry
   local function row(i, beat) return g.keys + (beat - roll.scroll) * g.zoom, g.head + (i - g.map.first) * g.per + 0.5 end
