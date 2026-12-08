@@ -14,7 +14,7 @@ extensions/sampler/
   nix/                     how the plugin and the extension are packaged
 ```
 
-![:part.add sampler on the demo song: the instrument picker loads each instrument of a small library and plays a phrase through it as the selection rests. Then viol narrows it to the violins, Enter keeps them, and :sampler.info](images/tui-sampler.gif)
+![:part.add sampler on the demo song: the instrument picker loads each instrument of a small library and plays a phrase through it as the selection rests. Then viol narrows it to the violins, Enter keeps them, and :sampler.info. Then 2u undoes the part](images/tui-sampler.gif)
 
 ## Try it
 

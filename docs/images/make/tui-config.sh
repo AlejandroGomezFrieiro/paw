@@ -19,16 +19,17 @@ pause 0.5; key space space; pause 1.2
 pane up; pause 0.5
 cap "Add a colour and a key to it, and write it"
 key G o; TYPE_DELAY=35 typ 'paw.ui.hl("Playhead", { bg = "#f38ba8" })'
-key Return; TYPE_DELAY=35 typ 'paw.keymap.set("<leader>tS", "part.add Strings device=synth")'
+key Return; TYPE_DELAY=35 typ 'paw.keymap.set("<leader>tn", "part.add Strings device=synth")'
 key Escape; key colon; typ "w"; key Return; pause 0.6
 pane down; pause 0.4
 cap ":reload runs it again without stopping the sound"
 key colon; TYPE_DELAY=90 typ "reload"; key Return; pause 1.4
-cap "Space tS, the new key, adds a part"
-key space t S; pause 1.8
-# The loop: stop the song, undo the part, and undo the text in Neovim.
-# The colour from init.lua stays until the next start.
+cap "Space tn, the new key, adds a part"
+key space t n; pause 1.8
+# The loop: stop the song, undo the part, and undo the text in Neovim. The
+# colour from init.lua stays until the next start.
+cap "u undoes the part, and u in Neovim undoes the text"
 key space space; key u; key g s; pause 0.4
 pane up; pause 0.4; key u; pause 0.5
-pane down; pause 0.8
+pane down; keys 0.2 3 G; pause 1.0
 rec_stop

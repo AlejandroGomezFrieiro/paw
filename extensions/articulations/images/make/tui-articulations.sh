@@ -16,5 +16,7 @@ key backslash a; pause 1.0; keys 0.8 Down Down; pause 0.4; key Return; pause 1.0
 cap "In visual mode \\a tags the selection: three notes pizzicato"
 key w v w w; pause 0.4; key backslash a; pause 0.6; TYPE_DELAY=200 typ "pz"; pause 0.5; key Return; pause 1.0
 cap "K says what a note plays and how the instrument is told"
-key K; pause 2.2; key Escape; pause 1.2
+key K; pause 2.2; key Escape; pause 0.8
+cap "3u undoes the edits, and the scene starts again"
+TYPE_DELAY=150 typ "3"; key u; pause 1.0; key Escape; pause 0.3; key ctrl+w c; pause 0.4; key Return; pause 1.0
 rec_stop

@@ -10,4 +10,6 @@ cap ":doctor opens the check of the sound system, MIDI, recording and plugins"
 pause 0.5; key colon; TYPE_DELAY=110 typ "doctor"; key Return; pause 1.8
 cap ":doctor unattended runs the checks that need nobody, and writes a report"
 key colon; TYPE_DELAY=90 typ "doctor unattended"; key Return; pause 6.0
+cap ":doctor.close closes the page and stops the run"
+key colon; TYPE_DELAY=90 typ "doctor.close"; key Return; pause 1.0; keys 0.2 g s 3 G; pause 1.0
 rec_stop

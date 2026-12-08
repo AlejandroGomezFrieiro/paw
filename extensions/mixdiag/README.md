@@ -9,7 +9,7 @@ it, a fix, and a place (a part and a beat) that `)d` and `(d` go to.
 paw.ext.load("extensions/mixdiag")      -- or put it in ~/.config/paw/extensions
 ```
 
-![The bass pushed 14 dB too loud, ,xa measures the song and tells it on the status line, and ,xx lists the finding: the true peak over the ceiling at bar 5](images/tui-mixdiag.gif)
+![The bass pushed 14 dB too loud, Space m a measures the song, and Space m x lists the finding: the true peak over the ceiling at bar 5. Then the findings are cleared and the bass goes back](images/tui-mixdiag.gif)
 
 ## Try it
 

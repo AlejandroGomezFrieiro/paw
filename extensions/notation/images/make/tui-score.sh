@@ -22,4 +22,6 @@ still tui-score-block.png
 cap "gU: a step up, on each staff's clip, one undo step"
 key g U; pause 1.4
 key Escape; pause 0.3
+cap "1u undoes the edits, and the scene starts again"
+TYPE_DELAY=150 typ "1"; key u; pause 1.0; keys 0.2 ctrl+j ctrl+j g s; keys 0.2 4 B; pause 1.0
 rec_stop
