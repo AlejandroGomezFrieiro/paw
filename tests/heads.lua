@@ -81,15 +81,20 @@ end
 --- with the rows that the painter of the kernel drew, and why the painter
 --- declined a window (nil: it drew the rows of each). The view draws
 --- first, so that the colors of the parts have their highlight groups.
---- Each frame has `hits`, the cells of its heads that a press reaches.
+--- Each frame has `hits`, the cells of its heads that a press reaches, and
+--- `caret`, where the view keeps the cursor on the screen (nil: none).
 local function frames(width)
   local view = paw.ui.views:get("arrange")
+  local function caret()
+    local at = view.caret
+    return at and { x = at.x, y = at.y, w = at.w, h = at.h } or false
+  end
   view.kernel_paints = false
   local lua = paw.api.ui_frame_snapshot(width, 45)
-  lua.hits = head_hits()
+  lua.hits, lua.caret = head_hits(), caret()
   view.kernel_paints = true
   local kernel = paw.api.ui_frame_snapshot(width, 45)
-  kernel.hits = head_hits()
+  kernel.hits, kernel.caret = head_hits(), caret()
   return lua, kernel, declined_now()
 end
 
@@ -251,6 +256,47 @@ test("the painter of the kernel draws the first frame of a part of a color that 
   paw.flush()
   paw.api.ui_frame_snapshot(100, 30)
   eq(declined_now(), nil, "the kernel made the shades of the color")
+end)
+
+--- A part with its volume lane and its pan lane open, the cursor on the
+--- part at beat 4 and the screen drawn.
+local function lane_song()
+  fresh()
+  paw.cmd("view.only")
+  local part = paw.add_part({ name = "Keys" })
+  paw.api.lane_add(part.id, { target = "volume", points = { { 4, -6 }, { 13, -3 } } })
+  paw.api.lane_add(part.id, { target = "pan", points = { { 4, 0.2 } } })
+  paw.lanes.open(part.id, true)
+  paw.opt.zoom = 2
+  paw.cursor.set_part(part)
+  paw.cursor.set_beat(4)
+  T.input("<Esc>")
+  T.settle()
+  return part
+end
+
+test("a key that moves the cursor onto a lane row shows its cursor cell, and a key that moves off takes it away", function()
+  lane_song()
+  local view = paw.ui.views:get("arrange")
+  local region = { rows = { 1, 9 }, cols = { 1, 50 } }
+  local function caret() return { view.caret.x, view.caret.y, view.caret.w } end
+  local on_part = caret()
+  expect_screen("lane_cursor_on_part", 60, 18, region)
+  T.input("j")
+  T.settle()
+  eq(paw.cursor.lane_id() ~= nil, true, "j moved the cursor onto the volume lane row")
+  local on_volume = caret()
+  eq(on_volume[2], on_part[2] + 3, "the caret is on the line of the volume lane row")
+  eq(on_volume[1], on_part[1], "and in the column of the cursor")
+  expect_screen("lane_cursor_on_volume", 60, 18, region)
+  T.input("j")
+  T.settle()
+  eq(caret()[2], on_part[2] + 5, "the caret is on the line of the pan lane row")
+  expect_screen("lane_cursor_on_pan", 60, 18, region)
+  T.input("kk")
+  T.settle()
+  eq(caret(), on_part, "two k bring the caret back to the part row")
+  expect_screen("lane_cursor_back_on_part", 60, 18, region)
 end)
 
 --- A song for the timelines of the rows. Notes: a riff and its linked
@@ -493,6 +539,7 @@ test("the painter of the kernel draws the timelines of a window as the view draw
     { width = 100, height = 2, zoom = 1.5, lanes = true, ascii = true },
     { width = 120, height = 3, zoom = 2, lanes = true, cursor = { "Auto", 4, lane = "volume" }, scope = { 3, 14 } },
     { width = 120, height = 3, zoom = 2, lanes = true, cursor = { "Auto", 6 }, playhead = 5 },
+    { width = 120, height = 3, zoom = 2, lanes = true, cursor = { "Auto", 6.5, lane = "pan" } },
     { width = 120, height = 3, zoom = 2, takes = "Takes" },
     { width = 120, height = 2, zoom = 3, takes = "Takes", ascii = true, scope = { 1, 9 } },
     { width = 120, height = 1, zoom = 2, takes = "Takes", lanes = true },
@@ -581,6 +628,7 @@ test("the painter of the kernel draws the timelines of a window as the view draw
     eq(declined, case.declined, "what the painter declines at " .. what)
     eq(kernel.text, lua.text, "the text at " .. what)
     eq(kernel.cells, lua.cells, "the cells at " .. what)
+    if not case.declined then eq(kernel.caret, lua.caret, "the cursor on the screen at " .. what) end
   end
 end)
 

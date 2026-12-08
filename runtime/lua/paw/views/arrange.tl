@@ -191,7 +191,7 @@ local record Arrange is contracts.ArrangeView
     self: Arrange, parts: {integer}, th: integer, ruler_rows: integer, room: integer, cursor_index: integer
   ): {Row}, integer
   draw_lane_row: function(
-    self: Arrange, headers: Buf, timeline: Buf, row: Row, lines: {GridLine}, cursor_lane: integer, beat: number
+    self: Arrange, headers: Buf, timeline: Buf, row: Row, lines: {GridLine}, cursor_lane: integer
   )
   draw_source_row: function(
     self: Arrange,
@@ -1166,10 +1166,11 @@ local function draw_points(timeline: Buf, ax: Axis, lane: integer, y: integer, l
 end
 
 --- One automation lane row: its head (`curve`, paw/heads.tl) in the
---- header; the timeline has its curve and points. `cursor_lane` and `beat`
---- are the lane row and the beat of the cursor, read once for the frame.
+--- header; the timeline has its curve and points. `cursor_lane` is the lane
+--- row of the cursor, read once for the frame. The cursor cell is not drawn
+--- here: `cursor_cell` draws it, as it does on the other rows.
 function view:draw_lane_row(
-  headers: Buf, timeline: Buf, row: Row, lines: {GridLine}, cursor_lane: integer, beat: number
+  headers: Buf, timeline: Buf, row: Row, lines: {GridLine}, cursor_lane: integer
 )
   local l, y, lh = row.lane, row.y, row.h
   local ax = self.axis
@@ -1244,9 +1245,6 @@ function view:draw_lane_row(
       timeline:fill(x0, y, x1 - x0, lh, nil, "Visual")
     end
   end
-  local x, cw, cursor_style = cursor_cells(ax, beat)
-  timeline:fill(x, y, cw, 1, nil, cursor_style)
-  timeline:fill(x, y + 1, cw, lh - 1, nil, "CursorTail")
 end
 
 --- The key of a row among the lines that `j` and `k` count: its part,
@@ -2324,7 +2322,10 @@ local function draw_rows(self: Arrange, F: Frame)
   end
   for _, row in ipairs(L.rows) do
     if row.kind == "lane" then
-      self:draw_lane_row(F.headers, F.lanes, row, F.lines, F.cursor_lane, F.song_beat)
+      self:draw_lane_row(F.headers, F.lanes, row, F.lines, F.cursor_lane)
+      if row.lane.id == F.cursor_lane then
+        cursor_cell(self, F, row.y, row.h)
+      end
     end
     if row.kind == "source" then
       F.covered[row] = self:draw_source_row(F.headers, F.lanes, row, F.lines, F.cursor_part, F.cursor_source)
