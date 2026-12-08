@@ -533,6 +533,7 @@ local record api
    render_status: function(): types.RenderStatus
    roll_context: function(ask: types.RollContextAsk, known?: integer): types.RollContext
    roll_delete: function(clips: {types.RollClip}, region: types.NoteRegion, only?: {types.ChosenNotes}): types.Meta, string
+   roll_inside_each: function(region: types.NoteRegion, notes: {types.NoteAt}, clip?: integer, only?: {types.ChosenNotes}): {boolean}
    roll_notes: function(clip: types.RollClip, region: types.NoteRegion, only?: {types.ChosenNotes}): {types.Note}, {integer}
    roll_paste: function(value: types.Meta, before: boolean, count: integer, spot: types.RollPasteSpot): types.RollPasted
    roll_put: function(clips: {types.RollClip}, value: types.Meta, pitch: integer, beat: number, into?: integer, step: number): types.RollPut

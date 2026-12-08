@@ -51,7 +51,7 @@ local record A
   span: function(region: Region): number, number
 end
 local record R
-  inside: function(note: types.Note, region: Region, clip?: integer, only?: Only): boolean
+  inside_each: function(notes: {types.Note}, region: Region, clip?: integer, only?: Only): {boolean}
   clips: function(target: Target): {types.RollClip}
   notes: function(clip: objects.Clip, region: Region, only?: Only): {types.Note}, {integer}
   yank: function(target: Target, region: Region, only?: Only): Yanked
