@@ -24,34 +24,6 @@
       }
     ]
   },
-  "Area": {
-    "description": "A rectangle of cells of the screen.",
-    "properties": {
-      "h": {
-        "format": "int32",
-        "type": "integer"
-      },
-      "w": {
-        "format": "int32",
-        "type": "integer"
-      },
-      "x": {
-        "format": "int32",
-        "type": "integer"
-      },
-      "y": {
-        "format": "int32",
-        "type": "integer"
-      }
-    },
-    "required": [
-      "x",
-      "y",
-      "w",
-      "h"
-    ],
-    "type": "object"
-  },
   "ArrangeRow": {
     "description": "A part's row of the arrange view between two beats: the fields of the\npart that its head and its color need, and a stamp of its clips there.\nThe view keeps the cells of a row while its stamp is the same, and\nreads the clips of a row (`clip_list`) only to draw it.",
     "properties": {
@@ -2587,24 +2559,6 @@
   "CustomSet": {
     "x-teal": "CustomSet"
   },
-  "DeclinedRow": {
-    "description": "A row that the painter did not draw, and why.",
-    "properties": {
-      "part": {
-        "format": "uint64",
-        "minimum": 0,
-        "type": "integer"
-      },
-      "reason": {
-        "type": "string"
-      }
-    },
-    "required": [
-      "part",
-      "reason"
-    ],
-    "type": "object"
-  },
   "Device": {
     "description": "A device on a part.",
     "properties": {
@@ -3591,6 +3545,20 @@
     ],
     "type": "object"
   },
+  "Gesture": {
+    "description": "What a press on a cell of a head does (`paw.heads.gestures`): a switch\nof the part, the input menu, the volume, the clip light of the meter,\nthe pan.",
+    "enum": [
+      "mute",
+      "solo",
+      "armed",
+      "monitor",
+      "input",
+      "volume",
+      "peak",
+      "pan"
+    ],
+    "type": "string"
+  },
   "Grammar": {
     "description": "What a binding is in the grammar of keys.",
     "oneOf": [
@@ -4254,6 +4222,38 @@
       "velocity",
       "part",
       "clip"
+    ],
+    "type": "object"
+  },
+  "HeadHit": {
+    "description": "The cells of a head that a press reaches, and what the press does.",
+    "properties": {
+      "gesture": {
+        "$ref": "#/$defs/Gesture"
+      },
+      "h": {
+        "format": "int32",
+        "type": "integer"
+      },
+      "w": {
+        "format": "int32",
+        "type": "integer"
+      },
+      "x": {
+        "format": "int32",
+        "type": "integer"
+      },
+      "y": {
+        "format": "int32",
+        "type": "integer"
+      }
+    },
+    "required": [
+      "x",
+      "y",
+      "w",
+      "h",
+      "gesture"
     ],
     "type": "object"
   },
@@ -7261,89 +7261,20 @@
       }
     ]
   },
-  "PaintHeads": {
-    "description": "The heads of the rows of a window of the arrange view, in the columns\nand lines of the screen.",
+  "PaintRect": {
+    "description": "A rectangle of cells.",
     "properties": {
-      "bottom": {
+      "h": {
         "format": "int32",
         "type": "integer"
       },
-      "rows": {
-        "items": {
-          "$ref": "#/$defs/PaintRow"
-        },
-        "type": "array"
-      },
-      "timeline": {
-        "anyOf": [
-          {
-            "$ref": "#/$defs/PaintTimeline"
-          },
-          {
-            "type": "null"
-          }
-        ],
-        "description": "The timeline of the rows, which the painter draws too when it is\ngiven."
-      },
-      "top": {
-        "description": "The first line and the line after the last that the headers show.",
+      "w": {
         "format": "int32",
-        "type": "integer"
-      },
-      "width": {
-        "description": "The columns of the headers, without the rule.",
-        "format": "uint16",
-        "maximum": 65535,
-        "minimum": 0,
         "type": "integer"
       },
       "x": {
-        "description": "The first column of the headers: the stripe of each row.",
         "format": "int32",
         "type": "integer"
-      }
-    },
-    "required": [
-      "x",
-      "width",
-      "top",
-      "bottom",
-      "rows"
-    ],
-    "type": "object"
-  },
-  "PaintRow": {
-    "description": "The row of a part, in the lines of the screen.",
-    "properties": {
-      "cursor_below": {
-        "default": false,
-        "description": "The cursor is on a row of a lane, a take or a source of the part:\nits timeline is lit as on the part's own row.",
-        "type": "boolean"
-      },
-      "fold": {
-        "default": false,
-        "description": "The row stands for a closed fold of parts.",
-        "type": "boolean"
-      },
-      "h": {
-        "format": "uint16",
-        "maximum": 65535,
-        "minimum": 0,
-        "type": "integer"
-      },
-      "in_place": {
-        "default": false,
-        "description": "A subproject shows the part in place, under its return row.",
-        "type": "boolean"
-      },
-      "part": {
-        "format": "uint64",
-        "minimum": 0,
-        "type": "integer"
-      },
-      "selected": {
-        "description": "The cursor is on the row of the part.",
-        "type": "boolean"
       },
       "y": {
         "format": "int32",
@@ -7351,26 +7282,19 @@
       }
     },
     "required": [
-      "part",
+      "x",
       "y",
-      "h",
-      "selected"
+      "w",
+      "h"
     ],
     "type": "object"
   },
-  "PaintTimeline": {
-    "description": "The timeline of the rows of a window of the arrange view, and what\nLua knows of the frame that the painter does not read yet.",
+  "PaintWindow": {
+    "description": "A window of the arrange view, as the view lays it out: where its\nbuffer is on the screen, its columns, and its rows.",
     "properties": {
-      "caret": {
-        "anyOf": [
-          {
-            "$ref": "#/$defs/Area"
-          },
-          {
-            "type": "null"
-          }
-        ],
-        "description": "The cells of the cursor, which Lua draws over its row: the painter\nleaves them."
+      "buffer": {
+        "$ref": "#/$defs/PaintRect",
+        "description": "The buffer of the window on the screen, and the cells that it may\ndraw on."
       },
       "chosen": {
         "description": "The clips of the set of visual mode.",
@@ -7378,6 +7302,14 @@
           "$ref": "#/$defs/ChosenClip"
         },
         "type": "array"
+      },
+      "clip": {
+        "$ref": "#/$defs/PaintRect"
+      },
+      "column": {
+        "description": "The columns of the part column, at the left of the heads.",
+        "format": "int32",
+        "type": "integer"
       },
       "cursor_clip": {
         "default": null,
@@ -7389,25 +7321,59 @@
           "null"
         ]
       },
-      "folds": {
-        "default": false,
-        "description": "The window has time folds or folded blocks.",
-        "type": "boolean"
+      "cursor_part": {
+        "default": null,
+        "description": "The part that the cursor is on.",
+        "format": "uint64",
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "heads": {
+        "description": "The columns of the heads, from the stripe up to the rule.",
+        "format": "uint16",
+        "maximum": 65535,
+        "minimum": 0,
+        "type": "integer"
       },
       "layers": {
         "default": false,
-        "description": "An extension paints a layer over the clips.",
+        "description": "An extension draws a layer over the window.",
         "type": "boolean"
       },
-      "nested": {
+      "master": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/WindowRow"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "description": "The row of the master."
+      },
+      "master_colour": {
+        "description": "The color of the master in the theme (`#rrggbb`).",
+        "type": "string"
+      },
+      "other_heads": {
         "default": false,
-        "description": "The window shows the time of a subproject.",
+        "description": "A head of an extension or of the user draws a row of the window.",
         "type": "boolean"
       },
       "recording": {
         "default": false,
         "description": "A take is being made.",
         "type": "boolean"
+      },
+      "rows": {
+        "description": "The rows of the parts in order, in the lines of the window.",
+        "items": {
+          "$ref": "#/$defs/WindowRow"
+        },
+        "type": "array"
       },
       "scope": {
         "anyOf": [
@@ -7420,76 +7386,94 @@
         ],
         "description": "The beats of the scope of the window."
       },
-      "width": {
+      "timeline_width": {
         "format": "uint16",
         "maximum": 65535,
         "minimum": 0,
         "type": "integer"
       },
-      "window": {
-        "description": "The window, whose scroll the kernel keeps.",
-        "format": "uint64",
-        "minimum": 0,
-        "type": "integer"
-      },
-      "x": {
+      "timeline_x": {
         "description": "The first column of the timeline, and its columns.",
         "format": "int32",
         "type": "integer"
+      },
+      "window": {
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
       }
     },
     "required": [
-      "x",
-      "width",
-      "window"
+      "window",
+      "buffer",
+      "clip",
+      "column",
+      "heads",
+      "timeline_x",
+      "timeline_width",
+      "rows",
+      "master_colour"
     ],
     "type": "object"
   },
-  "PaintedSnapshot": {
-    "description": "The frame of `ui_frame_snapshot` with the heads and the timelines that\nthe painter drew, how many of them it drew again, and the rows that it\ndeclined.",
+  "PaintedRow": {
+    "description": "What a row drawn by the painter gives the view, in the lines and the\ncolumns of the window: the cells of its head that a press reaches, the\nplace of its meter, and the columns of the timeline that its clips\ntake.",
     "properties": {
-      "bodies_declined": {
+      "covered": {
         "items": {
-          "$ref": "#/$defs/DeclinedRow"
+          "items": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
         },
         "type": "array"
       },
-      "bodies_drawn": {
-        "format": "uint64",
-        "minimum": 0,
-        "type": "integer"
-      },
-      "cells": {
+      "hits": {
         "items": {
-          "type": "string"
+          "$ref": "#/$defs/HeadHit"
         },
         "type": "array"
       },
+      "meter": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/PaintRect"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      }
+    },
+    "required": [
+      "hits",
+      "covered"
+    ],
+    "type": "object"
+  },
+  "PaintedWindow": {
+    "description": "The rows of a window that the painter drew, or why it drew none.",
+    "properties": {
       "declined": {
-        "items": {
-          "$ref": "#/$defs/DeclinedRow"
-        },
-        "type": "array"
+        "description": "Why the painter did not draw the window: the view draws it.",
+        "type": [
+          "string",
+          "null"
+        ]
       },
-      "drawn": {
-        "format": "uint64",
-        "minimum": 0,
-        "type": "integer"
-      },
-      "text": {
+      "rows": {
+        "description": "The rows in the order of the call, the master last.",
         "items": {
-          "type": "string"
+          "$ref": "#/$defs/PaintedRow"
         },
         "type": "array"
       }
     },
     "required": [
-      "text",
-      "cells",
-      "drawn",
-      "declined",
-      "bodies_drawn",
-      "bodies_declined"
+      "rows"
     ],
     "type": "object"
   },
@@ -12999,6 +12983,32 @@
         ]
       }
     },
+    "type": "object"
+  },
+  "WindowRow": {
+    "description": "A row of a window: its part, its first line and its lines.",
+    "properties": {
+      "h": {
+        "format": "uint16",
+        "maximum": 65535,
+        "minimum": 0,
+        "type": "integer"
+      },
+      "part": {
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "y": {
+        "format": "int32",
+        "type": "integer"
+      }
+    },
+    "required": [
+      "part",
+      "y",
+      "h"
+    ],
     "type": "object"
   },
   "WindowTime": {
