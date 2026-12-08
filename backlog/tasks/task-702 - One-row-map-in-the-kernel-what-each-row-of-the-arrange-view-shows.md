@@ -6,7 +6,7 @@ title: >-
 status: In Progress
 assignee: []
 created_date: '2026-12-07T13:49:00Z'
-updated_date: '2026-12-07T22:02:00Z'
+updated_date: '2026-12-08T00:17:00Z'
 labels:
   - agent:builder
 milestone: m-23
@@ -61,4 +61,8 @@ On main in merge ab8b2cefdde46 (2026-12-07), set Done by tools/board-sync.sh.
 12-07: step 2 merged (f9d314a). Step 3a building.
 
 12-08: 3a part 1 at 6f4b091 (folds in the row map, Lua fold copies gone). Left: 3a-2 the kernel paints the window; 3a-3 overlays; then 3b, 4, 5.
+
+12-08: 3a-1 merged (eea4fcf). 3a-2 building.
+
+12-08: 3a-2 at 7d37493: the kernel paints windows of plain part rows and the master head; groups, closing lines, fold rows, time and block folds, rows in place and nested windows still decline. Decided: the kernel makes the highlight groups of the part colors (3a-3).
 <!-- SECTION:NOTES:END -->
