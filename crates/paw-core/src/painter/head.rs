@@ -15,6 +15,7 @@ use super::{Decline, Look};
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct HeadFacts {
     pub name: String,
+    pub role: HeadRole,
     pub volume: f64,
     pub pan: f64,
     pub flags: Flags,
@@ -30,6 +31,27 @@ pub(crate) struct HeadFacts {
     pub devices: Vec<String>,
     /// The highlight group of the color of the part (`Hue_fg_<rrggbb>`).
     pub hue: String,
+}
+
+/// What a part is to its head (`paw.head_kind`): a strip, a bus that
+/// `fed` sends feed, or a folder with how many of its parts are muted and
+/// soloed. A strip has the chips `M S R I` and the button of its input; a
+/// bus has `M S` and the word `bus`; a folder has `M S` (in lower case
+/// when only some of its parts have the switch), the word `sum`, and no
+/// meter and no route.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub(crate) enum HeadRole {
+    Strip,
+    Bus { fed: usize },
+    Folder { mute: Share, solo: Share },
+}
+
+/// How many of the parts of a folder have a switch on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub(crate) enum Share {
+    None,
+    Some,
+    All,
 }
 
 /// The inputs of a part: the line `input` of a tall head names any of
@@ -161,6 +183,8 @@ enum Piece {
     Route,
     Sends,
     Input,
+    /// The word of a head that is no strip (`head_word`).
+    Word,
 }
 
 impl Piece {
@@ -174,7 +198,7 @@ impl Piece {
             Piece::Input => 45,
             Piece::Automation | Piece::Sends => 40,
             Piece::Volume => 30,
-            Piece::InputButton => 20,
+            Piece::InputButton | Piece::Word => 20,
         }
     }
 
@@ -185,7 +209,7 @@ impl Piece {
     /// Whether it stands in the first column of the head, clear of the
     /// margin.
     fn edge(self) -> bool {
-        self == Piece::InputButton
+        matches!(self, Piece::InputButton | Piece::Word)
     }
 
     fn shows_flags(self) -> bool {
@@ -259,10 +283,35 @@ impl Head<'_> {
     }
 
     fn chips(&self) -> Vec<Flag> {
-        let all = Flag::ALL.into_iter();
+        let all = match self.facts.role {
+            HeadRole::Strip => &Flag::ALL[..],
+            HeadRole::Bus { .. } | HeadRole::Folder { .. } => &Flag::ALL[..2],
+        };
         match self.class {
-            Class::Narrow => all.filter(|flag| flag.of(self.facts.flags)).collect(),
-            _ => all.collect(),
+            Class::Narrow => all.iter().copied().filter(|flag| self.on(*flag).0).collect(),
+            _ => all.to_vec(),
+        }
+    }
+
+    /// Whether the chip of `flag` is lit, and whether only some of the
+    /// parts of a folder have it (`paw.head_kind.chip`).
+    fn on(&self, flag: Flag) -> (bool, bool) {
+        let share = match (self.facts.role, flag) {
+            (HeadRole::Folder { mute, .. }, Flag::Mute) => mute,
+            (HeadRole::Folder { solo, .. }, Flag::Solo) => solo,
+            _ => return (flag.of(self.facts.flags), false),
+        };
+        (share != Share::None, share == Share::Some)
+    }
+
+    /// The word of a head that is no strip: `bus`, `bus ←2` for a bus that
+    /// two sends feed, `sum` for a folder.
+    fn word(&self) -> Option<String> {
+        match self.facts.role {
+            HeadRole::Strip => None,
+            HeadRole::Bus { fed: 0 } => Some("bus".to_owned()),
+            HeadRole::Bus { fed } => Some(format!("bus {}{fed}", self.look.send_in)),
+            HeadRole::Folder { .. } => Some("sum".to_owned()),
         }
     }
 
@@ -272,11 +321,13 @@ impl Head<'_> {
 
     fn has(&self, piece: Piece) -> bool {
         match piece {
-            Piece::Name | Piece::Meter | Piece::Route => true,
+            Piece::Name => true,
+            Piece::Meter | Piece::Route => !matches!(self.facts.role, HeadRole::Folder { .. }),
+            Piece::Word => self.class != Class::Narrow && self.word().is_some(),
             Piece::Chips => self.kind == HeadKind::Part,
             Piece::Volume => self.height == 1 && self.class != Class::Narrow,
             Piece::Automation => self.facts.automation != AutoMode::Read || self.facts.curves != Curves::None,
-            Piece::InputButton => self.kind == HeadKind::Part && self.class != Class::Narrow,
+            Piece::InputButton => self.kind == HeadKind::Part && self.class != Class::Narrow && self.facts.role == HeadRole::Strip,
             Piece::Sends => !self.facts.sends.is_empty(),
             Piece::Input => self.facts.input != Inputs::None,
         }
@@ -292,6 +343,7 @@ impl Head<'_> {
                 if n > 0 { n + self.chip_gap() * (n - 1) } else { 0 }
             }
             Piece::InputButton => 2,
+            Piece::Word => self.word().map_or(0, |word| text_width(&word)),
             _ => piece.min(),
         }
     }
@@ -362,7 +414,7 @@ impl Head<'_> {
                 if self.height <= 1 {
                     return Ok(());
                 }
-                self.line(canvas, 1, &[Piece::InputButton, Piece::Meter], &[])?;
+                self.line(canvas, 1, &[Piece::InputButton, Piece::Word, Piece::Meter], &[])?;
                 (&[Piece::Route, Piece::Sends, Piece::Input], 2)
             }
             HeadKind::Master => {
@@ -400,9 +452,11 @@ impl Head<'_> {
             Piece::Chips => {
                 let (list, gap) = (self.chips(), self.chip_gap());
                 for (i, flag) in list.iter().enumerate() {
-                    let style = if flag.of(facts.flags) { flag.style() } else { "FlagOff" };
+                    let (on, some) = self.on(*flag);
+                    let style = if on { flag.style() } else { "FlagOff" };
                     let cx = x + len_of(i) * (1 + gap);
-                    canvas.text(area.sub(cx, y, 1, 1), 0, 0, flag.letter(), style);
+                    let letter = if some { flag.letter().to_lowercase() } else { flag.letter().to_owned() };
+                    canvas.text(area.sub(cx, y, 1, 1), 0, 0, &letter, style);
                     self.hit(cx, y, 1, (*flag).into());
                 }
                 let n = len_of(list.len());
@@ -423,6 +477,11 @@ impl Head<'_> {
                 w
             }
             Piece::Input => return Err(Decline::InputLine),
+            Piece::Word => {
+                let word = self.word().unwrap_or_default();
+                canvas.text(area, x, y, &word, "PartIndex");
+                text_width(&word)
+            }
         })
     }
 

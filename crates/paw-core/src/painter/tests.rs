@@ -9,7 +9,7 @@ use crate::clock::ScheduleTime;
 use crate::rows::{BlockFold, FoldRow, InPlace, Row, RowKind, RowMap, TimeFold};
 use crate::session::{ClipOpts, ClipPatch, LaneOpts, PartOpts, PartPatch};
 
-fn look() -> Look {
+pub(super) fn look() -> Look {
     let glyph = |text: &str| text.to_string();
     Look {
         stripe: glyph("▌"),
@@ -31,6 +31,12 @@ fn look() -> Look {
         upper: glyph("▀"),
         lower: glyph("▄"),
         peak: glyph("-"),
+        notes: glyph("♩"),
+        wave: glyph("∿"),
+        silent: glyph("∅"),
+        play: glyph("▶"),
+        overview: glyph("━"),
+        send_in: glyph("←"),
         meter_full: '=',
         meter_half: '-',
         playhead: '|',
@@ -42,8 +48,8 @@ fn look() -> Look {
     }
 }
 
-fn sources(look: &Look) -> Sources<'_> {
-    Sources { look, look_revision: 1, master_colour: "#808080", full_colour: false, styles: &|_| Style::default(), known: &|_| true }
+fn sources<'a>(look: &'a Look, routes: &'a Routes) -> Sources<'a> {
+    Sources { look, look_revision: 1, master_colour: "#808080", full_colour: false, styles: &|_| Style::default(), known: &|_| true, routes }
 }
 
 fn session() -> Session {
@@ -69,10 +75,11 @@ fn patch(session: &mut Session, part: Id, value: serde_json::Value) {
 /// Paint the rows of `parts` and give how many the painter drew again.
 fn paint(painter: &mut RowPainter, session: &Session, parts: &[Id]) -> u64 {
     let look = look();
-    let sources = sources(&look);
+    let routes = Routes::of(&session.doc.project);
+    let sources = sources(&look, &routes);
     let before = painter.drawn;
     for part in parts {
-        let row = HeadRow { window: 1, part: *part, height: 3, selected: false, fold: false };
+        let row = HeadRow { window: 1, part: *part, height: 3, selected: false, name: None };
         painter.head(row, 20, session, &sources).expect("a row that the painter draws");
     }
     painter.drawn - before
@@ -115,7 +122,8 @@ struct Frame {
 /// them and give how many the painter drew again.
 fn paint_bodies(painter: &mut RowPainter, session: &mut Session, window: WindowId, parts: &[Id], frame: &Frame) -> u64 {
     let look = look();
-    let sources = sources(&look);
+    let routes = Routes::of(&session.doc.project);
+    let sources = sources(&look, &routes);
     let timeline = Timeline {
         axis: frame.axis,
         width: 40,
@@ -126,10 +134,11 @@ fn paint_bodies(painter: &mut RowPainter, session: &mut Session, window: WindowI
         chosen: &frame.chosen,
         recording: false,
         pixels: false,
+        curve: CurveGlyphs::Sextant,
     };
     let before = painter.bodies_drawn;
     for part in parts {
-        let row = BodyRow { window, part: *part, height: 3, selected: false, in_place: false };
+        let row = BodyRow { window, part: *part, height: 3, selected: false, lanes_open: false, folded: false };
         painter.body(row, &timeline, session, &sources).expect("a row that the painter draws");
     }
     painter.bodies_drawn - before
@@ -204,6 +213,21 @@ fn a_timeline_is_drawn_again_only_when_what_it_shows_changes() {
 }
 
 #[test]
+fn the_rows_of_two_folders_that_a_file_made_each_the_parent_of_the_other_draw() {
+    let mut session = session();
+    let (drums, keys) = (add(&mut session, "Drums"), add(&mut session, "Keys"));
+    for (part, parent) in [(drums, keys), (keys, drums)] {
+        let at = session.doc.project.part_mut(part).expect("the part");
+        at.parent = Some(parent);
+        at.graph = std::sync::Arc::new(crate::model::graph::PartGraph::default());
+    }
+    session.flush();
+    let frame = Frame { axis: TimeAxis { left: 0.0, zoom: 2.0 }, looped: None, scope: None, cursor_clip: None, chosen: HashMap::new() };
+    assert_eq!(paint_bodies(&mut RowPainter::default(), &mut session, 1, &[drums, keys], &frame), 2, "the timelines of both folders");
+    assert_eq!(paint(&mut RowPainter::default(), &session, &[drums, keys]), 2, "the heads of both folders");
+}
+
+#[test]
 fn each_window_keeps_its_own_rows() {
     let mut session = session();
     let bass = add(&mut session, "Bass");
@@ -229,7 +253,6 @@ struct Shown {
     facts: WindowFacts,
     known: bool,
     bass: Id,
-    keys: Id,
 }
 
 /// Why the painter declines the window `shown`, if it does.
@@ -239,7 +262,8 @@ fn declined(session: &mut Session, shown: &Shown) -> Option<Decline> {
     }
     let look = look();
     let known = |_: &str| shown.known;
-    let sources = Sources { known: &known, ..sources(&look) };
+    let routes = Routes::of(&session.doc.project);
+    let sources = Sources { known: &known, ..sources(&look, &routes) };
     let chosen = HashMap::new();
     let timeline = Timeline {
         axis: TimeAxis { left: 0.0, zoom: 2.0 },
@@ -251,10 +275,11 @@ fn declined(session: &mut Session, shown: &Shown) -> Option<Decline> {
         chosen: &chosen,
         recording: false,
         pixels: false,
+        curve: CurveGlyphs::Sextant,
     };
-    let rows: Vec<PlacedRow> = shown.map.parts.iter().zip(0..).map(|(&part, i)| PlacedRow { part, y: i * 3, h: 3 }).collect();
-    let master = shown.map.master.map(|part| PlacedRow { part, y: 6, h: 3 });
-    let paint = WindowPaint { window: 1, rows: &rows, master, head_width: 20, cursor_part: None };
+    let rows: Vec<PlacedRow> = shown.map.parts.iter().zip(0..).map(|(&part, i)| PlacedRow { part, kind: RowKind::Part, y: i * 3, h: 3 }).collect();
+    let master = shown.map.master.map(|part| PlacedRow { part, kind: RowKind::Part, y: 6, h: 3 });
+    let paint = WindowPaint { window: 1, rows: &rows, master, head_width: 20, cursor_part: None, cursor_row: RowKind::Part, cursor_beat: 0.0, open_lanes: &[], names: &HashMap::new(), folded: &[] };
     RowPainter::default().window(&paint, &timeline, session, &sources).err()
 }
 
@@ -263,10 +288,9 @@ type Shows = fn(&mut Session, &mut Shown);
 
 #[test]
 fn the_painter_declines_a_window_by_the_first_row_that_it_cannot_draw() {
-    let cases: [(&str, Shows, Decline); 11] = [
+    let cases: [(&str, Shows, Decline); 9] = [
         ("a head of an extension", |_, shown| shown.facts.other_heads = true, Decline::Head),
         ("a layer of an extension", |_, shown| shown.facts.layers = true, Decline::Layers),
-        ("a lane row", |_, shown| shown.map.rows.push(Row { part: shown.bass, kind: RowKind::Lane { lane: 1 } }), Decline::LaneRow),
         ("a subproject", |_, shown| shown.map.nest = Some(1), Decline::Nested),
         ("a row open in place", |_, shown| shown.map.places.push(InPlace::default()), Decline::InPlace),
         (
@@ -275,11 +299,13 @@ fn the_painter_declines_a_window_by_the_first_row_that_it_cannot_draw() {
             Decline::Folds,
         ),
         ("a closed block fold", |_, shown| shown.map.blocks.push(BlockFold { fold: 1, parts: vec![shown.bass], from: 0.0, to: 4.0 }), Decline::Folds),
-        ("a closed fold of parts", |_, shown| shown.map.fold_rows.push(FoldRow { part: shown.bass, fold: 1 }), Decline::Fold),
         (
-            "a group",
-            |session, shown| session.doc.project.part_mut(shown.keys).expect("Keys").parent = Some(shown.bass),
-            Decline::Group,
+            "a closed fold of parts in a part column without its folds",
+            |_, shown| {
+                shown.map.fold_rows.push(FoldRow { part: shown.bass, fold: 1 });
+                shown.facts.bare_names = true;
+            },
+            Decline::BareNames,
         ),
         ("a color with no highlight group", |_, shown| shown.known = false, Decline::NoHue),
         (
@@ -302,11 +328,42 @@ fn the_painter_declines_a_window_by_the_first_row_that_it_cannot_draw() {
             master: Some(session.doc.project.master.id()),
             ..RowMap::default()
         };
-        let mut shown = Shown { map, facts: WindowFacts::default(), known: true, bass, keys };
+        let mut shown = Shown { map, facts: WindowFacts::default(), known: true, bass };
         for (_, shows, _) in &cases[first..] {
             shows(&mut session, &mut shown);
         }
         let (what, want) = cases.get(first).map_or(("nothing that the painter does not draw", None), |(what, _, want)| (*what, Some(*want)));
         assert_eq!(declined(&mut session, &shown), want, "{what}, and each row after it");
+    }
+}
+
+/// The options of a lane of `part`, from its send node `send` and its
+/// device `gain`.
+type LaneOf = fn(send: Id, gain: Id) -> serde_json::Value;
+
+#[test]
+fn a_curve_lane_shows_the_name_the_value_and_the_range_of_its_target_or_declines_a_target_that_only_lua_names() {
+    let shows = |name: &str, value: &str, range: (f64, f64)| Ok(rows::LaneFacts { name: name.into(), value: value.into(), range });
+    let cases: [(&str, LaneOf, Result<rows::LaneFacts, Decline>); 7] = [
+        ("a volume lane with no points", |_, _| json!({ "target": "volume" }), shows("Volume", "-4.5 dB", (-60.0, 6.0))),
+        ("a pan lane with no points", |_, _| json!({ "target": "pan" }), shows("Pan", "L25", (-1.0, 1.0))),
+        ("a send level lane with no points", |send, _| json!({ "target": "send", "node": send, "name": "To FX" }), shows("To FX", "-9.0 dB", (-120.0, 24.0))),
+        ("a send level lane with a point", |send, _| json!({ "target": "send", "node": send, "name": "To FX", "points": [[0, -30]] }), shows("To FX", "-30.0 dB", (-120.0, 24.0))),
+        ("the mute of a send", |send, _| json!({ "to": { "node": send, "param": "mute" } }), Err(Decline::LaneTarget)),
+        ("a parameter", |_, gain| json!({ "target": "param", "device": gain, "param": "gain" }), Err(Decline::LaneTarget)),
+        ("the states of a device", |_, gain| json!({ "target": "state", "device": gain }), Err(Decline::LaneTarget)),
+    ];
+    for (what, options, want) in cases {
+        let mut session = session();
+        let (part, fx) = (add(&mut session, "Keys"), add(&mut session, "FX"));
+        patch(&mut session, part, json!({ "volume": -4.5, "pan": -0.25, "sends": [{ "target": fx, "level": -9 }] }));
+        let gain = session.device_add(part, "gain", crate::session::DeviceOpts::default()).expect("a gain");
+        let send = session.doc.project.part(part).and_then(|p| p.send_nodes().next()).map(|(id, _)| id.get()).expect("a send node");
+        let opts: LaneOpts = serde_json::from_value(options(send, gain)).expect("lane options");
+        let lane = session.lane_add(part, opts).expect("a lane");
+        session.flush();
+        let keys = session.doc.project.part(part).expect("Keys");
+        let curve = keys.curve_lane(lane).expect("the lane");
+        assert_eq!(rows::lane_facts(keys, curve, 2.0), want, "{what}");
     }
 }
