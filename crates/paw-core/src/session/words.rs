@@ -68,6 +68,19 @@ pub(crate) fn notes_words(count: usize) -> String {
     if count == 1 { "1 note".to_owned() } else { format!("{count} notes") }
 }
 
+/// What a paste of `count` notes says: "pasted 1 note".
+pub(crate) fn notes_pasted(count: usize) -> Notice {
+    Notice::info(format!("pasted {}", notes_words(count)))
+}
+
+/// What a paste of notes says of a register of the kind `kind`.
+pub(crate) fn not_notes(kind: &str) -> Notice {
+    Notice::warn(format!("that register holds {kind}, not notes"))
+}
+
+/// What a paste of an empty register says.
+pub(crate) const NOTHING_TO_PASTE: &str = "nothing to paste yet";
+
 /// What a delete or a yank that took the register value `value` says,
 /// with its verb: "deleted 4 beats", "yanked part Bass", "yanked 3 notes".
 /// None for a value of another kind: a selection of pieces names its

@@ -11,7 +11,7 @@ use super::Session;
 use super::clip_time::EPS;
 use super::cut::number;
 use crate::rows::{Lens, RowMap, WindowTime, lens, no_block, skipped_words};
-use super::words::{Notice, amount, say_pieces};
+use super::words::{NOTHING_TO_PASTE, Notice, amount, say_pieces};
 use crate::model::{Clip, Id, NestId, Project};
 
 /// Where a paste of the kernel puts a register: the view and the cursor
@@ -132,7 +132,7 @@ impl Session {
     /// the clip under the cursor, or at the cursor with `before`, or after
     /// the last paste when the cursor and the project did not change since.
     pub(crate) fn arrange_paste(&mut self, value: Option<&Value>, before: bool, count: u32, place: &PastePlace) -> Result<Pasted> {
-        let Some(value) = value else { return Ok(Pasted::said(Notice::warn("nothing to paste yet"))) };
+        let Some(value) = value else { return Ok(Pasted::said(Notice::warn(NOTHING_TO_PASTE))) };
         let count = count.max(1);
         let kind = value.get("kind").and_then(Value::as_str).unwrap_or("nothing");
         if kind == "parts" {

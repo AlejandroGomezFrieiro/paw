@@ -22,7 +22,7 @@ use super::Session;
 use super::document::ClipChange;
 use super::document::notes::NotesEdit;
 use super::paste::{LastPaste, PastedOn};
-use super::words::{Notice, notes_words, say_pieces};
+use super::words::{NOTHING_TO_PASTE, Notice, not_notes, notes_pasted, say_pieces};
 use crate::model::{Control, Id, Note, NoteAttr, Velocity, de_attr};
 use crate::view_state::tick_of;
 
@@ -276,6 +276,13 @@ pub(crate) struct NotesPut {
     pub said: Notice,
 }
 
+impl NotesPut {
+    /// A paste that put nothing, and what it says.
+    fn nothing(said: Notice) -> Self {
+        Self { finish: None, pasted: 0, said }
+    }
+}
+
 /// The cursor of a window of the roll and the clips that it edits, where
 /// `p` and `P` paste.
 #[derive(Clone, Debug, Deserialize, JsonSchema)]
@@ -308,16 +315,17 @@ fn shown_pitch(pitch: u8, shift: i32) -> Option<u8> {
     u8::try_from(i32::from(pitch) + shift).ok().filter(|pitch| *pitch <= 127)
 }
 
-/// The moves of `controls` that the note `note` (at its stored pitch)
-/// owns, each with its start from the note's start: on its key, from its
-/// start up to its end, and of two notes on the key the one that `owners`
-/// names (`paw.note_data.relative`).
-fn owned_moves(controls: &[Control], owners: &[u64], note: &Note) -> Vec<Control> {
+/// The moves of `controls` that `note` (at the pitch that a clip with
+/// `shift` shows) owns, each with its start from the note's start: on its
+/// key, from its start up to its end, and of two notes on the key the one
+/// that `owners` names (`paw.note_data.relative`).
+fn owned_moves(controls: &[Control], owners: &[u64], note: &Note, shift: i32) -> Vec<Control> {
     let finish = note.start + note.length - EPS;
+    let on_key = |c: &Control| c.key.and_then(|key| shown_pitch(key, shift)) == Some(note.pitch);
     controls
         .iter()
         .zip(owners)
-        .filter(|(c, owner)| c.key == Some(note.pitch) && c.start >= note.start - EPS && c.start < finish && (note.id == 0 || **owner == note.id))
+        .filter(|(c, owner)| on_key(c) && c.start >= note.start - EPS && c.start < finish && (note.id == 0 || **owner == note.id))
         .map(|(c, _)| Control { start: c.start - note.start, key: None, ..c.clone() })
         .collect()
 }
@@ -374,8 +382,7 @@ impl Session {
             let controls = self.doc.clip_controls(clip.clip)?;
             let owners = if controls.is_empty() { Vec::new() } else { self.doc.clip_control_owners(clip.clip)? };
             for shown in self.roll_notes(clip, region, chosen)? {
-                let stored = Note { pitch: self.doc.clip_notes(clip.clip)?[shown.place].pitch, ..shown.note.clone() };
-                let moves = owned_moves(controls, &owners, &stored);
+                let moves = owned_moves(controls, &owners, &shown.note, clip.shift);
                 let start = shown.note.start + clip.offset;
                 let mut value = serde_json::to_value(&shown.note)?;
                 value["start"] = json!(if region.kind == NoteShape::Line { start } else { start - region.c0 });
@@ -429,9 +436,9 @@ impl Session {
     pub(crate) fn roll_put(&mut self, clips: &[RollClip], held: &Held, at: NoteSpot, into: Option<Id>, step: f64) -> Result<Edited<NotesPut>> {
         let value = match held {
             Held::Notes(value) => value,
-            Held::Nothing => return Ok(Edited::Done(NotesPut { finish: None, pasted: 0, said: Notice::warn("nothing to paste yet") })),
-            Held::Pieces(_) => return Ok(Edited::Done(not_notes("pieces"))),
-            Held::Other(kind) => return Ok(Edited::Done(not_notes(kind))),
+            Held::Nothing => return Ok(Edited::Done(NotesPut::nothing(Notice::warn(NOTHING_TO_PASTE)))),
+            Held::Pieces(_) => return Ok(Edited::Done(NotesPut::nothing(not_notes("pieces")))),
+            Held::Other(kind) => return Ok(Edited::Done(NotesPut::nothing(not_notes(kind)))),
         };
         if clips.is_empty() {
             bail!("no clip to paste into");
@@ -442,23 +449,23 @@ impl Session {
         let top = whole_pitch(value.top.unwrap_or(0.0));
         let mut landings: Vec<Vec<Landing>> = clips.iter().map(|_| Vec::new()).collect();
         let mut finish: Vec<Option<f64>> = vec![None; clips.len()];
-        for held in &value.notes {
-            let place = place_of(held.clip);
-            let start = if value.shape == NoteShape::Line { held.start } else { at.beat + held.start } - clips[place].offset;
-            let pitch = if value.shape == NoteShape::Char { i32::from(held.pitch) } else { i32::from(held.pitch) + at.pitch - top };
+        for kept in &value.notes {
+            let place = place_of(kept.clip);
+            let start = if value.shape == NoteShape::Line { kept.start } else { at.beat + kept.start } - clips[place].offset;
+            let pitch = if value.shape == NoteShape::Char { i32::from(kept.pitch) } else { i32::from(kept.pitch) + at.pitch - top };
             let Some(pitch) = u8::try_from(pitch).ok().filter(|pitch| *pitch <= 127) else { continue };
             let note = Note {
                 start,
-                length: held.length,
+                length: kept.length,
                 pitch,
-                velocity: held.velocity,
-                meta: held.meta.clone(),
-                lyric: held.lyric.clone(),
+                velocity: kept.velocity,
+                meta: kept.meta.clone(),
+                lyric: kept.lyric.clone(),
                 id: 0,
-                attr: held.attr,
+                attr: kept.attr,
             };
-            finish[place] = Some(finish[place].unwrap_or(0.0).max(start + held.length));
-            landings[place].push(Landing { note, moves: held.controls.clone() });
+            finish[place] = Some(finish[place].unwrap_or(0.0).max(start + kept.length));
+            landings[place].push(Landing { note, moves: kept.controls.clone() });
         }
         if value.shape != NoteShape::Line
             && let Some(reach) = finish[into].as_mut()
@@ -476,7 +483,7 @@ impl Session {
             }
         }
         let end = if value.shape == NoteShape::Line { at.beat } else { at.beat + value.length };
-        Ok(Edited::Done(NotesPut { finish: Some(end), pasted, said: Notice::info(format!("pasted {}", notes_words(pasted))) }))
+        Ok(Edited::Done(NotesPut { finish: Some(end), pasted, said: notes_pasted(pasted) }))
     }
 
     /// Put `landing` into `clip`: the notes on a pitch that already sound
@@ -615,10 +622,6 @@ fn span(pieces: &[HeldPiece]) -> f64 {
     pieces.iter().map(|piece| piece.beat + piece.value.length()).fold(0.0, f64::max)
 }
 
-/// What a paste of a register that holds no notes says.
-fn not_notes(kind: &str) -> NotesPut {
-    NotesPut { finish: None, pasted: 0, said: Notice::warn(format!("that register holds {kind}, not notes")) }
-}
 
 #[cfg(test)]
 mod tests;

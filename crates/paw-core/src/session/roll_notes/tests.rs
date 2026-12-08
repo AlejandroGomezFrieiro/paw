@@ -70,7 +70,7 @@ fn held(value: Value) -> Held {
 }
 
 #[test]
-fn a_region_holds_the_notes_that_start_in_it_at_the_pitches_and_beats_of_the_roll() {
+fn a_region_holds_the_notes_that_start_in_it_in_the_beats_of_the_roll() {
     use NoteShape::{Block, Char, Line};
     let song = song();
     let rows: [(&str, NoteRegion, i32, &str); 7] = [
@@ -104,7 +104,8 @@ fn a_selection_of_notes_keeps_only_its_notes() {
 #[test]
 fn a_yank_of_several_clips_names_the_clip_of_each_note_in_the_order_of_their_start() {
     let song = song();
-    let value = song.session.roll_yank(&song.both(12), region(NoteShape::Block, (60.0, 80.0), (2.0, 8.0)), None).expect("a yank");
+    let active_b = [RollClip { clip: song.b, shift: 12, ..RollClip::default() }, RollClip { clip: song.a, offset: -4.0, ..RollClip::default() }];
+    let value = song.session.roll_yank(&active_b, region(NoteShape::Block, (60.0, 80.0), (-2.0, 4.0)), None).expect("a yank");
     let notes: Vec<(f64, u64, u64)> = value["notes"]
         .as_array()
         .expect("notes")
@@ -117,25 +118,30 @@ fn a_yank_of_several_clips_names_the_clip_of_each_note_in_the_order_of_their_sta
 }
 
 #[test]
-fn a_note_takes_the_moves_that_it_owns_into_the_register_and_back() {
+fn a_note_carries_the_moves_that_it_owns_through_the_register() {
     let mut song = song();
+    let later: Note = serde_json::from_value(short(60, 0.5)).expect("a note");
+    song.session.doc.clip_notes_edit(song.a, NotesEdit { set: Vec::new(), remove: Vec::new(), add: vec![Note { length: 1.0, ..later }] }).expect("a second C4");
     let moves: Vec<Control> = serde_json::from_value(json!([
         { "start": 0.25, "type": "bend", "value": 0.5, "key": 60 },
         { "start": 0.5, "type": "cc", "number": 1, "value": 0.5 },
-        { "start": 0.75, "type": "pressure", "value": 0.25, "key": 64 },
-        { "start": 1.5, "type": "pressure", "value": 0.75, "key": 60 },
+        { "start": 0.75, "type": "pressure", "value": 0.25, "key": 60 },
+        { "start": 0.9, "type": "pressure", "value": 0.5, "key": 64 },
+        { "start": 1.6, "type": "pressure", "value": 0.75, "key": 60 },
     ]))
     .expect("moves");
     song.session.doc.clip_set_controls(song.a, moves).expect("the moves");
     let shifted = vec![RollClip { clip: song.a, shift: 12, ..RollClip::default() }];
     let value = song.session.roll_yank(&shifted, region(NoteShape::Char, (0.0, 0.0), (0.0, 2.0)), None).expect("a yank");
-    assert_eq!(value["notes"][0]["controls"], json!([{ "start": 0.25, "type": "bend", "value": 0.5 }]), "only its own bend, from its start");
-    assert_eq!(value["notes"][1].get("controls"), None, "a move before the note starts is not its own");
+    let own: Vec<&Value> = (0..3).map(|i| &value["notes"][i]["controls"]).collect();
+    let bend = json!([{ "start": 0.25, "type": "bend", "value": 0.5 }]);
+    let pressure = json!([{ "start": 0.25, "type": "pressure", "value": 0.25 }]);
+    assert_eq!(own, [&bend, &pressure, &Value::Null], "each note its own moves, from its start; of two C4 the later owns the move in both");
     let put = song.session.roll_put(&shifted, &held(value), NoteSpot { pitch: 0, beat: 2.0 }, None, 1.0).expect("a paste");
-    assert!(matches!(put, Edited::Done(NotesPut { pasted: 2, .. })), "{put:?}");
+    assert!(matches!(put, Edited::Done(NotesPut { pasted: 3, .. })), "{put:?}");
     let keyed: Vec<(f64, Option<u8>)> = song.session.doc.clip_controls(song.a).expect("moves").iter().map(|c| (c.start, c.key)).collect();
-    let want = [(0.25, Some(60)), (0.5, None), (0.75, Some(64)), (1.5, Some(60)), (2.25, Some(60))];
-    assert_eq!(keyed, want, "the bend again, on the stored key");
+    let want = [(0.25, Some(60)), (0.5, None), (0.75, Some(60)), (0.9, Some(64)), (1.6, Some(60)), (2.25, Some(60)), (2.75, Some(60))];
+    assert_eq!(keyed, want, "the moves again, on the stored key");
 }
 
 #[test]
@@ -210,7 +216,7 @@ fn a_paste_of_notes_lands_by_the_shape_of_the_register() {
 }
 
 #[test]
-fn a_clip_that_refuses_an_edit_keeps_its_notes_and_gives_its_reason() {
+fn a_clip_that_refuses_an_edit_keeps_its_notes() {
     let mut song = song();
     let mut clips = song.both(0);
     clips[1].refusal = Some("s1 is a derived take".into());
@@ -239,7 +245,7 @@ fn pasted(song: &mut Song, value: Value, before: bool, count: u32, at: &RollPast
 }
 
 #[test]
-fn p_in_the_roll_pastes_after_the_note_under_the_cursor_and_p_before_at_the_cursor() {
+fn a_paste_in_the_roll_starts_after_the_note_under_the_cursor_or_at_it() {
     let one = || json!({ "kind": "notes", "shape": "block", "top": 64, "length": 0.5, "notes": [short(64, 0.0)] });
     let rows: [(&str, bool, u32, f64, &str, f64); 3] = [
         ("p after the note under the cursor", false, 1, 1.25, "60@0+1 64@1+1 64@2+0.5 67@2.5+1", 2.0),
@@ -264,12 +270,13 @@ fn a_paste_right_after_a_paste_goes_on_from_its_end() {
     let second = pasted(&mut song, value.clone(), false, 1, &at, first.last);
     assert_eq!(song.notes(song.a), "60@0+1 64@1+1 67@2.5+1 72@3+0.5 72@3.5+0.5", "the second paste starts where the first ended");
     let stale = second.last.map(|last| LastPaste { edits: last.edits.saturating_sub(1), ..last });
-    let third = pasted(&mut song, value, false, 1, &at, stale);
-    assert_eq!(third.beat, Some(3.5), "after another edit, the paste goes after the note under the cursor, not after the last paste");
+    let moved = spot(song.only_a(), 60, 3.5);
+    let third = pasted(&mut song, value, false, 1, &moved, stale);
+    assert_eq!(third.beat, Some(3.5), "after another edit, the paste is at the cursor, not where the last paste ended");
 }
 
 #[test]
-fn a_register_of_pieces_puts_each_piece_at_its_beat_and_its_top() {
+fn a_register_of_pieces_puts_each_piece_where_it_was_from_the_first() {
     let mut song = song();
     let piece = |beat: f64, pitch: u8| {
         json!({ "beat": beat, "row": 0, "value": { "kind": "notes", "shape": "block", "top": pitch, "length": 1.0, "notes": [note(pitch, 0.0)] } })

@@ -1387,20 +1387,26 @@ test("roll stack: a clip with only a transpose shows its notes as before, with n
   eq(paw.ui.message.text, "the clip plays its notes as they are: <Space>ca adds a modifier", "\\m without a stack")
 end)
 
-test("roll stack: dd on a clip with a transpose takes the note at the pitch it plays, and P puts it back", function()
+test("roll stack: dd then P on a clip with a transpose act at the pitches the notes play", function()
   local s = song()
   api.clip_set(s.verse.id, { modifiers = { { kind = "transpose", params = { semitones = 2 } } } })
   paw.flush()
   api.undo_checkpoint()
   open()
+  local function on(pitch)
+    local starts = {}
+    for _, n in ipairs(s.verse:notes()) do
+      if n.pitch == pitch then starts[#starts + 1] = n.start end
+    end
+    return table.concat(starts, " ")
+  end
   roll:set(81, 14)
   T.keys("dd")
-  eq(start_of(s.verse, 79), nil, "dd on the row of A5 takes the G5 that plays there")
-  eq(start_of(s.verse, 81), nil, "and no note at the stored A5")
+  eq({ on(79), on(81) }, { "", "" }, "dd on the row of A5 takes the two G5 that play there")
   T.keys("P")
-  eq(start_of(s.verse, 79), 14, "P puts the G5 back at its beat")
+  eq(on(79), "3 14", "P puts them back at their beats")
   T.keys("u")
-  eq(start_of(s.verse, 79), nil, "one u takes the paste back")
+  eq(on(79), "", "one u takes the paste back")
 end)
 
 test("roll stack: the fold keeps the rows of what plays, and a dropped note ends with a cross", function()

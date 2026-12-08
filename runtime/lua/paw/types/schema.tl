@@ -2446,10 +2446,14 @@ local record schema
   --- A region of the roll, as `paw.keymap` gives it: pitches `r0` to `r1`
   --- and beats `c0` up to `c1` from the start of the first clip.
   record NoteRegion
+    --- The first beat.
     c0: number
+    --- The beat after the last.
     c1: number
     kind: NoteShape
+    --- The lowest pitch, 0 when not given.
     r0: number
+    --- The highest pitch, 127 when not given: the top of a register.
     r1: number
   end
 

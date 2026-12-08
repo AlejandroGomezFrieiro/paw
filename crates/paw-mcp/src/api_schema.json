@@ -6985,10 +6985,12 @@
     "description": "A region of the roll, as `paw.keymap` gives it: pitches `r0` to `r1`\nand beats `c0` up to `c1` from the start of the first clip.",
     "properties": {
       "c0": {
+        "description": "The first beat.",
         "format": "double",
         "type": "number"
       },
       "c1": {
+        "description": "The beat after the last.",
         "format": "double",
         "type": "number"
       },
@@ -6997,6 +6999,7 @@
       },
       "r0": {
         "default": null,
+        "description": "The lowest pitch, 0 when not given.",
         "format": "double",
         "type": [
           "number",
@@ -7005,6 +7008,7 @@
       },
       "r1": {
         "default": null,
+        "description": "The highest pitch, 127 when not given: the top of a register.",
         "format": "double",
         "type": [
           "number",
