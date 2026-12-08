@@ -149,7 +149,7 @@ In the piano roll, an operator with `action = "operator.delete"` or `action = "o
 
 With `action = "object.note"` or `action = "object.note_around"`, a text object is the note object `in` or `an` of the roll, and `din`, `yan` and `2din` run in the kernel too. A key with `action = "edit.delete_note"` (`x`), `action = "edit.paste"` (`p`) or `action = "edit.paste_before"` (`P`) does its work in the kernel, with a count and a register. When the roll shows what plays, or a clip plays a derived take, `d`, `x`, `p` and `P` run in Lua, which says why the clip keeps its notes. When the pointer chose notes or controller moves, `x` runs in Lua. Another motion or text object runs the operator in Lua.
 
-An operator written for a region before paw had sets of members must change. It gets the set now, and a read of `r0`, `r1`, `c0`, `c1`, `clips`, `notes`, `nodes`, `visual` or `object` on the set stops it with the error `operator got a selection: pass each = true or read sel.members`. `paw.selection.ids(set)` gives the ids of the things of a set, and `paw.selection.notes(set)` its notes by the id of their clip, for `paw.edit.roll.inside(note, region, clip_id, only)`.
+An operator written for a region before paw had sets of members must change. It gets the set now, and a read of `r0`, `r1`, `c0`, `c1`, `clips`, `notes`, `nodes`, `visual` or `object` on the set stops it with the error `operator got a selection: pass each = true or read sel.members`. `paw.selection.ids(set)` gives the ids of the things of a set, and `paw.selection.notes(set)` its notes by the id of their clip, for `paw.edit.roll.inside_each(notes, region, clip_id, only)`.
 
 ```lua
 paw.keymap.operator("gR", function(region, ctx)

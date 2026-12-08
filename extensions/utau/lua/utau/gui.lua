@@ -191,10 +191,9 @@ function view:paint(g, ctx)
   local _, under = cursor_note(list)
   S.under = under
   local region = self:visual_region()
+  local inside = region and paw.edit.roll.inside_each(list, region)
   for i, n in ipairs(list) do
-    if (region and paw.edit.roll.inside(n, region)) or (not region and self.sel[view.key_of(n)]) then
-      S.selected[i] = true
-    end
+    if (inside and inside[i]) or (not region and self.sel[view.key_of(n)]) then S.selected[i] = true end
   end
   for i in pairs(S.selected) do
     S.targets[#S.targets + 1] = i

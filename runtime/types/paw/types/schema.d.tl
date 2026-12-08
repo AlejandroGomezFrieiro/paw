@@ -1616,6 +1616,12 @@ local record schema
     velocity: integer
   end
 
+  record NoteAt
+    id: integer
+    pitch: integer
+    start: number
+  end
+
   record NoteAttr
     data: integer
     type: integer
@@ -2967,6 +2973,7 @@ local record schema
     type NestTempo = NestTempo
     type NodeChanges = NodeChanges
     type Note = Note
+    type NoteAt = NoteAt
     type NoteAttr = NoteAttr
     type NoteChange = NoteChange
     type NoteColumns = NoteColumns

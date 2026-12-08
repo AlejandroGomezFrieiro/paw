@@ -574,38 +574,30 @@ end
 --- Note ids by clip id: the notes of a selection of notes.
 local type Only = {integer: {integer: boolean}}
 
---- Whether `only` names a note of a clip, when it names notes at all.
---- Without the clip, a note of any clip with the note's id is named.
-local function named(note: types.Note, by_clip: Only, clip?: integer): boolean
-  if not by_clip then
-    return true
+--- The notes of a selection of notes as the kernel takes them.
+local function chosen(only?: Only): {types.ChosenNotes}
+  if not only then
+    return nil
   end
-  if clip then
-    return by_clip[clip] ~= nil and by_clip[clip][note.id] == true
-  end
-  for _, ids in pairs(by_clip) do
-    if ids[note.id] then
-      return true
+  local out: {types.ChosenNotes} = {}
+  for clip, ids in pairs(only) do
+    local notes: {integer} = {}
+    for id, on in pairs(ids) do
+      if on then
+        notes[#notes + 1] = id
+      end
     end
+    out[#out + 1] = {clip = clip, notes = notes}
   end
-  return false
+  return out
 end
 
---- Whether a note (of the clip `clip`, an id) belongs to a region, and to
---- the notes `only` when they are given (a selection of notes).
-function R.inside(note: types.Note, region: Region, clip?: integer, only?: Only): boolean
-  if not named(note, only, clip) then
-    return false
-  end
-  local rows = note.pitch >= region.r0 and note.pitch <= region.r1
-  local time = note.start >= region.c0 - EPS and note.start < region.c1 - EPS
-  if region.kind == "line" then
-    return rows
-  end
-  if region.kind == "block" then
-    return rows and time
-  end
-  return time
+--- For each note of `notes`, in order, whether it belongs to a region (and
+--- to the notes `only` when they are given, a selection of notes). `clip`
+--- is the id of their clip. One call of the kernel answers for all of them.
+--- The rule is the kernel's (`NoteRegion::picks`).
+function R.inside_each(notes: {types.Note}, region: Region, clip?: integer, only?: Only): {boolean}
+  return api.roll_inside_each(region as types.NoteRegion, notes as {types.NoteAt}, clip, chosen(only))
 end
 
 --- A clip as the kernel's edits of notes take it: how many beats after the
@@ -635,24 +627,6 @@ function R.clips(target: Target): {types.RollClip}
   local out: {types.RollClip} = {}
   for i, portion in ipairs(portions_of(target)) do
     out[i] = roll_clip(portion.clip, portion.offset)
-  end
-  return out
-end
-
---- The notes of a selection of notes as the kernel takes them.
-local function chosen(only?: Only): {types.ChosenNotes}
-  if not only then
-    return nil
-  end
-  local out: {types.ChosenNotes} = {}
-  for clip, ids in pairs(only) do
-    local notes: {integer} = {}
-    for id, on in pairs(ids) do
-      if on then
-        notes[#notes + 1] = id
-      end
-    end
-    out[#out + 1] = {clip = clip, notes = notes}
   end
   return out
 end
