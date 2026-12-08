@@ -24,7 +24,7 @@ proptest! {
     #![proptest_config(crate::props::config())]
 
     #[test]
-    fn the_sweep_reads_each_window_and_bar_as_the_reading_of_each_window_alone(
+    fn the_sweep_gives_the_reading_of_each_window_alone_to_the_last_bit(
         mut notes in proptest::collection::vec(note(), 0..80),
         step in prop_oneof![Just(0.25), Just(1.0 / 3.0), Just(0.5), Just(1.0), Just(2.0)],
         bar in prop_oneof![Just(3.0), Just(4.0)],

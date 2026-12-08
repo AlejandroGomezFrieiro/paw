@@ -1010,19 +1010,22 @@ pub(crate) fn add(hist: &mut [Weights], bars: &[f64], pc: u8, s: f64, e: f64, we
 /// holds the starts, then the end of the last bar. Each time is on the grid,
 /// as [`add`] puts it, so the notes can come in any order.
 pub(crate) fn bar_weights(notes: &[Tone], bars: &[f64]) -> Vec<Weights> {
-    let tones: Vec<GridTone> = notes.iter().filter_map(GridTone::of).collect();
+    let mut tones: Vec<GridTone> = notes.iter().filter_map(GridTone::of).collect();
+    sort_by_time(&mut tones, |n| n.from);
     weigh_bars(&tones, bars)
 }
 
-/// The weights of the bars of `tones`, as [`bar_weights`].
+/// The weights of the bars of `tones`, which start in order, as
+/// [`bar_weights`].
 fn weigh_bars(tones: &[GridTone], bars: &[f64]) -> Vec<Weights> {
     let mut hist = vec![[0.0; 12]; bars.len().saturating_sub(1)];
-    if hist.is_empty() {
-        return hist;
-    }
     let edges: Vec<f64> = bars.iter().map(|&b| on_grid(b)).collect();
+    let mut first = 0;
     for n in tones {
-        let mut bar = edges[1..].partition_point(|&end| end <= n.from);
+        while edges.get(first + 1).is_some_and(|&end| end <= n.from) {
+            first += 1;
+        }
+        let mut bar = first;
         while let (Some(weights), Some(&[from, to])) = (hist.get_mut(bar), edges.get(bar..bar + 2)) {
             if from >= n.to {
                 break;
