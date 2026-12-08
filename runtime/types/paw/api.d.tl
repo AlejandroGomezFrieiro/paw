@@ -527,10 +527,15 @@ local record api
    render_start: function(path: string, opts?: types.RenderOptions)
    render_status: function(): types.RenderStatus
    roll_context: function(ask: types.RollContextAsk, known?: integer): types.RollContext
+   roll_delete: function(clips: {types.RollClip}, region: types.NoteRegion, only?: {types.ChosenNotes}): types.Meta, string
+   roll_notes: function(clip: types.RollClip, region: types.NoteRegion, only?: {types.ChosenNotes}): {types.Note}, {integer}
+   roll_paste: function(value: types.Meta, before: boolean, count: integer, spot: types.RollPasteSpot): types.RollPasted
+   roll_put: function(clips: {types.RollClip}, value: types.Meta, pitch: integer, beat: number, into?: integer, step: number): types.RollPut
    roll_window: function(window: integer): types.RollWindow
    roll_window_copy: function(from: integer, to: integer)
    roll_window_forget: function(window: integer)
    roll_window_set: function(window: integer, state: types.RollWindow): integer, integer
+   roll_yank: function(clips: {types.RollClip}, region: types.NoteRegion, only?: {types.ChosenNotes}): types.Meta
    row_map: function(window: integer, known?: integer): types.RowMapRead
    row_map_forget: function(window: integer)
    row_returns: function(part: integer, nest?: integer): integer

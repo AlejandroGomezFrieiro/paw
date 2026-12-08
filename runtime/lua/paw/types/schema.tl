@@ -287,6 +287,13 @@ local record schema
     "own"
   end
 
+  --- The shape of a region of the roll.
+  enum NoteShape
+    "char"
+    "line"
+    "block"
+  end
+
   --- The level of a message, as `paw.notify` takes it.
   enum NotifyLevel
     "info"
@@ -800,6 +807,13 @@ local record schema
     clip: integer
     --- The first of a set of more than one.
     primary: boolean
+  end
+
+  --- The notes of a selection of notes, by the id of their clip.
+  record ChosenNotes
+    clip: integer
+    --- The ids of the notes.
+    notes: {integer}
   end
 
   --- `paw.api.clip_get(id)` and each entry of `clip_list`, without the notes.
@@ -2457,6 +2471,20 @@ local record schema
     to: number
   end
 
+  --- A region of the roll, as `paw.keymap` gives it: pitches `r0` to `r1`
+  --- and beats `c0` up to `c1` from the start of the first clip.
+  record NoteRegion
+    --- The first beat.
+    c0: number
+    --- The beat after the last.
+    c1: number
+    kind: NoteShape
+    --- The lowest pitch, 0 when not given.
+    r0: number
+    --- The highest pitch, 127 when not given: the top of a register.
+    r1: number
+  end
+
   --- The notes that a range of the Ex line holds: the MIDI clips of `clips`,
   --- or else of `parts` that play in the time of the range, only those of
   --- `only` when it is given, and in them the notes that start from `from`
@@ -3320,6 +3348,21 @@ local record schema
     notes: integer
   end
 
+  --- A clip that an edit of the roll reaches.
+  record RollClip
+    --- The id of the clip.
+    clip: integer
+    --- Beats from the start of the first clip of the edit to the start of
+    --- this one.
+    offset: number
+    --- Why the clip refuses a change of its notes, if it does
+    --- (`Clip:locked`).
+    refusal: string
+    --- The semitones above its stored pitches at which the roll shows and
+    --- edits its notes (`Clip:shifted`).
+    shift: integer
+  end
+
   --- The context of a window of the roll.
   record RollContext
     --- The color of the part of the active clip.
@@ -3424,6 +3467,38 @@ local record schema
     grid: RollGrid
     --- The velocity of a pitch that sounds (`paw.opt.velocity`).
     velocity: number
+  end
+
+  --- The cursor of a window of the roll and the clips that it edits, where
+  --- `p` and `P` paste.
+  record RollPasteSpot
+    --- The beat of the cursor, from the start of the active clip.
+    beat: number
+    --- The clips that the roll edits, the active clip first
+    --- (`paw.roll_clips.portions`).
+    clips: {RollClip}
+    --- The pitch of the cursor.
+    pitch: integer
+    --- The step of the note grid in beats: a clip grows by whole steps.
+    step: number
+  end
+
+  --- What `p` or `P` in the roll did: its messages in order and the beat
+  --- that the cursor goes to; or `refused`, why a clip refused it.
+  record RollPasted
+    beat: number
+    refused: string
+    said: {EditNotice}
+  end
+
+  --- What a paste of notes did: the beat where the pasted stretch ends (nil
+  --- when nothing was pasted), the count of notes pasted and what it says;
+  --- or `refused`, why a clip refused it.
+  record RollPut
+    finish: number
+    pasted: integer
+    refused: string
+    said: EditNotice
   end
 
   --- The view state of one window of the piano roll. It is no undo step.
@@ -4240,6 +4315,7 @@ local record schema
     type Mode = Mode
     type NestMeterMode = NestMeterMode
     type NestTempoMode = NestTempoMode
+    type NoteShape = NoteShape
     type NotifyLevel = NotifyLevel
     type OpenKind = OpenKind
     type Origin = Origin
@@ -4291,6 +4367,7 @@ local record schema
     type Change = Change
     type Checkpoint = Checkpoint
     type ChosenClip = ChosenClip
+    type ChosenNotes = ChosenNotes
     type Clip = Clip
     type ClipChanges = ClipChanges
     type ClipEdits = ClipEdits
@@ -4405,6 +4482,7 @@ local record schema
     type NoteChange = NoteChange
     type NoteColumns = NoteColumns
     type NoteRange = NoteRange
+    type NoteRegion = NoteRegion
     type NoteSelection = NoteSelection
     type NoteSpan = NoteSpan
     type NotesEdit = NotesEdit
@@ -4460,6 +4538,7 @@ local record schema
     type RenderBake = RenderBake
     type RenderBaked = RenderBaked
     type Rendered = Rendered
+    type RollClip = RollClip
     type RollContext = RollContext
     type RollContextAsk = RollContextAsk
     type RollContextNote = RollContextNote
@@ -4469,6 +4548,9 @@ local record schema
     type RollFolds = RollFolds
     type RollGrid = RollGrid
     type RollNative = RollNative
+    type RollPasteSpot = RollPasteSpot
+    type RollPasted = RollPasted
+    type RollPut = RollPut
     type RollWindow = RollWindow
     type RowMap = RowMap
     type RowMapRead = RowMapRead
