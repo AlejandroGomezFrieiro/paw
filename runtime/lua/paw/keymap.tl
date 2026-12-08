@@ -2056,7 +2056,7 @@ local function adopt_typing()
   local waiting = typed.operator
   local map = waiting and by_id[waiting.id]
   if map then
-    op = {map = map, count = waiting.count, key = map.keys[#map.keys]}
+    op = {map = map, count = waiting.count, register = typed.register, key = map.keys[#map.keys]}
     add_digits(command.keys, waiting.count)
     for _, typed_key in ipairs(waiting.keys) do
       command.keys[#command.keys + 1] = typed_key
@@ -2078,8 +2078,8 @@ function M.take_done()
   local moved = false
   for _, done in ipairs(api.keymap_done_take()) do
     moved = moved or done.moved
-    if done.edited then
-      marks.push_change(done.edited)
+    if done.edited or done.edited_cell then
+      marks.push_change(done.edited, done.edited_cell)
     end
     if done.message then
       paw.notify(done.message.text, done.message.level)

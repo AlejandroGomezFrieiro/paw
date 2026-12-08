@@ -1324,6 +1324,10 @@ local record schema
   record Done
     --- Where the command changed the project: the part and the beat.
     edited: AutoPlace
+    --- Where the command changed the notes of a piano roll: the pitch and
+    --- the beat from the start of its active clip, as its grid gives a
+    --- place (`{ row, col }`).
+    edited_cell: {number, number}
     --- A new MIDI clip that the operator `c` made: Lua opens it in the
     --- editor of its kind (`paw.editor.open`) in insert mode.
     insert: integer
@@ -2257,8 +2261,9 @@ local record schema
     --- `paw.opt.ripple`: a stretch of time that goes or comes pushes what
     --- follows along.
     ripple: boolean
-    --- The view is the piano roll: the kernel runs only its motions, and
-    --- gives each other key of a binding to Lua.
+    --- The view is the piano roll: the kernel runs its motions and the
+    --- operators `d` and `y` with the motions of the roll, and gives each
+    --- other key of a binding to Lua.
     roll: RollNative
     --- The scopes of the bindings, from the most specific (`paw.keymap.scopes`).
     scopes: {string}
@@ -3462,6 +3467,9 @@ local record schema
   --- What the kernel needs of a window of the piano roll for its motions,
   --- beside its pitch map: what only Lua knows.
   record RollNative
+    --- An extension gives the refusal of a clip (`paw.roll_clips.refusal`):
+    --- the kernel gives each delete to Lua, which asks it.
+    custom_refusal: boolean
     --- The note grid of the window, or none when the kernel cannot walk
     --- it (a grid of frames or of seconds): then `h` and `l` go to Lua.
     grid: RollGrid

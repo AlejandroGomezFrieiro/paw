@@ -248,9 +248,13 @@ fn refused(text: String) -> Operation {
 /// kernel, else in Lua. On a part open in place, Lua does not run it: the
 /// kernel refuses, and on whole parts it refuses where no block is under
 /// the cursor. While the window folds time or has a closed block, Lua
-/// takes the key.
+/// takes the key. In the piano roll, [`super::roll::operate`] runs it.
 pub(crate) fn operate(sh: &Shared, operator: &Binding, target: &Target, typing: &Typing, key: &str) -> Operation {
     let seat = sh.view_state.borrow().seat();
+    let roll = sh.keymap.borrow().seats.native(seat).filter(|native| native.roll.is_some()).cloned();
+    if let Some(native) = roll {
+        return super::roll::operate(sh, &native, operator, target, typing, key);
+    }
     let cursor = sh.view_state.borrow().cursor();
     let Some(shape) = shape(sh, seat).filter(|shape| !shape.map.folds_time()) else { return Operation::Key };
     let map = &shape.map;
