@@ -56,10 +56,12 @@ local record M
   type ContextNote = context.Note
   changed: events.Event<Changed>
   refusal: function(c: types.Clip): string
+  own_refusal: function(c: types.Clip): string
   active: function(): integer
   ids: function(): {integer}
   editable: function(id: integer): boolean
   offset: function(id: integer): number
+  custom_refusal: function(): boolean
   locked_reason: function(id: integer): string
   portions: function(): {Portion}
   editable_portions: function(portions: {Portion}): {Portion}

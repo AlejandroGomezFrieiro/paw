@@ -3,14 +3,18 @@
 //! the lines of the note grid, and an octave down or up. Each does what
 //! its command in runtime/lua/paw/defaults/keys.lua does
 //! (`view:move_row`, `view:move_time`, `view:move_pitch` of the roll).
+//! The region of the notes that an operator of the roll acts on, after its
+//! own key again or one of these motions, is here too ([`aim`]): the
+//! region and the cursor that `paw.keymap` gives an operator of Lua.
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::rows::pitch::PitchMap;
+use crate::session::{NoteRegion, NoteShape};
 
 pub(crate) use grid::NoteGrid;
-use crate::view_state::{RollCursor, RollWindow, tick_of};
+use crate::view_state::{RollCursor, RollWindow, beat_of, tick_of};
 
 /// What the kernel needs of a window of the piano roll for its motions,
 /// beside its pitch map: what only Lua knows.
@@ -22,6 +26,10 @@ pub(crate) struct RollNative {
     pub grid: Option<NoteGrid>,
     /// The velocity of a pitch that sounds (`paw.opt.velocity`).
     pub velocity: f64,
+    /// An extension gives the refusal of a clip (`paw.roll_clips.refusal`):
+    /// the kernel gives each delete to Lua, which asks it.
+    #[serde(default)]
+    pub custom_refusal: bool,
 }
 
 /// A motion of the roll, by the line of its command.
@@ -101,6 +109,77 @@ impl RollMotion {
         let sounds = (cursor.pitch != roll.pitch).then_some(cursor.pitch);
         Some(RollMoved { cursor, sounds })
     }
+}
+
+/// What gives the region of an operator of the roll.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum RollTarget {
+    /// The operator's own key again: whole pitches from the cursor down,
+    /// as many as the count.
+    Rows,
+    /// A motion of the roll: from the cursor to where it moves. A
+    /// `linewise` motion gives whole pitches.
+    Motion { motion: RollMotion, linewise: bool },
+}
+
+/// Where an operator of the roll acts: the region of notes, in beats from
+/// the start of the active clip, and where the cursor goes first (none
+/// when it stays).
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct RollAim {
+    pub region: NoteRegion,
+    pub cursor: Option<RollCursor>,
+}
+
+/// What an operator of the roll finds after its keys.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Aimed {
+    /// The kernel cannot find the region: no clip is open, or Lua walks
+    /// the note grid.
+    Lua,
+    /// The motion did not move: the operator acts on nothing, and the
+    /// cursor takes the tick that the motion asked for (`want`).
+    Nothing(RollCursor),
+    At(RollAim),
+}
+
+/// The region that `target` gives `count` times from the cursor of the
+/// window state `roll`, as `paw.keymap` gives it to an operator of Lua
+/// (runtime/lua/paw/keymap.tl): the rows go down from the pitch of the
+/// cursor. After a motion the cursor goes to the highest pitch of whole
+/// pitches at its beat, else to the start of the stretch of time.
+pub(crate) fn aim(target: RollTarget, count: Option<u32>, roll: &RollWindow, map: &PitchMap, native: &RollNative) -> Aimed {
+    let (Some(active), Some((lo, hi))) = (map.clips.first(), bounds(map)) else { return Aimed::Lua };
+    let origin = tick_of(active.start);
+    let col = beat_of(roll.tick - origin);
+    let (motion, linewise) = match target {
+        RollTarget::Rows => {
+            let rows = i64::from(count.unwrap_or(1).max(1)) - 1;
+            let region = pitches(roll.pitch - rows, roll.pitch, (col, col), NoteShape::Line);
+            return Aimed::At(RollAim { region, cursor: None });
+        }
+        RollTarget::Motion { motion, linewise } => (motion, linewise),
+    };
+    let Some(moved) = motion.run(count, roll, map, native) else { return Aimed::Lua };
+    let to = moved.cursor;
+    if !linewise && to.pitch == roll.pitch && to.tick == roll.tick {
+        return Aimed::Nothing(to);
+    }
+    let (r0, r1) = (roll.pitch.min(to.pitch), roll.pitch.max(to.pitch));
+    let c2 = beat_of(to.tick - origin);
+    let (c0, c1) = (col.min(c2), col.max(c2));
+    let kind = if linewise { NoteShape::Line } else { NoteShape::Char };
+    let (row, beat) = if linewise { (r1, col) } else { (roll.pitch, c0) };
+    let at = origin + tick_of(beat);
+    let cursor = RollCursor { pitch: row.clamp(0, 127), tick: at.clamp(lo, hi), want: at };
+    Aimed::At(RollAim { region: pitches(r0, r1, (c0, c1), kind), cursor: Some(cursor) })
+}
+
+/// The region of the shape `kind` from pitch `r0` up to pitch `r1`, over
+/// the beats `c0` to `c1`.
+#[expect(clippy::cast_precision_loss, reason = "a pitch of the roll is far under 2^52")]
+fn pitches(r0: i64, r1: i64, (c0, c1): (f64, f64), kind: NoteShape) -> NoteRegion {
+    NoteRegion { kind, r0: Some(r0 as f64), r1: Some(r1 as f64), c0, c1 }
 }
 
 mod grid;

@@ -4,7 +4,7 @@ title: A cheaper whole-song chord reading
 status: In Progress
 assignee: []
 created_date: '2026-12-08T07:48:00Z'
-updated_date: '2026-12-08T08:40:00Z'
+updated_date: '2026-12-08T11:07:00Z'
 labels:
   - agent:builder
 milestone: m-23
@@ -35,3 +35,9 @@ From the chord update work: one reading of the whole song costs about 90 M instr
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+12-08: one sweep reads the whole song, with a radix sort by grid step. SongReading::whole 92.7 -> 27.5 M; api:harmony_revision of :%quantize 1/4 92.3 -> 45.1 M, of u 109.0 -> 47.8 M (3 runs, spread under 0.6%). The reading is the same to the last bit (parity with the old reader). In review.
+<!-- SECTION:NOTES:END -->

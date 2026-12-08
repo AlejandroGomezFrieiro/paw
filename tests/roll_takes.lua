@@ -324,6 +324,17 @@ test("roll takes: the operators and the lanes refuse an edit of a derived take w
   eq(message():find(refusal, 1, true) ~= nil, true, "and says why")
 end)
 
+test("roll takes: dd through the kernel on a derived take goes to Lua, which says why", function()
+  local clip = derived()
+  local before = melody(clip)
+  local refusal = "s1 is a derived take: it is kept, not edited"
+  T.expect_error(refusal)
+  at(79, 5)
+  eq(T.input("dd").key, 1, "the one key that Lua takes")
+  eq(melody(clip), before, "dd changes no note")
+  eq(message():find(refusal, 1, true) ~= nil, true, "dd says why")
+end)
+
 test("roll takes: K on a derived take says when its source changed since", function()
   local clip, lyrics = derived()
   lyrics:set_notes(notes({ { 60, 0, 1 } }))

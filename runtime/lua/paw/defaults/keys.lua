@@ -1204,16 +1204,24 @@ local function remove_moves(sel)
   end
   paw.notify(gone == 1 and "1 move taken away" or gone .. " moves taken away")
 end
-local function pop_register(lhs, take, desc, mode)
+--- `action` names the built-in operator that the kernel runs in its place
+--- when it can.
+local function pop_register(lhs, take, desc, mode, action)
   local function operator(sel, ctx)
     if not roll:clip() then return end
     if sel.kind == "move" and (lhs == "d" or lhs == "x") then return remove_moves(sel) end
     return to_register(sel, ctx, selection.notes, function(region, c, only) return take(editing(), region, c, only) end)
   end
   if mode then return map(lhs, nil, { view = "pianoroll", mode = mode, desc = desc, operator = operator }) end
-  keymap.operator(lhs, operator, { view = "pianoroll", desc = desc })
+  keymap.operator(lhs, operator, { view = "pianoroll", desc = desc, action = action })
 end
-pop_register("d", function(clip, region, _, only) return edit.roll.delete(clip, region, only) end, "Delete")
+pop_register(
+  "d",
+  function(clip, region, _, only) return edit.roll.delete(clip, region, only) end,
+  "Delete",
+  nil,
+  "operator.delete"
+)
 keymap.operator("y", function(sel, ctx)
   if not roll:clip() then return end
   local value = to_register(
@@ -1226,7 +1234,7 @@ keymap.operator("y", function(sel, ctx)
   if not value then return end
   if value.kind == "pieces" then return paw.notify("yanked " .. selection.count_words(sel)) end
   paw.notify(api.taken_said("yanked", value))
-end, { view = "pianoroll", desc = "Yank" })
+end, { view = "pianoroll", desc = "Yank", action = "operator.yank" })
 pop_register("c", function(clip, region, ctx, only)
   local removed = edit.roll.delete(clip, region, only)
   if not on_primary(ctx) then return removed end

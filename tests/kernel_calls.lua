@@ -1073,10 +1073,11 @@ test("a key that a full Lua heap refuses runs no Lua", function()
   )
 end)
 
---- A song with the clip `riff` (C5 at 0, C3 at 1, four beats from beat
---- 4) open in the piano roll with each row open, after its first frame.
---- With `engine`, the part plays a synth. Gives the roll.
-local function roll_on_riff(engine)
+--- A song with the clip `riff` (C5 at 0, C3 at 1, or `notes`, four beats
+--- from beat 4) open in the piano roll with each row open, after its first
+--- frame, with the cursor on C4 at the start of the clip. With `engine`,
+--- the part plays a synth. Gives the roll.
+local function roll_on_riff(engine, notes)
   T.start({
     engine = engine,
     parts = {
@@ -1087,7 +1088,7 @@ local function roll_on_riff(engine)
             name = "riff",
             start = 4,
             length = 4,
-            notes = { { pitch = 72, start = 0, length = 1 }, { pitch = 48, start = 1, length = 1 } },
+            notes = notes or { { pitch = 72, start = 0, length = 1 }, { pitch = 48, start = 1, length = 1 } },
           },
         },
       },
@@ -1194,4 +1195,138 @@ test("Enter on a clip opens the piano roll with its context and no call of clip_
     behind[#behind + 1] = n.pitch .. "@" .. n.start
   end
   eq({ counted.clip_played, counted.clip_list, table.concat(behind, " ") }, { 0, 0, "36@1 72@2" }, "the notes behind")
+end)
+
+--- The notes of the roll for the operators: C4 twice, a chord at beat 1,
+--- and a note between two lines of the grid.
+local ROLL_NOTES = {
+  { pitch = 60, start = 0, length = 1 },
+  { pitch = 64, start = 0.5, length = 0.5 },
+  { pitch = 61, start = 0.75, length = 0.25 },
+  { pitch = 59, start = 1, length = 1 },
+  { pitch = 62, start = 1, length = 1 },
+  { pitch = 60, start = 2, length = 1 },
+  { pitch = 48, start = 3, length = 1 },
+}
+
+--- What an operator of the roll changed: the notes of the clip, the
+--- register, the cursor, the message, the marks `[` and `]`, and where `g;`
+--- goes after `gg`.
+local function roll_after(roll, register)
+  local TPQ = paw.timegrid.TPQ
+  local notes = {}
+  for _, n in ipairs(paw.parts()[1]:clips()[1]:notes()) do
+    notes[#notes + 1] = n.pitch .. "@" .. n.start
+  end
+  table.sort(notes)
+  local reg = paw.keymap.getreg(register)
+  local held = {}
+  for _, n in ipairs(reg and reg.notes or {}) do
+    held[#held + 1] = n.pitch .. "@" .. n.start
+  end
+  local marks = require("paw.keymap.marks")
+  local first, last = marks.auto("["), marks.auto("]")
+  local said = paw.messages.last_text.info
+  local cursor = { roll.pitch, roll.tick / TPQ, roll.want / TPQ }
+  T.keys("ggg;")
+  return {
+    notes = table.concat(notes, " "),
+    register = reg and { reg.kind, reg.shape, reg.top, reg.length, table.concat(held, " ") },
+    cursor = cursor,
+    said = said,
+    marks = { first and first.beat, last and last.beat },
+    change = { roll.pitch, roll.tick / TPQ },
+  }
+end
+
+for _, row in ipairs({
+  { "dd" },
+  { "3dd" },
+  { "dj" },
+  { "2dk" },
+  { "d2j" },
+  { "dl" },
+  { "3dl" },
+  { "dh", beat = 1 },
+  { "dh", what = "at the start of the clip, on nothing", undo = false },
+  { "d<C-d>" },
+  { "yy" },
+  { "2yy", pitch = 62, beat = 1 },
+  { "yl" },
+  { "3yl" },
+  { '"add', register = "a" },
+  { "ddj.", undo = false },
+  { "dd.", undo = false },
+  { "dd", what = "on a row with no note", pitch = 70, undo = false },
+  { "yy", what = "on a row with no note", pitch = 70, undo = false },
+  { "dj", what = "at the lowest pitch", pitch = 0, undo = false },
+  { "yy", what = 'yy fills "0', register = "0", undo = false },
+  { "qaddq@a", undo = false, calls = { 2, 0, 0 } },
+  { '"adw', register = "a", calls = { 1, 0, 0 } },
+  { '"ayw', register = "a", undo = false, calls = { 1, 0, 0 } },
+  { '"ayw"ap', register = "a", undo = false, calls = { 4, 0, 0 } },
+}) do
+  local keys = row[1]
+  local what = row.what or keys
+  test("an operator of the piano roll runs in the kernel as in Lua: " .. what, function()
+    local TPQ = paw.timegrid.TPQ
+    local function ready()
+      local roll = roll_on_riff(false, ROLL_NOTES)
+      roll.pitch = row.pitch or 60
+      roll.tick = (4 + (row.beat or 0)) * TPQ
+      roll.want = roll.tick
+      paw.keymap.registers.a, paw.keymap.registers['"'], paw.keymap.registers["0"] = nil, nil, nil
+      api.change_set({ kind = "keys", keys = { "h" } })
+      paw.messages.last_text.info = nil
+      return roll
+    end
+    local roll = ready()
+    T.keys(keys)
+    local lua = roll_after(roll, row.register)
+    local lua_undo
+    if row.undo ~= false and keys:find("d") then
+      T.keys("u")
+      lua_undo = paw.messages.last_text.info
+    end
+    roll = ready()
+    local before = roll_after(roll).notes
+    roll = ready()
+    local calls = T.input(keys)
+    eq(
+      { calls.key, calls.operator or 0, calls.replay or 0 },
+      row.calls or { 0, 0, 0 },
+      what .. ": the calls of key, operator and replay into Lua"
+    )
+    eq(roll_after(roll, row.register), lua, what .. ": the kernel does what Lua does")
+    if row.undo ~= false and keys:find("d") then
+      T.input("u")
+      eq(
+        { roll_after(roll).notes, paw.messages.last_text.info },
+        { before, lua_undo },
+        what .. ": one u puts the notes back"
+      )
+    end
+  end)
+end
+
+test("a delete in the piano roll that a clip refuses goes to Lua, which says why", function()
+  local roll = roll_on_riff(false, ROLL_NOTES)
+  roll.look = "played"
+  T.after(function() roll.look = nil end)
+  T.expect_error("the roll shows what plays")
+  local calls = T.input("dd")
+  eq(calls.key, 1, "the one key that Lua takes")
+  eq(#paw.parts()[1]:clips()[1]:notes(), #ROLL_NOTES, "no note went")
+end)
+
+test("a delete in the piano roll that an extension refuses goes to Lua, which says why", function()
+  roll_on_riff(false, ROLL_NOTES)
+  local clips, own = paw.roll_clips, paw.roll_clips.refusal
+  clips.refusal = function() return "the score locks riff" end
+  T.after(function() clips.refusal = own end)
+  T.settle()
+  T.expect_error("the score locks riff")
+  local calls = T.input("dd")
+  eq(calls.key, 1, "the one key that Lua takes")
+  eq(#paw.parts()[1]:clips()[1]:notes(), #ROLL_NOTES, "no note went")
 end)

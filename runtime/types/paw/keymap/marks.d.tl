@@ -20,7 +20,7 @@ local record M
   grid: function(): contracts.Grid
   push_jump: function(from?: Place)
   jump: function(n: integer)
-  push_change: function(at?: types.AutoPlace)
+  push_change: function(at?: types.AutoPlace, cell?: {number})
   change: function(n: integer)
   jumps: function(view?: string): {Place}
   changes: function(view?: string): Places
