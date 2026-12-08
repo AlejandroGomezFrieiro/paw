@@ -16,6 +16,7 @@ use paw_types::TempoMap;
 use schemars::JsonSchema;
 use serde::Deserialize;
 
+use crate::clock::ScheduleTime;
 use crate::grid::{Grid, Highlights, Rect};
 use crate::messages::Messages;
 use crate::tempo_api::NestTime;
@@ -62,6 +63,21 @@ impl Bars {
         self.command.swap(&other.command);
         self.tabs.swap(&other.tabs);
         self.live_lua.swap(&other.live_lua);
+    }
+
+    /// The numbers of the segments that Lua must give again at `now`, in
+    /// the status row and, while the screen shows the tab line
+    /// (`tabs_shown`), in its sections. Lua describes the tab line only
+    /// while it shows it, so the sections kept from the last time are not
+    /// asked for.
+    pub(crate) fn due(&self, now: ScheduleTime, tabs_shown: bool) -> Vec<u32> {
+        let mut due = self.status.borrow().due(now);
+        if tabs_shown && let Some(right) = self.tabs.borrow().right() {
+            due.extend(right.due(now));
+        }
+        due.sort_unstable();
+        due.dedup();
+        due
     }
 }
 
@@ -198,4 +214,38 @@ pub(crate) fn paint_tabs(grid: &mut Grid, highlights: &Highlights, area: Rect, t
 pub(crate) fn paint_command(grid: &mut Grid, highlights: &Highlights, area: Rect, row: &CommandRow, messages: &Messages, now: crate::clock::ScheduleTime) {
     let unread = messages.unread_error(now).is_some();
     row.draw(&mut GridRow { grid, highlights, area }, messages.shown(), unread);
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use super::status::{SegmentIn, Separators, StatusGlyphs, StatusRowIn, StatusTime};
+    use super::tabs::TabRowIn;
+    use super::*;
+
+    fn asked_row(id: u32) -> StatusRowIn {
+        let asked = SegmentIn {
+            rank: 3,
+            pill: false,
+            name: false,
+            section: "c".into(),
+            pieces: Vec::new(),
+            bind: None,
+            every: Some(250.0),
+            id: Some(id),
+        };
+        StatusRowIn { left: vec![asked], right: Vec::new(), separators: Separators::default(), glyphs: StatusGlyphs::default(), time: StatusTime::default() }
+    }
+
+    #[test]
+    fn the_sections_of_a_tab_line_that_is_not_shown_are_not_asked_for() {
+        let bars = Bars::default();
+        bars.status.borrow_mut().set(asked_row(1)).unwrap();
+        let tabs = TabRowIn { tabs: vec!["a".into()], current: 1, mark: "*".into(), right: Some(asked_row(2)) };
+        bars.tabs.borrow_mut().set(tabs).unwrap();
+        let now = ScheduleTime::from_start(Duration::ZERO);
+        assert_eq!(bars.due(now, true), [1, 2], "the tab line is on the screen");
+        assert_eq!(bars.due(now, false), [1], "the tab line is not: its old sections wait");
+    }
 }
