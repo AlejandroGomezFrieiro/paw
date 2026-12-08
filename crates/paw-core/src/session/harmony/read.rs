@@ -18,9 +18,9 @@
 //! unless another fits better by more than the cost of a modulation.
 //!
 //! Each time of a weight is on a grid, so that each sum is exact in any
-//! order: the same notes give the same reading to the last bit. The lowest
-//! pitch over time comes from one sweep over the starts and the ends of the
-//! notes, and each window takes the part of it that is in the window.
+//! order: the same notes give the same reading to the last bit. The notes
+//! of a window paint the time where they sound from the lowest pitch up, so
+//! the runs of the lowest pitch need no sort of the times.
 
 use std::cmp::Ordering;
 
@@ -331,92 +331,17 @@ impl Sweep {
     }
 }
 
-/// The pitches that sound at one time: how many notes sound each pitch.
-struct Pitches {
-    counts: [u32; 256],
-    /// One bit for each pitch that a note sounds.
-    sounding: [u64; 4],
-}
-
-impl Pitches {
-    fn new() -> Self {
-        Self { counts: [0; 256], sounding: [0; 4] }
-    }
-
-    fn start(&mut self, pitch: u8) {
-        let p = usize::from(pitch);
-        self.counts[p] += 1;
-        self.sounding[p / 64] |= 1 << (p % 64);
-    }
-
-    fn end(&mut self, pitch: u8) {
-        let p = usize::from(pitch);
-        self.counts[p] -= 1;
-        if self.counts[p] == 0 {
-            self.sounding[p / 64] &= !(1 << (p % 64));
-        }
-    }
-
-    fn lowest(&self) -> Option<u8> {
-        (0u32..).zip(self.sounding).find(|&(_, bits)| bits != 0).and_then(|(word, bits)| u8::try_from(word * 64 + bits.trailing_zeros()).ok())
-    }
-}
-
-/// The lowest pitch that sounds over time, as runs `(from, to, pitch)` in
-/// order: none where no note sounds, and no two runs side by side with one
-/// pitch.
-struct Lowest(Vec<(f64, f64, u8)>);
-
-impl Lowest {
-    /// The runs of `tones`, which start in order: one sweep over their
-    /// starts and their ends.
-    fn of(tones: &[GridTone]) -> Self {
-        let mut ends: Vec<(f64, u8)> = tones.iter().map(|n| (n.to, n.pitch)).collect();
-        sort_by_time(&mut ends, |end| end.0);
-        let mut pitches = Pitches::new();
-        let mut runs: Vec<(f64, f64, u8)> = Vec::new();
-        let (mut started, mut ended) = (0, 0);
-        let mut at = f64::NEG_INFINITY;
-        while let Some(&(end, _)) = ends.get(ended) {
-            let now = tones.get(started).map_or(end, |n| n.from.min(end));
-            if let Some(low) = pitches.lowest() {
-                match runs.last_mut() {
-                    Some(last) if last.1.partial_cmp(&at) == Some(Ordering::Equal) && last.2 == low => last.1 = now,
-                    _ => runs.push((at, now, low)),
-                }
-            }
-            while let Some(&(_, pitch)) = ends.get(ended).filter(|e| e.0 <= now) {
-                pitches.end(pitch);
-                ended += 1;
-            }
-            while let Some(n) = tones.get(started).filter(|n| n.from <= now) {
-                pitches.start(n.pitch);
-                started += 1;
-            }
-            at = now;
-        }
-        Self(runs)
-    }
-
-    /// The runs from `from` to `to`, cut at both.
-    fn within(&self, from: f64, to: f64) -> Vec<(f64, f64, u8)> {
-        let first = self.0.partition_point(|run| run.1 <= from);
-        self.0[first..].iter().take_while(|run| run.0 < to).map(|&(a, b, low)| (a.max(from), b.min(to), low)).collect()
-    }
-}
-
 /// What `tones` sound from `from` to `to` (both on the grid), and the
-/// runs of `lowest` there. A note counts for how long it sounds there, a
-/// short note off the beat half.
-fn portion<'a>(tones: impl Iterator<Item = &'a GridTone>, from: f64, to: f64, lowest: &Lowest) -> Portion {
+/// runs of their lowest pitch. A note counts for how long it sounds there,
+/// a short note off the beat half. The tones start in order.
+fn portion<'a>(tones: impl Iterator<Item = &'a GridTone>, from: f64, to: f64) -> Portion {
     let mut p = Portion { lowest: u8::MAX, ..Portion::default() };
-    let mut heard = false;
+    let mut sounding = Vec::new();
     for n in tones {
         let (a, b) = n.within(from, to);
         if b <= a {
             continue;
         }
-        heard = true;
         let amount = (b - a) * n.share;
         p.weights[usize::from(n.pitch % 12)] += amount;
         p.total += amount;
@@ -426,12 +351,55 @@ fn portion<'a>(tones: impl Iterator<Item = &'a GridTone>, from: f64, to: f64, lo
         if n.pitch == p.lowest {
             p.lasts += b - a;
         }
+        sounding.push((a, b, n.pitch));
     }
-    if !heard {
+    if sounding.is_empty() {
         return Portion::default();
     }
-    p.pieces = lowest.within(from, to);
+    p.pieces = lowest_runs(sounding);
     p
+}
+
+/// The lowest pitch of `sounding` over time, as runs `(from, to, pitch)`
+/// in order: none where no note sounds, and no two runs side by side with
+/// one pitch. `sounding` holds the notes `(from, to, pitch)` in the order of
+/// their start. The notes paint the time where they sound from the lowest
+/// pitch up, and each paints only the time that no lower note painted.
+fn lowest_runs(mut sounding: Vec<(f64, f64, u8)>) -> Vec<(f64, f64, u8)> {
+    let mut open: Vec<(f64, f64)> = Vec::new();
+    for &(a, b, _) in &sounding {
+        match open.last_mut() {
+            Some(last) if a <= last.1 => last.1 = last.1.max(b),
+            _ => open.push((a, b)),
+        }
+    }
+    sounding.sort_unstable_by_key(|n| n.2);
+    let (mut runs, mut rest) = (Vec::new(), Vec::with_capacity(open.len() + 1));
+    for (a, b, pitch) in sounding {
+        if open.is_empty() {
+            break;
+        }
+        rest.clear();
+        for &(x, y) in &open {
+            let (c, d) = (a.max(x), b.min(y));
+            if c < d {
+                runs.push((c, d, pitch));
+                rest.extend([(x, c), (d, y)].into_iter().filter(|gap| gap.0 < gap.1));
+            } else {
+                rest.push((x, y));
+            }
+        }
+        std::mem::swap(&mut open, &mut rest);
+    }
+    runs.sort_unstable_by(|r, s| r.0.total_cmp(&s.0));
+    runs.dedup_by(|next, last| {
+        let joins = last.2 == next.2 && last.1.partial_cmp(&next.0) == Some(Ordering::Equal);
+        if joins {
+            last.1 = next.1;
+        }
+        joins
+    });
+    runs
 }
 
 impl Portion {
@@ -682,7 +650,6 @@ impl Heard {
 /// starts at or after the one before.
 pub(crate) struct WindowReader {
     tones: Vec<GridTone>,
-    lowest: Lowest,
     sweep: Sweep,
     beats: Sweep,
     step: f64,
@@ -695,8 +662,7 @@ impl WindowReader {
     pub(crate) fn new(notes: &[Tone], step: f64) -> Self {
         let mut tones = Vec::with_capacity(notes.len());
         tones.extend(notes.iter().filter_map(GridTone::of));
-        let lowest = Lowest::of(&tones);
-        Self { tones, lowest, sweep: Sweep::default(), beats: Sweep::default(), step }
+        Self { tones, sweep: Sweep::default(), beats: Sweep::default(), step }
     }
 
     /// The weights of the bars of the notes, as [`bar_weights`].
@@ -708,11 +674,11 @@ impl WindowReader {
     /// sound in a window under a beat, its whole beat gives the scores.
     pub(crate) fn read(&mut self, span: &Span) -> Evidence {
         let (from, to) = (on_grid(span.at), on_grid(span.to));
-        let own = portion(self.sweep.over(&self.tones, from, to), from, to, &self.lowest);
+        let own = portion(self.sweep.over(&self.tones, from, to), from, to);
         let mut evidence = Evidence::of(span, own, self.step);
         if evidence.beat {
             let beat = beat_of(span.at);
-            let whole = portion(self.beats.over(&self.tones, beat, beat + 1.0), beat, beat + 1.0, &self.lowest);
+            let whole = portion(self.beats.over(&self.tones, beat, beat + 1.0), beat, beat + 1.0);
             let (w, bass, total, _) = weights_of(&whole, 1.0);
             evidence.heard = if classes(&w, total) >= 2 { Heard::of(&w, bass, total, span.length) } else { Heard::Thin };
         }
