@@ -53,11 +53,16 @@ test("time spent waiting in the kernel does not count against a callback", funct
   end
 end, { live = "it spins in Lua to pass a limit of time" })
 
---- The `stall:` warnings written since message `from`.
-local function stalls_since(from)
+--- The `stall:` warnings written since message `from`, only those of the
+--- callback `name` when it is given: with a stall limit of 20 ms, a frame
+--- of what moves that the machine paused is named too.
+local function stalls_since(from, name)
   local out = {}
   for i = from + 1, #paw.ui.messages() do
-    if paw.ui.messages()[i].text:match("^stall: ") then out[#out + 1] = paw.ui.messages()[i] end
+    local text = paw.ui.messages()[i].text
+    if text:match("^stall: ") and (not name or text:find("stall: " .. name, 1, true)) then
+      out[#out + 1] = paw.ui.messages()[i]
+    end
   end
   return out
 end
@@ -69,8 +74,12 @@ test("a key that waits in the kernel past paw.opt.stall_ms is named once, until 
   paw.opt.stall_ms = 20
   local before = #paw.ui.messages()
   T.input("gS")
-  local stalls = stalls_since(before)
-  eq(#stalls, 1, "one warning")
+  local stalls = stalls_since(before, "the key gS")
+  local seen = {}
+  for _, m in ipairs(stalls_since(before)) do
+    seen[#seen + 1] = m.text
+  end
+  eq(#stalls, 1, "one warning for the key; all: " .. table.concat(seen, " || "))
   eq(stalls[1].level, "warn", "a warning")
   has(stalls[1].text, "stall: the key gS (zz stall) waited ", "it names the key")
   has(stalls[1].text, " s in paw.api.sleep and used no processor time", "it names the function of the kernel")

@@ -252,6 +252,7 @@ end)
 --- frame.
 local function still_screen()
   T.fresh()
+  T.advance(paw.opt.hint_delay + 1)
   paw.statusline.setup({ sections = { a = { "mode" }, c = { "transport", "clock", "tempo" }, x = {} } })
   paw.ui.view("frames_still", { still = true, render = function(_, buf) buf:text(0, 0, "still") end })
   local L = require("paw.layout")

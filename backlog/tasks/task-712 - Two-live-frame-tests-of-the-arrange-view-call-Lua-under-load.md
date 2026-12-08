@@ -1,10 +1,10 @@
 ---
 id: TASK-712
 title: Two live frame tests of the arrange view call Lua under load
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-08T06:24:00Z'
-updated_date: '2026-12-08T12:05:00Z'
+updated_date: '2026-12-08T13:10:00Z'
 labels:
   - agent:worker
 milestone: m-24
@@ -41,4 +41,6 @@ Seen 12-08 in a full suite under load (shuffle 11, -j 4 on 4 cores) in a branch 
 
 <!-- SECTION:NOTES:BEGIN -->
 12-08: cause: test order, not load (seeds 1, 2, 11 failed with no load). (1) A half-typed key of an earlier test left the key-hint timer, which fired in the 30 measured frames; still_screen() now steps the manual clock past it. (2) Kernel bug: after the tab line was hidden, the kernel still asked Lua for its sections in each live frame; Bars::due(now, tabs_shown) fixes it, with a Rust test (mutation fails). 100 runs shuffled on 4 cores under load: no frames failure. Quarantine lines removed.
+
+On main in merge 1707e670b1e56 (2026-12-08), set Done by tools/board-sync.sh.
 <!-- SECTION:NOTES:END -->
