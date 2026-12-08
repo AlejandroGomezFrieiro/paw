@@ -6,7 +6,7 @@ title: >-
 status: In Progress
 assignee: []
 created_date: '2026-12-08T12:28:00Z'
-updated_date: '2026-12-08T12:28:00Z'
+updated_date: '2026-12-08T13:41:00Z'
 labels:
   - agent:worker
 milestone: m-24
@@ -38,3 +38,9 @@ From the remake of the GIFs on 12-08 (check table: .orchestrator/reports/gifs-20
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+12-08: tui-config shows no bug of paw: the arrange view's own <leader>tS (lane.strip toggle) wins over a global paw.keymap.set; the scene now maps <leader>tn. tutor, loop rule of 10 extension scenes, rpp path (~/song.rpp, with a test) fixed in 053e31f. The sampler picker still showed a temp path: sent back.
+<!-- SECTION:NOTES:END -->
