@@ -2,7 +2,7 @@
 //! (`crate::painter`). The arrange view asks it for the rows of a whole
 //! window, and draws the window itself when the painter declines it.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 
 use schemars::JsonSchema;
@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::grid::{KernelPart, Rect, Style};
 use crate::model::Id;
-use crate::painter::{Crossed, Decline, Fill, Gesture, HuePalette, Look, LiveOverlay, Meter, MeterGlyphs, Playhead, Member, PaintedRow, PlacedRow, Sources, TimeAxis, Timeline, WindowFacts, WindowPaint, row_colours, window_decline};
+use crate::painter::{Crossed, Decline, Fill, Gesture, HuePalette, Look, hue_groups, LiveOverlay, Meter, MeterGlyphs, Playhead, Member, PaintedRow, PlacedRow, Sources, TimeAxis, Timeline, WindowFacts, WindowPaint, row_colours, window_decline};
 use crate::view_state::WindowId;
 
 use super::Shared;
@@ -512,10 +512,12 @@ functions! {
         }
         Ok(())
     }
-    /// Make the highlight groups of the shades of `colour` (`#rrggbb`),
-    /// `Hue_<shade>_<rrggbb>`, when they are not made yet. False when the
-    /// palette is not given yet or `colour` is not a color.
-    fn hue_make(_, sh, colour: String) -> bool {
-        Ok(sh.screen.hues.borrow_mut().make(&colour, &mut sh.screen.highlights.borrow_mut()))
+    /// The highlight groups of the shades of `colour` (`#rrggbb`), by the
+    /// name of each shade: `Hue_<shade>_<rrggbb>`. paw makes them now when
+    /// they are not made yet and the palette is given. Nil when `colour`
+    /// is not a color.
+    fn hue_make(_, sh, colour: String) -> Option<BTreeMap<String, String>> {
+        sh.screen.hues.borrow_mut().make(&colour, &mut sh.screen.highlights.borrow_mut());
+        Ok(hue_groups(&colour))
     }
 }

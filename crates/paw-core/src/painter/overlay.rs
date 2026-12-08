@@ -280,6 +280,13 @@ impl MeterHolds {
         }
     }
 
+    /// Drop the peaks and the lights of the parts that are gone (`exists`
+    /// is false for them).
+    pub(crate) fn forget_gone(&mut self, exists: impl Fn(Id) -> bool) {
+        self.held.retain(|&part, _| exists(part));
+        self.clipped.retain(|&part, _| exists(part));
+    }
+
     /// Whether a part whose meter was read still shows a level, as
     /// `levels` gives it.
     pub(crate) fn falling(&self, levels: impl Fn(Id) -> (f32, f32)) -> bool {
@@ -354,5 +361,16 @@ mod tests {
         }
         holds.clear(Some(part));
         assert_eq!(holds.read(part, 0.1, 0.0, 2800.0), (0.1, false), "a cleared meter");
+    }
+
+    #[test]
+    fn a_part_that_is_gone_keeps_no_hold() {
+        let mut holds = MeterHolds::default();
+        let (kept, gone): (Id, Id) = (1, 2);
+        holds.read(kept, 0.5, 0.0, 0.0);
+        holds.read(gone, 1.0, 0.0, 0.0);
+        holds.forget_gone(|part| part == kept);
+        assert!(!holds.falling(|part| if part == gone { (1.0, 1.0) } else { (0.0, 0.0) }), "no peak of the part that is gone");
+        assert_eq!(holds.read(gone, 0.1, 0.0, 100.0), (0.1, false), "a part that comes back starts with no peak and no light");
     }
 }

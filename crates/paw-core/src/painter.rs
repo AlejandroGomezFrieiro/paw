@@ -33,7 +33,7 @@ use crate::session::Session;
 use crate::view_state::WindowId;
 
 pub(crate) use body::{BodyCells, BodyRow, Member, Timeline};
-pub(crate) use hue::{HuePalette, Hues};
+pub(crate) use hue::{HuePalette, Hues, groups as hue_groups};
 pub(crate) use overlay::{Crossed, Fill, Levels, LiveOverlay, Meter, MeterGlyphs, MeterHolds, Playhead, stereo_group};
 pub(crate) use head::{Curves, Flags, Gesture, HeadCells, HeadFacts, HeadKind, HeadPaint, Inputs};
 pub(crate) use time::TimeAxis;

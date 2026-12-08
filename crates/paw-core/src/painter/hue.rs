@@ -7,7 +7,7 @@
 //! ([`HuePalette`]), and asks it for the groups of a color
 //! (`paw.api.hue_make`).
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use schemars::JsonSchema;
 use serde::Deserialize;
@@ -100,9 +100,8 @@ impl Hues {
 
     fn define(&self, colour: Rgb, highlights: &mut Highlights) {
         let Some(palette) = &self.palette else { return };
-        let key = hex(colour);
         for (name, shade) in NAMES.iter().zip(shades(colour, palette)) {
-            let group = format!("Hue_{name}_{}", &key[1..]);
+            let group = group(name, colour);
             let full = Style { fg: Some(rgb_colour(shade.fg)), bg: shade.bg.map(rgb_colour), on: shade.on, off: 0 };
             let shown = Style { fg: Some(palette.shown(shade.fg, &palette.shown_fg)), bg: shade.bg.map(|bg| palette.shown(bg, &palette.shown_bg)), ..full };
             highlights.set(&group, Highlight::Style(shown));
@@ -111,6 +110,20 @@ impl Hues {
             }
         }
     }
+}
+
+/// The highlight groups of the shades of `colour` (`#rrggbb`), by the
+/// name of each shade: `Hue_<shade>_<rrggbb>`. None when `colour` is not
+/// a color.
+pub(crate) fn groups(colour: &str) -> Option<BTreeMap<String, String>> {
+    let rgb = parse(colour)?;
+    Some(NAMES.iter().map(|name| ((*name).to_string(), group(name, rgb))).collect())
+}
+
+/// The highlight group of the shade `name` of `colour`.
+fn group(name: &str, colour: Rgb) -> String {
+    let (r, g, b) = colour;
+    format!("Hue_{name}_{r:02x}{g:02x}{b:02x}")
 }
 
 /// The names of the levels of a meter in the groups of a meter of two
@@ -284,11 +297,36 @@ mod tests {
     }
 
     #[test]
-    fn the_name_of_a_clip_is_dark_on_a_light_background_and_light_on_a_dark_one() {
-        for (bg, title) in [("#fdf6e3", (0x22, 0x0e, 0x0e)), ("#1e1e2e", (0xfa, 0xe7, 0xe6))] {
-            let shade = shades((0xe0, 0x60, 0x5a), &palette(bg))[1];
-            assert_eq!(shade.fg, title, "the title on {bg}");
+    fn the_shades_of_a_color_on_a_dark_background_are_the_ones_that_paw_draw_hue_gave() {
+        let shades: [(&str, Rgb, Option<Rgb>, u8); 13] = [
+            ("fg", (0xe0, 0x60, 0x5a), None, 0),
+            ("title", (0xfa, 0xe7, 0xe6), Some((0x89, 0x42, 0x46)), BOLD),
+            ("body", (0xb0, 0x50, 0x4f), Some((0x45, 0x2b, 0x37)), 0),
+            ("title_cur", (0x31, 0x15, 0x14), Some((0xe0, 0x60, 0x5a)), BOLD),
+            ("body_cur", (0xe8, 0x88, 0x83), Some((0x60, 0x34, 0x3d)), 0),
+            ("title_off", (0x80, 0x80, 0x80), Some((0x31, 0x25, 0x32)), ITALIC),
+            ("body_off", (0x58, 0x32, 0x3b), Some((0x2a, 0x22, 0x31)), 0),
+            ("lane_sel", (0x90, 0x90, 0x90), Some((0x2a, 0x22, 0x31)), 0),
+            ("note", (0x31, 0x15, 0x14), Some((0xe0, 0x60, 0x5a)), 0),
+            ("note_soft", (0x31, 0x15, 0x14), Some((0xbd, 0x54, 0x52)), 0),
+            ("note_faint", (0x31, 0x15, 0x14), Some((0x92, 0x46, 0x48)), 0),
+            ("pill", (0x31, 0x15, 0x14), Some((0xe0, 0x60, 0x5a)), BOLD),
+            ("plate", (0xfa, 0xe7, 0xe6), Some((0x89, 0x42, 0x46)), BOLD),
+        ];
+        let mut highlights = Highlights::default();
+        let mut hues = Hues::default();
+        hues.set_palette(palette("#1e1e2e"), &mut highlights);
+        assert!(hues.make("#e0605a", &mut highlights), "made");
+        for (name, fg, bg, on) in shades {
+            let style = highlights.get(&format!("Hue_{name}_e0605a"));
+            assert_eq!((style.fg, style.bg, style.on), (Some(rgb_colour(fg)), bg.map(rgb_colour), on), "the shade {name}");
         }
+    }
+
+    #[test]
+    fn the_name_of_a_clip_is_dark_on_a_light_background() {
+        let shade = shades((0xe0, 0x60, 0x5a), &palette("#fdf6e3"))[1];
+        assert_eq!(shade.fg, (0x22, 0x0e, 0x0e), "the title on a light background");
     }
 
     #[test]

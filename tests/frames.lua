@@ -525,29 +525,32 @@ local function roll_between_others()
   T.advance_until(function() return not paw.ui.active() end, "nothing that moves", 5000)
 end
 
-test("frames: a live frame of an arrange window too small for the meter of its part shows what a whole frame shows", function()
-  T.fresh()
-  T.tone("Lead", 8)
-  paw.ui.toggle("mixer")
-  T.after(function()
-    local L = require("paw.layout")
-    L.restore({ { layout = L.default_tree() } })
-  end)
-  paw.flush()
-  T.until_meters_at_rest()
-  -- 18 rows give the arrange view two: the line of the part's meter is
-  -- under its bottom, and the meters of the mixer are live parts after it.
-  local W, H = 120, 18
-  paw.transport.position = 1
-  api.ui_frame_snapshot(W, H)
-  paw.transport.position = 3
-  local moved = api.ui_frame_snapshot(W, H, true)
-  local whole = api.ui_frame_snapshot(W, H)
-  eq(moved ~= nil, true, "drawn by its live parts only")
-  for row = 1, H do
-    eq(moved.cells[row], whole.cells[row], "row " .. row .. ":\n" .. moved.text[row] .. "\n" .. whole.text[row])
+test(
+  "frames: a live frame of an arrange window too small for the meter of its part shows what a whole frame shows",
+  function()
+    T.fresh()
+    T.tone("Lead", 8)
+    paw.ui.toggle("mixer")
+    T.after(function()
+      local L = require("paw.layout")
+      L.restore({ { layout = L.default_tree() } })
+    end)
+    paw.flush()
+    T.until_meters_at_rest()
+    -- 18 rows give the arrange view two: the line of the part's meter is
+    -- under its bottom, and the meters of the mixer are live parts after it.
+    local W, H = 120, 18
+    paw.transport.position = 1
+    api.ui_frame_snapshot(W, H)
+    paw.transport.position = 3
+    local moved = api.ui_frame_snapshot(W, H, true)
+    local whole = api.ui_frame_snapshot(W, H)
+    eq(moved ~= nil, true, "drawn by its live parts only")
+    for row = 1, H do
+      eq(moved.cells[row], whole.cells[row], "row " .. row .. ":\n" .. moved.text[row] .. "\n" .. whole.text[row])
+    end
   end
-end)
+)
 
 test("frames: a key that only waits for the next draws the status and command lines, not the views", function()
   T.start()

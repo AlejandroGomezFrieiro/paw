@@ -438,23 +438,6 @@ end
 -- Shades of a colour ----------------------------------------------------------
 
 local hues: {string: Hue} = {}
---- The shades of a color, which the kernel makes (`paw.api.hue_make`).
-local shade_names: {string} = {
-  "fg",
-  "title",
-  "body",
-  "title_cur",
-  "body_cur",
-  "title_off",
-  "body_off",
-  "lane_sel",
-  "note",
-  "note_soft",
-  "note_faint",
-  "pill",
-  "plate",
-}
-
 --- Give the kernel the colors of the palette that the shades and the
 --- meters of two sides read, and how the terminal shows a color
 --- (`paw.api.hue_palette`). The kernel makes the shades it made before
@@ -494,13 +477,7 @@ function M.hue(colour: string): Hue
   if not (type(colour) == "string" and colour:match("^#%x%x%x%x%x%x$")) then
     return M.hue(theme.hues[1])
   end
-  api.hue_make(colour)
-  local key = colour:sub(2)
-  local names: {string: string} = {}
-  for _, name in ipairs(shade_names) do
-    names[name] = "Hue_" .. name .. "_" .. key
-  end
-  local hue = names as Hue
+  local hue = api.hue_make(colour) as Hue
   hues[colour] = hue
   return hue
 end

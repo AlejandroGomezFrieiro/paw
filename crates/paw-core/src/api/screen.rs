@@ -197,7 +197,8 @@ pub(super) fn snapshot_rows(grid: &Grid) -> (Vec<String>, Vec<String>) {
     (text, cells)
 }
 
-/// Draw the UI by calling the Lua runtime's `render(width, height)`.
+/// Draw the UI by calling the Lua runtime's `render(width, height)`. The
+/// held peaks of the meters of parts that are gone are dropped first.
 ///
 /// Lua draws through `api.grid_text` and `api.grid_fill`. There is deliberately
 /// no drawing-buffer object: `paw.api` only ever passes plain data, so nothing
@@ -214,6 +215,10 @@ pub(crate) fn render(lua: &Lua, shared: &Shared) -> mlua::Result<()> {
         let grid = shared.screen.grid.borrow();
         (grid.width, grid.height)
     };
+    {
+        let session = shared.session.borrow();
+        shared.screen.holds.borrow_mut().forget_gone(|part| session.doc.project.part(part).is_some());
+    }
     super::call_kernel(lua, shared, super::Entry::Render, (width, height))
 }
 

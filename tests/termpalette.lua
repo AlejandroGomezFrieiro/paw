@@ -103,3 +103,39 @@ T.test("a group that the user set keeps its colours when the palette changes", f
   T.keys(":set termpalette!<CR>")
   T.eq(cells(2)[1].bg, "Rgb(0, 0, 0)", "the user's background")
 end)
+
+--- The colours of the first cell of `text` on the screen.
+local function cell_of(text)
+  local frame = api.ui_frame_snapshot(W, H)
+  for _, row in ipairs(frame.cells) do
+    local list = {}
+    for ch, fg, bg in row:gmatch("Cell { ch: '(.-)', fg: (.-), bg: (.-), attrs: %d+ }") do
+      list[#list + 1] = { ch = ch, fg = fg, bg = bg }
+    end
+    for i = 1, #list - #text + 1 do
+      local found = true
+      for j = 1, #text do
+        found = found and list[i + j - 1].ch == text:sub(j, j)
+      end
+      if found then return list[i] end
+    end
+  end
+  error("no " .. text .. " on the screen")
+end
+
+T.test("the shades of a part's colour follow each change of the colours on the screen", function()
+  use_caps({ fg = "#cdd6f4", bg = "#1e1e2e", palette = mocha })
+  T.start({ opts = { termpalette = true, termcolors = "true" } })
+  local lead = paw.add_part({ name = "Lead", color = "#e0605a" })
+  lead:add_clip({ name = "Riff", start = 0, length = 8 })
+  paw.cursor.set_part(paw.add_part({ name = "Other" }))
+  paw.flush()
+  T.eq(cell_of("Riff").bg, "Rgb(137, 66, 70)", "the name of the clip on the terminal's background")
+  for _, case in ipairs({
+    { ":set termpalette!<CR>", "Rgb(130, 61, 59)", "on paw's background" },
+    { ":set termcolors=256<CR>", "Indexed(95)", "as the nearest of the 256 colours" },
+  }) do
+    T.keys(case[1])
+    T.eq(cell_of("Riff").bg, case[2], "the name of the clip " .. case[3])
+  end
+end)
