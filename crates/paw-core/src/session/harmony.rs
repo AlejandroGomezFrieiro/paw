@@ -7,6 +7,8 @@
 mod index;
 mod read;
 
+pub(crate) use index::is_drums;
+
 use std::borrow::Cow;
 use std::sync::Arc;
 

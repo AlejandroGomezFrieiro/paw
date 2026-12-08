@@ -297,6 +297,11 @@ functions! {
         sh.session.borrow().clip_list_in(part, from.zip(to)).lua();
     /// A clip, with its kind and the fields of its kind.
     fn clip_get(_, sh, id: Id) -> ClipView<'_> = sh.session.borrow().clip_view(id).lua();
+    /// The id of the clip of the part `part` that covers `beat`: the later
+    /// one where two clips overlap. Nil when no clip covers it.
+    fn clip_under(_, sh, part: Id, beat: f64) -> Option<Id> {
+        Ok(crate::session::clip_under(&sh.session.borrow().doc.project, part, beat).map(|clip| clip.id))
+    }
     /// How many beats after its start a MIDI clip plays its notes: its
     /// length, or for a piece of a comp the end of its run of pieces
     /// that touch end to start, so a note plays whole across an edge

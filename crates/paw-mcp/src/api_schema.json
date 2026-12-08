@@ -10115,6 +10115,252 @@
     ],
     "type": "string"
   },
+  "RollContext": {
+    "description": "The context of a window of the roll.",
+    "properties": {
+      "color": {
+        "description": "The color of the part of the active clip.",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "key": {
+        "description": "Another key is another context. It fits in a Lua number.",
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "notes": {
+        "description": "The notes that sound behind the roll, at most `max`, the notes of\nthe part of the active clip first.",
+        "items": {
+          "$ref": "#/$defs/RollContextNote"
+        },
+        "type": "array"
+      },
+      "parts": {
+        "description": "The parts near the roll, but not the part of the active clip.",
+        "items": {
+          "$ref": "#/$defs/RollContextPart"
+        },
+        "type": "array"
+      }
+    },
+    "required": [
+      "key",
+      "parts",
+      "notes"
+    ],
+    "type": "object"
+  },
+  "RollContextAsk": {
+    "description": "What a window of the roll asks for.",
+    "properties": {
+      "active": {
+        "description": "The active clip of the window.",
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "among": {
+        "default": null,
+        "description": "The parts of the scope of the window in order, or nil for the\nparts of the song.",
+        "items": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "type": [
+          "array",
+          "null"
+        ]
+      },
+      "drums": {
+        "default": false,
+        "description": "True when the notes of a drum part can show.",
+        "type": "boolean"
+      },
+      "edited": {
+        "default": [],
+        "description": "The clips that the window edits. Their notes are not context.",
+        "items": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "type": "array"
+      },
+      "from": {
+        "description": "The span of the clips edited, in beats of the song.",
+        "format": "double",
+        "type": "number"
+      },
+      "group": {
+        "default": false,
+        "description": "True to show the group of the part of the active clip and the\nother members of that group, in place of `only`.",
+        "type": "boolean"
+      },
+      "max": {
+        "description": "The most notes to give.",
+        "format": "uint",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "only": {
+        "default": null,
+        "description": "The parts whose notes show before the toggles, or nil for each\npart that `drums` lets show.",
+        "items": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "type": [
+          "array",
+          "null"
+        ]
+      },
+      "theme": {
+        "$ref": "#/$defs/RollContextTheme",
+        "description": "The colors that a part with no color of its own takes."
+      },
+      "to": {
+        "format": "double",
+        "type": "number"
+      },
+      "toggles": {
+        "description": "The toggles of the window, which win over `only` and `drums`.",
+        "items": {
+          "$ref": "#/$defs/RollContextToggle"
+        },
+        "type": "array"
+      }
+    },
+    "required": [
+      "active",
+      "from",
+      "to",
+      "max",
+      "theme"
+    ],
+    "type": "object"
+  },
+  "RollContextNote": {
+    "description": "A note behind the roll, in beats from the start of the active clip.",
+    "properties": {
+      "clip": {
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "length": {
+        "format": "double",
+        "type": "number"
+      },
+      "part": {
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "pitch": {
+        "format": "uint8",
+        "maximum": 255,
+        "minimum": 0,
+        "type": "integer"
+      },
+      "start": {
+        "format": "double",
+        "type": "number"
+      },
+      "velocity": {
+        "format": "uint8",
+        "maximum": 255,
+        "minimum": 0,
+        "type": "integer"
+      }
+    },
+    "required": [
+      "pitch",
+      "start",
+      "length",
+      "velocity",
+      "clip",
+      "part"
+    ],
+    "type": "object"
+  },
+  "RollContextPart": {
+    "description": "A part near the roll that has a MIDI clip.",
+    "properties": {
+      "color": {
+        "description": "Its color, as `paw.draw.colour_of` gives it.",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "drums": {
+        "type": "boolean"
+      },
+      "id": {
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "name": {
+        "type": "string"
+      },
+      "on": {
+        "description": "True when its notes show behind the roll.",
+        "type": "boolean"
+      }
+    },
+    "required": [
+      "id",
+      "name",
+      "drums",
+      "on"
+    ],
+    "type": "object"
+  },
+  "RollContextTheme": {
+    "description": "The colors of the theme that a part takes when it has no color of its\nown: `paw.theme.hues` and the color of the master.",
+    "properties": {
+      "hues": {
+        "description": "A color for each part in turn, by its place in the part list.",
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "master": {
+        "description": "The color of the master.",
+        "type": "string"
+      }
+    },
+    "required": [
+      "hues",
+      "master"
+    ],
+    "type": "object"
+  },
+  "RollContextToggle": {
+    "description": "A toggle of the window over the choice of the parts.",
+    "properties": {
+      "on": {
+        "type": "boolean"
+      },
+      "part": {
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      }
+    },
+    "required": [
+      "part",
+      "on"
+    ],
+    "type": "object"
+  },
   "RollFolds": {
     "description": "The folds of the rows of pitch of a window: the pitches that they hide.\nA pitch with a note always shows.",
     "properties": {

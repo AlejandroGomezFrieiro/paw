@@ -15,8 +15,9 @@ use serde::Serialize;
 
 use super::Session;
 use super::notes::NoteRange;
-use crate::model::modifiers::{Midi, Modifier};
+use crate::model::modifiers::{ChainKey, Midi, Modifier};
 use crate::model::{ClipContent, Control, Id, Note, Notes};
+use crate::sync::Reading;
 
 /// What a clip plays in a range, beside its ink.
 #[derive(Debug, Default, PartialEq, Serialize, schemars::JsonSchema)]
@@ -120,6 +121,20 @@ fn continuations(result: &Notes, ink: &FxHashMap<u64, &Note>) -> FxHashMap<u64, 
     first
 }
 
+/// True when the note `n` sounds in `range`.
+fn sounds_in(range: &NoteRange, n: &Note) -> bool {
+    let (from, to) = (range.from.unwrap_or(f64::NEG_INFINITY), range.to.unwrap_or(f64::INFINITY));
+    n.start < to && n.start + n.length > from && range.low.is_none_or(|low| n.pitch >= low) && range.high.is_none_or(|high| n.pitch <= high)
+}
+
+/// The places in `notes` of the notes that sound in `range`, by their
+/// start and then their pitch.
+fn sounding(notes: &Notes, range: &NoteRange) -> Vec<usize> {
+    let mut shown: Vec<usize> = (0..notes.len()).filter(|&i| sounds_in(range, &notes[i])).collect();
+    shown.sort_by(|&a, &b| notes[a].start.total_cmp(&notes[b].start).then(notes[a].pitch.cmp(&notes[b].pitch)));
+    shown
+}
+
 impl Session {
     fn stacks_of(&self, id: Id) -> Result<Stacks> {
         let project = &self.doc.project;
@@ -143,24 +158,45 @@ impl Session {
         self.engine.mirror.map.stacks().read(&self.doc.kinds.modifiers, &stacks.entries, count, stacks.source.clone()).result
     }
 
+    /// What all the entries of `stacks` make of its notes.
+    fn read_all(&self, stacks: &Stacks) -> Reading {
+        self.engine.mirror.map.stacks().read(
+            &self.doc.kinds.modifiers,
+            &stacks.entries,
+            stacks.entries.len(),
+            stacks.source.clone(),
+        )
+    }
+
+    /// A key that changes when what the MIDI clip `id` plays changes: its
+    /// notes, its controller moves and each entry of its stacks that is
+    /// on. A result that waits for an extension can change under the same
+    /// key ([`crate::sync::Generations::finished`]).
+    pub(crate) fn played_key(&self, id: Id) -> Result<ChainKey> {
+        let stacks = self.stacks_of(id)?;
+        let kinds = &self.doc.kinds.modifiers;
+        let source = stacks.source.source_key();
+        Ok(stacks.entries.iter().filter(|entry| entry.is_on()).fold(source, |key, entry| key.then(entry, kinds)))
+    }
+
+    /// The notes that the MIDI clip `id` plays and that sound in `range`,
+    /// in the order of their start.
+    pub(crate) fn played_in(&self, id: Id, range: &NoteRange) -> Result<Vec<Note>> {
+        let reading = self.read_all(&self.stacks_of(id)?);
+        let result = &reading.result.notes;
+        Ok(sounding(result, range).into_iter().map(|i| result[i].clone()).collect())
+    }
+
     /// What the MIDI clip `id` plays in `range`, beside its ink: its notes
     /// through the first `ink` entries of its stack.
     pub(crate) fn clip_played(&self, id: Id, range: &NoteRange, ink: usize) -> Result<Played> {
         let stacks = self.stacks_of(id)?;
         let ink = self.ink_of(&stacks, ink);
-        let reading = self.engine.mirror.map.stacks().read(
-            &self.doc.kinds.modifiers,
-            &stacks.entries,
-            stacks.entries.len(),
-            stacks.source.clone(),
-        );
+        let reading = self.read_all(&stacks);
         let result = &reading.result.notes;
         let (from, to) = (range.from.unwrap_or(f64::NEG_INFINITY), range.to.unwrap_or(f64::INFINITY));
-        let (low, high) = (range.low.unwrap_or(0), range.high.unwrap_or(u8::MAX));
-        let sounds_in = |n: &Note| n.start < to && n.start + n.length > from && n.pitch >= low && n.pitch <= high;
-        let mut shown: Vec<usize> = (0..result.len()).filter(|&i| sounds_in(&result[i])).collect();
-        shown.sort_by(|&a, &b| result[a].start.total_cmp(&result[b].start).then(result[a].pitch.cmp(&result[b].pitch)));
-        let ink_shown: Vec<&Note> = ink.notes.iter().filter(|n| sounds_in(n)).collect();
+        let shown = sounding(result, range);
+        let ink_shown: Vec<&Note> = ink.notes.iter().filter(|n| sounds_in(range, n)).collect();
         let (mut moved, mut made, mut dropped) = (Vec::new(), Vec::new(), Vec::new());
         if !shown.is_empty() || !ink_shown.is_empty() {
             let ink_by_id: FxHashMap<u64, &Note> = ink.notes.iter().map(|n| (n.id, n)).collect();

@@ -4,10 +4,7 @@ local type types = require("paw.types")
 local record Request
   id: string
   active: types.Clip
-  editable: {integer: boolean}
-  from: number
-  to: number
-  shown: {integer: boolean}
+  ask: types.RollContextAsk
 end
 local record Part
   id: integer
@@ -29,8 +26,8 @@ local record M
   type Request = Request
   type Part = Part
   type Note = Note
-  parts: function(req: Request): {Part}
   request: function(active: types.Clip, ids: {integer}, from: number, to: number, shown: {integer: boolean}): Request
+  parts: function(req: Request): {Part}
   notes: function(req: Request): {Note}
 end
 

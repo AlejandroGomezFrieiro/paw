@@ -137,6 +137,7 @@ local record api
    clip_takes_shift: function(id: integer, by: number)
    clip_takes_within: function(id: integer): boolean
    clip_to_cues: function(id: integer, part: integer): integer
+   clip_under: function(part: integer, beat: number): integer
    clip_unlink: function(id: integer)
    clip_warp_add: function(id: integer, beat: number): integer
    clip_warp_move: function(id: integer, index: integer, beat: number): integer
@@ -519,6 +520,7 @@ local record api
    render_formats: function(ffmpeg?: string): {types.RenderFormat}
    render_start: function(path: string, opts?: types.RenderOptions)
    render_status: function(): types.RenderStatus
+   roll_context: function(ask: types.RollContextAsk, known?: integer): types.RollContext
    roll_window: function(window: integer): types.RollWindow
    roll_window_copy: function(from: integer, to: integer)
    roll_window_forget: function(window: integer)

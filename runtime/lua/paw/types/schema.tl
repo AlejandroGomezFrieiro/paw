@@ -3277,6 +3277,83 @@ local record schema
     notes: integer
   end
 
+  --- The context of a window of the roll.
+  record RollContext
+    --- The color of the part of the active clip.
+    color: string
+    --- Another key is another context. It fits in a Lua number.
+    key: integer
+    --- The notes that sound behind the roll, at most `max`, the notes of
+    --- the part of the active clip first.
+    notes: {RollContextNote}
+    --- The parts near the roll, but not the part of the active clip.
+    parts: {RollContextPart}
+  end
+
+  --- What a window of the roll asks for.
+  record RollContextAsk
+    --- The active clip of the window.
+    active: integer
+    --- The parts of the scope of the window in order, or nil for the
+    --- parts of the song.
+    among: {integer}
+    --- True when the notes of a drum part can show.
+    drums: boolean
+    --- The clips that the window edits. Their notes are not context.
+    edited: {integer}
+    --- The span of the clips edited, in beats of the song.
+    from: number
+    --- True to show the group of the part of the active clip and the
+    --- other members of that group, in place of `only`.
+    group: boolean
+    --- The most notes to give.
+    max: integer
+    --- The parts whose notes show before the toggles, or nil for each
+    --- part that `drums` lets show.
+    only: {integer}
+    --- The colors that a part with no color of its own takes.
+    theme: RollContextTheme
+    to: number
+    --- The toggles of the window, which win over `only` and `drums`.
+    toggles: {RollContextToggle}
+  end
+
+  --- A note behind the roll, in beats from the start of the active clip.
+  record RollContextNote
+    clip: integer
+    length: number
+    part: integer
+    pitch: integer
+    start: number
+    velocity: integer
+  end
+
+  --- A part near the roll that has a MIDI clip.
+  record RollContextPart
+    --- Its color, as `paw.draw.colour_of` gives it.
+    color: string
+    drums: boolean
+    id: integer
+    name: string
+    --- True when its notes show behind the roll.
+    on: boolean
+  end
+
+  --- The colors of the theme that a part takes when it has no color of its
+  --- own: `paw.theme.hues` and the color of the master.
+  record RollContextTheme
+    --- A color for each part in turn, by its place in the part list.
+    hues: {string}
+    --- The color of the master.
+    master: string
+  end
+
+  --- A toggle of the window over the choice of the parts.
+  record RollContextToggle
+    on: boolean
+    part: integer
+  end
+
   --- The folds of the rows of pitch of a window: the pitches that they hide.
   --- A pitch with a note always shows.
   record RollFolds
@@ -4335,6 +4412,12 @@ local record schema
     type RenderBake = RenderBake
     type RenderBaked = RenderBaked
     type Rendered = Rendered
+    type RollContext = RollContext
+    type RollContextAsk = RollContextAsk
+    type RollContextNote = RollContextNote
+    type RollContextPart = RollContextPart
+    type RollContextTheme = RollContextTheme
+    type RollContextToggle = RollContextToggle
     type RollFolds = RollFolds
     type RollGrid = RollGrid
     type RollNative = RollNative

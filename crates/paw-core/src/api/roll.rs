@@ -12,9 +12,11 @@ use serde::Serialize;
 use crate::keymap::{Done, Mode, Native, RollMotion};
 use crate::rows::pitch::{PitchInputs, PitchMap, PitchRead};
 use crate::session::notes::NoteRange;
+use crate::session::{ContextAsk, RollContext};
 use crate::view_state::{RollWindow, WindowId, beat_of};
 
 use super::Shared;
+use super::LuaResult;
 use super::typed::{Data, Many};
 
 /// The pitch map of the window `window` of the roll in the seat whose turn
@@ -127,4 +129,15 @@ functions! {
         let read = read(&sh, window);
         Ok((known != Some(read.serial)).then(|| PitchMapRead { serial: read.serial, map: (*read.map).clone() }))
     }
+    /// The context of a window of the piano roll that asks `ask`: the
+    /// color of the active clip's part, the parts near the roll that have
+    /// a MIDI clip (`{ id, name, color, drums, on }`, `on` when their
+    /// notes show), and the notes of the other MIDI clips that sound
+    /// behind the clips edited (`{ pitch, start, length, velocity, clip,
+    /// part }`, in beats from the start of the active clip), with its
+    /// `key`. A part's color is its own, else its group's, else the hue of
+    /// its place from `ask.theme`. Nil when the key is `known`: the caller
+    /// has the context. An error when the notes of a clip cannot be read.
+    fn roll_context(_, sh, ask: Data<ContextAsk>, known: Option<u64>) -> Option<RollContext> =
+        sh.session.borrow().roll_context(&ask.0, known).lua();
 }

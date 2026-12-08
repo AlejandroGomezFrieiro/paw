@@ -134,30 +134,110 @@ test("the piano roll shows other pitched parts' notes behind its own, in their b
   paw.ui.hide("pianoroll")
 end)
 
+test("roll_context group shows only the parts of the active part's group", function()
+  local s = song()
+  paw.groups.make({ s.parts.keys, s.parts.bass, s.parts.drums }, "Low")
+  paw.ui.views:get("pianoroll"):edit(s.keys)
+  keys(":set roll_context=group<CR>")
+  eq(pitches(rc.context()), "36@2 40@4 43@3", "the bass of the group, not the pad outside it nor the drums")
+end)
+
+--- The colour of the notes of part `id` behind the roll.
+local function colour_behind(id)
+  for _, n in ipairs(rc.context()) do
+    if n.part == id then return n.color end
+  end
+end
+
+-- Each row changes a colour that a part behind the roll takes, after the
+-- roll has read its context once: the notes behind take the new colour.
+-- `setup` gives the part of the cursor, `typed` the keys, `read` the part
+-- whose notes are read, and `want` the colour.
+local colour_rows = {
+  {
+    "a member with no colour of its own takes the new colour of its group",
+    setup = function(s) return paw.groups.make({ s.parts.bass }, "Low").id end,
+    typed = ":part.color #ff8800<CR>",
+    read = "bass",
+    want = function() return "#ff8800" end,
+  },
+  {
+    "a part that joins a group takes its colour",
+    setup = function(s)
+      local low = paw.groups.make({ s.parts.pad }, "Low")
+      low.color = "#ff8800"
+      return s.parts.bass.id
+    end,
+    typed = ":part.into Low<CR>",
+    read = "bass",
+    want = function() return "#ff8800" end,
+  },
+  {
+    "a part that leaves a group takes its own hue again",
+    setup = function(s)
+      paw.groups.make({ s.parts.bass }, "Low").color = "#ff8800"
+      return s.parts.bass.id
+    end,
+    typed = ":part.ungroup<CR>",
+    read = "bass",
+    want = function(s) return paw.draw.part_colour(api.part_get(s.parts.bass.id)) end,
+  },
+  {
+    "another clip of the active part takes the part's new colour",
+    setup = function(s) return s.parts.keys.id end,
+    typed = ":part.color #00ff00<CR>",
+    read = "keys",
+    want = function() return "#00ff00" end,
+  },
+  {
+    "a part with no colour of its own takes a new hue of the theme",
+    setup = function(s)
+      local hues = require("paw.theme").hues
+      local at = api.part_get(s.parts.bass.id, "index")
+      local old = hues[at]
+      T.after(function() hues[at] = old end)
+      return s.parts.bass.id, function() hues[at] = "#010203" end
+    end,
+    read = "bass",
+    want = function() return "#010203" end,
+  },
+}
+
+for _, row in ipairs(colour_rows) do
+  test("the notes behind the roll follow a change of colour: " .. row[1], function()
+    local s = song()
+    s.parts.keys:add_clip({ name = "tail", start = 4, length = 4, notes = notes({ { 48, 0 } }) })
+    local cursor_part, change = row.setup(s)
+    paw.ui.views:get("pianoroll"):edit(s.keys)
+    local read = s.parts[row.read].id
+    local before = colour_behind(read)
+    paw.cursor.set_part(cursor_part)
+    if row.typed then keys(row.typed) end
+    if change then change() end
+    paw.flush()
+    local want = row.want(s)
+    eq({ before ~= want, colour_behind(read) }, { true, want }, "the colour of the notes of " .. row.read)
+  end)
+end
+
 test("an edit of the roll's own notes keeps the notes behind them, an edit of those notes finds them again", function()
   local s = song()
-  local derived = require("paw.derived")
-  local function made()
-    for _, st in ipairs(derived.stats()) do
-      if st.name == "roll.context" then return st.made end
-    end
-  end
   local roll = paw.ui.views:get("pianoroll")
   roll:edit(s.keys)
   paw.ui.focus("pianoroll")
-  eq(pitches(rc.context()), "36@2 40@4 43@3 72@0 76@4", "the bass and the pad behind")
-  local before = made()
+  local before = rc.context()
+  eq(pitches(before), "36@2 40@4 43@3 72@0 76@4", "the bass and the pad behind")
   -- `x` on the E of the chords clip.
   roll:set(64, 1)
   keys("x")
   paw.flush()
   eq(#s.keys:notes(), 2, "the note is gone")
-  eq(pitches(rc.context()), "36@2 40@4 43@3 72@0 76@4", "the same notes behind")
-  eq(made(), before, "and they were not found again")
+  eq(rc.context() == before, true, "the same notes behind, not found again")
   s.bass:add_notes({ { pitch = 48, start = 3, length = 1, velocity = 100 } })
   paw.flush()
-  eq(pitches(rc.context()), "36@2 40@4 43@3 48@5 72@0 76@4", "a note of the bass shows behind")
-  eq(made(), before + 1, "found again once")
+  local after = rc.context()
+  eq(pitches(after), "36@2 40@4 43@3 48@5 72@0 76@4", "a note of the bass shows behind")
+  eq(after ~= before and rc.context() == after, true, "found again once")
 end)
 
 test("the terminal's piano roll draws other parts' notes dashed in their colours, its own solid and named", function()
