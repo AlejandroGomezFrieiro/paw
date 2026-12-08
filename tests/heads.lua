@@ -307,6 +307,20 @@ local function timeline_song()
   return parts
 end
 
+--- Load the code `code` as the extension `name`, and unload it when the
+--- test ends.
+local function load_ext(name, code)
+  local dir = T.scratch .. "/heads/" .. name
+  os.execute("mkdir -p '" .. dir .. "'")
+  T.write_file(dir .. "/manifest.lua", 'return { version = "1.0.0" }')
+  T.write_file(dir .. "/init.lua", code)
+  local entry = paw.ext.load(dir)
+  eq(entry.ok, true, "the extension loads: " .. tostring(entry.error))
+  T.after(function()
+    if paw.ext.loaded[name] then paw.ext.unload(name) end
+  end)
+end
+
 --- Put the state of `case` that the frame shows, each field to its
 --- value or its default, so that a case does not depend on the one before
 --- it: the size, the zoom, the scroll, the glyphs, the scale of a
@@ -348,11 +362,10 @@ local function timeline_case(case, parts)
   paw.cursor.set_beat(cursor[2])
   if case.chosen then paw.commands.exec("select clip[name^=" .. case.chosen .. "]") end
   if case.curve_head then
-    paw.heads.define("curve", {
-      title = "A curve head of the user",
-      render = function(ctx) ctx:text(1, 0, ctx.width - 2, "mine", "PartInfo") end,
-    })
-    T.after(function() paw.heads.remove("curve") end)
+    load_ext(
+      "curvehead",
+      [[paw.heads.define("curve", { render = function(ctx) ctx:text(1, 0, ctx.width - 2, "mine", "PartInfo") end })]]
+    )
   end
   if case.visual then T.keys(case.visual) end
   paw.ui.views:get("arrange").scroll = case.scroll or 0
@@ -489,20 +502,6 @@ test("the painter of the kernel draws the timelines of a window as the view draw
     eq(kernel.cells, lua.cells, "the cells at " .. what)
   end
 end)
-
---- Load the code `code` as the extension `name`, and unload it when the
---- test ends.
-local function load_ext(name, code)
-  local dir = T.scratch .. "/heads/" .. name
-  os.execute("mkdir -p '" .. dir .. "'")
-  T.write_file(dir .. "/manifest.lua", 'return { version = "1.0.0" }')
-  T.write_file(dir .. "/init.lua", code)
-  local entry = paw.ext.load(dir)
-  eq(entry.ok, true, "the extension loads: " .. tostring(entry.error))
-  T.after(function()
-    if paw.ext.loaded[name] then paw.ext.unload(name) end
-  end)
-end
 
 -- A kind of part whose head wishes for the rows of the test's state, has
 -- a key `\x` that writes in the state, and a line of text. The test gives
