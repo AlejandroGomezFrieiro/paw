@@ -190,9 +190,7 @@ local record Arrange is contracts.ArrangeView
   rows_with_lanes: function(
     self: Arrange, parts: {integer}, th: integer, ruler_rows: integer, room: integer, cursor_index: integer
   ): {Row}, integer
-  draw_lane_row: function(
-    self: Arrange, headers: Buf, timeline: Buf, row: Row, lines: {GridLine}, cursor_lane: integer
-  )
+  draw_lane_row: function(self: Arrange, headers: Buf, timeline: Buf, row: Row, lines: {GridLine}, cursor_lane: integer)
   draw_source_row: function(
     self: Arrange,
     headers: Buf,
@@ -1169,9 +1167,7 @@ end
 --- header; the timeline has its curve and points. `cursor_lane` is the lane
 --- row of the cursor, read once for the frame. The cursor cell is not drawn
 --- here: `cursor_cell` draws it, as it does on the other rows.
-function view:draw_lane_row(
-  headers: Buf, timeline: Buf, row: Row, lines: {GridLine}, cursor_lane: integer
-)
+function view:draw_lane_row(headers: Buf, timeline: Buf, row: Row, lines: {GridLine}, cursor_lane: integer)
   local l, y, lh = row.lane, row.y, row.h
   local ax = self.axis
   local tw = timeline.width

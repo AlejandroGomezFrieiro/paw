@@ -275,29 +275,32 @@ local function lane_song()
   return part
 end
 
-test("a key that moves the cursor onto a lane row shows its cursor cell, and a key that moves off takes it away", function()
-  lane_song()
-  local view = paw.ui.views:get("arrange")
-  local region = { rows = { 1, 9 }, cols = { 1, 50 } }
-  local function caret() return { view.caret.x, view.caret.y, view.caret.w } end
-  local on_part = caret()
-  expect_screen("lane_cursor_on_part", 60, 18, region)
-  T.input("j")
-  T.settle()
-  eq(paw.cursor.lane_id() ~= nil, true, "j moved the cursor onto the volume lane row")
-  local on_volume = caret()
-  eq(on_volume[2], on_part[2] + 3, "the caret is on the line of the volume lane row")
-  eq(on_volume[1], on_part[1], "and in the column of the cursor")
-  expect_screen("lane_cursor_on_volume", 60, 18, region)
-  T.input("j")
-  T.settle()
-  eq(caret()[2], on_part[2] + 5, "the caret is on the line of the pan lane row")
-  expect_screen("lane_cursor_on_pan", 60, 18, region)
-  T.input("kk")
-  T.settle()
-  eq(caret(), on_part, "two k bring the caret back to the part row")
-  expect_screen("lane_cursor_back_on_part", 60, 18, region)
-end)
+test(
+  "a key that moves the cursor onto a lane row shows its cursor cell, and a key that moves off takes it away",
+  function()
+    lane_song()
+    local view = paw.ui.views:get("arrange")
+    local region = { rows = { 1, 9 }, cols = { 1, 50 } }
+    local function caret() return { view.caret.x, view.caret.y, view.caret.w } end
+    local on_part = caret()
+    expect_screen("lane_cursor_on_part", 60, 18, region)
+    T.input("j")
+    T.settle()
+    eq(paw.cursor.lane_id() ~= nil, true, "j moved the cursor onto the volume lane row")
+    local on_volume = caret()
+    eq(on_volume[2], on_part[2] + 3, "the caret is on the line of the volume lane row")
+    eq(on_volume[1], on_part[1], "and in the column of the cursor")
+    expect_screen("lane_cursor_on_volume", 60, 18, region)
+    T.input("j")
+    T.settle()
+    eq(caret()[2], on_part[2] + 5, "the caret is on the line of the pan lane row")
+    expect_screen("lane_cursor_on_pan", 60, 18, region)
+    T.input("kk")
+    T.settle()
+    eq(caret(), on_part, "two k bring the caret back to the part row")
+    expect_screen("lane_cursor_back_on_part", 60, 18, region)
+  end
+)
 
 --- A song for the timelines of the rows. Notes: a riff and its linked
 --- copy, a looped clip, a muted clip, a name too long, and the moves of a
