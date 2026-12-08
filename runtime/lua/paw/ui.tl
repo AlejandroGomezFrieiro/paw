@@ -2029,11 +2029,14 @@ function M.mouse(event: MouseEvent)
 end
 
 --- @internal
---- A message that came (paw/messages.tl): the next key takes it off the
---- command row, when it is still the one shown. The kernel does it, so that
---- the next key can run with no Lua.
+--- A message that came (paw/messages.tl): in the piano roll, the next key
+--- takes it off the command row, when it is still the one shown. The
+--- kernel does it, so that the next key can run with no Lua. In the other
+--- views the message stays until its time ends.
 messages.show = function(message: Message)
-  api.message_clear_at_key(message.serial)
+  if M.focused == "pianoroll" then
+    api.message_clear_at_key(message.serial)
+  end
 end
 
 M.messages = api.messages
