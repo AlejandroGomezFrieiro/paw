@@ -477,6 +477,57 @@ test("a key on the row that j moved onto in the kernel finds the keys of the hea
   eq({ on_head, ran }, { 1, 1 }, "w ran the map on the head's row, and not on the row after it")
 end)
 
+test(
+  "a key of the head of a part finds its keys at once after the kind of the part changes, and not after the change is undone",
+  function()
+    local _, _, last, state = kind_song()
+    T.keys("<Esc><Esc>")
+    T.input("jj")
+    eq(paw.cursor.part_id(), last.id, "the cursor is on the last part")
+    paw.part_kinds.set(last, "testkind")
+    T.input("\\x")
+    eq(table.concat(state.said, ","), "Last", "the key of the new head runs on its row")
+    T.input("u\\x")
+    eq(table.concat(state.said, ","), "Last", "after u the row has the default head and the key does nothing")
+  end
+)
+
+test("a key of a head that failed does nothing, because the row shows the default head", function()
+  fresh()
+  paw.cmd("view.only")
+  paw.opt.head_limit = 0
+  local state = { said = 0, fail = false }
+  package.loaded.heads_out = state
+  T.after(function() package.loaded.heads_out = nil end)
+  load_ext(
+    "headout",
+    [[
+local state = package.loaded.heads_out
+paw.heads.define("out", {
+  stamp = function() return tostring(state.fail) end,
+  render = function(ctx)
+    if state.fail then error("boom") end
+    ctx:line(0, { "name" }, {})
+  end,
+  keys = { { lhs = "x", run = function() state.said = state.said + 1 end, desc = "Say" } },
+})
+paw.kinds.define("part", "outkind", { title = "Out part", head = "out" })
+]]
+  )
+  local first = paw.add_part({ name = "First" })
+  local broken = paw.part_kinds.add("outkind", { name = "Broken" })
+  paw.cursor.set_part(first)
+  T.keys("<Esc><Esc>")
+  T.screen(100, 20)
+  T.input("j\\x")
+  eq(state.said, 1, "the key of the head runs while the head works")
+  state.fail = true
+  T.screen(100, 20)
+  eq(paw.heads.out.out ~= nil, true, "the head is out")
+  T.input("\\x")
+  eq({ state.said, paw.cursor.part_id() }, { 1, broken.id }, "the key does nothing once the head is out")
+end)
+
 test("a head that fails gives one message, and the row shows the default head", function()
   fresh()
   paw.cmd("view.only")

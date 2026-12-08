@@ -88,3 +88,60 @@ impl RowAt {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::rows::Row;
+
+    const WINDOW: WindowId = 1;
+
+    fn map() -> RowMap {
+        let rows = [
+            Row { part: 10, kind: RowKind::Part },
+            Row { part: 10, kind: RowKind::Source { lane: 5 } },
+            Row { part: 10, kind: RowKind::Take { n: 2 } },
+            Row { part: 10, kind: RowKind::Lane { lane: 7 } },
+            Row { part: 11, kind: RowKind::Part },
+        ];
+        RowMap { rows: rows.to_vec(), parts: vec![10, 11], master: Some(99), ..RowMap::default() }
+    }
+
+    fn cursor(part: Option<Id>, lane: Option<Id>, take: Option<u32>, source: Option<Id>) -> Cursor {
+        Cursor { part, lane, take, source, ..Cursor::default() }
+    }
+
+    #[test]
+    fn the_row_under_the_cursor_gives_its_scope() {
+        let mut heads = HeadScopes::default();
+        heads.tell(WINDOW, vec![HeadScope { part: 10, scope: "arrange.head.a".into() }]);
+        let rows = [
+            ("a lane row", cursor(Some(10), Some(7), None, None), Some("arrange.lane")),
+            ("a take row", cursor(Some(10), None, Some(2), None), Some("arrange.take")),
+            ("a clip lane row is the head's", cursor(Some(10), None, None, Some(5)), Some("arrange.head.a")),
+            ("a part row", cursor(Some(10), None, None, None), Some("arrange.head.a")),
+            ("a part with no head keys", cursor(Some(11), None, None, None), None),
+            ("the master is in no row", cursor(Some(99), None, None, None), None),
+            ("a lane that the map hides", cursor(Some(10), Some(8), None, None), Some("arrange.head.a")),
+            ("no part", cursor(None, None, None, None), None),
+        ];
+        for (what, at, want) in rows {
+            let row = RowAt::of(at, at.part, &map());
+            assert_eq!(row.scope(&heads, WINDOW), want, "{what}");
+        }
+    }
+
+    #[test]
+    fn a_window_tells_its_scopes_again_and_forgets_them() {
+        let mut heads = HeadScopes::default();
+        let scope = |part, name: &str| vec![HeadScope { part, scope: name.into() }];
+        heads.tell(WINDOW, scope(10, "arrange.head.a"));
+        heads.tell(2, scope(10, "arrange.head.b"));
+        heads.tell(WINDOW, scope(11, "arrange.head.c"));
+        assert_eq!(heads.of(WINDOW, 10), None, "a new list replaces the old one");
+        assert_eq!(heads.of(WINDOW, 11), Some("arrange.head.c"));
+        heads.forget(WINDOW);
+        assert_eq!(heads.of(WINDOW, 11), None, "a closed window has none");
+        assert_eq!(heads.of(2, 10), Some("arrange.head.b"), "another window keeps its own");
+    }
+}

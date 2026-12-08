@@ -236,6 +236,13 @@ local function changed()
   returns = {}
 end
 
+--- Mark the head `name` as out because it failed with `err`. The heads
+--- changed: the keys of the part rows that it had go to the default head.
+local function go_out(name: string, err: string)
+  M.out[name] = err
+  changed()
+end
+
 -- A head that comes maps its keys in its scope, and one that goes takes
 -- them away. A new head of a name is not out, and the kept cells of the
 -- head that it hides are old.
@@ -795,7 +802,7 @@ function M.draw(row: Row): {Hit}
     if err then
       -- A head that fails is out: the default head draws over its row,
       -- and paw says so once.
-      M.out[head.name] = err
+      go_out(head.name, err)
       paw.notify(string.format("the head %s failed: %s; paw shows the default head", head.name, err), "error")
       hb:fill(0, 0, w, row.h, " ", frame.style as string)
       local fallback = M.of(ctx.subject)
@@ -884,7 +891,7 @@ function M.draw_lane_row(row: LaneRow)
   local head = M.of(row.subject)
   local err = head and run(head, ctx)
   if err then
-    M.out[head.name] = err
+    go_out(head.name, err)
     paw.notify(string.format("the head %s failed: %s", head.name, err), "error")
   end
 end
@@ -922,7 +929,7 @@ function M.draw_lane(
   local head = M.of_lane(part.id, lane)
   local err = run(head, ctx)
   if err then
-    M.out[head.name] = err
+    go_out(head.name, err)
     paw.notify(string.format("the head %s failed: %s", head.name, err), "error")
   end
 end
@@ -946,7 +953,7 @@ local told: {integer: string} = {}
 --- the cursor's row first when it looks up a key (`paw.api.keymap_row_scope`).
 function M.tell_scopes(window: integer)
   local map = view_state.row_map(window)
-  local stamp = string.format("%d %d %s", generation, folds.generation, tostring(map))
+  local stamp = string.format("%d %d %s", generation, folds.generation, tostring(view_state.row_serial(window)))
   if told[window] == stamp then
     return
   end
@@ -965,6 +972,12 @@ function M.tell_scopes(window: integer)
   api.keymap_head_scopes(window, list)
 end
 native.head_scopes = M.tell_scopes
+
+local record WinEvent
+  win: integer
+end
+local win_closed: events.Event<WinEvent> = events.event("win.closed")
+events.on(win_closed, function(e: WinEvent) told[e.win] = nil end)
 
 --- The lines that `K` shows about the head of a part's row. When no
 --- extension here defines the head that the row asks for, or the head is
