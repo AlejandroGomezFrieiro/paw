@@ -280,10 +280,9 @@ impl Prompt {
     }
 
     fn insert(&mut self, text: &str) {
-        for c in text.chars() {
-            self.chars.insert(self.pos, c);
-            self.pos += 1;
-        }
+        let before = self.chars.len();
+        self.chars.splice(self.pos..self.pos, text.chars());
+        self.pos += self.chars.len() - before;
     }
 
     /// Edit the text by `key`, after the selection. None when Lua takes
